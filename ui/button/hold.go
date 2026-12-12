@@ -69,8 +69,11 @@ type HoldButtonOptions struct {
 // returned element's OnClick.
 func HoldButton[S ui.StringValue](confirmed *ui.Signal[bool], label S, o HoldButtonOptions) ui.Element {
 	c := ui.Current()
-	tokens := theme.TokensOf()
 	readLabel, _, _ := stringSource(label)
+	return mountHoldButton(c, confirmed, readLabel, o)
+}
+
+func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func() string, o HoldButtonOptions) ui.Element {
 	sr := resolveStyleReaders(o.Style)
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	winHidden := c.WindowHidden()
@@ -349,7 +352,7 @@ func HoldButton[S ui.StringValue](confirmed *ui.Signal[bool], label S, o HoldBut
 			repaintCanvas()
 		}
 	})
-	tokens = probe.Tokens()
+	tokens := probe.Tokens()
 
 	resolveHoldColors := func(tok *theme.Tokens, native *ui.Theme, style Style, hovered bool) (base, fill, edge, strokeBorder s.Color) {
 		if native == nil {

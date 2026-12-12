@@ -87,6 +87,73 @@ func TestCopyButtonRequiresCurrentPrimaryPress(t *testing.T) {
 	}
 }
 
+func TestCopyButtonSeparatesLabelAndContentPublications(t *testing.T) {
+	label := ui.NewSignal("Copy")
+	first, second := ui.NewSignal("same"), ui.NewSignal("same")
+	source := ui.NewSignal(first)
+	tt := testkit.New(t, func() {
+		content := ui.NewMemoFunc(func() string { return source.Get().Get() }, nil)
+		button.CopyButton(label, content, button.CopyButtonOptions{})
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+	pt := tt.MustFind("Copy").Center()
+	tt.Press(pt, 0)
+	source.Set(second)
+	tt.Frame()
+	tt.Release(pt)
+	if got := tt.Clipboard(); got != "" {
+		t.Fatalf("press crossed an equal-value source change and copied %q", got)
+	}
+	tt.MustClick("Copy")
+	label.Set("Copy again")
+	first.Set("old")
+	tt.Frame()
+	tt.MustAccessByRole(ui.RoleButton, "Copy again")
+	if tt.Clipboard() != "same" || !tt.HasText("Copied") {
+		t.Fatal("the new label or the retired source disturbed the receipt")
+	}
+	second.Set("new")
+	tt.Frame()
+	if tt.HasText("Copied") {
+		t.Fatal("the current source changed but its receipt remained visible")
+	}
+	tt.MustClick("Copy again")
+	if got := tt.Clipboard(); got != "new" {
+		t.Fatalf("retry copied %q, want new", got)
+	}
+}
+
+func TestCopyButtonEmptyContentAndEqualPublications(t *testing.T) {
+	content := ui.NewSignalFunc("", nil)
+	var copied []string
+	tt := testkit.New(t, func() {
+		button.CopyButton("Copy", content, button.CopyButtonOptions{
+			OnCopied: func(s string) { copied = append(copied, s) },
+		})
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.SetClipboard("previous")
+	tt.MustClick("Copy")
+	if tt.Clipboard() != "" || len(copied) != 1 || copied[0] != "" || !tt.HasText("Copied") {
+		t.Fatalf("empty copy: clipboard=%q receipts=%q feedback=%q", tt.Clipboard(), copied, tt.Texts())
+	}
+	pt := tt.MustFind("Copy").Center()
+	tt.Press(pt, 0)
+	content.Set("")
+	tt.Frame()
+	tt.Release(pt)
+	if len(copied) != 1 || !tt.HasText("Copied") {
+		t.Fatalf("equal publication must cancel the press and keep feedback: receipts=%q feedback=%q", copied, tt.Texts())
+	}
+	content.Set("new")
+	tt.Frame()
+	if tt.HasText("Copied") {
+		t.Fatal("feedback survived a change from empty to nonempty content")
+	}
+}
+
 func TestCopyButtonIndependentDisabledBindings(t *testing.T) {
 	disabled, busy, locked := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)
 	parentClicks := 0

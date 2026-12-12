@@ -76,19 +76,16 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 		}
 	}
 
-	retire := func() {
-		attempt++
-		cancelPendingTimer()
-		status.Set(Idle)
-	}
-
 	if opts.Source != nil {
-		initialized := false
 		ui.Watch(opts.Source.Get, func(_, _ T) {
-			if initialized {
-				retire()
+			// An async source can publish its first value after a write
+			// has started or its receipt has already arrived.
+			if status.Peek() == Idle {
+				return
 			}
-			initialized = true
+			attempt++
+			cancelPendingTimer()
+			status.Set(Idle)
 		})
 	}
 

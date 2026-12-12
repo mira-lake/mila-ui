@@ -33,6 +33,19 @@ func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions
 	c := ui.Current()
 	readLabel, labelDyn, initLabel := stringSource(label)
 	readContent, contentDyn, _ := stringSource(content)
+	var srcReader ui.Reader[string]
+	if contentDyn {
+		srcReader, _ = any(content).(ui.Reader[string])
+	}
+	return mountCopyButton(c, readLabel, labelDyn, initLabel, readContent, contentDyn, srcReader, o)
+}
+
+func mountCopyButton(
+	c *ui.Context,
+	readLabel func() string, labelDyn bool, initLabel string,
+	readContent func() string, contentDyn bool, srcReader ui.Reader[string],
+	o CopyButtonOptions,
+) ui.Element {
 	style := o.Style
 	sr := resolveStyleReaders(style)
 
@@ -46,21 +59,10 @@ func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions
 		duration = 3 * time.Second
 	}
 
-	var srcReader ui.Reader[string]
-	if contentDyn {
-		switch x := any(content).(type) {
-		case *ui.Signal[string]:
-			srcReader = x
-		case *ui.Memo[string]:
-			srcReader = x
-		case *ui.Async[string]:
-			srcReader = x
-		default:
-			// Normalize func() string through a Memo so constant-returning
-			// closures do not trigger StaticEffects inside clipboard.Bind's
-			// Watch while reactive closures still retire receipts live.
-			srcReader = ui.NewMemoFunc(readContent, nil)
-		}
+	if contentDyn && srcReader == nil {
+		// Only a function needs a memo. It gives constant functions a
+		// watchable source and forwards even equal-value publications.
+		srcReader = ui.NewMemoFunc(readContent, nil)
 	}
 
 	// Invalidate on dependency changes even when a handler restores

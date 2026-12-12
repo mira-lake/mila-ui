@@ -105,6 +105,122 @@ func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 	}
 }
 
+func TestUndoButtonLabelChangeKeepsDeadline(t *testing.T) {
+	label := ui.NewSignal("Archive")
+	var state button.UndoButtonState
+	var ticket uint64
+	calls := 0
+	tt := testkit.New(t, func() {
+		button.UndoButton(&state, ui.NewMemo(label.Get), button.UndoButtonOptions{
+			Duration: time.Second,
+			OnCommit: func(id uint64) { calls++; ticket = id },
+		})
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.MustClick("Archive")
+	tt.Advance(500 * time.Millisecond)
+	label.Set("Remove")
+	tt.Frame()
+	tt.MustAccessByRole(ui.RoleButton, "Undo Remove")
+	tt.Advance(250 * time.Millisecond)
+	if state.Phase() != button.UndoPending || calls != 0 {
+		t.Fatalf("undo window ended early after a label change: phase=%v calls=%d", state.Phase(), calls)
+	}
+	tt.Advance(250 * time.Millisecond)
+	if calls != 1 || state.Phase() != button.UndoCommitting {
+		t.Fatalf("undo deadline after a label change: phase=%v calls=%d", state.Phase(), calls)
+	}
+	if !state.Complete(ticket, nil) {
+		t.Fatalf("label change interrupted commit: phase=%v ticket=%d", state.Phase(), ticket)
+	}
+}
+
+func TestUndoButtonPressCannotCrossStateChange(t *testing.T) {
+	for _, input := range []string{"pointer", "Space"} {
+		t.Run(input, func(t *testing.T) {
+			var first, second button.UndoButtonState
+			owner := ui.NewSignal(&first)
+			var ticket uint64
+			calls := 0
+			tt := testkit.New(t, func() {
+				button.UndoButton(nil, "Archive", button.UndoButtonOptions{
+					StateFunc: owner.Get,
+					Duration:  time.Second,
+					OnCommit:  func(id uint64) { calls++; ticket = id },
+				})
+			})
+			pt := tt.MustFind("Archive").Center()
+			if input == "pointer" {
+				tt.Press(pt, 0)
+			} else {
+				tt.MustFocus("Archive")
+				tt.KeyPress(0, ui.KeySpace)
+			}
+			owner.Set(&second)
+			tt.Frame()
+			if !tt.Focused("Archive") {
+				t.Fatal("switching state lost focus before release")
+			}
+			if input == "pointer" {
+				tt.Release(pt)
+			} else {
+				tt.KeyRelease(0, ui.KeySpace)
+			}
+			if first.Phase() != button.UndoIdle || second.Phase() != button.UndoIdle {
+				t.Errorf("stale release opened an undo window: first=%v second=%v", first.Phase(), second.Phase())
+			}
+			tt.Advance(2 * time.Second)
+			if calls != 0 {
+				t.Fatalf("stale release committed %d times", calls)
+			}
+			if input == "pointer" {
+				tt.MustClick("Archive")
+			} else {
+				tt.Key(0, ui.KeySpace)
+			}
+			tt.Advance(time.Second)
+			if calls != 1 || first.Phase() != button.UndoIdle || !second.Complete(ticket, nil) {
+				t.Fatalf("fresh press: calls=%d first=%v second=%v ticket=%d", calls, first.Phase(), second.Phase(), ticket)
+			}
+		})
+	}
+}
+
+func TestUndoButtonEscapeOnlyCancelsPending(t *testing.T) {
+	var state button.UndoButtonState
+	var escapes, modified, commits int
+	tt := testkit.New(t, func() {
+		ui.Column().
+			OnShortcut(0, ui.KeyEscape, func() { escapes++ }).
+			OnShortcut(ui.Shift, ui.KeyEscape, func() { modified++ }).
+			Children(func() {
+				button.UndoButton(&state, "Archive", button.UndoButtonOptions{
+					OnCommit: func(uint64) { commits++ },
+				})
+			})
+	})
+	tt.MustFocus("Archive")
+	tt.Key(0, ui.KeyEscape)
+	if escapes != 1 {
+		t.Errorf("idle Escape reached parent %d times, want one", escapes)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(ui.Shift, ui.KeyEscape)
+	if modified != 1 || state.Phase() != button.UndoPending {
+		t.Fatalf("modified Escape: parent=%d phase=%v", modified, state.Phase())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if escapes != 1 || state.Phase() != button.UndoIdle {
+		t.Errorf("pending Escape: parent=%d phase=%v", escapes, state.Phase())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(3 * time.Second)
+	if escapes != 2 || commits != 0 {
+		t.Fatalf("after cancel: parent=%d commits=%d", escapes, commits)
+	}
+}
+
 func TestUndoButtonReceiptsAreIsolatedAcrossInstances(t *testing.T) {
 	var first, second button.UndoButtonState
 	var firstTicket, secondTicket uint64

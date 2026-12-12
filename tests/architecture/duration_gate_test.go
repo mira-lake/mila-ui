@@ -170,7 +170,7 @@ var rawMillisBudgets = map[string]millisBudget{
 	"ui/button/pixel_field.go pixelRippleLife":                         {1, physicsWindow},
 	"ui/button/progress.go attachButtonProgress":                       {1, ambientPeriod},
 	"ui/button/send.go sendButtonTransition":                           {1, transitionTiming},
-	"ui/button/undo.go UndoButton":                                     {2, domainTiming},
+	"ui/button/undo.go mountUndoButton":                                {2, domainTiming},
 	"ui/button/undo.go undoDrainBaseDuration":                          {1, domainTiming},
 	"ui/button/undo.go undoDrainExtraDuration":                         {1, domainTiming},
 	"ui/calendar/reel_keys.go bindReelDrumInput":                       {2, interactionDelay + "," + physicsWindow},

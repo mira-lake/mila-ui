@@ -22,6 +22,42 @@ func requireHoldFace(t *testing.T, tt *testkit.Harness, label string, disabled b
 	return info.Bounds
 }
 
+func TestHoldButtonLabelChangeKeepsPress(t *testing.T) {
+	label := ui.NewSignal("Hold")
+	confirmed := ui.NewSignal(false)
+	calls := 0
+	tt := testkit.New(t, func() {
+		button.HoldButton(confirmed, label.Get, button.HoldButtonOptions{
+			Duration: time.Second, ConfirmedLabel: "Done",
+			OnConfirm: func() { calls++ },
+		})
+	})
+	tt.MustFocus("Hold")
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(500 * time.Millisecond)
+	label.Set("Keep holding")
+	tt.Frame()
+	if !tt.Focused("Keep holding") || confirmed.Peek() {
+		t.Fatal("changing the label lost focus or confirmed early")
+	}
+	tt.Advance(250 * time.Millisecond)
+	if confirmed.Peek() || calls != 0 {
+		t.Fatalf("hold ended early after a label change: confirmed=%t calls=%d", confirmed.Peek(), calls)
+	}
+	tt.Advance(250 * time.Millisecond)
+	if !confirmed.Peek() || calls != 1 {
+		t.Fatalf("hold at deadline before release: confirmed=%t calls=%d", confirmed.Peek(), calls)
+	}
+	tt.KeyRelease(0, ui.KeySpace)
+	requireHoldFace(t, tt, "Done", true)
+	if calls != 1 {
+		t.Fatalf("got %d confirmations after release, want one", calls)
+	}
+	confirmed.Set(false)
+	tt.Frame()
+	requireHoldFace(t, tt, "Keep holding", false)
+}
+
 func TestHoldButtonBindingChangeRequiresFreshPress(t *testing.T) {
 	inputs := []struct {
 		name string

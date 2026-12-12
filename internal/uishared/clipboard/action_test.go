@@ -1,8 +1,10 @@
 package clipboard
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -131,6 +133,66 @@ func TestBindZeroDurationReturnsIdleImmediately(t *testing.T) {
 	if len(tt.Untracked()) != 0 || len(tt.OwnedWrites()) != 0 || len(tt.StaticEffects()) != 0 {
 		t.Fatalf("reactivity issues: untracked=%v ownedWrites=%v static=%v",
 			tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects())
+	}
+}
+
+func TestBindFirstAsyncValueRetiresEarlierWrite(t *testing.T) {
+	for _, order := range []string{"source-first", "receipt-first"} {
+		t.Run(order, func(t *testing.T) {
+			ui.TakeTurn(t)
+			synctest.Test(t, func(t *testing.T) {
+				ready := make(chan struct{})
+				var source *ui.Async[string]
+				var status ui.Reader[Status]
+				var copied []string
+				tt := ui.NewTester(func() {
+					source = ui.NewAsync(nil, func(ctx context.Context, _ int) (string, error) {
+						select {
+						case <-ready:
+							return "loaded", nil
+						case <-ctx.Done():
+							return "", ctx.Err()
+						}
+					})
+					status = Bind(ui.Button("Copy"), source.Peek, Options[string]{
+						Source: source, Duration: time.Second,
+						OnCopied: func(s string) { copied = append(copied, s) },
+					})
+				}, 160, 60)
+				defer tt.Close()
+				if err := tt.Focus("Copy"); err != nil {
+					t.Fatal(err)
+				}
+				tt.SetClipboard("previous")
+				if order == "source-first" {
+					// Queue the result before the receipt. Key dispatches the
+					// activation before its frame drains either posted callback.
+					close(ready)
+					synctest.Wait()
+				}
+				tt.Key(0, ui.KeyEnter)
+				if got := tt.Clipboard(); got != "" {
+					t.Fatalf("write before the first value copied %q, want an empty string", got)
+				}
+				wantCalls := 0
+				if order == "receipt-first" {
+					if status.Peek() != Succeeded || len(copied) != 1 || copied[0] != "" {
+						t.Fatalf("empty write: status=%v copied=%q", status.Peek(), copied)
+					}
+					wantCalls = 1
+					close(ready)
+					synctest.Wait()
+					tt.Frame()
+				}
+				if source.Peek() != "loaded" || status.Peek() != Idle || len(copied) != wantCalls || tt.Timers() != 0 {
+					t.Fatalf("first publication: source=%q status=%v copied=%q timers=%d", source.Peek(), status.Peek(), copied, tt.Timers())
+				}
+				tt.Key(0, ui.KeyEnter)
+				if status.Peek() != Succeeded || tt.Clipboard() != "loaded" || len(copied) != wantCalls+1 || copied[wantCalls] != "loaded" {
+					t.Fatalf("retry: status=%v clipboard=%q copied=%q", status.Peek(), tt.Clipboard(), copied)
+				}
+			})
+		})
 	}
 }
 

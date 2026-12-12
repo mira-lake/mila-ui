@@ -242,8 +242,11 @@ func (m *undoButtonMount) detach() {
 // OnClick.
 func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonOptions) ui.Element {
 	c := ui.Current()
-	tokens := theme.TokensOf()
 	readLabel, _, _ := stringSource(label)
+	return mountUndoButton(c, state, readLabel, o)
+}
+
+func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() string, o UndoButtonOptions) ui.Element {
 	sr := resolveStyleReaders(o.Style)
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	winHidden := c.WindowHidden()
@@ -431,7 +434,7 @@ func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonO
 			repaintCanvas()
 		}
 	})
-	tokens = probe.Tokens()
+	tokens := probe.Tokens()
 	releaseBlocked := attachSelfReleaseGuard(b, probe)
 
 	ui.OnCleanup(func() {
@@ -553,10 +556,16 @@ func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonO
 		repaintCanvas()
 	}
 
-	b.OnShortcut(0, ui.KeyEscape, func() {
-		if st := peekState(); st != nil && st.phasePeek() == UndoPending {
-			cancelPending(st, false)
+	b.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Key != ui.KeyEscape || ev.Mods != 0 {
+			return false
 		}
+		st := peekState()
+		if st.phasePeek() != UndoPending {
+			return false
+		}
+		cancelPending(st, false)
+		return true
 	})
 
 	b.OnClick(func() {
@@ -708,6 +717,7 @@ func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonO
 			seenInView = true
 		}
 		if m.state != next.st {
+			probe.pressEpoch++
 			m.detach()
 			sched.CancelAll()
 			if next.st != nil {
