@@ -64,7 +64,7 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"input":              {buttonBase: 1},                  // numeric scrubbing display slot inside NumberInput
 	"list":               {buttonBase: 1},                  // selectable list row container
 	"messagenav":         {buttonBase: 2},                  // directory and rail row targets
-	"meter":              {buttonBase: 2, rawChoice: 4},    // category read row/disclosure and stacked-bar / legend inspection toggle cells
+	"meter":              {buttonBase: 2, rawChoice: 1},    // category read row, disclosure and shared inspection toggle
 	"notificationcenter": {buttonBase: 2},                  // animated vector bell trigger and disclosure row (StyleFace)
 	"picker":             {buttonBase: 3},                  // popup search and tree dropdown triggers
 	"quotapool":          {buttonBase: 2},                  // circular water pool surface and rail scroll capsule
