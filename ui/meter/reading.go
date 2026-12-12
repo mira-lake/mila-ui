@@ -612,7 +612,7 @@ func ReadingRow(o ReadingRowOptions) ui.Element {
 			})
 
 			hasValueLabel := ui.NewMemo(func() bool { return readValueLabel() != "" })
-			ui.Show(hasValueLabel.Get, func() {
+			ui.Show(hasValueLabel, func() {
 				ui.Row().Style(
 					s.MinWidth(0),
 					s.Shrink(1),

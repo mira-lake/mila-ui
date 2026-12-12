@@ -334,3 +334,23 @@ func TestContextReadCallbackCanUpdateAndClose(t *testing.T) {
 		})
 	}
 }
+
+func TestCapacityCategoryEditKeepsBudgetRowsMounted(t *testing.T) {
+	h := newCapacityReadHost(t, true)
+	if err := h.view.Focus(readTools); err != nil {
+		t.Fatal(err)
+	}
+	before := h.view.Stats().Made
+	next := h.state.Snapshot()
+	next.Categories[0].Name = "Functions"
+	if !h.state.Update(next.Ref, next) {
+		t.Fatal("same-source update rejected")
+	}
+	h.view.Frame()
+	if !h.view.Focused("Functions, 100, 10%") || !h.view.HasText("536") {
+		t.Fatalf("category focus or remaining budget lost: %v", h.view.Texts())
+	}
+	if made := h.view.Stats().Made - before; made != 0 {
+		t.Fatalf("one category rename created %d elements", made)
+	}
+}

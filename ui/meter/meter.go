@@ -104,9 +104,6 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 	readWarnAt, _ := readers.Option(o.WarnAt, o.WarnAtFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-
 	root := ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -120,31 +117,7 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 
 	probe := attachHostProbe(root, nil)
 	tokens := probe.palette
-	inView := root.InView(ui.InViewOptions{})
-	effectiveDisabled := readers.Pair[bool]{
-		Read: func() bool {
-			own := readOwnDisabled()
-			anc := probe.Disabled().Get()
-			return own || anc
-		},
-		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
-	}
-	syncUnavailable := func() bool {
-		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() || winHidden.Peek()
-	}
-	instantMemo := readers.Pair[bool]{
-		Read: func() bool {
-			red := reduced.Get()
-			dis := effectiveDisabled.Get()
-			wh := winHidden.Get()
-			wa := winActive.Get()
-			iv := inView.Get()
-			return red || dis || wh || !wa || !iv
-		},
-		Sample: func() bool {
-			return reduced.Peek() || effectiveDisabled.Peek() || winHidden.Peek() || !winActive.Peek() || !inView.Peek()
-		},
-	}
+	availability := probe.availability(root, readOwnDisabled, reduced)
 
 	ic := newInspectionController()
 
@@ -193,13 +166,7 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 		}
 	}, nil)
 
-	ui.WatchFunc(func() []metercore.TrackItem {
-		return planMemo.Get().plan.Items
-	}, func(items, _ []metercore.TrackItem) {
-		if alive {
-			ic.Reconcile(items)
-		}
-	}, nil)
+	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, availability.disabled)
 
 	trackDataMemo := ui.NewMemoFunc(func() usageTrackData {
 		ps := planMemo.Get()
@@ -222,40 +189,23 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 		}
 	}, nil)
 
-	activeIdxMemo := ui.NewMemo(func() int {
-		ps := planMemo.Get()
-		if !ps.plan.Classification.Valid {
-			return -1
-		}
-		return ic.ActiveIndex(ps.plan.Items, effectiveDisabled.Get())
-	})
-
 	validMemo := ui.NewMemo(func() bool { return planMemo.Get().plan.Classification.Valid })
 
 	// Escape clears pinned inspection; bubble cleanly when nothing is pinned.
-	root.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
-			return false
-		}
-		if syncUnavailable() || !ic.core.HasPinned() {
-			return false
-		}
-		ic.ClearPinned()
-		return true
-	})
+	root.OnKey(ic.escape(availability.unavailable))
 
 	renderLabel := func() {
 		ui.Text(readLabel).Style(s.FontWeight(s.Medium), s.MinWidth(0)).Hidden(func() bool { return readLabel() == "" })
 	}
 
 	overview := func() {
-		ui.Show(validMemo.Get, func() {
+		ui.Show(validMemo, func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 				renderLabel()
-				mountUsageInspectionHeadline(c, &alive, probe, readUsed, readLimit, readUnit, trackDataMemo, activeIdxMemo, tokens, instantMemo)
+				mountUsageInspectionHeadline(c, &alive, probe, readUsed, readLimit, readUnit, trackDataMemo, activeIdxMemo, tokens, availability.instant)
 			})
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
-				mountUsageTrack(c, &alive, trackDataMemo, ic, activeIdxMemo, tokens, effectiveDisabled, syncUnavailable, instantMemo, usageTrackConfig{
+				mountUsageTrack(c, &alive, trackDataMemo, ic, activeIdxMemo, tokens, availability.disabled, availability.unavailable, availability.instant, usageTrackConfig{
 					height:     usageTrackHeight,
 					gap:        usageTrackGap,
 					watchWidth: true,
@@ -312,10 +262,18 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 			ps := planMemo.Get()
 			return ps.plan.Classification.Valid && !readCompact() && len(ps.segments) > 0
 		})
-		ui.Show(showBreakdown.Get, func() {
+		ui.Show(showBreakdown, func() {
 			isComp := ui.NewMemo(func() bool { return planMemo.Get().plan.Validation.Comparable })
-			ui.Show(isComp.Get, func() {
-				mountUsageInteractiveLegend(c, &alive, probe, trackDataMemo, ic, activeIdxMemo, tokens, syncUnavailable, instantMemo)
+			ui.Show(isComp, func() {
+				legend := usageLegendView{probe, ic, activeIdxMemo, tokens, availability.unavailable, availability.instant}
+				legend.mount(quantityLegend, func() legendRows {
+					d := trackDataMemo.Get()
+					rows := newLegendRows(len(d.items))
+					for i, it := range d.items {
+						rows.add(legendEntry{key: it.Key, index: i, label: it.Label, value: metercore.Amount{Known: true, Amount: it.Value}, unit: d.unit}, d.colors, i)
+					}
+					return rows
+				})
 			}, func() {
 				// Invalid estimates stay readable; they cannot select fabricated geometry.
 				ui.Dynamic(func() {

@@ -108,11 +108,15 @@ var contextWindowSnapAnim = ui.Animation{Duration: 620 * time.Millisecond}
 // to the basic context readings. Totals remain visible during inspection and
 // folding. No content is read, removed, summarized or persisted by this view.
 func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Element {
+	readSnap, _ := snapshotSource(v)
+	return mountContextWindow(readSnap, o)
+}
+
+func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions) ui.Element {
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readSnap, _ := snapshotSource(v)
 	readBuffer, _ := readers.Pointer(o.Usage.Buffer, o.Usage.BufferFunc)
 	readModel, _ := readers.Option(o.Model, o.ModelFunc)
 	readReserveLabel, _ := readers.Option(o.ReserveLabel, o.ReserveLabelFunc)
@@ -168,8 +172,6 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 		catExpReader = ui.NewSignal(localCatOpen)
 	}
 
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 
 	root := ui.Column().Style(
@@ -185,38 +187,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 
 	probe := attachHostProbe(root, nil)
 	tokens := probe.palette
-	inView := root.InView(ui.InViewOptions{})
-	effectiveDisabled := readers.Pair[bool]{
-		Read: func() bool {
-			own := readOwnDisabled()
-			anc := probe.Disabled().Get()
-			return own || anc
-		},
-		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
-	}
-	syncUnavailable := func() bool {
-		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() || winHidden.Peek()
-	}
-	pausedMemo := readers.Pair[bool]{
-		Read: func() bool {
-			dis := effectiveDisabled.Get()
-			wh := winHidden.Get()
-			wa := winActive.Get()
-			iv := inView.Get()
-			return dis || wh || !wa || !iv
-		},
-		Sample: func() bool {
-			return effectiveDisabled.Peek() || winHidden.Peek() || !winActive.Peek() || !inView.Peek()
-		},
-	}
-	instantMemo := readers.Pair[bool]{
-		Read: func() bool {
-			red := reduced.Get()
-			pau := pausedMemo.Get()
-			return red || pau
-		},
-		Sample: func() bool { return reduced.Peek() || pausedMemo.Peek() },
-	}
+	availability := probe.availability(root, readOwnDisabled, reduced)
 
 	openMemo := ui.NewMemo(func() bool {
 		exp := expReader.Get()
@@ -225,7 +196,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 
 	ic := newInspectionController()
 	btnVisibleSig := ui.NewSignal(false).OwnedWrite()
-	compCtrl := newCompactionController(c, readComp, instantMemo, btnVisibleSig)
+	compCtrl := newCompactionController(c, readComp, availability.instant, btnVisibleSig)
 
 	planMemo := ui.NewMemoFunc(func() contextUsagePlanResult {
 		return computeContextUsagePlan(c, *tokens.Get(), readSnap(), readBuffer(), readReserveLabel(), "windowMismatch", "windowOver")
@@ -234,17 +205,8 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 		return buildCompactionTargetIndex(planMemo.Get().plan.Items, readComp().Targets)
 	}, nil)
 
-	ui.WatchFunc(func() []metercore.TrackItem {
-		return planMemo.Get().plan.Items
-	}, func(items, _ []metercore.TrackItem) {
-		if alive {
-			ic.Reconcile(items)
-		}
-	}, nil)
+	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, availability.disabled)
 
-	activeIdxMemo := ui.NewMemo(func() int {
-		return ic.ActiveIndex(planMemo.Get().plan.Items, effectiveDisabled.Get())
-	})
 	activeKeyMemo := ui.NewMemo(func() struct {
 		key metercore.ItemKey
 		ok  bool
@@ -274,7 +236,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 		if compCtrl.hasActiveDoneTimer() {
 			return true
 		}
-		return ui.Untrack(readComp).Phase == ContextCompactionRunning && btnVisibleSig.Peek() && !instantMemo.Peek()
+		return ui.Untrack(readComp).Phase == ContextCompactionRunning && btnVisibleSig.Peek() && !availability.instant.Peek()
 	}, func() {
 		paintutil.Snap(tr.progressAnim, 1)
 		compCtrl.cancelDoneTimer()
@@ -290,7 +252,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 		return [4]bool{
 			readComp().Phase == ContextCompactionRunning,
 			btnVisibleSig.Get(),
-			instantMemo.Get(),
+			availability.instant.Get(),
 			compCtrl.doneTimerSig.Get(),
 		}
 	}, func(in, _ [4]bool) {
@@ -321,7 +283,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 		return snapTransIn{
 			metrics: target,
 			cells:   cells,
-			instant: instantMemo.Get(),
+			instant: availability.instant.Get(),
 		}
 	}, func(in, _ snapTransIn) {
 		if !alive {
@@ -388,22 +350,13 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 	})
 
 	// Escape clears pinned inspection first, bubbling to ExpandableCard when unpinned.
-	root.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
-			return false
-		}
-		if syncUnavailable() || !ic.core.HasPinned() {
-			return false
-		}
-		ic.ClearPinned()
-		return true
-	})
+	root.OnKey(ic.escape(availability.unavailable))
 
 	var summarySlot func()
 	if o.Model != "" || o.ModelFunc != nil {
 		summarySlot = func() {
 			hasModel := ui.NewMemo(func() bool { return readModel() != "" })
-			ui.Show(hasModel.Get, func() {
+			ui.Show(hasModel, func() {
 				tipFn := func() string {
 					lbl := readModel()
 					if r := readReasoning(); r != "" {
@@ -450,24 +403,24 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 		TitleFunc:        func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageContext", nil) },
 		Icon:             icons.CircleDot(),
 		Summary:          summarySlot,
-		ReduceMotionFunc: instantMemo.Get,
+		ReduceMotionFunc: availability.instant.Get,
 		Overview: func() {
 			mountContextWindowSummary(c, readSnap, displayMetricsMemo, openMemo, tokens)
 			estMemo := ui.NewMemo(func() bool { return readSnap().CategoriesEstimated })
-			ui.Show(estMemo.Get, func() {
+			ui.Show(estMemo, func() {
 				mountContextUsageEstimateCaption(c, tokens)
 			})
 
 			showFoldedTrack := ui.NewMemo(func() bool {
 				return !openMemo.Get() && planMemo.Get().plan.Known
 			})
-			ui.Show(showFoldedTrack.Get, func() {
+			ui.Show(showFoldedTrack, func() {
 				runningMemo := ui.NewMemo(func() bool {
 					comp := readComp()
 					win := toCoreAmount(readSnap().Window)
 					return comp.Phase == ContextCompactionRunning && metercore.AmountValid(win) && win.Amount > 0
 				})
-				track := mountUsageTrack(c, &alive, foldedTrackDataMemo, ic, activeIdxMemo, tokens, effectiveDisabled, syncUnavailable, instantMemo, usageTrackConfig{
+				track := mountUsageTrack(c, &alive, foldedTrackDataMemo, ic, activeIdxMemo, tokens, availability.disabled, availability.unavailable, availability.instant, usageTrackConfig{
 					height:         4,
 					gap:            1,
 					dimFade:        .72,
@@ -513,7 +466,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 				}))
 			})
 
-			ui.Show(estMemo.Get, func() {
+			ui.Show(estMemo, func() {
 				mountContextUsageNotices(func() contextUsageNotices { return planMemo.Get().notices }, tokens)
 			})
 		},
@@ -539,18 +492,18 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 				mountContextWindowGrid(
 					c, &alive, probe, readSnap, readComp, readThreshold,
 					planMemo, targetIdxMemo, tr, ic, activeKeyMemo, compCtrl,
-					tokens, effectiveDisabled, syncUnavailable, instantMemo,
+					tokens, availability.disabled, availability.unavailable, availability.instant,
 					metricsRevSig, ambientPace,
 				)
 				mountContextWindowCategories(
 					c, &alive, probe, readSnap, readThreshold,
 					planMemo, catExpReader, catExpVersioned, openMemo,
 					ic, activeIdxMemo, activeKeyMemo,
-					tokens, syncUnavailable, instantMemo,
+					tokens, availability.unavailable, availability.instant,
 				)
 
 				notEstMemo := ui.NewMemo(func() bool { return !readSnap().CategoriesEstimated })
-				ui.Show(notEstMemo.Get, func() {
+				ui.Show(notEstMemo, func() {
 					mountContextUsageNotices(func() contextUsageNotices { return planMemo.Get().notices }, tokens)
 				})
 
@@ -606,13 +559,13 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 						}
 					})
 					hasCompact := ui.NewMemo(func() bool { return readOnCompact() != nil })
-					ui.Show(hasCompact.Get, func() {
+					ui.Show(hasCompact, func() {
 						btnPaused := func() bool {
-							pau := pausedMemo.Get()
+							pau := availability.paused.Get()
 							op := openMemo.Get()
 							return pau || !op
 						}
-						cb := compCtrl.mountButton(c, readCompactDisabled, instantMemo.Get, btnPaused).Style(s.MinWidth(148))
+						cb := compCtrl.mountButton(c, readCompactDisabled, availability.instant.Get, btnPaused).Style(s.MinWidth(148))
 						cbInView := cb.InView(ui.InViewOptions{})
 						ui.OnCleanup(func() {
 							if btnVisibleSig.Peek() {
@@ -622,7 +575,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 						ui.Watch(func() bool {
 							iv := cbInView.Get()
 							op := openMemo.Get()
-							pau := pausedMemo.Get()
+							pau := availability.paused.Get()
 							return iv && op && !pau
 						}, func(vis, _ bool) {
 							if alive && btnVisibleSig.Peek() != vis {
@@ -643,7 +596,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 									fn()
 								}
 							},
-							mount.ClickOptions{Unavailable: syncUnavailable},
+							mount.ClickOptions{Unavailable: availability.unavailable},
 						)
 					})
 				})
@@ -653,7 +606,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 				comp := readComp()
 				return comp.Phase != ContextCompactionIdle || comp.Detail != ""
 			})
-			ui.Show(showStatus.Get, func() {
+			ui.Show(showStatus, func() {
 				mountContextWindowStatus(c, readComp)
 			})
 

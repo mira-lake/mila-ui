@@ -269,3 +269,45 @@ func BenchmarkUsageMeterRebuild(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestUsageLegendSwitchesRowsAndUnitsDuringFade(t *testing.T) {
+	o := usageMotionOptions()
+	unit := ui.NewSignal("GB")
+	reduced := ui.NewSignal(false)
+	visible := ui.NewSignal(true)
+	o.UnitFunc = unit.Get
+	o.ReduceMotionFunc = reduced.Get
+	o.Segments[0].Value, o.Segments[1].Value = 3.75, 2.25
+	h := testkit.New(t, func() {
+		ui.Show(visible, func() { meterui.UsageMeter(o) })
+	}, testkit.WithSize(480, 400))
+	tt := h.Tester
+	tt.Advance(time.Second)
+	hover := func(name string) {
+		t.Helper()
+		if err := tt.Hover(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hover("Documents, 3.8 GB")
+	tt.Advance(60 * time.Millisecond)
+	if !tt.Animating() {
+		t.Fatal("expected an intermediate hover frame")
+	}
+	hover("Cache, 2.2 GB")
+	unit.Set("GiB")
+	reduced.Set(true)
+	tt.Frame()
+	if !tt.HasText("Cache, 2.2 GiB") || !tt.HasText("Cache · 占额度 22.5%") || tt.HasText("2.2 GB") || hasPendingWork(tt) {
+		t.Fatalf("interrupted hover failed to settle with current units: %v pending=%v", tt.Texts(), hasPendingWork(tt))
+	}
+	reduced.Set(false)
+	tt.Frame()
+	hover("Documents, 3.8 GiB")
+	tt.Advance(40 * time.Millisecond)
+	visible.Set(false)
+	tt.Frame()
+	if hasPendingWork(tt) {
+		t.Fatal("removing the legend left hover animation running")
+	}
+}

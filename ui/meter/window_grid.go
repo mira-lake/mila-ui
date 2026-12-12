@@ -124,16 +124,7 @@ func mountContextWindowGrid(
 		},
 		Sample: func() bool { return instantMemo.Peek() || !gridInView.Peek() },
 	}
-	grid.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
-			return false
-		}
-		if syncUnavailable() || !ic.core.HasPinned() {
-			return false
-		}
-		ic.ClearPinned()
-		return true
-	})
+	grid.OnKey(ic.escape(syncUnavailable))
 
 	// Pointer hover inspection stays active even when the window is inactive,
 	// while disabled suppresses both hover and click.

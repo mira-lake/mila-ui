@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -21,38 +22,32 @@ func cloneContextSnapshot(v ContextSnapshot) ContextSnapshot {
 	return v
 }
 
-func snapshotSource[V ContextSnapshotSource](v V) (read func() ContextSnapshot, dynamic bool) {
+func snapshotSource[V ContextSnapshotSource](v V) (func() ContextSnapshot, bool) {
+	var read func() ContextSnapshot
 	switch x := any(v).(type) {
 	case ContextSnapshot:
 		snap := cloneContextSnapshot(x)
 		return func() ContextSnapshot { return snap }, false
 	case func() ContextSnapshot:
-		if x == nil {
-			return func() ContextSnapshot { return ContextSnapshot{} }, false
-		}
-		m := ui.NewMemoFunc(func() ContextSnapshot { return cloneContextSnapshot(x()) }, nil)
-		return m.Get, true
+		read = x
 	case *ui.Signal[ContextSnapshot]:
-		if x == nil {
-			return func() ContextSnapshot { return ContextSnapshot{} }, false
+		if x != nil {
+			read = x.Get
 		}
-		m := ui.NewMemoFunc(func() ContextSnapshot { return cloneContextSnapshot(x.Get()) }, nil)
-		return m.Get, true
 	case *ui.Memo[ContextSnapshot]:
-		if x == nil {
-			return func() ContextSnapshot { return ContextSnapshot{} }, false
+		if x != nil {
+			read = x.Get
 		}
-		m := ui.NewMemoFunc(func() ContextSnapshot { return cloneContextSnapshot(x.Get()) }, nil)
-		return m.Get, true
 	case *ui.Async[ContextSnapshot]:
-		if x == nil {
-			return func() ContextSnapshot { return ContextSnapshot{} }, false
+		if x != nil {
+			read = x.Get
 		}
-		m := ui.NewMemoFunc(func() ContextSnapshot { return cloneContextSnapshot(x.Get()) }, nil)
-		return m.Get, true
-	default:
+	}
+	if read == nil {
 		return func() ContextSnapshot { return ContextSnapshot{} }, false
 	}
+	m := ui.NewMemoFunc(func() ContextSnapshot { return cloneContextSnapshot(read()) }, nil)
+	return m.Get, true
 }
 
 func optCompaction(static ContextCompaction, fn func() ContextCompaction) (read func() ContextCompaction, dynamic bool) {
@@ -242,6 +237,44 @@ func (p *hostProbe) Disabled() ui.Reader[bool] {
 	}
 }
 
+type meterAvailability struct {
+	disabled, paused, instant ui.Reader[bool]
+	unavailable               func() bool
+}
+
+// Inactive or clipped meters stop moving but still accept inspection. Input
+// must sample the host synchronously even before its next paint.
+func (p *hostProbe) availability(root ui.Element, own func() bool, reduced ui.Reader[bool]) meterAvailability {
+	hidden, active := p.c.WindowHidden(), p.c.WindowActive()
+	inView := root.InView(ui.InViewOptions{})
+	ancestor := p.Disabled()
+	disabled := readers.Pair[bool]{
+		Read: func() bool {
+			local, inherited := own(), ancestor.Get()
+			return local || inherited
+		},
+		Sample: func() bool { return ui.Untrack(own) || p.SyncDisabled() },
+	}
+	paused := readers.Pair[bool]{
+		Read: func() bool {
+			dis, wh, wa, iv := disabled.Get(), hidden.Get(), active.Get(), inView.Get()
+			return dis || wh || !wa || !iv
+		},
+		Sample: func() bool { return disabled.Peek() || hidden.Peek() || !active.Peek() || !inView.Peek() },
+	}
+	instant := readers.Pair[bool]{
+		Read: func() bool {
+			red, pause := reduced.Get(), paused.Get()
+			return red || pause
+		},
+		Sample: func() bool { return reduced.Peek() || paused.Peek() },
+	}
+	return meterAvailability{
+		disabled: disabled, paused: paused, instant: instant,
+		unavailable: func() bool { return disabled.Peek() || hidden.Peek() },
+	}
+}
+
 // syncDisableWatcher lazily runs a pre-paint FrameLoop only while a component
 // has active motion or timers, settling them synchronously inside e.loops
 // before e.motion.tick and e.paint when an ancestor becomes Disabled.
@@ -376,10 +409,31 @@ func (ic *inspectionController) Toggle(key metercore.ItemKey) {
 	ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
 }
 
-// ClearPinned releases the pinned item.
-func (ic *inspectionController) ClearPinned() {
-	ic.core.ClearPinned()
-	ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
+// Escape belongs to the enclosing disclosure when nothing is pinned.
+func (ic *inspectionController) escape(unavailable func() bool) func(ui.KeyEvent) bool {
+	return func(ev ui.KeyEvent) bool {
+		if ev.Mods != 0 || ev.Key != ui.KeyEscape || unavailable() || !ic.core.HasPinned() {
+			return false
+		}
+		ic.core.ClearPinned()
+		ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
+		return true
+	}
+}
+
+func (ic *inspectionController) bindToggle(el ui.Element, alive *bool, key metercore.ItemKey, readKey func() metercore.ItemKey, valid func(metercore.ItemKey) bool, unavailable func() bool) {
+	el.Focusable().Role(ui.RoleToggleButton).Checked(func() bool { return ic.IsPinned(key) })
+	el.OnHover(func(in bool) {
+		if *alive {
+			ic.SetHovered(key, in)
+		}
+	})
+	el.OnFocus(func(in bool) {
+		if *alive {
+			ic.SetFocused(key, in)
+		}
+	})
+	mount.BindOwnerClick(el, alive, mount.TrackOwner(readKey), valid, ic.Toggle, mount.ClickOptions{Unavailable: unavailable})
 }
 
 // Reset clears the current inspection state.
@@ -397,20 +451,20 @@ func (ic *inspectionController) Reset() {
 	}
 }
 
-// Reconcile clears inspection targets missing from the current items.
-func (ic *inspectionController) Reconcile(items []metercore.TrackItem) {
-	beforeKey, beforePin := ic.core.Pinned()
-	ic.core.Reconcile(items)
-	afterKey, afterPin := ic.core.Pinned()
-	if beforePin != afterPin || beforeKey != afterKey {
-		ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
-	}
-}
-
-// HasPinned reports whether an item is pinned for inspection.
-func (ic *inspectionController) HasPinned() bool {
-	_ = ic.pinnedGen.Get()
-	return ic.core.HasPinned()
+// Follow the same ordered source for pin removal and the active index.
+func (ic *inspectionController) follow(alive *bool, read func() []metercore.TrackItem, disabled ui.Reader[bool]) *ui.Memo[int] {
+	ui.WatchFunc(read, func(items, _ []metercore.TrackItem) {
+		if !*alive || !ic.core.HasPinned() {
+			return
+		}
+		ic.core.Reconcile(items)
+		if !ic.core.HasPinned() {
+			ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
+		}
+	}, nil)
+	return ui.NewMemo(func() int {
+		return ic.ActiveIndex(read(), disabled.Get())
+	})
 }
 
 // IsPinned reports whether the specified item is pinned.

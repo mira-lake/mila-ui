@@ -316,3 +316,63 @@ func TestContextUsageSummaryStripHoverLinksAndFoldedInput(t *testing.T) {
 		}
 	}
 }
+
+func TestContextLegendKeepsFocusAndOrderAcrossSources(t *testing.T) {
+	for _, form := range []string{"panel", "window"} {
+		t.Run(form, func(t *testing.T) {
+			initial := contextPanelSnapshot()
+			initial.Categories[0].Name = "Tools"
+			initial.Categories[1].Name = "Files"
+			first := ui.NewSignalFunc(initial, nil)
+			next := contextPanelSnapshot()
+			next.Categories[0], next.Categories[1] = next.Categories[1], next.Categories[0]
+			next.Categories[0].Name = "Files"
+			next.Categories[1].Name = "Tools"
+			next.Categories[1].Value.Text = "40.000"
+			next.Categories[1].Value.Quality = "≈"
+			second := ui.NewSignalFunc(next, nil)
+			current := ui.NewSignal(first)
+			visible := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				ui.Show(visible, func() {
+					snapshot := func() meterui.ContextSnapshot { return current.Get().Get() }
+					o := meterui.ContextUsageOptions{ReduceMotion: true}
+					if form == "window" {
+						meterui.ContextWindow(snapshot, meterui.ContextWindowOptions{Usage: o})
+					} else {
+						meterui.ContextUsagePanel(snapshot, o)
+					}
+				})
+			}, testkit.WithSize(480, 800))
+			tt := h.Tester
+			if err := tt.Focus("Tools, 40, 40.0%"); err != nil {
+				t.Fatal(err)
+			}
+			current.Set(second)
+			tt.Frame()
+			const updated = "Tools, ≈ 40.000, 40.0%"
+			tools, ok := tt.AccessByRole(ui.RoleToggleButton, updated)
+			files, found := tt.AccessByRole(ui.RoleToggleButton, "Files, 20, 20.0%")
+			if !ok || !found || tools.Bounds.Y <= files.Bounds.Y || !tt.Focused(updated) {
+				t.Fatalf("reorder lost row order, precision or focus: %v", tt.Texts())
+			}
+			made := tt.Stats().Made
+			first.Set(meterui.ContextSnapshot{})
+			rename := next
+			rename.Categories = append([]meterui.ContextCategory(nil), next.Categories...)
+			rename.Categories[0].Name = "Data"
+			second.Set(rename)
+			tt.Frame()
+			if !tt.HasText("Data, 20, 20.0%") || !tt.Focused(updated) || tt.Stats().Made != made {
+				t.Fatalf("single row update rebuilt elements or lost focus: made %d -> %d", made, tt.Stats().Made)
+			}
+			visible.Set(false)
+			tt.Frame()
+			second.Set(meterui.ContextSnapshot{})
+			tt.Frame()
+			if tt.HasText(updated) || hasPendingWork(tt) {
+				t.Fatal("removed legend retained a row or pending work")
+			}
+		})
+	}
+}

@@ -184,16 +184,7 @@ func mountUsageTrack(
 		s.MinWidth(0),
 		s.Height(cfg.height),
 	).FocusGroup(ui.Horizontal | ui.Vertical)
-	root.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
-			return false
-		}
-		if syncUnavailable() || !ic.core.HasPinned() {
-			return false
-		}
-		ic.ClearPinned()
-		return true
-	})
+	root.OnKey(ic.escape(syncUnavailable))
 
 	rootSize := root.Size()
 	rootInView := root.InView(ui.InViewOptions{})
@@ -237,18 +228,6 @@ func mountUsageTrack(
 		}
 	}, nil)
 
-	keysMemo := ui.NewMemoFunc(func() []string { return projMemo.Get().keys }, func(a, b []string) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i] != b[i] {
-				return false
-			}
-		}
-		return true
-	})
-
 	type meterRoleKey struct {
 		hasLabel bool
 		hi       float64
@@ -265,7 +244,7 @@ func mountUsageTrack(
 		rail := capacityTrack(func() float32 { return cfg.height }, tokens)
 		springs := newTrackSprings(rail, cfg.probe, alive, trackDur)
 		rail.Children(func() {
-			ui.For(keysMemo.Get, func(k string) string { return k }, func(k string) {
+			forMeterRows(func() []string { return projMemo.Get().keys }, func(k string) {
 				entryMemo := ui.NewMemo(func() usageCellEntry {
 					return projMemo.Get().byKey[k]
 				})
@@ -278,13 +257,12 @@ func mountUsageTrack(
 					return entryMemo.Get().layout.UnclaimedBeforePercent <= 0
 				})
 
+				key := entryMemo.Peek().item.Key
 				cellAlive := true
 				ui.OnCleanup(func() {
 					cellAlive = false
-					if e := entryMemo.Peek(); e.item.Key != (metercore.ItemKey{}) {
-						ic.SetHovered(e.item.Key, false)
-						ic.SetFocused(e.item.Key, false)
-					}
+					ic.SetHovered(key, false)
+					ic.SetFocused(key, false)
 				})
 
 				fadeAnim := ui.NewAnimated(0, ui.Animation{Duration: usageHoverDuration})
@@ -336,8 +314,7 @@ func mountUsageTrack(
 					}
 				})
 
-				cell := ui.Row().Focusable().Role(ui.RoleToggleButton).
-					Checked(func() bool { return ic.IsPinned(entryMemo.Get().item.Key) }).
+				cell := ui.Row().
 					Label(func() string {
 						e := entryMemo.Get()
 						amt := e.item.AmountLabel
@@ -370,28 +347,8 @@ func mountUsageTrack(
 					cell.TabStop(stop)
 				})
 
-				cell.OnHover(func(in bool) {
-					if !cellAlive || !*alive {
-						return
-					}
-					e := entryMemo.Peek()
-					ic.SetHovered(e.item.Key, in)
-				})
-				cell.OnFocus(func(in bool) {
-					if !cellAlive || !*alive {
-						return
-					}
-					e := entryMemo.Peek()
-					ic.SetFocused(e.item.Key, in)
-				})
-
-				mount.BindOwnerClick(cell, &cellAlive, mount.TrackOwner(func() metercore.ItemKey { return entryMemo.Get().item.Key }),
-					func(_ metercore.ItemKey) bool { return entryMemo.Peek().item.Value > 0 },
-					func(key metercore.ItemKey) {
-						ic.Toggle(key)
-					},
-					mount.ClickOptions{Unavailable: syncUnavailable},
-				)
+				ic.bindToggle(cell, &cellAlive, key, func() metercore.ItemKey { return entryMemo.Get().item.Key },
+					func(_ metercore.ItemKey) bool { return entryMemo.Peek().item.Value > 0 }, syncUnavailable)
 
 				fp = mount.NewFramePacer(c, cell)
 				var prefixInView ui.Reader[bool]
@@ -681,235 +638,6 @@ func usageReservePaint(p *ui.Painter, r ui.Rect, ink, surface s.Color, radius fl
 	for _, seg := range clippedReserveHatchLines(stackBuf[:0], r, visible) {
 		p.StrokePolyline(seg[:], .7, ink)
 	}
-}
-
-func mountUsageInteractiveLegend(
-	c *ui.Context,
-	alive *bool,
-	probe *hostProbe,
-	dataReader ui.Reader[usageTrackData],
-	ic *inspectionController,
-	activeIdx ui.Reader[int],
-	tokens ui.Reader[*theme.Tokens],
-	syncUnavailable func() bool,
-	instantMemo ui.Reader[bool],
-) {
-	type legEntry struct {
-		index int
-		item  metercore.TrackItem
-		color s.Color
-		unit  string
-	}
-	type legProj struct {
-		keys  []string
-		byKey map[string]legEntry
-	}
-	projMemo := ui.NewMemoFunc(func() legProj {
-		d := dataReader.Get()
-		keys := make([]string, len(d.items))
-		byKey := make(map[string]legEntry, len(d.items))
-		for i, it := range d.items {
-			k := itemKeyString(it.Key)
-			keys[i] = k
-			var col s.Color
-			if i < len(d.colors) {
-				col = d.colors[i]
-			}
-			byKey[k] = legEntry{index: i, item: it, color: col, unit: d.unit}
-		}
-		return legProj{keys: keys, byKey: byKey}
-	}, nil)
-
-	keysMemo := ui.NewMemoFunc(func() []string { return projMemo.Get().keys }, func(a, b []string) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i] != b[i] {
-				return false
-			}
-		}
-		return true
-	})
-
-	legendRow := ui.Row().Style(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Wrap(true),
-		s.Gap(theme.SpaceMicro),
-	).FocusGroup(ui.Horizontal | ui.Vertical)
-	legendRow.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
-			return false
-		}
-		if syncUnavailable() || !ic.core.HasPinned() {
-			return false
-		}
-		ic.ClearPinned()
-		return true
-	})
-	legendRow.Children(func() {
-		ui.For(keysMemo.Get, func(k string) string { return k }, func(k string) {
-			entryMemo := ui.NewMemo(func() legEntry { return projMemo.Get().byKey[k] })
-
-			rowAlive := true
-			ui.OnCleanup(func() {
-				rowAlive = false
-				if e := entryMemo.Peek(); e.item.Key != (metercore.ItemKey{}) {
-					ic.SetHovered(e.item.Key, false)
-					ic.SetFocused(e.item.Key, false)
-				}
-			})
-
-			dimAnim := ui.NewAnimated(0, ui.Animation{Duration: usageHoverDuration})
-			bgFadeAnim := ui.NewAnimated(1, ui.Animation{Duration: usageHoverDuration})
-			rowDisWatcher := newSyncDisableWatcher(probe, &rowAlive, func() bool {
-				return !ui.Untrack(dimAnim.Settled) || !ui.Untrack(bgFadeAnim.Settled)
-			}, func() {
-				paintutil.Snap(dimAnim, 0)
-				paintutil.Snap(bgFadeAnim, 1)
-			})
-			ui.OnCleanup(func() {
-				dimAnim.Stop()
-				bgFadeAnim.Stop()
-			})
-
-			type animIn struct {
-				dim     bool
-				active  bool
-				instant bool
-			}
-			animInit := false
-			readers.WatchSnapshot(func() animIn {
-				act := activeIdx.Get()
-				idx := entryMemo.Get().index
-				return animIn{
-					dim:     act >= 0 && idx != act,
-					active:  idx == act,
-					instant: instantMemo.Get(),
-				}
-			}, func(in, _ animIn) {
-				if !rowAlive || !*alive {
-					return
-				}
-				dimT := float32(0)
-				if in.dim {
-					dimT = .72
-				}
-				bgT := float32(1)
-				if in.active {
-					bgT = 0
-				}
-				instant := in.instant || syncUnavailable()
-				if !animInit || instant {
-					animInit = true
-					paintutil.Snap(dimAnim, dimT)
-					paintutil.Snap(bgFadeAnim, bgT)
-					return
-				}
-				moving := false
-				if dimAnim.Target() != dimT || (ui.Untrack(dimAnim.Settled) && dimAnim.Peek() != dimT) {
-					dimAnim.Animate(dimT, ui.Animation{Duration: usageHoverDuration})
-					moving = true
-				}
-				if bgFadeAnim.Target() != bgT || (ui.Untrack(bgFadeAnim.Settled) && bgFadeAnim.Peek() != bgT) {
-					bgFadeAnim.Animate(bgT, ui.Animation{Duration: usageHoverDuration})
-					moving = true
-				}
-				if moving {
-					rowDisWatcher.Start()
-				}
-			})
-
-			b := ui.Column().Focusable().Role(ui.RoleToggleButton).
-				Checked(func() bool { return ic.IsPinned(entryMemo.Get().item.Key) }).
-				Label(func() string {
-					e := entryMemo.Get()
-					return e.item.Label + ", " + metercore.FormatUsageQuantity(e.item.Value, e.unit)
-				}).
-				Style(
-					s.Align(s.Stretch),
-					s.Justify(s.Start),
-					s.MinWidth(0),
-					s.Basis(100),
-					s.Grow(1),
-					s.Shrink(1),
-					s.Padding(0),
-					s.Cursor(s.CursorPointer),
-					paintutil.ControlRadius(tokens),
-					ui.LiveOpacity(func() float32 { return 1 - dimAnim.Get() }),
-				)
-
-			b.OnHover(func(in bool) {
-				if rowAlive && *alive {
-					ic.SetHovered(entryMemo.Peek().item.Key, in)
-				}
-			})
-			b.OnFocus(func(in bool) {
-				if rowAlive && *alive {
-					ic.SetFocused(entryMemo.Peek().item.Key, in)
-				}
-			})
-
-			mount.BindOwnerClick(b, &rowAlive, mount.TrackOwner(func() metercore.ItemKey { return entryMemo.Get().item.Key }),
-				func(_ metercore.ItemKey) bool { return true },
-				func(key metercore.ItemKey) {
-					ic.Toggle(key)
-				},
-				mount.ClickOptions{Unavailable: syncUnavailable},
-			)
-
-			b.Children(func() {
-				ui.Box().Style(
-					s.Position(s.Absolute),
-					s.Insets(0),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.Radius(tok.Radius.Control), s.Background(tok.Surface.Hover))
-					}),
-					ui.LiveOpacity(func() float32 { return 1 - bgFadeAnim.Get() }),
-				).AccessHidden(true)
-
-				ui.Column().Style(
-					s.Width(s.Fill),
-					s.Padding(6, 8),
-					s.Gap(theme.SpaceMicro),
-					s.MinWidth(0),
-					s.ZIndex(1),
-				).Children(func() {
-					ui.Row().Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.Align(s.Center),
-						s.Gap(theme.SpaceInline),
-					).Children(func() {
-						ui.Box().Style(
-							s.Width(7),
-							s.Height(7),
-							s.NoShrink(true),
-							paintutil.MicroRadius(tokens),
-							s.Background(func() s.Color { return entryMemo.Get().color }),
-						)
-						ui.Text(func() string { return entryMemo.Get().item.Label }).Style(
-							s.MinWidth(0),
-							s.Grow(1),
-							s.SingleLine(true),
-							paintutil.Caption(tokens),
-						)
-					})
-					ui.Text(func() string {
-						e := entryMemo.Get()
-						return metercore.FormatUsageQuantity(e.item.Value, e.unit)
-					}).Style(
-						s.MinWidth(0),
-						s.FontFeatures("tnum"),
-						s.FontWeight(s.Medium),
-						paintutil.BodySize(tokens),
-					)
-				})
-			})
-		})
-	})
 }
 
 func mountUsageInspectionHeadline(

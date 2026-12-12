@@ -1,8 +1,10 @@
 package meter
 
 import (
+	"slices"
 	"strconv"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
@@ -11,4 +13,10 @@ import (
 // the host ID last.
 func itemKeyString(k metercore.ItemKey) string {
 	return "usage-" + strconv.Itoa(int(k.Kind)) + "-" + strconv.Itoa(k.Fallback) + "-" + keyutil.KeyPart(k.ID)
+}
+
+// Keep list reconciliation independent of edits to individual entries.
+func forMeterRows(read func() []string, mount func(string)) {
+	keys := ui.NewMemoFunc(read, slices.Equal[[]string])
+	ui.For(keys.Get, func(k string) string { return k }, mount)
 }
