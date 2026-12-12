@@ -1,4 +1,6 @@
 from contextlib import nullcontext
+import gzip
+import hashlib
 import importlib.util
 import io
 import json
@@ -347,6 +349,8 @@ class PayloadLifecycleTest(unittest.TestCase):
                         return 'sha\n'
                     if args[:2] == ['git', 'status']:
                         return ''
+                    if args[:2] == ['go', 'list']:
+                        return json.dumps({'Version': 'v1.0.0'})
                     return str(goroot)+'\n'
 
                 def build(args, **_):
@@ -497,7 +501,6 @@ class TypefaceAssetsTest(unittest.TestCase):
             self.assertTrue((public/'font-licenses/geist-OFL.txt').is_file())
             self.assertTrue((public/'font-licenses/noto-OFL.txt').is_file())
             self.assertFalse(list(public.rglob('*.ttf')))
-            import hashlib
             for face in faces:
                 data = (public/face['asset']).read_bytes()
                 self.assertEqual(hashlib.sha256(data).hexdigest(), face['sha256'])
@@ -517,21 +520,75 @@ class LocalPreviewTest(unittest.TestCase):
         if previous_build:
             (output_root/f'build-{previous_build}').mkdir(parents=True, exist_ok=True)
 
-        def output(args, **_):
+        wasm_env = {}
+        checks = []
+
+        def output(args, *, cwd, env=None, **_):
             if args[:2] == ['git', 'rev-parse']:
                 return 'source-sha\n'
             if args[:2] == ['git', 'status']:
                 return ''
+            self.assertEqual(cwd, publisher.ROOT)
+            self.assertEqual(env['GOWORK'], 'off')
+            self.assertEqual(args, ['go', 'env', 'GOROOT'])
+            for name in ('GOOS', 'GOARCH', 'CGO_ENABLED', 'PATH'):
+                self.assertEqual(env[name], wasm_env[name])
             return str(goroot)+'\n'
 
-        def build(args, **_):
+        def build(args, *, cwd, env, check):
+            self.assertEqual(cwd, publisher.ROOT)
+            self.assertEqual(env['GOWORK'], 'off')
+            self.assertTrue(check)
             if '-o' in args:
                 self.assertNotIn('main.previewVersion', ' '.join(args))
+                self.assertEqual(args[:2], ['go', 'build'])
+                self.assertEqual(args[-1], './cmd/gallery')
+                self.assertIn('-trimpath', args)
+                self.assertIn('-tags=mygo_noinspector', args)
+                self.assertIn('-ldflags=-s -w', args)
+                self.assertEqual((env['GOOS'], env['GOARCH'], env['CGO_ENABLED']), ('js', 'wasm', '0'))
+                wasm_env.update(env)
                 Path(args[args.index('-o')+1]).write_bytes(b'wasm')
+            else:
+                self.assertEqual(args[0], 'python3')
+                checks.append(Path(args[1]).relative_to(cwd).as_posix())
 
         with BuildJob(root/'scratch', root/'cache-store') as job, patch.dict(os.environ, job.env), patch.object(publisher.Path, 'home', return_value=root), patch.object(publisher.sys, 'argv', argv), patch.object(publisher.subprocess, 'run', side_effect=build), patch.object(publisher.subprocess, 'check_output', side_effect=output), patch.object(publisher, 'api', side_effect=AssertionError('local build attempted publication')):
             publisher.main()
+        self.assertEqual(checks, ['scripts/check-sdk.py', 'scripts/check-locales.py'])
         return output_root/f'build-{previous_build+1}'
+
+    def test_rejected_sdk_stops_before_build_number_or_upload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = {'output': str(root/'records')}
+            for local in (True, False):
+                with (self.subTest(local=local), patch.dict(os.environ, GOFLAGS=''),
+                      patch.object(publisher, 'pages_destination', return_value={}),
+                      patch.object(publisher, '_upload_and_deploy') as upload,
+                      patch.object(subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'check-sdk')) as run,
+                      self.assertRaises(subprocess.CalledProcessError)):
+                    publisher.build_and_publish(config, local, False, root, 'sha', False)
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[0], ['python3', str(root/'scripts/check-sdk.py')])
+                self.assertEqual(run.call_args.kwargs['cwd'], root)
+                self.assertEqual(run.call_args.kwargs['env']['GOWORK'], 'off')
+                self.assertTrue(run.call_args.kwargs['check'])
+                upload.assert_not_called()
+                self.assertFalse((root/'records').exists())
+
+    def test_source_overrides_fail_before_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = {'output': str(root/'records')}
+            for flags, message in (('-modfile=other.mod', '-modfile'),
+                                   ('-overlay=other.json', '-overlay')):
+                with (self.subTest(flags=flags), patch.dict(os.environ, GOFLAGS=flags),
+                      patch.object(subprocess, 'run') as build,
+                      self.assertRaisesRegex(RuntimeError, message)):
+                    publisher._stage_public_site(config, True, root, 'sha', False)
+                build.assert_not_called()
+                self.assertFalse((root/'records').exists())
 
     def test_build_number_changes_metadata_without_changing_wasm_asset(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -551,6 +608,38 @@ class LocalPreviewTest(unittest.TestCase):
                 self.assertIn(f'window.milaPreview = {{"version": "{build}", "commit": "source-sha"}};', html)
             self.assertEqual(metadata[0]['wasm_sha256'], metadata[1]['wasm_sha256'])
 
+    def test_wasm_stream_respects_the_asset_limit_including_exact_multiples(self):
+        for size, count in [(9, 1), (10, 1), (11, 2), (20, 2), (21, 3)]:
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                assets = root/'assets'
+                assets.mkdir()
+                data = bytes(range(size))
+                with patch.object(publisher, 'PAGE_ASSET_LIMIT', 10):
+                    paths = publisher.write_wasm_assets(assets, data)
+                    _, manifest = publisher.page_assets(root)
+                    self.assertEqual(len(paths), count)
+                    self.assertEqual({'/'+p for p in paths}, set(manifest))
+                    self.assertEqual(b''.join((root/p).read_bytes() for p in paths), data)
+                    (assets/'oversize').write_bytes(bytes(11))
+                    with self.assertRaisesRegex(RuntimeError, 'Pages asset exceeds'):
+                        publisher.page_assets(root)
+
+    def test_split_wasm_asset_paths_identify_compressed_bytes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            assets = root/'assets'
+            assets.mkdir()
+            with patch.object(publisher, 'PAGE_ASSET_LIMIT', 10):
+                paths = publisher.write_wasm_assets(assets, gzip.compress(b'wasm', mtime=0))
+                self.assertGreater(len(paths), 1)
+                self.assertEqual(gzip.decompress(b''.join((root/p).read_bytes() for p in paths)), b'wasm')
+                previous = publisher.write_wasm_assets(assets, b'abcdefabcdef')
+                updated = publisher.write_wasm_assets(assets, b'abcdef234567')
+                self.assertEqual(previous[0], previous[1])
+                self.assertEqual(previous[0], updated[0])
+                self.assertNotEqual(previous[1], updated[1])
+
     def test_empty_home_builds_without_configuration_or_credentials(self):
         for custom_output in (False, True):
             with self.subTest(custom_output=custom_output), tempfile.TemporaryDirectory() as temp:
@@ -561,17 +650,22 @@ class LocalPreviewTest(unittest.TestCase):
                 self.assertTrue((public/'fonts.json').is_file())
                 self.assertEqual(json.loads((public/'version.json').read_text())['interface_font'], 'geist-noto-sc')
                 self.assertEqual(len(list((public/'assets').glob('*.wasm.gz'))), 1)
+                runtime = 'wasm_exec.' + hashlib.sha256(b'runtime').hexdigest()[:12] + '.js'
+                self.assertEqual((public/'assets'/runtime).read_bytes(), b'runtime')
+                self.assertIn(f'src="assets/{runtime}"', (public/'index.html').read_text())
                 self.assertEqual(json.loads((public/'version.json').read_text())['commit'], 'source-sha')
                 self.assertFalse((record/'deployment.json').exists())
 
     @unittest.skipUnless(shutil.which('node'), 'Node.js is optional for the Web startup behavior test')
     def test_web_startup_waits_for_wasm_and_the_font_decision(self):
-        with tempfile.TemporaryDirectory() as temp:
-            public = self.build_local_preview(Path(temp))/'public'
-            result = subprocess.run(['node', '--unhandled-rejections=strict',
-                                     str(Path(__file__).with_name('test_web_startup.js')), str(public)],
-                                    capture_output=True, text=True, timeout=15)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for limit in (publisher.PAGE_ASSET_LIMIT, 10):
+            with self.subTest(limit=limit), tempfile.TemporaryDirectory() as temp:
+                with patch.object(publisher, 'PAGE_ASSET_LIMIT', limit):
+                    public = self.build_local_preview(Path(temp))/'public'
+                result = subprocess.run(['node', '--unhandled-rejections=strict',
+                                         str(Path(__file__).with_name('test_web_startup.js')), str(public)],
+                                        capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_unconfigured_publication_fails_before_compilation(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(publisher.Path, 'home', return_value=Path(temp)), patch.object(publisher.sys, 'argv', ['publish-web.py']), patch.object(publisher.subprocess, 'run') as build, patch.object(publisher, 'api') as api, patch('sys.stderr', new_callable=io.StringIO) as errors:

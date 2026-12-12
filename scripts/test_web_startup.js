@@ -28,8 +28,12 @@ const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
 const typefacePath = html.match(/src="(assets\/typeface\.[^"]+\.js)"/)[1];
 const typeface = fs.readFileSync(path.join(publicDir, typefacePath), 'utf8');
 const bootstrap = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const wasmPath = bootstrap.match(/fetch\('(assets\/app\.[^']+)'\)/)[1];
-const stored = fs.readFileSync(path.join(publicDir, wasmPath));
+const wasmPaths = JSON.parse(bootstrap.match(/const wasmPaths = (.+);/)[1]);
+const parts = wasmPaths.map(file => {
+  assert.match(file, /^assets\/app\.[a-f0-9]+\.wasm\.(gz|part)$/);
+  return fs.readFileSync(path.join(publicDir, file));
+});
+const stored = Buffer.concat(parts);
 const baseURI = 'https://example.test/preview/index.html';
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const mb = bytes => (bytes / 1048576).toFixed(1);
@@ -41,10 +45,12 @@ function deferred() {
 }
 
 function start(search = '', {
-  runtimeError, missingTypeface, earlyExit, storedBytes, timing = [],
+  runtimeError, missingTypeface, earlyExit, storedBytes, onChunk, timing = [],
   documentURL = baseURI, missingPerformance = false,
 } = {}) {
-  const download = deferred();
+  const downloads = parts.map(deferred);
+  const requests = [];
+  const download = downloads[0];
   const compile = deferred();
   const fontSetReady = deferred();
   const registered = new Set();
@@ -67,12 +73,15 @@ function start(search = '', {
   };
 
   const context = {
-    location: {search}, URL, URLSearchParams, TransformStream,
+    location: {search}, URL, URLSearchParams, TransformStream, ReadableStream, AbortController,
     performance: missingPerformance ? undefined : {now: () => events.length, getEntriesByType: () => timing},
-    fetch(url) {
-      assert.match(url, /^assets\/app\.[a-f0-9]+\.wasm\.gz$/);
-      events.push('fetch');
-      return download.promise;
+    fetch(url, {signal}) {
+      const index = requests.length;
+      requests.push(url);
+      assert.equal(url, wasmPaths[index]);
+      if (index === 0) events.push('fetch');
+      downloads[index].signal = signal;
+      return downloads[index].promise;
     },
     FontFace: class {
       constructor(_family, source) { this.source = source; }
@@ -130,7 +139,10 @@ function start(search = '', {
         assert.ok(source instanceof context.Response);
         assert.equal(importObject, imports);
         events.push('compile');
-        for await (const chunk of source.body) streamed.push(chunk);
+        for await (const chunk of source.body) {
+          streamed.push(chunk);
+          if (onChunk) await onChunk();
+        }
         return compile.promise;
       },
     },
@@ -156,13 +168,21 @@ function start(search = '', {
     bootstrap.replace(/const storedBytes = \d+;/, `const storedBytes = ${storedBytes};`);
   vm.runInNewContext((missingTypeface ? '' : typeface) + '\n' + startup, context);
   return {
-    events, fontRequests, registered, compile, download, fontSetReady, elements, metrics, streamed,
+    events, fontRequests, registered, compile, download, downloads, requests, fontSetReady, elements, metrics, streamed,
     get font() { return context.milaTypeface; },
     get error() { return error; },
     get disconnected() { return disconnected; },
     get removed() { return removed; },
     expireFonts() { timer(); },
-    deliverProgram(chunks = [stored]) {
+    deliverProgram(chunks = [parts[0]]) {
+      for (let i = 1; i < parts.length; ++i) {
+        downloads[i].resolve({ok: true, body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(parts[i]);
+            controller.close();
+          },
+        })});
+      }
       download.resolve({
         ok: true,
         // An outer HTTP encoding can report a different length.
@@ -178,6 +198,43 @@ function start(search = '', {
   };
 }
 
+async function testCompileCancellation(stage) {
+  const compileStep = deferred();
+  const page = start('', {onChunk: () => compileStep.promise});
+  const reading = stage === 'body';
+  const pending = reading ? deferred() : page.downloads[1];
+  let waitingForRead = false;
+  page.download.resolve({ok: true, body: new ReadableStream({
+    start(controller) {
+      controller.enqueue(parts[0]);
+      if (!reading) controller.close();
+    },
+    pull() {
+      waitingForRead = true;
+      return pending.promise;
+    },
+  }, {highWaterMark: 0})});
+  await tick();
+
+  const requested = wasmPaths.slice(0, reading ? 1 : 2);
+  assert.deepEqual(page.requests, requested);
+  assert.deepEqual(page.streamed, [parts[0]]);
+  assert.equal(waitingForRead, reading);
+  const signal = page.downloads[requested.length - 1].signal;
+  assert.equal(signal.aborted, false);
+  // Model fetch rejecting its pending body read or response on abort.
+  signal.addEventListener('abort', () => pending.reject(signal.reason), {once: true});
+  compileStep.reject(new Error('early compile failure'));
+  await tick();
+
+  assert.equal(signal.aborted, true, `pending ${stage} was not aborted`);
+  await assert.rejects(pending.promise, {name: 'AbortError'});
+  assert.match(page.error?.textContent, /early compile failure/);
+  assert.equal(page.disconnected, 1);
+  assert.equal(page.events.includes('run'), false);
+  assert.deepEqual(page.requests, requested);
+}
+
 async function test() {
   const page = start();
   await tick();
@@ -185,18 +242,24 @@ async function test() {
   assert.match(page.fontRequests[0].source, /^local\("Geist-Regular"\).*url\("assets\/geist\./);
   assert.match(page.fontRequests[2].source, /^local\("NotoSansSC-Thin"\).*url\("assets\/noto-sc\./);
   assert.deepEqual(page.events, ['fetch'], 'Wasm fetch must start while fonts are pending');
-  const firstChunk = stored.subarray(0, Math.floor(stored.length / 2));
+  const firstChunk = parts[0].subarray(0, Math.floor(parts[0].length / 2));
   const emptyChunk = new Uint8Array(0);
-  const lastChunk = stored.subarray(firstChunk.length);
+  const lastChunk = parts[0].subarray(firstChunk.length);
   page.deliverProgram([firstChunk, emptyChunk, lastChunk]);
   page.finishCompile();
   await tick();
   assert.deepEqual(page.events, ['fetch', 'compile']);
-  const pct = Math.round(firstChunk.length / stored.length * 100);
+  assert.deepEqual(page.requests, wasmPaths);
+  assert.deepEqual(Buffer.concat(page.streamed), stored);
+  let received = 0;
+  const updates = [firstChunk, lastChunk, ...parts.slice(1)].map(chunk => {
+    received += chunk.length;
+    const pct = Math.min(99, Math.round(received / stored.length * 100));
+    return `${mb(received)} / ${mb(stored.length)} MB · ${pct}%`;
+  });
   assert.deepEqual(page.metrics, [
     `0.0 / ${mb(stored.length)} MB`,
-    `${mb(firstChunk.length)} / ${mb(stored.length)} MB · ${pct}%`,
-    `${mb(stored.length)} / ${mb(stored.length)} MB · 99%`,
+    ...updates,
     `${mb(stored.length)} MB · 100%`,
   ]);
   assert.equal(page.streamed[0], firstChunk);
@@ -289,6 +352,27 @@ async function test() {
     await tick();
     assert.deepEqual(fallback.events, ['fetch', 'compile', 'run']);
     assert.equal(fallback.registered.size, 0, mode);
+  }
+
+  if (parts.length > 1) {
+    await testCompileCancellation('body');
+    await testCompileCancellation('fetch');
+    const broken = start();
+    broken.download.resolve({ok: true, body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(parts[0]);
+        controller.close();
+      },
+    })});
+    await tick();
+    assert.deepEqual(broken.requests, wasmPaths.slice(0, 2));
+    assert.deepEqual(broken.streamed, [parts[0]]);
+    broken.downloads[1].resolve({ok: false, status: 503});
+    await tick();
+    assert.match(broken.error?.textContent, /503/);
+    assert.equal(broken.disconnected, 1);
+    assert.equal(broken.events.includes('run'), false);
+    assert.deepEqual(broken.requests, wasmPaths.slice(0, 2));
   }
 
   for (const failure of ['HTTP 503', 'network failure', 'compile failure', 'runtime failure', 'early exit']) {

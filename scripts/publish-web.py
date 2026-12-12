@@ -12,6 +12,7 @@ import json
 import mimetypes
 import os
 import re
+import shlex
 import shutil
 from pathlib import Path
 import ssl
@@ -27,6 +28,7 @@ sys.dont_write_bytecode = True
 from build_job import active_job, run_owned
 
 ROOT = Path(__file__).resolve().parents[1]
+PAGE_ASSET_LIMIT = 25 * 1024 * 1024
 UPLOAD_BATCH_BYTES = 8 * 1024 * 1024
 UPLOAD_RETRY_DELAYS = (1, 2, 4)
 
@@ -231,10 +233,30 @@ def build_and_publish(config, build_only, publish_main, source, commit, dirty):
     _upload_and_deploy(config, publish_main, destination, public, record, info)
 
 
+def write_wasm_assets(assets, compressed):
+    """Split one gzip stream into the fewest equally sized immutable assets."""
+    count = (len(compressed) + PAGE_ASSET_LIMIT - 1) // PAGE_ASSET_LIMIT
+    size = (len(compressed) + count - 1) // count
+    suffix = 'gz' if count == 1 else 'part'
+    paths = []
+    for offset in range(0, len(compressed), size):
+        chunk = compressed[offset:offset+size]
+        name = 'app.' + hashlib.sha256(chunk).hexdigest()[:12] + '.wasm.' + suffix
+        (assets/name).write_bytes(chunk)
+        paths.append('assets/' + name)
+    return paths
+
+
 def _stage_public_site(config, build_only, source, commit, dirty):
-    env = dict(os.environ)
+    env = dict(os.environ, GOWORK='off')
     if config.get('go_binary'):
         env['PATH'] = str(Path(config['go_binary']).parent) + os.pathsep + env.get('PATH', '')
+    # Build the selected checkout, including when invoked from a Go workspace.
+    for flag in shlex.split(env.get('GOFLAGS', '')):
+        if flag.lstrip('-').split('=', 1)[0] in ('modfile', 'overlay'):
+            raise RuntimeError('Web builds require the checkout sources and go.mod without -modfile or -overlay')
+    # Use the same source and checksum check as the repository build.
+    subprocess.run(['python3', str(source/'scripts/check-sdk.py')], cwd=source, env=env, check=True)
     # Validate the same embedded messages used by direct Go/Wasm compilation,
     # before consuming a build number or uploading anything.
     subprocess.run(['python3', str(source/'scripts/check-locales.py')], cwd=source, env=env, check=True)
@@ -248,15 +270,15 @@ def _stage_public_site(config, build_only, source, commit, dirty):
     assets = public / 'assets'
     assets.mkdir(parents=True)
     print('Building component preview', version, flush=True)
-    build_env = dict(env, GOOS='js', GOARCH='wasm')
-    subprocess.run(['python3', str(source/'enhancements/mygo-v0.10.0/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w', '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=source, env=build_env, check=True)
+    build_env = dict(env, GOOS='js', GOARCH='wasm', CGO_ENABLED='0')
+    subprocess.run(['go', 'build', '-mod=readonly', '-trimpath', '-tags=mygo_noinspector',
+                    '-ldflags=-s -w', '-o', str(output/'app.wasm'), './cmd/gallery'],
+                   cwd=source, env=build_env, check=True)
     wasm = (output/'app.wasm').read_bytes()
     check_wasm_module_paths(wasm)
-    # Store gzip to keep the app within Pages' per-file size limit.
     compressed = gzip.compress(wasm, compresslevel=6, mtime=0)
-    wasm_name = 'app.' + hashlib.sha256(wasm).hexdigest()[:12] + '.wasm.gz'
-    (assets/wasm_name).write_bytes(compressed)
-    goroot = Path(subprocess.check_output(['go', 'env', 'GOROOT'], cwd=source, env=env, text=True).strip())
+    wasm_paths = write_wasm_assets(assets, compressed)
+    goroot = Path(subprocess.check_output(['go', 'env', 'GOROOT'], cwd=source, env=build_env, text=True).strip())
     runtime = (goroot/'lib/wasm/wasm_exec.js').read_bytes()
     runtime_name = 'wasm_exec.' + hashlib.sha256(runtime).hexdigest()[:12] + '.js'
     (assets/runtime_name).write_bytes(runtime)
@@ -311,10 +333,35 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
     else cleanupLoading();
   };
   window.milaBootReady = checkReady;
+  const wasmPaths = WASM_PATHS;
+  async function downloadWasm() {
+    const abort = new AbortController();
+    let next = 0;
+    async function fetchPart() {
+      const response = await fetch(wasmPaths[next++], {signal: abort.signal});
+      if (!response.ok || !response.body) throw new Error('组件载入失败：' + response.status);
+      return response.body;
+    }
+    const first = await fetchPart();
+    if (wasmPaths.length === 1) return first;
+
+    // Keep a single gzip decoder and respect backpressure across asset boundaries.
+    let reader = first.getReader();
+    return new ReadableStream({
+      async pull(controller) {
+        for (;;) {
+          const {done, value} = await reader.read();
+          if (!done) return controller.enqueue(value);
+          reader.releaseLock();
+          if (next === wasmPaths.length) return controller.close();
+          reader = (await fetchPart()).getReader();
+        }
+      },
+      cancel() { abort.abort(); },
+    });
+  }
   async function instantiateGallery(imports) {
-    const response = await fetch('assets/WASM');
-    if (!response.ok) throw new Error('组件载入失败：' + response.status);
-    let streamBody = response.body;
+    let streamBody = await downloadWasm();
     if (streamBody && typeof TransformStream === 'function' && typeof streamBody.pipeThrough === 'function') {
       let loaded = 0;
       setProgress('正在下载组件展厅…', storedBytes > 0 ? 0 : null,
@@ -363,7 +410,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
     document.body.replaceChildren(message);
   }
 })();
-</script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('TYPEFACE', typeface_name).replace('WASM_BYTES', str(len(compressed))).replace('WASM_MB', f'{len(compressed)/1048576:.1f}').replace('WASM', wasm_name)
+</script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('TYPEFACE', typeface_name).replace('WASM_BYTES', str(len(compressed))).replace('WASM_MB', f'{len(compressed)/1048576:.1f}').replace('WASM_PATHS', json.dumps(wasm_paths))
     boot_config = json.dumps({'version': version, 'commit': commit}).replace('<', r'\u003c')
     html = html.replace('PREVIEW_CONFIG', boot_config)
     (public/'index.html').write_text(html)
@@ -389,7 +436,7 @@ def page_assets(public):
         if not file.is_file() or file.name == '_headers':
             continue
         size = file.stat().st_size
-        if size > 25*1024*1024:
+        if size > PAGE_ASSET_LIMIT:
             raise RuntimeError('Pages asset exceeds 25 MiB: '+file.name)
         with file.open('rb') as content:
             digest = hashlib.blake2b(digest_size=16)

@@ -28,13 +28,16 @@ publishing credentials or calls the deployment API. An explicitly requested
 configuration must exist and contain valid JSON.
 
 Each output contains a static `index.html`, hashed Wasm/runtime assets and
-`version.json`. Serve it over HTTP: the page fetches and decompresses its Wasm
-asset, so opening `index.html` as a local file is insufficient. The builder
-uses the repository's explicit [enhanced MyGo v0.10.0 projection](sdk-enhancements.md)
-in temporary build scratch.
+`version.json`. Serve the entire `public/` directory over HTTP so the page can
+fetch the assets. The builder verifies the [pinned MyGo SDK](sdk-enhancements.md)
+before building the Gallery.
 
-The page starts the Wasm request alongside font loading. As the gzip arrives,
-the page decompresses it and streams the result to the WebAssembly compiler.
+The page starts downloading Wasm alongside font loading. When the compressed
+module exceeds the 25 MiB limit for a single Pages asset, the builder splits
+the gzip stream across hashed `.wasm.part` files. Keep these files together
+and serve their stored bytes unchanged. The page requests them in order and
+streams the output of one gzip decoder to the WebAssembly compiler.
+`download_bytes` in `version.json` is the combined compressed size.
 Go runs once the program and font decision are both ready. Program fetch,
 decompression, compilation or startup errors show a reload prompt, including
 while fonts are still loading.
@@ -142,11 +145,10 @@ values and states. Native `ui.Tester` checks exercise that semantic tree and
 keyboard behavior. They do not verify a browser accessibility tree or desktop
 screen-reader integration.
 
-The pinned MyGo v0.10.0 Web backend leaves `UpdateAccessibility` unimplemented
+The pinned MyGo v1.0.0-beta.10 Web backend leaves `UpdateAccessibility` unimplemented
 (`internal/web/surface.go`). Its canvas UI does not publish the native semantic
 tree to browser assistive technology. Keyboard navigation can work without that
-bridge; it does not establish Web screen-reader support. The optional SDK
-enhancements in this repository do not implement the bridge either.
+bridge. Verify screen-reader support independently.
 
 Applications requiring Web screen-reader access need an accessible host
 alternative or a working SDK bridge. Before claiming support, inspect the real
