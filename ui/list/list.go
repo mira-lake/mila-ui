@@ -194,12 +194,13 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 		panic("list: List requires a non-nil *State")
 	}
 	state.ensureSignals()
+	return mountList(ui.Current(), state, normalizeItemsSource(items), o)
+}
 
-	c := ui.Current()
+func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) ui.Element {
 	winHidden := c.WindowHidden()
 	tokReader := theme.TokensOf()
 
-	readItems := normalizeItemsSource(items)
 	readLabel := func() string {
 		if o.LabelFunc != nil {
 			return o.LabelFunc()
