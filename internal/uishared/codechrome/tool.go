@@ -51,8 +51,6 @@ func StyleActiveToolWhen[V ui.BoolValue](b ui.Element, active V, alpha float32) 
 	if !activeDyn && !initActive {
 		return b
 	}
-	c := ui.Current()
-	mountTheme := ui.Untrack(c.Theme)
 	baseTokens := theme.TokensOf()
 	b.Style(s.Dynamic(func() s.Attr {
 		on := initActive
@@ -63,12 +61,6 @@ func StyleActiveToolWhen[V ui.BoolValue](b ui.Element, active V, alpha float32) 
 			return s.Attr{}
 		}
 		tok := baseTokens.Get()
-		if mountTheme != nil && (tok == nil || tok.Native == nil || *mountTheme != *tok.Native) {
-			tok = theme.TokensPtrFor(mountTheme)
-		}
-		if tok == nil {
-			tok = theme.TokensPtrFor(nil)
-		}
 		if tok.Traits.StrokeElevation {
 			return s.Of(
 				s.Background(s.Palette.Background),

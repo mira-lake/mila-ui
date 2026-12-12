@@ -2,11 +2,13 @@ package annotation
 
 import (
 	"slices"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
@@ -143,6 +145,16 @@ func renderRevisionBar(c *ui.Context, st *State, reducedMemo *ui.Memo[bool]) {
 		})
 }
 
+type diffRowKey struct {
+	key string
+	idx int
+}
+
+// String returns the compact key shown in the automation tree.
+func (k diffRowKey) String() string {
+	return keyutil.HashKey("annotation-diff-", k.key, strconv.Itoa(k.idx))
+}
+
 func renderRevisionDiff(
 	st *State,
 	docMemo *ui.Memo[*Document],
@@ -151,10 +163,6 @@ func renderRevisionDiff(
 	heightMemo *ui.Memo[float32],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	type diffRowKey struct {
-		key string
-		idx int
-	}
 	rowsMemo := ui.NewMemoFunc(func() []diffParagraph {
 		_ = versionSig.Get()
 		d := docMemo.Get()

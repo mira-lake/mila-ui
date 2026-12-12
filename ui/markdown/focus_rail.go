@@ -836,6 +836,10 @@ func mountFocusRailBody(
 	seenInView := false
 
 	mount.Bind(st, (*FocusRailState).Close)
+	if st.activeCleanup != nil {
+		st.rail.postGen++
+		st.rail.dirtyPost = false
+	}
 
 	inner := ui.Column().
 		Key("fr-owner-"+strconv.FormatUint(ownerGen, 16)).
@@ -910,15 +914,10 @@ func mountFocusRailBody(
 		})
 	}
 
-	st.activeCleanup = func() {
-		alive = false
-		st.rail.retire(blockSig, rangeSig)
-	}
-	ui.OnCleanup(func() {
-		alive = false
-		st.activeCleanup = nil
-		st.rail.retire(blockSig, rangeSig)
-	})
+	// The last binding owns the rail. Superseded trees only stop their callbacks.
+	detach := func() { alive = false }
+	st.activeCleanup = detach
+	ui.OnCleanup(detach)
 
 	scope := &FocusRailScope{state: st, onChange: scheduleSync}
 
@@ -938,7 +937,7 @@ func mountFocusRailBody(
 			}),
 		)
 		bodyEl.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-			if !alive || !ui.Untrack(readEnabled) || winHidden.Peek() {
+			if !alive || !bodyEl.Valid() || !ui.Untrack(readEnabled) || winHidden.Peek() {
 				return
 			}
 			r := bodyEl.Bounds()

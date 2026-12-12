@@ -288,10 +288,7 @@ func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, 
 			inlineCodeRatio = th.CodeSize
 		}
 	}
-	codeFont := "monospace"
-	if th != nil && th.CodeFont != "" {
-		codeFont = th.CodeFont
-	}
+	codeFont := thCodeFont(th)
 
 	addSpan := func(txt string, fr inlineFrame) {
 		if txt == "" {
@@ -326,6 +323,7 @@ func extractInlineVisible(d *parser.Document, blockIdx int, th *nativemd.Theme, 
 			attrs = append(attrs, s.Italic(true))
 		}
 		if fr.code {
+			sig = hashMixString(sig, codeFont)
 			attrs = append(attrs, s.Font(codeFont), s.FontSize(baseSize*inlineCodeRatio))
 		} else if fr.sub {
 			attrs = append(attrs, s.FontSize(baseSize*0.75))
@@ -783,6 +781,13 @@ func (f *readerFind) commitMatches(query string) ([]*findBlockEntry, []findMatch
 	return entries, matches
 }
 
+func thCodeFont(th *nativemd.Theme) string {
+	if th != nil && th.CodeFont != "" {
+		return th.CodeFont
+	}
+	return theme.DefaultMonoFont
+}
+
 func thFontSize(th *nativemd.Theme) float32 {
 	if th != nil && th.FontSize > 0 {
 		return th.FontSize
@@ -829,10 +834,7 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 		size = hSize
 		baseStyle = s.Of(s.Font(font), s.FontSize(size), s.LineHeight(lineH), s.FontWeight(hWeight))
 	case findBlockCode, findBlockMath:
-		font = "monospace"
-		if th != nil && th.CodeFont != "" {
-			font = th.CodeFont
-		}
+		font = thCodeFont(th)
 		if th != nil && th.CodeSize > 0 {
 			size = size * th.CodeSize
 		} else {

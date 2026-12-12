@@ -12,18 +12,19 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-//go:embed fence_locales/*.json
+//go:embed fencelocales/*.json
 var fenceLocaleFS embed.FS
 
 var fenceCopyCatalog = mustFenceCopyCatalog()
 
 func mustFenceCopyCatalog() *mygoi18n.Catalog {
-	sub, err := fs.Sub(fenceLocaleFS, "fence_locales")
+	sub, err := fs.Sub(fenceLocaleFS, "fencelocales")
 	if err != nil {
 		panic(err)
 	}
@@ -129,13 +130,10 @@ func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
 	var initOverride *ui.Theme
 	if c != nil {
 		winActive = c.WindowActive()
-		if nt := ui.Untrack(c.Theme); nt != nil {
-			baseTok := baseTokens.Peek()
-			active := winActive == nil || winActive.Peek()
-			if baseTok == nil || baseTok.Native == nil || !sameHostTheme(nt, baseTok.Native, active) {
-				cp := *nt
-				initOverride = &cp
-			}
+		base := baseTokens.Peek()
+		initOverride = paintutil.InitialThemeOverride(base)
+		if initOverride != nil && winActive != nil && !winActive.Peek() && sameHostTheme(initOverride, base.Native, false) {
+			initOverride = nil
 		}
 	}
 	p := &hostProbe{
@@ -171,6 +169,9 @@ func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
 		return p
 	}
 	box.Draw(func(painter *ui.Painter, _ ui.Rect) {
+		if !root.Valid() {
+			return
+		}
 		rb := root.Bounds()
 		p.sample(painter.Theme(), painter.Disabled(), rb.W, rb.H)
 	})
@@ -507,6 +508,18 @@ func buildSourceCopyTool(
 	captureToken func() any,
 	reduced ui.Reader[bool],
 ) (ui.Element, ui.Reader[clipboard.Status]) {
+	const feedbackDuration = 2 * time.Second
+	status := ui.NewSignal(clipboard.Idle).OwnedWrite()
+	label := ui.NewMemo(func() string {
+		key := "markdownCopySource"
+		switch status.Get() {
+		case clipboard.Succeeded:
+			key = "markdownCopiedSource"
+		case clipboard.Failed:
+			key = "copyFailed"
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
+	})
 	var b ui.Element
 	pendingHost := ui.Box().Style(s.Shrink(0)).DimDisabled(false)
 	bStyle := button.Style{
@@ -516,11 +529,12 @@ func buildSourceCopyTool(
 		ReduceMotionFunc: reduced.Get,
 	}
 	pendingHost.Children(func() {
-		b = button.StyleButton(ui.ButtonBase(), bStyle).KeepFocus()
+		b = button.Button(label, button.Options{
+			Style:    bStyle,
+			IconFunc: func() *ui.SVG { return copyGlyph(status.Get()) },
+		}).KeepFocus()
 	})
 
-	const feedbackDuration = 2 * time.Second
-	status := ui.NewSignal(clipboard.Idle).OwnedWrite()
 	var (
 		attempt             uint64
 		unmounted           bool
@@ -626,32 +640,18 @@ func buildSourceCopyTool(
 		}
 	})
 
-	label := ui.NewMemo(func() string {
-		key := "markdownCopySource"
-		switch status.Get() {
-		case clipboard.Succeeded:
-			key = "markdownCopiedSource"
-		case clipboard.Failed:
-			key = "copyFailed"
-		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
-	})
-	glyph := ui.NewMemo(func() *ui.SVG {
-		switch status.Get() {
-		case clipboard.Succeeded:
-			return icons.Check()
-		case clipboard.Failed:
-			return icons.TriangleAlert()
-		default:
-			return icons.Copy()
-		}
-	})
-	b.Label(label).Tooltip(label)
-	button.RenderContent(b, label, button.Options{
-		Style:    bStyle,
-		IconFunc: glyph.Get,
-	})
 	return b, status
+}
+
+func copyGlyph(status clipboard.Status) *ui.SVG {
+	switch status {
+	case clipboard.Succeeded:
+		return icons.Check()
+	case clipboard.Failed:
+		return icons.TriangleAlert()
+	default:
+		return icons.Copy()
+	}
 }
 
 func fenceCopyText(c *ui.Context, key string) string {
@@ -731,6 +731,21 @@ func buildFenceCopyButton(
 		})
 	}
 
+	label := func() string { return fenceCopyText(c, "copyCode") }
+	content := func() {
+		ui.Icon(func() *ui.SVG { return copyGlyph(status.Get()) }).
+			Style(s.Width(13), s.Height(13), s.NoShrink(true)).AccessHidden(true)
+		ui.Text(func() string {
+			switch status.Get() {
+			case clipboard.Succeeded:
+				return fenceCopyText(c, "copied")
+			case clipboard.Failed:
+				return fenceCopyText(c, "copyFailed")
+			default:
+				return fenceCopyText(c, "copy")
+			}
+		}).Unselectable()
+	}
 	var btn ui.Element
 	host := ui.Box().Style(s.Shrink(0)).DimDisabled(false)
 	host.Disabled(func() bool {
@@ -742,16 +757,17 @@ func buildFenceCopyButton(
 		ReduceMotionFunc: reduced.Get,
 	}
 	host.Children(func() {
-		btn = button.StyleFace(ui.ButtonBase(), bStyle).
+		btn = button.Button(label, button.Options{Style: bStyle, Content: content}).
 			Style(
+				s.Height(s.Auto),
 				s.Direction(s.Horizontal),
 				s.Align(s.Center),
 				s.Padding(3, 7),
-				s.Radius(5),
 				s.Gap(4),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					return s.Of(
+						s.Radius(tok.Radius.Control),
 						s.TextColor(tok.Text.Muted),
 						s.FontSize(tok.Typography.Caption),
 					)
@@ -804,9 +820,6 @@ func buildFenceCopyButton(
 
 	attachClickGuard(btn, effectiveDisabled, captureToken, start)
 	btn.Busy(func() bool { return status.Get() == clipboard.Pending })
-	btn.Label(func() string {
-		return fenceCopyText(c, "copyCode")
-	})
 
 	ui.Watch(status.Get, func(next, prev clipboard.Status) {
 		if prev == clipboard.Pending && next != clipboard.Pending && restoreFocusPending {
@@ -817,30 +830,5 @@ func buildFenceCopyButton(
 		}
 	})
 
-	btn.Children(func() {
-		glyph := ui.NewMemo(func() *ui.SVG {
-			switch status.Get() {
-			case clipboard.Succeeded:
-				return icons.Check()
-			case clipboard.Failed:
-				return icons.TriangleAlert()
-			default:
-				return icons.Copy()
-			}
-		})
-		ui.DynamicOn(glyph.Get, func(svg *ui.SVG) {
-			ui.Icon(svg).Style(s.Width(13), s.Height(13), s.NoShrink(true)).AccessHidden(true)
-		})
-		ui.Text(func() string {
-			switch status.Get() {
-			case clipboard.Succeeded:
-				return fenceCopyText(c, "copied")
-			case clipboard.Failed:
-				return fenceCopyText(c, "copyFailed")
-			default:
-				return fenceCopyText(c, "copy")
-			}
-		}).Unselectable()
-	})
 	return btn
 }

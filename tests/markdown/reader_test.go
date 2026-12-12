@@ -35,6 +35,36 @@ func TestMarkdownReaderUsesSemanticReadingSurfaces(t *testing.T) {
 	}
 }
 
+func TestMarkdownGoIdentifierUsesEditorTextInk(t *testing.T) {
+	const name = "visibleName"
+	var st markdownui.State
+	t.Cleanup(st.Close)
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&st, "```go\n"+name+"\n```", markdownui.MarkdownReaderOptions{
+			HideHeader: true, CopyCode: true, Height: 180,
+		})
+	}, testkit.WithSize(420, 220), testkit.WithMode(theme.AppearanceDark))
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceDark, theme.AppearanceLight, theme.AppearanceBlack} {
+		h.SetMode(mode)
+		// A lone identifier has no punctuation or keywords to supply ink.
+		// Its accessible text and its layout can both survive an invisible span.
+		r := h.MustAccessNamed(name).Bounds
+		img := h.Image()
+		ink := 0
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			bg := img.RGBAAt(int(r.X)-2, y)
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				if px := img.RGBAAt(x, y); math.Abs(float64(px.G)-float64(bg.G)) > 60 {
+					ink++
+				}
+			}
+		}
+		if ink < 12 {
+			t.Errorf("mode %v: identifier at %v has only %d visible pixels", mode, r, ink)
+		}
+	}
+}
+
 func TestMarkdownReaderSourceAndNativeCopy(t *testing.T) {
 	source := "# 标题\r\n\r\n**结论。**后文  \r\n\r\n- 甲\r\n- 乙\r\n\r\n```go\r\n\tvalue := 42\r\n```\r\n"
 	var state markdownui.State

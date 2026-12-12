@@ -49,6 +49,7 @@ type draftAnchorPlacer struct {
 	anchorEl ui.Element
 }
 
+// ContentSize leaves the intrinsic size to the underlying text.
 func (p *draftAnchorPlacer) ContentSize() (float32, float32) {
 	return 0, 0
 }
@@ -83,6 +84,7 @@ func shapeSelectionFn(c *ui.Context, rtl bool, spans []ui.Span, attr s.Attr, wid
 	}
 }
 
+// Place aligns the draft anchor with the selected text.
 func (p *draftAnchorPlacer) Place(w, _ float32) {
 	if !p.anchorEl.Valid() {
 		return

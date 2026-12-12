@@ -295,9 +295,6 @@ func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWid
 	tokens := probe.Tokens()
 	panel.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		if tok == nil {
-			tok = theme.TokensPtrFor(nil)
-		}
 		return tok.Shadow.Card.Attr()
 	}))
 
@@ -396,9 +393,6 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar) {
 					b.Style(s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 						ui.Text(mark).Style(s.Dynamic(func() s.Attr {
 							tok := tokens.Get()
-							if tok == nil {
-								tok = theme.TokensPtrFor(nil)
-							}
 							return s.Of(s.FontSize(tok.Typography.Micro), s.FontWeight(s.Medium))
 						}))
 					})
@@ -414,9 +408,6 @@ func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar) {
 					s.Ellipsis("…"),
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
-						if tok == nil {
-							tok = theme.TokensPtrFor(nil)
-						}
 						muted := tok.Text.Muted
 						if tok.Native != nil {
 							muted = tok.Native.TextMuted
@@ -512,9 +503,6 @@ func FindSurface(bar ui.Element) ui.Element {
 		s.Gap(4),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			if tok == nil {
-				tok = theme.TokensPtrFor(nil)
-			}
 			surface, border, radius := tok.Surface.Raised, tok.Border.Base, tok.Radius.Control
 			if tok.Native != nil {
 				surface, border, radius = tok.Native.Surface, tok.Native.Border, max(tok.Native.Radius, 0)

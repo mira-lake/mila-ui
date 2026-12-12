@@ -38,9 +38,6 @@ func (p PanelRenderer) GoToLine(bar ui.Element, g *editor.GoToLineBar) {
 	tokens := probe.Tokens()
 	panel.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		if tok == nil {
-			tok = theme.TokensPtrFor(nil)
-		}
 		surface, border, radius := tok.Surface.Raised, tok.Border.Base, tok.Radius.Control
 		if tok.Native != nil {
 			surface, border, radius = tok.Native.Surface, tok.Native.Border, max(tok.Native.Radius, 0)
@@ -71,9 +68,6 @@ func (p PanelRenderer) GoToLine(bar ui.Element, g *editor.GoToLineBar) {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeEditorLineCount", map[string]any{"count": g.LineCount()})
 			}).Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				if tok == nil {
-					tok = theme.TokensPtrFor(nil)
-				}
 				muted := tok.Text.Muted
 				if tok.Native != nil {
 					muted = tok.Native.TextMuted
@@ -105,9 +99,6 @@ func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 	tokens := probe.Tokens()
 	panel.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		if tok == nil {
-			tok = theme.TokensPtrFor(nil)
-		}
 		surface, border, radius := tok.Surface.Raised, tok.Border.Base, tok.Radius.Control
 		if tok.Native != nil {
 			surface, border, radius = tok.Native.Surface, tok.Native.Border, max(tok.Native.Radius, 0)
@@ -138,13 +129,10 @@ func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 				s.MinWidth(0),
 				s.MinHeight(24),
 				s.Padding(3, 6),
-				s.FontSize(12),
+				s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
 				s.Overflow(s.Clip),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					if tok == nil {
-						tok = theme.TokensPtrFor(nil)
-					}
 					bg, border, radius := tok.Surface.Canvas, tok.Border.Base, max(float32(0), tok.Radius.Control-2)
 					if tok.Native != nil {
 						bg, border, radius = tok.Native.Background, tok.Native.Border, max(float32(0), tok.Native.Radius-2)
@@ -166,13 +154,10 @@ func ReaderGoToLine(bar ui.Element, g *editor.GoToLineBar) {
 					"line": cursor.Line + 1, "lines": g.LineCount(), "column": cursor.Col + 1,
 				})
 			}).Style(
-				s.FontSize(11),
+				s.FontSize(func() float32 { return tokens.Get().Typography.Micro }),
 				s.MinWidth(64),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					if tok == nil {
-						tok = theme.TokensPtrFor(nil)
-					}
 					muted := tok.Text.Muted
 					if tok.Native != nil {
 						muted = tok.Native.TextMuted

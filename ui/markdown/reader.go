@@ -81,6 +81,7 @@ type MarkdownReaderOptions struct {
 
 type markdownStyleKey struct {
 	codeFace            ui.Theme
+	codeFont            string
 	hasCodeFace         bool
 	body                float32
 	style               codeblock.CodeStyle
@@ -421,6 +422,14 @@ func joinSelectedTexts(parts []ui.SelectedText) string {
 func mountReaderBody(d readerBodyDeps) {
 	c := d.c
 	st := d.st
+	// A replacement can mount before the old tree is released. Give its
+	// first layout a fresh sync even if the old owner still has posts.
+	if st.activeCleanup != nil {
+		st.find.postGen++
+		st.find.dirtyPost = false
+		st.focusRail.postGen++
+		st.focusRail.dirtyPost = false
+	}
 	alive := true
 	seenInView := false
 
@@ -903,18 +912,13 @@ func mountReaderBody(d readerBodyDeps) {
 		st.scheduleOutlineSync(c)
 	}
 
-	st.activeCleanup = func() {
-		alive = false
-		if d.clearActiveKey != nil {
-			d.clearActiveKey(d.ownerGen)
+	// Only mount.Bind may retire shared state. A superseded owner still
+	// releases its own key handler and selection.
+	detach := func() {
+		if !alive {
+			return
 		}
-		retainedSelText = ""
-		closeFind(false)
-		st.retire()
-	}
-	ui.OnCleanup(func() {
 		alive = false
-		st.activeCleanup = nil
 		if d.clearActiveKey != nil {
 			d.clearActiveKey(d.ownerGen)
 		}
@@ -922,8 +926,9 @@ func mountReaderBody(d readerBodyDeps) {
 		if findField != nil && findField.Valid() {
 			findField.SetTextSelection(0, 0)
 		}
-		st.retire()
-	})
+	}
+	st.activeCleanup = detach
+	ui.OnCleanup(detach)
 
 	// Reader-scoped keyboard shortcuts (Cmd+F, Escape, and retained-selection Cmd+C)
 	// registered through the single persistent root handler slot.
@@ -1862,6 +1867,7 @@ func (st *State) resolvePresentation(
 	}
 
 	key := markdownStyleKey{
+		codeFont:  typ.MonoFont,
 		body:      body,
 		style:     style,
 		colorMode: colorMode,
@@ -1872,6 +1878,10 @@ func (st *State) resolvePresentation(
 	}
 	if customPtr != nil {
 		clean := finiteMarkdownTheme(*customPtr)
+		if clean.CodeFont != "" {
+			key.codeFont = clean.CodeFont
+		}
+		clean.CodeFont = key.codeFont
 		if clean.CodeColors != nil {
 			key.customCodeColors = *clean.CodeColors
 			key.hasCustomCodeColors = true

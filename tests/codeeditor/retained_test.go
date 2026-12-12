@@ -447,3 +447,55 @@ func TestPanelReturnsHostBindings(t *testing.T) {
 		t.Fatal("unmount lost original bindings")
 	}
 }
+
+func TestUndoCompositionRespectsHostAndSelection(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("abc")}
+	block := true
+	st.OnInput = func(ev editor.InputEvent) bool {
+		return block && ev.Kind == editor.InputCommand && ev.Text == "undo"
+	}
+	var el ui.Element
+	tt := testkit.New(t, func() {
+		el = codeeditor.CodeEditor(&st, codeeditor.Options{})
+	})
+	el.Focus()
+	st.Select(1, 2)
+	tt.Compose("候选", 2)
+	client := tt.TextInputState().Client
+	if client == nil {
+		t.Fatal("missing native input client")
+	}
+	tt.Command("undo")
+	if _, marked := client.MarkedRange(); !marked || st.Buffer.String() != "a候选c" {
+		t.Fatal("intercepted command disturbed the composition")
+	}
+	block = false
+	if !tt.Command("undo") || !el.Focused() || st.SelectedText() != "b" {
+		t.Fatalf("undo failed to restore selection: %q in %q", st.SelectedText(), st.Buffer.String())
+	}
+	if _, marked := client.MarkedRange(); marked {
+		t.Fatal("native client still targets the undone text")
+	}
+	tt.Type("!")
+	if got := st.Buffer.String(); got != "a!c" {
+		t.Fatalf("typing after undo replaced the wrong range: %q", got)
+	}
+}
+
+func TestUndoCompositionKeepsHostFocusTransfer(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("abc")}
+	var input, target ui.Element
+	tt := testkit.New(t, func() {
+		target = ui.Text("Next").Focusable()
+		ui.Column().OnFocusLeave(func() { target.Focus() }).Children(func() {
+			input = codeeditor.CodeEditor(&st, codeeditor.Options{})
+		})
+	})
+	input.Focus()
+	tt.Compose("候选", 2)
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Frame()
+	if !target.Focused() || st.Buffer.String() != "abc" {
+		t.Fatalf("undo changed host focus, target=%v input=%v text=%q", target.Focused(), input.Focused(), st.Buffer.String())
+	}
+}

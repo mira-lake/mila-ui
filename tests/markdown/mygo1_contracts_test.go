@@ -538,3 +538,71 @@ func TestMarkdownRTLAndLiveLocaleSwitching(t *testing.T) {
 		t.Fatalf("RTL did not mirror FocusRail gutter from left to right: ltrX=%g rtlX=%g", ltrFence.Bounds.X, rtlFence.Bounds.X)
 	}
 }
+
+func TestReaderRebuildKeepsNewViewAndRetiresOldOwner(t *testing.T) {
+	var st markdownui.State
+	version := ui.NewSignal(1)
+	h := testkit.New(t, func() {
+		ui.DynamicOn(version.Get, func(n int) {
+			if n == 0 {
+				return
+			}
+			markdownui.MarkdownReader(&st, fmt.Sprintf("# Report %d\n\nBody", n), markdownui.MarkdownReaderOptions{
+				CopySource: true, ReduceMotion: true, TrackHeadings: true,
+			})
+		})
+	}, testkit.WithSize(520, 300))
+	h.SetLocale("en")
+	h.Frame()
+	for i := 1; i <= 3; i++ {
+		view := st.View()
+		title := fmt.Sprintf("Report %d", i)
+		if view == nil || !view.Element.Valid() || st.ResolvedTheme() == nil || !h.HasText(title) {
+			t.Fatalf("lost mounted reader for %q, visible=%t", title, h.HasText(title))
+		}
+		h.MustClick("Copy original Markdown")
+		if !strings.Contains(h.Clipboard(), title) || h.Timers() == 0 {
+			t.Fatalf("copy feedback for %q did not start", title)
+		}
+		h.MoveTo(ui.Point{X: 12, Y: 220})
+		if i == 3 {
+			version.Set(0)
+		} else {
+			version.Set(i + 1)
+		}
+		h.Frame()
+		h.Frame()
+		if view.Element.Valid() || h.Timers() != 0 {
+			t.Errorf("old reader %d survived replacement, valid=%t, timers=%d", i, view.Element.Valid(), h.Timers())
+		}
+	}
+	if st.View() != nil || st.ResolvedTheme() != nil {
+		t.Fatal("unmount retained the reader")
+	}
+}
+
+func TestFocusRailRebuildKeepsNewGeometry(t *testing.T) {
+	var rail markdownui.FocusRailState
+	height := ui.NewSignal(52)
+	h := testkit.New(t, func() {
+		ui.DynamicOn(height.Get, func(n int) {
+			if n == 0 {
+				return
+			}
+			markdownui.FocusRail(&rail, markdownui.FocusRailOptions{
+				Enabled: true, ReduceMotion: true, Height: 140,
+			}, func(sc *markdownui.FocusRailScope) {
+				sc.Track("row", func() { ui.Box().Style(s.Width(s.Fill), s.Height(float32(n))) })
+			})
+		})
+	}, testkit.WithSize(350, 180))
+	for _, n := range []int{52, 75, 60, 0} {
+		height.Set(n)
+		h.Frame()
+		h.Frame()
+		b, ok := untrack2(rail.ActiveBlock)
+		if ok != (n > 0) || ok && b.Bottom-b.Top != float32(n) {
+			t.Fatalf("height %d, active block %+v, ok %t", n, b, ok)
+		}
+	}
+}

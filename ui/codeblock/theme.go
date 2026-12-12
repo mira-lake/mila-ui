@@ -195,9 +195,9 @@ func (st *AppearanceState) ResolveFor(tok *theme.Tokens, style CodeStyle, mode C
 // ResolveAppearance returns a shallow appearance snapshot and a syntax palette
 // scoped to an explicit outer Appearance (preserving paired light/dark presets,
 // panel material, and overlay updates), style, mode and custom colors. Safe to
-// call outside a window and with a nil receiver or nil outer.
-func (st *AppearanceState) ResolveAppearance(outer *theme.Appearance, style CodeStyle, mode CodeColorMode, custom *editor.Theme) (theme.Appearance, *editor.Theme) {
-	if outer == nil || outer.Theme == nil {
+// call outside a window and with a nil receiver or zero outer appearance.
+func (st *AppearanceState) ResolveAppearance(outer theme.Appearance, style CodeStyle, mode CodeColorMode, custom *editor.Theme) (theme.Appearance, *editor.Theme) {
+	if outer.Theme == nil {
 		return st.ResolveFor(nil, style, mode, custom)
 	}
 	return st.resolveWith(outer.Theme, outer.Options, outer.Overlay, style, mode, custom)

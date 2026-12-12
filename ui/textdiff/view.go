@@ -4,11 +4,13 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -104,6 +106,12 @@ type diffMarkerSpec struct {
 	label     string
 	startRune int
 	endRune   int
+}
+
+// String returns the compact key shown in the automation tree.
+func (m diffMarkerSpec) String() string {
+	return keyutil.HashKey("textdiff-marker-", strconv.Itoa(m.id), strconv.Itoa(int(m.role)),
+		m.label, strconv.Itoa(m.startRune), strconv.Itoa(m.endRune))
 }
 
 type diffLayoutKey struct {
@@ -218,10 +226,10 @@ func buildDiffSpans(cmp *Comparison, display Display, tok *theme.Tokens) ([]ui.S
 	}
 
 	addedText, addedSurface, deletedText, deletedSurface := diffColors(tok)
-	delWSAttr := s.Of(s.Padding(0, 2), s.Radius(2), s.TextColor(deletedText), s.Background(deletedSurface))
-	insWSAttr := s.Of(s.Padding(0, 2), s.Radius(2), s.TextColor(addedText), s.Background(addedSurface), s.Underline(true))
-	delTextAttr := s.Of(s.Padding(0, 2), s.Radius(2), s.TextColor(deletedText), s.Background(deletedSurface), s.Strikethrough(true))
-	insTextAttr := s.Of(s.Padding(0, 2), s.Radius(2), s.TextColor(addedText), s.Background(addedSurface), s.Underline(true))
+	delWSAttr := s.Of(s.Padding(0, 2), s.Radius(tok.Radius.Micro), s.TextColor(deletedText), s.Background(deletedSurface))
+	insWSAttr := s.Of(s.Padding(0, 2), s.Radius(tok.Radius.Micro), s.TextColor(addedText), s.Background(addedSurface), s.Underline(true))
+	delTextAttr := s.Of(s.Padding(0, 2), s.Radius(tok.Radius.Micro), s.TextColor(deletedText), s.Background(deletedSurface), s.Strikethrough(true))
+	insTextAttr := s.Of(s.Padding(0, 2), s.Radius(tok.Radius.Micro), s.TextColor(addedText), s.Background(addedSurface), s.Underline(true))
 
 	spans := make([]ui.Span, 0, len(cmp.segments))
 	var markers []diffMarkerSpec
@@ -310,6 +318,7 @@ func (p *diffMarkerPlacer) unbind(id int, el ui.Element) {
 	}
 }
 
+// ContentSize leaves the intrinsic size to the underlying text.
 func (p *diffMarkerPlacer) ContentSize() (float32, float32) {
 	return 0, 0
 }
@@ -328,6 +337,7 @@ func shapeForDirection[T any](
 	return shapeLTR(spans, attr, width)
 }
 
+// Place positions change markers beside the shaped text.
 func (p *diffMarkerPlacer) Place(w, _ float32) {
 	st := p.state.Peek()
 	n := len(st.markers)

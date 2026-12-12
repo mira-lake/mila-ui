@@ -7,7 +7,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -469,5 +471,42 @@ func TestStateFuncSwitchKeepsConstantRootKeyDispatchWork(t *testing.T) {
 		if ui.Untrack(states[i].FindOpen) {
 			t.Fatalf("retired owner %d reacted to Cmd+F", i)
 		}
+	}
+}
+
+func TestReaderPartialThemeUsesScopedCodeFont(t *testing.T) {
+	var st State
+	var custom nativemd.Theme
+	doc := parser.Parse("`value`")
+	read := func(font string) (*nativemd.Theme, uint64) {
+		t.Helper()
+		app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{MonoFont: font}})
+		tok := app.Tokens()
+		p := st.resolvePresentation(&tok, codeblock.CodeStyleMila, codeblock.CodeColorAuto, 0, &custom)
+		want := custom.CodeFont
+		if want == "" {
+			want = tok.Typography.MonoFont
+		}
+		if p.theme.CodeFont != want {
+			t.Fatalf("code font = %q, want %q", p.theme.CodeFont, want)
+		}
+		plain, _, hash := extractInlineVisible(doc, 1, p.theme, 0)
+		if plain != "value" {
+			t.Fatalf("inline code = %q", plain)
+		}
+		return p.theme, hash
+	}
+	first, hash := read("Reader Mono")
+	if again, _ := read("Reader Mono"); first != again {
+		t.Fatal("unchanged presentation lost its theme")
+	}
+	next, changed := read("Alternate Mono")
+	if next == first || hash == changed || custom.CodeFont != "" {
+		t.Fatal("scoped font change left stale text metrics or changed the caller's theme")
+	}
+	custom.CodeFont = "Explicit Mono"
+	_, explicit := read("Alternate Mono")
+	if explicit == changed {
+		t.Fatal("explicit font did not update inline code metrics")
 	}
 }

@@ -676,7 +676,7 @@ func TestCodeBlockSymbolicCustomThemeResolvesConcreteAcrossAllEntryPoints(t *tes
 					appFor, edFor := stFor.ResolveFor(&parentCase.tok, codeblock.CodeStyleMila, codeblock.CodeColorAuto, sc.custom)
 					// 2. ResolveAppearance
 					var stApp codeblock.AppearanceState
-					appExp, edExp := stApp.ResolveAppearance(parentCase.app, codeblock.CodeStyleMila, codeblock.CodeColorAuto, sc.custom)
+					appExp, edExp := stApp.ResolveAppearance(*parentCase.app, codeblock.CodeStyleMila, codeblock.CodeColorAuto, sc.custom)
 					// 3. Resolve inside window-adopted theme + rendered CodeBlock
 					var stRes codeblock.AppearanceState
 					var appRes theme.Appearance

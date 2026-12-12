@@ -108,12 +108,48 @@ func (v *view) installRenderers(frame ui.Element) {
 // Buttons check the generation at press and release. A host revision
 // invalidates a hold even when the host returns to the original buffer.
 func (v *view) bindInput(root ui.Element) {
-	ui.Watch(func() owner { return v.version.Get().owner }, func(next, _ owner) {
-		v.owner = next
-		v.generation++
+	var composing *editor.Buffer
+	ui.Watch(v.version.Get, func(next, prev source) {
+		if next.owner != prev.owner {
+			composing = nil
+			v.owner = next.owner
+			v.generation++
+			return
+		}
+		// Each provisional edit clears redo. If undo restored a previous
+		// version, the native client still targets the old marked span.
+		// End that mark through its focus hook before the next keystroke.
+		if composing != nil && next.buffer == composing && composing.CanRedo() {
+			composing = nil
+			if v.available() && v.input.Focused() {
+				root.IgnoreInput(true)
+				root.IgnoreInput(false)
+				// A host focus-leave handler may have moved focus elsewhere.
+				if v.available() && !v.c.Root().FocusWithin() && !v.c.FocusTakesText() {
+					v.input.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+			}
+		}
 	})
 	var pending bool
-	root.ObserveInput(func(ev ui.InputEvent) {
+	root.OnFocusLeave(func() { composing = nil }).ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose {
+			composing = nil
+			if ev.Kind == ui.InputCompose && ev.Text != "" && v.st.Focused() && !v.readOnly() {
+				composing = v.st.Buffer
+			}
+		}
+		// Menu commands can edit and sync the buffer without notifying
+		// State.Version. Publish an actual history step after dispatch.
+		if ev.Kind == ui.InputCommand && (ev.Text == "undo" || ev.Text == "redo") && v.st.Focused() {
+			buf := v.st.Buffer
+			before := buf.Version()
+			v.c.Post(func() {
+				if v.available() && v.st.Buffer == buf && buf.Version() != before {
+					v.st.Refresh()
+				}
+			})
+		}
 		if v.line.Peek() == nil && v.find.Peek() == nil {
 			return
 		}

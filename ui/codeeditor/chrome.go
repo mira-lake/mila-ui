@@ -154,12 +154,10 @@ func (v *view) toolbar() {
 
 func (v *view) copyTool() {
 	style := button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true}
-	b := button.StyleButton(ui.ButtonBase(), style).KeepFocus()
-	receipt := clipboard.Bind(b, func() string { return v.st.Buffer.String() }, clipboard.Options[source]{
-		Source: v.version, Duration: 2 * time.Second, Allow: v.guard(b),
-	})
+	// The button reads its label and glyph before Bind can attach the receipt.
+	status := ui.NewSignal(clipboard.Idle).OwnedWrite()
 	label := func() string {
-		switch receipt.Get() {
+		switch status.Get() {
 		case clipboard.Succeeded:
 			return v.text("codeEditorCopied")
 		case clipboard.Failed:
@@ -167,17 +165,21 @@ func (v *view) copyTool() {
 		}
 		return v.text("codeEditorCopy")
 	}
-	b.Label(label).Tooltip(label)
-	button.RenderContent(b, label, button.Options{Style: style, IconFunc: func() *ui.SVG {
-		switch receipt.Get() {
+	glyph := func() *ui.SVG {
+		switch status.Get() {
 		case clipboard.Succeeded:
 			return icons.Check()
 		case clipboard.Failed:
 			return icons.TriangleAlert()
 		}
 		return icons.Copy()
-	}})
-	codechrome.StyleActiveToolWhen(b, func() bool { return receipt.Get() == clipboard.Succeeded }, .1)
+	}
+	b := button.Button(label, button.Options{Style: style, IconFunc: glyph}).KeepFocus()
+	receipt := clipboard.Bind(b, func() string { return v.st.Buffer.String() }, clipboard.Options[source]{
+		Source: v.version, Duration: 2 * time.Second, Allow: v.guard(b),
+	})
+	ui.Watch(receipt.Get, func(next, _ clipboard.Status) { status.Set(next) })
+	codechrome.StyleActiveToolWhen(b, func() bool { return status.Get() == clipboard.Succeeded }, .1)
 }
 
 func (v *view) status() {

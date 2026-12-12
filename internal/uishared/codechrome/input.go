@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // BindPanelFocus gives a press on panel whitespace a focus target before the
@@ -43,9 +42,6 @@ func panelField(value *ui.Signal[string], labelKey string) *ui.TextInputElement 
 		s.MinWidth(0),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			if tok == nil {
-				tok = theme.TokensPtrFor(nil)
-			}
 			bg := tok.Surface.Canvas
 			if tok.Native != nil {
 				bg = tok.Native.Background

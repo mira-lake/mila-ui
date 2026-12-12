@@ -2,10 +2,12 @@ package annotation
 
 import (
 	"slices"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -424,6 +426,16 @@ type readerStateDeps struct {
 	readEmbedded func() bool
 	readReadOnly func() bool
 	readOnLocate func() func(Note)
+}
+
+type paraItem struct {
+	id    string
+	index int
+}
+
+// String returns the compact key shown in the automation tree.
+func (p paraItem) String() string {
+	return keyutil.HashKey("annotation-paragraph-", p.id, strconv.Itoa(p.index))
 }
 
 func mountReaderState(d readerStateDeps) {
@@ -858,10 +870,6 @@ func mountReaderState(d readerStateDeps) {
 			scheduleRelease()
 		})
 
-		type paraItem struct {
-			id    string
-			index int
-		}
 		paraListMemo := ui.NewMemoFunc(func() []paraItem {
 			if isDiffViewMemo.Get() {
 				return nil

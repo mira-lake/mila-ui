@@ -34,7 +34,9 @@ func editorThemeToCodeColors(active *editor.Theme) *nativemd.CodeColors {
 	for k := range syntax.TokenKinds {
 		tok := active.Tokens[k]
 		cc.Tokens[k] = nativemd.TokenStyle{
-			Color:  tok.Color,
+			// Editors fall back to text ink for zero-alpha tokens. Markdown
+			// would paint a resolved transparent color literally.
+			Color:  active.TokenColor(syntax.TokenKind(k)),
 			Italic: tok.Italic,
 			Bold:   tok.Bold,
 		}

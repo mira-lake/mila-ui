@@ -176,6 +176,9 @@ func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
 		return p
 	}
 	box.Draw(func(painter *ui.Painter, _ ui.Rect) {
+		if !root.Valid() {
+			return
+		}
 		p.sample(painter.Theme(), painter.Disabled(), root.Bounds().W)
 	})
 	return p
@@ -390,6 +393,28 @@ func buildCodeBlockCopyTool(
 	reduced ui.Reader[bool],
 	suffix string,
 ) (ui.Element, ui.Reader[clipboard.Status]) {
+	const feedbackDuration = 2 * time.Second
+	status := ui.NewSignal(clipboard.Idle).OwnedWrite()
+	label := ui.NewMemo(func() string {
+		key := "codeBlockCopy"
+		switch status.Get() {
+		case clipboard.Succeeded:
+			key = "codeBlockCopied"
+		case clipboard.Failed:
+			key = "copyFailed"
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil) + suffix
+	})
+	glyph := ui.NewMemo(func() *ui.SVG {
+		switch status.Get() {
+		case clipboard.Succeeded:
+			return icons.Check()
+		case clipboard.Failed:
+			return icons.TriangleAlert()
+		default:
+			return icons.Copy()
+		}
+	})
 	var b ui.Element
 	pendingHost := ui.Box().Style(s.Shrink(0)).DimDisabled(false)
 	bStyle := button.Style{
@@ -399,11 +424,9 @@ func buildCodeBlockCopyTool(
 		ReduceMotionFunc: reduced.Get,
 	}
 	pendingHost.Children(func() {
-		b = button.StyleButton(ui.ButtonBase(), bStyle).KeepFocus()
+		b = button.Button(label, button.Options{Style: bStyle, IconFunc: glyph.Get}).KeepFocus()
 	})
 
-	const feedbackDuration = 2 * time.Second
-	status := ui.NewSignal(clipboard.Idle).OwnedWrite()
 	var (
 		attempt             uint64
 		unmounted           bool
@@ -483,37 +506,12 @@ func buildCodeBlockCopyTool(
 	ui.Watch(status.Get, func(next, prev clipboard.Status) {
 		if prev == clipboard.Pending && next != clipboard.Pending && restoreFocusPending {
 			restoreFocusPending = false
-			if !unmounted && (isDisabled == nil || !isDisabled()) {
+			if !unmounted && !ui.Untrack(c.Root().FocusWithin) && (isDisabled == nil || !isDisabled()) {
 				b.Focus()
 			}
 		}
 	})
 
-	label := ui.NewMemo(func() string {
-		key := "codeBlockCopy"
-		switch status.Get() {
-		case clipboard.Succeeded:
-			key = "codeBlockCopied"
-		case clipboard.Failed:
-			key = "copyFailed"
-		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil) + suffix
-	})
-	glyph := ui.NewMemo(func() *ui.SVG {
-		switch status.Get() {
-		case clipboard.Succeeded:
-			return icons.Check()
-		case clipboard.Failed:
-			return icons.TriangleAlert()
-		default:
-			return icons.Copy()
-		}
-	})
-	b.Label(label).Tooltip(label)
-	button.RenderContent(b, label, button.Options{
-		Style:    bStyle,
-		IconFunc: glyph.Get,
-	})
 	return b, status
 }
 
@@ -535,6 +533,7 @@ type resolvedBlockAppearance struct {
 }
 
 // CodeBlock displays exact source through a retained, native read-only editor.
+// With a nil state and no StateFunc, CodeBlock keeps local state until unmount.
 // Height is the body viewport; when zero it estimates short logical content up
 // to MaxHeight (320 by default). Wrapped extra rows scroll within that viewport.
 func CodeBlock[S ui.StringValue](state *State, source S, o Options) ui.Element {
@@ -1667,18 +1666,17 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *clickGuard
 					IconOnly:         true,
 					ReduceMotionFunc: hd.reduced.Get,
 				}
-				b := button.StyleButton(ui.ButtonBase(), bStyle).
-					Key("collapse").
-					KeepFocus().
-					Label(fullLabel).
-					Tooltip(fullLabel)
-				b.Children(func() {
-					ui.Show(hd.collapsedSig.Get, func() {
-						ui.Icon(icons.ChevronDown()).Style(s.Width(14), s.Height(14)).AccessHidden(true)
-					}, func() {
-						ui.Icon(icons.ChevronUp()).Style(s.Width(14), s.Height(14)).AccessHidden(true)
-					})
-				})
+				b := button.Button(fullLabel, button.Options{
+					Style: bStyle,
+					Content: func() {
+						ui.Icon(func() *ui.SVG {
+							if hd.collapsedSig.Get() {
+								return icons.ChevronDown()
+							}
+							return icons.ChevronUp()
+						}).Style(s.Width(14), s.Height(14)).AccessHidden(true)
+					},
+				}).Key("collapse").KeepFocus()
 				applyQuietTint(b, nil)
 				attachClickGuard(b, hd.isDisNow, genFn, func() {
 					st.SetCollapsed(!st.collapsed)

@@ -463,14 +463,14 @@ func TestScopedCodeAppearanceFollowsTargetPresetAndMaterial(t *testing.T) {
 	o.Mode = themeui.AppearanceDark
 	dark := themeui.NewAppearance(o)
 	var lightState, darkState codeblock.AppearanceState
-	local, first := lightState.ResolveAppearance(app, codeblock.CodeStyleAuto, codeblock.CodeColorAuto, nil)
-	other, _ := darkState.ResolveAppearance(app, codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
+	local, first := lightState.ResolveAppearance(*app, codeblock.CodeStyleAuto, codeblock.CodeColorAuto, nil)
+	other, _ := darkState.ResolveAppearance(*app, codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
 	if local.Tokens().Preset != o.LightPreset || other.Tokens().Preset != o.DarkPreset {
 		t.Fatal("local code appearance lost its target preset")
 	}
 	app.Overlay = s.RGB(1, 2, 3)
-	localNext, next := lightState.ResolveAppearance(app, codeblock.CodeStyleAuto, codeblock.CodeColorAuto, nil)
-	otherNext, _ := darkState.ResolveAppearance(app, codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
+	localNext, next := lightState.ResolveAppearance(*app, codeblock.CodeStyleAuto, codeblock.CodeColorAuto, nil)
+	otherNext, _ := darkState.ResolveAppearance(*app, codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
 	if localNext.Overlay != app.Overlay || otherNext.Overlay != dark.Overlay || next != first {
 		t.Fatal("overlay update replaced cached syntax or crossed polarity")
 	}
