@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -93,24 +92,6 @@ func numberFaultMessageFor(loc string, st *inputcore.NumberState) string {
 // signal supersedes an active draft or scrub.
 func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	fallback := ui.NewSignal("")
-	var readOrigValue func() *ui.Signal[string]
-	if o.ValueFunc != nil {
-		m := ui.NewMemo(o.ValueFunc)
-		readOrigValue = m.Get
-	} else {
-		readOrigValue = func() *ui.Signal[string] { return value }
-	}
-	readValue := func() *ui.Signal[string] {
-		if sig := readOrigValue(); sig != nil {
-			return sig
-		}
-		return fallback
-	}
-
 	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
 	readMin, _ := optString(o.Min, o.MinFunc)
 	readMax, _ := optString(o.Max, o.MaxFunc)
@@ -120,35 +101,15 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 	readSize, _ := optSize(o.Size, o.SizeFunc)
 	readApp, _ := optAppearance(o.Appearance, o.AppearanceFunc)
 	readScrub, _ := optBool(o.Scrub, o.ScrubFunc)
-	readClamp, _ := optBool(o.ClampOnBlur, o.ClampOnBlurFunc)
 	readOwnDis, ownDisDyn := optBool(o.Disabled, o.DisabledFunc)
 	readRO, _ := optBool(o.ReadOnly, o.ReadOnlyFunc)
 	reduceReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
 
-	var core inputcore.NumberState
-	if _, err := core.SyncLimits(ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)); err != nil {
-		panic("input: " + err.Error())
+	readLimits := func() numberLimits {
+		return numberLimits{min: readMin(), max: readMax(), step: readStep()}
 	}
-	core.AdoptHost(ui.Untrack(readValue).Peek())
-
-	stateRevSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	editGenSig := ui.NewSignal(core.EditorGeneration()).OwnedWrite()
-	ownerGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	availGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	draftSig := ui.NewSignal(core.Draft).OwnedWrite()
-
-	bumpState := func() {
-		if !alive {
-			return
-		}
-		if draftSig.Peek() != core.Draft {
-			draftSig.Set(core.Draft)
-		}
-		if eg := core.EditorGeneration(); editGenSig.Peek() != eg {
-			editGenSig.Set(eg)
-		}
-		stateRevSig.Set(stateRevSig.Peek() + 1)
-	}
+	b := newNumberBinding(value, o, ui.Untrack(readLimits))
+	core := &b.core
 
 	root := ui.Column().BaseStyle(numberRootBase).DimDisabled(false)
 	if ownDisDyn {
@@ -176,22 +137,6 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 	var displaySlot ui.Element
 	var decGuard, incGuard *pressReleaseGuard
 
-	// Track whether the retiring editor had active IME composition so a
-	// candidate key accompanying a host replacement is swallowed cleanly
-	// instead of stepping the newly adopted value.
-	var swallowCandidateKey bool
-
-	type numberPendingBlur struct {
-		active   bool
-		edGen    uint64
-		ownerGen uint64
-		availGen uint64
-		draft    string
-		sig      *ui.Signal[string]
-	}
-	var pendingBlur numberPendingBlur
-	var tabBlurArmed bool
-
 	everInView := false
 	isOffscreenNow := func() bool {
 		if inView.Peek() {
@@ -205,610 +150,191 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 		return ui.Untrack(readOwnDis) || probe.Peek()
 	}
 
-	liveActive := func() bool {
-		if !alive || isDisabledNow() || readOnlyMemo.Peek() || winHidden.Peek() {
+	showEditorMemo := ui.NewMemo(func() bool {
+		_ = b.revision.Get()
+		return !disabledMemo.Get() && !readOnlyMemo.Get() && (core.Editing() || core.Fault() != inputcore.FaultNone)
+	})
+	actions := &numberActions{
+		binding: b, probe: probe, showEditor: showEditorMemo,
+		active: func() bool {
+			return b.alive && !isDisabledNow() && !readOnlyMemo.Peek() && !winHidden.Peek() && !isOffscreenNow()
+		},
+	}
+
+	focusDisplay := func() bool {
+		if !displaySlot.Valid() || isDisabledNow() || showEditorMemo.Peek() {
 			return false
 		}
-		if isOffscreenNow() {
-			return false
-		}
+		displaySlot.Hidden(false)
+		displaySlot.Focus()
 		return true
 	}
-
-	retireOnUnavailable := func() {
-		pendingBlur.active = false
-		core.AdoptHost(ui.Untrack(readValue).Peek())
-		availGenSig.Set(availGenSig.Peek() + 1)
-		if decGuard != nil {
-			decGuard.Invalidate()
+	restoreFocus := func(submitted bool) {
+		if !b.alive {
+			return
 		}
-		if incGuard != nil {
-			incGuard.Invalidate()
+		display := core.TakePendingFocusDisplay()
+		if display && focusDisplay() {
+			return
 		}
-		bumpState()
+		// Escape can restore an invalid origin that still needs an editor.
+		focusEditor := display || submitted && core.TakePendingFocusEditor()
+		if focusEditor && showEditorMemo.Peek() && activeEd != nil && activeEd.Valid() && !isDisabledNow() {
+			activeEd.Element.Focus()
+		}
 	}
 
-	// Synchronize bound signal, limits, and availability changes reactively.
-	type syncSnap struct {
-		orig   *ui.Signal[string]
-		val    string
-		min    string
-		max    string
-		step   string
-		dis    bool
-		ro     bool
-		hidden bool
-		inView bool
+	// Observe limits and value together so a rebind adopts the new scale.
+	type snapshot struct {
+		sig      *ui.Signal[string]
+		value    string
+		limits   numberLimits
+		disabled bool
+		readOnly bool
+		hidden   bool
+		inView   bool
 	}
-	curOwner := ui.Untrack(readOrigValue)
-	syncInit := false
-	wasUnavailable := ui.Untrack(func() bool {
-		return disabledMemo.Peek() || readOnlyMemo.Peek() || winHidden.Peek()
-	})
-
-	ui.Watch(func() syncSnap {
-		orig := readOrigValue()
-		sig := fallback
-		if orig != nil {
-			sig = orig
+	wasUnavailable := disabledMemo.Peek() || readOnlyMemo.Peek() || winHidden.Peek()
+	// OnChange can restore the previous value within the same batch.
+	// Let RefreshHost compare each publication with the value the core
+	// applied, even when the resulting snapshot equals the previous one.
+	ui.WatchFunc(func() snapshot {
+		sig := b.readValue()
+		return snapshot{
+			sig:      sig,
+			value:    sig.Get(),
+			limits:   readLimits(),
+			disabled: disabledMemo.Get(),
+			readOnly: readOnlyMemo.Get(),
+			hidden:   winHidden.Get(),
+			inView:   inView.Get(),
 		}
-		return syncSnap{
-			orig:   orig,
-			val:    sig.Get(),
-			min:    readMin(),
-			max:    readMax(),
-			step:   readStep(),
-			dis:    disabledMemo.Get(),
-			ro:     readOnlyMemo.Get(),
-			hidden: winHidden.Get(),
-			inView: inView.Get(),
-		}
-	}, func(next, _ syncSnap) {
-		if !alive {
+	}, func(next, prev snapshot) {
+		if !b.alive {
 			return
 		}
 		if next.inView {
 			everInView = true
 		}
-		if !syncInit {
-			syncInit = true
+		if prev.sig == nil {
 			return
 		}
-
-		limitsChanged, err := core.SyncLimits(next.min, next.max, next.step)
-		if err != nil {
-			panic("input: " + err.Error())
-		}
-
-		unavail := next.dis || next.ro || next.hidden || (everInView && !next.inView)
-		ownerChanged := next.orig != curOwner
+		limitsChanged := b.syncLimits(next.limits)
+		unavailable := next.disabled || next.readOnly || next.hidden || (everInView && !next.inView)
+		ownerChanged := next.sig != b.owner
 		if ownerChanged {
-			curOwner = next.orig
-			if next.orig == nil {
-				fallback.Set("")
-				next.val = ""
+			b.owner = next.sig
+			if next.sig == b.fallback {
+				b.fallback.Set("")
+				next.value = ""
 			}
-			wasUnavailable = unavail
-			pendingBlur.active = false
-			ownerGenSig.Set(ownerGenSig.Peek() + 1)
-			availGenSig.Set(availGenSig.Peek() + 1)
-			if decGuard != nil {
-				decGuard.Invalidate()
-			}
-			if incGuard != nil {
-				incGuard.Invalidate()
-			}
-			core.AdoptHost(next.val)
-			bumpState()
+			b.ownerGen++
+		}
+		retire := ownerChanged || (unavailable && !wasUnavailable)
+		if ownerChanged || unavailable != wasUnavailable {
+			wasUnavailable = unavailable
+			b.availGen.Set(b.availGen.Peek() + 1)
+		}
+		if retire {
+			decGuard.Invalidate()
+			incGuard.Invalidate()
+		}
+		if retire || limitsChanged {
+			actions.pending = nil
+			core.AdoptHost(next.value)
+			b.publish()
 			return
 		}
 
-		if unavail && !wasUnavailable {
-			wasUnavailable = true
-			retireOnUnavailable()
+		// An external assignment retires the draft before the old editor
+		// disappears. Keep its IME candidate key off the replacement.
+		if !core.RefreshHost(next.value) {
 			return
 		}
-		if !unavail && wasUnavailable {
-			wasUnavailable = false
-			availGenSig.Set(availGenSig.Peek() + 1)
+		actions.pending = nil
+		hadFocus := !unavailable && activeEd != nil && activeEd.Valid() && ui.Untrack(activeEd.Element.Focused)
+		if hadFocus && (ui.Untrack(activeEd.Composing) || (activeEdKeys != nil && activeEdKeys.Marked())) {
+			actions.swallowCandidateKey = true
+			c.Post(func() { actions.swallowCandidateKey = false })
 		}
-
-		if limitsChanged {
-			pendingBlur.active = false
-			core.AdoptHost(next.val)
-			bumpState()
-			return
+		b.publish()
+		if hadFocus {
+			focusDisplay()
 		}
-
-		// External host write supersedes active draft/scrub.
-		hadEdFocus := activeEd != nil && activeEd.Valid() && ui.Untrack(activeEd.Element.Focused)
-		hadEdCompose := activeEd != nil && activeEd.Valid() &&
-			(ui.Untrack(activeEd.Composing) || (activeEdKeys != nil && activeEdKeys.Marked()))
-		if core.RefreshHost(next.val) {
-			pendingBlur.active = false
-			if hadEdFocus && !unavail {
-				if hadEdCompose {
-					swallowCandidateKey = true
-					c.Post(func() { swallowCandidateKey = false })
-				}
-				core.SetWasEditorFocused(false)
-			}
-			bumpState()
-			if hadEdFocus && !unavail && displaySlot.Valid() && !isDisabledNow() {
-				displaySlot.Hidden(false)
-				displaySlot.Focus()
-			}
-		}
-	})
+	}, nil)
 
 	invalidMemo := ui.NewMemo(func() bool {
-		_ = stateRevSig.Get()
+		_ = b.revision.Get()
 		return core.Fault() != inputcore.FaultNone
 	})
-	showEditorMemo := ui.NewMemo(func() bool {
-		_ = stateRevSig.Get()
-		return !disabledMemo.Get() && !readOnlyMemo.Get() && (core.Editing() || core.Fault() != inputcore.FaultNone)
-	})
 	canonicalMemo := ui.NewMemo(func() string {
-		_ = stateRevSig.Get()
+		_ = b.revision.Get()
 		return core.Canonical()
 	})
 	rollValMemo := ui.NewMemo(func() float64 {
-		_ = stateRevSig.Get()
+		_ = b.revision.Get()
 		return core.SyncRollSeq()
 	})
 	atLimitDecMemo := ui.NewMemo(func() bool {
-		_ = stateRevSig.Get()
+		_ = b.revision.Get()
 		return core.AtLimit(-1)
 	})
 	atLimitIncMemo := ui.NewMemo(func() bool {
-		_ = stateRevSig.Get()
+		_ = b.revision.Get()
 		return core.AtLimit(1)
 	})
 	faultMsgMemo := ui.NewMemo(func() string {
-		_ = stateRevSig.Get()
+		_ = b.revision.Get()
 		loc := i18n.ResolveLocaleIn(c)
-		return numberFaultMessageFor(loc, &core)
+		return numberFaultMessageFor(loc, core)
 	})
 
-	applyHost := func(sig *ui.Signal[string], next string, changed bool) {
-		if !changed {
-			return
-		}
-		sig.Set(next)
-		bumpState()
-		if o.OnChange != nil {
-			o.OnChange(next)
+	actions.watchBlur(c)
+
+	style := &numberStyle{
+		tokens: tokens, size: readSize, appearance: readApp,
+		disabled: disabledMemo, prefix: readPrefix, suffix: readSuffix,
+	}
+	setLabel := func(el ui.Element) {
+		if labelDyn {
+			el.Label(readLabel)
+		} else if o.Label != "" {
+			el.Label(o.Label)
 		}
 	}
-
-	stepButton := func(direction int64) {
-		ui.Flush()
-		if !liveActive() {
-			return
-		}
-		sig := ui.Untrack(readValue)
-		next, changed := core.StepButton(sig.Peek(), direction)
-		applyHost(sig, next, changed)
-	}
-
-	stepFromEditor := func(ed *ui.TextInputElement, mult int64) {
-		if !liveActive() || !checkFocusedEnabled(ed.Element, probe) {
-			return
-		}
-		startOwner := ownerGenSig.Peek()
-		startAvail := availGenSig.Peek()
-		sig := ui.Untrack(readValue)
-		core.Draft = draftSig.Peek()
-		showEd := showEditorMemo.Peek()
-
-		next, changed := core.CommitValidDraftForStep(sig.Peek(), showEd)
-		applyHost(sig, next, changed)
-		ui.Flush()
-
-		// Re-validate live state after OnChange before applying the relative step.
-		// RefreshHost inside OnChange may have transitioned focus from ed back to
-		// displaySlot within frame, whereas ancestor Disabled(true) evicts focus
-		// out of frame entirely.
-		if !alive || !liveActive() || ownerGenSig.Peek() != startOwner || availGenSig.Peek() != startAvail {
-			return
-		}
-		if !frame.Valid() || !ui.Untrack(frame.FocusWithin) {
-			return
-		}
-		curSig := ui.Untrack(readValue)
-		if curSig != sig {
-			return
-		}
-		next2, changed2 := core.StepAfterDraft(curSig.Peek(), mult, showEditorMemo.Peek())
-		applyHost(curSig, next2, changed2)
-	}
-
-	submitEdit := func(ed *ui.TextInputElement, gen uint64) {
-		if !liveActive() || core.EditorGeneration() != gen || !checkFocusedEnabled(ed.Element, probe) {
-			return
-		}
-		pendingBlur.active = false
-		sig := ui.Untrack(readValue)
-		core.Draft = draftSig.Peek()
-		next, changed := core.FinishEdit(sig.Peek(), true, ui.Untrack(readClamp))
-		applyHost(sig, next, changed)
-		bumpState()
-		ui.Flush()
-		if core.TakePendingFocusDisplay() && displaySlot.Valid() && !isDisabledNow() {
-			displaySlot.Hidden(false)
-			displaySlot.Focus()
-		} else if core.TakePendingFocusEditor() && activeEd != nil && activeEd.Valid() && !isDisabledNow() {
-			activeEd.Element.Focus()
-		}
-	}
-
-	commitPendingBlur := func(pb numberPendingBlur) {
-		if !pb.active || !alive || !liveActive() {
-			return
-		}
-		if ownerGenSig.Peek() != pb.ownerGen || availGenSig.Peek() != pb.availGen {
-			return
-		}
-		if !core.Editing() || core.EditorGeneration() != pb.edGen {
-			return
-		}
-		sig := ui.Untrack(readValue)
-		if sig != pb.sig {
-			return
-		}
-		core.Draft = pb.draft
-		next, changed := core.FinishEdit(sig.Peek(), false, ui.Untrack(readClamp))
-		applyHost(sig, next, changed)
-		bumpState()
-	}
-
-	probe.SetOnPaint(func(disabled bool) {
-		if !pendingBlur.active {
-			return
-		}
-		if disabled {
-			pendingBlur.active = false
-			return
-		}
-		pb := pendingBlur
-		pendingBlur.active = false
-		c.Post(func() {
-			commitPendingBlur(pb)
-		})
-	})
-
-	cancelEdit := func(ed *ui.TextInputElement, gen uint64) {
-		if !liveActive() || core.EditorGeneration() != gen || !checkFocusedEnabled(ed.Element, probe) {
-			return
-		}
-		pendingBlur.active = false
-		sig := ui.Untrack(readValue)
-		next, changed := core.CancelEdit(sig.Peek())
-		applyHost(sig, next, changed)
-		bumpState()
-		ui.Flush()
-		if core.TakePendingFocusDisplay() && displaySlot.Valid() && !isDisabledNow() {
-			displaySlot.Hidden(false)
-			displaySlot.Focus()
+	setPrimary := func(el ui.Element) {
+		primaryEl = el
+		if errTextEl.Valid() {
+			el.ErrorMessage(errTextEl)
 		}
 	}
 
 	root.Children(func() {
 		frame = ui.Row().BaseStyle(inputFrameBase).DimDisabled(false)
-
-		focusWithinMemo := ui.NewMemo(func() bool {
-			return !disabledMemo.Get() && frame.FocusWithin()
-		})
-
-		computeFrameState := func() (tok *theme.Tokens, sz theme.ControlSize, app Appearance, radius float32, bg, edge s.Color, filledQuiet, borderless, dis, ro, inv, foc bool) {
-			tok = tokens.Get()
-			sz = readSize()
-			app = readApp()
-			dis = disabledMemo.Get()
-			ro = readOnlyMemo.Get()
-			inv = invalidMemo.Get()
-			foc = focusWithinMemo.Get()
-			borderless = app == Borderless
-			radius = tok.Radius.Control
-			if borderless || app == Underlined {
-				radius = 0
-			}
-			bg = tok.Surface.Inset
-			edge = tok.Border.Control
-			switch app {
-			case Filled:
-				bg = filledInputSurface(*tok)
-				edge, filledQuiet = resolveFilledBorder(*tok, edge, inv, foc, false, ro)
-			case Underlined:
-				bg = s.Transparent
-			case Borderless:
-				bg = s.Transparent
-				edge = s.Transparent
-			}
-			if ro && !borderless {
-				filledQuiet = false
-				edge = tok.Disabled.Border
-				if app != Underlined {
-					bg = tok.Disabled.Surface
-				} else {
-					bg = s.Transparent
-				}
-			}
-			if inv && !borderless {
-				edge = tok.Status.Danger.Mark
-			}
-			if dis {
-				filledQuiet = false
-				if !borderless {
-					edge = tok.Disabled.Border
-					if app != Underlined {
-						bg = tok.Disabled.Surface
-					}
-				}
-			}
-			if foc && !dis && !borderless && app == Underlined {
-				if inv {
-					edge = tok.Focus.InvalidRing
-				} else {
-					edge = tok.Focus.Ring
-				}
-			}
-			return
-		}
-
-		frame.Style(s.Dynamic(func() s.Attr {
-			tok, sz, app, radius, bg, edge, _, borderless, dis, _, _, foc := computeFrameState()
-			var bwAttr s.Attr
-			switch app {
-			case Underlined:
-				bwAttr = s.BorderWidth(0, 0, theme.BorderWidthBase, 0)
-			case Borderless:
-				bwAttr = s.BorderWidth(0)
-			default:
-				bwAttr = s.BorderWidth(theme.BorderWidthBase)
-			}
-			z := 0
-			if foc && !dis && !borderless {
-				z = 1
-			}
-			var disAttr s.Attr
-			if !borderless {
-				disBg := tok.Disabled.Surface
-				if app == Underlined {
-					disBg = s.Transparent
-				}
-				disAttr = s.Disabled(
-					s.Background(disBg),
-					s.BorderColor(tok.Disabled.Border),
-				)
-			}
-			return s.Of(
-				s.Height(sz.Height()),
-				s.Background(bg),
-				bwAttr,
-				s.BorderColor(edge),
-				s.Radius(radius),
-				s.ZIndex(z),
-				disAttr,
-			)
-		}))
-
-		bgCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
-		focusCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
-		readChrome := paintutil.Bind(func() inputChromeSnap {
-			tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
-			return inputChromeSnap{
-				tok:         tok,
-				app:         app,
-				radius:      radius,
-				focusWithin: foc,
-				disabled:    dis,
-				invalid:     inv,
-				filledQuiet: filledQuiet,
-			}
-		}, bgCanvas, focusCanvas)
-		if bgCanvas.Valid() {
-			bgCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-				chromeSnap := readChrome()
-				if p.Disabled() || chromeSnap.disabled || !chromeSnap.filledQuiet {
-					return
-				}
-				tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
-				if tok.Traits.StrokeElevation {
-					drawFilledBottomRule(p, r, tok.Border.Control, chromeSnap.radius)
-				}
-			})
-		}
-		if focusCanvas.Valid() {
-			focusCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				chromeSnap := readChrome()
-				if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin || chromeSnap.app == Borderless {
-					return
-				}
-				tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
-				if chromeSnap.app == Underlined {
-					paintUnderlinedFocusBar(p, r, tok, chromeSnap.invalid)
-					return
-				}
-				if outer, ok := outerFocusRect(frame, focusCanvas, r); ok {
-					tok.PaintFocusRing(p, outer, chromeSnap.radius, chromeSnap.invalid)
-				}
-			})
-		}
+		style.frame(frame, readOnlyMemo, invalidMemo)
 
 		renderEditor := func() {
-			ui.DynamicOn(editGenSig.Get, func(gen uint64) {
+			ui.DynamicOn(b.editorGen.Get, func(gen uint64) {
 				hub := overlay.NewInputHub()
 				var ed *ui.TextInputElement
 				wrap := hub.Wrap(func() {
-					ed = ui.TextInputBase(draftSig)
+					ed = ui.TextInputBase(b.draft)
 					stopCaretOnCleanup(ed)
-					if labelDyn {
-						ed.Element.Label(readLabel)
-					} else if o.Label != "" {
-						ed.Element.Label(o.Label)
-					}
+					setLabel(ed.Element)
 					ed.ReadOnly(readOnlyMemo)
 					ed.Element.Invalid(invalidMemo).FocusRing(false).DimDisabled(false)
 
-					tok0 := tokens.Peek()
-					sz0 := ui.Untrack(readSize)
-					fontSize0 := tok0.Typography.Body
-					if sz0 == button.Compact || sz0 == button.Mini {
-						fontSize0 = tok0.Typography.Caption
-					}
-					editW := core.DisplaySlotWidth()
-					if editW <= 0 {
-						font := resolveFontFamily(tok0, false)
-						tw := ui.ShapeText(core.Draft, s.Of(s.Font(font), s.FontSize(fontSize0), s.FontFeatures("tnum")), 0).Width
-						editW = core.EditWidth(tw)
-					}
-
-					ed.Element.Style(
-						s.Width(editW),
-						s.Grow(1),
-						s.MinWidth(0),
-						s.FontFeatures("tnum"),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							sz := readSize()
-							app := readApp()
-							dis := disabledMemo.Get()
-							innerH := sz.Height() - 2
-							if app == Borderless {
-								innerH = sz.Height()
-							}
-							fontSize := tok.Typography.Body
-							if sz == button.Compact || sz == button.Mini {
-								fontSize = tok.Typography.Caption
-							}
-							padStart := float32(12)
-							if readPrefix() != "" {
-								padStart = 0
-							}
-							padEnd := float32(8)
-							if readSuffix() != "" {
-								padEnd = 4
-							}
-							ink := tok.Text.Primary
-							if dis {
-								ink = tok.Disabled.Text
-							}
-							return s.Of(
-								s.Height(innerH),
-								s.Padding(s.Pad(0, padEnd, 0, padStart).Logical()),
-								s.FontSize(fontSize),
-								s.TextColor(ink),
-								s.CaretColor(ink),
-								s.SelectionColor(tok.Selection.TextSurface),
-								s.Disabled(s.TextColor(tok.Disabled.Text)),
-							)
-						}),
-					)
-
-					keys := overlay.TrackPreeditOn(ed, hub, func(ev ui.InputEvent, _ bool) {
-						if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
-							tabBlurArmed = true
-							c.Post(func() { tabBlurArmed = false })
-						}
-					})
-					activeEdKeys = keys
-
-					// Preedit key guard: suppress candidate Enter/Escape/Up/Down.
-					ed.Element.OnKey(func(ev ui.KeyEvent) bool {
-						if !ed.Composing() && !keys.Composing(ui.TextKey{Key: ev.Key, Mods: ev.Mods}) {
-							return false
-						}
-						switch ev.Key {
-						case ui.KeyEnter, ui.KeyEscape, ui.KeyUp, ui.KeyDown:
-							return true
-						}
-						return false
-					})
-
-					ed.OnTextKey(func(k ui.TextKey) bool {
-						return k.Key == ui.KeyEnter && keys.Composing(k)
-					})
-					ed.OnSubmit(func() {
-						submitEdit(ed, gen)
-					})
-					watchNumericDraft(ed, draftSig, &core, func(draft string) {
-						if !liveActive() || core.EditorGeneration() != gen || readOrigValue() != curOwner {
-							return
-						}
-						core.Draft = draft
-						if !core.Editing() {
-							core.BeginEditFromInvalid(ui.Untrack(readValue).Peek())
-						}
-						core.ValidateDraft()
-						bumpState()
-					})
-
-					keys.OnShortcut(ed.Element, 0, ui.KeyEscape, func() {
-						cancelEdit(ed, gen)
-					})
-					keys.OnShortcut(ed.Element, 0, ui.KeyUp, func() {
-						stepFromEditor(ed, 1)
-					})
-					keys.OnShortcut(ed.Element, 0, ui.KeyDown, func() {
-						stepFromEditor(ed, -1)
-					})
-					keys.OnShortcut(ed.Element, ui.Shift, ui.KeyUp, func() {
-						stepFromEditor(ed, 10)
-					})
-					keys.OnShortcut(ed.Element, ui.Shift, ui.KeyDown, func() {
-						stepFromEditor(ed, -10)
-					})
-
-					wasFocused := false
-					ui.Watch(ed.Element.Focused, func(now, _ bool) {
-						if !alive {
-							return
-						}
-						if now {
-							pendingBlur.active = false
-							if !core.Editing() && liveActive() {
-								core.BeginEditFromInvalid(ui.Untrack(readValue).Peek())
-							}
-						}
-						if wasFocused && !now && core.Editing() && core.EditorGeneration() == gen && liveActive() {
-							pb := numberPendingBlur{
-								active:   true,
-								edGen:    gen,
-								ownerGen: ownerGenSig.Peek(),
-								availGen: availGenSig.Peek(),
-								draft:    draftSig.Peek(),
-								sig:      ui.Untrack(readValue),
-							}
-							if tabBlurArmed {
-								tabBlurArmed = false
-								commitPendingBlur(pb)
-							} else {
-								pendingBlur = pb
-								probe.Repaint()
-							}
-						}
-						wasFocused = now
-						core.SetWasEditorFocused(now)
-					})
-
-					if !isDisabledNow() && !readOnlyMemo.Peek() && core.TakePendingFocusEditor() {
+					style.editor(ed.Element, core)
+					// DynamicOn restores focus at layout. Only take focus
+					// earlier to consume an IME key still being dispatched.
+					activeEdKeys = actions.bindEditor(ed, hub, gen, frame, restoreFocus)
+					if !isDisabledNow() && !readOnlyMemo.Peek() && (core.TakePendingFocusEditor() || actions.swallowCandidateKey) {
 						ed.Element.Focus()
 					}
 				})
-				wrap.Style(s.Grow(1), s.MinWidth(0)).OnPressOutside(func() {
-					if pendingBlur.active {
-						pb := pendingBlur
-						pendingBlur.active = false
-						commitPendingBlur(pb)
-					}
-				})
+				wrap.Style(s.Grow(1), s.MinWidth(0)).OnPressOutside(actions.commitBlur)
 				activeEd = ed
-				primaryEl = ed.Element
-				if errTextEl.Valid() {
-					ed.Element.ErrorMessage(errTextEl)
-				}
+				setPrimary(ed.Element)
 				ui.OnCleanup(func() {
 					if activeEd == ed {
 						activeEd = nil
@@ -825,182 +351,26 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 				Role(ui.RoleTextField).
 				ReadOnly(readOnlyMemo).
 				Value(canonicalMemo)
-			if labelDyn {
-				slot.Label(readLabel)
-			} else if o.Label != "" {
-				slot.Label(o.Label)
-			}
-			slot.Style(
-				s.Grow(1),
-				s.MinWidth(0),
-				s.Align(s.Center),
-				s.Justify(s.Start),
-				s.Dynamic(func() s.Attr {
-					sz := readSize()
-					app := readApp()
-					dis := disabledMemo.Get()
-					ro := readOnlyMemo.Get()
-					innerH := sz.Height() - 2
-					if app == Borderless {
-						innerH = sz.Height()
-					}
-					padStart := float32(12)
-					if readPrefix() != "" {
-						padStart = 0
-					}
-					padEnd := float32(8)
-					if readSuffix() != "" {
-						padEnd = 4
-					}
-					var curAttr s.Attr
-					if !dis && !ro {
-						if readScrub() {
-							curAttr = s.Cursor(s.CursorResizeEW)
-						} else {
-							curAttr = s.Cursor(s.CursorText)
-						}
-					}
-					return s.Of(
-						s.Height(innerH),
-						s.Padding(s.Pad(0, padEnd, 0, padStart).Logical()),
-						curAttr,
-					)
-				}),
-			)
+			setLabel(slot)
+			style.display(slot, readOnlyMemo, readScrub)
 
 			// Update accessible Range whenever limits/value change.
-			ui.Watch(stateRevSig.Get, func(_, _ uint64) {
+			hadRange := false
+			ui.Watch(b.revision.Get, func(_, _ uint64) {
 				if !slot.Valid() {
 					return
 				}
-				if minF, maxF, nowF, ok := core.Range(); ok {
+				minF, maxF, nowF, ok := core.Range()
+				if ok {
 					slot.Range(minF, maxF, nowF)
+				} else if hadRange {
+					// The persistent slot keeps its last range until replaced.
+					slot.Range(0, 0, 0.0)
 				}
+				hadRange = ok
 			})
 
-			// Pointer press/scrub/release with WindowToLocal projection and
-			// synchronous ancestor-disable confirmation via ObserveInput.
-			scrubGen := uint64(0)
-			scrubEdges := uint64(0)
-			scrubPressed := false
-			observedUp := false
-			cancelScrub := func() {
-				if !scrubPressed {
-					return
-				}
-				scrubPressed = false
-				observedUp = false
-				sig := ui.Untrack(readValue)
-				_, _ = core.ApplyDisplayEvent(sig.Peek(), inputcore.DisplayEvent{
-					Kind:     inputcore.DisplayPointerUp,
-					Canceled: true,
-				}, ui.Untrack(readScrub))
-				bumpState()
-			}
-			slot.ObserveInput(func(ev ui.InputEvent) {
-				if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled {
-					observedUp = true
-				}
-			})
-			// Retire an active scrub whenever another pointer press (including a
-			// secondary press on a sibling control) steals SDK capture.
-			slot.OnPressOutside(cancelScrub)
-
-			slot.OnPointer(func(ev ui.PointerEvent) {
-				if ev.Kind == ui.PointerPress && ev.Button != 0 {
-					cancelScrub()
-					return
-				}
-				if ev.Button != 0 && ev.Kind != ui.PointerCancel {
-					return
-				}
-				switch ev.Kind {
-				case ui.PointerPress:
-					if !liveActive() || !checkFocusedEnabled(slot, probe) {
-						return
-					}
-					core.SetDisplaySlotWidth(slot.LayoutBounds().W)
-					scrubPressed = true
-					observedUp = false
-					scrubGen = availGenSig.Peek()
-					scrubEdges = probe.DisabledEdges()
-					lx := projectLocalX(slot, ev)
-					sig := ui.Untrack(readValue)
-					next, changed := core.ApplyDisplayEvent(sig.Peek(), inputcore.DisplayEvent{
-						Kind:  inputcore.DisplayPointerDown,
-						X:     lx,
-						Shift: ev.Mods&ui.Shift != 0,
-					}, ui.Untrack(readScrub))
-					applyHost(sig, next, changed)
-				case ui.PointerMove:
-					if !scrubPressed {
-						return
-					}
-					if !liveActive() || availGenSig.Peek() != scrubGen || probe.DisabledEdges() != scrubEdges || !checkFocusedEnabled(slot, probe) {
-						scrubPressed = false
-						core.AdoptHost(ui.Untrack(readValue).Peek())
-						return
-					}
-					lx := projectLocalX(slot, ev)
-					sig := ui.Untrack(readValue)
-					next, changed := core.ApplyDisplayEvent(sig.Peek(), inputcore.DisplayEvent{
-						Kind:  inputcore.DisplayPointerMove,
-						X:     lx,
-						Shift: ev.Mods&ui.Shift != 0,
-					}, ui.Untrack(readScrub))
-					applyHost(sig, next, changed)
-				case ui.PointerRelease:
-					if !scrubPressed {
-						return
-					}
-					wasPressed := scrubPressed
-					gotUp := observedUp
-					genOK := availGenSig.Peek() == scrubGen
-					edgesOK := probe.DisabledEdges() == scrubEdges
-					scrubPressed = false
-					observedUp = false
-					if !wasPressed {
-						return
-					}
-					canceled := !gotUp || !genOK || !edgesOK || !liveActive() || !checkFocusedEnabled(slot, probe)
-					lx := projectLocalX(slot, ev)
-					sig := ui.Untrack(readValue)
-					next, changed := core.ApplyDisplayEvent(sig.Peek(), inputcore.DisplayEvent{
-						Kind:     inputcore.DisplayPointerUp,
-						X:        lx,
-						Shift:    ev.Mods&ui.Shift != 0,
-						Canceled: canceled,
-					}, ui.Untrack(readScrub))
-					applyHost(sig, next, changed)
-					bumpState()
-				case ui.PointerCancel:
-					cancelScrub()
-				}
-			})
-
-			slot.OnKey(func(ev ui.KeyEvent) bool {
-				if swallowCandidateKey {
-					swallowCandidateKey = false
-					return true
-				}
-				if !liveActive() || !checkFocusedEnabled(slot, probe) {
-					return false
-				}
-				dev, ok := toCoreDisplayKeyEvent(ev)
-				if !ok {
-					return false
-				}
-				if !core.AcceptDisplayEvent(dev) {
-					return false
-				}
-				core.ClearDisplayEvents()
-				core.SetDisplaySlotWidth(slot.LayoutBounds().W)
-				sig := ui.Untrack(readValue)
-				next, changed := core.ApplyDisplayEvent(sig.Peek(), dev, ui.Untrack(readScrub))
-				applyHost(sig, next, changed)
-				bumpState()
-				return true
-			})
+			actions.bindDisplay(slot, readScrub)
 
 			slotInView := slot.InView(ui.InViewOptions{})
 			slot.Children(func() {
@@ -1021,43 +391,21 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 						},
 					}).AccessHidden(true).Style(
 						s.SingleLine(true),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							sz := readSize()
-							fontSize := tok.Typography.Body
-							if sz == button.Compact || sz == button.Mini {
-								fontSize = tok.Typography.Caption
-							}
-							ink := tok.Text.Primary
-							if disabledMemo.Get() {
-								ink = tok.Disabled.Text
-							}
-							return s.Of(
-								s.FontSize(fontSize),
-								s.TextColor(ink),
-								s.Disabled(s.TextColor(tok.Disabled.Text)),
-							)
-						}),
+						s.Dynamic(func() s.Attr { return style.text(false) }),
 					)
 				})
 			})
 
 			displaySlot = slot
-			primaryEl = slot
-			if errTextEl.Valid() {
-				slot.ErrorMessage(errTextEl)
-			}
+			setPrimary(slot)
 			ui.Watch(showEditorMemo.Get, func(showEd, _ bool) {
-				if !alive || !slot.Valid() {
+				if !b.alive || !slot.Valid() {
 					return
 				}
 				slot.Hidden(showEd)
 				if !showEd {
 					core.SetWasEditorFocused(false)
-					primaryEl = slot
-					if errTextEl.Valid() {
-						slot.ErrorMessage(errTextEl)
-					}
+					setPrimary(slot)
 					if !isDisabledNow() && core.TakePendingFocusDisplay() {
 						slot.Focus()
 					}
@@ -1070,7 +418,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 			})
 		}
 
-		renderStepper := func(labelKey string, icon *ui.SVG, direction int64, atLimitMemo *ui.Memo[bool], guardSlot **pressReleaseGuard) {
+		renderStepper := func(labelKey string, icon *ui.SVG, direction int64, atLimitMemo *ui.Memo[bool]) *pressReleaseGuard {
 			stepBlocked := ui.NewMemo(func() bool {
 				return readOwnDis() || readOnlyMemo.Get() || atLimitMemo.Get()
 			})
@@ -1101,98 +449,14 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 					s.BorderColor(s.Transparent),
 				)
 			}))
-			stepGen := ui.NewSignal(uint64(1)).OwnedWrite()
-			guard := attachPressReleaseGuard(btn, stepGen.Peek, probe, func() bool {
-				return stepBlocked.Peek() || !liveActive()
-			})
-			*guardSlot = guard
-			ui.Watch(func() uint64 {
-				// Combine availGen + atLimit transitions so hitting a bound or
-				// losing availability retires any in-flight pointer press.
-				lim := uint64(0)
-				if atLimitMemo.Get() {
-					lim = 1
-				}
-				return (availGenSig.Get() << 1) | lim
-			}, func(_, _ uint64) {
-				stepGen.Set(stepGen.Peek() + 1)
-				guard.Invalidate()
-			})
-			btn.OnClick(func() {
-				if !guard.AllowClick() || atLimitMemo.Peek() {
-					return
-				}
-				stepButton(direction)
-			})
+			return actions.bindStepper(btn, direction, atLimitMemo, stepBlocked)
 		}
 
 		frame.Children(func() {
-			renderPrefix := func() {
-				var t ui.Element
-				if prefixDyn {
-					t = ui.Text(readPrefix)
-				} else {
-					t = ui.Text(o.Prefix)
-				}
-				t.AccessHidden(true).Style(
-					s.SingleLine(true),
-					s.NoShrink(true),
-					s.Padding(s.Pad(0, 4, 0, 12).Logical()),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						sz := readSize()
-						fontSize := tok.Typography.Body
-						if sz == button.Compact || sz == button.Mini {
-							fontSize = tok.Typography.Caption
-						}
-						hint := tok.Text.Muted
-						if disabledMemo.Get() {
-							hint = tok.Disabled.Text
-						}
-						return s.Of(s.FontSize(fontSize), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-					}),
-				)
-			}
-			if prefixDyn {
-				ui.Show(func() bool { return readPrefix() != "" }, renderPrefix)
-			} else if o.Prefix != "" {
-				renderPrefix()
-			}
-
+			style.affix(readPrefix, prefixDyn, s.Padding(s.Pad(0, 4, 0, 12).Logical()))
 			renderDisplay()
 			ui.Show(showEditorMemo, renderEditor)
-
-			renderSuffix := func() {
-				var t ui.Element
-				if suffixDyn {
-					t = ui.Text(readSuffix)
-				} else {
-					t = ui.Text(o.Suffix)
-				}
-				t.AccessHidden(true).Style(
-					s.SingleLine(true),
-					s.NoShrink(true),
-					s.Padding(s.Pad(0, 6, 0, 0).Logical()),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						sz := readSize()
-						fontSize := tok.Typography.Body
-						if sz == button.Compact || sz == button.Mini {
-							fontSize = tok.Typography.Caption
-						}
-						hint := tok.Text.Muted
-						if disabledMemo.Get() {
-							hint = tok.Disabled.Text
-						}
-						return s.Of(s.FontSize(fontSize), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-					}),
-				)
-			}
-			if suffixDyn {
-				ui.Show(func() bool { return readSuffix() != "" }, renderSuffix)
-			} else if o.Suffix != "" {
-				renderSuffix()
-			}
+			style.affix(readSuffix, suffixDyn, s.Padding(s.Pad(0, 6, 0, 0).Logical()))
 
 			ui.Row().Style(
 				s.NoShrink(true),
@@ -1207,8 +471,8 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 					return s.Padding(s.Pad(0, stepperPadEnd, 0, 0).Logical())
 				}),
 			).Children(func() {
-				renderStepper("numberInputDecrease", icons.Minus(), -1, atLimitDecMemo, &decGuard)
-				renderStepper("numberInputIncrease", icons.Plus(), 1, atLimitIncMemo, &incGuard)
+				decGuard = renderStepper("numberInputDecrease", icons.Minus(), -1, atLimitDecMemo)
+				incGuard = renderStepper("numberInputIncrease", icons.Plus(), 1, atLimitIncMemo)
 			})
 		})
 

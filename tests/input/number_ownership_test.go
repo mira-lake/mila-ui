@@ -83,8 +83,11 @@ func (h *numberHost) want(t *testing.T, value string, changes ...string) {
 func (h *numberHost) draft(t *testing.T, text string) {
 	t.Helper()
 	h.view.ClickAt(h.point(t, ui.RoleTextField, "Quantity"))
-	h.view.Key(ui.Ctrl, ui.KeyA)
+	h.view.Key(ui.Cmd, ui.KeyA)
 	h.view.Type(text)
+	if field := h.view.MustAccessByRole(ui.RoleTextField, "Quantity"); !field.Focused || field.Value != text {
+		t.Fatalf("expected focused draft %q, got %+v", text, field)
+	}
 }
 
 func TestNumberInputStepButtonBinding(t *testing.T) {
