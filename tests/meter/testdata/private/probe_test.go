@@ -22,7 +22,7 @@ func TestHostProbeCoalescesReverseSampleInFlight(t *testing.T) {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
 		root := ui.Box()
 		probe = attachHostProbe(root, nil)
-		ui.Watch(probe.overrideSig.Get, func(_, _ *ui.Theme) {
+		ui.Watch(probe.palette.Override.Get, func(_, _ *ui.Theme) {
 			ovChanges++
 		})
 	}, 200, 100)
@@ -48,8 +48,8 @@ func TestHostProbeCoalescesReverseSampleInFlight(t *testing.T) {
 	if probe.pending {
 		t.Fatal("pending flag did not clear after frame")
 	}
-	if probe.overrideSig.Peek() != nil {
-		t.Fatalf("A->B->A coalescing committed stale intermediate B: ov=%v", probe.overrideSig.Peek())
+	if probe.palette.Override.Peek() != nil {
+		t.Fatalf("A->B->A coalescing committed stale intermediate B: ov=%v", probe.palette.Override.Peek())
 	}
 	if ovChanges != 0 {
 		t.Fatalf("A->B->A coalescing triggered spurious commits: ovChanges=%d", ovChanges)

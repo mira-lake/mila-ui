@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 func TestHostProbeCoalescesSeparatedSamplesAndCancelsOnUnmount(t *testing.T) {
@@ -16,10 +17,10 @@ func TestHostProbeCoalescesSeparatedSamplesAndCancelsOnUnmount(t *testing.T) {
 	disSig := ui.NewSignal(false)
 	var disNotifies []bool
 	p := &hostProbe{
-		disSig:      disSig,
-		overrideSig: ovSig,
-		alive:       true,
-		onDisabled:  func(d bool) { disNotifies = append(disNotifies, d) },
+		disSig:     disSig,
+		palette:    paintutil.ScopedTokens{Override: ovSig},
+		alive:      true,
+		onDisabled: func(d bool) { disNotifies = append(disNotifies, d) },
 	}
 
 	var queue []func()

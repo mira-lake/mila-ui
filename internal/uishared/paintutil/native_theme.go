@@ -59,3 +59,52 @@ func (r ScopedTokens) Peek() *theme.Tokens {
 	}
 	return r.Base.Peek()
 }
+
+// NativeSpace resolves spacing units even before a native theme is available.
+func NativeSpace(tok *theme.Tokens, n float32) float32 {
+	if tok != nil && tok.Native != nil {
+		return tok.Native.Space(n)
+	}
+	return n * 4
+}
+
+// WindowTokens preserves the active palette through window dimming.
+func WindowTokens(p *ui.Painter, base *theme.Tokens, active bool) *theme.Tokens {
+	native := p.Theme()
+	if !active && native != nil && base != nil && base.Native != nil {
+		b := base.Native
+		if native.Dark == b.Dark && native.Background == b.Background &&
+			native.Surface == b.Surface && native.Text == b.Text &&
+			native.Border == b.Border && native.InactiveAccent == b.InactiveAccent {
+			return base
+		}
+	}
+	return PaintTokens(base, native)
+}
+
+// WithPreferences applies contrast and transparency preferences to native
+// overrides. The base palette already accounts for the host preferences.
+func (r ScopedTokens) WithPreferences(c *ui.Context) ui.Reader[*theme.Tokens] {
+	return ui.NewMemo(func() *theme.Tokens {
+		var nt *ui.Theme
+		if r.Override != nil {
+			nt = r.Override.Get()
+		}
+		if nt == nil {
+			return r.Base.Get()
+		}
+		prefs := c.Preferences()
+		tok := theme.TokensFor(nt)
+		if prefs.HighContrast && !tok.HighContrast {
+			cp := *nt
+			hc := theme.NewAppearance(theme.AppearanceOptions{Mode: tok.Mode, HighContrast: true}).Theme
+			cp.Border = hc.Border
+			cp.Focus = hc.Focus
+			tok = theme.TokensFor(&cp)
+		}
+		if prefs.ReduceTransparency {
+			tok.ReduceTransparency = true
+		}
+		return &tok
+	})
+}

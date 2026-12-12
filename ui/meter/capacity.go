@@ -144,7 +144,7 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 	}
 
 	probe := attachHostProbe(root, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	inView := root.InView(ui.InViewOptions{})
 
 	effectiveDisabled := readers.Pair[bool]{
@@ -802,7 +802,7 @@ func mountContextCapacityPopover(
 					probe:              probe,
 					decorateActive:     runningMemo,
 					decorateEpoch:      compCtrl.phaseAtSig,
-					decorate: func(p *ui.Painter, fp *framePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool) {
+					decorate: func(p *ui.Painter, fp *mount.FramePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool) {
 						if !runningMemo.Peek() || item.Key.Kind == metercore.ItemFree || item.Key.Kind == metercore.ItemReserve {
 							fp.Cancel()
 							return
@@ -1393,7 +1393,7 @@ func ContextCapacityTrack[V ContextSnapshotSource](v V) ui.Element {
 		s.Gap(theme.SpaceInline),
 	)
 	probe := attachHostProbe(root, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 
 	planMemo := ui.NewMemo(func() metercore.CapacityTrackPlan {
 		snap := readSnap()

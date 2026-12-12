@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -320,7 +321,7 @@ func buildCalendarCell(
 		b.OnHover(onHover)
 	}
 	if onClick != nil {
-		bindGuardedClick(b, nil, onClick)
+		mount.BindGuardedClick(b, nil, onClick)
 	}
 	return b
 }

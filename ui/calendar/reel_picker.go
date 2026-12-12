@@ -386,7 +386,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 		fieldWatchInit = true
 
 		if swapped {
-			blurElement(root)
+			mount.Blur(root)
 			if prev.st != nil && prev.st != next.st && (prev.st.openPeek() || prev.st.wasOpen) {
 				prev.st.discardPopup()
 			}

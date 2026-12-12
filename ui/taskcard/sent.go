@@ -350,7 +350,7 @@ func mountDispatchTrace(
 	winHidden := c.WindowHidden()
 	inView := row.InView(ui.InViewOptions{})
 	dirReader := mount.WatchDirection(c, row)
-	pacer := newFramePacer(c, row)
+	pacer := mount.NewFramePacer(c, row)
 
 	alive := true
 	ui.OnCleanup(func() {

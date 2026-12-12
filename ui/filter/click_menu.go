@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -228,7 +229,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 								return s.Radius(env.tokens.Get().Radius.Control)
 							}),
 						)
-						backBlocked := attachSelfReleaseGuard(backBtn, env.probe)
+						backBlocked := mount.GuardSelfRelease(backBtn, env.probe)
 						backBtn.OnClick(func() {
 							if backBlocked() || !stageAlive || env.isDisabledNow() {
 								return
@@ -418,7 +419,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						})
 					}
 
-					rowBlocked := attachSelfReleaseGuard(rowEl, env.probe)
+					rowBlocked := mount.GuardSelfRelease(rowEl, env.probe)
 					rowAlive := true
 					ui.OnCleanup(func() { rowAlive = false })
 					var pressStamp sourceStamp

@@ -2,13 +2,11 @@ package meter
 
 import (
 	"slices"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -73,8 +71,7 @@ func optCompaction(static ContextCompaction, fn func() ContextCompaction) (read 
 
 type hostProbe struct {
 	c             *ui.Context
-	tokensBase    ui.Reader[*theme.Tokens]
-	overrideSig   *ui.Signal[*ui.Theme]
+	palette       paintutil.ScopedTokens
 	disPulse      *ui.Signal[uint64]
 	ownDisabled   func() bool
 	syncDisProbe  ui.Element
@@ -95,8 +92,7 @@ func attachHostProbe(el ui.Element, ownDisabled func() bool) *hostProbe {
 	initOv := paintutil.InitialThemeOverride(base.Peek())
 	p := &hostProbe{
 		c:           c,
-		tokensBase:  base,
-		overrideSig: ui.NewSignal[*ui.Theme](initOv).OwnedWrite(),
+		palette:     paintutil.ScopedTokens{Base: base, Override: ui.NewSignal[*ui.Theme](initOv).OwnedWrite()},
 		disPulse:    ui.NewSignal[uint64](0).OwnedWrite(),
 		ownDisabled: ownDisabled,
 		alive:       true,
@@ -146,7 +142,7 @@ func attachHostProbe(el ui.Element, ownDisabled func() bool) *hostProbe {
 				hasOv := false
 				var ovVal ui.Theme
 				if nt != nil {
-					if curBase := p.tokensBase.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
+					if curBase := p.palette.Base.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
 						hasOv = true
 						ovVal = *nt
 					}
@@ -174,7 +170,7 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme) {
 		}
 	}
 
-	curOv := p.overrideSig.Peek()
+	curOv := p.palette.Override.Peek()
 	ovDiff := (hasOv != (curOv != nil)) || (hasOv && *curOv != ovVal)
 	if (!ovDiff && !p.pendingReen) || p.pending {
 		return
@@ -190,14 +186,14 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme) {
 			p.pendingReen = false
 			p.disPulse.Set(p.disPulse.Peek() + 1)
 		}
-		committedOv := p.overrideSig.Peek()
+		committedOv := p.palette.Override.Peek()
 		if p.latestHasOv {
 			if committedOv == nil || *committedOv != p.latestOv {
 				cp := p.latestOv
-				p.overrideSig.Set(&cp)
+				p.palette.Override.Set(&cp)
 			}
 		} else if committedOv != nil {
-			p.overrideSig.Set(nil)
+			p.palette.Override.Set(nil)
 		}
 	})
 }
@@ -316,79 +312,6 @@ func (w *syncDisableWatcher) Stop() {
 	if w != nil && w.loop != nil {
 		w.loop.Stop()
 	}
-}
-
-// Tokens returns the token reader for this subtree.
-func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
-	return ui.NewMemo(func() *theme.Tokens {
-		base := p.tokensBase.Get()
-		if ov := p.overrideSig.Get(); ov != nil {
-			return theme.TokensPtrFor(ov)
-		}
-		return base
-	})
-}
-
-// framePacer schedules pure paint-time animation frames using a cancelable
-// c.After timer so stopping an animation cancels timers immediately.
-type framePacer struct {
-	c      *ui.Context
-	target ui.Element
-	alive  bool
-	cancel func()
-	dueAt  time.Time
-}
-
-func newFramePacer(c *ui.Context, target ui.Element) *framePacer {
-	fp := &framePacer{
-		c:      c,
-		target: target,
-		alive:  true,
-	}
-	ui.OnCleanup(func() {
-		fp.alive = false
-		fp.Cancel()
-	})
-	return fp
-}
-
-// Cancel cancels any pending repaint.
-func (fp *framePacer) Cancel() {
-	if fp == nil {
-		return
-	}
-	if fp.cancel != nil {
-		fp.cancel()
-		fp.cancel = nil
-		fp.dueAt = time.Time{}
-	}
-}
-
-// Request requests the next paint at the effective frame rate.
-func (fp *framePacer) Request(p *ui.Painter, pace motion.FramePace) {
-	if fp == nil || !fp.alive || p == nil {
-		return
-	}
-	fps := pace.EffectiveFPS(p.Accelerated())
-	if fps <= 0 {
-		fp.Cancel()
-		p.AnimationFrame()
-		return
-	}
-	delay := motion.FrameTimerDelay(float64(fps))
-	at := p.Now().Add(delay)
-	if fp.cancel != nil && !at.Before(fp.dueAt) {
-		return
-	}
-	fp.Cancel()
-	fp.dueAt = at
-	fp.cancel = fp.c.After(delay, func() {
-		fp.cancel = nil
-		fp.dueAt = time.Time{}
-		if fp.alive && fp.target.Valid() {
-			fp.target.Repaint()
-		}
-	})
 }
 
 // inspectionController wraps metercore.InspectionState with reactive hover,

@@ -753,7 +753,7 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 	// .Disabled(true) is never overwritten.
 	frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	probe := attachHostProbe(c, frame)
-	tokens := probe.tokens(c)
+	tokens := probe.palette.WithPreferences(c)
 	dirReader := mount.WatchDirection(c, frame)
 	reducedReader := motion.Reduced(readOwnReduce)
 	effectiveDisabled := ui.NewMemo(func() bool {
@@ -999,7 +999,7 @@ func mountFocusRailBody(
 			if !alive || !st.rail.tracking || !st.rail.hasActive || !st.rail.initialized {
 				return
 			}
-			tok := paintTokens(p, tokens.Peek(), winActive.Peek())
+			tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
 			col := tok.Text.Primary
 			if effectiveDisabled.Peek() || p.Disabled() {
 				col = tok.Disabled.Icon

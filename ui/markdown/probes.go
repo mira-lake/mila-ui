@@ -54,15 +54,14 @@ func sameHostTheme(a, b *ui.Theme, winActive bool) bool {
 }
 
 type hostProbe struct {
-	c             *ui.Context
-	root          ui.Element
-	baseTokens    ui.Reader[*theme.Tokens]
-	winActive     ui.Reader[bool]
-	overrideTheme *ui.Signal[*ui.Theme]
-	disSig        *ui.Signal[bool]
-	widthSig      *ui.Signal[float32]
-	heightSig     *ui.Signal[float32]
-	alive         bool
+	c         *ui.Context
+	root      ui.Element
+	palette   paintutil.ScopedTokens
+	winActive ui.Reader[bool]
+	disSig    *ui.Signal[bool]
+	widthSig  *ui.Signal[float32]
+	heightSig *ui.Signal[float32]
+	alive     bool
 
 	// Single in-flight Post coalescing state.
 	pending       bool
@@ -88,15 +87,14 @@ func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
 		}
 	}
 	p := &hostProbe{
-		c:             c,
-		root:          root,
-		baseTokens:    baseTokens,
-		winActive:     winActive,
-		overrideTheme: ui.NewSignalFunc(initOverride, paintutil.SameTheme),
-		disSig:        ui.NewSignal(false),
-		widthSig:      ui.NewSignal[float32](0),
-		heightSig:     ui.NewSignal[float32](0),
-		alive:         true,
+		c:         c,
+		root:      root,
+		palette:   paintutil.ScopedTokens{Base: baseTokens, Override: ui.NewSignalFunc(initOverride, paintutil.SameTheme)},
+		winActive: winActive,
+		disSig:    ui.NewSignal(false),
+		widthSig:  ui.NewSignal[float32](0),
+		heightSig: ui.NewSignal[float32](0),
+		alive:     true,
 	}
 	ui.OnCleanup(func() {
 		p.alive = false
@@ -133,16 +131,16 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w, h float32) {
 	if p == nil || !p.alive {
 		return
 	}
-	baseTok := p.baseTokens.Peek()
+	baseTok := p.palette.Base.Peek()
 	active := p.winActive == nil || p.winActive.Peek()
 	var desiredTheme *ui.Theme
 	if nt != nil && (baseTok == nil || baseTok.Native == nil || !sameHostTheme(nt, baseTok.Native, active)) {
 		cp := *nt
 		desiredTheme = &cp
 	}
-	themeChanged := !sameHostTheme(desiredTheme, p.overrideTheme.Peek(), active)
+	themeChanged := !sameHostTheme(desiredTheme, p.palette.Override.Peek(), active)
 	if !themeChanged {
-		desiredTheme = p.overrideTheme.Peek()
+		desiredTheme = p.palette.Override.Peek()
 	}
 	disChanged := paintDisabled != p.disSig.Peek()
 	widthChanged := w > 0 && math.Abs(float64(w-p.widthSig.Peek())) > 0.5
@@ -187,8 +185,8 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w, h float32) {
 		if p.disSig.Peek() != dis {
 			p.disSig.Set(dis)
 		}
-		if !paintutil.SameTheme(p.overrideTheme.Peek(), desired) {
-			p.overrideTheme.Set(desired)
+		if !paintutil.SameTheme(p.palette.Override.Peek(), desired) {
+			p.palette.Override.Set(desired)
 		}
 		if pw > 0 && math.Abs(float64(pw-p.widthSig.Peek())) > 0.5 {
 			p.widthSig.Set(pw)
@@ -197,53 +195,6 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w, h float32) {
 			p.heightSig.Set(ph)
 		}
 	})
-}
-
-func (p *hostProbe) tokens(c *ui.Context) ui.Reader[*theme.Tokens] {
-	return ui.NewMemo(func() *theme.Tokens {
-		base := p.baseTokens.Get()
-		if nt := p.overrideTheme.Get(); nt != nil {
-			prefs := c.Preferences()
-			tok := theme.TokensFor(nt)
-			if prefs.HighContrast && !tok.HighContrast {
-				cp := *nt
-				hc := theme.NewAppearance(theme.AppearanceOptions{Mode: tok.Mode, HighContrast: true}).Theme
-				cp.Border = hc.Border
-				cp.Focus = hc.Focus
-				tok = theme.TokensFor(&cp)
-			}
-			if prefs.ReduceTransparency {
-				tok.ReduceTransparency = true
-			}
-			return &tok
-		}
-		return base
-	})
-}
-
-func paintTokens(p *ui.Painter, tok *theme.Tokens, winActive bool) *theme.Tokens {
-	pt := p.Theme()
-	if pt == nil {
-		if tok != nil {
-			return tok
-		}
-		return theme.TokensPtrFor(nil)
-	}
-	if tok != nil && tok.Native != nil {
-		if pt == tok.Native || *pt == *tok.Native {
-			return tok
-		}
-		if !winActive &&
-			pt.Dark == tok.Native.Dark &&
-			pt.Background == tok.Native.Background &&
-			pt.Surface == tok.Native.Surface &&
-			pt.Text == tok.Native.Text &&
-			pt.Border == tok.Native.Border &&
-			pt.InactiveAccent == tok.Native.InactiveAccent {
-			return tok
-		}
-	}
-	return theme.TokensPtrFor(pt)
 }
 
 func resolvePaintColor(p *ui.Painter, col s.Color) s.Color {

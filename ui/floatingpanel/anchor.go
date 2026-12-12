@@ -296,11 +296,10 @@ func evalAnchorElement(
 }
 
 type hostProbe struct {
-	c             *ui.Context
-	baseTokens    ui.Reader[*theme.Tokens]
-	overrideTheme *ui.Signal[*ui.Theme]
-	disSig        *ui.Signal[bool]
-	alive         bool
+	c       *ui.Context
+	palette paintutil.ScopedTokens
+	disSig  *ui.Signal[bool]
+	alive   bool
 
 	pending      bool
 	postGen      uint64
@@ -310,11 +309,10 @@ type hostProbe struct {
 
 func attachHostProbe(c *ui.Context, host ui.Element) *hostProbe {
 	p := &hostProbe{
-		c:             c,
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme),
-		disSig:        ui.NewSignal(false),
-		alive:         true,
+		c:       c,
+		palette: paintutil.ScopedTokens{Base: theme.TokensOf(), Override: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme)},
+		disSig:  ui.NewSignal(false),
+		alive:   true,
 	}
 	ui.OnCleanup(func() {
 		p.alive = false
@@ -346,13 +344,13 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool) {
 	if p == nil || !p.alive {
 		return
 	}
-	baseTok := p.baseTokens.Peek()
+	baseTok := p.palette.Base.Peek()
 	var desiredTheme *ui.Theme
 	if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
 		cp := *nt
 		desiredTheme = &cp
 	}
-	themeChanged := !paintutil.SameTheme(desiredTheme, p.overrideTheme.Peek())
+	themeChanged := !paintutil.SameTheme(desiredTheme, p.palette.Override.Peek())
 	disChanged := paintDisabled != p.disSig.Peek()
 	if !themeChanged && !disChanged {
 		if p.pending {
@@ -377,30 +375,8 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool) {
 		if p.disSig.Peek() != paintDisabled {
 			p.disSig.Set(paintDisabled)
 		}
-		if !paintutil.SameTheme(p.overrideTheme.Peek(), desiredTheme) {
-			p.overrideTheme.Set(desiredTheme)
+		if !paintutil.SameTheme(p.palette.Override.Peek(), desiredTheme) {
+			p.palette.Override.Set(desiredTheme)
 		}
-	})
-}
-
-func (p *hostProbe) tokens(c *ui.Context) ui.Reader[*theme.Tokens] {
-	return ui.NewMemo(func() *theme.Tokens {
-		base := p.baseTokens.Get()
-		if nt := p.overrideTheme.Get(); nt != nil {
-			prefs := c.Preferences()
-			tok := theme.TokensFor(nt)
-			if prefs.HighContrast && !tok.HighContrast {
-				cp := *nt
-				hc := theme.NewAppearance(theme.AppearanceOptions{Mode: tok.Mode, HighContrast: true}).Theme
-				cp.Border = hc.Border
-				cp.Focus = hc.Focus
-				tok = theme.TokensFor(&cp)
-			}
-			if prefs.ReduceTransparency {
-				tok.ReduceTransparency = true
-			}
-			return &tok
-		}
-		return base
 	})
 }

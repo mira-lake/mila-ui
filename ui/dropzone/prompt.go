@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -162,7 +163,7 @@ func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 	btn.OnHover(func(over bool) {
 		v.promptHovered.Set(over && v.availableNow())
 	})
-	bindGuardedClick(btn, nil, func() {
+	mount.BindGuardedClick(btn, nil, func() {
 		v.activatePicker()
 	})
 

@@ -388,7 +388,8 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 		root.AccessDisabled(true)
 	}
 
-	probe := attachHostProbe(root, nil)
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.AttachLeaf(root)
 	tokens := probe.Tokens()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -398,7 +399,7 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 
 	ownDisReader := ui.NewMemo(readOwnDisabled)
 	syncDisabled := func() bool {
-		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled()
+		return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync()
 	}
 
 	env := toolCallActivityEnv{

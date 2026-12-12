@@ -250,3 +250,18 @@ func (t *Table) Len() int {
 	}
 	return len(t.entries)
 }
+
+// WidthIn measures styled text, using the supplied cache when present.
+func WidthIn(c *ui.Context, mt *Table, text, font string, size float32, weight s.Weight, features string) float32 {
+	if text == "" {
+		return 0
+	}
+	key := Key{
+		Text:     text,
+		Font:     font,
+		Size:     size,
+		Weight:   weight,
+		Features: features,
+	}
+	return mt.MeasureIn(c, key)
+}

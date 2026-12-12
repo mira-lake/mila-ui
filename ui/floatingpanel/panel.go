@@ -354,7 +354,7 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 
 	ownerSentinel := paintutil.DisabledProbe(owner)
 	probe := attachHostProbe(c, owner)
-	tokens := probe.tokens(c)
+	tokens := probe.palette.WithPreferences(c)
 	ownerInView := owner.InView(ui.InViewOptions{})
 	ownerInViewMargin := owner.InView(ui.InViewOptions{
 		Margin: s.Edges{Right: shrinkGraceMargin, Bottom: shrinkGraceMargin},

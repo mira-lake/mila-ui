@@ -28,7 +28,7 @@ func TestHostProbeCoalescesReverseSampleInFlight(t *testing.T) {
 		t.Fatal("expected A->B->A reverse sample to cancel in-flight post")
 	}
 	tt.Frame()
-	if probe.Disabled().Peek() || probe.overrideSig.Peek() != nil {
-		t.Fatalf("stale in-flight sample committed: dis=%v ov=%v", probe.Disabled().Peek(), probe.overrideSig.Peek())
+	if probe.Disabled().Peek() || probe.palette.Override.Peek() != nil {
+		t.Fatalf("stale in-flight sample committed: dis=%v ov=%v", probe.Disabled().Peek(), probe.palette.Override.Peek())
 	}
 }

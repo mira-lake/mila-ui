@@ -3,6 +3,7 @@ package actioncluster
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/clustercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -239,10 +240,7 @@ type Options struct {
 }
 
 func (o Options) label() string {
-	if o.LabelFunc != nil {
-		return o.LabelFunc()
-	}
-	return o.Label
+	return readers.Resolve(o.Label, o.LabelFunc)
 }
 
 func (o Options) closeLabel() string {
@@ -281,15 +279,9 @@ func (o Options) hoverOpen() bool {
 }
 
 func (o Options) disabled() bool {
-	if o.DisabledFunc != nil {
-		return o.DisabledFunc()
-	}
-	return o.Disabled
+	return readers.Resolve(o.Disabled, o.DisabledFunc)
 }
 
 func (o Options) reduceMotion() bool {
-	if o.ReduceMotionFunc != nil {
-		return o.ReduceMotionFunc()
-	}
-	return o.ReduceMotion
+	return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc)
 }

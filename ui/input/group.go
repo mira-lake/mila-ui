@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
@@ -404,7 +405,7 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 		}
 		if fromKey {
 			ed := ctxRef.editorRef()
-			if ed == nil || !checkFocusedEnabled(ed.Element, ctxRef.probe) {
+			if ed == nil || !mount.FocusedEnabled(ed.Element, ctxRef.probe) {
 				return
 			}
 		} else {

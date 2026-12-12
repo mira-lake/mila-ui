@@ -77,7 +77,7 @@ func makeRowPlanMemo(
 			return plan
 		}
 		plan := cardcore.PlanRowLayout(key, func(span cardcore.TextSpan) float32 {
-			return measureText(c, &mt, span.Text, span.Font, span.Size, s.Weight(span.Weight), span.Features)
+			return textmeasure.WidthIn(c, &mt, span.Text, span.Font, span.Size, s.Weight(span.Weight), span.Features)
 		})
 		cache.Store(key, plan)
 		return plan

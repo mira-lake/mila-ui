@@ -75,7 +75,7 @@ func MediaCard(item MediaItem) ui.Element {
 	card := surfacepkg.Card(surfacepkg.CardMedia).Style(s.MinWidth(0))
 	sentinel := paintutil.DisabledProbe(card)
 	probe := attachHostProbe(c, card)
-	tokens := probe.tokens(c)
+	tokens := probe.palette.WithPreferences(c)
 	isDisabledNow := func() bool {
 		return paintutil.DisabledNow(card, sentinel)
 	}
@@ -361,7 +361,7 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 		AccessHidden(true)
 	sentinel := paintutil.DisabledProbe(owner)
 	probe := attachHostProbe(c, owner)
-	tokens := probe.tokens(c)
+	tokens := probe.palette.WithPreferences(c)
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
 	ownerVisible := owner.InView(ui.InViewOptions{Margin: s.Pad(1e6)})

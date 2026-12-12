@@ -311,10 +311,10 @@ func measureOverflowPanelWidth(
 		for _, fi := range fg.items {
 			it := &fi.item
 			meta := itemMeta(*it)
-			lw := measureText(c, mt, it.Label, font, fontSize, s.Medium, "")
+			lw := textmeasure.WidthIn(c, mt, it.Label, font, fontSize, s.Medium, "")
 			var descW, trailingW, fallbackW, shortcutW float32
 			if it.Description != "" {
-				descW = measureText(c, mt, it.Description, font, tok.Typography.Caption, s.Regular, "")
+				descW = textmeasure.WidthIn(c, mt, it.Description, font, tok.Typography.Caption, s.Regular, "")
 			}
 			hasTrailing := it.Badge != nil && badge.BadgeVisible(*it.Badge)
 			if hasTrailing {
@@ -326,7 +326,7 @@ func measureOverflowPanelWidth(
 			}
 			hasShortcut := it.Shortcut != nil && it.Shortcut.Hint != ""
 			if hasShortcut {
-				shortcutW = measureText(c, mt, it.Shortcut.Hint, font, tok.Typography.Caption, s.Regular, "")
+				shortcutW = textmeasure.WidthIn(c, mt, it.Shortcut.Hint, font, tok.Typography.Caption, s.Regular, "")
 			}
 			calc.AddRow(toolbarcore.OverflowRowMetrics{
 				IsSwitch:             meta.IsSwitch(),
@@ -638,7 +638,7 @@ func (m *overflowMenu) groups(
 func childMenuDimensions(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens, groups []menu.MenuGroup, menuWidth, fontSize float32) (width, prefixW float32) {
 	font := nativeFont(tok)
 	measure := func(text, f string, size float32, weight s.Weight) float32 {
-		return measureText(c, mt, text, f, size, weight, "")
+		return textmeasure.WidthIn(c, mt, text, f, size, weight, "")
 	}
 	var calc toolbarcore.SubmenuWidthCalc
 	for _, g := range groups {

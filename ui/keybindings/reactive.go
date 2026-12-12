@@ -84,8 +84,7 @@ func combineReduce(readReduce func() bool) *ui.Memo[bool] {
 type hostProbe struct {
 	c            *ui.Context
 	alive        bool
-	tokensBase   ui.Reader[*theme.Tokens]
-	overrideSig  *ui.Signal[*ui.Theme]
+	palette      paintutil.ScopedTokens
 	disSig       *ui.Signal[bool]
 	syncDisProbe ui.Element
 
@@ -103,11 +102,10 @@ func newHostProbe(c *ui.Context, host ui.Element, _ func() bool) *hostProbe {
 	base := theme.TokensOf()
 	initOv := paintutil.InitialThemeOverride(base.Peek())
 	p := &hostProbe{
-		c:           c,
-		alive:       true,
-		tokensBase:  base,
-		overrideSig: ui.NewSignal[*ui.Theme](initOv).OwnedWrite(),
-		disSig:      ui.NewSignal(false).OwnedWrite(),
+		c:       c,
+		alive:   true,
+		palette: paintutil.ScopedTokens{Base: base, Override: ui.NewSignal[*ui.Theme](initOv).OwnedWrite()},
+		disSig:  ui.NewSignal(false).OwnedWrite(),
 	}
 	if initOv != nil {
 		p.latestHasOv = true
@@ -150,7 +148,7 @@ func newHostProbe(c *ui.Context, host ui.Element, _ func() bool) *hostProbe {
 				hasOv := false
 				var ovVal ui.Theme
 				if nt != nil {
-					if curBase := p.tokensBase.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
+					if curBase := p.palette.Base.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
 						hasOv = true
 						ovVal = *nt
 					}
@@ -173,7 +171,7 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme) {
 	p.latestHasOv = hasOv
 	p.latestOv = ovVal
 
-	curOv := p.overrideSig.Peek()
+	curOv := p.palette.Override.Peek()
 	ovDiff := (hasOv != (curOv != nil)) || (hasOv && *curOv != ovVal)
 	disDiff := d != p.disSig.Peek()
 	if (!disDiff && !ovDiff) || p.pending {
@@ -189,14 +187,14 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme) {
 		if p.disSig.Peek() != p.latestDis {
 			p.disSig.Set(p.latestDis)
 		}
-		committedOv := p.overrideSig.Peek()
+		committedOv := p.palette.Override.Peek()
 		if p.latestHasOv {
 			if committedOv == nil || *committedOv != p.latestOv {
 				cp := p.latestOv
-				p.overrideSig.Set(&cp)
+				p.palette.Override.Set(&cp)
 			}
 		} else if committedOv != nil {
-			p.overrideSig.Set(nil)
+			p.palette.Override.Set(nil)
 		}
 	})
 }
@@ -224,17 +222,6 @@ func (p *hostProbe) DisabledEdges() uint64 {
 // AncestorDisabled returns the signal for inherited disabled state.
 func (p *hostProbe) AncestorDisabled() *ui.Signal[bool] {
 	return p.disSig
-}
-
-// Tokens returns the token reader for this subtree.
-func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
-	return ui.NewMemo(func() *theme.Tokens {
-		base := p.tokensBase.Get()
-		if ov := p.overrideSig.Get(); ov != nil {
-			return theme.TokensPtrFor(ov)
-		}
-		return base
-	})
 }
 
 // pressReleaseGuard defends action buttons against zero-frame ancestor disable,

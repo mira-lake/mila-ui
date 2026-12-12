@@ -624,7 +624,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 
 					escaped := false
 					keys.OnShortcut(ed.Element, 0, ui.KeyEscape, func() {
-						if !liveActive() || !checkFocusedEnabled(ed.Element, probe) {
+						if !liveActive() || !mount.FocusedEnabled(ed.Element, probe) {
 							return
 						}
 						escaped = true
@@ -640,7 +640,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 					})
 
 					ed.Element.OnChange(func() {
-						if escaped || !liveActive() || !checkFocusedEnabled(ed.Element, probe) {
+						if escaped || !liveActive() || !mount.FocusedEnabled(ed.Element, probe) {
 							return
 						}
 						sig := ui.Untrack(readValue)
@@ -652,7 +652,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 					})
 
 					ed.OnSubmit(func() {
-						if !liveActive() || !checkFocusedEnabled(ed.Element, probe) {
+						if !liveActive() || !mount.FocusedEnabled(ed.Element, probe) {
 							return
 						}
 						pendingBlur.active = false

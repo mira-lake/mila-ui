@@ -131,7 +131,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 		}
 
 		curInset := func() float32 {
-			return nativeThemeSpace(probe.PeekTokens(), 2.5)
+			return paintutil.NativeSpace(probe.PeekTokens(), 2.5)
 		}
 
 		retireDrag := func() {
@@ -315,9 +315,9 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				tok := probe.Tokens()
 				lo, hi, st := readMin(), readMax(), readStep()
 				ticks := slidercore.TickCount(lo, hi, st)
-				height := nativeThemeSpace(tok, 5)
+				height := paintutil.NativeSpace(tok, 5)
 				if ticks > 0 {
-					height = nativeThemeSpace(tok, 7)
+					height = paintutil.NativeSpace(tok, 7)
 				}
 				return s.Height(height)
 			}),
@@ -350,7 +350,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 					s.Top(0),
 					s.Dynamic(func() s.Attr {
 						tok := probe.Tokens()
-						knobW := nativeThemeSpace(tok, 5)
+						knobW := paintutil.NativeSpace(tok, 5)
 						return s.Of(s.InsetEnd(knobW), s.Height(knobW))
 					}),
 				)
@@ -373,7 +373,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 						s.Top(0),
 						s.Dynamic(func() s.Attr {
 							tok := probe.Tokens()
-							knobW := nativeThemeSpace(tok, 5)
+							knobW := paintutil.NativeSpace(tok, 5)
 							lo, hi := readMin(), readMax()
 							var val float64
 							if idx == 0 {
@@ -705,7 +705,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			rotated := pendingRotated
 			pendingRotated = false
 
-			inset := nativeThemeSpace(vs.tok, 2.5)
+			inset := paintutil.NativeSpace(vs.tok, 2.5)
 			cyOffset := inset
 			activeVal := vs.low
 			if vs.activeThumb == 1 {
@@ -803,7 +803,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			normLow, normHigh := slidercore.NormalizeRange(loVal, hiVal, lo, hi)
 			rtl := rtlReader.Peek()
 			ticks := slidercore.TickCount(lo, hi, st)
-			inset := nativeThemeSpace(tok, 2.5)
+			inset := paintutil.NativeSpace(tok, 2.5)
 			cy := r.Y + inset
 
 			x0 := slidercore.ThumbCenterX(r.X, r.W, inset, slidercore.VisualFraction(normLow, lo, hi, rtl))

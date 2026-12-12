@@ -23,7 +23,7 @@ func (item Item) accessibleLabel() string {
 
 func measureTrailingBadge(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens, item Item, b badge.Options) float32 {
 	if value := item.filterValue(); value != "" {
-		w := measureText(c, mt, value, nativeFont(tok), tok.Typography.Micro, s.Regular, "tnum")
+		w := textmeasure.WidthIn(c, mt, value, nativeFont(tok), tok.Typography.Micro, s.Regular, "tnum")
 		return toolbarcore.FilterBadgeWidth(w)
 	}
 	return measureSmallBadgeWidth(c, mt, tok, b)

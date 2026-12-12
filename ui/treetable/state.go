@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/treetablecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 )
 
 // TreeTableRow describes hierarchy and an accessible name, not business cells.
@@ -227,9 +228,9 @@ func (s *State) Layout() ui.TableLayout {
 		return ui.TableLayout{}
 	}
 	if s.layoutSig == nil {
-		s.layoutSig = ui.NewSignalFunc(cloneTableLayout(s.layoutVal), ui.TableLayout.Equal)
+		s.layoutSig = ui.NewSignalFunc(tablecolumns.CloneLayout(s.layoutVal), ui.TableLayout.Equal)
 	}
-	return cloneTableLayout(s.layoutSig.Get())
+	return tablecolumns.CloneLayout(s.layoutSig.Get())
 }
 
 // SetLayout updates the saved column layout. It has no effect on a nil State.
@@ -237,10 +238,10 @@ func (s *State) SetLayout(layout ui.TableLayout) {
 	if s == nil {
 		return
 	}
-	clean := cloneTableLayout(layout)
+	clean := tablecolumns.CloneLayout(layout)
 	s.layoutVal = clean
 	if s.layoutSig != nil {
-		s.layoutSig.Set(cloneTableLayout(clean))
+		s.layoutSig.Set(tablecolumns.CloneLayout(clean))
 	}
 }
 
@@ -251,7 +252,7 @@ func (s *State) LayoutSignal() *ui.Signal[ui.TableLayout] {
 		return nil
 	}
 	if s.layoutSig == nil {
-		s.layoutSig = ui.NewSignalFunc(cloneTableLayout(s.layoutVal), ui.TableLayout.Equal)
+		s.layoutSig = ui.NewSignalFunc(tablecolumns.CloneLayout(s.layoutVal), ui.TableLayout.Equal)
 	}
 	return s.layoutSig
 }

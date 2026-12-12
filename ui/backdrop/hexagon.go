@@ -230,28 +230,6 @@ func (st *hexState) clearTrail() {
 	st.hasLocalPos = false
 }
 
-func paintTokens(p *ui.Painter, tok *theme.Tokens, winActive bool) *theme.Tokens {
-	pt := p.Theme()
-	if pt == nil {
-		return tok
-	}
-	if tok != nil && tok.Native != nil {
-		if pt == tok.Native {
-			return tok
-		}
-		if !winActive &&
-			pt.Dark == tok.Native.Dark &&
-			pt.Background == tok.Native.Background &&
-			pt.Surface == tok.Native.Surface &&
-			pt.Text == tok.Native.Text &&
-			pt.Border == tok.Native.Border &&
-			pt.InactiveAccent == tok.Native.InactiveAccent {
-			return tok
-		}
-	}
-	return theme.TokensPtrFor(pt)
-}
-
 func reprojectHoveredPointer(layer ui.Element, rect ui.Rect, st *hexState, m backdropcore.HexMetrics, now time.Time) {
 	if !st.hovered || !st.hasMousePos || !layer.Valid() {
 		return
@@ -559,7 +537,7 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 				scheduleExitComplete()
 			}
 
-			tok := paintTokens(p, tokens.Peek(), winActive.Peek())
+			tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
 			if !st.lastDismissed {
 				paintRestingGrid(p, r, st, st.spec, st.metrics, resolveHexPalette(tok))
 				return
@@ -623,7 +601,7 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 				if st.lastDismissed {
 					return
 				}
-				tok := paintTokens(p, tokens.Peek(), winActive.Peek())
+				tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
 				paintActiveTrail(p, r, trailLayer, st, resolveHexPalette(tok), pace.Peek(), disabled, winHidden.Peek())
 			})
 

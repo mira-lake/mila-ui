@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -100,7 +101,7 @@ func mountCopyButton(
 		if next == clipboard.Pending {
 			probe.pressEpoch++
 			if !o.RetainFocus && b.Focused() && !b.FocusVisible() {
-				blurElement(b)
+				mount.Blur(b)
 			}
 		}
 	})

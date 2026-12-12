@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -87,7 +88,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 			panel.Direction(next)
 		}
 	})
-	tokens := attachHostProbe(panel, false, nil).Tokens()
+	tokens := attachHostProbe(panel, false, nil).palette
 	panel.MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
 
 	p := o.popup
@@ -129,9 +130,9 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 				if o.dir.Get() == ui.RightToLeft {
 					subSide = ui.SideLeft
 				}
-				dx = sideClampShift(sz.Width, 12, 4, clampedW, m.Trigger.Bounds(), subSide)
+				dx = overlay.SideClampShift(sz.Width, 12, 4, clampedW, m.Trigger.Bounds(), subSide)
 			} else if o.placement != nil && (side == ui.SideRight || side == ui.SideLeft) {
-				dx = sideClampShift(sz.Width, 12, 4, clampedW, m.Trigger.Bounds(), side)
+				dx = overlay.SideClampShift(sz.Width, 12, 4, clampedW, m.Trigger.Bounds(), side)
 			}
 		}
 		if dx != 0 {

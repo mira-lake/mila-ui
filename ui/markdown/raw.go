@@ -127,7 +127,7 @@ func ReadingMarkdown() nativemd.Options {
 			c := ui.Current()
 			col := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceInline))
 			probe := attachHostProbe(c, col)
-			tokens := probe.tokens(c)
+			tokens := probe.palette.WithPreferences(c)
 			col.Children(func() {
 				if b.Language != "" {
 					ui.Text(b.Language).Unselectable().Style(s.Dynamic(func() s.Attr {
@@ -169,7 +169,7 @@ func RawBlock[S ui.StringValue](source S, scroll *ui.ScrollState, height float32
 		})
 	}
 	probe := attachHostProbe(c, well)
-	tokens := probe.tokens(c)
+	tokens := probe.palette.WithPreferences(c)
 	well.Style(s.Dynamic(func() s.Attr {
 		return tokens.Get().InsetStyle()
 	}))

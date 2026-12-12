@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -25,7 +26,7 @@ type popupSearchCtrl struct {
 	snapMemo     *ui.Memo[selectSnapshot]
 	readRaw      func() []SelectOption
 	ro           *resolvedSelectOpts
-	probe        *disabledProbe
+	probe        *paintutil.ControlProbe
 	disReader    ui.Reader[bool]
 	tokens       optionVisuals
 	dirReader    ui.Reader[ui.Direction]
@@ -240,7 +241,7 @@ func selectPopupSearch(
 		return nil
 	}
 
-	return selectFieldMount(ro, writable, st.openSig, func(outer, frame ui.Element, probe *disabledProbe, tokens ui.Reader[*theme.Tokens]) {
+	return selectFieldMount(ro, writable, st.openSig, func(outer, frame ui.Element, probe *paintutil.ControlProbe, tokens ui.Reader[*theme.Tokens]) {
 		st.frame = frame
 		frame.ObserveInput(func(ev ui.InputEvent) {
 			switch ev.Kind {

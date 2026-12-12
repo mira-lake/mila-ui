@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -36,16 +37,6 @@ func motionButtonBase(role ui.AccessRole, staticBusy bool) ui.Element {
 		b.Role(role)
 	}
 	return b
-}
-
-// blurElement clears focus when el or a descendant currently holds it, without
-// installing any reactive binding or leaving IgnoreInput enabled.
-func blurElement(el ui.Element) {
-	if !el.Valid() || !ui.Untrack(el.FocusWithin) {
-		return
-	}
-	el.IgnoreInput(true)
-	el.IgnoreInput(false)
 }
 
 // disabledProbe tracks inherited or caller-chained native Disabled state and
@@ -224,7 +215,7 @@ func attachBusyControl(b ui.Element, readBusy func() bool, busyDyn, staticBusy, 
 		b.Busy(true).AccessDisabled(true)
 		if externalElement {
 			b.TabStop(false)
-			blurElement(b)
+			mount.Blur(b)
 			b.OnKey(func(ev ui.KeyEvent) bool {
 				return ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter || slices.Contains(extraKeys, ev.Key))
 			})
@@ -260,7 +251,7 @@ func attachBusyControl(b ui.Element, readBusy func() bool, busyDyn, staticBusy, 
 		}
 		b.TabStop(!busy)
 		if busy {
-			blurElement(b)
+			mount.Blur(b)
 		}
 	})
 	b.OnKey(func(ev ui.KeyEvent) bool {

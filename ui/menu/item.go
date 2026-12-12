@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -482,7 +483,7 @@ func menuEntryContent(
 				menuGlyph(trailIconReader, theme.IconSmall, trailInkReader, trailHiReader, tokens)
 			})
 		})
-		keepFocusWhileDisabled(disabledReader)
+		mount.KeepFocusWhileDisabled(disabledReader)
 	})
 }
 

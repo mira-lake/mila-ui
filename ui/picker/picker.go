@@ -340,7 +340,7 @@ func selectFieldMount(
 	ro *resolvedSelectOpts,
 	writable bool,
 	openReader ui.Reader[bool],
-	build func(outer, frame ui.Element, probe *disabledProbe, tokens ui.Reader[*theme.Tokens]),
+	build func(outer, frame ui.Element, probe *paintutil.ControlProbe, tokens ui.Reader[*theme.Tokens]),
 ) ui.Element {
 	outer := ui.Row().DimDisabled(false)
 	outer.Style(s.Dynamic(func() s.Attr {
@@ -375,7 +375,7 @@ func selectFieldMount(
 		} else if ro.initLabel != "" {
 			frame.Label(ro.initLabel)
 		}
-		probe := attachDisabledProbe(outer, frame, true, nil, nil)
+		probe := paintutil.ObserveControl(outer, frame, true, nil)
 		tokens := probe.Tokens()
 		frameHovered := ui.NewSignal(false).OwnedWrite()
 		frame.OnHover(frameHovered.Set)
@@ -468,7 +468,7 @@ func selectAction(
 	disabled func() bool,
 	readVariant func() SelectVariant,
 	tokens ui.Reader[*theme.Tokens],
-	probe *disabledProbe,
+	probe *paintutil.ControlProbe,
 	onClick func(),
 ) ui.Element {
 	btn := button.Button(label, button.Options{
@@ -536,7 +536,7 @@ func mountSelectClear(
 	frame ui.Element,
 	ro *resolvedSelectOpts,
 	writable bool,
-	probe *disabledProbe,
+	probe *paintutil.ControlProbe,
 	tokens ui.Reader[*theme.Tokens],
 	hasSelection ui.Reader[bool],
 	clearFn func(),
@@ -833,7 +833,7 @@ func styleSelectOptionRow(
 	readReserveIcon func() bool,
 	readQuery func() pickercore.Query,
 	visuals optionVisuals,
-	probe *disabledProbe,
+	probe *paintutil.ControlProbe,
 	prefix, suffix func(),
 ) *pressReleaseGuard {
 	tokens := visuals.Reader

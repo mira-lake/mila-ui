@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -43,7 +44,7 @@ func buildContextRing(
 		s.NoShrink(true),
 	)
 	probe := attachHostProbe(host, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	inView := host.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -68,7 +69,7 @@ func buildContextRing(
 	host.Children(func() {
 		canvas = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
 	})
-	fp := newFramePacer(c, canvas)
+	fp := mount.NewFramePacer(c, canvas)
 
 	var (
 		core        metercore.RingState
@@ -93,7 +94,7 @@ func buildContextRing(
 		if !ui.Untrack(ratioAnim.Settled) || !ui.Untrack(colorAnim.Settled) {
 			return true
 		}
-		return fp.cancel != nil && !ui.Untrack(instantFn)
+		return fp.Pending() && !ui.Untrack(instantFn)
 	}, func() {
 		paintutil.Snap(ratioAnim, curTarget)
 		paintutil.Snap(colorAnim, 1)

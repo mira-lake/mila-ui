@@ -56,3 +56,36 @@ func AnchoredVerticalRoom(viewportHeight float32, anchor ui.Rect, pref VerticalP
 	}
 	return min(limit, room)
 }
+
+// SideClampShift returns the horizontal shift after choosing the roomier side of a submenu.
+func SideClampShift(vw, margin, gap, w float32, anchor ui.Rect, side ui.Side) float32 {
+	if (side != ui.SideRight && side != ui.SideLeft) || vw <= 0 || w <= 0 || anchor.W <= 0 {
+		return 0
+	}
+	if margin <= 0 {
+		margin = 12
+	}
+	right := vw - margin - (anchor.X + anchor.W + gap)
+	left := anchor.X - gap - margin
+	if side == ui.SideRight && w > right && left > right {
+		side = ui.SideLeft
+	} else if side == ui.SideLeft && w > left && right > left {
+		side = ui.SideRight
+	}
+	x := anchor.X + anchor.W + gap
+	if side == ui.SideLeft {
+		x = anchor.X - gap - w
+	}
+	effMargin := margin
+	if 2*effMargin+w > vw {
+		effMargin = max(float32(0), (vw-w)/2)
+	}
+	var dx float32
+	if x+w > vw-effMargin {
+		dx = (vw - effMargin) - (x + w)
+	}
+	if x+dx < effMargin {
+		dx = effMargin - x
+	}
+	return dx
+}

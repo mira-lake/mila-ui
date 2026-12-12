@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -46,15 +47,15 @@ var buttonPressTransition = &ui.Transition{
 func sizeSpacing(sz Size, tok *theme.Tokens) (padding, gap float32) {
 	switch sz {
 	case Mini:
-		return nativeThemeSpace(tok, 1.25), nativeThemeSpace(tok, 0.75)
+		return paintutil.NativeSpace(tok, 1.25), paintutil.NativeSpace(tok, 0.75)
 	case Compact:
-		return nativeThemeSpace(tok, 1.5), nativeThemeSpace(tok, 1)
+		return paintutil.NativeSpace(tok, 1.5), paintutil.NativeSpace(tok, 1)
 	case Small:
-		return nativeThemeSpace(tok, 2), nativeThemeSpace(tok, 1)
+		return paintutil.NativeSpace(tok, 2), paintutil.NativeSpace(tok, 1)
 	case Large:
-		return nativeThemeSpace(tok, 4), nativeThemeSpace(tok, 2)
+		return paintutil.NativeSpace(tok, 4), paintutil.NativeSpace(tok, 2)
 	default:
-		return nativeThemeSpace(tok, 3), nativeThemeSpace(tok, 1.5)
+		return paintutil.NativeSpace(tok, 3), paintutil.NativeSpace(tok, 1.5)
 	}
 }
 

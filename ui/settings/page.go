@@ -104,7 +104,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
 	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	dirMemo := probe.Direction()
 	hostDisabled := ui.NewMemo(func() bool {
 		return ownDisabled.Get() || probe.AncestorDisabled().Get()
@@ -387,7 +387,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 	)
 
 	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	hostDisabled := ui.NewMemo(func() bool {
 		return ownDisabled.Get() || probe.AncestorDisabled().Get()
 	})

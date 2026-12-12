@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -71,10 +72,7 @@ type Options struct {
 }
 
 func (o Options) label() string {
-	if o.LabelFunc != nil {
-		return o.LabelFunc()
-	}
-	return o.Label
+	return readers.Resolve(o.Label, o.LabelFunc)
 }
 
 func (o Options) placeholder() string {
@@ -85,24 +83,15 @@ func (o Options) placeholder() string {
 }
 
 func (o Options) description() string {
-	if o.DescriptionFunc != nil {
-		return o.DescriptionFunc()
-	}
-	return o.Description
+	return readers.Resolve(o.Description, o.DescriptionFunc)
 }
 
 func (o Options) disabled() bool {
-	if o.DisabledFunc != nil {
-		return o.DisabledFunc()
-	}
-	return o.Disabled
+	return readers.Resolve(o.Disabled, o.DisabledFunc)
 }
 
 func (o Options) readOnly() bool {
-	if o.ReadOnlyFunc != nil {
-		return o.ReadOnlyFunc()
-	}
-	return o.ReadOnly
+	return readers.Resolve(o.ReadOnly, o.ReadOnlyFunc)
 }
 
 func (o Options) invalid() bool {
@@ -120,10 +109,7 @@ func (o Options) comma() bool {
 }
 
 func (o Options) reduceMotion() bool {
-	if o.ReduceMotionFunc != nil {
-		return o.ReduceMotionFunc()
-	}
-	return o.ReduceMotion
+	return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc)
 }
 
 func (o Options) suggestions() []string {

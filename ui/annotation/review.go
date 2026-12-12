@@ -69,7 +69,7 @@ func Review(state *State, current *Document, o ReviewOptions) ui.Element {
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
 	rootSentinel := paintutil.DisabledProbe(root)
 	probe := attachHostProbe(c, root)
-	tokens := probe.tokens(c)
+	tokens := probe.palette.WithPreferences(c)
 	rootShown := root.InView(ui.InViewOptions{
 		Margin: s.Edges{Top: 1e6, Right: 1e6, Bottom: 1e6, Left: 1e6},
 	})

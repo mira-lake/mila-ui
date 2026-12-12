@@ -312,7 +312,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 						})
 					})
 
-					leafBlocked := attachSelfReleaseGuard(leaf, env.probe)
+					leafBlocked := mount.GuardSelfRelease(leaf, env.probe)
 					leafAlive := true
 					ui.OnCleanup(func() { leafAlive = false })
 					var pressStamp sourceStamp

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -159,7 +160,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 	}
 
 	var in *ui.TextInputElement
-	var probe *disabledProbe
+	var probe *paintutil.ControlProbe
 	var tokens ui.Reader[*theme.Tokens]
 	var disReader readers.Pair[bool]
 
@@ -213,9 +214,9 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 		in.Label(initLabel)
 	}
 
-	probe = attachDisabledProbe(in.Element, in.Element, true, func() bool {
+	probe = paintutil.ObserveControl(in.Element, in.Element, true, func() bool {
 		return !isWritable() || readDisabled()
-	}, nil)
+	})
 	tokens = probe.Tokens()
 	dirReader := mount.WatchDirection(c, in.Element)
 	disReader = readers.Pair[bool]{
@@ -363,7 +364,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 		if in.Valid() && !in.InView(ui.InViewOptions{}).Peek() {
 			return
 		}
-		if !checkFocusedEnabled(in.Element, probe) {
+		if !mount.FocusedEnabled(in.Element, probe) {
 			closePopup()
 			return
 		}

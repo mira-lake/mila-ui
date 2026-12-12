@@ -249,7 +249,7 @@ func renderFilterChips(env *filterEnv) {
 					env.unregisterRemoveButton(key, removeBtn)
 				})
 
-				releaseBlocked := attachSelfReleaseGuard(removeBtn, env.probe)
+				releaseBlocked := mount.GuardSelfRelease(removeBtn, env.probe)
 				btnAlive := true
 				ui.OnCleanup(func() { btnAlive = false })
 				var pressStamp sourceStamp

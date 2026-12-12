@@ -93,8 +93,7 @@ func tryMountDisposableCatcher(target ui.Element, passThrough ui.Reader[bool]) (
 
 type hostProbe struct {
 	c            *ui.Context
-	tokensBase   ui.Reader[*theme.Tokens]
-	overrideSig  *ui.Signal[*ui.Theme]
+	palette      paintutil.ScopedTokens
 	disSig       *ui.Signal[bool]
 	syncDisProbe ui.Element
 	mounted      bool
@@ -113,11 +112,10 @@ func attachHostProbe(el ui.Element, withDisabledSig bool, onDisabled func(bool))
 	c := ui.Current()
 	base := theme.TokensOf()
 	p := &hostProbe{
-		c:           c,
-		tokensBase:  base,
-		overrideSig: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		alive:       true,
-		onDisabled:  onDisabled,
+		c:          c,
+		palette:    paintutil.ScopedTokens{Base: base, Override: ui.NewSignal[*ui.Theme](nil).OwnedWrite()},
+		alive:      true,
+		onDisabled: onDisabled,
 	}
 	if withDisabledSig {
 		p.disSig = ui.NewSignal(false).OwnedWrite()
@@ -156,7 +154,7 @@ func attachHostProbe(el ui.Element, withDisabledSig bool, onDisabled func(bool))
 				hasOv := false
 				var ovVal ui.Theme
 				if native := pt.Theme(); native != nil {
-					if curBase := p.tokensBase.Peek(); !paintutil.MatchesNativeTheme(native, curBase) {
+					if curBase := p.palette.Base.Peek(); !paintutil.MatchesNativeTheme(native, curBase) {
 						hasOv = true
 						ovVal = *native
 					}
@@ -179,7 +177,7 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme, enqueue fun
 	p.latestHasOv = hasOv
 	p.latestOv = ovVal
 
-	curOv := p.overrideSig.Peek()
+	curOv := p.palette.Override.Peek()
 	ovDiff := (hasOv != (curOv != nil)) || (hasOv && *curOv != ovVal)
 	disDiff := (p.disSig != nil && d != p.disSig.Peek()) || (p.onDisabled != nil && d != p.lastNotified)
 	if (!disDiff && !ovDiff) || p.pending {
@@ -195,14 +193,14 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme, enqueue fun
 		if p.disSig != nil && p.disSig.Peek() != p.latestDis {
 			p.disSig.Set(p.latestDis)
 		}
-		committedOv := p.overrideSig.Peek()
+		committedOv := p.palette.Override.Peek()
 		if p.latestHasOv {
 			if committedOv == nil || *committedOv != p.latestOv {
 				cp := p.latestOv
-				p.overrideSig.Set(&cp)
+				p.palette.Override.Set(&cp)
 			}
 		} else if committedOv != nil {
-			p.overrideSig.Set(nil)
+			p.palette.Override.Set(nil)
 		}
 		if p.latestDis != p.lastNotified {
 			p.lastNotified = p.latestDis
@@ -229,17 +227,6 @@ func (p *hostProbe) SyncDisabled() bool {
 		return !ok
 	}
 	return p.disabled
-}
-
-// Tokens returns the token reader for this subtree.
-func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
-	return ui.NewMemo(func() *theme.Tokens {
-		base := p.tokensBase.Get()
-		if ov := p.overrideSig.Get(); ov != nil {
-			return theme.TokensPtrFor(ov)
-		}
-		return base
-	})
 }
 
 // Disabled returns the disabled state observed by the host.
@@ -340,56 +327,6 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 			})
 	})
 	return dxSig
-}
-
-// sideClampShift computes the horizontal translation needed to keep a side-attached
-// popup (SideRight/SideLeft) inside the window margins on its very first frame,
-// mirroring MyGo's layoutLayer side placement before attachSideClamp's post-layout check.
-func sideClampShift(vw, margin, gap, w float32, anchor ui.Rect, side ui.Side) float32 {
-	if (side != ui.SideRight && side != ui.SideLeft) || vw <= 0 || w <= 0 || anchor.W <= 0 {
-		return 0
-	}
-	if margin <= 0 {
-		margin = 12
-	}
-	right := vw - margin - (anchor.X + anchor.W + gap)
-	left := anchor.X - gap - margin
-	if side == ui.SideRight && w > right && left > right {
-		side = ui.SideLeft
-	} else if side == ui.SideLeft && w > left && right > left {
-		side = ui.SideRight
-	}
-	x := anchor.X + anchor.W + gap
-	if side == ui.SideLeft {
-		x = anchor.X - gap - w
-	}
-	effMargin := margin
-	if 2*effMargin+w > vw {
-		effMargin = max(float32(0), (vw-w)/2)
-	}
-	var dx float32
-	if x+w > vw-effMargin {
-		dx = (vw - effMargin) - (x + w)
-	}
-	if x+dx < effMargin {
-		dx = effMargin - x
-	}
-	return dx
-}
-
-// keepFocusWhileDisabled overlays an inert KeepFocus shield on a disabled menu item
-// so clicking it never clears keyboard focus out of the open menu panel.
-func keepFocusWhileDisabled(dis ui.Reader[bool]) {
-	if readers.IsNil(dis) {
-		return
-	}
-	ui.Box().
-		Style(paintutil.CanvasStyle).
-		PassThrough(func() bool { return !dis.Get() }).
-		OnClick(func() {}).
-		KeepFocus().
-		AccessHidden(true).
-		DimDisabled(false)
 }
 
 // kbRevealGuard preserves keyboard focus on the item just revealed by a menu

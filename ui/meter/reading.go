@@ -101,7 +101,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 	}
 
 	probe := attachHostProbe(root, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	inView := root.InView(ui.InViewOptions{})
 
 	effectiveDisabled := func() bool {
@@ -481,7 +481,7 @@ func ReadingRow(o ReadingRowOptions) ui.Element {
 	}
 
 	probe := attachHostProbe(root, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	inView := root.InView(ui.InViewOptions{})
 	effectiveDisabled := readers.Pair[bool]{
 		Read:   func() bool { return readOwnDisabled() || probe.Disabled().Get() },

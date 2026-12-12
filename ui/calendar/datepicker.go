@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -542,7 +543,7 @@ func dateField(
 		initialized = true
 
 		if swapped {
-			blurElement(root)
+			mount.Blur(root)
 			if prev.st != nil && prev.st != next.st && (prev.st.openPeek() || prev.st.presented) {
 				prev.st.dismiss()
 			}
@@ -784,7 +785,7 @@ func dateField(
 										},
 									},
 								)
-								bindGuardedClick(presetBtn, nil, func() {
+								mount.BindGuardedClick(presetBtn, nil, func() {
 									if !edit() {
 										return
 									}
@@ -861,7 +862,7 @@ func dateField(
 							func() string { return calendarTextFor(c, "Cancel") },
 							button.Options{Style: button.Style{Variant: button.Quiet}},
 						)
-						bindGuardedClick(cancelBtn, nil, func() {
+						mount.BindGuardedClick(cancelBtn, nil, func() {
 							if opened == activeSession && openedState == stateMemo.Peek() {
 								openedState.dismiss()
 							}
@@ -877,7 +878,7 @@ func dateField(
 								},
 							},
 						)
-						bindGuardedClick(applyBtn, nil, func() {
+						mount.BindGuardedClick(applyBtn, nil, func() {
 							if !edit() {
 								return
 							}
@@ -955,7 +956,7 @@ func attachInlineClearButton(
 		PassThrough(true).
 		Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			clearInset := nativeThemeSpace(tok, 3) + theme.IconDefault + 4
+			clearInset := paintutil.NativeSpace(tok, 3) + theme.IconDefault + 4
 			return s.InsetEnd(clearInset)
 		})).
 		Children(func() {
@@ -985,7 +986,7 @@ func attachInlineClearButton(
 					pressKey = nil
 				}
 			})
-			bindGuardedClick(clearBtn, nil, func() {
+			mount.BindGuardedClick(clearBtn, nil, func() {
 				var pk any
 				if hasPressKey {
 					pk = pressKey

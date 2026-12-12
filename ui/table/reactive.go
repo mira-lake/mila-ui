@@ -198,10 +198,3 @@ func attachSelfReleaseGuard(el ui.Element, probe *disabledProbe) func() bool {
 		return false
 	}
 }
-
-func nativeThemeSpace(tok *theme.Tokens, n float32) float32 {
-	if tok != nil && tok.Native != nil {
-		return tok.Native.Space(n)
-	}
-	return n * 4
-}

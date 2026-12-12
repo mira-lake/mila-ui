@@ -2,6 +2,7 @@ package input
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
@@ -69,7 +70,7 @@ func (a *numberActions) watchBlur(c *ui.Context) {
 }
 
 func (a *numberActions) stepFromEditor(ed, frame ui.Element, mult int64) {
-	if !a.active() || !checkFocusedEnabled(ed, a.probe) {
+	if !a.active() || !mount.FocusedEnabled(ed, a.probe) {
 		return
 	}
 	b := a.binding
@@ -122,7 +123,7 @@ func (a *numberActions) bindEditor(ed *ui.TextInputElement, hub *overlay.InputHu
 	})
 
 	endEdit := func(submit bool) {
-		if !a.active() || b.core.EditorGeneration() != gen || !checkFocusedEnabled(ed.Element, a.probe) {
+		if !a.active() || b.core.EditorGeneration() != gen || !mount.FocusedEnabled(ed.Element, a.probe) {
 			return
 		}
 		a.pending = nil

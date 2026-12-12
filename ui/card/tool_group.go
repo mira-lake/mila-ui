@@ -239,7 +239,8 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		root.AccessDisabled(true)
 	}
 
-	probe := attachHostProbe(root, nil)
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.AttachLeaf(root)
 	tokens := probe.Tokens()
 	dirReader := mount.WatchDirection(c, root)
 	winHidden := c.WindowHidden()
@@ -250,7 +251,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 
 	ownDisReader := ui.NewMemo(readOwnDisabled)
 	syncDisabled := func() bool {
-		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled()
+		return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync()
 	}
 	syncUnavailable := func() bool {
 		return syncDisabled() || winHidden.Peek()

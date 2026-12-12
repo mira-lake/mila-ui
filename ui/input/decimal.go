@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -304,7 +305,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				return
 			}
 			if focusedText.Valid() {
-				if !checkFocusedEnabled(focusedText, probe) {
+				if !mount.FocusedEnabled(focusedText, probe) {
 					return
 				}
 			} else {
@@ -352,7 +353,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 							ink = tok.Disabled.Text
 						}
 						return s.Of(
-							s.Width(nativeThemeSpace(tok, 20)),
+							s.Width(paintutil.NativeSpace(tok, 20)),
 							s.FontSize(tok.Typography.Body),
 							s.TextColor(ink),
 							s.PlaceholderColor(tok.Text.Muted),

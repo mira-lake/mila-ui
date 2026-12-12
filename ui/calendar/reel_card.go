@@ -178,7 +178,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		if ownerInit && (next.st != prev.st || next.val != prev.val) {
 			ctrl.abortAllDrags()
 			sessionSig.Set(sessionSig.Peek() + 1)
-			blurElement(root)
+			mount.Blur(root)
 			if prev.st != nil && prev.st != next.st {
 				prev.st.detach()
 			}

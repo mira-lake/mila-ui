@@ -233,7 +233,7 @@ func SubNavLayout[V ui.ListValue[SubNavItem]](activeID *ui.Signal[string], items
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0))
 	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.Tokens()
+	tokens := ui.NewMemo(probe.palette.Get)
 	dirMemo := probe.Direction()
 	hostDisabled := ui.NewMemo(func() bool {
 		return ownDisabled.Get() || probe.AncestorDisabled().Get()

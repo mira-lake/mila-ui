@@ -233,7 +233,7 @@ func plainCard(state *State, o Options) ui.Element {
 	}
 	root := ui.Column().Role(ui.RoleGroup)
 	probe := attachHostProbe(c, root, probeOwnDis)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 
 	syncUnavailable := func() bool {
 		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled()

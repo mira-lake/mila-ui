@@ -206,7 +206,7 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 		root.Hidden(func() bool { return readOpen() == nil })
 	}
 	probe := attachHostProbe(root, true, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	dirReader := mount.WatchDirection(c, root)
 
 	unavailMemo := ui.NewMemo(func() bool {
@@ -725,7 +725,7 @@ func buildPopupInternal(
 			})
 
 			panelProbe := attachHostProbe(panel, false, nil)
-			panelTokens := panelProbe.Tokens()
+			panelTokens := panelProbe.palette
 			sizeReader := c.Size()
 			sideClampDX := attachSideClamp(c, panel, 12)
 			var anchorLayout *overlay.AnchorLayout
@@ -795,7 +795,7 @@ func buildPopupInternal(
 					if wEst <= 0 {
 						wEst = defMinW
 					}
-					dx = sideClampShift(sz.Width, 12, offset, wEst, m.Trigger.Bounds(), place.Side)
+					dx = overlay.SideClampShift(sz.Width, 12, offset, wEst, m.Trigger.Bounds(), place.Side)
 				}
 				if dx != 0 {
 					attrs = append(attrs, s.X(dx))
@@ -1164,7 +1164,7 @@ func buildPopupInternal(
 									})
 
 									subProbe := attachHostProbe(subPanel, false, nil)
-									subTokens := subProbe.Tokens()
+									subTokens := subProbe.palette
 									subClampDX := attachSideClamp(c, subPanel, 12)
 									subPlaceholderFn := func() string { return curData.Get().entry.SearchPlaceholder }
 
@@ -1232,7 +1232,7 @@ func buildPopupInternal(
 											if dirReader.Get() == ui.RightToLeft {
 												side = ui.SideLeft
 											}
-											dx = sideClampShift(sz.Width, 12, 2, clampedW, item.Bounds(), side)
+											dx = overlay.SideClampShift(sz.Width, 12, 2, clampedW, item.Bounds(), side)
 										}
 										if dx != 0 {
 											attrs = append(attrs, s.X(dx))

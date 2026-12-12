@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -99,7 +100,7 @@ type filterEnv struct {
 	s               *State
 	root            ui.Element
 	addSlot         *overlay.AnchorSlot
-	probe           *disabledProbe
+	probe           *paintutil.HostProbe
 	tokens          ui.Reader[*theme.Tokens]
 	rtl             ui.Reader[bool]
 	reduced         ui.Reader[bool]
@@ -168,7 +169,7 @@ func (env *filterEnv) isDisabled() bool {
 }
 
 func (env *filterEnv) isDisabledNow() bool {
-	return ui.Untrack(env.readOwnDisabled) || env.probe.DisabledNow()
+	return ui.Untrack(env.readOwnDisabled) || env.probe.IsDisabledSync()
 }
 
 func (env *filterEnv) isAddDisabled() bool {
@@ -357,7 +358,7 @@ func Editor[C ui.ListValue[Condition], F ui.ListValue[Field]](st *State, conditi
 	// so a caller chaining outer.Disabled(true) is never cleared when internal
 	// DisabledFunc toggles back to false.
 	host := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
-	outerProbe := attachDisabledProbe(host, true, nil, nil)
+	outerProbe := paintutil.ObserveHost(host)
 	if o.StateFunc == nil {
 		host.Children(func() {
 			buildEditor(st, nil, readConds, condsDyn, readFields, fieldsDyn, o, outerProbe)
@@ -387,7 +388,7 @@ func buildEditor(
 	readFields func() []Field,
 	fieldsDyn bool,
 	o Options,
-	outerProbe *disabledProbe,
+	outerProbe *paintutil.HostProbe,
 ) ui.Element {
 	c := ui.Current()
 	winSize := c.Size()
@@ -449,7 +450,8 @@ func buildEditor(
 
 	probe := outerProbe
 	if probe == nil {
-		probe = attachDisabledProbe(root, true, readOwnDisabled, nil)
+		probe = paintutil.NewHostProbe(true, readOwnDisabled, nil)
+		probe.Attach(root)
 	}
 	env.probe = probe
 	env.tokens = probe.Tokens()
@@ -781,7 +783,7 @@ func buildEditor(
 				add.HasPopup(ui.PopupMenu).Expanded(env.openSig.Get)
 				env.addSlot.Bind(add)
 
-				addBlocked := attachSelfReleaseGuard(add, env.probe)
+				addBlocked := mount.GuardSelfRelease(add, env.probe)
 				add.OnClick(func() {
 					if addBlocked() || env.isAddDisabledNow() || ui.Untrack(env.readHidden) {
 						return
@@ -855,7 +857,7 @@ func buildEditor(
 					}
 				})
 
-				clearBlocked := attachSelfReleaseGuard(clearBtn, env.probe)
+				clearBlocked := mount.GuardSelfRelease(clearBtn, env.probe)
 				clearAlive := true
 				ui.OnCleanup(func() { clearAlive = false })
 				var pressStamp sourceStamp

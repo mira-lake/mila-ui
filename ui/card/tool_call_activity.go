@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
@@ -64,7 +65,7 @@ func mountToolCallActivityOutline(owner ui.Element, active ui.Reader[bool], expa
 		return
 	}
 
-	fp := newFramePacer(env.c, canvas)
+	fp := mount.NewFramePacer(env.c, canvas)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
@@ -160,7 +161,7 @@ func mountToolCallRecapBeam(head ui.Element, active ui.Reader[bool], env toolCal
 		return
 	}
 
-	fp := newFramePacer(env.c, canvas)
+	fp := mount.NewFramePacer(env.c, canvas)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
@@ -242,7 +243,7 @@ func mountBusyStatusArc(active ui.Reader[bool], readRetryField func() bool, env 
 		s.NoShrink(true),
 	).IgnoreInput(true).AccessHidden(true).Hidden(func() bool { return !active.Get() })
 
-	fp := newFramePacer(env.c, canvas)
+	fp := mount.NewFramePacer(env.c, canvas)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 

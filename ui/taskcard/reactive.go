@@ -2,13 +2,11 @@ package taskcard
 
 import (
 	"math"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,9 +15,8 @@ import (
 type hostProbe struct {
 	c            *ui.Context
 	alive        bool
-	tokensBase   ui.Reader[*theme.Tokens]
+	palette      paintutil.ScopedTokens
 	disPulse     *ui.Signal[uint64]
-	overrideSig  *ui.Signal[*ui.Theme]
 	syncDisProbe ui.Element
 
 	pending     bool
@@ -51,9 +48,8 @@ func attachHostProbeWithOverride(
 	p := &hostProbe{
 		c:           c,
 		alive:       true,
-		tokensBase:  tokensBase,
+		palette:     paintutil.ScopedTokens{Base: tokensBase, Override: overrideSig},
 		disPulse:    ui.NewSignal[uint64](0).OwnedWrite(),
-		overrideSig: overrideSig,
 		latestDis:   initDis,
 		wasDisabled: initDis,
 	}
@@ -124,7 +120,7 @@ func (p *hostProbe) recordSample(dis bool, hasOv bool, ov ui.Theme) {
 		p.latestOv = ui.Theme{}
 	}
 
-	committedOv := p.overrideSig.Peek()
+	committedOv := p.palette.Override.Peek()
 	ovMatches := (!hasOv && committedOv == nil) || (hasOv && committedOv != nil && *committedOv == ov)
 	// Never wake a post-paint frame solely on false->true ancestor disable:
 	// paint-time p.Disabled() and zero-frame SyncDisabled() already reflect it.
@@ -157,14 +153,14 @@ func (p *hostProbe) recordSample(dis bool, hasOv bool, ov ui.Theme) {
 			p.wasDisabled = false
 			p.disPulse.Set(p.disPulse.Peek() + 1)
 		}
-		curOv := p.overrideSig.Peek()
+		curOv := p.palette.Override.Peek()
 		if p.latestHasOv {
 			if curOv == nil || *curOv != p.latestOv {
 				cp := p.latestOv
-				p.overrideSig.Set(&cp)
+				p.palette.Override.Set(&cp)
 			}
 		} else if curOv != nil {
-			p.overrideSig.Set(nil)
+			p.palette.Override.Set(nil)
 		}
 	})
 }
@@ -192,78 +188,6 @@ func (p *hostProbe) Disabled() ui.Reader[bool] {
 			return p.SyncDisabled()
 		},
 	}
-}
-
-// Tokens returns the token reader for this subtree.
-func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
-	return ui.NewMemo(func() *theme.Tokens {
-		base := p.tokensBase.Get()
-		if ov := p.overrideSig.Get(); ov != nil {
-			return theme.TokensPtrFor(ov)
-		}
-		return base
-	})
-}
-
-// framePacer schedules pure paint-time animation frames with a cancelable
-// c.After timer so stopping an animation cancels its timer immediately.
-type framePacer struct {
-	c      *ui.Context
-	target ui.Element
-	alive  bool
-	cancel func()
-	dueAt  time.Time
-}
-
-func newFramePacer(c *ui.Context, target ui.Element) *framePacer {
-	fp := &framePacer{
-		c:      c,
-		target: target,
-		alive:  true,
-	}
-	ui.OnCleanup(func() {
-		fp.alive = false
-		fp.Cancel()
-	})
-	return fp
-}
-
-// Schedule schedules the next paint using the active frame policy.
-func (fp *framePacer) Schedule(pace motion.FramePace, accelerated bool, capDelay time.Duration) {
-	if !fp.alive || !fp.target.Valid() {
-		return
-	}
-	fps := pace.EffectiveFPS(accelerated)
-	if fps <= 0 {
-		fps = motion.FPS60
-	}
-	d := motion.FrameTimerDelay(float64(fps))
-	if capDelay > 0 && capDelay < d {
-		d = capDelay
-	}
-	now := fp.c.Now()
-	targetDue := now.Add(d)
-	if fp.cancel != nil && !fp.dueAt.After(targetDue) {
-		return
-	}
-	fp.Cancel()
-	fp.dueAt = targetDue
-	fp.cancel = fp.c.After(d, func() {
-		fp.cancel = nil
-		fp.dueAt = time.Time{}
-		if fp.alive && fp.target.Valid() {
-			fp.target.Repaint()
-		}
-	})
-}
-
-// Cancel cancels any pending repaint.
-func (fp *framePacer) Cancel() {
-	if fp.cancel != nil {
-		fp.cancel()
-		fp.cancel = nil
-	}
-	fp.dueAt = time.Time{}
 }
 
 func sanitizePositive(v, fallback float32) float32 {

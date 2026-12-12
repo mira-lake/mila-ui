@@ -184,7 +184,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 	}
 
 	probe := attachHostProbe(root, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	inView := root.InView(ui.InViewOptions{})
 	effectiveDisabled := readers.Pair[bool]{
 		Read: func() bool {
@@ -487,7 +487,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 						}
 						return float32(amount / item.Value)
 					},
-					decorate: func(p *ui.Painter, fp *framePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool) {
+					decorate: func(p *ui.Painter, fp *mount.FramePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool) {
 						if !runningMemo.Peek() {
 							fp.Cancel()
 							return

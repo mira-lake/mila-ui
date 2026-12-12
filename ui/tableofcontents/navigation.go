@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -62,28 +63,6 @@ func viewportHeightAttr(h float32) s.Attr {
 		return s.Height(h)
 	}
 	return s.MaxHeight(360)
-}
-
-func paintTokens(p *ui.Painter, tok *theme.Tokens, winActive bool) *theme.Tokens {
-	pt := p.Theme()
-	if pt == nil {
-		return tok
-	}
-	if tok != nil && tok.Native != nil {
-		if pt == tok.Native {
-			return tok
-		}
-		if !winActive &&
-			pt.Dark == tok.Native.Dark &&
-			pt.Background == tok.Native.Background &&
-			pt.Surface == tok.Native.Surface &&
-			pt.Text == tok.Native.Text &&
-			pt.Border == tok.Native.Border &&
-			pt.InactiveAccent == tok.Native.InactiveAccent {
-			return tok
-		}
-	}
-	return theme.TokensPtrFor(pt)
 }
 
 // Navigation draws a compact directory whose labels and continuous lane share
@@ -389,7 +368,7 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 					return
 				}
 				if !lane.disposed {
-					tok := paintTokens(p, tokens.Peek(), winActive.Peek())
+					tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
 					lane.base, lane.accent = tok.Border.Hairline, tok.Selection.Mark
 					if rb, pb := dirRow.LayoutBounds(), dirProbe.LayoutBounds(); rb.W > 0 && pb.W > 0 {
 						lane.rtl = pb.X > rb.X+0.5

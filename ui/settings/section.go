@@ -132,7 +132,7 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 	}
 
 	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	hostDisabled := ui.NewMemo(func() bool {
 		return ownDisabled.Get() || probe.AncestorDisabled().Get()
 	})

@@ -244,243 +244,6 @@ func newTreeSnapshotMemo[V ui.ListValue[TreeSelectNode]](nodes V) (*ui.Memo[tree
 	return m, readRaw
 }
 
-// themeSampleSync coalesces paint-time native ui.Themed(signal) samples into at
-// most one queued post per drain, so reversing sequences (base -> override -> base)
-// never commit a stale override after returning to the base theme.
-type themeSampleSync struct {
-	override   *ui.Signal[*ui.Theme]
-	pending    *ui.Theme
-	hasPending bool
-	postQueued bool
-}
-
-func newThemeSampleSync() themeSampleSync {
-	return themeSampleSync{
-		override: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-	}
-}
-
-func (ts *themeSampleSync) sample(nt *ui.Theme, baseTok *theme.Tokens, post func(func()), alive *bool) {
-	var want *ui.Theme
-	if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-		cp := *nt
-		want = &cp
-	}
-	cur := ts.override.Peek()
-	if ts.hasPending {
-		cur = ts.pending
-	}
-	if paintutil.SameTheme(cur, want) {
-		return
-	}
-	ts.pending = want
-	ts.hasPending = true
-	if !ts.postQueued {
-		ts.postQueued = true
-		post(func() {
-			ts.postQueued = false
-			if alive != nil && !*alive {
-				return
-			}
-			latest := ts.pending
-			ts.hasPending = false
-			if !paintutil.SameTheme(ts.override.Peek(), latest) {
-				ts.override.Set(latest)
-			}
-		})
-	}
-}
-
-// disabledSentinel mounts a non-focusable, zero-size passive box inside host
-// whose :disabled style applies a singular 3D projection. Querying
-// WindowToLocal(0, 0) checks host/ancestor Disabled synchronously after
-// ui.Flush() with zero focus, blur, Space, hover, layout, or frame side effects.
-type disabledSentinel struct {
-	host ui.Element
-	el   ui.Element
-}
-
-func attachDisabledSentinel(host ui.Element) disabledSentinel {
-	if !host.Valid() {
-		return disabledSentinel{}
-	}
-	var el ui.Element
-	func() {
-		defer func() { _ = recover() }()
-		host.Children(func() {
-			el = ui.Box().
-				Style(
-					s.Position(s.Absolute),
-					s.Top(0),
-					s.Left(0),
-					s.Width(0),
-					s.Height(0),
-					s.Disabled(s.Pose(s.Transform{Perspective: 100, RotateY: 90})),
-				).
-				PassThrough(true).
-				IgnoreInput(true).
-				AccessHidden(true).
-				DimDisabled(false)
-		})
-	}()
-	return disabledSentinel{host: host, el: el}
-}
-
-func (ds disabledSentinel) isDisabledSync(probe *disabledProbe) bool {
-	ui.Flush()
-	if ds.el.Valid() {
-		_, _, sentOK := ds.el.WindowToLocal(0, 0)
-		if !sentOK {
-			if !ds.host.Valid() {
-				return true
-			}
-			_, _, hostOK := ds.host.WindowToLocal(0, 0)
-			if hostOK {
-				return true
-			}
-			return probe != nil && probe.Peek()
-		}
-		return false
-	}
-	return probe != nil && probe.Peek()
-}
-
-// disabledProbe tracks inherited or caller-chained native Disabled state and
-// dynamic native ui.Themed(signal) overrides on a host element through one
-// passive child canvas without touching host Draw or DrawOver slots, paired
-// with a zero-focus singular-transform sentinel for zero-frame synchronous
-// disabled checks across overlay layers.
-//
-// Draw only snapshots the painted state and schedules a deduplicated c.Post
-// for reactive signal updates so sibling subtrees are never mutated mid-paint.
-type disabledProbe struct {
-	c             *ui.Context
-	probeBox      ui.Element
-	sentinel      disabledSentinel
-	disabled      bool
-	lastNotified  bool
-	postQueued    bool
-	disabledEdges uint64
-	disSig        *ui.Signal[bool]
-	baseTokens    ui.Reader[*theme.Tokens]
-	themeSync     themeSampleSync
-	alive         bool
-}
-
-func attachDisabledProbe(host, sentinelHost ui.Element, withSignal bool, ownDisabled func() bool, onChange func(bool)) *disabledProbe {
-	c := ui.Current()
-	p := &disabledProbe{
-		c:          c,
-		baseTokens: theme.TokensOf(),
-		themeSync:  newThemeSampleSync(),
-		alive:      true,
-	}
-	if withSignal {
-		p.disSig = ui.NewSignal(false).OwnedWrite()
-	}
-	if sentinelHost.Valid() {
-		p.sentinel = attachDisabledSentinel(sentinelHost)
-	} else if host.Valid() {
-		p.sentinel = attachDisabledSentinel(host)
-	}
-	if !host.Valid() {
-		return p
-	}
-	ui.OnCleanup(func() { p.alive = false })
-	probeBox, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
-	if !ok {
-		return p
-	}
-	p.probeBox = probeBox
-	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
-		if !p.alive {
-			return
-		}
-		p.themeSync.sample(painter.Theme(), p.baseTokens.Peek(), c.Post, &p.alive)
-
-		d := painter.Disabled() && (ownDisabled == nil || !ui.Untrack(ownDisabled))
-		if d && !p.disabled {
-			p.disabledEdges++
-		}
-		if d != p.disabled {
-			p.disabled = d
-			if !p.postQueued {
-				p.postQueued = true
-				c.Post(func() {
-					p.postQueued = false
-					if !p.alive {
-						return
-					}
-					latest := p.disabled
-					if p.disSig != nil && p.disSig.Peek() != latest {
-						p.disSig.Set(latest)
-					}
-					if latest != p.lastNotified {
-						p.lastNotified = latest
-						if onChange != nil {
-							onChange(latest)
-						}
-					}
-				})
-			}
-		}
-	})
-	return p
-}
-
-// Tokens returns the token reader for this subtree.
-func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
-	if p == nil || p.baseTokens == nil {
-		return theme.TokensOf()
-	}
-	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.themeSync.override}
-}
-
-// Get reads the disabled state and tracks dependencies.
-func (p *disabledProbe) Get() bool {
-	if p == nil {
-		return false
-	}
-	if p.disSig != nil {
-		_ = p.disSig.Get()
-	}
-	if p.disabled && p.sentinel.el.Valid() {
-		if _, _, ok := p.sentinel.el.WindowToLocal(0, 0); ok {
-			return false
-		}
-	}
-	return p.disabled
-}
-
-// Peek reads the disabled state without subscribing.
-func (p *disabledProbe) Peek() bool {
-	if p == nil {
-		return false
-	}
-	if p.disabled && p.sentinel.el.Valid() {
-		if _, _, ok := p.sentinel.el.WindowToLocal(0, 0); ok {
-			return false
-		}
-	}
-	return p.disabled
-}
-
-// DisabledEdges returns the generation used to invalidate presses across disabled changes.
-func (p *disabledProbe) DisabledEdges() uint64 {
-	if p == nil {
-		return 0
-	}
-	return p.disabledEdges
-}
-
-// IsDisabledSync checks effective availability at the time of the event.
-func (p *disabledProbe) IsDisabledSync() bool {
-	if p == nil {
-		return false
-	}
-	return p.sentinel.isDisabledSync(p)
-}
-
 // pressReleaseGuard defends an internal component-owned action button or option
 // row against same-turn ancestor Disabled(true) between press and release,
 // same-release outer-observer disabling, transient ancestor disable/re-enable
@@ -490,7 +253,7 @@ func (p *disabledProbe) IsDisabledSync() bool {
 type pressReleaseGuard struct {
 	c            *ui.Context
 	btn          ui.Element
-	probe        *disabledProbe
+	probe        *paintutil.ControlProbe
 	alive        bool
 	primaryDown  bool
 	pressed      bool
@@ -504,11 +267,11 @@ type pressReleaseGuard struct {
 	isDisabled   func() bool
 }
 
-func attachPressReleaseGuard(btn ui.Element, probe *disabledProbe, isDisabled func() bool) *pressReleaseGuard {
+func attachPressReleaseGuard(btn ui.Element, probe *paintutil.ControlProbe, isDisabled func() bool) *pressReleaseGuard {
 	return attachOptionPressGuard(btn, probe, isDisabled, nil)
 }
 
-func attachOptionPressGuard(btn ui.Element, probe *disabledProbe, isDisabled func() bool, onPressVisual func(bool)) *pressReleaseGuard {
+func attachOptionPressGuard(btn ui.Element, probe *paintutil.ControlProbe, isDisabled func() bool, onPressVisual func(bool)) *pressReleaseGuard {
 	c := ui.Current()
 	g := &pressReleaseGuard{
 		c:          c,
@@ -628,7 +391,7 @@ func attachOptionPressGuard(btn ui.Element, probe *disabledProbe, isDisabled fun
 
 // attachPressReleaseGuardNoPointer defends a clickable composed control without
 // overwriting its internal OnPointer handler.
-func attachPressReleaseGuardNoPointer(btn ui.Element, probe *disabledProbe, isDisabled func() bool) *pressReleaseGuard {
+func attachPressReleaseGuardNoPointer(btn ui.Element, probe *paintutil.ControlProbe, isDisabled func() bool) *pressReleaseGuard {
 	c := ui.Current()
 	g := &pressReleaseGuard{
 		c:          c,

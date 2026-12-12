@@ -136,7 +136,7 @@ func (s *actionSession) mountButton(popup *actionPopup, show ui.Reader[bool], dy
 		ReduceMotionFunc: popup.reduced.Get,
 	})
 	bindLabelOpt(trigger, popup.label, popup.dynamicLabel)
-	styleBlackMenuTrigger(trigger, probe.Tokens(), func() button.Variant { return button.Quiet }, a.open, a.unavailable)
+	styleBlackMenuTrigger(trigger, probe.palette, func() button.Variant { return button.Quiet }, a.open, a.unavailable)
 	trigger.Children(func() { ui.Text("⋯") })
 
 	a.showPopup(func() {

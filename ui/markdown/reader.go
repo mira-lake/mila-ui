@@ -167,7 +167,7 @@ func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOp
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	sentinel := paintutil.DisabledProbe(root)
 	probe := attachHostProbe(c, root)
-	parentTokens := probe.tokens(c)
+	parentTokens := probe.palette.WithPreferences(c)
 	dirReader := mount.WatchDirection(c, root)
 	inView := root.InView(ui.InViewOptions{})
 
@@ -1095,7 +1095,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 							}
 							if find.active() && len(st.find.overlayEntries) > 0 {
 								ptok := presMemo.Peek().tok
-								tok := paintTokens(p, &ptok, winActive.Peek())
+								tok := paintutil.WindowTokens(p, &ptok, winActive.Peek())
 								st.find.paintOverlayBlocks(
 									p, rect, findCurrentSig.Peek(), findColorsFor(tok),
 									st.Native.Theme, d.dirReader.Peek() == ui.RightToLeft, wrapSig.Peek(),
@@ -1177,7 +1177,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 						return
 					}
 					ptok := presMemo.Peek().tok
-					tok := paintTokens(p, &ptok, winActive.Peek())
+					tok := paintutil.WindowTokens(p, &ptok, winActive.Peek())
 					col := tok.Text.Primary
 					if d.effectiveDisabled.Peek() || p.Disabled() {
 						col = tok.Disabled.Icon

@@ -3,11 +3,9 @@ package toolbar
 import (
 	"slices"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 )
 
 func peekBoolReader(r ui.Reader[bool]) bool {
@@ -96,24 +94,6 @@ func groupsSource[V ui.ListValue[Group]](v V) (read func() versionedGroups, dyna
 	}
 }
 
-func measureText(c *ui.Context, mt *textmeasure.Table, text, font string, size float32, weight s.Weight, features string) float32 {
-	if text == "" {
-		return 0
-	}
-	key := textmeasure.Key{
-		Text:     text,
-		Font:     font,
-		Size:     size,
-		Weight:   weight,
-		Features: features,
-	}
-	if mt != nil {
-		return mt.MeasureIn(c, key)
-	}
-	var single textmeasure.Single
-	return single.MeasureIn(c, key)
-}
-
 type sideClampState struct {
 	dxSig     *ui.Signal[float32]
 	alive     bool
@@ -185,51 +165,6 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 			})
 	})
 	return st.dxSig
-}
-
-func sideClampShift(vw, margin, gap, w float32, anchor ui.Rect, side ui.Side) float32 {
-	if (side != ui.SideRight && side != ui.SideLeft) || vw <= 0 || w <= 0 || anchor.W <= 0 {
-		return 0
-	}
-	if margin <= 0 {
-		margin = 12
-	}
-	right := vw - margin - (anchor.X + anchor.W + gap)
-	left := anchor.X - gap - margin
-	if side == ui.SideRight && w > right && left > right {
-		side = ui.SideLeft
-	} else if side == ui.SideLeft && w > left && right > left {
-		side = ui.SideRight
-	}
-	x := anchor.X + anchor.W + gap
-	if side == ui.SideLeft {
-		x = anchor.X - gap - w
-	}
-	effMargin := margin
-	if 2*effMargin+w > vw {
-		effMargin = max(float32(0), (vw-w)/2)
-	}
-	var dx float32
-	if x+w > vw-effMargin {
-		dx = (vw - effMargin) - (x + w)
-	}
-	if x+dx < effMargin {
-		dx = effMargin - x
-	}
-	return dx
-}
-
-func keepFocusWhileDisabled(dis ui.Reader[bool]) {
-	if readers.IsNil(dis) {
-		return
-	}
-	ui.Box().
-		Style(paintutil.CanvasStyle).
-		PassThrough(func() bool { return !dis.Get() }).
-		OnClick(func() {}).
-		KeepFocus().
-		AccessHidden(true).
-		DimDisabled(false)
 }
 
 func equalStringSlices(a, b []string) bool {

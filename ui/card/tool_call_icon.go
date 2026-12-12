@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -31,7 +32,7 @@ func mountToolCallIcon(
 		s.NoShrink(true),
 	).IgnoreInput(splitLayer).AccessHidden(true)
 
-	fp := newFramePacer(env.c, canvas)
+	fp := mount.NewFramePacer(env.c, canvas)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 

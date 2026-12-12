@@ -171,14 +171,15 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		root.AccessDisabled(true)
 	}
 
-	probe := attachHostProbe(root, nil)
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.AttachLeaf(root)
 	tokens := probe.Tokens()
 	dirReader := mount.WatchDirection(c, root)
 	inView := root.InView(ui.InViewOptions{})
 
 	ownDisReader := ui.NewMemo(readOwnDisabled)
 	syncDisabled := func() bool {
-		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled()
+		return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync()
 	}
 	syncUnavailable := func() bool {
 		return syncDisabled() || winHidden.Peek()

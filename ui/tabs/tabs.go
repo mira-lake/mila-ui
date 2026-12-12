@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -197,7 +198,7 @@ type tabsState struct {
 	trailingEl      ui.Element
 	searchTriggerEl ui.Element
 
-	probe       *disabledProbe
+	probe       *paintutil.ControlProbe
 	tokens      ui.Reader[*theme.Tokens]
 	dirReader   ui.Reader[ui.Direction]
 	reduced     ui.Reader[bool]
@@ -701,18 +702,6 @@ func (st *tabsState) mount() ui.Element {
 		}),
 	)
 
-	st.probe = attachDisabledProbe(root, ui.Element{}, nil, func(dis bool) bool {
-		return dis && (st.search.openSig.Peek() || st.drag.hasActiveWork())
-	}, func(dis bool) {
-		if !st.alive {
-			return
-		}
-		if dis {
-			st.search.reset()
-			st.drag.handleCutoff(st)
-		}
-	})
-
 	var body ui.Element
 	root.Children(func() {
 		body = ui.Column().Style(
@@ -735,7 +724,14 @@ func (st *tabsState) mount() ui.Element {
 			body.Disabled(true)
 		}
 	})
-	st.probe.attachSentinel(body)
+	st.probe = paintutil.ObserveControl(root, body, false, nil)
+	st.probe.IsOpen = func() bool {
+		return st.alive && (st.search.openSig.Peek() || st.drag.hasActiveWork())
+	}
+	st.probe.Close = func() {
+		st.search.reset()
+		st.drag.handleCutoff(st)
+	}
 	st.tokens = st.probe.Tokens()
 	st.dirReader = mount.WatchDirection(st.c, body)
 

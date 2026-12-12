@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -289,7 +290,7 @@ func mountTreeSelect(
 		return ""
 	}
 
-	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *disabledProbe, tokens ui.Reader[*theme.Tokens]) {
+	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *paintutil.ControlProbe, tokens ui.Reader[*theme.Tokens]) {
 		dirReader := mount.WatchDirection(c, frame)
 		disReader := readers.Pair[bool]{
 			Read:   func() bool { return !writable || ro.readDisabled() || probe.Get() },
@@ -1033,7 +1034,7 @@ func mountSingleTreeRow(
 	readRaw func() []TreeSelectNode,
 	single *ui.Signal[string],
 	tokens ui.Reader[*theme.Tokens],
-	probe *disabledProbe,
+	probe *paintutil.ControlProbe,
 	dirReader ui.Reader[ui.Direction],
 	rowEls map[string]ui.Element,
 	activeIDSig *ui.Signal[string],

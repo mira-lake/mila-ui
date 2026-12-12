@@ -382,18 +382,6 @@ func evictFocusBeforeSwap(wrapper ui.Element) {
 	}
 }
 
-// checkFocusedEnabled flushes pending reactive state and confirms that focused
-// still holds native focus (which native Disabled(true) on any ancestor
-// synchronously evicts, even on ReadOnly editors) and the painted disabled
-// snapshot is clear. It never moves or steals focus.
-func checkFocusedEnabled(focused ui.Element, probe *disabledProbe) bool {
-	ui.Flush()
-	if probe != nil && probe.Peek() {
-		return false
-	}
-	return focused.Valid() && ui.Untrack(focused.Focused)
-}
-
 // Each publication of the selector or its current text gets a distinct
 // snapshot, even when the final signal and text are unchanged. Only the
 // signal determines whether to reset the editor's selection and focus.

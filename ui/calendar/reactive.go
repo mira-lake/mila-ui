@@ -7,21 +7,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func nativeThemeSpace(tok *theme.Tokens, n float32) float32 {
-	if tok != nil && tok.Native != nil {
-		return tok.Native.Space(n)
-	}
-	return n * 4
-}
-
-func blurElement(el ui.Element) {
-	if !el.Valid() || !ui.Untrack(el.FocusWithin) {
-		return
-	}
-	el.IgnoreInput(true)
-	el.IgnoreInput(false)
-}
-
 type disabledProbe struct {
 	sampledDisabled   bool
 	publishedDisabled bool
@@ -167,97 +152,6 @@ func (p *disabledProbe) Peek() bool {
 		return false
 	}
 	return p.sampledDisabled
-}
-
-// bindGuardedClick attaches a synchronous zero-frame ancestor-disabled release
-// guard to an internal (non-root) clickable element without mutating el.Disabled
-// or leaving cross-event click-swallowing latches on off-element releases.
-func bindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
-	if !el.Valid() || onClick == nil {
-		return
-	}
-	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	var (
-		pressLive      bool
-		pressRevoked   bool
-		releaseEnabled bool
-		blockClick     bool
-	)
-
-	el.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerUp:
-			if ev.Button == 0 && !ev.Canceled {
-				releaseEnabled = true
-			}
-		case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown:
-			blockClick = false
-		}
-	})
-
-	el.OnPress(func(down bool) {
-		if down {
-			pressLive = true
-			pressRevoked = false
-			blockClick = false
-			return
-		}
-		if pressLive && !releaseEnabled {
-			pressRevoked = true
-		}
-		pressLive = false
-	})
-
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				pressLive = true
-				pressRevoked = false
-				releaseEnabled = false
-				blockClick = false
-			}
-		case ui.PointerCancel:
-			pressLive = false
-			pressRevoked = false
-			releaseEnabled = false
-			blockClick = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			blocked := pressRevoked || !releaseEnabled
-			pressLive = false
-			pressRevoked = false
-			releaseEnabled = false
-			r := el.LayoutBounds()
-			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
-			if blocked && inBox {
-				blockClick = true
-				c.Post(func() {
-					if alive {
-						blockClick = false
-					}
-				})
-			} else {
-				blockClick = false
-			}
-		}
-	})
-
-	el.OnClick(func() {
-		if blockClick {
-			blockClick = false
-			return
-		}
-		if allow != nil && !allow() {
-			return
-		}
-		onClick()
-	})
 }
 
 // bindAnchorReleaseGuard detects synchronous ancestor disable on a returned

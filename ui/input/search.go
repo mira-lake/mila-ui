@@ -127,7 +127,7 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 		}
 		ed := ctxRef.editorRef()
 		if fromKey {
-			if ed == nil || !checkFocusedEnabled(ed.Element, ctxRef.probe) {
+			if ed == nil || !mount.FocusedEnabled(ed.Element, ctxRef.probe) {
 				return
 			}
 		} else {

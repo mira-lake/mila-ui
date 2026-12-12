@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -156,7 +157,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 	// Keep the publicly returned root free of internal Disabled bindings so a
 	// caller chaining root.Disabled(true) is never cleared when internal
 	// DisabledFunc toggles back to false.
-	probe := attachDisabledProbe(root, true, nil, nil)
+	probe := paintutil.ObserveHost(root)
 	tokens := probe.Tokens()
 	root.Style(s.Dynamic(func() s.Attr {
 		return s.Background(tokens.Get().Surface.Canvas)
@@ -166,7 +167,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 		return readTreeDisabled() || probe.Get()
 	}
 	isDisabledNow := func() bool {
-		return ui.Untrack(readTreeDisabled) || probe.DisabledNow()
+		return ui.Untrack(readTreeDisabled) || probe.IsDisabledSync()
 	}
 
 	var returnFocus ui.Element
@@ -376,7 +377,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 							Icon:  icons.ListChecks(),
 							Style: batchStyle,
 						})
-						batchBlocked := attachSelfReleaseGuard(batchBtn, probe)
+						batchBlocked := mount.GuardSelfRelease(batchBtn, probe)
 						batchBtn.OnClick(func() {
 							if batchBlocked() || isDisabledNow() {
 								return
@@ -541,7 +542,7 @@ func renderCollectionEmpty(
 	initReduce bool,
 	reduceDyn bool,
 	readReduce func() bool,
-	probe *disabledProbe,
+	probe *paintutil.HostProbe,
 ) {
 	readTitle, titleDyn, initTitle := readers.InitialString(o.EmptyTitle, o.EmptyTitleFunc)
 	readDetail, detailDyn, initDetail := readers.InitialString(o.EmptyDetail, o.EmptyDetailFunc)
@@ -602,7 +603,7 @@ func renderCollectionEmpty(
 
 		if o.OnEmptyAction != nil {
 			mountAction := func(btn ui.Element) {
-				blocked := attachSelfReleaseGuard(btn, probe)
+				blocked := mount.GuardSelfRelease(btn, probe)
 				btn.OnClick(func() {
 					if blocked() || isDisabledNow() {
 						return

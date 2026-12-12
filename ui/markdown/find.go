@@ -637,7 +637,7 @@ func (f *readerFind) registerBlock(
 			if len(blockMatches) == 0 {
 				return
 			}
-			tok := paintTokens(p, getTokens(), getWinActive())
+			tok := paintutil.WindowTokens(p, getTokens(), getWinActive())
 			colors := findColorsFor(tok)
 			curTh := getTheme()
 			rtl := getRTL()

@@ -96,13 +96,6 @@ func bindLabel(el ui.Element, static string, fn func() string) {
 	}
 }
 
-func nativeThemeSpace(tok *theme.Tokens, n float32) float32 {
-	if tok != nil && tok.Native != nil {
-		return tok.Native.Space(n)
-	}
-	return n * 4
-}
-
 // paintStateProbe observes effective ancestor/caller disabled state and dynamic
 // ui.Themed(signal) subtree themes from passive child nodes without writing
 // signals synchronously inside Draw or clobbering caller Draw handlers.

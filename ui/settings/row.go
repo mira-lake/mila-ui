@@ -240,7 +240,7 @@ func renderRow(readSurface func() SectionSurface, nested bool, o RowOptions, con
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
 	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	dirMemo := probe.Direction()
 	hostDisabled := ui.NewMemo(func() bool {
 		return ownDisabled.Get() || probe.AncestorDisabled().Get()
@@ -385,7 +385,7 @@ func renderStackedRowWithResetOwner(readSurface func() SectionSurface, nested bo
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
 	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	dirMemo := probe.Direction()
 	hostDisabled := ui.NewMemo(func() bool {
 		return ownDisabled.Get() || probe.AncestorDisabled().Get()

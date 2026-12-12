@@ -67,7 +67,7 @@ func CapacityReading(o CapacityReadingOptions) ui.Element {
 	}
 
 	probe := attachHostProbe(root, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	effectiveDisabled := readers.Pair[bool]{
 		Read:   func() bool { return readOwnDisabled() || probe.Disabled().Get() },
 		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },

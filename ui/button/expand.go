@@ -3,6 +3,7 @@ package button
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -99,7 +100,7 @@ func mountExpandingButton(
 	extraMemo := ui.NewMemo(func() [2]float32 {
 		tok := tokens.Get()
 		textW := min(readReserveWidth(), 200)
-		extra := textW + nativeThemeSpace(tok, 3)
+		extra := textW + paintutil.NativeSpace(tok, 3)
 		return [2]float32{textW, extra}
 	})
 

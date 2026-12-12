@@ -293,7 +293,8 @@ func (p *toolCallHeaderParams) headerEnv(box ui.Element, split bool) toolCallAct
 	} else if p.o.Disabled {
 		box.AccessDisabled(true)
 	}
-	probe := attachHostProbe(box, nil)
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.AttachLeaf(box)
 	if !split && (p.disOptDyn || p.o.Disabled) {
 		// The returned row must accept Focus and an independent Disabled binding.
 		// A disclosure combines both reasons for ignoring input in bindDisclosure.
@@ -305,7 +306,7 @@ func (p *toolCallHeaderParams) headerEnv(box ui.Element, split bool) toolCallAct
 			}
 		}
 		box.Style(s.Opacity(func() float32 {
-			if disabled() && !probe.SyncDisabled() {
+			if disabled() && !probe.IsDisabledSync() {
 				return 0.45
 			}
 			return 1
@@ -316,7 +317,7 @@ func (p *toolCallHeaderParams) headerEnv(box ui.Element, split bool) toolCallAct
 		tokens:          probe.Tokens(),
 		reduced:         p.standaloneReduce,
 		ownDisabled:     ui.NewMemo(disabled),
-		syncDisabled:    func() bool { return ui.Untrack(disabled) || probe.SyncDisabled() },
+		syncDisabled:    func() bool { return ui.Untrack(disabled) || probe.IsDisabledSync() },
 		inView:          box.InView(ui.InViewOptions{}),
 		winHidden:       c.WindowHidden(),
 		winActive:       c.WindowActive(),

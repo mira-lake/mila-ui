@@ -293,12 +293,12 @@ func buildSwitchCore(
 			ro := !readers.Writable(ui.Untrack(readSource))
 			e.TabStop(!busy && !ro)
 			if busy {
-				blurElement(e)
+				mount.Blur(e)
 			}
 		})
 		e.OnFocus(func(in bool) {
 			if in && ui.Untrack(readBusy) {
-				blurElement(e)
+				mount.Blur(e)
 			}
 		})
 		e.OnKey(func(ev ui.KeyEvent) bool {

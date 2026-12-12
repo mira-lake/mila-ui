@@ -311,3 +311,11 @@ func finiteWidthOrDefault(width float32) float32 {
 	}
 	return 0
 }
+
+// CloneLayout isolates both mutable collections in a saved table layout.
+func CloneLayout(l ui.TableLayout) ui.TableLayout {
+	return ui.TableLayout{
+		Widths: maps.Clone(l.Widths),
+		Order:  slices.Clone(l.Order),
+	}
+}

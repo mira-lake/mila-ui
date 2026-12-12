@@ -30,6 +30,8 @@ func settingsAction(label func() string, disabled func() bool, content func()) u
 
 // Raw subtree theme changes reach the host and button through independent
 // posts. Restore the inset after both have applied the new theme.
+// Keep the palette memoized at the call sites so theme changes settle
+// before focus-ring subscribers refresh.
 func bindActionRing(el ui.Element, probe *hostProbe, tokens ui.Reader[*theme.Tokens], offset func(*theme.Tokens) float32) {
 	apply := func() {
 		if el.Valid() {
@@ -37,11 +39,11 @@ func bindActionRing(el ui.Element, probe *hostProbe, tokens ui.Reader[*theme.Tok
 			tok.ConfigureFocusRing(el, false).FocusRingOffset(offset(tok))
 		}
 	}
-	previous := probe.overrideSig.Peek()
+	previous := probe.palette.Override.Peek()
 	pending := false
 	ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
 		apply()
-		current := probe.overrideSig.Peek()
+		current := probe.palette.Override.Peek()
 		if current == previous {
 			return
 		}
@@ -88,7 +90,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0))
 	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.Tokens()
+	tokens := ui.NewMemo(probe.palette.Get)
 	dirMemo := probe.Direction()
 	hostDisabled := ui.NewMemo(func() bool {
 		return ownDisabled.Get() || probe.AncestorDisabled().Get()

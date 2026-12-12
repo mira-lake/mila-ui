@@ -75,7 +75,7 @@ func ContextPercent[V ContextSnapshotSource](v V) ui.Element {
 		s.FontWeight(s.Medium),
 	)
 	probe := attachHostProbe(root, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	inView := root.InView(ui.InViewOptions{})
 
 	reading := newPercentReading(c, readSnap)

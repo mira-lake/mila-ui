@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -221,7 +222,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 						pressSess = reelBtnSession{}
 					}
 				})
-				bindGuardedClick(chip, nil, func() {
+				mount.BindGuardedClick(chip, nil, func() {
 					ps := pressSess
 					pressSess = reelBtnSession{}
 					sn := ctrl.snapMemo.Peek()
@@ -294,7 +295,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 						cancelPressGen, cancelPressSt, cancelPressVal = 0, nil, nil
 					}
 				})
-				bindGuardedClick(cancelBtn, nil, func() {
+				mount.BindGuardedClick(cancelBtn, nil, func() {
 					pg, ps, pv := cancelPressGen, cancelPressSt, cancelPressVal
 					cancelPressGen, cancelPressSt, cancelPressVal = 0, nil, nil
 					ctrl.resetSession(pg, ps, pv)
@@ -337,7 +338,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					confirmPressGen, confirmPressSt, confirmPressVal = 0, nil, nil
 				}
 			})
-			bindGuardedClick(confirmBtn, nil, func() {
+			mount.BindGuardedClick(confirmBtn, nil, func() {
 				pg, ps, pv := confirmPressGen, confirmPressSt, confirmPressVal
 				confirmPressGen, confirmPressSt, confirmPressVal = 0, nil, nil
 				if sn := ctrl.snapMemo.Peek(); sn != nil && sn.state != nil {

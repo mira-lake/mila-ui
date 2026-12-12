@@ -43,3 +43,39 @@ func TestHostProbeInheritedState(t *testing.T) {
 		t.Fatalf("open %v, edges %d, changes %v", open, probe.DisabledEdges(), changes)
 	}
 }
+
+func TestControlProbeSeparatesHostAndChild(t *testing.T) {
+	ui.TakeTurn(t)
+	outer, inner := ui.NewSignal(false), ui.NewSignal(false)
+	var probe *paintutil.ControlProbe
+	tt := ui.NewTester(func() {
+		host := ui.Column().Disabled(outer)
+		host.Children(func() {
+			child := ui.Box().Style(s.Size(40)).Disabled(inner)
+			probe = paintutil.ObserveControl(host, child, true, nil)
+		})
+	}, 80, 80)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+
+	inner.Set(true)
+	if !probe.IsDisabledSync() {
+		t.Fatal("missed the child becoming disabled before paint")
+	}
+	tt.Frame()
+	if probe.Peek() || ui.Untrack(probe.Get) {
+		t.Fatal("own disabled state leaked into the host binding")
+	}
+
+	inner.Set(false)
+	outer.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if !probe.Peek() || !ui.Untrack(probe.Get) || probe.DisabledEdges() != 1 {
+		t.Fatal("missing inherited disabled state")
+	}
+	outer.Set(false)
+	if probe.IsDisabledSync() || probe.Peek() {
+		t.Fatal("kept a stale disabled sample after re-enabling")
+	}
+}

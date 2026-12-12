@@ -17,7 +17,7 @@ var disclosureSpring = ui.Animation{Spring: ui.SpringOptions{
 	Precision: 0.8,
 }}
 
-func mountSelectDisclosure(ro *resolvedSelectOpts, open ui.Reader[bool], writable bool, tokens ui.Reader[*theme.Tokens], probe *disabledProbe, toggle func()) {
+func mountSelectDisclosure(ro *resolvedSelectOpts, open ui.Reader[bool], writable bool, tokens ui.Reader[*theme.Tokens], probe *paintutil.ControlProbe, toggle func()) {
 	c := ui.Current()
 	disabled := func() bool { return !writable || ro.readDisabled() }
 	selectAction(

@@ -67,13 +67,18 @@ func (p *HostProbe) Attach(host ui.Element) { p.attach(host, true) }
 func (p *HostProbe) AttachLeaf(host ui.Element) { p.attach(host, false) }
 
 func (p *HostProbe) attach(host ui.Element, passThrough bool) {
-	box, ok := canvas(host, ProbeStyle, passThrough)
-	if !ok {
-		return
+	if p.attachPaint(host, passThrough) {
+		p.probe, _ = canvas(p.box, disabledStyle, passThrough)
 	}
-	p.box = box
-	p.probe, _ = canvas(box, disabledStyle, passThrough)
-	box.Draw(p.draw)
+}
+
+func (p *HostProbe) attachPaint(host ui.Element, passThrough bool) bool {
+	box, ok := canvas(host, ProbeStyle, passThrough)
+	if ok {
+		p.box = box
+		box.Draw(p.draw)
+	}
+	return ok
 }
 
 func (p *HostProbe) draw(painter *ui.Painter, _ ui.Rect) {
@@ -89,14 +94,15 @@ func (p *HostProbe) draw(painter *ui.Painter, _ ui.Rect) {
 	if native == nil {
 		native = painter.Theme()
 	}
-	p.sampleTheme(native)
+	p.sampleTheme(native, p.c.Post)
 	disabled := p.inherited(painter.Disabled())
 	if disabled && !p.disabled {
 		p.edges++
 	}
 	changed := disabled != p.disabled
 	p.disabled = disabled
-	if !p.queued && (changed || disabled && p.IsOpen != nil && p.IsOpen()) {
+	notify := changed && (p.signal != nil || p.onChange != nil)
+	if !p.queued && (notify || disabled && p.IsOpen != nil && p.IsOpen()) {
 		p.queued = true
 		p.c.Post(p.publish)
 	}
@@ -129,7 +135,7 @@ func (p *HostProbe) publish() {
 	}
 }
 
-func (p *HostProbe) sampleTheme(native *ui.Theme) {
+func (p *HostProbe) sampleTheme(native *ui.Theme, post func(func())) {
 	if base := p.base.Peek(); MatchesNativeTheme(native, base) {
 		native = nil
 	}
@@ -148,7 +154,7 @@ func (p *HostProbe) sampleTheme(native *ui.Theme) {
 	p.pendingTheme = native
 	if !p.themeQueued {
 		p.themeQueued = true
-		p.c.Post(p.publishTheme)
+		post(p.publishTheme)
 	}
 }
 

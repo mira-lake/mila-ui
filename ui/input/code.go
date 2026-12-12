@@ -539,7 +539,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 					// text in this slot without stealing focus back.
 					stillFocused := cellIn.Valid() && ui.Untrack(cellIn.Element.Focused)
 					if stillFocused {
-						if !checkFocusedEnabled(cellIn.Element, probe) {
+						if !mount.FocusedEnabled(cellIn.Element, probe) {
 							return
 						}
 					} else {
@@ -626,7 +626,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
 						return true
 					}
-					if !checkFocusedEnabled(cellIn.Element, probe) {
+					if !mount.FocusedEnabled(cellIn.Element, probe) {
 						return true
 					}
 					coreOpts := inputcore.CodeOptions{
@@ -654,7 +654,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 						}
 						return false
 					}
-					if !checkFocusedEnabled(cellIn.Element, probe) {
+					if !mount.FocusedEnabled(cellIn.Element, probe) {
 						return false
 					}
 					if i >= st.peekLen() {

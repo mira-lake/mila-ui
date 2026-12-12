@@ -169,7 +169,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 		}
 
 		curInset := func() float32 {
-			return nativeThemeSpace(probe.PeekTokens(), 2.5)
+			return paintutil.NativeSpace(probe.PeekTokens(), 2.5)
 		}
 
 		retireDrag := func() {
@@ -203,9 +203,9 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 				tok := probe.Tokens()
 				lo, hi, st := readMin(), readMax(), readStep()
 				ticks := slidercore.TickCount(lo, hi, st)
-				height := nativeThemeSpace(tok, 5)
+				height := paintutil.NativeSpace(tok, 5)
 				if ticks > 0 {
-					height = nativeThemeSpace(tok, 7)
+					height = paintutil.NativeSpace(tok, 7)
 				}
 				return s.Height(height)
 			}),
@@ -475,7 +475,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			rotated := pendingRotated
 			pendingRotated = false
 
-			inset := nativeThemeSpace(vs.tok, 2.5)
+			inset := paintutil.NativeSpace(vs.tok, 2.5)
 			cyOffset := inset
 			visFrac := slidercore.VisualFraction(vs.val, vs.minVal, vs.maxVal, vs.rtl)
 			localX := slidercore.ThumbCenterX(0, vs.size.Width, inset, visFrac)
@@ -558,7 +558,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			val := ui.Untrack(readValSig).Peek()
 			rtl := rtlReader.Peek()
 			ticks := slidercore.TickCount(lo, hi, st)
-			inset := nativeThemeSpace(tok, 2.5)
+			inset := paintutil.NativeSpace(tok, 2.5)
 			cy := r.Y + inset
 
 			drawHover, drawActive := hoverAnim.Peek(), activeAnim.Peek()
@@ -672,7 +672,7 @@ func sliderMarks(
 		s.Width(s.Fill),
 		s.Height(20),
 		s.Dynamic(func() s.Attr {
-			return s.PaddingX(nativeThemeSpace(tokens.Get(), 2.5))
+			return s.PaddingX(paintutil.NativeSpace(tokens.Get(), 2.5))
 		}),
 	).Children(func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(20)).Children(func() {

@@ -179,7 +179,7 @@ func Panel[V DataSource](state *State, data V, o Options) ui.Element {
 	env := &panelEnv{
 		c:                 c,
 		probe:             probe,
-		tokens:            probe.Tokens(),
+		tokens:            probe.palette,
 		o:                 o,
 		data:              dataMemo,
 		meta:              metaMemo,

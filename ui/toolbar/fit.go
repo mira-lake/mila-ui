@@ -120,7 +120,7 @@ func measureSmallBadgeWidth(c *ui.Context, mt *textmeasure.Table, tok *theme.Tok
 		if bo.Text == "" && (bo.Count > 0 || (bo.Count == 0 && bo.ShowZero)) {
 			features = "tnum"
 		}
-		measured = measureText(c, mt, text, nativeFont(tok), fontSize, s.Semibold, features)
+		measured = textmeasure.WidthIn(c, mt, text, nativeFont(tok), fontSize, s.Semibold, features)
 	}
 	return toolbarcore.SmallBadgeWidth(toolbarcore.SmallBadgeMetrics{
 		Visible:       visible,
@@ -144,7 +144,7 @@ func measureInlineItemWidth(c *ui.Context, mt *textmeasure.Table, tok *theme.Tok
 
 	var labelW, fallbackW, trailingW float32
 	if (item.ShowLabel || item.Icon == nil) && item.Label != "" {
-		labelW = measureText(c, mt, item.Label, nativeFont(tok), fontSize, s.Medium, "")
+		labelW = textmeasure.WidthIn(c, mt, item.Label, nativeFont(tok), fontSize, s.Medium, "")
 	}
 	if fallbackBadge != nil {
 		fallbackW = measureSmallBadgeWidth(c, mt, tok, *fallbackBadge)

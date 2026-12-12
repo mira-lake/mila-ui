@@ -682,7 +682,7 @@ func buildCalendarHeader(
 			styleCalendarHeaderText(heading, tokens, func() s.Attr {
 				return s.Of(s.Shrink(1), s.MinWidth(0), s.Justify(s.Start), s.Padding(0))
 			})
-			bindGuardedClick(heading, nil, func() {
+			mount.BindGuardedClick(heading, nil, func() {
 				sn := calMemo.Peek()
 				if sn == nil || sn.state == nil || sn.disabled {
 					return
@@ -738,7 +738,7 @@ func buildCalendarArrow(c *ui.Context, calMemo ui.Reader[*calendarViewSnap], bac
 			},
 		},
 	)
-	bindGuardedClick(arrowBtn, nil, func() {
+	mount.BindGuardedClick(arrowBtn, nil, func() {
 		sn := calMemo.Peek()
 		if sn == nil || sn.state == nil || sn.disabled {
 			return
@@ -831,7 +831,7 @@ func buildCalendarCurrentAction(
 			s.TextColor(tok.Text.Muted),
 		)
 	})
-	bindGuardedClick(action, nil, func() {
+	mount.BindGuardedClick(action, nil, func() {
 		sn := calMemo.Peek()
 		sp := specMemo.Peek()
 		if sn == nil || sn.state == nil || sp.disabled {

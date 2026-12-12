@@ -139,11 +139,10 @@ var motionOwners = map[string]int{
 	// These pacers use a cancellable deadline at positive rates. Only
 	// display-paced draws may directly request the next paint.
 	"internal/uishared/paintutil/repaint.go (*RepaintTimer).Request AnimationFrame at zero delay": 1,
-	"ui/card/reactive.go (*framePacer).Request AnimationFrame":                                    1,
+	"internal/uishared/mount/frame.go (*FramePacer).Request AnimationFrame":                       1,
 	"ui/chart/motion.go (*plotMotion).next RepaintNext":                                           1,
 	"ui/checklist/todo.go TodoRail AnimationFrame":                                                1,
 	"ui/heatmap/heatmap.go (*heatmapController).scheduleWaveFrame AnimationFrame":                 1,
-	"ui/meter/reactive.go (*framePacer).Request AnimationFrame":                                   1,
 	"ui/progressring/ring.go Ring AnimationFrame":                                                 1,
 	"ui/quotapool/motion.go (*paintClock).request AnimationFrame":                                 1,
 	"ui/recorder/reactive.go (*paintPacer).request AnimationFrame":                                1,

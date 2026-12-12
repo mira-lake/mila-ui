@@ -19,13 +19,6 @@ func mixResolved(t *ui.Theme, a, b s.Color, f float32) s.Color {
 	return paintutil.Color(t, a).Mix(paintutil.Color(t, b), f)
 }
 
-func nativeThemeSpace(tok *theme.Tokens, n float32) float32 {
-	if tok != nil && tok.Native != nil {
-		return tok.Native.Space(n)
-	}
-	return n * 4
-}
-
 func measureButtonLabelWidth(c *ui.Context, tok *theme.Tokens, label string, fontSize float32) float32 {
 	if label == "" || c == nil {
 		return 0

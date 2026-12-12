@@ -40,7 +40,7 @@ func projectContextWindowCells(tok theme.Tokens, v ContextSnapshot, items []mete
 	return out
 }
 
-func paintCompactionStrip(p *ui.Painter, fp *framePacer, pace motion.FramePace, box ui.Rect, color, surface, outline s.Color, epoch time.Time, reduced bool) {
+func paintCompactionStrip(p *ui.Painter, fp *mount.FramePacer, pace motion.FramePace, box ui.Rect, color, surface, outline s.Color, epoch time.Time, reduced bool) {
 	if !paintutil.VisibleOverlap(box, p.Visible()) {
 		fp.Cancel()
 		return
@@ -246,9 +246,9 @@ func mountContextWindowGrid(
 		}
 	})
 
-	fp := newFramePacer(c, canvas)
+	fp := mount.NewFramePacer(c, canvas)
 	gridDisWatcher := newSyncDisableWatcher(probe, alive, func() bool {
-		return fp.cancel != nil && !gridStillMemo.Peek()
+		return fp.Pending() && !gridStillMemo.Peek()
 	}, func() {
 		fp.Cancel()
 	})

@@ -28,16 +28,6 @@ func resolveColorWithTheme(pt *ui.Theme, tok *theme.Tokens, col s.Color) s.Color
 	return col
 }
 
-// blurElement clears keyboard focus from el or any descendant without leaving
-// IgnoreInput enabled or touching native Disabled state.
-func blurElement(el ui.Element) {
-	if !el.Valid() || !ui.Untrack(el.FocusWithin) {
-		return
-	}
-	el.IgnoreInput(true)
-	el.IgnoreInput(false)
-}
-
 func measureTextIn(c *ui.Context, text, font string, size float32) float32 {
 	if text == "" {
 		return 0

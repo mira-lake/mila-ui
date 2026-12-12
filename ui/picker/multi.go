@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -112,7 +113,7 @@ func selectCombo(
 		rowEls = nil
 	})
 
-	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *disabledProbe, tokens ui.Reader[*theme.Tokens]) {
+	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *paintutil.ControlProbe, tokens ui.Reader[*theme.Tokens]) {
 		dirReader := mount.WatchDirection(c, frame)
 		disReader := readers.Pair[bool]{
 			Read:   func() bool { return !writable || ro.readDisabled() || probe.Get() },
@@ -275,7 +276,7 @@ func selectCombo(
 			if frame.Valid() && !frame.InView(ui.InViewOptions{}).Peek() {
 				return
 			}
-			if editor != nil && editor.input != nil && !checkFocusedEnabled(editor.input.Element, probe) {
+			if editor != nil && editor.input != nil && !mount.FocusedEnabled(editor.input.Element, probe) {
 				closeAndDiscard()
 				return
 			}
@@ -988,7 +989,7 @@ func mountUnavailableSelectedChips(
 	snapMemo *ui.Memo[selectSnapshot],
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
-	probe *disabledProbe,
+	probe *paintutil.ControlProbe,
 	canAct func() bool,
 	onRemoved func(),
 ) {

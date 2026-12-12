@@ -1,13 +1,13 @@
 package table
 
 import (
-	"maps"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -61,13 +61,6 @@ type Options struct {
 	// Borderless omits the outer card border or OLED frame so full-page
 	// collection tables sit directly on the surrounding canvas.
 	Borderless bool
-}
-
-func cloneTableLayout(l ui.TableLayout) ui.TableLayout {
-	return ui.TableLayout{
-		Widths: maps.Clone(l.Widths),
-		Order:  slices.Clone(l.Order),
-	}
 }
 
 func tableColumnID(col *ui.TableColumn) string {
@@ -152,9 +145,9 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 	var lastSanitized ui.TableLayout
 	var sanitized []ui.TableColumn
 	if o.Layout != nil {
-		initial := cloneTableLayout(o.Layout.Peek())
+		initial := tablecolumns.CloneLayout(o.Layout.Peek())
 		sanitized = tablecolumns.Sanitize(&initial, columns)
-		lastSanitized = cloneTableLayout(initial)
+		lastSanitized = tablecolumns.CloneLayout(initial)
 		sanitizedLayout = ui.NewSignalFunc(initial, ui.TableLayout.Equal).OwnedWrite()
 	} else {
 		sanitized = tablecolumns.Sanitize(nil, columns)
@@ -245,10 +238,10 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 			if syncing {
 				return
 			}
-			clean := cloneTableLayout(next)
+			clean := tablecolumns.CloneLayout(next)
 			tablecolumns.Sanitize(&clean, sanitized)
 			if !lastSanitized.Equal(clean) {
-				lastSanitized = cloneTableLayout(clean)
+				lastSanitized = tablecolumns.CloneLayout(clean)
 				syncing = true
 				sanitizedLayout.Set(clean)
 				syncing = false
@@ -258,8 +251,8 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 			if syncing || next.Equal(lastSanitized) {
 				return
 			}
-			clean := cloneTableLayout(next)
-			lastSanitized = cloneTableLayout(clean)
+			clean := tablecolumns.CloneLayout(next)
+			lastSanitized = tablecolumns.CloneLayout(clean)
 			syncing = true
 			o.Layout.Set(clean)
 			syncing = false
@@ -412,7 +405,7 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 						if !maskAlive {
 							return false
 						}
-						nextOver := pointInHeaderGrip(x-r.X, r.W, nativeThemeSpace(tokens.Peek(), 2), rtlReader.Peek())
+						nextOver := pointInHeaderGrip(x-r.X, r.W, paintutil.NativeSpace(tokens.Peek(), 2), rtlReader.Peek())
 						if nextOver != overGrip {
 							overGrip = nextOver
 							if !overPosted {
@@ -555,7 +548,7 @@ func emptyStateWithTokens[B ui.BoolValue](table ui.Element, tokens ui.Reader[*th
 		ui.Show(show, func() {
 			ui.Column().Style(
 				s.Position(s.Absolute),
-				s.Top(func() float32 { return nativeThemeSpace(tokens.Get(), 8) }),
+				s.Top(func() float32 { return paintutil.NativeSpace(tokens.Get(), 8) }),
 				s.Left(0), s.Right(0), s.Bottom(0),
 				s.Padding(theme.SpaceControl),
 				s.Align(s.Center),

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -210,7 +211,7 @@ func (m *overflowMenu) row(
 		trailingKind := func() toolbarcore.OverflowTrailingKind { return specMemo.Get().Trailing }
 
 		row.Children(func() {
-			keepFocusWhileDisabled(isDis)
+			mount.KeepFocusWhileDisabled(isDis)
 			ui.Show(showLeading, func() {
 				renderOverflowLeading(readEntry, specMemo, isDis, m.reduced, markMemo, cutoutMemo)
 			})
@@ -366,7 +367,7 @@ func (m *overflowMenu) row(
 						if m.dirReader.Get() == ui.RightToLeft {
 							side = ui.SideLeft
 						}
-						dx = sideClampShift(sz.Width, 12, 2, width, row.Bounds(), side)
+						dx = overlay.SideClampShift(sz.Width, 12, 2, width, row.Bounds(), side)
 					}
 					if dx != 0 {
 						attrs = append(attrs, s.X(dx))

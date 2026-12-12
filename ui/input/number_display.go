@@ -3,6 +3,7 @@ package input
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -18,7 +19,7 @@ func (a *numberActions) bindDisplay(slot ui.Element, readScrub func() bool) {
 		if a.takeCandidateKey() {
 			return true
 		}
-		if !a.active() || !checkFocusedEnabled(slot, a.probe) {
+		if !a.active() || !mount.FocusedEnabled(slot, a.probe) {
 			return false
 		}
 		event, ok := toCoreDisplayKeyEvent(ev)
@@ -65,7 +66,7 @@ func (a *numberActions) bindDisplay(slot ui.Element, readScrub func() bool) {
 		event := inputcore.DisplayEvent{Shift: ev.Mods&ui.Shift != 0}
 		switch ev.Kind {
 		case ui.PointerPress:
-			if !a.active() || !checkFocusedEnabled(slot, a.probe) {
+			if !a.active() || !mount.FocusedEnabled(slot, a.probe) {
 				return
 			}
 			b.core.SetDisplaySlotWidth(slot.LayoutBounds().W)
@@ -77,7 +78,7 @@ func (a *numberActions) bindDisplay(slot ui.Element, readScrub func() bool) {
 			if !pressed {
 				return
 			}
-			if !a.active() || !checkFocusedEnabled(slot, a.probe) || !currentPress() {
+			if !a.active() || !mount.FocusedEnabled(slot, a.probe) || !currentPress() {
 				// A hidden slot may still have capture after a rebind.
 				cancel()
 				return

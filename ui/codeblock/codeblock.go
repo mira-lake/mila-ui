@@ -83,13 +83,12 @@ type Options struct {
 }
 
 type hostProbe struct {
-	c             *ui.Context
-	root          ui.Element
-	baseTokens    ui.Reader[*theme.Tokens]
-	overrideTheme *ui.Signal[*ui.Theme]
-	disSig        *ui.Signal[bool]
-	widthSig      *ui.Signal[float32]
-	alive         bool
+	c        *ui.Context
+	root     ui.Element
+	palette  paintutil.ScopedTokens
+	disSig   *ui.Signal[bool]
+	widthSig *ui.Signal[float32]
+	alive    bool
 
 	pending      bool
 	postGen      uint64
@@ -100,13 +99,12 @@ type hostProbe struct {
 
 func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
 	p := &hostProbe{
-		c:             c,
-		root:          root,
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme),
-		disSig:        ui.NewSignal(false),
-		widthSig:      ui.NewSignal[float32](0),
-		alive:         true,
+		c:        c,
+		root:     root,
+		palette:  paintutil.ScopedTokens{Base: theme.TokensOf(), Override: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme)},
+		disSig:   ui.NewSignal(false),
+		widthSig: ui.NewSignal[float32](0),
+		alive:    true,
 	}
 	ui.OnCleanup(func() {
 		p.alive = false
@@ -141,13 +139,13 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w float32) {
 	if p == nil || !p.alive {
 		return
 	}
-	baseTok := p.baseTokens.Peek()
+	baseTok := p.palette.Base.Peek()
 	var desiredTheme *ui.Theme
 	if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
 		cp := *nt
 		desiredTheme = &cp
 	}
-	themeChanged := !paintutil.SameTheme(desiredTheme, p.overrideTheme.Peek())
+	themeChanged := !paintutil.SameTheme(desiredTheme, p.palette.Override.Peek())
 	disChanged := paintDisabled != p.disSig.Peek()
 	widthChanged := w > 0 && math.Abs(float64(w-p.widthSig.Peek())) > 0.5
 	if !widthChanged {
@@ -178,34 +176,12 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w float32) {
 		if p.disSig.Peek() != paintDisabled {
 			p.disSig.Set(paintDisabled)
 		}
-		if !paintutil.SameTheme(p.overrideTheme.Peek(), desiredTheme) {
-			p.overrideTheme.Set(desiredTheme)
+		if !paintutil.SameTheme(p.palette.Override.Peek(), desiredTheme) {
+			p.palette.Override.Set(desiredTheme)
 		}
 		if w > 0 && math.Abs(float64(w-p.widthSig.Peek())) > 0.5 {
 			p.widthSig.Set(w)
 		}
-	})
-}
-
-func (p *hostProbe) tokens(c *ui.Context) ui.Reader[*theme.Tokens] {
-	return ui.NewMemo(func() *theme.Tokens {
-		base := p.baseTokens.Get()
-		if nt := p.overrideTheme.Get(); nt != nil {
-			prefs := c.Preferences()
-			tok := theme.TokensFor(nt)
-			if prefs.HighContrast && !tok.HighContrast {
-				cp := *nt
-				hc := theme.NewAppearance(theme.AppearanceOptions{Mode: tok.Mode, HighContrast: true}).Theme
-				cp.Border = hc.Border
-				cp.Focus = hc.Focus
-				tok = theme.TokensFor(&cp)
-			}
-			if prefs.ReduceTransparency {
-				tok.ReduceTransparency = true
-			}
-			return &tok
-		}
-		return base
 	})
 }
 
@@ -488,7 +464,7 @@ func CodeBlock[S ui.StringValue](state *State, source S, o Options) ui.Element {
 	root.OnHover(hoverHub.Dispatch)
 	sentinel := paintutil.DisabledProbe(root)
 	probe := attachHostProbe(c, root)
-	parentTokens := probe.tokens(c)
+	parentTokens := probe.palette.WithPreferences(c)
 
 	isDisabledNow := func() bool {
 		return ui.Untrack(readOwnDis) || paintutil.DisabledNow(root, sentinel)

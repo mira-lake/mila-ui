@@ -157,7 +157,7 @@ func StyleMenuPanel(panel ui.Element) ui.Element {
 	}
 	c := ui.Current()
 	probe := attachHostProbe(panel, false, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	return stylePanel(c, panel, tokens)
 }
 
@@ -189,7 +189,7 @@ func StyleMenuItem(item ui.Element) ui.Element {
 		return item
 	}
 	probe := attachHostProbe(item, true, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	pressedSig := trackItemPressed(item)
 	styleMenuItemReactive(item, tokens, probe.Disabled(), pressedSig, nil, nil)
 	return item

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -658,7 +659,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 							},
 							Icon: icons.RotateCw(),
 						}).Style(s.Size(30, 30)).Label(retryAria)
-						bindGuardedClick(rb, nil, func() {
+						mount.BindGuardedClick(rb, nil, func() {
 							v.retryItem(k.id)
 						})
 						v.retrySlots.Bind(k.id, rb)
@@ -672,7 +673,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 							},
 							Icon: icons.RotateCw(),
 						}).Style(s.Height(30)).Label(retryAria).Tooltip(retryLabel)
-						bindGuardedClick(rb, nil, func() {
+						mount.BindGuardedClick(rb, nil, func() {
 							v.retryItem(k.id)
 						})
 						v.retrySlots.Bind(k.id, rb)
@@ -691,7 +692,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 				}).Style(s.Size(32, 32)).Label(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneRemoveFile", map[string]any{"name": rowMemo.Get().name})
 				})
-				bindGuardedClick(xb, nil, func() {
+				mount.BindGuardedClick(xb, nil, func() {
 					v.removeItem(k.id)
 				})
 				v.removeSlots.Bind(k.id, xb)

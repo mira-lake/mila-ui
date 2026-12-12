@@ -119,7 +119,7 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 	}
 
 	probe := attachHostProbe(root, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	inView := root.InView(ui.InViewOptions{})
 	effectiveDisabled := readers.Pair[bool]{
 		Read: func() bool {

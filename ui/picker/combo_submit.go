@@ -86,11 +86,3 @@ func (ed *swappableQueryEditor) ComposingReader() ui.Reader[bool] {
 	}
 	return ed.preedit.MarkedReader()
 }
-
-func checkFocusedEnabled(focused ui.Element, probe *disabledProbe) bool {
-	ui.Flush()
-	if probe != nil && probe.Peek() {
-		return false
-	}
-	return focused.Valid() && ui.Untrack(focused.Focused)
-}

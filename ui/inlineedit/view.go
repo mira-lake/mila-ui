@@ -88,17 +88,11 @@ func (o Options) text() string {
 }
 
 func (o Options) description() string {
-	if o.DescriptionFunc != nil {
-		return o.DescriptionFunc()
-	}
-	return o.Description
+	return readers.Resolve(o.Description, o.DescriptionFunc)
 }
 
 func (o Options) readOnly() bool {
-	if o.ReadOnlyFunc != nil {
-		return o.ReadOnlyFunc()
-	}
-	return o.ReadOnly
+	return readers.Resolve(o.ReadOnly, o.ReadOnlyFunc)
 }
 
 func (o Options) request() func(Request) {

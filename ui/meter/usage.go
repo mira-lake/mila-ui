@@ -67,7 +67,7 @@ func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.E
 	}
 
 	probe := attachHostProbe(panel, nil)
-	tokens := probe.Tokens()
+	tokens := probe.palette
 	inView := panel.InView(ui.InViewOptions{})
 	effectiveDisabled := readers.Pair[bool]{
 		Read: func() bool {

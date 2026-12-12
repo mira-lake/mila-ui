@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -68,7 +69,7 @@ func mountTreeMultiPopupBody(
 	popupSnapMemo *ui.Memo[*treePopupSnap],
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
-	probe *disabledProbe,
+	probe *paintutil.ControlProbe,
 	roomMemo *ui.Memo[float32],
 	available func() bool,
 	onRemoved func(),
@@ -146,7 +147,7 @@ func mountTreeMultiTags(
 	popupSnapMemo *ui.Memo[*treePopupSnap],
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
-	probe *disabledProbe,
+	probe *paintutil.ControlProbe,
 	readMaxHeight func() float32,
 	available func() bool,
 	onRemoved func(),
@@ -223,7 +224,7 @@ func mountMultiTreeRow(
 	reduced ui.Reader[bool],
 	readRaw func() []TreeSelectNode,
 	tokens ui.Reader[*theme.Tokens],
-	probe *disabledProbe,
+	probe *paintutil.ControlProbe,
 	dirReader ui.Reader[ui.Direction],
 	rowEls map[string]ui.Element,
 	activeIDSig *ui.Signal[string],

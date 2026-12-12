@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -268,7 +269,7 @@ func buildCalendarUnits(
 							return false
 						})
 
-						bindGuardedClick(b, nil, func() {
+						mount.BindGuardedClick(b, nil, func() {
 							sn := calMemo.Peek()
 							if sn == nil || sn.state == nil || sn.disabled || idx >= sn.unitGrid.Count || !sn.unitGrid.Enabled[idx] {
 								return

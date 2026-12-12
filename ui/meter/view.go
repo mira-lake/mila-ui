@@ -42,7 +42,7 @@ type usageTrackConfig struct {
 	dimFade            float32 // 0.72 for UsageMeter, 0.45 for ContextUsage/ContextCapacity
 	probe              *hostProbe
 	prefixShare        func(metercore.TrackItem) float32
-	decorate           func(p *ui.Painter, fp *framePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool)
+	decorate           func(p *ui.Painter, fp *mount.FramePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool)
 	decorateActive     ui.Reader[bool]
 	decorateEpoch      ui.Reader[time.Time]
 }
@@ -289,12 +289,12 @@ func mountUsageTrack(
 
 				fadeAnim := ui.NewAnimated(0, ui.Animation{Duration: usageHoverDuration})
 				var curDimTarget float32
-				var fp *framePacer
+				var fp *mount.FramePacer
 				cellDisWatcher := newSyncDisableWatcher(cfg.probe, &cellAlive, func() bool {
 					if !ui.Untrack(fadeAnim.Settled) {
 						return true
 					}
-					return fp != nil && fp.cancel != nil && !instantMemo.Peek()
+					return fp.Pending() && !instantMemo.Peek()
 				}, func() {
 					paintutil.Snap(fadeAnim, curDimTarget)
 					if fp != nil {
@@ -393,7 +393,7 @@ func mountUsageTrack(
 					mount.ClickOptions{Unavailable: syncUnavailable},
 				)
 
-				fp = newFramePacer(c, cell)
+				fp = mount.NewFramePacer(c, cell)
 				var prefixInView ui.Reader[bool]
 				if cfg.prefixShare != nil {
 					prefixPctMemo := ui.NewMemo(func() float32 {
@@ -487,7 +487,7 @@ func mountUsageTrack(
 					still := instantMemo.Peek() || p.Disabled() || effectiveDisabled.Peek() || p.ReduceMotion() || prefHidden || !paintutil.PaintActive(c, uiBox, p.Visible())
 					if cfg.decorate != nil {
 						cfg.decorate(p, fp, uiBox, e.item, col, still)
-						if !still && cfg.decorateActive != nil && cfg.decorateActive.Peek() && fp.cancel != nil {
+						if !still && cfg.decorateActive != nil && cfg.decorateActive.Peek() && fp.Pending() {
 							cellDisWatcher.Start()
 						} else if ui.Untrack(fadeAnim.Settled) {
 							cellDisWatcher.Stop()
