@@ -10,7 +10,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -659,15 +658,15 @@ func TestFilterToolbarMeasuresCaption(t *testing.T) {
 	appOpts := theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16}}
 	h := testkit.New(t, func() {
 		c := ui.Current()
-		_ = ui.Untrack(func() struct{} {
-			typ := theme.TokensOf().Peek().Typography
-			var single textmeasure.Single
-			width := single.MeasureIn(c, textmeasure.Key{Text: label, Font: c.Theme().Font, Size: typ.Caption, Weight: 500})
-			count := single.MeasureIn(c, textmeasure.Key{Text: "3", Font: c.Theme().Font, Size: typ.Micro, Weight: 400, Features: "tnum"})
-			expectedTextWidth = width
-			expectedWidth = float32(math.Ceil(float64(width))+math.Ceil(float64(count))) + 4 + c.Theme().Space(5)
-			return struct{}{}
-		})
+		th := ui.Untrack(c.Theme)
+		typ := theme.TokensOf().Peek().Typography
+		expectedTextWidth = c.ShapeText(label, s.Of(
+			s.Font(th.Font), s.FontSize(typ.Caption), s.FontWeight(s.Medium),
+		), 0).Width
+		countWidth := c.ShapeText("3", s.Of(
+			s.Font(th.Font), s.FontSize(typ.Micro), s.FontWeight(s.Regular), s.FontFeatures("tnum"),
+		), 0).Width
+		expectedWidth = float32(math.Ceil(float64(expectedTextWidth))+math.Ceil(float64(countWidth))) + 4 + th.Space(5)
 		card.ToolGroup(group, card.ToolGroupOptions{
 			Header:  card.ToolCallOptions{Name: "Activity"},
 			Filters: []card.ToolGroupFilter{{ID: "done", Label: label, Count: 3}},

@@ -44,7 +44,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		}
 		return unavailable() || !c.WindowActive().Get() || inherited.Get() || reduced.Get() || visible && !shown.Get()
 	}
-	wave := ui.NewSignal(0)
+	wave := ui.NewSignal(struct{}{}).OwnedWrite()
 	var next time.Time
 	loop := ui.OnFrame(func(f ui.Frame) bool {
 		if !ready() || reduced.Peek() {
@@ -54,7 +54,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		if !done && f.Now.Before(next) {
 			return true
 		}
-		wave.Set(wave.Peek() + 1)
+		wave.Notify()
 		return !done
 	})
 	loop.Stop()
@@ -99,6 +99,8 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		if changed || m.selected != version.selected {
 			m.cancelDrag()
 			m.syncSelection(s)
+			// Project annotations after adopting heights, even if no camera spring moves.
+			wave.Notify()
 		}
 		m.fly.Set(m.Fly)
 		if snap {
@@ -119,7 +121,6 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 	annotations := ui.NewSignal(terrainAnnotations{Cell: -1}).OwnedWrite()
 	ui.Effect(func() {
 		change.Get()
-		s.updates.Get()
 		wave.Get()
 		color()
 		tok := tokens.Get()
@@ -132,6 +133,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		}
 		stage.Repaint()
 	})
+	var controls ui.Element
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
 		sampled = p.Disabled()
 		if sampled != inherited.Peek() && !queued {
@@ -148,6 +150,12 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		}
 		tok := theme.TokensPtrFor(p.Theme())
 		style := terrainStyle(tok, p.Theme().Resolve(ui.Untrack(color)))
+		if controls.Valid() && stage.Valid() {
+			b, origin := controls.LayoutBounds(), stage.LayoutBounds()
+			b.X -= origin.X
+			b.Y -= origin.Y
+			style.controls = b
+		}
 		off := sampled || ui.Untrack(unavailable)
 		snap := off || !c.WindowActive().Peek() || reduced.Peek()
 		if fps := pace.Peek().EffectiveFPS(p.Accelerated()); fps > 0 {
@@ -160,7 +168,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		p.Clip(r, tok.Radius.Control, func() { paintTerrain(p, r, s, m, a, snap, off, style) })
 	})
 	stage.Children(func() {
-		ui.Row().Style(st.Position(st.Absolute), st.InsetEnd(4), st.Top(4), st.Gap(2)).Children(func() {
+		ui.Row().Ref(&controls).Style(st.Position(st.Absolute), st.InsetEnd(4), st.Top(4), st.Gap(2)).Children(func() {
 			style := button.Style{Size: button.Small, Variant: button.Quiet, DisabledFunc: unavailable, ReduceMotionFunc: reduced.Get}
 			button.IconButton(i18n.Text("terrainZoomOut", nil), icons.Minus(), style).OnClick(func() {
 				if ready() {

@@ -1,8 +1,6 @@
 package card
 
 import (
-	"time"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
@@ -90,9 +88,8 @@ type ExpandableCardOptions struct {
 }
 
 var (
-	expandableDisclosureAnim = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
-	expandableWidthTrans     = &ui.Transition{Width: true, Animation: ui.Animation{Duration: theme.DurationNormal}}
-	expandableColorTrans     = motion.ColorTransition(theme.DurationFast)
+	expandableWidthTrans = &ui.Transition{Width: true, Animation: ui.Animation{Duration: theme.DurationNormal}}
+	expandableColorTrans = motion.ColorTransition(theme.DurationFast)
 )
 
 // ExpandableCard composes a native disclosure, retained details and the shared
@@ -235,7 +232,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	if ui.Untrack(closedMemo.Get) {
 		initProgress = 0
 	}
-	progressAnim := ui.NewAnimated(initProgress, expandableDisclosureAnim)
+	progressAnim := ui.NewAnimated(initProgress, motion.DisclosureReveal())
 	ui.OnCleanup(progressAnim.Stop)
 
 	expDisWatch := newSyncDisableWatcher(
@@ -267,7 +264,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 			return
 		}
 		if progressAnim.Target() != in.target || (ui.Untrack(progressAnim.Settled) && progressAnim.Peek() != in.target) {
-			progressAnim.Animate(in.target, expandableDisclosureAnim)
+			progressAnim.Set(in.target)
 			expDisWatch.Start()
 		}
 	})

@@ -87,10 +87,12 @@ func (item *railItem) popover() {
 			if place.Side == 0 {
 				// Neither side has room for a readable card. Use the bounded
 				// viewport coordinates, retaining the same trigger ownership.
-				ui.Overlay(func() {
-					panel := ui.Box().Style(s.Position(s.Absolute),
-						s.Left(func() s.Length { return s.Px(layout.Get().AbsLeft) }),
-						s.Top(func() s.Length { return s.Px(layout.Get().AbsTop) }))
+				overlay.Owner(overlay.AnchorKey(item.face.ID()), func(_ ui.Element) {
+					panel := ui.Box().Style(s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
+						s.Dynamic(func() s.Attr {
+							l := layout.Get()
+							return s.Margin(l.AbsTop, 0, 0, l.AbsLeft)
+						}))
 					panel.Children(func() { item.mountPanel(panel, layout, place) })
 				})
 				return

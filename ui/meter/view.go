@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -177,11 +176,6 @@ func mountUsageTrack(
 	if trackDur <= 0 {
 		trackDur = 350 * time.Millisecond
 	}
-	cellTrans := &ui.Transition{
-		Position:  true,
-		Width:     true,
-		Animation: ui.Animation{Spring: ui.SpringOptions{Duration: trackDur}},
-	}
 
 	root := ui.Box().Style(
 		s.Width(s.Fill),
@@ -198,33 +192,6 @@ func mountUsageTrack(
 		ic.ClearPinned()
 		return true
 	})
-
-	var trackTransUntil time.Time
-	trackDisWatcher := newSyncDisableWatcher(cfg.probe, alive, func() bool {
-		return !trackTransUntil.IsZero() && c.Now().Before(trackTransUntil) && !instantMemo.Peek()
-	}, func() {
-		trackTransUntil = time.Time{}
-	})
-	ui.Watch(instantMemo.Get, func(inst, _ bool) {
-		if *alive && inst {
-			trackTransUntil = time.Time{}
-			trackDisWatcher.Stop()
-		}
-	})
-	trackWatchInit := false
-	ui.WatchFunc(func() usageTrackData { return dataReader.Get() }, func(_, _ usageTrackData) {
-		if !*alive {
-			return
-		}
-		if !trackWatchInit {
-			trackWatchInit = true
-			return
-		}
-		if !instantMemo.Peek() && !syncUnavailable() {
-			trackTransUntil = c.Now().Add(trackDur + 500*time.Millisecond)
-			trackDisWatcher.Start()
-		}
-	}, nil)
 
 	rootSize := root.Size()
 	rootInView := root.InView(ui.InViewOptions{})
@@ -293,7 +260,9 @@ func mountUsageTrack(
 	})
 
 	root.Children(func() {
-		capacityTrack(func() float32 { return cfg.height }, tokens).Children(func() {
+		rail := capacityTrack(func() float32 { return cfg.height }, tokens)
+		springs := newTrackSprings(rail, cfg.probe, alive, trackDur)
+		rail.Children(func() {
 			ui.For(keysMemo.Get, func(k string) string { return k }, func(k string) {
 				entryMemo := ui.NewMemo(func() usageCellEntry {
 					return projMemo.Get().byKey[k]
@@ -389,14 +358,9 @@ func mountUsageTrack(
 						s.Padding(0),
 						s.Cursor(s.CursorPointer),
 						s.Width(func() s.Length { return s.Percent(entryMemo.Get().layout.WidthPercent) }),
-						s.Dynamic(func() s.Attr {
-							if instantMemo.Get() {
-								return s.Attr{}
-							}
-							return ui.Animate(cellTrans)
-						}),
 						ui.LiveOpacity(func() float32 { return 1 - fadeAnim.Get() }),
 					)
+				pose := springs.bind(cell, k, projMemo, rootSize, instantMemo)
 				ui.Watch(func() bool {
 					e := entryMemo.Get()
 					return e.kb && e.layout.Actionable
@@ -442,9 +406,8 @@ func mountUsageTrack(
 					})
 					cell.Children(func() {
 						prefixBox := ui.Box().Style(
-							s.Position(s.Absolute),
-							s.Left(0),
-							s.Top(0),
+							// Compaction paints from the segment's physical left edge.
+							s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
 							s.Height(s.Fill),
 							s.Width(func() s.Length { return s.Percent(prefixPctMemo.Get() * 100) }),
 						).PassThrough(true).IgnoreInput(true).AccessHidden(true).Hidden(func() bool {
@@ -490,7 +453,7 @@ func mountUsageTrack(
 					}
 				})
 
-				cell.Draw(func(p *ui.Painter, r ui.Rect) {
+				drawSegment := func(p *ui.Painter, r ui.Rect) {
 					proj := projMemo.Peek()
 					e, ok := proj.byKey[k]
 					if !ok {
@@ -534,6 +497,9 @@ func mountUsageTrack(
 					} else {
 						fp.Cancel()
 					}
+				}
+				cell.Draw(func(p *ui.Painter, r ui.Rect) {
+					paintTrackSegment(p, r, pose.Peek(), drawSegment)
 				})
 			})
 		})
@@ -1002,32 +968,9 @@ func mountUsageInspectionHeadline(
 		}{val: val, numText: metercore.FormatUsageNumber(val), caption: capStr}
 	})
 
-	var rollUntil time.Time
-	hlDisWatcher := newSyncDisableWatcher(probe, alive, func() bool {
-		return !rollUntil.IsZero() && c.Now().Before(rollUntil) && !instantMemo.Peek()
-	}, func() {
-		rollUntil = time.Time{}
-	})
-	ui.Watch(instantMemo.Get, func(inst, _ bool) {
-		if *alive && inst {
-			rollUntil = time.Time{}
-			hlDisWatcher.Stop()
-		}
-	})
-	hlWatchInit := false
-	ui.Watch(func() float64 { return headlineMemo.Get().val }, func(_, _ float64) {
-		if !*alive {
-			return
-		}
-		if !hlWatchInit {
-			hlWatchInit = true
-			return
-		}
-		if !instantMemo.Peek() {
-			rollUntil = c.Now().Add(motion.SpringNumericMetric.Duration + 400*time.Millisecond)
-			hlDisWatcher.Start()
-		}
-	})
+	text := func() string { return headlineMemo.Get().numText }
+	value := func() float64 { return headlineMemo.Get().val }
+	watchMetricRoll(probe, alive, text, value, instantMemo.Get)
 
 	ui.Row().Style(
 		s.Width(s.Fill),
@@ -1035,11 +978,7 @@ func mountUsageInspectionHeadline(
 		s.Align(s.Baseline),
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
-		metricText(
-			func() string { return headlineMemo.Get().numText },
-			func() float64 { return headlineMemo.Get().val },
-			instantMemo.Get,
-		).Style(
+		metricText(text, value, instantMemo.Get).Style(
 			s.FontWeight(s.Semibold),
 			s.NoShrink(true),
 			s.SingleLine(true),

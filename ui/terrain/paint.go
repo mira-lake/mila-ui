@@ -32,6 +32,7 @@ func terrainStyle(tok *theme.Tokens, accent mygostyle.Color) terrainPaintStyle {
 }
 
 type terrainPaintStyle struct {
+	controls                          ui.Rect
 	light                             bool
 	accent, floor, shadow, hover      mygostyle.Color
 	baseEdge, subtle, strong, control mygostyle.Color
@@ -145,7 +146,7 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainM
 	})
 	for _, ticks := range [][]terrainTick{annotations.Days[:], annotations.Hours[:]} {
 		for _, tick := range ticks {
-			if tick.Text != "" {
+			if tick.Text != "" && tick.Box.Intersect(style.controls).Empty() {
 				p.Text(p.ShapeText(tick.Text, mygostyle.Of(mygostyle.Font(font), mygostyle.FontSize(style.caption)), 0), r.X+tick.Box.X, r.Y+tick.Box.Y, style.tick)
 			}
 		}

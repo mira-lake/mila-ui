@@ -320,7 +320,12 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 						pos := chartcore.PlaceTrendReadout(avail, panelW, panelH, anchorX, paint.anchors, paint.curvePoints)
 						layer := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip), style.ZIndex(2))
 						layer.Children(func() {
-							panel := ui.ScrollView().Style(style.Position(style.Absolute), style.Left(pos.X), style.Top(pos.Y), style.Width(pos.W), style.MaxHeight(avail.H), style.MinWidth(0))
+							// The plot and its reserved threshold strip use physical coordinates.
+							panel := ui.ScrollView().Style(
+								style.Attach(style.AnchorTopLeft, style.AnchorTopLeft),
+								style.Margin(pos.Y, 0, 0, pos.X),
+								style.Width(pos.W), style.MaxHeight(avail.H), style.MinWidth(0),
+							)
 							readout.render(panel)
 							panel.Style(style.Overflow(style.Scroll))
 						})

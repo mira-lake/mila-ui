@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -321,11 +322,6 @@ func paintMorphCheck(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32,
 	p.StrokePath(scratch, sw, mark)
 }
 
-var (
-	morphFallbackLight = s.RGB(255, 255, 255)
-	morphFallbackDark  = s.RGB(24, 24, 27)
-)
-
 func morphBestContrast(fill [4]uint8, fillLum float64, candidates []s.Color) s.Color {
 	var best s.Color
 	bestRatio := float64(-1)
@@ -371,7 +367,7 @@ func morphContrastColor(ink s.Color, t *ui.Theme) s.Color {
 			return best
 		}
 	}
-	fallback := [2]s.Color{morphFallbackLight, morphFallbackDark}
+	fallback := theme.SymbolContrastInks()
 	return morphBestContrast(fill, fillLum, fallback[:])
 }
 

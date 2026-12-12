@@ -1,7 +1,6 @@
 package compare
 
 import (
-	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -46,6 +45,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -55,6 +55,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -144,12 +145,14 @@ func attachDisabledProbe(host ui.Element, onPaint func(disabled bool, changed bo
 	return p
 }
 
+// Repaint requests a repaint of the mounted host.
 func (p *disabledProbe) Repaint() {
 	if p != nil && p.probeBox.Valid() {
 		p.probeBox.Repaint()
 	}
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -157,6 +160,7 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// Get reads the disabled state and tracks dependencies.
 func (p *disabledProbe) Get() bool {
 	if p == nil {
 		return false
@@ -164,6 +168,7 @@ func (p *disabledProbe) Get() bool {
 	return p.disSig.Get()
 }
 
+// Peek reads the disabled state without subscribing.
 func (p *disabledProbe) Peek() bool {
 	if p == nil {
 		return false
@@ -221,64 +226,23 @@ func paneSource[V PaneSource](v V) (read func() Pane, initial Pane) {
 	}
 }
 
-type dragSampleX struct {
-	at time.Time
-	x  float32
-}
-
-// dragVelocityTracker mirrors MyGo's native horizontal pointer fling velocity
-// estimator (100ms lookback window, 50ms rest cutoff, zero heap allocations).
 type dragVelocityTracker struct {
-	samples [8]dragSampleX
-	n       int
+	samples motion.DragSamples
 }
 
 func (v *dragVelocityTracker) reset(at time.Time, x float32) {
-	v.n = 0
+	v.clear()
 	v.sample(at, x)
 }
 
 func (v *dragVelocityTracker) clear() {
-	v.n = 0
+	v.samples = motion.DragSamples{}
 }
 
 func (v *dragVelocityTracker) sample(at time.Time, x float32) {
-	if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) {
-		return
-	}
-	if v.n > 0 && v.samples[v.n-1].x == x {
-		return
-	}
-	if v.n == len(v.samples) {
-		copy(v.samples[:], v.samples[1:])
-		v.n--
-	}
-	v.samples[v.n] = dragSampleX{at: at, x: x}
-	v.n++
+	v.samples.Move(at, x)
 }
 
 func (v *dragVelocityTracker) velocity(now time.Time) float32 {
-	if v.n < 2 {
-		return 0
-	}
-	last := v.samples[v.n-1]
-	if now.Sub(last.at) > 50*time.Millisecond {
-		return 0
-	}
-	first := last
-	for i := v.n - 2; i >= 0; i-- {
-		if last.at.Sub(v.samples[i].at) > 100*time.Millisecond {
-			break
-		}
-		first = v.samples[i]
-	}
-	dt := last.at.Sub(first.at).Seconds()
-	if dt <= 0 {
-		return 0
-	}
-	vx := float64(last.x-first.x) / dt
-	if math.IsNaN(vx) || math.IsInf(vx, 0) {
-		return 0
-	}
-	return float32(vx)
+	return v.samples.FlingVelocity(now)
 }

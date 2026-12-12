@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -45,6 +46,14 @@ type DirectoryOptions struct {
 	// OnDismiss replaces result-to-query Escape behavior in an anchored panel.
 	OnDismiss     func()
 	OnDismissFunc func() func()
+}
+
+// String returns the compact key shown in the automation tree.
+func (k entryRowKey) String() string {
+	if !k.valid {
+		return "message-entry-none"
+	}
+	return keyutil.HashKey("message-entry-", k.id)
 }
 
 type dirRowItem struct {

@@ -42,8 +42,26 @@ type pageMotion struct {
 	trans      *ui.Transition
 	enterAttr  s.Attr
 	exitAttr   s.Attr
-	exitDur    time.Duration
 	sequential bool
+}
+
+// ChildExit supplies only a destination. Apply the swap's transition and
+// destination together on the outgoing page just before removing it.
+func (m pageMotion) prepareExit(current ui.Element, mounted map[ui.Element]motionKind, reduced bool) {
+	if m.sequential {
+		// Earlier pages may still be sliding away behind the current page.
+		// Hide them before the fade exposes them.
+		for view := range mounted {
+			if view != current {
+				view.Hidden(true)
+			}
+		}
+	}
+	if kind := mounted[current]; reduced && kind != motionNone && kind != motionFade {
+		// A slide or rise interrupted by this swap must fade at rest.
+		current.Style(ui.Animate(nil))
+	}
+	current.Style(ui.Animate(m.trans), s.Exit(m.exitAttr))
 }
 
 var (
@@ -77,7 +95,6 @@ var (
 		trans:      fadeTransition,
 		enterAttr:  s.Opacity(0),
 		exitAttr:   s.Opacity(0),
-		exitDur:    fadeExit,
 		sequential: true,
 	}
 	riseSpec = pageMotion{
@@ -85,7 +102,6 @@ var (
 		trans:      riseTransition,
 		enterAttr:  s.Of(s.Opacity(0), s.Y(riseShift)),
 		exitAttr:   s.Opacity(0),
-		exitDur:    riseExit,
 		sequential: true,
 	}
 	slideRightSpec = slideMotion(motionSlideRight, 1)
@@ -100,7 +116,6 @@ func slideMotion(kind motionKind, sign float32) pageMotion {
 		trans:     slideTransition,
 		enterAttr: s.X(slideEnterShift * sign),
 		exitAttr:  s.X(-slideExitShift * sign),
-		exitDur:   slideExit,
 	}
 }
 

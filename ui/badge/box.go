@@ -235,7 +235,7 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 			s.Position(s.Absolute),
 			s.Top(0), s.Left(0),
 			s.Width(1), s.Height(1),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
+		).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if !alive {
 				return
 			}
@@ -321,27 +321,15 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 					if renderOpts.Overlap == BadgeCircular {
 						insetPct = badgeCircularInsetPct
 					}
-					rtl := dirSig.Get() == ui.RightToLeft
-					onRight := (anchor == BadgeTopEnd || anchor == BadgeBottomEnd) != rtl
-					onBottom := anchor == BadgeBottomEnd || anchor == BadgeBottomStart
-
-					var attrs [4]s.Attr
-					n := 0
-					if onRight {
-						attrs[n] = s.Right(s.Percent(insetPct))
-						n++
-					} else {
-						attrs[n] = s.Left(s.Percent(insetPct))
-						n++
+					x := s.InsetStart(s.Percent(insetPct))
+					if anchor == BadgeTopEnd || anchor == BadgeBottomEnd {
+						x = s.InsetEnd(s.Percent(insetPct))
 					}
-					if onBottom {
-						attrs[n] = s.Bottom(s.Percent(insetPct))
-						n++
-					} else {
-						attrs[n] = s.Top(s.Percent(insetPct))
-						n++
+					y := s.Top(s.Percent(insetPct))
+					if anchor == BadgeBottomEnd || anchor == BadgeBottomStart {
+						y = s.Bottom(s.Percent(insetPct))
 					}
-					return s.Of(attrs[:n]...)
+					return s.Of(x, y)
 				}),
 				ui.LivePose(func() s.Transform {
 					snap := lastSnap.Get()

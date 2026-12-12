@@ -150,24 +150,16 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 	}
 
 	initPage := ui.Untrack(page)
-	initReduced := reduced.Peek()
-	initEffect := normalizeEffect(ui.Untrack(readEffect), initReduced)
-	initDir := ui.Untrack(readDirection)
-	initLayout := ui.Untrack(readLayoutDir)
-	initSpec := resolveMotion(initEffect, initDir, initLayout)
-
 	var seq uint64 = 1
-	firstEntry := pageEntry[K]{seq: seq, key: initPage, kind: initSpec.kind}
-
-	exitAttr := initSpec.exitAttr
-	initialEntries := []pageEntry[K]{firstEntry}
+	initialEntries := []pageEntry[K]{{seq: seq, key: initPage}}
 	var layerEntries *ui.Signal[[]pageEntry[K]]
 	layerEpoch := ui.NewSignal(0).OwnedWrite()
+	mounted := make(map[ui.Element]motionKind)
 
 	var (
 		alive        = true
 		currentPage  = initPage
-		activeExit   = initSpec.exitDur
+		currentView  ui.Element
 		hasPending   = false
 		pendingEntry pageEntry[K]
 		cancelTimer  func()
@@ -198,9 +190,7 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 				s.Height(s.Fill),
 				s.MinWidth(0),
 				s.MinHeight(0),
-			).ChildExit(s.Dynamic(func() s.Attr {
-				return exitAttr
-			}))
+			)
 			layer.Children(func() {
 				ui.For(localEntries, func(it pageEntry[K]) uint64 { return it.seq }, func(it pageEntry[K]) {
 					spec := specForKind(it.kind)
@@ -217,10 +207,11 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 						attrs = append(attrs,
 							ui.Animate(spec.trans),
 							s.Enter(spec.enterAttr),
-							s.Exit(spec.exitAttr),
 						)
 					}
-					view := ui.Column().Style(attrs...)
+					view := ui.Column().Style(attrs...).Ref(&currentView)
+					mounted[view] = it.kind
+					ui.OnCleanup(func() { delete(mounted, view) })
 					if body != nil {
 						view.Children(func() { body(it.key) })
 					}
@@ -244,9 +235,6 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 		if !alive {
 			return
 		}
-		spec := resolveMotion(in.effect, in.direction, in.layout)
-		exitAttr = spec.exitAttr
-
 		if !initialized {
 			initialized = true
 			return
@@ -257,7 +245,6 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 		if !in.visible && hasPending && in.page == currentPage {
 			entry := pendingEntry
 			stopTimer()
-			activeExit = specForKind(entry.kind).exitDur
 			initialEntries = []pageEntry[K]{entry}
 			layerEpoch.Set(layerEpoch.Peek() + 1)
 			return
@@ -268,31 +255,23 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 		}
 		currentPage = in.page
 		seq++
+		spec := resolveMotion(in.effect, in.direction, in.layout)
 		next := pageEntry[K]{seq: seq, key: in.page, kind: spec.kind}
 
-		if in.effect == None || !in.visible {
+		if in.effect == None || !in.visible || c.Instant() {
 			stopTimer()
-			activeExit = spec.exitDur
-			if in.effect == None {
-				activeExit = 0
-			}
 			initialEntries = []pageEntry[K]{next}
 			layerEpoch.Set(layerEpoch.Peek() + 1)
 			return
 		}
 
+		if !hasPending {
+			spec.prepareExit(currentView, mounted, in.reduced)
+		}
 		if spec.sequential {
 			if hasPending {
 				// Outgoing page is already exiting; retarget what mounts next.
 				pendingEntry = next
-				return
-			}
-			wait := activeExit
-			activeExit = spec.exitDur
-			if wait <= 0 || c.Instant() {
-				if layerEntries != nil {
-					layerEntries.Set([]pageEntry[K]{next})
-				}
 				return
 			}
 			pendingEntry = next
@@ -302,7 +281,7 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 			}
 			timerGen++
 			gen := timerGen
-			cancelTimer = c.After(wait, func() {
+			cancelTimer = c.After(spec.trans.ExitDuration, func() {
 				if !alive || !hasPending || gen != timerGen {
 					return
 				}
@@ -317,7 +296,6 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 
 		// Slide overlaps opaque pages immediately.
 		stopTimer()
-		activeExit = spec.exitDur
 		if layerEntries != nil {
 			layerEntries.Set([]pageEntry[K]{next})
 		}

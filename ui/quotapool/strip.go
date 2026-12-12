@@ -1,13 +1,24 @@
 package quotapool
 
 import (
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type railRowKey metercore.RailSource
+
+// String returns the compact key shown in the automation tree.
+func (k railRowKey) String() string {
+	return keyutil.HashKey("quota-rail-", strconv.FormatBool(k.Present),
+		strconv.FormatBool(k.Native.Explicit), k.Native.ID, strconv.Itoa(k.Native.Occ))
+}
 
 func (r *rail) strip() {
 	o := r.o
@@ -16,11 +27,17 @@ func (r *rail) strip() {
 	size := option(o.PoolSize, o.PoolSizeFunc)
 	gap := option(o.Gap, o.GapFunc)
 	viewport := r.root.Size()
+	// The scroll viewport knows the available space during the first layout.
+	// Waiting for a measured size would move the anchor under an open card.
 	sc := ui.ScrollView().Key("quotapool-rail-scroll").Style(s.Width(s.Fill), s.Height(s.Fill), s.Dynamic(func() s.Attr {
-		if r.horizontal() {
-			return s.Of(s.Direction(s.Horizontal), s.Overflow(s.ScrollX))
+		justify := s.Start
+		if align() {
+			justify = s.End
 		}
-		return s.Of(s.Direction(s.Vertical), s.Overflow(s.Scroll))
+		if r.horizontal() {
+			return s.Of(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Justify(justify))
+		}
+		return s.Of(s.Direction(s.Vertical), s.Overflow(s.Scroll), s.Justify(justify))
 	})).Scrollbars(false)
 	// An unmounted host can queue a glide. Bind it once the window is active.
 	bound := false
@@ -36,16 +53,9 @@ func (r *rail) strip() {
 			if r.horizontal() {
 				attrs = s.Of(s.Direction(s.Horizontal), s.Height(s.Fill), s.Padding(0, 10))
 			}
-			if align() {
-				minSize := s.MinHeight(viewport.Get().Height)
-				if r.horizontal() {
-					minSize = s.MinWidth(viewport.Get().Width)
-				}
-				attrs = s.Of(attrs, minSize, s.Justify(s.End))
-			}
 			return s.Of(attrs, s.Gap(metercore.PositiveOr(gap(), 10)))
 		})).Children(func() {
-			ui.For(func() []metercore.RailSource { return r.data.Get().keys }, func(k metercore.RailSource) metercore.RailSource { return k }, func(k metercore.RailSource) {
+			ui.For(func() []metercore.RailSource { return r.data.Get().keys }, func(k metercore.RailSource) railRowKey { return railRowKey(k) }, func(k metercore.RailSource) {
 				item := &railItem{rail: r, key: k, pool: ui.NewMemoFunc(func() Pool { return r.data.Get().pool(k) }, samePool)}
 				options := IndicatorOptions{Interactive: true, DisabledFunc: r.disabled, SelectedFunc: func() bool { return r.selected.Is(k) },
 					SizeFunc: size, Variant: o.Variant, VariantFunc: o.VariantFunc, HidePercent: o.HidePercent, HidePercentFunc: o.HidePercentFunc,

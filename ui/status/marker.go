@@ -39,7 +39,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 	readState, stateDyn, initState := optState(o.State, o.StateFunc)
 	readText, textDyn, initText := optString(o.Text, o.TextFunc)
 	readIcon, iconDyn, initIcon := optSVG(o.Icon, o.IconFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := markerMotion(initState, stateDyn, o.ReduceMotion, o.ReduceMotionFunc)
 
 	curState := func() State {
 		if stateDyn {
@@ -71,54 +71,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 
 	probe := attachHostProbe(marker, false, nil, nil)
 	tokens := probe.Tokens()
-	inView := marker.InView(ui.InViewOptions{})
-
-	var (
-		prevState   = initState
-		revealStart time.Time
-		checkCanvas ui.Element
-	)
-
-	ui.Watch(func() bool {
-		r := reduced.Get()
-		h := c.WindowHidden().Get()
-		a := c.WindowActive().Get()
-		iv := inView.Get()
-		return r || h || !a || !iv
-	}, func(skip, _ bool) {
-		if skip {
-			revealStart = time.Time{}
-		}
-	})
-
-	if stateDyn {
-		initialized := false
-		ui.Watch(readState, func(next, _ State) {
-			if !initialized {
-				initialized = true
-				prevState = next
-				return
-			}
-			if next == StatusDone && prevState != StatusDone {
-				skip := reduced.Peek() ||
-					c.WindowHidden().Peek() ||
-					!c.WindowActive().Peek() ||
-					!inView.Peek() ||
-					probe.Peek()
-				if skip {
-					revealStart = time.Time{}
-				} else {
-					revealStart = c.Now()
-				}
-			} else if next != StatusDone {
-				revealStart = time.Time{}
-			}
-			prevState = next
-			if checkCanvas.Valid() {
-				checkCanvas.Repaint()
-			}
-		})
-	}
+	completion := watchCompletion(marker, probe, readState, stateDyn, reduced)
 
 	marker.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -194,12 +147,20 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 					}))
 				}
 			case markerDoneCheck:
-				checkCanvas = ui.Box().Style(fullCanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-				paintutil.RepaintOnWindowState(checkCanvas)
+				checkCanvas := ui.Box().Style(fullCanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+				// This branch is mounted anew on each completion. An offscreen
+				// check is already settled and needs no frame subscription.
+				var timer *paintutil.RepaintTimer
+				if completion != nil && marker.InView(ui.InViewOptions{}).Peek() {
+					timer = paintutil.NewRepaintTimer(checkCanvas)
+				}
 				initEff := false
 				ui.Effect(func() {
 					_ = tokens.Get()
 					_ = reduced.Get()
+					if timer != nil {
+						_ = completion.pace.Get()
+					}
 					if initEff && checkCanvas.Valid() {
 						checkCanvas.Repaint()
 					}
@@ -209,22 +170,11 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 					tok := resolvePaintTokens(tokens.Peek(), p.Theme())
 					paper := tok.Surface.Overlay
 					progress := float32(1)
-					if !revealStart.IsZero() {
+					if timer != nil {
 						if p.Disabled() || reduced.Peek() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible()) {
-							revealStart = time.Time{}
-						} else {
-							elapsed := p.Now().Sub(revealStart)
-							if elapsed <= 0 {
-								progress = 0
-								p.AnimationFrame()
-							} else if elapsed >= theme.DurationNormal {
-								progress = 1
-								revealStart = time.Time{}
-							} else {
-								progress = ui.EaseOut(float32(elapsed) / float32(theme.DurationNormal))
-								p.AnimationFrame()
-							}
+							completion.start = time.Time{}
 						}
+						progress = completion.progress(p, timer, theme.DurationNormal)
 					}
 					// Trace the two-segment check stroke.
 					points := [3][2]float32{{r.X + 4, r.Y + 8}, {r.X + 7, r.Y + 11}, {r.X + 12, r.Y + 5}}

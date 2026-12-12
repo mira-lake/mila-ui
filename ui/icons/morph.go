@@ -67,6 +67,7 @@ type MorphOptions struct {
 }
 
 type morphMotionState struct {
+	timer         *paintutil.RepaintTimer
 	initialized   bool
 	variant       MorphVariant
 	active        bool
@@ -82,6 +83,7 @@ type morphMotionState struct {
 }
 
 func (st *morphMotionState) snap(target float32) {
+	st.timer.Cancel()
 	st.from = target
 	st.to = target
 	st.startAt = time.Time{}
@@ -237,7 +239,6 @@ func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOpt
 	c := ui.Current()
 	size := morphSlotSize(o.Size)
 	box := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
-	paintutil.RepaintOnWindowState(box)
 
 	readVariant := morphVariantReader(variant)
 	readActive, _, _ := boolReader(active)
@@ -270,6 +271,7 @@ func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOpt
 	initVariant := ui.Untrack(readVariant)
 	initActive := ui.Untrack(readActive)
 	st := &morphMotionState{
+		timer:         paintutil.NewRepaintTimer(box),
 		variant:       initVariant,
 		active:        initActive,
 		explicitColor: ui.Untrack(readColor),
@@ -284,6 +286,7 @@ func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOpt
 	ui.OnCleanup(func() { alive = false })
 
 	type morphInputs struct {
+		pace       motion.FramePace
 		variant    MorphVariant
 		active     bool
 		reduced    bool
@@ -296,6 +299,7 @@ func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOpt
 
 	ui.Watch(func() morphInputs {
 		return morphInputs{
+			pace:       pace.Get(),
 			variant:    readVariant(),
 			active:     readActive(),
 			reduced:    reduced.Get(),
@@ -305,11 +309,11 @@ func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOpt
 			color:      readColor(),
 			checkColor: readCheckColor(),
 		}
-	}, func(in, _ morphInputs) {
+	}, func(in, prev morphInputs) {
 		if !alive {
 			return
 		}
-		needRepaint := false
+		needRepaint := st.animating && in.pace != prev.pace
 		if in.color != st.explicitColor || in.checkColor != st.checkColor {
 			st.explicitColor = in.color
 			st.checkColor = in.checkColor
@@ -347,7 +351,9 @@ func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOpt
 				st.snap(target)
 				needRepaint = true
 			}
-			if needRepaint {
+			// InView changes after paint. The next visible frame already
+			// paints the settled pose when the box comes back into view.
+			if needRepaint && in.inView {
 				box.Repaint()
 			}
 			return
@@ -406,7 +412,7 @@ func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOpt
 			st.snap(st.to)
 			progress = st.to
 		} else {
-			motion.RequestFrame(p, pace.Peek())
+			st.timer.Request(p, motion.BoundedFrameDelay(pace.Peek().EffectiveFPS(p.Accelerated()), 0))
 		}
 		paintMorphRecipe(p, r, st.variant, progress, ink, st.checkColor, strokeW)
 	})

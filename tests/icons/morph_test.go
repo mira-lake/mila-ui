@@ -20,12 +20,6 @@ func morphScheduled(h *testkit.Harness) bool {
 	return h.Animating() || h.FrameRequested() || h.Timers() > 0
 }
 
-func drainMorphPacer(h *testkit.Harness) {
-	if h.Timers() > 0 {
-		h.Advance(25 * time.Millisecond)
-	}
-}
-
 func TestMorphVariantCatalogAndLookup(t *testing.T) {
 	variants := icons.MorphVariants()
 	wantNames := []string{"sidebar", "list", "grid", "compact", "menu", "search", "play", "check"}
@@ -210,6 +204,7 @@ func TestMorphMidFlightReversalPaintBudgetAndZeroIdleFrames(t *testing.T) {
 			h.AssertBudget("morph-animate-paint-only", testkit.Budget{
 				Made:     testkit.Zero,
 				Measured: testkit.Zero,
+				Arranged: testkit.Zero,
 			}, func() {
 				h.Advance(134 * time.Millisecond)
 			})
@@ -320,7 +315,6 @@ func TestMorphReduceMotionAndInstant(t *testing.T) {
 		}
 		h.SetReduceMotion(true)
 		h.Frame()
-		drainMorphPacer(h)
 		if morphScheduled(h) {
 			t.Fatal("enabling system ReduceMotion mid-flight did not stop frames")
 		}
@@ -373,7 +367,6 @@ func TestMorphDormancyHiddenOffscreenInactiveAndDisabled(t *testing.T) {
 		}
 		hidden.Set(true)
 		h.Frame()
-		drainMorphPacer(h)
 		if morphScheduled(h) {
 			t.Fatal("hiding mid-flight did not halt frames")
 		}
@@ -517,7 +510,6 @@ func TestMorphDormancyHiddenOffscreenInactiveAndDisabled(t *testing.T) {
 		h.Advance(80 * time.Millisecond)
 		lateDisabled.Set(true)
 		h.Frame()
-		drainMorphPacer(h)
 		if morphScheduled(h) {
 			t.Fatal("late-disabling mid-flight did not halt animation frames")
 		}
@@ -698,7 +690,6 @@ func TestMorphHostButtonCompositionAndVariantChange(t *testing.T) {
 	h.Advance(80 * time.Millisecond)
 	variant.Set(icons.MorphMenu)
 	h.Frame()
-	drainMorphPacer(h)
 	if morphScheduled(h) {
 		t.Fatal("switching variant mid-flight did not settle cleanly")
 	}
@@ -831,9 +822,48 @@ func TestMorphNamedBoolAsyncAndLatePolicyAdopt(t *testing.T) {
 		}
 		showPolicy.Set(true)
 		h.Frame()
-		drainMorphPacer(h)
 		if morphScheduled(h) || !bytes.Equal(h.Image().Pix, inactiveRef.Pix) {
 			t.Fatal("Morph disconnected after Adopt provider unmount and remount")
 		}
 	})
+}
+
+func TestMorphUnmountDuringTransition(t *testing.T) {
+	mounted := ui.NewSignal(true)
+	active := ui.NewSignal(false)
+	policy := ui.NewSignal(motion.Policy{})
+	h := testkit.New(t, func() {
+		motion.Adopt(policy)
+		ui.Show(mounted, func() {
+			icons.Morph(icons.MorphPlay, active, icons.MorphOptions{Size: 32})
+		})
+	}, testkit.WithSize(40, 40))
+	for range 2 {
+		start := bytes.Clone(h.Image().Pix)
+		active.Set(!active.Peek())
+		h.Frame()
+		if got, ok := h.NextTimer(); !ok || got != time.Second/60 || h.Timers() != 1 {
+			t.Fatalf("interactive timer: count=%d delay=%v", h.Timers(), got)
+		}
+		h.Advance(70 * time.Millisecond)
+		if bytes.Equal(start, h.Image().Pix) || h.Timers() != 1 {
+			t.Fatal("expected a moving icon")
+		}
+		policy.Set(motion.Policy{MaxFPS: 5})
+		h.Frame()
+		if got, ok := h.NextTimer(); !ok || got != time.Second/5 || h.Timers() != 1 {
+			t.Fatalf("changed rate: count=%d delay=%v", h.Timers(), got)
+		}
+		mounted.Set(false)
+		h.Frame()
+		if morphScheduled(h) {
+			t.Fatalf("unmounted icon left work: timers=%d requested=%t", h.Timers(), h.FrameRequested())
+		}
+		policy.Set(motion.Policy{})
+		mounted.Set(true)
+		h.Frame()
+		if morphScheduled(h) {
+			t.Fatal("remounted icon replayed the old transition")
+		}
+	}
 }

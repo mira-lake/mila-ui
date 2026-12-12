@@ -1,15 +1,12 @@
 package meter
 
 import (
-	"time"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -358,40 +355,9 @@ func mountContextUsageEstimateCaption(c *ui.Context, tokens ui.Reader[*theme.Tok
 }
 
 func mountContextUsageSummary(c *ui.Context, alive *bool, probe *hostProbe, readSnap func() ContextSnapshot, snapDyn bool, tokens ui.Reader[*theme.Tokens], reduceFunc func() bool) {
+	reading := newPercentReading(c, readSnap)
 	if snapDyn {
-		var rollUntil time.Time
-		disWatcher := newSyncDisableWatcher(probe, alive, func() bool {
-			return !rollUntil.IsZero() && c.Now().Before(rollUntil) && !ui.Untrack(reduceFunc)
-		}, func() {
-			rollUntil = time.Time{}
-		})
-		ui.Watch(reduceFunc, func(red, _ bool) {
-			if *alive && red {
-				rollUntil = time.Time{}
-				disWatcher.Stop()
-			}
-		})
-		watchInit := false
-		ui.Watch(func() [2]float64 {
-			snap := readSnap()
-			r, k := contextPercentRatio(snap)
-			if !k {
-				return [2]float64{0, 0}
-			}
-			return [2]float64{r, 1}
-		}, func(_, _ [2]float64) {
-			if !*alive {
-				return
-			}
-			if !watchInit {
-				watchInit = true
-				return
-			}
-			if !ui.Untrack(reduceFunc) {
-				rollUntil = c.Now().Add(motion.SpringNumericMetric.Duration + 400*time.Millisecond)
-				disWatcher.Start()
-			}
-		})
+		watchMetricRoll(probe, alive, reading.text, reading.value, reduceFunc)
 	}
 
 	ui.Row().Style(
@@ -401,7 +367,7 @@ func mountContextUsageSummary(c *ui.Context, alive *bool, probe *hostProbe, read
 		s.Gap(theme.SpaceInline),
 		s.Align(s.Center),
 	).Children(func() {
-		buildContextPercent(c, readSnap, tokens, reduceFunc).Style(
+		reading.build(tokens, reduceFunc).Style(
 			s.NoShrink(true),
 			s.FontWeight(s.Semibold),
 			s.FontSize(func() float32 { return tokens.Get().Typography.Section }),

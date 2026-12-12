@@ -330,6 +330,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -339,6 +340,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -520,6 +522,7 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme, onChange fu
 	})
 }
 
+// Mounted reports whether the host probe is still mounted.
 func (p *hostProbe) Mounted() bool {
 	return p != nil && p.mounted
 }
@@ -537,6 +540,7 @@ func (p *hostProbe) SyncDisabled() bool {
 	return p.disabled
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -544,6 +548,7 @@ func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// Get reads the host disabled state and tracks dependencies.
 func (p *hostProbe) Get() bool {
 	if p == nil {
 		return false
@@ -554,6 +559,7 @@ func (p *hostProbe) Get() bool {
 	return p.disabled
 }
 
+// Peek reads the host disabled state without subscribing.
 func (p *hostProbe) Peek() bool {
 	if p == nil {
 		return false
@@ -561,6 +567,7 @@ func (p *hostProbe) Peek() bool {
 	return p.disabled
 }
 
+// Repaint requests a repaint of the mounted host.
 func (p *hostProbe) Repaint() {
 	if p != nil && p.probeBox.Valid() {
 		p.probeBox.Repaint()

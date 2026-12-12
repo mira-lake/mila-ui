@@ -8,7 +8,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -67,27 +66,27 @@ func TestCapacityRailFamilyCornersAndReference(t *testing.T) {
 }
 
 func TestReadingRowDefaultFitsOverageAndCompactRemainsAvailable(t *testing.T) {
+	const reading = "112 / 100 GB"
 	for _, size := range []meter.CapacityBarSize{meter.CapacityBarDefault, meter.CapacityBarCompact} {
-		fontSize := float32(14)
-		if size == meter.CapacityBarCompact {
-			fontSize = 12
-		}
 		var naturalWidth float32
 		h := testkit.New(t, func() {
 			c := ui.Current()
-			naturalWidth = ui.Untrack(func() float32 {
-				var single textmeasure.Single
-				return single.MeasureIn(c, textmeasure.Key{
-					Text:     "112 / 100 GB",
-					Font:     c.Theme().Font,
-					Size:     fontSize,
-					Weight:   s.Regular,
-					Features: "tnum",
-				})
-			})
-			meter.ReadingRow(meter.ReadingRowOptions{Label: "Media", ValueText: "112 / 100 GB", Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100, Size: size}})
+			typ := theme.TokensOf().Peek().Typography
+			fontSize := typ.Body
+			if size == meter.CapacityBarCompact {
+				fontSize = typ.Caption
+			}
+			font := ui.Untrack(c.Theme).Font
+			width := func(weight s.Weight) float32 {
+				return c.ShapeText(reading, s.Of(
+					s.Font(font), s.FontSize(fontSize), s.FontWeight(weight), s.FontFeatures("tnum"),
+				), 0).Width
+			}
+			// Keep the regular-width minimum even when the rendered medium face is narrower.
+			naturalWidth = max(width(s.Regular), width(s.Medium))
+			meter.ReadingRow(meter.ReadingRowOptions{Label: "Media", ValueText: reading, Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100, Size: size}})
 		}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceLight))
-		value, ok := h.Find("112 / 100 GB")
+		value, ok := h.Find(reading)
 		if !ok || value.W < naturalWidth {
 			t.Fatalf("size %d truncates an ordinary overage reading: slot %g, text %g", size, value.W, naturalWidth)
 		}

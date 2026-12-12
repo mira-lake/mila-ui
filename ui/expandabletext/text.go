@@ -164,9 +164,9 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 	ease := o.Ease
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
+	inView := root.InView(ui.InViewOptions{})
 	probe := attachScopeProbe(c, root)
 	tokens := probe.tokens()
-	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
@@ -520,44 +520,34 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 				)
 			})).Expanded(readOpen)
 
-			var pointerPressed, hadFocusOnPress, rejectRelease bool
-			var rejectSeq uint64
+			var pressed, hadFocus, reject bool
+			// A release outside the button produces no click. A keyboard
+			// activation can arrive before the pending release cleanup.
+			b.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace {
+					reject = false
+				}
+			})
 			b.OnPointer(func(ev ui.PointerEvent) {
 				switch ev.Kind {
 				case ui.PointerPress:
-					if ev.Button == 0 {
-						pointerPressed = true
-						hadFocusOnPress = ui.Untrack(b.Focused)
-						rejectRelease = false
-					}
+					pressed = ev.Button == 0
+					hadFocus = pressed && ui.Untrack(b.Focused)
+					reject = false
 				case ui.PointerRelease:
-					if ev.Button != 0 {
-						return
+					if ev.Button == 0 && (!pressed || (hadFocus && !ui.Untrack(b.Focused))) {
+						reject = true
+						c.Post(func() { reject = false })
 					}
-					if pointerPressed && ((hadFocusOnPress && !ui.Untrack(b.Focused)) || probe.peekDisabled()) {
-						rejectRelease = true
-						rejectSeq++
-						seq := rejectSeq
-						c.Post(func() {
-							if rejectSeq == seq {
-								rejectRelease = false
-							}
-						})
-					}
-					pointerPressed = false
-					hadFocusOnPress = false
+					pressed = false
 				case ui.PointerCancel:
-					pointerPressed = false
-					hadFocusOnPress = false
-					rejectRelease = false
+					pressed, reject = false, false
 				}
 			})
 			b.OnClick(func() {
-				if rejectRelease {
-					rejectRelease = false
-					if !ui.Untrack(b.Focused) {
-						return
-					}
+				if reject {
+					reject = false
+					return
 				}
 				if probe.peekDisabled() || expanded == nil {
 					return
@@ -637,8 +627,8 @@ func resolveColor(t *ui.Theme, c s.Color) s.Color {
 }
 
 type scopeProbe struct {
-	disabled      bool
-	disSig        *ui.Signal[bool]
+	sentinel      ui.Element
+	disabledSize  ui.Reader[ui.Size]
 	baseTokens    ui.Reader[*theme.Tokens]
 	overrideTheme *ui.Signal[*ui.Theme]
 	alive         bool
@@ -649,6 +639,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -658,6 +649,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -669,7 +661,6 @@ func (r scopedTokensReader) Peek() *theme.Tokens {
 
 func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 	p := &scopeProbe{
-		disSig:        ui.NewSignal(false).OwnedWrite(),
 		baseTokens:    theme.TokensOf(),
 		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
 		alive:         true,
@@ -687,38 +678,49 @@ func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 			AccessHidden(true).
 			DimDisabled(false)
 	})
-	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
-		if !p.alive {
-			return
-		}
+	// Size publishes inherited availability after layout. The singular
+	// pose also answers input that arrives before the next layout.
+	probeBox.Children(func() {
+		p.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0),
+			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	})
+	p.disabledSize = p.sentinel.Size()
+
+	// Recheck the live scope at delivery so a theme change and reversal
+	// between paints cannot publish an obsolete override.
+	readOverride := func() *ui.Theme {
 		var nt *ui.Theme
 		if probeBox.Valid() {
-			probeBox.Children(func() {
-				nt = ui.Untrack(c.Theme)
-			})
+			probeBox.Children(func() { nt = ui.Untrack(c.Theme) })
 		}
-		baseTok := p.baseTokens.Peek()
-		if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				c.Post(func() {
-					if p.alive {
-						p.overrideTheme.Set(&cp)
+		base := p.baseTokens.Peek()
+		if nt == nil || (base != nil && base.Native != nil && *nt == *base.Native) {
+			return nil
+		}
+		if prev := p.overrideTheme.Peek(); prev != nil && *prev == *nt {
+			return prev
+		}
+		return nt
+	}
+	var queued bool
+	probeBox.Draw(func(*ui.Painter, ui.Rect) {
+		if !p.alive || queued || readOverride() == p.overrideTheme.Peek() {
+			return
+		}
+		queued = true
+		c.Post(func() {
+			queued = false
+			if p.alive && probeBox.Valid() {
+				if nt := readOverride(); nt != p.overrideTheme.Peek() {
+					if nt != nil {
+						cp := *nt
+						nt = &cp
 					}
-				})
-			}
-		} else if p.overrideTheme.Peek() != nil {
-			c.Post(func() {
-				if p.alive {
-					p.overrideTheme.Set(nil)
+					p.overrideTheme.Set(nt)
 				}
-			})
-		}
-		d := painter.Disabled()
-		if d != p.disabled {
-			p.disabled = d
-			p.disSig.Set(d)
-		}
+			}
+		})
 	})
 	return p
 }
@@ -734,12 +736,16 @@ func (p *scopeProbe) getDisabled() bool {
 	if p == nil {
 		return false
 	}
-	return p.disSig.Get()
+	return p.disabledSize.Get().Width > 0
 }
 
 func (p *scopeProbe) peekDisabled() bool {
 	if p == nil {
 		return false
 	}
-	return p.disabled
+	if !p.alive || !p.sentinel.Valid() {
+		return true
+	}
+	_, _, ok := p.sentinel.WindowToLocal(0, 0)
+	return !ok
 }

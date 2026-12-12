@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -146,20 +147,8 @@ func combineReduce(static bool, fn func() bool) ui.Reader[bool] {
 	return sys
 }
 
-func nativeThemeMatchesTokens(pt *ui.Theme, tok *theme.Tokens) bool {
-	if pt == nil || tok == nil || tok.Native == nil {
-		return false
-	}
-	a, b := *pt, *tok.Native
-	a.DisableAutoDimming = b.DisableAutoDimming
-	if !a.BorderStrong.IsSet() {
-		a.BorderStrong = b.BorderStrong
-	}
-	return a == b
-}
-
 func resolvePaintTokens(pt *ui.Theme, tok *theme.Tokens) *theme.Tokens {
-	if pt != nil && (tok == nil || !nativeThemeMatchesTokens(pt, tok)) {
+	if pt != nil && (tok == nil || !paintutil.MatchesNativeTheme(pt, tok)) {
 		return theme.TokensPtrFor(pt)
 	}
 	if tok != nil {
@@ -208,18 +197,15 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (r boolReaderFunc) Get() bool  { return r.get() }
+// Get reads the boolean value and tracks dependencies.
+func (r boolReaderFunc) Get() bool { return r.get() }
+
+// Peek reads the boolean value without subscribing.
 func (r boolReaderFunc) Peek() bool { return r.peek() }
 
 func attachHostProbe(c *ui.Context, host ui.Element, readOwnDisabled func() bool) *hostProbe {
 	tokensBase := theme.TokensOf()
-	var initOv *ui.Theme
-	if nt := ui.Untrack(c.Theme); nt != nil {
-		if base := tokensBase.Peek(); !nativeThemeMatchesTokens(nt, base) {
-			cp := *nt
-			initOv = &cp
-		}
-	}
+	initOv := paintutil.InitialThemeOverride(tokensBase.Peek())
 	overrideSig := ui.NewSignal[*ui.Theme](initOv).OwnedWrite()
 	return attachHostProbeWithOverride(c, host, readOwnDisabled, tokensBase, overrideSig)
 }
@@ -278,7 +264,7 @@ func attachHostProbeWithOverride(
 			var ov ui.Theme
 			if pth != nil {
 				base := tokensBase.Peek()
-				if !nativeThemeMatchesTokens(pth, base) {
+				if !paintutil.MatchesNativeTheme(pth, base) {
 					hasOv = true
 					ov = *pth
 				}
@@ -356,6 +342,7 @@ func (p *hostProbe) recordSample(dis bool, hasOv bool, ov ui.Theme) {
 	})
 }
 
+// SyncDisabled checks the current disabled state of the host and its ancestors.
 func (p *hostProbe) SyncDisabled() bool {
 	if p == nil {
 		return false
@@ -367,6 +354,7 @@ func (p *hostProbe) SyncDisabled() bool {
 	return p.latestDis
 }
 
+// Disabled returns the disabled state observed by the host.
 func (p *hostProbe) Disabled() ui.Reader[bool] {
 	return boolReaderFunc{
 		get: func() bool {
@@ -379,6 +367,7 @@ func (p *hostProbe) Disabled() ui.Reader[bool] {
 	}
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return ui.NewMemo(func() *theme.Tokens {
 		base := p.tokensBase.Get()
@@ -437,23 +426,16 @@ func newFramePacer(c *ui.Context, target ui.Element) *framePacer {
 	return fp
 }
 
-func paceInterval(pace motion.FramePace, accelerated bool) time.Duration {
-	fps := pace.EffectiveFPS(accelerated)
-	if fps <= 0 {
-		fps = 60
-	}
-	d := time.Duration(float64(time.Second) / float64(fps))
-	if d < time.Millisecond {
-		d = time.Millisecond
-	}
-	return d
-}
-
+// Schedule schedules the next paint using the active frame policy.
 func (fp *framePacer) Schedule(pace motion.FramePace, accelerated bool, capDelay time.Duration) {
 	if !fp.alive || !fp.target.Valid() {
 		return
 	}
-	d := paceInterval(pace, accelerated)
+	fps := pace.EffectiveFPS(accelerated)
+	if fps <= 0 {
+		fps = motion.FPS60
+	}
+	d := motion.FrameTimerDelay(float64(fps))
 	if capDelay > 0 && capDelay < d {
 		d = capDelay
 	}
@@ -473,6 +455,7 @@ func (fp *framePacer) Schedule(pace motion.FramePace, accelerated bool, capDelay
 	})
 }
 
+// Cancel cancels any pending repaint.
 func (fp *framePacer) Cancel() {
 	if fp.cancel != nil {
 		fp.cancel()

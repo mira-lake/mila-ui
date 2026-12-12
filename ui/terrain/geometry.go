@@ -71,10 +71,7 @@ func terrainFloorPoints(p terrainProjection, near, far float64) [4]terrainPoint 
 
 const terrainRiseDuration = 800 * time.Millisecond
 
-func terrainRise(now, started time.Time, cell int, reduced bool) float32 {
-	if reduced {
-		return 1
-	}
+func terrainRise(now, started time.Time, cell int) float32 {
 	delay := time.Duration((cell%24)*8+(cell/24)*18) * time.Millisecond
 	k := float32(now.Sub(started)-delay) / float32(480*time.Millisecond)
 	return ui.EaseOut(max(0, min(1, k)))

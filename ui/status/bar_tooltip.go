@@ -292,7 +292,8 @@ func (ctrl *barTooltipController) mountOverlay(
 				MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
 
 			panel.Style(
-				s.Position(s.Absolute),
+				// The segment anchor already includes the bar's layout direction.
+				s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
 				s.Padding(theme.SpaceTight, theme.SpaceControl),
 				s.Gap(theme.SpaceMicro),
 				ui.LiveOpacity(ctrl.opAnim),
@@ -356,8 +357,7 @@ func (ctrl *barTooltipController) mountOverlay(
 					}
 					return s.Of(
 						tok.FloatingStyle(),
-						s.Left(left),
-						s.Top(top),
+						s.Margin(top, 0, 0, left),
 						s.MinWidth(min(float32(136), maxPanelW)),
 						s.MaxWidth(maxPanelW),
 						tr,

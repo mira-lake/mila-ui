@@ -37,6 +37,9 @@ func observeHost(root ui.Element) *host {
 		var latest *ui.Theme
 		sample := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).IgnoreInput(true).PassThrough(true).AccessHidden(true)
 		sample.Draw(func(p *ui.Painter, _ ui.Rect) {
+			if !sample.Valid() {
+				return
+			}
 			disabled = p.Disabled()
 			sample.Children(func() { latest = ui.Untrack(c.Theme) })
 			if matchesTheme(latest, base.Peek()) {

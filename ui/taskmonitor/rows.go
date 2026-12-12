@@ -1,9 +1,12 @@
 package taskmonitor
 
 import (
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -58,6 +61,11 @@ func paintRowActionFade(p *ui.Painter, r ui.Rect, fadeW float32, fill s.Color, r
 type rowData struct {
 	task   Task
 	target taskActionTarget
+}
+
+// String returns the compact key shown in the automation tree.
+func (k taskRowKey) String() string {
+	return keyutil.HashKey("task-row-", k.id, strconv.Itoa(k.occurrence))
 }
 
 type taskList struct {

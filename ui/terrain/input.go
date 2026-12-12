@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 func finite(v float32) bool { return v >= -math.MaxFloat32 && v <= math.MaxFloat32 }
@@ -65,7 +66,7 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 			if m.dragTravel <= 4 && x >= 0 && x < b.W && y >= 0 && y < b.H {
 				m.keyboard = false
 				m.activate(s, terraincore.Pick(m.render.Faces, x, y), o)
-			} else if !reduced() && c.Now().Sub(last) < 100*time.Millisecond {
+			} else if !reduced() && c.Now().Sub(last) < motion.DragVelocityWindow {
 				m.Target.Yaw -= max(-.3, min(.3, vx*.0003))
 				m.Target.Pitch = max(.3, min(math.Pi/2, m.Target.Pitch+max(-.16, min(.16, vy*.0002))))
 			}

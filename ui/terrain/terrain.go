@@ -16,12 +16,14 @@ import (
 )
 
 // ActivityTerrainOptions configures the native seven-by-24-hour terrain.
-// Label and Unit belong to the host. heights and camera are presentation only;
-// OnSelect receives the exact adopted hour. Loading/error retain the last data.
+// Label and Unit belong to the host. Heights and camera affect presentation.
+// OnSelect receives the exact adopted hour. Loading and errors retain the last data.
 type ActivityTerrainOptions struct {
 	// Reactive fields override the corresponding static options.
-	DisabledFunc, ReduceMotionFunc, LoadingFunc  func() bool
-	ErrorFunc                                    func() string
+	DisabledFunc, ReduceMotionFunc, LoadingFunc func() bool
+	ErrorFunc                                   func() string
+	// UnitFunc overrides Unit for readings and accessible labels.
+	UnitFunc                                     func() string
 	HeightFunc                                   func() float32
 	ColorFunc                                    func() mygostyle.Color
 	Label, Unit                                  string
@@ -46,6 +48,7 @@ type terrainMotion struct {
 	render             terrainSceneCache
 	Target, Camera     terrainCamera
 	Highlight, Fly     int
+	anchor             int // The hour under the camera can outlive the flight indicator.
 	viewMode           string
 	lastTop            bool
 	Sized              bool
@@ -76,7 +79,7 @@ func (m *terrainMotion) setView(top, narrow bool) {
 	if top {
 		m.Target.Yaw, m.Target.Pitch = 0, math.Pi/2
 	}
-	m.Fly, m.lastTop = -1, top
+	m.Fly, m.anchor, m.lastTop = -1, -1, top
 	if top {
 		m.viewMode = "top"
 	} else {
@@ -93,7 +96,7 @@ func (m *terrainMotion) orbit(s *ActivityTerrainState, yaw, pitch float32) {
 }
 
 func (m *terrainMotion) returnToWeek() {
-	m.Fly = -1
+	m.Fly, m.anchor = -1, -1
 	m.Target.X, m.Target.Y, m.Target.Z, m.Target.Zoom = 0, 0, 0, 1
 }
 
@@ -102,7 +105,16 @@ func (m *terrainMotion) setSelected(s *ActivityTerrainState, id string) {
 }
 
 func (m *terrainMotion) syncSelection(s *ActivityTerrainState) {
-	m.returnToWeek()
+	// A flight belongs to one snapshot. Keep the camera on a refreshed
+	// measurement, but leave the old position if its hour moved or vanished.
+	if s.Selected != m.selected || m.anchor >= 0 && s.adopted.hours[m.anchor].ID != m.selected {
+		m.returnToWeek()
+	} else {
+		m.Fly = -1
+		if m.anchor >= 0 {
+			m.keepAnchorVisible()
+		}
+	}
 	m.selected, m.Highlight = s.Selected, -1
 	if m.selected != "" {
 		for i, hour := range s.adopted.hours {
@@ -114,10 +126,36 @@ func (m *terrainMotion) syncSelection(s *ActivityTerrainState) {
 	}
 }
 
+// The new height range also changes the scale of the entire scene. Only
+// correct a focus that would leave the stage, preserving orbit and zoom.
+func (m *terrainMotion) keepAnchorVisible() {
+	w, h := m.render.Width, m.render.Height
+	if w <= 0 || h <= 0 {
+		return
+	}
+	p := terraincore.NewProjection(m.Target, w, h)
+	if p.CosP <= 0 {
+		return
+	}
+	p.FitHeights(&m.To)
+	top := terrainVec{X: float64(m.Target.X), Y: float64(m.To[m.anchor]), Z: float64(m.Target.Z)}
+	y := p.Point(top).Y
+	if y < 0 || y > h {
+		// At the target X/Z, one vertical unit projects to Fit*cos(pitch)
+		// near the focal plane. Move the cap back toward the middle.
+		m.Target.Y += (h/2 - y) / (p.Fit * float32(p.CosP))
+	}
+}
+
 func (m *terrainMotion) heights(now time.Time, reduced bool) [168]float32 {
+	// Use the adopted heights exactly once the rise ends. Reconstructing the
+	// endpoint from the previous week can leave rounding errors in the faces.
+	if reduced || now.Sub(m.Started) >= terrainRiseDuration {
+		return m.To
+	}
 	var result [168]float32
 	for i := range result {
-		progress := terrainRise(now, m.Started, i, reduced)
+		progress := terrainRise(now, m.Started, i)
 		result[i] = m.from[i] + (m.To[i]-m.from[i])*progress
 	}
 	return result
@@ -130,7 +168,7 @@ func terrainValue(o ActivityTerrainOptions, value float64) string {
 	return fmt.Sprintf("%g", value)
 }
 
-func terrainHourLabel(s *ActivityTerrainState, cell int, o ActivityTerrainOptions) string {
+func terrainHourLabel(s *ActivityTerrainState, cell int, o ActivityTerrainOptions, unit string) string {
 	if cell < 0 || cell >= 168 {
 		return ""
 	}
@@ -142,7 +180,7 @@ func terrainHourLabel(s *ActivityTerrainState, cell int, o ActivityTerrainOption
 		}
 		value = terrainValue(o, h.Value)
 	}
-	return fmt.Sprintf("%s %02d:00 · %s %s", s.adopted.days[day], hour, value, o.Unit)
+	return fmt.Sprintf("%s %02d:00 · %s %s", s.adopted.days[day], hour, value, unit)
 }
 
 func terrainFocusCamera(base terrainCamera, cell int, heights *[168]float32, stageW, stageH float32) terrainCamera {
@@ -202,7 +240,7 @@ func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTe
 		m.returnToWeek()
 		return
 	}
-	m.Fly = cell
+	m.Fly, m.anchor = cell, cell
 	m.setSelected(s, hour.ID)
 	m.Target = terrainFocusCamera(m.Target, cell, &m.To, m.render.Width, m.render.Height)
 	if o.OnSelect != nil {
@@ -234,6 +272,7 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 	disabled := source(o.Disabled, o.DisabledFunc)
 	reduced := motion.Reduced(source(o.ReduceMotion, o.ReduceMotionFunc))
 	color := source(o.Color, o.ColorFunc)
+	o.UnitFunc = source(o.Unit, o.UnitFunc)
 	root := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0)).Role(ui.RoleGroup).Label(o.Label).Busy(loading)
 	width := root.Size()
 	narrow := func() bool { w := width.Get().Width; return w > 0 && w < 560 }
@@ -244,7 +283,7 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 	unavailable := func() bool {
 		return disabled() || loading() || message() != "" || !hasData.Get() || c.WindowHidden().Get()
 	}
-	m := &terrainMotion{Highlight: -1, Fly: -1, fly: ui.NewSignal(-1).OwnedWrite(), render: terrainSceneCache{Faces: make([]terrainFace, 0, 504)}}
+	m := &terrainMotion{Highlight: -1, Fly: -1, anchor: -1, fly: ui.NewSignal(-1).OwnedWrite(), render: terrainSceneCache{Faces: make([]terrainFace, 0, 504)}}
 	m.setView(s.TopView, false)
 	m.Camera = m.Target
 	mode := ui.NewSignal(m.viewMode).OwnedWrite()

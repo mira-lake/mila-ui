@@ -2,7 +2,6 @@ package spinner
 
 import (
 	"math"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -149,9 +148,7 @@ func Spinner(o Options) ui.Element {
 			p.AnimationFrame()
 			return
 		}
-		// Keep extreme rates in range before converting to nanoseconds.
-		delay := time.Duration(min(float64(1<<62), float64(time.Second)/float64(fps)))
-		stepCancel = c.After(max(time.Millisecond, delay), repaint)
+		stepCancel = c.After(motion.BoundedFrameDelay(fps, 0), repaint)
 	}
 
 	ui.OnCleanup(func() {

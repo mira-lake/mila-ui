@@ -197,7 +197,8 @@ func TodoRail(o TodoOptions) ui.Element {
 	readItems, itemsDyn := optTodoItems(o.Items, o.ItemsFunc)
 	readDisOpt, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
 	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
-	pace := motion.PaceOf(motion.CadenceAmbient)
+	ambient := motion.PaceOf(motion.CadenceAmbient)
+	interactive := motion.PaceOf(motion.CadenceInteractive)
 	hidden := c.WindowHidden()
 	active := c.WindowActive()
 
@@ -283,9 +284,7 @@ func TodoRail(o TodoOptions) ui.Element {
 				}
 			}
 			scheduleStep := func(now time.Time, delay time.Duration) {
-				if delay <= 0 {
-					delay = 16 * time.Millisecond
-				}
+				delay = motion.FrameDelayOrDefault(delay)
 				at := now.Add(delay)
 				if stepCancel != nil && !at.Before(stepAt) {
 					return
@@ -313,6 +312,7 @@ func TodoRail(o TodoOptions) ui.Element {
 				hidden   bool
 				active   bool
 				inView   bool
+				maxFPS   float32
 			}
 			ui.Watch(func() segEnv {
 				return segEnv{
@@ -323,11 +323,12 @@ func TodoRail(o TodoOptions) ui.Element {
 					hidden:   hidden.Get(),
 					active:   active.Get(),
 					inView:   inView.Get(),
+					maxFPS:   interactive.Get().FPS,
 				}
-			}, func(next, _ segEnv) {
+			}, func(next, prev segEnv) {
 				nextTarget := targetColor(next.tok, next.st)
 				skip := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
-				if skip || next.st != TodoInProgress {
+				if skip || next.st != TodoInProgress || next.maxFPS != prev.maxFPS {
 					cancelStep()
 				}
 				if !initialized {
@@ -352,7 +353,9 @@ func TodoRail(o TodoOptions) ui.Element {
 					lastPaint = toColor
 					transStart = time.Time{}
 				}
-				if seg.Valid() {
+				// InView changes after paint. A newly visible segment may
+				// already have scheduled its next tick during that paint.
+				if next.inView && (prev.inView || stepCancel == nil) && seg.Valid() {
 					seg.Repaint()
 				}
 			})
@@ -402,11 +405,13 @@ func TodoRail(o TodoOptions) ui.Element {
 				p.Fill(r, paint, 1)
 
 				if canAnimate && (!transStart.IsZero() || st == TodoInProgress) {
+					pace := ambient
 					if !transStart.IsZero() {
-						p.AnimationFrame()
-					} else if fps := pace.Peek().EffectiveFPS(p.Accelerated()); fps > 0 {
-						if d := float64(time.Second) / float64(fps); d < 1<<63 {
-							scheduleStep(p.Now(), time.Duration(d))
+						pace = interactive
+					}
+					if fps := pace.Peek().EffectiveFPS(p.Accelerated()); fps > 0 {
+						if d, ok := motion.FrameInterval(float64(fps)); ok {
+							scheduleStep(p.Now(), d)
 						}
 					} else {
 						p.AnimationFrame()

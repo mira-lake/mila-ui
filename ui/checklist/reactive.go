@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,7 +16,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (f boolReaderFunc) Get() bool  { return f.get() }
+// Get reads the boolean value and tracks dependencies.
+func (f boolReaderFunc) Get() bool { return f.get() }
+
+// Peek reads the boolean value without subscribing.
 func (f boolReaderFunc) Peek() bool { return f.peek() }
 
 func optString(static string, fn func() string) (read func() string, dynamic bool) {
@@ -93,20 +97,8 @@ func uniqueItemKeys[T any](items []T, idOf func(T) string) ([]string, map[string
 	return keys, byKey
 }
 
-func nativeThemeMatchesTokens(pt *ui.Theme, tok *theme.Tokens) bool {
-	if pt == nil || tok == nil || tok.Native == nil {
-		return false
-	}
-	a, b := *pt, *tok.Native
-	a.DisableAutoDimming = b.DisableAutoDimming
-	if !a.BorderStrong.IsSet() {
-		a.BorderStrong = b.BorderStrong
-	}
-	return a == b
-}
-
 func resolvePaintTokens(pt *ui.Theme, tok *theme.Tokens) *theme.Tokens {
-	if pt != nil && (tok == nil || !nativeThemeMatchesTokens(pt, tok)) {
+	if pt != nil && (tok == nil || !paintutil.MatchesNativeTheme(pt, tok)) {
 		return theme.TokensPtrFor(pt)
 	}
 	if tok != nil {
@@ -134,13 +126,7 @@ type hostProbe struct {
 func attachHostProbe(el ui.Element, ownDisabled func() bool) *hostProbe {
 	c := ui.Current()
 	base := theme.TokensOf()
-	var initOv *ui.Theme
-	if nt := ui.Untrack(c.Theme); nt != nil {
-		if curBase := base.Peek(); !nativeThemeMatchesTokens(nt, curBase) {
-			cp := *nt
-			initOv = &cp
-		}
-	}
+	initOv := paintutil.InitialThemeOverride(base.Peek())
 	p := &hostProbe{
 		c:           c,
 		tokensBase:  base,
@@ -201,7 +187,7 @@ func attachHostProbe(el ui.Element, ownDisabled func() bool) *hostProbe {
 				hasOv := false
 				var ovVal ui.Theme
 				if nt != nil {
-					if curBase := p.tokensBase.Peek(); !nativeThemeMatchesTokens(nt, curBase) {
+					if curBase := p.tokensBase.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
 						hasOv = true
 						ovVal = *nt
 					}
@@ -249,6 +235,7 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme) {
 	})
 }
 
+// SyncDisabled checks the current disabled state of the host and its ancestors.
 func (p *hostProbe) SyncDisabled() bool {
 	if p == nil {
 		return false
@@ -260,10 +247,12 @@ func (p *hostProbe) SyncDisabled() bool {
 	return p.disabled
 }
 
+// Disabled returns the disabled state observed by the host.
 func (p *hostProbe) Disabled() ui.Reader[bool] {
 	return p.disSig
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return ui.NewMemo(func() *theme.Tokens {
 		base := p.tokensBase.Get()

@@ -495,6 +495,23 @@ func buildBar(
 				}),
 			)
 
+		// A secondary button can transfer capture between toolbar actions.
+		var secondaryPress bool
+		bar.ObserveInput(func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				secondaryPress = ev.Button != 0
+				probe.rejectRelease = false
+			case ui.InputPointerUp:
+				probe.rejectRelease = secondaryPress && ev.Button == 0
+				secondaryPress = false
+				if probe.rejectRelease {
+					c.Post(func() { probe.rejectRelease = false })
+				}
+			case ui.InputKeyDown:
+				probe.rejectRelease = false
+			}
+		})
 		bar.Children(func() {
 			countBlock(c, tokens, snapSig, reduced, canAnimateContent, o)
 			actionButtons(c, snapSig, exitingSig, reduced, probe, readCount, readActions, o)
@@ -663,8 +680,9 @@ func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
 
 type scopeProbe struct {
 	box           ui.Element
-	disabled      bool
-	disSig        *ui.Signal[bool]
+	sentinel      ui.Element
+	disabledSize  ui.Reader[ui.Size]
+	rejectRelease bool
 	baseTokens    ui.Reader[*theme.Tokens]
 	overrideTheme *ui.Signal[*ui.Theme]
 	alive         bool
@@ -675,6 +693,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -684,6 +703,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -695,7 +715,6 @@ func (r scopedTokensReader) Peek() *theme.Tokens {
 
 func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 	p := &scopeProbe{
-		disSig:        ui.NewSignal(false).OwnedWrite(),
 		baseTokens:    theme.TokensOf(),
 		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
 		alive:         true,
@@ -714,38 +733,49 @@ func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 			DimDisabled(false)
 	})
 	p.box = probeBox
-	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
-		if !p.alive {
-			return
-		}
+	// Size publishes inherited availability after layout. The singular
+	// pose also answers input that arrives before the next layout.
+	probeBox.Children(func() {
+		p.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0),
+			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	})
+	p.disabledSize = p.sentinel.Size()
+
+	// Recheck the live scope at delivery so a theme change and reversal
+	// between paints cannot publish an obsolete override.
+	readOverride := func() *ui.Theme {
 		var nt *ui.Theme
 		if probeBox.Valid() {
-			probeBox.Children(func() {
-				nt = ui.Untrack(c.Theme)
-			})
+			probeBox.Children(func() { nt = ui.Untrack(c.Theme) })
 		}
-		baseTok := p.baseTokens.Peek()
-		if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				c.Post(func() {
-					if p.alive {
-						p.overrideTheme.Set(&cp)
+		base := p.baseTokens.Peek()
+		if nt == nil || (base != nil && base.Native != nil && *nt == *base.Native) {
+			return nil
+		}
+		if prev := p.overrideTheme.Peek(); prev != nil && *prev == *nt {
+			return prev
+		}
+		return nt
+	}
+	var queued bool
+	probeBox.Draw(func(*ui.Painter, ui.Rect) {
+		if !p.alive || queued || readOverride() == p.overrideTheme.Peek() {
+			return
+		}
+		queued = true
+		c.Post(func() {
+			queued = false
+			if p.alive && probeBox.Valid() {
+				if nt := readOverride(); nt != p.overrideTheme.Peek() {
+					if nt != nil {
+						cp := *nt
+						nt = &cp
 					}
-				})
-			}
-		} else if p.overrideTheme.Peek() != nil {
-			c.Post(func() {
-				if p.alive {
-					p.overrideTheme.Set(nil)
+					p.overrideTheme.Set(nt)
 				}
-			})
-		}
-		d := painter.Disabled()
-		if d != p.disabled {
-			p.disabled = d
-			p.disSig.Set(d)
-		}
+			}
+		})
 	})
 	return p
 }
@@ -761,14 +791,18 @@ func (p *scopeProbe) getDisabled() bool {
 	if p == nil {
 		return false
 	}
-	return p.disSig.Get()
+	return p.disabledSize.Get().Width > 0
 }
 
 func (p *scopeProbe) peekDisabled() bool {
 	if p == nil {
 		return false
 	}
-	return p.disabled
+	if !p.alive || !p.sentinel.Valid() {
+		return true
+	}
+	_, _, ok := p.sentinel.WindowToLocal(0, 0)
+	return !ok || p.rejectRelease
 }
 
 func (p *scopeProbe) inView() ui.Reader[bool] {

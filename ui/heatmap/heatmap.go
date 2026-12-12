@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -76,10 +77,21 @@ type cellKey struct {
 	date  string
 }
 
+// String returns the compact key shown in the automation tree.
+func (k cellKey) String() string {
+	return keyutil.HashKey("heatmap-cell-", strconv.FormatUint(k.epoch, 10), k.date)
+}
+
 type monthLabel struct {
 	text  string
 	left  float32
 	width float32
+}
+
+// String returns the compact key shown in the automation tree.
+func (m monthLabel) String() string {
+	// Adding zero gives both signs of zero the same spelling, as in Go equality.
+	return keyutil.HashKey("heatmap-month-", m.text, fmt.Sprintf("%g", m.left+0), fmt.Sprintf("%g", m.width+0))
 }
 
 type heatmapGeometry struct {
@@ -180,6 +192,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -189,6 +202,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -199,17 +213,16 @@ func (r scopedTokensReader) Peek() *theme.Tokens {
 }
 
 type scopeProbe struct {
-	disabledSig   *ui.Signal[bool]
+	sentinel      ui.Element
+	disabledSize  ui.Reader[ui.Size]
 	overrideTheme *ui.Signal[*ui.Theme]
 	tokens        scopedTokensReader
-	inDraw        bool
 }
 
 func mountScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 	baseTokens := theme.TokensOf()
 	override := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
 	p := &scopeProbe{
-		disabledSig:   ui.NewSignal(false).OwnedWrite(),
 		overrideTheme: override,
 		tokens:        scopedTokensReader{base: baseTokens, override: override},
 	}
@@ -223,45 +236,51 @@ func mountScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(painter *ui.Painter, _ ui.Rect) {
-				if !alive {
-					return
-				}
-				// Read the active subtree theme via probeBox's Children scope rather
-				// than painter.Theme() so window-inactive accent dimming is never
-				// mistaken for a dynamic ui.Themed(signal) subtree switch.
-				var nt *ui.Theme
-				if probeBox.Valid() {
-					probeBox.Children(func() {
-						nt = ui.Untrack(c.Theme)
-					})
-				}
-				baseTok := baseTokens.Peek()
-				if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-					if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-						cp := *nt
-						c.Post(func() {
-							if alive {
-								p.overrideTheme.Set(&cp)
-							}
-						})
-					}
-				} else if p.overrideTheme.Peek() != nil {
-					c.Post(func() {
-						if alive {
-							p.overrideTheme.Set(nil)
-						}
-					})
-				}
+			DimDisabled(false)
+	})
+	// Size publishes inherited availability after layout. The singular
+	// pose also answers input that arrives before the next layout.
+	probeBox.Children(func() {
+		p.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0),
+			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	})
+	p.disabledSize = p.sentinel.Size()
 
-				dis := painter.Disabled()
-				if dis != p.disabledSig.Peek() {
-					p.inDraw = true
-					p.disabledSig.Set(dis)
-					p.inDraw = false
+	// Recheck the live scope at delivery so a theme change and reversal
+	// between paints cannot publish an obsolete override.
+	readOverride := func() *ui.Theme {
+		var nt *ui.Theme
+		if probeBox.Valid() {
+			probeBox.Children(func() { nt = ui.Untrack(c.Theme) })
+		}
+		base := baseTokens.Peek()
+		if nt == nil || (base != nil && base.Native != nil && *nt == *base.Native) {
+			return nil
+		}
+		if prev := p.overrideTheme.Peek(); prev != nil && *prev == *nt {
+			return prev
+		}
+		return nt
+	}
+	var queued bool
+	probeBox.Draw(func(*ui.Painter, ui.Rect) {
+		if !alive || queued || readOverride() == p.overrideTheme.Peek() {
+			return
+		}
+		queued = true
+		c.Post(func() {
+			queued = false
+			if alive && probeBox.Valid() {
+				if nt := readOverride(); nt != p.overrideTheme.Peek() {
+					if nt != nil {
+						cp := *nt
+						nt = &cp
+					}
+					p.overrideTheme.Set(nt)
 				}
-			})
+			}
+		})
 	})
 	return p
 }
@@ -361,11 +380,15 @@ func (ctrl *heatmapController) isOwnDisabled() bool {
 }
 
 func (ctrl *heatmapController) isDisabled() bool {
-	return ctrl.probe.disabledSig.Get() || ctrl.isOwnDisabled()
+	return ctrl.probe.disabledSize.Get().Width > 0 || ctrl.isOwnDisabled()
 }
 
 func (ctrl *heatmapController) peekDisabled() bool {
-	return ctrl.probe.disabledSig.Peek() || ui.Untrack(ctrl.readOptDisabled) || ui.Untrack(ctrl.readLoading) || ui.Untrack(ctrl.readError) != ""
+	if !ctrl.probe.sentinel.Valid() {
+		return true
+	}
+	_, _, ok := ctrl.probe.sentinel.WindowToLocal(0, 0)
+	return !ok || ui.Untrack(ctrl.isOwnDisabled)
 }
 
 func (ctrl *heatmapController) isReduced() bool {
@@ -415,10 +438,7 @@ func (ctrl *heatmapController) scheduleWaveFrame(p *ui.Painter) {
 		p.AnimationFrame()
 		return
 	}
-	delay := time.Duration(float64(time.Second) / float64(fps))
-	if delay < time.Millisecond {
-		delay = time.Millisecond
-	}
+	delay := motion.FrameTimerDelay(float64(fps))
 	at := p.Now().Add(delay)
 	if ctrl.waveCancel != nil && !at.Before(ctrl.waveAt) {
 		return
@@ -487,9 +507,7 @@ func (ctrl *heatmapController) adoptWave(snapshot *calendarSnapshot, offset, col
 	} else {
 		ctrl.started = now
 	}
-	if !ctrl.probe.inDraw {
-		ctrl.repaintCells()
-	}
+	ctrl.repaintCells()
 }
 
 func (ctrl *heatmapController) moveWeek(epoch uint64, date string, delta int) {
@@ -497,7 +515,7 @@ func (ctrl *heatmapController) moveWeek(epoch uint64, date string, delta int) {
 		return
 	}
 	st := ui.Untrack(ctrl.readState)
-	if st == nil {
+	if st == nil || st != ctrl.owner {
 		return
 	}
 	snap := st.current()
@@ -663,8 +681,8 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 		root.Busy(true)
 	}
 
-	probe := mountScopeProbe(c, root)
 	rootInView := root.InView(ui.InViewOptions{})
+	probe := mountScopeProbe(c, root)
 	hasDynDisabled := o.DisabledFunc != nil || o.LoadingFunc != nil || o.ErrorFunc != nil
 
 	ctrl := &heatmapController{
@@ -762,7 +780,7 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 		colors     [5]s.Color
 		thresholds [3]float64
 		reduced    bool
-		disabled   bool
+		disabled   bool // inherited from the host
 		winHidden  bool
 		winActive  bool
 		inView     bool
@@ -785,8 +803,8 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 		reqThresh := ctrl.readThresholds()
 		cs := ctrl.readCellSize()
 		week := ctrl.readWeekStartsOn()
-		dis := ctrl.isDisabled()
-		red := ctrl.reduced.Get() || dis
+		inherited := probe.disabledSize.Get().Width > 0
+		red := ctrl.reduced.Get() || ctrl.isOwnDisabled()
 		hid := ctrl.winHidden.Get()
 		act := ctrl.winActive.Get()
 		iv := ctrl.rootInView.Get()
@@ -809,7 +827,7 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 			colors:     heatmapPalette(*tok, tok.Native, col),
 			thresholds: heatmapScale(snap.summary.Peak.Value, reqThresh),
 			reduced:    red,
-			disabled:   dis,
+			disabled:   inherited,
 			winHidden:  hid,
 			winActive:  act,
 			inView:     iv,
@@ -871,7 +889,10 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 			ctrl.cancelWaveTimer()
 		}
 		ctrl.adoptWave(next.snap, next.offset, next.columns, next.colors, next.thresholds, snapNow, snapWave)
-		if waveInitialized && !ctrl.probe.inDraw && (next.disabled != prev.disabled || next.reduced != prev.reduced || next.winHidden != prev.winHidden || next.winActive != prev.winActive || next.inView != prev.inView) {
+		// An inherited change has already painted every cell with the new
+		// native state by the time Size reports it.
+		if waveInitialized && next.disabled == prev.disabled && (next.reduced != prev.reduced ||
+			next.winHidden != prev.winHidden || next.winActive != prev.winActive || next.inView != prev.inView) {
 			ctrl.repaintCells()
 		}
 
@@ -1412,9 +1433,9 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[heatmapGeometr
 		g := geomMemo.Get()
 		col, row := (g.offset+idx)/7, (g.offset+idx)%7
 		return s.Of(
-			s.Position(s.Absolute),
-			s.Left(float32(col)*g.pitch),
-			s.Top(float32(row)*g.pitch),
+			// Weeks share the month labels' physical axis and arrow-key order.
+			s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
+			s.Margin(float32(row)*g.pitch, 0, 0, float32(col)*g.pitch),
 			s.Width(g.cellSize),
 			s.Height(g.cellSize),
 		)
@@ -1479,7 +1500,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[heatmapGeometr
 				return
 			}
 			st := ui.Untrack(ctrl.readState)
-			if st == nil {
+			if st == nil || st != ctrl.owner {
 				return
 			}
 			latest := st.current()
@@ -1553,7 +1574,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[heatmapGeometr
 			}
 			day := snap.days[idx]
 			col := (ctrl.offset + idx) / 7
-			effDisabled := ctrl.peekDisabled() || p.Disabled()
+			effDisabled := p.Disabled() || ui.Untrack(ctrl.isOwnDisabled)
 			effReduced := ctrl.reduced.Peek() || effDisabled || !ctrl.rootInView.Peek() || ctrl.winHidden.Peek() || !ctrl.winActive.Peek()
 			progress := heatmapProgress(p.Now(), ctrl.started, col, ctrl.columns, effReduced)
 
@@ -1619,50 +1640,27 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[heatmapGeometr
 }
 
 func attachHeatmapReleaseGuard(c *ui.Context, el ui.Element) func() bool {
-	var pointerPressed bool
-	var hadFocus bool
-	var rejectActive bool
-	var rejectSeq uint64
+	var pressed, hadFocus, reject bool
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerPressed = true
-				hadFocus = ui.Untrack(el.Focused)
-				rejectActive = false
-			}
+			pressed = ev.Button == 0
+			hadFocus = pressed && ui.Untrack(el.Focused)
+			reject = false
 		case ui.PointerRelease:
-			if ev.Button == 0 {
-				lostFocus := pointerPressed && hadFocus && !ui.Untrack(el.Focused)
-				pointerPressed = false
-				hadFocus = false
-				if lostFocus {
-					rejectActive = true
-					rejectSeq++
-					seq := rejectSeq
-					c.Post(func() {
-						if rejectSeq == seq {
-							rejectActive = false
-						}
-					})
-				}
+			if ev.Button == 0 && (!pressed || (hadFocus && !ui.Untrack(el.Focused))) {
+				reject = true
+				c.Post(func() { reject = false })
 			}
+			pressed = false
 		case ui.PointerCancel:
-			pointerPressed = false
-			hadFocus = false
-			rejectActive = false
+			pressed, reject = false, false
 		}
 	})
 	return func() bool {
-		if !rejectActive {
-			return false
-		}
-		if ui.Untrack(el.Focused) {
-			rejectActive = false
-			return false
-		}
-		rejectActive = false
-		return true
+		blocked := reject
+		reject = false
+		return blocked
 	}
 }
 

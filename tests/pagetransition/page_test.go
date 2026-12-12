@@ -216,7 +216,6 @@ func TestReducedMotionKeepsOnlyTheFade(t *testing.T) {
 	if h.t.HasText("Page b") {
 		t.Fatal("reduced motion did not keep the fade-through order")
 	}
-	// The outgoing page still has its previous Slide exit duration.
 	h.t.Advance(150 * time.Millisecond)
 	incoming, ok := h.text("b")
 	if !ok {

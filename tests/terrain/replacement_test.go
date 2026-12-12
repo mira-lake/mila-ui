@@ -2,9 +2,11 @@ package terrain_test
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -257,5 +259,99 @@ func TestActivityTerrainFlightBelongsToAdoptedWeekAndOwner(t *testing.T) {
 				t.Fatalf("updated total = %g", s.Summary().DayTotals[0])
 			}
 		})
+	}
+}
+
+func TestTerrainRefreshKeepsFocusedSurfaceVisible(t *testing.T) {
+	for _, reduced := range []bool{true, false} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			s := terrainFixture(t)
+			hours := s.Hours
+			for i := range hours {
+				hours[i].Value = 1
+			}
+			replaceWeek(t, s, hours[:])
+			s.SetTopView(true)
+			tt := newPlotTester(t, func() {
+				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Height: 420, ReduceMotion: reduced})
+			}, 1200, 540)
+			focusTerrainStage(t, tt)
+			for range 13 {
+				tt.Key(ui.Shift, ui.KeyDown)
+			}
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyEnter)
+			tt.Advance(2 * time.Second)
+			if s.Selected != "hour-0" {
+				t.Fatal("first hour did not receive focus")
+			}
+			stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+			if !ok || stage.Bounds.H != 420 {
+				t.Fatal("missing full-height terrain")
+			}
+			// Look along the row to the right of the focused hour, clear of
+			// controls and the caption. Each visible cell has two edges.
+			hasRow := func() bool {
+				mid := stage.Bounds.Center()
+				img := tt.Image()
+				for y := int(mid.Y) - 16; y <= int(mid.Y)+16; y++ {
+					edges := 0
+					for x := int(mid.X) + 105; x < int(mid.X)+515; x++ {
+						if img.RGBAAt(x, y) != img.RGBAAt(x-1, y) {
+							edges++
+						}
+					}
+					if edges >= 8 {
+						return true
+					}
+				}
+				return false
+			}
+			for i := range hours {
+				hours[i].Value = 0
+			}
+			replaceWeek(t, s, hours[:])
+			tt.Advance(2 * time.Second)
+			if !hasRow() || s.Selected != "hour-0" {
+				t.Fatal("the grid left the stage when the readings fell to zero")
+			}
+		})
+	}
+}
+
+func TestTerrainMovedHourAfterRefresh(t *testing.T) {
+	render := func(t *testing.T, refresh bool) []byte {
+		t.Helper()
+		s := terrainFixture(t)
+		s.SetTopView(true)
+		tt := newPlotTester(t, func() {
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Height: 420, ReduceMotion: true})
+		}, 1200, 540)
+		focusTerrainStage(t, tt)
+		tt.Key(0, ui.KeyHome)
+		tt.Key(0, ui.KeyEnter)
+		if s.Selected != "hour-0" {
+			t.Fatal("no flight to the first hour")
+		}
+		hours := s.Hours
+		hours[7].Value++
+		if refresh {
+			replaceWeek(t, s, hours[:])
+			tt.Frame()
+		}
+		hours[0].ID, hours[23].ID = hours[23].ID, hours[0].ID
+		replaceWeek(t, s, hours[:])
+		tt.Frame()
+		tt.Frame()
+		if s.Selected != "hour-0" {
+			t.Fatal("selection lost across a move")
+		}
+		return bytes.Clone(tt.Image().Pix)
+	}
+	var direct, refreshed []byte
+	t.Run("direct", func(t *testing.T) { direct = render(t, false) })
+	t.Run("refreshed", func(t *testing.T) { refreshed = render(t, true) })
+	if len(direct) == 0 || !bytes.Equal(direct, refreshed) {
+		t.Fatal("a value refresh before a move kept the camera over the previous slot")
 	}
 }

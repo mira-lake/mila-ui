@@ -38,22 +38,28 @@ func (m *terrainMotion) annotationCell(unavailable bool) int {
 type terrainAnnotationCache struct {
 	tokens   *theme.Tokens
 	revision uint64
+	unit     string
 	width    float32
 	metrics  terraincore.AnnotationMetrics
 	text     terrainAnnotations
 }
 
 func (cache *terrainAnnotationCache) layout(tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, scene *terrainSceneCache, cell int) terrainAnnotations {
-	if cache.tokens != tok || cache.revision != s.dataRevision || cache.width != scene.Width || cache.text.Cell != cell {
+	var unit string
+	if cell >= 0 {
+		unit = o.UnitFunc()
+	}
+	if cache.tokens != tok || cache.revision != s.dataRevision || cache.width != scene.Width || cache.text.Cell != cell || cache.unit != unit {
 		cache.tokens, cache.revision, cache.width = tok, s.dataRevision, scene.Width
-		cache.text, cache.metrics = measureTerrainAnnotations(tok, s, o, scene.Width, cell)
+		cache.unit = unit
+		cache.text, cache.metrics = measureTerrainAnnotations(tok, s, o, scene.Width, cell, unit)
 	}
 	a := cache.text
 	layout := terraincore.LayoutAnnotations(scene.Projection, &scene.heights, cache.metrics, cell)
 	return placeAnnotations(a, layout)
 }
 
-func measureTerrainAnnotations(tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, width float32, cell int) (terrainAnnotations, terraincore.AnnotationMetrics) {
+func measureTerrainAnnotations(tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, width float32, cell int, unit string) (terrainAnnotations, terraincore.AnnotationMetrics) {
 	a := terrainAnnotations{Cell: cell}
 	measure := func(text string, weight int, width float32) (float32, float32) {
 		l := ui.ShapeText(text, style.Of(style.Font(tok.Typography.UIFont), style.FontSize(tok.Typography.Caption), style.FontWeight(style.Weight(weight))), width)
@@ -65,7 +71,7 @@ func measureTerrainAnnotations(tok *theme.Tokens, s *ActivityTerrainState, o Act
 		metrics.Day = terraincore.Size{W: min(124, float32(math.Ceil(float64(dw)))+20), H: float32(math.Ceil(float64(dh))) + 6}
 		hw, hh := measure(fmt.Sprintf("%02d:00", cell%24), 600, 0)
 		metrics.Hour = terraincore.Size{W: max(56, float32(math.Ceil(float64(hw)))+18), H: float32(math.Ceil(float64(hh))) + 6}
-		a.label = terrainHourLabel(s, cell, o)
+		a.label = terrainHourLabel(s, cell, o, unit)
 		w, _ := measure(a.label, 500, 0)
 		w = min(max(1, width-16), min(240, max(80, float32(math.Ceil(float64(w)))+22)))
 		_, h := measure(a.label, 500, max(1, w-22))

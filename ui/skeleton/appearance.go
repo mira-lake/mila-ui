@@ -20,6 +20,7 @@ type placeholderPaint struct {
 	pace       ui.Reader[motion.FramePace]
 	animation  Animation
 	canAnimate bool
+	moving     bool
 	rtl        bool
 }
 
@@ -69,7 +70,17 @@ func newPlaceholderPaint(box, canvas ui.Element, style Style, needDirection bool
 	if canAnimate {
 		st.reduced = combineReduce(style.ReduceMotion, style.ReduceMotionFunc)
 		st.pace = motion.PaceOf(motion.CadenceAmbient)
-		paintutil.RepaintOnWindowState(canvas)
+		timer := paintutil.NewRepaintTimer(canvas)
+		// Draw can skip every line when the clip shows only a paragraph gap.
+		// Commit the next frame only if a visible fill requested it.
+		canvas.DrawOver(func(p *ui.Painter, _ ui.Rect) {
+			if st.moving {
+				timer.Request(p, motion.BoundedFrameDelay(st.pace.Peek().EffectiveFPS(p.Accelerated()), 0))
+				st.moving = false
+			} else {
+				timer.Cancel()
+			}
+		})
 	}
 
 	trackDir := needDirection || (canAnimate && (style.AnimationFunc != nil || style.Animation == Shimmer))
@@ -144,8 +155,7 @@ func (st *placeholderPaint) frame(p *ui.Painter, r ui.Rect, disabled bool) place
 	if disabled || st.reduced.Peek() || p.ReduceMotion() || !paintutil.PaintActive(st.c, r, p.Visible()) {
 		return frame
 	}
-	// A common clock keeps related shapes in phase without retained timers,
-	// goroutines, or view rebuilds. Resolve it once for all lines in a Draw.
+	// Resolve the shared clock once for all visible lines in a Draw.
 	phase := paintutil.CyclePhase(p.Now(), cycle)
 	if anim == Pulse {
 		strength := paintutil.CosineAtPhase(phase)
@@ -162,7 +172,7 @@ func (st *placeholderPaint) frame(p *ui.Painter, r ui.Rect, disabled bool) place
 			{Color: base, At: center + .3},
 		}
 	}
-	motion.RequestFrame(p, st.pace.Peek())
+	st.moving = true
 	return frame
 }
 

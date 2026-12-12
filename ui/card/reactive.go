@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -30,7 +31,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (f boolReaderFunc) Get() bool  { return f.get() }
+// Get reads the boolean value and tracks dependencies.
+func (f boolReaderFunc) Get() bool { return f.get() }
+
+// Peek reads the boolean value without subscribing.
 func (f boolReaderFunc) Peek() bool { return f.peek() }
 
 func optString(static string, fn func() string) (read func() string, dynamic bool) {
@@ -223,20 +227,8 @@ func combineReduce(static bool, fn func() bool) ui.Reader[bool] {
 	return sys
 }
 
-func nativeThemeMatchesTokens(pt *ui.Theme, tok *theme.Tokens) bool {
-	if pt == nil || tok == nil || tok.Native == nil {
-		return false
-	}
-	a, b := *pt, *tok.Native
-	a.DisableAutoDimming = b.DisableAutoDimming
-	if !a.BorderStrong.IsSet() {
-		a.BorderStrong = b.BorderStrong
-	}
-	return a == b
-}
-
 func resolvePaintTokens(pt *ui.Theme, tok *theme.Tokens) *theme.Tokens {
-	if pt != nil && (tok == nil || !nativeThemeMatchesTokens(pt, tok)) {
+	if pt != nil && (tok == nil || !paintutil.MatchesNativeTheme(pt, tok)) {
 		return theme.TokensPtrFor(pt)
 	}
 	if tok != nil {
@@ -277,13 +269,7 @@ type hostProbe struct {
 func attachHostProbe(el ui.Element, _ func() bool) *hostProbe {
 	c := ui.Current()
 	base := theme.TokensOf()
-	var initOv *ui.Theme
-	if nt := ui.Untrack(c.Theme); nt != nil {
-		if curBase := base.Peek(); !nativeThemeMatchesTokens(nt, curBase) {
-			cp := *nt
-			initOv = &cp
-		}
-	}
+	initOv := paintutil.InitialThemeOverride(base.Peek())
 	p := &hostProbe{
 		c:           c,
 		tokensBase:  base,
@@ -341,7 +327,7 @@ func attachHostProbe(el ui.Element, _ func() bool) *hostProbe {
 				hasOv := false
 				var ovVal ui.Theme
 				if nt != nil {
-					if curBase := p.tokensBase.Peek(); !nativeThemeMatchesTokens(nt, curBase) {
+					if curBase := p.tokensBase.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
 						hasOv = true
 						ovVal = *nt
 					}
@@ -383,6 +369,7 @@ func (p *hostProbe) recordThemeSample(hasOv bool, ovVal ui.Theme) {
 	})
 }
 
+// SyncDisabled checks the current disabled state of the host and its ancestors.
 func (p *hostProbe) SyncDisabled() bool {
 	if p == nil {
 		return false
@@ -394,6 +381,7 @@ func (p *hostProbe) SyncDisabled() bool {
 	return false
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return ui.NewMemo(func() *theme.Tokens {
 		base := p.tokensBase.Get()
@@ -424,15 +412,18 @@ func newSyncDisableWatcher(alive *bool, isActive func() bool, syncDisabled func(
 		syncDisabled: syncDisabled,
 		onDisabled:   onDisabled,
 	}
-	ui.OnCleanup(func() {
-		if w.loop != nil {
-			w.loop.Stop()
-			w.loop = nil
-		}
-	})
+	ui.OnCleanup(w.dispose)
 	return w
 }
 
+func (w *syncDisableWatcher) dispose() {
+	if w.loop != nil {
+		w.loop.Stop()
+		w.loop = nil
+	}
+}
+
+// Start starts checking for changes in inherited availability.
 func (w *syncDisableWatcher) Start() {
 	if w == nil || !*w.alive {
 		return
@@ -504,6 +495,7 @@ func newFramePacer(c *ui.Context, target ui.Element) *framePacer {
 	return fp
 }
 
+// Cancel cancels any pending repaint.
 func (fp *framePacer) Cancel() {
 	if fp == nil {
 		return
@@ -515,12 +507,10 @@ func (fp *framePacer) Cancel() {
 	}
 }
 
+// ScheduleAfter schedules a wakeup relative to the supplied frame time.
 func (fp *framePacer) ScheduleAfter(now time.Time, delay time.Duration) {
 	if fp == nil || !fp.alive {
 		return
-	}
-	if delay < time.Millisecond {
-		delay = time.Millisecond
 	}
 	at := now.Add(delay)
 	if fp.cancel != nil && !at.Before(fp.dueAt) {
@@ -537,6 +527,7 @@ func (fp *framePacer) ScheduleAfter(now time.Time, delay time.Duration) {
 	})
 }
 
+// Request requests the next paint at the effective frame rate.
 func (fp *framePacer) Request(p *ui.Painter, pace motion.FramePace) {
 	if fp == nil || !fp.alive || p == nil {
 		return
@@ -547,8 +538,7 @@ func (fp *framePacer) Request(p *ui.Painter, pace motion.FramePace) {
 		p.AnimationFrame()
 		return
 	}
-	delay := time.Duration(float64(time.Second) / float64(fps))
-	fp.ScheduleAfter(p.Now(), delay)
+	fp.ScheduleAfter(p.Now(), motion.FrameTimerDelay(float64(fps)))
 }
 
 func snapAnimated(x *ui.Animated, v float32) {

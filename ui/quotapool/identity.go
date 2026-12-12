@@ -47,6 +47,7 @@ type footerReader struct {
 	id  string
 }
 
+// Get reads a snapshot of the footer pool and tracks dependencies.
 func (r *footerReader) Get() Pool {
 	if r.src != nil {
 		if p := r.src.Get(); p.ID == r.id {
@@ -56,6 +57,7 @@ func (r *footerReader) Get() Pool {
 	return Pool{}
 }
 
+// Peek reads a snapshot of the footer pool without subscribing.
 func (r *footerReader) Peek() Pool {
 	if r.src != nil {
 		if p := r.src.Peek(); p.ID == r.id {

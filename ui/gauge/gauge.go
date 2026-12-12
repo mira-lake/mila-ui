@@ -340,10 +340,7 @@ func Gauge(o Options) ui.Element {
 					st.anim.Begin(now, st.target, freeze)
 					st.hasPending = false
 				} else if st.hasPending {
-					at := now
-					if !st.pendingAt.IsZero() && now.Sub(st.pendingAt) > 32*time.Millisecond {
-						at = st.pendingAt
-					}
+					at := motion.RetargetOrigin(st.pendingAt, now)
 					st.anim.Retarget(at, st.pendingTarget, freeze)
 					st.hasPending = false
 				} else if freeze {

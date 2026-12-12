@@ -505,6 +505,10 @@ func renderIndicator(
 	return host
 }
 
+// Drawing probes are leaves. A hit test excludes them without asking the
+// window to retarget a visible tooltip while sibling views are mounting.
+func outsideProbe(float32, float32, ui.Rect) bool { return false }
+
 func buildIndicatorNode(
 	c *ui.Context,
 	tokens ui.Reader[*theme.Tokens],
@@ -538,7 +542,7 @@ func buildIndicatorNode(
 		ui.Box().Style(
 			s.Position(s.Absolute),
 			s.Insets(0),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Ref(&ringOverlay).DrawOver(func(p *ui.Painter, r ui.Rect) {
+		).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Ref(&ringOverlay).DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if alive {
 				ownDis := ui.Untrack(func() bool { return readEnv().opts.Disabled })
 				if d := p.Disabled() && !ownDis; d != localAncestorDis.Peek() {
@@ -1035,7 +1039,7 @@ func mountThemeProbeDirect(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], o
 		s.Position(s.Absolute),
 		s.Top(0), s.Left(0),
 		s.Width(1), s.Height(1),
-	).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
+	).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
 		if !*alive {
 			return
 		}

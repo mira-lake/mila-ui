@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -307,6 +308,66 @@ func Symbol[V StateSource, S ui.StringValue, C s.ColorValue, B ui.BoolValue](
 	SymbolWith(marker, o)
 }
 
+// The marker observes the transition even when its check canvas is absent.
+// Each canvas owns its repaint timer so changing branches cancels pending work.
+type completionReveal struct {
+	start time.Time
+	pace  ui.Reader[motion.FramePace]
+}
+
+func markerMotion(state State, dynamic, local bool, fn func() bool) ui.Reader[bool] {
+	// Only a running marker or a change to Done can start motion.
+	if !dynamic && state != StatusRunning {
+		return motion.Reduced(true)
+	}
+	return combineReduce(local, fn)
+}
+
+func watchCompletion(marker ui.Element, probe *hostProbe, readState func() State, dynamic bool, reduced ui.Reader[bool]) *completionReveal {
+	if !dynamic {
+		return nil
+	}
+	reveal := &completionReveal{pace: motion.PaceOf(motion.CadenceInteractive)}
+
+	c := ui.Current()
+	inView := marker.InView(ui.InViewOptions{})
+	ui.Watch(func() bool {
+		red := reduced.Get()
+		hidden := c.WindowHidden().Get()
+		active := c.WindowActive().Get()
+		visible := inView.Get()
+		return visible && active && !hidden && !red
+	}, func(available, _ bool) {
+		if !available {
+			reveal.start = time.Time{}
+		}
+	})
+
+	initialized := false
+	ui.Watch(readState, func(next, _ State) {
+		reveal.start = time.Time{}
+		if initialized && next == StatusDone && inView.Peek() && c.WindowActive().Peek() &&
+			!c.WindowHidden().Peek() && !reduced.Peek() && !probe.Peek() {
+			reveal.start = c.Now()
+		}
+		initialized = true
+	})
+	return reveal
+}
+
+func (reveal *completionReveal) progress(p *ui.Painter, timer *paintutil.RepaintTimer, duration time.Duration) float32 {
+	if !reveal.start.IsZero() {
+		elapsed := p.Now().Sub(reveal.start)
+		if elapsed < duration {
+			timer.Request(p, motion.BoundedFrameDelay(reveal.pace.Peek().EffectiveFPS(p.Accelerated()), 0))
+			return ui.EaseOut(float32(max(0, elapsed)) / float32(duration))
+		}
+		reveal.start = time.Time{}
+	}
+	timer.Cancel()
+	return 1
+}
+
 // SymbolWith builds a decorative status glyph or text inside marker with full
 // reactive *Func option overrides.
 func SymbolWith(marker ui.Element, o SymbolOptions) {
@@ -319,7 +380,7 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 	readText, textDyn, initText := optString(o.Text, o.TextFunc)
 	readColor, colorDyn, initColor := optColor(o.Color, o.ColorFunc)
 	readSize, sizeDyn, initSize := optFloat32(o.Size, o.SizeFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := markerMotion(initState, stateDyn, o.ReduceMotion, o.ReduceMotionFunc)
 
 	curState := func() State {
 		if stateDyn {
@@ -357,56 +418,7 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 		return
 	}
 	tokens := probe.Tokens()
-	inView := marker.InView(ui.InViewOptions{})
-
-	var (
-		prevState   = initState
-		revealStart time.Time
-		canvas      ui.Element
-	)
-
-	// Observe availability changes to clear any pending reveal before becoming
-	// visible again so hidden/disabled/offscreen completions never replay.
-	ui.Watch(func() bool {
-		r := reduced.Get()
-		h := c.WindowHidden().Get()
-		a := c.WindowActive().Get()
-		iv := inView.Get()
-		return r || h || !a || !iv
-	}, func(skip, _ bool) {
-		if skip {
-			revealStart = time.Time{}
-		}
-	})
-
-	if stateDyn {
-		initialized := false
-		ui.Watch(readState, func(next, _ State) {
-			if !initialized {
-				initialized = true
-				prevState = next
-				return
-			}
-			if next == StatusDone && prevState != StatusDone {
-				skip := reduced.Peek() ||
-					c.WindowHidden().Peek() ||
-					!c.WindowActive().Peek() ||
-					!inView.Peek() ||
-					probe.Peek()
-				if skip {
-					revealStart = time.Time{}
-				} else {
-					revealStart = c.Now()
-				}
-			} else if next != StatusDone {
-				revealStart = time.Time{}
-			}
-			prevState = next
-			if canvas.Valid() {
-				canvas.Repaint()
-			}
-		})
-	}
+	completion := watchCompletion(marker, probe, readState, stateDyn, reduced)
 
 	type branchKind uint8
 	const (
@@ -456,11 +468,14 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 				})).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 				_ = orbit
 			default:
-				canvas = ui.Box().Style(s.Dynamic(func() s.Attr {
+				canvas := ui.Box().Style(s.Dynamic(func() s.Attr {
 					sz := curSize()
 					return s.Of(s.Width(sz), s.Height(sz), s.NoShrink(true))
 				})).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-				paintutil.RepaintOnWindowState(canvas)
+				var timer *paintutil.RepaintTimer
+				if completion != nil {
+					timer = paintutil.NewRepaintTimer(canvas)
+				}
 
 				// Repaint canvas when non-branch presentation inputs change.
 				initEff := false
@@ -472,6 +487,9 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 					_ = curSize()
 					_ = tokens.Get()
 					_ = reduced.Get()
+					if completion != nil {
+						_ = completion.pace.Get()
+					}
 					if initEff && canvas.Valid() {
 						canvas.Repaint()
 					}
@@ -488,27 +506,19 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 					tok := resolvePaintTokens(tokens.Peek(), p.Theme())
 					col := resolveColor(p.Theme(), ui.Untrack(curColor))
 					if !col.IsSet() || col.A == 0 {
-						revealStart = time.Time{}
+						if completion != nil {
+							completion.start = time.Time{}
+							timer.Cancel()
+						}
 						return
 					}
 
 					reveal := float32(1)
-					if st == StatusDone && !revealStart.IsZero() {
-						if p.Disabled() || reduced.Peek() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible()) {
-							revealStart = time.Time{}
-						} else {
-							elapsed := p.Now().Sub(revealStart)
-							if elapsed <= 0 {
-								reveal = 0
-								p.AnimationFrame()
-							} else if elapsed >= symbolRevealDuration {
-								reveal = 1
-								revealStart = time.Time{}
-							} else {
-								reveal = ui.EaseOut(float32(elapsed) / float32(symbolRevealDuration))
-								p.AnimationFrame()
-							}
+					if completion != nil {
+						if st != StatusDone || p.Disabled() || reduced.Peek() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible()) {
+							completion.start = time.Time{}
 						}
+						reveal = completion.progress(p, timer, symbolRevealDuration)
 					}
 
 					scale := float32(1)

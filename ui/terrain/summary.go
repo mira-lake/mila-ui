@@ -14,7 +14,8 @@ import (
 
 func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, wide, narrow bool, reduced, unavailable func() bool, revision ui.Reader[uint64]) {
 
-	tok := theme.TokensOf().Get()
+	tokens := theme.TokensOf()
+	tok := tokens.Get()
 	stats := ui.Column().Style(mygostyle.Gap(16), mygostyle.MinWidth(0))
 	if wide {
 		stats.Style(mygostyle.Width(210), mygostyle.NoShrink(true), mygostyle.Padding(8, 0, 0, 20), mygostyle.BorderWidth(0, 0, 0, 1), mygostyle.BorderColor(tok.Border.Hairline))
@@ -44,6 +45,7 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 				}
 				ui.Dynamic(func() {
 					revision.Get()
+					tok := tokens.Get()
 					key := "terrainTotal"
 					if s.summary.KnownHours < 168 {
 						key = "terrainKnownTotal"
@@ -57,7 +59,7 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 					RollUpOnly:           true,
 					ReduceMotionFunc:     func() bool { return reduced() || unavailable() },
 				}).Style(mygostyle.FontSize(26), mygostyle.FontWeight(600), mygostyle.NoWrap(true), mygostyle.TextColor(tok.Text.Primary))
-				ui.Text(o.Unit).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
+				ui.Text(o.UnitFunc).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
 			})
 		}
 		busiestBlock := func() {
@@ -77,7 +79,9 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 			block.Children(func() {
 				ui.Text(i18n.Text("terrainBusiest", nil)).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
 				ui.Text(s.adopted.days[busiest]).Style(mygostyle.FontSize(tok.Typography.Body), mygostyle.FontWeight(500))
-				ui.Text(terrainValue(o, s.summary.DayTotals[busiest])+" "+o.Unit).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
+				ui.Text(func() string {
+					return terrainValue(o, s.summary.DayTotals[busiest]) + " " + o.UnitFunc()
+				}).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
 			})
 		}
 		peaksBlock := func() {
@@ -91,7 +95,8 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 					on := ui.NewSignal(m.Fly == cell).OwnedWrite()
 					ui.Watch(func() bool { return m.fly.Get() == cell }, func(v, _ bool) { on.Set(v) })
 
-					button.ToggleButton(on, terrainHourLabel(s, hour.Day*24+hour.Hour, o), button.Options{
+					label := func() string { return terrainHourLabel(s, cell, o, o.UnitFunc()) }
+					button.ToggleButton(on, label, button.Options{
 						Style: button.Style{
 							Size:             button.Small,
 							Variant:          button.Quiet,

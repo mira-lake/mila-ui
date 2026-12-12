@@ -1,12 +1,14 @@
 package quotapool
 
 import (
+	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -121,6 +123,13 @@ func resolvedGroups(locale string, pool Pool) []Group {
 	return []Group{{ID: "default", Windows: wins}}
 }
 
+type cardRowKey metercore.OccurrenceKey
+
+// String returns the compact key shown in the automation tree.
+func (k cardRowKey) String() string {
+	return keyutil.HashKey("quota-card-", strconv.FormatBool(k.Explicit), k.ID, strconv.Itoa(k.Occ))
+}
+
 // The For items contain only identity. Reorders move mounted rows, while
 // replacement readings under a retained key update the existing meter.
 func eachOccurrence[T any](prefix string, read func() []T, id func(T) string, render func(string, func() T, func() bool)) {
@@ -142,7 +151,7 @@ func eachOccurrence[T any](prefix string, read func() []T, id func(T) string, re
 		}
 		return &table{data, keys, index}
 	})
-	ui.For(func() []metercore.OccurrenceKey { return rows.Get().keys }, func(k metercore.OccurrenceKey) metercore.OccurrenceKey { return k }, func(k metercore.OccurrenceKey) {
+	ui.For(func() []metercore.OccurrenceKey { return rows.Get().keys }, func(k metercore.OccurrenceKey) cardRowKey { return cardRowKey(k) }, func(k metercore.OccurrenceKey) {
 		render(cardOccurrenceKeyString(prefix, k), func() T {
 			t := rows.Get()
 			if i, ok := t.index[k]; ok {

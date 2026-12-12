@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -122,7 +123,7 @@ func (m *message) composite(custom func()) {
 					return
 				}
 				r.Y, r.H = r.Y+r.H-h, h
-				p.FillGradient(r, ui.LinearGradient{From: bg.Alpha(0), To: bg, Angle: 180}, 0)
+				p.FillGradient(r, ui.LinearGradient{From: paintutil.TransparentOf(bg), To: bg, Angle: 180}, 0)
 			})
 		}
 		ui.Show(func() bool { return geometry.Get().overflow }, func() { toggle = m.disclosure() })

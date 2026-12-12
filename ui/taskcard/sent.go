@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -68,13 +69,7 @@ func sentCall(state *State, o Options) ui.Element {
 	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
 
 	tokensBase := theme.TokensOf()
-	var initOv *ui.Theme
-	if nt := ui.Untrack(c.Theme); nt != nil {
-		if base := tokensBase.Peek(); !nativeThemeMatchesTokens(nt, base) {
-			cp := *nt
-			initOv = &cp
-		}
-	}
+	initOv := paintutil.InitialThemeOverride(tokensBase.Peek())
 	overrideSig := ui.NewSignal[*ui.Theme](initOv).OwnedWrite()
 	tokens := ui.NewMemo(func() *theme.Tokens {
 		base := tokensBase.Get()

@@ -756,6 +756,7 @@ func mountGuardedCopyButton(
 				readLabel,
 				k.instruction,
 				button.CopyButtonOptions{
+					RetainFocus: true,
 					Style: button.Style{
 						Variant:  button.Quiet,
 						Size:     button.Small,

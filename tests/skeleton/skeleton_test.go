@@ -20,17 +20,11 @@ func skeletonScheduled(h *testkit.Harness) bool {
 	return h.Animating() || h.FrameRequested() || h.Timers() > 0
 }
 
-func drainSkeletonPacer(h *testkit.Harness) {
-	if h.Timers() > 0 {
-		h.Advance(40 * time.Millisecond)
-	}
-}
-
 func assertMoving(t *testing.T, h *testkit.Harness) {
 	t.Helper()
 	initial := bytes.Clone(h.Image().Pix)
 	changed := false
-	h.AssertBudget("skeleton motion paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+	h.AssertBudget("skeleton motion paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero, Arranged: testkit.Zero}, func() {
 		for range 5 {
 			h.Advance(100 * time.Millisecond)
 			changed = changed || !bytes.Equal(initial, h.Image().Pix)
@@ -43,9 +37,11 @@ func assertMoving(t *testing.T, h *testkit.Harness) {
 
 func assertStill(t *testing.T, h *testkit.Harness) {
 	t.Helper()
-	drainSkeletonPacer(h)
+	if skeletonScheduled(h) {
+		t.Fatalf("expected immediate stop: timers=%d animating=%t requested=%t", h.Timers(), h.Animating(), h.FrameRequested())
+	}
 	initial := bytes.Clone(h.Image().Pix)
-	h.AssertBudget("skeleton idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+	h.AssertBudget("skeleton idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero, Arranged: testkit.Zero}, func() {
 		h.Advance(time.Second)
 	})
 	if changed := !bytes.Equal(initial, h.Image().Pix); changed || skeletonScheduled(h) {
@@ -110,7 +106,9 @@ func TestGroupNamesFocusAndHostReplacement(t *testing.T) {
 			if _, ok := h.AccessByRole(ui.RoleStatus, name); ok {
 				t.Fatal("stale loading status after replacement")
 			}
-			drainSkeletonPacer(h)
+			if skeletonScheduled(h) {
+				t.Fatalf("expected immediate stop: timers=%d animating=%t requested=%t", h.Timers(), h.Animating(), h.FrameRequested())
+			}
 			h.Advance(time.Second)
 			if skeletonScheduled(h) {
 				t.Fatal("removed skeleton kept scheduling frames")
@@ -176,9 +174,14 @@ func TestMotionOnlyPaintsAndReducedMotionFreezes(t *testing.T) {
 				h.Frame()
 				assertStill(t, h)
 				reduceLocal.Set(false)
+				h.Frame()
+				assertMoving(t, h)
 				h.SetReduceMotion(true)
+				h.Frame()
 				assertStill(t, h)
 				h.SetReduceMotion(false)
+				h.Frame()
+				assertMoving(t, h)
 				hidden.Set(true)
 				h.Frame()
 				assertStill(t, h)
@@ -426,12 +429,19 @@ func TestMotionStopsWhenNoPlaceholderPixelsCanShow(t *testing.T) {
 			if fixture.y < 0 {
 				height = 7
 			}
+			y := ui.NewSignal(float32(0))
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(160), s.Height(height), s.Overflow(s.Clip)).Children(func() {
-					ui.Column().Style(s.Y(fixture.y), s.NoShrink(true)).Children(fixture.draw)
+					ui.Column().Style(s.Y(y), s.NoShrink(true)).Children(fixture.draw)
 				})
 			}, testkit.WithSize(160, 120))
+			assertMoving(t, h)
+			y.Set(fixture.y)
+			h.Frame()
 			assertStill(t, h)
+			y.Set(0)
+			h.Frame()
+			assertMoving(t, h)
 		})
 	}
 }
@@ -637,4 +647,21 @@ func TestSkeletonStaticWindowActiveZeroRepaintCallerDrawAndDynamicThemed(t *test
 		t.Fatalf("dynamic ui.Themed Light -> Dark failed to update skeleton paint: bg=%v block=%v->%v para=%v->%v",
 			bgDark, blockLight, blockDark, paraLight, paraDark)
 	}
+}
+
+func TestPlaceholderSwitchToStatic(t *testing.T) {
+	animation := ui.NewSignal(skeleton.Shimmer)
+	h := testkit.New(t, func() {
+		skeleton.Circle(40, skeleton.Style{AnimationFunc: animation.Get})
+	}, testkit.WithSize(50, 50))
+	if got, ok := h.NextTimer(); !ok || got != time.Second/30 || h.Timers() != 1 {
+		t.Fatalf("ambient timer: count=%d delay=%v", h.Timers(), got)
+	}
+	assertMoving(t, h)
+	animation.Set(skeleton.Static)
+	h.Frame()
+	assertStill(t, h)
+	animation.Set(skeleton.Pulse)
+	h.Frame()
+	assertMoving(t, h)
 }

@@ -2,7 +2,6 @@ package meter
 
 import (
 	"math"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -78,16 +77,7 @@ func ContextPercent[V ContextSnapshotSource](v V) ui.Element {
 	tokens := probe.Tokens()
 	inView := root.InView(ui.InViewOptions{})
 
-	ratioMemo := ui.NewMemo(func() struct {
-		ratio float64
-		known bool
-	} {
-		r, k := contextPercentRatio(readSnap())
-		return struct {
-			ratio float64
-			known bool
-		}{r, k}
-	})
+	reading := newPercentReading(c, readSnap)
 
 	reduceFn := func() bool {
 		red := reduced.Get()
@@ -99,40 +89,12 @@ func ContextPercent[V ContextSnapshotSource](v V) ui.Element {
 	}
 
 	if snapDyn {
-		var rollUntil time.Time
-		disWatcher := newSyncDisableWatcher(probe, &alive, func() bool {
-			return !rollUntil.IsZero() && c.Now().Before(rollUntil) && !ui.Untrack(reduceFn)
-		}, func() {
-			rollUntil = time.Time{}
-		})
-		ui.Watch(reduceFn, func(red, _ bool) {
-			if alive && red {
-				rollUntil = time.Time{}
-				disWatcher.Stop()
-			}
-		})
-		watchInit := false
-		ui.Watch(ratioMemo.Get, func(_, _ struct {
-			ratio float64
-			known bool
-		}) {
-			if !alive {
-				return
-			}
-			if !watchInit {
-				watchInit = true
-				return
-			}
-			if !ui.Untrack(reduceFn) {
-				rollUntil = c.Now().Add(motion.SpringNumericMetric.Duration + 400*time.Millisecond)
-				disWatcher.Start()
-			}
-		})
+		watchMetricRoll(probe, &alive, reading.text, reading.value, reduceFn)
 	}
 
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		rk := ratioMemo.Get()
+		rk := reading.Get()
 		return s.Of(
 			s.FontSize(tok.Typography.Body),
 			s.TextColor(contextPercentTone(*tok, rk.ratio, rk.known).Text),
@@ -140,21 +102,38 @@ func ContextPercent[V ContextSnapshotSource](v V) ui.Element {
 	}))
 
 	root.Children(func() {
-		textFn := func() string {
-			rk := ratioMemo.Get()
-			return contextPercentText(c, readSnap(), rk.ratio, rk.known)
-		}
-		valFn := func() float64 {
-			rk := ratioMemo.Get()
-			if !rk.known {
-				return math.NaN()
-			}
-			return rk.ratio
-		}
-		metricText(textFn, valFn, reduceFn)
+		metricText(reading.text, reading.value, reduceFn)
 	})
 
 	return root
+}
+
+type percentReading struct {
+	ratio float64
+	known bool
+	text  string
+}
+
+type percentMemo struct {
+	*ui.Memo[percentReading]
+}
+
+func newPercentReading(c *ui.Context, readSnap func() ContextSnapshot) percentMemo {
+	return percentMemo{ui.NewMemo(func() percentReading {
+		snap := readSnap()
+		r, known := contextPercentRatio(snap)
+		return percentReading{r, known, contextPercentText(c, snap, r, known)}
+	})}
+}
+
+func (m percentMemo) text() string { return m.Get().text }
+
+func (m percentMemo) value() float64 {
+	r := m.Get()
+	if !r.known {
+		return math.NaN()
+	}
+	return r.ratio
 }
 
 func buildContextPercent(
@@ -163,32 +142,15 @@ func buildContextPercent(
 	tokens ui.Reader[*theme.Tokens],
 	reduceFunc func() bool,
 ) ui.Element {
-	ratioMemo := ui.NewMemo(func() struct {
-		ratio float64
-		known bool
-	} {
-		r, k := contextPercentRatio(readSnap())
-		return struct {
-			ratio float64
-			known bool
-		}{r, k}
-	})
-	textFn := func() string {
-		rk := ratioMemo.Get()
-		return contextPercentText(c, readSnap(), rk.ratio, rk.known)
-	}
-	valFn := func() float64 {
-		rk := ratioMemo.Get()
-		if !rk.known {
-			return math.NaN()
-		}
-		return rk.ratio
-	}
-	return metricText(textFn, valFn, reduceFunc).Style(
+	return newPercentReading(c, readSnap).build(tokens, reduceFunc)
+}
+
+func (reading percentMemo) build(tokens ui.Reader[*theme.Tokens], reduceFunc func() bool) ui.Element {
+	return metricText(reading.text, reading.value, reduceFunc).Style(
 		s.FontWeight(s.Medium),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			rk := ratioMemo.Get()
+			rk := reading.Get()
 			return s.Of(
 				s.FontSize(tok.Typography.Body),
 				s.TextColor(contextPercentTone(*tok, rk.ratio, rk.known).Text),

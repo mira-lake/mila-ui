@@ -99,11 +99,7 @@ func (tr *ringTrack) sample(now time.Time) (float32, bool) {
 	}
 	if !tr.started {
 		tr.started = true
-		if !tr.requestedAt.IsZero() && now.Sub(tr.requestedAt) > 32*time.Millisecond {
-			tr.startAt = tr.requestedAt
-		} else {
-			tr.startAt = now
-		}
+		tr.startAt = motion.RetargetOrigin(tr.requestedAt, now)
 		tr.lastAt = now
 	}
 	at := tr.sampleTime(now)
@@ -498,9 +494,7 @@ func Ring(o Options) ui.Element {
 			return
 		}
 		pendingFPS = fps
-		// Keep extreme rates in range before converting to nanoseconds.
-		delay := time.Duration(min(float64(1<<62), float64(time.Second)/float64(fps)))
-		cancelFrame = c.After(max(time.Millisecond, delay), repaint)
+		cancelFrame = c.After(motion.BoundedFrameDelay(fps, 0), repaint)
 	}
 
 	type ringSnapshot struct {

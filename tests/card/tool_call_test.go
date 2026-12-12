@@ -8,7 +8,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -859,17 +858,18 @@ func TestToolCallSoftAttentionDistinctFromBlockingAttention(t *testing.T) {
 }
 
 func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
-	measureLabel := func(c *ui.Context, text, font string, size float32, weight int, features string) float32 {
-		return ui.Untrack(func() float32 {
-			var single textmeasure.Single
-			return single.MeasureIn(c, textmeasure.Key{
-				Text:     text,
-				Font:     font,
-				Size:     size,
-				Weight:   s.Weight(weight),
-				Features: features,
-			})
-		})
+	measureStatus := func(text string) float32 {
+		c := ui.Current()
+		typ := theme.TokensOf().Peek().Typography
+		return c.ShapeText(text, s.Of(
+			s.Font(ui.Untrack(c.Theme).Font), s.FontSize(typ.Micro), s.FontWeight(s.Medium),
+		), 0).Width
+	}
+	measureElapsed := func(text string) float32 {
+		typ := theme.TokensOf().Peek().Typography
+		return ui.Current().ShapeText(text, s.Of(
+			s.Font(typ.MonoFont), s.FontSize(typ.Micro), s.FontWeight(s.Regular), s.FontFeatures("tnum"),
+		), 0).Width
 	}
 
 	t.Run("390px nested approval keeps full status badge unclipped", func(t *testing.T) {
@@ -878,9 +878,7 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 			open := ui.NewSignal(false)
 			var wantStatusW float32
 			h := testkit.New(t, func() {
-				c := ui.Current()
-				tok := theme.TokensOf().Peek()
-				wantStatusW = ui.Untrack(func() float32 { return measureLabel(c, statusText, c.Theme().Font, tok.Typography.Micro, 500, "") })
+				wantStatusW = measureStatus(statusText)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(16)).Children(func() {
 					card.ToolGroup(group, card.ToolGroupOptions{
 						Style:  card.ToolGroupContained,
@@ -926,10 +924,8 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 		open := ui.NewSignal(false)
 		var wantCompactW, wantElapsedW float32
 		h := testkit.New(t, func() {
-			c := ui.Current()
-			tok := theme.TokensOf().Peek()
-			wantCompactW = ui.Untrack(func() float32 { return measureLabel(c, "Approve", c.Theme().Font, tok.Typography.Micro, 500, "") })
-			wantElapsedW = measureLabel(c, "0.7 s", tok.Typography.MonoFont, tok.Typography.Micro, 400, "tnum")
+			wantCompactW = measureStatus("Approve")
+			wantElapsedW = measureElapsed("0.7 s")
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(open, card.ToolCallOptions{
 					Style:         card.ToolCallOutlined,
@@ -972,12 +968,8 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 		open := ui.NewSignal(false)
 		var wantStatusW, wantElapsedW float32
 		h := testkit.New(t, func() {
-			c := ui.Current()
-			tok := theme.TokensOf().Peek()
-			wantStatusW = ui.Untrack(func() float32 {
-				return measureLabel(c, "Approval needed", c.Theme().Font, tok.Typography.Micro, 500, "")
-			})
-			wantElapsedW = measureLabel(c, "0.7 s", tok.Typography.MonoFont, tok.Typography.Micro, 400, "tnum")
+			wantStatusW = measureStatus("Approval needed")
+			wantElapsedW = measureElapsed("0.7 s")
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(open, card.ToolCallOptions{
 					Style:     card.ToolCallOutlined,
@@ -1023,12 +1015,8 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 			open := ui.NewSignal(false)
 			var wantStatusW, wantElapsedW float32
 			h := testkit.New(t, func() {
-				c := ui.Current()
-				tok := theme.TokensOf().Peek()
-				wantStatusW = ui.Untrack(func() float32 {
-					return measureLabel(c, "Approval needed", c.Theme().Font, tok.Typography.Micro, 500, "")
-				})
-				wantElapsedW = measureLabel(c, "0.7 s", tok.Typography.MonoFont, tok.Typography.Micro, 400, "tnum")
+				wantStatusW = measureStatus("Approval needed")
+				wantElapsedW = measureElapsed("0.7 s")
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 					card.ToolCall(open, card.ToolCallOptions{
 						Style:     card.ToolCallOutlined,

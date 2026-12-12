@@ -2,9 +2,11 @@ package working
 
 import (
 	"math"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -287,6 +289,11 @@ type readingKey struct {
 	id      string
 	index   int
 	outcome bool
+}
+
+// String keeps host metric IDs out of inspection output.
+func (k readingKey) String() string {
+	return keyutil.HashKey("reading-", k.id, strconv.Itoa(k.index), strconv.FormatBool(k.outcome))
 }
 
 func (r reading) key() readingKey { return readingKey{r.metric.ID, r.index, r.outcome} }

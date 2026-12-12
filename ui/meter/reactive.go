@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -76,7 +77,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (f boolReaderFunc) Get() bool  { return f.get() }
+// Get reads the boolean value and tracks dependencies.
+func (f boolReaderFunc) Get() bool { return f.get() }
+
+// Peek reads the boolean value without subscribing.
 func (f boolReaderFunc) Peek() bool { return f.peek() }
 
 func optString(static string, fn func() string) (read func() string, dynamic bool) {
@@ -238,20 +242,8 @@ func combineReduce(static bool, fn func() bool) ui.Reader[bool] {
 	return sys
 }
 
-func nativeThemeMatchesTokens(pt *ui.Theme, tok *theme.Tokens) bool {
-	if pt == nil || tok == nil || tok.Native == nil {
-		return false
-	}
-	a, b := *pt, *tok.Native
-	a.DisableAutoDimming = b.DisableAutoDimming
-	if !a.BorderStrong.IsSet() {
-		a.BorderStrong = b.BorderStrong
-	}
-	return a == b
-}
-
 func resolvePaintTokens(pt *ui.Theme, tok *theme.Tokens) *theme.Tokens {
-	if pt != nil && (tok == nil || !nativeThemeMatchesTokens(pt, tok)) {
+	if pt != nil && (tok == nil || !paintutil.MatchesNativeTheme(pt, tok)) {
 		return theme.TokensPtrFor(pt)
 	}
 	if tok != nil {
@@ -298,13 +290,7 @@ type hostProbe struct {
 func attachHostProbe(el ui.Element, ownDisabled func() bool) *hostProbe {
 	c := ui.Current()
 	base := theme.TokensOf()
-	var initOv *ui.Theme
-	if nt := ui.Untrack(c.Theme); nt != nil {
-		if curBase := base.Peek(); !nativeThemeMatchesTokens(nt, curBase) {
-			cp := *nt
-			initOv = &cp
-		}
-	}
+	initOv := paintutil.InitialThemeOverride(base.Peek())
 	p := &hostProbe{
 		c:           c,
 		tokensBase:  base,
@@ -363,7 +349,7 @@ func attachHostProbe(el ui.Element, ownDisabled func() bool) *hostProbe {
 				hasOv := false
 				var ovVal ui.Theme
 				if nt != nil {
-					if curBase := p.tokensBase.Peek(); !nativeThemeMatchesTokens(nt, curBase) {
+					if curBase := p.tokensBase.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
 						hasOv = true
 						ovVal = *nt
 					}
@@ -419,6 +405,7 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme) {
 	})
 }
 
+// SyncDisabled checks the current disabled state of the host and its ancestors.
 func (p *hostProbe) SyncDisabled() bool {
 	if p == nil {
 		return false
@@ -430,6 +417,7 @@ func (p *hostProbe) SyncDisabled() bool {
 	return p.disabled
 }
 
+// SetNeedsReenableWake controls whether re-enabling the host wakes the drawing.
 func (p *hostProbe) SetNeedsReenableWake(on bool) {
 	if p != nil {
 		p.needsReenWake = on
@@ -448,6 +436,7 @@ func (p *hostProbe) notifyDisabledSync() {
 	p.disPulse.Set(p.disPulse.Peek() + 1)
 }
 
+// Disabled returns the disabled state observed by the host.
 func (p *hostProbe) Disabled() ui.Reader[bool] {
 	return boolReaderFunc{
 		get: func() bool {
@@ -487,6 +476,7 @@ func newSyncDisableWatcher(probe *hostProbe, alive *bool, stillAlive func() bool
 	return w
 }
 
+// Start starts checking for changes in inherited availability.
 func (w *syncDisableWatcher) Start() {
 	if w == nil || !*w.alive {
 		return
@@ -524,12 +514,14 @@ func (w *syncDisableWatcher) Start() {
 	})
 }
 
+// Stop stops checking for changes in inherited availability.
 func (w *syncDisableWatcher) Stop() {
 	if w != nil && w.loop != nil {
 		w.loop.Stop()
 	}
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return ui.NewMemo(func() *theme.Tokens {
 		base := p.tokensBase.Get()
@@ -563,6 +555,7 @@ func newFramePacer(c *ui.Context, target ui.Element) *framePacer {
 	return fp
 }
 
+// Cancel cancels any pending repaint.
 func (fp *framePacer) Cancel() {
 	if fp == nil {
 		return
@@ -574,6 +567,7 @@ func (fp *framePacer) Cancel() {
 	}
 }
 
+// Request requests the next paint at the effective frame rate.
 func (fp *framePacer) Request(p *ui.Painter, pace motion.FramePace) {
 	if fp == nil || !fp.alive || p == nil {
 		return
@@ -584,10 +578,7 @@ func (fp *framePacer) Request(p *ui.Painter, pace motion.FramePace) {
 		p.AnimationFrame()
 		return
 	}
-	delay := time.Duration(float64(time.Second) / float64(fps))
-	if delay < time.Millisecond {
-		delay = time.Millisecond
-	}
+	delay := motion.FrameTimerDelay(float64(fps))
 	at := p.Now().Add(delay)
 	if fp.cancel != nil && !at.Before(fp.dueAt) {
 		return
@@ -793,6 +784,7 @@ func newInspectionController() *inspectionController {
 	}
 }
 
+// SetHovered updates pointer inspection for the given item.
 func (ic *inspectionController) SetHovered(key metercore.ItemKey, over bool) {
 	if over {
 		if !ic.hasHovered.Peek() || ic.hoveredKey.Peek() != key {
@@ -806,12 +798,14 @@ func (ic *inspectionController) SetHovered(key metercore.ItemKey, over bool) {
 	}
 }
 
+// ClearHover clears the hovered item.
 func (ic *inspectionController) ClearHover() {
 	if ic.hasHovered.Peek() {
 		ic.hasHovered.Set(false)
 	}
 }
 
+// SetFocused updates keyboard inspection for the given item.
 func (ic *inspectionController) SetFocused(key metercore.ItemKey, focused bool) {
 	if focused {
 		if !ic.hasFocused.Peek() || ic.focusedKey.Peek() != key {
@@ -825,16 +819,19 @@ func (ic *inspectionController) SetFocused(key metercore.ItemKey, focused bool) 
 	}
 }
 
+// Toggle pins or unpins the selected item for inspection.
 func (ic *inspectionController) Toggle(key metercore.ItemKey) {
 	ic.core.Toggle(key)
 	ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
 }
 
+// ClearPinned releases the pinned item.
 func (ic *inspectionController) ClearPinned() {
 	ic.core.ClearPinned()
 	ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
 }
 
+// Reset clears the current inspection state.
 func (ic *inspectionController) Reset() {
 	had := ic.core.HasPinned() || ic.hasHovered.Peek() || ic.hasFocused.Peek()
 	ic.core.Reset()
@@ -849,6 +846,7 @@ func (ic *inspectionController) Reset() {
 	}
 }
 
+// Reconcile clears inspection targets missing from the current items.
 func (ic *inspectionController) Reconcile(items []metercore.TrackItem) {
 	beforeKey, beforePin := ic.core.Pinned()
 	ic.core.Reconcile(items)
@@ -858,16 +856,19 @@ func (ic *inspectionController) Reconcile(items []metercore.TrackItem) {
 	}
 }
 
+// HasPinned reports whether an item is pinned for inspection.
 func (ic *inspectionController) HasPinned() bool {
 	_ = ic.pinnedGen.Get()
 	return ic.core.HasPinned()
 }
 
+// IsPinned reports whether the specified item is pinned.
 func (ic *inspectionController) IsPinned(key metercore.ItemKey) bool {
 	_ = ic.pinnedGen.Get()
 	return ic.core.IsPinned(key)
 }
 
+// ActiveIndex resolves the inspected item in the current track order.
 func (ic *inspectionController) ActiveIndex(items []metercore.TrackItem, disabled bool) int {
 	_ = ic.pinnedGen.Get()
 	hasH := ic.hasHovered.Get()

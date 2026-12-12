@@ -2,13 +2,14 @@ package speechbubble
 
 import (
 	"sort"
-
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -72,6 +73,12 @@ type inlineTagKey struct {
 	raw        string
 	display    string
 	occurrence int
+}
+
+// String returns the compact key shown in the automation tree.
+func (k inlineTagKey) String() string {
+	return keyutil.HashKey("inline-tag-", strconv.FormatBool(k.explicit), k.id,
+		strconv.Itoa(int(k.kind)), k.raw, k.display, strconv.Itoa(k.occurrence))
 }
 
 type inlineChipMeasured struct {

@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -126,22 +127,37 @@ func TestDisabledCompletionSkipsReveal(t *testing.T) {
 			disSig.Set(true)
 			stateSig.Set(status.StatusDone)
 			tt.Frame()
-			if tt.FrameRequested() || tt.Animating() {
+			if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 				t.Fatalf("%s: disabled completion requested a reveal", placement)
 			}
 
 			disSig.Set(false)
 			tt.Frame()
-			if tt.FrameRequested() || tt.Animating() {
+			if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 				t.Fatalf("%s: enabling a completed marker replayed its reveal", placement)
 			}
+			completed := bytes.Clone(tt.Image().Pix)
 
 			stateSig.Set(status.StatusPending)
 			tt.Frame()
 			stateSig.Set(status.StatusDone)
 			tt.Frame()
-			if !tt.FrameRequested() {
-				t.Fatalf("%s: a later enabled completion did not animate", placement)
+			const interval = time.Second / 60
+			checkCompletionTimer(t, tt, interval)
+			first := bytes.Clone(tt.Image().Pix)
+			deadline := tt.Now().Add(interval)
+			// A 16 ms tester frame falls just before the first paced repaint.
+			tt.AssertBudget("waiting for completion paint", testkit.Budget{Painted: testkit.Zero}, tt.Frame)
+			remaining := deadline.Sub(tt.Now())
+			checkCompletionTimer(t, tt, remaining)
+			tt.Advance(remaining)
+			if bytes.Equal(first, tt.Image().Pix) {
+				t.Fatalf("%s: enabled completion did not advance at its deadline", placement)
+			}
+			tt.Advance(250 * time.Millisecond)
+			checkCompletionTimer(t, tt, 0)
+			if !bytes.Equal(completed, tt.Image().Pix) {
+				t.Fatalf("%s: enabled completion did not settle on the completed glyph", placement)
 			}
 		})
 	}
@@ -224,4 +240,24 @@ func TestRunningSymbolFadesTrackAndArcTogether(t *testing.T) {
 	if !bytes.Equal(first, tt.Image().Pix) {
 		t.Fatal("translucent ink did not fade the complete running symbol")
 	}
+}
+
+func TestStaticMarkersHaveNoWindowMotionSubscriptions(t *testing.T) {
+	tt := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			for _, state := range []status.State{status.StatusPending, status.StatusDone} {
+				status.StatusIndicator(status.StatusIndicatorOptions{State: state})
+				status.TaskMarker(status.TaskMarkerOptions{State: state})
+			}
+		})
+	}, testkit.WithSize(260, 160))
+	if n := motion.ActiveScopeCount(); n != 0 {
+		t.Fatalf("static markers opened %d motion scopes", n)
+	}
+	tt.AssertBudget("static markers ignore window activation", testkit.Budget{
+		Made: testkit.Zero, Measured: testkit.Zero, Bindings: testkit.Zero,
+	}, func() {
+		tt.SetWindowActive(false)
+		tt.SetWindowActive(true)
+	})
 }

@@ -107,6 +107,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -116,6 +117,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -130,7 +132,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (r boolReaderFunc) Get() bool  { return r.get() }
+// Get reads the boolean value and tracks dependencies.
+func (r boolReaderFunc) Get() bool { return r.get() }
+
+// Peek reads the boolean value without subscribing.
 func (r boolReaderFunc) Peek() bool { return r.peek() }
 
 func tryMountPassiveCanvas(target ui.Element, styleAttr s.Attr) (canvas ui.Element, ok bool) {
@@ -144,10 +149,10 @@ func tryMountPassiveCanvas(target ui.Element, styleAttr s.Attr) (canvas ui.Eleme
 		}
 	}()
 	target.Children(func() {
+		// Keep this leaf free of input handlers. Changing input flags here
+		// would run hover and tooltip updates inside the owner's build.
 		canvas = ui.Box().
 			Style(styleAttr).
-			PassThrough(true).
-			IgnoreInput(true).
 			AccessHidden(true).
 			DimDisabled(false)
 	})
@@ -194,6 +199,7 @@ func newHostProbe(withSignal bool, ownDisabled func() bool, onChange func(bool))
 	return p
 }
 
+// Attach connects the probe to its host element.
 func (p *hostProbe) Attach(host ui.Element) {
 	if p == nil || !host.Valid() {
 		return
@@ -302,6 +308,7 @@ func attachHostProbe(host ui.Element, withSignal bool, ownDisabled func() bool, 
 	return p
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -309,6 +316,7 @@ func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// Get reads the host disabled state and tracks dependencies.
 func (p *hostProbe) Get() bool {
 	if p == nil {
 		return false
@@ -319,6 +327,7 @@ func (p *hostProbe) Get() bool {
 	return p.disabled
 }
 
+// Peek reads the host disabled state without subscribing.
 func (p *hostProbe) Peek() bool {
 	if p == nil {
 		return false
@@ -349,6 +358,7 @@ func (p *hostProbe) IsDisabledSync() bool {
 	return p.disabled
 }
 
+// DisabledEdges returns the generation used to invalidate presses across disabled changes.
 func (p *hostProbe) DisabledEdges() uint64 {
 	if p == nil {
 		return 0
@@ -453,6 +463,7 @@ func attachPressReleaseGuard(btn ui.Element, currentGen func() uint64, probe *ho
 	return g
 }
 
+// AllowClick checks whether the current activation can still reach the action.
 func (g *pressReleaseGuard) AllowClick() bool {
 	if g == nil || !g.alive {
 		return false
