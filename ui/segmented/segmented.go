@@ -70,6 +70,14 @@ type optionLookup struct {
 	gen   uint64
 }
 
+func (tbl optionLookup) lookup(id string) (SegmentOption, int, bool) {
+	idx, ok := tbl.byID[id]
+	if !ok || idx < 0 || idx >= len(tbl.list) {
+		return SegmentOption{}, -1, false
+	}
+	return tbl.list[idx], idx, true
+}
+
 type itemStructureKey struct {
 	hasMenu  bool
 	menuOpen *ui.Signal[bool]
@@ -84,24 +92,22 @@ type itemStructureKey struct {
 // Long labels wrap within items; natural-width horizontal tracks can wrap.
 func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], options V, o Options) ui.Element {
 	c := ui.Current()
+	readOptions, _ := optionListVal(options)
+	return mountSegmented(c, selected, readOptions, o)
+}
 
-	var selectedSig *ui.Signal[T]
-	if sig, ok := any(selected).(*ui.Signal[T]); ok && sig != nil {
-		selectedSig = sig
-	}
+// Share the mount across list sources while keeping the original typed
+// selection for native radios. Only the option table subscribes to the list.
+func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions func() []SegmentOption, o Options) ui.Element {
+	selectedSig, _ := selected.(*ui.Signal[T])
 	writable := selectedSig != nil
-	hasReader := !isNilReader(selected)
 
-	readSelectedID := constEmptyString
-	if hasReader {
+	readSelectedID, peekSelectedID := constEmptyString, constEmptyString
+	if !isNilReader(selected) {
 		readSelectedID = func() string { return string(selected.Get()) }
-	}
-	peekSelectedID := constEmptyString
-	if hasReader {
 		peekSelectedID = func() string { return string(selected.Peek()) }
 	}
 
-	readOptions, _ := optionListVal(options)
 	readLabel, labelDyn, initLabel := stringOpt(o.Label, o.LabelFunc)
 	readSize, _, _ := sizeOpt(o.Size, o.SizeFunc)
 	readBlock, _, _ := boolOpt(o.Block, o.BlockFunc)
@@ -136,24 +142,6 @@ func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], 
 	optionOrder := ui.NewMemoFunc(func() []string {
 		return optTable.Get().order
 	}, slices.Equal)
-
-	lookupOption := func(id string) (SegmentOption, int, bool) {
-		tbl := optTable.Get()
-		idx, ok := tbl.byID[id]
-		if !ok || idx < 0 || idx >= len(tbl.list) {
-			return SegmentOption{}, -1, false
-		}
-		return tbl.list[idx], idx, true
-	}
-
-	lookupOptionPeek := func(id string) (SegmentOption, int, bool) {
-		tbl := optTable.Peek()
-		idx, ok := tbl.byID[id]
-		if !ok || idx < 0 || idx >= len(tbl.list) {
-			return SegmentOption{}, -1, false
-		}
-		return tbl.list[idx], idx, true
-	}
 
 	group := ui.Column().
 		Role(ui.RoleRadioGroup).
@@ -427,7 +415,8 @@ func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], 
 		if !writable || readDisabled() {
 			return true
 		}
-		if opt, _, ok := lookupOption(readSelectedID()); ok && opt.Disabled {
+		id := readSelectedID()
+		if opt, _, ok := optTable.Get().lookup(id); ok && opt.Disabled {
 			return true
 		}
 		return false
@@ -474,7 +463,7 @@ func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], 
 		choices.Children(func() {
 			ui.For(optionOrder, func(id string) string { return id }, func(id string) {
 				structKey := ui.NewMemo(func() itemStructureKey {
-					opt, _, ok := lookupOption(id)
+					opt, _, ok := optTable.Get().lookup(id)
 					if !ok {
 						return itemStructureKey{}
 					}
@@ -486,15 +475,11 @@ func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], 
 
 				ui.DynamicOn(structKey.Get, func(sk itemStructureKey) {
 					readOpt := func() SegmentOption {
-						opt, _, _ := lookupOption(id)
-						return opt
-					}
-					peekOpt := func() SegmentOption {
-						opt, _, _ := lookupOptionPeek(id)
+						opt, _, _ := optTable.Get().lookup(id)
 						return opt
 					}
 					readMinWidth := func() float32 {
-						_, idx, ok := lookupOption(id)
+						_, idx, ok := optTable.Get().lookup(id)
 						if !ok {
 							return 0
 						}
@@ -506,6 +491,10 @@ func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], 
 					}
 
 					if sk.hasMenu {
+						peekOpt := func() SegmentOption {
+							opt, _, _ := optTable.Peek().lookup(id)
+							return opt
+						}
 						slotEl, radioEl := renderSegmentedMenuOption(
 							c,
 							id,
@@ -513,7 +502,6 @@ func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], 
 							selectedSig,
 							writable,
 							readSelectedID,
-							peekSelectedID,
 							readOpt,
 							peekOpt,
 							sk.menuOpen,
@@ -550,7 +538,6 @@ func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], 
 						writable,
 						readSelectedID,
 						readOpt,
-						peekOpt,
 						readMinWidth,
 						readSize,
 						readBlock,
@@ -730,7 +717,6 @@ func renderSegmentedPlainOption[T ~string](
 	writable bool,
 	readSelectedID func() string,
 	readOpt func() SegmentOption,
-	peekOpt func() SegmentOption,
 	readMinWidth func() float32,
 	readSize func() theme.ControlSize,
 	readBlock func() bool,
@@ -882,7 +868,6 @@ func renderSegmentedPlainOption[T ~string](
 		segmentedContent(readOpt, readIconOnly, readVertical, readBlock, measureStyle)
 	})
 
-	_ = peekOpt
 	return item
 }
 
@@ -893,7 +878,6 @@ func renderSegmentedMenuOption[T ~string](
 	selectedSig *ui.Signal[T],
 	writable bool,
 	readSelectedID func() string,
-	peekSelectedID func() string,
 	readOpt func() SegmentOption,
 	peekOpt func() SegmentOption,
 	menuOpen *ui.Signal[bool],
@@ -1215,7 +1199,6 @@ func renderSegmentedMenuOption[T ~string](
 		)
 	}))
 
-	_ = peekSelectedID
 	return slot, radio
 }
 

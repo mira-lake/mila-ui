@@ -114,6 +114,54 @@ func TestSegmentedCurrentBindingCallbackAndOptionMetadata(t *testing.T) {
 	}
 }
 
+func TestSegmentedMemoOptionsKeepPressAndFollowReorder(t *testing.T) {
+	type mode string
+	selected := ui.NewSignal(mode("a"))
+	options := newOptionSignal([]segmented.SegmentOption{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+		{ID: "c", Label: "Gamma"},
+	})
+	var changes []string
+	tt := testkit.New(t, func() {
+		items := ui.NewMemoFunc(options.Get, nil)
+		segmented.Segmented(selected, items, segmented.Options{
+			Label:        "Mode",
+			ReduceMotion: true,
+			OnChange:     func(id string) { changes = append(changes, id) },
+		})
+	}, testkit.WithSize(400, 120))
+
+	pt := segCenter(tt.MustAccessByRole(ui.RoleRadio, "Beta").Bounds)
+	tt.Press(pt, 0)
+	options.Set(slices.Clone(options.Peek()))
+	tt.Frame()
+	if selected.Peek() != "a" || len(changes) != 0 {
+		t.Fatalf("selection before release: selected=%q changes=%v", selected.Peek(), changes)
+	}
+	tt.Release(pt)
+	if selected.Peek() != "b" || !tt.Focused("Beta") || !slices.Equal(changes, []string{"b"}) {
+		t.Fatalf("release after equal replacement: selected=%q focused=%t changes=%v", selected.Peek(), tt.Focused("Beta"), changes)
+	}
+
+	next := slices.Clone(options.Peek())
+	slices.Reverse(next)
+	options.Set(next)
+	tt.Frame()
+	x := func(label string) float32 { return tt.MustAccessByRole(ui.RoleRadio, label).Bounds.X }
+	left, middle, right := x("Gamma"), x("Beta"), x("Alpha")
+	if !(left < middle && middle < right) {
+		t.Fatalf("reordered positions: Gamma=%g Beta=%g Alpha=%g", left, middle, right)
+	}
+	if selected.Peek() != "b" || !tt.Focused("Beta") || !slices.Equal(changes, []string{"b"}) {
+		t.Fatalf("reorder disturbed selection: selected=%q focused=%t changes=%v", selected.Peek(), tt.Focused("Beta"), changes)
+	}
+	tt.Key(0, ui.KeyRight)
+	if selected.Peek() != "a" || !tt.Focused("Alpha") || !slices.Equal(changes, []string{"b", "a"}) {
+		t.Fatalf("right after reorder: selected=%q focused=%t changes=%v", selected.Peek(), tt.Focused("Alpha"), changes)
+	}
+}
+
 func TestSegmentedInheritedDisabledAndNativeDirections(t *testing.T) {
 	for _, vertical := range []bool{false, true} {
 		for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
