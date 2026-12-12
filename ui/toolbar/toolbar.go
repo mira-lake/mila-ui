@@ -269,7 +269,6 @@ type foldedGroupSnap struct {
 }
 
 type layoutSnapshot struct {
-	hostGen          uint64
 	budget           float32
 	moreW            float32
 	collapseChrome   bool
@@ -285,11 +284,23 @@ type layoutSnapshot struct {
 }
 
 type inlineSlotHandle struct {
-	itemKey toolbarcore.ItemKey
-	flatIdx int
 	elem    ui.Element
 	openSig *ui.Signal[bool]
-	parts   *ui.MenuParts
+}
+
+// A trigger survives State.Close. Each popup takes a fresh epoch when it opens.
+type popupEpoch struct {
+	host     *State
+	closeGen uint64
+}
+
+func (e *popupEpoch) capture(host *State) {
+	e.host = host
+	e.closeGen = host.peekCloseGen()
+}
+
+func (e popupEpoch) generationsMatch(core *toolbarcore.State, hostGen uint64) bool {
+	return core.CheckEpoch(hostGen, e.closeGen, e.host != nil, e.host.peekCloseGen())
 }
 
 // Toolbar renders a single-line native RoleToolbar with horizontal roving
@@ -298,6 +309,13 @@ type inlineSlotHandle struct {
 // caller-owned state and callbacks without index-based aliasing. A nil state
 // uses element-local fallback state scoped to the mounted toolbar lifetime.
 func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Element {
+	return mountToolbar(state, func() func() versionedGroups {
+		read, _ := groupsSource(groups)
+		return read
+	}, o)
+}
+
+func mountToolbar(state *State, bindGroups func() func() versionedGroups, o Options) ui.Element {
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -309,7 +327,7 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 		stateReader = ui.NewSignal(state)
 	}
 
-	readGroups, _ := groupsSource[V](groups)
+	readGroups := bindGroups()
 	readFontSizeOpt, _ := optFloat32(o.FontSize, o.FontSizeFunc)
 	readLabelRaw, _ := optString(o.Label, o.LabelFunc)
 	readMoreLabel, _ := optString(o.MoreLabel, o.MoreLabelFunc)
@@ -358,6 +376,7 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 		curHost        = ui.Untrack(stateReader.Get)
 		localMoreOpen  = ui.NewSignal(false).OwnedWrite()
 		hostGenSig     = ui.NewSignal[uint64](0).OwnedWrite()
+		moreGenSig     = ui.NewSignal[uint64](0).OwnedWrite()
 		activeInline   = ui.NewSignal(toolbarcore.ItemKey{}).OwnedWrite()
 		laidOutSig     = ui.NewSignal(false).OwnedWrite()
 		syncingPopups  bool
@@ -427,10 +446,10 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 		return nativeBarDisabled.Get() || rootProbe.Disabled().Get()
 	})
 	syncUnavailable := func() bool {
-		if ui.Untrack(readDisOpt) || winHidden.Peek() || ui.Untrack(layoutHiddenMemo.Get) || rootProbe.SyncDisabled() {
-			return true
-		}
-		return false
+		return ui.Untrack(readDisOpt) || winHidden.Peek() || ui.Untrack(layoutHiddenMemo.Get) || rootProbe.SyncDisabled()
+	}
+	hostMatches := func(host *State, gen uint64) bool {
+		return alive && core.HostGen == gen && ui.Untrack(stateReader.Get) == host
 	}
 
 	readFontSize := ui.NewMemo(func() float32 {
@@ -443,6 +462,23 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 		}
 		return localMoreOpen
 	})
+
+	blockTrigger := func(blocked *bool) {
+		*blocked = true
+		c.Post(func() {
+			if alive {
+				*blocked = false
+			}
+		})
+	}
+
+	closeInlineMenusExcept := func(keepKey string) {
+		for k, h := range inlineHandles {
+			if k != keepKey && h.openSig != nil && h.openSig.Peek() {
+				h.openSig.Set(false)
+			}
+		}
+	}
 
 	// Reconcile StateFunc swaps and State.Close() generation bumps.
 	ui.Watch(func() [2]any {
@@ -460,23 +496,26 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 		hostChanged := st != curHost
 		hadHost := curHost != nil
 		var liveCloseGen uint64
+		var reopenMore bool
 		if st != nil {
-			st.ensureMoreOpen()
+			more := st.ensureMoreOpen()
 			liveCloseGen = st.peekCloseGen()
+			reopenMore = liveCloseGen != core.CloseGen && more.Peek()
 		}
 		core.SyncHost(hostChanged, hadHost, st != nil, liveCloseGen)
 		curHost = st
 		if hostChanged {
 			hostGenSig.Set(core.HostGen)
 		}
+		// Close and reopen in one event can leave both open signals true.
+		// Replace the old popup and its pending presses without remounting inline items.
+		if hostChanged || reopenMore {
+			moreGenSig.Set(moreGenSig.Peek() + 1)
+		}
 		if hostChanged || activeInline.Peek() != (toolbarcore.ItemKey{}) {
 			syncingPopups = true
 			activeInline.Set(toolbarcore.ItemKey{})
-			for _, h := range inlineHandles {
-				if h.openSig != nil && h.openSig.Peek() {
-					h.openSig.Set(false)
-				}
-			}
+			closeInlineMenusExcept("")
 			syncingPopups = false
 		}
 		if st == nil {
@@ -629,7 +668,6 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 		}
 
 		return layoutSnapshot{
-			hostGen:          hGen,
 			budget:           budgetRes.Budget,
 			moreW:            budgetRes.MoreW,
 			collapseChrome:   budgetRes.CollapseChrome,
@@ -720,11 +758,7 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 			if next.inlineKey != (toolbarcore.ItemKey{}) {
 				syncingPopups = true
 				activeInline.Set(toolbarcore.ItemKey{})
-				for _, h := range inlineHandles {
-					if h.openSig != nil && h.openSig.Peek() {
-						h.openSig.Set(false)
-					}
-				}
+				closeInlineMenusExcept("")
 				syncingPopups = false
 			}
 			return
@@ -770,7 +804,7 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 		if !sn.hasMore {
 			return ""
 		}
-		return toolbarcore.MoreElementKey(sn.hostGen)
+		return toolbarcore.MoreElementKey(moreGenSig.Get())
 	})
 
 	root.Children(func() {
@@ -778,8 +812,7 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 			readNode := ui.NewMemoFunc(func() inlineNodeSnap {
 				return layoutMemo.Get().nodeByKey[nodeKey]
 			}, nil)
-			initNode := ui.Untrack(readNode.Get)
-			if initNode.kind == inlineNodeDivider {
+			if ui.Untrack(readNode.Get).kind == inlineNodeDivider {
 				ui.DynamicOn(readSize, func(sz theme.ControlSize) {
 					divider.Divider(divider.Options{
 						Orientation: ui.Vertical,
@@ -809,23 +842,11 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 			ui.DynamicOn(inlineKindMemo.Get, func(ik toolbarcore.InlineItemKind) {
 				builtHostGen := core.HostGen
 				builtHost := ui.Untrack(stateReader.Get)
-				openHost := builtHost
-				openCloseGen := core.CloseGen
 				itemHostValid := func() bool {
-					return alive && core.HostGen == builtHostGen && ui.Untrack(stateReader.Get) == builtHost && !winHidden.Peek() && !syncUnavailable()
-				}
-				canOpenInline := func() bool {
-					return alive && core.HostGen == builtHostGen && ui.Untrack(stateReader.Get) == builtHost && !syncUnavailable()
-				}
-				popupEpochValid := func() bool {
-					st := ui.Untrack(stateReader.Get)
-					return alive && st == openHost && core.CheckEpoch(builtHostGen, openCloseGen, st != nil, st.peekCloseGen()) && !syncUnavailable()
+					return hostMatches(builtHost, builtHostGen) && !winHidden.Peek() && !syncUnavailable()
 				}
 
-				handle := &inlineSlotHandle{
-					itemKey: initNode.itemKey,
-					flatIdx: initNode.flatIdx,
-				}
+				handle := &inlineSlotHandle{}
 				inlineHandles[nodeKey] = handle
 				ui.OnCleanup(func() {
 					if inlineHandles[nodeKey] == handle {
@@ -839,6 +860,10 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 				var elem ui.Element
 				switch ik {
 				case toolbarcore.InlineSubmenu:
+					epoch := popupEpoch{host: builtHost, closeGen: core.CloseGen}
+					canOpenInline := func() bool {
+						return hostMatches(builtHost, builtHostGen) && !syncUnavailable() && !itemMeta(ui.Untrack(readItem.Get)).Unavailable()
+					}
 					openSig := ui.NewSignal(false).OwnedWrite()
 					handle.openSig = openSig
 					var trigBlock bool
@@ -856,19 +881,9 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 						readFontSize.Get,
 						reduced,
 						tokens,
-						func() bool {
-							return canOpenInline() && !itemMeta(ui.Untrack(readItem.Get)).Unavailable()
-						},
-						func() {
-							trigBlock = true
-							c.Post(func() {
-								if alive {
-									trigBlock = false
-								}
-							})
-						},
+						canOpenInline,
+						func() { blockTrigger(&trigBlock) },
 					)
-					handle.parts = parts
 					elem = parts.Trigger
 
 					// Track trigger visibility & dismiss inline popup if scrolled out of view.
@@ -889,25 +904,21 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 							return
 						}
 						if open {
-							if trigBlock || !canOpenInline() || itemMeta(ui.Untrack(readItem.Get)).Unavailable() || (seenTrigInView && !trigInView.Peek()) {
+							if trigBlock || !canOpenInline() || (seenTrigInView && !trigInView.Peek()) {
 								syncingPopups = true
 								openSig.Set(false)
 								syncingPopups = false
 								return
 							}
-							openHost = ui.Untrack(stateReader.Get)
-							openCloseGen = openHost.peekCloseGen()
+							epoch.capture(ui.Untrack(stateReader.Get))
 							syncingPopups = true
-							for k, other := range inlineHandles {
-								if k != nodeKey && other.openSig != nil && other.openSig.Peek() {
-									other.openSig.Set(false)
-								}
-							}
+							closeInlineMenusExcept(nodeKey)
 							if ms := activeMoreSig.Peek(); ms.Peek() {
 								ms.Set(false)
 							}
-							activeInline.Set(ui.Untrack(readNode.Get).itemKey)
-							core.InlineKey = ui.Untrack(readNode.Get).itemKey
+							key := ui.Untrack(readNode.Get).itemKey
+							activeInline.Set(key)
+							core.InlineKey = key
 							hadFocusWithin = true
 							syncingPopups = false
 							return
@@ -932,10 +943,11 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 						reduced,
 						tokens,
 						func() bool {
-							if !popupEpochValid() || !elem.Valid() {
+							st := ui.Untrack(stateReader.Get)
+							if !alive || st != epoch.host || !epoch.generationsMatch(&core, builtHostGen) || syncUnavailable() {
 								return false
 							}
-							if seenTrigInView && !trigInView.Peek() {
+							if !elem.Valid() || (seenTrigInView && !trigInView.Peek()) {
 								return false
 							}
 							return !itemMeta(ui.Untrack(readItem.Get)).Unavailable()
@@ -958,24 +970,6 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 						tokens,
 						itemHostValid,
 					)
-				case toolbarcore.InlineToggle:
-					elem = renderInlineActionOrToggle(
-						c,
-						&alive,
-						readItem.Get,
-						readItemW,
-						readItemNativeDis.Get,
-						readItemVisualDis.Get,
-						readItemBusy.Get,
-						readChrome,
-						readSize,
-						readFontSize.Get,
-						readOnAction,
-						reduced,
-						tokens,
-						itemHostValid,
-						true,
-					)
 				default:
 					elem = renderInlineActionOrToggle(
 						c,
@@ -992,7 +986,7 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 						reduced,
 						tokens,
 						itemHostValid,
-						false,
+						ik == toolbarcore.InlineToggle,
 					)
 				}
 
@@ -1002,8 +996,6 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 						return
 					}
 					sn := ui.Untrack(readNode.Get)
-					handle.flatIdx = sn.flatIdx
-					handle.itemKey = sn.itemKey
 					core.FocusIndex = sn.flatIdx
 					core.FocusKey = sn.itemKey
 					core.MoreFocused = false
@@ -1013,8 +1005,7 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 			})
 		})
 
-		// Trailing More overflow trigger & popup, keyed by HostGen so host swap
-		// cleanly cancels any in-flight press or open overflow menu.
+		// More has its own mount generation. Dispatch still checks the host epoch.
 		ui.DynamicOn(moreSlotKeyMemo.Get, func(moreKey string) {
 			if moreKey == "" {
 				moreHandle = nil
@@ -1022,8 +1013,7 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 			}
 			builtHostGen := core.HostGen
 			builtHost := ui.Untrack(stateReader.Get)
-			openHost := builtHost
-			openCloseGen := core.CloseGen
+			epoch := popupEpoch{host: builtHost, closeGen: core.CloseGen}
 			moreOpenSig := ui.NewSignal(false).OwnedWrite()
 
 			ui.Watch(func() [3]bool {
@@ -1037,13 +1027,8 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 				if moreOpenSig.Peek() != want {
 					syncingPopups = true
 					if want {
-						openHost = ui.Untrack(stateReader.Get)
-						openCloseGen = openHost.peekCloseGen()
-						for _, h := range inlineHandles {
-							if h.openSig != nil && h.openSig.Peek() {
-								h.openSig.Set(false)
-							}
-						}
+						epoch.capture(ui.Untrack(stateReader.Get))
+						closeInlineMenusExcept("")
 						activeInline.Set(toolbarcore.ItemKey{})
 						core.InlineKey = toolbarcore.ItemKey{}
 						hadFocusWithin = true
@@ -1055,17 +1040,7 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 
 			var trigBlock bool
 			canOpenMore := func() bool {
-				if !alive || core.HostGen != builtHostGen || ui.Untrack(stateReader.Get) != builtHost || syncUnavailable() || !ui.Untrack(layoutMemo.Get).hasMore {
-					return false
-				}
-				return true
-			}
-			moreEpochValid := func() bool {
-				st := ui.Untrack(stateReader.Get)
-				if !alive || st != openHost || syncUnavailable() || !ui.Untrack(layoutMemo.Get).hasMore {
-					return false
-				}
-				return core.CheckEpoch(builtHostGen, openCloseGen, st != nil, st.peekCloseGen())
+				return hostMatches(builtHost, builtHostGen) && !syncUnavailable() && ui.Untrack(layoutMemo.Get).hasMore
 			}
 
 			parts := renderMoreTrigger(
@@ -1084,14 +1059,7 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 				reduced,
 				tokens,
 				canOpenMore,
-				func() {
-					trigBlock = true
-					c.Post(func() {
-						if alive {
-							trigBlock = false
-						}
-					})
-				},
+				func() { blockTrigger(&trigBlock) },
 			)
 			moreHandle = parts
 			ui.OnCleanup(func() {
@@ -1136,14 +1104,9 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 						syncingPopups = false
 						return
 					}
-					openHost = ui.Untrack(stateReader.Get)
-					openCloseGen = openHost.peekCloseGen()
+					epoch.capture(ui.Untrack(stateReader.Get))
 					syncingPopups = true
-					for _, h := range inlineHandles {
-						if h.openSig != nil && h.openSig.Peek() {
-							h.openSig.Set(false)
-						}
-					}
+					closeInlineMenusExcept("")
 					activeInline.Set(toolbarcore.ItemKey{})
 					core.InlineKey = toolbarcore.ItemKey{}
 					activeMoreSig.Peek().Set(true)
@@ -1170,13 +1133,11 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 				readOnAction:      readOnAction,
 				reduced:           reduced,
 				available: func() bool {
-					if !moreEpochValid() || !parts.Trigger.Valid() {
+					st := ui.Untrack(stateReader.Get)
+					if !alive || st != epoch.host || syncUnavailable() || !ui.Untrack(layoutMemo.Get).hasMore {
 						return false
 					}
-					if seenMoreInView && !moreInView.Peek() {
-						return false
-					}
-					return true
+					return epoch.generationsMatch(&core, builtHostGen) && parts.Trigger.Valid() && (!seenMoreInView || moreInView.Peek())
 				},
 			}
 			buildOverflowPopup(ovf, parts, layoutMemo.Get, readMoreLabel)

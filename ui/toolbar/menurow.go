@@ -309,11 +309,6 @@ func (m *overflowMenu) row(
 		}, pressedSig, suppressRelease)
 
 		if shape.kind == toolbarcore.RowSubmenu && subParts != nil {
-			childRootFn, childPrefix := readSubmenuRoot, submenuPath
-			if childRootFn == nil {
-				childRootFn = func() []menu.MenuGroup { return readEntry().Children }
-				childPrefix = toolbarcore.MenuPath{}
-			}
 			subParts.Popup(func(subPanel ui.Element) {
 				subPanel.Direction(m.dirReader.Peek())
 				ui.Watch(m.dirReader.Get, func(next, _ ui.Direction) {
@@ -328,12 +323,23 @@ func (m *overflowMenu) row(
 				subClampDX := attachSideClamp(m.c, subPanel, 12)
 
 				readChildGroups := ui.NewMemoFunc(func() []menu.MenuGroup {
-					ch := readEntry().Children
-					if toolbarcore.HasAncestor(ancestors, ch) {
+					entry := readEntry()
+					if (readSubmenuRoot == nil && entry.Disabled) || toolbarcore.HasAncestor(ancestors, entry.Children) {
 						return nil
 					}
-					return ch
+					return entry.Children
 				}, nil)
+				// A folded command sits above the menu path. Its availability
+				// must guard both the displayed rows and live leaf dispatch.
+				childRootFn := readSubmenuRoot
+				if childRootFn == nil {
+					childRootFn = readChildGroups.Get
+					ui.Watch(func() bool { return len(readChildGroups.Get()) == 0 }, func(empty, _ bool) {
+						if empty {
+							subParts.Close()
+						}
+					})
+				}
 				dimsMemo := ui.NewMemoFunc(func() [2]float32 {
 					tok := subTokens.Get()
 					w, pw := childMenuDimensions(m.c, m.mt, tok, readChildGroups.Get(), m.readMenuWidth(), m.readFontSize())
@@ -375,7 +381,7 @@ func (m *overflowMenu) row(
 					subTokens,
 					childRootFn,
 					readChildGroups.Get,
-					childPrefix,
+					submenuPath,
 					func() float32 { return dimsMemo.Get()[1] },
 					curAnc,
 				)
