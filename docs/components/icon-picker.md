@@ -8,29 +8,39 @@ icon trigger uses the same state and behavior, for compact object toolbars.
 package example
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/iconpicker"
-    "github.com/mira-lake/mila-ui/ui/icons"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/iconpicker"
+	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
 type Project struct {
-    Icon string
-    Picker iconpicker.State
+	Icon   *ui.Signal[string]
+	Picker iconpicker.State
 }
 
-func (p *Project) View(c *ui.Context) {
-    if glyph, ok := icons.ByName(p.Icon); ok { ui.Icon(c, glyph).Size(24, 24) }
-    c.Key("project-icon")
-    iconpicker.Picker(c, &p.Icon, &p.Picker, iconpicker.Options{
-        Label: "Project icon", Clearable: true,
-    })
+func (p *Project) View() {
+	if p.Icon == nil {
+		p.Icon = ui.NewSignal("")
+	}
+	glyph := ui.NewMemo(func() *ui.SVG {
+		icon, _ := icons.ByName(p.Icon.Get())
+		return icon
+	})
+	ui.Icon(glyph).Style(s.Size(24)).Hidden(func() bool { return glyph.Get() == nil })
+	iconpicker.Picker(p.Icon, &p.Picker, iconpicker.Options{
+		Label: "Project icon", Clearable: true,
+	})
 }
 ```
 
-Retain one State per field/window. The host owns the bound canonical name,
-adoption and persistence. Query, an optional host-controlled category filter, native editor cursor/undo,
+Keep a `*ui.Signal[string]` for the canonical name and one `State` per field
+and window. The host owns adoption and persistence. `Picker` initializes
+the state's `Open`, `Query` and `Category` signals on mount. Keep these
+signals stable. Use `ValueFunc` or `StateFunc` to switch owners and close
+the previous popup. The query, category filter, native editor cursor/undo,
 windowed grid scroll and highlighted name belong to presentation. Browsing never
-calls OnChange. Explicit click, grid Enter or clear calls it once when the value
+calls `OnChange`. Explicit click, grid Enter or clear calls it once when the value
 changes. Search Enter is reserved for editing, including input-method confirmation;
 Down enters the grid, arrows navigate and Enter confirms. Escape and outside
 press cancel. Tab leaving the panel cancels without taking focus back. Explicit
@@ -43,42 +53,45 @@ historical aliases as values. Searching matches all words in canonical names,
 plain tags and category IDs. Matching results remain under inline semantic group
 headings; empty groups disappear. There is no category dropdown or extra name-button
 strip. Every icon has one browsing location: the first matching category in the
-catalog navigation order. Other memberships remain searchable. State.Category is
-an optional host-controlled filter intersecting search; empty means all categories.
-Tool labels are customizable through `Options`. The floating surface
+catalog navigation order. Other memberships remain searchable. Call
+`state.Category.Set(id)` to filter the search by category. An empty ID includes
+all categories. Tool labels are customizable through `Options`. The floating surface
 inherits the active appearance. Category IDs remain separate from host-localized
 heading labels.
 
-For a restricted set, construct an immutable snapshot once, outside rendering:
+For a restricted set, construct an immutable snapshot once during setup.
 
 ```go
 catalog, err := iconpicker.NewCatalog([]iconpicker.Entry{
-    {Name: "folder", Categories: []string{"workspace"}},
-    {Name: "notebook", Categories: []string{"workspace"}, Tags: []string{"notes"}},
+	{Name: "folder", Categories: []string{"workspace"}},
+	{Name: "notebook", Categories: []string{"workspace"}, Tags: []string{"notes"}},
 }, []iconpicker.Category{{ID: "workspace", Label: "Workspace"}})
-if err != nil { panic(err) }
+if err != nil {
+	panic(err)
+}
 _ = catalog // Supply as Options.Catalog.
 ```
 
-NewCatalog copies inputs, rejects duplicate or unknown canonical names, and
-requires supplied categories to cover referenced IDs. Nil category labels derive
-English labels. Empty entries means an empty set; nil Options.Catalog means the
-full catalog. Replacing the snapshot never changes the value. Values outside
-the set remain readable and are marked unavailable in the panel. Disabled
-fields retain their value and cannot open or confirm.
+`NewCatalog` copies inputs and rejects duplicate or unknown canonical names.
+Supplied categories must cover all referenced IDs. Passing a nil category
+slice derives English labels. An empty entry list creates an empty set.
+A nil `Options.Catalog` selects the full catalog. Use `CatalogFunc` to bind
+a changing snapshot. Replacing the snapshot preserves the current value.
+Values outside the set remain readable and are marked unavailable in the
+panel. Disabled fields retain their value and cannot open or confirm.
 
-A native List constructs only visible heading/icon rows plus bounded overscan;
-icons.ByName lazily parses their SVGs. Group membership is indexed once per
-immutable catalog; filtering runs only when query/catalog/filter changes, and
-row packing changes only with the current result or column count.
-The component retains only the current filtered projection, not query history.
-No animation or polling loop is added. Placement flips/clamps through native
-PopoverBase; search stays above the bounded scrollable grouped grid. Section
-headings remain visible while their rows scroll. Arrow navigation skips headings
-and crosses groups; resize preserves the highlighted canonical identity.
-Native accessibility labels include canonical names; names appear visually on
-hover, never as a redundant icon-name button strip. Web screen-reader support
-has the [pinned SDK limitation](../architecture/publish-web.md#web-accessibility-support).
+A native `ui.List` constructs visible heading and icon rows with two rows of
+overscan at each edge. `icons.ByName` lazily parses their SVGs. Group membership is indexed
+once per immutable catalog. While the popup is open, the picker recomputes
+the filtered rows when the catalog, query, category or column count changes.
+It retains only the current results and requires no animation or polling loop.
+
+`ui.PopoverBase` flips and clamps the panel. Search stays above the bounded,
+scrollable grid. Section headings remain visible while their rows scroll.
+Arrow navigation skips headings and crosses groups. Resizing preserves the
+highlighted canonical name. Native accessibility labels include canonical
+names. Hovering a cell shows its name in a tooltip. See the
+[Web accessibility limits](../architecture/publish-web.md#web-accessibility-support).
 
 Metadata comes from Lucide **1.66.0**, commit
 `a630cec77eac6568b989e87e4947a8bfe45caacd`, under the retained

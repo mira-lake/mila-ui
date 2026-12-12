@@ -8,24 +8,39 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/meter"
-    "github.com/mira-lake/mila-ui/ui/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
 
+In a view, start with a host-supplied `initial` of type `meter.ContextSnapshot`.
+Publish new observations with `snapshot.Set(next)` on the UI thread. The two
+readings and the companion label follow the same data and appearance.
+
 ```go
-c.Key(originalWindowID)
-meter.ContextPercent(c, snapshot)
+snapshot := ui.NewSignalFunc(initial, nil)
+tokens := theme.TokensOf()
+meter.ContextPercent(snapshot)
 
-// Local hierarchy changes size and weight, not meaning or color bands.
-meter.ContextPercent(c, snapshot).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
+meter.ContextPercent(snapshot).Style(
+	s.FontSize(func() float32 { return tokens.Get().Typography.Section }),
+	s.FontWeight(s.Semibold),
+)
 
-// Other native indicators can use the same tone, including custom rings.
-tone := meter.ContextPercentColor(c, snapshot)
-_ = tone
+ui.Text("Context").Style(s.TextColor(func() s.Color {
+	return meter.ContextPercentColorForTokens(*tokens.Get(), snapshot.Get())
+}))
 ```
 
-Both functions use observed `Used.Amount / Window.Amount` from one snapshot.
+`ContextPercent` accepts a fixed snapshot, a snapshot function or a snapshot
+signal, memo or async source. `ContextPercentColor(value)` takes a concrete
+snapshot and uses the current theme, falling back to default tokens outside a
+window. For a custom indicator, `ContextPercentColorForTokens` uses the
+explicit tokens shown above.
+
+The reading and color functions use observed `Used.Amount / Window.Amount` from one snapshot.
 They never sum categories, count loaded files or infer an unavailable total.
 Amounts must be known, finite and nonnegative, with a positive window and a
 finite percentage. Unknown or invalid input is a neutral dash, not zero.
@@ -51,8 +66,8 @@ while its text still shows values above 100%, in the same high-occupancy tone.
 The companion ring uses a dashed neutral track for unavailable readings and
 a continuous unfilled track for a known zero.
 
-The returned native text element accepts normal FontSize and FontWeight
-adjustments. The basic panel uses the same percentage size and weight open and
+Apply `s.FontSize` and `s.FontWeight` through the returned element's `Style`
+method. The basic panel uses the same percentage size and weight open and
 folded. The advanced window keeps the percentage secondary while open and gives
 it more emphasis when folded.
 
@@ -65,11 +80,15 @@ from authoritative snapshot updates and business execution.
 
 `Context-01` also contains `ContextCapacity` and `ContextCapacityWith`,
 the quiet ring/readout triggers that open the anchored capacity summary. Keep
-one `ContextCapacityState` on the original host object; initialize it outside
-View, publish snapshot changes through its `Update` method on the owning UI
-thread and preserve it while hidden. Pass the current `ContextRef` as the
-expected value. A stale expected ref or a different program, session or window
-is rejected. The host decides which source revisions and requests can publish.
+one `ContextCapacityState` on the original host object, even while hidden.
+Initialize it with `meter.NewContextCapacityState(initial)` before mounting
+`meter.ContextCapacityWith(state, options)`. The optional `StateFunc` overrides
+the state argument. Returning nil hides the trigger.
+
+Call `state.Update(expected, next)` on the owning UI thread to publish a new
+snapshot. Pass the current `ContextRef` as the expected value. The state rejects a
+stale reference or a different program, session or window.
+The host decides which source revisions and requests can publish.
 Reading callbacks carry the exact displayed `ContextRef`; nil disables read
 actions while leaving the summary available. Call `state.Close()` to dismiss the
 open popover and retain the detail-expanded preference for the next opening.
@@ -79,7 +98,7 @@ open popover and retain the detail-expanded preference for the next opening.
 request `ID`, `Phase`, `Targets`, `SummaryCategoryID`, explicit `Released`, and
 `Detail` contract), `OnCompact` (unified `button.PixelButton` quick-compact CTA
 aligned with `Context-03` that closes the popover on click),
-`CompactDisabled`, `Compacting` (backward-compatible shorthand for
+`CompactDisabled`, `Compacting` (shorthand for
 `ContextCompactionRunning` when `Compaction.Phase` is Idle), `Buffer` and
 `ReserveLabel` (optional hatched reserve segment right-aligned on complete
 budgets and listed in the expanded budget table), `Compact` (a 28-DIP ring-only
@@ -123,7 +142,7 @@ Unknown or invalid amounts show a neutral dash. Component chrome follows the
 active library locale, while category names and formatted amounts remain
 host-owned.
 
-`ContextCapacityTrack(c, snapshot)` is also independently callable. It retains
+`ContextCapacityTrack(snapshot)` is also independently callable. It retains
 an eight-DIP detail rail: known zero is empty, known overage saturates at Window
 in the shared occupancy tone (`ContextPercentColor`), uncategorized usage uses
 that same occupancy tone, and unavailable observations keep an empty rail plus

@@ -14,39 +14,43 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/selectionbar"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/selectionbar"
 )
 ```
 
 ```go
-// selection and rows are host-owned. tableFocus is bound to the table.
+// selection is the table's *ui.Set[string]. tableFocus is its ui.Element.
 options := selectionbar.Options{
-    Count: selection.Len(), Total: len(rows),
-    Noun: "project", NounPlural: "projects",
-    Actions: []selectionbar.Action{
-        {ID: "archive", Label: "Archive", Icon: icons.Archive(), OnClick: archiveSelected},
-        {ID: "review", Label: "Mark reviewed", Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
-        {ID: "delete", Label: "Delete", Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
-    },
-    OnClear: func() { selection.Clear() },
-    ReturnFocus: &tableFocus,
+	CountFunc: selection.Len,
+	Total:     len(rows),
+	Noun:      "project", NounPlural: "projects",
+	ActionsFunc: func() []selectionbar.Action {
+		return []selectionbar.Action{
+			{ID: "archive", Label: "Archive", Icon: icons.Archive(), OnClick: archiveSelected},
+			{ID: "review", Label: "Mark reviewed", Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
+			{ID: "delete", Label: "Delete", Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
+		}
+	},
+	OnClear:     func() { selection.Clear() },
+	ReturnFocus: &tableFocus,
 }
-c.Key("selection-bar")
-selectionbar.Bar(c, options)
+selectionbar.Bar(options)
 ```
 
-Key the original collection or bar before calling. Call `Bar` every pass of
-that view, including while the count is zero: the return value is a zero-height
-placement slot that lets an exit finish and keeps presentation state local to
-that instance. It is not a selection model or a visibility flag.
+Mount `Bar` once, even when the count starts at zero. Its placement slot
+stays mounted while the surface enters and exits. Here `rows` is a fixed
+catalog and `allReviewed` reads the selection and review signals. Use
+`TotalFunc` if the catalog size changes. Set `tableFocus` to the table's
+`Element` or use `ReturnFocusFunc` to resolve a replacement target.
 
 ## Host ownership
 
-`Count` is the host's current selection size. The bar renders it as supplied and
-does not add, remove or invent selected IDs. `Actions` is the host's ordered
-list; each action's stable `ID` owns layout identity and must be unique in that
+Supply the selection size through `Count` or `CountFunc`. The bar treats
+negative counts as zero and never changes selected IDs. Use `Actions` for
+a fixed list or `ActionsFunc` to bind the list to changing state. Each action's stable `ID` owns layout identity and must be unique in that
 bar. `Label` may be translated or replaced without changing identity. An action
 with `Disabled`, `Busy` or a nil `OnClick` stays readable and cannot activate.
 Clicking an enabled action or the clear entry runs exactly one callback. The bar
@@ -68,7 +72,7 @@ bar must show. The noun slot reserves the wider of its singular and plural
 forms. Action buttons therefore keep their position while the count or noun
 changes, including across digit boundaries and the 1/2 plural boundary.
 
-Entrance and exit use native `AnimatePose`, not a second animation engine.
+Entrance and exit use `ui.Animated` values for position, scale and opacity.
 Entrance travels up and scales slightly unless reduced motion is active; exit is
 shorter, sinks slightly and fades. The exiting surface stays in layout while it
 fades, is disabled and hidden from assistive technology, then is removed by one
@@ -77,9 +81,9 @@ goroutine or external timer. Re-selecting during the exit reverses the same
 pose and keeps the bar mounted; a new count during exit remains interactive as
 soon as the host reports it.
 
-After the host's build that supplies a new count or mounts the bar, the numeric
-and noun transitions add no view rebuilds. Entrance uses one `Invalidate` to commit the initial pose, then animates through paint alone; the exit adds one native wake-up to remove the surface.
-This is bounded to the bar's own view, not a library-wide performance claim.
+Count and noun changes update the mounted content. The surface uses
+`ui.LivePose` for movement and cancels the pending exit timer if the
+selection returns.
 
 ## Embedded and floating
 
@@ -91,18 +95,16 @@ reachable.
 Set `Floating: true` for the shared raised overlay surface and soft shadow. The
 component still only returns a content-sized slot: the host owns the bounded
 container, the inset and the position. A host can place the slot at the bottom
-of its own table panel:
+of its own table panel. Replace the final `selectionbar.Bar(options)`
+above with this block. The host's `renderTable` sets `tableFocus`.
 
 ```go
-ui.Box(c).FillWidth().Height(304).Clip().Children(func() {
-    ui.Column(c).Fill().Padding(12).Children(func() {
-        renderTable(c)
-    })
-    ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).Children(func() {
-        c.Key("selection-bar")
-        options.Floating = true
-        selectionbar.Bar(c, options)
-    })
+ui.Box().Style(s.Width(s.Fill), s.Height(304), s.Overflow(s.Clip)).Children(func() {
+	ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(renderTable)
+	ui.Box().Style(s.Position(s.Absolute), s.Left(12), s.Right(12), s.Bottom(12), s.Align(s.Center)).Children(func() {
+		options.Floating = true
+		selectionbar.Bar(options)
+	})
 })
 ```
 

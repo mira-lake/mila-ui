@@ -10,7 +10,7 @@ hold-to-confirm actions (`ActionMenu-02`) live under **Actions & Navigation → 
 
 Use `DropdownMenu` for finite grouped actions, and `ActionMenu` when an action
 belongs to an original row/object and may need a second explicit confirmation.
-Both use pinned MyGo v0.10.0 native menu parts. Mila owns the shared content and
+Both use MyGo v1.0.0-beta.10 native menu parts. Mila owns the shared content and
 surface; MyGo owns item navigation, focus, submenu activation and dismissal.
 The existing `button.MenuButton`, `button.SplitButton`, `menu.StyleMenuPanel` and
 `menu.StyleMenuItem` remain available to callers composing native parts directly.
@@ -19,32 +19,30 @@ Example imports for this page:
 
 ```go
 import (
-    "time"
+	"time"
 
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/button"
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/menu"
-    "github.com/mira-lake/mila-ui/ui/surface"
-    "github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/surface"
 )
 ```
 
 ```go
-// Keep model.Open with this original object/window, outside the view.
-c.Key(objectID)
-menu.DropdownMenu(c, &model.Open, []menu.MenuGroup{{
-    ID: "edit", Label: "Session",
-    Items: []menu.Entry{
-        {ID: "rename", Label: "Rename", Prefix: "/rename", Icon: icons.Pencil()},
-        {ID: "export", Label: "Export", Icon: icons.Download()},
-    },
-}, {
-    ID: "lifecycle",
-    Items: []menu.Entry{{ID: "delete", Label: "Delete…", Danger: true}},
-}}, menu.Options{
-    Label: "Session actions", OnAction: requestOriginalAction,
-})
+func sessionMenu(open *ui.Signal[bool], requestOriginalAction func(string)) {
+	menu.DropdownMenu(open, []menu.MenuGroup{{
+		ID: "edit", Label: "Session",
+		Items: []menu.Entry{
+			{ID: "rename", Label: "Rename", Prefix: "/rename", Icon: icons.Pencil()},
+			{ID: "export", Label: "Export", Icon: icons.Download()},
+		},
+	}, {
+		ID:    "lifecycle",
+		Items: []menu.Entry{{ID: "delete", Label: "Delete…", Danger: true}},
+	}}, menu.Options{
+		Label: "Session actions", OnAction: requestOriginalAction,
+	})
+}
 ```
 
 `OnAction` receives the original stable action ID; opening/highlighting never
@@ -53,7 +51,10 @@ A generic delete entry emits intent; use `ActionMenu`'s existing `ConfirmLabel`
 policy, or a host confirmation, when that flow needs a separate confirmation.
 Caller-supplied IDs, values and action ownership do not depend on translations.
 Each group ID is unique among its sibling groups; give distinct actions unique
-entry IDs throughout the menu. Key the original object before constructing the component.
+entry IDs throughout the menu. Create a separate
+`ui.NewSignal(false)` for each object's open state. For changing commands,
+pass a signal of groups or a function returning `[]menu.MenuGroup` that reads
+signals. Use `Options.OpenFunc` to switch open signals on a mounted trigger.
 
 ## Content and groups
 
@@ -70,9 +71,11 @@ prefixes do not substitute for the action's name.
 
 `menu.Entry.Disabled` keeps a row readable but excludes it from activation and
 native navigation. Ordinary leaf actions without an `OnAction` callback are
-also disabled. `Checked: &model.Flag` creates a native check-menu item; an
-enabled leaf toggles the caller-owned bool before calling `OnAction(id)`, if supplied. The callback reads the new value and must not toggle it again. Checkable leaves remain available without a callback. `KeepOpen` lets such choices
-remain open. `Children: []MenuGroup{...}` creates a native submenu; the parent
+also disabled. `Checked` accepts a `ui.Reader[bool]`. A writable
+`*ui.Signal[bool]` lets the leaf toggle itself before calling `OnAction(id)`.
+The callback sees the new value. These leaves also work without a callback.
+With a read-only source, supply `OnAction` and update the underlying state there.
+Set `KeepOpen` to leave the menu open after activation. `Children: []MenuGroup{...}` creates a native submenu; the parent
 opens it and does not invoke an action. The submenu arrow follows direction.
 
 `menu.Options.Title`, `Detail` and `HeaderIcon` optionally identify the target.
@@ -86,7 +89,7 @@ Click is the default. Enter, Space, Up and Down open from the focused trigger;
 Up/Down/Home/End and typeahead navigate enabled items. Right/Left enter and leave
 submenus (mirrored for RTL). Enter/Space chooses, Escape closes one level, Tab
 or an outside press dismisses. Final dismissal returns focus to the trigger.
-The returned element is the actual native trigger, valid for this build. The
+The returned element is the actual native trigger, valid while mounted. The
 composition keeps the trigger and its hover area at content width inside
 columns while centering vertically inside centered rows; position the
 composition with its parent row/layout. `Trigger` accepts the existing public
@@ -102,18 +105,15 @@ alongside the system reduced-motion preference.
 
 `Placement` supports `MenuBelowStart`, `MenuBelowEnd`, `MenuAboveStart`,
 `MenuAboveEnd`, `MenuAfter` and `MenuBefore`. Start/End follow layout direction.
-These are preferred positions: native attachment flips at window edges. Root
-side requests use native equal-edge anchors and a panel-width offset so native
-attachment can also shift horizontally when neither side fits, including while
-resizing. In that constrained case a panel may overlap its trigger. Menus with submenus
-use at most half the window width (minus margins) per level, except that default
+Native attachment flips at window edges and follows the trigger as the
+window resizes. A panel can overlap its trigger when neither side has
+enough room. Menus with submenus use at most half the window width (minus margins) per level, except that default
 auto-width measurement for ordinary command-bearing menus applies a minimum
 panel-width floor based on their leading command column (within the available
 window width minus edge margins, without overriding an explicit narrower `Width`,
 while searchable or inline-control submenus continue to respect the half-window
 cap). Later levels can
 overlap ancestors on narrow windows while each active panel stays in bounds.
-No SDK patch or second positioning engine is introduced.
 
 `Width: 0` lets short vertical action menus fit their content, starting at 120 DIP
 and capped at 280 DIP (or half the available window on narrow surfaces). Group
@@ -134,10 +134,10 @@ finite action list, not a virtual list; avoid building thousands of actions as a
 menu.
 
 The lower-level `StyleMenuPanel` also fits short content within the same 120–280
-DIP range, narrowed for adjacent native levels. Call `AttachTo` before
-`StyleMenuPanel` when requesting an explicit upward or side attachment so the
-4 DIP gap follows the requested anchors across native flips; explicit width
-overrides can still be applied after styling. Menu triggers retain a visible
+DIP range, narrowed for adjacent native levels. For an upward or side attachment,
+pass a `ui.Placement` with the desired side and `Offset: 4` to
+`MenuParts.Popup`. Style the panel in its callback and apply explicit width
+overrides there. Menu triggers retain a visible
 expanded face and update their default chevron immediately; this does not add an
 entrance delay or replace native menu behavior.
 
@@ -160,17 +160,18 @@ danger ink, and custom fill highlights use the same neutral outline.
 Neutral and quiet triggers use a neutral edge for hover, focus or open state.
 
 ```go
-renameBinding := &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}
-// Register the same actual command in the original object's focus scope.
-c.OnShortcut(renameBinding.Modifiers, renameBinding.Key, renameOriginal)
-// The menu entry uses Shortcut: renameBinding.
+func renameEntry(scope ui.Element, renameOriginal func()) menu.Entry {
+	renameBinding := &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}
+	scope.OnShortcut(renameBinding.Modifiers, renameBinding.Key, renameOriginal)
+	return menu.Entry{ID: "rename", Label: "Rename", Shortcut: renameBinding}
+}
 ```
 
 `MenuShortcut` draws its caller-formatted Hint and exposes Modifiers/Key through
-native shortcut metadata. It does not register a window/global command. The
-host binds it in the original object's active scope and applies the same
-availability checks. This avoids a closed or hidden menu claiming unrelated
-commands. Gallery F2 / Alt+E examples use real scoped bindings, not placeholder
+native shortcut metadata. It does not register a global command. Pass the
+original object's focusable element or containing panel as `scope`. The shortcut runs while that element or a descendant has focus.
+Apply the same availability checks in the shortcut and menu handlers.
+This keeps a hidden menu from claiming unrelated commands. Gallery F2 / Alt+E examples use real scoped bindings, not placeholder
 hints. Escape and menu navigation remain native.
 
 ## Object/session composition
@@ -208,22 +209,24 @@ repair the pinned SDK's [Web accessibility bridge](../architecture/publish-web.m
 
 ## Right-click targets
 
-`ContextMenu` attaches the same grouped menu to a current-build target, using
+`ContextMenu` attaches the same grouped menu to a mounted target, using
 native `ContextMenuBase`. There is no menu-button wrapper or pointer coordinate
 state to retain. A secondary click opens near its point; the context-menu key
 or Shift+F10 opens from the focused target (or one of its descendants). Native
 attachment handles window-edge flipping/shifting, scrolling, dismissal and
-focus return. The target must be constructed and consumed in the same build.
+focus return. Mount the target and its context menu in the same window.
+Use `ContextMenuOptions.TargetFunc` to follow a changing target and
+`OpenFunc` to switch open signals.
 
 ```go
-c.Key(objectID)
-target := surface.InfoCard(c).Focusable().Label("Session area")
-target.Children(func() { ui.Text(c, title) })
-c.Key("context-menu:" + objectID)
-menu.ContextMenu(c, target, &model.ContextOpen, groups, menu.ContextMenuOptions{
-    Label: "Session actions", MaxHeight: 280,
-    OnAction: requestOriginalAction,
-})
+func sessionArea(title string, open *ui.Signal[bool], groups []menu.MenuGroup, requestOriginalAction func(string)) {
+	target := surface.InfoCard().Focusable().Label("Session area")
+	target.Children(func() { ui.Text(title) })
+	menu.ContextMenu(target, open, groups, menu.ContextMenuOptions{
+		Label: "Session actions", MaxHeight: 280,
+		OnAction: requestOriginalAction,
+	})
+}
 ```
 
 `ContextMenuOptions` supports `Title`, `Detail`, `HeaderIcon`, action and dimension options. `HeaderIdentity` and `Footer` belong to dropdowns. Disabling context input does not
@@ -231,7 +234,7 @@ disable the target's left-click or focus behavior. Menu groups, row decoration,
 checkbox state and action IDs share the existing dropdown implementation.
 There is no hover or preferred-side option for context placement.
 
-For a row with both a more button and right click, pass that current-build row
+For a row with both a more button and right click, pass the mounted row
 as the final `contextTarget` argument of `ActionMenu`. Keep one ActionMenuState
 per original object/window. Both entry points use its same capabilities and
 original ObjectID; opening context input does not select or navigate the row.
@@ -256,9 +259,18 @@ Set a positive `ActionItem.HoldDuration` on a leaf action to require one
 continuous hold on the whole native menu row:
 
 ```go
-{ID: "delete", Label: "Hold to delete", Danger: true, Section: 2,
-    HoldDuration: 600 * time.Millisecond,
-    OnInvoke: requestDeleteOriginal},
+func deleteMenu(objectID string, requestDeleteOriginal func(string)) {
+	state := menu.NewActionMenuState()
+	menu.ActionMenu(state, menu.ActionMenuOptions{
+		ObjectID:     objectID,
+		TriggerLabel: "Session actions",
+		Actions: []menu.ActionItem{{
+			ID: "delete", Label: "Hold to delete", Danger: true, Section: 2,
+			HoldDuration: 600 * time.Millisecond,
+			OnInvoke:     requestDeleteOriginal,
+		}},
+	}, ui.Element{})
+}
 ```
 
 The row remains a native menu item with the shared danger highlight. Short
@@ -275,8 +287,8 @@ window, or replacing the original object cancels the hold. Reopening requires
 a fresh press; partial progress never accumulates. Button and right-click
 entries have the same behavior. `OnInvoke` receives the original `ObjectID`,
 independently of the selected row; the callback is a confirmation intent and
-runs during the threshold build. Keep I/O and collection mutation scheduling
-with the host, as for `HoldButton.OnConfirm`.
+runs when the hold reaches its deadline. Keep I/O and collection mutation scheduling
+with the host, as for `HoldButtonOptions.OnConfirm`.
 
 A positive duration takes precedence over `ConfirmLabel`; a nonpositive value
 keeps the existing ordinary click / two-activation confirmation contract.
@@ -317,10 +329,11 @@ decorative accessibility are owned by the menu. The row label supplies its name;
 any supplied presence is appended to the row description. Descriptions normally remain
 below the primary label. An avatar and `Checked` show the check at the row end.
 
-`menu.Entry.Selected` is an optional **read-only** `*bool`, creating a native
-radio item and trailing selected mark. The host handles `OnAction` to update
-its authoritative selected ID and recomputes these booleans each build. The
-menu never toggles radio state and does not enforce exclusivity. `Children`
+`menu.Entry.Selected` is an optional **read-only** `ui.Reader[bool]` that creates
+a native radio item and trailing selected mark. Derive it with
+`ui.NewMemo(func() bool { return selectedID.Get() == "workspace" })` and
+update the selected ID signal in `OnAction`. The host controls radio
+selection and exclusivity. `Children`
 takes precedence over selection; `Checked` takes precedence over `Selected`.
 Opening, highlighting, header content and avatar content dispatch no action.
 
@@ -334,14 +347,16 @@ and `HeaderIdentity`) stay pinned sticky at the top of the panel while scrolling
 only the footer scrolls with the panel body.
 
 ```go
-identity := &menu.MenuIdentity{Name: "Studio team", Detail: "studio@example.com"}
-menu.DropdownMenu(c, &model.Open, []menu.MenuGroup{{
-    ID: "workspace", Items: []menu.Entry{{ID: "settings", Label: "Settings"}},
-}}, menu.Options{
-    Label: "Workspace menu", TriggerIdentity: identity, HeaderIdentity: identity,
-    Footer: []menu.MenuFooterAction{{ID: "manage", Label: "Manage"}},
-    OnAction: requestOriginalAction,
-})
+func workspaceMenu(open *ui.Signal[bool], requestOriginalAction func(string)) {
+	identity := &menu.MenuIdentity{Name: "Studio team", Detail: "studio@example.com"}
+	menu.DropdownMenu(open, []menu.MenuGroup{{
+		ID: "workspace", Items: []menu.Entry{{ID: "settings", Label: "Settings"}},
+	}}, menu.Options{
+		Label: "Workspace menu", TriggerIdentity: identity, HeaderIdentity: identity,
+		Footer:   []menu.MenuFooterAction{{ID: "manage", Label: "Manage"}},
+		OnAction: requestOriginalAction,
+	})
+}
 ```
 
 Native focus/navigation and immediate menu opening are retained. The menu opens at its native position.
@@ -366,8 +381,8 @@ existing contracts. Inline descriptions add no focusable child or extra action.
 Enabled native row highlights brighten action SVGs from muted ink to the row's
 primary ink. Pointer hover and keyboard navigation use the same `Highlighted`
 state. A small 1.6 DIP blurred copy sits beneath the sharp icon: 24% opacity in
-dark mode, 10% in light mode. The effect is static, local to the icon, and built
-only while highlighted; it requests no animation frames or persistent timer.
+dark mode, 10% in light mode. The effect is static, local to the icon, and painted
+only while highlighted. It requests no animation frames or persistent timer.
 
 Leading SVGs/checkmarks, optional trailing SVGs and footer-action SVGs share this
 paint treatment. Disabled entries never acquire it. Avatars, descriptive text,
@@ -396,7 +411,7 @@ visibility toggles, and inline switches inside a single `menu.DropdownMenu`:
   a compact trailing toggle switch while preserving the leading icon;
   `MenuControlCheckbox` renders a leading multi-select checkbox; and
   `MenuControlVisibility` renders a trailing eye / eye-off toggle whose hidden
-  state (`*Checked == false`) dims the row's label, icon, secondary text and
+  state (`Checked` reads false) dims the row's label, icon, secondary text and
   eye-off glyph to muted ink (`tok.Text.Muted`). On highlight of an ordinary
   enabled hidden item, the label, leading icon and eye-off glyph brighten to
   `tok.Text.Secondary` while secondary metadata stays `tok.Text.Muted` (`Danger`,

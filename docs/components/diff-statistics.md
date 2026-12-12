@@ -7,16 +7,16 @@ slot. The application owns original item IDs, counting and completeness.
 ```go
 package example
 
-import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/diffviewer"
-)
+import "github.com/mira-lake/mila-ui/ui/diffviewer"
 
-func ChangeCount(c *ui.Context) {
-    diffviewer.DiffStats(c.Key("change-a"), diffviewer.DiffStatsOptions{
-        Added: 12480, Deleted: 37, Status: diffviewer.StatsComplete,
-        Variant: diffviewer.StatsCompact, Label: "Document changes",
-    })
+func ChangeCount() {
+	diffviewer.DiffStats(diffviewer.DiffStatsOptions{
+		Added:   12480,
+		Deleted: 37,
+		Status:  diffviewer.StatsComplete,
+		Variant: diffviewer.StatsCompact,
+		Label:   "Document changes",
+	}).Key("change-a")
 }
 ```
 
@@ -35,8 +35,8 @@ Invalid statuses behave as unknown. Counts are unsigned 64-bit values; the
 overview avoids an overflow-prone integer sum. Missing data is never zero.
 
 `StatsNumbers` shows exact signed figures and wraps between them if needed.
-Only nonzero additions/deletions use success/danger colors; zero stays readable
-in the current theme's muted text color. Set `OmitZero: true` to hide the `+0`
+Nonzero counts use the theme's addition and deletion colors. Zero stays readable
+in the theme's muted text color. Set `OmitZero: true` to hide the `+0`
 or `−0` half when only one side is nonzero.
 `CountWidth` optionally reserves a minimum width for each numeric column, with
 trailing-aligned tabular figures. Use the same width for a summary and its rows,
@@ -54,8 +54,7 @@ The strip is an overview, not a counting progress indicator.
 not round up or change the underlying exact value. Prefer bar/compact forms
 in narrow trailing slots. An exact 20-digit value still needs its text width.
 Bar/compact forms use `—` for unknown, a compact `BIN`/localized binary label,
-and `N/A`/localized uncountable label. Native semantic values and descriptions
-retain the complete localized state. Invalid statuses use the unknown face.
+and `N/A`/localized uncountable label. Invalid statuses use the unknown face.
 
 ## Interaction and lifetime
 
@@ -65,12 +64,13 @@ claims Enter even inside a native list or tree, without submitting its selected
 row. The focused trigger handles Escape while its popover is open; Tab enters
 the popup controls. Escape from those controls closes their own popup and
 returns focus to its trigger. An outside click keeps focus with its destination.
-Exact counts and completeness remain in the native semantic value/description
-while closed.
+The accessible value contains the exact signed pair or the localized status
+when counts are unavailable. The description includes the status and any exact
+counts even while the detail is closed.
 The popup keeps the original control's identity when other overlays or focus
 tooltips appear and disappear, preserving its keyboard focus and local state.
-The numbers form is a noninteractive semantic group. Current theme success and
-danger tokens color the counts; signs and text carry meaning without color.
+The numbers form is a noninteractive semantic group. Signs and text carry
+meaning without color.
 The floating detail follows the shared surface appearance, supports text
 selection, and offers a native copy button. Large displayed counts have comma
 grouping for reading; the copy button writes the exact signed, ungrouped pair
@@ -79,9 +79,16 @@ survives outside the interface. Missing/non-countable readings disable count
 copy. Opening a detail adds a quiet background to its trigger without changing
 the facts.
 
-Key each instance before construction. Only disclosure state is local to each
-mount. Changing the variant to numbers closes an open detail. No application
-facts are retained or mutated; returned elements expire with their build.
+Use `DiffStats` for a fixed snapshot. For live counts, create a signal with
+`counts := ui.NewSignal(options)` and mount
+`diffviewer.DiffStatsFunc(counts.Get)`. Updating the signal refreshes the
+readout, open detail and copy target together. Switching between bar and
+compact preserves an open detail. Switching to numbers closes it.
+
+Each mount owns its disclosure state. The returned element stays valid until
+unmount. The optional `.Key("change-a")` names it for automation. In a
+reorderable collection, use the original item ID as the `ui.For` key so the
+disclosure follows its row.
 DiffViewer's status row reuses the numbers form with its
 existing native statistics cache, without changing the diff engine.
 
@@ -94,7 +101,6 @@ sample. The preview pairs standalone use with a 340-DIP multirow sidebar,
 including stable comparison rows. Native arrows select directly; locale and
 layout changes preserve the caller's selected data ID.
 
-For Web screen-reader support, see the
-[pinned backend limitation](../architecture/publish-web.md#web-accessibility-support).
+See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
 
 [Implementation](../../ui/diffviewer)

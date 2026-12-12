@@ -20,22 +20,31 @@ Copied usage includes the same toolbar grouping and recording-area boundary.
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/recorder"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/recorder"
 )
 ```
 
-The host retains `phase recorder.Phase`, `elapsed time.Duration` and
-`samples []float32` with the original object/window. It implements the three
-capture callbacks and publishes asynchronous results on the UI thread:
+Keep the phase, elapsed time and amplitude history on the window model.
+Import `time` where you initialize elapsed time.
+Initialize `phase` with `ui.NewSignal(recorder.Idle)`, `elapsed` with
+`ui.NewSignal(time.Duration(0))` and `samples` with
+`ui.NewSignalFunc([]float32(nil), nil)`. The three examples share these
+signals and host callbacks. Publish fresh sample slices on the UI thread.
+For asynchronous results, capture `ui.Current()` before starting work and
+use its `Post` method to check the session and update the signals.
 
 ```go
-c.Key("voice-recorder")
-recorder.Recorder(c, recorder.Options{
-    Phase: phase, Elapsed: elapsed, Samples: samples,
-    OnStart: startCapture,
-    OnConfirm: finishCapture,
-    OnCancel: cancelCapture,
+recorder.Recorder(func() recorder.Options {
+	return recorder.Options{
+		Phase: phase.Get(), Elapsed: elapsed.Get(), Samples: samples.Get(),
+		OnStart:   startCapture,
+		OnConfirm: finishCapture,
+		OnCancel:  cancelCapture,
+	}
 })
 ```
 
@@ -77,9 +86,8 @@ catalog cards always use the synthetic signal and never request permission.
 
 Capture is an application adapter in `internal/gallery/microphone_js.go`, using
 the browser's `getUserMedia` and Web Audio from Go/Wasm. The public recorder
-still receives only `Samples`, `Elapsed` and `Phase`. MyGo 0.10.0's `audio` package
-provides playback, not a native microphone PCM API; the desktop gallery keeps
-the simulated mode until its host supplies a native capture adapter.
+receives capture data through `Samples`, `Elapsed` and `Phase`. The desktop
+gallery simulates recording. Native capture requires a host adapter.
 
 See [browser microphone access](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
 and [time-domain samples](https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/getFloatTimeDomainData)
@@ -102,7 +110,7 @@ stays a single fixed square (`40×40` for `SizeDefault`, `36×36` for
   supplied and settling to a quiet baseline on silence, or smoothly animated on
   their own when `Samples` is `nil` or empty) and a subtle inner
   acoustic breath ring painted strictly within the button circle (static
-  four-bar wave under `ReduceMotion`, paused when hidden or inactive). Its
+  four-bar waveform under `ReduceMotion`, paused when hidden or inactive). Its
   visual weight stays calm and subordinate to an adjacent solid primary
   `button.SendButton`. Clicking confirms and finishes capture; elapsed `m:ss`
   time is surfaced in the button's accessible value and tooltip alongside the
@@ -116,19 +124,19 @@ stays a single fixed square (`40×40` for `SizeDefault`, `36×36` for
   change under a stationary cursor.
 
 ```go
-ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-    c.Key("voice-recorder")
-    recorder.Recorder(c, recorder.Options{
-        Expansion: recorder.InPlace, Size: recorder.SizeSmall,
-        Appearance: recorder.Quiet,
-        Phase: phase, Elapsed: elapsed,
-        OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
-    })
-    c.Key("toolbar-send")
-    button.SendButton(c, button.SendButtonOptions{
-        Status: button.SendIdle, Size: button.Small, Shape: button.SendRound,
-        OnSend: sendMessage,
-    })
+ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+	recorder.Recorder(func() recorder.Options {
+		return recorder.Options{
+			Expansion: recorder.InPlace, Size: recorder.SizeSmall,
+			Appearance: recorder.Quiet,
+			Phase:      phase.Get(), Elapsed: elapsed.Get(),
+			OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
+		}
+	})
+	button.SendButton(button.SendButtonOptions{
+		Status: button.SendIdle, Size: button.Small, Shape: button.SendRound,
+		OnSend: sendMessage,
+	})
 })
 ```
 
@@ -166,16 +174,36 @@ Closing retains a bounded visual snapshot while its old actions become inert.
 The returning microphone can reverse an unfinished close. A subsequent recording
 can choose another side after the previous slide has finished.
 
+The row has no committed bounds at mount. The example checks them when
+the row paints and posts at most one pending update. The callback reads
+the latest bounds after layout and ignores an unmounted row.
+
 ```go
-stage := ui.Row(c).FillWidth().MinWidth(0).Height(96).
-    Justify(ui.Center).AlignItems(ui.Center)
+window := ui.Current()
+bounds := ui.NewSignal(ui.Rect{})
+stage := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(96),
+	s.Justify(s.Center), s.Align(s.Center))
+pending := false
+stage.Draw(func(*ui.Painter, ui.Rect) {
+	if pending || stage.Bounds() == bounds.Peek() {
+		return
+	}
+	pending = true
+	window.Post(func() {
+		pending = false
+		if stage.Valid() {
+			bounds.Set(stage.Bounds())
+		}
+	})
+})
 stage.Children(func() {
-    c.Key("voice-recorder")
-    recorder.Recorder(c, recorder.Options{
-        Expansion: recorder.SlideAuto, SlideBounds: stage.Bounds(),
-        Phase: phase, Elapsed: elapsed, Samples: samples,
-        OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
-    })
+	recorder.Recorder(func() recorder.Options {
+		return recorder.Options{
+			Expansion: recorder.SlideAuto, SlideBounds: bounds.Get(),
+			Phase: phase.Get(), Elapsed: elapsed.Get(), Samples: samples.Get(),
+			OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
+		}
+	})
 })
 ```
 
@@ -219,7 +247,7 @@ elapsed time on the UI thread and schedule their updates in the host.
 
 Tab navigates native actions, Enter/Space activate them, and Escape cancels
 while focus is inside the open strip. Trigger focus moves to Cancel on opening
-and returns to the microphone on closing. An externally opened strip does not
+(or Finish when Cancel is unavailable) and returns to the microphone on closing. An externally opened strip does not
 steal focus. Localized defaults can be overridden with `Label`, `StartLabel`,
 `CancelLabel`, `ConfirmLabel` and `BusyLabel`.
 When the caller changes phase under a stationary pointer, the anchor's new

@@ -13,6 +13,11 @@ navigation remain owned by the caller.
 
 ## Complete consumer example
 
+Create one model per window with `NewWorkspaceSettings()` and call
+`RenderWorkspaceSettings(m)` from the view. The switch and slider update
+their signals immediately. The preview, value label, reset buttons and
+modified count read the same signals through option functions.
+
 ```go
 package example
 
@@ -20,6 +25,7 @@ import (
 	"fmt"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
@@ -27,72 +33,88 @@ import (
 )
 
 type WorkspaceSettings struct {
-	AutoSave bool
-	Strength float64
-	Open     bool
-	Pinned   bool
-	Scroll   ui.ScrollState
+	AutoSave *ui.Signal[bool]
+	Strength *ui.Signal[float64]
+	Open     *ui.Signal[bool]
+	Pinned   *ui.Signal[bool]
+	Scroll   *ui.ScrollState
 }
 
-func RenderWorkspaceSettings(c *ui.Context, m *WorkspaceSettings) {
-	modified := 0
-	if !m.AutoSave {
-		modified++
+func NewWorkspaceSettings() *WorkspaceSettings {
+	return &WorkspaceSettings{
+		AutoSave: ui.NewSignal(true),
+		Strength: ui.NewSignal(60.0),
+		Open:     ui.NewSignal(false),
+		Pinned:   ui.NewSignal(true),
+		Scroll:   ui.NewScrollState(),
 	}
-	if math.Round(m.Strength) != 60 {
-		modified++
+}
+
+func RenderWorkspaceSettings(m *WorkspaceSettings) {
+	autoSaveModified := func() bool { return !m.AutoSave.Get() }
+	strengthModified := func() bool { return math.Round(m.Strength.Get()) != 60 }
+	strengthLabel := func() string { return fmt.Sprintf("%d%%", int(math.Round(m.Strength.Get()))) }
+	modifiedCount := func() int {
+		count := 0
+		if autoSaveModified() {
+			count++
+		}
+		if strengthModified() {
+			count++
+		}
+		return count
 	}
 
-	settings.Page(c, settings.PageOptions{}, func() {
-		settings.PageHeader(c.Key("head"), settings.PageHeaderOptions{
+	settings.Page(settings.PageOptions{}, func() {
+		settings.PageHeader(settings.PageHeaderOptions{
 			Title:       "Workspace preferences",
 			Context:     "Workspace · Default",
-			Description: "Changes apply immediately; modified rows reveal a quiet inline reset action.",
+			Description: "Changes apply immediately. Modified rows reveal a quiet inline reset action.",
 		})
 
-		settings.PinnedStage(c.Key("stage"), &m.Pinned, settings.PinnedStageOptions{
+		settings.PinnedStage(m.Pinned, settings.PinnedStageOptions{
 			Title:          "Live preview",
-			Status:         fmt.Sprintf("%d%%", int(math.Round(m.Strength))),
-			Scroll:         &m.Scroll,
+			StatusFunc:     strengthLabel,
+			Scroll:         m.Scroll,
 			ViewportHeight: 480,
 		}, func() {
-			ui.Text(c, "Preview updates live while scrolling settings below.").FontSize(13)
+			ui.Text("Preview updates live while scrolling settings below.").Style(s.FontSize(13))
 		}, func() {
-			settings.Section(c.Key("general"), settings.SectionOptions{
-				Title:         "General",
-				ModifiedCount: modified,
+			settings.Section(settings.SectionOptions{
+				Title:             "General",
+				ModifiedCountFunc: modifiedCount,
 				OnReset: func() {
-					m.AutoSave = true
-					m.Strength = 60
+					m.AutoSave.Set(true)
+					m.Strength.Set(60)
 				},
-			}, func(s *settings.Scope) {
-				s.Row(c.Key("auto-save"), settings.RowOptions{
-					Title:       "Auto save",
-					Description: "Apply edits without a separate save button.",
-					Modified:    !m.AutoSave,
-					OnReset:     func() { m.AutoSave = true },
+			}, func(sc *settings.Scope) {
+				sc.Row(settings.RowOptions{
+					Title:        "Auto save",
+					Description:  "Apply edits without a separate save button.",
+					ModifiedFunc: autoSaveModified,
+					OnReset:      func() { m.AutoSave.Set(true) },
 				}, func() {
-					toggle.Switch(c.Key("sw"), &m.AutoSave, toggle.SwitchOptions{Label: "Auto save"})
+					toggle.Switch(m.AutoSave, toggle.SwitchOptions{Label: "Auto save"})
 				})
 
-				s.StackedRow(c.Key("strength"), settings.StackedRowOptions{
-					Title:    "Tint strength",
-					Value:    fmt.Sprintf("%d%%", int(math.Round(m.Strength))),
-					Modified: math.Round(m.Strength) != 60,
-					OnReset:  func() { m.Strength = 60 },
+				sc.StackedRow(settings.StackedRowOptions{
+					Title:        "Tint strength",
+					ValueFunc:    strengthLabel,
+					ModifiedFunc: strengthModified,
+					OnReset:      func() { m.Strength.Set(60) },
 				}, func() {
-					slider.ElasticSlider(c.Key("sl"), &m.Strength, 20, 100, slider.ElasticSliderOptions{
+					slider.ElasticSlider(m.Strength, 20, 100, slider.ElasticSliderOptions{
 						Label: "Tint strength",
 						Step:  5,
 						Slim:  true,
 					})
 				})
 
-				s.DisclosureRow(c.Key("advanced"), &m.Open, settings.DisclosureRowOptions{
+				sc.DisclosureRow(m.Open, settings.DisclosureRowOptions{
 					Title:   "Advanced overrides",
 					Summary: "Default",
 				}, func() {
-					ui.Text(c, "Optional per-workspace override controls.").FontSize(12)
+					ui.Text("Optional per-workspace override controls.").Style(s.FontSize(12))
 				})
 			})
 		})
@@ -104,7 +126,7 @@ func RenderWorkspaceSettings(c *ui.Context, m *WorkspaceSettings) {
 
 | Code | Form | Typical use |
 | --- | --- | --- |
-| `Settings-01` | Settings Sections and Rows | Compare `SurfaceGrouped` vs `SurfaceFlat`, all four row primitives (`Row`, `StackedRow`, `DisclosureRow`, `Block`), and quiet inline `↩` / section `Reset (N)` affordances |
+| `Settings-01` | Settings Sections and Rows | Explore `SurfaceGrouped`, `SurfaceFlat`, all four row primitives (`Row`, `StackedRow`, `DisclosureRow`, `Block`), inline `↩` and section `Reset (N)` actions |
 | `Settings-02` | Settings Sub-Navigation and Pinned Preview | Combine `SubNavLayout` (`SubNavAuto`, `SubNavVertical`, `SubNavHorizontal`) with `PinnedStage` (default pinned preview with one-click release into scroll flow) |
 
 See [Appearance](appearance.md) for `Settings-03` (`appearance.SettingsPanel`) and `ToolCall-07` ([Tool Call](tool-call.md)) for a full domain settings
@@ -113,8 +135,9 @@ page built directly on `ui/settings`.
 ## Package responsibilities
 
 - **Two section surfaces & semantic tone**: `SurfaceGrouped` (default) wraps
-  related rows in a rounded 5-DIP (`ApplyPanel`, `theme.TokensOf(c).Radius.Card`) container with
-  elevated light/dark surface contrast, hairline border, and full-width `1px`
+  related rows in a rounded container using the theme's card radius
+  (`Radius.Card`, 5 DIP by default) with elevated light/dark surface contrast,
+  a hairline border, and full-width `1px`
   hairline dividers spanning edge to edge inside the card. `SurfaceFlat` removes
   the outer box, keeps section headers
   flush, and uses full-width hairlines with flush trailing controls so settings
@@ -134,16 +157,18 @@ page built directly on `ui/settings`.
   entity metadata beside the title; `ContextSlot` mounts an interactive switcher
   (such as an account or profile selector) beside the title while keeping
   trailing `Actions` reserved for page-level actions.
-- **Persisted slider previews (`SliderEdit`) & color concentration (`TintRow`)**: Keep a `settings.SliderEdit`
-  beside a persisted `float64` setting and render the control through
-  `edit.ElasticSlider(...)`. Use `edit.Preview(committed)` for live readouts
-  and immediate visual previews while deriving `Modified`, `ModifiedCount`,
-  reset actions, and persistence from the committed value updated on release.
-  For semantic icon and badge color concentration, bind `sc.TintRow` directly
-  to a host `*theme.Tint` (`Global: true` for workspace-wide defaults tracking
-  `theme.DefaultTintPercent`, or `Global: false` for component-level rows that
-  inherit `tok.DefaultTint` until overridden and preview live via `edit.PreviewTint`;
-  set `TintRowOptions.ReduceMotion` to snap slider/row motion alongside system reduced motion).
+- **Persisted slider previews (`SliderEdit`) & color concentration (`TintRow`)** —
+  To commit on release, keep a `settings.SliderEdit` beside each persisted
+  `*ui.Signal[float64]` and call `edit.ElasticSlider(value, lo, hi, opts)`.
+  Use `edit.Preview(value.Get())` in readout and preview bindings. Derive
+  `ModifiedFunc` and `ModifiedCountFunc` from the committed signal, reset it
+  with `Set` and read it in `OnCommit` for persistence.
+  For semantic icon and badge color concentration, pass a `*ui.Signal[theme.Tint]`
+  to `sc.TintRow(&edit, tint, opts)`. Set `Global: true` for workspace defaults
+  tracking `theme.DefaultTintPercent`. With `Global: false`, component rows
+  inherit `tok.DefaultTint` until overridden. Bind previews with
+  `edit.PreviewTint(tint.Get())`. Set `TintRowOptions.ReduceMotion` to snap
+  slider and row motion alongside system reduced motion.
 - **Unified modified & reset placement**: Untouched rows emit zero extra icons
   or chrome. Across every row type (`Row`, `StackedRow`, and `DisclosureRow`),
   modified rows paint a flush logical-start `2.5` DIP accent capsule beside the
@@ -156,24 +181,25 @@ page built directly on `ui/settings`.
 - **Disabled propagation**: Setting `Disabled: true` on a `Section`, `Row`,
   `StackedRow`, `DisclosureRow`, or `Block` natively disables both row chrome
   and embedded control/content subtrees (including already-expanded disclosures).
-- **Disclosure safety & Tab order**: `DisclosureRow` uses MyGo `CollapsibleBase`
+- **Disclosure safety & Tab order** — `DisclosureRow` uses a `RoleDisclosure` button
   as the primary flow child (first in keyboard Tab order) with a non-nested
   sibling overlay for the title-adjacent reset button (second in Tab order),
   continuously rotating chevron, start-aligned description, and a recessed
   expanded body anchored by a vertical indent guide rail. Resetting never
   toggles expansion. Folded bodies stay mounted, inert and inaccessible, so
-  nested editors retain their undo history. Passing nil for `expanded` keeps
-  the toggle state in keyed local storage.
-- **In-page secondary navigation (`SubNavLayout`)**: Built on native MyGo
-  `TabsBase` for roving single-stop Tab focus, arrow/`Home`/`End` navigation
+  nested editors retain their undo history. Pass a `*ui.Signal[bool]` for
+  `expanded` or nil for state local to the mount.
+- **In-page secondary navigation (`SubNavLayout`)** — A native tab list provides
+  roving single-stop Tab focus, arrow/`Home`/`End` navigation
   skipping disabled items, `Orientation` metadata, and tab-to-panel ARIA
   linkage. Supports `SubNavHorizontal` (open pill-tab strip over a full-width
   baseline divider so narrow wrapped strips stay airy without an enclosing box),
   `SubNavVertical` (full-height hairline rail with leading active accent
   capsule), and container-width `SubNavAuto` (default `720` DIP) inside a single
-  keyed container with a matched spring active pill underlay (respecting
+  container with a matched spring active pill underlay (respecting
   `SubNavOptions.ReduceMotion`, system reduced motion, and OLED Black pure-black stroke hierarchy) so crossing the breakpoint
-  preserves tab focus and panel state; nil `activeID` retains selection locally.
+  preserves tab focus and panel state. Give each `SubNavItem` a stable, unique,
+  nonempty ID. Pass a `*ui.Signal[string]` for `activeID` or nil for local selection.
   When the focused tab disappears or becomes disabled, focus follows the
   displayed selection. With no enabled tabs, Tab moves on to the next control.
   Setting `ViewportHeight` or `FillHeight` pins the navigation rail or strip
@@ -184,13 +210,14 @@ page built directly on `ui/settings`.
   and the inner stage pinned without nested scroll containers. A long rail or
   wrapped strip scrolls separately so the panel remains reachable at narrow
   widths.
-- **Pinned preview stage (`PinnedStage`)**: Keeps a compact live preview pinned
-  above a bounded scroll body (a nil pin pointer requests pinning without a toggle; otherwise the host’s bool controls the preference) with aligned outer
-  edges, an `8`-DIP bottom air cushion, and a top scroll-fade veil beneath the
-  elevated stage while scrolling, releases into top of scroll flow (anchoring
-  `Scroll.Y` to `0` and preserving toggle focus) in one click, hides the toggle
-  in unbounded flow, and automatically falls back to flow if a tall preview
-  would crush the body viewport. In that layout the toggle shows that the
+- **Pinned preview stage (`PinnedStage`)** — Pass a `*ui.Signal[bool]` for the
+  pin preference or nil to request pinning without a toggle. The preview sits
+  above a bounded scroll body with aligned edges, 8 DIP of space beneath the
+  preview and a fade at the top of the scrolling content. Unpinning moves the
+  preview into the scroll flow, resets `Scroll.Y()` to zero and keeps focus on
+  the toggle. Unbounded layouts hide the toggle. A tall preview automatically
+  scrolls with the body if pinning would leave too little room for content.
+  In that layout the toggle shows that the
   preview scrolls and lets the reader cancel automatic pinning. The pin
   preference takes effect again when the viewport has enough space. Pass a
   dedicated caller-owned `ScrollState` per page identity when restoring scroll

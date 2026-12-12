@@ -1,34 +1,38 @@
 # Tabs
 
-`Tabs` switches local content using native MyGo `TabsBase`. The host owns stable,
+`Tabs` switches local content with MyGo tab and tab-list roles. The host owns stable,
 nonempty page IDs, labels, slice order, drafts and the selected ID. This is not
 browser Back history, segmented settings, window detachment, or an application
 route switch.
 
-Example imports for this page:
+Import these packages for the two-page example.
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/input"
-    "github.com/mira-lake/mila-ui/ui/tabs"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 ```
 
 ```go
-// Keep selectedID and page drafts with the original window/model.
+selectedID := ui.NewSignal("overview")
+planNotes := ui.NewSignal("")
 items := []tabs.Item{
-    {ID: "overview", Label: "Overview", Content: func() {
-        ui.Text(c, "Project overview")
-    }},
-    {ID: "plan", Label: "Plan", Icon: icons.ListChecks(), Content: func() {
-        input.Input(c, &model.PlanNotes, input.Options{Label: "Plan notes"})
-    }},
+	{ID: "overview", Label: "Overview", Content: func() {
+		ui.Text("Project overview")
+	}},
+	{ID: "plan", Label: "Plan", Icon: icons.ListChecks(), Content: func() {
+		input.Input(planNotes, input.Options{Label: "Plan notes"})
+	}},
 }
-c.Key("content-pages")
-tabs.Tabs(c, &model.SelectedID, items, tabs.Options{Label: "Project pages"})
+tabs.Tabs(selectedID, items, tabs.Options{Label: "Project pages"})
 ```
+
+Create the signals once per window. For changing pages, pass a signal of
+`[]tabs.Item` or a function that reads the current items. Use
+`Options.SelectedIDFunc` if the selection signal itself can change.
 
 Click or native arrows select a page. Home/End select the first/last enabled
 page; RTL follows native direction. The tab list is one Tab stop. Disabled pages
@@ -45,7 +49,7 @@ Default `Line` uses a quiet bottom rule and an inset, rounded selection
 marker. Its 38 DIP targets center icons, labels and optional close controls;
 selected labels use neutral theme ink unless a custom accent is supplied.
 `Card` keeps the individual top/card outline with a subtle elevated selected
-face and the same inset marker, rather than a fully accent-colored outline. `Deck` frames tabs inside an inset deck rail with subtle inactive dividers and a floating
+face and the same inset marker. `Deck` frames tabs inside an inset deck rail with subtle inactive dividers and a floating
 elevated active card. `Plucked` keeps tabs transparent without hover fill blocks over the
 quiet bottom rule: inactive tabs remain clean at rest and reveal a secondary string-like underline
 from the pointer entry position on hover, press, or keyboard focus, bending along the entry
@@ -102,7 +106,8 @@ below 48 DIP the active close button also hides.
 Set `Options.Search` (`*TabSearchOptions`) to mount a leading chevron button that
 opens an anchored search popover listing open tabs and optional
 `RecentlyClosed` entries (`[]TabSearchEntry`, each carrying `ID`, `Label`,
-`Subtitle`, and `Icon`) with `OnRestoreClosed(id)`. `EnableShortcut: true` binds
+`Subtitle`, and `Icon`) with `OnRestoreClosed(id)`. Set `RecentlyClosedFunc`
+to update the list from a signal. `EnableShortcut: true` binds
 `Ctrl+Shift+A` / `Cmd+Shift+A` (displayed via optional `ShortcutHint`). Supply
 `Item.Subtitle` for secondary disambiguating metadata (such as owning session
 or file path): it matches case-insensitive search queries and appears in the
@@ -111,8 +116,8 @@ popover row and tab tooltip without affecting horizontal tab strip width.
 Supply optional `Options.OnSelect(id)` when the host needs explicit user
 activation events (pointer click, tab-strip arrow/Home/End navigation, or
 choosing an open tab in the search popover—including re-clicking the
-already-selected tab). `OnSelect` does not fire on normal re-renders,
-programmatic `*selectedID` changes, drag-reorder releases, or fallback
+already-selected tab). `OnSelect` does not fire on updates to page metadata,
+programmatic `selectedID.Set(...)` changes, drag-reorder releases, or fallback
 reconciliation after a tab is removed or disabled.
 
 ## Same-strip drag and keyboard reordering
@@ -126,6 +131,7 @@ package docsexample
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -133,29 +139,19 @@ import (
 )
 
 type pageDoc struct {
-	ID, Label, Draft string
-	Icon             *ui.SVG
+	ID, Label string
+	Draft     *ui.Signal[string]
+	Icon      *ui.SVG
 }
 
 type workspaceModel struct {
-	SelectedID string
-	Pages      []pageDoc
+	SelectedID *ui.Signal[string]
+	Pages      *ui.Signal[[]tabs.Item]
 }
 
-func (m *workspaceModel) MovePage(id string, toIndex int) {
-	from := slices.IndexFunc(m.Pages, func(p pageDoc) bool { return p.ID == id })
-	if from < 0 || toIndex < 0 || toIndex >= len(m.Pages) || from == toIndex {
-		return
-	}
-	moved := m.Pages[from]
-	m.Pages = slices.Delete(m.Pages, from, from+1)
-	m.Pages = slices.Insert(m.Pages, toIndex, moved)
-}
-
-func renderWorkspaceTabs(c *ui.Context, model *workspaceModel) {
-	items := make([]tabs.Item, len(model.Pages))
-	for i := range model.Pages {
-		page := &model.Pages[i]
+func newWorkspace(pages []pageDoc) *workspaceModel {
+	items := make([]tabs.Item, len(pages))
+	for i, page := range pages {
 		glyph := page.Icon
 		if glyph == nil {
 			glyph = icons.FileText()
@@ -166,13 +162,29 @@ func renderWorkspaceTabs(c *ui.Context, model *workspaceModel) {
 			Icon:     glyph,
 			Closable: true,
 			Content: func() {
-				c.Key("draft")
-				input.Input(c, &page.Draft, input.Options{Label: "Notes"}).FillWidth()
+				input.Input(page.Draft, input.Options{Label: "Notes"}).Style(s.Width(s.Fill))
 			},
 		}
 	}
-	c.Key("tabs")
-	tabs.Tabs(c, &model.SelectedID, items, tabs.Options{
+	return &workspaceModel{
+		SelectedID: ui.NewSignal(""),
+		Pages:      ui.NewSignalFunc(items, nil),
+	}
+}
+
+func (m *workspaceModel) MovePage(id string, toIndex int) {
+	pages := m.Pages.Peek()
+	from := slices.IndexFunc(pages, func(p tabs.Item) bool { return p.ID == id })
+	if from < 0 || toIndex < 0 || toIndex >= len(pages) || from == toIndex {
+		return
+	}
+	moved := pages[from]
+	rest := slices.Delete(slices.Clone(pages), from, from+1)
+	m.Pages.Set(slices.Insert(rest, toIndex, moved))
+}
+
+func renderWorkspaceTabs(model *workspaceModel) {
+	tabs.Tabs(model.SelectedID, model.Pages, tabs.Options{
 		Label:     "Workspace documents",
 		Variant:   tabs.Deck,
 		OnReorder: model.MovePage,
@@ -180,15 +192,20 @@ func renderWorkspaceTabs(c *ui.Context, model *workspaceModel) {
 }
 ```
 
+Initialize each `pageDoc.Draft` with `ui.NewSignal(initialText)`. Call
+`newWorkspace` once and pass its result to `renderWorkspaceTabs`. Moving a page
+copies its existing `Content` callback with it. Replacing the callback with a
+fresh closure remounts the panel's children and can reset editor undo history.
+
 - **Click versus drag**: pointer releases within the 5 DIP drag threshold behave
   as ordinary clicks to select a page. Crossing the horizontal threshold lifts
   the tab card inside the strip (`CursorGrabbing`), glides crossed neighbors
-  aside in paint-only frames (`AnimatePose`), and paints a recessed landing
+  aside in paint-only frames (`ui.LivePose`), and paints a recessed landing
   socket at the destination slot while keeping unrelated inactive dividers steady.
 - **Drop, cancel, and host ownership**: releasing at a new slot emits
-  `OnReorder(id, toIndex)` in the deferred native action phase. The component
+  `OnReorder(id, toIndex)` to the host. The component
   never mutates caller slice order itself; if the host declines `OnReorder`, or
-  if the user presses `Escape` or loses pointer capture (`PressCanceled`)
+  if the user presses `Escape` or loses pointer capture
   mid-drag, neighbors and the dragged tab settle back to their home slots
   without switching `selectedID`. Dragging an inactive tab reorders it without
   stealing `selectedID`.
@@ -198,8 +215,8 @@ func renderWorkspaceTabs(c *ui.Context, model *workspaceModel) {
   (`+`) never initiates a drag. Keyboard `Alt+Shift+Left` and `Alt+Shift+Right`
   on a focused enabled tab emit one-step reorder intents along visual direction
   (including `RightToLeft`) without conflicting with bare arrow selection or
-  text editing inside panels. `tabs.Options.ReduceMotion` and system
-  `Preferences().ReduceMotion` switch displacement and drop settling to immediate
+  text editing inside panels. `tabs.Options.ReduceMotion` and the system
+  reduced motion preference switch displacement and drop settling to immediate
   updates with zero lingering frame requests.
 - **Scope boundary**: `OnReorder` covers horizontal reordering within one tab
   strip only. Multi-pane splitting and workbench layouts belong to `ui/split`
@@ -209,14 +226,16 @@ func renderWorkspaceTabs(c *ui.Context, model *workspaceModel) {
 
 ```go
 options := tabs.Options{
-    Variant: tabs.Card,
-    OnClose: func(id string) { model.RequestClose(id) },
-    OnAdd:   func() { model.AddPage() },
+	Variant: tabs.Card,
+	OnClose: model.RequestClose,
+	OnAdd:   model.AddPage,
 }
 // Mark appropriate host pages Closable: true.
-tabs.Tabs(c, &model.SelectedID, items, options)
+tabs.Tabs(model.SelectedID, model.Pages, options)
 ```
 
+This fragment assumes the host adds `RequestClose` and `AddPage` methods to
+the model above. Publish a new `model.Pages` slice after approving a change.
 The component sends the original ID and does not delete a page, save a file,
 discard drafts, confirm a dialog or invent an operation outcome. The host may
 remove the approved page, request saving or decline. Changes run on its original
@@ -228,16 +247,19 @@ tab; after the last close, an available add button becomes the focus target.
 Close buttons use native buttons with meaningful localized labels. They do not
 add a Tab stop inside the native tab group; Delete on a focused closable tab
 provides the keyboard action. Delete within a page editor remains editing.
-Mouse and keyboard close requests use the same deferred native action phase,
-so rendering cannot overwrite the host's close decision or explicit selection.
-A missing `OnClose` disables close buttons; a missing `OnAdd` omits add. New IDs
-and page creation belong to the host; use fresh IDs for new page instances.
+Mouse and keyboard close requests both call `OnClose`. The host can set
+its preferred selection in that handler.
+A missing `OnClose` disables close buttons. The add button requires `OnAdd`.
+Use `HideAddButton` or its reactive override `HideAddButtonFunc` to hide it
+while keeping the pages and their native editing history mounted. The host
+creates each new page with a fresh ID.
 
 ## Native panel lifetime
 
-By default, every page builds under its own keyed native `Hidden` container, including
-inactive pages. Switching, locale changes, reordering and renaming therefore
-retain native editing state and undo with the original page. Set
+By default, every page mounts in a container keyed by page ID. Inactive
+panels stay mounted with `Hidden` set. Stable IDs and `Content` callbacks
+preserve native editing state and undo across switches, locale changes,
+reordering and renaming. Set
 `MountActiveOnly: true` when hosting heavy workspace or editor views so only the
 currently selected tab builds its `Content` callback (wiring `Controls` only for
 the active panel and leaving inactive tabs unmounted until selected; retain any
@@ -245,12 +267,11 @@ draft buffers in caller-owned state when enabling `MountActiveOnly`). Permanent 
 unmounts that page. The host must dispose any independently owned resources;
 removing UI alone cannot close its external model. The supplied `Content`
 callback must be build-only and must not initiate work because an inactive page
-was built. Hidden construction is a finite-state preservation cost, not lazy
-construction or a performance claim.
+was built. Budget for all mounted panels when choosing the default behavior.
 
-The native tab list and tab roles/checked states remain upstream-owned. Each
-content region is labelled by its tab and associated through Controls while
-visible. Pinned MyGo has no public TabPanel role, so this wrapper uses Region.
+The strip exposes `ui.RoleTabList` and each tab exposes `ui.RoleTab` with
+its checked state. Each mounted panel uses `ui.RoleRegion`, carries its tab's
+label and is associated with the tab through `Controls`.
 
 ## Host control and Agent integration
 
@@ -258,7 +279,7 @@ visible. Pinned MyGo has no public TabPanel role, so this wrapper uses Region.
 and native description expose it. The tooltip pairs the notice with the page title. Marking a page does not select
 it, move focus,
 clear its notice or claim a task completed. The host owns acknowledgement.
-Setting `model.SelectedID = "plan"` on the UI thread reveals that existing page;
+Setting `model.SelectedID.Set("plan")` on the UI thread reveals that existing page;
 it does not explicitly focus an editor or tab. If background work requests a
 change, adopt it through the original `Window.Update` with current identity and
 availability checks, as for other host state updates.

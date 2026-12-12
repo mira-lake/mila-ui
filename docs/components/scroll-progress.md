@@ -12,35 +12,42 @@ virtualized views:
 - **`Ring`**: A compact hollow circle (`DefaultRingSize`, 22 DIP;
   `DefaultRingStroke`, 1.75 DIP) with a subtle track and a clockwise
   primary-ink arc starting at twelve o'clock.
-- **`Scroll`**: A clipped container wrapper combining `ui.Scroll` with optional
+- **`Scroll`**: A clipped container wrapper combining `ui.ScrollView` with optional
   `HideScrollbar` (hides MyGo's native vertical scrollbar to avoid double
   bars), `Bar`, and corner `Ring`.
 
 The Gallery showcases all options together under **Feedback & Status → Scroll
-Progress** (`ScrollProgress-01`, slug `scroll-progress`, page `803`).
+Progress** (`ScrollProgress-01`, slug `scroll-progress`).
 
 ## Wrapped Scroll container with hidden native scrollbar
 
 Use `scrollprogress.Scroll` when replacing MyGo's native vertical scrollbar
 with a vertical `Right` scrub bar or pairing a `Top` hairline with a compact
 corner `Ring`. Wheel, trackpad, keyboard, and programmatic scrolling stay
-active when `HideScrollbar` is enabled.
+active when `HideScrollbar` is enabled. Call `NewReaderModel()` once per
+reader. Keep its `ui.NewScrollState()` instance across remounts to restore the
+scroll position.
 
 ```go
 package scrollprogressexample
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/scrollprogress"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type ReaderModel struct {
-	Scroll ui.ScrollState
+	Scroll *ui.ScrollState
 }
 
-func (m *ReaderModel) View(c *ui.Context) {
-	card := scrollprogress.Scroll(c, &m.Scroll, scrollprogress.ScrollOptions{
+func NewReaderModel() *ReaderModel {
+	return &ReaderModel{Scroll: ui.NewScrollState()}
+}
+
+func (m *ReaderModel) View() {
+	scrollprogress.Scroll(m.Scroll, scrollprogress.ScrollOptions{
 		HideScrollbar: true,
 		Bar: scrollprogress.BarOptions{
 			Position: scrollprogress.Right,
@@ -55,62 +62,74 @@ func (m *ReaderModel) View(c *ui.Context) {
 			},
 		},
 	}, func() {
-		ui.Column(c).FillWidth().Padding(24, 52, 24, 24).Gap(16).Children(func() {
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Padding(24, 52, 24, 24),
+			s.Gap(theme.SpaceGroup),
+		).Children(func() {
 			for range 24 {
-				ui.Text(c, "Long reading paragraph with enough vertical content to scroll the container.")
+				ui.Text("Long reading paragraph with enough vertical content to scroll the container.")
 			}
 		})
-	}).FillWidth().Height(360)
-	theme.TokensFor(c.Theme()).ApplyPanel(card)
+	}).Style(
+		s.Width(s.Fill), s.Height(360),
+		theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.Panel }),
+	)
 }
 ```
 
 ## Standalone Bar and Ring for existing containers
 
-When a host already owns its `ui.Scroll` container (such as a document reader
+When a host already owns its `ui.ScrollView` container (such as a document reader
 or dialog body), mount `Bar` and `Ring` directly inside a clipped wrapper bound
 to the same `*ui.ScrollState`. Pass `Progress` in `[0, 1]` (with `Scroll: nil`,
 or `HasProgress: true` to override a bound `Scroll`) and optional `OnSeek` for
-virtualized lists.
+virtualized lists. For changing values, pass a reader such as
+`ratio := ui.NewSignal(float32(0))` to `VirtualBar`. The host's seek handler
+scrolls the list and the host publishes the resulting fraction with
+`ratio.Set`. Both indicators follow `ratio.Get` through `ProgressFunc`.
 
 ```go
 package virtualprogressexample
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/scrollprogress"
 )
 
-func VirtualBar(c *ui.Context, ratio float32, seek func(float32)) {
-	ui.Box(c).FillWidth().Height(240).Clip().Children(func() {
-		scrollprogress.Bar(c.Key("virtual-bar"), scrollprogress.BarOptions{
-			Progress:    ratio,
-			HasProgress: true,
-			Position:    scrollprogress.Bottom,
-			Scrub:       true,
-			OnSeek:      seek,
+func VirtualBar(ratio ui.Reader[float32], seek func(float32)) {
+	ui.Box().Style(s.Width(s.Fill), s.Height(240), s.Overflow(s.Clip)).Children(func() {
+		scrollprogress.Bar(scrollprogress.BarOptions{
+			ProgressFunc: ratio.Get,
+			HasProgress:  true,
+			Position:     scrollprogress.Bottom,
+			Scrub:        true,
+			OnSeek:       seek,
 		})
-		scrollprogress.Ring(c.Key("virtual-ring"), scrollprogress.RingOptions{
-			Progress:    ratio,
-			HasProgress: true,
-			Size:        18,
-			StrokeWidth: 1.5,
-		}).Absolute().Top(14).Right(14)
+		scrollprogress.Ring(scrollprogress.RingOptions{
+			ProgressFunc: ratio.Get,
+			HasProgress:  true,
+			Size:         18,
+			StrokeWidth:  1.5,
+		}).Style(s.Position(s.Absolute), s.Top(14), s.InsetEnd(14))
 	})
 }
 ```
 
 ## Behavior and contracts
 
-- **Keying and standalone placement**: Call `c.Key(...)` before `Bar`, `Ring`,
-  or `Scroll` whenever sibling order can change so local spring and scrub state
-  stay attached to the right instance. Standalone `Bar` already sets
-  `.Absolute().ZIndex(1)` anchored to its chosen edge, so mount it inside a
-  bounded (typically `.Clip()`) parent container.
-- **`Scroll` wrapper options and `nil` safety**: `Scroll(c, nil, ...)` renders
+- For **standalone placement**, key changing rows of `ui.For` by stable
+  item ID so each reader keeps its own state.
+  A standalone `Bar` sets `s.Position(s.Absolute)` and `s.ZIndex(1)` and anchors
+  itself to the chosen edge. Give its parent bounded dimensions and use
+  `s.Overflow(s.Clip)` to clip the contents.
+- **`Scroll` wrapper options and `nil` safety**: `Scroll(nil, ...)` renders
   the clipped scrollable container without calling `TrackScroll` (and tolerates
   a `nil` `content` callback); child indicators then use their own `Scroll` or
-  explicit `Progress`/`HasProgress` (defaulting to `0`). Set `NoBar: true` to
+  explicit progress (defaulting to `0`). By default, indicators inherit the
+  wrapper's scroll state. Supply `ScrollFunc` to switch a standalone indicator
+  between scroll states without remounting it. Set `NoBar: true` to
   omit `Bar`; set `ShowRing: true` to mount the top-trailing corner `Ring` inset
   by `RingInset` (defaults to `14` DIP when `<= 0` or non-finite, keeping the
   default corner ring clear of a 10 DIP scrub edge strip, and clamps to
@@ -125,19 +144,19 @@ func VirtualBar(c *ui.Context, ratio float32, seek func(float32)) {
   or `!HasProgress && Scroll != nil`): when `HasProgress: true` and
   `OnSeek == nil`, `Scrub` stays inactive and pass-through even if `Scroll` is
   set. When `!HasProgress` and both `Scroll` and `OnSeek` are set, scrubbing
-  updates `Scroll.Y` directly (canceling any active smooth glide) and also
+  calls `ScrollTo` without animation (canceling any active glide) and also
   invokes `OnSeek(fraction)`. Scrubbing uses a 10 DIP edge hit strip without
   stealing keyboard focus and cancels cleanly if disabled, hidden, inactive,
   non-scrollable, or rebound mid-drag.
-- **Zero and non-scrollable safety**: `Scroll.Y / Scroll.MaxY` clamps to
+- **Zero and non-scrollable safety**: `scroll.Y() / scroll.MaxY()` clamps to
   `[0, 1]`, and non-finite inputs (`NaN`, `Inf`) or non-scrollable states
-  (`MaxY <= 0`) resolve cleanly to `0`. Once settled at `0%` with hover
+  (`MaxY() <= 0`) resolve cleanly to `0`. Once settled at `0%` with hover
   retracted, or when not scrollable, `Bar` paints zero pixels; while retracting
   toward `0%` or fading out from hover/scrub, `Bar` continues painting until
   settled, and a scrollable bar with `Scrub: true` at `0%` paints its expanded
   track strip while hovered or scrubbed (with zero progress fill). `Ring`
   always paints its quiet track circle at `0%`.
-- **Compact passive vs. interactive `Ring`**: `Ring` defaults to 22 DIP
+- **Passive and interactive rings**: `Ring` defaults to 22 DIP
   diameter (clamped to `[14, 64]` DIP) and 1.75 DIP stroke (clamped to
   `[1, Size*0.25]` DIP), with a localized default accessible label when `Label`
   is empty (shared by `Bar`). Leaving `OnClick` nil keeps `Ring` passive,
@@ -145,15 +164,14 @@ func VirtualBar(c *ui.Context, ratio float32, seek func(float32)) {
   `RingOptions.Tooltip`. Supplying `OnClick` upgrades `Ring` to a native
   focusable `ui.RoleButton` supporting pointer clicks, `Enter`/`Space`
   activation, and `Tooltip` while keeping the same minimal hollow appearance at
-  rest.
+  rest. Bind `OnClickFunc` to change the action or return `nil` to switch
+  back to a passive ring.
 - **Critically damped spring and zero idle frames**: Spring smoothing is
-  enabled by default; spring sampling itself advances in paint-only frames
-  without rebuilding the parent view and stops completely once settled (changes
-  that cross the accessibility sync threshold or flip scrub scrollability still
-  request `Invalidate` to keep assistive state and scrub availability current).
+  enabled by default. The spring runs in paint-only frames and stops once
+  settled. Accessibility values follow the target fraction directly.
   Active scrub drags track 1:1 immediately. Set `NoSpring: true` to snap
   directly to the live ratio. `ReduceMotion`, system reduced motion,
-  `c.Instant()`, hidden or inactive windows, hidden routes, offscreen bounds,
+  instant updates, hidden or inactive windows, hidden routes, offscreen bounds,
   disabled ancestors, source swaps, and non-scrollable transitions snap
   immediately with zero pending frames.
 - **Appearances, `TrackColor`, and direction**: Monochrome ink resolves from

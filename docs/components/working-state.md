@@ -10,7 +10,8 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/working"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 ```
 
@@ -26,23 +27,28 @@ import (
 | `ExecutionReady` | There is no active execution. Before the first observation the host omits the bar. |
 
 ```go
-working.WorkingBar(c, working.BarOptions{
-    Visible: true,
-    Execution: working.ExecutionWaiting,
-    AnimateActivity: true,
+execution := ui.NewSignal(working.ExecutionWaiting)
+working.WorkingBar(func() working.BarOptions {
+	return working.BarOptions{
+		Visible:         true,
+		Execution:       execution.Get(),
+		AnimateActivity: true,
+	}
 })
 ```
 
-`AnimateActivity` permits decoration; an explicit execution state determines
+Publish a confirmed change with `execution.Set` on the UI thread.
+`AnimateActivity` permits decoration and an explicit execution state determines
 whether that decoration can move. Reduced motion retains the active face and
 truthful label while suppressing animation. `Status` can override the default
-localized execution label. `ExecutionUnspecified` keeps the original caller-owned
+localized execution label while connected. `ExecutionUnspecified` keeps the original caller-owned
 `Status`, `AnimateActivity` and `OrbPhase` behavior.
 
 `Disconnected` means the workbench's live state connection was interrupted.
-The bar shifts to a subdued warning face, the default Codex mark and label
-adopt muted warning ink, movement stops and the last readings remain. The
-execution and snapshot are unchanged: the backend may still be working.
+The bar shows a warning border and a localized disconnection label. The
+default dot and label use warning ink, and motion stops. Keep supplying the
+last readings and execution state until the connection resumes. The backend
+may still be working.
 Reconnection supplies an authoritative observation; a model-service failure is
 a separate execution event.
 

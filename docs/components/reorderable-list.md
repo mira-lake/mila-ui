@@ -17,16 +17,12 @@ five concrete forms cover distinct product responsibilities:
 | Grouped commands | `ReorderableList-04` | Vertical groups with counts, empty receiving groups, membership and order committed together |
 | Visibility groups | `ReorderableList-05` | Two host-owned sections with an independent switch per row; switching appends the row to the other section, and dragging across a boundary performs the same membership transfer |
 
-Unlike `ui/list` (`List-01`..`03`), which presents compact narrow-sidebar
-information rows and read/inspection selection, `ui/reorderlist` is dedicated to
-comfortable order editing with clear grip affordance, neighbor spring
-displacement, and strict separation between drag handles, selectable prose, and
-row-local controls. It defaults to grip-only drag (`HandleGripOnly`) so body
-text remains freely selectable when `OnSelect == nil` and touch/wheel scrolling stays unimpeded, while
-supporting opt-in whole-row non-action drag (`HandleRow`), and avoids compressed
-28-DIP sidebar rows and multi-column Kanban or tree drag-and-drop. Finite
-vertical groups are supported through `Groups`; they share the existing row and
-gesture implementation.
+Use [information lists](list.md) for compact inspection rows. For order editing,
+`reorderlist.List` separates grip gestures from selectable prose and row
+controls. In the default `HandleGripOnly` mode, body text remains selectable
+when `OnSelect == nil` and touch and wheel scrolling stay available.
+`HandleRow` extends dragging to the non-action row surface. `Groups` supports
+finite vertical groups with the same row and gesture behavior.
 
 ```go
 package example
@@ -47,48 +43,62 @@ type ModelEntry struct {
 type PrioritySettings struct {
 	List   reorderlist.State
 	PinTop bool
-	Models []ModelEntry
+	Models *ui.Signal[[]ModelEntry]
 }
 
-func (p *PrioritySettings) View(c *ui.Context) {
-	c.SetTheme(theme.Theme(false))
+func NewPrioritySettings(models []ModelEntry) *PrioritySettings {
+	return &PrioritySettings{Models: ui.NewSignalFunc(models, nil)}
+}
 
-	items := make([]reorderlist.Item, len(p.Models))
-	for i, m := range p.Models {
-		items[i] = reorderlist.Item{
-			ID:     m.ID,
-			Title:  m.Name,
-			Detail: m.Detail,
-			Icon:   icons.Sparkles(),
+func (p *PrioritySettings) View() {
+	ui.Current().SetTheme(theme.Theme(false))
+	items := func() []reorderlist.Item {
+		models := p.Models.Get()
+		rows := make([]reorderlist.Item, len(models))
+		for i, m := range models {
+			rows[i] = reorderlist.Item{
+				ID:     m.ID,
+				Title:  m.Name,
+				Detail: m.Detail,
+				Icon:   icons.Sparkles(),
+			}
 		}
+		return rows
 	}
 
-	c.Key("model-priority")
-	reorderlist.List(c, &p.List, items, reorderlist.Options{
+	reorderlist.List(&p.List, items, reorderlist.Options{
 		Label: "Model routing priority",
 		OnReorder: func(mv reorderlist.Move) {
 			if p.PinTop && (mv.From == 0 || mv.To == 0) {
-				// Host declines replacing slot 01; List springs the card back cleanly.
+				// Decline moves that change the first slot.
 				return
 			}
-			p.Models = reorderlist.MoveSlice(p.Models, mv.From, mv.To)
+			p.Models.Set(reorderlist.MoveSlice(p.Models.Peek(), mv.From, mv.To))
 		},
 	})
 }
 ```
+
+Create one `PrioritySettings` per mounted list with `NewPrioritySettings`.
+The example sets the window's light theme. Omit `SetTheme` when the host
+already manages appearance. `PinTop` is a host policy checked only when a
+move arrives. Set it to true to decline moves into or out of the first slot.
 
 ## Stable IDs, host authority, and `OnReorder` lifecycle
 
 - **Stable item identity (`Item.ID`)**:
   - Every `Item` must carry a nonempty, unique `ID` representing the underlying
     host object across reorders, copy edits, and locale switches.
-  - Keyed row mounting (`c.Key(item.ID)`), retained grip `ui.Handle` instances,
-    rolling ordinal history, and row-local child state (such as switches or
-    menus inside `Actions`) follow `Item.ID` rather than slice position.
-  - If `items` has fewer than two entries, `Options.Disabled` is `true`,
-    `Options.OnReorder` is `nil`, or any `Item.ID` is empty or duplicated, grip
-    handles render non-interactive while body text and independent `Actions`
-    remain usable.
+  - Grip focus, ordinal history and row state follow `Item.ID`. Keep slot
+    callbacks stable across moves to preserve mounted controls. Replacing a
+    callback can remount its children. Keep editable values in host signals.
+  - Pass a slice for fixed data or bind a function or signal returning the
+    current slice. In the example, `NewPrioritySettings(models)` creates the
+    signal once. Each accepted move publishes a new slice.
+  - Fewer than two items, a nil `OnReorder` or invalid IDs make the grips
+    inert. Use `Item.Disabled` to lock a single entry while leaving its
+    actions independently available. `Options.Disabled` or `DisabledFunc`
+    disables the entire list, including its controls.
 - **Local preview vs. host commit**:
   - During a pointer drag on a grip handle, `reorderlist.List` previews neighbor
     displacement locally without mutating caller data (`State.Dragging()`,
@@ -98,7 +108,7 @@ func (p *PrioritySettings) View(c *ui.Context) {
     the list is visible and enabled and the move is still valid. In the callback,
     `reorderlist.MoveSlice(slice, mv.From, mv.To)` applies the move to a shallow
     copy of the host slice.
-  - If the host adopts the new order on the next build, displaced and dropped
+  - If the host publishes the new order inside the callback, displaced and dropped
     cards settle smoothly from their residual preview offsets into their new
     slots with zero visual jump, and the trailing ordinal badge rolls via
     `motion.NumericText` (holding the pre-move value while FLIP seeds the row's
@@ -106,13 +116,13 @@ func (p *PrioritySettings) View(c *ui.Context) {
   - If the host declines the move (leaving `items` unchanged), the previewed
     card and its neighbors spring back to the authoritative host order.
 - **Cancellation, external mutation, and unmount safety**:
-  - Pressing `Escape` during a grip press or drag, receiving `PressCanceled`,
+  - Pressing `Escape` during a grip press or drag, losing pointer capture,
     calling `State.Cancel()`, disabling the list or active item mid-drag, or
     unmounting `List` aborts the gesture immediately without calling `OnReorder`.
   - Before delivering a drop, `List` verifies that the host's
     `Item.ID` sequence still matches the snapshot captured at press start; if an
-    external update inserted, removed, or reordered rows mid-drag, the stale
-    pointer gesture is discarded rather than writing indices onto the wrong item.
+    external update inserted, removed, or reordered rows mid-drag, the list
+    discards the stale gesture.
 
 ## Grip-only initiation, selectable text, and independent actions
 
@@ -134,8 +144,8 @@ func (p *PrioritySettings) View(c *ui.Context) {
     long text elides on a single line with a tooltip; `Options.Wrap: true`
     allows multi-line wrapping in narrow containers while neighbor displacement
     uses each row's measured height plus gap.
-  - `Leading`, `Trailing`, and `Actions` build synchronously inside the current
-    frame. Switches, icon buttons, and tags inside `Actions` or `Trailing`
+  - `Leading`, `Trailing`, and `Actions` build synchronously when their slots
+    mount. Switches, icon buttons, and tags inside `Actions` or `Trailing`
     receive normal pointer and keyboard input independently of grip handles. On
     narrow containers (`< 440` DIP to enter, `> 468` DIP to exit), grip handles
     step down to `36×36` DIP and rows with `Trailing` or `Actions` automatically
@@ -149,7 +159,7 @@ func (p *PrioritySettings) View(c *ui.Context) {
 ## Keyboard reordering and accessibility
 
 - Each enabled grip handle exposes a localized accessible name including the
-  item title and 1-based position/total (`"{Title}, position {pos} of {total}"`),
+  item title and 1-based position/total (`"Alpha, item 2 of 3"` in English),
   paired with movement shortcut hints via `Description`.
 - When a grip handle has focus:
   - `ArrowUp` / `ArrowDown` (as well as `Alt+ArrowUp` / `Alt+ArrowDown`) emit
@@ -158,9 +168,8 @@ func (p *PrioritySettings) View(c *ui.Context) {
   - `Home` and `End` request moving the focused item to index `0` or
     `len(items)-1`.
   - After the host updates slice order, keyboard focus stays on the moved
-    original item's grip handle (`State.FocusHandle` / keyed `ui.Handle`), and
-    `Context.Announce` emits a polite live confirmation with the new 1-based
-    position and total.
+    item's grip. A live announcement reports the new position and total.
+    To request focus explicitly, call `State.FocusHandle(id)`.
 - For WebAssembly screen-reader boundaries, see the
   [Web accessibility limitation](../architecture/publish-web.md#web-accessibility-support).
 
@@ -174,21 +183,22 @@ func (p *PrioritySettings) View(c *ui.Context) {
   - `HandleGripOnly` (default): restricts pointer drag initiation to the leading grip handle so `Title` and `Detail` stay freely selectable whenever `OnSelect` is `nil`.
   - `HandleRow`: extends pointer drag initiation across the row's non-action surface (grip, icon, and body) while keeping `Trailing` and `Actions` controls independent and clickable. `Title` and `Detail` disable text selection in this mode so pointer drags never fight text highlighting.
 - **Row selection and custom body (`Options.SelectedID`, `Options.OnSelect`, `Item.Body`)**:
-  - Supply `SelectedID` and `OnSelect` when clicking a row's non-action body should select it for side-pane inspection or detail editing without interfering with drag gestures: on reorderable `HandleRow` rows, pointer travel of `>= 4` DIP suppresses tap selection (`OnSelect`), lifting the row requires at least `4` DIP of vertical displacement, and a reorder commits only when dropped on a valid new slot. Supplying `OnSelect` also disables native text selection on `Title` and `Detail` (mutually exclusive with `HandleGripOnly && OnSelect == nil` prose selection) so row clicks select cleanly instead of highlighting text.
+  - Supply `SelectedID` (or `SelectedIDFunc` for live selection) and `OnSelect` when clicking a row's non-action body should select it for side-pane inspection or detail editing without interfering with drag gestures: on reorderable `HandleRow` rows, pointer travel of `>= 4` DIP suppresses tap selection (`OnSelect`), lifting the row requires at least `4` DIP of vertical displacement, and a reorder commits only when dropped on a valid new slot. Supplying `OnSelect` also disables native text selection on `Title` and `Detail` (mutually exclusive with `HandleGripOnly && OnSelect == nil` prose selection) so row clicks select cleanly instead of highlighting text.
   - Supply `Item.Body` to replace the default `Title`/`Detail` center stack with custom synchronous content while `Item.Title` continues to supply accessible handle labels and live move announcements.
 - **Pre-drop policy validation (`Options.CanMove`, `GroupOptions.CanMove`)**:
   - When `CanMove` returns `false` for a candidate slot, pointer drags block landing (`State.TargetDisallowed() == true`, `CursorNotAllowed`, restrained forbidden header tint) and never commit on release; keyboard `Up`/`Down`/`Home`/`End` automatically skip disallowed slots to land on the next legal destination.
 - **Host-driven reorder FLIP motion**:
-  - When the host permutes the same stable `Item.ID` set programmatically while idle (for example, toggling a visibility switch in `ReorderableList-05` or clicking Reverse), rows glide smoothly to their new slots via native `AnimatePose` (snapping cleanly under `ReduceMotion`).
+  - When the host permutes the same stable `Item.ID` set programmatically while idle (for example, toggling a visibility switch in `ReorderableList-05` or clicking Reverse), rows glide smoothly to their new slots via native `ui.LivePose` (snapping cleanly under `ReduceMotion`).
 
 ## Bounded viewports, edge auto-scroll, and scale boundary
 
 - Setting `Options.Height > 0` or `Options.MaxHeight > 0` wraps the stack in a
   native vertical scroll viewport with smooth Oklab top and bottom overflow
-  fades (`State.Reveal(id)` scrolls a target item into view on the next build
+  fades (`State.Reveal(id)` scrolls a target item into view after layout
   without altering focus or order). For unbounded lists nested inside an
-  enclosing `ui.Scroll`, pass `Options.Scroll` to link edge auto-scroll and
-  `State.Reveal` to that outer scroll viewport.
+  enclosing scroll view, create `scroll := ui.NewScrollState()`. Use
+  `ui.ScrollView().TrackScroll(scroll)` and pass the same state as
+  `Options.Scroll` to link edge auto-scroll and `State.Reveal` to that viewport.
 - Normal mouse-wheel and trackpad scrolling over card bodies works unimpeded.
 - While `State.Dragging()` is active inside a bounded or linked scroll viewport,
   moving the pointer into the top or bottom `44`-DIP edge zone—or overshooting
@@ -197,14 +207,14 @@ func (p *PrioritySettings) View(c *ui.Context) {
   `dt`-clamped velocity (`<= 420` DIP/s), and stops immediately when the pointer
   returns to the interior, wanders far away, reaches the scroll boundary, or
   ends/cancels the drag. Released pointer drags also carry clamped release
-  velocity (`DragEnded`) into the landing spring, and slot crossovers apply a
+  velocity into the landing spring, and slot crossovers apply a
   small symmetric hysteresis deadband to prevent midpoint oscillation.
 - **Performance and scale boundary**: `ui/reorderlist` renders all supplied items
   so neighbor cards can measure variable heights and animate continuous spring
   displacement. It is designed for short, user-curated priority lists (typically
   up to several dozen items) and does not virtualize unbounded multi-thousand-row
   datasets; use `ui/table` or `ui/list` when virtualized browsing is required.
-- When `Options.ReduceMotion` or system `Preferences().ReduceMotion` is active,
+- When `Options.ReduceMotion` or the system reduced motion preference is active,
   slot swaps and drops snap accurately to exact geometry without spring travel,
   and all idle states settle to zero scheduled animation frames.
 
@@ -217,8 +227,12 @@ even in a narrow parent. It ignores Wrap; title text remains selectable (under
 Hosts should supply only a few small accessories (the gallery uses one switch or
 compact selector); arbitrary wide custom slots cannot fit every parent width.
 
-`Groups(c, &state, groups, GroupOptions{List: Options{Compact: true}, OnMove: ...})`
-uses `Group{ID, Title, Description, Icon, Items, RejectIncoming, EmptyMessage, Collapsed, HeaderActions}`.
+Pass a `[]reorderlist.Group` signal to `reorderlist.Groups` and set
+`GroupOptions.List` to `reorderlist.Options{Compact: true}` for compact groups.
+In `OnMove`, publish `groups.Set(reorderlist.ApplyGroupMove(groups.Peek(), move))`
+to adopt the new membership and order. Group moves use `GroupOptions.CanMove`
+and `GroupOptions.OnMove`. The nested list's `CanMove` and `OnReorder` are ignored.
+
 Group IDs are unique and nonempty; item IDs are globally unique, nonempty and
 contain no NUL (validated even inside collapsed groups). Invalid identities make
 all grips inert. Headers show authoritative tabular counts, a crisp `icons.Ban`
@@ -250,32 +264,30 @@ state, unmount and external ID/order/membership changes cancel without a move.
 Receiver policy is checked again on release. For grouped use, State.TargetIndex
 is an internal flattened slot (including headers); use GroupMove for host data.
 
-All item rows are siblings keyed by original item ID, so moving between groups
-does not remount row children or exchange their local values with neighbors.
+All item rows share a parent and use the original item ID as their key.
+A transfer with stable slot callbacks keeps mounted children with their row.
 The grip retains focus after keyboard moves. Native input focus, selection and
 child state can survive a transfer while the same keyed child remains mounted;
-removing a row, changing its child structure/key, unmounting, or switching window
+removing a row, replacing its slot callbacks, unmounting, or switching window
 requires host-owned values and explicit focus restoration. The component does
 not persist data or restore arbitrary OS popup/input-method state.
 
-Groups reuse the bounded viewport, cancellation and AnimatePose displacement
-of List. Only the source grip captures input; there is no interactive overlay
-copy. Pure translation uses native poses, not per-frame AnimateTo view rebuilds.
+`Groups` shares the bounded viewport, cancellation and `ui.LivePose`
+displacement of `List`. The original grip or row surface captures the drag. Native poses translate the mounted rows without rebuilding the view.
 Reduced motion lands directly, and settled/hidden controls schedule no ongoing
 drag loop. This is a finite sequence, not a virtualized board or tree editor.
 
 ## Visibility groups
 
-`ReorderableList-05` is a gallery composition rather than another
-`reorderlist` entry point. Two `Group`s hold the models shown in a picker and
-the models hidden from it. Each row renders a host-owned `toggle.Switch` in
+`ReorderableList-05` composes `reorderlist.Groups` with switches. One group
+holds the models shown in a picker, and the other holds hidden models. Each row renders a host-owned `toggle.Switch` in
 `Actions`. Treat group membership as authoritative and mirror it into the
 switch value after every switch or drag transfer; apply one `ApplyGroupMove`
 for both paths so the two affordances cannot drift apart.
 
 A switch move appends to the target group; dragging can place the row
 precisely, including across the section boundary. The switch is a host action:
-it repartitions on the next build without the grip drag's settle preview, while
+it publishes the new groups without the grip drag's settle preview, while
 grip moves retain the existing spring, keyboard and bounded-viewport behavior.
 Empty sections keep their headers and counts, and both sections remain
 reorderable. Use `Item.Disabled` to keep grip and keyboard movement inert for a
@@ -306,13 +318,15 @@ leaves the viewport, or when it unmounts. A canceled move emits neither
 `OnReorder` nor `OnMove`. Call `State.Cancel()` to explicitly abandon a
 gesture or pending move while the panel remains available.
 
+Bind the host’s `panelVisible` boolean signal while keeping `listState` and the item source mounted.
+
 ```go
-ui.Column(c).Hidden(!panelVisible).Children(func() {
-    reorderlist.List(c, &listState, items, options)
+ui.Column().Hidden(func() bool { return !panelVisible.Get() }).Children(func() {
+	reorderlist.List(&listState, items, options)
 })
 ```
 
-Removed items have their transient settle poses pruned alongside their handles
+Removed items have their transient settle poses pruned alongside their grips
 and position history, so reappearing IDs do not inherit a removed row's residual.
 
 [Implementation](../../ui/reorderlist)

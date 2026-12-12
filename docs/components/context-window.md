@@ -10,25 +10,39 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/icons/brands"
-    "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
 )
 ```
 
+Prepare the signals once per window. The host supplies `initial` as a
+`meter.ContextSnapshot`, `reserve` as a confirmed `meter.ContextAmount`,
+`modelName` and `reasoning` as strings, and `modelIcon` as an optional
+`*ui.SVG`. The `requestCompact func()` handler starts a host request.
+Mount `view` once and update the signals on the UI thread. Use
+`Usage.BufferFunc` if the reservation can change.
+
 ```go
-c.Key(model.ID) // Original object/window, not a changing snapshot revision.
-meter.ContextWindow(c, model.Snapshot, meter.ContextWindowOptions{
-    Usage: meter.ContextUsageOptions{
-        Expanded: &model.Open, Buffer: &model.Reserve,
-    },
-    CategoriesExpanded: &model.CategoriesOpen, // Initialize true outside View.
-    Model: "GPT-6.1", ModelIcon: brands.OpenAI(), Reasoning: "xhigh",
-    ReserveLabel: "Reserved space",
-    Threshold: 0.8,
-    Compaction: model.Compaction,
-    CompactDisabled: model.NoOlderMessages,
-    OnCompact: model.RequestCompact,
-})
+snapshot := ui.NewSignalFunc(initial, nil)
+compaction := ui.NewSignalFunc(meter.ContextCompaction{}, nil)
+expanded := ui.NewSignal(true)
+categoriesOpen := ui.NewSignal(true)
+noOlderMessages := ui.NewSignal(false)
+
+view := func() {
+	meter.ContextWindow(snapshot, meter.ContextWindowOptions{
+		Usage: meter.ContextUsageOptions{
+			Expanded: expanded, Buffer: &reserve,
+		},
+		CategoriesExpanded: categoriesOpen,
+		Model:              modelName, ModelIcon: modelIcon, Reasoning: reasoning,
+		ReserveLabel:        "Reserved space",
+		Threshold:           0.8,
+		CompactionFunc:      compaction.Get,
+		CompactDisabledFunc: noOlderMessages.Get,
+		OnCompact:           requestCompact,
+	})
+}
 ```
 
 The caller supplies observed Used, Window, Remaining, categories and optional
@@ -100,22 +114,35 @@ and outer folding do not reset it. Pinned inspection remains independent; transi
 Omit `OnCompact` for a read-only view. With it, pressing the native button emits
 one caller callback. It does not change the snapshot or begin library-owned
 background work. Running disables repeated presses; the host controls further
-eligibility through `CompactDisabled`.
+eligibility through `CompactDisabled` or `CompactDisabledFunc`.
+
+Define these callbacks alongside the signals, before wiring `requestCompact`.
+Call `begin` with a unique request ID when the host accepts the request. Call
+`complete` on the UI thread after verifying the result still belongs to this
+window and its current source revision.
 
 ```go
-// In the host's original request owner:
-model.Compaction = meter.ContextCompaction{
-    ID: requestID, Phase: meter.ContextCompactionRunning,
-    Targets: []meter.ContextCompactionTarget{
-        {CategoryID: "messages", Amount: 215000},
-    },
-    SummaryCategoryID: "summary",
+begin := func(requestID string) {
+	compaction.Set(meter.ContextCompaction{
+		ID: requestID, Phase: meter.ContextCompactionRunning,
+		Targets: []meter.ContextCompactionTarget{
+			{CategoryID: "messages", Amount: 215000},
+		},
+		SummaryCategoryID: "summary",
+	})
 }
-// After a matching successful result, on the UI thread:
-model.Snapshot = result.Snapshot
-model.Compaction.Phase = meter.ContextCompactionDone
-model.Compaction.Released = result.Released
-model.Compaction.Detail = "Recent messages retained"
+
+complete := func(requestID string, next meter.ContextSnapshot, released meter.ContextAmount) {
+	current := compaction.Peek()
+	if current.ID != requestID || current.Phase != meter.ContextCompactionRunning {
+		return
+	}
+	current.Phase = meter.ContextCompactionDone
+	current.Released = released
+	current.Detail = "Recent messages retained"
+	snapshot.Set(next)
+	compaction.Set(current)
+}
 ```
 
 Targets identify known older prefixes within category IDs, in the snapshot's
@@ -134,9 +161,9 @@ through idle and the next request until a newer result arrives.
 Use Failed or Cancelled to report those facts without shrinking the supplied
 snapshot. The component never transitions an operation by time. The host owns
 request matching, stale-result rejection, cancellation, errors, persistence and
-real model execution. The same original window key retains the last receipt
-across snapshot replacements. Give a fresh object its own key so it starts
-without the previous object's receipt. Publish results on the window/UI thread.
+real model execution. The mounted panel retains the last receipt
+across snapshot replacements. Mount a fresh panel for a different window
+so it starts without the previous receipt. Publish results on the window/UI thread.
 Legitimate independent snapshot updates remain possible in every phase.
 
 One bounded presentation cache retains numeric endpoints and 200 cell colors,

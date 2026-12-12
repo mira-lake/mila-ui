@@ -22,16 +22,21 @@ that row and owns alignment within it. Its zero-value alignment is `End`, suitab
 for user messages; `Start` and `Center` are also available. Short messages fit
 their content. Long messages stop at 640 DIPs by default and shrink with the
 available row. `MaxWidth` sets a different cap; nonpositive or nonfinite values
-use the default. This is a cap for the body and footer together, so a long footer
-can widen a short message. Metadata has clearance from the footer actions'
-keyboard focus outlines. The footer wraps to fit the available width.
+use the default. With `FullWidth: true`, the bubble fills the row up to any
+positive finite cap and otherwise uses the whole row. The cap covers body
+and footer together, so a long footer can widen a short message. Metadata
+has clearance from the footer actions' keyboard focus outlines. The footer
+wraps to fit the available width.
 
-The user body uses a warm off-white material in light mode and the theme surface
-in dark mode, with theme text, a low-contrast 1 DIP edge, a fine inner top highlight
-and two restrained neutral shadows. The OLED appearance uses an opaque black body with a single neutral edge. Attachment cards keep a black face when hovered or focused and brighten their edge. Corners are 6 DIPs. The lower corner on the sender’s side follows the reading
-direction and tightens to 2 DIPs (centered messages keep four equal corners). Padding
-remains 12 DIPs vertically / 16 DIPs horizontally, with 14 DIP text at 1.6 line
-height. Metadata uses muted 12 DIP text with an 8 DIP gap below the body.
+The body uses the theme's raised surface, text, 1-DIP edge and card shadow.
+OLED uses a black surface and a neutral edge. Attachment cards keep a black
+face on hover and focus. With compact radii, the corners are 6 DIPs. The
+lower corner on the sender’s side follows the reading direction and tightens
+to 2 DIPs (centered messages keep four equal corners). Padding is 12 DIPs
+vertically and 16 DIPs horizontally. Text uses the theme's reading size
+(16 DIPs by default) at 1.6 line height. A positive finite `FontSize`
+overrides that size. Metadata uses muted caption text (12 DIPs by default)
+with an 8-DIP gap below the body.
 
 For ordinary assistant output, the host composes
 [`markdown.MarkdownReader`](markdown-reader.md) directly on the conversation canvas,
@@ -57,56 +62,60 @@ choices. Actions remain visible for keyboard and touch access.
 package example
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/button"
-    "github.com/mira-lake/mila-ui/ui/speechbubble"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
 
-func View(c *ui.Context) {
-    body := "Keep the original text.\n\nPut message actions underneath."
-    ui.Column(c).FillWidth().Children(func() {
-        c.Key("message-73")
-        speechbubble.Bubble(c, speechbubble.Options{
-            Text: body, Metadata: "Turn 73", MaxWidth: 640, PreviewLines: 6,
-            AttachmentCount: 1,
-            Attachments: func() {
-                c.Key("brief-original")
-                speechbubble.Attachment(c, speechbubble.AttachmentOptions{
-                    Name: "brief.pdf", Metadata: "24 KB",
-                })
-            },
-            Actions: func() {
-                button.CopyButton(c, "Copy message", body, button.CopyButtonOptions{
-                    Style: button.Style{
-                        Variant: button.Quiet, Size: button.Small, IconOnly: true,
-                    },
-                })
-            },
-        })
-    })
+func View() {
+	body := "Keep the original text.\n\nPut message actions underneath."
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		speechbubble.Bubble(speechbubble.Options{
+			Text: body, Metadata: "Turn 73", MaxWidth: 640, PreviewLines: 6,
+			AttachmentCount: 1,
+			Attachments: func() {
+				speechbubble.Attachment(speechbubble.AttachmentOptions{
+					Name: "brief.pdf", Metadata: "24 KB",
+				})
+			},
+			Actions: func() {
+				button.CopyButton("Copy message", body, button.CopyButtonOptions{
+					Style: button.Style{
+						Variant: button.Quiet, Size: button.Small, IconOnly: true,
+					},
+				})
+			},
+		})
+	})
 }
 ```
+
+For editable or streaming text, put the original body in a string signal.
+Use `TextFunc: body.Get` and pass `body` to `button.CopyButton`. This keeps
+the displayed text and the copy source in sync, including while folded.
 
 ## Message disclosure
 
 `Text` is literal text; newlines and Markdown punctuation remain intact.
-`PreviewLines` defaults to six. Nonempty plain text with no content slot, attachment slot or valid inline tags and a nonnegative preview limit uses
-[`expandabletext.Text`](expandable-text.md) and its measured line boxes. Its opaque body supplies the exact material color
-for a small painted preview edge, avoiding a whole-text alpha mask during height
-changes. Unframed text keeps the transparent-surface behavior. When
-attachments or custom content are present, six lines of the body typography
-provide one reading-height budget for the complete natural-height content.
+`PreviewLines` defaults to six. For a nonnegative limit, a nonempty message
+with only plain text uses [`expandabletext.Text`](expandable-text.md) and
+its measured line boxes. The opaque body supplies the color for a small
+painted preview edge, avoiding a whole-text alpha mask during height changes. Unframed text keeps the transparent-surface behavior. When
+attachments, inline tags or custom content are present, the line budget
+sets one height limit for the whole message using the body typography.
 Images and files therefore contribute to overflow even when the text is short.
 A negative value keeps the complete message open. Short complete messages have
 no disclosure.
 
 One localized control folds or expands text and attachments together. Attachment
 messages use “展开全部” / “Show all”; text-only messages retain “展开全文” /
-“Read more”. Both use “收起” / “Show less” when open. The preview fades at its
-shared lower edge; no attachment area remains
-outside it. The 240 ms native height transition honors `Options.ReduceMotion` and system reduced motion. The
-long-message example exposes a 2–12 line budget below its preview; copied usage
-follows that setting.
+“Read more”. Both use “收起” / “Show less” when open. Text and attachments share
+one preview with a fade at its lower edge. Plain text uses a 240 ms
+height transition. Composite content uses `theme.DurationSlow` (260 ms).
+Both honor `Options.ReduceMotion` and system reduced motion. The long-message
+example exposes a 2–12 line budget below its preview. Copied usage follows
+that setting.
 
 Composite previews use a rectangular clip and paint a one-line fade into the
 opaque message surface. This avoids a gradient mask across every attachment
@@ -123,15 +132,19 @@ are retained only for the current text, font, width and line budget.
 
 `AttachmentCount` adds a quiet localized total at the right of the disclosure
 row, such as “附件 4 个” or “4 attachments”. Include images and other files in
-the count. It remains visible when expanded and follows host updates; zero or
-negative values omit it. Short complete messages have no disclosure row or count.
+the count. Use `AttachmentCountFunc` for a changing collection. The total
+remains visible when expanded. Zero or negative values omit it. Short
+complete messages have no disclosure row or count.
 The host supplies the count for its rendered collection because native content
 slots are opaque to the bubble.
 
-`Expanded` optionally points to host-owned per-message/window state. Without
-it, the bubble retains local expansion under its stable message key. Text
-updates, reordering and width changes preserve expansion intent. While a combined
-preview is cropped or still opening, its complete content subtree is inert and
+`Expanded` accepts a host-owned `*ui.Signal[bool]` per message and window.
+The disclosure sets it directly. A nil signal gives the mounted bubble its
+own expansion state. `ExpandedFunc` can switch to another message's signal,
+retiring the previous slots. Text and width bindings preserve expansion
+intent while the same bubble stays mounted.
+
+While a combined preview is cropped or still opening, its complete content subtree is inert and
 hidden from accessibility actions, preventing invisible or partial attachment
 controls from taking clicks, Tab focus or selection. The message's original text
 remains available as its accessible summary. Once fully expanded, native content
@@ -146,7 +159,6 @@ see [button usage](button.md). `Attachments` appends native cards after Text or
 Content inside the same foldable message. The budget measures the complete
 presentation, rather than creating a separate image-count threshold.
 
-Clicking disclosure writes directly to the supplied `Expanded` boolean.
 With `Queued` and `Unframed` together, the body keeps its secondary ink and
 default queued caption but draws no dashed frame.
 
@@ -156,44 +168,48 @@ default queued caption but draws no dashed frame.
 Use this slot for a rich-text reader or other native content. The slot owns its
 own selection semantics when fully visible. Its native content shares the
 complete-message preview and is inert while cropped. `Actions func()` builds native
-controls in the footer;
-callbacks can report the original message identity to the host. All slots run
-in every build and must keep external side effects inside handled actions.
+controls in the footer. Callbacks can report the original message identity
+to the host. Slots run when mounted. Bind changing values inside their
+controls and keep external effects in event handlers. `ContentFunc` can
+supply a replacement builder or return nil to use the text again.
 
 The component retains only optional local message-disclosure intent. Message data,
 conversation state, drafts, send status and retry logic remain host-owned.
 Metadata, localization and action effects belong to the application.
-Key each original message with `c.Key` before construction; keep the same key
-when its text updates or surrounding messages reorder. The returned `ui.Element`
-lasts only for the current build.
+For a reorderable conversation, use `ui.For` over stable message IDs and
+look up each message's signals in its row. Pass getters such as `TextFunc`,
+`MetadataFunc` and `QueuedFunc` for live updates. Changing the item value
+under a `ui.For` key can remount the row. Keep mutable fields in signals to
+preserve local disclosure. The returned `ui.Element` lasts until unmount.
 
-The package owns message surface layout
-and optional content/action composition. It composes native MyGo, `ExpandableText`,
-library localization,
-theme tokens and icons; applications may compose higher-layer content through the slot.
+The package uses native MyGo controls, `expandabletext.Text`, library
+localization, theme tokens and icons for the message layout. Applications
+can supply higher-level content through the slots.
 
 ## Attachments in messages
 
-`SpeechBubble-04` (`#components/SpeechBubble-04`) is the single application
-composition in `internal/gallery/message_images.go`: an elevated user message
-with attachments, followed by a complete assistant Markdown reply. Only the user
-message has attachment cards, an attachment count and whole-message disclosure.
+`SpeechBubble-04` shows an elevated user message with attachments followed by
+a complete assistant Markdown reply. Only the user message has attachment
+cards, an attachment count and whole-message disclosure.
 Its settings vary one to eight images and optional file attachments through the
-same message objects and public API. User body text uses `Bubble.Text`; cards use
-`Bubble.Attachments`. The assistant uses the public Markdown reader directly,
+same message objects and public API. User body text uses `Options.Text`; cards use
+`Options.Attachments`. The assistant uses the public Markdown reader directly,
 without a Bubble, attachments, preview limit or nested reader viewport. Each side
 retains its own metadata and original-source copy action. File storage, uploads,
 opening effects and interpretation of tool results remain host-owned.
 
-`Attachment` takes a filename, localized metadata (such as file size), an optional decoded thumbnail and an
-optional `OnOpen` callback. Without a callback it is a noninteractive group;
+`Attachment` takes a filename, localized metadata (such as file size), an optional
+decoded thumbnail and an optional `OnOpen` callback. Without a callback it is a noninteractive group;
 with a callback it is a native keyboard-accessible button. `Disabled` disables
 that action; `Unavailable` gives the metadata an error tone; `AttachmentOptions.ReduceMotion`
-snaps attachment button transitions alongside system reduced motion. Preserve the same
-occurrence key while availability changes. Cards have no remove control.
+snaps attachment button transitions alongside system reduced motion.
+Use a stable occurrence ID in `ui.For` and bind `ImageFunc`, `UnavailableFunc`
+and `OnOpenFunc` to refresh a thumbnail, mark a failure or change the
+opener in place. Cards have no remove control.
 
-Each card is 66 DIPs tall with 12-DIP padding/gap, 5-DIP corners, a 40-DIP
-preview with 6-DIP corners, and two lines of filename/metadata at 14/12 DIPs.
+Each card is 66 DIPs tall with 12-DIP padding and gap, a 40-DIP preview
+and two lines of filename and metadata at the body and caption sizes.
+Compact radii give the card 5-DIP corners and the preview 4-DIP corners.
 Long names truncate visually but remain complete in the accessible name.
 Images use a square cover thumbnail; opening shows the complete original.
 Without a bitmap, the filename extension selects a PDF, document, image,
@@ -208,10 +224,13 @@ a four-card threshold, collection toggle, reserved caption or nested viewport.
 Text and attachments share the bubble's ordinary disclosure. Fully expanded
 attachments retain their native controls; the combined cropped preview is inert.
 
-Compose [`imageviewer.Viewer`](image-viewer.md) at the host layer: bind the
-attachment to a retained trigger Handle and have `OnOpen` call `State.Open`
-with the original image and occurrence identity. Retain one viewer State per
-window and mount Viewer once. `speechbubble` does not import `ui/imageviewer`.
+Compose [`imageviewer.Viewer`](image-viewer.md) at the host layer.
+Retain one `imageviewer.Trigger` per occurrence and call `trigger.Bind(card)`
+with the element returned by `speechbubble.Attachment`. The binding clears
+on unmount. In `OnOpen`, call `State.Open` with an `imageviewer.Item` carrying
+the original image, its `Origin` and the same trigger pointer. Retain one
+viewer state per window and mount the viewer once. The host imports
+`ui/imageviewer` independently of `speechbubble`.
 The gallery's unavailable image cards keep their geometry; the failed card
 adopts an already prepared bitmap on retry. The unified example displays
 file metadata without inventing file-opening destinations.
@@ -219,20 +238,22 @@ file metadata without inventing file-opening destinations.
 The sent-message composition presents compact file-type cards. Opening, fitting,
 zooming, panning and dismissing images use the shared ImageViewer.
 
-Host-owned identity is `(window incarnation, message ID, original ID)`, never the
-filename or current index. Reordering must retain original objects and Handles;
-replacing content must invalidate the old occurrence (or allocate a new original
-revision ID). Removing a message/original invalidates the viewer. Keep State
-across group switches so every Open advances Request.Generation. Async decoded
-updates go through Apply with the exact Request; perform loading, decoding,
-retry and Window.Update outside rendering. Gallery loading/failure slots reserve
-cell size independently; retry adopts an already prepared bitmap for that slot.
+Set `Origin.Window`, `Origin.Source` and `Origin.Item` to the window incarnation,
+message ID and original occurrence ID. Keep the original objects and triggers
+across reorders. Call `State.Invalidate(origin)` when removing an occurrence
+or replacing its contents. Keep the state across group switches so each
+`Open` advances `Request.Generation`. Load, decode and retry outside rendering.
+Deliver the result on the UI thread through `Window.Update` and call
+`State.Apply(req, item)` with the exact request returned by `Open` and the
+same origin. The gallery reserves each loading or failure slot independently
+and uses an already prepared bitmap on retry.
 
 Host toolbar buttons switch only within the originating message and skip
 unavailable images. Direction keys continue to pan the single-image viewer.
 The viewer shows the original's one-based position/total and message metadata;
-Previous/Next are disabled at available-image ends. Closing reveals the originating message when necessary and returns focus to the
-current card, or to the message group when it has been removed. Changing the
+Previous/Next are disabled at available-image ends. Closing reveals the
+originating message when necessary and returns focus to the current card,
+or to the message group when the card has been removed. Changing the
 configured image count invalidates a viewer whose occurrence is no longer
 present. Switching images retains the message's expansion state.
 The composition does not implement another zoom engine.
@@ -240,7 +261,9 @@ The composition does not implement another zoom engine.
 ## Inline tags
 
 `Options.InlineTags` accepts explicit host-supplied `InlineTag` ranges over
-`Options.Text` when `Options.Content` is nil. Each `InlineTag` anchors to a
+`Options.Text` when there is no custom body. For live text, bind `TextFunc`
+and `InlineTagsFunc` to the same message snapshot so offsets always match.
+Use `OnInlineTagClickFunc` to replace or revoke a handler. Each tag anchors to a
 UTF-8 byte range `[Start, End)` with a stable `ID`, semantic `Kind`
 (`TagCommand`, `TagSkill`, `TagReference` or `TagAttachment`), optional
 display `Label` (defaulting to `Text[Start:End]`), optional hover `Detail`
@@ -253,7 +276,8 @@ constructing bubble tags. For example, the start of `@` in `猫 @file` is rune 2
 but byte 4.
 
 Invalid, out-of-range, non-UTF-8-boundary or overlapping ranges are ignored
-without panicking; unsorted inputs are ordered by start, then shorter end, then input order. The first accepted range wins each overlap.
+without panicking. Inputs are ordered by start, then shorter end, then input
+order. The first accepted range wins each overlap.
 When `InlineTags` is empty (or contains no valid entries), `Bubble` takes its
 existing plain-text rendering path unchanged.
 
@@ -263,8 +287,8 @@ truncate long labels with a single-line ellipsis on narrow viewports so they
 never overflow the bubble surface, and adapt to Light, Dark, OLED Pure Black,
 `Queued`, `Unframed` and right-to-left layouts. `Options.InlineTagTint` scales
 chip color concentration via `theme.Tint` from `0%` neutral monochrome to
-`100%` vivid semantic tint (unset inherits the appearance tint, normally 40%). Selection and copy preserve the original `Text` substring for every
-inline tag.
+`100%` vivid semantic tint (unset inherits the appearance tint, normally 40%).
+Selection and copy preserve the original `Text` substring for every inline tag.
 
 When `Options.OnInlineTagClick` is non-nil, enabled tags expose native button
 semantics, hover/press styling, pointer cursor, keyboard focus rings and click

@@ -1,59 +1,72 @@
 # Area charts
 
 `AreaChart` adds zero-baseline fill, gradients and visible-series composition to
-the native trend chart. Discover `AreaChart-01..05`: basic, gradient, overlay,
-stacked and normalized. The gallery uses synthetic daily usage.
+the native trend chart. The gallery shows basic, gradient, overlay, stacked
+and normalized charts with synthetic daily usage.
 
-Example imports for this page (`mygochart` is the native SDK package, `chart` is
-this library):
+Import the SDK chart package as `mygochart` for its curve constants.
 
 ```go
 import (
-    "math"
-
-    mygochart "github.com/egoist/mygo/ui/chart"
-    "github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/egoist/mygo/ui"
+	mygochart "github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/chart"
 )
 ```
 
-```go
-// Retain one AreaChartState on the original window model, outside View.
-var state chart.AreaChartState
-if err := state.Replace(chart.AreaChartSnapshot{
-    Points: []chart.AreaChartPoint{
-        {ID: "day-1", Label: "Nov 1", X: 0},
-        {ID: "day-2", Label: "Nov 2", X: 1},
-        {ID: "day-3", Label: "Nov 3", X: 2},
-    },
-    Series: []chart.AreaChartSeries{
-        {ID: "input", Label: "Input", Values: []float64{30, 42, 38}},
-        {ID: "output", Label: "Output", Values: []float64{12, 18, 15}},
-    },
-}); err != nil { return err }
+Initialize one `AreaChartState` per chart in each window. This setup fragment
+assumes the enclosing function can return an error.
 
-// View
-c.Key("usage-composition")
-chart.AreaChart(c, &state, chart.AreaChartOptions{
-    LineChartOptions: chart.LineChartOptions{
-        Label: "Daily usage", Unit: "kToken", Height: 250,
-        Curve: mygochart.CurveMonotone,
-    },
-    Mode: chart.AreaStacked,
+```go
+var state chart.AreaChartState
+mode := ui.NewSignal(chart.AreaStacked)
+if err := state.Replace(chart.AreaChartSnapshot{
+	Points: []chart.AreaChartPoint{
+		{ID: "day-1", Label: "Nov 1", X: 0},
+		{ID: "day-2", Label: "Nov 2", X: 1},
+		{ID: "day-3", Label: "Nov 3", X: 2},
+	},
+	Series: []chart.AreaChartSeries{
+		{ID: "input", Label: "Input", Values: []float64{30, 42, 38}},
+		{ID: "output", Label: "Output", Values: []float64{12, 18, 15}},
+	},
+}); err != nil {
+	return err
+}
+```
+
+Mount the chart inside the view. To publish a new snapshot, call `Replace`
+on the UI thread. Invalid updates preserve the previous data, inspection
+and series visibility. An empty snapshot clears the chart.
+
+```go
+chart.AreaChart(&state, chart.AreaChartOptions{
+	LineChartOptions: chart.LineChartOptions{
+		Label: "Daily usage", Unit: "kToken", Height: 250,
+		Curve: mygochart.CurveMonotone,
+	},
+	ModeFunc: mode.Get,
 })
 ```
 
-`mygochart` supplies curve constants. Area point, series,
-snapshot and state names are aliases of the [Line chart](line-chart.md) trend
-API. They share the detached snapshot contract, original-ID inspection, native
-legend, keyboard navigation and host callbacks. Each instance owns its state;
-using the same data does not mean sharing window-local selection or visibility.
+Area point, series, snapshot and state types are aliases of the corresponding
+[Line chart](line-chart.md) types. Both charts copy the supplied snapshot
+and share the same legend, keyboard navigation and host callbacks. Use
+`state.Inspect(pointID)` and `state.SetSeriesVisible(seriesID, visible)`
+with original IDs to change the presentation of this chart.
+
+Call `mode.Set(chart.AreaNormalized)` from an action to switch the mounted
+chart to percentages. `ModeFunc` and `GradientFunc` take precedence over
+`Mode` and `Gradient`. Bind shared settings such as `CurveFunc`,
+`RangeFunc`, `ThresholdsFunc`, `LoadingFunc`, `ErrorFunc`, `DisabledFunc`
+and `ReduceMotionFunc` inside `LineChartOptions`.
 
 ## Modes
 
 | Mode | Geometry | Reading |
 | --- | --- | --- |
-| `AreaOverlay` (default) | Each series fills to zero; transparent overlap | Original values |
-| `AreaStacked` | Native standard stacking; positives up and negatives down | Original parts and their signed sum |
+| `AreaOverlay` (default) | Each series fills to zero with transparent overlap | Original values |
+| `AreaStacked` | Positive values stack up and negative values stack down | Original parts and their signed sum |
 | `AreaNormalized` | Nonnegative visible parts scaled to 0..100% | Original values, share and original total |
 
 `Gradient` fills from a stronger color at the curve to a lighter color near the
@@ -68,11 +81,14 @@ Area auto axes follow the visible composition. This local presentation never
 changes the host's original snapshot. Series identity and colors survive
 reordering, while the supplied series order determines stack order.
 
-Plot inspection uses native focus/shortcuts and nearest-X lookup. A fresh pointer
+Plot inspection uses native focus and nearest-X lookup. Left and Right move
+between points. Home and End reach the first and last points. A fresh pointer
 press takes inspection back from the keyboard. Holding the pointer still or
 moving the plot under it leaves keyboard inspection in place. Escape clears an
 active inspection and is available to the host when there is no selected point.
-Click and Enter activate the original point. Space leaves it as a readout.
+When input changes the inspection, `OnInspect` receives the selected ID or
+an empty string if the selection cleared. Click and Enter call `OnActivate`
+with the original point ID. Space leaves the point as a readout.
 Keyboard focus shows the navigation hint. The shared readout wraps rows on
 narrow plots and scrolls vertically when needed. The plot’s accessible value
 includes the full readings and, in stacked modes, the total.
@@ -80,14 +96,12 @@ includes the full readings and, in stacked modes, the total.
 ## Missing, zero and signed data
 
 - `math.NaN()` means missing. Overlays break that individual area. If any visible
-  component is missing, all layers of a stack break at that position: its sum
+  component is missing, all layers of a stack break at that position. Its sum
   and shares are unknown, even if some individual values are known.
 - Hiding that missing component removes it from the visible composition; known
   remaining components may then form a complete stack.
-- A complete all-zero column remains zero. Its share is undefined and shown as
-  `—`, rather than fabricating a 100% allocation.
-- With every series hidden, no visible total is known; the total reads missing,
-  not a measured zero.
+- A complete all-zero column totals zero. Its shares are undefined and read `—`.
+- With every series hidden, the total reads as missing.
 - Normalized mode requires nonnegative visible values. At each complete point,
   the original total must fit within MaxFloat64/8. Invalid composition shows
   a local message while retaining legend controls, so the user can hide an
@@ -123,23 +137,21 @@ Settled painting retains only the current native fill and boundary paths per
 series. State rebinding and changes to data, domain, mode, visibility, plot
 rectangle, device scale or curve invalidate the paths. Motion rebuilds them
 through its final frame. Colors, gradient and inspection emphasis remain live.
-This avoids repeated geometry construction,
-not native path flattening or drawing.
-The component shares Line's finite
-paint-only transitions and reduced-motion handling. Loading/failed refresh
-preserve accepted observations. The host owns data collection and publication;
-Area charts have no sampling timer.
+The painter still flattens and draws the cached paths.
+Line and Area share finite paint-only transitions and reduced-motion handling.
+Loading and error messages leave accepted observations visible. To block
+input during a refresh, also bind `DisabledFunc` to the busy signal.
+The host supplies new data. Area charts have no sampling timer.
 
-MyGo v0.10.0 has no native chart export, zoom or label collision solver in this
-API. The shared trend axis samples bottom X ticks using measured label widths
-and the available plot width.
+`AreaChart` exposes no export or zoom controls. The shared trend axis samples
+bottom X ticks using measured label widths and the available plot width.
 
 ## Complete application
 
-This application retains one chart per window. The button publishes a new
-snapshot from a UI action. Closing the window releases its state; the chart
-starts no host workers or subscriptions. This complete example is compiled as
-an external module by both verification tracks.
+This application retains one chart per window. **Update snapshot** adds five
+to both Input values and publishes the snapshot on the UI thread. Hide Output
+in the legend to inspect the updated Input series on its own. The chart
+starts no host workers or subscriptions.
 
 ```go
 package main
@@ -148,7 +160,9 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/chart"
 )
 
@@ -158,7 +172,10 @@ func main() {
 		value := 10.0
 		publish := func() {
 			err := state.Replace(chart.AreaChartSnapshot{
-				Points: []chart.AreaChartPoint{{ID: "today", Label: "Today", X: 0}, {ID: "tomorrow", Label: "Tomorrow", X: 1}},
+				Points: []chart.AreaChartPoint{
+					{ID: "today", Label: "Today", X: 0},
+					{ID: "tomorrow", Label: "Tomorrow", X: 1},
+				},
 				Series: []chart.AreaChartSeries{
 					{ID: "input", Label: "Input", Values: []float64{value, value + 5}},
 					{ID: "output", Label: "Output", Values: []float64{5, 8}},
@@ -169,17 +186,21 @@ func main() {
 			}
 		}
 		publish()
+		view := func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+				button.Button("Update snapshot", button.Options{}).OnClick(func() {
+					value += 5
+					publish()
+				})
+				chart.AreaChart(&state, chart.AreaChartOptions{
+					LineChartOptions: chart.LineChartOptions{Label: "Daily usage", Height: 280},
+					Mode:             chart.AreaStacked,
+				})
+			})
+		}
 		mygo.NewWindow(mygo.WindowOptions{
 			Title: "Area chart", Width: 720, Height: 480,
-			Content: ui.View(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
-					ui.Button(c, "Update snapshot").OnClick(func() { value += 5; publish() })
-					chart.AreaChart(c.Key("usage"), &state, chart.AreaChartOptions{
-						LineChartOptions: chart.LineChartOptions{Label: "Daily usage", Height: 280},
-						Mode:             chart.AreaStacked,
-					})
-				})
-			}),
+			Content: ui.View(view),
 		})
 	})
 	if err := mygo.App.Run(); err != nil {
@@ -188,6 +209,6 @@ func main() {
 }
 ```
 
-`AreaChart-05` is 100% Stacked Area Chart. This display name does not rename the `Normalized` API.
+The gallery’s **100% Stacked Area Chart** uses `chart.AreaNormalized`.
 
 [Implementation](../../ui/chart/area.go)

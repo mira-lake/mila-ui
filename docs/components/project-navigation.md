@@ -11,10 +11,9 @@ handles archive receipts and row actions. Its [visible conversation list](../../
 applies the five-row limit to the remaining conversations. Applications can
 supply observations from a shared host-owned source.
 
-Conversation nodes use the same provider marks as `ModelSelector-01`.
-Codex uses `brands.OpenAI()`, Gemini uses `brands.Gemini()` and Claude uses
-`brands.Claude()`. The caller supplies the icon from the conversation's
-provider identity.
+Supply each conversation's provider mark through `SidebarNode.Icon` or
+`WorkspaceSession.ProviderIcon`. The host maps the provider identity to
+the same icon it uses in the model selector.
 
 Enable `HideDisclosure` to omit the chevron. The projected project icon
 switches between `icons.Folder()` and `icons.FolderOpen()` using the same
@@ -45,8 +44,10 @@ empty slot at rest. Action tooltips use short verbs and accessible action
 names include the object title. Solid gray still means a connected, resident idle conversation;
 unknown remains a distinct dashed mark. The shared status component keeps its
 complete vocabulary for other consumers.
-Use `c.Key` before the row action. The project action uses `OnClick`; the
-conversation action uses only `UndoButtonOptions.OnCommit`.
+Mount the action in the row's `Trailing` callback. Use `OnClick` on the
+project action and only `UndoButtonOptions.OnCommit` on the conversation
+action. Pass a function reading `state.Phase() != button.UndoIdle` to
+`StyleRowAction` so the action stays visible through the undo and feedback phases.
 
 See [Sidebar-09](sidebar.md#connected-sidebar-with-leading-icons).
 It shows the same compact `Sidebar` and folder icon
@@ -73,19 +74,22 @@ remains available to the row tooltip, accessibility and object actions.
 
 A click starts the existing `UndoButton`'s 2.5-second reservoir window. The icon
 changes to Undo and its full face fills upward; another click or focused Escape
-cancels. Waiting remains visible after hover ends. Closing the project, leaving
-the page or disabling the list cancels a pending action. The context menu carries
-other actions, so there is no duplicate immediate archive entry.
+cancels. Waiting remains visible after hover ends. Closing the project,
+leaving the viewport, hiding the window, disabling the list or changing
+the duration cancels a pending undo window. The context menu contains
+other actions and omits immediate archive.
 
 Keep one `button.UndoButtonState` per original ID and window. `OnCommit(ticket)`
-sends the archive request only after the undo window. The copied usage passes a
-completion callback to the host helper `requestArchive(originalID, ticket, complete)`. Deliver
-the actual result on the UI thread; it calls `state.Complete(ticket, err)` and
-ignores stale receipts. Call `state.Close()` when retiring the action's state.
+sends the archive request only after the undo window. Pass a completion
+callback to the host helper `requestArchive(originalID, ticket, complete)`.
+Deliver the result on the UI thread and call `state.Complete(ticket, err)`.
+A false return means the receipt is stale or duplicated.
+Call `state.Close()` when retiring the action's state.
 Record an accepted success by original ID immediately.
-The mounted row becomes inert and shows its check for 600ms. Remove it when
-`Settled()` is true or when the button unmounts during feedback. Admit its
-fifth-row replacement in that same tree build. In the Gallery host, a short
+The mounted row becomes inert and shows its check for 600ms. Observe
+`state.Settled` with `ui.Watch` to remove the row when feedback finishes.
+Also handle unmount during feedback so an accepted archive stays removed.
+Publish the removal and fifth-row replacement together. In the Gallery host, a short
 `ArchiveReflowUntil` window selects native position transitions for 200ms, with
 100ms exit fading. The outgoing face retains its text layout and is inert;
 surviving rows move once, and the More control and following project stay put
@@ -96,12 +100,13 @@ motion removes the row immediately after feedback. Failure keeps its row and
 allows retry; elapsed time alone never represents success.
 
 The gallery records successful receipts in `Archived` and applies removals
-before building the next tree, outside row traversal.
+outside row traversal. Use a signal read by `sidebar.SidebarFunc` to publish
+the resulting list.
 The reset control restores the example. On an accepted success for the currently
 open conversation, clear the selected ID and invoke the host's `requestHome()`.
 Pending, canceled, failed and stale results do not navigate. Archiving another
 conversation also leaves the current destination alone; check the current ID at
-receipt time rather than capturing it at submission. The standalone gallery
+receipt time. The standalone gallery
 simulates this home intent without navigating away from the component page.
 Unread acknowledgement, execution and authoritative data remain with the caller.
 See the [shared undo button contract](button.md#timed-undo-and-reservoir-fill).
@@ -116,7 +121,7 @@ primary status dots keep their existing meanings; idle with unread uses the
 shared green status dot. Opening a conversation invokes `confirmOriginalRead(id)`,
 including reopening the already-current conversation. The standalone gallery
 simulates an immediate accepted read and clears green; running/waiting keep their
-primary tones, and the legacy explicit unread tone returns to idle. The read hook
+primary tones, and the explicit unread tone returns to idle. The read hook
 is separate from `OnSelect`, which deduplicates navigation.
 
 A real host confirms that the latest reply is available and actually visible,
@@ -124,11 +129,11 @@ then updates the original observation after accepting its read receipt. Merely
 assigning SelectedID, hovering, folding, opening More/Less or undoing an archive
 does not call this hook. An unavailable or rejected read keeps unread.
 
-The composition derives each node's generic `IconColor` from
-`status.SessionUnreadColor(c.Theme())` on every build, so theme changes keep the
-same state and shared SVGs remain read-only. Transparent `IconColor` restores
-the ordinary row color. This adapts the independent provider mark and status
-presentation to the existing compact icon slot.
+Capture `tokens := theme.TokensOf()` at mount. In the `sidebar.SidebarFunc`
+source, read the unread observation and set `SidebarNode.IconColor` to
+`status.SessionUnreadColorForTokens(*tokens.Get())` for unread conversations.
+Leave `IconColor` at its zero value for ordinary row ink. This follows theme
+changes and keeps shared SVGs read-only.
 
 
 ## Five conversations and Show more
@@ -149,13 +154,13 @@ remaining original list; at five or fewer the extra control disappears.
 
 `AnimateChanges` uses finite native collapse transitions and natural sibling reflow for the
 project and More/Less changes, including reversal while moving. Exiting rows
-are inert, so a hidden pending undo cancels rather than submitting later.
+are inert, so hiding a pending undo cancels it.
 Reduced motion shows the new list immediately. This is a local disclosure;
 loading, ordering, filtering and paging external data remain caller-owned.
 
 The composition retains `Scroll` with its caller-owned model and supplies it to
-the existing native scroller. Updating unread or primary observations changes
-only presentation; it does not reorder the source list or reset its viewport.
+the native scroller. Create it once with `ui.NewScrollState()`. Updating
+unread or primary observations preserves the list order and viewport.
 Returning to a mounted list uses that same scroll state. Removal still performs
 normal native reflow and clamps only when the remaining content is shorter.
 
@@ -205,30 +210,93 @@ do not flash heavy overlays.
 
 ## Worktree and session tree
 
+Use `sidebar.WorkspaceTree` for fixed inputs. For live projects and selection,
+mount `sidebar.WorkspaceTreeFunc` once and read their signals in its source.
+Create the model with `NewModel(projects)`. Publish replacements with
+`Projects.Set(next)` or call `Projects.Notify()` after editing the retained
+slice in place. Keep the same `SourceID` for updates to one workspace.
+Change it when switching to an independent workspace that may reuse row IDs.
+
 ```go
 package workspace
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/sidebar"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 
 type Model struct {
-    Projects []sidebar.WorkspaceProject
-    Selected string
+	Projects *ui.Signal[[]sidebar.WorkspaceProject]
+	Selected *ui.Signal[string]
 }
 
-func (m *Model) View(c *ui.Context) {
-    sidebar.WorkspaceTree(c, m.Projects, sidebar.WorkspaceTreeOptions{
-        Label: "Projects", ShowWorktrees: true, SelectedID: m.Selected,
-        OnSelectSession: func(_, _, id string) { m.Selected = id },
-    })
+func NewModel(projects []sidebar.WorkspaceProject) *Model {
+	return &Model{
+		Projects: ui.NewSignalFunc(projects, nil),
+		Selected: ui.NewSignal(""),
+	}
+}
+
+func (m *Model) View() {
+	sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		return m.Projects.Get(), sidebar.WorkspaceTreeOptions{
+			Label:           "Projects",
+			ShowWorktrees:   true,
+			SelectedID:      m.Selected.Get(),
+			OnSelectSession: func(_, _, id string) { m.Selected.Set(id) },
+		}
+	}).Style(s.Height(360))
 }
 ```
 
-Project and worktree disclosures write through `Open` when supplied, otherwise into the retained slice element’s `Expanded` field; set `WorkspaceTreeOptions.OnProjectToggle` and `WorkspaceTreeOptions.OnWorktreeToggle` to observe user-initiated pointer and keyboard expand/collapse changes for immediate persistence. Internal row keys use `p:`, `w:` and `s:` prefixes. Keep raw worktree and session IDs unique across the tree because `SelectedID` and `RevealID` match those IDs directly. Set `RevealID` and advance a nonzero `RevealSeq` when the row is present to expand collapsed ancestors and request one scroll; enable `WorkspaceTreeOptions.RevealHighlight: true` to pair each reveal with a one-shot 520 ms soft reveal sweep across the targeted worktree or session row (paint-only, suppressed under reduced motion, disabled state, inactive/hidden windows, or missing/filtered targets). Store persistent sort, filter, visibility, display, and section collapse settings in pure-value `sidebar.WorkspacePrefs` (whose zero value selects all statuses/runtimes/projects, default display toggles on, recent sort, and expanded section, marshaling to `"{}"`), pass `Prefs` and `OnPrefsChange` on `WorkspaceSectionBarOptions` (and `WorkspaceEmptyFilterOptions`), and keep only ephemeral search/menu/override state in `sidebar.WorkspaceFilterState`. Enable `WorkspaceDisplayControls.RevealHighlight` inside `WorkspaceSectionBarOptions.DisplayControls` to expose the localized top-level View Options switch (`Link reveal highlight` / `联动扫光提示`) backed by `WorkspacePrefs.DisableReveal` and included in view reset detection without altering the Visibility submenu count. Set `WorkspaceSectionBarOptions.Collapsible: true` to make the entire section header row clickable (mutating `WorkspacePrefs.SectionCollapsed` and firing `OnPrefsChange`) with a hover-revealed trailing chevron and collapsed item count (`CollapsedCount`), and optionally set `OnManage` / `ManageLabel` for a hover-revealed management action button alongside quiet `Text.Faint` resting toolbar icons. Both `AttentionCount` and `CollapsedCount` are `*int` where omitting the field or passing `nil` derives automatically and negative values hide the count: for `AttentionCount`, `new(int)` explicitly overrides to `0` and omits the numeric suffix (only `n > 0` appends a count suffix); for `CollapsedCount`, `new(int)` renders an explicit `0` while `&n` (`n > 0`) renders that count.
+Project and worktree disclosures write through `Open` when supplied or update
+`Expanded` on the retained slice element. Use `WorkspaceTreeOptions.OnProjectToggle`
+and `OnWorktreeToggle` to persist pointer and keyboard changes immediately.
 
-Key each sibling overlay in a row callback by kind and object ID. In tail callbacks the host builds and styles its actions with `sidebar.RowAction` or `sidebar.StyleRowAction`. Return true from `OnSessionTail` while its action should occupy the status slot. Flattening keeps the owning worktree pointer and ID for Git sessions. Direct project sessions receive nil and the empty worktree ID.
+The tree prefixes row keys with `p:`, `w:` and `s:`. Keep raw worktree and
+session IDs unique across the tree because `SelectedID` and `RevealID` match
+them directly. Once the target row exists, set `RevealID` and advance a
+nonzero `RevealSeq` to expand collapsed ancestors and scroll once.
+`RevealHighlight: true` adds a 520 ms paint-only sweep to the target row.
+Reduced motion, disabled state, an inactive or hidden window, and missing or
+filtered targets suppress the sweep.
+
+Store sort, filter, visibility, display and collapse settings in
+`sidebar.WorkspacePrefs`. Its zero value includes all statuses, runtimes and
+projects, enables the default display options, sorts by recency and expands
+the section. It marshals to `{}`. Pass `Prefs` and `OnPrefsChange` on both
+`WorkspaceSectionBarOptions` and `WorkspaceEmptyFilterOptions`.
+
+Keep temporary search, menu and disclosure overrides in
+`sidebar.WorkspaceFilterState`. Call its `Track()` method in the tree source
+before `FilterProjects` to follow toolbar changes. After direct host edits
+to search or preference fields, call `Invalidate()` on the filter state.
+
+Enable `WorkspaceDisplayControls.RevealHighlight` in
+`WorkspaceSectionBarOptions.DisplayControls` to expose the localized
+**Link reveal highlight** switch in View Options. It updates
+`WorkspacePrefs.DisableReveal` and participates in view reset detection
+without changing the Visibility submenu count.
+
+Set `WorkspaceSectionBarOptions.Collapsible` to make the whole header toggle
+`WorkspacePrefs.SectionCollapsed` and fire `OnPrefsChange`. The expanded
+header reveals its chevron on hover. The collapsed header shows the chevron
+and item count. Set `OnManage` and `ManageLabel` for a management action on
+hover. Resting toolbar icons use `Text.Faint`.
+
+`AttentionCount` and `CollapsedCount` are optional `*int` values. A nil
+pointer computes the count automatically. A negative value hides the count.
+Only positive attention counts add a numeric suffix. For `CollapsedCount`,
+`new(int)` displays zero and `&n` displays the supplied positive count.
+
+Row and tail callbacks mount once per row. Bind changing overlay data by
+object ID and attach each menu or hover card to the supplied row element.
+Build tail actions with `sidebar.RowAction` or `sidebar.StyleRowAction`.
+`OnSessionTail` returns the initial active flag. Supply `SessionTailActive`
+to read live action state and keep the status slot clear while the action is
+busy. Flattened Git sessions retain their owning worktree pointer and ID.
+Direct project sessions receive nil and the empty worktree ID.
 
 `ProjectNavigation-04` (`project-navigation-workbench`, `-page 796`) composes
 `sidebar.WorkspaceTree` to demonstrate the full project, worktree, and
@@ -245,15 +313,15 @@ persistent session hierarchy with live dynamic creation and removal motion:
   `WorkspaceTreeOptions.HideWorktreeNodes` is false, a fixed-width muted host
   short-name slot renders immediately before the branch name (ellipsizing longer
   strings and collapsing to zero width when no worktree under a project sets
-  `Node`). Non-Git projects mount sessions directly at two levels. Like
-  `Sidebar`, set `.Height(...)` on the returned `WorkspaceTree` or `.Grow(1)` it
-  within a height-bounded parent so its inner scroll pane remains bounded. When
+  `Node`). Non-Git projects mount sessions directly at two levels. Give
+  the tree a fixed height with `.Style(s.Height(360))` or use `.Style(s.Grow(1))`
+  within a height-bounded parent to bound the inner scroll pane. When
   the visible row count exceeds `48`, `WorkspaceTree` automatically switches to
   viewport-windowed rendering (6-row overscan) inside the shared scroll pane
   while preserving `RoleTreeItem` semantics, reveal scrolls, and `1..9` jump
   bindings.
 - **Single-click fold, double-click rollback, collapsed selection cue and tail workspace entry**: clicking any
-  non-empty worktree row folds or expands it just like a project header while
+  non-empty worktree row folds or expands it while
   updating trailing conservation badges (`[active shells] -> [purple workers] ->
   [right-anchored running sessions]`). When `ShowWorktrees` is enabled and a
   collapsed worktree contains the currently selected non-exiting session
@@ -285,12 +353,12 @@ persistent session hierarchy with live dynamic creation and removal motion:
   saturation between `0%` monochrome and `100%` vivid without altering semantic
   status dots.
 - **Symmetric dual spotlight shortcuts (`WorkspaceJumpOptions` & `WorkspaceWorktreePeekOptions`)**:
-  - **Session `1–9` jump spotlight (`Jump`, default `Alt`)**: pressing
+  - **Session `1–9` jump spotlight (`Jump.Enabled`, default modifier `Alt`)**: pressing
     window-scoped `Modifier+1..9` jumps immediately; holding `Modifier` for `180ms` reveals
     right-edge `shortcut.Kbd` `1–9` keycaps on visible sessions while dimming
     and desaturating competing pill badges to quiet monochrome gray with zero
     layout shift.
-  - **Worktree summary perspective (`WorktreePeek`, default `Alt+Shift`, requires `ShowWorktrees: true`)**:
+  - **Worktree summary perspective (`WorktreePeek.Enabled`, default modifier `Alt+Shift`, requires `ShowWorktrees: true`)**:
     holding `Modifier` for `180ms` highlights every worktree row with its folded
     `[>_ N][• N][● N]` summary while dimming and desaturating child sessions
     into a quiet backdrop without collapsing the tree or adding project-level
@@ -363,7 +431,7 @@ preview and status-dot legend to organize every orthogonal navigation setting:
 - **Inline badges & pill tint**: `HideWorkerBadges`, `RuntimeTagMode`, and
   `BadgeTint` follows the appearance default. Use `theme.TintPercent(0)` for monochrome.
 - **Semantic status dots (independent of pill tint)**:
-  `StatusDotSemantics` (`SessionDotFull` vs `SessionDotFocused`) and
+  `StatusDotSemantics` (`SessionDotFull` or `SessionDotFocused`) and
   `StatusDotSaturation` (`SessionDotStandard`, `SessionDotSoft`,
   `SessionDotMonochrome`).
 - **Slow hover cards**: enable toggle, warm-handoff pacing, and drag-reorderable
@@ -373,7 +441,13 @@ preview and status-dot legend to organize every orthogonal navigation setting:
 
 ## Worktree and Git action menu
 
-Keep a map of worktree IDs to `*menu.ActionMenuState` per window. The example’s host helper `model.worktreeMenuState(wt.ID)` allocates a missing entry and returns the retained pointer directly.
+Keep a map of worktree IDs to `*menu.ActionMenuState` per window. The example’s
+host helper `model.worktreeMenuState(wt.ID)` allocates a missing entry and
+returns the retained pointer directly. For changing branch details or
+capabilities, use `sidebar.WorktreeActionMenuFunc` with a source that reads
+the current options. Pass the row element as the context target. Call
+`state.Close()` before retiring a menu to dismiss it and clear pending
+confirmations.
 
 `WorktreeMenu-01` (`menu-worktree`, `-page 797`) showcases
 `sidebar.WorktreeActionMenu`, building on `menu.ActionMenu` with the same
@@ -392,7 +466,7 @@ and `600ms` continuous hold-to-confirm danger fill as `SessionMenu-01`:
   - **Section 1 (Sync & delivery)**: conditional `git commit` when dirty,
     merge into base (`git merge`, omitted on primary checkouts), sync with base
     (`SyncCommand`, default `git rebase`), upstream-aware `Publish branch`
-    (`git push -u`) vs `Push branch` (`git push`), Pull Request (guarded until
+    (`git push -u`) or `Push branch` (`git push`), Pull Request (guarded until
     upstream is published), and an AI wrap-up/conflict action that requires `OnAction`. Dirty files disable merge and sync. Without a remote, publish, push and pull request actions are omitted.
   - **Section 2 (Standalone lifecycle)**: `Rename branch` (`git branch -m`) and
     `Hold to remove worktree` (`git worktree remove`, `600ms` hold), both

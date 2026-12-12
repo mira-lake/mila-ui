@@ -6,13 +6,14 @@ used by the checklist and AI Todo popup. This is a process stepper; MyGo's numer
 changes a number and is a different control. Existing `StatusIndicator-01` and
 `TaskChecklist-01` retain their public APIs and original gallery destinations.
 
-Example imports for this page:
+The examples use these imports. Initialize the plan in a function that returns
+an error, then keep the same plan for the lifetime of the task group.
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/checklist"
-    "github.com/mira-lake/mila-ui/ui/status"
-    "github.com/mira-lake/mila-ui/ui/stepper"
+	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/stepper"
 )
 ```
 
@@ -22,22 +23,24 @@ import (
 // Initialize once with the original task-group/window owner.
 var plan stepper.State
 if err := plan.Replace([]stepper.StepItem{
-    {ID: "login", Title: "Login", State: status.StatusDone},
-    {ID: "verify", Title: "Verification", State: status.StatusRunning,
-        Detail: "Verify the original request."},
-    {ID: "finish", Title: "Finish", Caption: "Optional", State: status.StatusPending},
+	{ID: "login", Title: "Login", State: status.StatusDone},
+	{ID: "verify", Title: "Verification", State: status.StatusRunning,
+		Detail: "Verify the original request."},
+	{ID: "finish", Title: "Finish", Caption: "Optional", State: status.StatusPending},
 }, "verify"); err != nil {
-    return err
+	return err
 }
 ```
 
 ```go
-// Inside that owner's view; never reinitialize the plan in each build.
-c.Key(taskGroupWindowKey)
-stepper.Stepper(c, plan.Items, stepper.Options{
-    Label: "Account setup", CurrentID: plan.CurrentID,
+stepper.Stepper(plan.StepItems, stepper.Options{
+	Label: "Account setup", CurrentIDFunc: plan.Current,
 })
 ```
+
+Pass the method values `plan.StepItems` and `plan.Current` into the view.
+They track the plan revision so updates refresh the mounted steps and current
+highlight. For a fixed snapshot, use `plan.Items` and `CurrentID: plan.CurrentID`.
 
 Each `StepItem` has a nonempty unique `ID`, caller-localized `Title`, optional
 `Detail` and `Caption`, explicit `status.State`, optional `Icon` and a `Disabled`
@@ -59,18 +62,26 @@ contract. The helper is not a transport, executor or authoritative Todo service.
 | --- | --- |
 | `Replace(items, currentID) error` | Validate unique/nonempty IDs and current membership; adopt a copied complete snapshot only on success |
 | `Update(id, state, detail) bool` | Replace one original item's state and detail; empty detail explicitly clears it; false means the ID was absent |
-| `SetCurrent(id) bool` | Mark an existing ID, or clear for `""`; false preserves the current ID when the target is absent |
+| `SetCurrent(id) bool` | Mark an existing ID or clear for `""`. A missing ID leaves the current ID unchanged |
+| `Notify()` | Publish direct edits to `Items` or `CurrentID`. The three methods above publish automatically |
+| `Version() uint64` | Read the tracked revision |
 
 ```go
 // Adopt an actual result on the original window's UI thread.
 window.Update(func() {
-    // The host checks the original group/request/version before this point.
-    if !plan.Update("verify", status.StatusFailed, "The original verification failed.") {
-        return // The original item is no longer in this view's snapshot.
-    }
-    plan.SetCurrent("verify") // Highlight only; no execution or auto-completion.
+	if !requestStillCurrent() {
+		return
+	}
+	if !plan.Update("verify", status.StatusFailed, "The original verification failed.") {
+		return // The original item is no longer in this view's snapshot.
+	}
+	plan.SetCurrent("verify") // Highlight only; no execution or auto-completion.
 })
 ```
+
+Here `window` is the original `*mygo.Window`. The host supplies
+`requestStillCurrent func() bool` to check the group, request and revision
+when the queued callback actually runs.
 
 `Replace` copies the slice once, so later edits of the producer's slice cannot
 silently change the adopted plan. It preserves labels, states and order; invalid
@@ -99,12 +110,11 @@ be reported current. Progress, inspection and capability remain distinct facts.
 - `StepperDots` uses small static dots with explicit text states; running work
   uses the same 16-DIP arc-glow spinner as the other forms.
 
-The appearance follows `TodoList-01`: 16-DIP monochrome markers inside stable
-28-DIP step slots, stronger active text, muted waiting/completed titles, and
-outgoing connectors at .72 (done), .32 (running) and .10 (other) text opacity.
-Failure retains a danger cross/text. Step titles remain readable milestones;
-checklist task titles additionally strike through completed work. A current ID
-only highlights viewing context and does not change a marker's supplied phase.
+Each 28-DIP step slot holds a 16-DIP task marker. Running and current steps
+use stronger text. Failed steps use danger colors. Outgoing connectors use
+`Status.Success.Border` for completed steps, `Status.Info.Border` for running
+steps and `Border.Hairline` otherwise. Checklist titles also strike through
+completed work. The current ID highlights a step without changing its state.
 
 The fallback border in [`status.TaskMarker`](../../ui/status/marker.go) draws
 the 16-DIP waiting and unknown outlines for numbered and icon steps, task
@@ -115,8 +125,8 @@ icon fit when adjusting the stroke.
 
 `status.TaskMarker` also composes the completion check and the running arc.
 `ui/spinner` owns paint scheduling and the glow resource. System or instance
-reduced motion slows the orbit to six seconds and skips the 180 ms completion
-reveal. Hidden or inactive windows stop the orbit. The standalone
+reduced motion replaces the running arc with a static glyph and skips the
+180 ms completion reveal. Hidden or inactive windows stop the orbit. The standalone
 [`StatusIndicator`](status-indicator.md) uses its own 24-DIP slot and semantic
 colors. It uses the shared arc-glow spinner while running and shows a static
 glyph under reduced motion.
@@ -128,22 +138,23 @@ width capped at 240 DIP (contributing 100 DIP to the strip minimum). With `Label
 `StepperDots`, the group minimum is 180 DIP times the step count. Horizontal
 sequences use native scrolling when the content exceeds the host. Use Shift+wheel
 or horizontal touch input over the strip.
-Vertical detail text wraps to the actual available width. This is not a virtual
-history list or a promise for unbounded worker plans; Use the existing `checklist.TaskChecklist` for its original task/worker/history contract.
+Vertical detail text wraps to the available width. Keep the plan finite. Use
+`checklist.TaskChecklist` for task, worker and history views.
 
 ## Viewing is separate from completion
 
 ```go
-stepper.Stepper(c, plan.Items, stepper.Options{
-    CurrentID: plan.CurrentID,
-    OnSelect: func(id string) { inspectOriginalStep(id) },
+stepper.Stepper(plan.StepItems, stepper.Options{
+	CurrentIDFunc: plan.Current,
+	OnSelect:      func(id string) { inspectOriginalStep(id) },
 })
 ```
 
-Without `OnSelect`, there are no step buttons or Tab stops. With it, enabled
-native buttons take Tab/Shift+Tab and activate with Enter/Space; disabled items
-are skipped. Selection invokes the original ID once and does not change state
-or current ID. The host may inspect a task, open a separate detail view or adopt
+The host supplies `inspectOriginalStep func(string)`. Without `OnSelect`,
+the stepper has no step buttons or Tab stops. With it, Tab and Shift+Tab
+visit enabled buttons. Enter or Space activates the focused button.
+Selection reports the original ID once and leaves state and current ID
+unchanged. The host may inspect a task, open a separate detail view or adopt
 its own navigation policy. The library builds no hidden execution command or
 form-completion engine. Whole-component `Disabled` blocks those user actions.
 
@@ -157,19 +168,25 @@ are hidden from accessibility.
 checklist's item fields and routes View actions to the original ID:
 
 ```go
-items := make([]checklist.TaskChecklistItem, len(plan.Items))
-for i, step := range plan.Items {
-    items[i] = checklist.TaskChecklistItem{
-        ID: step.ID, Title: step.Title, Detail: step.Detail,
-        State: step.State, ActionLabel: "View",
-    }
-}
-checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
-    Title: "Implementation plan", Items: items, ShowSummary: true,
-    OnAction: inspectOriginalTask,
+checklist.TaskChecklist(checklist.TaskChecklistOptions{
+	Title: "Implementation plan", ShowSummary: true,
+	ItemsFunc: func() []checklist.TaskChecklistItem {
+		steps := plan.StepItems()
+		items := make([]checklist.TaskChecklistItem, len(steps))
+		for i, step := range steps {
+			items[i] = checklist.TaskChecklistItem{
+				ID: step.ID, Title: step.Title, Detail: step.Detail,
+				State: step.State, ActionLabel: "View",
+			}
+		}
+		return items
+	},
+	OnAction: inspectOriginalTask,
 })
 ```
 
+`ItemsFunc` reads the current snapshot each time the plan changes.
+The host callback `inspectOriginalTask func(string)` receives the chosen ID.
 Only explicit Done values contribute to that current-list summary. The demo's
 update buttons simulate local host adoption: completion plus advance, failure,
 retry and complete snapshot reload. They do not connect a real Todo service or

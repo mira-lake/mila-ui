@@ -9,16 +9,16 @@ percentage. `TodoList-01` and the running phase of `StatusIndicator-01` consume 
 package example
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/spinner"
+	s "github.com/egoist/mygo/style"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 )
 
-func Loading(c *ui.Context) {
-    spinner.Spinner(c, spinner.Options{
-        Size: spinner.Small,
-        Color: c.Theme().Text,
-        Label: "Saving changes",
-    })
+func Loading() {
+	spinner.Spinner(spinner.Options{
+		Size:  spinner.Small,
+		Color: s.Palette.Text,
+		Label: "Saving changes",
+	})
 }
 ```
 
@@ -28,11 +28,13 @@ shrink. Keep the preset geometry for the intended stroke/glow proportions.
 XSmall uses a slightly stronger core for clarity at 12 DIP.
 
 Color defaults to the theme's muted text. Pass the surrounding text color
-explicitly, as above, to match a task or action label. `HideTrack` omits the
-faint full-circle track. `Label` defaults to localized Loading; the progress role
-has an indeterminate range (0, 1, -1). When adjacent text already exposes the
-same status, call `.AccessHidden(true)` on the returned element. There is no
-keyboard focus stop or interaction.
+explicitly, as above, to match a task or action label. The painter resolves
+`s.Palette.Text` against its current theme. For live settings, bind
+`ColorFunc`, `LabelFunc`, `HideTrackFunc` or `ReduceMotionFunc` to signal
+getters. `HideTrack` omits the faint full-circle track. `Label` defaults to
+localized Loading. The progress role has an indeterminate range (0, 1, -1).
+When adjacent text already exposes the same status, call `.AccessHidden(true)`
+on the returned element. There is no keyboard focus stop or interaction.
 
 Regular motion is one orbit per 1.2 seconds, paced by the window's
 `motion.Policy` (`motion.CadenceAmbient`: display refresh rate on GPU or
@@ -41,8 +43,10 @@ Regular motion is one orbit per 1.2 seconds, paced by the window's
 still respects lower effective `Policy.MaxFPS` caps). Hidden/offscreen
 indicators stop scheduling frames. Inactive windows and spinners under disabled
 ancestors show a still arc, including when the disabled state takes effect at
-paint time. Reactivation resumes from the shared frame clock. No timer,
-goroutine, retained bitmap or background view rebuild is created by the component.
+paint time. Reactivation resumes from the shared frame clock. The spinner
+uses a frame request or a cancellable `After` callback for repainting. It
+cancels pending callbacks on unmount and needs no worker, retained bitmap
+or view rebuild.
 
 The Gallery shows all sizes, a text-row composition, track removal and reduced
 motion. The current example code follows its settings. The AI Todo popup uses

@@ -1,6 +1,6 @@
 # Diff Viewer
 
-`diffviewer.DiffViewer` adds the shared code palettes and compact frame to MyGo v0.10.0
+`diffviewer.DiffViewer` adds the shared code palettes and compact frame to MyGo
 `editor.DiffView`. The native engine owns split/unified alignment, intraline
 highlighting, context expansion, scrolling, selection, find, go-to-line, new-side
 editing and undo. The public API is the `diffviewer` package.
@@ -9,35 +9,42 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/egoist/mygo/ui/editor"
-    "github.com/mira-lake/mila-ui/ui/codeblock"
-    "github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/diffviewer"
 )
 ```
 
 ```go
-// Model initialization, outside View:
+// Initialize once for this document and window.
 comparison := editor.DiffState{
-    Old: editor.NewBuffer(oldSource),
-    New: editor.NewBuffer(newSource),
-    KeepScrollbars: true,
+	Old:            editor.NewBuffer(oldSource),
+	New:            editor.NewBuffer(newSource),
+	KeepScrollbars: true,
 }
 comparison.Old.SetLanguage(editor.LanguageNamed("go"))
 comparison.New.SetLanguage(editor.LanguageNamed("go"))
 
-// In View, at a stable identity:
-diffviewer.DiffViewer(c.Key("comparison"), &comparison, diffviewer.Options{
-    Title: "config.go", OldTitle: "base", NewTitle: "working",
-    Height: 340, Controls: true, CopyNew: true,
-    Style: codeblock.CodeStyleMila, ColorMode: codeblock.CodeColorAuto,
+diffviewer.DiffViewer(&comparison, diffviewer.Options{
+	Title: "config.go", OldTitle: "base", NewTitle: "working",
+	Height: 340, Controls: true, CopyNew: true,
+	Style: codeblock.CodeStyleMila, ColorMode: codeblock.CodeColorAuto,
 })
 ```
 
-Retain the state and buffers per original document/window. Mounted detail pages,
-module stages and preview cards each need their own native view owner. Share a
-Buffer only between views of the same document. Do not reset text or call
-`SetPatch` on every render. The returned element is the native diff container,
-not an editor input to bind/focus.
+Keep one non-nil `editor.DiffState` per mounted comparison and window. Use
+`ui.DynamicOn` with the state pointer to switch comparisons. Only views of
+the same document should share a buffer. Load text or call `SetPatch`
+when the host receives a new snapshot. The returned element is the viewer
+frame. Use `comparison.Focus()` to focus the native diff.
+
+Edits through either buffer update the viewer directly. Replacing a buffer
+resets the viewport and line selection. For changes to buffer
+pointers, annotations or other native fields, bind `RevisionFunc` to a
+`uint64` signal and increment it after each change. `EditableFunc` binds
+editing permission. With `LayoutFunc`, the toolbar proposes a layout through
+`OnLayoutChange` and the host publishes the accepted value. Otherwise the
+toolbar sets `comparison.Layout` before notifying the host.
 
 The toolbar navigates changes, switches layout, wraps, shows line numbers,
 expands/collapses context, toggles native find/go-to-line and optionally copies
@@ -45,10 +52,9 @@ New. It reads the actual native panel state, including panels opened by keyboard
 shortcuts on either side. Enter activates the focused toolbar button inside
 native lists. Escape from a focused field or button in a default tool panel
 closes that panel and returns focus to its editor side.
-Default tool panels use an anchored native Overlay so
-context separators cannot cover their fields or intercept clicks. Hidden owners
-keep native find state without displaying a floating panel. Options and custom native part renderers stay available
-on the original state. Default part renderers are installed only when absent.
+Hidden owners keep native find state without displaying a floating panel.
+Configure custom native part renderers on the state before mounting. The
+viewer tracks panel visibility and delegates rendering to supplied callbacks.
 The comparison titles form a single caption; they do not pretend the draggable
 split is fixed at 50%.
 
@@ -86,8 +92,9 @@ saved baseline. File saves use the existing `FileDocument` (`ui/codeeditor`) con
 A shared [CodeEditor](code-editor.md) can use `comparison.New` as its Buffer;
 views retain independent caret/scroll state and share text/undo.
 
-Use `RenderHunkActions` for real host actions. Copy `a.Hunk`, original document
-identity and both buffer versions during the current build. Freeze those values
+Use `RenderHunkActions` with a `func(bar ui.Element, a *editor.DiffHunkActions)`
+callback for host actions. Copy `a.Hunk`, original document
+identity and both buffer versions when building the bar. Freeze those values
 in an action request; deliver receipts to the original owner and reject stale
 versions. Never retain native parts (`a`, find/go-to-line parts or elements), a
 Context, or a callback capturing them for delayed work. The gallery simulates
@@ -133,24 +140,28 @@ model; this lower-level component does not replace it.
 Light, Moon Dark, and OLED Pure Black appearances.
 
 ```go
-// Outside View: retain card disclosure state and optional inline DiffState per turn.
+// Retain one disclosure state per turn and window.
 var summaryState diffviewer.TurnChangesState
 files := []diffviewer.FileChange{
-    {
-        ID: "turn_changes.go", Path: "ui/diffviewer/turn_changes.go",
-        Kind:  diffviewer.FileAdded,
-        Stats: diffviewer.DiffStatsOptions{Added: 42, Deleted: 0, Status: diffviewer.StatsComplete},
-        Diff:  &comparison,
-    },
+	{
+		ID: "turn_changes.go", Path: "ui/diffviewer/turn_changes.go",
+		Kind:  diffviewer.FileAdded,
+		Stats: diffviewer.DiffStatsOptions{Added: 42, Deleted: 0, Status: diffviewer.StatsComplete},
+		Diff:  &comparison,
+	},
 }
 
-// In View:
-diffviewer.TurnChanges(c.Key("turn-summary"), &summaryState, files, diffviewer.TurnChangesOptions{
-    VisibleLimit: 5,
-    OnOpenDiff:   func(diffviewer.FileChange) {},
-    OnOpenFile:   func(diffviewer.FileChange) {},
+diffviewer.TurnChanges(&summaryState, files, diffviewer.TurnChangesOptions{
+	VisibleLimit: 5,
+	OnOpenDiff:   func(diffviewer.FileChange) {},
+	OnOpenFile:   func(diffviewer.FileChange) {},
 })
 ```
+
+Use `FilesFunc` for replacement snapshots and stable file IDs to preserve
+disclosure across reordering. Advance `RevisionFunc` after replacing a
+preview's buffers or changing its presentation. With `OnStateChange`, assign
+the accepted proposal to the shared state and call `summaryState.Refresh()`.
 
 - **Default collapsed state**: zero-value `TurnChangesState` starts collapsed as
   a single-line summary bar showing the file count and aggregated `+N −M`

@@ -10,8 +10,9 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/tag"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/tag"
 )
 ```
 
@@ -20,8 +21,8 @@ import (
   `ui.ButtonBase` close control.
 - **`tag.LinkTag`** wraps native `ui.Link`, keeping `RoleLink`, Enter
   activation, Space page scrolling, and `ui.Router` / host URL dispatch.
-- **`tag.CheckableTag`** wraps native `ui.CheckboxBase`, keeping `RoleCheckBox`,
-  Space and pointer toggling, and `Changed` / `OnChange` notifications.
+- **`tag.CheckableTag`** exposes `RoleCheckBox` and updates a boolean signal
+  on Space or pointer activation.
 - **`tag.AnimatedTags`** renders dual `Selected` and `Available` transfer zones
   with soft-focus entrance/exit transitions, continuous multi-line flex-wrap
   sibling reflow, rolling tabular counters and optional host-controlled clearing.
@@ -29,55 +30,55 @@ import (
 ## Basic, closable and Prevent Default tags
 
 ```go
-tag.Tag(c, "Tag 1", tag.Options{})
+tag.Tag("Tag 1", tag.Options{})
 
-// OnClose reports removal intent only; keeping the item in host state prevents
-// removal without special event cancellation flags.
-c.Key("prevent")
-tag.Tag(c, "Prevent Default", tag.Options{
-    OnClose: func() { state.Intercepted++ },
+intercepted := ui.NewSignal(0)
+tag.Tag("Prevent Default", tag.Options{
+	OnClose: func() { intercepted.Update(func(n int) int { return n + 1 }) },
 })
 
-c.Key("tag-2")
-tag.Tag(c, "Tag 2", tag.Options{
-    CloseIcon: icons.CircleX(),
-    OnClose:   func() { state.remove("tag-2") },
+visible := ui.NewSignal(true)
+ui.Show(visible, func() {
+	tag.Tag("Tag 2", tag.Options{
+		CloseIcon: icons.CircleX(),
+		OnClose:   func() { visible.Set(false) },
+	})
 })
 ```
 
-When `OnClose` is non-nil, `Tag` appends a 16-DIP keyboard-focusable close
+When `OnClose` is non-nil, `Tag` appends an 18-DIP keyboard-focusable close
 button (`Enter`, `Space`, `Delete` and `Backspace`) with a localized accessible
 label (`tagClose`, overrideable via `CloseLabel`) and custom `CloseIcon`
 (defaulting to `icons.X()`). Because `Tag` owns no hidden visibility state,
 `OnClose` is purely an intent: hosts remove the item from their slice or keep it
-mounted to intercept closing. Key dynamic tags with `c.Key(item.ID)`.
+mounted to intercept closing. For a changing collection, use `ui.For` with a stable item ID as its key.
 
 ## Semantic status, variants and paint-driven spin
 
 ```go
-tag.Tag(c, "success", tag.Options{
-    Tone: tag.TagSuccess, Icon: icons.CircleCheck(),
+tag.Tag("success", tag.Options{
+	Tone: tag.TagSuccess, Icon: icons.CircleCheck(),
 })
-tag.Tag(c, "processing", tag.Options{
-    Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true,
+tag.Tag("processing", tag.Options{
+	Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true,
 })
-tag.Tag(c, "error", tag.Options{
-    Tone: tag.TagDanger, Variant: tag.Solid, Icon: icons.CircleX(),
+tag.Tag("error", tag.Options{
+	Tone: tag.TagDanger, Variant: tag.Solid, Icon: icons.CircleX(),
 })
 ```
 
 `Tone` selects `TagNeutral`, `TagBrand`, `TagProcessing`, `TagSuccess`,
 `TagWarning` or `TagDanger`. `Variant` selects `Subtle` (tinted surface with
 hairline border), `Solid` (filled status surface with WCAG contrast ink) or
-`Outline` (transparent fill with semantic border). `Color` accepts an
-arbitrary `ui.Color` and automatically resolves readable foreground/solid ink
+`Outline` (transparent fill with semantic border). `Color` accepts a
+custom `style.Color` and automatically resolves readable foreground/solid ink
 across dark and light themes. `Borderless` removes borders on subtle and solid
 pills while keeping outline borders intact. `Pill` rounds corners to a full
 capsule (`theme.RadiusPill`), and `Dot` renders a 6×6 semantic status dot
 before the label when neither `Spin` nor `Icon` is set (`Spin` > `Icon` > `Dot`).
 
 Setting `Spin: true` rotates `Icon` in 24 discrete steps per 1.2s at paint time
-(`Painter.Now` + `Painter.After`). It triggers zero view rebuilds, leaves no
+with a cancellable `Context.After` timer. It triggers zero view rebuilds, leaves no
 layout frame pending, pauses automatically when hidden or offscreen, and stays
 static when `Disabled`, `tag.Options.ReduceMotion` or system `ReduceMotion` is
 active.
@@ -85,14 +86,13 @@ active.
 ## Link tags and checkable filter tags
 
 ```go
-c.Key("repo")
-tag.LinkTag(c, "Repository", repoURL, tag.LinkTagOptions{
-    Icon: icons.BookOpen(), External: true,
+tag.LinkTag("Repository", repoURL, tag.LinkTagOptions{
+	Icon: icons.BookOpen(), External: true,
 })
 
-c.Key("filter-mygo")
-tag.CheckableTag(c, &state.FilterMyGo, "MyGo", tag.Options{
-    Tone: tag.TagProcessing,
+filterMyGo := ui.NewSignal(false)
+tag.CheckableTag(filterMyGo, "MyGo", tag.Options{
+	Tone: tag.TagProcessing,
 })
 ```
 
@@ -101,7 +101,8 @@ native `ui.Link` node so focus, RTL geometry, accessible naming and disabled
 semantics remain unified. `CheckableTag` rests in a quiet neutral state when
 unchecked and adopts `Tone` or `Color` (defaulting to `TagProcessing`) when
 checked. Both states use the same label weight to keep neighboring tags in
-place. A nil `checked` pointer renders disabled safely.
+place. Pass a writable `*ui.Signal[bool]` for toggling. A nil or read-only
+`ui.Reader[bool]` disables the control.
 
 Disabled tags keep their labels in secondary ink against a softened face.
 The native disabled state still blocks navigation, toggling and close actions.
@@ -110,15 +111,15 @@ The native disabled state still blocks navigation, toggling and close actions.
 
 ```go
 items := []tag.AnimatedItem{
-    {ID: "search", Label: "Code Search", Icon: icons.Search()},
-    {ID: "terminal", Label: "Terminal", Icon: icons.Terminal()},
-    {ID: "git", Label: "Git Worktree", Icon: icons.GitBranch()},
+	{ID: "search", Label: "Code Search", Icon: icons.Search()},
+	{ID: "terminal", Label: "Terminal", Icon: icons.Terminal()},
+	{ID: "git", Label: "Git Worktree", Icon: icons.GitBranch()},
 }
 
-c.Key("workspace-capabilities")
-tag.AnimatedTags(c, &state.Selected, items, tag.AnimatedTagsOptions{
-    ShowClear: true,
-    OnChange:  func(next []string) { state.applyCapabilities(next) },
+selected := ui.NewSignalFunc([]string(nil), nil)
+tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
+	ShowClear: true,
+	OnChange:  applyCapabilities,
 })
 ```
 
@@ -131,8 +132,10 @@ while exiting copies remain input-inert; neighboring tags in both single-line
 and multi-line wrapping rows spring continuously to their new positions, and
 the `Available` zone glides synchronously with tray height changes.
 
-The host retains ownership of `selected *[]string` and `items`. `ShowClear`
-exposes a localized Clear button whenever one or more tags are selected; omit
+The host owns the selected ID signal and the catalog. Pass a signal or
+function for a changing catalog. After a user transfer or default clear,
+`OnChange` calls the host's `applyCapabilities` with a detached `[]string`
+snapshot. `ShowClear` exposes a localized Clear button whenever one or more tags are selected; omit
 `OnClear` to clear all unlocked selected items automatically, or supply
 `OnClear` to intercept or confirm. Keyboard transfers preserve focus on the
 next logical sibling (or on the moved tag when a zone empties). Both instance

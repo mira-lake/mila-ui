@@ -8,8 +8,9 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/sidebar"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 ```
 
@@ -27,15 +28,18 @@ Discoverable showcase forms:
 
 ## Public API
 
+Signatures in package `sidebar`
+
 ```go
-func Sidebar(c *ui.Context, nodes []SidebarNode, o sidebar.Options) ui.Element
-func NavRail(c *ui.Context, items []NavRailItem, o sidebar.NavRailOptions) ui.Element
-func Header(c *ui.Context, o sidebar.HeaderOptions) ui.Element
-func Footer(c *ui.Context, o sidebar.FooterOptions) ui.Element
-func ActionRow(c *ui.Context, label string, icon *ui.SVG, o sidebar.ActionRowOptions) ui.Element
-func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool) ui.Element
-func RowAction(c *ui.Context, row ui.Element, label string, icon *ui.SVG) ui.Element
-func StyleRowAction(row, action ui.Element, active bool) ui.Element
+func Sidebar(nodes []SidebarNode, o Options) ui.Element
+func SidebarFunc(source func() ([]SidebarNode, Options)) ui.Element
+func NavRail(items []NavRailItem, o NavRailOptions) ui.Element
+func Header(o HeaderOptions) ui.Element
+func Footer(o FooterOptions) ui.Element
+func ActionRow(label string, icon *ui.SVG, o ActionRowOptions) ui.Element
+func StyleNavigationRow(row ui.Element, depth int, selected bool) ui.Element
+func RowAction(row ui.Element, label string, icon *ui.SVG) ui.Element
+func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B) ui.Element
 ```
 
 ## Ownership & Interaction Rules
@@ -57,9 +61,9 @@ func StyleRowAction(row, action ui.Element, active bool) ui.Element
    original object. For contextual actions, compose `menu.ActionMenu` with
    `ContextOnly: true`; the action does not navigate or collapse its row.
 5. **Host responsibilities**: The caller owns data, filtering, loading,
-   persistence and execution. Set an explicit `.Height(...)` on the returned
-   `Sidebar` pane or `.Grow(1)` it within a height-bounded parent so the middle
-   scroller stays bounded; Header and Footer slots remain outside the scroller.
+   persistence and execution. Bound the middle scroller by applying
+   `.Style(s.Height(320))` to the pane or `.Style(s.Grow(1))` inside a parent
+   with a bounded height. Header and footer slots stay outside the scroller.
 
 `SidebarNode.IconColor` optionally overrides icon ink without changing its SVG
 or the title color. Transparent uses the normal themed row colors; danger
@@ -144,15 +148,38 @@ indented on nested rows) identifies keyboard focus across all appearances. Full 
 available in accessibility and in a tooltip when the title is truncated.
 The example uses text-only group headings and keeps icons on destinations.
 A branch with no `Icon` starts at the title inset, without an empty icon slot.
-Both connected examples enable `AnimateChanges` and `NeutralSelection`. `Sidebar-07`
-uses the public `Sidebar` directly: a group click toggles `Expanded`, a leaf
+Both connected examples enable `AnimateChanges` and `NeutralSelection`.
+In `Sidebar-07`, a group click toggles `Expanded`, a leaf
 click requests `OnSelect`, and the selected ID survives folding. A selected child
 never forces a group open. Groups are independent unless the host explicitly
 chooses `Accordion`; focus follows native tree keyboard behavior.
 
-Retain `[]SidebarNode` and the selected ID with the window. Initialize the nodes
-once, rather than recreating their `Expanded` values on every build. The example
-has two levels, ordinary group rows and leaves. Applications can compose
+Use `Sidebar` for fixed input. Use `SidebarFunc` when selection or data
+changes. It tracks the signals read by its source. Keep the nodes outside the
+source so it preserves disclosure. Publish external edits to the tree through
+a signal read by the source. Header, footer and trailing builders run on mount
+and can bind their own signals.
+
+```go
+func navigation() {
+	nodes := []sidebar.SidebarNode{{
+		ID: "files", Label: "Files", Expanded: true,
+		Children: []sidebar.SidebarNode{
+			{ID: "recent", Label: "Recent"},
+			{ID: "saved", Label: "Saved"},
+		},
+	}}
+	selected := ui.NewSignal("recent")
+	sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		return nodes, sidebar.Options{
+			TreeGuides: true, NeutralSelection: true, AnimateChanges: true,
+			SelectedID: selected.Get(), OnSelect: func(id string) { selected.Set(id) },
+		}
+	}).Style(s.Height(320))
+}
+```
+
+The example has two levels of navigation with ordinary group rows and leaves. Applications can compose
 additional presentation through the existing slots; filtering, loading and
 execution remain caller-owned.
 
@@ -163,16 +190,18 @@ The only additional option is `HideDisclosure: true`; group-row presses and
 native tree keys still expand or collapse the group. It adds no status or actions.
 
 `StyleRowAction` applies the existing reveal and Tab behavior to a supplied
-current-build action, including `button.UndoButton`. Set `active` while its undo
-window or feedback should stay visible after hover; preserve a fixed layout slot.
+mounted action, including `button.UndoButton`. Bind `active` to a boolean signal
+or function that stays true during the undo window or feedback. Reserve a
+fixed layout slot so the row stays aligned when the pointer leaves.
 The supplied control owns activation.
 
 ## Connected sidebar with leading icons
 
 `Sidebar-09` supplies `SidebarNode.Icon` on each branch and destination. The
-branch trunk follows the folder icon's center in either reading direction. The
-folder switches between `icons.Folder()` and `icons.FolderOpen()` from the same
-retained `Expanded` value the tree changes on a row press or arrow key.
+branch trunk follows the folder icon's center in either reading direction. To switch between
+`icons.Folder()` and `icons.FolderOpen()` on a row press or arrow key, use
+`OnToggle` to publish the new disclosure state to a signal. Read that signal
+in the `SidebarFunc` source when choosing the icon.
 
 The connected layout uses `GuideRowHeight: 34`, 40 DIP of progressive
 indentation and a 6-DIP top margin on each group after the first. The tree
@@ -184,7 +213,7 @@ update and group margin.
 
 ## Desktop rail and sidebar chrome
 
-- `sidebar.NavRail` renders a fixed-width vertical icon navigation rail (default `44 DIP`, `ui.RoleNavigation`) with an optional `TopHeader` slot (`36 DIP` default with a theme-aware bottom seam border), primary `[]NavRailItem` icon buttons (`button.Quiet`, `button.Small`, `ActiveID` selection), a flexible `Grow(1)` `Middle` region, a `Lower` utility slot directly above the footer divider, and a `Footer` band (`36 DIP` default) below a theme-aware `divider.Divider` (hairline in Dark/Black, subtle in Light).
+- `sidebar.NavRail` renders a fixed-width vertical icon navigation rail (default `44 DIP`, `ui.RoleNavigation`) with an optional `TopHeader` slot (`36 DIP` default with a theme-aware bottom seam border), primary `[]NavRailItem` icon buttons (`button.Quiet`, `button.Small`, `ActiveID` or reactive `ActiveIDFunc` selection), a flexible `Middle` region, a `Lower` utility slot directly above the footer divider, and a `Footer` band (`36 DIP` default) below a theme-aware `divider.Divider` (hairline in Dark/Black, subtle in Light).
 - `sidebar.Header` renders a skyline-aligned `36 DIP` top bar with a theme-aware bottom seam border (`HideBottomBorder` to omit), `Leading` and `Trailing` slots, and a flexible middle spacer that enables native window dragging by default (`NoDrag: true` to disable).
 - `sidebar.Footer` renders a theme-aware top divider paired with a `36 DIP` vertically centered content band (`HideTopDivider` to omit) aligned horizontally with `NavRail`'s bottom band.
 - `sidebar.ActionRow` accepts optional `Count` / `ShowCount` fields on `ActionRowOptions` to display a tabular-numeral trailing count when `Trailing` is nil (preserving full precedence for explicit `Trailing` builders).

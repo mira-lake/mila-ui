@@ -1,28 +1,20 @@
 # AI Composer
 
-Design spec: [AI Composer architecture & interaction design](../architecture/composer-design.md).
+`ui/composer` combines a multiline editor, completion, attachments,
+execution settings and delivery controls for AI conversations.
+See [Composer ownership](../architecture/composer-design.md) for the
+division of responsibilities between the host and the controls.
 
-`ui/composer` is a composite input shell for AI conversations. `Composer-01`
-(Composer Shell, `composer-shell`, page 743), `Composer-02` (Command Palette &
-Completion, `composer-completion`, page 744), `Composer-03` (Attachments, Pasted
-Cards & Inline Anchors, `composer-attachments`, page 745), `Composer-04`
-(Toolbar & Model Selector, `composer-toolbar`, page 746), `Composer-05` (Top
-Utility Rail & WorkingBar, `composer-utility-rail`, page 763), `Composer-06`
-(Input Orchestration, `composer-orchestration`, page 764), `Composer-07`
-(Complete Composer, `composer-conversation`, page 770), and `Composer-08` (AI
-Composer Settings, `composer-settings`, page 749) live in **AI Conversation → AI
-Composer**. Standalone
-model selection and thinking-bar showcases `ModelSelector-01` (Session Model
-Selector, `model-selector-session`, page 747), `ModelSelector-02` (Basic
-Reasoning Bar, `model-selector-basic-reasoning`, page 783), and
-`ModelSelector-03` (Codex Ultra Reasoning Bar, `model-selector-codex-ultra`,
-page 748) live in **AI Conversation → Model Selector**.
+In the Gallery, open **AI Conversation → AI Composer** for the shell,
+completion, attachments, toolbar, utility rail, input orchestration,
+complete conversation and settings examples. **AI Conversation → Model
+Selector** shows the standalone session selector and both reasoning bars.
 
 The OLED appearance uses a black draft card and black attachment chips. A brighter neutral edge marks draft focus and follows the pointer or keyboard target in completion, action and execution lists. Attachment scope uses a check mark for inclusion. Send and recording controls retain their action styling.
 
-## WorkingBar settings in Composer-05
+## WorkingBar settings in the Gallery
 
-Open **Top Utility Rail & WorkingBar** (Composer-05) for the WorkingBar
+Open **Top Utility Rail & WorkingBar** for the WorkingBar
 example and settings. The page shows the interactive example, state controls,
 and **WorkingBar settings** before the usage code. The settings control
 the activity mark, reduced motion, inline reading visibility and order, detail
@@ -31,8 +23,11 @@ group order and per-group readings, and the tools on the right. Drag a
 [Compact Reorderable List](reorderable-list.md) pattern. Narrow bars give
 up space in inline priority order, while **Details** follows its own display
 settings. In **State controls**, change the execution state and Goal state
-independently. Mount the reusable `composer.GoalPopover` with a retained `GoalState` for disclosure, and call `GoalState.Close()` when dismissing or retiring its owner. The host supplies goal status and handles pause, resume, cancel and clear through `GoalOptions` callbacks. Composer-06 uses this WorkingBar in the orchestration example,
-with queue controls below the preview.
+independently. Mount `composer.GoalPopover` with a retained `GoalState`
+and call `GoalState.Close()` on dismissal or disposal. Supply changing goal status
+through `GoalOptions.OptionsFunc` and handle pause, resume, cancel and
+clear through its callbacks. The **Input Orchestration** example places
+the queue controls below the WorkingBar preview.
 
 Queue blocks share a fixed width and trailing Remove slot. When the next block
 takes the same place, its Remove button stays under the pointer. The title and
@@ -70,6 +65,12 @@ execution settings and real dispatch.
 
 ## Controlled ownership
 
+Create the model once with `NewModel()` and pass `m.View` as the window
+view. Each time MyGo mounts the view, `View` creates one composer.
+`OptionsFunc` reads the host signals and returns the complete configuration,
+including callbacks. Changing the status or voice phase updates the controls
+while the editor stays mounted.
+
 ```go
 package composerexample
 
@@ -83,40 +84,63 @@ import (
 
 type Model struct {
 	Composer     composer.State
-	Status       composer.Status
-	VoicePhase   recorder.Phase
-	VoiceElapsed time.Duration
+	Status       *ui.Signal[composer.Status]
+	VoicePhase   *ui.Signal[recorder.Phase]
+	VoiceElapsed *ui.Signal[time.Duration]
 }
 
-func (m *Model) View(c *ui.Context) {
-	c.Key("chat-composer")
-	composer.Composer(c, &m.Composer, composer.Options{
-		Status:         m.Status,
+func NewModel() *Model {
+	return &Model{
+		Status:       ui.NewSignal(composer.StatusIdle),
+		VoicePhase:   ui.NewSignal(recorder.Idle),
+		VoiceElapsed: ui.NewSignal(time.Duration(0)),
+	}
+}
+
+func (m *Model) View() {
+	composer.Composer(&m.Composer, composer.Options{OptionsFunc: m.options}).Key("chat-composer")
+}
+
+func (m *Model) options() composer.Options {
+	return composer.Options{
+		Status:         m.Status.Get(),
 		SubmitShortcut: composer.SubmitModEnter,
 		Voice: composer.VoiceOptions{
 			Enabled:   true,
-			Phase:     m.VoicePhase,
-			Elapsed:   m.VoiceElapsed,
-			OnStart:   func() { m.VoicePhase = recorder.Recording },
-			OnConfirm: func() { m.VoicePhase = recorder.Processing },
-			OnCancel:  func() { m.VoicePhase = recorder.Idle },
+			Phase:     m.VoicePhase.Get(),
+			Elapsed:   m.VoiceElapsed.Get(),
+			OnStart:   func() { m.VoicePhase.Set(recorder.Recording) },
+			OnConfirm: func() { m.VoicePhase.Set(recorder.Processing) },
+			OnCancel:  func() { m.VoicePhase.Set(recorder.Idle) },
 		},
 		OnSubmit: func(ev composer.SubmitEvent) {
 			m.Composer.ClearDraft()
-			m.Status = composer.StatusStreaming
+			m.Status.Set(composer.StatusStreaming)
 		},
 		OnStop: func() {
-			m.Status = composer.StatusIdle
+			m.Status.Set(composer.StatusIdle)
 		},
-	})
+	}
 }
 ```
 
-Retain one zero-ready [`State`](../../ui/composer/state.go) at a stable address
-per conversation and window. The host owns session lifecycle (`Status`), draft
-clearing, persistence, voice capture/transcription, and actual network or model
-execution. `Composer` never clears `State.Text` implicitly on submit and never
-starts background work or timers.
+Keep one [`State`](../../ui/composer/state.go) at a stable address per
+conversation and window. Its zero value is ready to use. To switch
+conversations, set `StateFunc` on the outer `Options` to read a signal
+holding the active `*composer.State`. A nil state gives the mount its own
+draft. Call `Close()` when permanently disposing of a host-owned state.
+The optional `.Key(...)` on the returned element names it for automation.
+
+The host owns session status, persistence, voice capture, transcription
+and request execution. The example simulates immediate streaming and
+cancellation. In a live session, update the signals from confirmed events.
+Capture `c := ui.Current()` before starting background work and use `c.Post`
+to check the current request and apply its results on the UI thread.
+
+Submission leaves the draft intact until the host clears or replaces it.
+`ClearDraft`, `ReplaceDraft`, `ReplaceDraftWithReferences` and queue
+operations publish their own changes. After writing exported fields such
+as `State.PlanMode` directly, call `State.Refresh()` on the UI thread.
 
 ## Editing ergonomics and shortcuts
 
@@ -128,11 +152,12 @@ starts background work or timers.
   submission shortcuts, `Shift+Tab`, draft-slot shortcuts, and `Escape` voice
   cancellation defer to the input method.
 - **Plan mode (`Shift+Tab`)**: toggles `State.PlanMode` and notifies
-  `OnPlanModeChange`. By default the card uses the theme's Plan wash on the
-  conversation canvas with a constant 1-DIP border and a clickable Plan pill in
-  the inner bottom toolbar. Set `Options.PlanTint` to `theme.TintPercent(0)` to
-  suppress the card surface wash and border tint while keeping the toolbar Plan
-  pill active, or supply an intermediate percentage to scale the tint.
+  `OnPlanModeChange`. The toolbar shows a clickable Plan pill and the
+  card stays neutral by default. Set `Options.PlanTint` to
+  `theme.TintPercent(100)` for full tint or a smaller percentage for a
+  subtler effect. The dark theme keeps its neutral surface and tints the
+  border. With the usage border enabled, Plan tint changes the arc color
+  while the arc length continues to show remaining quota.
 - **Perimeter usage border (`UsageBorderOptions`)**: set `UsageBorder.Enabled: true`
   with `Remaining` (`0..100`) to turn the composer card's outer perimeter into
   an ambient, non-interactive remaining-usage progress ring (e.g. bound to the
@@ -170,22 +195,26 @@ starts background work or timers.
 
 ## Send, stop, and delivery mode
 
-`Composer` embeds `button.SendButton` and enforces an explicit send/stop split:
+Outside checkout, `Composer` uses [`button.SendButton`](send-button.md)
+for the primary action. During checkout, Save commits the edited turn.
 
-- **`StatusIdle`**: empty draft disables sending; non-empty draft (or
-  `HasAttachments: true`) submits via `OnSubmit`.
-- **`StatusStreaming`**: an empty draft turns the primary button into Stop and
+- **`StatusIdle`**. A non-empty draft (or `HasAttachments: true`) submits
+  via `OnSubmit`. Set `AllowEmptySubmit: true` to allow the button and the
+  submit shortcut to send an empty draft in this state.
+- **`StatusStreaming`**. An empty draft turns the primary button into Stop and
   routes clicks to `OnStop`. Typing any non-empty draft immediately switches the
   primary button back to Send, submitting with `State.SendMode` (`SendModeQueue`,
-  `SendModeSteer`, or `SendModeInterrupt`). Empty submit shortcuts never call `OnStop`. With an empty streaming editor, `EscapeStopSingle` stops on Escape and `EscapeStopDouble` requires two presses within 700 ms. The default is off.
-- **`StatusSubmitting`**: locks the primary button in submitting state and
-  ignores duplicate submit shortcuts until the host transitions to another
-  status.
+  `SendModeSteer`, or `SendModeInterrupt`). Empty submit shortcuts never
+  call `OnStop`. With an empty streaming editor, `EscapeStopSingle` stops
+  on Escape and `EscapeStopDouble` requires two presses within 700 ms.
+  The default is off.
+- **`StatusSubmitting`**. The primary button shows progress and ignores
+  activation. Submit shortcuts stay inactive until the host changes status.
 
 Switching `State.SendMode` from the upward-opening delivery menu updates the
 selected mode and calls `OnSendModeChange` without submitting the draft. By
 default (`SendModeWhenStreaming`), the selector appears only while
-`StatusStreaming` is active; callers can opt into `SendModeAlways` or
+`StatusStreaming` is active. Callers can opt into `SendModeAlways` or
 `SendModeHidden`.
 
 ## Voice capture and narrow containers
@@ -205,16 +234,18 @@ updates. While recording or processing, `Escape` inside the composer editor (whe
 IME composition is not active) or on the focused voice button invokes
 `Voice.OnCancel`.
 
-Below `420` DIP container width, the delivery-mode trigger collapses to an
+At container widths of 420 DIP or less, the delivery-mode trigger collapses to an
 icon-only trigger with a tooltip so toolbar controls remain single-row without
 clipping or overlap.
 
 ## Extension slots
 
-Synchronous slot callbacks (`TopTray`, `Header`, `LeadingToolbar`,
-`TrailingToolbar`, `Footer`) run during construction and let the host mount
-application controls. `Footer` is a custom slot below the card. Keep
-build-scoped `ui.Element` values inside the current build.
+`TopTray`, `Header`, `LeadingToolbar`, `TrailingToolbar` and `Footer`
+are synchronous `func()` callbacks that mount application controls.
+`Footer` sits below the card. Bind changing properties inside a slot to
+signals. A new options value can remount the slot, so use `ui.OnCleanup`
+for slot-local resources. `OnEditor` receives a `*ui.TextAreaElement`
+once per mounted draft slot. Use it only while that editor is mounted.
 
 ## Four-symbol triggers and structured references
 
@@ -223,7 +254,11 @@ popups (opening upward by default, flipping automatically below to
 `surface.PlacementBelowStart` when space above is constrained and room below is
 larger, and clamping safely to zero height when no space remains) for workspace
 files (`@`), live entities such as model/channel profiles
-and sessions (`#`), skills (`$`), and leading slash commands (`/`):
+and sessions (`#`), skills (`$`), and leading slash commands (`/`).
+
+Initialize the candidate list with `NewModel(items)`. Publish a fresh list
+with `m.Candidates.Set(items)` when the host loads new results. The mounted
+editor keeps its draft and the next submission records the selected references.
 
 ```go
 package composercompletionexample
@@ -235,31 +270,37 @@ import (
 
 type Model struct {
 	Composer   composer.State
-	Candidates []composer.CompletionItem
+	Candidates *ui.Signal[[]composer.CompletionItem]
 	LastRefs   []composer.Reference
 }
 
-func (m *Model) View(c *ui.Context) {
-	c.Key("completion-composer")
-	composer.Composer(c, &m.Composer, composer.Options{
+func NewModel(items []composer.CompletionItem) *Model {
+	return &Model{Candidates: ui.NewSignalFunc(items, nil)}
+}
+
+func (m *Model) View() {
+	composer.Composer(&m.Composer, composer.Options{OptionsFunc: m.options}).Key("completion-composer")
+}
+
+func (m *Model) options() composer.Options {
+	return composer.Options{
 		Completion: composer.CompletionOptions{
-			Items: m.Candidates,
+			Items: m.Candidates.Get(),
 			Categories: []composer.CompletionCategory{
 				{ID: "model", Label: "Models"},
 				{ID: "session", Label: "Sessions"},
 			},
-			OnCommand: func(item composer.CompletionItem, args string) {
+			OnCommand: func(item composer.CompletionItem, _ string) {
 				if item.ID == "clear" {
 					m.Composer.ClearDraft()
 				}
-				_ = args
 			},
 		},
 		OnSubmit: func(ev composer.SubmitEvent) {
 			m.LastRefs = ev.References
 			m.Composer.ClearDraft()
 		},
-	})
+	}
 }
 ```
 
@@ -290,7 +331,7 @@ func (m *Model) View(c *ui.Context) {
   ending in `/`. `icons.DrawFileType` uses the filename or path for other mentions.
 - **Markdown-safe `#` parsing**: `# Heading`, `## Subheading`, and mid-word
   `url#anchor` never open the popup. Shorthand prefixes (`#m:`, `#s:`) and
-  inline variant hints (`#codex:xhigh`) filter directly from the keyboard.
+  inline variant hints (`#general:high`) filter directly from the keyboard.
 - **Active-row inline variant capsules**: Inactive model rows show only their
   resolved variant label; the highlighted row expands clickable variant
   capsules. `VariantCycleKey` defaults to `Tab` (leaving `←`/`→` free for native
@@ -331,9 +372,8 @@ func (m *Model) View(c *ui.Context) {
   place without shifting focus or adding floating badges. Use
   `DockOptions.DefaultCollapsed` and `DockOptions.OnCollapsedChange` to connect
   host preferences, `State.EditorScroll()` to inspect the native editor's
-  vertical scroll state without replacing its `TrackScroll` binding, and
-  `State.TextSelection()` to read canonical rune selection offsets into
-  `State.Text`.
+  viewport offsets in DIPs, and `State.TextSelection()` to read canonical
+  rune selection offsets into `State.Text`.
 
 For popup matches, `CompletionOptions.Query(kind, query)` replaces `Items`.
 The query omits the trigger symbol, a recognized entity or mention category prefix,
@@ -366,7 +406,7 @@ clones the event's lightweight attachments into the queued submission. Call it i
 With `InlineAnchors` enabled, clipboard file/image pastes and collapsed long
 pastes insert linked tokens at the caret. For host additions, use
 `InsertAttachmentAnchor` with rune offsets or `QueueAttachmentAnchor` for
-localized insertion on the next build. Use category `image`, `file` or `paste`.
+localized insertion on the next update. Use category `image`, `file` or `paste`.
 Intact anchors appear in `SubmitEvent.References` as `TriggerAttachment`.
 Removing a chip removes its token, and deleting a tracked anchor removes the
 backing file or snippet.
@@ -375,13 +415,13 @@ Set `Options.Attachments.Enabled = true` (`AttachmentOptions`) to enable
 whole-card file drag-and-drop and text-safe clipboard image/file paste. Files,
 images, and auto-collapsed long pastes appear in the bottom toolbar. Callers may supply retained `*dropzone.State`
 and `*imageviewer.State` instances for full upload/lifecycle control, or leave
-both `nil` for zero-boilerplate local drafts:
+both `nil` for local drafts. This example retains both. Call `m.Close()`
+after the view unmounts when the host retires this model permanently.
 
 ```go
 package composerattachmentsexample
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -393,12 +433,11 @@ type Model struct {
 	Viewer   imageviewer.State
 }
 
-func (m *Model) View(c *ui.Context) {
+func (m *Model) View() {
 	if m.Files == nil {
 		m.Files = dropzone.NewState()
 	}
-	c.Key("attachments-composer")
-	composer.Composer(c, &m.Composer, composer.Options{
+	composer.Composer(&m.Composer, composer.Options{
 		Attachments: composer.AttachmentOptions{
 			Enabled:     true,
 			Files:       m.Files,
@@ -412,18 +451,26 @@ func (m *Model) View(c *ui.Context) {
 			m.Composer.ClearDraft()
 			m.Composer.ClearAttachments(m.Files)
 		},
-	})
+	}).Key("attachments-composer")
+}
+
+func (m *Model) Close() {
+	m.Composer.Close()
+	m.Viewer.Close()
+	m.Files.Close()
 }
 ```
 
 - **Drag-and-drop from `ui/filetree`**: dragging one file, multiple selected
-  files, or folders from a [`FileTree`](file-tree.md) (with `AllowExternalDrag`
-  or `Action` enabled) onto the composer card inserts structured `@` mention
-  tokens (`TriggerMention`) and matching dock reference chips while preserving
-  existing draft text and attachments. Each inserted `Reference.Meta` retains
-  the source `FileRef` fields (`path`, `server`, `session`, `root`, `source`,
-  `window`, `item_id`, and `directory`) so identically named files from
-  different directories remain distinct in `SubmitEvent.References`.
+  files, or folders from a [`FileTree`](file-tree.md) onto the composer card
+  inserts structured `@` mention tokens (`TriggerMention`) and, with
+  `Dock.ShowReferences` enabled, matching dock chips. Enable
+  `AllowExternalDrag` on the tree and keep it enabled through release.
+  Drops preserve existing draft text and attachments. `Reference.Meta`
+  records available source fields (`path`, `server`, `session`, `root`,
+  `source`, `window`), the item ID (`item_id`) when present, and `directory`
+  for folders. This keeps identically named files from different directories
+  distinct in `SubmitEvent.References`.
 - **Whole-card drag-and-drop without layout shift**: Dragging files over the
   composer renders an elevated inset veil directly over the card without
   changing editor height. Folder drops and `dropzone.Options` validation
@@ -433,8 +480,11 @@ func (m *Model) View(c *ui.Context) {
   lists and pure image screenshots while deferring mixed image+text copies and
   ordinary plain-text copies to native editor paste. Raw in-memory attachment
   bytes are readable inside `OnSubmit` via `ev.AttachmentData(att.ID)` in both
-  default zero-boilerplate mode (`Files: nil`) and caller-owned `dropzone.State`
-  mode. Slot switches and queue checkouts stash file selections in the active dropzone, including caller-owned `Files`. Call `State.Close()` on permanent disposal to release those stashes and internal resources. The host still closes its own `Files`.
+  the default mode (`Files: nil`) and with caller-owned `dropzone.State`.
+  Slot switches and queue checkouts stash file selections in the active
+  dropzone, including caller-owned `Files`. Call `State.Close()` on permanent
+  disposal to release those stashes and internal resources. The host still
+  closes its own `Files`.
 - **Image chips and `ImageViewer`**. A ready image preview appears as a
   16-DIP thumbnail. Clicking it opens `ui/imageviewer` with the decoded image
   at its source resolution. Images awaiting a preview, or without one, show
@@ -450,7 +500,8 @@ func (m *Model) View(c *ui.Context) {
   a negative value (`-1`) disables that limit. Setting `LongPasteThreshold: -1`
   with `LongPasteLineThreshold: 0` disables both limits, while setting only
   `LongPasteLineThreshold: -1` disables the line limit and still enforces the
-  rune limit—set both to `-1` to disable auto-collapse explicitly.
+  rune limit. Set both to `-1` or use `DisableLongPasteCollapse: true`
+  to disable auto-collapse.
 
 ## Bottom toolbar and session execution
 
@@ -464,6 +515,9 @@ also removes its editor token when its ID and name match a single tracked
 reference. The trailing group holds
 `TrailingToolbar`, `ExecutionPicker`, context capacity, delivery mode, voice,
 and Send. Configure optional controls through `Options.Toolbar`.
+Keep the catalog in the view and read model and permission selections in
+`composer.Options.OptionsFunc`. Pass `EffortFunc` directly to the execution
+control so changing effort during a drag keeps the slider mounted.
 
 ```go
 package composertoolbarexample
@@ -479,14 +533,21 @@ import (
 type Model struct {
 	Composer composer.State
 	Context  meter.ContextCapacityState
-	Perm     string
-	ModelID  string
-	Effort   string
+	Perm     *ui.Signal[string]
+	ModelID  *ui.Signal[string]
+	Effort   *ui.Signal[string]
 }
 
-func (m *Model) View(c *ui.Context) {
-	c.Key("toolbar-composer")
-	composer.Composer(c, &m.Composer, composer.Options{
+func NewModel() *Model {
+	return &Model{
+		ModelID: ui.NewSignal("general"),
+		Effort:  ui.NewSignal("medium"),
+		Perm:    ui.NewSignal("ask"),
+	}
+}
+
+func (m *Model) View() {
+	base := composer.Options{
 		Completion: composer.CompletionOptions{
 			Items: []composer.CompletionItem{
 				{ID: "readme", Trigger: composer.TriggerMention, Category: "file", Label: "README.md", ShortToken: "README.md"},
@@ -500,23 +561,21 @@ func (m *Model) View(c *ui.Context) {
 				{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Shortcut: "Shift+Tab", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},
 			},
 			Execution: composer.ExecutionOptions{
-				ModelID: m.ModelID,
 				Models: []composer.ExecutionModel{
-					{ID: "gpt-5.4", Label: "GPT-5.4", SupportedEfforts: []slider.ReasoningLevel{
+					{ID: "general", Label: "General", SupportedEfforts: []slider.ReasoningLevel{
 						{ID: "medium", Label: "Medium"},
 						{ID: "high", Label: "High"},
 					}},
-					{ID: "claude-opus", Label: "Claude Opus"},
+					{ID: "quick", Label: "Quick"},
 				},
-				OnModelChange:  func(id string) { m.ModelID = id },
-				Effort:         m.Effort,
-				OnEffortChange: func(id string) { m.Effort = id },
-				PermissionID:   m.Perm,
+				OnModelChange:  m.ModelID.Set,
+				EffortFunc:     m.Effort.Get,
+				OnEffortChange: m.Effort.Set,
 				Permissions: []composer.ExecutionPermission{
 					{ID: "ask", Label: "Ask before edits"},
 					{ID: "auto", Label: "Full access"},
 				},
-				OnPermissionChange: func(id string) { m.Perm = id },
+				OnPermissionChange: m.Perm.Set,
 			},
 			Context: composer.ContextOptions{
 				State: &m.Context,
@@ -525,7 +584,15 @@ func (m *Model) View(c *ui.Context) {
 		OnSubmit: func(ev composer.SubmitEvent) {
 			m.Composer.ClearDraft()
 		},
-	})
+	}
+	composer.Composer(&m.Composer, composer.Options{
+		OptionsFunc: func() composer.Options {
+			opts := base
+			opts.Toolbar.Execution.ModelID = m.ModelID.Get()
+			opts.Toolbar.Execution.PermissionID = m.Perm.Get()
+			return opts
+		},
+	}).Key("toolbar-composer")
 }
 ```
 
@@ -535,68 +602,68 @@ func (m *Model) View(c *ui.Context) {
   selection. `CompletionCategory`
   can preselect the folder category. A reference is appended to the draft.
   Choosing a command preserves the existing arguments or body. Other rows
-  invoke `OnAction(id)`; `IsPlanMode` also toggles `State.PlanMode`. Rows with
+  invoke `OnAction(id)`. `IsPlanMode` also toggles `State.PlanMode`. Rows with
   `Pinnable: true` expose a right-aligned pin button that calls
   `State.TogglePinAction(id)` and notifies `OnPinnedChange` without closing the
   menu, surfacing the action directly beside `+` in the inner toolbar. When a
   Plan action is pinned, it replaces the standalone active Plan pill so Plan
   never appears twice.
-- **Unified Session Execution Box (`ExecutionPicker` / `ExecutionPanel` / `Toolbar.Execution`)**:
-  Configure `Toolbar.Execution` (`ExecutionOptions`) to place a single calm
-  28-DIP pill capsule on the right side of the inner toolbar directly after
-  the compact context ring (and optionally render the same panel standalone via
-  `ExecutionPanel` or `ExecutionPicker`, both of which require a non-nil
-  `*ExecutionState` and panic if `state == nil`; call `ExecutionState.Close()`
-  to dismiss the popover and reset transient search query and highlight state).
-  Opening the capsule reveals a unified
-  control panel (`564` DIP 3-column desktop layout when `Providers` is supplied,
-  `520` DIP 2-pane without providers, automatically stacking on narrow widths):
-  1. **Vertical Provider Icon Rail (`44` DIP, optional)**: Pinned `★` Favorites
-     shortcut at the top followed by a full-height scrollable provider column
-     with right-anchored floating tooltips (supporting optional 2-character
-     account badges such as `"GP"` / `"GU"`), converting to a horizontally
-     scrollable top bar in narrow mode.
-  2. **Unified Search & Single-Line Model List**: Compact header showing the
-     active provider scope and model count with a right-aligned search icon
-     (expands in-place on click, `/`, or direct type-to-search, searching
-     **globally across all providers** with `ArrowUp`/`ArrowDown`/`Enter`/`Esc`,
-     auto-scrolling the highlighted row into view), plus a scoped scrollable
-     list with brand icons, right-aligned compact capacity specs (automatically
-     adding the provider name on cross-provider duplicate model names), warm-gold
-     favorite indicator dots at rest, and hover/keyboard-accessible favorite star
-     toggles (`OnToggleFavorite`).
-  3. **Pluggable Level Slot, Lightweight Speed Toggles & Adaptive Permissions**:
-     Active model header paired with a replaceable Level slot
-     (`ExecutionModel.RenderLevel` → `ExecutionOptions.RenderLevel` → default
-     neutral `slider.BasicReasoningSlider` built from the model's supplied
-     stops; attach `composer.CodexLevelRenderer(c)` on Codex models for the
-     24-DIP blue/Ultra capsule `slider.ReasoningSlider` with Fast/Ultrafast
-     particles; all reasoning bars and the automatic-reasoning fallback card
-     follow the unified `ui/slider` height contract — 24 DIP visual track,
-     36 DIP hit box, 6 DIP gap, 18 DIP label row, 60 DIP total — under a
-     fixed 24 DIP header row so switching models never shifts panel height;
-     and lightweight
-     mutually-exclusive 24-DIP header toggle pills `⚡ Fast` / `⚡⚡ Ultrafast`
-     using `composer.UltrafastIcon()` for Ultrafast. The active booster can
-     toggle off when an enabled Standard tier is available. Models with an
-     empty tier list can expose the legacy `⚡ Fast` switch via
-     `SupportsFast`), above an adaptive permission selector (`segmented.Segmented`
-     single row for `<= 3` modes on desktop; crisp 2-column `ui.RadioGroup` tile
-     grid for `4+` modes such as Read-only / Ask / Auto Review / Full Access or
-     narrow viewports).
+- **Session execution controls**. Configure `Toolbar.Execution` to place a
+  28-DIP pill just before the context ring. For standalone use, mount
+  `composer.ExecutionPicker(state, options)` for the popover or
+  `composer.ExecutionPanel(state, options, width)` for an inline panel.
+  Both require a non-nil `*composer.ExecutionState` and panic on a nil
+  owner. Call `state.Close()` to dismiss the picker and reset its search
+  query and highlight. A nonpositive panel width selects the desktop default
+  of 564 DIP with providers or 520 DIP without them. The panel stacks its
+  columns at narrow widths.
+
+  1. **Provider rail**. The optional 44-DIP column starts with a Favorites
+     shortcut. The scrollable provider buttons have tooltips and support
+     two-character account badges such as `"EU"`. On narrow screens the
+     column becomes a horizontally scrolling top bar.
+  2. **Search and model list**. The header shows the provider scope and
+     model count. Click the search icon, press `/` or start typing to
+     search across all providers. Use the arrow keys to move the highlight,
+     Enter to select and Escape to close search. The list scrolls to the
+     highlighted row. Each row shows the model icon and capacity, with the
+     provider name added to distinguish duplicate names. A gold dot marks
+     favorites. Supply `OnToggleFavorite` to let users toggle the star on
+     hover or with the keyboard.
+  3. **Level, speed and permissions**. The level slot uses the first
+     available renderer in this order — `ExecutionModel.RenderLevel`,
+     `ExecutionOptions.LevelView`, `ExecutionOptions.RenderLevel`, then
+     `slider.BasicReasoningSlider`. Set `RenderLevel` to
+     `composer.ReasoningLevelRenderer()` for the capsule-style
+     `slider.ReasoningSlider` with Ultra highlighting and Fast or Ultrafast
+     particles. Both sliders use a 24-DIP track, 36-DIP hit box, 6-DIP gap
+     and 18-DIP label row. The slot reserves 60 DIP under a 24-DIP header
+     even for the automatic-reasoning card, keeping permissions in place
+     across model changes.
+
+     The 24-DIP Fast and Ultrafast header buttons are mutually exclusive.
+     Ultrafast uses `composer.UltrafastIcon()`. An enabled Standard tier
+     lets the user toggle off the active booster. Models with an empty tier
+     list can offer a binary Fast switch through `SupportsFast`.
+     On desktop, up to three permission modes use a single
+     `segmented.Segmented` row. Four or more modes, or narrow layouts,
+     use a two-column `ui.RadioGroup` grid.
 
 The host owns `ModelID`, `Effort`, `Speed`, and `Fast`. `DefaultEffort` is an
 optional hint for the host when initializing effort or adopting a different
 model. A host can validate the hint against `SupportedEfforts` and choose its
-own fallback if it is empty or unknown. The picker and panel read
-`ExecutionOptions.Effort` directly. An empty or unknown effort leaves the
-slider unselected. An empty effort catalog shows the automatic-reasoning card.
+own fallback if it is empty or unknown. Use `ExecutionOptions.Effort`
+for a fixed selection or `EffortFunc` for a live selection. An empty or
+unknown effort leaves the slider unselected. An empty effort catalog shows
+the automatic-reasoning card. For a persistent custom control, `LevelView` receives a function that
+reads the current `ExecutionLevelContext`. Bind the selection to
+`SelectedIDFunc` when supplied.
 
 For a model with a non-empty `SupportedSpeeds` list, the picker and panel use
 the first applicable choice in this order:
 
 1. The enabled tier named by `ExecutionOptions.Speed`.
-2. The first enabled Fast tier if the compatibility flag `Fast` is true.
+2. The first enabled Fast tier if `Fast` is true.
 3. The enabled tier named by `ExecutionModel.DefaultSpeed`.
 4. The first enabled tier in catalog order.
 
@@ -615,6 +682,11 @@ with the requested tier ID and `OnFastChange` with its boosted state when
 provided. The binary switch sends only `OnFastChange`. The host can adopt or
 decline those requests.
 
+For a standalone picker or panel, use `ExecutionOptions.OptionsFunc` to
+return the current configuration. Use the outer `StateFunc` to switch
+between non-nil states. If you change exported fields of `ExecutionState`
+directly, call `Refresh()` on that state.
+
 ```go
 package composerexecutionexample
 
@@ -622,38 +694,46 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
 type Model struct {
 	Exec       composer.ExecutionState
-	ProviderID string
-	ModelID    string
-	Effort     string
-	Speed      string
-	PermID     string
+	ProviderID *ui.Signal[string]
+	ModelID    *ui.Signal[string]
+	Effort     *ui.Signal[string]
+	Speed      *ui.Signal[string]
+	PermID     *ui.Signal[string]
 }
 
-func (m *Model) View(c *ui.Context) {
-	c.Key("session-execution")
-	composer.ExecutionPicker(c, &m.Exec, composer.ExecutionOptions{
+func NewModel() *Model {
+	return &Model{
+		ProviderID: ui.NewSignal("local"),
+		ModelID:    ui.NewSignal("general"),
+		Effort:     ui.NewSignal("medium"),
+		Speed:      ui.NewSignal("standard"),
+		PermID:     ui.NewSignal("ask"),
+	}
+}
+
+func (m *Model) View() {
+	base := composer.ExecutionOptions{
 		Providers: []composer.ExecutionProvider{
-			{ID: "codex", Label: "Codex", Icon: brands.OpenAI()},
-			{ID: "opencode", Label: "OpenCode", Icon: brands.OpenCode()},
-			{ID: "gemini-ultra", Label: "Gemini Ultra", Badge: "GU", Icon: brands.Gemini()},
+			{ID: "local", Label: "Local", Icon: icons.Laptop()},
+			{ID: "remote", Label: "Remote", Icon: icons.Server()},
+			{ID: "cloud", Label: "Cloud", Badge: "EU", Icon: icons.Cloud()},
 		},
-		ProviderID:       m.ProviderID,
-		OnProviderChange: func(id string) { m.ProviderID = id },
+		OnProviderChange: m.ProviderID.Set,
 		Models: []composer.ExecutionModel{
 			{
-				ID:         "gpt-6.2-sol",
-				Label:      "GPT-6.2 Sol",
-				ProviderID: "codex",
-				Provider:   "Codex",
-				Meta:       "1M ctx",
-				Icon:       brands.OpenAI(),
-				Favorite:   true,
+				ID:          "general",
+				Label:       "General",
+				ProviderID:  "local",
+				Provider:    "Local",
+				Meta:        "1M ctx",
+				Icon:        icons.Laptop(),
+				Favorite:    true,
+				RenderLevel: composer.ReasoningLevelRenderer(),
 				SupportedSpeeds: []composer.ExecutionSpeedMode{
 					{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
 					{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: slider.ReasoningSpeedFast},
@@ -669,35 +749,43 @@ func (m *Model) View(c *ui.Context) {
 				},
 			},
 		},
-		ModelID:        m.ModelID,
-		OnModelChange:  func(id string) { m.ModelID = id },
-		Effort:         m.Effort,
-		OnEffortChange: func(id string) { m.Effort = id },
-		Speed:          m.Speed,
-		OnSpeedChange:  func(id string) { m.Speed = id },
+		OnModelChange:  m.ModelID.Set,
+		EffortFunc:     m.Effort.Get,
+		OnEffortChange: m.Effort.Set,
+		OnSpeedChange:  m.Speed.Set,
 		Permissions: []composer.ExecutionPermission{
 			{ID: "read-only", Label: "Read-only", Icon: icons.Eye(), Tone: composer.PermissionToneMuted},
 			{ID: "ask", Label: "Ask before edits", ShortLabel: "Ask", Icon: icons.Shield()},
 			{ID: "auto-review", Label: "Auto Review", Icon: icons.ShieldCheck()},
 			{ID: "full-access", Label: "Full Access", ShortLabel: "Full", Icon: icons.ShieldAlert(), Tone: composer.PermissionToneWarning},
 		},
-		PermissionID:       m.PermID,
-		OnPermissionChange: func(id string) { m.PermID = id },
-	})
+		OnPermissionChange: m.PermID.Set,
+	}
+	composer.ExecutionPicker(&m.Exec, composer.ExecutionOptions{
+		OptionsFunc: func() composer.ExecutionOptions {
+			opts := base
+			opts.ProviderID = m.ProviderID.Get()
+			opts.ModelID = m.ModelID.Get()
+			opts.Speed = m.Speed.Get()
+			opts.PermissionID = m.PermID.Get()
+			return opts
+		},
+	}).Key("session-execution")
 }
 ```
 
 - **Context capacity ring**. Pass `Toolbar.Context.State` to mount the
   28×28 `meter.ContextCapacityWith` control. Its detail popover uses the
-  `ContextWindow` read and compaction callbacks. Below 420 DIP,
-  `ExecutionPicker` uses a compact trigger to keep trailing controls in view.
+  `ContextWindow` read and compaction callbacks. At 420 DIP or less, the
+  toolbar uses a compact `ExecutionPicker` trigger to keep controls in view.
 
 ## Input orchestration, master pause toggle, and batch progress cards
 
 The Steer action calls `SteerBlock` before `OnSteer(popped)`. Dispatch the supplied
-block directly inside the callback. Outside checkout, the opposite-mode shortcut
-submits once with Steer when Queue is selected, or Queue when Steer or Interrupt
-is selected. Use Ctrl/Cmd+Enter with `SubmitEnter` or Alt+Enter with `SubmitModEnter`.
+block directly inside the callback. With orchestration enabled and no checkout
+active, the opposite-mode shortcut submits once with Steer when Queue is
+selected, or Queue when Steer or Interrupt is selected. Use Ctrl/Cmd+Enter
+with `SubmitEnter` or Alt+Enter with `SubmitModEnter`.
 
 Set `Options.Orchestration.Enabled = true` (`OrchestrationOptions`) to display
 the horizontal single-row orchestration rail above `TopTray` (default) or
@@ -707,8 +795,9 @@ integrated flush inside the top edge of the card (`OrchestrationInsideCardTop`):
   `Orchestration.OnPausedChange` to show a leftmost pause/resume button on the
   rail. While paused, the rail highlights in warning styling, the button
   switches to an amber resume control, and `button.SendButton` stays unchanged.
-  Hosts typically set `Paused = true` inside `OnStop` when turns remain queued
-  and resume dispatch when `OnPausedChange(false)` fires. Set
+  Read the pause signal in `OptionsFunc` and update it in `OnPausedChange`.
+  Hosts typically pause inside `OnStop` when turns remain queued and resume
+  dispatch when `OnPausedChange(false)` fires. Set
   `HasInFlightWork: true` to keep the pause toggle reachable even before the
   first queued block arrives.
 - **Work batch progress cards (`TurnBlockBatch`) and system callbacks (`TurnSourceAgentCallback`)**:

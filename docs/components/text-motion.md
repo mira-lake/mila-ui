@@ -1,13 +1,13 @@
 # Text motion
 
 `ui/motion` supplies four native text motion primitives for desktop and agent
-interfaces alongside finite row transitions (`SetRowMotion`):
+interfaces alongside finite row transitions (`ApplyRowMotion` and `ApplyTableRowMotion`).
 
 - **`BlurOutUp`** — calm blur-and-rise reveal or keyed headline update
   (`560 ms`, `cubic-bezier(0.22, 1, 0.36, 1)`, `6 DIP` blur, `+10 DIP` rise).
 - **`TextShimmer`** — smooth raised-cosine highlight sweep across busy status
   phrases such as `"Thinking…"` or `"思考中…"` (`1.8 s` default, `1.2 s` fast).
-- **`TextSwap`** / **`TextSwapState`** — stable-width (`max(old, new)`) clipped
+- **`TextSwap`** / **`TextSwapController`** — stable-width (`max(old, new)`) clipped
   vertical handoff for short status or summary labels (`220 ms`, `7 DIP`).
 - **`NumericText`** / **`ApplyNumeric`** — direction-aware tabular-figure
   (`tnum`) rolling for counts and metrics (`NumericCompact` and `NumericMetric`).
@@ -21,10 +21,12 @@ Example imports for this page:
 
 ```go
 import (
-    "strconv"
+	"strconv"
 
-    "github.com/mira-lake/mila-ui/ui/motion"
-    "github.com/mira-lake/mila-ui/ui/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
 
@@ -37,38 +39,36 @@ import (
 ## BlurOutUp
 
 `motion.BlurOutUp` reveals or replaces a short heading or status line with an
-upward settle and Gaussian blur dissipation. Key the call site (`c.Key(...)`)
-and pass a stable `Options.Key` (or let text changes retrigger the reveal):
+upward settle and Gaussian blur dissipation. Keep the label mounted. Changing
+`headline` starts a reveal. Increment `replay` to replay the same text or omit
+`Key` to animate only text changes. The examples share the `primaryText` helper.
 
 ```go
-func renderReveal(c *ui.Context, headline string, replay int, reduced bool) {
-    tok := theme.TokensFor(c.Theme())
-    motion.BlurOutUp(c.Key("headline"), headline, motion.BlurOutUpOptions{
-        Key:          replay,
-        Mode:         motion.BlurOutUpStaggered,
-        ReduceMotion: reduced,
-    }).FontSize(22).FontWeight(600).TextColor(tok.Text.Primary)
+func renderReveal(headline *ui.Signal[string], replay *ui.Signal[int], reduced *ui.Signal[bool]) {
+	motion.BlurOutUp(headline, motion.BlurOutUpOptions{
+		Key:              replay,
+		Mode:             motion.BlurOutUpStaggered,
+		ReduceMotionFunc: reduced.Get,
+	}).Style(s.FontSize(22), s.FontWeight(s.Semibold), s.TextColor(theme.Color(primaryText)))
 }
+
+func primaryText(tok *theme.Tokens) s.Color { return tok.Text.Primary }
 ```
 
-### Dual-SDK behavior and CJK boundaries
+### Staggering and CJK boundaries
 
-Never split multilingual strings on ASCII spaces. On enhanced SDK builds
-(`-tags mila_enhanced`), `BlurOutUpStaggered` and `BlurOutUpGrapheme` group text
-using native Unicode boundaries (`TextLayout.NextBoundary` — words for Latin,
-grapheme clusters for CJK) and animate each segment in paint-only frames through
-`ui.TextMotionFrame` (`28 ms` default stagger, capped at `240 ms` total stagger
-span so long headlines stay responsive) without breaking shaping, ligatures, or
-screen-reader semantics.
+`BlurOutUpStaggered` groups words in spaced scripts and uses grapheme clusters
+for CJK and emoji. `BlurOutUpGrapheme` staggers every non-whitespace grapheme
+cluster. Both modes keep one rich text label and vary span opacity in paint,
+preserving shaping, selection and accessibility. The default delay is 28 ms
+per unit, compressed to a total stagger span of at most 240 ms.
 
-On official MyGo `v0.10.0` builds, or when `BlurOutUpWhole` is selected,
-`BlurOutUp` animates a single stable `ui.Text` element (`Translate` + `Opacity`
-+ `Blur`) so native `.Selectable()` selection survives same-text replays.
-`Options.Key` must be comparable and reflexive (non-reflexive values such as
-`NaN` normalize to a stable sentinel). Set `RevealOnMount: true` when a freshly
-mounted view should play its first entrance; hidden or offscreen routes wait
-until first visible commit. Under `Options.ReduceMotion` or system reduced
-motion, updates settle immediately with zero frames.
+`BlurOutUpWhole` moves, fades and blurs one native text label as a unit.
+Same-text replays preserve native selection. Supply a comparable revision
+through `BlurOutUpOptions.Key`. Non-reflexive values such as `NaN` normalize
+to a stable sentinel. Set `RevealOnMount: true` for a first entrance when the
+label comes into view. Reduced motion, disabled ancestors and hidden or
+inactive windows suppress motion. Offscreen updates settle immediately.
 
 ## TextShimmer
 
@@ -77,31 +77,26 @@ preserving one native accessible label (`RoleStatus` / `Busy` may be chained on
 the returned element):
 
 ```go
-func renderBusyStatus(c *ui.Context, busy, reduced bool) {
-    tok := theme.TokensFor(c.Theme())
-    motion.TextShimmer(c.Key("busy"), "Thinking…", motion.TextShimmerOptions{
-        Active:         busy,
-        Period:         motion.ShimmerPeriodDefault,
-        BaseColor:      tok.Text.Muted,
-        HighlightColor: tok.Text.Primary,
-        FontSize:       14,
-        FontWeight:     500,
-        SingleLine:     true,
-        ReduceMotion:   reduced,
-    }).Role(ui.RoleStatus).Busy(busy)
+func renderBusyStatus(busy, reduced *ui.Signal[bool]) {
+	motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
+		ActiveFunc:         busy.Get,
+		Period:             motion.ShimmerPeriodDefault,
+		BaseColorFunc:      theme.Color(func(tok *theme.Tokens) s.Color { return tok.Text.Muted }),
+		HighlightColorFunc: theme.Color(primaryText),
+		FontSize:           14,
+		FontWeight:         s.Medium,
+		SingleLine:         true,
+		ReduceMotionFunc:   reduced.Get,
+	}).Role(ui.RoleStatus).Busy(busy)
 }
 ```
 
 - **Short CJK, RTL & truncation fidelity**: `TextShimmer` isolates its text leaf
-  inside a wrapper box so chained `.Padding(...)`, `.Border(...)`, and
-  `.Width(...)` modifiers paint into the exact content rect, caches shaped
-  `ui.TextLayout` extents, and paints a raised-cosine sheen across sub-glyph
-  strips snapped to pixel boundaries. On official SDK builds where bounded
-  single-line ellipsis cannot be reproduced in custom painting (overflowing
-  single-line text or explicit line breaks), `TextShimmer` retains native static
-  `ui.Text` rendering so truncation never shifts across `Active` or
-  `ReduceMotion` toggles.
-- **Zero-tick dormancy**: When `Active` is false, `ReduceMotion` or system
+  inside a wrapper so `s.Padding`, `s.BorderWidth` and `s.Width` apply around
+  the content. It caches shaped text extents and paints the sheen in strips
+  aligned to pixel boundaries. For single-line RTL text with overflow or hard
+  line breaks, native static text keeps ellipsis placement stable.
+- **Zero-tick dormancy**: When the active flag is false, `ReduceMotion` or system
   reduced motion is enabled, the window is hidden or inactive, an ancestor is
   disabled, or the text lies outside the visible clip rect, `TextShimmer` paints
   plain static text and schedules zero frames.
@@ -117,58 +112,57 @@ current label is exposed to accessibility (`AccessHidden(true)` on the exiting
 layer):
 
 ```go
-func renderStatusSwap(c *ui.Context, status string, reduced bool) {
-    tok := theme.TokensFor(c.Theme())
-    motion.TextSwap(c.Key("status"), status, motion.TextSwapOptions{
-        Direction:    motion.TextSwapUp,
-        Color:        tok.Text.Primary,
-        ReduceMotion: reduced,
-    }).FontSize(13).FontWeight(500)
+func renderStatusSwap(status *ui.Signal[string], reduced *ui.Signal[bool]) {
+	motion.TextSwap(status, motion.TextSwapOptions{
+		Direction:        motion.TextSwapUp,
+		ColorFunc:        theme.Color(primaryText),
+		ReduceMotionFunc: reduced.Get,
+	}).Style(s.FontSize(13), s.FontWeight(s.Medium))
 }
 ```
 
-Components that manage custom transition eligibility (such as
-[Tool call](tool-call.md) completion-receipt latching and reclassification) retain
-a `motion.TextSwapState` via `ui.Local` on a stable parent `owner`, step it with
-`st.Step(c, owner, "status", label, motion.TextSwapStepOptions{...})`, and render
-the resulting `motion.TextSwapFrame` with `motion.RenderTextSwap`:
+Composite controls such as [Tool call](tool-call.md) can gate a transition
+with `motion.NewTextSwap`. Create the controller on a persistent owner outside
+`ui.Show` so it can track the label while hidden. `Suppress` advances the baseline
+without starting a swap. `AllowEnterFromHidden` fades the label in when shown.
+The controller cleans up when its owner unmounts.
 
 ```go
-func renderOwnerScopedSwap(c *ui.Context, label string, show, suppress, reduced bool) {
-    tok := theme.TokensFor(c.Theme())
-    owner := ui.Row(c.Key("row")).AlignItems(ui.Center)
-    st := ui.Local(owner, "status-swap", func() motion.TextSwapState { return motion.TextSwapState{} })
-    frame := st.Step(c, owner, "status", label, motion.TextSwapStepOptions{
-        Color:                tok.Text.Primary,
-        Visible:              show,
-        Suppress:             suppress,
-        AllowEnterFromHidden: true,
-        ReduceMotion:         reduced,
-    })
-    owner.Children(func() {
-        if show {
-            motion.RenderTextSwap(c.Key("status"), frame, label, motion.TextSwapOptions{
-                Color:        tok.Text.Primary,
-                ReduceMotion: reduced,
-            }).FontSize(13).FontWeight(500)
-        }
-    })
+func renderOwnerScopedSwap(label *ui.Signal[string], show, suppress, reduced *ui.Signal[bool]) {
+	owner := ui.Row().Style(s.Align(s.Center))
+	ctrl := motion.NewTextSwap(owner, label, motion.TextSwapStepOptions{
+		ColorFunc:            theme.Color(primaryText),
+		Visible:              show.Get,
+		Suppress:             suppress.Get,
+		AllowEnterFromHidden: true,
+		ReduceMotionFunc:     reduced.Get,
+	})
+	ctrl.WatchDisabled(owner)
+	owner.Children(func() {
+		ui.Show(show, func() {
+			motion.RenderTextSwap(ctrl, motion.TextSwapOptions{}).Style(s.FontSize(13), s.FontWeight(s.Medium))
+		})
+	})
 }
 ```
 
 ## NumericText
 
-`motion.NumericText` and `motion.ApplyNumeric` apply tabular lining numerals
-(`tnum`) and roll changing digits upward on increase and downward on decrease
-with `NumericCompact` (`240 ms`) or `NumericMetric` (`320 ms`) spring tempos:
+`motion.NumericText` uses tabular numerals (`tnum`) and rolls changing digits
+upward on increase and downward on decrease. Derive the displayed text and
+numeric value from the same signal to preserve direction across formatting
+changes such as `999K` to `1M`. To add tabular numerals and a native numeric
+transition to an existing `ui.Text`, use `motion.ApplyNumeric`. Both support
+`NumericCompact` (240 ms) and `NumericMetric` (320 ms) spring tempos.
 
 ```go
-func renderMetric(c *ui.Context, count int, reduced bool) {
-    tok := theme.TokensFor(c.Theme())
-    motion.NumericText(c.Key("count"), strconv.Itoa(count), float64(count), motion.NumericOptions{
-        Tempo:        motion.NumericMetric,
-        ReduceMotion: reduced,
-    }).FontSize(24).FontWeight(600).TextColor(tok.Text.Primary)
+func renderMetric(count *ui.Signal[int], reduced *ui.Signal[bool]) {
+	text := func() string { return strconv.Itoa(count.Get()) }
+	value := func() float64 { return float64(count.Get()) }
+	motion.NumericText(text, value, motion.NumericOptions{
+		Tempo:            motion.NumericMetric,
+		ReduceMotionFunc: reduced.Get,
+	}).Style(s.FontSize(24), s.FontWeight(s.Semibold), s.TextColor(theme.Color(primaryText)))
 }
 ```
 

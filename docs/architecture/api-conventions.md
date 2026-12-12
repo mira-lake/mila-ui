@@ -19,14 +19,17 @@ zero-value behavior.
 
 ## Render slots and event callbacks
 
-Per-frame render slots on option and item structs do not take `*ui.Context`.
-Use `func()` for plain content slots and business-only signatures for
-parameterized slots (for example `func(id string)` or `func(Preview) ui.Element`),
-closing over the active frame's `c`.
+Render slots run when their content mounts. Use `func()` for plain content
+and business arguments such as `func(id string)` or `func(Preview) ui.Element`
+for parameterized slots. Use `ui.Current()` inside the mounted view when a
+window service is needed. Bind changing labels, values and options to readers
+or the component's documented function fields. A slot can remain mounted
+through many updates.
 
 Event callbacks use the `On*` prefix (`OnClick`, `OnChange`, `OnSubmit`,
 `OnAction`, `OnOpen`, `OnClose`, `OnInvoke`, and so on). Keep side effects in
-event handlers rather than during view building.
+event handlers. Publish background results through the owning window's
+`Update` method.
 
 ## Disabled state
 
@@ -55,12 +58,12 @@ own field GoDoc):
 
 ## Motion and reduced motion
 
-Components resolve reduced motion through `motion.Reduced(c, o.ReduceMotion)`,
-which combines three sources with logical OR:
+The reader returned by `motion.Reduced(o.ReduceMotion)` tracks three sources.
+Read it in the binding that controls the transition.
 
 1. Component-level `Options.ReduceMotion`
 2. Window-level `motion.Policy.ReduceMotion` (adopted via `motion.Adopt`)
-3. System preference `c.Preferences().ReduceMotion`
+3. System preference `ui.Current().Preferences().ReduceMotion`
 
 When any of the three is true, finite transitions snap immediately and
 decorative or ambient motion stops requesting frames.
@@ -81,16 +84,13 @@ pass.
 - **Required state panics immediately**: Stateful rendering entry points that
   require caller-owned state panic at entry with
   `"<pkg>: <Func> requires a non-nil *<Type>"`.
-- **Optional state and fallbacks**: Other stateful renderers intentionally accept
-  a `nil` state pointer to render empty, degrade to read-only, or fall back to
-  element-local state (for example, `annotation.Reader`, `annotation.Review`,
-  `sidebar.WorkspaceSectionBar`, and `sidebar.WorkspaceEmptyFilterFooter` consume
-  any pending `c.Key(...)` with a zero-size out-of-flow hidden sentinel and
-  return a zero `ui.Element{}`, while `composer.Composer` and `quotapool.Rail`
-  fall back to element-local state). Check each exported function's GoDoc—and
-  the explicit optional-state allowlist in
-  [`tests/architecture/api_contracts_gate_test.go`](../../tests/architecture/api_contracts_gate_test.go)—for
-  whether a given entry point accepts `nil`.
+- Some components accept `nil` for a mount-local owner. For example,
+  `composer.Composer` and `codeblock.CodeBlock` can allocate local state.
+  Retain an explicit state when the content must survive a remount.
+  Other entry points may render nothing or provide a read-only fallback.
+  Consult the function's GoDoc and the
+  [optional-state checks](../../tests/architecture/api_contracts_gate_test.go)
+  for the contract of a specific component.
 
 ## Compatibility
 

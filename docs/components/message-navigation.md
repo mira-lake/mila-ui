@@ -60,30 +60,46 @@ uses native measured anchors and `ScrollState.ScrollTo` with `ui.Smooth`.
 
 ## Using the integrated navigator
 
-When upgrading, rename `Options.ReducedMotion` to `Options.ReduceMotion` in
-field references and keyed literals, including the `Options` embedded in
-`NavigatorOptions` and `DirectoryOptions`.
+Use `Options.ReduceMotion` for a fixed preference or `ReduceMotionFunc` for a
+live override. In this view, `currentAnchor` is a string signal and
+`totalTurns` and `savedTurns` are integer signals. The host supplies
+`locateOriginalAnchor` (`func(string)`), `refreshIndex` and `returnToLatest`
+(both `func()`).
 
 ```go
-import "github.com/mira-lake/mila-ui/ui/messagenav"
-
-// Retain one NavigatorState per conversation/window.
-anchors := []messagenav.Entry{
-    {ID: "turn-a", Round: 1, Label: "Choose a layout", Meta: "Turn 1"},
-    {ID: "chapter-a", Round: 1, Kind: messagenav.Chapter,
-        Label: "Typography", Detail: "Set the reading rhythm", Meta: "Chapter · Turn 1"},
-    {ID: "chapter-b", Round: 1, Kind: messagenav.Chapter,
-        Label: "Paper", Meta: "Chapter · Turn 1"},
-}
-messagenav.Navigator(c.Key("navigation"), &navigation, anchors,
-    messagenav.NavigatorOptions{
-        Options: messagenav.Options{Label: "Turns & chapters",
-            Height: 320, ActiveID: currentAnchor, OnNavigate: locateOriginalAnchor},
-        TotalTurns: totalTurns, SavedTurns: savedTurns,
-        OnRefresh: refreshIndex, OnLatest: returnToLatest,
-    })
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/messagenav"
+)
 ```
 
+```go
+// Retain one NavigatorState per conversation/window.
+var navigation messagenav.NavigatorState
+prefs := ui.NewSignal(messagenav.NavigatorPrefs{})
+anchors := ui.NewSignalFunc([]messagenav.Entry{
+	{ID: "turn-a", Round: 1, Label: "Choose a layout", Meta: "Turn 1"},
+	{ID: "chapter-a", Round: 1, Kind: messagenav.Chapter,
+		Label: "Typography", Detail: "Set the reading rhythm", Meta: "Chapter · Turn 1"},
+	{ID: "chapter-b", Round: 1, Kind: messagenav.Chapter,
+		Label: "Paper", Meta: "Chapter · Turn 1"},
+}, nil)
+messagenav.Navigator(&navigation, anchors, messagenav.NavigatorOptions{
+	Options: messagenav.Options{
+		Label:        "Turns & chapters",
+		Height:       320,
+		ActiveIDFunc: currentAnchor.Get,
+		OnNavigate:   locateOriginalAnchor,
+	},
+	Prefs:          prefs,
+	TotalTurnsFunc: totalTurns.Get,
+	SavedTurnsFunc: savedTurns.Get,
+	OnRefresh:      refreshIndex,
+	OnLatest:       returnToLatest,
+})
+```
+
+Publish a new entry slice with `anchors.Set` when the index changes.
 `TotalTurns` and `SavedTurns` are independent host facts, with negative values
 meaning unknown. The indexed count includes supplied current turn entries,
 not chapters or reverted entries; neither the query nor reading position changes
@@ -115,10 +131,12 @@ facts. An empty result offers Clear search, which returns focus to the editor
 without navigating. The latest-source action is a left-aligned footer row with
 a trailing direction arrow.
 
-The history checkbox controls `NavigatorState.IncludeReverted`; supplied
-`Entry.Reverted` rows retain their own source IDs and are quiet, readable history.
-`OnIncludeRevertedChange` lets a host request additional index data. It does not
-implicitly fetch history, restore a reverted turn or execute anything.
+The history checkbox updates `NavigatorPrefs.IncludeReverted` in the
+`Prefs` signal. The same signal holds `Pinned`. Omit it to keep preferences
+local to `NavigatorState`. `OnPrefsChange` reports user changes to either
+preference. The host can request additional history when inclusion changes.
+Supplied `Entry.Reverted` rows retain their original IDs. Showing history
+does not fetch or restore a turn.
 
 `Width`/`PanelHeight` bound the popup; narrow windows align it inside their edges.
 The source viewport fills the space left by the header and footer, with a clipped
@@ -137,7 +155,8 @@ input, checkbox and actions use native semantics.
 The rail hover preview has an 80ms pointer-leave grace period.
 
 `Rail` and `Directory` remain available for hosts that already own their panel.
-`State.Query` (or `NavigatorState.Directory.Query`) retains the native editor value. Search is literal,
+`State.Query()` (or `navigation.Directory.Query()`) reads the search text.
+Use `SetQuery` to change it or `QuerySignal()` for two-way binding. Search is literal,
 case-insensitive filtering over supplied labels, details and metadata, with
 Unicode-safe highlights. Typing does not jump. Set `Incomplete` if entries cover
 only loaded history; the status then names that scope. A zero-result view keeps

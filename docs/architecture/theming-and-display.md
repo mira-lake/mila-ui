@@ -1,6 +1,6 @@
 # Theming and display
 
-Keep one appearance per window. Rebuild it when the host settings or system appearance change. Adopt the retained appearance at the start of each build. Use `theme.WithAppearance` for a differently themed subtree and give independently styled subtrees separate native theme pointers so deferred list rows can recover their settings.
+Keep one preference source per window. Adopt it once when the view mounts. Use `theme.WithAppearance` to give a subtree its own theme, including deferred list rows.
 
 - Light and Dark remember independent selections from `theme.PresetsFor(mode)`. OLED uses opaque black resting surfaces. High contrast adjusts borders and ink, and high contrast diff changes the editor diff palette independently. A nontransparent accent overrides the primary action.
 - Compact, Sharp and Soft select the corner ladder. Use scoped control, card and panel radii. Pill geometry remains round at every setting. Solid is the default floating material. OLED and reduced transparency use opaque faces.
@@ -12,7 +12,7 @@ Keep one appearance per window. Rebuild it when the host settings or system appe
 
 ## Host preferences
 
-The host supplies the current system mode to `Appearance` when loading or changing preferences. Keep the returned appearance and call `Build` each pass. Initialize Zoom to 1, and choose the host's preferred tooltip delay. An absent tint percentage preserves inheritance, including when preferences are decoded from an older file.
+Call `Build` once in the window view. Pass readers for preferences and the system mode. The body receives a code style getter so edits keep their focus and undo history when the palette changes. A zero zoom uses 100%. An absent tint percentage preserves inheritance when loading older files.
 
 ```go
 package display
@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -62,7 +63,7 @@ func (p Preferences) Appearance(system theme.AppearanceMode) *theme.Appearance {
 		},
 	}
 	if rgb, err := hex.DecodeString(strings.TrimPrefix(p.AccentHex, "#")); err == nil && len(rgb) == 3 {
-		o.Accent = ui.RGB(rgb[0], rgb[1], rgb[2])
+		o.Accent = s.RGB(rgb[0], rgb[1], rgb[2])
 	}
 	if p.TintPercent != nil {
 		o.Tint = theme.TintPercent(*p.TintPercent)
@@ -72,26 +73,38 @@ func (p Preferences) Appearance(system theme.AppearanceMode) *theme.Appearance {
 	return app
 }
 
-func (p Preferences) Build(c *ui.Context, app *theme.Appearance, body func(codeblock.CodeStyle)) {
-	theme.Adopt(c, app)
-	motion.Adopt(c, motion.Policy{MaxFPS: p.MaxFPS, NoBackgroundThrottle: p.NoBackgroundThrottle, ReduceMotion: p.ReduceMotion})
+func Build(p ui.Reader[Preferences], system ui.Reader[theme.AppearanceMode], body func(func() codeblock.CodeStyle)) {
+	c := ui.Current()
+	theme.AdoptAppearance(func() *theme.Appearance {
+		return p.Get().Appearance(system.Get())
+	})
+	motion.Adopt(func() motion.Policy {
+		v := p.Get()
+		return motion.Policy{
+			MaxFPS: v.MaxFPS, NoBackgroundThrottle: v.NoBackgroundThrottle, ReduceMotion: v.ReduceMotion,
+		}
+	})
 	if runtime.GOOS != "js" {
-		zoom := p.Zoom
-		if zoom == 0 {
-			zoom = 1
-		}
-		c.SetZoom(max(float32(.85), min(float32(1.5), zoom)))
+		ui.Watch(func() float32 { return p.Get().Zoom }, func(zoom, _ float32) {
+			if zoom == 0 {
+				zoom = 1
+			}
+			c.SetZoom(max(float32(.85), min(float32(1.5), zoom)))
+		})
 	}
-	ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
-		prose := ui.Column(c).FillWidth()
-		switch p.ReadingWidth {
-		case "full":
-		case "wide":
-			prose.MaxWidth(theme.ReadingWidthWide)
-		default:
-			prose.MaxWidth(theme.ReadingWidthRegular)
-		}
-		prose.Children(func() { body(p.CodeStyle) })
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
+			switch p.Get().ReadingWidth {
+			case "full":
+				return s.Of()
+			case "wide":
+				return s.MaxWidth(theme.ReadingWidthWide)
+			default:
+				return s.MaxWidth(theme.ReadingWidthRegular)
+			}
+		})).Children(func() {
+			body(func() codeblock.CodeStyle { return p.Get().CodeStyle })
+		})
 	})
 }
 ```

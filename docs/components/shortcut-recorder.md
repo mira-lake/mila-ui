@@ -4,43 +4,50 @@
 
 ## Usage
 
-Retain both the bound `Chord` and `RecorderState` in caller-owned state and give each recorder a stable `c.Key(...)`. Each mounted `Recorder` requires its own `RecorderState` instance; do not copy an active `RecorderState` by value or share one pointer across multiple mounted controls or windows. The component captures keystrokes only while armed; it never registers OS-global hotkeys, mutates persistence files, or executes host commands.
+Retain the committed chord in a `*ui.Signal[shortcut.Chord]`. Give each mounted
+recorder its own `RecorderState` or pass nil for state local to that mount.
+Never copy an active state or share it across controls or windows. The recorder
+captures keystrokes while armed. The host owns command execution, persistence
+and any OS-global hotkeys.
 
 ```go
 package example
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
 type SettingsRow struct {
-	PaletteChord shortcut.Chord
+	PaletteChord *ui.Signal[shortcut.Chord]
 	PaletteState shortcut.RecorderState
-	PaletteOpen  bool
+	PaletteOpen  *ui.Signal[bool]
 }
 
 func NewSettingsRow() *SettingsRow {
 	return &SettingsRow{
-		PaletteChord: shortcut.NewChord(ui.Cmd, ui.KeyK),
+		PaletteChord: ui.NewSignal(shortcut.NewChord(ui.Cmd, ui.KeyK)),
+		PaletteOpen:  ui.NewSignal(false),
 	}
 }
 
-func (s *SettingsRow) View(c *ui.Context) {
-	if !s.PaletteChord.IsZero() {
-		c.OnWindowShortcut(s.PaletteChord.Modifiers, s.PaletteChord.Key, func() {
-			s.PaletteOpen = !s.PaletteOpen
-		})
-	}
+func (row *SettingsRow) View() {
+	ui.DynamicOn(row.PaletteChord.Get, func(chord shortcut.Chord) {
+		if !chord.IsZero() {
+			ui.Shortcut(chord.Modifiers, chord.Key, func() {
+				row.PaletteOpen.Set(!row.PaletteOpen.Peek())
+			})
+		}
+	})
 
-	ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12).Children(func() {
-		ui.Column(c).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, "Command Palette: Toggle")
-			shortcut.Keys(c, s.PaletteChord, shortcut.KeysOptions{LivePressed: true})
+	ui.Row().Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center), s.Gap(12)).Children(func() {
+		ui.Column().Style(s.MinWidth(0), s.Gap(4)).Children(func() {
+			ui.Text("Command Palette: Toggle")
+			shortcut.Keys(row.PaletteChord, shortcut.KeysOptions{LivePressed: true})
 		})
 
-		c.Key("palette-recorder")
-		shortcut.Recorder(c, &s.PaletteChord, &s.PaletteState, shortcut.RecorderOptions{
+		shortcut.Recorder(row.PaletteChord, &row.PaletteState, shortcut.RecorderOptions{
 			BindingID:  "nav.palette",
 			Scope:      "!terminalFocus",
 			Label:      "Command Palette: Toggle",
@@ -52,6 +59,12 @@ func (s *SettingsRow) View(c *ui.Context) {
 	})
 }
 ```
+
+Mount `NewSettingsRow().View` as the window view. The keycaps and recorder
+share one signal. Only the window shortcut registration lives inside
+`ui.DynamicOn`, so changing the chord removes the previous binding and
+clearing it leaves no shortcut. The recorder stays mounted. `Scope` describes
+conflict rules. The host decides when the window command may run.
 
 ## Keycaps and Chords (`ShortcutKeys-01`)
 
@@ -72,14 +85,24 @@ the standard scale's bottom lip.
 ## Capture Lifecycle and Isolation (`ShortcutRecorder-01`)
 
 - Clicking the trigger (or pressing `Enter` / `Space` while focused) arms capture on that instance (`RecorderState.Recording()`) and marks the trigger `Checked` for assistive technology throughout active capture.
-- On the exact frame capture starts, `Recorder` registers capture-scoped `Element.Shortcut` bindings alongside `HandleInput` / `ObserveInput` fallback handlers on the focused trigger. Because MyGo dispatches focused-ancestor element shortcuts before `OverlayShortcut` and `OnWindowShortcut`, pressing a bound chord such as `Ctrl+K` or `Escape` inside an active recorder records or cancels cleanly without firing window commands or closing a parent dialog.
-- Candidate chords stay separate from the committed `*Chord` until completed:
+- The focused trigger uses `ObserveInput` to track key and composition events
+  and `OnKey` to consume captured keys. While recording, a bound chord such as
+  `Ctrl+K` records without firing the window command. Escape cancels capture
+  without closing a parent dialog.
+- Candidate chords stay separate from the committed signal until completion.
   - Holding modifiers (`Ctrl`, `Shift`, `Alt`, `Super`) previews live depressed modifier keycaps.
-  - Pressing `Escape`, pressing `Tab` / `Shift+Tab` to move focus, clicking outside (blur), disabling (`Disabled: true`), or unmounting/hiding the row (`Bounds` empty on a subsequent frame) cancels capture, clears pending focus requests, and leaves the committed `*Chord` untouched.
+  - Escape, focus loss (including Tab or Shift+Tab), disabling, hiding or
+    unmounting the row cancels capture and clears pending focus requests.
+    The committed chord stays intact. Use `ValueFunc` or `StateFunc` to switch
+    bindings. A pending capture cannot write into the replacement.
   - When `Clearable` is true, pressing `Backspace` / `Delete` while armed or clicking the clear icon clears the committed binding directly (`ChangeCleared`).
   - When `HasReset` is true and the current value differs from `ResetValue`, the reset icon restores `ResetValue` directly (`ChangeReset`).
 - Non-modifier single keys require at least one modifier unless `AllowSingleKey` is enabled; `F1`–`F12` are always accepted without modifiers.
-- When keyboard layout translation leaves `InputEvent.Key` unknown (for example Shift-only non-US physical keys or numpad `Code` events such as `CodeNumpadAdd`), `Recorder` falls back through `InputEvent.PhysicalKey` and `InputEvent.Code` (`EventChord`), while disabling IME on the armed trigger and ignoring active `InputCompose` / `InputText` streams so dead keys and input methods never synthesize fake chords.
+- When layout translation leaves `InputEvent.Key` unknown (for example
+  `CodeNumpadAdd`), `ResolveEventKey` falls back to `InputEvent.Physical` and
+  `InputEvent.Code`. `EventChord` converts non-repeating key presses.
+  The recorder tracks `InputCompose` and `InputText` to exclude keystrokes
+  used for composition.
 - Capture depends on the OS or browser delivering the chord to the recorder. For
   a delivered chord that gets recorded, `Chord.Reserved(platform)` classifies
   common system or browser shortcuts. The recorder shows `NoticeReservedSystem`
@@ -87,18 +110,38 @@ the standard scale's bottom lip.
 
 ## Scoped Conflict Resolution (`ShortcutRecorder-02` & `ShortcutRecorder-03`)
 
-- Supply `BindingID`, `Scope`, and either `BindingIndex` (built once per frame via
-  `IndexBindings(bindings, scopesOverlap)` for shared chord-bucketed lookups across
-  lists) or `Bindings` to compare chord equality and scope overlap. By default,
+- Supply `BindingID`, `Scope` and either `BindingIndex` or `Bindings` to compare
+  chord equality and scope overlap. For a changing list, use `BindingsFunc`
+  or share a memo that calls `IndexBindings(bindings, scopesOverlap)` when
+  the bindings change. Pass its `Get` method as `BindingIndexFunc`. By default,
   `ScopesCollide` trims scope strings, compares them without regard to case, and
   treats empty, `always`, `global`, and `*` as global scopes. Set `ScopesOverlap`
   to customize overlap while keeping built-in chord matching against `Bindings`.
-  Set `ConflictFunc` to provide custom confirmation-time conflict checks, paired
-  with `ActiveConflicts` when custom rules should also drive idle conflict badges.
-- When a recorded chord collides with another binding in an overlapping scope, `Recorder` holds the candidate in `RecorderState` and displays an inline conflict prompt naming the conflicting action and scope without mutating `*Chord` or unbinding the other entry behind the caller's back.
-- Explicit confirmation (`Use anyway`) commits the candidate to `*Chord` and reports `ChangeDetail{Reason: ChangeUseAnyway, Conflict: ...}` so the host can apply its own replacement or coexistence policy; `Keep current` or `Escape` discards the candidate without dismissing any outer modal. While committed bindings remain in conflict, each affected idle recorder shows a muted status badge (with tooltip and accessible trigger description) that clears automatically once the overlap is resolved.
-- In two-column settings rows where a right-aligned compact trigger shares horizontal space with a command title, set `HideConflictBanner: true` on `RecorderOptions` and call `shortcut.ConflictBanner(c, &chord, &state, opts)` beneath the row so long conflict notices span the full row width without compressing the title column.
-- `ShortcutRecorder-02` presents comfortable two-line scoped rows with a secondary `When` line. `ShortcutRecorder-03` uses `Compact: true` and `Size: button.Small` for a 28-DIP trigger and 24-DIP inline actions. Its title, scope and recorder share one line when they fit. At 330 DIPs or narrower the `Always` scope is hidden, and context scope pills wrap beneath the title rather than clipping to an empty pill while long chords or recording controls can move to a second line. With `AutoHideActions`, the Small recorder reserves room for Clear to appear without moving the trigger.
+  Set `ConflictFunc` to check a candidate during capture and confirmation.
+  Pair it with `ActiveConflicts` or `ActiveConflictsFunc` to drive idle badges
+  using the same rules.
+- When a recorded chord collides with another binding in an overlapping scope,
+  `Recorder` holds the candidate in `RecorderState` and names the conflicting
+  action and scope in an inline prompt. Both committed bindings stay intact.
+- `Use anyway` rechecks the conflict and commits the candidate to the signal
+  on confirmation. `OnChange` reports `ChangeUseAnyway` and the conflict so the
+  host can apply its replacement or coexistence policy. `Keep current` or
+  Escape discards the candidate without dismissing an outer modal. While
+  committed bindings overlap, each affected idle recorder shows a status
+  badge with a tooltip and accessible trigger description. The badge clears
+  when the overlap is resolved.
+- In two-column settings rows where a right-aligned compact trigger shares
+  horizontal space with a command title, set `HideConflictBanner: true` on
+  `RecorderOptions`. Call `shortcut.ConflictBanner(chord, &state, opts)`
+  beneath the row with the same signal, state and options so the notice
+  spans the full row width without compressing the title column.
+- `ShortcutRecorder-02` presents two-line scoped rows with a secondary `When`
+  line. `ShortcutRecorder-03` uses `Compact: true` and `Size: button.Small` for
+  a 28-DIP trigger and 24-DIP inline actions. Its title, scope and recorder
+  share one line when they fit. At 330 DIPs or narrower the `Always` scope
+  is hidden and context scope pills wrap beneath the title. Long chords or
+  recording controls can move to a second line. With `AutoHideActions`, the
+  Small recorder reserves room for Clear without moving the trigger.
 
 Call `RecorderState.Close()` on the UI thread when retiring the recorder.
 It cancels capture and discards any unconfirmed candidate. The stored chord
@@ -106,6 +149,8 @@ stays with the host, and the state can mount again.
 
 ## Native implementation
 
-`ui/shortcut` uses MyGo v0.10.0 `Row`/`RoleButton` (`Checked`), `Shortcut`, `HandleInput`, `ObserveInput`, `InputMethod`, `Local`, `Context.Modifiers`/`KeyDown`, `Announce`, and `Painter` frame-rate animation.
+The trigger exposes `ui.RoleButton` with a reactive `Checked` state.
+The window supplies live modifiers, key state and announcements. The recording
+indicator cancels its timer on cleanup and respects reduced motion.
 
 [Implementation](../../ui/shortcut)

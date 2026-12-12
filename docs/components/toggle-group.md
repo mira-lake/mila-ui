@@ -12,6 +12,10 @@ for vertical checklists or nested batch selection.
 
 ## Complete consumer example
 
+Call `NewToolbarModel()` once for each independent strip. Call
+`RenderFormattingBar` inside the view. The host can set any signal directly
+to reflect a change in the editor selection.
+
 ```go
 package example
 
@@ -22,16 +26,24 @@ import (
 )
 
 type ToolbarModel struct {
-	Bold, Italic, Underline, Strikethrough bool
+	Bold, Italic, Underline, Strikethrough *ui.Signal[bool]
 }
 
-func RenderFormattingBar(c *ui.Context, m *ToolbarModel, onStyleChange func(id string, on bool)) {
-	c.Key("text-formatting")
-	button.ToggleGroup(c, []button.ToggleItem{
-		{ID: "bold", Label: "Bold", Icon: icons.Bold(), On: &m.Bold},
-		{ID: "italic", Label: "Italic", Icon: icons.Italic(), On: &m.Italic},
-		{ID: "underline", Label: "Underline", Icon: icons.Underline(), On: &m.Underline},
-		{ID: "strike", Label: "Strikethrough", Icon: icons.Strikethrough(), On: &m.Strikethrough},
+func NewToolbarModel() *ToolbarModel {
+	return &ToolbarModel{
+		Bold:          ui.NewSignal(false),
+		Italic:        ui.NewSignal(false),
+		Underline:     ui.NewSignal(false),
+		Strikethrough: ui.NewSignal(false),
+	}
+}
+
+func RenderFormattingBar(m *ToolbarModel, onStyleChange func(id string, on bool)) {
+	button.ToggleGroup([]button.ToggleItem{
+		{ID: "bold", Label: "Bold", Icon: icons.Bold(), On: m.Bold},
+		{ID: "italic", Label: "Italic", Icon: icons.Italic(), On: m.Italic},
+		{ID: "underline", Label: "Underline", Icon: icons.Underline(), On: m.Underline},
+		{ID: "strike", Label: "Strikethrough", Icon: icons.Strikethrough(), On: m.Strikethrough},
 	}, button.ToggleGroupOptions{
 		Label:    "Text formatting",
 		IconOnly: true,
@@ -50,13 +62,21 @@ func RenderFormattingBar(c *ui.Context, m *ToolbarModel, onStyleChange func(id s
 
 `button.ToggleItem` carries a stable nonempty unique `ID`, required `Label`
 (used as both accessible name and `IconOnly` tooltip), optional `Description`,
-optional `Icon`, `Disabled`, and caller-owned `On *bool`. A `nil` `On` pointer
-renders unchecked and disabled without panicking. When `IconOnly` is set, an
-item missing an `Icon` falls back to its visible `Label` text rather than
-rendering an empty square.
+optional `Icon`, `Disabled`, and caller-owned `On ui.Reader[bool]`. Pass a
+distinct `*ui.Signal[bool]` for each editable item. A read-only reader follows
+external updates while the item stays disabled. A nil binding renders an
+unchecked, disabled item. In `IconOnly` mode an item without an icon shows
+its label.
+
+Pass a slice for a fixed set of items. For a changing set, pass a function
+that reads signals and returns `[]button.ToggleItem`, or a list signal made
+with `ui.NewSignalFunc(items, nil)`. Keep each ID and signal together when
+reordering items.
 
 `button.ToggleGroupOptions` configures group `Label`, `Size` (`button.Medium` by
 default), `IconOnly`, `Disabled`, `ReduceMotion`, and `OnChange func(id string, on bool)`.
+Use `LabelFunc`, `DisabledFunc` and `ReduceMotionFunc` to bind those options
+to changing values. Each function takes precedence over its static field.
 The outer bordered container adds `3` DIP padding and `1` DIP softened border
 around a `2` DIP inter-item gap, yielding outer strip heights of `36` / `44` /
 `52` DIP for `Small` (`28`), `Medium` (`36`), and `Large` (`44`) items. In
@@ -65,48 +85,41 @@ around a `2` DIP inter-item gap, yielding outer strip heights of `36` / `44` /
 
 ## State, keyboard navigation and connected motion
 
-Each item binds directly to its caller-owned `On *bool` through native MyGo
-`ToggleBase` inside a `ToggleGroup` container (`RoleGroup` with horizontal
-`FocusGroup`). Do not invert `*item.On` again in an `OnClick` handler:
+The strip exposes `ui.RoleGroup` with a horizontal focus group. Each item
+exposes `ui.RoleToggleButton`. Use `ToggleGroupOptions.OnChange` to react
+to edits. The group handles the signal write.
 
-- **Multiple & all-off states**: Any combination of items—including none or all—can
-  remain active simultaneously.
-- **Single Tab stop**: `Tab` enters the group once (returning to the last
-  focused enabled item, else first active or first enabled item) and the next
-  `Tab` moves past the group.
-- **Focus without selection side effects**: `Left`/`Right` (mirrored in RTL,
-  wrapping around ends) and `Home`/`End` move focus across enabled items only,
-  skipping disabled items without toggling values or firing `OnChange`. Standalone
-  items render an inset rounded focus ring, while members of a joined active run
-  render a bottom focus bar and subtle tint without slicing shared vertical seams.
-- **Explicit activation**: Pointer click, `Space`, or `Enter` toggles the
-  focused item once and invokes `OnChange(id, on)` after `*item.On` updates.
-- **Host ownership & stable identity**: Rendering, external host updates, option
-  reordering, and disabling never mutate `*item.On`, invent defaults, or alias
-  state by slice index.
+- **Selection** allows any combination of active items, including none or all.
+- **Tab** enters the group once. Focus returns to the last focused enabled
+  item, falling back to the first enabled active item and then the first
+  enabled item. The next Tab moves past the group.
+- **Left and Right** move focus, wrapping at the ends and mirroring in RTL.
+  **Home and End** focus the first and last enabled items. Navigation skips
+  disabled items, leaves selections intact and never calls `OnChange`. A
+  standalone item shows an inset focus ring. A member of a joined active
+  run shows a bottom focus bar and subtle tint to keep shared edges continuous.
+- **Click, Space or Enter** toggles an item once. The group calls
+  `OnChange(id, on)` after updating its signal.
+- **Host updates** to signals, order or availability never emit `OnChange`.
+  The group preserves host selections and never chooses defaults.
 
-Each item owns a non-interactive decorative fill painted directly via
-`Element.Draw` and `Painter.AnimationFrame`, advancing through MyGo's
-`repaintParts` fast path without triggering full-window `View` rebuilds across
-the animation tail. Activating an item eases its fill opacity in (`110ms`) and
-expands scale (`135ms`, anchored to any adjacent active edge so vertical height
-stays flush across shared seams) while bridging the `2` DIP gap (`140ms`,
-continuously tucking `0.5` DIP under enabled active neighbors) and squaring
-shared inner corners to `0`; hovering an active member keeps the joined run
-monolithic. Turning an item off fades opacity quickly (`95ms`) while restoring
-corner radii and splitting neighbor bridges (`120ms`). Active pointer press
-scales only the inner icon/label content (`0.93` icon-only, `0.965` with label)
-with zero trailing rebuild frames. Both `ReduceMotion` on `ToggleGroupOptions`
-and `Context.Preferences().ReduceMotion` apply settled geometry immediately with
-zero pending frames, and settled or hidden groups schedule zero background
-wakeups.
+Each item paints its decorative fill through `Element.Draw`. The fill animates
+without rebuilding the view or changing layout. Activating an item fades the
+fill in over 110 ms and expands it over 135 ms, anchored to an adjacent active
+edge where present. The bridge across the 2-DIP gap takes 140 ms and overlaps
+the enabled active neighbor by 0.5 DIP. Shared inner corners become square.
+Hover keeps the joined fill continuous.
+
+Turning an item off fades the fill over 95 ms and restores separate corners
+over 120 ms. Pressing scales only the icon and label content (0.93 for an
+icon alone, 0.965 with text). `ReduceMotion` and the system preference apply
+settled geometry immediately. Settled or hidden groups request no frames.
 
 ## Native implementation
 
-The group uses
-pinned MyGo v0.10.0 native `ToggleGroup`, `ToggleBase`, `FocusGroup`, and
-`Painter.AnimationFrame` primitives on Mila `ui/theme` tokens. Browser accessibility
-remains subject to the pinned SDK bridge note in
-[publishing](../architecture/publish-web.md#web-accessibility-support).
+The group uses MyGo's `ui.Row` and horizontal `FocusGroup` for navigation,
+with paint colors from Mila `ui/theme` tokens. See
+[Web accessibility support](../architecture/publish-web.md#web-accessibility-support)
+for browser limitations.
 
 [Implementation](../../ui/button)

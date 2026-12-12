@@ -18,41 +18,50 @@ caller-owned copy actions.
 package example
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/button"
-    "github.com/mira-lake/mila-ui/ui/spoiler"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/spoiler"
 )
 
 type AccountView struct {
-    Account string
-    Cover spoiler.State
+	Account *ui.Signal[string]
+	Cover   spoiler.State
 }
 
-func (v *AccountView) View(c *ui.Context) {
-    ui.Row(c).FillWidth().MaxWidth(352).MinWidth(0).Gap(4).
-        AlignItems(ui.Start).Children(func() {
-        c.Key("account")
-        spoiler.Text(c, &v.Cover, v.Account, spoiler.Options{
-            Label: "Subscription account", Variant: spoiler.Veil, Width: 320,
-        })
-        c.Key("copy")
-        button.CopyButton(c, "Copy account", v.Account, button.CopyButtonOptions{
-            Style: button.Style{
-                Variant: button.Quiet, Size: button.Small, IconOnly: true,
-                Disabled: !v.Cover.Revealed,
-            },
-        })
-    })
+func (v *AccountView) View() {
+	if v.Account == nil {
+		v.Account = ui.NewSignal("")
+	}
+	ui.Row().Style(
+		s.Width(s.Fill), s.MaxWidth(352), s.MinWidth(0), s.Gap(4), s.Align(s.Start),
+	).Children(func() {
+		spoiler.Text(&v.Cover, v.Account, spoiler.Options{
+			Label: "Subscription account", Variant: spoiler.Veil, Width: 320,
+		})
+		button.CopyButton("Copy account", v.Account, button.CopyButtonOptions{
+			Style: button.Style{
+				Variant: button.Quiet, Size: button.Small, IconOnly: true,
+				DisabledFunc: func() bool { return !v.Cover.Revealed() },
+			},
+		})
+	})
 }
 ```
 
+Initialize `Account` with `ui.NewSignal(account)` or call `Account.Set(account)`
+after mounting. The disclosure and copy controls share that signal. The
+copy button tracks `Revealed()` and stays disabled while the text is concealed.
+
 Keep one `spoiler.State` per original value and window. The zero value starts
-concealed. A changed text value automatically conceals again. When switching
-between records with identical text, retain separate states or call `Reset`.
-The host can also set `Revealed` directly; automatic timeout, navigation and
-window-blur policies belong to the application. `Reset` releases the observed
-text and conceals on the next build. Use the original record's `c.Key` before
-construction. The returned `ui.Element` is valid only for the current build.
+concealed. Changing the text conceals it again. When switching between
+records with identical text, retain separate states or call `Reset()` to
+conceal immediately and release the observed text. For reorderable lists,
+key `ui.For` by record ID. The returned `ui.Element` lasts until unmount.
+
+Use `SetRevealed(bool)` to apply a host policy for timeouts, navigation or
+window blur. Read `Revealed()` in a reactive binding and `PeekRevealed()`
+for a one-time check in an event handler.
 
 ## Interaction and visibility
 
@@ -61,7 +70,7 @@ construction. The returned `ui.Element` is valid only for the current build.
 - `Label` names the field, such as "Account". Do not put its concealed value in
   this label. The library supplies localized show/hide actions and a concealed
   control's tooltip. Revealed controls leave Escape available to conceal.
-- Concealed values use native `Invisible` text to retain shaping and wrapping.
+- Concealed values use native `s.Invisible` text to retain shaping and wrapping.
   They are not painted or exposed in accessibility descriptions or text selection.
 - Revealed values are rendered literally, including newlines, and exposed as
   the button's accessible description. They wrap without ellipsis. The component
@@ -101,8 +110,9 @@ remains after reveal. The eye action stays visible in either state.
 Grain uses up to 800 deterministic specks, drifting and twinkling independently.
 Veil blurs synthetic word-like shapes with native Gaussian blur and adds a
 low-contrast sheen. It never blurs the concealed original into visible pixels.
-Visible, enabled covers request paint-only frames at 24 fps while idle and 60 fps during transitions, without rebuilding
-the view. Offscreen, disabled and fully revealed controls request no idle frames.
+Visible, enabled covers follow the window motion policy and cap idle painting
+at 24 fps. Transitions animate without rebuilding the view. Offscreen,
+disabled and fully revealed controls request no idle frames.
 
 Reveal takes 480 ms for Grain, 380 ms for Veil and 460 ms for Pixel.
 The wave starts at the click position and text sharpens from up to 4 DIPs of blur. Keyboard activation starts at the first line's

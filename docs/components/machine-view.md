@@ -19,32 +19,45 @@ import (
 
 type Model struct {
 	Fleet      machineview.State
-	Machines   []machineview.Machine
-	Appearance *theme.Appearance
+	Machines   *ui.Signal[[]machineview.Machine]
+	Appearance *ui.Signal[*theme.Appearance]
 }
 
-func (m *Model) View(c *ui.Context) {
-	theme.Adopt(c, m.Appearance)
-	machineview.View(c.Key("fleet"), &m.Fleet, machineview.Options{
-		Title:      "Compute Fleet",
-		Subtitle:   "Last 90 days",
-		Machines:   m.Machines,
-		StartLabel: "90d ago",
-		EndLabel:   "Today",
+func NewModel(machines []machineview.Machine, appearance *theme.Appearance) *Model {
+	return &Model{
+		Machines:   ui.NewSignalFunc(machines, nil),
+		Appearance: ui.NewSignal(appearance),
+	}
+}
+
+func (m *Model) View() {
+	theme.AdoptAppearance(m.Appearance)
+	machineview.View(&m.Fleet, machineview.Options{
+		Title:        "Compute Fleet",
+		Subtitle:     "Last 90 days",
+		MachinesFunc: m.Machines.Get,
+		StartLabel:   "90d ago",
+		EndLabel:     "Today",
 	})
 }
 ```
+
+Create one model per window and mount `m.View` once. Publish a new fleet
+snapshot with `m.Machines.Set(next)` on the UI thread. `MachinesFunc` takes
+precedence over `Machines` and keeps rows with stable IDs mounted across
+reorders. Use `m.Appearance.Set(nextAppearance)` to change the window theme.
 
 ## State, identity, and data contracts
 
 - **State ownership and `nil` fallback**: Retain a `machineview.State` (zero
   value ready to use) when you need bulk helpers or shared inspection access.
-  Calling `machineview.View(c, nil, o)` falls back to element-local state so
+  Calling `machineview.View(nil, o)` falls back to element-local state so
   disclosure toggles and legend spotlighting still work within that mounted
-  view.
+  view. To switch owners on a mounted view, supply `Options.StateFunc`.
+  It overrides the state argument and can return nil for local state.
 - **`State` methods and sticky overrides**: `Expanded(id, defaultExpanded)`
-  reads the per-machine disclosure override (returning `defaultExpanded` on a
-  `nil` `*State` or when no override exists). `SetExpanded(id, open)`,
+  tracks disclosure changes in a binding. It returns `defaultExpanded` on a
+  nil receiver or when no override exists. `SetExpanded(id, open)`,
   `ExpandAll(machines)`, `CollapseAll(machines)`, and `CollapseHealthy(machines,
   statuses)` write sticky per-machine disclosure overrides (all writing methods
   are no-ops on a `nil` `*State`; `SetExpanded` also ignores an empty ID).
@@ -77,10 +90,10 @@ func (m *Model) View(c *ui.Context) {
 ## Collapse rollup, summaries, and shared spotlighting
 
 - **Collapsed worst-case rollup (`RollupMachine`)**: When a machine is
-  collapsed, `machineview.RollupMachine` synthesizes a full-width compact
-  status bar directly beneath the machine header line by picking the
-  highest-severity status across aligned service intervals (`Outage > Degraded
-  > Maintenance > Unknown > Operational` for the default vocabulary) and
+  collapsed, `machineview.RollupMachine(machine, statuses)` synthesizes a
+  full-width compact status bar beneath the header by picking the
+  highest-severity status across aligned service intervals
+  (`Outage > Degraded > Maintenance > Unknown > Operational` by default) and
   attributing affected services in each interval's tooltip (listing the top
   three most severe affected services when multiple services are impacted, plus
   a remaining count for any additional services). Host-supplied
@@ -90,15 +103,17 @@ func (m *Model) View(c *ui.Context) {
   bucket index (empty labels are tolerated). Unaligned service slices return
   `Aligned: false` and fall back to the machine's live health summary without
   fabricating misaligned buckets.
-- **Fleet summary (`Summarize`)**: `machineview.Summarize(c, machines,
-  statuses)` aggregates `TotalMachines`, `HealthyMachines`,
+- **Fleet summary (`Summarize`)**: `machineview.Summarize(machines, statuses)`
+  aggregates `TotalMachines`, `HealthyMachines`,
   `AffectedMachines`, `TotalServices`, `AffectedServices`, `WorstStatus` (based
   on live service status; empty when `machines` is empty), and `SegmentCounts`
   (totalling every service history segment under its resolved status ID, with
   unrecognized IDs counted under `status.BarUnknown`). Machines with zero
   services count as affected and contribute `status.BarUnknown` to
-  `WorstStatus`. Passing `c == nil` to `Summarize` or `RollupMachine` is safe
-  (synthesized strings fall back to the default source catalog locale).
+  `WorstStatus`. `Summarize` and `RollupMachine` use the current
+  window's locale when available and the library default outside a window.
+  `SummarizeIn` and `RollupMachineIn` accept an explicit window context as
+  their first argument. Pass nil there for the default locale.
 - **Expanded detail rows**: Expanding a machine hides the collapsed rollup bar
   to avoid duplication and reveals indented full-width service rows with each
   service's own `status.Bar`, role, and uptime readout.

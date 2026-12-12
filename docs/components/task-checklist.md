@@ -11,23 +11,23 @@ page 181) shows a live host plan.
 package example
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/checklist"
-    "github.com/mira-lake/mila-ui/ui/status"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
-func ReviewChanges(c *ui.Context, taskGroupWindowKey string, inspectOriginalTask func(string)) {
-    c.Key(taskGroupWindowKey)
-    checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
-        Title: "Review changes", Description: "Check the current interface changes.",
-        ShowSummary: true,
-        Items: []checklist.TaskChecklistItem{
-            {ID: "copy", Title: "Check copy", State: status.StatusDone},
-            {ID: "layout", Title: "Review narrow layout", State: status.StatusRunning,
-                Detail: "Check wrapping and the trailing action.", ActionLabel: "View"},
-        },
-        OnAction: inspectOriginalTask,
-    })
+func ReviewChanges(inspectOriginalTask func(string)) ui.Element {
+	return checklist.TaskChecklist(checklist.TaskChecklistOptions{
+		Title:       "Review changes",
+		Description: "Check the current interface changes.",
+		ShowSummary: true,
+		Items: []checklist.TaskChecklistItem{
+			{ID: "copy", Title: "Check copy", State: status.StatusDone},
+			{ID: "layout", Title: "Review narrow layout", State: status.StatusRunning,
+				Detail: "Check wrapping and the trailing action.", ActionLabel: "View"},
+		},
+		OnAction: inspectOriginalTask,
+	})
 }
 ```
 
@@ -36,10 +36,15 @@ func ReviewChanges(c *ui.Context, taskGroupWindowKey string, inspectOriginalTask
 `TaskChecklistItem` supplies stable unique `ID`, meaningful `Title`, optional
 `Detail` and `ActionLabel`, and a caller-owned `status.State`. Order is caller
 order. Neither rendering nor a built-in animation changes any of those facts.
-Use stable Context identity for the whole group/window and stable item IDs;
-reordering or hiding optional copy does not select or complete another task.
-The optional `OnAction` receives the original item ID, not the latest selection or
-visual index. Capture the original group/window in the host action as needed.
+Mount each group once per window. For groups that can reorder, use `ui.For`
+over stable group IDs. Capture the original group and window in the host
+action. `OnAction` receives the original item ID even after reordering.
+
+For a live checklist, create `items := ui.NewSignalFunc(initialItems, nil)`
+and pass `ItemsFunc: items.Get`. Publish a new slice with `items.Set(next)`
+on the UI thread. Rows keep their identity by item ID when their order,
+details or status change. Non-nil getters override the corresponding static
+options. Use `OnActionFunc` to change the handler or return nil to revoke it.
 
 Action labels are caller-localized short verbs. An absent label omits the
 button; a label without a callback shows a disabled native button. Removing
@@ -86,39 +91,41 @@ The Gallery keeps separate state for each checklist. [Public tests](../../tests/
 For a connected process representation and optional `stepper.State` snapshot,
 original-ID update and current-step helpers, see [Stepper](stepper.md).
 `TaskChecklist-02` demonstrates projecting those same host facts into this
-existing checklist. Its copied example retains the plan and its one-time
-initialization flag with the host. Description visibility applies to each
-projection, and an empty replacement remains empty.
-
+checklist. Keep the plan in host state and initialize it once. Description
+visibility applies to each projection, and an empty replacement remains empty.
 
 ## External AI Todo popup
 
 `TodoList-01` lives under **AI Chat & Execution → AI Todo List**. `TodoPopover`
 returns a compact Todo icon/count button. Place this in the host's tool region;
-its native floating panel opens outside the message stream, preferring the
-space above the trigger and flipping to the other side when needed.
+its native floating panel opens outside the message stream. It prefers
+the space below the trigger when there is room and flips above near the
+bottom edge.
 
-Retain one `TodoState` per plan/window and key each instance before calling:
+Retain one `checklist.TodoState` as `m.todoPopup` on the window model for
+each plan. The following view fragment uses the imports above and keeps
+the current plan in a signal.
 
 ```go
-// todoPopup is a checklist.TodoState retained on the window model.
-c.Key("current-plan")
-checklist.TodoPopover(c, &todoPopup, checklist.TodoOptions{
-    Items: []checklist.TodoItem{
-        {ID: "read", Title: "Inspect the interface", Status: checklist.TodoCompleted},
-        {ID: "layout", Title: "Adjust the layout", ActiveTitle: "Adjusting the layout",
-            Status: checklist.TodoInProgress},
-        {ID: "verify", Title: "Verify keyboard interactions", Status: checklist.TodoPending},
-    },
-})
+items := ui.NewSignalFunc([]checklist.TodoItem{
+	{ID: "read", Title: "Inspect the interface", Status: checklist.TodoCompleted},
+	{ID: "layout", Title: "Adjust the layout", ActiveTitle: "Adjusting the layout",
+		Status: checklist.TodoInProgress},
+	{ID: "verify", Title: "Verify keyboard interactions", Status: checklist.TodoPending},
+}, nil)
+checklist.TodoPopover(&m.todoPopup, checklist.TodoOptions{ItemsFunc: items.Get})
 ```
 
 The host supplies the complete current finite list in display order. IDs are
-stable and unique within the plan. Replace Items after a host update, including
-insertions, removals and reordering. The popup does not retain a seed copy,
-change statuses, execute commands, edit tasks or keep protocol history.
-Only the presentation visibility and scroll position live in `TodoState`.
-A nil state builds nothing. Use separate states for independent windows/plans.
+stable and unique within the plan. Call `items.Set(next)` from a UI handler
+after insertions, removals, reordering or status changes. The popup does
+not retain a seed copy, change statuses, execute commands, edit tasks or
+keep protocol history.
+Only visibility and scroll position live in `TodoState`. Its zero value is
+ready to use. `IsOpen()` tracks visibility in bindings, `SetOpen(true)`
+opens the panel and `Close()` dismisses it. Use `TodoOptions.StateFunc` to
+switch state owners reactively. A nil state without a getter builds nothing.
+When the getter returns nil, the trigger is hidden.
 
 `TodoPending`, `TodoInProgress` and `TodoCompleted` describe plan items. The host
 maps its protocol's `pending`, `in_progress` and `completed` to these values.
@@ -129,20 +136,21 @@ Title only while that item is in progress; optional Detail stays below it.
 
 When `Items` is nonempty, the trigger displays a compact 18-DIP
 [segmented progress ring](progress-ring.md) alongside the completion count
-(`done / total`, with numeric `ContentTransition`) so discrete progress is
+(`done / total`, animated with `motion.NumericText`) so discrete progress is
 readable without opening the panel; past six items the compact ring switches
 smoothly to a continuous arc. Empty lists keep the checklist icon and an em dash
 (`—`), never `0 / 0` or `All done`.
 
 With `HideCount`, the trigger is a 24×24 DIP icon button with a 16-DIP ring for nonempty lists. Its tooltip and accessible description retain the count.
 
-Inside the open header, a 24-DIP `ProgressRing` (`Center: done`) accompanies
-the title, count, and close action above a hairline divider. An empty `Title`
-uses `Todos`, changing to `All done` only for a nonempty complete list; a custom
-`Title` is preserved. Complete plans remain available to review. `Loading`
+For a nonempty plan, the panel header shows a 24-DIP `progressring.Ring`
+with the completed count at its center. The title, count and close action
+sit above a hairline divider. An empty `Title` uses `Todos`, changing to
+`All done` only for a nonempty complete list. A custom `Title` is preserved.
+Complete plans remain available to review. `Loading`
 announces a plan update while keeping any supplied items readable.
 
-The panel is at most 388 DIP wide and 480 DIP tall, bounded by the viewport and
+The panel is at most 388 DIP wide and 340 DIP tall, bounded by the viewport and
 available space around its trigger. Its header and count remain outside an
 internally scrolling list. Only the trigger and close action take Tab stops;
 items expose list-item status text and detail, not editable checkboxes.

@@ -2,24 +2,30 @@
 
 Canonical design standard & governance contract: [Mila UI Visual & Semantic Design System Standard](../architecture/design-tokens.md).
 
-Call `c.SetTheme(theme.Theme(dark))` before building a window. The returned theme
+For a fixed light or dark theme, call `ui.Current().SetTheme(theme.Theme(dark))`
+at the start of the window view. The returned theme
 is independent and can be adjusted by the caller. Resolve system-following from the host’s actual system observation before
-overriding the window theme; an already overridden `c.Theme().Dark` is not a
+overriding the window theme; an already overridden `ui.Current().Theme().Dark` is not a
 new observation of the operating system.
 
 Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/button"
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/markdown"
-    "github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
 
-For an explicit three-mode setting, build a window appearance with
-`theme.NewAppearance(theme.AppearanceOptions{Mode: mode})`. Call `theme.Adopt(c, appearance)` at the start of each build. Components resolve the current roles with `theme.TokensOf(c)`.
+For an explicit three-mode setting, adopt the mode signal once at the start
+of the view. Set it from the appearance controls to update mounted content.
+
+```go
+mode := ui.NewSignal(theme.AppearanceDark)
+theme.Adopt(mode)
+ui.Text("Workspace").Style(theme.TextRoleStyle(theme.TextHeading))
+```
 
 `AppearanceBlack` targets OLED displays and uses opaque `#000000` for the
 window and neutral unselected resting surfaces—ordinary controls, cards, inset
@@ -142,10 +148,10 @@ This demonstrates grouping, rather than an equal gap after every text size.
 Explicit line heights keep wrapped headings and longer help text legible on
 narrow surfaces. Short title copy should remain meaningful when it wraps.
 
-The reading specimen renders the **same public MarkdownReader** as the Markdown
-gallery, with `BodySize: theme.TokensOf(c).Typography.ReadingSize`, a reading surface up to 760 DIP and
-20 DIP inner padding. It includes a real heading, paragraphs, list and inline
-code; it is not a separate imitation made from labels. Markdown heading and block
+The reading specimen uses the same public `MarkdownReader` as the Markdown
+gallery, with a reading surface up to 760 DIP wide and 20 DIP inner padding.
+Capture `tokens := theme.TokensOf()` at mount and bind the reading size with
+`BodySizeFunc: func() float32 { return tokens.Get().Typography.ReadingSize }`. The specimen includes a heading, paragraphs, a list and inline code. Markdown heading and block
 spacing ratios follow its body size: at body 14, H1–H6 are 28/22/18/16/14/14; at
 body 16 they are approximately 32/25.1/20.6/18.3/16/16. The last heading is muted.
 See the [reading scale](markdown-reader.md#typography-and-code-appearance) for
@@ -153,7 +159,7 @@ paragraph, code and spacing values. Preserve that reading rhythm rather than
 forcing it into the compact interface title scale.
 
 Spacing tokens remain 4/6/12/24/32, control/panel radii 4/6 and glyphs 14/16/20.
-Use `c.Theme().Space(n)` when a component should follow an adjusted spacing unit.
+Use `ui.Current().Theme().Space(n)` in a binding when a component should follow an adjusted spacing unit.
 Shared control heights and glyph sizes come from `theme.ControlSize` (`button.Size` is an alias), spanning `ControlMini` (20 DIP) through `ControlLarge` (44 DIP).
 
 Font family is the platform default (`ui.Theme.Font == ""`), including MyGo's
@@ -161,7 +167,7 @@ CJK fallback; code specimens use `monospace`.
 Custom theme fonts, desktop text scaling and high contrast must be applied by
 the consuming application. Button heights are fixed presets; at enlarged font
 sizes choose larger controls or an appropriate height instead of clipping text.
-This batch does not implement an application-wide typography preferences system.
+The host manages application-wide typography preferences.
 
 ### Interface fonts
 
@@ -196,13 +202,15 @@ Find `DesignFoundation-01` (`foundation`, page 0) in **Foundations & Motion → 
 
 ## One adopted appearance per window
 
-Use `theme.NewAppearance` to resolve a mode, typography, tint and panel material.
-Call `theme.Adopt(c, appearance)` on each window build. Use
-`theme.WithAppearance(c, appearance, build)` for a local preview.
+Use `theme.AdoptOptions(opts)` with a reader of `theme.AppearanceOptions`
+to bind mode, typography, tint and panel material and follow native high
+contrast and reduced transparency. For a precomputed appearance, pass
+`theme.NewAppearance(options)` or a signal holding it to `theme.AdoptAppearance`.
+Use `theme.WithAppearance(appearance, build)` for a local preview.
 Floating components read the current scope. Light and dark panels support
 `theme.PanelSolid` and `theme.PanelTranslucent`; OLED panels use opaque black.
 
-Adopt a new appearance when the host accepts its corresponding preference.
+Update the source signal when the host accepts a preference.
 Unknown system appearance keeps the last adopted value. A font preview does not
 assert platform installation or application-wide typography adoption.
 
@@ -216,13 +224,16 @@ Display names do not change group or module identity.
 ## Semantic tokens, live introspection & style recipes
 
 For all new components and application surfaces, resolve semantic colors from the
-adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
-`ui.Color{...}` literals, static `.Alpha` / `theme.ScaleAlpha`, or static
+adopted appearance instead of hardcoding `s.Hex`/`s.RGB`/`s.RGBA` (with `s "github.com/egoist/mygo/style"`), non-empty
+`s.Color{...}` literals, static `.Alpha` / `theme.ScaleAlpha`, or static
 non-endpoint `theme.WithAlpha8` (`1`–`254`; endpoints `0`/`255` and runtime
 dynamic alpha remain allowed) derivations:
 
-- **Zero-alloc live token resolution** (`ui/theme/tokens.go`): call
-  `theme.TokensOf(c)` to read the current scope, or `app.Tokens()` on a retained `*theme.Appearance` to obtain
+- **Live token resolution** (`ui/theme/scope.go` and `ui/theme/tokens.go`):
+  capture `tokens := theme.TokensOf()` at mount. Use `tokens.Get()` in bindings
+  and `tokens.Peek()` in handlers. In custom paint callbacks resolve colors
+  against `p.Theme()` with `theme.TokensPtrFor(p.Theme())`. A retained
+  `*theme.Appearance` also exposes `app.Tokens()`. These tokens include
   227 reflection-verified color fields across
   `Surface` (strictly monotonic elevation in Light/Dark, `#000000` in OLED), `Border`
   (including WCAG 1.4.11 >= 3:1 `Border.Control`), `Text` (`Primary`..`Muted` all
@@ -236,7 +247,7 @@ dynamic alpha remain allowed) derivations:
   and supplies charcoal `#202020`/`#2c2c2c`/`#383838` token values for components
   that paint `Selection.Surface`/`SurfaceHover`/`SurfacePressed`, while
   outline-only patterns such as connected sidebars stay on `#000000` with borders),
-  `Shadow` (5 elevation layers, zero-alpha on OLED with explicit `el.NoShadow()`),
+  `Shadow` (5 elevation layers, zero-alpha on OLED with `s.Shadow(s.BoxShadow{})`),
   `Chart` (8 data series + AA >= 4.5:1 `Axis`), `Diff` (plus `DiffTokensFor`),
   and `Progress` (track, active peak, breathing trough, and completed arc).
 - **Semantic tint** uses `theme.TintPercent` for 0–100% or `theme.TintAmount`
@@ -254,13 +265,13 @@ dynamic alpha remain allowed) derivations:
   A readable `Theme.Text` carries through to `Text.Primary`, and corrections
   apply to the returned tokens. Call `app.Tokens()` on a `*theme.Appearance` to resolve explicit appearance options. [Neutral text contrast and backdrop limits](../architecture/design-tokens.md#neutral-text-on-host-surfaces)
 - **Live catalog & WCAG helpers** (`ui/theme/catalog.go`, `ui/theme/contrast.go`):
-  `theme.Catalog(c.Theme())` and `app.Catalog()` enumerate all
+  `theme.Catalog(ui.Current().Theme())` in a binding, `tokens.Get().Catalog()` and `app.Catalog()` enumerate all
   227 color tokens across 13 color groups. `Composite`, `ContrastRatio`,
   `ContrastInk`, `ContrastGrade`, `ContrastGradeFor`, and `FormatHex` are verified
   by an independent WCAG matrix across all 12 appearance combinations in
   `tests/theme/tokens_test.go`.
 - **Named text styles & extended scales** (`ui/theme/typography.go`, `ui/theme/scale.go`):
-  apply a role using `tok.Typography.Apply(el, theme.TextHeading)`, and use the 9-step
+  apply a role using `el.Style(theme.TextRoleStyle(theme.TextHeading))`, and use the 9-step
   spacing (`SpaceHairline`..`SpacePage`), 6-step radius (`tok.Radius.Micro`..`RadiusPill`)
   plus strict concentric `NestedRadius(outer, inset)`, 5-step control height
   (`ControlHeightMini`..`ControlHeightLarge`) and `theme.ControlSize`, 5-step elevation shadow ladder,
@@ -274,18 +285,18 @@ dynamic alpha remain allowed) derivations:
   values cleanly. Conversation layouts align reading columns using
   `ReadingWidthRegular` (680), `ReadingWidthWide` (960), `ReadingSafePaddingX`
   (24), `UserBubbleRegularMaxWidth` (640), and `UserBubbleWideMaxWidth` (760).
-- **Shared surface & state recipes** (`ui/theme/recipes.go`): `ApplyPanel`,
-  `ApplyInset`, `ApplyControl`, `ApplyFloating` (opaque `#000000` + `NoShadow()` on
-  OLED; `ReduceTransparency`-aware frosted blur in translucent Light/Dark),
-  `ApplyFloatingMaterial` (floating fill and shadow with caller-owned corners and border),
-  `ApplyToneSurface`, `ApplyToneInteractive`, `ConfigureFocusRing`, `ApplyFocusRing`
-  (`DrawOver` outer ring that preserves borders and selection marks),
-  `Tokens.ApplyFocusRingRadius` (outer ring around custom corners),
-  `Tokens.PaintFocusRing` (the same ring in a custom draw callback),
-  `ApplyInteractive` (`Draw` leading `Selection.Mark` bar + 6 distinct states), and
-  `ApplyDisabled`.
+- **Shared surface & state recipes** (`ui/theme/recipes.go`):
+  use `theme.Style` to bind `PanelStyle`, `InsetStyle`, `ControlStyle` and
+  `FloatingStyle` from the current tokens. For translucent panels, bind
+  `FloatingMaterial` through `el.MaterialFunc` alongside `FloatingStyle`. OLED uses opaque black without
+  shadows. `FloatingFillFor`, `FloatingElevationStyle` and `FloatingMaterialFor`
+  support caller-owned corners and borders. Use `ToneSurfaceStyle`,
+  `ToneInteractiveStyle`, `InteractiveStyle` and `DisabledStyle` for state
+  styling. `ConfigureFocusRing` sets the native ring. For custom painting,
+  `PaintFocusRing` accepts a radius and `PaintSelectionMark` draws the leading
+  indicator independently of focus.
 - **Design Foundations suite**:
   - `DesignFoundation-01` — Design Foundations (appearances & OLED contract, neutral swatches, emphasis, states, composed toolbar, interface & Markdown reading typography, core geometry).
   - `DesignFoundation-02` — Semantic Color System (three-appearance live comparison, five 10-role status families & eight 10-role categorical accent families with `Surface.Base` WCAG readouts, cached 13-group filterable live token catalog with High Contrast & High Contrast Diff toggles, click-to-copy with failure receipts, and `ContrastGradeFor` badges, plus 8-series chart palette).
   - `DesignFoundation-03` — Typography & Scales (11-step named `TextStyle` ramp with live `TextMono` sample, full 9-step spacing, 6-step radius & border-aware concentric `NestedRadius` rulers, 5-step elevation shadow ladder, cross-control height alignment bench at 28/36/44 DIP, responsive 7-step motion duration scale).
-  - `DesignFoundation-04` — States & Governance (variant × state matrix, deterministic 9-state interactive row matrix, Focus & Invalid rings on `ApplyControl`, shared surface & state recipes, and the 4-point `go/types` Semantic Token Ratchet contract).
+  - `DesignFoundation-04` — States & Governance (variant × state matrix, deterministic 9-state interactive row matrix, Focus & Invalid rings on controls using `ControlStyle`, shared surface & state recipes, and the 4-point `go/types` Semantic Token Ratchet contract).

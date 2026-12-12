@@ -1,27 +1,27 @@
 # Multiline inputs
 
-`TextArea` edits one caller-owned string using native MyGo multiline editing.
+`TextArea` edits one caller-owned string signal using native MyGo multiline editing.
 Two gallery forms share this implementation: **fixed-height** (page 111) and
 **auto-growing** (page 112), under **Input & Editing → Text Area**. Native visual
 wrapping determines height; no character-count estimate or parallel editor is
 involved.
 
-Example imports for this page:
+Create the draft once per object and window. The three views below show
+alternative ways to present the same draft with these imports.
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/input"
-    "github.com/mira-lake/mila-ui/ui/textarea"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/textarea"
 )
 ```
 
 ```go
-// Retain draft in the host model, separately for each object and window.
-c.Key("notes")
-textarea.TextArea(c, &draft, textarea.Options{
-    Label: "Notes", Placeholder: "Write multiple lines…",
-    MinLines: 3, MaxLines: 8,
+draft := ui.NewSignal("")
+textarea.TextArea(draft, textarea.Options{
+	Label: "Notes", Placeholder: "Write multiple lines…",
+	MinLines: 3, MaxLines: 8,
 })
 ```
 
@@ -55,45 +55,45 @@ remaining vertical space and scrolls internally (falling back to
 `MinLines`/`MaxLines` when the parent height is unbounded):
 
 ```go
-c.Key("composer-draft")
-textarea.TextArea(c, &draft, textarea.Options{
-    Label: "Message", Placeholder: "Write a message…",
-    MinLines: 1, MaxLines: 6, Borderless: true,
+textarea.TextArea(draft, textarea.Options{
+	Label: "Message", Placeholder: "Write a message…",
+	MinLines: 1, MaxLines: 6, Borderless: true, FillHeight: true,
 })
 ```
 
-The returned `ui.Element` is the actual editor, valid only during this build.
-It accepts `Bind`, `OnChange`, native input hooks and accessibility associations.
-For a visible label, help or error use the shared row:
+The returned `*ui.TextAreaElement` stays valid while mounted. Use its
+`OnChange` callback, input hooks and accessibility associations directly.
+Return its embedded `Element` from a shared row to associate the visible label,
+help and any error with the editor.
 
 ```go
-input.SettingRow(c, input.FieldOptions{
-    Label: "Notes", Help: "Describe the change.", Stacked: true,
+input.SettingRow(input.FieldOptions{
+	Label: "Notes", Help: "Describe the change.", Stacked: true,
 }, func() ui.Element {
-    c.Key("notes")
-    return textarea.TextArea(c, &draft, textarea.Options{
-        MinLines: 3, MaxLines: 8,
-    })
+	return textarea.TextArea(draft, textarea.Options{
+		MinLines: 3, MaxLines: 8,
+	}).Element
 })
 ```
 
 ## Editing and ownership
 
 Enter inserts a newline. Selection, copy/paste, undo/redo, focus and caret reveal
-are native. Width, height and demo setting changes keep the same editor key.
+are native. Width, height and demo setting changes preserve the mounted editor.
 This control installs no sending shortcut or callback and never clears a draft
 on behalf of the caller. It imposes no character limit by default; callers may
-apply native editor options explicitly if their own contract needs one.
+set `MaxLength` or bind `MaxLengthFunc`.
 
 The host owns the current draft and its object/window identity. It may explicitly
-replace nonempty text by assigning the bound string. This field does not add
-persistence, draft history, request state or application services. Later
+replace text with `draft.Set(text)`. Use `ValueFunc` to switch draft signals
+on the mounted editor. The new draft starts its own editing session. The host
+owns persistence, draft history, request state and application services. Later
 compositions can use the same editor with orchestration, send or attachment
 controls; manual drag sizing, expanded editing, rich text, file handling and
 business sending are outside these two base forms.
 
 Chinese sample text belongs to the gallery message catalog; missing English
-messages use the established Chinese fallback. IDs, keys and user text are not
+messages use the established Chinese fallback. IDs and user text are not
 translated. Headless native tests exercise wrapping/caps/internal scroll,
 newlines, native undo/redo and disabled/read-only/invalid semantics, plus gallery
 routing at narrow and desktop widths. These are not physical-device IME or Web

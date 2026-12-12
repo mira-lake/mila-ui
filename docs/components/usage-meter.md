@@ -14,20 +14,25 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
 )
 ```
 
 ```go
-meter.UsageMeter(c, meter.UsageMeterOptions{
-    Label: "Workspace storage", Unit: "GB", Used: 12.4, Limit: 20,
-    Segments: []meter.UsageSegment{
-        {ID: "docs", Label: "Documents", Value: 4.2},
-        {ID: "media", Label: "Images and media", Value: 6.1},
-        {ID: "backup", Label: "Backups", Value: 2.1},
-    },
+meter.UsageMeter(meter.UsageMeterOptions{
+	Label: "Workspace storage", Unit: "GB", Used: 12.4, Limit: 20,
+	Segments: []meter.UsageSegment{
+		{ID: "docs", Label: "Documents", Value: 4.2},
+		{ID: "media", Label: "Images and media", Value: 6.1},
+		{ID: "backup", Label: "Backups", Value: 2.1},
+	},
 })
 ```
+
+For changing readings, bind `UsedFunc`, `LimitFunc` and `SegmentsFunc` to the
+same observation source. Each function overrides its fixed option. Publish
+changes on the UI thread while the meter stays mounted.
 
 All values share one unit. Categories are nonnegative, finite and non-overlapping;
 their sum must equal Used, allowing floating-point rounding tolerance. A mismatch
@@ -55,12 +60,13 @@ inspect an actual zero amount.
 
 `UsageColor(index)` returns a slot from the Light appearance's seven-color
 categorical scale. For transparent segment colors, the meter uses each segment's
-input index and the current theme. Use `UsageColorFor(c.Theme(), index)` in a
-custom legend to match those slots. Supply explicit `Color` values when category
+input index and the current theme. In a custom legend,
+read `meter.UsageColorFor(ui.Current().Theme(), index)` inside a color binding
+to follow window theme changes. Supply explicit `Color` values when category
 colors must stay fixed across reordering. Colors identify categories, while text
 conveys quantities, labels and warning states. Native text wraps in narrow hosts.
 Numbers use tabular font features and compact `k` notation above 1,000; hosts that
-need exact formatted counts can use ContextAmount or StableValue separately.
+need exact formatted counts can use `meter.ContextAmount` or `status.StableValue` separately.
 
 ## Inspection and motion
 
@@ -78,21 +84,20 @@ previews a category; arrows and Home/End move inside the single Tab group.
 Escape clears the pin and focus preview without moving native focus. Values
 are never edited by inspection; the meter's accessible total stays authoritative.
 
-The headline uses native numeric ContentTransition; caption changes cross-fade.
-Keyed native width/position transitions settle changed amounts over a spring.
-Hover fades, numeric rolling and caption fades repaint without view rebuilds;
-finite layout transitions settle rather than keeping the UI active. Reduced
+The headline rolls changed digits and updates the caption with the reading.
+Springs animate the position and width of each span. Hover fades and numeric
+transitions settle without rebuilding the view. Reduced
 motion combines `UsageMeterOptions.ReduceMotion` with the native system preference. Pin/focus presentation is local to the
-keyed component/window; removed IDs clear stale pins. Keep explicit colors when
+mounted meter and window; removed IDs clear stale pins. Keep explicit colors when
 reordering IDs should also preserve their color assignments.
 
 ## Separating overview and breakdown
 
 `UsageMeterOptions.Layout` optionally places the existing overview and breakdown
 in separate containers. Build the overview once and the breakdown at most once,
-in a stable order, synchronously within that call. Neither function nor its built
-elements may be stored for a future frame. Both regions retain one keyed inspection state;
-hover, focus and pinned selection link them in both directions.
+in a stable order, synchronously within that call. Do not retain either
+builder. Both regions share inspection state. Hover, focus and pinned
+selection link them in both directions.
 
 For a folding composition, put the overview in an always-visible slot and the
 breakdown in retained details, as shown in
@@ -107,15 +112,17 @@ fabricating comparable geometry.
 
 ## Compact context panel
 
-`ContextUsage(c, snapshot, &model.Expanded)` retains its original three-argument
-function type. Use `ContextUsagePanel` to provide an explicitly confirmed
-capacity reservation in addition to the snapshot:
+Use `meter.ContextUsage(snapshot, expanded)` for a simple panel. To include
+a confirmed capacity reservation, use `ContextUsagePanel`. In this view,
+`snapshot` is a `meter.ContextSnapshot` or a reactive source such as a
+`*ui.Signal[meter.ContextSnapshot]`.
 
 ```go
+expanded := ui.NewSignal(true)
 buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
-meter.ContextUsagePanel(c, snapshot, meter.ContextUsageOptions{
-    Expanded: &model.Expanded,
-    Buffer: &buffer,
+meter.ContextUsagePanel(snapshot, meter.ContextUsageOptions{
+	Expanded: expanded,
+	Buffer:   &buffer,
 })
 ```
 
@@ -170,9 +177,10 @@ space. Blank space in an incomplete
 track is explicitly not actual remaining capacity. Over-window observations keep
 their actual percentage and warning. Library code never collects these values.
 
-A nil Expanded keeps the details visible. Key the panel by the original
-object/window; hosts own source rejection, update ordering, disposal and any
-actual context reader or compression. Category inspection performs no I/O or
+A nil `Expanded` keeps the details visible. Retain the disclosure signal on
+the original window model to preserve its preference across remounts. Bind
+`BufferFunc` if the reservation changes. Hosts own source rejection,
+update ordering, disposal and any actual context reader or compression. Category inspection performs no I/O or
 business action. There is no loaded-file list: a disk file, a tool read and a
 captured instruction fragment do not by themselves establish a complete list
 of files resident in the displayed context. Instruction-file content may be
@@ -229,25 +237,24 @@ stay square. `ContextUsage` retains its compact height and measured gutters.
 
 ```go
 elapsed := 30.0 // Supplied by the host from a trusted cycle start and duration.
-meter.CapacityReading(c, meter.CapacityReadingOptions{
-    Label: "Weekly", ValueLabel: "Left", ValueText: "4.2%",
-    Detail: "30% of 7-day cycle elapsed", Meta: "Resets in 4.9 days",
-    Bar: meter.CapacityBarOptions{
-        Value: 95.8, Capacity: 100, Reference: &elapsed,
-        Text: "95.8% consumed; 30% of the 7-day cycle elapsed; resets in 4.9 days",
-    },
+meter.CapacityReading(meter.CapacityReadingOptions{
+	Label: "Weekly", ValueLabel: "Left", ValueText: "4.2%",
+	Detail: "30% of 7-day cycle elapsed", Meta: "Resets in 4.9 days",
+	Bar: meter.CapacityBarOptions{
+		Value: 95.8, Capacity: 100, Reference: &elapsed,
+		Text: "95.8% consumed; 30% of the 7-day cycle elapsed; resets in 4.9 days",
+	},
 })
 ```
 
-Call `meter.CapacityBar(c, options)` directly for a bare bar. `Value` and
+Call `meter.CapacityBar(options)` directly for a bare bar. `Value` and
 `Capacity` share a unit; capacity must be positive, values nonnegative and finite.
 `Unknown` distinguishes absence from actual zero: unavailable observations render
 a dashed rail with no fill and an unavailable native reading, whereas a known zero
 keeps its continuous neutral rail. A row replaces its tail with `—`.
 A valid overage retains its true native value and host text, while the fill
-clips to 100%. These bars always use capacity as denominator; unlike UsageMeter,
-they never rescale to include overage. Hosts must make the overage readable in
-their supplied text. Color defaults to theme accent; no risk threshold is inferred.
+clips to 100%. These bars always use capacity as the denominator, even for
+overage. Hosts must make the overage readable in their supplied text. Color defaults to theme accent; no risk threshold is inferred.
 
 `Reference` is an optional value in the same unit and coordinate. It is not
 inherently a warning or limit: the host supplies its meaning in `Text` and nearby
@@ -308,12 +315,11 @@ has a one-DIP neutral gap on each side where space permits, with edges snapped
 to device pixels. These annotation gaps do not rescale the measured fill.
 Hovering the bar reveals its full supplied reading; hovering a row adds a subtle
 neutral surface and lifts the fill contrast. The finite 120 ms hover feedback
-uses `AnimatePose`, paints without an animation View loop and settles after
-pointer leave. Native tooltip delay and dismissal remain SDK-owned.
-Finite 220 ms fill translation
-uses `AnimatePose`, retargets from the current pose and only paints between host
-updates. System reduced motion applies immediately. Reference updates are
-immediate; idle bars schedule no work.
+uses `ui.Animated`, repaints on demand and settles after pointer leave.
+The SDK controls tooltip delay and dismissal. The 220 ms fill transition
+starts from the current fill and only repaints between host updates. System
+reduced motion and reference updates apply immediately. Idle bars schedule
+no work.
 
 
 The related [capacity entry](context-percent.md#capacity-entry-and-detail-track)

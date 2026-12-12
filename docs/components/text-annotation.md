@@ -12,45 +12,60 @@ be submitted together with overall feedback.
 package example
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/annotation"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/annotation"
 )
 
 type Editor struct {
-    Document *annotation.Document
-    Notes annotation.State
-    Submit func(annotation.Feedback)
+	Document *ui.Signal[*annotation.Document]
+	Notes    annotation.State
+	Submit   func(annotation.Feedback)
 }
 
 func New() (*Editor, error) {
-    document, err := annotation.NewDocument("release-note", "v1", []annotation.Paragraph{
-        {ID: "title", Heading: 2, Spans: []ui.Span{{Text: "Release note"}}},
-        {ID: "intro", Spans: []ui.Span{
-            {Text: "The "}, {Text: "trial", Weight: 600},
-            {Text: " starts next week. Please keep the existing workflow."},
-        }},
-    })
-    if err != nil { return nil, err }
-    e := &Editor{Document: document}
-    e.Notes.Reset(document)
-    return e, nil
+	document, err := annotation.NewDocument("release-note", "v1", []annotation.Paragraph{
+		{ID: "title", Heading: 2, Spans: []ui.Span{{Text: "Release note"}}},
+		{ID: "intro", Spans: []ui.Span{
+			{Text: "The "},
+			{Text: "trial", Style: s.FontWeight(s.Semibold)},
+			{Text: " starts next week. Please keep the existing workflow."},
+		}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	e := &Editor{Document: ui.NewSignal(document)}
+	e.Notes.Reset(document)
+	return e, nil
 }
 
-func (e *Editor) View(c *ui.Context) {
-    annotation.Reader(c.Key("reader"), &e.Notes, e.Document, annotation.ReaderOptions{})
-    annotation.Review(c.Key("feedback"), &e.Notes, e.Document, annotation.ReviewOptions{
-        OnSubmit: e.Submit,
-    })
+func (e *Editor) View() {
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		annotation.Reader(&e.Notes, nil, annotation.ReaderOptions{
+			DocumentFunc: e.Document.Get,
+		}).Key("reader")
+		annotation.Review(&e.Notes, nil, annotation.ReviewOptions{
+			DocumentFunc: e.Document.Get,
+			OnSubmit:     e.Submit,
+		}).Key("feedback")
+	})
 }
 ```
 
-Keep one retained `State` per document/window. `Reader` and `Review` can live in
-different host surfaces. `OnLocate` lets the application open the other surface;
-the pending target is focused/revealed when it is built. Closing a panel or
-switching views does not clear the state. Key before calling. Returned Elements
-belong only to the current build. The host owns persistence, source parsing,
-chat drafts and every actual request; adding/editing/removing notes never calls
-a model or modifies the document.
+Call `New` once and set `e.Submit` before mounting `e.View` to enable submission
+of valid feedback. Keep one `State` per document and window. Mutate it on the
+UI thread and do not copy it after first use. Both surfaces follow the same
+document signal through `DocumentFunc`. Call `e.Document.Set(next)` to display
+another snapshot while retaining the original notes. Use `StateFunc` on both
+surfaces when switching between independently retained sets of notes.
+
+`Reader` and `Review` can live in different host surfaces. `OnLocate` lets the
+application reveal the other surface so the pending target can receive focus.
+Closing a panel preserves the state. Each returned element lasts until unmount.
+The optional keys name the surfaces for automation. The host owns persistence,
+source parsing, chat drafts and every actual request. Adding, editing or
+removing notes never calls a model or modifies the document.
 
 ## Source identity and positions
 
@@ -78,10 +93,10 @@ reader; a plain-text rendering is not a full Markdown annotation integration.
 See [Markdown Reader](markdown-reader.md) for that reader's contract.
 
 `Reader` captures native selection against committed paragraph identity and exact
-text. A selection can cross styled spans and paragraphs. Selecting alone creates
-no numbered note and automatically focuses the comment input so typing can begin
-immediately; explicit Add or Ctrl/Super+Enter collects. Enter still adds a
-newline, and IME confirmation does not collect a comment. Escape closes the inner
+text. Drag across styled spans or paragraphs, or press Ctrl/Super+K after
+selecting with the keyboard. This focuses the comment input so typing can
+begin immediately. Add or Ctrl/Super+Enter creates the numbered note. Enter
+adds a newline, and IME confirmation does not collect a comment. Escape closes the inner
 selection input first and returns focus to the reader; Tab from the reader
 re-enters an open draft. The special Tab shortcut applies to the source selection,
 so numbered markers retain ordinary keyboard traversal while a selection draft is
@@ -93,8 +108,9 @@ repeated clicks without interfering with drag selection.
 
 ## Notes and feedback ownership
 
-`Select` replaces the current selection draft; `Collect` adds it only when the
-comment is valid and nonblank. `Add` also supports host-supplied exact ranges.
+`Select` replaces the current selection draft. Use `Draft()` and `SetDraft` to
+read and edit its comment. `Collect` adds it only when the comment is valid
+and nonblank. `Add` also supports host-supplied exact ranges.
 `Notes` returns detached values. Their local IDs remain stable after removal;
 review and feedback order follows source position (start paragraph/offset, then
 end paragraph/offset). Equal ranges keep collection order. Displayed numbers
@@ -105,24 +121,26 @@ shift source offsets. Overlapping notes keep independent identities/highlights.
 
 `Update` replaces a comment, including with blank text while editing. `Remove`
 removes only that note/highlight. `LocateSource` and `LocateNote` request the
-corresponding surface. Overall feedback lives in `State.Message`, independently
-of any host chat input. Positive comments such as “please keep this” are sent as
-the person's original text too.
+corresponding surface. Read overall feedback with `Message()` and update it
+with `SetMessage`, independently of any host chat input. Feedback includes
+positive comments such as “please keep this” verbatim.
 
 `Feedback(current)` creates a detached snapshot of nonblank comments and the
 overall message. It rejects an entirely blank submission or changed source.
 `Review` calls `OnSubmit` only through its explicit submit action. The callback
-must return promptly and schedule any host work; `Busy` prevents another submit
-while current comments remain editable. No automatic clearing or retry occurs.
+must return promptly and schedule any host work. Set `Busy` or bind `BusyFunc`
+to a boolean signal's getter to prevent another submit while work is pending.
+Comments remain editable. Use `OnSubmitFunc` if the callback changes after mount.
+No automatic clearing or retry occurs.
 The host checks its actual receipt before deciding to call `Reset`; saving is
 not a prerequisite for collecting, changing or submitting feedback.
 
 If the document changes, old feedback stays on its original State and remains
-readable/editable. When `Reader` is mounted, it displays a single source-change
+readable/editable. When `Reader` is visible, it displays a single source-change
 notice together with a New version / Compare changes toggle that aligns the
 previous and current documents by `Paragraph.ID` using `ui/textdiff` while
 keeping the original-version note cards intact in `Review` (avoiding a duplicate
-notice when both surfaces are mounted). When `Review` is mounted standalone, it
+notice when both surfaces are visible). When the reader is hidden or absent, `Review`
 places the source-change notice above the retained notes. Location and submission
 against the new version are disabled. An uncollected selection draft is hidden
 and retained with its original source; returning to that document restores the
@@ -133,15 +151,15 @@ their original host-owned document/state pair.
 ## Appearance, forms and verification
 
 The reader uses the current theme with 16 DIP body text and 1.7 line height.
-Native span typography remains intact. Accent density distinguishes ordinary,
-overlapping and selected notes; overlapping ranges also have an underline, while
+Native span typography remains intact. A stronger highlight marks the selected
+note. Overlapping and selected ranges have an underline, while
 the current selection draft uses a dotted underline. Markers remain outside the
-selectable source. Wide body paragraphs reserve a stable 60 DIP rail with wrapped
+selectable source. Wide body paragraphs reserve a stable 68 DIP rail with wrapped
 horizontal pills. Below 480 DIP of reader width, and for headings, markers sit
 below full-width text; adding a note never changes the source's wrapping width.
 Floating inputs use the shared elevated theme color; embedded inputs use the
-ordinary surface. The floating panel has a finite native height/position
-transition. It retains a bounded inner scroll viewport for short windows.
+ordinary surface. The floating panel anchors to the selection and bounds its
+inner scroll viewport to the available space, up to 226 DIP.
 A wheel over the native overlay does not currently chain to a page underneath;
 page scrolling is available outside the floating panel. `Embedded` keeps input
 and host scrolling in the same normal tree.
@@ -159,11 +177,10 @@ readable and expandable, with only its source-location action removed.
 Selected cards/markers have a persistent outline for bidirectional location.
 Quote and comment actions have light hover/focus surfaces; quote/marker tooltips
 name their location actions.
-Card entry and selected colors use short native transitions. Editing, quote
-expansion and removal update flow geometry immediately so neighboring cards and
-host content never overlap during an independent height transition. `ReduceMotion` or the system
-preference disables those transitions. No continuous indicator or artificial progress
-is created. `ReadOnly` preserves source reading/markers while disabling editing.
+Editing, quote expansion and removal update flow geometry immediately.
+The controls respect `ReduceMotion`, `ReduceMotionFunc` and the system motion
+preference. `ReadOnly` preserves source reading and markers while disabling
+editing. Use `ReadOnlyFunc` to change this policy on a mounted surface.
 Component labels use application-overridable `mila.annotation*` catalog keys.
 
 `TextAnnotation-01`–`06` show selection, embedded input, collected review, rich

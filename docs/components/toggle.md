@@ -1,24 +1,27 @@
 # Switches and immediate settings
 
-`Switch` uses MyGo v0.10.0 `SwitchBase` for click/Space, focus, disabled state
-and `RoleSwitch`. It edits a caller-owned boolean. Keep that value outside the
-view and key each instance before construction. Observe `OnChange` after the
-native mutation; do not toggle it a second time.
+`Switch` supports clicking, dragging and pressing Space. It uses MyGo
+`SwitchBase` for native activation, focus and `RoleSwitch` semantics.
+Pass a writable `*ui.Signal[bool]` to enable edits. A read-only
+reader displays a disabled switch. Attach `OnChange` to the returned element
+to observe the updated value. The switch already writes the signal.
 
-Example imports for this page:
+The host supplies localized labels in `messages`. Use these imports for
+the window view examples.
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/toggle"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 ```
 
 ```go
-// model.Enabled is retained by this object/window, outside rendering.
-c.Key("notifications")
-toggle.Switch(c, &model.Enabled, toggle.SwitchOptions{
-    Label: messages.Notifications,
+enabled := ui.NewSignal(false)
+toggle.Switch(enabled, toggle.SwitchOptions{
+	Label: messages.Notifications,
 })
 ```
 
@@ -51,15 +54,16 @@ and selected surface. Error implies invalid, uses explicit text as well as
 color, and remains host-owned. Narrow descriptions grow vertically. Gallery
 entries 121–130 show the basic faces, card and error forms, plus the leading-icon
 setting row in entry 124. A switch is appropriate for an immediate setting; use a
-checkbox for selections submitted later as a form.
+checkbox for selections submitted later as a form. This row uses the same
+`enabled` signal and a host-owned boolean signal named `readOnly`.
 
 ```go
-toggle.SwitchRow(c, &model.Enabled, toggle.SwitchRowOptions{
-    Icon:        icons.Bell(),
-    Title:       messages.Notifications,
-    Description: messages.NotificationsHelp,
-    Card:        true,
-    Switch:      toggle.SwitchOptions{Disabled: model.ReadOnly},
+toggle.SwitchRow(enabled, toggle.SwitchRowOptions{
+	Icon:        icons.Bell(),
+	Title:       messages.Notifications,
+	Description: messages.NotificationsHelp,
+	Card:        true,
+	Switch:      toggle.SwitchOptions{DisabledFunc: readOnly.Get},
 })
 ```
 
@@ -72,16 +76,33 @@ host snapshot, including its original target/window/scope/source, field ID,
 window; create a new field for a different owner. Never rebind one in-flight.
 
 ```go
-toggle.AutoSaveSwitch(c, &model.Preference, toggle.AutoSaveSwitchOptions{
-    Title: messages.Notifications,
-    Description: messages.NotificationsHelp,
-    Card: true,
-    OnSave: host.SavePreference,
-    OnCheck: host.CheckPreference,
+toggle.AutoSaveSwitch(&model.Preference, toggle.AutoSaveSwitchOptions{
+	FieldFunc: func() *status.PreferenceField[bool] {
+		model.Revision.Get()
+		return &model.Preference
+	},
+	Title:       messages.Notifications,
+	Description: messages.NotificationsHelp,
+	Card:        true,
+	OnSave:      host.SavePreference,
+	OnCheck:     host.CheckPreference,
 })
-// The host preserves the detached original request. On original Window.Update:
+```
+
+Initialize `model.Revision` with `ui.NewSignal(0)` alongside the field.
+Keep the original `status.PreferenceRequest` from `OnSave`. Deliver the
+receipt on the original window’s UI thread via `Window.Update` or
+`Context.Post`. Increment the revision after any external field mutation so
+`FieldFunc` refreshes the mounted row, including after a late receipt.
+
+```go
 model.Preference.Receive(originalRequest, receipt.State, receipt.Detail, receipt.Applied)
-// On permanent object/window disposal:
+model.Revision.Update(func(n int) int { return n + 1 })
+```
+
+Close the field when its owner is permanently disposed.
+
+```go
 model.Preference.Close()
 ```
 
@@ -104,7 +125,7 @@ receipts belong to the consuming host. Library-owned feedback/retry/check copy
 is bilingual; titles and business detail remain host inputs.
 
 When composing your own preference editor, use
-`model.Preference.ReceiptDetail(c)` to render receipt details. It localizes
+`model.Preference.ReceiptDetail()` to render receipt details. It localizes
 library context for an earlier write while retaining the original host detail.
 
 [Implementation](../../ui/toggle)

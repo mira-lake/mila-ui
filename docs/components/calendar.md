@@ -1,30 +1,27 @@
 # Calendars and date pickers
 
-`Calendar`, `DatePicker` and `DateRangePicker` share one date grid. Native MyGo
-ButtonBase owns activation, focus, disabled state and accessibility;
-PopoverBase owns positioning, outside/Escape dismissal and focus return.
-MyGo 0.10.0's styled Calendar does not expose multi-selection, disabled days or
-range slots, so these controls compose native buttons rather than modifying the SDK.
-`DatePicker` keeps the caller-owned `DateFieldState` contract.
+`Calendar`, `DatePicker` and `DateRangePicker` share one date grid. MyGo
+`ButtonBase` handles activation, focus, disabled state and accessibility.
+`PopoverBase` handles positioning, outside/Escape dismissal and focus return.
+Keep one `calendar.State` or `calendar.DateFieldState` per control and window.
+Bind each field to a signal that lives as long as its model. Library rendering performs no I/O.
 
-Keep one `calendar.State` or `DateFieldState` per object/window, key before calling,
-and bind persistent model values. Library rendering performs no I/O.
-
-Example imports for this page:
+Use these imports for the window view examples.
 
 ```go
 import (
-    "time"
+	"time"
 
-    "github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/calendar"
 )
 ```
 
 ```go
-// Window model: field calendar.DateFieldState; day time.Time.
-c.Key("due-date")
-calendar.DatePicker(c, &field, &day, calendar.DatePickerOptions{
-    Label: "Due date", Clearable: true, ShowToday: true,
+var field calendar.DateFieldState
+day := ui.NewSignal(time.Time{})
+calendar.DatePicker(&field, day, calendar.DatePickerOptions{
+	Label: "Due date", Clearable: true, ShowToday: true,
 })
 ```
 
@@ -32,14 +29,16 @@ Zero time is absent. New values are civil dates at midnight in the seed/value's
 Location; time-of-day is intentionally not retained. For cylindrical local
 date-and-time selection that preserves hours and minutes (`DateReel` and
 `DateReelPicker`), see [Date reel](date-reel.md). They are not UTC instants.
-`Today` supplies a deterministic clock and Location; omitted it uses the window
-clock. `WeekStartsOn` defaults to Context.Region, and displayed month/weekday
-names and dates follow CLDR. The host constructs any exclusive-end query using
+Set `Today` to supply a reference date and location. By default the picker uses
+the window clock. `WeekStartsOn` follows the window region by default.
+Displayed month and weekday names and dates follow CLDR. The host constructs any exclusive-end query using
 calendar arithmetic and its own DST/zone policy.
 
 ## Inline calendar
 
-Pass `calendar.Options.Value` and `OnChange`. Modes are `CalendarDay`,
+Use `calendar.Options.Value` for a fixed selection. To display edits, create a
+selection with `ui.NewSignalFunc(calendar.CalendarValue{}, nil)` and pass
+its `Get` and `Set` methods as `ValueFunc` and `OnChange` respectively. Modes are `CalendarDay`,
 `CalendarMultiple`, `CalendarRange`, `CalendarWeek`, `CalendarMonth`,
 `CalendarQuarter` and `CalendarYear`. `CalendarValue.Start/End` are inclusive;
 `Days` is the multiple-date selection, cloned before changes. Range mode emits
@@ -110,7 +109,7 @@ does not move focus away from a navigation button.
 ## Single field
 
 DatePicker accepts Day, Week, Month, Quarter or Year (collection modes fall back
-to Day); passing `s == nil || value == nil` returns a zero `ui.Element{}`. Unit picks return their first day. `Clearable` adds a named clear action (which remains mounted in a disabled state when `Disabled || ReadOnly` and a value is present);
+to Day). Unit picks return their first day. `Clearable` adds a named clear action.
 `Confirm` retains a candidate until Apply. Its footer has a subtle separator and
 right-aligned Cancel/Apply actions, without a duplicate single-date summary.
 Without Confirm, a valid day/unit pick
@@ -126,16 +125,17 @@ scroll independently—with the presets area bounded by available vertical heigh
 up to `120 DIP`—while the confirmation bar remains fixed below both.
 
 ```go
-// Window model: field calendar.DateFieldState; period calendar.DateRange.
-c.Key("report-period")
-calendar.DateRangePicker(c, &field, &period, calendar.DateRangePickerOptions{
-    Label: "Period", Clearable: true,
-    Months: 2,
-    Presets: []calendar.DateRangePreset{
-        {ID: "last7", Label: "Last 7 days", Range: calendar.DateRange{
-            Start: today.AddDate(0, 0, -6), End: today,
-        }},
-    },
+// The host supplies today as a time.Time in the reporting zone.
+var rangeField calendar.DateFieldState
+period := ui.NewSignal(calendar.DateRange{})
+calendar.DateRangePicker(&rangeField, period, calendar.DateRangePickerOptions{
+	Label: "Period", Clearable: true,
+	Months: 2,
+	Presets: []calendar.DateRangePreset{
+		{ID: "last7", Label: "Last 7 days", Range: calendar.DateRange{
+			Start: today.AddDate(0, 0, -6), End: today,
+		}},
+	},
 })
 ```
 
@@ -154,11 +154,12 @@ the confirmation footer remains fixed below both; popovers at least 420 DIP wide
 place the range draft summary and right-aligned Cancel/Apply actions on a single
 row, while narrower popovers stack the summary above the actions.
 
-Both fields return a zero `ui.Element{}` when `s == nil || value == nil` (with
-`Clearable` keeping its inline clear button mounted but disabled when
-`Disabled || ReadOnly` and a value is present), and both close and discard their candidate when the field or an ancestor is
-disabled, the route or window is hidden, the field is removed, or another
-`DateFieldState` takes its place. The next opening starts from the current bound
+Both fields return a zero `ui.Element{}` if the state or value signal is nil
+and the corresponding `StateFunc` or `ValueFunc` is absent. A function returning
+nil disables the field. The clear action appears for a populated, enabled
+field and is disabled in read-only mode. Both fields close and discard their
+candidate when the field or an ancestor is disabled, the route or window
+is hidden, the field is removed, or a different state or signal takes its place. The next opening starts from the current bound
 value. `OnChange` runs after the field closes and updates the bound value for an
 explicit adoption.
 

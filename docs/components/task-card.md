@@ -8,23 +8,31 @@ conversation. `TaskCard-01` starts at the coordinator's sent messages;
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/taskcard"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/taskcard"
 )
 ```
 
 ```go
 // Keep the original dispatch immutable and reading local to this occurrence.
-c.Key(attempt.ID)
-taskcard.Card(c, &reading, taskcard.Options{
-    Attempt: attempt, Observation: snapshot, Side: taskcard.Sent,
-    ToolName: "Dispatch task",
-    Actions: taskcard.Actions{
-        Session: "Open conversation", Details: "Dispatch details",
-        OnIntent: adoptIntent,
-    },
+reading := taskcard.NewState()
+observation := ui.NewSignal(snapshot)
+taskcard.Card(reading, taskcard.Options{
+	Attempt:         attempt,
+	ObservationFunc: observation.Get,
+	Side:            taskcard.Sent,
+	ToolName:        "Dispatch task",
+	Actions: taskcard.Actions{
+		Session:  "Open conversation",
+		Details:  "Dispatch details",
+		OnIntent: adoptIntent,
+	},
 })
 ```
+
+The host supplies `attempt` as a `taskcard.Attempt`, `snapshot` as a
+`taskcard.Observation` and `adoptIntent` as a `func(taskcard.Intent)`.
+Call `observation.Set` with later observations for that attempt.
 
 `Attempt` retains a stable short Title, complete Instruction, TaskID/attempt ID,
 SourceID/TargetID conversation identities, their Source/Target display names and
@@ -92,7 +100,8 @@ The [tool call guide](tool-call.md) describes the disclosure used to present an 
 ## Message surface and reading
 
 Keep one State per original attempt occurrence and window; sender and receiver
-must not share it. Key the occurrence before construction. Expanded and Scroll
+must not share it. In a changing list, use a stable occurrence ID with
+`ui.For` and keep the reading state and observation signal with that occurrence. The `Expanded` signal and native `Scroll` state
 remain independent of status changes. Nil State keeps instructions open with a
 static heading and no disclosure control. Hidden
 folded content retains native selection/scroll but cannot receive input. Native
@@ -114,19 +123,18 @@ capped at 224 DIPs by default. BodyHeight overrides that cap. Model, effort and
 dispatch time are secondary metadata from the original envelope. Copy always
 uses the exact original, including Unicode and newlines, with a native clipboard
 receipt. Content can synchronously compose richer original instructions; it owns
-selection, while copy still uses Instruction. No frame Context, Element or slot
-is retained, and original text is not repeatedly reformatted or cached without
-bound.
+selection, while copy still uses Instruction. Bind changing content inside the slot or use
+`ContentFunc` to replace the slot.
 
 On the message surface, MaxWidth defaults to a 560-DIP cap. Sent cards use the actual conversation
 column's leading edge. Received cards use its trailing edge and at most 90
 percent of its width. The host supplies the full column; the compact gallery
-setting only reduces the card cap to 320 DIPs. Mila theme, 5-DIP corners (`theme.TokensOf(c).Radius.Card`) and
+setting only reduces the card cap to 320 DIPs. Mila theme, 5-DIP corners (`theme.TokensOf().Get().Radius.Card` in a binding) and
 low-contrast surfaces/boundaries provide the shared appearance.
 
 ## Host navigation and gallery relations
 
-Actions only exposes available Session, received-side Origin and Details
+`Actions` exposes only available Session, received-side Origin and Details
 capabilities. Each Intent carries TaskID and AttemptID. The host resolves the
 other endpoint from the original SourceID/TargetID; a display name is not an
 identity. The library performs no external navigation, execution or persistence.
@@ -143,9 +151,8 @@ forms cannot reuse another form's current endpoint.
 
 The settings select which visible task's supplied status to inspect. They edit
 the presentation snapshot and do not pretend to start execution or return
-results. The public card has no feedback transport or result workflow. Native
-interaction, relation filtering and clipboard/reading/status regressions are
-recorded in maintenance. Web assistive technology inherits the pinned SDK's
+results. The public card has no feedback transport or result workflow.
+Web assistive technology inherits the pinned SDK's
 [accessibility bridge limitation](../architecture/publish-web.md#web-accessibility-support).
 
 [Implementation](../../ui/taskcard)

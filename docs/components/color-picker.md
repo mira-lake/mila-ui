@@ -1,14 +1,13 @@
 # Color picker
 
-`colorpicker.ColorPicker` starts as a compact swatch capsule (`RoleColorWell`)
+`colorpicker.ColorPicker` starts as a compact swatch capsule (`ui.RoleColorWell`)
 displaying the current color, field label, and tabular Hex readout (while
 exposing the active formatted value to assistive technologies). Activating the
-trigger opens an anchored floating panel with a 6 DIP gap below the trigger
-(`AnchorBottomStart → AnchorTopStart`) when space allows, or 6 DIP above
-(`AnchorTopStart → AnchorBottomStart`) when vertical room is tighter below,
-housing a 2D saturation-brightness canvas, hue and opacity rails, format-cycling
-CSS color input, backdrop-composited WCAG 2.1 contrast readout, and caller-owned
-saved swatches.
+trigger opens a floating panel aligned to its start edge (`s.Start`). The panel
+prefers a 6 DIP gap below the trigger and can flip above it when space is tight.
+It includes a 2D saturation-brightness canvas, hue and opacity rails, a CSS
+color input with a format switch, a WCAG 2.1 contrast readout and saved
+swatches.
 
 `ColorPicker-01` demonstrates the standard form and companion host token card
 under **Selection & Date → Color Picker** (`#components/ColorPicker-01`).
@@ -17,100 +16,115 @@ under **Selection & Date → Color Picker** (`#components/ColorPicker-01`).
 package main
 
 import (
+	"log"
+
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type AccentEditor struct {
-	Picker   colorpicker.State
-	Accent   ui.Color
-	Swatches []ui.Color
-}
+func view() {
+	theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+	var palette colorpicker.State
+	accent := ui.NewSignal(s.Hex("#2F6BFF"))
+	swatches := ui.NewSignalFunc([]s.Color{}, nil)
 
-func (e *AccentEditor) View(c *ui.Context) {
-	c.SetTheme(theme.Theme(false))
-	backdrop := ui.Hex("#ffffff")
-	ui.Column(c).Padding(24).Gap(12).Children(func() {
-		c.Key("accent-color")
-		colorpicker.ColorPicker(c, &e.Picker, &e.Accent, colorpicker.Options{
-			Label:        "Accent",
-			Background:   &backdrop,
-			ShowContrast: true,
-			Swatches:     e.Swatches,
-			MaxSwatches:  7,
-			OnSwatchesChange: func(next []ui.Color) {
-				e.Swatches = next
-			},
+	ui.Column().Style(s.Padding(24), s.Gap(12)).Children(func() {
+		colorpicker.ColorPicker(&palette, accent, colorpicker.Options{
+			Label:            "Accent",
+			Background:       s.Hex("#ffffff"),
+			ShowContrast:     true,
+			SwatchesFunc:     swatches.Get,
+			MaxSwatches:      7,
+			OnSwatchesChange: swatches.Set,
 		})
 	})
 }
 
-func main() {}
+func main() {
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(mygo.WindowOptions{
+			Title: "Color picker", Width: 480, Height: 640, Content: ui.View(view),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
 ```
 
 ## State and caller ownership
 
-- **Non-nil pointers required**: `ColorPicker` requires non-nil `state`
-  (`*colorpicker.State`) and `color` (`*ui.Color`); passing `nil` for either
-  parameter panics immediately.
-- Retain `colorpicker.State` per original color field and window alongside the
-  caller's `ui.Color` and optional `[]ui.Color` swatch slice. The state holds
-  `Open` and `Format`. `Options.OnOpenChange func(bool)` observes open/close
-  transitions detected during rendering. `Options.OnFormatChange func(Format)`
-  runs after the user cycles the format. Any persistence belongs to the caller.
-- `ColorPicker` mutates `*value` only in response to interactive 2D spectrum
-  dragging/keyboard nudges, hue or opacity rail movement, valid CSS text edits,
-  or saved-swatch selection, invoking `OnChange` once per interactive change.
-  External updates to `*value` synchronize cleanly on the next frame whenever
-  `value.SRGB()` differs from the previous frame without re-entering `OnChange`.
-  To cancel an uncommitted draft while restoring the *same* current color, call
-  `state.ResetDraft(*value)`.
-- Working hue (`[0, 360)`) is retained in `colorpicker.State` while saturation
-  reaches `0` (pure white/gray) or value reaches `0` (pure black), and cycling
-  `Format` (`FormatHex` → `FormatRGB` → `FormatHSL` → `FormatOKLCH`) reformats
-  the clean text readout without round-tripping `*value` through rounded display
-  strings or jumping the 2D indicator. Editing non-hue channels on achromatic
+- Pass a `*colorpicker.State` and a writable `*ui.Signal[s.Color]`, where `s`
+  is `github.com/egoist/mygo/style`. A nil state uses local state for the
+  mounted picker. A nil color signal disables the trigger.
+- Keep one state per logical color field and window. Its zero value starts
+  closed in Hex. `colorpicker.NewState(open, format)` sets initial values.
+  Read `Open()` and `Format()` in bindings and use `SetOpen` and `SetFormat`
+  for host updates. `OnOpenChange` observes open and close transitions.
+  `OnFormatChange` runs when the user cycles the format. `State.Close()`
+  closes the popover and clears active interaction state.
+- Spectrum, rail, text and swatch edits write the signal before calling
+  `OnChange`. Only changes to the resolved 8-bit sRGB value trigger a write
+  and callback. An equivalent edit preserves the original wide-gamut value.
+  Calling `accent.Set(color)` from the host updates the picker without firing
+  `OnChange`. To discard a draft when the color is unchanged, call
+  `palette.ResetDraft(accent.Peek())` for a concrete color.
+- `StateFunc` and `ColorFunc` override the corresponding arguments. Return
+  stable pointers until switching fields. A new binding retires the old
+  input capture, even when both signals contain the same color. Use
+  `OnChangeFunc` and `OnOpenChangeFunc` when the callbacks also depend on
+  the selected field.
+- `colorpicker.State` retains the working hue (0° through 360°) at zero
+  saturation (white or gray) and zero value (black). Cycling the format
+  (`FormatHex` → `FormatRGB` → `FormatHSL` → `FormatOKLCH`) updates the clean
+  text readout without rounding the bound color or moving the 2D indicator.
+  Editing non-hue channels on achromatic
   `hsl(0 0% L%)` or `oklch(L% 0 0)` strings also preserves the retained working
   hue and black saturation.
-- Saved swatches (`Swatches`) and persistence belong to the caller. Selecting a
-  swatch adopts its color; clicking the add tile, dragging a swatch horizontally,
-  pressing `Alt+Left` / `Alt+Right`, pressing `Delete` / `Backspace`, or choosing
-  **Move earlier**, **Move later**, or **Remove swatch** from the native context
-  menu emits a detached `[]ui.Color` slice to `OnSwatchesChange`. `MaxSwatches`
-  defaults to `7` when `<= 0`.
+- The host owns `Swatches` and persistence. Use `SwatchesFunc` for a live
+  list. Selecting a swatch adopts its color. Adding, reordering or removing
+  swatches sends a detached `[]s.Color` slice to `OnSwatchesChange`. Publish
+  that slice to accept the edit. The add tile respects `MaxSwatches`, which
+  defaults to 7 for nonpositive values.
+- Drag a swatch horizontally or press `Alt+Left` / `Alt+Right` to move it.
+  Press `Delete` / `Backspace` to remove it. The context menu also offers
+  **Move earlier**, **Move later** and **Remove swatch**.
 
 ## CSS color input, formats, and sRGB gamut mapping
 
 `ParseColor` and the inline text field accept case-insensitive CSS Color 4
-values across four active formats (plus `transparent`):
+values across four active formats (plus `transparent`).
 
 - **Hex** (`FormatHex`) accepts `#rgb`, `#rgba`, `#rrggbb`, and `#rrggbbaa`.
   A leading `#` is optional for unambiguous hex digits. `FormatColor` emits
   `#RRGGBB` for opaque colors and `#RRGGBBAA` when `A < 255`.
-- **RGB** (`FormatRGB`): legacy comma (`rgb(47, 107, 255)`,
+- **RGB** (`FormatRGB`) accepts legacy comma (`rgb(47, 107, 255)`,
   `rgba(47, 107, 255, 0.5)`) and CSS Color 4 space/slash syntax
   (`rgb(47 107 255 / 50%)`), with channel numbers or percentages clamped into
   8-bit sRGB.
-- **HSL** (`FormatHSL`): comma and space/slash `hsl(...)` / `hsla(...)` with
+- **HSL** (`FormatHSL`) accepts comma and space/slash `hsl(...)` / `hsla(...)` with
   `deg`, `rad`, `grad`, or `turn` hue units and percentage saturation/lightness.
-- **OKLCH** (`FormatOKLCH`): `oklch(L C H)` and `oklch(L C H / A)` with number or
+- **OKLCH** (`FormatOKLCH`) accepts `oklch(L C H)` and `oklch(L C H / A)` with number or
   percentage lightness (`0..1` or `0%..100%`), non-negative chroma, angle units,
   and `none` keywords.
 
 `FormatRGB`, `FormatHSL`, and `FormatOKLCH` emit trimmed 1-decimal alpha
 percentages when `A < 255` so all 256 8-bit alpha values round-trip losslessly.
 
-Valid edits update `*value` immediately while keeping the user's typed text in
-the field until commit (`Enter`, editor blur, or closing the popover) or explicit
-format switch. Unparseable drafts leave `*value` untouched and expose localized
-error feedback through native `ErrorMessage` (`Invalid`).
+Valid edits update the color signal immediately. The field keeps the typed
+text until `Enter`, editor blur, popover dismissal or an explicit format
+switch. Invalid drafts leave the color signal untouched and expose localized
+feedback through `Invalid` and `ErrorMessage`.
 
-Although MyGo's `ui.Color` can carry extended wide-gamut channels internally,
-`ColorPicker` intentionally operates on an explicit 8-bit sRGB contract
-(`Color.SRGB()`). Incoming `ui.Color` values and `Background` are projected via
-`SRGB()`, and wide-gamut `oklch(...)` strings whose linear sRGB channels fall
-outside `[0, 1]` are perceptually gamut-mapped to sRGB per W3C CSS Color 4 §13.2
+MyGo's `s.Color` can carry wide-gamut channels. The picker resolves palette
+tokens against the active theme before projecting colors and `Background` to
+8-bit sRGB with `Color.SRGB()`. Pass concrete colors to the standalone
+`FormatColor` and `Contrast` helpers. Wide-gamut `oklch(...)` strings whose
+linear sRGB channels fall outside `[0, 1]` are perceptually gamut-mapped to
+sRGB per W3C CSS Color 4 §13.2
 (`deltaEOK < 0.02`, `epsilon = 0.0001`, `maxChroma = 1.0`) before 8-bit
 quantization. When chroma reduction is noticeable, the field keeps the mapped
 sRGB color and surfaces a non-error `DescribedBy` gamut notice (`State.Clamped()`).
@@ -120,54 +134,51 @@ updates or rebinds, `ResetDraft`, or closing the popover.
 
 ### Draft lifecycle and `Escape`
 
-- Explicit host backfill or clear calls `state.SetDraft(text)` directly,
-  overwriting or clearing the current draft immediately without emptiness checks,
-  concatenation, or confirmation prompts.
+- `palette.SetDraft(text)` replaces the draft and validates it. An empty string
+  clears the field. This leaves the bound color unchanged even for valid CSS.
 - Labels, committed color values, open state, and uncommitted text drafts
   survive appearance (`Light`/`Dark`), locale (`zh-Hans`/`en`), and viewport
   width changes without resetting.
-- Pressing `Escape` while the text input holds an uncommitted or invalid draft
-  reverts the draft to the formatted current `*value` and keeps the popover open.
-  Pressing `Escape` when the draft is clean dismisses the popover and returns
-  keyboard focus to the swatch trigger.
+- During IME composition, `Enter` and `Escape` preserve the draft and keep
+  the popover open. Otherwise, `Escape` restores an invalid or noncanonical
+  draft to the formatted current color and keeps the popover open. With a clean draft, `Escape` closes
+  the popover and returns keyboard focus to the swatch trigger.
 
 ## Contrast readout honesty
 
-When `ShowContrast` is true (or `Background != nil`), the contrast row evaluates
-WCAG 2.1 contrast (`Contrast(foreground, background)`):
+The picker shows WCAG 2.1 contrast when `ShowContrast` is true or the
+effective background is set (`Background.IsSet()`). Use `BackgroundFunc` to
+supply a changing backdrop. The row uses `Contrast(foreground, background)`.
 
-- **Opaque `Background` (`Background != nil && Background.SRGB().A == 255`)**:
-  translucent foregrounds (`A < 255`) are alpha-composited over
-  `Background.SRGB()` in sRGB before computing relative luminance, reporting the
-  real composited ratio (for example `4.60:1`) and `ContrastAAA` (`≥ 7.0`),
+- With an **opaque background** (`A == 255`), the picker composites a
+  translucent foreground (`A < 255`) over the resolved background in sRGB
+  before computing relative luminance. It reports the composited ratio
+  (for example `4.60:1`) and `ContrastAAA` (`≥ 7.0`),
   `ContrastAA` (`≥ 4.5`), `ContrastAALarge` (`≥ 3.0`), or `ContrastFail` (`< 3.0`).
-- **Missing or translucent `Background`**: returns `ContrastUnknown` and renders
+- A **missing or translucent background** gives `ContrastUnknown` and displays
   localized `"Unknown background"` (`未知背景`) without fabricating a ratio or
   WCAG compliance badge.
 
 ## Keyboard, RTL, reduced motion, and platform boundaries
 
-- **2D spectrum**: focusable `RoleSlider` (`Range(0, 100, S*100)`) supporting
-  `ArrowLeft`/`ArrowRight` (saturation `±1%`, `Shift` `±10%`),
+- The **2D spectrum** is a focusable `ui.RoleSlider`. It reports saturation
+  from 0 to 100 and supports `ArrowLeft`/`ArrowRight` (saturation `±1%`,
+  `Shift` `±10%`),
   `ArrowUp`/`ArrowDown` (value `±1%`, `Shift` `±10%`), `Home` (zero saturation),
   and `End` (full saturation `100%` and value `100%`).
-- **Hue & Opacity**: native `ui.SliderBase` rails with keyboard arrow,
+- **Hue and opacity** use `ui.RoleSlider` rails with arrow keys,
   `PageUp`/`PageDown`, `Home`/`End`, and automatic horizontal mirroring under
-  `ui.RightToLeft` (`c.Direction() == ui.RightToLeft`). The 2D saturation axis,
-  swatch drag delta, `Alt` reorder shortcuts, and swatch context-menu directional
-  chevrons also mirror under `ui.RightToLeft`.
-- **Disabled & ReadOnly**: `Disabled` blocks opening and dims the trigger;
-  `ReadOnly` permits opening the surface, cycling display formats, and selecting
-  or copying text from the native `ReadOnly` editor while disabling interactive
-  actions on the 2D spectrum, hue/opacity rails, and swatch/add tiles (with
-  `DimDisabled(false)` so the palette stays visually legible).
-- **Reduced motion**: honors `ReduceMotion` and `c.Preferences().ReduceMotion`
-  by skipping spring indicator travel and popover reveal transitions while
-  preserving full state and focus behavior.
-- **Screen eyedropper boundary**: pinned MyGo `v0.10.0` provides no cross-platform
-  screen pixel-sampling or browser `EyeDropper` API in `github.com/egoist/mygo/ui`.
-  `ColorPicker` therefore renders no fake or non-functional eyedropper button;
-  hosts with platform-specific color capture can write the sampled `ui.Color`
-  directly into `*value`.
+  `ui.RightToLeft`. This also mirrors the 2D saturation axis, swatch drag
+  direction, `Alt` reorder shortcuts and swatch menu chevrons.
+- **`Disabled`** blocks opening and applies the disabled trigger style.
+  **`ReadOnly`** permits opening the panel, cycling display formats, and
+  selecting or copying text. The spectrum, rails and swatch actions remain
+  visible but inactive.
+- **Reduced motion** follows `ReduceMotion`, the adopted motion policy and
+  the system preference. It skips animated indicator travel and popover
+  transitions while preserving state and focus behavior.
+- A **screen eyedropper** requires platform-specific capture in the host.
+  The picker has no built-in screen sampling control. Pass a sampled `s.Color`
+  to `accent.Set(sample)` on the UI thread.
 
 [Implementation](../../ui/colorpicker)

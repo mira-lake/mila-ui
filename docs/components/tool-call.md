@@ -1,18 +1,27 @@
 # Tool calls and execution groups
 
-`card.ToolCall` renders a single invocation with caller-localized name, status, detail and optional actions. Retain disclosure state per invocation and use a stable key when the surrounding list changes order. The host supplies the input, output and execution outcome. [Tool call implementation](../../ui/card/tool_call.go)
+`card.ToolCall` renders a single invocation with caller-localized name, status, detail and optional actions. Retain disclosure state per invocation and key `ui.For` by invocation ID when the surrounding list changes order. The host supplies the input, output and execution outcome. [Tool call implementation](../../ui/card/tool_call.go)
 
 Set `OnOpenSummary` to make the summary a focusable action. `DiffStats` displays inline addition and deletion counts, and `TrailingAction` mounts a compact icon action in place over the settled status-dot slot—revealed on header hover or keyboard focus so resting rows stay aligned as a single quiet column of status dots. Use `card.ToolCallHeader` to render the heading on its own. `ToolCallOptions.Style` selects the resting frame (`ToolCallQuiet`, `ToolCallSoft`, or `ToolCallOutlined`); running, attention, failed, action-bearing, compaction-field, and expanded rows always retain their frame.
 
 ## Status and disclosure
 
-Use `Busy` while work is running, `Attention` while a blocking decision halts progress, `SoftAttention` for a deferrable or optional prompt (neutral card border/surface, quiet neutral status pill, and a subdued amber indicator dot), and `Succeeded` when the host has a successful result. Supply `Status` for the accessible description and hover text, and optional `CompactStatus` for a shorter complete badge label on narrow rows. Retain `expanded` as a bool on the host. `HideStatusText` suppresses the visible label while retaining that description. Narrow rows compress the summary first, then release `NameWidth` padding or degrade the title to icon-only before truncating the status badge or elapsed readout. The detail and action callbacks build their elements synchronously for the current frame.
+Use `Busy` while work is running, `Attention` while a blocking decision halts progress, `SoftAttention` for a deferrable or optional prompt (neutral card border/surface, quiet neutral status pill, and a subdued amber indicator dot), and `Succeeded` when the host has a successful result. Supply `Status` for the accessible description and hover text, and optional `CompactStatus` for a shorter complete badge label on narrow rows. Keep one `*ui.Signal[bool]` per invocation for disclosure. Bind changing status and outcome with `StatusFunc`, `BusyFunc` and `SucceededFunc`. `HideStatusText` suppresses the visible label while retaining that description. Narrow rows compress the summary first, then release `NameWidth` padding or degrade the title to icon-only before truncating the status badge or elapsed readout. The detail and action slots build their elements when mounted. Bind changing content inside the slots.
 
 ```go
-card.ToolCall(c.Key("compile"), &expanded, card.ToolCallOptions{
-    Name:      "Compile",
-    Status:    "Finished",
-    Succeeded: true,
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
+)
+```
+
+```go
+expanded := ui.NewSignal(false)
+card.ToolCall(expanded, card.ToolCallOptions{
+	Name:      "Compile",
+	Status:    "Finished",
+	Succeeded: true,
+	Detail:    func() { ui.Text("Build completed.") },
 })
 ```
 
@@ -22,12 +31,12 @@ Use separate [code readers](code-block.md) for input and output, or a [Markdown 
 
 ## Execution groups
 
-The [group implementation](../../ui/card/tool_group.go) renders related calls in a disclosure section, tightening nested child indentation automatically on narrow containers. Passing `nil` for `state` (`card.ToolGroup(c, nil, o)`) renders nothing and returns a zero `ui.Element{}`. `ToolGroupOptions.Style` chooses between a unified container (`ToolGroupContained`, default) and separated cards (`ToolGroupSeparated`), while `FailureText` surfaces a localized failure summary on the collapsed header. Call `ToolGroupState.Close()` before unmounting or retiring to dismiss the category overflow menu while keeping disclosure and active filter state intact for reuse. The host supplies row order, categories and summary counts. [Category controls](../../ui/card/tool_group_filter.go) present the available filters and accept a `ToolGroupFilterPriority` (`ToolGroupFilterPending` > `ToolGroupFilterFailed` > `ToolGroupFilterRunning` > `ToolGroupFilterCompleted`) so urgent categories stay visible outside the overflow menu while completed categories fold first. The [Gallery implementation](../../internal/gallery/tool_call.go) shows how to compose calls and groups.
+The [group implementation](../../ui/card/tool_group.go) renders related calls in a disclosure section, tightening nested child indentation automatically on narrow containers. Passing `nil` for `state` in `card.ToolGroup(nil, o)` without a `StateFunc` renders nothing and returns a zero `ui.Element{}`. `ToolGroupOptions.Style` chooses between a unified container (`ToolGroupContained`, default) and separated cards (`ToolGroupSeparated`), while `FailureText` surfaces a localized failure summary on the collapsed header. Call `ToolGroupState.Close()` before unmounting or retiring to dismiss the category overflow menu while keeping disclosure and active filter state intact for reuse. The host supplies row order, categories and summary counts. [Category controls](../../ui/card/tool_group_filter.go) present the available filters and accept a `ToolGroupFilterPriority` (`ToolGroupFilterPending` > `ToolGroupFilterFailed` > `ToolGroupFilterRunning` > `ToolGroupFilterCompleted`) so urgent categories stay visible outside the overflow menu while completed categories fold first. The [Gallery implementation](../../internal/gallery/tool_call.go) shows how to compose calls and groups.
 
 ## Recap
 
-`card.Recap(c, state, o)` renders a conversation recap using the standard tool header and paints a lower-edge beam while `Busy`. Passing `nil` for `state` (`*card.RecapState`) returns a zero `ui.Element{}`. The first settled successful result with non-nil `Detail` opens automatically, and subsequent updates preserve the reader's disclosure choice.
+`card.Recap(state, o)` renders a conversation recap using the standard tool header and paints a lower-edge beam while `Busy`. Passing `nil` for `state` (`*card.RecapState`) returns a zero `ui.Element{}`. The first settled successful result with non-nil `Detail` opens automatically, and subsequent updates preserve the reader's disclosure choice.
 
 ## Icon color
 
-`ToolIconColor` and `ToolIconTint` resolve a semantic icon tone through the active theme. Set `ToolCallOptions.IconTone` to a category and optionally override the appearance tint with `IconTint`. A nontransparent `IconColor` takes precedence over the category. An ordinary running call retains a supplied nontransparent icon tint, mixed slightly toward primary ink. Set `BusyIconAccent` to use the info accent. Attention and failure take priority. [Public card tests](../../tests/card)
+`ToolIconColor(t, tone)` resolves a category color against the supplied theme. Read `ToolIconTint(tone, tint)` in a binding to follow the active appearance. Set `ToolCallOptions.IconTone` to a category and optionally override the appearance tint with `IconTint`. A nontransparent `IconColor` takes precedence over the category. An ordinary running call retains a supplied nontransparent icon tint, mixed slightly toward primary ink. Set `BusyIconAccent` to use the info accent. Attention and failure take priority. [Public card tests](../../tests/card)

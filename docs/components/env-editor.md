@@ -10,37 +10,44 @@ It presents compact paired rows with group copy and inline paste import.
 package environmentexample
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/enveditor"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/enveditor"
 )
 
 type Model struct {
-    Editor enveditor.State
-    Values []enveditor.Variable
+	Editor enveditor.State
+	Values *ui.Signal[[]enveditor.Variable]
 }
 
-func (m *Model) View(c *ui.Context) {
-    c.Key("environment")
-    enveditor.Editor(c, &m.Editor, m.Values, enveditor.Options{
-        Title: "Environment variables", Environment: true,
-        OnChange: func(next []enveditor.Variable) { m.Values = next },
-    })
+func (m *Model) View() {
+	if m.Values == nil {
+		m.Values = ui.NewSignalFunc([]enveditor.Variable(nil), nil)
+	}
+	enveditor.Editor(&m.Editor, m.Values, enveditor.Options{
+		Title:       "Environment variables",
+		Environment: true,
+		OnChange:    m.Values.Set,
+	})
 }
 ```
 
 Keep one zero-ready `State` at a stable address per editor/window. Supply unique,
 nonempty `Variable.ID` values; names are editable data, never identity. New rows
-receive collision-checked IDs. The host supplies the list and synchronously
-adopts each detached complete `OnChange` list. Without adoption the next build
-restores host data. Import retains its paste text until the next build receives
-the exact proposed list, including IDs and order. A rejection or transformed
-proposal keeps the text and shows that import was not accepted; the host must
-adopt the whole proposal synchronously to finish it. A nil callback or
-`ReadOnly` leaves text selectable while
-preventing edits. `Disabled` disables the whole control. No file writes,
+receive collision-checked IDs. `Editor` reads a `ui.Reader[[]enveditor.Variable]`.
+The example uses `ui.NewSignalFunc` with a nil equality function so each
+`Set` publishes the list. Use the same signal for external replacements.
+
+`OnChange` receives a detached complete list. Publish it synchronously to
+adopt the edit. As soon as the callback returns, the editor reads the host
+list again and restores any rejected edits. Import closes only if the list
+matches the proposal exactly, including IDs and order. A rejected or transformed
+proposal leaves the paste text available and shows an error.
+
+A nil callback or `ReadOnly` leaves text selectable while preventing edits.
+`Disabled` disables the whole control. No file writes,
 provider calls or storage are performed.
 
-Rows retain their native keys and binding addresses across insertion, deletion,
+Rows retain their native fields and signals across insertion, deletion,
 reordering, validation and external updates. Updating one row only synchronizes
 changed fields; unaffected rows keep selection, IME composition and undo.
 Replacing the text of a field follows native replacement semantics and may reset
@@ -55,8 +62,8 @@ lines. Enter inserts a literal newline; longer values scroll without truncation.
 Tab navigates normally. Values are always visible plaintext.
 
 Set `Environment: false` for ordinary string pairs: arbitrary and repeated keys
-are allowed, and there are no .env actions or name rules. This shares the row
-editor rather than adding a separate configuration framework.
+are allowed, and there are no .env actions or name rules. Both modes use the
+same row editor.
 
 ## Copy and paste
 
@@ -115,8 +122,7 @@ Supported grammar:
 assignments, preserving spaces, quotes, `#`, `$`, backslashes, CR/LF and tabs on
 reimport. Comments/formatting are not retained. No environment interpolation,
 shell execution or command substitution occurs; `${NAME}` and `$(command)` are
-ordinary literal text. This is a documented interchange subset rather than a
-shell interpreter or a promise to accept every dotenv dialect.
+ordinary literal text. Only the documented subset of dotenv syntax is supported.
 
 The Web SDK draws to a canvas. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
 

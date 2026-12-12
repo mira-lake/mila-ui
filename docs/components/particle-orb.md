@@ -9,20 +9,27 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/working"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 ```
 
+In the view, `visible`, `paused` and `reducedMotion` are boolean signals.
+The host provides `status` as a string signal. Read changing options inside
+the function so the mounted figure keeps its pose.
+
 ```go
-ui.Column(c).AlignItems(ui.Center).Gap(14).Children(func() {
-    working.ParticleOrb(c, working.ParticleOrbOptions{
-        Size: 144,
-        Phase: working.OrbResting,
-        Active: visible && !paused,
-        ReduceMotion: reducedMotion,
-    })
-    ui.Text(c, status).Role(ui.RoleStatus)
+ui.Column().Style(s.Align(s.Center), s.Gap(14)).Children(func() {
+	working.ParticleOrb(func() working.ParticleOrbOptions {
+		return working.ParticleOrbOptions{
+			Size:         144,
+			Phase:        working.OrbResting,
+			Active:       visible.Get() && !paused.Get(),
+			ReduceMotion: reducedMotion.Get(),
+		}
+	})
+	ui.Text(status).Role(ui.RoleStatus)
 })
 ```
 
@@ -34,7 +41,7 @@ Orthographic projection preserves the same round silhouette in each phase.
 
 `OrbResting` holds its pose and stops animation. `OrbWorking` accelerates
 smoothly toward the size-aware Working rate (2.8 radians/second at 28 DIP).
-The entire sphere follows the Codex dot's eased two-second breathing curve,
+The entire sphere follows the sheen dot's eased two-second breathing curve,
 shifting together from neutral gray toward the theme accent (blue by default).
 Depth shading remains visible. Compact points emphasize this shared color and
 brightness; larger foreground points also retain a fine contour and glint.
@@ -42,7 +49,7 @@ Point positions, sizes and the circular silhouette do not pulse.
 
 A host can map its silent/working status directly to `OrbResting`/`OrbWorking`,
 with Active supplied as visual motion permission. `OrbThinking` remains
-available for hosts with that fact and adds a surface highlight at the active
+available for hosts with that fact and adds a surface highlight at the thinking
 rotation speed. `OrbPaused` stops and dims. Switching `Active` from true to
 false stops rotation immediately and the afterglow continues requesting paint
 frames through its 300ms fade. Reduced motion, inactive windows, hidden nodes
@@ -55,9 +62,8 @@ adjacent truthful status label. It does not collect audio or execute tasks.
 Two immutable Fibonacci point sets are initialized once; each instance retains
 angle, speed, light and a fixed 256-element projection buffer. Paint rotates
 and projects points, depth-sorts and fills native circles. No per-frame point
-set, image asset, external drawing dependency, timer or goroutine is needed.
-Directory thumbnails are still 72-DIP excerpts. Official and enhanced SDKs
-consume the same component.
+set, image asset, external drawing dependency or goroutine is needed.
+Directory thumbnails are still 72-DIP excerpts.
 
 The sphere and ring use compact point fields with phase-specific speed and lighting.
 

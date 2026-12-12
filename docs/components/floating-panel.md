@@ -4,9 +4,9 @@
 
 | Gallery form | Try it |
 | --- | --- |
-| [FloatingPanel-01 · Session Rename Panel](https://ui.withmila.dev/#components/FloatingPanel-01) | Rename a session from its sidebar row. |
-| [FloatingPanel-02 · Quick Note Panel](https://ui.withmila.dev/#components/FloatingPanel-02) | Write and save a multiline note. |
-| [FloatingPanel-03 · Composable Form Panel](https://ui.withmila.dev/#components/FloatingPanel-03) | Edit a project's name, default prefix and summary together. |
+| FloatingPanel-01 · Session Rename Panel | Rename a session from its sidebar row. |
+| FloatingPanel-02 · Quick Note Panel | Write and save a multiline note. |
+| FloatingPanel-03 · Composable Form Panel | Edit a project's name, default prefix and summary together. |
 
 For native Gallery `-page` indices and entry slugs, see the [floating panel catalog entries](../architecture/catalog-identities.md#current-identity-index).
 
@@ -18,15 +18,15 @@ For native Gallery `-page` indices and entry slugs, see the [floating panel cata
 
 ## Ownership, adoption, and async helpers
 
-Retain one `floatingpanel.State` at a stable address per panel per window. Do not copy the state after first use. Hiding the window pauses presentation and retains its draft. Disabling the host closes the panel. Call `Panel` or `TextPanel` on every build under a stable native key so exit transitions, `OnClose` notifications, and focus return complete cleanly.
+Retain one `floatingpanel.State` at a stable address per panel per window. Do not copy the state after first use. Hiding the window pauses presentation and retains its draft. Disabling the host closes the panel. Keep `Panel` or `TextPanel` mounted even when closed so it can finish exit transitions, call `OnClose` and restore focus.
 
-In a multi-field `Panel`, the host validates the draft before calling `State.Close()`. If a field needs correction, keep the panel open, show the message alongside the field and focus its bound `ui.Handle` so the user can type the correction immediately.
+In a multi-field `Panel`, the host validates the draft before calling `State.Close()`. If a field needs correction, keep the panel open, show the message alongside the field and call `Focus()` on its mounted `ui.Element` so the user can type the correction immediately.
 
-- **Single vs. multiple triggers**: `Trigger` binds `State.Anchor()` when `TriggerOptions.Anchor` is nil, which supports at most one mounted default trigger per `State` in a build. To mount multiple triggers sharing one `State`, pass a distinct caller-retained `*ui.Handle` in `TriggerOptions.Anchor` and key each trigger.
+- **Use a distinct anchor for each trigger.** By default, `Trigger` binds `State.Anchor()` when `TriggerOptions.Anchor` is nil, which supports at most one mounted default trigger per `State`. To mount multiple triggers sharing one `State`, pass a distinct caller-retained `*floatingpanel.Anchor` in each `TriggerOptions.Anchor`. For a custom row, call `anchor.Bind(row)` in the branch that mounts it. Unmounting detaches the element.
 - **`Source` and `OnConfirm`**: Pass a host-owned `Source` with a nonempty stable `ID`, monotonic `Revision`, and current `Value`. `OnConfirm` receives a `Change{ID, Revision, Value}` with the text verbatim. Check the ID and revision against the current host data at adoption time. Return nil only after saving the change and advancing the revision. Return an error if the request is stale or invalid. While the panel's source stays unchanged, it keeps the draft open, reports the error with `ui.RoleAlert`, and refocuses the input.
-- **Source refresh**: A new revision of the same ID replaces the draft with `Source.Value` and clears the error on the next build. A different ID closes the old panel. Reopening with `OpenDraft` or a fresh `Open` starts from the current source without an old draft or error. Calling `SetDraft` after `Open` and before the next build preserves the preset draft. Set `ConfirmUnchanged` to submit unchanged text. Confirmation of unchanged text closes without calling `OnConfirm` by default.
+- **Bind a changing source** through `TextPanelOptions.SourceFunc`, which overrides the static argument. A new revision of the same ID replaces the draft with `Source.Value` and clears the error. A different ID closes the old panel. Reopening with `OpenDraft` or a fresh `Open` starts from the current source without an old draft or error. Calling `SetDraft` immediately after `Open` preserves the preset draft. Set `ConfirmUnchanged` to submit unchanged text. Confirmation of unchanged text closes without calling `OnConfirm` by default.
 - **Synchronous vs. asynchronous helpers**: Synchronous in-panel helpers (such as inserting a prefix or resetting to the original value) may call `State.ReplaceDraft(sourceID, value)` as a source-ID check. Asynchronous helpers (such as AI-suggested titles) must capture `tok := state.DraftToken()` before starting background work and apply the result on the UI thread (for example via `Window.Update`) with `state.ReplaceDraftForToken(tok, value)`. A token binds the open session generation, ID, and revision known to the panel. Closing, reopening, switching items, or passing a new revision to `TextPanel` invalidates the previous token.
-- **`OnClose` contract**: `PanelOptions.OnClose` fires at most once per open-to-close transition across every close path (Cancel, header close, Escape, backdrop click, accepted or unchanged `TextPanel` confirmation, host `State.Close()`, and `Source.ID` replacement), and never when validation keeps the panel open.
+- **`PanelOptions.OnClose`** fires at most once per open-to-close transition across every close path (Cancel, header close, Escape, backdrop click, accepted or unchanged `TextPanel` confirmation, host `State.Close()`, loss of the anchor, and `Source.ID` replacement), and never when validation keeps the panel open.
 
 ```go
 package floatingpanelexample
@@ -35,6 +35,7 @@ import (
 	"errors"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
@@ -43,28 +44,32 @@ import (
 
 type SessionRename struct {
 	Panel  floatingpanel.State
-	Row    ui.Handle
-	Source floatingpanel.Source
+	Row    floatingpanel.Anchor
+	Source *ui.Signal[floatingpanel.Source]
 	Prefix string
 }
 
-func (m *SessionRename) View(c *ui.Context) {
-	if m.Source.ID == "" {
-		m.Source = floatingpanel.Source{ID: "session-101/title", Revision: 1, Value: "Audit cache pipeline"}
+func (m *SessionRename) View() {
+	if m.Source == nil {
+		m.Source = ui.NewSignal(floatingpanel.Source{
+			ID: "session-101/title", Revision: 1, Value: "Audit cache pipeline",
+		})
 		m.Prefix = "atlas-"
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(8).Bind(&m.Row).Children(func() {
-		ui.Text(c, m.Source.Value)
-		button.IconButton(c, "Rename session", icons.Pencil(), button.Style{
+	row := ui.Row().Style(s.Align(s.Center), s.Gap(8))
+	m.Row.Bind(row)
+	row.Children(func() {
+		ui.Text(func() string { return m.Source.Get().Value })
+		button.IconButton("Rename session", icons.Pencil(), button.Style{
 			Variant: button.Quiet,
 			Size:    button.Small,
 		}).OnClick(func() {
-			m.Panel.OpenDraft(&m.Row, m.Source)
+			m.Panel.OpenDraft(&m.Row, m.Source.Peek())
 		})
 	})
 
-	c.Key("session-rename-panel")
-	floatingpanel.TextPanel(c, &m.Panel, m.Source, floatingpanel.TextPanelOptions{
+	floatingpanel.TextPanel(&m.Panel, m.Source.Peek(), floatingpanel.TextPanelOptions{
+		SourceFunc: m.Source.Get,
 		PanelOptions: floatingpanel.PanelOptions{
 			Title:     "Rename session",
 			Subtitle:  "Atlas Workspace",
@@ -75,20 +80,19 @@ func (m *SessionRename) View(c *ui.Context) {
 		Label:       "Session name",
 		Placeholder: "Enter a new session name",
 		Actions: func() {
-			c.Key("insert-prefix")
-			button.Button(c, "+ "+m.Prefix, button.Options{
+			button.Button("+ "+m.Prefix, button.Options{
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).OnClick(func() {
 				draft := m.Panel.Draft()
 				if !strings.HasPrefix(draft, m.Prefix) {
-					m.Panel.ReplaceDraft(m.Source.ID, m.Prefix+draft)
+					m.Panel.ReplaceDraft(m.Source.Peek().ID, m.Prefix+draft)
 				}
 			})
-			c.Key("apply-suggestion")
-			button.Button(c, "Suggest", button.Options{
+
+			button.Button("Suggest", button.Options{
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).OnClick(func() {
-				// Capture DraftToken before async work; apply via Window.Update on the UI thread.
+				// For async work, capture the token now and apply the result in Window.Update.
 				tok := m.Panel.DraftToken()
 				if m.Panel.ReplaceDraftForToken(tok, "Cache pipeline audit") {
 					m.Panel.SelectDraft()
@@ -96,14 +100,16 @@ func (m *SessionRename) View(c *ui.Context) {
 			})
 		},
 		OnConfirm: func(ch floatingpanel.Change) error {
-			if ch.ID != m.Source.ID || ch.Revision != m.Source.Revision {
+			src := m.Source.Peek()
+			if ch.ID != src.ID || ch.Revision != src.Revision {
 				return errors.New("The session changed. Review the latest name.")
 			}
 			if strings.TrimSpace(ch.Value) == "" {
 				return errors.New("Session name is required.")
 			}
-			m.Source.Value = ch.Value
-			m.Source.Revision++
+			src.Value = ch.Value
+			src.Revision++
+			m.Source.Set(src)
 			return nil
 		},
 	})
@@ -112,9 +118,9 @@ func (m *SessionRename) View(c *ui.Context) {
 
 ## Anchoring, scrolling, backdrop, motion, and focus
 
-- **Anchor placement and scrolling**: `PlacementAuto` prefers below the anchor and flips above when viewport space is tighter below; `PlacementEnd` opens beside a sidebar row and falls back to the left or below when narrow; `PlacementAbove` anchors its bottom edge above the trigger and grows upward. Final coordinates clamp inside the window using the current layout height with a 12 DIP edge margin, and the panel body scrolls inside a `ui.Scroll` region so header and footer controls stay reachable even on short windows or after validation messages appear. Cached anchor bounds stay tied to their handle and clear whenever the active anchor changes.
+- **Place the panel** with `PlacementAuto` to prefer the space below the anchor and flip above when needed. `PlacementEnd` prefers the trailing side of a row and falls back to the leading side or below. `PlacementAbove` prefers to grow upward from the trigger. The panel stays within a 12 DIP window margin. Its body uses `ui.ScrollView` so the header and footer stay accessible in short windows and when validation messages appear. Changing the anchor clears cached bounds.
 - **Backdrop styles**: `BackdropScrim` (default) uses a light ambient veil with zero blur readback overhead so large windows stay smooth; `BackdropNone` leaves the background clear while keeping outside-click dismissal active; `BackdropBlur` opts into a subtle static frosted backdrop blur (`glass.Blur`).
-- **Modal scope, focus return, and paint-only exit**: While open, the panel establishes a modal overlay scope with `Escape` and outside-click dismissal. The moment close begins, the modal scope releases immediately, underlying controls return to Tab and accessibility immediately, and focus returns to the anchor handle—or to `PanelOptions.FallbackFocus` / `State.Anchor()` when the anchor has disappeared without leaving a pending focus request on an unmounted handle—while the visual copy glides out inertly via paint-only `AnimatePose`. Both entrance and exit run paint-only without rebuilding the surrounding window tree.
+- **Dismiss the modal panel** with `Escape` or an outside click. Closing releases the modal scope immediately and restores Tab and accessibility access to the underlying controls. Focus returns to the anchor. If it is gone or disabled, the panel tries `PanelOptions.FallbackFocus` and then `State.Anchor()` without queuing focus on an absent element. The exiting panel ignores input. Both transitions use `ui.LivePose` and `ui.LiveOpacity` without rebuilding the surrounding tree.
 - **Text input keys and selection**: Single-line `TextPanel` selects all text on open and confirms on `Enter`. The editor is read-only while `Busy`. Multiline inputs default to 3–6 rows. Multiline `TextPanel` places the caret at the end on open, keeps `Enter` for newlines, and confirms on `Cmd/Ctrl+Enter`. Explicit `State.SelectDraft()` selects the entire draft in both single-line and multiline modes. Active IME composition guards both `Escape` and submit keys (`Enter` and `Cmd/Ctrl+Enter`) so candidate selection or cancellation never submits or closes the panel prematurely.
 - **Reduced motion**: Setting `ReduceMotion: true` or enabling the OS reduced-motion preference jumps open/close transitions immediately with zero animation frames; toggling reduced motion while already open never replays the entrance animation, and enabling it partway through exit settles immediately.
 

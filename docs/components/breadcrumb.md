@@ -9,26 +9,32 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/breadcrumb"
-    "github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/breadcrumb"
+	"github.com/mira-lake/mila-ui/ui/icons"
 )
 ```
 
 ```go
-items := []breadcrumb.Item{
-    {ID: "home", Label: "Home", URL: "/"},
-    {ID: "components", Label: "Components", URL: "/components"},
-    {ID: "breadcrumb", Label: "Breadcrumb"},
+func pagePath() []breadcrumb.Item {
+	return []breadcrumb.Item{
+		{ID: "home", Label: "Home", URL: "/"},
+		{ID: "components", Label: "Components", URL: "/components"},
+		{ID: "breadcrumb", Label: "Breadcrumb"},
+	}
 }
-c.Key("page-path")
-breadcrumb.Breadcrumb(c, items, breadcrumb.Options{Label: "Page path"})
+
+func basicPath() {
+	breadcrumb.Breadcrumb(pagePath(), breadcrumb.Options{Label: "Page path"})
+}
 ```
 
 Ancestors use native focusable rows with MyGo's link role; click and Enter
-navigate, while Space retains native scrolling. Relative destinations inside a
-MyGo Router use its Push behavior, otherwise the host URL opener receives the
-original URL. A plain
-ancestor without a destination is readable text rather than a dead link.
+navigate, while Space retains native scrolling. Inline path links inside
+`Router.View` use the enclosing router. To route paths from popup menus too, pass the window's router through
+`Options.Router` or `RouterFunc`. A popup lives outside the route view and
+uses the host URL opener when no router is supplied. External URLs always
+go to the host URL opener. An ancestor without a destination displays plain text.
 `Disabled` on an item blocks its navigation or entire submenu; the option of
 the same name disables the complete path. Inherited disabled parents apply too.
 Opening, focusing, highlighting and rendering never navigate.
@@ -69,11 +75,14 @@ There is no duplicate compact navigation or fixed viewport threshold.
 Set `Children` on an ancestor to replace its direct link with a native menu:
 
 ```go
-items[1].Children = []breadcrumb.Item{
-    {ID: "docs", Label: "Documentation", URL: "/docs", Icon: icons.BookOpen()},
-    {ID: "themes", Label: "Themes", URL: "/themes"},
+func destinationPath(router *ui.Router) {
+	items := pagePath()
+	items[1].Children = []breadcrumb.Item{
+		{ID: "docs", Label: "Documentation", URL: "/docs", Icon: icons.BookOpen()},
+		{ID: "themes", Label: "Themes", URL: "/themes"},
+	}
+	breadcrumb.Breadcrumb(items, breadcrumb.Options{Router: router})
 }
-breadcrumb.Breadcrumb(c, items, breadcrumb.Options{})
 ```
 
 A menu trigger opens locations; it does not also activate its own URL. Child
@@ -82,14 +91,15 @@ menu's entire destination tree. Empty destinations without children are disabled
 menu rows. The shared Menu popup owns clipping, placement, scrolling, typeahead,
 arrow keys, activation, outside dismissal and Escape/focus return. Only one
 path menu is rendered at a time. Menu actions dispatch the original destination
-through the captured native Router or URL service, never a captured Context or
-Element. There is no application service, network request or invented success
+through the current router or URL service. There is no application service, network request or invented success
 receipt in the component.
 
 ## Fold middle ancestors
 
 ```go
-breadcrumb.Breadcrumb(c, longPath, breadcrumb.Options{MaxItems: 3})
+func foldedPath(longPath []breadcrumb.Item, router *ui.Router) {
+	breadcrumb.Breadcrumb(longPath, breadcrumb.Options{MaxItems: 3, Router: router})
+}
 ```
 
 When `MaxItems >= 3` and the path exceeds it, the first location, an ellipsis
@@ -99,12 +109,13 @@ locations remain in their original order inside the menu, with their icons,
 URLs, disabled state and any child menus. Values below three show the full path.
 This is an explicit density choice, independent of window width.
 
-Only the currently open menu key is local retained state, under the caller's
-stable component key. Reordering a stable enabled trigger keeps its menu
-attached to that trigger and uses the latest destinations. Removing it,
+For changing paths, pass a slice signal created with
+`ui.NewSignalFunc(pagePath(), nil)` and publish new paths with `Set`, or pass
+a function that reads signals and returns `[]breadcrumb.Item`. Reordering an
+enabled trigger with a stable ID keeps its menu attached and uses the latest
+destinations. Removing it,
 disabling it, or changing its role to text or a link closes its menu and
-discards its focus. Current host paths are rebuilt from supplied data. Source
-snippets in the gallery cache only their last configuration, separately for
+discards its focus. Source snippets in the gallery cache only their last configuration, separately for
 each original example owner.
 
 ## Semantics and examples

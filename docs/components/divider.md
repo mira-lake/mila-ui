@@ -2,7 +2,7 @@
 
 `ui/divider` provides horizontal section breaks with optional text or native
 content. The default is a single hairline. For a plain horizontal or vertical
-rule that adapts to its parent, MyGo already provides `ui.Divider(c)`.
+rule that adapts to its parent, MyGo already provides `ui.Divider()`.
 
 | Code | Form | Treatment |
 | --- | --- | --- |
@@ -19,33 +19,45 @@ rule that adapts to its parent, MyGo already provides `ui.Divider(c)`.
 package example
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/button"
-    "github.com/mira-lake/mila-ui/ui/divider"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 )
 
-type Activity struct { Expanded bool }
+type Activity struct{ Expanded *ui.Signal[bool] }
 
-func (v *Activity) View(c *ui.Context) {
-    ui.Column(c).FillWidth().Gap(16).Children(func() {
-        divider.Divider(c, divider.Options{
-            Text: "Today", Align: divider.Start,
-        })
-        if v.Expanded {
-            ui.Text(c, "09:18 · Review feedback collected.")
-        }
-        divider.Divider(c.Key("history"), divider.Options{
-            Content: func() {
-                label := "Show earlier activity"
-                if v.Expanded { label = "Hide earlier activity" }
-                button.Button(c, label, button.Options{
-                    Style: button.Style{Size: button.Small, Variant: button.Quiet},
-                }).Expanded(v.Expanded).OnClick(func() { v.Expanded = !v.Expanded })
-            },
-        })
-    })
+func NewActivity() *Activity {
+	return &Activity{Expanded: ui.NewSignal(false)}
+}
+
+func (v *Activity) View() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
+		divider.Divider(divider.Options{Text: "Today", Align: divider.Start})
+		ui.Show(v.Expanded, func() {
+			ui.Text("09:18 · Review feedback collected.")
+		})
+		divider.Divider(divider.Options{
+			Content: func() {
+				label := func() string {
+					if v.Expanded.Get() {
+						return "Hide earlier activity"
+					}
+					return "Show earlier activity"
+				}
+				button.Button(label, button.Options{
+					Style: button.Style{Size: button.Small, Variant: button.Quiet},
+				}).Expanded(v.Expanded).OnClick(func() {
+					v.Expanded.Set(!v.Expanded.Peek())
+				})
+			},
+		})
+	})
 }
 ```
+
+Mount `NewActivity().View` once. The same signal controls the earlier row,
+the button label and the accessible expanded state.
 
 The labeled gallery forms each show one section break between activity rows.
 The history action in `Divider-04` uses the existing Quiet button: its face
@@ -53,7 +65,7 @@ becomes visible on hover/press while native input and expansion stay intact.
 For a plain structural boundary, omit `Text`, `Content` and `Actions`.
 
 ```go
-divider.Divider(c, divider.Options{Variant: divider.Double, Label: "Section break"})
+divider.Divider(divider.Options{Variant: divider.Double, Label: "Section break"})
 ```
 
 ## Quiet events and inset actions
@@ -63,30 +75,36 @@ Place a compact quiet button in that same slot for an inline notice. Use
 `Actions` to separate the button from the caption with the flexible rule.
 
 ```go
-divider.Divider(c.Key("review-point"), divider.Options{
-    Align: divider.Start,
-    Inset: true,
-    Content: func() {
-        ui.Icon(c, icons.History()).Size(14, 14).Shrink(0).AccessHidden(true)
-        ui.Text(c, "Review point").MinWidth(0).SingleLine().Ellipsis("…")
-        ui.Text(c, "· 10:42").Shrink(0)
-    },
-    Actions: func() {
-        anchor := button.Button(c.Key("summary-action"), "View summary", button.Options{
-            Style: button.Style{Size: button.Small, Variant: button.Quiet},
-        }).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(400)
-        open := ui.Local(anchor, "summary-open", func() bool { return false })
-        if *open && !anchor.InView() { *open = false }
-        anchor.HasPopup(ui.PopupDialog).Expanded(*open).OnClick(func() { *open = !*open })
-        surface.Popover(c.Key(anchor.ID()), anchor, open, func() {
-            ui.Text(c, "Review summary").FontWeight(600)
-            ui.Text(c, "Keep frequent destinations in place and align list labels.").Selectable()
-        }).Role(ui.RoleDialog).Label("Review summary")
-    },
+divider.Divider(divider.Options{
+	Align: divider.Start,
+	Inset: true,
+	Content: func() {
+		ui.Icon(icons.History()).Style(s.Size(14), s.NoShrink(true)).AccessHidden(true)
+		ui.Text("Review point").Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+		ui.Text("· 10:42").Style(s.NoShrink(true))
+	},
+	Actions: func() {
+		open := ui.NewSignal(false)
+		tokens := theme.TokensOf()
+		anchor := button.Button("View summary", button.Options{
+			Style: button.Style{Size: button.Small, Variant: button.Quiet},
+		}).Style(
+			s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+			s.FontWeight(400),
+		).HasPopup(ui.PopupDialog).Expanded(open)
+		anchor.OnClick(func() { open.Set(!open.Peek()) })
+		surface.PopoverWith(anchor, open, surface.PopoverOptions{
+			Role:  ui.RoleDialog,
+			Label: "Review summary",
+		}, func() {
+			ui.Text("Review summary").Style(s.FontWeight(600))
+			ui.Text("Keep frequent destinations in place and align list labels.").Selectable()
+		})
+	},
 })
 ```
 
-The fragment assumes imports of `ui/icons`, `ui/theme` and `ui/surface`.
+Add `ui/icons`, `ui/theme` and `ui/surface` to the imports in the usage example.
 `Divider-06` opens a [surface popover](surface.md) beside its button without
 moving the transcript. Escape, outside presses and the gallery's named close
 button dismiss the popover. Escape and the close button return focus to the
@@ -123,10 +141,13 @@ callers size it to fit the available host width and give it a meaningful name.
 - `Content` replaces `Text` and runs synchronously inside a bounded native row.
   Compose buttons, tags, icons or compact controls there. Custom children must
   fit the available width; allow text to shrink or controls to wrap as needed.
-  The caller owns data, child state and action execution. No state or execution
-  is retained by the divider. Apply stable keys before construction; changing
-  variant or alignment preserves the content slot's identity.
-- Plain rules expose `RoleSeparator` with horizontal orientation and optional
+  The caller owns data, child state and action execution. Bind `VariantReader`
+  and `AlignReader` to change presentation while keeping both slots mounted.
+  Use `TextReader` for a changing label without a custom `Content` slot.
+- Set `Orientation: ui.Vertical` for a plain 1 DIP vertical rule. It ignores
+  text and slots. `Length` fixes a plain rule's span, and `Decorative: true`
+  hides it from assistive technology.
+- Plain horizontal rules expose `RoleSeparator` with horizontal orientation and optional
   `Label`, and never take focus. Populated rules expose `RoleGroup`; decorative
   rail segments are hidden while native children retain their roles and input.
   Long `Text` is ellipsized visually and keeps its full accessible name.

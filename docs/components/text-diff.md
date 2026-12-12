@@ -7,22 +7,20 @@ It does not interpret Markdown, HTML or code, and does not call AI or accept edi
 ```go
 package example
 
-import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/textdiff"
-)
+import "github.com/mira-lake/mila-ui/ui/textdiff"
 
-func ComparisonView(original, replacement string) (func(*ui.Context), error) {
-    // Compute when the inputs change, outside the render loop.
-    comparison, err := textdiff.Compare(original, replacement, textdiff.Words)
-    if err != nil {
-        return nil, err
-    }
-    return func(c *ui.Context) {
-        textdiff.View(c.Key("comparison"), comparison, textdiff.Options{
-            Description: "Text comparison", FontSize: 16,
-        })
-    }, nil
+func ComparisonView(original, replacement string) (func(), error) {
+	// Prepare the snapshot before mounting the view.
+	comparison, err := textdiff.Compare(original, replacement, textdiff.Words)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		textdiff.View(comparison, textdiff.Options{
+			Description: "Text comparison",
+			FontSize:    16,
+		}).Key("comparison")
+	}, nil
 }
 ```
 
@@ -47,8 +45,8 @@ grapheme clusters for every unit, so combining accents, flags, skin tones and
 joined emoji remain whole. Canonically equivalent Unicode sequences still
 compare as different: inputs are never normalized.
 
-`Comparison` is an immutable snapshot. Retain it when the inputs have not changed;
-views may share it while keeping independent keys and scroll owners. Its zero
+`Comparison` is an immutable snapshot. Retain it when the inputs have not changed.
+Views may share it while keeping independent selections and scroll owners. Its zero
 value represents two empty strings. `Segments` returns a detached copy containing
 ordered `Unchanged`, `Deleted` and `Inserted` runs. All offsets are half-open rune
 ranges into the original and replacement strings, matching native text selection
@@ -72,11 +70,15 @@ or that comparison failed. Small local changes in long inputs can still receive
 fine detail. Other comparisons use `go-diff` v1.4.0 without a clock-dependent
 timeout. No semantic cleanup runs against the encoded Unicode token IDs.
 
-Prepare large comparisons off the UI thread, then publish to their original
-document/window owner. The view only renders a prepared snapshot; it does not
-start jobs, animate a simulated stream or rebuild a diff each frame. Native text
-layout caches wrapping, but the full supplied flow is laid out: this is not a
-virtualized file viewer. Use a caller-owned native Scroll to bound its viewport.
+The example returns a view for one prepared snapshot. For changing inputs,
+create `current := ui.NewSignal(comparison)`, pass `current` as
+`Options.ComparisonReader` and call `current.Set(next)` when a new comparison
+is ready. For large comparisons, capture
+`c := ui.Current()` before starting a worker. Compute off the UI thread and
+use `c.Post` to publish only if the document and request are still current.
+The view starts no jobs and performs no comparison during rendering.
+Native text layout caches wrapping and lays out the entire flow. Use a
+caller-owned `ui.ScrollView` to bound its viewport.
 
 ## Rendering and copy
 
@@ -91,8 +93,9 @@ decorations; pure ASCII whitespace/line-break changes render visible symbols
 retaining a trailing LF for line wrapping) inside their highlighted spans.
 These visual treatments do not alter exact-source exports or source ranges.
 `OriginalOnly` and `ReplacementOnly` render the corresponding undecorated text.
-The same key retains native selection while width and appearance change; changing
-the displayed text or snapshot may reset selection. The component adds no toolbar,
+Bind `DisplayReader` to a signal to switch modes in place. The mounted view
+retains native selection while width and appearance change. Changing the
+displayed text or snapshot may reset selection. The component adds no toolbar,
 frame, placeholder, request state or scroll owner.
 
 Selection and its native copy action follow the displayed flow. In `Combined`,
@@ -102,9 +105,13 @@ source export, provide existing `button.CopyButton` controls with `Original()` a
 actions with their actual target. A nil snapshot and two empty sources render an
 empty flow; callers may supply a localized empty state alongside it.
 
-`View` returns the current-build native text Element. Do not store it between
-builds. Font size defaults to 14 DIP and line height to 1.7; width belongs to the
-caller. The component uses native text, selection and accessibility roles. The Web SDK draws to a canvas. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
+`View` returns the root `ui.Element`, valid until unmount. The optional
+`.Key("comparison")` names it for automation. Font size defaults to the
+theme's body size (normally 14 DIP) and line height to 1.7. Use
+`FontSizeReader` and `LineHeightReader` to change them in place. Each reader
+overrides its corresponding fixed value. The caller controls the available
+width. The component uses native text, selection and accessibility roles.
+The Web SDK draws to a canvas. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
 
 ## Gallery forms
 

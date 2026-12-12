@@ -5,7 +5,7 @@ progress. It accepts document-order `Item` values with unique IDs, visible label
 levels and measured content positions. Parsing, URL routing, persistence and the
 actual article scroll belong to the host. Keep one `State` per mounted directory.
 
-Pass the article's actual `ScrollState.Y`, `MaxY`, viewport height and top offset
+Pass the article's actual `ScrollState.Y()`, `MaxY()`, viewport height and top offset
 as `Reading`. Use that same offset when handling `Options.OnNavigate`. `Progress`
 returns the active section and its fraction; before the first heading it returns
 -1, and near the bottom the reading line descends through the viewport so the
@@ -14,23 +14,21 @@ Native buttons provide Tab and Enter; arrows and Home/End move directory focus.
 
 `TableOfContents-01` consumes the existing public Markdown reader with a real
 long article. Enable `MarkdownReaderOptions.TrackHeadings`, then project
-`reader.Headings(c)` to `Item`. `reader.ScrollToHeading(c, id, offset)` uses the
+`reader.Headings()` to `Item`. `reader.ScrollToHeading(id, offset)` uses the
 reader's own native smooth scroll, which manual scrolling interrupts.
 
 The Markdown bridge inserts zero-height markers before the default native
-heading renderer through `Options.Block`, returning false so the original
+heading renderer through the native block hook so the original
 renderer, parser caches, source and continuous selection remain in place.
 Heading identities combine a source revision digest and source byte offsets.
 Never reuse positions after source replacement. Labels come from parser inline
 text, including Unicode, repeated headings and formatting; fenced code contributes
 no headings. Existing block hooks still run.
 
-The enhanced SDK's frame-scoped `ui.AfterLayout` publishes committed geometry
-and requests a further view only when dimensions or heading positions change.
-This covers reflow and asynchronous image size changes. The official SDK branch
-compiles and measures the previous committed layout on subsequent views; it
-has no post-layout notification and cannot promise immediate asynchronous layout
-refresh. Neither branch virtualizes Markdown blocks.
+The reader publishes measured headings after layout. `Headings()` returns a
+detached snapshot and subscribes reactive callers to changes. It can be empty
+before the first measurement or during source replacement. The reader lays out
+the full article.
 
 Native manual scroll input cancels navigation; repeated clicks restart the same
 measured jump. `NavigationHeading` keeps a clicked short section current after
@@ -47,45 +45,57 @@ Rows wrap naturally and the measured lane follows their actual heights.
 `Options.ReduceMotion` and the native reduced-motion preference disable marker
 easing. The full lane's sampled geometry and native path are cached by measured
 rows and levels. The read stroke and marker use those same points; source text is
-never parsed by the directory. The optional layout callback is event driven,
-without a persistent timer or polling worker.
+never parsed by the directory. The directory tracks viewport changes without
+a polling worker.
 
 ## Host composition
 
-When upgrading, rename `Options.ReducedMotion` to `Options.ReduceMotion` in
-field references and keyed literals.
+Import `slices`, `github.com/egoist/mygo/ui`,
+`github.com/mira-lake/mila-ui/ui/markdown` and
+`github.com/mira-lake/mila-ui/ui/tableofcontents`. Retain a `markdown.State`
+named `reader` and a `tableofcontents.State` named `directory` per document
+and window. Mount both in a column or put them in separate columns for a
+side-by-side article. Pass the article as a string or a string signal.
 
 ```go
-// Retain reader (markdown.State) and directory
-// (tableofcontents.State) independently for each document/window.
-markdown.MarkdownReader(c.Key("article"), &reader, source,
-    markdown.MarkdownReaderOptions{Height: 460, TrackHeadings: true})
-headings := reader.Headings(c)
-items := make([]tableofcontents.Item, 0, len(headings))
-for _, h := range headings {
-    if h.Level < 2 { continue } // The article title already identifies the page.
-    items = append(items, tableofcontents.Item{
-        ID: h.ID, Label: h.Label, Level: h.Level - 1, Position: h.Position,
-    })
-}
-tableofcontents.Navigation(c.Key("contents"), &directory, items,
-    tableofcontents.Reading{
-        Y: reader.Scroll.Y, Max: reader.Scroll.MaxY, Height: 460, Offset: 20,
-        ActiveID: reader.NavigationHeading(),
-    }, tableofcontents.Options{
-        Label: "On this page", Height: 320,
-        OnNavigate: func(id string) { reader.ScrollToHeading(c, id, 20) },
-    })
+const height, offset = 460, 20
+markdown.MarkdownReader(&reader, source,
+	markdown.MarkdownReaderOptions{Height: height, TrackHeadings: true})
+
+items := ui.NewMemoFunc(func() []tableofcontents.Item {
+	headings := reader.Headings()
+	items := make([]tableofcontents.Item, 0, len(headings))
+	for _, h := range headings {
+		if h.Level < 2 {
+			continue // The article title already identifies the page.
+		}
+		items = append(items, tableofcontents.Item{
+			ID: h.ID, Label: h.Label, Level: h.Level - 1, Position: h.Position,
+		})
+	}
+	return items
+}, slices.Equal)
+scroll := reader.Scroll()
+reading := ui.NewMemo(func() tableofcontents.Reading {
+	return tableofcontents.Reading{
+		Y: scroll.Y(), Max: scroll.MaxY(), Height: height, Offset: offset,
+		ActiveID: reader.NavigationHeading(),
+	}
+})
+tableofcontents.Navigation(&directory, nil, tableofcontents.Reading{}, tableofcontents.Options{
+	Label: "On this page", Height: 320,
+	ItemsReader: items, ReadingReader: reading,
+	OnNavigate: func(id string) { reader.ScrollToHeading(id, offset) },
+})
 ```
 
-Import `github.com/mira-lake/mila-ui/ui/markdown` and
-`github.com/mira-lake/mila-ui/ui/tableofcontents`. Arrange the two calls in
-separate native columns for a side-by-side article. Caller-owned headings from
-other content engines can use the directory directly without Markdown.
+`ItemsReader` and `ReadingReader` override the static arguments. Keeping them
+separate lets scrolling update progress without rebuilding the heading list.
+Caller-owned headings from other content engines can use the directory directly.
 
 Current text uses the strongest native text role and weight; read text is quieter,
 and the accent remains on the shared lane and marker. Hover fill and native
-keyboard focus are distinct from reading state. The official SDK measures committed geometry in the first paint callback after each build. The enhanced SDK measures in `AfterLayout`. On either SDK, viewport size changes
+keyboard focus are distinct from reading state. Viewport size changes
 reveal the current item again, with a small inset at the directory edges.
 
 [Implementation](../../ui/tableofcontents)

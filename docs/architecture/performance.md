@@ -12,7 +12,7 @@ The [navigation benchmarks](../../internal/gallery/project_navigation_performanc
 
 ## Animation pacing
 
-An active animation can request another frame. Static or hidden content releases that request. During custom painting, pass the resolved `motion.FramePace` to `motion.RequestFrame(p, pace)` so frames honor the window's `motion.Policy`. During view builds, use `motion.RequestContextFrame(c)` for continuous animation sampling (without altering window frame pacing policy) and `motion.RequestLayoutFrame(c)` when requesting a single frame for layout or geometry convergence. The [enhanced SDK](sdk-enhancements.md#unknown-refresh-repaint-pacing) also handles continuous animation when the display refresh rate is unavailable.
+Resolve `motion.PaceOf` once when the drawing mounts. In a paint callback, use the reader's current value with `motion.RequestFrame` while an animation needs another sample. Respect reduced motion, visibility and the window's activity. For timed updates that must stop as soon as the drawing disappears, store the cancellation function returned by `ui.Context.After` and call it on hide and cleanup. See [animation pacing](sdk-enhancements.md#unknown-refresh-repaint-pacing).
 
 ## Reproduce a benchmark
 

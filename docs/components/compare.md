@@ -5,28 +5,28 @@ either layout. Use `compare.Compare` for interactive before/after comparison
 with drag, flick-to-edge inertia and keyboard stepping, and use `compare.Wipe`
 for programmatic button-driven curtain sweeps between two live viewports.
 
-Example imports for this page:
+Initialize the divider with `ui.NewSignal(0.5)`. Pass the signal and two
+viewport builders to the comparison when mounting the view.
 
 ```go
 import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/compare"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
 
 ```go
-// Caller retains Position in [0, 1]; 0 reveals only after and 1 reveals only before.
-c.Key("scene-compare")
-compare.Compare(c, &model.Position, compare.Options{
-	Label:       "Scene comparison",
-	BeforeLabel: "Wireframe",
-	AfterLabel:  "Rendered",
-	Radius:      theme.TokensOf(c).Radius.Panel,
-}, func() {
-	wireframeView(c)
-}, func() {
-	renderedView(c)
-}).Height(300)
+func sceneComparison(position *ui.Signal[float64], wireframeView, renderedView func()) {
+	tok := theme.TokensOf()
+	compare.Compare(position, compare.Options{
+		Label:       "Scene comparison",
+		BeforeLabel: "Wireframe",
+		AfterLabel:  "Rendered",
+		RadiusFunc:  func() float32 { return tok.Get().Radius.Panel },
+	}, wireframeView, renderedView).Style(s.Height(300))
+}
 ```
 
 For two live interactive viewports (such as a structured card view and a console
@@ -35,31 +35,28 @@ takes pointer drags while controls in both exposed regions stay clickable and
 scrollable:
 
 ```go
-c.Key("workspace-compare")
-compare.Compare(c, &model.Split, compare.Options{
-	Label:       "Workspace comparison",
-	Interaction: compare.HandleOnly,
-	Edge:        compare.EdgePeek,
-	Radius:      theme.TokensOf(c).Radius.Panel,
-}, func() {
-	structuredView(c)
-}, func() {
-	consoleView(c)
-}).Height(320)
+func workspaceComparison(split *ui.Signal[float64], structuredView, consoleView func()) {
+	tok := theme.TokensOf()
+	compare.Compare(split, compare.Options{
+		Label:       "Workspace comparison",
+		Interaction: compare.HandleOnly,
+		Edge:        compare.EdgePeek,
+		RadiusFunc:  func() float32 { return tok.Get().Radius.Panel },
+	}, structuredView, consoleView).Style(s.Height(320))
+}
 ```
 
 For one-click programmatic switching with no resting handle or edge chrome, use
-`compare.Wipe`:
+`compare.Wipe`. Initialize `activePane` with `ui.NewSignal(compare.Before)`
+and call `activePane.Set(compare.After)` in the button handler.
 
 ```go
-c.Key("workspace-wipe")
-compare.Wipe(c, model.ActivePane, compare.WipeOptions{
-	Radius: theme.TokensOf(c).Radius.Panel,
-}, func() {
-	structuredView(c)
-}, func() {
-	consoleView(c)
-}).Height(320)
+func workspaceWipe(activePane *ui.Signal[compare.Pane], structuredView, consoleView func()) {
+	tok := theme.TokensOf()
+	compare.Wipe(activePane, compare.WipeOptions{
+		RadiusFunc: func() float32 { return tok.Get().Radius.Panel },
+	}, structuredView, consoleView).Style(s.Height(320))
+}
 ```
 
 ## Forms
@@ -72,55 +69,43 @@ compare.Wipe(c, model.ActivePane, compare.WipeOptions{
 
 ## Interaction and state contract
 
-- **Caller-owned position (`Compare`)**: `position` is a caller-owned `*float64`
-  in `[0, 1]` (`0` shows only `after`, `1` shows only `before`). Out-of-range
-  values clamp to `0` or `1`, and `NaN` renders as `0.5`, without mutating
-  `*position` until the user edits it. A `nil` pointer falls back to local state
-  initialized at `0.5` and still fires `OnChange` and `OnCommit` on user edits.
-- **External writes, pointer rebinds, and disabled/hidden cuts**:
-  - **Pointer rebind**: switching `position` to a different `*float64` pointer
-    (or switching between `nil` and non-`nil`) clears uncommitted drag state,
-    rotates control identity to release native pointer capture, and jumps
-    immediately to the new source without gliding, leaving the previous
-    pointer's last written preview value untouched.
-  - **External host write**: modifying `*position` externally between builds
-    supersedes any active drag (rotating control identity and clearing
-    uncommitted state) and glides smoothly to the new value (or jumps under
-    `ReduceMotion`, disabled, or hidden state).
-  - **Disabled or hidden cut**: `Options.Disabled`, disabled ancestors, hidden
-    routes, or hidden windows terminate active drags, settle immediately, and
-    restore `*position` to the drag origin only if an uncommitted drag preview
-    is still active and has not been externally overwritten by the host.
-- **Write and callback timing (`OnChange` / `OnCommit`)**:
-  - **Pointer and gesture path**: drag updates, slow-drag release, flick
-    release, `SurfaceDrag` click-glides, handle double-click resets to `0.5`,
-    and `PressCanceled` reverts all commit via tree-end `OnChange` so a late
-    ancestor `Disabled(true)` vetoes them. During a drag past the 2.5 DIP
-    threshold, `*position` writes and `OnChange` fires only when the clamped
-    value changes. Releasing a slow drag fires `OnCommit` once if the value
-    moved from the drag origin (without another `OnChange`). On a flick
-    release, `*position` writes the target edge (`0` or `1`) and fires
-    `OnChange` only if the target differs from `*position`, while `OnCommit`
-    fires if the target differs from the drag origin—so either callback can
-    fire without the other (while the visual divider glides with inertia). On a
-    click-glide or double-click reset to `0.5`, `*position` writes the target
-    and fires `OnChange` then `OnCommit` when the value changes. On
-    `PressCanceled`, `*position` reverts to the drag origin and fires
-    `OnChange` (never `OnCommit`) only when reverting actually changes
-    `*position`.
-  - **Keyboard shortcut path**: arrow keys, `Shift` + arrow,
-    `PageUp`/`PageDown`, `Home`, and `End` write `*position` directly inside
-    the shortcut callback and fire `OnChange` followed by `OnCommit` (before
-    the visual glide settles) whenever the value changes.
-- **Dual-viewport layout and `nil` safety**: Both `before` and `after` callbacks
-  may be `nil`. Non-nil callbacks run on every frame inside absolutely
-  positioned full-size layers so child scroll offsets and local state survive
-  across drags and wipes; callbacks must not start side effects while building.
-  Because both layers are absolutely positioned, callers must give the returned
-  root element an explicit height (`Height`, `Size`, `Fill`, or `Grow`) or it
-  will collapse to zero height. At `0` or `1`, the occluded pane is marked
-  invisible (zero painting, pointer, focus or assistive exposure) while the
-  active pane renders unclipped.
+- **Caller-owned position (`Compare`)**. Pass a `*ui.Signal[float64]` in
+  `[0, 1]`. At `0` only `after` is visible and at `1` only `before` is visible.
+  Out-of-range values clamp to the nearest edge and `NaN` renders as `0.5`.
+  The signal retains the original value until edited. A nil signal uses local
+  state initialized at `0.5` and still supports `OnChange` and `OnCommit`.
+- **External writes, rebinding and interrupted drags**.
+  - **Rebinding**. Use `Options.PositionFunc` to select a signal reactively.
+    Switching signals, including switching to or from nil, cancels a drag and
+    jumps to the new position. An uncommitted preview on the old signal rolls
+    back to the drag origin unless the host has overwritten it.
+  - **External writes**. Calling `position.Set` with a new value supersedes an
+    active drag and glides to that value. Reduced motion, disabled controls
+    and hidden views settle immediately.
+  - **Disabled or hidden views**. `Options.Disabled`, disabled ancestors,
+    hidden routes and hidden windows terminate active drags. Only a pending
+    preview still owned by the drag can revert to the origin.
+- **Write and callback timing (`OnChange` / `OnCommit`)**. The control checks
+  the current binding and disabled state before applying pointer edits. It
+  writes the signal before invoking callbacks.
+  - **Pointer and gesture input**. Past the 2.5 DIP drag threshold, each
+    change in clamped position fires `OnChange`. A slow release commits once
+    if the divider moved from the origin. A flick targets an edge. It fires
+    `OnChange` if the target differs from the preview and `OnCommit` if the
+    target differs from the origin. Either callback can fire alone. A surface
+    click or a double-click reset to `0.5` fires both in that order when the
+    value changes. Pointer cancellation that reverts a changed preview fires
+    `OnChange` without `OnCommit`.
+  - **Keyboard input**. Arrow keys, Shift + arrow, PageUp, PageDown, Home and
+    End write the signal and fire `OnChange` followed by `OnCommit` when the
+    value changes, before the visual glide settles.
+- **Dual-viewport layout and nil safety**. Both viewport builders may be nil.
+  Each supplied builder runs once in an absolutely positioned full-size layer.
+  Bind live content to signals so scroll offsets and local state survive drags
+  and wipes. Give the root a height with `s.Height`, `s.Size`, `s.Height(s.Fill)`
+  or `s.Grow` in a bounded column. At either endpoint the occluded pane retains
+  its layout but stops painting, taking input or exposing accessible content.
+  The active pane renders unclipped.
 - **Drag modes**: `compare.SurfaceDrag` (default) lets pointer presses anywhere
   on the frame drag or click-glide the divider while disabling child pointer and
   keyboard input. `compare.HandleOnly` confines pointer hit-testing to the
@@ -146,12 +131,10 @@ compare.Wipe(c, model.ActivePane, compare.WipeOptions{
   dual-contrast hairline across stationary viewports using a zero-bounce spring
   whose period is `WipeOptions.Duration` (defaulting to `theme.DurationRelease`
   when `<= 0`), reversing smoothly from its current position if toggled
-  mid-flight. The hairline is painted in `DrawOver` with no input-blocking
-  overlay, so each viewport's exposed clipped region stays interactive during
-  the sweep while the resting inactive pane is marked invisible.
+  mid-flight. A passive overlay paints the hairline. Both exposed regions
+  stay interactive during the sweep. At rest the inactive pane is invisible.
 - **Disabled and reduced motion**: `Options.Disabled`, disabled ancestors,
-  hidden routes, and hidden windows apply the cut behavior above, while
-  `PressCanceled` reverts uncommitted drags as described above. Both `Compare`
-  and `Wipe` converge `ReduceMotion` with the window's system preference.
+  hidden routes, and hidden windows interrupt drags as described above. Both
+  `Compare` and `Wipe` honor `ReduceMotion` and the system preference.
 
 [Implementation](../../ui/compare)

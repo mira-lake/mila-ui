@@ -13,25 +13,29 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/badge"
-    "github.com/mira-lake/mila-ui/ui/icons"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/icons"
 )
 ```
 
 ## Corner counts, overflow caps and standalone pills
 
 ```go
-badge.BadgeBox(c, badge.Options{
-    Count: state.Unread,
-    Max:   99, // defaults to 99 ("99+"); use badge.BadgeNoMax (< 0) for uncapped
-    Tone:  badge.BadgeBrand,
+badge.BadgeBox(func() badge.Options {
+	return badge.Options{Count: state.Unread.Get(), Max: 99, Tone: badge.BadgeBrand}
 }, func() {
-    ui.Icon(c, icons.Mail()).Size(20, 20)
+	ui.Icon(icons.Mail()).Style(s.Size(20))
 })
 
-badge.Badge(c, badge.Options{Text: "NEW", Tone: badge.BadgeAccent})
+badge.Badge(badge.Options{Text: "NEW", Tone: badge.BadgeAccent})
 ```
+
+Keep `state.Unread` as a `*ui.Signal[int]`. The options function reads it
+whenever the count changes. A zero `Max` defaults to 99 ("99+"). Use
+`badge.BadgeNoMax` for uncapped counts.
 
 Single-character counts (`"4"`, `"8"`) form a true circle (`18×18` DIP at
 `BadgeMedium`, `15×15` DIP at `BadgeSmall`), expanding into a capsule for
@@ -50,21 +54,23 @@ the ring.
 ## Dot notifications, visibility and zero handling
 
 ```go
-c.Key("unread-mail")
-badge.BadgeBox(c, badge.Options{
-    Count:     state.Unread,
-    ShowZero:  state.ShowZero,
-    Invisible: !state.ShowUnread,
-    Tone:      badge.BadgeAccent,
+badge.BadgeBox(func() badge.Options {
+	return badge.Options{
+		Count:     state.Unread.Get(),
+		ShowZero:  state.ShowZero.Get(),
+		Invisible: !state.ShowUnread.Get(),
+		Tone:      badge.BadgeAccent,
+	}
 }, func() {
-    ui.Icon(c, icons.Mail()).Size(20, 20)
+	ui.Icon(icons.Mail()).Style(s.Size(20))
 })
 
-badge.BadgeBox(c, badge.Options{Dot: true, Tone: badge.BadgeDanger}, func() {
-    ui.Icon(c, icons.Bell()).Size(20, 20).Label("Notifications")
+badge.BadgeBox(badge.Options{Dot: true, Tone: badge.BadgeDanger}, func() {
+	ui.Icon(icons.Bell()).Style(s.Size(20)).Label("Notifications")
 })
 ```
 
+Use boolean signals for `ShowZero` and `ShowUnread`.
 Because `BadgeBox` places its indicator as an `Absolute` overlay on the target
 corner, toggling `Invisible` (or stepping `Count` down to `0` when `ShowZero` is
 false) animates scale smoothly around the corner anchor and omits the overlay
@@ -77,7 +83,7 @@ unchanged.
 `BadgeSuccess`, `BadgeWarning` or `BadgeNeutral`. Setting `Subtle: true`
 switches pill badges from solid `Fill`/`OnFill` styling to quiet
 `Surface`/`Text`/`Border` tokens from the resolved tone. Setting a non-zero
-`Color` (`ui.Hex("#93c5fd")`, `ui.Hex("#68b86c")`, `ui.Hex("#dc3545")`)
+`Color` (`s.Hex("#93c5fd")`, `s.Hex("#68b86c")`, `s.Hex("#dc3545")`)
 overrides `Tone` and automatically picks black (`#000000`) or white (`#ffffff`)
 ink for the solid fill by contrast ratio.
 
@@ -90,21 +96,21 @@ and `BadgeTopEnd` for count, text, and icon badges.
 ## CLI, server and collaborator presence
 
 ```go
-badge.PresenceAvatar(c, badge.PresenceAvatarOptions{
-    Name:     "claude-code CLI",
-    Icon:     icons.Terminal(),
-    Shape:    badge.AvatarTile,
-    Presence: badge.PresenceOnline, // Online, Offline, Busy, Degraded, Error
+badge.PresenceAvatar(badge.PresenceAvatarOptions{
+	Name:     "Build CLI",
+	Icon:     icons.Terminal(),
+	Shape:    badge.AvatarTile,
+	Presence: badge.PresenceOnline, // Online, Offline, Busy, Degraded, Error
 })
 
-badge.PresenceAvatar(c, badge.PresenceAvatarOptions{
-    Name:     "Aniseed Alpha",
-    Shape:    badge.AvatarCircle,
-    Presence: badge.PresenceOnline,
+badge.PresenceAvatar(badge.PresenceAvatarOptions{
+	Name:     "Design team",
+	Shape:    badge.AvatarCircle,
+	Presence: badge.PresenceOnline,
 })
 
-badge.StatusBadge(c, "Regional Gateway", badge.Options{
-    Presence: badge.PresenceOnline,
+badge.StatusBadge("Regional Gateway", badge.Options{
+	Presence: badge.PresenceOnline,
 })
 ```
 

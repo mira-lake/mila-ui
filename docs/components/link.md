@@ -8,41 +8,46 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/link"
-    "github.com/mira-lake/mila-ui/ui/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/link"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
 
 ```go
-c.Key("project")
-link.Link(c, "Project repository", "https://github.com/mira-lake/mila-ui",
-    link.Options{Underline: true})
+link.Link("Project repository", "https://github.com/mira-lake/mila-ui",
+	link.Options{Underline: true})
 ```
 
 The link keeps its content width, within its parent width, and uses the current
-window's emphasis color (the brighter focus accent in dark appearances), native
-focus ring and disabled semantics. `Underline` keeps its underline visible. Otherwise pinned MyGo still underlines on hover;
-this option does not suppress the native hover affordance. Pass a meaningful,
+theme’s `Action.InlineText` and `Action.InlineHover` colors, native focus ring
+and disabled semantics. `Underline` keeps the underline visible. By default,
+MyGo underlines the link on hover. Pass a meaningful,
 nonempty label. An empty URL is disabled, as is `Disabled: true`.
 
 Click and Enter activate the original target once. Tab reaches enabled links;
 Space retains native scrolling rather than activating. Native accessibility
 sees a link, not a button. A relative path inside `ui.Router` follows that
 router's native Push behavior; other targets use the host URL opener. Rendering,
-focus and hovering never navigate. Changes to the host-provided URL take effect
-on the next build. Returned elements are valid only for that build.
+focus and hovering never navigate. The URL is fixed at mount. For a changing
+destination, use a string signal as `target` and mount the link inside
+`ui.DynamicOn(target.Get, func(url string) { ... })`. Pass `url` to `link.Link`.
+The returned element remains valid until unmount. Pass a signal for a changing label and use `DisabledFunc` for live
+availability without replacing the link.
 
 ## Within a paragraph
 
 ```go
-ui.RichText(c).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7).Children(func() {
-    ui.Text(c, "Read ")
-    c.Key("guide")
-    link.Link(c, "the project guide", guideURL, link.Options{Underline: true})
-    ui.Text(c, " before choosing a component.")
-})
+ui.RichText(func() {
+	ui.Text("Read ")
+	link.Link("the project guide", guideURL, link.Options{Underline: true})
+	ui.Text(" before choosing a component.")
+}).Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+	return s.Of(s.FontSize(tok.Typography.Body), s.LineHeight(theme.LineHeightReading))
+}))
 ```
 
 Undecorated links remain native inline text, inherit paragraph typography and
@@ -53,8 +58,8 @@ into a row of separate controls just to simulate an inline link.
 ## Icons and external resources
 
 ```go
-link.Link(c, "Project repository", projectURL, link.Options{
-    Icon: icons.BookOpen(), External: true, Underline: true,
+link.Link("Project repository", projectURL, link.Options{
+	Icon: icons.BookOpen(), External: true, Underline: true,
 })
 ```
 

@@ -22,7 +22,7 @@ Each compact pool focuses on at most two dimensions:
    `HasSecondary` is true. Single-pool subscriptions render a quiet uniform rim
    so every item in a rail shares the same outer diameter.
 3. **Anchored detail card (`Groups`)**: deeper cycles (such as monthly quotas)
-   and secondary provider buckets (such as an Opus/Codex bucket) live in the
+   and secondary buckets (such as a separate build quota) live in the
    anchored `DetailCard`. Above the 6-DIP compact capacity bar, the window shows
    `Label` followed by any `Detail` and `Meta` notes, and a right-aligned tabular
    reading preceded by an optional `ValueLabel`. The bar can show an elapsed-time
@@ -40,14 +40,14 @@ Each compact pool focuses on at most two dimensions:
    - Set `OnDisplayModeChange` on `DetailCardOptions` or `RailOptions` to show the
      header toggle between `Used` and `Left`. The refresh action is optional.
      Store the mode received by the callback in host state and pass it back
-     through `DisplayMode`.
+     through `DisplayModeFunc`. Use `DisplayMode` for a fixed setting.
 
 ## Two visual variants
 
 - **`VariantSubmergedLogo`** (default, `QuotaPool-02`): keeps an unbroken
   360-degree outer ring and centers the vector provider mark, splitting the
   mark into wet and dry tones along the live liquid wave contour. Optional
-  2-character badges (such as `Op` or `GP`) sit in the lower-right corner to
+  2-character badges (such as `EU` or `US`) sit in the lower-right corner to
   distinguish split buckets or multiple accounts from the same provider.
 - **`VariantCornerBadge`** (`QuotaPool-01`): carves an explicit arc gap out of
   the upper-right outer ring for the provider badge so the secondary arc stays
@@ -57,18 +57,18 @@ Each compact pool focuses on at most two dimensions:
 
 ## Semantic health palette
 
-Healthy reserves use an exception-based quiet neutral smoked-glass tone matching
-the host theme (warm stone-silver on dark/black, soft slate on light) so dense
-sidebars stay calm without optical glare. Chromatic color wakes up only on
-scarcity: `DefaultWarnAt` (`25%`, warm amber) and `DefaultDangerAt` (`10%`,
-calibrated coral red), evaluated independently for the primary basin, secondary
-ring, and each detail window. Leaving `WarnAt` or `DangerAt` at `0` (or
-non-positive) adopts those defaults; positive values in `(0, 100]` override
-them (values `<= 0`, `> 100`, or non-finite fall back to those defaults, and
-`DangerAt > WarnAt` clamps `DangerAt` to `WarnAt`). Known `0%` (depleted) retains an alert meniscus and rim, whereas
-`PrimaryUnknown: true` or non-finite values (`NaN`, `±Inf`) draw a dashed
-neutral outline so unavailable telemetry is never confused with zero. Supply a
-non-zero `Color` or `SecondaryColor` to override the healthy fill tint.
+Healthy reserves use a neutral tint that follows the host theme (warm silver
+on dark or black, soft slate on light). Supply a non-transparent `Color` or
+`SecondaryColor` to override the healthy tint. The basin, ring and each detail
+window evaluate their remaining percentages independently. At or below
+`DefaultWarnAt` (25%) they turn amber, and at or below `DefaultDangerAt`
+(10%) they turn coral red.
+
+Set `WarnAt` and `DangerAt` in `(0, 100]` to override the defaults. A window
+inherits each nonpositive or nonfinite threshold from its pool. Invalid
+pool thresholds and values above 100 use the defaults. `DangerAt` is capped
+at `WarnAt`. Known `0%` retains an alert meniscus and rim. An unknown reading
+(`PrimaryUnknown: true` or a nonfinite value) draws a dashed neutral outline.
 
 ## Consumer example
 
@@ -77,72 +77,89 @@ package example
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 )
 
 type QuotaBarModel struct {
-	Rail         quotapool.RailState
-	Variant      quotapool.Variant
-	HidePercent  bool
-	OpenOnHover  bool
-	DisplayMode  quotapool.DisplayMode
-	RefreshingID string
-	FetchQuota   func(poolID string, done func())
+	Rail        quotapool.RailState
+	Pool        *ui.Signal[quotapool.Pool]
+	Variant     *ui.Signal[quotapool.Variant]
+	HidePercent *ui.Signal[bool]
+	OpenOnHover *ui.Signal[bool]
+	DisplayMode *ui.Signal[quotapool.DisplayMode]
+	FetchQuota  func(poolID string, done func())
 }
 
-func RenderQuotaRail(c *ui.Context, m *QuotaBarModel) {
+func NewQuotaBarModel() *QuotaBarModel {
 	elapsedShort := 42.0
 	elapsedWeek := 64.0
-	pools := []quotapool.Pool{
-		{
-			ID:           "codex",
-			Label:        "Codex",
-			Account:      "Plus",
-			Icon:         brands.OpenAI(),
-			Primary:      8,
-			HasSecondary: true,
-			Secondary:    39,
-			Refreshing:   m.RefreshingID == "codex",
-			Groups: []quotapool.Group{
-				{
-					ID: "codex-windows",
-					Windows: []quotapool.Window{
-						{ID: "5h", Label: "5-hour window", Remaining: 8, Elapsed: &elapsedShort, Meta: "Resets in 48m"},
-						{ID: "7d", Label: "Weekly quota", Remaining: 39, Elapsed: &elapsedWeek, Meta: "Resets in 5d"},
-					},
+	pool := quotapool.Pool{
+		ID:           "build",
+		Label:        "Cloud builds",
+		Account:      "Plus",
+		Icon:         icons.Cloud(),
+		Primary:      8,
+		HasSecondary: true,
+		Secondary:    39,
+		Groups: []quotapool.Group{
+			{
+				ID: "build-windows",
+				Windows: []quotapool.Window{
+					{ID: "5h", Label: "5-hour window", Remaining: 8, Elapsed: &elapsedShort, Meta: "Resets in 48m"},
+					{ID: "7d", Label: "Weekly quota", Remaining: 39, Elapsed: &elapsedWeek, Meta: "Resets in 5d"},
 				},
 			},
 		},
 	}
+	return &QuotaBarModel{
+		Pool:        ui.NewSignalFunc(pool, nil),
+		Variant:     ui.NewSignal(quotapool.VariantSubmergedLogo),
+		HidePercent: ui.NewSignal(false),
+		OpenOnHover: ui.NewSignal(false),
+		DisplayMode: ui.NewSignal(quotapool.DisplayUsed),
+	}
+}
 
-	quotapool.Rail(c, &m.Rail, pools, quotapool.RailOptions{
-		Variant:     m.Variant,
-		HidePercent: m.HidePercent,
-		AlignBottom: true,
-		OpenOnHover: m.OpenOnHover,
-		DisplayMode: m.DisplayMode,
-		OnDisplayModeChange: func(next quotapool.DisplayMode) {
-			m.DisplayMode = next
-		},
-		OnRefresh: func(p quotapool.Pool) {
-			m.RefreshingID = p.ID
-			if m.FetchQuota != nil {
-				// Host runs telemetry fetch off the UI thread and invokes done
-				// on the UI thread (whether fetch succeeds or fails) so
-				// Refreshing clears and returns to zero idle frames.
-				m.FetchQuota(p.ID, func() {
-					if m.RefreshingID == p.ID {
-						m.RefreshingID = ""
-					}
-				})
-			} else {
-				m.RefreshingID = ""
-			}
-		},
-	})
+func RenderQuotaRail(m *QuotaBarModel) {
+	refreshingID := ui.NewSignal("")
+	pools := func() []quotapool.Pool {
+		pool := m.Pool.Get()
+		pool.Refreshing = refreshingID.Get() == pool.ID
+		return []quotapool.Pool{pool}
+	}
+	opts := quotapool.RailOptions{
+		VariantFunc:         m.Variant.Get,
+		HidePercentFunc:     m.HidePercent.Get,
+		AlignBottom:         true,
+		OpenOnHoverFunc:     m.OpenOnHover.Get,
+		DisplayModeFunc:     m.DisplayMode.Get,
+		OnDisplayModeChange: m.DisplayMode.Set,
+	}
+	if fetch := m.FetchQuota; fetch != nil {
+		var generation uint64
+		ui.OnCleanup(func() { generation++ })
+		opts.OnRefresh = func(p quotapool.Pool) {
+			generation++
+			request := generation
+			refreshingID.Set(p.ID)
+			fetch(p.ID, func() {
+				if request == generation {
+					refreshingID.Set("")
+				}
+			})
+		}
+	}
+	quotapool.Rail(&m.Rail, pools, opts)
 }
 ```
+
+Create the model with `NewQuotaBarModel()` and set its optional `FetchQuota`
+before mounting the rail. Run the fetch off the UI thread. On the UI thread,
+publish a fresh snapshot with `m.Pool.Set(next)` only if the response still
+belongs to the current request, and call `done` on both success and failure.
+The generation check prevents a late completion from clearing a newer
+refresh or writing to an unmounted rail.
 
 ## Ownership and lifecycle
 
@@ -150,27 +167,34 @@ func RenderQuotaRail(c *ui.Context, m *QuotaBarModel) {
   programmatic selection (`RailState.Open`) and native animations stay bound
   across reorders; empty or duplicate IDs degrade safely to distinct internal
   keys without colliding or panicking.
-- `Rail` calls `.Width(width).FillHeight().MinHeight(0).Shrink(0)` on its root
-  element. When placed inside a vertical flex `ui.Column` alongside upper or
-  lower siblings (such as navigation buttons), chain `.Grow(1).MinHeight(0)` on
-  the returned `Rail` element (or place it inside a fixed-height container) so
-  it occupies only remaining vertical space, scrolls on overflow, and lets
-  `AlignBottom` anchor without pushing siblings off screen.
-- Retain one `quotapool.RailState` per mounted rail/window and call
-  `state.Close()` when disposing the window or hidden host to reset open popover
-  state. Passing a `nil` `*quotapool.RailState` to `quotapool.Rail` falls back
-  to element-local state so quick previews still function without panicking.
-- Setting `IndicatorOptions.Disabled` (or `Pool.Disabled`) marks the indicator
-  disabled (including non-interactive roots), suppresses clicks and hover/level
-  animations, and renders disabled tokens.
-  state and clear transient hover/grace timers cleanly (calling `Close()` is
-  idempotent, and the state can be reused when shown again). `Rail` binds
-  `state` to the mounted element and automatically closes the popover when the
-  rail unmounts, switches state instances, becomes disabled (including disabled
-  ancestors or disabled open pools), hides, or scrolls the anchor out of view.
+- `Rail` accepts a slice, signal, memo, async value or function returning
+  the pool slice. Use a live source for telemetry. Non-nil option getters
+  override their static values. For custom footers, `RenderCardFooter` on a
+  rail and `RenderFooter` on a detail card receive a `ui.Reader[quotapool.Pool]`.
+  Bind labels to `pool.Get()` inside a function and use `pool.Peek()` in
+  handlers. The footer stays mounted across updates to the same pool ID
+  with the same builder. The reader returns a zero pool after unmount.
+- A vertical rail fills its parent's height at the configured width.
+  Import `s "github.com/egoist/mygo/style"` for layout attributes. In a
+  `ui.Column` with other controls, put the rail in a column styled
+  with `.Style(s.Height(0), s.Grow(1), s.MinHeight(0))` so it scrolls
+  within the remaining space. A horizontal rail fills the available width
+  and uses `Width` as its height. Bound the parent along the scroll axis.
+- Retain one `quotapool.RailState` per rail and window. A nil state uses
+  local selection and scrolling. `StateFunc` can select another state
+  reactively. Read `OpenID()` and `Pinned()` in bindings. Use `Dismiss()` to
+  hide the card without a callback or `Close()` to also stop transient
+  motion and timers. Call `Close()` when hiding or disposing of a host.
+  The viewport survives remounts. Keep the state at a stable address.
+- The rail closes the card when the rail unmounts, changes state owners,
+  becomes disabled, hides, or scrolls the anchor out of view. Disabling an
+  ancestor or the selected pool also dismisses it.
+- Setting `IndicatorOptions.Disabled` or `Pool.Disabled` disables the
+  indicator, suppresses clicks and hover/level animations, and renders
+  disabled tokens.
 - Click a pool to open its details. Once open, hover over or click another
-  pool to switch immediately. With `OpenOnHover`, a 160 ms pause can also
-  open the first card.
+  pool to switch immediately. With `OpenOnHover`, hovering can also
+  open the first card after a theme-dependent delay (160 ms by default).
 - The card stays open over the rail or card, and while the card holds keyboard
   focus. On hover-capable devices, leaving both gives the pointer 150 ms to
   cross the gap before a 110 ms fade-out. Click the selected pool again, use
@@ -178,14 +202,16 @@ func RenderQuotaRail(c *ui.Context, m *QuotaBarModel) {
   Keyboard activation moves focus into the card, where Tab reaches its
   actions. Escape returns focus to the current pool.
 - `RailState.Open` opens a card programmatically and keeps it open until
-  dismissal or an interactive switch. The `pinned` value in `OnOpenChange`
+  dismissal or an interactive switch. Use `SetOpen(id, false)` for an
+  unpinned preview with `OpenOnHover`. The `pinned` value in `OnOpenChange`
   identifies a selected card with a close button. Click-selected cards also
   participate in delayed pointer dismissal.
 - When `AlignBottom` is true, pools anchor flush to the lower edge of the rail
   and stack upward, starting scrolled to the bottom when overflowing and
   continuing to follow the bottom across resizes/insertions until the user
   scrolls up. Detail cards track the active pool's vertical position in the rail
-  and clamp to the available viewport bounds.
+  and clamp to the available viewport bounds. For a horizontal rail,
+  `AlignBottom` aligns pools to the logical end.
 - `RailOptions.OnRefresh` fires on the first interactive open, on a click
   switch, and on activation of the card's refresh button. After a hover switch,
   the new card has to stay open for 140 ms before the automatic request.

@@ -6,17 +6,22 @@ both duration and status. The component creates no clock or background worker.
 
 ## Basic readout
 
+Import the timer package and call `timer.Timer` inside a mounted view.
+
 ```go
 import (
-    "time"
-    "github.com/mira-lake/mila-ui/ui/timer"
+	"time"
+
+	"github.com/mira-lake/mila-ui/ui/timer"
 )
 ```
 
 ```go
-timer.Timer(c, timer.Options{
-    Label: "Task duration", Duration: 12800*time.Millisecond,
-    Format: timer.Decimal, Status: timer.Running,
+timer.Timer(timer.Options{
+	Label:    "Task duration",
+	Duration: 12800 * time.Millisecond,
+	Format:   timer.Decimal,
+	Status:   timer.Running,
 })
 ```
 
@@ -30,8 +35,8 @@ visible caption. A missing label uses the library's localized “Timer”.
 
 Digits use tabular features and a cached width reservation so ordinary ticks
 keep their width. Crossing into an additional digit/hour field may grow the
-readout. The component preserves the full duration rather than clipping it or
-wrapping it at 24 hours. Hosts must allow enough room for their duration range.
+readout. The component displays the full duration, including hours beyond 24.
+Hosts must allow enough room for their duration range.
 
 ## Formats and states
 
@@ -61,7 +66,7 @@ a meaningful completion once through their own notification flow.
 
 ## Actions and caller-owned clocks
 
-`Controls(c, options, ControlOptions{...})` composes the readout with native
+`timer.Controls(options, timer.ControlOptions{...})` composes the readout with native
 start/pause and reset icon buttons. `Running`/`Ending` offer pause; `Paused`
 offers resume; other known states offer start. Start can restart a finished
 clock. Missing callbacks disable their action; unknown readings disable
@@ -69,97 +74,131 @@ start/pause. Explicit action labels override the library's Chinese/English
 labels. `ReduceMotion` applies to button feedback and always respects the system
 preference. Digits do not animate or flash.
 
-Retain the model per instance/window, key sibling instances before construction,
-and pass whether their page is active to the scheduling helper. Schedule only while needed, use
-elapsed time/deadlines rather than incrementing a counter per frame, and keep
-completion effects in the host's action/lifecycle layer. The gallery has separate
-owners for directory cards, module examples and detail pages.
+Keep a model per clock and window. In a changing list, use `ui.For` with a
+stable clock ID. Bind `DurationFunc` and `StatusFunc` to signals so ticks update
+the mounted readout and the toggle keeps keyboard focus. The gallery has
+separate owners for directory cards, module examples and detail pages.
 
-`InView` uses the previous committed layout. The helper below asks for one
-settling frame when a clock becomes active, a window returns, or size/locale
-changes. It requests further ticks only while the controls intersect their
-native clipping viewport. The scroll host must also request one settling frame
-after changing scroll position or surrounding layout, so re-entry observes the
-new geometry; the gallery's existing document scroll tracking does this.
-Unmounted previews bootstrap through fresh native local state on remount.
-Elapsed time remains in the application model, so returning catches up immediately.
-A paused/finished clock and a hidden window request no continuing ticks. Task
-completion effects belong to application lifecycle handling, independent of
-whether the readout is visible.
+Mount the view while its page is active. `InView(ui.InViewOptions{})` tracks
+whether the last frame showed any part of the controls inside their clipping
+viewport. A watch cancels the next update when the controls leave view or the
+window becomes hidden or inactive. On return or remount, the readout catches
+up from its deadline. Pausing preserves the fractional time remaining.
+Reset, pause, completion and unmount cancel pending updates. Keep completion
+effects in the application lifecycle so they can run even when the readout
+is offscreen.
 
 This complete countdown consumer demonstrates start, pause, resume, reset and
-explicit completion. The time source is MyGo's frame time, which the native
-Tester can control.
+explicit completion. It uses the window clock, which `ui.Tester` controls.
+Each `After` callback targets the next change to the displayed second.
 
 ```go
 package example
 
 import (
-    "time"
+	"time"
 
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/timer"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
-// Countdown is retained by the application, once per instance/window.
+const total = 15 * time.Second
+
+// Keep one Countdown per clock and window. Its zero value is idle.
 type Countdown struct {
-    elapsed time.Duration
-    started time.Time
-    status timer.Status
+	deadline time.Time
+	paused   time.Duration
 }
 
-// View is mounted by the application while its page is active.
-func (m *Countdown) View(c *ui.Context) {
-    const total = 15*time.Second
-    now := c.Now()
-    elapsed := m.elapsed
-    if m.status == timer.Running {
-        elapsed += max(0, now.Sub(m.started))
-    }
-    o := timer.Options{
-        Label: "Time remaining", Caption: "Left", Countdown: true,
-        Duration: max(0, total-elapsed), Status: m.status, Variant: timer.Outline,
-    }
-    if elapsed >= total {
-        o.Status = timer.Finished
-    } else if m.status == timer.Running && o.Duration <= 5*time.Second {
-        o.Status = timer.Ending
-    }
-    controls := timer.Controls(c, o, timer.ControlOptions{
-        OnStart: func() {
-            if elapsed >= total {
-                m.elapsed = 0
-            }
-            m.started = now
-            m.status = timer.Running
-        },
-        OnPause: func() { m.elapsed = elapsed; m.status = timer.Paused },
-        OnReset: func() { m.elapsed = 0; m.status = timer.Idle },
-    })
-    interval := o.Duration%time.Second
-    if interval == 0 { interval = time.Second }
-    refreshTimer(c, controls, m.status == timer.Running && o.Status != timer.Finished, interval)
+func (m *Countdown) read(now time.Time) (time.Duration, timer.Status) {
+	if m.paused > 0 {
+		return m.paused, timer.Paused
+	}
+	if m.deadline.IsZero() {
+		return total, timer.Idle
+	}
+	left := m.deadline.Sub(now)
+	switch {
+	case left <= 0:
+		return 0, timer.Finished
+	case left <= 5*time.Second:
+		return left, timer.Ending
+	default:
+		return left, timer.Running
+	}
 }
 
-type timerViewport struct {
-    active bool
-    width, height float32
-    locale string
-}
+func (m *Countdown) View() {
+	c := ui.Current()
+	left, phase := m.read(c.Now())
+	remaining := ui.NewSignal(left)
+	status := ui.NewSignal(phase)
 
-func refreshTimer(c *ui.Context, controls ui.Element, active bool, interval time.Duration) {
-    w, h := c.Size()
-    viewport := timerViewport{active && !c.WindowHidden(), w, h, c.Locale()}
-    last := ui.Local(controls, "timer-viewport", func() timerViewport { return timerViewport{} })
-    if viewport.active && *last != viewport { c.After(0) }
-    *last = viewport
-    if viewport.active && controls.InView() { c.After(interval) }
+	var visible bool
+	var cancel func()
+	stop := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	}
+	ui.OnCleanup(stop)
+
+	var refresh func()
+	refresh = func() {
+		stop()
+		left, phase := m.read(c.Now())
+		remaining.Set(left)
+		status.Set(phase)
+		if visible && (phase == timer.Running || phase == timer.Ending) {
+			// Clock rounds up. Wake when the next whole second becomes visible.
+			delay := left % time.Second
+			if delay == 0 {
+				delay = time.Second
+			}
+			cancel = c.After(delay, refresh)
+		}
+	}
+
+	controls := timer.Controls(timer.Options{
+		Label:        "Time remaining",
+		Caption:      "Left",
+		Countdown:    true,
+		DurationFunc: remaining.Get,
+		StatusFunc:   status.Get,
+		Variant:      timer.Outline,
+	}, timer.ControlOptions{
+		OnStart: func() {
+			duration := total
+			if m.paused > 0 {
+				duration = m.paused
+			}
+			*m = Countdown{deadline: c.Now().Add(duration)}
+			refresh()
+		},
+		OnPause: func() {
+			if left := m.deadline.Sub(c.Now()); left > 0 {
+				*m = Countdown{paused: left}
+			}
+			refresh()
+		},
+		OnReset: func() {
+			*m = Countdown{}
+			refresh()
+		},
+	})
+	inView := controls.InView(ui.InViewOptions{})
+	ui.Watch(func() bool {
+		return inView.Get() && !c.WindowHidden().Get() && c.WindowActive().Get()
+	}, func(show, _ bool) {
+		visible = show
+		refresh()
+	})
 }
 ```
 
 To compose different controls, use `Timer` beside existing `button` components
-and handle their actions in the same caller model. Never retain a returned
-`ui.Element` across build passes.
+and handle their actions in the same caller model.
 
 ## Gallery
 

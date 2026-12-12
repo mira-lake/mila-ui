@@ -5,36 +5,36 @@
 For a Day / Week / Month view, keep the three alternatives visible with
 `segmented.Segmented`. Tab enters the group and the arrow keys select a range.
 Bind the current range to its stable ID and update the view in `OnChange`.
-[Try Segmented-01](https://ui.withmila.dev/#components/Segmented-01).
+See [Segmented-01](#forms).
 
 For a long project list where people know part of a name, use a searchable
 [`picker.Select`](picker.md). Supply the finite options, the selected ID and
 a separate query. Typing filters, arrows highlight, Enter confirms and Escape
 closes the list. Fetching projects and acting on the confirmed ID belong to
 the application. A long row of segments would make people scan every name.
-[Try Select-02](https://ui.withmila.dev/#components/Select-02).
+See [Select-02](picker.md#run-the-searchable-selector).
 
 Use RadioCards when choices need descriptions, Toggle for independent filters,
 and Tabs for navigable panels with retained content.
 
-Example imports for this page:
+Use these imports for the window view examples.
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 )
 ```
 
 ```go
-// Initialize model.Range = "week" outside View, on the original window model.
-c.Key("range")
-segmented.Segmented(c, &model.Range, []segmented.SegmentOption{
-    {ID: "day", Label: "Day"},
-    {ID: "week", Label: "Week"},
-    {ID: "month", Label: "Month"},
+visibleRange := ui.NewSignal("week")
+segmented.Segmented(visibleRange, []segmented.SegmentOption{
+	{ID: "day", Label: "Day"},
+	{ID: "week", Label: "Week"},
+	{ID: "month", Label: "Month"},
 }, segmented.Options{
-    Label: "Time range",
-    OnChange: func(id string) { host.SetVisibleRange(id) },
+	Label:    "Time range",
+	OnChange: func(id string) { host.SetVisibleRange(id) },
 })
 ```
 
@@ -67,15 +67,18 @@ but exceeds a single equal-width row (if the track is even narrower than that
 uniform minimum, the minimum width falls back to `0` so items shrink instead of
 overflowing); `Vertical` stacks items. Very small parents still need room for
 their icon and padding.
+A positive `SegmentOption.Width` fixes the width on a horizontal, non-block
+track. Pair `MenuOpen` with `RenderMenu` to add a menu. The chevron and the
+selected segment body toggle the menu. An unselected body selects its ID.
 Prefer short labels for this control. For custom native `SegmentedBase` or
 `TabsBase` compositions, `segmented.StyleChoice` styles individual choices
 while preserving the primitive's native radio or tab semantics.
 
 ## State, input and motion
 
-Pass a non-nil `selected` pointer to a string-based host value. Native
-RadioGroup/RadioBase are the same behavior primitives used by MyGo SegmentedBase;
-the component binds stable IDs directly instead of translating through indices.
+Pass a writable `*ui.Signal[T]` with a string or named string type for `T`.
+Nil and read-only readers disable selection. For a changing list, pass a
+signal of `[]segmented.SegmentOption`. The group binds each choice by ID.
 Tab enters the current choice as one group stop. Horizontal arrows or vertical
 Up/Down choose and focus, skipping disabled items; Home/End go to the ends.
 Click/Space select. Selecting the current item does not clear it or emit change.
@@ -86,14 +89,14 @@ update. If an option becomes disabled before its press is released, it leaves
 the bound value alone and sends no change callback. No navigation or persistence
 occurs automatically.
 
-The shared selected face uses native matched-element spring transitions, scoped
-to the keyed group. It continues from its current position during rapid changes,
+Each group animates the position and size of its selected face with a
+spring during painting. It continues from its current position during rapid changes,
 interpolates between differently sized options, and settles without a timer.
 System or instance reduced motion, a disabled group or late ancestor
 `Disabled(true)`, and hidden or inactive windows place the selected face
 immediately without spring motion. Availability, focus and selection remain
 distinguishable without motion. Hidden state belongs to the host's original
-keyed window tree, as for other native controls. The keyboard focus ring sits
+window tree, as for other native controls. The keyboard focus ring sits
 inside its item. Disabling a selected option or the whole group dims both its
 label and selected face while retaining its value.
 

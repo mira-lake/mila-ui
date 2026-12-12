@@ -17,32 +17,42 @@ reads or writes the local filesystem directly.
 `State` is single-threaded UI state: **`State.ApplyDirectoryResult` and
 `State.ApplyCreateResult` must always be called on the original UI thread**,
 never directly from a background goroutine. Perform remote RPC or disk I/O off
-the UI thread and marshal the result back through `Window.Update`, guarding
-against teardown on the UI thread.
+the UI thread. Capture `c := ui.Current()` before starting the goroutine
+and deliver the result with `c.Post` or `Window.Update`. Check for teardown
+inside the posted callback.
 
 Every navigation and folder-creation request receives a monotonically
 increasing `RequestID`. Echo `RequestID` back in `DirectoryResult` and
 `CreateResult` so out-of-order, duplicate terminal, and post-`Close` replies
 are discarded automatically and never overwrite newer navigation or drafts.
-Replies with `RequestID == 0` remain accepted for explicit host pre-loading.
-Call `State.Close()` when disposing of the picker state.
+`LoadRequest.Done` closes on completion, replacement, unmount or disposal.
+Use it to stop outstanding reads and still echo the request ID on delivery.
+Reserve `DirectoryResult{RequestID: 0}` for explicit host preloading.
+Call the model’s `Close()` method to retire its picker with `State.Close()`.
+
+Create the model once with `NewModel`. The dialog follows `Open` and resets it
+on confirmation, cancellation, Escape or backdrop dismissal. Setting `Open`
+to false from the host closes the dialog without calling `OnCancel`.
+The example simulates listing and creation. Only confirmation updates `Chosen`.
 
 ```go
 package pathpickerdialogexample
 
 import (
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 )
 
 type Model struct {
-	Window *mygo.Window
 	Closed bool
-	Open   bool
+	Open   *ui.Signal[bool]
 	Picker pathpicker.State
-	Chosen string
+	Chosen *ui.Signal[string]
+}
+
+func NewModel() *Model {
+	return &Model{Open: ui.NewSignal(false), Chosen: ui.NewSignal("")}
 }
 
 func (m *Model) Close() {
@@ -50,26 +60,24 @@ func (m *Model) Close() {
 	m.Picker.Close()
 }
 
-func (m *Model) View(c *ui.Context) {
-	c.Key("open-picker")
-	button.Button(c, "Choose Directory", button.Options{
+func (m *Model) View() {
+	c := ui.Current()
+	button.Button("Choose Directory", button.Options{
 		Style: button.Style{Variant: button.Neutral},
 	}).OnClick(func() {
 		if m.Picker.CurrentPath() == "" {
 			m.Picker.SetPath("~/workspaces")
 		}
-		m.Open = true
+		m.Open.Set(true)
 	})
 
-	c.Key("picker-dialog")
-	pathpicker.PathPickerDialog(c, &m.Open, &m.Picker, pathpicker.DialogOptions{
+	pathpicker.PathPickerDialog(m.Open, &m.Picker, pathpicker.DialogOptions{
 		Options: pathpicker.Options{
 			ContextSubtitle: "Remote · ~/workspaces",
 			HomePath:        "~",
 			CreatePolicy:    pathpicker.CreateExplicit,
-			OnLoadDirectory: func(req pathpicker.LoadRequest) {
-				win := m.Window
-				go func(r pathpicker.LoadRequest) {
+			OnLoadDirectory: func(r pathpicker.LoadRequest) {
+				go func() {
 					// Perform async filesystem or RPC listing off the UI thread.
 					entries := []pathpicker.Entry{
 						{Name: "mila-ui", IsDir: true, GitRepo: true, GitBranch: "main"},
@@ -78,11 +86,12 @@ func (m *Model) View(c *ui.Context) {
 					if r.IncludeHidden {
 						entries = append(entries, pathpicker.Entry{Name: ".git", IsDir: true, Hidden: true})
 					}
-					if win == nil {
+					select {
+					case <-r.Done:
 						return
+					default:
 					}
-					// Always deliver State updates back on the original UI thread.
-					win.Update(func() {
+					c.Post(func() {
 						if m.Closed {
 							return
 						}
@@ -93,15 +102,12 @@ func (m *Model) View(c *ui.Context) {
 							Entries:   entries,
 						})
 					})
-				}(req)
+				}()
 			},
-			OnCreateDirectory: func(req pathpicker.CreateRequest) {
-				win := m.Window
-				go func(r pathpicker.CreateRequest) {
-					if win == nil {
-						return
-					}
-					win.Update(func() {
+			OnCreateDirectory: func(r pathpicker.CreateRequest) {
+				go func() {
+					// Create the directory here and report any failure in ErrorMessage.
+					c.Post(func() {
 						if m.Closed {
 							return
 						}
@@ -112,10 +118,10 @@ func (m *Model) View(c *ui.Context) {
 							Entry:       &pathpicker.Entry{Name: r.Name, Path: r.FullPath, IsDir: true},
 						})
 					})
-				}(req)
+				}()
 			},
 			OnConfirm: func(ev pathpicker.ConfirmEvent) {
-				m.Chosen = ev.Path
+				m.Chosen.Set(ev.Path)
 			},
 		},
 	})
@@ -124,14 +130,22 @@ func (m *Model) View(c *ui.Context) {
 
 ## Inline form path input (`PathInput`)
 
-Bind a caller-owned `*string` and retained `*pathpicker.State` to
-`pathpicker.PathInput`. Focusing the field or typing path separators opens an
-anchored completion popover with fuzzy match highlighting, quick-jump favorite
+Bind a caller-owned `*ui.Signal[string]` and retained `*pathpicker.State` to
+`pathpicker.PathInput`. `NewFormModel` starts with an empty field. The picker
+can load its home directory without writing that path into the form.
+Focusing the field or typing path separators opens an anchored completion
+popover with fuzzy match highlighting, quick-jump favorite
 and recent chips, `Tab` folder drill-down, and `Backspace` parent stepping. The
 joined trailing button opens `PathPickerDialog` at the current path. Inline edits
 write the resolved path to the binding before calling `InputOptions.OnChange`.
 The browse dialog uses an independent draft. Only confirmation writes back to
-the binding, so canceling preserves the form value.
+the binding, so canceling preserves the form value. Deliver replies for both
+the input and its attached draft to the same `State` with the original request ID.
+
+Use `m.Workspace.Set(path)` to change the form value from the host. To switch
+owners while mounted, use `Options.StateFunc` with `InputOptions.ValueFunc`
+or `DialogOptions.OpenFunc`. These functions return the current state or signal
+pointer. Keep each pointer stable for its owner's lifetime.
 
 ```go
 package pathpickerinputexample
@@ -142,13 +156,20 @@ import (
 )
 
 type FormModel struct {
-	Workspace string
+	Workspace *ui.Signal[string]
 	State     pathpicker.State
 }
 
-func (m *FormModel) View(c *ui.Context) {
-	c.Key("workspace-input")
-	pathpicker.PathInput(c, &m.Workspace, &m.State, pathpicker.InputOptions{
+func NewFormModel() *FormModel {
+	return &FormModel{Workspace: ui.NewSignal("")}
+}
+
+func (m *FormModel) Close() {
+	m.State.Close()
+}
+
+func (m *FormModel) View() {
+	pathpicker.PathInput(m.Workspace, &m.State, pathpicker.InputOptions{
 		Label: "Workspace directory",
 		Options: pathpicker.Options{
 			CreatePolicy: pathpicker.CreateAuto,
@@ -188,11 +209,16 @@ func (m *FormModel) View(c *ui.Context) {
 
 ## Keyboard and pointer contract
 
-The omnibar and `PathInput` share the same keyboard model as `ui/composer`:
+In `Browser` and the standalone dialog, a single click selects a row.
+Releasing the second click on the same selected row enters a directory or
+confirms a selectable file. The action buttons keep their space as selection
+changes, and the branch badge gains color on selection.
+
+The omnibar and `PathInput` support these gestures.
 
 - `←` / `→` are never intercepted and remain dedicated to native text caret movement.
 - `↑` / `↓` move highlight across selectable entries, skipping muted context files.
-- `Tab`, typing `/`, clicking a row's trailing `Tab ▸` chevron, or double-clicking a directory row drills into that directory while keeping browsing or completion open.
+- `Tab`, typing `/`, clicking a row's folder chevron, or double-clicking a directory row drills into that directory while keeping browsing or completion open.
 - `Backspace` at the end of the input when the active filter segment is empty steps smoothly up to the parent directory.
 - `Enter` confirms the highlighted item (or the current directory when no child is highlighted in `ModeDirectory`; in `ModeFile`, pressing `Enter` on a highlighted folder drills into it).
 - `F1` toggles contextual keyboard help.

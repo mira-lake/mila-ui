@@ -6,31 +6,37 @@ Discover it as `NotificationCenter-01` in the `notification-center` (`通知中�
 ## Ownership and use
 
 Keep one `State` per mounted window instance. Call `SetItems` on the UI thread
-when host data changes, then call `Center` in the view with stable caller keying.
-The snapshot is copied and validated atomically. Stable, unique, nonempty IDs
+when host data changes. Import `github.com/mira-lake/mila-ui/ui/notificationcenter`.
+Call `newInbox` before mounting the view and handle any error. Inside the view,
+call `inbox` with that state and the host's action handlers.
+
+`SetItems` copies and validates each snapshot atomically. Stable, unique, nonempty IDs
 preserve expansion through updates and reordering. Invalid snapshots leave the
 previous data untouched. Read-only SVG resources remain host owned.
 
 ```go
-var center notificationcenter.State
-if err := center.SetItems([]notificationcenter.Item{
-    {ID: "export", Group: "Today", Tone: notificationcenter.Success,
-     Title: "Export completed", Preview: "notes.pdf",
-     Detail: "The document and attachment links are ready.",
-     Time: "2m", Action: "View file"},
-}); err != nil {
-    panic(err)
+func newInbox() (*notificationcenter.State, error) {
+	center := notificationcenter.NewState()
+	err := center.SetItems([]notificationcenter.Item{{
+		ID: "export", Group: "Today", Tone: notificationcenter.Success,
+		Title: "Export completed", Preview: "notes.pdf",
+		Detail: "The document and attachment links are ready.",
+		Time:   "2m", Action: "View file",
+	}})
+	return center, err
 }
-// In the window view:
-notificationcenter.Center(c, &center, notificationcenter.Options{
-    OnIntent: func(intent notificationcenter.Intent) {
-        // Apply only intent.IDs to host data, then call center.SetItems.
-    },
-    OnAction: func(id string) {
-        // Navigate to the host object identified by id.
-    },
-})
+
+func inbox(center *notificationcenter.State, apply func(notificationcenter.Intent), navigate func(string)) {
+	notificationcenter.Center(center, notificationcenter.Options{
+		OnIntent: apply,
+		OnAction: navigate,
+	})
+}
 ```
+
+In `apply`, update only the IDs in the intent and call `center.SetItems` with
+the complete accepted snapshot. In `navigate`, open the host object for the
+given ID.
 
 `Intent` contains one ID snapshot plus `Read` or `Remove`. Single-row and batch
 requests do not mutate accepted facts. The host may reject or defer them;
@@ -39,10 +45,12 @@ never joins an earlier batch. The single-row Dismiss action emits the same
 `Remove` intent for its one ID, for either a read or unread message. Navigation
 and expansion do not mark read.
 Callbacks run at activation and receive stable IDs, not retained item models.
-Nil callbacks disable the corresponding actions. `Open` and `UnreadOnly` belong
-to presentation and can also be changed externally. `Labels` supplies localized
-copy; empty labels use English. `Summary` and `ReadCount` substitute `{count}`
-with the accepted unread/read totals. `Item.Tone` selects neutral, success,
+Nil callbacks disable the corresponding actions. `Open` and `UnreadOnly` are
+presentation signals. For example, `center.UnreadOnly.Set(true)` switches to
+unread items and `center.Open.Set(false)` closes the panel. Use `StateFunc` to switch
+state sources on a mounted center. `Labels` supplies localized copy and
+`LabelsFunc` can update it. Empty labels follow the current locale.
+`Summary` and `ReadCount` substitute `{count}` with the accepted unread/read totals. `Item.Tone` selects neutral, success,
 warning or danger icon well tint and ink from the current theme. `Item.Group`
 optionally names a section header (such as `"Today"` or `"Earlier"`): adjacent
 visible items with the same non-empty group share one header, and groups with no
@@ -55,8 +63,8 @@ The panel prefers 428 DIPs, contracts to window margins, and flips at the
 trigger using native popup positioning. The fixed header and inset segmented
 `All` / `Unread` switcher (with a decorative unread count badge inside `Unread`)
 stay above the inner scrolling list; the read count and Clear read action stay
-in its fixed footer, with the scroll viewport sized dynamically from committed
-header and footer bounds. Collapsed titles and previews truncate across the full
+in its fixed footer, with the scroll viewport shrinking to fit the space left by the
+header and footer. Collapsed titles and previews truncate across the full
 row width; expanded titles wrap clear of the action strip, and details render
 beneath an indented vertical rail without repeating the heading. Empty and
 caught-up projections render a centered status well.

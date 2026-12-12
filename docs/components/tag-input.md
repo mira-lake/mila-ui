@@ -3,24 +3,30 @@
 `ui/taginput` turns free text into removable tags. `TagInput-01` (`tag-input`, numeric page `459`) is the complete base form, with width, read-only and disabled settings in the gallery.
 
 ```go
-// Keep both fields on the window model, with one State per instance.
-var draftState taginput.State
-var tags []string
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/taginput"
+)
+```
 
-c.Key("project-tags")
-taginput.Input(c, &draftState, &tags, taginput.Options{
-    Label: "Project tags",
-    Placeholder: "Add a tag…",
-    Description: "Enter or comma to add. Backspace twice to remove.",
-    Comma: true,
-    OnChange: func(next []string) { /* apply the confirmed list */ },
+Create the state and confirmed values once per field in the window view.
+
+```go
+draftState := taginput.NewState("")
+tags := ui.NewSignalFunc([]string(nil), nil)
+taginput.Input(draftState, tags, taginput.Options{
+	Label:       "Project tags",
+	Placeholder: "Add a tag…",
+	Description: "Enter or comma to add. Backspace twice to remove.",
+	Comma:       true,
+	OnChange:    func(next []string) { /* apply the confirmed list */ },
 })
 ```
 
 ## Values and confirmation
 
-The application owns the confirmed `[]string`. `State.Draft` holds the current
-text. Enter trims leading and trailing Unicode whitespace and adds a nonempty
+The application owns a `*ui.Signal[[]string]` for the confirmed tags.
+`State.Draft` is a separate `*ui.Signal[string]` for the editor text. Enter trims leading and trailing Unicode whitespace and adds a nonempty
 value. Duplicate checks trim the same whitespace from each existing tag and
 compare case-insensitively using `strings.EqualFold`. A duplicate keeps the draft,
 marks the existing tag with a neutral edge and displays localized feedback.
@@ -38,11 +44,11 @@ Blur preserves unfinished text. Leaving the field keeps the draft uncommitted. T
 
 With an empty draft, Left (Right in RTL) or Backspace focuses the last tag without deleting it. Left/Right move through tags (mirrored in RTL layouts); Right after the last tag (Left in RTL) and Escape return to the editor. On a focused tag, only Backspace or Delete (or a pointer click) removes it and returns focus to the editor; Enter and Space do not trigger tag removal. Typing printable text or committing IME composition while a tag is focused forwards the filtered single-line text to the end of `State.Draft`, moves focus back to the editor with the caret at the end, and opens suggestions when enabled. Active IME composition on a focused tag suppresses keyboard tag removal, Escape and arrow navigation until composition finishes. With `Comma: true` (outside suggestion mode), a directly typed trailing ASCII comma forwarded from a focused tag still commits the draft, whereas IME-committed text suppresses trailing-comma auto-commit across the composition boundary. Each removable tag is a native button labelled “Remove {value}”; the whole pill is its hit area. Ordinary nonempty text retains native caret, selection, clipboard and undo behavior.
 
-Tag chips are keyed by value and occurrence index. Supply unique strings from the host; externally supplied values (including duplicates) are displayed verbatim with independent focus, arrow-key navigation, and per-occurrence removal, and are never silently normalized or rewritten. Use a separate `State` and stable Context key for each instance. Do not share a State across windows.
+Tag chips are keyed by value and occurrence index. Supply unique strings from the host; externally supplied values (including duplicates) are displayed verbatim with independent focus, arrow-key navigation, and per-occurrence removal, and are never silently normalized or rewritten. Use a separate `State` for each instance. Do not share a State across windows.
 
 ## External updates and states
 
-Replace `tags` directly to update the confirmed list; assign `draftState.Draft` to replace current text. To clear both, use `tags = nil; draftState.Draft = ""`. No hidden draft or save condition blocks replacement. These host actions remain possible while the field is disabled or read-only.
+Call `tags.Set(next)` with a new slice to replace the confirmed list and `draftState.Draft.Set(text)` to replace the draft. Clear both with `tags.Set(nil)` and `draftState.Draft.Set("")`. No hidden draft or save condition blocks replacement. These host actions remain possible while the field is disabled or read-only.
 
 Disabled suppresses all field interactions. Read-only preserves text selection and copying while removing tag actions. `Invalid` changes the input edge; validation rules and any business error messages belong to the host. Nil state/value pointers display a disabled field.
 
@@ -60,10 +66,11 @@ string slice. A nil slice keeps the base behavior; a non-nil empty slice still
 offers creation. Existing free values survive directory changes.
 
 ```go
-c.Key("project-tags")
-taginput.Input(c, &draftState, &tags, taginput.Options{
-    Label: "Project tags",
-    Suggestions: []string{"设计系统", "设计评审", "release"},
+draftState := taginput.NewState("")
+tags := ui.NewSignalFunc([]string(nil), nil)
+taginput.Input(draftState, tags, taginput.Options{
+	Label:       "Project tags",
+	Suggestions: []string{"设计系统", "设计评审", "release"},
 })
 ```
 
@@ -78,9 +85,10 @@ base duplicate feedback on Enter. Up/Down opens and navigates; Escape dismisses
 without changing the draft or selected tags. After selection the editor retains
 focus for continued typing. Blur closes the panel without creation.
 
-The directory is read each frame; replacing it or the selected slice requires no
-reset. Host validation can restore or replace the selected values in `OnChange`;
-persistence and directory lifecycle remain host responsibilities. Native
+For a changing directory, bind `SuggestionsFunc` to a slice signal’s `Get`
+method. Replacing the directory or selected values requires no reset. Host
+validation can restore or replace the selected values in `OnChange`.
+Persistence and directory lifecycle remain host responsibilities. Native
 ComboboxBase owns active-row scrolling, pointer selection, dismissal and focus;
 the surface follows the full wrapping field width, including long tags.
 Composition suppresses the popup and confirmation. Tester composition checks do

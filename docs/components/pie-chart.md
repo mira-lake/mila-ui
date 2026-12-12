@@ -1,7 +1,7 @@
 # Pie and donut charts
 
-`PieChart` compares a small number of nonnegative categories using pinned MyGo
-Pie/Sector geometry, native legend toggles and a keyboard-readable plot.
+`PieChart` compares a small number of nonnegative categories using native MyGo
+sector paths, legend toggles and a keyboard-readable plot.
 `PieChart-01..04` expose a pie, a donut, a donut with a central total, and a host
 composition linking category activation to a detail list.
 
@@ -9,25 +9,30 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/chart"
 )
 ```
 
+In a setup function that returns an error, prepare one state per chart and
+window. Pass `view` to the window or call it inside a container's `Children`
+callback. Call `Replace` on the same state on the UI thread for later updates.
+
 ```go
-// Retain one state per actual chart/window, outside View.
 var state chart.PieChartState
 if err := state.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{
-    {ID: "input", Label: "Input", Value: 42},
-    {ID: "output", Label: "Output", Value: 28},
-    {ID: "cache", Label: "Cache", Value: 30},
-}}); err != nil { return err }
+	{ID: "input", Label: "Input", Value: 42},
+	{ID: "output", Label: "Output", Value: 28},
+	{ID: "cache", Label: "Cache", Value: 30},
+}}); err != nil {
+	return err
+}
 
-// View
-c.Key("usage-composition")
-chart.PieChart(c, &state, chart.PieChartOptions{
-    Label: "Usage composition", Unit: "kToken", Height: 260,
-    Donut: true, ShowTotal: true, CenterLabel: "Visible total",
-})
+view := func() {
+	chart.PieChart(&state, chart.PieChartOptions{
+		Label: "Usage composition", Unit: "kToken", Height: 260,
+		Donut: true, ShowTotal: true, CenterLabel: "Visible total",
+	})
+}
 ```
 
 ## Snapshot and identity
@@ -74,15 +79,17 @@ The plot is one native Tab stop. Left/Right or Up/Down inspect visible items.
 Home/End choose the first/last and Escape clears. A supplied `Description`
 appears below the plot and provides its native accessibility description. Zero
 and unknown categories can be read without an artificial wedge. Pointer
-inspection and clicks follow the most recently painted MyGo Sector fills,
+inspection and clicks follow the most recently painted sector fills,
 including any lifted outer edges and excluding donut holes and padded gaps.
 A stationary pointer does not override keyboard reading when a loading/error
 message moves the plot.
 
 `OnInspect` reports local reading. Only a sector click or Enter emits
 `OnActivate`, carrying the original item ID. `SelectedID` is a separate,
-host-owned choice, shown with a sector outline. The donut center and readout
-strip show the inspected visible category first, then the visible `SelectedID`.
+host-owned choice, shown with a sector outline. For a live selection, set
+`SelectedIDFunc` to a string signal's `Get` method and update that signal in
+`OnActivate`. The function takes precedence over `SelectedID`.
+The donut center and readout strip show the inspected visible category first, then the visible `SelectedID`.
 At rest the center shows the visible total when known, and the strip shows the
 status when present or the total otherwise. The native plot sets its accessible
 `Value` only when enabled and a category is inspected or a valid visible
@@ -97,7 +104,7 @@ Value updates use a finite paint-only angle transition and rapid replacements
 resume from current angles. Changes in category order or visibility snap the
 new topology, preserving identity and avoiding crossing wedges. First mount
 fades the complete geometry in; resizing does not replay it. `ReduceMotion` or
-the system preference places current geometry immediately. No timer or data
-job is started.
+the system preference places current geometry immediately. Animation timers
+stop at rest. The host supplies all data.
 
 [Implementation](../../ui/chart/pie.go)

@@ -8,39 +8,38 @@ lines and a host toolbar slot. It performs no file access or execution.
 Example imports for this page:
 
 ```go
-import (
-    "github.com/mira-lake/mila-ui/ui/codeblock"
-)
+import "github.com/mira-lake/mila-ui/ui/codeblock"
 ```
 
 ```go
-// Retain this outside View, once per original code reading view, original object and window.
-var reader = codeblock.State{LineNumbers: true}
-
-// In View, under a stable key. source contains the host's exact snapshot.
-codeblock.CodeBlock(c.Key("original-code"), &reader, source, codeblock.Options{
-    Title: "main.go", Language: "go", Copy: true,
-    Collapsible: true, Controls: true, Height: 260,
+var reader codeblock.State
+reader.SetLineNumbers(true)
+codeblock.CodeBlock(&reader, source, codeblock.Options{
+	Title: "main.go", Language: "go", Copy: true,
+	Collapsible: true, Controls: true, Height: 260,
 })
 ```
 
 ## Presentation and ownership
 
-`codeblock.State` has a ready zero value. Retain it across builds and release it
-with the original reading object. Different files, comparison panels or independently readable
-language samples need different states and stable UI keys. Do not share a state
-across windows. Build and mutate it on the UI thread.
+Mount the block once in the view. Pass a string for a fixed snapshot or a
+`*ui.Signal[string]` for changing source. Give each mounted file, comparison
+panel or language sample its own zero-value `codeblock.State` per window.
+Keep mutations on the UI thread. With a nil state the block owns local state
+until unmount. Use `StateFunc` to switch owners and bind the matching source
+to the same document choice.
 
-`Wrap`, `LineNumbers` and `Collapsed` are local presentation preferences; they
-do not alter source. `Controls` exposes find, wrap and line-number buttons.
-`Collapsible` exposes collapse/expand. A collapsed body stays keyed and retained
+`Wrap()`, `LineNumbers()` and `Collapsed()` report local preferences. Update
+them with `SetWrap`, `SetLineNumbers` and `SetCollapsed` without changing the
+source. `Controls` exposes find, wrap and line-number buttons.
+`Collapsible` exposes collapse/expand. A collapsed body stays mounted
 while becoming hidden, preserving native selection and scroll. `HideHeader`
 omits the toolbar. `Copy` explicitly opts into a full-original-source action.
 Expand a collapsed block before using its find toolbar button. The button
 toggles its native panel; Escape and the panel close
 button keep its emphasis synchronized with keyboard-opened search too.
-`Actions` builds native controls in the trailing toolbar slot; callbacks belong
-to the host and should capture services rather than a build context.
+`Actions` builds native controls in the trailing toolbar slot; the host owns
+their callbacks. Use `ui.Current()` in handlers for window services.
 
 Hosts can opt into a denser header with `Compact: true`. Its header shows a title and soft wrap, with optional leading disclosure and original-text copy; add `Controls: true` to show the detected native language name for a declared grammar, find in the original text and toggle line numbers.
 
@@ -70,8 +69,8 @@ contrast-checked line numbers, clipping around any open find or go-to-line panel
 
 ## Exact source and native selection
 
-For a running command, pass each accumulated output snapshot to the same
-reader with `FollowOutput: true`. The viewport follows while the reader is at
+For a running command, publish accumulated output snapshots to the same
+source signal with `FollowOutput: true`. The viewport follows while the reader is at
 the end. Scrolling back or selecting text keeps the reading position as output
 arrives. Scroll back to the end to follow again after clearing the selection,
 or use **Latest output** in the header. This action moves the caret to the end.
@@ -92,8 +91,8 @@ exports original bytes for nonempty native selections, joining disjoint ranges
 with LF. `Select(start, end)` uses original UTF-8 byte offsets; a CRLF is one
 display newline and an offset inside it resolves to its beginning.
 
-`SetSource(snapshot)` replaces this same object's snapshot; calling CodeBlock
-does this automatically. Equal snapshots do nothing. Replacement preserves
+`SetSource(snapshot)` replaces this same object's snapshot; CodeBlock applies the
+initial source and subsequent source binding changes automatically. Equal snapshots do nothing. Replacement preserves
 selection endpoints by original byte position, clamped when shortened, and
 retains vertical scroll where possible. It does not semantically track text
 inserted before a selection. Snapshots do not build an editable document undo
@@ -148,16 +147,18 @@ OLED inset is black. Choose `CodeColorDark` to keep the regular dark code
 surface there.
 
 ```go
-codeblock.CodeBlock(c.Key("sample"), &reader, source, codeblock.Options{
-    Title: "sample.py", Language: "python",
-    Style: codeblock.CodeStyleCatppuccin, ColorMode: codeblock.CodeColorDark,
-    Copy: true, Controls: true, Collapsible: true,
+var sample codeblock.State
+codeblock.CodeBlock(&sample, source, codeblock.Options{
+	Title: "sample.py", Language: "python",
+	Style: codeblock.CodeStyleCatppuccin, ColorMode: codeblock.CodeColorDark,
+	Copy: true, Controls: true, Collapsible: true,
 })
 ```
 
 The whole block uses a native `ui.Themed` scope: title, toolbar, find panel,
 context menus and tooltips adopt the same local appearance. It preserves host
 metrics and typography and does not change the window or sibling controls.
+Bind `StyleFunc` and `ColorModeFunc` to change palettes in place.
 Switching style/mode retains the original native buffer, selection, search and
 scroll. Theme adoption is cached per reading state, with no global registry.
 

@@ -4,14 +4,17 @@ The component index enumerates concrete forms while sharing native editing,
 field appearance and buttons underneath. All current entries are **Input & Editing**
 components; a complete login/subscription flow remains application composition.
 
-Example imports for this page:
+Each example runs in a MyGo view. Create each draft signal once per field and
+window. Keep it in the host if the draft must survive unmounting. The examples
+use these imports and a host validation callback named `updateLocalValidation`
+of type `func()` for the name and email fields.
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/button"
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/input"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 )
 ```
 
@@ -37,20 +40,20 @@ import (
 ## Shared editor and decorations
 
 ```go
-// Retain name in the host, not a temporary copy created each build.
-c.Key("name")
-field := input.Input(c, &name, input.Options{
-    Label: "Project name", Placeholder: "Enter a name",
-    Icon: icons.Search(), // github.com/mira-lake/mila-ui/ui/icons
+name := ui.NewSignal("")
+field := input.Input(name, input.Options{
+	Label: "Project name", Placeholder: "Enter a name",
+	Icon: icons.Search(),
 })
 field.OnChange(updateLocalValidation)
 ```
 
-`Input` returns the actual native `TextInputBase` so `.Bind`, `.OnChange`,
-`.OnSubmit`, `.LabelledBy`, `.DescribedBy` and native selection target the editor.
-The surrounding frame reflects focus, disabled and invalid state. Elements are
-current-build values: retain data and `ui.Handle`, never the returned element.
-Set a stable key before construction, especially across conditional siblings.
+`Input` returns the native `*ui.TextInputElement`. Selection, `OnChange`,
+`OnSubmit`, `LabelledBy` and `DescribedBy` target the editor. The surrounding
+frame reflects focus, disabled and invalid state. The editor stays valid while
+mounted. Read `name.Peek()` in the callback and use `name.Get` in reactive
+bindings. A host call to `name.Set` updates the display without firing
+`OnChange`. Use `ValueFunc` to switch the bound signal on a mounted input.
 
 `Icon`/`EndIcon` and `Prefix`/`Suffix` are decorative content, not text prepended
 to the bound value. Supply a meaningful label including units or protocol context
@@ -71,47 +74,49 @@ Appearance changes retain native editing and identity. Focus/errors override a
 custom resting border; they must not be hidden by local appearance customization.
 
 ```go
-input.SettingRow(c, input.FieldOptions{
-    Label: "Project name", Help: "A recognizable local name.",
-    Error: nameError, Stacked: true,
+// Use the same name signal in this labelled version.
+nameError := ui.NewSignal("")
+input.SettingRow(input.FieldOptions{
+	Label: "Project name", Help: "A recognizable local name.",
+	ErrorFunc: nameError.Get, Stacked: true,
 }, func() ui.Element {
-    return input.Input(c, &name, input.Options{Placeholder: "For example mila-ui"})
+	return input.Input(name, input.Options{
+		Placeholder: "For example mila-ui",
+		InvalidFunc: func() bool { return nameError.Get() != "" },
+	}).Element
 })
 ```
 
 Keep labels, persistent help and optional tooltips distinct. Native `.Tooltip`
 is supplementary; it is not the only label or an essential error message.
 `SettingRow` places an error immediately below its control, followed by persistent
-help. Supply `input.Options.Invalid` as well when using the framed `Input` so its
-outer edge matches the field error.
-Multiline editing uses native `ui.TextArea` with existing `StyleInput` and an
-explicit height, not a single-line input pretending to accept paragraphs.
+help. Set `nameError` from validation. The same signal drives the frame's
+`InvalidFunc` and the row's `ErrorFunc`. For multiline editing, use
+`ui.TextArea` with `input.StyleInput` and an explicit height.
 
 ## Floating label input
 
 ```go
-// Retain email in the host model; key before calling.
-c.Key("work-email")
-field := input.FloatInput(c, &email, input.FloatOptions{
-    Label:       "Work email",
-    Placeholder: "name@example.com",
-    Help:        "Used for build receipts and account alerts.",
-    Icon:        icons.Mail(),
+email := ui.NewSignal("")
+field := input.FloatInput(email, input.FloatOptions{
+	Label:       "Work email",
+	Placeholder: "name@example.com",
+	Help:        "Used for build receipts and account alerts.",
+	Icon:        icons.Mail(),
 })
 field.OnChange(updateLocalValidation)
 ```
 
-`FloatInput` wraps and returns a real native `ui.TextInputBase` inside a framed
-field with an animated floating label. Because the returned element is the
-native editor, `.Bind(&handle)`, `.OnChange`, `.OnSubmit`, `.OnTextKey`,
-`.OnPaste`, and native selection or undo target the editor directly.
+`FloatInput` builds a framed `ui.TextInputBase` with an animated floating label.
+It returns the native `*ui.TextInputElement` so `Ref`, `OnChange`, `OnSubmit`,
+`OnTextKey`, `OnPaste`, selection and undo target the editor directly.
 
 While the field is empty and unfocused, the label rests vertically centered
 inside the input frame aligned with the text start edge. Focusing the editor,
 entering or binding a non-empty value, or composing text through a live input
 method (IME preedit) smoothly elevates the label to `0.85` scale over
 `theme.DurationSlow` using `ui.CubicBezier(0.4, 0, 0.2, 1)`. The focused label
-adopts `tok.Brand.Text` (or `tok.Status.Danger.Text` when `Invalid` or `Error`
+adopts `tok.Action.InlineText` (or `tok.Status.Danger.Text` when `Invalid` or `Error`
 is active); blurring with a value keeps the label elevated in
 `tok.Text.Secondary`, while blurring an empty field returns the label to center.
 Placeholders appear only after the label lifts past the midpoint, preventing
@@ -136,30 +141,29 @@ semantics:
 `ReadOnly`, `Invalid`, `Error`, `Help`, `Password`, `Reveal`, `MaxLength`, and
 `ReduceMotion`. Long labels truncate on a single line with an ellipsis,
 preserving leading icon and trailing button clearance in both LTR and RTL
-layouts. Reduced motion (instance or system), `c.Instant()`, hidden routes,
-inactive windows, disabled state, and pointer rebinding settle immediately with
-zero idle frames.
+layouts. The label settles immediately under reduced motion, when the window
+is hidden or inactive, when the field is disabled or when its value signal
+changes to a different source.
 
 ## Local password visibility
 
 ```go
-// password is local new text; visible is a retained presentation bool.
-c.Key("password")
-input.PasswordInput(c, &password, input.Options{
-    Label: "New password", Placeholder: "Enter password", Reveal: &visible,
+password := ui.NewSignal("")
+visible := ui.NewSignal(false)
+input.PasswordInput(password, input.Options{
+	Label: "New password", Placeholder: "Enter password", Reveal: visible,
 })
 ```
 
-The visibility button only changes whether the native editor calls `Password`.
+The inline button toggles `visible` without replacing the text or remounting
+the editor. While masked, native clipboard and input-method protections apply.
+Revealed text follows normal text behavior. Omitting `Reveal` gives a masked
+field without an inline button.
 
-An external visibility button must bind `input.Options.Password` to `!visible`
-on every build; a copied `true`/`false` snapshot cannot follow later toggles.
-It does not replace text or remount the editor. While masked, native clipboard
-and input-method protections apply; explicitly revealed text follows normal
-text behavior. Omitting `Reveal` gives a masked field without an inline button.
-For an external reveal button, compose `Input` with `Password: !visible` and the
-shared `Button`, retaining the same input identity. Disable the external action
-along with an unavailable field. Never read a stored credential into the draft,
+For an external button, use `input.Input` with
+`PasswordFunc: func() bool { return !visible.Get() }` and toggle the same
+signal from `button.Button`. Disable the external action when the field is
+unavailable. Never read a stored credential into the draft,
 log it, or claim encryption/storage from a visual mock. Saved/keep/remove
 semantics remain with the existing `input.SecretEdit` / `input.SecretIntent`
 write-only editing contract in `ui/input`.
@@ -167,23 +171,28 @@ write-only editing contract in `ui/input`.
 ## Independent fields and choices
 
 ```go
-input.InputGroup(c, "Phone", []input.InputSegment{
-    {ID: "area", Value: &area, Width: 88, Options: input.Options{Label: "Area code"}},
-    {ID: "number", Value: &number, Options: input.Options{Label: "Phone number"}},
+area := ui.NewSignal("")
+number := ui.NewSignal("")
+input.InputGroup("Phone", []input.InputSegment{
+	{ID: "area", Value: area, Width: 88, Options: input.Options{Label: "Area code"}},
+	{ID: "number", Value: number, Options: input.Options{Label: "Phone number"}},
 })
 ```
 
 `InputSegment` contains stable `ID`, retained `Value`, `Options`, optional fixed
-`Width`, and optional `*ui.Handle`. Nonpositive Width shares remaining space.
+`Width`, and optional `Ref *ui.Element` for the mounted editor. Nonpositive
+widths share remaining space.
 Fields retain their own labels, values, errors and native undo. A compact row
 is not a segmented selection or OTP; completing an area code does not move focus
 or submit. The group joins adjacent borders and follows native layout direction.
 
 ```go
-input.SelectInput(c, &province, []string{"Zhejiang", "Jiangsu"}, &address,
-    input.SelectInputOptions{SelectLabel: "Province", Input: input.Options{
-        Label: "Address", Placeholder: "Street address",
-    }})
+province := ui.NewSignal("Zhejiang")
+address := ui.NewSignal("")
+input.SelectInput(province, []string{"Zhejiang", "Jiangsu"}, address,
+	input.SelectInputOptions{SelectLabel: "Province", Input: input.Options{
+		Label: "Address", Placeholder: "Street address",
+	}})
 ```
 
 Choice and text remain independent. Native Select owns popup, keys and closing.
@@ -192,12 +201,17 @@ keeps text selectable and disables changing its choice.
 
 ## Actions and loading
 
+The host supplies a `working` signal of type `*ui.Signal[bool]` and a
+`startSearch func(string)` callback. Set the signal when work starts and
+clear it when that request finishes on the UI thread.
+
 ```go
-input.ActionInput(c, &query, input.ActionInputOptions{
-    Input: input.Options{Label: "Search", Prefix: "https://"},
-    Action: "Search", Icon: icons.Search(), IconOnly: true,
-    Variant: button.Primary, Progress: true, Busy: working,
-    OnSubmit: startSearch, // func(string), owns the submitted snapshot and work
+query := ui.NewSignal("")
+input.ActionInput(query, input.ActionInputOptions{
+	Input:  input.Options{Label: "Search", Prefix: "https://"},
+	Action: "Search", Icon: icons.Search(), IconOnly: true,
+	Variant: button.Primary, Progress: true, BusyFunc: working.Get,
+	OnSubmit: startSearch,
 })
 ```
 
@@ -218,15 +232,15 @@ button implementation. The joined halves preserve frame height and RTL corners.
 ## Code/OTP input
 
 ```go
-// Once, outside the view: code := input.NewCodeInput(6).
-c.Key("verification-code")
-input.CodeInput(c, code, input.CodeInputOptions{Label: "Code", Uppercase: true})
+code := input.NewCodeInput(6)
+input.CodeInput(code, input.CodeInputOptions{Label: "Code", Uppercase: true})
 // Explicit verification later reads code.Value(), gated by code.Complete().
 ```
 
-`CodeInputState.Cells` is the current set of slots; keep its configured length
-stable and retain one original model per field/window. `Complete()` requires
-at least one slot and checks that each slot holds exactly one byte. Validation
+`code.Cells()` returns a snapshot. Use `SetCell` or `SetCells` to write slots,
+`Resize` to change the length and `Clear` to empty the slots. Retain one model
+per field and window. `Complete()` requires at least one slot and checks that
+each slot holds exactly one byte. Validation
 of character classes for host-written cells belongs to the host. Interactive
 input accepts ASCII digits by default. `Alphanumeric` enables ASCII letters as
 well, and `Uppercase` enables alphanumeric input and normalizes letters to
@@ -237,8 +251,6 @@ Typing a character advances focus. Empty Backspace clears and returns to the
 prior slot. Left/Right follow the visual order of the slots, and Tab follows
 native fields. A full-length paste fills from the first slot, even when pasted
 later. A shorter paste fills from the current slot, preserving unrelated slots.
-Paste distribution runs after native event bindings, so the focused slot cannot
-overwrite its new value.
 On focus or after paste, the active slot selects its character for replacement,
 even if paste leaves focus in the same slot. During IME preedit, the native
 editor handles Backspace and arrows. Normalization resumes after composition.
@@ -248,19 +260,18 @@ Each cell retains native editing; distribution is not an atomic cross-cell undo.
 ## Exact numeric stepping
 
 ```go
-input.DecimalInput(c, &amount, input.DecimalInputOptions{
-    Label: "Amount", Min: "0.00", Max: "100.00", Step: "0.05",
+amount := ui.NewSignal("0.00")
+input.DecimalInput(amount, input.DecimalInputOptions{
+	Label: "Amount", Min: "0.00", Max: "100.00", Step: "0.05",
 })
 ```
 
-The native editor (`ui.TextInputBase` with `FocusRing(false)`) and two localized
-`button.IconButton` step actions sit inside one compact 36 DIP `ui.Row`.
-The outer `Row` draws a single unified focus ring (`tok.ApplyFocusRing`) when any
-child inside the field holds focus, while a private `ui.Form` field displays the
-localized validation reason just below the stepper. `DecimalInput` returns that
-outer `ui.Row` (for `.OnChange` notifications and layout modifiers); to hide the
-entire field along with its validation message, conditionally omit the call or
-hide a containing layout.
+The native editor and two localized step buttons share a 36 DIP row.
+The row draws one focus ring when any child has focus. A localized validation
+message appears below the row. `DecimalInput` returns the row as a `ui.Element`
+for layout and `.OnChange(func())`. Use `DecimalInputOptions.OnChange` to
+receive the new string directly. To hide the entire field including its
+message, wrap the call in `ui.Show` or hide a containing layout.
 
 `DecimalInput` shares the exact-decimal `big.Int` engine with `NumberInput`:
 minus/plus buttons and Up/Down keys use exact decimal units, never binary float
@@ -276,14 +287,14 @@ previous value unchanged and restores its display after blur.
 ## Rolling digit stepping (`input.NumberInput`)
 
 ```go
-input.NumberInput(c, &budget, input.NumberOptions{
-    Label: "Monthly budget", Prefix: "$",
-    Min: "0.00", Max: "500.00", Step: "1.00", Scrub: true,
+budget := ui.NewSignal("50.00")
+input.NumberInput(budget, input.NumberOptions{
+	Label: "Monthly budget", Prefix: "$",
+	Min: "0.00", Max: "500.00", Step: "1.00", Scrub: true,
 })
 ```
 
-`input.NumberInput` pairs exact-decimal arithmetic with two clean native modes
-instead of overlaying a hidden editor:
+`input.NumberInput` uses exact-decimal arithmetic in both modes.
 
 - **Stepping and scrubbing mode** renders the value through `motion.NumericText`
   (`NumericCompact`, tabular numerals, clipped to the value slot), rolling only
@@ -295,9 +306,12 @@ instead of overlaying a hidden editor:
   optional `ClampOnBlur`.
 
 `Step` defaults to `"1"` and must be a positive decimal; non-empty `Min` and
-`Max` must be valid decimals with at most `Step`'s decimal places (invalid
-`Step` or bounds panic, matching `DecimalInput`). `ReduceMotion` (instance or system), `Disabled`, `ReadOnly`, and hidden windows
-suppress rolling and clear active scrub gestures immediately.
+`Max` must be valid decimals with at most `Step`'s decimal places.
+Invalid steps or bounds panic. Reduced motion suppresses rolling. Disabled
+and read-only fields block edits. Scrubbing applies steps as you drag.
+Canceling the gesture ends the scrub without entering text editing. A host
+write supersedes a draft or scrub. Switching to a different signal through
+`ValueFunc` ends the previous interaction.
 
 ## Presentation and scope
 

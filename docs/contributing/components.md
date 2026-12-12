@@ -29,8 +29,8 @@ Follow [Architecture & Package Boundaries](../architecture/README.md) and [Desig
 - When a control displays the outcome of a platform action, update its feedback when the platform reports the result. For a copy action, check both the clipboard contents and the visible or accessible feedback after a refused write and a successful retry. [Copy actions](../components/button.md#copy-actions-and-expanding-labels)
 
 - Check the [custom-pattern registry](../architecture/custom-patterns.md) before adding bespoke styling or motion. Record shared-pattern candidates and intentional exceptions, and keep the AST budgets current.
-- **Reuse shared lifetime & motion contracts**: Follow [Shared Library Maintenance](../architecture/maintenance.md#shared-native-lifetime-primitives-internaluishared) for window-scoped `handlepool` reuse, `mount.Bind` owner retirement, keyed `overlay.Owner` layers, and `o.ReduceMotion || c.Preferences().ReduceMotion` convergence. Clear all gesture-scoped fields in reset paths and delete zero-read state fields promptly.
-- **Fix shared-mechanism defects once across the library**: When a defect occurs in a shared primitive (handle lifetime, mount ownership, overlay scoping, reduced motion, dual-track parity), sweep all `ui/*` callers of that same mechanism and migrate every same-root sibling in one pass rather than patching only the reported package and leaving two competing rules behind. Keep genuinely distinct mechanisms separate instead of forcing a fake abstraction, and cover each migrated behavior with dual-SDK regressions that fail against the broken baseline.
+- Follow [Shared Library Maintenance](../architecture/maintenance.md#shared-native-lifetime-primitives-internaluishared) for element references, `mount.Bind` owner retirement, keyed `overlay.Owner` layers and `motion.Reduced`. Clear gesture state on cancellation.
+- Fix shared defects in their owning primitive. Check every caller of that mechanism and add regression tests against the pinned SDK. Keep different lifecycle rules separate.
 
 ## Frame Budget & Retained-Tree Rules
 

@@ -1,7 +1,7 @@
 # Particle ring
 
 The standalone `ActivityIndicator-02` lives under **Feedback & Status → Activity Indicator**.
-`Working-10` remains the compact working-bar composition. Current codes follow the organized catalog; original slug/numeric routes remain available.
+`Working-10` remains the compact working-bar composition.
 
 `ParticleRing` is an independent circular point orbit with an open center.
 Its shape remains a ring in every phase. `Working-10` integrates it into the
@@ -12,19 +12,25 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/working"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 ```
 
+In the view, `visible`, `paused` and `reducedMotion` are boolean signals.
+The host provides `status` as a string signal. Read changing options inside
+the function so the mounted figure keeps its pose.
+
 ```go
-working.ParticleRing(c, working.ParticleRingOptions{
-    Size: 144,
-    Phase: working.OrbThinking,
-    Active: visible && !paused,
-    ReduceMotion: reducedMotion,
+working.ParticleRing(func() working.ParticleRingOptions {
+	return working.ParticleRingOptions{
+		Size:         144,
+		Phase:        working.OrbThinking,
+		Active:       visible.Get() && !paused.Get(),
+		ReduceMotion: reducedMotion.Get(),
+	}
 })
-ui.Text(c, status).Role(ui.RoleStatus)
+ui.Text(status).Role(ui.RoleStatus)
 ```
 
 `ParticleRingOptions` aliases the shared [ParticleOrb](particle-orb.md) display

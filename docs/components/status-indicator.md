@@ -5,22 +5,23 @@ noninteractive: no checkbox state, click action, Tab stop or command. Use it
 beside task text or inside a dialog, with the host retaining the actual task
 identity, operation and outcome. Pass a `status.State` for the current phase.
 The gallery route is `status-indicator`
-(page 113), under **Feedback & Status → Status Indicator**.
+(`StatusIndicator-01`), under **Feedback & Status → Status Indicator**.
 
 Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/status"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 ```
 
 ```go
-// currentState and taskLabel are supplied by the original host task/window.
-c.Key(taskWindowKey)
-status.StatusIndicator(c, status.StatusIndicatorOptions{
-    State: currentState,
-    Label: taskLabel,
+currentState := ui.NewSignal(status.StatusPending)
+taskLabel := ui.NewSignal("Build package")
+status.StatusIndicator(status.StatusIndicatorOptions{
+	StateFunc: currentState.Get,
+	LabelFunc: taskLabel.Get,
 })
 ```
 
@@ -32,8 +33,8 @@ status.StatusIndicator(c, status.StatusIndicatorOptions{
 | `StatusDone` | Green circular check | Caller-confirmed completion |
 | `StatusFailed` | Red circular x | Caller-reported failure |
 
-Use `state.Text(c)` for the localized name, `state.Glyph()` for the shared read-only
-icon, and `state.Color(c)` for the current theme’s marker color.
+Use `state.Text()` for the localized name, `state.Glyph()` for the shared read-only
+icon, and `state.Color()` for the current theme’s marker color.
 
 All states reserve one 24-DIP circular marker with a 16-DIP glyph and 12-DIP text
 spacing. Long labels wrap without resizing the marker. Semantic theme colors
@@ -57,12 +58,12 @@ renaming belong to the host or an explicitly named composition.
 reduced-motion preference also applies; running then keeps a static loader
 glyph with its state name intact. Reduced motion does not mean completion.
 
-Keep a stable Context key for each task and window so a phase update preserves
-the marker slot and native animation state. Keep different tasks in separate
-keys. Do not use translated labels as identities or retain the returned
-`ui.Element` across builds. Publish asynchronous updates through the original
-window's update path, after the host checks the original request/target; this
-component adds no request or persistence layer.
+Mount one indicator per task and window. Publish phase changes with
+`currentState.Set` on the UI thread to preserve the marker and its animation
+state. In a changing list, key `ui.For` by task ID and keep the signals with
+the task. For asynchronous updates, capture `ui.Current()` before starting
+work and check the request and target inside the `Post` callback before
+updating the signals.
 
 The gallery enumerates all five phases and a separate manual transition
 example, each with matching public usage. Its buttons only select local sample
@@ -83,7 +84,7 @@ See [Activity Indicator](particle-orb.md) for activity visuals, [Session Status]
 
 ## Shared monochrome task marker
 
-`TaskMarker(c, TaskMarkerOptions{State: currentState})` returns a decorative
+`status.TaskMarker(status.TaskMarkerOptions{StateFunc: currentState.Get})` returns a decorative
 16-DIP mark for task rows. Stepper, TaskChecklist and the AI Todo list consume
 this owner: pending ring, native arc-glow running spinner, filled completion
 check, danger cross and neutral unknown minus. `Text` optionally numbers
@@ -91,7 +92,7 @@ waiting/unknown steps; `Icon` optionally decorates waiting/completed steps.
 Running/failure symbols cannot be replaced by caller decoration. The row owns
 accessible task/state text; the marker and its spinner are hidden from access.
 
-Use a stable Context key per task/window. A task initially shown complete has
+Keep the marker mounted for the lifetime of the task row. A task initially shown complete has
 its full check immediately; a later completion traces the check over 180 ms.
 Reduced motion skips this reveal and slows the spinner orbit to six seconds.
 No drawing advances facts or performs work. The standalone `StatusIndicator`

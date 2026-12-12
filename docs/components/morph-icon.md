@@ -12,12 +12,16 @@ MyGo's `ui.Path` vector primitives:
 - `MorphPlay` (`"play"`) — morphs a filled play triangle into a filled stop square.
 - `MorphCheck` (`"check"`) — fills a rounded square and draws a contrasting checkmark via `ui.Path.Trim`.
 
-Example imports and consumer view example:
+Call `NewToolbarState()` once per toolbar and mount its `View`. Each button
+binds its checked state and its icon to the same signal. Passing the signal to
+`icons.Morph` keeps the icon mounted through reversals. `ColorFunc` follows
+the button's theme tokens.
 
 ```go
 package example
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -25,49 +29,43 @@ import (
 )
 
 type ToolbarState struct {
-	MenuOpen bool
-	Playing  bool
-	Done     bool
+	MenuOpen, Playing, Done *ui.Signal[bool]
 }
 
-func (s *ToolbarState) View(c *ui.Context) {
-	tok := theme.TokensFor(c.Theme())
-	ui.Row(c).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
-		button.StyleButton(c, ui.ButtonBase(c.Key("menu-btn")).Row().Center().
-			Role(ui.RoleToggleButton).Checked(s.MenuOpen).
-			Label("Toggle menu").
-			OnClick(func() { s.MenuOpen = !s.MenuOpen }).
-			Children(func() {
-				icons.Morph(c.Key("menu-ic"), icons.MorphMenu, s.MenuOpen, icons.MorphOptions{
-					Size:  theme.IconDefault,
-					Color: tok.Action.OnSecondary,
-				})
-				ui.Text(c, "Menu").FontSize(theme.TokensOf(c).Typography.Body)
-			}), button.Style{Variant: button.Neutral, Size: button.Medium})
+func NewToolbarState() *ToolbarState {
+	return &ToolbarState{
+		MenuOpen: ui.NewSignal(false),
+		Playing:  ui.NewSignal(false),
+		Done:     ui.NewSignal(false),
+	}
+}
 
-		button.StyleButton(c, ui.ButtonBase(c.Key("play-btn")).Row().Center().
-			Role(ui.RoleToggleButton).Checked(s.Playing).
-			Label("Toggle playback").
-			OnClick(func() { s.Playing = !s.Playing }).
-			Children(func() {
-				icons.Morph(c.Key("play-ic"), icons.MorphPlay, s.Playing, icons.MorphOptions{
-					Size:  theme.IconDefault,
-					Color: tok.Action.OnPrimary,
+func (t *ToolbarState) View() {
+	tokens := theme.TokensOf()
+	toggle := func(on *ui.Signal[bool], label, text string, icon icons.MorphVariant, face button.Variant) {
+		button.Button(label, button.Options{
+			Style: button.Style{Variant: face, Size: button.Medium},
+			Content: func() {
+				icons.Morph(icon, on, icons.MorphOptions{
+					Size: theme.IconDefault,
+					ColorFunc: func() s.Color {
+						action := tokens.Get().Action
+						if face == button.Primary {
+							return action.OnPrimary
+						}
+						return action.OnSecondary
+					},
 				})
-				ui.Text(c, "Play").FontSize(theme.TokensOf(c).Typography.Body)
-			}), button.Style{Variant: button.Primary, Size: button.Medium})
-
-		button.StyleButton(c, ui.ButtonBase(c.Key("check-btn")).Row().Center().
-			Role(ui.RoleToggleButton).Checked(s.Done).
-			Label("Mark done").
-			OnClick(func() { s.Done = !s.Done }).
-			Children(func() {
-				icons.Morph(c.Key("check-ic"), icons.MorphCheck, s.Done, icons.MorphOptions{
-					Size:  theme.IconDefault,
-					Color: tok.Action.OnSecondary,
-				})
-				ui.Text(c, "Done").FontSize(theme.TokensOf(c).Typography.Body)
-			}), button.Style{Variant: button.Neutral, Size: button.Medium})
+				ui.Text(text)
+			},
+		}).Role(ui.RoleToggleButton).Checked(on).OnClick(func() {
+			on.Set(!on.Peek())
+		})
+	}
+	ui.Row().Style(s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
+		toggle(t.MenuOpen, "Toggle menu", "Menu", icons.MorphMenu, button.Neutral)
+		toggle(t.Playing, "Toggle playback", "Play", icons.MorphPlay, button.Primary)
+		toggle(t.Done, "Mark done", "Done", icons.MorphCheck, button.Neutral)
 	})
 }
 ```
@@ -82,8 +80,8 @@ func (s *ToolbarState) View(c *ui.Context) {
 
 - **Decorative responsibility**: `icons.Morph` sets `AccessHidden(true)` by
   default and owns no click or focus handlers. Enclosing host controls such as
-  `button.StyleButton` / `ui.ButtonBase` own state, actions, focus rings,
-  tooltips, and accessible names.
+  `button.Button` own actions, focus rings, tooltips and accessible names.
+  The host supplies the state.
 - **Seamless mid-flight reversal**: Transitions run along a `300 ms`
   `cubic-bezier(0.645, 0.045, 0.355, 1)` curve by default (overridable via
   `MorphOptions.Duration`). Flipping `active` mid-flight snaps directly to the
@@ -95,19 +93,19 @@ func (s *ToolbarState) View(c *ui.Context) {
 - **Zero idle frames & dormancy**: Initial mounts start settled at `active`.
   Once a transition reaches its target, `Morph` schedules zero animation frames.
   Transitions snap immediately with zero pending frames under
-  `MorphOptions.ReduceMotion`, system `ReduceMotion`, `c.Instant()`, hidden or
+  `MorphOptions.ReduceMotion`, system `ReduceMotion`, instant updates, hidden or
   inactive windows, offscreen clipping, and disabled ancestors (including late
   `Disabled(true)` applied after `Children`).
 - **Sizing, DPI, and appearances**: Icons render vector paths directly into
   committed DIP bounds (default `16` DIP slot, `2`-unit stroke on the 24×24
   grid), staying sharp at 14, 16, 20, and 24 DIP across HiDPI scales and Light,
-  Dark, and OLED Pure Black appearances. Omitting `MorphOptions.Color` inherits
-  the painter's active theme `Text` color; `MorphCheck` automatically chooses
+  Dark, and OLED Pure Black appearances. With both `Color` and `ColorFunc`
+  unset, the icon uses the painter's theme `Text` color. `MorphCheck` chooses
   the highest-contrast visible color among the active theme's `Background`,
-  `Text`, and `Surface` against the resolved fill (falling back to light/dark
-  contrast defaults from `ui.LightTheme().Background` vs `ui.LightTheme().Text`
-  when `p.Theme()` is `nil` or all theme candidates are transparent) unless
-  `MorphOptions.CheckColor` is supplied. Passing an invalid `MorphVariant` to
+  `Text`, and `Surface` against the resolved fill. It falls back to light and
+  dark defaults when `p.Theme()` is `nil` or all candidates are transparent.
+  Set `CheckColor` or `CheckColorFunc` to override the checkmark color.
+  Passing an invalid `MorphVariant` to
   `Morph` is a safe no-op that clears local motion state and renders an empty
   sized `AccessHidden(true)` box without drawing or animating.
 
@@ -115,7 +113,7 @@ func (s *ToolbarState) View(c *ui.Context) {
 
 Custom-drawn controls that manage their own progress value in `[0, 1]` can call
 `icons.PaintMorph` directly inside a `Draw` callback, and enumerate or look up
-variants with `icons.MorphVariants` and `icons.MorphVariantByName`:
+variants with `icons.MorphVariants` and `icons.MorphVariantByName`.
 
 - `icons.MorphVariants()` allocates and returns a fresh slice of all eight
   variants in display order (`MorphSidebar` through `MorphCheck`), so callers
@@ -130,8 +128,12 @@ variants with `icons.MorphVariants` and `icons.MorphVariantByName`:
   for `MorphCheck`, and safely no-ops on invalid variants, `nil` painters,
   invalid rects, or transparent colors.
 
+Use the imports from the toolbar example. For a changing progress value,
+read the current sample with `Peek` in the draw callback and request a repaint
+from a handler or an effect that follows the signal.
+
 ```go
-func paintProgress(p *ui.Painter, r ui.Rect, progress float32, ink ui.Color) {
+func paintProgress(p *ui.Painter, r ui.Rect, progress float32, ink s.Color) {
 	if variant, ok := icons.MorphVariantByName("search"); ok {
 		icons.PaintMorph(p, r, variant, progress, ink)
 	}

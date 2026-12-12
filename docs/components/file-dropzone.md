@@ -10,9 +10,14 @@ stacked-sheet prompt that folds into a slim horizontal strip once `CompactAt`
 files are present, enforces type and per-file size limits, and coexists with a
 companion text field without hijacking text paste.
 
-Unlike `ui/markdown` (`MediaCard` and `ImagePreview`), which presents existing
-read-only document media, `ui/dropzone` owns the entry and attachment-selection
-surface before or alongside host submission.
+The host submits the selected attachments. For read-only document media,
+`ui/markdown` provides `MediaCard` and `ImagePreviewSurface`.
+
+Create one `Composer` per window. Assign `PickFiles` before mounting `View` to
+enable the platform picker. This example simulates an upload and records each
+accepted completion. Call `Close` when the composer is permanently retired.
+For changing constraints, pass signal readers such as `AcceptFunc` and
+`MaxFilesFunc`. Each non-nil reader overrides its corresponding fixed option.
 
 ```go
 package example
@@ -25,6 +30,7 @@ import (
 
 type Composer struct {
 	Attachments *dropzone.State
+	PickFiles   dropzone.PickerFunc
 	StoredNames []string
 }
 
@@ -36,25 +42,20 @@ func (m *Composer) Close() {
 	m.Attachments.Close()
 }
 
-func (m *Composer) View(c *ui.Context) {
-	c.SetTheme(theme.Theme(false))
-	c.Key("attachments")
-	dropzone.View(c, m.Attachments, dropzone.Options{
+func (m *Composer) View() {
+	ui.Current().SetTheme(theme.Theme(false))
+	dropzone.View(m.Attachments, dropzone.Options{
 		Accept:        "image/*,.pdf,.md",
 		MaxFiles:      4,
 		MaxSize:       10 << 20,
 		CompactAt:     2,
 		ListPlacement: dropzone.ListInside,
-		OnPickFiles: func(req dropzone.PickerRequest) {
-			// Desktop hosts invoke mygo.Dialog.Open in a goroutine, prepare chosen
-			// paths off the UI thread via dropzone.PreparePaths, and publish them
-			// on the UI thread with m.Attachments.AddCandidates.
-			_ = req
-		},
+		OnPickFiles:   m.PickFiles,
 		OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
 			attempt.SetProgress(35)
-			attempt.Complete()
-			m.StoredNames = append(m.StoredNames, item.Name)
+			if attempt.Complete() {
+				m.StoredNames = append(m.StoredNames, item.Name)
+			}
 			return nil
 		},
 	})
@@ -63,20 +64,20 @@ func (m *Composer) View(c *ui.Context) {
 
 ## Entry paths and platform boundaries
 
-`dropzone.View` connects three native entry paths without faking selection
-through synthetic state toggles:
+`dropzone.View` supports three entry paths.
 
-1. **Drag and drop (`Element.DroppedFiles` / `Element.FileDragOver`)**:
+1. **Drag and drop (`Element.OnFileDrop` / `Element.OnFileDragOver`)**:
    - Native desktop builds receive OS file paths directly from GTK, Win32, or
      AppKit drag operations.
-   - Official MyGo WebAssembly builds stage dropped OS files into the in-memory
-     `/mygo-drop/...` virtual filesystem before invoking `DroppedFiles`, so
+   - MyGo WebAssembly builds stage dropped OS files into the in-memory
+     virtual filesystem before invoking `OnFileDrop`, so
      `os.Stat`, size validation, and image thumbnail decoding work identically
      in the browser preview.
-   - Dropped paths are prepared off the UI thread via bounded background workers
-     and woken back onto the window via `Services.Invalidate()`.
-2. **Clipboard paste (`Services.ClipboardFormats` / `Services.ReadClipboardData`)**:
-   - Pressing `Ctrl+V` / `Cmd+V` (without auto-repeat) while hovering the
+   - Bounded background workers prepare dropped paths and use `Context.Post`
+     to apply ready batches on the UI thread in input order.
+2. **Clipboard paste (`c.Clipboard().Formats()` / `c.Clipboard().Data(...)`)**:
+   - With `c := ui.Current()`, the component reads the window clipboard.
+     Pressing `Ctrl+V` / `Cmd+V` (without auto-repeat) while hovering the
      dropzone or holding focus inside it inspects `transfer.FileList`,
      `transfer.URIList`, and `transfer.PNG`, preparing pasted files or PNG
      screenshots off the UI thread.
@@ -85,9 +86,16 @@ through synthetic state toggles:
      intercepted.
 3. **Platform file selection (`Options.OnPickFiles`)**:
    - `ui/dropzone` stays inside `ui/` and never imports root `mygo` window globals.
-     Desktop hosts bind `mygo.Dialog.Open` (passing `PickerRequest.Filter.Extensions`,
-     `MIMETypes`, and `Multiple`), run `dropzone.PreparePaths` on the dialog
-     goroutine, and publish candidates on the UI thread via `State.AddCandidates`.
+     Desktop hosts map `PickerRequest.Filter.Extensions` and `MIMETypes` to
+     a `mygo.FileFilter` and copy `Multiple` into `mygo.OpenDialogOptions`.
+     Run `mygo.Dialog.Open` off the UI thread. Post the result to the owning
+     window and call `State.EnqueuePickedPaths(c, paths, done, valid, applied)`.
+     Close `done` when leaving the view or superseding this request. The UI
+     thread checks `valid` before queueing and again before delivery. Use a
+     read-only check of the active selection and disabled state. After delivery,
+     `applied` receives the number of rows added by this batch, including zero
+     if filtering rejects everything. Canceled or unqueued requests skip
+     `applied`. Each of the last three arguments may be nil.
    - The WebAssembly Gallery binds a browser file input and delivers selected
      contents as in-memory candidates. The host validates the retained
      selection before adding those candidates to the current form.
@@ -96,8 +104,8 @@ through synthetic state toggles:
 
 ## Background preparation limits
 
-Native drop and clipboard entry share a process-wide admission budget: at most
-8 waiting, running or ready batches, at most 128 paths per batch, and 64 MiB of
+Native drops, queued picker results and clipboard input share a process-wide budget of up to 8
+waiting, running or ready batches, up to 128 paths per batch, and 64 MiB of
 reserved input and preview storage. Admission happens before the component
 copies input or starts a goroutine. Two batches may prepare concurrently.
 Excess input is refused as a whole with a localized busy/batch-too-large alert;
@@ -107,8 +115,9 @@ already admitted batches remain eligible for selection. This is separate from
 The storage budget includes copied PNG bytes, path/candidate metadata allowances,
 encoded file previews and estimated RGBA pixels. If only a preview cannot fit,
 the file keeps its metadata and can be selected without a thumbnail. Types or
-sizes already rejected by the captured validation rules skip preview decoding;
-final selection uses the current rules on the UI thread. Reservations remain
+sizes already rejected by the captured validation rules skip preview decoding.
+Queued paths also skip previews for duplicates and files beyond the remaining
+slots at admission. Final selection uses the current rules on the UI thread. Reservations remain
 held until results are applied or discarded, so completed batches cannot build
 an unbounded ready queue.
 
@@ -143,7 +152,7 @@ remain separate. Hosts using synchronous `PreparePaths`, `PreparePNGBytes`,
     files from distinct paths, modified disk snapshots, or repeated clipboard
     screenshots retain distinct identities; removing or retrying one row never
     mutates a sibling with the same basename.
-- **Local selection vs. host upload**:
+- **Local selection and host uploads**:
   - When `OnUpload` is `nil`, added files remain `StatusNone` (plain local
     selections with size metadata and remove actions, without upload progress).
   - When `OnUpload` is provided, report progress (`attempt.SetProgress`),
@@ -213,17 +222,24 @@ remain separate. Hosts using synchronous `PreparePaths`, `PreparePNGBytes`,
     keeping every border, status badge, and focus ring intact; idle states leave
     zero pending animation frames.
 
-## Headless attachment state and zero-copy per-frame reads
+## Headless attachment state and zero-copy reads
 
 Hosts that compose their own attachment strip or composer surface without
 rendering `dropzone.View` can drive `dropzone.State` directly while reusing the
 same bounded background worker pool, validation rules, and bitmap lifetime
 guarantees:
 
-- **Per-frame synchronization (`State.Sync` / `State.DrainAsync`)**: Call
-  `State.Sync(c, o)` once per frame (or `Configure` + `DrainAsync`) to update
-  active rules, `OnUpload`, and locale, and drain ready FIFO preparation batches
-  onto the UI thread.
+- Use `State.Configure` to install rules and callbacks. `State.Sync(c, o)`
+  resolves the current options and locale and drains ready batches. Call it
+  when settings change. A mounted `View` maintains its own bindings.
+- Pass the window context from `ui.Current()` to the enqueue methods to
+  schedule automatic delivery. With a nil context, the host must call
+  `State.DrainAsync` on the owning thread to apply ready batches in order,
+  or `State.FlushAsync` to wait for all outstanding work.
+- Read `State.Len()` or `State.Summaries()` in a binding to follow selection
+  changes. `State.Version()` also tracks progress, errors, announcements and
+  disposal. A custom strip can subscribe to progress this way even though
+  `OnChange` skips intermediate updates.
 - **Bounded off-thread ingestion (`State.EnqueuePaths`, `State.EnqueuePNGBytes`)**:
   Admit dropped local paths or pasted PNG bytes into the shared preparation
   budget and worker pool without blocking the UI thread; saturated or oversized
@@ -239,7 +255,9 @@ guarantees:
 - `State.ForEach` visits live `ItemSummary` entries in display order with zero
   allocations. `State.Summaries` allocates a metadata slice for a nonempty
   selection. In both APIs, thumbnail pointers are borrowed and state-owned
-  previews follow the selection's lifetime.
+  previews follow the selection's lifetime. `OnRemove` also receives a borrowed
+  thumbnail whose pixels may already have been released. It runs for a
+  successful `Remove`, including a row action. `Clear` and `Replace` skip it.
 - `State.ItemData(id)` copies stored in-memory bytes on demand. It returns
   `nil, false` when the item is absent or has no in-memory bytes, as with a
   path-only item.

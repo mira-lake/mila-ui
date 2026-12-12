@@ -9,8 +9,8 @@ choose their own content, breakpoints and widths.
 
 | Slot | Geometry |
 | --- | --- |
-| `TitleBar` | Optional full-width top window/system bar (`TitleBarHeight`, default `34` DIP) above `A1`, `A2`, `B1`, and `C1`. Leave `nil` on web hosts so all four columns start at `Top=0`. |
-| `NavigationRail` | Up to 52 DIP wide rail (`RailWidth`, default `52`), full body height beneath `TitleBar` (shrinks to `min(RailWidth, width)` when container width is narrower) |
+| `TitleBar` | Optional full-width top window/system bar (`TitleBarHeight`, default `34` DIP) above all four columns. Leave `nil` on web hosts so all four columns start at `Top=0`. |
+| `NavigationRail` | Fixed rail (`RailWidth`, default `52`), full body height beneath `TitleBar` (shrinks to `min(RailWidth, width)` when container width is narrower) |
 | `Navigation` | Resizable region (`Top=0` beneath `TitleBar` in `WorkbenchAll`, beneath `ToolSwitch` in single-pane `WorkbenchNavigation`); default reset width `280` DIP (`NavigationReset`) |
 | `Conversation` | Remaining main workspace surface beneath `TitleBar` (and beneath `ToolSwitch` when supplied) |
 | `Cards` | Floating inside `Conversation`, `CardsTopInset` (default `16` DIP) from top and `16` DIP from right, up to `CardsMaxWidth` (default `280` DIP) and capped at 90% of `Conversation` width |
@@ -21,35 +21,46 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/split"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/ui/split"
 )
 ```
 
 ```go
-// Initialize NavigationWidth = 280 and ToolWidth = 340 on the window model.
-c.Key("shell-layout")
-split.ShellLayout(c, split.ShellLayoutOptions{
-    Width: availableWidth,
-    NavigationWidth: &model.NavigationWidth, ToolWidth: &model.ToolWidth,
-    DragCollapse: model.DragCollapse,
-    OnNavigationCollapse: func() { model.NavigationClosed = true },
-    OnToolCollapse: func() { model.ToolClosed = true },
-    NavigationClosed: model.NavigationClosed, ToolClosed: model.ToolClosed,
-    CardsClosed: model.CardsClosed, Pane: model.Pane,
+// The shell occupies the full window width in this view.
+size := ui.Current().Size()
+split.ShellLayout(split.ShellLayoutOptions{
+	WidthFunc:            func() float32 { return size.Get().Width },
+	NavigationWidth:      model.NavigationWidth,
+	ToolWidth:            model.ToolWidth,
+	DragCollapseFunc:     model.DragCollapse.Get,
+	OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
+	OnToolCollapse:       func() { model.ToolClosed.Set(true) },
+	NavigationClosedFunc: model.NavigationClosed.Get,
+	ToolClosedFunc:       model.ToolClosed.Get,
+	CardsClosedFunc:      model.CardsClosed.Get,
+	PaneFunc:             model.Pane.Get,
 }, split.ShellLayoutSlots{
-    NavigationRail: buildNavigationRail, Navigation: buildNavigation,
-    Conversation: buildConversation, Cards: buildCards,
-    Tool: buildTool, ToolSwitch: buildToolSwitch,
-}).Grow(1).MinHeight(0)
+	NavigationRail: buildNavigationRail, Navigation: buildNavigation,
+	Conversation: buildConversation, Cards: buildCards,
+	Tool: buildTool, ToolSwitch: buildToolSwitch,
+}).Style(s.Grow(1), s.MinHeight(0))
 ```
 
-Supply actual bounded container width, excluding surrounding padding. Retain
-finite `NavigationWidth` and `ToolWidth` pointers on the window model,
+Keep the collapse and visibility flags as boolean signals and initialize
+`Pane` with `ui.NewSignal(split.WorkbenchAll)`. For a nested shell, bind
+`WidthFunc` to its available width excluding surrounding padding.
+Retain `NavigationWidth` and `ToolWidth` as `*ui.Signal[float32]` on the window model,
 initialized at least to their configured minimum (`280` DIP and `340` DIP are the
 recommended initial values and default double-click reset widths). When a width
-pointer is `nil` or holds a non-finite or sub-minimum value, layout width falls
+signal is `nil` or holds a non-finite or sub-minimum value, layout width falls
 back to the configured minimum (or `40` DIP with the Mila theme when
-unconstrained); a `nil` pointer also skips mounting that divider. Optional
+unconstrained); a `nil` signal also omits that divider.
+Alternatively, pass a `Prefs` signal of type `*ui.Signal[split.ShellLayoutPrefs]`
+to store widths and closed flags together. In this mode zero widths use the
+reset defaults. Use `OnPrefsChange` for resize commits and drag-collapse. Optional
 `NavigationMin`/`NavigationMax`/`NavigationMaxRatio`,
 `ToolMin`/`ToolMax`/`ToolMaxRatio`, and `ConversationMin` add desktop pane
 clamps and narrow-window compression without mutating caller-saved widths, and
@@ -74,8 +85,8 @@ Surface appearance and all labels/content belong to the caller.
 sharing reveal and clamp logic with `WorkbenchLayout`. Drag/capture, Tab focus,
 arrow keys and double-click reset work natively on each divider (`RoleSplitter`).
 Toggling `NavigationClosed` or `ToolClosed` in `WorkbenchAll` animates
-`Navigation` and `Tool` using the shared `motion.PanelRevealState` push reveal
-cadence while preserving each slot's keyed parent, drafts and native undo
+`Navigation` and `Tool` using the shared `motion.NewPanelReveal` push reveal
+cadence while preserving each mounted slot, drafts and native undo
 history. While a pane is sliding, its flush-seam divider hides its visual stroke
 while keeping its disabled watcher and keyboard focusability intact, and the
 sliding gap paints a 1 DIP hairline that lowers opacity to
@@ -93,9 +104,10 @@ physical positions in an RTL host. Keep recovery controls in `NavigationRail`
 and `ToolSwitch` outside the resizable regions.
 
 The five body slots (`NavigationRail`, `Navigation`, `Conversation`, `Cards`, and
-`Tool`) keep the same keyed parent even while hidden or when `TitleBar` or
-`ToolSwitch` toggles on and off, and their callbacks run every build; optional
-`TitleBar` and `ToolSwitch` mount and invoke only while non-nil. Keep all
+`Tool`) stay mounted while hidden and across changes to the optional bars.
+Their builders run at mount. Bind changing content to signals inside each
+slot. Non-nil `TitleBar` and `ToolSwitch` slots mount by default.
+`ShowTitleBarFunc` and `ShowToolSwitchFunc` control their lifetimes independently. Keep all
 callbacks free of I/O. Keep object/window identity, focus policy,
 execution, authoritative data, selection and persistence in the consuming host.
 `ToolSwitch` only supplies a control slot: this skeleton does not define

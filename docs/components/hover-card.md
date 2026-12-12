@@ -6,42 +6,54 @@
 
 | Surface | Package / API | Responsibility |
 | --- | --- | --- |
-| Short plain hint | `ui.Element.Tooltip` | Brief text label on hover/focus; pointer passes through (`IgnoreInput`). |
-| Read-only rich preview | `hovercard.HoverCard` | Multi-line summary, path, diff statistics, metrics, or scrollable read-only log; pointer can enter card to read/select text or scroll without stealing focus or blocking trigger click. |
-| Interactive hover detail card | `hovercard.HoverCard` (`Interactive: true`, `OpenDelay: hovercard.SlowOpenDelay`) | Heavy hover intelligence card with deliberate 380ms dwell and a single navigation action (exposes `RoleDialog`, stays open while focused inside, restores focus on Escape). |
-| Interactive anchored popup | `surface.Popover` | Contains form fields, text inputs, pickers, or editable drafts; opens on explicit click/toggle with modal/top-layer focus restoration. |
+| Short plain hint | `ui.Element.Tooltip` | Shows a brief label on hover or keyboard focus and lets pointer input pass through. |
+| Read-only rich preview | `hovercard.HoverCard` | Shows a summary, path, diff statistics, metrics or scrollable log. Readers can enter the card to select text or scroll while the trigger keeps its primary action. |
+| Interactive hover detail card | `hovercard.HoverCard` with `Interactive: true` | Supports a navigation action. The panel uses `ui.RoleDialog`, stays open while focus is inside and returns focus to the trigger on Escape. |
+| Interactive anchored popup | `surface.Popover` | Hosts form fields, pickers or editable drafts. A click can toggle its open signal. Tab reaches its controls after the anchor, and closing with focus inside restores focus. |
 
-Keep default `HoverCard` content read-only, and reserve `Interactive: true` for minimal navigation actions inside slow hover intelligence cards rather than forms or management menus.
+Keep default cards read-only. Reserve `Interactive` for a small navigation
+action, such as opening a detail view. Use an explicit popup for forms and menus.
 
 ## Behavioral Contract
 
-- **Hover & Corridor Timing**:
-  - Cold hover rests for `DefaultOpenDelay` (`160ms`) before opening so sweeping across dense interfaces never triggers accidental popups. Heavy intelligence cards use `SlowOpenDelay` (`380ms`) paired with `SlowWarmDelay` (`80ms`) warm-handoff debounce.
-  - Moving the pointer off the trigger starts `DefaultCloseDelay` (`150ms`), giving a flicker-free corridor across the gap into the card and back onto the trigger without closing or restarting animations, followed by a `110ms` exit fade. A read-only reference inside the card can own a child HoverCard in a separate scope. Reading that child keeps its parent open.
-- **Scoped Warm Handoff (`hovercard.Scope`)**:
-  - Sibling triggers that share a caller-owned `*hovercard.Scope` guarantee at most one open preview in that scope.
-  - Within `DefaultWarmWindow` (`320ms`) of an open or recently closed sibling card, hovering another trigger in the same scope switches immediately (`DefaultWarmDelay` = `0`, matching `ui/quotapool`) using a calm opacity crossfade rather than repeating full entrance scale motion.
-  - `Scope` holds zero `ui.Element` handles or callbacks; keep it on the owning window or section model.
-- **Keyboard, Focus & Accessibility**:
-  - Keyboard navigation (`FocusVisible`) opens the preview immediately without hover delay.
-  - The preview panel sets `Role(ui.RoleTooltip)` and `KeepFocus()`, and attaches `anchor.DescribedBy(panel)` while open so assistive technologies read the preview copy without moving focus into the read-only card. Pressing `Tab` advances directly to the next focusable element in the document.
-  - Pressing `Escape` dismisses the open card immediately (even when hovered without focus) and suppresses reopening until pointer and focus leave the trigger.
-  - `Scope.IsOpen()` reports whether a card is open, `ActiveID()` identifies it, and `Close()` dismisses it. A negative `WarmWindow` disables warm reopening.
-- **Primary Trigger Action & Touch Contract**:
-  - Attaching `HoverCard` preserves the trigger's primary click or link navigation (`OnClick`, `ui.Link`, `link.Link`) and dismisses any open preview cleanly upon activation.
-  - Pure touch-only environments without any hover-capable pointer (`NoAnyHover: true`, or coarse `NoHover` without a secondary `PointerFine` device) skip hover activation so tapping a trigger executes its primary action directly on the first tap, while hybrid touch + fine mouse/trackpad setups still open on pointer hover.
-- **Viewport Placement, Scroll & Lifecycle**:
-  - Supports `PlacementAuto` (zero value; resolves to `BottomStart` in `hovercard` and `EndStart` in `sidebar`), `BottomStart`, `Bottom`, `BottomEnd`, `TopStart`, `Top`, `TopEnd`, `EndStart`, `End`, `StartStart`, and `Start` with `AttachEdgeMargin(12)`, `AttachedOrigin()`, and `viewport - 24` geometry clamping across narrow and tiny viewports. Horizontal side placements automatically clamp to available side width or fall back to `BottomStart` when side room is below `min(180, preferredWidth)` and vertical space is available.
-  - Tall read-only content scrolls inside the card up to `MaxHeight` (`340` DIP default) without dismissing the card. Scrolling an outer container so the trigger moves more than 12 DIP along either axis or clips out of view closes the card immediately. Resizing the window records a new anchor position.
-  - Hiding the window (`c.WindowHidden()`) or unmounting an active or pending trigger releases `Scope` state immediately via `ui.Local` cleanup (and fires `OnOpenChange(false)` when an open trigger unmounts) with zero leaked timers or background frame loops.
-  - Respects both `Options.ReduceMotion` and system `c.Preferences().ReduceMotion`.
+- **Hover & Corridor Timing**
+  - Cold hover uses `DefaultOpenDelay` (160 ms), adjusted by the theme's tooltip delay. For a more deliberate preview, set `OpenDelay` to `SlowOpenDelay` (380 ms) and `WarmDelay` to `SlowWarmDelay` (80 ms).
+  - Moving off the trigger starts `DefaultCloseDelay` (150 ms). Crossing the gap into the card or back to the trigger within that time keeps the card open. Otherwise the card fades out over 110 ms. A read-only reference inside the card can own a child card in a separate scope. Reading that child keeps its parent open.
+- **Scoped Warm Handoff (`hovercard.Scope`)**
+  - Share one zero-initialized `hovercard.Scope` across sibling triggers in a window or section. At most one preview can be open in that scope.
+  - Hovering a sibling while a card is open or within `DefaultWarmWindow` (320 ms) of a normal close switches previews without another cold delay. `DefaultWarmDelay` is zero. A negative `WarmWindow` disables this shortcut.
+  - Read `Scope.IsOpen()` or `Scope.ActiveID()` inside a binding to follow changes. `Scope.Close()` dismisses the preview, cancels pending hover and clears the warm window.
+- **Keyboard, Focus & Accessibility**
+  - Keyboard navigation that gives the trigger visible focus opens the preview immediately.
+  - A read-only panel uses `ui.RoleTooltip` and `KeepFocus()`. The trigger's `DescribedBy` relation exposes the preview copy to assistive technology. Tab advances directly to the next focusable element in the document.
+  - Escape dismisses the open card even when hovered without focus. The preview stays dismissed until the pointer and keyboard focus leave the trigger.
+- **Primary Trigger Action & Touch Contract**
+  - Attaching `HoverCard` preserves the trigger's primary click or link navigation (`OnClick`, `ui.Link`, `link.Link`) and dismisses the preview on activation.
+  - Touch-only environments (`NoAnyHover`, or coarse `NoHover` without a secondary `PointerFine` device) skip hover activation, so the first tap performs the primary action. Hybrid devices still support hover with a fine pointer.
+- **Viewport Placement, Scroll & Lifecycle**
+  - `PlacementAuto` defaults to `BottomStart`. Other choices include `Bottom`, `BottomEnd`, `TopStart`, `Top`, `TopEnd`, `EndStart`, `End`, `StartStart` and `Start`. The panel defaults to 320 DIP wide with a 6 DIP gap. The 12 DIP edge margin shrinks in tiny viewports. Side placements clamp to available width or fall back to `BottomStart` when side room is below `min(180, preferredWidth)` and vertical space is available.
+  - Tall content scrolls inside the card up to `MaxHeight` (340 DIP by default). Scrolling an outer container so the trigger moves more than 12 DIP along either axis or clips out of view closes the card. Resizing the window records a new anchor position.
+  - Hiding the window or unmounting the trigger clears pending hover and releases the active preview. Unmounting an open trigger calls `OnOpenChange(false)`. Both `Options.ReduceMotion` and the system reduced-motion preference disable transitions.
 
 ## Complete Consumer Example
+
+Call `hovercard.HoverCard` immediately after creating the trigger. Pass
+`hovercard.Options` for fixed settings or a function that reads signals and
+returns `hovercard.Options` for live settings. The returned
+`ui.Reader[ui.Element]` tracks the panel. For a directly disabled `ui.Text`
+trigger, also supply `Options.Disabled` or disable its enclosing container.
+
+Hover over the file to read the summary. Click the same button to select the
+file and dismiss its preview.
 
 ```go
 package main
 
 import (
+	"log"
+
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -52,42 +64,61 @@ import (
 type WorkspaceNotes struct {
 	WindowTheme *theme.Appearance
 	Previews    hovercard.Scope
-	ActivePath  string
+	ActivePath  *ui.Signal[string]
 }
 
 func NewWorkspaceNotes() *WorkspaceNotes {
 	return &WorkspaceNotes{
 		WindowTheme: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}),
+		ActivePath:  ui.NewSignal("none"),
 	}
 }
 
-func (w *WorkspaceNotes) View(c *ui.Context) {
-	theme.Adopt(c, w.WindowTheme)
-	ui.Column(c).Fill().Padding(24).Gap(12).Background(c.Theme().Background).Children(func() {
-		c.Key("router-ref")
-		chip := button.Button(c, "internal/http/router.go", button.Options{})
-		chip.OnClick(func() { w.ActivePath = "internal/http/router.go" })
-
-		hovercard.HoverCard(c, chip, hovercard.Options{
+func (w *WorkspaceNotes) View() {
+	theme.AdoptAppearance(w.WindowTheme)
+	ui.Column().Style(
+		s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background),
+		s.Padding(theme.SpaceSection), s.Gap(theme.SpaceControl), s.Align(s.Start),
+	).Children(func() {
+		const path = "internal/http/router.go"
+		chip := button.Button(path, button.Options{})
+		chip.OnClick(func() { w.ActivePath.Set(path) })
+		hovercard.HoverCard(chip, hovercard.Options{
 			ID:        "router-ref",
 			Scope:     &w.Previews,
 			Placement: hovercard.BottomStart,
 		}, func() {
-			hovercard.Summary(c, hovercard.SummaryOptions{
-				Icon:       icons.Must("file-code"),
-				Title:      "HTTP routing and middleware",
-				Subtitle:   "internal/http/router.go",
-				Monospace:  true,
-				Body:       "Registers health checks, static bundle handlers, and session dispatch routes.",
-				Metrics:    []hovercard.Metric{{Value: "324 lines", Label: "Size"}, {Value: "+48 / -11", Label: "Delta"}},
-				FooterIcon: icons.Must("clock"),
+			hovercard.Summary(hovercard.SummaryOptions{
+				Icon:      icons.FileCode(),
+				Title:     "HTTP routing and middleware",
+				Subtitle:  path,
+				Monospace: true,
+				Body:      "Registers health checks, static bundle handlers, and session dispatch routes.",
+				Metrics: []hovercard.Metric{
+					{Value: "324 lines", Label: "Size"},
+					{Value: "+48 / -11", Label: "Delta"},
+				},
+				FooterIcon: icons.Clock(),
 				Footer:     "Updated 18m ago",
 			})
 		})
+		ui.Textf("Active file: %s", w.ActivePath).Role(ui.RoleStatus)
 	})
 }
 
-func main() {}
+func main() {
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(mygo.WindowOptions{
+			Title:   "Workspace notes",
+			Width:   640,
+			Height:  480,
+			Content: ui.View(NewWorkspaceNotes().View),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
 ```
 
 ## Gallery Forms

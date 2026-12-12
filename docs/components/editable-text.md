@@ -1,7 +1,7 @@
 # Editable text
 
 `ui/editabletext` edits an ordinary name or short description in place as an
-atomic control. The existing `ui/inlineedit` AI proposal API is unchanged.
+atomic control. For AI rewrite proposals, see [Inline edit](inline-edit.md).
 
 | Code | Form | Slug | Page |
 | --- | --- | --- | --- |
@@ -11,49 +11,55 @@ atomic control. The existing `ui/inlineedit` AI proposal API is unchanged.
 ## Ownership and adoption
 
 Retain one `State` at a stable address per field per window. Give every field a
-nonempty stable `Source.ID` (for example `project-8/title`); never use its text as
-identity. Call `Text` under a stable native key. `Source.Value` is the host's
-current business value. `State.Draft()` is only the current unconfirmed input.
-`Change` is an adoption request, not a save receipt.
+nonempty stable `Source.ID` (for example `project-8/title`) independent of its text.
+Bind the host's current source through `Options.SourceFunc`. When supplied,
+this function takes precedence over the static `Source` argument. `Source.Value`
+holds the adopted text. `State.Draft()` includes unconfirmed input.
+`Change` asks the host to adopt the edit. Persistence stays with the host.
 
 ```go
 package editableexample
 
 import (
-    "errors"
-    "strings"
-    "unicode/utf8"
+	"errors"
+	"strings"
+	"unicode/utf8"
 
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/editabletext"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/editabletext"
 )
 
 type ProjectTitle struct {
-    Editor editabletext.State
-    Source editabletext.Source
+	Editor editabletext.State
+	Source *ui.Signal[editabletext.Source]
 }
 
-func (m *ProjectTitle) View(c *ui.Context) {
-    if m.Source.ID == "" {
-        m.Source = editabletext.Source{ID: "project-8/title", Revision: 1, Value: "Atlas workspace"}
-    }
-    editabletext.Text(c.Key("project-title"), &m.Editor, m.Source, editabletext.Options{
-        Label: "Project name", FontSize: 20, FontWeight: 600,
-        OnConfirm: func(q editabletext.Change) error {
-            if strings.TrimSpace(q.Value) == "" {
-                return errors.New("Enter a project name")
-            }
-            if utf8.RuneCountInString(q.Value) > 160 {
-                return errors.New("Use 160 characters or fewer")
-            }
-            if q.ID != m.Source.ID || q.Revision != m.Source.Revision {
-                return errors.New("Project changed; review the latest name")
-            }
-            m.Source.Value = q.Value
-            m.Source.Revision++
-            return nil
-        },
-    })
+func (m *ProjectTitle) View() {
+	if m.Source == nil {
+		m.Source = ui.NewSignal(editabletext.Source{ID: "project-8/title", Revision: 1, Value: "Atlas workspace"})
+	}
+	editabletext.Text(&m.Editor, editabletext.Source{}, editabletext.Options{
+		SourceFunc: m.Source.Get,
+		Label:      "Project name",
+		FontSize:   20,
+		FontWeight: 600,
+		OnConfirm: func(q editabletext.Change) error {
+			if strings.TrimSpace(q.Value) == "" {
+				return errors.New("Enter a project name")
+			}
+			if utf8.RuneCountInString(q.Value) > 160 {
+				return errors.New("Use 160 characters or fewer")
+			}
+			current := m.Source.Peek()
+			if q.ID != current.ID || q.Revision != current.Revision {
+				return errors.New("Project changed. Review the latest name")
+			}
+			current.Value = q.Value
+			current.Revision++
+			m.Source.Set(current)
+			return nil
+		},
+	})
 }
 ```
 
@@ -95,19 +101,18 @@ not provide an asynchronous save state machine. A nil handler is read-only.
 
 ## External replacement and current-draft rules
 
-Changing any `Source` field replaces the draft immediately on the next build,
-including during editing. Advance `Revision` for an explicit replacement even
+Publish a new `Source` with `m.Source.Set(next)`. Changing any field replaces
+the draft, including during editing. Advance `Revision` for an explicit replacement even
 when the string is identical. A same-ID update keeps editing open and selects
-the replacement. A different ID closes editing; switching back shows the host's
-value rather than resurrecting the abandoned draft.
+the replacement. A different ID closes editing. Switching back shows the host's
+value. Use `StateFunc` when the field also needs to switch state owners.
 
 `ReplaceDraft(id, text)` directly replaces or clears the matching current draft;
 a different ID is rejected. Replacement opens editing so unadopted text never
 appears as the reading value. `Cancel()` directly discards it. These operations
-reset native undo and composition on the next build and keep no hidden recovery
+reset native undo and composition and keep no hidden recovery
 copy. They require no draft-save acknowledgement. Call state methods on the UI
-thread. Keep each object field's state independent; do not use one State twice
-in a build or share it between windows.
+thread. Never copy an active state or share it across mounts or windows.
 
 ## Typography and width
 

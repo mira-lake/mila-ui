@@ -9,38 +9,65 @@ for compact choices, mixed states or select-all hierarchies.
 package preferences
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/checkboxcard"
-    "github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/checkboxcard"
+	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
-// Settings belongs to one window. Initialize saved values outside View.
-type Settings struct { Desktop, Email, Mobile bool }
+// Settings belongs to one window.
+type Settings struct {
+	Desktop, Email, Mobile *ui.Signal[bool]
+}
 
-func (s *Settings) View(c *ui.Context) {
-    c.Key("channels")
-    checkboxcard.CheckboxCards(c, []checkboxcard.Option{
-        {ID: "desktop", Label: "Desktop notifications", Description: "Receive messages that need attention while you work.", Icon: icons.Monitor(), Checked: &s.Desktop},
-        {ID: "email", Label: "Email digest", Description: "Collect unread updates for a focused review.", Meta: "Once a day", Checked: &s.Email},
-        {ID: "mobile", Label: "Mobile push", Checked: &s.Mobile, DisabledReason: "Connect a mobile device first"},
-    }, checkboxcard.Options{Label: "Notification channels"})
+func NewSettings(desktop, email, mobile bool) *Settings {
+	return &Settings{
+		Desktop: ui.NewSignal(desktop),
+		Email:   ui.NewSignal(email),
+		Mobile:  ui.NewSignal(mobile),
+	}
+}
+
+func (s *Settings) View() {
+	checkboxcard.CheckboxCards([]checkboxcard.Option{
+		{
+			ID: "desktop", Label: "Desktop notifications", Checked: s.Desktop,
+			Description: "Receive messages that need attention while you work.",
+			Icon:        icons.Monitor(),
+		},
+		{
+			ID: "email", Label: "Email digest", Checked: s.Email,
+			Description: "Collect unread updates for a focused review.",
+			Meta:        "Once a day",
+		},
+		{
+			ID: "mobile", Label: "Mobile push", Checked: s.Mobile,
+			DisabledReason: "Connect a mobile device first",
+		},
+	}, checkboxcard.Options{Label: "Notification channels"})
 }
 ```
 
-Each `Option.Checked` points directly to its persistent host bool. Keep values
-and nonempty, sibling-unique original IDs stable across sorting and translation;
-labels may repeat. Use separate values and group keys for independent instances
-and separate window models. Removed options, disabled values and values outside
-the current option list remain the host's data. Rendering never chooses defaults
-or clears values. A nil binding is unchecked and disabled. Use `Option.Disabled`
-to disable an option without a reason. A nonempty `DisabledReason` also disables
+Call `NewSettings` once per window with the saved values. Each `Option.Checked`
+accepts a `ui.Reader[bool]`. Pass a distinct `*ui.Signal[bool]` for each editable
+choice. A read-only reader follows external updates but leaves the card disabled
+and outside the Tab order. A nil binding is unchecked and disabled.
+
+Use nonempty, sibling-unique IDs. Keep each ID and signal with its original
+choice across sorting and translation. Labels may repeat. For a changing list,
+pass a function that reads signals and returns `[]checkboxcard.Option`, or
+pass a list signal created with `ui.NewSignalFunc(options, nil)`.
+
+Values remain with the host when choices are disabled or removed from the list.
+Rendering never chooses defaults or clears values. Use `Option.Disabled` to
+disable a card without a reason. A nonempty `DisabledReason` also disables
 it and stays readable with a lock mark. `Options.Disabled` gates every card
-without changing any value.
+without changing any value. Use `Options.DisabledFunc` to bind availability
+to a signal while the group is mounted.
 
 `Options.OnChange(id, checked)` observes the updated native binding once per
 explicit change. It receives the original ID. External refill and rendering do
-not emit it. Do not invert the bool again in an `OnClick`. The returned element
-is a layout group; its `Changed` notice does not aggregate child edits.
+not emit it. The returned element groups the cards for layout. Use the group
+option for edit notifications and leave the native click handlers in place.
 
 `Grid` is the default: equal flexible cards wrap at the actual parent width.
 `MinCardWidth` defaults to a 160-DIP preferred basis and shrinks inside narrower
@@ -50,19 +77,18 @@ Optional icons use the existing shared SVG vocabulary. Cards have the same
 16-DIP padding, panel radius, typography and background emphasis as RadioCards.
 No interactive content slot or nested action is provided.
 
-The whole card is one native `CheckboxBase`, with the title as its accessible
+Each editable card is one native `ui.CheckboxBase`, with the title as its accessible
 name and description, metadata and disabled reason as its accessible description.
 The square check is decorative, never a second control. Tab visits every enabled
 card independently; Space or a pointer click toggles only that card. Arrow keys
 do not select neighboring cards. A check glyph distinguishes selection from
 color alone. The native focus outline has a 2-DIP offset from the selected edge.
 
-All feedback stays on its own card: border, background and check opacity use a
-140 ms native easing transition. Cards never move or exchange a selection ring.
-Interrupting a transition continues from the current value. `ReduceMotion` and
-the system preference snap to the target. There are no timers, stored elements,
-geometry transitions or shared match identities; hidden/removed cards stop
-requesting frames. RadioCards retain their existing single-selection motion.
+Each card animates its own border and background over 180 ms. The check mark
+animates in place. Interrupting a transition continues from the current value.
+`ReduceMotion`, its reactive form `ReduceMotionFunc`, and the system preference
+snap to the target. Hidden or removed cards stop requesting frames.
+RadioCards retain their existing single-selection motion.
 
 The gallery exposes `CheckboxCards-01` (icons), `CheckboxCards-02` (metadata) and
 `CheckboxCards-03` (vertical list with an unavailable channel), under **Selection & Date

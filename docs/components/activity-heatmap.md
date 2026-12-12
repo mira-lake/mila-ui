@@ -4,31 +4,32 @@
 per week. Use it for daily rhythm and quiet weeks, such as contributions, token
 usage or exercise. Exact rankings across people need a separate comparison.
 
-The horizontally scrolling grid uses `Plot` and `Rect` from MyGo's
-`github.com/egoist/mygo/ui/chart` package. Each day is a native `ui.ButtonBase`
-in the plot's focus group. The legend uses `ui.ToggleBase`.
+The horizontally scrolling grid uses the `Plot` function in `github.com/egoist/mygo/ui/chart`. Each day is a
+native `ui.ButtonBase` in the plot's focus group. The legend uses
+`button.ToggleButton`.
 
 Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/heatmap"
+	"github.com/mira-lake/mila-ui/ui/heatmap"
 )
 ```
 
 ## Adopt data
 
 Keep one state per chart/window. Aggregate events in the host's chosen timezone
-before converting them to `YYYY-MM-DD`. Call `Replace` when that data changes,
-not inside a view:
+before converting them to `YYYY-MM-DD`. Use the following setup in a function
+that returns an error. Call `Replace` on the same state on the UI thread when
+the data changes.
 
 ```go
 var activity heatmap.ActivityHeatmapState
 err := activity.Replace("2025-01-01", "2025-12-31", []heatmap.HeatmapDay{
-    {Date: "2025-03-18", Value: 42000, Label: "2025-03-18 · 42,000 tokens"},
+	{Date: "2025-03-18", Value: 42000, Label: "2025-03-18 · 42,000 tokens"},
 })
 if err != nil {
-    return err
+	return err
 }
 ```
 
@@ -42,18 +43,25 @@ longest nonzero streak and earliest maximum day.
 
 ## Render
 
+Mount the grid once in the view. The host supplies `openDay func(string)`.
+For controls that change the grid in place, pass signal getters to
+`CellSizeFunc`, `WeekStartsOnFunc` or `ShowLegendFunc`. Use `StateFunc` to
+switch between independent activity states.
+
 ```go
-heatmap.ActivityHeatmap(c, &activity, heatmap.ActivityHeatmapOptions{
-    Label: "Daily token usage in 2025", Unit: "tokens · 2025",
-    ShowLegend: true, CellSize: 24,
-    OnSelect: func(day heatmap.HeatmapDay) { openDay(day.Date) },
+heatmap.ActivityHeatmap(&activity, heatmap.ActivityHeatmapOptions{
+	Label: "Daily token usage in 2025", Unit: "tokens · 2025",
+	ShowLegend: true, CellSize: 24,
+	OnSelect: func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })
 ```
 
 A click, Enter or Space updates `Selected` to the original date and then invokes
-`OnSelect`. It requests viewing, not a business write. `Selected` can also be set
-by the host. A new range clears a selection outside it. Hover/focus does not
-change the selected date. A keyboard action makes the readout follow the focused
+`OnSelect`. The callback requests a view of that day. Call
+`activity.Select(date)` to update a mounted chart from the host or
+`activity.Select("")` to clear the selection. `activity.Clear()` also removes
+the adopted data. A new range clears a selection outside it. Hover and focus
+leave the selected date unchanged. A keyboard action makes the readout follow the focused
 date even while the pointer rests over another cell; moving or clicking the
 pointer returns the readout to the hovered date. `HeatmapDay.Label` supplies each day's tooltip and
 accessible name; the default is the ISO date plus its exact numeric value.
@@ -88,13 +96,13 @@ comparing ranges with a shared scale. `Color` supplies the highest intensity;
 other levels mix that hue with the current neutral surface. Default is the
 semantic success color. `WeekStartsOn` supports Sunday (default) or Monday.
 
-Cells fade in as a bounded wave; changed data recolors in a sweep. When the
+Cells fade in column by column and recolor in a sweep as data changes. When the
 range shifts, overlapping dates keep their current color as the sweep starts.
-One shared readout moves between cells. Native `ContentTransition{Numeric: true}`
-rolls changed total and readout
-characters. Text and `Summary` expose exact facts throughout. `FormatValue`
-is an optional pure total formatter; day labels remain host-owned text.
-Content transitions and cells are paint-driven and settle within 600ms.
+One shared readout moves between cells. The total uses `motion.NumericText`
+to roll changed digits. The readout shows the current day label. Text and
+`Summary` expose exact facts throughout. `FormatValue` is an optional pure
+total formatter. The host supplies day labels.
+The cell sweep is paint-driven and settles within 600 ms.
 System or explicit `ReduceMotion` snaps to the supplied state without replay.
 
 `Disabled` blocks day activation. `Loading` or a nonempty `Error` also blocks

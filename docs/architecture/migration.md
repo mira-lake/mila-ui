@@ -3,12 +3,32 @@
 Mila UI moved from the historical single-root `package mila` to focused
 `ui/<component>` packages with mirrored external tests in `tests/<component>`.
 
+## Mounting a reactive view
+
+Use the MyGo version pinned in [go.mod](../../go.mod). A window mounts its
+view and updates the parts that read changing data. Remove the leading
+context argument from component calls. Retain the signals a control edits,
+and use a reader or an options callback for changing host values. For example,
+a switch can edit a boolean signal created once with `ui.NewSignal(false)`.
+Pass that signal to `toggle.Switch` and read its value in dependent bindings.
+
+- Give `ui.For` a stable key for each logical row. A label, sort position or
+  revision can change while an editor still owns focus and undo history.
+- Use `ui.Show` for conditional content. Use `ui.DynamicOn` when the key
+  identifies a new mount. Changing the key retires the previous subtree.
+- Publish asynchronous results on the owning window with `window.Update`.
+  Match the request to its owner before applying a reply.
+- Keep long-lived drafts with the tab or document. Release transient resources
+  on unmount and call the owner's `Close()` when retiring it. For example,
+  `threadpanel.FileViewOptions.RetainOnUnmount` keeps the same document's
+  draft when inactive tabs are unmounted.
+
 ## Updating component callers
 
 | Previous API | Current usage |
 | --- | --- |
-| `notification.State.Close(c, id)` | Call `Dismiss(c, id)` for one notice or `DismissAll(c)` for the active stack. |
-| `Presentation(c, state)` in `ui/status` | Read the localized label with `state.Text(c)`, the icon with `state.Glyph()`, and its color with `state.Color(c)`. |
+| `notification.State.Close(c, id)` | Call `Dismiss(id)` for one notice or `DismissAll()` for the active stack. |
+| `Presentation(c, state)` in `ui/status` | Read the localized label with `state.Text()`, the icon with `state.Glyph()`, and its color with `state.Color()`. |
 | Dropzone `OnChange` receiving full items | Accept `[]dropzone.ItemSummary` and fetch bytes on demand with `state.ItemData(id)`. |
 | Embedded `DatePickerOptions` in `calendar.DateRangePickerOptions` | Set the range picker’s fields directly in keyed literals. |
 | `menu.ActionMenuState.Armed` and `Dispatched` | Read `ArmedID()` and `DispatchedID()`. The menu manages both values. |
@@ -112,7 +132,7 @@ Terrain's MyGo rectangle adaptation is internal SDK integration in `internal/uis
 
 | Previous API or setting | Replacement |
 | --- | --- |
-| Per-component `Options.Appearance` or appearance arguments | Call `theme.Adopt(c, app)` each build, or build children inside `theme.WithAppearance`. Read `theme.TokensOf(c)` in the subtree. |
+| Per-component `Options.Appearance` or appearance arguments | Call `theme.AdoptAppearance(app)` at the window root, or use `theme.WithAppearance` for a subtree. Capture `theme.TokensOf()` in that scope and read the returned reader in bindings. |
 | Surface package's `StyleFloating` | Apply the tokens' `ApplyFloating` recipe. Use `ApplyFloatingMaterial` or `ApplyFloatingFill` when the caller owns corner geometry. |
 | Theme package's `Palette`, `Colors`, `PaletteFor`, `FloatingBorderColor`, `PopupHighlightColor`, `EmphasisColor`, `OverlayColor`, `OverlaySurfaceColor` | Use scoped tokens, including `Border.Floating`, `Surface.Hover`, `Focus.Ring` and `Surface.Overlay`. Each preset supplies its own brand color. |
 | `TokensForOptions`, `TokensForAppearance`, `CatalogForAppearance` | Use `NewAppearance` and its `Tokens()` and `Catalog()` methods outside a build. `TokensFor` accepts a bare native theme. |
@@ -121,9 +141,9 @@ Terrain's MyGo rectangle adaptation is internal SDK integration in `internal/uis
 | Static radius and font-size constants, mutable Type styles and the TextStyle Apply method | Use the scoped radius ladder, typography role sizes, and typography's `Style`, `Apply` and `ApplyStyle` methods. |
 | `PanelAuto`, `OverlayOpacity` and appearance-level `ReduceTransparency` | Choose solid or translucent panel material. Window preferences can require opacity. |
 | `DefaultTagTintPercent`, `DefaultTagTintAmount`, explicit default argument to tint helpers | Use `theme.DefaultTintPercent` and `theme.DefaultTintAmount`. Call `tok.TintTone(base, local)` or `tok.TintColor(base, neutral, local)`. |
-| Icon helpers `DrawFileTypeTinted` and `DrawFolderTinted`, and the original boolean monochrome arguments | Use `icons.DrawFileType` and `icons.DrawFolder` with a `theme.Tint`. Use `card.ToolIconTint(c, tone, tint)`, the sidebar’s `BadgeTint`, the status badges’ `Tint`, and the filetree and diffviewer options’ `IconTint`. Session status dots retain their saturation enum. |
+| Icon helpers `DrawFileTypeTinted` and `DrawFolderTinted`, and the original boolean monochrome arguments | Use `icons.DrawFileType` and `icons.DrawFolder` with a `theme.Tint`. Use `card.ToolIconTint(tone, tint)`, the sidebar’s `BadgeTint`, the status badges’ `Tint`, and the filetree and diffviewer options’ `IconTint`. Session status dots retain their saturation enum. |
 | The appearance pointer returned by the codeblock state’s `Resolve` method | The first result is a shallow appearance snapshot. Pass its address to `theme.WithAppearance` when mounting the local code surface. |
-| Fixed default syntax palette and no-argument reading options | Use `codeblock.CodeStyleAuto` for preset pairing and `markdown.ReadingMarkdown(c)` for scoped typography. |
+| Fixed default syntax palette and no-argument reading options | Use `codeblock.CodeStyleAuto` for preset pairing and `markdown.ReadingMarkdown()` for scoped typography. |
 | Reasoning level's `Warning` field | Remove the field from level declarations. `Ultra` identifies the highest effort treatment. |
 | Local frame-rate hints | Adopt a `motion.Policy`. Set `MaxFPS` for the foreground limit and `NoBackgroundThrottle` to opt out of the inactive-window cap. |
 
@@ -135,8 +155,8 @@ The following source-breaking changes unify render slot signatures, event callba
 
 For the current stable rules, see [Public API conventions](api-conventions.md).
 
-- **Render slot callbacks drop `*ui.Context`**: All public per-frame render slots on `ui/*` option and item structs (including `composer.ExecutionLevelRenderer`) changed from `func(*ui.Context)` to `func()`, and parameterized render slots dropped their leading `*ui.Context` parameter (preserving business parameters and return values such as `searchresults.Options.Preview func(Preview) ui.Element`). Close over the current frame's `c` instead of taking it as a parameter; pass `composer.CodexLevelRenderer(c)` where a per-frame Codex level renderer is needed.
-- **Standardized nil-state panics and sentinels**: Stateful components that require caller-owned state panic immediately at entry with `"<pkg>: <Func> requires a non-nil *<Type>"`; in this unification pass, entry-point nil guards were added or standardized on `chart.AreaChart`, `chart.LineChart`, `chart.PieChart`, `codeblock.CodeBlock`, `codeeditor.CodeEditor`, `diffviewer.DiffViewer`, `editabletext.Text`, `enveditor.Editor`, `filetree.FileTree`, `filter.Editor`, `iconpicker.Picker`, `input.CodeInput`, `meter.ContextCapacity`, `meter.ContextCapacityWith`, `picker.TreeSelect`, `picker.TreeMultiSelect`, `searchresults.Panel`, `threadpanel.Overview`, and `threadpanel.ArtifactsPanel` (this lists the updated entries rather than every stateful renderer in the library). For the four empty-render nil branches updated in the same pass (`annotation.Reader`, `annotation.Review`, `sidebar.WorkspaceSectionBar`, `sidebar.WorkspaceEmptyFilterFooter`), passing `nil` now emits a zero-size, out-of-flow hidden sentinel (`Absolute().Size(0, 0).Hidden(true).IgnoreInput(true).AccessHidden(true)`) to consume any pending `c.Key(...)` and retire prior mounts without introducing flex gaps, then returns a zero `ui.Element{}`; see each function's GoDoc and [Public API conventions](api-conventions.md#nil-state-contract) for the full optional-state contract.
+- **Render callbacks** now run in the mounted view. Remove the leading context parameter and keep the callback's other parameters and return type. For example, the preview callback in `searchresults.Options` takes a `searchresults.Preview` and returns a `ui.Element`. Use `ui.Current()` inside a builder when it needs window services.
+- Check the [nil-state contract](api-conventions.md#nil-state-contract) before migrating a state pointer. Required owners must be non-nil. `codeblock.CodeBlock` accepts a nil state for a local snippet. Pass an explicit state to retain its search and display choices.
 - **Explicit `ReduceMotion` and `Disabled` options**: `ReduceMotion` was added to `card.ExpandableCardOptions`, `checkbox.Options`, `checkbox.IconCheckboxOptions`, `checkbox.CheckboxGroupOptions`, `codeblock.Options`, `diffviewer.Options`, `filetree.Options`, `filter.Options`, `menu.Options`, `menu.ActionMenuOptions`, `meter.UsageMeterOptions`, `meter.ContextUsageOptions`, `notification.NotificationViewportOptions`, `picker.SelectOptions`, `picker.TreeSelectOptions`, `settings.SubNavOptions`, `settings.TintRowOptions`, `speechbubble.Options`, `speechbubble.AttachmentOptions`, and `surface.DrawerOptions`. `Disabled` was added to `filetree.Options`, `menu.ActionMenuOptions`, `sidebar.SessionMenuOptions`, `sidebar.WorktreeMenuOptions`, `table.PageOptions`, and `quotapool.IndicatorOptions`.
 
 ### Renamed fields, types, and constants
@@ -158,7 +178,7 @@ For the current stable rules, see [Public API conventions](api-conventions.md).
 | `helptip.Placement`, `picker.SelectPlacement` (independent enums) | Type aliases for `surface.Placement` |
 | Badge `Options.AnchorSet` and zero-value `BadgeTopEnd` | Removed `AnchorSet`; `badge.BadgeAnchorAuto` (`0`) is now the zero value (defaults to `badge.BadgeBottomEnd` for presence badges and `badge.BadgeTopEnd` for count, text, and icon badges), shifting `BadgeTopEnd`..`BadgeBottomStart` by `+1` |
 | `button.Size` and `timer.Size` (`uint8` in `ui/timer`) | Type aliases for `theme.ControlSize` (`int`) |
-| Composer `ExecutionLevelRenderer` (`func(*ui.Context, ExecutionLevelContext)`) and `CodexLevelRenderer(c, ctx)` | `composer.ExecutionLevelRenderer` (`func(ExecutionLevelContext)`) and `composer.CodexLevelRenderer(c)` |
+| Composer `ExecutionLevelRenderer` (`func(*ui.Context, ExecutionLevelContext)`) and `CodexLevelRenderer(c, ctx)` | `composer.ExecutionLevelRenderer` (`func(ExecutionLevelContext)`) and `composer.ReasoningLevelRenderer()` |
 | Sidebar `HoverPlacement` (`HoverPlacement*`) | `hovercard.Placement` (`PlacementAuto` = `0` shifts prior numeric enum values by `+1` and defaults to `hovercard.BottomStart` in `hovercard` and `hovercard.EndStart` in `sidebar`; migrate any persisted raw integers by enum semantics rather than numeric constants) |
 | Floating panel `PlacementRight` | `floatingpanel.PlacementEnd` |
 | Notification `NotificationPlacement` | `notification.Placement` |

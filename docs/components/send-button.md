@@ -7,12 +7,18 @@ state uses the same target and glyph box, so the composer does not move when the
 action changes.
 
 Use it for the standard send action that becomes stop while a request is
-running. For ordinary actions use [Buttons and actions](button.md); for a text
-field with a static action use
-[Input with Action](input.md#actions-and-loading). The host owns draft text, request
-status, provider execution, cancellation and result receipts.
+running. See [Buttons and actions](button.md) for ordinary actions and
+[Input with Action](input.md#actions-and-loading) for a text field with a
+static action. The host owns the draft, request status, execution,
+cancellation and results.
 
 ## Complete example
+
+Create the model once with `NewComposer(start, stop)` and call
+`RenderComposer(m)` in the window view. The host supplies a nonblocking
+`start` that takes the draft and a `stop` that requests cancellation.
+The text input writes to `Draft`. Both the status text and the button
+follow the same signals.
 
 ```go
 package example
@@ -20,44 +26,65 @@ package example
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 )
 
 type Composer struct {
-	Draft  string
-	Status button.SendStatus
+	Draft  *ui.Signal[string]
+	Status *ui.Signal[button.SendStatus]
+	Send   func()
+	Stop   func()
 }
 
-func (m *Composer) Send() {
-	if strings.TrimSpace(m.Draft) == "" {
-		return
+func NewComposer(start func(string), stop func()) *Composer {
+	m := &Composer{
+		Draft:  ui.NewSignal(""),
+		Status: ui.NewSignal(button.SendIdle),
+		Stop:   stop,
 	}
-	m.Status = button.SendSubmitting
-	// Start the request in the host, then publish its real stream or failure.
-}
-
-func (m *Composer) Stop() {
-	// Ask the host to cancel; it adopts the real receipt.
+	if start != nil {
+		m.Send = func() {
+			draft := m.Draft.Peek()
+			if m.Status.Peek() != button.SendIdle || strings.TrimSpace(draft) == "" {
+				return
+			}
+			m.Status.Set(button.SendSubmitting)
+			start(draft)
+		}
+	}
+	return m
 }
 
 func (m *Composer) Finish() {
 	// Call after the request ends or cancellation is confirmed.
-	m.Status = button.SendIdle
+	m.Status.Set(button.SendIdle)
 }
 
-func RenderComposer(c *ui.Context, m *Composer) {
-	ui.Column(c).Gap(8).Children(func() {
-		ui.TextInput(c, &m.Draft).Label("Message").FillWidth()
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Message is ready").Grow(1)
-			c.Key("send")
-			button.SendButton(c, button.SendButtonOptions{
-				Status: m.Status,
-				Empty:  strings.TrimSpace(m.Draft) == "",
-				OnSend: m.Send,
-				OnStop: m.Stop,
-			})
+func RenderComposer(m *Composer) {
+	empty := func() bool { return strings.TrimSpace(m.Draft.Get()) == "" }
+	ui.Column().Style(s.Gap(8)).Children(func() {
+		ui.TextInput(m.Draft).Label("Message").Style(s.Width(s.Fill))
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(func() string {
+				switch m.Status.Get() {
+				case button.SendSubmitting:
+					return "Sending message"
+				case button.SendStreaming:
+					return "Receiving reply"
+				}
+				if empty() {
+					return "Type a message"
+				}
+				return "Message is ready"
+			}).Style(s.Grow(1))
+			button.SendButton(button.SendButtonOptions{
+				StatusFunc: m.Status.Get,
+				EmptyFunc:  empty,
+				OnSend:     m.Send,
+				OnStop:     m.Stop,
+			}).Key("send")
 		})
 	})
 }
@@ -68,58 +95,71 @@ func RenderComposer(c *ui.Context, m *Composer) {
 | Status | Glyph | Activation |
 | --- | --- | --- |
 | `button.SendIdle` | Up arrow | `OnSend`, unless the draft is empty |
-| `button.SendSubmitting` | Progress | None; the request is being accepted |
+| `button.SendSubmitting` | Progress | None while the host accepts the request |
 | `button.SendStreaming` | Stop square | `OnStop` |
 
-`Status`, `Empty` and the draft are caller-owned. Set `SendSubmitting` when a
-send is accepted, `SendStreaming` only after the host observes output, and
-`SendIdle` after the request ends or cancellation is confirmed. A nil `OnSend`
-or `OnStop` leaves that state inactive without dropping focus; use `Disabled`
-for a control that is genuinely unavailable and should leave the Tab order.
+The host owns the draft, `Status` and `Empty`. The example sets
+`SendSubmitting` before calling `start` to prevent duplicate sends.
+When output arrives, call `m.Status.Set(button.SendStreaming)`. Call
+`m.Finish()` on failure, completion or confirmed cancellation. For background
+work, capture `c := ui.Current()` on the UI thread before starting the
+worker. Use `c.Post` to apply results on that thread and discard results
+from requests that are no longer current.
 
-`Empty` affects only `SendIdle`. While streaming, the same control remains an
-active Stop even when the draft is empty. This is why an empty send action uses
-assistive unavailable semantics rather than native disabling: stopping a
-request often leaves an empty composer, and focus must not fall onto the page.
+`Empty` affects only `SendIdle`. An empty draft still allows Stop while
+streaming. A nil `OnSend` or `OnStop` leaves the corresponding action
+inactive and preserves focus. Use `Disabled` to remove the button from
+the Tab order.
 
 ## Shapes and sizes
 
+Here `draft` and `status` are the signals from the example above, and
+`send` and `stop` are the two action callbacks.
+
 ```go
-button.SendButton(c, button.SendButtonOptions{
-	Status: button.SendIdle,
-	Empty:  strings.TrimSpace(draft) == "",
-	Size:   button.Large,  // Small 28, Medium 36, Large 44 DIP
-	Shape:  button.SendRound, // or button.SendSquare
-	OnSend: send,
-	OnStop: stop,
+button.SendButton(button.SendButtonOptions{
+	StatusFunc: status.Get,
+	EmptyFunc:  func() bool { return strings.TrimSpace(draft.Get()) == "" },
+	Size:       button.Large,
+	Shape:      button.SendRound, // or button.SendSquare
+	OnSend:     send,
+	OnStop:     stop,
 })
 ```
 
-`Medium` and `SendRound` are the defaults. `SendSquare` uses the theme's control
-corner radius. The inner glyph box stays proportional to the selected height, so
-all three sizes keep the same visual rhythm and state transitions never change
-the target size.
+The default is `Medium` (36 DIP) with `SendRound`. Other heights are
+`Mini` (20), `Compact` (24), `Small` (28) and `Large` (44 DIP).
+`SendSquare` uses the theme's control corner radius. The glyph box scales
+with the chosen size and the target keeps that size across state changes.
 
 ## Accessibility and keys
 
 - The accessible name changes with the state, for example Send, Sending and
-  Stop. Localize it with `SendButtonLabels`; blank fields use the library
-  catalog and can be overridden by `mila.sendButton*` messages.
-- An empty Idle button and a Submitting button stay focusable but are exposed
-  as unavailable; activation is ignored. Submitting also exposes the busy state.
-- `OnSend` and `OnStop` run during construction. Schedule host work instead of
-  blocking the UI, and update the status from the real receipt or cancellation.
-- `SendButton` does not install composer-level Enter or Escape bindings. When
-  the host wires those keys, advertise them on the returned element:
+  Stop. Set `SendButtonLabels` to localize these names. Blank fields use
+  the library catalog and can be overridden by `mila.sendButton*` messages.
+- Empty Idle and Submitting buttons stay focusable. Assistive technology
+  reports them as unavailable, and Submitting also exposes the busy state.
+- `OnSend` and `OnStop` run on activation. A pointer press must retain the
+  same available action through release. Holding Enter or Space activates
+  the focused button only on the initial key press.
+- The host handles composer-level Enter and Escape shortcuts. `KeyShortcuts`
+  only advertises them to assistive technology. Each call adds a shortcut
+  for the lifetime of the element.
+
+The following example assumes an enabled button with fixed `Status` and
+`Empty` values and matching host shortcuts. For a button that switches
+actions in place, advertise only shortcuts that remain valid throughout
+its lifetime.
 
 ```go
-c.Key("send")
-send := button.SendButton(c, options)
+send := button.SendButton(options).Key("send")
 switch options.Status {
 case button.SendStreaming:
-	send.KeyShortcuts(0, ui.KeyEscape)
+	if options.OnStop != nil {
+		send.KeyShortcuts(0, ui.KeyEscape)
+	}
 case button.SendIdle:
-	if !options.Empty {
+	if !options.Empty && options.OnSend != nil {
 		send.KeyShortcuts(0, ui.KeyEnter)
 	}
 }
@@ -128,35 +168,43 @@ case button.SendIdle:
 ## Motion
 
 Each glyph is a separate layer inside one fixed box. State changes crossfade
-over 150 ms: the arrow lifts 4 DIP and shrinks to 0.9, the square grows from 0.5,
-and both blur out or in over 2 DIP. While Submitting, normal motion paints a thin
-arc with a crisp head and two trailing glow layers at the display frame rate.
-The arc is paint-only: it creates no timers, goroutines, bitmaps or view rebuilds,
-and stops scheduling frames when the button leaves Submitting, is disabled (either
-directly or through an ancestor), is clipped outside the visible region, or the
-window is hidden or inactive. `ReduceMotion` and the system preference keep the
-crossfade but remove the blur, lift and glyph scaling, and show the static loader
-glyph instead of the orbit. Press feedback follows the shared button behavior and
-also respects reduced motion.
+over 150 ms. The arrow lifts 4 DIP and shrinks to 0.9, the square grows
+from 0.5, and both blur by up to 2 DIP. During submission, the button
+paints a thin arc with a crisp head and two trailing glow layers at the
+ambient motion cadence. The orbit needs no layout work, goroutines or
+bitmaps. It stops requesting frames when its layer fades out, the button
+is disabled directly or through an ancestor, it is fully clipped, or the
+window is hidden or inactive.
+
+`ReduceMotion` and the system preference keep the fade, remove blur,
+lift and scaling, and show a static loader in place of the orbit. Press
+feedback follows the shared button behavior and respects reduced motion.
 
 ## API
 
-`SendButtonOptions`:
+`button.SendButton(options)` returns a `ui.Element` that remains valid
+while mounted. Keep one button mounted across status changes to preserve
+focus and the crossfade. An optional `.Key("send")` names it for automation.
+
+In `button.SendButtonOptions`, each non-nil `Func` field takes precedence
+over its matching value. Read signals with `Get` in these functions to
+update the mounted control.
 
 | Field | Type | Contract |
 | --- | --- | --- |
 | `Status` | `button.SendStatus` | `SendIdle`, `SendSubmitting` or `SendStreaming` |
-| `Empty` | `bool` | Host-owned draft emptiness; affects Idle only |
-| `Disabled` | `bool` | Native unavailable state; removes focus |
-| `ReduceMotion` | `bool` | Removes transform/blur motion and the submitting orbit; keeps the fade |
-| `Size` | `button.Size` | `Small`, `Medium` or `Large` |
+| `StatusFunc` | `func() button.SendStatus` | Current request phase |
+| `Empty` | `bool` | Draft emptiness in Idle |
+| `EmptyFunc` | `func() bool` | Current draft emptiness |
+| `Disabled` | `bool` | Native unavailable state that removes focus |
+| `DisabledFunc` | `func() bool` | Current disabled state |
+| `ReduceMotion` | `bool` | Keeps the fade and removes transforms, blur and the orbit |
+| `ReduceMotionFunc` | `func() bool` | Local motion preference combined with system settings |
+| `Size` | `button.Size` | `Mini`, `Compact`, `Small`, `Medium` or `Large` |
 | `Shape` | `button.SendShape` | `SendRound` or `SendSquare` |
 | `Labels` | `button.SendButtonLabels` | Optional Send, Stop, Submitting and Empty text |
-| `OnSend` | `func()` | Called on an active Idle activation |
-| `OnStop` | `func()` | Called on an active Streaming activation |
-
-The returned element is build-scoped. Retain host state and `ui.Handle`, never
-the returned element itself. Set `c.Key` before construction so the crossfade
-keeps one identity across status changes.
+| `LabelsFunc` | `func() button.SendButtonLabels` | Current labels and empty hint |
+| `OnSend` | `func()` | Runs when the user activates Send |
+| `OnStop` | `func()` | Runs when the user activates Stop |
 
 [Implementation](../../ui/button)

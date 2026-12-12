@@ -2,9 +2,9 @@
 
 `Sparkline` presents a single host-supplied metric and its recent trajectory in
 cards, narrow sidebars, and dense table rows through native MyGo `ui/chart`.
-Unlike full [line](line-chart.md), [area](area-chart.md), and [bar](bar-chart.md)
-charts, it omits axes, tick labels, legends, and floating tooltips so numbers
-and direction stay clear in 24–52 DIPs of vertical space.
+It omits axes, tick labels, legends, and floating tooltips. The plot defaults
+to 24 DIP high inline, 48 DIP with a header and 32 DIP on its own. See also
+[line](line-chart.md), [area](area-chart.md), and [bar](bar-chart.md).
 
 The three discoverable forms share one public component and state type:
 
@@ -12,9 +12,9 @@ The three discoverable forms share one public component and state type:
   (label, rolling tabular figure, delta or timestamp aside) above a compact
   scrubbable curve with optional soft area wash.
 - `Sparkline-02` (**Inline Row Sparkline**, `sparkline-inline`): single-row
-  (`Inline: true`) trend strip beside row titles and tabular figures, defaulting
-  to `Static: true` in multi-row lists and tables so rows keep clean Tab order
-  and unimpeded vertical scroll, with opt-in scrubbing when needed.
+  (`Inline: true`) trend strip beside row titles and tabular figures. Set
+  `Static: true` in multi-row lists and tables to keep a clean Tab order
+  and unimpeded vertical scroll. Inline plots support scrubbing by default.
 - `Sparkline-03` (**Bar Sparkline**, `sparkline-bar`): discrete baseline-anchored
   micro-columns (`Kind: SparklineBar`) for interval counts, burst usage, and
   signed positive/negative deltas.
@@ -25,7 +25,6 @@ package sparklinedoc
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 )
 
@@ -44,19 +43,18 @@ func (m *MetricCard) Load() error {
 	})
 }
 
-func (m *MetricCard) View(c *ui.Context) {
-	c.Key("output-speed")
-	chart.Sparkline(c, &m.Trend, chart.SparklineOptions{
-		Label:  "Output speed",
-		Value:  "86 tok/s",
-		Change: "+18 tok/s",
-		Unit:   "tok/s",
-		Area:   true,
-		Tone:   chart.SparklineAccent,
+func (m *MetricCard) View() {
+	chart.Sparkline(&m.Trend, chart.SparklineOptions{
+		Label:     "Output speed",
+		ShowValue: true,
+		Change:    "+18 tok/s",
+		Unit:      "tok/s",
+		Area:      true,
+		Tone:      chart.SparklineAccent,
 		FormatValue: func(v float64) string {
 			return fmt.Sprintf("%.0f", v)
 		},
-	})
+	}).Key("output-speed")
 }
 ```
 
@@ -75,9 +73,15 @@ func (m *MetricCard) View(c *ui.Context) {
 
 ## Data and ownership
 
-Retain one `SparklineState` per sparkline instance on the host model outside
-`View`; the zero value is ready to use on the UI thread. `Replace` validates and
-copies the entire `SparklineSnapshot` atomically:
+Retain one `SparklineState` per instance and window. Its zero value is ready
+to use on the UI thread. Call `Load` before mounting `View` and handle its error.
+Later calls to `m.Trend.Replace` update the mounted plot in place. The example
+uses `ShowValue: true` and leaves `Value` empty so the resting readout follows
+the latest finite sample. An explicit `Value` overrides that reading.
+`Change` is a fixed label supplied by the host. The optional
+`.Key("output-speed")` names the element for automation.
+
+`Replace` validates and copies the entire `SparklineSnapshot` atomically.
 
 - Point `ID` strings must be non-empty and unique within the snapshot.
 - `math.NaN()` marks a missing observation: line segments break cleanly across
@@ -91,10 +95,12 @@ copies the entire `SparklineSnapshot` atomically:
   synthetic connecting line; constant series center cleanly without division by
   zero; tiny layout boxes degrade safely without out-of-bounds drawing.
 - Accepted updates keep `SelectedID()` on the matching point `ID` when it still
-  exists, or return to the resting summary when removed. Rendering and scrubbing
-  never mutate caller slices or start timers, goroutines, or collectors.
+  exists, or return to the resting summary when removed. Repeating the same
+  snapshot preserves animation progress. Rendering and scrubbing leave caller
+  slices untouched. The host owns data collection.
 
-Scale policy matches visual meaning:
+Use `RangeFunc`, `DisabledFunc` and `ReduceMotionFunc` to bind changing options
+to signal getters. Each getter overrides its corresponding fixed option.
 
 - `SparklineLine` fits the observed `min..max` span with breathing room by
   default; set `IncludeZero: true` when zero-anchored magnitude matters, or pass
@@ -122,9 +128,10 @@ When `Static` is `false` (default) and `Disabled` is `false`:
   one sample slot, `PageDown`/`PageUp` jump by roughly one-sixth of the window
   (`max(1, (n+5)/6)`), `Home`/`End` jump to the first or last sample slot, and
   `Escape` or focus loss clears inspection back to the resting reading.
-- **Mode transitions**: switching a sparkline to `Static: true` or
-  `Disabled: true` clears any active inspection back to the resting summary and
-  reports `""` through `OnInspect`.
+- **Mode transitions**: disabling the plot through `DisabledFunc` or mounting it
+  with `Static: true` clears active inspection and reports `""` through
+  `OnInspect`. To change `Static` at runtime, use `ui.DynamicOn` around the
+  sparkline and keep its state outside that subtree.
 - **Intent separation**: `OnInspect(pointID)` reports changes to the inspected
   point (`""` when cleared). Clicking a point or pressing `Enter`/`Space` while
   inspecting invokes `OnActivate(pointID)` separately so hosts decide whether to
@@ -139,13 +146,13 @@ aligned without horizontal jitter during scrubbing.
 
 ## Motion and idle cost
 
-Initial reveal (left-to-right curve draw or baseline bar rise), data morphing
-across updates, cursor glide, and numeric readout transitions (`ContentTransition`
-with tabular figures) run as bounded paint-only animations (~130–260 ms). Rapid
-mid-flight `Replace` calls re-anchor from the exact currently painted geometry
-with zero jump. Both `ReduceMotion: true` and system reduced-motion preferences
+The plot animates at paint time. Initial reveal (left-to-right curve draw or
+baseline bar rise) and data transitions take 240 ms. The cursor glides over
+120 ms and the tabular
+readout uses the 320 ms `motion.NumericMetric` spring. Rapid mid-flight
+`Replace` calls continue from the currently painted geometry.
+Both `ReduceMotion: true` and system reduced-motion preferences
 snap immediately. Once settled, the sparkline requests zero animation frames at
-rest. Web accessibility limits follow the pinned SDK bridge notes in
-[publishing](../architecture/publish-web.md#web-accessibility-support).
+rest. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
 
 [Implementation](../../ui/chart/sparkline.go)

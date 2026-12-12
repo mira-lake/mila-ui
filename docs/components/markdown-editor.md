@@ -2,35 +2,48 @@
 
 `markdowneditor.MarkdownEditor` provides a hybrid rich-text and raw-source
 Markdown editor built over MyGo `ui/richtext` and Mila `ui/codeeditor`. It
-derives every color, radius, and typography metric from `theme.TokensOf(c)`
+reads the scoped theme through `theme.TokensOf()`
 across Moon Light, Moon Dark, OLED Pure Black, and High Contrast appearances.
 
 Example imports for this page:
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/button"
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 )
 ```
 
+Load the initial source into a fresh `markdowneditor.State` before mounting
+the view. Call `SetMarkdown` once per document load. It establishes a clean
+baseline and clears undo history. To reopen unsaved work, call
+`State.RestoreDraft(saved, draft)` on load. The editor displays the draft
+and compares it with the saved text, even when the draft is empty.
+
 ```go
-// Initialize retained state outside View:
-// model.Editor.SetMarkdown(initialSource)
-// Call model.Editor.Close() when retiring the document or window.
-c.Key("doc-editor")
-markdowneditor.MarkdownEditor(c, &model.Editor, markdowneditor.Options{
-    Label:       "Markdown editor",
-    Placeholder: "Start writing or type / to insert a block...",
-    Height:      460,
-    OnSave: func(md string) {
-        saveDocument(md)
-        model.Editor.MarkSaved()
-    },
+model.Editor.SetMarkdown(initialSource)
+```
+
+Mount the editor in the view. Here `saveDocument` returns true on synchronous
+success.
+
+```go
+markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
+	Label:       "Markdown editor",
+	Placeholder: "Start writing or type / to insert a block...",
+	Height:      460,
+	OnSave: func(md string) {
+		if saveDocument(md) {
+			model.Editor.MarkSaved()
+		}
+	},
 })
 ```
+
+For asynchronous saves, verify the document identity and revision on the UI
+thread before calling `MarkSaved`.
+Bind changing options such as `ReadOnlyFunc` and `HideToolbarFunc` to signals.
 
 ## Forms
 
@@ -41,7 +54,7 @@ markdowneditor.MarkdownEditor(c, &model.Editor, markdowneditor.Options{
 
 ## Round-trip guarantees
 
-- **Byte-exact before editing**: `State.Markdown()` returns the exact bytes supplied to `State.SetMarkdown(raw)` until the user modifies content. Undoing back to the loaded snapshot restores the original unedited bytes and clears `State.Dirty()`.
+- **Byte-exact before editing**: `State.Markdown()` returns the exact bytes supplied to `State.SetMarkdown(raw)` until the user modifies content. Undoing back to the loaded snapshot restores the original bytes. `State.Dirty()` compares the current Markdown with the last loaded or saved baseline.
 - **Non-destructive mode switching**: Switching between `ModeRich` and `ModeSource` without editing never rewrites untouched source and preserves the rich-text undo stack.
 - **YAML frontmatter preservation**: A leading `---` block (closed by `---` or `...`) is split before rich parsing, exposed via `State.Frontmatter()`, surfaced as a compact `{}` (`icons.Braces`) trigger inside the 36-DIP header with a read-only `hovercard.HoverCard` preview (click to switch to `ModeSource`), and rejoined verbatim on export.
 - **Per-block fence language preservation**: Fenced code-block info strings (such as `go` or `json`) are mapped onto stable paragraph IDs (`richtext.Document.IdentifyParagraphs`) so inserting paragraphs above a block or deleting lines inside it preserves each block's language tag on export.
@@ -58,19 +71,17 @@ markdowneditor.MarkdownEditor(c, &model.Editor, markdowneditor.Options{
 ## Frameless embedding
 
 ```go
-c.Key("inspector-notes")
-markdowneditor.MarkdownEditor(c, &model.Editor, markdowneditor.Options{
-    Label:      "Inspector notes",
-    Height:     340,
-    Frameless:  true,
-    HideStatus: true,
-    Actions: func() {
-        c.Key("popout")
-        button.IconButton(c, "Open in window", icons.ArrowUpRight(), button.Style{
-            Variant: button.Quiet,
-            Size:    button.Compact,
-        }).OnClick(openFullEditor)
-    },
+markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
+	Label:      "Inspector notes",
+	Height:     340,
+	Frameless:  true,
+	HideStatus: true,
+	Actions: func() {
+		button.IconButton("Open in window", icons.ArrowUpRight(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Compact,
+		}).OnClick(openFullEditor)
+	},
 })
 ```
 
@@ -80,4 +91,4 @@ markdowneditor.MarkdownEditor(c, &model.Editor, markdowneditor.Options{
 - Retain one `markdowneditor.State` per mounted document and window; do not copy it after first use.
 - Call `State.Close()` on retirement to dismiss open toolbar overflow, link, and slash-command popovers. Unmounting also closes them automatically.
 - `Options.OnSave` emits a user save intent (never an automatic persistence receipt); confirm completion by calling `State.MarkSaved()`.
-- `State.WordCount()` and `State.CharCount()` return cached O(1) counts updated on edit (counting each CJK ideograph, kana, or Hangul syllable individually alongside contiguous Latin/numeric tokens).
+- `State.WordCount()` and `State.CharCount()` cache counts for the active editing surface (counting each CJK ideograph, kana, or Hangul syllable individually alongside contiguous Latin/numeric tokens).

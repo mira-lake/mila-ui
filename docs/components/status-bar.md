@@ -19,44 +19,61 @@ import (
 )
 
 type Model struct {
-	Segments   []status.BarSegment
+	Segments   *ui.Signal[[]status.BarSegment]
 	Inspection status.BarInspection
-	Appearance *theme.Appearance
+	Appearance *ui.Signal[*theme.Appearance]
 }
 
-func (m *Model) View(c *ui.Context) {
-	theme.Adopt(c, m.Appearance)
-	status.Bar(c.Key("api-history"), status.BarOptions{
-		Label:      "API Gateway",
-		Segments:   m.Segments,
-		StartLabel: "24h ago",
-		EndLabel:   "Now",
-		ShowLegend: true,
-		ShowCounts: true,
-		Inspection: &m.Inspection,
+func NewModel(segments []status.BarSegment, appearance *theme.Appearance) *Model {
+	return &Model{
+		Segments:   ui.NewSignalFunc(segments, nil),
+		Appearance: ui.NewSignal(appearance),
+	}
+}
+
+func (m *Model) View() {
+	theme.AdoptAppearance(m.Appearance)
+	status.Bar(status.BarOptions{
+		Label:        "API Gateway",
+		SegmentsFunc: m.Segments.Get,
+		StartLabel:   "24h ago",
+		EndLabel:     "Now",
+		ShowLegend:   true,
+		ShowCounts:   true,
+		Inspection:   &m.Inspection,
 	})
 }
 ```
 
+Mount `m.View` once per window. On the UI thread, call `m.Segments.Set(next)`
+with each new snapshot. `SegmentsFunc` overrides the static `Segments` slice
+and drives both the strip and its built-in counts. The same pattern applies
+to `StatusesFunc` for a changing dictionary. To change the theme, call
+`m.Appearance.Set(nextAppearance)`.
+
 ## Standalone legend and counts
 
 Share one `*status.BarInspection` across a standalone `status.BarLegend` and
-one or more `status.Bar` strips, computing counts with `status.CountBarSegments`:
+one or more `status.Bar` strips. This helper takes `&m.Inspection` and
+`m.Segments` from the model above. Import `s "github.com/egoist/mygo/style"`
+alongside the example imports. `CountsFunc` derives the legend counts from
+the same signal that feeds the strip.
 
 ```go
-func sharedLegendView(c *ui.Context, insp *status.BarInspection, segments []status.BarSegment) {
-	counts := status.CountBarSegments(segments, nil)
-	ui.Column(c).FillWidth().Gap(theme.SpaceTight).Children(func() {
-		status.BarLegend(c.Key("legend"), status.BarLegendOptions{
-			Counts:     counts,
+func sharedLegendView(insp *status.BarInspection, segments ui.Reader[[]status.BarSegment]) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceTight)).Children(func() {
+		status.BarLegend(status.BarLegendOptions{
+			CountsFunc: func() map[status.BarStatusID]int {
+				return status.CountBarSegments(segments.Get(), nil)
+			},
 			ShowCounts: true,
 			HideZero:   true,
 			Inspection: insp,
 		})
-		status.Bar(c.Key("bar"), status.BarOptions{
-			Label:      "Worker Pool",
-			Segments:   segments,
-			Inspection: insp,
+		status.Bar(status.BarOptions{
+			Label:        "Worker Pool",
+			SegmentsFunc: segments.Get,
+			Inspection:   insp,
 		})
 	})
 }
@@ -65,7 +82,7 @@ func sharedLegendView(c *ui.Context, insp *status.BarInspection, segments []stat
 ## Built-in and custom statuses
 
 When `Statuses` is omitted, `status.Bar` and `status.BarLegend` use
-`status.DefaultBarStatuses(c)`, providing five localized categories mapped to
+`status.DefaultBarStatuses()`, providing five localized categories mapped to
 `ui/theme` semantic `Status` marks across Moon Light, Moon Dark, OLED Pure
 Black, and High Contrast:
 
@@ -77,11 +94,11 @@ Black, and High Contrast:
 | `BarDegraded` | `BarToneWarning` | `30` | Elevated latency or partial degradation |
 | `BarOutage` | `BarToneDanger` | `40` | Service interruption |
 
-Custom `BarStatus` entries resolve color via `status.ResolveBarTone`: when
-`Color` is non-transparent (`Color.A > 0`), `Color` takes precedence and maps
-through `tok.ToneFromSeed` for contrast-checked tokens; when `Color` is zero
-(transparent), `Tone` selects `tok.Status.*` (with the zero value
-`BarToneNeutral` mapping to `tok.Status.Neutral`). If a custom `Statuses` slice
+`status.ResolveBarTone(tok, st)` resolves a set `BarStatus.Color` against
+`tok.Native` before checking its alpha. A non-transparent result takes
+precedence and passes through `tok.ToneFromSeed` for contrast-checked tokens.
+For an unset or transparent color, `Tone` selects `tok.Status.*`. The zero
+value `BarToneNeutral` maps to `tok.Status.Neutral`. If a custom `Statuses` slice
 omits `BarUnknown`, unrecognized segment status IDs still fall back to a
 neutral `BarUnknown` entry (and `CountBarSegments` counts them under
 `BarUnknown`) without inserting `BarUnknown` into the legend.
@@ -100,18 +117,18 @@ neutral `BarUnknown` entry (and `CountBarSegments` counts them under
   inherits the active appearance. Passing an empty `Segments` slice renders a localized empty-state
   placeholder inset row (and still renders the legend if `ShowLegend: true`,
   with no counts).
-- **`BarLegendOptions` with `Counts == nil` or `Inspection == nil`**: Both
-  `ShowCounts` and `HideZero` take effect only when `Counts` is non-nil; when
-  `Counts == nil`, all statuses remain visible with no count badges. Passing
-  `Inspection: nil` to `BarLegend` (or `Bar`) falls back to component-local
-  inspection state so local hover/focus/pin visuals work without linking to
-  other components.
-- **`BarInspection` methods**: All four methods are nil-safe. `ActiveStatus()`
-  returns the currently spotlighted status ID in priority order **legend hover
-  > active legend focus (unless suppressed by `Escape`) > pinned status** (or
-  `""`). `Pinned()` returns the pinned status ID (or `""`). `SetPinned(id)`
-  pins `id` (or clears the pin when `id == ""`), and `Clear()` clears the
-  pinned spotlight without disturbing live hover or focus.
+- **Optional counts and inspection.** `CountsFunc` and `InspectionFunc`
+  override `Counts` and `Inspection` respectively. A nil count map leaves
+  all statuses visible without count badges, regardless of `ShowCounts` or
+  `HideZero`. A nil inspection gives `BarLegend` or `Bar` local hover, focus
+  and pin state. Share the same inspection pointer to link controls.
+- **`BarInspection` methods**: All four methods are nil-safe. `Pinned()` and
+  `ActiveStatus()` track changes in a binding. `ActiveStatus()`
+  returns the currently spotlighted status ID in priority order, first
+  legend hover, then active legend focus (unless suppressed by `Escape`),
+  then the pin. With none active it returns `""`. `Pinned()` returns the
+  pinned status ID (or `""`). `SetPinned(id)` pins `id`. Both `SetPinned("")`
+  and `Clear()` clear the pin without disturbing live hover or focus.
 - **Gap-snapping hover and keyboard focus**: Narrow gaps between segments snap
   to the nearest interval so horizontal sweeps do not flicker, and at most one
   bar tooltip displays at a time across a window. Pointer clicks on the

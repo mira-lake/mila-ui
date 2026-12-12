@@ -4,29 +4,27 @@ ActivityTerrain shows a host-defined seven-day period as 168 hourly columns.
 Drag to orbit, zoom, select an hour to fly closer, or move continuously to a
 top-view heatmap. The public component renders through MyGo, with no WebView.
 
-Example imports for this page (`terrain` is this library; the retained variable
-below is named `chart` so it never shadows the package):
+The examples use the `terrain` package and keep the week in `week`.
 
 ```go
-import (
-    "github.com/mira-lake/mila-ui/ui/terrain"
-)
+import "github.com/mira-lake/mila-ui/ui/terrain"
 ```
 
 ## Adopt a snapshot
 
-Keep one `ActivityTerrainState` per chart/window. On its UI thread, outside
-rendering, call `Replace(days [7]string, hours []TerrainHour) error`:
+Keep one `ActivityTerrainState` per chart in each window. Call `Replace` on
+the UI thread during setup or from an action. This setup fragment assumes
+the enclosing function can return an error.
 
 ```go
-var chart terrain.ActivityTerrainState
+var week terrain.ActivityTerrainState
 days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
 hours := []terrain.TerrainHour{
-    {ID: "2026-09-14T10:00Z", Day: 0, Hour: 10, Value: 120},
-    {ID: "2026-09-14T11:00Z", Day: 0, Hour: 11, Value: 0},
+	{ID: "2026-09-14T10:00Z", Day: 0, Hour: 10, Value: 120},
+	{ID: "2026-09-14T11:00Z", Day: 0, Hour: 11, Value: 0},
 }
-if err := chart.Replace(days, hours); err != nil {
-    return err
+if err := week.Replace(days, hours); err != nil {
+	return err
 }
 ```
 
@@ -45,26 +43,41 @@ as timestamps, performs I/O, resolves late reads, or measures actual token usage
 
 ## Render
 
+Call `ActivityTerrain` inside the view. The host supplies `openHour(string)`.
+A successful `Replace` publishes the week to the mounted chart. Editing the
+`Days` or `Hours` arrays alone leaves the adopted week unchanged.
+
 ```go
-terrain.ActivityTerrain(c, &chart, terrain.ActivityTerrainOptions{
-    Label: "Weekly activity", Unit: "sessions", ShowSummary: true,
-    OnSelect: func(hour terrain.TerrainHour) { openHour(hour.ID) },
+terrain.ActivityTerrain(&week, terrain.ActivityTerrainOptions{
+	Label: "Weekly activity", Unit: "sessions", ShowSummary: true,
+	OnSelect: func(hour terrain.TerrainHour) { openHour(hour.ID) },
 })
 ```
 
-`Color` defaults to a theme-derived monochrome scale. `LeadingControls` optionally
-composes host-owned metric choices beside the native view switch. `FormatValue` formats readouts and totals;
-the callback still receives the original value. `ShowSummary` adds known-only
-totals, peak-hour toggle buttons and busiest-day information. It moves below the
-plot in containers below 880 DIP. `Height` defaults to 420 DIP, or 280 below
-560 DIP. Set `TopView` on the state to start flat or change the view externally.
+`Color` defaults to a theme-derived monochrome scale. Use `LeadingControls`
+to build metric choices beside the view switch in a `func()` callback.
+`FormatValue` formats readouts and totals. `OnSelect` receives the original
+hour. `ShowSummary` adds totals for known hours, peak-hour toggle buttons
+and the busiest day. The summary moves below the plot when the container
+is narrower than 880 DIP. The default `Height` is 420 DIP and drops to 280
+when the width falls below 560 DIP.
+
+Set `TopView` before mounting to start flat. In actions, use
+`week.SetTopView(top)` to change the camera preset and `week.SetSelected(id)`
+to inspect an hour. An empty ID clears the selection.
+
+For options that change after mounting, bind signal readers to `HeightFunc`,
+`ColorFunc`, `UnitFunc`, `LoadingFunc`, `ErrorFunc`, `DisabledFunc` or
+`ReduceMotionFunc`. Each supplied function overrides its matching static field.
 
 `Selected` is a viewing intent, separate from the activity facts. Clicking a
 known column or peak button flies to it and invokes `OnSelect` with the adopted
-hour. Repeating the active fly target returns to the week. Unknown cells can be
-browsed but never dispatch an invented hour. Mode changes and resets affect
-presentation, not data. Loading, failure and disabled states retain the snapshot
-and block chart actions; the host supplies `Error` and retry behavior.
+hour. Repeating the active fly target returns to the week. Updating measurements
+for the same hours preserves the camera position. A changed week ends the
+active flight and retains the selected hour if its ID still exists. Unknown
+cells can be browsed but never dispatch an invented hour. Mode changes and
+resets leave the data intact. Loading, failure and disabled states retain the snapshot
+and block chart actions. The host supplies the error message and retry action.
 
 ## Native interaction and motion
 
@@ -74,10 +87,10 @@ and block chart actions; the host supplies `Error` and retry behavior.
   or the pinned hour when the pointer has left it. Activating the current fly
   target returns to the whole week. Escape returns to the whole week first,
   then clears viewing selection.
-- Primary-button drag orbits with bounded pitch; native release velocity adds
+- Primary-button drag orbits with bounded pitch. Release velocity adds
   a short settling motion in the same direction. Horizontal dragging follows
-  the grabbed terrain. Wheel and native pinch zoom. Precise vertical
-  touchpad scrolling passes to the containing page.
+  the grabbed terrain. Use the wheel or pinch to zoom. Precise touchpad
+  scrolling moves the containing page unless you hold Ctrl to zoom.
 - Hovering or browsing an hour emphasizes its day row and its hour column
   across all seven days, both axis labels and the active cap. A restrained
   theme-focus tint distinguishes this cross from the monochrome value scale;
@@ -98,9 +111,10 @@ top view, and missing/loading/error/zero states. Their data is synthetic.
 
 ## Implementation and source
 
-State validation and totals live in `ui/terrain/state.go`; component
-composition, native input and painting in `ui/terrain/terrain.go`; camera projection,
-visible box faces and picking in `ui/terrain/geometry.go`. The same
+`ui/terrain/state.go` validates snapshots and computes totals.
+`ui/terrain/terrain.go` composes the controls and stage. The stage binds motion
+in `stage.go`, handles native input in `input.go` and paints in `paint.go`.
+`geometry.go` handles camera projection, visible box faces and picking. The same
 projected visible faces are painted and picked, in reverse order for hit testing.
 Text measurement and screen-space annotation placement live in
 `ui/terrain/annotations.go`; they share bounded boxes for rendering and
@@ -110,14 +124,13 @@ software drawing keeps the same faces through MyGo's polygon scan converter.
 One bounded scene cache shares geometry between layout/picking and painting; settled hover
 reuses it. Camera movement does not generate a new vector mask for every face.
 Columns retain their ground footprint while heights change. Top view is the
-same geometry seen from above, not a replacement chart.
+same geometry seen from above.
 
 ## Complete application
 
-The window owns the snapshot and viewing state. Updating observations happens
-in an action on the UI thread. Closing the window releases this owner; this
-example has no host workers to cancel. Both verification tracks compile it as
-an external consumer.
+The window owns the snapshot and viewing state. **Add activity** increments
+Monday’s 10:00 value and publishes the updated week on the UI thread. Select
+that hour to log its ID. The example starts no background workers.
 
 ```go
 package main
@@ -126,7 +139,9 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 )
 
@@ -144,17 +159,21 @@ func main() {
 			}
 		}
 		publish()
+		view := func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+				button.Button("Add activity", button.Options{}).OnClick(func() {
+					hours[0].Value++
+					publish()
+				})
+				terrain.ActivityTerrain(&state, terrain.ActivityTerrainOptions{
+					Label: "Weekly activity", Unit: "sessions", Height: 320,
+					OnSelect: func(hour terrain.TerrainHour) { log.Print(hour.ID) },
+				})
+			})
+		}
 		mygo.NewWindow(mygo.WindowOptions{
 			Title: "Activity terrain", Width: 960, Height: 640,
-			Content: ui.View(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
-					ui.Button(c, "Add activity").OnClick(func() { hours[0].Value++; publish() })
-					terrain.ActivityTerrain(c.Key("week"), &state, terrain.ActivityTerrainOptions{
-						Label: "Weekly activity", Unit: "sessions", Height: 320,
-						OnSelect: func(hour terrain.TerrainHour) { log.Print(hour.ID) },
-					})
-				})
-			}),
+			Content: ui.View(view),
 		})
 	})
 	if err := mygo.App.Run(); err != nil {

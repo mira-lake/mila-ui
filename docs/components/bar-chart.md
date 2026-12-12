@@ -1,6 +1,6 @@
 # Bar charts
 
-`BarChart` compares categories using native MyGo Band, Plot and Rect marks.
+`BarChart` compares categories with a MyGo `Plot`, category bands and rectangular marks.
 Discover nine forms, `BarChart-01..09`: vertical, horizontal ranking, grouped,
 stacked, normalized, signed changes, per-category target comparison, vertical
 segmented stacked breakdown, and horizontal segmented stacked breakdown.
@@ -9,33 +9,38 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/chart"
 )
 ```
 
+In a setup function that returns an error, prepare one state per chart and
+window. Pass `view` to the window or call it inside a container's `Children`
+callback. Call `Replace` on the same state on the UI thread for later updates.
+
 ```go
-// Retain one state on the original window model, outside View.
 var state chart.BarChartState
 if err := state.Replace(chart.BarChartSnapshot{
-    Categories: []chart.BarChartCategory{
-        {ID: "a", Label: "Project A"},
-        {ID: "b", Label: "Project B"},
-    },
-    Series: []chart.BarChartSeries{
-        {ID: "usage", Label: "Usage", Values: []float64{42, 58}},
-    },
-    Targets: []chart.BarChartTarget{
-        {CategoryID: "a", Label: "Target", Value: 50},
-        {CategoryID: "b", Label: "Target", Value: 60},
-    },
-}); err != nil { return err }
+	Categories: []chart.BarChartCategory{
+		{ID: "a", Label: "Project A"},
+		{ID: "b", Label: "Project B"},
+	},
+	Series: []chart.BarChartSeries{
+		{ID: "usage", Label: "Usage", Values: []float64{42, 58}},
+	},
+	Targets: []chart.BarChartTarget{
+		{CategoryID: "a", Label: "Target", Value: 50},
+		{CategoryID: "b", Label: "Target", Value: 60},
+	},
+}); err != nil {
+	return err
+}
 
-// View
-c.Key("project-usage")
-chart.BarChart(c, &state, chart.BarChartOptions{
-    Label: "Project usage", Unit: "kToken", Height: 250,
-    Mode: chart.BarGrouped,
-})
+view := func() {
+	chart.BarChart(&state, chart.BarChartOptions{
+		Label: "Project usage", Unit: "kToken", Height: 250,
+		Mode: chart.BarGrouped,
+	})
+}
 ```
 
 ## Snapshot and identity
@@ -104,14 +109,16 @@ target threshold legend item. A reference does not claim that an actual value re
 it. Standard/grouped charts support signed values around zero. `NegativeColor`
 can deliberately distinguish negative bars from the series' ordinary color.
 
-Rectangles use finite native transitions for value and original-ID position
-updates. `ReduceMotion`, or the system preference, snaps geometry to its current
-target. Loading/error insertion retains the keyed plot and keyboard focus;
-a resting pointer does not override a keyboard choice merely because the plot
+The chart animates changes in bar values and positions by original ID.
+`ReduceMotion` or the system preference snaps geometry to its current target.
+Bind `LoadingFunc` and `ErrorFunc` to signal getters for refresh status.
+Status changes preserve the mounted plot and its keyboard focus.
+A resting pointer does not override a keyboard choice merely because the plot
 moved or its host changed scale. A fresh primary press takes inspection back
-before click activation. When the same plot key is rebound, the incoming state
-supplies its own inspection and the plot retains its focus. The chart starts no
-timer or data job.
+before click activation. Use `HorizontalFunc` and
+`RangeFunc` to change orientation and domain in place. A newly mounted chart
+uses its own state's inspection. No animation timer runs at rest, and the
+host owns data collection.
 
 Both orientations sample the bottom axis labels to fit the plot width. These
 are numeric ticks for horizontal bars and category labels for vertical bars.
@@ -140,17 +147,18 @@ affecting the default forms above:
   keeps fixed one-decimal percentages). `SortReadoutByValue` orders visible
   series descending by value and omits zero-value series on complete categories
   while keeping missing (`NaN`) entries and totals. Visual readouts,
-  `area.Value` and keyboard announcements share one readout model; moving the
-  pointer directly over a bar mark emphasizes that series row inside the
-  floating readout.
+  the plot's accessible value and keyboard announcements share one readout
+  model. Moving the pointer directly over a bar mark emphasizes that series
+  row inside the floating readout.
 - `Height` defaults to `250` DIP when left `<= 0` or non-finite.
 - `HighlightSeriesID` accepts an external series highlight from a host-owned
-  series list or legend—yielding to an active built-in legend hover or visible
-  keyboard focus (`FocusVisible`) and ignoring hidden series—`OnVisibilityChange`
+  series list or legend. Bind `HighlightSeriesIDFunc` to a signal getter for live changes.
+  The external highlight yields to an active built-in legend hover or visible
+  keyboard focus (`FocusVisible`) and ignores hidden series. `OnVisibilityChange`
   reports built-in legend visibility toggles after state commits, and
   `BarChartState.SeriesColor` returns a series' resolved base color under the
   active theme.
 
-`BarChart-05` is 100% Stacked Bar Chart. This display name does not rename the `Normalized` API.
+`BarChart-05` is 100% Stacked Bar Chart. Use `Mode: chart.BarNormalized` for that form.
 
 [Implementation](../../ui/chart/bar.go)

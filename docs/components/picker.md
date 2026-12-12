@@ -1,29 +1,34 @@
 # Finite single and multiple selects
 
 `Select` binds a caller-owned string ID; empty means unselected. `MultiSelect`
-binds an ordered, unique slice of IDs. Retain both selection and optional search
-query outside rendering and key each instance. Option IDs are nonempty/unique;
-labels may repeat. Unknown selected IDs are preserved and displayed using
+binds an ordered slice of unique IDs. Give each instance its own selection
+and optional search query signals. Pass a slice for a fixed catalog or a
+list signal for changing options. Option IDs must be unique and nonempty.
+Labels may repeat. Unknown selected IDs are preserved and displayed using
 `MissingLabels`, or the ID itself. No default or first result replaces them.
 
-Example imports for this page:
+Use these imports for the window view examples.
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/picker"
 )
 ```
 
 ```go
-c.Key("provider")
-picker.Select(c, &model.Provider, choices, picker.SelectOptions{
-    Label: messages.Provider,
-    Clearable: true,
-    OnChange: host.SelectionChanged,
+provider := ui.NewSignal("")
+picker.Select(provider, choices, picker.SelectOptions{
+	Label:     messages.Provider,
+	Clearable: true,
+	OnChange:  host.SelectionChanged,
 })
 // choices is []picker.SelectOption with stable IDs, labels and optional
 // Group, Description, Icon and Disabled fields.
 ```
+
+The host supplies localized labels in `messages` and zero-argument change
+handlers that can read the updated signals.
 
 The eight gallery entries 131–138 enumerate basic, editable search, multiple,
 grouped, clearable, tag chips, provider icons and searchable multiple
@@ -32,9 +37,9 @@ Icons appear in both candidates and selected tags. Contiguous group names render
 nonselectable headings. Descriptions wrap, and long selected names truncate
 visually while their full labels remain available to accessibility.
 
-`Select` uses native `SelectBase`; setting `Query: &model.Query` enables a native
-`ComboboxBase` editor. Query is separate from the selected ID. It filters finite
-local options by ID, label, group, description, and `Meta`, ignoring case.
+By default, `Select` uses a popup button. Passing a `*ui.Signal[string]`
+in `Query` enables a combobox editor. The query is separate from the selected
+ID. It filters finite local options by ID, label, group, description, and `Meta`, ignoring case.
 Confirm with Enter or a click. Closing the popup discards the query without
 changing the selected IDs. The closed field shows the selection, and reopening
 starts with the full list. Confirmation also clears the query. The searchable
@@ -43,14 +48,15 @@ selected ID as well as the query. Backspace edits the query, not the
 separate selected label.
 
 ```go
-picker.MultiSelect(c, &model.Providers, choices, picker.MultiSelectOptions{
-    SelectOptions: picker.SelectOptions{
-        Label: messages.Providers,
-        Query: &model.Query,
-        Clearable: true,
-        OnChange: host.SelectionChanged,
-    },
-    Removable: true,
+providers := ui.NewSignalFunc([]string(nil), nil)
+picker.MultiSelect(providers, choices, picker.MultiSelectOptions{
+	SelectOptions: picker.SelectOptions{
+		Label:     messages.Providers,
+		Query:     ui.NewSignal(""),
+		Clearable: true,
+		OnChange:  host.SelectionChanged,
+	},
+	Removable: true,
 })
 ```
 
@@ -89,9 +95,10 @@ independently of the active row. Field validation keeps its danger edge.
 
 ## `SearchSelect`
 
-`SearchSelect` returns `(ui.Element, string, bool)`. Use the returned ID only when
-the confirmation flag is true, then adopt it in host state. The host owns the
-selected ID and its display label. The query is a separate binding and remains
+`SearchSelect(query, selectedID, options, searchOptions)` returns a
+`*ui.TextInputElement`. Pass a query signal and adopt the confirmed ID in
+`SearchOptions.OnSelect`. A nil query disables the control. The host owns
+the selected ID and its display label. The query is a separate binding and remains
 after the popup closes, including on Escape or blur, until the host clears it.
 
 `SearchOptions.RetainOptions` keeps supplied candidates available during loading
@@ -146,18 +153,18 @@ vertically inside centered `ui.Row` containers while keeping the trigger
 content-sized inside `ui.Column` containers. Light and dark use subtle
 translucent fills for interaction. Pure black uses a 1-DIP edge for hover,
 press, focus and open state. Invalid/error states keep their outline in all
-appearances. A host may apply `FillWidth()` or a bounded
-width to the returned current-build element. The default `SelectDefault` keeps
+appearances. A host may apply `.Style(s.Width(s.Fill))` or a bounded
+width to the returned element using `s "github.com/egoist/mygo/style"`. The default `SelectDefault` keeps
 the existing full-width inset field.
 
 ```go
-c.Key("edition")
-picker.Select(c, &model.Edition, editions, picker.SelectOptions{
-    Label: "Edition",
-    Variant: picker.SelectMinimal,
-    Query: &model.Query, // Omit for a noneditable native SelectBase trigger.
-    Clearable: true,
-    OnChange: host.EditionChanged,
+edition := ui.NewSignal("")
+picker.Select(edition, editions, picker.SelectOptions{
+	Label:     "Edition",
+	Variant:   picker.SelectMinimal,
+	Query:     ui.NewSignal(""), // Omit for a noneditable trigger.
+	Clearable: true,
+	OnChange:  host.EditionChanged,
 })
 ```
 
@@ -195,24 +202,24 @@ business meanings from labels or IDs.
 
 `TreeSelect` (`Select-11`, numeric gallery alias `424`) adds a local hierarchy to
 that same field, popup and selected-row appearance. Retain `TreeSelectState`
-per keyed instance and window. Its zero value starts with closed branches; use
+per instance and window. Its zero value starts with closed branches; use
 `SetExpanded(id, true)` to open an initial branch once during initialization.
 `Expanded(id)` reads the retained expansion. Keep the authoritative ID separately:
 expansion and keyboard focus are presentation state, never candidate values.
 
 ```go
-// model.Tree is a retained picker.TreeSelectState; model.SelectedID is a string.
+var tree picker.TreeSelectState
+selectedID := ui.NewSignal("")
 nodes := []picker.TreeSelectNode{
-    {ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
-        {ID: "guides", Label: "Guides", Selectable: true},
-        {ID: "archive", Label: "Archive", Selectable: true, Disabled: true},
-    }},
-    {ID: "shared", Label: "Shared collection", Selectable: true},
+	{ID: "resources", Label: "Resources", Children: []picker.TreeSelectNode{
+		{ID: "guides", Label: "Guides", Selectable: true},
+		{ID: "archive", Label: "Archive", Selectable: true, Disabled: true},
+	}},
+	{ID: "shared", Label: "Shared collection", Selectable: true},
 }
-c.Key("resource")
-picker.TreeSelect(c, &model.SelectedID, &model.Tree, nodes, picker.TreeSelectOptions{
-    Label: "Resource", Placeholder: "Choose a resource", Clearable: true,
-    OnChange: host.SelectionChanged,
+picker.TreeSelect(selectedID, &tree, nodes, picker.TreeSelectOptions{
+	Label: "Resource", Placeholder: "Choose a resource", Clearable: true,
+	OnChange: host.SelectionChanged,
 })
 ```
 
@@ -222,7 +229,7 @@ means category only. A category row toggles expansion. A selectable row confirms
 and closes; its separate arrow only expands/collapses. Disabled nodes and their
 subtrees remain readable when expanded but skip navigation and confirmation.
 
-Native `TreeBase` provides a single Tab stop and navigation across visible,
+The tree provides a single Tab stop and navigation across visible,
 available nodes. Up/Down move between rows, Right expands or enters the first
 child, Left collapses or returns to the parent (mirrored for RTL), and Home/End
 move to the first/last row. Enter or Space confirms a selectable node. Collapsing
@@ -236,7 +243,7 @@ Folded, disabled and temporarily absent selected IDs remain selected. External
 host changes render directly and emit no callback. `MissingLabels` supplies an
 absent node's label, otherwise its ID is displayed. `Loading`/`Error` display the
 shared picker status without discarding values, and `TreeSelectOptions.ReduceMotion`
-snaps chevron/tree transitions alongside system reduced motion. This single-choice API has no query editor, cascade, lazy loading, persistence or I/O. The native
+disables chevron motion alongside system reduced motion. This single-choice API has no query editor, cascade, lazy loading, persistence or I/O. The native
 semantic tree does not remove the SDK's documented
 [Web accessibility limitation](../architecture/publish-web.md#web-accessibility-support).
 
@@ -254,15 +261,16 @@ It shares the Select-11 field, tree rows and popup; marks use the Checkbox-01
 and CheckboxGroup-02 native checkbox face. No search editor is added.
 
 ```go
-// Retain model.SelectedIDs ([]string) and model.Tree (picker.TreeSelectState).
-c.Key("resources")
-picker.TreeMultiSelect(c, &model.SelectedIDs, &model.Tree, nodes,
-    picker.TreeMultiSelectOptions{
-        TreeSelectOptions: picker.TreeSelectOptions{
-            Label: "Resources", Clearable: true, OnChange: host.SelectionChanged,
-        },
-        Cascade: true,
-    })
+// Reuse the nodes above with a separate expansion state.
+var multiTree picker.TreeSelectState
+selectedIDs := ui.NewSignalFunc([]string(nil), nil)
+picker.TreeMultiSelect(selectedIDs, &multiTree, nodes,
+	picker.TreeMultiSelectOptions{
+		TreeSelectOptions: picker.TreeSelectOptions{
+			Label: "Resources", Clearable: true, OnChange: host.SelectionChanged,
+		},
+		Cascade: true,
+	})
 ```
 
 Without `Cascade`, every `Selectable` node, including a parent, is an independent
@@ -315,6 +323,6 @@ outline on highlighted rows in pure black and high contrast. In
 `TreeMultiSelect`, enabled checked and mixed native checkboxes are colored with
 `tok.Selection.Mark` independently of row highlight state.
 
-`Select-10` is 极简搜索单选 / Minimal Searchable Select. Its metadata picker remains an ordinary controlled choice.
+`Select-10` is Minimal Searchable Select. Its metadata picker remains an ordinary controlled choice.
 
 [Implementation](../../ui/picker)

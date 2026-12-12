@@ -18,36 +18,39 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/button"
-    "github.com/mira-lake/mila-ui/ui/card"
-    "github.com/mira-lake/mila-ui/ui/icons"
-    "github.com/mira-lake/mila-ui/ui/theme"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
 
 ```go
-c.Key(model.ID)
-card.ExpandableCard(c, &model.Open, card.ExpandableCardOptions{
-    Title: "Environment", Description: "Local workspace",
-    Icon: icons.Monitor(),
-    Summary: func() { ui.Text(c, "Ready").SingleLine() },
-    Actions: func() {
-        button.IconButton(c, "Refresh", icons.RefreshCw(), button.Style{
-            Variant: button.Quiet, Size: button.Small,
-        }).OnClick(model.RequestRefresh)
-    },
+card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+	Title: "Environment", Description: "Local workspace",
+	Icon:    icons.Monitor(),
+	Summary: func() { ui.Text("Ready").Style(s.SingleLine(true)) },
+	Actions: func() {
+		button.IconButton("Refresh", icons.RefreshCw(), button.Style{
+			Variant: button.Quiet, Size: button.Small,
+		}).OnClick(model.RequestRefresh)
+	},
 }, func() {
-    ui.Text(c, model.Workspace).Selectable()
+	ui.Text(model.Workspace).Selectable()
 })
 ```
 
-The caller owns `Open`, data, action outcomes and stable object identity. Key
-independent cards before construction. Slots run synchronously during the
-current build; do not retain Elements or Parts, or start I/O from a slot.
+Give each object its own `Open` signal, for example `ui.NewSignal(false)`.
+The caller owns data, action outcomes and stable object identity. Bind a
+changing workspace name with a string signal. Slots build their contents at
+mount. Start I/O from actions outside the slot builder.
 `Summary` is short, noninteractive metadata; put controls in `Actions`, which
 is a sibling of the disclosure trigger. Invoking an action does not fold the
-card. A nil open pointer keeps a static open panel without a disclosure.
+card. A nil open signal keeps a static open panel without a disclosure.
 
 Native Enter/Space toggles the header and exposes its expanded accessibility
 state. Escape from inside an open panel folds it and returns focus to the
@@ -64,7 +67,7 @@ control—for example, `ExpandableCard-03` renders `progressring.Ring` in
 always-visible region below the header for readouts that must remain visible
 while folded, such as `ContextUsage`'s actual percentage and usage track. The
 details use a softer surface and a painted divider; the divider does not add a
-layout gap. The shared appearance uses Mila typography, a 5-DIP radius (`theme.TokensOf(c).Radius.Card`),
+layout gap. The shared appearance uses Mila typography, a 5-DIP radius (`tok.Radius.Card` with the default radius scale),
 softened edge and weak shadow. Card header icons leave 12 DIP before the
 title/description group, keeping single-line and two-line headings comfortably
 separated from their leading mark.
@@ -89,16 +92,15 @@ omits the region and its padding. Footer content and actions remain caller-owned
 
 ## Remembering disclosure locally
 
-The `expanded *bool` is controlled by the caller. Keep it in the original
+The caller controls `expanded *ui.Signal[bool]`. Keep it in the original
 session's local view preferences, keyed by stable session and section IDs.
 Initialize the default once when that preference is first created; `false` is
 a saved folded choice, not a missing value. A render or navigation callback
 must not reset the preference to the initial default.
 
 When the same session/section appears at another location, bind that control to
-the same preference. Its native element key can still distinguish the location;
-the preference key identifies the session and section, not the route or list
-position. Separate sessions retain separate choices. This preserves disclosure
+the same preference. Each mounted card has its own element identity.
+Use the session and section IDs as the preference key. Separate sessions retain separate choices. This preserves disclosure
 across navigation without any server request. It does not promise that native
 editor history survives an unmount; retained child state while folded has its
 own lifetime contract above.
@@ -120,17 +122,18 @@ disclosure behavior. Details retain their quieter surface and divider.
 ```go
 usage := model.Usage
 usage.Layout = func(overview, breakdown func()) {
-    card.ExpandableCard(c, &model.Open, card.ExpandableCardOptions{
-        Title: "Storage",
-        Description: "Project files and attachments",
-        OverviewStyle: card.OverviewStrip,
-        Overview: overview,
-    }, breakdown)
+	card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+		Title:         "Storage",
+		Description:   "Project files and attachments",
+		OverviewStyle: card.OverviewStrip,
+		Overview:      overview,
+	}, breakdown)
 }
-meter.UsageMeter(c, usage)
+meter.UsageMeter(usage)
 ```
 
-Import `github.com/mira-lake/mila-ui/ui/meter` for this composition. The band
+Use `meter.UsageMeterOptions` for `model.Usage`. Bind changing totals and
+segments through `UsedFunc`, `LimitFunc` and `SegmentsFunc`. The band
 may contain native interactive controls: it is a sibling of the disclosure,
 never a child of its button. Hover, clicks, keyboard focus and scoped Escape
 handling belong to those controls; clicking empty band space does not fold the
@@ -175,29 +178,31 @@ objects in the content. `Icon` remains available for sections that need one.
 ```go
 // Count styling belongs to the caller; Summary also accepts plain metadata.
 count := func(value string) {
-    ui.Text(c, value).FontSize(theme.TokensOf(c).Typography.Caption).
-        FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+	ui.Text(value).Style(
+		theme.Style(func(tok *theme.Tokens) s.Attr {
+			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+		}),
+		s.FontFeatures("tnum"),
+	)
 }
-ui.Column(c).FillWidth().MinWidth(0).MaxWidth(360).Gap(0).Children(func() {
-    c.Key("documents")
-    card.ExpandableCard(c, &model.DocumentsOpen, card.ExpandableCardOptions{
-        Flat: true, Title: "Reference documents",
-        Summary: func() { count("3") },
-        Actions: func() {
-            button.IconButton(c, "Refresh documents", icons.RefreshCw(), button.Style{
-                Variant: button.Quiet, Size: button.Small,
-            }).OnClick(model.RequestRefresh)
-        },
-    }, func() {
-        ui.Text(c, "Editorial checklist")
-        ui.Text(c, "Image guidelines")
-        ui.Text(c, "Release notes")
-    })
-    c.Key("saved")
-    card.ExpandableCard(c, &model.SavedOpen, card.ExpandableCardOptions{
-        Flat: true, Title: "Saved views",
-        Summary: func() { count("0") },
-    }, func() { ui.Text(c, "No saved views yet.") })
+ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(360), s.Gap(0)).Children(func() {
+	card.ExpandableCard(model.DocumentsOpen, card.ExpandableCardOptions{
+		Flat: true, Title: "Reference documents",
+		Summary: func() { count("3") },
+		Actions: func() {
+			button.IconButton("Refresh documents", icons.RefreshCw(), button.Style{
+				Variant: button.Quiet, Size: button.Small,
+			}).OnClick(model.RequestRefresh)
+		},
+	}, func() {
+		ui.Text("Editorial checklist")
+		ui.Text("Image guidelines")
+		ui.Text("Release notes")
+	})
+	card.ExpandableCard(model.SavedOpen, card.ExpandableCardOptions{
+		Flat: true, Title: "Saved views",
+		Summary: func() { count("0") },
+	}, func() { ui.Text("No saved views yet.") })
 })
 ```
 
@@ -210,9 +215,9 @@ bounded summary without pushing out the independent actions. Reserve short
 summaries for metadata and place interactive controls in
 `Actions`, which stay available while folded. An empty-state body is ordinary
 caller content; nil content creates a static header, as with the card form.
-Nil expanded pointers keep content visible without a disclosure. Key sections
-by original object IDs before construction, retain one open value per object,
-and retain separate handles and scroll states per mounted body/window.
+Nil expansion signals keep content visible without a disclosure. Keep one
+open signal per object and separate scroll states per mounted body and window.
+For a changing list, use stable object IDs as the keys for `ui.For`.
 
 The gallery supplies a bounded host column with top and side boundaries; the
 sections supply the dividers and final bottom edge. Applications own that

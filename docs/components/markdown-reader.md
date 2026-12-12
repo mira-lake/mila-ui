@@ -1,48 +1,49 @@
 # Markdown Reader and streaming
 
-`MarkdownReader` composes MyGo v0.10.0 `mygomarkdown.View`/`Stream`, native selection,
-parser/layout caches and `CodeBlockView.Body`. It is a reader, not an editor or
-transport. Keep source and authoritative completion with the host.
+`MarkdownReader` composes MyGo's native Markdown stream, selection,
+parser/layout caches and `CodeBlockView.Body`. The host owns the source,
+transport and completion status.
 
-Example imports for this page (`markdown` is this library, `mygomarkdown` is the
-native SDK package):
+Example imports for this page:
 
 ```go
 import (
-    mygomarkdown "github.com/egoist/mygo/ui/markdown"
-    "github.com/mira-lake/mila-ui/ui/codeblock"
-    "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/markdown"
 )
 ```
 
 ```go
-// Outside View: retain one state per original document/window/mounted surface.
-reader := markdown.State{}
+var reader markdown.State
 reader.Native.OnLink = openOriginalDocumentLink
-// In View, with the same key while this original document grows:
-view := markdown.MarkdownReader(c.Key(documentID), &reader, source, markdown.MarkdownReaderOptions{
-    Title: "README.md", Height: 340, Controls: true, CopySource: true,
-    Style: codeblock.CodeStyleMila, ColorMode: codeblock.CodeColorAuto,
-    Streaming: !message.Done, Paused: !active,
+markdown.MarkdownReader(&reader, source, markdown.MarkdownReaderOptions{
+	Title: "README.md", Height: 340, Controls: true, CopySource: true,
+	Style: codeblock.CodeStyleMila, ColorMode: codeblock.CodeColorAuto,
+	StreamingFunc: func() bool { return !done.Get() },
+	PausedFunc:    func() bool { return !active.Get() },
 })
-if message.Done && mygomarkdown.Revealed(view) {
-    showDeliveredMetadata(c)
-}
+ui.Show(func() bool { return done.Get() && reader.Revealed() }, showDeliveredMetadata)
 ```
 
-The returned element is the **current-build native Markdown view**, for native
-`Revealed` and source/selection queries, not the surrounding frame or a value to
-save in application state. Zero-value `markdown.State` works. Do not copy it after
-use: `Native` contains an image cache. Catalog cards, retained details and module
-stages each own their own state and handles. Intentional cross-message selection
-uses `Native.ShareSelection` and a native `Selectable` parent.
+In this view, `source` is a `*ui.Signal[string]` holding the complete text so
+far. `done` and `active` are boolean signals. The host supplies a link handler
+`func(string)` and a metadata view `func()`. A fixed document can pass a plain
+string and leave streaming off.
 
-`Height > 0` gives the original reader a bounded vertical viewport and retained
-`Scroll`; zero flows in its parent, suitable for message-list rows. The host owns
-window/document keys and deciding when an object is removed. Native Markdown
-caches parsing and text layout; it still builds document block elements on each
-frame. A bounded scroll is not long-history/document virtualization. Organize
-very long content by sections or messages at the host layer.
+The returned element is the reader frame. `reader.View()` tracks the mounted
+native Markdown view and returns nil when unmounted. Use `reader.Revealed()`
+inside a binding to follow reveal progress. Keep one zero-value `markdown.State`
+per mounted document and window. Do not copy it after use. Call `Close()` when
+retiring it. To share selection across messages, set `Native.ShareSelection`
+and provide a native `Selectable` parent.
+
+A positive `Height` bounds the vertical viewport. Use `reader.Scroll()` to
+access its retained scroll state. With zero height the reader flows in its
+parent, which suits message-list rows. Keep the same reader mounted while
+a message grows. Native Markdown caches parsing and text layout. A bounded
+viewport still lays out the full document. Split very long content into
+sections or messages at the host layer.
 
 ## Typography and code appearance
 
@@ -53,7 +54,7 @@ change the window font. The native renderer accepts fractional DIPs, so scaling
 does not round each role independently or cap document headings at the surrounding
 application's title size.
 
-| Reading role | Compact default: body 14 | Gallery: body 16 (`theme.TokensOf(c).Typography.ReadingSize`) |
+| Reading role | Compact default: body 14 | Gallery: body 16 (`Typography.ReadingSize`) |
 | --- | --- | --- |
 | H1–H6 | 28 / 22 / 18 / 16 / 14 / 14 | 32 / 25.1 / 20.6 / 18.3 / 16 / 16 |
 | Paragraph spacing | 12 | 13.7 |
@@ -89,85 +90,67 @@ custom theme/token snapshots when changing them. The component owns
 
 Native `CodeBlockView.Body` preserves continuous selection through prose, lists,
 tables and code. Each code block retains the original parser's language token
-cache and chunks. Unknown languages remain plain. `Native.WrapCode` and the
-optional wrap toolbar toggle choose wrapping or local horizontal scrolling.
-`CopyCode` enables the native fence's **Copy code** button once the fence closes.
-It copies the parser's code lines, including their final LF. The SDK resolves
-`mygo.copyCode`, `mygo.copy` and `mygo.copied` with the host's language packs
-and message overrides. A pointer click keeps the current focus. A focused
-button accepts Enter and Space.
+cache and chunks. Unknown languages remain plain. Set `Native.WrapCode`
+before mounting, then use
+`SetWrapCode` or the toolbar toggle to switch between wrapping and local
+horizontal scrolling.
 
-Stock MyGo v0.10.0 shows “Copied” even when the platform refuses the write.
-With the [optional SDK enhancement](../architecture/sdk-enhancements.md#markdown-fence-clipboard-receipts),
-the fence shows “Copied” after success or “Copy failed” after refusal. The
-failure caption uses `mygo.copyFailed` and the same language-pack and host
-override rules. You can retry immediately. Turning `CopyCode` off and on
-starts with a fresh button, even when the code body stays visible.
+`CopyCode` enables **Copy code** on the default fence once it closes. It
+copies the parser's code lines, including their final LF. The button uses
+the window locale and shows “Copied” after a successful clipboard write or
+“Copy failed” on refusal. You can retry immediately. A pointer click keeps
+focus in place. A focused button accepts Enter and Space. Turning `CopyCode`
+off and on starts with a fresh button.
 
-`ReadingMarkdown(c)` uses the scoped reading family and size for prose and
-headings, and the scoped monospace family for code. Passing nil for `c` uses the
-default typography. Its original
-selection and host callbacks remain native, and its fences still omit the copy
-button. Existing editor-document consumers share the reading rhythm without
-adopting the composed reader's toolbar or viewport.
+`ReadingMarkdown()` returns native options with default reading typography,
+a monospace code face and no fence copy button. It works outside a window.
+Use it for native selection and host callbacks without the composed reader's
+toolbar or viewport.
 
 ## Source, rendered copy and hiding
 
-Source is never reformatted or rewritten. `CopySource` copies the exact supplied
+The reader limits nested inline delimiters to 64 active levels for display
+and joins some CJK soft breaks. `CopySource` copies the exact supplied
 string, including CRLF, tabs and trailing spaces. The source button
 shows success only after a clipboard receipt. A refused write shows “Copy failed”
 and can be retried immediately. Feedback lasts two seconds for the current
-source and reader. Native Ctrl/Cmd+C copies the rendered selection; the native Copy as Markdown action reconstructs Markdown for
-the selection (or document), so it is not an exact-source export.
+source and reader. Native Ctrl/Cmd+C copies the rendered selection. The native
+Copy as Markdown action derives Markdown from the displayed selection or
+document. Use `CopySource` for byte-exact export.
 
-Visible append and Stream → completed View use the same native identity and
-retain native selection. **MyGo v0.10.0 clears shared selection when hidden.** Keep
-independent scrolls for rendered/source modes, and select again after returning.
-Saving `ScrollState` or seeing an unchanged clipboard does not establish hidden
-selection restoration. The gallery's source-mode composition uses `RawBlock`
-with a separate scroll and stable hidden parents; it does not promise mapping
-between rendered and raw syntax.
+Append text and signal completion on the same mounted reader to preserve
+native selection. Keep separate scroll states for rendered and source modes.
+The gallery uses `RawBlock` for raw text. Rendered selection positions do
+not map directly to raw syntax, so select again after switching modes.
 Its mode action says “View source” in rendered mode and “View rendered” in
 source mode, so the label describes the available transition.
 
 ## Streaming and visibility
 
-`Streaming` reports that more bytes may arrive; it does not start a job. Append
-only to the original host message and dispatch on its original window. On actual
-completion set it false at the same native key. Native `mygomarkdown.Revealed(view)` says only
-that available text has finished its reveal/fade, not that a request, save or
-business action completed. Keep that separate from the host's completion fact.
+`Streaming` reports that more bytes may arrive. Publish accumulated snapshots
+to the original message's signal on the UI thread. For background work,
+capture `ui.Current()` before starting the worker and use its `Post` method
+to apply updates after checking the message is still current. On completion,
+set `done` to true. The final fade can continue after delivery. Conversely,
+`reader.Revealed()` can be true between bursts while the stream is still open.
 
-The default reveal gives new prose a soft 700 ms arrival. In the enhanced
-build, glyphs fade from an 8 DIP Gaussian blur (6 in dark mode), rising from
-0.35 em below their final baseline with `cubic-bezier(0.2, 0.7, 0.2, 1)`.
-Streaming keeps the native adaptive catch-up rather than
-queuing a fixed 40 ms delay for every word in a large burst. Only newly revealed
-source ranges animate; already-read text, native line geometry, selection,
-links and source mapping remain in place. Code fences retain their native
-block fade and code Body rather than splitting syntax-highlighted text into
-animated UI elements. Completed documents first opened for reading appear
-immediately, and Stream → View lets the final entrance finish at the same key.
-
-Official SDK builds use the same duration and pacing with opacity only;
-blur and rise require the explicit [enhanced SDK](../architecture/sdk-enhancements.md).
-No DOM dependency or second Markdown renderer is introduced.
-The host's `Native.Reveal` remains available for word/character/line/instant
-pacing, catch-up and fade duration. A negative `Fade` disables the effect.
-The component uses a temporary configuration copy and restores the original
-pointer after each build. The enhanced native `Reveal.Blur` and `Rise` fields
-can customize the glyph effect. `Paused`, window-hidden state and the system's
-reduced-motion preference present all available text immediately without the
-entrance, preserving incomplete streaming syntax and caller configuration.
-These presentation changes perform no transport cancellation. Gallery token
-timers are finite, owned by the original form and paused while inactive.
+New prose fades in over 700 ms by default. Adaptive pacing catches up with
+large bursts. Code fences keep their native block fade and syntax highlighting.
+Completed documents first opened for reading appear immediately. Configure
+`Native.Reveal` to change the unit, catch-up time and fade duration. A negative
+`Fade` disables fading. The reader uses a copy of the configuration.
+When paused, hidden by the window or running with reduced motion, the reader
+shows available text immediately while preserving incomplete streaming syntax.
+Pausing the presentation leaves the transport running. Gallery token timers
+are finite and pause while the form is inactive.
 
 ## Callbacks and transparent fallbacks
 
-Host `Native.OnLink`, `LinkMenu`, `Anchor`, `AnchorVersion`, `Resolve`, image,
-HTML, code, math and other native callbacks remain available. The default fence
+Host `Native.OnLink`, `LinkMenu`, `Anchor`, `AnchorBlock`, `Resolve`, image,
+HTML, code, math and other native callbacks remain available. Call `reader.Refresh()`
+after changing native configuration on a mounted reader. The default fence
 face is installed only when `Native.CodeBlock` is nil. Never retain code-block
-parts, elements or a Context in background work. Normal native links follow the
+parts or elements in background work. Normal native links follow the
 SDK's policy; applications supply their own original-document action policy.
 
 A nil `LoadImage` loads no image/network data and displays the image description.
@@ -176,9 +159,16 @@ fence remains source unless a host renderer is supplied. This component adds no
 formula/diagram engine, shell execution, automatic source formatter or file I/O.
 The existing `FormatJSON` contract remains separate.
 
-`MediaCard(c, item)` renders one keyed media/attachment row (with thumbnail
-preview trigger, expandable full-name popover, metadata, source, status, and
-preview/download actions). Keep `ImagePreviewSurface` mounted with its preview state even when closed. The closed surface binds its owner and returns an empty element before building dialog actions. Call `ImagePreview.Open(item)` on explicit activation, publish async results via `Window.Update` and `Apply(req, item)`, and call `ImagePreview.Close()` (or `Invalidate(ref)`) when retiring or invalidating the preview target to stop scroll/viewport resources and reject stale replies.
+`MediaCard(item)` renders a media or attachment row with a thumbnail,
+expandable filename, metadata, source, status and preview/download actions.
+In a list, give each occurrence its own identity even when assets repeat.
+Keep `ImagePreviewSurface` mounted with its preview state even when closed.
+The closed surface retains its owner element and mounts dialog actions only
+while open. On explicit activation, capture the request returned by
+`ImagePreview.Open(item)`. Deliver results through `Window.Update`, verify
+the target and window are still current, then call `Apply(req, item)`.
+Use `ImagePreview.Close()` or `Invalidate(ref)` to retire the target and
+reject late replies.
 
 ## Gallery and shared usage code
 
@@ -227,70 +217,62 @@ retain one `FocusRailState` for the shared viewport, enable the rail, call
 reply or reading block, and inspect tracked geometry through
 `FocusRailState.ActiveBlock()` and `FocusRailState.Range()`. Build tool and
 status rows outside Track to skip them. A positive Height creates a bounded
-scroll viewport; zero flows in the parent. The official SDK requests a
-subsequent frame to read committed bounds.
+scroll viewport; zero flows in the parent. Read the measured range in a reactive
+binding to follow committed layout. Call `FocusRailState.Close()` on retirement.
 
 ## Measured heading navigation
 
-`TrackHeadings` enables additive native layout markers in both official and
-enhanced builds. `Headings` and
-`ScrollToHeading` connect the reader to [table of contents](table-of-contents.md).
-If a host block renderer replaces a container, its omitted headings leave the
-outline. The remaining headings keep their source-offset identities. The
-current parser extensions determine their labels.
-`HeadingTrackingAvailable()` reports whether post-layout `AfterLayout`
-notifications are compiled in (`true` in enhanced builds, `false` in official
-builds): the enhanced build refreshes snapshots automatically whenever committed
-bounds change, while the official build schedules one follow-up frame after
-mount or source change so `State.Headings(c)` can read committed bounds on the
-subsequent build. Build the tracked reader before calling `State.Headings(c)`. Its snapshot reflects committed layout and can be empty after a source change. The `ScrollToHeading` offset is measured in DIPs below the viewport top. Negative offsets clamp to zero.
+Enable `TrackHeadings` to connect the reader to a
+[table of contents](table-of-contents.md). `HeadingTrackingAvailable()` returns
+true. In a reactive binding, `reader.Headings()` provides a detached snapshot
+of committed layout and updates when measurements change. The snapshot can be
+empty after a source change. A host block renderer that handles a heading or
+replaces its container omits that heading from the outline. The remaining
+headings keep revision and source-offset identities. Parser extensions
+determine their labels.
+
+`reader.ScrollToHeading(id, offset)` requires a bounded viewport and a current
+heading ID. The offset is measured in DIPs below the viewport top. Negative
+offsets clamp to zero.
 
 ## Find in document
 
-Enable `MarkdownReaderOptions.Find` on a complete, fixed document. `FindAvailable()`
-reports native support: true with the isolated enhanced SDK, false with official
-v0.10.0. Official builds retain the original reader without search controls or
-shortcut interception. Streaming and paused/hidden readers do not enable find.
-Keep one state and stable key per original document/window; replace source on
-that same owner when updating its version.
+Enable `MarkdownReaderOptions.Find` on a complete document. `FindAvailable()`
+returns true. Streaming, paused, hidden or disabled readers do not enable find.
+Keep the reader mounted when updating the same document's source.
 
 `Controls` enables the header’s code-wrap toggle. `Find` independently enables search on supported documents. `HideHeader` hides both header buttons while the scoped find shortcut remains available.
 
 The header button or scoped Ctrl/Cmd+F opens a compact query bar and focuses it.
-Literal, case-sensitive, non-overlapping matches use the native rendered text,
-including headings, prose, lists, table cells, link labels and native code Body
-chunks. Inline emphasis and link boundaries do not break a visible word. Soft
-line breaks match the spaces/newlines actually rendered by the native parser.
-Markdown delimiters and link destinations are not searched. Image-only blocks,
-inline objects, raw HTML/math blocks and custom rendered blocks without native
-text records are outside this search scope. Code searches stay within native
-32-line chunks; matches do not span paragraphs, cells or chunk boundaries.
+Literal, case-sensitive, non-overlapping matches include headings, prose,
+lists, table cells, link labels and code. Inline emphasis and link boundaries
+do not break a visible word. Search skips Markdown delimiters, link destinations,
+HTML comments and blocks handled by `Native.Block`. It includes inline image
+descriptions and the text of HTML and math fallback blocks. Matches stay
+within one block or table cell.
 
 The status is `current/total`, with `0/0` for an empty query or no results.
 Enter/Shift+Enter and the arrow buttons advance/backtrack, wrapping at either
-end; a single result stays selected. In enhanced builds, matches use blue and
+end; a single result stays selected. Matches use blue and
 brand dual-hue backgrounds across light, dark and pure black: non-current hits
 use `tok.Accent.Blue.Surface` in light/dark (`tok.Accent.Blue.SurfacePressed` in
 pure black), while the current hit uses `tok.Accent.Brand.Border` in light/dark
 (blended 45% toward `tok.Accent.Brand.SurfacePressed` in pure black to preserve
-AA text contrast). Each explicit jump reveals the native
-layout range once, including horizontal code scrolling. Resizing or changing
-font size uses the original layout rather than estimated line heights. Manual
+AA text contrast). Each explicit jump reveals the match using measured layout.
+Resizing or changing font size updates the highlight geometry. Manual
 scrolling remains free after the jump. Escape or close removes decorations and
 returns focus to the reading surface without replacing it or editing source.
 Original native selection, copy, links and heading anchors remain available.
 
-Matching caches are invalidated by source/query changes, not by theme or width.
-The reader still builds native blocks each frame; find is not virtualization.
+Use `SetFindOpen` and `SetFindQuery` to control search. Bind to `FindCurrent()`
+and `FindCount()` for the result position and count. Search covers the full
+document.
 `MarkdownReader-13` shows a long guide with seven occurrences of “压缩”, including
 formatted text, a link, a table and code. Its style, color mode and body-size
 controls operate on the same retained reader.
 
-After a completed stream switches to `View`, native reveal may still be finishing.
-Find follows the currently rendered paragraph/code text and updates results as
-that final reveal advances. If a custom renderer removes the selected native
-record without a source edit, find resets to the first remaining hit and repairs
-its highlight, reveal and focus target in the same build.
+When a stream completes, the final reveal may still be finishing. Search
+follows the text available to the reader as the reveal advances.
 
 `MarkdownReader-10` is 渲染预览与原始源码 / Markdown Preview and Raw Source; `MarkdownReader-11` is 媒体与备用显示 / Markdown Media and Fallbacks.
 

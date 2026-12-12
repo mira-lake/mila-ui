@@ -11,8 +11,8 @@ The gallery exposes three forms sharing the same condition data:
 
 | Form | Navigation | Placement |
 | --- | --- | --- |
-| `Filter-01` Condition Filter | `ClickMenu` (default): click a field to enter its values | wide toolbar, responsive below 520px |
-| `Filter-02` Sidebar Condition Filter | the same click navigation | 320px sidebar with wrapped chips and actions |
+| `Filter-01` Condition Filter | `ClickMenu` (default): click a field to enter its values | wide toolbar, responsive below 520 DIP |
+| `Filter-02` Sidebar Condition Filter | the same click navigation | 320 DIP sidebar with wrapped chips and actions |
 | `Filter-03` Cascading Condition Filter | `CascadingMenu`: hover a field to open adjacent values, keeping fields visible | desktop toolbar with native side flipping |
 
 Wide-toolbar actions stay beside the first chip row as conditions wrap. The
@@ -21,7 +21,7 @@ sidebar keeps its separate action row.
 The cascade keeps a continuous pointer route into the child menu. Fields remain
 available for switching; hovering never replaces the parent page or applies a
 condition. Clicking a field also opens its child, so hover is not required.
-When the window is narrower than 800px, `CascadingMenu` uses click navigation to
+When the window is narrower than 800 DIP, `CascadingMenu` uses click navigation to
 avoid overlapping two full-width menus. This threshold concerns the window,
 not the toolbar width: a narrow sidebar in a wide window can still use cascading
 menus. Field icons, current-value hints and checked selected options work in
@@ -30,21 +30,23 @@ condition event.
 
 ## Public API and ownership
 
+Import `github.com/egoist/mygo/ui` and `github.com/mira-lake/mila-ui/ui/filter`.
+
 ```go
 var editor filter.State
-var conditions []filter.Condition
+conditions := ui.NewSignalFunc([]filter.Condition(nil), nil)
 fields := []filter.Field{{
-    ID: "status", Label: "Run status", Kind: filter.Choice,
-    Operators: []filter.Operator{{ID: "eq", Label: "is"}},
-    DefaultOperator: "eq",
-    Options: []filter.Option{
-        {ID: "running", Label: "Running"},
-        {ID: "idle", Label: "Idle"},
-    },
+	ID: "status", Label: "Run status", Kind: filter.Choice,
+	Operators:       []filter.Operator{{ID: "eq", Label: "is"}},
+	DefaultOperator: "eq",
+	Options: []filter.Option{
+		{ID: "running", Label: "Running"},
+		{ID: "idle", Label: "Idle"},
+	},
 }}
-filter.Editor(c, &editor, conditions, fields, filter.Options{
-    Scope: "workspace-a", Revision: 1, MenuStyle: filter.ClickMenu,
-    OnChange: func(next []filter.Condition) { conditions = next },
+filter.Editor(&editor, conditions, fields, filter.Options{
+	Scope: "workspace-a", Revision: 1, MenuStyle: filter.ClickMenu,
+	OnChange: conditions.Set,
 })
 ```
 
@@ -53,7 +55,10 @@ adapts to its width. `Options.Labels` can override `Add`, `Clear`, `Remove`,
 `Field`, `All`, `Empty`, and `Invalid`. Empty fields use the library's localized
 defaults.
 
-Keep one `State` and stable `c.Key` per mounted instance. Accept `OnChange`
+Keep one `State` per mounted instance. Both conditions and fields accept a
+slice, a function or a reactive list source. Here the conditions signal
+updates the mounted editor. Use `ScopeFunc` and `RevisionFunc` to bind
+changes to the dataset and replacement revision. Accept `OnChange`
 synchronously into host state. It receives a detached **complete snapshot** once
 per value selection, removal or clear. Opening, navigation, typeahead,
 dismissal and external updates never emit. The menu has only transient field

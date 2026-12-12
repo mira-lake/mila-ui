@@ -1,38 +1,48 @@
 # Image Viewer (`ui/imageviewer`)
 
-`ui/imageviewer` provides Mila UI's standard single-image zoom viewer (`ImageViewer-01`..`02`). Clicking or activating an inline image or `Thumbnail` continuously expands the image from its live window slot into a quiet, image-centric modal stage, and continuously flies back into its slot on dismissal while restoring keyboard focus to the opener.
+`ui/imageviewer` provides a single-image zoom viewer (`ImageViewer-01` and
+`ImageViewer-02`). Activating a thumbnail expands the image from its current
+position into a modal stage. Dismissal returns the image and keyboard focus
+to the opener when it is available.
 
 ## Responsibility Boundary
 
 | Surface | Package / API | Responsibility |
 | --- | --- | --- |
-| Standard single-image zoom | `imageviewer.Thumbnail` + `imageviewer.Viewer` | Continuous shared-bounds open/close flight from a single trigger `&ui.Handle`, stage-fitted initial view, cursor-anchored wheel/double-click zoom, clamped drag panning, quiet floating Mila controls, and generation-checked async high-resolution replacement. |
-| Markdown attachment dialog | `markdown.MediaCard` + `markdown.ImagePreview` | Existing Markdown attachment card and scrollable dialog preview bound to `markdown.MediaRef` / `MediaRequest`; preserved unchanged for existing Markdown callers. |
-| Multi-image message layouts | Caller / future message composition | Multi-photo message grids and batch expansion belong to message-surface compositions, not `ui/imageviewer`. `ui/imageviewer` is intentionally a single-image inspector, never a masonry wall, photo album, or image manager. |
+| Standard single-image zoom | `imageviewer.Thumbnail` + `imageviewer.Viewer` | Fits the image, animates from the trigger, supports pointer-anchored zoom and clamped panning, and checks asynchronous replacements against the active request. |
+| Markdown attachment dialog | `markdown.MediaCard` + `markdown.ImagePreview` | Uses `markdown.MediaRef` and `markdown.MediaRequest` to identify the attachment shown by `markdown.ImagePreviewSurface`. |
+| Multi-image message layouts | Host application | Arranges thumbnails into grids and manages batch expansion or navigation between images. |
 
 ## Behavioral and Ownership Contract
 
-- **Caller-Owned State and Occurrence Identity (`State`, `Origin`, `Request`)**:
-  - Retain one `imageviewer.State` on the owning window or view model (`State` stores zero `ui.Element` pointers, `*ui.Context` references, or closures).
-  - Hiding the window or disabling the host pauses presentation while retaining the image. When removing the viewer permanently or replacing its source occurrence, call `Close()` or invalidate the original occurrence.
-  - Every `Item` carries an `Origin{Window, Source, Item}` identifying the owning window incarnation, host container/document/message, and specific image occurrence.
-  - `State.Open(item)` advances a monotonic `Generation` and returns a `Request{Origin, Generation}`. Asynchronous high-resolution loaders call `State.Apply(req, updatedItem)` on the owning UI thread; replies from another window incarnation, another occurrence, or a superseded generation are rejected (`false`).
-  - `State.Invalidate(origin)` closes the viewer and clears retained `ImageSource` references only when `origin` matches the currently open occurrence. `State.Close()` dismisses unconditionally and releases retained image references.
-- **Scale Semantics (`Fit` vs `1:1`)**:
-  - On open, the viewer fits the source image inside the padded stage using `min(1.0, min(stageW/iw, stageH/ih))`. Oversized wide or tall diagrams shrink cleanly without aspect distortion, while small icons (`iw <= stageW && ih <= stageH`) stay crisp at `100%` (`1:1`) without blurry upscaling.
+- **Caller-Owned State and Occurrence Identity (`State`, `Origin`, `Request`)**
+  - Retain one `imageviewer.State` on the owning window or view model. Mount `Viewer` once for that state and pass the same pointer to each `Thumbnail`. Hiding the window or disabling the host retains the current image. Call `Close()` when permanently removing the viewer.
+  - Give each occurrence a distinct `Origin`. Its `Window` identifies the window instance, `Source` the owning document or message, and `Item` the image slot, even when several slots show the same file.
+  - `State.Open(item)` advances the generation and returns a `Request` containing the origin and generation. For a thumbnail, receive this request in `ThumbnailOptions.OnOpen`. Capture `ui.Current()` before starting a background load and use its `Post` method to call `State.Apply(req, updatedItem)` on the UI thread. It returns false for a closed viewer, a superseded request or a different origin. A nil trigger on the replacement preserves the current trigger.
+  - `State.Invalidate(origin)` closes the viewer only when the open occurrence matches. Use it when removing or replacing a source. `State.Close()` dismisses unconditionally. Both successful paths release the state's image reference and reject late updates.
+- **Scale Semantics (`Fit` and `1:1`)**
+  - On open, the viewer fits the source image inside the padded stage using `min(1.0, min(stageW/iw, stageH/ih))`. Oversized diagrams shrink proportionally. Small images stay at 100%.
   - A fitted image can already read `100%`. Choose `1:1` or press `1` to keep one source pixel per DIP as the window resizes. Choose `Fit` or press `0` to follow the available space again. The percentage readout rounds to the nearest whole number.
-  - `100%` (`1:1` / `ActualSize`) maps `1` source image pixel to `1` MyGo logical DIP (dimensions from `ui.ImageSize`, also used to adjust scale after an image upgrade), up to `MaxScale` (`8.0` / `800%`). When an async `Apply` replaces a preview bitmap with a higher-resolution source while the user has manually zoomed, `State` rescales proportionally so the on-screen DIP width does not jump, including when the equivalent source scale falls below the manual `0.1` floor. This resolution allowance survives layout and window resizing; it does not widen the manual zoom range. Below the floor, ZoomOut holds and ZoomIn approaches the normal range monotonically. ActualSize restores scale `1`, while Fit resets the allowance and computes the current source fit. The zoom animation tracks DIP width so replacing source dimensions does not introduce a transient size jump.
-- **Continuous Shared-Bounds Motion and Zero Idle Work**:
-  - When `Item.Trigger` points to a mounted `&ui.Handle` with live window bounds (`Trigger.Bounds(c)`), opening springs from the trigger center/scale into the stage and closing eases back into the trigger's current window slot while the scrim fades quietly.
-  - If the trigger is unmounted, scrolled out to zero bounds, hidden, or omitted, open/close degrades to a calm centered scale-fade without panicking or flying to `(0, 0)`.
-  - Setting `Options.ReduceMotion` or system `c.Preferences().ReduceMotion` disables spatial flight and uses a brief opacity transition. Once open or closed transitions finish, zero animation frames remain pending at rest.
-- **Keyboard, Pointer, and Dismissal**:
-  - The toolbar and keyboard share the same zoom and pan behavior. Use `=` or `+` to zoom in, `-` to zoom out, and the arrow keys to pan an overflowing image. At widths up to 420 DIPs, caller-provided `Actions` move to a second row. The zoom controls, `Fit`, `1:1` and Close remain reachable by pointer and keyboard.
-  - A subtle neutral theme canvas matte sits behind the rounded image box so transparent PNGs remain legible against the dark scrim without reintroducing an ancestor `Clip()`. The optional bottom footer pill and its inner title/metadata row size responsively to `100%` of the available pill width.
-  - Wheel/trackpad pinch (`InputZoom` and `Ctrl`/`Super` + scroll or discrete wheel steps) and double-click on the image zoom around the pointer anchor so the inspected detail stays under the cursor.
-  - Dragging and precise trackpad scrolling pan smoothly within clamped stage bounds computed from the live `ui.ImageSize(state.item.Image)` so pan limits stay accurate even if `State.Apply` upgrades dimensions before the next layout pass. Releasing a drag gesture never misfires as a backdrop dismissal; a clean tap on empty stage margin, clicking Close, or pressing `Escape` dismisses and restores focus to the activating trigger.
+  - Manual zoom ranges from 10% to 800%. When `Apply` replaces a manually zoomed bitmap with a higher-resolution image, the viewer uses `ui.ImageSize` to preserve its displayed width in DIPs, including during animation and even if the resulting scale falls below 10%. This allowance survives resizing. Below the floor, `ZoomOut` holds the scale and `ZoomIn` moves toward the usual range. `ActualSize` restores scale 1. `Fit` clears the allowance and fits the new source.
+- **Continuous Shared-Bounds Motion and Zero Idle Work**
+  - `Thumbnail` binds an `imageviewer.Trigger` automatically. For a custom opener, call `trigger.Bind(element)` and pass `&trigger` in `Item.Trigger`. The viewer reads `trigger.Bounds()` for the opening spring and the return to the trigger's current position as the backdrop fades.
+  - The binding clears on unmount. If the trigger is missing or has no usable bounds, the viewer scales and fades in place.
+  - `Options.ReduceMotion` and the system reduced-motion preference each make opening and closing immediate. At rest the viewer requests no animation frames.
+- **Keyboard, Pointer, and Dismissal**
+  - Use `=` or `+` to zoom in, `-` to zoom out, and the arrow keys to pan an overflowing image. Zoom and pan shortcuts yield to text entry and focused caller actions. At widths up to 420 DIPs, caller-provided `Actions` move to a second row. The zoom controls, `Fit`, `1:1` and Close remain reachable by pointer and keyboard.
+  - The rounded image has a neutral theme background so transparent PNGs stay legible against the dark backdrop. The optional footer fits the title, metadata and caption to the available width.
+  - Pinch, discrete wheel steps, `Ctrl` or `Super` with scrolling, and double-click zoom around the pointer. Dragging and precise trackpad scrolling pan within bounds computed from the current image dimensions, even after `Apply` and before the next layout.
+  - Releasing a drag ends the gesture. A tap on empty stage margin, Close or Escape dismisses the viewer and restores focus to the available trigger.
 
 ## Complete Consumer Example
+
+The example creates a four-stage diagram in memory. Open it, choose **Pin figure** and dismiss the viewer to see the updated count. The action captures
+`State.Request()` when built and checks it again on click so it applies only to
+that opening.
+
+`Thumbnail` accepts static items and options or functions, signals, memos or
+async values that supply them. `Viewer` accepts the same forms for its options.
+Use `State.Apply` to update the image already on stage.
 
 ```go
 package main
@@ -40,7 +50,11 @@ package main
 import (
 	"image"
 	"image/color"
+	"image/draw"
+	"log"
 
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -51,20 +65,29 @@ type DiagramView struct {
 	WindowTheme *theme.Appearance
 	Viewer      imageviewer.State
 	Schematic   *ui.Bitmap
-	Pinned      int
+	Pinned      *ui.Signal[int]
 }
 
 func NewDiagramView() *DiagramView {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	img := image.NewRGBA(image.Rect(0, 0, 1280, 800))
-	img.SetRGBA(0, 0, color.RGBA{R: 36, G: 52, B: 78, A: 255})
+	ink := app.Theme.Accent
+	bar := image.NewUniform(color.RGBA{R: ink.R, G: ink.G, B: ink.B, A: 255})
+	x := 80
+	for i, width := range []int{200, 360, 240, 320} {
+		y := 100 + i*160
+		draw.Draw(img, image.Rect(x, y, x+width, y+120), bar, image.Point{}, draw.Src)
+		x += width
+	}
 	return &DiagramView{
-		WindowTheme: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
+		WindowTheme: app,
 		Schematic:   ui.NewBitmap(img),
+		Pinned:      ui.NewSignal(0),
 	}
 }
 
-func (v *DiagramView) View(c *ui.Context) {
-	theme.Adopt(c, v.WindowTheme)
+func (v *DiagramView) View() {
+	theme.AdoptAppearance(v.WindowTheme)
 	item := imageviewer.Item{
 		Origin:   imageviewer.Origin{Window: "main", Source: "architecture-note", Item: "pipeline"},
 		Image:    v.Schematic,
@@ -73,23 +96,23 @@ func (v *DiagramView) View(c *ui.Context) {
 		Metadata: "1280 × 800",
 	}
 
-	ui.Column(c).Fill().Padding(24).Gap(12).Background(c.Theme().Background).Children(func() {
-		c.Key("pipeline-thumb")
-		imageviewer.Thumbnail(c, &v.Viewer, item, imageviewer.ThumbnailOptions{
+	ui.Column().Style(
+		s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background),
+		s.Padding(theme.SpaceSection), s.Gap(theme.SpaceControl), s.Align(s.Start),
+	).Children(func() {
+		imageviewer.Thumbnail(&v.Viewer, item, imageviewer.ThumbnailOptions{
 			Width:  360,
 			Height: 220,
 		})
-
-		imageviewer.Viewer(c, &v.Viewer, imageviewer.Options{
+		ui.Textf("Pins: %d", v.Pinned).Role(ui.RoleStatus)
+		imageviewer.Viewer(&v.Viewer, imageviewer.Options{
 			Actions: func() {
 				req := v.Viewer.Request()
-				c.Key("pin")
-				button.StyleButton(c, ui.Button(c, "Pin figure"), button.Style{
-					Variant: button.Quiet,
-					Size:    button.Small,
+				button.Button("Pin figure", button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).OnClick(func() {
 					if v.Viewer.Request() == req {
-						v.Pinned++
+						v.Pinned.Update(func(n int) int { return n + 1 })
 					}
 				})
 			},
@@ -97,7 +120,19 @@ func (v *DiagramView) View(c *ui.Context) {
 	})
 }
 
-func main() {}
+func main() {
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(mygo.WindowOptions{
+			Title:   "Diagram",
+			Width:   960,
+			Height:  640,
+			Content: ui.View(NewDiagramView().View),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
 ```
 
 ## Gallery Forms

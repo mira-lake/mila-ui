@@ -9,22 +9,26 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/descriptions"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/picker"
 )
 ```
 
 ```go
-descriptions.Descriptions(c, descriptions.Options{
-    Label: "Application",
-    Items: []descriptions.DescriptionItem{
-        {ID: "name", Label: "Name", Value: "Atlas Desktop"},
-        {ID: "model", Label: "Model", Value: "Sol"},
-    },
+descriptions.Descriptions(descriptions.Options{
+	Label: "Application",
+	Items: []descriptions.DescriptionItem{
+		{ID: "name", Label: "Name", Value: "Atlas Desktop"},
+		{ID: "model", Label: "Model", Value: "Sol"},
+	},
 })
 ```
 
-Key separate instances before constructing them. Each `DescriptionItem.ID` must
-be stable and unique within that instance. Labels, formatted values, units,
+Each `DescriptionItem.ID` must be stable and unique within the list. Labels, formatted values, units,
 unknown wording and supporting detail belong to the caller. An empty string
 remains empty; `0`, unknown and missing are never inferred or interchanged.
 Values use tabular numerals without shortening their precision. Long text wraps.
@@ -70,14 +74,14 @@ values continue wrapping naturally; the form adds no row actions or truncation.
 The gallery has independent narrow-width and long-text settings.
 
 ```go
-descriptions.Descriptions(c, descriptions.Options{
-    Label: "Application", Compact: true, Bordered: true,
-    Items: []descriptions.DescriptionItem{
-        {ID: "name", Label: "Name", Value: "Editor"},
-        {ID: "model", Label: "Model", Value: "Sol"},
-        {ID: "mode", Label: "Mode", Value: "Build"},
-        {ID: "region", Label: "Region", Value: "US West"},
-    },
+descriptions.Descriptions(descriptions.Options{
+	Label: "Application", Compact: true, Bordered: true,
+	Items: []descriptions.DescriptionItem{
+		{ID: "name", Label: "Name", Value: "Editor"},
+		{ID: "model", Label: "Model", Value: "Sol"},
+		{ID: "mode", Label: "Mode", Value: "Build"},
+		{ID: "region", Label: "Region", Value: "US West"},
+	},
 })
 ```
 
@@ -86,13 +90,16 @@ descriptions.Descriptions(c, descriptions.Options{
 `Content func()` builds immediately and replaces `Value`. Compose native tags,
 links or other content there; its focus and interaction remain native and
 caller-owned. `ValueEnd` affects plain text, so a rich slot owns its alignment.
-`Detail` remains below either kind of value. Do not retain the current element
-or Context in a worker or model. Lists have no actions unless the caller
+`Detail` remains below either kind of value. Bind changing text to
+`LabelReader`, `ValueReader` or `DetailReader`. Use `IconReader` for a changing
+icon and `ItemsReader` for a changing field list. When a new closure from
+the same factory captures a different target, change `ContentKey` to remount
+that value slot. Lists have no actions unless the caller
 explicitly supplies interactive content.
 
 Group related lists with host headings and spacing. A group title, header
 action, card or disclosure belongs to that composition, not every description
-list. The default list adds no card or title. MyGo v0.10.0 exposes list/item
+list. The default list adds no card or title. MyGo exposes list and item
 accessibility roles; this component does not claim a specialized description
 term/definition role or interactive grid semantics.
 
@@ -118,7 +125,7 @@ to this minimum. The ordinary compact, wrapping and vertical forms keep their
 existing spacing. `Descriptions-08` and `Descriptions-09` use shorter initial copy and an isolated
 long-text setting; their label widths are 88 DIPs in Chinese and 108 in English.
 
-`PathValue(c, original, PathValueOptions{Compact: true})` is a noninteractive,
+`PathValue(original, PathValueOptions{Compact: true})` is a noninteractive,
 single-line path display. It fits a middle ellipsis to the actual container,
 prioritizing the final segment and its preceding separator. If that segment is
 too long, its ending remains visible in whole grapheme clusters. The text
@@ -131,29 +138,31 @@ selectable; use the original value with the existing `CopyButton` for copying.
 Never reconstruct a path from its abbreviated display.
 
 ```go
-// Additional imports: ui, button, icons and picker from their existing packages.
-// Retain model.Channel outside rendering. Each instance needs its own key/state.
+channel := ui.NewSignal("stable")
+channels := []picker.SelectOption{
+	{ID: "stable", Label: "Stable"},
+	{ID: "preview", Label: "Preview"},
+}
 original := "/collections/northstar/observations/reference-index.md"
-descriptions.Descriptions(c, descriptions.Options{
-    Compact: true, LabelWidth: 108,
-    Items: []descriptions.DescriptionItem{
-        {ID: "path", Label: "Path", Icon: icons.FolderOpen(), SingleLine: true,
-            Content: func() {
-                ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-                    descriptions.PathValue(c, original, descriptions.PathValueOptions{Compact: true}).Grow(1)
-                    c.Key("copy-path")
-                    button.CopyButton(c, "Copy full path", original, button.CopyButtonOptions{
-                        Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-                    }).Size(24, 24).Shrink(0)
-                })
-            }},
-        {ID: "channel", Label: "Channel", Icon: icons.GitBranch(), SingleLine: true,
-            Content: func() {
-                picker.Select(c, &model.Channel, channels, picker.SelectOptions{
-                    Label: "Channel", Variant: picker.SelectMinimal, Clearable: true,
-                })
-            }},
-    },
+descriptions.Descriptions(descriptions.Options{
+	Compact: true, LabelWidth: 108,
+	Items: []descriptions.DescriptionItem{
+		{ID: "path", Label: "Path", Icon: icons.FolderOpen(), SingleLine: true,
+			Content: func() {
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+					descriptions.PathValue(original, descriptions.PathValueOptions{Compact: true}).Style(s.Grow(1))
+					button.CopyButton("Copy full path", original, button.CopyButtonOptions{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+					}).Style(s.Size(24), s.Shrink(0))
+				})
+			}},
+		{ID: "channel", Label: "Channel", Icon: icons.GitBranch(), SingleLine: true,
+			Content: func() {
+				picker.Select(channel, channels, picker.SelectOptions{
+					Label: "Channel", Variant: picker.SelectMinimal, Clearable: true,
+				})
+			}},
+	},
 })
 ```
 
@@ -161,7 +170,7 @@ Rich value controls keep separate hit targets and native focus. Clicking a
 field label performs no action. The list neither forwards clicks to a value
 control nor turns a row into a button. The application owns choices, business
 facts, loading, persistence and execution. Reordering stable field IDs preserves
-the native state of their content; do not retain build-scoped elements.
+the native state of their content; keep references to controls local to their mounted lifetime.
 
 ## Metrics details
 

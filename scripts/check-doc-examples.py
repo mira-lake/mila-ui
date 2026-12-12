@@ -15,15 +15,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    sdk = sys.argv[1] if len(sys.argv) == 2 else "official"
-    if sdk not in {"official", "enhanced"} or len(sys.argv) > 2:
-        raise SystemExit("usage: check-doc-examples.py [official|enhanced]")
+    args = sys.argv[1:]
+    if args and args != ["official"]:
+        raise SystemExit(f"unsupported arguments: {' '.join(args)}\nusage: check-doc-examples.py [official]")
     if not active_job():
-        return run_owned([sys.executable, str(Path(__file__).resolve()), sdk])
+        return run_owned([sys.executable, str(Path(__file__).resolve()), *args])
 
     module = (ROOT / "go.mod").read_text()
     go_version_match = re.search(r"^go\s+(\S+)$", module, re.M)
-    mygo_version_match = re.search(r"^\s*github\.com/egoist/mygo\s+(v\S+)$", module, re.M)
+    mygo_version_match = re.search(
+        r"^[ \t]*(?:require[ \t]+)?github\.com/egoist/mygo[ \t]+(v\S+)[ \t]*(?://.*)?$", module, re.M)
     if not go_version_match:
         raise SystemExit("go.mod must declare a Go version")
     if not mygo_version_match:
@@ -63,11 +64,8 @@ def main():
             (target / "example.go").write_text(source)
             fence = f" Go fence {index}" if index is not None else ""
             print(f"Compile {path.relative_to(ROOT)}{fence}", flush=True)
-        command = ["go"]
-        if sdk == "enhanced":
-            command = [sys.executable, str(ROOT / "enhancements/mygo-v0.10.0/build.py")]
         result = subprocess.run(
-            [*command, "test", "-count=1", "-timeout=5m", "-mod=mod", "./..."], cwd=work,
+            ["go", "test", "-count=1", "-timeout=5m", "-mod=mod", "./..."], cwd=work,
             env=dict(os.environ, CGO_ENABLED="0", GOWORK="off"),
         )
         if result.returncode == 0:

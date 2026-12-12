@@ -13,10 +13,9 @@ Read the [code documentation](docs/README.md) for component guides, package boun
 Build a duration converter with a text field and a button. Enter `1h30m` and
 press **Convert** to see `5400 s`. Try `90 minutes` to see the parser's error,
 then edit the value and press **Convert** again. The example creates a Light
-appearance once with `theme.NewAppearance` and binds it to the window each
-build with `theme.Adopt`. To style custom controls in a build, read the current
-appearance scope with `theme.TokensOf(c)`. The legacy `theme.Theme(false)`
-helper returns a native theme for `c.SetTheme`. See the
+appearance with `theme.NewAppearance` and installs it with
+`theme.AdoptAppearance`. Use `theme.TokensOf().Get()` inside a binding to
+follow changes to the current appearance. See the
 [appearance guide](docs/components/foundation.md) for the full appearance options.
 
 ```go
@@ -28,6 +27,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -36,37 +36,41 @@ import (
 
 // DurationState owns every value the view edits or reports.
 type DurationState struct {
-	Text       string
-	Result     string
-	Appearance *theme.Appearance
+	Text, Result *ui.Signal[string]
+	Appearance   *theme.Appearance
 }
 
-func (s *DurationState) View(c *ui.Context) {
-	theme.Adopt(c, s.Appearance)
-	ui.Column(c).Gap(12).Padding(24).Children(func() {
-		input.Input(c.Key("duration"), &s.Text, input.Options{
+func (s *DurationState) View() {
+	theme.AdoptAppearance(s.Appearance)
+	ui.Column().Style(style.Gap(12), style.Padding(24)).Children(func() {
+		input.Input(s.Text, input.Options{
 			Label:       "Duration",
 			Placeholder: "e.g. 1h30m",
 		})
-		button.Button(c.Key("convert"), "Convert", button.Options{
+		button.Button("Convert", button.Options{
 			Style: button.Style{Variant: button.Primary},
 		}).OnClick(func() {
-			parsed, err := time.ParseDuration(s.Text)
+			value := s.Text.Peek()
+			parsed, err := time.ParseDuration(value)
 			if err != nil {
-				s.Result = err.Error()
+				s.Result.Set(err.Error())
 				return
 			}
-			s.Result = fmt.Sprintf("%s = %g s", s.Text, parsed.Seconds())
+			s.Result.Set(fmt.Sprintf("%s = %g s", value, parsed.Seconds()))
 		})
-		if s.Result != "" {
-			ui.Text(c, s.Result)
-		}
+		ui.Show(func() bool { return s.Result.Get() != "" }, func() {
+			ui.Text(s.Result.Get)
+		})
 	})
 }
 
 func main() {
 	mygo.App.SetName("Duration Converter")
-	state := &DurationState{Appearance: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})}
+	state := &DurationState{
+		Text:       ui.NewSignal(""),
+		Result:     ui.NewSignal(""),
+		Appearance: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}),
+	}
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Duration Converter",
@@ -106,23 +110,18 @@ run `go mod init example.com/duration` there, and save the code above as
     -replace=github.com/mira-lake/mila-ui=../mila-ui
   ```
 
-See [MyGo’s platform prerequisites](https://github.com/egoist/mygo/blob/v0.10.0/docs/getting-started.md#install). Check the desktop runtime with [MyGo’s platform diagnostic](https://github.com/egoist/mygo/blob/v0.10.0/docs/cli.md#mygo-doctor), then run the app in a graphical session.
+Check the desktop runtime with `go tool mygo doctor` from the library checkout, then run the app in a graphical session.
 
 ```sh
 go mod tidy
 CGO_ENABLED=0 go run .
 ```
 
-### Choose an SDK
+### SDK and platform support
 
-Ordinary builds use the MyGo version pinned in [go.mod](go.mod). The
-[enhanced SDK builder](docs/architecture/sdk-enhancements.md#build-a-consumer-app) supports
-additional interactions such as dragging two overlapping slider thumbs apart.
-With the official SDK, the keyboard and track clicks can separate the thumbs.
-The enhanced builder uses the cached official SDK and the checked-in patches.
-Its binaries identify the patch set by version in Go build information.
-Both Web builds render to a canvas. Applications that require browser
-screen-reader access need an accessible host interface.
+Use the MyGo version pinned in [go.mod](go.mod). Desktop apps use native
+window input. The Web build renders to a canvas. Applications that require
+browser screen-reader access need an accessible host interface.
 
 ## Public Component Packages (`ui/*`)
 

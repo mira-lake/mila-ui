@@ -10,35 +10,40 @@ this library):
 
 ```go
 import (
-    "fmt"
+	"fmt"
 
-    mygochart "github.com/egoist/mygo/ui/chart"
-    "github.com/mira-lake/mila-ui/ui/chart"
+	mygochart "github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/chart"
 )
 ```
 
+In a setup function that returns an error, prepare one state per chart and
+window. Pass `view` to the window or call it inside a container's `Children`
+callback. Call `Replace` on the same state on the UI thread for later updates.
+
 ```go
-// Retain this on the original window model, outside View.
 var state chart.LineChartState
 err := state.Replace(chart.LineChartSnapshot{
-    Points: []chart.LineChartPoint{
-        {ID: "a", Label: "10:00", X: 0},
-        {ID: "b", Label: "10:05", X: 5},
-        {ID: "c", Label: "10:15", X: 15},
-    },
-    Series: []chart.LineChartSeries{
-        {ID: "output", Label: "Output", Values: []float64{42, 51, 46}},
-    },
+	Points: []chart.LineChartPoint{
+		{ID: "a", Label: "10:00", X: 0},
+		{ID: "b", Label: "10:05", X: 5},
+		{ID: "c", Label: "10:15", X: 15},
+	},
+	Series: []chart.LineChartSeries{
+		{ID: "output", Label: "Output", Values: []float64{42, 51, 46}},
+	},
 })
-if err != nil { return err }
+if err != nil {
+	return err
+}
 
-// View; this is the same original state.
-c.Key("output-trend")
-chart.LineChart(c, &state, chart.LineChartOptions{
-    Label: "Generation speed", Unit: "Token/s", Height: 250,
-    Curve: mygochart.CurveMonotone,
-    FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-})
+view := func() {
+	chart.LineChart(&state, chart.LineChartOptions{
+		Label: "Generation speed", Unit: "Token/s", Height: 250,
+		Curve:       mygochart.CurveMonotone,
+		FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+	})
+}
 ```
 
 `fmt` formats host units above. `mygochart` is the native SDK package; `chart`
@@ -88,6 +93,10 @@ Disabled blocks plot and legend input while keeping observations readable.
 
 ## Appearance and states
 
+Use signal getters for options that change while the plot stays mounted.
+For example, `CurveFunc`, `ShowPointsFunc`, `ThresholdsFunc`, `LoadingFunc` and
+`ErrorFunc` take precedence over the corresponding fixed values.
+
 - `Curve`: native linear, monotone (no overshoot), step-before/after/midpoint.
 - `ShowPoints`: display each sample; singleton series always show their point.
 - `Height`: plot height, default 240 DIPs; the header and keyboard hint sit outside the plot.
@@ -113,7 +122,7 @@ See the [shared clipping code](../../ui/chart/trend_clip.go) and
 
 Initial reveal and data geometry changes finish after a finite paint-only
 transition. Interrupting an update on the same state continues from the
-displayed geometry. A different state at the same view key starts with its own
+displayed geometry. A newly mounted chart starts with its own
 geometry. Resizing and inspecting keep the current transition, and all-hidden
 or all-missing observations settle immediately. This is a native implementation,
 with the Web accessibility bridge limits documented in

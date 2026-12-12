@@ -1,7 +1,7 @@
 # TreeTable
 
-`treetable.TreeTable` composes native MyGo `ui.OutlineTable`, the existing checkbox
-square and shared table appearance. The gallery provides:
+`treetable.TreeTable` renders a flattened hierarchy with `table.Table` and
+the shared checkbox control. The gallery provides:
 
 - `TreeTable-01`: hierarchical resource rows and sibling-only sorting.
 - `TreeTable-02`: parent/child mixed selection and known-leaf totals.
@@ -11,7 +11,9 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/treetable"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 ```
 
@@ -24,30 +26,39 @@ IDs must be nonempty and unique across the whole tree. `NewTreeTableState` and
 previous tree. `Children != nil` is a complete known child list (an empty list
 is a terminal row). `HasChildren` with nil `Children` means unknown children.
 
+This example runs in a view helper that returns an error. The host provides
+the records keyed by ID, the cell renderer, the comparison function and the
+load handler. Return `nil` after mounting the table on success.
+
 ```go
 model, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-    {ID: "platform", Label: "Platform", Children: []treetable.TreeTableRow{
-        {ID: "api", Label: "API gateway"},
-    }},
-    {ID: "legacy", Label: "Legacy services", HasChildren: true},
+	{ID: "platform", Label: "Platform", Children: []treetable.TreeTableRow{
+		{ID: "api", Label: "API gateway"},
+	}},
+	{ID: "legacy", Label: "Legacy services", HasChildren: true},
 })
-if err != nil { return err }
+if err != nil {
+	return err
+}
 model.SetExpanded("platform", true)
 
-// In the view; provide at least the tree/name column.
-treetable.TreeTable(c, model, columns, func(id string, col int) {
-    renderResourceCell(c, records[id], col)
+// The view owns this model. The first column holds the tree.
+ui.OnCleanup(model.Close)
+columns := []ui.TableColumn{{ID: "name", Title: "Resource", Sortable: true}}
+treetable.TreeTable(model, columns, func(id string, col int) {
+	renderResourceCell(records[id], col)
 }, treetable.Options{
-    Label: "Resources", Selectable: true,
-    Compare: compareValues, // (columnID, leftID, rightID) ascending comparison
-    OnLoad: loadOriginalChildren,
-}).Height(480)
+	Label: "Resources", Selectable: true,
+	Compare: compareValues, // (columnID, leftID, rightID) ascending comparison
+	OnLoad:  loadOriginalChildren,
+}).Style(s.Height(480))
 ```
 
-The native first column keeps its disclosure arrow/indent, followed by an
-optional checkbox and caller content. Tree levels use 20-DIP indentation with a
-6-DIP prefix gap. Thin guides stay in the name column and follow layout direction;
-the name header starts at the root-content anchor. Column resizing, column layout,
+The first column shows the disclosure arrow and indentation, followed by an
+optional checkbox and caller content. Tree levels use 20-DIP indentation and a
+6-DIP gap after the disclosure control. An optional checkbox has an 8-DIP
+gap before the content. Guides in the name column follow layout direction.
+The name header starts at the root-content anchor. Column resizing, column layout,
 horizontal scrolling and visible-row construction remain native. `Compare`
 sorts roots and each sibling list separately; it never sorts a flattened tree.
 Without `Compare`, rows keep supplied sibling order while `Sort` still reports
@@ -62,20 +73,20 @@ Up/Down/Home/End remain native; Right/Left expand, collapse or navigate to a
 child/parent. Enter toggles a parent or calls optional `OnActivate` for a leaf;
 a single click on a parent row does the same, while a leaf click calls optional
 `OnActivate`. Checkbox and embedded-button clicks keep their own operations.
-The enhanced native row hook suppresses an extra double-click submit: two clicks
-are two row actions. The official build uses native cell action regions with the
-same model operations. Space on a current table row
-changes its checkbox, and Ctrl/Cmd+A changes all eligible choices. A focused
+Set `ExpandMode: treetable.ExpandOnChevronOrDoubleClick` to make a single
+row click move the current row without toggling expansion. Use the chevron,
+a double click or the keyboard to expand. Left and Right swap roles in RTL.
+Space on the current row changes its checkbox, and Ctrl/Cmd+A changes all eligible choices. A focused
 checkbox keeps its own native Space operation. Collapsing a branch preserves
 checks and moves an active descendant's current row back to its ancestor.
 `ExpandLoaded` opens only known branches and never starts a fetch. `CollapseAll`
-collapses every level and retains checkbox selection. Clear `Sort`
+collapses every level and retains checkbox selection. Call `model.SetSort(ui.SortOrder{})`
 to restore the supplied sibling order while retaining checks. `EmptyMessage`
 customizes the localized zero-row message without removing native headers.
 
-Enhanced rows use a quiet current-row fill with normal text; checked facts stay
-in the checkboxes. The official SDK retains its native current-row colors. In
-both, merely moving the current row never changes checkbox selection.
+The current row uses a quiet fill with normal text. Moving it leaves
+checkbox selection unchanged. Bind other controls to `model.SortSignal()`
+or `model.LayoutSignal()` to share sort or column layout state.
 
 ## Checks and totals
 
@@ -102,8 +113,8 @@ thread and publishes on the original `Window.Update`:
 
 ```go
 if err := model.ReceiveChildren(request, childRows, loadError); err != nil {
-    // Stale requests are rejected. Invalid child data also keeps the old tree.
-    return
+	// Stale requests are rejected. Invalid child data also keeps the old tree.
+	return
 }
 // If loadError == nil, adopt the corresponding cell records in the same update.
 ```
@@ -113,8 +124,8 @@ refresh a loaded branch; old rows remain visible while loading or after a
 failure. A retry gets a new token. Late, duplicate, source-replaced and
 post-`Close` replies return `ErrTreeTableStaleRequest`. Invalid child snapshots
 fail visibly and preserve the previous data. `ReplaceRows` is an authoritative
-full known snapshot. `Close()` permanently disables interaction and new child
-requests, and releases the native expansion callback. After closing,
+full known snapshot. `Close()` permanently disables interaction and rejects new
+child requests. After closing,
 `ReplaceRows` returns `ErrTreeTableClosed`, while the last rows and checks remain
 readable. Use a new `State` to mount an interactive tree again. The host is
 responsible for cancelling its jobs and updating state on the original window
@@ -126,25 +137,25 @@ a server. Its pending clock/receipt is cleared when the gallery closes.
 
 ## Motion and SDK scope
 
-Both builds use native OutlineTable and the same model/selection/reply logic.
-Official MyGo keeps native immediate row changes; after arrow expansion, its
-unloaded notice has an explicit Load children button (Enter on the notice also
-requests it). Enter expansion can issue the request directly.
+An interactive expansion of an unloaded branch dispatches one request
+when `OnLoad` is set. Calling `SetExpanded` in host code only changes the
+open state. Use `RequestChildren` to start an explicit load.
 
-The explicit [enhanced SDK](../architecture/sdk-enhancements.md) emits expansion input callbacks
-for pointer, keyboard and accessibility actions, so the first expansion starts
-the request once. It also supplies the accepted active-column background,
-position springs and finite row reveal/exit poses. In Pure Black, the current
-row has a black fill and a 1 DIP selection outline. Official MyGo uses its
-native accent fill. Removing a row changes model
-and keyboard focus immediately; any outgoing paint copy takes no input. This
-is row position/opacity motion, not animated data or virtual row heights.
-Scrolling cancels row exit copies; per-instance/system reduced motion flushes
-movement, and completed transitions stop refreshing. The model still walks
-visible hierarchy to flatten native rows; selection aggregation walks the known
-tree on changes. A bounded viewport is not an O(visible) whole-data guarantee.
+The tree grid shares the table's sorted-column background and retained
+row movement. Pure Black adds a 1 DIP outline to the current row. Reduced
+motion disables row travel and settles the disclosure chevron.
 
-Keep body, module showcase and catalogue preview models independent: a native
-OutlineState cannot be mounted as two lists in one build pass.
+By default, `ReplaceRows` and successful child replies rerun cell builders.
+Set `RetainCells: true` to keep mounted cells for surviving IDs. Bind their
+changing values and retire callbacks when targets change. Use a fresh
+`State` when switching to another source that reuses IDs. Rows outside the
+virtual window can still unmount.
+
+The model traverses the visible hierarchy to flatten rows. Selection
+aggregation can visit the entire known tree even with a bounded viewport.
+
+Give each independently mounted tree its own state. `StateFunc` and
+`ColumnsFunc` let a host change the source and column definitions. Cancel
+outstanding work and close each retired model when its owner is done.
 
 [Implementation](../../ui/treetable)

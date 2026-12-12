@@ -4,10 +4,9 @@
 wheel selection with inertial fling, critically damped slot snapping, cosine
 foreshortening, a full-width glass selection lens, and explicit draft confirmation.
 
-Unlike `Calendar`, `DatePicker` and `DateRangePicker`—which normalize values to
-midnight civil dates—`DateReel` and `DateReelPicker` preserve wall-clock hours,
-minutes and the caller's `time.Location`. Existing civil-date APIs remain
-unchanged; see [Calendars and date pickers](calendar.md).
+Both controls preserve wall-clock hours, minutes and the caller's
+`time.Location`. For civil dates normalized to midnight, see
+[Calendars and date pickers](calendar.md).
 
 ## Complete consumer example
 
@@ -17,6 +16,7 @@ package schedule
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,23 +25,27 @@ import (
 type Model struct {
 	Inline    calendar.DateReelState
 	Field     calendar.DateReelFieldState
-	SendAt    time.Time
-	PublishAt time.Time
+	SendAt    *ui.Signal[time.Time]
+	PublishAt *ui.Signal[time.Time]
 	Today     time.Time
 }
 
-func (m *Model) View(c *ui.Context) {
-	c.SetTheme(theme.Theme(false))
+func (m *Model) View() {
+	ui.Current().SetTheme(theme.Theme(false))
 	if m.Today.IsZero() {
 		loc := time.FixedZone("UTC+08", 8*3600)
 		m.Today = time.Date(2026, time.November, 12, 9, 0, 0, 0, loc)
-		m.SendAt = m.Today.AddDate(0, 0, 1)
+	}
+	if m.SendAt == nil {
+		m.SendAt = ui.NewSignal(m.Today.AddDate(0, 0, 1))
+	}
+	if m.PublishAt == nil {
+		m.PublishAt = ui.NewSignal(time.Time{})
 	}
 	loc := m.Today.Location()
 
-	ui.Column(c).Gap(16).Padding(20).Children(func() {
-		c.Key("send-later")
-		calendar.DateReel(c, &m.Inline, &m.SendAt, calendar.DateReelOptions{
+	ui.Column().Style(s.Gap(16), s.Padding(20)).Children(func() {
+		calendar.DateReel(&m.Inline, m.SendAt, calendar.DateReelOptions{
 			Label:      "Send later",
 			Title:      "Send later",
 			Today:      m.Today,
@@ -55,8 +59,7 @@ func (m *Model) View(c *ui.Context) {
 			ShowCancel:   true,
 		})
 
-		c.Key("publish-at")
-		calendar.DateReelPicker(c, &m.Field, &m.PublishAt, calendar.DateReelPickerOptions{
+		calendar.DateReelPicker(&m.Field, m.PublishAt, calendar.DateReelPickerOptions{
 			DateReelOptions: calendar.DateReelOptions{
 				Label:      "Publish at",
 				Today:      m.Today,
@@ -72,17 +75,19 @@ func (m *Model) View(c *ui.Context) {
 
 ## Value, precision and timezone semantics
 
-- **Bound value (`*time.Time`)**: holds the caller's committed local date-and-time
-  moment. A zero `time.Time` (`value.IsZero()`) represents an empty selection.
-- **Timezone (`Location`)**: dates and times are expressed in the `Location` of a
-  non-zero `*value`, else a non-zero `Today`, else the window clock (`c.Now()`).
+- **Bound value** — Each `*ui.Signal[time.Time]` holds a committed local date and
+  time. A zero `time.Time` represents an empty selection. Read `value.Get()`
+  in a binding or `value.Peek()` in a handler. Call `value.Set(moment)` to
+  publish an external change.
+- **Timezone** — The reel uses the `Location` of the committed moment, falling
+  back to a non-zero `Today` and then the window clock (`ui.Current().Now()`).
   The component never converts moments to UTC or guesses a server timezone.
   `time.Date` in that `Location` constructs confirmed moments; job scheduling,
   reminder delivery and daylight-saving ambiguity policy stay with the host.
 - **Precision (`MinuteStep`)**: confirmed values have zero seconds and nanoseconds.
   `MinuteStep` defaults to `5` and normalizes to a positive divisor of `60`
   (`1`, `5`, `10`, `15`, `20` or `30`).
-- **Clock mode (`Clock`)**: `DateReelClockAuto` uses `c.Region().HourCycle` when
+- **Clock mode** — `DateReelClockAuto` uses `ui.Current().Region().Get().HourCycle` when
   it specifies 12 or 24 hours and otherwise falls back to the locale's time
   format. `DateReelClock12` shows `12, 1..11` plus an `AM`/`PM` drum.
   `DateReelClock24` shows `00..23` with no period drum.
@@ -90,27 +95,34 @@ func (m *Model) View(c *ui.Context) {
 ## Draft separation and confirmation
 
 - Keep one `DateReelState` (inline) or `DateReelFieldState` (popover field) per
-  logical field and window, and key before calling.
-- **Browsing vs. committing**: spinning drums, clicking visible curved slots,
-  typing digits/letters or choosing `Presets` modifies only `Draft()`. Rendering
-  never rewrites the caller's `*value`, even when constraints change.
+  logical field and window. Bind changing settings through `ClockFunc`,
+  `TodayFunc`, `ConstraintsFunc` or the corresponding option function.
+  `ValueFunc` selects a different signal. Use `StateFunc` for the inline state
+  and `FieldStateFunc` for the picker, which owns its popover state and ignores
+  the embedded `StateFunc`.
+- **Draft edits** — Spinning drums, clicking visible curved slots,
+  typing digits/letters or choosing `Presets` modifies only the draft. Read
+  `Draft()` in a binding for a live preview. Constraint changes leave the
+  committed signal untouched.
 - **Confirmation**: clicking the confirm action (or pressing `Enter` on a focused
-  reel column) writes the validated draft moment to `*value` and then invokes
+  reel column) writes the validated draft moment to the bound signal and then invokes
   `OnConfirm` (`DateReel`) or `OnConfirm`/`OnChange` (`DateReelPicker`), even if
   the confirmed moment equals the previous committed value. Confirming while a
   spring is still in motion commits the exact snapped target (`Draft()`), never a
   stale mid-flight slot.
-- **Reset and dismissal**: inline `Reset`/`Cancel` restores the draft from the
-  committed value and invokes `OnCancel` when provided. In `DateReelPicker`,
-  `Cancel`, `Escape` and outside clicks close the popover without adopting the
-  draft, stop active motion, and return focus to the trigger button. `Clearable`
-  exposes an explicit clear button when `*value` is non-zero (remaining mounted
-  but disabled when `Disabled || ReadOnly`), setting `*value` to
-  `time.Time{}` and calling `OnChange(time.Time{})`.
+- **Reset and dismissal** — Explicit `Reset` or `Cancel` restores the draft from
+  the committed moment or its fallback and invokes `OnCancel` when provided.
+  In `DateReelPicker`, Cancel, Escape and outside clicks close the popover
+  without adopting the draft, stop motion and return focus to the trigger.
+  Escape, outside clicks and `SetOpen(false)` leave the last edited moment
+  available through `Draft()`. Reopening always seeds the draft from the
+  bound signal. Use `Open()` in a binding to follow visibility.
+- **Clearing** — `Clearable` shows a clear button for a non-zero moment. A
+  disabled picker hides the button and a read-only picker disables it.
+  Clearing sets the signal to `time.Time{}` and calls `OnChange(time.Time{})`.
 - **Availability**: a disabled field or ancestor, a hidden route or window,
-  unmount, or a replacement state closes the popup, discards its draft, and
-  stops motion. Availability loss is silent. Reopening starts from the bound
-  moment. Explicit Cancel continues to invoke `OnCancel`.
+  unmount, or a change of field state or value signal closes the active popup,
+  discards its draft and stops motion without invoking callbacks.
 
 ## Layouts and valid-date clamping
 
@@ -136,7 +148,7 @@ other locales retain their CLDR ordering and punctuation.
 
 - **Pointer & wheel**: vertical drag tracks 1:1 with rubber-banding at non-cyclic
   bounds and projects release velocity onto the nearest integer slot via a
-  zero-bounce spring (`320ms`). Pointer cancel (`PressCanceled`) restores the
+  zero-bounce spring (`320ms`). Pointer cancellation (`ui.PointerCancel`) restores the
   pre-drag slot without flinging. Vertical wheel/trackpad scrolling over an
   enabled reel steps only that column and consumes the scroll event so outer
   containers never scroll underneath. Tapping a visible upper or lower slot steps
@@ -170,26 +182,29 @@ minute and (in 12-hour mode) AM/PM appear. Default summary, field, accessible
 label, clear action and placeholder use time semantics; supply time-oriented
 `Title`, `Label`, `Placeholder` and preset labels when overriding them.
 
+To edit just the time, replace the picker call in `Model.View` above with
+the following call. It reuses the field state and `PublishAt` signal.
+
 ```go
-calendar.DateReelPicker(c, &m.Field, &m.PublishAt, calendar.DateReelPickerOptions{
-    DateReelOptions: calendar.DateReelOptions{
-        Layout: calendar.DateReelTime,
-        Clock: calendar.DateReelClock24,
-        MinuteStep: 5,
-    },
-    Clearable: true,
+calendar.DateReelPicker(&m.Field, m.PublishAt, calendar.DateReelPickerOptions{
+	DateReelOptions: calendar.DateReelOptions{
+		Layout:     calendar.DateReelTime,
+		Clock:      calendar.DateReelClock24,
+		MinuteStep: 5,
+	},
+	Clearable: true,
 })
 ```
 
 For a non-zero binding, editing and presets retain its civil date and exact
 `Location`. Time presets take the supplied `Time.Hour()` and `Time.Minute()` as
 wall-clock components, without converting the preset's timezone or adopting its
-date. Zero bindings seed from `Today`, else `c.Now()`, including that reference's
+date. Zero bindings seed from `Today`, else `ui.Current().Now()`, including that reference's
 date and Location. Initialization never writes the binding. Confirmation uses
 the same nearest-step rounding (clamped to the last slot of that day), zero
 seconds/nanoseconds and explicit commit callbacks as date-time modes.
 `DateConstraints` is ignored in this layout: it neither blocks confirmation nor
-moves the retained date. This is a time of day, not a duration or timer.
+moves the retained date. The result represents a local time of day.
 Go's `time.Date` daylight-saving normalization still applies; ambiguous or
 nonexistent local times remain subject to the host's scheduling policy.
 

@@ -8,19 +8,23 @@ Example imports for this page:
 
 ```go
 import (
-    "github.com/mira-lake/mila-ui/ui/gauge"
+	"github.com/mira-lake/mila-ui/ui/gauge"
 )
 ```
 
+In the view, `usedTokens` is a host-owned `*ui.Signal[float64]` and
+`contextLimit` is a fixed positive `float64`. Publish readings with
+`usedTokens.Set(value)` on the UI thread.
+
 ```go
-gauge.Gauge(c, gauge.Options{
-    Label: "Context usage", Value: usedTokens, Max: contextLimit,
-    Compact: true, Decimals: 1,
-    Thresholds: []gauge.GaugeThreshold{
-        {From: 0, Tone: gauge.GaugeSuccess, Label: "Available"},
-        {From: .7 * contextLimit, Tone: gauge.GaugeWarning, Label: "Nearly full"},
-        {From: .9 * contextLimit, Tone: gauge.GaugeDanger, Label: "Critical"},
-    },
+gauge.Gauge(gauge.Options{
+	Label: "Context usage", ValueFunc: usedTokens.Get, Max: contextLimit,
+	Compact: true, Decimals: 1,
+	Thresholds: []gauge.GaugeThreshold{
+		{From: 0, Tone: gauge.GaugeSuccess, Label: "Available"},
+		{From: .7 * contextLimit, Tone: gauge.GaugeWarning, Label: "Nearly full"},
+		{From: .9 * contextLimit, Tone: gauge.GaugeDanger, Label: "Critical"},
+	},
 })
 ```
 
@@ -43,12 +47,14 @@ finite `From` reached wins, independent of input order; equal starts use the las
 entry. Supply meaningful labels whenever color communicates a state. Full and
 compact presentations both show that active label beside the animated readout.
 
-Give each measurement a stable Context key. Native element-local animation
+Keep the gauge mounted for the lifetime of a measurement. For a changing
+limit, bind both `MaxFunc` and `ThresholdsFunc` to the same source. Use
+`UnknownFunc` to switch availability. The animation
 starts on the first paint and settles in 700ms without overshoot. Updates start
 from the currently displayed fraction, including decreases and rapid retargets.
 The ring, tabular readout and band use that same fraction. At rest the readout
-and band use the exact clamped value supplied by the caller. No timer, worker or
-host-value mutation is involved; animation stops requesting frames at rest.
+and band use the exact clamped value supplied by the caller. The gauge never mutates
+the host value or starts a worker. It stops requesting frames at rest.
 Hidden/clipped drawing does not schedule its own loop; elapsed animations settle
 when painted again. System reduced motion and `ReduceMotion` land immediately.
 Replay in the gallery is an explicit demo action that creates a new dial identity.

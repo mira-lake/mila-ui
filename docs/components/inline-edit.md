@@ -15,52 +15,64 @@ text, model client, cancellation, persistence and any document undo system.
 package example
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/inlineedit"
-    "github.com/mira-lake/mila-ui/ui/textdiff"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/inlineedit"
+	"github.com/mira-lake/mila-ui/ui/textdiff"
 )
 
 type Editor struct {
-    Text string
-    Edit inlineedit.State
-    RequestRewrite func(inlineedit.Request)
-    CancelRewrite func(inlineedit.Request)
+	Text           *ui.Signal[string]
+	Edit           inlineedit.State
+	RequestRewrite func(inlineedit.Request)
+	CancelRewrite  func(inlineedit.Request)
 }
 
-func (e *Editor) View(c *ui.Context) {
-    inlineedit.View(c.Key("rewrite"), &e.Edit, inlineedit.Options{
-        Text: e.Text, Description: "Document body",
-        OnRequest: e.RequestRewrite,
-        OnCancel: e.CancelRewrite,
-        OnAccept: func(change inlineedit.Change) {
-            if e.Text == change.Before {
-                e.Text = change.After
-                // Schedule persistence separately; editing does not await it.
-            }
-        },
-    })
+func (e *Editor) View() {
+	if e.Text == nil {
+		e.Text = ui.NewSignal("")
+	}
+	inlineedit.View(&e.Edit, inlineedit.Options{
+		TextFunc:    e.Text.Get,
+		Description: "Document body",
+		OnRequest:   e.RequestRewrite,
+		OnCancel:    e.CancelRewrite,
+		OnAccept: func(change inlineedit.Change) {
+			if e.Text.Peek() == change.Before {
+				e.Text.Set(change.After)
+				// Schedule persistence separately.
+			}
+		},
+	})
 }
 
 // Receive runs on this Editor's original UI thread, normally in Window.Update.
 // The provider prepares comparison outside View using
 // textdiff.Compare(request.Text, completeText, textdiff.Words).
 func (e *Editor) Receive(request inlineedit.Request, comparison *textdiff.Comparison, err error) {
-    if err != nil {
-        e.Edit.Fail(request, err.Error())
-        return
-    }
-    _ = e.Edit.Resolve(request, comparison) // ErrStaleRequest is an obsolete reply.
+	if err != nil {
+		e.Edit.Fail(request, err.Error())
+		return
+	}
+	_ = e.Edit.Resolve(request, comparison) // ErrStaleRequest is an obsolete reply.
 }
 ```
+
+Initialize `Text` with `ui.NewSignal(document)` and set `RequestRewrite` and
+`CancelRewrite` before mounting `Editor.View`. The example defaults to an empty
+document. `TextFunc` follows the signal as the host publishes changes with
+`Set`. Use `StateFunc` to switch document owners and `OnRequestFunc`,
+`OnCancelFunc` and `OnAcceptFunc` for handlers that change while mounted.
 
 `OnRequest` must schedule work and return promptly. Capture the request and the
 original owner/window, compute its comparison off the UI thread for large inputs,
 then publish `Preview`, `Resolve` or `Fail` on that same owner through
-`Window.Update`. Do not publish to whichever document is currently visible.
-A nil `OnRequest` disables submitting; a nil `OnAccept` disables acceptance.
+`Window.Update` or a window context's `Post`. Capture `ui.Current()` on the UI
+thread before starting a worker that calls `Post`. Publish only to the original
+document. A nil `OnRequest` disables submitting. A nil `OnAccept` disables acceptance.
 `OnCancel` cancels the exact host request when stopped, discarded or invalidated
-by a source change. Unmounting the view discards a pending request started by
-its controls and calls the `OnCancel` captured at submission, if supplied.
+by a source change. Unmounting or switching the state owner discards a pending
+request started by the view and calls the `OnCancel` captured at submission,
+if supplied.
 Cancel remaining jobs when the host owner is disposed.
 
 ## Selection and exact source
@@ -77,18 +89,18 @@ selection.
 
 `State.Select` also accepts a programmatic `Selection`: a nonempty, half-open rune
 range in the exact source. Ranges are not UTF-8 byte or UTF-16 offsets. The
-component does not expand words or trim source whitespace. The pinned native
-Selectable container preserves raw CRLF text and rune offsets. Selection capture
+component does not expand words or trim source whitespace. The native
+`Selectable` container preserves raw CRLF text and rune offsets. Selection capture
 requires its complete source text to equal the supplied document; a mismatch
 does not become a substring replacement. Repeated sentences therefore remain
 distinct targets.
 
 Documents must be valid UTF-8 and at most 256 KiB for editing. A proposal that
-would grow the merged document above that limit fails without changing source. The view is a
-complete native text flow, not a virtualized large-file editor. Use the host's
-scroll container to bound its viewport. A nil `State` renders read-only text.
-Keep State and UI handles with their original object; never retain the returned
-build-scoped Element or copy a State after its first use.
+would grow the merged document above that limit fails without changing source.
+The view lays out the entire document. Use the host's scroll container to bound
+its viewport. A nil `State` renders read-only text. Keep each `State` with its
+original document and never copy it after first use. The returned `ui.Element`
+is valid for the lifetime of its mount.
 
 ## Request and review lifecycle
 
@@ -96,9 +108,10 @@ The phases are `Idle`, `Prompt`, `Generating`, `Review` and `Failed`. `Begin`
 snapshots the current instruction, exact selected text and range into a Request.
 A request begun directly by the host can outlive view unmount. The host owns its
 cancellation and can use the request returned by `Discard` to cancel it.
-`Attempt` starts at zero and increases for retries. Its identity includes both
-owner and generation: old, canceled and other-owner replies return
-`ErrStaleRequest`, even when their text or local request numbers match.
+`Attempt` starts at zero and increases for retries. Each request identifies
+its owner and generation. For an obsolete, canceled or other-owner reply,
+`Preview` and `Resolve` return `ErrStaleRequest` and `Fail` returns false,
+even when the text or local request numbers match.
 
 The provider can accumulate deltas and prepare immutable comparisons as data
 arrives. `Preview` displays its replacement in a bounded 64 DIP viewport in the

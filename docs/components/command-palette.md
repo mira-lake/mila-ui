@@ -6,44 +6,49 @@ share `Item`; loading, errors, unavailable items and empty results are states.
 
 ## Usage
 
-Keep `State` on the original window model. Give the component a stable key and
-call it every frame, including while closed. A new opening may explicitly clear
-`Query`; dismissal itself preserves the current query. Register the opener's
-shortcut in the host's appropriate scope.
+Keep one `State` per palette and window. Mount `Palette` once alongside the
+opener, including when the dialog starts closed. Mounting initializes the
+zero state's `Open`, `Query` and `Scope` signals. Use `commandpalette.NewState()`
+if you need them earlier. Dismissal preserves the query and scope. This
+opener clears the query on each invocation and registers both shortcuts for
+the lifetime of the view.
 
 ```go
 package example
 
 import (
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/commandpalette"
-    "github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
 type Model struct {
-    Palette commandpalette.State
-    Destination string
-    SearchQuery string
+	Palette     commandpalette.State
+	Destination string
+	SearchQuery string
 }
 
-func (m *Model) View(c *ui.Context) {
-    open := func() { m.Palette.Query = ""; m.Palette.Open = true }
-    ui.Button(c, "Search or jump to…").OnClick(open)
-    c.OnShortcut(ui.Ctrl, ui.KeyK, open)
-    c.OnShortcut(ui.Cmd, ui.KeyK, open)
-    items := []commandpalette.Item{
-        {ID: "new-note", Label: "Create note", Group: "Suggestions",
-            Icon: icons.Plus(), Shortcut: []string{"N"}},
-        {ID: "handbook", Label: "Team handbook", Group: "Recent documents",
-            Icon: icons.FileText(), Meta: "DOC-109", Keywords: "guide"},
-        {ID: "home", Label: "Go to Home", Group: "Navigation",
-            Icon: icons.House(), Shortcut: []string{"G", "H"}},
-    }
-    c.Key("commands")
-    commandpalette.Palette(c, &m.Palette, items, commandpalette.Options{
-        OnChoose: func(id string) { m.Destination = id },
-        OnSearch: func(query string) { m.SearchQuery = query },
-    })
+func (m *Model) View() {
+	open := func() {
+		m.Palette.Query.Set("")
+		m.Palette.Open.Set(true)
+	}
+	ui.Button("Search or jump to…").OnClick(open)
+	ui.Shortcut(ui.Ctrl, ui.KeyK, open)
+	ui.Shortcut(ui.Cmd, ui.KeyK, open)
+	items := []commandpalette.Item{
+		{ID: "new-note", Label: "Create note", Group: "Suggestions",
+			Icon: icons.Plus(), Shortcut: []string{"N"}},
+		{ID: "handbook", Label: "Team handbook", Group: "Recent documents",
+			Icon: icons.FileText(), Meta: "DOC-109", Keywords: "guide"},
+		{ID: "home", Label: "Go to Home", Group: "Navigation",
+			Icon: icons.House(), Shortcut: []string{"G", "H"}},
+	}
+
+	commandpalette.Palette(&m.Palette, items, commandpalette.Options{
+		OnChoose: func(id string) { m.Destination = id },
+		OnSearch: func(query string) { m.SearchQuery = query },
+	})
 }
 ```
 
@@ -64,8 +69,11 @@ permissions and errors from execution.
   hints and register no actual shortcuts.
 - Local filtering matches every whitespace-separated query word, ignoring case,
   against `ID`, `Label`, `Detail`, `Meta` and `Keywords`. It preserves caller order.
-  `HostFiltered` accepts prepared results unchanged; the host owns retrieval,
-  cancellation and rejection of stale asynchronous responses.
+  Use `Options.Scopes` to offer category filters in the footer. A nonempty
+  active scope matches `Item.Scope`. With `HostFiltered`, the host handles
+  both filters, retrieval, cancellation and rejection of stale responses.
+  Bind changing results through `ItemsFunc` and status through `LoadingFunc`
+  and `ErrorFunc`.
 - `Loading` or a nonempty `Error` replaces all results and prevents confirmation. Long status text scrolls inside
   the body, preserving the search header and keyboard footer.
   `EmptyText`, `LoadingText`, `Placeholder` and `Title` override localized defaults.
@@ -76,8 +84,8 @@ permissions and errors from execution.
 
 ## Appearance, sizing and access
 
-The default panel is 640 DIP wide and at most 600 DIP high, with 12 DIP side and bottom margins. Its top offset is 14% of the window height, rounded and clamped to 12–120 DIP. It has a fixed search header and footer, and a native virtual result list. Rows
-have a 38 DIP minimum height; supporting text can increase it. `Width` and
+The default panel is 640 DIP wide and at most 600 DIP high, with 12 DIP side and bottom margins. Its top offset is 14% of the window height, rounded and clamped to 12–120 DIP. It has a fixed search header and footer, and a native virtual result list. Result rows
+are at least 40 DIP high and grow to fit supporting text. `Width` and
 `MaxHeight` configure this instance; the panel inherits the active
 `theme.Adopt` / `theme.WithAppearance` scope. Mila's light/dark theme,
 font fallback, neutral selection and native focus ring stay in use. Changing

@@ -16,32 +16,37 @@ The default transition remains 240 ms / ease-out.
 
 ```go
 import (
-    "time"
-    "github.com/egoist/mygo/ui"
-    "github.com/mira-lake/mila-ui/ui/expandabletext"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/expandabletext"
 )
 ```
 
-Keep the value and state on the original object, separately per window:
+Keep the value and state on the original object, separately per window.
+Initialize `Text` with `ui.NewSignal(body)` and `Expanded` with
+`ui.NewSignal(false)`. Update the text with `message.Text.Set(body)`.
 
 ```go
 type Message struct {
-    ID string
-    Text string
-    Expanded bool
+	ID       string
+	Text     *ui.Signal[string]
+	Expanded *ui.Signal[bool]
 }
 
-func messageBody(c *ui.Context, message *Message) {
-    background := c.Theme().Surface
-    c.Key(message.ID)
-    ui.Column(c).Background(background).Children(func() {
-        c.Key("text")
-        expandabletext.Text(c, &message.Expanded, message.Text, expandabletext.Options{
-            Duration: 180 * time.Millisecond, Ease: ui.EaseOut,
-            Lines: 3, FadeBackground: background,
-            MoreLabel: "Read more", LessLabel: "Show less",
-        })
-    })
+func messageBody(message *Message) {
+	background := s.Palette.Surface
+	ui.Column().Style(s.Background(background)).Children(func() {
+		expandabletext.Text(message.Expanded, message.Text, expandabletext.Options{
+			Duration:       180 * time.Millisecond,
+			Ease:           ui.EaseOut,
+			Lines:          3,
+			FadeBackground: background,
+			MoreLabel:      "Read more",
+			LessLabel:      "Show less",
+		})
+	})
 }
 ```
 
@@ -68,10 +73,10 @@ the button exposes its expanded state and accepts Enter/Space. No interactive
 content slot is offered: URLs are literal text. This is not a Markdown renderer.
 
 Appending or replacing text, resizing, and changing typography preserve the
-host's expansion intent. Use stable object keys, never list indexes, and keep
-state separately per window. Nil state displays the full value. Finite native
-animation reverses from its current height; explicit and system reduced motion
-snap to the target. No timers or background workers are owned by the component.
+host's expansion intent. In a list, use `message.ID` as the stable key for `ui.For`
+and retain the same signals for that ID. Passing nil for `expanded` displays
+the full value without a disclosure. The animation reverses from its current
+height. Explicit and system reduced motion snap to the target. No timers or background workers are owned by the component.
 
 The default transition is 240 ms with native ease-out. Set `Duration` to a
 positive `time.Duration` and `Ease` to a native easing function, for example

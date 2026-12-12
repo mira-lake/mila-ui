@@ -4,111 +4,93 @@
 
 ## Capabilities
 
-`keybindings.Panel` renders a complete, responsive keybindings management view over host-owned data:
+`keybindings.Panel` renders a responsive view over host-owned data.
 
-1. **Header & live summary**: localized section heading (`Options.Heading` overrideable), total or filtered binding count, modified override count (`ModifiedCount`), and a `Reset modified` action that restores keyboard focus to the search input.
-2. **Search & actions toolbar**: clearable `input.SearchInput` matching command titles, IDs, group headings, `SearchTerms` aliases, `When` expressions, and formatted or spoken shortcut chords (`MatchesQuery`), paired with `+ Add keybinding` and `{}` JSON overrides modal actions.
-3. **Grouped scrollable list**: rounded group cards inside a bounded `ui.Scroll` container (`Options.MaxListHeight`, default `520` DIP, `< 0` uncapped) with single-row desktop alignment (`When` beside the title and compact flush-right `shortcut.Recorder`) and two-row narrow layout (`< 560` DIP) with touch-accessible Reset and Clear buttons.
-4. **Conflict checking & modals**: pre-indexed scope-aware conflict detection (`Options.ScopesOverlap`, defaulting to `shortcut.ScopesCollide`) with full-width `shortcut.ConflictBanner`, `+ Add keybinding` modal with `Escape` capture isolation and pending-conflict save guard, and `{}` JSON overrides modal (`FormatOverridesJSON` or custom `Options.FormatJSON`).
+1. **Header and live summary** show a localized heading (customizable via
+   `Options.Heading`), the total or filtered count and the number of modified
+   bindings (`ModifiedCount`). `Reset modified` returns focus to the search input.
+2. **Search and actions** pair a clearable `input.SearchInput` with buttons
+   to add a keybinding and view JSON overrides. `MatchesQuery` checks command
+   titles, IDs, group headings, `SearchTerms` aliases, `When` expressions and
+   formatted or spoken shortcut chords.
+3. **Grouped list** places rounded group cards in a `ui.ScrollView`.
+   `Options.MaxListHeight` defaults to 520 DIP. A negative value removes
+   the cap. Desktop rows place `When` beside the title and a compact
+   `shortcut.Recorder` on the right. Below 560 DIP, each binding spans two
+   rows with touch-accessible Reset and Clear buttons. An active recording
+   continues when the panel crosses this width.
+4. **Conflict checking and dialogs** use an index of bindings and
+   `Options.ScopesOverlap` (default `shortcut.ScopesCollide`). A full-width
+   `shortcut.ConflictBanner` shows conflicts. In the Add dialog, `Escape`
+   cancels recording or dismisses a pending conflict while leaving the
+   dialog open. The JSON viewer uses `FormatOverridesJSON` or `Options.FormatJSON`.
 
 ## State and host ownership
 
-Retain one `keybindings.State` at a stable address on the owning window model and call `State.Close()` on the UI thread when retiring the panel so `State.AddRecorder` and every retained per-row recorder release native mounts immediately.
+Keep a `keybindings.State` at a stable address per panel and window. The zero
+value is ready to use. `keybindings.NewState()` initializes the signals up
+front. Call `state.Close()` on the UI thread when retiring the panel to
+release `AddRecorder` and all row recorders. Use `ui.OnCleanup(state.Close)`
+when the view owns the state. Passing nil uses panel-local state. A non-nil
+`Options.StateFunc` selects the active state and overrides the argument.
 
-- **Non-mutating data flow**: `Panel` never writes into `Data.Items` directly. Apply host updates in `Options.OnChordChange`, `Options.OnScopeChange`, `Options.OnAdd`, and `Options.OnResetAll`.
-- **Stable row identity & pruning**: every binding row keys by its stable `Item.ID`. Filtering out an actively recording row cancels only that row's capture on unmount; deleting an item from `Data.Items` prunes and closes its retained recorder on the next build.
-- **Conflict policy**: when `Options.ReplaceOnConflict` is false, resetting a binding whose default collides with another item is rejected and reported through `Options.OnConflict`. Scope edits that introduce a new overlap are rejected through `Options.OnConflict`, while valid scope edits cancel any stale pending conflict candidate on that row.
+- **Data updates** use snapshots. `Panel` leaves the caller's slices untouched.
+  Pass a signal, memo, async value or `func() keybindings.Data`
+  for live data. Publish accepted changes from `OnChordChange`, `OnScopeChange`,
+  `OnAdd` and `OnResetAll`. Omitting the first two makes the corresponding
+  edits read-only. Omitting `OnAdd` hides the Add action.
+- **Row identity** comes from `Item.ID`. Use a unique, non-empty ID per
+  binding. Rows with empty IDs and later occurrences of a duplicate ID are
+  read-only. Filtering out a recording row cancels capture on unmount.
+  Removing it from the data also closes its retained recorder.
+- **Conflict checks** include rows hidden by the search filter. Resetting
+  a chord to a conflicting default requires `ReplaceOnConflict`. The host
+  decides which bindings to keep in `OnChordChange`. Scope edits that add an
+  overlap are rejected. `OnConflict` reports rejected resets and scope edits.
+  An accepted scope change cancels the row's pending conflict.
+- The **Add dialog** blocks saving until the user resolves a pending conflict.
+  `AddRequest.ConfirmedConflict` indicates that confirmation covers all current
+  conflicts for the submitted chord and scope. Returning an error from
+  `OnAdd` keeps the dialog open and displays the message.
 
 ## Public API overview
 
 | Symbol | Role |
 | --- | --- |
-| `Panel(c, state, data, o)` | Renders the complete keybindings settings panel and its dialogs |
+| `Panel(state, data, o)` | Renders the complete keybindings settings panel and its dialogs |
 | `State` | Caller-retained search, scroll, dialog, and per-row recorder state (`Close`, `CancelAll`, `Recorder`, `OpenAddDialog`, `OpenJSONDialog`, `SubmitAdd`) |
-| `Data`, `Group`, `ScopeOption`, `Item` | Caller-owned groups, `When` choices, and binding rows (`Item.IsModified`) |
+| `DataSource`, `Data`, `Group`, `ScopeOption`, `Item` | Caller-owned groups, `When` choices, and binding rows (`Item.IsModified`) |
 | `Options`, `AddRequest`, `JSONEntry` | Configuration callbacks, custom-binding submission payload, and JSON export record |
 | `ModifiedCount`, `MatchesQuery`, `FindConflicts`, `FormatOverridesJSON` | Pure helpers for counts, filtering, scope-aware conflict lookup, and JSON override formatting |
 
 ## Usage example
+
+This example keeps both bindings after a confirmed conflict or a permitted
+reset. Edits copy the affected slice so `Reset modified` can restore the
+original chords and scopes and remove custom rows in a single update.
 
 ```go
 package main
 
 import (
 	"fmt"
+	"log"
+	"slices"
 
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/keybindings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type keybindingsHost struct {
-	Appearance *theme.Appearance
-	Panel      keybindings.State
-	Groups     []keybindings.Group
-	Scopes     []keybindings.ScopeOption
-	Items      []keybindings.Item
-	NextCustom int
-}
+func view() {
+	theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+	state := keybindings.NewState()
+	ui.OnCleanup(state.Close)
 
-func (h *keybindingsHost) View(c *ui.Context) {
-	theme.Adopt(c, h.Appearance)
-	ui.Column(c).Fill().Padding(24).Children(func() {
-		keybindings.Panel(c.Key("keybindings"), &h.Panel, keybindings.Data{
-			Groups: h.Groups,
-			Scopes: h.Scopes,
-			Items:  h.Items,
-		}, keybindings.Options{
-			ReplaceOnConflict: true,
-			OnChordChange: func(id string, detail shortcut.ChangeDetail) {
-				for i := range h.Items {
-					if h.Items[i].ID == id {
-						h.Items[i].Chord = detail.Current
-						return
-					}
-				}
-			},
-			OnScopeChange: func(id, scope string) {
-				for i := range h.Items {
-					if h.Items[i].ID == id {
-						h.Items[i].Scope = scope
-						return
-					}
-				}
-			},
-			OnAdd: func(req keybindings.AddRequest) error {
-				h.NextCustom++
-				h.Items = append(h.Items, keybindings.Item{
-					ID:           fmt.Sprintf("custom.action_%d", h.NextCustom),
-					Group:        req.Group,
-					Title:        req.Title,
-					DefaultScope: req.Scope,
-					Scope:        req.Scope,
-					Chord:        req.Chord,
-					Custom:       true,
-				})
-				return nil
-			},
-			OnResetAll: func() {
-				kept := h.Items[:0]
-				for _, it := range h.Items {
-					if it.Custom {
-						continue
-					}
-					it.Chord = it.Default
-					it.Scope = it.DefaultScope
-					kept = append(kept, it)
-				}
-				h.Items = kept
-			},
-		})
-	})
-}
-
-func main() {
-	host := &keybindingsHost{
-		Appearance: theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
+	defaults := keybindings.Data{
 		Groups: []keybindings.Group{
 			{ID: "navigation", Title: "Navigation"},
 			{ID: "editor", Title: "Editor"},
@@ -131,7 +113,57 @@ func main() {
 			},
 		},
 	}
-	defer host.Panel.Close()
-	_ = host.View
+	data := ui.NewSignalFunc(defaults, nil)
+	edit := func(id string, change func(*keybindings.Item)) {
+		next := data.Peek()
+		for i, item := range next.Items {
+			if item.ID == id {
+				next.Items = slices.Clone(next.Items)
+				change(&next.Items[i])
+				data.Set(next)
+				return
+			}
+		}
+	}
+	nextCustom := 0
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+		keybindings.Panel(state, data, keybindings.Options{
+			ReplaceOnConflict: true,
+			OnChordChange: func(id string, detail shortcut.ChangeDetail) {
+				edit(id, func(item *keybindings.Item) { item.Chord = detail.Current })
+			},
+			OnScopeChange: func(id, scope string) {
+				edit(id, func(item *keybindings.Item) { item.Scope = scope })
+			},
+			OnAdd: func(req keybindings.AddRequest) error {
+				nextCustom++
+				next := data.Peek()
+				next.Items = append(slices.Clip(next.Items), keybindings.Item{
+					ID:           fmt.Sprintf("custom.action_%d", nextCustom),
+					Group:        req.Group,
+					Title:        req.Title,
+					DefaultScope: req.Scope,
+					Scope:        req.Scope,
+					Chord:        req.Chord,
+					Custom:       true,
+				})
+				data.Set(next)
+				return nil
+			},
+			OnResetAll: func() { data.Set(defaults) },
+		})
+	})
+}
+
+func main() {
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(mygo.WindowOptions{
+			Title: "Keybindings", Width: 960, Height: 760, Content: ui.View(view),
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
 }
 ```
