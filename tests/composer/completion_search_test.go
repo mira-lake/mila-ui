@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
@@ -29,13 +30,14 @@ func TestStaticSearchDeliversEditedOccurrence(t *testing.T) {
 			f.items[1].Variants[1] = "brief"
 			f.items[1].Meta = map[string]string{"revision": "two"}
 			f.items[2].Label = "Ready"
+			f.update()
 			tt.Frame()
 			if _, found := tt.AccessByRole(ui.RoleButton, "First"); found {
 				t.Fatal("a retired keyword still matched")
 			}
 			exact, foundExact := tt.AccessByRole(ui.RoleButton, "Ready")
 			active, foundActive := tt.AccessByRole(ui.RoleButton, "Edited")
-			if !foundExact || !foundActive || !active.Checked || exact.Bounds.Y >= active.Bounds.Y {
+			if !foundExact || !foundActive || !active.Selected || exact.Bounds.Y >= active.Bounds.Y {
 				t.Fatalf("expected exact match above highlighted occurrence, got %+v and %+v", exact, active)
 			}
 			if input == "keyboard" {

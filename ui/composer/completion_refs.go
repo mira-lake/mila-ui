@@ -5,7 +5,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -78,13 +80,13 @@ func buildHighlightRangesFromProjection(
 			Start:  sp.TokenDisplayRuneStart,
 			End:    sp.TokenDisplayRuneEnd,
 			Color:  col,
-			Weight: weight,
+			Weight: s.Weight(weight),
 		})
 	}
 	return ranges
 }
 
-func semanticSpanStyle(kind composercore.TriggerKind, category string, palette composerPalette) (ui.Color, int) {
+func semanticSpanStyle(kind composercore.TriggerKind, category string, palette composerPalette) (s.Color, int) {
 	weight := 500
 	if kind == composercore.TriggerCommand {
 		weight = 600

@@ -8,7 +8,10 @@ import (
 	"unsafe"
 	"weak"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
@@ -25,7 +28,7 @@ func enqueuePreviewReference(state *composer.State) (id string, reference, attac
 	return block.ID, weak.Make(unsafe.StringData(metadata)), weak.Make(unsafe.StringData(kind))
 }
 
-func queuePillBounds(t *testing.T, tt *ui.Tester, name string) ui.Rect {
+func queuePillBounds(t *testing.T, tt *testkit.Harness, name string) ui.Rect {
 	t.Helper()
 	pill, ok := tt.AccessByRole(ui.RoleGroup, name)
 	if !ok || pill.Offscreen {
@@ -42,28 +45,28 @@ func TestQueuePreviewReleasesRemovedReference(t *testing.T) {
 				t.Cleanup(state.Close)
 				state.EnqueueBlock("keep", nil, nil)
 				id, metadata, attachment := enqueuePreviewReference(&state)
-				tt := newComposerTester(760, 480, false, func(c *ui.Context) {
-					composer.Composer(c, &state, composer.Options{
+				tt := newComposerTester(t, 760, 480, false, func() {
+					composer.Composer(&state, composer.Options{
 						ReduceMotion: motion == "reduced", Orchestration: composer.OrchestrationOptions{Enabled: true},
 					})
 				})
 				// Use the last pill so removal cannot open a successor under the pointer.
 				r := queuePillBounds(t, tt, "#2 @note")
 				x, y := r.X+12, r.Y+r.H/2
-				tt.Move(x, y)
+				tt.MoveTo(ui.Point{X: x, Y: y})
 				tt.Advance(200 * time.Millisecond)
 				if !tt.HasText("note.pdf") {
 					t.Fatal("preview did not show the attachment")
 				}
 				switch stage {
 				case "grace":
-					tt.Move(1, 1)
+					tt.MoveTo(ui.Point{X: 1, Y: 1})
 					tt.Advance(40 * time.Millisecond)
 					if !tt.HasText("note.pdf") {
 						t.Fatal("preview disappeared during leave grace")
 					}
 				case "dismissed":
-					tt.Move(1, 1)
+					tt.MoveTo(ui.Point{X: 1, Y: 1})
 					tt.Advance(250 * time.Millisecond)
 					if tt.HasText("note.pdf") {
 						t.Fatal("preview did not finish dismissing")
@@ -74,8 +77,8 @@ func TestQueuePreviewReleasesRemovedReference(t *testing.T) {
 						t.Fatal("opening the overview did not retire the preview")
 					}
 				case "drag":
-					tt.Press(x, y)
-					tt.Move(x+30, y)
+					tt.Press(ui.Point{X: x, Y: y}, 0)
+					tt.MoveTo(ui.Point{X: x + 30, Y: y})
 					tt.Advance(80 * time.Millisecond)
 					if queuePillBounds(t, tt, "#2 @note").X <= r.X || tt.HasText("note.pdf") {
 						t.Fatal("lifting the pill did not retire the preview")
@@ -110,17 +113,18 @@ func TestQueuePreviewFadePreservesDisplayAfterSourceRemoval(t *testing.T) {
 			t.Cleanup(state.Close)
 			state.EnqueueBlock("keep", nil, nil)
 			id, metadata, attachment := enqueuePreviewReference(&state)
-			mounted := true
+			mounted := ui.NewSignal(true)
 			opts := composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}}
-			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
-				if mounted {
-					composer.Composer(c, &state, opts)
-				}
+			rev := ui.NewSignal(0)
+			tt := newComposerTester(t, 760, 480, false, func() {
+				ui.Show(mounted.Get, func() {
+					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options { rev.Get(); return opts }})
+				})
 			})
 			r := queuePillBounds(t, tt, "#2 @note")
-			tt.Move(r.X+12, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + 12, Y: r.Y + r.H/2})
 			tt.Advance(200 * time.Millisecond)
-			tt.Move(1, 1)
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
 			tt.Advance(120 * time.Millisecond)
 			if _, ok := state.RemoveBlock(id); !ok {
 				t.Fatal("queue source missing")
@@ -141,10 +145,12 @@ func TestQueuePreviewFadePreservesDisplayAfterSourceRemoval(t *testing.T) {
 				tt.Advance(150 * time.Millisecond)
 			case "reduce motion":
 				opts.ReduceMotion = true
+				rev.Set(1)
 			case "disable":
 				opts.Disabled = true
+				rev.Set(1)
 			case "unmount":
-				mounted = false
+				mounted.Set(false)
 			case "close":
 				state.Close()
 			}
@@ -166,13 +172,13 @@ func TestQueuePreviewRefreshesMergedContentDuringGrace(t *testing.T) {
 	t.Cleanup(state.Close)
 	first := state.EnqueueBlock("first", nil, nil)
 	second := state.EnqueueBlock("second", nil, []composer.QueuedAttachment{{Kind: "image", Name: "second.png"}})
-	tt := newComposerTester(760, 480, false, func(c *ui.Context) {
-		composer.Composer(c, &state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
+	tt := newComposerTester(t, 760, 480, false, func() {
+		composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
 	})
 	r := queuePillBounds(t, tt, "#1 first")
-	tt.Move(r.X+12, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + 12, Y: r.Y + r.H/2})
 	tt.Advance(200 * time.Millisecond)
-	tt.Move(1, 1)
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	tt.Advance(30 * time.Millisecond)
 	if !state.MergeBlocks(second.ID, first.ID) {
 		t.Fatal("could not merge queue turns")
@@ -197,13 +203,13 @@ func TestQueuePreviewMotionKeepsKeyboardFocusAcrossPointerHandoff(t *testing.T) 
 	for _, name := range []string{"first", "second"} {
 		state.EnqueueBlock(name, nil, []composer.QueuedAttachment{{Kind: "file", Name: name + ".pdf"}})
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Justify(ui.End).Padding(24).Background(ui.RGB(32, 48, 64)).Children(func() {
-			composer.Composer(c, &state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
+	tt := newTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(24), s.Background(s.RGB(32, 48, 64))).Children(func() {
+			composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
 		})
 	}, 760, 480)
 	tt.SetLocale("en")
-	tt.Move(1, 1)
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	for range 30 {
 		tt.Key(0, ui.KeyTab)
 		if tt.Focused("#1 first") {
@@ -236,7 +242,7 @@ func TestQueuePreviewMotionKeepsKeyboardFocusAcrossPointerHandoff(t *testing.T) 
 	}
 
 	second := queuePillBounds(t, tt, "#2 second")
-	tt.Move(second.X+12, second.Y+second.H/2)
+	tt.MoveTo(ui.Point{X: second.X + 12, Y: second.Y + second.H/2})
 	tt.Advance(32 * time.Millisecond)
 	handoff := preview("second.pdf")
 	tt.Advance(200 * time.Millisecond)
@@ -245,7 +251,7 @@ func TestQueuePreviewMotionKeepsKeyboardFocusAcrossPointerHandoff(t *testing.T) 
 		t.Fatalf("pointer handoff: x = %g, %g, %g, first pill focused = %v",
 			first.X, handoff.X, settled.X, tt.Focused("#1 first"))
 	}
-	tt.Move(1, 1)
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	preview("first.pdf")
 	click(t, tt, "Message composer")
 	tt.Advance(145 * time.Millisecond)

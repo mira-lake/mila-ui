@@ -6,19 +6,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func composerColorNear(got color.RGBA, want ui.Color) bool {
+func composerColorNear(got color.RGBA, want style.Color) bool {
 	return got.A == want.A &&
 		math.Abs(float64(got.R)-float64(want.R)) <= 2 &&
 		math.Abs(float64(got.G)-float64(want.G)) <= 2 &&
 		math.Abs(float64(got.B)-float64(want.B)) <= 2
 }
 
-func countNonSurfacePixels(t *testing.T, tt *ui.Tester, bounds ui.Rect, surface ui.Color) int {
+func countNonSurfacePixels(t *testing.T, tt *testkit.Harness, bounds ui.Rect, surface style.Color) int {
 	t.Helper()
 	img := tt.Image()
 	x0, y0 := max(0, int(bounds.X)), max(0, int(bounds.Y))
@@ -54,18 +57,20 @@ func TestComposerUnifiedSurfaceAcrossModesAndPlanMode(t *testing.T) {
 			state.PlanMode = tc.planMode
 			var editorBounds ui.Rect
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16)).Children(func() {
 					var planTint theme.Tint
 					if tc.planMode {
 						planTint = theme.TintPercent(100)
 					}
-					composer.Composer(c, state, composer.Options{
+					composer.Composer(state, composer.Options{
 						PlanTint:     planTint,
 						ReduceMotion: true,
-						OnEditor:     func(ed ui.Element) { editorBounds = ed.Bounds() },
-						OnSubmit:     func(composer.SubmitEvent) {},
+						OnEditor: func(ed *ui.TextAreaElement) {
+							ui.Watch(ed.Size().Get, func(_, _ ui.Size) { editorBounds = ed.Bounds() })
+						},
+						OnSubmit: func(composer.SubmitEvent) {},
 					})
 				})
 			}, 640, 320)
@@ -110,15 +115,16 @@ func TestComposerFullWidthEditorAndHoverRevealExpandBadge(t *testing.T) {
 	disableExpand := false
 	var editorBounds ui.Rect
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, appearance)
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-			composer.Composer(c, state, composer.Options{
-
+	tt := newTester(t, func() {
+		theme.AdoptAppearance(appearance)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16)).Children(func() {
+			composer.Composer(state, composer.Options{
 				DisableExpand: disableExpand,
 				ReduceMotion:  true,
-				OnEditor:      func(ed ui.Element) { editorBounds = ed.Bounds() },
-				OnSubmit:      func(composer.SubmitEvent) {},
+				OnEditor: func(ed *ui.TextAreaElement) {
+					ui.Watch(ed.Size().Get, func(_, _ ui.Size) { editorBounds = ed.Bounds() })
+				},
+				OnSubmit: func(composer.SubmitEvent) {},
 			})
 		})
 	}, 640, 420)
@@ -156,21 +162,21 @@ func TestComposerFullWidthEditorAndHoverRevealExpandBadge(t *testing.T) {
 	if math.Abs(float64((badge.Bounds.X+badge.Bounds.W)-(editorBounds.X+editorBounds.W))) > 1 {
 		t.Fatalf("expand badge not anchored to trailing top corner: badge=%+v editor=%+v", badge.Bounds, editorBounds)
 	}
-	tt.Move(4, 4)
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	tt.Frame()
 	if px := countNonSurfacePixels(t, tt, badge.Bounds, tok.Surface.Raised); px != 0 {
 		t.Fatalf("resting expand badge should paint 0 pixels, got %d non-surface pixels", px)
 	}
 
 	// 3. Hovering editor reveals the subtle translucent corner badge.
-	tt.Move(editorBounds.X+40, editorBounds.Y+16)
+	tt.MoveTo(ui.Point{X: editorBounds.X + 40, Y: editorBounds.Y + 16})
 	tt.Frame()
 	if px := countNonSurfacePixels(t, tt, badge.Bounds, tok.Surface.Raised); px == 0 {
 		t.Fatal("hovering editor did not reveal the floating expand corner badge")
 	}
 
 	// 4. Moving pointer away hides the corner badge again.
-	tt.Move(4, 4)
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	tt.Frame()
 	if px := countNonSurfacePixels(t, tt, badge.Bounds, tok.Surface.Raised); px != 0 {
 		t.Fatalf("moving pointer away did not hide expand badge: %d pixels remained", px)
@@ -194,12 +200,12 @@ func TestComposerFullWidthEditorAndHoverRevealExpandBadge(t *testing.T) {
 	// Clear text temporarily to inspect resting collapse badge pixels cleanly at top-right.
 	saved := state.Text
 	state.ReplaceDraft("")
-	tt.Move(4, 4)
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	tt.Frame()
 	if px := countNonSurfacePixels(t, tt, collapseBadge.Bounds, tok.Surface.Raised); px != 0 {
 		t.Fatalf("resting expanded collapse badge should paint 0 pixels when pointer is away, got %d", px)
 	}
-	tt.Move(editorBounds.X+40, editorBounds.Y+40)
+	tt.MoveTo(ui.Point{X: editorBounds.X + 40, Y: editorBounds.Y + 40})
 	tt.Frame()
 	if px := countNonSurfacePixels(t, tt, collapseBadge.Bounds, tok.Surface.Raised); px == 0 {
 		t.Fatal("hovering expanded editor did not reveal collapse badge")
@@ -214,5 +220,74 @@ func TestComposerFullWidthEditorAndHoverRevealExpandBadge(t *testing.T) {
 	}
 	if !tt.Focused("Message composer") || state.Text != saved {
 		t.Fatalf("Escape collapse lost focus or draft: focused=%v textLen=%d", tt.Focused("Message composer"), len(state.Text))
+	}
+}
+
+func TestCompactComposerReservesSpaceAboveToolbar(t *testing.T) {
+	var state composer.State
+	defer state.Close()
+	state.ReplaceDraft("Ready to send")
+	sent := 0
+	tt := newComposerTester(t, 680, 500, false, func() {
+		composer.Composer(&state, composer.Options{OnSubmit: func(composer.SubmitEvent) { sent++ }})
+	})
+	checkCompact := func() ui.Rect {
+		t.Helper()
+		editor, hasEditor := tt.Find("Message composer")
+		send, hasSend := tt.Find("Send")
+		if state.Expanded || !hasEditor || !hasSend || editor.H <= 0 || send.H <= 0 || editor.Y+editor.H > send.Y {
+			t.Fatalf("compact editor %v and send button %v", editor, send)
+		}
+		return editor
+	}
+	initial := checkCompact()
+	click(t, tt, "Expand composer")
+	tt.Advance(theme.DurationFast)
+	if expanded, ok := tt.Find("Message composer"); !ok || expanded.H <= initial.H {
+		t.Fatalf("editor did not expand from %v to %v", initial, expanded)
+	}
+	click(t, tt, "Collapse composer")
+	tt.Advance(theme.DurationFast)
+	if got := checkCompact(); got != initial {
+		t.Fatalf("editor changed bounds after collapse from %v to %v", initial, got)
+	}
+	click(t, tt, "Send")
+	if sent != 1 {
+		t.Fatalf("got %d submissions after collapse", sent)
+	}
+}
+
+func TestExpandedComposerKeepsToolbarInsideHeightBudget(t *testing.T) {
+	for _, tc := range []struct{ name, text string }{
+		{"short", "end"},
+		{"multiline", strings.Repeat("Line\n", 17) + "end"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const budget = 165
+			var state composer.State
+			defer state.Close()
+			state.ReplaceDraft(tc.text)
+			var root ui.Element
+			sent := 0
+			tt := newComposerTester(t, 680, 720, false, func() {
+				root = composer.Composer(&state, composer.Options{
+					MaxHeight: budget, ExpandedHeight: 360, ReduceMotion: true,
+					OnSubmit: func(composer.SubmitEvent) { sent++ },
+				})
+			})
+			click(t, tt, "Expand composer")
+			tt.Frame()
+			card := root.LayoutBounds()
+			editor, hasEditor := tt.Find("Message composer")
+			send, hasSend := tt.Find("Send")
+			if !state.Expanded || !hasEditor || !hasSend || card.H > budget ||
+				editor.H <= 0 || editor.Y+editor.H > send.Y || send.Y+send.H > card.Y+card.H {
+				t.Fatalf("expanded=%v card=%v editor=%v send=%v", state.Expanded, card, editor, send)
+			}
+			click(t, tt, "Send")
+			if sent != 1 {
+				t.Fatalf("got %d submissions", sent)
+			}
+		})
 	}
 }

@@ -30,6 +30,7 @@ func (a QueuedAttachment) PastedSnippet() (PastedSnippet, bool) {
 // stores it with the submitted text, references, files and pastes.
 // Call it inside OnSubmit before clearing the draft or replacing its file state.
 func (s *State) EnqueueSubmission(ev SubmitEvent) TurnBlock {
+	defer s.queueChanged()
 	return s.EnqueueSubmissionWithPolicy(ev, TurnSourceUser, QueuePriorityFIFO, false)
 }
 
@@ -37,6 +38,7 @@ func (s *State) EnqueueSubmission(ev SubmitEvent) TurnBlock {
 // using the given insertion and callback merge policy. Call it inside OnSubmit
 // before clearing the draft or replacing its file state.
 func (s *State) EnqueueSubmissionWithPolicy(ev SubmitEvent, source TurnBlockSource, priority QueuePriority, autoMergeCallbacks bool) TurnBlock {
+	defer s.queueChanged()
 	if s == nil {
 		return TurnBlock{}
 	}

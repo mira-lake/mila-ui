@@ -2,9 +2,10 @@ package composer
 
 import (
 	"math"
-	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 )
 
@@ -16,9 +17,9 @@ type orchSlotRect struct {
 }
 
 type orchDragState struct {
-	pressID      string
-	rawDX        float32
-	grabOffsetX  float32
+	changes *ui.Signal[int]
+	pressID string
+
 	lifted       bool
 	slots        []orchSlotRect
 	mergeTarget  string
@@ -27,23 +28,7 @@ type orchDragState struct {
 }
 
 func (d *orchDragState) resetActive() {
-	*d = orchDragState{insertIndex: -1}
-}
-
-// A pill keeps its press handler while the keyed track follows the currently mounted owner.
-type orchPressRoute struct {
-	drag *orchDragState
-}
-
-func (r *orchPressRoute) bind(pill ui.Element, id string) {
-	handle := ui.Local(pill, "orchestration-press", func() func(ui.InputEvent) {
-		return func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-				*r.drag = orchDragState{pressID: id, insertIndex: -1}
-			}
-		}
-	})
-	pill.ObserveInput(*handle)
+	*d = orchDragState{changes: d.changes, insertIndex: -1}
 }
 
 func orchInsertionX(slots []orchSlotRect, index int, rtl bool) float32 {
@@ -73,78 +58,114 @@ func orchInsertionX(slots []orchSlotRect, index int, rtl bool) float32 {
 	}
 }
 
-// stepOrchDrag admits a native capture only on a new press on an eligible pill.
-// Dragged alone can stay true across window hides, rebinding and read-only builds.
-func stepOrchDrag(c *ui.Context, state *State, o Options, track ui.Element, pills []ui.Element, blocks []composercore.TurnBlock, reduced bool) {
+func stepOrchDrag(state *State, o Options, track ui.Element, pills []ui.Element, blocks []composercore.TurnBlock, reduced bool) {
+	if !track.Valid() || o.Disabled || o.ReadOnly || len(pills) < 2 {
+		return
+	}
+	c := ui.Current()
 	d := &state.orch.orchDrag
-	if !track.Valid() {
-		d.resetActive()
-		return
+	gate := observeAvailability(track)
+	changes := d.changes
+	notify := func() { changes.Set(changes.Peek() + 1) }
+	cancel := func() {
+		if d.pressID != "" {
+			d.resetActive()
+			notify()
+		}
 	}
-	route := ui.Local(track, "orchestration-press-route", func() orchPressRoute { return orchPressRoute{} })
-	route.drag = d
-	if o.Disabled || o.ReadOnly || len(pills) < 2 || track.IsDisabled() || !track.InView() {
-		d.resetActive()
-		return
-	}
-	source := -1
-	var dx float32
-	var held bool
+	ui.OnCleanup(func() { d.resetActive() })
+	// Another button may steal capture without delivering a cancel
+	// event to the original pill. Retire on the outside press itself.
+	track.OnPressOutside(cancel)
+	track.OnShortcut(0, ui.KeyEscape, cancel)
+	track.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown && ev.Button != 0 {
+			cancel()
+		}
+	})
+	ui.Watch(func() bool { return gate.unavailable() || !c.WindowActive().Get() }, func(off, _ bool) {
+		if off {
+			cancel()
+		}
+	})
+	ui.Effect(func() { changes.Get(); track.Repaint() })
+	track.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if d.lifted && d.mergeTarget == "" && d.insertIndex >= 0 && len(d.slots) == len(blocks) {
+			line := r.X + orchInsertionX(d.slots, d.insertIndex, c.Direction() == ui.RightToLeft)
+			p.Fill(ui.Rect{X: line - 1, Y: r.Y + 3, W: 2, H: r.H - 6}, composerTokens(p).Action.InlineText, 1)
+		}
+	})
 	for i, pill := range pills {
 		if !orchAccess(state, blocks[i]).canReorder() {
 			continue
 		}
-		// Qualify the original hit and the block in the current build.
-		route.bind(pill, blocks[i].ID)
-		delta, _, down := pill.Dragged()
-		if d.pressID != "" && blocks[i].ID == d.pressID {
-			source, dx, held = i, delta, down
-		}
-	}
-	if source < 0 {
-		d.resetActive()
-		return
-	}
-
-	pill := pills[source]
-	if !held {
-		_, _, ended := pill.DragEnded()
-		drop := *d
-		d.resetActive()
-		if ended && drop.lifted && !pill.PressCanceled() {
-			drop.commit(state, o.Orchestration)
-		}
-		return
-	}
-	if d.lifted && track.Shortcut(0, ui.KeyEscape) {
-		d.resetActive()
-		return
-	}
-
-	d.rawDX += dx
-	if !d.lifted && math.Abs(float64(d.rawDX)) < float64(orchDragThreshold) {
-		return
-	}
-	if !orchSlotsMatch(d.slots, blocks) {
-		d.slots = captureOrchSlots(track, pills, blocks)
-		if d.slots == nil {
-			d.clearTarget()
-			return
-		}
-	}
-	ptrX, _, _ := track.PointerPosition()
-	slot := d.slots[source]
-	if !d.lifted {
-		d.grabOffsetX = max(0, min(ptrX-d.rawDX-slot.x, slot.w))
-		d.lifted = true
-		state.orch.orchMoreOpen = false
-	}
-	d.updateTarget(state, ptrX, c.Direction() == ui.RightToLeft)
-	shift := ptrX - d.grabOffsetX - slot.x
-	if reduced {
-		pill.Translate(shift, 0)
-	} else {
-		pill.AnimatePose(ui.Pose{X: shift, Scale: 1.03}, ui.Animation{Duration: 40 * time.Millisecond})
+		id := blocks[i].ID
+		var start float32
+		shift := ui.NewSignal(float32(0))
+		pill.Style(s.Dynamic(func() s.Attr {
+			changes.Get()
+			if !d.lifted || d.pressID != id {
+				return s.Attr{}
+			}
+			pose := s.Transform{X: shift.Get()}
+			if !reduced {
+				pose.Scale = 1.03
+			}
+			return s.Of(s.Pose(pose), s.ZIndex(10), s.Opacity(.9))
+		}))
+		pill.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerCancel || ev.Button != 0 || gate.blocked() || !c.WindowActive().Peek() {
+				cancel()
+				return
+			}
+			x, _, ok := track.WindowToLocal(ev.Window.X, ev.Window.Y)
+			if !ok {
+				cancel()
+				return
+			}
+			if ev.Kind == ui.PointerPress {
+				cancel()
+				start = x
+				d.pressID = id
+				return
+			}
+			if d.pressID != id {
+				return
+			}
+			if ev.Kind == ui.PointerRelease {
+				drop := *d
+				cancel()
+				if drop.lifted && orchSlotsMatch(drop.slots, visibleOrchBlocks(state.orch.orchestration.Blocks, o.Orchestration.HideBatchCards)) {
+					drop.updateTarget(state, x, c.Direction() == ui.RightToLeft)
+					drop.commit(state, o.Orchestration)
+				}
+				return
+			}
+			if ev.Kind != ui.PointerMove {
+				return
+			}
+			dx := x - start
+			wasLifted := d.lifted
+			if !wasLifted {
+				if math.Abs(float64(dx)) < float64(orchDragThreshold) {
+					return
+				}
+				d.slots = captureOrchSlots(track, pills, blocks)
+				if d.slots == nil {
+					cancel()
+					return
+				}
+				d.lifted = true
+				state.orch.orchMoreOpen = false
+			}
+			target, allowed, index := d.mergeTarget, d.mergeAllowed, d.insertIndex
+			d.updateTarget(state, x, c.Direction() == ui.RightToLeft)
+			shift.Set(dx)
+			// Only the source moves while the drop feedback stays the same.
+			if !wasLifted || target != d.mergeTarget || allowed != d.mergeAllowed || index != d.insertIndex {
+				notify()
+			}
+		})
 	}
 }
 

@@ -3,18 +3,27 @@ package composer
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o ExecutionOptions, tok theme.Tokens) {
-	activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.Effort)
-	activeSpeed := resolveExecutionSpeed(c, activeModel, o)
+func (o *ExecutionOptions) currentEffort() string {
+	if o.EffortFunc != nil {
+		return o.EffortFunc()
+	}
+	return o.Effort
+}
+
+func executionLevel(o ExecutionOptions, effort string) ExecutionLevelContext {
+	activeModel, _ := findExecutionModel(o.Models, o.ModelID)
+	activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, effort)
+	activeSpeed := resolveExecutionSpeed(activeModel, o)
 	speedModes := activeModel.SupportedSpeeds
 	hasSpeedModes := len(speedModes) > 0
 	supportsFast := activeModel.SupportsFast
@@ -23,60 +32,11 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 			return mode.ID != "" && !mode.Disabled && mode.Speed != slider.ReasoningSpeedStandard
 		})
 	}
-	isUltra := hasEffort && activeEffort.Ultra
-	renderer := activeModel.RenderLevel
-	if renderer == nil {
-		renderer = o.RenderLevel
-	}
-
-	c.Key("exec-stage-header")
-	heroMeta := formatExecutionCompactMeta(activeModel.Meta)
-	// Reserve the effort pill height while allowing larger text to grow.
-	ui.Row(c).FillWidth().MinWidth(0).MinHeight(19).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-		ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(7).Children(func() {
-			if activeModel.Icon != nil {
-				ui.Icon(c, activeModel.Icon).Size(17, 17).TextColor(tok.Text.Primary).Shrink(0).AccessHidden(true)
-			}
-			ui.Text(c, activeModel.Label).MinWidth(0).FontSize(tok.Typography.Body).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
-			if heroMeta != "" {
-				ui.Text(c, heroMeta).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
-			}
-		})
-		if hasEffort {
-			effortName := activeEffort.Label
-			if effortName == "" {
-				effortName = activeEffort.ShortLabel
-			}
-			tone := tok.Status.Neutral
-			if renderer != nil || activeSpeed.Speed != slider.ReasoningSpeedStandard {
-				tone = executionSpeedTone(tok, activeSpeed.Speed, isUltra)
-			}
-			c.Key("exec-effort-badge")
-			tagOpts := tag.Options{
-				Tone:       tag.TagNeutral,
-				Size:       tag.TagMicro,
-				Pill:       true,
-				Borderless: !tok.Traits.StrokeElevation,
-			}
-			if tone != tok.Status.Neutral && tone.Mark.A != 0 {
-				tagOpts.Color = tone.Mark
-			}
-			badge := tag.Tag(c, effortName, tagOpts).Background(tone.Surface).Padding(1, 7)
-			if tok.Traits.StrokeElevation {
-				badge.Border(1, tone.Border)
-			}
-		}
-	})
-
-	levelTitle := o.LevelTitle
-	if levelTitle == "" {
-		levelTitle = i18n.Text(c, "composerEffortLabel", nil)
-	}
-	lvlCtx := ExecutionLevelContext{
-		Label:           levelTitle,
-		Model:           activeModel,
-		Levels:          activeModel.SupportedEfforts,
-		SelectedID:      o.Effort,
+	return ExecutionLevelContext{
+		Label:      o.LevelTitle,
+		Model:      activeModel,
+		Levels:     activeModel.SupportedEfforts,
+		SelectedID: effort, SelectedIDFunc: o.EffortFunc,
 		ActiveLevel:     activeEffort,
 		HasActiveLevel:  hasEffort,
 		SpeedID:         activeSpeed.ID,
@@ -87,7 +47,7 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 		Fast:            activeSpeed.Speed != slider.ReasoningSpeedStandard,
 		SupportsFast:    supportsFast,
 		Disabled:        o.Disabled,
-		ReduceMotion:    motion.Reduced(c, o.ReduceMotion),
+		ReduceMotion:    o.ReduceMotion,
 		OnSelect: func(id string) {
 			if o.OnEffortChange != nil {
 				o.OnEffortChange(id)
@@ -104,62 +64,156 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 			}
 		},
 	}
+}
 
-	c.Key("exec-level-slot")
-	levelSlot := ui.Column(c).FillWidth().MinWidth(0).Gap(8)
-	levelSlot.Children(func() {
-		// Lock header height to 24 DIP so models with and without speed pills
-		// keep the reasoning bar at the exact same vertical position.
-		// A speed switch can finish a press only for the model that received it.
-		c.Key("exec-speed-header-" + keyPart(activeModel.ID))
-		ui.Row(c).FillWidth().Height(24).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			ui.Text(c, levelTitle).
-				FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
+type speedHeader struct {
+	model, title, label, selected    string
+	fast, supported, showFast, ultra bool
+	modes                            []ExecutionSpeedMode
+}
 
-			if hasSpeedModes {
-				renderExecutionSpeedToggles(c, speedModes, activeSpeed.ID, isUltra, o)
-			} else if o.OnFastChange != nil || anyExecutionModelSupportsFast(o.Models) {
-				renderExecutionFastToggle(c, o, activeModel.SupportsFast, isUltra)
+func sameSpeedHeader(a, b speedHeader) bool {
+	return a.model == b.model && a.title == b.title && a.label == b.label && a.selected == b.selected && a.fast == b.fast && a.supported == b.supported && a.showFast == b.showFast && a.ultra == b.ultra && slices.Equal(a.modes, b.modes)
+}
+
+func renderExecutionModelSettings(read func() ExecutionOptions) {
+	tokens := theme.TokensOf()
+	ui.Dynamic(func() {
+		o := read()
+		activeModel, _ := findExecutionModel(o.Models, o.ModelID)
+		activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.currentEffort())
+		activeSpeed := resolveExecutionSpeed(activeModel, o)
+		isUltra := hasEffort && activeEffort.Ultra
+		renderer := activeModel.RenderLevel
+		if renderer == nil {
+			renderer = o.RenderLevel
+		}
+
+		heroMeta := formatExecutionCompactMeta(activeModel.Meta)
+		// Reserve the effort pill height while allowing larger text to grow.
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(19), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.MinWidth(0), s.Grow(1), s.Align(s.Center), s.Gap(7)).Children(func() {
+				if activeModel.Icon != nil {
+					ui.Icon(activeModel.Icon).Style(s.Width(17), s.Height(17), s.TextColor(func() s.Color { return tokens.Get().Text.Primary }), s.NoShrink(true)).AccessHidden(true)
+				}
+				ui.Text(activeModel.Label).Style(s.MinWidth(0), s.FontSize(func() float32 { return tokens.Get().Typography.Body }), s.FontWeight(600), s.TextColor(func() s.Color { return tokens.Get().Text.Primary }), s.SingleLine(true), s.Ellipsis("…"))
+				if heroMeta != "" {
+					ui.Text(heroMeta).Style(s.Dynamic(func() s.Attr { return microMuted(tokens.Get()) }), s.FontWeight(500), s.SingleLine(true), s.NoShrink(true))
+				}
+			})
+			if hasEffort {
+				effortName := activeEffort.Label
+				if effortName == "" {
+					effortName = activeEffort.ShortLabel
+				}
+				tone := func() theme.Tone {
+					tok := tokens.Get()
+					if renderer != nil || activeSpeed.Speed != slider.ReasoningSpeedStandard {
+						return executionSpeedTone(*tok, activeSpeed.Speed, isUltra)
+					}
+					return tok.Status.Neutral
+				}
+				tag.Tag(effortName, tag.Options{
+					Tone: tag.TagNeutral, Size: tag.TagMicro, Pill: true,
+					BorderlessFunc: func() bool { return !tokens.Get().Traits.StrokeElevation },
+					ColorFunc:      func() s.Color { return tagMark(tokens.Get(), tone()) },
+				}).Style(s.Padding(1, 7), s.Dynamic(func() s.Attr {
+					t := tone()
+					if tokens.Get().Traits.StrokeElevation {
+						return s.Of(s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Border))
+					}
+					return s.Background(t.Surface)
+				}))
 			}
 		})
-
-		// Lock the reasoning slot body to ReasoningBarTotalHeight (60 DIP)
-		// so default, Codex, auto-reasoning, and arbitrary custom RenderLevel
-		// callbacks never shift the permissions section below.
-		c.Key("exec-level-body")
-		ui.Column(c).FillWidth().MinWidth(0).Height(slider.ReasoningBarTotalHeight).Justify(ui.Center).Children(func() {
-			if renderer != nil {
-				c.Key("exec-custom-level")
-				renderer(lvlCtx)
-			} else {
-				renderDefaultExecutionLevel(c, levelSlot, lvlCtx, levelTitle, tok)
+	})
+	header := ui.NewMemoFunc(func() speedHeader {
+		o := read()
+		ctx := executionLevel(o, o.currentEffort())
+		return speedHeader{ctx.Model.ID, ctx.Label, o.FastLabel, ctx.SpeedID, o.Fast, ctx.Model.SupportsFast, o.OnFastChange != nil || anyExecutionModelSupportsFast(o.Models), ctx.ActiveLevel.Ultra, slices.Clone(ctx.SupportedSpeeds)}
+	}, sameSpeedHeader)
+	levelSlot := ui.Column().Key("exec-level-slot").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8))
+	levelSlot.Children(func() {
+		ui.Dynamic(func() {
+			h := header.Get()
+			o := ui.Untrack(read)
+			o.OnFastChange = func(on bool) {
+				if cur := read(); cur.ModelID == o.ModelID && cur.OnFastChange != nil {
+					cur.OnFastChange(on)
+				}
 			}
+			o.OnSpeedChange = func(id string) {
+				if cur := read(); cur.ModelID == o.ModelID && cur.OnSpeedChange != nil {
+					cur.OnSpeedChange(id)
+				}
+			}
+			// Lock header height to 24 DIP so models with and without speed pills
+			// keep the reasoning bar at the exact same vertical position.
+			// A speed switch can finish a press only for the model that received it.
+			ui.Row().Key("exec-speed-header-"+keyPart(h.model)).Style(s.Width(s.Fill), s.Height(24), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+				ui.Text(h.title).
+					Style(s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) }), s.FontWeight(500), s.SingleLine(true))
+
+				if len(h.modes) > 0 {
+					renderExecutionSpeedToggles(h.modes, h.selected, h.ultra, o)
+				} else if h.showFast {
+					renderExecutionFastToggle(o, h.supported, h.ultra)
+				}
+			})
+		})
+		// Lock the reasoning slot body to ReasoningBarTotalHeight (60 DIP)
+		// so default, capsule, auto-reasoning, and arbitrary custom RenderLevel
+		// callbacks never shift the permissions section below.
+		ui.Column().Key("exec-level-body").Style(s.Width(s.Fill), s.MinWidth(0), s.Height(slider.ReasoningBarTotalHeight), s.Justify(s.Center)).Children(func() {
+			ui.Show(func() bool {
+				o := read()
+				model, _ := findExecutionModel(o.Models, o.ModelID)
+				return model.RenderLevel == nil && o.LevelView != nil
+			}, func() {
+				ctx := ui.NewMemoFunc(func() ExecutionLevelContext {
+					o := read()
+					return executionLevel(o, o.currentEffort())
+				}, nil)
+				ui.Untrack(read).LevelView(ctx.Get)
+			}, func() {
+				ui.Dynamic(func() {
+					o := read()
+					// The mounted slider tracks subsequent changes through SelectedIDFunc.
+					ctx := executionLevel(o, ui.Untrack(o.currentEffort))
+					renderer := ctx.Model.RenderLevel
+					if renderer == nil {
+						renderer = o.RenderLevel
+					}
+					if renderer != nil {
+						renderer(ctx)
+					} else {
+						renderDefaultExecutionLevel(ctx)
+					}
+				})
+			})
 		})
 	})
 }
 
-// CodexLevelRenderer returns an [ExecutionLevelRenderer] bound to c that
-// renders the Codex 24-DIP capsule slider.ReasoningSlider (with Ultra
+// ReasoningLevelRenderer returns an [ExecutionLevelRenderer] that
+// renders the 24-DIP capsule [slider.ReasoningSlider] (with Ultra
 // blue-violet glow and independent Fast/Ultrafast particle motion) for models
-// that opt into the Codex reasoning bar through ExecutionModel.RenderLevel or
-// ExecutionOptions.RenderLevel. It keeps a stable local effort binding and
-// model-scoped key so pointer capture survives rebuilds during dragging.
-func CodexLevelRenderer(c *ui.Context) ExecutionLevelRenderer {
+// that opt into the reasoning bar through ExecutionModel.RenderLevel or
+// ExecutionOptions.RenderLevel. EffortFunc updates the local selection
+// without replacing the active slider during a drag.
+func ReasoningLevelRenderer() ExecutionLevelRenderer {
 	return func(ctx ExecutionLevelContext) {
 		if len(ctx.Levels) == 0 {
-			renderExecutionEffortUnsupported(c, theme.TokensOf(c))
+			renderExecutionEffortUnsupported()
 			return
 		}
 		label := ctx.Label
 		if label == "" {
-			label = i18n.Text(c, "composerEffortLabel", nil)
+			label = i18n.Text("composerEffortLabel", nil)
 		}
-		slot := ui.Box(c).FillWidth().MinWidth(0)
+		slot := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
 		slot.Children(func() {
-			selected := ui.Local(slot, "effort", func() string { return "" })
-			*selected = ctx.SelectedID
-			c.Key("exec-codex-reasoning-slider-" + keyPart(ctx.Model.ID))
-			slider.ReasoningSlider(c, selected, ctx.Levels, slider.ReasoningSliderOptions{
+			slider.ReasoningSlider(levelSelection(ctx), ctx.Levels, slider.ReasoningSliderOptions{
 				Label:        label,
 				Fast:         ctx.Fast,
 				Speed:        ctx.Speed,
@@ -171,34 +225,42 @@ func CodexLevelRenderer(c *ui.Context) ExecutionLevelRenderer {
 	}
 }
 
-func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLevelContext, label string, tok theme.Tokens) {
+// Keep the native slider and its selection signal for the life of this
+// level control. Programmatic changes do not generate a selection event.
+func levelSelection(ctx ExecutionLevelContext) *ui.Signal[string] {
+	selected := ui.NewSignal(ctx.SelectedID)
+	if ctx.SelectedIDFunc != nil {
+		ui.Watch(ctx.SelectedIDFunc, func(v, _ string) { selected.Set(v) })
+	}
+	return selected
+}
+
+func renderDefaultExecutionLevel(ctx ExecutionLevelContext) {
 	if len(ctx.Levels) > 0 {
-		// The host owns the effort value. Keep the binding address stable so
-		// rebuilding the slot during a drag preserves native pointer capture.
-		selected := ui.Local(slot, "effort", func() string { return "" })
-		*selected = ctx.SelectedID
-		// A press belongs to the model whose stops the user saw.
-		c.Key("exec-reasoning-slider-" + keyPart(ctx.Model.ID))
-		slider.BasicReasoningSlider(c, selected, ctx.Levels, slider.BasicReasoningSliderOptions{
-			Label:        label,
+		slider.BasicReasoningSlider(levelSelection(ctx), ctx.Levels, slider.BasicReasoningSliderOptions{
+			Label:        ctx.Label,
 			Disabled:     ctx.Disabled,
 			ReduceMotion: ctx.ReduceMotion,
 			OnChange:     ctx.OnSelect,
 		})
 		return
 	}
-	renderExecutionEffortUnsupported(c, tok)
+	renderExecutionEffortUnsupported()
 }
 
-func renderExecutionEffortUnsupported(c *ui.Context, tok theme.Tokens) {
-	c.Key("exec-reasoning-unsupported")
-	ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(tok.Radius.Card).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Background(tok.Surface.Base).Border(1, tok.Border.Subtle).
+func renderExecutionEffortUnsupported() {
+	tokens := theme.TokensOf()
+	ui.Row().
+		Key("exec-reasoning-unsupported").
+		Style(s.Width(s.Fill), s.Height(slider.ReasoningBarTotalHeight), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.Radius(tok.Radius.Card), s.Background(tok.Surface.Base), s.BorderColor(tok.Border.Subtle))
+			})).
 		Children(func() {
-			ui.Icon(c, icons.Sparkles()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			ui.Text(c, i18n.Text(c, "composerExecEffortUnsupported", nil)).
-				FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
+			ui.Icon(icons.Sparkles()).Style(s.Width(14), s.Height(14), s.TextColor(func() s.Color { return tokens.Get().Text.Muted }), s.NoShrink(true)).AccessHidden(true)
+			ui.Text(i18n.Text("composerExecEffortUnsupported", nil)).
+				Style(s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) }), s.SingleLine(true))
 		})
 }
 
@@ -206,8 +268,7 @@ func renderExecutionEffortUnsupported(c *ui.Context, tok theme.Tokens) {
 // speed toggle capsules (e.g. ⚡ Fast | ⚡⚡ Ultrafast) in the reasoning header
 // row. Turning one booster on automatically deactivates the other; clicking the
 // active booster returns to Standard when that tier is available.
-func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, selectedID string, isUltra bool, o ExecutionOptions) {
-	tok := theme.TokensOf(c)
+func renderExecutionSpeedToggles(modes []ExecutionSpeedMode, selectedID string, isUltra bool, o ExecutionOptions) {
 
 	// Resolve an enabled Standard fallback ID returned when toggling an active booster off.
 	stdMode, hasStandard := findEnabledExecutionStandardSpeed(modes)
@@ -222,8 +283,7 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 		return
 	}
 
-	c.Key("exec-speed-toggles")
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+	ui.Row().Key("exec-speed-toggles").Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 		for _, m := range boosters {
 			mode := m
 			active := selectedID == mode.ID
@@ -231,47 +291,29 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 			canToggle := !disabled && (!active || hasStandard)
 			lbl := mode.Label
 			if lbl == "" {
-				lbl = executionSpeedLabel(c, mode.Speed, o.FastLabel)
+				lbl = executionSpeedLabel(mode.Speed, o.FastLabel)
 			}
 			ic := executionSpeedIcon(mode)
 
-			bg, border, fg := tok.Action.Secondary, tok.Border.Control, tok.Text.Muted
-			if active && !disabled {
-				tone := executionSpeedTone(tok, mode.Speed, isUltra)
-				bg, border, fg = tone.Surface, tone.Border, tone.Text
-			}
+			toggleVal := ui.NewSignal(active)
 
-			toggleVal := active
-			c.Key(executionSpeedSwitchKey("speed-"+keyPart(mode.ID), disabled))
-			btn := ui.SwitchBase(c, &toggleVal).
-				Row().
-				Height(24).
-				Padding(0, 8).
-				Gap(4).
-				Radius(theme.RadiusPill).
-				AlignItems(ui.Center).
-				Justify(ui.Center).
-				Shrink(0).
-				Disabled(disabled).
+			btn := ui.SwitchBase(toggleVal).
+				Style(s.Direction(s.Horizontal), s.Height(24), s.Padding(0, 8), s.Gap(4), s.Radius(theme.RadiusPill), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.BorderWidth(1)).Disabled(disabled).
 				Label(lbl).
-				Tooltip(lbl).
-				Background(bg).
-				Border(1, border)
+				Tooltip(lbl)
 
 			if disabled {
-				btn.Opacity(0.5)
+				btn.Style(ui.LiveOpacity(0.5))
 			} else {
 				if canToggle {
-					btn.Cursor(ui.CursorPointer)
+					btn.Style(s.Cursor(s.CursorPointer))
 				}
-				if !active && (btn.Hovered() || btn.Focused()) {
-					btn.Background(tok.Surface.Hover)
-					fg = tok.Text.Primary
-				}
-				btn.OnChange(func() {
+
+				onChange := func() {
+					defer toggleVal.Set(active)
 					nextID := mode.ID
 					nextFast := true
-					if !toggleVal {
+					if !toggleVal.Peek() {
 						if !hasStandard {
 							return
 						}
@@ -284,95 +326,99 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 					if o.OnFastChange != nil {
 						o.OnFastChange(nextFast)
 					}
-				})
+				}
+				bindSpeedKeys(btn, toggleVal, onChange)
 			}
 
-			oledControl(tok, btn, true, active)
+			bindSpeedStyle(btn, active, disabled, isUltra, mode.Speed)
 			btn.Children(func() {
 				if ic != nil {
 					icSize := float32(12)
 					if mode.Speed == slider.ReasoningSpeedUltrafast {
 						icSize = 13.5
 					}
-					ui.Icon(c, ic).Size(icSize, icSize).TextColor(fg).Shrink(0).AccessHidden(true)
+					ui.Icon(ic).Style(s.Width(icSize), s.Height(icSize), s.NoShrink(true)).AccessHidden(true)
 				}
 				weight := 500
 				if active {
 					weight = 600
 				}
-				ui.Text(c, lbl).FontSize(tok.Typography.Caption).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
+				ui.Text(lbl).Style(s.FontWeight(s.Weight(weight)), s.SingleLine(true)).AccessHidden(true)
 			})
 		}
 	})
 }
 
-// A switch that becomes unavailable retires its press even if the host enables
-// it again before the pointer is released.
-func executionSpeedSwitchKey(key string, disabled bool) string {
-	if disabled {
-		return "disabled-" + key
-	}
-	return key
+func bindSpeedStyle(btn ui.Element, active, disabled, ultra bool, speed slider.ReasoningSpeed) {
+	tokens := theme.TokensOf()
+	btn.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		bg, border, fg := tok.Action.Secondary, tok.Border.Control, tok.Text.Muted
+		var hover s.Attr
+		if active && !disabled {
+			tone := executionSpeedTone(*tok, speed, ultra)
+			bg, border, fg = tone.Surface, tone.Border, tone.Text
+		} else if !disabled {
+			hover = s.Hover(s.Background(tok.RestingSurface(tok.Surface.Hover)))
+		}
+		return s.Of(s.Background(bg), s.BorderColor(border), s.TextColor(fg), s.FontSize(tok.Typography.Caption), hover)
+	}))
+	bindOLEDControl(tokens, btn, true, active)
 }
 
-func renderExecutionFastToggle(c *ui.Context, o ExecutionOptions, supported, isUltra bool) {
-	tok := theme.TokensOf(c)
+func bindSpeedKeys(btn ui.Element, value *ui.Signal[bool], change func()) {
+	btn.OnChange(change)
+	btn.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || k.Key != ui.KeyEnter && k.Key != ui.KeySpace {
+			return false
+		}
+		if !k.Repeat {
+			value.Set(!value.Peek())
+			change()
+		}
+		return true
+	})
+}
+
+func renderExecutionFastToggle(o ExecutionOptions, supported, isUltra bool) {
 	fastLabel := o.FastLabel
 	if fastLabel == "" {
-		fastLabel = i18n.Text(c, "composerExecFast", nil)
+		fastLabel = i18n.Text("composerExecFast", nil)
 	}
 	disabled := o.Disabled || !supported
 	fastVal := o.Fast && supported
 
-	bg, border, fg := tok.Action.Secondary, tok.Border.Control, tok.Text.Muted
-	if fastVal && !disabled {
-		tone := executionSpeedTone(tok, slider.ReasoningSpeedFast, isUltra)
-		bg, border, fg = tone.Surface, tone.Border, tone.Text
-	}
-
 	tip := fastLabel
 	if !supported {
-		tip = i18n.Text(c, "composerExecFastUnsupported", nil)
+		tip = i18n.Text("composerExecFastUnsupported", nil)
 	}
 
-	c.Key(executionSpeedSwitchKey("exec-fast-toggle", disabled))
-	btn := ui.SwitchBase(c, &fastVal).
-		Row().
-		Height(24).
-		Padding(0, 8).
-		Gap(4).
-		Radius(theme.RadiusPill).
-		AlignItems(ui.Center).
-		Justify(ui.Center).
-		Shrink(0).
-		Disabled(disabled).
+	fast := ui.NewSignal(fastVal)
+	btn := ui.SwitchBase(fast).
+		Style(s.Direction(s.Horizontal), s.Height(24), s.Padding(0, 8), s.Gap(4), s.Radius(theme.RadiusPill), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.BorderWidth(1)).Disabled(disabled).
 		Label(fastLabel).
-		Tooltip(tip).
-		Background(bg).
-		Border(1, border)
+		Tooltip(tip)
 
 	if disabled {
-		btn.Opacity(0.5)
+		btn.Style(ui.LiveOpacity(0.5))
 	} else {
-		btn.Cursor(ui.CursorPointer)
-		if !fastVal && (btn.Hovered() || btn.Focused()) {
-			btn.Background(tok.Surface.Hover)
-			fg = tok.Text.Primary
-		}
-		btn.OnChange(func() {
+		btn.Style(s.Cursor(s.CursorPointer))
+
+		bindSpeedKeys(btn, fast, func() {
+			defer fast.Set(fastVal)
 			if o.OnFastChange != nil {
-				o.OnFastChange(fastVal)
+				o.OnFastChange(fast.Peek())
 			}
 		})
 	}
-	oledControl(tok, btn, true, fastVal)
+	bindSpeedStyle(btn, fastVal, disabled, isUltra, slider.ReasoningSpeedFast)
 	btn.Children(func() {
-		ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(fg).Shrink(0).AccessHidden(true)
+		ui.Icon(icons.Zap()).Style(s.Width(12), s.Height(12), s.NoShrink(true)).AccessHidden(true)
 		weight := 500
 		if fastVal {
 			weight = 600
 		}
-		ui.Text(c, fastLabel).FontSize(tok.Typography.Caption).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
+		ui.Text(fastLabel).Style(s.FontWeight(s.Weight(weight)), s.SingleLine(true)).AccessHidden(true)
 	})
 }
 
@@ -414,7 +460,7 @@ func findEnabledExecutionStandardSpeed(modes []ExecutionSpeedMode) (ExecutionSpe
 	return ExecutionSpeedMode{}, false
 }
 
-func resolveExecutionSpeed(c *ui.Context, model ExecutionModel, o ExecutionOptions) ExecutionSpeedMode {
+func resolveExecutionSpeed(model ExecutionModel, o ExecutionOptions) ExecutionSpeedMode {
 	if len(model.SupportedSpeeds) > 0 {
 		var firstEnabled, defaultMode, fastMode ExecutionSpeedMode
 		for _, mode := range model.SupportedSpeeds {
@@ -448,7 +494,7 @@ func resolveExecutionSpeed(c *ui.Context, model ExecutionModel, o ExecutionOptio
 	if o.Fast && model.SupportsFast {
 		return ExecutionSpeedMode{
 			ID:    "fast",
-			Label: executionSpeedLabel(c, slider.ReasoningSpeedFast, o.FastLabel),
+			Label: executionSpeedLabel(slider.ReasoningSpeedFast, o.FastLabel),
 			Icon:  icons.Zap(),
 			Speed: slider.ReasoningSpeedFast,
 		}
@@ -456,17 +502,17 @@ func resolveExecutionSpeed(c *ui.Context, model ExecutionModel, o ExecutionOptio
 	return ExecutionSpeedMode{}
 }
 
-func executionSpeedLabel(c *ui.Context, speed slider.ReasoningSpeed, customFast string) string {
+func executionSpeedLabel(speed slider.ReasoningSpeed, customFast string) string {
 	switch speed {
 	case slider.ReasoningSpeedUltrafast:
-		return i18n.Text(c, "composerExecSpeedUltrafast", nil)
+		return i18n.Text("composerExecSpeedUltrafast", nil)
 	case slider.ReasoningSpeedFast:
 		if customFast != "" {
 			return customFast
 		}
-		return i18n.Text(c, "composerExecFast", nil)
+		return i18n.Text("composerExecFast", nil)
 	default:
-		return i18n.Text(c, "composerExecSpeedStandard", nil)
+		return i18n.Text("composerExecSpeedStandard", nil)
 	}
 }
 

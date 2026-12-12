@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -162,27 +163,25 @@ type DockOptions struct {
 }
 
 type editorState struct {
-	draftRevision        uint64 // Advances on draft replacement, including same-text replacements.
-	keyGen               uint64 // Generation of the State mounted at this Composer root.
-	editorHandle         ui.Handle
-	editorLines          ui.TextLines
-	editorScroll         ui.ScrollState
-	editorText           string
-	lastEditorText       string
-	lastText             string
-	pillProj             composercore.PillProjection
-	pillProjKey          pillProjCacheKey
-	pillProjValid        bool
-	pillProjRevision     uint64
-	highlightRangesRev   uint64
-	highlightRangesPal   composerPalette
-	highlightRangesValid bool
-	highlightRanges      []ui.TextRange
-	wasComposing         bool
-	lastDispCaret        int
-	pendingCut           bool
-	pendingCutStart      int
-	pendingCutEnd        int
+	draftRevision                                     uint64 // Advances on draft replacement, including same-text replacements.
+	keyGen                                            uint64 // Generation of the State mounted at this Composer root.
+	editorHandle                                      ui.Element
+	editorLines                                       ui.TextLines
+	editorText                                        string
+	lastEditorText                                    string
+	lastText                                          string
+	pillProj                                          composercore.PillProjection
+	pillProjKey                                       pillProjCacheKey
+	pillProjValid                                     bool
+	pillProjRevision                                  uint64
+	highlightRangesRev                                uint64
+	highlightRangesPal                                composerPalette
+	highlightRangesValid                              bool
+	highlightRanges                                   []ui.TextRange
+	wasComposing                                      bool
+	lastDispCaret                                     int
+	keyTextPending, interceptAction, reverseSelection bool
+
 	refArchive           []refArchiveEntry
 	inlinePills          inlinePillState
 	hasPendingSel        bool
@@ -208,7 +207,7 @@ type completionState struct {
 	chooserKind              TriggerKind
 	chooserDraft             string
 	chooserQuery             string
-	chooserFilterInput       ui.Handle
+	chooserFilterInput       ui.Element
 	chooserAutoFocused       bool
 	queryCatalog             queryCatalog
 	lastVariants             map[composercore.ItemKey]string
@@ -225,12 +224,13 @@ type completionState struct {
 	activeCategory           string
 	lastHoveredKey           composercore.ItemKey
 	scrollToActive           bool
-	completionScroll         ui.ScrollState
+	completionScroll         *ui.ScrollState
 	completionViewportHeight float32
 	rankCache                completionRankCache
 }
 
 type attachmentState struct {
+	detachedRules        dropzone.Rules
 	onAttachmentsChange  func()
 	pastedSnippets       []PastedSnippet
 	nextSnippetID        uint64
@@ -264,11 +264,12 @@ type trayState struct {
 	draftBox             draftBoxState
 	sendMenuOpen         bool
 	plusMenuOpen         bool
+	focusPin             string
 	execState            ExecutionState
 	dockDefaultApplied   bool
 	lastDefaultCollapsed bool
 	dockScopeOpen        bool
-	dockScroll           ui.ScrollState
+	dockScroll           *ui.ScrollState
 	lastEscapeStopAt     time.Time
 }
 
@@ -285,7 +286,7 @@ type orchestrationState struct {
 	orchPreview         orchPreviewState
 	orchRemoval         orchRemovalMotion
 	orchDrag            orchDragState
-	orchScroll          ui.ScrollState
+	orchScroll          *ui.ScrollState
 	orchScrollAnchor    orchScrollAnchor
 }
 
@@ -295,6 +296,12 @@ type orchestrationState struct {
 // (AttachmentOptions.Enabled with nil Files or ImageViewer) so pending
 // background preparation work and decoded thumbnails are released promptly.
 type State struct {
+	canInteract  func() bool
+	deferAnchors func()
+	holdAnchors  bool
+	changes      *ui.Signal[uint64]
+	queueChanges *ui.Signal[uint64]
+
 	Text          string
 	SendMode      SendMode
 	PlanMode      bool
@@ -312,9 +319,7 @@ type State struct {
 func (e *editorState) retireTransient() {
 	e.inlinePills.reset()
 	e.wasComposing = false
-	e.pendingCut = false
-	e.pendingCutStart = 0
-	e.pendingCutEnd = 0
+
 	e.lastDispCaret = -1
 	e.pendingFocusID = ""
 	e.pendingFocusEditor = false
@@ -349,7 +354,6 @@ func (e *editorState) close() {
 	e.cachedFullTokens = false
 	e.refs = nil
 	e.selectedCommand = nil
-	e.editorScroll = ui.ScrollState{}
 	e.inlinePills = inlinePillState{}
 }
 
@@ -371,7 +375,7 @@ func (c *completionState) resetPopup() {
 	c.activeVariants = nil
 	c.lastHoveredKey = composercore.ItemKey{}
 	c.scrollToActive = false
-	c.completionScroll = ui.ScrollState{}
+	c.completionScroll = ui.NewScrollState()
 	c.completionViewportHeight = 0
 	c.rankCache.clear()
 }
@@ -432,7 +436,7 @@ func (t *trayState) close() {
 	t.draftBox.discardStashes()
 	t.dockDefaultApplied = false
 	t.lastDefaultCollapsed = false
-	t.dockScroll = ui.ScrollState{}
+	t.dockScroll = ui.NewScrollState()
 	t.draftBox = draftBoxState{}
 }
 
@@ -453,7 +457,7 @@ func (o *orchestrationState) close() {
 	o.orchestration = composercore.OrchestrationQueue{}
 	o.activeFiles = nil
 	o.mountedFiles = nil
-	o.orchScroll = ui.ScrollState{}
+	o.orchScroll = ui.NewScrollState()
 }
 
 // NewState allocates an initialized State ready to pass to Composer.
@@ -461,15 +465,17 @@ func NewState() *State {
 	return &State{}
 }
 
-// EditorScroll returns a snapshot of the native composer editor's current
-// vertical scroll state. Hosts that inspect editor scroll boundaries inside
-// OnEditor can read this snapshot without replacing the editor's TrackScroll
-// binding.
-func (s *State) EditorScroll() ui.ScrollState {
-	if s == nil {
-		return ui.ScrollState{}
+// EditorViewport describes the native multiline editor in DIPs.
+type EditorViewport struct{ X, Y, MaxY float32 }
+
+// EditorScroll returns a snapshot of the native text viewport. The native
+// text engine owns the offset and keeps the caret visible.
+func (s *State) EditorScroll() EditorViewport {
+	if s == nil || !s.ed.editorHandle.Valid() {
+		return EditorViewport{}
 	}
-	return s.ed.editorScroll
+	lines := s.ed.editorLines
+	return EditorViewport{X: lines.ScrollX, Y: lines.ScrollY, MaxY: max(0, lines.Height()-s.ed.editorHandle.LayoutBounds().H)}
 }
 
 // TextSelection returns the current selection or caret position as canonical
@@ -514,9 +520,8 @@ func (s *State) retireMount() {
 	if s == nil {
 		return
 	}
-	s.orch.activeFiles = nil
+	s.releaseFileSource()
 	s.orch.mountedFiles = nil
-	s.att.onAttachmentsChange = nil
 	s.ed.editorLines = ui.TextLines{}
 	s.retireTransientUI()
 }
@@ -546,6 +551,7 @@ func (s *State) Close() {
 	s.att.close()
 	s.ed.close()
 	s.comp.close()
+	s.queueChanged()
 }
 
 // IsActionPinned reports whether action ID id is currently present in
@@ -560,6 +566,7 @@ func (s *State) IsActionPinned(id string) bool {
 // PinAction appends id to PinnedActions if not already pinned and reports
 // whether PinnedActions changed.
 func (s *State) PinAction(id string) bool {
+	defer s.Refresh()
 	if s == nil || id == "" || s.IsActionPinned(id) {
 		return false
 	}
@@ -570,6 +577,7 @@ func (s *State) PinAction(id string) bool {
 // UnpinAction removes every occurrence of id from PinnedActions and reports
 // whether PinnedActions changed.
 func (s *State) UnpinAction(id string) bool {
+	defer s.Refresh()
 	if s == nil || id == "" || len(s.PinnedActions) == 0 {
 		return false
 	}
@@ -583,6 +591,7 @@ func (s *State) UnpinAction(id string) bool {
 // TogglePinAction pins id when absent or unpins it when present, returning the
 // resulting pinned state.
 func (s *State) TogglePinAction(id string) bool {
+	defer s.Refresh()
 	if s == nil || id == "" {
 		return false
 	}
@@ -612,6 +621,7 @@ func (s *State) PastedSnippets() []PastedSnippet {
 // AddPastedSnippet creates and appends a collapsed pasted-text card for text.
 // Empty text returns a zero PastedSnippet without mutating State.
 func (s *State) AddPastedSnippet(text string) PastedSnippet {
+	defer s.Refresh()
 	if s == nil || text == "" {
 		return PastedSnippet{}
 	}
@@ -624,6 +634,7 @@ func (s *State) AddPastedSnippet(text string) PastedSnippet {
 // RemovePastedSnippet removes the collapsed pasted-text card matching id and
 // reports whether an entry was found and removed.
 func (s *State) RemovePastedSnippet(id string) bool {
+	defer s.Refresh()
 	if s == nil || id == "" {
 		return false
 	}
@@ -642,8 +653,9 @@ func (s *State) RemovePastedSnippet(id string) bool {
 
 // RestorePastedSnippet removes the collapsed pasted-text card matching id and
 // restores its full text into Text, preserving any existing draft text and
-// moving the caret to the end of the restored content on the next build.
+// moving the caret to the end of the restored content on the next update.
 func (s *State) RestorePastedSnippet(id string) bool {
+	defer s.Refresh()
 	if s == nil || id == "" {
 		return false
 	}
@@ -712,6 +724,7 @@ func (s *State) setPendingSelection(start, end int) {
 // attachment anchors from Text while preserving user prose, clears transient
 // drop errors, and clears files (or internal attachment state when owned).
 func (s *State) ClearAttachments(files *dropzone.State) {
+	defer s.Refresh()
 	if s != nil {
 		s.invalidateAttachmentViewer()
 		s.att.attachmentResetEpoch++
@@ -757,15 +770,18 @@ func (s *State) EscapeStopArmed(now time.Time) bool {
 	return delta >= 0 && delta <= escapeStopDoubleWindow
 }
 
-// Options configures one Composer build. All labels have localized defaults.
+// Options configures a Composer instance. All labels have localized defaults.
 // MinLines and MaxLines default to 2 and 8 in compact mode; ExpandedHeight
 // defaults to 280 DIP when State.Expanded is true. A positive MaxHeight
 // budgets the whole composer, including trays, toolbar and footer. The editor
 // yields space to that chrome and scrolls internally. Allow room for the
-// supplied slots and at least one line of editing. Synchronous slot callbacks
-// run during construction and must not retain build-scoped Elements.
-// OnEditor receives the configured native editor element during each build.
+// supplied slots and at least one line of editing.
 type Options struct {
+	// StateFunc selects a mounted owner. OptionsFunc supplies live configuration.
+	// Both should read signals. StateFunc is only read from the outer options.
+	StateFunc   func() *State
+	OptionsFunc func() Options
+
 	Label, Placeholder string
 	Status             Status
 	HasAttachments     bool
@@ -822,5 +838,6 @@ type Options struct {
 	OnPlanModeChange func(bool)
 	OnSendModeChange func(SendMode)
 	OnExpandedChange func(bool)
-	OnEditor         func(editor ui.Element)
+	// OnEditor receives the native editor once per mounted draft slot.
+	OnEditor func(editor *ui.TextAreaElement)
 }

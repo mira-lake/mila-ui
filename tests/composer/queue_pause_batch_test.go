@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
@@ -27,26 +28,31 @@ func TestOrchestrationMasterPauseToggleAndBatchProgressCard(t *testing.T) {
 	var steered []composer.TurnBlock
 	var submitted []composer.SubmitEvent
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, state, composer.Options{
-			Label:  "Prompt",
-			Status: status,
-			Orchestration: composer.OrchestrationOptions{
-				Enabled:        enabled,
-				Paused:         paused,
-				HideBatchCards: hideBatch,
-				OnPausedChange: func(next bool) { paused = next },
-				OnSteer:        func(blk composer.TurnBlock) { steered = append(steered, blk) },
-			},
-			OnSubmit: func(ev composer.SubmitEvent) {
-				submitted = append(submitted, ev)
-				state.ClearDraft()
-			},
-			OnStop: func() {
-				status = composer.StatusIdle
-				paused = true
-			},
-		})
+	rev := ui.NewSignal(0)
+	tt := newTester(t, func() {
+		composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+			rev.Get()
+			return composer.Options{
+				Label:  "Prompt",
+				Status: status,
+				Orchestration: composer.OrchestrationOptions{
+					Enabled:        enabled,
+					Paused:         paused,
+					HideBatchCards: hideBatch,
+					OnPausedChange: func(next bool) { paused = next; rev.Set(rev.Peek() + 1) },
+					OnSteer:        func(blk composer.TurnBlock) { steered = append(steered, blk) },
+				},
+				OnSubmit: func(ev composer.SubmitEvent) {
+					submitted = append(submitted, ev)
+					state.ClearDraft()
+				},
+				OnStop: func() {
+					status = composer.StatusIdle
+					paused = true
+					rev.Set(rev.Peek() + 1)
+				},
+			}
+		}})
 	}, 760, 480)
 	tt.SetLocale("en")
 
@@ -66,8 +72,9 @@ func TestOrchestrationMasterPauseToggleAndBatchProgressCard(t *testing.T) {
 
 	// While idle + paused + empty draft, SendButton remains untouched (disabled Send, never yellow resume).
 	status = composer.StatusIdle
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
-	if acc, ok := tt.Access("Send"); !ok || !acc.Disabled {
+	if acc, ok := tt.AccessNamed("Send"); !ok || !acc.Disabled {
 		t.Fatalf("Send button should remain disabled when idle+paused+empty: ok=%v disabled=%v", ok, acc.Disabled)
 	}
 
@@ -87,6 +94,7 @@ func TestOrchestrationMasterPauseToggleAndBatchProgressCard(t *testing.T) {
 
 	// HideBatchCards hides the batch pill visually while retaining it in State.
 	hideBatch = true
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	if _, ok := tt.Find("Audit batch · 5/8"); ok {
 		t.Fatal("HideBatchCards: true did not hide batch card")
@@ -97,6 +105,7 @@ func TestOrchestrationMasterPauseToggleAndBatchProgressCard(t *testing.T) {
 
 	// Advancing batch to BatchReady shows updated 8/8 fraction.
 	hideBatch = false
+	rev.Set(rev.Peek() + 1)
 	if _, ok := state.UpdateBatch(batch.ID, composer.BatchProgress{
 		Completed: 8, Total: 8, Status: composer.BatchReady, Summary: "All done",
 	}); !ok {
@@ -109,6 +118,7 @@ func TestOrchestrationMasterPauseToggleAndBatchProgressCard(t *testing.T) {
 
 	// Master Orchestration.Enabled = false hides the entire rail and pause toggle.
 	enabled = false
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	if _, ok := tt.Find("Pause automatic queue dispatch"); ok {
 		t.Fatal("disabling orchestration did not hide pause toggle")
@@ -149,17 +159,21 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 
 	paused := false
 	placement := composer.OrchestrationInsideCardTop
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, state, composer.Options{
-			Label:  "Prompt",
-			Status: composer.StatusStreaming,
-			Orchestration: composer.OrchestrationOptions{
-				Enabled:        true,
-				Placement:      placement,
-				Paused:         paused,
-				OnPausedChange: func(next bool) { paused = next },
-			},
-		})
+	rev := ui.NewSignal(0)
+	tt := newTester(t, func() {
+		composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+			rev.Get()
+			return composer.Options{
+				Label:  "Prompt",
+				Status: composer.StatusStreaming,
+				Orchestration: composer.OrchestrationOptions{
+					Enabled:        true,
+					Placement:      placement,
+					Paused:         paused,
+					OnPausedChange: func(next bool) { paused = next; rev.Set(rev.Peek() + 1) },
+				},
+			}
+		}})
 	}, 860, 480)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -169,7 +183,7 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 	if !ok {
 		t.Fatal("user turn pill not found in inside-card orchestration rail")
 	}
-	tt.Move(userBounds.X+userBounds.W-10, userBounds.Y+userBounds.H/2)
+	tt.MoveTo(ui.Point{X: userBounds.X + userBounds.W - 10, Y: userBounds.Y + userBounds.H/2})
 	tt.Frame()
 	if _, found := tt.Find("Withdraw to edit"); !found {
 		t.Fatal("positive control: user turn should expose 'Withdraw to edit' on hover")
@@ -183,7 +197,7 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 	if !ok {
 		t.Fatal("silent batch pill not found in inside-card orchestration rail")
 	}
-	tt.Move(batchBounds.X+batchBounds.W-10, batchBounds.Y+batchBounds.H/2)
+	tt.MoveTo(ui.Point{X: batchBounds.X + batchBounds.W - 10, Y: batchBounds.Y + batchBounds.H/2})
 	tt.Frame()
 	if _, found := tt.Find("Remove block"); found {
 		t.Fatal("silent batch card must not expose Remove block button on hover")
@@ -197,7 +211,7 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 	if !ok {
 		t.Fatal("callback pill not found in orchestration rail")
 	}
-	tt.Move(cbBounds.X+cbBounds.W-10, cbBounds.Y+cbBounds.H/2)
+	tt.MoveTo(ui.Point{X: cbBounds.X + cbBounds.W - 10, Y: cbBounds.Y + cbBounds.H/2})
 	tt.Frame()
 	if _, found := tt.Find("Remove block"); found {
 		t.Fatal("system callback must not expose Remove block button on hover")
@@ -217,7 +231,7 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 	if !ok {
 		t.Fatal("ready batch pill not found")
 	}
-	tt.Move(readyBounds.X+readyBounds.W-10, readyBounds.Y+readyBounds.H/2)
+	tt.MoveTo(ui.Point{X: readyBounds.X + readyBounds.W - 10, Y: readyBounds.Y + readyBounds.H/2})
 	tt.Frame()
 	if _, found := tt.Find("Dispatch batch now"); found {
 		t.Fatal("Ready batch must not expose Dispatch batch now when OnSteer is nil")
@@ -249,16 +263,19 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 
 	// Enabling HideBatchCards mid-hover immediately clears the hidden batch's floating preview.
 	hideBatch := false
-	tt2 := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, state, composer.Options{
-			Label:        "Prompt",
-			Status:       composer.StatusStreaming,
-			ReduceMotion: true,
-			Orchestration: composer.OrchestrationOptions{
-				Enabled:        true,
-				HideBatchCards: hideBatch,
-			},
-		})
+	tt2 := newTester(t, func() {
+		composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+			rev.Get()
+			return composer.Options{
+				Label:        "Prompt",
+				Status:       composer.StatusStreaming,
+				ReduceMotion: true,
+				Orchestration: composer.OrchestrationOptions{
+					Enabled:        true,
+					HideBatchCards: hideBatch,
+				},
+			}
+		}})
 	}, 860, 480)
 	tt2.SetLocale("en")
 	tt2.Frame()
@@ -266,12 +283,13 @@ func TestOrchestrationSystemBlocksProtectedAndVisibleInOverview(t *testing.T) {
 	if !ok {
 		t.Fatal("batch pill not found for hide-preview regression")
 	}
-	tt2.Move(bRect.X+bRect.W/2, bRect.Y+bRect.H/2)
+	tt2.MoveTo(ui.Point{X: bRect.X + bRect.W/2, Y: bRect.Y + bRect.H/2})
 	tt2.Frame()
 	if !tt2.HasText("batch unique summary 8/8") {
 		t.Fatal("expected hovered batch summary before hiding")
 	}
 	hideBatch = true
+	rev.Set(rev.Peek() + 1)
 	tt2.Frame()
 	if tt2.HasText("batch unique summary 8/8") {
 		t.Fatal("HideBatchCards did not immediately clear hovered batch preview")

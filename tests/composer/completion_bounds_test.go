@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
@@ -20,7 +23,7 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 		})
 	}
 
-	openCompletion := func(t *testing.T, tt *ui.Tester) ui.AccessInfo {
+	openCompletion := func(t *testing.T, tt *testkit.Harness) ui.AccessInfo {
 		t.Helper()
 		tt.SetLocale("en")
 		tt.Frame()
@@ -28,7 +31,7 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 		if !ok {
 			t.Fatal("missing composer text field")
 		}
-		tt.ClickAt(tf.Bounds.X+16, tf.Bounds.Y+16)
+		tt.ClickAt(ui.Point{X: tf.Bounds.X + 16, Y: tf.Bounds.Y + 16})
 		tt.Type("@")
 		tt.Frame()
 		tt.Frame()
@@ -41,9 +44,9 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 
 	t.Run("FlipsBelowWhenNearTopHeader", func(t *testing.T) {
 		state := composer.NewState()
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(130, 40, 0, 40).Children(func() {
-				composer.Composer(c.Key("comp"), state, composer.Options{
+		tt := newTester(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(130, 40, 0, 40)).Children(func() {
+				composer.Composer(state, composer.Options{
 					Completion: composer.CompletionOptions{Items: items},
 				})
 			})
@@ -59,9 +62,9 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 
 	t.Run("ClampsAboveToTopSafeInset", func(t *testing.T) {
 		state := composer.NewState()
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(250, 40, 0, 40).Children(func() {
-				composer.Composer(c.Key("comp-mid"), state, composer.Options{
+		tt := newTester(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(250, 40, 0, 40)).Children(func() {
+				composer.Composer(state, composer.Options{
 					Completion: composer.CompletionOptions{Items: items},
 				})
 			})
@@ -85,9 +88,9 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 			topPad := topSafe + gap + spaceAbove
 			state := composer.NewState()
 			state.Expanded = true
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(topPad, 40, 12, 40).Children(func() {
-					composer.Composer(c.Key("comp-tall"), state, composer.Options{
+			tt := newTester(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(topPad, 40, 12, 40)).Children(func() {
+					composer.Composer(state, composer.Options{
 						ExpandedHeight: float32(winH) - topPad - 60,
 						Completion:     composer.CompletionOptions{Items: items},
 					})
@@ -118,9 +121,9 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 			state := composer.NewState()
 			state.Expanded = true
 			var anchorY, anchorH float32
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(topPad, 40, 0, 40).Children(func() {
-					card := composer.Composer(c.Key("comp-below"), state, composer.Options{
+			tt := newTester(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(topPad, 40, 0, 40)).Children(func() {
+					card := composer.Composer(state, composer.Options{
 						ExpandedHeight: float32(winH) - topPad - edge - gap - spaceBelow - 76,
 						Completion:     composer.CompletionOptions{Items: items},
 					})

@@ -6,11 +6,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -111,7 +114,7 @@ func shouldCollapseLongPaste(text string, opts AttachmentOptions) bool {
 }
 
 func renderPastedSnippetChip(
-	c *ui.Context,
+
 	state *State,
 	snip PastedSnippet,
 	chipOrder []string,
@@ -136,15 +139,16 @@ func renderPastedSnippetChip(
 			chipTip = anchor.Token
 		}
 	}
+	open := ui.NewSignal(isOpen)
 	spec := dockChip{
 		text:     chipText,
 		tooltip:  chipTip,
-		label:    i18n.Text(c, "composerPastedInspect", map[string]any{"lines": lineStr}),
-		cursor:   ui.CursorPointer,
+		label:    i18n.Text("composerPastedInspect", map[string]any{"lines": lineStr}),
+		cursor:   s.CursorPointer,
 		popup:    ui.PopupDialog,
 		expanded: isOpen,
 		glyph: func() {
-			ui.Icon(c, icons.ClipboardList()).Size(13, 13).TextColor(palette.pasteAccent).Shrink(0).AccessHidden(true)
+			ui.Icon(icons.ClipboardList()).Style(s.Width(13), s.Height(13), s.TextColor(palette.pasteAccent), s.NoShrink(true)).AccessHidden(true)
 		},
 	}
 	if armed {
@@ -156,12 +160,13 @@ func renderPastedSnippetChip(
 		spec.bg = palette.chipHoverBg
 	}
 	if !o.Disabled {
-		spec.bodyAction = func(*ui.Handle) {
+		spec.bodyAction = func(*imageviewer.Trigger) {
 			if state.att.expandedSnippetID == sn.ID {
 				state.att.expandedSnippetID = ""
 			} else {
 				state.att.expandedSnippetID = sn.ID
 			}
+			open.Set(state.att.expandedSnippetID == sn.ID)
 		}
 	}
 	remove := func() {
@@ -172,12 +177,12 @@ func renderPastedSnippetChip(
 		}
 	}
 	if !o.Disabled && !o.ReadOnly {
-		spec.removeLabel = i18n.Text(c, "composerPastedRemove", map[string]any{"lines": lineStr})
+		spec.removeLabel = i18n.Text("composerPastedRemove", map[string]any{"lines": lineStr})
 		spec.remove = remove
 	}
-	chip := renderDockChip(c, state, "paste-"+keyPart(sn.ID), tok, palette, spec, o.ReduceMotion)
-	open := state.att.expandedSnippetID == sn.ID
-	available := overlay.WatchAnchor(c, chip, &open, func() {
+	chip := renderDockChip(state, "paste-"+keyPart(sn.ID), tok, palette, spec, o.ReduceMotion)
+
+	available := overlay.WatchAnchor(chip, open, func() {
 		if state.att.expandedSnippetID == sn.ID {
 			state.att.expandedSnippetID = ""
 		}
@@ -185,54 +190,51 @@ func renderPastedSnippetChip(
 	if available == nil {
 		return chip
 	}
-	c.Key(state.key("snippet-popover"))
-	panel := surface.PopoverWith(c, chip, &open, surface.PopoverOptions{
-		Placement: dockPopoverPlacement(c, chip, 328),
+
+	surface.PopoverWith(chip, open, surface.PopoverOptions{
+		Role: ui.RoleDialog, Label: i18n.Text("composerPastedPopoverLabel", nil),
+		OnDismiss: func() {
+			if state.att.expandedSnippetID == sn.ID {
+				state.att.expandedSnippetID = ""
+				state.Refresh()
+			}
+		},
+		Placement: dockPopoverPlacement(chip, 328),
 		Width:     420,
 		MaxWidth:  460,
 		MaxHeight: 328,
 		NoPadding: true,
 	}, func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
-			c.Key("paste-popover-header")
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
-				Padding(9, 12, 9, 12).
-				BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Children(func() {
+			ui.Row().Key("paste-popover-header").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(9, 12, 9, 12), s.BorderColor(tok.Border.Subtle), s.BorderWidth(0, 0, 1, 0)).
 				Children(func() {
-					ui.Icon(c, icons.ClipboardList()).Size(14, 14).TextColor(palette.pasteAccent).Shrink(0).AccessHidden(true)
-					ui.Text(c, i18n.Text(c, "composerPastedTitle", nil)).
-						FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Shrink(0)
-					ui.Spacer(c).MinWidth(4)
-					ui.Text(c, i18n.Text(c, "composerPastedDetails", map[string]any{
+					ui.Icon(icons.ClipboardList()).Style(s.Width(14), s.Height(14), s.TextColor(palette.pasteAccent), s.NoShrink(true)).AccessHidden(true)
+					ui.Text(i18n.Text("composerPastedTitle", nil)).
+						Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.NoShrink(true))
+					ui.Spacer().Style(s.MinWidth(4))
+					ui.Text(i18n.Text("composerPastedDetails", map[string]any{
 						"lines": lineStr,
 						"chars": charStr,
-					})).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+					})).Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.NoShrink(true))
 				})
 
-			c.Key("paste-popover-body")
 			codeBg := tok.Surface.Hover
 			if tok.Mode != theme.AppearanceLight {
 				codeBg = tok.Surface.Canvas
 			}
-			ui.Column(c).FillWidth().MinWidth(0).Padding(10, 12).Children(func() {
-				ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(208).
-					Padding(10, 12).Radius(tok.Radius.Card).
-					Background(neutralFace(tok, codeBg)).
-					Border(1, tok.Border.Subtle).
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 12)).Children(func() {
+				ui.ScrollView().
+					Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Scroll), s.MaxHeight(196), s.Padding(10, 12),
+						s.Radius(tok.Radius.Card), s.Background(neutralFace(tok, codeBg)), s.BorderWidth(1), s.BorderColor(tok.Border.Subtle)).
 					Children(func() {
-						ui.Text(c, sn.Text).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).LineHeight(1.5).
-							TextColor(tok.Text.Primary).Selectable()
+						ui.Text(sn.Text).Style(s.Width(s.Fill), s.MinWidth(0), s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.LineHeight(1.5), s.TextColor(tok.Text.Primary)).Selectable()
 					})
 			})
 
 			if !o.Disabled && !o.ReadOnly {
-				c.Key("paste-popover-footer")
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
-					Padding(8, 12, 8, 12).
-					BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Subtle).
+				ui.Row().Key("paste-popover-footer").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(8, 12, 8, 12), s.BorderColor(tok.Border.Subtle), s.BorderWidth(1, 0, 0, 0)).
 					Children(func() {
-						c.Key("popover-remove")
-						button.Button(c, i18n.Text(c, "composerAttachmentRemoveTip", nil), button.Options{
+						button.Button(i18n.Text("composerAttachmentRemoveTip", nil), button.Options{
 							Icon: icons.Trash2(),
 							Style: button.Style{
 								Variant:      button.Quiet,
@@ -240,17 +242,16 @@ func renderPastedSnippetChip(
 								ReduceMotion: reduced,
 							},
 						}).OnClick(func() {
-							if !available() {
+							if state.canInteract == nil || !state.canInteract() || !available() {
 								return
 							}
-							open = false
+							open.Set(false)
 							remove()
 						})
 
-						ui.Spacer(c).MinWidth(4)
+						ui.Spacer().Style(s.MinWidth(4))
 
-						c.Key("popover-restore")
-						button.Button(c, i18n.Text(c, "composerPastedRestore", nil), button.Options{
+						button.Button(i18n.Text("composerPastedRestore", nil), button.Options{
 							Icon: icons.CornerDownLeft(),
 							Style: button.Style{
 								Variant:      button.Neutral,
@@ -258,26 +259,20 @@ func renderPastedSnippetChip(
 								ReduceMotion: reduced,
 							},
 						}).OnClick(func() {
-							if !available() {
+							if state.canInteract == nil || !state.canInteract() || !available() {
 								return
 							}
-							open = false
+							open.Set(false)
 							if state.RestorePastedSnippet(sn.ID) {
 								if o.Attachments.OnAttachmentsChange != nil {
 									o.Attachments.OnAttachmentsChange()
 								}
-								state.ed.editorHandle.Focus(c)
+								state.ed.editorHandle.Focus()
 							}
 						})
 					})
 			}
 		})
 	})
-	if panel != (ui.Element{}) {
-		panel.Role(ui.RoleDialog).Label(i18n.Text(c, "composerPastedPopoverLabel", nil))
-	}
-	if !open && state.att.expandedSnippetID == sn.ID {
-		state.att.expandedSnippetID = ""
-	}
 	return chip
 }

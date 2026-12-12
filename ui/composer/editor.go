@@ -4,13 +4,14 @@ import (
 	"hash/fnv"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/textarea"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const maxRefArchiveEntries = 32
@@ -40,7 +41,6 @@ func (s *State) invalidateDisplaySync() {
 	s.ed.highlightRangesValid = false
 	s.ed.highlightRanges = nil
 	s.ed.cachedMetaValid = false
-	s.ed.pendingCut = false
 	s.ed.lastDispCaret = -1
 }
 
@@ -197,6 +197,8 @@ func syncCanonicalFromEditor(state *State, files *dropzone.State, o Options) {
 	decoded, caretStart, _ := state.ed.pillProj.DecodeDisplayEdit(rawDisplay, -1, -1)
 	state.Text = decoded
 	if !reconcileTextAndPruneDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, caretStart) {
+		state.ed.interceptAction = true
+		state.ed.keyTextPending = true
 		state.invalidateDisplaySync()
 		return
 	}
@@ -249,6 +251,9 @@ func (s *State) cachedHighlightRanges(palette composerPalette) []ui.TextRange {
 }
 
 func liveCanonicalKeyText(k ui.TextKey, state *State) string {
+	if state != nil && state.ed.keyTextPending {
+		return state.Text
+	}
 	raw := k.Text()
 	if state == nil || !state.ed.pillProj.HasPads {
 		return raw
@@ -265,98 +270,34 @@ func commitCanonicalKeyText(k ui.TextKey, state *State, o Options) {
 		return
 	}
 	syncDisplayProjection(state, o)
+	state.ed.keyTextPending = true
 	k.SetText(state.ed.editorText)
 }
 
-func handlePillClipboardKey(
-	k ui.TextKey,
-	svc ui.Services,
-	state *State,
-	o Options,
-	dispSelStart, dispSelEnd int,
-	batchSelectAll bool,
-) bool {
-	if state == nil || !state.ed.pillProj.HasPads || k.Mods != ui.Cmd {
+// copyPillSelection writes canonical text so display padding never reaches
+// the clipboard. A cut goes through the editor's undoable replacement path.
+func (b *composerBinding) copyPillSelection(k ui.TextKey, write func(string), editor *ui.TextAreaElement, lo, hi int) bool {
+	proj := b.state.ed.pillProj
+	if !proj.HasPads || k.Mods != ui.Cmd || (k.Key != ui.KeyC && k.Key != ui.KeyX) || lo >= hi || k.Text() != proj.Display {
 		return false
 	}
-	if k.Key != ui.KeyC && k.Key != ui.KeyX {
-		return false
+	write(proj.SliceCanonical(lo, hi))
+	if k.Key == ui.KeyX && !b.options.Peek().ReadOnly {
+		b.state.dismissDraftPreview()
+		b.cut(editor, lo, hi)
 	}
-	liveDisp := k.Text()
-	var lo, hi int
-	var clean string
-	switch {
-	case batchSelectAll:
-		lo = 0
-		hi = utf8.RuneCountInString(liveDisp)
-		if hi == 0 {
-			return false
-		}
-		clean = liveCanonicalKeyText(k, state)
-	case dispSelStart < dispSelEnd && liveDisp == state.ed.pillProj.Display:
-		lo, hi = dispSelStart, dispSelEnd
-		clean = state.ed.pillProj.SliceCanonical(lo, hi)
-	default:
-		return false
-	}
-	svc.WriteClipboard(clean)
-	if k.Key == ui.KeyC {
-		return true
-	}
-	if o.Disabled || o.ReadOnly || lo >= hi {
-		return true
-	}
-	state.ed.pendingCut = true
-	state.ed.pendingCutStart = lo
-	state.ed.pendingCutEnd = hi
-	state.dismissDraftPreview()
-	svc.Invalidate()
 	return true
 }
 
-func performUndoableCut(
-	state *State,
-	editor ui.Element,
-	files *dropzone.State,
-	o Options,
-	svc ui.Services,
-	lo, hi int,
-) {
-	if state == nil || o.Disabled || o.ReadOnly || lo >= hi {
-		return
+// readEditor reconciles host replacements, native edits and inline projections
+// before publishing one coherent snapshot to the toolbar and completion list.
+func (b *composerBinding) readEditor(f *composerFrame) {
+	state, files, o := b.state, f.files, f.o
+	editor := b.editor
+	if editor != nil && editor.Valid() {
+		state.ed.wasComposing = editor.Composing()
 	}
-	state.archiveRefsSnapshot(state.Text, state.ed.pillProj.Display, state.ed.refs)
-	editor.ReplaceText(lo, hi, "")
-	rawAfterCut := state.ed.editorText
-	syncCanonicalFromEditor(state, files, o)
-	proj := syncDisplayProjection(state, o)
-	if proj.Display != rawAfterCut {
-		// Next build coalesces the synthetic-pad cleanup into the ReplaceText undo step.
-		svc.Invalidate()
-	}
-}
-
-func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o Options, files *dropzone.State, tok theme.Tokens, palette composerPalette, status Status, fillHeight, shrinking bool, submitText func(string, *SendMode) bool) (int, completionSession) {
-	svc := c.Services()
-	minLines := o.MinLines
-	if minLines <= 0 {
-		minLines = composerDefaultMinLines
-	}
-	maxLines := o.MaxLines
-	if maxLines <= 0 {
-		maxLines = composerDefaultMaxLines
-	}
-	maxLines = max(minLines, maxLines)
-
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "composerLabel", nil)
-	}
-	placeholder := o.Placeholder
-	if placeholder == "" {
-		placeholder = i18n.Text(c, "composerPlaceholder", nil)
-	}
-	syncInlineAttachmentAnchors(c, state, files, o, state.ed.lastSelStart, state.ed.lastSelEnd)
+	syncInlineAttachmentAnchors(state, files, o, state.ed.lastSelStart, state.ed.lastSelEnd)
 	if !state.ed.shortRefsSeen {
 		state.ed.shortRefsSeen = true
 		state.ed.lastDisableShortRefs = o.Completion.DisableShortRefs
@@ -376,214 +317,331 @@ func renderComposerEditor(c *ui.Context, editorWrap ui.Element, state *State, o 
 		syncDisplayProjection(state, o)
 	}
 
-	builtSlot, builtEpoch := state.tray.draftBox.active, state.tray.draftBox.editorEpoch
-	c.Key(state.editorSlotKey())
-	editor := textarea.TextArea(c, &state.ed.editorText, textarea.Options{
-		Label:       label,
-		Placeholder: placeholder,
-		MinLines:    minLines,
-		MaxLines:    maxLines,
-		Disabled:    o.Disabled,
-		ReadOnly:    o.ReadOnly || o.Disabled,
-		Borderless:  true,
-		FillHeight:  fillHeight,
-	}).Bind(&state.ed.editorHandle).TrackLines(&state.ed.editorLines).TrackScroll(&state.ed.editorScroll).
-		TextColor(tok.Text.Primary).PlaceholderColor(tok.Text.Muted).SelectionColor(tok.Selection.TextSurface)
-	pendingFolder := ui.Local(editor, "pending-folder-edit", func() folderEdit { return folderEdit{} })
-	if pendingFolder.before != "" {
-		edit := *pendingFolder
-		*pendingFolder = folderEdit{}
-		edit.applyTab(editor, state, o)
-	}
-	var trailClearance float32
 	if !o.DisableExpand {
-		trailClearance = composerExpandBadgeSize + draftIndicatorGap
+		f.clearance = composerExpandBadgeSize + draftIndicatorGap
 	}
-	if indW := draftSlotIndicatorReserveWidth(c, state, o); indW > 0 {
-		trailClearance += indW + draftIndicatorGap
+	if w := draftSlotIndicatorReserveWidth(state, o); w > 0 {
+		f.clearance += w + draftIndicatorGap
 	}
-	if trailClearance > 0 {
-		editor.PaddingEnd(trailClearance)
+	if editor == nil || !editor.Valid() || b.display == nil || f.slot != b.frame.Peek().slot {
+		return
 	}
-
+	if state.ed.hasPendingSel && editor.Composing() {
+		end, _ := editor.TextSelection()
+		editor.ReplaceText(end, end, "")
+	}
+	textChanged := b.display.Peek() != state.ed.editorText || b.nativeText != state.ed.editorText
+	b.nativeText = state.ed.editorText
+	b.display.Set(b.nativeText)
 	if state.ed.pendingFocusEditor {
 		state.ed.pendingFocusEditor = false
 		if !o.Disabled {
-			state.ed.editorHandle.Focus(c)
+			editor.Focus()
 		}
 	}
-
-	if state.ed.pendingCut {
-		lo, hi := state.ed.pendingCutStart, state.ed.pendingCutEnd
-		state.ed.pendingCut = false
-		performUndoableCut(state, editor, files, o, svc, lo, hi)
-	}
-
-	marked := editor.Composing()
-	state.ed.wasComposing = marked
-	dispAnchor, dispCaret := editor.TextAnchorCaret()
-	dispSelStart, dispSelEnd := editor.TextSelection()
+	start, end := editor.TextSelection()
+	proj := state.ed.pillProj
 	if state.ed.hasPendingSel {
-		total := utf8.RuneCountInString(state.Text)
-		start := min(max(0, state.ed.pendingSelStart), total)
-		end := min(max(0, state.ed.pendingSelEnd), total)
-		dStart, dEnd := state.ed.pillProj.CanonSelectionToDisplay(start, end, state.ed.refs)
-		editor.SetTextSelection(dStart, dEnd)
-		dispAnchor, dispCaret = dStart, dEnd
-		dispSelStart, dispSelEnd = min(dStart, dEnd), max(dStart, dEnd)
+		count := utf8.RuneCountInString(state.Text)
+		start, end = proj.CanonSelectionToDisplay(min(max(0, state.ed.pendingSelStart), count), min(max(0, state.ed.pendingSelEnd), count), state.ed.refs)
+		lo, hi := start, end
+		selectText := func() { editor.SetTextSelection(lo, hi) }
+		selectText()
+		if a, z := editor.TextSelection(); textChanged && (a != min(lo, hi) || z != max(lo, hi)) {
+			b.syncSelection = selectText
+			ui.Current().Post(func() {
+				if editor.Valid() && b.editor == editor && b.current() && b.syncSelection != nil {
+					apply := b.syncSelection
+					b.syncSelection = nil
+					apply()
+				}
+			})
+		}
 		state.ed.hasPendingSel = false
-	} else if !marked && !editor.Pressed() && state.ed.pillProj.HasPads && state.ed.pillProj.IsSyntheticStop(dispCaret) {
-		dir := 0
-		if state.ed.lastDispCaret >= 0 {
-			switch dispCaret - state.ed.lastDispCaret {
-			case -1:
-				dir = -1
-			case 1:
-				dir = 1
-			}
+	} else if !editor.Composing() && proj.HasPads {
+		if state.ed.reverseSelection && start != end {
+			start, end = end, start
 		}
-		snapped := state.ed.pillProj.StepOverSyntheticStop(dispCaret, dir)
-		if dispAnchor == dispCaret {
-			editor.SetTextSelection(snapped, snapped)
-			dispAnchor, dispCaret = snapped, snapped
-		} else {
-			editor.SetTextSelection(dispAnchor, snapped)
-			dispCaret = snapped
+		if proj.IsSyntheticStop(end) {
+			dir := end - state.ed.lastDispCaret
+			if dir > 1 || dir < -1 || state.ed.lastDispCaret < 0 {
+				dir = 0
+			}
+			same := start == end
+			end = proj.StepOverSyntheticStop(end, dir)
+			if same {
+				start = end
+			}
+			editor.SetTextSelection(start, end)
 		}
-		dispSelStart, dispSelEnd = min(dispAnchor, dispCaret), max(dispAnchor, dispCaret)
-	} else if shrinking && editor.Focused() {
-		// Ask MyGo to reveal the caret in the shrinking viewport.
-		// Preserve the selection direction as well as its endpoints.
-		editor.SetTextSelection(editor.TextAnchorCaret())
 	}
-	state.ed.lastDispCaret = dispCaret
-
-	selStart, selEnd := state.ed.pillProj.DisplaySelectionToCanon(dispSelStart, dispSelEnd)
-	state.ed.lastSelStart, state.ed.lastSelEnd = selStart, selEnd
-
-	if ranges := state.cachedHighlightRanges(palette); len(ranges) > 0 {
-		editor.TextRanges(ranges...)
+	state.ed.reverseSelection = start > end
+	state.ed.lastDispCaret = end
+	start, end = proj.DisplaySelectionToCanon(min(start, end), max(start, end))
+	state.ed.lastSelStart, state.ed.lastSelEnd = start, end
+	active := ui.Current().WindowActive().Peek()
+	f.focused = editor.Focused() && active
+	chooser := state.comp.chooserKind != "" && active && (f.focused || state.comp.chooserFilterInput.Focused() || !state.comp.chooserAutoFocused)
+	if f.focused && !editor.Composing() && !o.Disabled && !o.ReadOnly {
+		f.armed = selectedTrackedRefIndex(state.ed.refs, start, end)
 	}
+	f.session = resolveCompletionSession(state, o, start, end, editor.Composing(), f.focused || chooser)
+}
 
-	if state.ed.pillProj.HasPads && !o.Disabled {
-		editor.ContextMenu(func(m *ui.Menu) {
-			hasSel := dispSelStart < dispSelEnd
-			if !o.ReadOnly {
-				if m.Item(i18n.Text(c, "composerMenuCut", nil)).Disabled(!hasSel).Chosen() {
-					svc.WriteClipboard(state.ed.pillProj.SliceCanonical(dispSelStart, dispSelEnd))
-					performUndoableCut(state, editor, files, o, svc, dispSelStart, dispSelEnd)
-				}
+func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() bool) {
+	state := b.state
+	view := b.frame.Get
+	svc := ui.Current()
+	display := ui.NewSignal(state.ed.editorText)
+	editor := textarea.TextArea(display, textarea.Options{
+		LabelFunc: func() string {
+			if v := view().o.Label; v != "" {
+				return v
 			}
-			if m.Item(i18n.Text(c, "composerMenuCopy", nil)).Disabled(!hasSel).Chosen() {
-				svc.WriteClipboard(state.ed.pillProj.SliceCanonical(dispSelStart, dispSelEnd))
+			return i18n.TextFor(i18n.ResolveLocaleIn(svc), "composerLabel", nil)
+		},
+		PlaceholderFunc: func() string {
+			if v := view().o.Placeholder; v != "" {
+				return v
 			}
-			if !o.ReadOnly {
-				if m.Item(i18n.Text(c, "composerMenuPaste", nil)).Chosen() {
-					clip := svc.ReadClipboard()
-					if !o.Attachments.Enabled || !handleEditorPaste(clip, svc, state, files, o, selStart, selEnd) {
-						if clip != "" {
-							editor.ReplaceText(dispSelStart, dispSelEnd, clip)
-							syncCanonicalFromEditor(state, files, o)
-							svc.Invalidate()
-						}
-					}
-				}
+			return i18n.TextFor(i18n.ResolveLocaleIn(svc), "composerPlaceholder", nil)
+		},
+		MinLinesFunc: func() int {
+			if v := view().o.MinLines; v > 0 {
+				return v
 			}
-			m.Separator()
-			if m.Item(i18n.Text(c, "composerMenuSelectAll", nil)).Disabled(state.ed.editorText == "").Chosen() {
-				editor.SetTextSelection(0, utf8.RuneCountInString(state.ed.editorText))
+			return composerDefaultMinLines
+		},
+		MaxLinesFunc: func() int {
+			if v := view().o.MaxLines; v > 0 {
+				return v
 			}
-		})
+			return composerDefaultMaxLines
+		},
+		ReadOnlyFunc: func() bool { return view().o.ReadOnly || view().o.Disabled },
+		Borderless:   true, FillHeightFunc: fill,
+	})
+	b.editor = editor
+	b.display = display
+	b.nativeText = display.Peek()
+	if state.ed.pendingFocusEditor && !b.options.Peek().Disabled {
+		editor.AutoFocus()
 	}
-
-	// Observe on the wrapper so OnEditor keeps the field's input hook.
-	now := c.Now()
-	var repeatedEscape bool
-	pendingEdit := ui.Local(editor, "path-editor-folder-edit", func() folderEdit { return folderEdit{} })
-	var session completionSession
-	editSource := overlay.TrackEditSourceOn(editor, editorWrap, func(ev ui.InputEvent, _ bool, directChar bool) {
+	ui.Watch(display.Get, func(value, _ string) {
+		if editor.Valid() && b.editor == editor && value != b.nativeText && b.current() {
+			state.Refresh()
+		}
+		if apply := b.syncSelection; apply != nil && editor.Valid() && b.editor == editor && value == b.nativeText {
+			b.syncSelection = nil
+			apply()
+		}
+	})
+	state.ed.editorHandle = editor.Element
+	editor.Key(slot).Style(s.Dynamic(func() s.Attr {
+		f := view()
+		return s.Of(s.PaddingEnd(f.clearance), s.TextColor(f.tok.Text.Primary), s.PlaceholderColor(f.tok.Text.Muted), s.SelectionColor(f.tok.Selection.TextSurface))
+	}))
+	lines := editor.TrackLines()
+	editor.TextRanges(func() []ui.TextRange { return state.cachedHighlightRanges(view().palette) })
+	live := func() bool { return editor.Valid() && b.enabled() && slot == state.editorSlotKey() }
+	ui.OnCleanup(func() {
+		editor.OnTextKey(nil)
+		if b.editor == editor {
+			b.editor = nil
+			b.display = nil
+			b.syncSelection = nil
+		}
+	})
+	var pending folderEdit
+	var repeated bool
+	hub := overlay.NewInputHub()
+	wrap.ObserveInput(hub.Dispatch)
+	// Native commands cancel our preedit even when compose and command
+	// arrive before a frame can publish the intermediate marked range.
+	source := overlay.TrackEditSourceOn(editor.Element, hub, func(ev ui.InputEvent, _ bool, direct bool) {
 		switch ev.Kind {
 		case ui.InputText:
-			if directChar {
-				*pendingEdit = session.folderEditForTyping(state, o)
-			} else {
-				*pendingEdit = folderEdit{}
+			pending = folderEdit{}
+			if direct {
+				pending = b.frame.Peek().session.folderEditForTyping(state, *b.options.Peek())
 			}
-		case ui.InputCommand, ui.InputCompose:
-			*pendingEdit = folderEdit{}
+		case ui.InputCompose, ui.InputCommand:
+			if ev.Kind == ui.InputCommand {
+				at, _ := editor.TextSelection()
+				editor.ReplaceText(at, at, "")
+			}
+			pending = folderEdit{}
 		case ui.InputKeyDown:
-			// The field may have been idle since the last build.
-			now = ev.Time
-			repeatedEscape = ev.Key == ui.KeyEscape && ev.Repeat
-			if state.ed.inlinePills.suppressHover() {
-				svc.Invalidate()
-			}
-		case ui.InputScroll:
-			if state.ed.inlinePills.clearHover() {
-				svc.Invalidate()
-			}
+			repeated = ev.Repeat
+			state.ed.inlinePills.suppressHover()
+		case ui.InputPointerUp:
+			state.Refresh()
+		}
+		if ev.Kind == ui.InputCompose || ev.Kind == ui.InputCommand {
+			state.Refresh()
 		}
 	})
-	preedit := editSource.Preedit()
-	editorFocused := editor.Focused() && c.WindowActive()
-	chooserFocused := state.comp.chooserKind != "" && c.WindowActive() && (editorFocused || state.comp.chooserFilterInput.Focused(c) || !state.comp.chooserAutoFocused)
-	armedRefIdx := -1
-	if editorFocused && !marked && !o.Disabled && !o.ReadOnly {
-		armedRefIdx = selectedTrackedRefIndex(state.ed.refs, selStart, selEnd)
-	}
-	session = resolveCompletionSession(state, o, selStart, selEnd, marked, editorFocused || chooserFocused)
-
-	attachInlinePills(c, editor, editorWrap, state, state.ed.pillProj, trailClearance, marked, dispCaret, armedRefIdx, o, tok, palette, session.open)
-
+	editor.OnFocus(func(bool) {
+		if b.current() && editor == b.editor {
+			state.Refresh()
+		}
+	})
 	editor.OnChange(func() {
+		if !live() || b.options.Peek().ReadOnly {
+			return
+		}
+		o := *b.options.Peek()
 		state.clearDraftPreviewImmediate()
-		edit := *pendingEdit
-		*pendingEdit = folderEdit{}
-		allowDrill := editSource.ConsumeDirectChar() && edit.before != ""
-		if allowDrill && !editor.IsDisabled() {
+		state.ed.editorText = display.Peek()
+		b.nativeText = display.Peek()
+		edit := pending
+		pending = folderEdit{}
+		if source.ConsumeDirectChar() && edit.before != "" {
 			edit.drillOnChange(editor, state, o)
 		}
+		syncCanonicalFromEditor(state, resolveAttachmentFiles(state, o.Attachments), o)
+		state.Refresh()
 	})
-	batchSelectAll := false
-	onUnmarkedTextKey(editor, preedit, func(k ui.TextKey) bool {
-		if builtSlot != state.tray.draftBox.active || builtEpoch != state.tray.draftBox.editorEpoch {
-			// Only the incoming draft can be submitted or cycled between builds.
-			// The retiring field still holds its own native undo history.
+	pasteFiles := func(o Options, start, end int) bool {
+		if !o.Attachments.Enabled || o.Disabled || o.ReadOnly {
+			return false
+		}
+		files := resolveAttachmentFiles(state, o.Attachments)
+		if files == nil || !files.HasClipboardAttachment(svc, false) || !files.PasteClipboard(svc, false) {
+			return false
+		}
+		if o.Attachments.InlineAnchors {
+			queuePendingFileAnchor(state, start, end)
+		}
+		return true
+	}
+	editor.OnTextKey(func(k ui.TextKey) bool {
+		if !b.enabled() {
+			return true
+		}
+		if source.Preedit().Composing(k) || editor.Composing() {
+			return k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift)
+		}
+		defer state.Refresh()
+		o := *b.options.Peek()
+		if state.ed.interceptAction {
+			state.ed.interceptAction = false
 			commitCanonicalKeyText(k, state, o)
-			if !handleSubmitKey(k, state, o, submitText) {
+			return true
+		}
+		if k.Mods == ui.Shift {
+			lo, hi := editor.TextSelection()
+			if lo == hi {
+				state.ed.reverseSelection = k.Key == ui.KeyLeft || k.Key == ui.KeyHome
+			}
+		}
+		now := svc.Now()
+		if slot != state.editorSlotKey() {
+			commitCanonicalKeyText(k, state, o)
+			if !handleSubmitKey(k, state, o, b.submit) {
 				handleDraftBoxKey(k, now, state, o)
 			}
 			return true
 		}
-		if k.Mods == ui.Cmd && k.Key == ui.KeyA {
-			batchSelectAll = true
-			return false
+		files := resolveAttachmentFiles(state, o.Attachments)
+		lo, hi := editor.TextSelection()
+		start, end := state.ed.pillProj.DisplaySelectionToCanon(lo, hi)
+		if b.copyPillSelection(k, svc.WriteClipboard, editor, lo, hi) {
+			return true
 		}
-		if handlePillClipboardKey(k, svc, state, o, dispSelStart, dispSelEnd, batchSelectAll) {
-			if k.Key == ui.KeyX {
-				batchSelectAll = false
+		if isPasteKey(k) && pasteFiles(o, start, end) {
+			return true
+		}
+		var tab folderEdit
+		if handleCompletionKey(k, state, o, b.frame.Peek().session, &tab) {
+			if tab.owner != nil {
+				svc.Post(func() {
+					if live() {
+						tab.applyTab(editor, state, *b.options.Peek())
+						state.Refresh()
+					}
+				})
 			}
 			return true
 		}
-		batchSelectAll = false
-		if handleAttachmentPasteKey(k, svc, state, files, o, selStart, selEnd) {
+		if handleAtomicRefDeleteKey(k, state, files, o, start, end) {
 			return true
 		}
-		if handleCompletionKey(k, state, o, session, pendingFolder) {
-			return true
-		}
-		if handleAtomicRefDeleteKey(k, state, files, o, selStart, selEnd) {
-			return true
-		}
-		return handleTextKey(k, repeatedEscape, now, state, o, status, selStart, selEnd, submitText)
+		return handleTextKey(k, repeated, now, state, o, o.Status, start, end, b.submit)
 	})
-	if o.Attachments.Enabled {
-		editor.OnPaste(func(pasted string) bool {
-			return handleEditorPaste(pasted, svc, state, files, o, selStart, selEnd)
+	editor.OnPaste(func(text string) bool {
+		if !live() {
+			return true
+		}
+		o := *b.options.Peek()
+		lo, hi := editor.TextSelection()
+		start, end := state.ed.pillProj.DisplaySelectionToCanon(lo, hi)
+		defer state.Refresh()
+		return handleEditorPaste(text, state, o, start, end, pasteFiles)
+	})
+	editor.ContextMenu(func(m *ui.Menu) {
+		if !live() {
+			return
+		}
+		o := *b.options.Peek()
+		files := resolveAttachmentFiles(state, o.Attachments)
+		dispSelStart, dispSelEnd := editor.TextSelection()
+		selStart, selEnd := state.ed.pillProj.DisplaySelectionToCanon(dispSelStart, dispSelEnd)
+		hasSel := dispSelStart < dispSelEnd
+		if !o.ReadOnly {
+			m.Item(i18n.Text("composerMenuCut", nil)).Disabled(!hasSel).OnClick(func() {
+				if !live() {
+					return
+				}
+				svc.WriteClipboard(state.ed.pillProj.SliceCanonical(dispSelStart, dispSelEnd))
+				b.cut(editor, dispSelStart, dispSelEnd)
+			})
+		}
+		m.Item(i18n.Text("composerMenuCopy", nil)).Disabled(!hasSel).OnClick(func() {
+			if !live() {
+				return
+			}
+			svc.WriteClipboard(state.ed.pillProj.SliceCanonical(dispSelStart, dispSelEnd))
 		})
+		if !o.ReadOnly {
+			m.Item(i18n.Text("composerMenuPaste", nil)).OnClick(func() {
+				if !live() {
+					return
+				}
+				clip := svc.Clipboard().Text()
+				if !o.Attachments.Enabled || !handleEditorPaste(clip, state, o, selStart, selEnd, pasteFiles) {
+					if clip != "" {
+						editor.ReplaceText(dispSelStart, dispSelEnd, clip)
+						syncCanonicalFromEditor(state, files, o)
+						state.Refresh()
+					}
+				}
+			})
+		}
+		m.Separator()
+		m.Item(i18n.Text("composerMenuSelectAll", nil)).Disabled(state.ed.editorText == "").OnClick(func() {
+			if !live() {
+				return
+			}
+			editor.SetTextSelection(0, utf8.RuneCountInString(state.ed.editorText))
+		})
+	})
+
+	b.pills(wrap, editor, lines)
+	if fn := b.options.Peek().OnEditor; fn != nil {
+		fn(editor)
 	}
-	if o.OnEditor != nil {
-		o.OnEditor(editor)
-	}
-	return armedRefIdx, session
+	svc.Post(func() {
+		if editor.Valid() && b.current() {
+			state.Refresh()
+		}
+	})
+}
+
+func (b *composerBinding) cut(editor *ui.TextAreaElement, lo, hi int) {
+	st := b.state
+	st.archiveRefsSnapshot(st.Text, st.ed.pillProj.Display, st.ed.refs)
+	editor.ReplaceText(lo, hi, "")
+	st.ed.editorText = b.display.Peek()
+	st.Refresh()
 }

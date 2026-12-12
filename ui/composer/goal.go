@@ -5,9 +5,10 @@ import (
 	"math"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -37,8 +38,9 @@ const (
 // GoalState retains presentation state for one mounted GoalPopover instance.
 // Retain one GoalState per window/session.
 type GoalState struct {
+	open    *ui.Signal[bool]
 	Open    bool
-	trigger ui.Handle
+	trigger ui.Element
 }
 
 // Close dismisses the goal control popover.
@@ -47,12 +49,18 @@ func (s *GoalState) Close() {
 		return
 	}
 	s.Open = false
+	if s.open != nil {
+		s.open.Set(false)
+	}
 }
 
 // GoalOptions configures GoalPopover. All status, metrics, and execution
 // transitions stay host-owned; GoalPopover only presents the active goal and
 // emits pause, resume, cancel, or clear intents. BudgetRatio is a fraction in [0, 1].
 type GoalOptions struct {
+	// OptionsFunc supplies the current host settings. StateFunc selects the active owner.
+	OptionsFunc      func() GoalOptions
+	StateFunc        func() *GoalState
 	Status           GoalStatus
 	ShowWhenInactive bool
 	Title            string
@@ -71,177 +79,243 @@ type GoalOptions struct {
 // GoalPopover renders a calm, non-spinning status pill and upward control
 // popover for an active, paused, completed, or stopped /goal run. When state is
 // nil or o.Status is GoalInactive with ShowWhenInactive false, GoalPopover
-// collapses Open and emits no element.
-func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
-	if state == nil || (o.Status == GoalInactive && !o.ShowWhenInactive) {
-		if state != nil {
-			state.Open = false
+// collapses Open and hides the trigger.
+func GoalPopover(state *GoalState, o GoalOptions) ui.Element {
+	host := ui.Column().Style(style.MinWidth(0))
+	gate := observeAvailability(host)
+	owner := func() *GoalState {
+		if o.StateFunc != nil {
+			return o.StateFunc()
 		}
-		// Consume the caller's pending key so it never leaks to the next sibling.
-		ui.Box(c).Hidden(true)
-		return ui.Element{}
+		return state
 	}
-
-	tok := theme.TokensOf(c)
-	goalLabel := i18n.Text(c, "composerGoalLabel", nil)
-	statusText := goalStatusLabel(c, o.Status)
-	tone := goalStatusTone(tok, o.Status)
-	accentCol := tone.Text
-	title := strings.TrimSpace(o.Title)
-	desc := statusText
-	if title != "" {
-		if desc != "" {
-			desc = desc + " · " + title
+	host.Children(func() {
+		mount := func(st *GoalState) {
+			if st == nil {
+				return
+			}
+			st.open = popupFlag(&st.Open)
+			open := st.open
+			ui.OnCleanup(func() {
+				if st.open == open {
+					st.open = nil
+					st.Close()
+					st.trigger = ui.Element{}
+				}
+			})
+			cfg := ui.NewMemo(func() *GoalOptions {
+				v := o
+				if o.OptionsFunc != nil {
+					v = o.OptionsFunc()
+				}
+				return &v
+			})
+			ui.Watch(func() bool {
+				return gate.unavailable() || cfg.Get().Status == GoalInactive
+			}, func(off, _ bool) {
+				if off {
+					st.Close()
+				}
+			})
+			c := ui.Current()
+			type layout struct {
+				status                                      GoalStatus
+				show, reduced, pause, resume, cancel, clear bool
+				width                                       float32
+				locale                                      string
+			}
+			ui.DynamicOn(func() layout {
+				v := cfg.Get()
+				return layout{v.Status, v.ShowWhenInactive, v.ReduceMotion, v.OnPause != nil, v.OnResume != nil, v.OnCancel != nil, v.OnClear != nil, c.Size().Get().Width, c.Locale()}
+			}, func(key layout) {
+				if key.status == GoalInactive && !key.show {
+					return
+				}
+				renderGoal(st, cfg, key.width, func() bool {
+					return st.open == open && owner() == st && cfg.Peek().Status == key.status && !gate.blocked()
+				})
+			})
+		}
+		if o.StateFunc == nil {
+			mount(state)
 		} else {
-			desc = title
+			ui.DynamicOn(owner, mount)
 		}
+	})
+	return host
+}
+
+// Refresh publishes a direct change to Open.
+func (s *GoalState) Refresh() {
+	if s != nil && s.open != nil {
+		s.open.Set(s.Open)
+	}
+}
+
+func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled func() bool) {
+	c := ui.Current()
+	o := cfg.Peek()
+	goalLabel := i18n.Text("composerGoalLabel", nil)
+	statusText := goalStatusLabel(o.Status)
+	tokens := theme.TokensOf()
+	tone := func() theme.Tone { return goalStatusTone(*tokens.Get(), o.Status) }
+	accentCol := func() style.Color { return tone().Text }
+	title := func() string { return strings.TrimSpace(cfg.Get().Title) }
+	desc := func() string {
+		v := title()
+		if v == "" {
+			return statusText
+		}
+		if statusText == "" {
+			return v
+		}
+		return statusText + " · " + v
+	}
+	tooltip := func() string {
+		if text := desc(); text != "" {
+			return goalLabel + " · " + text
+		}
+		return goalLabel
 	}
 
-	tooltip := goalLabel
-	if desc != "" {
-		tooltip = goalLabel + " · " + desc
-	}
-
-	trigger := button.IconButton(c, goalLabel, icons.Goal(), button.Style{
+	trigger := button.IconButton(goalLabel, icons.Goal(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Compact,
 		ReduceMotion: o.ReduceMotion,
-	}).Bind(&state.trigger).Size(24, 24).MinHeight(24).Padding(0).
-		Label(goalLabel).Description(desc).Tooltip(tooltip).Disabled(c.WindowHidden())
+	}).Ref(&state.trigger).Style(style.Size(24, 24)).Style(style.MinHeight(24)).Style(style.Padding(0)).
+		Label(goalLabel).Description(desc).Tooltip(tooltip).Disabled(c.WindowHidden().Get)
 
 	if o.Status != GoalInactive {
-		trigger.HasPopup(ui.PopupDialog).Expanded(state.Open)
+		trigger.HasPopup(ui.PopupDialog).Expanded(state.open)
 	}
 
-	if o.Status == GoalActive {
-		tok.ApplyToneInteractive(trigger, tone, false, trigger.Hovered() || state.Open, trigger.Pressed())
-	} else if o.Status == GoalPaused {
-		// Calm neutral gray for paused goals (avoid dark/muddy amber).
-		trigger.Border(1, tok.Border.Control).Background(tok.Surface.Subtle)
-		if trigger.Hovered() || state.Open {
-			trigger.Border(1, tok.Border.Strong).Background(tok.Surface.Hover)
+	trigger.Style(style.Dynamic(func() style.Attr {
+		tok := tokens.Get()
+		var face style.Attr
+		ink := tok.Text.Muted
+		switch o.Status {
+		case GoalActive:
+			face = tok.ToneInteractiveStyle(tone(), false)
+			ink = accentCol()
+		case GoalCompleted:
+			ink = accentCol()
+		case GoalPaused:
+			bg, edge := tok.Surface.Subtle, tok.Border.Control
+			if state.open.Get() {
+				bg, edge = tok.Surface.Hover, tok.Border.Strong
+			}
+			face = style.Of(style.BorderWidth(1), style.BorderColor(edge), style.Background(bg),
+				style.Hover(style.Background(tok.RestingSurface(tok.Surface.Hover)), style.BorderColor(tok.Border.Strong)))
 		}
-	}
+		return style.Of(face, oledControlStyle(tok, o.Status != GoalInactive, state.open.Get()), style.TextColor(ink))
+	}))
+	bindOLEDFocus(tokens, trigger)
 
-	oledControl(tok, trigger, o.Status != GoalInactive, state.Open)
-	if o.Status == GoalActive || o.Status == GoalCompleted {
-		trigger.TextColor(accentCol)
-	} else {
-		trigger.TextColor(tok.Text.Muted)
-	}
-
-	mount.Bind(c, trigger, "goal-popover-mount", state, (*GoalState).Close)
 	if o.Status == GoalInactive {
-		state.Close()
-		return trigger
+		return
 	}
 
 	trigger.OnClick(func() {
-		if !trigger.IsDisabled() && trigger.InView() && !c.WindowHidden() {
-			state.Open = !state.Open
+		if enabled() {
+			state.open.Set(!state.open.Peek())
 		}
 	})
-	guard := overlay.WatchAnchor(c, trigger, &state.Open, state.Close)
-	if guard == nil {
+	available := overlay.WatchAnchor(trigger, state.open, state.Close)
+	guard := func() bool { return enabled() && available() }
+	if available == nil {
 		trigger.Expanded(false)
-		return trigger
+		return
 	}
 
-	w, _ := c.Size()
 	panelWidth := min(float32(344), max(float32(220), w-24))
 
-	c.Key("goal-popover")
-	panel := surface.PopoverWith(c, trigger, &state.Open, surface.PopoverOptions{
+	surface.PopoverWith(trigger, state.open, surface.PopoverOptions{Label: goalLabel, Role: ui.RoleDialog,
 		Placement: surface.PlacementAboveEnd,
 		Width:     panelWidth,
 		MaxHeight: 380,
 		NoPadding: true,
 	}, func() {
-		root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).
+		root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).
 			Focusable().TabStop(false).FocusRing(false).AutoFocus()
 		root.OnShortcut(0, ui.KeyEscape, func() {
 			if guard() {
-				state.Open = false
-				state.trigger.Focus(c)
-				c.Invalidate()
+				state.Close()
+				state.trigger.Focus()
 			}
 		})
 		root.Children(func() {
 			// Header: icon + Goal + status pill + close
-			ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
-				BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).Children(func() {
-				ui.Icon(c, icons.Goal()).Size(14, 14).TextColor(accentCol).Shrink(0).AccessHidden(true)
-				ui.Text(c, goalLabel).FontSize(tok.Typography.Body).FontWeight(600).SingleLine().Shrink(0)
-				tagOpts := tag.Options{
-					Tone: tag.TagNeutral,
-					Size: tag.TagMicro,
-					Pill: true,
-				}
-				if tone != tok.Status.Neutral && tone.Mark.A != 0 {
-					tagOpts.Color = tone.Mark
-				}
-				tag.Tag(c, statusText, tagOpts).Height(20).Padding(0, 7).Background(tone.Surface).Border(1, tone.Border)
-				ui.Spacer(c).MinWidth(4)
-				c.Key("goal-close")
-				button.IconButton(c, i18n.Text(c, "composerGoalClose", nil), icons.X(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					ReduceMotion: o.ReduceMotion,
-				}).Size(24, 24).OnClick(func() {
-					if !guard() {
-						return
-					}
-					state.Open = false
-					state.trigger.Focus(c)
+			ui.Row().
+				Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Padding(10, 14),
+					style.Gap(8), style.Align(style.Center), style.BorderColor(func() style.Color { return tokens.Get().Border.Subtle }), style.BorderWidth(0, 0, 1, 0)).
+				Children(func() {
+					ui.Icon(icons.Goal()).Style(style.Width(14), style.Height(14), style.TextColor(accentCol), style.NoShrink(true)).AccessHidden(true)
+					ui.Text(goalLabel).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+					tag.Tag(statusText, tag.Options{
+						Tone: tag.TagNeutral, Size: tag.TagMicro, Pill: true,
+						ColorFunc: func() style.Color { return tagMark(tokens.Get(), tone()) },
+					}).Style(style.Height(20), style.Padding(0, 7), style.BorderWidth(1), style.Dynamic(func() style.Attr {
+						t := tone()
+						return style.Of(style.Background(t.Surface), style.BorderColor(t.Border))
+					}))
+					ui.Spacer().Style(style.MinWidth(4))
+
+					button.IconButton(i18n.Text("composerGoalClose", nil), icons.X(), button.Style{
+						Variant:      button.Quiet,
+						Size:         button.Small,
+						ReduceMotion: o.ReduceMotion,
+					}).Style(style.Size(24, 24)).OnClick(func() {
+						if !guard() {
+							return
+						}
+						state.Close()
+						state.trigger.Focus()
+					})
 				})
-			})
 
 			// Body: goal text + optional summary + optional metrics & budget bar
-			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 14).Gap(10).Children(func() {
-				if title != "" {
-					ui.Text(c, title).FontSize(tok.Typography.Body).FontWeight(500).
-						TextColor(tok.Text.Primary).Selectable()
-				}
-				if summary := strings.TrimSpace(o.Summary); summary != "" {
-					ui.Text(c, summary).FontSize(tok.Typography.Caption).
-						TextColor(tok.Text.Muted).Selectable()
-				}
-
-				hasMetrics := o.Elapsed != "" || o.Rounds != "" || o.Usage != ""
-				if hasMetrics {
-					ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).Children(func() {
-						if o.Elapsed != "" {
-							renderGoalMetric(c, tok, i18n.Text(c, "composerGoalMetricElapsed", nil), o.Elapsed)
-						}
-						if o.Rounds != "" {
-							renderGoalMetric(c, tok, i18n.Text(c, "composerGoalMetricRounds", nil), o.Rounds)
-						}
-						if o.Usage != "" {
-							renderGoalMetric(c, tok, i18n.Text(c, "composerGoalMetricUsage", nil), o.Usage)
-						}
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12, 14), style.Gap(10)).Children(func() {
+				ui.Show(func() bool { return title() != "" }, func() {
+					ui.Text(title).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.FontWeight(500), style.TextColor(func() style.Color { return tokens.Get().Text.Primary })).Selectable()
+				})
+				summary := func() string { return strings.TrimSpace(cfg.Get().Summary) }
+				ui.Show(func() bool { return summary() != "" }, func() {
+					ui.Text(summary).Style(style.Dynamic(func() style.Attr { return captionMuted(tokens.Get()) })).Selectable()
+				})
+				metrics := func() bool { v := cfg.Get(); return v.Elapsed != "" || v.Rounds != "" || v.Usage != "" }
+				ui.Show(metrics, func() {
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12)).Children(func() {
+						renderGoalMetric(tokens, i18n.Text("composerGoalMetricElapsed", nil), func() string { return cfg.Get().Elapsed })
+						renderGoalMetric(tokens, i18n.Text("composerGoalMetricRounds", nil), func() string { return cfg.Get().Rounds })
+						renderGoalMetric(tokens, i18n.Text("composerGoalMetricUsage", nil), func() string { return cfg.Get().Usage })
 					})
-				}
-
-				if o.BudgetRatio > 0 {
-					ratio := math.Max(0, math.Min(1, o.BudgetRatio))
-					barCol := tok.Status.Info.Mark
-					if ratio >= 0.85 {
-						barCol = tok.Status.Danger.Mark
-					} else if ratio >= 0.65 {
-						barCol = tok.Status.Warning.Mark
+				})
+				ui.Show(func() bool { return cfg.Get().BudgetRatio > 0 }, func() {
+					ratio := func() float32 { return float32(math.Max(0, math.Min(1, cfg.Get().BudgetRatio))) }
+					color := func() style.Color {
+						tok := tokens.Get()
+						if ratio() >= .85 {
+							return tok.Status.Danger.Mark
+						}
+						if ratio() >= .65 {
+							return tok.Status.Warning.Mark
+						}
+						return tok.Status.Info.Mark
 					}
-					ui.Column(c).FillWidth().Gap(4).Children(func() {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-							ui.Text(c, i18n.Text(c, "composerGoalBudgetLabel", nil)).
-								FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
-							ui.Text(c, fmt.Sprintf("%.0f%%", ratio*100)).
-								FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+					ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+						ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+							ui.Text(i18n.Text("composerGoalBudgetLabel", nil)).Style(style.Dynamic(func() style.Attr { return captionMuted(tokens.Get()) }), style.SingleLine(true))
+							ui.Text(func() string { return fmt.Sprintf("%.0f%%", ratio()*100) }).
+								Style(style.Dynamic(func() style.Attr { return captionMuted(tokens.Get()) }), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true))
 						})
-						ui.Box(c).FillWidth().Height(4).Radius(tok.Radius.Micro).Background(tok.Border.Subtle).Children(func() {
-							ui.Box(c).WidthPercent(float32(ratio * 100)).Height(4).Radius(tok.Radius.Micro).Background(barCol)
+						ui.Box().Style(style.Width(style.Fill), style.Height(4), style.Dynamic(func() style.Attr {
+							tok := tokens.Get()
+							return style.Of(style.Radius(tok.Radius.Micro), style.Background(tok.Border.Subtle))
+						})).Children(func() {
+							ui.Box().Style(style.Dynamic(func() style.Attr { return style.Width(style.Percent(ratio() * 100)) }), style.Height(4), style.Dynamic(func() style.Attr { return style.Radius(tokens.Get().Radius.Micro) }), style.Background(color))
 						})
 					})
-				}
+				})
 			})
 
 			// Footer actions: Pause/Resume + Cancel or Clear
@@ -249,128 +323,127 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 				(o.Status == GoalPaused && (o.OnResume != nil || o.OnCancel != nil)) ||
 				((o.Status == GoalCompleted || o.Status == GoalStopped) && o.OnClear != nil)
 			if hasActions {
-				ui.Row(c).FillWidth().MinWidth(0).Padding(8, 14, 10, 14).Gap(8).
-					AlignItems(ui.Center).Justify(ui.End).
-					BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Subtle).Children(func() {
-					switch o.Status {
-					case GoalActive:
-						if o.OnPause != nil {
-							c.Key("goal-pause")
-							button.Button(c, i18n.Text(c, "composerGoalPause", nil), button.Options{
-								Icon: icons.Pause(),
-								Style: button.Style{
-									Variant:      button.Neutral,
-									Size:         button.Small,
-									ReduceMotion: o.ReduceMotion,
-								},
-							}).OnClick(func() {
-								if !guard() {
-									return
-								}
-								o.OnPause()
-							})
+				ui.Row().
+					Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 14, 10, 14), style.Gap(8),
+						style.Align(style.Center), style.Justify(style.End), style.BorderColor(func() style.Color { return tokens.Get().Border.Subtle }), style.BorderWidth(1, 0, 0, 0)).
+					Children(func() {
+						switch o.Status {
+						case GoalActive:
+							if o.OnPause != nil {
+								button.Button(i18n.Text("composerGoalPause", nil), button.Options{
+									Icon: icons.Pause(),
+									Style: button.Style{
+										Variant:      button.Neutral,
+										Size:         button.Small,
+										ReduceMotion: o.ReduceMotion,
+									},
+								}).OnClick(func() {
+									if !guard() {
+										return
+									}
+									if fn := cfg.Peek().OnPause; fn != nil {
+										fn()
+									}
+								})
+							}
+							if o.OnCancel != nil {
+								button.Button(i18n.Text("composerGoalCancel", nil), button.Options{
+									Icon: icons.Square(),
+									Style: button.Style{
+										Variant:      button.Danger,
+										Size:         button.Small,
+										ReduceMotion: o.ReduceMotion,
+									},
+								}).OnClick(func() {
+									if !guard() {
+										return
+									}
+									state.Close()
+									if fn := cfg.Peek().OnCancel; fn != nil {
+										fn()
+									}
+								})
+							}
+						case GoalPaused:
+							if o.OnResume != nil {
+								button.Button(i18n.Text("composerGoalResume", nil), button.Options{
+									Icon: icons.Play(),
+									Style: button.Style{
+										Variant:      button.Primary,
+										Size:         button.Small,
+										ReduceMotion: o.ReduceMotion,
+									},
+								}).OnClick(func() {
+									if !guard() {
+										return
+									}
+									if fn := cfg.Peek().OnResume; fn != nil {
+										fn()
+									}
+								})
+							}
+							if o.OnCancel != nil {
+								button.Button(i18n.Text("composerGoalCancel", nil), button.Options{
+									Icon: icons.Square(),
+									Style: button.Style{
+										Variant:      button.Danger,
+										Size:         button.Small,
+										ReduceMotion: o.ReduceMotion,
+									},
+								}).OnClick(func() {
+									if !guard() {
+										return
+									}
+									state.Close()
+									if fn := cfg.Peek().OnCancel; fn != nil {
+										fn()
+									}
+								})
+							}
+						case GoalCompleted, GoalStopped:
+							if o.OnClear != nil {
+								button.Button(i18n.Text("composerGoalClear", nil), button.Options{
+									Style: button.Style{
+										Variant:      button.Quiet,
+										Size:         button.Small,
+										ReduceMotion: o.ReduceMotion,
+									},
+								}).OnClick(func() {
+									if !guard() {
+										return
+									}
+									state.Close()
+									if fn := cfg.Peek().OnClear; fn != nil {
+										fn()
+									}
+								})
+							}
 						}
-						if o.OnCancel != nil {
-							c.Key("goal-cancel")
-							button.Button(c, i18n.Text(c, "composerGoalCancel", nil), button.Options{
-								Icon: icons.Square(),
-								Style: button.Style{
-									Variant:      button.Danger,
-									Size:         button.Small,
-									ReduceMotion: o.ReduceMotion,
-								},
-							}).OnClick(func() {
-								if !guard() {
-									return
-								}
-								state.Open = false
-								o.OnCancel()
-							})
-						}
-					case GoalPaused:
-						if o.OnResume != nil {
-							c.Key("goal-resume")
-							button.Button(c, i18n.Text(c, "composerGoalResume", nil), button.Options{
-								Icon: icons.Play(),
-								Style: button.Style{
-									Variant:      button.Primary,
-									Size:         button.Small,
-									ReduceMotion: o.ReduceMotion,
-								},
-							}).OnClick(func() {
-								if !guard() {
-									return
-								}
-								o.OnResume()
-							})
-						}
-						if o.OnCancel != nil {
-							c.Key("goal-cancel")
-							button.Button(c, i18n.Text(c, "composerGoalCancel", nil), button.Options{
-								Icon: icons.Square(),
-								Style: button.Style{
-									Variant:      button.Danger,
-									Size:         button.Small,
-									ReduceMotion: o.ReduceMotion,
-								},
-							}).OnClick(func() {
-								if !guard() {
-									return
-								}
-								state.Open = false
-								o.OnCancel()
-							})
-						}
-					case GoalCompleted, GoalStopped:
-						if o.OnClear != nil {
-							c.Key("goal-clear")
-							button.Button(c, i18n.Text(c, "composerGoalClear", nil), button.Options{
-								Style: button.Style{
-									Variant:      button.Quiet,
-									Size:         button.Small,
-									ReduceMotion: o.ReduceMotion,
-								},
-							}).OnClick(func() {
-								if !guard() {
-									return
-								}
-								state.Open = false
-								o.OnClear()
-							})
-						}
-					}
-				})
+					})
 			}
 		})
 	})
-	if panel != (ui.Element{}) {
-		panel.Role(ui.RoleDialog).Label(goalLabel)
-		if panel.Dismissed() && !trigger.PressedOutside() {
-			state.trigger.Focus(c)
-		}
-	}
-
-	return trigger
 }
 
-func renderGoalMetric(c *ui.Context, tok theme.Tokens, label, value string) {
-	ui.Column(c).Gap(2).Shrink(0).Children(func() {
-		ui.Text(c, label).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
-		ui.Text(c, value).FontSize(tok.Typography.Caption).FontWeight(500).
-			FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
+func renderGoalMetric(tokens ui.Reader[*theme.Tokens], label string, value func() string) {
+	ui.Show(func() bool { return value() != "" }, func() {
+		ui.Column().Style(style.Gap(2), style.NoShrink(true)).Children(func() {
+			ui.Text(label).Style(style.Dynamic(func() style.Attr { return microMuted(tokens.Get()) }), style.SingleLine(true))
+			ui.Text(value).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tokens.Get().Text.Primary }), style.SingleLine(true))
+		})
 	})
 }
 
-func goalStatusLabel(c *ui.Context, st GoalStatus) string {
+func goalStatusLabel(st GoalStatus) string {
 	switch st {
 	case GoalActive:
-		return i18n.Text(c, "composerGoalStatusActive", nil)
+		return i18n.Text("composerGoalStatusActive", nil)
 	case GoalPaused:
-		return i18n.Text(c, "composerGoalStatusPaused", nil)
+		return i18n.Text("composerGoalStatusPaused", nil)
 	case GoalCompleted:
-		return i18n.Text(c, "composerGoalStatusCompleted", nil)
+		return i18n.Text("composerGoalStatusCompleted", nil)
 	case GoalStopped:
-		return i18n.Text(c, "composerGoalStatusStopped", nil)
+		return i18n.Text("composerGoalStatusStopped", nil)
 	default:
 		return ""
 	}

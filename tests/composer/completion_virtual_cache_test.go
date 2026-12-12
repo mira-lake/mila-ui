@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
@@ -56,14 +57,14 @@ func TestCompletionLargeCatalogVirtualizationAndNavigation(t *testing.T) {
 
 	// The active navigated item must be materialized in the virtualized window
 	// with visible bounds inside the completion popup.
-	popup, foundPopup := tt.Access("Completion suggestions")
+	popup, foundPopup := tt.AccessNamed("Completion suggestions")
 	if !foundPopup {
 		t.Fatal("expected completion popup in accessibility tree")
 	}
 	var activeLabel string
 	var activeBounds ui.Rect
 	for _, label := range labels {
-		if node, found := tt.AccessByRole(ui.RoleButton, label); found && node.Checked {
+		if node, found := tt.AccessByRole(ui.RoleButton, label); found && node.Selected {
 			activeLabel = label
 			activeBounds = node.Bounds
 			break
@@ -112,10 +113,10 @@ func TestCompletionRankingCacheStabilityAndMutationInvalidation(t *testing.T) {
 	}
 
 	// Repeated frames and pointer hover must keep ranking stable without dropping rows.
-	tt.Move(second.Bounds.X+second.Bounds.W/2, second.Bounds.Y+second.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: second.Bounds.X + second.Bounds.W/2, Y: second.Bounds.Y + second.Bounds.H/2})
 	tt.Frame()
 	tt.Frame()
-	if active, found := tt.AccessByRole(ui.RoleButton, "cmd-01"); !found || !active.Checked {
+	if active, found := tt.AccessByRole(ui.RoleButton, "cmd-01"); !found || !active.Selected {
 		t.Fatalf("expected hovered cmd-01 to stay active across repeated frames, got %+v (found=%v)", active, found)
 	}
 	if _, found := tt.AccessByRole(ui.RoleButton, "cmd-00"); !found {
@@ -132,6 +133,7 @@ func TestCompletionRankingCacheStabilityAndMutationInvalidation(t *testing.T) {
 		ShortToken: "cmd-09-pinned",
 		Pinned:     true,
 	})
+	f.update()
 	tt.Frame()
 
 	if _, found := tt.AccessByRole(ui.RoleButton, "cmd-00-renamed"); !found {
@@ -197,6 +199,7 @@ func TestCompletionRankCacheDoesNotAliasRetiredCatalog(t *testing.T) {
 		},
 	}
 	f.items = replacement
+	f.update()
 	initial[0].Variants[0] = "corrupted"
 	initial[0].Meta["tier"] = "retired"
 
@@ -250,12 +253,12 @@ func TestCompletionLargeCatalogStackedVariantsExactGeometry(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	popup, foundPopup := tt.Access("Completion suggestions")
+	popup, foundPopup := tt.AccessNamed("Completion suggestions")
 	if !foundPopup {
 		t.Fatal("expected completion popup")
 	}
 	active, foundActive := tt.AccessByRole(ui.RoleButton, labels[steps])
-	if !foundActive || !active.Checked {
+	if !foundActive || !active.Selected {
 		t.Fatalf("expected %q to be active after %d steps, got %+v (found=%v)", labels[steps], steps, active, foundActive)
 	}
 	if active.Bounds.H <= 0 || active.Bounds.Y < popup.Bounds.Y-1 || active.Bounds.Y+active.Bounds.H > popup.Bounds.Y+popup.Bounds.H+1 {

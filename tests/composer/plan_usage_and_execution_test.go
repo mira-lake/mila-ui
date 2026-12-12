@@ -5,13 +5,15 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestComposerPlanTintDefaultOffAndOverridesUsageBorder(t *testing.T) {
-	closeColor := func(got color.RGBA, want ui.Color) bool {
+	closeColor := func(got color.RGBA, want s.Color) bool {
 		diff := func(a, b uint8) int {
 			if a > b {
 				return int(a - b)
@@ -27,10 +29,10 @@ func TestComposerPlanTintDefaultOffAndOverridesUsageBorder(t *testing.T) {
 		tok := app.Tokens()
 		state := composer.NewState()
 		state.PlanMode = true
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-				composer.Composer(c, state, composer.Options{
+		tt := newTester(t, func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+				composer.Composer(state, composer.Options{
 					ReduceMotion: true,
 					OnSubmit:     func(composer.SubmitEvent) {},
 				})
@@ -57,10 +59,10 @@ func TestComposerPlanTintDefaultOffAndOverridesUsageBorder(t *testing.T) {
 			tok := app.Tokens()
 			state := composer.NewState()
 			state.PlanMode = true
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-					composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
 						PlanTint:     theme.TintPercent(100),
 						ReduceMotion: true,
 						UsageBorder: composer.UsageBorderOptions{
@@ -98,8 +100,8 @@ func TestComposerPlanTintDefaultOffAndOverridesUsageBorder(t *testing.T) {
 
 func TestComposerSingleButtonStopSendRule(t *testing.T) {
 	state := composer.NewState()
-	tt := newComposerTester(680, 260, false, func(c *ui.Context) {
-		composer.Composer(c, state, composer.Options{
+	tt := newComposerTester(t, 680, 260, false, func() {
+		composer.Composer(state, composer.Options{
 			Status:       composer.StatusStreaming,
 			ReduceMotion: true,
 			OnSubmit:     func(composer.SubmitEvent) {},
@@ -133,13 +135,13 @@ func TestExecutionPickerNudgeLaneAndSearchNameWidth(t *testing.T) {
 		providers = append(providers, composer.ExecutionProvider{ID: id, Label: fmt.Sprintf("Provider %d", i)})
 	}
 	models := []composer.ExecutionModel{
-		{ID: "p-00/flash", Label: "Gemini 3.8 Flash", ProviderID: "p-00", Provider: "Provider 0", Meta: "1M"},
-		{ID: "p-01/flash", Label: "Gemini 3.8 Flash", ProviderID: "p-01", Provider: "Provider 1", Meta: "1M"},
+		{ID: "p-00/flash", Label: "Sample 3.8 Flash", ProviderID: "p-00", Provider: "Provider 0", Meta: "1M"},
+		{ID: "p-01/flash", Label: "Sample 3.8 Flash", ProviderID: "p-01", Provider: "Provider 1", Meta: "1M"},
 	}
 	state := &composer.ExecutionState{}
 	selectedProvider := "p-00"
-	tt := newComposerTester(720, 500, false, func(c *ui.Context) {
-		composer.ExecutionPanel(c, state, composer.ExecutionOptions{
+	tt := newComposerTester(t, 720, 500, false, func() {
+		composer.ExecutionPanel(state, composer.ExecutionOptions{
 			Providers:        providers,
 			ProviderID:       selectedProvider,
 			OnProviderChange: func(id string) { selectedProvider = id },
@@ -154,7 +156,7 @@ func TestExecutionPickerNudgeLaneAndSearchNameWidth(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Provider 0 button")
 	}
-	tt.Move(firstProv.Bounds.X+firstProv.Bounds.W/2, firstProv.Bounds.Y+firstProv.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: firstProv.Bounds.X + firstProv.Bounds.W/2, Y: firstProv.Bounds.Y + firstProv.Bounds.H/2})
 	tt.Frame()
 
 	downBtn, ok := tt.AccessByRole(ui.RoleButton, "Scroll providers down")
@@ -164,7 +166,7 @@ func TestExecutionPickerNudgeLaneAndSearchNameWidth(t *testing.T) {
 	// Clicking the scroll-down chevron must scroll the provider rail without
 	// selecting any provider icon.
 	prevY := firstProv.Bounds.Y
-	tt.ClickAt(downBtn.Bounds.X+downBtn.Bounds.W/2, downBtn.Bounds.Y+downBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: downBtn.Bounds.X + downBtn.Bounds.W/2, Y: downBtn.Bounds.Y + downBtn.Bounds.H/2})
 	tt.Frame()
 	if selectedProvider != "p-00" {
 		t.Fatalf("clicking scroll-down chevron accidentally changed provider to %q", selectedProvider)
@@ -179,8 +181,9 @@ func TestExecutionPickerNudgeLaneAndSearchNameWidth(t *testing.T) {
 
 	// Cross-provider search keeps model rows wide enough without collapsing names.
 	state.Query = "flash"
+	state.Refresh()
 	tt.Frame()
-	if !tt.HasText("Gemini 3.8 Flash") {
+	if !tt.HasText("Sample 3.8 Flash") {
 		t.Fatal("expected full model name in search results")
 	}
 	if !tt.HasText("Provider 0 · 1M") {

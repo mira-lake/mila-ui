@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,7 +17,7 @@ import (
 func TestInlinePillUpdatesGeometryWhenFontSizeChanges(t *testing.T) {
 	small := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 12}})
 	large := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16}})
-	newComposer := func(app **theme.Appearance) *ui.Tester {
+	newComposer := func(app *ui.Signal[*theme.Appearance]) *testkit.Harness {
 		state := composer.NewState()
 		t.Cleanup(state.Close)
 		const token = "@example.go"
@@ -23,15 +25,15 @@ func TestInlinePillUpdatesGeometryWhenFontSizeChanges(t *testing.T) {
 			ID: "example", Trigger: composer.TriggerMention, Category: "file",
 			Label: "example.go", Token: token, FullToken: "@src/example.go", RuneEnd: len(token),
 		}})
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, *app)
-			composer.Composer(c, state, composer.Options{ReduceMotion: true})
+		tt := newTester(t, func() {
+			theme.AdoptAppearance(app)
+			composer.Composer(state, composer.Options{ReduceMotion: true})
 		}, 720, 300)
 		tt.SetLocale("en")
 		tt.Frame()
 		return tt
 	}
-	editorPixels := func(tt *ui.Tester) []byte {
+	editorPixels := func(tt *testkit.Harness) []byte {
 		t.Helper()
 		r, ok := tt.Find("Message composer")
 		if !ok || r.W < 150 || r.H < 20 {
@@ -48,13 +50,13 @@ func TestInlinePillUpdatesGeometryWhenFontSizeChanges(t *testing.T) {
 		}
 		return pixels
 	}
-	app := small
-	warm := newComposer(&app)
+	app := ui.NewSignal(small)
+	warm := newComposer(app)
 	before := editorPixels(warm)
-	app = large
+	app.Set(large)
 	warm.Frame()
 	after := editorPixels(warm)
-	want := editorPixels(newComposer(&large))
+	want := editorPixels(newComposer(ui.NewSignal(large)))
 	if bytes.Equal(before, after) || !bytes.Equal(after, want) {
 		t.Fatal("inline pill pixels after changing the font size differ from a fresh composer")
 	}
@@ -73,8 +75,11 @@ func TestInlinePillViewportFollowsNativeParagraphs(t *testing.T) {
 			}
 			s.ReplaceDraftWithReferences(strings.TrimSuffix(strings.Repeat("@x\n", count), "\n"), refs)
 			var lines ui.TextLines
-			tt := newComposerTester(420, 320, false, func(c *ui.Context) {
-				composer.Composer(c, &s, composer.Options{MaxLines: 3, ReduceMotion: true, OnEditor: func(e ui.Element) { e.TrackLines(&lines) }})
+			tt := newComposerTester(t, 420, 320, false, func() {
+				composer.Composer(&s, composer.Options{MaxLines: 3, ReduceMotion: true, OnEditor: func(e *ui.TextAreaElement) {
+					lineSource := e.TrackLines()
+					ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+				}})
 			})
 			tt.SetDirection(dir)
 			ed, ok := tt.Find("Message composer")
@@ -82,7 +87,7 @@ func TestInlinePillViewportFollowsNativeParagraphs(t *testing.T) {
 				t.Fatal("multiline editor was not measured")
 			}
 			scrollTo := func(idx int) {
-				tt.Scroll(ed.X+ed.W/2, ed.Y+ed.H/2, 0, lines.Top(idx)-s.EditorScroll().Y)
+				tt.Scroll(ui.Point{X: ed.X + ed.W/2, Y: ed.Y + ed.H/2}, 0, lines.Top(idx)-s.EditorScroll().Y)
 				tt.Frame()
 			}
 			for _, idx := range []int{0, 1, count / 2, count/2 + 1, count - 1, 0} {
@@ -95,7 +100,7 @@ func TestInlinePillViewportFollowsNativeParagraphs(t *testing.T) {
 			}
 			// Both round trips scroll the same field twice. Adjacent lines reuse the
 			// shaped paragraph window, while distant lines need fresh geometry.
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			scrollTo(80)
 			roundTripAllocs := func(to int) float64 {
 				return testing.AllocsPerRun(5, func() {
@@ -111,14 +116,14 @@ func TestInlinePillViewportFollowsNativeParagraphs(t *testing.T) {
 	}
 }
 
-func hoverPill(t *testing.T, tt *ui.Tester, ed ui.Rect, y float32, label string, dir ui.Direction) float32 {
+func hoverPill(t *testing.T, tt *testkit.Harness, ed ui.Rect, y float32, label string, dir ui.Direction) float32 {
 	t.Helper()
 	for dx := float32(3); dx < ed.W; dx += 7 {
 		x := ed.X + dx
 		if dir == ui.RightToLeft {
 			x = ed.X + ed.W - dx
 		}
-		tt.Move(x, y)
+		tt.MoveTo(ui.Point{X: x, Y: y})
 		tt.Frame()
 		if n, ok := tt.AccessByRole(ui.RoleTooltip, label); ok && !n.Offscreen {
 			return x
@@ -139,8 +144,11 @@ func TestWrappedAndMarkedInlinePill(t *testing.T) {
 		{ID: "next", Label: "Second reference", Token: "@next", Trigger: composer.TriggerMention, RuneStart: len(prefix) + 6, RuneEnd: len(text)},
 	})
 	var lines ui.TextLines
-	tt := newComposerTester(380, 320, false, func(c *ui.Context) {
-		composer.Composer(c, &s, composer.Options{MaxLines: 3, ReduceMotion: true, OnEditor: func(e ui.Element) { e.TrackLines(&lines) }})
+	tt := newComposerTester(t, 380, 320, false, func() {
+		composer.Composer(&s, composer.Options{MaxLines: 3, ReduceMotion: true, OnEditor: func(e *ui.TextAreaElement) {
+			lineSource := e.TrackLines()
+			ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+		}})
 	})
 	click(t, tt, "Message composer")
 	tt.Key(ui.Cmd, ui.KeyEnd)
@@ -153,7 +161,7 @@ func TestWrappedAndMarkedInlinePill(t *testing.T) {
 	y := ed.Y + lines.Top(1) - rowHeight/2 - s.EditorScroll().Y
 	x := hoverPill(t, tt, ed, y, "Wrapped reference", ui.LeftToRight)
 	tt.Compose("候", 1)
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, "Wrapped reference"); ok {
 		t.Fatal("hover remained during marked input")
@@ -191,11 +199,14 @@ func TestInlinePillSingleLongWrappedParagraphScroll(t *testing.T) {
 	s.ReplaceDraftWithReferences(b.String(), refs)
 
 	var lines ui.TextLines
-	tt := newComposerTester(380, 320, false, func(c *ui.Context) {
-		composer.Composer(c, &s, composer.Options{
+	tt := newComposerTester(t, 380, 320, false, func() {
+		composer.Composer(&s, composer.Options{
 			MaxLines:     3,
 			ReduceMotion: true,
-			OnEditor:     func(e ui.Element) { e.TrackLines(&lines) },
+			OnEditor: func(e *ui.TextAreaElement) {
+				lineSource := e.TrackLines()
+				ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+			},
 		})
 	})
 	ed, ok := tt.Find("Message composer")
@@ -210,7 +221,7 @@ func TestInlinePillSingleLongWrappedParagraphScroll(t *testing.T) {
 	rowH := totalH / float32(len(rows))
 
 	scrollToY := func(targetY float32) {
-		tt.Scroll(ed.X+ed.W/2, ed.Y+ed.H/2, 0, targetY-s.EditorScroll().Y)
+		tt.Scroll(ui.Point{X: ed.X + ed.W/2, Y: ed.Y + ed.H/2}, 0, targetY-s.EditorScroll().Y)
 		tt.Frame()
 	}
 	hoverVisibleAny := func(wantLabel string) (float32, float32) {
@@ -219,7 +230,7 @@ func TestInlinePillSingleLongWrappedParagraphScroll(t *testing.T) {
 			y := ed.Y + dy
 			for dx := float32(4); dx < ed.W-4; dx += 8 {
 				x := ed.X + dx
-				tt.Move(x, y)
+				tt.MoveTo(ui.Point{X: x, Y: y})
 				tt.Frame()
 				if n, ok := tt.AccessByRole(ui.RoleTooltip, wantLabel); ok && !n.Offscreen {
 					return x, y
@@ -271,8 +282,8 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 			{ID: "a", Trigger: composer.TriggerMention, Token: "@alpha", Label: "Alpha RTL", RuneStart: alphaStart, RuneEnd: alphaStart + 6},
 			{ID: "b", Trigger: composer.TriggerMention, Token: "@beta", Label: "Beta RTL", RuneStart: betaStart, RuneEnd: betaStart + 5},
 		})
-		tt := newComposerTester(420, 260, false, func(c *ui.Context) {
-			composer.Composer(c, &s, composer.Options{MaxLines: 4, ReduceMotion: true})
+		tt := newComposerTester(t, 420, 260, false, func() {
+			composer.Composer(&s, composer.Options{MaxLines: 4, ReduceMotion: true})
 		})
 		tt.SetDirection(ui.RightToLeft)
 		ed, ok := tt.Find("Message composer")
@@ -299,13 +310,20 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		}})
 		maxW := float32(680)
 		var lines ui.TextLines
-		tt := newComposerTester(720, 300, false, func(c *ui.Context) {
-			composer.Composer(c, &s, composer.Options{
-				MaxLines:     4,
-				MaxWidth:     maxW,
-				ReduceMotion: true,
-				OnEditor:     func(e ui.Element) { e.TrackLines(&lines) },
-			})
+		rev := ui.NewSignal(0)
+		tt := newComposerTester(t, 720, 300, false, func() {
+			composer.Composer(&s, composer.Options{OptionsFunc: func() composer.Options {
+				rev.Get()
+				return composer.Options{
+					MaxLines:     4,
+					MaxWidth:     maxW,
+					ReduceMotion: true,
+					OnEditor: func(e *ui.TextAreaElement) {
+						lineSource := e.TrackLines()
+						ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+					},
+				}
+			}})
 		})
 		edWide, _ := tt.Find("Message composer")
 		if len(lines.Rows(0)) != 1 {
@@ -315,6 +333,7 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 
 		// Narrow width past wrap threshold so the pill wraps onto line 2+.
 		maxW = 220
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		tt.Frame()
 		edNarrow, _ := tt.Find("Message composer")
@@ -330,7 +349,7 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		click(t, tt, "Message composer")
 		tt.Key(0, ui.KeyHome)
 		tt.Compose("拼", 1)
-		tt.Move(x, edNarrow.Y+rowH*1.5)
+		tt.MoveTo(ui.Point{X: x, Y: edNarrow.Y + rowH*1.5})
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleTooltip, "Cross wrap ref"); ok {
 			t.Fatal("hover tooltip stayed visible during IME composition")
@@ -356,19 +375,27 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		}})
 		var maxW float32 = 340
 		var lines ui.TextLines
-		tt := newComposerTester(400, 260, false, func(c *ui.Context) {
-			composer.Composer(c, &s, composer.Options{
-				MaxLines:     4,
-				MaxWidth:     maxW,
-				ReduceMotion: true,
-				OnEditor:     func(e ui.Element) { e.TrackLines(&lines) },
-			})
+		rev := ui.NewSignal(0)
+		tt := newComposerTester(t, 400, 260, false, func() {
+			composer.Composer(&s, composer.Options{OptionsFunc: func() composer.Options {
+				rev.Get()
+				return composer.Options{
+					MaxLines:     4,
+					MaxWidth:     maxW,
+					ReduceMotion: true,
+					OnEditor: func(e *ui.TextAreaElement) {
+						lineSource := e.TrackLines()
+						ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+					},
+				}
+			}})
 		})
 		// Binary search the exact wrap threshold width to <= 0.25 DIP precision.
 		lo, hi := float32(160), float32(340)
 		for range 12 {
 			mid := (lo + hi) / 2
 			maxW = mid
+			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			tt.Frame()
 			if len(lines.Rows(0)) > 1 {
@@ -384,6 +411,7 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 			t.Fatalf("failed to bracket wrap threshold within half-DIP: wrapW=%.3f singleW=%.3f", wrapW, singleW)
 		}
 		maxW = singleW
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		tt.Frame()
 		if len(lines.Rows(0)) != 1 {
@@ -393,6 +421,7 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		hoverPill(t, tt, ed1, ed1.Y+10, "Threshold ref", ui.LeftToRight)
 
 		maxW = wrapW
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		tt.Frame()
 		rows := lines.Rows(0)
@@ -408,7 +437,7 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 	t.Run("fixed_pointer_font_switch_invalidates_stale_hover", func(t *testing.T) {
 		small := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 12}})
 		large := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 18}})
-		app := small
+		app := ui.NewSignal(small)
 		var s composer.State
 		t.Cleanup(s.Close)
 		const tok = "@alpha.go"
@@ -416,9 +445,9 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 			ID: "a", Trigger: composer.TriggerMention, Token: tok, Label: "Alpha Font Ref",
 			RuneStart: 5, RuneEnd: 5 + len(tok),
 		}})
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			composer.Composer(c, &s, composer.Options{MaxLines: 4, ReduceMotion: true})
+		tt := newTester(t, func() {
+			theme.AdoptAppearance(app)
+			composer.Composer(&s, composer.Options{MaxLines: 4, ReduceMotion: true})
 		}, 480, 260)
 		tt.SetLocale("en")
 		tt.Frame()
@@ -426,7 +455,7 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		x := hoverPill(t, tt, ed, ed.Y+10, "Alpha Font Ref", ui.LeftToRight)
 
 		// Switch font size without moving the pointer: first frame must invalidate stale hit boxes.
-		app = large
+		app.Set(large)
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleTooltip, "Alpha Font Ref"); ok {
 			t.Fatal("stale hover tooltip remained on the first frame after font size switch")
@@ -455,12 +484,19 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		s.ReplaceDraftWithReferences(strings.TrimSuffix(strings.Repeat("@x\n", count), "\n"), refs)
 		maxLines := 6
 		var lines ui.TextLines
-		tt := newComposerTester(420, 340, false, func(c *ui.Context) {
-			composer.Composer(c, &s, composer.Options{
-				MaxLines:     maxLines,
-				ReduceMotion: true,
-				OnEditor:     func(e ui.Element) { e.TrackLines(&lines) },
-			})
+		rev := ui.NewSignal(0)
+		tt := newComposerTester(t, 420, 340, false, func() {
+			composer.Composer(&s, composer.Options{OptionsFunc: func() composer.Options {
+				rev.Get()
+				return composer.Options{
+					MaxLines:     maxLines,
+					ReduceMotion: true,
+					OnEditor: func(e *ui.TextAreaElement) {
+						lineSource := e.TrackLines()
+						ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+					},
+				}
+			}})
 		})
 		ed, ok := tt.Find("Message composer")
 		if !ok || lines.Count() != count {
@@ -472,10 +508,10 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		}
 
 		// Scroll so row 0 has only ~2px visible at the top edge (partial top visibility).
-		tt.Scroll(ed.X+ed.W/2, ed.Y+ed.H/2, 0, -s.EditorScroll().Y)
+		tt.Scroll(ui.Point{X: ed.X + ed.W/2, Y: ed.Y + ed.H/2}, 0, -s.EditorScroll().Y)
 		tt.Frame()
 		targetTop := lines.Top(1) - 3
-		tt.Scroll(ed.X+ed.W/2, ed.Y+ed.H/2, 0, targetTop-s.EditorScroll().Y)
+		tt.Scroll(ui.Point{X: ed.X + ed.W/2, Y: ed.Y + ed.H/2}, 0, targetTop-s.EditorScroll().Y)
 		tt.Frame()
 		// Verify row 0 is still painted and hit-testable at its 1-2px visible top sliver.
 		topX := hoverPill(t, tt, ed, ed.Y+1, refs[0].Label, ui.LeftToRight)
@@ -492,6 +528,7 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 			hoverPill(t, tt, ed, yRow4, refs[4].Label, ui.LeftToRight)
 		}
 		maxLines = 2
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleTooltip, refs[4].Label); ok {
 			t.Fatal("stale hover tooltip remained after viewport height shrank past hovered pill")

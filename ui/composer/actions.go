@@ -5,7 +5,9 @@ import (
 	"runtime"
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -60,7 +62,7 @@ func actionIsActive(state *State, a ToolbarAction) bool {
 	return a.Toggle && a.Active
 }
 
-func invokeToolbarAction(c *ui.Context, state *State, o Options, a ToolbarAction) {
+func invokeToolbarAction(state *State, o Options, a ToolbarAction) {
 	if a.Completion != "" {
 		state.resetCompletionPopup()
 		state.comp.chooserKind, state.comp.chooserDraft = a.Completion, state.Text
@@ -78,7 +80,8 @@ func invokeToolbarAction(c *ui.Context, state *State, o Options, a ToolbarAction
 	}
 }
 
-func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, reduced bool) {
+func renderPlusMenu(state *State, o Options, reduced bool) {
+	c := ui.Current()
 	if len(o.Toolbar.Actions) == 0 {
 		state.tray.plusMenuOpen = false
 		return
@@ -87,40 +90,49 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 	if disabled {
 		state.tray.plusMenuOpen = false
 	}
-	label := i18n.Text(c, "composerPlusMenuLabel", nil)
-	c.Key(state.key("plus-menu"))
-	plusBtn := button.IconButton(c, label, icons.Plus(), button.Style{
+	tokens := theme.TokensOf()
+	label := func() string { return i18n.Text("composerPlusMenuLabel", nil) }
+	open := popupFlag(&state.tray.plusMenuOpen)
+
+	plusBtn := button.IconButton(ui.Untrack(label), icons.Plus(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		IconOnly:     true,
 		Disabled:     disabled,
 		ReduceMotion: reduced,
-	}).HasPopup(ui.PopupMenu).Expanded(state.tray.plusMenuOpen)
-	if !state.tray.plusMenuOpen {
-		plusBtn.Tooltip(label)
-	}
-	if state.tray.plusMenuOpen && !plusBtn.IsDisabled() {
-		plusBtn.Background(tok.Surface.Pressed)
-	}
-	oledControl(tok, plusBtn, false, state.tray.plusMenuOpen)
+	}).Label(label).HasPopup(ui.PopupMenu).Expanded(open)
+	plusBtn.Tooltip(func() string {
+		if open.Get() {
+			return ""
+		}
+		return label()
+	})
+	plusBtn.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		if open.Get() {
+			return s.Of(s.Background(tok.Surface.Pressed), oledControlStyle(tok, false, true))
+		}
+		return oledControlStyle(tok, false, false)
+	}))
+	bindOLEDFocus(tokens, plusBtn)
 	if !disabled {
 		plusBtn.OnClick(func() {
-			state.tray.plusMenuOpen = !state.tray.plusMenuOpen
+			open.Set(!open.Peek())
 		})
 	}
 
-	available := overlay.WatchAnchor(c, plusBtn, &state.tray.plusMenuOpen, nil)
+	available := overlay.WatchAnchor(plusBtn, open, nil)
 	if available == nil {
 		plusBtn.Expanded(false)
 		return
 	}
 
-	winW, _ := c.Size()
+	winW := c.Size().Peek().Width
 	panelW := plusMenuWidth
 	if winW > 0 {
 		panelW = min(panelW, max(float32(180), winW-24))
 	}
-	surface.PopoverWith(c.Key(state.key("plus-popover")), plusBtn, &state.tray.plusMenuOpen, surface.PopoverOptions{
+	surface.PopoverWith(plusBtn, open, surface.PopoverOptions{
 		Placement: surface.PlacementAboveStart,
 		Width:     panelW,
 		MaxHeight: 380,
@@ -129,7 +141,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 		hasPinnable := slices.ContainsFunc(o.Toolbar.Actions, func(a ToolbarAction) bool {
 			return a.Pinnable && a.ID != ""
 		})
-		ui.Column(c).FillWidth().MinWidth(0).Padding(6).Gap(2).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(6), s.Gap(2)).Children(func() {
 			group := ""
 			seen := make(composercore.ItemOccurrences, len(o.Toolbar.Actions))
 			for i, a := range o.Toolbar.Actions {
@@ -140,171 +152,166 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 						if i == 0 {
 							topPad = 2
 						}
-						c.Key(fmt.Sprintf("plus-group-%d", i))
-						ui.Text(c, group).
-							FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted).
-							Padding(topPad, 10, 2, 10).SingleLine()
+						ui.Text(group).Key(fmt.Sprintf("plus-group-%d", i)).
+							Style(s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) }), s.FontWeight(600), s.Padding(topPad, 10, 2, 10), s.SingleLine(true))
 					}
 				}
-				c.Key(itemKey("action", seen.Next(a.ID)))
-				renderPlusMenuRow(c, state, o, a, hasPinnable, tok, palette, available)
+
+				renderPlusMenuRow(state, o, a, hasPinnable, tokens, available, open, itemKey("action", seen.Next(a.ID)))
 			}
 		})
 	})
 }
 
-func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, hasPinnable bool, tok theme.Tokens, palette composerPalette, available func() bool) {
-	black := tok.Traits.FlatRestingSurfaces
+func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable bool, tokens ui.Reader[*theme.Tokens], available func() bool, open *ui.Signal[bool], key string) {
 	rowDisabled := o.Disabled || o.ReadOnly || a.Disabled
 	active := actionIsActive(state, a)
-	pinned := a.Pinnable && a.ID != "" && state.IsActionPinned(a.ID)
+	pinned := func() bool { state.changes.Get(); return state.IsActionPinned(a.ID) }
 
-	row := ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).Radius(tok.Radius.Control).Padding(2, 5, 2, 4).
-		AlignItems(ui.Center).Gap(4)
-	rowHovered := !rowDisabled && (row.Hovered() || row.FocusWithin())
-	secondary, accent := popupRowInk(tok, rowHovered)
-	switch {
-	case black:
-		row.Background(tok.Surface.Canvas)
-	case rowHovered:
-		row.Background(tok.Surface.Hover)
-	case active && !rowDisabled:
-		if a.IsPlanMode {
-			row.Background(palette.plan.Surface)
-		} else {
-			row.Background(tok.Selection.Surface)
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(34), s.Padding(2, 5, 2, 4), s.Align(s.Center), s.Gap(4))
+	row.Key(key)
+	hot := ui.NewSignal(false)
+	row.OnHover(hot.Set)
+	row.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		radius := s.Radius(tok.Radius.Control)
+		if tok.Traits.FlatRestingSurfaces {
+			return s.Of(radius, s.Background(tok.Surface.Canvas))
 		}
+		if rowDisabled {
+			return radius
+		}
+		bg := s.Transparent
+		if active {
+			bg = tok.Selection.Surface
+			if a.IsPlanMode {
+				bg = tok.Accent.Green.Surface
+			}
+		}
+		return s.Of(radius, s.Background(bg), s.Hover(s.Background(tok.Surface.Hover)))
+	}))
+	ink := func() s.Color {
+		v, _ := popupRowInk(*tokens.Get(), !rowDisabled && (hot.Get() || row.FocusWithin()))
+		return v
 	}
-
-	var mainFocus, pinTarget bool
-	row.Children(func() {
-		c.Key("action")
-		// The menu row lays out the action summary and shortcut separately.
-		mainBtn := ui.ButtonBase(c).Grow(1).MinWidth(0).MinHeight(28).Padding(4, 6).Radius(tok.Radius.Small).
-			Background(ui.Transparent).
-			AlignItems(ui.Center).Gap(8).Label(a.Label).Disabled(rowDisabled)
-		tok.ConfigureFocusRing(mainBtn, false)
-		if black {
-			mainBtn.FocusRing(false)
-			mainFocus = mainBtn.FocusVisible()
+	accent := func() s.Color {
+		tok := tokens.Get()
+		if a.IsPlanMode {
+			return tok.Accent.Green.Text
 		}
+		return tok.Action.InlineText
+	}
+	pinHot := ui.NewSignal(false)
+	var main ui.Element
+	row.Children(func() {
+		// The menu row lays out the action summary and shortcut separately.
+		mainBtn := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(28), s.Padding(4, 6), s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Small) }), s.Background(s.Transparent), s.Align(s.Center), s.Gap(8)).Label(a.Label).Disabled(rowDisabled)
+		main = mainBtn
+		ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+			tok.ConfigureFocusRing(mainBtn, false).FocusRing(!tok.Traits.FlatRestingSurfaces)
+		})
 		if a.Toggle || a.IsPlanMode {
 			mainBtn.AccessSelected(active)
 		}
 		if rowDisabled {
-			mainBtn.Opacity(.5)
+			mainBtn.Style(ui.LiveOpacity(.5))
 		} else {
-			mainBtn.Cursor(ui.CursorPointer)
+			mainBtn.Style(s.Cursor(s.CursorPointer))
 		}
-		iconColor := tok.Text.Muted
-		if a.IsPlanMode && active {
-			iconColor = palette.plan.Text
-		} else if active {
+		iconColor := func() s.Color { return tokens.Get().Text.Muted }
+		if active {
 			iconColor = accent
-		} else if !rowDisabled && (mainBtn.Hovered() || mainBtn.Focused()) {
-			iconColor = tok.Text.Primary
+		} else if !rowDisabled {
+			mainBtn.Style(s.Dynamic(func() s.Attr { return s.Hover(s.TextColor(tokens.Get().Text.Primary)) }))
 		}
 
 		mainBtn.Children(func() {
 			if a.Icon != nil {
-				ui.Icon(c, a.Icon).Size(15, 15).TextColor(iconColor).Shrink(0).AccessHidden(true)
+				ui.Icon(a.Icon).Style(s.Width(15), s.Height(15), s.TextColor(iconColor), s.NoShrink(true)).AccessHidden(true)
 			}
-			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 					labelWeight := 400
 					if active {
 						labelWeight = 500
 					}
-					ui.Text(c, a.Label).Grow(1).MinWidth(0).FontSize(tok.Typography.Label).FontWeight(labelWeight).
-						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").AccessHidden(true)
+					ui.Text(a.Label).Style(s.Grow(1), s.MinWidth(0), s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
+					}), s.FontWeight(s.Weight(labelWeight)), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 					if a.Shortcut != "" {
-						ui.Text(c, a.Shortcut).FontSize(tok.Typography.Micro).TextColor(secondary).
-							SingleLine().Shrink(0).AccessHidden(true)
+						ui.Text(a.Shortcut).Style(s.FontSize(func() float32 { return tokens.Get().Typography.Micro }), s.TextColor(ink), s.SingleLine(true), s.NoShrink(true)).AccessHidden(true)
 					}
 				})
 				if a.Description != "" {
-					ui.Text(c, a.Description).FontSize(tok.Typography.Caption).TextColor(secondary).
-						SingleLine().Ellipsis("…").AccessHidden(true)
+					ui.Text(a.Description).Style(s.FontSize(func() float32 { return tokens.Get().Typography.Caption }), s.TextColor(ink), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 				}
 			})
 			if active {
-				checkColor := accent
-				if a.IsPlanMode {
-					checkColor = palette.plan.Text
-				}
-				ui.Icon(c, icons.Check()).Size(13, 13).TextColor(checkColor).Shrink(0).AccessHidden(true)
+				ui.Icon(icons.Check()).Style(s.Width(13), s.Height(13), s.TextColor(accent), s.NoShrink(true)).AccessHidden(true)
 			}
 		})
 		if !rowDisabled {
 			mainBtn.OnClick(func() {
-				if !available() {
+				if state.canInteract == nil || !state.canInteract() || !available() {
 					return
 				}
-				invokeToolbarAction(c, state, o, a)
-				state.tray.plusMenuOpen = false
+				open.Set(false)
+				invokeToolbarAction(state, o, a)
+				state.Refresh()
 			})
 		}
 
 		if a.Pinnable && a.ID != "" {
-			c.Key("pin")
-			pinLabel := i18n.Text(c, "composerPinAction", map[string]any{"label": a.Label})
-			if pinned {
-				pinLabel = i18n.Text(c, "composerUnpinAction", map[string]any{"label": a.Label})
+			pinLabel := func() string {
+				if pinned() {
+					return i18n.Text("composerUnpinAction", map[string]any{"label": a.Label})
+				}
+				return i18n.Text("composerPinAction", map[string]any{"label": a.Label})
 			}
 			pinDisabled := o.Disabled || o.ReadOnly
-			showUnpin := ui.Local(row, "show-unpin", func() bool { return false })
-			pinIcon := icons.Pin()
-			if pinned && *showUnpin {
-				pinIcon = icons.PinOff()
-			}
-			pinBtn := button.IconButton(c, pinLabel, pinIcon, button.Style{
-				Size:         button.Compact,
-				Variant:      button.Quiet,
-				Selected:     pinned,
-				Disabled:     pinDisabled,
-				ReduceMotion: o.ReduceMotion,
+			pinBtn := button.Button(ui.Untrack(pinLabel), button.Options{IconFunc: func() *ui.SVG {
+				if pinned() && pinHot.Get() {
+					return icons.PinOff()
+				}
+				return icons.Pin()
+			}, Style: button.Style{IconOnly: true, Size: button.Compact, Variant: button.Quiet, Selected: ui.Untrack(pinned), Disabled: pinDisabled, ReduceMotion: o.ReduceMotion}}).Label(pinLabel).AccessSelected(pinned)
+			pinBtn.OnHover(pinHot.Set)
+			ui.OnCleanup(func() {
+				if pinBtn.Focused() {
+					state.tray.focusPin = a.ID
+				}
 			})
-			if !pinDisabled {
-				pinBtn.Cursor(ui.CursorPointer)
-			}
-			pinHovered := !pinDisabled && (pinBtn.Hovered() || pinBtn.Focused())
-			pinTarget = pinHovered
-			if reveal := pinned && pinHovered; reveal != *showUnpin {
-				*showUnpin = reveal
-				c.Invalidate()
-			}
-			pinColor := tok.Text.Muted
-			switch {
-			case pinned && pinHovered:
-				pinColor = accent
-				if a.IsPlanMode {
-					pinColor = palette.plan.Text
+			ui.Current().Post(func() {
+				if pinBtn.Valid() && state.tray.focusPin == a.ID {
+					state.tray.focusPin = ""
+					pinBtn.Focus()
 				}
-				pinBtn.Background(tok.Action.GhostHover)
-			case pinned:
-				pinColor = accent
-				if a.IsPlanMode {
-					pinColor = palette.plan.Text
+			})
+			pinBtn.Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				fg, bg := tok.Text.Muted, s.Transparent
+				if pinned() {
+					fg, bg = accent(), tok.Selection.Surface
+					if a.IsPlanMode {
+						bg = tok.Accent.Green.Surface
+					}
 				}
-				pinBtn.Background(tok.Selection.Surface)
-				if a.IsPlanMode {
-					pinBtn.Background(palette.plan.Surface)
+				if !pinDisabled && (pinHot.Get() || pinBtn.Focused()) {
+					bg = tok.Action.GhostHover
+					if !pinned() {
+						fg = tok.Text.Primary
+					}
+				} else if hot.Get() && !pinned() {
+					fg = ink()
 				}
-			case pinHovered:
-				pinColor = tok.Text.Primary
-				pinBtn.Background(tok.Action.GhostHover)
-			case rowHovered:
-				pinColor = secondary
-			default:
-				pinColor = tok.Text.Muted
-			}
-			pinBtn.Border(0, ui.Transparent)
-			oledControl(tok, pinBtn, false, false)
-			pinBtn.TextColor(pinColor)
+				return s.Of(s.Background(bg), s.TextColor(fg), s.BorderWidth(0), s.BorderColor(s.Transparent))
+			}))
+			bindOLEDControl(tokens, pinBtn, false, false)
 			if !pinDisabled {
 				actionID := a.ID
 				pinBtn.OnClick(func() {
-					if !available() {
+					if state.canInteract == nil || !state.canInteract() || !available() {
 						return
 					}
 					state.TogglePinAction(actionID)
@@ -314,20 +321,28 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 				})
 			}
 		} else if hasPinnable {
-			ui.Box(c).Size(24, 24).Shrink(0).AccessHidden(true)
+			ui.Box().Style(s.Width(24), s.Height(24), s.NoShrink(true)).AccessHidden(true)
 		}
 	})
 	// The action uses the row perimeter. The independent pin draws its own cue.
-	if black && rowHovered && !pinTarget {
-		edge, width := tok.Border.Strong, theme.BorderWidthBase
-		if mainFocus {
-			edge, width = tok.Focus.Ring, compactFocusWidth(tok)
-		}
-		insideStroke(row, width, edge)
+	if !rowDisabled {
+		row.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			if !tok.Traits.FlatRestingSurfaces {
+				return s.Attr{}
+			}
+			if main.FocusVisible() {
+				return stroke(compactFocusWidth(*tok), tok.Focus.Ring)
+			}
+			if hot.Get() && !pinHot.Get() {
+				return stroke(theme.BorderWidthBase, tok.Border.Strong)
+			}
+			return s.Attr{}
+		}))
 	}
 }
 
-func renderPinnedActions(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, narrow bool) {
+func renderPinnedActions(state *State, o Options, tok theme.Tokens, palette composerPalette, narrow bool) {
 	if len(state.PinnedActions) == 0 || len(o.Toolbar.Actions) == 0 {
 		return
 	}
@@ -349,12 +364,12 @@ func renderPinnedActions(c *ui.Context, state *State, o Options, tok theme.Token
 			continue
 		}
 		seen[id] = true
-		c.Key(state.key("pinned-" + keyPart(id)))
-		renderPinnedActionButton(c, state, o, a, tok, palette, narrow)
+
+		renderPinnedActionButton(state, o, a, tok, palette, narrow)
 	}
 }
 
-func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarAction, tok theme.Tokens, palette composerPalette, narrow bool) {
+func renderPinnedActionButton(state *State, o Options, a ToolbarAction, tok theme.Tokens, palette composerPalette, narrow bool) {
 	disabled := o.Disabled || o.ReadOnly || a.Disabled
 	active := actionIsActive(state, a)
 
@@ -368,7 +383,7 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 	}
 	iconOnly := narrow && a.Icon != nil
 
-	b := button.Button(c, short, button.Options{
+	b := button.Button(short, button.Options{
 		Style: button.Style{
 			Size:         button.Small,
 			Variant:      button.Quiet,
@@ -378,7 +393,7 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 			ReduceMotion: o.ReduceMotion,
 		},
 		Icon: a.Icon,
-	}).Label(a.Label).Tooltip(tip).FontSize(tok.Typography.Caption)
+	}).Label(a.Label).Tooltip(tip).Style(s.FontSize(tok.Typography.Caption))
 	if a.Toggle || a.IsPlanMode {
 		if tok.Traits.StrokeElevation {
 			b.AccessSelected(active)
@@ -387,50 +402,31 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 		}
 	}
 	if iconOnly {
-		b.Width(toolbarControlHeight).Padding(0)
+		b.Style(s.Width(toolbarControlHeight)).Style(s.Padding(0))
 	} else {
-		b.Padding(0, 8)
+		b.Style(s.Padding(0, 8))
 	}
 
-	var bg, border, fg ui.Color
-	switch {
-	case a.IsPlanMode && active:
-		bg = palette.plan.Surface
-		if !disabled {
-			if b.Pressed() {
-				bg = palette.plan.SurfacePressed
-			} else if b.Hovered() {
-				bg = palette.plan.SurfaceHover
-			}
-		}
-		border = palette.plan.Border
-		fg = palette.plan.Text
-	case active:
-		bg = tok.Selection.Surface
-		if !disabled {
-			if b.Pressed() {
-				bg = tok.Selection.SurfacePressed
-			} else if b.Hovered() {
-				bg = tok.Selection.Surface
-			}
-		}
-		border = tok.Selection.Border
-		fg = tok.Selection.Text
-	default:
-		fg = tok.Text.Muted
-		if !disabled {
-			if b.Pressed() {
-				bg = tok.Surface.Pressed
-				fg = tok.Text.Primary
-			} else if b.Hovered() || b.Focused() {
-				bg = tok.Surface.Hover
-				fg = tok.Text.Primary
-			}
+	bg, edge, fg, hover, pressed := s.Transparent, s.Transparent, tok.Text.Muted, tok.Surface.Hover, tok.Surface.Pressed
+	if active {
+		tone := tok.Selection
+		bg, edge, fg, hover, pressed = tone.Surface, tone.Border, tone.Text, tone.Surface, tone.SurfacePressed
+		if a.IsPlanMode {
+			t := palette.plan
+			bg, edge, fg, hover, pressed = t.Surface, t.Border, t.Text, t.SurfaceHover, t.SurfacePressed
 		}
 	}
-	b.Background(bg).TextColor(fg)
+	if !disabled {
+		hotInk := fg
+		if !active {
+			hotInk = tok.Text.Primary
+		}
+		b.Style(s.Hover(s.Background(hover), s.TextColor(hotInk)), s.Pressed(s.Background(pressed), s.TextColor(hotInk)))
+	}
+	border := edge
+	b.Style(s.Background(bg)).Style(s.TextColor(fg))
 	if border.A > 0 {
-		b.Border(1, border)
+		b.Style(s.BorderWidth(1), s.BorderColor(border))
 	}
 	if a.IsPlanMode && active {
 		oledToneControl(tok, b, palette.plan)
@@ -438,12 +434,13 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 		oledControl(tok, b, active, false)
 	}
 	if disabled {
-		b.Opacity(.5)
+		b.Style(ui.LiveOpacity(.5))
 	}
 
 	if !disabled {
 		b.OnClick(func() {
-			invokeToolbarAction(c, state, o, a)
+			invokeToolbarAction(state, o, a)
+			state.Refresh()
 		})
 	}
 }
@@ -477,7 +474,7 @@ type ShortcutRow struct {
 // popover so the displayed keys always stay in sync with Composer's live
 // behavior.
 func ShortcutGuide(
-	c *ui.Context,
+
 	shortcut SubmitShortcut,
 	defaultMode SendMode,
 	orchestration bool,
@@ -490,50 +487,50 @@ func ShortcutGuide(
 	mode := normalizeSendMode(defaultMode)
 	rows := make([]ShortcutRow, 0, 6)
 
-	sendAction := i18n.Text(c, "composerShortcutSend", nil)
+	sendAction := i18n.Text("composerShortcutSend", nil)
 	if orchestration {
 		if mode == SendModeSteer || mode == SendModeInterrupt {
-			sendAction = i18n.Text(c, "composerShortcutSendOrSteer", nil)
+			sendAction = i18n.Text("composerShortcutSendOrSteer", nil)
 		} else {
-			sendAction = i18n.Text(c, "composerShortcutSendOrQueue", nil)
+			sendAction = i18n.Text("composerShortcutSendOrQueue", nil)
 		}
 	}
 
 	if shortcut == SubmitEnter {
 		rows = append(rows,
 			ShortcutRow{Keys: "Enter", Action: sendAction},
-			ShortcutRow{Keys: "Shift+Enter", Action: i18n.Text(c, "composerShortcutNewline", nil)},
+			ShortcutRow{Keys: "Shift+Enter", Action: i18n.Text("composerShortcutNewline", nil)},
 		)
 		if orchestration {
-			overrideAction := i18n.Text(c, "composerShortcutOverrideSteer", nil)
+			overrideAction := i18n.Text("composerShortcutOverrideSteer", nil)
 			if mode == SendModeSteer || mode == SendModeInterrupt {
-				overrideAction = i18n.Text(c, "composerShortcutOverrideQueue", nil)
+				overrideAction = i18n.Text("composerShortcutOverrideQueue", nil)
 			}
 			rows = append(rows, ShortcutRow{Keys: modKey + "+Enter", Action: overrideAction})
 		}
 	} else {
 		rows = append(rows,
 			ShortcutRow{Keys: modKey + "+Enter", Action: sendAction},
-			ShortcutRow{Keys: "Enter", Action: i18n.Text(c, "composerShortcutNewline", nil)},
+			ShortcutRow{Keys: "Enter", Action: i18n.Text("composerShortcutNewline", nil)},
 		)
 		if orchestration {
-			overrideAction := i18n.Text(c, "composerShortcutOverrideSteer", nil)
+			overrideAction := i18n.Text("composerShortcutOverrideSteer", nil)
 			if mode == SendModeSteer || mode == SendModeInterrupt {
-				overrideAction = i18n.Text(c, "composerShortcutOverrideQueue", nil)
+				overrideAction = i18n.Text("composerShortcutOverrideQueue", nil)
 			}
 			rows = append(rows, ShortcutRow{Keys: "Alt+Enter", Action: overrideAction})
 		}
 	}
 
 	rows = append(rows,
-		ShortcutRow{Keys: "Shift+Tab", Action: i18n.Text(c, "composerShortcutPlanMode", nil)},
-		ShortcutRow{Keys: "Esc", Action: i18n.Text(c, "composerShortcutCollapse", nil)},
+		ShortcutRow{Keys: "Shift+Tab", Action: i18n.Text("composerShortcutPlanMode", nil)},
+		ShortcutRow{Keys: "Esc", Action: i18n.Text("composerShortcutCollapse", nil)},
 	)
 	switch escapeStop {
 	case EscapeStopDouble:
-		rows = append(rows, ShortcutRow{Keys: "Esc × 2", Action: i18n.Text(c, "composerShortcutStopDouble", nil)})
+		rows = append(rows, ShortcutRow{Keys: "Esc × 2", Action: i18n.Text("composerShortcutStopDouble", nil)})
 	case EscapeStopSingle:
-		rows = append(rows, ShortcutRow{Keys: "Esc", Action: i18n.Text(c, "composerShortcutStopSingle", nil)})
+		rows = append(rows, ShortcutRow{Keys: "Esc", Action: i18n.Text("composerShortcutStopSingle", nil)})
 	}
 	return rows
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -23,36 +24,35 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 			t.Fatalf("write test png: %v", err)
 		}
 
-		mounted := true
+		mounted := ui.NewSignal(true)
 		var uploads atomic.Int32
 		var cancels atomic.Int32
 		var onChangeCount atomic.Int32
 
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(true))
-			if !mounted {
-				return
-			}
-			c.Key("nil-state-composer")
-			composer.Composer(c, nil, composer.Options{
-				ReduceMotion: true,
-				Attachments: composer.AttachmentOptions{
-					Enabled: true,
-					Dropzone: dropzone.Options{
-						OnChange: func([]dropzone.ItemSummary) {
-							onChangeCount.Add(1)
-						},
-						OnUpload: func(_ dropzone.Item, _ dropzone.UploadAttempt) func() {
-							uploads.Add(1)
-							var once atomic.Bool
-							return func() {
-								if once.CompareAndSwap(false, true) {
-									cancels.Add(1)
+			ui.Show(mounted.Get, func() {
+				composer.Composer(nil, composer.Options{
+					ReduceMotion: true,
+					Attachments: composer.AttachmentOptions{
+						Enabled: true,
+						Dropzone: dropzone.Options{
+							OnChange: func([]dropzone.ItemSummary) {
+								onChangeCount.Add(1)
+							},
+							OnUpload: func(_ dropzone.Item, _ dropzone.UploadAttempt) func() {
+								uploads.Add(1)
+								var once atomic.Bool
+								return func() {
+									if once.CompareAndSwap(false, true) {
+										cancels.Add(1)
+									}
 								}
-							}
+							},
 						},
 					},
-				},
+				})
 			})
 		}, 760, 520)
 		tt.SetLocale("en")
@@ -64,7 +64,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 			if !ok {
 				t.Fatal("missing mounted nil-state composer editor")
 			}
-			if !tt.DropFiles(editor.X+editor.W/2, editor.Y+editor.H/2, imgPath) {
+			if !tt.DropFiles(ui.Point{X: editor.X + editor.W/2, Y: editor.Y + editor.H/2}, imgPath) {
 				t.Fatal("nil-state composer did not accept dropped PNG")
 			}
 			deadline := time.Now().Add(2 * time.Second)
@@ -95,7 +95,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 		// Cycle 1: mount, prepare + upload PNG, open internal ImageViewer, then unmount.
 		dropAndOpenViewer(1)
 
-		mounted = false
+		mounted.Set(false)
 		tt.Frame()
 		if got := cancels.Load(); got != 1 {
 			t.Fatalf("unmounting nil-state composer did not cancel internal upload: cancels=%d, want 1", got)
@@ -113,7 +113,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 
 		// Cycle 2: remounting starts clean (no previous chip or open viewer),
 		// accepts a fresh attachment, and disposes cleanly on a second unmount.
-		mounted = true
+		mounted.Set(true)
 		tt.Frame()
 		if _, ok := tt.Find("Inspect image shot.png"); ok {
 			t.Fatal("remounted nil-state composer retained previous attachment chip")
@@ -124,7 +124,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 
 		dropAndOpenViewer(2)
 
-		mounted = false
+		mounted.Set(false)
 		tt.Frame()
 		if got := cancels.Load(); got != 2 {
 			t.Fatalf("second unmount did not cancel remounted internal upload: cancels=%d, want 2", got)
@@ -146,28 +146,27 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 			paths = append(paths, p)
 		}
 
-		mounted := true
+		mounted := ui.NewSignal(true)
 		var postUnmountChanges atomic.Int32
 		var unmounted atomic.Bool
 
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
-			if !mounted {
-				return
-			}
-			c.Key("nil-state-composer-prep")
-			composer.Composer(c, nil, composer.Options{
-				ReduceMotion: true,
-				Attachments: composer.AttachmentOptions{
-					Enabled: true,
-					Dropzone: dropzone.Options{
-						OnChange: func([]dropzone.ItemSummary) {
-							if unmounted.Load() {
-								postUnmountChanges.Add(1)
-							}
+			ui.Show(mounted.Get, func() {
+				composer.Composer(nil, composer.Options{
+					ReduceMotion: true,
+					Attachments: composer.AttachmentOptions{
+						Enabled: true,
+						Dropzone: dropzone.Options{
+							OnChange: func([]dropzone.ItemSummary) {
+								if unmounted.Load() {
+									postUnmountChanges.Add(1)
+								}
+							},
 						},
 					},
-				},
+				})
 			})
 		}, 760, 520)
 		tt.SetLocale("en")
@@ -177,13 +176,13 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 		if !ok {
 			t.Fatal("missing editor")
 		}
-		if !tt.DropFiles(editor.X+editor.W/2, editor.Y+editor.H/2, paths...) {
+		if !tt.DropFiles(ui.Point{X: editor.X + editor.W/2, Y: editor.Y + editor.H/2}, paths...) {
 			t.Fatal("nil-state composer did not accept dropped batch")
 		}
 
 		// Immediately unmount while background preparation is in flight.
 		unmounted.Store(true)
-		mounted = false
+		mounted.Set(false)
 		tt.Frame()
 
 		// Allow any already-running OS read to settle; cancelled batch must never
@@ -194,7 +193,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 			t.Fatalf("cancelled background preparation published %d OnChange calls after unmount", got)
 		}
 
-		mounted = true
+		mounted.Set(true)
 		unmounted.Store(false)
 		tt.Frame()
 		if tt.HasText("batch-00.png") {

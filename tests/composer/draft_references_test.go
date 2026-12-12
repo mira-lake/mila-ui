@@ -9,11 +9,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
 func TestRestoredFileReferenceOwnsMetadataThroughDraftSlotSwitch(t *testing.T) {
-	f, tt := setup(680, 480, nil)
+	f, tt := setup(t, 680, 480, nil)
 	click(t, tt, "Message composer")
 	const text = "再看 @资料/📄.md"
 	const token = "@资料/📄.md"

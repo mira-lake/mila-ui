@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -16,9 +19,9 @@ func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
 		t.Run(fmt.Sprintf("%s/%s", opts.Mode, opts.LightPreset), func(t *testing.T) {
 			var execution composer.ExecutionState
 			t.Cleanup(execution.Close)
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				composer.ExecutionPicker(c, &execution, composer.ExecutionOptions{
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(app)
+				composer.ExecutionPicker(&execution, composer.ExecutionOptions{
 					Models:  []composer.ExecutionModel{{ID: "a", Label: "Alpha", Meta: "128k"}, {ID: "b", Label: "Beta", Meta: "256k"}},
 					ModelID: "a", SearchPlaceholder: "Filter models", OnModelChange: func(string) {},
 				})
@@ -29,22 +32,22 @@ func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
 			checkSearchRowFocus(t, tt, "Filter models", tok.Focus.Ring)
 			tt.SetScale(3)
 			for _, entry := range []struct{ label, meta string }{{"Alpha", "128k"}, {"Beta", "256k"}} {
-				row, ok := tt.AccessByRole(ui.RoleOption, entry.label)
+				row, ok := tt.AccessByRole(ui.RoleListItem, entry.label)
 				if !ok {
 					t.Fatalf("missing model %q", entry.label)
 				}
 				r := row.Bounds
 				p := tt.Image().RGBAAt(int(3*(r.X+r.W*.55)), int(3*(r.Y+r.H/2)))
-				checkTextContrast(t, tt, entry.meta, ui.RGB(p.R, p.G, p.B))
+				checkTextContrast(t, tt, entry.meta, s.RGB(p.R, p.G, p.B))
 				tt.Key(0, ui.KeyDown)
 			}
 
 			state := composer.NewState()
 			t.Cleanup(state.Close)
-			tt = ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
-					composer.Composer(c, state, composer.Options{
+			tt = newTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
 						ReduceMotion: true,
 						Completion: composer.CompletionOptions{Items: []composer.CompletionItem{
 							{ID: "one", Trigger: composer.TriggerMention, Label: "One", ShortToken: "one"},
@@ -70,10 +73,10 @@ func TestComposerDraftOrdinalAndScopeCountContrast(t *testing.T) {
 		t.Run(fmt.Sprintf("%s/%s", tok.Mode, tok.Preset), func(t *testing.T) {
 			state := composer.NewState()
 			t.Cleanup(state.Close)
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
-					composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
 						Label: "Prompt", ReduceMotion: true, DraftBox: composer.DraftBoxOptions{Slots: 2},
 						Orchestration: composer.OrchestrationOptions{Enabled: true},
 					})
@@ -99,7 +102,7 @@ func TestComposerDraftOrdinalAndScopeCountContrast(t *testing.T) {
 				t.Fatal("missing scope count")
 			}
 			p := tt.Image().RGBAAt(int(3*(r.X+r.W+2)), int(3*(r.Y+r.H/2)))
-			checkTextContrast(t, tt, "1/2", ui.RGB(p.R, p.G, p.B))
+			checkTextContrast(t, tt, "1/2", s.RGB(p.R, p.G, p.B))
 		})
 	}
 }
@@ -114,7 +117,7 @@ func contrastAppearances() []theme.AppearanceOptions {
 	return options
 }
 
-func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg ui.Color) {
+func checkTextContrast(t *testing.T, tt *testkit.Harness, label string, bg s.Color) {
 	t.Helper()
 	r, ok := tt.Find(label)
 	if !ok || r.W <= 0 || r.H <= 0 {
@@ -125,7 +128,7 @@ func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg ui.Color) {
 	for y := int(3*r.Y) + 1; y < int(3*(r.Y+r.H))-1; y++ {
 		for x := int(3*r.X) + 1; x < int(3*(r.X+r.W))-1; x++ {
 			p := img.RGBAAt(x, y)
-			peak = max(peak, theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), bg))
+			peak = max(peak, theme.ContrastRatio(s.RGB(p.R, p.G, p.B), bg))
 		}
 	}
 	if peak < theme.ContrastNormalText {
@@ -133,7 +136,7 @@ func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg ui.Color) {
 	}
 }
 
-func checkSearchRowFocus(t *testing.T, tt *ui.Tester, label string, ink ui.Color) {
+func checkSearchRowFocus(t *testing.T, tt *testkit.Harness, label string, ink s.Color) {
 	t.Helper()
 	field, ok := tt.AccessByRole(ui.RoleTextField, label)
 	if !ok || !tt.Focused(label) {

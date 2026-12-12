@@ -6,22 +6,29 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
-func handleFileTreeDrop(c *ui.Context, card ui.Element, state *State, files *dropzone.State, o Options, editorFocused bool) {
-	if state == nil || o.Disabled || o.ReadOnly {
-		if state != nil {
-			state.att.fileRefDragActive = false
+func handleTreeDrop(card ui.Element, current func() *composerBinding, canEdit func() bool) {
+	card.OnDragOver(func(payload filedrag.Payload, over bool) {
+		state := current().state
+		state.att.fileRefDragActive = over && payload.IsValid() && canEdit()
+		state.Refresh()
+	})
+	card.OnDrop(func(dropped filedrag.Payload, _ ui.Point) {
+		b := current()
+		state := b.state
+		if !canEdit() || !dropped.IsValid() {
+			return
 		}
-		return
-	}
-	payload, over := ui.DragOver[filedrag.Payload](card)
-	state.att.fileRefDragActive = over && payload.IsValid()
-	if dropped, ok := ui.Drop[filedrag.Payload](card); ok && dropped.IsValid() {
+		defer state.Refresh()
+		o := *b.options.Peek()
+		files := resolveAttachmentFiles(state, o.Attachments)
+		editorFocused := state.ed.editorHandle.Focused()
 		state.att.fileRefDragActive = false
 		inserted, changed := state.insertDraggedFileReferences(dropped.Items, files, o, editorFocused, o.Completion.OnSelect != nil)
 		if changed {
@@ -33,7 +40,7 @@ func handleFileTreeDrop(c *ui.Context, card ui.Element, state *State, files *dro
 				}
 			}
 		}
-	}
+	})
 }
 
 func (s *State) insertDraggedFileReferences(

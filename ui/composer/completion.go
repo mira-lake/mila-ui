@@ -4,7 +4,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -333,7 +335,7 @@ func resolveTriggerSession(state *State, opts CompletionOptions, trig composerco
 		state.comp.activeVariants = nil
 		state.comp.lastHoveredKey = composercore.ItemKey{}
 		state.comp.scrollToActive = true
-		state.comp.completionScroll = ui.ScrollState{}
+		state.comp.completionScroll = ui.NewScrollState()
 		if prevKind != trig.Kind {
 			if !trig.Explicit {
 				state.comp.activeCategory = ""
@@ -519,7 +521,7 @@ func commandHighlightLookup(items []CompletionItem, selected *CompletionItem) fu
 }
 
 func renderLeadingCommandHint(
-	c *ui.Context,
+
 	state *State,
 	o Options,
 	session completionSession,
@@ -548,20 +550,18 @@ func renderLeadingCommandHint(
 		return
 	}
 
-	c.Key("command-hint")
-	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
-		Padding(3, 8).Radius(tok.Radius.Control).Background(neutralFace(tok, tok.Surface.Hover)).
+	ui.Row().
+		Key("command-hint").
+		Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(6), style.Padding(3, 8),
+			style.Radius(tok.Radius.Control), style.Background(neutralFace(tok, tok.Surface.Hover))).
 		Children(func() {
-			ui.Icon(c, icons.Terminal()).Size(12, 12).TextColor(palette.command.Text).Shrink(0).AccessHidden(true)
-			ui.Text(c, cmd.Token).FontSize(tok.Typography.Caption).FontWeight(600).
-				TextColor(palette.command.Text).SingleLine().Shrink(0)
+			ui.Icon(icons.Terminal()).Style(style.Width(12), style.Height(12), style.TextColor(palette.command.Text), style.NoShrink(true)).AccessHidden(true)
+			ui.Text(cmd.Token).Style(style.FontSize(tok.Typography.Caption), style.FontWeight(600), style.TextColor(palette.command.Text), style.SingleLine(true), style.NoShrink(true))
 			if matched.ArgHint != "" {
-				ui.Text(c, matched.ArgHint).FontSize(tok.Typography.Caption).
-					TextColor(tok.Text.Primary).SingleLine().Shrink(0)
+				ui.Text(matched.ArgHint).Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.NoShrink(true))
 			}
 			if matched.Description != "" {
-				ui.Text(c, "· "+matched.Description).FontSize(tok.Typography.Caption).
-					TextColor(tok.Text.Muted).SingleLine().Shrink(1)
+				ui.Text("· "+matched.Description).Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted), style.SingleLine(true), style.Shrink(1))
 			}
 		})
 }

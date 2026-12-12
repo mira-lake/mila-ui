@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -22,14 +24,15 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 
 		paused := false
 		changes := 0
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				composer.Composer(c, state, composer.Options{
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				composer.Composer(state, composer.Options{
 					Status:       composer.StatusStreaming,
 					ReduceMotion: true,
 					TopTray: func() {
-						ui.Text(c, "Working").FontSize(theme.TokensOf(c).Typography.Caption)
+						ui.Text("Working").Style(s.FontSize(theme.TokensOf().Peek().Typography.Caption))
 					},
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:        true,
@@ -60,25 +63,25 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 			if first.Bounds.X+first.Bounds.W > 390 {
 				t.Fatalf("%s: first narrow pill overflows 390px viewport: %+v", stateName, first.Bounds)
 			}
-			tt.Move(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: first.Bounds.X + first.Bounds.W/2, Y: first.Bounds.Y + first.Bounds.H/2})
 			tt.Frame()
 			rm, ok := tt.AccessByRole(ui.RoleButton, "Remove block")
 			if !ok || rm.Offscreen || rm.Bounds.X+rm.Bounds.W > 390 {
 				t.Fatalf("%s: narrow first pill Remove action clipped or offscreen: %+v", stateName, rm)
 			}
-			tt.Move(4, 4)
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
 			tt.Frame()
 		}
 
 		// Clicking Remove on the narrow paused pill removes only the first turn.
 		first, _ := tt.AccessByRole(ui.RoleGroup, "#1 first narrow turn")
-		tt.Move(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: first.Bounds.X + first.Bounds.W/2, Y: first.Bounds.Y + first.Bounds.H/2})
 		tt.Frame()
 		rm, ok := tt.AccessByRole(ui.RoleButton, "Remove block")
 		if !ok {
 			t.Fatal("missing Remove block on hovered narrow pill")
 		}
-		tt.ClickAt(rm.Bounds.X+rm.Bounds.W/2, rm.Bounds.Y+rm.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: rm.Bounds.X + rm.Bounds.W/2, Y: rm.Bounds.Y + rm.Bounds.H/2})
 		if changes != 1 || state.OrchestrationTurnCount() != 1 {
 			t.Fatalf("narrow pill delete did not remove first turn: changes=%d turns=%d", changes, state.OrchestrationTurnCount())
 		}
@@ -105,10 +108,11 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 		})
 
 		changes := 0
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(16).Justify(ui.End).Children(func() {
-				composer.Composer(c, state, composer.Options{
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
+				composer.Composer(state, composer.Options{
 					Status:       composer.StatusStreaming,
 					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
@@ -180,15 +184,16 @@ func TestExpandToggleHasPlaceholderClearanceLTRAndRTL(t *testing.T) {
 			t.Cleanup(state.Close)
 			var editorBounds ui.Rect
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Direction(dir).Background(tok.Surface.Canvas).Padding(12).Children(func() {
-					composer.Composer(c, state, composer.Options{
-
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12)).Direction(dir).Children(func() {
+					composer.Composer(state, composer.Options{
 						Placeholder:  longPlaceholder,
 						ReduceMotion: true,
-						OnEditor:     func(ed ui.Element) { editorBounds = ed.Bounds() },
-						OnSubmit:     func(composer.SubmitEvent) {},
+						OnEditor: func(ed *ui.TextAreaElement) {
+							ui.Watch(ed.Size().Get, func(_, _ ui.Size) { editorBounds = ed.Bounds() })
+						},
+						OnSubmit: func(composer.SubmitEvent) {},
 					})
 				})
 			}, 390, 360)
@@ -216,7 +221,7 @@ func TestExpandToggleHasPlaceholderClearanceLTRAndRTL(t *testing.T) {
 
 			// Move pointer away so the expand badge itself paints 0 pixels; any non-surface
 			// pixel inside badge.Bounds would mean placeholder text collided with the badge slot.
-			tt.Move(2, 2)
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
 			if px := countNonSurfacePixels(t, tt, badge.Bounds, tok.Surface.Raised); px != 0 {
 				t.Fatalf("%s: placeholder text bled into expand toggle corner (%d non-surface pixels in %+v)", dir, px, badge.Bounds)
@@ -224,7 +229,7 @@ func TestExpandToggleHasPlaceholderClearanceLTRAndRTL(t *testing.T) {
 
 			// Hovering reveals the badge cleanly without shifting editor bounds.
 			before := editorBounds
-			tt.Move(editorBounds.X+editorBounds.W/2, editorBounds.Y+12)
+			tt.MoveTo(ui.Point{X: editorBounds.X + editorBounds.W/2, Y: editorBounds.Y + 12})
 			tt.Frame()
 			if editorBounds != before {
 				t.Fatalf("%s: hovering expand toggle shifted editor bounds %+v -> %+v", dir, before, editorBounds)
@@ -238,7 +243,7 @@ func TestExpandToggleHasPlaceholderClearanceLTRAndRTL(t *testing.T) {
 			state.SelectDraftSlot(1)
 			state.ReplaceDraft("stashed draft in slot two")
 			state.SelectDraftSlot(0)
-			tt.Move(editorBounds.X+editorBounds.W/2, editorBounds.Y+12)
+			tt.MoveTo(ui.Point{X: editorBounds.X + editorBounds.W/2, Y: editorBounds.Y + 12})
 			tt.Frame()
 			ind, ok := tt.AccessByRole(ui.RoleStatus, "Draft box 1/2")
 			if !ok {
@@ -251,7 +256,7 @@ func TestExpandToggleHasPlaceholderClearanceLTRAndRTL(t *testing.T) {
 			// indicator returns to the corner, leaving shiftedRect bare so any non-surface
 			// pixel inside shiftedRect proves placeholder text collided with the shifted slot.
 			shiftedRect := ind.Bounds
-			tt.Move(2, 2)
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
 			if px := countNonSurfacePixels(t, tt, shiftedRect, tok.Surface.Raised); px != 0 {
 				t.Fatalf("%s: placeholder text bled into shifted draft-indicator slot (%d non-surface pixels in %+v, badge=%+v)",
@@ -270,10 +275,10 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 		f.files.AddPNGBytes("shot-beta.png", makeTestPNG(t, 20, 20, color.RGBA{G: 180, B: 90, A: 255}))
 		f.files.AddCandidates([]dropzone.Candidate{{Name: "trace-report.log", Size: 2048}})
 		f.state.AddPastedSnippet("stack line 1\nstack line 2\nstack line 3")
-		tt.Frame()
-		tt.Frame()
+		// The overflow control consumes the measured chip and viewport widths.
+		tt.SettleFrames(4)
 
-		if tt.FramePending() {
+		if tt.FrameRequested() || tt.Animating() {
 			t.Fatal("narrow attachment dock with overflow cue did not settle")
 		}
 
@@ -303,7 +308,7 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 
 		// Clicking the +N cue scrolls the dock forward to reveal clipped trailing chips without moving Send.
 		firstChipBefore, _ := tt.Find("Remove shot-alpha.png")
-		tt.ClickAt(cue.Bounds.X+cue.Bounds.W/2, cue.Bounds.Y+cue.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: cue.Bounds.X + cue.Bounds.W/2, Y: cue.Bounds.Y + cue.Bounds.H/2})
 		tt.Frame()
 		firstChipAfter, _ := tt.Find("Remove shot-alpha.png")
 		if firstChipAfter.X >= firstChipBefore.X {
@@ -319,9 +324,8 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 		}
 
 		// Widening back to 860px removes the overflow cue cleanly.
-		tt.SetSize(860, 420)
-		tt.Frame()
-		tt.Frame()
+		tt.Resize(860, 420)
+		tt.SettleFrames(2)
 		if node, ok := findOverflowCue(); ok {
 			t.Fatalf("wide dock should not keep overflow cue: %+v", node)
 		}
@@ -335,8 +339,7 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 			{Name: "very-long-attachment-alpha-report.json", Size: 1024},
 			{Name: "very-long-attachment-beta-report.json", Size: 1024},
 		})
-		tt.Frame()
-		tt.Frame()
+		tt.SettleFrames(4)
 
 		// Both 144-DIP chips exceed the ~260-DIP track by >20 DIP while both chip
 		// centers remain inside the ~229-DIP viewport; the cue must stay unnumbered ("Scroll attachments").
@@ -348,7 +351,7 @@ func TestAttachmentDockNarrowOverflowCueAndScroll(t *testing.T) {
 			t.Fatalf("must not fabricate +1 when zero chip centers are hidden; texts=%q", tt.Texts())
 		}
 		firstBefore, _ := tt.Find("Remove very-long-attachment-alpha-report.json")
-		tt.ClickAt(scrollCue.Bounds.X+scrollCue.Bounds.W/2, scrollCue.Bounds.Y+scrollCue.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: scrollCue.Bounds.X + scrollCue.Bounds.W/2, Y: scrollCue.Bounds.Y + scrollCue.Bounds.H/2})
 		tt.Frame()
 		firstAfter, _ := tt.Find("Remove very-long-attachment-alpha-report.json")
 		if firstAfter.X >= firstBefore.X {
@@ -441,8 +444,8 @@ func TestAdjacentInlineAnchorsInsertSeparatingSpaceAndPreserveProse(t *testing.T
 		})
 		st.ReplaceDraft("Review ")
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			composer.Composer(c, st, composer.Options{
+		tt := newTester(t, func() {
+			composer.Composer(st, composer.Options{
 				ReduceMotion: true,
 				Attachments: composer.AttachmentOptions{
 					Enabled:       true,
@@ -471,7 +474,7 @@ func TestAdjacentInlineAnchorsInsertSeparatingSpaceAndPreserveProse(t *testing.T
 		}
 		// Keep a short delay check to confirm no pending animation frames.
 		tt.Advance(50 * time.Millisecond)
-		if tt.FramePending() {
+		if tt.FrameRequested() || tt.Animating() {
 			t.Fatal("anchor sync left unexpected pending frame")
 		}
 	})

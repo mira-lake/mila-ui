@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -13,23 +15,25 @@ func TestExecutionPanelEffectiveDisabled(t *testing.T) {
 	for _, source := range []string{"option", "ancestor"} {
 		t.Run(source, func(t *testing.T) {
 			state := composer.ExecutionState{Query: "Al"}
-			disabled := true
+			disabled := ui.NewSignal(true)
 			var cardDisabled, levelDisabled bool
-			var outside string
+			outside := ui.NewSignal("")
 			var clicks int
-			tt := newComposerTester(740, 480, false, func(c *ui.Context) {
-				ui.TextInputBase(c, &outside).Label("Outside").AutoFocus()
-				ui.Column(c).Disabled(disabled && source == "ancestor").Children(func() {
-					card := composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
-						Disabled: disabled && source == "option",
-						Models:   []composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}}, ModelID: "alpha",
-						SearchPlaceholder: "Filter models",
-						RenderLevel: func(ctx composer.ExecutionLevelContext) {
-							levelDisabled = ctx.Disabled
-							ui.ButtonBase(c).Size(80, 24).Label("Custom level").OnClick(func() { clicks++ })
-						},
-					}, 600)
-					cardDisabled = card.IsDisabled()
+			tt := newComposerTester(t, 740, 480, false, func() {
+				ui.TextInputBase(outside).Label("Outside").AutoFocus()
+				ui.Column().Disabled(func() bool { return disabled.Get() && source == "ancestor" }).Children(func() {
+					card := composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+						return composer.ExecutionOptions{
+							Disabled: disabled.Get() && source == "option",
+							Models:   []composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}}, ModelID: "alpha",
+							SearchPlaceholder: "Filter models",
+							RenderLevel: func(ctx composer.ExecutionLevelContext) {
+								levelDisabled = ctx.Disabled
+								ui.ButtonBase().Style(s.Width(80), s.Height(24)).Label("Custom level").OnClick(func() { clicks++ })
+							},
+						}
+					}}, 600)
+					card.DrawOver(func(p *ui.Painter, _ ui.Rect) { cardDisabled = p.Disabled() })
 				})
 			})
 			field, found := tt.AccessByRole(ui.RoleTextField, "Filter models")
@@ -41,11 +45,11 @@ func TestExecutionPanelEffectiveDisabled(t *testing.T) {
 			}
 			tt.Type("x")
 			click(t, tt, "Custom level")
-			if outside != "x" || state.Query != "Al" || clicks != 0 {
-				t.Fatalf("disabled panel: outside=%q query=%q clicks=%d", outside, state.Query, clicks)
+			if outside.Peek() != "x" || state.Query != "Al" || clicks != 0 {
+				t.Fatalf("disabled panel: outside=%q query=%q clicks=%d", outside.Peek(), state.Query, clicks)
 			}
-			disabled = false
-			tt.Frame()
+			disabled.Set(false)
+			tt.SettleFrames(2)
 			click(t, tt, "Custom level")
 			click(t, tt, "Clear selection")
 			if cardDisabled || levelDisabled || clicks != 1 || state.Query != "" {
@@ -62,30 +66,32 @@ func TestExecutionPickerDisabledAppearance(t *testing.T) {
 		Models: []composer.ExecutionModel{{ID: "alpha", Label: "Alpha", SupportsFast: true}}, ModelID: "alpha",
 		Fast: true, FastLabel: "Boost", ReduceMotion: true, Disabled: true,
 	}
-	ancestorDisabled := false
+	ancestorDisabled := ui.NewSignal(false)
 	th := theme.Theme(false)
 	// Compare the picker's own styling independently of native subtree dimming.
 	th.DisableAutoDimming = true
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(th)
-		ui.Column(c).Fill().AlignItems(ui.Start).Disabled(ancestorDisabled).Children(func() {
-			composer.ExecutionPicker(c, &state, opts)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start)).Disabled(ancestorDisabled).Children(func() {
+			composer.ExecutionPicker(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions { ancestorDisabled.Get(); return opts }})
 		})
 	}, 240, 80)
 	b := executionBounds(t, tt, ui.RoleButton, "Alpha · Boost")
-	tt.Move(b.X+b.W/2, b.Y+b.H/2)
+	tt.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	want := bytes.Clone(tt.Image().Pix)
-	opts.Disabled, ancestorDisabled = false, true
+	opts.Disabled = false
+	ancestorDisabled.Set(true)
 	tt.Frame()
-	if !bytes.Equal(want, tt.Image().Pix) || tt.Cursor() == ui.CursorPointer {
+	if !bytes.Equal(want, tt.Image().Pix) || tt.Cursor() == s.CursorPointer {
 		t.Errorf("inherited disabled picker differs from option-disabled picker, cursor=%v", tt.Cursor())
 	}
 	click(t, tt, "Alpha · Boost")
 	if state.Open {
 		t.Fatal("disabled ancestor allowed picker to open")
 	}
-	ancestorDisabled = false
-	tt.Frame()
+	ancestorDisabled.Set(false)
+	tt.SettleFrames(2)
 	if bytes.Equal(want, tt.Image().Pix) {
 		t.Error("re-enabled picker kept its disabled styling")
 	}

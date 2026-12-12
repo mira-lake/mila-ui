@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
@@ -76,9 +77,9 @@ func TestComposerSymmetricQueueSteerShortcutsAndGuide(t *testing.T) {
 			var gotModes []composer.SendMode
 			var guide []composer.ShortcutRow
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				guide = composer.ShortcutGuide(c, tc.shortcut, st.SendMode, true, composer.EscapeStopDouble)
-				composer.Composer(c, st, composer.Options{
+			tt := newTester(t, func() {
+				guide = composer.ShortcutGuide(tc.shortcut, st.SendMode, true, composer.EscapeStopDouble)
+				composer.Composer(st, composer.Options{
 					Status:         composer.StatusStreaming,
 					SubmitShortcut: tc.shortcut,
 					Orchestration:  composer.OrchestrationOptions{Enabled: true},
@@ -130,8 +131,8 @@ func TestEditedDraftSlotSubmissionSynchronizesBothShortcuts(t *testing.T) {
 			state.SelectDraftSlot(0)
 			state.SendMode = composer.SendModeQueue
 			var submitted composer.SubmitEvent
-			tt := ui.NewTester(func(c *ui.Context) {
-				composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				composer.Composer(state, composer.Options{
 					Label: "Prompt", Status: composer.StatusStreaming, SubmitShortcut: composer.SubmitEnter,
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
 					OnSubmit:      func(e composer.SubmitEvent) { submitted = e; state.ClearDraft() },
@@ -148,7 +149,7 @@ func TestEditedDraftSlotSubmissionSynchronizesBothShortcuts(t *testing.T) {
 			draft := state.Text
 			tt.Key(tc.mods, ui.KeyEnter)
 			tt.Frame()
-			editor, ok := tt.Access("Prompt")
+			editor, ok := tt.AccessNamed("Prompt")
 			if draft == "slot one draft" || submitted.Text != draft || submitted.Mode != tc.want || state.Text != "" || !ok || editor.Value != "" {
 				t.Fatalf("edited draft=%q sent=%q mode=%v; state=%q editor=%q", draft, submitted.Text, submitted.Mode, state.Text, editor.Value)
 			}
@@ -168,8 +169,8 @@ func TestComposerCollapseOnSubmit(t *testing.T) {
 	st.Text = "Long draft to send"
 	var expandedEvents []bool
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, st, composer.Options{
+	tt := newTester(t, func() {
+		composer.Composer(st, composer.Options{
 			SubmitShortcut:   composer.SubmitEnter,
 			CollapseOnSubmit: true,
 			OnExpandedChange: func(exp bool) {
@@ -200,8 +201,8 @@ func TestComposerCollapseOnSubmit(t *testing.T) {
 func TestComposerDisableLongPasteCollapse(t *testing.T) {
 	st := composer.NewState()
 	t.Cleanup(func() { st.Close() })
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, st, composer.Options{
+	tt := newTester(t, func() {
+		composer.Composer(st, composer.Options{
 			Attachments: composer.AttachmentOptions{
 				Enabled:                  true,
 				DisableLongPasteCollapse: true,
@@ -237,8 +238,8 @@ func TestComposerInlineAttachmentAnchorsBidirectionalLifecycle(t *testing.T) {
 	st.Text = "点击这里报错，切暗色白边"
 	var submitted composer.SubmitEvent
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, st, composer.Options{
+	tt := newTester(t, func() {
+		composer.Composer(st, composer.Options{
 			SubmitShortcut: composer.SubmitEnter,
 			Attachments: composer.AttachmentOptions{
 				Enabled:       true,
@@ -363,8 +364,8 @@ func TestComposerEscapeStopDoubleProtection(t *testing.T) {
 	st := composer.NewState()
 	t.Cleanup(func() { st.Close() })
 	stops := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, st, composer.Options{
+	tt := newTester(t, func() {
+		composer.Composer(st, composer.Options{
 			Status:     composer.StatusStreaming,
 			EscapeStop: composer.EscapeStopDouble,
 			OnStop:     func() { stops++ },
@@ -414,8 +415,8 @@ func TestComposerClearAttachmentsAndDirectRemovalStripInlineAnchors(t *testing.T
 	})
 	st.Text = "请看 "
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, st, composer.Options{
+	tt := newTester(t, func() {
+		composer.Composer(st, composer.Options{
 			Attachments: composer.AttachmentOptions{
 				Enabled:       true,
 				Files:         files,
@@ -507,20 +508,25 @@ func TestComposerExternalTextEditPrunesDroppedAttachmentAndRestoreDedup(t *testi
 		files.Close()
 	})
 	st.Text = "check "
+	st.Refresh()
 	status := composer.StatusStreaming
 	stops := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, st, composer.Options{
-			Status:     status,
-			EscapeStop: composer.EscapeStopDouble,
-			OnStop:     func() { stops++ },
-			Attachments: composer.AttachmentOptions{
-				Enabled:       true,
-				Files:         files,
-				InlineAnchors: true,
-			},
-		})
+	rev := ui.NewSignal(0)
+	tt := newTester(t, func() {
+		composer.Composer(st, composer.Options{OptionsFunc: func() composer.Options {
+			rev.Get()
+			return composer.Options{
+				Status:     status,
+				EscapeStop: composer.EscapeStopDouble,
+				OnStop:     func() { stops++ },
+				Attachments: composer.AttachmentOptions{
+					Enabled:       true,
+					Files:         files,
+					InlineAnchors: true,
+				},
+			}
+		}})
 	}, 760, 340)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -537,6 +543,7 @@ func TestComposerExternalTextEditPrunesDroppedAttachmentAndRestoreDedup(t *testi
 		t.Fatalf("expected [Image 1] and 1 file, got text=%q files=%d", st.Text, files.Len())
 	}
 	st.Text = "check "
+	st.Refresh()
 	tt.Frame()
 	if files.Len() != 0 {
 		t.Fatalf("external text edit removing [Image 1] left backing file behind: files=%d", files.Len())
@@ -572,11 +579,13 @@ func TestComposerExternalTextEditPrunesDroppedAttachmentAndRestoreDedup(t *testi
 		t.Fatal("expected EscapeStopArmed after first Esc")
 	}
 	status = composer.StatusIdle
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	if st.EscapeStopArmed(tt.Now()) {
 		t.Fatal("expected EscapeStopArmed cleared once streaming stopped")
 	}
 	status = composer.StatusStreaming
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()

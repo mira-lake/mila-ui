@@ -10,8 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -34,6 +37,7 @@ func makeTestPNG(t *testing.T, w, h int, fill color.RGBA) []byte {
 }
 
 type attachmentFixture struct {
+	update              func()
 	state               *composer.State
 	files               *dropzone.State
 	viewer              *imageviewer.State
@@ -49,10 +53,10 @@ type attachmentFixture struct {
 	onSubmit            func(composer.SubmitEvent)
 	stops               int
 	attachmentEvents    int
-	svc                 ui.Services
+	svc                 *ui.Context
 }
 
-func setupAttachments(t *testing.T, width, height int, configure func(*attachmentFixture)) (*attachmentFixture, *ui.Tester) {
+func setupAttachments(t *testing.T, width, height int, configure func(*attachmentFixture)) (*attachmentFixture, *testkit.Harness) {
 	t.Helper()
 	f := &attachmentFixture{
 		state:  composer.NewState(),
@@ -62,38 +66,43 @@ func setupAttachments(t *testing.T, width, height int, configure func(*attachmen
 	if configure != nil {
 		configure(f)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		f.svc = c.Services()
-		c.SetTheme(theme.Theme(f.dark))
-		attOpts := composer.AttachmentOptions{
-			Enabled:                !f.attachmentsDisabled,
-			Dropzone:               f.dzOpts,
-			LongPasteThreshold:     f.longChars,
-			LongPasteLineThreshold: f.longLines,
-			OnAttachmentsChange: func() {
-				f.attachmentEvents++
-			},
-		}
-		if !f.zeroBoilerplate {
-			attOpts.Files = f.files
-			attOpts.ImageViewer = f.viewer
-		}
-		c.Key("composer-att-root")
-		composer.Composer(c, f.state, composer.Options{
-			Status:      f.status,
-			Attachments: attOpts,
-			Dock:        f.dock,
-			OnSubmit: func(ev composer.SubmitEvent) {
-				f.submits = append(f.submits, ev)
-				if f.onSubmit != nil {
-					f.onSubmit(ev)
-				}
-			},
-			OnStop: func() {
-				f.stops++
-			},
-		})
-	}, width, height)
+	tt := newTester(t, func() {
+		c := ui.Current()
+		f.svc = c
+		rev := ui.NewSignal(0)
+		f.update = func() { rev.Set(rev.Peek() + 1) }
+		ui.Watch(rev.Get, func(_, _ int) { c.SetTheme(theme.Theme(f.dark)) })
+		composer.Composer(nil, composer.Options{StateFunc: func() *composer.State { rev.Get(); return f.state }, OptionsFunc: func() composer.Options {
+			rev.Get()
+			attOpts := composer.AttachmentOptions{
+				Enabled:                !f.attachmentsDisabled,
+				Dropzone:               f.dzOpts,
+				LongPasteThreshold:     f.longChars,
+				LongPasteLineThreshold: f.longLines,
+				OnAttachmentsChange: func() {
+					f.attachmentEvents++
+				},
+			}
+			if !f.zeroBoilerplate {
+				attOpts.Files = f.files
+				attOpts.ImageViewer = f.viewer
+			}
+
+			return composer.Options{
+				Status:      f.status,
+				Attachments: attOpts,
+				Dock:        f.dock,
+				OnSubmit: func(ev composer.SubmitEvent) {
+					f.submits = append(f.submits, ev)
+					if f.onSubmit != nil {
+						f.onSubmit(ev)
+					}
+				},
+				OnStop: func() {
+					f.stops++
+				}}
+		}})
+	}, float32(width), float32(height))
 	tt.SetLocale("en")
 	tt.Frame()
 	t.Cleanup(func() {
@@ -257,7 +266,7 @@ func TestWholeCardFileDropAndValidationFeedback(t *testing.T) {
 	dropY := editorRect.Y + editorRect.H/2
 
 	// Drop valid files onto the composer card.
-	if !tt.DropFiles(dropX, dropY, goPath, pngPath) {
+	if !tt.DropFiles(ui.Point{X: dropX, Y: dropY}, goPath, pngPath) {
 		t.Fatal("composer card did not accept DropFiles")
 	}
 	f.files.FlushAsync()
@@ -267,7 +276,7 @@ func TestWholeCardFileDropAndValidationFeedback(t *testing.T) {
 	}
 
 	// Drop a directory -> surfaces quiet dismissible inline refusal.
-	if !tt.DropFiles(dropX, dropY, subDir) {
+	if !tt.DropFiles(ui.Point{X: dropX, Y: dropY}, subDir) {
 		t.Fatal("DropFiles for folder not delivered")
 	}
 	f.files.FlushAsync()
@@ -287,7 +296,7 @@ func TestWholeCardFileDropAndValidationFeedback(t *testing.T) {
 	}
 
 	// Drop unsupported file type -> surfaces refusal notice.
-	tt.DropFiles(dropX, dropY, badPath)
+	tt.DropFiles(ui.Point{X: dropX, Y: dropY}, badPath)
 	f.files.FlushAsync()
 	tt.Frame()
 	if f.files.Error() == "" {
@@ -720,6 +729,7 @@ func TestImageViewerInvalidatesOnSameIDReplacementAndDisable(t *testing.T) {
 		t.Fatal("expected image viewer to open on b.png")
 	}
 	f.attachmentsDisabled = true
+	f.update()
 	tt.Frame()
 	if f.viewer.IsOpen() {
 		t.Fatal("viewer remained open after disabling Attachments.Enabled")
@@ -746,6 +756,7 @@ func TestDisablingAttachmentsRestoresStreamingStopAction(t *testing.T) {
 	}
 
 	f.attachmentsDisabled = true
+	f.update()
 	tt.Frame()
 
 	if _, ok := tt.Find("Stop"); !ok {
@@ -873,11 +884,12 @@ func TestHiddenQueueCheckoutWaitsForFilePreparation(t *testing.T) {
 	files := dropzone.NewState()
 	defer files.Close()
 	enabled := true
-	var svc ui.Services
+	var svc *ui.Context
 	var submits int
-	tt := ui.NewTester(func(c *ui.Context) {
-		svc = c.Services()
-		composer.Composer(c, state, composer.Options{
+	tt := newTester(t, func() {
+		c := ui.Current()
+		svc = c
+		composer.Composer(state, composer.Options{
 			SubmitShortcut: composer.SubmitEnter,
 			Orchestration:  composer.OrchestrationOptions{Enabled: enabled},
 			Attachments:    composer.AttachmentOptions{Enabled: true, Files: files},
@@ -930,8 +942,8 @@ func TestCheckoutRestoresFileOnlyDraft(t *testing.T) {
 			t.Cleanup(files.Close)
 			state := composer.NewState()
 			t.Cleanup(state.Close)
-			tt := ui.NewTester(func(c *ui.Context) {
-				composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
 					Attachments:   composer.AttachmentOptions{Enabled: true, Files: files},
 				})
@@ -983,8 +995,8 @@ func TestCheckoutReleasesFileOnlyStashWhenClearedOrClosed(t *testing.T) {
 			t.Cleanup(files.Close)
 			state := composer.NewState()
 			t.Cleanup(state.Close)
-			tt := ui.NewTester(func(c *ui.Context) {
-				composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
 					Attachments:   composer.AttachmentOptions{Enabled: true, Files: files},
 				})
@@ -1026,8 +1038,8 @@ func TestCheckoutAttachmentCallbackSeesRestoredDraft(t *testing.T) {
 			files := dropzone.NewState()
 			t.Cleanup(files.Close)
 			var onChange func()
-			tt := ui.NewTester(func(c *ui.Context) {
-				composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
 					Attachments: composer.AttachmentOptions{
 						Enabled: true, Files: files,
@@ -1086,13 +1098,16 @@ func TestAttachmentNoticeDismissRequiresAvailableComposer(t *testing.T) {
 			files := dropzone.NewState()
 			t.Cleanup(files.Close)
 			files.SetError("Unsupported attachment")
-			disabled := true
-			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
-				ui.Column(c).FillWidth().Disabled(disabled && ancestor).Children(func() {
-					composer.Composer(c, &state, composer.Options{
-						Disabled:    disabled && !ancestor,
-						Attachments: composer.AttachmentOptions{Enabled: true, Files: files},
-					})
+			disabled := ui.NewSignal(true)
+			tt := newComposerTester(t, 760, 480, false, func() {
+				ui.Column().Style(style.Width(style.Fill)).Disabled(func() bool { return disabled.Get() && ancestor }).Children(func() {
+					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
+						disabled.Get()
+						return composer.Options{
+							Disabled:    disabled.Get() && !ancestor,
+							Attachments: composer.AttachmentOptions{Enabled: true, Files: files},
+						}
+					}})
 				})
 			})
 			label := "Dismiss attachment notice"
@@ -1101,12 +1116,12 @@ func TestAttachmentNoticeDismissRequiresAvailableComposer(t *testing.T) {
 				t.Fatalf("unavailable notice dismiss = %+v (found %v)", notice, ok)
 			}
 			r := notice.Bounds
-			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			if files.Error() == "" {
 				t.Fatal("unavailable composer dismissed the notice")
 			}
-			disabled = false
-			tt.Frame()
+			disabled.Set(false)
+			tt.SettleFrames(2)
 			click(t, tt, label)
 			if files.Error() != "" {
 				t.Fatal("available composer did not dismiss the notice")
@@ -1126,23 +1141,26 @@ func TestComposerUnavailableRetiresAttachmentPresentations(t *testing.T) {
 			png := makeTestPNG(t, 32, 32, color.RGBA{R: 200, A: 255})
 			files.AddCandidates([]dropzone.Candidate{{Name: "preview.png", MIMEType: "image/png", Data: png}})
 			var viewer imageviewer.State
-			unavailable := false
-			tt := newComposerTester(880, 620, false, func(c *ui.Context) {
-				ui.Column(c).FillWidth().Disabled(unavailable && mode == "disabled ancestor").
-					Hidden(unavailable && mode == "hidden route").Children(func() {
-					composer.Composer(c, &state, composer.Options{
-						Disabled:     unavailable && mode == "disabled",
-						ReduceMotion: true,
-						Attachments:  composer.AttachmentOptions{Enabled: true, Files: files, ImageViewer: &viewer},
-					})
+			unavailable := ui.NewSignal(false)
+			tt := newComposerTester(t, 880, 620, false, func() {
+				ui.Column().Style(style.Width(style.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
+					Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
+					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
+						unavailable.Get()
+						return composer.Options{
+							Disabled:     unavailable.Get() && mode == "disabled",
+							ReduceMotion: true,
+							Attachments:  composer.AttachmentOptions{Enabled: true, Files: files, ImageViewer: &viewer},
+						}
+					}})
 				})
 			})
 			setUnavailable := func(value bool) {
-				unavailable = value
+				unavailable.Set(value)
 				if mode == "window hidden" {
 					tt.SetWindowHidden(value)
 				}
-				tt.Frame()
+				tt.SettleFrames(2)
 			}
 
 			click(t, tt, "Preview pasted text (2 lines)")
@@ -1191,27 +1209,42 @@ func TestSharedAttachmentViewerRespectsComposerOwnership(t *testing.T) {
 			}
 			secondFiles.Replace([]dropzone.Item{b})
 
-			secondEnabled, secondDisabled := true, false
-			tt := newComposerTester(880, 620, false, func(c *ui.Context) {
-				composer.Composer(c.Key("first"), &first, composer.Options{
+			secondEnabled, secondDisabled := ui.NewSignal(true), ui.NewSignal(false)
+			tt := newComposerTester(t, 880, 620, false, func() {
+				composer.Composer(&first, composer.Options{
 					ReduceMotion: true,
 					Attachments:  composer.AttachmentOptions{Enabled: true, Files: firstFiles, ImageViewer: &viewer},
 				})
-				composer.Composer(c.Key("second"), &second, composer.Options{
-					Disabled:     secondDisabled,
-					ReduceMotion: true,
-					Attachments:  composer.AttachmentOptions{Enabled: secondEnabled, Files: secondFiles, ImageViewer: &viewer},
-				})
+				composer.Composer(&second, composer.Options{OptionsFunc: func() composer.Options {
+					return composer.Options{
+						Disabled:     secondDisabled.Get(),
+						ReduceMotion: true,
+						Attachments:  composer.AttachmentOptions{Enabled: secondEnabled.Get(), Files: secondFiles, ImageViewer: &viewer},
+					}
+				}})
 			})
+			if _, ok := tt.Find("Inspect image second.png"); !ok {
+				t.Fatal("sibling attachment was not initially available")
+			}
 			click(t, tt, "Inspect image first.png")
 			if !viewer.IsOpen() || viewer.Current().Title != "first.png" {
 				t.Fatal("the sibling invalidated the first Composer's opening")
 			}
 			opened := viewer.Request()
-			secondEnabled = false
+			secondEnabled.Set(false)
 			tt.Frame()
-			secondEnabled, secondDisabled = true, true
+			if _, ok := tt.Find("Inspect image second.png"); ok || tt.HasText("second.png") {
+				t.Error("attachment remained when disabled")
+			}
+			if !viewer.IsOpen() || viewer.Request() != opened {
+				t.Error("disabling sibling attachments closed the viewer")
+			}
+			secondDisabled.Set(true)
+			secondEnabled.Set(true)
 			tt.Frame()
+			if _, ok := tt.Find("Inspect image second.png"); ok || !tt.HasText("second.png") {
+				t.Error("disabled sibling did not show a passive attachment")
+			}
 			if !viewer.IsOpen() || viewer.Request() != opened || viewer.Current().Origin.Item != a.ID {
 				t.Fatal("unavailable sibling retired an opening it did not own")
 			}
@@ -1221,5 +1254,56 @@ func TestSharedAttachmentViewerRespectsComposerOwnership(t *testing.T) {
 				t.Fatal("removing the owner's attachment did not close the viewer")
 			}
 		})
+	}
+}
+
+func TestComposerRetiresCallbacksForReplacedFileSource(t *testing.T) {
+	state := composer.NewState()
+	t.Cleanup(state.Close)
+	a, b := dropzone.NewState(), dropzone.NewState()
+	t.Cleanup(a.Close)
+	t.Cleanup(b.Close)
+	source := ui.NewSignal(a)
+	mounted := ui.NewSignal(true)
+	var attempts []dropzone.UploadAttempt
+	var notifications, edits int
+	tt := newComposerTester(t, 740, 460, false, func() {
+		ui.Show(mounted.Get, func() {
+			composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+				return composer.Options{Attachments: composer.AttachmentOptions{
+					Enabled: true, Files: source.Get(),
+					Dropzone: dropzone.Options{
+						OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() { attempts = append(attempts, a); return nil },
+						OnChange: func([]dropzone.ItemSummary) { notifications++ },
+					},
+					OnAttachmentsChange: func() { edits++ },
+				}}
+			}})
+		})
+	})
+	a.AddCandidates([]dropzone.Candidate{{Name: "first.txt", Size: 10}})
+	source.Set(b)
+	tt.Frame()
+	b.AddCandidates([]dropzone.Candidate{{Name: "second.txt", Size: 10}})
+	tt.Frame()
+	if len(attempts) != 2 || notifications == 0 || edits == 0 {
+		t.Fatalf("missing uploads or callbacks: %d %d %d", len(attempts), notifications, edits)
+	}
+	events, changes := notifications, edits
+	if !attempts[0].Complete() {
+		t.Fatal("caller-owned upload retired with the composer")
+	}
+	if notifications != events || edits != changes {
+		t.Fatal("old receipt called a retired subscriber")
+	}
+	if !attempts[1].Complete() || notifications != events+1 || edits != changes+1 {
+		t.Fatal("current receipt did not notify the active source once")
+	}
+	mounted.Set(false)
+	tt.Frame()
+	events, changes = notifications, edits
+	b.AddCandidates([]dropzone.Candidate{{Name: "after.txt", Size: 10}})
+	if notifications != events || edits != changes || len(attempts) != 2 {
+		t.Fatal("unmounted composer still received file events")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
@@ -44,8 +45,8 @@ func TestSlotSwitchAndSubmitBetweenBuilds(t *testing.T) {
 			}
 			var sent []composer.SubmitEvent
 			f.opts.OnSubmit = func(e composer.SubmitEvent) { sent = append(sent, e) }
-			f.Frame()
-			click(t, f.Tester, "Message composer")
+			f.publish()
+			click(t, f.Harness, "Message composer")
 			f.Type("outgoing")
 			f.Key(0, ui.KeyHome)
 			f.Type("edited ")
@@ -78,8 +79,8 @@ func TestRepeatedSlotSwitchInOneBatch(t *testing.T) {
 	f.state.SelectDraftSlot(1)
 	f.state.ReplaceDraft("other")
 	f.state.SelectDraftSlot(0)
-	f.Frame()
-	click(t, f.Tester, "Message composer")
+	f.publish()
+	click(t, f.Harness, "Message composer")
 	f.Type("home")
 	f.batch(func() { f.Key(ui.Alt, ui.KeyDown) }, func() { f.Key(ui.Alt, ui.KeyDown) }, func() { f.Key(ui.Cmd, ui.KeyZ) }, func() { f.Key(ui.Cmd, ui.KeyEnter) })
 	if !slices.Equal(slots, []int{1, 0}) || !slices.Equal(sent, []string{"home"}) || f.state.Text != "home" {
@@ -124,8 +125,8 @@ func TestActionSnapshotsPruneDroppedAnchors(t *testing.T) {
 			}
 			changes := 0
 			f.opts.Attachments.OnAttachmentsChange = func() { changes++ }
-			f.Frame()
-			click(t, f.Tester, "Message composer")
+			f.publish()
+			click(t, f.Harness, "Message composer")
 			f.Key(ui.Cmd, ui.KeyA)
 			changes = 0
 			edit := func() { f.Type("替代") }
@@ -206,8 +207,8 @@ func TestPruneObserverTakesOverDraftAction(t *testing.T) {
 				}
 				files.Replace([]dropzone.Item{{ID: "second", Name: "new.txt"}})
 			}
-			f.Frame()
-			click(t, f.Tester, "Message composer")
+			f.publish()
+			click(t, f.Harness, "Message composer")
 			f.Key(ui.Cmd, ui.KeyA)
 			armed = true
 			key := func() { f.Key(ui.Cmd, ui.KeyEnter) }
@@ -215,7 +216,7 @@ func TestPruneObserverTakesOverDraftAction(t *testing.T) {
 				key = func() { f.Key(ui.Alt, ui.KeyDown) }
 			}
 			f.batch(func() { f.Type("replacement") }, key)
-			n, ok := f.Access("Message composer")
+			n, ok := f.AccessNamed("Message composer")
 			items := files.Summaries()
 			if !taken || len(sent) != 0 || s.DraftSlotIndex() != 0 || s.Text != want || !ok || n.Value != want ||
 				len(items) != 1 || items[0].Name != "new.txt" {
@@ -238,7 +239,7 @@ func TestDirectEditBeforeDraftSnapshot(t *testing.T) {
 				t.Fatal("checkout failed")
 			}
 			files := insertFileAndPaste(t, f)
-			f.Frame()
+			f.publish()
 			s.Text = "replacement"
 			switch action {
 			case "select slot":
@@ -267,13 +268,13 @@ func TestSurvivingAndUnanchoredAttachmentsRemainSendable(t *testing.T) {
 	s := &f.state
 	s.InsertAttachmentAnchor("file", "file", "copy", "[Again]", "Again", -1, -1)
 	s.AddPastedSnippet("plain card")
-	f.Frame()
+	f.publish()
 	var sent []composer.SubmitEvent
 	f.opts.OnSubmit = func(ev composer.SubmitEvent) { sent = append(sent, ev) }
 	// Only the last file occurrence and the card without an anchor survive.
 	s.Text = " [Again]"
-	f.Frame()
-	click(t, f.Tester, "Message composer")
+	f.publish()
+	click(t, f.Harness, "Message composer")
 	f.Key(ui.Cmd, ui.KeyEnter)
 	if files.Len() != 1 || len(sent) != 1 || len(sent[0].References) != 1 || len(sent[0].Attachments) != 1 || len(sent[0].PastedSnippets) != 1 || sent[0].PastedSnippets[0].Text != "plain card" {
 		t.Fatalf("submission = %+v", sent)
@@ -323,9 +324,9 @@ func TestRestoredAnchorReplacesDifferentIDAtSameReferenceCount(t *testing.T) {
 			refs = append(refs, composer.Reference{ID: "a", Trigger: composer.TriggerAttachment,
 				Category: "file", Token: "[A]", RuneStart: len(prefix), RuneEnd: len(initial)})
 			s.ReplaceDraftWithReferences(initial, refs)
-			f.Frame()
+			f.publish()
 			s.Text = prefix
-			f.Frame()
+			f.publish()
 			// Reattach A, then bind the same position to B. Restoring the original
 			// text will recover A's archived reference while dropping B's backing.
 			files.Replace([]dropzone.Item{{ID: "a", Name: "a.txt"}, {ID: "b", Name: "b.txt"}})
@@ -335,7 +336,7 @@ func TestRestoredAnchorReplacesDifferentIDAtSameReferenceCount(t *testing.T) {
 				t.Fatalf("before restoration: %+v", got)
 			}
 			s.Text = initial
-			f.Frame()
+			f.publish()
 			got := s.References()
 			items := files.Summaries()
 			if len(got) != len(refs) || got[len(got)-1].ID != "a" || len(items) != 1 || items[0].ID != "a" {
@@ -357,8 +358,8 @@ func TestPruneObserverProjectsReplacementBeforeNextSubmitKey(t *testing.T) {
 	}
 	var sent []string
 	f.opts.OnSubmit = func(e composer.SubmitEvent) { sent = append(sent, e.Text) }
-	f.Frame()
-	click(t, f.Tester, "Message composer")
+	f.publish()
+	click(t, f.Harness, "Message composer")
 	f.Key(ui.Cmd, ui.KeyA)
 	submit := func() { f.Key(ui.Cmd, ui.KeyEnter) }
 	f.batch(func() { f.Type("typed replacement") }, submit, submit)

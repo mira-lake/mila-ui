@@ -6,13 +6,17 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type completionFixture struct {
+	update                 func()
 	state                  *composer.State
 	shortcut               composer.SubmitShortcut
 	loading                bool
@@ -44,41 +48,41 @@ type completionFixture struct {
 func defaultCompletionItems() []composer.CompletionItem {
 	return []composer.CompletionItem{
 		{
-			ID:             "model-gpt-54",
+			ID:             "model-row-54",
 			Trigger:        composer.TriggerEntity,
 			Category:       "model",
-			Label:          "gpt-5.4",
-			ShortToken:     "gpt-5.4",
-			Subtitle:       "codex-pro",
+			Label:          "row-5.4",
+			ShortToken:     "row-5.4",
+			Subtitle:       "group-pro",
 			Badge:          "84%",
-			Keywords:       []string{"codex", "openai"},
+			Keywords:       []string{"group", "team01"},
 			Variants:       []string{"medium", "high", "xhigh"},
 			DefaultVariant: "high",
 			RecentRank:     30,
 			Meta: map[string]string{
-				"provider": "codex",
-				"account":  "codex-pro",
-				"model":    "gpt-5.4",
+				"provider": "group",
+				"account":  "group-pro",
+				"model":    "row-5.4",
 				"quota":    "84%",
 			},
 		},
 		{
-			ID:             "model-claude-opus",
+			ID:             "model-second-full",
 			Trigger:        composer.TriggerEntity,
 			Category:       "model",
-			Label:          "claude-opus-4.6",
-			ShortToken:     "claude-opus-4.6",
-			Subtitle:       "claude-max",
+			Label:          "second-full-4.6",
+			ShortToken:     "second-full-4.6",
+			Subtitle:       "second-max",
 			Badge:          "62%",
-			Keywords:       []string{"anthropic", "claude"},
+			Keywords:       []string{"providerb", "second"},
 			Variants:       []string{"medium", "high"},
 			DefaultVariant: "high",
 			Pinned:         true,
 			RecentRank:     20,
 			Meta: map[string]string{
-				"provider": "anthropic",
-				"account":  "claude-max",
-				"model":    "claude-opus-4.6",
+				"provider": "providerb",
+				"account":  "second-max",
+				"model":    "second-full-4.6",
 			},
 		},
 		{
@@ -165,7 +169,7 @@ func defaultCompletionCategories() []composer.CompletionCategory {
 	}
 }
 
-func setupCompletion(t *testing.T, configure func(*completionFixture)) (*completionFixture, *ui.Tester) {
+func setupCompletion(t *testing.T, configure func(*completionFixture)) (*completionFixture, *testkit.Harness) {
 	t.Helper()
 	f := &completionFixture{
 		state:      composer.NewState(),
@@ -178,56 +182,61 @@ func setupCompletion(t *testing.T, configure func(*completionFixture)) (*complet
 	if configure != nil {
 		configure(f)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(f.dark))
+	tt := newTester(t, func() {
+		c := ui.Current()
+		rev := ui.NewSignal(0)
+		f.update = func() { rev.Set(rev.Peek() + 1) }
+		ui.Watch(rev.Get, func(_, _ int) { c.SetTheme(theme.Theme(f.dark)) })
 		// Place composer near the bottom so upward popovers have ample headroom.
-		ui.Column(c).FillWidth().FillHeight().Justify(ui.End).Padding(16).Children(func() {
-			c.Key("composer-completion-root")
-			composer.Composer(c, f.state, composer.Options{
-				SubmitShortcut: f.shortcut,
-				OnPlanModeChange: func(active bool) {
-					f.planChanges = append(f.planChanges, active)
-				},
-				Voice: composer.VoiceOptions{
-					Enabled: f.voiceEnabled,
-					Phase:   f.voicePhase,
-					OnCancel: func() {
-						f.voiceCancels++
-						f.voicePhase = recorder.Idle
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+			composer.Composer(nil, composer.Options{StateFunc: func() *composer.State { rev.Get(); return f.state }, OptionsFunc: func() composer.Options {
+				rev.Get()
+				return composer.Options{
+					SubmitShortcut: f.shortcut,
+					OnPlanModeChange: func(active bool) {
+						f.planChanges = append(f.planChanges, active)
 					},
-				},
-				Completion: composer.CompletionOptions{
-					Items:                  f.items,
-					Query:                  f.queryFn,
-					Categories:             f.categories,
-					Loading:                f.loading,
-					EmptyText:              f.emptyText,
-					MaxVisible:             f.maxVisible,
-					VariantCycleKey:        f.variantCycleKey,
-					DisableFolderDrillDown: f.disableFolderDrillDown,
-					DisableShortRefs:       f.disableShortRefs,
-					OnSelect: func(ref composer.Reference) {
-						f.selectedRefs = append(f.selectedRefs, ref)
+					Voice: composer.VoiceOptions{
+						Enabled: f.voiceEnabled,
+						Phase:   f.voicePhase,
+						OnCancel: func() {
+							f.voiceCancels++
+							f.voicePhase = recorder.Idle
+							f.update()
+						},
 					},
-					OnCommand: func(item composer.CompletionItem, args string) {
-						f.commands = append(f.commands, struct {
-							item composer.CompletionItem
-							args string
-						}{item: item, args: args})
-						if item.ID == "cmd-plan" {
-							f.state.PlanMode = !f.state.PlanMode
-						}
+					Completion: composer.CompletionOptions{
+						Items:                  f.items,
+						Query:                  f.queryFn,
+						Categories:             f.categories,
+						Loading:                f.loading,
+						EmptyText:              f.emptyText,
+						MaxVisible:             f.maxVisible,
+						VariantCycleKey:        f.variantCycleKey,
+						DisableFolderDrillDown: f.disableFolderDrillDown,
+						DisableShortRefs:       f.disableShortRefs,
+						OnSelect: func(ref composer.Reference) {
+							f.selectedRefs = append(f.selectedRefs, ref)
+						},
+						OnCommand: func(item composer.CompletionItem, args string) {
+							f.commands = append(f.commands, struct {
+								item composer.CompletionItem
+								args string
+							}{item: item, args: args})
+							if item.ID == "cmd-plan" {
+								f.state.PlanMode = !f.state.PlanMode
+							}
+						},
 					},
-				},
-				Dock: composer.DockOptions{
-					ShowReferences: f.showDockRefs,
-				},
-				OnSubmit: func(ev composer.SubmitEvent) {
-					f.submits = append(f.submits, ev)
-				},
-			})
+					Dock: composer.DockOptions{
+						ShowReferences: f.showDockRefs,
+					},
+					OnSubmit: func(ev composer.SubmitEvent) {
+						f.submits = append(f.submits, ev)
+					}}
+			}})
 		})
-	}, f.width, f.height)
+	}, float32(f.width), float32(f.height))
 	tt.SetLocale("en")
 	tt.Frame()
 	return f, tt
@@ -238,13 +247,13 @@ func TestMentionTriggerFilterAcceptAndSubmitReferences(t *testing.T) {
 	click(t, tt, "Message composer")
 	tt.Type("inspect @tool")
 
-	if _, ok := tt.Access("All"); ok {
+	if _, ok := tt.AccessNamed("All"); ok {
 		t.Fatal("legacy file-only completion should not show category tabs")
 	}
-	if _, ok := tt.Access("toolbar.go"); !ok {
+	if _, ok := tt.AccessNamed("toolbar.go"); !ok {
 		t.Fatal("@tool did not open completion popup with toolbar.go")
 	}
-	if _, ok := tt.Access("composer.go"); ok {
+	if _, ok := tt.AccessNamed("composer.go"); ok {
 		t.Fatal("@tool should filter out non-matching composer.go")
 	}
 
@@ -275,28 +284,28 @@ func TestMentionCategoryTabsGroupingAndAtomicFolderDeletion(t *testing.T) {
 	})
 	click(t, tt, "Message composer")
 	tt.Type("@")
-	file, fileOK := tt.Access("src.go")
-	folder, folderOK := tt.Access("pkg_src/")
+	file, fileOK := tt.AccessNamed("src.go")
+	folder, folderOK := tt.AccessNamed("pkg_src/")
 	if !fileOK || !folderOK || folder.Bounds.Y >= file.Bounds.Y {
 		t.Fatalf("All should group folders before files: file=%+v, folder=%+v", file, folder)
 	}
-	if _, ok := tt.Access("Models"); ok {
+	if _, ok := tt.AccessNamed("Models"); ok {
 		t.Fatal("entity tabs leaked into mention completion")
 	}
 
 	tt.Type("src")
-	file, fileOK = tt.Access("src.go")
-	folder, folderOK = tt.Access("pkg_src/")
+	file, fileOK = tt.AccessNamed("src.go")
+	folder, folderOK = tt.AccessNamed("pkg_src/")
 	if !fileOK || !folderOK || file.Bounds.Y >= folder.Bounds.Y {
 		t.Fatalf("search should rank the prefix-matched file ahead of the folder: file=%+v, folder=%+v", file, folder)
 	}
 
 	click(t, tt, "Files")
-	if _, ok := tt.Access("pkg_src/"); ok {
+	if _, ok := tt.AccessNamed("pkg_src/"); ok {
 		t.Fatal("Files tab still shows the folder")
 	}
 	click(t, tt, "Folders")
-	if _, ok := tt.Access("src.go"); ok {
+	if _, ok := tt.AccessNamed("src.go"); ok {
 		t.Fatal("Folders tab still shows the file")
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -325,14 +334,14 @@ func TestMentionExplicitCategoriesAndPrefixTabSwitch(t *testing.T) {
 	})
 	click(t, tt, "Message composer")
 	tt.Type("@d:comp")
-	if _, ok := tt.Access("composer.go"); ok {
+	if _, ok := tt.AccessNamed("composer.go"); ok {
 		t.Fatal("folder prefix still shows file rows")
 	}
 	click(t, tt, "Source files")
 	if f.state.Text != "@comp" {
 		t.Fatalf("switching tabs should remove the prefix: %q", f.state.Text)
 	}
-	if _, ok := tt.Access("ui/composer/"); ok {
+	if _, ok := tt.AccessNamed("ui/composer/"); ok {
 		t.Fatal("Source files tab still shows the folder")
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -353,20 +362,20 @@ func folderCompletionItems() []composer.CompletionItem {
 	}
 }
 
-func setupFolderCompletion(t *testing.T) (*completionFixture, *ui.Tester) {
+func setupFolderCompletion(t *testing.T) (*completionFixture, *testkit.Harness) {
 	t.Helper()
 	f, tt := setupCompletion(t, func(f *completionFixture) { f.items = folderCompletionItems() })
 	click(t, tt, "Message composer")
 	return f, tt
 }
 
-func assertFolderBrowsing(t *testing.T, f *completionFixture, tt *ui.Tester, wantText string) {
+func assertFolderBrowsing(t *testing.T, f *completionFixture, tt *testkit.Harness, wantText string) {
 	t.Helper()
 	tt.Frame()
 	if f.state.Text != wantText || len(f.state.References()) != 0 || len(f.selectedRefs) != 0 {
 		t.Fatalf("browsing state = %q, refs = %+v, selected = %+v", f.state.Text, f.state.References(), f.selectedRefs)
 	}
-	if _, ok := tt.Access("Completion suggestions"); !ok || !tt.Focused("Message composer") {
+	if _, ok := tt.AccessNamed("Completion suggestions"); !ok || !tt.Focused("Message composer") {
 		t.Fatal("browsing should keep the popup open and editor focused")
 	}
 }
@@ -374,32 +383,32 @@ func assertFolderBrowsing(t *testing.T, f *completionFixture, tt *ui.Tester, wan
 func TestMentionFolderDrillDownAndSelect(t *testing.T) {
 	f, tt := setupFolderCompletion(t)
 	tt.Type("@")
-	if _, ok := tt.Access("Tab open · Enter select"); !ok {
+	if _, ok := tt.AccessNamed("Tab open · Enter select"); !ok {
 		t.Fatal("missing keyboard hint on the active folder")
 	}
 	tt.Type("d:docs")
 	tt.Key(0, ui.KeyTab)
 	assertFolderBrowsing(t, f, tt, "@docs/")
 
-	folder, folderOK := tt.Access("docs/research/")
-	file, fileOK := tt.Access("README.md")
+	folder, folderOK := tt.AccessNamed("docs/research/")
+	file, fileOK := tt.AccessNamed("README.md")
 	if !folderOK || !fileOK || folder.Bounds.Y >= file.Bounds.Y {
 		t.Fatalf("expected direct folder before direct file: folder=%+v, file=%+v", folder, file)
 	}
 	for _, label := range []string{"docs/", "composer-ux.md", "~/notes/"} {
-		if _, ok := tt.Access(label); ok {
+		if _, ok := tt.AccessNamed(label); ok {
 			t.Errorf("unexpected %q while browsing docs/", label)
 		}
 	}
 
 	tt.Key(0, ui.KeyTab)
 	assertFolderBrowsing(t, f, tt, "@docs/research/")
-	if _, ok := tt.Access("composer-ux.md"); !ok {
+	if _, ok := tt.AccessNamed("composer-ux.md"); !ok {
 		t.Fatal("nested directory should show its direct file")
 	}
 	tt.Key(0, ui.KeyBackspace)
 	assertFolderBrowsing(t, f, tt, "@docs/")
-	if _, ok := tt.Access("docs/research/"); !ok {
+	if _, ok := tt.AccessNamed("docs/research/"); !ok {
 		t.Fatal("stepping up should show the exited directory")
 	}
 	// Enter selects the highlighted exited directory after backing out.
@@ -410,7 +419,7 @@ func TestMentionFolderDrillDownAndSelect(t *testing.T) {
 		len(f.selectedRefs) != 1 || f.selectedRefs[0].ID != "research" {
 		t.Fatalf("nested folder commit = %q, refs = %+v, selected = %+v", f.state.Text, refs, f.selectedRefs)
 	}
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("committing a folder should close the popup")
 	}
 }
@@ -483,7 +492,7 @@ func TestMentionFolderDrillDisabled(t *testing.T) {
 	click(t, tt, "Message composer")
 	tt.Type("@")
 	for _, label := range []string{"Open folder", "Tab open · Enter select"} {
-		if _, ok := tt.Access(label); ok {
+		if _, ok := tt.AccessNamed(label); ok {
 			t.Errorf("disabled folder browsing still shows %q", label)
 		}
 	}
@@ -491,7 +500,7 @@ func TestMentionFolderDrillDisabled(t *testing.T) {
 	if refs := f.state.References(); f.state.Text != "@docs/ " || len(refs) != 1 || refs[0].ID != "dir" {
 		t.Fatalf("disabled folder Tab commit = %q, refs = %+v", f.state.Text, refs)
 	}
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("disabled folder Tab should close the popup")
 	}
 }
@@ -508,10 +517,10 @@ func TestMentionDirectoryQueries(t *testing.T) {
 		t.Run(test.query, func(t *testing.T) {
 			_, tt := setupFolderCompletion(t)
 			tt.Type(test.query)
-			if _, ok := tt.Access(test.shown); !ok {
+			if _, ok := tt.AccessNamed(test.shown); !ok {
 				t.Errorf("missing %q", test.shown)
 			}
-			if _, ok := tt.Access(test.hidden); ok {
+			if _, ok := tt.AccessNamed(test.hidden); ok {
 				t.Errorf("unexpected %q", test.hidden)
 			}
 		})
@@ -558,31 +567,31 @@ func TestEntityMarkdownGuardsTabVariantCycleAndStructuredSubmit(t *testing.T) {
 
 	// Markdown headings and mid-word '#' must not open the popup.
 	tt.Type("# Heading")
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("Markdown '# Heading' unexpectedly opened completion popup")
 	}
 	f.state.ClearDraft()
 	tt.Frame()
 	click(t, tt, "Message composer")
 	tt.Type("## Subheading")
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("Markdown '## Subheading' unexpectedly opened completion popup")
 	}
 	f.state.ClearDraft()
 	tt.Frame()
 	click(t, tt, "Message composer")
 	tt.Type("url#anchor")
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("mid-word 'url#anchor' unexpectedly opened completion popup")
 	}
 
-	// '#codex' opens flattened model row; Tab cycles default high -> xhigh; Enter inserts without submitting.
+	// '#group' opens flattened model row; Tab cycles default high -> xhigh; Enter inserts without submitting.
 	f.state.ClearDraft()
 	tt.Frame()
 	click(t, tt, "Message composer")
-	tt.Type("delegate to #codex")
-	if _, ok := tt.Access("gpt-5.4"); !ok {
-		t.Fatal("#codex did not show flattened gpt-5.4 row")
+	tt.Type("delegate to #group")
+	if _, ok := tt.AccessNamed("row-5.4"); !ok {
+		t.Fatal("#group did not show flattened row-5.4 row")
 	}
 
 	// Default variant is high; pressing Tab cycles to xhigh without enabling PlanMode.
@@ -594,7 +603,7 @@ func TestEntityMarkdownGuardsTabVariantCycleAndStructuredSubmit(t *testing.T) {
 	if len(f.submits) != 0 {
 		t.Fatalf("Enter while popup open submitted draft in SubmitEnter mode: %+v", f.submits)
 	}
-	wantText := "delegate to #gpt-5.4(xhigh) "
+	wantText := "delegate to #row-5.4(xhigh) "
 	if f.state.Text != wantText {
 		t.Fatalf("state.Text = %q, want %q", f.state.Text, wantText)
 	}
@@ -608,7 +617,7 @@ func TestEntityMarkdownGuardsTabVariantCycleAndStructuredSubmit(t *testing.T) {
 		t.Fatalf("SubmitEvent.References = %+v, want 1", f.submits[0].References)
 	}
 	ref := f.submits[0].References[0]
-	if ref.ID != "model-gpt-54" || ref.Variant != "xhigh" || ref.Meta["account"] != "codex-pro" || ref.Meta["provider"] != "codex" {
+	if ref.ID != "model-row-54" || ref.Variant != "xhigh" || ref.Meta["account"] != "group-pro" || ref.Meta["provider"] != "group" {
 		t.Fatalf("unexpected structured model reference: %+v", ref)
 	}
 }
@@ -616,25 +625,25 @@ func TestEntityMarkdownGuardsTabVariantCycleAndStructuredSubmit(t *testing.T) {
 func TestVariantCapsuleDirectClickAndLastUsedMemory(t *testing.T) {
 	f, tt := setupCompletion(t, nil)
 	click(t, tt, "Message composer")
-	tt.Type("#codex")
+	tt.Type("#group")
 
 	// Active row exposes inline variant capsules; clicking "medium" inserts immediately.
 	click(t, tt, "medium")
-	if f.state.Text != "#gpt-5.4(medium) " {
-		t.Fatalf("capsule click inserted %q, want %q", f.state.Text, "#gpt-5.4(medium) ")
+	if f.state.Text != "#row-5.4(medium) " {
+		t.Fatalf("capsule click inserted %q, want %q", f.state.Text, "#row-5.4(medium) ")
 	}
 	if refs := f.state.References(); len(refs) != 1 || refs[0].Variant != "medium" {
 		t.Fatalf("capsule click refs = %+v", refs)
 	}
 
-	// Next time '#codex' is opened, "medium" is remembered as last-used variant.
+	// Next time '#group' is opened, "medium" is remembered as last-used variant.
 	f.state.ClearDraft()
 	tt.Frame()
 	click(t, tt, "Message composer")
-	tt.Type("#codex")
+	tt.Type("#group")
 	tt.Key(0, ui.KeyEnter)
-	if f.state.Text != "#gpt-5.4(medium) " {
-		t.Fatalf("remembered variant inserted %q, want %q", f.state.Text, "#gpt-5.4(medium) ")
+	if f.state.Text != "#row-5.4(medium) " {
+		t.Fatalf("remembered variant inserted %q, want %q", f.state.Text, "#row-5.4(medium) ")
 	}
 }
 
@@ -644,19 +653,19 @@ func TestEntityCategoryTabsAndShorthandPrefix(t *testing.T) {
 	tt.Type("#")
 
 	// Category filter tabs appear in '#' header.
-	if _, ok := tt.Access("Models"); !ok {
+	if _, ok := tt.AccessNamed("Models"); !ok {
 		t.Fatal("missing Models category tab")
 	}
-	if _, ok := tt.Access("Sessions"); !ok {
+	if _, ok := tt.AccessNamed("Sessions"); !ok {
 		t.Fatal("missing Sessions category tab")
 	}
 
 	// Clicking Sessions hides model rows and shows session rows.
 	click(t, tt, "Sessions")
-	if _, ok := tt.Access("gpt-5.4"); ok {
+	if _, ok := tt.AccessNamed("row-5.4"); ok {
 		t.Fatal("Models row should be filtered out under Sessions tab")
 	}
-	if _, ok := tt.Access("修复路由器重试逻辑"); !ok {
+	if _, ok := tt.AccessNamed("修复路由器重试逻辑"); !ok {
 		t.Fatal("Session row missing under Sessions tab")
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -669,10 +678,10 @@ func TestEntityCategoryTabsAndShorthandPrefix(t *testing.T) {
 	tt.Frame()
 	click(t, tt, "Message composer")
 	tt.Type("#s:router")
-	if _, ok := tt.Access("gpt-5.4"); ok {
+	if _, ok := tt.AccessNamed("row-5.4"); ok {
 		t.Fatal("#s:router should exclude model candidates")
 	}
-	if _, ok := tt.Access("修复路由器重试逻辑"); !ok {
+	if _, ok := tt.AccessNamed("修复路由器重试逻辑"); !ok {
 		t.Fatal("#s:router did not match session candidate")
 	}
 }
@@ -683,7 +692,7 @@ func TestSkillAndSlashCommandsTransformExecuteAndArgHint(t *testing.T) {
 
 	// '$' skill trigger.
 	tt.Type("apply $go")
-	if _, ok := tt.Access("go-engineering"); !ok {
+	if _, ok := tt.AccessNamed("go-engineering"); !ok {
 		t.Fatal("$go did not open skill completion")
 	}
 	tt.Key(0, ui.KeyTab)
@@ -696,14 +705,14 @@ func TestSkillAndSlashCommandsTransformExecuteAndArgHint(t *testing.T) {
 	tt.Frame()
 	click(t, tt, "Message composer")
 	tt.Type("/men")
-	if _, ok := tt.Access("/mention"); !ok {
+	if _, ok := tt.AccessNamed("/mention"); !ok {
 		t.Fatal("/men did not list /mention command")
 	}
 	tt.Key(0, ui.KeyTab)
 	if f.state.Text != "@" {
 		t.Fatalf("/mention text = %q, want %q", f.state.Text, "@")
 	}
-	if _, ok := tt.Access("toolbar.go"); !ok {
+	if _, ok := tt.AccessNamed("toolbar.go"); !ok {
 		t.Fatal("/mention did not immediately transition into '@' file completion popup")
 	}
 
@@ -726,10 +735,10 @@ func TestSkillAndSlashCommandsTransformExecuteAndArgHint(t *testing.T) {
 	// '/compact ' displays inline parameter hint strip once popup closes.
 	click(t, tt, "Message composer")
 	tt.Type("/compact ")
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("popup should close after space following /compact")
 	}
-	if _, ok := tt.Access("[focus]"); !ok {
+	if _, ok := tt.AccessNamed("[focus]"); !ok {
 		t.Fatal("missing inline ArgHint '[focus]' for leading '/compact '")
 	}
 }
@@ -771,11 +780,11 @@ func TestCompletionEscapeIMEGuardAndArrowPrecedence(t *testing.T) {
 	click(t, tt, "Message composer")
 	tt.Compose("", 0)
 	tt.Type("#")
-	if _, ok := tt.Access("Completion suggestions"); !ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); !ok {
 		t.Fatal("# did not reopen completion popup after composition ended")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("Escape did not dismiss completion popup")
 	}
 	if f.voiceCancels != 0 {
@@ -783,8 +792,8 @@ func TestCompletionEscapeIMEGuardAndArrowPrecedence(t *testing.T) {
 	}
 
 	// Typing another character updates the query and reopens popup.
-	tt.Type("codex")
-	if _, ok := tt.Access("gpt-5.4"); !ok {
+	tt.Type("group")
+	if _, ok := tt.AccessNamed("row-5.4"); !ok {
 		t.Fatal("typing after Escape dismissal did not reopen completion popup")
 	}
 
@@ -793,8 +802,8 @@ func TestCompletionEscapeIMEGuardAndArrowPrecedence(t *testing.T) {
 	tt.Key(0, ui.KeyRight)
 	tt.Type(":med")
 	tt.Key(0, ui.KeyEnter)
-	if f.state.Text != "#gpt-5.4(medium) " {
-		t.Fatalf("inline colon variant hint after ArrowLeft/Right gave %q, want %q", f.state.Text, "#gpt-5.4(medium) ")
+	if f.state.Text != "#row-5.4(medium) " {
+		t.Fatalf("inline colon variant hint after ArrowLeft/Right gave %q, want %q", f.state.Text, "#row-5.4(medium) ")
 	}
 }
 
@@ -804,10 +813,10 @@ func TestCustomVariantCycleKey(t *testing.T) {
 			f.variantCycleKey = composer.VariantCycleKey{Key: key, Mods: ui.Ctrl}
 		})
 		click(t, tt, "Message composer")
-		tt.Type("#codex")
+		tt.Type("#group")
 		tt.Key(ui.Ctrl, key)
 		tt.Key(0, ui.KeyEnter)
-		if f.state.Text != "#gpt-5.4(xhigh) " {
+		if f.state.Text != "#row-5.4(xhigh) " {
 			t.Fatalf("custom VariantCycleKey %v gave %q, want xhigh", key, f.state.Text)
 		}
 	}
@@ -818,7 +827,7 @@ func TestBrokenReferenceDroppedAndChipRemoveAndDynamicQuery(t *testing.T) {
 		f.showDockRefs = true
 	})
 	click(t, tt, "Message composer")
-	tt.Type("#codex")
+	tt.Type("#group")
 	tt.Key(0, ui.KeyEnter)
 	if len(f.state.References()) != 1 {
 		t.Fatalf("expected 1 tracked ref, got %+v", f.state.References())
@@ -872,16 +881,17 @@ func TestBrokenReferenceDroppedAndChipRemoveAndDynamicQuery(t *testing.T) {
 	if queryCalls == 0 {
 		t.Fatal("dynamic Query callback was not invoked")
 	}
-	if _, ok := tt2.Access("Loading suggestions\u2026"); !ok {
+	if _, ok := tt2.AccessNamed("Loading suggestions\u2026"); !ok {
 		t.Fatal("Loading state did not render loading text")
 	}
 	f2.loading = false
+	f2.update()
 	tt2.Frame()
-	if _, ok := tt2.Access("No dynamic results"); !ok {
+	if _, ok := tt2.AccessNamed("No dynamic results"); !ok {
 		t.Fatal("custom EmptyText did not render")
 	}
 	tt2.Type("go")
-	if _, ok := tt2.Access("go.mod"); !ok {
+	if _, ok := tt2.AccessNamed("go.mod"); !ok {
 		t.Fatal("dynamic Query result 'go.mod' did not render")
 	}
 	tt2.Key(0, ui.KeyEnter)
@@ -986,7 +996,7 @@ func TestStaleCompletionSessionDoesNotCorruptMultiByteTextOrExecuteStaleCommand(
 	f, tt := setupCompletion(t, nil)
 	click(t, tt, "Message composer")
 	tt.Type("/pl")
-	if _, ok := tt.Access("Completion suggestions"); !ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); !ok {
 		t.Fatal("expected completion popup open for /pl")
 	}
 
@@ -1005,22 +1015,22 @@ func TestStaleCompletionSessionDoesNotCorruptMultiByteTextOrExecuteStaleCommand(
 func TestDraftSlotSwitchIsolatesStructuredReferences(t *testing.T) {
 	f, tt := setupCompletion(t, func(f *completionFixture) {
 		f.state.SelectDraftSlot(1)
-		f.state.ReplaceDraft("#gpt-5.4(xhigh) plain text in slot two")
+		f.state.ReplaceDraft("#row-5.4(xhigh) plain text in slot two")
 		f.state.SelectDraftSlot(0)
 	})
 	click(t, tt, "Message composer")
-	tt.Type("#codex:xhigh")
+	tt.Type("#group:xhigh")
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("current slot one")
 
-	if refs := f.state.References(); len(refs) != 1 || refs[0].ID != "model-gpt-54" || refs[0].Variant != "xhigh" {
+	if refs := f.state.References(); len(refs) != 1 || refs[0].ID != "model-row-54" || refs[0].Variant != "xhigh" {
 		t.Fatalf("slot 0 ref setup failed: %+v", refs)
 	}
 
-	// Switch to slot 1 which happens to contain identical "#gpt-5.4(xhigh)" plain text:
+	// Switch to slot 1 which happens to contain identical "#row-5.4(xhigh)" plain text:
 	// it must NOT inherit slot 0's structured metadata.
 	tt.Key(ui.Alt, ui.KeyDown)
-	if f.state.Text != "#gpt-5.4(xhigh) plain text in slot two" {
+	if f.state.Text != "#row-5.4(xhigh) plain text in slot two" {
 		t.Fatalf("slot 1 text = %q", f.state.Text)
 	}
 	if refs := f.state.References(); len(refs) != 0 {
@@ -1029,44 +1039,44 @@ func TestDraftSlotSwitchIsolatesStructuredReferences(t *testing.T) {
 
 	// Alt+Up returns to slot 0 and restores its structured references intact.
 	tt.Key(ui.Alt, ui.KeyUp)
-	if !strings.HasPrefix(f.state.Text, "#gpt-5.4(xhigh) ") {
+	if !strings.HasPrefix(f.state.Text, "#row-5.4(xhigh) ") {
 		t.Fatalf("slot 0 text not restored: %q", f.state.Text)
 	}
 	refs := f.state.References()
-	if len(refs) != 1 || refs[0].ID != "model-gpt-54" || refs[0].Variant != "xhigh" || refs[0].Meta["account"] != "codex-pro" {
+	if len(refs) != 1 || refs[0].ID != "model-row-54" || refs[0].Variant != "xhigh" || refs[0].Meta["account"] != "group-pro" {
 		t.Fatalf("slot 0 references not restored on Alt+Up: %+v", refs)
 	}
 
 	tt.Key(ui.Ctrl, ui.KeyEnter)
-	if len(f.submits) != 1 || len(f.submits[0].References) != 1 || f.submits[0].References[0].ID != "model-gpt-54" {
+	if len(f.submits) != 1 || len(f.submits[0].References) != 1 || f.submits[0].References[0].ID != "model-row-54" {
 		t.Fatalf("submit after slot round-trip lost ref: %+v", f.submits)
 	}
 }
 
 func TestUnsupportedExplicitVariantRejectsStaticAndDynamic(t *testing.T) {
-	// Static catalog: #claude:xhigh must show empty state and NOT insert claude(high) (#4).
+	// Static catalog: #second:xhigh must show empty state and NOT insert second(high) (#4).
 	f, tt := setupCompletion(t, nil)
 	click(t, tt, "Message composer")
-	tt.Type("#claude:xhigh")
-	if _, ok := tt.Access("No matching items"); !ok {
-		t.Fatal("expected empty state for unsupported explicit variant #claude:xhigh")
+	tt.Type("#second:xhigh")
+	if _, ok := tt.AccessNamed("No matching items"); !ok {
+		t.Fatal("expected empty state for unsupported explicit variant #second:xhigh")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if strings.Contains(f.state.Text, "#claude-opus-4.6") {
+	if strings.Contains(f.state.Text, "#second-full-4.6") {
 		t.Fatalf("unsupported variant unexpectedly inserted fallback: %q", f.state.Text)
 	}
 
-	// Dynamic Query returning claude regardless of variant: composer must still reject #claude:xhigh (#4).
+	// Dynamic Query returning second regardless of variant: composer must still reject #second:xhigh (#4).
 	f2, tt2 := setupCompletion(t, func(f *completionFixture) {
 		f.items = nil
 		f.queryFn = func(kind composer.TriggerKind, query string) []composer.CompletionItem {
 			if kind == composer.TriggerEntity {
 				return []composer.CompletionItem{{
-					ID:             "dyn-claude",
+					ID:             "dyn-second",
 					Trigger:        composer.TriggerEntity,
 					Category:       "model",
-					Label:          "claude-opus-4.6",
-					ShortToken:     "claude-opus-4.6",
+					Label:          "second-full-4.6",
+					ShortToken:     "second-full-4.6",
 					Variants:       []string{"medium", "high"},
 					DefaultVariant: "high",
 				}}
@@ -1075,12 +1085,12 @@ func TestUnsupportedExplicitVariantRejectsStaticAndDynamic(t *testing.T) {
 		}
 	})
 	click(t, tt2, "Message composer")
-	tt2.Type("#claude:xhigh")
-	if _, ok := tt2.Access("No matching items"); !ok {
-		t.Fatal("dynamic Query did not reject unsupported explicit variant #claude:xhigh")
+	tt2.Type("#second:xhigh")
+	if _, ok := tt2.AccessNamed("No matching items"); !ok {
+		t.Fatal("dynamic Query did not reject unsupported explicit variant #second:xhigh")
 	}
 	tt2.Key(0, ui.KeyEnter)
-	if strings.Contains(f2.state.Text, "#claude-opus-4.6") {
+	if strings.Contains(f2.state.Text, "#second-full-4.6") {
 		t.Fatalf("dynamic Query unexpectedly inserted unsupported variant: %q", f2.state.Text)
 	}
 }
@@ -1089,19 +1099,19 @@ func TestEntitySpaceQueryAndProseRejection(t *testing.T) {
 	f, tt := setupCompletion(t, nil)
 	click(t, tt, "Message composer")
 
-	// Multi-word entity query "#gpt codex" matches gpt-5.4 and inserts cleanly (#5).
-	tt.Type("#gpt codex")
-	if _, ok := tt.Access("Completion suggestions"); !ok {
-		t.Fatal("expected completion popup open for #gpt codex")
+	// Multi-word entity query "#row group" matches row-5.4 and inserts cleanly (#5).
+	tt.Type("#row group")
+	if _, ok := tt.AccessNamed("Completion suggestions"); !ok {
+		t.Fatal("expected completion popup open for #row group")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if f.state.Text != "#gpt-5.4(high) " {
-		t.Fatalf("multi-word entity completion text = %q, want %q", f.state.Text, "#gpt-5.4(high) ")
+	if f.state.Text != "#row-5.4(high) " {
+		t.Fatalf("multi-word entity completion text = %q, want %q", f.state.Text, "#row-5.4(high) ")
 	}
 
 	// Typing normal prose after an accepted entity token must NOT reopen popup (#5).
 	tt.Type("review this file")
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("typing prose after accepted entity token unexpectedly reopened completion popup")
 	}
 
@@ -1110,7 +1120,7 @@ func TestEntitySpaceQueryAndProseRejection(t *testing.T) {
 	tt.Frame()
 	click(t, tt, "Message composer")
 	tt.Type("# Heading")
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("Markdown '# Heading' unexpectedly opened completion popup")
 	}
 
@@ -1118,7 +1128,7 @@ func TestEntitySpaceQueryAndProseRejection(t *testing.T) {
 	tt.Frame()
 	click(t, tt, "Message composer")
 	tt.Type("## Heading")
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("Markdown '## Heading' unexpectedly opened completion popup")
 	}
 }
@@ -1180,32 +1190,32 @@ func TestCompletionPopupDismissesOnFocusLossAndWindowInactive(t *testing.T) {
 	_, tt := setupCompletion(t, nil)
 	click(t, tt, "Message composer")
 	tt.Type("@")
-	if _, ok := tt.Access("Completion suggestions"); !ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); !ok {
 		t.Fatal("expected completion popup open")
 	}
 
 	// Losing window/editor focus dismisses popup (#8).
 	tt.SetFocused(false)
 	tt.Frame()
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("completion popup remained open after SetFocused(false)")
 	}
 
 	// Restoring focus reopens popup; deactivating window dismisses popup (#8).
 	tt.SetFocused(true)
 	tt.Frame()
-	if _, ok := tt.Access("Completion suggestions"); !ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); !ok {
 		t.Fatal("expected completion popup open after restoring focus")
 	}
 	tt.SetWindowActive(false)
 	tt.Frame()
-	if _, ok := tt.Access("Completion suggestions"); ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); ok {
 		t.Fatal("completion popup remained open after SetWindowActive(false)")
 	}
 }
 
 func TestNarrowViewportStacksManyVariantCapsulesCleanly(t *testing.T) {
-	longLabel := "enterprise-reasoning-gpt-5.4-preview"
+	longLabel := "enterprise-reasoning-row-5.4-preview"
 	_, tt := setupCompletion(t, func(f *completionFixture) {
 		f.width = 360
 		f.height = 560
@@ -1214,8 +1224,8 @@ func TestNarrowViewportStacksManyVariantCapsulesCleanly(t *testing.T) {
 			Trigger:        composer.TriggerEntity,
 			Category:       "model",
 			Label:          longLabel,
-			ShortToken:     "gpt-5.4-preview",
-			Subtitle:       "codex-enterprise-pool",
+			ShortToken:     "row-5.4-preview",
+			Subtitle:       "group-enterprise-pool",
 			Variants:       []string{"minimal", "low", "medium", "high", "xhigh"},
 			DefaultVariant: "high",
 		}}
@@ -1270,7 +1280,7 @@ func TestNarrowCompletionRowsKeepTheirHeightOnSelection(t *testing.T) {
 				var bounds [3]ui.Rect
 				for i, item := range items {
 					node, ok := tt.AccessByRole(ui.RoleButton, item.Label)
-					if !ok || node.Checked != (i == active) {
+					if !ok || node.Selected != (i == active) {
 						t.Fatalf("candidate %q at selection %d: %+v", item.Label, active, node)
 					}
 					bounds[i] = node.Bounds
@@ -1371,13 +1381,13 @@ func TestCompletionHighlightFollowsSourceThroughFiltering(t *testing.T) {
 			tt.Type("#")
 			tt.Key(0, ui.KeyDown)
 			before, ok := tt.AccessByRole(ui.RoleButton, "Beta")
-			if !ok || !before.Checked {
+			if !ok || !before.Selected {
 				t.Fatalf("Beta row found %t: %+v", ok, before)
 			}
 			tt.Type("keep")
 			tt.Frame()
 			after, ok := tt.AccessByRole(ui.RoleButton, "Beta")
-			if !ok || !after.Checked {
+			if !ok || !after.Selected {
 				t.Fatalf("filter moved Beta's highlight: before %+v, after %+v", before, after)
 			}
 			tt.Key(0, ui.KeyEnter)
@@ -1413,6 +1423,7 @@ func TestCompletionVariantBelongsToItsSourceOccurrence(t *testing.T) {
 			tt.Type("#")
 			tt.Key(0, ui.KeyTab)
 			f.items[0].Variants = []string{"current"}
+			f.update()
 			tt.Frame()
 			tt.Key(0, ui.KeyEnter)
 			if len(f.selectedRefs) != 3 || f.selectedRefs[2].Variant != "current" {
@@ -1467,8 +1478,10 @@ func TestQueryRefreshDropsCycledVariantOfMissingRow(t *testing.T) {
 	tt.Type("#")
 	tt.Key(0, ui.KeyTab)
 	items = nil
+	f.update()
 	tt.Frame()
 	items = []composer.CompletionItem{{ID: "x", Label: "Gamma", Variants: []string{"base", "pro"}}}
+	f.update()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	if len(f.selectedRefs) != 1 || f.selectedRefs[0].Label != "Gamma" || f.selectedRefs[0].Variant != "base" {
@@ -1487,13 +1500,14 @@ func TestCompletionPressDoesNotFollowReplacementOwner(t *testing.T) {
 		t.Fatal("missing first owner's completion")
 	}
 	x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	first := f.state
 	f.state = composer.NewState()
+	f.update()
 	f.state.ReplaceDraft("#")
 	f.items[0].Meta = map[string]string{"owner": "replacement"}
 	tt.Frame()
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	if len(f.selectedRefs) != 0 || first.Text != "#" || f.state.Text != "#" {
 		t.Fatalf("old press crossed owner swap: drafts %q / %q, callbacks %+v", first.Text, f.state.Text, f.selectedRefs)
 	}
@@ -1514,11 +1528,11 @@ func TestPopoverActionsCheckComposerOnRelease(t *testing.T) {
 			state := composer.NewState()
 			state.AddDraftAttachment(composer.QueuedAttachment{ID: "file", Kind: "file", Name: "notes.txt"})
 			state.AddPastedSnippet("first line\nsecond line")
-			disabled, calls := false, 0
-			tt := newComposerTester(760, 620, false, func(c *ui.Context) {
-				parent := ui.Column(c).FillWidth()
+			disabled, calls := ui.NewSignal(false), 0
+			tt := newComposerTester(t, 760, 620, false, func() {
+				parent := ui.Column().Style(s.Width(s.Fill))
 				parent.Children(func() {
-					composer.Composer(c, state, composer.Options{
+					composer.Composer(state, composer.Options{
 						Toolbar: composer.ToolbarOptions{
 							Actions:  []composer.ToolbarAction{{ID: "run", Label: "Run"}},
 							OnAction: func(string) { calls++ },
@@ -1541,9 +1555,9 @@ func TestPopoverActionsCheckComposerOnRelease(t *testing.T) {
 				t.Fatalf("missing action %q", tc.action)
 			}
 			x, y := target.X+target.W/2, target.Y+target.H/2
-			tt.Press(x, y)
-			disabled = true
-			tt.Release(x, y)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			disabled.Set(true)
+			tt.Release(ui.Point{X: x, Y: y})
 			if calls != 0 || state.Text != draft || len(state.PastedSnippets()) != 1 || !state.IsDraftAttachmentIncluded("file") {
 				t.Fatalf("disabled release: callbacks %d, draft %q, snippets %d, included %t", calls, state.Text, len(state.PastedSnippets()), state.IsDraftAttachmentIncluded("file"))
 			}
@@ -1575,7 +1589,7 @@ func TestDynamicQueryCommandRetainsInlineArgHint(t *testing.T) {
 	if f.state.Text != "/compact " {
 		t.Fatalf("accepted dynamic command text = %q, want %q", f.state.Text, "/compact ")
 	}
-	if _, ok := tt.Access("[focus]"); !ok {
+	if _, ok := tt.AccessNamed("[focus]"); !ok {
 		t.Fatal("dynamic Query-only /compact lost inline ArgHint '[focus]' after acceptance")
 	}
 }
@@ -1587,20 +1601,20 @@ func TestCustomVariantCycleKeyFallsThroughOnNonVariantRows(t *testing.T) {
 	click(t, tt, "Message composer")
 
 	// On a multi-variant model row, Shift+Tab cycles variant without toggling PlanMode (#14).
-	tt.Type("#codex")
+	tt.Type("#group")
 	tt.Key(ui.Shift, ui.KeyTab)
 	if f.state.PlanMode || len(f.planChanges) != 0 {
 		t.Fatalf("Shift+Tab on multi-variant row unexpectedly toggled PlanMode: %v %+v", f.state.PlanMode, f.planChanges)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if f.state.Text != "#gpt-5.4(xhigh) " {
+	if f.state.Text != "#row-5.4(xhigh) " {
 		t.Fatalf("Shift+Tab did not cycle variant to xhigh: got %q", f.state.Text)
 	}
 
 	// On a non-variant row (@tool), Shift+Tab is not consumed as variant cycling and
 	// falls through to toggle PlanMode (#14).
 	tt.Type("@tool")
-	if _, ok := tt.Access("Completion suggestions"); !ok {
+	if _, ok := tt.AccessNamed("Completion suggestions"); !ok {
 		t.Fatal("expected @tool completion popup open")
 	}
 	tt.Key(ui.Shift, ui.KeyTab)
@@ -1612,45 +1626,47 @@ func TestCustomVariantCycleKeyFallsThroughOnNonVariantRows(t *testing.T) {
 func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 	state := &composer.State{}
 	items := defaultCompletionItems()
-	var dispSelStart, dispSelEnd int
+	var native *ui.TextAreaElement
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			composer.Composer(c, state, composer.Options{
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+			composer.Composer(state, composer.Options{
 				Label: "Message composer",
 				Completion: composer.CompletionOptions{
 					Items: items,
 				},
-				OnEditor: func(ed ui.Element) {
-					dispSelStart, dispSelEnd = ed.TextSelection()
+				OnEditor: func(ed *ui.TextAreaElement) {
+					native = ed
 				},
 			})
 		})
 	}, 760, 420)
 	tt.Frame()
 
-	// 1. Insert "#gpt-5.4(high) " via completion: first Backspace highlights the
+	// 1. Insert "#row-5.4(high) " via completion: first Backspace highlights the
 	// entire token (0..14 canonical, plus visual pill padding in editor) without
 	// deleting; Escape cancels selection back to end.
 	click(t, tt, "Message composer")
-	tt.Type("#codex")
+	tt.Type("#group")
 	tt.Key(0, ui.KeyEnter)
-	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
+	if state.Text != "#row-5.4(high) " || len(state.References()) != 1 {
 		t.Fatalf("unexpected initial insertion: text=%q refs=%+v", state.Text, state.References())
 	}
 
 	tt.Key(0, ui.KeyBackspace)
-	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
+	if state.Text != "#row-5.4(high) " || len(state.References()) != 1 {
 		t.Fatalf("first Backspace mutated draft: text=%q refs=%+v", state.Text, state.References())
 	}
 	selStart, selEnd := state.TextSelection()
-	if selStart != 0 || selEnd != len("#gpt-5.4(high)") || dispSelStart != 0 || dispSelEnd != len("#gpt-5.4(high)")+2 {
+	dispSelStart, dispSelEnd := native.TextSelection()
+	if selStart != 0 || selEnd != len("#row-5.4(high)") || dispSelStart != 0 || dispSelEnd != len("#row-5.4(high)")+2 {
 		t.Fatalf("first Backspace selection = canon(%d,%d) disp(%d,%d)", selStart, selEnd, dispSelStart, dispSelEnd)
 	}
 
 	tt.Key(0, ui.KeyEscape)
-	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
+	if state.Text != "#row-5.4(high) " || len(state.References()) != 1 {
 		t.Fatalf("Escape after pre-select mutated draft: text=%q refs=%+v", state.Text, state.References())
 	}
 	selStart, selEnd = state.TextSelection()
@@ -1658,7 +1674,7 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 		t.Fatalf("Escape caret = (%d,%d), want (%d,%d)", selStart, selEnd, len(state.Text), len(state.Text))
 	}
 
-	// 2. Two consecutive Backspaces cleanly select then delete "#gpt-5.4(high) ".
+	// 2. Two consecutive Backspaces cleanly select then delete "#row-5.4(high) ".
 	tt.Key(0, ui.KeyBackspace)
 	tt.Key(0, ui.KeyBackspace)
 	if state.Text != "" || len(state.References()) != 0 {
@@ -1667,7 +1683,7 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 
 	// 3. Typing while the token is highlighted replaces the token cleanly while
 	// preserving the trailing space.
-	tt.Type("#codex")
+	tt.Type("#group")
 	tt.Key(0, ui.KeyEnter)
 	tt.Key(0, ui.KeyBackspace)
 	tt.Type("hello")
@@ -1679,40 +1695,40 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 	state.ClearDraft()
 	tt.Frame()
 	click(t, tt, "Message composer")
-	tt.Type("#codex")
+	tt.Type("#group")
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("@tool")
 	tt.Key(0, ui.KeyEnter)
-	if state.Text != "#gpt-5.4(high) @toolbar.go " || len(state.References()) != 2 {
+	if state.Text != "#row-5.4(high) @toolbar.go " || len(state.References()) != 2 {
 		t.Fatalf("unexpected adjacent refs: text=%q refs=%+v", state.Text, state.References())
 	}
 	tt.Key(0, ui.KeyBackspace) // select @toolbar.go
 	tt.Key(0, ui.KeyBackspace) // delete @toolbar.go + trailing space
-	if state.Text != "#gpt-5.4(high) " || len(state.References()) != 1 {
+	if state.Text != "#row-5.4(high) " || len(state.References()) != 1 {
 		t.Fatalf("after deleting second adjacent ref: text=%q refs=%+v", state.Text, state.References())
 	}
-	tt.Key(0, ui.KeyBackspace) // select #gpt-5.4(high)
-	tt.Key(0, ui.KeyBackspace) // delete #gpt-5.4(high) + trailing space
+	tt.Key(0, ui.KeyBackspace) // select #row-5.4(high)
+	tt.Key(0, ui.KeyBackspace) // delete #row-5.4(high) + trailing space
 	if state.Text != "" || len(state.References()) != 0 {
 		t.Fatalf("after deleting first adjacent ref: text=%q refs=%+v", state.Text, state.References())
 	}
 
 	// 5. Extra trailing space: first Backspace deletes only the 2nd space, then
 	// next two Backspaces highlight and remove the reference.
-	tt.Type("#codex")
+	tt.Type("#group")
 	tt.Key(0, ui.KeyEnter)
 	tt.Type(" ")
-	if state.Text != "#gpt-5.4(high)  " {
+	if state.Text != "#row-5.4(high)  " {
 		t.Fatalf("expected double trailing space, got %q", state.Text)
 	}
 	tt.Key(0, ui.KeyBackspace)
 	selStart, selEnd = state.TextSelection()
-	if state.Text != "#gpt-5.4(high) " || selStart != selEnd {
+	if state.Text != "#row-5.4(high) " || selStart != selEnd {
 		t.Fatalf("Backspace on 2nd space should delete space without selecting ref: text=%q sel=(%d,%d)", state.Text, selStart, selEnd)
 	}
 	tt.Key(0, ui.KeyBackspace)
 	selStart, selEnd = state.TextSelection()
-	if selStart != 0 || selEnd != len("#gpt-5.4(high)") {
+	if selStart != 0 || selEnd != len("#row-5.4(high)") {
 		t.Fatalf("next Backspace should highlight ref: sel=(%d,%d)", selStart, selEnd)
 	}
 	tt.Key(0, ui.KeyBackspace)
@@ -1721,12 +1737,12 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 	}
 
 	// 6. Forward Delete at reference start highlights first, then deletes cleanly.
-	tt.Type("#codex")
+	tt.Type("#group")
 	tt.Key(0, ui.KeyEnter)
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyDelete)
 	selStart, selEnd = state.TextSelection()
-	if state.Text != "#gpt-5.4(high) " || selStart != 0 || selEnd != len("#gpt-5.4(high)") {
+	if state.Text != "#row-5.4(high) " || selStart != 0 || selEnd != len("#row-5.4(high)") {
 		t.Fatalf("first Delete at ref start = text=%q sel=(%d,%d)", state.Text, selStart, selEnd)
 	}
 	tt.Key(0, ui.KeyDelete)
@@ -1738,7 +1754,7 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 func TestCompletionChooserLiveFilterAndCtrlTabCategorySwitch(t *testing.T) {
 	state := composer.NewState()
 	items := []composer.CompletionItem{
-		{ID: "m1", Trigger: composer.TriggerEntity, Category: "model", Label: "claude-opus-4.6", ShortToken: "claude-opus-4.6", Subtitle: "claude-max", Badge: "62%", Variants: []string{"medium", "high"}, DefaultVariant: "high"},
+		{ID: "m1", Trigger: composer.TriggerEntity, Category: "model", Label: "second-full-4.6", ShortToken: "second-full-4.6", Subtitle: "second-max", Badge: "62%", Variants: []string{"medium", "high"}, DefaultVariant: "high"},
 		{ID: "s1", Trigger: composer.TriggerEntity, Category: "session", Label: "Fix retry logic", ShortToken: "sess-retry"},
 		{ID: "f1", Trigger: composer.TriggerMention, Category: "file", Label: "router_retry.go", ShortToken: "router_retry.go"},
 		{ID: "f2", Trigger: composer.TriggerMention, Category: "file", Label: "README.md", ShortToken: "README.md"},
@@ -1748,10 +1764,10 @@ func TestCompletionChooserLiveFilterAndCtrlTabCategorySwitch(t *testing.T) {
 		{ID: "session", Label: "Sessions", Trigger: composer.TriggerEntity},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().FillHeight().Padding(16).Justify(ui.End).Children(func() {
-			c.Key("chooser-composer")
-			composer.Composer(c, state, composer.Options{
+	tt := newTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
+
+			composer.Composer(state, composer.Options{
 				Completion: composer.CompletionOptions{
 					Items:      items,
 					Categories: cats,
@@ -1771,9 +1787,9 @@ func TestCompletionChooserLiveFilterAndCtrlTabCategorySwitch(t *testing.T) {
 	// 1. Narrow 2-variant model row stacks variants below main label so label isn't crushed.
 	click(t, tt, "Message composer")
 	tt.Type("#")
-	mainBounds, ok := tt.Find("claude-opus-4.6")
+	mainBounds, ok := tt.Find("second-full-4.6")
 	if !ok {
-		t.Fatal("missing claude-opus-4.6 row")
+		t.Fatal("missing second-full-4.6 row")
 	}
 	varBounds, ok := tt.Find("high")
 	if !ok {
@@ -1789,7 +1805,7 @@ func TestCompletionChooserLiveFilterAndCtrlTabCategorySwitch(t *testing.T) {
 		t.Fatal("Ctrl+Tab to Models should filter out session items")
 	}
 	tt.Key(ui.Ctrl, ui.KeyTab)
-	if !tt.HasText("Fix retry logic") || tt.HasText("claude-opus-4.6") {
+	if !tt.HasText("Fix retry logic") || tt.HasText("second-full-4.6") {
 		t.Fatal("second Ctrl+Tab to Sessions should show only session items")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -1818,9 +1834,9 @@ func TestCompletionChooserLiveFilterAndCtrlTabCategorySwitch(t *testing.T) {
 func TestExplicitFolderDrillKeepsTypingInFilter(t *testing.T) {
 	state := composer.NewState()
 	state.ReplaceDraft("draft")
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().FillHeight().Justify(ui.End).Children(func() {
-			composer.Composer(c, state, composer.Options{
+	tt := newTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).Children(func() {
+			composer.Composer(state, composer.Options{
 				Completion: composer.CompletionOptions{Items: folderCompletionItems()},
 				Toolbar: composer.ToolbarOptions{
 					Actions: []composer.ToolbarAction{{ID: "mentions", Label: "References", Completion: composer.TriggerMention}},
@@ -1866,9 +1882,9 @@ func TestCompletionVariantStackingUsesMeasuredWidth(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().FillHeight().Padding(16).Justify(ui.End).Children(func() {
-			composer.Composer(c, state, composer.Options{
+	tt := newTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
+			composer.Composer(state, composer.Options{
 				Completion: composer.CompletionOptions{Items: items},
 			})
 		})
@@ -1945,9 +1961,9 @@ func TestCompletionArgHintDoesNotOverlapVariants(t *testing.T) {
 				},
 			}
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).FillWidth().FillHeight().Padding(16).Justify(ui.End).Children(func() {
-					composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
+					composer.Composer(state, composer.Options{
 						Completion: composer.CompletionOptions{Items: items},
 					})
 				})

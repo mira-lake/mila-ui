@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -67,11 +69,13 @@ func TestShortInlineReferencesDisambiguationShrinkAndLiveToggle(t *testing.T) {
 
 	// Live toggle DisableShortRefs expands all tracked refs immediately, then re-shortens cleanly.
 	f.disableShortRefs = true
+	f.update()
 	tt.Frame()
 	if f.state.Text != "@pkg/alpha/config.go $skills/go-engineering @docs/research/ @pkg/alpha/config.go " {
 		t.Fatalf("disabling short refs did not expand draft: %q", f.state.Text)
 	}
 	f.disableShortRefs = false
+	f.update()
 	tt.Frame()
 	if f.state.Text != "@config.go $go-engineering @research/ @config.go " {
 		t.Fatalf("re-enabling short refs did not collapse draft: %q", f.state.Text)
@@ -111,7 +115,7 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 
 	dockOpts := composer.DockOptions{}
 	disabled := false
-	hiddenRoute := false
+	hiddenRoute := ui.NewSignal(false)
 	var collapsedEvents []bool
 
 	items := []composer.CompletionItem{
@@ -119,32 +123,41 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 		{ID: "beta-cfg", Trigger: composer.TriggerMention, Category: "file", Label: "config.go", ShortToken: "pkg/beta/config.go", Keywords: []string{"beta"}},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	rev := ui.NewSignal(0)
+	tt := newTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		if hiddenRoute {
-			ui.Text(c, "Other screen")
-			return
-		}
-		dock := dockOpts
-		dock.OnCollapsedChange = func(collapsed bool) {
-			collapsedEvents = append(collapsedEvents, collapsed)
-		}
-		ui.Column(c).FillWidth().FillHeight().Justify(ui.End).Padding(16).Children(func() {
-			composer.Composer(c, state, composer.Options{
-				Disabled: disabled,
-				Toolbar: composer.ToolbarOptions{
-					Actions: []composer.ToolbarAction{
-						{ID: "attach", Label: "Attach files"},
-					},
-				},
-				Attachments: composer.AttachmentOptions{
-					Enabled: true,
-					Files:   files,
-				},
-				Completion: composer.CompletionOptions{
-					Items: items,
-				},
-				Dock: dock,
+		ui.Show(hiddenRoute.Get, func() {
+			ui.Text("Other screen")
+		}, func() {
+			dock := dockOpts
+			dock.OnCollapsedChange = func(collapsed bool) {
+				collapsedEvents = append(collapsedEvents, collapsed)
+			}
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+				composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+					rev.Get()
+					return composer.Options{
+						Disabled: disabled,
+						Toolbar: composer.ToolbarOptions{
+							Actions: []composer.ToolbarAction{
+								{ID: "attach", Label: "Attach files"},
+							},
+						},
+						Attachments: composer.AttachmentOptions{
+							Enabled: true,
+							Files:   files,
+						},
+						Completion: composer.CompletionOptions{
+							Items: items,
+						},
+						Dock: func() composer.DockOptions {
+							newDock := dockOpts
+							newDock.OnCollapsedChange = dock.OnCollapsedChange
+							return newDock
+						}(),
+					}
+				}})
 			})
 		})
 	}, 760, 480)
@@ -215,6 +228,7 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 
 	// Enabling ShowReferences increases the collapsed count from 3 to 5.
 	dockOpts.ShowReferences = true
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Expand dock (5)"); !ok {
 		t.Fatalf("ShowReferences=true did not update collapsed count to 5; texts=%q", tt.Texts())
@@ -232,11 +246,13 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 
 	// DefaultCollapsed syncs live; DisableCollapse hides toggle and forces chips visible.
 	dockOpts.DefaultCollapsed = true
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	if !state.DockCollapsed {
 		t.Fatal("DefaultCollapsed=true did not collapse dock live")
 	}
 	dockOpts.DisableCollapse = true
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	if _, ok := tt.Find("Expand dock (4)"); ok {
 		t.Fatal("DisableCollapse should hide the collapse toggle")
@@ -247,19 +263,23 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 
 	// Disabled composer must not toggle collapse on click; hidden route must not panic.
 	dockOpts.DisableCollapse = false
+	rev.Set(rev.Peek() + 1)
 	dockOpts.DefaultCollapsed = false
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	disabled = true
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	if rect, ok := tt.Find("Collapse dock"); ok {
-		tt.ClickAt(rect.X+rect.W/2, rect.Y+rect.H/2)
+		tt.ClickAt(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 		tt.Frame()
 	}
 	if state.DockCollapsed {
 		t.Fatal("disabled composer unexpectedly collapsed dock")
 	}
 	disabled = false
-	hiddenRoute = true
+	rev.Set(rev.Peek() + 1)
+	hiddenRoute.Set(true)
 	tt.Frame()
 	if !tt.HasText("Other screen") {
 		t.Fatal("hidden route failed to unmount composer cleanly")
@@ -285,14 +305,13 @@ func TestInlinePillHoverTooltipAppearancesAndScroll(t *testing.T) {
 			items := []composer.CompletionItem{
 				{ID: "cmd-review", Trigger: composer.TriggerCommand, Label: "/review", ShortToken: "/review"},
 				{ID: "file-toolbar", Trigger: composer.TriggerMention, Category: "file", Label: "toolbar.go", ShortToken: "ui/composer/toolbar.go"},
-				{ID: "model-gpt", Trigger: composer.TriggerEntity, Category: "model", Label: "gpt-5.4", ShortToken: "gpt-5.4", DefaultVariant: "high", Subtitle: "codex-pro"},
+				{ID: "model-row", Trigger: composer.TriggerEntity, Category: "model", Label: "row-5.4", ShortToken: "row-5.4", DefaultVariant: "high", Subtitle: "group-pro"},
 				{ID: "skill-go", Trigger: composer.TriggerSkill, Category: "skill", Label: "go-engineering", ShortToken: "skills/go-engineering"},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).FillWidth().FillHeight().Justify(ui.End).Padding(16).Children(func() {
-					composer.Composer(c, state, composer.Options{
-
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
 						TagTint:  tint,
 						MaxLines: 3,
 						Completion: composer.CompletionOptions{
@@ -304,9 +323,9 @@ func TestInlinePillHoverTooltipAppearancesAndScroll(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Frame()
 
-			state.ReplaceDraftWithReferences("/review check @toolbar.go #gpt-5.4(high) $go-engineering", []composer.Reference{
+			state.ReplaceDraftWithReferences("/review check @toolbar.go #row-5.4(high) $go-engineering", []composer.Reference{
 				{ID: "file-toolbar", Trigger: composer.TriggerMention, Category: "file", Label: "toolbar.go", Token: "@toolbar.go", FullToken: "@ui/composer/toolbar.go", RuneStart: 14, RuneEnd: 25},
-				{ID: "model-gpt", Trigger: composer.TriggerEntity, Category: "model", Label: "gpt-5.4", Subtitle: "codex-pro", Variant: "high", Token: "#gpt-5.4(high)", RuneStart: 26, RuneEnd: 40},
+				{ID: "model-row", Trigger: composer.TriggerEntity, Category: "model", Label: "row-5.4", Subtitle: "group-pro", Variant: "high", Token: "#row-5.4(high)", RuneStart: 26, RuneEnd: 40},
 				{ID: "skill-go", Trigger: composer.TriggerSkill, Category: "skill", Label: "go-engineering", Token: "$go-engineering", FullToken: "$skills/go-engineering", RuneStart: 41, RuneEnd: 56},
 			})
 			tt.Frame()
@@ -320,7 +339,7 @@ func TestInlinePillHoverTooltipAppearancesAndScroll(t *testing.T) {
 				}
 				foundTooltip := false
 				for x := edRect.X + 60; x < edRect.X+220; x += 8 {
-					tt.Move(x, edRect.Y+10)
+					tt.MoveTo(ui.Point{X: x, Y: edRect.Y + 10})
 					tt.Frame()
 					if node, ok := tt.AccessByRole(ui.RoleTooltip, "ui/composer/toolbar.go"); ok && !node.Offscreen {
 						foundTooltip = true
@@ -332,7 +351,7 @@ func TestInlinePillHoverTooltipAppearancesAndScroll(t *testing.T) {
 				}
 
 				// Moving away dismisses the tooltip.
-				tt.Move(2, 2)
+				tt.MoveTo(ui.Point{X: 2, Y: 2})
 				tt.Frame()
 				if _, ok := tt.AccessByRole(ui.RoleTooltip, "ui/composer/toolbar.go"); ok {
 					t.Fatalf("tooltip remained visible after pointer left editor in mode %v", mode)
@@ -345,7 +364,7 @@ func TestInlinePillHoverTooltipAppearancesAndScroll(t *testing.T) {
 					{ID: "file-toolbar", Trigger: composer.TriggerMention, Category: "file", Label: "toolbar.go", Token: "@toolbar.go", FullToken: "@ui/composer/toolbar.go", RuneStart: start, RuneEnd: start + len("@toolbar.go")},
 				})
 				tt.Frame()
-				tt.Scroll(edRect.X+edRect.W/2, edRect.Y+edRect.H/2, 0, 240)
+				tt.Scroll(ui.Point{X: edRect.X + edRect.W/2, Y: edRect.Y + edRect.H/2}, 0, 240)
 				tt.Frame()
 				if state.EditorScroll().Y <= 0 {
 					t.Fatalf("expected non-zero EditorScroll().Y after scrolling multi-line draft in mode %v", mode)
@@ -361,7 +380,7 @@ func TestInlinePillPaddingNavigationCopyAndForcedGap(t *testing.T) {
 	click(t, tt, "Message composer")
 
 	// Insert three consecutive pills followed by CJK prose.
-	tt.Type("#claude")
+	tt.Type("#second")
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("@tool")
 	tt.Key(0, ui.KeyEnter)
@@ -369,7 +388,7 @@ func TestInlinePillPaddingNavigationCopyAndForcedGap(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("你打")
 
-	wantCanon := "#claude-opus-4.6(high) @toolbar.go $go-engineering 你打"
+	wantCanon := "#second-full-4.6(high) @toolbar.go $go-engineering 你打"
 	if f.state.Text != wantCanon {
 		t.Fatalf("canonical state.Text polluted by pill padding: got %q, want %q", f.state.Text, wantCanon)
 	}
@@ -436,7 +455,7 @@ func TestInlinePillBatchCopyUndoSlotSyncAndContextMenu(t *testing.T) {
 		{ID: "file-a", Trigger: composer.TriggerMention, Category: "file", Label: "alpha.go", ShortToken: "pkg/alpha.go"},
 	}
 	bf.Frame()
-	click(t, bf.Tester, "Message composer")
+	click(t, bf.Harness, "Message composer")
 	bf.Type("甲 ")
 	bf.Type("@alpha")
 	bf.Key(0, ui.KeyEnter)
@@ -485,7 +504,7 @@ func TestInlinePillBatchCopyUndoSlotSyncAndContextMenu(t *testing.T) {
 		{ID: "file-a", Trigger: composer.TriggerMention, Category: "file", Label: "alpha.go", Token: "@alpha.go", FullToken: "@pkg/alpha.go", RuneStart: 0, RuneEnd: len("@alpha.go")},
 	})
 	bf.Frame()
-	click(t, bf.Tester, "Message composer")
+	click(t, bf.Harness, "Message composer")
 	bf.Key(0, ui.KeyEnd)
 	for range 11 {
 		bf.Key(ui.Shift, ui.KeyLeft)
@@ -521,6 +540,7 @@ func TestInlinePillBatchCopyUndoSlotSyncAndContextMenu(t *testing.T) {
 	f.state.SelectDraftSlot(1)
 	tt.Frame()
 	f.disableShortRefs = true
+	f.update()
 	tt.Frame()
 	f.state.SelectDraftSlot(0)
 	tt.Frame()

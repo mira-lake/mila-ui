@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -13,7 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func draftSlotAccent(tok theme.Tokens, palette composerPalette, planMode bool) ui.Color {
+func draftSlotAccent(tok theme.Tokens, palette composerPalette, planMode bool) s.Color {
 	if planMode {
 		return palette.plan.Mark
 	}
@@ -34,8 +36,8 @@ func draftSlotIndicatorVisible(state *State, o Options) bool {
 	return state.DraftSlotIndex() != 0 || state.hasOtherNonEmptyDraftSlot(slots)
 }
 
-func draftSlotIndicatorReserveWidth(c *ui.Context, state *State, o Options) float32 {
-	tok := theme.TokensOf(c)
+func draftSlotIndicatorReserveWidth(state *State, o Options) float32 {
+	tok := *theme.TokensOf().Peek()
 	if !draftSlotIndicatorVisible(state, o) {
 		return 0
 	}
@@ -46,17 +48,17 @@ func draftSlotIndicatorReserveWidth(c *ui.Context, state *State, o Options) floa
 	}
 	// 4 DIP padding each side + 16 DIP progress ring + 3 DIP gap + "slots/slots" readout.
 	label := fmt.Sprintf("%d/%d", slots, slots)
-	w, _ := c.MeasureText(0, ui.Span{Text: label, Size: tok.Typography.Micro, Weight: 600, Features: "tnum"})
+	w := ui.ShapeRichText([]ui.Span{{Text: label}}, s.Of(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.FontFeatures("tnum")), 0).Width
 	return 8 + 16 + 3 + float32(math.Ceil(float64(w))) + 1
 }
 
 func renderDraftSlotIndicator(
-	c *ui.Context,
+
 	state *State,
 	o Options,
 	tok theme.Tokens,
 	palette composerPalette,
-	expandRevealed bool,
+	expandRevealed *ui.Signal[bool],
 	reduced bool,
 ) {
 	if !draftSlotIndicatorVisible(state, o) {
@@ -66,36 +68,29 @@ func renderDraftSlotIndicator(
 	active := state.DraftSlotIndex()
 
 	accent := draftSlotAccent(tok, palette, state.PlanMode)
-	label := i18n.Text(c, "composerDraftIndicatorLabel", map[string]any{
+	label := i18n.Text("composerDraftIndicatorLabel", map[string]any{
 		"current": active + 1,
 		"total":   slots,
 	})
 
-	targetEnd := float32(0)
-	if expandRevealed && !o.DisableExpand {
-		targetEnd = composerExpandBadgeSize + draftIndicatorGap
-	}
-
-	c.Key("draft-slot-indicator")
-	ind := ui.Row(c).
-		Absolute().Top(2).ZIndex(1).
-		Height(draftIndicatorHeight).Padding(0, 4).Radius(tok.Radius.Small).
-		AlignItems(ui.Center).Gap(3).
-		Background(tok.RestingSurface(palette.surface)).
+	ind := ui.Row().Key("draft-slot-indicator").
+		Style(s.Position(s.Absolute), s.Top(2), s.ZIndex(1), s.Height(draftIndicatorHeight), s.Padding(0, 4), s.Radius(tok.Radius.Small), s.Align(s.Center), s.Gap(3), s.Background(tok.RestingSurface(palette.surface))).
 		IgnoreInput(true).
 		Role(ui.RoleStatus).Label(label)
 
-	endOffset := targetEnd
-	if reduced {
-		ind.Jump("draft-ind-end", targetEnd)
-	} else {
-		endOffset = ind.AnimateTo("draft-ind-end", targetEnd, ui.Animation{
-			Duration: theme.DurationFast,
-			Ease:     ui.EaseOut,
-		})
-	}
-	ind.End(endOffset)
-
+	offset := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut})
+	ui.Watch(expandRevealed.Get, func(on, _ bool) {
+		v := float32(0)
+		if on && !o.DisableExpand {
+			v = composerExpandBadgeSize + draftIndicatorGap
+		}
+		if reduced {
+			offset.Jump(v)
+		} else {
+			offset.Set(v)
+		}
+	})
+	ind.Style(s.InsetEnd(offset.Get))
 	ind.Children(func() {
 		if slots <= maxDraftBoxBarSlots {
 			filledNeutral := tok.Text.Secondary
@@ -105,30 +100,28 @@ func renderDraftSlotIndicator(
 				emptyNeutral = tok.Text.Muted
 			}
 			for i := range slots {
-				c.Key(fmt.Sprintf("draft-bar-%d", i))
 				isActive := i == active
 				hasContent := state.draftSlotHasContent(i)
 				switch {
 				case isActive && hasContent:
-					ui.Box(c).Size(3.5, 12).Radius(theme.RadiusPill).Background(accent).AccessHidden(true)
+					ui.Box().Style(s.Width(3.5), s.Height(12), s.Radius(theme.RadiusPill), s.Background(accent)).AccessHidden(true)
 				case isActive:
 					fill := tok.Selection.Surface
 					if state.PlanMode {
 						fill = palette.plan.Surface
 					}
 					fill = tok.RestingSurface(fill)
-					ui.Box(c).Size(3.5, 12).Radius(theme.RadiusPill).Background(fill).Border(1, accent).AccessHidden(true)
+					ui.Box().Style(s.Width(3.5), s.Height(12), s.Radius(theme.RadiusPill), s.Background(fill), s.BorderWidth(1), s.BorderColor(accent)).AccessHidden(true)
 				case hasContent:
-					ui.Box(c).Size(3, 10).Radius(theme.RadiusPill).Background(filledNeutral).AccessHidden(true)
+					ui.Box().Style(s.Width(3), s.Height(10), s.Radius(theme.RadiusPill), s.Background(filledNeutral)).AccessHidden(true)
 				default:
-					ui.Box(c).Size(3, 7).Radius(theme.RadiusPill).Background(emptyNeutral).AccessHidden(true)
+					ui.Box().Style(s.Width(3), s.Height(7), s.Radius(theme.RadiusPill), s.Background(emptyNeutral)).AccessHidden(true)
 				}
 			}
 			return
 		}
 
-		c.Key("draft-ring")
-		progressring.Ring(c, progressring.Options{
+		progressring.Ring(progressring.Options{
 			Total:        slots,
 			Completed:    active + 1,
 			MaxSegments:  1,
@@ -138,9 +131,8 @@ func renderDraftSlotIndicator(
 			ReduceMotion: true,
 			Label:        label,
 		})
-		ui.Text(c, fmt.Sprintf("%d/%d", active+1, slots)).
-			FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
-			TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
+		ui.Textf("%d/%d", active+1, slots).
+			Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.FontFeatures("tnum"), s.LineHeight(1), s.TextColor(tok.Text.Muted), s.SingleLine(true)).AccessHidden(true)
 	})
 }
 
@@ -157,7 +149,7 @@ func visibleDraftPreviewBounds(total, active int) (start, end int, clippedStart,
 }
 
 func renderDraftSlotPreview(
-	c *ui.Context,
+
 	card ui.Element,
 	state *State,
 	o Options,
@@ -165,12 +157,13 @@ func renderDraftSlotPreview(
 	palette composerPalette,
 	reduced bool,
 ) {
+	c := ui.Current()
 	if state == nil {
 		return
 	}
 	slots := resolveDraftBoxSlots(o.DraftBox)
 	if o.Disabled || o.DraftBox.Disabled || o.DraftBox.HidePreview || slots < 2 ||
-		state.HasActiveCheckout() || c.WindowHidden() || !card.InView() {
+		state.HasActiveCheckout() || c.WindowHidden().Get() || !card.InView(ui.InViewOptions{}).Get() {
 		state.clearDraftPreviewImmediate()
 		return
 	}
@@ -178,7 +171,7 @@ func renderDraftSlotPreview(
 	now := c.Now()
 	holding := !state.tray.draftBox.previewUntil.IsZero() && now.Before(state.tray.draftBox.previewUntil)
 	if holding {
-		c.After(state.tray.draftBox.previewUntil.Sub(now))
+		ui.OnCleanup(c.After(state.tray.draftBox.previewUntil.Sub(now), state.Refresh))
 	} else if !state.tray.draftBox.previewVisible {
 		return
 	}
@@ -194,7 +187,7 @@ func renderDraftSlotPreview(
 	prevChord, nextChord := resolveDraftShortcuts(o.DraftBox)
 	shortcutHint := prevChord.Format(shortcut.PlatformAuto) + " / " + nextChord.Format(shortcut.PlatformAuto)
 
-	winW, _ := c.Size()
+	winW := c.Size().Peek().Width
 	panelW := card.Bounds().W
 	if panelW <= 0 {
 		panelW = draftPreviewMaxWidth
@@ -207,56 +200,45 @@ func renderDraftSlotPreview(
 		panelW = 220
 	}
 
-	overlay.Owner(c, state.key("draft-preview")).Children(func() {
-		c.Key("draft-slot-preview")
-		panel := ui.Column(c).Absolute().IgnoreInput(true).Role(ui.RoleStatus).
-			Width(panelW).Padding(8, 10).Gap(6).Clip()
-		tok.ApplyFloating(panel)
+	ui.AttachTo(card, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 6, EdgeMargin: 12}, func(panel ui.Element) {
+		panel.Key("draft-slot-preview").Style(s.Position(s.Absolute), s.Width(panelW), s.Padding(8, 10), s.Gap(6), s.Overflow(s.Clip)).IgnoreInput(true).Role(ui.RoleStatus)
 
-		alpha := targetAlpha
-		if reduced {
-			panel.Jump("draft-pv-alpha", targetAlpha)
-		} else {
-			dur := theme.DurationFast
-			ease := ui.EaseOut
-			if !holding {
-				dur = overlay.ExitDuration
-				ease = ui.EaseIn
-			}
-			alpha = panel.AnimateTo("draft-pv-alpha", targetAlpha, ui.Animation{Duration: dur, Ease: ease})
-		}
-		if alpha <= 0.01 && !holding {
+		panel.Style(tok.FloatingStyle())
+
+		if !holding && reduced {
 			state.tray.draftBox.previewVisible = false
 			panel.Hidden(true)
 			return
 		}
-
-		gap := 6 + (1-alpha)*4
-		panel.Opacity(alpha).AttachEdgeMargin(12).
-			AttachTo(card, ui.AnchorTop, ui.AnchorBottom).
-			Margin(0, 0, gap, 0)
-
+		if !reduced {
+			from, dur, ease := float32(0), theme.DurationFast, ui.EaseOut
+			if !holding {
+				from, dur, ease = 1, overlay.ExitDuration, ui.EaseIn
+				ui.OnCleanup(c.After(dur, func() { state.tray.draftBox.previewVisible = false; state.Refresh() }))
+			}
+			alpha := animateEntry(from, targetAlpha, ui.Animation{Duration: dur, Ease: ease})
+			panel.Style(s.Opacity(alpha.Get))
+		}
 		panel.Children(func() {
 			// Compact header row
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(5).Children(func() {
-					ui.Icon(c, icons.Layers()).Size(12, 12).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					ui.Text(c, i18n.Text(c, "composerDraftBoxTitle", nil)).
-						FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine()
-					ui.Text(c, fmt.Sprintf("%d/%d", active+1, slots)).
-						FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Gap(5)).Children(func() {
+					ui.Icon(icons.Layers()).Style(s.Width(12), s.Height(12), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
+					ui.Text(i18n.Text("composerDraftBoxTitle", nil)).
+						Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Secondary), s.SingleLine(true))
+					ui.Textf("%d/%d", active+1, slots).
+						Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 				})
-				ui.Text(c, shortcutHint).
-					FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+				ui.Text(shortcutHint).
+					Style(s.FontSize(tok.Typography.Micro), s.FontWeight(500), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.NoShrink(true))
 			})
 
 			// Horizontal strip of compact slot previews
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 				if clippedStart {
-					ui.Text(c, "…").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+					ui.Text("…").Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
 				}
 				for _, slot := range window {
-					c.Key(fmt.Sprintf("draft-pv-slot-%d", slot.Index))
 					bg, border, numBg, numInk, textInk := tok.RestingSurface(tok.Surface.Subtle), tok.Border.Subtle, tok.RestingSurface(tok.Surface.Base), tok.Text.Muted, tok.Text.Secondary
 					if slot.Active {
 						bg, border, numBg, numInk, textInk = tok.RestingSurface(tok.Selection.Surface), tok.Selection.Border, tok.RestingSurface(tok.Selection.Mark), theme.ContrastPole(tok.Selection.Mark), tok.Selection.Text
@@ -265,26 +247,23 @@ func renderDraftSlotPreview(
 						}
 					}
 
-					cell := ui.Row(c).Grow(1).MinWidth(0).Height(26).Padding(0, 7).Radius(tok.Radius.Control).
-						AlignItems(ui.Center).Gap(5).Background(bg).Border(1, border)
+					cell := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Height(26), s.Padding(0, 7), s.Radius(tok.Radius.Control), s.Align(s.Center), s.Gap(5), s.Background(bg), s.BorderWidth(1), s.BorderColor(border))
 					cell.Children(func() {
-						numBadge := ui.Row(c).Size(15, 15).Radius(tok.Radius.Small).
-							Background(numBg).AlignItems(ui.Center).Justify(ui.Center).Shrink(0)
+						numBadge := ui.Row().Style(s.Width(15), s.Height(15), s.Radius(tok.Radius.Small), s.Background(numBg), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 						if tok.Traits.StrokeElevation && slot.Active {
-							numBadge.Border(1, tok.Selection.Border)
+							numBadge.Style(s.BorderWidth(1), s.BorderColor(tok.Selection.Border))
 						}
 						numBadge.Children(func() {
-							ui.Text(c, fmt.Sprintf("%d", slot.Index+1)).
-								FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
-								TextColor(numInk).SingleLine()
+							ui.Textf("%d", slot.Index+1).
+								Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.FontFeatures("tnum"), s.LineHeight(1), s.TextColor(numInk), s.SingleLine(true))
 						})
 
 						summary := slot.Preview
 						if summary == "" {
 							if slot.AttachmentCount > 0 {
-								summary = i18n.Text(c, "composerDraftAttachmentOnly", map[string]any{"count": slot.AttachmentCount})
+								summary = i18n.Text("composerDraftAttachmentOnly", map[string]any{"count": slot.AttachmentCount})
 							} else {
-								summary = i18n.Text(c, "composerDraftEmpty", nil)
+								summary = i18n.Text("composerDraftEmpty", nil)
 								if !slot.Active {
 									textInk = tok.Text.Muted
 								}
@@ -294,21 +273,20 @@ func renderDraftSlotPreview(
 						if slot.Active {
 							weight = 600
 						}
-						ui.Text(c, summary).FontSize(tok.Typography.Caption).
-							FontWeight(weight).
-							TextColor(textInk).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+						ui.Text(summary).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(s.Weight(
+							weight)), s.TextColor(textInk), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 
 						if slot.AttachmentCount > 0 && slot.Preview != "" {
-							ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
-								ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
-								ui.Text(c, fmt.Sprintf("%d", slot.AttachmentCount)).
-									FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+							ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
+								ui.Icon(icons.Paperclip()).Style(s.Width(10), s.Height(10), s.TextColor(tok.Text.Muted)).AccessHidden(true)
+								ui.Textf("%d", slot.AttachmentCount).
+									Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 							})
 						}
 					})
 				}
 				if clippedEnd {
-					ui.Text(c, "…").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+					ui.Text("…").Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
 				}
 			})
 		})

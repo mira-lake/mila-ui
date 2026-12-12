@@ -6,11 +6,14 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
-func executionBounds(t *testing.T, tt *ui.Tester, role ui.Role, label string) ui.Rect {
+func executionBounds(t *testing.T, tt *testkit.Harness, role ui.AccessRole, label string) ui.Rect {
 	t.Helper()
 	node, ok := tt.AccessByRole(role, label)
 	if !ok || node.Bounds.W <= 0 || node.Bounds.H <= 0 {
@@ -31,9 +34,9 @@ func TestExecutionPanelLayoutUnderScaledParent(t *testing.T) {
 				Providers: []composer.ExecutionProvider{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}},
 				Models:    []composer.ExecutionModel{{ID: "one", Label: "One", ProviderID: "a"}},
 			}
-			tt := newComposerTester(900, 680, false, func(c *ui.Context) {
-				ui.Column(c).Width(tc.width).Scale(tc.scale, tc.scale).Children(func() {
-					composer.ExecutionPanel(c, &state, opts, tc.width)
+			tt := newComposerTester(t, 900, 680, false, func() {
+				ui.Column().Style(s.Width(tc.width)).Style(s.Pose(s.Transform{ScaleX: tc.scale, ScaleY: tc.scale})).Children(func() {
+					composer.ExecutionPanel(&state, opts, tc.width)
 				})
 			})
 			tt.Frame()
@@ -55,18 +58,20 @@ func TestExecutionPanelSettlesAfterWidthChange(t *testing.T) {
 		Models:    []composer.ExecutionModel{{ID: "one", Label: "One", ProviderID: "a"}},
 	}
 	host, width := float32(640), float32(640)
-	tt := newComposerTester(800, 640, false, func(c *ui.Context) {
-		ui.Column(c).Width(host).Children(func() {
-			composer.ExecutionPanel(c, &state, opts, width)
+	dimsSig := ui.NewSignal([2]float32{host, width})
+	tt := newComposerTester(t, 800, 640, false, func() {
+		ui.Column().Style(s.Width(func() float32 { return dimsSig.Get()[0] })).Children(func() {
+			ui.DynamicOn(func() float32 { return dimsSig.Get()[1] }, func(w float32) { composer.ExecutionPanel(&state, opts, w) })
 		})
 	})
 	for _, dims := range [][2]float32{{640, 400}, {640, 640}, {400, 640}, {640, 640}} {
 		host, width = dims[0], dims[1]
-		tt.Frame()
+		dimsSig.Set(dims)
+		tt.SettleFrames(2)
 		a := executionBounds(t, tt, ui.RoleButton, "First")
 		b := executionBounds(t, tt, ui.RoleButton, "Second")
-		if horizontal := b.X > a.X && a.Y == b.Y; horizontal != (min(host, width) == 400) || tt.FramePending() {
-			t.Fatalf("host %v panel %v: providers at %v, %v, pending frame=%t", host, width, a, b, tt.FramePending())
+		if horizontal := b.X > a.X && a.Y == b.Y; horizontal != (min(host, width) == 400) || (tt.FrameRequested() || tt.Animating()) {
+			t.Fatalf("host %v panel %v: providers at %v, %v, pending frame=%t", host, width, a, b, (tt.FrameRequested() || tt.Animating()))
 		}
 	}
 }
@@ -85,44 +90,53 @@ func TestExecutionSelectedProviderVisibleAfterRailRemount(t *testing.T) {
 		t.Run(entry, func(t *testing.T) {
 			var state composer.ExecutionState
 			var panel ui.Rect
-			width := float32(640)
-			tt := newComposerTester(820, 680, false, func(c *ui.Context) {
+			width := ui.NewSignal(float32(640))
+			tt := newComposerTester(t, 820, 680, false, func() {
 				if entry == "panel" {
-					panel = composer.ExecutionPanel(c, &state, opts, width).LayoutBounds()
+					ui.DynamicOn(width.Get, func(w float32) {
+						e := composer.ExecutionPanel(&state, opts, w)
+						ui.Watch(e.Size().Get, func(_, _ ui.Size) { panel = e.LayoutBounds() })
+					})
 				} else {
-					composer.ExecutionPicker(c, &state, opts)
+					composer.ExecutionPicker(&state, opts)
 				}
 			})
 			if entry == "picker" {
 				click(t, tt, "Model")
+				tt.Frame()
 			}
 			providerVisible := func() (ui.Rect, bool) {
 				t.Helper()
-				r := executionBounds(t, tt, ui.RoleButton, opts.ProviderID)
+				n, ok := tt.AccessByRole(ui.RoleButton, opts.ProviderID)
+				r := n.Bounds
+				if !ok || r.W <= 0 || r.H <= 0 {
+					return r, false
+				}
 				frame := panel
 				if entry == "picker" {
 					frame = executionBounds(t, tt, ui.RolePopup, "")
 				}
-				return r, frame.Contains(r.X, r.Y) && frame.Contains(r.X+r.W-1, r.Y+r.H-1)
+				return r, frame.Contains(ui.Point{X: r.X, Y: r.Y}) && frame.Contains(ui.Point{X: r.X + r.W - 1, Y: r.Y + r.H - 1})
 			}
 			r, visible := providerVisible()
 			if !visible {
 				t.Fatalf("initial active provider outside the panel at %v", r)
 			}
 			if entry == "panel" {
-				width = 400
-				tt.Frame()
+				width.Set(400)
+				tt.SettleFrames(2)
 			} else {
-				tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, -1000)
+				tt.Wheel(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, -1000, false, 0)
 				tt.Advance(time.Second)
 				if after, visible := providerVisible(); visible {
 					t.Fatalf("active provider still visible at %v after scrolling away from %v", after, r)
 				}
-				tt.ClickAt(2, 2)
+				tt.ClickAt(ui.Point{X: 2, Y: 2})
 				if state.Open {
 					t.Fatal("outside press left popup open")
 				}
 				click(t, tt, "Model")
+				tt.Frame()
 			}
 			if r, visible := providerVisible(); !visible {
 				t.Fatalf("remounted active provider outside the panel at %v", r)
@@ -157,11 +171,11 @@ func TestExecutionGeometryAcrossCatalogScopes(t *testing.T) {
 					Permissions:  append(sampleExecutionPermissions(), composer.ExecutionPermission{ID: "review", Label: "Review"}),
 					ReduceMotion: true,
 				}
-				tt := newComposerTester(width, 680, false, func(c *ui.Context) {
+				tt := newComposerTester(t, width, 680, false, func() {
 					if entry == "panel" {
-						panel = composer.ExecutionPanel(c, &state, opts, 0).Bounds()
+						panel = composer.ExecutionPanel(&state, opts, 0).Bounds()
 					} else {
-						composer.ExecutionPicker(c, &state, opts)
+						composer.ExecutionPicker(&state, opts)
 					}
 				})
 				if entry == "picker" {
@@ -172,7 +186,7 @@ func TestExecutionGeometryAcrossCatalogScopes(t *testing.T) {
 					t.Helper()
 					var got []string
 					for _, node := range tt.AccessAll() {
-						if node.Role == ui.RoleOption {
+						if node.Role == ui.RoleListItem {
 							got = append(got, node.Name)
 						}
 					}
@@ -187,7 +201,7 @@ func TestExecutionGeometryAcrossCatalogScopes(t *testing.T) {
 						frame = executionBounds(t, tt, ui.RolePopup, "")
 					}
 					return geometry{
-						frame: frame, list: executionBounds(t, tt, ui.RoleListBox, "Model"),
+						frame: frame, list: executionBounds(t, tt, ui.RoleList, "Model"),
 						provider:   executionBounds(t, tt, ui.RoleButton, providers[0].Label),
 						permission: executionBounds(t, tt, ui.RoleRadio, "Read-only"),
 					}
@@ -209,7 +223,7 @@ func TestExecutionGeometryAcrossCatalogScopes(t *testing.T) {
 						t.Fatalf("%s: got %+v, want %+v", scope, got, want)
 					}
 					active, _ := tt.AccessByRole(ui.RoleButton, scope)
-					if !active.Checked {
+					if !active.Selected {
 						t.Fatalf("%s did not become the active scope", scope)
 					}
 					checkOptions(scopes[scope])
@@ -234,32 +248,35 @@ func TestExecutionSmallCatalogFitsRows(t *testing.T) {
 	var state composer.ExecutionState
 	models := sampleExecutionModels()
 	opts := composer.ExecutionOptions{Models: models, ModelID: models[0].ID, Permissions: sampleExecutionPermissions()}
-	tt := newComposerTester(720, 480, false, func(c *ui.Context) {
-		composer.ExecutionPanel(c, &state, opts, 0)
+	rev := ui.NewSignal(0)
+	tt := newComposerTester(t, 720, 480, false, func() {
+		composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions { rev.Get(); return opts }}, 0)
 	})
-	first := executionBounds(t, tt, ui.RoleOption, models[0].Label)
-	last := executionBounds(t, tt, ui.RoleOption, models[len(models)-1].Label)
-	list := executionBounds(t, tt, ui.RoleListBox, "Model")
+	first := executionBounds(t, tt, ui.RoleListItem, models[0].Label)
+	last := executionBounds(t, tt, ui.RoleListItem, models[len(models)-1].Label)
+	list := executionBounds(t, tt, ui.RoleList, "Model")
 	if first.Y-list.Y != 6 || list.Y+list.H-last.Y-last.H != 6 {
 		t.Fatalf("list %+v does not fit its first and last rows: %+v, %+v", list, first, last)
 	}
 	opts.Models = models[:1]
-	tt.Frame()
-	list = executionBounds(t, tt, ui.RoleListBox, "Model")
+	rev.Set(rev.Peek() + 1)
+	tt.SettleFrames(2)
+	list = executionBounds(t, tt, ui.RoleList, "Model")
 	click(t, tt, "Search models…")
 	tt.Type("absent")
 	empty := executionBounds(t, tt, ui.RoleText, "No matching models")
 	if empty.Y < list.Y || empty.Y+empty.H > list.Y+list.H {
 		t.Fatalf("empty message %+v outside single-row viewport %+v", empty, list)
 	}
-	tt.Wheel(list.X+list.W/2, list.Y+list.H/2, 0, 100)
+	tt.Wheel(ui.Point{X: list.X + list.W/2, Y: list.Y + list.H/2}, 0, 100, false, 0)
 	tt.Advance(time.Second)
 	if got := executionBounds(t, tt, ui.RoleText, "No matching models"); got != empty {
 		t.Fatalf("empty message scrolled from %+v to %+v", empty, got)
 	}
 	opts.Models = nil
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleListBox, "Model"); ok {
+	rev.Set(rev.Peek() + 1)
+	tt.SettleFrames(2)
+	if _, ok := tt.AccessByRole(ui.RoleList, "Model"); ok {
 		t.Fatal("permission-only panel has a model list")
 	}
 	executionBounds(t, tt, ui.RoleRadio, "Read-only")
@@ -277,11 +294,12 @@ func TestExecutionShortHostScrollsBetweenControls(t *testing.T) {
 				OnPermissionChange: func(id string) { permissionID = id },
 				OnModelChange:      func(id string) { modelID = id },
 			}
-			tt := newComposerTester(390, 260, false, func(c *ui.Context) {
+			tt := newComposerTester(t, 390, 260, false, func() {
 				if entry == "panel" {
-					frame = composer.ExecutionPanel(c, &state, opts, 340).Bounds()
+					e := composer.ExecutionPanel(&state, opts, 340)
+					ui.Watch(e.Size().Get, func(_, _ ui.Size) { frame = e.Bounds() })
 				} else {
-					composer.ExecutionPicker(c, &state, opts)
+					composer.ExecutionPicker(&state, opts)
 				}
 			})
 			if entry == "picker" {
@@ -294,23 +312,23 @@ func TestExecutionShortHostScrollsBetweenControls(t *testing.T) {
 			if frame.H <= 0 || frame.Y < 0 || frame.Y+frame.H > 260 {
 				t.Fatalf("frame outside short window: %+v", frame)
 			}
-			clickVisible := func(role ui.Role, label string) {
+			clickVisible := func(role ui.AccessRole, label string) {
 				t.Helper()
 				r := executionBounds(t, tt, role, label)
 				if r.X < frame.X || r.Y < frame.Y || r.X+r.W > frame.X+frame.W || r.Y+r.H > frame.Y+frame.H {
 					t.Fatalf("%q at %+v outside frame %+v", label, r, frame)
 				}
-				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
-			tt.Wheel(frame.X+16, frame.Y+8, 0, 600)
+			tt.Wheel(ui.Point{X: frame.X + 16, Y: frame.Y + 8}, 0, 600, false, 0)
 			tt.Advance(time.Second)
 			clickVisible(ui.RoleRadio, "Full access")
 			if permissionID != "full" {
 				t.Fatalf("permission selection = %q, want full", permissionID)
 			}
-			tt.Wheel(frame.X+frame.W-16, frame.Y+frame.H-8, 0, -600)
+			tt.Wheel(ui.Point{X: frame.X + frame.W - 16, Y: frame.Y + frame.H - 8}, 0, -600, false, 0)
 			tt.Advance(time.Second)
-			clickVisible(ui.RoleOption, models[1].Label)
+			clickVisible(ui.RoleListItem, models[1].Label)
 			if modelID != models[1].ID {
 				t.Fatalf("model selection = %q, want %q", modelID, models[1].ID)
 			}

@@ -5,7 +5,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/recorder"
@@ -28,12 +30,12 @@ func topEdgePixels(img *image.RGBA, bounds ui.Rect) int {
 
 func TestBlackAppearancePopupRows(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	active := ui.NewSignal(appearance)
 	state := composer.NewState()
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, appearance)
-		ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
-			composer.Composer(c, state, composer.Options{
-
+	tt := newTester(t, func() {
+		theme.AdoptAppearance(active)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+			composer.Composer(state, composer.Options{
 				Completion: composer.CompletionOptions{Items: []composer.CompletionItem{
 					{ID: "first", Trigger: composer.TriggerMention, Label: "first.go", RecentRank: 2},
 					{ID: "next", Trigger: composer.TriggerMention, Label: "next.go", RecentRank: 1},
@@ -47,7 +49,7 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 	}, 640, 560)
 	tt.SetLocale("en")
 	tt.Frame()
-	assertFace := func(name string, want ui.Color) {
+	assertFace := func(name string, want s.Color) {
 		t.Helper()
 		info, ok := tt.AccessByRole(ui.RoleButton, name)
 		if !ok {
@@ -80,7 +82,7 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 			t.Errorf("%q edge brightness %d, active=%v", name, brightest, active)
 		}
 	}
-	black := ui.RGB(0, 0, 0)
+	black := s.RGB(0, 0, 0)
 
 	click(t, tt, "Message composer")
 	tt.Type("@")
@@ -99,7 +101,7 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 	if !ok {
 		t.Fatal("attachment actions did not open")
 	}
-	tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 	assertFace("Attach folder", black)
 	description, ok := tt.Find("Choose a directory")
 	if !ok {
@@ -111,14 +113,14 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 	for y := int(description.Y); y < int(description.Y+description.H); y++ {
 		for x := int(description.X); x < int(description.X+description.W); x++ {
 			pixel := img.RGBAAt(x, y)
-			brightest = max(brightest, theme.RelativeLuminance(ui.RGB(pixel.R, pixel.G, pixel.B)))
+			brightest = max(brightest, theme.RelativeLuminance(s.RGB(pixel.R, pixel.G, pixel.B)))
 		}
 	}
 	if contrast := (brightest + .05) / (theme.RelativeLuminance(black) + .05); contrast < 4.5 {
 		t.Errorf("highlighted description contrast = %.2f, want at least 4.5", contrast)
 	}
 
-	tt.Move(1, 1)
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	for i := 0; i < 12 && !tt.Focused("Attach folder"); i++ {
 		tt.Key(0, ui.KeyTab)
 	}
@@ -138,7 +140,8 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 		t.Errorf("pin focus edges: main=%d pin=%d, want 0 and 1", main, button)
 	}
 	appearance = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true})
-	tt.Frame()
+	active.Set(appearance)
+	tt.SettleFrames(2)
 	if n := topEdgePixels(tt.Image(), pin.Bounds); n != 3 {
 		t.Errorf("high-contrast focus edge has %d bright pixels, want three", n)
 	}
@@ -151,10 +154,9 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 func TestBlackExecutionChoices(t *testing.T) {
 	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	state := &composer.ExecutionState{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, a)
-		composer.ExecutionPanel(c, state, composer.ExecutionOptions{
-
+	tt := newTester(t, func() {
+		theme.AdoptAppearance(a)
+		composer.ExecutionPanel(state, composer.ExecutionOptions{
 			Providers:    []composer.ExecutionProvider{{ID: "local", Label: "Local"}},
 			Models:       []composer.ExecutionModel{{ID: "model", Label: "Standard", ProviderID: "local"}},
 			ProviderID:   "local",
@@ -164,17 +166,17 @@ func TestBlackExecutionChoices(t *testing.T) {
 		}, 560)
 	}, 640, 480)
 	for _, item := range []struct {
-		role  ui.Role
+		role  ui.AccessRole
 		label string
 	}{
-		{ui.RoleButton, "Local"}, {ui.RoleOption, "Standard"}, {ui.RoleRadio, "Ask before edits"},
+		{ui.RoleButton, "Local"}, {ui.RoleListItem, "Standard"}, {ui.RoleRadio, "Ask before edits"},
 	} {
 		node, ok := tt.AccessByRole(item.role, item.label)
 		if !ok {
 			t.Fatalf("missing %q", item.label)
 		}
 		r := node.Bounds
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		p := tt.Image().RGBAAt(int(r.X+4), int(r.Y+r.H/2))
 		if p.R != 0 || p.G != 0 || p.B != 0 || p.A != 255 {
 			t.Errorf("%q hover face = %v", item.label, p)
@@ -186,16 +188,16 @@ func TestBlackAttachmentScope(t *testing.T) {
 	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	state := composer.NewState()
 	state.AddDraftAttachment(composer.QueuedAttachment{ID: "doc", Kind: "file", Name: "draft.md"})
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, a)
-		composer.Composer(c, state, composer.Options{})
+	tt := newTester(t, func() {
+		theme.AdoptAppearance(a)
+		composer.Composer(state, composer.Options{})
 	}, 760, 480)
 	tt.SetLocale("en")
 	chip, ok := tt.AccessByRole(ui.RoleButton, "draft.md")
 	if !ok {
 		t.Fatal("draft attachment chip is missing")
 	}
-	tt.Move(chip.Bounds.X+chip.Bounds.W/2, chip.Bounds.Y+chip.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: chip.Bounds.X + chip.Bounds.W/2, Y: chip.Bounds.Y + chip.Bounds.H/2})
 	if n := topEdgePixels(tt.Image(), chip.Bounds); n != 1 {
 		t.Errorf("hovered attachment chip has %d bright edge pixels, want one", n)
 	}
@@ -206,12 +208,12 @@ func TestBlackAttachmentScope(t *testing.T) {
 			t.Fatalf("draft inclusion = %v, found=%v", item.Checked, ok)
 		}
 		r := item.Bounds
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		p := tt.Image().RGBAAt(int(r.X+r.W-10), int(r.Y+r.H/2))
 		if p.R != 0 || p.G != 0 || p.B != 0 {
 			t.Errorf("scope hover face = %v", p)
 		}
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 }
 
@@ -231,13 +233,14 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 			tok := appearance.Tokens()
 			state := composer.NewState()
 			var editorBounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					composer.Composer(c, state, composer.Options{
-
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
 						ReduceMotion: true,
-						OnEditor:     func(editor ui.Element) { editorBounds = editor.Bounds() },
+						OnEditor: func(editor *ui.TextAreaElement) {
+							ui.Watch(editor.Size().Get, func(_, _ ui.Size) { editorBounds = editor.Bounds() })
+						},
 						Voice: composer.VoiceOptions{
 							Enabled: true, Phase: recorder.Recording, OnConfirm: func() {},
 						},
@@ -248,7 +251,7 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 			tt.Frame()
 			tt.Frame()
 
-			assertPixel := func(label string, x, y int, want ui.Color) {
+			assertPixel := func(label string, x, y int, want s.Color) {
 				t.Helper()
 				got := tt.Image().RGBAAt(x, y)
 				if expected := (color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}); got != expected {
@@ -321,21 +324,21 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 			state.PlanMode = true
 			state.Text = "Plan this change carefully"
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-					composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
 						PlanTint:     theme.TintPercent(100),
 						ReduceMotion: true,
 						OnSubmit:     func(composer.SubmitEvent) {},
 						Toolbar: composer.ToolbarOptions{
 							Execution: composer.ExecutionOptions{
 								Models: []composer.ExecutionModel{{
-									ID: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
+									ID: "row-6.2-sol", Label: "Row-6.2 Sol", ShortLabel: "Row-6.2 Sol",
 									SupportedEfforts: []slider.ReasoningLevel{{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true}},
 									DefaultEffort:    "ultra",
 								}},
-								ModelID: "gpt-6.2-sol",
+								ModelID: "row-6.2-sol",
 								Effort:  "ultra",
 							},
 						},
@@ -356,7 +359,7 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 				wantFace = tok.Surface.Canvas
 				wantBorder = tok.Accent.Green.Border
 			}
-			closeColor := func(got color.RGBA, want ui.Color) bool {
+			closeColor := func(got color.RGBA, want s.Color) bool {
 				diff := func(a, b uint8) int {
 					if a > b {
 						return int(a - b)
@@ -365,14 +368,14 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 				}
 				return diff(got.R, want.R) <= 2 && diff(got.G, want.G) <= 2 && diff(got.B, want.B) <= 2 && got.A == want.A
 			}
-			assertColor := func(label string, x, y int, want ui.Color) {
+			assertColor := func(label string, x, y int, want s.Color) {
 				t.Helper()
 				got := tt.Image().RGBAAt(x, y)
 				if !closeColor(got, want) {
 					t.Errorf("%s at (%d,%d) = #%02x%02x%02x (a=%d), want #%02x%02x%02x (a=%d)", label, x, y, got.R, got.G, got.B, got.A, want.R, want.G, want.B, want.A)
 				}
 			}
-			assertBandColor := func(label string, x, yStart, yEnd int, want ui.Color) {
+			assertBandColor := func(label string, x, yStart, yEnd int, want s.Color) {
 				t.Helper()
 				img := tt.Image()
 				for y := yStart; y <= yEnd; y++ {
@@ -420,7 +423,7 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := appearance.Tokens()
 
-	closeColor := func(got color.RGBA, want ui.Color) bool {
+	closeColor := func(got color.RGBA, want s.Color) bool {
 		diff := func(a, b uint8) int {
 			if a > b {
 				return int(a - b)
@@ -429,7 +432,7 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 		}
 		return diff(got.R, want.R) <= 2 && diff(got.G, want.G) <= 2 && diff(got.B, want.B) <= 2 && got.A == want.A
 	}
-	hasColorInRect := func(img *image.RGBA, r ui.Rect, want ui.Color) bool {
+	hasColorInRect := func(img *image.RGBA, r ui.Rect, want s.Color) bool {
 		x0, y0 := max(0, int(r.X)), max(0, int(r.Y))
 		x1, y1 := min(img.Bounds().Max.X-1, int(r.X+r.W)), min(img.Bounds().Max.Y-1, int(r.Y+r.H))
 		for y := y0; y <= y1; y++ {
@@ -453,10 +456,10 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 			if pinned {
 				state.PinnedActions = []string{"plan"}
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-					composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
 						PlanTint:     theme.TintPercent(100),
 						ReduceMotion: true,
 						OnSubmit:     func(composer.SubmitEvent) {},
@@ -467,11 +470,11 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 							}},
 							Execution: composer.ExecutionOptions{
 								Models: []composer.ExecutionModel{{
-									ID: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
+									ID: "row-6.2-sol", Label: "Row-6.2 Sol", ShortLabel: "Row-6.2 Sol",
 									SupportedEfforts: []slider.ReasoningLevel{{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true}},
 									DefaultEffort:    "ultra",
 								}},
-								ModelID: "gpt-6.2-sol",
+								ModelID: "row-6.2-sol",
 								Effort:  "ultra",
 							},
 						},
@@ -495,9 +498,9 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 				t.Fatalf("resting %s missing Accent.Green.Border outline", name)
 			}
 			// Rendered Ultra capsule uses Accent.Purple distinct from Accent.Green.
-			execBtn, ok := tt.AccessByRole(ui.RoleButton, "GPT-6.2 Sol · ultra")
+			execBtn, ok := tt.AccessByRole(ui.RoleButton, "Row-6.2 Sol · ultra")
 			if !ok {
-				for _, cand := range []string{"GPT-6.2 Sol", "Model and reasoning"} {
+				for _, cand := range []string{"Row-6.2 Sol", "Model and reasoning"} {
 					if b, found := tt.AccessByRole(ui.RoleButton, cand); found {
 						execBtn, ok = b, true
 						break
@@ -519,7 +522,7 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 			}
 
 			// Hover strengthens OLED border from Border -> Mark while preserving black face.
-			tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 			tt.Frame()
 			if !hasColorInRect(tt.Image(), btn.Bounds, tok.Accent.Green.Mark) {
 				t.Fatalf("hovered %s did not strengthen OLED outline to Accent.Green.Mark", name)
@@ -530,7 +533,7 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 			}
 
 			// Keyboard Tab focus switches outline to Focus.Ring.
-			tt.Move(1, 1)
+			tt.MoveTo(ui.Point{X: 1, Y: 1})
 			focused := false
 			for i := 0; i < 12; i++ {
 				tt.Key(0, ui.KeyTab)
@@ -561,11 +564,11 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		return state
 	}
 
-	pxColor := func(img *image.RGBA, x, y int) ui.Color {
+	pxColor := func(img *image.RGBA, x, y int) s.Color {
 		p := img.RGBAAt(x, y)
-		return ui.Color{R: p.R, G: p.G, B: p.B, A: p.A}
+		return s.RGBA(p.R, p.G, p.B, float32(p.A)/255)
 	}
-	approxEqual := func(a, b ui.Color, tol int) bool {
+	approxEqual := func(a, b s.Color, tol int) bool {
 		diff := func(u, v uint8) int {
 			d := int(u) - int(v)
 			if d < 0 {
@@ -576,7 +579,7 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol
 	}
 
-	black := ui.RGB(0, 0, 0)
+	black := s.RGB(0, 0, 0)
 
 	// 1. OLED Pure Black (standard & High Contrast): zero gray elevation fill,
 	// 1-DIP true-black gap channel, crisp 1-DIP offset stroke on merged pill only.
@@ -595,11 +598,10 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 			})
 			tok := appearance.Tokens()
 			state := newMergedState()
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
-					composer.Composer(c, state, composer.Options{
-
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
 						ReduceMotion: true,
 						Orchestration: composer.OrchestrationOptions{
 							Enabled:   true,
@@ -670,11 +672,10 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 		tok := appearance.Tokens()
 		state := newMergedState()
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, appearance)
-			ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
-				composer.Composer(c, state, composer.Options{
-
+		tt := newTester(t, func() {
+			theme.AdoptAppearance(appearance)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+				composer.Composer(state, composer.Options{
 					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:   true,
@@ -723,11 +724,10 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 		tok := appearance.Tokens()
 		state := newMergedState()
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, appearance)
-			ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
-				composer.Composer(c, state, composer.Options{
-
+		tt := newTester(t, func() {
+			theme.AdoptAppearance(appearance)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+				composer.Composer(state, composer.Options{
 					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:   true,
@@ -762,9 +762,9 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		// Lift the merged pill horizontally past orchDragThreshold (2 moves:
 		// press capture + lift): while lifted, the trailing stacked stroke hides.
 		cx, cy := mr.X+mr.W/2, mr.Y+mr.H/2
-		tt.Press(cx, cy)
-		tt.Move(cx+4, cy)
-		tt.Move(cx+18, cy)
+		tt.Press(ui.Point{X: cx, Y: cy}, 0)
+		tt.MoveTo(ui.Point{X: cx + 4, Y: cy})
+		tt.MoveTo(ui.Point{X: cx + 18, Y: cy})
 		tt.Frame()
 		lifted, ok := tt.AccessByRole(ui.RoleGroup, "#1 Merged alpha")
 		if !ok {
@@ -775,7 +775,7 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		if dragRight != black {
 			t.Fatalf("lifted dragged pill should hide stacked back-card stroke, got right=%v", dragRight)
 		}
-		tt.Release(cx+18, cy)
+		tt.Release(ui.Point{X: cx + 18, Y: cy})
 	})
 
 	// 3. Moon Light & Moon Dark: merged pill clearly distinguishes from single pill
@@ -790,11 +790,10 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
 			state := newMergedState()
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
-					composer.Composer(c, state, composer.Options{
-
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+					composer.Composer(state, composer.Options{
 						ReduceMotion: true,
 						Orchestration: composer.OrchestrationOptions{
 							Enabled:   true,

@@ -15,7 +15,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -241,33 +243,29 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 			state := composer.NewState()
 
 			var refControlBounds, refLegacyBounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Justify(ui.SpaceBetween).Children(func() {
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16), s.Justify(s.SpaceBetween)).Children(func() {
 					// Reference swatches rendered on the exact same popover overlay
 					// surface so top-right corner pixels compare 1:1 against theme
 					// RadiusControl (4) vs a Radius(6) override.
-					ui.Row(c).Background(tok.Surface.Overlay).Padding(8).Gap(12).Children(func() {
-						c.Key("ref-control")
-						ref4 := ui.Row(c).Size(136, 24)
-						tok.ApplyControl(ref4)
+					ui.Row().Style(s.Background(tok.Surface.Overlay), s.Padding(8), s.Gap(12)).Children(func() {
+						ref4 := ui.Row().Style(s.Width(136), s.Height(24))
+						ref4.Style(tok.ControlStyle())
 						if tc.mode == theme.AppearanceBlack {
-							ref4.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, tok.Focus.Ring, tok.Radius.Control, tok.Focus.Width) })
+							ref4.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Border(r, tok.Focus.Ring, tok.Focus.Width, tok.Radius.Control) })
 						}
-						refControlBounds = ref4.Bounds()
+						ui.Watch(ref4.Size().Get, func(_, _ ui.Size) { refControlBounds = ref4.Bounds() })
 
-						c.Key("ref-legacy")
-						ref6 := ui.Row(c).Size(136, 24)
-						tok.ApplyControl(ref6).Radius(6)
+						ref6 := ui.Row().Style(s.Width(136), s.Height(24))
+						ref6.Style(tok.ControlStyle(), s.Radius(6))
 						if tc.mode == theme.AppearanceBlack {
-							ref6.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, tok.Focus.Ring, 6, tok.Focus.Width) })
+							ref6.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Border(r, tok.Focus.Ring, tok.Focus.Width, 6) })
 						}
-						refLegacyBounds = ref6.Bounds()
+						ui.Watch(ref6.Size().Get, func(_, _ ui.Size) { refLegacyBounds = ref6.Bounds() })
 					})
 
-					c.Key("composer")
-					composer.Composer(c, state, composer.Options{
-
+					composer.Composer(state, composer.Options{
 						ReduceMotion: true,
 						Completion: composer.CompletionOptions{
 							Items: []composer.CompletionItem{
@@ -363,7 +361,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 	base := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	// Give the shared window theme a blue focus ring so the high-contrast
 	// appearance’s white ring is distinguishable in the rendered control.
-	base.Theme.Focus = ui.Hex("#3875b8")
+	base.Theme.Focus = s.Hex("#3875b8")
 	hc := *base
 	hc.Options.HighContrast = true
 
@@ -430,11 +428,10 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 	t.Run("dock-chip-and-icon-button", func(t *testing.T) {
 		state := composer.NewState()
 		state.AddDraftAttachment(composer.QueuedAttachment{ID: "doc", Kind: "file", Name: "draft.md"})
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, &hc)
-			ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Justify(ui.End).Children(func() {
-				composer.Composer(c, state, composer.Options{
-
+		tt := newTester(t, func() {
+			theme.AdoptAppearance(&hc)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
+				composer.Composer(state, composer.Options{
 					ReduceMotion: true,
 				})
 			})
@@ -486,13 +483,13 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			files.FlushAsync()
 			files.Close()
 		}()
-		var svc ui.Services
-		tt := ui.NewTester(func(c *ui.Context) {
-			svc = c.Services()
-			theme.Adopt(c, &hc)
-			ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Justify(ui.End).Children(func() {
-				composer.Composer(c, state, composer.Options{
-
+		var svc *ui.Context
+		tt := newTester(t, func() {
+			c := ui.Current()
+			svc = c
+			theme.AdoptAppearance(&hc)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
+				composer.Composer(state, composer.Options{
 					ReduceMotion: true,
 					Attachments: composer.AttachmentOptions{
 						Enabled: true,
@@ -508,6 +505,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			t.Fatal("EnqueuePaths returned false")
 		}
 		<-probe.started
+		state.Refresh()
 		tt.Frame()
 
 		chip, ok := tt.AccessByRole(ui.RoleStatus, "Preparing attachments…")
@@ -526,11 +524,10 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 		state.EnqueueBlock("check queue preview", nil, []composer.QueuedAttachment{
 			{ID: "att1", Kind: "file", Name: "spec.md"},
 		})
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, &hc)
-			ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Justify(ui.End).Children(func() {
-				composer.Composer(c, state, composer.Options{
-
+		tt := newTester(t, func() {
+			theme.AdoptAppearance(&hc)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
+				composer.Composer(state, composer.Options{
 					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled: true,
@@ -545,7 +542,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 		if !ok {
 			t.Fatal("missing queue block pill")
 		}
-		tt.Move(pill.Bounds.X+pill.Bounds.W/2, pill.Bounds.Y+pill.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: pill.Bounds.X + pill.Bounds.W/2, Y: pill.Bounds.Y + pill.Bounds.H/2})
 		tt.Frame()
 		tt.Frame()
 
@@ -563,7 +560,7 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 
 		// 2. Keyboard-focused queue micro-action uses adopted HC Focus.Ring (#ffffff),
 		// not base Focus.Ring (#3875b8).
-		tt.Move(1, 1)
+		tt.MoveTo(ui.Point{X: 1, Y: 1})
 		var rmBounds ui.Rect
 		focused := false
 		for i := 0; i < 30; i++ {
@@ -584,24 +581,24 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 		}
 	})
 
-	t.Run("execution-automatic-reasoning-default-and-codex", func(t *testing.T) {
+	t.Run("execution-automatic-reasoning-default-and-group", func(t *testing.T) {
 		for _, tc := range []struct {
 			name  string
-			codex bool
+			group bool
 		}{
 			{"default", false},
-			{"codex", true},
+			{"group", true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				execState := &composer.ExecutionState{}
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, &hc)
+				tt := newTester(t, func() {
+					theme.AdoptAppearance(&hc)
 					var renderer composer.ExecutionLevelRenderer
-					if tc.codex {
-						renderer = composer.CodexLevelRenderer(c)
+					if tc.group {
+						renderer = composer.ReasoningLevelRenderer()
 					}
-					ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Children(func() {
-						composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16)).Children(func() {
+						composer.ExecutionPanel(execState, composer.ExecutionOptions{
 							ReduceMotion: true,
 							RenderLevel:  renderer,
 							Models: []composer.ExecutionModel{
@@ -630,11 +627,11 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 
 	t.Run("goal-metrics", func(t *testing.T) {
 		goalState := composer.GoalState{Open: true}
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, &hc)
-			ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(24).Justify(ui.End).Children(func() {
-				ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-					composer.GoalPopover(c, &goalState, composer.GoalOptions{
+		tt := newTester(t, func() {
+			theme.AdoptAppearance(&hc)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(24), s.Justify(s.End)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+					composer.GoalPopover(&goalState, composer.GoalOptions{
 						Status:  composer.GoalActive,
 						Title:   "HC Metric Check",
 						Elapsed: "4m 18s",
@@ -661,11 +658,10 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 
 	t.Run("armed-escape-hint", func(t *testing.T) {
 		state := composer.NewState()
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, &hc)
-			ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Justify(ui.End).Children(func() {
-				composer.Composer(c, state, composer.Options{
-
+		tt := newTester(t, func() {
+			theme.AdoptAppearance(&hc)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
+				composer.Composer(state, composer.Options{
 					Status:       composer.StatusStreaming,
 					EscapeStop:   composer.EscapeStopDouble,
 					ReduceMotion: true,

@@ -3,7 +3,6 @@ package composer
 import (
 	"strconv"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
@@ -22,22 +21,6 @@ func keyPart(id string) string {
 // itemKey names one occurrence of a host catalog entry.
 func itemKey(prefix string, k composercore.ItemKey) string {
 	return prefix + "-" + strconv.Itoa(k.Occurrence) + "-" + keyPart(k.ID)
-}
-
-type keyOwner struct {
-	owner any
-	gen   uint64
-}
-
-// ownerGeneration advances when host mounts a different owner, so keys
-// built from it rotate native identity without naming the owner's address.
-func ownerGeneration(host ui.Element, owner any) uint64 {
-	track := ui.Local(host, "key-owner", func() keyOwner { return keyOwner{owner: owner, gen: 1} })
-	if track.owner != owner {
-		track.owner = owner
-		track.gen++
-	}
-	return track.gen
 }
 
 // key names a composer control for the State mounted in this build.

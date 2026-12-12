@@ -5,19 +5,21 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
 type executionSearchTest struct {
-	*ui.Tester
+	*testkit.Harness
 	state     composer.ExecutionState
 	model     string
 	models    []composer.ExecutionModel
 	disabled  bool
 	changes   []string
-	events    []func()
+	enqueue   func([]func())
+	settings  *ui.Signal[int]
 	beforeKey func()
-	inBuild   func()
 }
 
 func newExecutionSearchTest(t *testing.T, inline bool) *executionSearchTest {
@@ -30,52 +32,56 @@ func newExecutionSearchTest(t *testing.T, inline bool) *executionSearchTest {
 		{ID: "plus", Label: "Beta Plus"},
 		{ID: "gamma", Label: "Gamma"},
 	}
+	f.settings = ui.NewSignal(0)
 	builds := 0
-	f.Tester = newComposerTester(760, 560, false, func(c *ui.Context) {
+	f.Harness = newComposerTester(t, 760, 560, false, func() {
+		c := ui.Current()
 		builds++
-		if batch := f.inBuild; batch != nil {
-			f.inBuild = nil
-			batch()
-		}
-		c.Root().ObserveInput(func(ev ui.InputEvent) {
+
+		observe := func(ev ui.InputEvent) {
 			if fn := f.beforeKey; ev.Kind == ui.InputKeyDown && fn != nil {
 				f.beforeKey = nil
 				fn()
 			}
-		})
-		opts := composer.ExecutionOptions{
-			Models: f.models, ModelID: f.model, SearchPlaceholder: "Filter models", Disabled: f.disabled,
-			OnModelChange: func(id string) {
-				f.model = id
-				f.changes = append(f.changes, id)
-			},
 		}
+		opts := composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+			f.settings.Get()
+			return composer.ExecutionOptions{
+				OnSearchInput: func(inp *ui.TextInputElement) { inp.ObserveInput(observe) }, Models: f.models, ModelID: f.model, SearchPlaceholder: "Filter models", Disabled: f.disabled,
+				OnModelChange: func(id string) {
+					f.model = id
+					f.settings.Set(f.settings.Peek() + 1)
+					f.changes = append(f.changes, id)
+				},
+			}
+		}}
 		if inline {
-			composer.ExecutionPanel(c, &f.state, opts, 0)
+			composer.ExecutionPanel(&f.state, opts, 0)
 		} else {
-			composer.ExecutionPicker(c, &f.state, opts)
+			composer.ExecutionPicker(&f.state, opts)
 		}
 		// Tester settles ordinary calls individually. Queue these events after
 		// this build so they reach the mounted editor before the next build.
-		frame := builds
-		for _, event := range f.events {
-			c.WriteClipboardThen("", func(error) {
-				if builds != frame {
-					t.Fatal("unexpected build between input events")
+		f.enqueue = func(events []func()) {
+			frame := builds
+			c.Post(func() {
+				for _, event := range events {
+					if builds != frame {
+						t.Fatal("unexpected build between input events")
+					}
+					event()
 				}
-				event()
 			})
 		}
-		f.events = nil
 	})
 	if !inline {
-		click(t, f.Tester, "Alpha")
+		click(t, f.Harness, "Alpha")
 	}
 	return f
 }
 
 func (f *executionSearchTest) betweenBuilds(events ...func()) {
-	f.events = events
+	f.enqueue(events)
 	f.Frame()
 }
 
@@ -102,7 +108,7 @@ func TestExecutionSearchCandidateCommit(t *testing.T) {
 		for _, entry := range []string{"picker", "panel"} {
 			t.Run(entry+"/"+tc.name, func(t *testing.T) {
 				f := newExecutionSearchTest(t, entry == "panel")
-				click(t, f.Tester, "Filter models")
+				click(t, f.Harness, "Filter models")
 				enter := func() { f.Key(0, ui.KeyEnter) }
 				events := []func(){
 					func() { f.Compose(tc.query, len(tc.query)) },
@@ -130,7 +136,7 @@ func TestExecutionSearchCompositionBetweenBuilds(t *testing.T) {
 	}{{"Enter", 0}, {"Ctrl+Enter", ui.Ctrl}} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newExecutionSearchTest(t, false)
-			click(t, f.Tester, "Filter models")
+			click(t, f.Harness, "Filter models")
 			f.Type("Be")
 			f.betweenBuilds(func() { f.Compose("x", 1) }, func() { f.Key(tc.mods, ui.KeyEnter) })
 			f.check(t, "Be")
@@ -142,7 +148,7 @@ func TestExecutionSearchCompositionBetweenBuilds(t *testing.T) {
 
 func TestExecutionSearchCandidateConfirmationAfterSubmit(t *testing.T) {
 	f := newExecutionSearchTest(t, false)
-	click(t, f.Tester, "Filter models")
+	click(t, f.Harness, "Filter models")
 	f.Type("Be")
 	f.betweenBuilds(
 		func() { f.Key(0, ui.KeyEnter) },
@@ -166,7 +172,7 @@ func TestExecutionSearchBetweenBuildsNavigation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newExecutionSearchTest(t, false)
 			if tc.openSearch {
-				click(t, f.Tester, "Filter models")
+				click(t, f.Harness, "Filter models")
 			}
 			events := []func(){func() { f.Type("Be") }}
 			if tc.step != 0 {
@@ -182,12 +188,12 @@ func TestExecutionSearchSubmitUsesCurrentCatalog(t *testing.T) {
 	for _, entry := range []string{"picker", "panel"} {
 		t.Run(entry, func(t *testing.T) {
 			f := newExecutionSearchTest(t, entry == "panel")
-			click(t, f.Tester, "Filter models")
+			click(t, f.Harness, "Filter models")
 			f.Type("Be")
 			enter := func() { f.Key(0, ui.KeyEnter) }
 			f.betweenBuilds(enter, func() { f.models[2].Disabled = true })
 			f.check(t, "Be", "plus")
-			f.betweenBuilds(enter, func() { f.models = f.models[:2] })
+			f.betweenBuilds(enter, func() { f.models = f.models[:2]; f.settings.Set(f.settings.Peek() + 1) })
 			f.check(t, "Be", "plus")
 		})
 	}
@@ -195,17 +201,19 @@ func TestExecutionSearchSubmitUsesCurrentCatalog(t *testing.T) {
 
 func TestExecutionPickerEscapeAfterModelsRemoved(t *testing.T) {
 	var state composer.ExecutionState
+	rev := ui.NewSignal(0)
 	opts := composer.ExecutionOptions{
 		Models: []composer.ExecutionModel{{ID: "one", Label: "One"}}, ModelID: "one",
 		Permissions: sampleExecutionPermissions(), SearchPlaceholder: "Filter models",
 	}
-	tt := newComposerTester(760, 560, false, func(c *ui.Context) {
-		composer.ExecutionPicker(c, &state, opts)
+	tt := newComposerTester(t, 760, 560, false, func() {
+		composer.ExecutionPicker(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions { rev.Get(); return opts }})
 	})
 	click(t, tt, "One")
 	click(t, tt, "Filter models")
 	tt.Type("on")
 	opts.Models = nil
+	rev.Set(1)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "Filter models"); ok || !state.Open {
 		t.Fatalf("missing permission-only popup: field=%t open=%t", ok, state.Open)
@@ -218,7 +226,7 @@ func TestExecutionPickerEscapeAfterModelsRemoved(t *testing.T) {
 
 func TestExecutionSearchCompositionNavigation(t *testing.T) {
 	f := newExecutionSearchTest(t, false)
-	click(t, f.Tester, "Filter models")
+	click(t, f.Harness, "Filter models")
 	f.Type("Be")
 	f.Compose("x", 1)
 	f.Key(0, ui.KeyDown)
@@ -250,19 +258,18 @@ func TestExecutionSearchRoutedCandidateKeys(t *testing.T) {
 		for _, entry := range []string{"panel", "picker"} {
 			t.Run(entry+"/"+tc.name, func(t *testing.T) {
 				f := newExecutionSearchTest(t, entry == "panel")
-				click(t, f.Tester, "Filter models")
+				click(t, f.Harness, "Filter models")
 				f.Type("Be")
 				// Deliver preedit after the platform key filter, before the field
 				// receives the key. Cancel before the next build sees the field.
-				f.inBuild = func() {
+				f.betweenBuilds(func() {
 					f.beforeKey = func() { f.Compose("字", 1) }
 					f.Key(0, tc.key)
 					if f.beforeKey != nil {
 						t.Fatal("candidate key did not reach the input observer")
 					}
 					f.Compose("", 0)
-				}
-				f.Frame()
+				})
 				f.check(t, "Be")
 				f.Key(0, ui.KeyEnter)
 				f.check(t, "Be", "beta")
@@ -276,20 +283,19 @@ func TestExecutionSearchRoutedCandidateKeys(t *testing.T) {
 
 func TestExecutionSearchOrdinaryEnterBeforeCandidateEnter(t *testing.T) {
 	f := newExecutionSearchTest(t, true)
-	click(t, f.Tester, "Filter models")
+	click(t, f.Harness, "Filter models")
 	f.Type("Be")
-	f.inBuild = func() {
+	f.betweenBuilds(func() {
 		f.Key(0, ui.KeyEnter)
 		f.beforeKey = func() { f.Compose("字", 1) }
 		f.Key(0, ui.KeyEnter)
-	}
-	f.Frame()
+	})
 	f.check(t, "Be", "beta")
 }
 
 func TestExecutionInlineSearchEscapeKeepsPanelFocus(t *testing.T) {
 	f := newExecutionSearchTest(t, true)
-	click(t, f.Tester, "Filter models")
+	click(t, f.Harness, "Filter models")
 	f.Type("Be")
 	f.Key(0, ui.KeyEscape)
 	if _, expanded := f.AccessByRole(ui.RoleTextField, "Filter models"); f.state.Query != "" || expanded {
@@ -305,11 +311,11 @@ func TestExecutionSearchDisabledBeforeSubmit(t *testing.T) {
 		t.Run(entry, func(t *testing.T) {
 			inline := entry == "panel"
 			f := newExecutionSearchTest(t, inline)
-			click(t, f.Tester, "Filter models")
+			click(t, f.Harness, "Filter models")
 			f.betweenBuilds(
 				func() { f.Type("Be") },
 				func() { f.Key(0, ui.KeyEnter) },
-				func() { f.disabled = true },
+				func() { f.disabled = true; f.settings.Set(f.settings.Peek() + 1) },
 			)
 			if len(f.changes) != 0 {
 				t.Fatalf("disabled before submit: changes=%q", f.changes)
@@ -327,7 +333,7 @@ func TestExecutionSearchDisabledBeforeSubmit(t *testing.T) {
 
 func TestExecutionSearchReopensAfterCandidateConfirmation(t *testing.T) {
 	f := newExecutionSearchTest(t, false)
-	click(t, f.Tester, "Filter models")
+	click(t, f.Harness, "Filter models")
 	f.Type("Be")
 	f.Compose("x", 1)
 	f.Key(ui.Ctrl, ui.KeyEnter)
@@ -336,8 +342,8 @@ func TestExecutionSearchReopensAfterCandidateConfirmation(t *testing.T) {
 	if f.state.Open || f.state.Query != "" || len(f.changes) != 0 {
 		t.Fatalf("after closing: open=%t query=%q changes=%q", f.state.Open, f.state.Query, f.changes)
 	}
-	click(t, f.Tester, "Alpha")
-	click(t, f.Tester, "Filter models")
+	click(t, f.Harness, "Alpha")
+	click(t, f.Harness, "Filter models")
 	f.check(t, "")
 	f.Type("Plus")
 	f.Key(0, ui.KeyEnter)

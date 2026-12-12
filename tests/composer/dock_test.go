@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
@@ -66,13 +67,13 @@ func TestComposerMergedDraftDockOrderAndGeometry(t *testing.T) {
 		t.Fatal("removing a reference should return focus to the editor")
 	}
 
-	tt.SetSize(360, 520)
+	tt.Resize(360, 520)
 	tt.Frame()
 	narrowSend, ok := tt.Find("Send")
 	if !ok || narrowSend.X+narrowSend.W > 360 {
 		t.Fatalf("narrow send control is outside the card: %+v", narrowSend)
 	}
-	tt.Scroll(72, narrowSend.Y+narrowSend.H/2, 1200, 0)
+	tt.Scroll(ui.Point{X: 72, Y: narrowSend.Y + narrowSend.H/2}, 1200, 0)
 	click(t, tt, "Remove check")
 	if f.state.Text != "/review #model" {
 		t.Fatalf("reference at the end of the scrolled dock was not removed: %q", f.state.Text)
@@ -145,10 +146,11 @@ func TestCollapsedDockCountsBackingOnceAndScopeCountsIncludedCards(t *testing.T)
 		Dock:        composer.DockOptions{DefaultCollapsed: true, ShowReferences: true},
 		Attachments: composer.AttachmentOptions{Enabled: true, Files: files, InlineAnchors: true},
 	}
-	var svc ui.Services
-	tt := newComposerTester(860, 480, false, func(c *ui.Context) {
-		svc = c.Services()
-		composer.Composer(c, &s, o)
+	var svc *ui.Context
+	tt := newComposerTester(t, 860, 480, false, func() {
+		c := ui.Current()
+		svc = c
+		composer.Composer(&s, o)
 	})
 	func() {
 		probe := blockComposerPreparation(t)
@@ -164,6 +166,7 @@ func TestCollapsedDockCountsBackingOnceAndScopeCountsIncludedCards(t *testing.T)
 			t.Fatal("could not queue image")
 		}
 		<-probe.started
+		s.Refresh()
 		tt.Frame()
 		if _, ok := tt.Find("Expand dock (7)"); !ok {
 			t.Fatalf("folded count with preparing attachment: %q", tt.Texts())

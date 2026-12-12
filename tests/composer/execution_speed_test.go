@@ -6,19 +6,23 @@ import (
 	"strconv"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
 type executionSpeedHost struct {
+	rev              *ui.Signal[int]
 	opts             composer.ExecutionOptions
-	buildRenderLevel func(*ui.Context) composer.ExecutionLevelRenderer
+	buildRenderLevel func() composer.ExecutionLevelRenderer
 	calls            []string
 }
 
 func newExecutionSpeedHost(control string, fast bool) *executionSpeedHost {
-	h := &executionSpeedHost{opts: composer.ExecutionOptions{
+	h := &executionSpeedHost{rev: ui.NewSignal(0), opts: composer.ExecutionOptions{
 		Models: []composer.ExecutionModel{
 			{ID: "a", Label: "First", SupportsFast: true},
 			{ID: "b", Label: "Second", SupportsFast: true},
@@ -40,17 +44,21 @@ func newExecutionSpeedHost(control string, fast bool) *executionSpeedHost {
 }
 
 func (h *executionSpeedHost) receive(owner string) {
+	defer func() { h.rev.Set(h.rev.Peek() + 1) }()
 	h.opts.OnSpeedChange = func(id string) {
 		h.calls = append(h.calls, owner+" "+id)
 		h.opts.Speed = id
+		h.rev.Set(h.rev.Peek() + 1)
 	}
 	h.opts.OnFastChange = func(fast bool) {
 		h.calls = append(h.calls, owner+" "+strconv.FormatBool(fast))
 		h.opts.Fast = fast
+		h.rev.Set(h.rev.Peek() + 1)
 	}
 }
 
 func (h *executionSpeedHost) setBoostAvailable(index int, available bool) {
+	defer func() { h.rev.Set(h.rev.Peek() + 1) }()
 	model := &h.opts.Models[index]
 	if len(model.SupportedSpeeds) > 0 {
 		model.SupportedSpeeds[1].Disabled = !available
@@ -59,18 +67,22 @@ func (h *executionSpeedHost) setBoostAvailable(index int, available bool) {
 	}
 }
 
-func (h *executionSpeedHost) open(t *testing.T, entry string) *ui.Tester {
+func (h *executionSpeedHost) open(t *testing.T, entry string) *testkit.Harness {
 	t.Helper()
 	var state composer.ExecutionState
-	tt := newComposerTester(820, 600, false, func(c *ui.Context) {
-		opts := h.opts
-		if h.buildRenderLevel != nil {
-			opts.RenderLevel = h.buildRenderLevel(c)
-		}
+	tt := newComposerTester(t, 820, 600, false, func() {
+		source := composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+			h.rev.Get()
+			opts := h.opts
+			if h.buildRenderLevel != nil {
+				opts.LevelView = func(read func() composer.ExecutionLevelContext) { h.buildRenderLevel()(ui.Untrack(read)) }
+			}
+			return opts
+		}}
 		if entry == "panel" {
-			composer.ExecutionPanel(c, &state, opts, 0)
+			composer.ExecutionPanel(&state, source, 0)
 		} else {
-			composer.ExecutionPicker(c, &state, opts)
+			composer.ExecutionPicker(&state, source)
 		}
 	})
 	if entry == "picker" {
@@ -119,34 +131,34 @@ func testExecutionSpeedPress(t *testing.T, entry, control string, fast, rebuild 
 	tt := h.open(t, entry)
 	b := executionBounds(t, tt, ui.RoleSwitch, "Boost")
 	x, y := b.X+b.W/2, b.Y+b.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	h.opts.ModelID = "b"
 	h.receive("b")
 	if rebuild {
 		tt.Frame()
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	if len(h.calls) != 0 {
 		t.Fatalf("press spanning models dispatched %v", h.calls)
 	}
 
 	click(t, tt, "Boost")
 	h.checkChange(t, control, "b", !fast)
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	h.opts.Models[1].Meta = "Updated"
 	h.receive("updated")
 	if rebuild {
 		tt.Frame()
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	h.checkChange(t, control, "updated", fast)
 
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	h.setBoostAvailable(1, false)
 	if rebuild {
 		tt.Frame()
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	node, ok := tt.AccessByRole(ui.RoleSwitch, "Boost")
 	if !ok || !node.Disabled || len(h.calls) != 0 {
 		t.Fatalf("revoked switch: present=%t disabled=%t callbacks=%v", ok, node.Disabled, h.calls)
@@ -161,7 +173,7 @@ func TestExecutionSpeedRestoredDuringPress(t *testing.T) {
 				tt := h.open(t, entry)
 				b := executionBounds(t, tt, ui.RoleSwitch, "Boost")
 				x, y := b.X+b.W/2, b.Y+b.H/2
-				tt.Press(x, y)
+				tt.Press(ui.Point{X: x, Y: y}, 0)
 				for _, disabled := range []bool{true, false} {
 					h.setBoostAvailable(0, !disabled)
 					tt.Frame()
@@ -170,7 +182,7 @@ func TestExecutionSpeedRestoredDuringPress(t *testing.T) {
 						t.Fatalf("want disabled=%t: present=%t disabled=%t", disabled, ok, node.Disabled)
 					}
 				}
-				tt.Release(x, y)
+				tt.Release(ui.Point{X: x, Y: y})
 				if len(h.calls) != 0 {
 					t.Fatalf("press spanning disabled state dispatched %v", h.calls)
 				}
@@ -181,7 +193,7 @@ func TestExecutionSpeedRestoredDuringPress(t *testing.T) {
 	}
 }
 
-func focusExecutionSpeed(t *testing.T, tt *ui.Tester) {
+func focusExecutionSpeed(t *testing.T, tt *testkit.Harness) {
 	t.Helper()
 	for range len(tt.AccessAll()) + 1 {
 		if n, ok := tt.AccessByRole(ui.RoleSwitch, "Boost"); ok && n.Focused && !n.Disabled {
@@ -200,12 +212,12 @@ func TestExecutionSpeedKeyboardOwnership(t *testing.T) {
 					h := newExecutionSpeedHost(control, false)
 					tt := h.open(t, entry)
 					focusExecutionSpeed(t, tt)
-					tt.KeyDown(key)
+					tt.KeyPress(0, key)
 					h.checkChange(t, control, "a", true)
 					h.opts.ModelID, h.opts.Speed, h.opts.Fast = "b", "normal", false
 					h.receive("b")
 					tt.Frame()
-					tt.KeyUp(key)
+					tt.KeyRelease(0, key)
 					if len(h.calls) != 0 {
 						t.Fatalf("key release after model change dispatched %v", h.calls)
 					}
@@ -222,12 +234,12 @@ func TestExecutionModelChangeKeepsCustomLevelState(t *testing.T) {
 	for _, entry := range []string{"panel", "picker"} {
 		t.Run(entry, func(t *testing.T) {
 			h := newExecutionSpeedHost("tier", false)
-			h.buildRenderLevel = func(c *ui.Context) composer.ExecutionLevelRenderer {
+			h.buildRenderLevel = func() composer.ExecutionLevelRenderer {
 				return func(_ composer.ExecutionLevelContext) {
-					root := ui.Column(c).FillWidth()
-					draft := ui.Local(root, "draft", func() string { return "" })
+					root := ui.Column().Style(s.Width(s.Fill))
+					draft := ui.NewSignal("")
 					root.Children(func() {
-						ui.TextInputBase(c, draft).FillWidth().Height(24).Label("Budget")
+						ui.TextInputBase(draft).Style(s.Width(s.Fill), s.Height(24)).Label("Budget")
 					})
 				}
 			}
@@ -235,7 +247,7 @@ func TestExecutionModelChangeKeepsCustomLevelState(t *testing.T) {
 			click(t, tt, "Budget")
 			tt.Type("4")
 			b := executionBounds(t, tt, ui.RoleSwitch, "Boost")
-			tt.Move(b.X+b.W/2, b.Y+b.H/2)
+			tt.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 			h.opts.ModelID = "b"
 			h.receive("b")
 			tt.Frame()

@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -13,7 +15,7 @@ func setupAllowEmptySubmit(t *testing.T, allowEmpty bool, status composer.Status
 	state *composer.State,
 	submits *[]composer.SubmitEvent,
 	stops *int,
-	tt *ui.Tester,
+	tt *testkit.Harness,
 ) {
 	t.Helper()
 	state = composer.NewState()
@@ -22,10 +24,10 @@ func setupAllowEmptySubmit(t *testing.T, allowEmpty bool, status composer.Status
 	submits = &subList
 	stops = &stopCount
 
-	tt = ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		c.Key("composer-empty-submit")
-		composer.Composer(c, state, composer.Options{
+	tt = newTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+
+		composer.Composer(state, composer.Options{
 			Label:            "Prompt",
 			Status:           status,
 			SubmitShortcut:   composer.SubmitEnter,
@@ -39,7 +41,7 @@ func setupAllowEmptySubmit(t *testing.T, allowEmpty bool, status composer.Status
 				stopCount++
 			},
 		})
-	}, 640, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 640, 260, testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.Frame()
@@ -66,7 +68,7 @@ func TestAllowEmptySubmitDefaultBlocksEmptyEnterAndSendClick(t *testing.T) {
 	if !sendBtn.Disabled {
 		t.Fatal("expected Send button to be disabled when draft is empty and AllowEmptySubmit=false")
 	}
-	tt.ClickAt(sendBtn.Bounds.X+sendBtn.Bounds.W/2, sendBtn.Bounds.Y+sendBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sendBtn.Bounds.X + sendBtn.Bounds.W/2, Y: sendBtn.Bounds.Y + sendBtn.Bounds.H/2})
 	tt.Frame()
 	if len(*submits) != 0 {
 		t.Fatalf("default AllowEmptySubmit=false submitted on empty Send click: %+v", *submits)
@@ -98,7 +100,7 @@ func TestAllowEmptySubmitInvokesOnSubmitOnEmptyEnterAndSendClick(t *testing.T) {
 	if sendBtn.Disabled {
 		t.Fatal("expected Send button to be enabled when AllowEmptySubmit=true in StatusIdle")
 	}
-	tt.ClickAt(sendBtn.Bounds.X+sendBtn.Bounds.W/2, sendBtn.Bounds.Y+sendBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sendBtn.Bounds.X + sendBtn.Bounds.W/2, Y: sendBtn.Bounds.Y + sendBtn.Bounds.H/2})
 	tt.Frame()
 	if len(*submits) != 2 {
 		t.Fatalf("expected 2 submits after empty Send click, got %d", len(*submits))
@@ -127,7 +129,7 @@ func TestAllowEmptySubmitStreamingKeepsStopAndDoubleEscape(t *testing.T) {
 	if !ok || stopBtn.Disabled {
 		t.Fatalf("expected enabled Stop button during StatusStreaming with empty draft: ok=%v disabled=%v", ok, stopBtn.Disabled)
 	}
-	tt.ClickAt(stopBtn.Bounds.X+stopBtn.Bounds.W/2, stopBtn.Bounds.Y+stopBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: stopBtn.Bounds.X + stopBtn.Bounds.W/2, Y: stopBtn.Bounds.Y + stopBtn.Bounds.H/2})
 	tt.Frame()
 	if *stops != 1 || len(*submits) != 0 {
 		t.Fatalf("clicking Stop during StatusStreaming: stops=%d submits=%d, want 1/0", *stops, len(*submits))

@@ -4,18 +4,21 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 )
 
-func dragBetween(tt *ui.Tester, from, to ui.Rect) {
+func dragBetween(tt *testkit.Harness, from, to ui.Rect) {
 	fx, fy := from.X+min(from.W/2, 60), from.Y+from.H/2
 	tx, ty := to.X+to.W/2, to.Y+to.H/2
-	tt.Press(fx, fy)
-	tt.Move(fx+12, fy)
-	tt.Move(tx, ty)
-	tt.Release(tx, ty)
+	tt.Press(ui.Point{X: fx, Y: fy}, 0)
+	tt.MoveTo(ui.Point{X: fx + 12, Y: fy})
+	tt.MoveTo(ui.Point{X: tx, Y: ty})
+	tt.Release(ui.Point{X: tx, Y: ty})
 }
 
 func TestFileTreeDropYieldsToAttachmentCallback(t *testing.T) {
@@ -39,12 +42,12 @@ func TestFileTreeDropYieldsToAttachmentCallback(t *testing.T) {
 			OnSelect: func(ref composer.Reference) { selected = append(selected, ref.ID) },
 		},
 	}
-	tt := newComposerTester(720, 360, false, func(c *ui.Context) {
-		ui.Row(c).FillWidth().Children(func() {
-			ui.Column(c).Width(200).Children(func() {
-				filetree.FileTree(c, &tree, filetree.Options{Height: 180, ReadOnly: true, AllowExternalDrag: true})
+	tt := newComposerTester(t, 720, 360, false, func() {
+		ui.Row().Style(s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(200)).Children(func() {
+				filetree.FileTree(&tree, filetree.Options{Height: 180, ReadOnly: true, AllowExternalDrag: true})
 			})
-			ui.Column(c).Grow(1).Children(func() { composer.Composer(c, state, opts) })
+			ui.Column().Style(s.Grow(1)).Children(func() { composer.Composer(state, opts) })
 		})
 	})
 	click(t, tt, "Message composer")
@@ -101,29 +104,29 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 	var moved []filetree.FileTreeActionRequest
 	var submitted []composer.SubmitEvent
 	var selected []composer.Reference
-	readOnly := true
+	readOnly := ui.NewSignal(true)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).FillWidth().Padding(12).Gap(16).AlignItems(ui.Start).Children(func() {
-			ui.Box(c).Width(240).Shrink(0).Children(func() {
-				c.Key("tree")
+	tt := newTester(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Padding(12), s.Gap(16), s.Align(s.Start)).Children(func() {
+			ui.Box().Style(s.Width(240), s.NoShrink(true)).Children(func() {
 				var action func(filetree.FileTreeActionRequest)
-				if !readOnly {
-					action = func(req filetree.FileTreeActionRequest) { moved = append(moved, req) }
+				action = func(req filetree.FileTreeActionRequest) {
+					if !readOnly.Peek() {
+						moved = append(moved, req)
+					}
 				}
-				filetree.FileTree(c, &tree, filetree.Options{
+				filetree.FileTree(&tree, filetree.Options{
 					Label:             "Files",
 					Height:            260,
 					HideHeader:        true,
 					Multiple:          true,
-					ReadOnly:          readOnly,
+					ReadOnlyFunc:      readOnly.Get,
 					AllowExternalDrag: true,
 					OnAction:          action,
 				})
 			})
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				c.Key("composer")
-				composer.Composer(c, comp, composer.Options{
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				composer.Composer(comp, composer.Options{
 					Label: "Prompt",
 					Completion: composer.CompletionOptions{
 						OnSelect: func(ref composer.Reference) {
@@ -222,7 +225,7 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 
 	// 6. Dropping onto an intra-tree folder while writable still dispatches FileTreeMove
 	// (carrying both selected items from the multi-selection above).
-	readOnly = false
+	readOnly.Set(false)
 	tt.Frame()
 	dragBetween(tt, alphaConfigRect, betaDir)
 	if len(moved) != 1 || moved[0].Action != filetree.FileTreeMove || moved[0].Target.ID != "dir-beta" ||
@@ -232,10 +235,10 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 
 	// 7. Dragging the exact same file a second time reports the second occurrence's
 	// RuneStart/RuneEnd in OnSelect rather than re-reporting the first occurrence.
-	readOnly = true
+	readOnly.Set(true)
 	comp.ClearDraft()
 	selected = nil
-	tt.ClickAt(alphaConfigRect.X+alphaConfigRect.W/2, alphaConfigRect.Y+alphaConfigRect.H/2)
+	tt.ClickAt(ui.Point{X: alphaConfigRect.X + alphaConfigRect.W/2, Y: alphaConfigRect.Y + alphaConfigRect.H/2})
 	tt.Frame()
 	dragBetween(tt, alphaConfigRect, promptRect)
 	dragBetween(tt, alphaConfigRect, promptRect)
@@ -254,21 +257,19 @@ func TestFileTreeDropPrunesOverwrittenAnchorAndChecksLiveSource(t *testing.T) {
 	comp := composer.NewState()
 	t.Cleanup(comp.Close)
 
-	allowDrag := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Gap(12).Padding(12).Children(func() {
-			ui.Column(c).Width(240).FillHeight().Children(func() {
-				c.Key("tree")
-				filetree.FileTree(c, tree, filetree.Options{
-					Label:             "Tree",
-					Height:            300,
-					ReadOnly:          true,
-					AllowExternalDrag: allowDrag,
+	allowDrag := ui.NewSignal(true)
+	tt := newTester(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12), s.Padding(12)).Children(func() {
+			ui.Column().Style(s.Width(240), s.Height(s.Fill)).Children(func() {
+				filetree.FileTree(tree, filetree.Options{
+					Label:                 "Tree",
+					Height:                300,
+					ReadOnly:              true,
+					AllowExternalDragFunc: allowDrag.Get,
 				})
 			})
-			ui.Column(c).Grow(1).FillHeight().Children(func() {
-				c.Key("comp")
-				composer.Composer(c, comp, composer.Options{
+			ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+				composer.Composer(comp, composer.Options{
 					Label: "Prompt",
 					Attachments: composer.AttachmentOptions{
 						Enabled:       true,
@@ -310,28 +311,33 @@ func TestFileTreeDropPrunesOverwrittenAnchorAndChecksLiveSource(t *testing.T) {
 	tt.Frame()
 	fromX, fromY := fileRect.X+fileRect.W/2, fileRect.Y+fileRect.H/2
 	toX, toY := promptRect.X+promptRect.W/2, promptRect.Y+promptRect.H/2
-	tt.Press(fromX, fromY)
-	tt.Move(fromX+16, fromY)
-	tt.Move(toX, toY)
-	allowDrag = false
-	tt.Frame()
-	tt.Release(toX, toY)
-	tt.Frame()
-	if comp.Text != "" {
-		t.Fatalf("revoking AllowExternalDrag mid-drag still inserted mention: %q", comp.Text)
-	}
+	t.Run("export revoked", func(t *testing.T) {
+		tt.Press(ui.Point{X: fromX, Y: fromY}, 0)
+		tt.MoveTo(ui.Point{X: fromX + 16, Y: fromY})
+		tt.MoveTo(ui.Point{X: toX, Y: toY})
+		allowDrag.Set(false)
+		tt.Frame()
+		tt.Release(ui.Point{X: toX, Y: toY})
+		tt.Frame()
+		if comp.Text != "" {
+			t.Fatalf("revoking AllowExternalDrag mid-drag still inserted mention: %q", comp.Text)
+		}
+	})
 
 	// 3. Replacing tree nodes mid-drag rejects stale source release.
-	allowDrag = true
-	tt.Frame()
-	tt.Press(fromX, fromY)
-	tt.Move(fromX+16, fromY)
-	tt.Move(toX, toY)
-	tree.Replace(nil)
-	tt.Frame()
-	tt.Release(toX, toY)
-	tt.Frame()
-	if comp.Text != "" {
-		t.Fatalf("tree.Replace(nil) mid-drag still inserted stale mention: %q", comp.Text)
-	}
+	t.Run("nodes removed", func(t *testing.T) {
+		comp.ClearDraft()
+		allowDrag.Set(true)
+		tt.Frame()
+		tt.Press(ui.Point{X: fromX, Y: fromY}, 0)
+		tt.MoveTo(ui.Point{X: fromX + 16, Y: fromY})
+		tt.MoveTo(ui.Point{X: toX, Y: toY})
+		tree.Replace(nil)
+		tt.Frame()
+		tt.Release(ui.Point{X: toX, Y: toY})
+		tt.Frame()
+		if comp.Text != "" {
+			t.Fatalf("tree.Replace(nil) mid-drag still inserted stale mention: %q", comp.Text)
+		}
+	})
 }

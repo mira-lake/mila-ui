@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/recorder"
@@ -13,6 +16,7 @@ import (
 )
 
 type fixture struct {
+	update             func()
 	state              *composer.State
 	status             composer.Status
 	hasAttachments     bool
@@ -38,7 +42,7 @@ type fixture struct {
 	onEditorCalls int
 }
 
-func setup(width, height int, configure func(*fixture)) (*fixture, *ui.Tester) {
+func setup(t testing.TB, width, height int, configure func(*fixture)) (*fixture, *testkit.Harness) {
 	f := &fixture{
 		state:         composer.NewState(),
 		clearOnSubmit: true,
@@ -46,84 +50,93 @@ func setup(width, height int, configure func(*fixture)) (*fixture, *ui.Tester) {
 	if configure != nil {
 		configure(f)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(f.dark))
-		c.Key("composer-root")
-		opts := composer.Options{
-			Status:             f.status,
-			HasAttachments:     f.hasAttachments,
-			SubmitShortcut:     f.shortcut,
-			SendModeVisibility: f.sendModeVisibility,
-			DisableExpand:      f.disableExpand,
-			ReadOnly:           f.readOnly,
-			Disabled:           f.disabled,
-			Voice: composer.VoiceOptions{
-				Enabled: f.voiceEnabled,
-				Phase:   f.voicePhase,
-				Elapsed: 2 * time.Second,
-				Samples: []float32{0.2, 0.5, 0.8},
-				OnStart: func() {
-					f.voiceStarts++
-					f.voicePhase = recorder.Recording
+	tt := newTester(t, func() {
+		c := ui.Current()
+		rev := ui.NewSignal(0)
+		f.update = func() { rev.Set(rev.Peek() + 1) }
+		ui.Watch(rev.Get, func(_, _ int) { c.SetTheme(theme.Theme(f.dark)) })
+
+		composer.Composer(nil, composer.Options{StateFunc: func() *composer.State { rev.Get(); return f.state }, OptionsFunc: func() composer.Options {
+			rev.Get()
+			opts := composer.Options{
+				Status:             f.status,
+				HasAttachments:     f.hasAttachments,
+				SubmitShortcut:     f.shortcut,
+				SendModeVisibility: f.sendModeVisibility,
+				DisableExpand:      f.disableExpand,
+				ReadOnly:           f.readOnly,
+				Disabled:           f.disabled,
+				Voice: composer.VoiceOptions{
+					Enabled: f.voiceEnabled,
+					Phase:   f.voicePhase,
+					Elapsed: 2 * time.Second,
+					Samples: []float32{0.2, 0.5, 0.8},
+					OnStart: func() {
+						f.voiceStarts++
+						f.voicePhase = recorder.Recording
+						f.update()
+					},
+					OnConfirm: func() {
+						f.voiceConfirms++
+						f.voicePhase = recorder.Processing
+						f.update()
+					},
+					OnCancel: func() {
+						f.voiceCancels++
+						f.voicePhase = recorder.Idle
+						f.update()
+					},
 				},
-				OnConfirm: func() {
-					f.voiceConfirms++
-					f.voicePhase = recorder.Processing
+				OnSubmit: func(ev composer.SubmitEvent) {
+					f.submits = append(f.submits, ev)
+					if f.clearOnSubmit {
+						f.state.ClearDraft()
+					}
 				},
-				OnCancel: func() {
-					f.voiceCancels++
-					f.voicePhase = recorder.Idle
+				OnStop: func() {
+					f.stops++
 				},
-			},
-			OnSubmit: func(ev composer.SubmitEvent) {
-				f.submits = append(f.submits, ev)
-				if f.clearOnSubmit {
-					f.state.ClearDraft()
+				OnPlanModeChange: func(active bool) {
+					f.planChanges = append(f.planChanges, active)
+				},
+				OnSendModeChange: func(mode composer.SendMode) {
+					f.modeChanges = append(f.modeChanges, mode)
+				},
+				OnExpandedChange: func(expanded bool) {
+					f.expandChanges = append(f.expandChanges, expanded)
+				},
+				OnEditor: func(ed *ui.TextAreaElement) {
+					if ed != nil {
+						f.onEditorCalls++
+					}
+				},
+			}
+			if f.withSlots {
+				opts.TopTray = func() {
+					ui.Text("TopTraySlot")
 				}
-			},
-			OnStop: func() {
-				f.stops++
-			},
-			OnPlanModeChange: func(active bool) {
-				f.planChanges = append(f.planChanges, active)
-			},
-			OnSendModeChange: func(mode composer.SendMode) {
-				f.modeChanges = append(f.modeChanges, mode)
-			},
-			OnExpandedChange: func(expanded bool) {
-				f.expandChanges = append(f.expandChanges, expanded)
-			},
-			OnEditor: func(ed ui.Element) {
-				if ed != (ui.Element{}) {
-					f.onEditorCalls++
+				opts.Header = func() {
+					ui.Text("HeaderSlot")
 				}
-			},
-		}
-		if f.withSlots {
-			opts.TopTray = func() {
-				ui.Text(c, "TopTraySlot")
+				opts.LeadingToolbar = func() {
+					button.Button("Attach", button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}})
+				}
+				opts.TrailingToolbar = func() {
+					ui.Text("42%")
+				}
+				opts.Footer = func() {
+					ui.Text("FooterSlot")
+				}
 			}
-			opts.Header = func() {
-				ui.Text(c, "HeaderSlot")
-			}
-			opts.LeadingToolbar = func() {
-				button.Button(c, "Attach", button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}})
-			}
-			opts.TrailingToolbar = func() {
-				ui.Text(c, "42%")
-			}
-			opts.Footer = func() {
-				ui.Text(c, "FooterSlot")
-			}
-		}
-		composer.Composer(c, f.state, opts)
-	}, width, height)
+			return opts
+		}})
+	}, float32(width), float32(height))
 	tt.SetLocale("en")
 	tt.Frame()
 	return f, tt
 }
 
-func click(t *testing.T, tt *ui.Tester, label string) {
+func click(t *testing.T, tt *testkit.Harness, label string) {
 	t.Helper()
 	if err := tt.Click(label); err != nil {
 		t.Fatalf("click %q failed: %v", label, err)
@@ -131,7 +144,7 @@ func click(t *testing.T, tt *ui.Tester, label string) {
 }
 
 func TestSubmitShortcutsModEnterAndEnter(t *testing.T) {
-	f, tt := setup(680, 480, nil)
+	f, tt := setup(t, 680, 480, nil)
 	click(t, tt, "Message composer")
 	tt.Type("line one")
 
@@ -153,7 +166,7 @@ func TestSubmitShortcutsModEnterAndEnter(t *testing.T) {
 	if f.state.Text != "" {
 		t.Fatalf("state.Text not cleared after submit: %q", f.state.Text)
 	}
-	if acc, ok := tt.Access("Message composer"); !ok || acc.Value != "" {
+	if acc, ok := tt.AccessNamed("Message composer"); !ok || acc.Value != "" {
 		t.Fatalf("editor value after clear = %q (ok=%v), want empty", acc.Value, ok)
 	}
 
@@ -172,6 +185,7 @@ func TestSubmitShortcutsModEnterAndEnter(t *testing.T) {
 
 	// Switch to SubmitEnter: Shift+Enter inserts newline, plain Enter submits.
 	f.shortcut = composer.SubmitEnter
+	f.update()
 	tt.Frame()
 	tt.Type("chat")
 	tt.Key(ui.Shift, ui.KeyEnter)
@@ -189,7 +203,7 @@ func TestSubmitShortcutsModEnterAndEnter(t *testing.T) {
 }
 
 func TestIMECompositionGuards(t *testing.T) {
-	f, tt := setup(680, 480, func(f *fixture) {
+	f, tt := setup(t, 680, 480, func(f *fixture) {
 		f.shortcut = composer.SubmitEnter
 		f.voiceEnabled = true
 		f.voicePhase = recorder.Recording
@@ -245,7 +259,7 @@ func TestIMECompositionGuards(t *testing.T) {
 }
 
 func TestSendStopIronRuleAndSubmittingLock(t *testing.T) {
-	f, tt := setup(680, 480, func(f *fixture) {
+	f, tt := setup(t, 680, 480, func(f *fixture) {
 		f.status = composer.StatusStreaming
 		f.state.SendMode = composer.SendModeSteer
 	})
@@ -264,7 +278,7 @@ func TestSendStopIronRuleAndSubmittingLock(t *testing.T) {
 	// Non-empty draft while streaming: primary button switches to Send with active SendMode.
 	click(t, tt, "Message composer")
 	tt.Type("steer this turn")
-	if _, ok := tt.Access("Stop"); ok {
+	if _, ok := tt.AccessNamed("Stop"); ok {
 		t.Fatal("Stop button should not remain visible when draft is non-empty")
 	}
 	click(t, tt, "Steer current run")
@@ -274,6 +288,7 @@ func TestSendStopIronRuleAndSubmittingLock(t *testing.T) {
 
 	// Attachments make draft non-empty even with blank text.
 	f.hasAttachments = true
+	f.update()
 	tt.Frame()
 	if f.state.DraftEmpty(true) {
 		t.Fatal("DraftEmpty(true) should be false")
@@ -285,6 +300,7 @@ func TestSendStopIronRuleAndSubmittingLock(t *testing.T) {
 
 	// StatusSubmitting locks both shortcut and button.
 	f.status = composer.StatusSubmitting
+	f.update()
 	f.state.ReplaceDraft("blocked while submitting")
 	tt.Frame()
 	click(t, tt, "Message composer")
@@ -301,18 +317,19 @@ func TestSendStopIronRuleAndSubmittingLock(t *testing.T) {
 }
 
 func TestSendModeMenuSwitchesWithoutSubmitting(t *testing.T) {
-	f, tt := setup(680, 480, func(f *fixture) {
+	f, tt := setup(t, 680, 480, func(f *fixture) {
 		f.status = composer.StatusIdle
 		f.sendModeVisibility = composer.SendModeWhenStreaming
 	})
 
 	// Hidden while idle under default SendModeWhenStreaming.
-	if _, ok := tt.Access("Queue"); ok {
+	if _, ok := tt.AccessNamed("Queue"); ok {
 		t.Fatal("SendMode trigger should be hidden when idle under SendModeWhenStreaming")
 	}
 
 	// Visible when streaming; switching updates SendMode without submitting.
 	f.status = composer.StatusStreaming
+	f.update()
 	f.state.ReplaceDraft("follow up")
 	tt.Frame()
 	click(t, tt, "Queue")
@@ -335,22 +352,25 @@ func TestSendModeMenuSwitchesWithoutSubmitting(t *testing.T) {
 
 	// SendModeHidden hides selector even while streaming.
 	f.sendModeVisibility = composer.SendModeHidden
+	f.update()
 	tt.Frame()
-	if _, ok := tt.Access("Interrupt"); ok {
+	if _, ok := tt.AccessNamed("Interrupt"); ok {
 		t.Fatal("SendMode trigger should be hidden under SendModeHidden")
 	}
 
 	// SendModeAlways keeps selector visible while idle.
 	f.status = composer.StatusIdle
+	f.update()
 	f.sendModeVisibility = composer.SendModeAlways
+	f.update()
 	tt.Frame()
-	if _, ok := tt.Access("Interrupt"); !ok {
+	if _, ok := tt.AccessNamed("Interrupt"); !ok {
 		t.Fatal("SendMode trigger should be visible when idle under SendModeAlways")
 	}
 }
 
 func TestPlanModeShiftTabAndPillToggle(t *testing.T) {
-	f, tt := setup(680, 480, nil)
+	f, tt := setup(t, 680, 480, nil)
 	click(t, tt, "Message composer")
 	tt.Key(ui.Shift, ui.KeyTab)
 	if !f.state.PlanMode || len(f.planChanges) != 1 || !f.planChanges[0] {
@@ -372,7 +392,7 @@ func TestPlanModeShiftTabAndPillToggle(t *testing.T) {
 }
 
 func TestDraftBoxCycleAndReplaceDraft(t *testing.T) {
-	f, tt := setup(680, 480, nil)
+	f, tt := setup(t, 680, 480, nil)
 	click(t, tt, "Message composer")
 	tt.Type("slot one text")
 
@@ -408,7 +428,7 @@ func TestDraftBoxCycleAndReplaceDraft(t *testing.T) {
 	if f.state.Text != "replaced slot two" {
 		t.Fatalf("ReplaceDraft text = %q", f.state.Text)
 	}
-	if acc, ok := tt.Access("Message composer"); !ok || acc.Value != "replaced slot two" {
+	if acc, ok := tt.AccessNamed("Message composer"); !ok || acc.Value != "replaced slot two" {
 		t.Fatalf("editor value after ReplaceDraft = %q (ok=%v)", acc.Value, ok)
 	}
 	tt.Key(ui.Alt, ui.KeyUp)
@@ -418,7 +438,7 @@ func TestDraftBoxCycleAndReplaceDraft(t *testing.T) {
 }
 
 func TestExpandCollapsePreservesTextAndUndo(t *testing.T) {
-	f, tt := setup(680, 560, nil)
+	f, tt := setup(t, 680, 560, nil)
 	click(t, tt, "Message composer")
 	tt.Type("keep across expand")
 
@@ -469,7 +489,7 @@ func TestExpandCollapsePreservesTextAndUndo(t *testing.T) {
 }
 
 func TestVoiceRecorderIntegrationAndEscapeCancel(t *testing.T) {
-	f, tt := setup(680, 480, func(f *fixture) {
+	f, tt := setup(t, 680, 480, func(f *fixture) {
 		f.voiceEnabled = true
 	})
 
@@ -494,7 +514,7 @@ func TestVoiceRecorderIntegrationAndEscapeCancel(t *testing.T) {
 }
 
 func TestSlotsOnEditorAndNarrowWidthConvergence(t *testing.T) {
-	f, tt := setup(360, 480, func(f *fixture) {
+	f, tt := setup(t, 360, 480, func(f *fixture) {
 		f.withSlots = true
 		f.status = composer.StatusStreaming
 		f.voiceEnabled = true
@@ -505,7 +525,7 @@ func TestSlotsOnEditorAndNarrowWidthConvergence(t *testing.T) {
 		t.Fatal("OnEditor callback was not invoked")
 	}
 	for _, want := range []string{"TopTraySlot", "HeaderSlot", "Attach", "42%", "FooterSlot"} {
-		if _, ok := tt.Access(want); !ok {
+		if _, ok := tt.AccessNamed(want); !ok {
 			t.Errorf("missing slot content %q", want)
 		}
 	}
@@ -519,7 +539,7 @@ func TestSlotsOnEditorAndNarrowWidthConvergence(t *testing.T) {
 }
 
 func TestReplaceDraftWithReferences(t *testing.T) {
-	f, tt := setup(680, 480, nil)
+	f, tt := setup(t, 680, 480, nil)
 
 	text := "#same #same review"
 	refs := []composer.Reference{
@@ -580,7 +600,7 @@ func TestReplaceDraftWithReferences(t *testing.T) {
 }
 
 func TestInPlaceVoiceButtonStaysFixedAndSameFrameDraftUpdatesSend(t *testing.T) {
-	f, tt := setup(680, 480, func(f *fixture) {
+	f, tt := setup(t, 680, 480, func(f *fixture) {
 		f.status = composer.StatusStreaming
 		f.voiceEnabled = true
 	})
@@ -619,18 +639,18 @@ func TestInPlaceVoiceButtonStaysFixedAndSameFrameDraftUpdatesSend(t *testing.T) 
 }
 
 func TestHistoryRecallPreservesStructuredReferences(t *testing.T) {
-	f, tt := setup(680, 480, nil)
+	f, tt := setup(t, 680, 480, nil)
 	text := "#sol(xhigh) review"
 	refs := []composer.Reference{{
 		ID:        "model-sol",
 		Trigger:   composer.TriggerEntity,
 		Category:  "model",
 		Token:     "#sol(xhigh)",
-		Label:     "GPT-6.2 Sol",
+		Label:     "Row-6.2 Sol",
 		Variant:   "xhigh",
 		RuneStart: 0,
 		RuneEnd:   11,
-		Meta:      map[string]string{"provider": "openai"},
+		Meta:      map[string]string{"provider": "team01"},
 	}}
 	f.state.ReplaceDraftWithReferences(text, refs)
 	tt.Frame()
@@ -652,13 +672,13 @@ func TestHistoryRecallPreservesStructuredReferences(t *testing.T) {
 		t.Fatalf("slot 1 text lost after slot 2 submit: idx=%d text=%q", f.state.DraftSlotIndex(), f.state.Text)
 	}
 	gotRefs := f.state.References()
-	if len(gotRefs) != 1 || gotRefs[0].ID != "model-sol" || gotRefs[0].Variant != "xhigh" || gotRefs[0].Meta["provider"] != "openai" {
+	if len(gotRefs) != 1 || gotRefs[0].ID != "model-sol" || gotRefs[0].Variant != "xhigh" || gotRefs[0].Meta["provider"] != "team01" {
 		t.Fatalf("slot 1 lost structured references across slot round-trip: %+v", gotRefs)
 	}
 }
 
 func TestVoiceEscapeOwnership(t *testing.T) {
-	f, tt := setup(680, 480, func(f *fixture) {
+	f, tt := setup(t, 680, 480, func(f *fixture) {
 		f.voiceEnabled = true
 		f.voicePhase = recorder.Recording
 		f.withSlots = true
@@ -669,6 +689,7 @@ func TestVoiceEscapeOwnership(t *testing.T) {
 		t.Fatal("Escape from a different button canceled recording")
 	}
 	f.readOnly = true
+	f.update()
 	tt.Frame()
 	click(t, tt, "Message composer")
 	tt.Key(0, ui.KeyEscape)
@@ -678,7 +699,7 @@ func TestVoiceEscapeOwnership(t *testing.T) {
 }
 
 func TestDraftSlotReferencesBelongToTheirSlot(t *testing.T) {
-	f, tt := setup(680, 480, nil)
+	f, tt := setup(t, 680, 480, nil)
 	const draft = "@issue inspect"
 	click(t, tt, "Message composer")
 
@@ -705,16 +726,17 @@ func TestDraftSlotReferencesBelongToTheirSlot(t *testing.T) {
 }
 
 func TestVoicePressDoesNotCrossHostPhaseChange(t *testing.T) {
-	f, tt := setup(680, 480, func(f *fixture) { f.voiceEnabled = true })
+	f, tt := setup(t, 680, 480, func(f *fixture) { f.voiceEnabled = true })
 	r, ok := tt.Find("Start recording")
 	if !ok {
 		t.Fatal("missing record button")
 	}
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	f.voicePhase = recorder.Recording
+	f.update()
 	tt.Frame()
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	if f.voiceConfirms != 0 || f.voiceStarts != 0 {
 		t.Fatalf("press crossed phases: starts=%d confirms=%d", f.voiceStarts, f.voiceConfirms)
 	}
@@ -723,8 +745,8 @@ func TestVoicePressDoesNotCrossHostPhaseChange(t *testing.T) {
 func TestComposerDoubleEscapeUsesWindowClock(t *testing.T) {
 	var state composer.State
 	stops := 0
-	tt := newComposerTester(760, 480, false, func(c *ui.Context) {
-		composer.Composer(c, &state, composer.Options{
+	tt := newComposerTester(t, 760, 480, false, func() {
+		composer.Composer(&state, composer.Options{
 			Status: composer.StatusStreaming, EscapeStop: composer.EscapeStopDouble,
 			OnStop: func() { stops++ },
 		})
@@ -747,19 +769,22 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			var state composer.State
 			state.EnqueueBlock("queued", nil, nil)
-			unavailable := false
+			unavailable := ui.NewSignal(false)
 			builds, stops := 0, 0
-			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
+			tt := newComposerTester(t, 760, 480, false, func() {
 				builds++
-				ui.Column(c).Fill().Disabled(unavailable && mode == "disabled ancestor").
-					Hidden(unavailable && mode == "hidden route").Children(func() {
-					composer.Composer(c, &state, composer.Options{
-						Status:       composer.StatusStreaming,
-						Disabled:     unavailable && mode == "disabled",
-						EscapeStop:   composer.EscapeStopDouble,
-						OnStop:       func() { stops++ },
-						ReduceMotion: true,
-					})
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
+					Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
+					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
+						unavailable.Get()
+						return composer.Options{
+							Status:       composer.StatusStreaming,
+							Disabled:     unavailable.Get() && mode == "disabled",
+							EscapeStop:   composer.EscapeStopDouble,
+							OnStop:       func() { stops++ },
+							ReduceMotion: true,
+						}
+					}})
 				})
 			})
 			click(t, tt, "Message composer")
@@ -768,7 +793,7 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 				t.Fatalf("first Escape failed to arm cancellation, stops=%d", stops)
 			}
 
-			unavailable = true
+			unavailable.Set(true)
 			if mode == "window hidden" {
 				tt.SetWindowHidden(true)
 			}
@@ -778,11 +803,11 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 			}
 			before := builds
 			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() {
+			if builds != before || (tt.FrameRequested() || tt.Animating()) {
 				t.Fatalf("unavailable Composer scheduled %d idle builds", builds-before)
 			}
 
-			unavailable = false
+			unavailable.Set(false)
 			if mode == "window hidden" {
 				tt.SetWindowHidden(false)
 			}
@@ -798,10 +823,12 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 
 func TestComposerInvalidMaxWidthUsesUnconstrainedWidth(t *testing.T) {
 	width := float32(0)
+	amount := ui.NewSignal(width)
 	var state composer.State
 	var bounds ui.Rect
-	tt := newComposerTester(760, 480, false, func(c *ui.Context) {
-		bounds = composer.Composer(c, &state, composer.Options{MaxWidth: width}).Bounds()
+	tt := newComposerTester(t, 760, 480, false, func() {
+		e := composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options { return composer.Options{MaxWidth: amount.Get()} }})
+		ui.Watch(e.Size().Get, func(_, _ ui.Size) { bounds = e.Bounds() })
 	})
 	tt.Frame()
 	want := bounds
@@ -809,6 +836,7 @@ func TestComposerInvalidMaxWidthUsesUnconstrainedWidth(t *testing.T) {
 		t.Fatalf("unconstrained Composer bounds = %v", want)
 	}
 	for _, width = range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		amount.Set(width)
 		tt.Frame()
 		tt.Frame()
 		if bounds != want {
@@ -823,14 +851,15 @@ func TestDoubleEscapeHintAndStopAtDeadline(t *testing.T) {
 			state := composer.NewState()
 			t.Cleanup(state.Close)
 			stops := 0
-			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
-				composer.Composer(c, state, composer.Options{
+			tt := newComposerTester(t, 760, 480, false, func() {
+				composer.Composer(state, composer.Options{
 					Status: composer.StatusStreaming, EscapeStop: composer.EscapeStopDouble,
 					OnStop: func() { stops++ },
 				})
 			})
 			click(t, tt, "Message composer")
 			tt.Advance(time.Minute)
+			armedAt := tt.Now()
 			tt.Key(0, ui.KeyEscape)
 			tt.Frame()
 			hint := func() bool {
@@ -840,7 +869,8 @@ func TestDoubleEscapeHintAndStopAtDeadline(t *testing.T) {
 			if !hint() {
 				t.Error("missing hint after first Escape")
 			}
-			tt.Advance(delay)
+			// Input and Advance each finish with a 16 ms frame.
+			tt.Advance(delay - tt.Now().Sub(armedAt) - 16*time.Millisecond)
 			armed := delay <= 700*time.Millisecond
 			if hint() != armed || state.EscapeStopArmed(tt.Now()) != armed {
 				t.Errorf("hint = %v, want armed = %v", hint(), armed)
@@ -854,7 +884,7 @@ func TestDoubleEscapeHintAndStopAtDeadline(t *testing.T) {
 }
 
 func TestRemovedCheckoutStartsNewUndoHistory(t *testing.T) {
-	f, tt := setup(680, 560, nil)
+	f, tt := setup(t, 680, 560, nil)
 	f.state.Text = "original draft"
 	b := f.state.EnqueueBlock("queued text", nil, nil)
 	if !f.state.CheckoutBlock(b.ID) {

@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
@@ -111,10 +113,10 @@ func TestExecutionPickerAdversarialModelIDsKeepDistinctKeys(t *testing.T) {
 	}
 	state := &composer.ExecutionState{}
 	modelID := ids[0]
-	tt := newComposerTester(820, 640, false, func(c *ui.Context) {
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			c.Key("exec")
-			composer.ExecutionPicker(c, state, composer.ExecutionOptions{
+	tt := newComposerTester(t, 820, 640, false, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+
+			composer.ExecutionPicker(state, composer.ExecutionOptions{
 				Models:        models,
 				ModelID:       modelID,
 				OnModelChange: func(id string) { modelID = id },
@@ -122,10 +124,11 @@ func TestExecutionPickerAdversarialModelIDsKeepDistinctKeys(t *testing.T) {
 		})
 	})
 	state.Open = true
+	state.Refresh()
 	tt.Frame()
 	tt.Frame()
 	for i := range ids {
-		if _, ok := tt.Access("Model " + string(rune('A'+i))); !ok {
+		if _, ok := tt.AccessNamed("Model " + string(rune('A'+i))); !ok {
 			t.Fatalf("model row %d missing from open picker", i)
 		}
 	}

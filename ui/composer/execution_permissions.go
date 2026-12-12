@@ -3,7 +3,9 @@ package composer
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -11,18 +13,23 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) {
-	tok := theme.TokensOf(c)
-	permLabel := i18n.Text(c, "composerPermissionLabel", nil)
+func renderExecutionPermissions(o ExecutionOptions, useSegments bool) {
+	permLabel := i18n.Text("composerPermissionLabel", nil)
+	permID := ui.NewSignal(o.PermissionID)
+	// A native change is a request. Only the host can publish a new permission.
+	request := func(id string) {
+		permID.Set(o.PermissionID)
+		if o.OnPermissionChange != nil {
+			o.OnPermissionChange(id)
+		}
+	}
 
-	c.Key("exec-perm-section")
-	ui.Column(c).FillWidth().MinWidth(0).Gap(7).Children(func() {
-		ui.Text(c, permLabel).
-			FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
+	ui.Column().Key("exec-perm-section").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(7)).Children(func() {
+		ui.Text(permLabel).
+			Style(theme.Style(captionMuted), s.FontWeight(500), s.SingleLine(true))
 
 		// Up to 3 permissions on desktop: sleek single-row segmented bar.
-		if len(o.Permissions) <= 3 && !narrow {
-			permID := o.PermissionID
+		if useSegments {
 			segOpts := make([]segmented.SegmentOption, 0, len(o.Permissions))
 			for _, p := range o.Permissions {
 				lbl := p.ShortLabel
@@ -37,48 +44,40 @@ func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) 
 					Disabled:    p.Disabled,
 				})
 			}
-			c.Key("exec-perm-segmented")
-			segmented.Segmented(c, &permID, segOpts, segmented.Options{
+
+			segmented.Segmented(permID, segOpts, segmented.Options{
 				Label:        permLabel,
 				Size:         button.Small,
 				Block:        true,
 				Disabled:     o.Disabled,
 				ReduceMotion: o.ReduceMotion,
-				OnChange: func(id string) {
-					if o.OnPermissionChange != nil {
-						o.OnPermissionChange(id)
-					}
-				},
+				OnChange:     request,
 			})
 			return
 		}
 
 		// 4+ permissions (e.g. Read-only / Ask / Auto Review / Full Access) or narrow width:
 		// crisp 2-column radio tile grid so full names never truncate or wrap awkwardly.
-		permID := o.PermissionID
-		c.Key("exec-perm-grid")
-		group := ui.RadioGroup(c, func() {}).Label(permLabel).Column().FillWidth().MinWidth(0).Gap(6).
-			Disabled(o.Disabled).DimDisabled(false)
-		group.Children(func() {
+		ui.RadioGroup(func() {
 			for i := 0; i < len(o.Permissions); i += 2 {
-				c.Key(fmt.Sprintf("perm-row-%d", i/2))
-				ui.Row(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-					renderExecutionPermTile(c, &permID, o.Permissions[i], o)
+				ui.Row().Key(fmt.Sprintf("perm-row-%d", i/2)).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
+					renderExecutionPermTile(permID, o.Permissions[i], o.Disabled, request)
 					if i+1 < len(o.Permissions) {
-						renderExecutionPermTile(c, &permID, o.Permissions[i+1], o)
+						renderExecutionPermTile(permID, o.Permissions[i+1], o.Disabled, request)
 					} else {
-						ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+						ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 					}
 				})
 			}
-		})
+		}).Label(permLabel).Style(s.Direction(s.Vertical), s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).
+			Disabled(o.Disabled).DimDisabled(false)
 	})
 }
 
-func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermission, o ExecutionOptions) {
-	tok := theme.TokensOf(c)
-	active := *selected == p.ID
-	disabled := o.Disabled || p.Disabled
+func renderExecutionPermTile(selected *ui.Signal[string], p ExecutionPermission, groupDisabled bool, request func(string)) {
+	tokens := theme.TokensOf()
+	active := selected.Peek() == p.ID
+	disabled := groupDisabled || p.Disabled
 
 	// Prefer clear full Label in the 2-column grid (falling back to ShortLabel).
 	display := p.Label
@@ -86,66 +85,49 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		display = p.ShortLabel
 	}
 
-	c.Key("perm-" + keyPart(p.ID))
-	tile := ui.RadioBase(c, selected, p.ID).
-		Row().
-		Grow(1).MinWidth(0).
-		Height(32).
-		Padding(0, 9).
-		Gap(6).
-		Radius(tok.Radius.Control).
-		AlignItems(ui.Center).
-		Justify(ui.Start).
+	tile := ui.RadioBase(selected, p.ID).
+		Style(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(32), s.Padding(0, 9), s.Gap(6), s.Align(s.Center), s.Justify(s.Start)).
 		Disabled(disabled).
 		Label(display).
 		Description(p.Description)
 
-	bg := tok.Surface.Base
-	border := tok.Border.Control
-	fg := tok.Text.Muted
-	iconColor := tok.Text.Muted
-	weight := 400
-
-	if active {
-		weight = 600
-		tone := executionPermissionTone(tok, p.Tone)
-		bg, border, fg, iconColor = tone.Surface, tone.Border, tone.Text, tone.Text
-	} else if !disabled {
-		tile.Cursor(ui.CursorPointer)
-		if tile.Pressed() {
-			bg = tok.Surface.Pressed
-			fg = tok.Text.Primary
-		} else if tile.Hovered() || tile.Focused() {
-			bg = tok.Surface.Hover
-			border = tok.Border.Base
-			fg = tok.Text.Primary
-			iconColor = tok.Text.Secondary
-		}
-	}
 	if disabled {
-		tile.Opacity(0.5)
+		tile.Style(ui.LiveOpacity(0.5))
+	} else if !active {
+		tile.Style(s.Cursor(s.CursorPointer))
 	}
-	tile.Background(bg).Border(1, border)
-	oledControl(tok, tile, true, active)
+	tile.Style(s.BorderWidth(1), s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		bg, border, fg := tok.Surface.Base, tok.Border.Control, tok.Text.Muted
+		var hover s.Attr
+		if active {
+			tone := executionPermissionTone(*tok, p.Tone)
+			bg, border, fg = tone.Surface, tone.Border, tone.Text
+		} else if !disabled {
+			hover = s.Of(s.Hover(s.Background(tok.RestingSurface(tok.Surface.Hover)), s.BorderColor(tok.Border.Base)), s.Pressed(s.Background(tok.RestingSurface(tok.Surface.Pressed))))
+		}
+		return s.Of(s.Radius(tok.Radius.Control), s.Background(bg), s.BorderColor(border), s.TextColor(fg), s.FontSize(tok.Typography.Caption), hover)
+	}))
+	bindOLEDControl(tokens, tile, true, active)
 
-	if !disabled && o.OnPermissionChange != nil {
-		pid := p.ID
-		tile.OnChange(func() {
-			o.OnPermissionChange(pid)
-		})
+	if !disabled {
+		tile.OnChange(func() { request(p.ID) })
 	}
 
 	tile.Children(func() {
 		if p.Icon != nil {
-			ui.Icon(c, p.Icon).Size(13, 13).TextColor(iconColor).Shrink(0).AccessHidden(true)
+			ui.Icon(p.Icon).Style(s.Width(13), s.Height(13), s.NoShrink(true)).AccessHidden(true)
 		}
-		ui.Text(c, display).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).FontWeight(weight).TextColor(fg).SingleLine().Ellipsis("…").AccessHidden(true)
+		weight := 400
 		if active {
-			checkColor := iconColor
+			weight = 600
+		}
+		ui.Text(display).Style(s.Grow(1), s.MinWidth(0), s.FontWeight(s.Weight(weight)), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
+		if active {
+			check := ui.Icon(icons.Check()).Style(s.Width(12), s.Height(12), s.NoShrink(true)).AccessHidden(true)
 			if p.Tone == PermissionToneMuted {
-				checkColor = tok.Text.Muted
+				check.Style(s.TextColor(func() s.Color { return tokens.Get().Text.Muted }))
 			}
-			ui.Icon(c, icons.Check()).Size(12, 12).TextColor(checkColor).Shrink(0).AccessHidden(true)
 		}
 	})
 }

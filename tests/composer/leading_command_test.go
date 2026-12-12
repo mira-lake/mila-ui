@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,24 +21,27 @@ func TestLeadingCommandHintReadsCurrentCatalog(t *testing.T) {
 	tt.Type(" \t/ALIAS　参数")
 	requireHint := func(text string) {
 		t.Helper()
-		if _, ok := tt.Access(text); !ok {
+		if _, ok := tt.AccessNamed(text); !ok {
 			t.Fatalf("draft %q missing hint %q", f.state.Text, text)
 		}
 	}
 	requireHint("first")
 	items[2].ShortToken = "/else"
+	f.update()
 	tt.Frame()
 	requireHint("second")
 	items[3].ShortToken = " / "
 	items[3].Label = " / "
 	items[3].ID = " /alias "
 	items[3].ArgHint = "by ID"
+	f.update()
 	tt.Frame()
 	requireHint("by ID")
 	items[3].Trigger = ""
+	f.update()
 	tt.Frame()
 	for _, hint := range []string{"unscoped", "mention", "by ID", "first", "second"} {
-		if _, ok := tt.Access(hint); ok {
+		if _, ok := tt.AccessNamed(hint); ok {
 			t.Fatalf("unexpected hint %q", hint)
 		}
 	}
@@ -68,7 +72,7 @@ func TestLeadingCommandQueryBoundaries(t *testing.T) {
 	}
 	f.state.ReplaceDraft("/ReMoTe argument")
 	tt.Frame()
-	if _, ok := tt.Access("remote arguments"); !ok || len(queries) == 0 {
+	if _, ok := tt.AccessNamed("remote arguments"); !ok || len(queries) == 0 {
 		t.Fatalf("remote hint visible %v, queries %v", ok, queries)
 	}
 	for _, query := range queries {
@@ -80,7 +84,7 @@ func TestLeadingCommandQueryBoundaries(t *testing.T) {
 	queries = nil
 	f.state.ReplaceDraft("/remote @doc")
 	tt.Frame()
-	if _, ok := tt.Access("Completion suggestions"); !ok || len(queries) == 0 {
+	if _, ok := tt.AccessNamed("Completion suggestions"); !ok || len(queries) == 0 {
 		t.Fatalf("mention menu visible %v, queries %v", ok, queries)
 	}
 	for _, query := range queries {
@@ -129,8 +133,9 @@ func TestLeadingCommandHighlightAndHintSources(t *testing.T) {
 		{"/report", composer.TriggerSkill, false, "provider arguments"},
 	} {
 		items[0].Label, items[0].Trigger = tc.label, tc.trigger
+		f.update()
 		tt.Frame()
-		_, hint := tt.Access(tc.hint)
+		_, hint := tt.AccessNamed(tc.hint)
 		if ink := editorHasCommandInk(); ink != tc.ink || !hint {
 			t.Fatalf("label %q trigger %q: command ink %v, hint %q visible %v", tc.label, tc.trigger, ink, tc.hint, hint)
 		}
@@ -156,14 +161,16 @@ func TestSelectedCommandHintUntilDraftLeavesCommand(t *testing.T) {
 	item.ArgHint = "current catalog"
 	before := queries
 	tt.Type("argument")
-	if _, ok := tt.Access("selected"); !ok || queries != before || !tt.Focused("Message composer") {
+	if _, ok := tt.AccessNamed("selected"); !ok || queries != before || !tt.Focused("Message composer") {
 		t.Fatalf("selected hint visible %v, extra queries %d, draft %q", ok, queries-before, f.state.Text)
 	}
 	f.state.Text = "plain text"
+	f.state.Refresh()
 	tt.Frame()
 	f.state.Text = "/act argument"
+	f.state.Refresh()
 	tt.Frame()
-	if _, ok := tt.Access("current catalog"); !ok {
+	if _, ok := tt.AccessNamed("current catalog"); !ok {
 		t.Fatal("retyped command retained the previous selection")
 	}
 }

@@ -8,12 +8,16 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type orchFixture struct {
+	update    func()
 	state     *composer.State
 	placement composer.OrchestrationPlacement
 	dark      bool
@@ -23,7 +27,7 @@ type orchFixture struct {
 	rejects   []string
 }
 
-func setupOrchestration(width, height int, configure func(*orchFixture)) (*orchFixture, *ui.Tester) {
+func setupOrchestration(t testing.TB, width, height int, configure func(*orchFixture)) (*orchFixture, *testkit.Harness) {
 	f := &orchFixture{
 		state:     composer.NewState(),
 		placement: composer.OrchestrationAboveTopTray,
@@ -31,47 +35,52 @@ func setupOrchestration(width, height int, configure func(*orchFixture)) (*orchF
 	if configure != nil {
 		configure(f)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(f.dark))
-		c.Key("orch-composer-root")
-		composer.Composer(c, f.state, composer.Options{
-			Status:             composer.StatusStreaming,
-			SendModeVisibility: composer.SendModeHidden,
-			SubmitShortcut:     composer.SubmitEnter,
-			MinLines:           3,
-			TopTray: func() {
-				ui.Text(c, "Working · 12s").FontSize(11)
-			},
-			Orchestration: composer.OrchestrationOptions{
-				Enabled:   true,
-				Placement: f.placement,
-				OnSteer: func(blk composer.TurnBlock) {
-					f.steers = append(f.steers, blk)
+	tt := newTester(t, func() {
+		c := ui.Current()
+		rev := ui.NewSignal(0)
+		f.update = func() { rev.Set(rev.Peek() + 1) }
+		ui.Watch(rev.Get, func(_, _ int) { c.SetTheme(theme.Theme(f.dark)) })
+
+		composer.Composer(nil, composer.Options{StateFunc: func() *composer.State { rev.Get(); return f.state }, OptionsFunc: func() composer.Options {
+			rev.Get()
+			return composer.Options{
+				Status:             composer.StatusStreaming,
+				SendModeVisibility: composer.SendModeHidden,
+				SubmitShortcut:     composer.SubmitEnter,
+				MinLines:           3,
+				TopTray: func() {
+					ui.Text("Working · 12s").Style(s.FontSize(11))
 				},
-				OnChange: func() {
-					f.changes++
+				Orchestration: composer.OrchestrationOptions{
+					Enabled:   true,
+					Placement: f.placement,
+					OnSteer: func(blk composer.TurnBlock) {
+						f.steers = append(f.steers, blk)
+					},
+					OnChange: func() {
+						f.changes++
+					},
+					OnReject: func(reason string) {
+						f.rejects = append(f.rejects, reason)
+					},
 				},
-				OnReject: func(reason string) {
-					f.rejects = append(f.rejects, reason)
-				},
-			},
-			OnSubmit: func(ev composer.SubmitEvent) {
-				f.submits = append(f.submits, ev)
-				atts := f.state.ConsumeIncludedDraftAttachments()
-				if ev.Mode != composer.SendModeSteer {
-					f.state.EnqueueBlock(ev.Text, ev.References, atts)
-				}
-				f.state.ClearDraft()
-			},
-		})
-	}, width, height)
+				OnSubmit: func(ev composer.SubmitEvent) {
+					f.submits = append(f.submits, ev)
+					atts := f.state.ConsumeIncludedDraftAttachments()
+					if ev.Mode != composer.SendModeSteer {
+						f.state.EnqueueBlock(ev.Text, ev.References, atts)
+					}
+					f.state.ClearDraft()
+				}}
+		}})
+	}, float32(width), float32(height))
 	tt.SetLocale("en")
 	tt.Frame()
 	return f, tt
 }
 
 func TestOrchestrationPlacementVariantsRender(t *testing.T) {
-	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+	f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
 		f.state.EnqueueBlock("Check icon vertical offset", nil, []composer.QueuedAttachment{
 			{ID: "a1", Kind: "image", Name: "icon.png"},
 		})
@@ -93,7 +102,9 @@ func TestOrchestrationPlacementVariantsRender(t *testing.T) {
 
 	// Switch to inside-card-top placement and dark theme; must render cleanly.
 	f.placement = composer.OrchestrationInsideCardTop
+	f.update()
 	f.dark = true
+	f.update()
 	tt.Frame()
 	if !tt.HasText("Queue") || !tt.HasText("/compact") {
 		t.Fatal("expected inside-card orchestration rail to render in dark mode")
@@ -101,7 +112,7 @@ func TestOrchestrationPlacementVariantsRender(t *testing.T) {
 }
 
 func TestOrchestrationEnterEnqueuesAndCtrlEnterSteers(t *testing.T) {
-	f, tt := setupOrchestration(760, 480, nil)
+	f, tt := setupOrchestration(t, 760, 480, nil)
 
 	if err := tt.Click("Message composer"); err != nil {
 		t.Fatalf("focus composer: %v", err)
@@ -134,7 +145,7 @@ func TestOrchestrationEnterEnqueuesAndCtrlEnterSteers(t *testing.T) {
 }
 
 func TestOrchestrationCheckoutAutoStashCommitAndCancel(t *testing.T) {
-	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+	f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
 		f.state.ReplaceDraft("unsent main draft")
 		f.state.AddDraftAttachment(composer.QueuedAttachment{ID: "d1", Kind: "file", Name: "spec.md"})
 		f.state.EnqueueBlock("first queued turn", nil, []composer.QueuedAttachment{
@@ -221,7 +232,7 @@ func TestOrchestrationCheckoutAutoStashCommitAndCancel(t *testing.T) {
 }
 
 func TestOrchestrationBarrierRejectsCrossMergeAndSplitWorks(t *testing.T) {
-	f, tt := setupOrchestration(760, 480, nil)
+	f, tt := setupOrchestration(t, 760, 480, nil)
 	b1 := f.state.EnqueueBlock("before barrier A", nil, nil)
 	b2 := f.state.EnqueueBlock("before barrier B", nil, nil)
 	f.state.EnqueueBarrier("/compact")
@@ -249,7 +260,7 @@ func TestOrchestrationBarrierRejectsCrossMergeAndSplitWorks(t *testing.T) {
 }
 
 func TestOrchestrationDraftDockScopeFiltering(t *testing.T) {
-	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+	f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
 		f.state.AddDraftAttachment(composer.QueuedAttachment{ID: "a1", Kind: "image", Name: "keep.png"})
 		f.state.AddDraftAttachment(composer.QueuedAttachment{ID: "a2", Kind: "file", Name: "defer.md"})
 	})
@@ -269,11 +280,11 @@ func TestOrchestrationDraftDockScopeFiltering(t *testing.T) {
 		t.Fatal("scope picker should show the included image attachment")
 	}
 	r := scopeImage.Bounds
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	if f.state.IsDraftAttachmentIncluded("a1") {
 		t.Fatal("scope picker should toggle the image attachment")
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	if !f.state.IsDraftAttachmentIncluded("a1") {
 		t.Fatal("scope picker should restore the image attachment")
 	}
@@ -304,11 +315,11 @@ func TestOrchestrationCheckoutRespectsSubmitModEnterAndOverviewCheckboxes(t *tes
 	state.EnqueueBlock("second queued line", nil, nil)
 	blocks := state.OrchestrationBlocks()
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		ui.Column(c).FillWidth().FillHeight().Padding(16).Justify(ui.End).Children(func() {
-			c.Key("orch-mod-enter")
-			composer.Composer(c, state, composer.Options{
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
+			composer.Composer(state, composer.Options{
 				Status:         composer.StatusStreaming,
 				SubmitShortcut: composer.SubmitModEnter,
 				Orchestration: composer.OrchestrationOptions{
@@ -363,18 +374,23 @@ func TestCheckoutSurvivesQueueHide(t *testing.T) {
 	state := composer.NewState()
 	enabled := true
 	var sent []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, state, composer.Options{
-			SubmitShortcut: composer.SubmitEnter,
-			Orchestration:  composer.OrchestrationOptions{Enabled: enabled},
-			OnSubmit:       func(ev composer.SubmitEvent) { sent = append(sent, ev.Text) },
-		})
+	rev := ui.NewSignal(0)
+	tt := newTester(t, func() {
+		composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+			rev.Get()
+			return composer.Options{
+				SubmitShortcut: composer.SubmitEnter,
+				Orchestration:  composer.OrchestrationOptions{Enabled: enabled},
+				OnSubmit:       func(ev composer.SubmitEvent) { sent = append(sent, ev.Text) },
+			}
+		}})
 	}, 720, 480)
 	tt.SetLocale("en")
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
 		state.ClearOrchestration()
 		block := state.EnqueueBlock("queued", nil, nil)
 		enabled = true
+		rev.Set(rev.Peek() + 1)
 		state.ReplaceDraft("ordinary draft")
 		tt.Frame()
 		if !state.CheckoutBlock(block.ID) {
@@ -382,6 +398,7 @@ func TestCheckoutSurvivesQueueHide(t *testing.T) {
 		}
 		state.ReplaceDraft("edited")
 		enabled = false
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		click(t, tt, "Message composer")
 		tt.Key(0, key)
@@ -403,7 +420,7 @@ func TestCheckoutSurvivesQueueHide(t *testing.T) {
 }
 
 func TestQueueKeyboardReorderKeepsFocusedBlock(t *testing.T) {
-	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+	f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
 		for _, name := range []string{"alpha", "beta", "gamma"} {
 			f.state.EnqueueBlock(name, nil, nil)
 		}
@@ -433,7 +450,7 @@ func TestQueueConsecutiveRemovalAtSamePoint(t *testing.T) {
 		{"inside card", composer.OrchestrationInsideCardTop},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, tt := setupOrchestration(1040, 480, func(f *orchFixture) {
+			f, tt := setupOrchestration(t, 1040, 480, func(f *orchFixture) {
 				f.placement = tc.placement
 				f.state.EnqueueBlock("alpha", nil, nil)
 				merged := f.state.EnqueueBlock("review attachment and confirm the full title", nil, []composer.QueuedAttachment{
@@ -469,17 +486,17 @@ func TestQueueConsecutiveRemovalAtSamePoint(t *testing.T) {
 			if !ok || first.Offscreen {
 				t.Fatal("missing first queue block")
 			}
-			tt.Move(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: first.Bounds.X + first.Bounds.W/2, Y: first.Bounds.Y + first.Bounds.H/2})
 			tt.Advance(200 * time.Millisecond)
 			x, y := removeCenter()
-			tt.Move(x, y)
+			tt.MoveTo(ui.Point{X: x, Y: y})
 			for i := range 3 {
 				gotX, gotY := removeCenter()
 				if gotX != x || gotY != y {
 					t.Fatalf("block %s moved the remove center from (%g, %g) to (%g, %g)", initial[i], x, y, gotX, gotY)
 				}
-				tt.Press(x, y)
-				tt.Release(x, y)
+				tt.Press(ui.Point{X: x, Y: y}, 0)
+				tt.Release(ui.Point{X: x, Y: y})
 				if got := ids(); !slices.Equal(got, initial[i+1:]) || f.changes != i+1 {
 					t.Fatalf("click %d should remove only %s: remaining IDs %v, changes %d", i+1, initial[i], got, f.changes)
 				}
@@ -500,13 +517,13 @@ func TestQueueRemovalMotionKeepsActionsAnchored(t *testing.T) {
 		{"reduced motion", composer.OrchestrationInsideCardTop, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+			f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
 				f.placement = tc.placement
 				f.state.EnqueueBlock("first turn", nil, nil)
 				f.state.EnqueueBlock("second turn", nil, nil)
 			})
 			tt.SetPreferences(ui.Preferences{ReduceMotion: tc.reduced})
-			bounds := func(role ui.Role, label string) ui.Rect {
+			bounds := func(role ui.AccessRole, label string) ui.Rect {
 				t.Helper()
 				node, ok := tt.AccessByRole(role, label)
 				if !ok || node.Offscreen {
@@ -516,7 +533,8 @@ func TestQueueRemovalMotionKeepsActionsAnchored(t *testing.T) {
 			}
 			titleX := func() float32 {
 				t.Helper()
-				title, ok := tt.Find("second turn")
+				node, ok := tt.AccessByRole(ui.RoleText, "second turn")
+				title := node.Bounds
 				if !ok {
 					t.Fatal("missing successor title")
 				}
@@ -524,12 +542,12 @@ func TestQueueRemovalMotionKeepsActionsAnchored(t *testing.T) {
 			}
 
 			first := bounds(ui.RoleGroup, "#1 first turn")
-			tt.Move(first.X+first.W/2, first.Y+first.H/2)
+			tt.MoveTo(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2})
 			tt.Advance(200 * time.Millisecond)
 			remove := bounds(ui.RoleButton, "Remove block")
 			x, y := remove.X+remove.W/2, remove.Y+remove.H/2
-			tt.Move(x, y)
-			tt.ClickAt(x, y)
+			tt.MoveTo(ui.Point{X: x, Y: y})
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			startX := titleX()
 			verifySlot := func() {
 				t.Helper()
@@ -556,7 +574,7 @@ func TestQueueRemovalMotionKeepsActionsAnchored(t *testing.T) {
 			}
 
 			before := bounds(ui.RoleTextField, "Message composer").Y
-			tt.ClickAt(x, y)
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			if f.changes != 2 || len(f.state.OrchestrationBlocks()) != 0 {
 				t.Fatal("both deletes should take effect immediately")
 			}
@@ -579,7 +597,7 @@ func TestQueueRemovalMotionKeepsActionsAnchored(t *testing.T) {
 func TestQueueNarrowScrollPreviewAndRemovalFocus(t *testing.T) {
 	const barrierLabel = "/compact · Hard barrier"
 	const mergedLabel = "#1 review the attachment b…"
-	f, tt := setupOrchestration(390, 480, func(f *orchFixture) {
+	f, tt := setupOrchestration(t, 390, 480, func(f *orchFixture) {
 		f.state.EnqueueBlock("alpha", nil, nil)
 		merged := f.state.EnqueueBlock("review the attachment before merging\nThe full note is available here.", nil, []composer.QueuedAttachment{
 			{ID: "spec", Kind: "file", Name: "spec.md"},
@@ -599,7 +617,7 @@ func TestQueueNarrowScrollPreviewAndRemovalFocus(t *testing.T) {
 	focusByTab := func(name string) {
 		t.Helper()
 		for range 30 {
-			if node, ok := tt.Access(name); ok && node.Focused {
+			if node, ok := tt.AccessNamed(name); ok && node.Focused {
 				return
 			}
 			tt.Key(0, ui.KeyTab)
@@ -612,18 +630,18 @@ func TestQueueNarrowScrollPreviewAndRemovalFocus(t *testing.T) {
 	}
 	first := pill("#1 alpha").Bounds
 	x, y := first.X+first.W/2, first.Y+first.H/2
-	tt.Scroll(x, y, 800, 0)
+	tt.Scroll(ui.Point{X: x, Y: y}, 800, 0)
 	barrier := pill(barrierLabel)
 	if barrier.Offscreen || !pill("#1 alpha").Offscreen {
 		t.Fatalf("horizontal scroll did not reveal the barrier at the end: %+v", barrier)
 	}
-	tt.Move(barrier.Bounds.X+barrier.Bounds.W/2, y)
+	tt.MoveTo(ui.Point{X: barrier.Bounds.X + barrier.Bounds.W/2, Y: y})
 	tt.Advance(200 * time.Millisecond)
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Compact now"); !ok {
 		t.Fatal("the scrolled barrier should expose its compact action")
 	}
-	tt.Scroll(x, y, -800, 0)
-	tt.Move(0, 460)
+	tt.Scroll(ui.Point{X: x, Y: y}, -800, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 460})
 	tt.Advance(200 * time.Millisecond)
 	if got := pill("#1 alpha").Bounds; got != first {
 		t.Fatalf("scrolling back moved the first pill from %v to %v", first, got)
@@ -657,11 +675,12 @@ func TestQueueNarrowScrollPreviewAndRemovalFocus(t *testing.T) {
 
 func TestQueueHoverOverlaysTitleAndHighlightsWithdraw(t *testing.T) {
 	const title = "Review the attachment and verify the full queue title"
-	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+	f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
 		f.dark = true
 		f.state.EnqueueBlock(title, nil, nil)
 	})
-	text, ok := tt.Find(title)
+	node, ok := tt.AccessByRole(ui.RoleText, title)
+	text := node.Bounds
 	if !ok {
 		t.Fatal("missing resting queue title")
 	}
@@ -669,13 +688,13 @@ func TestQueueHoverOverlaysTitleAndHighlightsWithdraw(t *testing.T) {
 		t.Fatal("the resting block should not expose actions")
 	}
 	resting := tt.Image()
-	tt.Move(text.X+4, text.Y+text.H/2)
+	tt.MoveTo(ui.Point{X: text.X + 4, Y: text.Y + text.H/2})
 	tt.Advance(200 * time.Millisecond)
 	remove, ok := tt.AccessByRole(ui.RoleButton, "Remove block")
 	if !ok || text.X+text.W <= remove.Bounds.X {
 		t.Fatalf("the resting title should extend underneath the action layer: title=%v remove=%v", text, remove.Bounds)
 	}
-	if got, _ := tt.Find(title); got != text {
+	if got, _ := tt.AccessByRole(ui.RoleText, title); got.Bounds != text {
 		t.Fatalf("revealing actions moved the title from %v to %v", text, got)
 	}
 	steer, ok := tt.AccessByRole(ui.RoleButton, "Send immediately")
@@ -714,13 +733,13 @@ func TestQueueHoverOverlaysTitleAndHighlightsWithdraw(t *testing.T) {
 	x, y := r.X+r.W/2, r.Y+r.H/2
 	// Sample beside the glyph to see the control's face under the pointer.
 	before := tt.Image().RGBAAt(int(r.X+2), int(y))
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	after := tt.Image().RGBAAt(int(r.X+2), int(y))
 	want := theme.TokensFor(theme.Theme(true)).Surface.Pressed
 	if after == before || after.R != want.R || after.G != want.G || after.B != want.B {
 		t.Errorf("withdraw face on hover = %v from %v, want %v", after, before, want)
 	}
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if !f.state.HasActiveCheckout() || f.state.Text != title || f.changes != 1 {
 		t.Fatal("clicking the overlaid arrow should withdraw the block to the editor")
 	}
@@ -735,7 +754,7 @@ func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 		{"inside card", composer.OrchestrationInsideCardTop},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, tt := setupOrchestration(900, 480, func(f *orchFixture) {
+			f, tt := setupOrchestration(t, 900, 480, func(f *orchFixture) {
 				f.placement = tc.placement
 				alpha := f.state.EnqueueBlock("alpha", nil, nil)
 				extra := f.state.EnqueueBlock("extra", nil, nil)
@@ -769,7 +788,7 @@ func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 					t.Errorf("%s changed barrier pill bounds from %v to %v", phase, barrier, got)
 				}
 			}
-			tt.Move(first.X+first.W/4, first.Y+first.H/2)
+			tt.MoveTo(ui.Point{X: first.X + first.W/4, Y: first.Y + first.H/2})
 			tt.Advance(70 * time.Millisecond)
 			assertBounds("hover transition")
 			tt.Advance(200 * time.Millisecond)
@@ -777,7 +796,7 @@ func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 			if !tt.HasText("Split") {
 				t.Fatal("hover did not reveal the merged pill actions")
 			}
-			tt.Move(0, 400)
+			tt.MoveTo(ui.Point{X: 0, Y: 400})
 			tt.Advance(200 * time.Millisecond)
 			assertBounds("hover exit")
 			for i := 0; i < 30 && !tt.Focused("#1 alpha"); i++ {
@@ -796,10 +815,10 @@ func TestQueuePillBoundsStayFixedOnHoverAndFocus(t *testing.T) {
 
 			// The neighbor's original center must still be its drop target
 			// when the source starts a drag with an open tray.
-			tt.Press(first.X+first.W/4, first.Y+first.H/2)
+			tt.Press(ui.Point{X: first.X + first.W/4, Y: first.Y + first.H/2}, 0)
 			x, y := second.X+second.W/2, second.Y+second.H/2
-			tt.Move(x, y)
-			tt.Release(x, y)
+			tt.MoveTo(ui.Point{X: x, Y: y})
+			tt.Release(ui.Point{X: x, Y: y})
 			blocks := f.state.OrchestrationBlocks()
 			if f.changes != 1 || len(blocks) != 2 || len(blocks[0].Messages) != 3 {
 				t.Fatalf("drop at the original neighbor center did not merge the turns: changes=%d blocks=%+v", f.changes, blocks)
@@ -825,7 +844,7 @@ func TestQueueRemovalAtScrollEndKeepsPointerTarget(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var ids []string
-			f, tt := setupOrchestration(int(490*tc.zoom), 480, func(f *orchFixture) {
+			f, tt := setupOrchestration(t, int(490*tc.zoom), 480, func(f *orchFixture) {
 				f.placement = tc.placement
 				for _, title := range []string{"alpha", "beta", "gamma", "delta", "epsilon"} {
 					ids = append(ids, f.state.EnqueueBlock(title, nil, nil).ID)
@@ -834,7 +853,7 @@ func TestQueueRemovalAtScrollEndKeepsPointerTarget(t *testing.T) {
 			tt.SetDirection(tc.direction)
 			tt.SetZoom(tc.zoom)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: tc.reduced})
-			bounds := func(role ui.Role, name string) ui.Rect {
+			bounds := func(role ui.AccessRole, name string) ui.Rect {
 				t.Helper()
 				item, ok := tt.AccessByRole(role, name)
 				if !ok || item.Offscreen {
@@ -853,15 +872,15 @@ func TestQueueRemovalAtScrollEndKeepsPointerTarget(t *testing.T) {
 				}
 			}
 			first := bounds(ui.RoleGroup, "#1 alpha")
-			tt.Scroll(first.X+first.W/2, first.Y+first.H/2, tc.scroll, 0)
+			tt.Scroll(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2}, tc.scroll, 0)
 			last := bounds(ui.RoleGroup, "#5 epsilon")
 			penultimate := bounds(ui.RoleGroup, "#4 delta")
-			tt.Move(penultimate.X+penultimate.W/2, penultimate.Y+penultimate.H/2)
+			tt.MoveTo(ui.Point{X: penultimate.X + penultimate.W/2, Y: penultimate.Y + penultimate.H/2})
 			tt.Advance(200 * time.Millisecond)
 			remove := bounds(ui.RoleButton, "Remove block")
 			x, y := remove.X+remove.W/2, remove.Y+remove.H/2
-			tt.Move(x, y)
-			tt.ClickAt(x, y)
+			tt.MoveTo(ui.Point{X: x, Y: y})
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			assertQueue(append(slices.Clone(ids[:3]), ids[4]), 1)
 			tt.Advance(250 * time.Millisecond)
 			if got := bounds(ui.RoleGroup, "#4 epsilon"); got != penultimate {
@@ -870,14 +889,14 @@ func TestQueueRemovalAtScrollEndKeepsPointerTarget(t *testing.T) {
 			if got := bounds(ui.RoleButton, "Remove block"); got != remove {
 				t.Errorf("scrolled Remove moved from %v to %v", remove, got)
 			}
-			tt.ClickAt(x, y)
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			assertQueue(ids[:3], 2)
 
 			// There is no successor. A third click must leave the predecessor alone.
-			tt.ClickAt(x, y)
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			assertQueue(ids[:3], 2)
 
-			tt.Move(0, 470)
+			tt.MoveTo(ui.Point{X: 0, Y: 470})
 			tt.Advance(250 * time.Millisecond)
 			if got := bounds(ui.RoleGroup, "#3 gamma"); got != last {
 				t.Errorf("leaving the rail should restore its natural scroll end: %v, want %v", got, last)
@@ -887,11 +906,11 @@ func TestQueueRemovalAtScrollEndKeepsPointerTarget(t *testing.T) {
 }
 
 func TestQueuePointerOwnsPreviewWithKeyboardFocusElsewhere(t *testing.T) {
-	_, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+	_, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
 		f.state.EnqueueBlock("alpha", nil, []composer.QueuedAttachment{{ID: "a", Kind: "file", Name: "alpha.pdf"}})
 		f.state.EnqueueBlock("beta", nil, []composer.QueuedAttachment{{ID: "b", Kind: "file", Name: "beta.pdf"}})
 	})
-	tabTo := func(role ui.Role, name string) {
+	tabTo := func(role ui.AccessRole, name string) {
 		t.Helper()
 		for range 30 {
 			if item, ok := tt.AccessByRole(role, name); ok && item.Focused {
@@ -901,13 +920,13 @@ func TestQueuePointerOwnsPreviewWithKeyboardFocusElsewhere(t *testing.T) {
 		}
 		t.Fatalf("Tab did not reach %q", name)
 	}
-	center := func(role ui.Role, name string) (float32, float32) {
+	center := func(role ui.AccessRole, name string) ui.Point {
 		t.Helper()
 		item, ok := tt.AccessByRole(role, name)
 		if !ok || item.Offscreen {
 			t.Fatalf("missing visible %q", name)
 		}
-		return item.Bounds.X + item.Bounds.W/2, item.Bounds.Y + item.Bounds.H/2
+		return ui.Point{X: item.Bounds.X + item.Bounds.W/2, Y: item.Bounds.Y + item.Bounds.H/2}
 	}
 	preview := func(want string) {
 		t.Helper()
@@ -920,14 +939,14 @@ func TestQueuePointerOwnsPreviewWithKeyboardFocusElsewhere(t *testing.T) {
 
 	tabTo(ui.RoleGroup, "#2 beta")
 	preview("beta.pdf")
-	tt.Move(center(ui.RoleGroup, "#1 alpha"))
+	tt.MoveTo(center(ui.RoleGroup, "#1 alpha"))
 	preview("alpha.pdf")
-	tt.Move(0, 460)
+	tt.MoveTo(ui.Point{X: 0, Y: 460})
 	preview("beta.pdf")
 
 	tabTo(ui.RoleButton, "Remove block")
 	preview("Remove block")
-	tt.Move(center(ui.RoleButton, "Send immediately"))
+	tt.MoveTo(center(ui.RoleButton, "Send immediately"))
 	preview("Send immediately")
 }
 
@@ -936,17 +955,20 @@ func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			state := composer.NewState()
 			state.EnqueueBlock("alpha", nil, []composer.QueuedAttachment{{ID: "a", Kind: "file", Name: "alpha.pdf"}})
-			unavailable := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Hidden(unavailable && mode == "hidden route").
-					Disabled(unavailable && mode == "disabled ancestor").Children(func() {
-					composer.Composer(c, state, composer.Options{
-						TopTray: func() { ui.Text(c, "Top tray") },
-						Orchestration: composer.OrchestrationOptions{
-							Enabled:        !(unavailable && (mode == "queue disabled" || mode == "filtered queue disabled")),
-							HideBatchCards: mode == "filtered queue disabled",
-						},
-					})
+			unavailable := ui.NewSignal(false)
+			tt := newTester(t, func() {
+				ui.Column().Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).
+					Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).Children(func() {
+					composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+						unavailable.Get()
+						return composer.Options{
+							TopTray: func() { ui.Text("Top tray") },
+							Orchestration: composer.OrchestrationOptions{
+								Enabled:        !(unavailable.Get() && (mode == "queue disabled" || mode == "filtered queue disabled")),
+								HideBatchCards: mode == "filtered queue disabled",
+							},
+						}
+					}})
 				})
 			}, 760, 480)
 			tt.SetLocale("en")
@@ -956,8 +978,8 @@ func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
 				if mode == "window hidden" {
 					tt.SetWindowHidden(value)
 				} else {
-					unavailable = value
-					tt.Frame()
+					unavailable.Set(value)
+					tt.SettleFrames(2)
 				}
 			}
 			hoverFirst := func() {
@@ -967,7 +989,7 @@ func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
 					t.Fatal("queue block must be visible")
 				}
 				r := first.Bounds
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				tt.Advance(200 * time.Millisecond)
 				if !tt.HasText("alpha.pdf") {
 					t.Fatal("queue preview must be visible before hiding")
@@ -987,7 +1009,7 @@ func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
 				t.Fatal("missing visible Remove")
 			}
 			r := remove.Bounds
-			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			setUnavailable(true)
 			setUnavailable(false)
 			reopened, open := tt.AccessByRole(ui.RoleTextField, "Message composer")
@@ -1006,21 +1028,24 @@ func TestQueueOverviewClosesWhenMutationBecomesUnavailable(t *testing.T) {
 			var state composer.State
 			state.EnqueueBlock("alpha", nil, nil)
 			state.EnqueueBlock("beta", nil, nil)
-			unavailable := false
+			unavailable := ui.NewSignal(false)
 			changes, rejects := 0, 0
-			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
-				parent := ui.Column(c).Fill().Justify(ui.End).
-					Disabled(unavailable && mode == "disabled ancestor")
+			tt := newComposerTester(t, 760, 480, false, func() {
+				parent := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).
+					Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" })
 				parent.Children(func() {
-					composer.Composer(c, &state, composer.Options{
-						Disabled: unavailable && mode == "disabled",
-						ReadOnly: unavailable && mode == "read-only",
-						Orchestration: composer.OrchestrationOptions{
-							Enabled:  true,
-							OnChange: func() { changes++ },
-							OnReject: func(string) { rejects++ },
-						},
-					})
+					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
+						unavailable.Get()
+						return composer.Options{
+							Disabled: unavailable.Get() && mode == "disabled",
+							ReadOnly: unavailable.Get() && mode == "read-only",
+							Orchestration: composer.OrchestrationOptions{
+								Enabled:  true,
+								OnChange: func() { changes++ },
+								OnReject: func(string) { rejects++ },
+							},
+						}
+					}})
 				})
 				if mode == "late disabled ancestor" {
 					parent.Disabled(unavailable)
@@ -1034,7 +1059,7 @@ func TestQueueOverviewClosesWhenMutationBecomesUnavailable(t *testing.T) {
 					t.Fatalf("missing queue selection row %q", label)
 				}
 				r := row.Bounds
-				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				row, ok = tt.AccessByRole(ui.RoleCheckBox, label)
 				if !ok || !row.Checked {
 					t.Fatalf("queue row %q did not select", label)
@@ -1051,9 +1076,9 @@ func TestQueueOverviewClosesWhenMutationBecomesUnavailable(t *testing.T) {
 
 			// Release a press on the old popup in the frame that availability changes.
 			x, y := r.X+r.W/2, r.Y+r.H/2
-			tt.Press(x, y)
-			unavailable = true
-			tt.Release(x, y)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			unavailable.Set(true)
+			tt.Release(ui.Point{X: x, Y: y})
 			tt.Frame()
 			if btn, ok := tt.AccessByRole(ui.RoleButton, trigger); !ok || !btn.Disabled || btn.Expanded {
 				t.Fatalf("unavailable overflow trigger = %+v (found %v)", btn, ok)
@@ -1064,8 +1089,8 @@ func TestQueueOverviewClosesWhenMutationBecomesUnavailable(t *testing.T) {
 			if len(state.OrchestrationBlocks()) != 2 || changes != 0 || rejects != 0 {
 				t.Fatalf("unavailable overflow action mutated the queue or called the host: blocks=%v change=%d reject=%d", state.OrchestrationBlocks(), changes, rejects)
 			}
-			unavailable = false
-			tt.Frame()
+			unavailable.Set(false)
+			tt.SettleFrames(2)
 			if tt.HasText("Clear all") {
 				t.Fatal("the unavailable overview reopened")
 			}
@@ -1095,9 +1120,9 @@ func TestQueueReorderRTL(t *testing.T) {
 				state.EnqueueBlock(name, nil, nil)
 			}
 			changes := 0
-			tt := newComposerTester(850, 480, false, func(c *ui.Context) {
-				ui.Column(c).FillWidth().Scale(.9, .9).Children(func() {
-					composer.Composer(c, &state, composer.Options{
+			tt := newComposerTester(t, 850, 480, false, func() {
+				ui.Column().Style(s.Width(s.Fill)).Style(s.Pose(s.Transform{ScaleX: .9, ScaleY: .9})).Children(func() {
+					composer.Composer(&state, composer.Options{
 						ReduceMotion: true,
 						Orchestration: composer.OrchestrationOptions{
 							Enabled: true, OnChange: func() { changes++ },
@@ -1121,9 +1146,9 @@ func TestQueueReorderRTL(t *testing.T) {
 			}
 			from := bounds[tc.source]
 			x, y := tc.target(bounds), from.Y+from.H/2
-			tt.Press(from.X+from.W/2, y)
-			tt.Move(x, y)
-			tt.Release(x, y)
+			tt.Press(ui.Point{X: from.X + from.W/2, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x, Y: y})
+			tt.Release(ui.Point{X: x, Y: y})
 			var got []string
 			for _, block := range state.OrchestrationBlocks() {
 				got = append(got, block.Messages[0].Text)
@@ -1136,7 +1161,7 @@ func TestQueueReorderRTL(t *testing.T) {
 }
 
 func TestQueueKeyboardReorderRTL(t *testing.T) {
-	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+	f, tt := setupOrchestration(t, 760, 480, func(f *orchFixture) {
 		f.state.EnqueueBlock("alpha", nil, nil)
 		f.state.EnqueueBlock("beta", nil, nil)
 	})
@@ -1163,21 +1188,24 @@ func TestQueueDragRetiresWhenComposerBecomesUnavailable(t *testing.T) {
 			var state composer.State
 			alpha := state.EnqueueBlock("alpha", nil, nil)
 			beta := state.EnqueueBlock("beta", nil, nil)
-			unavailable := false
+			unavailable := ui.NewSignal(false)
 			changes, rejects := 0, 0
-			tt := newComposerTester(760, 480, false, func(c *ui.Context) {
-				ui.Column(c).FillWidth().Disabled(unavailable && mode == "disabled ancestor").
-					Hidden(unavailable && mode == "hidden route").Children(func() {
-					composer.Composer(c, &state, composer.Options{
-						Disabled:     unavailable && mode == "disabled",
-						ReadOnly:     unavailable && mode == "read only",
-						ReduceMotion: true,
-						Orchestration: composer.OrchestrationOptions{
-							Enabled:  !(unavailable && mode == "rail disabled"),
-							OnChange: func() { changes++ },
-							OnReject: func(string) { rejects++ },
-						},
-					})
+			tt := newComposerTester(t, 760, 480, false, func() {
+				ui.Column().Style(s.Width(s.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
+					Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
+					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
+						unavailable.Get()
+						return composer.Options{
+							Disabled:     unavailable.Get() && mode == "disabled",
+							ReadOnly:     unavailable.Get() && mode == "read only",
+							ReduceMotion: true,
+							Orchestration: composer.OrchestrationOptions{
+								Enabled:  !(unavailable.Get() && mode == "rail disabled"),
+								OnChange: func() { changes++ },
+								OnReject: func(string) { rejects++ },
+							},
+						}
+					}})
 				})
 			})
 			first, ok := tt.AccessByRole(ui.RoleGroup, "#1 alpha")
@@ -1187,34 +1215,34 @@ func TestQueueDragRetiresWhenComposerBecomesUnavailable(t *testing.T) {
 			}
 			a, b := first.Bounds, second.Bounds
 			x, y := b.X+b.W/2, b.Y+b.H/2
-			tt.Press(a.X+a.W/2, y)
-			tt.Move(x, y)
+			tt.Press(ui.Point{X: a.X + a.W/2, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x, Y: y})
 			lifted, ok := tt.AccessByRole(ui.RoleGroup, "#1 alpha")
 			if !ok || lifted.Bounds.X <= a.X {
 				t.Fatal("queue drag did not lift the source toward its target")
 			}
-			unavailable = true
+			unavailable.Set(true)
 			if mode == "window hidden" {
 				tt.SetWindowHidden(true)
 			}
 			tt.Frame()
-			unavailable = false
+			unavailable.Set(false)
 			if mode == "window hidden" {
 				tt.SetWindowHidden(false)
 			}
 			tt.Frame()
 			// Move the still-held pointer inside the merge target after restoring the rail.
-			tt.Move(x+12, y)
-			tt.Release(x+12, y)
+			tt.MoveTo(ui.Point{X: x + 12, Y: y})
+			tt.Release(ui.Point{X: x + 12, Y: y})
 			if got := state.OrchestrationBlocks(); len(got) != 2 || got[0].ID != alpha.ID || changes != 0 || rejects != 0 {
 				t.Fatalf("retired drag: blocks=%v changes=%d rejects=%d", got, changes, rejects)
 			}
 
 			// A fresh press can still move the first block past the second.
 			x = b.X + b.W - 2
-			tt.Press(a.X+12, y)
-			tt.Move(x, y)
-			tt.Release(x, y)
+			tt.Press(ui.Point{X: a.X + 12, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x, Y: y})
+			tt.Release(ui.Point{X: x, Y: y})
 			if got := state.OrchestrationBlocks(); len(got) != 2 || got[0].ID != beta.ID || changes != 1 || rejects != 0 {
 				t.Fatalf("fresh drag: blocks=%v changes=%d rejects=%d", got, changes, rejects)
 			}
@@ -1227,8 +1255,8 @@ func TestInstanceReducedQueueTracksPointer(t *testing.T) {
 	var state composer.State
 	state.EnqueueBlock("alpha", nil, nil)
 	state.EnqueueBlock("beta", nil, nil)
-	tt := newComposerTester(760, 480, false, func(c *ui.Context) {
-		composer.Composer(c, &state, composer.Options{ReduceMotion: reduced, Orchestration: composer.OrchestrationOptions{Enabled: true}})
+	tt := newComposerTester(t, 760, 480, false, func() {
+		composer.Composer(&state, composer.Options{ReduceMotion: reduced, Orchestration: composer.OrchestrationOptions{Enabled: true}})
 	})
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
 	bounds := func() ui.Rect {
@@ -1243,9 +1271,9 @@ func TestInstanceReducedQueueTracksPointer(t *testing.T) {
 	for _, end := range []string{"escape", "cancel", "release", "toggle"} {
 		reduced = end != "toggle"
 		tt.Frame()
-		tt.Press(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
 		for _, dx := range []float32{12, 30, 18} {
-			tt.Move(x+dx, y)
+			tt.MoveTo(ui.Point{X: x + dx, Y: y})
 			if !reduced {
 				reduced = true
 				tt.Frame()
@@ -1257,11 +1285,11 @@ func TestInstanceReducedQueueTracksPointer(t *testing.T) {
 		switch end {
 		case "escape":
 			tt.Key(0, ui.KeyEscape)
-			tt.Release(x+18, y)
+			tt.Release(ui.Point{X: x + 18, Y: y})
 		case "cancel":
 			tt.CancelPress()
 		default:
-			tt.Release(x+18, y)
+			tt.Release(ui.Point{X: x + 18, Y: y})
 		}
 		if bounds().X != b.X {
 			t.Fatalf("%s retained translation", end)
@@ -1281,15 +1309,13 @@ func TestOrchestrationSummaryThreeDigitFitsWithoutEllipsis(t *testing.T) {
 			state := composer.NewState()
 			b1 := state.EnqueueBlock("first turn", nil, nil)
 			var measured float32
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(false))
-				measured, _ = c.MeasureText(0, ui.Span{
-					Text:     tc.want,
-					Size:     theme.TokensOf(c).Typography.Micro,
-					Weight:   500,
-					Features: "tnum",
-				})
-				composer.Composer(c, state, composer.Options{
+				measured = ui.ShapeRichText([]ui.Span{{Text: tc.want}}, s.Of(s.FontSize(theme.TokensOf().Peek().Typography.Micro),
+					s.FontWeight(500),
+					s.FontFeatures("tnum")), 0).Width
+				composer.Composer(state, composer.Options{
 					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:   true,

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,7 +30,7 @@ func TestCompletionMarkMovesWithRTLKeyboardSelection(t *testing.T) {
 			tt.Key(0, ui.KeyDown)
 		}
 		row, ok := tt.AccessByRole(ui.RoleButton, item.Label)
-		if !ok || !row.Checked {
+		if !ok || !row.Selected {
 			t.Fatalf("expected active completion %q, got %+v", item.Label, row)
 		}
 		image := tt.Image()

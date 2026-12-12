@@ -1,12 +1,12 @@
 package composer
 
 import (
-	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -25,226 +25,230 @@ const (
 // paired with an upward unified control panel combining provider filtering,
 // searchable model selection, the pluggable level slot (defaulting to the
 // 24-DIP reasoning effort slider + independent Fast switch), and single-click
-// permission selection. Key the picker before calling. Panics if state is nil.
-func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) ui.Element {
+// permission selection.
+// StateFunc takes precedence over state. A nil effective state panics.
+func ExecutionPicker(state *ExecutionState, o ExecutionOptions) ui.Element {
+	if state == nil && o.StateFunc == nil {
+		panic("composer: ExecutionPicker requires a non-nil *ExecutionState")
+	}
+	return mountExecution(state, o, true, 0)
+}
+
+func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() bool) ui.Element {
+	c := ui.Current()
 	if state == nil {
 		panic("composer: ExecutionPicker requires a non-nil *ExecutionState")
 	}
 	if len(o.Models) == 0 && len(o.Permissions) == 0 {
-		state.Close()
-		ui.Box(c).Hidden(true) // Consume the caller's key.
+		ui.Box().Hidden(true)
 		return ui.Element{}
 	}
-	tok := theme.TokensOf(c)
-	activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
-	activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.Effort)
-	activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
-	activeSpeed := resolveExecutionSpeed(c, activeModel, o)
-	boosted := activeSpeed.Speed != slider.ReasoningSpeedStandard
-	isUltra := hasEffort && activeEffort.Ultra
+	tokens := theme.TokensOf()
+	read := o.OptionsFunc
+	open := state.open
+	hot := ui.NewSignal(false)
+	var trigger ui.Element
+	label := func() string {
+		o := read()
+		activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
+		activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.currentEffort())
+		activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
+		activeSpeed := resolveExecutionSpeed(activeModel, o)
+		boosted := activeSpeed.Speed != slider.ReasoningSpeedStandard
 
-	speedLabel := ""
-	if boosted {
-		speedLabel = activeSpeed.Label
-		if speedLabel == "" {
-			speedLabel = executionSpeedLabel(c, activeSpeed.Speed, o.FastLabel)
+		speedLabel := ""
+		if boosted {
+			speedLabel = activeSpeed.Label
+			if speedLabel == "" {
+				speedLabel = executionSpeedLabel(activeSpeed.Speed, o.FastLabel)
+			}
 		}
+		return buildExecutionTooltip(activeModel, hasModel, activeEffort, hasEffort, speedLabel, activePerm, hasPerm)
 	}
-	tooltip := buildExecutionTooltip(activeModel, hasModel, activeEffort, hasEffort, speedLabel, activePerm, hasPerm)
-	accLabel := tooltip
+	accLabel := ui.Untrack(label)
 	if accLabel == "" {
-		accLabel = i18n.Text(c, "composerExecLabel", nil)
+		accLabel = i18n.Text("composerExecLabel", nil)
 	}
-
-	// Consume the caller's pending c.Key directly on the trigger so sibling
-	// ExecutionPickers with distinct caller keys never collide.
-	// The picker trigger groups the model and execution settings.
-	var chevronEl ui.Element
-	trigger := button.Button(c, accLabel, button.Options{
+	trigger = button.Button(accLabel, button.Options{
 		Style: button.Style{
 			Variant:      button.Neutral,
 			Size:         button.Small,
 			Pill:         true,
-			Disabled:     o.Disabled || c.WindowHidden(),
+			Disabled:     o.Disabled || c.WindowHidden().Peek(),
 			ReduceMotion: o.ReduceMotion,
 		},
 		Content: func() {
-			inner := ui.Row(c).AlignItems(ui.Center).Gap(5)
-			disabled := inner.IsDisabled()
-			inner.Children(func() {
-				// Brand icon.
-				if hasModel && activeModel.Icon != nil {
-					c.Key("brand")
-					iconColor := tok.Text.Secondary
-					if disabled {
-						iconColor = tok.Text.Muted
-					}
-					ui.Icon(c, activeModel.Icon).Size(14, 14).TextColor(iconColor).Shrink(0).AccessHidden(true)
-				} else if !hasModel && hasPerm && activePerm.Icon != nil {
-					c.Key("perm-only-icon")
-					ui.Icon(c, activePerm.Icon).Size(13, 13).TextColor(executionPermissionTone(tok, activePerm.Tone).Text).Shrink(0).AccessHidden(true)
-				}
-
-				// Model short label.
-				modelText := i18n.Text(c, "composerExecSelectModel", nil)
-				if hasModel {
-					modelText = activeModel.ShortLabel
-					if modelText == "" {
-						modelText = activeModel.Label
-					}
-				} else if hasPerm {
-					modelText = activePerm.ShortLabel
-					if modelText == "" {
-						modelText = activePerm.Label
-					}
-				}
-				c.Key("model-label")
-				labelColor := tok.Text.Primary
-				if disabled {
-					labelColor = tok.Text.Muted
-				}
-				ui.Text(c, modelText).FontSize(tok.Typography.Label).FontWeight(500).TextColor(labelColor).SingleLine().Ellipsis("…").MaxWidth(132).AccessHidden(true)
-
-				// Active effort tag (quiet, or soft violet on Ultra).
-				if hasEffort && !o.CompactTrigger {
-					effortText := activeEffort.ShortLabel
-					if effortText == "" {
-						effortText = activeEffort.Label
-					}
-					if effortText != "" {
-						c.Key("dot")
-						ui.Text(c, "·").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
-						c.Key("effort-label")
-						effortColor := tok.Text.Muted
-						effortWeight := 400
-						if isUltra && !disabled {
-							effortWeight = 500
-							effortColor = tok.Accent.Purple.Text
-						}
-						ui.Text(c, effortText).FontSize(tok.Typography.Caption).FontWeight(effortWeight).TextColor(effortColor).SingleLine().AccessHidden(true)
-					}
-				}
-
-				// Speed indicator: single lightning for Fast, double lightning for Ultrafast.
-				if boosted && !disabled {
-					c.Key("fast-bolt")
-					boltIcon := executionSpeedIcon(activeSpeed)
-					if boltIcon == nil {
-						boltIcon = icons.Zap()
-					}
-					boltColor := executionSpeedTone(tok, activeSpeed.Speed, isUltra).Text
-					boltSize := float32(12)
-					if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
-						boltSize = 13
-					}
-					ui.Icon(c, boltIcon).Size(boltSize, boltSize).TextColor(boltColor).Shrink(0).AccessHidden(true)
-				}
-
-				// Permission cue: subtle shield when elevated, or short text when requested.
-				if hasModel && hasPerm && (o.ShowPermissionInTrigger || activePerm.Tone == PermissionToneWarning || activePerm.Tone == PermissionToneDanger) {
-					c.Key("perm-cue")
-					permColor := executionPermissionTone(tok, activePerm.Tone).Text
-					permIcon := activePerm.Icon
-					if permIcon == nil {
-						permIcon = icons.Shield()
-					}
-					ui.Row(c).AlignItems(ui.Center).Gap(3).Shrink(0).Children(func() {
-						ui.Icon(c, permIcon).Size(12, 12).TextColor(permColor).Shrink(0).AccessHidden(true)
-						if o.ShowPermissionInTrigger && !o.CompactTrigger {
-							pt := activePerm.ShortLabel
-							if pt == "" {
-								pt = activePerm.Label
+			ui.Dynamic(func() {
+				o := read()
+				activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
+				activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.currentEffort())
+				activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
+				activeSpeed := resolveExecutionSpeed(activeModel, o)
+				boosted := activeSpeed.Speed != slider.ReasoningSpeedStandard
+				isUltra := hasEffort && activeEffort.Ultra
+				inner := ui.Row().Style(s.Align(s.Center), s.Gap(5))
+				disabled := o.Disabled
+				inner.Children(func() {
+					// Brand icon.
+					if hasModel && activeModel.Icon != nil {
+						iconColor := func() s.Color {
+							if disabled {
+								return tokens.Get().Text.Muted
 							}
-							ui.Text(c, pt).FontSize(tok.Typography.Caption).TextColor(permColor).SingleLine().AccessHidden(true)
+							return tokens.Get().Text.Secondary
 						}
-					})
-				}
+						ui.Icon(activeModel.Icon).Style(s.Width(14), s.Height(14), s.TextColor(iconColor), s.NoShrink(true)).AccessHidden(true)
+					} else if !hasModel && hasPerm && activePerm.Icon != nil {
+						ui.Icon(activePerm.Icon).Key("perm-only-icon").Style(s.Width(13), s.Height(13), s.TextColor(func() s.Color { return executionPermissionTone(*tokens.Get(), activePerm.Tone).Text }), s.NoShrink(true)).AccessHidden(true)
+					}
 
-				c.Key("chevron")
-				chev := icons.ChevronDown()
-				if state.Open {
-					chev = icons.ChevronUp()
-				}
-				chevronEl = ui.Icon(c, chev).Size(12, 12).MarginStart(1).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+					// Model short label.
+					modelText := i18n.Text("composerExecSelectModel", nil)
+					if hasModel {
+						modelText = activeModel.ShortLabel
+						if modelText == "" {
+							modelText = activeModel.Label
+						}
+					} else if hasPerm {
+						modelText = activePerm.ShortLabel
+						if modelText == "" {
+							modelText = activePerm.Label
+						}
+					}
+
+					ui.Text(modelText).Style(s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(132), s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						ink := tok.Text.Primary
+						if disabled {
+							ink = tok.Text.Muted
+						}
+						return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(ink))
+					})).AccessHidden(true)
+
+					// Active effort tag (quiet, or soft violet on Ultra).
+					if hasEffort && !o.CompactTrigger {
+						effortText := activeEffort.ShortLabel
+						if effortText == "" {
+							effortText = activeEffort.Label
+						}
+						if effortText != "" {
+							ui.Text("·").Key("dot").Style(s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) }), s.SingleLine(true)).AccessHidden(true)
+							ui.Text(effortText).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
+								if isUltra && !disabled {
+									return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Accent.Purple.Text))
+								}
+								return s.Of(captionMuted(tok), s.FontWeight(400))
+							})).AccessHidden(true)
+						}
+					}
+
+					// Speed indicator: single lightning for Fast, double lightning for Ultrafast.
+					if boosted && !disabled {
+						boltIcon := executionSpeedIcon(activeSpeed)
+						if boltIcon == nil {
+							boltIcon = icons.Zap()
+						}
+						boltColor := func() s.Color { return executionSpeedTone(*tokens.Get(), activeSpeed.Speed, isUltra).Text }
+						boltSize := float32(12)
+						if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
+							boltSize = 13
+						}
+						ui.Icon(boltIcon).Style(s.Width(boltSize), s.Height(boltSize), s.TextColor(boltColor), s.NoShrink(true)).AccessHidden(true)
+					}
+
+					// Permission cue: subtle shield when elevated, or short text when requested.
+					if hasModel && hasPerm && (o.ShowPermissionInTrigger || activePerm.Tone == PermissionToneWarning || activePerm.Tone == PermissionToneDanger) {
+						permColor := func() s.Color { return executionPermissionTone(*tokens.Get(), activePerm.Tone).Text }
+						permIcon := activePerm.Icon
+						if permIcon == nil {
+							permIcon = icons.Shield()
+						}
+						ui.Row().Style(s.Align(s.Center), s.Gap(3), s.NoShrink(true)).Children(func() {
+							ui.Icon(permIcon).Style(s.Width(12), s.Height(12), s.TextColor(permColor), s.NoShrink(true)).AccessHidden(true)
+							if o.ShowPermissionInTrigger && !o.CompactTrigger {
+								pt := activePerm.ShortLabel
+								if pt == "" {
+									pt = activePerm.Label
+								}
+								ui.Text(pt).Style(s.FontSize(func() float32 { return tokens.Get().Typography.Caption }), s.TextColor(permColor), s.SingleLine(true)).AccessHidden(true)
+							}
+						})
+					}
+
+					ui.Icon(func() *ui.SVG {
+						if open.Get() {
+							return icons.ChevronUp()
+						}
+						return icons.ChevronDown()
+					}).Style(s.Width(12), s.Height(12), s.MarginStart(1), s.TextColor(func() s.Color {
+						if open.Get() || hot.Get() || trigger.Focused() {
+							return tokens.Get().Text.Secondary
+						}
+						return tokens.Get().Text.Muted
+					}), s.NoShrink(true)).AccessHidden(true)
+				})
 			})
 		},
-	}).Height(execTriggerHeight).
-		Padding(0, 7, 0, 9).
-		Gap(5).
+	}).Style(s.Height(execTriggerHeight)).
+		Style(s.Padding(0, 7, 0, 9)).
+		Style(s.Gap(5)).
 		HasPopup(ui.PopupDialog)
-	state.keyGen = ownerGeneration(trigger, state)
-	mount.Bind(c, trigger, "execution-picker-mount", state, (*ExecutionState).Close)
-	o.Disabled = trigger.IsDisabled()
-	if o.Disabled {
-		state.Close()
-	}
-	guard := overlay.WatchAnchor(c, trigger, &state.Open, state.Close)
-	trigger.Expanded(state.Open)
-	if !state.Open && tooltip != "" {
-		trigger.Tooltip(tooltip)
-	}
-	trigger.Bind(&state.trigger)
+	trigger.Label(label)
+	trigger.Ref(&state.trigger).Expanded(open)
+	trigger.Tooltip(func() string {
+		if open.Get() {
+			return ""
+		}
+		return label()
+	})
 
-	bg := tok.Surface.Base
-	borderColor := tok.Border.Control
-	if state.Open && !o.Disabled {
-		bg = tok.Surface.Hover
-		borderColor = tok.Selection.Border
-		if isUltra {
-			borderColor = tok.Accent.Purple.Border
-		} else if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
-			borderColor = tok.Accent.Teal.Border
+	trigger.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		edge, bg := tok.Border.Control, tok.Surface.Base
+		if open.Get() && !o.Disabled {
+			edge, bg = tok.Selection.Border, tok.Surface.Hover
+			o := read()
+			model, _ := findExecutionModel(o.Models, o.ModelID)
+			effort, _ := findExecutionEffort(model.SupportedEfforts, o.currentEffort())
+			activeSpeed := resolveExecutionSpeed(model, o)
+			if effort.Ultra {
+				edge = tok.Accent.Purple.Border
+			} else if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
+				edge = tok.Accent.Teal.Border
+			}
 		}
-	} else if !o.Disabled {
-		trigger.Cursor(ui.CursorPointer)
-		if trigger.Pressed() {
-			bg = tok.Surface.Pressed
-		} else if trigger.Hovered() || trigger.Focused() {
-			bg = tok.Surface.Hover
-			borderColor = tok.Border.Base
-		}
-	} else {
-		trigger.Opacity(0.5)
-	}
-	trigger.Background(bg).Border(1, borderColor)
-	oledControl(tok, trigger, true, state.Open)
-	if chevronEl.Valid() {
-		chevColor := tok.Text.Muted
-		if state.Open || (!o.Disabled && (trigger.Hovered() || trigger.Focused())) {
-			chevColor = tok.Text.Secondary
-		}
-		chevronEl.TextColor(chevColor)
-	}
-
-	toggleOpen := func() {
-		if trigger.IsDisabled() || !trigger.InView() || c.WindowHidden() {
+		return s.Of(s.Background(tok.RestingSurface(bg)), s.BorderWidth(1), s.BorderColor(edge), s.Hover(s.Background(tok.RestingSurface(tok.Surface.Hover))), s.Pressed(s.Background(tok.RestingSurface(tok.Surface.Pressed))), s.Disabled(s.Opacity(.5)))
+	}))
+	trigger.OnHover(hot.Set)
+	toggle := func() {
+		if !enabled() {
 			return
 		}
-		state.Open = !state.Open
-		if state.Open {
-			state.Query = ""
-			state.lastQuery = ""
-			state.highlightID = o.ModelID
+		if open.Peek() {
+			state.Close()
+			return
 		}
-		c.Invalidate()
+		state.Query = ""
+		state.lastQuery = ""
+		state.highlightID = read().ModelID
+		state.Open = true
+		open.Set(true)
 	}
-	if !o.Disabled {
-		trigger.OnClick(toggleOpen)
-		if !state.Open && (trigger.Shortcut(0, ui.KeyUp) || trigger.Shortcut(0, ui.KeyDown)) {
-			toggleOpen()
+	trigger.OnClick(toggle)
+	show := func() {
+		if !open.Peek() {
+			toggle()
 		}
 	}
-
-	wasOpen := state.wasOpen || state.Open
-	renderExecutionPopover(c, trigger, state, o, guard)
-	if wasOpen && !state.Open {
-		state.Close()
-	}
-	state.wasOpen = state.Open
+	trigger.OnShortcut(0, ui.KeyUp, show).OnShortcut(0, ui.KeyDown, show)
+	available := overlay.WatchAnchor(trigger, open, state.Close)
+	renderExecutionPopover(trigger, state, o, func() bool { return enabled() && open.Peek() && available() })
 	return trigger
 }
 
-func renderExecutionPopover(c *ui.Context, trigger ui.Element, state *ExecutionState, o ExecutionOptions, guard func() bool) {
+func renderExecutionPopover(trigger ui.Element, state *ExecutionState, o ExecutionOptions, guard func() bool) {
+	c := ui.Current()
 	placement := o.Placement
 	if placement == 0 {
 		placement = surface.PlacementAboveEnd
@@ -256,30 +260,25 @@ func renderExecutionPopover(c *ui.Context, trigger ui.Element, state *ExecutionS
 		defaultW = execPopoverWithProviderWidth
 		narrowBreak = execPopoverProviderBreak
 	}
-	winW, _ := c.Size()
-	narrow := winW > 0 && winW < narrowBreak
-	popW := defaultW
-	if narrow {
-		popW = min(360, max(288, winW-24))
-	}
+	narrow := ui.NewMemo(func() bool {
+		w := c.Size().Get().Width
+		return w > 0 && w < narrowBreak
+	})
 
-	c.Key(state.key("popover-" + strconv.FormatUint(trigger.ID(), 10)))
-	surface.PopoverWith(c, trigger, &state.Open, surface.PopoverOptions{
+	surface.PopoverWith(trigger, state.open, surface.PopoverOptions{
 		Placement: placement,
-		Width:     popW,
+		WidthFunc: func() float32 {
+			if narrow.Get() {
+				return min(360, max(288, c.Size().Get().Width-24))
+			}
+			return defaultW
+		},
 		MaxHeight: 480,
 		NoPadding: true,
 	}, func() {
-		// Copy the callbacks for this build so both built-in controls and
-		// custom level renderers check the picker owner before dispatch.
-		o.OnProviderChange = guardExecutionAction(guard, o.OnProviderChange)
-		o.OnModelChange = guardExecutionAction(guard, o.OnModelChange)
-		o.OnToggleFavorite = guardExecutionAction(guard, o.OnToggleFavorite)
-		o.OnEffortChange = guardExecutionAction(guard, o.OnEffortChange)
-		o.OnSpeedChange = guardExecutionAction(guard, o.OnSpeedChange)
-		o.OnFastChange = guardExecutionAction(guard, o.OnFastChange)
-		o.OnPermissionChange = guardExecutionAction(guard, o.OnPermissionChange)
-		renderExecutionPanelContent(c, state, o, narrow, true)
+		panel := o
+		panel.OptionsFunc = func() ExecutionOptions { return guardExecution(o.OptionsFunc(), guard) }
+		renderExecutionPanelContent(state, panel, narrow.Get, true)
 	})
 }
 

@@ -4,7 +4,9 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -22,7 +24,7 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 		state.EnqueueBlock("queued item for width check", nil, nil)
 	}
 
-	var maxWidth float32 = 680
+	maxWidth := ui.NewSignal(float32(680))
 	placement := composer.OrchestrationInsideCardTop
 	var cardBounds ui.Rect
 	items := []composer.CompletionItem{
@@ -30,34 +32,36 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 		{ID: "b", Trigger: composer.TriggerMention, Category: "file", Label: "ui/composer/completion.go", ShortToken: "ui/composer/completion.go"},
 	}
 
-	view := func(c *ui.Context) {
+	view := func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(16).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-			c.Key("multi-width-composer")
-			root := composer.Composer(c, state, composer.Options{
-				MaxWidth: maxWidth,
-				Status:   composer.StatusStreaming,
-				Attachments: composer.AttachmentOptions{
-					Enabled: true,
-					Files:   files,
-				},
-				Orchestration: composer.OrchestrationOptions{
-					Enabled:   true,
-					Placement: placement,
-				},
-				Completion: composer.CompletionOptions{
-					Items: items,
-				},
-			})
-			cardBounds = root.Bounds()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Align(s.Center), s.Justify(s.End)).Children(func() {
+			root := composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+				return composer.Options{
+					MaxWidth: maxWidth.Get(),
+					Status:   composer.StatusStreaming,
+					Attachments: composer.AttachmentOptions{
+						Enabled: true,
+						Files:   files,
+					},
+					Orchestration: composer.OrchestrationOptions{
+						Enabled:   true,
+						Placement: placement,
+					},
+					Completion: composer.CompletionOptions{
+						Items: items,
+					},
+				}
+			}})
+			ui.Watch(root.Size().Get, func(_, _ ui.Size) { cardBounds = root.Bounds() })
 		})
 	}
 
 	// 1. Narrow container: controls and editor must fit without clipping.
-	narrow := ui.NewTester(view, 360, 520)
+	narrow := newTester(t, view, 360, 520)
 	narrow.SetLocale("en")
 	narrow.Frame()
-	if ed, ok := narrow.Access("Message composer"); !ok || ed.Bounds.W <= 0 || ed.Bounds.X+ed.Bounds.W > 360 {
+	if ed, ok := narrow.AccessNamed("Message composer"); !ok || ed.Bounds.W <= 0 || ed.Bounds.X+ed.Bounds.W > 360 {
 		t.Fatalf("narrow editor clipped: ok=%v bounds=%+v", ok, ed.Bounds)
 	}
 	if send, ok := narrow.AccessByRole(ui.RoleButton, "Queue message"); !ok || send.Bounds.X+send.Bounds.W > 360 {
@@ -68,7 +72,7 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 	}
 
 	// 2. Wide window switching Regular (680) -> Expanded (960) -> Ultrawide (0) -> Regular (680).
-	tt := ui.NewTester(view, 1600, 720)
+	tt := newTester(t, view, 1600, 720)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -81,7 +85,7 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 	if math.Abs(float64(regularCard.W-680)) > 2 {
 		t.Fatalf("regular composer width = %.1f, want ~680", regularCard.W)
 	}
-	popup, ok := tt.Access("Completion suggestions")
+	popup, ok := tt.AccessNamed("Completion suggestions")
 	if !ok {
 		t.Fatal("completion popup did not open in regular width")
 	}
@@ -90,7 +94,7 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 	}
 
 	// Switch to Expanded (960 DIP): draft, focus, files, and queue remain intact; popup stays flush.
-	maxWidth = 960
+	maxWidth.Set(960)
 	tt.Frame()
 	tt.Frame()
 	expandedCard := cardBounds
@@ -101,7 +105,7 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 		t.Fatalf("state lost across regular->expanded switch: text=%q focused=%v files=%d turns=%d",
 			state.Text, tt.Focused("Message composer"), files.Len(), state.OrchestrationTurnCount())
 	}
-	popup, ok = tt.Access("Completion suggestions")
+	popup, ok = tt.AccessNamed("Completion suggestions")
 	if !ok {
 		t.Fatal("completion popup closed across regular->expanded switch")
 	}
@@ -110,14 +114,14 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 	}
 
 	// Ultrawide unconstrained host (MaxWidth=0 at 1600 DIP): completion popup caps at 960 DIP.
-	maxWidth = 0
+	maxWidth.Set(0)
 	tt.Frame()
 	tt.Frame()
 	ultrawideCard := cardBounds
 	if ultrawideCard.W < 1400 {
 		t.Fatalf("ultrawide card width = %.1f, want >1400", ultrawideCard.W)
 	}
-	popup, ok = tt.Access("Completion suggestions")
+	popup, ok = tt.AccessNamed("Completion suggestions")
 	if !ok {
 		t.Fatal("completion popup missing in ultrawide container")
 	}
@@ -129,7 +133,7 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 	}
 
 	// Switch back to Regular (680 DIP): shrinks cleanly while keeping all draft state.
-	maxWidth = 680
+	maxWidth.Set(680)
 	tt.Frame()
 	tt.Frame()
 	backCard := cardBounds

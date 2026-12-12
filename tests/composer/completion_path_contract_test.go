@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -33,8 +34,8 @@ func newComposerPathField(t *testing.T) *completionInputTest {
 		pathCompletionItem("hidden-child", ".index", ".git/.index", "file"),
 		{ID: "session", Label: "session", Category: "folder", Trigger: composer.TriggerEntity},
 	}
-	f.Frame()
-	click(t, f.Tester, "Message composer")
+	f.publish()
+	click(t, f.Harness, "Message composer")
 	return f
 }
 
@@ -83,10 +84,10 @@ func TestComposerDriveRootWithHighlightedFolder(t *testing.T) {
 			f.opts.Completion.Items = []composer.CompletionItem{
 				pathCompletionItem("folder", "Workspaces", "D:\\Workspaces\\", "folder"),
 			}
-			f.Frame()
+			f.publish()
 			f.Type(tt.prefix)
 			f.Key(0, ui.KeyDown)
-			if row, ok := f.Access("Workspaces"); !ok || !row.Checked {
+			if row, ok := f.AccessNamed("Workspaces"); !ok || !row.Selected {
 				t.Fatalf("folder is not highlighted: %+v", row)
 			}
 			f.Type(tt.separator)
@@ -108,15 +109,15 @@ func TestComposerCurrentDirectoryMatches(t *testing.T) {
 				pathCompletionItem("absolute", "outside.go", "/outside.go", "file"),
 				pathCompletionItem("parent", "parent.go", ".."+sep+"parent.go", "file"),
 			}
-			f.Frame()
+			f.publish()
 			f.Type("@." + sep)
 			for _, label := range []string{"src", "main.go"} {
-				if _, ok := f.Access(label); !ok {
+				if _, ok := f.AccessNamed(label); !ok {
 					t.Errorf("current directory omits %q", label)
 				}
 			}
 			for _, label := range []string{"nested.go", "outside.go", "parent.go"} {
-				if _, ok := f.Access(label); ok {
+				if _, ok := f.AccessNamed(label); ok {
 					t.Errorf("current directory includes %q", label)
 				}
 			}
@@ -138,10 +139,8 @@ func TestComposerPathInputBatchAndPaste(t *testing.T) {
 			f := newComposerPathField(t)
 			hostPastes := 0
 			f.opts.Attachments.Enabled = true
-			f.opts.OnEditor = func(ed ui.Element) {
-				ed.OnPaste(func(string) bool { hostPastes++; return false })
-			}
-			f.Frame()
+			f.editor.OnPaste(func(string) bool { hostPastes++; return false })
+			f.publish()
 			f.Type("@sr")
 			f.SetClipboard(">")
 			if paste == "shortcut" {
@@ -197,8 +196,8 @@ func TestComposerPathStepUpAndCaret(t *testing.T) {
 		f := newComposerPathField(t)
 		f.Type("@src/command/")
 		f.Key(0, ui.KeyBackspace)
-		row, ok := f.Access("src/command/")
-		if f.state.Text != "@src/" || !ok || !row.Checked {
+		row, ok := f.AccessNamed("src/command/")
+		if f.state.Text != "@src/" || !ok || !row.Selected {
 			t.Fatalf("parent=%q, exited folder=%+v", f.state.Text, row)
 		}
 		f.Key(0, ui.KeyBackspace)
@@ -244,31 +243,31 @@ func TestComposerPathStepUpAndCaret(t *testing.T) {
 func TestComposerPathHiddenLeaves(t *testing.T) {
 	f := newComposerPathField(t)
 	f.Type("@")
-	if _, ok := f.Access(".git/"); ok {
+	if _, ok := f.AccessNamed(".git/"); ok {
 		t.Fatal("default matches contain a hidden folder")
 	}
 	f.Type(".")
-	if _, ok := f.Access(".git/"); !ok {
+	if _, ok := f.AccessNamed(".git/"); !ok {
 		t.Fatal("leading dot did not reveal folder")
 	}
 	f.Type("git/")
-	if _, ok := f.Access("config"); !ok {
+	if _, ok := f.AccessNamed("config"); !ok {
 		t.Fatal("hidden ancestor suppressed a visible child")
 	}
-	if _, ok := f.Access(".index"); ok {
+	if _, ok := f.AccessNamed(".index"); ok {
 		t.Fatal("hidden child shown without an explicit preference")
 	}
 	f.opts.Completion.ShowHidden = true
-	f.Frame()
-	if _, ok := f.Access(".index"); !ok {
+	f.publish()
+	if _, ok := f.AccessNamed(".index"); !ok {
 		t.Fatal("ShowHidden did not reveal hidden child")
 	}
 	f.opts.Completion.ShowHidden = false
 	f.opts.Completion.Query = func(composer.TriggerKind, string) []composer.CompletionItem {
 		return []composer.CompletionItem{pathCompletionItem("private", ".private", ".git/.private", "file")}
 	}
-	f.Frame()
-	if _, ok := f.Access(".private"); !ok {
+	f.publish()
+	if _, ok := f.AccessNamed(".private"); !ok {
 		t.Fatal("explicit provider result lost to static dotfile filtering")
 	}
 }
@@ -310,7 +309,7 @@ func TestComposerPathIconTint(t *testing.T) {
 	f.Type("@sr")
 	snapshot := func(tint theme.Tint) []byte {
 		f.opts.TagTint = tint
-		f.Frame()
+		f.publish()
 		return bytes.Clone(f.Image().Pix)
 	}
 	mono, def, vivid := snapshot(theme.TintPercent(0)), snapshot(theme.Tint{}), snapshot(theme.TintPercent(100))
@@ -318,8 +317,8 @@ func TestComposerPathIconTint(t *testing.T) {
 		t.Fatal("path icons did not distinguish monochrome, default and full tint")
 	}
 	shape := func(wantActive bool) []byte {
-		row, ok := f.Access("src/")
-		if !ok || row.Checked != wantActive {
+		row, ok := f.AccessNamed("src/")
+		if !ok || row.Selected != wantActive {
 			t.Fatalf("active=%t, src row=%+v", wantActive, row)
 		}
 		img := f.Image()
@@ -374,15 +373,15 @@ func TestDirectoryOrderKeepsEqualFoldedLabelsAndQueryOrder(t *testing.T) {
 			}
 			var selected string
 			f.opts.Completion.OnSelect = func(ref composer.Reference) { selected = ref.FullToken }
-			f.Frame()
-			click(t, f.Tester, "Message composer")
+			f.publish()
+			click(t, f.Harness, "Message composer")
 			f.Type("@src/")
 			for i, idx := range tc.want {
 				if i > 0 {
 					f.Key(0, ui.KeyDown)
 				}
 				row, ok := f.AccessByRole(ui.RoleButton, items[idx].Label)
-				if !ok || !row.Checked {
+				if !ok || !row.Selected {
 					t.Fatalf("row %d: want selected %q, got %+v", i, items[idx].Label, row)
 				}
 			}
@@ -407,8 +406,8 @@ func TestDirectoryFoldMatchesASCIIAndUnicodeEquivalently(t *testing.T) {
 	t.Run("unicode_dir_prefix_and_mixed_sort", func(t *testing.T) {
 		f := newCompletionInputTest(t)
 		f.opts.Completion.Items = items
-		f.Frame()
-		click(t, f.Tester, "Message composer")
+		f.publish()
+		click(t, f.Harness, "Message composer")
 		f.Type("@ÜBUNG/")
 		// Expected order: alpha-0001.go, Alpha-0002.go, äpfel.go, Äpfel.txt
 		want := []string{"alpha-0001.go", "Alpha-0002.go", "äpfel.go", "Äpfel.txt"}
@@ -417,7 +416,7 @@ func TestDirectoryFoldMatchesASCIIAndUnicodeEquivalently(t *testing.T) {
 				f.Key(0, ui.KeyDown)
 			}
 			row, ok := f.AccessByRole(ui.RoleButton, label)
-			if !ok || !row.Checked {
+			if !ok || !row.Selected {
 				t.Fatalf("row %d: want selected %q, got %+v", i, label, row)
 			}
 		}
@@ -425,8 +424,8 @@ func TestDirectoryFoldMatchesASCIIAndUnicodeEquivalently(t *testing.T) {
 	t.Run("windows_dir_prefix_fold", func(t *testing.T) {
 		f := newCompletionInputTest(t)
 		f.opts.Completion.Items = items
-		f.Frame()
-		click(t, f.Tester, "Message composer")
+		f.publish()
+		click(t, f.Harness, "Message composer")
 		f.Type(`@C:\WORK\SUB\`)
 		want := []string{"winleaf-a.go", "WinLeaf.go"}
 		for i, label := range want {
@@ -434,7 +433,7 @@ func TestDirectoryFoldMatchesASCIIAndUnicodeEquivalently(t *testing.T) {
 				f.Key(0, ui.KeyDown)
 			}
 			row, ok := f.AccessByRole(ui.RoleButton, label)
-			if !ok || !row.Checked {
+			if !ok || !row.Selected {
 				t.Fatalf("row %d: want selected %q, got %+v", i, label, row)
 			}
 		}

@@ -2,10 +2,11 @@ package composer
 
 import (
 	"sort"
-	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -35,27 +36,38 @@ const (
 	completionPopupMaxWidth = 960
 )
 
-func renderCompletionPopup(
-	c *ui.Context,
-	card ui.Element,
-	state *State,
-	o Options,
-	session completionSession,
-	tok theme.Tokens,
-	palette composerPalette,
-) {
-	if !session.open || o.Completion.Query == nil {
-		state.comp.queryCatalog.keys(nil, state.comp.lastVariants, state.comp.activeVariants)
+func (b *composerBinding) completion(card ui.Element) {
+	state := b.state
+	type popup struct {
+		open, explicit bool
+		kind           composercore.TriggerKind
+		width, height  float32
 	}
-	if !session.open {
-		return
-	}
+	ui.DynamicOn(func() popup {
+		f := b.frame.Get()
+		if !f.session.open {
+			return popup{}
+		}
+		size := card.Size().Get()
+		return popup{true, f.session.trigger.Explicit, f.session.trigger.Kind, size.Width, size.Height}
+	}, func(k popup) {
+		if !k.open {
+			state.comp.queryCatalog.keys(nil, state.comp.lastVariants, state.comp.activeVariants)
+			return
+		}
+		b.renderPopup(card)
+	})
+}
 
-	session.popupAvailable = overlay.WatchAnchor(c, card, &state.comp.completionOpen, nil)
-	if session.popupAvailable == nil {
-		return
-	}
-
+func (b *composerBinding) renderPopup(card ui.Element) {
+	state := b.state
+	f := b.frame.Peek()
+	o, session := f.o, f.session
+	tokens := ui.NewMemo(func() *theme.Tokens { return b.frame.Get().tok })
+	c := ui.Current()
+	open := ui.NewSignal(true)
+	guard := overlay.WatchAnchor(card, open, nil)
+	available := func() bool { return b.enabled() && state.comp.completionOpen && guard() }
 	maxVisible := o.Completion.MaxVisible
 	if maxVisible <= 0 {
 		maxVisible = defaultCompletionMaxVisible
@@ -68,7 +80,7 @@ func renderCompletionPopup(
 
 	popupWidth := card.Bounds().W
 	if popupWidth <= 0 {
-		w, _ := c.Size()
+		w := c.Size().Peek().Width
 		if o.MaxWidth > 0 && o.MaxWidth < w {
 			popupWidth = o.MaxWidth
 		} else {
@@ -80,7 +92,7 @@ func renderCompletionPopup(
 	}
 
 	placement := surface.PlacementAboveStart
-	_, vh := c.Size()
+	vh := c.Size().Peek().Height
 	anchorRect := card.Bounds()
 	clampedRoom := false
 	if anchorRect.W > 0 || anchorRect.H > 0 {
@@ -116,150 +128,157 @@ func renderCompletionPopup(
 		popoverMaxH = 1
 	}
 
-	c.Key(state.key("completion"))
-	panel := surface.PopoverWith(c, card, &state.comp.completionOpen, surface.PopoverOptions{
+	surface.PopoverWith(card, open, surface.PopoverOptions{
+		Role: ui.RolePopup, LabelFunc: func() string { return i18n.Text("composerCompletionPopupLabel", nil) },
+		Configure: func(panel ui.Element) {
+			if clampedRoom && maxH <= 0 {
+				panel.Style(s.MaxHeight(0))
+			}
+			if !session.trigger.Explicit {
+				panel.KeepFocus()
+			}
+		},
+		OnDismiss: func() {
+			if b.current() {
+				state.comp.completionOpen = false
+				state.Refresh()
+			}
+		},
 		Placement:        placement,
 		MatchAnchorWidth: true,
 		MaxWidth:         completionPopupMaxWidth,
 		NoPadding:        true,
 		MaxHeight:        popoverMaxH,
 	}, func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
-			renderCompletionHeader(c, state, o, session, tok)
-			renderCompletionList(c, state, o, session, palette, popupWidth, listMaxH, tok)
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Children(func() {
+			ui.Row().Key("completion-header").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Padding(6, 10), s.BorderColor(func() s.Color { return tokens.Get().Border.Subtle }), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+				ui.Dynamic(func() {
+					cur := b.frame.Get()
+					sess := cur.session
+					sess.popupAvailable = available
+					if sess.open {
+						renderCompletionHeader(state, cur.o, sess, *cur.tok)
+					}
+				})
+				if session.trigger.Explicit {
+					b.chooser(available, tokens)
+				}
+			})
+			ui.Dynamic(func() {
+				cur := b.frame.Get()
+				sess := cur.session
+				sess.popupAvailable = available
+				if sess.open {
+					renderCompletionList(state, cur.o, sess, cur.palette, popupWidth, listMaxH, tokens)
+				}
+			})
 		})
 	})
-	if panel != (ui.Element{}) {
-		if clampedRoom && maxH <= 0 {
-			panel.MaxHeight(0)
+}
+
+func renderCompletionHeader(state *State, o Options, session completionSession, tok theme.Tokens) {
+	if len(session.categories) > 0 {
+		renderCategoryTab(state, session, 0, "", i18n.Text("composerCompletionAll", nil), nil, o.ReduceMotion)
+		for ci, cat := range session.categories {
+			label := cat.Label
+			if label == "" && session.trigger.Kind == composercore.TriggerMention {
+				label = categoryGroupLabel(strings.ToLower(cat.ID), nil)
+			}
+			renderCategoryTab(state, session, ci+1, cat.ID, label, cat.Icon, o.ReduceMotion)
 		}
-		panel.Role(ui.RolePopup).Label(i18n.Text(c, "composerCompletionPopupLabel", nil))
-		if !session.trigger.Explicit {
-			panel.KeepFocus()
+	} else {
+		ui.Text(triggerSectionTitle(session.trigger.Kind)).
+			Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+	}
+
+	ui.Spacer().Style(s.MinWidth(4))
+
+	if session.trigger.Explicit {
+		return
+	} else if session.trigger.RawQuery != "" {
+		queryText := string(session.trigger.Rune) + session.trigger.RawQuery
+		ui.Row().Style(s.Shrink(1), s.MinWidth(0), s.Padding(2, 6), s.Radius(tok.Radius.Small), s.Background(neutralFace(tok, tok.Surface.Hover)), s.BorderWidth(1), s.BorderColor(tok.Border.Subtle)).
+			Children(func() {
+				ui.Text(queryText).
+					Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontWeight(500), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
+			})
+	} else if len(session.matches) > 0 {
+		item := session.matches[state.comp.activeIndex].item
+		hint := ""
+		if isFolderMention(session.trigger.Kind, item) {
+			if !o.Completion.DisableFolderDrillDown {
+				hint = "composerCompletionFolderDrillHint"
+			}
+		} else if len(item.Variants) > 1 {
+			hint = "composerCompletionVariantHint"
+		}
+		if hint != "" {
+			ui.Text(i18n.Text(hint, nil)).
+				Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
 		}
 	}
 }
 
-func renderCompletionHeader(
-	c *ui.Context,
-	state *State,
-	o Options,
-	session completionSession,
-	tok theme.Tokens,
-) {
-	c.Key("completion-header")
-	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
-		Padding(6, 10, 6, 10).
-		BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).
-		Children(func() {
-			if len(session.categories) > 0 {
-				renderCategoryTab(c, state, session, 0, "", i18n.Text(c, "composerCompletionAll", nil), nil, o.ReduceMotion)
-				for ci, cat := range session.categories {
-					label := cat.Label
-					if label == "" && session.trigger.Kind == composercore.TriggerMention {
-						label = categoryGroupLabel(c, strings.ToLower(cat.ID), nil)
-					}
-					renderCategoryTab(c, state, session, ci+1, cat.ID, label, cat.Icon, o.ReduceMotion)
-				}
-			} else {
-				ui.Text(c, triggerSectionTitle(c, session.trigger.Kind)).
-					FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
-			}
-
-			ui.Spacer(c).MinWidth(4)
-
-			if session.trigger.Explicit {
-				renderChooserFilterInput(c, state, o, session, tok)
-			} else if session.trigger.RawQuery != "" {
-				queryText := string(session.trigger.Rune) + session.trigger.RawQuery
-				ui.Row(c).Shrink(1).MinWidth(0).Padding(2, 6).Radius(tok.Radius.Small).
-					Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Subtle).
-					Children(func() {
-						ui.Text(c, queryText).
-							Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(500).
-							TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
-					})
-			} else if len(session.matches) > 0 {
-				item := session.matches[state.comp.activeIndex].item
-				hint := ""
-				if isFolderMention(session.trigger.Kind, item) {
-					if !o.Completion.DisableFolderDrillDown {
-						hint = "composerCompletionFolderDrillHint"
-					}
-				} else if len(item.Variants) > 1 {
-					hint = "composerCompletionVariantHint"
-				}
-				if hint != "" {
-					ui.Text(c, i18n.Text(c, hint, nil)).
-						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
-				}
-			}
-		})
-}
-
-func renderChooserFilterInput(
-	c *ui.Context,
-	state *State,
-	o Options,
-	session completionSession,
-	tok theme.Tokens,
-) {
-	placeholder := i18n.Text(c, "composerCompletionFilterPlaceholder", nil)
-	c.Key("chooser-filter-wrap")
-	box := ui.Row(c).Width(136).MinWidth(76).Shrink(1).MinHeight(24).Padding(0, 6).Gap(4).
-		AlignItems(ui.Center)
-	tok.ApplyControl(box)
-	overlay.ApplySearchRowFocus(tok, box, tok.Radius.Control)
+func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme.Tokens]) {
+	state := b.state
+	value := ui.NewSignal(state.comp.chooserQuery)
+	ui.Watch(value.Get, func(v, _ string) {
+		if v != state.comp.chooserQuery && available() {
+			state.comp.chooserQuery = v
+			state.Refresh()
+		}
+	})
+	ui.Watch(b.frame.Get, func(_, _ *composerFrame) { value.Set(state.comp.chooserQuery) })
+	c := ui.Current()
+	placeholder := func() string {
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerCompletionFilterPlaceholder", nil)
+	}
+	box := ui.Row().Key("chooser-filter-wrap").Style(s.Width(136), s.MinWidth(76), s.Shrink(1), s.MinHeight(24), s.Padding(0, 6), s.Gap(4), s.Align(s.Center))
+	box.Style(s.Dynamic(func() s.Attr { return tokens.Get().ControlStyle() }))
+	overlay.ApplySearchRowFocus(box, 0)
 	box.Children(func() {
-		ui.Icon(c, icons.Search()).Size(11.5, 11.5).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-		c.Key("chooser-filter-input")
-		inp := input.SearchInput(c, &state.comp.chooserQuery, input.SearchOptions{
-			Placeholder:        placeholder,
+		ui.Icon(icons.Search()).Style(s.Width(11.5), s.Height(11.5), s.TextColor(func() s.Color { return tokens.Get().Text.Muted }), s.NoShrink(true)).AccessHidden(true)
+
+		inp := input.SearchInput(value, input.SearchOptions{
+			PlaceholderFunc:    placeholder,
 			HideIcon:           true,
 			DisableEscapeClear: true,
 			Size:               button.Compact,
 			Appearance:         input.Borderless,
-			ReduceMotion:       o.ReduceMotion,
-		}).Bind(&state.comp.chooserFilterInput).SelectionColor(tok.Selection.TextSurface)
-		if !state.comp.chooserAutoFocused {
-			inp.AutoFocus()
-			state.comp.chooserAutoFocused = true
-		}
-		bindChooserKeys(c, inp, state, o, session)
-	})
-}
+			ReduceMotion:       b.frame.Peek().reduced,
+		})
+		inp.Ref(&state.comp.chooserFilterInput).Style(s.SelectionColor(func() s.Color { return tokens.Get().Selection.TextSurface }))
 
-func bindChooserKeys(c *ui.Context, input ui.Element, state *State, o Options, session completionSession) {
-	available := session.popupAvailable
-	// A scoped Escape takes precedence over a shortcut on the enclosing window.
-	// Record the mark at the press, before later text or composition in the batch.
-	dismiss := ui.Local(input, "dismiss-on-escape", func() bool { return false })
-	dismissOnDelivery := *dismiss
-	*dismiss = false
-	preedit := overlay.TrackPreeditOn(input, input, func(ev ui.InputEvent, marked bool) {
-		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape && ev.Mods == 0 && !marked {
-			*dismiss = true
-		}
-	})
-	// Claim Escape before the search field dispatches its deferred clear action.
-	if input.Shortcut(0, ui.KeyEscape) && dismissOnDelivery && available() {
-		state.resetCompletionPopup()
-		state.ed.editorHandle.Focus(c)
-	}
-	onUnmarkedTextKey(input, preedit, func(k ui.TextKey) bool {
-		if *dismiss {
-			return false
-		}
-		handled := session.navigateChooser(k, state, o)
-		if handled && state.comp.chooserKind == "" {
-			state.ed.editorHandle.Focus(c)
-		}
-		return handled
+		inp.AutoFocus()
+		state.comp.chooserAutoFocused = true
+		hub := overlay.NewInputHub()
+		box.ObserveInput(hub.Dispatch)
+		preedit := overlay.TrackPreedit(inp, hub)
+		inp.OnTextKey(func(k ui.TextKey) bool {
+			if preedit.Composing(k) {
+				return k.Key == ui.KeyTab || k.Key == ui.KeyEnter || k.Key == ui.KeyEscape
+			}
+			if !available() {
+				return true
+			}
+			defer state.Refresh()
+			if k.Key == ui.KeyEscape && k.Mods == 0 {
+				state.resetCompletionPopup()
+				state.ed.editorHandle.Focus()
+				return true
+			}
+			f := b.frame.Peek()
+			handled := f.session.navigateChooser(k, state, f.o)
+			if handled && state.comp.chooserKind == "" {
+				state.ed.editorHandle.Focus()
+			}
+			return handled
+		})
 	})
 }
 
 func renderCategoryTab(
-	c *ui.Context,
+
 	state *State,
 	session completionSession,
 	tabIdx int,
@@ -269,8 +288,8 @@ func renderCategoryTab(
 	reduced bool,
 ) {
 	selected := strings.EqualFold(session.effectiveCategory, catID)
-	c.Key("cat-" + strconv.Itoa(tabIdx) + "-" + keyPart(catID))
-	tab := button.Button(c, label, button.Options{
+
+	tab := button.Button(label, button.Options{
 		Style: button.Style{
 			Size:         button.Compact,
 			Variant:      button.Quiet,
@@ -284,10 +303,11 @@ func renderCategoryTab(
 			return
 		}
 		selectCompletionCategory(state, session, catID, nil)
+		state.Refresh()
 		if session.trigger.Explicit {
-			state.comp.chooserFilterInput.Focus(c)
+			state.comp.chooserFilterInput.Focus()
 		} else {
-			state.ed.editorHandle.Focus(c)
+			state.ed.editorHandle.Focus()
 		}
 	})
 }
@@ -301,7 +321,7 @@ type completionVirtualSlot struct {
 	height   float32
 }
 
-func buildCompletionVirtualSlots(c *ui.Context, session completionSession, dstSlots []completionVirtualSlot, dstMap []int) ([]completionVirtualSlot, []int, float32) {
+func buildCompletionVirtualSlots(session completionSession, dstSlots []completionVirtualSlot, dstMap []int) ([]completionVirtualSlot, []int, float32) {
 	needSlots := len(session.matches) + session.groupHeaders
 	var slots []completionVirtualSlot
 	if cap(dstSlots) >= needSlots {
@@ -323,7 +343,7 @@ func buildCompletionVirtualSlots(c *ui.Context, session completionSession, dstSl
 			catKey := completionGroupKey(m.item.Category)
 			if catKey != lastGroup {
 				lastGroup = catKey
-				if categoryGroupLabel(c, catKey, session.categories) != "" {
+				if categoryGroupLabel(catKey, session.categories) != "" {
 					h := float32(completionGroupHeaderHeight)
 					if i > 0 {
 						h = completionGroupHeaderTopHeight
@@ -352,14 +372,15 @@ func buildCompletionVirtualSlots(c *ui.Context, session completionSession, dstSl
 	return slots, matchToSlot, totalH
 }
 
-func resolveCompletionVirtualSlots(c *ui.Context, state *State, session completionSession) ([]completionVirtualSlot, []int, float32) {
+func resolveCompletionVirtualSlots(state *State, session completionSession) ([]completionVirtualSlot, []int, float32) {
+	c := ui.Current()
 	locale := c.Locale()
 	if session.fromRankCache && state.comp.rankCache.valid {
 		cache := &state.comp.rankCache
 		if cache.slotsValid && cache.slotsLocale == locale {
 			return cache.slots, cache.slotsMatchToIdx, cache.slotsTotalH
 		}
-		slots, matchToSlot, totalH := buildCompletionVirtualSlots(c, session, cache.slots, cache.slotsMatchToIdx)
+		slots, matchToSlot, totalH := buildCompletionVirtualSlots(session, cache.slots, cache.slotsMatchToIdx)
 		cache.slots = slots
 		cache.slotsMatchToIdx = matchToSlot
 		cache.slotsTotalH = totalH
@@ -367,155 +388,162 @@ func resolveCompletionVirtualSlots(c *ui.Context, state *State, session completi
 		cache.slotsValid = true
 		return slots, matchToSlot, totalH
 	}
-	return buildCompletionVirtualSlots(c, session, nil, nil)
+	return buildCompletionVirtualSlots(session, nil, nil)
 }
 
 func renderCompletionList(
-	c *ui.Context,
+
 	state *State,
 	o Options,
 	session completionSession,
 	palette composerPalette,
 	popupWidth float32,
 	listMaxH float32,
-	tok theme.Tokens,
+	tokens ui.Reader[*theme.Tokens],
 ) {
 	largeList := len(session.matches) > completionVirtualThreshold
 	// Only enable fixed-height spacer virtualization when all rows share uniform
 	// height; variable-height variant rows render in the full scroll column so
 	// native layout geometry and ScrollIntoView stay exact.
 	virtualize := largeList && !session.hasVariantRows
-	c.Key("completion-list")
-	var list ui.Element
-	if largeList {
-		list = ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(listMaxH).TrackScroll(&state.comp.completionScroll).
-			Padding(4, 6, 8, 6).Gap(completionRowGap)
-		if bh := list.Bounds().H; bh > 0 {
-			state.comp.completionViewportHeight = bh
-		}
-	} else {
-		list = ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 8, 6).Gap(completionRowGap)
+
+	if state.comp.completionScroll == nil {
+		state.comp.completionScroll = ui.NewScrollState()
 	}
-	measureCache := ui.Local(list, "measure-cache", func() textmeasure.Table { return textmeasure.Table{} })
+	list := ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Scroll), s.MaxHeight(listMaxH), s.Padding(4, 6, 8, 6), s.Gap(completionRowGap)).TrackScroll(state.comp.completionScroll)
+	ui.Watch(list.Size().Get, func(v, _ ui.Size) {
+		if v.Height > 0 {
+			state.comp.completionViewportHeight = v.Height
+		}
+	})
+	if len(session.matches) > max(1, o.Completion.MaxVisible) && len(session.matches)*completionRowEstimateHeight > int(listMaxH) {
+		list.Style(s.Height(listMaxH))
+	}
+	measureCache := new(textmeasure.Table)
 	list.Children(func() {
-		if o.Completion.Loading && len(session.matches) == 0 {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(10, 8).Children(func() {
-				spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
-				ui.Text(c, i18n.Text(c, "composerCompletionLoading", nil)).
-					FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-			})
-			return
-		}
-		if len(session.matches) == 0 {
-			empty := o.Completion.EmptyText
-			if empty == "" {
-				empty = i18n.Text(c, "composerCompletionEmpty", nil)
+		ui.Dynamic(func() {
+			// The enclosing frame owns content and font changes. Scrolling
+			// virtual rows also needs the current typography and path palette.
+			tok := *tokens.Peek()
+			if o.Completion.Loading && len(session.matches) == 0 {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(10, 8)).Children(func() {
+					spinner.Spinner(spinner.Options{Size: spinner.Small, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
+					ui.Text(i18n.Text("composerCompletionLoading", nil)).
+						Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+				})
+				return
 			}
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(10, 8).Children(func() {
-				ui.Text(c, empty).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-			})
-			return
-		}
+			if len(session.matches) == 0 {
+				empty := o.Completion.EmptyText
+				if empty == "" {
+					empty = i18n.Text("composerCompletionEmpty", nil)
+				}
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(10, 8)).Children(func() {
+					ui.Text(empty).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+				})
+				return
+			}
 
-		rows := completionRows{
-			state: state, options: o, session: session, palette: palette, tokens: tok,
-			measure: measureCache, width: popupWidth,
-			pathIcons: icons.NewFileTypePalette(tok, tok.Text.Muted),
-		}
-		var hoveredKey composercore.ItemKey
-		if virtualize {
-			slots, matchToSlot, totalH := resolveCompletionVirtualSlots(c, state, session)
-			visH := state.comp.completionViewportHeight
-			if visH <= 0 {
-				visH = listMaxH
+			rows := completionRows{active: ui.NewSignal(state.comp.activeIndex),
+				state: state, options: o, session: session, palette: palette, tokens: tokens,
+				measure: measureCache, width: popupWidth,
+				pathIcons: icons.NewFileTypePalette(tok, tok.Text.Muted),
 			}
-			innerH := max(float32(completionRowEstimateHeight), visH-12)
-			activeSlot := -1
-			if state.comp.activeIndex >= 0 && state.comp.activeIndex < len(matchToSlot) {
-				activeSlot = matchToSlot[state.comp.activeIndex]
-			}
-			if state.comp.scrollToActive && activeSlot >= 0 {
-				rowTop := slots[activeSlot].y
-				rowBot := rowTop + slots[activeSlot].height
-				if rowTop < state.comp.completionScroll.Y {
-					state.comp.completionScroll.Y = rowTop
-				} else if rowBot > state.comp.completionScroll.Y+innerH {
-					state.comp.completionScroll.Y = max(0, rowBot-innerH)
+			var hoveredKey composercore.ItemKey
+			if virtualize {
+				slots, matchToSlot, totalH := resolveCompletionVirtualSlots(state, session)
+				visH := state.comp.completionViewportHeight
+				if visH <= 0 {
+					visH = listMaxH
 				}
-			}
-			maxScroll := max(float32(0), totalH-innerH)
-			state.comp.completionScroll.Y = min(max(0, state.comp.completionScroll.Y), maxScroll)
+				innerH := max(float32(completionRowEstimateHeight), visH-12)
+				activeSlot := -1
+				if state.comp.activeIndex >= 0 && state.comp.activeIndex < len(matchToSlot) {
+					activeSlot = matchToSlot[state.comp.activeIndex]
+				}
+				if state.comp.scrollToActive && activeSlot >= 0 {
+					rowTop := slots[activeSlot].y
+					rowBot := rowTop + slots[activeSlot].height
+					if rowTop < state.comp.completionScroll.Y() {
+						state.comp.completionScroll.ScrollTo(0, rowTop)
+					} else if rowBot > state.comp.completionScroll.Y()+innerH {
+						state.comp.completionScroll.ScrollTo(0, max(0, rowBot-innerH))
+					}
+				}
+				maxScroll := max(float32(0), totalH-innerH)
+				if state.comp.completionScroll.Y() > maxScroll {
+					state.comp.completionScroll.ScrollTo(0, maxScroll)
+				}
 
-			scrollY := state.comp.completionScroll.Y
-			firstVis := sort.Search(len(slots), func(k int) bool {
-				return slots[k].y+slots[k].height >= scrollY
-			})
-			if firstVis >= len(slots) {
-				firstVis = max(0, len(slots)-1)
+				scrollY := state.comp.completionScroll.Y()
+				firstVis := sort.Search(len(slots), func(k int) bool {
+					return slots[k].y+slots[k].height >= scrollY
+				})
+				if firstVis >= len(slots) {
+					firstVis = max(0, len(slots)-1)
+				}
+				viewEnd := scrollY + visH
+				afterVis := sort.Search(len(slots), func(k int) bool {
+					return slots[k].y > viewEnd
+				})
+				lastVis := max(firstVis, afterVis-1)
+				startSlot := max(0, firstVis-completionVirtualOverscan)
+				endSlot := min(len(slots), lastVis+1+completionVirtualOverscan)
+				if state.comp.scrollToActive && activeSlot >= 0 {
+					if activeSlot < startSlot {
+						startSlot = activeSlot
+					}
+					if activeSlot >= endSlot {
+						endSlot = activeSlot + 1
+					}
+				}
+				if startSlot > 0 {
+					if topH := slots[startSlot].y - completionRowGap; topH > 0 {
+						ui.Box().Key("virt-top").Style(s.Width(s.Fill), s.Height(topH), s.NoShrink(true)).AccessHidden(true)
+					}
+				}
+				for si := startSlot; si < endSlot; si++ {
+					slot := slots[si]
+					if slot.isHeader {
+						renderGroupCaption(slot.catKey, session.categories, slot.topSpace, tok)
+						continue
+					}
+					if rows.render(slot.matchIdx) {
+						hoveredKey = session.matches[slot.matchIdx].rowKey
+					}
+				}
+				if endSlot < len(slots) && endSlot > 0 {
+					lastBottom := slots[endSlot-1].y + slots[endSlot-1].height
+					if botH := totalH - lastBottom - completionRowGap; botH > 0 {
+						ui.Box().Key("virt-bottom").Style(s.Width(s.Fill), s.Height(botH), s.NoShrink(true)).AccessHidden(true)
+					}
+				}
+				_ = hoveredKey
+				return
 			}
-			viewEnd := scrollY + visH
-			afterVis := sort.Search(len(slots), func(k int) bool {
-				return slots[k].y > viewEnd
-			})
-			lastVis := max(firstVis, afterVis-1)
-			startSlot := max(0, firstVis-completionVirtualOverscan)
-			endSlot := min(len(slots), lastVis+1+completionVirtualOverscan)
-			if state.comp.scrollToActive && activeSlot >= 0 {
-				if activeSlot < startSlot {
-					startSlot = activeSlot
-				}
-				if activeSlot >= endSlot {
-					endSlot = activeSlot + 1
-				}
-			}
-			if startSlot > 0 {
-				if topH := slots[startSlot].y - completionRowGap; topH > 0 {
-					c.Key("virt-top")
-					ui.Box(c).FillWidth().Height(topH).Shrink(0).AccessHidden(true)
-				}
-			}
-			for si := startSlot; si < endSlot; si++ {
-				slot := slots[si]
-				if slot.isHeader {
-					renderGroupCaption(c, slot.catKey, session.categories, slot.topSpace, tok)
-					continue
-				}
-				if rows.render(c, slot.matchIdx) {
-					hoveredKey = session.matches[slot.matchIdx].rowKey
-				}
-			}
-			if endSlot < len(slots) && endSlot > 0 {
-				lastBottom := slots[endSlot-1].y + slots[endSlot-1].height
-				if botH := totalH - lastBottom - completionRowGap; botH > 0 {
-					c.Key("virt-bottom")
-					ui.Box(c).FillWidth().Height(botH).Shrink(0).AccessHidden(true)
-				}
-			}
-			state.comp.lastHoveredKey = hoveredKey
-			return
-		}
 
-		lastGroup := ""
-		for i := range session.matches {
-			m := &session.matches[i]
-			if session.groupHeaders > 0 {
-				catKey := completionGroupKey(m.item.Category)
-				if catKey != lastGroup {
-					lastGroup = catKey
-					renderGroupCaption(c, catKey, session.categories, i > 0, tok)
+			lastGroup := ""
+			for i := range session.matches {
+				m := &session.matches[i]
+				if session.groupHeaders > 0 {
+					catKey := completionGroupKey(m.item.Category)
+					if catKey != lastGroup {
+						lastGroup = catKey
+						renderGroupCaption(catKey, session.categories, i > 0, tok)
+					}
+				}
+				if rows.render(i) {
+					hoveredKey = m.rowKey
 				}
 			}
-			if rows.render(c, i) {
-				hoveredKey = m.rowKey
-			}
-		}
-		state.comp.lastHoveredKey = hoveredKey
+			_ = hoveredKey
+		})
 	})
 	state.comp.scrollToActive = false
 }
 
-func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCategory, topSpace bool, tok theme.Tokens) {
-	title := categoryGroupLabel(c, catKey, categories)
+func renderGroupCaption(catKey string, categories []CompletionCategory, topSpace bool, tok theme.Tokens) {
+	title := categoryGroupLabel(catKey, categories)
 	if title == "" {
 		return
 	}
@@ -523,28 +551,27 @@ func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCat
 	if topSpace {
 		padTop = 7
 	}
-	c.Key("group-" + keyPart(catKey))
-	ui.Row(c).FillWidth().Padding(padTop, 8, 2, 8).Children(func() {
-		ui.Text(c, title).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
+	ui.Row().Key("group-"+keyPart(catKey)).Style(s.Width(s.Fill), s.Padding(padTop, 8, 2, 8)).Children(func() {
+		ui.Text(title).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 	})
 }
 
-func triggerSectionTitle(c *ui.Context, kind composercore.TriggerKind) string {
+func triggerSectionTitle(kind composercore.TriggerKind) string {
 	switch kind {
 	case composercore.TriggerMention:
-		return i18n.Text(c, "composerCompletionFiles", nil)
+		return i18n.Text("composerCompletionFiles", nil)
 	case composercore.TriggerEntity:
-		return i18n.Text(c, "composerCompletionEntities", nil)
+		return i18n.Text("composerCompletionEntities", nil)
 	case composercore.TriggerSkill:
-		return i18n.Text(c, "composerCompletionSkills", nil)
+		return i18n.Text("composerCompletionSkills", nil)
 	case composercore.TriggerCommand:
-		return i18n.Text(c, "composerCompletionCommands", nil)
+		return i18n.Text("composerCompletionCommands", nil)
 	default:
-		return i18n.Text(c, "composerCompletionEntities", nil)
+		return i18n.Text("composerCompletionEntities", nil)
 	}
 }
 
-func categoryGroupLabel(c *ui.Context, catKey string, categories []CompletionCategory) string {
+func categoryGroupLabel(catKey string, categories []CompletionCategory) string {
 	for _, cat := range categories {
 		if strings.EqualFold(strings.TrimSpace(cat.ID), catKey) && cat.Label != "" {
 			return cat.Label
@@ -552,13 +579,13 @@ func categoryGroupLabel(c *ui.Context, catKey string, categories []CompletionCat
 	}
 	switch catKey {
 	case "file":
-		return i18n.Text(c, "composerCompletionFileCategory", nil)
+		return i18n.Text("composerCompletionFileCategory", nil)
 	case "folder":
-		return i18n.Text(c, "composerCompletionFolderCategory", nil)
+		return i18n.Text("composerCompletionFolderCategory", nil)
 	case "model":
-		return i18n.Text(c, "composerCompletionModels", nil)
+		return i18n.Text("composerCompletionModels", nil)
 	case "session":
-		return i18n.Text(c, "composerCompletionSessions", nil)
+		return i18n.Text("composerCompletionSessions", nil)
 	default:
 		return catKey
 	}

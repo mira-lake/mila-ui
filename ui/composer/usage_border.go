@@ -1,7 +1,11 @@
 package composer
 
 import (
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -58,13 +62,6 @@ type UsageBorderOptions struct {
 	DangerAt  float64
 }
 
-type usageBorderLocal struct {
-	owner       *State
-	initialized bool
-	lastKnown   bool
-	path        ui.Path
-}
-
 type usageBorderTier uint8
 
 const (
@@ -75,9 +72,9 @@ const (
 )
 
 type usageBorderSpec struct {
-	trackColor  ui.Color
+	trackColor  s.Color
 	trackWidth  float32
-	activeColor ui.Color
+	activeColor s.Color
 	activeWidth float32
 }
 
@@ -117,7 +114,7 @@ func resolveUsageTrack(
 	tok theme.Tokens,
 	unknown, depleted, isHover, isFocus bool,
 	focusWidth float32,
-) (ui.Color, float32) {
+) (s.Color, float32) {
 	if unknown {
 		if tok.Traits.StrokeElevation {
 			switch {
@@ -213,7 +210,7 @@ func resolveUsageBorderSpec(
 		activeWidth = focusWidth
 	}
 
-	var activeColor ui.Color
+	var activeColor s.Color
 	switch style {
 	case UsageBorderSemantic:
 		tone := tok.Status.Success
@@ -298,74 +295,83 @@ func resolveUsageBorderSpec(
 	}
 }
 
-func applyComposerUsageBorder(
-	card ui.Element,
-	state *State,
-	wasEnabled bool,
-	tok theme.Tokens,
-	palette composerPalette,
-	u UsageBorderOptions,
-	planTintAmount float32,
-	focused, disabled, reduced bool,
-) {
-	local := ui.Local(card, "composer-usage-border", func() usageBorderLocal { return usageBorderLocal{} })
-	if local.owner != state {
-		local.owner = state
-		local.initialized = false
-	}
-
-	targetFrac, tier := classifyUsageBorder(u)
-	known := tier != usageTierUnknown
-	if !local.initialized || !wasEnabled || local.lastKnown != known || reduced {
-		card.Jump("composer-usage-frac", targetFrac)
-	}
-	local.initialized = true
-	local.lastKnown = known
-
-	displayFrac := targetFrac
-	if known && !reduced {
-		displayFrac = card.AnimateTo("composer-usage-frac", targetFrac, ui.Animation{
-			Duration: theme.DurationNormal,
-			Ease:     ui.EaseOut,
-		})
-	}
-	displayFrac = min(1, max(0, displayFrac))
-
-	hovered := !disabled && card.Hovered()
-	depleted := known && displayFrac <= 0
-	spec := resolveUsageBorderSpec(tok, palette, u.Style, tier, depleted, planTintAmount, hovered, focused, disabled)
-
-	radius := tok.Radius.Panel
-	// Keep 1 DIP layout border transparent so the card box model never shifts
-	// while the quiet base track and active arc share one exact path geometry.
-	face := palette.surface
-	if tok.Traits.FlatRestingSurfaces && planTintAmount <= 0 {
-		face = tok.Surface.Canvas
-	}
-	card.Radius(radius).Background(face).Border(theme.BorderWidthBase, ui.Transparent)
-	if tok.Traits.SuppressShadows {
-		card.NoShadow()
-	} else {
-		tok.Shadow.Card.Apply(card)
-	}
-
-	// Capture only plain geometry/color values so theme.Tokens never escapes into DrawOver.
-	trackColor := spec.trackColor
-	trackWidth := spec.trackWidth
-	arcColor := spec.activeColor
-	arcWidth := spec.activeWidth
-	arcFrac := displayFrac
-	drawArc := known && arcFrac > 0 && arcColor.A != 0
-	pathBuf := &local.path
+func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[bool]) {
+	fraction := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut})
+	c := ui.Current()
+	var changed time.Time
+	ui.Watch(view, func(f, prev *composerFrame) {
+		if prev != nil && prev.state != f.state {
+			changed = c.Now()
+		}
+		v, tier := classifyUsageBorder(f.o.UsageBorder)
+		if c.Now() != changed && prev != nil && prev.state == f.state && prev.o.UsageBorder.Enabled && f.o.UsageBorder.Enabled && !f.reduced && tier != usageTierUnknown {
+			if _, last := classifyUsageBorder(prev.o.UsageBorder); last != usageTierUnknown {
+				fraction.Set(v)
+				return
+			}
+		}
+		fraction.Jump(v)
+	})
+	card.Style(s.Dynamic(func() s.Attr {
+		f := view()
+		tok := f.tok
+		tinted := resolvePlanTintAmount(f.plan, f.o.PlanTint) > 0
+		edge, face := f.palette.border, f.palette.surface
+		if !tinted && tok.Traits.StrokeElevation {
+			face = tok.Surface.Canvas
+			mode := theme.OLEDFrameRest
+			if hover.Get() && !f.o.Disabled {
+				mode = theme.OLEDFrameHover
+			}
+			edge = tok.OLEDFrameBorder(mode)
+		}
+		if f.focused && !f.o.Disabled {
+			edge = tok.Focus.Ring
+			if !tinted && tok.Traits.StrokeElevation {
+				edge = tok.OLEDFrameBorder(theme.OLEDFrameFocus)
+			}
+		}
+		if f.o.UsageBorder.Enabled {
+			edge = s.Transparent
+		}
+		if f.state.att.dragActive || f.state.att.fileRefDragActive {
+			edge = f.palette.dropVeilBorder
+		}
+		shadow := tok.Shadow.Card.Attr()
+		if tok.Traits.SuppressShadows {
+			shadow = s.Shadow(s.BoxShadow{})
+		}
+		if f.focused && !f.o.Disabled && !f.o.UsageBorder.Enabled {
+			if w := compactFocusWidth(*tok) - theme.BorderWidthBase; w > 0 {
+				shadow = stroke(w, tok.Focus.Ring)
+			}
+		}
+		return s.Of(s.Radius(tok.Radius.Panel), s.Background(face), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge), shadow, s.Disabled(s.Opacity(.6)))
+	}))
+	var path ui.Path
+	ui.Effect(func() {
+		if view().o.UsageBorder.Enabled {
+			fraction.Get()
+			hover.Get()
+		}
+		card.Repaint()
+	})
 	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 2 || r.H <= 2 || !paintutil.VisibleOverlap(r, p.Visible()) {
+		f := ui.Untrack(view)
+		u := f.o.UsageBorder
+		if !u.Enabled || r.W <= 2 || r.H <= 2 || !paintutil.VisibleOverlap(r, p.Visible()) || f.state.att.dragActive || f.state.att.fileRefDragActive {
 			return
 		}
-		if !drawArc || arcFrac < 1 {
-			strokeRoundedPerimeter(p, pathBuf, r, radius, trackWidth, trackColor, 1)
+		tok := composerTokens(p)
+		_, tier := classifyUsageBorder(u)
+		v := min(1, max(0, fraction.Peek()))
+		known := tier != usageTierUnknown
+		spec := resolveUsageBorderSpec(*tok, f.palette, u.Style, tier, known && v <= 0, resolvePlanTintAmount(f.plan, f.o.PlanTint), hover.Peek() && !p.Disabled(), f.focused, p.Disabled())
+		if !known || v < 1 || spec.activeColor.A == 0 {
+			strokeRoundedPerimeter(p, &path, r, tok.Radius.Panel, spec.trackWidth, spec.trackColor, 1)
 		}
-		if drawArc {
-			strokeRoundedPerimeter(p, pathBuf, r, radius, arcWidth, arcColor, arcFrac)
+		if known {
+			strokeRoundedPerimeter(p, &path, r, tok.Radius.Panel, spec.activeWidth, spec.activeColor, v)
 		}
 	})
 }
@@ -375,7 +381,7 @@ func applyComposerUsageBorder(
 // tangent (0 < frac < 1), so the depleted opening grows clockwise from top-left.
 // Sharing one path builder keeps 99% and 100% corner trajectories identical
 // across rounded and sharp radius styles.
-func strokeRoundedPerimeter(p *ui.Painter, path *ui.Path, r ui.Rect, radius, width float32, col ui.Color, frac float32) {
+func strokeRoundedPerimeter(p *ui.Painter, path *ui.Path, r ui.Rect, radius, width float32, col s.Color, frac float32) {
 	if p == nil || path == nil || width <= 0 || col.A == 0 || frac <= 0 {
 		return
 	}

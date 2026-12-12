@@ -37,6 +37,7 @@ func (s *State) draftEmpty(text string, hasAttachments bool, files *dropzone.Sta
 // consumes included lightweight cards, clears internally owned attachment files, resets completion state for the
 // active draft slot, and moves the caret to the start on the next build.
 func (s *State) ClearDraft() {
+	defer s.Refresh()
 	if s != nil {
 		s.clearDraft(nil)
 	}
@@ -54,6 +55,7 @@ func (s *State) clearDraft(files *dropzone.State) {
 // backups or concatenation, clears stale tracked references, resets completion
 // state, and moves the caret to the end of the replacement on the next build.
 func (s *State) ReplaceDraft(text string) {
+	defer s.Refresh()
 	if s == nil {
 		return
 	}
@@ -67,6 +69,7 @@ func (s *State) ReplaceDraft(text string) {
 // references are filtered out. Any active completion popup is reset, and the
 // caret moves to the end of text on the next build.
 func (s *State) ReplaceDraftWithReferences(text string, refs []Reference) {
+	defer s.Refresh()
 	if s == nil {
 		return
 	}
@@ -154,6 +157,7 @@ func (s *State) DraftAttachments() []QueuedAttachment {
 // AddDraftAttachment appends a lightweight attachment card to the composer's
 // draft dock, generating a unique ID if att.ID is empty.
 func (s *State) AddDraftAttachment(att QueuedAttachment) QueuedAttachment {
+	defer s.Refresh()
 	if s == nil {
 		return QueuedAttachment{}
 	}
@@ -227,6 +231,7 @@ func (s *State) observeAttachmentID(id string) {
 // RemoveDraftAttachment removes the draft attachment matching id and reports
 // whether one was removed.
 func (s *State) RemoveDraftAttachment(id string) bool {
+	defer s.Refresh()
 	if s == nil || id == "" {
 		return false
 	}
@@ -253,6 +258,7 @@ func (s *State) IsDraftAttachmentIncluded(id string) bool {
 // ToggleDraftAttachmentIncluded toggles whether draft attachment id is included
 // in the next submission and returns the resulting inclusion state.
 func (s *State) ToggleDraftAttachmentIncluded(id string) bool {
+	defer s.Refresh()
 	if s == nil || id == "" {
 		return false
 	}
@@ -286,6 +292,7 @@ func (s *State) IncludedDraftAttachments() []QueuedAttachment {
 // example after enqueueing or sending them) while keeping unchecked attachments
 // intact in the draft dock.
 func (s *State) ConsumeIncludedDraftAttachments() []QueuedAttachment {
+	defer s.Refresh()
 	if s == nil || len(s.att.draftAttachments) == 0 {
 		return nil
 	}
@@ -304,6 +311,7 @@ func (s *State) ConsumeIncludedDraftAttachments() []QueuedAttachment {
 // ClearDraftAttachments removes all lightweight draft attachments from the
 // compact toolbar dock, including ones currently unchecked in the scope picker.
 func (s *State) ClearDraftAttachments() {
+	defer s.Refresh()
 	if s == nil {
 		return
 	}

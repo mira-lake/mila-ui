@@ -1,7 +1,9 @@
 package composer
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -18,8 +20,8 @@ const (
 )
 
 type composerPalette struct {
-	surface          ui.Color
-	border           ui.Color
+	surface          s.Color
+	border           s.Color
 	plan             theme.Tone
 	mention          theme.Tone
 	model            theme.Tone
@@ -27,16 +29,16 @@ type composerPalette struct {
 	skill            theme.Tone
 	command          theme.Tone
 	attachment       theme.Tone
-	chipBg           ui.Color
-	chipHoverBg      ui.Color
-	chipBorder       ui.Color
-	chipHoverBorder  ui.Color
-	chipActiveBorder ui.Color
-	pasteAccent      ui.Color
-	dropVeilBg       ui.Color
-	dropVeilBorder   ui.Color
-	dropAccent       ui.Color
-	dropPillBg       ui.Color
+	chipBg           s.Color
+	chipHoverBg      s.Color
+	chipBorder       s.Color
+	chipHoverBorder  s.Color
+	chipActiveBorder s.Color
+	pasteAccent      s.Color
+	dropVeilBg       s.Color
+	dropVeilBorder   s.Color
+	dropAccent       s.Color
+	dropPillBg       s.Color
 }
 
 func resolvePlanTintAmount(planMode bool, planTint theme.Tint) float32 {
@@ -94,7 +96,7 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool, planTint, tagTint t
 	}
 }
 
-func expandBadgeColors(tok theme.Tokens, palette composerPalette, hovered, pressed, focused bool) (bg, border, ink ui.Color) {
+func expandBadgeColors(tok theme.Tokens, palette composerPalette, hovered, pressed, focused bool) (bg, border, ink s.Color) {
 	if tok.Traits.FlatRestingSurfaces {
 		switch {
 		case pressed:
@@ -123,7 +125,7 @@ func expandBadgeColors(tok theme.Tokens, palette composerPalette, hovered, press
 	}
 }
 
-func renderComposerScopeCheckBox(c *ui.Context, owner ui.Element, tok theme.Tokens, checked, disabled, reduceMotion bool) {
+func renderComposerScopeCheckBox(owner ui.Element, tok theme.Tokens, checked, disabled, reduceMotion bool) {
 	state := ui.CheckOff
 	if checked {
 		state = ui.CheckOn
@@ -132,20 +134,26 @@ func renderComposerScopeCheckBox(c *ui.Context, owner ui.Element, tok theme.Toke
 	pressGlow, uncheckedGlow := tok.Action.Primary, tok.Border.Strong
 	if tok.Traits.FlatRestingSurfaces {
 		checkedFill, checkedBorder, markInk = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
-		pressGlow, uncheckedGlow = ui.Transparent, ui.Transparent
+		pressGlow, uncheckedGlow = s.Transparent, s.Transparent
 	}
 	if disabled {
-		pressGlow, uncheckedGlow = ui.Transparent, ui.Transparent
+		pressGlow, uncheckedGlow = s.Transparent, s.Transparent
 	}
-	choiceface.CheckboxBox(c, owner, choiceface.CheckboxBoxOptions{
+	var pressed, hovered ui.Reader[bool]
+	if !disabled {
+		down, hot := ui.NewSignal(false), ui.NewSignal(false)
+		owner.OnPress(down.Set).OnHover(hot.Set)
+		pressed, hovered = down, hot
+	}
+	choiceface.CheckboxBox(owner, choiceface.CheckboxBoxOptions{
 		Size:               14,
 		Radius:             tok.Radius.Small,
 		State:              state,
-		Pressed:            !disabled && owner.Pressed(),
-		Hovered:            !disabled && owner.Hovered(),
+		PressedReader:      pressed,
+		HoveredReader:      hovered,
 		Disabled:           disabled,
 		ReduceMotion:       reduceMotion,
-		UncheckedFill:      ui.Transparent,
+		UncheckedFill:      s.Transparent,
 		UncheckedBorder:    tok.Border.Control,
 		HoverBorder:        tok.Border.Strong,
 		CheckedFill:        checkedFill,
@@ -156,7 +164,22 @@ func renderComposerScopeCheckBox(c *ui.Context, owner ui.Element, tok theme.Toke
 	})
 }
 
-func neutralFace(tok theme.Tokens, color ui.Color) ui.Color {
+func tagMark(tok *theme.Tokens, tone theme.Tone) s.Color {
+	if tone == tok.Status.Neutral || tone.Mark.A == 0 {
+		return s.Color{}
+	}
+	return tone.Mark
+}
+
+func microMuted(tok *theme.Tokens) s.Attr {
+	return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
+}
+
+func captionMuted(tok *theme.Tokens) s.Attr {
+	return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+}
+
+func neutralFace(tok theme.Tokens, color s.Color) s.Color {
 	return tok.RestingSurface(color)
 }
 
@@ -173,65 +196,64 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool) {
 	if !tok.Traits.FlatRestingSurfaces && !tok.Traits.StrokeElevation {
 		return
 	}
+	e.Style(oledControlStyle(&tok, framed, active))
+	if tok.Traits.StrokeElevation {
+		e.FocusRing(false)
+	}
+}
+
+// Keep the native ring and the inset focus stroke mutually exclusive when
+// the same control moves between appearances.
+func bindOLEDControl(tokens ui.Reader[*theme.Tokens], e ui.Element, framed, active bool) {
+	e.Style(s.Dynamic(func() s.Attr { return oledControlStyle(tokens.Get(), framed, active) }))
+	bindOLEDFocus(tokens, e)
+}
+
+func bindOLEDFocus(tokens ui.Reader[*theme.Tokens], e ui.Element) {
+	ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+		e.FocusRing(!tok.Traits.StrokeElevation)
+	})
+}
+
+func oledControlStyle(tok *theme.Tokens, framed, active bool) s.Attr {
+	var base, edge s.Attr
 	if tok.Traits.FlatRestingSurfaces {
-		e.Background(tok.Surface.Canvas)
+		face := s.Background(tok.Surface.Canvas)
+		base = s.Of(face, s.Hover(face), s.Pressed(face), s.Focused(face), s.FocusVisible(face))
 	}
 	if !tok.Traits.StrokeElevation {
-		return
+		return base
 	}
-	edge := ui.Transparent
 	if framed {
-		edge = tok.Border.Control
+		edge = stroke(theme.BorderWidthBase, tok.Border.Control)
 	}
 	if active {
-		edge = tok.Selection.Border
-	} else if !e.IsDisabled() && (e.Hovered() || e.Focused() || e.Pressed()) {
-		edge = tok.Border.Strong
+		edge = stroke(theme.BorderWidthBase, tok.Selection.Border)
+	} else {
+		hot := stroke(theme.BorderWidthBase, tok.Border.Strong)
+		edge = s.Of(edge, s.Hover(hot), s.Focused(hot), s.Pressed(hot))
 	}
-	width := theme.BorderWidthBase
-	if !e.IsDisabled() && e.FocusVisible() {
-		edge = tok.Focus.Ring
-		width = compactFocusWidth(tok)
-	}
-	e.BorderColor(ui.Transparent).FocusRing(false)
-	if edge.A != 0 {
-		insideStroke(e, width, edge)
-	}
+	return s.Of(base, edge, s.BorderColor(s.Transparent), s.FocusVisible(stroke(compactFocusWidth(*tok), tok.Focus.Ring)))
 }
 
-// oledToneControl preserves a semantic tone outline on OLED Pure Black while
-// keeping a true-black face, strengthening the outline on pointer hover/press,
-// and switching to Focus.Ring on keyboard focus.
 func oledToneControl(tok theme.Tokens, e ui.Element, tone theme.Tone) {
-	if !tok.Traits.FlatRestingSurfaces && !tok.Traits.StrokeElevation {
-		return
-	}
 	if tok.Traits.FlatRestingSurfaces {
-		e.Background(tok.Surface.Canvas)
+		face := s.Background(tok.Surface.Canvas)
+		e.Style(face, s.Hover(face), s.Pressed(face), s.Focused(face), s.FocusVisible(face))
 	}
 	if !tok.Traits.StrokeElevation {
 		return
 	}
-	edge := tone.Border
-	if !e.IsDisabled() {
-		if e.Pressed() {
-			edge = tone.Text
-		} else if e.Hovered() || e.Focused() {
-			edge = tone.Mark
-		}
-	}
-	width := theme.BorderWidthBase
-	if !e.IsDisabled() && e.FocusVisible() {
-		edge = tok.Focus.Ring
-		width = compactFocusWidth(tok)
-	}
-	e.BorderColor(ui.Transparent).FocusRing(false)
-	if edge.A != 0 {
-		insideStroke(e, width, edge)
-	}
+	hot := stroke(theme.BorderWidthBase, tone.Mark)
+	e.Style(s.BorderColor(s.Transparent), stroke(theme.BorderWidthBase, tone.Border), s.Hover(hot),
+		s.Focused(hot), s.Pressed(stroke(theme.BorderWidthBase, tone.Text)), s.FocusVisible(stroke(compactFocusWidth(tok), tok.Focus.Ring))).FocusRing(false)
 }
 
-func popupRowInk(tok theme.Tokens, highlighted bool) (secondary, accent ui.Color) {
+func stroke(w float32, col s.Color) s.Attr {
+	return s.Shadow(s.BoxShadow{Inset: true, Spread: w, Color: col})
+}
+
+func popupRowInk(tok theme.Tokens, highlighted bool) (secondary, accent s.Color) {
 	if highlighted && tok.Traits.FlatRestingSurfaces {
 		return tok.Text.Primary, tok.Text.Primary
 	}
@@ -239,16 +261,16 @@ func popupRowInk(tok theme.Tokens, highlighted bool) (secondary, accent ui.Color
 }
 
 // insideStroke paints a perimeter without changing layout or replacing DrawOver.
-func insideStroke(e ui.Element, width float32, color ui.Color) {
-	e.InsetShadow(0, 0, 0, width, color)
+func insideStroke(e ui.Element, width float32, color s.Color) {
+	e.Style(stroke(width, color))
 }
 
 // startAt and endAt are the opaque stops adjoining the edge fades.
-func scrollEdgeGradient(opaque ui.Color, hasStart, hasEnd bool, startAt, endAt, angle float32) ui.LinearGradient {
+func scrollEdgeGradient(opaque s.Color, hasStart, hasEnd bool, startAt, endAt, angle float32) ui.LinearGradient {
 	stops := make([]ui.GradientStop, 0, 4)
 	if hasStart {
 		stops = append(stops,
-			ui.GradientStop{Color: ui.Transparent, At: 0},
+			ui.GradientStop{Color: s.Transparent, At: 0},
 			ui.GradientStop{Color: opaque, At: startAt},
 		)
 	} else {
@@ -257,10 +279,26 @@ func scrollEdgeGradient(opaque ui.Color, hasStart, hasEnd bool, startAt, endAt, 
 	if hasEnd {
 		stops = append(stops,
 			ui.GradientStop{Color: opaque, At: endAt},
-			ui.GradientStop{Color: ui.Transparent, At: 1},
+			ui.GradientStop{Color: s.Transparent, At: 1},
 		)
 	} else {
 		stops = append(stops, ui.GradientStop{Color: opaque, At: 1})
 	}
 	return ui.LinearGradient{Angle: angle, Stops: stops}
 }
+
+// Animate once for this mount. A window deactivation finishes the effect
+// without leaving a frame loop behind.
+func animateEntry(from, to float32, animation ui.Animation) *ui.Animated {
+	v := ui.NewAnimated(from, animation)
+	ui.Watch(ui.Current().WindowActive().Get, func(active, _ bool) {
+		if active {
+			v.Set(to)
+		} else {
+			v.Jump(to)
+		}
+	})
+	return v
+}
+
+func composerTokens(p *ui.Painter) *theme.Tokens { return theme.TokensPtrFor(p.Theme()) }

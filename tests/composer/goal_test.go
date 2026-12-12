@@ -3,7 +3,9 @@ package composer_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
@@ -11,8 +13,8 @@ func TestGoalPopoverHiddenWhenInactive(t *testing.T) {
 	var state composer.GoalState
 	state.Open = true
 
-	tester := ui.NewTester(func(c *ui.Context) {
-		composer.GoalPopover(c, &state, composer.GoalOptions{
+	tester := newTester(t, func() {
+		composer.GoalPopover(&state, composer.GoalOptions{
 			Status: composer.GoalInactive,
 			Title:  "Should stay hidden",
 		})
@@ -31,36 +33,43 @@ func TestGoalPopoverHiddenWhenInactive(t *testing.T) {
 func TestGoalPopoverPauseResumeCancelAndClear(t *testing.T) {
 	var state composer.GoalState
 	status := composer.GoalActive
+	rev := ui.NewSignal(0)
 	paused, resumed, canceled, cleared := 0, 0, 0, 0
 
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(24).Children(func() {
-			c.Key("goal-trigger")
-			composer.GoalPopover(c, &state, composer.GoalOptions{
-				Status:      status,
-				Title:       "Complete Composer-06 top utility rail",
-				Summary:     "Align Todo, Goal, and Tasks triggers",
-				Elapsed:     "4m 18s",
-				Rounds:      "6 / 12",
-				Usage:       "42.8k tokens",
-				BudgetRatio: 0.45,
-				OnPause: func() {
-					paused++
-					status = composer.GoalPaused
-				},
-				OnResume: func() {
-					resumed++
-					status = composer.GoalActive
-				},
-				OnCancel: func() {
-					canceled++
-					status = composer.GoalStopped
-				},
-				OnClear: func() {
-					cleared++
-					status = composer.GoalInactive
-				},
-			})
+	tester := newTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(24)).Children(func() {
+
+			composer.GoalPopover(&state, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
+				rev.Get()
+				return composer.GoalOptions{
+					Status:      status,
+					Title:       "Complete Composer-06 top utility rail",
+					Summary:     "Align Todo, Goal, and Tasks triggers",
+					Elapsed:     "4m 18s",
+					Rounds:      "6 / 12",
+					Usage:       "42.8k tokens",
+					BudgetRatio: 0.45,
+					OnPause: func() {
+						paused++
+						status = composer.GoalPaused
+						rev.Set(rev.Peek() + 1)
+					},
+					OnResume: func() {
+						resumed++
+						status = composer.GoalActive
+						rev.Set(rev.Peek() + 1)
+					},
+					OnCancel: func() {
+						canceled++
+						status = composer.GoalStopped
+						rev.Set(rev.Peek() + 1)
+					},
+					OnClear: func() {
+						cleared++
+						status = composer.GoalInactive
+						rev.Set(rev.Peek() + 1)
+					}}
+			}})
 		})
 	}, 640, 480)
 	tester.SetLocale("en")
@@ -128,11 +137,10 @@ func TestGoalPopoverPauseResumeCancelAndClear(t *testing.T) {
 func TestGoalPopoverGapAboveTriggerAndEscapeDismiss(t *testing.T) {
 	var state composer.GoalState
 
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().FillHeight().Padding(24).Justify(ui.End).Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-				c.Key("goal-trigger")
-				composer.GoalPopover(c, &state, composer.GoalOptions{
+	tester := newTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+				composer.GoalPopover(&state, composer.GoalOptions{
 					Status: composer.GoalActive,
 					Title:  "Verify upward gap and Escape dismiss",
 				})
@@ -171,16 +179,16 @@ func TestGoalPopoverGapAboveTriggerAndEscapeDismiss(t *testing.T) {
 func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
 	first := composer.GoalState{Open: true}
 	next := composer.GoalState{Open: true}
-	owner := &first
-	mounted := true
+	owner := ui.NewSignal(&first)
+	mounted := ui.NewSignal(true)
 	var triggerID uint64
-	tt := ui.NewTester(func(c *ui.Context) {
-		if mounted {
-			triggerID = composer.GoalPopover(c.Key("trigger"), owner, composer.GoalOptions{Status: composer.GoalActive, ReduceMotion: true}).ID()
-		}
+	tt := newTester(t, func() {
+		ui.Show(mounted.Get, func() {
+			triggerID = composer.GoalPopover(nil, composer.GoalOptions{StateFunc: owner.Get, Status: composer.GoalActive, ReduceMotion: true}).ID()
+		})
 	}, 640, 480)
 	firstID := triggerID
-	owner = &next
+	owner.Set(&next)
 	tt.Frame()
 	if firstID == 0 || triggerID != firstID || !next.Open {
 		t.Fatal("replacement did not mount open at the original trigger identity")
@@ -188,7 +196,7 @@ func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
 	if first.Open {
 		t.Error("the replaced owner stayed open")
 	}
-	mounted = false
+	mounted.Set(false)
 	tt.Frame()
 	if next.Open {
 		t.Fatal("the replacement owner stayed open after unmount")
@@ -197,21 +205,21 @@ func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
 
 func TestGoalPopoverRetiresOpenStateOnHiddenRoute(t *testing.T) {
 	state := composer.GoalState{Open: true}
-	hidden := false
-	tt := newComposerTester(640, 480, false, func(c *ui.Context) {
-		ui.Column(c).Fill().Justify(ui.End).Hidden(hidden).Children(func() {
-			composer.GoalPopover(c, &state, composer.GoalOptions{Status: composer.GoalActive})
+	hidden := ui.NewSignal(false)
+	tt := newComposerTester(t, 640, 480, false, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).Hidden(hidden).Children(func() {
+			composer.GoalPopover(&state, composer.GoalOptions{Status: composer.GoalActive})
 		})
 	})
 	if !state.Open {
 		t.Fatal("goal popup did not open")
 	}
-	hidden = true
+	hidden.Set(true)
 	tt.Frame()
 	if state.Open {
 		t.Fatal("hidden route retained the goal popup")
 	}
-	hidden = false
+	hidden.Set(false)
 	tt.Frame()
 	if state.Open {
 		t.Fatal("goal popup reopened when the route returned")
@@ -220,11 +228,11 @@ func TestGoalPopoverRetiresOpenStateOnHiddenRoute(t *testing.T) {
 
 func TestGoalPopoverBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
 	var state composer.GoalState
-	disabled, pauses := false, 0
-	tt := newComposerTester(640, 480, false, func(c *ui.Context) {
-		parent := ui.Column(c).Fill().Justify(ui.End)
+	disabled, pauses := ui.NewSignal(false), 0
+	tt := newComposerTester(t, 640, 480, false, func() {
+		parent := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End))
 		parent.Children(func() {
-			composer.GoalPopover(c, &state, composer.GoalOptions{
+			composer.GoalPopover(&state, composer.GoalOptions{
 				Status: composer.GoalActive, ReduceMotion: true, OnPause: func() { pauses++ },
 			})
 		})
@@ -236,11 +244,40 @@ func TestGoalPopoverBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
 		t.Fatal("goal popup did not expose Pause")
 	}
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	disabled = true
-	tt.Release(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	disabled.Set(true)
+	tt.Release(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if pauses != 0 || state.Open {
 		t.Fatalf("disabled goal popup left pauses=%d, open=%t", pauses, state.Open)
+	}
+}
+
+func TestGoalProgressKeepsHeldActionAndUsesCurrentCallback(t *testing.T) {
+	var state composer.GoalState
+	t.Cleanup(state.Close)
+	progress := ui.NewSignal(10)
+	paused := 0
+	tt := newComposerTester(t, 640, 440, false, func() {
+		composer.GoalPopover(&state, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
+			v := progress.Get()
+			return composer.GoalOptions{Status: composer.GoalActive, Title: "Active task", Elapsed: "1 min", BudgetRatio: float64(v) / 100, ReduceMotion: true, OnPause: func() { paused = v }}
+		}})
+	})
+	click(t, tt, "Goal")
+	pause, ok := tt.Find("Pause")
+	if !ok {
+		t.Fatal("missing Pause")
+	}
+	pt := ui.Point{X: pause.X + pause.W/2, Y: pause.Y + pause.H/2}
+	tt.Press(pt, 0)
+	progress.Set(80)
+	tt.Frame()
+	if !tt.HasText("80%") {
+		t.Fatal("budget did not update during press")
+	}
+	tt.Release(pt)
+	if paused != 80 {
+		t.Fatalf("pause saw %d, want current budget 80", paused)
 	}
 }

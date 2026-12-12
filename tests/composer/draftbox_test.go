@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -43,8 +44,8 @@ func TestDraftBoxFullIsolationIndicatorAndPreviewLifecycle(t *testing.T) {
 	var slotChanges []int
 	opts.OnSlotChange = func(idx int) { slotChanges = append(slotChanges, idx) }
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, state, composer.Options{
+	tt := newTester(t, func() {
+		composer.Composer(state, composer.Options{
 			Label:    "Prompt",
 			DraftBox: opts,
 			Attachments: composer.AttachmentOptions{
@@ -60,10 +61,10 @@ func TestDraftBoxFullIsolationIndicatorAndPreviewLifecycle(t *testing.T) {
 	tt.SetLocale("en")
 
 	// Reveal-on-demand: hidden on slot 1 when all other slots are empty.
-	if _, ok := tt.Access("Draft box 1/2"); ok {
+	if _, ok := tt.AccessNamed("Draft box 1/2"); ok {
 		t.Fatal("draft indicator should stay hidden when on slot 1 with all other slots empty")
 	}
-	if _, ok := tt.Access("Draft box"); ok {
+	if _, ok := tt.AccessNamed("Draft box"); ok {
 		t.Fatal("floating preview should be closed initially")
 	}
 
@@ -87,16 +88,16 @@ func TestDraftBoxFullIsolationIndicatorAndPreviewLifecycle(t *testing.T) {
 	if len(slotChanges) != 1 || slotChanges[0] != 1 {
 		t.Fatalf("OnSlotChange = %+v, want [1]", slotChanges)
 	}
-	if _, ok := tt.Access("Draft box 2/2"); !ok {
+	if _, ok := tt.AccessNamed("Draft box 2/2"); !ok {
 		t.Fatal("expected draft indicator 'Draft box 2/2' after switching to slot 2")
 	}
-	if _, ok := tt.Access("Draft box"); !ok {
+	if _, ok := tt.AccessNamed("Draft box"); !ok {
 		t.Fatal("expected floating preview bar immediately after switching slot")
 	}
 
 	// Resuming typing dismisses the floating preview immediately on the same frame.
 	tt.Type("slot two text")
-	if _, ok := tt.Access("Draft box"); ok {
+	if _, ok := tt.AccessNamed("Draft box"); ok {
 		t.Fatal("typing should immediately dismiss the floating draft preview on the same frame")
 	}
 
@@ -108,12 +109,12 @@ func TestDraftBoxFullIsolationIndicatorAndPreviewLifecycle(t *testing.T) {
 			state.DraftSlotIndex(), state.Text, len(state.PastedSnippets()), len(state.DraftAttachments()), files.Len())
 	}
 	// Indicator stays visible on slot 0 because slot 1 holds unsent text.
-	if _, ok := tt.Access("Draft box 1/2"); !ok {
+	if _, ok := tt.AccessNamed("Draft box 1/2"); !ok {
 		t.Fatal("indicator should stay visible on slot 1 when slot 2 holds unsent content")
 	}
 	// Preview auto-dismisses after the 1.2s hold + fade out.
 	tt.Advance(1600 * time.Millisecond)
-	if _, ok := tt.Access("Draft box"); ok {
+	if _, ok := tt.AccessNamed("Draft box"); ok {
 		t.Fatal("floating draft preview did not auto-dismiss after timeout")
 	}
 }
@@ -129,11 +130,15 @@ func TestDraftBoxCustomShortcutsDisableAndRingFallback(t *testing.T) {
 		HidePreview:  true,
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		composer.Composer(c, state, composer.Options{
-			Label:    "Prompt",
-			DraftBox: opts,
-		})
+	rev := ui.NewSignal(0)
+	tt := newTester(t, func() {
+		composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+			rev.Get()
+			return composer.Options{
+				Label:    "Prompt",
+				DraftBox: opts,
+			}
+		}})
 	}, 680, 480)
 	tt.SetLocale("en")
 
@@ -151,17 +156,19 @@ func TestDraftBoxCustomShortcutsDisableAndRingFallback(t *testing.T) {
 	if state.DraftSlotIndex() != 1 {
 		t.Fatalf("custom NextShortcut did not advance slot: idx=%d", state.DraftSlotIndex())
 	}
-	if _, ok := tt.Access("Draft box 2/6"); !ok {
+	if _, ok := tt.AccessNamed("Draft box 2/6"); !ok {
 		t.Fatal("expected ring fallback indicator 'Draft box 2/6' for >4 slots")
 	}
-	if _, ok := tt.Access("Draft box"); ok {
+	if _, ok := tt.AccessNamed("Draft box"); ok {
 		t.Fatal("HidePreview: true still rendered floating draft preview")
 	}
 
 	// Disabling the draft box hides the indicator and ignores slot shortcuts.
 	opts.Disabled = true
+	rev.Set(1)
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
-	if _, ok := tt.Access("Draft box 2/6"); ok {
+	if _, ok := tt.AccessNamed("Draft box 2/6"); ok {
 		t.Fatal("disabled draft box still rendered indicator")
 	}
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyDown)
@@ -174,8 +181,8 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 	t.Run("isolated_undo_across_slots", func(t *testing.T) {
 		state := composer.NewState()
 		t.Cleanup(state.Close)
-		tt := ui.NewTester(func(c *ui.Context) {
-			composer.Composer(c, state, composer.Options{Label: "Prompt"})
+		tt := newTester(t, func() {
+			composer.Composer(state, composer.Options{Label: "Prompt"})
 		}, 640, 360)
 		tt.SetLocale("en")
 		click(t, tt, "Prompt")
@@ -206,8 +213,8 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 		}
 		t.Cleanup(thumb.ReleasePixels)
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			composer.Composer(c, state, composer.Options{
+		tt := newTester(t, func() {
+			composer.Composer(state, composer.Options{
 				Label: "Prompt",
 				Attachments: composer.AttachmentOptions{
 					Enabled: true,
@@ -265,14 +272,18 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 		})
 		activeState := stateA
 		attEnabled := true
-		tt := ui.NewTester(func(c *ui.Context) {
-			composer.Composer(c, activeState, composer.Options{
-				Label: "Prompt",
-				Attachments: composer.AttachmentOptions{
-					Enabled: attEnabled,
-					Files:   sharedDZ,
-				},
-			})
+		rev := ui.NewSignal(0)
+		tt := newTester(t, func() {
+			composer.Composer(activeState, composer.Options{StateFunc: func() *composer.State { rev.Get(); return activeState }, OptionsFunc: func() composer.Options {
+				rev.Get()
+				return composer.Options{
+					Label: "Prompt",
+					Attachments: composer.AttachmentOptions{
+						Enabled: attEnabled,
+						Files:   sharedDZ,
+					},
+				}
+			}})
 		}, 640, 360)
 		tt.Frame()
 
@@ -281,11 +292,13 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 			t.Fatal("add a.png failed")
 		}
 		attEnabled = false
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		if !stateA.SelectDraftSlot(1) {
 			t.Fatal("SelectDraftSlot(1) while attachments temporarily hidden failed")
 		}
 		attEnabled = true
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		if sharedDZ.Len() != 0 {
 			t.Fatalf("slot B inherited slot A files across Attachments.Enabled toggle: len=%d", sharedDZ.Len())
@@ -297,6 +310,7 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 		// Direction 2: swapping composer from stateA to stateB revokes stateA's write authority on sharedDZ.
 		sharedDZ.Clear()
 		activeState = stateB
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		if _, ok := sharedDZ.AddPNGBytes("b.png", tinyTestPNG(t)); !ok {
 			t.Fatal("add b.png failed")
@@ -314,8 +328,8 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 			state.Close()
 			files.Close()
 		})
-		tt := ui.NewTester(func(c *ui.Context) {
-			composer.Composer(c, state, composer.Options{
+		tt := newTester(t, func() {
+			composer.Composer(state, composer.Options{
 				Label: "Prompt",
 				Attachments: composer.AttachmentOptions{
 					Enabled:       true,
@@ -447,8 +461,8 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 	t.Run("round_trip_A_B_A_isolates_native_undo_history", func(t *testing.T) {
 		state := composer.NewState()
 		t.Cleanup(state.Close)
-		tt := ui.NewTester(func(c *ui.Context) {
-			composer.Composer(c, state, composer.Options{Label: "Prompt", ReduceMotion: true})
+		tt := newTester(t, func() {
+			composer.Composer(state, composer.Options{Label: "Prompt", ReduceMotion: true})
 		}, 640, 360)
 		tt.SetLocale("en")
 		click(t, tt, "Prompt")
@@ -503,8 +517,8 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 			state.Close()
 			files.Close()
 		})
-		tt := ui.NewTester(func(c *ui.Context) {
-			composer.Composer(c, state, composer.Options{
+		tt := newTester(t, func() {
+			composer.Composer(state, composer.Options{
 				Label:        "Prompt",
 				ReduceMotion: true,
 				Attachments:  composer.AttachmentOptions{Enabled: true, Files: files},
@@ -551,8 +565,8 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 				})
 				cancels := 0
 				var observedSlots []int
-				tt := ui.NewTester(func(c *ui.Context) {
-					composer.Composer(c, state, composer.Options{
+				tt := newTester(t, func() {
+					composer.Composer(state, composer.Options{
 						Label:        "Prompt",
 						ReduceMotion: true,
 						Attachments: composer.AttachmentOptions{
@@ -634,8 +648,8 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 				cancels := 0
 				armed := false
 				fired := false
-				tt := ui.NewTester(func(c *ui.Context) {
-					composer.Composer(c, state, composer.Options{
+				tt := newTester(t, func() {
+					composer.Composer(state, composer.Options{
 						Label:        "Prompt",
 						ReduceMotion: true,
 						Attachments: composer.AttachmentOptions{
@@ -717,8 +731,8 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 			state.Close()
 			files.Close()
 		})
-		tt := ui.NewTester(func(c *ui.Context) {
-			composer.Composer(c, state, composer.Options{
+		tt := newTester(t, func() {
+			composer.Composer(state, composer.Options{
 				Label:        "Prompt",
 				ReduceMotion: true,
 				Attachments: composer.AttachmentOptions{
@@ -845,8 +859,8 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 				}
 				t.Cleanup(thumb.ReleasePixels)
 
-				tt := ui.NewTester(func(c *ui.Context) {
-					composer.Composer(c, state, composer.Options{
+				tt := newTester(t, func() {
+					composer.Composer(state, composer.Options{
 						Label:        "Prompt",
 						ReduceMotion: true,
 						Attachments: composer.AttachmentOptions{

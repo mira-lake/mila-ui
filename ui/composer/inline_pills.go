@@ -4,10 +4,11 @@ import (
 	"math"
 	"sort"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -34,14 +35,19 @@ type cachedParaBand struct {
 	localMaxY float32
 }
 
+type pillLine struct {
+	Start, End int
+	Rect       ui.Rect
+}
+
 type shapedPillParagraph struct {
-	paraIndex    int
-	firstSpan    int
-	endSpan      int
-	layout       *ui.TextLayout
-	lines        []ui.TextLine
-	spanU16Start []int
-	spanU16End   []int
+	paraIndex     int
+	firstSpan     int
+	endSpan       int
+	selection     func(int, int) []ui.Rect
+	lines         []pillLine
+	spanRuneStart []int
+	spanRuneEnd   []int
 }
 
 type inlinePillRect struct {
@@ -348,8 +354,8 @@ func buildShapedPillParagraph(
 			weight = 600
 		}
 		richSpans = append(richSpans, ui.Span{
-			Text:   paraText[localStart:localEnd],
-			Weight: weight,
+			Text:  paraText[localStart:localEnd],
+			Style: style.FontWeight(style.Weight(weight)),
 		})
 		cursor = localEnd
 	}
@@ -360,44 +366,54 @@ func buildShapedPillParagraph(
 		return shapedPillParagraph{}, false
 	}
 
-	layout := ui.ShapeRichTextWith(richSpans, font, ui.TextShape{
-		Width:     cw,
-		Direction: dir,
+	layout := ui.ShapeRichTextWith(richSpans, style.Of(style.Font(font.Family), style.FontSize(font.Size), style.LineHeight(inlinePillLineHeight)), ui.TextShape{
+		Width: cw,
+		RTL:   dir == ui.RightToLeft,
 	})
-	shapedLines := layout.Lines()
+	shapedLines := make([]pillLine, len(layout.Lines))
+	for i, line := range layout.Lines {
+		shapedLines[i] = pillLine{line.Start, line.End, ui.Rect{Y: line.Y, H: line.Height}}
+	}
 
 	nSpans := endSpan - firstSpan
 	uStarts := make([]int, nSpans)
 	uEnds := make([]int, nSpans)
-	u16Byte := 0
-	u16Pos := 0
-	advanceUTF16 := func(targetByte int) int {
-		for u16Byte < targetByte && u16Byte < len(paraText) {
-			r, size := utf8.DecodeRuneInString(paraText[u16Byte:])
-			u16Pos += utf16.RuneLen(r)
-			u16Byte += size
+	runeByte := 0
+	runePos := 0
+	advanceRunes := func(targetByte int) int {
+		for runeByte < targetByte && runeByte < len(paraText) {
+			_, size := utf8.DecodeRuneInString(paraText[runeByte:])
+			runePos++
+			runeByte += size
 		}
-		return u16Pos
+		return runePos
 	}
 	for i := range nSpans {
 		sp := allSpans[firstSpan+i]
 		localStart := max(0, sp.PillDisplayByteStart-paraByteStart)
 		localEnd := min(len(paraText), sp.PillDisplayByteEnd-paraByteStart)
 		if localStart >= localEnd {
-			uStarts[i], uEnds[i] = u16Pos, u16Pos
+			uStarts[i], uEnds[i] = runePos, runePos
 			continue
 		}
-		uStarts[i] = advanceUTF16(localStart)
-		uEnds[i] = advanceUTF16(localEnd)
+		uStarts[i] = advanceRunes(localStart)
+		uEnds[i] = advanceRunes(localEnd)
 	}
 	return shapedPillParagraph{
-		paraIndex:    paraIdx,
-		firstSpan:    firstSpan,
-		endSpan:      endSpan,
-		layout:       layout,
-		lines:        shapedLines,
-		spanU16Start: uStarts,
-		spanU16End:   uEnds,
+		paraIndex: paraIdx,
+		firstSpan: firstSpan,
+		endSpan:   endSpan,
+		selection: func(a, b int) []ui.Rect {
+			rects := layout.Selection(a, b)
+			out := make([]ui.Rect, len(rects))
+			for i, r := range rects {
+				out[i] = ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+			}
+			return out
+		},
+		lines:         shapedLines,
+		spanRuneStart: uStarts,
+		spanRuneEnd:   uEnds,
 	}, true
 }
 
@@ -419,36 +435,36 @@ func extractParagraphPillRects(
 	if firstLine >= len(lines) || lines[firstLine].Rect.Y > localMaxY {
 		return dst, firstLine == 0 && localMinY <= 0, firstLine >= len(lines)
 	}
-	visU16Start := lines[firstLine].Start
-	visU16End := lines[firstLine].End
+	visRuneStart := lines[firstLine].Start
+	visRuneEnd := lines[firstLine].End
 	lastLine := firstLine
 	for i := firstLine + 1; i < len(lines); i++ {
 		if lines[i].Rect.Y > localMaxY {
 			break
 		}
 		lastLine = i
-		visU16Start = min(visU16Start, lines[i].Start)
-		visU16End = max(visU16End, lines[i].End)
+		visRuneStart = min(visRuneStart, lines[i].Start)
+		visRuneEnd = max(visRuneEnd, lines[i].End)
 	}
 	coveredFromTop := firstLine == 0
 	coveredToBottom := lastLine == len(lines)-1
 
 	nSpans := sp.endSpan - sp.firstSpan
 	startIdx := sort.Search(nSpans, func(i int) bool {
-		return sp.spanU16End[i] > visU16Start
+		return sp.spanRuneEnd[i] > visRuneStart
 	})
 	for i := startIdx; i < nSpans; i++ {
-		uStart := sp.spanU16Start[i]
-		if uStart >= visU16End {
+		uStart := sp.spanRuneStart[i]
+		if uStart >= visRuneEnd {
 			break
 		}
-		uEnd := sp.spanU16End[i]
-		if uEnd <= uStart || uEnd <= visU16Start {
+		uEnd := sp.spanRuneEnd[i]
+		if uEnd <= uStart || uEnd <= visRuneStart {
 			continue
 		}
 		si := sp.firstSpan + i
 		span := allSpans[si]
-		selRects := sp.layout.SelectionRects(ui.TextInputRange{Start: uStart, End: uEnd})
+		selRects := sp.selection(uStart, uEnd)
 		if len(selRects) == 0 {
 			continue
 		}
@@ -485,16 +501,16 @@ func extractParagraphPillRects(
 	return dst, coveredFromTop, coveredToBottom
 }
 
-func inlinePillColors(tone theme.Tone, dangerFill, dangerBorder, disabledFill, disabledBorder ui.Color, black, armed, hovered, disabled bool) (fill, border ui.Color) {
+func inlinePillColors(tone theme.Tone, dangerFill, dangerBorder, disabledFill, disabledBorder style.Color, black, armed, hovered, disabled bool) (fill, border style.Color) {
 	if disabled {
 		if black {
-			return ui.Transparent, disabledBorder
+			return style.Transparent, disabledBorder
 		}
 		return disabledFill, disabledBorder
 	}
 	if armed {
 		if black {
-			return ui.Transparent, dangerBorder
+			return style.Transparent, dangerBorder
 		}
 		return dangerFill, dangerBorder
 	}
@@ -503,7 +519,7 @@ func inlinePillColors(tone theme.Tone, dangerFill, dangerBorder, disabledFill, d
 		if hovered && tone.Mark.A > 0 {
 			edge = tone.Mark
 		}
-		return ui.Transparent, edge
+		return style.Transparent, edge
 	}
 	bg := tone.Surface
 	edge := tone.Border
@@ -536,70 +552,88 @@ func caretParagraphIndex(text string, caretRune int) int {
 	return para
 }
 
-func attachInlinePills(
-	c *ui.Context,
-	editor ui.Element,
-	editorWrap ui.Element,
-	state *State,
-	proj composercore.PillProjection,
-	trailClearance float32,
-	composing bool,
-	caretDisplayRune int,
-	armedRefIdx int,
-	o Options,
-	tok theme.Tokens,
-	palette composerPalette,
-	completionOpen bool,
-) {
-	spans := proj.Spans
-	if len(spans) == 0 {
-		state.ed.inlinePills.reset()
-		return
-	}
+func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lines ui.Reader[ui.TextLines]) {
+	state := b.state
+	c := ui.Current()
+	hover := ui.NewSignal(-1)
+	clear := func() { state.ed.inlinePills.clearHover(); hover.Set(-1) }
+	editor.OnHover(func(in bool) {
+		if !in {
+			clear()
+		}
+	})
+	editor.OnPointerMove(func(x, y float32) {
+		ip := &state.ed.inlinePills
 
-	textSnapshot := proj.Display
-	font := ui.Font{
-		Family:     tok.Typography.UIFont,
-		Size:       tok.Typography.Body,
-		LineHeight: inlinePillLineHeight,
-		Lang:       c.Locale(),
-	}
-	dir := c.Direction()
-	projRev := state.ed.pillProjRevision
-	edBounds := editor.Bounds()
-	cwNow := edBounds.W - trailClearance
-	renderedFresh := state.ed.inlinePills.renderedLayout.projRevision == projRev &&
-		state.ed.inlinePills.renderedLayout.font == font &&
-		state.ed.inlinePills.renderedLayout.direction == dir &&
-		state.ed.inlinePills.renderedScrollY == state.ed.editorScroll.Y &&
-		(edBounds.W <= 0 || state.ed.inlinePills.renderedLayout.width == cwNow) &&
-		(edBounds.H <= 0 || state.ed.inlinePills.renderedViewH == edBounds.H)
-	if !renderedFresh {
-		state.ed.inlinePills.rendered = state.ed.inlinePills.rendered[:0]
-		state.ed.inlinePills.clearHover()
-	}
-	if renderedFresh && len(state.ed.refs) > 0 && !o.Disabled && !composing && !completionOpen {
-		px, py, over := editor.PointerPosition()
-		state.ed.inlinePills.syncPointer(px, py, over, editor.Pressed())
-	} else {
-		state.ed.inlinePills.clearHover()
-	}
+		ip.syncPointer(x, y, true, false)
+		if ip.hoverValid {
+			hover.Set(ip.hoveredRef)
+		} else {
+			hover.Set(-1)
+		}
+	})
+	ui.Watch(lines.Get, func(v, prev ui.TextLines) {
+		state.ed.editorLines = v
+		if v.ScrollY != prev.ScrollY {
+			clear()
+		}
+		if len(state.ed.pillProj.Spans) > 0 {
+			wrap.Repaint()
+		}
+	})
+	ui.Watch(editor.Size().Get, func(_, _ ui.Size) { clear(); wrap.Repaint() })
+	ui.Watch(func() *theme.Tokens { return b.frame.Get().tok }, func(_, _ *theme.Tokens) { clear(); wrap.Repaint() })
+	ui.Effect(func() {
+		b.frame.Get()
+		hover.Get()
+		wrap.Repaint()
+	})
+	wrap.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !editor.Valid() || !wrap.Valid() {
+			return
+		}
+		area, parent := editor.LayoutBounds(), wrap.LayoutBounds()
+		r.X += area.X - parent.X
+		r.Y += area.Y - parent.Y
+		r.W = area.W
+		r.H = area.H
+		f := b.frame.Peek()
+		proj, trailClearance, composing, caretDisplayRune := state.ed.pillProj, f.clearance, editor.Composing(), state.ed.lastDispCaret
+		armedRefIdx, o, tok, palette, completionOpen := f.armed, f.o, *f.tok, f.palette, f.session.open
+		spans := proj.Spans
+		if len(spans) == 0 {
+			state.ed.inlinePills.reset()
+			return
+		}
 
-	disabled := o.Disabled
-	hoveredRef := -1
-	if state.ed.inlinePills.hoverValid {
-		hoveredRef = state.ed.inlinePills.hoveredRef
-	}
-	composePara := -1
-	if composing {
-		composePara = caretParagraphIndex(textSnapshot, caretDisplayRune)
-	}
+		textSnapshot := proj.Display
+		font := ui.Font{
+			Family: tok.Typography.UIFont,
+			Size:   tok.Typography.Body,
 
-	black, radius := tok.Traits.FlatRestingSurfaces, tok.Radius.Small
-	dangerFill, dangerBorder := tok.Status.Danger.Surface, tok.Status.Danger.Border
-	disabledFill, disabledBorder := tok.Disabled.Surface, tok.Disabled.Border
-	editor.Draw(func(p *ui.Painter, r ui.Rect) {
+			Lang: c.Locale(),
+		}
+		dir := c.Direction()
+		projRev := state.ed.pillProjRevision
+		disabled := o.Disabled
+		hoveredRef := -1
+		if state.ed.inlinePills.hoverValid {
+			hoveredRef = state.ed.inlinePills.hoveredRef
+		}
+		composePara := -1
+		if composing {
+			composePara = caretParagraphIndex(textSnapshot, caretDisplayRune)
+		}
+
+		black, radius := tok.Traits.FlatRestingSurfaces, tok.Radius.Small
+		dangerFill, dangerBorder := tok.Status.Danger.Surface, tok.Status.Danger.Border
+		disabledFill, disabledBorder := tok.Disabled.Surface, tok.Disabled.Border
+		layout := lines.Peek()
 		cw := r.W - trailClearance
+		// The native editor reserves one DIP at the wrap boundary for the caret.
+		if cw > 1 {
+			cw--
+		}
 		if cw <= 0 || r.H <= 0 {
 			state.ed.inlinePills.rendered = state.ed.inlinePills.rendered[:0]
 			state.ed.inlinePills.renderedLayout = inlinePillLayoutKey{}
@@ -610,17 +644,17 @@ func attachInlinePills(
 		if dir == ui.RightToLeft {
 			originX = trailClearance
 		}
-		scrollY := state.ed.editorScroll.Y
+		scrollY := layout.ScrollY
 		visMinY := max(float32(0), scrollY)
 		visMaxY := max(visMinY, scrollY+r.H)
-		first, last := state.ed.editorLines.At(visMinY), state.ed.editorLines.At(visMaxY)
+		first, last := layout.At(visMinY), layout.At(visMaxY)
 		layoutKey := inlinePillLayoutKey{
 			projRevision: projRev,
 			width:        cw,
 			font:         font,
 			direction:    dir,
 		}
-		cached := state.ed.inlinePills.ensureLayout(first, last, visMinY, visMaxY, layoutKey, textSnapshot, spans, &state.ed.editorLines)
+		cached := state.ed.inlinePills.ensureLayout(first, last, visMinY, visMaxY, layoutKey, textSnapshot, spans, &layout)
 		rendered := state.ed.inlinePills.rendered[:0]
 
 		p.Clip(r, 0, func() {
@@ -632,7 +666,7 @@ func attachInlinePills(
 				if composePara >= 0 && item.paraIndex == composePara && sp.PillDisplayRuneEnd > caretDisplayRune {
 					continue
 				}
-				paraTop := state.ed.editorLines.Top(item.paraIndex)
+				paraTop := layout.Top(item.paraIndex)
 				local := ui.Rect{
 					X: originX + item.rect.X,
 					Y: paraTop - scrollY + item.rect.Y,
@@ -660,7 +694,7 @@ func attachInlinePills(
 					p.Fill(drawRect, fill, radius)
 				}
 				if border.A > 0 {
-					p.Stroke(drawRect, border, radius, inlinePillBorderWidth)
+					p.Border(drawRect, border, inlinePillBorderWidth, radius)
 				}
 			}
 		})
@@ -669,8 +703,11 @@ func attachInlinePills(
 		state.ed.inlinePills.renderedScrollY = scrollY
 		state.ed.inlinePills.renderedViewH = r.H
 	})
-
-	renderInlineRefHoverTooltip(c, editor, editorWrap, state, o, tok, composing, completionOpen)
+	ui.Dynamic(func() {
+		f := b.frame.Get()
+		hover.Get()
+		renderInlineRefHoverTooltip(editor.Element, wrap, state, f.o, *f.tok, editor.Composing(), f.session.open)
+	})
 }
 
 func inlinePillTooltipText(ref composercore.TrackedRef) string {
@@ -685,7 +722,7 @@ func inlinePillTooltipText(ref composercore.TrackedRef) string {
 }
 
 func renderInlineRefHoverTooltip(
-	c *ui.Context,
+
 	editor ui.Element,
 	editorWrap ui.Element,
 	state *State,
@@ -736,14 +773,14 @@ func renderInlineRefHoverTooltip(
 		border = tok.Border.Strong
 	}
 
-	c.Key("inline-ref-tooltip")
-	bubble := ui.Row(c).Absolute().Left(left).Top(top).ZIndex(4).
-		MaxWidth(maxTipW).Padding(3, 8).Radius(tok.Radius.Control).
-		Background(bg).Border(1, border).
+	bubble := ui.Row().
+		Key("inline-ref-tooltip").
+		Style(style.Position(style.Absolute), style.Left(left), style.Top(top), style.ZIndex(4), style.MaxWidth(maxTipW),
+			style.Padding(3, 8), style.Radius(tok.Radius.Control), style.Background(bg), style.BorderWidth(1),
+			style.BorderColor(border)).
 		IgnoreInput(true).Role(ui.RoleTooltip).Label(tip)
-	tok.Shadow.Floating.Apply(bubble)
+	bubble.Style(tok.Shadow.Floating.Attr())
 	bubble.Children(func() {
-		ui.Text(c, tip).FontSize(tok.Typography.Micro).FontWeight(500).
-			TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").AccessHidden(true)
+		ui.Text(tip).Style(style.FontSize(tok.Typography.Micro), style.FontWeight(500), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.Ellipsis("…")).AccessHidden(true)
 	})
 }

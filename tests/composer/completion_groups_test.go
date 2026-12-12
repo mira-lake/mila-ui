@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
@@ -50,7 +51,7 @@ func TestCompletionBrowseOrder(t *testing.T) {
 				}
 				for i, label := range want {
 					row, ok := tt.AccessByRole(ui.RoleButton, label)
-					if !ok || !row.Checked {
+					if !ok || !row.Selected {
 						t.Fatalf("row %d: expected highlighted %q, got %+v", i, label, row)
 					}
 					tt.Key(0, ui.KeyDown)
@@ -116,10 +117,11 @@ func TestGroupedCompletionRefreshDeliversHighlightedOccurrence(t *testing.T) {
 				f.categories[0], f.categories[1] = f.categories[1], f.categories[0]
 				f.items[0].Variants = []string{"current"}
 				f.items[0].Meta = map[string]string{"revision": "updated"}
+				f.update()
 				tt.Frame()
 				row, ok := tt.AccessByRole(ui.RoleButton, "Target")
 				peer, hasPeer := tt.AccessByRole(ui.RoleButton, "Peer")
-				if !ok || !hasPeer || !row.Checked || row.Bounds.Y >= peer.Bounds.Y {
+				if !ok || !hasPeer || !row.Selected || row.Bounds.Y >= peer.Bounds.Y {
 					t.Fatalf("highlight after regrouping: target %+v, peer %+v", row, peer)
 				}
 				if input == "keyboard" {

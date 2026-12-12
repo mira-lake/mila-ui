@@ -1,10 +1,11 @@
 package composer
 
 import (
-	"fmt"
-	"strings"
+	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -25,213 +26,282 @@ const (
 	execModelListNarrowMax float32 = 152
 )
 
-func renderExecutionModels(c *ui.Context, state *ExecutionState, o ExecutionOptions, scope executionScope, panel, rail ui.Element, narrow, searchExpanded bool) (escape bool) {
-	placeholder := o.SearchPlaceholder
-	if placeholder == "" {
-		placeholder = i18n.Text(c, "composerModelSearch", nil)
+type modelList struct {
+	models          []ExecutionModel
+	providers       []ExecutionProvider
+	selected, focus string
+	scope           executionScope
+	canStar         bool
+}
+
+func sameModelList(a, b *modelList) bool {
+	if a.scope != b.scope || a.selected != b.selected || a.canStar != b.canStar || a.focus != b.focus || !slices.Equal(a.providers, b.providers) {
+		return false
 	}
+	return slices.EqualFunc(a.models, b.models, func(x, y ExecutionModel) bool {
+		return x.ID == y.ID && x.Label == y.Label && x.Meta == y.Meta && x.Provider == y.Provider && x.ProviderID == y.ProviderID && x.Favorite == y.Favorite && x.Disabled == y.Disabled && x.Icon == y.Icon
+	})
+}
+
+func renderExecutionModels(state *ExecutionState, o ExecutionOptions, panel, rail ui.Element, narrow func() bool, searchExpanded func() bool) {
+	c := ui.Current()
+	read := o.OptionsFunc
+	placeholder := func() string {
+		if label := read().SearchPlaceholder; label != "" {
+			return label
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerModelSearch", nil)
+	}
+	catalog := new(executionCatalog)
 	selectModel := func(id string) {
-		if o.Disabled || id == "" {
+		o := read()
+		model, ok := findExecutionModel(o.Models, id)
+		if !ok || o.Disabled || model.Disabled || id == "" {
 			return
 		}
 		state.highlightID = id
 		if o.OnModelChange != nil {
 			o.OnModelChange(id)
 		}
-		c.Invalidate()
 	}
-
-	submit := func() { selectModel(state.highlightID) }
-	// Binding the new search input can move focus from the panel mid-build.
-	panelFocused := panel.Focused()
-	var step int
-	if searchExpanded {
-		step, escape = renderExecutionSearch(c, state, o, placeholder, submit)
-		// TextInputBase applies pending committed text as its constructor returns.
-		scope.Query = strings.TrimSpace(state.Query)
+	submit := func() {
+		o := read()
+		rows := projectExecutionCatalog(catalog, o.Models, state.executionScope(o))
+		id := highlightExecutionRow(rows, o.Models, state.highlightID, o.ModelID, state.Query != state.lastQuery)
+		selectModel(id)
 	}
-	catalog := ui.Local(rail, "exec-catalog", func() executionCatalog { return executionCatalog{} })
-	rows := projectExecutionCatalog(catalog, o.Models, scope)
-	queryChanged := state.Query != state.lastQuery
-	state.highlightID = highlightExecutionRow(rows, o.Models, state.highlightID, o.ModelID, queryChanged)
-	if queryChanged {
-		state.lastQuery = state.Query
-		state.revealHighlight = state.highlightID != ""
-	}
-
-	moveHighlight := func(delta int) {
+	buttons := map[string]ui.Element{}
+	step := func(delta int) {
+		o := read()
+		rows := projectExecutionCatalog(catalog, o.Models, state.executionScope(o))
+		if state.Query != state.lastQuery {
+			state.highlightID = highlightExecutionRow(rows, o.Models, state.highlightID, o.ModelID, true)
+			state.lastQuery = state.Query
+		}
 		if id, ok := stepExecutionRow(rows, o.Models, state.highlightID, delta); ok {
 			state.highlightID = id
-			state.revealHighlight = true
-			c.Invalidate()
-		}
-	}
-
-	if !searchExpanded {
-		renderExecutionScopeHeader(c, state, o, scope, rows.Count(), placeholder)
-	}
-	// The panel can still own a key delivered just as type-to-search opens the editor.
-	if panelFocused && !o.Disabled {
-		panel.OnShortcut(0, ui.KeyEnter, submit)
-		if panel.Shortcut(0, ui.KeyDown) {
-			step = 1
-		}
-		if panel.Shortcut(0, ui.KeyUp) {
-			step = -1
-		}
-	}
-	if step != 0 {
-		moveHighlight(step)
-	}
-
-	focusedModel := renderExecutionModelList(c, state, o, catalog, rows, scope, selectModel, narrow)
-	if !searchExpanded && !o.Disabled && rail.FocusWithin() {
-		stepModel := func(delta int) {
-			if focusedModel != "" {
-				state.highlightID = focusedModel
+			if rail.FocusWithin() && !searchExpanded() {
+				if btn := buttons[id]; btn.Valid() {
+					btn.Focus()
+					btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				}
+				return
 			}
-			moveHighlight(delta)
-			state.focusNextModel = state.highlightID
+			state.revealHighlight = true
+			state.Refresh()
 		}
-		rail.OnShortcut(0, ui.KeyDown, func() { stepModel(1) }).
-			OnShortcut(0, ui.KeyUp, func() { stepModel(-1) })
 	}
-	return escape
+	panel.OnShortcut(0, ui.KeyEnter, func() {
+		if panel.Focused() {
+			submit()
+		}
+	})
+	panel.OnShortcut(0, ui.KeyDown, func() {
+		if panel.Focused() {
+			step(1)
+		}
+	}).OnShortcut(0, ui.KeyUp, func() {
+		if panel.Focused() {
+			step(-1)
+		}
+	})
+	rail.OnShortcut(0, ui.KeyDown, func() { step(1) }).OnShortcut(0, ui.KeyUp, func() { step(-1) })
+	ui.Show(searchExpanded, func() { renderExecutionSearch(state, o, placeholder, submit, step) }, func() {
+		ui.Dynamic(func() {
+			o := read()
+			state.changes.Get()
+			scope := state.executionScope(o)
+			rows := projectExecutionCatalog(catalog, o.Models, scope)
+			renderExecutionScopeHeader(state, o, scope, rows.Count(), placeholder())
+		})
+	})
+	list := ui.NewMemoFunc(func() *modelList {
+		state.changes.Get()
+		o := read()
+		scope := state.executionScope(o)
+		return &modelList{slices.Clone(o.Models), slices.Clone(o.Providers), o.ModelID, state.highlightID, scope, o.OnToggleFavorite != nil}
+	}, sameModelList)
+	ui.Dynamic(func() {
+		v := list.Get()
+		clear(buttons)
+		o := ui.Untrack(read)
+		o.Models = v.models
+		o.Providers = v.providers
+		if o.OnToggleFavorite != nil {
+			o.OnToggleFavorite = func(id string) {
+				if fn := read().OnToggleFavorite; fn != nil {
+					fn(id)
+				}
+			}
+		}
+		scope := v.scope
+		rows := projectExecutionCatalog(catalog, o.Models, scope)
+		queryChanged := state.Query != state.lastQuery
+		state.highlightID = highlightExecutionRow(rows, o.Models, state.highlightID, o.ModelID, queryChanged)
+		if queryChanged {
+			state.lastQuery = state.Query
+			state.revealHighlight = state.highlightID != ""
+		}
+		renderExecutionModelList(state, o, catalog, rows, scope, selectModel, narrow, buttons)
+	})
 }
 
-func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOptions, placeholder string, submit func()) (step int, escape bool) {
-	tok := theme.TokensOf(c)
-	c.Key("exec-search-row")
-	searchRow := overlay.SearchRow(c, execModelHeaderHeight, 6).FillWidth().Padding(0, 8, 0, 10)
-	overlay.ApplySearchRowFocus(tok, searchRow, tok.Radius.Control)
+func renderExecutionSearch(state *ExecutionState, o ExecutionOptions, placeholder func() string, submit func(), step func(int)) {
+	tokens := theme.TokensOf()
+
+	searchRow := overlay.SearchRow(execModelHeaderHeight, 6).Style(style.Width(style.Fill)).Style(style.Padding(0, 8, 0, 10))
+	overlay.ApplySearchRowFocus(searchRow, 0)
 	searchRow.Children(func() {
-		ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-		c.Key("exec-search-input")
-		clearLabel := i18n.Text(c, "selectClear", nil)
-		collapseSearch := func() { state.collapseSearch(c) }
-		inp := input.SearchInput(c, &state.Query, input.SearchOptions{
-			Placeholder:  placeholder,
-			ClearLabel:   clearLabel,
-			HideIcon:     true,
-			Size:         button.Compact,
-			Appearance:   input.Borderless,
-			Disabled:     o.Disabled,
-			ReduceMotion: o.ReduceMotion,
-			OnClear:      collapseSearch,
-		}).Bind(&state.searchInput).Height(28).FontSize(tok.Typography.Label).SelectionColor(tok.Selection.TextSurface)
-		keys := overlay.TrackPreedit(inp)
+		ui.Icon(icons.Search()).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return tokens.Get().Text.Muted }), style.NoShrink(true)).AccessHidden(true)
+
+		c := ui.Current()
+		clearLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClear", nil) }
+		collapseSearch := func() { state.collapseSearch() }
+		value := ui.NewSignal(state.Query)
+		ui.Watch(value.Get, func(v, _ string) {
+			if v != state.Query {
+				state.Query = v
+				state.Refresh()
+			}
+		})
+		ui.Watch(state.changes.Get, func(_, _ uint64) { value.Set(state.Query) })
+		inp := input.SearchInput(value, input.SearchOptions{
+			PlaceholderFunc: placeholder,
+			ClearLabelFunc:  clearLabel,
+			HideIcon:        true,
+			Size:            button.Compact,
+			Appearance:      input.Borderless,
+			Disabled:        o.Disabled,
+			ReduceMotion:    o.ReduceMotion,
+			OnClear:         collapseSearch,
+		})
+		inp.OnChange(func() { state.Query = value.Peek(); state.Refresh() })
+		inp.Ref(&state.searchInput).Style(style.Height(28)).Style(style.Dynamic(func() style.Attr {
+			tok := tokens.Get()
+			return style.Of(style.FontSize(tok.Typography.Label), style.SelectionColor(tok.Selection.TextSurface))
+		}))
+		hub := overlay.NewInputHub()
+		searchRow.ObserveInput(hub.Dispatch)
+		keys := overlay.TrackPreedit(inp, hub)
+		if o.OnSearchInput != nil {
+			o.OnSearchInput(inp)
+		}
 		if o.Disabled {
 			return
 		}
 		inp.OnTextKey(func(k ui.TextKey) bool {
 			return k.Key == ui.KeyEnter && keys.Composing(k)
-		}).OnSubmit(submit).AutoFocus()
-		if keys.Shortcut(inp, 0, ui.KeyDown) {
-			step = 1
-		}
-		if keys.Shortcut(inp, 0, ui.KeyUp) {
-			step = -1
-		}
-		escape = keys.Shortcut(inp, 0, ui.KeyEscape)
-
-		// The expanded empty search still needs a pointer target to collapse it.
-		if state.Query == "" {
-			button.IconButton(c.Key("exec-search-collapse"), clearLabel, icons.X(), button.Style{
+		}).OnSubmit(func() {
+			if inp.Valid() && !o.OptionsFunc().Disabled {
+				state.pendingSubmit = submit
+				state.submit.Set(state.submit.Peek() + 1)
+			}
+		}).AutoFocus()
+		keys.OnShortcut(inp.Element, 0, ui.KeyDown, func() { step(1) })
+		keys.OnShortcut(inp.Element, 0, ui.KeyUp, func() { step(-1) })
+		keys.OnShortcut(inp.Element, 0, ui.KeyEscape, collapseSearch)
+		ui.Show(func() bool { return value.Get() == "" }, func() {
+			button.IconButton(ui.Untrack(clearLabel), icons.X(), button.Style{
 				Size:         button.Mini,
 				Variant:      button.Quiet,
 				ReduceMotion: o.ReduceMotion,
-			}).TabStop(false).KeepFocus().OnClick(collapseSearch)
-		}
+			}).Label(clearLabel).TabStop(false).KeepFocus().OnClick(collapseSearch)
+		})
 	})
-	return step, escape
 }
 
-func (s *ExecutionState) collapseSearch(c *ui.Context) {
+func (s *ExecutionState) collapseSearch() {
 	s.Query = ""
 	s.searchOpen = false
-	s.panelRoot.Focus(c)
-	c.Invalidate()
+	s.Refresh()
+	panel := s.panelRoot
+	ui.Current().Post(func() {
+		if panel.Valid() {
+			panel.Focus()
+		}
+	})
 }
 
-func renderExecutionScopeHeader(c *ui.Context, state *ExecutionState, o ExecutionOptions, scope executionScope, count int, placeholder string) {
-	tok := theme.TokensOf(c)
+func renderExecutionScopeHeader(state *ExecutionState, o ExecutionOptions, scope executionScope, count int, placeholder string) {
+	tokens := theme.TokensOf()
 
-	title := i18n.Text(c, "composerModelLabel", nil)
+	title := i18n.Text("composerModelLabel", nil)
 	if len(o.Providers) > 0 {
-		title = i18n.Text(c, "composerExecAllProviders", nil)
+		title = i18n.Text("composerExecAllProviders", nil)
 		if scope.ProviderID == ExecutionProviderFavorites {
-			title = i18n.Text(c, "composerExecFavorites", nil)
+			title = i18n.Text("composerExecFavorites", nil)
 		} else if p, ok := findExecutionProvider(o.Providers, scope.ProviderID); ok {
 			title = p.Label
 		}
 	}
 
-	c.Key("exec-scope-header")
-	ui.Row(c).FillWidth().Height(execModelHeaderHeight).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-		ui.Row(c).MinWidth(0).Grow(1).AlignItems(ui.Center).Gap(5).Children(func() {
-			ui.Text(c, title).MinWidth(0).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
-			if count > 0 {
-				ui.Text(c, fmt.Sprintf("%d", count)).FontSize(tok.Typography.Micro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+	ui.Row().
+		Key("exec-scope-header").
+		Style(style.Width(style.Fill), style.Height(execModelHeaderHeight), style.Padding(0, 8, 0, 10), style.Gap(6), style.Align(style.Center), style.Justify(style.SpaceBetween)).
+		Children(func() {
+			ui.Row().Style(style.MinWidth(0), style.Grow(1), style.Align(style.Center), style.Gap(5)).Children(func() {
+				ui.Text(title).Style(style.MinWidth(0), style.Dynamic(func() style.Attr {
+					tok := tokens.Get()
+					return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary))
+				}), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"))
+				if count > 0 {
+					ui.Textf("%d", count).Style(style.Dynamic(func() style.Attr { return microMuted(tokens.Get()) }), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+				}
+			})
+			if !o.Disabled {
+				btn := button.IconButton(placeholder, icons.Search(), button.Style{
+					Size:         button.Compact,
+					Variant:      button.Quiet,
+					ReduceMotion: o.ReduceMotion,
+				})
+				btn.OnClick(func() {
+					state.searchOpen = true
+
+					state.Refresh()
+				})
 			}
 		})
-		if !o.Disabled {
-			c.Key("exec-search-trigger")
-			btn := button.IconButton(c, placeholder, icons.Search(), button.Style{
-				Size:         button.Compact,
-				Variant:      button.Quiet,
-				ReduceMotion: o.ReduceMotion,
-			})
-			btn.OnClick(func() {
-				state.searchOpen = true
-				state.searchInput.Focus(c)
-				c.Invalidate()
-			})
-		}
-	})
 }
 
 // The viewport reserves space from the full catalog so filtering only changes
 // its contents. Side-by-side rails reserve whole rows and can use extra height
 // supplied by the control stage, up to the existing scroll limit.
-func executionModelViewport(c *ui.Context, modelCount int, narrow bool) ui.Element {
+func executionModelViewport(modelCount int, narrow func() bool) ui.Element {
 	stride := execModelRowHeight + execModelListGap
 	inset := 2*execModelListPadding - execModelListGap
 	catalogHeight := inset + float32(modelCount)*stride
-	list := ui.Scroll(c.Key("exec-model-scroll")).FillWidth().MinHeight(0).
-		Padding(execModelListPadding).Gap(execModelListGap)
-	if narrow {
-		return list.Height(min(catalogHeight, execModelListNarrowMax))
-	}
+	list := ui.ScrollView().Key("exec-model-scroll").Style(style.Width(style.Fill), style.MinHeight(0), style.Overflow(style.Scroll), style.Padding(execModelListPadding), style.Gap(execModelListGap))
 	fullRows := int((execModelListMaxHeight - inset) / stride)
-	return list.Height(min(catalogHeight, inset+float32(fullRows)*stride)).
-		Grow(1).MaxHeight(min(catalogHeight, execModelListMaxHeight))
+	return list.Style(style.Dynamic(func() style.Attr {
+		if narrow() {
+			return style.Height(min(catalogHeight, execModelListNarrowMax))
+		}
+		return style.Of(style.Height(min(catalogHeight, inset+float32(fullRows)*stride)),
+			style.Grow(1), style.MaxHeight(min(catalogHeight, execModelListMaxHeight)))
+	}))
 }
 
 func renderExecutionModelList(
-	c *ui.Context,
 	state *ExecutionState,
 	o ExecutionOptions,
 	catalog *executionCatalog,
 	rows executionRows,
 	scope executionScope,
 	selectModel func(string),
-	narrow bool,
-) string {
-	var focusedModel string
-	focusModel := state.focusNextModel
-	state.focusNextModel = ""
-	tok := theme.TokensOf(c)
+	narrow func() bool, buttons map[string]ui.Element,
+) {
+	tokens := theme.TokensOf()
+	labelSize := ui.NewMemo(func() float32 { return tokens.Get().Typography.Label })
 	toggleFavorite := o.OnToggleFavorite
 	canStar := toggleFavorite != nil && !o.Disabled
 
-	divider.Divider(c, divider.Options{Decorative: true})
-	executionModelViewport(c, len(o.Models), narrow).
-		Role(ui.RoleListBox).Label(i18n.Text(c, "composerModelLabel", nil)).Children(func() {
+	divider.Divider(divider.Options{Decorative: true})
+	executionModelViewport(len(o.Models), narrow).
+		Role(ui.RoleListBox).Label(func() string { return i18n.Text("composerModelLabel", nil) }).Children(func() {
 		if rows.Count() == 0 {
-			c.Key("exec-model-empty")
-			ui.Row(c).FillWidth().Height(execModelRowHeight).Padding(0, 16).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, i18n.Text(c, "composerExecModelEmpty", nil)).
-					FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
+			ui.Row().Key("exec-model-empty").Style(style.Width(style.Fill), style.Height(execModelRowHeight), style.Padding(0, 16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Text(func() string { return i18n.Text("composerExecModelEmpty", nil) }).
+					Style(style.Dynamic(func() style.Attr { return captionMuted(tokens.Get()) }), style.SingleLine(true))
 			})
 			return
 		}
@@ -245,26 +315,28 @@ func renderExecutionModelList(
 			highlighted := id == state.highlightID && !selected
 			disabled := o.Disabled || model.Disabled
 
-			c.Key("model-" + keyPart(id))
-			rowWrap := ui.Row(c).FillWidth().MinWidth(0).Height(execModelRowHeight).Radius(tok.Radius.Control).AlignItems(ui.Center)
+			rowWrap := ui.Row().Key("model-"+keyPart(id)).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(execModelRowHeight), style.Dynamic(func() style.Attr { return style.Radius(tokens.Get().Radius.Control) }), style.Align(style.Center))
 			if state.revealHighlight && id == state.highlightID {
-				rowWrap.ScrollIntoView()
+				rowWrap.ScrollIntoView(ui.ScrollIntoViewOptions{})
 				state.revealHighlight = false
 			}
-			var fill ui.Color
-			switch {
-			case !disabled && rowWrap.Pressed():
-				fill = tok.Surface.Pressed
-			case selected:
-				fill = tok.Selection.Surface
-			case highlighted || !disabled && rowWrap.Hovered():
-				fill = tok.Surface.Hover
+			fill := func(tok *theme.Tokens) style.Color {
+				switch {
+				case selected:
+					return tok.Selection.Surface
+				case highlighted:
+					return tok.Surface.Hover
+				}
+				return style.Color{}
 			}
-			rowWrap.Background(fill)
-			oledControl(tok, rowWrap, false, id == state.highlightID || rowWrap.FocusWithin())
-			bg := executionModelBackdrop(tok, fill)
-			metaInk := paintutil.FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
-			iconInk := paintutil.FitInk(tok.Text.Secondary, bg, theme.ContrastNonText, tok.Selection.Text)
+			hot := ui.NewSignal(false)
+			rowWrap.OnHover(hot.Set)
+			rowWrap.Style(style.Dynamic(func() style.Attr {
+				tok := tokens.Get()
+				return style.Of(style.Background(fill(tok)), style.Hover(style.Background(tok.RestingSurface(tok.Surface.Hover))),
+					style.Pressed(style.Background(tok.RestingSurface(tok.Surface.Pressed))))
+			}))
+			bindOLEDControl(tokens, rowWrap, false, id == state.highlightID)
 			showFavDot := model.Favorite && !scope.Favorites() && !disabled
 			ambiguous := rows.Ambiguous(pos)
 			sourceBadge := ""
@@ -281,25 +353,14 @@ func renderExecutionModelList(
 			}
 
 			rowWrap.Children(func() {
-				c.Key("select")
 				// The model row groups metadata alongside the independent favorite action.
-				row := ui.ButtonBase(c).
-					Grow(1).MinWidth(0).FillHeight().
-					Gap(7).
-					Radius(tok.Radius.Control).
-					Background(ui.Transparent).
-					AlignItems(ui.Center).
-					Justify(ui.Start).
+				row := ui.ButtonBase().
+					Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Gap(7), style.Dynamic(func() style.Attr { return style.Radius(tokens.Get().Radius.Control) }), style.Background(style.Transparent), style.Align(style.Center), style.Justify(style.Start)).
 					Disabled(disabled).
 					Role(ui.RoleOption).
 					AccessSelected(selected).
 					Label(model.Label)
-				if rowWrap.FocusWithin() {
-					focusedModel = id
-				}
-				if focusModel == id && focusModel != "" && !disabled {
-					row.Focus()
-				}
+
 				if meta != "" {
 					row.Description(meta)
 				}
@@ -307,99 +368,132 @@ func renderExecutionModelList(
 				// Show star toggle on hover or keyboard focus (either on the row or
 				// while Tab-focused on the star button itself, which uses KeepFocus
 				// so pointer clicks never focus it).
-				starFocused := rowWrap.FocusWithin() && !row.Focused()
-				showStar := canStar && !disabled && (rowWrap.Hovered() || row.FocusVisible() || starFocused)
-				displayMeta := meta
-				if showStar {
-					if ambiguous && sourceBadge != "" {
-						displayMeta = sourceBadge
-					} else {
-						displayMeta = ""
+				showStar := func() bool {
+					return canStar && !disabled && (hot.Get() || row.FocusVisible() || rowWrap.FocusWithin() && !row.Focused())
+				}
+				buttons[id] = row
+				row.OnFocus(func(v bool) {
+					if v {
+						state.highlightID = id
 					}
-				}
-				if showStar {
-					row.Padding(0, 2, 0, 8)
-				} else {
-					row.Padding(0, 8, 0, 8)
-				}
-
+				})
+				row.OnKey(func(k ui.KeyEvent) bool {
+					if k.Mods == 0 && k.Key == ui.KeyEnter && !disabled {
+						selectModel(id)
+						return true
+					}
+					return false
+				})
+				row.Style(style.Dynamic(func() style.Attr {
+					if showStar() {
+						return style.Padding(0, 2, 0, 8)
+					}
+					return style.Padding(0, 8)
+				}))
 				if disabled {
-					row.Opacity(0.55)
+					row.Style(ui.LiveOpacity(0.55))
 				} else {
-					row.Cursor(ui.CursorPointer)
+					row.Style(style.Cursor(style.CursorPointer))
 					row.OnClick(func() { selectModel(id) })
 				}
 
 				row.Children(func() {
 					if model.Icon != nil {
-						c.Key("icon")
-						icColor := iconInk
-						if disabled {
-							icColor = tok.Text.Muted
-						} else if selected {
-							icColor = tok.Text.Primary
+						icColor := func() style.Color {
+							tok := tokens.Get()
+							if disabled {
+								return tok.Text.Muted
+							}
+							if selected {
+								return tok.Text.Primary
+							}
+							bg := executionModelBackdrop(*tok, fill(tok))
+							return paintutil.FitInk(tok.Text.Secondary, bg, theme.ContrastNonText, tok.Selection.Text)
 						}
-						ui.Icon(c, model.Icon).Size(14, 14).TextColor(icColor).Shrink(0).AccessHidden(true)
+						ui.Icon(model.Icon).Style(style.Width(14), style.Height(14), style.TextColor(icColor), style.NoShrink(true)).AccessHidden(true)
 					}
 					weight := 500
 					if selected {
 						weight = 600
 					}
-					txtColor := tok.Text.Primary
-					if disabled {
-						txtColor = tok.Text.Muted
+					nameStyle := func() style.Attr {
+						tok := tokens.Get()
+						ink := tok.Text.Primary
+						if disabled {
+							ink = tok.Text.Muted
+						}
+						return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(style.Weight(weight)), style.TextColor(ink))
 					}
-					// The name keeps its natural width up to a floor before the
-					// trailing meta gives way, so filtering never squeezes names.
-					nameW, _ := c.MeasureText(0, ui.Span{Text: model.Label, Size: tok.Typography.Label, Weight: weight})
-					if showFavDot {
-						nameW += 9.5
-					}
-					ui.Row(c).Grow(1).MinWidth(min(nameW, execModelNameFloor)).AlignItems(ui.Center).Gap(5).Children(func() {
-						ui.Text(c, model.Label).MinWidth(0).FontSize(tok.Typography.Label).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
+					// Measure the name floor only when its typography changes.
+					nameWidth := func() float32 {
+						nameW := ui.ShapeRichText([]ui.Span{{Text: model.Label}}, style.Of(style.FontSize(labelSize.Get()), style.FontWeight(style.Weight(weight))), 0).Width
 						if showFavDot {
-							ui.Box(c).Size(4.5, 4.5).Radius(theme.RadiusPill).Background(tok.Accent.Amber.Mark).Shrink(0).AccessHidden(true)
+							nameW += 9.5
+						}
+						return min(nameW, execModelNameFloor)
+					}
+					ui.Row().Style(style.Grow(1), style.MinWidth(nameWidth), style.Align(style.Center), style.Gap(5)).Children(func() {
+						ui.Text(model.Label).
+							Style(style.MinWidth(0), style.Dynamic(nameStyle), style.SingleLine(true), style.Ellipsis("…")).
+							AccessHidden(true)
+						if showFavDot {
+							ui.Box().Style(style.Width(4.5), style.Height(4.5), style.Radius(theme.RadiusPill), style.Background(func() style.Color { return tokens.Get().Accent.Amber.Mark }), style.NoShrink(true)).AccessHidden(true)
 						}
 					})
-					if displayMeta != "" {
-						ui.Text(c, displayMeta).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(metaInk).SingleLine().
-							MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
-					}
-					if selected && !showStar {
-						c.Key("current")
-						ui.Icon(c, icons.Check()).Size(12, 12).TextColor(tok.Selection.Mark).Shrink(0).AccessHidden(true)
-					}
+					ui.Dynamic(func() {
+						displayMeta := meta
+						if showStar() {
+							displayMeta = ""
+							if ambiguous {
+								displayMeta = sourceBadge
+							}
+						}
+						if displayMeta != "" {
+							ui.Text(displayMeta).
+								Style(style.Dynamic(func() style.Attr {
+									tok := tokens.Get()
+									bg := executionModelBackdrop(*tok, fill(tok))
+									ink := paintutil.FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
+									return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(ink))
+								}), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Ellipsis("…")).
+								AccessHidden(true)
+						}
+						if selected && !showStar() {
+							ui.Icon(icons.Check()).Style(style.Width(12), style.Height(12), style.TextColor(func() style.Color { return tokens.Get().Selection.Mark }), style.NoShrink(true)).AccessHidden(true)
+						}
+					})
 				})
-
 				// Hover/keyboard-focus favorite star toggle aligned flush with the right spec margin.
-				if showStar {
-					c.Key("fav")
-					favLabel := i18n.Text(c, "composerExecPinFavorite", map[string]any{"label": model.Label})
+				ui.Show(showStar, func() {
+					favLabel := i18n.Text("composerExecPinFavorite", map[string]any{"label": model.Label})
 					if model.Favorite {
-						favLabel = i18n.Text(c, "composerExecUnpinFavorite", map[string]any{"label": model.Label})
+						favLabel = i18n.Text("composerExecUnpinFavorite", map[string]any{"label": model.Label})
 					}
 					starIcon := icons.Star()
 					if model.Favorite {
 						starIcon = icons.StarFilled()
 					}
-					starBtn := button.IconButton(c, favLabel, starIcon, button.Style{
+					starBtn := button.IconButton(favLabel, starIcon, button.Style{
 						Size:         button.Mini,
 						Variant:      button.Quiet,
 						Selected:     model.Favorite,
 						ReduceMotion: o.ReduceMotion,
-					}).MarginEnd(3).KeepFocus()
+					}).Style(style.MarginEnd(3)).KeepFocus()
 					if model.Favorite {
-						starBtn.TextColor(tok.Accent.Amber.Mark)
+						starBtn.Style(style.TextColor(func() style.Color { return tokens.Get().Accent.Amber.Mark }))
 					}
-					starBtn.OnClick(func() {
-						toggleFavorite(id)
-						c.Invalidate()
+					toggle := func() { toggleFavorite(id); state.Refresh() }
+					starBtn.OnClick(toggle).OnKey(func(k ui.KeyEvent) bool {
+						if k.Key == ui.KeyEnter && k.Mods == 0 {
+							toggle()
+							return true
+						}
+						return false
 					})
-				}
+				})
 			})
 		}
 	})
-	return focusedModel
 }
 
 // execModelNameFloor is the width a model name keeps before trailing meta
@@ -410,7 +504,7 @@ func formatExecutionCompactMeta(meta string) string {
 	return composercore.FormatExecutionCompactMeta(meta)
 }
 
-func executionModelBackdrop(tok theme.Tokens, fill ui.Color) ui.Color {
+func executionModelBackdrop(tok theme.Tokens, fill style.Color) style.Color {
 	if tok.Traits.FlatRestingSurfaces {
 		// oledControl paints a black face and uses the border for state.
 		return tok.Surface.Canvas

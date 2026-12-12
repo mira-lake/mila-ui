@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -13,16 +16,16 @@ import (
 func TestPreviewPanelAppearanceFollowsWindow(t *testing.T) {
 	for _, tc := range []struct {
 		name, marker string
-		role         ui.Role
-		open         func(*testing.T, *ui.Tester)
+		role         ui.AccessRole
+		open         func(*testing.T, *testkit.Harness)
 	}{
-		{"draft slots", "Draft box", ui.RoleStatus, func(t *testing.T, tt *ui.Tester) {
+		{"draft slots", "Draft box", ui.RoleStatus, func(t *testing.T, tt *testkit.Harness) {
 			click(t, tt, "Message composer")
 			tt.Key(ui.Alt, ui.KeyDown)
 		}},
-		{"queue turn", "queued.pdf", ui.RoleTooltip, func(t *testing.T, tt *ui.Tester) {
+		{"queue turn", "queued.pdf", ui.RoleTooltip, func(t *testing.T, tt *testkit.Harness) {
 			r := queuePillBounds(t, tt, "#1 queued")
-			tt.Move(r.X+12, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + 12, Y: r.Y + r.H/2})
 			tt.Advance(200 * time.Millisecond)
 		}},
 	} {
@@ -32,13 +35,21 @@ func TestPreviewPanelAppearanceFollowsWindow(t *testing.T) {
 			state.Text = "draft"
 			state.EnqueueBlock("queued", nil, []composer.QueuedAttachment{{Kind: "file", Name: "queued.pdf"}})
 			host := theme.Theme(false)
-			tint := ui.RGB(38, 154, 103)
-			app := &theme.Appearance{Theme: host, Overlay: tint}
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				c.SetTheme(host)
-				ui.Column(c).Fill().Justify(ui.End).Padding(16).Children(func() {
-					composer.Composer(c, &state, composer.Options{
+			tint := s.RGB(38, 154, 103)
+			app := ui.NewSignal(&theme.Appearance{Theme: host, Overlay: tint})
+			tt := newTester(t, func() {
+				// Only adopt appearances bound to this window. A detached or
+				// foreign source leaves its native surface colors in effect.
+				native := theme.TokensFor(host)
+				theme.AdoptTokens(ui.NewMemo(func() *theme.Tokens {
+					a := app.Get()
+					if a.Theme == host {
+						return a.TokensPtr()
+					}
+					return &native
+				}))
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
+					composer.Composer(&state, composer.Options{
 						ReduceMotion:  true,
 						Orchestration: composer.OrchestrationOptions{Enabled: true},
 					})
@@ -50,14 +61,14 @@ func TestPreviewPanelAppearanceFollowsWindow(t *testing.T) {
 			for _, sample := range []struct {
 				name  string
 				theme *ui.Theme
-				want  ui.Color
+				want  s.Color
 			}{
 				{"matched", host, tint},
 				{"unbound", nil, theme.TokensFor(host).Surface.Overlay},
 				{"foreign", theme.Theme(false), theme.TokensFor(host).Surface.Overlay},
 			} {
-				app.Theme = sample.theme
-				tt.Frame()
+				app.Set(&theme.Appearance{Theme: sample.theme, Overlay: tint})
+				tt.SettleFrames(2)
 				r := previewContaining(t, tt, tc.role, tc.marker)
 				got := tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+5))
 				if !composerColorNear(got, sample.want) {
@@ -68,12 +79,12 @@ func TestPreviewPanelAppearanceFollowsWindow(t *testing.T) {
 	}
 }
 
-func previewContaining(t *testing.T, tt *ui.Tester, role ui.Role, marker string) ui.Rect {
+func previewContaining(t *testing.T, tt *testkit.Harness, role ui.AccessRole, marker string) ui.Rect {
 	t.Helper()
 	label, ok := tt.Find(marker)
 	if ok {
 		for _, node := range tt.AccessAll() {
-			if node.Role == role && !node.Offscreen && node.Bounds.Contains(label.X+label.W/2, label.Y+label.H/2) {
+			if node.Role == role && !node.Offscreen && node.Bounds.Contains(ui.Point{X: label.X + label.W/2, Y: label.Y + label.H/2}) {
 				return node.Bounds
 			}
 		}
@@ -89,6 +100,7 @@ func TestCompletionVariantMeasurementFollowsWindowFont(t *testing.T) {
 			t.Cleanup(state.Close)
 			host := theme.Theme(false)
 			host.Font = "sans-serif"
+			font := ui.NewSignal(host)
 			app := &theme.Appearance{Theme: host}
 			switch mode {
 			case "overlay only":
@@ -99,10 +111,11 @@ func TestCompletionVariantMeasurementFollowsWindowFont(t *testing.T) {
 			}
 			item := composer.CompletionItem{ID: "mode", Label: "Mode", Trigger: composer.TriggerEntity,
 				Variants: []string{strings.Repeat("i", 22), strings.Repeat("l", 22)}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(host)
-				ui.Column(c).Fill().Justify(ui.End).Children(func() {
-					composer.Composer(c, &state, composer.Options{
+			tt := newTester(t, func() {
+				c := ui.Current()
+				ui.Watch(font.Get, func(v, _ *ui.Theme) { c.SetTheme(v) })
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).Children(func() {
+					composer.Composer(&state, composer.Options{
 						Completion: composer.CompletionOptions{Items: []composer.CompletionItem{item}},
 					})
 				})
@@ -122,7 +135,9 @@ func TestCompletionVariantMeasurementFollowsWindowFont(t *testing.T) {
 			if stacked() {
 				t.Fatal("proportional variants should fit inline")
 			}
-			host.Font = "monospace"
+			next := *host
+			next.Font = "monospace"
+			font.Set(&next)
 			tt.Frame()
 			if !stacked() {
 				t.Fatal("font switch reused the narrower inline measurements")

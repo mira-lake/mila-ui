@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
@@ -78,7 +79,7 @@ func (session completionSession) folderEditForTyping(state *State, o Options) fo
 	return folderEdit{}
 }
 
-func (edit folderEdit) drillOnChange(editor ui.Element, state *State, o Options) {
+func (edit folderEdit) drillOnChange(editor *ui.TextAreaElement, state *State, o Options) {
 	trig := edit.trigger
 	if edit.owner != state || state.Text != edit.before || o.Completion.DisableFolderDrillDown || !composercore.ValidateTrigger(state.Text, trig) {
 		return
@@ -110,13 +111,13 @@ func (edit folderEdit) drillOnChange(editor ui.Element, state *State, o Options)
 	syncDisplayProjection(state, o)
 }
 
-func (edit folderEdit) applyTab(editor ui.Element, state *State, o Options) {
+func (edit folderEdit) applyTab(editor *ui.TextAreaElement, state *State, o Options) {
 	if edit.owner != state || edit.before != state.Text || o.Completion.DisableFolderDrillDown ||
 		o.Disabled || o.ReadOnly || !editor.Focused() || editor.Composing() {
 		return
 	}
 	// Drain edits that arrived after Tab before replacing the trigger.
-	editor.Changed()
+
 	if state.ed.editorText != state.ed.lastEditorText {
 		return
 	}

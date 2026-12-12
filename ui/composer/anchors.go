@@ -7,7 +7,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -55,7 +54,7 @@ func (s *State) AnchorBadge(id string) string {
 
 // QueueAttachmentAnchor schedules a localized inline anchor token (for example
 // "[截图1]" / "[Image 1]" or "[粘贴1]" / "[Paste 1]") for attachment or snippet
-// id to be inserted at the last caret position on the next build frame when
+// id to be inserted at the last caret position on the next update when
 // AttachmentOptions.InlineAnchors is enabled. Use category "image", "file", or "paste".
 func (s *State) QueueAttachmentAnchor(id, category, label string) {
 	if s == nil || id == "" {
@@ -67,6 +66,9 @@ func (s *State) QueueAttachmentAnchor(id, category, label string) {
 		start, end = total, total
 	}
 	queuePendingTextAnchor(s, id, category, label, start, end)
+	if s.deferAnchors != nil {
+		s.deferAnchors()
+	}
 }
 
 // InsertAttachmentAnchor inserts an inline attachment anchor token at
@@ -75,6 +77,7 @@ func (s *State) QueueAttachmentAnchor(id, category, label string) {
 // for the attachment dock. Use category "image", "file", or "paste". An empty
 // category defaults to "file".
 func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string, selStart, selEnd int) bool {
+	defer s.Refresh()
 	if s == nil || id == "" || token == "" {
 		return false
 	}
@@ -207,7 +210,7 @@ func adjacentAnchorSpacing(text string, bStart, bEnd int, refs []composercore.Tr
 	return lead, trail
 }
 
-func allocateAttachmentAnchor(c *ui.Context, state *State, id, category string) (token, badge string, seq int) {
+func allocateAttachmentAnchor(state *State, id, category string) (token, badge string, seq int) {
 	if state == nil {
 		return "", "", 0
 	}
@@ -218,19 +221,19 @@ func allocateAttachmentAnchor(c *ui.Context, state *State, id, category string) 
 	case "image":
 		state.att.nextImageAnchorSeq++
 		seq = state.att.nextImageAnchorSeq
-		token = i18n.Text(c, "composerAnchorImage", map[string]any{"index": seq})
-		badge = i18n.Text(c, "composerAnchorImageBadge", map[string]any{"index": seq})
+		token = i18n.Text("composerAnchorImage", map[string]any{"index": seq})
+		badge = i18n.Text("composerAnchorImageBadge", map[string]any{"index": seq})
 	case "paste":
 		state.att.nextPasteAnchorSeq++
 		seq = state.att.nextPasteAnchorSeq
-		token = i18n.Text(c, "composerAnchorPaste", map[string]any{"index": seq})
-		badge = i18n.Text(c, "composerAnchorPasteBadge", map[string]any{"index": seq})
+		token = i18n.Text("composerAnchorPaste", map[string]any{"index": seq})
+		badge = i18n.Text("composerAnchorPasteBadge", map[string]any{"index": seq})
 	default:
 		category = "file"
 		state.att.nextFileAnchorSeq++
 		seq = state.att.nextFileAnchorSeq
-		token = i18n.Text(c, "composerAnchorFile", map[string]any{"index": seq})
-		badge = i18n.Text(c, "composerAnchorFileBadge", map[string]any{"index": seq})
+		token = i18n.Text("composerAnchorFile", map[string]any{"index": seq})
+		badge = i18n.Text("composerAnchorFileBadge", map[string]any{"index": seq})
 	}
 	if state.att.attachmentAnchors == nil {
 		state.att.attachmentAnchors = make(map[string]attachmentAnchor)
@@ -293,7 +296,7 @@ func queuePendingTextAnchor(state *State, id, category, label string, selStart, 
 }
 
 func syncInlineAttachmentAnchors(
-	c *ui.Context,
+
 	state *State,
 	files *dropzone.State,
 	o Options,
@@ -308,7 +311,7 @@ func syncInlineAttachmentAnchors(
 		if len(state.att.attachmentAnchors) == 0 {
 			return
 		}
-	} else if len(state.att.pendingTextAnchors) > 0 {
+	} else if !state.holdAnchors && len(state.att.pendingTextAnchors) > 0 {
 		queued := state.att.pendingTextAnchors
 		state.att.pendingTextAnchors = nil
 		for _, req := range queued {
@@ -319,7 +322,7 @@ func syncInlineAttachmentAnchors(
 			if state.Text != req.textAtPaste {
 				insertStart, insertEnd = selStart, selEnd
 			}
-			token, badge, _ := allocateAttachmentAnchor(c, state, req.id, req.category)
+			token, badge, _ := allocateAttachmentAnchor(state, req.id, req.category)
 			if state.InsertAttachmentAnchor(req.id, req.category, req.label, token, badge, insertStart, insertEnd) {
 				selStart = state.ed.pendingSelEnd
 				selEnd = selStart
@@ -403,7 +406,7 @@ func syncInlineAttachmentAnchors(
 			if item.Category == dropzone.CategoryImage || item.Thumbnail != nil {
 				cat = "image"
 			}
-			token, badge, _ := allocateAttachmentAnchor(c, state, item.ID, cat)
+			token, badge, _ := allocateAttachmentAnchor(state, item.ID, cat)
 			if state.InsertAttachmentAnchor(item.ID, cat, item.Name, token, badge, insertStart, insertEnd) {
 				insertStart = state.ed.pendingSelEnd
 				insertEnd = insertStart

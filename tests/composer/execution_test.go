@@ -8,22 +8,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func sampleExecutionModels() []composer.ExecutionModel {
-	gptEfforts := []slider.ReasoningLevel{
+	rowEfforts := []slider.ReasoningLevel{
 		{ID: "low", Label: "Low"},
 		{ID: "medium", Label: "Medium"},
 		{ID: "high", Label: "High"},
 		{ID: "xhigh", Label: "Extra High", ShortLabel: "Max", Ultra: true},
 	}
-	claudeEfforts := []slider.ReasoningLevel{
+	secondEfforts := []slider.ReasoningLevel{
 		{ID: "low", Label: "Low"},
 		{ID: "medium", Label: "Medium"},
 		{ID: "high", Label: "High"},
@@ -31,34 +33,34 @@ func sampleExecutionModels() []composer.ExecutionModel {
 	}
 	return []composer.ExecutionModel{
 		{
-			ID:               "gpt-5.4",
-			Label:            "GPT-5.4",
-			ShortLabel:       "GPT-5.4",
-			Provider:         "OpenAI",
+			ID:               "row-5.4",
+			Label:            "Row-5.4",
+			ShortLabel:       "Row-5.4",
+			Provider:         "Team01",
 			Meta:             "1M ctx",
-			Icon:             brands.OpenAI(),
-			SupportedEfforts: gptEfforts,
+			Icon:             icons.Layers(),
+			SupportedEfforts: rowEfforts,
 			DefaultEffort:    "high",
 			SupportsFast:     true,
 		},
 		{
-			ID:               "claude-opus-4-6",
-			Label:            "Claude Opus 4.6",
-			ShortLabel:       "Opus 4.6",
-			Provider:         "Anthropic",
+			ID:               "second-full-4-6",
+			Label:            "Second Full 4.6",
+			ShortLabel:       "Full 4.6",
+			Provider:         "ProviderB",
 			Meta:             "200k ctx",
-			Icon:             brands.Claude(),
-			SupportedEfforts: claudeEfforts,
+			Icon:             icons.Compass(),
+			SupportedEfforts: secondEfforts,
 			DefaultEffort:    "high",
 			SupportsFast:     true,
 		},
 		{
-			ID:           "gemini-2.5-flash",
-			Label:        "Gemini 2.5 Flash",
-			ShortLabel:   "Gemini Flash",
-			Provider:     "Google",
+			ID:           "sample-2.5-flash",
+			Label:        "Sample 2.5 Flash",
+			ShortLabel:   "Sample Flash",
+			Provider:     "Team03",
 			Meta:         "Auto reasoning",
-			Icon:         brands.Gemini(),
+			Icon:         icons.Cloud(),
 			SupportsFast: false,
 		},
 	}
@@ -99,24 +101,26 @@ func TestExecutionReasoningSliderDrag(t *testing.T) {
 			var state composer.ExecutionState
 			models := sampleExecutionModels()
 			effort := "low"
+			selection := ui.NewSignal(effort)
 			var changes []string
-			tt := newComposerTester(820, 560, false, func(c *ui.Context) {
+			tt := newComposerTester(t, 820, 560, false, func() {
 				options := composer.ExecutionOptions{
-					Models: models, ModelID: models[0].ID, Effort: effort,
+					Models: models, ModelID: models[0].ID, Effort: effort, EffortFunc: selection.Get,
 					ReduceMotion: true,
 					OnEffortChange: func(id string) {
 						effort = id
+						selection.Set(id)
 						changes = append(changes, id)
 					},
 				}
 				if placement == "panel" {
-					composer.ExecutionPanel(c, &state, options, 0)
+					composer.ExecutionPanel(&state, options, 0)
 				} else {
-					composer.ExecutionPicker(c, &state, options)
+					composer.ExecutionPicker(&state, options)
 				}
 			})
 			if placement == "popover" {
-				if err := tt.Click("GPT-5.4 · Low"); err != nil {
+				if err := tt.Click("Row-5.4 · Low"); err != nil {
 					t.Fatalf("open execution picker: %v", err)
 				}
 			}
@@ -125,7 +129,7 @@ func TestExecutionReasoningSliderDrag(t *testing.T) {
 			y := track.Y + track.H/2
 			// Stay off the track while moving to exercise capture.
 			outsideY := track.Y - 12
-			tt.Press(track.X+1, y)
+			tt.Press(ui.Point{X: track.X + 1, Y: y}, 0)
 			tt.Frame()
 			stops := []string{"medium", "high", "xhigh"}
 			for i, id := range stops {
@@ -133,14 +137,14 @@ func TestExecutionReasoningSliderDrag(t *testing.T) {
 				if i == len(stops)-1 {
 					x--
 				}
-				tt.Move(x, outsideY)
+				tt.MoveTo(ui.Point{X: x, Y: outsideY})
 				tt.Frame()
 				if effort != id || !slices.Equal(changes, stops[:i+1]) {
 					t.Fatalf("drag to %q: effort = %q, callbacks = %v, want %v", id, effort, changes, stops[:i+1])
 				}
 			}
-			tt.Release(track.X+track.W-1, outsideY)
-			tt.Move(track.X+1, y)
+			tt.Release(ui.Point{X: track.X + track.W - 1, Y: outsideY})
+			tt.MoveTo(ui.Point{X: track.X + 1, Y: y})
 			tt.Frame()
 			if effort != "xhigh" || !slices.Equal(changes, stops) {
 				t.Fatalf("after release: effort = %q, callbacks = %v, want %v", effort, changes, stops)
@@ -174,20 +178,24 @@ func TestExecutionReasoningSliderCancelsStaleDrag(t *testing.T) {
 			models := sampleExecutionModels()
 			modelID, effort := models[0].ID, "low"
 			disabled := false
+			rev := ui.NewSignal(0)
 			var changes []string
-			tt := newComposerTester(820, 560, false, func(c *ui.Context) {
-				composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
-					Models: models, ModelID: modelID, Effort: effort,
-					Disabled: disabled, ReduceMotion: true,
-					OnEffortChange: func(id string) {
-						effort = id
-						changes = append(changes, id)
-					},
-				}, 0)
+			tt := newComposerTester(t, 820, 560, false, func() {
+				composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+					rev.Get()
+					return composer.ExecutionOptions{
+						Models: models, ModelID: modelID, Effort: effort,
+						Disabled: disabled, ReduceMotion: true,
+						OnEffortChange: func(id string) {
+							effort = id
+							changes = append(changes, id)
+						},
+					}
+				}}, 0)
 			})
 			track := executionReasoningTrack(t, tt)
 			y := track.Y + track.H/2
-			tt.Press(track.X+track.W/3, y)
+			tt.Press(ui.Point{X: track.X + track.W/3, Y: y}, 0)
 			if effort != "medium" {
 				t.Fatalf("begin drag: effort = %q, want medium", effort)
 			}
@@ -198,21 +206,23 @@ func TestExecutionReasoningSliderCancelsStaleDrag(t *testing.T) {
 				disabled = true
 			}
 			effort = "high"
+			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			// Re-enable before pointer-up to verify that the old press was retired.
 			disabled = false
+			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			track = executionReasoningTrack(t, tt)
 			x, y := track.X+track.W-1, track.Y+track.H/2
-			tt.Move(x, y)
-			tt.Release(x, y)
+			tt.MoveTo(ui.Point{X: x, Y: y})
+			tt.Release(ui.Point{X: x, Y: y})
 			if effort != "high" || !slices.Equal(changes, []string{"medium"}) {
 				t.Fatalf("stale drag after %s change: effort = %q, callbacks = %v", change, effort, changes)
 			}
 
-			tt.Press(track.X+2*track.W/3, y)
-			tt.Move(x, y)
-			tt.Release(x, y)
+			tt.Press(ui.Point{X: track.X + 2*track.W/3, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x, Y: y})
+			tt.Release(ui.Point{X: x, Y: y})
 			want := models[0].SupportedEfforts[3].ID
 			if change == "model" {
 				want = models[1].SupportedEfforts[3].ID
@@ -224,7 +234,7 @@ func TestExecutionReasoningSliderCancelsStaleDrag(t *testing.T) {
 	}
 }
 
-func executionReasoningTrack(t *testing.T, tt *ui.Tester) ui.Rect {
+func executionReasoningTrack(t *testing.T, tt *testkit.Harness) ui.Rect {
 	t.Helper()
 	track, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort")
 	if !ok || track.Offscreen || track.Disabled || track.Bounds.W <= 0 || track.Bounds.H <= 0 {
@@ -237,15 +247,15 @@ func TestExecutionPickerOpenSearchSelectAndClose(t *testing.T) {
 	execState := &composer.ExecutionState{}
 	models := sampleExecutionModels()
 	perms := sampleExecutionPermissions()
-	modelID := "gpt-5.4"
+	modelID := "row-5.4"
 	effort := "high"
 	fast := false
 	permID := "ask"
 
-	tt := newComposerTester(820, 560, false, func(c *ui.Context) {
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			c.Key("exec")
-			composer.ExecutionPicker(c, execState, composer.ExecutionOptions{
+	tt := newComposerTester(t, 820, 560, false, func() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+
+			composer.ExecutionPicker(execState, composer.ExecutionOptions{
 				Models:             models,
 				ModelID:            modelID,
 				OnModelChange:      func(id string) { modelID = id },
@@ -261,11 +271,11 @@ func TestExecutionPickerOpenSearchSelectAndClose(t *testing.T) {
 	})
 
 	// Open the popover by clicking the trigger capsule.
-	trigger, ok := tt.AccessByRole(ui.RoleButton, "GPT-5.4 · High · Ask before edits")
+	trigger, ok := tt.AccessByRole(ui.RoleButton, "Row-5.4 · High · Ask before edits")
 	if !ok {
 		t.Fatalf("missing execution picker trigger")
 	}
-	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
 	tt.Frame()
 	if !execState.Open {
 		t.Fatalf("expected execution picker popover to open")
@@ -273,25 +283,25 @@ func TestExecutionPickerOpenSearchSelectAndClose(t *testing.T) {
 
 	// Search input should filter models and Enter should select the matched model
 	// without closing the panel so effort/fast/permission stay editable.
-	search, ok := tt.Access("Search models…")
+	search, ok := tt.AccessNamed("Search models…")
 	if !ok {
 		t.Fatalf("missing model search input inside popover")
 	}
-	tt.ClickAt(search.Bounds.X+search.Bounds.W/2, search.Bounds.Y+search.Bounds.H/2)
-	tt.Type("claude")
+	tt.ClickAt(ui.Point{X: search.Bounds.X + search.Bounds.W/2, Y: search.Bounds.Y + search.Bounds.H/2})
+	tt.Type("second")
 	tt.Frame()
 
-	if _, ok := tt.AccessByRole(ui.RoleOption, "Claude Opus 4.6"); !ok {
-		t.Fatalf("expected Claude Opus 4.6 to match search")
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Second Full 4.6"); !ok {
+		t.Fatalf("expected Second Full 4.6 to match search")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleOption, "GPT-5.4"); ok {
-		t.Fatalf("expected GPT-5.4 to be filtered out")
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Row-5.4"); ok {
+		t.Fatalf("expected Row-5.4 to be filtered out")
 	}
 
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if modelID != "claude-opus-4-6" {
-		t.Fatalf("Enter on filtered search: got modelID=%q want claude-opus-4-6", modelID)
+	if modelID != "second-full-4-6" {
+		t.Fatalf("Enter on filtered search: got modelID=%q want second-full-4-6", modelID)
 	}
 	if !execState.Open {
 		t.Fatalf("selecting a model should keep the unified panel open for slider/permission tweaks")
@@ -318,30 +328,36 @@ func TestExecutionPickerSliderFastIndependentAndPermission(t *testing.T) {
 	execState := &composer.ExecutionState{Open: true}
 	models := sampleExecutionModels()
 	perms := sampleExecutionPermissions()
-	modelID := "gpt-5.4"
+	modelID := "row-5.4"
 	effort := "high"
 	fast := false
 	permID := "readonly"
 
-	tt := newComposerTester(820, 560, true, func(c *ui.Context) {
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			c.Key("exec")
-			composer.ExecutionPicker(c, execState, composer.ExecutionOptions{
-				Models:        models,
-				ModelID:       modelID,
-				OnModelChange: func(id string) { modelID = id },
-				Effort:        effort,
-				OnEffortChange: func(id string) {
-					effort = id
-				},
-				Fast:         fast,
-				OnFastChange: func(v bool) { fast = v },
-				Permissions:  perms,
-				PermissionID: permID,
-				OnPermissionChange: func(id string) {
-					permID = id
-				},
-			})
+	rev := ui.NewSignal(0)
+	tt := newComposerTester(t, 820, 560, true, func() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+
+			composer.ExecutionPicker(execState, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+				rev.Get()
+				return composer.ExecutionOptions{
+					Models:        models,
+					ModelID:       modelID,
+					OnModelChange: func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
+					Effort:        effort,
+					OnEffortChange: func(id string) {
+						effort = id
+						rev.Set(rev.Peek() + 1)
+					},
+					Fast:         fast,
+					OnFastChange: func(v bool) { fast = v; rev.Set(rev.Peek() + 1) },
+					Permissions:  perms,
+					PermissionID: permID,
+					OnPermissionChange: func(id string) {
+						permID = id
+						rev.Set(rev.Peek() + 1)
+					},
+				}
+			}})
 		})
 	})
 
@@ -350,7 +366,7 @@ func TestExecutionPickerSliderFastIndependentAndPermission(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing Fast switch")
 	}
-	tt.ClickAt(fastSw.Bounds.X+fastSw.Bounds.W/2, fastSw.Bounds.Y+fastSw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: fastSw.Bounds.X + fastSw.Bounds.W/2, Y: fastSw.Bounds.Y + fastSw.Bounds.H/2})
 	tt.Frame()
 	if !fast {
 		t.Fatalf("expected Fast to become true")
@@ -364,7 +380,7 @@ func TestExecutionPickerSliderFastIndependentAndPermission(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing Extra High slider stop button")
 	}
-	tt.ClickAt(ultraBtn.Bounds.X+ultraBtn.Bounds.W/2, ultraBtn.Bounds.Y+ultraBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: ultraBtn.Bounds.X + ultraBtn.Bounds.W/2, Y: ultraBtn.Bounds.Y + ultraBtn.Bounds.H/2})
 	tt.Frame()
 	if effort != "xhigh" {
 		t.Fatalf("expected effort xhigh, got %q", effort)
@@ -378,7 +394,7 @@ func TestExecutionPickerSliderFastIndependentAndPermission(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing Full permission segment")
 	}
-	tt.ClickAt(fullRadio.Bounds.X+fullRadio.Bounds.W/2, fullRadio.Bounds.Y+fullRadio.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: fullRadio.Bounds.X + fullRadio.Bounds.W/2, Y: fullRadio.Bounds.Y + fullRadio.Bounds.H/2})
 	tt.Frame()
 	if permID != "full" {
 		t.Fatalf("expected permID full, got %q", permID)
@@ -386,14 +402,14 @@ func TestExecutionPickerSliderFastIndependentAndPermission(t *testing.T) {
 
 	// Switching to a model with no reasoning stops and no Fast support disables Fast
 	// and shows the calm automatic reasoning message.
-	geminiOpt, ok := tt.AccessByRole(ui.RoleOption, "Gemini 2.5 Flash")
+	sampleOpt, ok := tt.AccessByRole(ui.RoleListItem, "Sample 2.5 Flash")
 	if !ok {
-		t.Fatalf("missing Gemini 2.5 Flash option")
+		t.Fatalf("missing Sample 2.5 Flash option")
 	}
-	tt.ClickAt(geminiOpt.Bounds.X+geminiOpt.Bounds.W/2, geminiOpt.Bounds.Y+geminiOpt.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sampleOpt.Bounds.X + sampleOpt.Bounds.W/2, Y: sampleOpt.Bounds.Y + sampleOpt.Bounds.H/2})
 	tt.Frame()
-	if modelID != "gemini-2.5-flash" {
-		t.Fatalf("expected gemini-2.5-flash, got %q", modelID)
+	if modelID != "sample-2.5-flash" {
+		t.Fatalf("expected sample-2.5-flash, got %q", modelID)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
 		t.Fatalf("non-reasoning model should not render ReasoningSlider")
@@ -418,16 +434,16 @@ func TestExecutionPanelStandaloneWideAndNarrow(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			execState := &composer.ExecutionState{}
-			modelID := "gpt-5.4"
+			modelID := "row-5.4"
 			effort := "medium"
 			fast := false
 			permID := "ask"
 
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(false))
-				ui.Column(c).FillWidth().Padding(16).Children(func() {
-					c.Key("standalone-panel")
-					composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+				ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
+					composer.ExecutionPanel(execState, composer.ExecutionOptions{
 						Models:             models,
 						ModelID:            modelID,
 						OnModelChange:      func(id string) { modelID = id },
@@ -440,7 +456,7 @@ func TestExecutionPanelStandaloneWideAndNarrow(t *testing.T) {
 						OnPermissionChange: func(id string) { permID = id },
 					}, tc.width)
 				})
-			}, tc.winW, 600)
+			}, float32(tc.winW), 600)
 			tt.SetLocale("en")
 			tt.Frame()
 
@@ -455,7 +471,7 @@ func TestExecutionPanelStandaloneWideAndNarrow(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s: missing Read-only permission segment", tc.name)
 			}
-			tt.ClickAt(radio.Bounds.X+radio.Bounds.W/2, radio.Bounds.Y+radio.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: radio.Bounds.X + radio.Bounds.W/2, Y: radio.Bounds.Y + radio.Bounds.H/2})
 			tt.Frame()
 			if permID != "readonly" {
 				t.Fatalf("%s: expected permID readonly, got %q", tc.name, permID)
@@ -469,43 +485,46 @@ func TestComposerToolbarExecutionPlacement(t *testing.T) {
 	ctxState := sampleComposerContextState()
 	models := sampleExecutionModels()
 	perms := sampleExecutionPermissions()
-	modelID := "gpt-5.4"
+	modelID := "row-5.4"
 	effort := "high"
 	fast := true
 	permID := "ask"
 	disabled := false
 
-	tt := newComposerTester(760, 560, false, func(c *ui.Context) {
-		c.Key("composer")
-		composer.Composer(c, state, composer.Options{
-			Disabled: disabled,
-			Toolbar: composer.ToolbarOptions{
-				Actions: []composer.ToolbarAction{
-					{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Icon: icons.Compass(), IsPlanMode: true, Pinnable: true},
+	rev := ui.NewSignal(0)
+	tt := newComposerTester(t, 760, 560, false, func() {
+		composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+			rev.Get()
+			return composer.Options{
+				Disabled: disabled,
+				Toolbar: composer.ToolbarOptions{
+					Actions: []composer.ToolbarAction{
+						{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Icon: icons.Compass(), IsPlanMode: true, Pinnable: true},
+					},
+					Execution: composer.ExecutionOptions{
+						Models:             models,
+						ModelID:            modelID,
+						OnModelChange:      func(id string) { modelID = id },
+						Effort:             effort,
+						OnEffortChange:     func(id string) { effort = id },
+						Fast:               fast,
+						OnFastChange:       func(v bool) { fast = v },
+						Permissions:        perms,
+						PermissionID:       permID,
+						OnPermissionChange: func(id string) { permID = id },
+					},
+					Context: composer.ContextOptions{State: ctxState},
 				},
-				Execution: composer.ExecutionOptions{
-					Models:             models,
-					ModelID:            modelID,
-					OnModelChange:      func(id string) { modelID = id },
-					Effort:             effort,
-					OnEffortChange:     func(id string) { effort = id },
-					Fast:               fast,
-					OnFastChange:       func(v bool) { fast = v },
-					Permissions:        perms,
-					PermissionID:       permID,
-					OnPermissionChange: func(id string) { permID = id },
-				},
-				Context: composer.ContextOptions{State: ctxState},
-			},
-			OnSubmit: func(composer.SubmitEvent) {},
-		})
+				OnSubmit: func(composer.SubmitEvent) {},
+			}
+		}})
 	})
 
 	plusBtn, ok := tt.AccessByRole(ui.RoleButton, "More actions")
 	if !ok {
 		t.Fatalf("missing leading plus menu button")
 	}
-	execBtn, ok := tt.AccessByRole(ui.RoleButton, "GPT-5.4 · High · Fast · Ask before edits")
+	execBtn, ok := tt.AccessByRole(ui.RoleButton, "Row-5.4 · High · Fast · Ask before edits")
 	if !ok {
 		t.Fatalf("missing toolbar ExecutionPicker trigger")
 	}
@@ -523,7 +542,7 @@ func TestComposerToolbarExecutionPlacement(t *testing.T) {
 	}
 
 	// Opening from the Composer toolbar reveals the unified popover.
-	tt.ClickAt(execBtn.Bounds.X+execBtn.Bounds.W/2, execBtn.Bounds.Y+execBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: execBtn.Bounds.X + execBtn.Bounds.W/2, Y: execBtn.Bounds.Y + execBtn.Bounds.H/2})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); !ok {
 		t.Fatalf("expected ReasoningSlider in opened toolbar ExecutionPicker popover")
@@ -531,6 +550,7 @@ func TestComposerToolbarExecutionPlacement(t *testing.T) {
 
 	// Disabling Composer closes the popover and disables the trigger.
 	disabled = true
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
 		t.Fatalf("disabling Composer should close ExecutionPicker popover")
@@ -539,35 +559,35 @@ func TestComposerToolbarExecutionPlacement(t *testing.T) {
 
 func TestExecutionPanelProviderRailFavoritesAndGlobalSearch(t *testing.T) {
 	providers := []composer.ExecutionProvider{
-		{ID: "codex", Label: "Codex", Icon: brands.OpenAI()},
-		{ID: "claude", Label: "Claude", Icon: brands.Claude()},
-		{ID: "opencode", Label: "OpenCode", Icon: brands.OpenCode()},
-		{ID: "gemini-ultra", Label: "Gemini Ultra", Badge: "GU", Icon: brands.Gemini()},
+		{ID: "group", Label: "Group", Icon: icons.Layers()},
+		{ID: "second", Label: "Second", Icon: icons.Compass()},
+		{ID: "groupset", Label: "GroupSet", Icon: icons.Code()},
+		{ID: "sample-ultra", Label: "Sample Ultra", Badge: "GU", Icon: icons.Cloud()},
 	}
 	favorites := map[string]bool{
-		"gpt-6.2-sol":   true,
-		"gemini-4-neon": true,
+		"row-6.2-sol":   true,
+		"sample-4-neon": true,
 	}
 	buildModels := func() []composer.ExecutionModel {
 		return []composer.ExecutionModel{
-			{ID: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ProviderID: "codex", Provider: "Codex", Icon: brands.OpenAI(), Favorite: favorites["gpt-6.2-sol"]},
-			{ID: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ProviderID: "codex", Provider: "Codex", Icon: brands.OpenAI(), Favorite: favorites["gpt-6.2-astra"]},
-			{ID: "claude-opus-5-5", Label: "Claude Opus 5.5", ProviderID: "claude", Provider: "Claude", Icon: brands.Claude(), Favorite: favorites["claude-opus-5-5"]},
-			{ID: "opencode-glm-5.3", Label: "GLM-5.3", ProviderID: "opencode", Provider: "OpenCode", Icon: brands.OpenCode(), Favorite: favorites["opencode-glm-5.3"]},
-			{ID: "opencode-ds-4.1", Label: "DeepSeek V4.1", ProviderID: "opencode", Provider: "OpenCode", Icon: brands.OpenCode(), Favorite: favorites["opencode-ds-4.1"]},
-			{ID: "gemini-4-neon", Label: "Gemini 4 Neon", ProviderID: "gemini-ultra", Provider: "Gemini Ultra", Icon: brands.Gemini(), Favorite: favorites["gemini-4-neon"]},
+			{ID: "row-6.2-sol", Label: "Row-6.2 Sol", ProviderID: "group", Provider: "Group", Icon: icons.Layers(), Favorite: favorites["row-6.2-sol"]},
+			{ID: "row-6.2-extra", Label: "Row-6.2 Extra", ProviderID: "group", Provider: "Group", Icon: icons.Layers(), Favorite: favorites["row-6.2-extra"]},
+			{ID: "second-full-5-5", Label: "Second Full 5.5", ProviderID: "second", Provider: "Second", Icon: icons.Compass(), Favorite: favorites["second-full-5-5"]},
+			{ID: "groupset-set-5.3", Label: "Set-5.3", ProviderID: "groupset", Provider: "GroupSet", Icon: icons.Code(), Favorite: favorites["groupset-set-5.3"]},
+			{ID: "groupset-ds-4.1", Label: "Extended V4.1", ProviderID: "groupset", Provider: "GroupSet", Icon: icons.Code(), Favorite: favorites["groupset-ds-4.1"]},
+			{ID: "sample-4-neon", Label: "Sample 4 Neon", ProviderID: "sample-ultra", Provider: "Sample Ultra", Icon: icons.Cloud(), Favorite: favorites["sample-4-neon"]},
 		}
 	}
 
 	execState := &composer.ExecutionState{}
-	modelID := "gpt-6.2-sol"
+	modelID := "row-6.2-sol"
 	var lastProvider string
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			c.Key("panel-providers")
-			composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+		ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
+			composer.ExecutionPanel(execState, composer.ExecutionOptions{
 				Providers:        providers,
 				OnProviderChange: func(id string) { lastProvider = id },
 				Models:           buildModels(),
@@ -580,67 +600,67 @@ func TestExecutionPanelProviderRailFavoritesAndGlobalSearch(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	// Initial scope follows the active model's provider ("codex").
-	if _, ok := tt.AccessByRole(ui.RoleOption, "GPT-6.2 Sol"); !ok {
-		t.Fatalf("expected Codex model GPT-6.2 Sol visible in initial scope")
+	// Initial scope follows the active model's provider ("group").
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Row-6.2 Sol"); !ok {
+		t.Fatalf("expected Group model Row-6.2 Sol visible in initial scope")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleOption, "GLM-5.3"); ok {
-		t.Fatalf("OpenCode model GLM-5.3 should not appear under Codex provider tab")
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Set-5.3"); ok {
+		t.Fatalf("GroupSet model Set-5.3 should not appear under Group provider tab")
 	}
 
-	// Switch to OpenCode in the vertical provider rail.
-	ocBtn, ok := tt.AccessByRole(ui.RoleButton, "OpenCode")
+	// Switch to GroupSet in the vertical provider rail.
+	ocBtn, ok := tt.AccessByRole(ui.RoleButton, "GroupSet")
 	if !ok {
-		t.Fatalf("missing OpenCode button in provider rail")
+		t.Fatalf("missing GroupSet button in provider rail")
 	}
-	tt.ClickAt(ocBtn.Bounds.X+ocBtn.Bounds.W/2, ocBtn.Bounds.Y+ocBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: ocBtn.Bounds.X + ocBtn.Bounds.W/2, Y: ocBtn.Bounds.Y + ocBtn.Bounds.H/2})
 	tt.Frame()
-	if lastProvider != "opencode" {
-		t.Fatalf("expected OnProviderChange(opencode), got %q", lastProvider)
+	if lastProvider != "groupset" {
+		t.Fatalf("expected OnProviderChange(groupset), got %q", lastProvider)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleOption, "GLM-5.3"); !ok {
-		t.Fatalf("expected GLM-5.3 under OpenCode provider tab")
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Set-5.3"); !ok {
+		t.Fatalf("expected Set-5.3 under GroupSet provider tab")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleOption, "GPT-6.2 Sol"); ok {
-		t.Fatalf("Codex model should not appear under OpenCode tab when search is empty")
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Row-6.2 Sol"); ok {
+		t.Fatalf("Group model should not appear under GroupSet tab when search is empty")
 	}
 
-	// Global search spans all providers even while OpenCode tab is active.
-	search, ok := tt.Access("Search models…")
+	// Global search spans all providers even while GroupSet tab is active.
+	search, ok := tt.AccessNamed("Search models…")
 	if !ok {
 		t.Fatalf("missing search input")
 	}
-	tt.ClickAt(search.Bounds.X+search.Bounds.W/2, search.Bounds.Y+search.Bounds.H/2)
-	tt.Type("opus")
+	tt.ClickAt(ui.Point{X: search.Bounds.X + search.Bounds.W/2, Y: search.Bounds.Y + search.Bounds.H/2})
+	tt.Type("full")
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleOption, "Claude Opus 5.5"); !ok {
-		t.Fatalf("global search from OpenCode tab failed to match Claude Opus 5.5")
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Second Full 5.5"); !ok {
+		t.Fatalf("global search from GroupSet tab failed to match Second Full 5.5")
 	}
 
-	// Switch to Favorites tab (clears search) and unstar Gemini 4 Neon.
+	// Switch to Favorites tab (clears search) and unstar Sample 4 Neon.
 	favBtn, ok := tt.AccessByRole(ui.RoleButton, "Favorites")
 	if !ok {
 		t.Fatalf("missing Favorites button in provider rail")
 	}
-	tt.ClickAt(favBtn.Bounds.X+favBtn.Bounds.W/2, favBtn.Bounds.Y+favBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: favBtn.Bounds.X + favBtn.Bounds.W/2, Y: favBtn.Bounds.Y + favBtn.Bounds.H/2})
 	tt.Frame()
-	geminiOpt, ok := tt.AccessByRole(ui.RoleOption, "Gemini 4 Neon")
+	sampleOpt, ok := tt.AccessByRole(ui.RoleListItem, "Sample 4 Neon")
 	if !ok {
-		t.Fatalf("expected starred Gemini 4 Neon in Favorites view")
+		t.Fatalf("expected starred Sample 4 Neon in Favorites view")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite Gemini 4 Neon"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite Sample 4 Neon"); ok {
 		t.Fatalf("star button should stay hidden at rest so right-aligned specs stay crisp")
 	}
-	tt.Move(geminiOpt.Bounds.X+geminiOpt.Bounds.W/2, geminiOpt.Bounds.Y+geminiOpt.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: sampleOpt.Bounds.X + sampleOpt.Bounds.W/2, Y: sampleOpt.Bounds.Y + sampleOpt.Bounds.H/2})
 	tt.Frame()
-	unpinBtn, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite Gemini 4 Neon")
+	unpinBtn, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite Sample 4 Neon")
 	if !ok {
 		t.Fatalf("missing unstar button on hovered favorited model row")
 	}
-	tt.ClickAt(unpinBtn.Bounds.X+unpinBtn.Bounds.W/2, unpinBtn.Bounds.Y+unpinBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: unpinBtn.Bounds.X + unpinBtn.Bounds.W/2, Y: unpinBtn.Bounds.Y + unpinBtn.Bounds.H/2})
 	tt.Frame()
-	if favorites["gemini-4-neon"] {
-		t.Fatalf("expected clicking unstar button to remove gemini-4-neon from favorites")
+	if favorites["sample-4-neon"] {
+		t.Fatalf("expected clicking unstar button to remove sample-4-neon from favorites")
 	}
 }
 
@@ -660,57 +680,61 @@ func TestExecutionPanelFourPermissionsGridAndCustomLevelSlot(t *testing.T) {
 	var customRendererCalls int
 	var modelOverrideCalls int
 	execState := &composer.ExecutionState{}
-	modelID := "gpt-6.2-sol"
+	modelID := "row-6.2-sol"
 	effort := "high"
 	permID := "ask"
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	rev := ui.NewSignal(0)
+	tt := newTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
 		models := []composer.ExecutionModel{
 			{
-				ID:               "gpt-6.2-sol",
-				Label:            "GPT-6.2 Sol",
+				ID:               "row-6.2-sol",
+				Label:            "Row-6.2 Sol",
 				SupportedEfforts: efforts,
 				SupportsFast:     true,
 			},
 			{
-				ID:               "kimi-standard",
-				Label:            "Kimi Standard",
+				ID:               "desk-standard",
+				Label:            "Desk Standard",
 				SupportedEfforts: efforts,
 				RenderLevel: func(ctx composer.ExecutionLevelContext) {
 					modelOverrideCalls++
-					c.Key("kimi-night-sky")
-					ui.ButtonBase(c).Size(140, 24).Label("Kimi Night Sky Ultra").OnClick(func() {
+
+					ui.ButtonBase().Style(style.Width(140), style.Height(24)).Label("Desk Night Sky Ultra").OnClick(func() {
 						ctx.OnSelect("ultra")
 					})
 				},
 			},
 		}
-		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			c.Key("panel-4perm-custom")
-			composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
-				Models:             models,
-				ModelID:            modelID,
-				OnModelChange:      func(id string) { modelID = id },
-				Effort:             effort,
-				OnEffortChange:     func(id string) { effort = id },
-				Permissions:        perms,
-				PermissionID:       permID,
-				OnPermissionChange: func(id string) { permID = id },
-				RenderLevel: func(ctx composer.ExecutionLevelContext) {
-					customRendererCalls++
-					c.Key("custom-level-block")
-					ui.Row(c).Gap(6).Children(func() {
-						for _, lvl := range ctx.Levels {
-							l := lvl
-							c.Key(l.ID)
-							ui.ButtonBase(c).Size(72, 24).Label("Custom " + l.Label).OnClick(func() {
-								ctx.OnSelect(l.ID)
-							})
-						}
-					})
-				},
-			}, 560)
+		ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
+			composer.ExecutionPanel(execState, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+				rev.Get()
+				return composer.ExecutionOptions{
+					Models:             models,
+					ModelID:            modelID,
+					OnModelChange:      func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
+					Effort:             effort,
+					OnEffortChange:     func(id string) { effort = id; rev.Set(rev.Peek() + 1) },
+					Permissions:        perms,
+					PermissionID:       permID,
+					OnPermissionChange: func(id string) { permID = id; rev.Set(rev.Peek() + 1) },
+					RenderLevel: func(ctx composer.ExecutionLevelContext) {
+						customRendererCalls++
+
+						ui.Row().Style(style.Gap(6)).Children(func() {
+							for _, lvl := range ctx.Levels {
+								l := lvl
+
+								ui.ButtonBase().Style(style.Width(72), style.Height(24)).Label("Custom " + l.Label).OnClick(func() {
+									ctx.OnSelect(l.ID)
+								})
+							}
+						})
+					},
+				}
+			}}, 560)
 		})
 	}, 620, 560)
 	tt.SetLocale("en")
@@ -727,7 +751,7 @@ func TestExecutionPanelFourPermissionsGridAndCustomLevelSlot(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing custom level block button")
 	}
-	tt.ClickAt(customUltra.Bounds.X+customUltra.Bounds.W/2, customUltra.Bounds.Y+customUltra.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: customUltra.Bounds.X + customUltra.Bounds.W/2, Y: customUltra.Bounds.Y + customUltra.Bounds.H/2})
 	tt.Frame()
 	if effort != "ultra" {
 		t.Fatalf("custom level block click: got effort=%q want ultra", effort)
@@ -745,65 +769,69 @@ func TestExecutionPanelFourPermissionsGridAndCustomLevelSlot(t *testing.T) {
 	if autoTile.Bounds.Y <= roTile.Bounds.Y+roTile.Bounds.H-2 {
 		t.Fatalf("expected Auto Review on row 2 below Read-only: ro=%+v auto=%+v", roTile.Bounds, autoTile.Bounds)
 	}
-	tt.ClickAt(autoTile.Bounds.X+autoTile.Bounds.W/2, autoTile.Bounds.Y+autoTile.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: autoTile.Bounds.X + autoTile.Bounds.W/2, Y: autoTile.Bounds.Y + autoTile.Bounds.H/2})
 	tt.Frame()
 	if permID != "auto-review" {
 		t.Fatalf("clicking Auto Review tile: got permID=%q want auto-review", permID)
 	}
 
 	// Per-model ExecutionModel.RenderLevel overrides ExecutionOptions.RenderLevel.
-	kimiOpt, ok := tt.AccessByRole(ui.RoleOption, "Kimi Standard")
+	deskOpt, ok := tt.AccessByRole(ui.RoleListItem, "Desk Standard")
 	if !ok {
-		t.Fatalf("missing Kimi Standard option")
+		t.Fatalf("missing Desk Standard option")
 	}
-	tt.ClickAt(kimiOpt.Bounds.X+kimiOpt.Bounds.W/2, kimiOpt.Bounds.Y+kimiOpt.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: deskOpt.Bounds.X + deskOpt.Bounds.W/2, Y: deskOpt.Bounds.Y + deskOpt.Bounds.H/2})
 	tt.Frame()
 	if modelOverrideCalls == 0 {
 		t.Fatalf("expected per-model RenderLevel override to be invoked")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Kimi Night Sky Ultra"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Desk Night Sky Ultra"); !ok {
 		t.Fatalf("missing per-model custom level control")
 	}
 }
 
 func TestExecutionPanelProviderRailOverflowScroll(t *testing.T) {
 	providers := []composer.ExecutionProvider{
-		{ID: "p1", Label: "Codex", Icon: brands.OpenAI()},
-		{ID: "p2", Label: "Claude", Icon: brands.Claude()},
-		{ID: "p3", Label: "OpenCode", Icon: brands.OpenCode()},
-		{ID: "p4", Label: "Gemini GP", Badge: "GP", Icon: brands.Gemini()},
-		{ID: "p5", Label: "Gemini GU", Badge: "GU", Icon: brands.Gemini()},
-		{ID: "p6", Label: "Kimi", Icon: brands.Kimi()},
-		{ID: "p7", Label: "Qwen", Icon: brands.Qwen()},
-		{ID: "p8", Label: "Volcengine", Icon: brands.Volcengine()},
-		{ID: "p9", Label: "Codex Work", Badge: "CW", Icon: brands.OpenAI()},
-		{ID: "p10", Label: "Claude Team", Badge: "CT", Icon: brands.Claude()},
-		{ID: "p11", Label: "Gemini Vertex", Badge: "GV", Icon: brands.Gemini()},
+		{ID: "p1", Label: "Group", Icon: icons.Layers()},
+		{ID: "p2", Label: "Second", Icon: icons.Compass()},
+		{ID: "p3", Label: "GroupSet", Icon: icons.Code()},
+		{ID: "p4", Label: "Sample GP", Badge: "GP", Icon: icons.Cloud()},
+		{ID: "p5", Label: "Sample GU", Badge: "GU", Icon: icons.Cloud()},
+		{ID: "p6", Label: "Desk", Icon: icons.Circle()},
+		{ID: "p7", Label: "Grid", Icon: icons.Star()},
+		{ID: "p8", Label: "Collection", Icon: icons.Box()},
+		{ID: "p9", Label: "Group Work", Badge: "CW", Icon: icons.Layers()},
+		{ID: "p10", Label: "Second Team", Badge: "CT", Icon: icons.Compass()},
+		{ID: "p11", Label: "Sample Bucket", Badge: "GV", Icon: icons.Cloud()},
 	}
 	models := []composer.ExecutionModel{
-		{ID: "m1", Label: "GPT-6.2 Sol", ProviderID: "p1", Icon: brands.OpenAI(), Favorite: true},
-		{ID: "m2", Label: "GPT-6.2 Astra", ProviderID: "p1", Icon: brands.OpenAI()},
-		{ID: "m11", Label: "Gemini 4 Vertex", ProviderID: "p11", Icon: brands.Gemini()},
+		{ID: "m1", Label: "Row-6.2 Sol", ProviderID: "p1", Icon: icons.Layers(), Favorite: true},
+		{ID: "m2", Label: "Row-6.2 Extra", ProviderID: "p1", Icon: icons.Layers()},
+		{ID: "m11", Label: "Sample 4 Bucket", ProviderID: "p11", Icon: icons.Cloud()},
 	}
 
 	execState := &composer.ExecutionState{}
 	providerID := "p1"
 	modelID := "m1"
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	rev := ui.NewSignal(0)
+	tt := newTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			c.Key("panel-overflow")
-			composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
-				Providers:        providers,
-				ProviderID:       providerID,
-				OnProviderChange: func(id string) { providerID = id },
-				Models:           models,
-				ModelID:          modelID,
-				OnModelChange:    func(id string) { modelID = id },
-				OnToggleFavorite: func(string) {},
-				ReduceMotion:     true,
-			}, 600)
+		ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
+			composer.ExecutionPanel(execState, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+				rev.Get()
+				return composer.ExecutionOptions{
+					Providers:        providers,
+					ProviderID:       providerID,
+					OnProviderChange: func(id string) { providerID = id; rev.Set(rev.Peek() + 1) },
+					Models:           models,
+					ModelID:          modelID,
+					OnModelChange:    func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
+					OnToggleFavorite: func(string) {},
+					ReduceMotion:     true,
+				}
+			}}, 600)
 		})
 	}, 660, 480)
 	tt.SetLocale("en")
@@ -811,18 +839,18 @@ func TestExecutionPanelProviderRailOverflowScroll(t *testing.T) {
 	tt.Frame()
 
 	// Hover the leftmost provider rail to reveal the bottom micro-nudge chevron.
-	p1Btn, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+	p1Btn, ok := tt.AccessByRole(ui.RoleButton, "Group")
 	if !ok {
-		t.Fatalf("missing Codex provider button")
+		t.Fatalf("missing Group provider button")
 	}
-	tt.Move(p1Btn.Bounds.X+p1Btn.Bounds.W/2, p1Btn.Bounds.Y+p1Btn.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: p1Btn.Bounds.X + p1Btn.Bounds.W/2, Y: p1Btn.Bounds.Y + p1Btn.Bounds.H/2})
 	tt.Frame()
 
 	downBtn, ok := tt.AccessByRole(ui.RoleButton, "Scroll providers down")
 	if !ok {
 		t.Fatalf("expected Scroll providers down micro-arrow on hovered 11-provider rail")
 	}
-	tt.ClickAt(downBtn.Bounds.X+downBtn.Bounds.W/2, downBtn.Bounds.Y+downBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: downBtn.Bounds.X + downBtn.Bounds.W/2, Y: downBtn.Bounds.Y + downBtn.Bounds.H/2})
 	tt.Frame()
 	tt.Frame()
 
@@ -842,9 +870,10 @@ func TestExecutionPanelProviderRailOverflowScroll(t *testing.T) {
 
 	// Programmatically switching to the 11th provider auto-scrolls it into view.
 	providerID = "p11"
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	tt.Frame()
-	p11Btn, ok := tt.AccessByRole(ui.RoleButton, "Gemini Vertex")
+	p11Btn, ok := tt.AccessByRole(ui.RoleButton, "Sample Bucket")
 	if !ok {
 		t.Fatalf("missing 11th provider button")
 	}
@@ -876,24 +905,29 @@ func TestExecutionPanelProviderRevealHonorsReducedMotion(t *testing.T) {
 			active := providers[0].ID
 			local := mode.local && !mode.midway
 			var levelRendered, levelReduced bool
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
-					Providers: providers, ProviderID: active, Models: models, ModelID: active, ReduceMotion: local,
-					RenderLevel: func(level composer.ExecutionLevelContext) {
-						levelRendered, levelReduced = true, level.ReduceMotion
-						ui.Box(c).Height(56)
-					},
-				}, 600)
-			}, 660, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system && !mode.midway}})
+			rev := ui.NewSignal(0)
+			tt := newTester(t, func() {
+				composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+					rev.Get()
+					return composer.ExecutionOptions{
+						Providers: providers, ProviderID: active, Models: models, ModelID: active, ReduceMotion: local,
+						RenderLevel: func(level composer.ExecutionLevelContext) {
+							levelRendered, levelReduced = true, level.ReduceMotion
+							ui.Box().Style(style.Height(56))
+						},
+					}
+				}}, 600)
+			}, 660, 480, testkit.WithReduceMotion(mode.system && !mode.midway))
 			tt.SetLocale("en")
 			tt.Advance(time.Second)
 			firstProvider, ok := tt.AccessByRole(ui.RoleButton, active)
 			if !ok {
 				t.Fatal("missing initial provider")
 			}
-			tt.Move(firstProvider.Bounds.X+firstProvider.Bounds.W/2, firstProvider.Bounds.Y+firstProvider.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: firstProvider.Bounds.X + firstProvider.Bounds.W/2, Y: firstProvider.Bounds.Y + firstProvider.Bounds.H/2})
 			active = providers[len(providers)-1].ID
 			levelRendered = false
+			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			if mode.midway {
 				tt.Advance(65 * time.Millisecond)
@@ -902,9 +936,11 @@ func TestExecutionPanelProviderRevealHonorsReducedMotion(t *testing.T) {
 					tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				} else {
 					local = true
+					rev.Set(rev.Peek() + 1)
 					tt.Frame()
 				}
 			}
+			tt.Frame()
 			initial, _ := tt.AccessByRole(ui.RoleButton, active)
 			_, immediatelyCanScrollBack := tt.AccessByRole(ui.RoleButton, "Scroll providers up")
 			reduced := mode.local || mode.system
@@ -972,22 +1008,25 @@ func TestExecutionPickerSpeedResolution(t *testing.T) {
 			var picker, panel composer.ExecutionState
 			var level composer.ExecutionLevelContext
 			var callbacks int
-			tt := newComposerTester(780, 590, false, func(c *ui.Context) {
-				opts := composer.ExecutionOptions{
-					Models: []composer.ExecutionModel{model}, ModelID: "atlas",
-					Effort: tc.effort, Speed: tc.speed, Fast: tc.fast, FastLabel: "Quick",
-					OnSpeedChange:  func(string) { callbacks++ },
-					OnFastChange:   func(bool) { callbacks++ },
-					OnEffortChange: func(string) { callbacks++ },
-					ReduceMotion:   true,
-					RenderLevel:    func(ctx composer.ExecutionLevelContext) { level = ctx },
-				}
-				ui.Row(c).Children(func() {
-					c.Key("speed-picker")
-					composer.ExecutionPicker(c, &picker, opts)
+			rev := ui.NewSignal(0)
+			tt := newComposerTester(t, 780, 590, false, func() {
+				opts := composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+					rev.Get()
+					return composer.ExecutionOptions{
+						Models: []composer.ExecutionModel{model}, ModelID: "atlas",
+						Effort: tc.effort, Speed: tc.speed, Fast: tc.fast, FastLabel: "Quick",
+						OnSpeedChange:  func(string) { callbacks++ },
+						OnFastChange:   func(bool) { callbacks++ },
+						OnEffortChange: func(string) { callbacks++ },
+						ReduceMotion:   true,
+						RenderLevel:    func(ctx composer.ExecutionLevelContext) { level = ctx },
+					}
+				}}
+				ui.Row().Children(func() {
+					composer.ExecutionPicker(&picker, opts)
 				})
-				c.Key("speed-panel")
-				composer.ExecutionPanel(c, &panel, opts, 520)
+
+				composer.ExecutionPanel(&panel, opts, 520)
 			})
 			neutral, ok := tt.AccessByRole(ui.RoleButton, "Atlas")
 			if !ok {
@@ -997,6 +1036,7 @@ func TestExecutionPickerSpeedResolution(t *testing.T) {
 			model.SupportedSpeeds = tc.modes
 			model.DefaultSpeed = tc.defaultSpeed
 			model.SupportsFast = tc.supportsFast
+			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			boosted := tc.want.Speed != slider.ReasoningSpeedStandard
 			label := "Atlas"
@@ -1046,22 +1086,22 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 	}
 	execState := &composer.ExecutionState{}
 	pickerState := &composer.ExecutionState{}
-	gptSpeeds := []composer.ExecutionSpeedMode{
+	rowSpeeds := []composer.ExecutionSpeedMode{
 		{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
 		{ID: "fast", Label: "Fast", Speed: slider.ReasoningSpeedFast},
 		{ID: "ultrafast", Label: "Ultrafast", Speed: slider.ReasoningSpeedUltrafast},
 	}
 	models := []composer.ExecutionModel{
 		{
-			ID:               "gpt-6.2-sol",
-			Label:            "GPT-6.2 Sol",
-			ShortLabel:       "GPT-6.2 Sol",
-			Provider:         "Codex",
+			ID:               "row-6.2-sol",
+			Label:            "Row-6.2 Sol",
+			ShortLabel:       "Row-6.2 Sol",
+			Provider:         "Group",
 			Meta:             "1M ctx",
-			Icon:             brands.OpenAI(),
+			Icon:             icons.Layers(),
 			SupportedEfforts: sampleExecutionModels()[0].SupportedEfforts,
 			DefaultEffort:    "high",
-			SupportedSpeeds:  gptSpeeds,
+			SupportedSpeeds:  rowSpeeds,
 			DefaultSpeed:     "standard",
 		},
 	}
@@ -1072,44 +1112,49 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 	var events []string
 	adopt := false
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	rev := ui.NewSignal(0)
+	tt := newTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		opts := composer.ExecutionOptions{
-			Models:         models,
-			ModelID:        "gpt-6.2-sol",
-			Effort:         effort,
-			OnEffortChange: func(id string) { effort = id },
-			Speed:          speedID,
-			OnSpeedChange: func(id string) {
-				events = append(events, "speed="+id)
-				if adopt {
-					speedID = id
-				}
-			},
-			OnFastChange: func(on bool) {
-				events = append(events, fmt.Sprintf("fast=%t", on))
-				if adopt {
-					lastFast = on
-				}
-			},
-			ReduceMotion: true,
-			RenderLevel: func(ctx composer.ExecutionLevelContext) {
-				ctxSpeed = ctx.Speed
-				val := ctx.SelectedID
-				c.Key("test-slider")
-				slider.ReasoningSlider(c, &val, ctx.Levels, slider.ReasoningSliderOptions{
-					Label:        "Effort",
-					Speed:        ctx.Speed,
-					ReduceMotion: true,
-					OnChange:     ctx.OnSelect,
-				})
-			},
-		}
-		ui.Column(c).FillWidth().Padding(12).Gap(12).Children(func() {
-			c.Key("picker-speed")
-			composer.ExecutionPicker(c, pickerState, opts)
-			c.Key("panel-speed")
-			composer.ExecutionPanel(c, execState, opts, 520)
+		opts := composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+			rev.Get()
+			return composer.ExecutionOptions{
+				Models:         models,
+				ModelID:        "row-6.2-sol",
+				Effort:         effort,
+				OnEffortChange: func(id string) { effort = id },
+				Speed:          speedID,
+				OnSpeedChange: func(id string) {
+					events = append(events, "speed="+id)
+					if adopt {
+						speedID = id
+					}
+				},
+				OnFastChange: func(on bool) {
+					events = append(events, fmt.Sprintf("fast=%t", on))
+					if adopt {
+						lastFast = on
+						rev.Set(rev.Peek() + 1)
+					}
+				},
+				ReduceMotion: true,
+				RenderLevel: func(ctx composer.ExecutionLevelContext) {
+					ctxSpeed = ctx.Speed
+					val := ctx.SelectedID
+
+					slider.ReasoningSlider(ui.NewSignal(val), ctx.Levels, slider.ReasoningSliderOptions{
+						Label:        "Effort",
+						Speed:        ctx.Speed,
+						ReduceMotion: true,
+						OnChange:     ctx.OnSelect,
+					})
+				},
+			}
+		}}
+		ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.Gap(12)).Children(func() {
+			composer.ExecutionPicker(pickerState, opts)
+
+			composer.ExecutionPanel(execState, opts, 520)
 		})
 	}, 620, 440)
 	tt.SetLocale("en")
@@ -1156,7 +1201,7 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 
 	// 2. Clicking Ultrafast while Fast is active mutually excludes Fast and activates Ultrafast without altering effort.
 	ultraSwitch, _ = tt.AccessByRole(ui.RoleSwitch, "Ultrafast")
-	tt.ClickAt(ultraSwitch.Bounds.X+ultraSwitch.Bounds.W/2, ultraSwitch.Bounds.Y+ultraSwitch.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: ultraSwitch.Bounds.X + ultraSwitch.Bounds.W/2, Y: ultraSwitch.Bounds.Y + ultraSwitch.Bounds.H/2})
 	tt.Frame()
 	if speedID != "ultrafast" {
 		t.Fatalf("clicking Ultrafast: got speedID=%q want ultrafast", speedID)
@@ -1172,13 +1217,13 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 	}
 
 	// Trigger capsule tooltip/accessible label should include Ultrafast.
-	if _, ok := tt.AccessByRole(ui.RoleButton, "GPT-6.2 Sol · High · Ultrafast"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Row-6.2 Sol · High · Ultrafast"); !ok {
 		t.Fatalf("expected trigger accessible label to reflect Ultrafast speed tier")
 	}
 
 	// 3. Clicking the active Ultrafast switch again toggles off cleanly back to Standard.
 	ultraSwitch, _ = tt.AccessByRole(ui.RoleSwitch, "Ultrafast")
-	tt.ClickAt(ultraSwitch.Bounds.X+ultraSwitch.Bounds.W/2, ultraSwitch.Bounds.Y+ultraSwitch.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: ultraSwitch.Bounds.X + ultraSwitch.Bounds.W/2, Y: ultraSwitch.Bounds.Y + ultraSwitch.Bounds.H/2})
 	tt.Frame()
 	if speedID != "standard" || lastFast || ctxSpeed != slider.ReasoningSpeedStandard {
 		t.Fatalf("expected toggling active Ultrafast off to reset to Standard: speedID=%q lastFast=%v ctxSpeed=%v", speedID, lastFast, ctxSpeed)
@@ -1189,14 +1234,14 @@ func TestExecutionPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
 	execState := &composer.ExecutionState{}
 	models := sampleExecutionModels()
 	perms := sampleExecutionPermissions()
-	modelID := "gpt-5.4"
+	modelID := "row-5.4"
 	effort := "high"
 	permID := "ask"
 
-	tt := newComposerTester(820, 560, true, func(c *ui.Context) {
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			c.Key("exec")
-			composer.ExecutionPicker(c, execState, composer.ExecutionOptions{
+	tt := newComposerTester(t, 820, 560, true, func() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+
+			composer.ExecutionPicker(execState, composer.ExecutionOptions{
 				Models:             models,
 				ModelID:            modelID,
 				OnModelChange:      func(id string) { modelID = id },
@@ -1210,27 +1255,27 @@ func TestExecutionPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
 	})
 
 	// Open the popover; header starts collapsed with a compact search icon button.
-	trigger, ok := tt.AccessByRole(ui.RoleButton, "GPT-5.4 · High · Ask before edits")
+	trigger, ok := tt.AccessByRole(ui.RoleButton, "Row-5.4 · High · Ask before edits")
 	if !ok {
 		t.Fatalf("missing execution picker trigger")
 	}
-	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Search models…"); !ok {
 		t.Fatalf("expected collapsed header to expose compact search trigger button")
 	}
 
 	// Typing directly after opening the popover auto-expands inline search without clicking the icon.
-	tt.Type("gemini")
+	tt.Type("sample")
 	tt.Frame()
-	if execState.Query != "gemini" {
-		t.Fatalf("expected type-to-search query=gemini, got %q", execState.Query)
+	if execState.Query != "sample" {
+		t.Fatalf("expected type-to-search query=sample, got %q", execState.Query)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleOption, "Gemini 2.5 Flash"); !ok {
-		t.Fatalf("expected Gemini 2.5 Flash to match type-to-search")
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Sample 2.5 Flash"); !ok {
+		t.Fatalf("expected Sample 2.5 Flash to match type-to-search")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleOption, "GPT-5.4"); ok {
-		t.Fatalf("expected GPT-5.4 to be filtered out")
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Row-5.4"); ok {
+		t.Fatalf("expected Row-5.4 to be filtered out")
 	}
 
 	// Escape clears the query and collapses the search header back to the icon trigger.
@@ -1256,7 +1301,7 @@ func TestExecutionPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected Clear button while inline search is expanded")
 	}
-	tt.ClickAt(clearBtn.Bounds.X+clearBtn.Bounds.W/2, clearBtn.Bounds.Y+clearBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: clearBtn.Bounds.X + clearBtn.Bounds.W/2, Y: clearBtn.Bounds.Y + clearBtn.Bounds.H/2})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Search models…"); !ok {
 		t.Fatalf("expected Clear button to collapse search header back to icon button")
@@ -1266,19 +1311,19 @@ func TestExecutionPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
 func TestExecutionPanelCrossProviderDuplicateSourceDisambiguation(t *testing.T) {
 	execState := &composer.ExecutionState{}
 	providers := []composer.ExecutionProvider{
-		{ID: "opencode", Label: "OpenCode"},
-		{ID: "gemini-pro", Label: "Gemini Pro (Personal)", Badge: "GP"},
+		{ID: "groupset", Label: "GroupSet"},
+		{ID: "sample-pro", Label: "Sample Pro (Personal)", Badge: "GP"},
 	}
 	models := []composer.ExecutionModel{
-		{ID: "opencode/sol", Label: "GPT-6.2 Sol", ProviderID: "opencode", Provider: "OpenCode", Meta: "1M"},
-		{ID: "opencode/gemini-flash", Label: "Gemini 3.8 Flash", ProviderID: "opencode", Provider: "OpenCode", Meta: "1M"},
-		{ID: "gp/gemini-flash", Label: "Gemini 3.8 Flash", ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "1M"},
+		{ID: "groupset/sol", Label: "Row-6.2 Sol", ProviderID: "groupset", Provider: "GroupSet", Meta: "1M"},
+		{ID: "groupset/sample-flash", Label: "Sample 3.8 Flash", ProviderID: "groupset", Provider: "GroupSet", Meta: "1M"},
+		{ID: "gp/sample-flash", Label: "Sample 3.8 Flash", ProviderID: "sample-pro", Provider: "Sample Pro (Personal)", Meta: "1M"},
 	}
-	providerID := "opencode"
-	modelID := "opencode/sol"
+	providerID := "groupset"
+	modelID := "groupset/sol"
 
-	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
-		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+	tt := newComposerTester(t, 640, 420, true, func() {
+		composer.ExecutionPanel(execState, composer.ExecutionOptions{
 			Providers:        providers,
 			ProviderID:       providerID,
 			Models:           models,
@@ -1288,16 +1333,17 @@ func TestExecutionPanelCrossProviderDuplicateSourceDisambiguation(t *testing.T) 
 		}, 600)
 	})
 
-	// Single-provider OpenCode view stays compact without redundant provider prefix.
-	if tt.HasText("OpenCode · 1M") {
-		t.Fatalf("single-provider OpenCode list should not show provider prefix")
+	// Single-provider GroupSet view stays compact without redundant provider prefix.
+	if tt.HasText("GroupSet · 1M") {
+		t.Fatalf("single-provider GroupSet list should not show provider prefix")
 	}
 
 	// Cross-provider search matching duplicate model names disambiguates the unbadged provider.
-	execState.Query = "gemini"
+	execState.Query = "sample"
+	execState.Refresh()
 	tt.Frame()
-	if !tt.HasText("OpenCode · 1M") {
-		t.Fatalf("expected duplicate cross-provider result to show OpenCode · 1M")
+	if !tt.HasText("GroupSet · 1M") {
+		t.Fatalf("expected duplicate cross-provider result to show GroupSet · 1M")
 	}
 	if !tt.HasText("GP · 1M") {
 		t.Fatalf("expected badged duplicate cross-provider result to show GP · 1M")
@@ -1305,8 +1351,9 @@ func TestExecutionPanelCrossProviderDuplicateSourceDisambiguation(t *testing.T) 
 
 	// Cross-provider search matching a unique model name keeps compact capacity only.
 	execState.Query = "sol"
+	execState.Refresh()
 	tt.Frame()
-	if tt.HasText("OpenCode · 1M") {
+	if tt.HasText("GroupSet · 1M") {
 		t.Fatalf("unique cross-provider result without Badge should stay compact (1M)")
 	}
 	if !tt.HasText("1M") {
@@ -1317,17 +1364,17 @@ func TestExecutionPanelCrossProviderDuplicateSourceDisambiguation(t *testing.T) 
 func TestExecutionPanelStarRestoresMetaOnPointerLeave(t *testing.T) {
 	execState := &composer.ExecutionState{}
 	providers := []composer.ExecutionProvider{
-		{ID: "codex", Label: "Codex"},
+		{ID: "group", Label: "Group"},
 	}
 	models := []composer.ExecutionModel{
-		{ID: "gpt-astra", Label: "GPT-6.2 Astra", ProviderID: "codex", Meta: "400k", Favorite: true},
-		{ID: "gpt-terra", Label: "GPT-6.1 Terra", ProviderID: "codex", Meta: "256k"},
+		{ID: "row-extra", Label: "Row-6.2 Extra", ProviderID: "group", Meta: "400k", Favorite: true},
+		{ID: "row-terra", Label: "Row-6.1 Terra", ProviderID: "group", Meta: "256k"},
 	}
-	providerID := "codex"
-	modelID := "gpt-astra"
+	providerID := "group"
+	modelID := "row-extra"
 
-	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
-		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+	tt := newComposerTester(t, 640, 420, true, func() {
+		composer.ExecutionPanel(execState, composer.ExecutionOptions{
 			Providers:     providers,
 			ProviderID:    providerID,
 			Models:        models,
@@ -1343,48 +1390,48 @@ func TestExecutionPanelStarRestoresMetaOnPointerLeave(t *testing.T) {
 		}, 600)
 	})
 
-	astra, ok := tt.AccessByRole(ui.RoleOption, "GPT-6.2 Astra")
+	extra, ok := tt.AccessByRole(ui.RoleListItem, "Row-6.2 Extra")
 	if !ok {
-		t.Fatal("missing GPT-6.2 Astra option")
+		t.Fatal("missing Row-6.2 Extra option")
 	}
-	terra, ok := tt.AccessByRole(ui.RoleOption, "GPT-6.1 Terra")
+	terra, ok := tt.AccessByRole(ui.RoleListItem, "Row-6.1 Terra")
 	if !ok {
-		t.Fatal("missing GPT-6.1 Terra option")
+		t.Fatal("missing Row-6.1 Terra option")
 	}
 
-	// Click Astra (pointer focus) then move pointer to Terra: Astra must immediately restore 400k.
-	tt.ClickAt(astra.Bounds.X+astra.Bounds.W/2, astra.Bounds.Y+astra.Bounds.H/2)
+	// Click Extra (pointer focus) then move pointer to Terra: Extra must immediately restore 400k.
+	tt.ClickAt(ui.Point{X: extra.Bounds.X + extra.Bounds.W/2, Y: extra.Bounds.Y + extra.Bounds.H/2})
 	tt.Frame()
-	tt.Move(terra.Bounds.X+terra.Bounds.W/2, terra.Bounds.Y+terra.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: terra.Bounds.X + terra.Bounds.W/2, Y: terra.Bounds.Y + terra.Bounds.H/2})
 	tt.Frame()
 
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite GPT-6.2 Astra"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite Row-6.2 Extra"); ok {
 		t.Fatalf("clicked row should not keep favorite star visible after pointer moves away")
 	}
 	if !tt.HasText("400k") {
-		t.Fatalf("expected 400k capacity spec to restore on GPT-6.2 Astra after pointer leave")
+		t.Fatalf("expected 400k capacity spec to restore on Row-6.2 Extra after pointer leave")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite GPT-6.1 Terra"); !ok {
-		t.Fatalf("expected hovered GPT-6.1 Terra row to show favorite star button")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite Row-6.1 Terra"); !ok {
+		t.Fatalf("expected hovered Row-6.1 Terra row to show favorite star button")
 	}
 	if tt.HasText("256k") {
-		t.Fatalf("expected hovered GPT-6.1 Terra row to swap 256k spec for favorite star")
+		t.Fatalf("expected hovered Row-6.1 Terra row to swap 256k spec for favorite star")
 	}
 
 	// Move pointer away and navigate via keyboard Tab: FocusVisible should still expose the star.
-	tt.Move(1, 1)
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	tt.Frame()
 	foundKeyboardStar := false
 	for i := 0; i < 12; i++ {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
-		if _, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite GPT-6.2 Astra"); ok {
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Unfavorite Row-6.2 Extra"); ok {
 			foundKeyboardStar = true
 			break
 		}
 	}
 	if !foundKeyboardStar {
-		t.Fatalf("expected keyboard Tab focus on GPT-6.2 Astra to expose favorite star button")
+		t.Fatalf("expected keyboard Tab focus on Row-6.2 Extra to expose favorite star button")
 	}
 }
 
@@ -1395,13 +1442,12 @@ func TestExecutionPickerAndPanelSiblingKeysIsolated(t *testing.T) {
 	panelB := &composer.ExecutionState{}
 	models := sampleExecutionModels()
 	perms := sampleExecutionPermissions()
-	modelA, modelB := "gpt-5.4", "claude-opus-4-6"
+	modelA, modelB := "row-5.4", "second-full-4-6"
 
-	tt := newComposerTester(920, 760, true, func(c *ui.Context) {
-		ui.Column(c).FillWidth().Gap(12).Children(func() {
-			ui.Row(c).Gap(12).Children(func() {
-				c.Key("picker-a")
-				composer.ExecutionPicker(c, stateA, composer.ExecutionOptions{
+	tt := newComposerTester(t, 920, 760, true, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+			ui.Row().Style(style.Gap(12)).Children(func() {
+				composer.ExecutionPicker(stateA, composer.ExecutionOptions{
 					Models:        models,
 					ModelID:       modelA,
 					Effort:        "high",
@@ -1409,8 +1455,8 @@ func TestExecutionPickerAndPanelSiblingKeysIsolated(t *testing.T) {
 					Permissions:   perms,
 					PermissionID:  "ask",
 				})
-				c.Key("picker-b")
-				composer.ExecutionPicker(c, stateB, composer.ExecutionOptions{
+
+				composer.ExecutionPicker(stateB, composer.ExecutionOptions{
 					Models:        models,
 					ModelID:       modelB,
 					Effort:        "medium",
@@ -1419,14 +1465,13 @@ func TestExecutionPickerAndPanelSiblingKeysIsolated(t *testing.T) {
 					PermissionID:  "readonly",
 				})
 			})
-			ui.Row(c).Gap(12).Children(func() {
-				c.Key("panel-a")
-				composer.ExecutionPanel(c, panelA, composer.ExecutionOptions{
+			ui.Row().Style(style.Gap(12)).Children(func() {
+				composer.ExecutionPanel(panelA, composer.ExecutionOptions{
 					Models:  models,
 					ModelID: modelA,
 				}, 320)
-				c.Key("panel-b")
-				composer.ExecutionPanel(c, panelB, composer.ExecutionOptions{
+
+				composer.ExecutionPanel(panelB, composer.ExecutionOptions{
 					Models:  models,
 					ModelID: modelB,
 				}, 320)
@@ -1435,11 +1480,11 @@ func TestExecutionPickerAndPanelSiblingKeysIsolated(t *testing.T) {
 	})
 
 	// Opening picker-a must not open or collide with picker-b.
-	trigA, ok := tt.AccessByRole(ui.RoleButton, "GPT-5.4 · High · Ask before edits")
+	trigA, ok := tt.AccessByRole(ui.RoleButton, "Row-5.4 · High · Ask before edits")
 	if !ok {
 		t.Fatal("missing picker-a trigger")
 	}
-	tt.ClickAt(trigA.Bounds.X+trigA.Bounds.W/2, trigA.Bounds.Y+trigA.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: trigA.Bounds.X + trigA.Bounds.W/2, Y: trigA.Bounds.Y + trigA.Bounds.H/2})
 	tt.Frame()
 	if !stateA.Open || stateB.Open {
 		t.Fatalf("expected stateA.Open=true stateB.Open=false, got %v/%v", stateA.Open, stateB.Open)
@@ -1447,11 +1492,11 @@ func TestExecutionPickerAndPanelSiblingKeysIsolated(t *testing.T) {
 	stateA.Close()
 	tt.Frame()
 
-	trigB, ok := tt.AccessByRole(ui.RoleButton, "Claude Opus 4.6 · Medium · Read-only")
+	trigB, ok := tt.AccessByRole(ui.RoleButton, "Second Full 4.6 · Medium · Read-only")
 	if !ok {
 		t.Fatal("missing picker-b trigger")
 	}
-	tt.ClickAt(trigB.Bounds.X+trigB.Bounds.W/2, trigB.Bounds.Y+trigB.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: trigB.Bounds.X + trigB.Bounds.W/2, Y: trigB.Bounds.Y + trigB.Bounds.H/2})
 	tt.Frame()
 	if stateA.Open || !stateB.Open {
 		t.Fatalf("expected stateA.Open=false stateB.Open=true, got %v/%v", stateA.Open, stateB.Open)
@@ -1462,13 +1507,13 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 	execState := &composer.ExecutionState{}
 	models := sampleExecutionModels()
 	perms := sampleExecutionPermissions()
-	modelID := "gpt-5.4"
-	customBudget := ""
+	modelID := "row-5.4"
+	customBudget := ui.NewSignal("")
 
-	tt := newComposerTester(820, 560, true, func(c *ui.Context) {
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			c.Key("exec-custom")
-			composer.ExecutionPicker(c, execState, composer.ExecutionOptions{
+	tt := newComposerTester(t, 820, 560, true, func() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
+
+			composer.ExecutionPicker(execState, composer.ExecutionOptions{
 				Models:        models,
 				ModelID:       modelID,
 				Effort:        "high",
@@ -1476,17 +1521,17 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 				Permissions:   perms,
 				PermissionID:  "ask",
 				RenderLevel: func(_ composer.ExecutionLevelContext) {
-					ui.TextInputBase(c, &customBudget).Height(28).Label("Custom budget")
+					ui.TextInputBase(customBudget).Style(style.Height(28)).Label("Custom budget")
 				},
 			})
 		})
 	})
 
-	trig, ok := tt.AccessByRole(ui.RoleButton, "GPT-5.4 · High · Ask before edits")
+	trig, ok := tt.AccessByRole(ui.RoleButton, "Row-5.4 · High · Ask before edits")
 	if !ok {
 		t.Fatal("missing execution picker trigger")
 	}
-	tt.ClickAt(trig.Bounds.X+trig.Bounds.W/2, trig.Bounds.Y+trig.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2})
 	tt.Frame()
 
 	// Typing '/' from initial panel focus expands search.
@@ -1501,7 +1546,7 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Read-only permission tile")
 	}
-	tt.ClickAt(permTile.Bounds.X+permTile.Bounds.W/2, permTile.Bounds.Y+permTile.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: permTile.Bounds.X + permTile.Bounds.W/2, Y: permTile.Bounds.Y + permTile.Bounds.H/2})
 	tt.Frame()
 
 	// First Escape must collapse search (NOT close the popup).
@@ -1519,12 +1564,12 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 	if !ok {
 		t.Fatal("missing custom RenderLevel textbox")
 	}
-	tt.ClickAt(budgetInput.Bounds.X+budgetInput.Bounds.W/2, budgetInput.Bounds.Y+budgetInput.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: budgetInput.Bounds.X + budgetInput.Bounds.W/2, Y: budgetInput.Bounds.Y + budgetInput.Bounds.H/2})
 	tt.Frame()
 	tt.Type("42")
 	tt.Frame()
-	if customBudget != "42" {
-		t.Fatalf("expected custom RenderLevel textbox to receive '42', got %q", customBudget)
+	if customBudget.Peek() != "42" {
+		t.Fatalf("expected custom RenderLevel textbox to receive '42', got %q", customBudget.Peek())
 	}
 	if execState.Query != "" {
 		t.Fatalf("typing into custom RenderLevel textbox leaked into search Query=%q", execState.Query)
@@ -1539,12 +1584,11 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 
 	// Verify inline ExecutionPanel also collapses expanded search on Escape
 	// when focus is outside the search box (e.g. on a permission tile).
-	inlineState := &composer.ExecutionState{Query: "gpt"}
-	inlineTT := newComposerTester(640, 420, true, func(c *ui.Context) {
-		c.Key("inline-esc")
-		composer.ExecutionPanel(c, inlineState, composer.ExecutionOptions{
+	inlineState := &composer.ExecutionState{Query: "row"}
+	inlineTT := newComposerTester(t, 640, 420, true, func() {
+		composer.ExecutionPanel(inlineState, composer.ExecutionOptions{
 			Models:       models,
-			ModelID:      "gpt-5.4",
+			ModelID:      "row-5.4",
 			Effort:       "high",
 			Permissions:  perms,
 			PermissionID: "ask",
@@ -1554,7 +1598,7 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 	if !ok {
 		t.Fatal("missing inline Read-only tile")
 	}
-	inlineTT.ClickAt(inlinePerm.Bounds.X+inlinePerm.Bounds.W/2, inlinePerm.Bounds.Y+inlinePerm.Bounds.H/2)
+	inlineTT.ClickAt(ui.Point{X: inlinePerm.Bounds.X + inlinePerm.Bounds.W/2, Y: inlinePerm.Bounds.Y + inlinePerm.Bounds.H/2})
 	inlineTT.Frame()
 	inlineTT.Key(0, ui.KeyEscape)
 	inlineTT.Frame()
@@ -1579,9 +1623,8 @@ func TestExecutionPanelKeyboardHighlightScrollIntoViewAndWrapping(t *testing.T) 
 	}
 	selected := "m-00"
 
-	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
-		c.Key("overflow-panel")
-		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+	tt := newComposerTester(t, 640, 420, true, func() {
+		composer.ExecutionPanel(execState, composer.ExecutionOptions{
 			Models:        models,
 			ModelID:       selected,
 			OnModelChange: func(id string) { selected = id },
@@ -1593,10 +1636,10 @@ func TestExecutionPanelKeyboardHighlightScrollIntoViewAndWrapping(t *testing.T) 
 	if !ok {
 		t.Fatal("missing search trigger")
 	}
-	tt.ClickAt(searchBtn.Bounds.X+searchBtn.Bounds.W/2, searchBtn.Bounds.Y+searchBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: searchBtn.Bounds.X + searchBtn.Bounds.W/2, Y: searchBtn.Bounds.Y + searchBtn.Bounds.H/2})
 	tt.Frame()
 
-	listBox, ok := tt.AccessByRole(ui.RoleListBox, "Model")
+	listBox, ok := tt.AccessByRole(ui.RoleList, "Model")
 	if !ok {
 		t.Fatal("missing model listbox")
 	}
@@ -1615,7 +1658,7 @@ func TestExecutionPanelKeyboardHighlightScrollIntoViewAndWrapping(t *testing.T) 
 		tt.Key(0, ui.KeyDown)
 		tt.Frame()
 	}
-	lastOpt, ok := tt.AccessByRole(ui.RoleOption, "Model 13")
+	lastOpt, ok := tt.AccessByRole(ui.RoleListItem, "Model 13")
 	if !ok {
 		t.Fatal("missing Model 13 option")
 	}
@@ -1639,23 +1682,22 @@ func TestExecutionPanelKeyboardHighlightScrollIntoViewAndWrapping(t *testing.T) 
 }
 
 func TestExecutionPanelKeyboardFavoriteActivationAndDuplicateSourceCue(t *testing.T) {
-	execState := &composer.ExecutionState{Query: "gemini"}
+	execState := &composer.ExecutionState{Query: "sample"}
 	providers := []composer.ExecutionProvider{
-		{ID: "opencode", Label: "OpenCode"},
-		{ID: "gemini-pro", Label: "Gemini Pro (Personal)", Badge: "GP"},
+		{ID: "groupset", Label: "GroupSet"},
+		{ID: "sample-pro", Label: "Sample Pro (Personal)", Badge: "GP"},
 	}
 	models := []composer.ExecutionModel{
-		{ID: "opencode/gemini-flash", Label: "Gemini 3.8 Flash", ProviderID: "opencode", Provider: "OpenCode", Meta: "1M"},
-		{ID: "gp/gemini-flash", Label: "Gemini 3.8 Flash", ProviderID: "gemini-pro", Provider: "Gemini Pro (Personal)", Meta: "1M"},
+		{ID: "groupset/sample-flash", Label: "Sample 3.8 Flash", ProviderID: "groupset", Provider: "GroupSet", Meta: "1M"},
+		{ID: "gp/sample-flash", Label: "Sample 3.8 Flash", ProviderID: "sample-pro", Provider: "Sample Pro (Personal)", Meta: "1M"},
 	}
-	modelID := "opencode/gemini-flash"
+	modelID := "groupset/sample-flash"
 	toggledID := ""
 
-	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
-		c.Key("kb-fav")
-		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+	tt := newComposerTester(t, 640, 420, true, func() {
+		composer.ExecutionPanel(execState, composer.ExecutionOptions{
 			Providers:     providers,
-			ProviderID:    "opencode",
+			ProviderID:    "groupset",
 			Models:        models,
 			ModelID:       modelID,
 			OnModelChange: func(id string) { modelID = id },
@@ -1670,19 +1712,19 @@ func TestExecutionPanelKeyboardFavoriteActivationAndDuplicateSourceCue(t *testin
 		}, 600)
 	})
 
-	// Tab onto the first Gemini 3.8 Flash row: source cue remains visible alongside the star
-	// and accessible description preserves full "OpenCode · 1M".
+	// Tab onto the first Sample 3.8 Flash row: source cue remains visible alongside the star
+	// and accessible description preserves full "GroupSet · 1M".
 	reachedStar := false
 	for i := 0; i < 14; i++ {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
-		if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite Gemini 3.8 Flash"); ok {
-			if !tt.HasText("OpenCode") {
-				t.Fatalf("expected duplicate provider source cue OpenCode to stay visible alongside star")
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Favorite Sample 3.8 Flash"); ok {
+			if !tt.HasText("GroupSet") {
+				t.Fatalf("expected duplicate provider source cue GroupSet to stay visible alongside star")
 			}
-			opt, ok := tt.AccessByRole(ui.RoleOption, "Gemini 3.8 Flash")
-			if !ok || opt.Description != "OpenCode · 1M" {
-				t.Fatalf("expected option accessible description %q, got ok=%v desc=%q", "OpenCode · 1M", ok, opt.Description)
+			opt, ok := tt.AccessByRole(ui.RoleListItem, "Sample 3.8 Flash")
+			if !ok || opt.Description != "GroupSet · 1M" {
+				t.Fatalf("expected option accessible description %q, got ok=%v desc=%q", "GroupSet · 1M", ok, opt.Description)
 			}
 			// Next Tab focuses the star button itself; Enter toggles favorite via keyboard.
 			tt.Key(0, ui.KeyTab)
@@ -1694,10 +1736,10 @@ func TestExecutionPanelKeyboardFavoriteActivationAndDuplicateSourceCue(t *testin
 		}
 	}
 	if !reachedStar {
-		t.Fatalf("expected keyboard Tab to reach row and expose Favorite Gemini 3.8 Flash button")
+		t.Fatalf("expected keyboard Tab to reach row and expose Favorite Sample 3.8 Flash button")
 	}
-	if toggledID != "opencode/gemini-flash" || !models[0].Favorite {
-		t.Fatalf("expected keyboard activation on star button to favorite opencode/gemini-flash, got toggled=%q fav=%v", toggledID, models[0].Favorite)
+	if toggledID != "groupset/sample-flash" || !models[0].Favorite {
+		t.Fatalf("expected keyboard activation on star button to favorite groupset/sample-flash, got toggled=%q fav=%v", toggledID, models[0].Favorite)
 	}
 }
 
@@ -1722,9 +1764,8 @@ func TestExecutionPanelSpeedTogglesWithoutEnabledStandard(t *testing.T) {
 	speed := ""
 	emitted := []string{}
 
-	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
-		c.Key("no-std")
-		composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+	tt := newComposerTester(t, 640, 420, true, func() {
+		composer.ExecutionPanel(execState, composer.ExecutionOptions{
 			Models:        models,
 			ModelID:       "boost-only",
 			Effort:        "high",
@@ -1739,7 +1780,7 @@ func TestExecutionPanelSpeedTogglesWithoutEnabledStandard(t *testing.T) {
 		t.Fatal("missing Fast toggle")
 	}
 	// Clicking already-active Fast when Standard is disabled must NOT emit "" or "standard".
-	tt.ClickAt(fastBtn.Bounds.X+fastBtn.Bounds.W/2, fastBtn.Bounds.Y+fastBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: fastBtn.Bounds.X + fastBtn.Bounds.W/2, Y: fastBtn.Bounds.Y + fastBtn.Bounds.H/2})
 	tt.Frame()
 	if len(emitted) != 0 {
 		t.Fatalf("clicking active Fast without enabled Standard should not emit invalid speed, got %v", emitted)
@@ -1750,7 +1791,7 @@ func TestExecutionPanelSpeedTogglesWithoutEnabledStandard(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Ultrafast toggle")
 	}
-	tt.ClickAt(ultraBtn.Bounds.X+ultraBtn.Bounds.W/2, ultraBtn.Bounds.Y+ultraBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: ultraBtn.Bounds.X + ultraBtn.Bounds.W/2, Y: ultraBtn.Bounds.Y + ultraBtn.Bounds.H/2})
 	tt.Frame()
 	if speed != "ultrafast" {
 		t.Fatalf("expected switching to Ultrafast to emit ultrafast, got %q", speed)
@@ -1760,22 +1801,22 @@ func TestExecutionPanelSpeedTogglesWithoutEnabledStandard(t *testing.T) {
 func TestExecutionPanelDefaultWidthAdaptsInsideNarrowParent(t *testing.T) {
 	execState := &composer.ExecutionState{}
 	providers := []composer.ExecutionProvider{
-		{ID: "codex", Label: "Codex"},
-		{ID: "claude", Label: "Claude"},
+		{ID: "group", Label: "Group"},
+		{ID: "second", Label: "Second"},
 	}
 	models := []composer.ExecutionModel{
-		{ID: "gpt-sol", Label: "GPT-6.2 Sol", ProviderID: "codex", Meta: "1M"},
-		{ID: "claude-opus", Label: "Claude Opus", ProviderID: "claude", Meta: "1M"},
+		{ID: "row-sol", Label: "Row-6.2 Sol", ProviderID: "group", Meta: "1M"},
+		{ID: "second-full", Label: "Second Full", ProviderID: "second", Meta: "1M"},
 	}
 
-	tt := newComposerTester(800, 640, true, func(c *ui.Context) {
-		ui.Column(c).Width(340).Children(func() {
-			c.Key("constrained-panel")
-			composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
+	tt := newComposerTester(t, 800, 640, true, func() {
+		ui.Column().Style(style.Width(340)).Children(func() {
+
+			composer.ExecutionPanel(execState, composer.ExecutionOptions{
 				Providers:  providers,
-				ProviderID: "codex",
+				ProviderID: "group",
 				Models:     models,
-				ModelID:    "gpt-sol",
+				ModelID:    "row-sol",
 			}, 0)
 		})
 	})
@@ -1783,24 +1824,24 @@ func TestExecutionPanelDefaultWidthAdaptsInsideNarrowParent(t *testing.T) {
 
 	// In narrow stacked mode, provider buttons sit side-by-side horizontally (same Y, increasing X)
 	// rather than stacked vertically in a 44-DIP left rail.
-	codexBtn, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+	groupBtn, ok := tt.AccessByRole(ui.RoleButton, "Group")
 	if !ok {
-		t.Fatal("missing Codex provider button")
+		t.Fatal("missing Group provider button")
 	}
-	claudeBtn, ok := tt.AccessByRole(ui.RoleButton, "Claude")
+	secondBtn, ok := tt.AccessByRole(ui.RoleButton, "Second")
 	if !ok {
-		t.Fatal("missing Claude provider button")
+		t.Fatal("missing Second provider button")
 	}
-	if claudeBtn.Bounds.X <= codexBtn.Bounds.X {
-		t.Fatalf("expected default-width ExecutionPanel inside 340-DIP parent to switch to horizontal narrow provider bar: codex=%+v claude=%+v", codexBtn.Bounds, claudeBtn.Bounds)
+	if secondBtn.Bounds.X <= groupBtn.Bounds.X {
+		t.Fatalf("expected default-width ExecutionPanel inside 340-DIP parent to switch to horizontal narrow provider bar: group=%+v second=%+v", groupBtn.Bounds, secondBtn.Bounds)
 	}
 }
 
 func TestExecutionModelArrowsFromFocusedOption(t *testing.T) {
 	state := &composer.ExecutionState{}
 	selected := "first"
-	tt := newComposerTester(640, 420, true, func(c *ui.Context) {
-		composer.ExecutionPanel(c, state, composer.ExecutionOptions{
+	tt := newComposerTester(t, 640, 420, true, func() {
+		composer.ExecutionPanel(state, composer.ExecutionOptions{
 			Models: []composer.ExecutionModel{
 				{ID: "first", Label: "First model"},
 				{ID: "second", Label: "Second model"},
@@ -1821,8 +1862,8 @@ func TestExecutionProviderArrowsMoveButtonFocus(t *testing.T) {
 	for _, width := range []float32{360, 640} {
 		state := &composer.ExecutionState{}
 		provider := "first"
-		tt := newComposerTester(int(width), 480, true, func(c *ui.Context) {
-			composer.ExecutionPanel(c, state, composer.ExecutionOptions{
+		tt := newComposerTester(t, int(width), 480, true, func() {
+			composer.ExecutionPanel(state, composer.ExecutionOptions{
 				Providers:        []composer.ExecutionProvider{{ID: "first", Label: "First provider"}, {ID: "second", Label: "Second provider"}},
 				Models:           []composer.ExecutionModel{{ID: "a", Label: "Alpha", ProviderID: "first"}, {ID: "b", Label: "Beta", ProviderID: "second"}},
 				ProviderID:       provider,
@@ -1846,8 +1887,8 @@ func TestExecutionProviderArrowsMoveButtonFocus(t *testing.T) {
 	}
 }
 
-func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
-	codexEfforts := []slider.ReasoningLevel{
+func TestExecutionPanelSwitchesBasicCapsuleAndAutoModels(t *testing.T) {
+	groupEfforts := []slider.ReasoningLevel{
 		{ID: "low", Label: "Low", ShortLabel: "low"},
 		{ID: "medium", Label: "Medium", ShortLabel: "med"},
 		{ID: "high", Label: "High", ShortLabel: "high"},
@@ -1861,48 +1902,53 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 	}
 	models := []composer.ExecutionModel{
 		{
-			ID:               "claude-opus",
-			Label:            "Claude Opus",
-			Provider:         "Anthropic",
-			Icon:             brands.Claude(),
+			ID:               "second-full",
+			Label:            "Second Full",
+			Provider:         "ProviderB",
+			Icon:             icons.Compass(),
 			SupportedEfforts: genericEfforts,
 			DefaultEffort:    "high",
 		},
 		{
-			ID:               "gpt-codex",
-			Label:            "GPT Codex",
-			Provider:         "OpenAI",
-			Icon:             brands.OpenAI(),
-			SupportedEfforts: codexEfforts,
+			ID:               "row-group",
+			Label:            "Row Group",
+			Provider:         "Team01",
+			Icon:             icons.Layers(),
+			SupportedEfforts: groupEfforts,
 			DefaultEffort:    "high",
 		},
 		{
-			ID:       "haiku-fast",
-			Label:    "Haiku Auto",
-			Provider: "Anthropic",
-			Icon:     brands.Claude(),
+			ID:       "small-fast",
+			Label:    "Small Auto",
+			Provider: "ProviderB",
+			Icon:     icons.Compass(),
 		},
 	}
 
 	perms := sampleExecutionPermissions()
 	permID := "ask"
 	var state composer.ExecutionState
-	modelID := "claude-opus"
+	modelID := "second-full"
 	effort := "high"
-	tt := newComposerTester(820, 560, true, func(c *ui.Context) {
+	currentEffort := ui.NewSignal(effort)
+	rev := ui.NewSignal(0)
+	tt := newComposerTester(t, 820, 560, true, func() {
 		frameModels := slices.Clone(models)
-		frameModels[1].RenderLevel = composer.CodexLevelRenderer(c)
-		composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
-			Models:             frameModels,
-			ModelID:            modelID,
-			OnModelChange:      func(id string) { modelID = id; effort = "high" },
-			Effort:             effort,
-			OnEffortChange:     func(id string) { effort = id },
-			Permissions:        perms,
-			PermissionID:       permID,
-			OnPermissionChange: func(id string) { permID = id },
-			ReduceMotion:       true,
-		}, 0)
+		frameModels[1].RenderLevel = composer.ReasoningLevelRenderer()
+		composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+			rev.Get()
+			return composer.ExecutionOptions{
+				Models:        frameModels,
+				ModelID:       modelID,
+				OnModelChange: func(id string) { modelID = id; rev.Set(rev.Peek() + 1); effort = "high"; currentEffort.Set(effort) },
+				Effort:        effort, EffortFunc: currentEffort.Get,
+				OnEffortChange:     func(id string) { effort = id; currentEffort.Set(id) },
+				Permissions:        perms,
+				PermissionID:       permID,
+				OnPermissionChange: func(id string) { permID = id; rev.Set(rev.Peek() + 1) },
+				ReduceMotion:       true,
+			}
+		}}, 0)
 	})
 
 	measureTrackChroma := func(track ui.Rect) int {
@@ -1941,44 +1987,44 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 	if chroma := measureTrackChroma(basicTrack); chroma > 36 {
 		t.Fatalf("generic model fallback should render neutral BasicReasoningSlider, got chroma=%d", chroma)
 	}
-	tt.Press(basicTrack.X+10, basicTrack.Y+basicTrack.H/2)
+	tt.Press(ui.Point{X: basicTrack.X + 10, Y: basicTrack.Y + basicTrack.H/2}, 0)
 	tt.Frame()
-	tt.Move(basicTrack.X+basicTrack.W-10, basicTrack.Y-10)
+	tt.MoveTo(ui.Point{X: basicTrack.X + basicTrack.W - 10, Y: basicTrack.Y - 10})
 	tt.Frame()
 	if effort != "max" {
 		t.Fatalf("generic model captured drag: effort=%q want max", effort)
 	}
-	tt.Release(basicTrack.X+basicTrack.W-10, basicTrack.Y-10)
+	tt.Release(ui.Point{X: basicTrack.X + basicTrack.W - 10, Y: basicTrack.Y - 10})
 	tt.Frame()
 
-	// 2. Switching to Codex model renders blue Codex capsule (high chroma) and supports captured drag.
-	if err := tt.Click("GPT Codex"); err != nil {
-		t.Fatalf("switch to GPT Codex: %v", err)
+	// 2. Switching to Group model renders blue Group capsule (high chroma) and supports captured drag.
+	if err := tt.Click("Row Group"); err != nil {
+		t.Fatalf("switch to Row Group: %v", err)
 	}
 	tt.Frame()
-	codexTrack := executionReasoningTrack(t, tt)
-	if codexTrack.Y != basicTrack.Y || codexTrack.H != basicTrack.H {
-		t.Fatalf("Codex vs Basic track vertical mismatch: codex=(y=%.1f,h=%.1f) basic=(y=%.1f,h=%.1f)", codexTrack.Y, codexTrack.H, basicTrack.Y, basicTrack.H)
+	groupTrack := executionReasoningTrack(t, tt)
+	if groupTrack.Y != basicTrack.Y || groupTrack.H != basicTrack.H {
+		t.Fatalf("Group vs Basic track vertical mismatch: group=(y=%.1f,h=%.1f) basic=(y=%.1f,h=%.1f)", groupTrack.Y, groupTrack.H, basicTrack.Y, basicTrack.H)
 	}
 	if gotPermY := permY(); gotPermY != basePermY {
-		t.Fatalf("switching Basic->Codex shifted permissions Y: got %.1f want %.1f", gotPermY, basePermY)
+		t.Fatalf("switching Basic->Group shifted permissions Y: got %.1f want %.1f", gotPermY, basePermY)
 	}
-	if chroma := measureTrackChroma(codexTrack); chroma < 100 {
-		t.Fatalf("Codex model with CodexLevelRenderer should render vivid blue/violet capsule, got chroma=%d", chroma)
+	if chroma := measureTrackChroma(groupTrack); chroma < 100 {
+		t.Fatalf("Group model with ReasoningLevelRenderer should render vivid blue/violet capsule, got chroma=%d", chroma)
 	}
-	tt.Press(codexTrack.X+codexTrack.W-16, codexTrack.Y+codexTrack.H/2)
+	tt.Press(ui.Point{X: groupTrack.X + groupTrack.W - 16, Y: groupTrack.Y + groupTrack.H/2}, 0)
 	tt.Frame()
-	tt.Move(codexTrack.X+16, codexTrack.Y-10)
+	tt.MoveTo(ui.Point{X: groupTrack.X + 16, Y: groupTrack.Y - 10})
 	tt.Frame()
 	if effort != "low" {
-		t.Fatalf("Codex model captured drag: effort=%q want low", effort)
+		t.Fatalf("Group model captured drag: effort=%q want low", effort)
 	}
-	tt.Release(codexTrack.X+16, codexTrack.Y-10)
+	tt.Release(ui.Point{X: groupTrack.X + 16, Y: groupTrack.Y - 10})
 	tt.Frame()
 
 	// 3. Switching to a model with no SupportedEfforts removes the slider and shows automatic reasoning card.
-	if err := tt.Click("Haiku Auto"); err != nil {
-		t.Fatalf("switch to Haiku Auto: %v", err)
+	if err := tt.Click("Small Auto"); err != nil {
+		t.Fatalf("switch to Small Auto: %v", err)
 	}
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleSlider, "Reasoning effort"); ok {
@@ -1989,8 +2035,8 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 	}
 
 	// 4. Switching back to generic model restores neutral BasicReasoningSlider cleanly.
-	if err := tt.Click("Claude Opus"); err != nil {
-		t.Fatalf("switch back to Claude Opus: %v", err)
+	if err := tt.Click("Second Full"); err != nil {
+		t.Fatalf("switch back to Second Full: %v", err)
 	}
 	tt.Frame()
 	restoredTrack := executionReasoningTrack(t, tt)
@@ -2014,10 +2060,11 @@ func TestExecutionPanelUnifiedReasoningHeightAcrossAllRenderersWideAndNarrow(t *
 			effort := "high"
 			permID := "ask"
 
-			tt := newComposerTester(int(width)+80, 620, true, func(c *ui.Context) {
+			rev := ui.NewSignal(0)
+			tt := newComposerTester(t, int(width)+80, 620, true, func() {
 				models := []composer.ExecutionModel{
 					{ID: "basic", Label: "Basic Model", SupportedEfforts: efforts, DefaultEffort: "high"},
-					{ID: "codex", Label: "Codex Model", SupportedEfforts: efforts, DefaultEffort: "high", SupportsFast: true, RenderLevel: composer.CodexLevelRenderer(c)},
+					{ID: "group", Label: "Group Model", SupportedEfforts: efforts, DefaultEffort: "high", SupportsFast: true, RenderLevel: composer.ReasoningLevelRenderer()},
 					{ID: "auto", Label: "Auto Model"},
 					{
 						ID:               "custom24",
@@ -2025,26 +2072,29 @@ func TestExecutionPanelUnifiedReasoningHeightAcrossAllRenderersWideAndNarrow(t *
 						SupportedEfforts: efforts,
 						DefaultEffort:    "high",
 						RenderLevel: func(ctx composer.ExecutionLevelContext) {
-							c.Key("custom-24-btn")
-							ui.ButtonBase(c).Size(120, 24).Label("Custom 24px").OnClick(func() {
+							ui.ButtonBase().Style(style.Width(120), style.Height(24)).Label("Custom 24px").OnClick(func() {
 								ctx.OnSelect("max")
 							})
 						},
 					},
 				}
-				c.Key("panel-height-contract")
-				composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
-					Models:        models,
-					ModelID:       modelID,
-					OnModelChange: func(id string) { modelID = id },
-					Effort:        effort,
-					OnEffortChange: func(id string) {
-						effort = id
-					},
-					Permissions:  perms,
-					PermissionID: permID,
-					ReduceMotion: true,
-				}, width)
+
+				composer.ExecutionPanel(execState, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
+					rev.Get()
+					return composer.ExecutionOptions{
+						Models:        models,
+						ModelID:       modelID,
+						OnModelChange: func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
+						Effort:        effort,
+						OnEffortChange: func(id string) {
+							effort = id
+							rev.Set(rev.Peek() + 1)
+						},
+						Permissions:  perms,
+						PermissionID: permID,
+						ReduceMotion: true,
+					}
+				}}, width)
 			})
 
 			permY := func(label string) float32 {
@@ -2056,8 +2106,9 @@ func TestExecutionPanelUnifiedReasoningHeightAcrossAllRenderersWideAndNarrow(t *
 			}
 
 			baseY := permY("basic")
-			for _, id := range []string{"codex", "auto", "custom24", "basic"} {
+			for _, id := range []string{"group", "auto", "custom24", "basic"} {
 				modelID = id
+				rev.Set(rev.Peek() + 1)
 				tt.Frame()
 				if got := permY(id); got != baseY {
 					t.Fatalf("width=%.0f model=%q shifted permissions Y: got %.1f want %.1f", width, id, got, baseY)
@@ -2073,33 +2124,35 @@ func TestExecutionPickerRetiresSearchWithItsMountedOwner(t *testing.T) {
 			var first, second composer.ExecutionState
 			owner := &first
 			models := sampleExecutionModels()
-			unavailable := false
-			tt := newComposerTester(820, 560, false, func(c *ui.Context) {
-				ui.Column(c).Fill().Justify(ui.End).
-					Disabled(unavailable && mode == "disabled ancestor").
-					Hidden(unavailable && mode == "hidden route").Children(func() {
-					if unavailable && mode == "unmount" {
-						return
-					}
-					catalog := models
-					if unavailable && mode == "empty catalog" {
-						catalog = nil
-					}
-					composer.ExecutionPicker(c.Key("execution"), owner, composer.ExecutionOptions{
-						Models: catalog, ModelID: "gpt-5.4", Disabled: unavailable && mode == "disabled",
+			unavailable := ui.NewSignal(false)
+			tt := newComposerTester(t, 820, 560, false, func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.End)).
+					Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
+					Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
+					ui.Show(func() bool { return !unavailable.Get() || mode != "unmount" }, func() {
+						composer.ExecutionPicker(nil, composer.ExecutionOptions{StateFunc: func() *composer.ExecutionState { unavailable.Get(); return owner }, OptionsFunc: func() composer.ExecutionOptions {
+							unavailable := unavailable.Get()
+							catalog := models
+							if unavailable && mode == "empty catalog" {
+								catalog = nil
+							}
+							return composer.ExecutionOptions{
+								Models: catalog, ModelID: "row-5.4", Disabled: unavailable && mode == "disabled",
+							}
+						}})
 					})
 				})
 			})
-			click(t, tt, "GPT-5.4")
-			tt.Type("claude")
-			if !first.Open || first.Query != "claude" {
+			click(t, tt, "Row-5.4")
+			tt.Type("second")
+			if !first.Open || first.Query != "second" {
 				t.Fatalf("expected an open picker with an active query, open=%v query=%q", first.Open, first.Query)
 			}
 
-			unavailable = true
 			if mode == "replace state" {
 				owner = &second
 			}
+			unavailable.Set(true)
 			if mode == "window hidden" {
 				tt.SetWindowHidden(true)
 			}
@@ -2107,16 +2160,17 @@ func TestExecutionPickerRetiresSearchWithItsMountedOwner(t *testing.T) {
 			if first.Open || first.Query != "" {
 				t.Fatalf("unavailable execution state retained open=%v query=%q", first.Open, first.Query)
 			}
-			unavailable = false
+
 			owner = &first
+			unavailable.Set(false)
 			if mode == "window hidden" {
 				tt.SetWindowHidden(false)
 			}
-			tt.Frame()
+			tt.SettleFrames(2)
 			if first.Open {
 				t.Fatal("execution picker unexpectedly reopened")
 			}
-			click(t, tt, "GPT-5.4")
+			click(t, tt, "Row-5.4")
 			if !first.Open || first.Query != "" {
 				t.Fatalf("expected a fresh opening, open=%v query=%q", first.Open, first.Query)
 			}
@@ -2128,10 +2182,14 @@ func TestExecutionPanelInvalidWidthUsesDefault(t *testing.T) {
 	width := float32(0)
 	var state composer.ExecutionState
 	var panel ui.Rect
-	tt := newComposerTester(820, 560, false, func(c *ui.Context) {
-		panel = composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
-			Models: sampleExecutionModels(), ModelID: "gpt-5.4",
-		}, width).Bounds()
+	w := ui.NewSignal(width)
+	tt := newComposerTester(t, 820, 560, false, func() {
+		ui.DynamicOn(w.Get, func(width float32) {
+			e := composer.ExecutionPanel(&state, composer.ExecutionOptions{
+				Models: sampleExecutionModels(), ModelID: "row-5.4",
+			}, width)
+			ui.Watch(e.Size().Get, func(_, _ ui.Size) { panel = e.Bounds() })
+		})
 	})
 	tt.Frame()
 	want := panel
@@ -2139,6 +2197,7 @@ func TestExecutionPanelInvalidWidthUsesDefault(t *testing.T) {
 		t.Fatalf("default panel has unusable bounds %v", want)
 	}
 	for _, width = range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)), -5, 0} {
+		w.Set(width)
 		tt.Frame()
 		tt.Frame()
 		if panel != want {
@@ -2149,28 +2208,28 @@ func TestExecutionPanelInvalidWidthUsesDefault(t *testing.T) {
 
 func TestExecutionPickerBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
 	var state composer.ExecutionState
-	disabled, changes := false, 0
-	tt := newComposerTester(820, 560, false, func(c *ui.Context) {
-		parent := ui.Column(c).Fill().Justify(ui.End)
+	disabled, changes := ui.NewSignal(false), 0
+	tt := newComposerTester(t, 820, 560, false, func() {
+		parent := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.End))
 		parent.Children(func() {
-			composer.ExecutionPicker(c, &state, composer.ExecutionOptions{
-				Models: sampleExecutionModels(), ModelID: "gpt-5.4",
+			composer.ExecutionPicker(&state, composer.ExecutionOptions{
+				Models: sampleExecutionModels(), ModelID: "row-5.4",
 				Permissions: sampleExecutionPermissions(), ReduceMotion: true,
 				OnPermissionChange: func(string) { changes++ },
 			})
 		})
 		parent.Disabled(disabled)
 	})
-	click(t, tt, "GPT-5.4")
+	click(t, tt, "Row-5.4")
 	tile, ok := tt.AccessByRole(ui.RoleRadio, "Read-only")
 	if !state.Open || !ok {
 		t.Fatal("execution picker did not expose the Read-only permission")
 	}
 	r := tile.Bounds
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	disabled = true
-	tt.Release(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	disabled.Set(true)
+	tt.Release(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if changes != 0 || state.Open {
 		t.Fatalf("disabled execution picker left permission changes=%d, open=%t", changes, state.Open)
@@ -2179,18 +2238,18 @@ func TestExecutionPickerBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
 
 func TestExecutionPickerChevronBrightensOnHoverAndFocus(t *testing.T) {
 	var state composer.ExecutionState
-	tt := newComposerTester(420, 160, true, func(c *ui.Context) {
-		ui.Row(c).Fill().Padding(24).AlignItems(ui.Center).Children(func() {
-			composer.ExecutionPicker(c, &state, composer.ExecutionOptions{
+	tt := newComposerTester(t, 420, 160, true, func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Align(style.Center)).Children(func() {
+			composer.ExecutionPicker(&state, composer.ExecutionOptions{
 				Models:       sampleExecutionModels(),
-				ModelID:      "gpt-5.4",
+				ModelID:      "row-5.4",
 				ReduceMotion: true,
 			})
 		})
 	})
 	tt.Frame()
 
-	btn, ok := tt.AccessByRole(ui.RoleButton, "GPT-5.4")
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Row-5.4")
 	if !ok {
 		t.Fatal("missing execution picker trigger button")
 	}
@@ -2217,12 +2276,12 @@ func TestExecutionPickerChevronBrightensOnHoverAndFocus(t *testing.T) {
 	}
 
 	// Move pointer well away for resting state.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	restPeak := chevronPeakLuma()
 
 	// Hover trigger -> closed chevron must brighten from Text.Muted to Text.Secondary.
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	hoverPeak := chevronPeakLuma()
 	if hoverPeak <= restPeak+20 {
@@ -2230,7 +2289,7 @@ func TestExecutionPickerChevronBrightensOnHoverAndFocus(t *testing.T) {
 	}
 
 	// Move pointer away and focus trigger via Tab -> closed chevron must also brighten on focus.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Key(0, ui.KeyTab)
 	tt.Frame()
 	focusPeak := chevronPeakLuma()

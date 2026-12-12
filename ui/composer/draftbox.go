@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -116,12 +117,12 @@ type draftBoxState struct {
 	previewVisible  bool
 	pendingAnnounce bool
 	slotKey         editorSlotKey
-	slotKeyVal      any
+	slotKeyVal      string
 }
 
-func (s *State) editorSlotKey() any {
+func (s *State) editorSlotKey() string {
 	k := editorSlotKey{slot: s.tray.draftBox.active, epoch: s.tray.draftBox.editorEpoch}
-	if s.tray.draftBox.slotKeyVal == nil || s.tray.draftBox.slotKey != k {
+	if s.tray.draftBox.slotKeyVal == "" || s.tray.draftBox.slotKey != k {
 		s.tray.draftBox.slotKey = k
 		s.tray.draftBox.slotKeyVal = k.key()
 	}
@@ -288,6 +289,7 @@ func draftFirstLinePreview(text string) string {
 // false when index is already active, out of bounds, an orchestration checkout
 // is active, or attachments are preparing.
 func (s *State) SelectDraftSlot(index int) bool {
+	defer s.Refresh()
 	if s == nil || index < 0 || index >= maxDraftBoxSlots || index == s.tray.draftBox.active || s.HasActiveCheckout() {
 		return false
 	}
@@ -402,6 +404,7 @@ func (s *State) SelectDraftSlot(index int) bool {
 // StepDraftSlot cycles the active draft slot by delta modulo slots (defaulting
 // to the last configured slot count or 2 when slots <= 0).
 func (s *State) StepDraftSlot(delta, slots int) bool {
+	defer s.Refresh()
 	if s == nil || delta == 0 {
 		return false
 	}
@@ -423,6 +426,7 @@ func (s *State) StepDraftSlot(delta, slots int) bool {
 // draft slot and any checkout-stashed main draft (while preserving queued
 // orchestration blocks), and returns the active slot index to 0.
 func (s *State) ClearAllDraftSlots() {
+	defer s.Refresh()
 	if s == nil {
 		return
 	}
@@ -568,7 +572,7 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o Options) boo
 // DraftBoxShortcutRows returns localized shortcut rows describing the active
 // draft-box slot switching bindings for settings guides and popovers. It returns
 // nil when the draft box is disabled or configured with fewer than 2 slots.
-func DraftBoxShortcutRows(c *ui.Context, opts DraftBoxOptions) []ShortcutRow {
+func DraftBoxShortcutRows(opts DraftBoxOptions) []ShortcutRow {
 	if opts.Disabled || resolveDraftBoxSlots(opts) < 2 {
 		return nil
 	}
@@ -576,6 +580,6 @@ func DraftBoxShortcutRows(c *ui.Context, opts DraftBoxOptions) []ShortcutRow {
 	keys := prev.Format(shortcut.PlatformAuto) + " / " + next.Format(shortcut.PlatformAuto)
 	return []ShortcutRow{{
 		Keys:   keys,
-		Action: i18n.Text(c, "composerShortcutDraftSlots", nil),
+		Action: i18n.Text("composerShortcutDraftSlots", nil),
 	}}
 }

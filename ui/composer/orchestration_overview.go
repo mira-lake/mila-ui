@@ -3,7 +3,9 @@ package composer
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -16,63 +18,62 @@ import (
 
 const orchPopoverWidth float32 = 320
 
-func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Tokens) {
+func renderOrchMoreButton(state *State, o Options, tok theme.Tokens, open *ui.Signal[bool]) {
+	c := ui.Current()
 	if o.Disabled || o.ReadOnly {
 		state.orch.orchMoreOpen = false
 		state.orch.orchSelectedIDs = nil
 	}
-	c.Key("orch-more-btn")
-	tip := i18n.Text(c, "composerOrchMore", nil)
-	btn := button.IconButton(c, tip, icons.Ellipsis(), button.Style{
+
+	tip := i18n.Text("composerOrchMore", nil)
+	btn := button.IconButton(tip, icons.Ellipsis(), button.Style{
 		Size:         button.Compact,
 		Variant:      button.Neutral,
 		Disabled:     o.Disabled || o.ReadOnly,
 		ReduceMotion: o.ReduceMotion,
-	}).HasPopup(ui.PopupDialog).Expanded(state.orch.orchMoreOpen).KeepFocus()
-	if !btn.IsDisabled() {
+	}).HasPopup(ui.PopupDialog).Expanded(open).KeepFocus()
+	if !o.Disabled && !o.ReadOnly {
 		bg, edge := tok.Action.Secondary, tok.Border.Control
 		if state.orch.orchMoreOpen {
 			bg, edge = tok.Selection.Surface, tok.Selection.Border
-		} else if btn.Hovered() || btn.Pressed() {
-			bg, edge = neutralFace(tok, tok.Surface.Hover), tok.Border.Strong
+		} else {
+			btn.Style(s.Hover(s.Background(neutralFace(tok, tok.Surface.Hover)), s.BorderColor(tok.Border.Strong)))
 		}
-		btn.Background(bg).Border(1, edge)
+		btn.Style(s.Background(bg)).Style(s.BorderWidth(1), s.BorderColor(edge))
 		oledControl(tok, btn, true, state.orch.orchMoreOpen)
 	}
 	available := func() bool {
-		return !o.Disabled && !o.ReadOnly && !btn.IsDisabled() && btn.InView() && !c.WindowHidden()
+		return !o.Disabled && !o.ReadOnly && btn.Valid() && !c.WindowHidden().Peek()
 	}
 	btn.OnClick(func() {
-		if available() {
-			state.orch.orchMoreOpen = !state.orch.orchMoreOpen
+		if state.canInteract != nil && state.canInteract() && available() {
+			open.Set(!open.Peek())
 		}
 	})
 
-	act := overlay.WatchAnchor(c, btn, &state.orch.orchMoreOpen, nil)
+	act := overlay.WatchAnchor(btn, open, nil)
 	if act == nil {
 		btn.Expanded(false)
 		return
 	}
 
-	winW, _ := c.Size()
-	popW := orchPopoverWidth
-	if winW > 24 {
-		popW = min(popW, max(220, winW-24))
-	}
-
-	c.Key("orch-more-popover")
-	surface.PopoverWith(c, btn, &state.orch.orchMoreOpen, surface.PopoverOptions{
+	surface.PopoverWith(btn, open, surface.PopoverOptions{
 		Placement: surface.PlacementAboveEnd,
-		Width:     popW,
+		WidthFunc: func() float32 {
+			if winW := c.Size().Get().Width; winW > 24 {
+				return min(orchPopoverWidth, max(220, winW-24))
+			}
+			return orchPopoverWidth
+		},
 		MaxHeight: 260,
 		Padding:   10,
 		Gap:       6,
 	}, func() {
-		renderOrchOverview(c, state, o, tok, available, act)
+		renderOrchOverview(state, o, tok, available, act)
 	})
 }
 
-func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens, available, act func() bool) {
+func renderOrchOverview(state *State, o Options, tok theme.Tokens, available, act func() bool) {
 	if state.orch.orchSelectedIDs == nil {
 		state.orch.orchSelectedIDs = make(map[string]bool)
 	}
@@ -83,11 +84,11 @@ func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens
 		}
 	}
 
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-		ui.Text(c, i18n.Text(c, "composerOrchOverviewTitle", nil)).
-			FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted).SingleLine()
-		ui.Text(c, i18n.Text(c, "composerOrchSelectedCount", map[string]any{"count": selectedCount})).
-			FontSize(tok.Typography.Caption).FontWeight(600).FontFeatures("tnum").TextColor(tok.Action.InlineText).SingleLine()
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+		ui.Text(i18n.Text("composerOrchOverviewTitle", nil)).
+			Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+		ui.Text(i18n.Text("composerOrchSelectedCount", map[string]any{"count": selectedCount})).
+			Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(tok.Action.InlineText), s.SingleLine(true))
 	})
 
 	turnIdx := 0
@@ -110,18 +111,16 @@ func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens
 		isCheckedOut := state.orch.orchestration.IsCheckedOut(blkID)
 		checked := state.orch.orchSelectedIDs[blkID]
 
-		c.Key("orch-pop-row-" + keyPart(blkID))
 		if isBarrier {
-			barrierLabel := blk.Label + " · " + i18n.Text(c, "composerOrchBarrierBadge", nil)
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(4).Children(func() {
-				row := ui.Row(c).Grow(1).MinWidth(0).Padding(5, 7).Radius(tok.Radius.Control).Gap(7).
-					AlignItems(ui.Center).Border(1, ui.Transparent).Label(barrierLabel)
+			barrierLabel := blk.Label + " · " + i18n.Text("composerOrchBarrierBadge", nil)
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
+				row := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).Label(barrierLabel)
 				row.Children(func() {
-					ui.Icon(c, icons.Zap()).Size(12, 12).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					ui.Text(c, barrierLabel).
-						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Icon(icons.Zap()).Style(s.Width(12), s.Height(12), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
+					ui.Text(barrierLabel).
+						Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 				})
-				renderOrchPopoverRemoveButton(c, state, o, tok, blkID, barrierLabel, available(), act)
+				renderOrchPopoverRemoveButton(state, o, tok, blkID, barrierLabel, available(), act)
 			})
 			continue
 		}
@@ -133,80 +132,84 @@ func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens
 			bIcon, bTone, silent := batchPillTone(tok, bp)
 			bTitle := blk.ShortLabel(24)
 			if bTitle == "" {
-				bTitle = i18n.Text(c, "composerOrchBatchDefaultLabel", nil)
+				bTitle = i18n.Text("composerOrchBatchDefaultLabel", nil)
 			}
 			frac := formatBatchFraction(bp)
 			iconInk := bTone.Text
 			if silent {
 				iconInk = tok.Text.Muted
 			}
-			sysTag := i18n.Text(c, "composerOrchSystemBadge", nil)
-			row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 7).Radius(tok.Radius.Control).Gap(7).
-				AlignItems(ui.Center).Border(1, ui.Transparent).Label(bTitle + " · " + frac + " · " + sysTag).Disabled(true)
+			sysTag := i18n.Text("composerOrchSystemBadge", nil)
+			row := ui.Row().
+				Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).
+				Label(bTitle + " · " + frac + " · " + sysTag).Disabled(true)
 			row.Children(func() {
-				ui.Icon(c, bIcon).Size(12, 12).TextColor(iconInk).Shrink(0).AccessHidden(true)
-				ui.Text(c, bTitle).
-					FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				ui.Text(c, frac).
-					FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(iconInk).SingleLine().Shrink(0)
-				ui.Icon(c, icons.Lock()).Size(10, 10).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+				ui.Icon(bIcon).Style(s.Width(12), s.Height(12), s.TextColor(iconInk), s.NoShrink(true)).AccessHidden(true)
+				ui.Text(bTitle).
+					Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+				ui.Text(frac).
+					Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(iconInk), s.SingleLine(true), s.NoShrink(true))
+				ui.Icon(icons.Lock()).Style(s.Width(10), s.Height(10), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
 			})
 			continue
 		}
 		if isCallback {
 			cbTitle := blk.ShortLabel(26)
-			cbBadge := i18n.Text(c, "composerOrchCallbackBadge", nil)
-			row := ui.Row(c).FillWidth().MinWidth(0).Padding(5, 7).Radius(tok.Radius.Control).Gap(7).
-				AlignItems(ui.Center).Border(1, ui.Transparent).Label(cbBadge + " · " + cbTitle).Disabled(true)
+			cbBadge := i18n.Text("composerOrchCallbackBadge", nil)
+			row := ui.Row().
+				Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).
+				Label(cbBadge + " · " + cbTitle).Disabled(true)
 			row.Children(func() {
-				ui.Icon(c, icons.Bot()).Size(12, 12).TextColor(tok.Status.Info.Text).Shrink(0).AccessHidden(true)
-				ui.Text(c, cbTitle).
-					FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				ui.Text(c, cbBadge).
-					FontSize(tok.Typography.Micro).FontWeight(600).TextColor(tok.Status.Info.Text).SingleLine().Shrink(0)
-				ui.Icon(c, icons.Lock()).Size(10, 10).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+				ui.Icon(icons.Bot()).Style(s.Width(12), s.Height(12), s.TextColor(tok.Status.Info.Text), s.NoShrink(true)).AccessHidden(true)
+				ui.Text(cbTitle).
+					Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+				ui.Text(cbBadge).
+					Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.TextColor(tok.Status.Info.Text), s.SingleLine(true), s.NoShrink(true))
+				ui.Icon(icons.Lock()).Style(s.Width(10), s.Height(10), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
 			})
 			continue
 		}
 
 		shortText := blk.ShortLabel(28)
 		rowLabel := fmt.Sprintf("#%d %s", curTurnIdx, shortText)
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(4).Children(func() {
-			c.Key("check")
-			row := ui.CheckboxBase(c, &checked).Grow(1).MinWidth(0).Padding(5, 7).Radius(tok.Radius.Control).Gap(7).
-				AlignItems(ui.Center).Border(1, ui.Transparent).Label(rowLabel).Disabled(!available() || isCheckedOut).KeepFocus()
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
+			row := ui.CheckboxBase(ui.NewSignal(checked)).
+				Style(s.Grow(1), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).
+				Label(rowLabel).Disabled(state.canInteract == nil || !state.canInteract() || !available() || isCheckedOut).
+				KeepFocus()
 			if checked {
-				row.Background(tok.Selection.SurfaceHover).Border(1, tok.Selection.Border)
-			} else if row.Hovered() && !isCheckedOut {
-				row.Background(neutralFace(tok, tok.Surface.Hover))
+				row.Style(s.Background(tok.Selection.SurfaceHover)).Style(s.BorderWidth(1), s.BorderColor(tok.Selection.Border))
+			} else if !isCheckedOut {
+				row.Style(s.Hover(s.Background(neutralFace(tok, tok.Surface.Hover))))
 			}
 			if row.Focused() {
-				row.Border(1, tok.Focus.Ring)
+				row.Style(s.BorderWidth(1), s.BorderColor(tok.Focus.Ring))
 			}
 
 			oledControl(tok, row, false, false)
 			row.Children(func() {
-				renderComposerScopeCheckBox(c, row, tok, checked, !available() || isCheckedOut, o.ReduceMotion)
+				renderComposerScopeCheckBox(row, tok, checked, state.canInteract == nil || !state.canInteract() || !available() || isCheckedOut, o.ReduceMotion)
 
-				ui.Text(c, fmt.Sprintf("#%d", curTurnIdx)).FontSize(tok.Typography.Micro).FontWeight(700).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
-				ui.Text(c, shortText).
-					FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Textf("#%d", curTurnIdx).Style(s.FontSize(tok.Typography.Micro), s.FontWeight(700), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.NoShrink(true))
+				ui.Text(shortText).
+					Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 
 				atts := blockAttachmentCount(blk)
-				ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
-					ui.Text(c, i18n.Text(c, "composerOrchMsgCount", map[string]any{"count": len(blk.Messages)})).
-						FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+				ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+					ui.Text(i18n.Text("composerOrchMsgCount", map[string]any{"count": len(blk.Messages)})).
+						Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 					if atts > 0 {
-						ui.Text(c, "·").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
-						ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
-							ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
-							ui.Text(c, fmt.Sprintf("%d", atts)).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+						ui.Text("·").Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+						ui.Row().Style(s.Align(s.Center), s.Gap(2)).Children(func() {
+							ui.Icon(icons.Paperclip()).Style(s.Width(10), s.Height(10), s.TextColor(tok.Text.Muted)).AccessHidden(true)
+							ui.Textf("%d", atts).Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 						})
 					}
 				})
 			})
 			row.OnClick(func() {
-				if !available() || !act() || state.orch.orchestration.IsCheckedOut(blkID) {
+				defer state.queueChanged()
+				if state.canInteract == nil || !state.canInteract() || !available() || !act() || state.orch.orchestration.IsCheckedOut(blkID) {
 					return
 				}
 				if state.orch.orchSelectedIDs[blkID] {
@@ -216,27 +219,26 @@ func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens
 				}
 			})
 
-			renderOrchPopoverRemoveButton(c, state, o, tok, blkID, rowLabel, available() && !isCheckedOut, act)
+			renderOrchPopoverRemoveButton(state, o, tok, blkID, rowLabel, available() && !isCheckedOut, act)
 		})
 	}
 
-	renderOrchOverviewActions(c, state, o, tok, selectedCount, userBlockCount, available, act)
+	renderOrchOverviewActions(state, o, tok, selectedCount, userBlockCount, available, act)
 }
 
-func renderOrchOverviewActions(c *ui.Context, state *State, o Options, tok theme.Tokens, selectedCount, userBlockCount int, available, act func() bool) {
-	divider.Divider(c, divider.Options{Decorative: true}).Margin(2, 0)
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Children(func() {
-		c.Key("orch-clear-all")
-		clr := button.Button(c, i18n.Text(c, "composerOrchClearAll", nil), button.Options{
+func renderOrchOverviewActions(state *State, o Options, tok theme.Tokens, selectedCount, userBlockCount int, available, act func() bool) {
+	divider.Divider(divider.Options{Decorative: true}).Style(s.Margin(2, 0))
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
+		clr := button.Button(i18n.Text("composerOrchClearAll", nil), button.Options{
 			Style: button.Style{
 				Size:         button.Compact,
 				Variant:      button.Danger,
-				Disabled:     !available() || userBlockCount == 0,
+				Disabled:     state.canInteract == nil || !state.canInteract() || !available() || userBlockCount == 0,
 				ReduceMotion: o.ReduceMotion,
 			},
 		}).KeepFocus()
 		clr.OnClick(func() {
-			if !available() || !act() || userBlockCount == 0 {
+			if state.canInteract == nil || !state.canInteract() || !available() || !act() || userBlockCount == 0 {
 				return
 			}
 			state.ClearUserOrchestration()
@@ -245,17 +247,16 @@ func renderOrchOverviewActions(c *ui.Context, state *State, o Options, tok theme
 			}
 		})
 
-		c.Key("orch-merge-sel")
-		mergeBtn := button.Button(c, i18n.Text(c, "composerOrchMergeSelected", nil), button.Options{
+		mergeBtn := button.Button(i18n.Text("composerOrchMergeSelected", nil), button.Options{
 			Style: button.Style{
 				Size:         button.Compact,
 				Variant:      button.Primary,
-				Disabled:     !available() || selectedCount < 2,
+				Disabled:     state.canInteract == nil || !state.canInteract() || !available() || selectedCount < 2,
 				ReduceMotion: o.ReduceMotion,
 			},
 		}).KeepFocus()
 		mergeBtn.OnClick(func() {
-			if !available() || !act() {
+			if state.canInteract == nil || !state.canInteract() || !available() || !act() {
 				return
 			}
 			var ids []string
@@ -280,7 +281,7 @@ func renderOrchOverviewActions(c *ui.Context, state *State, o Options, tok theme
 }
 
 func renderOrchPopoverRemoveButton(
-	c *ui.Context,
+
 	state *State,
 	o Options,
 	tok theme.Tokens,
@@ -289,25 +290,22 @@ func renderOrchPopoverRemoveButton(
 	enabled bool,
 	act func() bool,
 ) {
-	rmLabel := i18n.Text(c, "composerOrchRemoveItem", map[string]any{"label": itemLabel})
-	c.Key("rm")
-	btn := button.IconButton(c, rmLabel, icons.X(), button.Style{
+	rmLabel := i18n.Text("composerOrchRemoveItem", map[string]any{"label": itemLabel})
+
+	btn := button.IconButton(rmLabel, icons.X(), button.Style{
 		Size:     button.Mini,
 		Variant:  button.Quiet,
 		Disabled: !enabled, ReduceMotion: o.ReduceMotion,
 	}).KeepFocus()
 	ink := tok.Text.Muted
 	if !enabled {
-		btn.Opacity(.4)
+		btn.Style(ui.LiveOpacity(.4))
 	} else {
-		btn.Cursor(ui.CursorPointer)
-		if btn.Hovered() || btn.Focused() || btn.Pressed() {
-			btn.Background(tok.Status.Danger.SurfaceHover)
-			ink = tok.Status.Danger.Text
-		}
+		btn.Style(s.Cursor(s.CursorPointer))
+		btn.Style(s.Hover(s.Background(neutralFace(tok, tok.Status.Danger.SurfaceHover)), s.TextColor(tok.Status.Danger.Text)))
 	}
 	oledControl(tok, btn, false, false)
-	btn.TextColor(ink)
+	btn.Style(s.TextColor(ink))
 	if enabled {
 		btn.OnClick(func() {
 			if !act() || state.orch.orchestration.IsCheckedOut(blkID) {

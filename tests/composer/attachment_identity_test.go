@@ -5,7 +5,6 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
@@ -18,8 +17,8 @@ func TestGeneratedAttachmentIDsShareTheDraftNamespace(t *testing.T) {
 			files := dropzone.NewState()
 			t.Cleanup(files.Close)
 			files.Replace([]dropzone.Item{{ID: prefix + "1", Name: "notes.txt"}})
-			newComposerTester(720, 480, false, func(c *ui.Context) {
-				composer.Composer(c, &s, composer.Options{Attachments: composer.AttachmentOptions{Enabled: true, Files: files, InlineAnchors: true}})
+			newComposerTester(t, 720, 480, false, func() {
+				composer.Composer(&s, composer.Options{Attachments: composer.AttachmentOptions{Enabled: true, Files: files, InlineAnchors: true}})
 			})
 			s.QueueAttachmentAnchor(prefix+"2", "file", "pending")
 			s.InsertAttachmentAnchor(prefix+"3", "file", "anchor", "[Bound]", "Bound", -1, -1)

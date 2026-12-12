@@ -7,19 +7,21 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func sampleMaxEdgeContrast(img *image.RGBA, bg ui.Color, x0, y0, x1, y1 int) (float64, color.RGBA) {
+func sampleMaxEdgeContrast(img *image.RGBA, bg s.Color, x0, y0, x1, y1 int) (float64, color.RGBA) {
 	bgLum := theme.RelativeLuminance(bg)
 	best := -1.0
 	var bestPx color.RGBA
 	for y := y0; y <= y1; y++ {
 		for x := x0; x <= x1; x++ {
 			px := img.RGBAAt(x, y)
-			lum := theme.RelativeLuminance(ui.RGB(px.R, px.G, px.B))
+			lum := theme.RelativeLuminance(s.RGB(px.R, px.G, px.B))
 			hi, lo := max(lum, bgLum), min(lum, bgLum)
 			cr := (hi + 0.05) / (lo + 0.05)
 			if cr > best {
@@ -31,12 +33,12 @@ func sampleMaxEdgeContrast(img *image.RGBA, bg ui.Color, x0, y0, x1, y1 int) (fl
 	return best, bestPx
 }
 
-func countVisibleEdgeRows(img *image.RGBA, bg ui.Color, x, y0, y1 int, minContrast float64) int {
+func countVisibleEdgeRows(img *image.RGBA, bg s.Color, x, y0, y1 int, minContrast float64) int {
 	bgLum := theme.RelativeLuminance(bg)
 	count := 0
 	for y := y0; y <= y1; y++ {
 		px := img.RGBAAt(x, y)
-		lum := theme.RelativeLuminance(ui.RGB(px.R, px.G, px.B))
+		lum := theme.RelativeLuminance(s.RGB(px.R, px.G, px.B))
 		hi, lo := max(lum, bgLum), min(lum, bgLum)
 		if (hi+0.05)/(lo+0.05) >= minContrast {
 			count++
@@ -60,25 +62,26 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: tc.highContrast})
 			tok := appearance.Tokens()
 			state := composer.NewState()
-			remaining := 75.0
+			remaining := ui.NewSignal(float64(75.0))
 			var card ui.Rect
 			const pad = 16
 			const winW, winH = 640, 220
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(pad).Children(func() {
-					c.Key("usage-composer")
-					el := composer.Composer(c, state, composer.Options{
-						ReduceMotion: true,
-						UsageBorder: composer.UsageBorderOptions{
-							Enabled:   true,
-							Remaining: remaining,
-							Style:     composer.UsageBorderMonochrome,
-						},
-						OnSubmit: func(composer.SubmitEvent) {},
-					})
-					card = el.Bounds()
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
+					el := composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+						return composer.Options{
+							ReduceMotion: true,
+							UsageBorder: composer.UsageBorderOptions{
+								Enabled:   true,
+								Remaining: remaining.Get(),
+								Style:     composer.UsageBorderMonochrome,
+							},
+							OnSubmit: func(composer.SubmitEvent) {},
+						}
+					}})
+					ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
 				})
 			}, winW, winH)
 			tt.SetLocale("en")
@@ -89,7 +92,7 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			}
 
 			// Move pointer away from card for clean Rest measurement.
-			tt.Move(2, 2)
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
 
 			gapX0, gapX1 := int(card.X+28), int(card.X+92)
@@ -111,7 +114,7 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			}
 
 			// Pure Hover (pointer inside card without clicking) lifts the lit arc above Rest.
-			tt.Move(card.X+card.W-20, card.Y+card.H/2)
+			tt.MoveTo(ui.Point{X: card.X + card.W - 20, Y: card.Y + card.H/2})
 			tt.Frame()
 			hoverLitCR, hoverLitPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, litX0, botY-2, litX1, botY+1)
 			if hoverLitCR <= restLitCR {
@@ -141,7 +144,7 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			}
 
 			// At 100%, the full perimeter closes cleanly across the top-left gap.
-			remaining = 100
+			remaining.Set(100)
 			tt.Frame()
 			fullTopCR, fullTopPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, gapX0, topY-1, gapX1, topY+2)
 			if fullTopCR < focusLitCR*0.85 {
@@ -150,7 +153,7 @@ func TestUsageBorderMonochromeGapHoverAndFocusAcrossAppearances(t *testing.T) {
 			}
 
 			// At 0% while focused, the quiet track lifts cleanly above canvas without looking full-lit.
-			remaining = 0
+			remaining.Set(0)
 			tt.Frame()
 			emptyFocusCR, emptyFocusPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, litX0, botY-2, litX1, botY+1)
 			if emptyFocusCR <= 1.05 {
@@ -168,6 +171,7 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tok := appearance.Tokens()
 	state := composer.NewState()
+	rev := ui.NewSignal(0)
 	opts := composer.UsageBorderOptions{
 		Enabled:   true,
 		Remaining: 80,
@@ -177,16 +181,17 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 	const pad = 16
 	const winW, winH = 640, 220
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, appearance)
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(pad).Children(func() {
-			c.Key("semantic-composer")
-			el := composer.Composer(c, state, composer.Options{
-				ReduceMotion: true,
-				UsageBorder:  opts,
-				OnSubmit:     func(composer.SubmitEvent) {},
-			})
-			card = el.Bounds()
+	tt := newTester(t, func() {
+		theme.AdoptAppearance(appearance)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
+			el := composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+				return composer.Options{
+					ReduceMotion: true,
+					UsageBorder:  func() composer.UsageBorderOptions { rev.Get(); return opts }(),
+					OnSubmit:     func(composer.SubmitEvent) {},
+				}
+			}})
+			ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
 		})
 	}, winW, winH)
 	tt.SetLocale("en")
@@ -208,6 +213,7 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 
 	// 20% <= 25% (above 10%): left edge (still lit at 20%) switches to amber.
 	opts.Remaining = 20
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	_, amberPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, leftX-1, midY-15, leftX+2, midY+15)
 	if !(amberPx.R > amberPx.B+25 && amberPx.G > amberPx.B+15) {
@@ -216,6 +222,7 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 
 	// 8% <= 10%: remaining arc along left edge into top-left corner is red while bottom track stays neutral.
 	opts.Remaining = 8
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	_, redPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, leftX-1, int(card.Y+8), leftX+2, int(card.Y+36))
 	if !(redPx.R > redPx.G+25 && redPx.R > redPx.B+25) {
@@ -230,6 +237,7 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 	opts.WarnAt = 60
 	opts.DangerAt = 30
 	opts.Remaining = 45
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	_, customAmber := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, leftX-1, midY-15, leftX+2, midY+15)
 	if !(customAmber.R > customAmber.B+25 && customAmber.G > customAmber.B+15) {
@@ -237,6 +245,7 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 	}
 
 	opts.Remaining = 25
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	_, customRed := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, leftX-1, midY-15, leftX+2, midY+15)
 	if !(customRed.R > customRed.G+25 && customRed.R > customRed.B+25) {
@@ -246,6 +255,7 @@ func TestUsageBorderSemanticThresholdsAndNoZeroRedFlash(t *testing.T) {
 	// 0% exhausted (even when focused) must stay on the quiet neutral track and never flash full-perimeter red.
 	click(t, tt, "Message composer")
 	opts.Remaining = 0
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	emptyCR, emptyPx := sampleMaxEdgeContrast(tt.Image(), tok.Surface.Canvas, int(card.X+card.W/2-20), botY-2, int(card.X+card.W/2+20), botY+1)
 	if emptyCR <= 1.05 {
@@ -277,16 +287,15 @@ func TestUsageBorderUnknownAndNonFiniteStayNeutralEvenInPlanMode(t *testing.T) {
 			state := composer.NewState()
 			state.PlanMode = tc.planMode
 			var card ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(pad).Children(func() {
-					c.Key("unknown-composer")
-					el := composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
+					el := composer.Composer(state, composer.Options{
 						ReduceMotion: true,
 						UsageBorder:  tc.opts,
 						OnSubmit:     func(composer.SubmitEvent) {},
 					})
-					card = el.Bounds()
+					ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
 				})
 			}, winW, winH)
 			tt.SetLocale("en")
@@ -326,25 +335,26 @@ func TestUsageBorderCornerContinuity99vs100AndSharpRadius(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, Radius: tc.radius})
 			tok := appearance.Tokens()
 			state := composer.NewState()
-			remaining := 99.0
+			remaining := ui.NewSignal(float64(99.0))
 			var card ui.Rect
 			const pad = 16
 			const winW, winH = 640, 220
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(pad).Children(func() {
-					c.Key("corner-composer")
-					el := composer.Composer(c, state, composer.Options{
-						ReduceMotion: true,
-						UsageBorder: composer.UsageBorderOptions{
-							Enabled:   true,
-							Remaining: remaining,
-							Style:     composer.UsageBorderMonochrome,
-						},
-						OnSubmit: func(composer.SubmitEvent) {},
-					})
-					card = el.Bounds()
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
+					el := composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
+						return composer.Options{
+							ReduceMotion: true,
+							UsageBorder: composer.UsageBorderOptions{
+								Enabled:   true,
+								Remaining: remaining.Get(),
+								Style:     composer.UsageBorderMonochrome,
+							},
+							OnSubmit: func(composer.SubmitEvent) {},
+						}
+					}})
+					ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
 				})
 			}, winW, winH)
 			tt.SetLocale("en")
@@ -357,7 +367,7 @@ func TestUsageBorderCornerContinuity99vs100AndSharpRadius(t *testing.T) {
 			if tc.radius == theme.RadiusSharp && px99.R < 100 {
 				t.Fatalf("RadiusSharp 99%% corner pixel (%d,%d) not sharp-lit: %v", cx, cy, px99)
 			}
-			remaining = 100
+			remaining.Set(100)
 			tt.Frame()
 			px100 := tt.Image().RGBAAt(cx, cy)
 			if absDiffU8(px99.R, px100.R) > 4 || absDiffU8(px99.G, px100.G) > 4 || absDiffU8(px99.B, px100.B) > 4 {
@@ -376,11 +386,10 @@ func TestUsageBorderWithOrchestrationInsideCardTop(t *testing.T) {
 	const pad = 16
 	const winW, winH = 640, 260
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, appearance)
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(pad).Children(func() {
-			c.Key("orch-usage-composer")
-			el := composer.Composer(c, state, composer.Options{
+	tt := newTester(t, func() {
+		theme.AdoptAppearance(appearance)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
+			el := composer.Composer(state, composer.Options{
 				ReduceMotion: true,
 				UsageBorder: composer.UsageBorderOptions{
 					Enabled:   true,
@@ -393,7 +402,7 @@ func TestUsageBorderWithOrchestrationInsideCardTop(t *testing.T) {
 				},
 				OnSubmit: func(composer.SubmitEvent) {},
 			})
-			card = el.Bounds()
+			ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
 		})
 	}, winW, winH)
 	tt.SetLocale("en")
@@ -427,11 +436,10 @@ func TestPlanTintZeroKeepsPillWithoutCardGreenWash(t *testing.T) {
 			const pad = 16
 			const winW, winH = 640, 220
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(pad).Children(func() {
-					c.Key("plan-no-tint-composer")
-					el := composer.Composer(c, state, composer.Options{
+			tt := newTester(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
+					el := composer.Composer(state, composer.Options{
 						ReduceMotion: true,
 						PlanTint:     theme.TintPercent(0),
 						UsageBorder: composer.UsageBorderOptions{
@@ -441,7 +449,7 @@ func TestPlanTintZeroKeepsPillWithoutCardGreenWash(t *testing.T) {
 						},
 						OnSubmit: func(composer.SubmitEvent) {},
 					})
-					card = el.Bounds()
+					ui.Watch(el.Size().Get, func(_, _ ui.Size) { card = el.Bounds() })
 				})
 			}, winW, winH)
 			tt.SetLocale("en")
@@ -476,23 +484,24 @@ func TestPlanTintZeroKeepsPillWithoutCardGreenWash(t *testing.T) {
 func TestUsageBorderAnimatesAndSettlesWithZeroIdleFrames(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := appearance.Tokens()
-	state := composer.NewState()
-	remaining := 90.0
+	state := ui.NewSignal(composer.NewState())
+	remaining := ui.NewSignal(float64(90.0))
 	const pad = 16
 	const winW, winH = 640, 220
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, appearance)
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(pad).Children(func() {
-			c.Key("anim-composer")
-			composer.Composer(c, state, composer.Options{
-				UsageBorder: composer.UsageBorderOptions{
-					Enabled:   true,
-					Remaining: remaining,
-					Style:     composer.UsageBorderMonochrome,
-				},
-				OnSubmit: func(composer.SubmitEvent) {},
-			})
+	tt := newTester(t, func() {
+		theme.AdoptAppearance(appearance)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
+			composer.Composer(nil, composer.Options{StateFunc: state.Get, OptionsFunc: func() composer.Options {
+				return composer.Options{
+					UsageBorder: composer.UsageBorderOptions{
+						Enabled:   true,
+						Remaining: remaining.Get(),
+						Style:     composer.UsageBorderMonochrome,
+					},
+					OnSubmit: func(composer.SubmitEvent) {},
+				}
+			}})
 		})
 	}, winW, winH)
 	tt.SetLocale("en")
@@ -500,14 +509,14 @@ func TestUsageBorderAnimatesAndSettlesWithZeroIdleFrames(t *testing.T) {
 	tt.Frame()
 
 	// Initial mount jumps cleanly without animating from 0.
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("initial mount of UsageBorder should settle without pending animation frames")
 	}
 
 	// Changing remaining quota animates smoothly and stops once settled.
-	remaining = 25
+	remaining.Set(25)
 	tt.Frame()
-	if !tt.FramePending() {
+	if !(tt.FrameRequested() || tt.Animating()) {
 		t.Fatal("changing Remaining should schedule transition frames")
 	}
 	tt.Advance(90 * time.Millisecond)
@@ -515,16 +524,20 @@ func TestUsageBorderAnimatesAndSettlesWithZeroIdleFrames(t *testing.T) {
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("UsageBorder kept scheduling frames after transition settled")
 	}
 
 	// Swapping to a fresh State jumps directly to the new quota without animating.
-	state = composer.NewState()
-	remaining = 85
+	state.Set(composer.NewState())
+	remaining.Set(85)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.Animating() {
 		t.Fatal("swapping composer.State should jump immediately to new quota")
+	}
+	tt.Frame()
+	if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
+		t.Fatal("rebinding a composer left pending frame work")
 	}
 }
 

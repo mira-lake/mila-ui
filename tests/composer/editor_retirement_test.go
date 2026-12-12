@@ -8,6 +8,7 @@ import (
 	"weak"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
 
@@ -18,22 +19,24 @@ func TestRetiringComposerReleasesNativeEditor(t *testing.T) {
 			t.Cleanup(old.Close)
 			old.ReplaceDraft(strings.Repeat("line\n", 128))
 			object := func() weak.Pointer[[64]byte] {
-				owner := old
+				owner := ui.NewSignal(old)
 				marker := new([64]byte)
 				ref := weak.Make(marker)
-				onEditor := func(e ui.Element) {
+				onEditor := func(e *ui.TextAreaElement) {
 					e.OnTextKey(func(ui.TextKey) bool { runtime.KeepAlive(marker); return false })
 				}
-				tt := newComposerTester(640, 480, false, func(c *ui.Context) {
-					if owner != nil {
-						composer.Composer(c.Key("prompt"), owner, composer.Options{OnEditor: onEditor})
-					}
+				tt := newComposerTester(t, 640, 480, false, func() {
+					ui.DynamicOn(owner.Get, func(owner *composer.State) {
+						if owner != nil {
+							composer.Composer(owner, composer.Options{OnEditor: onEditor})
+						}
+					})
 				})
 				onEditor = nil
-				owner = nil
+				owner.Set(nil)
 				if reason == "rebind" {
-					owner = composer.NewState()
-					defer owner.Close()
+					owner.Set(composer.NewState())
+					defer owner.Peek().Close()
 				}
 				tt.Frame()
 				tt.Frame()
@@ -43,7 +46,7 @@ func TestRetiringComposerReleasesNativeEditor(t *testing.T) {
 			if object.Value() != nil {
 				t.Fatal("retired state retained an editor input callback")
 			}
-			tt := newComposerTester(640, 480, false, func(c *ui.Context) { composer.Composer(c, old, composer.Options{}) })
+			tt := newComposerTester(t, 640, 480, false, func() { composer.Composer(old, composer.Options{}) })
 			click(t, tt, "Message composer")
 			tt.Key(ui.Cmd, ui.KeyEnd)
 			if old.EditorScroll().MaxY <= 0 {
@@ -59,12 +62,11 @@ func TestCloseReleasesRememberedVariantsAndDraftText(t *testing.T) {
 		old := strings.Repeat("draft", 4096)
 		identity := strings.Repeat("item", 1024)
 		rows := []composer.CompletionItem{{ID: identity, Label: "Row", Variants: []string{"one", "two"}}}
-		mounted := true
-		tt := newComposerTester(640, 480, false, func(c *ui.Context) {
-			if !mounted {
-				return
-			}
-			composer.Composer(c, s, composer.Options{Completion: composer.CompletionOptions{Query: func(composer.TriggerKind, string) []composer.CompletionItem { return rows }}})
+		mounted := ui.NewSignal(true)
+		tt := newComposerTester(t, 640, 480, false, func() {
+			ui.Show(mounted.Get, func() {
+				composer.Composer(s, composer.Options{Completion: composer.CompletionOptions{Query: func(composer.TriggerKind, string) []composer.CompletionItem { return rows }}})
+			})
 		})
 		click(t, tt, "Message composer")
 		tt.Type("#")
@@ -74,7 +76,7 @@ func TestCloseReleasesRememberedVariantsAndDraftText(t *testing.T) {
 			t.Fatalf("variant not remembered: %+v", refs)
 		}
 		rows = nil
-		mounted = false
+		mounted.Set(false)
 		tt.Frame()
 		tt.Frame()
 		s.ReplaceDraft(old)
@@ -103,18 +105,23 @@ func TestWithdrawingStaticCatalogReleasesMetadata(t *testing.T) {
 	s := composer.NewState()
 	t.Cleanup(s.Close)
 	rows, metadata := staticCatalogWithMetadata()
-	tt := newComposerTester(640, 480, false, func(c *ui.Context) {
-		composer.Composer(c, s, composer.Options{Completion: composer.CompletionOptions{Items: rows}})
+	rev := ui.NewSignal(0)
+	tt := newComposerTester(t, 640, 480, false, func() {
+		composer.Composer(s, composer.Options{OptionsFunc: func() composer.Options {
+			rev.Get()
+			return composer.Options{Completion: composer.CompletionOptions{Items: rows}}
+		}})
 	})
 	click(t, tt, "Message composer")
 	tt.Type("#")
-	if _, ok := tt.Access("Choice"); !ok {
+	if _, ok := tt.AccessNamed("Choice"); !ok {
 		t.Fatal("static catalog did not open")
 	}
 	rows = nil
+	rev.Set(1)
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.Access("Choice"); ok {
+	if _, ok := tt.AccessNamed("Choice"); ok {
 		t.Fatal("withdrawn choice still visible")
 	}
 	runtime.GC()
@@ -122,8 +129,9 @@ func TestWithdrawingStaticCatalogReleasesMetadata(t *testing.T) {
 		t.Fatal("withdrawn catalog metadata still reachable")
 	}
 	rows = []composer.CompletionItem{{ID: "new", Label: "New choice"}}
+	rev.Set(2)
 	tt.Frame()
-	if _, ok := tt.Access("New choice"); !ok {
+	if _, ok := tt.AccessNamed("New choice"); !ok {
 		t.Fatal("replacement catalog did not open")
 	}
 	runtime.KeepAlive(tt)
@@ -143,22 +151,24 @@ func TestClosedCompletionReleasesReplacedStaticCatalog(t *testing.T) {
 			s := composer.NewState()
 			t.Cleanup(s.Close)
 			rows, metadata := staticCatalogWithMetadata()
+			rev := ui.NewSignal(0)
 			opts := composer.CompletionOptions{Items: rows}
-			tt := newComposerTester(640, 480, false, func(c *ui.Context) {
-				composer.Composer(c, s, composer.Options{Completion: opts})
+			tt := newComposerTester(t, 640, 480, false, func() {
+				composer.Composer(s, composer.Options{OptionsFunc: func() composer.Options { rev.Get(); return composer.Options{Completion: opts} }})
 			})
 			click(t, tt, "Message composer")
 			tt.Type("#")
-			if _, ok := tt.Access("Choice"); !ok {
+			if _, ok := tt.AccessNamed("Choice"); !ok {
 				t.Fatal("static catalog did not open")
 			}
 			tt.Key(0, ui.KeyBackspace)
-			if _, ok := tt.Access("Choice"); ok {
+			if _, ok := tt.AccessNamed("Choice"); ok {
 				t.Fatal("removing the trigger left the popup open")
 			}
 			// Release the host's reference so the weak pointer measures the cached copy.
 			rows[0].Meta = nil
 			opts = tc.next
+			rev.Set(1)
 			tt.Frame()
 			runtime.GC()
 			if metadata.Value() != nil {

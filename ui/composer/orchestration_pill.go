@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -59,7 +61,7 @@ func (a orchBlockAccess) canReorder() bool {
 }
 
 func renderOrchBlockPill(
-	c *ui.Context,
+
 	state *State,
 	o Options,
 	blk composercore.TurnBlock,
@@ -67,11 +69,13 @@ func renderOrchBlockPill(
 	blockIdx int,
 	turnIdx int,
 	pillW float32,
-	tok theme.Tokens,
+	tokens ui.Reader[*theme.Tokens],
 	reduced bool,
-	settle float32,
-	replacement bool,
-) (ui.Element, orchActionHint) {
+	settle *ui.Animated,
+	replacement bool, scroll ui.Element,
+) (ui.Element, func(*orchPreviewTarget)) {
+	c := ui.Current()
+	tok := *tokens.Peek()
 	d := &state.orch.orchDrag
 	isBarrier := blk.Kind == composercore.TurnBlockBarrier
 	isBatch := blk.Kind == composercore.TurnBlockBatch
@@ -82,267 +86,298 @@ func renderOrchBlockPill(
 	if blk.Batch != nil {
 		batchProg = *blk.Batch
 	}
-	var activeHint orchActionHint
+	activeHint := ui.NewSignal(orchActionHint{})
 
 	pillAccLabel := blk.ShortLabel(24)
 	switch {
 	case isBarrier:
-		pillAccLabel = blk.Label + " · " + i18n.Text(c, "composerOrchBarrierBadge", nil)
+		pillAccLabel = blk.Label + " · " + i18n.Text("composerOrchBarrierBadge", nil)
 	case isBatch:
 		if pillAccLabel == "" {
-			pillAccLabel = i18n.Text(c, "composerOrchBatchDefaultLabel", nil)
+			pillAccLabel = i18n.Text("composerOrchBatchDefaultLabel", nil)
 		}
 		pillAccLabel = fmt.Sprintf("%s · %s", pillAccLabel, formatBatchFraction(batchProg))
 	case access.callback:
-		pillAccLabel = i18n.Text(c, "composerOrchCallbackBadge", nil) + " · " + pillAccLabel
+		pillAccLabel = i18n.Text("composerOrchCallbackBadge", nil) + " · " + pillAccLabel
 	default:
 		pillAccLabel = fmt.Sprintf("#%d %s", turnIdx, pillAccLabel)
 	}
 
-	pill := ui.Row(c).Size(pillW, orchPillHeight).Padding(0, orchPillInset).Radius(tok.Radius.Control).
-		AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(pillAccLabel)
+	pill := ui.Row().Style(s.Width(pillW), s.Height(orchPillHeight), s.Padding(0, orchPillInset), s.Radius(tok.Radius.Control), s.Align(s.Center), s.NoShrink(true)).Role(ui.RoleGroup).Label(pillAccLabel)
 	if !o.Disabled {
 		pill.Focusable()
 		if state.orch.orchFocusID == blk.ID {
-			pill.Focus()
+			c.Post(func() {
+				if pill.Valid() {
+					pill.Focus()
+				}
+			})
 		}
 	}
 	canAct := !o.Disabled && !o.ReadOnly && !access.silentBatch && !access.callback
 	canReorder := !o.Disabled && !o.ReadOnly && access.canReorder()
 	if canReorder {
-		pill.Cursor(ui.CursorPointer)
+		pill.Style(s.Cursor(s.CursorPointer))
 	}
-	if pill.Focused() && canReorder {
+	if canReorder {
 		if !isBarrier && !isSystem {
 			checkout := func() {
 				if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
 				}
 			}
-			pill.OnShortcut(0, ui.KeyEnter, checkout).OnShortcut(0, ui.KeySpace, checkout)
+			pill.OnKey(func(k ui.KeyEvent) bool {
+				if pill.Focused() && k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) {
+					checkout()
+					return true
+				}
+				return false
+			})
 		}
-		bindOrchReorderKeys(c, pill, state, o.Orchestration, visibleBlocks, blockIdx)
+		bindOrchReorderKeys(pill, state, o.Orchestration, visibleBlocks, blockIdx)
 	}
-	focusWithin := pill.FocusWithin()
-	underPointer := pill.Hovered()
-	hovered := !d.lifted && (underPointer || focusWithin)
+	hot := ui.NewSignal(false)
+	pill.OnHover(hot.Set)
+	hovered := func() bool { d.changes.Get(); return !d.lifted && (hot.Get() || pill.FocusWithin()) }
 
-	// Restrained neutral foundation palette: prefixes (+2, ⚡ /compact) carry
-	// structural meaning without noisy permanent blue/yellow background washes.
-	baseBg, baseBorder, textCol := tok.Surface.Raised, tok.Border.Subtle, tok.Text.Primary
-	if access.checkedOut {
-		baseBg, baseBorder, textCol = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
-	} else if isBatch {
-		_, bTone, silent := batchPillTone(tok, batchProg)
-		if silent {
-			baseBg, baseBorder, textCol = tok.Surface.Subtle, tok.Border.Subtle, tok.Text.Muted
+	// Resolve both ends once per palette, outside the animation frames.
+	type pillColors struct{ base, edge, hover, hoverEdge, text s.Color }
+	colors := ui.NewMemo(func() pillColors {
+		tok := *tokens.Get()
+		// Restrained neutral foundation palette: prefixes (+2, ⚡ /compact) carry
+		// structural meaning without noisy permanent blue/yellow background washes.
+		baseBg, baseBorder, textCol := tok.Surface.Raised, tok.Border.Subtle, tok.Text.Primary
+		if access.checkedOut {
+			baseBg, baseBorder, textCol = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
+		} else if isBatch {
+			_, bTone, silent := batchPillTone(tok, batchProg)
+			if silent {
+				baseBg, baseBorder, textCol = tok.Surface.Subtle, tok.Border.Subtle, tok.Text.Muted
+			} else {
+				baseBg, baseBorder, textCol = tok.Surface.Raised, bTone.Border, tok.Text.Primary
+			}
+		} else if access.callback {
+			baseBg, baseBorder, textCol = tok.Surface.Subtle, tok.Status.Info.Border, tok.Text.Primary
+		}
+		hoverBg, hoverBorder := tok.Surface.Hover, tok.Border.Strong
+		if access.checkedOut {
+			hoverBg, hoverBorder = tok.Selection.SurfaceHover, tok.Selection.Border
+		} else if isBatch && !access.silentBatch {
+			_, bTone, _ := batchPillTone(tok, batchProg)
+			hoverBorder = bTone.Mark
+		}
+		return pillColors{baseBg, baseBorder, hoverBg, hoverBorder, textCol}
+	})
+	hoverT := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut})
+	expandT := ui.NewAnimated(0, ui.Animation{Duration: 140 * time.Millisecond, Ease: overlay.EnterEase})
+	ui.Watch(hovered, func(on, _ bool) {
+		v := float32(0)
+		if on {
+			v = 1
+		}
+		if reduced {
+			hoverT.Jump(v)
 		} else {
-			baseBg, baseBorder, textCol = tok.Surface.Raised, bTone.Border, tok.Text.Primary
+			hoverT.Set(v)
 		}
-	} else if access.callback {
-		baseBg, baseBorder, textCol = tok.Surface.Subtle, tok.Status.Info.Border, tok.Text.Primary
-	}
-
-	hoverTarget := float32(0)
-	if hovered {
-		hoverTarget = 1
-	}
-	hoverT := hoverTarget
-	if !reduced {
-		hoverT = pill.AnimateTo("orch-hover-t", hoverTarget, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut})
-	} else {
-		pill.Jump("orch-hover-t", hoverTarget)
-	}
-
-	hoverBg, hoverBorder := tok.Surface.Hover, tok.Border.Strong
-	if access.checkedOut {
-		hoverBg, hoverBorder = tok.Selection.SurfaceHover, tok.Selection.Border
-	} else if isBatch && !access.silentBatch {
-		_, bTone, _ := batchPillTone(tok, batchProg)
-		hoverBorder = bTone.Mark
-	}
-	bg := baseBg.Mix(hoverBg, hoverT)
-	borderCol := baseBorder.Mix(hoverBorder, hoverT)
-
-	// Visual drag states (transient semantic feedback only while dragging)
-	isDraggingSelf := d.lifted && d.pressID == blk.ID
-	if isDraggingSelf {
-		tok.Shadow.Floating.Apply(pill.ZIndex(10).Opacity(.90))
-		borderCol = tok.Selection.Border
-	} else if d.lifted && d.mergeTarget == blk.ID {
-		if d.mergeAllowed {
-			bg = tok.Selection.Surface
-			borderCol = tok.Selection.Border
-		} else {
-			bg = tok.Status.Danger.Surface
-			borderCol = tok.Status.Danger.Border
+		if canAct {
+			if reduced || replacement && on {
+				expandT.Jump(v)
+			} else {
+				expandT.Set(v)
+			}
 		}
-	}
-
-	pill.Background(neutralFace(tok, bg)).Border(orchPillBorder, borderCol)
-
+	})
+	pill.Style(s.BorderWidth(orchPillBorder), s.Dynamic(func() s.Attr {
+		d.changes.Get()
+		tok := tokens.Get()
+		face := colors.Get()
+		v := hoverT.Get()
+		bg, edge := face.base.Mix(face.hover, v), face.edge.Mix(face.hoverEdge, v)
+		if d.lifted {
+			if d.pressID == blk.ID {
+				edge = tok.Selection.Border
+			} else if d.mergeTarget == blk.ID {
+				bg, edge = tok.Selection.Surface, tok.Selection.Border
+				if !d.mergeAllowed {
+					bg, edge = tok.Status.Danger.Surface, tok.Status.Danger.Border
+				}
+			}
+		}
+		return s.Of(s.Background(tok.RestingSurface(bg)), s.BorderColor(edge))
+	}))
 	// Crisp stacked-card offset cue for merged multi-message turns. Uses an
 	// explicit clipped offset perimeter instead of .Shadow() so OLED Pure Black
 	// stays strictly zero-shadow and zero gray elevation fill while remaining
 	// crisp across Light, Dark, OLED, High Contrast, and RTL.
-	if isMerged && !isDraggingSelf {
-		stackEdge := tok.Border.Subtle
-		stackFace, radius, black := tok.Surface.Base, tok.Radius.Control, tok.Traits.StrokeElevation
-		if access.checkedOut || (d.lifted && d.mergeTarget == blk.ID) {
-			stackEdge = borderCol
-		}
-		rtl := c.Direction() == ui.RightToLeft
+	if isMerged {
+		rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+		ui.Effect(func() { d.changes.Get(); pill.Repaint() })
 		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			paintOrchMergedStack(p, r, stackFace, stackEdge, radius, black, rtl)
+			if !d.lifted || d.pressID != blk.ID {
+				tok := composerTokens(p)
+				stackEdge := tok.Border.Subtle
+				if access.checkedOut {
+					stackEdge = tok.Selection.Border
+				} else if access.callback && d.lifted && d.mergeTarget == blk.ID {
+					stackEdge = tok.Status.Info.Border
+				}
+				paintOrchMergedStack(p, r, tok.Surface.Base, stackEdge, tok.Radius.Control, tok.Traits.StrokeElevation, rtl)
+			}
 		})
 	}
 
-	openTarget := float32(0)
-	if hovered && canAct {
-		openTarget = 1
-	}
-	expandT := openTarget
-	if !reduced && !(replacement && hovered) {
-		expandT = pill.AnimateTo("orch-act-open", openTarget, ui.Animation{Duration: 140 * time.Millisecond, Ease: overlay.EnterEase})
-	} else {
-		pill.Jump("orch-act-open", openTarget)
-	}
 	pill.Children(func() {
-		content := renderOrchPillContent(c, blk, turnIdx, access, batchProg, tok, textCol)
+		content := renderOrchPillContent(blk, turnIdx, access, batchProg, tok, colors.Peek().text)
 		// Only the content glides. The pill and its native action hit targets
 		// take their new slot immediately, including during rapid deletion.
-		shift := 6 * settle
-		rtl := c.Direction() == ui.RightToLeft
-		if shift > 0 {
-			dx := shift
-			if rtl {
-				dx = -dx
-			}
-			content.Translate(dx, 0).Opacity(1 - .55*settle)
-		}
 
+		rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+		if settle != nil {
+			content.Style(s.Dynamic(func() s.Attr {
+				dx := 6 * settle.Get()
+				if rtl {
+					dx = -dx
+				}
+				return s.Of(s.Pose(s.Transform{X: dx}), s.Opacity(1-.55*settle.Get()))
+			}))
+		}
 		if canAct {
-			// Keep the hovered slot actionable while the replacement tray fades in.
-			if !hovered && expandT <= 0.01 {
-				return
-			}
-			// The tray overlays the title so the resting block can use its full width.
-			tray := ui.Row(c.Key("actions")).Absolute().Start(0).End(0).Top(0).Bottom(0).
-				Padding(0, orchPillInset).AlignItems(ui.Center).Justify(ui.End).Gap(orchMicroBtnGap).
-				PassThrough().Opacity(expandT).Disabled(!hovered)
-			actionCount := 0
-			tray.Children(func() {
-				action := func(key string, icon *ui.SVG, label string, tone theme.Tone, onClick func()) {
-					actionCount++
-					renderOrchMicroAction(c, tok, key+keyPart(blk.ID), icon, label, tone, reduced, &activeHint, onClick)
-				}
-				if access.checkedOut {
-					action("cancel-", icons.CornerUpLeft(),
-						i18n.Text(c, "composerOrchCancelCheckout", nil), tok.Status.Info, func() {
-							if state.CancelCheckout() && o.Orchestration.OnChange != nil {
-								o.Orchestration.OnChange()
-							}
-						})
-					return
-				}
-				if o.Orchestration.OnSteer != nil && o.Status != StatusSubmitting && !access.silentBatch {
-					steerLabel, steerTone := "composerOrchSteer", tok.Status.Info
-					if isBarrier {
-						steerLabel, steerTone = "composerOrchSteerBarrier", tok.Status.Warning
-					} else if isBatch {
-						steerLabel = "composerOrchSteerBatch"
-						_, steerTone, _ = batchPillTone(tok, batchProg)
+			ui.Show(hovered, func() {
+				tok := *tokens.Peek()
+				tray := ui.Row().
+					Key("actions").
+					Style(s.Position(s.Absolute), s.InsetStart(0), s.InsetEnd(0), s.Top(0), s.Bottom(0), s.Padding(0, orchPillInset),
+						s.Align(s.Center), s.Justify(s.End), s.Gap(orchMicroBtnGap), s.Opacity(expandT.Get)).PassThrough(true).Disabled(func() bool { return !hovered() })
+				actionCount := 0
+				tray.Children(func() {
+					action := func(key string, icon *ui.SVG, label string, tone theme.Tone, onClick func()) {
+						actionCount++
+						renderOrchMicroAction(tok, key+keyPart(blk.ID), icon, label, tone, reduced, activeHint, onClick)
 					}
-					action("steer-", icons.Zap(),
-						i18n.Text(c, steerLabel, nil), steerTone, func() {
-							if popped, ok := state.SteerBlock(blk.ID); ok {
-								if o.Orchestration.OnSteer != nil {
-									o.Orchestration.OnSteer(popped)
+					if access.checkedOut {
+						action("cancel-", icons.CornerUpLeft(),
+							i18n.Text("composerOrchCancelCheckout", nil), tok.Status.Info, func() {
+								if state.CancelCheckout() && o.Orchestration.OnChange != nil {
+									o.Orchestration.OnChange()
+								}
+							})
+						return
+					}
+					if o.Orchestration.OnSteer != nil && o.Status != StatusSubmitting && !access.silentBatch {
+						steerLabel, steerTone := "composerOrchSteer", tok.Status.Info
+						if isBarrier {
+							steerLabel, steerTone = "composerOrchSteerBarrier", tok.Status.Warning
+						} else if isBatch {
+							steerLabel = "composerOrchSteerBatch"
+							_, steerTone, _ = batchPillTone(tok, batchProg)
+						}
+						action("steer-", icons.Zap(),
+							i18n.Text(steerLabel, nil), steerTone, func() {
+								if popped, ok := state.SteerBlock(blk.ID); ok {
+									if o.Orchestration.OnSteer != nil {
+										o.Orchestration.OnSteer(popped)
+									}
+									if o.Orchestration.OnChange != nil {
+										o.Orchestration.OnChange()
+									}
+								}
+							})
+					}
+					if !isBarrier && !isSystem {
+						neutralAction := tok.Status.Neutral
+						neutralAction.SurfaceHover = tok.Surface.Pressed
+						neutralAction.Text = tok.Text.Primary
+						action("edit-", icons.Checkout(),
+							i18n.Text("composerOrchCheckout", nil), neutralAction, func() {
+								if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
+									o.Orchestration.OnChange()
+								}
+							})
+						if isMerged {
+							action("split-", icons.Ungroup(),
+								i18n.Text("composerOrchSplit", nil), neutralAction, func() {
+									if state.SplitBlock(blk.ID) && o.Orchestration.OnChange != nil {
+										o.Orchestration.OnChange()
+									}
+								})
+						}
+					}
+					if !isSystem {
+						action("rm-", icons.X(),
+							i18n.Text("composerOrchRemove", nil), tok.Status.Danger, func() {
+								if _, ok := state.RemoveBlock(blk.ID); !ok {
+									return
+								}
+								remaining := visibleOrchBlocks(state.orch.orchestration.Blocks, o.Orchestration.HideBatchCards)
+								if hot.Peek() && state.orch.orchScroll.X() > 0 {
+									state.orch.orchScrollAnchor = orchScrollAnchor{
+										offset: state.orch.orchScroll.X(), viewportWidth: scroll.Bounds().W,
+									}
+								}
+								if !reduced {
+									motion := orchRemovalMotion{started: c.Now(), remaining: len(remaining)}
+									if blockIdx < len(remaining) {
+										motion.successor = remaining[blockIdx].ID
+									}
+									state.orch.orchRemoval = motion
+								}
+								if pill.FocusWithin() {
+									if len(remaining) == 0 {
+										state.ed.pendingFocusEditor = true
+									} else {
+										state.orch.orchFocusID = remaining[min(blockIdx, len(remaining)-1)].ID
+									}
 								}
 								if o.Orchestration.OnChange != nil {
 									o.Orchestration.OnChange()
 								}
-							}
-						})
-				}
-				if !isBarrier && !isSystem {
-					neutralAction := tok.Status.Neutral
-					neutralAction.SurfaceHover = tok.Surface.Pressed
-					neutralAction.Text = tok.Text.Primary
-					action("edit-", icons.Checkout(),
-						i18n.Text(c, "composerOrchCheckout", nil), neutralAction, func() {
-							if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
-								o.Orchestration.OnChange()
-							}
-						})
-					if isMerged {
-						action("split-", icons.Ungroup(),
-							i18n.Text(c, "composerOrchSplit", nil), neutralAction, func() {
-								if state.SplitBlock(blk.ID) && o.Orchestration.OnChange != nil {
-									o.Orchestration.OnChange()
-								}
 							})
 					}
-				}
-				if !isSystem {
-					action("rm-", icons.X(),
-						i18n.Text(c, "composerOrchRemove", nil), tok.Status.Danger, func() {
-							if _, ok := state.RemoveBlock(blk.ID); !ok {
-								return
-							}
-							remaining := visibleOrchBlocks(state.orch.orchestration.Blocks, o.Orchestration.HideBatchCards)
-							if underPointer && state.orch.orchScroll.X > 0 {
-								state.orch.orchScrollAnchor = orchScrollAnchor{
-									offset: state.orch.orchScroll.X, viewportWidth: state.orch.orchScroll.Bounds(c).W,
-								}
-							}
-							if !reduced {
-								motion := orchRemovalMotion{started: c.Now(), remaining: len(remaining)}
-								if blockIdx < len(remaining) {
-									motion.successor = remaining[blockIdx].ID
-								}
-								state.orch.orchRemoval = motion
-							}
-							if focusWithin {
-								if len(remaining) == 0 {
-									state.ed.pendingFocusEditor = true
-								} else {
-									state.orch.orchFocusID = remaining[min(blockIdx, len(remaining)-1)].ID
-								}
-							}
-							if o.Orchestration.OnChange != nil {
-								o.Orchestration.OnChange()
-							}
-						})
+				})
+				if actionCount > 0 {
+					ui.OnCleanup(func() {
+						if content.Valid() {
+							content.Mask()
+						}
+					})
+					ui.Effect(func() {
+						// Fade the last few DIPs of the visible title, then clear
+						// only the content underneath the rendered buttons.
+						contentWidth := pillW - 2*(orchPillInset+orchPillBorder)
+						const fadeWidth float32 = 6
+						actionWidth := float32(actionCount)*(orchMicroBtnSize+orchMicroBtnGap) - orchMicroBtnGap
+						edge := contentWidth - actionWidth
+						angle := float32(90)
+						if rtl {
+							angle = 270
+						}
+						opaque := theme.WithAlpha8(tokens.Get().Text.Primary, 255)
+						content.Mask(ui.Mask{Image: ui.LinearGradient{
+							From:  opaque,
+							To:    opaque.Alpha(1 - expandT.Get()),
+							Angle: angle,
+							Start: (edge - fadeWidth) / contentWidth,
+							End:   edge / contentWidth,
+						}})
+					})
 				}
 			})
-			if expandT > 0 && actionCount > 0 {
-				// Fade the last few DIPs of the visible title, then clear
-				// only the content underneath the rendered buttons.
-				contentWidth := pillW - 2*(orchPillInset+orchPillBorder)
-				const fadeWidth float32 = 6
-				actionWidth := float32(actionCount)*(orchMicroBtnSize+orchMicroBtnGap) - orchMicroBtnGap
-				edge := contentWidth - actionWidth - shift
-				angle := float32(90)
-				if rtl {
-					angle = 270
-				}
-				opaque := theme.WithAlpha8(tok.Text.Primary, 255)
-				content.MaskLinearGradient(ui.LinearGradient{
-					From:  opaque,
-					To:    opaque.Alpha(1 - expandT),
-					Angle: angle,
-					Start: (edge - fadeWidth) / contentWidth,
-					End:   edge / contentWidth,
-				})
-			}
 		}
 	})
-
-	return pill, activeHint
+	visible := pill.InView(ui.InViewOptions{})
+	return pill, func(t *orchPreviewTarget) {
+		// A pointer hit is current even on the first frame, before InView
+		// publishes the newly laid-out pill's visibility.
+		pointer := hot.Get()
+		if pointer || visible.Get() {
+			t.consider(pill, blk, turnIdx, activeHint.Get(), pointer)
+		}
+	}
 }
 
-func bindOrchReorderKeys(c *ui.Context, pill ui.Element, state *State, o OrchestrationOptions, blocks []composercore.TurnBlock, index int) {
+func bindOrchReorderKeys(pill ui.Element, state *State, o OrchestrationOptions, blocks []composercore.TurnBlock, index int) {
+	c := ui.Current()
 	id := blocks[index].ID
 	bind := func(key ui.Key, insert int) {
 		var beforeID string
@@ -363,13 +398,16 @@ func bindOrchReorderKeys(c *ui.Context, pill ui.Element, state *State, o Orchest
 					return
 				}
 			}
-			if state.ReorderBlock(id, to) && o.OnChange != nil {
-				o.OnChange()
+			if state.ReorderBlock(id, to) {
+				state.orch.orchFocusID = id
+				if o.OnChange != nil {
+					o.OnChange()
+				}
 			}
 		})
 	}
 	previous, next := ui.KeyLeft, ui.KeyRight
-	if c.Direction() == ui.RightToLeft {
+	if ui.Untrack(c.Direction) == ui.RightToLeft {
 		previous, next = next, previous
 	}
 	if index > 0 {
@@ -380,32 +418,29 @@ func bindOrchReorderKeys(c *ui.Context, pill ui.Element, state *State, o Orchest
 	}
 }
 
-func renderOrchPillContent(c *ui.Context, blk composercore.TurnBlock, turnIdx int, access orchBlockAccess, batchProg composercore.BatchProgress, tok theme.Tokens, textCol ui.Color) ui.Element {
-	return ui.Row(c.Key("content")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(4).Children(func() {
+func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchBlockAccess, batchProg composercore.BatchProgress, tok theme.Tokens, textCol s.Color) ui.Element {
+	return ui.Row().Key("content").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 		switch {
 		case access.checkedOut:
-			ui.Icon(c, icons.Pencil()).Size(11, 11).TextColor(textCol).Shrink(0).AccessHidden(true)
-			label := i18n.Text(c, "composerOrchEditingPill", map[string]any{"index": turnIdx})
-			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(textCol).
-				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+			ui.Icon(icons.Pencil()).Style(s.Width(11), s.Height(11), s.TextColor(textCol), s.NoShrink(true)).AccessHidden(true)
+			label := i18n.Text("composerOrchEditingPill", map[string]any{"index": turnIdx})
+			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 		case blk.Kind == composercore.TurnBlockBarrier:
-			ui.Icon(c, icons.Zap()).Size(11, 11).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			ui.Text(c, blk.ShortLabel(0)).
-				FontSize(tok.Typography.Caption).FontWeight(600).TextColor(textCol).
-				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+			ui.Icon(icons.Zap()).Style(s.Width(11), s.Height(11), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
+			ui.Text(blk.ShortLabel(0)).
+				Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 		case blk.Kind == composercore.TurnBlockBatch:
 			bIcon, bTone, silent := batchPillTone(tok, batchProg)
 			iconCol := bTone.Text
 			if silent {
 				iconCol = tok.Text.Muted
 			}
-			ui.Icon(c, bIcon).Size(11, 11).TextColor(iconCol).Shrink(0).AccessHidden(true)
+			ui.Icon(bIcon).Style(s.Width(11), s.Height(11), s.TextColor(iconCol), s.NoShrink(true)).AccessHidden(true)
 			label := blk.ShortLabel(0)
 			if label == "" {
-				label = i18n.Text(c, "composerOrchBatchDefaultLabel", nil)
+				label = i18n.Text("composerOrchBatchDefaultLabel", nil)
 			}
-			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(textCol).
-				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 
 			fracBg := neutralFace(tok, tok.Surface.Base)
 			fracOpts := tag.Options{
@@ -419,95 +454,89 @@ func renderOrchPillContent(c *ui.Context, blk composercore.TurnBlock, turnIdx in
 					fracOpts.Color = bTone.Mark
 				}
 			}
-			fracPill := tag.Tag(c, formatBatchFraction(batchProg), fracOpts).
-				Height(16).Padding(0, 4).Justify(ui.Center).Background(fracBg).FontFeatures("tnum")
+			fracPill := tag.Tag(formatBatchFraction(batchProg), fracOpts).
+				Style(s.Height(16)).Style(s.Padding(0, 4)).Style(s.Justify(s.Center)).Style(s.Background(fracBg)).Style(s.FontFeatures("tnum"))
 			if tok.Traits.StrokeElevation && !silent {
-				fracPill.Border(1, bTone.Border)
+				fracPill.Style(s.BorderWidth(1), s.BorderColor(bTone.Border))
 			}
 		case access.callback:
-			ui.Icon(c, icons.Bot()).Size(11, 11).TextColor(tok.Status.Info.Text).Shrink(0).AccessHidden(true)
+			ui.Icon(icons.Bot()).Style(s.Width(11), s.Height(11), s.TextColor(tok.Status.Info.Text), s.NoShrink(true)).AccessHidden(true)
 			label := blk.ShortLabel(0)
 			if label == "" {
-				label = i18n.Text(c, "composerOrchCallbackBadge", nil)
+				label = i18n.Text("composerOrchCallbackBadge", nil)
 			}
-			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(textCol).
-				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 			if len(blk.Messages) > 1 {
-				tag.Tag(c, fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
+				tag.Tag(fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
 					Tone:       tag.TagProcessing,
 					Size:       tag.TagMicro,
 					Borderless: true,
-				}).Height(16).Padding(0, 4).Justify(ui.Center).Background(neutralFace(tok, tok.Status.Info.Surface)).FontFeatures("tnum")
+				}).Style(s.Height(16)).Style(s.Padding(0, 4)).Style(s.Justify(s.Center)).Style(s.Background(neutralFace(tok, tok.Status.Info.Surface))).Style(s.FontFeatures("tnum"))
 			}
 		default:
 			// Neutral turn number badge
-			tag.Tag(c, fmt.Sprintf("%d", turnIdx), tag.Options{
+			tag.Tag(fmt.Sprintf("%d", turnIdx), tag.Options{
 				Tone:       tag.TagNeutral,
 				Size:       tag.TagMicro,
 				Borderless: true,
-			}).Size(16, 16).Padding(0).Justify(ui.Center).Background(tok.Surface.Subtle).FontFeatures("tnum")
+			}).Style(s.Size(16, 16)).Style(s.Padding(0)).Style(s.Justify(s.Center)).Style(s.Background(tok.Surface.Subtle)).Style(s.FontFeatures("tnum"))
 
 			label := blk.ShortLabel(0)
 			if label == "" {
 				label = "…"
 			}
-			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(textCol).
-				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(textCol), s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"))
 
 			if attCount := blockAttachmentCount(blk); attCount > 0 {
-				ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0).Children(func() {
-					ui.Icon(c, icons.Paperclip()).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
-					ui.Text(c, fmt.Sprintf("%d", attCount)).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+				ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
+					ui.Icon(icons.Paperclip()).Style(s.Width(10), s.Height(10), s.TextColor(tok.Text.Muted)).AccessHidden(true)
+					ui.Textf("%d", attCount).Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 				})
 			}
 
 			if len(blk.Messages) > 1 {
-				tag.Tag(c, fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
+				tag.Tag(fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
 					Tone:       tag.TagNeutral,
 					Size:       tag.TagMicro,
 					Borderless: true,
-				}).Height(16).Padding(0, 4).Justify(ui.Center).Background(tok.Surface.Subtle).FontFeatures("tnum")
+				}).Style(s.Height(16)).Style(s.Padding(0, 4)).Style(s.Justify(s.Center)).Style(s.Background(tok.Surface.Subtle)).Style(s.FontFeatures("tnum"))
 			}
 		}
 	})
 }
 
 func renderOrchMicroAction(
-	c *ui.Context,
+
 	tok theme.Tokens,
 	key string,
 	icon *ui.SVG,
 	label string,
 	tone theme.Tone,
 	reduced bool,
-	activeHint *orchActionHint,
+	activeHint *ui.Signal[orchActionHint],
 	onClick func(),
 ) {
-	c.Key(key)
-	// Intentionally omit native .Tooltip(label): the block already shows a unified
-	// floating hover preview card above this pill, so a second native tooltip would
-	// overlap underneath it. Instead, hovered/focused micro-action labels surface
-	// cleanly in the preview card's footer while .Label(label) preserves a11y.
-	b := button.IconButton(c, label, icon, button.Style{
+	b := button.IconButton(label, icon, button.Style{
 		Size:    button.Mini,
 		Variant: button.Quiet, ReduceMotion: reduced,
-	}).Size(orchMicroBtnSize, orchMicroBtnSize).Tooltip("").KeepFocus()
-	underPointer := b.Hovered() || b.Pressed()
-	hot := underPointer || b.Focused()
-	iconColor := tok.Text.Muted
-	if hot {
-		b.Background(tone.SurfaceHover)
-		iconColor = tone.Text
-		if activeHint != nil && (underPointer || !activeHint.underPointer) {
-			*activeHint = orchActionHint{icon: icon, label: label, tone: tone, underPointer: underPointer}
+	}).Style(s.Width(orchMicroBtnSize), s.Height(orchMicroBtnSize)).Tooltip("").KeepFocus()
+
+	b.Key(key)
+	update := func(on bool) {
+		if on {
+			activeHint.Set(orchActionHint{icon: icon, label: label, tone: tone, underPointer: true})
+		} else if activeHint.Peek().label == label {
+			activeHint.Set(orchActionHint{})
 		}
 	}
+	b.OnHover(update).OnFocus(update)
+	hot := s.Of(s.Background(neutralFace(tok, tone.SurfaceHover)), s.TextColor(tone.Text))
+	b.Style(s.TextColor(tok.Text.Muted), s.Hover(hot), s.Focused(hot), s.Pressed(hot))
 	oledControl(tok, b, false, false)
-	b.TextColor(iconColor)
 	b.OnClick(onClick)
 }
 
-func paintOrchMergedStack(p *ui.Painter, r ui.Rect, stackFace, stackEdge ui.Color, radius float32, black, rtl bool) {
+func paintOrchMergedStack(p *ui.Painter, r ui.Rect, stackFace, stackEdge s.Color, radius float32, black, rtl bool) {
 	if p == nil || r.W <= 0 || r.H <= 0 || stackEdge.A == 0 {
 		return
 	}
@@ -532,7 +561,7 @@ func paintOrchMergedStack(p *ui.Painter, r ui.Rect, stackFace, stackEdge ui.Colo
 		if !black {
 			p.Fill(back, stackFace, radius)
 		}
-		p.Stroke(back, stackEdge, radius, orchPillBorder)
+		p.Border(back, stackEdge, orchPillBorder, radius)
 	}
 	p.Clip(trailClip, 0, paint)
 	p.Clip(bottomClip, 0, paint)

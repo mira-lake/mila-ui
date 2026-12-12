@@ -4,7 +4,9 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -16,7 +18,7 @@ import (
 
 const variantCapsuleWeight = 600
 
-func shouldStackVariants(c *ui.Context, cache *textmeasure.Table, tok theme.Tokens, popupWidth float32, item CompletionItem) bool {
+func shouldStackVariants(cache *textmeasure.Table, tok theme.Tokens, popupWidth float32, item CompletionItem) bool {
 	baseFont := tok.Typography.UIFont
 	variants := item.Variants
 	if len(variants) == 0 {
@@ -33,7 +35,7 @@ func shouldStackVariants(c *ui.Context, cache *textmeasure.Table, tok theme.Toke
 			capW += 3
 		}
 		// Use the same typography and horizontal insets as the rendered capsule.
-		w := cache.Measure(c, textmeasure.Key{
+		w := cache.Measure(textmeasure.Key{
 			Text:   v,
 			Font:   baseFont,
 			Size:   tok.Typography.Micro,
@@ -44,7 +46,7 @@ func shouldStackVariants(c *ui.Context, cache *textmeasure.Table, tok theme.Toke
 	badgeW := float32(0)
 	if item.Badge != "" {
 		// Padding(1,5) (10) + Border(1)*2 (2) + mainBtn Gap(8) = 20 DIP.
-		w := cache.Measure(c, textmeasure.Key{
+		w := cache.Measure(textmeasure.Key{
 			Text:     item.Badge,
 			Font:     baseFont,
 			Size:     tok.Typography.Micro,
@@ -56,7 +58,7 @@ func shouldStackVariants(c *ui.Context, cache *textmeasure.Table, tok theme.Toke
 	argHintW := float32(0)
 	if item.ArgHint != "" {
 		// Monospace ArgHint + Padding(1,5) (10) + Border(1)*2 (2) + mainBtn Gap(8) = 20 DIP.
-		w := cache.Measure(c, textmeasure.Key{
+		w := cache.Measure(textmeasure.Key{
 			Text: item.ArgHint,
 			Font: tok.Typography.MonoFont,
 			Size: tok.Typography.Micro,
@@ -74,85 +76,114 @@ func shouldStackVariants(c *ui.Context, cache *textmeasure.Table, tok theme.Toke
 }
 
 type completionRows struct {
+	active    *ui.Signal[int]
 	state     *State
 	options   Options
 	session   completionSession
 	palette   composerPalette
 	pathIcons icons.FileTypePalette
-	tokens    theme.Tokens
+	tokens    ui.Reader[*theme.Tokens]
 	measure   *textmeasure.Table
 	width     float32
 }
 
-func (rows *completionRows) render(c *ui.Context, index int) bool {
-	state, tok := rows.state, rows.tokens
+func (rows *completionRows) render(index int) bool {
+	state, tok := rows.state, *rows.tokens.Peek()
 	m := &rows.session.matches[index]
+	active := func() bool { return index == rows.active.Get() }
 	isActive := index == state.comp.activeIndex
 	item := m.item
 	folder := isFolderMention(rows.session.trigger.Kind, item)
 	selectedVariant := m.variant(state)
 	hasVariants := !folder && len(item.Variants) > 0
-	stackVariants := hasVariants && shouldStackVariants(c, rows.measure, tok, rows.width, item)
+	stackVariants := hasVariants && shouldStackVariants(rows.measure, tok, rows.width, item)
 
-	c.Key(itemKey("item", m.rowKey))
 	var row ui.Element
 	if stackVariants {
-		row = ui.Column(c).FillWidth().MinWidth(0).MinHeight(34).
-			Padding(5, 8).Gap(4).KeepFocus()
+		row = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(34), s.Padding(5, 8), s.Gap(4)).KeepFocus()
 	} else {
-		row = ui.Row(c).FillWidth().MinWidth(0).MinHeight(34).
-			Padding(4, 8).AlignItems(ui.Center).Gap(6).KeepFocus()
+		row = ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(34), s.Padding(4, 8), s.Align(s.Center), s.Gap(6)).KeepFocus()
 	}
 
-	rowHovered := row.Hovered()
-	if rowHovered && m.rowKey != state.comp.lastHoveredKey && !isActive {
-		state.comp.activeIndex = index
-		state.comp.activeItemKey = m.rowKey
-		state.comp.activeRowManual = true
-		isActive = true
-	}
-
+	row.Key(itemKey("item", m.rowKey))
+	rowHovered := m.rowKey == state.comp.lastHoveredKey
+	row.OnPointerMove(func(_, _ float32) {
+		if rows.session.popupAvailable() && m.rowKey != state.comp.lastHoveredKey {
+			state.comp.lastHoveredKey = m.rowKey
+			if state.comp.activeIndex != index {
+				state.comp.activeIndex = index
+				state.comp.activeItemKey = m.rowKey
+				state.comp.activeRowManual = true
+				rows.active.Set(index)
+			}
+		}
+	})
 	if tok.Traits.StrokeElevation {
-		row.Radius(tok.Radius.Control)
-		oledControl(tok, row, false, isActive)
+		row.Style(s.Radius(tok.Radius.Control))
+		oledControl(tok, row, false, false)
+		row.Style(s.Dynamic(func() s.Attr {
+			if active() {
+				return stroke(theme.BorderWidthBase, rows.tokens.Get().Selection.Border)
+			}
+			return s.BorderColor(s.Transparent)
+		}))
 	} else {
-		tok.ApplyInteractiveIn(c, row, isActive, rowHovered, row.Pressed())
+		row.Style(s.Dynamic(func() s.Attr {
+			tok := rows.tokens.Get()
+			on := active()
+			return s.Of(tok.InteractiveStyle(on, false, false), s.Hover(tok.InteractiveStyle(on, true, false)), s.Pressed(tok.InteractiveStyle(on, true, true)))
+		}))
+	}
+	if !tok.Traits.StrokeElevation {
+		c := ui.Current()
+		ui.Watch(active, func(_, _ bool) { row.Repaint() })
+		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if rows.active.Peek() == index {
+				composerTokens(p).PaintSelectionMark(p, r, c.Direction())
+			}
+		})
 	}
 	if isActive && state.comp.scrollToActive {
-		row.ScrollIntoView()
+		ui.Current().Post(func() {
+			if row.Valid() {
+				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			}
+		})
 	}
 	row.Children(func() {
-		rows.mainButton(c, m, isActive, stackVariants, rowHovered)
+		rows.mainButton(m, active, stackVariants, rowHovered)
 		if folder && !rows.options.Completion.DisableFolderDrillDown {
-			rows.folderButton(c, m, isActive, rowHovered)
+			rows.folderButton(m, isActive, rowHovered)
 		}
 		if hasVariants {
-			if isActive || stackVariants {
-				rows.variantCapsules(c, m, selectedVariant, isActive, stackVariants)
-			} else if selectedVariant != "" {
-				ui.Row(c).Shrink(0).Padding(0, 4).Children(func() {
-					ui.Text(c, selectedVariant).
-						FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
-				})
-			}
+			ui.DynamicOn(active, func(isActive bool) {
+				if isActive || stackVariants {
+					rows.variantCapsules(m, selectedVariant, isActive, stackVariants)
+				} else if selectedVariant != "" {
+					ui.Row().Style(s.NoShrink(true), s.Padding(0, 4)).Children(func() {
+						ui.Text(selectedVariant).
+							Style(s.Dynamic(func() s.Attr { return microMuted(rows.tokens.Get()) }), s.SingleLine(true))
+					})
+				}
+			})
 		}
 	})
 
 	return rowHovered
 }
 
-func (rows *completionRows) mainButton(c *ui.Context, m *completionMatch, isActive, stackVariants, rowHovered bool) {
-	item, tok := m.item, rows.tokens
+func (rows *completionRows) mainButton(m *completionMatch, active func() bool, stackVariants, rowHovered bool) {
+	item, tok := m.item, *rows.tokens.Peek()
+	isActive := ui.Untrack(active)
 	secondary, _ := popupRowInk(tok, isActive || rowHovered)
-	c.Key("main")
+
 	// The list target spans the item glyph, label and argument hint.
-	mainBtn := ui.ButtonBase(c).MinWidth(0).MinHeight(26).
-		AlignItems(ui.Center).Justify(ui.Start).Gap(8).
-		Label(item.Label).AccessSelected(isActive).KeepFocus().TabStop(false)
+	mainBtn := ui.ButtonBase().Style(s.MinWidth(0), s.MinHeight(26), s.Align(s.Center), s.Justify(s.Start), s.Gap(8)).
+		Label(item.Label).AccessSelected(active).KeepFocus().TabStop(false)
 	if stackVariants {
-		mainBtn.FillWidth()
+		mainBtn.Style(s.Width(s.Fill))
 	} else {
-		mainBtn.Grow(1)
+		mainBtn.Style(s.Grow(1))
 	}
 	if item.Description != "" {
 		mainBtn.Tooltip(item.Description)
@@ -163,38 +194,38 @@ func (rows *completionRows) mainButton(c *ui.Context, m *completionMatch, isActi
 			iconColor, _ = semanticSpanStyle(rows.session.trigger.Kind, item.Category, rows.palette)
 		}
 		if item.Icon == nil && rows.session.trigger.Kind == composercore.TriggerMention {
-			ui.Box(c).Size(16, 16).Center().Shrink(0).AccessHidden(true).Children(func() {
+			ui.Box().Style(s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).AccessHidden(true).Children(func() {
 				if isFolderMention(rows.session.trigger.Kind, item) {
-					rows.pathIcons.DrawFolder(c, isActive, 15, rows.options.iconTint())
+					rows.pathIcons.DrawFolder(isActive, 15, rows.options.iconTint())
 				} else {
-					rows.pathIcons.DrawFile(c, completionPath(item), 15, rows.options.iconTint())
+					rows.pathIcons.DrawFile(completionPath(item), 15, rows.options.iconTint())
 				}
 			})
 		} else {
-			renderCompletionIcon(c, rows.session.trigger.Kind, item.Category, item.ShortToken, item.Label, item.Icon, 15, iconColor, rows.options.iconTint())
+			renderCompletionIcon(rows.session.trigger.Kind, item.Category, item.ShortToken, item.Label, item.Icon, 15, iconColor, rows.options.iconTint())
 		}
 
-		ui.Text(c, item.Label).
-			FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+		ui.Text(item.Label).
+			Style(s.FontSize(tok.Typography.Label), s.FontWeight(500), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 
 		if item.ArgHint != "" {
 			argBg := tok.Surface.Hover
 			if isActive {
 				argBg = tok.Surface.Base
 			}
-			tag.Tag(c, item.ArgHint, tag.Options{
+			tag.Tag(item.ArgHint, tag.Options{
 				Tone:      tag.TagNeutral,
 				Size:      tag.TagMicro,
 				Monospace: true,
-			}).Shrink(1).Background(neutralFace(tok, argBg)).Border(1, tok.Border.Subtle)
+			}).Style(s.MinWidth(0), s.MaxWidth(s.Percent(76)), s.Overflow(s.Clip), s.Shrink(1)).Style(s.Background(neutralFace(tok, argBg))).Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
 		}
 
 		if item.Subtitle != "" {
-			ui.Text(c, "· "+item.Subtitle).
-				FontSize(tok.Typography.Caption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+			ui.Text("· "+item.Subtitle).
+				Style(s.FontSize(tok.Typography.Caption), s.TextColor(secondary), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 		} else if item.Description != "" {
-			ui.Text(c, item.Description).
-				FontSize(tok.Typography.Caption).TextColor(secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+			ui.Text(item.Description).
+				Style(s.FontSize(tok.Typography.Caption), s.TextColor(secondary), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 		}
 
 		if item.Badge != "" {
@@ -202,30 +233,30 @@ func (rows *completionRows) mainButton(c *ui.Context, m *completionMatch, isActi
 			if isActive {
 				badgeBg = tok.Surface.Base
 			}
-			tag.Tag(c, item.Badge, tag.Options{
+			tag.Tag(item.Badge, tag.Options{
 				Tone: tag.TagNeutral,
 				Size: tag.TagMicro,
-			}).Background(neutralFace(tok, badgeBg)).Border(1, tok.Border.Subtle).FontFeatures("tnum")
+			}).Style(s.Background(neutralFace(tok, badgeBg))).Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle)).Style(s.FontFeatures("tnum"))
 		}
 	})
-	mainBtn.OnClick(func() { rows.selectMatch(c, m, m.variant(rows.state)) })
+	mainBtn.OnClick(func() { rows.selectMatch(m, m.variant(rows.state)) })
 }
 
-func (rows *completionRows) variantCapsules(c *ui.Context, m *completionMatch, selectedVariant string, isActive, stackVariants bool) {
-	tok := rows.tokens
-	c.Key("variants")
+func (rows *completionRows) variantCapsules(m *completionMatch, selectedVariant string, isActive, stackVariants bool) {
+	tok := *rows.tokens.Peek()
+
 	var capRow ui.Element
 	if stackVariants {
-		capRow = ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Padding(0, 0, 1, 23).Gap(4)
+		capRow = ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Padding(0, 0, 1, 23), s.Gap(4))
 	} else {
-		capRow = ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(3)
+		capRow = ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(3))
 	}
 	capRow.Children(func() {
 		for vi, v := range m.item.Variants {
 			variant := v
 			selected := strings.EqualFold(variant, selectedVariant)
-			c.Key("var-" + strconv.Itoa(vi) + "-" + keyPart(variant))
-			capBtn := button.Button(c, variant, button.Options{
+
+			capBtn := button.Button(variant, button.Options{
 				Style: button.Style{
 					Size:         button.Mini,
 					Variant:      button.Quiet,
@@ -233,16 +264,17 @@ func (rows *completionRows) variantCapsules(c *ui.Context, m *completionMatch, s
 					Selected:     selected && isActive,
 					ReduceMotion: rows.options.ReduceMotion,
 				},
-			}).FontSize(tok.Typography.Micro).FontWeight(variantCapsuleWeight).Padding(0, 7)
+			}).Style(s.FontSize(tok.Typography.Micro)).Style(s.FontWeight(variantCapsuleWeight)).Style(s.Padding(0, 7))
+			capBtn.Key("var-" + strconv.Itoa(vi) + "-" + keyPart(variant))
 			if stackVariants {
-				capBtn.MinWidth(0).MaxWidthPercent(100)
+				capBtn.Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)))
 			}
 			if !isActive {
 				// Keep wrapped slots measured, with only the current
 				// variant visible and no actions on the inactive row.
-				capBtn.Role(ui.RoleNone).IgnoreInput(true).TextColor(tok.Text.Muted)
+				capBtn.Role(ui.RoleNone).IgnoreInput(true).Style(s.TextColor(tok.Text.Muted))
 				if !selected {
-					capBtn.Invisible()
+					capBtn.Style(s.Opacity(0))
 				}
 			} else {
 				capBtn.Label(variant).AccessSelected(selected).KeepFocus().TabStop(false)
@@ -250,64 +282,63 @@ func (rows *completionRows) variantCapsules(c *ui.Context, m *completionMatch, s
 					capBtn.Tooltip(variant)
 				}
 				if selected {
-					capBtn.Background(tok.Selection.Surface).
-						Border(1, tok.Selection.Border).
-						TextColor(tok.Selection.Text)
+					capBtn.Style(s.Background(tok.Selection.Surface)).
+						Style(s.BorderWidth(1), s.BorderColor(tok.Selection.Border)).
+						Style(s.TextColor(tok.Selection.Text))
 				} else {
 					bg := rows.palette.chipBg
-					if capBtn.Hovered() {
-						bg = tok.Surface.Hover
-					}
-					capBtn.Background(bg).
-						Border(1, tok.Border.Subtle).
-						TextColor(tok.Text.Muted)
+					capBtn.Style(s.Hover(s.Background(neutralFace(tok, tok.Surface.Hover))))
+					capBtn.Style(s.Background(bg)).
+						Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle)).
+						Style(s.TextColor(tok.Text.Muted))
 				}
 				oledControl(tok, capBtn, true, selected)
-				capBtn.OnClick(func() { rows.selectMatch(c, m, variant) })
+				capBtn.OnClick(func() { rows.selectMatch(m, variant) })
 			}
 		}
 	})
 }
 
-func (rows *completionRows) selectMatch(c *ui.Context, m *completionMatch, variant string) {
+func (rows *completionRows) selectMatch(m *completionMatch, variant string) {
 	if rows.session.popupAvailable() {
 		applyCompletionSelection(rows.state, rows.options, rows.session.trigger, *m, variant, rows.state.Text, nil)
-		rows.state.ed.editorHandle.Focus(c)
+		rows.state.ed.editorHandle.Focus()
+		rows.state.Refresh()
 	}
 }
 
-func (rows *completionRows) folderButton(c *ui.Context, m *completionMatch, isActive, rowHovered bool) {
-	state, session, tok := rows.state, rows.session, rows.tokens
-	c.Key("open-folder")
-	label := i18n.Text(c, "composerCompletionOpenFolder", nil)
+func (rows *completionRows) folderButton(m *completionMatch, isActive, rowHovered bool) {
+	c := ui.Current()
+	state, session, tok := rows.state, rows.session, *rows.tokens.Peek()
+
+	label := i18n.Text("composerCompletionOpenFolder", nil)
 	style := button.Style{Size: button.Compact, Variant: button.Quiet, ReduceMotion: rows.options.ReduceMotion}
 	var drill ui.Element
 	if isActive {
-		drill = button.Button(c, "Tab", button.Options{Style: style, EndIcon: forwardChevron(c.Direction())}).Label(label)
+		drill = button.Button("Tab", button.Options{Style: style, EndIcon: forwardChevron(ui.Untrack(c.Direction))}).Label(label)
 	} else {
-		drill = button.IconButton(c, label, forwardChevron(c.Direction()), style)
+		drill = button.IconButton(label, forwardChevron(ui.Untrack(c.Direction)), style)
 	}
 	drill.KeepFocus().TabStop(false)
 	color := tok.Text.Muted
-	if drill.Hovered() {
-		drill.Background(tok.Surface.Base).Border(1, tok.Border.Subtle)
-		color = tok.Text.Primary
-	} else if isActive {
-		drill.Background(tok.Surface.Base).Border(1, tok.Border.Control)
+	drill.Style(s.Hover(s.Background(neutralFace(tok, tok.Surface.Base)), s.BorderWidth(1), s.BorderColor(tok.Border.Subtle), s.TextColor(tok.Text.Primary)))
+	if isActive {
+		drill.Style(s.Background(tok.Surface.Base)).Style(s.BorderWidth(1), s.BorderColor(tok.Border.Control))
 		color = tok.Text.Secondary
 	} else if rowHovered {
-		drill.Background(tok.Surface.Hover)
+		drill.Style(s.Background(tok.Surface.Hover))
 		color = tok.Text.Muted
 	}
 	oledControl(tok, drill, isActive, false)
-	drill.TextColor(color)
+	drill.Style(s.TextColor(color))
 	drill.OnClick(func() {
 		if session.popupAvailable() && state.Text == session.buildText {
 			applyFolderDrillDown(state, session.trigger, *m, state.Text, nil)
+			state.Refresh()
 			if session.trigger.Explicit {
-				state.comp.chooserFilterInput.Focus(c)
+				state.comp.chooserFilterInput.Focus()
 			} else {
-				state.ed.editorHandle.Focus(c)
+				state.ed.editorHandle.Focus()
 			}
 		}
 	})
@@ -320,28 +351,28 @@ func (o Options) iconTint() theme.Tint {
 	return o.TagTint
 }
 
-func renderCompletionIcon(c *ui.Context, kind composercore.TriggerKind, category, token, label string, glyph *ui.SVG, size float32, color ui.Color, tint theme.Tint) {
+func renderCompletionIcon(kind composercore.TriggerKind, category, token, label string, glyph *ui.SVG, size float32, color s.Color, tint theme.Tint) {
 	slot := size
 	if slot < 16 && size >= 14 {
 		slot = 16
 	}
-	ui.Box(c).Size(slot, slot).Center().Shrink(0).AccessHidden(true).Children(func() {
+	ui.Box().Style(s.Width(slot), s.Height(slot), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).AccessHidden(true).Children(func() {
 		if glyph == nil && kind == composercore.TriggerMention {
 			name := strings.TrimPrefix(strings.TrimSpace(token), "@")
 			if isFolderMention(kind, CompletionItem{Category: category, ShortToken: token, Label: label}) {
-				icons.DrawFolder(c, false, size, tint)
+				icons.DrawFolder(false, size, tint)
 				return
 			}
 			if name == "" {
 				name = label
 			}
-			icons.DrawFileType(c, name, size, tint)
+			icons.DrawFileType(name, size, tint)
 			return
 		}
 		if glyph == nil {
 			glyph = defaultCompletionIcon(kind, category)
 		}
-		ui.Icon(c, glyph).Size(size, size).TextColor(color).Shrink(0).AccessHidden(true)
+		ui.Icon(glyph).Style(s.Width(size), s.Height(size), s.TextColor(color), s.NoShrink(true)).AccessHidden(true)
 	})
 }
 

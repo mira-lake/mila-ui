@@ -9,6 +9,6 @@
 //
 // The host owns request execution, message delivery, cancellation, candidate
 // loading, upload networking, history persistence, voice capture, and external
-// context. Retain one State per composer instance and window, and key each
-// Composer call with c.Key.
+// context. Retain one State per composer instance and window, and use
+// Element.Key on the returned control to assign a stable host key.
 package composer
