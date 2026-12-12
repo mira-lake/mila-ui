@@ -11,7 +11,9 @@ import (
 	nativeMD "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func collectTableCols(doc *parser.Document) []int {
@@ -93,6 +95,171 @@ func TestMarkdownTableSyncIncrementalMatchesParseByteByByteOracle(t *testing.T) 
 				t.Fatalf("after delete: got %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+func TestReaderFitsMountedTableAfterChanges(t *testing.T) {
+	const lastCell = "Detailed review checklist for every column boundary"
+	const table = "| Document Identifier | Regional Compliance Description | Verification Notes |\n" +
+		"| --- | --- | --- |\n" +
+		"| Consumer Terms Agreement | Complete regional agreement verification notes that expand with the column | " + lastCell + " |\n\n"
+	for _, change := range []string{"owner", "stream", "source"} {
+		t.Run(change, func(t *testing.T) {
+			var a, b markdownui.State
+			owner := ui.NewSignal(&a)
+			width := ui.NewSignal[float32](420)
+			src := ui.NewSignal(table)
+			streaming := ui.NewSignal(change == "stream")
+			if change == "stream" {
+				width.Set(760)
+			}
+			if change == "source" {
+				src.Set("No tables yet.")
+			}
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+						markdownui.MarkdownReader(nil, src, markdownui.MarkdownReaderOptions{
+							StateFunc: owner.Get, StreamingFunc: streaming.Get,
+							BodySize: 16, HideHeader: true, ReduceMotion: true,
+						})
+					})
+				})
+			}, testkit.WithSize(840, 680))
+			h.SettleFrames(3)
+			switch change {
+			case "owner":
+				owner.Set(&b)
+			case "stream":
+				view := a.View()
+				width.Set(420)
+				h.SettleFrames(3)
+				if a.View() != view {
+					t.Fatal("changing table width replaced a live stream")
+				}
+				streaming.Set(false)
+			case "source":
+				src.Set(table)
+			}
+			h.SettleFrames(3)
+			check := func() {
+				t.Helper()
+				state := owner.Peek()
+				tbl := h.MustAccessByRole(ui.RoleTable, "")
+				cell := h.MustAccessByRole(ui.RoleCell, lastCell)
+				if cap := state.Native.Theme.TableMaxColumn; cap <= 0 || cap > 9 ||
+					tbl.Bounds.W <= 0 || tbl.Bounds.X+tbl.Bounds.W > 420 ||
+					cell.Offscreen || cell.Bounds.W <= 0 || cell.Bounds.X+cell.Bounds.W > 420 {
+					t.Fatalf("table exceeds host: cap %v, table %v, cell %v, offscreen %t", cap, tbl.Bounds, cell.Bounds, cell.Offscreen)
+				}
+			}
+			check()
+			view := owner.Peek().View()
+			h.Resize(870, 680)
+			h.SettleFrames(3)
+			check()
+			if h.FrameRequested() || owner.Peek().View() != view {
+				t.Fatal("settled table continued to request layout or remount")
+			}
+		})
+	}
+}
+
+func TestReaderRetainsActiveThemeDuringExit(t *testing.T) {
+	var state markdownui.State
+	size := ui.NewSignal[float32](14)
+	reads := 0
+	options := []markdownui.MarkdownReaderOptions{
+		{BodySizeFunc: func() float32 {
+			reads++
+			return size.Get()
+		}},
+		{BodySize: 18},
+	}
+	h, page := mountReaderPages(t, &state, []*ui.Signal[string]{ui.NewSignal("first"), ui.NewSignal("second")}, options)
+	exiting := state.View()
+	page.Set(1)
+	h.SettleFrames(2)
+	if !exiting.Element.Valid() || state.View() == exiting || reads == 0 {
+		t.Fatal("expected two readers during exit")
+	}
+	reads = 0
+	size.Set(20)
+	h.SettleFrames(2)
+	if reads != 0 || state.Native.Theme.FontSize != 18 {
+		t.Fatalf("retired presentation reread %d times, active font size %v", reads, state.Native.Theme.FontSize)
+	}
+}
+
+func TestReaderPreservesParentCanvasWithFixedCodeStyle(t *testing.T) {
+	base := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Theme
+	parent := ui.NewSignal(base)
+	var state markdownui.State
+	h := testkit.New(t, func() {
+		ui.Themed(parent).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			markdownui.MarkdownReader(&state, "Some text", markdownui.MarkdownReaderOptions{
+				Style: codeblock.CodeStyleGitHub, HideHeader: true, ReduceMotion: true,
+			})
+		})
+	}, testkit.WithoutTheme())
+	h.SettleFrames(3)
+	next := *base
+	next.Background = base.Text
+	parent.Set(&next)
+	h.SettleFrames(3)
+	if got := state.ResolvedTheme().Background; got != next.Background || got == base.Background {
+		t.Fatalf("reader canvas %v does not match parent %v", got, next.Background)
+	}
+	view := state.View()
+	same := next
+	parent.Set(&same)
+	h.SettleFrames(2)
+	if state.View() != view {
+		t.Fatal("equivalent parent replaced the reader")
+	}
+}
+
+func TestReaderKeepsTableFitAtFixedHostWidth(t *testing.T) {
+	const src = "| Item | Count | Price |\n| --- | --- | --- |\n| box | 3 | 10 |\n"
+	var state markdownui.State
+	reads := 0
+	width := ui.NewSignal[float32](420)
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+				markdownui.MarkdownReader(&state, src, markdownui.MarkdownReaderOptions{
+					HeightFunc: func() float32 {
+						reads++
+						return 220
+					},
+					BodySize:     16,
+					HideHeader:   true,
+					ReduceMotion: true,
+				})
+			})
+		})
+	}, testkit.WithSize(840, 380))
+	// Before the first layout only the window width is known.
+	initial := state.Native.Theme.TableMaxColumn
+	h.SettleFrames(3)
+	narrow := state.Native.Theme.TableMaxColumn
+	if !(narrow > 0 && narrow < initial && initial < 24) {
+		t.Fatalf("table caps before and after host layout: %v -> %v", initial, narrow)
+	}
+	reads = 0
+	for i := 0; i < 8; i++ {
+		h.Resize(float32(840+i%2*30), float32(390+i*10))
+		h.Frame()
+		h.Frame()
+	}
+	if got := state.Native.Theme.TableMaxColumn; got != narrow || reads != 0 {
+		t.Fatalf("window resize at fixed host width changed cap %v -> %v or reread height %d times", narrow, got, reads)
+	}
+	width.Set(760)
+	h.Frame()
+	h.Frame()
+	if wide := state.Native.Theme.TableMaxColumn; wide <= narrow {
+		t.Fatalf("host width change did not reflow table: narrow=%v wide=%v", narrow, wide)
 	}
 }
 

@@ -25,12 +25,10 @@ func FindAvailable() bool { return true }
 func HeadingTrackingAvailable() bool { return true }
 
 type tableFitState struct {
-	source        string
-	doc           *parser.Document
-	cols          []int
-	committedW    float32
-	appliedMaxCol float32
-	shrinkEpoch   uint64
+	source     string
+	doc        *parser.Document
+	cols       []int
+	committedW float32
 }
 
 type focusBlockSnap struct {

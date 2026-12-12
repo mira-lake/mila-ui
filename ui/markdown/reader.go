@@ -79,33 +79,10 @@ type MarkdownReaderOptions struct {
 	Actions  func()
 }
 
-type markdownStyleKey struct {
-	codeFace            ui.Theme
-	codeFont            string
-	hasCodeFace         bool
-	body                float32
-	style               codeblock.CodeStyle
-	colorMode           codeblock.CodeColorMode
-	custom              nativemd.Theme
-	hasCustom           bool
-	customCodeColors    nativemd.CodeColors
-	hasCustomCodeColors bool
-}
-
 type readerOwnerSlot struct {
 	st         *State
 	gen        uint64
 	isNilLocal bool
-}
-
-type resolvedReaderPresentation struct {
-	app        *theme.Appearance
-	tok        theme.Tokens
-	theme      *nativemd.Theme
-	body       float32
-	customMax  bool
-	colorMode  codeblock.CodeColorMode
-	findColors findColorPair
 }
 
 type sourceClickToken struct {
@@ -413,7 +390,6 @@ type readerHeaderMeta struct {
 
 type readerMountKey struct {
 	ext              parser.Extensions
-	shrinkEpoch      uint64
 	blockEpoch       uint64
 	themeEpoch       uint64
 	revealStopEpoch  uint64
@@ -495,9 +471,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	winSize := c.Size()
 
-	shrinkEpochSig := ui.NewSignal(st.tableFit.shrinkEpoch)
 	blockEpochSig := ui.NewSignal[uint64](0)
 	themeEpochSig := ui.NewSignal[uint64](0)
 	revealStopEpochSig := ui.NewSignal[uint64](0)
@@ -516,27 +490,10 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 		return d.reducedMotion.Peek() || c.Instant()
 	}
 
-	presMemo := ui.NewMemoFunc(func() resolvedReaderPresentation {
-		parentTok := d.parentTokens.Get()
-		style := d.readStyle()
-		mode := d.readColorMode()
-		bodyOpt := d.readBodySize()
-		customPtr := d.readTheme()
-		return st.resolvePresentation(parentTok, style, mode, bodyOpt, customPtr)
-	}, nil)
-
-	// Seed initial presentation & Native.Theme synchronously so Frame 1 and
-	// post-mount inspections see exact semantic surfaces immediately without
-	// writing existing signals inside a view body.
+	presMemo := d.presentation(&alive)
 	initPres := ui.Untrack(presMemo.Get)
-	st.effectiveTheme = *initPres.theme
-	st.Native.Theme = &st.effectiveTheme
-	if st.resolvedThemeSig == nil {
-		st.resolvedThemeSig = ui.NewSignalFunc(initPres.app.Theme, sameThemePtr)
-	}
+	st.seedPresentation(initPres)
 
-	// Keep st.Native.Theme and table column auto-fitting synchronized with
-	// width, source, presentation, and scrollbar gutter.
 	readCurrentSource := d.readSource
 	if d.sourceDyn {
 		m := ui.NewMemo(d.readSource)
@@ -562,61 +519,10 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 	st.outline.boundedH = uimath.FiniteNonNegative(ui.Untrack(d.readHeight))
 	st.outline.reduceMotion = d.reducedMotion.Peek()
 
-	computeEffectiveTheme := func(pres resolvedReaderPresentation, displaySrc string, streaming bool, hostW, winW, hOpt float32, focusRail, hasOverflow bool) (nativemd.Theme, bool) {
-		if pres.customMax {
-			st.tableFit.source = ""
-			st.tableFit.doc = nil
-			st.tableFit.cols = st.tableFit.cols[:0]
-			eff := *pres.theme
-			prevApplied := st.tableFit.appliedMaxCol
-			bumped := prevApplied > 0 && eff.TableMaxColumn != prevApplied && !streaming
-			st.tableFit.appliedMaxCol = eff.TableMaxColumn
-			if hostW > 0 {
-				st.tableFit.committedW = hostW
-			}
-			return eff, bumped
-		}
-		if hostW > 0 {
-			st.tableFit.committedW = hostW
-		}
-		st.syncTableColumns(displaySrc)
-		eff := *pres.theme
-		if len(st.tableFit.cols) > 0 {
-			availW := st.tableFit.committedW
-			if availW <= 0 {
-				availW = winW
-			}
-			var gutterW float32
-			if focusRail {
-				gutterW += focusRailGutter
-			}
-			if hOpt > 0 && hasOverflow {
-				gutterW += st.scrollbarGutter()
-			}
-			availW = max(0, availW-gutterW)
-			if availW > 0 {
-				nextMaxCol := computeTableMaxColumn(availW, pres.theme, st.tableFit.cols)
-				bumped := !streaming && st.tableFit.appliedMaxCol > 0 && nextMaxCol < st.tableFit.appliedMaxCol
-				eff.TableMaxColumn = nextMaxCol
-				st.tableFit.appliedMaxCol = nextMaxCol
-				return eff, bumped
-			}
-		} else {
-			st.tableFit.appliedMaxCol = 0
-		}
-		return eff, false
-	}
-
-	initWinW := ui.Untrack(func() float32 { return winSize.Get().Width })
-	initEff, _ := computeEffectiveTheme(
-		initPres, displaySource, st.streamingActive,
-		st.tableFit.committedW, initWinW,
-		uimath.FiniteNonNegative(ui.Untrack(d.readHeight)),
-		ui.Untrack(d.readFocusRail),
-		false,
-	)
-	st.effectiveTheme = initEff
-	st.Native.Theme = &st.effectiveTheme
+	initialViewport := ui.Untrack(func() tableViewport {
+		return d.tableViewport(d.probe.widthSig.Peek(), false)
+	})
+	st.fitTables(initPres, displaySource, initialViewport)
 
 	hostInactiveMemo := ui.NewMemo(func() bool {
 		iv := d.inView.Get()
@@ -893,7 +799,6 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 					mountKeyMemo := ui.NewMemo(func() readerMountKey {
 						return readerMountKey{
 							ext:              st.Native.Extensions,
-							shrinkEpoch:      shrinkEpochSig.Get(),
 							blockEpoch:       blockEpochSig.Get(),
 							themeEpoch:       themeEpochSig.Get(),
 							revealStopEpoch:  revealStopEpochSig.Get(),
@@ -1323,34 +1228,19 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 		}
 	})
 
-	// Watch presentation, source, width, and table fitting to keep st.Native.Theme
-	// current, refresh native view when layout/fixed-color themes change, and
-	// bump shrinkEpoch when non-streaming table bounds must shrink.
-	type themeSyncSnap struct {
-		pres        resolvedReaderPresentation
-		source      string
-		displaySrc  string
-		streaming   bool
-		hostW       float32
-		winW        float32
-		height      float32
-		focusRail   bool
-		hasOverflow bool
-	}
+	// Scroll offsets and limits share one signal. Only a change in
+	// overflow can alter the gutter reserved for the scrollbar.
+	overflow := ui.NewMemo(func() bool { return scroll.MaxY() > 0.5 || scroll.MaxX() > 0.5 })
 	themeSyncInit := false
-	ui.WatchFunc(func() themeSyncSnap {
-		return themeSyncSnap{
-			pres:        presMemo.Get(),
-			source:      readCurrentSource(),
-			displaySrc:  readDisplaySource(),
-			streaming:   d.readStreaming(),
-			hostW:       d.probe.widthSig.Get(),
-			winW:        winSize.Get().Width,
-			height:      uimath.FiniteNonNegative(d.readHeight()),
-			focusRail:   d.readFocusRail(),
-			hasOverflow: scroll.MaxY() > 0.5 || scroll.MaxX() > 0.5,
+	ui.WatchFunc(func() readerThemeSnapshot {
+		return readerThemeSnapshot{
+			pres:       presMemo.Get(),
+			source:     readCurrentSource(),
+			displaySrc: readDisplaySource(),
+			streaming:  d.readStreaming(),
+			viewport:   d.tableViewport(d.probe.widthSig.Get(), overflow.Get()),
 		}
-	}, func(snap, prev themeSyncSnap) {
+	}, func(snap, prev readerThemeSnapshot) {
 		if !alive {
 			return
 		}
@@ -1366,18 +1256,11 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 			}
 			return
 		}
-		eff, bumped := computeEffectiveTheme(
-			snap.pres, snap.displaySrc, snap.streaming,
-			snap.hostW, snap.winW, snap.height, snap.focusRail, snap.hasOverflow,
-		)
-		st.effectiveTheme = eff
-		st.Native.Theme = &st.effectiveTheme
-		if hasMountedTheme && !sameNativeMarkdownTheme(eff, mountedTheme) {
+		st.fitTables(snap.pres, snap.displaySrc, snap.viewport)
+		if hasMountedTheme && (!sameNativeMarkdownTheme(st.effectiveTheme, mountedTheme) ||
+			st.needsTableLayout(mountedTheme.TableMaxColumn, snap.pres.customMax)) {
 			captureRetainedSelection(viewSig.Peek())
 			themeEpochSig.Set(themeEpochSig.Peek() + 1)
-		} else if bumped {
-			st.tableFit.shrinkEpoch++
-			shrinkEpochSig.Set(st.tableFit.shrinkEpoch)
 		}
 		if snap.source != prev.source {
 			replaced := !strings.HasPrefix(snap.source, prev.source)
@@ -1544,7 +1427,7 @@ type readerHeaderDeps struct {
 	sourceDyn        bool
 	wrapSig          *ui.Signal[bool]
 	findOpenSig      *ui.Signal[bool]
-	presMemo         *ui.Memo[resolvedReaderPresentation]
+	presMemo         *ui.Memo[*resolvedReaderPresentation]
 	reduced          *ui.Memo[bool]
 	isDisabledNow    func() bool
 	isInactiveNow    func() bool
@@ -1649,199 +1532,6 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 	})
 }
 
-func (st *State) resolvePresentation(
-	parentTok *theme.Tokens,
-	style codeblock.CodeStyle,
-	colorMode codeblock.CodeColorMode,
-	bodyOpt float32,
-	customPtr *nativemd.Theme,
-) resolvedReaderPresentation {
-	if parentTok == nil {
-		parentTok = theme.TokensPtrFor(nil)
-	}
-	parent := parentTok.Native
-	if parent == nil {
-		parent = theme.Theme(parentTok.Mode != theme.AppearanceLight)
-	}
-
-	app, syntax := st.code.ResolveFor(parentTok, style, colorMode, nil)
-	codeFace := app.Theme
-	typ := app.Tokens().Typography
-	body := bodyOpt
-	if !(body > 0 && body <= math.MaxFloat32) {
-		body = typ.ReadingSize
-	}
-
-	key := markdownStyleKey{
-		codeFont:  typ.MonoFont,
-		body:      body,
-		style:     style,
-		colorMode: colorMode,
-	}
-	if codeFace != nil {
-		key.codeFace = *codeFace
-		key.hasCodeFace = true
-	}
-	if customPtr != nil {
-		clean := finiteMarkdownTheme(*customPtr)
-		if clean.CodeFont != "" {
-			key.codeFont = clean.CodeFont
-		}
-		clean.CodeFont = key.codeFont
-		if clean.CodeColors != nil {
-			key.customCodeColors = *clean.CodeColors
-			key.hasCustomCodeColors = true
-			clean.CodeColors = nil
-		}
-		key.custom = clean
-		key.hasCustom = true
-	}
-
-	if st.theme != nil && key == st.key && st.local.Theme != nil {
-		tok := st.local.Tokens()
-		appCopy := st.local
-		return resolvedReaderPresentation{
-			app:        &appCopy,
-			tok:        tok,
-			theme:      st.theme,
-			body:       body,
-			customMax:  key.hasCustom && key.custom.TableMaxColumn > 0,
-			colorMode:  colorMode,
-			findColors: findColorsFor(&tok),
-		}
-	}
-
-	canvas := parent
-	if parent.Dark != codeFace.Dark {
-		canvas = theme.NewAppearance(app.Options).Theme
-	}
-	face := codeblock.ApplyFace(canvas, codeblock.CodeStyleMila, codeFace.Dark)
-	face.Background = canvas.Background
-	face.Font, face.FontSize, face.Radius, face.Spacing = codeFace.Font, codeFace.FontSize, codeFace.Radius, codeFace.Spacing
-	face.TooltipDelay, face.ScrollbarWidth, face.ScrollbarStyle = codeFace.TooltipDelay, codeFace.ScrollbarWidth, codeFace.ScrollbarStyle
-
-	st.local = app
-	st.local.Theme = face
-	tok := st.local.Tokens()
-
-	codeColors := editorThemeToCodeColors(syntax)
-
-	th := nativemd.DefaultTheme(face)
-	th.Font, th.CodeFont = typ.ReadingFont, typ.MonoFont
-	applyReadingTypography(th, body)
-	codeEdge := app.Tokens().Border.Base
-	th.CodeBlockBackground = syntax.Background
-	th.CodeBlockBorder = codeEdge
-	th.CodeBlockRadius = tok.Radius.Card
-	th.CodeBlockPadding = 12.0 / 14
-	th.CodeColors = codeColors
-	th.CodeBackground = tok.Surface.Inset
-	th.TableHeader = tok.Surface.Base
-
-	if key.hasCustom {
-		*th = key.custom
-		if key.hasCustomCodeColors {
-			cc := key.customCodeColors
-			th.CodeColors = &cc
-		}
-		if th.FontSize <= 0 {
-			th.FontSize = body
-		}
-		if th.CodeColors == nil {
-			th.CodeColors = codeColors
-		}
-		if !th.CodeBlockBackground.IsSet() {
-			th.CodeBlockBackground = syntax.Background
-		}
-		if !th.CodeBlockBorder.IsSet() {
-			th.CodeBlockBorder = codeEdge
-		}
-		if th.CodeBlockRadius <= 0 {
-			th.CodeBlockRadius = tok.Radius.Card
-		}
-	}
-
-	st.key = key
-	st.theme = th
-	appCopy := st.local
-	return resolvedReaderPresentation{
-		app:        &appCopy,
-		tok:        tok,
-		theme:      th,
-		body:       body,
-		customMax:  key.hasCustom && key.custom.TableMaxColumn > 0,
-		colorMode:  colorMode,
-		findColors: findColorsFor(&tok),
-	}
-}
-
-func (st *State) syncTableColumns(source string) {
-	if st.tableFit.source == source {
-		return
-	}
-	prevSource := st.tableFit.source
-	st.tableFit.source = source
-	st.tableFit.cols = st.tableFit.cols[:0]
-	if !strings.Contains(source, "|") {
-		st.tableFit.doc = nil
-		return
-	}
-	if st.tableFit.doc == nil || prevSource == "" || !strings.HasPrefix(source, prevSource) {
-		st.tableFit.doc = parser.New(parser.Default)
-	}
-	st.tableFit.doc.Set(source)
-	doc := st.tableFit.doc
-	for i := 0; i < doc.Len(); i++ {
-		b := doc.Block(i)
-		if b.Kind == parser.Table {
-			if n := len(b.Align); n > 0 && !slices.Contains(st.tableFit.cols, n) {
-				st.tableFit.cols = append(st.tableFit.cols, n)
-			}
-			if b.Next > i {
-				i = b.Next - 1
-			}
-		}
-	}
-}
-
-func computeTableMaxColumn(availW float32, th *nativemd.Theme, colCounts []int) float32 {
-	base := float32(24)
-	if th != nil && th.TableMaxColumn > 0 {
-		base = th.TableMaxColumn
-	}
-	if !(availW > 0) || len(colCounts) == 0 {
-		return base
-	}
-	fontSize := float32(14)
-	padEm := float32(0.6)
-	if th != nil {
-		if th.FontSize > 0 {
-			fontSize = th.FontSize
-		}
-		if th.TableCellPadding[0] > 0 {
-			padEm = th.TableCellPadding[0]
-		}
-	}
-	padX := padEm * fontSize
-	const minReadableColEm = float32(7)
-	targetCols := 0
-	for _, cols := range colCounts {
-		if cols <= 0 {
-			continue
-		}
-		perColEm := ((availW-2)/float32(cols) - 2*padX - 1) / fontSize
-		if perColEm >= minReadableColEm && cols > targetCols {
-			targetCols = cols
-		}
-	}
-	if targetCols == 0 {
-		return min(base, minReadableColEm)
-	}
-	fitEm := ((availW-2)/float32(targetCols) - 2*padX - 1) / fontSize
-	fitEm = float32(math.Floor(float64(fitEm*4))) / 4
-	return max(minReadableColEm, min(base, fitEm))
-}
-
 func hasNativeFrontmatterBuilder(src *nativemd.Options) bool {
 	if src == nil {
 		return false
@@ -1883,15 +1573,4 @@ func cloneNativeOptions(src *nativemd.Options) *nativemd.Options {
 		dst.Extensions = src.Extensions
 	}
 	return dst
-}
-
-func (st *State) scrollbarGutter() float32 {
-	trackW := float32(0)
-	if st.local.Theme != nil {
-		trackW = st.local.Theme.ScrollbarStyle.TrackWidth
-	}
-	if trackW <= 0 {
-		trackW = 10
-	}
-	return max(float32(12), trackW+4)
 }

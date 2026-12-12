@@ -56,7 +56,7 @@ func sameCodeColors(a, b *nativemd.CodeColors) bool {
 
 // sameNativeMarkdownTheme reports whether two native Markdown themes produce
 // identical layout and fixed colors, ignoring TableMaxColumn (which is tracked
-// separately by table auto-fit shrink epochs).
+// separately when the stream settles).
 func sameNativeMarkdownTheme(a, b nativemd.Theme) bool {
 	if !sameCodeColors(a.CodeColors, b.CodeColors) {
 		return false
