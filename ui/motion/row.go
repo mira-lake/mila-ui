@@ -6,7 +6,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 var instantRowMoveAnimation = ui.Animation{
@@ -126,9 +125,6 @@ func TableCellSurface[S, R ui.BoolValue, C s.ColorValue](sorted S, selected R, s
 // outline while selected is true. A zero-alpha color or non-positive or
 // non-finite width returns an empty attribute.
 func RowSelectionBorderStyle[V ui.BoolValue](selected V, border s.Color, width float32) s.Attr {
-	if !uimath.FinitePositive(width) {
-		return s.Attr{}
-	}
 	stroke := paintutil.InsideStrokeStyle(width, border)
 	if stroke == (s.Attr{}) {
 		return s.Attr{}

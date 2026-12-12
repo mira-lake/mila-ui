@@ -878,7 +878,12 @@ func (g *LeaveGrace) Expired(now time.Time, delay time.Duration) bool {
 // HoverDelay scales a default pointer dwell against the active window theme's
 // native TooltipDelay.
 func HoverDelay(base, floor time.Duration) time.Duration {
-	c := ui.Current()
+	return HoverDelayIn(ui.Current(), base, floor)
+}
+
+// HoverDelayIn reads the owning window even during overlay cleanup, when
+// the caller may no longer have a current window.
+func HoverDelayIn(c *ui.Context, base, floor time.Duration) time.Duration {
 	return HoverDelayFor(c.Theme().TooltipDelay, base, floor)
 }
 

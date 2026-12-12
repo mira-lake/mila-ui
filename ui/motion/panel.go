@@ -775,58 +775,10 @@ func buildOverlayPanelReveal[V ui.BoolValue](
 				_ = ctrl.phaseSig.Get()
 				return overlaySpec{edge: readEdge(), size: readSize()}
 			})
-			layerAttrs = append(layerAttrs,
-				s.Top(func() s.Length {
-					if spec.Get().edge == PanelEdgeBottom {
-						return 0
-					}
-					return s.Px(0)
-				}),
-				s.Bottom(func() s.Length {
-					if spec.Get().edge == PanelEdgeTop {
-						return 0
-					}
-					return s.Px(0)
-				}),
-				s.Left(func() s.Length {
-					if spec.Get().edge == PanelEdgeRight {
-						return 0
-					}
-					return s.Px(0)
-				}),
-				s.Right(func() s.Length {
-					if spec.Get().edge == PanelEdgeLeft {
-						return 0
-					}
-					return s.Px(0)
-				}),
-				s.MaxWidth(func() s.Length {
-					if isHorizontalEdge(spec.Get().edge) {
-						return s.Percent(100)
-					}
-					return 0
-				}),
-				s.MaxHeight(func() s.Length {
-					if !isHorizontalEdge(spec.Get().edge) {
-						return s.Percent(100)
-					}
-					return 0
-				}),
-				s.Width(func() s.Length {
-					sp := spec.Get()
-					if isHorizontalEdge(sp.edge) && uimath.FinitePositive(sp.size) {
-						return s.Px(sp.size)
-					}
-					return 0
-				}),
-				s.Height(func() s.Length {
-					sp := spec.Get()
-					if !isHorizontalEdge(sp.edge) && uimath.FinitePositive(sp.size) {
-						return s.Px(sp.size)
-					}
-					return 0
-				}),
-			)
+			layerAttrs = append(layerAttrs, s.Dynamic(func() s.Attr {
+				sp := spec.Get()
+				return s.Of(appendOverlayAnchorAttrs(nil, sp.edge, sp.size)...)
+			}))
 		}
 
 		layer := ui.Box().Style(layerAttrs...).Hidden(hidden.Get)
@@ -1089,48 +1041,25 @@ func buildPushPanelReveal[V ui.BoolValue](
 	).Hidden(slotHidden.Get)
 
 	slot.Children(func() {
-		probeAttrs := []s.Attr{s.Position(s.Absolute), s.Width(1), s.Height(1)}
-		if o.EdgeFunc == nil {
-			edge := normalizePanelEdge(o.Edge)
-			if edge == PanelEdgeBottom {
-				probeAttrs = append(probeAttrs, s.Bottom(0))
-			} else {
-				probeAttrs = append(probeAttrs, s.Top(0))
-			}
+		// Keep the paint probe at the exposed edge even as the slot shrinks.
+		probeAnchor := func(edge PanelRevealEdge) s.Attr {
+			x, y := s.Left(0), s.Top(0)
 			if edge == PanelEdgeRight {
-				probeAttrs = append(probeAttrs, s.Right(0))
-			} else {
-				probeAttrs = append(probeAttrs, s.Left(0))
+				x = s.Right(0)
 			}
-		} else {
-			probeAttrs = append(probeAttrs,
-				s.Top(func() s.Length {
-					if pushLayout.Get().edge == PanelEdgeBottom {
-						return 0
-					}
-					return s.Px(0)
-				}),
-				s.Bottom(func() s.Length {
-					if pushLayout.Get().edge == PanelEdgeBottom {
-						return s.Px(0)
-					}
-					return 0
-				}),
-				s.Left(func() s.Length {
-					if pushLayout.Get().edge == PanelEdgeRight {
-						return 0
-					}
-					return s.Px(0)
-				}),
-				s.Right(func() s.Length {
-					if pushLayout.Get().edge == PanelEdgeRight {
-						return s.Px(0)
-					}
-					return 0
-				}),
-			)
+			if edge == PanelEdgeBottom {
+				y = s.Bottom(0)
+			}
+			return s.Of(x, y)
 		}
-		probe := ui.Box().Style(probeAttrs...).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		var anchor s.Attr
+		if o.EdgeFunc == nil {
+			anchor = probeAnchor(normalizePanelEdge(o.Edge))
+		} else {
+			anchor = s.Dynamic(func() s.Attr { return probeAnchor(pushLayout.Get().edge) })
+		}
+		probe := ui.Box().Style(s.Position(s.Absolute), s.Size(1), anchor).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true)
 		ctrl.WatchDisabled(probe)
 
 		layer := ui.Box().Style(

@@ -188,7 +188,10 @@ type policyScope struct {
 
 type constBoolReader bool
 
-func (r *constBoolReader) Get() bool  { return bool(*r) }
+// Get reads the fixed flag.
+func (r *constBoolReader) Get() bool { return bool(*r) }
+
+// Peek reads the fixed flag without subscribing.
 func (r *constBoolReader) Peek() bool { return bool(*r) }
 
 var alwaysReduced constBoolReader = true
@@ -198,6 +201,7 @@ type windowReducedReader struct {
 	sc *policyScope
 }
 
+// Get reads the window motion preference and tracks dependencies.
 func (r *windowReducedReader) Get() bool {
 	if r.sc.sig.Get().ReduceMotion {
 		return true
@@ -205,6 +209,7 @@ func (r *windowReducedReader) Get() bool {
 	return r.c.Preferences().ReduceMotion
 }
 
+// Peek reads the window motion preference without subscribing.
 func (r *windowReducedReader) Peek() bool {
 	if r.sc.sig.Peek().ReduceMotion {
 		return true
@@ -217,10 +222,12 @@ type localReducedReader struct {
 	read func() bool
 }
 
+// Get reads the effective motion preference and tracks dependencies.
 func (r *localReducedReader) Get() bool {
 	return r.read() || r.base.Get()
 }
 
+// Peek reads the effective motion preference without subscribing.
 func (r *localReducedReader) Peek() bool {
 	return ui.Untrack(r.read) || r.base.Peek()
 }
@@ -231,6 +238,7 @@ type windowPaceReader struct {
 	cadence Cadence
 }
 
+// Get reads the window frame policy and tracks dependencies.
 func (r *windowPaceReader) Get() FramePace {
 	policy := r.sc.sig.Get()
 	active := true
@@ -240,6 +248,7 @@ func (r *windowPaceReader) Get() FramePace {
 	return PaceFor(policy, r.cadence, active)
 }
 
+// Peek reads the window frame policy without subscribing.
 func (r *windowPaceReader) Peek() FramePace {
 	policy := r.sc.sig.Peek()
 	active := true

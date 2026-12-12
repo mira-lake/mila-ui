@@ -329,7 +329,6 @@ func TestWindowPolicyLateAdoptAndProviderRemount(t *testing.T) {
 	// Late Adopt connects immediately to all pre-existing readers and widgets.
 	showProvider.Set(true)
 	h.Frame()
-	drainShimmerPacer(h)
 	if polReader.Peek() != polSig.Peek() || !redReader.Peek() || !h.HasText("policy-reduced") {
 		t.Fatalf("late Adopt did not reach pre-existing readers: policy=%+v reduced=%v",
 			polReader.Peek(), redReader.Peek())
@@ -356,7 +355,6 @@ func TestWindowPolicyLateAdoptAndProviderRemount(t *testing.T) {
 	polSig.Set(motion.Policy{MaxFPS: motion.FPS60, ReduceMotion: true})
 	showProvider.Set(true)
 	h.Frame()
-	drainShimmerPacer(h)
 	if polReader.Peek() != polSig.Peek() || !redReader.Peek() || !h.HasText("policy-reduced") {
 		t.Fatalf("provider remount did not reconnect existing readers: policy=%+v reduced=%v",
 			polReader.Peek(), redReader.Peek())

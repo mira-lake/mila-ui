@@ -10,6 +10,35 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
+func TestAnchorProbePreservesDescendantInput(t *testing.T) {
+	ui.TakeTurn(t)
+	var presses, releases [2]int
+	tt := ui.NewTester(func() {
+		anchor := ui.Box().Style(s.Width(80), s.Height(40))
+		anchor.Children(func() {
+			ui.Box().Style(s.Width(80), s.Height(40)).ObserveInput(func(ev ui.InputEvent) {
+				switch ev.Kind {
+				case ui.InputPointerDown:
+					presses[ev.Button]++
+				case ui.InputPointerUp:
+					releases[ev.Button]++
+				}
+			})
+		})
+		WatchAnchorWith(anchor, WatchAnchorOptions{Open: ui.NewSignal(true)})
+	}, 160, 100)
+	defer tt.Close()
+	tt.Frame()
+	p := ui.Point{X: 20, Y: 20}
+	tt.ClickAt(p)
+	tt.RightClickAt(p)
+	want := [2]int{1, 1}
+	if presses != want || releases != want {
+		t.Fatalf("nested input saw presses %v and releases %v, want %v each", presses, releases, want)
+	}
+	assertClean(t, tt)
+}
+
 func TestWatchAnchorRetiresWhenUnavailable(t *testing.T) {
 	for _, cause := range []string{"direct", "ancestor", "late-action", "hidden", "initially-hidden", "window"} {
 		t.Run(cause, func(t *testing.T) {
@@ -556,5 +585,57 @@ func TestGlobalWinTablesReleaseUnclosedWindowOnGC(t *testing.T) {
 	}
 	if got := winTableCount(); got != 0 {
 		t.Fatalf("winTableCount after dropping unclosed window and GC = %d, want 0 (strong reference cycle)", got)
+	}
+}
+
+func TestRowHoverSharesOnlyWhileMountedInOneWindow(t *testing.T) {
+	ui.TakeTurn(t)
+	first, second := ui.NewSignal(true), ui.NewSignal(true)
+	var a, b, other *HoverHub
+	before := winTableCount()
+	tt := ui.NewTester(func() {
+		row := ui.Row()
+		row.Children(func() {
+			ui.DynamicOn(first.Get, func(show bool) {
+				if show {
+					a = RowHover(row)
+				}
+			})
+			ui.DynamicOn(second.Get, func(show bool) {
+				if show {
+					b = RowHover(row)
+				}
+			})
+		})
+	}, 120, 80)
+	defer tt.Close()
+	tt.Frame()
+	peer := ui.NewTester(func() { other = RowHover(ui.Row()) }, 120, 80)
+	defer peer.Close()
+	peer.Frame()
+	if a == nil || b != a || other == nil || other == a {
+		t.Fatal("each row must share one hub only within its window")
+	}
+	first.Set(false)
+	tt.Frame()
+	b.Dispatch(true)
+	if other.Hovered().Peek() {
+		t.Fatal("hover crossed windows")
+	}
+	first.Set(true)
+	tt.Frame()
+	if a != b || !a.Hovered().Peek() {
+		t.Fatal("replacing one control disconnected its sibling")
+	}
+	first.Set(false)
+	second.Set(false)
+	tt.Frame()
+	if got := winTableCount(); got != before+1 {
+		t.Fatalf("after the last control unmounted, got %d window entries, want %d", got, before+1)
+	}
+	first.Set(true)
+	tt.Frame()
+	if a == b || a.Hovered().Peek() {
+		t.Fatal("a fresh row registration inherited stale hover")
 	}
 }

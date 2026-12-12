@@ -22,6 +22,7 @@ type windowScope struct {
 	root          ui.Reader[*Tokens]
 	rootGen       uint64
 	rootNative    *ui.Theme
+	matchPalette  bool
 	initialNative *ui.Theme
 	hasInitial    bool
 	rootReader    rootTokensReader
@@ -41,27 +42,37 @@ type rootTokensReader struct {
 	sc *windowScope
 }
 
+// A host can replace the native theme after adopting tokens. Use its new
+// palette immediately, until the next publication restores the adopted one.
+// A token palette can be copied by value. An Appearance belongs to its
+// native window and may carry a different overlay despite equal colors.
+func (r *rootTokensReader) source(native *ui.Theme) ui.Reader[*Tokens] {
+	scopesMu.Lock()
+	src, adopted, matchPalette := r.sc.root, r.sc.rootNative, r.sc.matchPalette
+	scopesMu.Unlock()
+	if native != nil && adopted != nil && native != adopted && (!matchPalette || *native != *adopted) {
+		return nil
+	}
+	return src
+}
+
+// Get reads the tokens for the current window and tracks dependencies.
 func (r *rootTokensReader) Get() *Tokens {
 	native := r.c.Theme()
-	scopesMu.Lock()
-	src := r.sc.root
-	scopesMu.Unlock()
-	if src != nil {
+	if src := r.source(native); src != nil {
 		return src.Get()
 	}
 	prefs := r.c.Preferences()
 	return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
 }
 
+// Peek reads the tokens for the current window without subscribing.
 func (r *rootTokensReader) Peek() *Tokens {
-	scopesMu.Lock()
-	src := r.sc.root
-	scopesMu.Unlock()
-	if src != nil {
+	native := ui.Untrack(r.c.Theme)
+	if src := r.source(native); src != nil {
 		return src.Peek()
 	}
-	native := ui.Untrack(func() *ui.Theme { return r.c.Theme() })
-	prefs := ui.Untrack(func() ui.Preferences { return r.c.Preferences() })
+	prefs := ui.Untrack(r.c.Preferences)
 	return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
 }
 
@@ -69,6 +80,7 @@ type normalizedTokensReader struct {
 	src ui.Reader[*Tokens]
 }
 
+// Get reads the source tokens or the fallback set and tracks dependencies.
 func (r *normalizedTokensReader) Get() *Tokens {
 	if tok := r.src.Get(); tok != nil {
 		return tok
@@ -76,6 +88,7 @@ func (r *normalizedTokensReader) Get() *Tokens {
 	return fallbackTokensPtr
 }
 
+// Peek reads the source tokens or the fallback set without subscribing.
 func (r *normalizedTokensReader) Peek() *Tokens {
 	if tok := r.src.Peek(); tok != nil {
 		return tok
@@ -141,15 +154,16 @@ func normalizeTokensReader(r ui.Reader[*Tokens]) ui.Reader[*Tokens] {
 	}
 }
 
-func unwrapReader(r ui.Reader[*Tokens]) ui.Reader[*Tokens] {
+func unwrapReader(r ui.Reader[*Tokens], mounted *ui.Theme) ui.Reader[*Tokens] {
 	for {
 		switch x := r.(type) {
 		case *normalizedTokensReader:
 			r = x.src
 		case *rootTokensReader:
-			scopesMu.Lock()
-			src := x.sc.root
-			scopesMu.Unlock()
+			if mounted == nil {
+				return r
+			}
+			src := x.source(mounted)
 			if src == nil {
 				return r
 			}
@@ -160,8 +174,8 @@ func unwrapReader(r ui.Reader[*Tokens]) ui.Reader[*Tokens] {
 	}
 }
 
-func sameReader(a, b ui.Reader[*Tokens]) bool {
-	a, b = unwrapReader(a), unwrapReader(b)
+func sameReader(a, b ui.Reader[*Tokens], mounted *ui.Theme) bool {
+	a, b = unwrapReader(a, mounted), unwrapReader(b, mounted)
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
@@ -223,7 +237,7 @@ func Adopt(mode ui.Reader[AppearanceMode]) *ui.Memo[*Tokens] {
 			HighContrast: prefs.HighContrast,
 		}, prefs.ReduceTransparency)
 	})
-	AdoptTokens(memo)
+	adoptTokens(memo, false)
 	return memo
 }
 
@@ -245,17 +259,19 @@ func AdoptOptions(opts ui.Reader[AppearanceOptions]) *ui.Memo[*Tokens] {
 		}
 		return ResolveOptions(o, prefs.ReduceTransparency)
 	})
-	AdoptTokens(memo)
+	adoptTokens(memo, false)
 	return memo
 }
 
 // AdoptAppearance installs a window theme driven by an AppearanceSource
 // (*Appearance, func() *Appearance, *ui.Signal[*Appearance], or
 // *ui.Memo[*Appearance]), honoring live ReduceTransparency preference changes.
+// Replacing the native window theme detaches the appearance overrides,
+// even if the replacement has the same native colors.
 func AdoptAppearance[V AppearanceSource](app V) *ui.Memo[*Tokens] {
 	c := ui.Current()
 	memo := appearanceMemo(c, app, nil)
-	AdoptTokens(memo)
+	adoptTokens(memo, false)
 	return memo
 }
 
@@ -265,7 +281,13 @@ func AdoptAppearance[V AppearanceSource](app V) *ui.Memo[*Tokens] {
 // owner disposes. Passing a nil (or typed-nil) reader clears the root adoption,
 // restores the window's native theme to system-appearance following, and
 // releases the window registry entry when no scoped subtrees remain.
+// Replacing the native palette with an equal copy preserves this reader's
+// semantic colors.
 func AdoptTokens(tokens ui.Reader[*Tokens]) {
+	adoptTokens(tokens, true)
+}
+
+func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 	c := ui.Current()
 	norm := normalizeTokensReader(tokens)
 	if norm == nil {
@@ -309,12 +331,13 @@ func AdoptTokens(tokens ui.Reader[*Tokens]) {
 	sc.rootGen++
 	gen := sc.rootGen
 	sc.root = norm
+	sc.matchPalette = matchPalette
 	sc.rootNative = rootNative
 	scopesMu.Unlock()
 
 	c.SetTheme(rootNative)
 
-	ui.Watch(func() *ui.Theme {
+	ui.Watch(func() *Tokens {
 		scopesMu.Lock()
 		active := sc.rootGen == gen
 		scopesMu.Unlock()
@@ -325,17 +348,21 @@ func AdoptTokens(tokens ui.Reader[*Tokens]) {
 		// and (2) a successor AdoptTokens calling c.SetTheme wakes this watch
 		// once to unlink the superseded source immediately.
 		_ = c.Theme()
-		return nativeOf(norm.Get())
-	}, func(next, _ *ui.Theme) {
-		if next == nil {
+		return norm.Get()
+	}, func(tokens, _ *Tokens) {
+		if tokens == nil {
 			return
 		}
+		next := nativeOf(tokens)
+		current := c.Theme()
 		scopesMu.Lock()
 		if sc.rootGen != gen {
 			scopesMu.Unlock()
 			return
 		}
-		if sc.rootNative != nil && *sc.rootNative == *next {
+		// An equal native palette can still be an external replacement.
+		// The next token publication must restore the window binding.
+		if sc.rootNative != nil && *sc.rootNative == *next && current == sc.rootNative {
 			scopesMu.Unlock()
 			return
 		}
@@ -380,7 +407,7 @@ func WithTokens(tokens ui.Reader[*Tokens], build func()) ui.Element {
 		return el
 	}
 	c := ui.Current()
-	if enclosing := enclosingRegisteredReader(c); enclosing != nil && sameReader(norm, enclosing) {
+	if enclosing, mounted := enclosingRegisteredReader(c); enclosing != nil && sameReader(norm, enclosing, mounted) {
 		el := ui.Column()
 		if build != nil {
 			el.Children(build)
@@ -454,26 +481,39 @@ func WithOptions(opts ui.Reader[AppearanceOptions], build func()) ui.Element {
 	return WithTokens(memo, build)
 }
 
-func enclosingRegisteredReader(c *ui.Context) ui.Reader[*Tokens] {
-	sc := lookupScope(c)
-	if sc == nil {
-		return nil
-	}
-	mounted := ui.Untrack(func() *ui.Theme { return c.Theme() })
-	scopesMu.Lock()
-	var scoped ui.Reader[*Tokens]
-	if mounted != nil && sc.byNative != nil {
-		scoped = sc.byNative[mounted]
-	}
+// A native theme different from the last adoption can be a window
+// replacement or a raw Themed subtree. Read the root's theme in its own
+// construction context to distinguish the two even before the first paint.
+// Return the mounted theme with a root reader so identity checks use
+// the same sample. Without a reader, only raw scoped themes are pinned.
+// No children are added during this read.
+func enclosingRegisteredReader(c *ui.Context) (ui.Reader[*Tokens], *ui.Theme) {
+	mounted := ui.Untrack(c.Theme)
 	var root ui.Reader[*Tokens]
-	if sc.root != nil && (mounted == nil || mounted == sc.rootNative) {
-		root = &sc.rootReader
+	if sc := lookupScope(c); sc != nil {
+		scopesMu.Lock()
+		scoped := sc.byNative[mounted]
+		if sc.root != nil {
+			root = &sc.rootReader
+		}
+		isRoot := mounted == sc.rootNative
+		scopesMu.Unlock()
+		if scoped != nil {
+			return scoped, nil
+		}
+		if root != nil && isRoot {
+			return root, mounted
+		}
 	}
-	scopesMu.Unlock()
-	if scoped != nil {
-		return scoped
+	var window *ui.Theme
+	c.Root().Children(func() { window = ui.Untrack(c.Theme) })
+	if mounted != window {
+		return nil, mounted
 	}
-	return root
+	if root != nil {
+		return root, mounted
+	}
+	return nil, nil
 }
 
 // TokensOf returns the reactive *Tokens reader for the current mount scope.
@@ -492,56 +532,17 @@ func enclosingRegisteredReader(c *ui.Context) ui.Reader[*Tokens] {
 // while still reacting to window accessibility preference changes.
 func TokensOf() ui.Reader[*Tokens] {
 	c := ui.Current()
-	mounted := ui.Untrack(func() *ui.Theme { return c.Theme() })
-	if sc := lookupScope(c); sc != nil {
-		scopesMu.Lock()
-		var scoped ui.Reader[*Tokens]
-		if mounted != nil && sc.byNative != nil {
-			scoped = sc.byNative[mounted]
-		}
-		hasRoot := sc.root != nil
-		rootNative := sc.rootNative
-		rootReader := &sc.rootReader
-		scopesMu.Unlock()
-		if scoped != nil {
-			return scoped
-		}
-		if hasRoot && (mounted == nil || mounted == rootNative) {
-			return rootReader
-		}
-		if hasRoot && mounted != nil {
-			return ui.NewMemo(func() *Tokens {
-				prefs := c.Preferences()
-				return nativeTokensPtr(mounted, prefs.HighContrast, prefs.ReduceTransparency)
-			})
-		}
+	reader, pinned := enclosingRegisteredReader(c)
+	if reader != nil {
+		return reader
 	}
-	// Unadopted window (or raw ui.Themed inside an unadopted window): preserve
-	// the mounted theme across preference-only updates (which may update the
-	// window's system theme while c.parent == 0) so live raw ui.Themed children
-	// and deferred ui.Show children stay aligned, while explicit window-level
-	// c.SetTheme or OS appearance switches still propagate.
-	prevPrefs := ui.Untrack(func() ui.Preferences { return c.Preferences() })
-	prevTheme := mounted
-	pinned := false
 	return ui.NewMemo(func() *Tokens {
-		curTheme := c.Theme()
-		prefs := c.Preferences()
-		if !pinned {
-			if prefs != prevPrefs {
-				// If curTheme (evaluated outside mount where c.parent == 0)
-				// differs from prevTheme during a preference update, prevTheme
-				// came from an enclosing raw ui.Themed override rather than
-				// the window root, so keep it pinned across theme signals.
-				if curTheme != prevTheme {
-					pinned = true
-				}
-			} else if curTheme != prevTheme {
-				prevTheme = curTheme
-			}
+		native := pinned
+		if native == nil {
+			native = c.Theme()
 		}
-		prevPrefs = prefs
-		return nativeTokensPtr(prevTheme, prefs.HighContrast, prefs.ReduceTransparency)
+		prefs := c.Preferences()
+		return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
 	})
 }
 

@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -371,7 +370,6 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 	readText, textDyn, initText := stringSource(text)
 	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := PaceOf(CadenceAmbient)
-	tokens := theme.TokensOf()
 	mountedDir := ui.Untrack(c.Direction)
 
 	readActive := func() bool {
@@ -446,7 +444,7 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 		// horizontal row whose 1x1 child sits at x+0 in LTR and x+1 in RTL,
 		// keeping nested Direction overrides intact across window direction updates.
 		dirRow = ui.Row().Style(
-			s.Position(s.Absolute), s.Top(0), s.Left(0),
+			s.Position(s.Absolute), s.Top(0), s.InsetStart(0),
 			s.Width(2), s.Height(1),
 		).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 		dirRow.Children(func() {
@@ -485,9 +483,16 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 		}
 
 		leaf = ui.Text(text).Style(leafAttrs...)
-		paintutil.RepaintOnWindowState(leaf)
+		timer := paintutil.NewRepaintTimer(leaf)
 
 		leaf.Draw(func(p *ui.Painter, r ui.Rect) {
+			moving := false
+			defer func() {
+				if !moving {
+					timer.Cancel()
+				}
+			}()
+
 			st := snap.Peek()
 			custom := st.active && !st.reduced && st.hasInk
 			disabled := p.Disabled()
@@ -500,6 +505,9 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 				return
 			}
 
+			if !dirRow.Valid() || !dirProbe.Valid() {
+				return
+			}
 			dir := mountedDir
 			if rb, pb := dirRow.LayoutBounds(), dirProbe.LayoutBounds(); rb.W > 0 && pb.W > 0 {
 				if pb.X > rb.X+0.5 {
@@ -571,6 +579,8 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 				return
 			}
 
+			moving = true
+			timer.Request(p, BoundedFrameDelay(pace.Peek().EffectiveFPS(p.Accelerated()), 0))
 			anchor := o.Started
 			if anchor.IsZero() {
 				if !wasOn || started.IsZero() {
@@ -602,10 +612,8 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 			bandEnd := float32(math.Ceil(float64(min(visInkRight+overhang, beamX+spread))))
 			bandStart = max(outerLeft, bandStart)
 			bandEnd = min(outerRight, bandEnd)
-			curPace := pace.Peek()
 			if bandEnd <= bandStart {
 				cache.paint(p, drawX, drawY, base)
-				RequestFrame(p, curPace)
 				return
 			}
 			if bandStart > outerLeft {
@@ -637,7 +645,6 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 					cache.paint(p, drawX, drawY, base)
 				})
 			}
-			RequestFrame(p, curPace)
 		})
 	})
 
@@ -645,7 +652,6 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 		_ = snap.Get()
 		_ = pace.Get()
 		_ = fallbackSig.Get()
-		_ = tokens.Get()
 		_ = c.Theme()
 		_ = c.Direction()
 		leaf.Repaint()

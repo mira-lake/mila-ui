@@ -86,7 +86,7 @@ func paintNativeThemeFocusRing(p *ui.Painter, box ui.Rect, pt *ui.Theme, fallbac
 		}
 	}
 	// Pure-black dark native themes draw crisp on-edge focus borders.
-	if pt.Dark && pt.Resolve(pt.Background) == s.RGB(0, 0, 0) {
+	if theme.TraitsFor(theme.ModeOf(pt), false).StrokeElevation {
 		p.Border(box, ring, width, rad)
 		return
 	}

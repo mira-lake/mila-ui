@@ -23,6 +23,7 @@ type submenuSlotKey struct {
 }
 
 type winTable struct {
+	rowHovers  map[uint64]*rowHover
 	probes     map[uint64]*anchorProbe
 	keyHubs    map[uint64]weak.Pointer[scopeKeyHub]
 	lifecycles map[uint64]*ui.Signal[bool]
@@ -40,7 +41,7 @@ func (t *winTable) sweepKeyHubsLocked() {
 
 func (t *winTable) empty() bool {
 	t.sweepKeyHubsLocked()
-	return len(t.probes) == 0 && len(t.keyHubs) == 0 && len(t.lifecycles) == 0 && len(t.submenus) == 0
+	return len(t.rowHovers) == 0 && len(t.probes) == 0 && len(t.keyHubs) == 0 && len(t.lifecycles) == 0 && len(t.submenus) == 0
 }
 
 type winCleanupKey struct {
@@ -186,6 +187,46 @@ func (h *InputHub) Observe(fn func(ui.InputEvent)) (unregister func()) {
 }
 
 // --- Non-clobbering HoverHub ---
+
+type rowHover struct {
+	hub   *HoverHub
+	users int
+}
+
+// RowHover shares hover between inline controls on the same row. Each
+// control registers its own lifetime so removing or replacing the first
+// control does not disconnect the others. The row retains its OnHover slot.
+func RowHover(row ui.Element) *HoverHub {
+	if !row.Valid() {
+		return NewHoverHub()
+	}
+	c, id := ui.Current(), row.ID()
+	wp := weak.Make(c)
+	winMu.Lock()
+	tbl := getOrCreateWinTableLocked(c, wp)
+	if tbl.rowHovers == nil {
+		tbl.rowHovers = make(map[uint64]*rowHover)
+	}
+	h := tbl.rowHovers[id]
+	if h == nil {
+		h = &rowHover{hub: NewHoverHub()}
+		tbl.rowHovers[id] = h
+	}
+	h.users++
+	winMu.Unlock()
+	ui.OnCleanup(func() {
+		var stop runtime.Cleanup
+		winMu.Lock()
+		h.users--
+		if h.users == 0 {
+			delete(tbl.rowHovers, id)
+			stop = pruneWinTableLocked(wp, tbl)
+		}
+		winMu.Unlock()
+		stop.Stop()
+	})
+	return h.hub
+}
 
 type hoverObserverEntry struct {
 	active bool
@@ -630,6 +671,9 @@ func ensureAnchorProbe(c *ui.Context, anchor ui.Element) *anchorProbe {
 			_ = recover()
 		}()
 		anchor.Children(func() {
+			// Keep the paint probe out of deep hit testing so nested controls
+			// still observe releases and context clicks. A hit predicate also
+			// avoids refreshing the anchor's tooltip while it is mounting.
 			el := ui.Box().
 				Style(
 					s.Position(s.Absolute),
@@ -637,8 +681,7 @@ func ensureAnchorProbe(c *ui.Context, anchor ui.Element) *anchorProbe {
 					s.MinWidth(1),
 					s.MinHeight(1),
 				).
-				PassThrough(true).
-				IgnoreInput(true).
+				HitTest(func(float32, float32, ui.Rect) bool { return false }).
 				AccessHidden(true).
 				DimDisabled(false)
 			box = &probeBox{el: el}

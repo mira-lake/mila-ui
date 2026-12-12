@@ -60,14 +60,13 @@ func CosineAtPhase(phase float64) float32 {
 	return float32((1 - math.Cos(phase*2*math.Pi)) / 2)
 }
 
-// InsideStrokeStyle returns an inset box-shadow attribute drawing a stroke
-// strictly inside an element's border box without altering layout geometry.
-// Non-positive widths or zero-alpha colors return an empty attribute.
+// InsideStrokeStyle converts a measured inset stroke to a style attribute.
+// Invalid measurements leave the element's appearance unchanged.
 func InsideStrokeStyle(width float32, color s.Color) s.Attr {
-	if width <= 0 || color.A == 0 {
+	if !(width > 0 && width <= math.MaxFloat32) {
 		return s.Attr{}
 	}
-	return s.Shadow(s.BoxShadow{Spread: width, Color: color, Inset: true})
+	return theme.InsideStrokeStyle(width, color)
 }
 
 // InsideStroke paints a rounded stroke strictly inside e's bounds by insetting
@@ -130,4 +129,25 @@ func finite64(v float64) bool {
 // so linear and radial gradient endpoints do not interpolate through black.
 func TransparentOf(color s.Color) s.Color {
 	return theme.WithAlpha8(color, 0)
+}
+
+// Bind observes the inputs of one or more paint layers. Read the returned
+// value in Draw or DrawOver without subscribing there. The initial paint
+// already covers the first value. A change repaints only live targets.
+func Bind[T comparable](compute func() T, targets ...ui.Element) func() T {
+	var current T
+	ready := false
+	ui.Watch(compute, func(next, _ T) {
+		current = next
+		if !ready {
+			ready = true
+			return
+		}
+		for _, target := range targets {
+			if target.Valid() {
+				target.Repaint()
+			}
+		}
+	})
+	return func() T { return current }
 }

@@ -25,9 +25,7 @@ func channels(c s.Color) designcore.RGBA {
 }
 
 func nativeColor(c designcore.RGBA) s.Color {
-	out := s.RGB(c.R, c.G, c.B)
-	out.A = c.A
-	return out
+	return SRGBA8(c.R, c.G, c.B, c.A)
 }
 
 var nativeFitter = designcore.Fitter[s.Color]{

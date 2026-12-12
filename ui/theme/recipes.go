@@ -255,14 +255,23 @@ func (tok Tokens) ControlStyle() s.Attr {
 // so translucent Light/Dark overlays enable backdrop blur while PanelSolid,
 // OLED Pure Black, and ReduceTransparency render solid backgrounds cleanly.
 func (tok Tokens) FloatingStyle() s.Attr {
+	return tok.floatingStyle(tok.Radius.Panel)
+}
+
+// FloatingCardStyle uses the compact card corners for a floating menu.
+func (tok Tokens) FloatingCardStyle() s.Attr {
+	return tok.floatingStyle(tok.Radius.Card)
+}
+
+func (tok Tokens) floatingStyle(radius float32) s.Attr {
 	if tok.appearanceTraits().StrokeElevation {
-		return tok.OLEDFrameStyle(tok.Radius.Panel, OLEDFrameRest)
+		return tok.OLEDFrameStyle(radius, OLEDFrameRest)
 	}
 	return s.Of(
 		s.Background(tok.Surface.Overlay),
 		s.BorderWidth(BorderWidthBase),
 		s.BorderColor(tok.Border.Floating),
-		s.Radius(tok.Radius.Panel),
+		s.Radius(radius),
 		tok.FloatingElevationStyle(),
 	)
 }
@@ -586,4 +595,20 @@ func (tok Tokens) DisabledStyle() s.Attr {
 		s.TextColor(tok.Disabled.Text),
 		s.Radius(tok.Radius.Control),
 	)
+}
+
+// InsideStrokeStyle returns an inset box-shadow attribute drawing a stroke
+// strictly inside an element's border box without altering layout geometry.
+// Non-positive widths or zero-alpha colors return an empty attribute.
+func InsideStrokeStyle(width float32, color s.Color) s.Attr {
+	if width <= 0 || color.A == 0 {
+		return s.Attr{}
+	}
+	return s.Shadow(s.BoxShadow{Spread: width, Color: color, Inset: true})
+}
+
+// MutedDiffColor dims both the ink and backing of an inactive change
+// while retaining the source color's relative opacity.
+func MutedDiffColor(color s.Color) s.Color {
+	return color.Alpha(.55)
 }

@@ -20,14 +20,6 @@ func shimmerScheduled(h *testkit.Harness) bool {
 	return h.FrameRequested() || h.Timers() > 0
 }
 
-// drainShimmerPacer advances past any single leftover pacer timer (<= 40ms)
-// from an earlier active frame so idle assertions observe steady-state rest.
-func drainShimmerPacer(h *testkit.Harness) {
-	if h.Timers() > 0 {
-		h.Advance(40 * time.Millisecond)
-	}
-}
-
 func TestTextShimmerRestsWithoutVisibleText(t *testing.T) {
 	label := ui.NewSignal("Ready")
 	h := testkit.New(t, func() {
@@ -37,7 +29,9 @@ func TestTextShimmerRestsWithoutVisibleText(t *testing.T) {
 	for _, txt := range []string{"", " \t\n\u00a0\u3000", "\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u200b \u200d"} {
 		label.Set(txt)
 		h.Frame()
-		drainShimmerPacer(h)
+		if shimmerScheduled(h) {
+			t.Fatalf("%q still scheduled at rest", txt)
+		}
 		before := h.Stats().Painted
 		h.Advance(time.Second)
 		if got := h.Stats().Painted - before; got != 0 || shimmerScheduled(h) {
@@ -109,6 +103,7 @@ func TestTextShimmerAnimatesPaintOnlyAcrossModesAndCJK(t *testing.T) {
 				h.AssertBudget("shimmer-paint-only", testkit.Budget{
 					Made:     testkit.Zero,
 					Measured: testkit.Zero,
+					Arranged: testkit.Zero,
 				}, func() {
 					for step := 1; step <= 4; step++ {
 						h.Advance(220 * time.Millisecond)
@@ -160,7 +155,6 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 		// Mid-flight instance ReduceMotion stops immediately.
 		optReduce.Set(true)
 		h.Frame()
-		drainShimmerPacer(h)
 		if shimmerScheduled(h) {
 			t.Fatal("instance ReduceMotion did not stop TextShimmer")
 		}
@@ -173,7 +167,6 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 		// System ReduceMotion stops immediately.
 		h.SetReduceMotion(true)
 		h.Frame()
-		drainShimmerPacer(h)
 		if shimmerScheduled(h) {
 			t.Fatal("system ReduceMotion did not stop TextShimmer")
 		}
@@ -209,8 +202,6 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 
 		// Window hidden stops ticks.
 		h.SetWindowHidden(true)
-		h.Frame()
-		drainShimmerPacer(h)
 		if shimmerScheduled(h) {
 			t.Fatal("hidden window kept TextShimmer ticking")
 		}
@@ -222,8 +213,6 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 
 		// Window inactive stops ticks.
 		h.SetWindowActive(false)
-		h.Frame()
-		drainShimmerPacer(h)
 		if shimmerScheduled(h) {
 			t.Fatal("inactive window kept TextShimmer ticking")
 		}
@@ -236,7 +225,6 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 		// Hidden(true) route stops ticks.
 		routeHidden.Set(true)
 		h.Frame()
-		drainShimmerPacer(h)
 		if shimmerScheduled(h) {
 			t.Fatal("Hidden(true) route kept TextShimmer ticking")
 		}
@@ -249,6 +237,9 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 		// Scrolling offscreen stops ticks.
 		sc.ScrollTo(0, 260)
 		h.Frame()
+		if shimmerScheduled(h) {
+			t.Fatal("offscreen shimmer did not stop immediately")
+		}
 		h.Advance(200 * time.Millisecond)
 		if shimmerScheduled(h) {
 			t.Fatal("offscreen clipped TextShimmer kept scheduling frames")
@@ -262,7 +253,6 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 		// Late parent Disabled after Children settles cleanly.
 		lateDisabled.Set(true)
 		h.Frame()
-		drainShimmerPacer(h)
 		if shimmerScheduled(h) {
 			t.Fatal("late parent Disabled did not stop TextShimmer")
 		}
@@ -299,6 +289,9 @@ func TestTextShimmerExitingTextRemainsVisibleInInactiveWindow(t *testing.T) {
 	h.Frame()
 	shown.Set(false)
 	h.Frame()
+	if h.Timers() != 0 {
+		t.Fatalf("exit restarted %d shimmer timers", h.Timers())
+	}
 	if bytes.Equal(empty, h.Image().Pix) {
 		t.Fatal("expected visible text during the exit")
 	}
@@ -402,7 +395,6 @@ func TestTextShimmerSingleLineTruncationNewlineAndReduceMotionParity(t *testing.
 				reduced.Set(false)
 				boxW.Set(240)
 				h.Frame()
-				drainShimmerPacer(h)
 				if shimmerScheduled(h) {
 					t.Fatal("equal colors scheduled a shimmer frame")
 				}
@@ -561,6 +553,7 @@ func TestTextShimmerExactWidthCacheAndTransformedLoop(t *testing.T) {
 		h.AssertBudget("transformed-shimmer-paint-only", testkit.Budget{
 			Made:     testkit.Zero,
 			Measured: testkit.Zero,
+			Arranged: testkit.Zero,
 		}, func() {
 			for range 8 {
 				h.Advance(150 * time.Millisecond)
@@ -664,6 +657,7 @@ func TestTextShimmerClampsHugeSpreadAndBoundsSoftwareStrips(t *testing.T) {
 	h.AssertBudget("wide-software-shimmer-paint-only", testkit.Budget{
 		Made:     testkit.Zero,
 		Measured: testkit.Zero,
+		Arranged: testkit.Zero,
 	}, func() {
 		for range 4 {
 			h.Advance(200 * time.Millisecond)
@@ -827,4 +821,39 @@ func TestTextShimmerNestedOppositeDirectionsAndThemedSubtree(t *testing.T) {
 			t.Fatalf("light Themed subtree kept bright dark-theme ink (min luma=%d, want dark text)", lightMin)
 		}
 	})
+}
+
+func TestTextShimmerPauseAndUnmount(t *testing.T) {
+	mounted := ui.NewSignal(true)
+	active := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			motion.TextShimmer("Working", motion.TextShimmerOptions{ActiveFunc: active.Get})
+		})
+	}, testkit.WithSize(152, 44))
+	for _, enabled := range []*ui.Signal[bool]{active, mounted} {
+		if got, ok := h.NextTimer(); !ok || got != time.Second/30 || h.Timers() != 1 {
+			t.Fatalf("ambient timer: count=%d delay=%v", h.Timers(), got)
+		}
+		start := bytes.Clone(h.Image().Pix)
+		h.Advance(500 * time.Millisecond)
+		if bytes.Equal(start, h.Image().Pix) || h.Timers() != 1 {
+			t.Fatal("expected a moving highlight")
+		}
+		enabled.Set(false)
+		h.Frame()
+		if shimmerScheduled(h) {
+			t.Fatalf("stopped shimmer left work: timers=%d requested=%t", h.Timers(), h.FrameRequested())
+		}
+		before := h.Stats().Painted
+		h.Advance(time.Second)
+		if h.Stats().Painted != before || shimmerScheduled(h) {
+			t.Fatal("stopped shimmer woke up")
+		}
+		enabled.Set(true)
+		h.Frame()
+		if !shimmerScheduled(h) {
+			t.Fatal("shimmer did not resume")
+		}
+	}
 }

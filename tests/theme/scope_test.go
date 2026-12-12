@@ -505,3 +505,148 @@ func TestNilAndTypedNilReadersAlignNativeAndSemantic(t *testing.T) {
 	h.Frame()
 	checkModes("back to nil", theme.AppearanceLight, theme.AppearanceLight)
 }
+
+func TestEquivalentWindowThemeKeepsAdoptedSemanticColors(t *testing.T) {
+	custom := *theme.Resolve(theme.AppearanceLight, false)
+	custom.Surface.Canvas = custom.Action.Primary
+	source := ui.NewSignal(&custom)
+	var c *ui.Context
+	var reader ui.Reader[*theme.Tokens]
+	var observed s.Color
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		theme.AdoptTokens(source)
+		reader = theme.TokensOf()
+		ui.Watch(func() s.Color { return reader.Get().Surface.Canvas }, func(next, _ s.Color) { observed = next })
+		ui.Box()
+	}, testkit.WithoutTheme())
+	check := func(want s.Color) {
+		t.Helper()
+		h.Frame()
+		if got := reader.Peek().Surface.Canvas; got != want || observed != want {
+			t.Fatalf("canvas peek=%v binding=%v, want %v", got, observed, want)
+		}
+	}
+	check(custom.Surface.Canvas)
+	clone := *c.Theme()
+	c.SetTheme(&clone)
+	check(custom.Surface.Canvas)
+	c.SetTheme(theme.Theme(true))
+	check(theme.Resolve(theme.AppearanceDark, false).Surface.Canvas)
+	source.Set(theme.Resolve(theme.AppearanceBlack, false))
+	check(theme.Resolve(theme.AppearanceBlack, false).Surface.Canvas)
+}
+
+func TestAppearanceOverridesAcrossEquivalentReplacement(t *testing.T) {
+	base := theme.Theme(false)
+	first := s.RGBA(41, 72, 89, 220)
+	next := s.RGBA(35, 68, 151, 225)
+	fallback := theme.TokensFor(base).Surface.Overlay
+	source := ui.NewSignal(&theme.Appearance{Theme: base, Overlay: first})
+	child := ui.NewSignal(false)
+	var c *ui.Context
+	var root, local ui.Reader[*theme.Tokens]
+	var rootColor, localColor s.Color
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		adopted := theme.AdoptAppearance(source)
+		root = theme.TokensOf()
+		ui.Watch(func() s.Color { return root.Get().Surface.Overlay }, func(v, _ s.Color) { rootColor = v })
+		ui.Show(child.Get, func() {
+			theme.WithTokens(adopted, func() {
+				local = theme.TokensOf()
+				ui.Watch(func() s.Color { return local.Get().Surface.Overlay }, func(v, _ s.Color) { localColor = v })
+				ui.Box()
+			})
+		})
+	}, testkit.WithoutTheme())
+	check := func(label string, r ui.Reader[*theme.Tokens], observed, want s.Color) {
+		t.Helper()
+		if r == nil {
+			t.Fatal(label, "missing token reader")
+		}
+		if got := r.Peek().Surface.Overlay; got != want || observed != want {
+			t.Errorf("%s: peek=%v binding=%v want=%v", label, got, observed, want)
+		}
+	}
+	check("adopted", root, rootColor, first)
+	clone := *c.Theme()
+	c.SetTheme(&clone)
+	h.Frame()
+	check("detached", root, rootColor, fallback)
+	child.Set(true)
+	h.Frame()
+	check("explicit child", local, localColor, first)
+	check("window after child mount", root, rootColor, fallback)
+	source.Set(&theme.Appearance{Theme: base, Overlay: next})
+	h.Frame()
+	check("republished window", root, rootColor, next)
+	check("republished child", local, localColor, next)
+}
+
+func TestNativeReplacementAndReadoptionReachMountedReaders(t *testing.T) {
+	mode := ui.NewSignal(theme.AppearanceLight)
+	var c *ui.Context
+	var tokens ui.Reader[*theme.Tokens]
+	var observed theme.AppearanceMode
+	h := testkit.New(t, func() {
+		c = ui.Current()
+		theme.Adopt(mode)
+		tokens = theme.TokensOf()
+		ui.Watch(func() theme.AppearanceMode { return tokens.Get().Mode }, func(next, _ theme.AppearanceMode) { observed = next })
+		ui.Box()
+	}, testkit.WithoutTheme())
+	check := func(want theme.AppearanceMode) {
+		t.Helper()
+		if got := tokens.Peek().Mode; got != want || observed != want {
+			t.Fatalf("peek %q and binding %q, want %q", got, observed, want)
+		}
+	}
+	check(theme.AppearanceLight)
+	c.SetTheme(theme.Theme(true))
+	h.Frame()
+	check(theme.AppearanceDark)
+	mode.Set(theme.AppearanceBlack)
+	h.Frame()
+	check(theme.AppearanceBlack)
+}
+
+func TestReplacementBeforeMountKeepsWindowAndRawScopesSeparate(t *testing.T) {
+	for _, adopted := range []bool{true, false} {
+		var c *ui.Context
+		var window, local ui.Reader[*theme.Tokens]
+		h := testkit.New(t, func() {
+			c = ui.Current()
+			if adopted {
+				theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+			}
+			c.SetTheme(theme.Theme(false))
+			window = theme.TokensOf()
+			ui.Themed(theme.Theme(true)).Children(func() {
+				local = theme.TokensOf()
+				ui.Box()
+			})
+		}, testkit.WithoutTheme())
+		check := func(want theme.AppearanceMode) {
+			t.Helper()
+			if window.Peek().Mode != want || local.Peek().Mode != theme.AppearanceDark {
+				t.Fatalf("adopted %v, window %v, local %v, want %v and dark", adopted, window.Peek().Mode, local.Peek().Mode, want)
+			}
+		}
+		check(theme.AppearanceLight)
+		c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme)
+		h.Frame()
+		check(theme.AppearanceBlack)
+		h.SetPreferences(ui.Preferences{HighContrast: true})
+		h.Frame()
+		if adopted {
+			// Adopt republishes the configured mode with the new preference.
+			check(theme.AppearanceLight)
+		} else {
+			check(theme.AppearanceBlack)
+		}
+		if !local.Peek().HighContrast {
+			t.Fatal("native subtree lost the window contrast preference")
+		}
+	}
+}

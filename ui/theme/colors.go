@@ -22,6 +22,7 @@ var (
 	rgb17192E = s.Hex("#17192e")
 	rgb174678 = s.Hex("#174678")
 	rgb176B66 = s.Hex("#176b66")
+	rgb18181B = s.Hex("#18181b")
 	rgb191918 = s.Hex("#191918")
 	rgb194B7B = s.Hex("#194b7b")
 	rgb196B38 = s.Hex("#196b38")
@@ -281,4 +282,15 @@ func WithAlpha8(c s.Color, alpha uint8) s.Color {
 	}
 	c.A = alpha
 	return c
+}
+
+// SymbolContrastInks returns neutral light and dark inks for a symbol
+// whose native surface and text roles are unavailable.
+func SymbolContrastInks() [2]s.Color {
+	return [2]s.Color{rgbFFFFFF, rgb18181B}
+}
+
+// SRGBA8 builds an sRGB color from unpremultiplied byte channels.
+func SRGBA8(r, g, b, a uint8) s.Color {
+	return WithAlpha8(s.RGB(r, g, b), a)
 }
