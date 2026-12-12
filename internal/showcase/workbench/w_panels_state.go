@@ -1,0 +1,137 @@
+package workbench
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
+)
+
+const wbWorkspaceRootPath = "/workspace/atlas"
+
+type c1Panel uint8
+
+const (
+	c1PanelThreadInfo c1Panel = iota
+	c1PanelFiles
+	c1PanelCollaboration
+	c1PanelChanges
+	c1PanelGit
+)
+
+func defaultC1PanelOrder() []c1Panel {
+	return []c1Panel{
+		c1PanelThreadInfo,
+		c1PanelFiles,
+		c1PanelCollaboration,
+		c1PanelChanges,
+		c1PanelGit,
+	}
+}
+
+func c1PanelMeta(panel c1Panel, locale string) (key, label string, icon *ui.SVG) {
+	switch panel {
+	case c1PanelFiles:
+		return "wb-c1-files", wbText(locale, "文件", "Files"), icons.FolderOpen()
+	case c1PanelCollaboration:
+		return "wb-c1-collab", wbText(locale, "协作", "Collaboration"), icons.Users()
+	case c1PanelChanges:
+		return "wb-c1-changes", wbText(locale, "变更", "Changes"), icons.FileDiff()
+	case c1PanelGit:
+		return "wb-c1-git", "Git", icons.GitBranch()
+	default:
+		return "wb-c1-thread", wbText(locale, "会话信息", "Overview"), icons.Info()
+	}
+}
+
+type c1PanelsState struct {
+	initialized       bool
+	panelOrder        []c1Panel
+	now               time.Time
+	baseBranch        string
+	selectedCommitSHA string
+	gitCommits        []threadpanel.GitCommit
+	gitCommitLocale   string
+	gitCommitSeq      int
+	gitAhead          int
+	gitBehind         int
+	gitSyncNote       string
+	changesScope      threadpanel.ChangeScope
+	changeFiles       []threadpanel.ChangeFile
+	changeNotes       []threadpanel.ChangeReviewNote
+	changeNoteSeq     int
+	changesFeedback   *ui.Signal[string]
+	files             map[string]*wbFileRecord
+	sortedFilePaths   []string
+	openFiles         []string
+	activeFilePath    string
+	filesRevealSeq    uint64
+	filesTree         []*filetree.FileNode
+	filesFeedback     *ui.Signal[string]
+	collabStopped     map[string]bool
+	collabSubs        map[string]threadpanel.CollabSubscription
+	overview          threadpanel.OverviewState
+	collab            threadpanel.CollaborationState
+	collabPrefs       threadpanel.CollaborationPrefs
+	git               threadpanel.GitState
+	changes           threadpanel.ChangesState
+	changesPrefs      threadpanel.ChangesPrefs
+	artifacts         threadpanel.ArtifactsState
+	filesPanel        threadpanel.FilesState
+	filesPrefs        threadpanel.FilesPrefs
+}
+
+func (p *c1PanelsState) close() {
+	if p == nil {
+		return
+	}
+	p.collab.Close()
+	p.filesPanel.Close()
+}
+
+func (p *c1PanelsState) init() {
+	if p.initialized {
+		return
+	}
+	p.initialized = true
+	p.panelOrder = defaultC1PanelOrder()
+	p.now = time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
+	p.baseBranch = "main"
+	p.overview.Base = p.baseBranch
+	p.filesFeedback = ui.NewSignal("")
+	p.changesFeedback = ui.NewSignal("")
+	p.gitAhead = 7
+	p.gitBehind = 2
+	p.changesScope = threadpanel.ChangeScopeUncommitted
+	p.changeFiles = []threadpanel.ChangeFile{
+		{
+			Path: "internal/review/view.go", Revision: "rev-1", Staged: true, Added: 14, Deleted: 4, Language: "go",
+			OldText: "package review\n\nfunc MarkViewed(path string) bool {\n\tif path == \"\" {\n\t\treturn false\n\t}\n\treturn store.Set(path, true)\n}\n",
+			NewText: "package review\n\n// MarkViewed binds viewed status to the file's content revision.\nfunc MarkViewed(path, rev string) bool {\n\tif path == \"\" || rev == \"\" {\n\t\treturn false\n\t}\n\treturn store.SetRevision(path, rev)\n}\n",
+		},
+		{
+			Path: "internal/review/state/store.go", Revision: "rev-1", Staged: false, Added: 9, Deleted: 2, Language: "go",
+			OldText: "package state\n\ntype Store struct {\n\tviewed map[string]bool\n}\n\nfunc (s *Store) IsViewed(path string) bool {\n\treturn s.viewed[path]\n}\n",
+			NewText: "package state\n\ntype Store struct {\n\tviewed map[string]string\n}\n\n// IsViewed returns true only while the recorded revision still matches.\nfunc (s *Store) IsViewed(path, rev string) bool {\n\tif rev == \"\" {\n\t\treturn false\n\t}\n\treturn s.viewed[path] == rev\n}\n",
+		},
+		{
+			Path: "internal/review/tests/keyboard_test.go", Revision: "rev-1", Staged: false, IsTest: true, Added: 16, Deleted: 0, Language: "go",
+			OldText: "package review_test\n\nimport \"testing\"\n\nfunc TestFocusOrder(t *testing.T) {}\n",
+			NewText: "package review_test\n\nimport \"testing\"\n\nfunc TestFocusOrder(t *testing.T) {\n\tstate := newFixture()\n\tstate.ToggleViewed(\"internal/review/view.go\", \"rev-1\")\n\tif !state.TreeFocused() {\n\t\tt.Fatal(\"tree lost focus after toggle\")\n\t}\n}\n",
+		},
+		{
+			Path: "docs/review.md", Revision: "rev-1", Staged: false, Added: 6, Deleted: 3, Language: "markdown",
+			OldText: "# Review Workflow\n\nViewed markers stay checked across edits.\n",
+			NewText: "# Review Workflow\n\nViewed markers bind to each file's revision token.\nWhen the working tree updates a file, its marker resets automatically.\n",
+		},
+	}
+	p.changes.SelectedPath = p.changeFiles[0].Path
+	p.git.SelectedSHA = "b74e91a463197e9cc8f422b32ac083beb62cc841"
+	p.selectedCommitSHA = p.git.SelectedSHA
+	p.artifacts.SelectedID = "specification"
+	p.collabStopped = make(map[string]bool)
+	p.collabSubs = make(map[string]threadpanel.CollabSubscription)
+	p.initFiles()
+}

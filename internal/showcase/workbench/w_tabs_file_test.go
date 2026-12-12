@@ -1,0 +1,147 @@
+package workbench
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/tabs"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
+)
+
+func TestWorkspaceFileSaveAndReplacement(t *testing.T) {
+	var tab workspaceFile
+	t.Cleanup(tab.close)
+	first := &wbFileRecord{path: "one/file.go", revision: 1, content: "package first\n"}
+	second := &wbFileRecord{path: first.path, revision: 1, content: "package second\n"}
+	source := ui.NewSignal(first)
+	prefs := threadpanel.FilesPrefs{}
+	var saves int
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		tab.view(source.Get, threadpanel.FileViewOptions{
+			Prefs: &prefs,
+			OnSave: func(path, text string) {
+				rec := source.Peek()
+				if rec.path != path {
+					t.Fatalf("save path %q, expected %q", path, rec.path)
+				}
+				rec.content = text
+				rec.revision++
+				saves++
+				source.Notify()
+			},
+		})
+	}, 820, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	tt.ClickAt(ui.Point{X: 185, Y: 50})
+	tt.Type("draft")
+	buf := tab.fileView.Code.Buffer
+	if buf == nil || !strings.Contains(buf.String(), "draft") {
+		t.Fatal("typing did not reach the editor")
+	}
+	source.Notify()
+	tt.Frame()
+	tt.Type("more")
+	if tab.fileView.Code.Buffer != buf || !strings.Contains(buf.String(), "more") {
+		t.Fatal("unchanged snapshot interrupted editing")
+	}
+	tt.Key(ui.Ctrl, ui.KeyS)
+	if saves != 1 || first.content != buf.String() || tab.fileView.Code.Buffer != buf || buf.Modified() {
+		t.Fatalf("save replaced the buffer or failed to acknowledge it, saves=%d", saves)
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if !buf.Modified() {
+		t.Fatal("save reset undo or lost focus")
+	}
+	prefs.AutoSave = true
+	source.Notify()
+	tt.Frame()
+	tt.ClickAt(ui.Point{X: 185, Y: 50})
+	tt.Type("pending")
+	tt.Compose("preedit", 7)
+	tt.Key(ui.Ctrl, ui.KeyS)
+	if saves != 1 {
+		t.Fatal("preedit saved")
+	}
+	tt.Type("committed")
+	source.Set(second)
+	tt.Frame()
+	if next := tab.fileView.Code.Buffer; next == nil || next == buf || next.String() != second.content || next.CanUndo() {
+		t.Fatal("replacement inherited edits from a same-path source")
+	}
+	tt.Advance(time.Second)
+	if saves != 1 || second.content != "package second\n" {
+		t.Fatal("old save reached replacement")
+	}
+	tt.ClickAt(ui.Point{X: 185, Y: 50})
+	tt.Type("accepted")
+	tt.Advance(1200 * time.Millisecond)
+	if saves != 2 || !strings.Contains(second.content, "accepted") {
+		t.Fatalf("new editor did not autosave, saves=%d content=%q", saves, second.content)
+	}
+}
+
+func TestWorkspaceTabsKeepSeparateDrafts(t *testing.T) {
+	for _, path := range []string{"same.go", "same.md"} {
+		t.Run(path, func(t *testing.T) {
+			var first, second workspaceFile
+			t.Cleanup(first.close)
+			t.Cleanup(second.close)
+			source := ui.NewSignal(&wbFileRecord{path: path, revision: 1, content: "original\n"})
+			selected := ui.NewSignal("first")
+			var prefs threadpanel.FilesPrefs
+			tt := newWorkbenchTester(t, func() {
+				theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+				content := func(tab *workspaceFile) func() {
+					return func() {
+						tab.view(source.Get, threadpanel.FileViewOptions{Prefs: &prefs, OnSave: func(string, string) { t.Fatal("unexpected save") }})
+					}
+				}
+				tabs.Tabs(selected, []tabs.Item{
+					{ID: "first", Label: path, Content: content(&first)},
+					{ID: "second", Label: path, Content: content(&second)},
+				}, tabs.Options{FillContent: true, MountActiveOnly: true, Variant: tabs.Deck})
+			}, 820, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+			tt.Frame()
+			text := func(tab *workspaceFile) string {
+				if strings.HasSuffix(path, ".md") {
+					return tab.fileView.Markdown.Markdown()
+				}
+				return tab.fileView.Code.Buffer.String()
+			}
+			tt.ClickAt(ui.Point{X: 180, Y: 135})
+			tt.Type("draft")
+			if !strings.Contains(text(&first), "draft") {
+				t.Fatal("first editor did not receive text")
+			}
+			selected.Set("second")
+			tt.Frame()
+			if text(&second) != source.Peek().content {
+				t.Fatal("draft leaked to second tab")
+			}
+			source.Peek().content = "new baseline\n"
+			source.Peek().revision++
+			source.Notify()
+			tt.Frame()
+			if text(&second) != source.Peek().content {
+				t.Fatal("clean tab missed the newer revision")
+			}
+			selected.Set("first")
+			tt.Frame()
+			if !strings.Contains(text(&first), "draft") {
+				t.Fatalf("lost local changes after switching back: %q", text(&first))
+			}
+			tt.ClickAt(ui.Point{X: 180, Y: 135})
+			tt.Key(ui.Ctrl, ui.KeyZ)
+			if strings.Contains(text(&first), "draft") {
+				t.Fatal("undo history did not survive switching tabs")
+			}
+		})
+	}
+}

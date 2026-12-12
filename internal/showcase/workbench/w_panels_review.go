@@ -1,0 +1,124 @@
+package workbench
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
+)
+
+func (p *c1PanelsState) findChangeFileForScope(locale string, scope threadpanel.ChangeScope, sha, filePath string) (threadpanel.ChangeFile, bool) {
+	if scope == threadpanel.ChangeScopeCommit {
+		for _, f := range p.commitChangeFiles(locale, sha) {
+			if f.Path == filePath {
+				return f, true
+			}
+		}
+		return threadpanel.ChangeFile{}, false
+	}
+	for _, f := range p.changeFiles {
+		if f.Path == filePath {
+			return f, true
+		}
+	}
+	return threadpanel.ChangeFile{}, false
+}
+
+func (p *c1PanelsState) setFileStaged(path string, staged bool) {
+	for i := range p.changeFiles {
+		if p.changeFiles[i].Path == path {
+			p.changeFiles[i].Staged = staged
+		}
+	}
+}
+
+func (p *c1PanelsState) discardFile(path string) {
+	kept := p.changeFiles[:0]
+	for _, f := range p.changeFiles {
+		if f.Path != path {
+			kept = append(kept, f)
+		}
+	}
+	p.changeFiles = kept
+	if p.changes.SelectedPath == path {
+		p.changes.SelectedPath = ""
+	}
+}
+
+func (p *c1PanelsState) commitChangeFiles(locale, sha string) []threadpanel.ChangeFile {
+	commits := p.commits(locale)
+	var target *threadpanel.GitCommit
+	for i := range commits {
+		if commits[i].SHA == sha {
+			target = &commits[i]
+			break
+		}
+	}
+	if target == nil && len(commits) > 0 {
+		target = &commits[0]
+	}
+	if target == nil {
+		return nil
+	}
+	rev := target.SHA
+	if len(rev) > 7 {
+		rev = rev[:7]
+	}
+	out := make([]threadpanel.ChangeFile, 0, len(target.Files))
+	for _, f := range target.Files {
+		oldText, newText := f.OldText, f.NewText
+		if oldText == "" && newText == "" {
+			oldText, newText = commitFilePreviewText(rev, f.Path)
+		}
+		out = append(out, threadpanel.ChangeFile{
+			Path:     f.Path,
+			Revision: "commit-" + rev,
+			Staged:   false,
+			IsTest:   strings.HasSuffix(f.Path, "_test.go"),
+			Added:    f.Added,
+			Deleted:  f.Deleted,
+			OldText:  oldText,
+			NewText:  newText,
+			Language: f.Language,
+		})
+	}
+	return out
+}
+
+func commitFilePreviewText(shortSHA, filePath string) (string, string) {
+	switch filePath {
+	case "internal/review/view.go":
+		return "package review\n\n// Commit " + shortSHA + " baseline\nfunc PreserveLayout(open bool) bool {\n\treturn open\n}\n",
+			"package review\n\n// Commit " + shortSHA + " snapshot (historical commit diff)\nfunc PreserveLayout(open bool, width float32) bool {\n\treturn open && width > 0\n}\n"
+	case "internal/review/legacy.go":
+		return "package review\n\n// Removed in commit " + shortSHA + "\nfunc legacyFlag() bool { return false }\n", ""
+	default:
+		return "// Baseline before commit " + shortSHA + ": " + filePath + "\n",
+			"// Snapshot at commit " + shortSHA + ": " + filePath + "\n"
+	}
+}
+
+func (p *c1PanelsState) changesData(locale string) threadpanel.ChangesData {
+	if p.changesScope == threadpanel.ChangeScopeCommit {
+		sha := p.selectedCommitSHA
+		if sha == "" {
+			sha = p.git.SelectedSHA
+		}
+		return threadpanel.ChangesData{
+			Scope:        threadpanel.ChangeScopeCommit,
+			BaseLabel:    p.baseBranch,
+			RootPath:     wbWorkspaceRootPath,
+			Files:        p.commitChangeFiles(locale, sha),
+			AllowStaging: false,
+		}
+	}
+	return threadpanel.ChangesData{
+		Scope:        p.changesScope,
+		BaseLabel:    p.baseBranch,
+		HeadLabel:    wbText(locale, "Worktree", "worktree"),
+		RootPath:     wbWorkspaceRootPath,
+		Files:        slices.Clone(p.changeFiles),
+		AllowStaging: p.changesScope == threadpanel.ChangeScopeUncommitted,
+		Notes:        slices.Clone(p.changeNotes),
+	}
+}

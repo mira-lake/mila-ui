@@ -1,0 +1,348 @@
+package workbench
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/quotapool"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestNavPaletteKeepsSearchAcrossCatalogChanges(t *testing.T) {
+	var d navState
+	d.init("en")
+	t.Cleanup(d.close)
+	p := commandpalette.NewState()
+	p.Open.Set(true)
+	changed := ui.NewSignal(struct{}{})
+	var post func(func())
+	var choices []string
+	reads := 0
+	tt := newWorkbenchTester(t, func() {
+		post = ui.Current().Post
+		d.renderPalette("en", p, func() {
+			changed.Get()
+			reads++
+		}, func(id string) { choices = append(choices, id) })
+	}, 800, 640)
+	tt.Frame()
+	tab, ok := tt.AccessByRole(ui.RoleTab, "Sessions")
+	if !ok {
+		t.Fatal("missing session scope")
+	}
+	tt.ClickAt(tab.Bounds.Center())
+	tt.Compose("OLED", 4)
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("OLED")
+	tt.Frame()
+	if len(choices) != 0 || p.Query.Peek() != "OLED" || p.Scope.Peek() != wbScopeSessions || !tt.HasText("OLED contrast verification") {
+		t.Fatalf("unexpected candidate commit: choices=%v, query=%q, scope=%q, texts=%v", choices, p.Query.Peek(), p.Scope.Peek(), tt.Texts())
+	}
+	if reads != 1 {
+		t.Fatalf("query and scope rebuilt the catalog %d times", reads)
+	}
+	post(func() {
+		d.archiveSessionByID("en", "wb-sess-contrast")
+		d.findWorktreeByID("wb-wt-ui-scroll").Sessions[0].Title = "OLED preview"
+		changed.Notify()
+	})
+	tt.Frame()
+	if !tt.Focused("Search workspace") || !tt.HasText("OLED preview") || tt.HasText("OLED contrast verification") {
+		t.Fatalf("catalog or focus out of date: %v", tt.Texts())
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if p.Query.Peek() != "" {
+		t.Fatalf("lost search undo history: %q", p.Query.Peek())
+	}
+	tt.Type("OLED")
+	tt.Key(0, ui.KeyEnter)
+	if p.Open.Peek() || len(choices) != 1 || choices[0] != "sess:wb-sess-clip" {
+		t.Fatalf("expected the new match exactly once, got %v", choices)
+	}
+}
+
+func TestNavBotButtonsRespectPointerOwnership(t *testing.T) {
+	var d navState
+	d.init("en")
+	t.Cleanup(d.close)
+	disabled, mounted := ui.NewSignal(false), ui.NewSignal(true)
+	tt := newWorkbenchTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+		ui.Column().Disabled(disabled).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Show(mounted, func() { d.renderSidebarBotSection("en", false) })
+		})
+	}, 320, 320)
+	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
+	from, ok := tt.Find("Bot")
+	if !ok {
+		t.Fatal("missing disclosure")
+	}
+	to, ok := tt.Find("New bot")
+	if !ok {
+		t.Fatal("missing add button")
+	}
+	for _, b := range []int{1, 2} {
+		tt.PressButton(from.Center(), 0, 1)
+		tt.PressButton(to.Center(), b, 1)
+		tt.ReleaseButton(to.Center(), 0)
+		tt.ReleaseButton(to.Center(), b)
+		if d.botsCollapsed || len(d.bots) != 3 {
+			t.Fatalf("button %d stole the press", b)
+		}
+	}
+	tt.ClickAt(from.Center())
+	if !d.botsCollapsed || tt.HasText("Bot 1") {
+		t.Fatal("collapse failed")
+	}
+	tt.Press(to.Center(), 0)
+	disabled.Set(true)
+	tt.Release(to.Center())
+	if len(d.bots) != 3 {
+		t.Fatal("ancestor disabled mid-press")
+	}
+	disabled.Set(false)
+	tt.Frame()
+	tt.ClickAt(to.Center())
+	if d.botsCollapsed || !tt.HasText("Bot 4") {
+		t.Fatal("add failed to expand the list")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(d.bots) != 5 {
+		t.Fatal("keyboard activation missed")
+	}
+	tt.ClickAt(from.Center())
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	mounted.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if workbenchPending(tt) {
+		t.Fatal("motion survived unmount")
+	}
+}
+
+func TestNavQuotaIndependentDeadlines(t *testing.T) {
+	var refresh quotaRefreshState
+	var rail quotapool.RailState
+	pools := []quotapool.Pool{{ID: "first", Label: "First"}, {ID: "second", Label: "Second"}}
+	mounted := ui.NewSignal(true)
+	var read func() []quotapool.Pool
+	tt := newWorkbenchTester(t, func() {
+		ui.Show(mounted, func() {
+			read = refresh.bind("en", pools)
+			quotapool.Rail(&rail, read, quotapool.RailOptions{
+				PoolSize: railQuotaPoolSize, Variant: quotapool.VariantSubmergedLogo, ReduceMotion: true,
+				OnRefresh: func(pool quotapool.Pool) { refresh.start(pool.ID) },
+			})
+		})
+	}, 640, 480)
+	tt.SetLocale("en")
+	tt.Frame()
+	start := func(label string) {
+		t.Helper()
+		item, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok {
+			t.Fatalf("missing button %q", label)
+		}
+		tt.ClickAt(item.Bounds.Center())
+		tt.Frame()
+	}
+	start("First")
+	tt.Advance(200 * time.Millisecond)
+	start("Second")
+	tt.Advance(200 * time.Millisecond)
+	start("First")
+	tt.Advance(480 * time.Millisecond)
+	if got := read(); !got[0].Refreshing || got[1].Refreshing || got[1].Updated != "Updated just now" {
+		t.Fatalf("independent refreshes = %+v", got)
+	}
+	tt.Advance(200 * time.Millisecond)
+	if got := read(); got[0].Updated != "Updated just now" || got[0].Refreshing || pools[0].Updated != "" {
+		t.Fatalf("finished refreshes = %+v", got)
+	}
+	start("Refresh quota")
+	if !read()[0].Refreshing {
+		t.Fatal("manual refresh did not start")
+	}
+	mounted.Set(false)
+	if n := tt.Timers(); n != 0 {
+		t.Fatalf("%d timers after removing quota rail", n)
+	}
+}
+
+func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
+	var d navState
+	d.init("en")
+	t.Cleanup(d.close)
+	changed := ui.NewSignal(struct{}{})
+	var post func(func())
+	tt := newWorkbenchTester(t, func() {
+		post = ui.Current().Post
+		list := ui.NewMemo(func() *navListing {
+			changed.Get()
+			return d.listing()
+		})
+		ui.Column().Style(style.Width(320), style.Height(style.Fill)).Children(func() {
+			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{
+				OnWorktreeRow: func(p sidebar.WorkspaceProject, w sidebar.WorkspaceWorktree, row ui.Element) {
+					d.worktreeRow(row, list, p.ID, w.ID, true, func(action sidebar.WorktreeMenuActionID) {
+						d.handleWorktreeAction(d.locale, p.ID, w.ID, action)
+						changed.Notify()
+					})
+				},
+				OnSessionRow: func(p sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
+					wtID := ""
+					if wt != nil {
+						wtID = wt.ID
+					}
+					d.sessionRow(row, list, p.ID, wtID, sess.ID, true, func(current sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) {
+						d.handleSessionAction(d.locale, p.ID, wtID, current, action)
+						changed.Notify()
+					})
+				},
+			}, changed.Notify)
+		})
+	}, 960, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	const branch = "feat/nav-bar"
+	row, ok := tt.Find(branch)
+	if !ok {
+		t.Fatal("missing worktree")
+	}
+	tt.MoveTo(row.Center())
+	tt.Advance(500 * time.Millisecond)
+	if d.hoverScope.ActiveID() != "wb-wt-ui-nav" || !tt.HasText("4 uncommitted") {
+		t.Fatalf("worktree hover missing, active=%q, texts=%v", d.hoverScope.ActiveID(), tt.Texts())
+	}
+	tt.RightClickAt(row.Center())
+	tt.Advance(200 * time.Millisecond)
+	if d.hoverScope.IsOpen() {
+		t.Errorf("hover survived opening the row menu, active=%q, menu=%v, texts=%v", d.hoverScope.ActiveID(), d.worktreeMenus["wb-wt-ui-nav"].IsContextOpen(), tt.Texts())
+	}
+	if item, ok := tt.AccessByRole(ui.RoleMenuItem, "View changes"); !ok || !item.Disabled {
+		t.Fatalf("unexpected diff action, present=%v disabled=%v", ok, item.Disabled)
+	}
+	post(func() {
+		d.reorderWorktree("wb-proj-ui", "wb-wt-ui-nav", 2)
+		d.worktreeMeta["wb-wt-ui-nav"].path = "updated"
+		changed.Notify()
+	})
+	tt.Frame()
+	item, ok := tt.AccessByRole(ui.RoleMenuItem, "Copy path")
+	if !ok || item.Disabled {
+		t.Fatalf("copy unavailable: %v", tt.Texts())
+	}
+	tt.ClickAt(item.Bounds.Center())
+	tt.Frame()
+	if tt.Clipboard() != "updated" {
+		t.Fatalf("copied %q after reorder", tt.Clipboard())
+	}
+
+	const title = "OLED contrast verification"
+	sess, found := tt.Find(title)
+	if !found {
+		t.Fatal("missing session")
+	}
+	tt.RightClickAt(sess.Center())
+	tt.Advance(200 * time.Millisecond)
+	if err := tt.Click("Hibernate session"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.RightClickAt(sess.Center())
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("Resume session") {
+		t.Fatalf("stale session status: %v", tt.Texts())
+	}
+	post(d.dismissTransient)
+	tt.Frame()
+	if tt.HasText("Resume session") {
+		t.Fatal("session menu still open")
+	}
+	tt.MoveTo(sess.Center())
+	tt.Frame()
+	if err := tt.Click("Archive · " + title); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if d.archives["wb-sess-contrast"].Phase() != button.UndoPending {
+		t.Fatal("context menu intercepted the archive action")
+	}
+	if err := tt.Click("Undo · " + title); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if d.archives["wb-sess-contrast"].Phase() != button.UndoIdle {
+		t.Fatal("archive was not cancelled")
+	}
+}
+
+func TestNavJumpRetainsScrollAndReselects(t *testing.T) {
+	var d navState
+	d.init("en")
+	t.Cleanup(d.close)
+	changed := ui.NewSignal(struct{}{})
+	var post func(func())
+	tt := newWorkbenchTester(t, func() {
+		post = ui.Current().Post
+		list := ui.NewMemo(func() *navListing {
+			changed.Get()
+			return d.listing()
+		})
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, changed.Notify)
+		})
+	}, 320, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+	d.prefs.AttentionOnly = true
+	post(d.notifyPrefsChange)
+	tt.Frame()
+	post(func() { d.jumpToSession("wb-sess-clip"); changed.Notify() })
+	tt.Frame()
+	if d.selectedID != "wb-sess-clip" || d.prefs.AttentionOnly || !d.findWorktreeByID("wb-wt-ui-scroll").Expanded {
+		t.Fatal("session jump did not reveal the folded worktree")
+	}
+	tt.Frame()
+	if d.scroll.Y() <= 0 {
+		t.Fatal("jump did not scroll to the session")
+	}
+	gen, seq := d.selectGen, d.revealSeq
+	d.jumpToSession("wb-sess-clip")
+	if d.selectGen != gen+1 || d.revealSeq != seq+1 {
+		t.Fatal("reselect was ignored")
+	}
+	if !d.jumpToWorktree("wb-wt-code-main") {
+		t.Fatal("missing second project")
+	}
+	post(changed.Notify)
+	tt.Frame()
+	tt.Frame()
+	offset := d.scroll.Y()
+	if d.selectedID != "wb-wt-code-main" || offset <= 0 {
+		t.Fatalf("selected %q at %v", d.selectedID, offset)
+	}
+	tt.Scroll(ui.Point{X: 100, Y: 90}, 0, -240)
+	tt.Frame()
+	if d.scroll.Y() >= offset {
+		t.Fatalf("did not scroll up from %v: %v", offset, d.scroll.Y())
+	}
+	offset = d.scroll.Y()
+	d.prefs.SectionCollapsed = true
+	post(d.notifyPrefsChange)
+	tt.Frame()
+	d.prefs.SectionCollapsed = false
+	post(d.notifyPrefsChange)
+	tt.Frame()
+	tt.Frame()
+	if d.scroll.Y() != offset {
+		t.Fatalf("scroll changed on remount from %v to %v", offset, d.scroll.Y())
+	}
+}

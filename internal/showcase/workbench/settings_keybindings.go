@@ -1,6 +1,9 @@
 package workbench
 
 import (
+	"slices"
+
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/keybindings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -68,51 +71,26 @@ func defaultWorkbenchKeybindings(locale string) []keybindings.Item {
 	}
 }
 
-func (st *wbSettingsState) keybindingRecording() bool {
-	if st.kbState.AddRecorder.Recording() {
-		return true
-	}
-	for _, it := range st.kbItems {
-		if rec := st.kbState.Recorder(it.ID); rec != nil && rec.Recording() {
-			return true
-		}
-	}
-	return false
-}
-
-func (s *State) registerWorkbenchShortcuts(c *ui.Context, locale string, windowW float32) {
+func (s *State) registerWorkbenchShortcuts(locale string, windowW float32) {
 	s.settings.ensureKeybindingsSeeded(locale)
-	inSettings := s.activeRailID == railIDSettings
-	if inSettings && s.settings.activePage == settingsPageKeybindings && s.settings.keybindingRecording() {
-		// Yield window shortcuts while a keybinding recorder is actively capturing keys.
-		return
-	}
-	for _, it := range s.settings.kbItems {
-		if it.Chord.IsZero() {
-			continue
+	size := ui.Current().Size()
+	bindWorkbenchShortcuts(&s.settings.kbState, s.settings.kbItems, func() shortcutScope {
+		s.observeWorkspace()
+		inSettings := s.activeRailID == railIDSettings
+		return shortcutScope{settings: inSettings, editing: inSettings && s.settings.activePage == settingsPageKeybindings}
+	}, func(id string) {
+		if s.closed {
+			return
 		}
-		if !workbenchScopeActive(it.Scope, inSettings) {
-			continue
+		width := size.Peek().Width
+		if width <= 0 {
+			width = windowW
 		}
-		fn := s.workbenchCommandHandler(it.ID, locale, windowW)
-		if fn == nil {
-			continue
+		if run := s.workbenchCommandHandler(id, locale, width); run != nil {
+			run()
+			s.workspaceChanged()
 		}
-		registerShortcutChord(c, it.Chord, fn)
-	}
-}
-
-func workbenchScopeActive(scope string, inSettings bool) bool {
-	switch scope {
-	case "", "global":
-		return true
-	case "workspace":
-		return !inSettings
-	case "settings":
-		return inSettings
-	default:
-		return false
-	}
+	})
 }
 
 func (s *State) workbenchCommandHandler(id, locale string, windowW float32) func() {
@@ -169,45 +147,27 @@ func (s *State) workbenchCommandHandler(id, locale string, windowW float32) func
 	}
 }
 
-func registerShortcutChord(c *ui.Context, chord shortcut.Chord, fn func()) {
-	norm := chord.Normalized()
-	if norm.IsZero() {
-		return
-	}
-	c.OnWindowShortcut(norm.Modifiers, norm.Key, fn)
-	// Preserve Ctrl/Cmd fallback parity for primary-modifier chords.
-	if ui.Ctrl != ui.Cmd {
-		if norm.Modifiers&ui.Cmd != 0 && norm.Modifiers&ui.Ctrl == 0 {
-			c.OnWindowShortcut((norm.Modifiers&^ui.Cmd)|ui.Ctrl, norm.Key, fn)
-		} else if norm.Modifiers&ui.Ctrl != 0 && norm.Modifiers&ui.Cmd == 0 {
-			c.OnWindowShortcut((norm.Modifiers&^ui.Ctrl)|ui.Cmd, norm.Key, fn)
-		}
-	}
-}
-
 func (st *wbSettingsState) ensureKeybindingsSeeded(locale string) {
-	if len(st.kbItems) == 0 {
-		st.kbItems = defaultWorkbenchKeybindings(locale)
-		st.kbLocale = locale
-		return
-	}
-	if st.kbLocale != locale {
-		fresh := defaultWorkbenchKeybindings(locale)
-		byID := make(map[string]string, len(fresh))
-		for _, it := range fresh {
-			byID[it.ID] = it.Title
-		}
-		for i := range st.kbItems {
-			if title, ok := byID[st.kbItems[i].ID]; ok {
-				st.kbItems[i].Title = title
-			}
-		}
-		st.kbLocale = locale
+	if st.kbItems == nil {
+		st.kbItems = ui.NewSignalFunc(defaultWorkbenchKeybindings(locale), nil)
 	}
 }
 
-func (s *State) renderSettingsKeybindingsPage(c *ui.Context, locale string, availW float32, reduced bool) {
+func (s *State) editKeybindings(edit func(*keybindings.Item)) {
+	items := slices.Clone(s.settings.kbItems.Peek())
+	for i := range items {
+		edit(&items[i])
+	}
+	s.settings.kbItems.Set(items)
+	s.workspaceChanged()
+}
+
+func (s *State) renderSettingsKeybindingsPage(locale string, availW float32, reduced bool) {
 	s.settings.ensureKeybindingsSeeded(locale)
+	titles := make(map[string]string)
+	for _, item := range defaultWorkbenchKeybindings(locale) {
+		titles[item.ID] = item.Title
+	}
 	data := keybindings.Data{
 		Groups: []keybindings.Group{
 			{ID: "shell", Title: wbText(locale, "工作台壳层", "Workbench Shell"), SearchTerms: []string{"shell", "panel", "sidebar"}},
@@ -218,44 +178,54 @@ func (s *State) renderSettingsKeybindingsPage(c *ui.Context, locale string, avai
 			{ID: "workspace", Label: wbText(locale, "主工作台", "Workspace"), Description: wbText(locale, "仅在主会话工作台激活时生效", "Active while viewing the workspace")},
 			{ID: "settings", Label: wbText(locale, "设置中心", "Settings"), Description: wbText(locale, "仅在设置中心页面生效", "Active while viewing Settings")},
 		},
-		Items: s.settings.kbItems,
 	}
 
 	// Centered reading table layout inside B; single outer scroll.
-	ui.Scroll(c.Key("settings-page-keybindings")).Fill().MinWidth(0).MinHeight(0).
-		TrackScroll(&s.settings.keybindingsScroll).Children(func() {
-		ui.Column(c.Key("wb-kb-center")).FillWidth().MinWidth(0).AlignItems(ui.Center).
-			Padding(24, 32, 36, 32).Children(func() {
-			ui.Column(c.Key("wb-kb-col")).FillWidth().MaxWidth(920).MinWidth(0).Children(func() {
-				c.Key("wb-keybindings-panel")
-				keybindings.Panel(c, &s.settings.kbState, data, keybindings.Options{
+	ui.ScrollView().Key("settings-page-keybindings").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
+		TrackScroll(s.settings.keybindingsScroll).Children(func() {
+		ui.Column().Key("wb-kb-center").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(24, 32, 36, 32)).Children(func() {
+			col := ui.Column().Key("wb-kb-col").Style(style.Width(style.Fill), style.MaxWidth(920), style.MinWidth(0))
+			size := col.Size()
+			col.Children(func() {
+				keybindings.Panel(&s.settings.kbState, func() keybindings.Data {
+					localized := data
+					localized.Items = slices.Clone(s.settings.kbItems.Get())
+					for i, item := range localized.Items {
+						if title, ok := titles[item.ID]; ok {
+							localized.Items[i].Title = title
+						}
+					}
+					return localized
+				}, keybindings.Options{
 					Heading:       wbText(locale, "快捷键", "Keybindings"),
 					MaxListHeight: -1,
-					NarrowWidth:   max(0, availW-64),
-					ReduceMotion:  reduced,
-					OnChordChange: func(id string, detail shortcut.ChangeDetail) {
-						for i := range s.settings.kbItems {
-							if s.settings.kbItems[i].ID == id {
-								s.settings.kbItems[i].Chord = detail.Current
-								break
-							}
+					NarrowWidthFunc: func() float32 {
+						if w := size.Get().Width; w > 0 {
+							return w
 						}
+						return max(0, availW-64)
+					},
+					ReduceMotion: reduced,
+					OnChordChange: func(id string, detail shortcut.ChangeDetail) {
+						s.editKeybindings(func(item *keybindings.Item) {
+							if item.ID == id {
+								item.Chord = detail.Current
+							}
+						})
 					},
 					OnScopeChange: func(id, scope string) {
-						for i := range s.settings.kbItems {
-							if s.settings.kbItems[i].ID == id {
-								s.settings.kbItems[i].Scope = scope
-								break
+						s.editKeybindings(func(item *keybindings.Item) {
+							if item.ID == id {
+								item.Scope = scope
 							}
-						}
+						})
 					},
 					OnResetAll: func() {
-						for i := range s.settings.kbItems {
-							s.settings.kbItems[i].Chord = s.settings.kbItems[i].Default
-							s.settings.kbItems[i].Scope = s.settings.kbItems[i].DefaultScope
-						}
+						s.editKeybindings(func(item *keybindings.Item) {
+							item.Chord, item.Scope = item.Default, item.DefaultScope
+						})
 					},
-				})
+				}).Key("wb-keybindings-panel")
 			})
 		})
 	})

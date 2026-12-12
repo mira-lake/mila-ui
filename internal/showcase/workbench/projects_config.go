@@ -2,17 +2,16 @@ package workbench
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
-	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -36,12 +35,60 @@ const (
 	projectsConfigQANameWidth   float32 = 148
 )
 
-// renderProjectConfigView renders the full-pane Project Configuration view
-// built on ui/settings (SubNavLayout + Page + grouped Sections and Rows).
-// Used in-place inside Projects Manager so configuration gets full reading
-// room and matches the rest of the workbench settings aesthetic.
+type projectConfig struct {
+	*projectForm
+	kind            *ui.Signal[projectKind]
+	keep, nodeScope *ui.Signal[string]
+	bindings        *ui.Memo[[]projectNodeBinding]
+	automation      *ui.Signal[struct{}]
+	reset           *ui.Signal[uint64]
+}
+
+func newProjectConfig(state *projectManagerState, projects *[]projectRecord, nodes []nodeHostInfo, locale string, reduced bool) *projectConfig {
+	d := &state.Draft
+	return &projectConfig{
+		projectForm: newProjectForm(state, projects, nodes, locale, reduced),
+		kind:        ui.NewSignal(d.Kind),
+		keep:        ui.NewSignal(d.KeepNodeID),
+		nodeScope:   ui.NewSignal(d.ConfigNodeScope),
+		automation:  ui.NewSignal(struct{}{}),
+		reset:       ui.NewSignal(uint64(0)),
+		bindings: ui.NewMemoFunc(func() []projectNodeBinding {
+			state.observe()
+			return configBoundNodes(state, projects)
+		}, func(a, b []projectNodeBinding) bool {
+			return slices.EqualFunc(a, b, func(x, y projectNodeBinding) bool {
+				return x.NodeID == y.NodeID && x.Path == y.Path && x.CustomPath == y.CustomPath
+			})
+		}),
+	}
+}
+
+func (f *projectConfig) title() string {
+	if title := strings.TrimSpace(f.name.Get()); title != "" {
+		return title
+	}
+	f.observeRecords()
+	if p, ok := findProjectRecord(projectList(f.projects), f.Draft.EditingID); ok && strings.TrimSpace(p.Name) != "" {
+		return strings.TrimSpace(p.Name)
+	}
+	return wbText(f.locale, "配置项目", "Configure project")
+}
+
+func (f *projectConfig) scopeLabel() string {
+	bound := f.bindings.Get()
+	if f.scope.Get() == projectScopeGlobal {
+		return wbText(f.locale, fmt.Sprintf("全局 · %d 节点", len(bound)), fmt.Sprintf("Global · %d nodes", len(bound)))
+	}
+	if len(bound) == 1 && bound[0].NodeID != "" {
+		return bound[0].NodeID
+	}
+	return wbText(f.locale, "单节点", "Single-node")
+}
+
+func (f *projectConfig) saveLabel() string { return wbText(f.locale, "保存更改", "Save changes") }
+
 func renderProjectConfigView(
-	c *ui.Context,
 	state *projectManagerState,
 	projects *[]projectRecord,
 	nodes []nodeHostInfo,
@@ -53,26 +100,24 @@ func renderProjectConfigView(
 	if state == nil {
 		return ui.Element{}
 	}
-	tok := theme.TokensOf(c)
-	curProj, boundNodes := configBoundNodes(state, projects)
-	clampConfigNodeScope(state, boundNodes)
-
-	return ui.Column(c.Key("wb-proj-config-page")).Fill().MinWidth(0).MinHeight(0).
-		AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Fill().MaxWidth(projectsCollectionMaxWidth).MinWidth(0).MinHeight(0).
-			Padding(theme.SpaceSection, theme.SpaceSection, theme.SpaceControl, theme.SpaceSection).
-			Gap(theme.SpaceSection).Children(func() {
-			renderProjectConfigHeader(c, tok, state, projects, curProj, boundNodes, nodes, locale, reduced, onSaved)
-			renderProjectConfigSections(c, tok, state, projects, curProj, boundNodes, nodes, locale, reduced, true, onRemoved)
+	f := newProjectConfig(state, projects, nodes, locale, reduced)
+	return ui.Column().Style(s.Size(s.Fill, s.Fill), s.MinWidth(0), s.MinHeight(0), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.MaxWidth(projectsCollectionMaxWidth), s.MinWidth(0), s.MinHeight(0),
+			s.Padding(theme.SpaceSection, theme.SpaceSection, theme.SpaceControl, theme.SpaceSection), s.Gap(theme.SpaceSection)).Children(func() {
+			settings.PageHeader(settings.PageHeaderOptions{
+				BackLabel: wbText(locale, "项目管理", "Projects"), OnBack: f.cancel,
+				TitleFunc: f.title, Divider: true, ReduceMotion: reduced,
+				ContextSlot: func() {
+					tag.Tag(f.scopeLabel, tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle, ReduceMotion: reduced})
+				},
+				Actions: func() { f.actions(f.saveLabel, onSaved) },
+			})
+			f.sections(true, onRemoved)
 		})
 	})
 }
 
-// renderProjectConfigDialog mounts the standalone fallback dialog wrapper when
-// Project Configuration is rendered outside the full-pane Projects Manager
-// (for example in isolated tests).
 func renderProjectConfigDialog(
-	c *ui.Context,
 	state *projectManagerState,
 	projects *[]projectRecord,
 	nodes []nodeHostInfo,
@@ -81,185 +126,71 @@ func renderProjectConfigDialog(
 	onSaved func(projectRecord),
 	onRemoved func(string),
 ) {
-	if state == nil {
-		return
-	}
-	tok := theme.TokensOf(c)
-	curProj, boundNodes := configBoundNodes(state, projects)
-	clampConfigNodeScope(state, boundNodes)
-
-	title := wbText(locale, "配置项目", "Configure project")
-	if name := strings.TrimSpace(state.Draft.Name); name != "" {
-		title = name
-	} else if curProj != nil && strings.TrimSpace(curProj.Name) != "" {
-		title = curProj.Name
-	}
-
-	c.Key("wb-proj-config-dialog")
-	surface.Dialog(c, &state.DialogOpen, surface.DialogOptions{
-		Title: title,
-		Icon:  icons.SlidersHorizontal(),
-		Width: projectsConfigFallbackWidth,
-	}, func() {
-		renderProjectConfigSections(c, tok, state, projects, curProj, boundNodes, nodes, locale, reduced, false, onRemoved)
-	}, func() {
-		c.Key("wb-proj-cfg-cancel")
-		button.Button(c, wbText(locale, "取消", "Cancel"), button.Options{
-			Style: button.Style{
-				Variant:      button.Neutral,
-				Size:         button.Small,
-				ReduceMotion: reduced,
-			},
-		}).OnClick(func() {
-			state.closeDialog()
-		})
-
-		c.Key("wb-proj-cfg-submit")
-		button.Button(c, wbText(locale, "保存更改", "Save changes"), button.Options{
-			Style: button.Style{
-				Variant:      button.Primary,
-				Size:         button.Small,
-				ReduceMotion: reduced,
-			},
-		}).OnClick(func() {
-			if saved, ok := state.saveDraft(projects, nodes, locale); ok && onSaved != nil {
-				onSaved(saved)
-			}
-		})
-	}, &state.DialogScroll)
+	f := newProjectConfig(state, projects, nodes, locale, reduced)
+	surface.Dialog(ui.NewSignal(true), surface.DialogOptions{
+		TitleFunc: f.title, Icon: icons.SlidersHorizontal(), Width: projectsConfigFallbackWidth, OnDismiss: f.cancel,
+	}, func() { f.sections(false, onRemoved) }, func() { f.actions(f.saveLabel, onSaved) }, f.owner)
 }
 
-func configBoundNodes(state *projectManagerState, projects *[]projectRecord) (curProj *projectRecord, bound []projectNodeBinding) {
-	if projects != nil && state.Draft.EditingID != "" {
-		if p, ok := findProjectRecord(*projects, state.Draft.EditingID); ok {
-			curProj = p
-		}
-	}
-	if len(state.Draft.PendingBindings) > 0 {
-		for _, b := range state.Draft.PendingBindings {
-			if b.Materialized && strings.TrimSpace(b.Path) != "" {
-				bound = append(bound, b)
+func (f *projectConfig) sections(fillHeight bool, onRemoved func(string)) {
+	locale := f.locale
+	subOpts := settings.SubNavOptions{
+		Label:       wbText(locale, "项目配置分区", "Project configuration sections"),
+		Orientation: settings.SubNavAuto, VerticalBreakpoint: projectsConfigNavBreakpoint, RailWidth: projectsConfigNavRailWidth,
+		FillHeight: fillHeight, ReduceMotion: f.reduced,
+		OnChange: func(id string) {
+			if !f.current() {
+				return
 			}
-		}
-	} else if curProj != nil {
-		bound = curProj.materializedBindings()
-	}
-	if len(bound) == 0 && state.Draft.NodeID != "" && strings.TrimSpace(state.Draft.Path) != "" {
-		bound = []projectNodeBinding{{
-			NodeID:       state.Draft.NodeID,
-			Path:         state.Draft.Path,
-			Materialized: true,
-		}}
-	}
-	return curProj, bound
-}
-
-func clampConfigNodeScope(state *projectManagerState, boundNodes []projectNodeBinding) {
-	if state.Draft.Scope != projectScopeGlobal || len(boundNodes) == 0 {
-		state.Draft.ConfigNodeScope = projectConfigScopeShared
-		return
-	}
-	if activeNode := state.Draft.activeNodeID(); activeNode != "" {
-		found := false
-		for _, b := range boundNodes {
-			if b.NodeID == activeNode {
-				found = true
-				break
-			}
-		}
-		if !found {
-			state.Draft.ConfigNodeScope = projectConfigScopeShared
-		}
-	}
-}
-
-func renderProjectConfigHeader(
-	c *ui.Context,
-	tok theme.Tokens,
-	state *projectManagerState,
-	projects *[]projectRecord,
-	curProj *projectRecord,
-	boundNodes []projectNodeBinding,
-	nodes []nodeHostInfo,
-	locale string,
-	reduced bool,
-	onSaved func(projectRecord),
-) {
-	title := strings.TrimSpace(state.Draft.Name)
-	if title == "" && curProj != nil {
-		title = strings.TrimSpace(curProj.Name)
-	}
-	if title == "" {
-		title = wbText(locale, "配置项目", "Configure project")
-	}
-
-	scopeText := wbText(locale, "单节点", "Single-node")
-	if state.Draft.Scope == projectScopeGlobal {
-		scopeText = wbText(locale,
-			fmt.Sprintf("全局 · %d 节点", len(boundNodes)),
-			fmt.Sprintf("Global · %d nodes", len(boundNodes)))
-	} else if len(boundNodes) == 1 && boundNodes[0].NodeID != "" {
-		scopeText = boundNodes[0].NodeID
-	}
-
-	c.Key("wb-proj-cfg-header")
-	settings.PageHeader(c, settings.PageHeaderOptions{
-		BackLabel: wbText(locale, "项目管理", "Projects"),
-		OnBack: func() {
-			state.closeDialog()
+			f.Draft.ConfigTab = id
+			f.nodeScope.Set(f.Draft.ConfigNodeScope)
+			f.Draft.clearInlineInputs()
 		},
-		Title:        title,
-		Divider:      true,
-		ReduceMotion: reduced,
-		ContextSlot: func() {
-			c.Key("wb-proj-cfg-header-scope")
-			tag.Tag(c, scopeText, tag.Options{
-				Tone:         tag.TagNeutral,
-				Variant:      tag.Subtle,
-				ReduceMotion: reduced,
-			})
-		},
-		Actions: func() {
-			c.Key("wb-proj-cfg-cancel")
-			button.Button(c, wbText(locale, "取消", "Cancel"), button.Options{
-				Style: button.Style{
-					Variant:      button.Neutral,
-					Size:         button.Small,
-					ReduceMotion: reduced,
-				},
-			}).OnClick(func() {
-				state.closeDialog()
-			})
-
-			c.Key("wb-proj-cfg-submit")
-			button.Button(c, wbText(locale, "保存更改", "Save changes"), button.Options{
-				Style: button.Style{
-					Variant:      button.Primary,
-					Size:         button.Small,
-					ReduceMotion: reduced,
-				},
-			}).OnClick(func() {
-				if saved, ok := state.saveDraft(projects, nodes, locale); ok && onSaved != nil {
-					onSaved(saved)
+	}
+	wrap := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl))
+	if fillHeight {
+		subOpts.Scroll = f.owner
+		wrap.Style(s.Grow(1), s.MinHeight(0))
+	}
+	wrap.Children(func() {
+		ui.Show(func() bool { return f.message.Get() != "" }, func() {
+			surface.Banner(surface.BannerOptions{Tone: surface.BannerDanger, Icon: icons.TriangleAlert(), MessageFunc: f.message.Get})
+		})
+		nav := settings.SubNavLayout(f.tab, f.navItems, subOpts, func(activeID string) {
+			settings.Page(settings.PageOptions{MaxWidth: projectsConfigPageMaxWidth, Gap: 20}, func() {
+				switch activeID {
+				case projectConfigTabCarryOver, projectConfigTabHooks:
+					f.automationSection(activeID)
+				default:
+					f.general(onRemoved)
 				}
 			})
-		},
+		})
+		if fillHeight {
+			nav.Style(s.Grow(1), s.MinHeight(0))
+		}
 	})
 }
 
-func renderProjectConfigSections(
-	c *ui.Context,
-	tok theme.Tokens,
-	state *projectManagerState,
-	projects *[]projectRecord,
-	curProj *projectRecord,
-	boundNodes []projectNodeBinding,
-	nodes []nodeHostInfo,
-	locale string,
-	reduced bool,
-	fillHeight bool,
-	onRemoved func(string),
-) {
+func configBoundNodes(state *projectManagerState, projects *[]projectRecord) []projectNodeBinding {
+	d := &state.Draft
+	bound := d.materializedPendingBindings()
+	if len(d.PendingBindings) == 0 {
+		state.observeRecords()
+		if proj, ok := findProjectRecord(projectList(projects), d.EditingID); ok {
+			bound = proj.materializedBindings()
+		}
+	}
+	if len(bound) == 0 && d.NodeID != "" && strings.TrimSpace(d.Path) != "" {
+		return []projectNodeBinding{{NodeID: d.NodeID, Path: d.Path, Materialized: true}}
+	}
+	return bound
+}
+
+func (f *projectConfig) navItems() []settings.SubNavItem {
+	f.automation.Get()
+	f.scope.Get()
+	state, locale := f.projectManagerState, f.locale
 	carryCount := len(state.Draft.Automation.Symlinks) + len(state.Draft.Automation.CopyPatterns)
 	hooksCount := len(state.Draft.Automation.QuickActions)
 	if strings.TrimSpace(state.Draft.Automation.Hooks.SetupCommand) != "" {
@@ -279,7 +210,7 @@ func renderProjectConfigSections(
 		hooksBadge = strconv.Itoa(hooksCount)
 	}
 
-	navItems := []settings.SubNavItem{
+	return []settings.SubNavItem{
 		{
 			ID:    projectConfigTabGeneral,
 			Label: wbText(locale, "基础与节点", "General & Nodes"),
@@ -300,55 +231,6 @@ func renderProjectConfigSections(
 			Modified: hooksMod,
 		},
 	}
-
-	subOpts := settings.SubNavOptions{
-		Label:              wbText(locale, "项目配置分区", "Project configuration sections"),
-		Orientation:        settings.SubNavAuto,
-		VerticalBreakpoint: projectsConfigNavBreakpoint,
-		RailWidth:          projectsConfigNavRailWidth,
-		FillHeight:         fillHeight,
-		OnChange: func(string) {
-			state.Draft.clearInlineInputs()
-		},
-	}
-	if fillHeight {
-		subOpts.Scroll = &state.DialogScroll
-	}
-
-	wrap := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
-	if fillHeight {
-		wrap.Grow(1).MinHeight(0)
-	}
-	wrap.Children(func() {
-		if state.Draft.Error != "" {
-			c.Key("wb-proj-cfg-error")
-			surface.Banner(c, surface.BannerOptions{
-				Tone:    surface.BannerDanger,
-				Icon:    icons.TriangleAlert(),
-				Message: state.Draft.Error,
-			})
-		}
-		c.Key("wb-proj-config-subnav")
-		nav := settings.SubNavLayout(c, state.Draft.ensureConfigTab(), navItems, subOpts, func(activeID string) {
-			c.Key("wb-proj-cfg-page-" + activeID)
-			settings.Page(c, settings.PageOptions{
-				MaxWidth: projectsConfigPageMaxWidth,
-				Gap:      20,
-			}, func() {
-				switch activeID {
-				case projectConfigTabCarryOver:
-					renderProjectConfigCarryOverSection(c, tok, state, boundNodes, locale, reduced)
-				case projectConfigTabHooks:
-					renderProjectConfigHooksSection(c, tok, state, boundNodes, locale, reduced)
-				default:
-					renderProjectConfigGeneralSection(c, tok, state, projects, curProj, boundNodes, nodes, locale, reduced, onRemoved)
-				}
-			})
-		})
-		if fillHeight {
-			nav.Grow(1).MinHeight(0)
-		}
-	})
 }
 
 func configNodeOverrideFlags(state *projectManagerState) (carryMod, hooksMod bool) {
@@ -370,971 +252,208 @@ func configNodeOverrideFlags(state *projectManagerState) (carryMod, hooksMod boo
 	return carryMod, hooksMod
 }
 
-// renderProjectConfigScopeCard renders a scalable per-node override selector
-// inside Carry-Over and Hooks & Actions (Global projects only). Using a
-// picker.Select handles 2 to 20+ nodes cleanly without horizontal overflow.
-func renderProjectConfigScopeCard(
-	c *ui.Context,
-	state *projectManagerState,
-	boundNodes []projectNodeBinding,
-	locale string,
-	reduced bool,
-) {
-	if state.Draft.Scope != projectScopeGlobal || len(boundNodes) == 0 {
-		return
-	}
-
-	activeNode := state.Draft.activeNodeID()
-	isNodeScope := activeNode != ""
-	overridden := isNodeScope && state.Draft.hasNodeOverride(activeNode)
-
-	scopeOpts := make([]picker.SelectOption, 0, len(boundNodes)+1)
-	scopeOpts = append(scopeOpts, picker.SelectOption{
-		ID:    projectConfigScopeShared,
-		Label: wbText(locale, "全部节点通用", "All nodes"),
-		Meta:  wbText(locale, "共享默认", "Shared"),
-		Icon:  icons.Globe(),
+func (f *projectConfig) general(onRemoved func(string)) {
+	locale, ink, reduced := f.locale, f.ink, f.reduced
+	remote := ui.NewSignal(f.Draft.RemoteURL)
+	f.followText(remote, &f.Draft.RemoteURL, f.syncDraftRemoteChange)
+	valid := ui.NewMemo(func() bool {
+		_, _, ok := parseCanonicalGitRemote(strings.TrimSpace(remote.Get()))
+		return ok
 	})
-	for _, b := range boundNodes {
-		meta := wbText(locale, "继承通用", "Inherited")
-		if state.Draft.hasNodeOverride(b.NodeID) {
-			meta = wbText(locale, "已覆写", "Overridden")
-		}
-		scopeOpts = append(scopeOpts, picker.SelectOption{
-			ID:    b.NodeID,
-			Label: b.NodeID,
-			Meta:  meta,
-			Icon:  nodeHostIcon(b.NodeID),
-		})
-	}
-
-	desc := wbText(locale,
-		"默认所有节点共享这套规则；需要给特定节点单独调整路径或脚本时，可切换对应节点覆写。",
-		"All nodes share these rules by default; select a specific node to override paths or scripts for that host.")
-	badge := ""
-	badgeTone := settings.ToneNeutral
-	if isNodeScope {
-		if overridden {
-			badge = wbText(locale, "已覆写", "Overridden")
-			badgeTone = settings.ToneAccent
-			desc = wbText(locale,
-				"当前节点已启用专属覆写，不再跟随全部节点通用配置。",
-				"This node uses custom overrides instead of the shared defaults.")
-		} else {
-			badge = wbText(locale, "继承通用", "Inherited")
-			desc = wbText(locale,
-				"当前正继承「全部节点通用」配置；修改任意项将转为该节点专属覆写。",
-				"Inheriting shared defaults; editing any field creates a node-specific override.")
-		}
-	}
-
-	var onReset func()
-	if overridden {
-		onReset = func() {
-			state.Draft.resetNodeOverride(activeNode)
-		}
-	}
-
-	c.Key("wb-proj-cfg-scope-section")
-	settings.Section(c, settings.SectionOptions{
-		Surface: settings.SurfaceGrouped,
+	settings.Section(settings.SectionOptions{
+		Title: wbText(locale, "基本信息", "General"), Surface: settings.SurfaceGrouped,
 	}, func(sec *settings.Scope) {
-		c.Key("wb-proj-cfg-scope-row")
-		sec.Row(c, settings.RowOptions{
-			Title:       wbText(locale, "配置作用域", "Configuration scope"),
-			Description: desc,
-			Badge:       badge,
-			BadgeTone:   badgeTone,
-			Modified:    overridden,
-		}, func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceTight).Shrink(0).Children(func() {
-				if onReset != nil {
-					c.Key("wb-proj-cfg-reset-inherit")
-					button.Button(c, wbText(locale, "恢复继承", "Reset to inherited"), button.Options{
-						Icon: icons.RotateCcw(),
-						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Compact,
-							ReduceMotion: reduced,
-						},
-					}).OnClick(onReset)
+		sec.Row(settings.RowOptions{
+			Title: wbText(locale, "名称与前缀", "Name & prefix"), Description: wbText(locale, "前缀用于新建 Worktree 短码命名", "Prefix is used for new Worktree naming"),
+		}, func() { f.nameFields(true) })
+		sec.Row(settings.RowOptions{
+			Title: wbText(locale, "项目类型", "Project type"),
+			DescriptionFunc: func() string {
+				if f.kind.Get() == projectKindFolder {
+					return wbText(locale, "普通文件夹无 Worktree，可随时原地初始化", "Plain folder without Worktrees; initialize anytime")
 				}
-				c.Key("wb-proj-cfg-node-scope")
-				picker.Select(c, state.Draft.ensureConfigNodeScope(), scopeOpts, picker.SelectOptions{
-					Label:      wbText(locale, "配置作用域", "Configuration scope"),
-					PopupWidth: projectsConfigScopePopupW,
-					OnChange: func() {
-						state.Draft.clearInlineInputs()
-					},
-				}).Width(projectsConfigScopePickerW).Shrink(0)
-			})
-		})
-	})
-}
-
-func renderProjectConfigGeneralSection(
-	c *ui.Context,
-	tok theme.Tokens,
-	state *projectManagerState,
-	projects *[]projectRecord,
-	curProj *projectRecord,
-	boundNodes []projectNodeBinding,
-	nodes []nodeHostInfo,
-	locale string,
-	reduced bool,
-	onRemoved func(string),
-) {
-	// Card 1: Cohesive identity + Git sync scope (tight, above-the-fold scannable rhythm).
-	_, _, validRemote := parseCanonicalGitRemote(strings.TrimSpace(state.Draft.RemoteURL))
-	disableGlobal := state.Draft.Kind == projectKindFolder || (!validRemote && state.Draft.Scope != projectScopeGlobal)
-
-	c.Key("wb-proj-cfg-sec-identity")
-	settings.Section(c, settings.SectionOptions{
-		Title:   wbText(locale, "基本信息", "General"),
-		Surface: settings.SurfaceGrouped,
-	}, func(sec *settings.Scope) {
-		c.Key("wb-proj-cfg-row-name")
-		sec.Row(c, settings.RowOptions{
-			Title:       wbText(locale, "名称与前缀", "Name & prefix"),
-			Description: wbText(locale, "前缀用于新建 Worktree 短码命名", "Prefix is used for new Worktree naming"),
+				return ""
+			},
 		}, func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceTight).Shrink(0).Children(func() {
-				c.Key("wb-proj-cfg-name")
-				input.Input(c, &state.Draft.Name, input.Options{
-					Label:       wbText(locale, "项目名称", "Project name"),
-					Placeholder: wbText(locale, "例如 studio-app", "e.g. studio-app"),
-					Size:        button.Small,
-					Invalid:     state.Draft.ErrorField == "name",
-				}).Width(196).Shrink(0).OnChange(func() {
-					state.syncDraftNameChange()
-				})
-				c.Key("wb-proj-cfg-prefix")
-				input.Input(c, &state.Draft.Prefix, input.Options{
-					Label:       wbText(locale, "前缀", "Prefix"),
-					Placeholder: wbText(locale, "前缀", "Prefix"),
-					Size:        button.Small,
-				}).Font(tok.Typography.MonoFont).Width(84).Shrink(0).OnChange(func() {
-					state.syncDraftPrefixChange()
-				})
-			})
-		})
-
-		kindDesc := ""
-		if state.Draft.Kind == projectKindFolder {
-			kindDesc = wbText(locale, "普通文件夹无 Worktree，可随时原地初始化", "Plain folder without Worktrees; initialize anytime")
-		}
-		c.Key("wb-proj-cfg-row-kind")
-		sec.Row(c, settings.RowOptions{
-			Title:       wbText(locale, "项目类型", "Project type"),
-			Description: kindDesc,
-		}, func() {
-			if state.Draft.Kind == projectKindGit {
-				c.Key("wb-proj-cfg-kind-status")
-				tag.Tag(c, wbText(locale, "Git 仓库", "Git repo"), tag.Options{
-					Tone:         tag.TagNeutral,
-					Variant:      tag.Subtle,
-					Icon:         icons.GitBranch(),
-					ReduceMotion: reduced,
-				})
-				return
-			}
-			ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceTight).Shrink(0).Children(func() {
-				c.Key("wb-proj-cfg-kind-status")
-				tag.Tag(c, wbText(locale, "普通文件夹", "Plain folder"), tag.Options{
-					Tone:         tag.TagNeutral,
-					Variant:      tag.Subtle,
-					Icon:         icons.Folder(),
-					ReduceMotion: reduced,
-				})
-				c.Key("wb-proj-cfg-upgrade-git")
-				button.Button(c, wbText(locale, "初始化为 Git 仓库", "Initialize as Git repo"), button.Options{
-					Icon: icons.GitBranch(),
-					Style: button.Style{
-						Variant:      button.Neutral,
-						Size:         button.Compact,
-						ReduceMotion: reduced,
-					},
-				}).OnClick(func() {
-					state.upgradeDraftPlainFolderToGit(projects, locale)
+			ui.Show(func() bool { return f.kind.Get() == projectKindGit }, func() {
+				tag.Tag(wbText(locale, "Git 仓库", "Git repo"), tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle, Icon: icons.GitBranch(), ReduceMotion: reduced})
+			}, func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.NoShrink(true)).Children(func() {
+					tag.Tag(wbText(locale, "普通文件夹", "Plain folder"), tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle, Icon: icons.Folder(), ReduceMotion: reduced})
+					initialize := button.Button(wbText(locale, "初始化为 Git 仓库", "Initialize as Git repo"), button.Options{
+						Icon: icons.GitBranch(), Style: button.Style{Variant: button.Neutral, Size: button.Compact, ReduceMotion: reduced},
+					})
+					onProjectClick(initialize, func() {
+						if !f.current() {
+							return
+						}
+						if f.upgradeDraftPlainFolderToGit(f.projects, locale) {
+							f.kind.Set(f.Draft.Kind)
+							f.recordsChanged()
+						}
+						f.refresh()
+					})
 				})
 			})
 		})
-
-		scopeNotice := ""
-		if state.Draft.Kind == projectKindGit && !validRemote && state.Draft.Scope == projectScopeSingleNode {
-			scopeNotice = wbText(locale, "填写合法 Git 远端地址后即可升级为全局节点项目", "Enter a valid Git remote URL to upgrade to a Global project")
-		}
-		c.Key("wb-proj-cfg-row-scope")
-		sec.Row(c, settings.RowOptions{
-			Title:      wbText(locale, "节点范围", "Node scope"),
-			Notice:     scopeNotice,
+		sec.Row(settings.RowOptions{
+			Title: wbText(locale, "节点范围", "Node scope"),
+			NoticeFunc: func() string {
+				if f.kind.Get() == projectKindGit && !valid.Get() && f.scope.Get() == projectScopeSingleNode {
+					return wbText(locale, "填写合法 Git 远端地址后即可升级为全局节点项目", "Enter a valid Git remote URL to upgrade to a Global project")
+				}
+				return ""
+			},
 			NoticeTone: settings.ToneNeutral,
 		}, func() {
-			c.Key("wb-proj-cfg-scope")
-			segmented.Segmented(c, &state.Draft.Scope, []segmented.SegmentOption{
-				{
-					ID:       string(projectScopeGlobal),
-					Label:    wbText(locale, "全局节点", "Global"),
-					Icon:     icons.Globe(),
-					Disabled: disableGlobal,
-				},
-				{
-					ID:    string(projectScopeSingleNode),
-					Label: wbText(locale, "单节点", "Single-node"),
-					Icon:  icons.Laptop(),
-				},
-			}, segmented.Options{
-				Label:        wbText(locale, "节点范围", "Node scope"),
-				Size:         button.Small,
-				ReduceMotion: reduced,
-				OnChange: func(id string) {
-					state.syncDraftScopeChange(projectScope(id))
-				},
+			f.scopePicker(func() bool {
+				return f.kind.Get() == projectKindFolder || !valid.Get() && f.scope.Get() != projectScopeGlobal
 			})
 		})
-
-		// Explicit node keeper when downgrading a multi-node Global project to Single-node.
-		if state.Draft.Scope == projectScopeSingleNode && len(boundNodes) >= 2 {
-			validKeep := false
-			for _, b := range boundNodes {
-				if b.NodeID == state.Draft.KeepNodeID {
-					validKeep = true
-					break
-				}
-			}
-			if !validKeep {
-				state.Draft.KeepNodeID = state.Draft.NodeID
-				stillValid := false
-				for _, b := range boundNodes {
-					if b.NodeID == state.Draft.KeepNodeID {
-						stillValid = true
-						break
-					}
-				}
-				if !stillValid {
-					state.Draft.KeepNodeID = boundNodes[0].NodeID
-				}
-			}
-			keepOpts := make([]picker.SelectOption, 0, len(boundNodes))
-			for _, b := range boundNodes {
-				keepOpts = append(keepOpts, picker.SelectOption{
-					ID:    b.NodeID,
-					Label: b.NodeID,
-					Meta:  b.Path,
-					Icon:  nodeHostIcon(b.NodeID),
-				})
-			}
-
-			c.Key("wb-proj-cfg-row-keep-node")
-			sec.Row(c, settings.RowOptions{
-				Title:       wbText(locale, "保留节点", "Keep node"),
-				Description: wbText(locale, "仅保留所选节点，其余节点将移出此项目（不删磁盘文件）", "Only the selected node is kept; other nodes are detached without deleting disk files"),
-			}, func() {
-				c.Key("wb-proj-cfg-keep-node")
-				picker.Select(c, &state.Draft.KeepNodeID, keepOpts, picker.SelectOptions{
-					Label:      wbText(locale, "保留节点", "Keep node"),
-					PopupWidth: projectsConfigKeepNodePopW,
-					OnChange: func() {
-						state.Draft.NodeID = state.Draft.KeepNodeID
-						if b, ok := state.Draft.pendingBindingForNode(state.Draft.KeepNodeID); ok {
-							state.Draft.Path = b.Path
-						}
-					},
-				}).Width(projectsConfigKeepNodeW).Shrink(0)
-			})
-		}
-
-		if state.Draft.Kind == projectKindGit {
-			c.Key("wb-proj-cfg-row-remote")
-			sec.StackedRow(c, settings.StackedRowOptions{
+		ui.Show(func() bool { return f.scope.Get() == projectScopeSingleNode && len(f.bindings.Get()) >= 2 }, func() {
+			f.keepNode(sec)
+		})
+		ui.Show(func() bool { return f.kind.Get() == projectKindGit }, func() {
+			sec.StackedRow(settings.StackedRowOptions{
 				Title:       wbText(locale, "Git 远端", "Git remote"),
 				Description: wbText(locale, "复用目标节点本机 SSH 或 Git 凭据", "Uses each host's existing SSH or Git credentials"),
 			}, func() {
-				c.Key("wb-proj-cfg-remote")
-				input.Input(c, &state.Draft.RemoteURL, input.Options{
+				input.Input(remote, input.Options{
 					Label:       wbText(locale, "Git 远端", "Git remote"),
 					Placeholder: wbText(locale, "git@github.com:org/repo.git 或 https://...", "git@github.com:org/repo.git or https://..."),
-					Icon:        icons.Link2(),
-					Size:        button.Small,
-					Invalid:     state.Draft.ErrorField == "remote",
-				}).Font(tok.Typography.MonoFont).OnChange(func() {
-					state.syncDraftRemoteChange()
-				})
+					Icon:        icons.Link2(), Size: button.Small, InvalidFunc: f.invalid("remote"),
+				}).Style(ink.mono)
 			})
-
-			c.Key("wb-proj-cfg-row-branch")
-			sec.Row(c, settings.RowOptions{
-				Title: wbText(locale, "默认基准分支", "Default branch"),
-			}, func() {
-				c.Key("wb-proj-cfg-branch")
-				input.Input(c, &state.Draft.DefaultBaseBranch, input.Options{
-					Label:       wbText(locale, "默认基准分支", "Default branch"),
-					Placeholder: "main",
-					Icon:        icons.GitBranch(),
-					Size:        button.Small,
-				}).Font(tok.Typography.MonoFont).Width(projectsConfigBranchWidth).Shrink(0)
+			sec.Row(settings.RowOptions{Title: wbText(locale, "默认基准分支", "Default branch")}, func() {
+				branch := ui.NewSignal(f.Draft.DefaultBaseBranch)
+				f.followText(branch, &f.Draft.DefaultBaseBranch, nil)
+				input.Input(branch, input.Options{
+					Label: wbText(locale, "默认基准分支", "Default branch"), Placeholder: "main", Icon: icons.GitBranch(), Size: button.Small,
+				}).Style(ink.mono, s.Width(projectsConfigBranchWidth), s.NoShrink(true))
 			})
-		}
+		})
 	})
+	f.directories()
+	f.management(onRemoved)
+}
 
-	// Card 3: Node Directories.
-	var bindAction func()
-	if state.Draft.Scope == projectScopeGlobal && curProj != nil {
-		snap := curProj.clone()
-		bindAction = func() {
-			c.Key("wb-proj-cfg-bind-node")
-			button.Button(c, wbText(locale, "绑定节点路径", "Bind node path"), button.Options{
-				Icon: icons.Plus(),
-				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
-				},
-			}).OnClick(func() {
-				state.openRelinkDialog(snap, "", "", true, nodes)
-			})
+func (f *projectConfig) keepNode(sec *settings.Scope) {
+	locale := f.locale
+	choices := func() []picker.SelectOption {
+		bound := f.bindings.Get()
+		opts := make([]picker.SelectOption, 0, len(bound))
+		for _, b := range bound {
+			opts = append(opts, picker.SelectOption{ID: b.NodeID, Label: b.NodeID, Meta: b.Path, Icon: nodeHostIcon(b.NodeID)})
 		}
+		return opts
 	}
-
-	displayNodes := boundNodes
-	if state.Draft.Scope == projectScopeSingleNode && len(boundNodes) > 1 {
-		keepID := state.Draft.KeepNodeID
-		if keepID == "" {
-			keepID = state.Draft.NodeID
-		}
-		for _, b := range boundNodes {
-			if b.NodeID == keepID {
-				displayNodes = []projectNodeBinding{b}
-				break
-			}
-		}
-		if len(displayNodes) > 1 {
-			displayNodes = boundNodes[:1]
-		}
-	}
-
-	c.Key("wb-proj-cfg-sec-nodes")
-	settings.Section(c, settings.SectionOptions{
-		Title:       wbText(locale, "节点目录", "Node directories"),
-		Description: wbText(locale, "管理本项目在各节点上的目录落位；未绑定的在线节点首次启动时会自动拉取到默认根目录。", "Manage directory bindings per host; unbound online nodes auto-clone to their default root on first launch."),
-		Surface:     settings.SurfaceGrouped,
-		Actions:     bindAction,
-	}, func(sec *settings.Scope) {
-		for _, b := range displayNodes {
-			binding := b
-			badge := ""
-			if binding.CustomPath {
-				badge = wbText(locale, "自定义", "Custom")
-			}
-			c.Key("wb-proj-cfg-node-" + binding.NodeID)
-			sec.Row(c, settings.RowOptions{
-				Leading: func() {
-					ui.Icon(c, nodeHostIcon(binding.NodeID)).Size(theme.IconSmall, theme.IconSmall).
-						Shrink(0).TextColor(tok.Text.Secondary).AccessHidden(true)
-				},
-				Title:       binding.NodeID,
-				Description: binding.Path,
-				Badge:       badge,
-				BadgeTone:   settings.ToneNeutral,
-			}, func() {
-				if curProj != nil {
-					snap := curProj.clone()
-					relinkLabel := wbText(locale, "修改目录", "Change path")
-					c.Key("wb-proj-cfg-relink-" + binding.NodeID)
-					button.Button(c, relinkLabel, button.Options{
-						Icon: icons.FolderOpen(),
-						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Compact,
-							ReduceMotion: reduced,
-						},
-					}).Label(relinkLabel + " · " + binding.NodeID).OnClick(func() {
-						state.openRelinkDialog(snap, binding.NodeID, binding.Path, false, nodes)
-					})
+	sec.Row(settings.RowOptions{
+		Title:       wbText(locale, "保留节点", "Keep node"),
+		Description: wbText(locale, "仅保留所选节点，其余节点将移出此项目（不删磁盘文件）", "Only the selected node is kept; other nodes are detached without deleting disk files"),
+	}, func() {
+		picker.Select(f.keep, choices, picker.SelectOptions{
+			Label: wbText(locale, "保留节点", "Keep node"), PopupWidth: projectsConfigKeepNodePopW, ReduceMotion: f.reduced,
+			OnChange: func() {
+				if !f.current() {
+					return
 				}
-			})
-		}
+				id := f.keep.Peek()
+				f.Draft.KeepNodeID = id
+				f.Draft.NodeID = id
+				if b, ok := f.Draft.pendingBindingForNode(id); ok {
+					f.Draft.Path = b.Path
+				}
+			},
+		}).Style(s.Width(projectsConfigKeepNodeW), s.NoShrink(true))
 	})
+}
 
-	// Card 4: Calm project management / non-destructive removal from workbench list.
-	c.Key("wb-proj-cfg-sec-manage")
-	settings.Section(c, settings.SectionOptions{
-		Title:   wbText(locale, "管理", "Manage"),
-		Surface: settings.SurfaceGrouped,
-		Tone:    settings.ToneNeutral,
+func (f *projectConfig) directories() {
+	locale, reduced, ink := f.locale, f.reduced, f.ink
+	projID := f.Draft.EditingID
+	relink := func(id, path string, choose bool) {
+		if p, ok := findProjectRecord(projectList(f.projects), projID); ok && f.current() {
+			f.openRelinkDialog(*p, id, path, choose, f.nodes)
+		}
+	}
+	ui.Dynamic(func() {
+		bound := f.bindings.Get()
+		global := f.scope.Get() == projectScopeGlobal
+		var bindAction func()
+		if global {
+			bindAction = func() {
+				bind := button.Button(wbText(locale, "绑定节点路径", "Bind node path"), button.Options{
+					Icon: icons.Plus(), Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced},
+				})
+				onProjectClick(bind, func() { relink("", "", true) })
+			}
+		} else if len(bound) > 1 {
+			id := f.keep.Get()
+			i := slices.IndexFunc(bound, func(b projectNodeBinding) bool { return b.NodeID == id })
+			if i < 0 {
+				i = 0
+			}
+			bound = bound[i : i+1]
+		}
+		settings.Section(settings.SectionOptions{
+			Title:       wbText(locale, "节点目录", "Node directories"),
+			Description: wbText(locale, "管理本项目在各节点上的目录落位；未绑定的在线节点首次启动时会自动拉取到默认根目录。", "Manage directory bindings per host; unbound online nodes auto-clone to their default root on first launch."),
+			Surface:     settings.SurfaceGrouped, Actions: bindAction,
+		}, func(sec *settings.Scope) {
+			for _, b := range bound {
+				badge := ""
+				if b.CustomPath {
+					badge = wbText(locale, "自定义", "Custom")
+				}
+				sec.Row(settings.RowOptions{
+					Leading: func() {
+						ui.Icon(nodeHostIcon(b.NodeID)).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), ink.secondary).AccessHidden(true)
+					},
+					Title: b.NodeID, Description: b.Path, Badge: badge, BadgeTone: settings.ToneNeutral,
+				}, func() {
+					label := wbText(locale, "修改目录", "Change path")
+					change := button.Button(label, button.Options{
+						Icon: icons.FolderOpen(), Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced},
+					}).Label(label + " · " + b.NodeID)
+					onProjectClick(change, func() { relink(b.NodeID, b.Path, false) })
+				})
+			}
+		})
+	})
+}
+
+func (f *projectConfig) management(onRemoved func(string)) {
+	locale, reduced := f.locale, f.reduced
+	projID := f.Draft.EditingID
+	settings.Section(settings.SectionOptions{
+		Title: wbText(locale, "管理", "Manage"), Surface: settings.SurfaceGrouped, Tone: settings.ToneNeutral,
 	}, func(sec *settings.Scope) {
-		projID := state.Draft.EditingID
-		removeLabel := wbText(locale, "移出工作台列表", "Remove from workbench")
-		c.Key("wb-proj-cfg-row-remove")
-		sec.Row(c, settings.RowOptions{
+		sec.Row(settings.RowOptions{
 			Title:       wbText(locale, "从工作台移除项目", "Remove from workbench"),
 			Description: wbText(locale, "仅移出列表并停止跟踪，绝不删除磁盘上的源代码与目录", "Removes from the workbench list only; never deletes source files on disk"),
 		}, func() {
-			c.Key("wb-proj-cfg-remove-" + projID)
-			button.HoldButton(c, &state.Draft.DangerRemoveConfirmed, removeLabel, button.HoldButtonOptions{
-				Style: button.Style{
-					Variant:      button.Danger,
-					Size:         button.Small,
-					ReduceMotion: reduced,
-				},
-				Icon:           icons.Trash2(),
-				ConfirmedLabel: wbText(locale, "已移出", "Removed"),
+			button.HoldButton(ui.NewSignal(f.Draft.DangerRemoveConfirmed), wbText(locale, "移出工作台列表", "Remove from workbench"), button.HoldButtonOptions{
+				Style: button.Style{Variant: button.Danger, Size: button.Small, ReduceMotion: reduced},
+				Icon:  icons.Trash2(), ConfirmedLabel: wbText(locale, "已移出", "Removed"),
 				OnConfirm: func() {
-					if projects != nil {
-						if snap, ok := findProjectRecord(*projects, projID); ok {
-							state.rememberRemovedProject(snap.clone())
-						}
+					p, ok := findProjectRecord(projectList(f.projects), projID)
+					if !ok || !f.current() {
+						return
 					}
-					removeProjectByID(projects, projID)
-					if st := state.HideUndos[projID]; st != nil {
+					f.rememberRemovedProject(*p)
+					removeProjectByID(f.projects, projID)
+					if st := f.HideUndos[projID]; st != nil {
 						st.Close()
 					}
-					delete(state.HideUndos, projID)
-					delete(state.HideUndoTarget, projID)
-					if state.relinkProjectID == projID {
-						state.closeRelink()
-					}
-					state.closeDialog()
+					delete(f.HideUndos, projID)
+					delete(f.HideUndoTarget, projID)
+					f.closeDialog()
 					if onRemoved != nil {
 						onRemoved(projID)
 					}
+					f.recordsChanged()
 				},
 			})
 		})
 	})
-}
-
-func renderProjectConfigCarryOverSection(
-	c *ui.Context,
-	tok theme.Tokens,
-	state *projectManagerState,
-	boundNodes []projectNodeBinding,
-	locale string,
-	reduced bool,
-) {
-	if state.Draft.Kind == projectKindFolder {
-		c.Key("wb-proj-cfg-carry-folder-note")
-		settings.Section(c, settings.SectionOptions{
-			Title:   wbText(locale, "随树带入", "Worktree Carry-Over"),
-			Surface: settings.SurfaceGrouped,
-		}, func(sec *settings.Scope) {
-			sec.Block(c, settings.BlockOptions{}, func() {
-				renderConfigInfoNote(c, tok, wbText(locale,
-					"Worktree 随树带入仅适用于 Git 仓库项目。",
-					"Worktree carry-over applies to Git repository projects only."))
-			})
-		})
-		return
-	}
-
-	renderProjectConfigScopeCard(c, state, boundNodes, locale, reduced)
-
-	activeNode := state.Draft.activeNodeID()
-	isNodeScope := activeNode != ""
-	cfg := state.Draft.activeAutomation()
-
-	// Card 1: Symlinks / Junctions.
-	c.Key("wb-proj-cfg-sec-symlinks")
-	settings.Section(c, settings.SectionOptions{
-		Title:       wbText(locale, "软链共享", "Symlinks / Junctions"),
-		Description: wbText(locale, "新建 Worktree 时将宿主机目录软链入新树，避免重复同步大目录或文档。", "Link host directories into new Worktrees without duplicating large folders."),
-		Surface:     settings.SurfaceGrouped,
-	}, func(sec *settings.Scope) {
-		hasAnySymlink := false
-		if isNodeScope {
-			for _, r := range state.Draft.Automation.Symlinks {
-				hasAnySymlink = true
-				rule := r
-				badge := wbText(locale, "通用", "Shared")
-				if rule.AutoGitExclude {
-					badge = ".git/info/exclude · " + badge
-				}
-				c.Key("wb-proj-sym-row-shared-" + rule.ID)
-				sec.Row(c, settings.RowOptions{
-					Leading: func() {
-						ui.Icon(c, icons.Link2()).Size(theme.IconSmall, theme.IconSmall).
-							Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-					},
-					Title:       rule.TargetPath,
-					Description: "→ " + rule.SourcePath,
-					Badge:       badge,
-					BadgeTone:   settings.ToneNeutral,
-				}, nil)
-			}
-		}
-		for _, r := range cfg.Symlinks {
-			hasAnySymlink = true
-			rule := r
-			ruleID := rule.ID
-			badge := ""
-			if rule.AutoGitExclude {
-				badge = ".git/info/exclude"
-			}
-			c.Key("wb-proj-sym-row-own-" + ruleID)
-			sec.Row(c, settings.RowOptions{
-				Leading: func() {
-					ui.Icon(c, icons.Link2()).Size(theme.IconSmall, theme.IconSmall).
-						Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-				},
-				Title:       rule.TargetPath,
-				Description: "→ " + rule.SourcePath,
-				Badge:       badge,
-				BadgeTone:   settings.ToneNeutral,
-			}, func() {
-				remLabel := wbText(locale, "删除软链 · "+rule.TargetPath, "Remove symlink · "+rule.TargetPath)
-				c.Key("wb-proj-sym-del-own-" + ruleID)
-				button.IconButton(c, remLabel, icons.X(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
-				}).Tooltip(remLabel).OnClick(func() {
-					state.Draft.removeSymlink(ruleID)
-				})
-			})
-		}
-
-		c.Key("wb-proj-sym-add-block")
-		sec.Block(c, settings.BlockOptions{}, func() {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-				if !hasAnySymlink {
-					tok.Typography.Apply(ui.Text(c, wbText(locale, "暂无软链规则", "No symlink rules configured")), theme.TextCaption).
-						TextColor(tok.Text.Muted)
-				}
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-					ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-						c.Key("wb-proj-sym-target")
-						input.Input(c, &state.Draft.NewSymlinkTarget, input.Options{
-							Label:       wbText(locale, "Worktree 内路径", "Worktree relative path"),
-							Placeholder: wbText(locale, "如 docs-local", "e.g. docs-local"),
-							Size:        button.Small,
-						}).Font(tok.Typography.MonoFont)
-					})
-					ui.Text(c, "→").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					ui.Box(c).Grow(2).MinWidth(0).Children(func() {
-						c.Key("wb-proj-sym-source")
-						input.Input(c, &state.Draft.NewSymlinkSource, input.Options{
-							Label:       wbText(locale, "源目录路径", "Source directory path"),
-							Placeholder: wbText(locale, "如 ~/notes/studio-docs", "e.g. ~/notes/studio-docs"),
-							Size:        button.Small,
-						}).Font(tok.Typography.MonoFont).OnSubmit(func() {
-							state.Draft.addSymlink()
-						})
-					})
-				})
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-					c.Key("wb-proj-sym-exclude")
-					checkbox.Checkbox(c, &state.Draft.NewSymlinkExclude, checkbox.Options{
-						Label: wbText(locale, "写入 .git/info/exclude", "Add to .git/info/exclude"),
-					})
-					ui.Box(c).Grow(1).MinWidth(0)
-					canAddSym := strings.TrimSpace(state.Draft.NewSymlinkTarget) != "" &&
-						strings.TrimSpace(state.Draft.NewSymlinkSource) != ""
-					c.Key("wb-proj-sym-add")
-					button.Button(c, wbText(locale, "添加软链", "Add symlink"), button.Options{
-						Icon: icons.Plus(),
-						Style: button.Style{
-							Variant:      button.Neutral,
-							Size:         button.Compact,
-							Disabled:     !canAddSym,
-							ReduceMotion: reduced,
-						},
-					}).OnClick(func() {
-						state.Draft.addSymlink()
-					})
-				})
-			})
-		})
-	})
-
-	// Card 2: Private Copies (.worktreeinclude style).
-	c.Key("wb-proj-cfg-sec-copies")
-	settings.Section(c, settings.SectionOptions{
-		Title:       wbText(locale, "独立复制", "Private copies"),
-		Description: wbText(locale, "按 .worktreeinclude 规则将未提交的本地文件独立复制到每个新 Worktree。", "Copy gitignored local files independently into each new Worktree (.worktreeinclude)."),
-		Surface:     settings.SurfaceGrouped,
-	}, func(sec *settings.Scope) {
-		c.Key("wb-proj-copy-block")
-		sec.Block(c, settings.BlockOptions{}, func() {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-				hasAnyCopy := len(cfg.CopyPatterns) > 0 || (isNodeScope && len(state.Draft.Automation.CopyPatterns) > 0)
-				if hasAnyCopy {
-					ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-						if isNodeScope {
-							for _, pat := range state.Draft.Automation.CopyPatterns {
-								c.Key("wb-proj-copy-shared-" + pat)
-								tag.Tag(c, pat+" · "+wbText(locale, "通用", "shared"), tag.Options{
-									Tone:         tag.TagNeutral,
-									Variant:      tag.Subtle,
-									ReduceMotion: reduced,
-								})
-							}
-						}
-						for _, pat := range cfg.CopyPatterns {
-							pattern := pat
-							c.Key("wb-proj-copy-own-" + pattern)
-							tag.Tag(c, pattern, tag.Options{
-								Tone:         tag.TagNeutral,
-								Variant:      tag.Outline,
-								CloseLabel:   wbText(locale, "移除复制规则 · "+pattern, "Remove copy pattern · "+pattern),
-								ReduceMotion: reduced,
-								OnClose: func() {
-									state.Draft.removeCopyPattern(pattern)
-								},
-							})
-						}
-					})
-				} else {
-					tok.Typography.Apply(ui.Text(c, wbText(locale, "暂无独立复制规则", "No copy patterns configured")), theme.TextCaption).
-						TextColor(tok.Text.Muted)
-				}
-
-				var addPatternFn func(string)
-				if strings.TrimSpace(state.Draft.NewCopyPattern) != "" {
-					addPatternFn = func(string) {
-						state.Draft.addCopyPattern()
-					}
-				}
-				c.Key("wb-proj-copy-input")
-				input.ActionInput(c, &state.Draft.NewCopyPattern, input.ActionInputOptions{
-					Input: input.Options{
-						Label:       wbText(locale, "复制路径规则", "Copy pattern"),
-						Placeholder: ".env, .env.local, config/*.local",
-						Size:        button.Small,
-					},
-					Action:   wbText(locale, "添加规则", "Add pattern"),
-					Icon:     icons.Plus(),
-					Variant:  button.Neutral,
-					OnSubmit: addPatternFn,
-				}).Font(tok.Typography.MonoFont)
-			})
-		})
-	})
-}
-
-func renderProjectConfigHooksSection(
-	c *ui.Context,
-	tok theme.Tokens,
-	state *projectManagerState,
-	boundNodes []projectNodeBinding,
-	locale string,
-	reduced bool,
-) {
-	if state.Draft.Kind == projectKindGit {
-		renderProjectConfigScopeCard(c, state, boundNodes, locale, reduced)
-	}
-
-	activeNode := state.Draft.activeNodeID()
-	isNodeScope := activeNode != ""
-	scopeKey := projectConfigScopeShared
-	if isNodeScope {
-		scopeKey = activeNode
-	}
-	cfg := state.Draft.activeAutomation()
-	promoteIfNode := func() {
-		if isNodeScope {
-			state.Draft.promoteNodeOverride(activeNode)
-		}
-	}
-
-	policyOpts := []picker.SelectOption{
-		{ID: string(hookPolicyInherit), Label: wbText(locale, "继承通用", "Inherit")},
-		{ID: string(hookPolicyAppend), Label: wbText(locale, "追加执行", "Append")},
-		{ID: string(hookPolicyLocal), Label: wbText(locale, "仅此节点", "Local only")},
-		{ID: string(hookPolicyDisable), Label: wbText(locale, "跳过脚本", "Disable")},
-	}
-
-	if state.Draft.Kind == projectKindGit {
-		if isNodeScope {
-			cfg.Hooks.SetupPolicy = cfg.Hooks.effectiveSetupPolicy()
-			cfg.Hooks.TeardownPolicy = cfg.Hooks.effectiveTeardownPolicy()
-		}
-
-		c.Key("wb-proj-cfg-sec-lifecycle")
-		settings.Section(c, settings.SectionOptions{
-			Title:       wbText(locale, "生命周期脚本", "Lifecycle hooks"),
-			Description: wbText(locale, "在新建与移除 Worktree 时自动执行的准备与清理命令。", "Commands run automatically when creating or removing a Worktree."),
-			Surface:     settings.SurfaceGrouped,
-		}, func(sec *settings.Scope) {
-			// Setup hook row.
-			sharedSetup := strings.TrimSpace(state.Draft.Automation.Hooks.SetupCommand)
-			sharedSetupDisplay := sharedSetup
-			if sharedSetupDisplay == "" {
-				sharedSetupDisplay = wbText(locale, "未配置", "None")
-			}
-			var setupTrailing func()
-			if isNodeScope {
-				setupTrailing = func() {
-					c.Key("wb-proj-setup-policy-" + activeNode)
-					picker.Select(c, (*string)(&cfg.Hooks.SetupPolicy), policyOpts, picker.SelectOptions{
-						Label:      wbText(locale, "Setup 覆写策略", "Setup override policy"),
-						PopupWidth: projectsConfigPolicyPopupW,
-						OnChange: func() {
-							if cfg.Hooks.SetupPolicy != hookPolicyInherit {
-								state.Draft.promoteNodeOverride(activeNode)
-							}
-						},
-					}).Width(projectsConfigPolicyW).Shrink(0)
-				}
-			}
-			setupDesc := ""
-			if isNodeScope && cfg.Hooks.SetupPolicy == hookPolicyAppend && sharedSetup != "" {
-				setupDesc = wbText(locale, "将在通用命令后追加：", "Runs after shared: ") + sharedSetup
-			}
-
-			c.Key("wb-proj-setup-row-cmd-" + scopeKey)
-			sec.StackedRow(c, settings.StackedRowOptions{
-				Title:          wbText(locale, "建树后（Setup）", "Post-create (Setup)"),
-				Description:    setupDesc,
-				HeaderTrailing: setupTrailing,
-			}, func() {
-				switch {
-				case !isNodeScope || cfg.Hooks.SetupPolicy == hookPolicyAppend || cfg.Hooks.SetupPolicy == hookPolicyLocal:
-					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-						c.Key("wb-proj-setup-cmd-" + scopeKey)
-						input.Input(c, &cfg.Hooks.SetupCommand, input.Options{
-							Label:       wbText(locale, "建树后脚本", "Setup command"),
-							Placeholder: "pnpm install",
-							Size:        button.Small,
-						}).Font(tok.Typography.MonoFont).OnChange(promoteIfNode)
-
-						c.Key("wb-proj-setup-wait-" + scopeKey)
-						checkbox.Checkbox(c, &cfg.Hooks.WaitBeforeAgent, checkbox.Options{
-							Label: wbText(locale, "等前置脚本完成后再启动 Agent", "Wait for setup before starting Agent"),
-						}).OnChange(promoteIfNode)
-					})
-				case cfg.Hooks.SetupPolicy == hookPolicyInherit:
-					renderInheritedHookPreview(c, tok, wbText(locale, "继承通用：", "Inherited: ")+sharedSetupDisplay)
-				default:
-					renderInheritedHookPreview(c, tok, wbText(locale, "此节点建树后跳过 Setup 脚本", "Setup script skipped on this node"))
-				}
-			})
-
-			// Teardown hook row.
-			sharedTeardown := strings.TrimSpace(state.Draft.Automation.Hooks.TeardownCommand)
-			sharedTeardownDisplay := sharedTeardown
-			if sharedTeardownDisplay == "" {
-				sharedTeardownDisplay = wbText(locale, "未配置", "None")
-			}
-			var teardownTrailing func()
-			if isNodeScope {
-				teardownTrailing = func() {
-					c.Key("wb-proj-teardown-policy-" + activeNode)
-					picker.Select(c, (*string)(&cfg.Hooks.TeardownPolicy), policyOpts, picker.SelectOptions{
-						Label:      wbText(locale, "Teardown 覆写策略", "Teardown override policy"),
-						PopupWidth: projectsConfigPolicyPopupW,
-						OnChange: func() {
-							if cfg.Hooks.TeardownPolicy != hookPolicyInherit {
-								state.Draft.promoteNodeOverride(activeNode)
-							}
-						},
-					}).Width(projectsConfigPolicyW).Shrink(0)
-				}
-			}
-
-			c.Key("wb-proj-teardown-row-cmd-" + scopeKey)
-			sec.StackedRow(c, settings.StackedRowOptions{
-				Title:          wbText(locale, "删树前（Teardown）", "Pre-remove (Teardown)"),
-				HeaderTrailing: teardownTrailing,
-			}, func() {
-				switch {
-				case !isNodeScope || cfg.Hooks.TeardownPolicy == hookPolicyAppend || cfg.Hooks.TeardownPolicy == hookPolicyLocal:
-					state.Draft.TeardownTimeoutID = formatTeardownTimeoutID(cfg.Hooks.effectiveTeardownTimeout())
-					timeoutOpts := []picker.SelectOption{
-						{ID: "60", Label: "60s"},
-						{ID: "120", Label: "120s"},
-						{ID: "300", Label: "300s"},
-					}
-					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-						ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-							c.Key("wb-proj-teardown-cmd-" + scopeKey)
-							input.Input(c, &cfg.Hooks.TeardownCommand, input.Options{
-								Label:       wbText(locale, "删树前脚本", "Teardown command"),
-								Placeholder: "docker compose down",
-								Size:        button.Small,
-							}).Font(tok.Typography.MonoFont).OnChange(promoteIfNode)
-						})
-						c.Key("wb-proj-teardown-timeout-" + scopeKey)
-						picker.Select(c, &state.Draft.TeardownTimeoutID, timeoutOpts, picker.SelectOptions{
-							Label:      wbText(locale, "删树超时", "Teardown timeout"),
-							PopupWidth: projectsConfigTimeoutPopupW,
-							OnChange: func() {
-								if secVal, err := strconv.Atoi(state.Draft.TeardownTimeoutID); err == nil && secVal > 0 {
-									cfg.Hooks.TeardownTimeoutSec = secVal
-									promoteIfNode()
-								}
-							},
-						}).Width(projectsConfigTimeoutWidth).Shrink(0)
-					})
-				case cfg.Hooks.TeardownPolicy == hookPolicyInherit:
-					renderInheritedHookPreview(c, tok, fmt.Sprintf("%s%s (%ds)",
-						wbText(locale, "继承通用：", "Inherited: "),
-						sharedTeardownDisplay,
-						state.Draft.Automation.Hooks.effectiveTeardownTimeout()))
-				default:
-					renderInheritedHookPreview(c, tok, wbText(locale, "此节点删树前跳过 Teardown 脚本", "Teardown script skipped on this node"))
-				}
-			})
-		})
-	} else {
-		c.Key("wb-proj-cfg-hooks-folder-note")
-		settings.Section(c, settings.SectionOptions{
-			Title:   wbText(locale, "生命周期脚本", "Lifecycle hooks"),
-			Surface: settings.SurfaceGrouped,
-		}, func(sec *settings.Scope) {
-			sec.Block(c, settings.BlockOptions{}, func() {
-				renderConfigInfoNote(c, tok, wbText(locale,
-					"建树/删树生命周期脚本仅适用于 Git 仓库项目；快捷命令可直接用于普通文件夹。",
-					"Setup and Teardown hooks apply to Git repos; Quick Actions work in plain folders too."))
-			})
-		})
-	}
-
-	// Card 3: Quick Actions.
-	c.Key("wb-proj-cfg-sec-qa")
-	settings.Section(c, settings.SectionOptions{
-		Title:       wbText(locale, "快捷命令", "Quick actions"),
-		Description: wbText(locale, "常用开发或测试入口；自动注入 $MILA_ROOT_PATH、$MILA_WORKTREE_PATH、$MILA_BRANCH 与 $MILA_PORT。", "One-click dev or test commands; injects $MILA_ROOT_PATH, $MILA_WORKTREE_PATH, $MILA_BRANCH, and $MILA_PORT."),
-		Surface:     settings.SurfaceGrouped,
-	}, func(sec *settings.Scope) {
-		hasAnyQA := false
-		if isNodeScope {
-			for _, act := range state.Draft.Automation.QuickActions {
-				hasAnyQA = true
-				item := act
-				badge := formatQuickActionBadge(item, true, locale)
-				c.Key("wb-proj-qa-row-shared-" + item.ID)
-				sec.Row(c, settings.RowOptions{
-					Leading: func() {
-						ui.Icon(c, icons.Terminal()).Size(theme.IconSmall, theme.IconSmall).
-							Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-					},
-					Title:       item.Name,
-					Description: item.Command,
-					Badge:       badge,
-					BadgeTone:   settings.ToneNeutral,
-				}, nil)
-			}
-		}
-		for _, act := range cfg.QuickActions {
-			hasAnyQA = true
-			item := act
-			actID := item.ID
-			badge := formatQuickActionBadge(item, false, locale)
-			c.Key("wb-proj-qa-row-own-" + actID)
-			sec.Row(c, settings.RowOptions{
-				Leading: func() {
-					ui.Icon(c, icons.Terminal()).Size(theme.IconSmall, theme.IconSmall).
-						Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-				},
-				Title:       item.Name,
-				Description: item.Command,
-				Badge:       badge,
-				BadgeTone:   settings.ToneNeutral,
-			}, func() {
-				remLabel := wbText(locale, "删除快捷命令 · "+item.Name, "Remove quick action · "+item.Name)
-				c.Key("wb-proj-qa-del-own-" + actID)
-				button.IconButton(c, remLabel, icons.X(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
-				}).Tooltip(remLabel).OnClick(func() {
-					state.Draft.removeQuickAction(actID)
-				})
-			})
-		}
-
-		c.Key("wb-proj-qa-add-block")
-		sec.Block(c, settings.BlockOptions{}, func() {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-				if !hasAnyQA {
-					tok.Typography.Apply(ui.Text(c, wbText(locale, "暂无快捷命令", "No quick actions configured")), theme.TextCaption).
-						TextColor(tok.Text.Muted)
-				}
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-					ui.Box(c).Width(projectsConfigQANameWidth).Shrink(0).Children(func() {
-						c.Key("wb-proj-qa-name")
-						input.Input(c, &state.Draft.NewActionName, input.Options{
-							Label:       wbText(locale, "命令名称", "Action name"),
-							Placeholder: wbText(locale, "名称，如 开发服", "Name, e.g. Dev server"),
-							Size:        button.Small,
-						})
-					})
-					ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-						c.Key("wb-proj-qa-cmd")
-						input.Input(c, &state.Draft.NewActionCommand, input.Options{
-							Label:       wbText(locale, "命令内容", "Action command"),
-							Placeholder: wbText(locale, "命令，如 pnpm dev", "Command, e.g. pnpm dev"),
-							Size:        button.Small,
-						}).Font(tok.Typography.MonoFont).OnSubmit(func() {
-							state.Draft.addQuickAction()
-						})
-					})
-				})
-
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl).Wrap().Children(func() {
-					c.Key("wb-proj-qa-autorun")
-					checkbox.Checkbox(c, &state.Draft.NewActionAutoRun, checkbox.Options{
-						Label: wbText(locale, "建树后自动跑", "Auto-run on create"),
-					})
-					c.Key("wb-proj-qa-stop")
-					checkbox.Checkbox(c, &state.Draft.NewActionStopOnArchive, checkbox.Options{
-						Label: wbText(locale, "删树时自动停", "Stop on archive"),
-					})
-					ui.Box(c).Grow(1).MinWidth(0)
-					canAddQA := strings.TrimSpace(state.Draft.NewActionName) != "" &&
-						strings.TrimSpace(state.Draft.NewActionCommand) != ""
-					c.Key("wb-proj-qa-add")
-					button.Button(c, wbText(locale, "添加命令", "Add action"), button.Options{
-						Icon: icons.Plus(),
-						Style: button.Style{
-							Variant:      button.Neutral,
-							Size:         button.Compact,
-							Disabled:     !canAddQA,
-							ReduceMotion: reduced,
-						},
-					}).OnClick(func() {
-						state.Draft.addQuickAction()
-					})
-				})
-			})
-		})
-	})
-}
-
-func formatQuickActionBadge(act projectQuickAction, inherited bool, locale string) string {
-	var parts []string
-	if act.AutoRunOnCreate {
-		parts = append(parts, wbText(locale, "自动运行", "Auto-run"))
-	}
-	if act.StopOnArchive {
-		parts = append(parts, wbText(locale, "删树停止", "Stop on archive"))
-	}
-	if inherited {
-		parts = append(parts, wbText(locale, "通用", "Shared"))
-	}
-	return strings.Join(parts, " · ")
-}
-
-func renderConfigInfoNote(c *ui.Context, _ theme.Tokens, text string) {
-	surface.Banner(c, surface.BannerOptions{
-		Tone:       surface.BannerNeutral,
-		Message:    text,
-		Borderless: true,
-	})
-}
-
-func renderInheritedHookPreview(c *ui.Context, tok theme.Tokens, text string) {
-	ui.Text(c, text).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).
-		TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
-}
-
-func formatTeardownTimeoutID(sec int) string {
-	switch sec {
-	case 120:
-		return "120"
-	case 300:
-		return "300"
-	default:
-		return "60"
-	}
 }

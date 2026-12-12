@@ -633,7 +633,7 @@ type projectManagerActions struct {
 	OnToggleHidden func(projectID string, hidden bool)
 	OnRemoved      func(projectID string)
 	ExternalDialog bool
-	Trailing       func(*ui.Context)
+	Trailing       func()
 }
 
 type projectTreeRowKind uint8
@@ -660,6 +660,11 @@ type projectManagerState struct {
 	DialogOpen bool
 	Draft      projectEditorDraft
 
+	dialogs          *ui.Signal[struct{}]
+	records          *ui.Signal[struct{}]
+	observeWorkspace func()
+	workspaceChanged func()
+
 	tree        *treetable.State
 	rows        map[string]projectTreeRowMeta
 	filterScope string
@@ -676,13 +681,13 @@ type projectManagerState struct {
 	relinkAllowNodePick bool
 	relinkPicker        *pathpicker.State
 	relinkPickerNode    string
-	relinkScroll        ui.ScrollState
+	relinkScroll        *ui.ScrollState
 
 	fs *workbenchNodeFS
 
 	HideUndos        map[string]*button.UndoButtonState
 	HideUndoTarget   map[string]bool
-	DialogScroll     ui.ScrollState
+	DialogScroll     *ui.ScrollState
 	removedSnapshots map[string]projectRecord
 
 	cachedProjects []projectRecord
@@ -1597,12 +1602,13 @@ func (s *projectManagerState) pruneHideUndos(projects []projectRecord) {
 	if s == nil || len(s.HideUndos) == 0 {
 		return
 	}
-	live := make(map[string]bool, len(projects))
+	hidden := make(map[string]bool, len(projects))
 	for _, p := range projects {
-		live[p.ID] = true
+		hidden[p.ID] = p.Hidden
 	}
 	for id, st := range s.HideUndos {
-		if !live[id] {
+		current, live := hidden[id]
+		if !live {
 			if st != nil {
 				st.Close()
 			}
@@ -1614,7 +1620,8 @@ func (s *projectManagerState) pruneHideUndos(projects []projectRecord) {
 			delete(s.HideUndoTarget, id)
 			continue
 		}
-		if st.Settled() {
+		target, pending := s.HideUndoTarget[id]
+		if st.Settled() || pending && st.Phase() == button.UndoPending && current == target {
 			st.Reset()
 			delete(s.HideUndoTarget, id)
 			continue
@@ -1673,7 +1680,9 @@ func cloneNodeBindings(src []projectNodeBinding) []projectNodeBinding {
 }
 
 func (s *projectManagerState) openNewDialog(nodes []nodeHostInfo) {
+	s.clearRelink()
 	nodeID := defaultPreferredNodeID(nodes)
+	s.DialogScroll = ui.NewScrollState()
 	s.DialogOpen = true
 	s.Draft = projectEditorDraft{
 		AddMode:           projectAddModeExisting,
@@ -1683,9 +1692,11 @@ func (s *projectManagerState) openNewDialog(nodes []nodeHostInfo) {
 		NewSymlinkExclude: true,
 	}
 	s.resetPathPickerForNode(nodeID)
+	s.dialogChanged()
 }
 
 func (s *projectManagerState) openEditDialog(proj projectRecord, nodes []nodeHostInfo) {
+	s.clearRelink()
 	primary, hasPrimary := proj.primaryBinding()
 	nodeID := primary.NodeID
 	if nodeID == "" {
@@ -1695,6 +1706,15 @@ func (s *projectManagerState) openEditDialog(proj projectRecord, nodes []nodeHos
 		nodeID = defaultPreferredNodeID(nodes)
 	}
 	pendingBindings := cloneNodeBindings(proj.Nodes)
+	keepNodeID := nodeID
+	if !primary.Materialized || strings.TrimSpace(primary.Path) == "" {
+		for _, b := range pendingBindings {
+			if b.Materialized && strings.TrimSpace(b.Path) != "" {
+				keepNodeID = b.NodeID
+				break
+			}
+		}
+	}
 	var insp nodeDirInspection
 	detectedGit := proj.Kind == projectKindGit
 	if hasPrimary && strings.TrimSpace(primary.Path) != "" {
@@ -1724,6 +1744,7 @@ func (s *projectManagerState) openEditDialog(proj projectRecord, nodes []nodeHos
 			nodeOverrides[k] = &cp
 		}
 	}
+	s.DialogScroll = ui.NewScrollState()
 	s.DialogOpen = true
 	s.Draft = projectEditorDraft{
 		EditingID:         proj.ID,
@@ -1736,7 +1757,7 @@ func (s *projectManagerState) openEditDialog(proj projectRecord, nodes []nodeHos
 		Scope:             proj.Scope,
 		ScopeEdited:       true,
 		NodeID:            nodeID,
-		KeepNodeID:        nodeID,
+		KeepNodeID:        keepNodeID,
 		Path:              primary.Path,
 		Inspection:        insp,
 		DetectedGit:       detectedGit,
@@ -1753,12 +1774,22 @@ func (s *projectManagerState) openEditDialog(proj projectRecord, nodes []nodeHos
 		itemSeq:           maxAutomationItemSeq(automation, nodeOverrides),
 	}
 	s.resetPathPickerForNode(nodeID)
+	s.dialogChanged()
 }
 
 func (s *projectManagerState) closeDialog() {
+	wasOpen := s.DialogOpen
+	if s.relinkOpen && s.relinkProjectID == s.Draft.EditingID {
+		s.clearRelink()
+		wasOpen = true
+	}
 	s.DialogOpen = false
+	s.DialogScroll = nil
 	s.Draft = projectEditorDraft{NewSymlinkExclude: true}
 	s.closePathPicker()
+	if wasOpen {
+		s.dialogChanged()
+	}
 }
 
 func (s *projectManagerState) openRelinkDialog(proj projectRecord, nodeID, currentPath string, allowNodePick bool, nodes []nodeHostInfo) {
@@ -1791,6 +1822,7 @@ func (s *projectManagerState) openRelinkDialog(proj projectRecord, nodeID, curre
 			path = b.Path
 		}
 	}
+	s.relinkScroll = ui.NewScrollState()
 	s.relinkOpen = true
 	s.relinkProjectID = proj.ID
 	s.relinkNodeID = targetNode
@@ -1798,9 +1830,19 @@ func (s *projectManagerState) openRelinkDialog(proj projectRecord, nodeID, curre
 	s.relinkError = ""
 	s.relinkAllowNodePick = allowNodePick
 	s.resetRelinkPickerForNode(targetNode)
+	s.dialogChanged()
 }
 
 func (s *projectManagerState) closeRelink() {
+	wasOpen := s.relinkOpen
+	s.clearRelink()
+	if wasOpen {
+		s.dialogChanged()
+	}
+}
+
+func (s *projectManagerState) clearRelink() {
+	s.relinkScroll = nil
 	s.relinkOpen = false
 	s.relinkProjectID = ""
 	s.relinkNodeID = ""
@@ -2446,27 +2488,30 @@ func (s *projectManagerState) evaluateAddDedup(projects []projectRecord, nodeID,
 	return projectDedupResult{Kind: projectDedupNone}
 }
 
+func (s *projectManagerState) evaluateCloneDedup(projects []projectRecord, nodeID, path, remote string) projectDedupResult {
+	remote = strings.TrimSpace(remote)
+	_, slug, ok := parseCanonicalGitRemote(remote)
+	if !ok {
+		return projectDedupResult{}
+	}
+	target := s.ensureFS().resolveCloneDestination(nodeID, path, slug)
+	return s.evaluateAddDedup(projects, nodeID, target, remote)
+}
+
 func (s *projectManagerState) currentAddDedupWithInspection(projects []projectRecord) (projectDedupResult, nodeDirInspection) {
 	nodeID := strings.TrimSpace(s.Draft.NodeID)
 	emptyInsp := nodeDirInspection{Kind: dirInspectEmpty, NodeID: nodeID}
 	if s.Draft.EditingID != "" {
 		return projectDedupResult{Kind: projectDedupNone}, emptyInsp
 	}
-	fs := s.ensureFS()
 	if s.Draft.effectiveAddMode() == projectAddModeClone {
-		cloneURL := strings.TrimSpace(s.Draft.CloneURL)
-		_, repoSlug, okRemote := parseCanonicalGitRemote(cloneURL)
-		if !okRemote {
-			return projectDedupResult{Kind: projectDedupNone}, emptyInsp
-		}
-		targetPath := fs.resolveCloneDestination(nodeID, s.Draft.Path, repoSlug)
-		return s.evaluateAddDedup(projects, nodeID, targetPath, cloneURL), emptyInsp
+		return s.evaluateCloneDedup(projects, nodeID, s.Draft.Path, s.Draft.CloneURL), emptyInsp
 	}
 	dirPath := strings.TrimSpace(s.Draft.Path)
 	if dirPath == "" {
 		return projectDedupResult{Kind: projectDedupNone}, emptyInsp
 	}
-	insp := fs.inspectDirOnNode(nodeID, dirPath)
+	insp := s.ensureFS().inspectDirOnNode(nodeID, dirPath)
 	if !insp.isSelectable() {
 		return projectDedupResult{Kind: projectDedupNone}, insp
 	}
@@ -3081,7 +3126,7 @@ func bindingSyncSortRank(b projectNodeBinding) int {
 	return 1
 }
 
-func (s *projectManagerState) syncTree(projects []projectRecord, locale string) {
+func (s *projectManagerState) syncTree(projects []projectRecord, locale string) bool {
 	scope := s.effectiveFilterScope()
 	q := strings.ToLower(strings.TrimSpace(s.Query))
 	queryChanged := q != s.cachedQuery
@@ -3102,7 +3147,7 @@ func (s *projectManagerState) syncTree(projects []projectRecord, locale string) 
 	if s.tree != nil && !queryChanged && !scopeChanged && !localeChanged &&
 		slices.Equal(keepIDs, s.cachedKeepUndo) &&
 		projectRecordsEqual(projects, s.cachedProjects) {
-		return
+		return false
 	}
 
 	filtered := s.filterProjectsByScope(projects, scope, q)
@@ -3120,10 +3165,14 @@ func (s *projectManagerState) syncTree(projects []projectRecord, locale string) 
 			scopeRank = 0
 		}
 
-		projSnap := proj.clone()
+		snap := s.rows[projRowID].project
+		if snap == nil || !projectRecordEqual(*snap, proj) {
+			cp := proj.clone()
+			snap = &cp
+		}
 		rowsMeta[projRowID] = projectTreeRowMeta{
 			kind:              projectTreeRowProject,
-			project:           &projSnap,
+			project:           snap,
 			materializedCount: matCount,
 			worktreeCount:     wtCount,
 			syncRank:          projectSyncSortRank(proj),
@@ -3138,7 +3187,7 @@ func (s *projectManagerState) syncTree(projects []projectRecord, locale string) 
 				nodeRowID := "node:" + proj.ID + ":" + b.NodeID
 				rowsMeta[nodeRowID] = projectTreeRowMeta{
 					kind:              projectTreeRowNode,
-					project:           &projSnap,
+					project:           snap,
 					binding:           b,
 					materializedCount: matCount,
 					worktreeCount:     len(b.Worktrees),
@@ -3166,12 +3215,12 @@ func (s *projectManagerState) syncTree(projects []projectRecord, locale string) 
 	if s.tree == nil {
 		st, err := treetable.NewTreeTableState(treeRows)
 		if err != nil {
-			return
+			return false
 		}
 		s.tree = st
 	} else {
 		if err := s.tree.ReplaceRows(treeRows); err != nil {
-			return
+			return false
 		}
 	}
 
@@ -3210,6 +3259,7 @@ func (s *projectManagerState) syncTree(projects []projectRecord, locale string) 
 	s.cachedScope = scope
 	s.cachedLocale = locale
 	s.cachedKeepUndo = keepIDs
+	return true
 }
 
 func setProjectHiddenByID(projects *[]projectRecord, id string, hidden bool) bool {

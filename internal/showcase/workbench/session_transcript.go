@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -28,61 +29,50 @@ type sessionExtraMessage struct {
 	attachments []sessionExtraAttachment
 }
 
-// sessionTranscriptState owns retained interactive state for the default B1
+// sessionTranscriptState owns retained interactive state for the default
 // session conversation: tool call disclosures, Markdown readers, TurnChanges
 // card, interactive Q&A decision card, and user-submitted follow-up messages.
 type sessionTranscriptState struct {
-	initialized bool
-
 	// Turn 1: collapsed tool group + 3 child tool calls + Markdown reply + TurnChanges.
 	t1Group   card.ToolGroupState
-	t1Rows    [3]bool
+	t1Rows    [3]*ui.Signal[bool]
 	t1Prose   markdown.State
 	t1Changes diffviewer.TurnChangesState
 
 	// Turn 2: interactive Q&A card + standalone tool call + Markdown wrap-up.
-	qaOpen      bool
-	qaChoice    string
-	qaConfirmed bool
-	t2SyncOpen  bool
+	qaOpen      *ui.Signal[bool]
+	qaChoice    *ui.Signal[string]
+	qaConfirmed *ui.Signal[bool]
+	t2SyncOpen  *ui.Signal[bool]
 	t2Prose     markdown.State
 
 	// Live user messages submitted via the session composer.
-	nextMsgID int
-	extraMsgs []sessionExtraMessage
+	messageCount *ui.Signal[int]
+	extraMsgs    []sessionExtraMessage
 
-	// Anchors for MessageNavigation-02 turn & chapter jumping.
-	anchors map[string]*ui.Handle
+	// Anchors for outline turn & chapter jumping.
+	anchors map[string]ui.Element
 }
 
 func (t *sessionTranscriptState) bindAnchor(el ui.Element, id string) {
-	if t == nil || id == "" {
-		return
-	}
 	if t.anchors == nil {
-		t.anchors = make(map[string]*ui.Handle)
+		t.anchors = make(map[string]ui.Element)
 	}
-	h, ok := t.anchors[id]
-	if !ok || h == nil {
-		h = new(ui.Handle)
-		t.anchors[id] = h
-	}
-	el.Bind(h)
+	t.anchors[id] = el
+	ui.OnCleanup(func() {
+		if t.anchors[id] == el {
+			delete(t.anchors, id)
+		}
+	})
 }
 
-func (t *sessionTranscriptState) scrollToAnchor(c *ui.Context, id string) bool {
-	if t == nil || t.anchors == nil || id == "" {
+func (t *sessionTranscriptState) scrollToAnchor(id string) bool {
+	el := t.anchors[id]
+	if !el.Valid() {
 		return false
 	}
-	h, ok := t.anchors[id]
-	if !ok || h == nil {
-		return false
-	}
-	if el := c.Resolve(*h); el.Valid() {
-		el.ScrollIntoView()
-		return true
-	}
-	return false
+	el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	return true
 }
 
 func (t *sessionTranscriptState) navEntries(locale string) []messagenav.Entry {
@@ -146,13 +136,17 @@ func (t *sessionTranscriptState) navEntries(locale string) []messagenav.Entry {
 }
 
 func (t *sessionTranscriptState) ensureInitialized() {
-	if t.initialized {
+	if t.messageCount != nil {
 		return
 	}
-	t.initialized = true
-	t.qaOpen = true
-	t.qaChoice = "three-cards"
-	t.qaConfirmed = false
+	t.messageCount = ui.NewSignal(len(t.extraMsgs))
+	for i := range t.t1Rows {
+		t.t1Rows[i] = ui.NewSignal(false)
+	}
+	t.t2SyncOpen = ui.NewSignal(false)
+	t.qaOpen = ui.NewSignal(true)
+	t.qaChoice = ui.NewSignal("three-cards")
+	t.qaConfirmed = ui.NewSignal(false)
 }
 
 func (t *sessionTranscriptState) appendSubmitEvent(ev composer.SubmitEvent) bool {
@@ -195,23 +189,20 @@ func (t *sessionTranscriptState) appendSubmitEvent(ev composer.SubmitEvent) bool
 	if text == "" && len(atts) == 0 {
 		return false
 	}
-	t.nextMsgID++
+	t.ensureInitialized()
 	t.extraMsgs = append(t.extraMsgs, sessionExtraMessage{
-		id:          t.nextMsgID,
+		id:          len(t.extraMsgs) + 1,
 		text:        text,
 		attachments: atts,
 	})
+	t.messageCount.Set(len(t.extraMsgs))
 	return true
 }
 
 func (t *sessionTranscriptState) close() {
 	t.t1Group.Close()
-	for _, h := range t.anchors {
-		if h != nil {
-			h.CancelFocus()
-		}
-	}
-	clear(t.anchors)
+	t.t1Prose.Close()
+	t.t2Prose.Close()
 	t.anchors = nil
 }
 
@@ -222,22 +213,19 @@ type sessionTranscriptActions struct {
 }
 
 func renderSessionTranscript(
-	c *ui.Context,
 	t *sessionTranscriptState,
 	locale string,
 	reduced bool,
 	act sessionTranscriptActions,
 ) {
-	tok := theme.TokensOf(c)
-	captionSize := tok.Typography.Caption
-	labelSize := tok.Typography.Label
-	primaryInk := tok.Text.Primary
-	mutedInk := tok.Text.Muted
-	monoFont := tok.Typography.MonoFont
+	tok := theme.TokensOf()
+	caption := s.FontSize(func() float32 { return tok.Get().Typography.Caption })
+	muted := s.TextColor(func() s.Color { return tok.Get().Text.Muted })
+	mono := s.Font(func() string { return tok.Get().Typography.MonoFont })
 
-	ui.Column(c.Key("session-transcript")).FillWidth().MinWidth(0).Gap(theme.SpaceSection).Children(func() {
+	ui.Column().Key("session-transcript").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceSection)).Children(func() {
 		// ---- Turn 1: User request -> ToolGroup (3 calls) -> Markdown reply -> TurnChanges ----
-		turn1 := ui.Column(c.Key("turn-1")).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
+		turn1 := ui.Column().Key("turn-1").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl))
 		t.bindAnchor(turn1, "turn-1")
 		turn1.Children(func() {
 			user1Text := wbText(locale,
@@ -262,8 +250,7 @@ func renderSessionTranscript(
 					Detail: "docs/review.md",
 				})
 			}
-			c.Key("turn-1-user")
-			speechbubble.Bubble(c, speechbubble.Options{
+			speechbubble.Bubble(speechbubble.Options{
 				Text:       user1Text,
 				Alignment:  speechbubble.End,
 				Metadata:   "17:12",
@@ -273,15 +260,14 @@ func renderSessionTranscript(
 						act.OnOpenFile(tag.Detail)
 					}
 				},
-			})
+			}).Key("turn-1-user")
 
 			// Collapsed ToolGroup (FollowingText: true folds cleanly until clicked open).
 			const toolNameW float32 = 68
-			c.Key("turn-1-tools")
-			t1Tools := card.ToolGroup(c, &t.t1Group, card.ToolGroupOptions{
+			t1Tools := card.ToolGroup(&t.t1Group, card.ToolGroupOptions{
 				Style:         card.ToolGroupContained,
 				FollowingText: true,
-				Reading:       t.t1Rows[0] || t.t1Rows[1] || t.t1Rows[2],
+				ReadingFunc:   func() bool { return t.t1Rows[0].Get() || t.t1Rows[1].Get() || t.t1Rows[2].Get() },
 				Header: card.ToolCallOptions{
 					Name:         wbText(locale, "执行", "Tools"),
 					Summary:      wbText(locale, "3 次工具调用 · 读取、编辑与回归测试", "3 tool calls · read, edit, and tests"),
@@ -294,8 +280,7 @@ func renderSessionTranscript(
 					ReduceMotion: reduced,
 				},
 				Rows: func() {
-					c.Key("t1-call-read")
-					card.ToolCall(c, &t.t1Rows[0], card.ToolCallOptions{
+					card.ToolCall(t.t1Rows[0], card.ToolCallOptions{
 						Name:         wbText(locale, "读取", "Read"),
 						Summary:      "internal/showcase/workbench/rail.go",
 						Status:       wbText(locale, "已完成", "Done"),
@@ -306,13 +291,12 @@ func renderSessionTranscript(
 						Succeeded:    true,
 						ReduceMotion: reduced,
 						Detail: func() {
-							ui.Text(c, "shellRailWidth = 44 · shellHeaderHeight = 36 · shellFooterHeight = 36").
-								Font(monoFont).FontSize(captionSize).TextColor(mutedInk).Selectable()
+							ui.Text("shellRailWidth = 44 · shellHeaderHeight = 36 · shellFooterHeight = 36").
+								Style(mono, caption, muted).Selectable()
 						},
-					})
+					}).Key("t1-call-read")
 
-					c.Key("t1-call-edit")
-					card.ToolCall(c, &t.t1Rows[1], card.ToolCallOptions{
+					card.ToolCall(t.t1Rows[1], card.ToolCallOptions{
 						Name:         wbText(locale, "编辑", "Edit"),
 						Summary:      "internal/showcase/workbench/session_view.go",
 						Status:       wbText(locale, "已完成", "Done"),
@@ -324,15 +308,14 @@ func renderSessionTranscript(
 						Succeeded:    true,
 						ReduceMotion: reduced,
 						Detail: func() {
-							ui.Text(c, wbText(locale,
+							ui.Text(wbText(locale,
 								"接通主对话区与无边框右侧伴随列；画布窄于 880 DIP 时自动切换为右对齐悬浮浮层。",
 								"Wired the main conversation column with a borderless companion lane; switches to a right-aligned overlay below 880 DIP.")).
-								FontSize(captionSize).TextColor(mutedInk).Selectable()
+								Style(caption, muted).Selectable()
 						},
-					})
+					}).Key("t1-call-edit")
 
-					c.Key("t1-call-shell")
-					card.ToolCall(c, &t.t1Rows[2], card.ToolCallOptions{
+					card.ToolCall(t.t1Rows[2], card.ToolCallOptions{
 						Name:         wbText(locale, "终端", "Shell"),
 						Summary:      "go test ./internal/showcase/workbench/...",
 						Status:       wbText(locale, "通过", "Passed"),
@@ -343,12 +326,12 @@ func renderSessionTranscript(
 						Succeeded:    true,
 						ReduceMotion: reduced,
 						Detail: func() {
-							ui.Text(c, "ok  github.com/mira-lake/mila-ui/internal/showcase/workbench  1.58s").
-								Font(monoFont).FontSize(captionSize).TextColor(mutedInk).Selectable()
+							ui.Text("ok  github.com/mira-lake/mila-ui/internal/showcase/workbench  1.58s").
+								Style(mono, caption, muted).Selectable()
 						},
-					})
+					}).Key("t1-call-shell")
 				},
-			})
+			}).Key("turn-1-tools")
 			t.bindAnchor(t1Tools, "turn-1-tools")
 
 			// Assistant prose via genuine MarkdownReader (unframed directly on canvas).
@@ -367,25 +350,22 @@ func renderSessionTranscript(
 					"canDock := availW >= 880 && !disabled\n"+
 					"docked := canDock && !prefs.UserClosed\n"+
 					"```")
-			c.Key("turn-1-assistant")
-			speechbubble.Bubble(c, speechbubble.Options{
+			speechbubble.Bubble(speechbubble.Options{
 				Alignment:    speechbubble.Start,
 				Unframed:     true,
 				FullWidth:    true,
 				PreviewLines: -1,
 				Content: func() {
-					c.Key("turn-1-md")
-					markdown.MarkdownReader(c, &t.t1Prose, prose1, markdown.MarkdownReaderOptions{
+					markdown.MarkdownReader(&t.t1Prose, prose1, markdown.MarkdownReaderOptions{
 						HideHeader:   true,
 						CopyCode:     true,
 						ReduceMotion: reduced,
-					})
+					}).Key("turn-1-md")
 				},
-			})
+			}).Key("turn-1-assistant")
 
 			// Compact TurnChanges summary bar (starts collapsed, opens on click).
-			c.Key("turn-1-changes")
-			t1Changes := diffviewer.TurnChanges(c, &t.t1Changes, []diffviewer.FileChange{
+			t1Changes := diffviewer.TurnChanges(&t.t1Changes, []diffviewer.FileChange{
 				{ID: "tc-review-view", Path: "internal/review/view.go", Kind: diffviewer.FileModified, Stats: diffviewer.DiffStatsOptions{Added: 88, Deleted: 20, Status: diffviewer.StatsComplete}},
 				{ID: "tc-review-store", Path: "internal/review/state/store.go", Kind: diffviewer.FileModified, Stats: diffviewer.DiffStatsOptions{Added: 46, Deleted: 8, Status: diffviewer.StatsComplete}},
 				{ID: "tc-review-doc", Path: "docs/review.md", Kind: diffviewer.FileModified, Stats: diffviewer.DiffStatsOptions{Added: 18, Deleted: 4, Status: diffviewer.StatsComplete}},
@@ -401,54 +381,56 @@ func renderSessionTranscript(
 						act.OnOpenChanges("")
 					}
 				},
-			})
+			}).Key("turn-1-changes")
 			t.bindAnchor(t1Changes, "turn-1-changes")
 		})
 
 		// ---- Turn 2: Follow-up -> Interactive Q&A Card ("一问一答") -> Standalone ToolCall -> Concise answer ----
-		turn2 := ui.Column(c.Key("turn-2")).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
+		turn2 := ui.Column().Key("turn-2").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl))
 		t.bindAnchor(turn2, "turn-2")
 		turn2.Children(func() {
-			c.Key("turn-2-user")
-			speechbubble.Bubble(c, speechbubble.Options{
+			speechbubble.Bubble(speechbubble.Options{
 				Text: wbText(locale,
 					"输入框上方接上 WorkingBar 之后，右侧辅助面板还要默认展开执行计划吗？直接点 WorkingBar 上的 Todo 按钮更顺手。",
 					"With WorkingBar wired above the composer, should the companion panel still show Execution plan by default when the quick Todo button is right there?"),
 				Alignment: speechbubble.End,
 				Metadata:  "17:28",
-			})
+			}).Key("turn-2-user")
 
 			// Interactive Q&A card built strictly from public card.ToolCall + radiocard.RadioCards + button.Button.
-			qaSummary := wbText(locale, "辅助面板默认卡片配置", "Default companion cards & Execution plan")
-			qaStatus := wbText(locale, "待确认", "Needs answer")
-			if t.qaConfirmed {
-				qaStatus = wbText(locale, "已确认", "Answered")
-				if t.qaChoice == "four-cards" {
-					qaSummary = wbText(locale, "已选：保留 4 张卡，执行计划默认折叠", "Selected: Keep all 4 cards, Execution plan folded")
-				} else {
-					qaSummary = wbText(locale, "已选：默认显示 3 张卡（环境 / 上下文 / 协作）", "Selected: Default to 3 cards (Env / Context / Collaboration)")
+			qaSummary := func() string {
+				if !t.qaConfirmed.Get() {
+					return wbText(locale, "辅助面板默认卡片配置", "Default companion cards & Execution plan")
 				}
+				if t.qaChoice.Get() == "four-cards" {
+					return wbText(locale, "已选：保留 4 张卡，执行计划默认折叠", "Selected: Keep all 4 cards, Execution plan folded")
+				}
+				return wbText(locale, "已选：默认显示 3 张卡（环境 / 上下文 / 协作）", "Selected: Default to 3 cards (Env / Context / Collaboration)")
 			}
-			c.Key("turn-2-qa")
-			qaCard := card.ToolCall(c, &t.qaOpen, card.ToolCallOptions{
-				Name:          wbText(locale, "提问", "Question"),
-				Summary:       qaSummary,
-				Status:        qaStatus,
-				NameWidth:     68,
-				Icon:          icons.MessageCircleQuestionMark(),
-				IconTone:      card.ToolIconSand,
-				SoftAttention: !t.qaConfirmed,
-				Succeeded:     t.qaConfirmed,
-				ReduceMotion:  reduced,
+			qaStatus := func() string {
+				if t.qaConfirmed.Get() {
+					return wbText(locale, "已确认", "Answered")
+				}
+				return wbText(locale, "待确认", "Needs answer")
+			}
+			qaCard := card.ToolCall(t.qaOpen, card.ToolCallOptions{
+				Name:              wbText(locale, "提问", "Question"),
+				SummaryFunc:       qaSummary,
+				StatusFunc:        qaStatus,
+				NameWidth:         68,
+				Icon:              icons.MessageCircleQuestionMark(),
+				IconTone:          card.ToolIconSand,
+				SoftAttentionFunc: func() bool { return !t.qaConfirmed.Get() },
+				SucceededFunc:     t.qaConfirmed.Get,
+				ReduceMotion:      reduced,
 				Detail: func() {
-					ui.Column(c.Key("qa-body")).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-						ui.Text(c, wbText(locale,
+					ui.Column().Key("qa-body").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
+						ui.Text(wbText(locale,
 							"WorkingBar 右侧已经自带 Todo 快捷按钮，右侧辅助面板默认展示哪一组卡片更合适？",
 							"WorkingBar already includes a quick Todo trigger. Which default card set should the companion panel show?")).
-							FontSize(labelSize).FontWeight(500).TextColor(primaryInk)
+							Style(s.FontSize(func() float32 { return tok.Get().Typography.Label }), s.FontWeight(500), s.TextColor(func() s.Color { return tok.Get().Text.Primary }))
 
-						c.Key("qa-options")
-						radiocard.RadioCards(c, &t.qaChoice, []radiocard.Option{
+						radiocard.RadioCards(t.qaChoice, []radiocard.Option{
 							{
 								ID:          "three-cards",
 								Label:       wbText(locale, "默认 3 张卡（执行环境 / 上下文 / 协作）", "Default 3 cards (Environment / Context / Collaboration)"),
@@ -466,38 +448,42 @@ func renderSessionTranscript(
 							Compact:      true,
 							ReduceMotion: reduced,
 							OnChange: func(_ string) {
-								t.qaConfirmed = false
+								t.qaConfirmed.Set(false)
 							},
-						})
+						}).Key("qa-options")
 
-						ui.Row(c.Key("qa-actions")).FillWidth().AlignItems(ui.Center).Justify(ui.End).Gap(theme.SpaceTight).Children(func() {
-							confirmLabel := wbText(locale, "应用并确认", "Apply & confirm")
-							if t.qaConfirmed {
-								confirmLabel = wbText(locale, "已应用", "Applied")
+						ui.Row().Key("qa-actions").Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Gap(theme.SpaceTight)).Children(func() {
+							confirmLabel := func() string {
+								if t.qaConfirmed.Get() {
+									return wbText(locale, "已应用", "Applied")
+								}
+								return wbText(locale, "应用并确认", "Apply & confirm")
 							}
-							c.Key("qa-confirm-btn")
-							button.Button(c, confirmLabel, button.Options{
+							confirm := button.Button(confirmLabel, button.Options{
 								Style: button.Style{
 									Variant:      button.Primary,
 									Size:         button.Small,
-									Disabled:     t.qaConfirmed,
+									DisabledFunc: t.qaConfirmed.Get,
 									ReduceMotion: reduced,
 								},
-							}).OnClick(func() {
-								t.qaConfirmed = true
+							}).Key("qa-confirm-btn")
+							onLaunchClick(confirm, func() {
+								if t.qaConfirmed.Peek() {
+									return
+								}
+								t.qaConfirmed.Set(true)
 								if act.OnApplyB2Mode != nil {
-									act.OnApplyB2Mode(t.qaChoice == "four-cards")
+									act.OnApplyB2Mode(t.qaChoice.Peek() == "four-cards")
 								}
 							})
 						})
 					})
 				},
-			})
+			}).Key("turn-2-qa")
 			t.bindAnchor(qaCard, "turn-2-qa")
 
 			// Standalone settled ToolCall showing config sync.
-			c.Key("turn-2-sync")
-			card.ToolCall(c, &t.t2SyncOpen, card.ToolCallOptions{
+			card.ToolCall(t.t2SyncOpen, card.ToolCallOptions{
 				Name:         wbText(locale, "配置", "Config"),
 				Summary:      wbText(locale, "WorkingBar 顶部挂件 · 辅助面板默认 3 卡与拖拽排序", "WorkingBar TopTray · Companion 3-card defaults & drag reorder"),
 				Status:       wbText(locale, "已完成", "Done"),
@@ -508,60 +494,55 @@ func renderSessionTranscript(
 				Succeeded:    true,
 				ReduceMotion: reduced,
 				Detail: func() {
-					ui.Text(c, "TopTray: WorkingBar(Docked) + TodoPopover + GoalPopover + TaskMonitor\nCompanion order: [env, context, collab, plan] · default visible: 3").
-						Font(monoFont).FontSize(captionSize).TextColor(mutedInk).Selectable()
+					ui.Text("TopTray: WorkingBar(Docked) + TodoPopover + GoalPopover + TaskMonitor\nCompanion order: [env, context, collab, plan] · default visible: 3").
+						Style(mono, caption, muted).Selectable()
 				},
-			})
+			}).Key("turn-2-sync")
 
 			// Concise final Markdown answer.
 			prose2 := wbText(locale,
 				"配置已生效：输入框上方常驻 **Docked WorkingBar**（静默态继续保留读数与快捷挂件），右侧辅助面板默认展示 **执行环境 / 上下文 / 协作** 三张卡，右键右上角图标可随时拖拽重排或开启执行计划。",
 				"Configuration updated: the **Docked WorkingBar** stays visible in its quiet settled face above the composer with quick Todo/Goal/Task triggers, while the companion panel defaults to **Environment / Context / Collaboration** and lets you toggle or reorder all four cards from the top-right context popover.")
-			c.Key("turn-2-assistant")
-			speechbubble.Bubble(c, speechbubble.Options{
+			speechbubble.Bubble(speechbubble.Options{
 				Alignment:    speechbubble.Start,
 				Unframed:     true,
 				FullWidth:    true,
 				PreviewLines: -1,
 				Content: func() {
-					c.Key("turn-2-md")
-					markdown.MarkdownReader(c, &t.t2Prose, prose2, markdown.MarkdownReaderOptions{
+					markdown.MarkdownReader(&t.t2Prose, prose2, markdown.MarkdownReaderOptions{
 						HideHeader:   true,
 						CopyCode:     true,
 						ReduceMotion: reduced,
-					})
+					}).Key("turn-2-md")
 				},
-			})
+			}).Key("turn-2-assistant")
 		})
 
 		// ---- Live user-submitted follow-up messages ----
-		for _, msg := range t.extraMsgs {
-			m := msg
+		ui.For(func() []sessionExtraMessage { return t.extraMsgs[:t.messageCount.Get()] }, func(m sessionExtraMessage) int { return m.id }, func(m sessionExtraMessage) {
 			anchorID := fmt.Sprintf("extra-user-%d", m.id)
-			c.Key(anchorID)
 			var attFn func()
 			if len(m.attachments) > 0 {
 				atts := m.attachments
 				attFn = func() {
-					ui.Column(c.Key("extra-atts")).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+					ui.Column().Key("extra-atts").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 						for idx, a := range atts {
-							c.Key(fmt.Sprintf("att-%d", idx))
-							speechbubble.Attachment(c, speechbubble.AttachmentOptions{
+							speechbubble.Attachment(speechbubble.AttachmentOptions{
 								Name:     a.name,
 								Metadata: a.metadata,
-							})
+							}).Key(fmt.Sprintf("att-%d", idx))
 						}
 					})
 				}
 			}
-			bubbleEl := speechbubble.Bubble(c, speechbubble.Options{
+			bubbleEl := speechbubble.Bubble(speechbubble.Options{
 				Text:            m.text,
 				Alignment:       speechbubble.End,
 				Metadata:        wbText(locale, "刚刚", "Just now"),
 				Attachments:     attFn,
 				AttachmentCount: len(m.attachments),
 			})
-			t.bindAnchor(bubbleEl, anchorID)
-		}
+			t.bindAnchor(bubbleEl.Key(anchorID), anchorID)
+		})
 	})
 }

@@ -2,8 +2,8 @@ package workbench
 
 import (
 	"strings"
-	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/keybindings"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
@@ -43,92 +44,68 @@ const (
 type wbSettingsState struct {
 	initialized  bool
 	activePage   settingsPageID
-	navWidth     float32
+	navWidth     *ui.Signal[float32]
 	navCollapsed bool
-	stageWidth   float32
+	stageWidth   *ui.Signal[float32]
 	stageClosed  bool
-	searchQuery  string
-	navScroll    ui.ScrollState
-	stageScroll  ui.ScrollState
+	searchQuery  *ui.Signal[string]
+	navScroll    *ui.ScrollState
+	stageScroll  *ui.ScrollState
 
 	// Per-page scroll and widget states.
-	generalScroll     ui.ScrollState
-	appearanceScroll  ui.ScrollState
-	keybindingsScroll ui.ScrollState
-	placeholderScroll ui.ScrollState
+	generalScroll     *ui.ScrollState
+	appearanceScroll  *ui.ScrollState
+	keybindingsScroll *ui.ScrollState
+	placeholderScroll *ui.ScrollState
 
 	// Fallback Appearance settings state used when Host.RenderAppearance is nil.
 	localAppearanceState appearance.SettingsState
-	localAppearanceVal   appearance.SettingsValue
+	localAppearanceVal   *ui.Signal[appearance.SettingsValue]
 
 	// Keybindings page state.
-	kbState  keybindings.State
-	kbItems  []keybindings.Item
-	kbLocale string
+	kbState keybindings.State
+	kbItems *ui.Signal[[]keybindings.Item]
 
 	// Interface & Interaction page state (Level-2 tabs + adaptive live stages).
 	iface settingsInterfaceState
 }
 
-type ifaceSwitchSlots struct {
-	showWorktrees    bool
-	showNodes        bool
-	showGuides       bool
-	showWorkers      bool
-	showRuntime      bool
-	hoverOn          bool
-	revealOn         bool
-	jumpOn           bool
-	peekOn           bool
-	showEnvFooter    bool
-	usageBorder      bool
-	companionCardVis [4]bool
-}
-
 type settingsInterfaceState struct {
-	activeSubTab string
-	switches     ifaceSwitchSlots
+	activeSubTab *ui.Signal[string]
+	cardScroll   *ui.ScrollState
+	cardOffsets  map[string]float32
 
-	// Sidebar & Worktree sub-tab (StageSide on wide viewports, StageTop on narrow).
-	sidebarScroll       ui.ScrollState
-	sidebarPinned       bool
-	sidebarPinnedInit   bool
-	sidebarTopic        string
-	sidebarLastHover    string
-	sidebarDemoUntil    time.Time
-	sidebarDemoStarted  time.Time
+	sidebarPinned       *ui.Signal[bool]
+	sidebarTopic        *ui.Signal[string]
+	sidebarDemo         settingsDemo
 	sidebarDemoProjects []sidebar.WorkspaceProject
 	sidebarDemoLocale   string
-	sidebarDemoScroll   ui.ScrollState
-	sidebarRevealSeq    uint64
+	sidebarDemoScroll   *ui.ScrollState
+	sidebarRevealSeq    *ui.Signal[uint64]
 
-	// Conversation & Input sub-tab (StageTop via PinnedStage).
-	convScroll        ui.ScrollState
-	convPinned        bool
-	convPinnedInit    bool
+	convScroll        *ui.ScrollState
+	convPinned        *ui.Signal[bool]
 	convDemoComposer  composer.State
-	convDemoWorking   sessionWorkingState
 	convDemoCacheUI   threadpanel.CachePolicyState
-	convDemoPulseEnd  time.Time
+	convDemo          settingsDemo
 	convDemoSeededLoc string
-
-	// Companion panel sub-tab.
-	companionScroll ui.ScrollState
-
-	// Placeholder sub-tabs scroll state.
-	otherScroll ui.ScrollState
 }
 
 func (st *wbSettingsState) ensureInit(locale string) {
 	if !st.initialized {
 		st.initialized = true
 		st.activePage = settingsPageInterface
-		st.navWidth = settingsNavWidth
-		st.stageWidth = settingsStageDefaultWidth
+		st.navWidth = ui.NewSignal(settingsNavWidth)
+		st.stageWidth = ui.NewSignal(settingsStageDefaultWidth)
+		st.searchQuery = ui.NewSignal("")
+		st.navScroll = ui.NewScrollState()
+		st.stageScroll = ui.NewScrollState()
+		st.generalScroll = ui.NewScrollState()
+		st.appearanceScroll = ui.NewScrollState()
+		st.keybindingsScroll = ui.NewScrollState()
+		st.placeholderScroll = ui.NewScrollState()
 		st.localAppearanceState = appearance.NewSettingsState()
-		st.localAppearanceVal = appearance.SettingsValue{
-			Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark},
-		}
+		st.localAppearanceVal = ui.NewSignal(defaultSettingsAppearance())
 	}
 	st.ensureKeybindingsSeeded(locale)
 	st.iface.ensureSeeded(locale)
@@ -139,12 +116,11 @@ func (st *wbSettingsState) dismissTransient() {
 		return
 	}
 	st.kbState.CancelAll()
-	st.kbState.AddOpen = false
-	st.kbState.JSONOpen = false
-	st.iface.sidebarDemoUntil = time.Time{}
-	st.iface.convDemoPulseEnd = time.Time{}
+	st.kbState.SetAddOpen(false)
+	st.kbState.SetJSONOpen(false)
+	st.iface.sidebarDemo.stop()
+	st.iface.convDemo.stop()
 	st.iface.convDemoCacheUI.DismissTransient()
-	st.iface.convDemoWorking.dismissTransient()
 }
 
 func (st *wbSettingsState) close() {
@@ -154,8 +130,9 @@ func (st *wbSettingsState) close() {
 	st.dismissTransient()
 	st.kbState.Close()
 	st.iface.convDemoComposer.Close()
-	st.iface.convDemoWorking.close()
-	st.kbItems = nil
+	if st.kbItems != nil {
+		st.kbItems.Set(nil)
+	}
 	st.iface.sidebarDemoProjects = nil
 }
 
@@ -181,9 +158,7 @@ func (s *State) settingsNavGroups(locale string) []settingsNavGroup {
 	}
 }
 
-func (s *State) settingsNavEntries(locale string) []settingsNavEntry {
-	ifaceModified := s.interfaceModifiedCount() > 0
-	kbModified := keybindings.ModifiedCount(s.settings.kbItems) > 0
+func (s *State) settingsNavEntries(locale string, modified settingsNavChanges) []settingsNavEntry {
 	return []settingsNavEntry{
 		{
 			id: settingsPageGeneral, groupID: "grp-habits",
@@ -199,13 +174,13 @@ func (s *State) settingsNavEntries(locale string) []settingsNavEntry {
 			id: settingsPageInterface, groupID: "grp-habits",
 			label: wbText(locale, "界面与交互", "Interface & Interaction"), icon: icons.LayoutGrid(),
 			keywords: "interface sidebar worktree workingbar composer companion minimal preset 界面 交互 侧栏 极简 辅助面板 输入框 缓存策略",
-			modified: ifaceModified,
+			modified: modified.iface,
 		},
 		{
 			id: settingsPageKeybindings, groupID: "grp-habits",
 			label: wbText(locale, "快捷键", "Keybindings"), icon: icons.Keyboard(),
 			keywords: "keybindings shortcut hotkey chord bind 快捷键 按键 绑定",
-			modified: kbModified,
+			modified: modified.shortcuts,
 		},
 		{
 			id: settingsPageRuntimes, groupID: "grp-runtime",
@@ -245,25 +220,38 @@ func (s *State) settingsCanMountStagePane(windowW float32) bool {
 	return windowW >= settingsSideStageMinW
 }
 
+func (s *State) settingsSideStage(fallback bool) ui.Reader[bool] {
+	size := ui.Current().Size()
+	return ui.NewMemo(func() bool {
+		if w := size.Get().Width; w > 0 {
+			return s.settingsCanMountStagePane(w)
+		}
+		return fallback
+	})
+}
+
 func (s *State) settingsActiveHasStageContent() bool {
 	if s.settings.activePage != settingsPageInterface {
 		return false
 	}
-	sub := s.settings.iface.activeSubTab
+	if s.settings.iface.activeSubTab == nil {
+		return true
+	}
+	sub := s.settings.iface.activeSubTab.Peek()
 	return sub == "" || sub == ifaceSubSidebar || sub == ifaceSubCompanion
 }
 
 func (s *State) settingsCenterAvailWidth(windowW float32, canMountStage bool) float32 {
 	rem := windowW - shellRailWidth
 	if !s.settings.navCollapsed {
-		navW := s.settings.navWidth
+		navW := s.settings.navWidth.Peek()
 		if navW <= 0 {
 			navW = settingsNavWidth
 		}
 		rem -= navW
 	}
 	if canMountStage && !s.settings.stageClosed {
-		stageW := s.settings.stageWidth
+		stageW := s.settings.stageWidth.Peek()
 		if stageW <= 0 {
 			stageW = settingsStageDefaultWidth
 		}
@@ -272,134 +260,171 @@ func (s *State) settingsCenterAvailWidth(windowW float32, canMountStage bool) fl
 	return max(0, rem)
 }
 
+// Concrete shell colors are samples taken before the settings page mounts.
+// Read the live surface for nested previews opened after a theme change.
+func settingsBackground(bg style.Color, chrome bool) style.Attr {
+	if bg.Themed() {
+		return style.Background(bg)
+	}
+	return style.Background(theme.Color(func(t *theme.Tokens) style.Color {
+		if chrome {
+			return split.ChromeSurface(*t)
+		}
+		return t.Surface.Canvas
+	}))
+}
+
 func (s *State) renderSettingsCenterCanvas(
-	c *ui.Context,
 	locale string,
 	windowW float32,
 	canMountStage bool,
-	leftBg, canvasBg ui.Color,
+	leftBg, canvasBg style.Color,
 	reduced bool,
 	host Host,
 ) {
 	s.settings.ensureInit(locale)
-	contentW := s.settingsCenterAvailWidth(windowW, canMountStage)
-
-	ui.Column(c.Key("wb-settings-canvas")).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
+	size := ui.Current().Size()
+	side := s.settingsSideStage(canMountStage)
+	ui.Column().Key("wb-settings-canvas").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), settingsBackground(canvasBg, false)).
 		Label(wbText(locale, "设置中心", "Settings")).Children(func() {
-		switch s.settings.activePage {
-		case settingsPageAppearance:
-			s.renderSettingsAppearancePage(c, locale, contentW, reduced, host)
-		case settingsPageInterface:
-			s.renderSettingsInterfacePage(c, locale, canMountStage, leftBg, reduced)
-		case settingsPageKeybindings:
-			s.renderSettingsKeybindingsPage(c, locale, contentW, reduced)
-		case settingsPageGeneral:
-			s.renderSettingsGeneralPage(c, locale, reduced)
-		default:
-			s.renderSettingsPlaceholderPage(c, locale, s.settings.activePage, reduced)
-		}
-		if canMountStage && s.settings.stageClosed {
+		ui.DynamicOn(func() settingsPageID {
+			s.observeWorkspace()
+			return s.settings.activePage
+		}, func(page settingsPageID) {
+			width := size.Peek().Width
+			if width <= 0 {
+				width = windowW
+			}
+			contentW := s.settingsCenterAvailWidth(width, side.Peek())
+			switch page {
+			case settingsPageAppearance:
+				s.renderSettingsAppearancePage(locale, contentW, reduced, host)
+			case settingsPageInterface:
+				s.renderSettingsInterfacePage(locale, side.Peek(), leftBg, reduced)
+			case settingsPageKeybindings:
+				s.renderSettingsKeybindingsPage(locale, contentW, reduced)
+			case settingsPageGeneral:
+				s.renderSettingsGeneralPage(locale, reduced)
+			default:
+				s.renderSettingsPlaceholderPage(locale, page, reduced)
+			}
+		})
+		ui.Show(func() bool {
+			s.observeWorkspace()
+			return side.Get() && s.settings.stageClosed
+		}, func() {
 			openLabel := wbText(locale, "展开右侧面板", "Expand preview panel")
-			ui.Box(c.Key("wb-settings-expand-stage-anchor")).Absolute().Top(6).Right(10).ZIndex(2).Children(func() {
-				c.Key("settings-stage-expand")
-				button.IconButton(c, openLabel, icons.PanelRight(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
-				}).Tooltip(openLabel).OnClick(func() {
+			ui.Box().Key("wb-settings-expand-stage-anchor").Style(style.Position(style.Absolute), style.Top(6), style.Right(10), style.ZIndex(2)).Children(func() {
+				button.IconButton(openLabel, icons.PanelRight(), button.Style{
+					Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced,
+				}).Key("settings-stage-expand").Tooltip(openLabel).OnClick(func() {
 					s.settings.stageClosed = false
+					s.workspaceChanged()
 				})
 			})
-		}
+		})
 	})
 }
 
 func (s *State) renderSettingsStagePane(
-	c *ui.Context,
 	locale string,
 	mounted bool,
 	hasContent bool,
-	leftBg, canvasBg ui.Color,
+	leftBg, canvasBg style.Color,
 	reduced bool,
 ) {
-	if !mounted {
-		ui.Box(c.Key("wb-settings-stage-empty")).Fill()
-		return
-	}
-	tok := theme.TokensOf(c)
-	st := &s.settings.iface
-	if hasContent {
-		st.ensureSeeded(locale)
-	}
-
-	ui.Column(c.Key("wb-settings-stage-pane")).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
-		Label(wbText(locale, "实时演示面板", "Live Preview Panel")).Children(func() {
-		// 36-DIP header aligned with Settings Nav and main Workbench inspector header.
-		// Stays present even when the active page has no stage content so the center column never jumps.
-		ui.Row(c.Key("settings-stage-head")).FillWidth().Height(shellHeaderHeight).Shrink(0).
-			Padding(0, 8, 0, 14).Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).
-			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-			if hasContent {
-				ui.Text(c, wbText(locale, "实时演示", "Live Preview")).
-					FontSize(tok.Typography.Body).FontWeight(600).TextColor(tok.Text.Primary).
-					SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-			} else {
-				ui.Box(c.Key("settings-stage-head-spacer")).Grow(1)
-			}
-			ui.Row(c.Key("settings-stage-head-actions")).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
-				if hasContent && (st.activeSubTab == "" || st.activeSubTab == ifaceSubSidebar) {
-					c.Key("stage-pane-replay")
-					button.Button(c, wbText(locale, "重播演示", "Replay"), button.Options{
-						Icon: icons.Play(),
-						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Mini,
-							ReduceMotion: reduced,
-						},
-					}).OnClick(func() {
-						st.triggerSidebarDemo(c, st.sidebarTopic, reduced)
-					})
+	size := ui.Current().Size()
+	ui.Show(func() bool {
+		s.observeWorkspace()
+		if w := size.Get().Width; w > 0 {
+			return s.settingsCanMountStagePane(w) && !s.settings.stageClosed
+		}
+		return mounted
+	}, func() {
+		st := &s.settings.iface
+		section := ui.NewMemo(func() string {
+			s.observeWorkspace()
+			if st.activeSubTab == nil {
+				if hasContent {
+					return ifaceSubSidebar
 				}
-				collapseLabel := wbText(locale, "收起右侧面板", "Collapse preview panel")
-				c.Key("settings-stage-collapse")
-				button.IconButton(c, collapseLabel, icons.PanelRight(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
-				}).Tooltip(collapseLabel).OnClick(func() {
-					s.settings.stageClosed = true
+				return ""
+			}
+			sub := st.activeSubTab.Get()
+			if !s.settingsActiveHasStageContent() {
+				return ""
+			}
+			return sub
+		})
+		visible := func() bool { return section.Get() != "" }
+		ui.Column().Key("wb-settings-stage-pane").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), settingsBackground(canvasBg, false)).
+			Label(wbText(locale, "实时演示面板", "Live Preview Panel")).Children(func() {
+			// Keep the header and collapse action mounted on pages without a preview.
+			ui.Row().Key("settings-stage-head").Style(settingsHeader(14)).Children(func() {
+				ui.Show(visible, func() {
+					ui.Text(wbText(locale, "实时演示", "Live Preview")).Style(settingsHeading())
+				}, func() { ui.Box().Key("settings-stage-head-spacer").Style(style.Grow(1)) })
+				ui.Row().Key("settings-stage-head-actions").Style(style.NoShrink(true), style.Gap(4), style.Align(style.Center)).Children(func() {
+					ui.Show(func() bool { return section.Get() == ifaceSubSidebar }, func() {
+						button.Button(wbText(locale, "重播演示", "Replay"), button.Options{
+							Icon:  icons.Play(),
+							Style: button.Style{Variant: button.Quiet, Size: button.Mini, ReduceMotion: reduced},
+						}).Key("stage-pane-replay").OnClick(func() { st.triggerSidebarDemo(st.sidebarTopic.Peek(), reduced) })
+					})
+					collapseLabel := wbText(locale, "收起右侧面板", "Collapse preview panel")
+					button.IconButton(collapseLabel, icons.PanelRight(), button.Style{
+						Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced,
+					}).Key("settings-stage-collapse").Tooltip(collapseLabel).OnClick(func() {
+						s.settings.stageClosed = true
+						s.workspaceChanged()
+					})
 				})
 			})
+			ui.Show(visible, func() {
+				ui.ScrollView().Key("settings-stage-scroll").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Padding(18, 20, 24, 20)).
+					TrackScroll(s.settings.stageScroll).Children(func() {
+					ui.DynamicOn(section.Get, func(sub string) {
+						if sub == ifaceSubCompanion {
+							s.renderCompanionStageContent(locale)
+						} else {
+							s.renderSidebarStageContent(locale, leftBg, reduced, false)
+						}
+					})
+				})
+			}, func() {
+				ui.Box().Key("settings-stage-blank").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0))
+			})
 		})
-
-		if !hasContent {
-			ui.Box(c.Key("settings-stage-blank")).FillWidth().Grow(1).MinWidth(0).MinHeight(0)
-			return
-		}
-
-		ui.Scroll(c.Key("settings-stage-scroll")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).
-			Padding(18, 20, 24, 20).TrackScroll(&s.settings.stageScroll).Children(func() {
-			switch st.activeSubTab {
-			case ifaceSubCompanion:
-				s.renderCompanionStageContent(c, locale, tok)
-			default:
-				s.renderSidebarStageContent(c, locale, leftBg, reduced, false, tok)
-			}
-		})
+	}, func() {
+		ui.Box().Key("wb-settings-stage-empty").Style(style.Width(style.Fill), style.Height(style.Fill))
 	})
 }
 
-func (s *State) renderSettingsNavSidebar(c *ui.Context, locale string, bg ui.Color, reduced bool) {
-	tok := theme.TokensOf(c)
+func settingsHeader(inset float32) style.Attr {
+	return style.Of(style.Width(style.Fill), style.Height(shellHeaderHeight), style.NoShrink(true), style.Padding(0, 8, 0, inset),
+		style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween), style.BorderWidth(0, 0, 1, 0),
+		style.BorderColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Border.Hairline })))
+}
+
+func settingsHeading() style.Attr {
+	return theme.Style(func(tok *theme.Tokens) style.Attr {
+		return style.Of(style.FontSize(tok.Typography.Body), style.FontWeight(600), style.TextColor(tok.Text.Primary),
+			style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+	})
+}
+
+type settingsNavChanges struct{ iface, shortcuts bool }
+
+func (s *State) settingsNavNodes(locale, query string, modified settingsNavChanges) []sidebar.SidebarNode {
 	groups := s.settingsNavGroups(locale)
-	entries := s.settingsNavEntries(locale)
+	entries := s.settingsNavEntries(locale, modified)
 
 	var nodes []sidebar.SidebarNode
-	matchCount := 0
+
 	for _, grp := range groups {
 		var groupLeaves []sidebar.SidebarNode
 		for _, entry := range entries {
-			if entry.groupID != grp.id || !matchesSettingsEntry(entry, s.settings.searchQuery) {
+			if entry.groupID != grp.id || !matchesSettingsEntry(entry, query) {
 				continue
 			}
 			var trailBadge *badge.Options
@@ -412,7 +437,6 @@ func (s *State) renderSettingsNavSidebar(c *ui.Context, locale string, bg ui.Col
 				Icon:          entry.icon,
 				TrailingBadge: trailBadge,
 			})
-			matchCount++
 		}
 		if len(groupLeaves) == 0 {
 			continue
@@ -425,71 +449,92 @@ func (s *State) renderSettingsNavSidebar(c *ui.Context, locale string, bg ui.Col
 		nodes = append(nodes, groupLeaves...)
 	}
 
-	ui.Column(c.Key("wb-settings-nav")).Fill().MinWidth(0).MinHeight(0).
-		Background(bg).
+	return nodes
+}
+
+func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced bool) {
+	query := s.settings.searchQuery
+	selected := ui.NewMemo(func() settingsPageID {
+		s.observeWorkspace()
+		return s.settings.activePage
+	})
+	modified := ui.NewMemo(func() settingsNavChanges {
+		s.observeWorkspace()
+		return settingsNavChanges{s.interfaceModifiedCount() > 0, keybindings.ModifiedCount(s.settings.kbItems.Get()) > 0}
+	})
+	nodes := ui.NewMemoFunc(func() []sidebar.SidebarNode {
+		return s.settingsNavNodes(locale, query.Get(), modified.Get())
+	}, nil)
+	ui.Column().Key("wb-settings-nav").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), settingsBackground(bg, true)).
 		Label(wbText(locale, "设置导航", "Settings Navigation")).Children(func() {
-		c.Key("wb-settings-sidebar")
-		sidebar.Sidebar(c, nodes, sidebar.Options{
-			Label:          wbText(locale, "设置分类", "Settings categories"),
-			SelectedID:     string(s.settings.activePage),
-			SelectOnFocus:  true,
-			RevealSelected: true,
-			ReduceMotion:   reduced,
-			Scroll:         &s.settings.navScroll,
-			ContentPadding: [4]float32{4, 8, 12, 8},
-			Header: func() {
-				// 36-DIP header aligned with the rest of the workbench chrome.
-				ui.Row(c.Key("settings-nav-head")).FillWidth().Height(shellHeaderHeight).Shrink(0).
-					Padding(0, 8, 0, 12).Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).
-					BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-					ui.Text(c, wbText(locale, "设置", "Settings")).
-						FontSize(tok.Typography.Body).FontWeight(600).TextColor(tok.Text.Primary).
-						SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-					backLabel := wbText(locale, "返回工作台", "Back to workbench")
-					c.Key("settings-back-home")
-					button.IconButton(c, backLabel, icons.ArrowLeft(), button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						ReduceMotion: reduced,
-					}).Tooltip(backLabel).OnClick(func() {
-						s.returnToWorkspaceHome()
+		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+			return nodes.Get(), sidebar.Options{
+				Label:          wbText(locale, "设置分类", "Settings categories"),
+				SelectedID:     string(selected.Get()),
+				SelectOnFocus:  true,
+				RevealSelected: true,
+				ReduceMotion:   reduced,
+				Scroll:         s.settings.navScroll,
+				ContentPadding: [4]float32{4, 8, 12, 8},
+				Header: func() {
+					// 36-DIP header aligned with the rest of the workbench chrome.
+					ui.Row().Key("settings-nav-head").Style(settingsHeader(12)).Children(func() {
+						ui.Text(wbText(locale, "设置", "Settings")).
+							Style(settingsHeading())
+						backLabel := wbText(locale, "返回工作台", "Back to workbench")
+
+						button.IconButton(backLabel, icons.ArrowLeft(), button.Style{
+							Variant:      button.Quiet,
+							Size:         button.Compact,
+							ReduceMotion: reduced,
+						}).Key("settings-back-home").Tooltip(backLabel).OnClick(func() {
+							s.returnToWorkspaceHome()
+							s.workspaceChanged()
+						})
 					})
-				})
-				ui.Box(c.Key("settings-nav-search")).FillWidth().Padding(8, 8, 4, 8).Children(func() {
-					c.Key("settings-search-input")
-					input.SearchInput(c, &s.settings.searchQuery, input.SearchOptions{
-						Label:        wbText(locale, "搜索设置", "Search settings"),
-						Placeholder:  wbText(locale, "搜索设置项…", "Search settings…"),
-						Size:         button.Small,
-						ReduceMotion: reduced,
+					ui.Box().Key("settings-nav-search").Style(style.Width(style.Fill), style.Padding(8, 8, 4, 8)).Children(func() {
+						input.SearchInput(query, input.SearchOptions{
+							Label:        wbText(locale, "搜索设置", "Search settings"),
+							Placeholder:  wbText(locale, "搜索设置项…", "Search settings…"),
+							Size:         button.Small,
+							ReduceMotion: reduced,
+						}).Element.Key("settings-search-input")
 					})
-				})
-				if matchCount == 0 && strings.TrimSpace(s.settings.searchQuery) != "" {
-					ui.Column(c.Key("settings-search-empty")).FillWidth().Padding(14, 12).Gap(4).Children(func() {
-						ui.Text(c, wbText(locale, "未找到匹配分类", "No matching section")).
-							FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Secondary)
-						ui.Text(c, wbText(locale, "试试搜索「Worktree」「外观」「快捷键」或「WorkingBar」。", "Try Worktree, appearance, keybindings, or WorkingBar.")).
-							FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).LineHeight(1.45)
+					ui.Show(func() bool { return len(nodes.Get()) == 0 && strings.TrimSpace(query.Get()) != "" }, func() {
+						ui.Column().Key("settings-search-empty").Style(style.Width(style.Fill), style.Padding(14, 12), style.Gap(4)).Children(func() {
+							ui.Text(wbText(locale, "未找到匹配分类", "No matching section")).
+								Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+									return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(500), style.TextColor(tok.Text.Secondary))
+								}))
+							ui.Text(wbText(locale, "试试搜索「Worktree」「外观」「快捷键」或「WorkingBar」。", "Try Worktree, appearance, keybindings, or WorkingBar.")).
+								Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+									return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Muted), style.LineHeight(1.45))
+								}))
+						})
 					})
-				}
-			},
-			Footer: func() {
-				ui.Row(c.Key("settings-nav-footer")).FillWidth().Height(shellFooterHeight).Shrink(0).
-					Padding(0, 12).Gap(6).AlignItems(ui.Center).
-					BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-					ui.Icon(c, icons.Cloud()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					ui.Text(c, wbText(locale, "桌面形态 · 主节点同步", "Desktop · Primary node sync")).
-						FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).
-						SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-				})
-			},
-			OnSelect: func(id string) {
-				next := settingsPageID(id)
-				if s.settings.activePage != next {
-					s.settings.dismissTransient()
-					s.settings.activePage = next
-				}
-			},
-		}).FillWidth().Grow(1).MinHeight(0)
+				},
+				Footer: func() {
+					ui.Row().Key("settings-nav-footer").Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+						return style.Of(style.Width(style.Fill), style.Height(shellFooterHeight), style.NoShrink(true), style.Padding(0, 12), style.Gap(6), style.Align(style.Center), style.BorderColor(tok.Border.Hairline), style.BorderWidth(1, 0, 0, 0))
+					})).Children(func() {
+						ui.Icon(icons.Cloud()).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+							return style.Of(style.Width(13), style.Height(13), style.TextColor(tok.Text.Muted), style.NoShrink(true))
+						})).AccessHidden(true)
+						ui.Text(wbText(locale, "桌面形态 · 主节点同步", "Desktop · Primary node sync")).
+							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+								return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Muted), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+							}))
+					})
+				},
+				OnSelect: func(id string) {
+					next := settingsPageID(id)
+					if s.settings.activePage != next {
+						s.settings.dismissTransient()
+						s.settings.activePage = next
+						s.workspaceChanged()
+					}
+				},
+			}
+		}).Key("wb-settings-sidebar").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 	})
 }

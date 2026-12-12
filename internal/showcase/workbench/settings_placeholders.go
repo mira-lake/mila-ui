@@ -3,6 +3,7 @@ package workbench
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -11,57 +12,55 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (s *State) renderSettingsGeneralPage(c *ui.Context, locale string, reduced bool) {
+func (s *State) renderSettingsGeneralPage(locale string, reduced bool) {
 	langLabel := wbText(locale, "简体中文 (zh-Hans)", "English ("+locale+")")
 
-	ui.Scroll(c.Key("settings-page-general")).Fill().MinWidth(0).MinHeight(0).
-		TrackScroll(&s.settings.generalScroll).Children(func() {
-		ui.Column(c.Key("settings-general-center")).FillWidth().MinWidth(0).AlignItems(ui.Center).
-			Padding(24, 32, 36, 32).Children(func() {
-			settings.Page(c.Key("settings-general-col"), settings.PageOptions{MaxWidth: 780}, func() {
-				settings.PageHeader(c.Key("general-head"), settings.PageHeaderOptions{
+	ui.ScrollView().Key("settings-page-general").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
+		TrackScroll(s.settings.generalScroll).Children(func() {
+		ui.Column().Key("settings-general-center").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(24, 32, 36, 32)).Children(func() {
+			settings.Page(settings.PageOptions{MaxWidth: 780}, func() {
+				settings.PageHeader(settings.PageHeaderOptions{
 					Title:        wbText(locale, "常规", "General"),
 					Context:      wbText(locale, "桌面形态 · 主节点同步", "Desktop · Primary node sync"),
 					Description:  wbText(locale, "基础语言、同步形态与工作台启动偏好。所有桌面设备通过主节点共享同一份默认配置。", "Language, sync profile, and desktop startup defaults shared via the primary node."),
 					ReduceMotion: reduced,
-				})
+				}).Key("general-head")
 
-				settings.Section(c.Key("general-profile-sec"), settings.SectionOptions{
+				settings.Section(settings.SectionOptions{
 					Title: wbText(locale, "当前运行状态", "Current Profile"),
 				}, func(sc *settings.Scope) {
-					sc.Row(c.Key("row-gen-lang"), settings.RowOptions{
+					sc.Row(settings.RowOptions{
 						Title:       wbText(locale, "界面语言", "Interface language"),
 						Description: wbText(locale, "当前工作台跟随宿主语言环境渲染。", "Follows the active host locale."),
 					}, func() {
-						tag.Tag(c.Key("gen-lang-tag"), langLabel, tag.Options{Size: tag.TagMedium})
-					})
-					sc.Row(c.Key("row-gen-formfactor"), settings.RowOptions{
+						tag.Tag(langLabel, tag.Options{Size: tag.TagMedium}).Key("gen-lang-tag")
+					}).Key("row-gen-lang")
+					sc.Row(settings.RowOptions{
 						Title:       wbText(locale, "设备形态分组", "Device form factor"),
 						Description: wbText(locale, "跨 PC / macOS 桌面端统一同步布局与外观；移动端形态独立维护。", "Desktop layouts sync across Windows, macOS, and Linux; mobile profiles stay separate."),
 					}, func() {
-						tag.Tag(c.Key("gen-ff-tag"), wbText(locale, "桌面工作台", "Desktop Workbench"), tag.Options{Size: tag.TagMedium, Tone: tag.TagBrand})
-					})
-				})
+						tag.Tag(wbText(locale, "桌面工作台", "Desktop Workbench"), tag.Options{Size: tag.TagMedium, Tone: tag.TagBrand}).Key("gen-ff-tag")
+					}).Key("row-gen-formfactor")
+				}).Key("general-profile-sec")
 
-				settings.Section(c.Key("general-roadmap-sec"), settings.SectionOptions{
+				settings.Section(settings.SectionOptions{
 					Title:       wbText(locale, "待逐页细化项", "Planned General Controls"),
 					Description: wbText(locale, "骨架结构确认后再逐项接入真实行为与后端存储。", "To be wired once the overall settings layout is finalized."),
 				}, func(sc *settings.Scope) {
-					sc.Block(c.Key("general-roadmap-block"), settings.BlockOptions{}, func() {
-						ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+					sc.Block(settings.BlockOptions{}, func() {
+						ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
 							for i, label := range []string{
 								wbText(locale, "通知与提示音", "Notifications & sounds"),
 								wbText(locale, "启动恢复上次会话", "Restore last session on launch"),
 								wbText(locale, "更新通道与检查", "Release channel & updates"),
 								wbText(locale, "配置导入 / 导出", "Import / Export preferences"),
 							} {
-								c.Key(fmt.Sprintf("gen-chip-%d", i))
-								tag.Tag(c, label, tag.Options{Size: tag.TagMedium})
+								tag.Tag(label, tag.Options{Size: tag.TagMedium}).Key(fmt.Sprintf("gen-chip-%d", i))
 							}
 						})
-					})
-				})
-			})
+					}).Key("general-roadmap-block")
+				}).Key("general-roadmap-sec")
+			}).Key("settings-general-col")
 		})
 	})
 }
@@ -75,9 +74,7 @@ type settingsPlaceholderSpec struct {
 	onAction    func()
 }
 
-func (s *State) renderSettingsPlaceholderPage(c *ui.Context, locale string, page settingsPageID, reduced bool) {
-	tok := theme.TokensOf(c)
-
+func (s *State) renderSettingsPlaceholderPage(locale string, page settingsPageID, reduced bool) {
 	var spec settingsPlaceholderSpec
 	switch page {
 	case settingsPageRuntimes:
@@ -106,6 +103,7 @@ func (s *State) renderSettingsPlaceholderPage(c *ui.Context, locale string, page
 			onAction: func() {
 				s.activeRailID = railIDWorkspace
 				s.openProjectsManager(locale)
+				s.workspaceChanged()
 			},
 		}
 	case settingsPageSecurity:
@@ -135,49 +133,49 @@ func (s *State) renderSettingsPlaceholderPage(c *ui.Context, locale string, page
 				s.leaveProjectsManager()
 				s.closeNewSession()
 				s.showArchived = true
+				s.workspaceChanged()
 			},
 		}
 	}
 
-	ui.Scroll(c.Key("settings-page-placeholder-" + string(page))).Fill().MinWidth(0).MinHeight(0).
-		TrackScroll(&s.settings.placeholderScroll).Children(func() {
-		ui.Column(c.Key("settings-placeholder-center")).FillWidth().MinWidth(0).AlignItems(ui.Center).
-			Padding(24, 32, 36, 32).Children(func() {
-			settings.Page(c.Key("settings-placeholder-col"), settings.PageOptions{MaxWidth: 780}, func() {
-				settings.PageHeader(c.Key("placeholder-head"), settings.PageHeaderOptions{
+	ui.ScrollView().Key("settings-page-placeholder-"+string(page)).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
+		TrackScroll(s.settings.placeholderScroll).Children(func() {
+		ui.Column().Key("settings-placeholder-center").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(24, 32, 36, 32)).Children(func() {
+			settings.Page(settings.PageOptions{MaxWidth: 780}, func() {
+				settings.PageHeader(settings.PageHeaderOptions{
 					Title:        spec.title,
 					Description:  spec.description,
 					ReduceMotion: reduced,
-				})
+				}).Key("placeholder-head")
 
-				settings.Section(c.Key("placeholder-roadmap"), settings.SectionOptions{
+				settings.Section(settings.SectionOptions{
 					Title: wbText(locale, "规划二级分区", "Planned Level-2 Sub-pages"),
 				}, func(sc *settings.Scope) {
-					sc.Block(c.Key("placeholder-chips"), settings.BlockOptions{}, func() {
-						ui.Column(c).FillWidth().Gap(12).Children(func() {
-							ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
+					sc.Block(settings.BlockOptions{}, func() {
+						ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+							ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
 								for i, sub := range spec.subPages {
-									c.Key(fmt.Sprintf("ph-chip-%d", i))
-									tag.Tag(c, sub, tag.Options{Size: tag.TagMedium})
+									tag.Tag(sub, tag.Options{Size: tag.TagMedium}).Key(fmt.Sprintf("ph-chip-%d", i))
 								}
 							})
-							ui.Text(c, spec.detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).LineHeight(1.5)
+							ui.Text(spec.detail).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+								return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Tertiary), style.LineHeight(1.5))
+							}))
 							if spec.actionLabel != "" && spec.onAction != nil {
-								ui.Row(c).Children(func() {
-									c.Key("placeholder-action")
-									button.Button(c, spec.actionLabel, button.Options{
+								ui.Row().Children(func() {
+									button.Button(spec.actionLabel, button.Options{
 										Icon: icons.ArrowLeft(),
 										Style: button.Style{
 											Size:         button.Small,
 											ReduceMotion: reduced,
 										},
-									}).OnClick(spec.onAction)
+									}).Key("placeholder-action").OnClick(spec.onAction)
 								})
 							}
 						})
-					})
-				})
-			})
+					}).Key("placeholder-chips")
+				}).Key("placeholder-roadmap")
+			}).Key("settings-placeholder-col")
 		})
 	})
 }

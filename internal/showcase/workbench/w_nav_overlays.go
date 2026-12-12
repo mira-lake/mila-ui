@@ -1,0 +1,163 @@
+package workbench
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/status"
+)
+
+func (e navEntry) worktreeID() string {
+	if e.wt == nil {
+		return ""
+	}
+	return e.wt.ID
+}
+
+func mountNavMenu(menus map[string]*menu.ActionMenuState, id string) *menu.ActionMenuState {
+	state := menu.NewActionMenuState()
+	menus[id] = state
+	ui.OnCleanup(func() {
+		if menus[id] == state {
+			delete(menus, id)
+		}
+	})
+	return state
+}
+
+// Keep the anchor and warm handoff alive. The detail subtree only exists
+// while the card is shown, and reads the current row instead of its first copy.
+func (d *navState) rowHover(row ui.Element, id string, state *menu.ActionMenuState, reduced bool, maxHeight float32, disabled func() bool, content func()) {
+	hovercard.HoverCard(row, func() hovercard.Options {
+		return hovercard.Options{
+			ID: id, Scope: &d.hoverScope, Placement: hovercard.EndStart,
+			OpenDelay: hovercard.SlowOpenDelay, WarmDelay: hovercard.SlowWarmDelay,
+			Width: 352, MaxHeight: maxHeight, ReduceMotion: reduced,
+			Disabled: disabled() || !d.prefs.HoverEnabled() || state.IsContextOpen() || state.IsOpen(),
+		}
+	}, content)
+}
+
+func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid, id string, reduced bool, invoke func(sidebar.WorktreeMenuActionID)) {
+	state := mountNavMenu(d.worktreeMenus, id)
+	disabled := func() bool {
+		e := list.Get().entries[id]
+		return e.disabled() || e.wt == nil || e.project.ID != pid || d.worktreeMenus[id] != state
+	}
+	d.rowHover(row, id, state, reduced, 0, disabled, func() {
+		ui.Dynamic(func() {
+			wt := list.Get().entries[id].wt
+			if wt == nil {
+				return
+			}
+			meta := d.ensureWorktreeMeta(*wt)
+			changes := wbText(d.locale, "干净", "Clean")
+			if meta.dirtyFiles > 0 {
+				changes = fmt.Sprintf(wbText(d.locale, "%d 处未提交改动", "%d uncommitted"), meta.dirtyFiles)
+			}
+			sidebar.WorktreeHoverCardContent(sidebar.WorktreeHoverCardOptions{
+				Branch: wt.Branch, SyncSummary: fmt.Sprintf("↑%d · ↓%d · %s", meta.ahead, meta.behind, meta.baseRef),
+				ChangeSummary: changes, Clean: meta.dirtyFiles == 0,
+				SessionCount: len(wt.Sessions), RunningCount: worktreeRunningCount(*wt),
+				ActiveShells: meta.activeShells, Node: meta.node, Path: meta.path,
+			})
+		})
+	})
+	opts := ui.NewMemoFunc(func() sidebar.WorktreeMenuOptions {
+		wt := list.Get().entries[id].wt
+		if wt == nil {
+			return sidebar.WorktreeMenuOptions{ObjectID: id, Disabled: true}
+		}
+		meta := d.ensureWorktreeMeta(*wt)
+		return sidebar.WorktreeMenuOptions{
+			ObjectID: id, Branch: wt.Branch, BaseBranch: meta.baseRef, Primary: wt.Primary,
+			Ahead: meta.ahead, Behind: meta.behind, DirtyFiles: meta.dirtyFiles,
+			UnmergedCommits: meta.unmergedCommits, RunningSessions: worktreeRunningCount(*wt),
+			HasRemote: meta.hasRemote, HasUpstream: meta.hasUpstream, PullRequestLabel: meta.prURL,
+			Locked: meta.locked, ContextOnly: true,
+			OnAction: func(objectID string, action sidebar.WorktreeMenuActionID) {
+				if objectID == id && !ui.Untrack(disabled) {
+					invoke(action)
+				}
+			},
+		}
+	}, nil)
+	menu.ActionMenu(state, menu.ActionMenuOptions{
+		ObjectID: id, HeaderIcon: icons.GitBranch(), ContextOnly: true,
+		DisabledFunc: disabled, ReduceMotion: reduced,
+		TitleFunc:  func() string { return opts.Get().Branch },
+		DetailFunc: func() string { return sidebar.WorktreeMenuHeaderDetail(opts.Get()) },
+		ActionsFunc: func() []menu.ActionItem {
+			if !state.IsContextOpen() {
+				return nil
+			}
+			items := sidebar.WorktreeMenuItems(opts.Get())
+			for i := range items {
+				switch sidebar.WorktreeMenuActionID(items[i].ID) {
+				case sidebar.WorktreeActionViewDiff, sidebar.WorktreeActionOpenTerminal,
+					sidebar.WorktreeActionPullRequest, sidebar.WorktreeActionAskAI, sidebar.WorktreeActionRenameBranch:
+					if !items[i].Disabled {
+						items[i].Disabled = true
+						items[i].Reason = wbText(d.locale, "暂未开放", "Unavailable in this view")
+					}
+				}
+			}
+			return items
+		},
+	}, row)
+}
+
+func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, wtID, id string, reduced bool, invoke func(sidebar.WorkspaceSession, sidebar.SessionMenuActionID)) {
+	state := mountNavMenu(d.sessionMenus, id)
+	disabled := func() bool {
+		e := list.Get().entries[id]
+		return e.disabled() || e.session == nil || e.project.ID != pid || e.worktreeID() != wtID || d.sessionMenus[id] != state
+	}
+	d.rowHover(row, id, state, reduced, 420, disabled, func() {
+		ui.Dynamic(func() {
+			e := list.Get().entries[id]
+			sess := e.session
+			if sess == nil {
+				return
+			}
+			meta := d.ensureSessionMeta(d.locale, *sess, e.wt)
+			opts := sidebar.SessionHoverCardOptions{
+				Program: meta.program, ProgramIcon: sess.ProviderIcon, Title: sess.Title,
+				Runtime: sess.Runtime, Status: sess.Status, ActiveWorkers: sess.ActiveWorkers,
+				Fields: meta.fields, Workers: meta.workers, FamilyWorkers: meta.familyWorkers,
+			}
+			if e.wt != nil {
+				opts.WorktreeBranch = e.wt.Branch
+			}
+			sidebar.SessionHoverCardContent(opts)
+		})
+	})
+	type sessionInfo struct {
+		title            string
+		icon             *ui.SVG
+		tone             status.SessionTone
+		unread, disabled bool
+	}
+	info := ui.NewMemo(func() sessionInfo {
+		if sess := list.Get().entries[id].session; sess != nil {
+			return sessionInfo{sess.Title, sess.ProviderIcon, sess.Status.Tone, sess.Status.Unread, disabled()}
+		}
+		return sessionInfo{disabled: true}
+	})
+	sidebar.SessionActionMenuFunc(state, func() sidebar.SessionMenuOptions {
+		m := info.Get()
+		return sidebar.SessionMenuOptions{
+			ObjectID: id, Title: m.title, HeaderIcon: m.icon, Tone: m.tone, Unread: m.unread,
+			ContextOnly: true, Disabled: m.disabled,
+			OnAction: func(objectID string, action sidebar.SessionMenuActionID) {
+				if objectID == id && !ui.Untrack(disabled) {
+					invoke(*list.Peek().entries[id].session, action)
+				}
+			},
+		}
+	}, row)
+}

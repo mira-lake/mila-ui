@@ -245,31 +245,49 @@ func TestRetireB1SessionAndWorktreeLifecycle(t *testing.T) {
 	}
 }
 
+// Run programmatic changes on the same window turn as UI events.
+func mountNavWorkspace(t *testing.T, s *State, mode theme.AppearanceMode, locale string) (*ui.Tester, func(func())) {
+	t.Helper()
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+	var post func(func())
+	tt := newWorkbenchTester(t, func() {
+		post = ui.Current().Post
+		theme.AdoptAppearance(app)
+		s.View(Host{Chrome: ChromeWindows})
+	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale(locale)
+	tt.Frame()
+	tt.Frame()
+	return tt, func(change func()) {
+		post(change)
+		tt.Frame()
+	}
+}
+
 func TestB1SharedFileDirtyDraftIsolationAndReorderAnchorClamp(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
-		s.View(c, Host{Chrome: ChromeWindows})
-	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
-	tt.Frame()
-	tt.Frame()
+	_, step := mountNavWorkspace(t, s, theme.AppearanceLight, "en")
+	change := func(fn func()) {
+		step(func() {
+			fn()
+			s.workspaceChanged()
+		})
+	}
 
 	// Session A (wb-sess-review) and Session B (wb-sess-cli) both open README.md and view.go.
-	s.nav.selectID("wb-sess-review")
-	s.openFileInB1Tab("en", "README.md")
-	tt.Frame()
-	s.openFileInB1Tab("en", "internal/review/view.go")
-	tt.Frame()
+	change(func() {
+		s.nav.selectID("wb-sess-review")
+		s.openFileInB1Tab("en", "README.md")
+	})
+	change(func() { s.openFileInB1Tab("en", "internal/review/view.go") })
 
-	s.nav.selectID("wb-sess-cli")
-	s.openFileInB1Tab("en", "README.md")
-	tt.Frame()
-	s.openFileInB1Tab("en", "internal/review/view.go")
-	tt.Frame()
+	change(func() {
+		s.nav.selectID("wb-sess-cli")
+		s.openFileInB1Tab("en", "README.md")
+	})
+	change(func() { s.openFileInB1Tab("en", "internal/review/view.go") })
 
 	tabAMD := s.findB1Tab("file:wb-sess-review:README.md")
 	tabBMD := s.findB1Tab("file:wb-sess-cli:README.md")
@@ -281,34 +299,34 @@ func TestB1SharedFileDirtyDraftIsolationAndReorderAnchorClamp(t *testing.T) {
 
 	// Make Session B's README.md dirty while keeping Session B's view.go clean.
 	docB := tabBMD.fileView.Markdown.Document()
-	docB.SetSelection(0, 0)
-	docB.InsertText("UNSAVED_B ")
+	step(func() {
+		docB.SetSelection(0, 0)
+		docB.InsertText("UNSAVED_B ")
+	})
 	if !tabBMD.fileView.Markdown.Dirty() {
 		t.Fatal("expected Session B README.md dirty after edit")
 	}
 
 	// Session A saves new revisions of both README.md and view.go.
-	s.c1.saveFile("README.md", "# Saved By Session A\n")
-	s.c1.saveFile("internal/review/view.go", "package review // saved by A\n")
+	step(func() {
+		s.c1.saveFile("README.md", "# Saved By Session A\n")
+		s.c1.saveFile("internal/review/view.go", "package review // saved by A\n")
+	})
 
 	// Render Session B's dirty README.md: unsaved draft MUST be preserved!
-	s.setViewActiveTab("session:wb-sess-cli", tabBMD.id)
-	tt.Frame()
+	change(func() { s.setViewActiveTab("session:wb-sess-cli", tabBMD.id) })
 	if got := tabBMD.fileView.Markdown.Markdown(); got == "# Saved By Session A\n" || !tabBMD.fileView.Markdown.Dirty() {
 		t.Fatalf("dirty README.md draft in Session B was overwritten: dirty=%v content=%q", tabBMD.fileView.Markdown.Dirty(), got)
 	}
 	// Render Session B's clean view.go: MUST auto-reload to Session A's saved revision!
-	s.setViewActiveTab("session:wb-sess-cli", tabBCode.id)
-	tt.Frame()
+	change(func() { s.setViewActiveTab("session:wb-sess-cli", tabBCode.id) })
 	if got := tabBCode.fileView.Code.Buffer.String(); got != "package review // saved by A\n" {
 		t.Fatalf("clean view.go in Session B did not auto-reload: got %q", got)
 	}
 
 	// Render Session A's clean README.md: auto-reloads to rev 2.
-	s.nav.selectID("wb-sess-review")
-	tt.Frame()
-	s.setViewActiveTab("session:wb-sess-review", tabAMD.id)
-	tt.Frame()
+	change(func() { s.nav.selectID("wb-sess-review") })
+	change(func() { s.setViewActiveTab("session:wb-sess-review", tabAMD.id) })
 	if got := tabAMD.fileView.Markdown.Markdown(); got != "# Saved By Session A\n" {
 		t.Fatalf("clean README.md in Session A did not auto-reload: got %q", got)
 	}
@@ -361,26 +379,24 @@ func TestNavStateNodeCodesAreFourCharsAndExcludeLegacy(t *testing.T) {
 
 func TestSetActiveB1TabClosesImageViewerLightbox(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
-		s.View(c, Host{Chrome: ChromeWindows})
-	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("zh-Hans")
-	tt.Frame()
-	tt.Frame()
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceLight, "zh-Hans")
+	change := func(fn func()) {
+		step(func() {
+			fn()
+			s.workspaceChanged()
+		})
+	}
 
-	s.openFileInB1Tab("zh-Hans", "assets/diagram.svg")
-	tt.Frame()
+	change(func() { s.openFileInB1Tab("zh-Hans", "assets/diagram.svg") })
 	openLightbox := func(label string) {
 		t.Helper()
 		thumbBtn, ok := tt.AccessByRole(ui.RoleButton, "放大查看：diagram.svg")
 		if !ok {
 			t.Fatalf("%s: missing thumbnail button for diagram.svg", label)
 		}
-		tt.ClickAt(thumbBtn.Bounds.X+thumbBtn.Bounds.W/2, thumbBtn.Bounds.Y+thumbBtn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: thumbBtn.Bounds.X + thumbBtn.Bounds.W/2, Y: thumbBtn.Bounds.Y + thumbBtn.Bounds.H/2})
 		tt.Frame()
 		if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); !open {
 			t.Fatalf("%s: expected diagram.svg lightbox dialog to open", label)
@@ -389,41 +405,34 @@ func TestSetActiveB1TabClosesImageViewerLightbox(t *testing.T) {
 
 	// 1. Programmatic same-scope tab switch closes the image tab's lightbox.
 	openLightbox("programmatic")
-	s.openFileInB1Tab("zh-Hans", "README.md")
-	tt.Frame()
+	change(func() { s.openFileInB1Tab("zh-Hans", "README.md") })
 	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
 		t.Fatal("lightbox remained open after programmatic switch in the same scope")
 	}
-	s.openFileInB1Tab("zh-Hans", "assets/diagram.svg")
-	tt.Frame()
+	change(func() { s.openFileInB1Tab("zh-Hans", "assets/diagram.svg") })
 	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
 		t.Fatal("lightbox auto-reopened after returning from programmatic switch")
 	}
 
 	// 2. Direct viewActiveTab mutation between frames closes lightbox cleanly.
 	openLightbox("between-frame-tab-switch")
-	s.b1.viewActiveTab[s.b1.activeViewKey] = "sess:wb-sess-shell"
-	tt.Frame()
+	change(func() { s.b1.viewActiveTab[s.b1.activeViewKey] = "sess:wb-sess-shell" })
 	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
 		t.Fatal("lightbox remained open after between-frame tab switch")
 	}
-	s.b1.viewActiveTab[s.b1.activeViewKey] = "file:wb-sess-shell:assets/diagram.svg"
-	tt.Frame()
+	change(func() { s.b1.viewActiveTab[s.b1.activeViewKey] = "file:wb-sess-shell:assets/diagram.svg" })
 	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
 		t.Fatal("lightbox auto-reopened after returning from between-frame tab switch")
 	}
 
 	// 3. Cross-view switch closes the previous view's active image tab lightbox.
 	openLightbox("cross-view")
-	s.nav.selectID("wb-sess-contrast")
-	tt.Frame()
+	change(func() { s.nav.selectID("wb-sess-contrast") })
 	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
 		t.Fatal("lightbox remained open after cross-view switch")
 	}
-	s.nav.selectID("wb-sess-shell")
-	tt.Frame()
-	s.openFileInB1Tab("zh-Hans", "assets/diagram.svg")
-	tt.Frame()
+	change(func() { s.nav.selectID("wb-sess-shell") })
+	change(func() { s.openFileInB1Tab("zh-Hans", "assets/diagram.svg") })
 	if _, open := tt.AccessByRole(ui.RoleDialog, "diagram.svg"); open {
 		t.Fatal("lightbox auto-reopened after returning from cross-view switch")
 	}
@@ -508,7 +517,7 @@ func TestNavStateAutoSortSessionReorderMaterializesDisplayedOrder(t *testing.T) 
 		t.Run(tc.name, func(t *testing.T) {
 			// Verify both direct navState transition and live workbench pointer drag.
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.nav.init("en")
 			projs, projOpen, wtOpen := makeProjects()
 			s.nav.projects = projs
@@ -518,14 +527,7 @@ func TestNavStateAutoSortSessionReorderMaterializesDisplayedOrder(t *testing.T) 
 			projPtrBefore := &s.nav.projects[0]
 			wtPtrBefore := &s.nav.projects[0].Worktrees[0]
 
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				s.View(c, Host{Chrome: ChromeWindows})
-			}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			tt.SetLocale("en")
-			tt.Frame()
-			tt.Frame()
+			tt, _ := mountNavWorkspace(t, s, theme.AppearanceLight, "en")
 
 			findRow := func(prefix string) ui.Rect {
 				t.Helper()
@@ -547,9 +549,9 @@ func TestNavStateAutoSortSessionReorderMaterializesDisplayedOrder(t *testing.T) 
 			}
 
 			// Drag displayed index 0 onto displayed index 1 -> expect [second, first, third].
-			tt.Press(first.X+40, first.Y+first.H/2)
-			tt.Move(first.X+40, second.Y+second.H/2+4)
-			tt.Release(first.X+40, second.Y+second.H/2+4)
+			tt.Press(ui.Point{X: first.X + 40, Y: first.Y + first.H/2}, 0)
+			tt.MoveTo(ui.Point{X: first.X + 40, Y: second.Y + second.H/2 + 4})
+			tt.Release(ui.Point{X: first.X + 40, Y: second.Y + second.H/2 + 4})
 			tt.Frame()
 
 			if s.nav.prefs.Sort != sidebar.WorkspaceSortManual {
@@ -576,7 +578,7 @@ func TestNavStateAutoSortSessionReorderMaterializesDisplayedOrder(t *testing.T) 
 
 func TestNavStatePrefsAndTreeToggleCallbacks(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 
 	var prefsEvents []sidebar.WorkspacePrefs
 	var projToggles []string
@@ -591,14 +593,7 @@ func TestNavStatePrefsAndTreeToggleCallbacks(t *testing.T) {
 		wtToggles = append(wtToggles, projectID+"/"+worktreeID+":"+boolWord(expanded))
 	}
 
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
-		s.View(c, Host{Chrome: ChromeWindows})
-	}, 1440, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
-	tt.Frame()
-	tt.Frame()
+	tt, step := mountNavWorkspace(t, s, theme.AppearanceDark, "en")
 
 	// Collapsing and expanding the Projects section updates WorkspacePrefs and fires OnPrefsChange.
 	if err := tt.Click("Projects"); err != nil {
@@ -621,12 +616,12 @@ func TestNavStatePrefsAndTreeToggleCallbacks(t *testing.T) {
 	if !ok {
 		t.Fatal("missing studio-app project row")
 	}
-	tt.ClickAt(projRow.Bounds.X+40, projRow.Bounds.Y+projRow.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: projRow.Bounds.X + 40, Y: projRow.Bounds.Y + projRow.Bounds.H/2})
 	tt.Frame()
 	if len(projToggles) != 1 || projToggles[0] != "wb-proj-ui:false" {
 		t.Fatalf("projToggles = %v, want [wb-proj-ui:false]", projToggles)
 	}
-	tt.ClickAt(projRow.Bounds.X+40, projRow.Bounds.Y+projRow.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: projRow.Bounds.X + 40, Y: projRow.Bounds.Y + projRow.Bounds.H/2})
 	tt.Frame()
 	if len(projToggles) != 2 || projToggles[1] != "wb-proj-ui:true" {
 		t.Fatalf("projToggles after reopen = %v, want [wb-proj-ui:false wb-proj-ui:true]", projToggles)
@@ -636,15 +631,17 @@ func TestNavStatePrefsAndTreeToggleCallbacks(t *testing.T) {
 	if !ok {
 		t.Fatal("missing feat/nav-bar worktree row")
 	}
-	tt.ClickAt(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+	tt.ClickAt(ui.Point{X: wtBox.X + wtBox.W/2, Y: wtBox.Y + wtBox.H/2})
 	tt.Frame()
 	if len(wtToggles) != 1 || wtToggles[0] != "wb-proj-ui/wb-wt-ui-nav:false" {
 		t.Fatalf("wtToggles = %v, want [wb-proj-ui/wb-wt-ui-nav:false]", wtToggles)
 	}
 
 	// View menu toggle updates WorkspacePrefs and notifies OnPrefsChange.
-	s.nav.filter.ViewMenuOpen = true
-	tt.Frame()
+	step(func() {
+		s.nav.filter.ViewMenuOpen = true
+		s.nav.filter.Invalidate()
+	})
 	if err := tt.Click("Link reveal highlight"); err != nil {
 		t.Fatalf("click Link reveal highlight: %v", err)
 	}

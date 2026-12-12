@@ -12,11 +12,11 @@ import (
 
 func TestWorkbenchHomeButtonExitsArchivedAndProjects(t *testing.T) {
 	wb := workbench.New()
-	defer wb.Close()
+	t.Cleanup(wb.Close)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		wb.View(c, workbench.Host{})
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		wb.View(workbench.Host{})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -43,7 +43,7 @@ func TestWorkbenchHomeButtonExitsArchivedAndProjects(t *testing.T) {
 
 	// 2. Open Project Management (hover reveal on Projects header), then click rail Home -> must return to workspace session.
 	if rect, ok := tt.Find("项目"); ok {
-		tt.Move(rect.X+4, rect.Y+4)
+		tt.MoveTo(ui.Point{X: rect.X + 4, Y: rect.Y + 4})
 		tt.Frame()
 	}
 	if err := tt.Click("管理项目"); err != nil {
@@ -64,16 +64,18 @@ func TestWorkbenchHomeButtonExitsArchivedAndProjects(t *testing.T) {
 
 func TestWorkbenchSettingsThreePaneLayoutAndDraggablePreview(t *testing.T) {
 	wb := workbench.New()
-	defer wb.Close()
+	t.Cleanup(wb.Close)
 
-	mode := theme.AppearanceDark
+	mode := ui.NewSignal(theme.AppearanceDark)
 	appearanceCalled := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-		wb.View(c, workbench.Host{
-			RenderAppearance: func(c *ui.Context, maxWidth float32) {
+	var appearanceWidth float32
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(mode)
+		wb.View(workbench.Host{
+			RenderAppearance: func(width func() float32) {
 				appearanceCalled++
-				ui.Text(c, "宿主外观面板已挂载")
+				ui.Watch(width, func(next, _ float32) { appearanceWidth = next })
+				ui.Text("宿主外观面板已挂载")
 			},
 		})
 	}, 1920, 1080, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -127,7 +129,7 @@ func TestWorkbenchSettingsThreePaneLayoutAndDraggablePreview(t *testing.T) {
 
 	// Render cleanly across Moon Light, Moon Dark, and Pure Black OLED.
 	for _, m := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		mode = m
+		mode.Set(m)
 		tt.Frame()
 	}
 
@@ -183,6 +185,26 @@ func TestWorkbenchSettingsThreePaneLayoutAndDraggablePreview(t *testing.T) {
 	if stageApp, ok := tt.Find("实时演示面板"); !ok || math.Abs(float64(stageApp.W-stageRect.W)) > 0.5 {
 		t.Fatalf("C pane must stay open empty at identical width on Appearance page: ok=%v rect=%+v", ok, stageApp)
 	}
+	checkAppearance := func() {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		center, ok := tt.Find("设置中心")
+		if !ok || appearanceCalled != 1 || math.Abs(float64(appearanceWidth-(center.W-64))) > 0.5 {
+			t.Errorf("appearance width=%v mounts=%d center=%+v", appearanceWidth, appearanceCalled, center)
+		}
+	}
+	checkAppearance()
+	tt.Resize(980, 900)
+	checkAppearance()
+	tt.Resize(1920, 1080)
+	checkAppearance()
+	for _, label := range []string{"收起右侧面板", "展开右侧面板"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		checkAppearance()
+	}
 
 	// Switch to Keybindings -> centered full table inside stable B; C stays mounted empty at same width.
 	if err := tt.Click("快捷键"); err != nil {
@@ -233,11 +255,11 @@ func TestWorkbenchSettingsThreePaneLayoutAndDraggablePreview(t *testing.T) {
 
 func TestWorkbenchSettingsLiveSyncPresetsAndMicroDemoIdleSettle(t *testing.T) {
 	wb := workbench.New()
-	defer wb.Close()
+	t.Cleanup(wb.Close)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		wb.View(c, workbench.Host{})
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		wb.View(workbench.Host{})
 	}, 1440, 900)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -260,7 +282,7 @@ func TestWorkbenchSettingsLiveSyncPresetsAndMicroDemoIdleSettle(t *testing.T) {
 	if !okCenter {
 		t.Fatal("expected center settings pane")
 	}
-	tt.Scroll(centerRect.X+centerRect.W/2, centerRect.Y+centerRect.H/2, 0, 480)
+	tt.Scroll(centerRect.Center(), 0, 480)
 	tt.Frame()
 	tt.Frame()
 	stageAfter, okStageAfter := tt.Find("实时演示面板")
@@ -276,7 +298,7 @@ func TestWorkbenchSettingsLiveSyncPresetsAndMicroDemoIdleSettle(t *testing.T) {
 	if !ok {
 		t.Fatal("missing DragCollapse RoleSwitch")
 	}
-	tt.ClickAt(dragSw.Bounds.X+dragSw.Bounds.W/2, dragSw.Bounds.Y+dragSw.Bounds.H/2)
+	tt.ClickAt(dragSw.Bounds.Center())
 	tt.Frame()
 	if !wb.DragCollapse() {
 		t.Fatal("expected DragCollapse to become true immediately after toggling in Settings")
@@ -290,8 +312,8 @@ func TestWorkbenchSettingsLiveSyncPresetsAndMicroDemoIdleSettle(t *testing.T) {
 	tt.Advance(2600 * time.Millisecond)
 	tt.Frame()
 	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("settings micro-demo must settle cleanly with FramePending() == false after duration")
+	if workbenchPending(tt) {
+		t.Fatal("settings micro-demo must settle cleanly without pending frames, animations, or timers after duration")
 	}
 
 	// Apply Minimal preset: verify Minimal-exclusive setting (HideWorktrees ->
@@ -323,11 +345,11 @@ func TestWorkbenchSettingsLiveSyncPresetsAndMicroDemoIdleSettle(t *testing.T) {
 
 func TestWorkbenchSettingsKeybindingsLiveDispatchAndScope(t *testing.T) {
 	wb := workbench.New()
-	defer wb.Close()
+	t.Cleanup(wb.Close)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		wb.View(c, workbench.Host{})
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		wb.View(workbench.Host{})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -356,7 +378,7 @@ func TestWorkbenchSettingsKeybindingsLiveDispatchAndScope(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing recorder button for toggle sidebar; texts=%v", tt.Texts())
 	}
-	tt.ClickAt(rec.Bounds.X+rec.Bounds.W/2, rec.Bounds.Y+rec.Bounds.H/2)
+	tt.ClickAt(rec.Bounds.Center())
 	tt.Frame()
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyB)
 	tt.Frame()
@@ -425,11 +447,11 @@ func TestWorkbenchSettingsKeybindingsLiveDispatchAndScope(t *testing.T) {
 
 func TestWorkbenchSettingsDefaultCachePolicyAppliesOnlyToNewSessions(t *testing.T) {
 	wb := workbench.New()
-	defer wb.Close()
+	t.Cleanup(wb.Close)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		wb.View(c, workbench.Host{})
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		wb.View(workbench.Host{})
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -453,7 +475,7 @@ func TestWorkbenchSettingsDefaultCachePolicyAppliesOnlyToNewSessions(t *testing.
 	if !okCenter {
 		t.Fatal("missing Settings center pane")
 	}
-	tt.Wheel(centerRect.X+centerRect.W/2, centerRect.Y+centerRect.H-80, 0, 240)
+	tt.Wheel(ui.Point{X: centerRect.X + centerRect.W/2, Y: centerRect.Y + centerRect.H - 80}, 0, 240, false, 0)
 	tt.Frame()
 	if err := tt.Click("自动压缩"); err != nil {
 		t.Fatalf("select Auto compact default cache policy: %v", err)
@@ -478,7 +500,7 @@ func TestWorkbenchSettingsDefaultCachePolicyAppliesOnlyToNewSessions(t *testing.
 	if !ok {
 		t.Fatalf("missing New Session composer field; texts=%v", tt.Texts())
 	}
-	tt.ClickAt(field.Bounds.X+20, field.Bounds.Y+20)
+	tt.ClickAt(ui.Point{X: field.Bounds.X + 20, Y: field.Bounds.Y + 20})
 	tt.Type("verify new session cache policy")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -490,11 +512,11 @@ func TestWorkbenchSettingsDefaultCachePolicyAppliesOnlyToNewSessions(t *testing.
 
 func TestWorkbenchSettingsSwitchMultiFrameDragAndCompanionPresetConsistency(t *testing.T) {
 	wb := workbench.New()
-	defer wb.Close()
+	t.Cleanup(wb.Close)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		wb.View(c, workbench.Host{})
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		wb.View(workbench.Host{})
 	}, 1920, 1080, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -513,13 +535,13 @@ func TestWorkbenchSettingsSwitchMultiFrameDragAndCompanionPresetConsistency(t *t
 	}
 	y := wtSw.Bounds.Y + wtSw.Bounds.H/2
 	xStart := wtSw.Bounds.X + wtSw.Bounds.W - 4
-	tt.Press(xStart, y)
+	tt.Press(ui.Point{X: xStart, Y: y}, 0)
 	tt.Frame()
-	tt.Move(xStart-10, y)
+	tt.MoveTo(ui.Point{X: xStart - 10, Y: y})
 	tt.Frame()
-	tt.Move(wtSw.Bounds.X+2, y)
+	tt.MoveTo(ui.Point{X: wtSw.Bounds.X + 2, Y: y})
 	tt.Frame()
-	tt.Release(wtSw.Bounds.X+2, y)
+	tt.Release(ui.Point{X: wtSw.Bounds.X + 2, Y: y})
 	tt.Frame()
 	wtAfter, _ := tt.AccessByRole(ui.RoleSwitch, "显示 Worktree 层级")
 	if wtAfter.Checked {
@@ -541,7 +563,7 @@ func TestWorkbenchSettingsSwitchMultiFrameDragAndCompanionPresetConsistency(t *t
 	if !ok || planSw.Checked {
 		t.Fatalf("expected Execution Plan OFF by default: ok=%v checked=%v", ok, planSw.Checked)
 	}
-	tt.ClickAt(planSw.Bounds.X+planSw.Bounds.W/2, planSw.Bounds.Y+planSw.Bounds.H/2)
+	tt.ClickAt(planSw.Bounds.Center())
 	tt.Frame()
 	if !tt.HasText("已自定义") || !tt.HasText("恢复默认") {
 		t.Fatalf("toggling Execution Plan ON alone must surface Customized + Reset defaults; texts=%v", tt.Texts())
@@ -560,7 +582,7 @@ func TestWorkbenchSettingsSwitchMultiFrameDragAndCompanionPresetConsistency(t *t
 	if !ok || !envSw.Checked {
 		t.Fatalf("expected Environment ON by default: ok=%v checked=%v", ok, envSw.Checked)
 	}
-	tt.ClickAt(envSw.Bounds.X+envSw.Bounds.W/2, envSw.Bounds.Y+envSw.Bounds.H/2)
+	tt.ClickAt(envSw.Bounds.Center())
 	tt.Frame()
 	if !tt.HasText("已自定义") || !tt.HasText("恢复默认") {
 		t.Fatalf("toggling Environment OFF alone must surface Customized + Reset defaults; texts=%v", tt.Texts())
@@ -577,11 +599,11 @@ func TestWorkbenchSettingsSwitchMultiFrameDragAndCompanionPresetConsistency(t *t
 
 func TestWorkbenchSettingsNarrowFoldsSideStageToPinnedStage(t *testing.T) {
 	wb := workbench.New()
-	defer wb.Close()
+	t.Cleanup(wb.Close)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		wb.View(c, workbench.Host{})
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		wb.View(workbench.Host{})
 	}, 960, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -593,7 +615,7 @@ func TestWorkbenchSettingsNarrowFoldsSideStageToPinnedStage(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	// At 960 DIP total width (< 1120 breakpoint), C pane hides and Sidebar & Worktree
+	// At 960 DIP total width (< 1040 breakpoint), C pane hides and Sidebar & Worktree
 	// folds cleanly into top PinnedStage inside B.
 	if _, ok := tt.Find("实时演示面板"); ok {
 		t.Fatal("expected right C pane hidden on narrow 960-DIP viewport")

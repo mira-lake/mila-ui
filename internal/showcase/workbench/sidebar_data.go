@@ -75,9 +75,10 @@ type navState struct {
 	archives      map[string]*button.UndoButtonState
 	archived      map[string]bool
 
-	scroll      ui.ScrollState
+	scroll      *ui.ScrollState
 	revealID    string
 	revealSeq   uint64
+	revealedSeq uint64
 	nextSeq     int
 	locale      string
 	initialized bool
@@ -96,6 +97,7 @@ func (d *navState) applyPrefsChange(next sidebar.WorkspacePrefs) {
 }
 
 func (d *navState) notifyPrefsChange() {
+	d.filter.Invalidate()
 	if d.onPrefsChange != nil {
 		d.onPrefsChange(d.prefs.Clone())
 	}
@@ -117,7 +119,7 @@ func (d *navState) init(locale string) {
 	if !d.initialized {
 		d.bots = []string{"Bot 1", "Bot 2", "Bot 3"}
 		d.prefs = sidebar.WorkspacePrefs{}
-		d.filter.Reset()
+		d.scroll = ui.NewScrollState()
 		d.worktreeMenus = make(map[string]*menu.ActionMenuState)
 		d.sessionMenus = make(map[string]*menu.ActionMenuState)
 		d.archives = make(map[string]*button.UndoButtonState)
@@ -135,23 +137,20 @@ func (d *navState) init(locale string) {
 
 func (d *navState) dismissTransient() {
 	d.hoverScope.Close()
-	d.filter.ViewMenuOpen = false
+	if d.filter.ViewMenuOpen {
+		d.filter.ViewMenuOpen = false
+		d.filter.Invalidate()
+	}
 	for _, st := range d.worktreeMenus {
-		if st != nil {
-			st.Open = false
-			st.ContextOpen = false
-		}
+		st.Close()
 	}
 	for _, st := range d.sessionMenus {
-		if st != nil {
-			st.Open = false
-			st.ContextOpen = false
-		}
+		st.Close()
 	}
 }
 
 func (d *navState) close() {
-	d.hoverScope.Close()
+	d.dismissTransient()
 	for _, st := range d.archives {
 		if st != nil {
 			st.Close()
@@ -172,30 +171,6 @@ func (d *navState) runtimeTagMode() sidebar.RuntimeTagMode {
 		return sidebar.RuntimeTagHidden
 	}
 	return sidebar.RuntimeTagHover
-}
-
-func (d *navState) worktreeMenuState(id string) *menu.ActionMenuState {
-	if d.worktreeMenus == nil {
-		d.worktreeMenus = make(map[string]*menu.ActionMenuState)
-	}
-	st := d.worktreeMenus[id]
-	if st == nil {
-		st = new(menu.ActionMenuState)
-		d.worktreeMenus[id] = st
-	}
-	return st
-}
-
-func (d *navState) sessionMenuState(id string) *menu.ActionMenuState {
-	if d.sessionMenus == nil {
-		d.sessionMenus = make(map[string]*menu.ActionMenuState)
-	}
-	st := d.sessionMenus[id]
-	if st == nil {
-		st = new(menu.ActionMenuState)
-		d.sessionMenus[id] = st
-	}
-	return st
 }
 
 func (d *navState) reveal(id string) {
@@ -1018,15 +993,24 @@ func (d *navState) createSessionInWorktree(locale, projectID, worktreeID string,
 	return ""
 }
 
+func expandNavParent(expanded, open *bool) {
+	*expanded = true
+	if open != nil {
+		*open = true
+	}
+}
+
 func (d *navState) expandAllWorktrees() {
 	if d.prefs.SectionCollapsed {
 		d.prefs.SectionCollapsed = false
 		d.notifyPrefsChange()
 	}
 	for pi := range d.projects {
-		d.projects[pi].Expanded = true
-		for wi := range d.projects[pi].Worktrees {
-			d.projects[pi].Worktrees[wi].Expanded = true
+		p := &d.projects[pi]
+		expandNavParent(&p.Expanded, p.Open)
+		for wi := range p.Worktrees {
+			w := &p.Worktrees[wi]
+			expandNavParent(&w.Expanded, w.Open)
 		}
 	}
 	d.filter.ExpandAllOverrides()
@@ -1094,12 +1078,11 @@ func (d *navState) toggleHibernateByID(id string) {
 }
 
 func (d *navState) disposeSessionState(id string) {
-	if st := d.archives[id]; st != nil {
-		st.Close()
-		delete(d.archives, id)
-	}
+	// An archive and restore can share a turn. Invalidate the old ticket
+	// and menu immediately, but let the keyed row own their lifetime.
+	d.archives[id].Reset()
+	d.sessionMenus[id].Close()
 	delete(d.archived, id)
-	delete(d.sessionMenus, id)
 	delete(d.sessionMeta, id)
 }
 
@@ -1149,7 +1132,7 @@ func (d *navState) removeWorktreeByID(wtID string) (bool, []string) {
 				removedSessions = append(removedSessions, s.ID)
 				d.disposeSessionState(s.ID)
 			}
-			delete(d.worktreeMenus, w.ID)
+			d.worktreeMenus[w.ID].Close()
 			delete(d.worktreeMeta, w.ID)
 			p.Worktrees = slices.Delete(p.Worktrees, wi, wi+1)
 			if selInside {
@@ -1193,7 +1176,7 @@ func (d *navState) pruneSettledArchives(locale string) {
 			return false
 		}
 		st := d.archives[s.ID]
-		return st == nil || st.Phase() != button.UndoSucceeded || st.Settled()
+		return st == nil || ui.Untrack(st.Phase) != button.UndoSucceeded || ui.Untrack(st.Settled)
 	}
 	var existing map[string]bool
 	var added []archivedSessionRecord
@@ -1262,7 +1245,7 @@ func (d *navState) pruneSettledArchives(locale string) {
 	}
 }
 
-func (d *navState) handleWorktreeAction(c *ui.Context, locale, projID, wtID string, action sidebar.WorktreeMenuActionID) (bool, []string) {
+func (d *navState) handleWorktreeAction(locale, projID, wtID string, action sidebar.WorktreeMenuActionID) (bool, []string) {
 	orig := d.findWorktreeByID(wtID)
 	if orig == nil {
 		return false, nil
@@ -1274,8 +1257,8 @@ func (d *navState) handleWorktreeAction(c *ui.Context, locale, projID, wtID stri
 	case sidebar.WorktreeActionNewSession:
 		d.createSessionInTarget(locale, projID, orig.ID)
 	case sidebar.WorktreeActionCopyPath:
-		if meta.path != "" && c != nil {
-			c.Services().WriteClipboard(meta.path)
+		if meta.path != "" {
+			ui.Current().WriteClipboard(meta.path)
 		}
 	case sidebar.WorktreeActionCommit:
 		meta.dirtyFiles = 0

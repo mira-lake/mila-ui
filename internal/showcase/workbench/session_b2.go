@@ -26,8 +26,8 @@ type b2SessionState struct {
 	initialized bool
 	planOpen    bool
 	collabOpen  bool
-	contextOpen bool
-	contextCats bool
+	contextOpen *ui.Signal[bool]
+	contextCats *ui.Signal[bool]
 	envOpen     bool
 }
 
@@ -38,8 +38,8 @@ func (s *b2SessionState) ensureInitialized() {
 	s.initialized = true
 	// Static/telemetry cards and Execution plan default folded; Collaboration defaults open.
 	s.envOpen = false
-	s.contextOpen = false
-	s.contextCats = true
+	s.contextOpen = ui.NewSignal(false)
+	s.contextCats = ui.NewSignal(true)
 	s.collabOpen = true
 	s.planOpen = false
 }
@@ -158,28 +158,29 @@ func sessionCachePolicyLabels(locale string) threadpanel.CachePolicyLabels {
 	}
 }
 
-func sessionB2CompanionCards(c *ui.Context, state *sessionViewState, data b2Data, locale string, reduced bool) []threadpanel.CompanionCard {
+func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string, reduced bool) []threadpanel.CompanionCard {
 	return []threadpanel.CompanionCard{
 		{
 			ID:    b2CardEnvID,
 			Title: wbText(locale, "执行环境", "Environment"),
 			Icon:  icons.Monitor(),
 			Render: func() {
-				c.Key("b2-card-env")
-				threadpanel.EnvironmentCard(c, &state.b2.envOpen, threadpanel.EnvironmentCardOptions{
-					Environment: data.Environment,
-					Node:        data.Machine,
-					Branch:      data.Branch,
-					Model:       state.exec.activeModelShortLabel(),
-					Directory:   data.Directory,
-					Labels: threadpanel.EnvironmentCardLabels{
-						Title:       wbText(locale, "执行环境", "Environment"),
-						Environment: wbText(locale, "环境", "Env"),
-						Node:        wbText(locale, "节点", "Node"),
-						Branch:      wbText(locale, "分支", "Branch"),
-						Model:       wbText(locale, "模型", "Model"),
-						Directory:   wbText(locale, "目录", "Dir"),
-					},
+				ui.DynamicOn(state.modelLabel, func(model string) {
+					threadpanel.EnvironmentCard(&state.b2.envOpen, threadpanel.EnvironmentCardOptions{
+						Environment: data.Environment,
+						Node:        data.Machine,
+						Branch:      data.Branch,
+						Model:       model,
+						Directory:   data.Directory,
+						Labels: threadpanel.EnvironmentCardLabels{
+							Title:       wbText(locale, "执行环境", "Environment"),
+							Environment: wbText(locale, "环境", "Env"),
+							Node:        wbText(locale, "节点", "Node"),
+							Branch:      wbText(locale, "分支", "Branch"),
+							Model:       wbText(locale, "模型", "Model"),
+							Directory:   wbText(locale, "目录", "Dir"),
+						},
+					}).Key("b2-card-env")
 				})
 			},
 		},
@@ -188,7 +189,7 @@ func sessionB2CompanionCards(c *ui.Context, state *sessionViewState, data b2Data
 			Title: wbText(locale, "上下文与会话统计", "Context & stats"),
 			Icon:  icons.CircleDot(),
 			Render: func() {
-				renderB2ContextCard(c, state, locale, reduced)
+				renderB2ContextCard(state, locale, reduced)
 			},
 		},
 		{
@@ -203,8 +204,7 @@ func sessionB2CompanionCards(c *ui.Context, state *sessionViewState, data b2Data
 						fmt.Sprintf("已全部静默（累计 %d 个关联子任务）", data.TotalWorkers),
 						fmt.Sprintf("All settled (%d total related workers)", data.TotalWorkers))
 				}
-				c.Key("b2-card-collab")
-				threadpanel.CompanionCollabCard(c, &state.b2.collabOpen, threadpanel.CompanionCollabCardOptions{
+				threadpanel.CompanionCollabCard(&state.b2.collabOpen, threadpanel.CompanionCollabCardOptions{
 					Workers:      data.ActiveWorkers,
 					TotalWorkers: data.TotalWorkers,
 					OnOpenPanel:  data.OnOpenCollab,
@@ -216,7 +216,7 @@ func sessionB2CompanionCards(c *ui.Context, state *sessionViewState, data b2Data
 						Empty:       wbText(locale, "暂无运行中子任务", "No active workers"),
 						AllSettled:  allSettled,
 					},
-				})
+				}).Key("b2-card-collab")
 			},
 		},
 		{
@@ -225,45 +225,41 @@ func sessionB2CompanionCards(c *ui.Context, state *sessionViewState, data b2Data
 			Icon:          icons.ListTodo(),
 			DefaultHidden: true,
 			Render: func() {
-				renderB2PlanCard(c, state, data, locale, reduced)
+				renderB2PlanCard(state, data, locale, reduced)
 			},
 		},
 	}
 }
 
-func renderB2PlanCard(c *ui.Context, state *sessionViewState, data b2Data, locale string, reduced bool) {
-	c.Key("b2-card-plan")
-	threadpanel.CompanionPlanCard(c, &state.b2.planOpen, data.PlanItems, threadpanel.CompanionPlanCardOptions{
+func renderB2PlanCard(state *sessionViewState, data b2Data, locale string, reduced bool) {
+	threadpanel.CompanionPlanCard(&state.b2.planOpen, data.PlanItems, threadpanel.CompanionPlanCardOptions{
 		Labels: threadpanel.CompanionPlanCardLabels{
 			Title: wbText(locale, "执行计划", "Execution plan"),
 			Empty: wbText(locale, "当前会话暂无执行计划", "No active plan"),
 		},
 		ReduceMotion: reduced,
-	})
+	}).Key("b2-card-plan")
 }
 
-func renderB2ContextCard(c *ui.Context, state *sessionViewState, locale string, reduced bool) {
+func renderB2ContextCard(state *sessionViewState, locale string, reduced bool) {
 	if state.context == nil {
 		return
 	}
-	snap := state.context.Snapshot()
 	reserve := meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
-	activeModel := state.exec.activeModelShortLabel()
-	c.Key("b2-card-context")
-	meter.ContextWindow(c, snap, meter.ContextWindowOptions{
+	meter.ContextWindow(state.context.Snapshot, meter.ContextWindowOptions{
 		Usage: meter.ContextUsageOptions{
-			Expanded: &state.b2.contextOpen,
+			Expanded: state.b2.contextOpen,
 			Buffer:   &reserve,
 		},
-		CategoriesExpanded: &state.b2.contextCats,
-		Model:              activeModel,
-		ModelIcon:          state.exec.activeModelIcon(),
+		CategoriesExpanded: state.b2.contextCats,
+		ModelFunc:          state.modelLabel,
+		ModelIconFunc:      func() *ui.SVG { state.executionRevision.Get(); return state.exec.activeModelIcon() },
 		ReserveLabel:       wbText(locale, "预留输出", "Reserve"),
 		Threshold:          0.8,
-		Compaction:         state.compaction,
+		CompactionFunc:     state.compaction.Get,
 		ReduceMotion:       reduced,
 		OnCompact: func() {
-			state.startCompaction(c, locale)
+			state.startCompaction(locale)
 		},
-	})
+	}).Key("b2-card-context")
 }

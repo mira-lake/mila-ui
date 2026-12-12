@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
@@ -402,17 +403,17 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	nodes := defaultWorkbenchNodes()
 	projects := defaultWorkbenchProjects("zh-Hans")
 	var state projectManagerState
-	defer state.close()
+	t.Cleanup(state.close)
 
-	mode := theme.AppearanceLight
+	mode := ui.NewSignal(theme.AppearanceLight)
 	closedCount := 0
 	var saved []projectRecord
 	var removed []string
 	var hiddenEvents []string
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-		renderProjectsManagerView(c, &state, &projects, nodes, c.Locale(), true, projectManagerActions{
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(mode)
+		renderProjectsManagerView(&state, &projects, nodes, ui.Current().Locale(), true, projectManagerActions{
 			OnClose: func() { closedCount++ },
 			OnSaved: func(rec projectRecord) { saved = append(saved, rec) },
 			OnToggleHidden: func(id string, hidden bool) {
@@ -434,7 +435,7 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	// Verify distinct visual rendering across Light, Dark, and Pure Black OLED.
 	snapshots := make(map[theme.AppearanceMode][]byte, 3)
 	for _, m := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		mode = m
+		mode.Set(m)
 		tt.Frame()
 		snapshots[m] = bytes.Clone(tt.Image().Pix)
 		for _, want := range []string{"项目管理", "3 个项目 · 2 全局", "studio-app", "docs-site", "日常笔记", "全局 · 3 节点", "usw1 +2", "已同步 · main", "普通目录"} {
@@ -533,7 +534,7 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	if rect, ok := tt.Find("解绑节点 · usw1"); !ok || rect.W <= 0 {
 		t.Fatalf("missing Unbind button on docs-site/usw1: ok=%v rect=%+v", ok, rect)
 	} else {
-		tt.ClickAt(rect.X+rect.W/2, rect.Y+rect.H/2)
+		tt.ClickAt(rect.Center())
 		tt.Frame()
 	}
 	if len(projects[1].materializedBindings()) != 1 {
@@ -712,7 +713,7 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	// Verify full-pane Project Config renders distinctly across Light, Dark, and Pure Black OLED.
 	cfgSnaps := make(map[theme.AppearanceMode][]byte, 3)
 	for _, m := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		mode = m
+		mode.Set(m)
 		tt.Frame()
 		cfgSnaps[m] = bytes.Clone(tt.Image().Pix)
 	}
@@ -720,16 +721,16 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 		bytes.Equal(cfgSnaps[theme.AppearanceDark], cfgSnaps[theme.AppearanceBlack]) {
 		t.Fatal("expected distinct rendered pixels for Project Config view across Light, Dark, and OLED")
 	}
-	mode = theme.AppearanceDark
+	mode.Set(theme.AppearanceDark)
 	tt.Frame()
 
-	clickRole := func(role ui.Role, name string) {
+	clickRole := func(role ui.AccessRole, name string) {
 		t.Helper()
 		node, ok := tt.AccessByRole(role, name)
 		if !ok {
 			t.Fatalf("missing %v %q", role, name)
 		}
-		tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+		tt.ClickAt(node.Bounds.Center())
 		tt.Frame()
 	}
 	selectConfigScope := func(target string) {
@@ -737,8 +738,8 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 		clickRole(ui.RolePopUpButton, "配置作用域")
 		found := false
 		for _, n := range tt.AccessAll() {
-			if n.Role == ui.RoleOption && strings.Contains(n.Name, target) {
-				tt.ClickAt(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+			if n.Role == ui.RoleListItem && n.Selectable && strings.Contains(n.Name, target) {
+				tt.ClickAt(n.Bounds.Center())
 				tt.Frame()
 				found = true
 				break
@@ -935,7 +936,7 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 	if !ok {
 		t.Fatal("missing Danger Zone hold-to-remove button for 日常笔记")
 	}
-	cx, cy := removeRect.X+removeRect.W/2, removeRect.Y+removeRect.H/2
+	center := removeRect.Center()
 	if err := tt.Click("移出工作台列表"); err != nil {
 		t.Fatalf("tap Danger Zone hold-to-remove button: %v", err)
 	}
@@ -944,9 +945,9 @@ func TestProjectsManagerViewCollectionTreeFilterRelinkHideAndHoldRemove(t *testi
 		t.Fatalf("quick tap unexpectedly removed project: len=%d removed=%v", len(projects), removed)
 	}
 
-	tt.Press(cx, cy)
+	tt.Press(center, 0)
 	tt.Advance(650 * time.Millisecond)
-	tt.Release(cx, cy)
+	tt.Release(center)
 	tt.Frame()
 	if len(projects) != 2 || !slices.Equal(removed, []string{"wb-proj-notes"}) || state.DialogOpen {
 		t.Fatalf("Danger Zone hold-to-remove did not remove wb-proj-notes and close dialog: len=%d removed=%v open=%v", len(projects), removed, state.DialogOpen)
@@ -969,7 +970,7 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	nodes := defaultWorkbenchNodes()
 	projects := defaultWorkbenchProjects("zh-Hans")
 	var state projectManagerState
-	defer state.close()
+	t.Cleanup(state.close)
 	state.openNewDialog(nodes)
 
 	// Server dropdown options show only node ID for online nodes and Offline meta for offline nodes.
@@ -982,10 +983,10 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	}
 
 	var saved []projectRecord
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Column(c).Fill().Children(func() {
-			renderProjectFormDialog(c, &state, &projects, nodes, c.Locale(), true, func(rec projectRecord) {
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		ui.Column().Style(style.Size(style.Fill, style.Fill)).Children(func() {
+			renderProjectFormDialog(&state, &projects, nodes, ui.Current().Locale(), true, func(rec projectRecord) {
 				saved = append(saved, rec)
 			}, nil)
 		})
@@ -1055,11 +1056,11 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing node picker before selecting %s", target)
 		}
-		tt.ClickAt(nf.Bounds.X+nf.Bounds.W/2, nf.Bounds.Y+nf.Bounds.H/2)
+		tt.ClickAt(nf.Bounds.Center())
 		tt.Frame()
 		for _, n := range tt.AccessAll() {
-			if n.Role == ui.RoleOption && strings.Contains(n.Name, target) {
-				tt.ClickAt(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+			if n.Role == ui.RoleListItem && n.Selectable && strings.Contains(n.Name, target) {
+				tt.ClickAt(n.Bounds.Center())
 				tt.Frame()
 				return
 			}
@@ -1194,6 +1195,9 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 	// Plain folder with InitGit=true (via pathpicker mkdir) actually initializes .git in fs and creates Single-node Git repo.
 	state.openNewDialog(nodes)
 	tt.Frame()
+	if tt.FrameRequested() {
+		tt.Frame() // The path input has measured its trailing browse action.
+	}
 	if err := tt.Click("浏览目录"); err != nil {
 		t.Fatalf("open PathPickerDialog: %v", err)
 	}
@@ -1206,6 +1210,7 @@ func TestProjectFormDialogPathPickerAutoFillSegmentedAndSave(t *testing.T) {
 		t.Fatalf("click New Folder inside PathPickerDialog: %v", err)
 	}
 	tt.Frame()
+	tt.MoveTo(ui.Point{}) // Leave the toolbar tooltip before dismissing the picker with Escape.
 	tt.Type("field-log")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -1360,13 +1365,13 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	nodes := defaultWorkbenchNodes()
 	projects := defaultWorkbenchProjects("zh-Hans")
 	var state projectManagerState
-	defer state.close()
+	t.Cleanup(state.close)
 
 	var saved []projectRecord
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Column(c).Fill().Children(func() {
-			renderProjectFormDialog(c, &state, &projects, nodes, c.Locale(), true, func(rec projectRecord) {
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		ui.Column().Style(style.Size(style.Fill, style.Fill)).Children(func() {
+			renderProjectFormDialog(&state, &projects, nodes, ui.Current().Locale(), true, func(rec projectRecord) {
 				saved = append(saved, rec)
 			}, nil)
 		})
@@ -1406,7 +1411,7 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	if !tt.HasText("填写合法 Git 远端地址后即可升级为全局节点项目") {
 		t.Fatalf("missing remote-to-global unlock caption; texts=%v", tt.Texts())
 	}
-	tt.ClickAt(remoteField.Bounds.X+remoteField.Bounds.W/2, remoteField.Bounds.Y+remoteField.Bounds.H/2)
+	tt.ClickAt(remoteField.Bounds.Center())
 	tt.Frame()
 	tt.Type("git@github.com:acme/daily-notes.git")
 	tt.Frame()
@@ -1432,7 +1437,7 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	// 2. Relink inside Edit Config is staged in Draft.PendingBindings: Cancel leaves *projects untouched, Save persists without clobber.
 	state.openEditDialog(projects[0], nodes)
 	tt.Frame()
-	state.DialogScroll.Y = 260
+	state.DialogScroll.ScrollTo(0, 260)
 	tt.Frame()
 	if err := tt.Click("修改目录 · sfo3"); err != nil {
 		t.Fatalf("open relink sfo3 inside Edit Config: %v", err)
@@ -1466,7 +1471,7 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	// Reopen Edit Config, verify nonexistent dir is rejected, then relink sfo3 -> ~/workspaces/studio-app-mirror, and Save -> persists cleanly without clobber.
 	state.openEditDialog(projects[0], nodes)
 	tt.Frame()
-	state.DialogScroll.Y = 260
+	state.DialogScroll.ScrollTo(0, 260)
 	tt.Frame()
 	if err := tt.Click("修改目录 · sfo3"); err != nil {
 		t.Fatalf("reopen relink sfo3 inside Edit Config: %v", err)
@@ -1521,11 +1526,11 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	if !ok {
 		t.Fatal("missing 保留节点 picker when downgrading multi-node Global project")
 	}
-	tt.ClickAt(keepPicker.Bounds.X+keepPicker.Bounds.W/2, keepPicker.Bounds.Y+keepPicker.Bounds.H/2)
+	tt.ClickAt(keepPicker.Bounds.Center())
 	tt.Frame()
 	for _, n := range tt.AccessAll() {
-		if n.Role == ui.RoleOption && strings.Contains(n.Name, "L-PC") {
-			tt.ClickAt(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+		if n.Role == ui.RoleListItem && n.Selectable && strings.Contains(n.Name, "L-PC") {
+			tt.ClickAt(n.Bounds.Center())
 			tt.Frame()
 			break
 		}
@@ -1545,7 +1550,7 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	if !okName {
 		t.Fatal("missing 项目名称 field on docs-site")
 	}
-	tt.ClickAt(nameField.Bounds.X+nameField.Bounds.W/2, nameField.Bounds.Y+nameField.Bounds.H/2)
+	tt.ClickAt(nameField.Bounds.Center())
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Key(0, ui.KeyBackspace)
@@ -1571,7 +1576,7 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	if !okName {
 		t.Fatal("missing 项目名称 field after cross-tab jump")
 	}
-	tt.ClickAt(nameField.Bounds.X+nameField.Bounds.W/2, nameField.Bounds.Y+nameField.Bounds.H/2)
+	tt.ClickAt(nameField.Bounds.Center())
 	tt.Frame()
 	tt.Type("docs-site")
 	tt.Frame()
@@ -1579,7 +1584,7 @@ func TestProjectConfigDialogUpgradeRemoteUnlockAndStateFixes(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Git 远端 field on docs-site")
 	}
-	tt.ClickAt(remoteField.Bounds.X+remoteField.Bounds.W/2, remoteField.Bounds.Y+remoteField.Bounds.H/2)
+	tt.ClickAt(remoteField.Bounds.Center())
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Type("file:///not-allowed")
@@ -1641,16 +1646,29 @@ func TestNavStateSoftHiddenProjectsPreserveStateAndReorder(t *testing.T) {
 	}
 }
 
+// Launch from the owning window so the working indicator receives the test clock.
+// Check the launch result in the same event, before a reduced-motion
+// transition can close the form and clear the launched session ID.
+func projectLaunchTester(t *testing.T, state *State, height float32) (*ui.Tester, func(func())) {
+	t.Helper()
+	var post func(func())
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		post = ui.Current().Post
+		state.View(Host{Chrome: ChromeWindows})
+	}, 1280, height, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	return tt, func(event func()) {
+		t.Helper()
+		post(event)
+		tt.Frame()
+	}
+}
+
 func TestNewSessionDriftBaselineWiringAndAutoWorktreeSlug(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 
-	var capturedCtx *ui.Context
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		capturedCtx = c
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		s.View(c, Host{Chrome: ChromeWindows})
-	}, 1280, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt, inWindow := projectLaunchTester(t, s, 800)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -1663,38 +1681,42 @@ func TestNewSessionDriftBaselineWiringAndAutoWorktreeSlug(t *testing.T) {
 	s.newSession.newWorktreeBase = ""
 	s.newSession.worktreeTarget = launchWorktreeNew
 	s.newSession.newWorktreeName = "sa-remote-check"
-	s.commitNewSessionLaunch(capturedCtx, "en", composer.SubmitEvent{Text: "check remote baseline"})
-	sessID := s.newSession.launchedSessionID
-	meta := s.nav.sessionMeta[sessID]
-	if meta == nil {
-		t.Fatalf("missing sessionMeta for launched session %q", sessID)
-	}
-	foundBaseline := ""
-	for _, f := range meta.fields {
-		if f.Label == "Baseline" {
-			foundBaseline = f.Value
+	inWindow(func() {
+		s.commitNewSessionLaunch("en", composer.SubmitEvent{Text: "check remote baseline"})
+		sessID := s.newSession.launchedSessionID
+		meta := s.nav.sessionMeta[sessID]
+		if meta == nil {
+			t.Fatalf("missing sessionMeta for launched session %q", sessID)
 		}
-	}
-	if foundBaseline != "origin/main" {
-		t.Fatalf("launched session Baseline field = %q, want origin/main", foundBaseline)
-	}
+		foundBaseline := ""
+		for _, f := range meta.fields {
+			if f.Label == "Baseline" {
+				foundBaseline = f.Value
+			}
+		}
+		if foundBaseline != "origin/main" {
+			t.Fatalf("launched session Baseline field = %q, want origin/main", foundBaseline)
+		}
+	})
 	// Verify local node:usw1 baseline also wires through cleanly.
 	s.openNewSession("en", "wb-proj-ui", "")
 	s.newSession.driftBaselineID = "node:usw1"
 	s.newSession.newWorktreeBase = "node:usw1"
 	s.newSession.worktreeTarget = launchWorktreeNew
 	s.newSession.newWorktreeName = "sa-local-check"
-	s.commitNewSessionLaunch(capturedCtx, "en", composer.SubmitEvent{Text: "check local baseline"})
-	metaLocal := s.nav.sessionMeta[s.newSession.launchedSessionID]
-	foundLocal := ""
-	for _, f := range metaLocal.fields {
-		if f.Label == "Baseline" {
-			foundLocal = f.Value
+	inWindow(func() {
+		s.commitNewSessionLaunch("en", composer.SubmitEvent{Text: "check local baseline"})
+		metaLocal := s.nav.sessionMeta[s.newSession.launchedSessionID]
+		foundLocal := ""
+		for _, f := range metaLocal.fields {
+			if f.Label == "Baseline" {
+				foundLocal = f.Value
+			}
 		}
-	}
-	if foundLocal != "usw1/main" {
-		t.Fatalf("launched session local Baseline field = %q, want usw1/main", foundLocal)
-	}
+		if foundLocal != "usw1/main" {
+			t.Fatalf("launched session local Baseline field = %q, want usw1/main", foundLocal)
+		}
+	})
 
 	// 2. Global project with CJK display Name uses ASCII Slug for auto-clone path and defaults unmaterialized node to launchWorktreeNew.
 	cjkRec := projectRecord{
@@ -1719,7 +1741,9 @@ func TestNewSessionDriftBaselineWiringAndAutoWorktreeSlug(t *testing.T) {
 	if s.newSession.worktreeTarget != launchWorktreeNew {
 		t.Fatalf("unmaterialized Global node L-PC worktreeTarget = %q, want %q", s.newSession.worktreeTarget, launchWorktreeNew)
 	}
-	s.commitNewSessionLaunch(capturedCtx, "en", composer.SubmitEvent{Text: "launch on windows"})
+	inWindow(func() {
+		s.commitNewSessionLaunch("en", composer.SubmitEvent{Text: "launch on windows"})
+	})
 	updated, ok := findProjectRecord(s.projectRecords, "wb-proj-cjk")
 	if !ok {
 		t.Fatal("missing wb-proj-cjk after launch")
@@ -1744,7 +1768,7 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 	t.Run("Reopen Edit Config assigns unique automation item IDs", func(t *testing.T) {
 		projects := defaultWorkbenchProjects("zh-Hans")
 		var st projectManagerState
-		defer st.close()
+		t.Cleanup(st.close)
 
 		st.openEditDialog(projects[0], nodes)
 		st.Draft.NewActionName = "Lint"
@@ -1798,7 +1822,7 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 	t.Run("Global same-remote on already-bound node is rejected without clobbering binding or FS", func(t *testing.T) {
 		projects := defaultWorkbenchProjects("zh-Hans")
 		var st projectManagerState
-		defer st.close()
+		t.Cleanup(st.close)
 
 		// Directory mode: sfo3 already bound to ~/workspaces/studio-app; adding ~/workspaces/studio-app-mirror must fail.
 		st.openNewDialog(nodes)
@@ -1846,14 +1870,14 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 	t.Run("Closed Add Project dialog performs zero FS probes across steady frames", func(t *testing.T) {
 		projects := defaultWorkbenchProjects("zh-Hans")
 		var st projectManagerState
-		defer st.close()
+		t.Cleanup(st.close)
 		st.DialogOpen = false
 		st.Draft.NodeID = "usw1"
 		st.Draft.Path = "~/workspaces/studio-app"
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			renderProjectFormDialog(c, &st, &projects, nodes, c.Locale(), true, nil, nil)
+		tt := newWorkbenchTester(t, func() {
+			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+			renderProjectFormDialog(&st, &projects, nodes, ui.Current().Locale(), true, nil, nil)
 		}, 900, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		before := st.ensureFS().inspectCount
@@ -1867,13 +1891,8 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 
 	t.Run("On-demand clone failure aborts cleanly while matching-remote directory reuses", func(t *testing.T) {
 		s := New()
-		defer s.Close()
-		var capturedCtx *ui.Context
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			capturedCtx = c
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			s.View(c, Host{Chrome: ChromeWindows})
-		}, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		t.Cleanup(s.Close)
+		tt, inWindow := projectLaunchTester(t, s, 820)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
@@ -1897,10 +1916,12 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		s.openNewSession("zh-Hans", "wb-proj-conflict", "")
 		s.newSession.nodeID = "sfo3"
 		s.onLaunchNodeChanged("zh-Hans")
-		s.newSession.composer.Text = "important unsent prompt"
+		s.newSession.composer.ReplaceDraft("important unsent prompt")
 		beforeSessions := len(s.nav.findProjectByID("wb-proj-conflict").Worktrees)
 
-		s.commitNewSessionLaunch(capturedCtx, "zh-Hans", composer.SubmitEvent{Text: "important unsent prompt"})
+		inWindow(func() {
+			s.commitNewSessionLaunch("zh-Hans", composer.SubmitEvent{Text: "important unsent prompt"})
+		})
 		if !s.newSession.open || s.newSession.active {
 			t.Fatalf("failed on-demand clone must stay on launch form: open=%v active=%v", s.newSession.open, s.newSession.active)
 		}
@@ -1939,11 +1960,12 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		s.newSession.nodeID = "sfo3"
 		s.onLaunchNodeChanged("zh-Hans")
 		tt.Frame()
-		s.commitNewSessionLaunch(capturedCtx, "zh-Hans", composer.SubmitEvent{Text: "reuse existing checkout"})
-		if !s.newSession.active || s.newSession.launchError != "" {
-			t.Fatalf("matching-remote reuse failed: active=%v err=%q", s.newSession.active, s.newSession.launchError)
-		}
-		tt.Frame()
+		inWindow(func() {
+			s.commitNewSessionLaunch("zh-Hans", composer.SubmitEvent{Text: "reuse existing checkout"})
+			if !s.newSession.active || s.newSession.launchError != "" {
+				t.Fatalf("matching-remote reuse failed: active=%v err=%q", s.newSession.active, s.newSession.launchError)
+			}
+		})
 		tt.Frame()
 		if s.newSession.open {
 			t.Fatal("expected New Session to close after reduced-motion launch transition")
@@ -1957,13 +1979,8 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 
 	t.Run("Manual branch/path collision rejected and AutoValue preview matches committed branch", func(t *testing.T) {
 		s := New()
-		defer s.Close()
-		var capturedCtx *ui.Context
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			capturedCtx = c
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			s.View(c, Host{Chrome: ChromeWindows})
-		}, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		t.Cleanup(s.Close)
+		tt, inWindow := projectLaunchTester(t, s, 820)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 
@@ -1972,10 +1989,12 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		s.newSession.nodeID = "usw1"
 		s.newSession.worktreeTarget = launchWorktreeNew
 		s.newSession.newWorktreeName = "feat/a"
-		s.commitNewSessionLaunch(capturedCtx, "zh-Hans", composer.SubmitEvent{Text: "first"})
-		if !s.newSession.active || s.newSession.launchError != "" {
-			t.Fatalf("initial feat/a launch failed: active=%v err=%q", s.newSession.active, s.newSession.launchError)
-		}
+		inWindow(func() {
+			s.commitNewSessionLaunch("zh-Hans", composer.SubmitEvent{Text: "first"})
+			if !s.newSession.active || s.newSession.launchError != "" {
+				t.Fatalf("initial feat/a launch failed: active=%v err=%q", s.newSession.active, s.newSession.launchError)
+			}
+		})
 		wtCountAfterFirst := len(s.nav.findProjectByID("wb-proj-ui").Worktrees)
 
 		// Duplicate branch feat/a -> rejected.
@@ -1983,14 +2002,18 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		s.newSession.nodeID = "usw1"
 		s.newSession.worktreeTarget = launchWorktreeNew
 		s.newSession.newWorktreeName = "feat/a"
-		s.commitNewSessionLaunch(capturedCtx, "zh-Hans", composer.SubmitEvent{Text: "dup"})
+		inWindow(func() {
+			s.commitNewSessionLaunch("zh-Hans", composer.SubmitEvent{Text: "dup"})
+		})
 		if s.newSession.active || !s.newSession.open || s.newSession.launchError == "" {
 			t.Fatalf("duplicate branch feat/a should be rejected: active=%v open=%v err=%q", s.newSession.active, s.newSession.open, s.newSession.launchError)
 		}
 
 		// Slug-colliding branch feat-a -> shares same worktree path as feat/a -> rejected.
 		s.newSession.newWorktreeName = "feat-a"
-		s.commitNewSessionLaunch(capturedCtx, "zh-Hans", composer.SubmitEvent{Text: "slug collide"})
+		inWindow(func() {
+			s.commitNewSessionLaunch("zh-Hans", composer.SubmitEvent{Text: "slug collide"})
+		})
 		if s.newSession.active || !s.newSession.open || s.newSession.launchError == "" {
 			t.Fatalf("path-colliding branch feat-a should be rejected: active=%v open=%v err=%q", s.newSession.active, s.newSession.open, s.newSession.launchError)
 		}
@@ -1999,7 +2022,9 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		s.newSession.nodeID = "L-PC"
 		s.newSession.worktreeTarget = launchWorktreeNew
 		s.newSession.newWorktreeName = "Feat/Nav-Bar"
-		s.commitNewSessionLaunch(capturedCtx, "zh-Hans", composer.SubmitEvent{Text: "win case collide"})
+		inWindow(func() {
+			s.commitNewSessionLaunch("zh-Hans", composer.SubmitEvent{Text: "win case collide"})
+		})
 		if s.newSession.active || !s.newSession.open || s.newSession.launchError == "" {
 			t.Fatalf("Windows case-insensitive branch collision Feat/Nav-Bar should be rejected: active=%v open=%v err=%q", s.newSession.active, s.newSession.open, s.newSession.launchError)
 		}
@@ -2016,7 +2041,9 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		firstPreview := s.uniqueAutoWorktreeBranch(*proj, "usw1")
 		// Occupy that exact branch first, then compute the new preview and commit with empty manual name.
 		s.newSession.newWorktreeName = firstPreview
-		s.commitNewSessionLaunch(capturedCtx, "zh-Hans", composer.SubmitEvent{Text: "occupy"})
+		inWindow(func() {
+			s.commitNewSessionLaunch("zh-Hans", composer.SubmitEvent{Text: "occupy"})
+		})
 
 		s.openNewSession("zh-Hans", "wb-proj-ui", "")
 		s.newSession.nodeID = "usw1"
@@ -2028,30 +2055,32 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 		if preview == firstPreview {
 			t.Fatalf("uniqueAutoWorktreeBranch returned already-occupied branch %q", preview)
 		}
-		s.commitNewSessionLaunch(capturedCtx, "zh-Hans", composer.SubmitEvent{Text: "auto"})
-		if !s.newSession.active || s.newSession.launchError != "" {
-			t.Fatalf("auto worktree launch failed: active=%v err=%q", s.newSession.active, s.newSession.launchError)
-		}
-		var launchedBranch string
-		for _, wt := range s.nav.findProjectByID("wb-proj-ui").Worktrees {
-			for _, sess := range wt.Sessions {
-				if sess.ID == s.newSession.launchedSessionID {
-					launchedBranch = wt.Branch
-					break
+		inWindow(func() {
+			s.commitNewSessionLaunch("zh-Hans", composer.SubmitEvent{Text: "auto"})
+			if !s.newSession.active || s.newSession.launchError != "" {
+				t.Fatalf("auto worktree launch failed: active=%v err=%q", s.newSession.active, s.newSession.launchError)
+			}
+			var launchedBranch string
+			for _, wt := range s.nav.findProjectByID("wb-proj-ui").Worktrees {
+				for _, sess := range wt.Sessions {
+					if sess.ID == s.newSession.launchedSessionID {
+						launchedBranch = wt.Branch
+						break
+					}
 				}
 			}
-		}
-		if launchedBranch != preview {
-			t.Fatalf("committed auto worktree branch = %q, want %q", launchedBranch, preview)
-		}
+			if launchedBranch != preview {
+				t.Fatalf("committed auto worktree branch = %q, want %q", launchedBranch, preview)
+			}
+		})
 	})
 
 	t.Run("Global-to-Single demotion reconciles nav worktrees without re-homing dropped node sessions", func(t *testing.T) {
 		s := New()
-		defer s.Close()
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			s.View(c, Host{Chrome: ChromeWindows})
+		t.Cleanup(s.Close)
+		tt := newWorkbenchTester(t, func() {
+			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+			s.View(Host{Chrome: ChromeWindows})
 		}, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
@@ -2100,10 +2129,10 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 
 	t.Run("Leaving Project Config closes edit state and never pops fallback dialog", func(t *testing.T) {
 		s := New()
-		defer s.Close()
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			s.View(c, Host{Chrome: ChromeWindows})
+		t.Cleanup(s.Close)
+		tt := newWorkbenchTester(t, func() {
+			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+			s.View(Host{Chrome: ChromeWindows})
 		}, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
@@ -2127,10 +2156,10 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 
 	t.Run("Restoring archived session of removed project restores projectRecord and New Session target", func(t *testing.T) {
 		s := New()
-		defer s.Close()
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			s.View(c, Host{Chrome: ChromeWindows})
+		t.Cleanup(s.Close)
+		tt := newWorkbenchTester(t, func() {
+			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+			s.View(Host{Chrome: ChromeWindows})
 		}, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
@@ -2159,10 +2188,10 @@ func TestWorkbenchStateAndLaunchContracts(t *testing.T) {
 
 	t.Run("Locale switch migrates untouched built-in draft names without clobbering custom edits", func(t *testing.T) {
 		s := New()
-		defer s.Close()
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			s.View(c, Host{Chrome: ChromeWindows})
+		t.Cleanup(s.Close)
+		tt := newWorkbenchTester(t, func() {
+			theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+			s.View(Host{Chrome: ChromeWindows})
 		}, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("zh-Hans")
 		tt.Frame()

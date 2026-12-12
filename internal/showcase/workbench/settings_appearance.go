@@ -3,6 +3,7 @@ package workbench
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -11,58 +12,69 @@ import (
 )
 
 func (s *State) renderSettingsAppearancePage(
-	c *ui.Context,
-	locale string,
+	_ string,
 	availW float32,
 	reduced bool,
 	host Host,
 ) {
-	_ = locale
 	innerW := max(0, availW-64)
-	ui.Scroll(c.Key("settings-page-appearance")).Fill().MinWidth(0).MinHeight(0).
-		TrackScroll(&s.settings.appearanceScroll).Children(func() {
-		ui.Column(c.Key("settings-appearance-center")).FillWidth().MinWidth(0).AlignItems(ui.Center).
-			Padding(24, 32, 36, 32).Children(func() {
+	ui.ScrollView().Key("settings-page-appearance").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
+		TrackScroll(s.settings.appearanceScroll).Children(func() {
+		center := ui.Column().Key("settings-appearance-center").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(24, 32, 36, 32))
+		size := center.Size()
+		center.Children(func() {
+			width := func() float32 {
+				if w := size.Get().Width; w > 0 {
+					return max(0, w-64)
+				}
+				return innerW
+			}
 			if host.RenderAppearance != nil {
-				host.RenderAppearance(c, innerW)
+				host.RenderAppearance(width)
 				return
 			}
-			// Standalone fallback when mounted outside the Gallery host (for example in unit tests).
-			val := s.settings.localAppearanceVal
-			appearance.SettingsPanel(c.Key("wb-local-appearance"), &s.settings.localAppearanceState, val, appearance.SettingsOptions{
-				MaxWidth:       min(float32(780), max(float32(360), innerW)),
-				AvailableWidth: innerW,
-				ViewportHeight: 0,
-				FillHeight:     false,
-				ReduceMotion:   reduced,
+			value := s.settings.localAppearanceVal
+			update := func(edit func(*appearance.SettingsValue)) {
+				next := value.Peek()
+				edit(&next)
+				value.Set(next)
+				s.workspaceChanged()
+			}
+			appearance.SettingsPanel(&s.settings.localAppearanceState, value, appearance.SettingsOptions{
+				MaxWidthFunc:       func() float32 { return min(780, max(360, width())) },
+				AvailableWidthFunc: width,
+				ReduceMotion:       reduced,
 				OnThemeChange: func(next theme.AppearanceOptions) {
-					s.settings.localAppearanceVal.Theme = next
+					update(func(v *appearance.SettingsValue) { v.Theme = next })
 				},
 				OnTintCommit: func(t theme.Tint) {
-					s.settings.localAppearanceVal.Theme.Tint = t
+					update(func(v *appearance.SettingsValue) { v.Theme.Tint = t })
 				},
 				OnCodeStyleChange: func(style codeblock.CodeStyle) {
-					s.settings.localAppearanceVal.CodeStyle = style
+					update(func(v *appearance.SettingsValue) { v.CodeStyle = style })
 				},
 				OnZoomChange: func(z float32) {
-					s.settings.localAppearanceVal.Zoom = z
+					update(func(v *appearance.SettingsValue) { v.Zoom = z })
 				},
 				OnReadingWidthChange: func(rw appearance.ReadingWidth) {
-					s.settings.localAppearanceVal.ReadingWidth = rw
+					update(func(v *appearance.SettingsValue) { v.ReadingWidth = rw })
 				},
 				OnMotionChange: func(p motion.Policy) {
-					s.settings.localAppearanceVal.Motion = p
+					update(func(v *appearance.SettingsValue) { v.Motion = p })
 				},
 				OnTooltipDelayChange: func(d time.Duration) {
-					s.settings.localAppearanceVal.TooltipDelay = d
+					update(func(v *appearance.SettingsValue) { v.TooltipDelay = d })
 				},
 				OnResetAll: func() {
-					s.settings.localAppearanceVal = appearance.SettingsValue{
-						Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark},
-					}
+					value.Set(defaultSettingsAppearance())
 					s.settings.localAppearanceState.ResetDrafts()
+					s.workspaceChanged()
 				},
-			})
+			}).Key("wb-local-appearance")
 		})
 	})
+}
+
+func defaultSettingsAppearance() appearance.SettingsValue {
+	return appearance.SettingsValue{Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark}}
 }

@@ -1,0 +1,185 @@
+package workbench
+
+import (
+	"slices"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
+)
+
+func (s *State) collaborationData(locale string) threadpanel.CollaborationData {
+	s.c1.init()
+	ctx := s.resolveActiveB1View()
+	return s.collaborationDataForOwner(locale, ctx, s.resolveEffectiveOwner(ctx))
+}
+
+func (s *State) collaborationDataForOwner(locale string, ctx b1ViewContext, ownerID string) threadpanel.CollaborationData {
+	return s.c1.collaborationSnapshot(locale, s.collaborationContext(locale, ctx, ownerID))
+}
+
+// Keep the live workspace projection small. An unrelated navigation change
+// must not rebuild the search field or the sample portion of the tree.
+func (s *State) collaborationContext(locale string, ctx b1ViewContext, ownerID string) threadpanel.CollaborationData {
+	s.c1.init()
+	now := s.c1.now
+
+	currentID := ownerID
+	currentTitle := wbText(locale, "当前工作区会话", "Current workspace session")
+	currentIcon := brands.OpenAI()
+	currentRuntime := status.RuntimeAgent
+	currentTone := status.SessionRunning
+	currentPaused := false
+	for _, sess := range ctx.sessions {
+		if sess.ID == currentID {
+			currentTitle = sess.Title
+			if sess.ProviderIcon != nil {
+				currentIcon = sess.ProviderIcon
+			}
+			if sess.Runtime != "" {
+				currentRuntime = sess.Runtime
+			}
+			if sess.Status.Tone != "" {
+				currentTone = sess.Status.Tone
+			}
+			currentPaused = sess.Status.QueuePaused
+			break
+		}
+	}
+	if currentID == "" {
+		currentID = "collab-current"
+		if ctx.branch != "" {
+			currentTitle = ctx.branch
+		}
+	}
+
+	members := []threadpanel.CollabMember{
+		{
+			ID:           "collab-parent",
+			Title:        wbText(locale, "完善变更审阅工作流", "Improve the change review workflow"),
+			ProviderIcon: brands.OpenAI(),
+			Relation:     threadpanel.CollabRelationParent,
+			Runtime:      status.RuntimeAgent,
+			Tone:         status.SessionIdle,
+			Summary:      wbText(locale, "协调面板架构、拆分子任务并汇总验证结果的上级会话。", "Parent session coordinating panel contracts and subtask integration."),
+			UpdatedAt:    now.Add(-15 * time.Minute),
+		},
+		{
+			ID:           currentID,
+			ParentID:     "collab-parent",
+			Title:        currentTitle,
+			ProviderIcon: currentIcon,
+			Relation:     threadpanel.CollabRelationCurrent,
+			Runtime:      currentRuntime,
+			Tone:         currentTone,
+			QueuePaused:  currentPaused,
+			Summary:      wbText(locale, "当前正在执行审阅与集成的焦点会话。", "Active focal session running review and integration."),
+			StartedAt:    now.Add(-18 * time.Minute),
+		},
+	}
+
+	siblings := ctx.sessions
+	if len(siblings) == 0 || len(siblings) == 1 && siblings[0].ID == currentID {
+		siblings = s.sameViewSiblingSessions(ctx, currentID)
+	}
+	for _, sess := range siblings {
+		if sess.ID == currentID {
+			continue
+		}
+		members = append(members, threadpanel.CollabMember{
+			ID:           sess.ID,
+			ParentID:     "collab-parent",
+			Title:        sess.Title,
+			ProviderIcon: sess.ProviderIcon,
+			Relation:     threadpanel.CollabRelationSibling,
+			Subscription: threadpanel.CollabSubscriptionUnwatched,
+			DeliveryMode: threadpanel.CollabDeliveryQueued,
+			Runtime:      sess.Runtime,
+			Tone:         sess.Status.Tone,
+			QueuePaused:  sess.Status.QueuePaused,
+			UpdatedAt:    now.Add(-6 * time.Minute),
+		})
+	}
+	return threadpanel.CollaborationData{
+		Members:   members,
+		CurrentID: currentID,
+		Now:       now,
+	}
+}
+
+func (p *c1PanelsState) collaborationSnapshot(locale string, context threadpanel.CollaborationData) threadpanel.CollaborationData {
+	members := p.appendSiblingSessions(slices.Clip(context.Members), locale)
+	members = p.appendChildSessions(members, context.CurrentID, locale)
+	members = p.appendActiveAgents(members, context.CurrentID, locale)
+	members = p.appendFinishedMembers(members, context.CurrentID, locale)
+	for i := range members {
+		m := &members[i]
+		if sub, ok := p.collabSubs[m.ID]; ok && (m.Relation == threadpanel.CollabRelationSibling || m.Relation == threadpanel.CollabRelationChildSession) {
+			m.Subscription = sub
+		}
+		if m.CanStop && p.collabStopped[m.ID] {
+			m.Completed = true
+			m.Tone = status.SessionIdle
+			m.QueuePaused = false
+			m.CanStop = false
+			m.FinishedAt = p.now
+			m.UpdatedAt = p.now
+		}
+	}
+	context.Members = members
+	return context
+}
+
+func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool]) {
+	p := &s.c1
+	context := ui.NewMemoFunc(func() threadpanel.CollaborationData {
+		s.observeWorkspace()
+		ctx := s.resolveActiveB1View()
+		return s.collaborationContext(locale, ctx, s.resolveEffectiveOwner(ctx))
+	}, func(a, b threadpanel.CollaborationData) bool {
+		return a.CurrentID == b.CurrentID && slices.Equal(a.Members, b.Members)
+	})
+	threadpanel.CollaborationPanel(&p.collab, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{
+		Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+			source := context.Get()
+			current := func() bool {
+				return !s.closed && context.Peek().CurrentID == source.CurrentID
+			}
+			open := func(id string) {
+				if current() {
+					s.openCollabMemberInB1Tab(locale, id)
+					s.workspaceChanged()
+				}
+			}
+			return p.collaborationSnapshot(locale, source), threadpanel.CollaborationOptions{
+				Prefs:         &p.collabPrefs,
+				OnPrefsChange: func(next threadpanel.CollaborationPrefs) { p.collabPrefs = next },
+				FitViewport:   true,
+				ReduceMotion:  reduced.Get(),
+				OnOpen:        open,
+				OnOpenInTab:   open,
+				OnToggleSubscription: func(id string, subscribed bool) {
+					if !current() {
+						return
+					}
+					next := threadpanel.CollabSubscriptionUnwatched
+					if subscribed {
+						next = threadpanel.CollabSubscriptionSubscribed
+					}
+					p.collabSubs[id] = next
+					p.collab.Refresh()
+					s.workspaceChanged()
+				},
+				OnStop: func(id string) {
+					if current() {
+						p.collabStopped[id] = true
+						p.collab.Refresh()
+						s.workspaceChanged()
+					}
+				},
+			}
+		},
+	}).Key("wb-c1-collab-panel")
+}

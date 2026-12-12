@@ -1,0 +1,466 @@
+package workbench
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/ui/taskmonitor"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
+)
+
+func sessionTester(t *testing.T, state *sessionViewState, configure func(*sessionViewOptions)) (*ui.Tester, *ui.Signal[bool]) {
+	t.Helper()
+	shown := ui.NewSignal(true)
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		ui.Show(shown, func() {
+			o := sessionViewOptions{Locale: "en", ReduceMotion: true, B2Data: defaultSessionB2Data("en", b2ContextMeta{}, nil)}
+			if configure != nil {
+				configure(&o)
+			}
+			renderSessionView(state, o)
+		})
+	}, 1280, 930, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	return tt, shown
+}
+
+func focusSessionInput(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	input, ok := tt.AccessByRole(ui.RoleTextField, "Message composer")
+	if !ok {
+		t.Fatal("missing message composer")
+	}
+	tt.ClickAt(ui.Point{X: input.Bounds.X + 24, Y: input.Bounds.Y + 16})
+	if !tt.Focused("Message composer") {
+		t.Fatal("composer did not take focus")
+	}
+}
+
+func TestSessionInputThroughTurnAndWorkspaceUpdates(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	visible := ui.NewSignal(true)
+	quota := ui.NewSignal(0.5)
+	files := ui.NewSignal("src/first.go")
+	tt, _ := sessionTester(t, &state, func(o *sessionViewOptions) {
+		o.ProviderRemaining = func(string) (float64, bool) { return quota.Get(), true }
+		o.WorkspaceFilesFunc = func() []string { return []string{files.Get()} }
+		o.EnvFooter = &sessionEnvFooterData{VisibleFunc: visible.Get, ProjectLabel: "project"}
+	})
+	focusSessionInput(t, tt)
+	tt.Type("first turn")
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText("first turn") || !tt.HasText("Working") || state.composer.Text != "" {
+		t.Fatalf("submission: %q, %v", state.composer.Text, tt.Texts())
+	}
+	anchor := state.transcript.anchors["extra-user-1"]
+	if !anchor.Valid() {
+		t.Fatal("missing submitted turn anchor")
+	}
+	tt.Type("second draft")
+	tt.Compose("ni", 2)
+	quota.Set(0.35)
+	files.Set("src/second.go")
+	visible.Set(false)
+	tt.Advance(2 * time.Second)
+	if !tt.HasText("Completed") || !tt.Focused("Message composer") {
+		t.Fatal("completion lost status or focus")
+	}
+	if _, ok := tt.Find("Bottom environment bar"); ok {
+		t.Fatal("footer did not follow the host")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(state.transcript.extraMsgs) != 1 {
+		t.Fatal("submitted while composing")
+	}
+	tt.Type("你")
+	if state.composer.Text != "second draft你" {
+		t.Fatalf("committed draft %q", state.composer.Text)
+	}
+	if !tt.Command("undo") || state.composer.Text == "second draft你" {
+		t.Fatalf("undo did not change the draft %q", state.composer.Text)
+	}
+	if !tt.Command("redo") || state.composer.Text != "second draft你" {
+		t.Fatalf("lost undo or redo, draft %q", state.composer.Text)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !anchor.Valid() || len(state.transcript.extraMsgs) != 2 || !tt.HasText("second draft你") {
+		t.Fatal("adding a turn lost the preceding turn or the draft")
+	}
+}
+
+func TestSessionCommandsAndDeadlines(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	tt, shown := sessionTester(t, &state, nil)
+	focusSessionInput(t, tt)
+	tt.Type("/plan")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !state.composer.PlanMode || state.composer.Text != "" || len(state.transcript.extraMsgs) != 0 {
+		t.Fatalf("plan command left %q, mode %v", state.composer.Text, state.composer.PlanMode)
+	}
+	tt.Type("/compact")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if state.compaction.Peek().Phase != meter.ContextCompactionRunning {
+		t.Fatalf("compaction did not start, draft %q", state.composer.Text)
+	}
+	before := state.context.Snapshot()
+	tt.Type("preserved")
+	tt.Advance(time.Second)
+	if state.compaction.Peek().Phase != meter.ContextCompactionDone || state.context.Snapshot().Used.Amount >= before.Used.Amount || state.composer.Text != "preserved" {
+		t.Fatal("compaction lost the draft or failed to release context")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !state.working.turn.Peek().running() {
+		t.Fatal("turn did not start")
+	}
+	tt.Type("next draft")
+	state.composer.EnqueueSubmission(composer.SubmitEvent{Text: "queued", DraftAttachments: []composer.QueuedAttachment{{ID: "one", Name: "note"}}})
+	shown.Set(false)
+	tt.Frame()
+	if state.mounted != nil || tt.Timers() != 0 || len(state.transcript.anchors) > 0 {
+		t.Fatalf("pending after unmount: %d timers, %d anchors", tt.Timers(), len(state.transcript.anchors))
+	}
+	tt.Advance(2 * time.Second)
+	if !state.working.turn.Peek().running() {
+		t.Fatal("unmounted session took a timer callback")
+	}
+	shown.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if state.working.turn.Peek().execution != working.ExecutionCompleted || state.composer.Text != "next draft" || state.composer.OrchestrationMessageCount() != 1 {
+		t.Fatalf("return: %+v, %q, queue %d", state.working.turn.Peek(), state.composer.Text, state.composer.OrchestrationMessageCount())
+	}
+	block, ok := state.composer.NextDispatchableBlock()
+	if !ok || len(block.Messages) != 1 || block.Messages[0].Text != "queued" || len(block.Messages[0].Attachments) != 1 || block.Messages[0].Attachments[0].Name != "note" {
+		t.Fatalf("lost pending message data on remount: %+v", block)
+	}
+}
+
+func TestSessionPasteAndStop(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	tt, shown := sessionTester(t, &state, nil)
+	focusSessionInput(t, tt)
+	tt.SetClipboard(strings.Repeat("diagnostic line\n", 14))
+	tt.Key(ui.Cmd, ui.KeyV)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.HasText("14 lines") || !state.working.turn.Peek().running() {
+		t.Fatal("missing submitted paste")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if state.working.turn.Peek().execution != working.ExecutionStopped || state.mounted.cancel != nil {
+		t.Fatal("stop retained a pending turn")
+	}
+	shown.Set(false)
+	tt.Frame()
+	if tt.Timers() != 0 {
+		t.Fatalf("retained %d timers", tt.Timers())
+	}
+}
+
+func TestSessionRecordingAndCompactionLifecycle(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	tt, shown := sessionTester(t, &state, nil)
+	focusSessionInput(t, tt)
+	tt.Type("before")
+	if err := tt.Click("Start recording"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(1100 * time.Millisecond)
+	if v := state.voice.Peek(); v.phase != recorder.Recording || v.elapsed != time.Second {
+		t.Fatalf("recording %+v", v)
+	}
+	if err := tt.Click("Finish recording"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetWindowHidden(true)
+	if tt.Timers() != 0 {
+		t.Fatalf("hidden recording left %d timers", tt.Timers())
+	}
+	tt.Advance(time.Second)
+	if state.composer.Text != "before" {
+		t.Fatal("hidden window received a transcript")
+	}
+	tt.SetWindowHidden(false)
+	tt.Frame()
+	if state.voice.Peek().phase != recorder.Idle || !strings.HasPrefix(state.composer.Text, "before Check alignment") {
+		t.Fatalf("transcription did not resume: %q", state.composer.Text)
+	}
+	focusSessionInput(t, tt)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("/compact")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if state.compaction.Peek().Phase != meter.ContextCompactionRunning {
+		t.Fatal("compact command not accepted")
+	}
+	updated := state.context.Snapshot()
+	updated.Ref.Snapshot = "new-snapshot"
+	if !state.context.Update(state.context.Snapshot().Ref, updated) {
+		t.Fatal("could not replace context")
+	}
+	tt.Advance(time.Second)
+	if state.context.Snapshot().Ref != updated.Ref || state.compaction.Peek().Phase != meter.ContextCompactionCancelled {
+		t.Fatal("stale compaction replaced a newer snapshot")
+	}
+	if err := tt.Click("Start recording"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Finish recording"); err != nil {
+		t.Fatal(err)
+	}
+	state.close()
+	shown.Set(false)
+	tt.Frame()
+	if tt.Timers() != 0 {
+		t.Fatalf("closed session left %d timers", tt.Timers())
+	}
+	tt.Advance(time.Second)
+	if state.composer.Text != "" {
+		t.Fatalf("late result after close %q", state.composer.Text)
+	}
+}
+
+func TestSessionOutlineAndQuestion(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	changes := 0
+	tt, _ := sessionTester(t, &state, func(o *sessionViewOptions) { o.OnPrefsChange = func() { changes++ } })
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.Focused("Search conversation") {
+		t.Fatal("missing search focus")
+	}
+	if err := tt.Click("Question · Confirm default companion cards"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !tt.Focused("Open turn directory") || state.activeID != "turn-2-qa" || state.canvas.Scroll.Y() == 0 {
+		t.Fatalf("navigate: %q at %v", state.activeID, state.canvas.Scroll.Y())
+	}
+	if err := tt.Click("Keep all 4 cards with Execution plan folded"); err != nil {
+		t.Fatal(err)
+	}
+	if state.transcript.qaChoice.Peek() != "four-cards" {
+		t.Fatal("radio did not change selection")
+	}
+	button, ok := tt.AccessByRole(ui.RoleButton, "Apply & confirm")
+	if !ok {
+		t.Fatal("missing confirm button")
+	}
+	for _, other := range []int{1, 2} {
+		a := state.transcript.anchors["turn-2-qa"].Bounds()
+		b := button.Bounds.Center()
+		tt.Press(ui.Point{X: a.X + 18, Y: a.Y + 10}, 0)
+		tt.PressButton(b, other, 1)
+		tt.Release(b)
+		tt.ReleaseButton(b, other)
+		if state.transcript.qaConfirmed.Peek() || changes != 0 {
+			t.Fatal("secondary press transferred confirm action")
+		}
+	}
+	if err := tt.Focus("Apply & confirm"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.HasText("Answered") || !state.fallbackB2Prefs.IsVisible(b2CardPlanID) || changes != 1 {
+		t.Fatalf("confirmation failed: %v, %d", state.transcript.qaConfirmed.Peek(), changes)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Execution plan"); !ok {
+		t.Fatal("missing plan after confirmation")
+	}
+	if err := tt.Click("Enable auto compact"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Disable cache policy"); !ok {
+		t.Fatal("cache policy toggle failed")
+	}
+}
+
+func TestSessionTaskStateFollowsLocale(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	tt, _ := sessionTester(t, &state, func(o *sessionViewOptions) { o.Locale = "" })
+	if err := tt.Click("Background tasks"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleButton && strings.Contains(node.Name, "Stop") && strings.Contains(node.Name, "go test") {
+			tt.MoveTo(node.Bounds.Center())
+			tt.Frame()
+			tt.ClickAt(node.Bounds.Center())
+			break
+		}
+	}
+	tt.Frame()
+	if state.working.taskItems.Peek()[0].Status != taskmonitor.TaskCanceled {
+		t.Fatal("stop did not update the task")
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleList, "后台任务"); !open {
+		if err := tt.Click("后台任务"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "go test ./internal/showcase/workbench/...，构建，已取消"); !ok {
+		t.Fatal("task status lost on locale change")
+	}
+}
+
+func TestSessionRecordingStaysWithCurrentDraft(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	tt, _ := sessionTester(t, &state, nil)
+	record := func() {
+		t.Helper()
+		for _, action := range []string{"Start recording", "Finish recording"} {
+			if err := tt.Click(action); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	record()
+	focusSessionInput(t, tt)
+	tt.Compose("ni", 2)
+	tt.Advance(time.Second)
+	if state.composer.Text != "" {
+		t.Fatalf("transcription replaced marked text: %q", state.composer.Text)
+	}
+	tt.Type("你")
+	tt.Frame()
+	if !strings.HasPrefix(state.composer.Text, "你 Check alignment") {
+		t.Fatalf("transcription did not follow committed text: %q", state.composer.Text)
+	}
+	record()
+	focusSessionInput(t, tt)
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if len(state.transcript.extraMsgs) != 1 || state.composer.Text != "" {
+		t.Fatalf("late transcription after submit: %q", state.composer.Text)
+	}
+	record()
+	if !state.composer.SelectDraftSlot(1) {
+		t.Fatal("failed to change draft slot")
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	if state.composer.Text != "" {
+		t.Fatalf("result delivered to another slot: %q", state.composer.Text)
+	}
+	record()
+	queued := state.composer.EnqueueBlock("queued", nil, []composer.QueuedAttachment{{ID: "one", Name: "note"}})
+	if !state.composer.CheckoutBlock(queued.ID) {
+		t.Fatal("checkout failed")
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	if state.composer.Text != "queued" {
+		t.Fatalf("result delivered to a checked-out block: %q", state.composer.Text)
+	}
+}
+
+func TestSessionAppearanceAndIdle(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	mode := ui.NewSignal(theme.AppearanceLight)
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(mode)
+		renderSessionView(&state, sessionViewOptions{
+			Locale: "en", B2Data: defaultSessionB2Data("en", b2ContextMeta{}, nil),
+		})
+	}, 1280, 930)
+	tt.SetLocale("en")
+	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
+	focusSessionInput(t, tt)
+	tt.Type("text")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("draft")
+	for _, appearance := range []theme.AppearanceMode{theme.AppearanceDark, theme.AppearanceBlack, theme.AppearanceLight} {
+		mode.Set(appearance)
+		tt.Advance(100 * time.Millisecond)
+		if !tt.Focused("Message composer") || state.composer.Text != "draft" || !tt.HasText("Working") {
+			t.Fatalf("appearance %s interrupted input or working state", appearance)
+		}
+	}
+	if !tt.Command("undo") || state.composer.Text != "" {
+		t.Fatalf("lost undo after appearance change: %q", state.composer.Text)
+	}
+	tt.Advance(2 * time.Second)
+	tt.SetFocused(false)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if !tt.HasText("Completed") || workbenchPending(tt) {
+		t.Fatalf("session did not settle: animating=%v frame=%v timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
+	}
+}
+
+func TestSessionDirectoryUnmountWithFocusedSearch(t *testing.T) {
+	var state sessionViewState
+	defer state.close()
+	tt, shown := sessionTester(t, &state, nil)
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Type("prompt")
+	if !tt.Focused("Search conversation") {
+		t.Fatal("search did not take focus")
+	}
+	state.dismissTransient()
+	shown.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if workbenchPending(tt) {
+		t.Fatalf("directory still active after unmount: frame=%v animating=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
+	}
+}
+
+func TestSessionTerminalUnmountWithFocusedCommand(t *testing.T) {
+	shown := ui.NewSignal(true)
+	tt := newWorkbenchTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		state := newCLISessionState("en", "shell", "Shell", "zsh", nil, "", "", "", "", "")
+		ui.Show(shown, func() { renderCLISessionViewport(&state, "en", true) })
+	}, 780, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	if err := tt.Click("Terminal command"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("text")
+	if !tt.Focused("Terminal command") {
+		t.Fatal("command input did not take focus")
+	}
+	shown.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if workbenchPending(tt) {
+		t.Fatalf("terminal still active after unmount: frame=%v animating=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
+	}
+}

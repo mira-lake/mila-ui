@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -13,109 +14,82 @@ import (
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
-type workingMetricsCacheKey struct {
-	locale     string
-	execution  working.ExecutionState
-	round      int
-	elapsedStr string
-	model      string
-	window     string
+// A turn is a single observation. Its deadline survives a tab switch, but
+// the timer that delivers the next observation belongs to the mounted view.
+type sessionTurn struct {
+	execution      working.ExecutionState
+	round          int
+	startedAt, due time.Time
+	elapsed        time.Duration
 }
 
-// sessionWorkingState owns per-session WorkingBar execution status, Goal,
-// Todo popover, and background CLI/build task monitor state mounted inside
-// the Composer's TopTray shoulder.
+func (t sessionTurn) running() bool {
+	return t.execution == working.ExecutionWorking || t.execution == working.ExecutionThinking
+}
+
 type sessionWorkingState struct {
-	initialized bool
-	execution   working.ExecutionState
-	round       int
-	startedAt   time.Time
-	turnDue     time.Time
-	elapsed     time.Duration
-	goalStatus  composer.GoalStatus
-	goal        composer.GoalState
-	todo        checklist.TodoState
-	tasks       taskmonitor.State
-	taskItems   []taskmonitor.Task
-	taskLocale  string
-	snapKey     workingMetricsCacheKey
-	snap        working.MetricsSnapshot
+	turn       *ui.Signal[sessionTurn]
+	goalStatus *ui.Signal[composer.GoalStatus]
+	goal       composer.GoalState
+	todo       checklist.TodoState
+	tasks      taskmonitor.State
+	taskItems  *ui.Signal[[]taskmonitor.Task]
+}
+
+func initialSessionTurn() sessionTurn {
+	return sessionTurn{
+		execution: working.ExecutionCompleted, round: 2,
+		elapsed: 18*time.Second + 400*time.Millisecond,
+	}
 }
 
 func (w *sessionWorkingState) ensureSeeded(locale string) {
-	if !w.initialized {
-		w.initialized = true
-		w.execution = working.ExecutionCompleted
-		w.round = 2
-		w.elapsed = 18*time.Second + 400*time.Millisecond
-		w.goalStatus = composer.GoalActive
-		w.taskLocale = locale
-		w.taskItems = defaultSessionBackgroundTasks(locale)
-		return
-	}
-	if w.taskLocale != locale {
-		w.taskLocale = locale
-		localizeSessionBackgroundTasks(w.taskItems, locale)
+	if w.turn == nil {
+		w.turn = ui.NewSignal(initialSessionTurn())
+		w.goalStatus = ui.NewSignal(composer.GoalActive)
+		w.taskItems = ui.NewSignalFunc(defaultSessionBackgroundTasks(locale), slices.Equal)
 	}
 }
 
-func (w *sessionWorkingState) startTurn(c *ui.Context) {
-	now := c.Now()
-	w.round++
-	w.execution = working.ExecutionWorking
-	w.startedAt = now
-	delay := 4 * theme.DurationSlow
-	w.turnDue = now.Add(delay)
-	w.elapsed = 0
-	if !c.WindowHidden() {
-		c.After(min(time.Second, delay))
-	}
+func (w *sessionWorkingState) startTurn() {
+	now := ui.Current().Now()
+	w.turn.Set(sessionTurn{
+		round: w.turn.Peek().round + 1, execution: working.ExecutionWorking,
+		startedAt: now, due: now.Add(4 * theme.DurationSlow),
+	})
 }
 
 func (w *sessionWorkingState) stopTurn(now time.Time) {
-	if w.execution == working.ExecutionWorking || w.execution == working.ExecutionThinking {
-		if !w.startedAt.IsZero() {
-			w.elapsed = max(100*time.Millisecond, now.Sub(w.startedAt))
-		}
-		w.turnDue = time.Time{}
-		w.execution = working.ExecutionStopped
+	t := w.turn.Peek()
+	if t.running() {
+		t.elapsed = max(100*time.Millisecond, now.Sub(t.startedAt))
+		t.due = time.Time{}
+		t.execution = working.ExecutionStopped
+		w.turn.Set(t)
 	}
 }
 
-func (w *sessionWorkingState) advance(c *ui.Context) {
-	if w.execution != working.ExecutionWorking && w.execution != working.ExecutionThinking {
+func (w *sessionWorkingState) advance(now time.Time) {
+	t := w.turn.Peek()
+	if !t.running() {
 		return
 	}
-	now := c.Now()
-	if w.startedAt.IsZero() {
-		w.startedAt = now
+	if !now.Before(t.due) {
+		t.elapsed = t.due.Sub(t.startedAt)
+		t.due = time.Time{}
+		t.execution = working.ExecutionCompleted
+	} else {
+		t.elapsed = max(0, now.Sub(t.startedAt)).Truncate(time.Second)
 	}
-	if !w.turnDue.IsZero() && !now.Before(w.turnDue) {
-		w.elapsed = max(100*time.Millisecond, w.turnDue.Sub(w.startedAt))
-		w.turnDue = time.Time{}
-		w.execution = working.ExecutionCompleted
-		return
-	}
-	w.elapsed = max(0, now.Sub(w.startedAt))
-	if !c.WindowHidden() {
-		next := time.Second - w.elapsed%time.Second
-		if !w.turnDue.IsZero() {
-			if rem := w.turnDue.Sub(now); rem < next {
-				next = max(time.Millisecond, rem)
-			}
-		}
-		c.After(next)
-	}
+	w.turn.Set(t)
 }
 
 func (w *sessionWorkingState) dismissTransient() {
-	w.todo.Open = false
-	w.goal.Close()
-	w.tasks.Close()
-}
-
-func (w *sessionWorkingState) close() {
-	w.dismissTransient()
+	if w.turn != nil {
+		w.todo.Close()
+		w.goal.Close()
+		w.tasks.Close()
+	}
 }
 
 func localizeSessionBackgroundTasks(tasks []taskmonitor.Task, locale string) {
@@ -154,22 +128,11 @@ func defaultSessionBackgroundTasks(locale string) []taskmonitor.Task {
 	}
 }
 
-func (w *sessionWorkingState) metricsSnapshot(locale string, ref working.MetricsRef, modelLabel string) working.MetricsSnapshot {
-	running := w.execution == working.ExecutionWorking || w.execution == working.ExecutionThinking
+func (w sessionTurn) metricsSnapshot(locale string, ref working.MetricsRef, modelLabel string) working.MetricsSnapshot {
+	running := w.running()
 	elapsedStr := fmt.Sprintf("%.1fs", max(0.1, w.elapsed.Seconds()))
 	if running {
 		elapsedStr = fmt.Sprintf("%ds", int(w.elapsed.Seconds()))
-	}
-	key := workingMetricsCacheKey{
-		locale:     locale,
-		execution:  w.execution,
-		round:      w.round,
-		elapsedStr: elapsedStr,
-		model:      modelLabel,
-		window:     ref.Window,
-	}
-	if w.snapKey == key && len(w.snap.Metrics) > 0 {
-		return w.snap
 	}
 	outcome := wbText(locale, "已完成", "Completed")
 	switch w.execution {
@@ -242,8 +205,7 @@ func (w *sessionWorkingState) metricsSnapshot(locale string, ref working.Metrics
 		},
 	}
 
-	w.snapKey = key
-	w.snap = working.MetricsSnapshot{
+	return working.MetricsSnapshot{
 		Ref:      ref,
 		Metrics:  metrics,
 		Terminal: !running && w.execution != working.ExecutionWaiting,
@@ -251,105 +213,87 @@ func (w *sessionWorkingState) metricsSnapshot(locale string, ref working.Metrics
 		Source:   wbText(locale, "实时观测", "Live telemetry"),
 		Observed: wbText(locale, "刚刚", "Just now"),
 	}
-	return w.snap
 }
 
-func renderSessionWorkingTray(
-	c *ui.Context,
-	state *sessionViewState,
-	planItems []checklist.TodoItem,
-	locale string,
-	reduced bool,
-	minimal bool,
-	hideActivity bool,
-) {
+func renderSessionWorkingTray(state *sessionViewState, o sessionViewOptions, locale string) {
 	w := &state.working
-	running := w.execution == working.ExecutionWorking || w.execution == working.ExecutionThinking
-	ref := working.MetricsRef{
-		Session: "wb-session",
-		Thread:  "main",
-		Round:   strconv.Itoa(w.round),
-		Window:  fmt.Sprintf("wb-%p", state),
-	}
-	snap := w.metricsSnapshot(locale, ref, state.exec.activeModelShortLabel())
-
-	c.Key("session-working-bar")
-	working.WorkingBar(c, working.BarOptions{
-		Visible:         true,
-		Docked:          true,
-		ShoulderInset:   true,
-		Minimal:         minimal,
-		HideActivity:    hideActivity,
-		Execution:       w.execution,
-		Activity:        working.ActivityCodex,
-		AnimateActivity: running,
-		ReduceMotion:    reduced,
-		MetricsOptions: working.MetricsOptions{
-			Snapshot: snap,
-			Slot:     ref,
-			IDs: []string{
-				working.MetricIDElapsed,
-				working.MetricIDTotal,
-				working.MetricIDSpeed,
+	window := fmt.Sprintf("wb-%p", state)
+	trailing := func() { w.renderActions(o.B2Data.PlanItems, locale, o.ReduceMotion) }
+	working.WorkingBar(func() working.BarOptions {
+		turn := w.turn.Get()
+		ref := working.MetricsRef{
+			Session: "wb-session",
+			Thread:  "main",
+			Round:   strconv.Itoa(turn.round),
+			Window:  window,
+		}
+		return working.BarOptions{
+			Visible:         true,
+			Docked:          true,
+			ShoulderInset:   true,
+			Minimal:         o.WorkingMinimal,
+			HideActivity:    o.WorkingHideAct,
+			Execution:       turn.execution,
+			AnimateActivity: turn.running(),
+			ReduceMotion:    o.ReduceMotion,
+			MetricsOptions: working.MetricsOptions{
+				Snapshot: turn.metricsSnapshot(locale, ref, state.modelLabel()),
+				Slot:     ref,
+				IDs:      []string{working.MetricIDElapsed, working.MetricIDTotal, working.MetricIDSpeed},
 			},
+			Trailing: trailing,
+		}
+	}).Key("session-working-bar")
+}
+
+func (w *sessionWorkingState) renderActions(planItems []checklist.TodoItem, locale string, reduced bool) {
+	if len(planItems) > 0 {
+		checklist.TodoPopover(&w.todo, checklist.TodoOptions{
+			Title:            wbText(locale, "执行计划", "Execution plan"),
+			Items:            planItems,
+			HideCount:        true,
+			ReduceMotionFunc: func() bool { return reduced || !w.turn.Get().running() },
+		}).Key("wb-tray-todo")
+	}
+	composer.GoalPopover(&w.goal, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
+		return composer.GoalOptions{
+			Status:       w.goalStatus.Get(),
+			Title:        wbText(locale, "工作台壳层与辅助面板整理", "Workbench shell & companion layout"),
+			Summary:      wbText(locale, "对齐多栏顶底栏并核对亮/暗/纯黑外观", "Align multi-pane chrome across light, dark, and OLED modes"),
+			Elapsed:      "6m 12s",
+			Rounds:       "2 / 4",
+			Usage:        "36.8k tokens",
+			BudgetRatio:  0.42,
+			ReduceMotion: reduced,
+			OnPause:      func() { w.goalStatus.Set(composer.GoalPaused) },
+			OnResume:     func() { w.goalStatus.Set(composer.GoalActive) },
+			OnCancel:     func() { w.goalStatus.Set(composer.GoalInactive) },
+			OnClear:      func() { w.goalStatus.Set(composer.GoalInactive) },
+		}
+	}}).Key("wb-tray-goal")
+	taskmonitor.Popover(&w.tasks, taskmonitor.Options{
+		TasksFunc: func() []taskmonitor.Task {
+			items := slices.Clone(w.taskItems.Get())
+			localizeSessionBackgroundTasks(items, locale)
+			return items
 		},
-		Trailing: func() {
-			if len(planItems) > 0 {
-				c.Key("wb-tray-todo")
-				checklist.TodoPopover(c, &w.todo, checklist.TodoOptions{
-					Title:        wbText(locale, "执行计划", "Execution plan"),
-					Items:        planItems,
-					HideCount:    true,
-					ReduceMotion: reduced || !running,
-				})
+		HideWhenEmpty: true,
+		ReduceMotion:  reduced,
+		OnStop: func(id string) {
+			items := slices.Clone(w.taskItems.Peek())
+			for i, t := range items {
+				if t.ID == id && t.CanStop {
+					items[i].Status = taskmonitor.TaskCanceled
+					items[i].CanStop = false
+					items[i].CanDismiss = true
+					w.taskItems.Set(items)
+					return
+				}
 			}
-			c.Key("wb-tray-goal")
-			composer.GoalPopover(c, &w.goal, composer.GoalOptions{
-				Status:       w.goalStatus,
-				Title:        wbText(locale, "工作台壳层与辅助面板整理", "Workbench shell & companion layout"),
-				Summary:      wbText(locale, "对齐多栏顶底栏并核对亮/暗/纯黑外观", "Align multi-pane chrome across light, dark, and OLED modes"),
-				Elapsed:      "6m 12s",
-				Rounds:       "2 / 4",
-				Usage:        "36.8k tokens",
-				BudgetRatio:  0.42,
-				ReduceMotion: reduced,
-				OnPause: func() {
-					w.goalStatus = composer.GoalPaused
-				},
-				OnResume: func() {
-					w.goalStatus = composer.GoalActive
-				},
-				OnCancel: func() {
-					w.goalStatus = composer.GoalInactive
-				},
-				OnClear: func() {
-					w.goalStatus = composer.GoalInactive
-				},
-			})
-			c.Key("wb-tray-tasks")
-			taskmonitor.Popover(c, &w.tasks, taskmonitor.Options{
-				Tasks:         w.taskItems,
-				HideWhenEmpty: true,
-				ReduceMotion:  reduced,
-				OnStop: func(id string) {
-					for i := range w.taskItems {
-						if w.taskItems[i].ID == id {
-							w.taskItems[i].Status = taskmonitor.TaskCanceled
-							w.taskItems[i].CanStop = false
-							w.taskItems[i].CanDismiss = true
-						}
-					}
-				},
-				OnDismiss: func(id string) {
-					kept := w.taskItems[:0]
-					for _, t := range w.taskItems {
-						if t.ID != id {
-							kept = append(kept, t)
-						}
-					}
-					w.taskItems = kept
-				},
-			})
 		},
-	})
+		OnDismiss: func(id string) {
+			items := slices.Clone(w.taskItems.Peek())
+			w.taskItems.Set(slices.DeleteFunc(items, func(t taskmonitor.Task) bool { return t.ID == id && t.CanDismiss }))
+		},
+	}).Key("wb-tray-tasks")
 }

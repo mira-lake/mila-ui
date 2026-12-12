@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -16,35 +17,63 @@ const (
 	wbScopeWorktrees = "worktrees"
 )
 
-func (s *State) openCommandPalette() {
-	s.palette.Query = ""
-	s.palette.Scope = wbScopeAll
-	s.palette.Open = true
+func (s *State) ensurePalette() {
+	if s.palette.Open == nil {
+		s.palette = *commandpalette.NewState()
+	}
 }
 
-func (s *State) renderCommandPalette(c *ui.Context, locale string) {
-	var items []commandpalette.Item
-	if s.palette.Open {
-		items = s.buildPaletteItems(locale)
+func (s *State) openCommandPalette() {
+	if s.closed {
+		return
 	}
+	s.ensurePalette()
+	s.palette.Query.Set("")
+	s.palette.Scope.Set(wbScopeAll)
+	s.palette.Open.Set(true)
+}
+
+func (s *State) dismissCommandPalette() {
+	if s.palette.Open != nil {
+		s.palette.Open.Set(false)
+	}
+}
+
+func (s *State) renderCommandPalette(locale string) {
+	s.ensurePalette()
+	s.nav.renderPalette(locale, &s.palette, s.observeWorkspace, func(id string) {
+		s.handlePaletteChoice(locale, id)
+	})
+}
+
+func (d *navState) renderPalette(locale string, palette *commandpalette.State, observe func(), choose func(string)) {
+	// The palette filters these items itself. Typing and scope changes should
+	// not walk the workspace or rebuild the catalog.
+	items := ui.NewMemoFunc(func() []commandpalette.Item {
+		observe()
+		return d.buildPaletteItems(locale)
+	}, func(a, b []commandpalette.Item) bool {
+		return slices.EqualFunc(a, b, func(x, y commandpalette.Item) bool {
+			return x.ID == y.ID && x.Label == y.Label && x.Detail == y.Detail && x.Icon == y.Icon &&
+				x.Keywords == y.Keywords && x.Meta == y.Meta && x.Disabled == y.Disabled
+		})
+	})
 	scopes := []commandpalette.Scope{
 		{ID: wbScopeAll, Label: wbText(locale, "全部", "All")},
 		{ID: wbScopeSessions, Label: wbText(locale, "会话", "Sessions")},
 		{ID: wbScopeActions, Label: wbText(locale, "操作", "Actions")},
 		{ID: wbScopeWorktrees, Label: wbText(locale, "Worktree", "Worktrees")},
 	}
-	c.Key("wb-command-palette")
-	commandpalette.Palette(c, &s.palette, items, commandpalette.Options{
+	commandpalette.Palette(palette, nil, commandpalette.Options{
+		ItemsFunc:   items.Get,
 		Title:       wbText(locale, "搜索工作台", "Search workspace"),
 		Placeholder: wbText(locale, "搜索会话、操作或 Worktree…", "Search sessions, actions, or Worktrees…"),
 		Scopes:      scopes,
-		OnChoose: func(id string) {
-			s.handlePaletteChoice(locale, id)
-		},
-	})
+		OnChoose:    choose,
+	}).Key("wb-command-palette")
 }
 
-func (s *State) buildPaletteItems(locale string) []commandpalette.Item {
+func (d *navState) buildPaletteItems(locale string) []commandpalette.Item {
 	grpActions := wbText(locale, "快捷操作", "Actions")
 	grpSessions := wbText(locale, "会话", "Sessions")
 	grpWorktrees := wbText(locale, "Worktree", "Worktrees")
@@ -98,53 +127,37 @@ func (s *State) buildPaletteItems(locale string) []commandpalette.Item {
 	}
 
 	// Sessions across all projects and worktrees.
-	for _, proj := range s.nav.projects {
-		for _, wt := range proj.Worktrees {
-			for _, sess := range wt.Sessions {
-				if sess.Exiting {
-					continue
-				}
-				icon := sess.ProviderIcon
-				if icon == nil {
-					icon = icons.MessageSquare()
-				}
-				meta := proj.Label
-				if !wt.Primary && wt.Branch != "" {
-					meta = proj.Label + " · " + wt.Branch
-				}
-				items = append(items, commandpalette.Item{
-					ID:       "sess:" + sess.ID,
-					Label:    sess.Title,
-					Group:    grpSessions,
-					Scope:    wbScopeSessions,
-					Icon:     icon,
-					Meta:     meta,
-					Keywords: proj.Label + " " + wt.Branch + " " + wt.Node,
-				})
-			}
-		}
-		for _, sess := range proj.Sessions {
-			if sess.Exiting {
-				continue
+	for _, proj := range d.projects {
+		add := func(sess sidebar.WorkspaceSession, meta, keywords string, disabled bool) {
+			if sess.Exiting || d.archived[sess.ID] {
+				return
 			}
 			icon := sess.ProviderIcon
 			if icon == nil {
 				icon = icons.MessageSquare()
 			}
 			items = append(items, commandpalette.Item{
-				ID:       "sess:" + sess.ID,
-				Label:    sess.Title,
-				Group:    grpSessions,
-				Scope:    wbScopeSessions,
-				Icon:     icon,
-				Meta:     proj.Label,
-				Keywords: proj.Label,
+				ID: "sess:" + sess.ID, Label: sess.Title, Group: grpSessions, Scope: wbScopeSessions,
+				Icon: icon, Meta: meta, Keywords: keywords, Disabled: proj.Disabled || disabled || sess.Disabled,
 			})
+		}
+		for _, wt := range proj.Worktrees {
+			meta := proj.Label
+			if !wt.Primary && wt.Branch != "" {
+				meta += " · " + wt.Branch
+			}
+			keywords := proj.Label + " " + wt.Branch + " " + wt.Node
+			for _, sess := range wt.Sessions {
+				add(sess, meta, keywords, wt.Disabled)
+			}
+		}
+		for _, sess := range proj.Sessions {
+			add(sess, proj.Label, proj.Label, false)
 		}
 	}
 
 	// Worktrees across Git projects.
-	for _, proj := range s.nav.projects {
+	for _, proj := range d.projects {
 		for _, wt := range proj.Worktrees {
 			items = append(items, commandpalette.Item{
 				ID:       "wt:" + wt.ID,
@@ -153,6 +166,7 @@ func (s *State) buildPaletteItems(locale string) []commandpalette.Item {
 				Scope:    wbScopeWorktrees,
 				Icon:     icons.GitBranch(),
 				Detail:   wt.Node,
+				Disabled: proj.Disabled || wt.Disabled,
 				Meta:     proj.Label,
 				Keywords: proj.Label + " " + wt.Node,
 			})
@@ -162,6 +176,9 @@ func (s *State) buildPaletteItems(locale string) []commandpalette.Item {
 }
 
 func (s *State) handlePaletteChoice(locale, id string) {
+	if s.closed {
+		return
+	}
 	switch id {
 	case "act:open-settings":
 		s.openSettings()
@@ -178,11 +195,7 @@ func (s *State) handlePaletteChoice(locale, id string) {
 	case "act:toggle-attention":
 		s.activeRailID = railIDWorkspace
 		s.setNavClosed(false)
-		s.nav.prefs.AttentionOnly = !s.nav.prefs.AttentionOnly
-		if s.nav.prefs.AttentionOnly {
-			s.nav.prefs.SectionCollapsed = false
-		}
-		s.nav.notifyPrefsChange()
+		s.nav.toggleAttention()
 	case "act:open-archived":
 		s.activeRailID = railIDWorkspace
 		s.leaveProjectsManager()
@@ -204,83 +217,92 @@ func (s *State) handlePaletteChoice(locale, id string) {
 		s.hideSessionEnvFooter = !s.hideSessionEnvFooter
 	default:
 		if sessID, ok := strings.CutPrefix(id, "sess:"); ok {
-			s.activeRailID = railIDWorkspace
-			s.setNavClosed(false)
-			s.showArchived = false
-			s.leaveProjectsManager()
-			s.closeNewSession()
-			s.nav.jumpToSession(sessID)
+			if !s.nav.jumpToSession(sessID) {
+				return
+			}
+		} else if wtID, ok := strings.CutPrefix(id, "wt:"); ok {
+			if !s.nav.jumpToWorktree(wtID) {
+				return
+			}
+		} else {
 			return
 		}
-		if wtID, ok := strings.CutPrefix(id, "wt:"); ok {
-			s.activeRailID = railIDWorkspace
-			s.setNavClosed(false)
-			s.showArchived = false
-			s.leaveProjectsManager()
-			s.closeNewSession()
-			s.nav.jumpToWorktree(wtID)
-		}
+		s.activeRailID = railIDWorkspace
+		s.setNavClosed(false)
+		s.showArchived = false
+		s.leaveProjectsManager()
+		s.closeNewSession()
 	}
+	s.workspaceChanged()
 }
 
-func (d *navState) jumpToSession(sessionID string) {
+func (d *navState) toggleAttention() {
+	d.prefs.AttentionOnly = !d.prefs.AttentionOnly
+	if d.prefs.AttentionOnly {
+		d.prefs.SectionCollapsed = false
+	}
+	d.notifyPrefsChange()
+}
+
+func (d *navState) jumpToSession(sessionID string) bool {
 	for pi := range d.projects {
 		p := &d.projects[pi]
-		for wi := range p.Worktrees {
-			w := &p.Worktrees[wi]
-			for si := range w.Sessions {
-				if w.Sessions[si].ID == sessionID {
-					changed := d.prefs.SectionCollapsed
-					d.prefs.SectionCollapsed = false
-					if d.prefs.AttentionOnly && !sidebar.SessionNeedsAttention(w.Sessions[si]) {
-						d.prefs.AttentionOnly = false
-						changed = true
-					}
-					if changed {
-						d.notifyPrefsChange()
-					}
-					p.Expanded = true
-					w.Expanded = true
-					w.Sessions[si].Status.Unread = false
-					d.selectID(sessionID)
-					d.reveal(sessionID)
-					return
-				}
-			}
+		if p.Disabled {
+			continue
 		}
-		for si := range p.Sessions {
-			if p.Sessions[si].ID == sessionID {
+		jump := func(sessions []sidebar.WorkspaceSession, wt *sidebar.WorkspaceWorktree) bool {
+			for i := range sessions {
+				sess := &sessions[i]
+				if sess.ID != sessionID || sess.Disabled || sess.Exiting || d.archived[sessionID] {
+					continue
+				}
 				changed := d.prefs.SectionCollapsed
 				d.prefs.SectionCollapsed = false
-				if d.prefs.AttentionOnly && !sidebar.SessionNeedsAttention(p.Sessions[si]) {
+				if d.prefs.AttentionOnly && !sidebar.SessionNeedsAttention(*sess) {
 					d.prefs.AttentionOnly = false
 					changed = true
 				}
+				expandNavParent(&p.Expanded, p.Open)
+				if wt != nil {
+					expandNavParent(&wt.Expanded, wt.Open)
+				}
+				sess.Status.Unread = false
+				d.selectID(sessionID)
+				d.reveal(sessionID)
 				if changed {
 					d.notifyPrefsChange()
 				}
-				p.Expanded = true
-				p.Sessions[si].Status.Unread = false
-				d.selectID(sessionID)
-				d.reveal(sessionID)
-				return
+				return true
+			}
+			return false
+		}
+		for wi := range p.Worktrees {
+			w := &p.Worktrees[wi]
+			if !w.Disabled && jump(w.Sessions, w) {
+				return true
 			}
 		}
+		if jump(p.Sessions, nil) {
+			return true
+		}
 	}
+	return false
 }
 
-func (d *navState) jumpToWorktree(worktreeID string) {
+func (d *navState) jumpToWorktree(worktreeID string) bool {
 	for pi := range d.projects {
 		p := &d.projects[pi]
 		for wi := range p.Worktrees {
-			if p.Worktrees[wi].ID == worktreeID {
-				d.clearCollapsedAndAttention()
-				p.Expanded = true
-				p.Worktrees[wi].Expanded = true
+			wt := &p.Worktrees[wi]
+			if !p.Disabled && !wt.Disabled && wt.ID == worktreeID {
+				expandNavParent(&p.Expanded, p.Open)
+				expandNavParent(&wt.Expanded, wt.Open)
 				d.selectID(worktreeID)
 				d.reveal(worktreeID)
-				return
+				d.clearCollapsedAndAttention()
+				return true
 			}
 		}
 	}
+	return false
 }

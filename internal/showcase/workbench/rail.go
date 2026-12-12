@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -24,53 +25,70 @@ const (
 	quotaRefreshElapsed         = 650 * time.Millisecond
 )
 
+type quotaRequest struct{ cancel func() }
+
 type quotaRefreshState struct {
-	inFlight  map[string]time.Time
+	inFlight  map[string]*quotaRequest
 	syncedIDs map[string]bool
+	changed   *ui.Signal[struct{}]
 }
 
-func (r *quotaRefreshState) start(id string, now time.Time) {
+// Each pool owns its deadline. Browsing another pool leaves earlier requests
+// running, while refreshing the same pool replaces its previous deadline.
+func (r *quotaRefreshState) start(id string) {
 	if id == "" {
 		return
 	}
 	if r.inFlight == nil {
-		r.inFlight = make(map[string]time.Time)
+		r.inFlight = make(map[string]*quotaRequest)
 	}
-	r.inFlight[id] = now.Add(quotaRefreshElapsed)
-}
-
-func (r *quotaRefreshState) reset() {
-	clear(r.inFlight)
-	clear(r.syncedIDs)
-}
-
-func (r *quotaRefreshState) apply(c *ui.Context, locale string, pools []quotapool.Pool) {
-	now := c.Now()
-	var minRemain time.Duration
-	for id, until := range r.inFlight {
-		if remain := until.Sub(now); remain > 0 {
-			if minRemain == 0 || remain < minRemain {
-				minRemain = remain
-			}
-			continue
+	if prev := r.inFlight[id]; prev != nil {
+		prev.cancel()
+	}
+	req := &quotaRequest{}
+	r.inFlight[id] = req
+	req.cancel = ui.Current().After(quotaRefreshElapsed, func() {
+		if r.inFlight[id] != req {
+			return
 		}
+		delete(r.inFlight, id)
 		if r.syncedIDs == nil {
 			r.syncedIDs = make(map[string]bool)
 		}
 		r.syncedIDs[id] = true
-		delete(r.inFlight, id)
+		r.changed.Notify()
+	})
+	r.changed.Notify()
+}
+
+func (r *quotaRefreshState) cancelPending() {
+	for _, req := range r.inFlight {
+		req.cancel()
 	}
-	if minRemain > 0 {
-		c.After(minRemain)
-	}
-	updatedNow := wbText(locale, "刚刚刷新", "Updated just now")
-	for i := range pools {
-		id := pools[i].ID
-		if until, ok := r.inFlight[id]; ok && now.Before(until) {
-			pools[i].Refreshing = true
-		} else if r.syncedIDs != nil && r.syncedIDs[id] {
-			pools[i].Updated = updatedNow
+	clear(r.inFlight)
+}
+
+func (r *quotaRefreshState) reset() {
+	r.cancelPending()
+	clear(r.syncedIDs)
+}
+
+func (r *quotaRefreshState) bind(locale string, pools []quotapool.Pool) func() []quotapool.Pool {
+	r.changed = ui.NewSignal(struct{}{})
+	ui.OnCleanup(r.cancelPending)
+	updated := wbText(locale, "刚刚刷新", "Updated just now")
+	return func() []quotapool.Pool {
+		r.changed.Get()
+		out := slices.Clone(pools)
+		for i := range out {
+			id := out[i].ID
+			if r.inFlight[id] != nil {
+				out[i].Refreshing = true
+			} else if r.syncedIDs[id] {
+				out[i].Updated = updated
+			}
 		}
+		return out
 	}
 }
 
@@ -137,100 +155,76 @@ func (s *State) ensureQuotaPools(locale string) {
 	}
 }
 
-func (s *State) renderNavRail(c *ui.Context, locale string, chrome ChromeStyle, bg ui.Color, reduced bool) {
-	pools := slices.Clone(s.quotaPools)
-	s.quotaRefresh.apply(c, locale, pools)
-
+func (s *State) renderNavRail(locale string, chrome ChromeStyle, bg style.Color, reduced bool) {
 	var topHeader func()
 	if chrome == ChromeWeb {
 		topHeader = func() {
-			s.renderSidebarToggleButton(c, locale, button.Small, reduced)
+			s.renderSidebarToggleButton(locale, button.Small, reduced)
 		}
 	}
 
-	items := []sidebar.NavRailItem{
-		{
-			ID:    railIDWorkspace,
-			Label: wbText(locale, "主页", "Home"),
-			Icon:  icons.Home(),
-			OnClick: func() {
+	item := func(id, label string, icon *ui.SVG) sidebar.NavRailItem {
+		return sidebar.NavRailItem{ID: id, Label: label, Icon: icon, OnClick: func() {
+			if s.closed {
+				return
+			}
+			switch id {
+			case railIDWorkspace:
 				s.returnToWorkspaceHome()
-			},
-		},
-		{
-			ID:    railIDTasks,
-			Label: wbText(locale, "任务", "Tasks"),
-			Icon:  icons.ListChecks(),
-			OnClick: func() {
-				s.activeRailID = railIDTasks
-			},
-		},
-		{
-			ID:    railIDAutomations,
-			Label: wbText(locale, "自动化", "Automations"),
-			Icon:  icons.Clock(),
-			OnClick: func() {
-				s.activeRailID = railIDAutomations
-			},
-		},
-		{
-			ID:    railIDExtensions,
-			Label: wbText(locale, "扩展", "Extensions"),
-			Icon:  icons.Blocks(),
-			OnClick: func() {
-				s.activeRailID = railIDExtensions
-			},
-		},
+			case railIDSettings:
+				s.openSettings()
+			default:
+				s.activeRailID = id
+			}
+			s.workspaceChanged()
+		}}
 	}
-
-	c.Key("wb-nav-rail")
-	sidebar.NavRail(c, items, sidebar.NavRailOptions{
+	items := []sidebar.NavRailItem{
+		item(railIDWorkspace, wbText(locale, "主页", "Home"), icons.Home()),
+		item(railIDTasks, wbText(locale, "任务", "Tasks"), icons.ListChecks()),
+		item(railIDAutomations, wbText(locale, "自动化", "Automations"), icons.Clock()),
+		item(railIDExtensions, wbText(locale, "扩展", "Extensions"), icons.Blocks()),
+	}
+	active := ui.NewMemo(func() string {
+		s.observeWorkspace()
+		return s.activeRailID
+	})
+	sidebar.NavRail(items, sidebar.NavRailOptions{
 		Label:        wbText(locale, "导航轨", "Navigation Rail"),
-		ActiveID:     s.activeRailID,
+		ActiveIDFunc: active.Get,
 		Width:        shellRailWidth,
 		HeaderHeight: shellHeaderHeight,
 		FooterHeight: shellFooterHeight,
-		Background:   bg,
 		ReduceMotion: reduced,
 		TopHeader:    topHeader,
 		Middle: func() {
-			ui.Box(c).FillWidth().Grow(1).MinHeight(80).Children(func() {
-				c.Key("wb-rail-quotapool")
-				quotapool.Rail(c, &s.quotaRail, pools, quotapool.RailOptions{
-					Width:        shellRailWidth,
-					PoolSize:     railQuotaPoolSize,
-					Variant:      quotapool.VariantSubmergedLogo,
-					AlignBottom:  true,
-					ReduceMotion: reduced,
-					DisplayMode:  s.quotaDisplayMode,
-					OnDisplayModeChange: func(mode quotapool.DisplayMode) {
-						s.quotaDisplayMode = mode
+			ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(80)).Children(func() {
+				mode := ui.NewSignal(s.quotaDisplayMode)
+				pools := s.quotaRefresh.bind(locale, s.quotaPools)
+				quotapool.Rail(&s.quotaRail, pools, quotapool.RailOptions{
+					Width:           shellRailWidth,
+					PoolSize:        railQuotaPoolSize,
+					Variant:         quotapool.VariantSubmergedLogo,
+					AlignBottom:     true,
+					ReduceMotion:    reduced,
+					DisplayModeFunc: mode.Get,
+					OnDisplayModeChange: func(next quotapool.DisplayMode) {
+						s.quotaDisplayMode = next
+						mode.Set(next)
 					},
 					OnRefresh: func(pool quotapool.Pool) {
-						s.quotaRefresh.start(pool.ID, c.Now())
+						if !s.closed {
+							s.quotaRefresh.start(pool.ID)
+						}
 					},
-				})
+				}).Key("wb-rail-quotapool")
 			})
 		},
 		LowerItems: []sidebar.NavRailItem{
-			{
-				ID:    railIDUsage,
-				Label: wbText(locale, "用量", "Usage"),
-				Icon:  icons.Gauge(),
-				OnClick: func() {
-					s.activeRailID = railIDUsage
-				},
-			},
+			item(railIDUsage, wbText(locale, "用量", "Usage"), icons.Gauge()),
 		},
 		FooterItems: []sidebar.NavRailItem{
-			{
-				ID:    railIDSettings,
-				Label: wbText(locale, "设置", "Settings"),
-				Icon:  icons.Settings(),
-				OnClick: func() {
-					s.openSettings()
-				},
-			},
+			item(railIDSettings, wbText(locale, "设置", "Settings"), icons.Settings()),
 		},
-	})
+	}).Key("wb-nav-rail").Style(navSurface(bg))
 }

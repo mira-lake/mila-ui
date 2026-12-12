@@ -1,0 +1,355 @@
+package workbench
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/threadpanel"
+)
+
+func TestInspectorRetainsPublishedSnapshots(t *testing.T) {
+	p := new(c1PanelsState)
+	p.init()
+	defer p.close()
+
+	p.changeNotes = []threadpanel.ChangeReviewNote{{ID: "first", Body: "initial"}}
+	before := p.changesData("en")
+	history := p.gitData("en")
+	subject := history.Commits[0].Subject
+	files := p.filesData("en")
+	p.setFileStaged(before.Files[0].Path, false)
+	p.discardFile(before.Files[1].Path)
+	p.changeNotes[0].Body = "edited"
+	p.ensureCommits("zh-Hans")
+	p.saveFile("README.md", "changed")
+	p.closeFile("README.md")
+	if !before.Files[0].Staged || before.Files[1].Path != "internal/review/state/store.go" || before.Notes[0].Body != "initial" {
+		t.Fatalf("previous review changed in place: %+v", before)
+	}
+	if history.Commits[0].Subject != subject || history.Commits[0].Subject == p.commits("zh-Hans")[0].Subject {
+		t.Fatal("changing locale must only relabel the new snapshot")
+	}
+	if files.OpenFiles[0] != "README.md" || files.Document.Content == "changed" || files.Tree[0].Modified {
+		t.Fatal("saving and closing a document mutated the previously published snapshot")
+	}
+}
+
+func TestInspectorCollaborationUpdates(t *testing.T) {
+	p := new(c1PanelsState)
+	p.init()
+	defer p.close()
+	context := threadpanel.CollaborationData{
+		Now: p.now, CurrentID: "current",
+		Members: []threadpanel.CollabMember{
+			{ID: "collab-parent", Title: "Parent", Relation: threadpanel.CollabRelationParent},
+			{ID: "current", Title: "Current", ParentID: "collab-parent", Relation: threadpanel.CollabRelationCurrent},
+			{ID: "peer", Title: "Peer", ParentID: "collab-parent", Relation: threadpanel.CollabRelationSibling, Subscription: threadpanel.CollabSubscriptionUnwatched},
+		},
+	}
+	var current threadpanel.CollaborationData
+	tt := newWorkbenchTester(t, func() {
+		threadpanel.CollaborationPanel(&p.collab, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{
+			Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+				current = p.collaborationSnapshot("zh-Hans", context)
+				return current, threadpanel.CollaborationOptions{FitViewport: true}
+			},
+		})
+	}, 420, 780, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+	before := current
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "活跃 70"); !ok || tt.HasText("未订阅子节点") {
+		t.Fatal("unexpected active members before stop")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "全部 78"); !ok {
+		t.Fatal("unexpected total member count")
+	}
+	p.collabSubs["peer"] = threadpanel.CollabSubscriptionSubscribed
+	p.collabStopped["collab-sub-focus"] = true
+	p.collab.Refresh()
+	tt.Frame()
+	after := current
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "活跃 69"); !ok || len(after.Members) != len(before.Members) {
+		t.Fatalf("unexpected member counts %d and %d", len(before.Members), len(after.Members))
+	}
+	if before.Members[2].Subscription != threadpanel.CollabSubscriptionUnwatched || after.Members[2].Subscription != threadpanel.CollabSubscriptionSubscribed || context.Members[2] != before.Members[2] {
+		t.Fatal("peer subscription leaked into the workspace or a previous snapshot")
+	}
+	for i, member := range after.Members {
+		if member.ID == "collab-sub-focus" {
+			if member.ParentID != context.CurrentID || member.CanStop || !member.Completed || member.FinishedAt != p.now || before.Members[i].Completed {
+				t.Fatalf("unexpected stop result %+v", member)
+			}
+			return
+		}
+	}
+	t.Fatal("stopped agent missing from member history")
+}
+
+func TestInspectorCommitAndReview(t *testing.T) {
+	p := new(c1PanelsState)
+	p.init()
+	defer p.close()
+
+	var notifications, opened int
+	tt := newWorkbenchTester(t, func() {
+		p.renderGitPanel("en", ui.NewSignal(float32(760)), ui.NewSignal(true),
+			func() { notifications++ }, func() { opened++ })
+	}, 760, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	scroll := p.git.Scroll
+	click := func(name string) {
+		t.Helper()
+		if err := tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	click("AI Generate")
+	click("Commit changes")
+	if notifications != 1 || len(p.changeFiles) != 3 || scroll == nil || p.git.Scroll != scroll {
+		t.Fatalf("commit notifications=%d, remaining=%d, scroll changed=%v", notifications, len(p.changeFiles), p.git.Scroll != scroll)
+	}
+	click("Open full diff in Changes")
+	review := p.changesData("en")
+	if opened != 1 || review.Scope != threadpanel.ChangeScopeCommit || len(review.Files) != 1 || !strings.Contains(review.Files[0].NewText, "store.SetRevision") {
+		t.Fatalf("opened=%d, review=%+v", opened, review)
+	}
+}
+
+func TestInspectorCommitMessageValidation(t *testing.T) {
+	p := new(c1PanelsState)
+	p.init()
+	defer p.close()
+	width := ui.NewSignal(float32(760))
+	var notifications int
+	tt := newWorkbenchTester(t, func() {
+		p.renderGitPanel("en", width, ui.NewSignal(true),
+			func() { notifications++ }, func() { t.Fatal("unexpected navigation") })
+	}, 760, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	check := func(message string, disabled bool) {
+		t.Helper()
+		tt.Frame()
+		action, ok := tt.AccessByRole(ui.RoleButton, "Commit changes")
+		if !ok || action.Disabled != disabled || tt.HasText("Enter a commit message first") != disabled || p.git.CommitMessage != message {
+			t.Fatalf("draft %q, button present=%v disabled=%v, expected %q disabled=%v", p.git.CommitMessage, ok, action.Disabled, message, disabled)
+		}
+	}
+	check("", true)
+	input, ok := tt.AccessByRole(ui.RoleTextField, "Commit message")
+	if !ok {
+		t.Fatal("missing commit message field")
+	}
+	tt.ClickAt(input.Bounds.Center())
+	tt.Type("   ")
+	check("   ", true)
+	width.Set(820)
+	tt.Frame()
+	tt.Type("test")
+	check("   test", false)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	check("", true)
+	tt.Key(ui.Cmd, ui.KeyZ)
+	check("   test", false)
+	if !tt.Focused("Commit message") || notifications != 0 {
+		t.Fatal("draft editing lost focus or notified the workspace")
+	}
+	if err := tt.Click("Commit changes"); err != nil {
+		t.Fatal(err)
+	}
+	check("", true)
+	if notifications != 1 || p.gitCommitSeq != 1 || p.commits("en")[0].Subject != "test" {
+		t.Fatal("manual commit must publish one trimmed subject")
+	}
+}
+
+func TestInspectorDiscardGestureAndKeyboard(t *testing.T) {
+	p := new(c1PanelsState)
+	p.init()
+	defer p.close()
+	var ask func(string)
+	var notifications int
+	disabled := ui.NewSignal(false)
+	tt := newWorkbenchTester(t, func() {
+		ui.Column().Style(style.Size(style.Fill)).Disabled(disabled).Children(func() {
+			ask = p.discardFileDialog("en", func() bool { return true }, func() { notifications++ })
+		})
+	}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	path := p.changeFiles[0].Path
+	ask(path)
+	tt.Frame()
+	cancel, ok := tt.Find("Cancel")
+	if !ok {
+		t.Fatal("missing cancel action")
+	}
+	confirm, ok := tt.Find("Discard changes")
+	if !ok {
+		t.Fatal("missing confirm action")
+	}
+	for _, secondary := range []int{1, 2} {
+		tt.Press(cancel.Center(), 0)
+		tt.PressButton(confirm.Center(), secondary, 1)
+		tt.Release(confirm.Center())
+		tt.ReleaseButton(confirm.Center(), secondary)
+		if notifications != 0 || len(p.changeFiles) != 4 || !tt.HasText("Discard file changes?") {
+			t.Fatalf("button %d stole confirmation", secondary)
+		}
+	}
+	tt.Press(confirm.Center(), 0)
+	disabled.Set(true)
+	tt.Release(confirm.Center())
+	if notifications != 0 || len(p.changeFiles) != 4 {
+		t.Fatal("disabled owner accepted confirmation")
+	}
+	disabled.Set(false)
+	tt.Frame()
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if tt.HasText("Discard file changes?") || notifications != 0 {
+		t.Fatal("escape must cancel")
+	}
+	ask(path)
+	tt.Frame()
+	if err := tt.Focus("Discard changes"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if notifications != 1 || len(p.changeFiles) != 3 || p.changeFiles[0].Path == path {
+		t.Fatalf("confirmation notifications=%d, remaining=%d", notifications, len(p.changeFiles))
+	}
+}
+
+func TestInspectorFileInputAndFeedback(t *testing.T) {
+	p := new(c1PanelsState)
+	p.init()
+	defer p.close()
+
+	const path = "internal/review/view.go"
+	p.openFile(path)
+	p.filesPrefs.AutoSave = true
+	var edits int
+	show := ui.NewSignal(true)
+	tt := newWorkbenchTester(t, func() {
+		ui.Show(show, func() {
+			panelBody("files", 760, func(width ui.Reader[float32]) {
+				threadpanel.FilesPanel(&p.filesPanel, threadpanel.FilesData{}, threadpanel.FilesOptions{
+					Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
+						return p.filesData("en"), threadpanel.FilesOptions{Width: width.Get(), Prefs: &p.filesPrefs,
+							OnChange: func(string, string) { edits++ }, OnSave: p.saveFile}
+					},
+				}).Style(style.Grow(1), style.MinHeight(0))
+				panelFeedback("feedback", "en", p.filesFeedback)
+			})
+		})
+	}, 760, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Focus("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("view")
+	p.filesFeedback.Set("Copied")
+	tt.Frame()
+	tt.Type(".go")
+	if p.filesPanel.Tree.Query != "view.go" || !tt.HasText("Copied") {
+		t.Fatalf("search lost focus during feedback, query=%q", p.filesPanel.Tree.Query)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if got := tt.TextInputState().Text; got != "view" {
+		t.Fatalf("search undo yielded %q, want view", got)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	if err := tt.Focus(path); err != nil {
+		t.Fatal(err)
+	}
+	buf := p.filesPanel.Code.Buffer
+	content := buf.String()
+	tt.Compose("wen", 3)
+	tt.Advance(time.Second)
+	if edits != 0 || p.files[path].content != content || p.files[path].revision != 1 {
+		t.Fatalf("preedit reached host: edits=%d, revision=%d", edits, p.files[path].revision)
+	}
+	tt.Type("文")
+	p.filesFeedback.Set("")
+	tt.Frame()
+	if edits == 0 || p.filesPanel.Code.Buffer != buf || !buf.CanUndo() || buf.String() == content {
+		t.Fatal("feedback reset the edited buffer")
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if buf.String() != content {
+		t.Fatal("undo failed after feedback")
+	}
+	tt.Type("draft")
+	show.Set(false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if p.files[path].revision != 1 || tt.Timers() != 0 {
+		t.Fatalf("retired editor saved or leaked timers: revision=%d timers=%d", p.files[path].revision, tt.Timers())
+	}
+}
+
+func TestInspectorFileSwitchAndExternalSave(t *testing.T) {
+	p := new(c1PanelsState)
+	p.init()
+	defer p.close()
+
+	const first, second = "internal/review/view.go", "internal/review/state/store.go"
+	p.openFile(first)
+	p.filesPrefs.AutoSave = true
+	tt := newWorkbenchTester(t, func() {
+		threadpanel.FilesPanel(&p.filesPanel, threadpanel.FilesData{}, threadpanel.FilesOptions{
+			Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
+				return p.filesData("en"), threadpanel.FilesOptions{
+					Width: 760, Prefs: &p.filesPrefs, OnSave: p.saveFile,
+				}
+			},
+		})
+	}, 760, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Focus(first); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("draft")
+	draft := p.filesPanel.Code.Buffer.String()
+	p.openFile(second)
+	p.filesPanel.Refresh()
+	tt.Frame()
+	if p.files[first].revision != 2 || p.files[first].content != draft || p.filesPanel.Code.Buffer.String() != p.files[second].content {
+		t.Fatal("switching away must save the first file exactly once and load the second")
+	}
+	if err := tt.Focus(second); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("obsolete")
+	const replacement = "package state\n"
+	p.saveFile(second, replacement)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if p.files[second].revision != 2 || p.files[second].content != replacement || p.filesPanel.Code.Buffer.String() != replacement {
+		t.Fatal("pending save overwrote an external revision")
+	}
+	p.openFile(first)
+	p.filesPanel.Refresh()
+	tt.Frame()
+	if p.filesPanel.Code.Buffer.String() != draft || p.files[first].revision != 2 {
+		t.Fatal("returning to the first file lost the saved draft")
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -100,9 +101,9 @@ func (e *sessionExecutionState) activeModelIcon() *ui.SVG {
 	return e.activeModel().Icon
 }
 
-func (e *sessionExecutionState) options(c *ui.Context, locale string) composer.ExecutionOptions {
+func (e *sessionExecutionState) options(locale string) composer.ExecutionOptions {
 	e.ensureSeeded()
-	models := sessionExecutionModels(c, e.favorites)
+	models := sessionExecutionModels(e.favorites)
 	findModel := func(id string) composer.ExecutionModel {
 		for _, m := range models {
 			if m.ID == id {
@@ -111,7 +112,6 @@ func (e *sessionExecutionState) options(c *ui.Context, locale string) composer.E
 		}
 		return composer.ExecutionModel{}
 	}
-	e.selectModel(findModel(e.model))
 
 	return composer.ExecutionOptions{
 		Providers:  sessionExecutionProviders(),
@@ -178,17 +178,10 @@ func buildSessionExecutionProviders() []composer.ExecutionProvider {
 	}
 }
 
-func sessionExecutionModels(c *ui.Context, favs map[string]bool) []composer.ExecutionModel {
+func sessionExecutionModels(favs map[string]bool) []composer.ExecutionModel {
 	models := slices.Clone(baseSessionExecutionModels())
-	var codex composer.ExecutionLevelRenderer
-	if c != nil {
-		codex = composer.CodexLevelRenderer(c)
-	}
 	for i := range models {
 		models[i].Favorite = favs[models[i].ID]
-		if codex != nil && models[i].ProviderID == "codex" {
-			models[i].RenderLevel = codex
-		}
 	}
 	return models
 }
@@ -238,18 +231,21 @@ func buildSessionExecutionModels() []composer.ExecutionModel {
 			ProviderID: "codex", Provider: "Codex", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.ReasoningLevelRenderer(),
 		},
 		{
 			ID: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
 			ProviderID: "codex", Provider: "Codex", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.ReasoningLevelRenderer(),
 		},
 		{
 			ID: "gpt-6.1-terra", Label: "GPT-6.1 Terra", ShortLabel: "GPT-6.1 Terra",
 			ProviderID: "codex", Provider: "Codex", Meta: "256k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
+			RenderLevel: composer.ReasoningLevelRenderer(),
 		},
 		{
 			ID: "claude-opus-5-5", Label: "Claude Opus 5.5", ShortLabel: "Opus 5.5",
@@ -521,7 +517,7 @@ func sessionContextCategoryName(locale, id string) string {
 	}
 }
 
-func sessionContextCategoryColor(id string) ui.Color {
+func sessionContextCategoryColor(id string) s.Color {
 	switch id {
 	case "system":
 		return meter.UsageColor(1)
