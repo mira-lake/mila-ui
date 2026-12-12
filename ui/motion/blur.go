@@ -310,13 +310,17 @@ type blurWatchSnap struct {
 // immediately with zero pending frames.
 func BlurOutUp[S ui.StringValue](text S, o BlurOutUpOptions) ui.Element {
 	c := ui.Current()
+	readText, _, initText := readers.String(text)
+	return mountBlurOutUp(c, o, readText, initText, func() ui.Element { return ui.Text(text) })
+}
+
+func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, initText string, textLeaf func() ui.Element) ui.Element {
 	dur := blurDuration(o)
 	stagger := blurStagger(o)
 	dist := blurDistance(o)
 	sigma := blurSigma(o)
 	wholeSpec := ui.Animation{Duration: dur, Ease: EaseOutExpo}
 
-	readText, textDyn, initText := readers.String(text)
 	readKey, keyDyn, initKey := replayKeySource(o.Key)
 	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
 	winActive := c.WindowActive()
@@ -398,7 +402,7 @@ func BlurOutUp[S ui.StringValue](text S, o BlurOutUpOptions) ui.Element {
 					return quantizeBlurSigma(sigma * (1 - p))
 				}),
 			)
-			ui.Text(text).Style(leafAttrs...)
+			textLeaf().Style(leafAttrs...)
 			return
 		}
 
@@ -473,10 +477,7 @@ func BlurOutUp[S ui.StringValue](text S, o BlurOutUpOptions) ui.Element {
 	lastKey := initKey
 
 	readers.WatchSnapshot(func() blurWatchSnap {
-		curText := initText
-		if textDyn {
-			curText = readText()
-		}
+		curText := readText()
 		curKey := initKey
 		if keyDyn {
 			curKey = readKey()

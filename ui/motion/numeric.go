@@ -149,10 +149,13 @@ type numericSnap struct {
 func NumericText[S ui.StringValue, V ui.FloatValue](text S, value V, o NumericOptions) ui.Element {
 	c := ui.Current()
 	anim := numericAnimation(o)
-	instantAnim := anim.Duration < 0
+	readText, _, initText := readers.String(text)
+	readVal, _, initVal := floatSource(value)
+	return mountNumericText(c, o, anim, readText, initText, readVal, initVal)
+}
 
-	readText, textDyn, initText := readers.String(text)
-	readVal, valDyn, initVal := floatSource(value)
+func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readText func() string, initText string, readVal func() float64, initVal float64) ui.Element {
+	instantAnim := anim.Duration < 0
 	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
 	winHidden := c.WindowHidden()
 
@@ -303,14 +306,8 @@ func NumericText[S ui.StringValue, V ui.FloatValue](text S, value V, o NumericOp
 	}
 
 	readers.WatchSnapshot(func() numericSnap {
-		curText := initText
-		if textDyn {
-			curText = readText()
-		}
-		curVal := initVal
-		if valDyn {
-			curVal = readVal()
-		}
+		curText := readText()
+		curVal := readVal()
 		fin := finiteFloat64(curVal)
 		normVal := float64(0)
 		if fin {

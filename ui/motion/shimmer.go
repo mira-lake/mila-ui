@@ -353,6 +353,11 @@ func resolveShimmerFont(t *ui.Theme, famOpt string, sizeOpt float32) (fam string
 // offscreen clipping.
 func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 	c := ui.Current()
+	readText, _, _ := readers.String(text)
+	return mountTextShimmer(c, o, readText, func() ui.Element { return ui.Text(text) })
+}
+
+func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() string, textLeaf func() ui.Element) ui.Element {
 	period := o.Period
 	if period <= 0 {
 		period = ShimmerPeriodDefault
@@ -368,7 +373,6 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 	singleLine := o.SingleLine
 	spreadOpt := o.Spread
 
-	readText, textDyn, initText := readers.String(text)
 	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := PaceOf(CadenceAmbient)
 	mountedDir := ui.Untrack(c.Direction)
@@ -403,10 +407,7 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 	}
 
 	snap := ui.NewMemo(func() shimmerSnapshot {
-		txt := initText
-		if textDyn {
-			txt = readText()
-		}
+		txt := readText()
 		return shimmerSnapshot{
 			text:    txt,
 			hasInk:  strings.ContainsFunc(txt, hasShimmerInk),
@@ -483,7 +484,7 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 			}
 		}
 
-		leaf = ui.Text(text).Style(leafAttrs...)
+		leaf = textLeaf().Style(leafAttrs...)
 		timer := paintutil.NewRepaintTimer(leaf)
 
 		leaf.Draw(func(p *ui.Painter, r ui.Rect) {

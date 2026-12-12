@@ -116,7 +116,7 @@ var motionOwners = map[string]int{
 	"ui/meter/context_ring.go buildContextRing Painter.ReduceMotion":           1,
 	"ui/meter/view.go mountUsageTrack Painter.ReduceMotion":                    1,
 	"ui/meter/window_grid.go mountContextWindowGrid Painter.ReduceMotion":      1,
-	"ui/motion/shimmer.go TextShimmer Painter.ReduceMotion":                    1,
+	"ui/motion/shimmer.go mountTextShimmer Painter.ReduceMotion":               1,
 	"ui/progressring/ring.go Ring Painter.ReduceMotion":                        1,
 	"ui/recorder/anchor.go recorderAnchor Painter.ReduceMotion":                1,
 	"ui/recorder/inplace.go inPlaceRecorder Painter.ReduceMotion":              1,
