@@ -106,8 +106,13 @@ def read_object(path):
     return data
 
 
-def read_messages(path):
-    messages = {key: value for key, value in read_object(path).items() if not key.startswith('@')}
+def read_messages(path, *, source=False):
+    catalog = read_object(path)
+    messages = {key: value for key, value in catalog.items() if not key.startswith('@')}
+    if source:
+        for key in catalog:
+            if key.startswith('@') and not key.startswith('@@') and key[1:] not in messages:
+                raise ValueError(f'{path}: {key} describes no message')
     for key, value in messages.items():
         if not isinstance(value, str):
             raise ValueError(f'{path}: message {key!r} must be a string')
@@ -382,7 +387,7 @@ def main(gallery=GALLERY, shared=SHARED, go_dirs=GO_SCAN_DIRS):
     valid = True
     for role, directory in catalogs:
         try:
-            source = read_messages(directory / 'zh-Hans.json')
+            source = read_messages(directory / 'zh-Hans.json', source=True)
             english = read_messages(directory / 'en.json')
         except ValueError as error:
             print(error, file=sys.stderr)

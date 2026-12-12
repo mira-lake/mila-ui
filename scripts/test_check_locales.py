@@ -126,6 +126,28 @@ with Path(os.environ["GO_TRACE"]).open("a") as trace:
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn(f"{filename}: duplicate key 'greeting'", result.stdout)
 
+    def test_source_metadata_requires_a_message(self):
+        source = {
+            '@@locale': 'zh-Hans',
+            '@@last_modified': '2025-01-01',
+            'greeting': '你好',
+            '@greeting': {'description': 'Welcome text'},
+        }
+        english = {'greeting': 'Hello', '@farewell': {'description': 'Copied metadata'}}
+        for directory in (self.gallery, self.shared):
+            self.write_catalogs(directory, source, english)
+        result = self.run_checker()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+        for directory in (self.gallery, self.shared):
+            with self.subTest(directory=directory.name):
+                stale = {**source, '@farewell': {'description': 'Goodbye text'}}
+                self.write_catalogs(directory, stale, english)
+                result = self.run_checker()
+                self.write_catalogs(directory, source, english)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(f'{directory}/zh-Hans.json: @farewell describes no message', result.stdout)
+
     def test_missing_and_orphan_keys_fail_in_both_catalogs(self):
         for directory in (self.gallery, self.shared):
             for label, source, english in (
