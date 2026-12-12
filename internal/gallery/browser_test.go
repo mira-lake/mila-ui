@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -532,7 +533,14 @@ func TestBrowserSearchSubmitDismissesHelpTooltip(t *testing.T) {
 
 			// Focus search box via click, type a component code, and press Enter.
 			mustClick(t, tt, searchLabel)
+			if field, ok := tt.AccessByRole(ui.RoleTextField, searchLabel); !ok || field.Description != helpText {
+				t.Fatalf("empty search description = %q, want %q", field.Description, helpText)
+			}
 			tt.Type("Badge-05")
+			tt.Frame()
+			if field, ok := tt.AccessByRole(ui.RoleTextField, searchLabel); !ok || strings.Contains(field.Description, helpText) {
+				t.Fatalf("search prompt still bound after typing, field present = %v", ok)
+			}
 			tt.Key(0, ui.KeyEnter)
 			tt.Advance(time.Second)
 

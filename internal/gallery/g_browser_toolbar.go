@@ -136,9 +136,10 @@ func (s *State) browserSearch() ui.Element {
 					b.focusDocumentPending = true
 					s.browserNavigateModule(key)
 				}
-			}).Key("editor").Style(style.Height(button.Medium.Height() - 2)).Description(help)
+			}).Key("editor").Style(style.Height(button.Medium.Height() - 2))
+			// Tooltip also supplies the accessible description while the field is empty.
 			editor.Tooltip(func() string {
-				if b.dismissHelp.Get() {
+				if q.Get() != "" || b.dismissHelp.Get() {
 					return ""
 				}
 				return help()
