@@ -1,6 +1,7 @@
 package menubar
 
 import (
+	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -49,10 +50,40 @@ type menuSnapshot struct {
 	byID  map[string]int
 }
 
+func (sn menuSnapshot) enabledKey(id string) string {
+	idx, ok := sn.byID[id]
+	if !ok || sn.menus[idx].Disabled {
+		return ""
+	}
+	return sn.keys[idx]
+}
+
 type triggerEntry struct {
-	id      string
 	parts   *ui.MenuParts
 	openSig *ui.Signal[bool]
+}
+
+func (entry *triggerEntry) valid() bool {
+	return entry != nil && entry.parts != nil && entry.parts.Trigger.Valid()
+}
+
+func (entry *triggerEntry) focusAndReveal() {
+	entry.parts.Trigger.Focus(ui.FocusOptions{PreventScroll: true})
+	entry.parts.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
+}
+
+type triggerSlots map[string]*triggerEntry
+
+// Row keys are nonempty, so an empty key closes every popup.
+func (slots triggerSlots) closeExcept(key string) bool {
+	changed := false
+	for k, entry := range slots {
+		if k != key && entry.openSig.Peek() {
+			entry.openSig.Set(false)
+			changed = true
+		}
+	}
+	return changed
 }
 
 // MenuBar builds one native horizontal focus group of native menu triggers.
@@ -67,17 +98,37 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 		return ui.Element{}
 	}
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
 	var openIDReader ui.Reader[*ui.Signal[string]]
 	if o.OpenIDFunc != nil {
 		openIDReader = ui.NewMemo(o.OpenIDFunc)
+		if _, static := any(menus).([]MenuBarMenu); !static {
+			// The binding owns the source memo. Detaching it also disposes
+			// the memo's subscriptions, even if the getter reads the owner.
+			source := ui.NewMemoFunc(func() func() []MenuBarMenu {
+				if openIDReader.Get() == nil {
+					return nil
+				}
+				read, _ := listSource[MenuBarMenu](menus)
+				return read
+			}, nil)
+			return mountMenuBar(c, openIDReader, func() []MenuBarMenu {
+				if read := source.Get(); read != nil {
+					return read()
+				}
+				return nil
+			}, o)
+		}
 	} else {
 		openIDReader = ui.NewSignal(openID)
 	}
-
 	readMenus, _ := listSource[MenuBarMenu](menus)
+	return mountMenuBar(c, openIDReader, readMenus, o)
+}
+
+func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], readMenus func() []MenuBarMenu, o Options) ui.Element {
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
 	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
 	readDisOpt, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
 	readWidth, _ := optFloat32(o.Width, o.WidthFunc)
@@ -121,33 +172,44 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 	if o.OpenIDFunc != nil {
 		mount.BindReader(openIDReader, retireOpen)
 	} else {
-		mount.Bind(openID, retireOpen)
+		mount.Bind(openIDReader.Peek(), retireOpen)
 	}
 
 	winHidden := c.WindowHidden()
 	barInView := bar.InView(ui.InViewOptions{})
-	seenVisible := ui.Untrack(barInView.Get)
+	// Only first construction can open before any geometry is available.
+	// Reattachment must wait out the previous binding's hidden layout.
+	const (
+		initialLayout = iota
+		awaitingLayout
+		layoutKnown
+	)
+	layout := initialLayout
 	unavailable := ui.NewMemo(func() bool {
 		iv := barInView.Get()
+		if openIDReader.Get() == nil {
+			layout = awaitingLayout
+			return true
+		}
 		if iv {
-			seenVisible = true
+			layout = layoutKnown
 		}
 		if winHidden.Get() || readDisOpt() || barProbe.Disabled().Get() {
 			return true
 		}
-		return seenVisible && !iv
+		return layout != initialLayout && !iv
 	})
+	blocked := func() bool {
+		return winHidden.Peek() || ui.Untrack(readDisOpt) || barProbe.SyncDisabled()
+	}
 	syncUnavailable := func() bool {
-		if winHidden.Peek() || ui.Untrack(readDisOpt) || barProbe.SyncDisabled() {
-			return true
-		}
-		if openIDReader.Peek() == nil {
-			return true
-		}
-		return seenVisible && !barInView.Peek()
+		return blocked() || openIDReader.Peek() == nil || layout != initialLayout && !barInView.Peek()
 	}
 
 	snapMemo := ui.NewMemoFunc(func() menuSnapshot {
+		if openIDReader.Get() == nil {
+			return menuSnapshot{}
+		}
 		list := readMenus()
 		if len(list) == 0 {
 			return menuSnapshot{}
@@ -174,17 +236,7 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 
 	keysMemo := ui.NewMemoFunc(func() []string {
 		return snapMemo.Get().keys
-	}, func(a, b []string) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i] != b[i] {
-				return false
-			}
-		}
-		return true
-	})
+	}, slices.Equal)
 
 	activeOpenID := ui.NewMemo(func() string {
 		sig := openIDReader.Get()
@@ -192,12 +244,7 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 			return ""
 		}
 		id := sig.Get()
-		if id == "" {
-			return ""
-		}
-		sn := snapMemo.Get()
-		idx, ok := sn.byID[id]
-		if !ok || sn.menus[idx].Disabled {
+		if id == "" || snapMemo.Get().enabledKey(id) == "" {
 			return ""
 		}
 		return id
@@ -215,7 +262,7 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 		openGen        uint64
 		syncing        bool
 		prevSig        = ui.Untrack(openIDReader.Get)
-		slots          = map[string]*triggerEntry{}
+		slots          = triggerSlots{}
 	)
 	ui.OnCleanup(func() {
 		hoverSwitchGen++
@@ -256,13 +303,9 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 		if !alive || syncUnavailable() {
 			return
 		}
-		sn := ui.Untrack(snapMemo.Get)
-		idx, ok := sn.byID[targetID]
-		if !ok || sn.menus[idx].Disabled {
-			return
-		}
-		entry := slots[sn.keys[idx]]
-		if entry == nil || entry.parts == nil || !entry.parts.Trigger.Valid() {
+		targetKey := ui.Untrack(snapMemo.Get).enabledKey(targetID)
+		entry := slots[targetKey]
+		if !entry.valid() {
 			return
 		}
 		syncing = true
@@ -274,15 +317,9 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 			quietPointer.Set(true)
 		}
 		keyboardReturn.Set("")
-		targetKey := sn.keys[idx]
-		for k, other := range slots {
-			if k != targetKey && other.openSig.Peek() {
-				other.openSig.Set(false)
-			}
-		}
+		slots.closeExcept(targetKey)
 		setHostOpen(targetID)
-		entry.parts.Trigger.Focus(ui.FocusOptions{PreventScroll: true})
-		entry.parts.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		entry.focusAndReveal()
 		if !entry.openSig.Peek() {
 			entry.openSig.Set(true)
 		}
@@ -321,13 +358,6 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 			openGen++
 			keyboardReturn.Set("")
 			quietPointer.Set(false)
-			syncing = true
-			for _, sl := range slots {
-				if sl.openSig.Peek() {
-					sl.openSig.Set(false)
-				}
-			}
-			syncing = false
 		}
 
 		unavail := unavailable.Peek() && syncUnavailable()
@@ -335,23 +365,35 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 			hoverSwitchGen++
 			openGen++
 			keyboardReturn.Set("")
-			if sig != nil && sig.Peek() != "" {
-				sig.Set("")
-			}
 			syncing = true
-			for _, sl := range slots {
-				if sl.openSig.Peek() {
-					sl.openSig.Set(false)
-				}
-			}
+			slots.closeExcept("")
 			syncing = false
+			if layout == awaitingLayout && sig != nil && !blocked() {
+				// InView still describes the hidden bar. A visible layout
+				// reruns this watch and cancels the pending retirement.
+				laidOut := false
+				ui.OnFrame(func(ui.Frame) bool {
+					if !laidOut {
+						laidOut = true
+						return true
+					}
+					layout = layoutKnown
+					if syncUnavailable() && openIDReader.Peek() == sig {
+						retireOpen(sig)
+					}
+					return false
+				})
+			} else {
+				retireOpen(sig)
+			}
 			return
 		}
 		sn := ui.Untrack(snapMemo.Get)
-		want := ""
+		want, wantKey := "", ""
 		if sig != nil && !syncUnavailable() {
 			if id := sig.Peek(); id != "" {
-				if idx, ok := sn.byID[id]; ok && !sn.menus[idx].Disabled {
+				wantKey = sn.enabledKey(id)
+				if wantKey != "" {
 					want = id
 				}
 			}
@@ -359,32 +401,17 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 		if sig != nil && sig.Peek() != want {
 			sig.Set(want)
 		}
-		wantKey := ""
-		if want != "" {
-			if idx, ok := sn.byID[want]; ok && idx < len(sn.keys) {
-				wantKey = sn.keys[idx]
-			}
-		}
 		syncing = true
-		changed := swapped
-		for k, sl := range slots {
-			if k != wantKey && sl.openSig.Peek() {
-				sl.openSig.Set(false)
-				changed = true
-			}
+		// Closing and reopening the same signal in one batch leaves the
+		// native panel mounted. Keep its focus as well as its open state.
+		changed := slots.closeExcept(wantKey)
+		if entry := slots[wantKey]; entry.valid() && !entry.openSig.Peek() {
+			keyboardReturn.Set("")
+			entry.focusAndReveal()
+			entry.openSig.Set(true)
+			changed = true
 		}
-		if wantKey != "" {
-			if sl := slots[wantKey]; sl != nil && sl.parts != nil && sl.parts.Trigger.Valid() {
-				if !sl.openSig.Peek() {
-					keyboardReturn.Set("")
-					sl.parts.Trigger.Focus(ui.FocusOptions{PreventScroll: true})
-					sl.parts.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
-					sl.openSig.Set(true)
-					changed = true
-				}
-			}
-		}
-		if changed {
+		if swapped || changed {
 			hoverSwitchGen++
 			openGen++
 		}
@@ -411,12 +438,12 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 					return menuDisabled.Get() || barProbe.Disabled().Get()
 				})
 
-				initOpen := !syncUnavailable() && activeOpenID.Peek() == menuID && !menuDisabled.Peek()
+				initOpen := menuID != "" && !syncUnavailable() && activeOpenID.Peek() == menuID && !menuDisabled.Peek()
 				itemOpenSig := ui.NewSignal(initOpen).OwnedWrite()
 				parts := ui.MenuBase(itemOpenSig)
 				trigger := parts.Trigger
 
-				entry := &triggerEntry{id: menuID, parts: parts, openSig: itemOpenSig}
+				entry := &triggerEntry{parts: parts, openSig: itemOpenSig}
 				slots[rowKey] = entry
 				ui.OnCleanup(func() {
 					if slots[rowKey] == entry {
@@ -588,15 +615,21 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 							syncing = false
 							return
 						}
+						if initOpen {
+							// Give the first popup a return target before it mounts.
+							// Hidden or inert ancestors can reject this focus.
+							initOpen = false
+							trigger.Focus(ui.FocusOptions{PreventScroll: true})
+							if !trigger.Focused() {
+								itemOpenSig.Set(false)
+								return
+							}
+						}
 						hoverSwitchGen++
 						openGen++
 						syncing = true
 						keyboardReturn.Set("")
-						for k, other := range slots {
-							if k != rowKey && other.openSig.Peek() {
-								other.openSig.Set(false)
-							}
-						}
+						slots.closeExcept(rowKey)
 						setHostOpen(menuID)
 						trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
 						syncing = false
@@ -610,25 +643,6 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 						syncing = false
 					}
 				})
-
-				var (
-					latestSource   overlay.SubmenuSource[menupkg.MenuGroup]
-					secondarySteal bool
-					blockAction    bool
-				)
-				rootSourceProxy := func(gIdx, rIdx int) ([]menupkg.MenuGroup, overlay.SubmenuSource[menupkg.MenuGroup]) {
-					if latestSource == nil {
-						return nil, nil
-					}
-					return latestSource(gIdx, rIdx)
-				}
-				readGroups := func() []menupkg.MenuGroup {
-					m := readMenu.Get()
-					hasAction := readOnAction() != nil
-					proj, src := projectMenuLevel(m.Groups, hasAction, nil)
-					latestSource = src
-					return proj
-				}
 
 				var pendingIntoGen uint64
 				stepPeer := func(step int) bool {
@@ -647,90 +661,89 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 					return false
 				}
 
-				overlay.WithSubmenuSource(parts.Trigger, rootSourceProxy, func() {
-					menupkg.BuildPopupNavigation(parts, readGroups, menupkg.Options{
-						LabelFunc:     readMenuLabel,
-						WidthFunc:     readWidth,
-						MaxHeightFunc: readMaxHeight,
-						OnAction: func(id string) {
-							if blockAction {
-								blockAction = false
-								return
-							}
-							if !alive || syncUnavailable() || menuDisabled.Peek() {
-								return
-							}
-							if fn := ui.Untrack(readOnAction); fn != nil {
-								fn(id)
-							}
-						},
-					}, true, func(panel ui.Element, _ bool) {
-						panel.ObserveInput(func(ev ui.InputEvent) {
-							if !alive {
-								return
-							}
-							switch ev.Kind {
-							case ui.InputPointerDown:
-								blockAction = false
-								secondarySteal = ev.Button != 0
-							case ui.InputPointerUp:
-								if ev.Button == 0 && secondarySteal {
-									secondarySteal = false
-									blockAction = true
-									c.Post(func() {
-										if alive {
-											blockAction = false
-										}
-									})
-								}
-							case ui.InputKeyDown:
-								secondarySteal = false
-								blockAction = false
-							}
-						})
-						ui.OnCleanup(func() {
-							secondarySteal = false
+				var secondarySteal, blockAction bool
+				mountPopup(parts, readMenu, readOnAction, menupkg.Options{
+					LabelFunc:     readMenuLabel,
+					WidthFunc:     readWidth,
+					MaxHeightFunc: readMaxHeight,
+					OnAction: func(id string) {
+						if blockAction {
 							blockAction = false
-						})
-						panel.OnKey(func(k ui.KeyEvent) bool {
-							if k.Mods != 0 {
-								return false
-							}
-							if k.Key == ui.KeyEscape {
-								hoverSwitchGen++
-								openGen++
-								keyboardReturn.Set(menuID)
-								quietPointer.Set(true)
-								return false
-							}
-							if !ui.Untrack(panel.FocusWithin) {
-								return false
-							}
-							into, out := ui.KeyRight, ui.KeyLeft
-							if readElementDir(c, panel) == ui.RightToLeft {
-								into, out = out, into
-							}
-							switch k.Key {
-							case out:
-								return stepPeer(-1)
-							case into:
-								// Yield to MenuBase's native handler first: if the
-								// focused row opens a submenu, focus moves out of
-								// panel synchronously; otherwise switch to next peer.
-								pendingIntoGen++
-								gen := pendingIntoGen
+							return
+						}
+						if !alive || syncUnavailable() || menuDisabled.Peek() {
+							return
+						}
+						if fn := ui.Untrack(readOnAction); fn != nil {
+							fn(id)
+						}
+					},
+				}, func(panel ui.Element, _ bool) {
+					panel.ObserveInput(func(ev ui.InputEvent) {
+						if !alive {
+							return
+						}
+						switch ev.Kind {
+						case ui.InputPointerDown:
+							blockAction = false
+							secondarySteal = ev.Button != 0
+						case ui.InputPointerUp:
+							if ev.Button == 0 && secondarySteal {
+								secondarySteal = false
+								blockAction = true
 								c.Post(func() {
-									if !alive || gen != pendingIntoGen || !panel.Valid() {
-										return
-									}
-									if activeOpenID.Peek() == menuID && ui.Untrack(panel.FocusWithin) {
-										stepPeer(1)
+									if alive {
+										blockAction = false
 									}
 								})
-								return false
 							}
+						case ui.InputKeyDown:
+							secondarySteal = false
+							blockAction = false
+						}
+					})
+					ui.OnCleanup(func() {
+						secondarySteal = false
+						blockAction = false
+					})
+					panel.OnKey(func(k ui.KeyEvent) bool {
+						if k.Mods != 0 {
 							return false
-						})
+						}
+						if k.Key == ui.KeyEscape {
+							hoverSwitchGen++
+							openGen++
+							keyboardReturn.Set(menuID)
+							quietPointer.Set(true)
+							return false
+						}
+						if !ui.Untrack(panel.FocusWithin) {
+							return false
+						}
+						into, out := ui.KeyRight, ui.KeyLeft
+						if readElementDir(c, panel) == ui.RightToLeft {
+							into, out = out, into
+						}
+						switch k.Key {
+						case out:
+							return stepPeer(-1)
+						case into:
+							// Yield to MenuBase's native handler first: if the
+							// focused row opens a submenu, focus moves out of
+							// panel synchronously; otherwise switch to next peer.
+							pendingIntoGen++
+							gen := pendingIntoGen
+							c.Post(func() {
+								if !alive || gen != pendingIntoGen || !panel.Valid() {
+									return
+								}
+								if activeOpenID.Peek() == menuID && ui.Untrack(panel.FocusWithin) {
+									stepPeer(1)
+								}
+							})
+							return false
+						}
+						return false
 					})
 				})
 			})
@@ -738,6 +751,37 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 	})
 
 	return bar
+}
+
+// The popup captures its source at mount. Look up children from the live root
+// so a closed trigger cannot keep an old tree through a projection closure.
+func mountPopup(
+	parts *ui.MenuParts,
+	readMenu *ui.Memo[MenuBarMenu],
+	readOnAction func() func(string),
+	o menupkg.Options,
+	navigate func(ui.Element, bool),
+) {
+	readGroups := func() []menupkg.MenuGroup {
+		m := readMenu.Get()
+		groups, _ := projectMenuLevel(m.Groups, readOnAction() != nil, nil)
+		return groups
+	}
+	readChildren := func(group, row int) ([]menupkg.MenuGroup, overlay.SubmenuSource[menupkg.MenuGroup]) {
+		root := readMenu.Peek().Groups
+		if group < 0 || group >= len(root) || row < 0 || row >= len(root[group].Items) {
+			return nil, nil
+		}
+		child := root[group].Items[row].Children
+		anc := pushGroupAncestor(nil, root)
+		if len(child) == 0 || hasGroupAncestor(anc, child) {
+			return nil, nil
+		}
+		return projectMenuLevel(child, ui.Untrack(readOnAction) != nil, anc)
+	}
+	overlay.WithSubmenuSource(parts.Trigger, readChildren, func() {
+		menupkg.BuildPopupNavigation(parts, readGroups, o, true, navigate)
+	})
 }
 
 func menuBarTriggerContent(
