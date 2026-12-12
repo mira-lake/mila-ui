@@ -578,7 +578,11 @@ func buildCheckbox(
 		})
 
 		if o.Label != "" || o.LabelFunc != nil {
-			mountIconCheckboxTooltip(c, e, readLabel, o.LabelFunc != nil, tokens, hovered)
+			overlay.LabelTip{
+				Text: readLabel, Dynamic: o.LabelFunc != nil,
+				Blocked: func() bool { return readLabel() == "" },
+				Style:   paintutil.LabelTipStyle(tokens),
+			}.Mount(e, hovered)
 		}
 		return e, unavailableReader.Peek
 	}
@@ -718,141 +722,4 @@ func buildCheckbox(
 		mountHoverSensor()
 	})
 	return e, unavailableReader.Peek
-}
-
-func mountIconCheckboxTooltip(
-	c *ui.Context,
-	anchor ui.Element,
-	readLabel func() string,
-	labelDyn bool,
-	tokens ui.Reader[*theme.Tokens],
-	hovered ui.Reader[bool],
-) {
-	// Native Element.Tooltip / TooltipBase also exposes its text as Description.
-	// IconCheckbox's tooltip repeats the accessible name, so render it visually
-	// in an attached RoleTooltip layer without duplicating Description.
-	open := ui.NewSignal(false).OwnedWrite()
-	dismissed := ui.NewSignal(false).OwnedWrite()
-	dwell := overlay.NewHoverDwell()
-	inView := anchor.InView(ui.InViewOptions{})
-	hidden := c.WindowHidden()
-
-	type tipEnv struct {
-		label    string
-		hov      bool
-		focusVis bool
-		inView   bool
-		hidden   bool
-		dismiss  bool
-	}
-
-	readers.WatchSnapshot(func() tipEnv {
-		return tipEnv{
-			label:    readLabel(),
-			hov:      hovered.Get(),
-			focusVis: anchor.FocusVisible(),
-			inView:   inView.Get(),
-			hidden:   hidden.Get(),
-			dismiss:  dismissed.Get(),
-		}
-	}, func(next, _ tipEnv) {
-		if next.label == "" || next.hidden || !next.inView {
-			dwell.Reset()
-			open.Set(false)
-			if !next.hov && !next.focusVis {
-				dismissed.Set(false)
-			}
-			return
-		}
-		if !next.hov && !next.focusVis {
-			dwell.Reset()
-			dismissed.Set(false)
-			open.Set(false)
-			return
-		}
-		if next.dismiss {
-			dwell.Reset()
-			open.Set(false)
-			return
-		}
-		if next.focusVis {
-			dwell.Reset()
-			open.Set(true)
-			return
-		}
-		if next.hov {
-			if open.Peek() {
-				return
-			}
-			delay := overlay.HoverDelay(overlay.HoldConfirmDuration, 0)
-			if delay <= 0 {
-				open.Set(true)
-				return
-			}
-			dwell.Start(delay, func() {
-				if hovered.Peek() && !dismissed.Peek() && !hidden.Peek() && inView.Peek() && ui.Untrack(readLabel) != "" {
-					open.Set(true)
-				}
-			})
-		}
-	})
-
-	anchor.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerPress {
-			dwell.Reset()
-			dismissed.Set(true)
-			open.Set(false)
-		}
-	})
-	anchor.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEscape && k.Mods == 0 && open.Peek() {
-			dwell.Reset()
-			dismissed.Set(true)
-			open.Set(false)
-			return true
-		}
-		if (k.Key == ui.KeySpace || k.Key == ui.KeyEnter) && k.Mods == 0 {
-			dwell.Reset()
-			dismissed.Set(true)
-			open.Set(false)
-		}
-		return false
-	})
-
-	ui.Show(open, func() {
-		ui.AttachTo(anchor, ui.Placement{
-			Side:   ui.SideTop,
-			Align:  s.Center,
-			Offset: 6,
-		}, func(tip ui.Element) {
-			tip.Role(ui.RoleTooltip).IgnoreInput(true).Style(
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						paintutil.InverseFloatingStyle(*tok),
-						s.MaxWidth(320),
-						s.PaddingY(5),
-						s.PaddingX(8),
-						s.Radius(tok.Radius.Control),
-						s.FontSize(tok.Typography.Label),
-					)
-				}),
-			)
-			if labelDyn {
-				tip.Label(readLabel)
-			} else {
-				tip.Label(ui.Untrack(readLabel))
-			}
-			tip.OverlayShortcut(0, ui.KeyEscape, func() {
-				dwell.Reset()
-				dismissed.Set(true)
-				open.Set(false)
-			})
-			if labelDyn {
-				ui.Text(readLabel)
-			} else {
-				ui.Text(ui.Untrack(readLabel))
-			}
-		})
-	})
 }

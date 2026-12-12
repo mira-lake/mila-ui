@@ -357,3 +357,34 @@ func TestAutoSaveSwitchRecoveryActionsKeepTheirIdentity(t *testing.T) {
 		t.Fatalf("explicit check: err=%v checks=%d", err, checks)
 	}
 }
+
+func TestSwitchLabelTipFollowsAvailability(t *testing.T) {
+	on, busy, label := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal("Sync")
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			toggle.Switch(on, toggle.SwitchOptions{LabelFunc: label.Get, BusyFunc: busy.Get})
+		})
+	}, testkit.WithSize(240, 160))
+	box := switchAccess(t, h, "Sync").Bounds
+	h.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, "Sync")
+	label.Set("Retry")
+	h.Frame()
+	h.MustAccessByRole(ui.RoleTooltip, "Retry")
+	busy.Set(true)
+	h.Advance(time.Second)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatal("busy switch still exposes a label tip")
+	}
+	busy.Set(false)
+	h.Frame()
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, "Retry")
+	h.Key(0, ui.KeyEscape)
+	label.Set("Send")
+	h.Advance(time.Second)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok || on.Peek() {
+		t.Fatal("dismissed tip reopened or toggled its switch")
+	}
+}

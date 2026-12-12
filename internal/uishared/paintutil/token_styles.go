@@ -66,3 +66,11 @@ func PrimaryLabel(tokens ui.Reader[*theme.Tokens]) s.Attr {
 func DangerCaption(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return s.Of(CaptionSize(tokens), DangerText(tokens))
 }
+
+func LabelTipStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		return s.Of(InverseFloatingStyle(*tok), s.MaxWidth(320), s.PaddingY(5), s.PaddingX(8),
+			s.Radius(tok.Radius.Control), s.FontSize(tok.Typography.Label))
+	})
+}

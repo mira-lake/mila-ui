@@ -558,3 +558,23 @@ func TestTodoPopoverOpensBelowWhenMidViewportAvoidingTopHeading(t *testing.T) {
 		t.Fatalf("TodoPopover exceeded constrained height cap: panel=%+v", panel.Bounds)
 	}
 }
+
+func TestTodoLabelTipYieldsToPopup(t *testing.T) {
+	state := checklist.TodoState{Open: ui.NewSignal(false)}
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			checklist.TodoPopover(&state, checklist.TodoOptions{Title: "Plan", Items: []checklist.TodoItem{{ID: "a", Title: "Task"}}, ReduceMotion: true})
+		})
+	}, testkit.WithSize(480, 400))
+	h.SetLocale("en")
+	b := h.MustAccessByRole(ui.RoleButton, "Plan").Bounds
+	h.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RoleTooltip, "Plan · 0 of 1 completed")
+	state.SetOpen(true)
+	h.Advance(time.Second)
+	h.MustAccessByRole(ui.RolePopup, "Plan")
+	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatal("popup and tooltip stayed open together")
+	}
+}

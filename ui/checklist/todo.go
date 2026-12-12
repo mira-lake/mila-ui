@@ -762,7 +762,21 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 		return cur != nil && cur.IsOpen()
 	})
 	trigger.Expanded(isAnyOpen.Get)
-	mountTodoTooltip(c, trigger, titleMemo.Get, summaryText.Get, isAnyOpen, triggerProbe.Tokens(), triggerHovered)
+	overlay.LabelTip{
+		Text: func() string {
+			title, summary := titleMemo.Get(), summaryText.Get()
+			if title == "" {
+				return summary
+			}
+			if summary == "" {
+				return title
+			}
+			return title + " · " + summary
+		},
+		Dynamic: true,
+		Blocked: isAnyOpen.Get,
+		Style:   paintutil.LabelTipStyle(triggerProbe.Tokens()),
+	}.Mount(trigger, triggerHovered)
 
 	const (
 		todoMaxPanelHeight   float32 = 340
@@ -954,142 +968,6 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 	}
 
 	return root
-}
-
-func mountTodoTooltip(
-	c *ui.Context,
-	anchor ui.Element,
-	readTitle func() string,
-	readSummary func() string,
-	isOpen ui.Reader[bool],
-	tokens ui.Reader[*theme.Tokens],
-	hovered ui.Reader[bool],
-) {
-	tipOpen := ui.NewSignal(false).OwnedWrite()
-	dismissed := ui.NewSignal(false).OwnedWrite()
-	dwell := overlay.NewHoverDwell()
-	inView := anchor.InView(ui.InViewOptions{})
-	hidden := c.WindowHidden()
-
-	readTip := func() string {
-		t, sm := readTitle(), readSummary()
-		if t == "" {
-			return sm
-		}
-		if sm == "" {
-			return t
-		}
-		return t + " · " + sm
-	}
-
-	type tipEnv struct {
-		popOpen  bool
-		hov      bool
-		focusVis bool
-		inView   bool
-		hidden   bool
-		dismiss  bool
-	}
-	readers.WatchSnapshot(func() tipEnv {
-		return tipEnv{
-			popOpen:  isOpen.Get(),
-			hov:      hovered.Get(),
-			focusVis: anchor.FocusVisible(),
-			inView:   inView.Get(),
-			hidden:   hidden.Get(),
-			dismiss:  dismissed.Get(),
-		}
-	}, func(next, _ tipEnv) {
-		if next.popOpen || next.hidden || !next.inView {
-			dwell.Reset()
-			tipOpen.Set(false)
-			if !next.hov && !next.focusVis {
-				dismissed.Set(false)
-			}
-			return
-		}
-		if !next.hov && !next.focusVis {
-			dwell.Reset()
-			dismissed.Set(false)
-			tipOpen.Set(false)
-			return
-		}
-		if next.dismiss {
-			dwell.Reset()
-			tipOpen.Set(false)
-			return
-		}
-		if next.focusVis {
-			dwell.Reset()
-			tipOpen.Set(true)
-			return
-		}
-		if next.hov {
-			if tipOpen.Peek() {
-				return
-			}
-			delay := overlay.HoverDelay(overlay.HoldConfirmDuration, 0)
-			if delay <= 0 {
-				tipOpen.Set(true)
-				return
-			}
-			dwell.Start(delay, func() {
-				if hovered.Peek() && !dismissed.Peek() && !hidden.Peek() && inView.Peek() && !isOpen.Peek() {
-					tipOpen.Set(true)
-				}
-			})
-		}
-	})
-
-	anchor.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerPress {
-			dwell.Reset()
-			dismissed.Set(true)
-			tipOpen.Set(false)
-		}
-	})
-	anchor.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEscape && k.Mods == 0 && tipOpen.Peek() {
-			dwell.Reset()
-			dismissed.Set(true)
-			tipOpen.Set(false)
-			return true
-		}
-		if (k.Key == ui.KeySpace || k.Key == ui.KeyEnter) && k.Mods == 0 {
-			dwell.Reset()
-			dismissed.Set(true)
-			tipOpen.Set(false)
-		}
-		return false
-	})
-
-	ui.Show(tipOpen, func() {
-		ui.AttachTo(anchor, ui.Placement{
-			Side:   ui.SideTop,
-			Align:  s.Center,
-			Offset: 6,
-		}, func(tip ui.Element) {
-			tip.Role(ui.RoleTooltip).IgnoreInput(true).Label(readTip).Style(
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						paintutil.InverseFloatingStyle(*tok),
-						s.MaxWidth(320),
-						s.PaddingY(5),
-						s.PaddingX(8),
-						s.Radius(tok.Radius.Control),
-						s.FontSize(tok.Typography.Label),
-					)
-				}),
-			)
-			tip.OverlayShortcut(0, ui.KeyEscape, func() {
-				dwell.Reset()
-				dismissed.Set(true)
-				tipOpen.Set(false)
-			})
-			ui.Text(readTip)
-		})
-	})
 }
 
 func buildTodoList(
