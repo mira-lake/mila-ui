@@ -47,11 +47,10 @@ func makeRowKey(id string) entryRowKey {
 // Keep one state per mounted navigation surface/window; do not copy after use.
 // Zero values and nil receivers are safe to call before mount and outside a UI window.
 type State struct {
-	querySig   *ui.Signal[string]
-	viewport   *ui.ScrollState
-	keyToken   uint64
-	sourceView *entryView
-	core       messagenavcore.State
+	querySig *ui.Signal[string]
+	viewport *ui.ScrollState
+	keyToken uint64
+	core     messagenavcore.State
 }
 
 func (s *State) ensureQuery() *ui.Signal[string] {
@@ -192,39 +191,4 @@ func (v *entryView) entryAt(i int) Entry {
 // EntryAt returns the pure navigation anchor at view position i.
 func (v *entryView) EntryAt(i int) messagenavcore.Entry {
 	return toCoreEntry(v.entryAt(i))
-}
-
-type directoryDisplay struct {
-	projection *messagenavcore.DirectoryProjection
-	source     *entryView
-	filtered   bool
-}
-
-// EntryCount returns the number of displayed directory entries.
-func (d *directoryDisplay) EntryCount() int {
-	if d == nil {
-		return 0
-	}
-	if d.filtered {
-		return d.projection.EntryCount()
-	}
-	if d.source == nil {
-		return 0
-	}
-	return d.source.EntryCount()
-}
-
-// EntryAt returns the pure displayed entry at position i.
-func (d *directoryDisplay) EntryAt(i int) messagenavcore.Entry {
-	if d.filtered {
-		return d.projection.EntryAt(i)
-	}
-	return d.source.EntryAt(i)
-}
-
-func (d *directoryDisplay) entryAt(i int) Entry {
-	if d.filtered {
-		return fromCoreEntry(d.projection.EntryAt(i))
-	}
-	return d.source.entryAt(i)
 }

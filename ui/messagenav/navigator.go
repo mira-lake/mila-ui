@@ -427,7 +427,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 		railOpts.StateFunc = nil
 		railOpts.Label = ""
 		railOpts.LabelFunc = resolvedLabel
-		mountRail(&st.Rail, railViewSource{
+		mountRail(&st.Rail, entrySource{
 			readView: computeView,
 			dynamic:  true,
 		}, railOpts, openSig, func() {
@@ -739,7 +739,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 					s.Overflow(s.Clip),
 				).Children(func() {
 					mountDirectory(&st.Directory, dirOpts, dirMountConfig{
-						src: railViewSource{
+						src: entrySource{
 							readView: computeView,
 							dynamic:  true,
 						},

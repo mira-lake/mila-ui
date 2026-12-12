@@ -283,3 +283,110 @@ func TestDirectoryExcerptPreservesDottedI(t *testing.T) {
 		t.Fatalf("excerpt missing: %v", h.AccessAll())
 	}
 }
+
+func TestDirectoryKeepsDisplayedCursorAcrossLiveReorder(t *testing.T) {
+	for _, numbered := range []bool{false, true} {
+		t.Run("numbered="+strconv.FormatBool(numbered), func(t *testing.T) {
+			entries := []messagenav.Entry{
+				{ID: "skip", Label: "Stage"},
+				{ID: "", Label: "Stage", Kind: messagenav.Chapter, Round: 8},
+				{ID: "b", Label: "Stage", Kind: messagenav.Chapter, Round: 9},
+			}
+			source := ui.NewSignalFunc(entries, nil)
+			var state messagenav.State
+			state.SetQuery("stage")
+			var jumps []string
+			h := testkit.New(t, func() {
+				messagenav.Directory(&state, source, messagenav.DirectoryOptions{
+					Options: messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { jumps = append(jumps, id) }},
+					Search:  true, ChaptersOnly: true, Numbered: numbered,
+				})
+			}, testkit.WithSize(400, 360))
+			h.SetLocale("en")
+			h.MustClick("Search conversation")
+			next := slices.Clone(entries)
+			source.Set(next)
+			h.Frame()
+			next[1], next[2] = next[2], next[1]
+			h.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeyDown)
+			if !slices.Equal(jumps, []string{"", "", "b"}) {
+				t.Fatalf("search, repeat and Down after unpublished reorder = %q", jumps)
+			}
+			next[1].Label = "Updated stage"
+			source.Notify()
+			h.Frame()
+			h.MustAccessByRole(ui.RoleButton, "Updated stage")
+			h.Key(0, ui.KeyEnter)
+			next[1].Kind = messagenav.Turn
+			h.Key(0, ui.KeyEnter)
+			if !slices.Equal(jumps, []string{"", "", "b", "b"}) {
+				t.Fatalf("repeat before and after live chapter removal = %q", jumps)
+			}
+		})
+	}
+}
+
+func TestDirectoryKeyboardAfterPressedRowRetires(t *testing.T) {
+	entries := railTurns(3)
+	source := ui.NewSignalFunc(entries, nil)
+	var state messagenav.State
+	var jumps []string
+	h := testkit.New(t, func() {
+		messagenav.Directory(&state, source, messagenav.DirectoryOptions{
+			Options: messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { jumps = append(jumps, id) }},
+		})
+	}, testkit.WithSize(400, 360))
+	h.MustClick("Turn 0")
+	pt := h.MustAccessByRole(ui.RoleButton, "Turn 2").Bounds.Center()
+	h.Press(pt, 0)
+	source.Set(entries[:2])
+	h.Frame()
+	h.Release(pt)
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if !slices.Equal(jumps, []string{"0", "1", "1"}) {
+		t.Fatalf("retired press affected Down and Enter: %q", jumps)
+	}
+}
+
+func TestDirectoryFirstAsyncPageRevealsActiveRow(t *testing.T) {
+	checkFirstAsyncPage(t, 240, func(state *messagenav.State, source *ui.Async[[]messagenav.Entry], options messagenav.Options) {
+		messagenav.Directory(state, source, messagenav.DirectoryOptions{Options: options})
+	})
+}
+
+func TestDirectoryControlledLocationUsesPublishedRows(t *testing.T) {
+	entries := railTurns(100)
+	source := ui.NewSignalFunc(entries, nil)
+	active := ui.NewSignal("0")
+	var state messagenav.State
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.Button("Move").OnClick(func() {
+				active.Set("1")
+				next := slices.Clone(entries)
+				next[1], next[99] = next[99], next[1]
+				source.Set(next)
+			})
+			messagenav.Directory(&state, source, messagenav.DirectoryOptions{Options: messagenav.Options{
+				Height: 240, ActiveIDFunc: active.Get, ReduceMotion: true,
+				OnNavigate: func(id string) { t.Fatalf("controlled update navigated to %q", id) },
+			}})
+		})
+	}, testkit.WithSize(420, 320))
+	entries[1].Label = "Updated turn"
+	active.Set("1")
+	h.Frame()
+	if row := h.MustAccessByRole(ui.RoleButton, "Turn 1"); row.Current != ui.CurrentLocation {
+		t.Fatal("active change lost the published label")
+	}
+	active.Set("0")
+	h.Frame()
+	h.MustClick("Move")
+	row := h.MustAccessByRole(ui.RoleButton, "Updated turn")
+	if row.Offscreen || row.Current != ui.CurrentLocation || row.Bounds.H <= 0 {
+		t.Fatalf("active row was not revealed at its new position: %+v", row)
+	}
+}

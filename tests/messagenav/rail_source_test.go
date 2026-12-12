@@ -95,6 +95,13 @@ func TestRailClickKeepsDisplayedCursor(t *testing.T) {
 }
 
 func TestRailFirstAsyncPageRevealsActiveRow(t *testing.T) {
+	checkFirstAsyncPage(t, 96, func(state *messagenav.State, source *ui.Async[[]messagenav.Entry], options messagenav.Options) {
+		messagenav.Rail(state, source, options)
+	})
+}
+
+func checkFirstAsyncPage(t *testing.T, height float32, mount func(*messagenav.State, *ui.Async[[]messagenav.Entry], messagenav.Options)) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		var state messagenav.State
@@ -108,7 +115,7 @@ func TestRailFirstAsyncPageRevealsActiveRow(t *testing.T) {
 				}
 				return railTurns(100), nil
 			})
-			messagenav.Rail(&state, source, messagenav.Options{ActiveID: "99", Height: 96, ReduceMotion: true})
+			mount(&state, source, messagenav.Options{ActiveID: "99", Height: height, ReduceMotion: true})
 		}, testkit.WithSize(420, 240))
 		if _, ok := h.Find("Turn 99"); ok {
 			t.Fatal("last row visible before first page arrived")
@@ -120,7 +127,7 @@ func TestRailFirstAsyncPageRevealsActiveRow(t *testing.T) {
 			t.Fatal("first page did not arrive")
 		}
 		row := h.MustAccessByRole(ui.RoleButton, "Turn 99")
-		if row.Current != ui.CurrentLocation || row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 96 {
+		if row.Current != ui.CurrentLocation || row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > height {
 			t.Fatalf("first page did not reveal active row: %+v", row)
 		}
 	})

@@ -12,10 +12,9 @@ import (
 )
 
 type railPointer struct {
-	over      *ui.Signal[bool]
-	y         *ui.Signal[float32]
-	hovered   entryRowKey
-	pressedBy uint64
+	over    *ui.Signal[bool]
+	y       *ui.Signal[float32]
+	hovered entryRowKey
 }
 
 func newRailPointer() *railPointer {
@@ -51,28 +50,13 @@ func (p *railPointer) update(view *railViewport, key entryRowKey, y float32, mov
 
 func (p *railPointer) bindRow(b ui.Element, key entryRowKey, hover func(entryRowKey, float32, bool), stepPreview func()) *ui.Signal[bool] {
 	pressed := ui.NewSignal(false).OwnedWrite()
-	// A virtual row can disappear without a release or cancel. Its replacement
-	// can have the same entry key but owns a different press.
-	owner := b.ID()
-	release := func() {
-		if p.pressedBy == owner {
-			p.pressedBy = 0
-		}
-	}
-	ui.OnCleanup(release)
 	b.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerMove:
 			hover(key, ev.Y, true)
 		case ui.PointerPress:
-			if ev.Button == 0 {
-				p.pressedBy = owner
-			}
 			pressed.Set(ev.Button == 0)
 		case ui.PointerRelease, ui.PointerCancel:
-			if ev.Kind == ui.PointerCancel || ev.Button == 0 {
-				release()
-			}
 			pressed.Set(false)
 		}
 	})

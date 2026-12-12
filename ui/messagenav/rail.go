@@ -37,11 +37,6 @@ var (
 
 const previewOpenDelay = 70 * time.Millisecond
 
-type railViewSource struct {
-	readView func() entryView
-	dynamic  bool
-}
-
 // Rail renders a windowed column of quiet turn ticks and longer chapter marks.
 // Ticks anchor to the outer (start) edge and taper around the active reading
 // position at rest; hover extends nearby ticks inward toward the content without moving their hit
@@ -51,13 +46,7 @@ func Rail[V ui.ListValue[Entry]](s *State, entries V, o Options) ui.Element {
 	if s == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	readEntries, entriesDyn, _ := readers.InitialList[Entry](entries)
-	src := railViewSource{
-		readView: func() entryView {
-			return entryView{entries: readEntries()}
-		},
-		dynamic: entriesDyn,
-	}
+	src := listSource(entries)
 	if o.StateFunc != nil {
 		stateMemo := ui.NewMemo(o.StateFunc)
 		host := ui.Column().Style(sAttrShrinkZero)
@@ -76,50 +65,12 @@ func Rail[V ui.ListValue[Entry]](s *State, entries V, o Options) ui.Element {
 
 var sAttrShrinkZero = s.NoShrink(true)
 
-// The native list, inspection cursor and preview all read the same projection.
-// Neither the host slice nor the navigator's reusable filter indices are retained.
-type railSnapshot struct {
-	items entryCatalog
-	byID  map[string]int
-}
-
-func snapshotRail(v entryView) *railSnapshot {
-	n := v.EntryCount()
-	rows := &railSnapshot{items: make(entryCatalog, n), byID: make(map[string]int, n)}
-	for i := range n {
-		e := v.entryAt(i)
-		rows.items[i] = e
-		rows.byID[e.ID] = i
-	}
-	return rows
-}
-
-func (r *railSnapshot) matches(v entryView) bool {
-	if len(r.items) != v.EntryCount() {
-		return false
-	}
-	for i, e := range r.items {
-		if e != v.entryAt(i) {
-			return false
-		}
-	}
-	return true
-}
-
-func (r *railSnapshot) lookup(id string) (int, Entry) {
-	i, ok := r.byID[id]
-	if !ok {
-		return -1, Entry{}
-	}
-	return i, r.items[i]
-}
-
 type railDimensions struct {
 	width, height, pitch, inset float32
 }
 
 type railViewport struct {
-	rows   *ui.Signal[*railSnapshot]
+	rows   *ui.Signal[*entrySnapshot]
 	dims   *ui.Memo[railDimensions]
 	scroll *ui.ScrollState
 }
@@ -136,7 +87,7 @@ func (v railVisibility) canHover() bool {
 	return v.hover && !v.paused()
 }
 
-func mountRail(st *State, src railViewSource, o Options, suppressPreview ui.Reader[bool], dismiss func()) ui.Element {
+func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[bool], dismiss func()) ui.Element {
 	c := ui.Current()
 	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
 	readActiveID, activeDyn, _ := readers.InitialString(o.ActiveID, o.ActiveIDFunc)
@@ -145,7 +96,8 @@ func mountRail(st *State, src railViewSource, o Options, suppressPreview ui.Read
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	reducedDyn := o.ReduceMotionFunc != nil || !o.ReduceMotion
 	// Available rows must be visible even when ActiveIDFunc awaits an Async.
-	rows := ui.NewSignal(snapshotRail(ui.Untrack(src.readView))).OwnedWrite()
+	initial := ui.Untrack(src.readView)
+	rows := ui.NewSignal(snapshotEntries(nil, initial.EntryCount(), initial.entryAt)).OwnedWrite()
 	view := &railViewport{
 		rows: rows,
 		dims: ui.NewMemo(func() railDimensions {
@@ -185,7 +137,7 @@ func mountRail(st *State, src railViewSource, o Options, suppressPreview ui.Read
 	suppressed := func() bool { return suppressPreview != nil && suppressPreview.Get() }
 
 	alive := true
-	var list *railList
+	var list *entryList
 	selection := newRailSelection(&st.core, src, view.rows, o)
 	keyboardActive := func() bool {
 		return selection.keyboard.Get() && list != nil && list.Valid() && list.Focused()
@@ -213,12 +165,7 @@ func mountRail(st *State, src railViewSource, o Options, suppressPreview ui.Read
 		if !alive || list == nil || !list.Valid() {
 			return
 		}
-		switch cmd {
-		case messagenavcore.ScrollCenter:
-			list.ScrollTo(idx, s.Center)
-		case messagenavcore.ScrollIntoView:
-			list.ScrollTo(idx, 0)
-		}
+		revealEntry(list, idx, cmd)
 		stepPreview()
 	})
 
@@ -266,12 +213,10 @@ func mountRail(st *State, src railViewSource, o Options, suppressPreview ui.Read
 	var anchor ui.Element
 	root.Children(func() {
 		anchor = preview.mountAnchor()
-		list = ui.List(func() []Entry { return view.rows.Get().items }, func(e Entry) entryRowKey {
-			return makeRowKey(e.ID)
-		}, func(e Entry, _ ui.ListRow) {
-			id := e.ID
+		list = selection.list(view.scroll, readLabel, func(id string) {
 			b := mountRailButton(id, view, readActiveID, activeDyn, readPendingID)
 			rowBlocked := attachSelfReleaseGuard(b, probe)
+			selection.bindPress(b)
 			pressed := pointer.bindRow(b, makeRowKey(id), hover, stepPreview)
 			b.OnClick(func() {
 				if alive && !rowBlocked() {
@@ -284,20 +229,7 @@ func mountRail(st *State, src railViewSource, o Options, suppressPreview ui.Read
 			})
 		})
 
-		list.Select(selection.key).
-			SelectionColor(s.Transparent).
-			SelectionTextColor(s.Palette.Text).
-			RowStyle(s.Of(s.Hover(s.Background(s.Transparent)), s.Pressed(s.Background(s.Transparent)))).
-			RowLabel(func(e Entry) string {
-				return messagenavcore.RowLabel(e.Meta, e.Label)
-			}).
-			TrackScroll(view.scroll).
-			Label(readLabel).
-			Style(
-				s.Size(s.Fill, s.Fill),
-				s.MinHeight(0),
-				s.Background(s.Transparent),
-			)
+		list.Style(s.Height(s.Fill))
 		selection.bindFocus(list, tokens)
 		ui.Watch(func() float32 { return view.dims.Get().pitch }, func(pitch, _ float32) {
 			if alive && list.Valid() {
@@ -345,7 +277,7 @@ func mountRail(st *State, src railViewSource, o Options, suppressPreview ui.Read
 	ui.OnCleanup(func() {
 		alive = false
 		preview.retire()
-		view.rows.Set(&railSnapshot{})
+		view.rows.Set(&entrySnapshot{})
 		st.retireRail()
 	})
 	return root

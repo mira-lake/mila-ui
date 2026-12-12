@@ -1,20 +1,11 @@
 package messagenav
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func cloneEntries(src []Entry) []Entry {
-	if src == nil {
-		return nil
-	}
-	return slices.Clone(src)
-}
 
 // disabledProbe tracks inherited or caller-chained native Disabled state and
 // dynamic native ui.Themed(signal) overrides on a host element through one
