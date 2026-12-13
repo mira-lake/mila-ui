@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -14,21 +15,16 @@ import (
 func workingSettingGroup(label string, body func()) {
 	tok := theme.TokensOf()
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Role(ui.RoleGroup).Label(label).Children(func() {
-		ui.Text(label).Style(s.FontSize(func() float32 { return tok.Get().Typography.Caption }), s.FontWeight(500), s.TextColor(s.Palette.TextMuted))
+		ui.Text(label).Style(paintutil.CaptionSize(tok), s.FontWeight(500), s.TextColor(s.Palette.TextMuted))
 		body()
 	})
 }
 
-func workingChoice[V bool | func() bool](label string, selected V, choose func()) ui.Element {
+func workingChoice(label string, selected func() bool, choose func()) ui.Element {
 	style := button.Style{Size: button.Small, Variant: button.Neutral}
-	switch v := any(selected).(type) {
-	case bool:
-		if v {
-			style.Variant = button.Primary
-		}
-	case func() bool:
+	if selected != nil {
 		style.VariantFunc = func() button.Variant {
-			if v() {
+			if selected() {
 				return button.Primary
 			}
 			return button.Neutral
@@ -97,7 +93,7 @@ func (d *workingBarDemo) settings(index int) {
 						d.Empty = true
 						edits.Notify()
 					}).Key("empty")
-					workingChoice(workCopy(locale, "BeginRound"), false, d.beginRound).Key("begin-round")
+					workingChoice(workCopy(locale, "BeginRound"), nil, d.beginRound).Key("begin-round")
 				})
 			})
 			label := workCopy(locale, "AppearanceSettings")

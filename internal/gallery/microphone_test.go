@@ -65,13 +65,13 @@ func TestRecorderLiveMicrophoneLifecycle(t *testing.T) {
 	}
 	callbacks.level(.72)
 	flush()
-	if d.Samples.Peek()[55] != .72 {
+	if (*d.Samples.Peek())[55] != .72 {
 		t.Fatal("real amplitude was overwritten by the simulated signal")
 	}
 	callbacks.level(.91) // Already queued when Finish releases capture.
 	mustClick(t, tt, "完成录音")
 	flush()
-	if stopped != 1 || d.phase() != recorder.Idle || d.Samples.Peek()[55] != .72 {
+	if stopped != 1 || d.phase() != recorder.Idle || (*d.Samples.Peek())[55] != .72 {
 		t.Fatal("finish must release input immediately and reject queued levels")
 	}
 	tt.Advance(time.Second)
@@ -137,7 +137,7 @@ func TestRecorderSynchronousInputAndLateReady(t *testing.T) {
 	old.ready()
 	old.level(.9)
 	tt.Advance(time.Second)
-	if d.phase() != recorder.Recording || d.Samples.Peek()[55] != .5 || !tt.HasText("0:01") {
+	if d.phase() != recorder.Recording || (*d.Samples.Peek())[55] != .5 || !tt.HasText("0:01") {
 		t.Fatal("new microphone lost its clock or level")
 	}
 	tt.SetWindowHidden(true)

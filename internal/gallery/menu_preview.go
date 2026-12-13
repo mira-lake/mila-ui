@@ -5,6 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -21,7 +23,7 @@ func renderMenuPreview(index int, d *menuDemo) {
 	language := c.Locale()
 	o := menuDemoOptions(language, index, d)
 	o.Trigger.Style.Size = button.Small
-	groups := ui.Untrack(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
+	groups := readers.UntrackValue(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Start)).Children(func() {
 		switch index {
 		case 0:
@@ -38,7 +40,7 @@ func renderMenuPreview(index int, d *menuDemo) {
 			lifecycleGroup := groups[2]
 			menuPreviewPanel().Style(s.MaxWidth(220)).Children(func() {
 				if viewGroup.Label != "" {
-					ui.Text(viewGroup.Label).Style(s.Padding(0, 6), s.FontSize(10), s.FontWeight(600), s.TextColor(func() s.Color { return tok.Get().Text.Tertiary }), s.SingleLine(true))
+					ui.Text(viewGroup.Label).Style(s.Padding(0, 6), s.FontSize(10), s.FontWeight(600), paintutil.TertiaryText(tok), s.SingleLine(true))
 				}
 				for _, item := range viewGroup.Items {
 					renderMenuPreviewRow(tok, item, false)
@@ -56,7 +58,7 @@ func renderMenuPreview(index int, d *menuDemo) {
 			menuPreviewPanel().Style(s.MaxWidth(210)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Padding(2, 6), s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Icon(icons.Sparkles()).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tok.Get().Brand.Text }))
-					ui.Text(menuCopy(c.Locale(), "PreviewHoverHint")).Style(s.FontSize(11), s.TextColor(func() s.Color { return tok.Get().Text.Secondary }), s.SingleLine(true))
+					ui.Text(menuCopy(c.Locale(), "PreviewHoverHint")).Style(s.FontSize(11), paintutil.SecondaryText(tok), s.SingleLine(true))
 				})
 				renderMenuPreviewRow(tok, groups[0].Items[2], false)
 			})
@@ -108,7 +110,7 @@ func menuPreviewPanel() ui.Element {
 	}))
 }
 
-func menuPreviewBadge[T ui.StringValue](text T, selected func() bool) {
+func menuPreviewBadge(text func() string, selected func() bool) {
 	ui.Row().Style(s.Padding(2, 6), s.Align(s.Center), s.NoShrink(true), s.BorderWidth(theme.BorderWidthBase), theme.Style(func(tok *theme.Tokens) s.Attr {
 		bg, border, fg := tok.Surface.Inset, tok.Border.Subtle, tok.Text.Secondary
 		if selected() {
@@ -165,21 +167,21 @@ func renderMenuPreviewRow(tok ui.Reader[*theme.Tokens], item menu.Entry, selecte
 			ui.Icon(item.Icon).Style(s.Width(12), s.Height(12), s.TextColor(fg), s.NoShrink(true))
 		}
 		if item.Prefix != "" {
-			ui.Text(item.Prefix).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.Font(tok.Typography.MonoFont) }), s.FontSize(10), s.TextColor(func() s.Color { return tok.Get().Text.Tertiary }), s.SingleLine(true), s.NoShrink(true))
+			ui.Text(item.Prefix).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.Font(tok.Typography.MonoFont) }), s.FontSize(10), paintutil.TertiaryText(tok), s.SingleLine(true), s.NoShrink(true))
 		}
 		ui.Text(item.Label).Style(s.FontSize(11), s.FontWeight(s.Weight(weight)), s.TextColor(fg), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 		if item.Checked != nil {
 			ui.Show(item.Checked.Get, func() {
 				ui.Icon(icons.Check()).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tok.Get().Selection.Mark }), s.NoShrink(true))
 			}, func() {
-				ui.Box().Style(s.Width(10), s.Height(10), theme.Style(func(tok *theme.Tokens) s.Attr { return s.Radius(tok.Radius.Micro) }), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(func() s.Color { return tok.Get().Border.Control }), s.NoShrink(true))
+				ui.Box().Style(s.Width(10), s.Height(10), paintutil.MicroRadius(theme.TokensOf()), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(func() s.Color { return tok.Get().Border.Control }), s.NoShrink(true))
 			})
 		}
 		if item.Shortcut != nil && item.Shortcut.Hint != "" {
-			ui.Text(item.Shortcut.Hint).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.Font(tok.Typography.MonoFont) }), s.FontSize(10), s.TextColor(func() s.Color { return tok.Get().Text.Muted }), s.SingleLine(true), s.NoShrink(true))
+			ui.Text(item.Shortcut.Hint).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.Font(tok.Typography.MonoFont) }), s.FontSize(10), paintutil.MutedText(tok), s.SingleLine(true), s.NoShrink(true))
 		}
 		if item.TrailingIcon != nil {
-			ui.Icon(item.TrailingIcon).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tok.Get().Text.Secondary }), s.NoShrink(true))
+			ui.Icon(item.TrailingIcon).Style(s.Width(12), s.Height(12), paintutil.SecondaryText(tok), s.NoShrink(true))
 		}
 		if len(item.Children) > 0 {
 			chevronColor := func() s.Color { return tok.Get().Text.Tertiary }
@@ -194,17 +196,17 @@ func renderMenuPreviewRow(tok ui.Reader[*theme.Tokens], item menu.Entry, selecte
 func renderMenuPlacementPreview(groups []menu.MenuGroup, o menu.Options, d *menuDemo) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			menuPreviewBadge("↑ above-start", func() bool { return d.Placement.Get() == "above-start" })
-			menuPreviewBadge("↑ above-end", func() bool { return d.Placement.Get() == "above-end" })
+			menuPreviewBadge(readers.Fixed("↑ above-start"), textEquals(d.Placement, "above-start"))
+			menuPreviewBadge(readers.Fixed("↑ above-end"), textEquals(d.Placement, "above-end"))
 		})
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			menuPreviewBadge("← before", func() bool { return d.Placement.Get() == "before" })
+			menuPreviewBadge(readers.Fixed("← before"), textEquals(d.Placement, "before"))
 			menuDropdown(3, d, groups, o)
-			menuPreviewBadge("after →", func() bool { return d.Placement.Get() == "after" })
+			menuPreviewBadge(readers.Fixed("after →"), textEquals(d.Placement, "after"))
 		})
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			menuPreviewBadge("↓ below-start", func() bool { return d.Placement.Get() == "" || d.Placement.Get() == "below-start" })
-			menuPreviewBadge("↓ below-end", func() bool { return d.Placement.Get() == "below-end" })
+			menuPreviewBadge(readers.Fixed("↓ below-start"), func() bool { return d.Placement.Get() == "" || d.Placement.Get() == "below-start" })
+			menuPreviewBadge(readers.Fixed("↓ below-end"), textEquals(d.Placement, "below-end"))
 		})
 	})
 }

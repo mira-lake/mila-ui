@@ -33,16 +33,16 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 			if !tt.HasText("Usage and interaction") || !tt.HasText("Plan") || tt.HasText("用法与交互") || !tt.Focused("Page notes") {
 				t.Fatalf("tab example %s did not switch full locale or lost editor", entry.Code)
 			}
-			if s.Tabs.Forms[index].Selected.Peek() != "plan" || s.Tabs.Forms[index].Pages.Peek()[1].Draft.Peek() != "plan draft" {
+			if s.Tabs.Forms[index].Selected.Peek() != "plan" || (*s.Tabs.Forms[index].Pages.Peek())[1].Draft.Peek() != "plan draft" {
 				t.Fatalf("locale replaced tab state in %s", entry.Code)
 			}
 			tt.Key(ui.Ctrl, ui.KeyZ)
-			if s.Tabs.Forms[index].Pages.Peek()[1].Draft.Peek() != "" {
+			if (*s.Tabs.Forms[index].Pages.Peek())[1].Draft.Peek() != "" {
 				t.Fatalf("locale discarded undo in %s", entry.Code)
 			}
 			mustClick(t, tt, "Overview")
 			mustClick(t, tt, "Page notes")
-			if s.Tabs.Forms[index].Pages.Peek()[0].Draft.Peek() != "original draft" {
+			if (*s.Tabs.Forms[index].Pages.Peek())[0].Draft.Peek() != "original draft" {
 				t.Fatalf("tab switch lost original draft in %s", entry.Code)
 			}
 			if index == 0 {
@@ -73,12 +73,12 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 					t.Fatal("CustomAccent toggle failed on Tabs-01")
 				}
 				mustClick(t, tt, tabsCopy("en", "OverflowTabs"))
-				if !s.Tabs.Forms[index].OverflowTabs.Peek() || len(s.Tabs.Forms[index].Pages.Peek()) != 20 {
-					t.Fatalf("OverflowTabs toggle failed on Tabs-01: pages=%d", len(s.Tabs.Forms[index].Pages.Peek()))
+				if !s.Tabs.Forms[index].OverflowTabs.Peek() || len(*s.Tabs.Forms[index].Pages.Peek()) != 20 {
+					t.Fatalf("OverflowTabs toggle failed on Tabs-01: pages=%d", len(*s.Tabs.Forms[index].Pages.Peek()))
 				}
 				mustClick(t, tt, tabsCopy("en", "OverflowTabs"))
-				if s.Tabs.Forms[index].OverflowTabs.Peek() || len(s.Tabs.Forms[index].Pages.Peek()) != 3 {
-					t.Fatalf("disabling OverflowTabs did not restore 3 pages: pages=%d", len(s.Tabs.Forms[index].Pages.Peek()))
+				if s.Tabs.Forms[index].OverflowTabs.Peek() || len(*s.Tabs.Forms[index].Pages.Peek()) != 3 {
+					t.Fatalf("disabling OverflowTabs did not restore 3 pages: pages=%d", len(*s.Tabs.Forms[index].Pages.Peek()))
 				}
 			}
 			mustClick(t, tt, "Disable tabs")
@@ -139,8 +139,8 @@ func TestTabsGalleryDraggableReorderResetAndRoutes(t *testing.T) {
 	tt.Release(ui.Point{X: dropX, Y: startY})
 	tt.Advance(400 * time.Millisecond)
 	d := &s.Tabs.Forms[2]
-	if d.Pages.Peek()[2].ID != "overview" || d.Selected.Peek() != "overview" || d.Pages.Peek()[2].Draft.Peek() != "overview memo" {
-		t.Fatalf("gallery drag reorder did not move overview cleanly: selected=%q page2=%+v", d.Selected.Peek(), d.Pages.Peek()[2])
+	if (*d.Pages.Peek())[2].ID != "overview" || d.Selected.Peek() != "overview" || (*d.Pages.Peek())[2].Draft.Peek() != "overview memo" {
+		t.Fatalf("gallery drag reorder did not move overview cleanly: selected=%q page2=%+v", d.Selected.Peek(), (*d.Pages.Peek())[2])
 	}
 	if !tt.HasText("计划 → 备注 → 概览 → 文件 → 历史") {
 		t.Fatal("gallery live order readout did not reflect drag reorder")
@@ -148,8 +148,8 @@ func TestTabsGalleryDraggableReorderResetAndRoutes(t *testing.T) {
 
 	// Reset tab order restores default order while keeping drafts.
 	mustClick(t, tt, "重置标签顺序")
-	if d.Pages.Peek()[0].ID != "overview" || d.Pages.Peek()[0].Draft.Peek() != "overview memo" || !tt.HasText("概览 → 计划 → 备注 → 文件 → 历史") {
-		t.Fatalf("reset order failed or discarded draft: page0=%+v", d.Pages.Peek()[0])
+	if (*d.Pages.Peek())[0].ID != "overview" || (*d.Pages.Peek())[0].Draft.Peek() != "overview memo" || !tt.HasText("概览 → 计划 → 备注 → 文件 → 历史") {
+		t.Fatalf("reset order failed or discarded draft: page0=%+v", (*d.Pages.Peek())[0])
 	}
 }
 
@@ -161,11 +161,11 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 	tt := newGalleryTester(t, s.View, 390, 844)
 	mustClick(t, tt, "关闭计划")
 	d := &s.Tabs.Forms[1]
-	if len(d.Pages.Peek()) != 2 || d.Selected.Peek() != "overview" || len(s.Tabs.Previews[1].Pages.Peek()) != 3 {
+	if len(*d.Pages.Peek()) != 2 || d.Selected.Peek() != "overview" || len(*s.Tabs.Previews[1].Pages.Peek()) != 3 {
 		t.Fatal("close changed wrong page or preview owner")
 	}
 	mustClick(t, tt, "新增标签页")
-	if len(d.Pages.Peek()) != 3 || d.Selected.Peek() != "extra-1" {
+	if len(*d.Pages.Peek()) != 3 || d.Selected.Peek() != "extra-1" {
 		t.Fatal("add did not select fresh ID")
 	}
 	tt.SetLocale("en")
@@ -267,23 +267,23 @@ func TestTabsGalleryResetOrderPreservesOpenPages(t *testing.T) {
 	mustClick(t, tt, "Tab 1")
 	tt.Key(ui.Alt|ui.Shift, ui.KeyLeft)
 	d := &s.Tabs.Forms[2]
-	if d.Pages.Peek()[len(d.Pages.Peek())-2].ID != "extra-1" {
+	if (*d.Pages.Peek())[len(*d.Pages.Peek())-2].ID != "extra-1" {
 		t.Fatal("keyboard reorder did not move the added page")
 	}
 	mustClick(t, tt, "Reset tab order")
 	var ids []string
-	for _, p := range d.Pages.Peek() {
+	for _, p := range *d.Pages.Peek() {
 		ids = append(ids, p.ID)
 	}
 	if got := strings.Join(ids, ","); got != "overview,notes,files,history,extra-1" {
 		t.Fatalf("reset order changed open pages: %s", got)
 	}
-	if d.Selected.Peek() != "extra-1" || d.Pages.Peek()[4].Draft.Peek() != "new page draft" {
-		t.Fatalf("reset lost the selected draft: selected=%q, page=%+v", d.Selected.Peek(), d.Pages.Peek()[4])
+	if d.Selected.Peek() != "extra-1" || (*d.Pages.Peek())[4].Draft.Peek() != "new page draft" {
+		t.Fatalf("reset lost the selected draft: selected=%q, page=%+v", d.Selected.Peek(), (*d.Pages.Peek())[4])
 	}
 	mustClick(t, tt, "Page notes")
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if d.Pages.Peek()[4].Draft.Peek() != "" {
+	if (*d.Pages.Peek())[4].Draft.Peek() != "" {
 		t.Fatal("reset order discarded native undo")
 	}
 }
@@ -314,12 +314,12 @@ func TestTabsGalleryRouteChangeClearsPreviousTabFocus(t *testing.T) {
 		t.Fatal("focused tab leaked into another form")
 	}
 	tt.Key(0, ui.KeyDelete)
-	if len(s.Tabs.Forms[1].Pages.Peek()) != 3 || s.Tabs.Forms[1].Selected.Peek() != "overview" {
+	if len(*s.Tabs.Forms[1].Pages.Peek()) != 3 || s.Tabs.Forms[1].Selected.Peek() != "overview" {
 		t.Fatal("keyboard input acted on the previous form's focused identity")
 	}
 	s.RestoreBrowserLocation("#components/Tabs-01")
 	tt.Frame()
-	if s.Tabs.Forms[0].Selected.Peek() != "plan" || s.Tabs.Forms[0].Pages.Peek()[1].Draft.Peek() != "plan draft" {
+	if s.Tabs.Forms[0].Selected.Peek() != "plan" || (*s.Tabs.Forms[0].Pages.Peek())[1].Draft.Peek() != "plan draft" {
 		t.Fatal("route change discarded the original form's host state")
 	}
 }
@@ -339,10 +339,10 @@ func TestTabsGalleryEditorFocusDoesNotFollowHistory(t *testing.T) {
 	s.RestoreBrowserHistory("#components/Tabs-03")
 	tt.Frame()
 	tt.Type("next")
-	if tt.Focused("Page notes") || s.Tabs.Forms[2].Pages.Peek()[0].Draft.Peek() != "" {
+	if tt.Focused("Page notes") || (*s.Tabs.Forms[2].Pages.Peek())[0].Draft.Peek() != "" {
 		t.Fatal("input followed the editor's position to an unrelated form")
 	}
-	if s.Tabs.Forms[1].Pages.Peek()[0].Draft.Peek() != "first" {
+	if (*s.Tabs.Forms[1].Pages.Peek())[0].Draft.Peek() != "first" {
 		t.Fatal("leaving the form lost its draft")
 	}
 }
@@ -436,7 +436,7 @@ func TestTabsEditorSurvivesUpdatesAndReorder(t *testing.T) {
 	}, 760, 480)
 	mustClick(t, tt, tabsCopy("zh-Hans", "Draft"))
 	tt.Type("draft")
-	page := d.Pages.Peek()[0]
+	page := (*d.Pages.Peek())[0]
 	d.reorder(page.ID, 2)
 	d.DisableLast.Set(true)
 	tt.Frame()
@@ -466,7 +466,7 @@ func TestTabsEditorSearchRestoresClosedPage(t *testing.T) {
 	}
 	tt.Type("workspace/plan")
 	mustClick(t, tt, "Close Plan")
-	if len(d.Pages.Peek()) != 19 || len(d.Closed.Peek()) != 1 || d.Closed.Peek()[0].ID != "plan" || d.Selected.Peek() != "overview" {
+	if len(*d.Pages.Peek()) != 19 || len(*d.Closed.Peek()) != 1 || (*d.Closed.Peek())[0].ID != "plan" || d.Selected.Peek() != "overview" {
 		t.Fatal("closing the search match changed the wrong page")
 	}
 	if !tt.HasText("Recently closed") {
@@ -474,8 +474,8 @@ func TestTabsEditorSearchRestoresClosedPage(t *testing.T) {
 	}
 	mustClick(t, tt, "Plan")
 	tt.Frame()
-	if _, open := tt.AccessByRole(ui.RoleDialog, "Search tabs"); open || len(d.Pages.Peek()) != 20 || len(d.Closed.Peek()) != 0 || d.Selected.Peek() != "plan" {
-		t.Fatalf("search restore failed: selected=%q recent=%d open=%v", d.Selected.Peek(), len(d.Closed.Peek()), open)
+	if _, open := tt.AccessByRole(ui.RoleDialog, "Search tabs"); open || len(*d.Pages.Peek()) != 20 || len(*d.Closed.Peek()) != 0 || d.Selected.Peek() != "plan" {
+		t.Fatalf("search restore failed: selected=%q recent=%d open=%v", d.Selected.Peek(), len(*d.Closed.Peek()), open)
 	}
 }
 
@@ -487,7 +487,7 @@ func TestTabsGalleryCompressionPreservesEditor(t *testing.T) {
 	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("en")
 	d := &s.Tabs.Forms[0]
-	page := d.Pages.Peek()[0]
+	page := (*d.Pages.Peek())[0]
 	for _, compressed := range []bool{true, false} {
 		mustClick(t, tt, "Page notes")
 		tt.Type("draft")
@@ -513,7 +513,7 @@ func TestTabsGalleryCompressionPreservesEditor(t *testing.T) {
 		t.Fatal("uncompressed strip retained its search shortcut")
 	}
 	tt.Key(0, ui.KeyDelete)
-	if d.Selected.Peek() != page.ID || len(d.Pages.Peek()) != 20 {
+	if d.Selected.Peek() != page.ID || len(*d.Pages.Peek()) != 20 {
 		t.Fatal("uncompressed tab was closable")
 	}
 	mustClick(t, tt, tabsCopy("en", "CompressOverflow"))
@@ -529,12 +529,12 @@ func TestTabsGalleryCompressionPreservesEditor(t *testing.T) {
 		t.Fatal("add control did not follow the disabled strip")
 	}
 	tt.ClickAt(add.Bounds.Center())
-	if len(d.Pages.Peek()) != 20 {
+	if len(*d.Pages.Peek()) != 20 {
 		t.Fatal("disabled add button created a new page")
 	}
 	mustClick(t, tt, "Disable tabs")
 	mustClick(t, tt, "Add tab")
-	if len(d.Pages.Peek()) != 21 || d.Selected.Peek() != d.Pages.Peek()[20].ID {
+	if len(*d.Pages.Peek()) != 21 || d.Selected.Peek() != (*d.Pages.Peek())[20].ID {
 		t.Fatal("re-enabled add button did not select a new page")
 	}
 }
@@ -542,7 +542,7 @@ func TestTabsGalleryCompressionPreservesEditor(t *testing.T) {
 func TestTabsCompressedAddFollowsPagesAndRecoversFocus(t *testing.T) {
 	d := newTabsDemo(0)
 	d.CompressOverflow.Set(true)
-	d.Pages.Set(d.Pages.Peek()[:2])
+	d.Pages.Set(new((*d.Pages.Peek())[:2]))
 	tt := newGalleryTester(t, func() {
 		ui.Column().Children(func() { renderTabs(0, &d, false) })
 	}, 760, 480)
@@ -565,11 +565,11 @@ func TestTabsCompressedAddFollowsPagesAndRecoversFocus(t *testing.T) {
 		t.Fatal("focus did not return to the remaining tab")
 	}
 	tt.Key(0, ui.KeyDelete)
-	if len(d.Pages.Peek()) != 0 || !tt.Focused("Add tab") {
+	if len(*d.Pages.Peek()) != 0 || !tt.Focused("Add tab") {
 		t.Fatal("closing the final tab did not focus the add control")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if len(d.Pages.Peek()) != 1 || d.Selected.Peek() != "extra-1" {
+	if len(*d.Pages.Peek()) != 1 || d.Selected.Peek() != "extra-1" {
 		t.Fatal("keyboard add after closing all tabs failed")
 	}
 }
@@ -596,7 +596,7 @@ func TestTabsCompressedAddCancelsOnDisable(t *testing.T) {
 	tt.Press(p, 0)
 	disableOnRelease = true
 	tt.Release(p)
-	if !parentDisabled.Peek() || len(d.Pages.Peek()) != 20 {
+	if !parentDisabled.Peek() || len(*d.Pages.Peek()) != 20 {
 		t.Fatal("add ignored ancestor disable at release")
 	}
 	disableOnRelease = false
@@ -608,7 +608,7 @@ func TestTabsCompressedAddCancelsOnDisable(t *testing.T) {
 	d.Disabled.Set(false)
 	tt.Frame()
 	tt.Release(p)
-	if len(d.Pages.Peek()) != 20 {
+	if len(*d.Pages.Peek()) != 20 {
 		t.Fatal("re-enabling the strip resumed a canceled press")
 	}
 	search, ok := tt.AccessByRole(ui.RoleButton, "Search tabs")
@@ -620,12 +620,12 @@ func TestTabsCompressedAddCancelsOnDisable(t *testing.T) {
 		tt.PressButton(p, button, 1)
 		tt.ReleaseButton(p, 0)
 		tt.ReleaseButton(p, button)
-		if len(d.Pages.Peek()) != 20 {
+		if len(*d.Pages.Peek()) != 20 {
 			t.Fatalf("add accepted a primary release after button %d took capture", button)
 		}
 	}
 	mustClick(t, tt, "Add tab")
-	if len(d.Pages.Peek()) != 21 {
+	if len(*d.Pages.Peek()) != 21 {
 		t.Fatal("a fresh add press failed")
 	}
 }

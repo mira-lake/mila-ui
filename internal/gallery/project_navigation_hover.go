@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -46,10 +47,10 @@ type sessionHoverCardsDemo struct {
 	Reduced           *ui.Signal[bool]
 	LastEvent         *ui.Signal[string]
 	OpenCount         int
-	Fields            *ui.Signal[navFieldSet]
+	Fields            *ui.Signal[*navFieldSet]
 	FieldOrder        reorderlist.State
 	initialized       bool
-	code              exampleCodeCache[sessionHoverCodeKey]
+	code              exampleCodeCache
 	cachedLocale      string
 	cachedSession     sessionHoverSample
 	cachedWorktree    sidebar.WorktreeHoverCardOptions
@@ -81,7 +82,7 @@ func (d *sessionHoverCardsDemo) init() {
 		d.WarmMode = ui.NewSignal("calm")
 		d.Reduced = ui.NewSignal(false)
 		d.LastEvent = ui.NewSignal("")
-		d.Fields = ui.NewSignal(defaultSessionHoverFields())
+		d.Fields = ui.NewSignalFunc(new(defaultSessionHoverFields()), func(a, b *navFieldSet) bool { return *a == *b })
 		d.initialized = true
 	}
 }
@@ -94,7 +95,7 @@ func (d *sessionHoverCardsDemo) reset() {
 	d.Reduced.Set(false)
 	d.LastEvent.Set("")
 	d.OpenCount = 0
-	d.Fields.Set(defaultSessionHoverFields())
+	d.Fields.Set(new(defaultSessionHoverFields()))
 }
 
 func (d *sessionHoverCardsDemo) warmDelay() time.Duration {
@@ -210,7 +211,7 @@ func buildSessionHoverFields(locale string, settings navFieldSet, values map[str
 
 func (d *sessionHoverCardsDemo) sessionCardOptions(locale string) sidebar.SessionHoverCardOptions {
 	sample, _ := d.ensureSample(locale)
-	fields := d.Fields.Get()
+	fields := *d.Fields.Get()
 	if d.cachedFieldLocale != locale || d.cachedFieldKey != fields {
 		d.cachedFieldLocale, d.cachedFieldKey = locale, fields
 		d.cachedFields = buildSessionHoverFields(locale, fields, sample.values)
@@ -280,8 +281,11 @@ func renderSessionHoverTriggers(d *sessionHoverCardsDemo, compact bool) {
 
 func sessionHoverSource(d *sessionHoverCardsDemo) string {
 	d.init()
-	key := sessionHoverCodeKey{d.Enabled.Get(), d.WarmMode.Get(), d.Reduced.Get(), d.Fields.Get()}
-	return d.code.get(key, func() string {
+	key := sessionHoverCodeKey{d.Enabled.Get(), d.WarmMode.Get(), d.Reduced.Get(), *d.Fields.Get()}
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		warmExpr := "hovercard.SlowWarmDelay"
 		if d.WarmMode.Get() == "instant" {
 			warmExpr = "-1"
@@ -343,12 +347,12 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 							label := navHoverCopy(locale, "EnableSlowHover")
-							ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+							ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 							toggle.Switch(d.Enabled, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
 						})
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 							label := navHoverCopy(locale, "WarmLabel")
-							ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+							ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 							ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100)), style.NoShrink(true)).Children(func() {
 								segmented.Segmented(d.WarmMode, []segmented.SegmentOption{
 									{ID: "calm", Label: navHoverCopy(locale, "WarmCalm")},
@@ -404,24 +408,24 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 }
 
 func navEventFeedback(event *ui.Signal[string]) {
-	ui.Show(func() bool { return event.Get() != "" }, func() {
-		ui.Text(event).Style(navCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))).Role(ui.RoleStatus)
+	ui.Show(textDiffers(event, ""), func() {
+		ui.Text(event).Style(navCaption(), paintutil.SecondaryText(theme.TokensOf())).Role(ui.RoleStatus)
 	})
 }
 
 // Actions follow the field ID through moves and resets, never a slice index.
-func renderNavFieldOrder(order *reorderlist.State, fields *ui.Signal[navFieldSet], reduced *ui.Signal[bool], disabled func() bool) {
+func renderNavFieldOrder(order *reorderlist.State, fields *ui.Signal[*navFieldSet], reduced *ui.Signal[bool], disabled func() bool) {
 	locale := ui.Current().Locale()
 	label := navHoverCopy(locale, "FieldOrderTitle")
 	ui.OnCleanup(order.Cancel)
 	items := func() []reorderlist.Item {
 		list := make([]reorderlist.Item, sessionHoverFieldCount)
-		for i, f := range fields.Get() {
+		for i, f := range *fields.Get() {
 			title := navHoverCopy(locale, "Field_"+f.id)
 			list[i] = reorderlist.Item{ID: f.id, Title: title, Actions: func() {
 				visible := ui.NewSignal(f.visible)
 				ui.Watch(func() bool {
-					for _, entry := range fields.Get() {
+					for _, entry := range *fields.Get() {
 						if entry.id == f.id {
 							return entry.visible
 						}
@@ -429,11 +433,11 @@ func renderNavFieldOrder(order *reorderlist.State, fields *ui.Signal[navFieldSet
 					return false
 				}, func(on, _ bool) { visible.Set(on) })
 				toggle.Switch(visible, toggle.SwitchOptions{Label: label + " · " + title, DisabledFunc: disabled, ReduceMotionFunc: reduced.Get}).OnChange(func() {
-					next := fields.Peek()
+					next := *fields.Peek()
 					for j, entry := range next {
 						if entry.id == f.id {
 							next[j].visible = visible.Peek()
-							fields.Set(next)
+							fields.Set(new(next))
 							return
 						}
 					}
@@ -445,11 +449,11 @@ func renderNavFieldOrder(order *reorderlist.State, fields *ui.Signal[navFieldSet
 	reorderlist.List(order, items, reorderlist.Options{
 		Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow, Label: label, HideNumbers: true, Compact: true, DisabledFunc: disabled, ReduceMotionFunc: reduced.Get,
 		OnReorder: func(m reorderlist.Move) {
-			rows := fields.Peek()
+			rows := *fields.Peek()
 			if m.From < 0 || m.From >= len(rows) || rows[m.From].id != m.ID {
 				return
 			}
-			fields.Set(navFieldSet(reorderlist.MoveSlice(rows[:], m.From, m.To)))
+			fields.Set(new(navFieldSet(reorderlist.MoveSlice(rows[:], m.From, m.To))))
 		},
 	})
 }

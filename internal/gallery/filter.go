@@ -19,7 +19,7 @@ type filterDemo struct {
 	Revision         *ui.Signal[uint64]
 	Retired          *ui.Signal[bool]
 	conditionVersion *ui.Signal[uint64]
-	code             exampleCodeCache[filterCodeKey]
+	code             exampleCodeCache
 }
 
 func filterCopy(language, key string) string {
@@ -78,7 +78,7 @@ func filterSettings(d *filterDemo) {
 			d.Revision.Set(d.Revision.Peek() + 1)
 			d.setConditions([]filter.Condition{{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}}})
 		})
-		button.Button(pickerText("filterDemoRefreshOptions"), opts).OnClick(func() { d.Retired.Set(!d.Retired.Peek()) })
+		button.Button(pickerText("filterDemoRefreshOptions"), opts).OnClick(toggleFlag(d.Retired))
 	})
 }
 
@@ -131,7 +131,10 @@ type filterCodeKey struct {
 func (d *filterDemo) source(index int, language string) string {
 	d.init()
 	key := filterCodeKey{index: index, language: language, revision: d.Revision.Get(), conditions: d.conditionVersion.Get(), retired: d.Retired.Get()}
-	return d.code.get(key, func() string { return buildFilterCode(d, index, language) })
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, buildFilterCode(d, index, language))
 }
 
 func buildFilterCode(d *filterDemo, index int, language string) string {

@@ -45,7 +45,7 @@ func (d *settingsPrimitivesDemo) renderSettingsPreview(scale ui.Reader[float64],
 		).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
 				ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
-					ui.Text("01").Hidden(func() bool { return !d.showLineNumbers.Get() }).Style(
+					ui.Text("01").Hidden(inverted(d.showLineNumbers)).Style(
 						s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true),
 						theme.Style(func(t *theme.Tokens) s.Attr {
 							return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted))

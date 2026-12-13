@@ -33,10 +33,10 @@ func TestSelectionToolbarHostActionsAndIsolation(t *testing.T) {
 	}
 	mustClick(t, tt, "Archive")
 	tt.Advance(time.Second)
-	if len(embedded.Rows.Peek()) != 3 || embedded.Selected.Len() != 0 || embedded.Result.Peek().Kind != "archived" {
+	if len(*embedded.Rows.Peek()) != 3 || embedded.Selected.Len() != 0 || embedded.Result.Peek().Kind != "archived" {
 		t.Fatal("archive did not remove selected host rows and clear selection")
 	}
-	if len(floating.Rows.Peek()) != 5 || floating.Selected.Len() != 0 || family.demo(0, true, false).Selected.Len() != 2 {
+	if len(*floating.Rows.Peek()) != 5 || floating.Selected.Len() != 0 || family.demo(0, true, false).Selected.Len() != 2 {
 		t.Fatal("detail action changed another presentation's records")
 	}
 	embedded.Reduced.Set(true)
@@ -46,7 +46,7 @@ func TestSelectionToolbarHostActionsAndIsolation(t *testing.T) {
 	embedded.reset()
 	embedded.Selected.Add("mobile")
 	embedded.delete()
-	if len(embedded.Rows.Peek()) != 4 || embedded.Result.Peek().Kind != "deleted" || embedded.Result.Peek().Count != 1 {
+	if len(*embedded.Rows.Peek()) != 4 || embedded.Result.Peek().Kind != "deleted" || embedded.Result.Peek().Count != 1 {
 		t.Fatal("delete did not report the actual removed rows")
 	}
 }

@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -20,7 +22,7 @@ var dividerIDs = []string{"divider-single", "divider-double", "divider-filled", 
 type dividerDemo struct {
 	Align    *ui.Signal[string]
 	Expanded *ui.Signal[bool]
-	code     exampleCodeCache[dividerCodeKey]
+	code     exampleCodeCache
 }
 
 type dividerCodeKey struct {
@@ -56,7 +58,7 @@ func (d *dividerDemo) init(index int) {
 func (d *dividerDemo) toggle() { d.Expanded.Set(!d.Expanded.Peek()) }
 
 func (d *dividerDemo) alignment() ui.Reader[divider.Alignment] {
-	return ui.NewMemo(func() divider.Alignment { return dividerAlign(d.Align.Get()) })
+	return readers.Memo(func() divider.Alignment { return dividerAlign(d.Align.Get()) })
 }
 
 func dividerCopy(locale, key string) string { return galleryText(locale, "divider"+key) }
@@ -85,7 +87,7 @@ func dividerVariant(index int) divider.Variant {
 func renderDivider(index int, d *dividerDemo, preview bool) {
 	locale := ui.Current().Locale()
 	tokens := theme.TokensOf()
-	body := style.FontSize(func() float32 { return tokens.Get().Typography.Body })
+	body := paintutil.BodySize(tokens)
 	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(640), style.MinWidth(0), style.Gap(16)).Children(func() {
 		activity := func(text string) {
 			ui.Text(dividerCopy(locale, text)).Style(body, style.TextColor(style.Palette.Text), style.LineHeight(1.6))
@@ -140,7 +142,11 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 
 func dividerUsage(index int, d *dividerDemo, locale string) string {
 	d.init(index)
-	return d.code.get(dividerCodeKey{index, d.Align.Get(), locale}, func() string {
+	cacheKey := dividerCodeKey{index, d.Align.Get(), locale}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		align := map[divider.Alignment]string{divider.Start: "Start", divider.Center: "Center", divider.End: "End"}[dividerAlign(d.Align.Get())]
 		if index >= 4 {
 			return dividerEventUsage(index, locale, align)

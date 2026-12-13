@@ -8,7 +8,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -35,7 +34,7 @@ type switchDemo struct {
 	unacknowledged                   status.PreferenceRequest
 	due                              time.Time
 	outcome                          status.SaveState
-	code, iconCode                   exampleCodeCache[switchCodeKey]
+	code, iconCode                   exampleCodeCache
 }
 
 type switchFamily struct {
@@ -249,7 +248,10 @@ func renderSwitch(index int, d *switchDemo, preview bool) {
 
 func switchCode(index int, d *switchDemo, language string) string {
 	key := switchCodeKey{index: index, language: language, disabled: d.Disabled.Get(), reduced: d.Reduced.Get()}
-	return d.code.get(key, func() string { return buildSwitchCode(index, d, language) })
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, buildSwitchCode(index, d, language))
 }
 
 func buildSwitchCode(index int, d *switchDemo, language string) string {
@@ -327,16 +329,17 @@ toggle.AutoSaveSwitch(model.Preference.Peek(), toggle.AutoSaveSwitchOptions{
 
 func switchIconCode(d *switchDemo, language string) string {
 	key := switchCodeKey{index: 3, language: language, disabled: d.Disabled.Get(), reduced: d.Reduced.Get()}
-	return d.iconCode.get(key, func() string {
-		return fmt.Sprintf(`// Initialize each model.Values entry with ui.NewSignal on the window model.
+	if d.iconCode.matches(key) {
+		return d.iconCode.text
+	}
+	return d.iconCode.store(key, fmt.Sprintf(`// Initialize each model.Values entry with ui.NewSignal on the window model.
 toggle.SwitchRow(model.Values[1], toggle.SwitchRowOptions{
     Icon: icons.Bell(),
     Title: %q,
     Description: %q,
     Card: true,
     Switch: toggle.SwitchOptions{Disabled: %t, ReduceMotion: %t},
-})`, galleryText(language, "switchIconRowTitle"), galleryText(language, "switchIconRowDescription"), d.Disabled.Get(), d.Reduced.Get())
-	})
+})`, galleryText(language, "switchIconRowTitle"), galleryText(language, "switchIconRowDescription"), d.Disabled.Get(), d.Reduced.Get()))
 }
 
 func (s *State) switchDetail(index int) documentDetail {

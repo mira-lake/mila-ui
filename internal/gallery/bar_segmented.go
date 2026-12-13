@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -44,9 +46,9 @@ type barSegmentedCodeKey struct {
 
 type barSegmentedDemo struct {
 	Chart                                         chart.BarChartState
-	Range                                         *ui.Signal[barSegmentedRange]
+	Range                                         *ui.Signal[string]
 	Horizontal, ZeroDay, Spike, Reduced, Disabled *ui.Signal[bool]
-	code                                          exampleCodeCache[barSegmentedCodeKey]
+	code                                          exampleCodeCache
 }
 
 type barSegmentedFamily struct {
@@ -55,7 +57,7 @@ type barSegmentedFamily struct {
 
 func (d *barSegmentedDemo) init(index int) {
 	if d.Range == nil {
-		d.Range = ui.NewSignal(barSegmentedRange7D)
+		d.Range = ui.NewSignal(string(barSegmentedRange7D))
 		d.Horizontal = ui.NewSignal(index == 1)
 		d.ZeroDay, d.Spike = ui.NewSignal(false), ui.NewSignal(false)
 		d.Reduced, d.Disabled = ui.NewSignal(false), ui.NewSignal(false)
@@ -156,7 +158,7 @@ func barSegmentedFixture(rng barSegmentedRange, zeroDay, spike bool, language st
 }
 
 func (d *barSegmentedDemo) dataKey(language string) barSegmentedDataKey {
-	return barSegmentedDataKey{language, d.Range.Get(), d.ZeroDay.Get(), d.Spike.Get()}
+	return barSegmentedDataKey{language, barSegmentedRange(d.Range.Get()), d.ZeroDay.Get(), d.Spike.Get()}
 }
 
 func (k barSegmentedDataKey) snapshot() chart.BarChartSnapshot {
@@ -211,8 +213,8 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 	d.init(index)
 	c := ui.Current()
 	lang := c.Locale()
-	data := ui.NewMemoFunc(func() chart.BarChartSnapshot { return d.dataKey(lang).snapshot() }, nil)
-	ui.WatchFunc(data.Get, func(snap, _ chart.BarChartSnapshot) {
+	data := readers.MemoFunc(func() chart.BarChartSnapshot { return d.dataKey(lang).snapshot() }, nil)
+	readers.WatchFunc(data.Get, func(snap, _ chart.BarChartSnapshot) {
 		if err := d.Chart.Replace(snap); err != nil {
 			panic(err)
 		}
@@ -258,9 +260,9 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 	root.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Start), style.GapX(theme.SpaceControl), style.GapY(theme.SpaceTight)).Children(func() {
 			ui.Column().Style(style.MinWidth(0), style.Shrink(1), style.Gap(theme.SpaceMicro)).Children(func() {
-				ui.Text(barSegmentedCopy(lang, "Heading")).Style(theme.TextRoleStyle(theme.TextSubheading), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })), style.MinWidth(0))
+				ui.Text(barSegmentedCopy(lang, "Heading")).Style(theme.TextRoleStyle(theme.TextSubheading), paintutil.PrimaryText(theme.TokensOf()), style.MinWidth(0))
 				ui.Text(func() string {
-					if d.Range.Get() == barSegmentedRange14D {
+					if barSegmentedRange(d.Range.Get()) == barSegmentedRange14D {
 						return barSegmentedCopy(lang, "Range14DSubtitle")
 					}
 					return barSegmentedCopy(lang, "Range7DSubtitle")
@@ -277,7 +279,7 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 			// Keep one current reading while the previous digits roll out.
 			reading := ui.Text(func() string { return formatCompactTokens(total.Get()) }).Style(theme.TextRoleStyle(theme.TextTitle), style.TextColor(style.Palette.Text))
 			motion.ApplyNumeric(reading, total.Get, motion.NumericOptions{Tempo: motion.NumericMetric, ReduceMotionFunc: d.Reduced.Get})
-			ui.Text("Tokens").Style(theme.TextRoleStyle(theme.TextLabel), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Tertiary })))
+			ui.Text("Tokens").Style(theme.TextRoleStyle(theme.TextLabel), paintutil.TertiaryText(theme.TokensOf()))
 		})
 		slot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
@@ -307,7 +309,7 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 			return focus
 		}
 		slot.Children(func() {
-			ui.DynamicOn(func() float32 { return barSegmentedPlotHeight(d.Range.Get(), d.Horizontal.Get()) }, func(height float32) {
+			ui.DynamicOn(func() float32 { return barSegmentedPlotHeight(barSegmentedRange(d.Range.Get()), d.Horizontal.Get()) }, func(height float32) {
 				opts := plot
 				opts.Height = height
 				chart.BarChart(&d.Chart, opts)
@@ -366,7 +368,10 @@ func (d *barSegmentedDemo) seriesToggle(row *barSegmentedRow, hovered *ui.Signal
 func (d *barSegmentedDemo) source(index int, language string) string {
 	d.init(index)
 	key := barSegmentedCodeKey{Data: d.dataKey(language), Horizontal: d.Horizontal.Get(), Reduced: d.Reduced.Get(), Disabled: d.Disabled.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		snapshot := key.Data.snapshot()
 		plotHeight := barSegmentedPlotHeight(key.Data.Range, key.Horizontal)
 		var b strings.Builder

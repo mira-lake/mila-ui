@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -584,7 +585,7 @@ func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPerm
 func renderDemoCustomLevelSlot(locale string) func(func() composer.ExecutionLevelContext) {
 	return func(read func() composer.ExecutionLevelContext) {
 		ui.DynamicOn(func() string { return read().Model.ID }, func(model string) {
-			ctx := ui.Untrack(read)
+			ctx := readers.UntrackValue(read)
 			if len(ctx.Levels) == 0 {
 				ui.Row().Style(style.Width(style.Fill), style.Height(slider.ReasoningBarTotalHeight), style.Padding(0, 12), style.Gap(8), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.45))).
 					Children(func() {

@@ -78,15 +78,15 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 		}
 	}
 	clickOriginalSize(t, tt, layoutCopy("en", "ToggleA"))
-	if d.NarrowPane.Peek() != split.WorkbenchNavigation || !tt.HasText("A2") {
+	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchNavigation || !tt.HasText("A2") {
 		t.Fatal("the compact navigation control did not open A2")
 	}
 	clickOriginalSize(t, tt, "02")
-	if d.NarrowPane.Peek() != split.WorkbenchTool || !tt.HasText("C1 · 02") {
+	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchTool || !tt.HasText("C1 · 02") {
 		t.Fatal("the compact tool control did not open C1")
 	}
 	clickOriginalSize(t, tt, layoutCopy("en", "ToggleCards"))
-	if d.NarrowPane.Peek() != split.WorkbenchConversation || !tt.HasText("B2") {
+	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchConversation || !tt.HasText("B2") {
 		t.Fatal("the compact cards control did not show B2 over B1")
 	}
 	tt.Key(0, ui.KeyEscape)

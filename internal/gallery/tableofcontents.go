@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
@@ -69,7 +70,7 @@ func contentsViewWithDemo(width float32, codeStyle codeblock.CodeStyle, d *conte
 }
 
 func (d *contentsDemo) navigation(height float32) {
-	items := ui.NewMemoFunc(func() []tableofcontents.Item {
+	items := readers.MemoFunc(func() []tableofcontents.Item {
 		headings := d.reader.Headings()
 		list := make([]tableofcontents.Item, 0, len(headings))
 		for _, h := range headings {
@@ -80,7 +81,7 @@ func (d *contentsDemo) navigation(height float32) {
 		return list
 	}, nil)
 	scroll := d.reader.Scroll()
-	reading := ui.NewMemo(func() tableofcontents.Reading {
+	reading := readers.Memo(func() tableofcontents.Reading {
 		active := d.reader.NavigationHeading()
 		if active == "" && scroll.Y() <= 1 && len(items.Get()) > 0 {
 			active = items.Get()[0].ID

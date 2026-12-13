@@ -273,9 +273,9 @@ func (d *pathPickerBrowserDemo) buildOptions(dialog bool, locale string) pathpic
 		req    pathpicker.LoadRequest
 		picker *pathpicker.State
 	}
-	pending := ui.NewSignal(load{})
+	pending := ui.NewSignalFunc(&load{}, func(a, b *load) bool { return *a == *b })
 	readers.WatchSnapshot(func() load {
-		p := pending.Get()
+		p := *pending.Get()
 		if p.picker == nil || target() != p.picker || c.WindowHidden().Get() || dialog && !d.DialogOpen.Get() {
 			return load{}
 		}
@@ -291,7 +291,7 @@ func (d *pathPickerBrowserDemo) buildOptions(dialog bool, locale string) pathpic
 			return
 		}
 		ui.OnCleanup(c.After(450*time.Millisecond, func() {
-			pending.Set(load{})
+			pending.Set(&load{})
 			select {
 			case <-p.req.Done:
 				return
@@ -302,10 +302,10 @@ func (d *pathPickerBrowserDemo) buildOptions(dialog bool, locale string) pathpic
 	})
 	o.OnLoadDirectory = func(req pathpicker.LoadRequest) {
 		if d.ScenarioKey.Peek() == "slow" {
-			pending.Set(load{req, target()})
+			pending.Set(&load{req, target()})
 			return
 		}
-		pending.Set(load{})
+		pending.Set(&load{})
 		if !dialog && d.holdingMainLoad() {
 			return
 		}
@@ -376,7 +376,7 @@ func renderPathPickerBrowserShowcase(d *pathPickerBrowserDemo, compact bool) {
 		pathpicker.Browser(nil, opts).Key("path-browser-preview")
 		return
 	}
-	ui.OnCleanup(func() { d.DialogOpen.Set(false) })
+	ui.OnCleanup(setFlag(d.DialogOpen, false))
 	width := func() float32 {
 		if d.Narrow.Get() {
 			return 420
@@ -395,7 +395,7 @@ func renderPathPickerBrowserShowcase(d *pathPickerBrowserDemo, compact bool) {
 				t.secondary.ApplyDirectoryResult(t.resultFor(pathpicker.LoadRequest{Path: path}))
 				d.DialogOpen.Set(true)
 			})
-			ui.Show(func() bool { return d.Receipt.Get() != "" }, func() { pathReceipt(d.Receipt) })
+			ui.Show(textDiffers(d.Receipt, ""), func() { pathReceipt(d.Receipt) })
 		})
 		opts.WidthFunc, opts.Height = width, 496
 		pathpicker.Browser(nil, opts).Key("embedded-browser")
@@ -477,7 +477,7 @@ func renderPathPickerInputShowcase(d *pathPickerInputDemo, compact bool) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(580), style.Padding(16), style.Gap(16), theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() })).Children(func() {
 		field("dir-path-input", "Workspace", d.DirValue, dir)
 		field("file-path-input", "Config", d.FileValue, file)
-		ui.Show(func() bool { return d.Receipt.Get() != "" }, func() {
+		ui.Show(textDiffers(d.Receipt, ""), func() {
 			ui.Row().Style(style.Width(style.Fill), style.Padding(8, 10), style.Align(style.Center), style.Gap(6), theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.Radius(t.Radius.Control), style.Background(t.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Subtle))
 			})).Children(func() {

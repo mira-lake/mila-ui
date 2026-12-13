@@ -6,7 +6,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -145,7 +146,7 @@ func inputOptions(id string, d *inputExample, lang ...string) input.Options {
 	case "password":
 		o.Label, o.Placeholder, o.Password, o.Reveal = galleryText(language, "inputOptions16"), galleryText(language, "inputOptions17"), true, d.Reveal
 	case "password-outside":
-		o.Label, o.Placeholder, o.PasswordFunc = galleryText(language, "inputOptions18"), galleryText(language, "inputOptions19"), func() bool { return !d.Reveal.Get() }
+		o.Label, o.Placeholder, o.PasswordFunc = galleryText(language, "inputOptions18"), galleryText(language, "inputOptions19"), inverted(d.Reveal)
 	case "password-disabled":
 		o.DisabledFunc = nil
 		o.Label, o.Password, o.Disabled = galleryText(language, "inputOptions20"), true, true
@@ -214,8 +215,8 @@ func (s *State) inputDetail(kind string) documentDetail {
 		if kind == "input-action" || kind == "input-loading" {
 			stage.Feedback = func() {
 				c := ui.Current()
-				ui.Show(func() bool { return d.Last.Get() != "" }, func() {
-					ui.Text(func() string { return galleryText(c.Locale(), d.Last.Get(), map[string]any{"value": d.Sent.Get()}) }).Role(ui.RoleStatus).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+				ui.Show(textDiffers(d.Last, ""), func() {
+					ui.Text(func() string { return galleryText(c.Locale(), d.Last.Get(), map[string]any{"value": d.Sent.Get()}) }).Role(ui.RoleStatus).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 				})
 			}
 		}
@@ -258,7 +259,7 @@ func renderInputExample(id string, d *inputExample) {
 		return
 	}
 	o := inputOptions(id, d, ui.Untrack(c.Locale))
-	labels := ui.NewMemo(func() [3]string {
+	labels := readers.Memo(func() [3]string {
 		localized := inputOptions(id, d, c.Locale())
 		return [3]string{localized.Label, localized.Placeholder, localized.Suffix}
 	})
@@ -290,7 +291,7 @@ func renderInputExample(id string, d *inputExample) {
 					return galleryText(c.Locale(), "renderInputExample06")
 				}
 				return galleryText(c.Locale(), "renderInputExample05")
-			}, button.Options{Style: button.Style{DisabledFunc: d.Disabled.Get}}).OnClick(func() { d.Reveal.Set(!d.Reveal.Peek()) })
+			}, button.Options{Style: button.Style{DisabledFunc: d.Disabled.Get}}).OnClick(toggleFlag(d.Reveal))
 		})
 	case "custom-edge":
 		tok := theme.TokensOf()
@@ -363,7 +364,7 @@ func renderInputExample(id string, d *inputExample) {
 		}
 		input.CodeInput(d.Code, input.CodeInputOptions{LabelFunc: label, Uppercase: id == "code-uppercase", DisabledFunc: d.Disabled.Get, ReadOnlyFunc: d.ReadOnly.Get}).Key(key)
 		ui.Show(d.Code.Complete, func() {
-			ui.Text(msg("renderInputExample22")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+			ui.Text(msg("renderInputExample22")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		})
 	case "rolling", "number", "decimal":
 		ui.Row().Style(style.Width(240), style.MaxWidth(style.Percent(100)), style.Justify(style.Center)).Children(func() {

@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -28,7 +27,7 @@ type selectDemo struct {
 	Multiple                  *ui.Signal[[]string]
 	Disabled, Loading, Failed *ui.Signal[bool]
 	Tree                      picker.TreeSelectState
-	code                      exampleCodeCache[selectCodeKey]
+	code                      exampleCodeCache
 }
 type selectFamily struct {
 	Forms, Previews [11]selectDemo
@@ -124,7 +123,10 @@ func renderSelect(index int, d *selectDemo) {
 
 func selectCode(index int, d *selectDemo, language string) string {
 	key := selectCodeKey{index: index, language: language, disabled: d.Disabled.Get(), loading: d.Loading.Get(), failed: d.Failed.Get()}
-	return d.code.get(key, func() string { return buildSelectCode(index, d, language) })
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, buildSelectCode(index, d, language))
 }
 
 func buildSelectCode(index int, d *selectDemo, language string) string {

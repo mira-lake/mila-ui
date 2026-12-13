@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 )
@@ -19,7 +20,7 @@ type compactDescriptionsCodeKey struct {
 
 type compactDescriptionsDemo struct {
 	Narrow, LongText *ui.Signal[bool]
-	code             exampleCodeCache[compactDescriptionsCodeKey]
+	code             exampleCodeCache
 }
 
 type compactDescriptionsFamily struct {
@@ -62,7 +63,7 @@ func renderCompactDescriptions(d *compactDescriptionsDemo) {
 	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(func() float32 { return compactDescriptionsWidth(d) }), style.MinWidth(0)).Children(func() {
 		descriptions.Descriptions(descriptions.Options{
 			Label: galleryText(c.Locale(), "compactBorderedDescriptionsLabel"), Compact: true, Bordered: true,
-			ItemsReader: ui.NewMemoFunc(func() []descriptions.DescriptionItem { return compactDescriptionsOptions(d, c.Locale()).Items }, nil),
+			ItemsReader: readers.MemoFunc(func() []descriptions.DescriptionItem { return compactDescriptionsOptions(d, c.Locale()).Items }, nil),
 		})
 	})
 }
@@ -70,7 +71,10 @@ func renderCompactDescriptions(d *compactDescriptionsDemo) {
 func compactDescriptionsSource(d *compactDescriptionsDemo, language string) string {
 	d.init()
 	key := compactDescriptionsCodeKey{language, d.Narrow.Get(), d.LongText.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		o := compactDescriptionsOptions(d, language)
 		var source strings.Builder
 		fmt.Fprintf(&source, "ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%g), style.MinWidth(0)).Children(func() {\n    descriptions.Descriptions(descriptions.Options{\n        Label: %q, Compact: true, Bordered: true,\n        Items: []descriptions.DescriptionItem{\n", compactDescriptionsWidth(d), o.Label)

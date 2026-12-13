@@ -67,13 +67,13 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 			})
 		})
 	})
-	opts := ui.NewMemoFunc(func() sidebar.WorktreeMenuOptions {
+	opts := ui.NewMemo(func() *sidebar.WorktreeMenuOptions {
 		wt := list.Get().entries[id].wt
 		if wt == nil {
-			return sidebar.WorktreeMenuOptions{ObjectID: id, Disabled: true}
+			return &sidebar.WorktreeMenuOptions{ObjectID: id, Disabled: true}
 		}
 		meta := d.ensureWorktreeMeta(*wt)
-		return sidebar.WorktreeMenuOptions{
+		return &sidebar.WorktreeMenuOptions{
 			ObjectID: id, Branch: wt.Branch, BaseBranch: meta.baseRef, Primary: wt.Primary,
 			Ahead: meta.ahead, Behind: meta.behind, DirtyFiles: meta.dirtyFiles,
 			UnmergedCommits: meta.unmergedCommits, RunningSessions: worktreeRunningCount(*wt),
@@ -85,17 +85,17 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 				}
 			},
 		}
-	}, nil)
+	})
 	menu.ActionMenu(state, menu.ActionMenuOptions{
 		ObjectID: id, HeaderIcon: icons.GitBranch(), ContextOnly: true,
 		DisabledFunc: disabled, ReduceMotion: reduced,
 		TitleFunc:  func() string { return opts.Get().Branch },
-		DetailFunc: func() string { return sidebar.WorktreeMenuHeaderDetail(opts.Get()) },
+		DetailFunc: func() string { return sidebar.WorktreeMenuHeaderDetail(*opts.Get()) },
 		ActionsFunc: func() []menu.ActionItem {
 			if !state.IsContextOpen() {
 				return nil
 			}
-			items := sidebar.WorktreeMenuItems(opts.Get())
+			items := sidebar.WorktreeMenuItems(*opts.Get())
 			for i := range items {
 				switch sidebar.WorktreeMenuActionID(items[i].ID) {
 				case sidebar.WorktreeActionViewDiff, sidebar.WorktreeActionOpenTerminal,
@@ -142,12 +142,12 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 		tone             status.SessionTone
 		unread, disabled bool
 	}
-	info := ui.NewMemo(func() sessionInfo {
+	info := ui.NewMemoFunc(func() *sessionInfo {
 		if sess := list.Get().entries[id].session; sess != nil {
-			return sessionInfo{sess.Title, sess.ProviderIcon, sess.Status.Tone, sess.Status.Unread, disabled()}
+			return &sessionInfo{sess.Title, sess.ProviderIcon, sess.Status.Tone, sess.Status.Unread, disabled()}
 		}
-		return sessionInfo{disabled: true}
-	})
+		return &sessionInfo{disabled: true}
+	}, func(a, b *sessionInfo) bool { return *a == *b })
 	sidebar.SessionActionMenuFunc(state, func() sidebar.SessionMenuOptions {
 		m := info.Get()
 		return sidebar.SessionMenuOptions{

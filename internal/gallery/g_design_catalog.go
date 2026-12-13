@@ -10,7 +10,7 @@ import (
 )
 
 func foundationClipboard(locale string, catalog bool) (copyToken func(string), feedback func()) {
-	receipt := ui.NewSignal(foundationCopyReceipt{})
+	receipt := ui.NewSignalFunc(&foundationCopyReceipt{}, func(a, b *foundationCopyReceipt) bool { return *a == *b })
 	var attempt uint64
 	ui.OnCleanup(func() { attempt++ })
 	copyToken = func(value string) {
@@ -21,15 +21,15 @@ func foundationClipboard(locale string, catalog bool) (copyToken func(string), f
 				return
 			}
 			if err != nil {
-				receipt.Set(foundationCopyReceipt{failed: true})
+				receipt.Set(&foundationCopyReceipt{failed: true})
 				return
 			}
-			receipt.Set(foundationCopyReceipt{value: value})
+			receipt.Set(&foundationCopyReceipt{value: value})
 		})
 	}
 	feedback = func() {
 		ui.Text(func() string {
-			r := receipt.Get()
+			r := *receipt.Get()
 			if r.failed && catalog {
 				return foundationCopy(locale, "CopyFailed")
 			}
@@ -38,7 +38,7 @@ func foundationClipboard(locale string, catalog bool) (copyToken func(string), f
 			}
 			return foundationCopy(locale, "CopyHint")
 		}).Style(uitheme.Style(func(tok *uitheme.Tokens) style.Attr {
-			r := receipt.Get()
+			r := *receipt.Get()
 			role, ink := uitheme.TextCaption, tok.Native.TextMuted
 			if catalog {
 				ink = tok.Text.Tertiary
@@ -155,7 +155,7 @@ func foundationCatalogRow(catalog ui.Reader[*foundationCatalogSnapshot], i int, 
 					})
 				})
 				ui.Row().Style(style.Wrap(true), style.Gap(uitheme.SpaceTight), style.Align(style.Center)).Children(func() {
-					foundationText(func() string {
+					foundationLiveText(func() string {
 						colors := catalog.Get()
 						return fmt.Sprintf("L %s · D %s · B %s", uitheme.FormatHex(colors.light[i].Color), uitheme.FormatHex(colors.dark[i].Color), uitheme.FormatHex(colors.black[i].Color))
 					}, uitheme.TextMono, foundationTertiary)

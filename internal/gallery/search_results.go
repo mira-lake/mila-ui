@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -301,7 +302,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 						}
 						return style.Background(style.Palette.Border.Alpha(.6))
 					}))
-					ui.Text(doc.Path()).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).Tooltip(doc.Path())
+					ui.Text(doc.Path()).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).Tooltip(doc.Path())
 				})
 				source := codeeditor.CodeEditor(r.Source, codeeditor.Options{Title: doc.Title(), Label: text("Source"), Height: 380, Style: codeStyle, Controls: true, Copy: true})
 				if d.FocusSource {
@@ -335,7 +336,7 @@ func (s *State) searchResultsSections() documentDetail {
 				c := ui.Current()
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 					ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
-						button.Button(searchResultsCopy(c.Locale(), "Width"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { d.Narrow.Set(!d.Narrow.Peek()) })
+						button.Button(searchResultsCopy(c.Locale(), "Width"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(toggleFlag(d.Narrow))
 						for _, phase := range []string{"Loading", "Partial", "Failed"} {
 							button.Button(searchResultsCopy(c.Locale(), phase), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
 								d.Pending.Set(nil)

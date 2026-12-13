@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -33,7 +35,7 @@ type textMotionDemo struct {
 	SwapDirection  *ui.Signal[string]
 	NumericValue   *ui.Signal[int]
 	NumericBadge   *ui.Signal[int]
-	code           exampleCodeCache[textMotionCodeKey]
+	code           exampleCodeCache
 }
 
 type textMotionCodeKey struct {
@@ -235,7 +237,7 @@ func renderTextMotion(d *textMotionDemo) {
 					Distance:         6,
 					Blur:             4,
 					ReduceMotionFunc: d.Reduced.Get,
-				}).Style(style.FontSize(13), style.LineHeight(1.5), style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Secondary })))
+				}).Style(style.FontSize(13), style.LineHeight(1.5), paintutil.SecondaryText(theme.TokensOf()))
 			})
 
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
@@ -423,7 +425,7 @@ func renderMotionSwap(d *textMotionDemo, locale string, direction motion.TextSwa
 		tone                     theme.Tone
 	}
 	tokens := theme.TokensOf()
-	current := ui.NewMemo(func() entry {
+	current := readers.Memo(func() entry {
 		status, summary, elapsed, tone := textMotionSwapEntry(locale, d.SwapIndex.Get(), tokens.Get())
 		return entry{status, summary, elapsed, tone}
 	})
@@ -458,7 +460,10 @@ func (d *textMotionDemo) source() string {
 		SwapDirection:  d.SwapDirection.Get(),
 		Reduced:        d.Reduced.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		headline, _ := textMotionBlurText(key.BlurPhrase)
 		_, blurModeName := textMotionBlurMode(key.BlurMode)
 		periodName := "ShimmerPeriodDefault"

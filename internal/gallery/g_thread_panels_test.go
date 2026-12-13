@@ -335,12 +335,12 @@ func TestThreadInfoStageReviewNoteIdentity(t *testing.T) {
 	if len(notes) != 1 || notes[0].Path != path || notes[0].Staged == nil || !*notes[0].Staged || !notes[0].OldSide || notes[0].Line != 3 || notes[0].Body != "评注" || !tt.HasText("Review notes (1)") {
 		t.Fatalf("missing staged note: %+v, %v", notes, tt.Texts())
 	}
-	m.Scope.Set(threadpanel.ChangeScopeBranch)
+	m.Scope.Set(string(threadpanel.ChangeScopeBranch))
 	tt.Frame()
 	if tt.HasText("Review notes (1)") {
 		t.Fatal("note appeared in a different comparison scope")
 	}
-	m.Scope.Set(threadpanel.ChangeScopeUncommitted)
+	m.Scope.Set(string(threadpanel.ChangeScopeUncommitted))
 	tt.Frame()
 	mustClick(t, tt, "Send to chat (1)")
 	if tt.HasText("Review notes (1)") || !tt.HasText("Changes action: sent 1 notes") {
@@ -705,7 +705,7 @@ func TestThreadInfoStageChangesScopeIsolation(t *testing.T) {
 	}
 	mustClick(t, tt, "main → worktree")
 	mustClick(t, tt, "Selected commit")
-	if m.Scope.Peek() != threadpanel.ChangeScopeCommit || tt.HasText("Review notes (1)") {
+	if threadpanel.ChangeScope(m.Scope.Peek()) != threadpanel.ChangeScopeCommit || tt.HasText("Review notes (1)") {
 		t.Fatal("commit inherited the local review queue")
 	}
 	threadInfoFileActions(t, tt, path)

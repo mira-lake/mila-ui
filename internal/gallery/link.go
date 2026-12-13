@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/link"
@@ -28,7 +28,7 @@ type linkCodeKey struct {
 
 type linkDemo struct {
 	Disabled, Underline, External *ui.Signal[bool]
-	code                          exampleCodeCache[linkCodeKey]
+	code                          exampleCodeCache
 }
 
 type linkFamily struct{ Forms, Modules, Previews [3]linkDemo }
@@ -63,7 +63,7 @@ func renderLink(index int, d *linkDemo) {
 			ui.Text(linkCopy(c.Locale(), "Before"))
 			link.Link(linkCopy(c.Locale(), "InlineLabel"), repositoryURL, o)
 			ui.Text(linkCopy(c.Locale(), "After"))
-		}).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.LineHeight(1.7))
+		}).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.BodySize(tokens), style.LineHeight(1.7))
 	} else {
 		link.Link(linkCopy(c.Locale(), "Label"), repositoryURL, o)
 	}
@@ -71,7 +71,10 @@ func renderLink(index int, d *linkDemo) {
 
 func linkCode(index int, d *linkDemo, language string) string {
 	key := linkCodeKey{index: index, language: language, disabled: d.Disabled.Get(), underline: d.Underline.Get(), external: d.External.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		options := fmt.Sprintf("link.Options{Disabled: %t, Underline: %t", key.disabled, key.underline)
 		if index == 2 {
 			options += fmt.Sprintf(", Icon: icons.BookOpen(), External: %t", key.external)

@@ -199,7 +199,7 @@ func (s *State) renderNavRail(locale string, chrome ChromeStyle, bg style.Color,
 		TopHeader:    topHeader,
 		Middle: func() {
 			ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(80)).Children(func() {
-				mode := ui.NewSignal(s.quotaDisplayMode)
+				mode := ui.NewSignal(uint8(s.quotaDisplayMode))
 				pools := s.quotaRefresh.bind(locale, s.quotaPools)
 				quotapool.Rail(&s.quotaRail, pools, quotapool.RailOptions{
 					Width:           shellRailWidth,
@@ -207,10 +207,10 @@ func (s *State) renderNavRail(locale string, chrome ChromeStyle, bg style.Color,
 					Variant:         quotapool.VariantSubmergedLogo,
 					AlignBottom:     true,
 					ReduceMotion:    reduced,
-					DisplayModeFunc: mode.Get,
+					DisplayModeFunc: func() quotapool.DisplayMode { return quotapool.DisplayMode(mode.Get()) },
 					OnDisplayModeChange: func(next quotapool.DisplayMode) {
 						s.quotaDisplayMode = next
-						mode.Set(next)
+						mode.Set(uint8(next))
 					},
 					OnRefresh: func(pool quotapool.Pool) {
 						if !s.closed {

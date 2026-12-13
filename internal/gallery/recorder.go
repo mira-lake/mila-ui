@@ -46,17 +46,17 @@ func recorderFormCopy(language string, index int, key string) string {
 }
 
 type recorderDemo struct {
-	Phase                        *ui.Signal[recorder.Phase]
+	Phase                        *ui.Signal[uint8]
 	Started, DoneAt              time.Time
 	Elapsed                      *ui.Signal[time.Duration]
-	Samples                      *ui.Signal[[56]float32]
+	Samples                      *ui.Signal[*[56]float32]
 	Soft, Disabled, Reduced      *ui.Signal[bool]
 	Muted, Microphone            *ui.Signal[bool]
 	input                        *recorderInput
 	Sliding, InPlace             bool
 	Placement, Direction         *ui.Signal[string]
 	AppearanceKey, SizeKey, Last *ui.Signal[string]
-	code                         exampleCodeCache[recorderCodeKey]
+	code                         exampleCodeCache
 }
 
 type recorderFamily struct {
@@ -75,9 +75,9 @@ func (d *recorderDemo) seed() {
 	if d.Phase != nil {
 		return
 	}
-	d.Phase = ui.NewSignal(recorder.Idle)
+	d.Phase = ui.NewSignal(uint8(recorder.Idle))
 	d.Elapsed = ui.NewSignal(time.Duration(0))
-	d.Samples = ui.NewSignal([56]float32{})
+	d.Samples = ui.NewSignalFunc(&[56]float32{}, func(a, b *[56]float32) bool { return *a == *b })
 	d.Soft, d.Disabled, d.Reduced = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	d.Muted, d.Microphone = ui.NewSignal(false), ui.NewSignal(false)
 	d.Placement, d.Direction = ui.NewSignal("right"), ui.NewSignal("auto")
@@ -89,7 +89,7 @@ func (d *recorderDemo) phase() recorder.Phase {
 	if d.Phase == nil {
 		return recorder.Idle
 	}
-	return d.Phase.Get()
+	return recorder.Phase(d.Phase.Get())
 }
 
 type recorderCodeKey struct {
@@ -107,7 +107,7 @@ func (d *recorderDemo) cancel() {
 		d.stopMicrophone()
 	} else {
 		d.Last.Set("Canceled")
-		d.Phase.Set(recorder.Idle)
+		d.Phase.Set(uint8(recorder.Idle))
 	}
 }
 
@@ -116,7 +116,7 @@ func (d *recorderDemo) options() recorder.Options {
 	size, _ := d.size()
 	expansion, _ := d.expansion()
 	o := recorder.Options{
-		Phase: d.Phase.Get(), Elapsed: d.Elapsed.Get(), Appearance: appearance, Size: size, Expansion: expansion,
+		Phase: recorder.Phase(d.Phase.Get()), Elapsed: d.Elapsed.Get(), Appearance: appearance, Size: size, Expansion: expansion,
 		Disabled: d.Disabled.Get() || d.pending(), ReduceMotion: d.Reduced.Get(),
 		OnStart: func() {
 			if d.Microphone.Peek() && d.input != nil {
@@ -125,9 +125,9 @@ func (d *recorderDemo) options() recorder.Options {
 			}
 			d.Started = ui.Current().Now()
 			d.Elapsed.Set(0)
-			d.Samples.Set([56]float32{})
+			d.Samples.Set(&[56]float32{})
 			d.Last.Set("Listening")
-			d.Phase.Set(recorder.Recording)
+			d.Phase.Set(uint8(recorder.Recording))
 		},
 		OnConfirm: func() {
 			if d.Microphone.Peek() {
@@ -138,12 +138,12 @@ func (d *recorderDemo) options() recorder.Options {
 			d.Elapsed.Set(max(0, now.Sub(d.Started)))
 			d.DoneAt = now.Add(700 * time.Millisecond)
 			d.Last.Set("Processing")
-			d.Phase.Set(recorder.Processing)
+			d.Phase.Set(uint8(recorder.Processing))
 		},
 		OnCancel: d.cancel,
 	}
 	if !d.InPlace || d.Microphone.Get() {
-		samples := d.Samples.Get()
+		samples := *d.Samples.Get()
 		o.Samples = samples[:]
 	}
 	return o
@@ -163,13 +163,13 @@ func (d *recorderDemo) bindClock(stage ui.Element) {
 		if hidden.Get() || !visible.Get() {
 			return clock{}
 		}
-		return clock{d.Phase.Get(), d.Microphone.Get(), d.Muted.Get()}
+		return clock{recorder.Phase(d.Phase.Get()), d.Microphone.Get(), d.Muted.Get()}
 	}, func(now, _ clock) {
 		switch now.phase {
 		case recorder.Processing:
 			finish := func() {
 				d.Last.Set("Done")
-				d.Phase.Set(recorder.Idle)
+				d.Phase.Set(uint8(recorder.Idle))
 			}
 			if delay := d.DoneAt.Sub(c.Now()); delay > 0 {
 				ui.OnCleanup(c.After(delay, finish))
@@ -198,7 +198,7 @@ func (d *recorderDemo) bindClock(stage ui.Element) {
 							}
 						}
 					}
-					d.Samples.Set(samples)
+					d.Samples.Set(new(samples))
 				}
 				cancel = c.After(period-elapsed%period, tick)
 			}
@@ -256,7 +256,7 @@ func renderRecorder(d *recorderDemo) {
 			return
 		}
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(48), style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12), style.Background(style.Palette.Surface)).Children(func() {
-			left := func() bool { return d.Placement.Get() == "left" }
+			left := textEquals(d.Placement, "left")
 			ui.Show(func() bool { return !left() }, tools)
 			area := ui.Row().Key("recording-area").Style(style.Grow(1), style.MinWidth(120), style.Height(40), style.Align(style.Center), style.Justify(func() style.Alignment {
 				align, _ := recorderAlignment(d.Placement.Get())
@@ -374,7 +374,10 @@ func (d *recorderDemo) source() string {
 		d.Soft.Get(), d.Disabled.Get(), d.Reduced.Get(), d.Sliding, d.InPlace,
 		d.Placement.Get(), d.Direction.Get(), d.AppearanceKey.Get(), d.SizeKey.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		_, appearance := d.appearance()
 		size, sizeName := d.size()
 		_, direction := d.expansion()
@@ -491,7 +494,7 @@ func (s *State) recorderSections(index int) documentDetail {
 					if d.input != nil {
 						checkbox.Checkbox(d.Microphone, checkbox.Options{Label: label("Microphone")}).OnChange(func() {
 							d.stopMicrophone()
-							d.Phase.Set(recorder.Idle)
+							d.Phase.Set(uint8(recorder.Idle))
 							d.Last.Set("")
 						})
 					}
@@ -510,7 +513,7 @@ func (s *State) recorderSections(index int) documentDetail {
 			Feedback: func() {
 				c := ui.Current()
 				statusText := func() string {
-					if d.InPlace && d.Phase.Get() == recorder.Recording && !d.Microphone.Get() {
+					if d.InPlace && recorder.Phase(d.Phase.Get()) == recorder.Recording && !d.Microphone.Get() {
 						seconds := int64(max(0, d.Elapsed.Get()) / time.Second)
 						reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
 						return galleryText(c.Locale(), "recorderInPlaceListening", map[string]any{"elapsed": reading})
@@ -532,7 +535,7 @@ func (s *State) recorderSections(index int) documentDetail {
 						})
 					}
 					if d.InPlace {
-						ui.Show(func() bool { return d.Phase.Get() != recorder.Idle && !d.pending() }, func() {
+						ui.Show(func() bool { return recorder.Phase(d.Phase.Get()) != recorder.Idle && !d.pending() }, func() {
 							button.Button(recorderCopy(c.Locale(), "InPlaceCancel"), button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.Disabled.Get},
 							}).Key("inplace-demo-cancel").OnClick(d.cancel)

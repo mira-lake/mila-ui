@@ -75,10 +75,10 @@ func (s *State) launchNotice(locale string) launchNotice {
 }
 
 func (s *State) renderLaunchNotice(f *launchForm, locale string, reduced bool) {
-	notice := ui.NewMemoFunc(func() launchNotice {
+	notice := ui.NewMemoFunc(func() *launchNotice {
 		f.observe(s)
-		return s.launchNotice(locale)
-	}, func(a, b launchNotice) bool {
+		return new(s.launchNotice(locale))
+	}, func(a, b *launchNotice) bool {
 		return a.key == b.key && a.message == b.message && slices.Equal(a.ahead, b.ahead) && slices.Equal(a.baselines, b.baselines)
 	})
 	ui.DynamicOn(func() string { return notice.Get().key }, func(key string) {
@@ -100,9 +100,9 @@ func (s *State) renderLaunchNotice(f *launchForm, locale string, reduced bool) {
 	})
 }
 
-func (s *State) renderLaunchDriftActions(f *launchForm, notice ui.Reader[launchNotice], locale string, reduced bool) {
+func (s *State) renderLaunchDriftActions(f *launchForm, notice ui.Reader[*launchNotice], locale string, reduced bool) {
 	ns := &s.newSession
-	ui.For(func() []string { return notice.Get().ahead }, func(id string) string { return id }, func(id string) {
+	ui.For(func() []string { return notice.Get().ahead }, stringKey, func(id string) {
 		action := button.Button(wbText(locale, "切换到 "+id, "Switch to "+id), button.Options{
 			Icon:  nodeHostIcon(id),
 			Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced},

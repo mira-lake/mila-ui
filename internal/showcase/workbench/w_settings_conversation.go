@@ -15,9 +15,9 @@ import (
 
 func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 	st := &s.settings.iface
-	policy := ui.NewMemo(func() threadpanel.CachePolicyMode {
+	policy := ui.NewMemo(func() string {
 		s.observeWorkspace()
-		return s.uiPrefs.defaultCachePolicy
+		return string(s.uiPrefs.defaultCachePolicy)
 	})
 	setPolicy := func(next threadpanel.CachePolicyMode) {
 		s.uiPrefs.defaultCachePolicy = next
@@ -46,7 +46,7 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 			Scroll:       st.convScroll,
 			HeaderExtra: func() {
 				threadpanel.CachePolicyControl(&st.convDemoCacheUI, threadpanel.CachePolicyOptions{
-					ModeFunc:     policy.Get,
+					ModeFunc:     func() threadpanel.CachePolicyMode { return threadpanel.CachePolicyMode(policy.Get()) },
 					Labels:       sessionCachePolicyLabels(locale),
 					ReduceMotion: reduced,
 					OnChange:     setPolicy,
@@ -111,15 +111,15 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 				Surface: settings.SurfaceFlat,
 			}, func(sc *settings.Scope) {
 				policyVal := settingsControl(func() string {
-					if policy.Get() == threadpanel.CachePolicyOff {
+					if policy.Get() == string(threadpanel.CachePolicyOff) {
 						return "off"
 					}
-					return string(policy.Get())
+					return policy.Get()
 				})
 				sc.Row(settings.RowOptions{
 					Title:        wbText(locale, "新会话默认缓存策略", "Default session cache policy"),
 					Description:  wbText(locale, "控制右上角缓存策略控件的初始状态；单个会话仍可随时单独切换。", "Sets the initial cache policy for new sessions; individual sessions can override it anytime."),
-					ModifiedFunc: func() bool { return policy.Get() != threadpanel.CachePolicyOff },
+					ModifiedFunc: func() bool { return policy.Get() != string(threadpanel.CachePolicyOff) },
 				}, func() {
 					segmented.Segmented(policyVal, []segmented.SegmentOption{
 						{ID: "off", Label: wbText(locale, "关闭", "Off")},
@@ -147,10 +147,10 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 func (s *State) renderSettingsConversationPreview(locale string, reduced bool) {
 	st := &s.settings.iface
 	type composerPrefs struct{ tint, hideBorder bool }
-	prefs := ui.NewMemo(func() composerPrefs {
+	prefs := ui.NewMemoFunc(func() *composerPrefs {
 		s.observeWorkspace()
-		return composerPrefs{s.uiPrefs.composerPlanTint, s.uiPrefs.composerHideUsageBorder}
-	})
+		return &composerPrefs{s.uiPrefs.composerPlanTint, s.uiPrefs.composerHideUsageBorder}
+	}, func(a, b *composerPrefs) bool { return *a == *b })
 	ui.Column().Key("conv-stage-inner").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 		composer.Composer(&st.convDemoComposer, composer.Options{OptionsFunc: func() composer.Options {
 			p := prefs.Get()
@@ -198,10 +198,10 @@ func (s *State) renderSettingsWorkingBar(locale string, reduced bool) {
 	demoRef := working.MetricsRef{Session: "settings-demo", Thread: "main", Round: "2", Window: "settings-conv-stage"}
 	snapshot := initialSessionTurn().metricsSnapshot(locale, demoRef, "Agent")
 	type barPrefs struct{ minimal, hideActivity bool }
-	prefs := ui.NewMemo(func() barPrefs {
+	prefs := ui.NewMemoFunc(func() *barPrefs {
 		s.observeWorkspace()
-		return barPrefs{s.uiPrefs.workingMinimal, s.uiPrefs.workingHideActivity}
-	})
+		return &barPrefs{s.uiPrefs.workingMinimal, s.uiPrefs.workingHideActivity}
+	}, func(a, b *barPrefs) bool { return *a == *b })
 	working.WorkingBar(func() working.BarOptions {
 		p := prefs.Get()
 		pulsing := st.convDemo.run.Get() != nil

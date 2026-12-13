@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -40,6 +41,21 @@ type catalogTile struct {
 	width, height float32
 	hidden, tag   bool
 }
+type catalogSnap struct {
+	tiles []catalogTile
+	keys  []string
+	byKey map[string]int
+}
+
+func catalogSnapshot(tiles []catalogTile) *catalogSnap {
+	snap := &catalogSnap{tiles: tiles, keys: make([]string, len(tiles)), byKey: make(map[string]int, len(tiles))}
+	for i, t := range tiles {
+		key := t.key.String()
+		snap.keys[i], snap.byKey[key] = key, i
+	}
+	return snap
+}
+
 type catalogWindow struct {
 	filter                            galleryFilter
 	locale, font                      string
@@ -56,7 +72,7 @@ func (s *State) browserCatalog(layout ui.Reader[catalogMeasure], viewport ui.Rea
 	bar.Children(func() {
 		ui.Text(func() string {
 			return galleryText(s.currentLocale(), "searchQuery", map[string]any{"query": w.query.Get()})
-		}).Hidden(func() bool { return w.query.Get() == "" }).Style(style.FontSize(14), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }))
+		}).Hidden(textEquals(w.query, "")).Style(style.FontSize(14), paintutil.SecondaryText(tok))
 		button.Button(browserLabel("shellClear"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("browser-reset").OnClick(func() { s.navigateBrowser(-1, "", true) })
 	})
 	ui.Show(func() bool {
@@ -64,9 +80,9 @@ func (s *State) browserCatalog(layout ui.Reader[catalogMeasure], viewport ui.Rea
 		return s.cachedCatalogProjection().total == 0
 	}, func() {
 		ui.Text(browserLabel("shellNoResults")).Style(style.FontSize(18))
-		ui.Text(browserLabel("shellNoResultsHelp")).Style(style.FontSize(14), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+		ui.Text(browserLabel("shellNoResultsHelp")).Style(style.FontSize(14), paintutil.TertiaryText(tok))
 	})
-	items := ui.NewSignalFunc([]catalogTile(nil), slices.Equal[[]catalogTile])
+	items := ui.NewSignal(catalogSnapshot(nil))
 	measurements := ui.NewSignal(uint64(0))
 	barSize := bar.Size()
 	size := w.ctx.Size()
@@ -90,10 +106,21 @@ func (s *State) browserCatalog(layout ui.Reader[catalogMeasure], viewport ui.Rea
 		if s.closed {
 			return
 		}
-		items.Set(s.catalogTiles(win, items.Peek()))
+		previous := items.Peek().tiles
+		if tiles := s.catalogTiles(win, previous); !slices.Equal(tiles, previous) {
+			items.Set(catalogSnapshot(tiles))
+		}
 	})
 	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.GapX(16), style.Align(style.Stretch)).Children(func() {
-		ui.ForStore(items, func(t catalogTile) tileKey { return t.key }, func(item *ui.Store[catalogTile]) {
+		ui.For(func() []string { return items.Get().keys }, stringKey, func(key string) {
+			// Preserve the row and wake its bindings only when this tile changes.
+			item := readers.Memo(func() catalogTile {
+				snap := items.Get()
+				if i, ok := snap.byKey[key]; ok {
+					return snap.tiles[i]
+				}
+				return catalogTile{hidden: true}
+			})
 			tile := item.Peek()
 			switch tile.key.kind {
 			case "space":
@@ -229,20 +256,20 @@ func (s *State) catalogTiles(win catalogWindow, previous []catalogTile) []catalo
 	return tiles
 }
 
-func (s *State) catalogHeading(item *ui.Store[catalogTile]) {
+func (s *State) catalogHeading(item ui.Reader[catalogTile]) {
 	tile := item.Peek()
 	tok := theme.TokensOf()
 	label := func() string { return navigationText(s.currentLocale(), tile.label) }
 	if tile.key.kind == "group" {
 		ui.Row().Style(style.Width(style.Fill), style.Height(44), style.Padding(0, 0, 20, 0), style.Gap(10), style.Align(style.Center)).Children(func() {
 			ui.Text(label).Style(style.FontSize(18), style.FontWeight(600))
-			ui.Text(func() string { return strconv.Itoa(item.Get().count) }).Style(style.FontSize(12), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+			ui.Text(func() string { return strconv.Itoa(item.Get().count) }).Style(style.FontSize(12), paintutil.TertiaryText(tok))
 		})
 		return
 	}
 	key := tile.key.id
 	ui.Row().Style(style.Width(style.Fill), style.Height(40), style.Padding(0, 0, 12, 0), style.Gap(8), style.Align(style.Center)).Children(func() {
-		ui.Text(func() string { return label() + " · " + strconv.Itoa(item.Get().count) }).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }))
+		ui.Text(func() string { return label() + " · " + strconv.Itoa(item.Get().count) }).Style(style.FontSize(14), style.FontWeight(600), paintutil.SecondaryText(tok))
 		ui.Spacer()
 		if n := len(browserModuleEntries(key)); n > 1 {
 			button.Button(browserLabel("moduleViewAll", map[string]any{"count": n}), button.Options{EndIcon: icons.ArrowRight(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open-module").OnClick(func() { s.showAllVariants(key) })

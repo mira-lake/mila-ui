@@ -542,7 +542,7 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 		if card.query.Peek() != "ra" {
 			t.Fatalf("try-on card query = %q, want %q", card.query.Peek(), "ra")
 		}
-		card.selectedRow.Set(5)
+		card.selectedRow.Set("Brand")
 		tt.Frame()
 
 		// Switch live token catalog group from Surface to Status.
@@ -577,8 +577,8 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 			t.Fatalf("try-on layoutMode = %q after round-trip, want panorama", s.designFoundation.Form.tryOn.layoutMode.Peek())
 		}
 		returnedCard := s.designFoundation.Form.tryOn.card(cardID)
-		if returnedCard.query.Peek() != "ra" || returnedCard.selectedRow.Peek() != 5 {
-			t.Fatalf("try-on card state lost after round-trip: query=%q selectedRow=%d", returnedCard.query.Peek(), returnedCard.selectedRow.Peek())
+		if returnedCard.query.Peek() != "ra" || returnedCard.selectedRow.Peek() != "Brand" {
+			t.Fatalf("try-on card state lost after round-trip: query=%q selectedRow=%q", returnedCard.query.Peek(), returnedCard.selectedRow.Peek())
 		}
 		if s.designFoundation.Form.catalogGroup.Peek() != "status" {
 			t.Fatalf("live catalog group lost after round-trip: got %q, want status", s.designFoundation.Form.catalogGroup.Peek())
@@ -697,8 +697,8 @@ func TestBrowserWindowRouteAndNativeSearchStayInSync(t *testing.T) {
 	w := s.window
 	check := func() {
 		t.Helper()
-		if roots != 1 || s.window != w || w.route.Peek() != s.destination() || w.query.Peek() != s.Query || w.category.Peek() != s.Category {
-			t.Fatalf("route and search diverged: renders=%d route=%+v destination=%+v query=%q/%q category=%q/%q", roots, w.route.Peek(), s.destination(), w.query.Peek(), s.Query, w.category.Peek(), s.Category)
+		if roots != 1 || s.window != w || *w.route.Peek() != s.destination() || w.query.Peek() != s.Query || w.category.Peek() != s.Category {
+			t.Fatalf("route and search diverged: renders=%d route=%+v destination=%+v query=%q/%q category=%q/%q", roots, *w.route.Peek(), s.destination(), w.query.Peek(), s.Query, w.category.Peek(), s.Category)
 		}
 	}
 	check()

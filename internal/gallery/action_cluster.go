@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -53,7 +52,7 @@ type actionClusterDemo struct {
 	BotTestOn  *ui.Signal[bool]
 	BotAlertOn *ui.Signal[bool]
 	BotLast    *ui.Signal[string]
-	code       exampleCodeCache[actionClusterCodeKey]
+	code       exampleCodeCache
 }
 
 type actionClusterCodeKey struct {
@@ -285,7 +284,7 @@ func clusterHeading(locale, title, hint string) {
 func clusterLastAction(locale string, last *ui.Signal[string], textStyle style.Attr) {
 	ui.Text(func() string {
 		return fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, last.Get()))
-	}).Style(textStyle).Hidden(func() bool { return last.Get() == "" })
+	}).Style(textStyle).Hidden(textEquals(last, ""))
 }
 
 func renderActionClusterFan(d *actionClusterDemo) {
@@ -360,7 +359,7 @@ func renderActionClusterCorner(d *actionClusterDemo) {
 				Icon:     icons.StickyNote(),
 				Shortcut: "1",
 				Active:   d.NoteVisible.Get(),
-				OnAction: func() { d.NoteVisible.Set(!d.NoteVisible.Peek()) },
+				OnAction: toggleFlag(d.NoteVisible),
 			},
 			{
 				ID:       "open-terminal",
@@ -368,7 +367,7 @@ func renderActionClusterCorner(d *actionClusterDemo) {
 				Icon:     icons.Terminal(),
 				Shortcut: "2",
 				Active:   d.TermVisible.Get(),
-				OnAction: func() { d.TermVisible.Set(!d.TermVisible.Peek()) },
+				OnAction: toggleFlag(d.TermVisible),
 			},
 			{
 				ID:       "add-task",
@@ -415,8 +414,8 @@ func renderActionClusterCorner(d *actionClusterDemo) {
 			ui.Column().Style(style.Width(style.Fill), style.Padding(16), style.Gap(8)).Children(func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Textf("%s: %d", actionClusterCopy(locale, "TaskCounter"), d.TaskCount).Style(clusterCounter())
-					ui.Text("· " + actionClusterCopy(locale, "NoteOpen")).Style(clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Brand.Text })).Hidden(func() bool { return !d.NoteVisible.Get() })
-					ui.Text("· " + actionClusterCopy(locale, "TermOpen")).Style(clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Status.Info.Text })).Hidden(func() bool { return !d.TermVisible.Get() })
+					ui.Text("· " + actionClusterCopy(locale, "NoteOpen")).Style(clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Brand.Text })).Hidden(inverted(d.NoteVisible))
+					ui.Text("· " + actionClusterCopy(locale, "TermOpen")).Style(clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Status.Info.Text })).Hidden(inverted(d.TermVisible))
 				})
 				clusterLastAction(locale, d.CornerLast, clusterCaption())
 			})
@@ -451,7 +450,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 				Icon:     icons.Minimize2(),
 				Active:   d.CompactContext.Get(),
 				KeepOpen: true,
-				OnAction: func() { d.CompactContext.Set(!d.CompactContext.Peek()) },
+				OnAction: toggleFlag(d.CompactContext),
 			},
 			{
 				ID:       "refresh-cache",
@@ -459,7 +458,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 				Icon:     icons.RefreshCw(),
 				Active:   d.WarmRefresh.Get(),
 				KeepOpen: true,
-				OnAction: func() { d.WarmRefresh.Set(!d.WarmRefresh.Peek()) },
+				OnAction: toggleFlag(d.WarmRefresh),
 			},
 			{
 				ID:       "auto-keepalive",
@@ -467,7 +466,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 				Icon:     icons.Sparkles(),
 				Active:   d.KeepAlive.Get(),
 				KeepOpen: true,
-				OnAction: func() { d.KeepAlive.Set(!d.KeepAlive.Peek()) },
+				OnAction: toggleFlag(d.KeepAlive),
 			},
 		}
 	}
@@ -488,7 +487,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 				Status:   botStatus(d.BotBuildOn.Get(), actioncluster.StatusSuccess),
 				Pulse:    d.BotBuildOn.Get(),
 				KeepOpen: true,
-				OnAction: func() { d.BotBuildOn.Set(!d.BotBuildOn.Peek()) },
+				OnAction: toggleFlag(d.BotBuildOn),
 			},
 			{
 				ID:       "test-watcher",
@@ -498,7 +497,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 				Status:   botStatus(d.BotTestOn.Get(), actioncluster.StatusInfo),
 				Pulse:    d.BotTestOn.Get(),
 				KeepOpen: true,
-				OnAction: func() { d.BotTestOn.Set(!d.BotTestOn.Peek()) },
+				OnAction: toggleFlag(d.BotTestOn),
 			},
 			{
 				ID:       "alert-guard",
@@ -508,7 +507,7 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 				Status:   botStatus(d.BotAlertOn.Get(), actioncluster.StatusWarning),
 				Pulse:    d.BotAlertOn.Get(),
 				KeepOpen: true,
-				OnAction: func() { d.BotAlertOn.Set(!d.BotAlertOn.Peek()) },
+				OnAction: toggleFlag(d.BotAlertOn),
 			},
 		}
 	}
@@ -612,7 +611,10 @@ func (d *actionClusterDemo) source(index int) string {
 		hoverOpen:    d.HoverOpen.Get(),
 		reduceMotion: d.ReduceMotion.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		switch index {
 		case 1:
 			return `// Bottom-right 90-degree quadrant with single-key shortcuts and controlled open state.

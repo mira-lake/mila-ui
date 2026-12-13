@@ -34,14 +34,14 @@ func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileView
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 	var snapshot *ui.Signal[*workspaceFileSnapshot]
-	ui.Watch(func() workspaceFileSnapshot {
+	ui.WatchFunc(func() *workspaceFileSnapshot {
 		rec := source()
 		next := workspaceFileSnapshot{record: rec, editor: o.Prefs.Editor, autoSave: o.Prefs.AutoSave, disablePreview: o.Prefs.DisablePreview}
 		if rec != nil {
 			next.revision, next.readOnly, next.binary, next.kind = rec.revision, rec.readOnly, rec.binary, rec.kind
 		}
-		return next
-	}, func(next, _ workspaceFileSnapshot) {
+		return &next
+	}, func(next, _ *workspaceFileSnapshot) {
 		if f.record != next.record {
 			if f.record != nil {
 				f.close()
@@ -53,11 +53,11 @@ func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileView
 		}
 		f.savedRevision = next.revision
 		if snapshot == nil {
-			snapshot = ui.NewSignal(&next)
+			snapshot = ui.NewSignal(next)
 		} else {
-			snapshot.Set(&next)
+			snapshot.Set(next)
 		}
-	})
+	}, func(a, b *workspaceFileSnapshot) bool { return *a == *b })
 	threadpanel.FileView(&f.fileView, nil, threadpanel.FileViewOptions{
 		RetainOnUnmount: true,
 		Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {

@@ -11,13 +11,9 @@ import (
 
 // A control edits its own signal. Presets and edits elsewhere update that
 // same signal without replacing the control or firing its user callback.
-func settingsControl[T comparable](read func() T) *ui.Signal[T] {
+func settingsControl(read func() string) *ui.Signal[string] {
 	value := ui.NewSignal(ui.Untrack(read))
-	ui.Watch(read, func(next, _ T) {
-		if value.Peek() != next {
-			value.Set(next)
-		}
-	})
+	ui.Watch(read, func(next, _ string) { value.Set(next) })
 	return value
 }
 
@@ -31,7 +27,8 @@ type settingsSwitch struct {
 }
 
 func (sw settingsSwitch) mount(sc *settings.Scope, reduced bool) ui.Element {
-	value := settingsControl(sw.read)
+	value := ui.NewSignal(ui.Untrack(sw.read))
+	ui.Watch(sw.read, func(next, _ bool) { value.Set(next) })
 	label := sw.label
 	if label == "" {
 		label = sw.title
@@ -133,13 +130,13 @@ func settingsDragWidth(collapse ui.Reader[bool], demo *settingsDemo) *ui.Animate
 		run      *settingsPlayback
 		collapse bool
 	}
-	ui.Watch(func() drag {
+	ui.WatchFunc(func() *drag {
 		run := demo.run.Get()
 		if run != nil && run.released.Get() {
 			run = nil
 		}
-		return drag{run, collapse.Get()}
-	}, func(d, _ drag) {
+		return &drag{run, collapse.Get()}
+	}, func(d, _ *drag) {
 		if d.run == nil {
 			if d.collapse {
 				width.Jump(0)
@@ -159,6 +156,6 @@ func settingsDragWidth(collapse ui.Reader[bool], demo *settingsDemo) *ui.Animate
 		}
 		width.Jump(settingsDragStart + (target-settingsDragStart)*float32(elapsed)/float32(settingsDragDuration))
 		width.Animate(target, ui.Animation{Duration: settingsDragDuration - elapsed, Ease: ui.Linear})
-	})
+	}, func(a, b *drag) bool { return *a == *b })
 	return width
 }

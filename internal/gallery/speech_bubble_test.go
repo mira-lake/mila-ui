@@ -114,7 +114,7 @@ func TestInlineMessageActionsFollowVisibleBody(t *testing.T) {
 	}, 740, 900)
 	tt.SetLocale("en")
 	mustClick(t, tt, "/review")
-	if got := d.LastTag.Peek(); got.ID != "cmd-review" || got.Label != "/review" {
+	if got := *d.LastTag.Peek(); got.ID != "cmd-review" || got.Label != "/review" {
 		t.Fatalf("tag receipt = %+v", got)
 	}
 	mustClick(t, tt, galleryText("en", "bubbleInlineSettingReadOnly"))
@@ -145,7 +145,7 @@ func TestInlineMessageUsesDefaultBodyLanguageForAttachments(t *testing.T) {
 	}
 	for _, attachment := range []struct{ label, id string }{{"[截图1]", "att-image"}, {"[粘贴1]", "att-paste"}} {
 		mustClick(t, tt, attachment.label)
-		if got := d.LastTag.Peek(); got.ID != attachment.id || got.Label != attachment.label {
+		if got := *d.LastTag.Peek(); got.ID != attachment.id || got.Label != attachment.label {
 			t.Fatalf("attachment %q opened %+v", attachment.label, got)
 		}
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -384,7 +385,7 @@ func renderComposerCompletion(d *composerCompletionDemo, compactPreview bool) {
 				// Dock removal, undo and token rewrites update the native buffer
 				// without a typing callback. Read the reconciled draft after that change.
 				text := d.Composer.Text
-				ui.Watch(ed.TrackLines().Get, func(_, _ ui.TextLines) {
+				readers.WatchSnapshot(ed.TrackLines().Get, func(_, _ ui.TextLines) {
 					if ed.Valid() && text != d.Composer.Text {
 						text = d.Composer.Text
 						d.receipt.Notify()
@@ -568,7 +569,7 @@ func (s *State) composerCompletionSections() documentDetail {
 						})
 					})
 				}
-				active := ui.NewMemoFunc(func() []string {
+				active := readers.MemoFunc(func() []string {
 					d.receipt.Get()
 					d.recent.Get()
 					return formatStructuredRefLines(d.Composer.References())

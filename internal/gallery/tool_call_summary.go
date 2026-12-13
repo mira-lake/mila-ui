@@ -3,6 +3,7 @@ package gallery
 import (
 	_ "embed"
 	"encoding/json"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -49,7 +50,7 @@ func (r *summaryReplay) appendDelta(delta summaryDelta) {
 
 func (r *summaryReplay) playback(frame toolReplayFrame) (ui.Reader[sessionItem], ui.Reader[time.Duration], func()) {
 	elapsedTime := ui.NewSignal(time.Duration(0))
-	current := ui.NewSignalFunc(sessionItem{}, nil)
+	current := ui.NewSignal(&sessionItem{})
 	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
 		var delay time.Duration
 		before, restart := r.applied, r.restart
@@ -84,11 +85,11 @@ func (r *summaryReplay) playback(frame toolReplayFrame) (ui.Reader[sessionItem],
 		elapsedTime.Set(elapsed)
 		// Elapsed ticks between parts must leave the Markdown source alone.
 		if restart || before != r.applied || current.Peek().Status != item.Status {
-			current.Set(item)
+			current.Set(&item)
 		}
 		return delay
 	})
-	return current, elapsedTime, tick
+	return readers.Func[sessionItem](func() sessionItem { return *current.Get() }), elapsedTime, tick
 }
 
 func (r *summaryReplay) render(width float32, prefs *toolCallIconSettings, frame toolReplayFrame) {

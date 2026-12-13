@@ -33,7 +33,7 @@ type areaChartDemo struct {
 	chartSettings
 	Chart, Empty           uichart.AreaChartState
 	Zero, Negative, Points *ui.Signal[bool]
-	code                   exampleCodeCache[areaCodeKey]
+	code                   exampleCodeCache
 }
 
 func (d *areaChartDemo) init() {
@@ -135,7 +135,10 @@ func renderAreaChart(index int, d *areaChartDemo, compact bool) {
 func (d *areaChartDemo) source(index int, language string) string {
 	d.init()
 	key := areaCodeKey{d.fixtureKey(index, language), d.Reduced.Get(), d.Disabled.Get(), d.Points.Get(), d.Mode.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Import github.com/egoist/mygo/ui/chart as mygochart.\n// Retain one chart.AreaChartState per chart on the original window model.\n// Initialize or update outside View, on the UI thread.\nsnapshot := chart.AreaChartSnapshot{\n    Points: []chart.AreaChartPoint{\n")
 		data := areaFixture(index, d.Update.Get(), d.Missing.Get(), d.Zero.Get(), d.Negative.Get(), language)

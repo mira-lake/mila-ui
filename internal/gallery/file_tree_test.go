@@ -332,7 +332,7 @@ func TestFileTreeGalleryConcurrentReadsAndRefreshRetainRenameUndo(t *testing.T) 
 	if want := "rename · " + d.Tree.Nodes[0].Children[0].Path; d.Last.Peek() != want {
 		t.Fatalf("undo did not submit the restored name: got %q, want %q", d.Last.Peek(), want)
 	}
-	if d.Tree.Ref.Source != "memory" || d.Active.Peek() == (filetree.Item{}) {
+	if d.Tree.Ref.Source != "memory" || *d.Active.Peek() == (filetree.Item{}) {
 		t.Fatal("demo changed its original source or active document")
 	}
 }

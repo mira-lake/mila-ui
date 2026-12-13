@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -37,7 +38,7 @@ type pieChartDemo struct {
 	Zero, Reversed, HideReadout *ui.Signal[bool]
 	SelectedID                  *ui.Signal[string]
 	slots                       map[string]int
-	code                        exampleCodeCache[pieCodeKey]
+	code                        exampleCodeCache
 }
 
 func (d *pieChartDemo) init() {
@@ -169,21 +170,32 @@ func pieDetailRows(items []chart.PieChartItem, slots map[string]int, selected, l
 func (d *pieChartDemo) details(language string) {
 	title := pieCopy(language, "Details")
 	tokens := theme.TokensOf()
-	body := style.FontSize(func() float32 { return tokens.Get().Typography.Body })
+	body := paintutil.BodySize(tokens)
 	ui.Column().Style(style.Width(style.Fill)).Role(ui.RoleGroup).Label(title).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 			ui.Text(title).Style(body, style.FontWeight(600), style.Grow(1))
 			button.Button(pieCopy(language, "Clear"), button.Options{Style: button.Style{
 				Size: button.Small, Variant: button.Neutral,
 				DisabledFunc: func() bool { return d.Disabled.Get() || d.SelectedID.Get() == "" },
-			}}).Description(title).OnClick(func() { d.SelectedID.Set("") })
+			}}).Description(title).OnClick(setText(d.SelectedID, ""))
 		})
-		items := ui.NewMemoFunc(func() []chart.PieChartItem {
+		items := readers.MemoFunc(func() []chart.PieChartItem {
 			return d.fixtureKey(language).snapshot().Items
 		}, nil)
-		ui.ForStore(func() []pieDetailRow {
-			return pieDetailRows(items.Get(), d.slots, d.SelectedID.Get(), language)
-		}, func(row pieDetailRow) string { return row.id }, func(row *ui.Store[pieDetailRow]) {
+		type details struct {
+			ids  []string
+			rows map[string]pieDetailRow
+		}
+		snapshot := ui.NewMemo(func() *details {
+			rows := pieDetailRows(items.Get(), d.slots, d.SelectedID.Get(), language)
+			view := &details{ids: make([]string, len(rows)), rows: make(map[string]pieDetailRow, len(rows))}
+			for i, row := range rows {
+				view.ids[i], view.rows[row.id] = row.id, row
+			}
+			return view
+		})
+		ui.For(func() []string { return snapshot.Get().ids }, stringKey, func(id string) {
+			row := readers.Memo(func() pieDetailRow { return snapshot.Get().rows[id] })
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(6, 0)).Role(ui.RoleGroup).Label(func() string {
 				item := row.Get()
 				return item.label + " · " + item.value
@@ -192,7 +204,7 @@ func (d *pieChartDemo) details(language string) {
 					return row.Get().color(tokens.Get())
 				})).AccessHidden(true)
 				ui.Text(func() string { return row.Get().label }).Style(body, style.Grow(1))
-				ui.Text(func() string { return row.Get().value }).Style(body, style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tokens.Get().Text.Secondary }))
+				ui.Text(func() string { return row.Get().value }).Style(body, style.FontFeatures("tnum"), paintutil.SecondaryText(tokens))
 			})
 		})
 	})
@@ -201,7 +213,10 @@ func (d *pieChartDemo) details(language string) {
 func (d *pieChartDemo) source(index int, language string) string {
 	d.init()
 	key := pieCodeKey{d.fixtureKey(language), index, d.Mode.Get(), index == 2 && d.HideReadout.Get(), d.Reduced.Get(), d.Disabled.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one PieChartState per actual chart/window.\n// Adopt snapshots on the UI thread, outside View.\nsnapshot := chart.PieChartSnapshot{Items: []chart.PieChartItem{\n")
 		if d.Mode.Get() != 3 {

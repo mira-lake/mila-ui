@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -24,7 +26,7 @@ var menuPlacements = []string{"below-start", "below-end", "above-start", "above-
 func menuIndex(id string) int { return slices.Index(menuIDs, id) }
 
 type menuDemo struct {
-	code                                             exampleCodeCache[menuCodeKey]
+	code                                             exampleCodeCache
 	Open, Disabled, Checked, Custom, Tall, ShowHints *ui.Signal[bool]
 	Placement, Last, BarOpen, TrailingMode           *ui.Signal[string]
 	Object                                           menu.ActionMenuState
@@ -198,7 +200,7 @@ func renderMenu(index int, d *menuDemo) {
 	}
 	language := ui.Current().Locale()
 	o := menuDemoOptions(language, index, d)
-	groups := ui.Untrack(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
+	groups := readers.UntrackValue(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
 	if index == 3 {
 		ui.Box().Style(style.Width(style.Fill), style.Height(160), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() { menuDropdown(index, d, groups, o) })
@@ -320,8 +322,8 @@ func (s *State) menuSections(index int) documentDetail {
 	}
 	feedback := func() {
 		language := ui.Current().Locale()
-		ui.Show(func() bool { return d.Last.Get() != "" }, func() {
-			ui.Text(func() string { return galleryText(language, "menuIntent", map[string]any{"action": d.Last.Get()}) }).Role(ui.RoleStatus).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }))
+		ui.Show(textDiffers(d.Last, ""), func() {
+			ui.Text(func() string { return galleryText(language, "menuIntent", map[string]any{"action": d.Last.Get()}) }).Role(ui.RoleStatus).Style(paintutil.BodySize(theme.TokensOf()))
 		})
 	}
 	return documentDetail{

@@ -7,7 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -48,14 +49,14 @@ type tagDemo struct {
 	Intercepted        *ui.Signal[int]
 	Checked            [5]*ui.Signal[bool]
 
-	Items                 *ui.Signal[[]editableTagItem]
+	Items                 *ui.Signal[*[]editableTagItem]
 	NextSeq               int
 	Editing               *ui.Signal[bool]
 	Draft, DuplicateLabel *ui.Signal[string]
 
 	TransferSelected     *ui.Signal[[]string]
 	ShowClear, BrandTone *ui.Signal[bool]
-	code                 exampleCodeCache[tagCodeKey]
+	code                 exampleCodeCache
 }
 
 type tagFamily struct {
@@ -100,7 +101,7 @@ func newTagDemo(_ int) tagDemo {
 		Spin: ui.NewSignal(true), ShowOutline: ui.NewSignal(false),
 		Solid: ui.NewSignal(false), Outline: ui.NewSignal(false), Reduced: ui.NewSignal(false),
 		ShowTag2: ui.NewSignal(true), ShowTag3: ui.NewSignal(true), Intercepted: ui.NewSignal(0),
-		Items:   ui.NewSignalFunc(defaultEditableTags("zh-Hans"), slices.Equal[[]editableTagItem]),
+		Items:   ui.NewSignalFunc(new(defaultEditableTags("zh-Hans")), func(a, b *[]editableTagItem) bool { return slices.Equal(*a, *b) }),
 		NextSeq: 4, Editing: ui.NewSignal(false), Draft: ui.NewSignal(""), DuplicateLabel: ui.NewSignal(""),
 		TransferSelected: ui.NewSignalFunc(defaultTransferSelection(), slices.Equal[[]string]),
 		ShowClear:        ui.NewSignal(true), BrandTone: ui.NewSignal(false),
@@ -146,7 +147,7 @@ func (d *tagDemo) commitDraft() {
 	if trimmed == "" {
 		return
 	}
-	items := d.Items.Peek()
+	items := *d.Items.Peek()
 	for _, existing := range items {
 		if strings.EqualFold(existing.Label, trimmed) {
 			d.DuplicateLabel.Set(existing.Label)
@@ -155,12 +156,12 @@ func (d *tagDemo) commitDraft() {
 	}
 	id := fmt.Sprintf("custom-%d", d.NextSeq)
 	d.NextSeq++
-	d.Items.Set(append(slices.Clone(items), editableTagItem{ID: id, Label: trimmed}))
+	d.Items.Set(new(append(slices.Clone(items), editableTagItem{ID: id, Label: trimmed})))
 }
 
 func tagCaption() style.Attr {
 	tokens := theme.TokensOf()
-	return style.Of(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+	return style.Of(paintutil.CaptionSize(tokens), style.TextColor(style.Palette.TextMuted))
 }
 
 func tagRow() ui.Element {
@@ -242,7 +243,7 @@ func renderTagClosable(d *tagDemo, compact bool) {
 				ui.Show(shown, func() {
 					opts := base
 					opts.CloseIcon = icon
-					opts.OnClose = func() { shown.Set(false) }
+					opts.OnClose = setFlag(shown, false)
 					tag.Tag(pickerText(label), opts)
 				})
 			}
@@ -362,24 +363,33 @@ func renderTagEditable(d *tagDemo, compact bool) {
 	tokens := theme.TokensOf()
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		tagRow().Style(style.Width(style.Fill), style.MinWidth(0), style.Justify(style.Center)).Children(func() {
-			ui.For(d.Items, func(item editableTagItem) string { return item.ID }, func(item editableTagItem) {
-				tag.Tag(item.Label, tag.Options{
+			labels := make(map[string]string)
+			ui.For(func() []string {
+				items := *d.Items.Get()
+				ids := make([]string, len(items))
+				clear(labels)
+				for i, item := range items {
+					ids[i], labels[item.ID] = item.ID, item.Label
+				}
+				return ids
+			}, stringKey, func(id string) {
+				tag.Tag(labels[id], tag.Options{
 					BorderlessFunc: d.Borderless.Get, DisabledFunc: d.Disabled.Get,
 					OnClose: func() {
-						items := slices.Clone(d.Items.Peek())
-						d.Items.Set(slices.DeleteFunc(items, func(x editableTagItem) bool { return x.ID == item.ID }))
+						items := slices.Clone(*d.Items.Peek())
+						d.Items.Set(new(slices.DeleteFunc(items, func(x editableTagItem) bool { return x.ID == id })))
 						d.DuplicateLabel.Set("")
 					},
 				})
 			})
 			// Keep the native editor mounted so changing the tag list preserves undo and composition.
-			editor := ui.Row().Hidden(func() bool { return !d.Editing.Get() }).Disabled(d.Disabled).Style(style.Gap(6), style.Align(style.Center))
+			editor := ui.Row().Hidden(inverted(d.Editing)).Disabled(d.Disabled).Style(style.Gap(6), style.Align(style.Center))
 			var field *ui.TextInputElement
 			editor.Children(func() {
 				field = input.StyleInput(ui.TextInput(d.Draft))
 				field.Placeholder(pickerText("tagNewTagPlaceholder")).OnSubmit(d.commitDraft)
 				field.Label(pickerText("tagNewTagInputLabel")).Style(style.Width(132), style.Height(26), style.Padding(0, 8),
-					style.FontSize(func() float32 { return tokens.Get().Typography.Caption }))
+					paintutil.CaptionSize(tokens))
 				button.Button(pickerText("tagAddConfirm"), button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Small},
 				}).Style(style.Height(26), style.Padding(0, 8)).OnClick(d.commitDraft)
@@ -410,7 +420,7 @@ func renderTagEditable(d *tagDemo, compact bool) {
 			})
 		})
 		if !compact {
-			ui.Show(func() bool { return d.DuplicateLabel.Get() != "" }, func() {
+			ui.Show(textDiffers(d.DuplicateLabel, ""), func() {
 				ui.Text(func() string {
 					return tagCopy(c.Locale(), "DuplicateNotice", map[string]any{"label": d.DuplicateLabel.Get()})
 				}).Style(tagCaption())
@@ -421,7 +431,7 @@ func renderTagEditable(d *tagDemo, compact bool) {
 
 func renderTagAnimated(d *tagDemo, compact bool) {
 	c := ui.Current()
-	items := ui.NewMemoFunc(func() []tag.AnimatedItem { return animatedTagItems(c.Locale(), compact) }, nil)
+	items := readers.MemoFunc(func() []tag.AnimatedItem { return animatedTagItems(c.Locale(), compact) }, nil)
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 		opts := tag.AnimatedTagsOptions{
 			SelectedTitleFunc: pickerText("tagTransferSelectedTitle"), AvailableTitleFunc: pickerText("tagTransferAvailableTitle"),
@@ -438,7 +448,7 @@ func renderTagAnimated(d *tagDemo, compact bool) {
 		if !compact {
 			opts.ShowClearFunc = d.ShowClear.Get
 		}
-		tag.AnimatedTags(d.TransferSelected, items, opts)
+		tag.AnimatedTags(d.TransferSelected, items.Get, opts)
 		if !compact {
 			ui.Text(func() string {
 				selected := d.TransferSelected.Get()
@@ -479,7 +489,10 @@ func tagCode(index int, d *tagDemo, language string) string {
 		spin: d.Spin.Get(), showOutline: d.ShowOutline.Get(), solid: d.Solid.Get(), outln: d.Outline.Get(),
 		reduced: d.Reduced.Get(), showClear: d.ShowClear.Get(), brandTone: d.BrandTone.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		switch index {
 		case 0:
 			return fmt.Sprintf(`tag.Tag(%q, tag.Options{Borderless: %t, Disabled: %t})

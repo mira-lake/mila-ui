@@ -107,11 +107,11 @@ func TestTaskMonitorMountedActionsAndEscape(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustClick(t, tt, "Stop task: Run test suite")
-	if got := d.lastAction.Peek(); got.action != "Stop" || got.id != "build-tests" {
+	if got := *d.lastAction.Peek(); got.action != "Stop" || got.id != "build-tests" {
 		t.Fatalf("stop receipt = %+v", got)
 	}
 	mustClick(t, tt, galleryText("en", "taskMonitorSettingFlat"))
-	if !d.flat.Peek() || d.tasks.Peek()[0].CanStop {
+	if !d.flat.Peek() || (*d.tasks.Peek())[0].CanStop {
 		t.Fatal("flat panel lost the stopped task")
 	}
 	mustClick(t, tt, "Background tasks")
@@ -140,7 +140,7 @@ func TestTaskMonitorMountedActionsAndEscape(t *testing.T) {
 		t.Fatal("remount lost settings or reopened the monitor")
 	}
 	tt.SetLocale("zh-Hans")
-	if !tt.HasText("运行测试套件") || d.tasks.Peek()[0].CanStop || d.lastAction.Peek().id != "build-tests" {
+	if !tt.HasText("运行测试套件") || (*d.tasks.Peek())[0].CanStop || d.lastAction.Peek().id != "build-tests" {
 		t.Fatal("switching languages replaced the stopped task or kept its previous title")
 	}
 }

@@ -33,7 +33,7 @@ type sessionRuntimeBadgesDemo struct {
 	Kind, Profile, WorkerTone, WorkerCount *ui.Signal[string]
 	Worktree                               *ui.Signal[bool]
 	initialized                            bool
-	code                                   exampleCodeCache[sessionRuntimeCodeKey]
+	code                                   exampleCodeCache
 }
 
 type sessionRuntimeBadgesFamily struct{ Form, Module, Preview sessionRuntimeBadgesDemo }
@@ -93,7 +93,10 @@ func renderSessionRuntimeBadges(d *sessionRuntimeBadgesDemo) {
 func sessionRuntimeSource(d *sessionRuntimeBadgesDemo) string {
 	d.init()
 	key := sessionRuntimeCodeKey{d.Kind.Get(), d.Profile.Get(), d.WorkerTone.Get(), d.WorkerCount.Get(), d.Worktree.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var lines []string
 		if key.Worktree {
 			lines = append(lines, `status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: "feat/session-nav"})`)

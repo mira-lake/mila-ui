@@ -32,14 +32,14 @@ type skeletonCodeKey struct {
 type skeletonDemo struct {
 	// The host may specify the initial style before a demo is mounted.
 	Style           skeleton.Style
-	animation       *ui.Signal[skeleton.Animation]
+	animation       *ui.Signal[uint8]
 	reduced, loaded *ui.Signal[bool]
-	code            exampleCodeCache[skeletonCodeKey]
+	code            exampleCodeCache
 }
 
 func (d *skeletonDemo) init() {
 	if d.animation == nil {
-		d.animation = ui.NewSignal(d.Style.Animation)
+		d.animation = ui.NewSignal(uint8(d.Style.Animation))
 		d.reduced = ui.NewSignal(d.Style.ReduceMotion)
 		d.loaded = ui.NewSignal(false)
 	}
@@ -160,7 +160,7 @@ func renderSkeleton(index int, d *skeletonDemo, compact bool) {
 	}
 	d.init()
 	loading := func() {
-		style := skeleton.Style{AnimationFunc: d.animation.Get, ReduceMotionFunc: d.reduced.Get}
+		style := skeleton.Style{AnimationFunc: func() skeleton.Animation { return skeleton.Animation(d.animation.Get()) }, ReduceMotionFunc: d.reduced.Get}
 		skeleton.Group(label, func() { skeletonComposition(index, style, false) })
 	}
 	if index == 7 {
@@ -172,8 +172,11 @@ func renderSkeleton(index int, d *skeletonDemo, compact bool) {
 
 func (d *skeletonDemo) source(index int, locale string) string {
 	d.init()
-	key := skeletonCodeKey{index, locale, d.animation.Get(), d.reduced.Get(), d.loaded.Get()}
-	return d.code.get(key, func() string {
+	key := skeletonCodeKey{index, locale, skeleton.Animation(d.animation.Get()), d.reduced.Get(), d.loaded.Get()}
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		animation := []string{"skeleton.Pulse", "skeleton.Static", "skeleton.Shimmer"}[key.Animation]
 		var b strings.Builder
 		fmt.Fprintf(&b, "style := skeleton.Style{Animation: %s, ReduceMotion: %t}\n", animation, key.Reduced)
@@ -291,12 +294,12 @@ func (st *State) skeletonSections(index int) documentDetail {
 				button.ActionGroup().Children(func() {
 					for animation := range 3 {
 						variant := func() button.Variant {
-							if d.animation.Get() == skeleton.Animation(animation) {
+							if skeleton.Animation(d.animation.Get()) == skeleton.Animation(animation) {
 								return button.Neutral
 							}
 							return button.Quiet
 						}
-						button.Button(skeletonCopy(locale, fmt.Sprintf("Animation%d", animation)), button.Options{Style: button.Style{VariantFunc: variant, Size: button.Small}}).OnClick(func() { d.animation.Set(skeleton.Animation(animation)) })
+						button.Button(skeletonCopy(locale, fmt.Sprintf("Animation%d", animation)), button.Options{Style: button.Style{VariantFunc: variant, Size: button.Small}}).OnClick(func() { d.animation.Set(uint8(skeleton.Animation(animation))) })
 					}
 				})
 				checkbox.Checkbox(d.reduced, checkbox.Options{Label: skeletonCopy(locale, "Reduced")})

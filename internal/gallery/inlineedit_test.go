@@ -296,8 +296,8 @@ func TestInlineEditDemoUndoAndCompareOriginal(t *testing.T) {
 	if err := tt.Click("Accept"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Text.Get() == original || len(d.History.Get()) != 1 {
-		t.Fatalf("accept did not record undo history: len=%d", len(d.History.Get()))
+	if d.Text.Get() == original || len(*d.History.Get()) != 1 {
+		t.Fatalf("accept did not record undo history: len=%d", len(*d.History.Get()))
 	}
 	if err := tt.Click("Compare original"); err != nil {
 		t.Fatal(err)
@@ -308,8 +308,8 @@ func TestInlineEditDemoUndoAndCompareOriginal(t *testing.T) {
 	if err := tt.Click("Undo"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Text.Get() != original || len(d.History.Get()) != 0 || d.ShowDiff.Get() {
-		t.Fatalf("undo did not restore original document: history=%d showDiff=%t", len(d.History.Get()), d.ShowDiff.Get())
+	if d.Text.Get() != original || len(*d.History.Get()) != 0 || d.ShowDiff.Get() {
+		t.Fatalf("undo did not restore original document: history=%d showDiff=%t", len(*d.History.Get()), d.ShowDiff.Get())
 	}
 
 	// Manual edit after an accepted rewrite must invalidate stale undo history.
@@ -320,8 +320,8 @@ func TestInlineEditDemoUndoAndCompareOriginal(t *testing.T) {
 	}
 	d.Text.Set("Manual user edit")
 	tt.Frame()
-	if len(d.History.Get()) != 0 {
-		t.Fatalf("manual edit retained stale undo history: %d", len(d.History.Get()))
+	if len(*d.History.Get()) != 0 {
+		t.Fatalf("manual edit retained stale undo history: %d", len(*d.History.Get()))
 	}
 }
 
@@ -330,7 +330,7 @@ func TestInlineEditLocaleSwitchPreservesEditAndResetsInCurrentLocale(t *testing.
 	d := family.owner(3, false, false, "zh-Hans")
 	d.prepare(d.Language)
 	d.Text.Set("已修改的中文正文")
-	d.History.Set([]inlineEditStep{{before: d.Original.Get(), after: d.Text.Get()}})
+	d.History.Set(&[]inlineEditStep{{before: d.Original.Get(), after: d.Text.Get()}})
 	d.Feedback.Set(galleryText("zh-Hans", "inlineEditAccepted"))
 
 	// Switching to English preserves edited content while updating Language.
@@ -457,16 +457,16 @@ func TestInlineEditUndoReleasesAcceptedVersions(t *testing.T) {
 	}
 	tt.Frame()
 	mustClick(t, tt, "Accept")
-	steps := d.History.Get()
+	steps := *d.History.Get()
 	if len(steps) != 2 {
 		t.Fatalf("expected two accepted edits, got %d", len(steps))
 	}
 	mustClick(t, tt, "Undo")
-	if len(d.History.Get()) != 1 || d.Text.Get() != first || steps[1] != (inlineEditStep{}) {
+	if len(*d.History.Get()) != 1 || d.Text.Get() != first || steps[1] != (inlineEditStep{}) {
 		t.Error("undo did not restore the previous edit and release the popped version")
 	}
 	mustClick(t, tt, "Undo")
-	if d.History.Get() != nil || d.Text.Get() != original || steps[0] != (inlineEditStep{}) {
+	if *d.History.Get() != nil || d.Text.Get() != original || steps[0] != (inlineEditStep{}) {
 		t.Error("final undo retained the history storage or lost the original document")
 	}
 }

@@ -3,7 +3,6 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -64,7 +63,7 @@ func selectButtonPreview(id string) catalogCardRenderer {
 		draw = func(s *State, d *buttonExample) {
 			c := ui.Current()
 			action, menu := button.SplitButton(d.Open, galleryText(c.Locale(), "buttonFamilyPreview07"), galleryText(c.Locale(), "buttonFamilyPreview08"), button.Options{})
-			action.OnClick(func() { d.Last.Set("buttonFamilyPreview09") })
+			action.OnClick(setText(d.Last, "buttonFamilyPreview09"))
 			s.buttonMenu(menu, d)
 		}
 	case "button-loading":

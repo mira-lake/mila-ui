@@ -11,6 +11,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type localAppearanceReader struct {
+	source *ui.Signal[*appearance.SettingsValue]
+}
+
+func (r localAppearanceReader) Get() appearance.SettingsValue  { return *r.source.Get() }
+func (r localAppearanceReader) Peek() appearance.SettingsValue { return *r.source.Peek() }
+
 func (s *State) renderSettingsAppearancePage(
 	_ string,
 	availW float32,
@@ -35,12 +42,13 @@ func (s *State) renderSettingsAppearancePage(
 			}
 			value := s.settings.localAppearanceVal
 			update := func(edit func(*appearance.SettingsValue)) {
-				next := value.Peek()
+				next := *value.Peek()
 				edit(&next)
-				value.Set(next)
+				value.Set(&next)
 				s.workspaceChanged()
 			}
-			appearance.SettingsPanel(&s.settings.localAppearanceState, value, appearance.SettingsOptions{
+			settings := localAppearanceReader{value}
+			appearance.SettingsPanel(&s.settings.localAppearanceState, settings, appearance.SettingsOptions{
 				MaxWidthFunc:       func() float32 { return min(780, max(360, width())) },
 				AvailableWidthFunc: width,
 				ReduceMotion:       reduced,
@@ -66,7 +74,7 @@ func (s *State) renderSettingsAppearancePage(
 					update(func(v *appearance.SettingsValue) { v.TooltipDelay = d })
 				},
 				OnResetAll: func() {
-					value.Set(defaultSettingsAppearance())
+					value.Set(new(defaultSettingsAppearance()))
 					s.settings.localAppearanceState.ResetDrafts()
 					s.workspaceChanged()
 				},

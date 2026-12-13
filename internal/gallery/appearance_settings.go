@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -46,14 +47,14 @@ func (s *State) renderAppearanceSettingsPage(_ float32) {
 	}
 	// Let the workbench measure its live width so a narrow first layout
 	// doesn't cap the preview after the window grows.
-	appearance.SettingsPanel(st, ui.NewMemo(s.liveSettings), s.appearanceSettingsOptions(false, false)).Key("appearance-panel")
+	appearance.SettingsPanel(st, readers.Memo(s.liveSettings), s.appearanceSettingsOptions(false, false)).Key("appearance-panel")
 }
 
 func (s *State) browserAppearanceDrawer(viewportWidth float32) {
 	b := &s.Browser
 	open := ui.NewSignal(b.AppearanceDrawerOpen)
 	ui.Watch(s.drawerOpen, func(next, _ bool) { open.Set(next) })
-	value := ui.NewMemo(s.liveSettings)
+	value := readers.Memo(s.liveSettings)
 	size := ui.Current().Size()
 	panelWidth := func() float32 {
 		w := size.Get().Width
@@ -79,7 +80,7 @@ func (s *State) browserAppearanceDrawer(viewportWidth float32) {
 	}, func() {
 		opts := s.appearanceSettingsOptions(true, true)
 		opts.MaxWidthFunc, opts.AvailableWidthFunc = panelWidth, panelWidth
-		opts.DisabledFunc = func() bool { return !open.Get() }
+		opts.DisabledFunc = inverted(open)
 		appearance.SettingsPanel(&s.drawerAppearanceSettings, value, opts).Key("drawer-appearance-panel")
 	}, func() {
 		btn := button.Button(settingsLabel("shellAppearanceRestoreDefaults"), button.Options{

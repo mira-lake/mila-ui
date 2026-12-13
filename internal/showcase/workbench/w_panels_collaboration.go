@@ -134,16 +134,16 @@ func (p *c1PanelsState) collaborationSnapshot(locale string, context threadpanel
 
 func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool]) {
 	p := &s.c1
-	context := ui.NewMemoFunc(func() threadpanel.CollaborationData {
+	context := ui.NewMemoFunc(func() *threadpanel.CollaborationData {
 		s.observeWorkspace()
 		ctx := s.resolveActiveB1View()
-		return s.collaborationContext(locale, ctx, s.resolveEffectiveOwner(ctx))
-	}, func(a, b threadpanel.CollaborationData) bool {
+		return new(s.collaborationContext(locale, ctx, s.resolveEffectiveOwner(ctx)))
+	}, func(a, b *threadpanel.CollaborationData) bool {
 		return a.CurrentID == b.CurrentID && slices.Equal(a.Members, b.Members)
 	})
 	threadpanel.CollaborationPanel(&p.collab, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{
 		Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-			source := context.Get()
+			source := *context.Get()
 			current := func() bool {
 				return !s.closed && context.Peek().CurrentID == source.CurrentID
 			}

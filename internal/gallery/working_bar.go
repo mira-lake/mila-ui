@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -52,7 +54,7 @@ type workingBarDemo struct {
 	closed                         bool
 	clockEpoch                     uint64
 	changed, ticked                *ui.Signal[struct{}]
-	code                           exampleCodeCache[workingCodeKey]
+	code                           exampleCodeCache
 }
 
 type workingBarFamily struct {
@@ -219,7 +221,7 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 	if workingHasReadings(index) && d.ticked == nil {
 		d.ticked = ui.NewSignal(struct{}{})
 	}
-	opts := ui.NewMemoFunc(func() working.BarOptions {
+	opts := readers.MemoFunc(func() working.BarOptions {
 		edits.Get()
 		if workingHasReadings(index) {
 			d.ticked.Get()
@@ -239,13 +241,13 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 				working.ParticleOrb(particle).Key("particle-orb")
 			}
 			ui.Text(func() string { return opts.Get().Status }).Style(
-				style.FontSize(func() float32 { return tok.Get().Typography.Body }),
+				paintutil.BodySize(tok),
 				style.FontWeight(500),
-				style.TextColor(func() style.Color { return tok.Get().Text.Secondary }),
+				paintutil.SecondaryText(tok),
 			).Role(ui.RoleStatus)
 		})
 	}
-	bar := working.WorkingBar(opts).Key("working-bar")
+	bar := working.WorkingBar(opts.Get).Key("working-bar")
 	if workingHasReadings(index) {
 		bar.Hidden(func() bool { return !opts.Get().Visible })
 	}
@@ -254,7 +256,11 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 
 func (d *workingBarDemo) source(index int, language string) string {
 	d.edits().Get()
-	return d.code.get(d.key(index, language), func() string {
+	cacheKey := d.key(index, language)
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		// Usage keeps the seed observation while the demo clock advances.
 		seed := workingBarDemo{Round: d.Round, Disconnected: d.Disconnected, Empty: d.Empty, Activity: d.Activity, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated, Mode: d.Mode}
 		o := seed.options(index, language)

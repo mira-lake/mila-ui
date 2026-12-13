@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -39,7 +40,7 @@ type autoValueInputDemo struct {
 	Invalid      *ui.Signal[bool]
 	ReduceMotion *ui.Signal[bool]
 
-	code exampleCodeCache[autoValueInputCodeKey]
+	code exampleCodeCache
 }
 
 type autoValueInputFamily struct {
@@ -103,7 +104,10 @@ func (d *autoValueInputDemo) source(locale string) string {
 		invalid:    d.Invalid.Get(),
 		red:        d.ReduceMotion.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("branch := ui.NewSignal(\"\") // Empty selects automatic mode.\n")
 
@@ -204,7 +208,7 @@ func (s *State) autoValueInputDetail() documentDetail {
 								return autoValueInputCopy(c.Locale(), "FeedbackCustom", map[string]any{"value": value})
 							}
 							return autoValueInputCopy(c.Locale(), "FeedbackAuto", map[string]any{"value": d.autoValue()})
-						}).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(func() style.Color { return tok.Get().Text.Muted }))
+						}).Style(theme.TextRoleStyle(theme.TextCaption), paintutil.MutedText(tok))
 					})
 				},
 				Settings: func() {

@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -28,7 +27,7 @@ type slideConfirmDemo struct {
 	due                                             *ui.Signal[time.Time]
 	PrimaryConfirmed, NeutralConfirmed              *ui.Signal[bool]
 	PrimaryCount, NeutralCount                      int
-	code                                            exampleCodeCache[slideConfirmCodeKey]
+	code                                            exampleCodeCache
 }
 
 type slideConfirmFamily struct {
@@ -78,7 +77,10 @@ func (d *slideConfirmDemo) source(locale string) string {
 		async:    d.Async.Get(),
 		large:    d.Large.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		size := "button.Medium"
 		if key.large {
 			size = "button.Large"

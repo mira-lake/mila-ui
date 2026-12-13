@@ -6,6 +6,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -65,7 +67,7 @@ func (s *State) noticeViewport() {
 	if s.ComponentsOnly {
 		top = browserToolbarHeight
 	}
-	options := ui.NewMemo(func() noticeGeometry {
+	options := readers.Memo(func() noticeGeometry {
 		d := size.Get()
 		o := s.NoticeFamily.viewportOptions(top, d.Width, d.Height)
 		return noticeGeometry{o.Stack, o.Placement, o.Margin}
@@ -118,8 +120,8 @@ func (s *State) catalogView() {
 	locale := s.locale
 	tok := theme.TokensOf()
 	ui.Text(galleryText(locale, "shellShowcaseTagline")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Title }), style.FontWeight(600))
-	ui.Text(galleryText(locale, "shellShowcaseCount", map[string]any{"count": PageCount()})).Style(style.FontSize(func() float32 { return tok.Get().Typography.Section }), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }))
-	ui.Text(galleryText(locale, "shellShowcaseSubtitle")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+	ui.Text(galleryText(locale, "shellShowcaseCount", map[string]any{"count": PageCount()})).Style(style.FontSize(func() float32 { return tok.Get().Typography.Section }), paintutil.SecondaryText(tok))
+	ui.Text(galleryText(locale, "shellShowcaseSubtitle")).Style(paintutil.BodySize(tok), paintutil.TertiaryText(tok))
 	s.fallbackSearch(galleryText(locale, "shellShowcaseSearchPlaceholder"))
 	s.fallbackCategorySelect()
 	size := ui.Current().Size()
@@ -131,7 +133,7 @@ func (s *State) catalogView() {
 	}
 	mount.Keyed(s.currentFilter, func(filter galleryFilter) {
 		matches := searchCatalogView(filter.query, filter.category)
-		ui.Text(galleryText(locale, "shellShowcaseMatchCount", map[string]any{"matches": len(matches), "total": PageCount()})).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+		ui.Text(galleryText(locale, "shellShowcaseMatchCount", map[string]any{"matches": len(matches), "total": PageCount()})).Style(paintutil.Caption(tok))
 		if len(matches) == 0 {
 			ui.Text(galleryText(locale, "shellShowcaseNoMatches"))
 			return
@@ -152,8 +154,8 @@ func (s *State) catalogView() {
 					for _, e := range entries {
 						surface.InfoCard().Key(e.Index).Style(style.Width(cardWidth), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceInline)).Children(func() {
 							action(fmt.Sprintf("catalog-%d", e.Index), catalogLabel(e, e.Name), button.Style{Variant: button.Quiet}, func() { s.fallbackPage(e.Index) })
-							ui.Text(e.Purpose).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }))
-							ui.Text(fmt.Sprintf("-page %d · %s", e.Index, e.Topic)).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+							ui.Text(e.Purpose).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
+							ui.Text(fmt.Sprintf("-page %d · %s", e.Index, e.Topic)).Style(paintutil.Caption(tok))
 						})
 					}
 				})

@@ -12,10 +12,13 @@ func keybindingsCode(d *keybindingsDemo, language string) string {
 		narrow:            d.Narrow.Get(),
 		replaceOnConflict: d.ReplaceOnConflict.Get(),
 		query:             d.Panel.Query(),
-		itemCount:         len(d.Items.Get()),
+		itemCount:         len(*d.Items.Get()),
 		modifiedCount:     d.modifiedCount(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		platExpr := "shortcut.PlatformAuto"
 		if key.mac {
 			platExpr = "shortcut.PlatformMac"

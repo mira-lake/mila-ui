@@ -8,7 +8,8 @@ import (
 )
 
 func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Reader[bool], demo *settingsDemo) {
-	direction := ui.NewMemo(ui.Current().Direction)
+	direction := ui.Current().Direction
+	rtl := ui.NewMemo(func() bool { return direction() == ui.RightToLeft })
 	width := settingsDragWidth(collapse, demo)
 	collapsed := func() bool {
 		run := demo.run.Get()
@@ -34,7 +35,7 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 	offset := func(scale float32) style.Attr {
 		return ui.LivePose(func() style.Transform {
 			x := width.Get() * scale
-			if direction.Get() == ui.RightToLeft {
+			if rtl.Get() {
 				x = -x
 			}
 			return style.Transform{X: x}
@@ -51,7 +52,7 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 			ui.Box().Key("drag-mini-rail").Style(style.Width(22), style.Height(style.Fill), style.NoShrink(true),
 				theme.Style(func(tok *theme.Tokens) style.Attr {
 					edge := style.BorderWidth(0, 1, 0, 0)
-					if direction.Get() == ui.RightToLeft {
+					if rtl.Get() {
 						edge = style.BorderWidth(0, 0, 0, 1)
 					}
 					return style.Of(style.Background(tok.Surface.Subtle), edge, style.BorderColor(tok.Border.Hairline))
@@ -63,7 +64,7 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 						style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Base })),
 						ui.LivePose(func() style.Transform {
 							anchor := float32(0)
-							if direction.Get() == ui.RightToLeft {
+							if rtl.Get() {
 								anchor = 1
 							}
 							return style.Transform{ScaleX: width.Get() / settingsDragStart, OriginX: style.Frac(anchor)}

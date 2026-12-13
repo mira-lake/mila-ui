@@ -9,6 +9,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/filetree"
@@ -32,13 +34,13 @@ type fileTreeDemo struct {
 
 	FailAction, ReadOnly             *ui.Signal[bool]
 	Last                             *ui.Signal[string]
-	Active                           *ui.Signal[filetree.Item]
+	Active                           *ui.Signal[*filetree.Item]
 	Comfortable, NoGuides, SortNames *ui.Signal[bool]
 	HideIgnored, HideDotFiles        *ui.Signal[bool]
 	FollowActive, ClickToggle        *ui.Signal[bool]
 	IconTint                         *ui.Signal[theme.Tint]
 	TintEdit                         settings.SliderEdit
-	code                             exampleCodeCache[fileTreeCodeConfig]
+	code                             exampleCodeCache
 }
 
 type fileTreeDemoRead struct {
@@ -164,7 +166,7 @@ func newFileTreeDemo(index int) *fileTreeDemo {
 	}
 	active := d.Tree.Ref
 	active.Path = first.Path
-	d.Active = ui.NewSignal(filetree.Item{Ref: active, ID: first.ID})
+	d.Active = ui.NewSignalFunc(&filetree.Item{Ref: active, ID: first.ID}, func(a, b *filetree.Item) bool { return *a == *b })
 	return d
 }
 
@@ -277,7 +279,7 @@ func (d *fileTreeDemo) apply(locale string, q filetree.FileTreeActionRequest) {
 		}
 		target.Expanded = true
 	}
-	active := d.Active.Peek()
+	active := *d.Active.Peek()
 	var followActive func([]*filetree.FileNode)
 	followActive = func(nodes []*filetree.FileNode) {
 		for _, n := range nodes {
@@ -288,7 +290,7 @@ func (d *fileTreeDemo) apply(locale string, q filetree.FileTreeActionRequest) {
 		}
 	}
 	followActive(d.Tree.Nodes)
-	d.Active.Set(active)
+	d.Active.Set(new(active))
 	d.Tree.Invalidate()
 	d.Tree.ResolveAction(q, "")
 	d.Last.Set(string(q.Action) + " · " + q.Target.Ref.Path)
@@ -323,7 +325,7 @@ func (d *fileTreeDemo) finishReads() {
 func renderFileTree(index int, d *fileTreeDemo) {
 	o := filetree.Options{
 		Label: "mila-ui", Height: 352, Multiple: index == 1 || index == 5 || index == 8, Compact: index == 6, Search: index == 3 || index == 7 || index == 8,
-		ReadOnlyFunc: d.ReadOnly.Get, ActiveFunc: d.Active.Get, AutoRevealFunc: d.FollowActive.Get, HideGuidesFunc: d.NoGuides.Get,
+		ReadOnlyFunc: d.ReadOnly.Get, ActiveFunc: func() filetree.Item { return *d.Active.Get() }, AutoRevealFunc: d.FollowActive.Get, HideGuidesFunc: d.NoGuides.Get,
 		IconTintFunc:    func() theme.Tint { return d.TintEdit.PreviewTint(d.IconTint.Get()) },
 		HideIgnoredFunc: d.HideIgnored.Get, HideDotFilesFunc: d.HideDotFiles.Get, RefreshingFunc: func() bool { return !d.RefreshDue.Get().IsZero() },
 		DensityFunc: func() filetree.FileTreeDensity {
@@ -353,7 +355,7 @@ func renderFileTree(index int, d *fileTreeDemo) {
 		d.RefreshDue.Set(ui.Current().Now().Add(450 * time.Millisecond))
 	}
 	o.OnActivate = func(item filetree.Item, permanent bool) {
-		d.Active.Set(item)
+		d.Active.Set(new(item))
 		mode := "preview"
 		if permanent {
 			mode = "open"
@@ -391,7 +393,7 @@ func renderFileTree(index int, d *fileTreeDemo) {
 func treeDemoDeadline(root ui.Element, due *ui.Signal[time.Time], finish func()) {
 	shown := root.InView(ui.InViewOptions{})
 	hidden := ui.Current().WindowHidden()
-	ui.Watch(func() time.Time {
+	readers.WatchSnapshot(func() time.Time {
 		if hidden.Get() || !shown.Get() {
 			return time.Time{}
 		}
@@ -413,7 +415,10 @@ func treeDemoDeadline(root ui.Element, due *ui.Signal[time.Time], finish func())
 func fileTreeCode(index int, d *fileTreeDemo) string {
 	liveTint := d.TintEdit.PreviewTint(d.IconTint.Get())
 	config := fileTreeCodeConfig{index, d.ReadOnly.Get(), d.Comfortable.Get(), d.NoGuides.Get(), d.SortNames.Get(), d.HideIgnored.Get(), d.HideDotFiles.Get(), d.FollowActive.Get(), d.ClickToggle.Get(), liveTint}
-	return d.code.get(config, func() string {
+	if d.code.matches(config) {
+		return d.code.text
+	}
+	return d.code.build(config, func() string {
 		density, sort, folderClick := "filetree.FileTreeDensityCompact", "filetree.FileTreeSortHost", "filetree.FileTreeFolderClickToggle"
 		if d.Comfortable.Get() {
 			density = "filetree.FileTreeDensityComfortable"
@@ -485,8 +490,8 @@ func (s *State) fileTreeSections(index int) documentDetail {
 	}
 	feedback := func() {
 		tok := theme.TokensOf()
-		ui.Show(func() bool { return d.Last.Get() != "" }, func() {
-			ui.Text(d.Last).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+		ui.Show(textDiffers(d.Last, ""), func() {
+			ui.Text(d.Last).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 		})
 	}
 	return documentDetail{

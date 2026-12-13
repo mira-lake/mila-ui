@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -42,7 +43,7 @@ func (s *State) originalSizeHeader(key string) {
 		ui.Spacer()
 		tok := theme.TokensOf()
 		size := c.Size()
-		ui.Text(func() string { d := size.Get(); return fmt.Sprintf("%.0f × %.0f DIP", d.Width, d.Height) }).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		ui.Text(func() string { d := size.Get(); return fmt.Sprintf("%.0f × %.0f DIP", d.Width, d.Height) }).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	})
 }
 

@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -191,17 +192,25 @@ func foundationTertiary(tok *uitheme.Tokens) style.Color  { return tok.Text.Tert
 func foundationBrand(tok *uitheme.Tokens) style.Color     { return tok.Brand.Text }
 func foundationDisabled(tok *uitheme.Tokens) style.Color  { return tok.Disabled.Text }
 
-func foundationText[V ui.StringValue](value V, role uitheme.TextRole, ink func(*uitheme.Tokens) style.Color) ui.Element {
-	return ui.Text(value).Style(uitheme.Style(func(tok *uitheme.Tokens) style.Attr {
+func foundationText(value string, role uitheme.TextRole, ink func(*uitheme.Tokens) style.Color) ui.Element {
+	return ui.Text(value).Style(foundationTextStyle(role, ink))
+}
+
+func foundationLiveText(value func() string, role uitheme.TextRole, ink func(*uitheme.Tokens) style.Color) ui.Element {
+	return ui.Text(value).Style(foundationTextStyle(role, ink))
+}
+
+func foundationTextStyle(role uitheme.TextRole, ink func(*uitheme.Tokens) style.Color) style.Attr {
+	return uitheme.Style(func(tok *uitheme.Tokens) style.Attr {
 		return style.Of(tok.Typography.Attr(role), style.TextColor(ink(tok)))
-	}))
+	})
 }
 
 // The host adopts one appearance per window. Follow its token reader even for
 // settings like the saved dark preset that the current light palette omits.
-func (s *State) foundationOptions() *ui.Memo[uitheme.AppearanceOptions] {
+func (s *State) foundationOptions() ui.Reader[uitheme.AppearanceOptions] {
 	tokens := uitheme.TokensOf()
-	return ui.NewMemo(func() uitheme.AppearanceOptions {
+	return readers.Memo(func() uitheme.AppearanceOptions {
 		tokens.Get()
 		return s.currentAppearanceOptions()
 	})

@@ -186,7 +186,7 @@ func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, local
 	})
 	current := func() bool { return f.editable(s) && ns.branchOwner(s.projectRecords) == owner }
 	tokens := theme.TokensOf()
-	secondary := style.TextColor(func() style.Color { return tokens.Get().Text.Secondary })
+	secondary := wbSecondaryText(tokens)
 	caption := style.Of(theme.TextRoleStyle(theme.TextCaption), style.SingleLine(true), style.NoShrink(true))
 	ui.Row().Key("wb-launch-new-wt-bar").Style(style.Width(style.Fill), style.MinWidth(0),
 		style.Align(style.Center), style.Gap(theme.SpaceTight), style.Wrap(true),
@@ -216,7 +216,7 @@ func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, local
 				},
 			}).Key("wb-launch-new-wt-name")
 		})
-		ui.Text(wbText(locale, "基准", "Base")).Style(caption, style.TextColor(func() style.Color { return tokens.Get().Text.Muted }))
+		ui.Text(wbText(locale, "基准", "Base")).Style(caption, wbMutedText(tokens))
 		base := f.selection(s, &ns.newWorktreeBase)
 		picker.Select(base, func() []picker.SelectOption {
 			s.observeWorkspace()

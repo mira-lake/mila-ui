@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -21,16 +23,16 @@ type foundationTryOnAction struct {
 type foundationTryOnCardState struct {
 	query       *ui.Signal[string]
 	selection   foundationInputSelection
-	lastAction  *ui.Signal[foundationTryOnAction]
-	selectedRow *ui.Signal[int]
+	lastAction  *ui.Signal[*foundationTryOnAction]
+	selectedRow *ui.Signal[string]
 	scroll      *ui.ScrollState
 }
 
 func newFoundationTryOnCard() *foundationTryOnCardState {
 	return &foundationTryOnCardState{
 		query:       ui.NewSignal(""),
-		lastAction:  ui.NewSignal(foundationTryOnAction{}),
-		selectedRow: ui.NewSignal(0),
+		lastAction:  ui.NewSignalFunc(&foundationTryOnAction{}, func(a, b *foundationTryOnAction) bool { return *a == *b }),
+		selectedRow: ui.NewSignal(tryOnDeferredRows[0].label),
 		scroll:      ui.NewScrollState(),
 	}
 }
@@ -107,13 +109,13 @@ func renderTryOnCardHeader(locale, name, desc string, active, compact func() boo
 			ui.Row().Style(style.Gap(5), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 				ui.Show(full, func() {
 					ui.Row().Style(style.Padding(1, 5), tryOnPill()).Children(func() {
-						foundationText(func() string {
+						foundationLiveText(func() string {
 							action := tokens.Get().Action
 							return fmt.Sprintf("Btn %.1f:1", uitheme.ContrastRatio(action.OnPrimary, action.Primary))
 						}, uitheme.TextMono, foundationSecondary).Style(style.FontFeatures("tnum"), style.SingleLine(true))
 					})
 					ui.Row().Style(style.Padding(1, 5), tryOnPill()).Children(func() {
-						foundationText(func() string { return uitheme.FormatHex(tokens.Get().Surface.Canvas) }, uitheme.TextMono, foundationTertiary).Style(style.SingleLine(true))
+						foundationLiveText(func() string { return uitheme.FormatHex(tokens.Get().Surface.Canvas) }, uitheme.TextMono, foundationTertiary).Style(style.SingleLine(true))
 					})
 				})
 				label := func() string {
@@ -135,7 +137,7 @@ func renderTryOnCardHeader(locale, name, desc string, active, compact func() boo
 						}
 						return button.Quiet
 					}},
-				}).Key("use-preset").Style(style.Height(24), style.Padding(0, 7), style.FontSize(func() float32 { return tokens.Get().Typography.Micro })).
+				}).Key("use-preset").Style(style.Height(24), style.Padding(0, 7), paintutil.MicroSize(tokens)).
 					Label(func() string { return name + " · " + label() }).OnClick(use)
 			})
 		})
@@ -197,7 +199,7 @@ func renderTryOnSidebar(locale string, oled bool, width func() float32, compact 
 					ui.Text(foundationCopy(locale, "TryOnNavHover")).Style(tryOnMicro(), style.TextColor(uitheme.Color(foundationSecondary)))
 				})
 				if !tight {
-					row().Style(uitheme.Style(func(t *uitheme.Tokens) style.Attr { return style.Radius(t.Radius.Control) })).Children(func() {
+					row().Style(paintutil.ControlRadius(uitheme.TokensOf())).Children(func() {
 						ui.Text(foundationCopy(locale, "TryOnNavRest")).Style(tryOnMicro(), style.TextColor(uitheme.Color(foundationTertiary)))
 					})
 				}
@@ -217,9 +219,9 @@ func renderTryOnControls(state *foundationTryOnCardState, locale, name string, c
 					Style(style.Padding(0, pad)).Label(name + " · " + label).OnClick(func() {
 					if variant == button.Quiet {
 						state.query.Set("")
-						state.selectedRow.Set(0)
+						state.selectedRow.Set(tryOnDeferredRows[0].label)
 					}
-					state.lastAction.Set(foundationTryOnAction{key: key})
+					state.lastAction.Set(&foundationTryOnAction{key: key})
 				})
 			}
 			action("btn-primary", "TryOnBtnPrimary", button.Primary, 8)
@@ -240,8 +242,8 @@ func renderTryOnControls(state *foundationTryOnCardState, locale, name string, c
 			tag.Tag(foundationCopy(locale, "TryOnTagReview"), tag.Options{Tone: tag.TagWarning, ReduceMotion: true}).Key("tag-warn")
 			tag.Tag(foundationCopy(locale, "TryOnTagAlert"), tag.Options{Tone: tag.TagDanger, ReduceMotion: true}).Key("tag-risk")
 			ui.Show(func() bool { return state.lastAction.Get().key != "" }, func() {
-				foundationText(func() string {
-					action := state.lastAction.Get()
+				foundationLiveText(func() string {
+					action := *state.lastAction.Get()
 					text := "· " + foundationCopy(locale, action.key)
 					if action.hex != "" {
 						text += " " + action.hex
@@ -281,14 +283,14 @@ func renderTryOnMenu(state *foundationTryOnCardState, locale, name string, use f
 		OnAction: func(id string) {
 			switch id {
 			case "inspect":
-				state.lastAction.Set(foundationTryOnAction{key: "TryOnMenuInspect", hex: overlay.Peek()})
+				state.lastAction.Set(&foundationTryOnAction{key: "TryOnMenuInspect", hex: overlay.Peek()})
 			case "apply":
-				state.lastAction.Set(foundationTryOnAction{key: "TryOnActivePreset"})
+				state.lastAction.Set(&foundationTryOnAction{key: "TryOnActivePreset"})
 				use()
 			case "clear":
 				state.query.Set("")
-				state.selectedRow.Set(0)
-				state.lastAction.Set(foundationTryOnAction{})
+				state.selectedRow.Set(tryOnDeferredRows[0].label)
+				state.lastAction.Set(&foundationTryOnAction{})
 			}
 		},
 	}).Key("portal-menu").Label(name + " · " + label)
@@ -330,20 +332,20 @@ func renderTryOnInkSwatchRow(locale string) {
 	ui.Column().Key("ink-swatches").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(6)).Children(func() {
 			ui.Text(foundationCopy(locale, "TryOnInkRowTitle")).Style(tryOnMicro(), style.FontWeight(style.Semibold), style.TextColor(uitheme.Color(foundationTertiary)), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
-			foundationText(func() string {
+			foundationLiveText(func() string {
 				return fmt.Sprintf("Tint %d%%", int(tokens.Get().DefaultTint.Percent(uitheme.DefaultTintAmount)+0.5))
 			}, uitheme.TextMono, foundationTertiary).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 		})
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(4), style.Align(style.Center)).Children(func() {
 			for _, f := range families {
-				glyph := ui.NewMemo(func() style.Color {
+				glyph := readers.Memo(func() style.Color {
 					t := tokens.Get()
 					return t.TintColor(f.tone(t).Mark, t.Text.Tertiary, t.DefaultTint)
 				})
 				ui.Row().Key("ink-"+strings.ToLower(f.name)).Style(style.Padding(3, 6), style.Gap(4), style.Align(style.Center), uitheme.Style(func(t *uitheme.Tokens) style.Attr {
 					return t.ToneSurfaceStyle(t.TintTone(f.tone(t), t.DefaultTint), false)
 				})).Tooltip(func() string { return f.name + " · " + uitheme.FormatHex(glyph.Get()) }).Children(func() {
-					ui.Icon(f.icon).Style(style.Width(uitheme.IconMicro), style.Height(uitheme.IconMicro), style.TextColor(glyph)).AccessHidden(true)
+					ui.Icon(f.icon).Style(style.Width(uitheme.IconMicro), style.Height(uitheme.IconMicro), style.TextColor(glyph.Get)).AccessHidden(true)
 					ui.Text(f.name).Style(tryOnMicro())
 				})
 			}

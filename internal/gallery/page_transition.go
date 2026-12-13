@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -23,7 +22,7 @@ type pageTransitionDemo struct {
 	Effect    *ui.Signal[string]
 	Direction *ui.Signal[string]
 	Reduced   *ui.Signal[bool]
-	code      exampleCodeCache[pageTransitionCodeKey]
+	code      exampleCodeCache
 }
 
 type pageTransitionCodeKey struct {
@@ -290,7 +289,10 @@ func renderPageTransition(d *pageTransitionDemo, preview bool) {
 
 func pageTransitionCode(d *pageTransitionDemo) string {
 	key := pageTransitionCodeKey{d.Effect.Get(), d.Direction.Get(), d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Store the current page in model.Page, a *ui.Signal[string].\n")
 

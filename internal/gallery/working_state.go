@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -95,13 +96,13 @@ func renderWorkingStateItem(item workingStateRow, wide func() bool, last bool) {
 	copyBlock := func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
-				ui.Text(stateCopy(c.Locale(), item.key)).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.FontWeight(600), style.SingleLine(true))
+				ui.Text(stateCopy(c.Locale(), item.key)).Style(paintutil.BodySize(tok), style.FontWeight(600), style.SingleLine(true))
 				if item.code != "" {
-					ui.Text(item.code).Style(style.FontSize(func() float32 { return tok.Get().Typography.Micro }), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+					ui.Text(item.code).Style(paintutil.MicroSize(tok), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				}
 			})
-			ui.Text(stateCopy(c.Locale(), item.key+"Meaning")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.LineHeight(1.5))
-			ui.Text(stateCopy(c.Locale(), item.key+"Visual")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.45))
+			ui.Text(stateCopy(c.Locale(), item.key+"Meaning")).Style(paintutil.BodySize(tok), style.LineHeight(1.5))
+			ui.Text(stateCopy(c.Locale(), item.key+"Visual")).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.45))
 		})
 	}
 	row := ui.Column().Key(item.key).Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 0))

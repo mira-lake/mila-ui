@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
@@ -18,7 +20,7 @@ type commandPaletteDemo struct {
 	Loading, Failed, NoSearch, ShowScopes *ui.Signal[bool]
 	Receipt                               *ui.Signal[string]
 	Width                                 *ui.Signal[float32]
-	code                                  exampleCodeCache[commandPaletteCodeKey]
+	code                                  exampleCodeCache
 }
 
 func (d *commandPaletteDemo) init() {
@@ -93,19 +95,19 @@ func paletteItems(language string) []commandpalette.Item {
 func renderCommandPalette(d *commandPaletteDemo, compact bool) {
 	d.init()
 	c := ui.Current()
-	items := ui.NewMemoFunc(func() []commandpalette.Item { return paletteItems(c.Locale()) }, nil)
+	items := readers.MemoFunc(func() []commandpalette.Item { return paletteItems(c.Locale()) }, nil)
 	scope := ui.Column().Style(style.MinWidth(0), style.MaxWidth(520), style.Align(style.Center), style.Gap(12))
 	d.shortcuts(scope)
 	scope.Children(func() {
 		if !compact {
-			ui.Text(func() string { return paletteCopy(c.Locale(), "Hint") }).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
+			ui.Text(func() string { return paletteCopy(c.Locale(), "Hint") }).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
 		}
 		ui.Row().Children(func() {
 			button.Button(func() string { return paletteCopy(c.Locale(), "Open") }, button.Options{Style: button.Style{Variant: button.Neutral}}).OnClick(d.open)
 		})
 		if !compact {
-			ui.Show(func() bool { return d.Receipt.Get() != "" }, func() {
-				ui.Text(d.Receipt).Role(ui.RoleStatus).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+			ui.Show(textDiffers(d.Receipt, ""), func() {
+				ui.Text(d.Receipt).Role(ui.RoleStatus).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			})
 		}
 	})
@@ -172,7 +174,7 @@ func (s *State) commandPaletteSections() documentDetail {
 					checkbox.Checkbox(d.NoSearch, checkbox.Options{LabelFunc: label("NoSearch")})
 					checkbox.Checkbox(d.ShowScopes, checkbox.Options{LabelFunc: label("ShowScopes")})
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-						ui.Text(func() string { return galleryText(c.Locale(), "dialogWidth") }).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+						ui.Text(func() string { return galleryText(c.Locale(), "dialogWidth") }).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 						for _, width := range []float32{400, 640} {
 							active := func() bool { w := d.Width.Get(); return w == width || (w == 0 && width == 640) }
 							variant := func() button.Variant {
@@ -202,7 +204,11 @@ func commandPaletteCatalogEntry() CatalogEntry {
 
 func (d *commandPaletteDemo) source(language string) string {
 	d.init()
-	return d.code.get(commandPaletteCodeKey{language, d.Width.Get(), d.Loading.Get(), d.Failed.Get(), d.NoSearch.Get(), d.ShowScopes.Get()}, func() string { return d.buildSource(language) })
+	cacheKey := commandPaletteCodeKey{language, d.Width.Get(), d.Loading.Get(), d.Failed.Get(), d.NoSearch.Get(), d.ShowScopes.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.store(cacheKey, d.buildSource(language))
 }
 
 func (d *commandPaletteDemo) buildSource(language string) string {

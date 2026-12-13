@@ -196,7 +196,7 @@ func (s *State) renderSidebarArchivedRow(locale string) {
 				Height:       28,
 				Trailing: func() {
 					ui.Show(func() bool { return count.Get() != "" }, func() {
-						ui.Text(count).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }),
+						ui.Text(count).Style(wbCaptionSize(tok),
 							style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true), style.TextColor(func() style.Color {
 								if selected() {
 									return tok.Get().Selection.Text
@@ -228,8 +228,8 @@ func (s *State) renderSidebarTopRow(locale string, list ui.Reader[*navListing], 
 			brand := button.Button("MilaCode", button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced},
 				Content: func() {
-					ui.Text("MilaCode").Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }),
-						style.FontWeight(700), style.TextColor(func() style.Color { return tok.Get().Text.Primary }),
+					ui.Text("MilaCode").Style(wbBodySize(tok),
+						style.FontWeight(700), wbPrimaryText(tok),
 						style.SingleLine(true)).AccessHidden(true)
 				},
 			}).Key("wb-brand-logo")

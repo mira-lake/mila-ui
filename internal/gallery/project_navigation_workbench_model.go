@@ -75,7 +75,7 @@ type navWorkbenchDemo struct {
 	DotSemantics          *ui.Signal[string]
 	DotSaturation         *ui.Signal[string]
 	HoverWarmMode         *ui.Signal[string]
-	HoverFields           *ui.Signal[navFieldSet]
+	HoverFields           *ui.Signal[*navFieldSet]
 	HoverFieldOrder       reorderlist.State
 	JumpEnabled           *ui.Signal[bool]
 	JumpModifier          *ui.Signal[string]
@@ -103,7 +103,7 @@ type navWorkbenchDemo struct {
 	NextSeq     int
 	locale      string
 	initialized bool
-	code        exampleCodeCache[navWorkbenchCodeKey]
+	code        exampleCodeCache
 }
 
 type navWorkbenchFamily struct{ Form, Module, Preview navWorkbenchDemo }
@@ -202,7 +202,7 @@ func (d *navWorkbenchDemo) initPrefs() {
 	d.DotSemantics = ui.NewSignal("full")
 	d.DotSaturation = ui.NewSignal("standard")
 	d.HoverWarmMode = ui.NewSignal("calm")
-	d.HoverFields = ui.NewSignal(defaultSessionHoverFields())
+	d.HoverFields = ui.NewSignalFunc(new(defaultSessionHoverFields()), func(a, b *navFieldSet) bool { return *a == *b })
 	d.JumpEnabled = ui.NewSignal(true)
 	d.JumpModifier = ui.NewSignal("alt")
 	d.JumpSimulated = ui.NewSignal(false)
@@ -272,7 +272,7 @@ func (d *navWorkbenchDemo) sessionMenuState(id string) *menu.ActionMenuState {
 }
 
 func (d *navWorkbenchDemo) buildHoverFields(locale string, values map[string]string) []sidebar.SessionHoverField {
-	return buildSessionHoverFields(locale, d.HoverFields.Get(), values)
+	return buildSessionHoverFields(locale, *d.HoverFields.Get(), values)
 }
 
 func (d *navWorkbenchDemo) reveal(id string) {
@@ -816,7 +816,7 @@ func (d *navWorkbenchDemo) resetDots() {
 }
 
 func (d *navWorkbenchDemo) hoverFieldsDefault() bool {
-	return d.HoverFields.Get() == defaultSessionHoverFields()
+	return *d.HoverFields.Get() == defaultSessionHoverFields()
 }
 
 func (d *navWorkbenchDemo) hoverModifiedCount() int {
@@ -839,7 +839,7 @@ func (d *navWorkbenchDemo) resetHover() {
 	d.Prefs.DisableHoverCard = false
 	d.HoverWarmMode.Set("calm")
 	d.HoverFieldOrder.Cancel()
-	d.HoverFields.Set(defaultSessionHoverFields())
+	d.HoverFields.Set(new(defaultSessionHoverFields()))
 }
 
 func (d *navWorkbenchDemo) spotlightModifiedCount() int {

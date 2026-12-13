@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/checklist"
@@ -22,10 +23,10 @@ type taskChecklistCodeKey struct {
 }
 
 type taskChecklistDemo struct {
-	States                              *ui.Signal[[4]status.State]
+	States                              *ui.Signal[*[4]status.State]
 	Details, Actions, Reduced, Reversed *ui.Signal[bool]
 	LastID                              *ui.Signal[string]
-	code                                exampleCodeCache[taskChecklistCodeKey]
+	code                                exampleCodeCache
 }
 
 type taskChecklistFamily struct {
@@ -40,7 +41,7 @@ func initialChecklistStates() [4]status.State {
 func newTaskChecklists() taskChecklistFamily {
 	makeDemo := func(standard bool) taskChecklistDemo {
 		return taskChecklistDemo{
-			States:  ui.NewSignal(initialChecklistStates()),
+			States:  ui.NewSignalFunc(new(initialChecklistStates()), func(a, b *[4]status.State) bool { return *a == *b }),
 			Details: ui.NewSignal(standard), Actions: ui.NewSignal(standard),
 			Reduced: ui.NewSignal(false), Reversed: ui.NewSignal(false), LastID: ui.NewSignal(""),
 		}
@@ -52,9 +53,9 @@ func newTaskChecklists() taskChecklistFamily {
 }
 
 func (d *taskChecklistDemo) setCurrent(phase status.State) {
-	states := d.States.Peek()
+	states := *d.States.Peek()
 	states[1] = phase
-	d.States.Set(states)
+	d.States.Set(new(states))
 }
 
 func checklistHeader(language string, narrow bool) checklist.TaskChecklistOptions {
@@ -68,7 +69,7 @@ func checklistHeader(language string, narrow bool) checklist.TaskChecklistOption
 func checklistOptions(d *taskChecklistDemo, language string, narrow bool) checklist.TaskChecklistOptions {
 	o := checklistHeader(language, narrow)
 	o.ReduceMotion = d.Reduced.Get()
-	states, details, actions := d.States.Get(), d.Details.Get(), d.Actions.Get()
+	states, details, actions := *d.States.Get(), d.Details.Get(), d.Actions.Get()
 	for i, id := range []string{"copy", "layout", "feedback", "spacing"} {
 		item := checklist.TaskChecklistItem{ID: id, Title: galleryText(language, "checklistTask"+id), State: states[i]}
 		if narrow && id == "layout" {
@@ -89,8 +90,11 @@ func checklistOptions(d *taskChecklistDemo, language string, narrow bool) checkl
 }
 
 func checklistDemoCode(d *taskChecklistDemo, language string, narrow bool) string {
-	key := taskChecklistCodeKey{narrow: narrow, language: language, states: d.States.Get(), details: d.Details.Get(), actions: d.Actions.Get(), reduced: d.Reduced.Get(), reversed: d.Reversed.Get()}
-	return d.code.get(key, func() string {
+	key := taskChecklistCodeKey{narrow: narrow, language: language, states: *d.States.Get(), details: d.Details.Get(), actions: d.Actions.Get(), reduced: d.Reduced.Get(), reversed: d.Reversed.Get()}
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		o := checklistOptions(d, language, narrow)
 		if d.Actions.Get() {
 			o.OnAction = func(string) {}
@@ -167,8 +171,8 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 					}{
 						{"checklistMarkDone", func() { d.setCurrent(status.StatusDone) }},
 						{"checklistMarkRunning", func() { d.setCurrent(status.StatusRunning) }},
-						{"checklistReverse", func() { d.Reversed.Set(!d.Reversed.Peek()) }},
-						{"checklistReset", func() { d.States.Set(initialChecklistStates()); d.LastID.Set("") }},
+						{"checklistReverse", toggleFlag(d.Reversed)},
+						{"checklistReset", func() { d.States.Set(new(initialChecklistStates())); d.LastID.Set("") }},
 					} {
 						text := galleryText(c.Locale(), change.Key)
 						button.Button(text, button.Options{Style: button.Style{Size: button.Small, ReduceMotion: true}}).Label(controlLabel(text)).OnClick(change.Do)
@@ -178,7 +182,7 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 		}
 		stage.Feedback = func() {
 			locale := ui.Current().Locale()
-			ui.Show(func() bool { return d.LastID.Get() != "" }, func() {
+			ui.Show(textDiffers(d.LastID, ""), func() {
 				ui.Text(func() string {
 					for _, item := range checklistOptions(d, locale, narrow).Items {
 						if item.ID == d.LastID.Get() {
@@ -186,7 +190,7 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 						}
 					}
 					return ""
-				}).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+				}).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 			})
 		}
 		stages = append(stages, stage)

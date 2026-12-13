@@ -236,7 +236,7 @@ func TestTimerVisualSpecimen(t *testing.T) {
 func TestTimerZeroPauseKeepsExplicitState(t *testing.T) {
 	d := timerDemo{}
 	d.ensure()
-	d.clock.Set(timerClock{Phase: timer.Paused})
+	d.clock.Set(&timerClock{Phase: timer.Paused})
 	tt := newGalleryTester(t, func() { renderTimer(6, &d, false, true) }, 390, 100)
 	tt.SetLocale("en")
 	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("en", "Label"))

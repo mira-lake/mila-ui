@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -289,10 +290,10 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 		d.group = &card.ToolGroupState{}
 	}
 	state := d.group
-	stage := ui.NewSignalFunc(executionStage{}, nil)
+	stage := ui.NewSignal(&executionStage{})
 	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
 		data := d.stage(max(time.Duration(0), now.Sub(d.start)))
-		stage.Set(data)
+		stage.Set(new(data))
 		return data.next
 	})
 	approval := d.approval.status()
@@ -303,8 +304,8 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 		head    card.ToolCallOptions
 		failure string
 	}
-	summary := ui.NewMemoFunc(func() heading {
-		data := stage.Get()
+	summary := readers.MemoFunc(func() heading {
+		data := *stage.Get()
 		head, failure := groupHeader(data.items, data.next == 0, prefs)
 		if len(data.reveals) > 0 {
 			head.Status, head.Attention, head.Succeeded = galleryText(c.Locale(), "callWaiting"), true, false
@@ -368,8 +369,8 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 						}
 					}
 					return rows
-				}, func(i int) int { return i }, func(j int) {
-					data := stage.Peek()
+				}, intKey, func(j int) {
+					data := *stage.Peek()
 					entry := data.items[j]
 					id := entry.Item.ID
 					if d.source == "approval" {

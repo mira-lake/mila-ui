@@ -22,15 +22,15 @@ func TestNotificationCenterModuleIdentityAndLocaleGroups(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { d.render() })
 	}, 640, 720)
-	items := slices.Clone(d.items.Peek())
+	items := slices.Clone(*d.items.Peek())
 	items[0].Read = true
 	d.adopt(items)
 	tt.SetLocale("zh-Hans")
-	if d.items.Peek()[0].Title != galleryText("zh-Hans", "ncIndex") || d.items.Peek()[0].Group != galleryText("zh-Hans", "ncToday") || d.items.Peek()[3].Group != galleryText("zh-Hans", "ncEarlier") || !d.items.Peek()[0].Read || d.center.UnreadCount() != 2 {
+	if (*d.items.Peek())[0].Title != galleryText("zh-Hans", "ncIndex") || (*d.items.Peek())[0].Group != galleryText("zh-Hans", "ncToday") || (*d.items.Peek())[3].Group != galleryText("zh-Hans", "ncEarlier") || !(*d.items.Peek())[0].Read || d.center.UnreadCount() != 2 {
 		t.Fatal("locale adoption lost translated content, groups or read facts")
 	}
 	tt.SetLocale("en")
-	if d.items.Peek()[0].Title != galleryText("en", "ncIndex") || d.items.Peek()[0].Group != galleryText("en", "ncToday") || d.items.Peek()[3].Group != galleryText("en", "ncEarlier") || !d.items.Peek()[0].Read {
+	if (*d.items.Peek())[0].Title != galleryText("en", "ncIndex") || (*d.items.Peek())[0].Group != galleryText("en", "ncToday") || (*d.items.Peek())[3].Group != galleryText("en", "ncEarlier") || !(*d.items.Peek())[0].Read {
 		t.Fatal("reverse locale adoption lost host facts")
 	}
 }
@@ -46,11 +46,11 @@ func TestNotificationCenterTaskUpdateSurvivesLocaleChange(t *testing.T) {
 	if err := tt.Click("Complete index task"); err != nil {
 		t.Fatal(err)
 	}
-	if d.items.Peek()[2].Preview != galleryText("en", "ncIndexPreview") || d.items.Peek()[2].Read {
+	if (*d.items.Peek())[2].Preview != galleryText("en", "ncIndexPreview") || (*d.items.Peek())[2].Read {
 		t.Fatal("completed task retained failure preview or became read")
 	}
 	tt.SetLocale("zh-Hans")
-	if d.items.Peek()[2].Title != galleryText("zh-Hans", "ncRecovered") || d.items.Peek()[2].Preview != galleryText("zh-Hans", "ncIndexPreview") {
+	if (*d.items.Peek())[2].Title != galleryText("zh-Hans", "ncRecovered") || (*d.items.Peek())[2].Preview != galleryText("zh-Hans", "ncIndexPreview") {
 		t.Fatal("locale adoption lost completion facts")
 	}
 }
@@ -78,7 +78,7 @@ func TestNotificationCenterDetailHostOwnsIntentsAndRefresh(t *testing.T) {
 	mustClick(t, tt, "Add update")
 	mustClick(t, tt, "Notification center, 4 Unread")
 	mustClick(t, tt, "Mark all read")
-	if d.center.UnreadCount() != 0 || len(d.items.Peek()) != 5 {
+	if d.center.UnreadCount() != 0 || len(*d.items.Peek()) != 5 {
 		t.Fatal("accepted batch did not mark all current arrivals read")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -101,7 +101,7 @@ func TestNotificationCenterDetailHostOwnsIntentsAndRefresh(t *testing.T) {
 
 	mustClick(t, tt, "Notification center, 1 Unread")
 	mustClick(t, tt, "Clear read")
-	if len(d.items.Peek()) != 1 || d.items.Peek()[0].ID != "task" {
+	if len(*d.items.Peek()) != 1 || (*d.items.Peek())[0].ID != "task" {
 		t.Fatal("Clear read removed the refreshed unread item")
 	}
 	mustClick(t, tt, "Mark all read")
@@ -127,7 +127,7 @@ func TestNotificationCenterDetailHostOwnsIntentsAndRefresh(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/NotificationCenter-01")
 	tt.Frame()
-	if d.center.Open.Peek() || len(d.items.Peek()) != 1 || !d.items.Peek()[0].Read || d.selected.Peek() != "task" {
+	if d.center.Open.Peek() || len(*d.items.Peek()) != 1 || !(*d.items.Peek())[0].Read || d.selected.Peek() != "task" {
 		t.Fatal("return to detail reset host facts or reopened the overlay")
 	}
 }

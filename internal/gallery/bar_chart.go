@@ -32,7 +32,7 @@ type barChartDemo struct {
 	chartSettings
 	Chart, Empty   chart.BarChartState
 	Zero, Reversed *ui.Signal[bool]
-	code           exampleCodeCache[barCodeKey]
+	code           exampleCodeCache
 }
 
 func (d *barChartDemo) init() {
@@ -164,7 +164,10 @@ func renderBarChart(index int, d *barChartDemo, compact bool) {
 func (d *barChartDemo) source(index int, language string) string {
 	d.init()
 	key := barCodeKey{d.fixtureKey(index, language), d.Reduced.Get(), d.Disabled.Get(), d.Mode.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one chart.BarChartState per actual chart/window.\n// Adopt snapshots on the UI thread, outside View; category order belongs to the host.\nsnapshot := chart.BarChartSnapshot{\n    Categories: []chart.BarChartCategory{\n")
 		data := barFixture(index, d.Update.Get(), d.Missing.Get(), d.Zero.Get(), d.Reversed.Get(), language)

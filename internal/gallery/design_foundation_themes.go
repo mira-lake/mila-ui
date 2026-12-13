@@ -300,7 +300,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 				foundationText(title, uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(style.Semibold))
 			})
 			ui.Row().Style(style.MaxWidth(style.Percent(100)), style.Padding(2, 8), tryOnPill()).Children(func() {
-				foundationText(func() string { return foundationAppearanceSummary(locale, *tokens.Get()) }, uitheme.TextMono, foundationSecondary).Style(style.MinWidth(0))
+				foundationLiveText(func() string { return foundationAppearanceSummary(locale, *tokens.Get()) }, uitheme.TextMono, foundationSecondary).Style(style.MinWidth(0))
 			})
 		})
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(rowGap), style.Align(style.Start)).Children(func() {

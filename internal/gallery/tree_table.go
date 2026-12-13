@@ -9,7 +9,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -41,7 +42,7 @@ type treeTableDemo struct {
 	FailedOnce                             bool
 	Pending                                treetable.TreeTableRequest
 	Due                                    *ui.Signal[time.Time]
-	code                                   exampleCodeCache[treeTableCodeKey]
+	code                                   exampleCodeCache
 }
 type treeTableFamily struct{ Forms, Previews, Modules [3]*treeTableDemo }
 
@@ -180,7 +181,7 @@ func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 	locale := c.Locale()
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(treeTableCopy(locale, "Caption")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.FontWeight(600))
+			ui.Text(treeTableCopy(locale, "Caption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
 			ui.Box().Style(style.Grow(1))
 			if !compact {
 				button.StyleButton(ui.Button(treeTableCopy(locale, "ResetSort")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Model.Sort().Column == "" }).OnClick(func() { d.Model.SetSort(ui.SortOrder{}) })
@@ -248,16 +249,16 @@ func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 			treeDemoDeadline(root, d.Due, d.advance)
 		}
 		if index > 0 {
-			all := ui.NewMemo(d.Model.AllCheckState)
+			all := readers.Memo(d.Model.AllCheckState)
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
 				checkbox.CheckboxState(all, checkbox.Options{Label: treeTableCopy(locale, "SelectAll"), DisabledFunc: func() bool { return !d.Model.HasSelectableRows() }}).OnClick(func() { d.Model.SetAllChecked(all.Peek() != ui.CheckOn) })
 
 				ui.Text(func() string {
 					return treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.selectedMonthly())})
-				}).Style(style.FontFeatures("tnum"), style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
+				}).Style(style.FontFeatures("tnum"), paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
 
 				ui.Show(func() bool { return d.Model.PendingBranchCount() > 0 }, func() {
-					ui.Text(treeTableCopy(locale, "PendingSelection")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+					ui.Text(treeTableCopy(locale, "PendingSelection")).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 		}
@@ -273,7 +274,11 @@ func formatTreeMoney(amount int) string {
 }
 
 func treeTableCode(index int, d *treeTableDemo) string {
-	return d.code.get(treeTableCodeKey{index, d.Reduced.Get(), d.Empty.Get(), d.ChevronOnly.Get()}, func() string {
+	cacheKey := treeTableCodeKey{index, d.Reduced.Get(), d.Empty.Get(), d.ChevronOnly.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		selection := ""
 		if index > 0 {
 			selection = "\n    Selectable: true, // CheckState / SetChecked / SetAllChecked use original IDs"

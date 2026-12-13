@@ -49,10 +49,11 @@ func (s *State) renderCommandPalette(locale string) {
 func (d *navState) renderPalette(locale string, palette *commandpalette.State, observe func(), choose func(string)) {
 	// The palette filters these items itself. Typing and scope changes should
 	// not walk the workspace or rebuild the catalog.
-	items := ui.NewMemoFunc(func() []commandpalette.Item {
+	items := ui.NewMemoFunc(func() *[]commandpalette.Item {
 		observe()
-		return d.buildPaletteItems(locale)
-	}, func(a, b []commandpalette.Item) bool {
+		return new(d.buildPaletteItems(locale))
+	}, func(left, right *[]commandpalette.Item) bool {
+		a, b := *left, *right
 		return slices.EqualFunc(a, b, func(x, y commandpalette.Item) bool {
 			return x.ID == y.ID && x.Label == y.Label && x.Detail == y.Detail && x.Icon == y.Icon &&
 				x.Keywords == y.Keywords && x.Meta == y.Meta && x.Disabled == y.Disabled
@@ -65,7 +66,7 @@ func (d *navState) renderPalette(locale string, palette *commandpalette.State, o
 		{ID: wbScopeWorktrees, Label: wbText(locale, "Worktree", "Worktrees")},
 	}
 	commandpalette.Palette(palette, nil, commandpalette.Options{
-		ItemsFunc:   items.Get,
+		ItemsFunc:   func() []commandpalette.Item { return *items.Get() },
 		Title:       wbText(locale, "搜索工作台", "Search workspace"),
 		Placeholder: wbText(locale, "搜索会话、操作或 Worktree…", "Search sessions, actions, or Worktrees…"),
 		Scopes:      scopes,

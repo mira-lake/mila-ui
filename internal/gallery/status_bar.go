@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -36,7 +38,7 @@ type statusBarCustomCacheKey struct {
 type statusBarDemo struct {
 	initialized    bool
 	locale         string
-	segments       *ui.Signal[[]status.BarSegment]
+	segments       *ui.Signal[*[]status.BarSegment]
 	inspection     status.BarInspection
 	BlockStyle     *ui.Signal[bool]
 	ShowLegend     *ui.Signal[bool]
@@ -45,7 +47,7 @@ type statusBarDemo struct {
 	ReduceMotion   *ui.Signal[bool]
 	Disabled       *ui.Signal[bool]
 	incidentStep   int
-	code           exampleCodeCache[statusBarCodeKey]
+	code           exampleCodeCache
 	customKey      statusBarCustomCacheKey
 	customReady    bool
 	customSegs     []status.BarSegment
@@ -74,7 +76,7 @@ func (d *statusBarDemo) init(locale string) {
 	}
 	d.initialized = true
 	d.locale = locale
-	d.segments = ui.NewSignalFunc(buildStatusBarFixture(locale, d.incidentStep), nil)
+	d.segments = ui.NewSignal(new(buildStatusBarFixture(locale, d.incidentStep)))
 }
 
 func buildStatusBarFixture(locale string, incidentStep int) []status.BarSegment {
@@ -135,7 +137,10 @@ func statusBarUsageCode(d *statusBarDemo) string {
 		reduceMotion: d.ReduceMotion.Get(),
 		disabled:     d.Disabled.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one status.BarInspection per window or group to share legend spotlighting.\n")
 		b.WriteString("counts := status.CountBarSegments(segments, nil)\n")
@@ -178,7 +183,7 @@ func renderStatusBarPreviewCard(d *statusBarDemo) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
 		status.Bar(status.BarOptions{
 			Label:        statusBarCopy(locale, "ServiceTitle"),
-			SegmentsFunc: d.segments.Get,
+			SegmentsFunc: func() []status.BarSegment { return *d.segments.Get() },
 			StartLabel:   statusBarCopy(locale, "StartLabel"),
 			EndLabel:     statusBarCopy(locale, "EndLabel"),
 			Compact:      true,
@@ -203,13 +208,13 @@ func renderStatusBarShowcase(d *statusBarDemo) {
 	panel.Style(style.Dynamic(func() style.Attr { return tok.Get().PanelStyle() })).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceTight), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceHairline)).Children(func() {
-				ui.Text(statusBarCopy(locale, "ServiceTitle")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.FontWeight(600), style.TextColor(func() style.Color { return tok.Get().Text.Primary }))
-				ui.Text(statusBarCopy(locale, "ServiceSubtitle")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+				ui.Text(statusBarCopy(locale, "ServiceTitle")).Style(paintutil.BodySize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
+				ui.Text(statusBarCopy(locale, "ServiceSubtitle")).Style(paintutil.Caption(tok))
 			})
-			counts := ui.NewMemoFunc(func() map[status.BarStatusID]int {
-				return status.CountBarSegments(d.segments.Get(), nil)
+			counts := readers.MemoFunc(func() map[status.BarStatusID]int {
+				return status.CountBarSegments(*d.segments.Get(), nil)
 			}, nil)
-			badgeTone := ui.NewMemo(func() theme.Tone {
+			badgeTone := readers.Memo(func() theme.Tone {
 				palette := tok.Get().Status
 				if counts.Get()[status.BarOutage] > 0 {
 					return palette.Danger
@@ -228,14 +233,14 @@ func renderStatusBarShowcase(d *statusBarDemo) {
 			).Children(func() {
 				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(theme.RadiusPill), style.Background(func() style.Color { return badgeTone.Get().Mark }), style.NoShrink(true)).AccessHidden(true)
 				ui.Text(func() string {
-					uptimePct := float64(counts.Get()[status.BarOperational]) / float64(max(1, len(d.segments.Get()))) * 100
+					uptimePct := float64(counts.Get()[status.BarOperational]) / float64(max(1, len(*d.segments.Get()))) * 100
 					return galleryText(locale, "statusBarDemoUptimeBadge", map[string]any{"pct": fmt.Sprintf("%.1f%%", uptimePct)})
-				}).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return badgeTone.Get().Text }), style.NoWrap(true))
+				}).Style(paintutil.CaptionSize(tok), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return badgeTone.Get().Text }), style.NoWrap(true))
 			})
 		})
 		status.Bar(status.BarOptions{
 			Label:          statusBarCopy(locale, "ServiceTitle"),
-			SegmentsFunc:   d.segments.Get,
+			SegmentsFunc:   func() []status.BarSegment { return *d.segments.Get() },
 			StartLabel:     statusBarCopy(locale, "StartLabel"),
 			EndLabel:       statusBarCopy(locale, "EndLabel"),
 			StyleFunc:      func() status.BarStyle { return demoBarStyle(d.BlockStyle.Get()) },
@@ -302,12 +307,12 @@ func renderStatusBarCustomAndModes(d *statusBarDemo) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 		stylePanel := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceControl))
 		stylePanel.Style(style.Dynamic(func() style.Attr { return tok.Get().PanelStyle() })).Children(func() {
-			ui.Text(statusBarCopy(locale, "StyleCompareHeading")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.FontWeight(600), style.TextColor(func() style.Color { return tok.Get().Text.Primary }))
+			ui.Text(statusBarCopy(locale, "StyleCompareHeading")).Style(paintutil.BodySize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
-				ui.Text(statusBarCopy(locale, "StyleStripLabel")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+				ui.Text(statusBarCopy(locale, "StyleStripLabel")).Style(paintutil.Caption(tok))
 				status.Bar(status.BarOptions{
 					Label:            statusBarCopy(locale, "StyleStripLabel"),
-					SegmentsFunc:     d.segments.Get,
+					SegmentsFunc:     func() []status.BarSegment { return *d.segments.Get() },
 					StartLabel:       statusBarCopy(locale, "StartLabel"),
 					EndLabel:         statusBarCopy(locale, "EndLabel"),
 					Style:            status.BarStyleStrip,
@@ -315,10 +320,10 @@ func renderStatusBarCustomAndModes(d *statusBarDemo) {
 				})
 			})
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
-				ui.Text(statusBarCopy(locale, "StyleBlockLabel")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+				ui.Text(statusBarCopy(locale, "StyleBlockLabel")).Style(paintutil.Caption(tok))
 				status.Bar(status.BarOptions{
 					Label:            statusBarCopy(locale, "StyleBlockLabel"),
-					SegmentsFunc:     d.segments.Get,
+					SegmentsFunc:     func() []status.BarSegment { return *d.segments.Get() },
 					StartLabel:       statusBarCopy(locale, "StartLabel"),
 					EndLabel:         statusBarCopy(locale, "EndLabel"),
 					Style:            status.BarStyleBlock,
@@ -329,7 +334,7 @@ func renderStatusBarCustomAndModes(d *statusBarDemo) {
 
 		panel := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceControl))
 		panel.Style(style.Dynamic(func() style.Attr { return tok.Get().PanelStyle() })).Children(func() {
-			ui.Text(statusBarCopy(locale, "CustomHeading")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.FontWeight(600), style.TextColor(func() style.Color { return tok.Get().Text.Primary }))
+			ui.Text(statusBarCopy(locale, "CustomHeading")).Style(paintutil.BodySize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
 			status.Bar(status.BarOptions{
 				Label:            statusBarCopy(locale, "CustomHeading"),
 				Segments:         customSegs,
@@ -352,20 +357,20 @@ func (d *statusBarDemo) settings() {
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).OnClick(func() {
 				d.incidentStep = 1
-				d.segments.Set(buildStatusBarFixture(locale, d.incidentStep))
+				d.segments.Set(new(buildStatusBarFixture(locale, d.incidentStep)))
 			})
 			button.Button(statusBarCopy(locale, "BtnRecover"), button.Options{
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).OnClick(func() {
 				d.incidentStep = 2
-				d.segments.Set(buildStatusBarFixture(locale, d.incidentStep))
+				d.segments.Set(new(buildStatusBarFixture(locale, d.incidentStep)))
 			})
 			button.Button(statusBarCopy(locale, "BtnReset"), button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(func() {
 				d.incidentStep = 0
 				d.inspection.Clear()
-				d.segments.Set(buildStatusBarFixture(locale, d.incidentStep))
+				d.segments.Set(new(buildStatusBarFixture(locale, d.incidentStep)))
 			})
 		})
 		ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {

@@ -382,7 +382,7 @@ func TestBrowserStageActiveGuardsHiddenViews(t *testing.T) {
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.Mode = "module"
-		view := ui.NewSignal(moduleSlot{visible: true, active: true})
+		view := ui.NewSignalFunc(&moduleSlot{visible: true, active: true}, func(a, b *moduleSlot) bool { return *a == *b })
 		entry := notificationCenterCatalogEntry()
 		tt := newGalleryTester(t, func() {
 			ui.Current().SetTheme(s.Appearance.Theme)
@@ -397,7 +397,7 @@ func TestBrowserStageActiveGuardsHiddenViews(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleButton, ""); !ok {
 			t.Fatal("visible notification center module stage did not mount trigger")
 		}
-		view.Set(moduleSlot{visible: true})
+		view.Set(&moduleSlot{visible: true})
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleButton, ""); ok {
 			t.Fatal("hidden notification center module stage kept overlay trigger mounted")
@@ -462,7 +462,7 @@ func TestBrowserStageActiveGuardsHiddenViews(t *testing.T) {
 			ui.Current().SetTheme(preview.Appearance.Theme)
 			ui.Column().Hidden(hidden).Children(func() { renderTimer(5, d, true, true) })
 		}, 400, 240, reduced)
-		d.clock.Set(timerClock{Started: now(), Phase: timer.Running})
+		d.clock.Set(&timerClock{Started: now(), Phase: timer.Running})
 		prevTT.Frame()
 		before := prevBuilds
 		prevTT.Advance(3 * time.Second)

@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -50,7 +49,7 @@ type floatInputDemo struct {
 	Archive        *ui.Signal[string]
 	LongValue      *ui.Signal[string]
 
-	code exampleCodeCache[floatInputCodeKey]
+	code exampleCodeCache
 }
 
 type floatInputFamily struct {
@@ -125,7 +124,10 @@ func (d *floatInputDemo) basicSource(locale string) string {
 		invalid:    d.Invalid.Get(),
 		red:        d.ReduceMotion.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("email := ui.NewSignal(\"\")\n")
 
@@ -376,10 +378,10 @@ func (s *State) floatInputDetail() documentDetail {
 							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptReduced") }})
 							button.Button(func() string { return floatInputCopy(c.Locale(), "Prefill") }, button.Options{
 								Style: button.Style{Size: button.Small, DisabledFunc: d.Disabled.Get},
-							}).OnClick(func() { d.Basic.Set("team@example.com") })
+							}).OnClick(setText(d.Basic, "team@example.com"))
 							button.Button(func() string { return floatInputCopy(c.Locale(), "Clear") }, button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool { return d.Disabled.Get() || d.Basic.Get() == "" }},
-							}).OnClick(func() { d.Basic.Set("") })
+							}).OnClick(setText(d.Basic, ""))
 						})
 					})
 				},

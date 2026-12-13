@@ -44,7 +44,7 @@ func (r *commandApprovalReplay) render(width float32, m inventoryMaterial, origi
 	}, func(_ *ui.Signal[bool]) {
 		r.renderRequest(width, m, original, true, prefs)
 	})
-	ui.Show(func() bool { return status.Get() == "approved" }, func() { r.renderExecution(width, m, prefs) })
+	ui.Show(textEquals(status, "approved"), func() { r.renderExecution(width, m, prefs) })
 }
 
 func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial, original *sessionRowState, allowReplay bool, prefs *toolCallIconSettings) {

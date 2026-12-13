@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -44,7 +45,7 @@ func spoilerOptions(index int, language string) spoiler.Options {
 
 func renderSpoilerField(state *spoiler.State, value, label, copyLabel string) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
-		ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+		ui.Text(label).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
 			spoiler.Text(state, value, spoiler.Options{Label: label, Variant: spoiler.Veil, Width: 320})
 
@@ -68,7 +69,7 @@ func renderSpoiler(index int, d *spoilerDemo, preview bool) {
 			spoiler.Text(&d.Value, spoilerCopy(language, "Body"), spoilerOptions(index, language))
 		}
 		if !preview {
-			ui.Text(spoilerCopy(language, "Hint")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+			ui.Text(spoilerCopy(language, "Hint")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 		}
 	})
 }

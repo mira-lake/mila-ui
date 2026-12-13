@@ -9,6 +9,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -503,7 +504,7 @@ func (r questionStoryRow) options(locale string, nameWidth float32, prefs *toolC
 			}
 			return toolCallElapsed(time.Duration(pos.Get().elapsed-r.startMs) * time.Millisecond)
 		},
-		BusyFunc: busy.Get, SucceededFunc: func() bool { return !busy.Get() }, HideStatusText: true,
+		BusyFunc: busy.Get, SucceededFunc: inverted(busy), HideStatusText: true,
 		StatusFunc: func() string { return ternaryStr(busy.Get(), text("callBusy"), text("callDone")) },
 		Detail: func() {
 			ui.Text(r.detail).Style(s.Font(theme.TokensOf().Peek().Typography.MonoFont), s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted))
@@ -553,7 +554,7 @@ func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *card.To
 			visible, running int
 			following        bool
 		}
-		progress := ui.NewMemo(func() counts {
+		progress := readers.Memo(func() counts {
 			ms := pos.Get().elapsed
 			at := counts{following: ms >= followingAt}
 			for _, r := range rows {
@@ -694,18 +695,18 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 			reset := func() { run.Set(generation + 1) }
 			frame := d.clock.toolFrame(active)
 			d.lastTick = time.Time{}
-			pos := questionStoryClock{ui.NewSignal(storyProgress{}), make(map[int64]int64, 5)}
-			dispatched := ui.NewSignal(d.dispatchedMask)
-			queued := ui.NewSignal(d.qQueued.phase)
+			pos := questionStoryClock{ui.NewSignalFunc(&storyProgress{}, func(a, b *storyProgress) bool { return *a == *b }), make(map[int64]int64, 5)}
+			dispatched := ui.NewSignalFunc(new(d.dispatchedMask), func(a, b *[3]bool) bool { return *a == *b })
+			queued := ui.NewSignal(uint8(d.qQueued.phase))
 			tick := frame.drive(func(now time.Time, on bool) time.Duration {
 				d.stepClock(now, on)
 				d.advanceState(now, &m1, &m2, &m3, &m4)
 				for _, q := range []*questionReplay{&d.qBlocking, &d.qInTurn, &d.qParkSkip, &d.qQueued} {
 					q.publish()
 				}
-				dispatched.Set(d.dispatchedMask)
-				queued.Set(d.qQueued.phase)
-				pos.Set(storyProgress{d.elapsed, storyTransport{d.playing, d.paused, d.blockingWaiting(), d.optionalPendingCount()}})
+				dispatched.Set(new(d.dispatchedMask))
+				queued.Set(uint8(d.qQueued.phase))
+				pos.Set(&storyProgress{d.elapsed, storyTransport{d.playing, d.paused, d.blockingWaiting(), d.optionalPendingCount()}})
 				if !on || !d.playing || d.paused {
 					return 0
 				}
@@ -797,17 +798,17 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 			ui.DynamicOn(func() string {
 				prose4Key := "callQuestionStoryProse4Pending"
 				switch {
-				case queued.Get() == questionQueued || dispatched.Get()[2]:
+				case questionPhase(queued.Get()) == questionQueued || (*dispatched.Get())[2]:
 					prose4Key = "callQuestionStoryProse4"
-				case queued.Get() == questionDelivered:
+				case questionPhase(queued.Get()) == questionDelivered:
 					prose4Key = "callQuestionStoryProse4Direct"
-				case queued.Get() == questionSkipped:
+				case questionPhase(queued.Get()) == questionSkipped:
 					prose4Key = "callQuestionStoryProse4Skipped"
 				}
 				return prose4Key
 			}, func(prose4Key string) { pos.prose("prose-4", text(prose4Key), qStoryProse4Ms) })
 
-			ui.DynamicOn(dispatched.Get, func(mask [3]bool) {
+			ui.DynamicOn(func() [3]bool { return *dispatched.Get() }, func(mask [3]bool) {
 				if mask != [3]bool{} {
 					renderQuestionStoryTurn2(d, nameWidth, prefs, &m2, &m3, &m4, pos)
 				}

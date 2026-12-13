@@ -23,8 +23,8 @@ func TestMessageDisclosureDoesNotMountCatalogOrRebuildAtRest(t *testing.T) {
 	if !tt.HasText("11 attachments") {
 		t.Fatal("the folded message did not receive all eight images and three files")
 	}
-	message := s.MessageImages.Form.Messages.Peek()[0]
-	label := messageImageLabel("en", message, message.Images.Peek()[7])
+	message := (*s.MessageImages.Form.Messages.Peek())[0]
+	label := messageImageLabel("en", message, (*message.Images.Peek())[7])
 	for _, open := range []bool{true, false, true, false} {
 		message.Expanded.Set(open)
 		tt.Frame()
@@ -60,7 +60,7 @@ func BenchmarkMessageDisclosure(b *testing.B) {
 				s.MessageImages.Form.ImageCount.Set(float64(images))
 				tt.Frame()
 				tt.Advance(time.Second)
-				m := s.MessageImages.Form.Messages.Peek()[0]
+				m := (*s.MessageImages.Form.Messages.Peek())[0]
 				if phase == "expanded" {
 					m.Expanded.Set(true)
 					tt.Frame()
@@ -112,7 +112,7 @@ func TestMessageDisclosureFrameAccounting(t *testing.T) {
 			d.ImageCount.Set(float64(images))
 			tt.Frame()
 			tt.Advance(time.Second)
-			expanded := d.Messages.Peek()[0].Expanded
+			expanded := (*d.Messages.Peek())[0].Expanded
 			footerY := func() float32 {
 				t.Helper()
 				r, ok := tt.Find(fmt.Sprintf("附件 %d 个", images+3))

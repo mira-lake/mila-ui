@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -29,7 +29,7 @@ type panelRevealDemo struct {
 	Reduced     *ui.Signal[bool]
 	Filter      *ui.Signal[string]
 	Checkpoints *ui.Signal[int]
-	code        exampleCodeCache[panelRevealCodeKey]
+	code        exampleCodeCache
 }
 
 type panelRevealCodeKey struct {
@@ -234,16 +234,16 @@ func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode,
 				Placeholder: panelRevealCopy(locale, "FilterPlaceholder"),
 				Size:        button.Small,
 			})
-			matched := ui.NewMemoFunc(func() []panelRevealItem {
+			matched := readers.MemoFunc(func() []int {
 				query := strings.ToLower(strings.TrimSpace(d.Filter.Get()))
-				var items []panelRevealItem
-				for _, it := range panelRevealItems {
+				var items []int
+				for i, it := range panelRevealItems {
 					if strings.Contains(strings.ToLower(it.name), query) {
-						items = append(items, it)
+						items = append(items, i)
 					}
 				}
 				return items
-			}, slices.Equal[[]panelRevealItem])
+			}, slices.Equal[[]int])
 			renderItem := func(it panelRevealItem) {
 				row := ui.Row().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 					return style.Of(style.Width(style.Fill), style.MinWidth(0), style.Padding(5, 8), style.Gap(8), style.Radius(tok.Radius.Control), style.Align(style.Center), style.Background(tok.Surface.Canvas))
@@ -271,7 +271,8 @@ func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode,
 				list, gap = ui.Row, 6
 			}
 			list().Style(style.Width(style.Fill), style.Wrap(!horizontal), style.Gap(gap)).Children(func() {
-				ui.For(matched, func(it panelRevealItem) string { return it.name }, func(it panelRevealItem) {
+				ui.For(matched.Get, intKey, func(i int) {
+					it := panelRevealItems[i]
 					if horizontal {
 						renderItem(it)
 						return
@@ -395,7 +396,7 @@ func renderPanelReveal(d *panelRevealDemo) {
 						return panelRevealToggleIcon(edge)
 					},
 					Style: button.Style{IconOnly: true, Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
-				}).Style(panelToggleStyle(d.Open)).OnClick(func() { d.Open.Set(!d.Open.Peek()) })
+				}).Style(panelToggleStyle(d.Open)).OnClick(toggleFlag(d.Open))
 			})
 			// Stage body: push uses flex flow with zero gap; overlay keeps main untouched.
 			stage := ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip))
@@ -519,7 +520,10 @@ func renderPanelRevealPreview(d *panelRevealDemo) {
 
 func panelRevealCode(d *panelRevealDemo) string {
 	key := panelRevealCodeKey{Mode: d.Mode.Get(), Edge: d.Edge.Get(), Reduced: d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		mode, modeName := panelRevealMode(key.Mode)
 		edge, edgeName := panelRevealEdge(key.Edge)
 		size := 248

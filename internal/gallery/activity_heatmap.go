@@ -26,15 +26,15 @@ type heatmapDemo struct {
 	CellSize              *ui.Signal[float32]
 	Reduced, zeroSnapshot *ui.Signal[bool]
 	selected              *ui.Signal[string]
-	summary               *ui.Signal[heatmap.HeatmapSummary]
-	code                  exampleCodeCache[heatmapSourceKey]
+	summary               *ui.Signal[*heatmap.HeatmapSummary]
+	code                  exampleCodeCache
 }
 
 func newHeatmapDemo() *heatmapDemo {
 	return &heatmapDemo{
 		Year: ui.NewSignal(2025), Tone: ui.NewSignal(0), Status: ui.NewSignal(0),
 		CellSize: ui.NewSignal(float32(9)), Reduced: ui.NewSignal(false), zeroSnapshot: ui.NewSignal(false),
-		selected: ui.NewSignal(""), summary: ui.NewSignal(heatmap.HeatmapSummary{}),
+		selected: ui.NewSignal(""), summary: ui.NewSignalFunc(&heatmap.HeatmapSummary{}, func(a, b *heatmap.HeatmapSummary) bool { return *a == *b }),
 	}
 }
 
@@ -94,7 +94,7 @@ func (d *heatmapDemo) adopt(index int, language string) {
 		panic(err)
 	}
 	d.selected.Set(d.Chart.Selected)
-	d.summary.Set(d.Chart.Summary())
+	d.summary.Set(new(d.Chart.Summary()))
 }
 func heatmapNumber(value float64) string {
 	if value >= 1000000 {
@@ -181,7 +181,11 @@ func renderHeatmap(index int, d *heatmapDemo) {
 }
 
 func (d *heatmapDemo) source(index int, language string) string {
-	return d.code.get(heatmapSourceKey{Year: d.Year.Get(), Form: index, Tone: d.Tone.Get(), Status: d.Status.Get(), Reduced: d.Reduced.Get(), ZeroSnapshot: d.zeroSnapshot.Get(), CellSize: d.CellSize.Get(), Locale: language}, func() string {
+	cacheKey := heatmapSourceKey{Year: d.Year.Get(), Form: index, Tone: d.Tone.Get(), Status: d.Status.Get(), Reduced: d.Reduced.Get(), ZeroSnapshot: d.zeroSnapshot.Get(), CellSize: d.CellSize.Get(), Locale: language}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		start, end := heatmapDateRange(index, d.Year.Get())
 		fixture := ""
 		if d.zeroSnapshot.Get() {
@@ -240,7 +244,7 @@ func (s *State) heatmapSections(index int) documentDetail {
 				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 					if index == 0 || index == 1 {
 						for i, size := range []float32{9, 16, 24} {
-							chartChoice(heatmapCopy(c.Locale(), []string{"Compact", "Comfortable", "Large"}[i]), d.CellSize, size, button.Primary)
+							chartChoiceButton(heatmapCopy(c.Locale(), []string{"Compact", "Comfortable", "Large"}[i]), func() bool { return d.CellSize.Get() == size }, button.Primary, func() { d.CellSize.Set(size) })
 						}
 					}
 					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: heatmapCopy(c.Locale(), "ReduceMotion")})
@@ -270,7 +274,7 @@ func (s *State) heatmapSections(index int) documentDetail {
 }
 
 func chartSelectionFeedback(selected *ui.Signal[string], prefix string) {
-	ui.Show(func() bool { return selected.Get() != "" }, func() {
+	ui.Show(textDiffers(selected, ""), func() {
 		ui.Text(func() string { return prefix + selected.Get() }).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
 	})
 }

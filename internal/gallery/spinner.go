@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -62,7 +63,7 @@ func (s *State) spinnerSections() documentDetail {
 					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 						spinner.Spinner(spinner.Options{Size: spinner.Small, Color: style.Palette.Text, HideTrackFunc: d.hideTrack.Get, ReduceMotionFunc: d.reduced.Get}).AccessHidden(true)
 
-						ui.Text(galleryText(locale, "spinnerSaving")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }))
+						ui.Text(galleryText(locale, "spinnerSaving")).Style(paintutil.BodySize(theme.TokensOf()))
 					})
 				})
 			},

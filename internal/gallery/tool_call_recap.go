@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -49,7 +50,7 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 		duration   time.Duration
 		hasSummary bool
 	}
-	material := ui.NewMemoFunc(func() result {
+	material := readers.MemoFunc(func() result {
 		m := source()
 		start, _ := time.Parse(time.RFC3339Nano, m.StartedAt)
 		end, _ := time.Parse(time.RFC3339Nano, m.CompletedAt)
@@ -84,13 +85,13 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 		}
 		return 0
 	})
-	ui.Watch(func() time.Duration { return material.Get().duration }, func(duration, _ time.Duration) {
+	readers.WatchSnapshot(func() time.Duration { return material.Get().duration }, func(duration, _ time.Duration) {
 		if duration == 0 && live.Peek() {
 			tick()
 		}
 	})
 	ui.DynamicOn(state.Get, func(reader *card.RecapState) {
-		receipt := ui.NewMemoFunc(func() card.ToolCallOptions {
+		receipt := readers.MemoFunc(func() card.ToolCallOptions {
 			data := material.Get()
 			m := data.inventoryMaterial
 			if live.Get() {

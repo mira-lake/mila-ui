@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checklist"
@@ -675,7 +676,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 							moreBtn.Children(func() {
 								ui.Icon(icons.Ellipsis()).Style(style.Width(12.5), style.Height(12.5), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
 							})
-							composerAction(moreBtn, func() { d.OverflowOpen.Set(!d.OverflowOpen.Peek()) })
+							composerAction(moreBtn, toggleFlag(d.OverflowOpen))
 							surface.PopoverWith(moreBtn, d.OverflowOpen, surface.PopoverOptions{
 								Placement: surface.PlacementBelowEnd,
 								Width:     152,
@@ -692,7 +693,7 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 											icon = icons.History()
 										}
 
-										row := button.StyleButton(ui.Button(""), button.Style{Variant: button.Quiet, Size: button.Small}).Key("rail-overflow-"+cmdID).Style(style.Width(style.Fill), style.Height(28), style.Padding(0, 8), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Control) }), style.Align(style.Center), style.Gap(7), style.Cursor(style.CursorPointer)).Label(label)
+										row := button.StyleButton(ui.Button(""), button.Style{Variant: button.Quiet, Size: button.Small}).Key("rail-overflow-"+cmdID).Style(style.Width(style.Fill), style.Height(28), style.Padding(0, 8), paintutil.ControlRadius(theme.TokensOf()), style.Align(style.Center), style.Gap(7), style.Cursor(style.CursorPointer)).Label(label)
 
 										row.Style(style.Hover(style.Background(style.Palette.SurfaceHover)), style.Focused(style.Background(style.Palette.SurfaceHover)))
 										row.Children(func() {
@@ -818,7 +819,7 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 	locale := c.Locale()
 	d.seed(locale)
 	d.bindExecution(&d.composerExecutionSettings)
-	status := ui.NewMemo(func() composer.Status {
+	status := readers.Memo(func() composer.Status {
 		d.changed.Get()
 		if _, running := d.workingExecution(); running {
 			return composer.StatusStreaming

@@ -689,7 +689,7 @@ func TestToolCallQuestionStoryInteractiveUnansweredProse4(t *testing.T) {
 }
 
 func TestToolCallQuestionStoryFinishedElapsedStopsReadingClock(t *testing.T) {
-	pos := ui.NewSignal(storyProgress{elapsed: 300})
+	pos := ui.NewSignalFunc(&storyProgress{elapsed: 300}, func(a, b *storyProgress) bool { return *a == *b })
 	reads := 0
 	tt := newGalleryTester(t, func() {
 		row := questionStoryRow{nameKey: "callTraceRead", catID: "read", icon: icons.FileText(), summary: "example.go", startMs: 100, endMs: 1600}
@@ -704,16 +704,16 @@ func TestToolCallQuestionStoryFinishedElapsedStopsReadingClock(t *testing.T) {
 	if !tt.HasText("0.2 s") {
 		t.Fatal("missing initial elapsed time")
 	}
-	pos.Set(storyProgress{elapsed: 900})
+	pos.Set(&storyProgress{elapsed: 900})
 	tt.Frame()
 	if !tt.HasText("0.8 s") {
 		t.Fatal("running row stopped tracking elapsed time")
 	}
-	pos.Set(storyProgress{elapsed: 1630})
+	pos.Set(&storyProgress{elapsed: 1630})
 	tt.Frame()
 	finished := reads
 	for i := int64(1); i <= 100; i++ {
-		pos.Set(storyProgress{elapsed: 1630 + i*100})
+		pos.Set(&storyProgress{elapsed: 1630 + i*100})
 		tt.Frame()
 	}
 	t.Logf("elapsed label reads over 100 beats after completion: %d", reads-finished)

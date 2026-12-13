@@ -139,8 +139,8 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 		!strings.Contains(source, `orderedFields([]string{"node", "worktree", "git", "queue"})`) {
 		t.Fatalf("unexpected generated hover source: %s", source)
 	}
-	if len(s.SessionHoverCards.Form.Fields.Peek()) != 8 || s.SessionHoverCards.Form.Fields.Peek()[6].id != "context" || s.SessionHoverCards.Form.Fields.Peek()[7].id != "plan" {
-		t.Fatalf("unexpected default hover field pool: %+v", s.SessionHoverCards.Form.Fields.Peek())
+	if len(*s.SessionHoverCards.Form.Fields.Peek()) != 8 || (*s.SessionHoverCards.Form.Fields.Peek())[6].id != "context" || (*s.SessionHoverCards.Form.Fields.Peek())[7].id != "plan" {
+		t.Fatalf("unexpected default hover field pool: %+v", *s.SessionHoverCards.Form.Fields.Peek())
 	}
 	if allocations := testing.AllocsPerRun(20, func() { sessionHoverSource(&s.SessionHoverCards.Form) }); allocations != 0 {
 		t.Fatal("unchanged hover card source regenerated on steady frames")
@@ -256,14 +256,14 @@ func TestProjectNavigationFieldDragKeepsOriginalOwner(t *testing.T) {
 	}
 	tt.Release(to)
 	tt.Advance(time.Second)
-	if d.Fields.Peek()[2].id != "node" || !strings.Contains(sessionHoverSource(&d), `orderedFields([]string{"worktree", "git", "node", "queue"})`) {
-		t.Fatalf("drag did not publish the visible field order: %+v", d.Fields.Peek())
+	if (*d.Fields.Peek())[2].id != "node" || !strings.Contains(sessionHoverSource(&d), `orderedFields([]string{"worktree", "git", "node", "queue"})`) {
+		t.Fatalf("drag did not publish the visible field order: %+v", *d.Fields.Peek())
 	}
 	label := navHoverCopy("zh-Hans", "FieldOrderTitle") + " · " + navHoverCopy("zh-Hans", "Field_node")
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	before := d.Fields.Peek()
+	before := *d.Fields.Peek()
 	if before[2].visible || !before[0].visible {
 		t.Fatal("switch changed the field formerly in this slot")
 	}
@@ -276,12 +276,12 @@ func TestProjectNavigationFieldDragKeepsOriginalOwner(t *testing.T) {
 	tt.Frame()
 	tt.Release(to)
 	tt.Advance(time.Second)
-	if d.FieldOrder.Dragging() || d.FieldOrder.ActiveID() != "" || d.Fields.Peek() != before || tt.Timers() != 0 {
+	if d.FieldOrder.Dragging() || d.FieldOrder.ActiveID() != "" || *d.Fields.Peek() != before || tt.Timers() != 0 {
 		t.Fatal("hidden field list kept a drag or committed a late drop")
 	}
 	shown.Set(true)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleSwitch, label); !ok || d.Fields.Peek() != before {
+	if _, ok := tt.AccessByRole(ui.RoleSwitch, label); !ok || *d.Fields.Peek() != before {
 		t.Fatal("field order lost after returning")
 	}
 }

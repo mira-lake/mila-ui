@@ -24,17 +24,17 @@ func keybindingRecording(state *keybindings.State, items []keybindings.Item) boo
 
 // Release the active bindings for as long as a recorder owns the keyboard.
 // Only registrations change here, never the panel holding the focused recorder.
-func bindWorkbenchShortcuts(state *keybindings.State, items ui.Reader[[]keybindings.Item], scope func() shortcutScope, dispatch func(string)) {
-	active := ui.NewMemo(scope)
+func bindWorkbenchShortcuts(state *keybindings.State, items func() []keybindings.Item, scope func() shortcutScope, dispatch func(string)) {
+	active := ui.NewMemoFunc(func() *shortcutScope { return new(scope()) }, func(a, b *shortcutScope) bool { return *a == *b })
 	recording := ui.NewMemo(func() bool {
-		return active.Get().editing && keybindingRecording(state, items.Get())
+		return active.Get().editing && keybindingRecording(state, items())
 	})
 	ui.Dynamic(func() {
 		if recording.Get() {
 			return
 		}
 		inSettings := active.Get().settings
-		for _, it := range items.Get() {
+		for _, it := range items() {
 			if it.Chord.IsZero() || !workbenchScopeActive(it.Scope, inSettings) {
 				continue
 			}

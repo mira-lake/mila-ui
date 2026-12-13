@@ -108,11 +108,11 @@ func TestTagClosablePreventDefaultCheckableAndDynamicEditing(t *testing.T) {
 	}
 
 	// Duplicate submission leaves count unchanged and surfaces notice.
-	countBefore := len(s.Tags.Forms[5].Items.Peek())
+	countBefore := len(*s.Tags.Forms[5].Items.Peek())
 	mustClick(t, tt, "New Tag")
 	tt.Type("graphql")
 	tt.Key(0, ui.KeyEnter)
-	if len(s.Tags.Forms[5].Items.Peek()) != countBefore || !tt.HasText(`Tag "GraphQL" already exists.`) {
+	if len(*s.Tags.Forms[5].Items.Peek()) != countBefore || !tt.HasText(`Tag "GraphQL" already exists.`) {
 		t.Fatal("duplicate tag was not rejected with notice")
 	}
 
@@ -268,7 +268,7 @@ func TestTagRetainedEditorAndStableRemoval(t *testing.T) {
 	tt.Type("Draft")
 	tt.Compose("稿", 1)
 	tt.Key(ui.Ctrl, ui.KeyEnter)
-	if !d.Editing.Peek() || len(d.Items.Peek()) != 3 || d.Draft.Peek() != "Draft" {
+	if !d.Editing.Peek() || len(*d.Items.Peek()) != 3 || d.Draft.Peek() != "Draft" {
 		t.Fatal("composition submitted a tag")
 	}
 	tt.Compose("", 0)
@@ -287,7 +287,7 @@ func TestTagRetainedEditorAndStableRemoval(t *testing.T) {
 	tt.SetLocale("en")
 	mustClick(t, tt, "Remove Design Tokens")
 	mustClick(t, tt, "Remove Draft")
-	if !tt.HasExactText("MyGo") || !tt.HasExactText("WCAG AA") || len(d.Items.Peek()) != 2 {
+	if !tt.HasExactText("MyGo") || !tt.HasExactText("WCAG AA") || len(*d.Items.Peek()) != 2 {
 		t.Fatal("removing a tag after a preceding deletion targeted the wrong entry")
 	}
 }

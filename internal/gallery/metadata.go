@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
@@ -31,7 +32,7 @@ type metadataDemo struct {
 	Selected, Query                             *ui.Signal[string]
 	Changes                                     *ui.Signal[int]
 	Narrow, LongText, Disabled, Loading, Failed *ui.Signal[bool]
-	code                                        exampleCodeCache[metadataCodeKey]
+	code                                        exampleCodeCache
 }
 
 type metadataFamily struct{ Forms, Modules, Previews [4]metadataDemo }
@@ -196,7 +197,7 @@ func (s *State) metadataSections(index int) documentDetail {
 					tokens := theme.TokensOf()
 					ui.Show(func() bool { return d.Changes.Get() > 0 }, func() {
 						s.renderStageControls("", "", nil, func() {
-							ui.Text(metadataText(c.Locale(), "Changed")).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+							ui.Text(metadataText(c.Locale(), "Changed")).Style(paintutil.CaptionSize(tokens), style.TextColor(style.Palette.TextMuted))
 						})
 					})
 				}

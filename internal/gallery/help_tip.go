@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/helptip"
@@ -103,7 +104,7 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 		card.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
 		card.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "FieldQuota")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })))
+				ui.Text(helpTipCopy(locale, "FieldQuota")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
 
 				helptip.HelpTip(helptip.Options{
 					Variant:  helptip.VariantHelp,
@@ -112,7 +113,7 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 				})
 			})
 
-			ui.Text(helpTipCopy(locale, "PreviewCaption")).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })))
+			ui.Text(helpTipCopy(locale, "PreviewCaption")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
 		})
 		return
 	}
@@ -124,7 +125,7 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(10)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-					ui.Text(helpTipCopy(locale, "FieldQuota")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })))
+					ui.Text(helpTipCopy(locale, "FieldQuota")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
 
 					helptip.HelpTip(helptip.Options{
 						Variant:       helptip.VariantHelp,
@@ -147,10 +148,10 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 					})
 				})
 
-				ui.Text(helpTipCopy(locale, "FieldQuotaDesc")).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })))
+				ui.Text(helpTipCopy(locale, "FieldQuotaDesc")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
 			})
 
-			ui.Text("72%").Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })), style.NoShrink(true))
+			ui.Text("72%").Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()), style.NoShrink(true))
 		})
 
 		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return t.Border.Hairline }))).AccessHidden(true)
@@ -159,7 +160,7 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(10)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-					ui.Text(helpTipCopy(locale, "FieldCreatePolicy")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })))
+					ui.Text(helpTipCopy(locale, "FieldCreatePolicy")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
 
 					helptip.HelpTip(helptip.Options{
 						Variant:       helptip.VariantInfo,
@@ -176,13 +177,13 @@ func renderHelpTipBasicShowcase(d *helpTipBasicDemo, compact bool) {
 					})
 				})
 
-				ui.Text(helpTipCopy(locale, "FieldCreatePolicyDesc")).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })))
+				ui.Text(helpTipCopy(locale, "FieldCreatePolicyDesc")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
 			})
 
-			ui.Text("CreateExplicit").Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary })), style.NoShrink(true))
+			ui.Text("CreateExplicit").Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), cardCaption(), paintutil.SecondaryText(theme.TokensOf()), style.NoShrink(true))
 		})
 
-		ui.Show(func() bool { return d.Receipt.Get() != "" }, func() {
+		ui.Show(textDiffers(d.Receipt, ""), func() {
 			ui.Text(d.Receipt).Role(ui.RoleStatus).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Selection.Mark })))
 		})
 	})
@@ -245,14 +246,14 @@ func renderHelpTipShortcutsShowcase(d *helpTipShortcutsDemo, compact bool) {
 		headerCard.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
 		headerCard.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 14), style.Align(style.Center), style.Gap(8), style.BorderColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Border.Hairline })), style.BorderWidth(0, 0, 1, 0)).Children(func() {
-				ui.Icon(icons.FolderOpen()).Style(style.Width(15), style.Height(15), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })), style.NoShrink(true)).AccessHidden(true)
+				ui.Icon(icons.FolderOpen()).Style(style.Width(15), style.Height(15), paintutil.MutedText(theme.TokensOf()), style.NoShrink(true)).AccessHidden(true)
 
-				ui.Text(helpTipCopy(locale, "PanelHeaderTitle")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Text(helpTipCopy(locale, "PanelHeaderTitle")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
 
 				helptip.HelpTip(helpOpts)
 			})
 			ui.Row().Style(style.Width(style.Fill), style.Padding(12, 14), style.Align(style.Center)).Children(func() {
-				ui.Text(helpTipCopy(locale, "PanelHeaderHint")).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })))
+				ui.Text(helpTipCopy(locale, "PanelHeaderHint")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
 			})
 		})
 
@@ -288,7 +289,7 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(7)).Children(func() {
 					ui.Box().Style(style.Width(7), style.Height(7), style.Radius(theme.RadiusPill), style.Background(it.dot), style.NoShrink(true)).AccessHidden(true)
 
-					ui.Text(it.label).Style(cardCaption(), style.TextColor(func() style.Color { return legendTok.Get().Text.Secondary }), style.Grow(1), style.MinWidth(0))
+					ui.Text(it.label).Style(cardCaption(), paintutil.SecondaryText(legendTok), style.Grow(1), style.MinWidth(0))
 				})
 			}
 		})
@@ -299,7 +300,7 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 		card.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
 		card.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				ui.Text(helpTipCopy(locale, "LegendCardTitle")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })))
+				ui.Text(helpTipCopy(locale, "LegendCardTitle")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
 
 				helptip.HelpTip(helptip.Options{
 					Variant:  helptip.VariantInfo,
@@ -315,12 +316,12 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 	card := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(540), style.Padding(16), style.Gap(12))
 	card.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
 	card.Children(func() {
-		ui.Text(helpTipCopy(locale, "SectionsIntro")).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })))
+		ui.Text(helpTipCopy(locale, "SectionsIntro")).Style(cardCaption(), paintutil.MutedText(theme.TokensOf()))
 
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
 			// Sibling 1: Click popover with Markdown + custom status legend + action.
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "LegendCardTitle")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })))
+				ui.Text(helpTipCopy(locale, "LegendCardTitle")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
 
 				helptip.HelpTip(helptip.Options{
 					Variant:   helptip.VariantInfo,
@@ -348,7 +349,7 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 
 			// Sibling 2: Hover-triggered read-only help card sharing Scope.
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "HoverSiblingTitle")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })))
+				ui.Text(helpTipCopy(locale, "HoverSiblingTitle")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
 
 				helptip.HelpTip(helptip.Options{
 					Variant:   helptip.VariantHelp,
@@ -366,7 +367,7 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 
 			// Sibling 3: Second hover-triggered card sharing the same Scope for instant handoff.
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
-				ui.Text(helpTipCopy(locale, "HoverSibling2Title")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })))
+				ui.Text(helpTipCopy(locale, "HoverSibling2Title")).Style(paintutil.LabelSize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()))
 
 				helptip.HelpTip(helptip.Options{
 					Variant:   helptip.VariantInfo,
@@ -383,7 +384,7 @@ func renderHelpTipSectionsShowcase(d *helpTipSectionsDemo, compact bool) {
 			})
 		})
 
-		ui.Show(func() bool { return d.Receipt.Get() != "" }, func() {
+		ui.Show(textDiffers(d.Receipt, ""), func() {
 			ui.Text(d.Receipt).Role(ui.RoleStatus).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Selection.Mark })))
 		})
 	})

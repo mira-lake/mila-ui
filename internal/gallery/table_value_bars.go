@@ -9,6 +9,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -42,7 +44,7 @@ type valueBarTableDemo struct {
 	Reduced, Empty        *ui.Signal[bool]
 	DurationMs, StaggerMs *ui.Signal[float64]
 	EntranceGen           *ui.Signal[int]
-	code                  exampleCodeCache[valueBarCodeKey]
+	code                  exampleCodeCache
 }
 
 type valueBarCodeKey struct {
@@ -161,9 +163,9 @@ func renderValueBarCostCell(cost float64, known bool, timing func() table.ValueB
 	if !validNonnegativeMetric(cost, known) || cost == 0 {
 		cell.Children(func() {
 			if cost == 0 && known {
-				ui.Text("$0.00").Style(style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }), style.SingleLine(true))
+				ui.Text("$0.00").Style(style.FontFeatures("tnum"), paintutil.SecondaryText(tok), style.SingleLine(true))
 			} else {
-				ui.Text("—").Style(style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Text.Muted }), style.SingleLine(true))
+				ui.Text("—").Style(style.FontFeatures("tnum"), paintutil.MutedText(tok), style.SingleLine(true))
 			}
 		})
 		return
@@ -207,7 +209,7 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 	if compact {
 		height = 176
 	}
-	rows := ui.NewMemoFunc(func() []valueBarRow {
+	rows := readers.MemoFunc(func() []valueBarRow {
 		d.prepare()
 		if d.Empty.Get() {
 			return nil
@@ -220,7 +222,7 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 
 	// Share one position map across the three metrics and all replays of
 	// the same ordered snapshot.
-	positions := ui.NewMemoFunc(func() map[string]int {
+	positions := readers.MemoFunc(func() map[string]int {
 		ordered := rows.Get()
 		index := make(map[string]int, len(ordered))
 		for i, row := range ordered {
@@ -238,7 +240,7 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		if !compact {
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text(tableCopy(locale, "ValueBarCaption")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.FontWeight(600))
+				ui.Text(tableCopy(locale, "ValueBarCaption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
 				ui.Box().Style(style.Grow(1))
 
 				button.StyleButton(ui.Button(tableCopy(locale, "ValueBarReplay")), button.Style{Size: button.Small}).
@@ -251,7 +253,7 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 			})
 		}
 
-		table.Table(rows, func(row valueBarRow) string { return row.ID }, columns, func(row valueBarRow, col int) {
+		table.Table(rows.Get, func(row valueBarRow) string { return row.ID }, columns, func(row valueBarRow, col int) {
 			timing := func() table.ValueBarEntranceOptions {
 				index := positions.Get()[row.ID]
 				return table.ValueBarEntranceOptions{RowIndex: index, EntranceKey: entranceKey.Get(), Duration: d.entranceDuration(), Stagger: d.entranceStagger(), ReduceMotion: d.Reduced.Get()}
@@ -261,7 +263,7 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Gap(8)).Children(func() {
 					ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 						if row.Icon != nil {
-							ui.Icon(row.Icon).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary })).AccessHidden(true)
+							ui.Icon(row.Icon).Style(style.Width(14), style.Height(14), paintutil.TertiaryText(tok)).AccessHidden(true)
 						}
 					})
 					ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
@@ -291,7 +293,11 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 func valueBarTableCode(d *valueBarTableDemo) string {
 	durMs := int(math.Round(d.DurationMs.Get()))
 	stagMs := int(math.Round(d.StaggerMs.Get()))
-	return d.code.get(valueBarCodeKey{d.Reduced.Get(), d.Empty.Get(), durMs, stagMs}, func() string {
+	cacheKey := valueBarCodeKey{d.Reduced.Get(), d.Empty.Get(), durMs, stagMs}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		empty := ""
 		if d.Empty.Get() {
 			empty = "\n    rows = nil // An empty supplied snapshot."
@@ -456,7 +462,7 @@ func (s *State) tableValueBarsSections() documentDetail {
 					})
 					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(20)).Children(func() {
 						ui.Column().Style(style.MinWidth(220), style.Grow(1), style.Gap(6)).Children(func() {
-							ui.Text(durLabel).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }))
+							ui.Text(durLabel).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
 							slider.SliderInput(d.DurationMs, 100, 3000, slider.SliderInputOptions{
 								Options: slider.Options{
 									Label:        durLabel,
@@ -469,7 +475,7 @@ func (s *State) tableValueBarsSections() documentDetail {
 						})
 
 						ui.Column().Style(style.MinWidth(220), style.Grow(1), style.Gap(6)).Children(func() {
-							ui.Text(stagLabel).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }))
+							ui.Text(stagLabel).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
 							slider.SliderInput(d.StaggerMs, 0, 300, slider.SliderInputOptions{
 								Options: slider.Options{
 									Label:        stagLabel,

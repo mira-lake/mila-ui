@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"slices"
 
 	"github.com/egoist/mygo/style"
@@ -12,7 +13,7 @@ import (
 )
 
 type envEditorDemo struct {
-	Values                     *ui.Signal[[]enveditor.Variable]
+	Values                     *ui.Signal[*[]enveditor.Variable]
 	Seeded                     bool
 	Narrow, ReadOnly, Disabled *ui.Signal[bool]
 }
@@ -26,12 +27,14 @@ func (d *envEditorDemo) seed() {
 	}
 	d.Seeded = true
 	d.Narrow, d.ReadOnly, d.Disabled = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
-	d.Values = ui.NewSignalFunc([]enveditor.Variable{
+	d.Values = ui.NewSignalFunc(&[]enveditor.Variable{
 		{ID: "app", Key: "APP_URL", Value: "https://app.example.com"},
 		{ID: "region", Key: "REGION", Value: "eu-west"},
 		{ID: "level", Key: "LOG_LEVEL", Value: "info"},
-	}, slices.Equal[[]enveditor.Variable])
+	}, func(a, b *[]enveditor.Variable) bool { return slices.Equal(*a, *b) })
 }
+
+func (d *envEditorDemo) values() []enveditor.Variable { return *d.Values.Get() }
 
 func renderEnvEditor(d *envEditorDemo) {
 	c := ui.Current()
@@ -46,13 +49,13 @@ func renderEnvEditor(d *envEditorDemo) {
 		// A replacement mount can start before its predecessor retires.
 		// Only the host's values survive it. Each editor owns its own row drafts.
 		var state enveditor.State
-		enveditor.Editor(&state, d.Values, enveditor.Options{
+		enveditor.Editor(&state, readers.Func[[]enveditor.Variable](d.values), enveditor.Options{
 			TitleFunc:       func() string { return envCopy(c.Locale(), "Heading") },
 			DescriptionFunc: func() string { return envCopy(c.Locale(), "Description") },
 			Environment:     true,
 			ReadOnlyFunc:    d.ReadOnly.Get,
 			DisabledFunc:    d.Disabled.Get,
-			OnChange:        d.Values.Set,
+			OnChange:        func(v []enveditor.Variable) { d.Values.Set(new(v)) },
 		})
 	})
 }
@@ -78,7 +81,7 @@ func (s *State) envEditorSections() documentDetail {
 				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 					for _, action := range []string{"External", "Long"} {
 						button.Button(func() string { return envCopy(c.Locale(), action) }, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).OnClick(func() {
-							next := slices.Clone(d.Values.Peek())
+							next := slices.Clone(*d.Values.Peek())
 							for i := range next {
 								if action == "External" && next[i].ID == "region" {
 									next[i].Value = "ap-southeast"
@@ -87,7 +90,7 @@ func (s *State) envEditorSections() documentDetail {
 									next[i].Value = "https://app.example.com/projects/observability?region=eu-west&level=info#overview\nSecond line: \"release\""
 								}
 							}
-							d.Values.Set(next)
+							d.Values.Set(new(next))
 						})
 					}
 				})

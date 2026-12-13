@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -44,7 +45,7 @@ type hoverCardDemo struct {
 	LastOpened, Selected, Placement *ui.Signal[string]
 	Activations                     *ui.Signal[int]
 	Disabled, Reduced               *ui.Signal[bool]
-	code                            exampleCodeCache[hoverCardCodeKey]
+	code                            exampleCodeCache
 }
 
 type hoverCardFamily struct {
@@ -362,7 +363,7 @@ func renderHoverCardHandoff(d *hoverCardDemo) {
 						// Reserve a permanent trailing indicator slot so activating a
 						// preview never shifts the timestamp or shrinks title width.
 						ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-							stamp := ui.Text(meta).Style(style.NoShrink(true), cardCaption(), style.FontFeatures("tnum"), style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Muted })))
+							stamp := ui.Text(meta).Style(style.NoShrink(true), cardCaption(), style.FontFeatures("tnum"), paintutil.MutedText(theme.TokensOf()))
 							if d.bindRowLabels != nil {
 								d.bindRowLabels(r.idx, txt, stamp)
 							}
@@ -645,7 +646,10 @@ func (s *State) hoverCardSections(index int) documentDetail {
 	moduleID := s.Browser.Module
 	buildCode := func() string {
 		key := hoverCardCodeKey{Locale: locale, Placement: d.Placement.Get(), Disabled: d.Disabled.Get(), Reduced: d.Reduced.Get()}
-		return d.code.get(key, func() string { return hoverCardSource(index, locale, key) })
+		if d.code.matches(key) {
+			return d.code.text
+		}
+		return d.code.store(key, hoverCardSource(index, locale, key))
 	}
 	var feedback func()
 	if index < 2 {
@@ -704,7 +708,7 @@ func (s *State) hoverCardSections(index int) documentDetail {
 				}
 				if w := s.window; w != nil {
 					ui.Show(func() bool {
-						route := w.route.Get()
+						route := *w.route.Get()
 						if module {
 							return route.mode == "module" && route.module == moduleID
 						}

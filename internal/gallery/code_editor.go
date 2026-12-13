@@ -30,7 +30,7 @@ func codeEditorIndex(id string) int { return slices.Index(codeEditorIDs, id) }
 type codeEditorFamily struct{ Forms, Previews, Modules [13]*codeEditorDemo }
 
 type codeEditorDemo struct {
-	code                                          exampleCodeCache[codeEditorCodeKey]
+	code                                          exampleCodeCache
 	Handles                                       [2]ui.Element
 	Views                                         [2]*editor.State
 	Document                                      *codeeditor.FileDocument
@@ -408,7 +408,10 @@ func codeEditorUsage(index int, d *codeEditorDemo) string {
 	if index != 8 && index != 9 && index != 10 {
 		key.Preferences[0].ReadOnly = d.readOnly.Get()
 	}
-	return d.code.get(key, func() string { return buildCodeEditorUsage(key) })
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, buildCodeEditorUsage(key))
 }
 func buildCodeEditorUsage(key codeEditorCodeKey) string {
 	index := key.Index

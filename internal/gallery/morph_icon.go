@@ -33,7 +33,7 @@ type morphIconDemo struct {
 	BtnPrimary *ui.Signal[bool]
 	Size       *ui.Signal[string]
 	Reduced    *ui.Signal[bool]
-	code       exampleCodeCache[morphIconCodeKey]
+	code       exampleCodeCache
 }
 
 type morphIconFamily struct {
@@ -244,7 +244,7 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 								}))
 							}
 						},
-					}).Role(ui.RoleToggleButton).Checked(item.on).OnClick(func() { item.on.Set(!item.on.Peek()) })
+					}).Role(ui.RoleToggleButton).Checked(item.on).OnClick(toggleFlag(item.on))
 				}
 			})
 		})
@@ -297,7 +297,10 @@ func renderMorphTile(d *morphIconDemo, item morphIconMeta, on *ui.Signal[bool], 
 
 func (d *morphIconDemo) source() string {
 	key := morphIconCodeKey{Size: d.Size.Get(), Reduced: d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		size := morphIconSizeDIP(key.Size)
 		return fmt.Sprintf(`// open and playing are *ui.Signal[bool] values retained by the host.
 icons.Morph(icons.MorphMenu, open, icons.MorphOptions{

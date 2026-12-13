@@ -34,12 +34,12 @@ func (s *sessionViewState) mountSession(locale string) *sessionMount {
 	})
 	c := ui.Current()
 	hidden := c.WindowHidden()
-	ui.Watch(func() time.Time {
+	watchSessionTime(func() time.Time {
 		if hidden.Get() {
 			return time.Time{}
 		}
 		return s.nextWake()
-	}, func(at, _ time.Time) {
+	}, func(at time.Time) {
 		m.stopClock()
 		if at.IsZero() || s.mounted != m {
 			return
@@ -57,6 +57,10 @@ func (s *sessionViewState) mountSession(locale string) *sessionMount {
 	return m
 }
 
+func watchSessionTime(next func() time.Time, apply func(time.Time)) {
+	ui.WatchFunc(func() *time.Time { return new(next()) }, func(at, _ *time.Time) { apply(*at) }, func(a, b *time.Time) bool { return *a == *b })
+}
+
 func (s *sessionViewState) nextWake() time.Time {
 	var next time.Time
 	include := func(at time.Time) {
@@ -64,7 +68,7 @@ func (s *sessionViewState) nextWake() time.Time {
 			next = at
 		}
 	}
-	if turn := s.working.turn.Get(); turn.running() {
+	if turn := *s.working.turn.Get(); turn.running() {
 		include(turn.startedAt.Add(turn.elapsed + time.Second))
 		include(turn.due)
 	}
@@ -84,9 +88,9 @@ func (s *sessionViewState) localizeContext(locale string) {
 	for i, c := range s.compactNext.Categories {
 		s.compactNext.Categories[i].Name = sessionContextCategoryName(locale, c.ID)
 	}
-	if op := s.compaction.Peek(); op.Phase == meter.ContextCompactionDone {
+	if op := *s.compaction.Peek(); op.Phase == meter.ContextCompactionDone {
 		op.Detail = sessionCompactDetail(locale)
-		s.compaction.Set(op)
+		s.compaction.Set(new(op))
 	}
 }
 
@@ -106,7 +110,7 @@ func (s *sessionViewState) startCompaction(locale string) {
 	s.compactNext = next
 	s.compactReleased = released
 	s.compactDue = ui.Current().Now().Add(3 * theme.DurationSlow)
-	s.compaction.Set(meter.ContextCompaction{
+	s.compaction.Set(&meter.ContextCompaction{
 		ID:                fmt.Sprintf("session-compact-%d", s.compactSeq),
 		Phase:             meter.ContextCompactionRunning,
 		Targets:           []meter.ContextCompactionTarget{{CategoryID: "history", Amount: released}},
@@ -115,7 +119,7 @@ func (s *sessionViewState) startCompaction(locale string) {
 }
 
 func (s *sessionViewState) advanceCompaction(now time.Time, locale string) {
-	op := s.compaction.Peek()
+	op := *s.compaction.Peek()
 	if op.Phase != meter.ContextCompactionRunning || now.Before(s.compactDue) {
 		return
 	}
@@ -129,5 +133,5 @@ func (s *sessionViewState) advanceCompaction(now time.Time, locale string) {
 	} else {
 		op.Phase = meter.ContextCompactionCancelled
 	}
-	s.compaction.Set(op)
+	s.compaction.Set(new(op))
 }

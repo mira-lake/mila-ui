@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -33,7 +34,7 @@ type notificationDemo struct {
 	arrivals  int
 	syncReady *ui.Signal[bool]
 	topEnd    *ui.Signal[bool]
-	code      exampleCodeCache[notificationCodeKey]
+	code      exampleCodeCache
 }
 
 type notificationFamily struct {
@@ -230,7 +231,11 @@ func (s *State) renderNotificationDemo(index int, d *notificationDemo) {
 }
 
 func (d *notificationDemo) source(index int, language string, topEnd bool) string {
-	return d.code.get(notificationCodeKey{language: language, topEnd: index == 6 && topEnd}, func() string {
+	cacheKey := notificationCodeKey{language: language, topEnd: index == 6 && topEnd}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		if index == 6 {
 			placement := "notification.NotificationBottomEnd"
 			if topEnd {
@@ -340,8 +345,8 @@ func (s *State) notificationSections(index int) documentDetail {
 	var feedback func()
 	if index == 2 || index == 6 {
 		feedback = func() {
-			ui.Show(func() bool { return d.feedback.Get() != "" }, func() {
-				ui.Text(d.feedback).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+			ui.Show(textDiffers(d.feedback, ""), func() {
+				ui.Text(d.feedback).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 			})
 		}
 	}

@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -95,8 +97,8 @@ func renderFileTypeIconsWithDemo(demo *fileTypeIconsDemo) {
 	}
 	preview.Children(func() {
 		tok := theme.TokensOf()
-		iconTint := ui.NewMemo(func() theme.Tint { return demo.TintEdit.PreviewTint(demo.IconTint.Get()) })
-		body := style.FontSize(func() float32 { return tok.Get().Typography.Body })
+		iconTint := readers.Memo(func() theme.Tint { return demo.TintEdit.PreviewTint(demo.IconTint.Get()) })
+		body := paintutil.BodySize(tok)
 		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520)).Children(func() {
 			renderIconTintSection("file-type-tint-section", &demo.TintEdit, demo.IconTint)
 		})
@@ -122,7 +124,7 @@ func renderFileTypeIconsWithDemo(demo *fileTypeIconsDemo) {
 						ui.Column().Style(style.MinWidth(0), style.Gap(2)).Children(func() {
 							ui.Text(folder.path).Style(body, style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
 
-							ui.Text(galleryText(locale, folder.label)).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+							ui.Text(galleryText(locale, folder.label)).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 						})
 					})
 				}

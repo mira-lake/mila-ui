@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/gauge"
@@ -28,7 +29,7 @@ type gaugeDemo struct {
 	Value            *ui.Signal[float64]
 	Unknown, Reduced *ui.Signal[bool]
 	Replay           *ui.Signal[int]
-	code             exampleCodeCache[gaugeCodeKey]
+	code             exampleCodeCache
 }
 type gaugeFamily struct{ Forms, Modules, Previews [len(gaugeIDs)]gaugeDemo }
 
@@ -77,7 +78,7 @@ func renderGauge(index int, d *gaugeDemo) {
 	d.ensure(index)
 	locale := c.Locale()
 	ui.DynamicOn(d.Replay.Get, func(_ int) {
-		o := ui.Untrack(func() gauge.Options { return gaugeOptions(index, d, locale) })
+		o := readers.UntrackValue(func() gauge.Options { return gaugeOptions(index, d, locale) })
 		// The static flag forces reduced motion for the entire mount.
 		o.ReduceMotion = false
 		o.ValueFunc, o.UnknownFunc, o.ReduceMotionFunc = d.Value.Get, d.Unknown.Get, d.Reduced.Get
@@ -86,7 +87,11 @@ func renderGauge(index int, d *gaugeDemo) {
 }
 func (d *gaugeDemo) source(index int, language string) string {
 	d.ensure(index)
-	return d.code.get(gaugeCodeKey{language, d.Value.Get(), d.Unknown.Get(), d.Reduced.Get()}, func() string {
+	cacheKey := gaugeCodeKey{language, d.Value.Get(), d.Unknown.Get(), d.Reduced.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		o := gaugeOptions(index, d, language)
 		var b strings.Builder
 		fmt.Fprintf(&b, "gauge.Gauge(gauge.Options{\n    Label: %q, Value: %g,\n", o.Label, o.Value)

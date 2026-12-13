@@ -16,10 +16,10 @@ import (
 // have no effect on the workspace selection or project filters.
 func (d *navState) renderSidebarBotSection(locale string, reduced bool) {
 	collapsed := ui.NewSignal(d.botsCollapsed)
-	bots := ui.NewSignalFunc(d.bots, nil)
+	botCount := ui.NewSignal(len(d.bots))
 	add := func() {
 		d.createBot()
-		bots.Set(d.bots)
+		botCount.Set(len(d.bots))
 		collapsed.Set(false)
 	}
 	toggle := func() {
@@ -29,11 +29,11 @@ func (d *navState) renderSidebarBotSection(locale string, reduced bool) {
 	full := style.Of(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true))
 	ui.Column().Key("wb-nav-bots").Style(full).Children(func() {
 		ui.Column().Style(full, style.Padding(theme.SpaceMicro, theme.SpaceTight, theme.SpaceHairline, theme.SpaceTight)).Children(func() {
-			botHeader(locale, reduced, collapsed, func() int { return len(bots.Get()) }, toggle, add)
+			botHeader(locale, reduced, collapsed, botCount.Get, toggle, add)
 		})
 		ui.Show(func() bool { return !collapsed.Get() }, func() {
 			ui.Column().Key("wb-bot-list").Style(full, style.Padding(theme.SpaceTight), style.Gap(theme.SpaceHairline)).Children(func() {
-				ui.For(bots, func(name string) string { return name }, func(name string) {
+				ui.For(func() []string { return d.bots[:botCount.Get()] }, stringKey, func(name string) {
 					sidebar.ActionRow(name, icons.Bot(), sidebar.ActionRowOptions{Height: 30})
 				})
 			})
@@ -46,7 +46,7 @@ func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count fun
 	hover := ui.NewSignal(false)
 	row := ui.Box().Key("wb-bot-header").OnHover(hover.Set).Style(
 		style.Columns(style.Repeat(1, style.Fr(1))), style.Width(style.Fill), style.MinWidth(0), style.Height(30),
-		style.Radius(func() float32 { return tok.Get().Radius.Control }))
+		wbControlRadius(tok))
 	layer := style.Of(style.ColumnStart(1), style.RowStart(1), style.Width(style.Fill), style.Height(30))
 	pass := func(float32, float32, ui.Rect) bool { return false }
 	quiet := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced}
@@ -71,7 +71,7 @@ func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count fun
 			style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceMicro)).HitTest(pass)
 		face.Children(func() {
 			ui.Row().Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center), style.Gap(theme.SpaceMicro)).HitTest(pass).Children(func() {
-				caption := style.FontSize(func() float32 { return tok.Get().Typography.Caption })
+				caption := wbCaptionSize(tok)
 				ui.Text("Bot").Style(caption, style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.TextColor(func() style.Color {
 					if hot() {
 						return tok.Get().Text.Primary
@@ -131,7 +131,7 @@ func botChevron(collapsed ui.Reader[bool], reduced bool) ui.Element {
 	still := motion.Reduced(reduced)
 	angle := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationNormal})
 	first := true
-	ui.Watch(func() [2]bool { return [2]bool{collapsed.Get(), still.Get()} }, func(v, _ [2]bool) {
+	ui.WatchFunc(func() *[2]bool { return &[2]bool{collapsed.Get(), still.Get()} }, func(v, _ *[2]bool) {
 		var target float32
 		if v[0] {
 			target = -90
@@ -142,7 +142,7 @@ func botChevron(collapsed ui.Reader[bool], reduced bool) ui.Element {
 			angle.Set(target)
 		}
 		first = false
-	})
+	}, func(a, b *[2]bool) bool { return *a == *b })
 	return ui.Icon(icons.ChevronDown()).Key("wb-bot-chev").Style(style.Size(theme.IconMicro), style.NoShrink(true), style.Rotate(func() float32 {
 		if c.Direction() == ui.RightToLeft {
 			return -angle.Get()

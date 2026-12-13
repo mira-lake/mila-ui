@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -45,11 +46,11 @@ type toolbarDemo struct {
 	Small, Chrome, Disabled, Reduced, HideSummary *ui.Signal[bool]
 	OverviewOpen, TerminalOpen, KeepAwake         *ui.Signal[bool]
 	ReviewCount                                   *ui.Signal[int]
-	RunnerState                                   *ui.Signal[badge.BadgePresence]
+	RunnerState                                   *ui.Signal[uint8]
 	AlertUnread                                   *ui.Signal[bool]
 	TargetEnv, LastAction                         *ui.Signal[string]
 	ActionCount                                   *ui.Signal[int]
-	code                                          exampleCodeCache[toolbarCodeKey]
+	code                                          exampleCodeCache
 }
 
 type toolbarFamily struct {
@@ -68,7 +69,7 @@ func (d *toolbarDemo) ensureSeeded(index int) {
 	d.Disabled, d.Reduced, d.HideSummary = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	d.OverviewOpen, d.TerminalOpen, d.KeepAwake = ui.NewSignal(false), ui.NewSignal(true), ui.NewSignal(false)
 	d.ReviewCount = ui.NewSignal(3)
-	d.RunnerState = ui.NewSignal(badge.PresenceDegraded)
+	d.RunnerState = ui.NewSignal(uint8(badge.PresenceDegraded))
 	d.AlertUnread = ui.NewSignal(true)
 	d.TargetEnv, d.LastAction = ui.NewSignal("staging"), ui.NewSignal("")
 	d.ActionCount = ui.NewSignal(0)
@@ -230,7 +231,7 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 			Tone:  badge.BadgeBrand,
 			Label: toolbarCopy(locale, "BadgeReviewsLabel"),
 		}
-		runnerBadge := badge.PresenceBadge(d.RunnerState.Get())
+		runnerBadge := badge.PresenceBadge(badge.BadgePresence(d.RunnerState.Get()))
 		alertBadge := badge.Options{
 			Dot:       true,
 			Invisible: !d.AlertUnread.Get(),
@@ -409,7 +410,7 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 		// Width preset & step controls
 		presets := toolbarWidthPresets(locale, index)
 		ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(toolbarCopy(locale, "WidthPresets")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+			ui.Text(toolbarCopy(locale, "WidthPresets")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			for _, p := range presets {
 				variant := func() button.Variant {
 					if d.StageWidth.Get() == p.width {
@@ -434,7 +435,7 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 		// Form-specific live state controls for Badged Overflow Toolbar (Toolbar-03)
 		if index == 2 {
 			ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text(toolbarCopy(locale, "BadgeControls")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+				ui.Text(toolbarCopy(locale, "BadgeControls")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 				button.Button("-", button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: func() bool { return d.Disabled.Get() || d.ReviewCount.Get() <= 0 }},
 				}).Label(toolbarCopy(locale, "ReviewsDec")).OnClick(func() {
@@ -456,13 +457,13 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 				button.Button(toolbarCopy(locale, "CycleRunner"), button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.Disabled.Get},
 				}).OnClick(func() {
-					switch d.RunnerState.Peek() {
+					switch badge.BadgePresence(d.RunnerState.Peek()) {
 					case badge.PresenceOnline:
-						d.RunnerState.Set(badge.PresenceDegraded)
+						d.RunnerState.Set(uint8(badge.PresenceDegraded))
 					case badge.PresenceDegraded:
-						d.RunnerState.Set(badge.PresenceError)
+						d.RunnerState.Set(uint8(badge.PresenceError))
 					default:
-						d.RunnerState.Set(badge.PresenceOnline)
+						d.RunnerState.Set(uint8(badge.PresenceOnline))
 					}
 				})
 				checkbox.Checkbox(d.AlertUnread, checkbox.Options{
@@ -474,7 +475,7 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 
 		// Honest state receipt
 		receipt := func() string { return toolbarReceiptText(locale, index, d) }
-		ui.Text(receipt).Role(ui.RoleStatus).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return pal.Get().Text.Secondary }))
+		ui.Text(receipt).Role(ui.RoleStatus).Style(paintutil.CaptionSize(theme.TokensOf()), style.FontFeatures("tnum"), paintutil.SecondaryText(pal))
 	})
 }
 
@@ -562,7 +563,10 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 		noDotSum:    d.HideSummary.Get(),
 		reviewCount: d.ReviewCount.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		sz := "button.Medium"
 		if d.Small.Get() {
 			sz = "button.Small"

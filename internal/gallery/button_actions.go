@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -29,7 +28,7 @@ func renderActionButton(id string, d *buttonExample) {
 	button.ActionGroup().Style(style.Gap(6)).Children(func() {
 		button.CopyButton(galleryText(c.Locale(), "actionCopyLabel"), galleryText(c.Locale(), "actionSample"), button.CopyButtonOptions{Style: face, ExpandLabel: id == "button-expand"})
 		if id == "button-expand" {
-			button.ExpandingIconButton(galleryText(c.Locale(), "actionBranchLabel"), icons.GitFork(), face).OnClick(func() { d.Last.Set("actionBranchFeedback") })
+			button.ExpandingIconButton(galleryText(c.Locale(), "actionBranchLabel"), icons.GitFork(), face).OnClick(setText(d.Last, "actionBranchFeedback"))
 		}
 	})
 }
@@ -72,7 +71,11 @@ type actionCodeKey struct {
 }
 
 func (d *buttonExample) actionCode(id, language string) string {
-	return d.actionSource.get(actionCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get()}, func() string {
+	cacheKey := actionCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get()}
+	if d.actionSource.matches(cacheKey) {
+		return d.actionSource.text
+	}
+	return d.actionSource.build(cacheKey, func() string {
 		code := fmt.Sprintf(`button.CopyButton(%q, %q, button.CopyButtonOptions{
     Style: button.Style{Size: button.Small, Variant: button.Quiet,
         IconOnly: %t, Disabled: %t, ReduceMotion: %t},

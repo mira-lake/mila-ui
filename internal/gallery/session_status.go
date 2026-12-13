@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -30,7 +31,7 @@ type sessionStatusDemo struct {
 	Tone, Semantics, Saturation  *ui.Signal[string]
 	Unread, QueuePaused, Reduced *ui.Signal[bool]
 	initialized                  bool
-	code                         exampleCodeCache[sessionStatusCodeKey]
+	code                         exampleCodeCache
 }
 type sessionStatusFamily struct{ Form, Module, Preview sessionStatusDemo }
 
@@ -68,12 +69,12 @@ func (d *sessionStatusDemo) saturation() status.SessionDotSaturation {
 
 func sessionBodySize() style.Attr {
 	tok := theme.TokensOf()
-	return style.FontSize(func() float32 { return tok.Get().Typography.Body })
+	return paintutil.BodySize(tok)
 }
 
 func sessionCaptionSize() style.Attr {
 	tok := theme.TokensOf()
-	return style.FontSize(func() float32 { return tok.Get().Typography.Caption })
+	return paintutil.CaptionSize(tok)
 }
 
 func renderSessionStatus(d *sessionStatusDemo) {
@@ -108,7 +109,10 @@ func renderSessionStatus(d *sessionStatusDemo) {
 func sessionStatusSource(d *sessionStatusDemo) string {
 	d.init()
 	key := sessionStatusCodeKey{d.Tone.Get(), d.Semantics.Get(), d.Saturation.Get(), d.Unread.Get(), d.QueuePaused.Get(), d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		extra := ""
 		if d.semantics() == status.SessionDotFocused {
 			extra += " Semantics: status.SessionDotFocused,"

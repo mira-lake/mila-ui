@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -135,7 +136,7 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []capacityRe
 func renderCapacityReading(index int, d *usageDemo, size ui.Reader[ui.Size], availW float32) {
 	c := ui.Current()
 	locale := c.Locale()
-	rows := ui.NewMemoFunc(func() []capacityReadingDemoRow {
+	rows := readers.MemoFunc(func() []capacityReadingDemoRow {
 		return capacityReadingOptions(index, d, locale)
 	}, nil)
 	kind := capacityReadingBaseKind(index)

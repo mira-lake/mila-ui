@@ -98,8 +98,8 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	}
 	tt.ClickAt(ui.Point{X: moss.Bounds.X + moss.Bounds.W/2, Y: moss.Bounds.Y + moss.Bounds.H/2})
 	mcpIdx := toolSemanticCategoryIndex("mcp")
-	if s.tones[mcpIdx].Peek() != card.ToolIconMoss {
-		t.Fatalf("mcp tone = %v, want ToolIconMoss", s.tones[mcpIdx].Peek())
+	if card.ToolIconTone(s.tones[mcpIdx].Peek()) != card.ToolIconMoss {
+		t.Fatalf("mcp tone = %v, want ToolIconMoss", card.ToolIconTone(s.tones[mcpIdx].Peek()))
 	}
 	if got, want := categoryColor(t, &s, light, "mcp"), testIconTint(t, light, card.ToolIconMoss, float32(defaultToolIconIntensity/100)); got != want {
 		t.Fatalf("mcp light tint after swatch = %v, want %v", got, want)
@@ -127,8 +127,8 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 		t.Fatal("missing inline reset button for modified MCP / Extension row")
 	}
 	tt.ClickAt(ui.Point{X: mcpReset.Bounds.X + mcpReset.Bounds.W/2, Y: mcpReset.Bounds.Y + mcpReset.Bounds.H/2})
-	if s.tones[mcpIdx].Peek() != card.ToolIconNeutral || s.sectionModifiedCount(toolSectionCore) != 1 {
-		t.Fatalf("inline MCP reset failed: tone=%v count=%d", s.tones[mcpIdx].Peek(), s.sectionModifiedCount(toolSectionCore))
+	if card.ToolIconTone(s.tones[mcpIdx].Peek()) != card.ToolIconNeutral || s.sectionModifiedCount(toolSectionCore) != 1 {
+		t.Fatalf("inline MCP reset failed: tone=%v count=%d", card.ToolIconTone(s.tones[mcpIdx].Peek()), s.sectionModifiedCount(toolSectionCore))
 	}
 	mustClick(t, tt, "Reset (1)")
 	if s.sectionModifiedCount(toolSectionCore) != 0 {
@@ -173,9 +173,9 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	mustClick(t, tt, "Reset defaults")
 	if !s.isDefault() || !s.globalEnabled.Peek() || s.tint.Peek().IsSet() ||
 		s.selectedCardStyle() != card.ToolCallOutlined || s.selectedGroupStyle() != card.ToolGroupContained ||
-		s.tones[mcpIdx].Peek() != card.ToolIconNeutral || s.tintedCount() != 8 {
+		card.ToolIconTone(s.tones[mcpIdx].Peek()) != card.ToolIconNeutral || s.tintedCount() != 8 {
 		t.Fatalf("reset did not restore defaults: default=%v global=%v tint=%v card=%v group=%v mcp=%v tinted=%d",
-			s.isDefault(), s.globalEnabled.Peek(), s.tint.Peek(), s.cardStyle.Peek(), s.groupStyle.Peek(), s.tones[mcpIdx].Peek(), s.tintedCount())
+			s.isDefault(), s.globalEnabled.Peek(), s.tint.Peek(), s.cardStyle.Peek(), s.groupStyle.Peek(), card.ToolIconTone(s.tones[mcpIdx].Peek()), s.tintedCount())
 	}
 }
 
@@ -236,9 +236,9 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	src.tint.Set(theme.TintPercent(85))
 	src.cardStyle.Set("quiet")
 	src.groupStyle.Set("separated")
-	src.tones[toolSemanticCategoryIndex("system")].Set(card.ToolIconIndigo)
-	src.tones[toolSemanticCategoryIndex("mcp")].Set(card.ToolIconTeal)
-	src.tones[toolSemanticCategoryIndex("read")].Set(card.ToolIconNeutral)
+	src.tones[toolSemanticCategoryIndex("system")].Set(uint8(card.ToolIconIndigo))
+	src.tones[toolSemanticCategoryIndex("mcp")].Set(uint8(card.ToolIconTeal))
+	src.tones[toolSemanticCategoryIndex("read")].Set(uint8(card.ToolIconNeutral))
 
 	raw, err := src.encodeSnapshot()
 	if err != nil {
@@ -252,9 +252,9 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	if dst.globalEnabled.Peek() != false || !dst.busyIconAccent.Peek() || !dst.tint.Peek().IsSet() || dst.tint.Peek().Percent(theme.DefaultTintAmount) != 85 ||
 		dst.selectedCardStyle() != card.ToolCallQuiet ||
 		dst.selectedGroupStyle() != card.ToolGroupSeparated ||
-		dst.tones[toolSemanticCategoryIndex("system")].Peek() != card.ToolIconIndigo ||
-		dst.tones[toolSemanticCategoryIndex("mcp")].Peek() != card.ToolIconTeal ||
-		dst.tones[toolSemanticCategoryIndex("read")].Peek() != card.ToolIconNeutral {
+		card.ToolIconTone(dst.tones[toolSemanticCategoryIndex("system")].Peek()) != card.ToolIconIndigo ||
+		card.ToolIconTone(dst.tones[toolSemanticCategoryIndex("mcp")].Peek()) != card.ToolIconTeal ||
+		card.ToolIconTone(dst.tones[toolSemanticCategoryIndex("read")].Peek()) != card.ToolIconNeutral {
 		t.Fatalf("round-trip mismatch: %+v", &dst)
 	}
 
@@ -269,8 +269,8 @@ func TestToolCallPrefsSnapshotRoundTripAndValidation(t *testing.T) {
 	if !clamped.tint.Peek().IsSet() || clamped.tint.Peek().Percent(theme.DefaultTintAmount) != minToolIconIntensity ||
 		clamped.selectedCardStyle() != card.ToolCallOutlined ||
 		clamped.selectedGroupStyle() != card.ToolGroupContained ||
-		clamped.tones[toolSemanticCategoryIndex("system")].Peek() != card.ToolIconMoss ||
-		clamped.tones[toolSemanticCategoryIndex("edit")].Peek() != card.ToolIconMutate {
+		card.ToolIconTone(clamped.tones[toolSemanticCategoryIndex("system")].Peek()) != card.ToolIconMoss ||
+		card.ToolIconTone(clamped.tones[toolSemanticCategoryIndex("edit")].Peek()) != card.ToolIconMutate {
 		t.Fatalf("unexpected clamped state: %+v", &clamped)
 	}
 	if !clamped.applySnapshot([]byte(`{"intensity":180}`)) || clamped.tint.Peek().Percent(theme.DefaultTintAmount) != 100 {
@@ -356,7 +356,7 @@ func TestToolCallPrefsPropagateAcrossPages(t *testing.T) {
 
 	// Category tint propagation on Compaction ("system" category).
 	prefs.groupStyle.Set("contained")
-	prefs.tones[toolSemanticCategoryIndex("system")].Set(card.ToolIconIndigo)
+	prefs.tones[toolSemanticCategoryIndex("system")].Set(uint8(card.ToolIconIndigo))
 	if string(renderCompaction(&prefs)) == string(compactionDefault) {
 		t.Fatal("Compaction card did not update when tinting system category")
 	}

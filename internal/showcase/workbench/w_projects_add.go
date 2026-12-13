@@ -20,11 +20,11 @@ import (
 
 type projectAddForm struct {
 	*projectForm
-	mode            *ui.Signal[projectAddMode]
+	mode            *ui.Signal[string]
 	node, path, url *ui.Signal[string]
 	source          *ui.Signal[*pathpicker.State]
-	inspection      *ui.Signal[nodeDirInspection]
-	dedup           *ui.Memo[projectDedupResult]
+	inspection      *ui.Signal[*nodeDirInspection]
+	dedup           ui.Reader[*projectDedupResult]
 }
 
 func renderProjectAddDialog(
@@ -48,28 +48,28 @@ func renderProjectAddDialog(
 		d := &state.Draft
 		f := &projectAddForm{
 			projectForm: newProjectForm(state, projects, nodes, locale, reduced),
-			mode:        ui.NewSignal(d.effectiveAddMode()),
+			mode:        ui.NewSignal(string(d.effectiveAddMode())),
 			node:        ui.NewSignal(d.NodeID),
 			path:        ui.NewSignal(d.Path),
 			url:         ui.NewSignal(d.CloneURL),
-			inspection:  ui.NewSignal(d.Inspection),
+			inspection:  ui.NewSignalFunc(new(d.Inspection), func(a, b *nodeDirInspection) bool { return *a == *b }),
 			source:      ui.NewSignal(state.pathPicker),
 		}
 		f.followText(f.url, &d.CloneURL, func() {
 			state.syncDraftCloneURLChange()
 			f.path.Set(d.Path)
 		})
-		f.dedup = ui.NewMemo(func() projectDedupResult {
+		f.dedup = ui.NewMemoFunc(func() *projectDedupResult {
 			id := f.node.Get()
 			f.observeRecords()
-			if f.mode.Get() == projectAddModeClone {
-				return state.evaluateCloneDedup(projectList(projects), id, f.path.Get(), f.url.Get())
+			if projectAddMode(f.mode.Get()) == projectAddModeClone {
+				return new(state.evaluateCloneDedup(projectList(projects), id, f.path.Get(), f.url.Get()))
 			}
-			if in := f.inspection.Get(); in.isSelectable() {
-				return state.evaluateAddDedup(projectList(projects), id, in.effectivePath(), in.RemoteURL)
+			if in := *f.inspection.Get(); in.isSelectable() {
+				return new(state.evaluateAddDedup(projectList(projects), id, in.effectivePath(), in.RemoteURL))
 			}
-			return projectDedupResult{}
-		})
+			return &projectDedupResult{}
+		}, func(a, b *projectDedupResult) bool { return *a == *b })
 		surface.Dialog(ui.NewSignal(true), surface.DialogOptions{
 			Title: wbText(locale, "新增项目", "New project"), Icon: icons.FolderGit2(), Width: projectsDialogWidth, OnDismiss: f.cancel,
 		}, f.body, func() {
@@ -85,7 +85,7 @@ func renderProjectAddDialog(
 
 func (f *projectAddForm) refreshSource() {
 	f.source.Set(f.pathPicker)
-	f.inspection.Set(f.Draft.Inspection)
+	f.inspection.Set(new(f.Draft.Inspection))
 	f.path.Set(f.Draft.Path)
 	f.refresh()
 }
@@ -107,7 +107,7 @@ func (f *projectAddForm) body() {
 				f.refreshSource()
 			},
 		})
-		ui.DynamicOn(f.mode.Get, func(mode projectAddMode) {
+		ui.DynamicOn(func() projectAddMode { return projectAddMode(f.mode.Get()) }, func(mode projectAddMode) {
 			clone := mode == projectAddModeClone
 			if clone {
 				f.cloneSource()
@@ -116,13 +116,13 @@ func (f *projectAddForm) body() {
 		})
 		ui.Show(func() bool { return f.dedup.Get().Kind != projectDedupBindGlobal }, func() {
 			f.nameFields(false)
-			ui.DynamicOn(f.mode.Get, func(mode projectAddMode) {
+			ui.DynamicOn(func() projectAddMode { return projectAddMode(f.mode.Get()) }, func(mode projectAddMode) {
 				if mode == projectAddModeClone {
 					f.addScope(false)
 					return
 				}
 				ui.Show(func() bool { return f.dedup.Get().Kind == projectDedupNone && f.inspection.Get().isSelectable() }, func() {
-					ui.DynamicOn(f.inspection.Get, f.initialization)
+					ui.DynamicOn(func() nodeDirInspection { return *f.inspection.Get() }, f.initialization)
 				})
 			})
 		})
@@ -137,7 +137,7 @@ func (f *projectAddForm) body() {
 			if k == projectDedupExactBinding || k == projectDedupNodeAlreadyBound {
 				return false
 			}
-			return f.mode.Get() != projectAddModeExisting || f.message.Get() != f.inspection.Get().errorMessage(locale)
+			return projectAddMode(f.mode.Get()) != projectAddModeExisting || f.message.Get() != f.inspection.Get().errorMessage(locale)
 		}, func() {
 			ui.Text(f.message).Style(ink.captionStyle, ink.danger)
 		})
@@ -146,7 +146,7 @@ func (f *projectAddForm) body() {
 
 func (f *projectAddForm) notice() {
 	ui.Dynamic(func() {
-		renderProjectAddDedupNotice(f.dedup.Get(), f.node.Get(), f.locale)
+		renderProjectAddDedupNotice(*f.dedup.Get(), f.node.Get(), f.locale)
 	})
 }
 
@@ -230,7 +230,7 @@ func (f *projectAddForm) destination(clone bool) {
 			})
 		})
 		if !clone {
-			ui.DynamicOn(f.inspection.Get, func(in nodeDirInspection) { renderProjectAddInspectionStatus(in, locale, f.reduced) })
+			ui.DynamicOn(func() nodeDirInspection { return *f.inspection.Get() }, func(in nodeDirInspection) { renderProjectAddInspectionStatus(in, locale, f.reduced) })
 			f.notice()
 			return
 		}

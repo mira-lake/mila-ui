@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
@@ -559,7 +561,7 @@ func (s *State) renderComposerConversation(d *composerConversationDemo, stage ui
 		// soon as scrolling reveals it. The stage owns its hit region.
 		label := i18n.Text("messageNavLatest", nil)
 		ui.Row().Key("latest-slot").Style(style.Position(style.Absolute), style.Left(0), style.Right(0),
-			style.Invisible(func() bool { return !d.readingHistory.Get() }),
+			style.Invisible(inverted(d.readingHistory)),
 			style.Bottom(func() float32 { return dock.Size().Get().Height + 8 }),
 			style.Justify(style.Center), style.ZIndex(2)).PassThrough(true).Children(func() {
 			composerAction(button.IconButton(label, icons.ArrowDown(), button.Style{
@@ -599,9 +601,9 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 		return min(w, max(1, window.Get().Width-2*padding))
 	}).Get
 	detail := ui.NewMemo(func() string { d.tray.changed.Get(); return d.tray.LastDetail })
-	hasDetail := ui.NewMemo(func() bool { return detail.Get() != "" })
+	hasDetail := ui.NewMemo(textDiffers(detail, ""))
 	type state struct{ running, paused bool }
-	status := ui.NewMemo(func() state {
+	status := readers.Memo(func() state {
 		d.tray.changed.Get()
 		_, running := d.tray.workingExecution()
 		return state{running, d.queuePaused}
@@ -646,7 +648,7 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 			return o
 		}}).Key("composer-conversation-editor")
 		if !compact {
-			ui.Watch(root.Size().Get, func(size, _ ui.Size) {
+			readers.WatchSnapshot(root.Size().Get, func(size, _ ui.Size) {
 				if size.Height > 0 && !d.toolbar.Composer.Expanded && d.editor != nil && d.editor.Valid() {
 					d.draftChrome.Set(max(0, size.Height-d.editor.LayoutBounds().H))
 				}
@@ -726,7 +728,7 @@ func trackConversationSelection(el *ui.TextAreaElement) {
 			anchor, caret = -1, -1
 		}
 	})
-	ui.Watch(el.Size().Get, func(size, prev ui.Size) {
+	readers.WatchSnapshot(el.Size().Get, func(size, prev ui.Size) {
 		if size.Height <= 0 || size.Height >= prev.Height || !el.Valid() || !el.Focused() || el.Composing() {
 			return
 		}
@@ -849,7 +851,7 @@ func (s *State) renderConversationControls(d *composerConversationDemo) {
 
 			composerAction(button.Button(galleryText(locale, "composerConversationSettingsButton"), button.Options{
 				Icon: icons.Sliders(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
-			}).Key("composer-settings-open"), func() { d.settingsOpen.Set(true) })
+			}).Key("composer-settings-open"), setFlag(d.settingsOpen, true))
 			d.renderTurnAction(locale)
 		})
 	})
@@ -921,31 +923,48 @@ func (d *composerConversationDemo) renderMessages(widthKey func() string) {
 				}
 				bubble(opts).Key(key)
 			}
-			ui.For(func() []composerConversationMessage { d.latestMessageID.Get(); return d.messages }, func(m composerConversationMessage) int { return m.id }, func(msg composerConversationMessage) {
+			ui.For(func() []int { return rowIndices(d.latestMessageID.Get()) }, intKey, func(i int) {
+				msg := d.messages[i]
 				renderUserBubble(fmt.Sprintf("conv-msg-%d", msg.id), msg, false)
 			})
-			ui.Show(func() bool { return !d.preferences.QueueEnabled.Get() }, func() {
+			ui.Show(inverted(d.preferences.QueueEnabled), func() {
 				type pending struct {
-					key string
-					msg composerConversationMessage
+					keys     []string
+					messages map[string]*composerConversationMessage
 				}
-				ui.For(func() []pending {
+				// Reordering keeps disclosure and selection. An edit under the
+				// same ID must replace the bubble's captured text and attachments.
+				var previous map[string]*composerConversationMessage
+				queue := ui.NewMemo(func() *pending {
 					d.tray.changed.Get()
-					var list []pending
+					view := &pending{messages: make(map[string]*composerConversationMessage)}
 					for _, blk := range d.toolbar.Composer.OrchestrationBlocks() {
 						if blk.Kind != composer.TurnBlockMessage {
 							continue
 						}
 						for _, queued := range blk.Messages {
-							msg := composerConversationMessage{text: queued.Text}
+							key := "queued-" + blk.ID + "-" + queued.ID
+							msg := &composerConversationMessage{text: queued.Text}
 							for _, att := range queued.Attachments {
 								msg.attachments = append(msg.attachments, att.Name)
 							}
-							list = append(list, pending{"queued-" + blk.ID + "-" + queued.ID, msg})
+							if old := previous[key]; old != nil && old.text == msg.text && slices.Equal(old.attachments, msg.attachments) {
+								msg = old
+							}
+							view.keys = append(view.keys, key)
+							view.messages[key] = msg
 						}
 					}
-					return list
-				}, func(p pending) string { return p.key }, func(p pending) { renderUserBubble(p.key, p.msg, true) })
+					previous = view.messages
+					return view
+				})
+				ui.For(func() []string { return queue.Get().keys }, stringKey, func(key string) {
+					mount.Keyed(func() *composerConversationMessage { return queue.Get().messages[key] }, func(msg *composerConversationMessage) {
+						if msg != nil {
+							renderUserBubble(key, *msg, true)
+						}
+					})
+				})
 			})
 		})
 	})

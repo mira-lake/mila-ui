@@ -45,7 +45,7 @@ type scrollProgressDemo struct {
 	ReduceMotion  *ui.Signal[bool]
 
 	appearances [3]*theme.Appearance
-	code        exampleCodeCache[scrollProgressCodeKey]
+	code        exampleCodeCache
 }
 
 func (d *scrollProgressDemo) appearancePreset(index int, mode theme.AppearanceMode) *theme.Appearance {
@@ -142,7 +142,7 @@ func renderScrollProgressShowcase(d *scrollProgressDemo, compact bool) {
 			d.Scroll.ScrollTo(0, d.Scroll.Y())
 		}
 	})
-	noSpring := func() bool { return !d.Spring.Get() }
+	noSpring := inverted(d.Spring)
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(560), style.Gap(10)).Children(func() {
 		stage := scrollprogress.Scroll(d.Scroll, scrollprogress.ScrollOptions{
 			HideScrollbarFunc: d.HideScrollbar.Get,
@@ -298,7 +298,10 @@ func scrollProgressUsageCode(d *scrollProgressDemo, locale string) string {
 		backToTop:     d.BackToTop.Get(),
 		reduceMotion:  d.ReduceMotion.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		posExpr := "scrollprogress.Top"
 		switch key.positionKey {
 		case "bottom":

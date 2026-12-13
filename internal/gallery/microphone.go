@@ -41,7 +41,7 @@ func (d *recorderDemo) startMicrophone() {
 	in.active = true
 	in.pending.Set(true)
 	d.Last.Set("MicRequest")
-	d.Samples.Set([56]float32{})
+	d.Samples.Set(&[56]float32{})
 	d.Elapsed.Set(0)
 	post := func(fn func()) {
 		in.publish(func() {
@@ -59,18 +59,18 @@ func (d *recorderDemo) startMicrophone() {
 				in.pending.Set(false)
 				d.Started = time.Time{}
 				d.Last.Set("MicListening")
-				d.Phase.Set(recorder.Recording)
+				d.Phase.Set(uint8(recorder.Recording))
 			})
 		},
 		level: func(level float32) {
 			post(func() {
-				if d.Phase.Peek() != recorder.Recording {
+				if recorder.Phase(d.Phase.Peek()) != recorder.Recording {
 					return
 				}
-				samples := d.Samples.Peek()
+				samples := *d.Samples.Peek()
 				copy(samples[:], samples[1:])
 				samples[len(samples)-1] = level
-				d.Samples.Set(samples)
+				d.Samples.Set(new(samples))
 			})
 		},
 		failed: func(key string) {
@@ -89,7 +89,7 @@ func (d *recorderDemo) stopMicrophone() {
 		in.epoch++
 		if in.active {
 			in.active = false
-			d.Phase.Set(recorder.Idle)
+			d.Phase.Set(uint8(recorder.Idle))
 			d.Last.Set("MicStopped")
 		}
 		in.pending.Set(false)

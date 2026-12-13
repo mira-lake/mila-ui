@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -36,7 +37,7 @@ type markdownEditorDemo struct {
 	sampleLocale                                 string
 	ReadOnly, HideToolbar, HideStatus, FullWidth *ui.Signal[bool]
 	SaveCount, PopoutCount                       *ui.Signal[int]
-	code                                         exampleCodeCache[markdownEditorCodeKey]
+	code                                         exampleCodeCache
 }
 
 type markdownEditorFamily struct {
@@ -159,10 +160,10 @@ func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 		frame := ui.Column().Key("md-editor-inspector-host").Style(style.Width(style.Fill), style.MinWidth(0), style.Overflow(style.Clip), theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
 		frame.Children(func() {
 			ui.Row().Key("inspector-header").Style(style.Width(style.Fill), style.Height(36), style.Padding(0, theme.SpaceControl), style.Align(style.Center), style.Gap(theme.SpaceTight), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
-				ui.Icon(icons.FilePenLine()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.TextColor(func() style.Color { return tok.Get().Text.Muted })).AccessHidden(true)
-				ui.Text(mdEditorCopy(locale, "InspectorTitle")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontWeight(600), style.TextColor(func() style.Color { return tok.Get().Text.Primary }))
+				ui.Icon(icons.FilePenLine()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), paintutil.MutedText(tok)).AccessHidden(true)
+				ui.Text(mdEditorCopy(locale, "InspectorTitle")).Style(paintutil.CaptionSize(tok), style.FontWeight(600), paintutil.PrimaryText(tok))
 				ui.Box().Style(style.Grow(1))
-				ui.Text("notes.md").Style(style.Dynamic(func() style.Attr { return style.Font(tok.Get().Typography.MonoFont) }), style.FontSize(func() float32 { return tok.Get().Typography.Micro }), style.TextColor(func() style.Color { return tok.Get().Text.Muted }))
+				ui.Text("notes.md").Style(style.Dynamic(func() style.Attr { return style.Font(tok.Get().Typography.MonoFont) }), paintutil.MicroSize(tok), paintutil.MutedText(tok))
 			})
 			markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{
 				Label:       mdEditorCopy(locale, "FramelessLabel"),
@@ -226,14 +227,14 @@ func renderMarkdownEditorSettings(d *markdownEditorDemo) {
 			checkbox.Checkbox(d.HideToolbar, checkbox.Options{Label: mdEditorCopy(locale, "HideToolbar")})
 			ui.Text(func() string {
 				return galleryText(locale, "mdEditorSavedReceipt", map[string]any{"count": d.SaveCount.Get()})
-			}).Hidden(func() bool { return d.SaveCount.Get() == 0 }).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Status.Success.Text }))
+			}).Hidden(func() bool { return d.SaveCount.Get() == 0 }).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Status.Success.Text }))
 			return
 		}
 		checkbox.Checkbox(d.HideStatus, checkbox.Options{Label: mdEditorCopy(locale, "HideStatus")})
 		checkbox.Checkbox(d.FullWidth, checkbox.Options{Label: mdEditorCopy(locale, "FullWidth")})
 		ui.Text(func() string {
 			return galleryText(locale, "mdEditorPopoutReceipt", map[string]any{"count": d.PopoutCount.Get()})
-		}).Hidden(func() bool { return d.PopoutCount.Get() == 0 }).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }))
+		}).Hidden(func() bool { return d.PopoutCount.Get() == 0 }).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), paintutil.SecondaryText(tok))
 	})
 }
 
@@ -246,7 +247,10 @@ func (d *markdownEditorDemo) source() string {
 		HideStatus:  d.HideStatus.Get(),
 		FullWidth:   d.FullWidth.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		if d.Index == 1 {
 			b.WriteString("// Retain markdowneditor.State on your window model and call Close() on retirement.\n")

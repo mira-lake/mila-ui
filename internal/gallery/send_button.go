@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 )
@@ -21,11 +20,11 @@ type sendButtonCodeKey struct {
 }
 
 type sendButtonDemo struct {
-	Status                          *ui.Signal[button.SendStatus]
+	Status                          *ui.Signal[int]
 	Disabled, Stopped, ReduceMotion *ui.Signal[bool]
 	Draft                           *ui.Signal[string]
 	until                           *ui.Signal[time.Time]
-	code                            exampleCodeCache[sendButtonCodeKey]
+	code                            exampleCodeCache
 }
 
 type sendButtonFamily struct{ Form, Module sendButtonDemo }
@@ -36,7 +35,7 @@ func (d *sendButtonDemo) init(locale string) {
 	if d.Status != nil {
 		return
 	}
-	d.Status = ui.NewSignal(button.SendIdle)
+	d.Status = ui.NewSignal(int(button.SendIdle))
 	d.Draft = ui.NewSignal(sendButtonCopy(locale, "Draft"))
 	d.Stopped, d.Disabled, d.ReduceMotion = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	d.until = ui.NewSignal(time.Time{})
@@ -44,7 +43,7 @@ func (d *sendButtonDemo) init(locale string) {
 
 func (d *sendButtonDemo) reset(locale string) {
 	d.until.Set(time.Time{})
-	d.Status.Set(button.SendIdle)
+	d.Status.Set(int(button.SendIdle))
 	d.Draft.Set(sendButtonCopy(locale, "Draft"))
 	d.Stopped.Set(false)
 	d.Disabled.Set(false)
@@ -56,9 +55,9 @@ func (d *sendButtonDemo) hint(locale string) string {
 	switch {
 	case d.Disabled.Get():
 		return sendButtonCopy(locale, "DisabledHint")
-	case d.Status.Get() == button.SendSubmitting:
+	case button.SendStatus(d.Status.Get()) == button.SendSubmitting:
 		return sendButtonCopy(locale, "SubmittingHint")
-	case d.Status.Get() == button.SendStreaming:
+	case button.SendStatus(d.Status.Get()) == button.SendStreaming:
 		return sendButtonCopy(locale, "StreamingHint")
 	case d.Stopped.Get():
 		return sendButtonCopy(locale, "StoppedHint")
@@ -71,8 +70,11 @@ func (d *sendButtonDemo) hint(locale string) string {
 
 func (d *sendButtonDemo) source(locale string) string {
 	d.init(locale)
-	key := sendButtonCodeKey{locale, d.Status.Get(), d.empty(), d.ReduceMotion.Get(), d.Disabled.Get()}
-	return d.code.get(key, func() string {
+	key := sendButtonCodeKey{locale, button.SendStatus(d.Status.Get()), d.empty(), d.ReduceMotion.Get(), d.Disabled.Get()}
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		status := "button.SendIdle"
 		switch key.Status {
 		case button.SendSubmitting:
@@ -105,7 +107,7 @@ func renderSendButtonComposer(d *sendButtonDemo) {
 	d.init(c.Locale())
 
 	ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
-		ui.TextInput(d.Draft).OnChange(func() { d.Stopped.Set(false) }).
+		ui.TextInput(d.Draft).OnChange(setFlag(d.Stopped, false)).
 			Placeholder(sendButtonCopy(c.Locale(), "Placeholder")).Label(sendButtonCopy(c.Locale(), "ComposerLabel")).
 			Disabled(d.Disabled).Style(style.Width(style.Fill))
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
@@ -114,21 +116,21 @@ func renderSendButtonComposer(d *sendButtonDemo) {
 				Style: button.Style{Size: button.Small, Variant: button.Quiet},
 			}).OnClick(func() { d.reset(c.Locale()) })
 			send := button.SendButton(button.SendButtonOptions{
-				StatusFunc: d.Status.Get, EmptyFunc: d.empty, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.ReduceMotion.Get,
+				StatusFunc: func() button.SendStatus { return button.SendStatus(d.Status.Get()) }, EmptyFunc: d.empty, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.ReduceMotion.Get,
 				OnSend: func() {
-					d.Status.Set(button.SendSubmitting)
+					d.Status.Set(int(button.SendSubmitting))
 					d.Stopped.Set(false)
 					d.until.Set(c.Now().Add(650 * time.Millisecond))
 				},
 				OnStop: func() {
 					d.until.Set(time.Time{})
-					d.Status.Set(button.SendIdle)
+					d.Status.Set(int(button.SendIdle))
 					d.Stopped.Set(true)
 				},
 			})
 			bindButtonDeadline(send, d.until, func() {
 				d.until.Set(time.Time{})
-				d.Status.Set(button.SendStreaming)
+				d.Status.Set(int(button.SendStreaming))
 			})
 		})
 	})

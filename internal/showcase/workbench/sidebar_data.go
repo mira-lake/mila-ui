@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -1176,7 +1177,7 @@ func (d *navState) pruneSettledArchives(locale string) {
 			return false
 		}
 		st := d.archives[s.ID]
-		return st == nil || ui.Untrack(st.Phase) != button.UndoSucceeded || ui.Untrack(st.Settled)
+		return st == nil || ui.Untrack(func() bool { return st.Phase() != button.UndoSucceeded || st.Settled() })
 	}
 	var existing map[string]bool
 	var added []archivedSessionRecord
@@ -1303,20 +1304,6 @@ func (d *navState) handleSessionAction(locale, projID, wtID string, sess sidebar
 	return false
 }
 
-func moveSliceItem[T any](items []T, from, to int) bool {
-	if from < 0 || from >= len(items) || to < 0 || to >= len(items) || from == to {
-		return false
-	}
-	item := items[from]
-	if from < to {
-		copy(items[from:to], items[from+1:to+1])
-	} else {
-		copy(items[to+1:from+1], items[to:from])
-	}
-	items[to] = item
-	return true
-}
-
 func (d *navState) setHiddenProjects(records []projectRecord) {
 	hiddenCount := 0
 	for _, r := range records {
@@ -1403,7 +1390,7 @@ func (d *navState) reorderVisibleProject(displayed []sidebar.WorkspaceProject, p
 		}
 	}
 	if fromIdx >= 0 && toIdx >= 0 {
-		moveSliceItem(d.projects, fromIdx, toIdx)
+		d.projects = reorderlist.MoveSlice(d.projects, fromIdx, toIdx)
 	}
 }
 
@@ -1413,7 +1400,7 @@ func (d *navState) reorderProject(projectID string, toIndex int) {
 	}
 	for i := range d.projects {
 		if d.projects[i].ID == projectID {
-			moveSliceItem(d.projects, i, toIndex)
+			d.projects = reorderlist.MoveSlice(d.projects, i, toIndex)
 			return
 		}
 	}
@@ -1429,7 +1416,7 @@ func (d *navState) reorderWorktree(projectID, worktreeID string, toIndex int) {
 		}
 		for wi := range d.projects[pi].Worktrees {
 			if d.projects[pi].Worktrees[wi].ID == worktreeID {
-				moveSliceItem(d.projects[pi].Worktrees, wi, toIndex)
+				d.projects[pi].Worktrees = reorderlist.MoveSlice(d.projects[pi].Worktrees, wi, toIndex)
 				return
 			}
 		}
@@ -1531,7 +1518,7 @@ func (d *navState) reorderSession(projectID, worktreeID, sessionID string, toInd
 				}
 				for si := range d.projects[pi].Worktrees[wi].Sessions {
 					if d.projects[pi].Worktrees[wi].Sessions[si].ID == sessionID {
-						moveSliceItem(d.projects[pi].Worktrees[wi].Sessions, si, toIndex)
+						d.projects[pi].Worktrees[wi].Sessions = reorderlist.MoveSlice(d.projects[pi].Worktrees[wi].Sessions, si, toIndex)
 						return
 					}
 				}
@@ -1541,7 +1528,7 @@ func (d *navState) reorderSession(projectID, worktreeID, sessionID string, toInd
 		}
 		for si := range d.projects[pi].Sessions {
 			if d.projects[pi].Sessions[si].ID == sessionID {
-				moveSliceItem(d.projects[pi].Sessions, si, toIndex)
+				d.projects[pi].Sessions = reorderlist.MoveSlice(d.projects[pi].Sessions, si, toIndex)
 				return
 			}
 		}

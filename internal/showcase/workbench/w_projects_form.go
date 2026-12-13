@@ -23,13 +23,13 @@ type projectInk struct {
 func projectColors() projectInk {
 	t := theme.TokensOf()
 	return projectInk{
-		primary:      s.TextColor(func() s.Color { return t.Get().Text.Primary }),
-		secondary:    s.TextColor(func() s.Color { return t.Get().Text.Secondary }),
-		muted:        s.TextColor(func() s.Color { return t.Get().Text.Muted }),
+		primary:      wbPrimaryText(t),
+		secondary:    wbSecondaryText(t),
+		muted:        wbMutedText(t),
 		warning:      s.TextColor(func() s.Color { return t.Get().Status.Warning.Text }),
 		danger:       s.TextColor(func() s.Color { return t.Get().Status.Danger.Text }),
-		caption:      s.FontSize(func() float32 { return t.Get().Typography.Caption }),
-		label:        s.FontSize(func() float32 { return t.Get().Typography.Label }),
+		caption:      wbCaptionSize(t),
+		label:        wbLabelSize(t),
 		mono:         s.Font(func() string { return t.Get().Typography.MonoFont }),
 		labelStyle:   s.Dynamic(func() s.Attr { return t.Get().Typography.Style(theme.TextLabel).Attr() }),
 		captionStyle: s.Dynamic(func() s.Attr { return t.Get().Typography.Style(theme.TextCaption).Attr() }),
@@ -47,7 +47,7 @@ type projectForm struct {
 	reduced                           bool
 	ink                               projectInk
 	name, prefix, tab, message, field *ui.Signal[string]
-	scope                             *ui.Signal[projectScope]
+	scope                             *ui.Signal[string]
 }
 
 func newProjectForm(state *projectManagerState, projects *[]projectRecord, nodes []nodeHostInfo, locale string, reduced bool) *projectForm {
@@ -63,7 +63,7 @@ func newProjectForm(state *projectManagerState, projects *[]projectRecord, nodes
 		name:                ui.NewSignal(d.Name),
 		prefix:              ui.NewSignal(d.Prefix),
 		tab:                 ui.NewSignal(d.ConfigTab),
-		scope:               ui.NewSignal(d.Scope),
+		scope:               ui.NewSignal(string(d.Scope)),
 		message:             ui.NewSignal(d.Error),
 		field:               ui.NewSignal(d.ErrorField),
 	}
@@ -95,7 +95,7 @@ func (f *projectForm) refresh() {
 	d := &f.Draft
 	f.name.Set(d.Name)
 	f.prefix.Set(d.Prefix)
-	f.scope.Set(d.Scope)
+	f.scope.Set(string(d.Scope))
 	f.message.Set(d.Error)
 	f.field.Set(d.ErrorField)
 	f.tab.Set(d.ConfigTab)

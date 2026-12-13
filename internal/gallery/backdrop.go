@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -34,7 +35,7 @@ type backdropDemo struct {
 	Reduced   *ui.Signal[bool]
 	ExitStyle *ui.Signal[string]
 	Dismissed *ui.Signal[bool]
-	code      exampleCodeCache[backdropCodeKey]
+	code      exampleCodeCache
 }
 
 type backdropFamily struct {
@@ -113,12 +114,12 @@ func backdropOptions(d *backdropDemo, preview bool) backdrop.HexagonOptions {
 	opts := backdrop.HexagonOptions{
 		CellSizeReader:     ui.NewMemo(func() float32 { return backdropCellSize(d.Size.Get()) }),
 		CellGapReader:      ui.NewMemo(func() float32 { return backdropCellGap(d.Gap.Get()) }),
-		NoEdgeFadeReader:   ui.NewMemo(func() bool { return !d.EdgeFade.Get() }),
+		NoEdgeFadeReader:   ui.NewMemo(inverted(d.EdgeFade)),
 		ReduceMotionReader: d.Reduced,
 	}
 	if !preview {
 		opts.DismissedReader = d.Dismissed
-		opts.ExitStyleReader = ui.NewMemo(func() backdrop.HexagonExitStyle { return backdropExitStyle(d.ExitStyle.Get()) })
+		opts.ExitStyleReader = readers.Memo(func() backdrop.HexagonExitStyle { return backdropExitStyle(d.ExitStyle.Get()) })
 	}
 	return opts
 }
@@ -207,7 +208,10 @@ func (d *backdropDemo) source() string {
 		ExitStyle: string(backdropExitStyle(d.ExitStyle.Get())),
 		Dismissed: d.Dismissed.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Call dismissed.Set(true) when content takes over and dismissed.Set(false) to restore.\n")
 		fmt.Fprintf(&b, "dismissed := ui.NewSignal(%t)\n", key.Dismissed)

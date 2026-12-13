@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -45,7 +46,7 @@ func (s *State) browserToolbar() {
 				return 18
 			}), style.FontWeight(600), style.TextColor(func() style.Color { return tok.Get().Brand.Primary }), style.SingleLine(true), style.NoShrink(true))
 			ui.Show(narrow, func() {
-				button.IconButton(browserLabel("shellDirectory"), icons.Menu(), button.Style{Variant: button.Quiet, Size: button.Small}).Key("browser-home").OnClick(func() { s.Browser.navigation.Set(true) })
+				button.IconButton(browserLabel("shellDirectory"), icons.Menu(), button.Style{Variant: button.Quiet, Size: button.Small}).Key("browser-home").OnClick(setFlag(s.Browser.navigation, true))
 			}, func() {
 				button.Button(browserLabel("shellLibrary"), button.Options{Style: button.Style{Variant: button.Quiet}}).Key("browser-home").OnClick(func() { s.browserNavigate(-1, "~") })
 				ui.DynamicOn(compact, func(iconOnly bool) {
@@ -68,7 +69,7 @@ func (s *State) browserToolbar() {
 			}), style.Shrink(1))
 			ui.Spacer()
 			if s.PreviewVersion != "" {
-				ui.Text(strings.Replace(s.PreviewVersion, "build-", "build ", 1)).Hidden(func() bool { return size.Get().Width < 1020 }).Style(style.FontSize(12), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }), style.SingleLine(true), style.NoShrink(true))
+				ui.Text(strings.Replace(s.PreviewVersion, "build-", "build ", 1)).Hidden(func() bool { return size.Get().Width < 1020 }).Style(style.FontSize(12), paintutil.TertiaryText(tok), style.SingleLine(true), style.NoShrink(true))
 			}
 			s.zoomIndicatorBadge()
 			s.appearanceSettingsButton()
@@ -149,7 +150,7 @@ func (s *State) browserSearch() ui.Element {
 				}
 			})
 		})
-		ui.Show(func() bool { return q.Get() != "" }, func() {
+		ui.Show(textDiffers(q, ""), func() {
 			button.IconButton(browserLabel("shellClearSearch"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}).Key("clear").Style(style.Size(28), style.Padding(0), style.BorderWidth(0)).KeepFocus().OnClick(func() {
 				q.Set("")
 				editor.Focus()
@@ -201,7 +202,7 @@ func (s *State) detailToolbar(width ui.Reader[float32], entry CatalogEntry, cont
 					e := siblings[idx-1]
 					prev.Tooltip(func() string { return sidebarName(s.currentLocale(), e) }).OnClick(func() { s.browserNavigateReference(e) })
 				}
-				ui.Text(strconv.Itoa(idx+1)+" / "+strconv.Itoa(len(siblings))).Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(11), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+				ui.Text(strconv.Itoa(idx+1)+" / "+strconv.Itoa(len(siblings))).Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(11), paintutil.TertiaryText(tok))
 				next := button.IconButton(browserLabel("siblingNext"), icons.ChevronRight(), button.Style{Variant: button.Quiet, Size: button.Small}).Key("sibling-next").Disabled(idx >= len(siblings)-1)
 				if idx+1 < len(siblings) {
 					e := siblings[idx+1]
@@ -233,6 +234,6 @@ func (s *State) returnButton(key string) {
 func (s *State) contentsButton() {
 	size := ui.Current().Size()
 	ui.Show(func() bool { return size.Get().Width < 1200 }, func() {
-		button.Button(browserLabel("shellContents"), button.Options{Style: button.Style{Size: button.Small}}).Key("browser-info-open").OnClick(func() { s.Browser.info.Set(true) })
+		button.Button(browserLabel("shellContents"), button.Options{Style: button.Style{Size: button.Small}}).Key("browser-info-open").OnClick(setFlag(s.Browser.info, true))
 	})
 }

@@ -141,7 +141,7 @@ func TestSessionCommandsAndDeadlines(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	if state.working.turn.Peek().execution != working.ExecutionCompleted || state.composer.Text != "next draft" || state.composer.OrchestrationMessageCount() != 1 {
-		t.Fatalf("return: %+v, %q, queue %d", state.working.turn.Peek(), state.composer.Text, state.composer.OrchestrationMessageCount())
+		t.Fatalf("return: %+v, %q, queue %d", *state.working.turn.Peek(), state.composer.Text, state.composer.OrchestrationMessageCount())
 	}
 	block, ok := state.composer.NextDispatchableBlock()
 	if !ok || len(block.Messages) != 1 || block.Messages[0].Text != "queued" || len(block.Messages[0].Attachments) != 1 || block.Messages[0].Attachments[0].Name != "note" {
@@ -185,7 +185,7 @@ func TestSessionRecordingAndCompactionLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(1100 * time.Millisecond)
-	if v := state.voice.Peek(); v.phase != recorder.Recording || v.elapsed != time.Second {
+	if v := *state.voice.Peek(); v.phase != recorder.Recording || v.elapsed != time.Second {
 		t.Fatalf("recording %+v", v)
 	}
 	if err := tt.Click("Finish recording"); err != nil {
@@ -317,7 +317,7 @@ func TestSessionTaskStateFollowsLocale(t *testing.T) {
 		}
 	}
 	tt.Frame()
-	if state.working.taskItems.Peek()[0].Status != taskmonitor.TaskCanceled {
+	if (*state.working.taskItems.Peek())[0].Status != taskmonitor.TaskCanceled {
 		t.Fatal("stop did not update the task")
 	}
 	tt.SetLocale("zh-Hans")

@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -24,7 +26,7 @@ type checkboxCardCodeKey struct {
 }
 
 type checkboxCardForm struct {
-	code                        exampleCodeCache[checkboxCardCodeKey]
+	code                        exampleCodeCache
 	Desktop, Email, Mobile      *ui.Signal[bool]
 	Disabled, Reversed, Reduced *ui.Signal[bool]
 }
@@ -66,12 +68,12 @@ func checkboxCardOptions(index int, d *checkboxCardForm, locale string) []checkb
 
 func renderCheckboxCards(index int, d *checkboxCardForm) {
 	c := ui.Current()
-	options := ui.NewMemoFunc(func() []checkboxcard.Option { return checkboxCardOptions(index, d, c.Locale()) }, nil)
+	options := readers.MemoFunc(func() []checkboxcard.Option { return checkboxCardOptions(index, d, c.Locale()) }, nil)
 	o := checkboxcard.Options{LabelFunc: browserLabel("checkboxCardGroup"), DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get}
 	if index == 2 {
 		o.Layout = checkboxcard.List
 	}
-	checkboxcard.CheckboxCards(options, o)
+	checkboxcard.CheckboxCards(options.Get, o)
 	ui.Text(func() string {
 		locale := c.Locale()
 		var selected []string
@@ -84,11 +86,15 @@ func renderCheckboxCards(index int, d *checkboxCardForm) {
 			return checkboxCardCopy(locale, "None")
 		}
 		return checkboxCardCopy(locale, "Selected") + strings.Join(selected, ", ")
-	}).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.Margin(12, 0, 0, 0))
+	}).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.Margin(12, 0, 0, 0))
 }
 
 func checkboxCardCode(index int, d *checkboxCardForm, locale string) string {
-	return d.code.get(checkboxCardCodeKey{index, locale, d.Disabled.Get(), d.Reversed.Get(), d.Reduced.Get()}, func() string {
+	cacheKey := checkboxCardCodeKey{index, locale, d.Disabled.Get(), d.Reversed.Get(), d.Reduced.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		var b strings.Builder
 		b.WriteString("// Initialize each window model field with ui.NewSignal(true) or ui.NewSignal(false).\noptions := []checkboxcard.Option{\n")
 		fields := map[string]string{"desktop": "Desktop", "email": "Email", "mobile": "Mobile"}

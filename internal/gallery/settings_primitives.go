@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -338,8 +339,8 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 					return ""
 				},
 				BadgeTone:    settings.ToneAccent,
-				ModifiedFunc: func() bool { return !d.autoSave.Get() },
-				OnReset:      func() { d.autoSave.Set(true) },
+				ModifiedFunc: inverted(d.autoSave),
+				OnReset:      setFlag(d.autoSave, true),
 			}, func() {
 				toggle.Switch(d.autoSave, toggle.SwitchOptions{
 					LabelFunc: settingsLabel("settingsDemoAutoSave"),
@@ -349,8 +350,8 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 			sc.Row(settings.RowOptions{
 				TitleFunc:       settingsLabel("settingsDemoNotify"),
 				DescriptionFunc: settingsLabel("settingsDemoNotifyDesc"),
-				ModifiedFunc:    func() bool { return d.notifyMode.Get() != "balanced" },
-				OnReset:         func() { d.notifyMode.Set("balanced") },
+				ModifiedFunc:    textDiffers(d.notifyMode, "balanced"),
+				OnReset:         setText(d.notifyMode, "balanced"),
 			}, func() {
 				segmented.Segmented(d.notifyMode, func() []segmented.SegmentOption {
 					return []segmented.SegmentOption{
@@ -404,7 +405,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 					sub.Row(settings.RowOptions{
 						TitleFunc:    settingsLabel("settingsDemoOverrideTelemetry"),
 						ModifiedFunc: d.overrideTelemetry.Get,
-						OnReset:      func() { d.overrideTelemetry.Set(false) },
+						OnReset:      setFlag(d.overrideTelemetry, false),
 					}, func() {
 						toggle.Switch(d.overrideTelemetry, toggle.SwitchOptions{
 							LabelFunc: settingsLabel("settingsDemoOverrideTelemetry"),
@@ -412,8 +413,8 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 					}).Key("ov-tele")
 					sub.Row(settings.RowOptions{
 						TitleFunc:    settingsLabel("settingsDemoOverrideFormat"),
-						ModifiedFunc: func() bool { return !d.overrideFormat.Get() },
-						OnReset:      func() { d.overrideFormat.Set(true) },
+						ModifiedFunc: inverted(d.overrideFormat),
+						OnReset:      setFlag(d.overrideFormat, true),
 					}, func() {
 						toggle.Switch(d.overrideFormat, toggle.SwitchOptions{
 							LabelFunc: settingsLabel("settingsDemoOverrideFormat"),
@@ -424,10 +425,10 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 
 			sc.Block(settings.BlockOptions{}, func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center),
-					s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Tertiary }))).Children(func() {
+					paintutil.TertiaryText(theme.TokensOf())).Children(func() {
 					ui.Icon(icons.Info()).Style(s.Width(14), s.Height(14), s.NoShrink(true)).AccessHidden(true)
 					ui.Text(settingsLabel("settingsDemoBlockNote")).Style(s.LineHeight(1.45),
-						theme.Style(func(t *theme.Tokens) s.Attr { return s.FontSize(t.Typography.Caption) }))
+						paintutil.CaptionSize(theme.TokensOf()))
 				})
 			}).Key("note")
 		}).Key("advanced")
@@ -590,8 +591,8 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 		sc.Row(settings.RowOptions{
 			TitleFunc:       settingsLabel("settingsDemoEffort"),
 			DescriptionFunc: settingsLabel("settingsDemoEffortDesc"),
-			ModifiedFunc:    func() bool { return d.reasoningEffort.Get() != "standard" },
-			OnReset:         func() { d.reasoningEffort.Set("standard") },
+			ModifiedFunc:    textDiffers(d.reasoningEffort, "standard"),
+			OnReset:         setText(d.reasoningEffort, "standard"),
 		}, func() {
 			segmented.Segmented(d.reasoningEffort, func() []segmented.SegmentOption {
 				return []segmented.SegmentOption{
@@ -628,7 +629,7 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 				return text("settingsDemoEndpointDefault")
 			},
 			ModifiedFunc: d.customEndpoint.Get,
-			OnReset:      func() { d.customEndpoint.Set(false) },
+			OnReset:      setFlag(d.customEndpoint, false),
 		}, func() {
 			settings.Nested(func(sub *settings.Scope) {
 				sub.Row(settings.RowOptions{
@@ -641,7 +642,7 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 					},
 					NoticeTone:   settings.ToneDanger,
 					ModifiedFunc: d.customEndpoint.Get,
-					OnReset:      func() { d.customEndpoint.Set(false) },
+					OnReset:      setFlag(d.customEndpoint, false),
 				}, func() {
 					toggle.Switch(d.customEndpoint, toggle.SwitchOptions{
 						LabelFunc: settingsLabel("settingsDemoEndpointToggle"),
@@ -680,8 +681,8 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 		sc.Row(settings.RowOptions{
 			TitleFunc:       settingsLabel("settingsDemoStreamKeepalive"),
 			DescriptionFunc: settingsLabel("settingsDemoStreamKeepaliveDesc"),
-			ModifiedFunc:    func() bool { return !d.streamKeepalive.Get() },
-			OnReset:         func() { d.streamKeepalive.Set(true) },
+			ModifiedFunc:    inverted(d.streamKeepalive),
+			OnReset:         setFlag(d.streamKeepalive, true),
 		}, func() {
 			toggle.Switch(d.streamKeepalive, toggle.SwitchOptions{
 				LabelFunc: settingsLabel("settingsDemoStreamKeepalive"),
@@ -716,8 +717,8 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 			sc.Row(settings.RowOptions{
 				TitleFunc:       settingsLabel("settingsDemoDensity"),
 				DescriptionFunc: settingsLabel("settingsDemoDensityDesc"),
-				ModifiedFunc:    func() bool { return d.densityMode.Get() != "comfortable" },
-				OnReset:         func() { d.densityMode.Set("comfortable") },
+				ModifiedFunc:    textDiffers(d.densityMode, "comfortable"),
+				OnReset:         setText(d.densityMode, "comfortable"),
 			}, func() {
 				segmented.Segmented(d.densityMode, func() []segmented.SegmentOption {
 					return []segmented.SegmentOption{
@@ -747,7 +748,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 				TitleFunc:       settingsLabel("settingsDemoHighContrast"),
 				DescriptionFunc: settingsLabel("settingsDemoHighContrastDesc"),
 				ModifiedFunc:    d.highContrast.Get,
-				OnReset:         func() { d.highContrast.Set(false) },
+				OnReset:         setFlag(d.highContrast, false),
 			}, func() {
 				toggle.Switch(d.highContrast, toggle.SwitchOptions{
 					LabelFunc: settingsLabel("settingsDemoHighContrast"),
@@ -757,8 +758,8 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 			sc.Row(settings.RowOptions{
 				TitleFunc:       settingsLabel("settingsDemoLineNumbers"),
 				DescriptionFunc: settingsLabel("settingsDemoLineNumbersDesc"),
-				ModifiedFunc:    func() bool { return !d.showLineNumbers.Get() },
-				OnReset:         func() { d.showLineNumbers.Set(true) },
+				ModifiedFunc:    inverted(d.showLineNumbers),
+				OnReset:         setFlag(d.showLineNumbers, true),
 			}, func() {
 				toggle.Switch(d.showLineNumbers, toggle.SwitchOptions{
 					LabelFunc: settingsLabel("settingsDemoLineNumbers"),
@@ -779,7 +780,7 @@ func (d *settingsPrimitivesDemo) renderCLIPanel() {
 			TitleFunc:       settingsLabel("settingsDemoCLIAutoApprove"),
 			DescriptionFunc: settingsLabel("settingsDemoCLIAutoApproveDesc"),
 			ModifiedFunc:    d.cliAutoApprove.Get,
-			OnReset:         func() { d.cliAutoApprove.Set(false) },
+			OnReset:         setFlag(d.cliAutoApprove, false),
 		}, func() {
 			toggle.Switch(d.cliAutoApprove, toggle.SwitchOptions{
 				LabelFunc: settingsLabel("settingsDemoCLIAutoApprove"),
@@ -788,8 +789,8 @@ func (d *settingsPrimitivesDemo) renderCLIPanel() {
 		sc.Row(settings.RowOptions{
 			TitleFunc:       settingsLabel("settingsDemoCLIShellHook"),
 			DescriptionFunc: settingsLabel("settingsDemoCLIShellHookDesc"),
-			ModifiedFunc:    func() bool { return !d.cliShellHook.Get() },
-			OnReset:         func() { d.cliShellHook.Set(true) },
+			ModifiedFunc:    inverted(d.cliShellHook),
+			OnReset:         setFlag(d.cliShellHook, true),
 		}, func() {
 			toggle.Switch(d.cliShellHook, toggle.SwitchOptions{
 				LabelFunc: settingsLabel("settingsDemoCLIShellHook"),

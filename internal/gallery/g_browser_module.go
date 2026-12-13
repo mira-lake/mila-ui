@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -44,7 +45,7 @@ func (s *State) browserModuleDocument(key string, width ui.Reader[float32], sect
 		if slot.height <= 0 {
 			slot.height = estimatedModuleSectionHeight(entries[i])
 		}
-		slot.view = ui.NewSignal(moduleSlot{height: slot.height})
+		slot.view = ui.NewSignal(&moduleSlot{height: slot.height})
 		slot.active, slot.mounted, slot.retained = false, false, false
 	}
 	measured := ui.NewSignal(uint64(0))
@@ -104,7 +105,7 @@ func (s *State) moduleSection(d *documentState, i int, entry CatalogEntry, secti
 	slot := &d.moduleSections[i]
 	view := slot.view
 	box := ui.Column().Key(section.ID).Ref(d.heading(section.ID)).Style(style.Width(style.Fill), style.Gap(14), style.NoShrink(true), style.Dynamic(func() style.Attr {
-		if v := view.Get(); !v.visible {
+		if v := *view.Get(); !v.visible {
 			return style.Height(v.height)
 		}
 		return style.Height(style.Auto)
@@ -112,7 +113,7 @@ func (s *State) moduleSection(d *documentState, i int, entry CatalogEntry, secti
 	if i > 0 {
 		box.Style(style.Padding(28, 0, 0, 0), style.BorderWidth(1, 0, 0, 0), style.BorderColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Border.Hairline })))
 	}
-	ui.Watch(box.Size().Get, func(size, _ ui.Size) {
+	readers.WatchSnapshot(box.Size().Get, func(size, _ ui.Size) {
 		if size.Height > 0 && slot.mounted && size.Height != slot.height {
 			slot.height = size.Height
 			measured.Update(func(v uint64) uint64 { return v + 1 })
@@ -145,7 +146,7 @@ func (s *State) moduleSection(d *documentState, i int, entry CatalogEntry, secti
 
 // Snapshot-based overlays and replays own their resources only while the
 // section is on screen. Editors use the persistent body above.
-func (s *State) moduleBody(entry CatalogEntry, view ui.Reader[moduleSlot], body func()) {
+func (s *State) moduleBody(entry CatalogEntry, view ui.Reader[*moduleSlot], body func()) {
 	switch entry.ID {
 	case "notification-center", "tool-call", "tool-call-effects", "tool-call-story", "tool-call-question-story", "tool-call-groups":
 		ui.DynamicOn(func() bool { return view.Get().active }, func(active bool) {
@@ -177,7 +178,7 @@ func (s *State) moduleHeading(entry CatalogEntry) {
 		})
 	}
 	ui.Spacer()
-	button.Button(browserLabel("moduleOpenForm"), button.Options{EndIcon: icons.ArrowRight(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open-single").Style(style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))).OnClick(open)
+	button.Button(browserLabel("moduleOpenForm"), button.Options{EndIcon: icons.ArrowRight(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open-single").Style(paintutil.SecondaryText(theme.TokensOf())).OnClick(open)
 }
 
 func (s *State) trackModule(d *documentState, width ui.Reader[float32], sections []moduleOverviewSection, viewport, header ui.Reader[ui.Size], measured ui.Reader[uint64]) {
@@ -241,7 +242,10 @@ func (s *State) trackModule(d *documentState, width ui.Reader[float32], sections
 			slot.active = y <= scroll+p.viewport && bottom >= scroll
 			near := y <= scroll+p.viewport+moduleOverscan && bottom >= scroll-moduleOverscan
 			slot.mounted = slot.active || near && (preload || slot.mounted)
-			slot.view.Set(moduleSlot{height: slot.height, visible: slot.mounted, active: slot.active})
+			next := moduleSlot{height: slot.height, visible: slot.mounted, active: slot.active}
+			if *slot.view.Peek() != next {
+				slot.view.Set(new(next))
+			}
 			y = bottom + moduleGap
 		}
 		if p.maxY > 0 && p.y >= p.maxY-1 {

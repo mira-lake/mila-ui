@@ -18,7 +18,7 @@ type holdMenuDemo struct {
 	Rows          [2]menu.ActionMenuState
 	Current, Last *ui.Signal[string]
 	Disabled      *ui.Signal[bool]
-	code          exampleCodeCache[holdMenuCodeKey]
+	code          exampleCodeCache
 }
 
 type holdMenuFamily struct{ Form, Module, Preview holdMenuDemo }
@@ -105,8 +105,11 @@ type holdMenuCodeKey struct {
 }
 
 func (d *holdMenuDemo) source(language string) string {
-	return d.code.get(holdMenuCodeKey{language, d.Disabled.Get()}, func() string {
-		return fmt.Sprintf(`// model.Menus holds one *menu.ActionMenuState per original object and window.
+	cacheKey := holdMenuCodeKey{language, d.Disabled.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.store(cacheKey, fmt.Sprintf(`// model.Menus holds one *menu.ActionMenuState per original object and window.
 // row is the mounted session row; right-click does not select it.
 
 menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{
@@ -118,6 +121,5 @@ menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{
             Disabled: %t, HoldDuration: 600 * time.Millisecond,
             OnInvoke: requestDelete}, // Original object ID, confirmation intent only.
     },
-}, row)`, menuCopy(language, "Rename"), menuCopy(language, "Pin"), menuCopy(language, "HoldDelete"), d.Disabled.Get())
-	})
+}, row)`, menuCopy(language, "Rename"), menuCopy(language, "Pin"), menuCopy(language, "HoldDelete"), d.Disabled.Get()))
 }

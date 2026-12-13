@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/checklist"
@@ -46,7 +46,7 @@ type stepperDemo struct {
 	InspectedID                *ui.Signal[string]
 	language                   string
 	detailKeys                 map[string]string
-	code                       exampleCodeCache[stepCodeKey]
+	code                       exampleCodeCache
 	checklistKey               stepChecklistKey
 	checklist                  []checklist.TaskChecklistItem
 }
@@ -232,7 +232,10 @@ func renderStepper(index int, d *stepperDemo) {
 
 func stepperCode(index int, d *stepperDemo, language string) string {
 	key := stepCodeKey{index, language, d.Model.Version(), d.Disabled.Get(), d.Details.Get(), d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		if index == 7 {
 			b.WriteString("// Retain model (stepper.State) and planInitialized (bool) with the original task group/window.\nif !planInitialized {\n")
@@ -305,12 +308,12 @@ func (s *State) stepperSections(index int) documentDetail {
 	if index == 5 || index == 7 {
 		feedback = func() {
 			c := ui.Current()
-			ui.Show(func() bool { return d.InspectedID.Get() != "" }, func() {
+			ui.Show(textDiffers(d.InspectedID, ""), func() {
 				ui.Text(func() string {
 					locale := c.Locale()
 					id := d.InspectedID.Get()
 					return stepCopy(locale, "InspectFeedback", map[string]any{"title": stepCopy(locale, "Title"+id)})
-				}).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }))
+				}).Style(paintutil.BodySize(theme.TokensOf()))
 			})
 		}
 	}
@@ -345,7 +348,7 @@ func (s *State) stepperSections(index int) documentDetail {
 						checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("stepDisabled")})
 					})
 
-					ui.Text(browserLabel("stepUpdateLabel")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+					ui.Text(browserLabel("stepUpdateLabel")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 					ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 						finished := func() bool { return d.Model.Current() == "" }
 						button.Button(browserLabel("stepAdvance"), button.Options{Style: button.Style{Size: button.Small}}).Disabled(finished).OnClick(d.advance)

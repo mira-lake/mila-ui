@@ -166,7 +166,7 @@ type questionReplay struct {
 	turnEndsAt, deliveryAt time.Time
 	open                   *ui.Signal[bool]
 	noReplay               bool
-	view                   *ui.Signal[questionStage]
+	view                   *ui.Signal[*questionStage]
 	sending                bool
 	phase                  questionPhase
 	step                   int
@@ -342,7 +342,7 @@ func (r *questionReplay) stage() questionStage {
 }
 func (r *questionReplay) publish() {
 	if r.view != nil {
-		r.view.Set(r.stage())
+		r.view.Set(new(r.stage()))
 	}
 }
 func (r *questionReplay) reset(phase questionPhase) {
@@ -360,7 +360,7 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 	prompts := q.steps()
 	open := toolOpen(&r.open)
 	if r.view == nil {
-		r.view = ui.NewSignal(r.stage())
+		r.view = ui.NewSignalFunc(new(r.stage()), func(a, b *questionStage) bool { return *a == *b })
 	}
 	view := r.view
 	ended := ui.NewSignal(r.turnEnded(frame.now()))
@@ -381,10 +381,10 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 			}
 			return 0
 		})
-		readers.WatchSnapshot(view.Get, func(_, _ questionStage) { tick() })
+		readers.WatchSnapshot(func() questionStage { return *view.Get() }, func(_, _ questionStage) { tick() })
 	}
 	o := toolReceipt(func() card.ToolCallOptions {
-		stage := view.Get()
+		stage := *view.Get()
 		_ = ended.Get()
 		if stage.phase == questionPending {
 			for _, p := range prompts {
@@ -472,7 +472,7 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 			phase questionPhase
 			step  int
 		}
-		mount.Keyed(func() promptKey { v := view.Get(); return promptKey{v.phase, v.step} }, func(_ promptKey) { r.detail(q, prompts) })
+		mount.Keyed(func() promptKey { v := *view.Get(); return promptKey{v.phase, v.step} }, func(_ promptKey) { r.detail(q, prompts) })
 		mount.Keyed(func() struct {
 			stage questionStage
 			ended bool
@@ -480,7 +480,7 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 			return struct {
 				stage questionStage
 				ended bool
-			}{view.Get(), ended.Get()}
+			}{*view.Get(), ended.Get()}
 		}, func(_ struct {
 			stage questionStage
 			ended bool

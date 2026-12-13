@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -73,7 +74,7 @@ func (s *State) fallbackDirectory(narrow bool) {
 			}}).Style(style.Width(style.Fill))
 			return
 		}
-		ui.Text(label).Style(style.FontSize(12), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Tertiary })))
+		ui.Text(label).Style(style.FontSize(12), paintutil.TertiaryText(theme.TokensOf()))
 		s.fallbackSearch("")
 		s.fallbackCategorySelect()
 		route := s.window.route
@@ -141,7 +142,7 @@ func (s *State) componentBody(viewportWidth, pad float32, narrow bool) {
 		}
 		entry.render(s, size)
 		if entry.frame == scrollFrame {
-			ui.Text(galleryText(s.locale, "shellFallbackFooter")).Style(style.FontSize(12), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Tertiary })))
+			ui.Text(galleryText(s.locale, "shellFallbackFooter")).Style(style.FontSize(12), paintutil.TertiaryText(theme.TokensOf()))
 		}
 	})
 }

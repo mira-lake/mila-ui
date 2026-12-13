@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
@@ -41,7 +42,7 @@ func (f *inlineEditFamily) owner(i int, preview, module bool, language string) *
 			Index: i, Language: language, Embedded: i == 1 || module,
 			Text: ui.NewSignal(document), Original: ui.NewSignal(document),
 			PlacementChoice: ui.NewSignal("below"), ShowDiff: ui.NewSignal(false),
-			History: ui.NewSignalFunc([]inlineEditStep(nil), nil),
+			History: ui.NewSignal(new([]inlineEditStep)),
 			Pending: ui.NewSignal((*inlineEditReply)(nil)), Feedback: ui.NewSignal(""),
 		}
 	}
@@ -55,7 +56,7 @@ func (d *inlineEditDemo) prepare(language string) {
 		return
 	}
 	d.Language = language
-	if d.Text.Peek() == d.Original.Peek() && len(d.History.Peek()) == 0 && d.Feedback.Peek() == "" {
+	if d.Text.Peek() == d.Original.Peek() && len(*d.History.Peek()) == 0 && d.Feedback.Peek() == "" {
 		d.reset()
 	}
 	d.prepared = true
@@ -69,7 +70,7 @@ type inlineEditDemo struct {
 	Edit            inlineedit.State
 	Text, Original  *ui.Signal[string]
 	prepared        bool
-	History         *ui.Signal[[]inlineEditStep]
+	History         *ui.Signal[*[]inlineEditStep]
 	ShowDiff        *ui.Signal[bool]
 	diffFrom        string
 	diffTo          string
@@ -81,13 +82,13 @@ type inlineEditDemo struct {
 	PlacementChoice *ui.Signal[string]
 	Pending         *ui.Signal[*inlineEditReply]
 	Feedback        *ui.Signal[string]
-	code            exampleCodeCache[inlineEditCodeKey]
+	code            exampleCodeCache
 }
 
 func (d *inlineEditDemo) syncHistory() {
-	history := d.History.Peek()
+	history := *d.History.Peek()
 	if len(history) > 0 && history[len(history)-1].after != d.Text.Peek() {
-		d.History.Set(nil)
+		d.History.Set(new([]inlineEditStep))
 	}
 }
 
@@ -103,7 +104,7 @@ func (d *inlineEditDemo) originalDiff() (*textdiff.Comparison, error) {
 
 func (d *inlineEditDemo) undo(locale string) {
 	d.syncHistory()
-	history := d.History.Peek()
+	history := *d.History.Peek()
 	if len(history) == 0 {
 		return
 	}
@@ -111,9 +112,9 @@ func (d *inlineEditDemo) undo(locale string) {
 	before := history[last].before
 	history[last] = inlineEditStep{}
 	if last == 0 {
-		d.History.Set(nil)
+		d.History.Set(new([]inlineEditStep))
 	} else {
-		d.History.Set(history[:last])
+		d.History.Set(new(history[:last]))
 	}
 	d.Edit.Discard()
 	d.Pending.Set(nil)
@@ -167,7 +168,7 @@ func (d *inlineEditDemo) reset() {
 	original := galleryText(d.Language, "inlineEditDocument")
 	d.Original.Set(original)
 	d.Text.Set(original)
-	d.History.Set(nil)
+	d.History.Set(new([]inlineEditStep))
 	d.ShowDiff.Set(false)
 	d.diffFrom, d.diffTo, d.diffCached, d.diffErr = "", "", nil, nil
 	phase := d.initialPhase()
@@ -376,7 +377,7 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 				return
 			}
 			if change.Before != change.After {
-				d.History.Set(append(d.History.Peek(), inlineEditStep{before: change.Before, after: change.After}))
+				d.History.Set(new(append(*d.History.Peek(), inlineEditStep{before: change.Before, after: change.After})))
 			}
 			d.Text.Set(change.After)
 			d.Feedback.Set(galleryText(c.Locale(), "inlineEditAccepted"))
@@ -409,7 +410,7 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 			ui.Text(msg("inlineEditTitle")).Style(style.FontSize(18), style.FontWeight(600), style.Grow(1))
 			ui.Row().Key("header-actions").Style(style.Align(style.Center), style.Gap(6)).Children(func() {
 				button.Button(msg("inlineEditUndo"), button.Options{
-					Style: button.Style{Size: button.Small, Variant: button.Quiet, DisabledFunc: func() bool { return len(d.History.Get()) == 0 }},
+					Style: button.Style{Size: button.Small, Variant: button.Quiet, DisabledFunc: func() bool { return len(*d.History.Get()) == 0 }},
 					Icon:  icons.Undo2(),
 				}).OnClick(func() { d.undo(c.Locale()) })
 				button.Button(msg("inlineEditCompareOriginal"), button.Options{
@@ -420,7 +421,7 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 						return button.Quiet
 					}, DisabledFunc: func() bool { return tooLarge() || (d.Text.Get() == d.Original.Get() && !d.ShowDiff.Get()) }},
 					Icon: icons.Diff(),
-				}).OnClick(func() { d.ShowDiff.Set(!d.ShowDiff.Peek()) })
+				}).OnClick(toggleFlag(d.ShowDiff))
 			})
 		})
 		ui.Show(d.ShowDiff, func() {
@@ -460,7 +461,10 @@ func inlineEditUsage(d *inlineEditDemo) string {
 		key.Phase = d.initialPhase()
 		key.HasProposal = key.Phase == inlineedit.Review
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		setup := "// Retain with the original document/window, outside View.\nvar edit inlineedit.State\n// document is a *ui.Signal[string]. The host supplies selectedRange and instruction.\n"
 		if key.Phase != inlineedit.Idle {
 			setup += "if err := edit.Select(document.Peek(), selectedRange); err != nil { return err }\nedit.SetInstruction(instruction)\n"
@@ -528,13 +532,13 @@ func (s *State) inlineEditSections(i int) documentDetail {
 					})
 				}
 				ui.Column().Key("source-setting").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-					ui.Text(func() string { return galleryText(c.Locale(), "inlineEditSource") }).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+					ui.Text(func() string { return galleryText(c.Locale(), "inlineEditSource") }).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 					textarea.TextArea(d.Text, textarea.Options{LabelFunc: func() string { return galleryText(c.Locale(), "inlineEditSource") }, MinLines: 3, MaxLines: 8})
 				})
 				button.Button(func() string { return galleryText(c.Locale(), "inlineEditReset") }, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
 			},
 			Feedback: func() {
-				ui.Show(func() bool { return d.Feedback.Get() != "" }, func() { ui.Text(d.Feedback).Role(ui.RoleStatus) })
+				ui.Show(textDiffers(d.Feedback, ""), func() { ui.Text(d.Feedback).Role(ui.RoleStatus) })
 			},
 		}},
 		BuildCode: func() string { return inlineEditUsage(d) },

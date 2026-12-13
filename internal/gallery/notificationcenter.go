@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
@@ -15,7 +17,7 @@ import (
 
 type notificationCenterDemo struct {
 	center    notificationcenter.State
-	items     *ui.Signal[[]notificationcenter.Item]
+	items     *ui.Signal[*[]notificationcenter.Item]
 	serial    int
 	selected  *ui.Signal[string]
 	language  string
@@ -27,11 +29,11 @@ func (d *notificationCenterDemo) adopt(items []notificationcenter.Item) {
 	if err := d.center.SetItems(items); err != nil {
 		panic(err)
 	}
-	d.items.Set(items)
+	d.items.Set(new(items))
 }
 
 func (d *notificationCenterDemo) taskIndex() int {
-	return slices.IndexFunc(d.items.Get(), func(item notificationcenter.Item) bool { return item.ID == "task" })
+	return slices.IndexFunc(*d.items.Get(), func(item notificationcenter.Item) bool { return item.ID == "task" })
 }
 
 func notificationCenterText(language string) func(string) string {
@@ -42,13 +44,13 @@ func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
 	c := ui.Current()
 	ncText := notificationCenterText(c.Locale())
 	if d.items == nil {
-		d.items = ui.NewSignalFunc([]notificationcenter.Item(nil), nil)
+		d.items = ui.NewSignal(new([]notificationcenter.Item))
 		d.reject = ui.NewSignal(false)
 		d.selected = ui.NewSignal("")
 	}
 	ui.Watch(c.Locale, func(language, _ string) {
 		ncText := notificationCenterText(language)
-		if d.items.Peek() == nil {
+		if *d.items.Peek() == nil {
 			d.language = language
 			today := ncText("Today")
 			earlier := ncText("Earlier")
@@ -74,7 +76,7 @@ func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
 
 	ui.Row().Style(style.Width(style.Fill), style.Padding(12, 16), style.Align(style.Center), style.Gap(12), style.Radius(10), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.65))).Children(func() {
 		ui.Box().Style(style.Width(32), style.Height(32), style.Radius(8), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5))).AccessHidden(true).Children(func() {
-			ui.Icon(icons.Inbox()).Style(style.Width(16), style.Height(16), style.TextColor(func() style.Color { return palette.Get().Text.Secondary }))
+			ui.Icon(icons.Inbox()).Style(style.Width(16), style.Height(16), paintutil.SecondaryText(palette))
 		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(ncText("Workspace")).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
@@ -101,7 +103,7 @@ func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
 				if d.reject.Peek() {
 					return
 				}
-				items := slices.Clone(d.items.Peek())
+				items := slices.Clone(*d.items.Peek())
 				if intent.Remove {
 					items = slices.DeleteFunc(items, func(i notificationcenter.Item) bool { return slices.Contains(intent.IDs, i.ID) })
 				} else {
@@ -128,9 +130,9 @@ func (d *notificationCenterDemo) render() {
 		})
 
 		ui.Column().Style(style.Width(style.Fill), style.MinHeight(124), style.Padding(16, 18), style.Gap(8), style.Background(func() style.Color { return palette.Get().Surface.Inset }), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.6)), style.Radius(10)).Children(func() {
-			selection := ui.NewMemo(func() notificationcenter.Item {
+			selection := readers.Memo(func() notificationcenter.Item {
 				selected := d.selected.Get()
-				for _, item := range d.items.Get() {
+				for _, item := range *d.items.Get() {
 					if item.ID == selected {
 						return item
 					}
@@ -144,11 +146,11 @@ func (d *notificationCenterDemo) render() {
 							return icon
 						}
 						return icons.Bell()
-					}).Style(style.Width(16), style.Height(16), style.TextColor(func() style.Color { return palette.Get().Text.Secondary }))
+					}).Style(style.Width(16), style.Height(16), paintutil.SecondaryText(palette))
 					ui.Text(func() string { return selection.Get().Title }).Style(style.FontWeight(600), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 					ui.Text(func() string { return selection.Get().Time }).Hidden(func() bool { return selection.Get().Time == "" }).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 				})
-				ui.Text(func() string { return selection.Get().Detail }).Style(style.FontSize(13), style.LineHeight(1.6), style.TextColor(func() style.Color { return palette.Get().Text.Secondary })).Selectable()
+				ui.Text(func() string { return selection.Get().Detail }).Style(style.FontSize(13), style.LineHeight(1.6), paintutil.SecondaryText(palette)).Selectable()
 			}, func() {
 				ui.Text(ncText("ObjectTitle")).Style(style.FontWeight(600))
 				ui.Text(ncText("ObjectBody")).Style(style.FontSize(13), style.LineHeight(1.55), style.TextColor(style.Palette.TextMuted))
@@ -158,9 +160,9 @@ func (d *notificationCenterDemo) render() {
 		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 			button.Button(ncText("Add"), button.Options{
 				Icon:  icons.Plus(),
-				Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return len(d.items.Get()) >= notificationcenter.MaxItems }},
+				Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return len(*d.items.Get()) >= notificationcenter.MaxItems }},
 			}).OnClick(func() {
-				if len(d.items.Peek()) >= notificationcenter.MaxItems {
+				if len(*d.items.Peek()) >= notificationcenter.MaxItems {
 					return
 				}
 				d.serial++
@@ -170,7 +172,7 @@ func (d *notificationCenterDemo) render() {
 					Title:   fmt.Sprintf("%s %d", ncText("Index"), d.serial),
 					Preview: ncText("IndexPreview"), Detail: ncText("IndexDetail"),
 					Time: ncText("Now"), Action: ncText("View"), Icon: icons.FileText(),
-				}}, d.items.Peek()...)
+				}}, *d.items.Peek()...)
 				d.adopt(items)
 			})
 			button.Button(ncText("Update"), button.Options{
@@ -182,7 +184,7 @@ func (d *notificationCenterDemo) render() {
 					return
 				}
 				d.completed = true
-				items := slices.Clone(d.items.Peek())
+				items := slices.Clone(*d.items.Peek())
 				item := &items[task]
 				item.Title = ncText("Recovered")
 				item.Preview = ncText("IndexPreview")
@@ -224,7 +226,7 @@ func notificationCenterCatalogEntry() CatalogEntry {
 						}
 						if w := s.window; w != nil {
 							ui.Show(func() bool {
-								route := w.route.Get()
+								route := *w.route.Get()
 								if module {
 									return route.mode == "module" && route.module == moduleID
 								}
@@ -266,7 +268,7 @@ func (d *notificationCenterDemo) localize() {
 	ncText := notificationCenterText(d.language)
 	today := ncText("Today")
 	earlier := ncText("Earlier")
-	items := slices.Clone(d.items.Peek())
+	items := slices.Clone(*d.items.Peek())
 	for i := range items {
 		item := &items[i]
 		item.Action = ncText("View")

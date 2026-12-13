@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -60,7 +61,7 @@ func renderNavDotLiveSampleStrip(d *navWorkbenchDemo) {
 				if item.paused {
 					label = navSettingsCopy(locale, "DotSamplePaused")
 				}
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Micro) }), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary })), style.SingleLine(true))
+				ui.Text(label).Style(paintutil.MicroSize(theme.TokensOf()), paintutil.SecondaryText(theme.TokensOf()), style.SingleLine(true))
 			})
 		}
 	})
@@ -106,7 +107,7 @@ func renderNavSettingsOverview(d *navWorkbenchDemo, openWorkbench func(), compac
 		stage.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				ui.Text(navSettingsCopy(locale, "LiveStageTitle")).
-					Style(navCaption(), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })), style.SingleLine(true))
+					Style(navCaption(), style.FontWeight(600), paintutil.PrimaryText(theme.TokensOf()), style.SingleLine(true))
 				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 					d.spotlightButtons(locale, true)
 				})
@@ -115,11 +116,11 @@ func renderNavSettingsOverview(d *navWorkbenchDemo, openWorkbench func(), compac
 				renderNavWorkbenchPane(d, nil, false)
 				ui.Column().Style(style.Basis(260), style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
 					ui.Text(navSettingsCopy(locale, "LiveStageNote")).
-						Style(navCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary })), style.LineHeight(1.55))
+						Style(navCaption(), paintutil.SecondaryText(theme.TokensOf()), style.LineHeight(1.55))
 					renderNavDotLiveSampleStrip(d)
 
-					ui.Show(func() bool { return d.LastEvent.Get() != "" }, func() {
-						ui.Text(d.LastEvent.Get).Style(navCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Tertiary }))).Role(ui.RoleStatus)
+					ui.Show(textDiffers(d.LastEvent, ""), func() {
+						ui.Text(d.LastEvent.Get).Style(navCaption(), paintutil.TertiaryText(theme.TokensOf())).Role(ui.RoleStatus)
 					})
 				})
 			})
@@ -258,7 +259,7 @@ func renderNavBadgesSettingsSection(d *navWorkbenchDemo) {
 			Title:        navSettingsCopy(locale, "RuntimeTagTitle"),
 			Description:  navSettingsCopy(locale, "RuntimeTagDesc"),
 			Leading:      renderSettingsRowIcon(icons.Terminal()),
-			ModifiedFunc: func() bool { return runtimeKey.Get() != "hover" },
+			ModifiedFunc: textDiffers(runtimeKey, "hover"),
 			OnReset:      func() { d.Prefs.HideRuntimeTag = false; d.AlwaysShowRuntimeTag.Set(false); d.Filter.Invalidate() },
 		}, func() {
 			ui.Box().Style(style.Width(240), style.MaxWidth(style.Percent(100))).Children(func() {
@@ -310,7 +311,7 @@ func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 			Description:  navSettingsCopy(locale, "DotSemanticsDesc"),
 			Leading:      renderSettingsRowIcon(icons.CircleDot()),
 			ModifiedFunc: func() bool { return d.DotSemantics.Get() != "" && d.DotSemantics.Get() != "full" },
-			OnReset:      func() { d.DotSemantics.Set("full") },
+			OnReset:      setText(d.DotSemantics, "full"),
 		}, func() {
 			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
@@ -324,7 +325,7 @@ func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 			Description:  navSettingsCopy(locale, "DotSaturationDesc"),
 			Leading:      renderSettingsRowIcon(icons.SlidersHorizontal()),
 			ModifiedFunc: func() bool { return d.DotSaturation.Get() != "" && d.DotSaturation.Get() != "standard" },
-			OnReset:      func() { d.DotSaturation.Set("standard") },
+			OnReset:      setText(d.DotSaturation, "standard"),
 		}, func() {
 			ui.Box().Style(style.Width(264), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
@@ -371,7 +372,7 @@ func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
 			Leading:      renderSettingsRowIcon(icons.Clock()),
 			ModifiedFunc: func() bool { return d.HoverWarmMode.Get() != "" && d.HoverWarmMode.Get() != "calm" },
 			DisabledFunc: d.hoverDisabled,
-			OnReset:      func() { d.HoverWarmMode.Set("calm") },
+			OnReset:      setText(d.HoverWarmMode, "calm"),
 		}, func() {
 			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.HoverWarmMode, []segmented.SegmentOption{
@@ -389,7 +390,7 @@ func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
 			Leading:      renderSettingsRowIcon(icons.ListOrdered()),
 			ModifiedFunc: func() bool { return !d.hoverFieldsDefault() },
 			DisabledFunc: d.hoverDisabled,
-			OnReset:      func() { d.HoverFieldOrder.Cancel(); d.HoverFields.Set(defaultSessionHoverFields()) },
+			OnReset:      func() { d.HoverFieldOrder.Cancel(); d.HoverFields.Set(new(defaultSessionHoverFields())) },
 		}, func() {
 			renderNavFieldOrder(&d.HoverFieldOrder, d.HoverFields, d.Reduced, d.hoverDisabled)
 		})
@@ -411,8 +412,8 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 			Title:        navSettingsCopy(locale, "JumpTitle"),
 			Description:  navSettingsCopy(locale, "JumpDesc"),
 			Leading:      renderSettingsRowIcon(icons.Hash()),
-			ModifiedFunc: func() bool { return !d.JumpEnabled.Get() },
-			OnReset:      func() { d.JumpEnabled.Set(true) },
+			ModifiedFunc: inverted(d.JumpEnabled),
+			OnReset:      setFlag(d.JumpEnabled, true),
 		}, func() {
 			toggle.Switch(d.JumpEnabled, toggle.SwitchOptions{
 				Label: navSettingsCopy(locale, "JumpTitle"), ReduceMotionFunc: d.Reduced.Get,
@@ -424,8 +425,8 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 			Description:  navSettingsCopy(locale, "JumpModDesc"),
 			Leading:      renderSettingsRowIcon(icons.Keyboard()),
 			ModifiedFunc: func() bool { return d.JumpModifier.Get() != "" && d.JumpModifier.Get() != "alt" },
-			DisabledFunc: func() bool { return !d.JumpEnabled.Get() },
-			OnReset:      func() { d.JumpModifier.Set("alt") },
+			DisabledFunc: inverted(d.JumpEnabled),
+			OnReset:      setText(d.JumpModifier, "alt"),
 		}, func() {
 			ui.Box().Style(style.Width(240), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.JumpModifier, []segmented.SegmentOption{
@@ -433,7 +434,7 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 					{ID: "ctrl", Label: "Ctrl"},
 					{ID: "ctrl-alt", Label: "Ctrl+Alt"},
 				}, segmented.Options{
-					Label: navSettingsCopy(locale, "JumpModTitle"), Size: button.Small, Block: true, DisabledFunc: func() bool { return !d.JumpEnabled.Get() },
+					Label: navSettingsCopy(locale, "JumpModTitle"), Size: button.Small, Block: true, DisabledFunc: inverted(d.JumpEnabled),
 				})
 			})
 		})
@@ -442,9 +443,9 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 			Title:        navSettingsCopy(locale, "WorktreePeekTitle"),
 			Description:  navSettingsCopy(locale, "WorktreePeekDesc"),
 			Leading:      renderSettingsRowIcon(icons.Eye()),
-			ModifiedFunc: func() bool { return !d.WorktreePeekEnabled.Get() },
+			ModifiedFunc: inverted(d.WorktreePeekEnabled),
 			DisabledFunc: d.worktreesHidden,
-			OnReset:      func() { d.WorktreePeekEnabled.Set(true) },
+			OnReset:      setFlag(d.WorktreePeekEnabled, true),
 		}, func() {
 			toggle.Switch(d.WorktreePeekEnabled, toggle.SwitchOptions{
 				Label: navSettingsCopy(locale, "WorktreePeekTitle"), DisabledFunc: d.worktreesHidden, ReduceMotionFunc: d.Reduced.Get,
@@ -457,7 +458,7 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 			Leading:      renderSettingsRowIcon(icons.Keyboard()),
 			ModifiedFunc: func() bool { return d.WorktreePeekModifier.Get() != "" && d.WorktreePeekModifier.Get() != "alt-shift" },
 			DisabledFunc: func() bool { return !d.WorktreePeekEnabled.Get() || d.worktreesHidden() },
-			OnReset:      func() { d.WorktreePeekModifier.Set("alt-shift") },
+			OnReset:      setText(d.WorktreePeekModifier, "alt-shift"),
 		}, func() {
 			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.WorktreePeekModifier, []segmented.SegmentOption{

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -25,7 +26,7 @@ type dispatchRecord struct {
 	ReceiptKey string
 	Envelope   taskcard.Attempt
 	Fact       taskcard.Observation
-	live       *ui.Signal[taskcard.Observation]
+	live       *ui.Signal[*taskcard.Observation]
 	Version    uint64
 	Reading    [2]taskcard.State
 }
@@ -59,17 +60,18 @@ func (h *dispatchHost) init() {
 	}
 }
 
-func (r *dispatchRecord) observation() *ui.Signal[taskcard.Observation] {
+func (r *dispatchRecord) observation() func() taskcard.Observation {
 	if r.live == nil {
-		r.live = ui.NewSignal(r.Fact)
+		r.live = ui.NewSignalFunc(new(r.Fact), func(a, b *taskcard.Observation) bool { return *a == *b })
 	}
-	return r.live
+	live := r.live
+	return func() taskcard.Observation { return *live.Get() }
 }
 
 func (r *dispatchRecord) publish(fact taskcard.Observation) {
 	r.Fact = fact
 	if r.live != nil {
-		r.live.Set(fact)
+		r.live.Set(new(fact))
 	}
 }
 
@@ -216,7 +218,7 @@ func renderDispatchHost(h *dispatchHost) {
 					ui.Text(session.Name).Style(chatCaption())
 					if session.ID == planningSession {
 						speechbubble.Bubble(speechbubble.Options{Text: text("Message"), Metadata: "14:31", MaxWidth: 520})
-						ui.Text(text("Reply")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+						ui.Text(text("Reply")).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 					}
 					streamCall := func(index int, name string, icon *ui.SVG, summary, detail string) {
 						card.ToolCall(h.streamOpen[index], card.ToolCallOptions{Style: card.ToolCallOutlined, Name: galleryText(c.Locale(), name), Icon: icon, Summary: summary, Status: galleryText(c.Locale(), "callDone"), Succeeded: true, Detail: func() { ui.Text(detail).Selectable() }}).Style(style.MaxWidth(cardWidth))
@@ -248,7 +250,7 @@ func renderDispatchHost(h *dispatchHost) {
 							if side == taskcard.Received {
 								actions.Session, actions.Origin = text("OpenSource"), text("Origin")
 							}
-							taskcard.Card(&r.Reading[side], taskcard.Options{Attempt: r.Envelope, ObservationFunc: r.observation().Get, Side: side, Style: card.ToolCallOutlined, Actions: actions, Labels: taskLabels(c.Locale()), MaxWidthFunc: cardWidth, ToolName: galleryText(c.Locale(), "callHeadTaskName")})
+							taskcard.Card(&r.Reading[side], taskcard.Options{Attempt: r.Envelope, ObservationFunc: r.observation(), Side: side, Style: card.ToolCallOutlined, Actions: actions, Labels: taskLabels(c.Locale()), MaxWidthFunc: cardWidth, ToolName: galleryText(c.Locale(), "callHeadTaskName")})
 						})
 					}
 					if session.ID == planningSession {
@@ -259,7 +261,7 @@ func renderDispatchHost(h *dispatchHost) {
 						if session.ID == iconsSession {
 							reply = text("IconsReply")
 						}
-						ui.Text(reply).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+						ui.Text(reply).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 					}
 				})
 			}
@@ -286,14 +288,14 @@ func (h *dispatchHost) detailView(r *dispatchRecord) {
 	})
 	panel.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(r.Envelope.Title).Style(style.Grow(1), style.MinWidth(0), theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.FontWeight(500))
-			button.IconButton(text("Close"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { h.Detail.Set("") })
+			ui.Text(r.Envelope.Title).Style(style.Grow(1), style.MinWidth(0), paintutil.BodySize(theme.TokensOf()), style.FontWeight(500))
+			button.IconButton(text("Close"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(setText(h.Detail, ""))
 		})
-		ui.Text(r.Envelope.Source+" → "+r.Envelope.Target).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted))
+		ui.Text(r.Envelope.Source+" → "+r.Envelope.Target).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		meta := strings.Join([]string{r.Envelope.Model, r.Envelope.Effort, r.Envelope.DispatchedAt}, " · ")
 		ui.Text(meta).Style(chatCaption())
 		ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(224)).Label(text("Instruction")).Children(func() {
-			ui.Text(r.Envelope.Instruction).Style(style.Width(style.Fill), style.MinWidth(0), theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6)).PreserveSpaces().Selectable()
+			ui.Text(r.Envelope.Instruction).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6)).PreserveSpaces().Selectable()
 		})
 		button.CopyButton(text("Copy"), r.Envelope.Instruction, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 	})
@@ -339,7 +341,7 @@ func (h *dispatchHost) controls() {
 		}
 		phase := ui.NewSignal("")
 		attention, unread := ui.NewSignal(false), ui.NewSignal(false)
-		readers.WatchSnapshot(r.observation().Get, func(fact, _ taskcard.Observation) {
+		readers.WatchSnapshot(r.observation(), func(fact, _ taskcard.Observation) {
 			phase.Set(strconv.Itoa(int(fact.Phase)))
 			attention.Set(fact.Attention)
 			unread.Set(fact.Unread)

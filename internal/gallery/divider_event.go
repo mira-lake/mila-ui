@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -23,8 +24,8 @@ func dividerEventAction(d *dividerDemo, popover bool) {
 	}
 	anchor := button.Button(label, button.Options{
 		Style: button.Style{Size: button.Small, Variant: button.Quiet},
-	}).Style(s.FontSize(func() float32 { return tokens.Get().Typography.Caption }), s.FontWeight(400), s.Padding(0, theme.SpaceInline),
-		s.TextColor(func() s.Color { return tokens.Get().Text.Secondary }))
+	}).Style(paintutil.CaptionSize(tokens), s.FontWeight(400), s.Padding(0, theme.SpaceInline),
+		paintutil.SecondaryText(tokens))
 	if !popover {
 		anchor.Expanded(d.Expanded).OnClick(d.toggle)
 		return
@@ -38,13 +39,13 @@ func dividerEventAction(d *dividerDemo, popover bool) {
 			open.Set(false)
 		}
 	})
-	anchor.HasPopup(ui.PopupDialog).Expanded(open).OnClick(func() { open.Set(!open.Peek()) })
+	anchor.HasPopup(ui.PopupDialog).Expanded(open).OnClick(toggleFlag(open))
 	title := dividerCopy(locale, "SummaryTitle")
 	surface.PopoverWith(anchor, open, surface.PopoverOptions{Role: ui.RoleDialog, Label: title}, func() {
-		body := s.FontSize(func() float32 { return tokens.Get().Typography.Body })
+		body := paintutil.BodySize(tokens)
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.Text(title).Style(s.Grow(1), body, s.FontWeight(600)).Role(ui.RoleHeading)
-			button.IconButton(dividerCopy(locale, "CloseSummary"), icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { open.Set(false) })
+			button.IconButton(dividerCopy(locale, "CloseSummary"), icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(setFlag(open, false))
 		})
 		ui.Text(dividerCopy(locale, "Summary")).Style(body, s.TextColor(s.Palette.TextMuted), s.LineHeight(1.7)).Selectable()
 	})

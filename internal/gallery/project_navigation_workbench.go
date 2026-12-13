@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -303,7 +304,10 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 		dotSem, dotSat, d.Prefs.HoverEnabled(), d.JumpEnabled.Get(), d.JumpModifier.Get(),
 		d.WorktreePeekEnabled.Get(), d.WorktreePeekModifier.Get(), d.Reduced.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		modeExpr := "sidebar.RuntimeTagHover"
 		switch mode {
 		case sidebar.RuntimeTagAlways:
@@ -424,7 +428,7 @@ func (s *State) projectNavigationWorkbenchSections() documentDetail {
 }
 
 func (d *navWorkbenchDemo) spotlightButtons(locale string, caption bool) {
-	jumpDisabled := func() bool { return !d.JumpEnabled.Get() }
+	jumpDisabled := inverted(d.JumpEnabled)
 	peekDisabled := func() bool { return !d.WorktreePeekEnabled.Get() || d.worktreesHidden() }
 	for _, item := range []struct {
 		label         string
@@ -511,7 +515,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "ShowWorktreesToggle")
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 				d.showSwitch(&d.Prefs.HideWorktrees, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.PaddingStart(theme.SpaceControl), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
@@ -522,7 +526,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 					}
 					return style.Palette.Text
 				})
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(textColor), style.SingleLine(true)).AccessHidden(true)
+				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(textColor), style.SingleLine(true)).AccessHidden(true)
 				d.showSwitch(&d.Prefs.HideWorktreeNodes, toggle.SwitchOptions{
 					Label:            label,
 					DisabledFunc:     d.worktreesHidden,
@@ -531,7 +535,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "ShowWorkerBadgesToggle")
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 				d.showSwitch(&d.Prefs.HideWorkerBadges, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
 			})
 			settings.TintRow(&d.BadgeTintEdit, d.BadgeTint, settings.TintRowOptions{
@@ -539,7 +543,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "ShowRuntimeTagToggle")
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 				d.showSwitch(&d.Prefs.HideRuntimeTag, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.PaddingStart(theme.SpaceControl), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
@@ -550,7 +554,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 					}
 					return style.Palette.Text
 				})
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(textColor), style.SingleLine(true)).AccessHidden(true)
+				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(textColor), style.SingleLine(true)).AccessHidden(true)
 				toggle.Switch(d.AlwaysShowRuntimeTag, toggle.SwitchOptions{
 					Label:            label,
 					DisabledFunc:     d.runtimeHidden,
@@ -559,7 +563,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "DotSemanticsLabel")
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 				ui.Box().Style(style.Width(188), style.NoShrink(true)).Children(func() {
 					segmented.Segmented(d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
 						Label: label, Size: button.Small, Block: true,
@@ -568,7 +572,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "DotSaturationLabel")
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 				ui.Box().Style(style.Width(220), style.NoShrink(true)).Children(func() {
 					segmented.Segmented(d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
 						Label: label, Size: button.Small, Block: true,
@@ -577,7 +581,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "JumpEnabledToggle")
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 				toggle.Switch(d.JumpEnabled, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
@@ -588,7 +592,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 					}
 					return style.Palette.Text
 				})
-				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(textColor), style.SingleLine(true)).AccessHidden(true)
+				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(textColor), style.SingleLine(true)).AccessHidden(true)
 				toggle.Switch(d.WorktreePeekEnabled, toggle.SwitchOptions{
 					Label:            label,
 					DisabledFunc:     d.worktreesHidden,

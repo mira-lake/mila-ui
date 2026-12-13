@@ -3,18 +3,30 @@ package gallery
 // Keep only the current configuration's source, owned by the original demo.
 // Never retain the builder: it can capture a build-scoped Context. Interactive
 // values referenced as model fields in the source do not invalidate the source.
-type exampleCodeCache[K comparable] struct {
-	key   K
+type exampleCodeCache struct {
+	key   any
 	text  string
 	ready bool
 }
 
-func (s *exampleCodeCache[K]) get(key K, build func() string) string {
-	if !s.ready || s.key != key {
-		s.text = build()
-		s.key, s.ready = key, true
+// Only use comparable keys. Compare before passing a struct key to build
+// or store so a cache hit does not allocate a boxed key.
+func (s *exampleCodeCache) matches(key any) bool { return s.ready && s.key == key }
+
+func (s *exampleCodeCache) store(key any, text string) string {
+	s.key, s.text, s.ready = key, text, true
+	return text
+}
+
+func (s *exampleCodeCache) build(key any, build func() string) string {
+	return s.store(key, build())
+}
+
+func (s *exampleCodeCache) get(key string, build func() string) string {
+	if s.matches(key) {
+		return s.text
 	}
-	return s.text
+	return s.build(key, build)
 }
 
 type sliderCodeKey struct {
@@ -27,7 +39,10 @@ type sliderCodeKey struct {
 
 func sliderCode(index int, d *sliderDemo, language string) string {
 	key := sliderCodeKey{index: index, language: language, segments: d.Segments.Get(), disabled: d.Disabled.Get(), hideBubble: d.HideBubble.Get(), reduced: d.ReduceMotion.Get(), accent: d.Accent.Get(), stepped: d.Stepped.Get()}
-	return d.code.get(key, func() string { return buildSliderCode(index, d, language) })
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, buildSliderCode(index, d, language))
 }
 
 type menuCodeKey struct {
@@ -39,5 +54,8 @@ type menuCodeKey struct {
 func menuCodeForLocale(language string, index int, d *menuDemo) string {
 	key := menuCodeKey{index: index, language: language, placement: d.Placement.Get(), trailingMode: d.TrailingMode.Get(),
 		disabled: d.Disabled.Get(), custom: d.Custom.Get(), tall: d.Tall.Get(), showHints: d.ShowHints.Get()}
-	return d.code.get(key, func() string { return buildMenuCode(language, index, d) })
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, buildMenuCode(language, index, d))
 }

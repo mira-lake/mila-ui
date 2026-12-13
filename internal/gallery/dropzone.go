@@ -60,7 +60,7 @@ type dropzoneDemo struct {
 	uploading  *ui.Signal[bool]
 	lastLocale string
 	uploads    map[string]*dropzoneUploadJob
-	code       exampleCodeCache[dropzoneCodeKey]
+	code       exampleCodeCache
 }
 
 type dropzoneFamily struct {
@@ -479,7 +479,7 @@ func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func())) {
 		}
 		// Local selection has no upload or retry action. The upload outcome
 		// itself is sampled when a new attempt starts.
-		ui.DynamicOn(func() bool { return d.Delivery.Get() == "local" }, func(local bool) {
+		ui.DynamicOn(textEquals(d.Delivery, "local"), func(local bool) {
 			var upload dropzone.UploadHandler
 			if !local {
 				upload = d.startUpload
@@ -518,7 +518,7 @@ func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func())) {
 }
 
 func (d *dropzoneDemo) source() string {
-	return d.code.get(dropzoneCodeKey{
+	cacheKey := dropzoneCodeKey{
 		Folding:         d.Folding,
 		SingleFile:      d.SingleFile.Get(),
 		Disabled:        d.Disabled.Get(),
@@ -527,7 +527,11 @@ func (d *dropzoneDemo) source() string {
 		Delivery:        d.Delivery.Get(),
 		CompactAtChoice: d.CompactAtChoice.Get(),
 		SizeLimitChoice: d.SizeLimitChoice.Get(),
-	}, func() string {
+	}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		_, placement := d.placement()
 		uploadLine := "\n    OnUpload: startUpload,"
 		if d.Delivery.Get() == "local" {

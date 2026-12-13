@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/settings"
@@ -17,7 +18,7 @@ const speechBubbleInlineTagsID = "speech-bubble-inline-tags"
 
 type speechBubbleInlineDemo struct {
 	Long, Queued, ReadOnly, Expanded *ui.Signal[bool]
-	LastTag                          *ui.Signal[speechbubble.InlineTag]
+	LastTag                          *ui.Signal[*speechbubble.InlineTag]
 	InlineTagTint                    *ui.Signal[theme.Tint]
 	TintEdit                         settings.SliderEdit
 }
@@ -27,7 +28,7 @@ func (d *speechBubbleInlineDemo) init() {
 		return
 	}
 	d.Long, d.Queued, d.ReadOnly, d.Expanded = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
-	d.LastTag = ui.NewSignal(speechbubble.InlineTag{})
+	d.LastTag = ui.NewSignalFunc(&speechbubble.InlineTag{}, func(a, b *speechbubble.InlineTag) bool { return *a == *b })
 	d.InlineTagTint = ui.NewSignal(theme.Tint{})
 }
 
@@ -181,7 +182,7 @@ func (d *speechBubbleInlineDemo) preview(_ float32) {
 		text string
 		tags []speechbubble.InlineTag
 	}
-	body := ui.NewMemoFunc(func() sample {
+	body := readers.MemoFunc(func() sample {
 		text, tags := speechBubbleInlineSample(locale, d.Long.Get())
 		return sample{text, tags}
 	}, nil)
@@ -201,7 +202,7 @@ func (d *speechBubbleInlineDemo) preview(_ float32) {
 						if tag.Label == "" && tag.Start >= 0 && tag.End <= len(src) && tag.Start < tag.End {
 							tag.Label = src[tag.Start:tag.End]
 						}
-						d.LastTag.Set(tag)
+						d.LastTag.Set(new(tag))
 					}
 				},
 				Actions: func() {
@@ -217,7 +218,7 @@ func (d *speechBubbleInlineDemo) preview(_ float32) {
 					if d.ReadOnly.Get() {
 						return galleryText(locale, "bubbleInlineFeedbackReadOnly")
 					}
-					tag := d.LastTag.Get()
+					tag := *d.LastTag.Get()
 					if tag.ID == "" {
 						return galleryText(locale, "bubbleInlineFeedbackIdle")
 					}

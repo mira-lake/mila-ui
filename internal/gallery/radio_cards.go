@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -29,10 +29,10 @@ type radioCardCodeKey struct {
 type radioCardDemo struct {
 	Selected                    *ui.Signal[string]
 	Mode                        theme.AppearanceMode
-	ThemeOpts                   *ui.Signal[theme.AppearanceOptions]
+	ThemeOpts                   *ui.Signal[*theme.AppearanceOptions]
 	ThemePicker                 appearance.ThemePickerState
 	Disabled, Reversed, Reduced *ui.Signal[bool]
-	code                        exampleCodeCache[radioCardCodeKey]
+	code                        exampleCodeCache
 }
 
 type radioCardFamily struct{ Forms, Modules, Previews [7]radioCardDemo }
@@ -46,7 +46,7 @@ func newRadioCardFamily() radioCardFamily {
 			Reversed:  ui.NewSignal(false),
 			Reduced:   ui.NewSignal(false),
 			Mode:      theme.AppearanceDark,
-			ThemeOpts: ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
+			ThemeOpts: ui.NewSignalFunc(&theme.AppearanceOptions{Mode: theme.AppearanceDark}, func(a, b *theme.AppearanceOptions) bool { return *a == *b }),
 		}
 	}
 	for i := range family.Forms {
@@ -124,7 +124,7 @@ func (s *State) renderRadioCards(index int, d *radioCardDemo, adopt bool) {
 			o.OnChange = func(next theme.AppearanceOptions) { s.AdoptAppearance(theme.NewAppearance(next)) }
 			// Window adoption also changes the cards when initiated outside the picker.
 			tokens := theme.TokensOf()
-			value := ui.NewMemo(func() theme.AppearanceOptions {
+			value := readers.Memo(func() theme.AppearanceOptions {
 				_ = tokens.Get()
 				return s.currentAppearanceOptions()
 			})
@@ -132,10 +132,11 @@ func (s *State) renderRadioCards(index int, d *radioCardDemo, adopt bool) {
 		} else {
 			o.HidePreview = true
 			o.OnChange = func(next theme.AppearanceOptions) {
-				d.ThemeOpts.Set(next)
+				d.ThemeOpts.Set(new(next))
 				d.Mode = next.Mode
 			}
-			appearance.ThemePicker(&d.ThemePicker, d.ThemeOpts, o)
+			value := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions { return *d.ThemeOpts.Get() })
+			appearance.ThemePicker(&d.ThemePicker, value, o)
 		}
 		return
 	}
@@ -155,7 +156,11 @@ func renderRadioChoices(index int, d *radioCardDemo) {
 }
 
 func radioCardCode(index int, d *radioCardDemo, locale string) string {
-	return d.code.get(radioCardCodeKey{index, locale, d.Disabled.Get(), d.Reversed.Get(), d.Reduced.Get()}, func() string {
+	cacheKey := radioCardCodeKey{index, locale, d.Disabled.Get(), d.Reversed.Get(), d.Reduced.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		if index == 6 {
 			return fmt.Sprintf(`// Keep model.Picker (appearance.ThemePickerState) on the window model.
 // host.Options is a *ui.Signal[theme.AppearanceOptions] updated on adoption.

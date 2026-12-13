@@ -136,13 +136,13 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 					}
 				}
 				for _, d := range []*taskChecklistDemo{&s.TaskChecklist.Standard, &s.TaskChecklist.Narrow} {
-					states := d.States.Peek()
+					states := *d.States.Peek()
 					for i, phase := range states {
 						if phase == status.StatusRunning {
 							states[i] = status.StatusPending
 						}
 					}
-					d.States.Set(states)
+					d.States.Set(new(states))
 				}
 			}
 			if strings.HasPrefix(route, "#components/skeleton-") || route == "#components/module/skeleton" {

@@ -79,7 +79,7 @@ func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	o := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColorFunc: prefs.iconColor("interaction"), BusyIconAccentFunc: prefs.readBusyAccent, Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(m))}
 	applyToolCallOutcome(&o, m.Status)
-	attempts := ui.NewSignalFunc(r.attempts, nil)
+	attempts := ui.NewSignal(len(r.attempts))
 	pending := ui.NewSignal(len(r.attempts) > 0 && r.attempts[len(r.attempts)-1].phase == "pending")
 	o.Detail = func() {
 		secretRequestTimes(m)
@@ -91,13 +91,13 @@ func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *
 						r.open.Set(false)
 						r.attempts = append(r.attempts, &signingRequest{phase: "pending", open: ui.NewSignal(true)})
 						pending.Set(true)
-						attempts.Set(r.attempts)
+						attempts.Set(len(r.attempts))
 					}
 				})
 		})
 	}
 	card.ToolCall(toolOpen(&r.open), o)
-	ui.For(attempts, func(a *signingRequest) *signingRequest { return a }, func(attempt *signingRequest) { attempt.render(width, prefs, pending, group) })
+	ui.For(func() []int { return rowIndices(attempts.Get()) }, intKey, func(i int) { r.attempts[i].render(width, prefs, pending, group) })
 }
 
 func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pending *ui.Signal[bool], group *card.ToolGroupState) {
@@ -145,7 +145,7 @@ func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pend
 		})
 	}
 	card.ToolCall(toolOpen(&r.open), o)
-	ui.Show(func() bool { return phase.Get() == "approved" }, func() {
+	ui.Show(textEquals(phase, "approved"), func() {
 		card.ToolCall(toolOpen(&r.execution.open), card.ToolCallOptions{
 			StyleFunc: prefs.readCardStyle,
 			Name:      text("callSecretSign"), NameWidth: width, Summary: r.signature.File, Icon: icons.FileCheck(), IconColorFunc: prefs.iconColor("command"), Succeeded: true, Status: text("callDone"),
@@ -163,7 +163,7 @@ func (r *signingRequest) editor(finish func(*inventorySignature)) {
 	seed := ui.NewSignal("")
 	generate := ui.NewSignal(false)
 	problem := ui.NewSignal("")
-	ui.OnCleanup(func() { seed.Set("") })
+	ui.OnCleanup(setText(seed, ""))
 	form.Children(func() {
 		ui.Text(text("callSecretPurpose")).Style(s.Width(s.Fill), s.FontSize(14), s.FontWeight(550), s.LineHeight(1.45))
 		ui.Text(text("callSecretScope")).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -179,9 +179,9 @@ func (r *signingRequest) editor(finish func(*inventorySignature)) {
 		ui.Show(generate, func() {
 			ui.Text(text("callSecretEphemeral")).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 		}, func() {
-			input.PasswordInput(seed, input.Options{Label: text("callSecretField"), Placeholder: text("callSecretFormat"), Icon: icons.LockKeyhole(), Size: button.Small, InvalidFunc: func() bool { return problem.Get() != "" }}).OnChange(func() { problem.Set("") })
+			input.PasswordInput(seed, input.Options{Label: text("callSecretField"), Placeholder: text("callSecretFormat"), Icon: icons.LockKeyhole(), Size: button.Small, InvalidFunc: textDiffers(problem, "")}).OnChange(setText(problem, ""))
 		})
-		ui.Show(func() bool { return problem.Get() != "" }, func() {
+		ui.Show(textDiffers(problem, ""), func() {
 			ui.Text(func() string { return text(problem.Get()) }).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.Danger))
 		})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(.44))).AccessHidden(true)

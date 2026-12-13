@@ -19,12 +19,12 @@ type sessionVoice struct {
 }
 
 func (s *sessionViewState) voiceOptions(current func() bool) composer.VoiceOptions {
-	v := s.voice.Get()
+	v := *s.voice.Get()
 	return composer.VoiceOptions{
 		Enabled: true, Phase: v.phase, Elapsed: v.elapsed,
 		OnStart: func() {
 			if current() && s.voice.Peek().phase == recorder.Idle {
-				s.voice.Set(sessionVoice{
+				s.voice.Set(&sessionVoice{
 					phase:    recorder.Recording,
 					started:  ui.Current().Now(),
 					slot:     s.composer.DraftSlotIndex(),
@@ -33,7 +33,7 @@ func (s *sessionViewState) voiceOptions(current func() bool) composer.VoiceOptio
 			}
 		},
 		OnConfirm: func() {
-			if !current() || v.phase != recorder.Recording || s.voice.Peek() != v {
+			if !current() || v.phase != recorder.Recording || *s.voice.Peek() != v {
 				return
 			}
 			now := ui.Current().Now()
@@ -41,11 +41,11 @@ func (s *sessionViewState) voiceOptions(current func() bool) composer.VoiceOptio
 			next.phase = recorder.Processing
 			next.elapsed = max(0, now.Sub(v.started))
 			next.done = now.Add(2 * theme.DurationSlow)
-			s.voice.Set(next)
+			s.voice.Set(new(next))
 		},
 		OnCancel: func() {
-			if current() && s.voice.Peek() == v {
-				s.voice.Set(sessionVoice{})
+			if current() && *s.voice.Peek() == v {
+				s.voice.Set(&sessionVoice{})
 			}
 		},
 	}
@@ -57,8 +57,8 @@ func (s *sessionViewState) bindDictation(editor *ui.TextAreaElement, locale stri
 	m := s.mounted
 	c := ui.Current()
 	hidden := c.WindowHidden()
-	ui.Watch(func() time.Time {
-		v := s.voice.Get()
+	watchSessionTime(func() time.Time {
+		v := *s.voice.Get()
 		if hidden.Get() {
 			return time.Time{}
 		}
@@ -71,32 +71,32 @@ func (s *sessionViewState) bindDictation(editor *ui.TextAreaElement, locale stri
 			}
 		}
 		return time.Time{}
-	}, func(at, _ time.Time) {
+	}, func(at time.Time) {
 		if at.IsZero() || s.mounted != m {
 			return
 		}
-		v := s.voice.Peek()
+		v := *s.voice.Peek()
 		if !s.ownsVoice(v) {
 			c.Post(func() {
-				if s.mounted == m && s.voice.Peek() == v && !s.ownsVoice(v) {
-					s.voice.Set(sessionVoice{})
+				if s.mounted == m && *s.voice.Peek() == v && !s.ownsVoice(v) {
+					s.voice.Set(&sessionVoice{})
 				}
 			})
 			return
 		}
 		cancel := c.After(max(0, at.Sub(c.Now())), func() {
-			if s.mounted != m || !editor.Valid() || hidden.Peek() || s.voice.Peek() != v {
+			if s.mounted != m || !editor.Valid() || hidden.Peek() || *s.voice.Peek() != v {
 				return
 			}
 			if !s.ownsVoice(v) {
-				s.voice.Set(sessionVoice{})
+				s.voice.Set(&sessionVoice{})
 				return
 			}
 			if v.phase == recorder.Recording {
 				v.elapsed = max(0, c.Now().Sub(v.started)).Truncate(time.Second)
-				s.voice.Set(v)
+				s.voice.Set(new(v))
 			} else if !editor.Composing() {
-				s.voice.Set(sessionVoice{})
+				s.voice.Set(&sessionVoice{})
 				s.insertTranscript(locale)
 			}
 		})

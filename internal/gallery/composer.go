@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/recorder"
@@ -86,7 +87,7 @@ func (f *composerFamily) close() {
 }
 
 func composerCaptionSize() style.Attr {
-	return theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) })
+	return paintutil.CaptionSize(theme.TokensOf())
 }
 
 // Pointer release follows capture, which may have moved to this action
@@ -560,7 +561,7 @@ func (s *State) composerSections() documentDetail {
 					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
 						toggle.Switch(d.DraftPreview, toggle.SwitchOptions{
 							Label:        composerCopy(locale, "DraftPreviewToggle"),
-							DisabledFunc: func() bool { return !d.DraftBoxEnabled.Get() },
+							DisabledFunc: inverted(d.DraftBoxEnabled),
 						})
 
 						ui.Text(composerCopy(locale, "DraftPreviewToggle")).

@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -25,7 +26,7 @@ func stripCardUsage(d *expandableCardDemo, locale string) meter.UsageMeterOption
 func renderStripCard(d *expandableCardDemo) {
 	c := ui.Current()
 	locale := c.Locale()
-	usage := ui.NewMemoFunc(func() meter.UsageMeterOptions { return stripCardUsage(d, locale) }, nil)
+	usage := readers.MemoFunc(func() meter.UsageMeterOptions { return stripCardUsage(d, locale) }, nil)
 	o := usage.Peek()
 	o.UsedFunc = func() float64 { return usage.Get().Used }
 	o.SegmentsFunc = func() []meter.UsageSegment { return usage.Get().Segments }

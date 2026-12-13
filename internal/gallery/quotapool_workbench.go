@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
@@ -23,7 +25,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 	d.seed()
 
 	watchReadingDeadline(d.Refresh.Until, d.Refresh.finish)
-	pools := ui.NewMemoFunc(func() []quotapool.Pool {
+	pools := readers.MemoFunc(func() []quotapool.Pool {
 		return d.pools(quotaPoolDatasetKey{
 			locale:         locale,
 			splitAGY:       d.SplitAGYSecondary.Get(),
@@ -49,19 +51,19 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 					Children(func() {
 						ui.Icon(icons.Home()).Style(style.Width(15), style.Height(15), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
 						ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
-							quotapool.Rail(&d.Rail, pools, quotapool.RailOptions{
+							quotapool.Rail(&d.Rail, pools.Get, quotapool.RailOptions{
 								Width:           48,
 								PoolSize:        32,
 								VariantFunc:     d.variant,
-								HidePercentFunc: func() bool { return !d.ShowPercent.Get() },
+								HidePercentFunc: inverted(d.ShowPercent),
 								AlignBottom:     true,
 							})
 						})
 						ui.Icon(icons.Settings()).Style(style.Width(15), style.Height(15), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
 					})
 				ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Padding(14), style.Gap(6)).Children(func() {
-					ui.Text(quotaPoolCopy(locale, "WorkbenchSettingsTitle")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }), style.FontWeight(600))
-					ui.Text(quotaPoolCopy(locale, "WorkbenchSettingsDesc")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+					ui.Text(quotaPoolCopy(locale, "WorkbenchSettingsTitle")).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600))
+					ui.Text(quotaPoolCopy(locale, "WorkbenchSettingsDesc")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 		return
@@ -121,7 +123,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 				ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(80)).Children(func() {
 					o := d.options(locale)
 					o.Width, o.PoolSize = 52, 36
-					quotapool.Rail(&d.Rail, pools, o)
+					quotapool.Rail(&d.Rail, pools.Get, o)
 				})
 
 				ui.Box().Style(style.Width(24), style.Height(1), style.Background(style.Palette.Border.Alpha(0.5))).AccessHidden(true)
@@ -161,7 +163,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 							Title:        quotaPoolCopy(locale, "FieldStyle"),
 							Description:  quotaPoolCopy(locale, "FieldStyleDesc"),
 							ModifiedFunc: func() bool { return d.variant() != quotapool.VariantSubmergedLogo },
-							OnReset:      func() { d.variantKey.Set("submerged") },
+							OnReset:      setText(d.variantKey, "submerged"),
 						}, func() {
 							segmented.Segmented(d.variantKey, []segmented.SegmentOption{
 								{ID: "submerged", Label: quotaPoolCopy(locale, "VariantSubmergedShort")},
@@ -176,7 +178,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 							Title:        quotaPoolCopy(locale, "FieldDisplayMode"),
 							Description:  quotaPoolCopy(locale, "FieldDisplayModeDesc"),
 							ModifiedFunc: func() bool { return d.displayMode() != quotapool.DisplayUsed },
-							OnReset:      func() { d.modeKey.Set("used") },
+							OnReset:      setText(d.modeKey, "used"),
 						}, func() {
 							segmented.Segmented(d.modeKey, []segmented.SegmentOption{
 								{ID: "used", Label: quotaPoolCopy(locale, "DisplayModeUsed")},
@@ -190,8 +192,8 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						sc.Row(settings.RowOptions{
 							Title:        quotaPoolCopy(locale, "FieldCornerPercent"),
 							Description:  quotaPoolCopy(locale, "FieldCornerPercentDesc"),
-							ModifiedFunc: func() bool { return d.ShowPercent.Get() },
-							OnReset:      func() { d.ShowPercent.Set(false) },
+							ModifiedFunc: d.ShowPercent.Get,
+							OnReset:      setFlag(d.ShowPercent, false),
 						}, func() {
 							toggle.Switch(d.ShowPercent, toggle.SwitchOptions{
 								Label:        quotaPoolCopy(locale, "FieldCornerPercent"),
@@ -202,8 +204,8 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						sc.Row(settings.RowOptions{
 							Title:        quotaPoolCopy(locale, "FieldHoverOpen"),
 							Description:  quotaPoolCopy(locale, "FieldHoverOpenDesc"),
-							ModifiedFunc: func() bool { return d.OpenOnHover.Get() },
-							OnReset:      func() { d.OpenOnHover.Set(false) },
+							ModifiedFunc: d.OpenOnHover.Get,
+							OnReset:      setFlag(d.OpenOnHover, false),
 						}, func() {
 							toggle.Switch(d.OpenOnHover, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldHoverOpen")})
 						})
@@ -211,8 +213,8 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						sc.Row(settings.RowOptions{
 							Title:        quotaPoolCopy(locale, "FieldColorMode"),
 							Description:  quotaPoolCopy(locale, "FieldColorModeDesc"),
-							ModifiedFunc: func() bool { return d.colorKey.Get() == "custom" },
-							OnReset:      func() { d.colorKey.Set("semantic") },
+							ModifiedFunc: textEquals(d.colorKey, "custom"),
+							OnReset:      setText(d.colorKey, "semantic"),
 						}, func() {
 							segmented.Segmented(d.colorKey, []segmented.SegmentOption{
 								{ID: "semantic", Label: quotaPoolCopy(locale, "ColorSemantic")},
@@ -242,8 +244,8 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						sc.Row(settings.RowOptions{
 							Title:        quotaPoolCopy(locale, "FieldSplitAGY"),
 							Description:  quotaPoolCopy(locale, "FieldSplitAGYDesc"),
-							ModifiedFunc: func() bool { return d.SplitAGYSecondary.Get() },
-							OnReset:      func() { d.SplitAGYSecondary.Set(false) },
+							ModifiedFunc: d.SplitAGYSecondary.Get,
+							OnReset:      setFlag(d.SplitAGYSecondary, false),
 						}, func() {
 							toggle.Switch(d.SplitAGYSecondary, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldSplitAGY")})
 						})
@@ -251,20 +253,20 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						sc.Row(settings.RowOptions{
 							Title:        quotaPoolCopy(locale, "FieldDenseList"),
 							Description:  quotaPoolCopy(locale, "FieldDenseListDesc"),
-							ModifiedFunc: func() bool { return d.ExpandTwelve.Get() },
-							OnReset:      func() { d.ExpandTwelve.Set(false) },
+							ModifiedFunc: d.ExpandTwelve.Get,
+							OnReset:      setFlag(d.ExpandTwelve, false),
 						}, func() {
 							toggle.Switch(d.ExpandTwelve, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldDenseList")})
 						})
 
 						sc.Block(settings.BlockOptions{}, func() {
 							ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-								ui.Text(quotaPoolCopy(locale, "FieldVisibleProviders")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
+								ui.Text(quotaPoolCopy(locale, "FieldVisibleProviders")).Style(paintutil.CaptionSize(theme.TokensOf()), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
 								ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(14), style.Align(style.Center)).Children(func() {
 									providerSwitch := func(key, title string, ptr *ui.Signal[bool]) {
 										ui.Row().Key("prov-"+key).Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 											toggle.Switch(ptr, toggle.SwitchOptions{Label: title})
-											ui.Text(title).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }))
+											ui.Text(title).Style(paintutil.CaptionSize(theme.TokensOf()))
 										})
 									}
 									providerSwitch("agy", "Antigravity", d.ShowAGY)

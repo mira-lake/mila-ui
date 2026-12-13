@@ -8,6 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -67,7 +69,7 @@ type turnChangesDemo struct {
 	Drawer                                   *turnChangesDrawerState
 	samplesByScenario                        [turnChangesScenarioSpecial + 1][]turnChangesSampleFile
 	inlineDiffs                              map[string]*editor.DiffState
-	code                                     exampleCodeCache[turnChangesCodeKey]
+	code                                     exampleCodeCache
 }
 
 type turnChangesFamily struct {
@@ -342,8 +344,8 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 				}))
 			})
 		}
-		samples := ui.NewMemoFunc(d.samples, nil)
-		files := ui.NewMemoFunc(func() []diffviewer.FileChange {
+		samples := readers.MemoFunc(d.samples, nil)
+		files := readers.MemoFunc(func() []diffviewer.FileChange {
 			items := samples.Get()
 			if compactPreview && len(items) > 3 {
 				items = items[:3]
@@ -434,7 +436,7 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 				button.CopyButton(roundMetricsCopy(locale, "ActionCopy"), turnChangesCopy(locale, "ReplyLead"), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}, ExpandLabel: true})
 			},
 		})
-		ui.Text(d.Feedback).Style(chatCaption()).Role(ui.RoleStatus).Hidden(func() bool { return d.Feedback.Get() == "" })
+		ui.Text(d.Feedback).Style(chatCaption()).Role(ui.RoleStatus).Hidden(textEquals(d.Feedback, ""))
 		drawer.render(locale, samples, codeStyle)
 	})
 }
@@ -506,7 +508,7 @@ func (d *turnChangesDrawerState) render(locale string, samples ui.Reader[[]turnC
 				return
 			}
 			if file.diff == nil {
-				ui.Text(turnChangesCopy(locale, "PreviewFallback")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted))
+				ui.Text(turnChangesCopy(locale, "PreviewFallback")).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 				return
 			}
 			ui.DynamicOn(d.mode.Get, func(mode string) {
@@ -539,10 +541,10 @@ func (d *turnChangesDemo) settings() {
 			}
 		})
 		group("IconSettings", func() {
-			choice("IconsShow", func() bool { return !d.HideFileIcons.Get() }, func() { d.HideFileIcons.Set(false) })
-			choice("IconsHide", d.HideFileIcons.Get, func() { d.HideFileIcons.Set(true) })
-			choice("BadgeShow", func() bool { return !d.HideKindBadges.Get() }, func() { d.HideKindBadges.Set(false) })
-			choice("BadgeHide", d.HideKindBadges.Get, func() { d.HideKindBadges.Set(true) })
+			choice("IconsShow", inverted(d.HideFileIcons), setFlag(d.HideFileIcons, false))
+			choice("IconsHide", d.HideFileIcons.Get, setFlag(d.HideFileIcons, true))
+			choice("BadgeShow", inverted(d.HideKindBadges), setFlag(d.HideKindBadges, false))
+			choice("BadgeHide", d.HideKindBadges.Get, setFlag(d.HideKindBadges, true))
 		})
 		settings.Section(settings.SectionOptions{
 			Title: turnChangesCopy(locale, "BadgeSettings"),
@@ -566,7 +568,7 @@ func (d *turnChangesDemo) settings() {
 				d.Card.Refresh()
 				d.FoldLimit.Set(true)
 			})
-			choice("LimitAll", func() bool { return !d.FoldLimit.Get() }, func() { d.FoldLimit.Set(false) })
+			choice("LimitAll", inverted(d.FoldLimit), setFlag(d.FoldLimit, false))
 		})
 	})
 }
@@ -574,14 +576,18 @@ func (d *turnChangesDemo) settings() {
 func (d *turnChangesDemo) source(locale string) string {
 	d.ensureInit(false)
 	liveTint := d.TintEdit.PreviewTint(d.BadgeTint.Get())
-	return d.code.get(turnChangesCodeKey{
+	cacheKey := turnChangesCodeKey{
 		Language:       locale,
 		Scenario:       d.Scenario.Get(),
 		HideFileIcons:  d.HideFileIcons.Get(),
 		HideKindBadges: d.HideKindBadges.Get(),
 		BadgeTint:      liveTint,
 		FoldLimit:      d.FoldLimit.Get(),
-	}, func() string {
+	}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		limit := 0
 		if d.FoldLimit.Get() {
 			limit = 5

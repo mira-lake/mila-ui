@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -48,7 +50,7 @@ type contextPercentDemo struct {
 	compactSummaryAdd         float64
 	compactReleased           float64
 	capacity                  *meter.ContextCapacityState
-	code                      exampleCodeCache[contextPercentCodeKey]
+	code                      exampleCodeCache
 }
 type contextPercentFamily struct{ Form, Preview, Module contextPercentDemo }
 
@@ -121,7 +123,7 @@ func (d *contextPercentDemo) startCompact(locale string) {
 	d.compactTo = math.Round(nextUsed/windowTokens*1000) / 10
 	d.compactSummaryAdd = summaryAdd
 	d.compactReleased = released
-	d.Compaction.Set(meter.ContextCompaction{
+	d.Compaction.Set(&meter.ContextCompaction{
 		ID:                fmt.Sprintf("percent-compact-%d", d.request),
 		Phase:             meter.ContextCompactionRunning,
 		Targets:           targets,
@@ -132,7 +134,7 @@ func (d *contextPercentDemo) startCompact(locale string) {
 }
 
 func (d *contextPercentDemo) finish(locale string) {
-	op := d.Compaction.Peek()
+	op := *d.Compaction.Peek()
 	if op.Phase != meter.ContextCompactionRunning {
 		return
 	}
@@ -152,7 +154,7 @@ func (d *contextPercentDemo) finish(locale string) {
 		}))
 	}
 	d.due.Set(time.Time{})
-	d.Compaction.Set(op)
+	d.Compaction.Set(new(op))
 }
 
 func (d *contextPercentDemo) snapshot(locale, window string, native *ui.Theme) meter.ContextSnapshot {
@@ -202,11 +204,11 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 	locale := c.Locale()
 	d.init()
 	watchReadingDeadline(d.due, func() { d.finish(locale) })
-	snapshot := ui.NewMemoFunc(func() meter.ContextSnapshot { return d.snapshot(locale, window, c.Theme()) }, contextPercentSnapshotsEqual)
+	snapshot := readers.MemoFunc(func() meter.ContextSnapshot { return d.snapshot(locale, window, c.Theme()) }, contextPercentSnapshotsEqual)
 	if d.capacity == nil {
 		d.capacity = meter.NewContextCapacityState(snapshot.Peek())
 	}
-	ui.WatchFunc(snapshot.Get, func(v, _ meter.ContextSnapshot) {
+	readers.WatchFunc(snapshot.Get, func(v, _ meter.ContextSnapshot) {
 		old := d.capacity.Snapshot()
 		if !contextPercentSnapshotsEqual(old, v) {
 			d.capacity.Update(old.Ref, v)
@@ -214,11 +216,11 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 	}, contextPercentSnapshotsEqual)
 	ui.OnCleanup(d.capacity.Close)
 	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceSection), style.Align(style.Center)).Children(func() {
-		meter.ContextPercent(snapshot).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
+		meter.ContextPercent(snapshot.Get).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
 		meter.ContextCapacityWith(d.capacity, meter.ContextCapacityOptions{
 			BufferFunc:          d.buffer,
 			ReserveLabel:        windowCopy(locale, "Reserve"),
-			CompactionFunc:      d.Compaction.Get,
+			CompactionFunc:      func() meter.ContextCompaction { return *d.Compaction.Get() },
 			CompactDisabledFunc: d.Unknown.Get,
 			Read: func(r meter.ContextRead) {
 				if r.Category == "" {
@@ -241,7 +243,11 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 
 func contextPercentSource(d *contextPercentDemo, locale string) string {
 	d.init()
-	return d.code.get(contextPercentCodeKey{locale, d.Used.Get(), d.summaryTokens.Get(), d.Unknown.Get(), d.Categories.Get()}, func() string {
+	cacheKey := contextPercentCodeKey{locale, d.Used.Get(), d.summaryTokens.Get(), d.Unknown.Get(), d.Categories.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		v := d.snapshot(locale, "percent-form", nil)
 		code := fmt.Sprintf(`snapshot := meter.ContextSnapshot{
     Readable:  %t,
@@ -310,7 +316,7 @@ func (s *State) contextPercentSections() documentDetail {
 					}{{"Normal", 67}, {"Elevated", 82}, {"High", 95}, {"Zero", 0}, {"Overflow", 110}} {
 						button.Button(percentCopy(c.Locale(), item.name), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 							d.due.Set(time.Time{})
-							d.Compaction.Set(meter.ContextCompaction{})
+							d.Compaction.Set(&meter.ContextCompaction{})
 							d.summaryTokens.Set(0)
 							d.Used.Set(item.used)
 							d.Unknown.Set(false)
@@ -327,11 +333,11 @@ func (s *State) contextPercentSections() documentDetail {
 				checkbox.Checkbox(d.Unknown, checkbox.Options{Label: percentCopy(c.Locale(), "Unknown")})
 				checkbox.Checkbox(d.Categories, checkbox.Options{Label: percentCopy(c.Locale(), "Categories")})
 				checkbox.Checkbox(d.Fail, checkbox.Options{Label: windowCopy(c.Locale(), "FailNext")})
-				ui.Text(percentCopy(c.Locale(), "Bands")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+				ui.Text(percentCopy(c.Locale(), "Bands")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 			Feedback: func() {
-				ui.Show(func() bool { return d.lastFeedback.Get() != "" }, func() {
-					ui.Text(d.lastFeedback).Role(ui.RoleStatus).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+				ui.Show(textDiffers(d.lastFeedback, ""), func() {
+					ui.Text(d.lastFeedback).Role(ui.RoleStatus).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 				})
 			},
 		}},

@@ -150,7 +150,7 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 									return style.Of(style.Radius(tok.Radius.Small), style.Background(tok.Chart.Series[i]))
 								}))
 								foundationText(fmt.Sprintf("[%d] %s", i, name), uitheme.TextLabel, foundationPrimary)
-								foundationText(func() string {
+								foundationLiveText(func() string {
 									tok := tokens.Get()
 									col := tok.Chart.Series[i]
 									ratio := uitheme.ContrastRatio(col, tok.Surface.Base)
@@ -191,14 +191,14 @@ func renderToneSpecimenList(tones []foundationToneSpecimen) {
 					})
 				})
 				ui.Row().Style(style.Wrap(true), style.Gap(uitheme.SpaceControl), style.Align(style.Center)).Children(func() {
-					foundationText(func() string {
+					foundationLiveText(func() string {
 						tok := tokens.Get()
 						tone := item.tone(tok)
 						bg := uitheme.Composite(tone.Surface, tok.Surface.Base)
 						ratio := uitheme.ContrastRatio(tone.Text, bg)
 						return fmt.Sprintf("Text %s · %.1f:1 %s", uitheme.FormatHex(tone.Text), ratio, uitheme.ContrastGradeFor(ratio, uitheme.ContrastRequireText))
 					}, uitheme.TextMono, foundationSecondary)
-					foundationText(func() string {
+					foundationLiveText(func() string {
 						tone := item.tone(tokens.Get())
 						ratio := uitheme.ContrastRatio(tone.OnFill, tone.Fill)
 						return fmt.Sprintf("Fill %s · %.1f:1 %s", uitheme.FormatHex(tone.Fill), ratio, uitheme.ContrastGradeFor(ratio, uitheme.ContrastRequireText))

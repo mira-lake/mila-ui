@@ -8,6 +8,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -25,11 +27,11 @@ type storyProgress struct {
 	elapsed   int64
 	transport storyTransport
 }
-type storyClock = ui.Signal[storyProgress]
+type storyClock = ui.Signal[*storyProgress]
 
 func renderStoryProse(key string, text narrativeText, at int64, pos *storyClock) {
 	visible := ui.NewMemo(func() string {
-		p := pos.Get()
+		p := *pos.Get()
 		if !p.transport.playing || p.transport.waiting {
 			return text.full
 		}
@@ -90,7 +92,7 @@ func renderStoryControls(pos *storyClock, prefs *toolCallIconSettings, gap float
 						}
 						ui.Row().Key("running-optional-pill").Style(s.Padding(2, 7), s.Radius(4), s.Gap(5), s.Background(func() s.Color { return tok.Get().Status.Neutral.Surface }), s.BorderWidth(1), s.BorderColor(func() s.Color { return tok.Get().Status.Neutral.Border }), s.Align(s.Center)).Children(func() {
 							ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(func() s.Color { return tok.Get().Status.Info.Mark }), s.NoShrink(true))
-							ui.Text(optText).Style(s.FontSize(11), s.FontWeight(500), s.TextColor(func() s.Color { return tok.Get().Text.Secondary }))
+							ui.Text(optText).Style(s.FontSize(11), s.FontWeight(500), paintutil.SecondaryText(tok))
 						})
 					}
 					pauseLabel, pauseIcon := text("callStoryPause"), icons.Pause()
@@ -241,11 +243,11 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 			reset := func() { run.Set(id + 1) }
 			frame := story.clock.toolFrame(active)
 			story.lastTick = time.Time{}
-			pos := ui.NewSignal(storyProgress{})
+			pos := ui.NewSignalFunc(&storyProgress{}, func(a, b *storyProgress) bool { return *a == *b })
 			tick := frame.drive(func(now time.Time, on bool) time.Duration {
 				story.stepClock(now, on)
 				waiting := story.advance(script)
-				pos.Set(storyProgress{story.elapsed, storyTransport{playing: story.playing, paused: story.paused, waiting: waiting}})
+				pos.Set(&storyProgress{story.elapsed, storyTransport{playing: story.playing, paused: story.paused, waiting: waiting}})
 				if !on || !story.playing || story.paused {
 					return 0
 				}
@@ -276,7 +278,7 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 					story.renderGroup(script, node.group, nameWidth, prefs, pos)
 					continue
 				}
-				ui.Show(func() bool { _ = pos.Get(); return story.arrived(script, node.event) }, func() {
+				ui.Show(func() bool { _ = *pos.Get(); return story.arrived(script, node.event) }, func() {
 					switch node.kind {
 					case narrativeNodeUser:
 						speechbubble.Bubble(speechbubble.Options{
@@ -322,8 +324,8 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 		following         bool
 		decision          string
 	}
-	progress := ui.NewMemo(func() groupProgress {
-		p := pos.Get()
+	progress := readers.Memo(func() groupProgress {
+		p := *pos.Get()
 		at := groupProgress{following: g.following >= 0 && p.elapsed >= script.events[g.following].At, decision: d.decision}
 		for _, i := range g.events {
 			if d.arrived(script, i) {
@@ -337,7 +339,7 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 	})
 	ui.Show(func() bool { return progress.Get().visible > 0 }, func() {
 		state := d.group(g.id)
-		snapshot := ui.NewMemoFunc(func() card.ToolGroupOptions {
+		snapshot := readers.MemoFunc(func() card.ToolGroupOptions {
 			at := progress.Get()
 			running, failed, invocations, requests := 0, 0, 0, 0
 			counts := make(map[string]int)
@@ -474,7 +476,7 @@ func narrativeFilters(locale string, counts map[string]int, priorities map[strin
 func (d *toolCallStoryDemo) renderGroupRow(script *narrativeScript, idx int, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
 	c := ui.Current()
 	e := &script.events[idx]
-	busy := ui.NewMemo(func() bool { _ = pos.Get(); return d.busy(script, idx) })
+	busy := ui.NewMemo(func() bool { _ = *pos.Get(); return d.busy(script, idx) })
 	fresh := d.elapsed-e.At < 180
 	switch {
 	case e.Web != nil:
@@ -622,7 +624,7 @@ func (d *toolCallStoryDemo) renderCompaction(script *narrativeScript, idx int, n
 		live.Set(true)
 		return remaining
 	})
-	busy := ui.NewMemo(func() bool { _ = pos.Get(); return d.busy(script, idx) || live.Get() })
+	busy := ui.NewMemo(func() bool { _ = *pos.Get(); return d.busy(script, idx) || live.Get() })
 	duration := time.Duration(e.Real) * time.Millisecond
 	d.compactionReading.render(busy.Get, func(running bool) card.ToolCallOptions {
 		return compactionOptions(nameWidth, e.Before, e.After, duration, running, prefs, func() { d.compactionRestart = true; tick() })
@@ -638,7 +640,7 @@ func (d *toolCallStoryDemo) renderRecap(script *narrativeScript, idx int, nameWi
 		rec.Next = galleryText(locale, "callStoryRecapNext")
 		m.recap = &rec
 	}
-	busy := ui.NewMemo(func() bool { _ = pos.Get(); return d.busy(script, idx) })
+	busy := ui.NewMemo(func() bool { _ = *pos.Get(); return d.busy(script, idx) })
 	d.recap.renderSource(nameWidth, func() inventoryMaterial {
 		current := m
 		if busy.Get() {

@@ -278,7 +278,7 @@ func TestToolCall02RunningReplayRespectsBusyIconAccent(t *testing.T) {
 	initPrefs := func(prefs *toolCallIconSettings, accent bool) {
 		prefs.ensureInit()
 		for i := range prefs.tones {
-			prefs.tones[i].Set(card.ToolIconExecute)
+			prefs.tones[i].Set(uint8(card.ToolIconExecute))
 		}
 		prefs.busyIconAccent.Set(accent)
 	}

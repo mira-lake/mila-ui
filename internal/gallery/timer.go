@@ -29,8 +29,8 @@ type timerCodeKey struct {
 type timerDemo struct {
 	Disabled *ui.Signal[bool]
 	Total    *ui.Signal[time.Duration]
-	clock    *ui.Signal[timerClock]
-	code     exampleCodeCache[timerCodeKey]
+	clock    *ui.Signal[*timerClock]
+	code     exampleCodeCache
 }
 type timerFamily struct{ Forms, Modules, Previews [7]timerDemo }
 
@@ -43,7 +43,7 @@ type timerClock struct {
 
 func (d *timerDemo) ensure() {
 	if d.clock == nil {
-		d.clock = ui.NewSignal(timerClock{})
+		d.clock = ui.NewSignalFunc(&timerClock{}, func(a, b *timerClock) bool { return *a == *b })
 		d.Total = ui.NewSignal(15 * time.Second)
 		d.Disabled = ui.NewSignal(false)
 	}
@@ -142,7 +142,7 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 	}
 
 	countdown := index == 5
-	reading := ui.NewSignal(d.clock.Peek().reading(c.Now(), countdown, d.Total.Peek()))
+	reading := ui.NewSignalFunc(new(d.clock.Peek().reading(c.Now(), countdown, d.Total.Peek())), func(a, b *timerReading) bool { return *a == *b })
 	o := timer.Options{
 		Label: timerCopy(c.Locale(), "Label"), Variant: timer.Outline,
 		DisabledFunc: d.Disabled.Get,
@@ -158,17 +158,17 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 	controls := timer.Controls(o, timer.ControlOptions{
 		OnStart: func() {
 			now := c.Now()
-			clock := d.clock.Peek()
+			clock := *d.clock.Peek()
 			if countdown && clock.elapsed(now) >= d.Total.Peek() {
 				clock.Elapsed = 0
 			}
 			clock.Started, clock.Phase = now, timer.Running
-			d.clock.Set(clock)
+			d.clock.Set(new(clock))
 		},
 		OnPause: func() {
-			d.clock.Set(timerClock{Elapsed: d.clock.Peek().elapsed(c.Now()), Phase: timer.Paused})
+			d.clock.Set(&timerClock{Elapsed: d.clock.Peek().elapsed(c.Now()), Phase: timer.Paused})
 		},
-		OnReset: func() { d.clock.Set(timerClock{}) },
+		OnReset: func() { d.clock.Set(&timerClock{}) },
 	})
 
 	inView, hidden, active := controls.InView(ui.InViewOptions{}), c.WindowHidden(), c.WindowActive()
@@ -178,12 +178,12 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 		active bool
 	}
 	readers.WatchSnapshot(func() schedule {
-		return schedule{d.clock.Get(), d.Total.Get(), visible && active.Get() && !hidden.Get() && inView.Get()}
+		return schedule{*d.clock.Get(), d.Total.Get(), visible && active.Get() && !hidden.Get() && inView.Get()}
 	}, func(current, _ schedule) {
 		var cancel, refresh func()
 		refresh = func() {
 			r := current.clock.reading(c.Now(), countdown, current.total)
-			reading.Set(r)
+			reading.Set(new(r))
 			if !current.active || current.clock.Phase != timer.Running || r.Status == timer.Finished {
 				return
 			}
@@ -211,7 +211,10 @@ func timerOptionsSource(o timer.Options) string {
 func (d *timerDemo) source(index int, language string) string {
 	d.ensure()
 	key := timerCodeKey{index, language, d.Total.Get(), d.Disabled.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		if index >= 5 {
 			return timerControlSource(index, language, key.Total, key.Disabled)
 		}
@@ -247,7 +250,7 @@ func (s *State) timerSections(index int) documentDetail {
 							for _, seconds := range []int{15, 60} {
 								button.Button(fmt.Sprintf("%d s", seconds), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
 									d.Total.Set(time.Duration(seconds) * time.Second)
-									d.clock.Set(timerClock{})
+									d.clock.Set(&timerClock{})
 								})
 							}
 						})

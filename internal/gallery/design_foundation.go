@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
@@ -111,7 +112,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 			locale := ui.Current().Locale()
 			ui.Text(foundationCopy(locale, "SurfacesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
 			ui.Column().Style(style.Width(style.Fill), style.Padding(14, 16), style.Gap(uitheme.SpaceInline),
-				uitheme.Style(func(tok *uitheme.Tokens) style.Attr { return style.Radius(tok.Radius.Control) }),
+				paintutil.ControlRadius(uitheme.TokensOf()),
 				style.Background(style.Palette.Background), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(style.Palette.Border)).Children(func() {
 				ui.Text(foundationCopy(locale, "OLEDContractTitle")).Style(uitheme.TextRoleStyle(uitheme.TextBody), style.FontWeight(style.Semibold), style.TextColor(style.Palette.Text))
 				for _, ruleKey := range []string{"OLEDRuleCanvas", "OLEDRuleLines", "OLEDRuleSelection", "OLEDRuleActions", "OLEDRuleInverse"} {
@@ -224,7 +225,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 							button.ButtonMode{Label: foundationCopy(locale, "Review"), Icon: icons.Eye()},
 							button.ButtonMode{Label: foundationCopy(locale, "Edit"), Icon: icons.Pencil()}, button.Style{}).Key("mode")
 						button.ToggleButton(d.Fast, foundationCopy(locale, "Fast"), button.Options{Icon: icons.Zap()}).Key("fast")
-						button.Button(foundationCopy(locale, "Apply"), button.Options{Style: button.Style{Variant: button.Primary}, Icon: icons.Check()}).Key("apply").OnClick(func() { d.Applied.Set(true) })
+						button.Button(foundationCopy(locale, "Apply"), button.Options{Style: button.Style{Variant: button.Primary}, Icon: icons.Check()}).Key("apply").OnClick(setFlag(d.Applied, true))
 					})
 					ui.Text(func() string {
 						if d.Applied.Get() {
@@ -257,7 +258,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 						ui.Text(foundationCopy(locale, "DisabledSample")).Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.TextColor(uitheme.Color(foundationDisabled)))
 						spaces := fmt.Sprintf("%g / %g / %g / %g / %g",
 							uitheme.SpaceMicro, uitheme.SpaceInline, uitheme.SpaceControl, uitheme.SpaceSection, uitheme.SpacePage)
-						foundationText(func() string {
+						foundationLiveText(func() string {
 							radius := tok.Get().Radius
 							radii := fmt.Sprintf("%g / %g", radius.Control, radius.Panel)
 							return galleryText(locale, "foundationSpacingSample", map[string]any{"spaces": spaces, "radii": radii})
@@ -407,7 +408,7 @@ func (s *State) designFoundationSections() []documentReadingSection {
 						})
 					})
 				}, Feedback: func() {
-					ui.Show(func() bool { return last.Get() != "" }, func() {
+					ui.Show(textDiffers(last, ""), func() {
 						ui.Text(last).Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.TextColor(style.Palette.TextMuted))
 					})
 				}})
@@ -428,7 +429,7 @@ func foundationSurfaceSpecimen(locale string) {
 		})).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceControl), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 			foundationText(foundationCopy(locale, "SurfaceSpecimenTitle"), uitheme.TextBody, foundationPrimary).Style(style.FontWeight(style.Semibold))
-			foundationText(func() string {
+			foundationLiveText(func() string {
 				tok := tokens.Get()
 				name := galleryText(locale, "shellDark")
 				switch tok.Mode {
@@ -452,11 +453,11 @@ func foundationSurfaceSpecimen(locale string) {
 				return style.Of(style.Radius(t.Radius.Control), style.Background(t.Surface.Base), style.BorderColor(t.Border.Base))
 			})).Children(func() {
 				foundationText(foundationCopy(locale, "SurfaceCard"), uitheme.TextCaption, foundationPrimary).Style(style.FontWeight(style.Semibold))
-				foundationText(func() string { return foundationColorHex(tokens.Get().Surface.Base) }, uitheme.TextMono, foundationTertiary)
+				foundationLiveText(func() string { return foundationColorHex(tokens.Get().Surface.Base) }, uitheme.TextMono, foundationTertiary)
 				ui.Column().Style(style.Width(style.Fill), style.Padding(8, 10), uitheme.Style(func(t *uitheme.Tokens) style.Attr {
 					return style.Of(style.Radius(max(float32(2), t.Radius.Control-2)), style.Background(t.Surface.Inset), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(t.Border.Subtle))
 				})).Children(func() {
-					foundationText(func() string {
+					foundationLiveText(func() string {
 						return foundationCopy(locale, "SurfaceInset") + " · " + foundationColorHex(tokens.Get().Surface.Inset)
 					}, uitheme.TextMono, foundationSecondary)
 				})
@@ -487,7 +488,7 @@ func foundationSurfaceSpecimen(locale string) {
 func foundationTextContrast(locale string) {
 	tokens := uitheme.TokensOf()
 	ui.Column().Style(style.Width(style.Fill), style.Padding(14, 16), style.Gap(8),
-		uitheme.Style(func(tok *uitheme.Tokens) style.Attr { return style.Radius(tok.Radius.Control) }),
+		paintutil.ControlRadius(uitheme.TokensOf()),
 		style.Background(style.Palette.Background), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(style.Palette.Border)).Children(func() {
 		ui.Text(foundationCopy(locale, "TextContrastTitle")).Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.FontWeight(style.Semibold), style.TextColor(style.Palette.TextMuted))
 		for _, row := range []struct {
@@ -504,7 +505,7 @@ func foundationTextContrast(locale string) {
 				ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 					foundationText(row.token, uitheme.TextMono, foundationSecondary)
 					ui.Text(func() string { return foundationColorHex(row.color(tokens.Get())) }).Style(uitheme.TextRoleStyle(uitheme.TextMono), style.TextColor(style.Palette.TextMuted))
-					foundationText(func() string {
+					foundationLiveText(func() string {
 						tok := tokens.Get()
 						return foundationContrastLabel(foundationContrastRatio(row.color(tok), tok.Native.Background))
 					}, uitheme.TextMono, foundationSecondary)

@@ -29,7 +29,7 @@ func TestLaunchTerminalCommandsKeepEditorAndHistory(t *testing.T) {
 	tt.Type("git ")
 	tt.Compose("s", 1)
 	tt.Key(0, ui.KeyEnter)
-	if len(st.lines.Peek()) != 5 {
+	if len(st.lines) != 5 {
 		t.Fatal("submitted text while composing")
 	}
 	tt.Type("status")
@@ -45,7 +45,7 @@ func TestLaunchTerminalCommandsKeepEditorAndHistory(t *testing.T) {
 	}
 	disabled.Set(true)
 	tt.Key(0, ui.KeyEnter)
-	if len(st.lines.Peek()) != 11 || st.cmdInput.Peek() != "clear" {
+	if len(st.lines) != 11 || st.cmdInput.Peek() != "clear" {
 		t.Fatal("disabled command consumed")
 	}
 	disabled.Set(false)
@@ -53,7 +53,7 @@ func TestLaunchTerminalCommandsKeepEditorAndHistory(t *testing.T) {
 	if err := tt.Click("Run"); err != nil {
 		t.Fatal(err)
 	}
-	if len(st.lines.Peek()) != 1 || tt.HasText("$ pwd") || !tt.HasText("node:~/project $") || st.cmdInput.Peek() != "" {
+	if len(st.lines) != 1 || tt.HasText("$ pwd") || !tt.HasText("node:~/project $") || st.cmdInput.Peek() != "" {
 		t.Fatalf("clear did not leave only the ready prompt, got %v", tt.Texts())
 	}
 }

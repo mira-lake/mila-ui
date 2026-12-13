@@ -154,7 +154,7 @@ func TestSparklineLiveSampleReceiptAndEmpty(t *testing.T) {
 			t.Fatalf("no metric: %+v", plot)
 		}
 		tt.ClickAt(ui.Point{X: plot.Bounds.X + 1, Y: plot.Bounds.Center().Y})
-		return d.Activated.Peek()
+		return *d.Activated.Peek()
 	}
 	if got := activateFirst(); got.PointID != "r0-s0" || got.Value != 46 {
 		t.Fatalf("first activation: %+v", got)

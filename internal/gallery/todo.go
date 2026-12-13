@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/checklist"
@@ -23,7 +24,7 @@ type todoDemo struct {
 	completed            int // Initial progress supplied by the gallery.
 	done                 *ui.Signal[int]
 	loading, empty, long *ui.Signal[bool]
-	code                 exampleCodeCache[string]
+	code                 exampleCodeCache
 }
 
 func (d *todoDemo) options(language string) checklist.TodoOptions {
@@ -86,7 +87,10 @@ func (d *todoDemo) items(language string) []checklist.TodoItem {
 func (d *todoDemo) snippet(language string) string {
 	d.init()
 	key := fmt.Sprintf("%s/%d/%t/%t/%t", language, d.done.Get(), d.loading.Get(), d.empty.Get(), d.long.Get())
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		items := d.items(language)
 		var b strings.Builder
 		b.WriteString("// Keep todoPopup on the window model; updates replace the host's items.\nchecklist.TodoPopover(&todoPopup, checklist.TodoOptions{\n")
@@ -114,7 +118,7 @@ func (d *todoDemo) preview(_ float32) {
 		return style.Of(style.Radius(tok.Radius.Panel), style.Background(style.Palette.Text.Alpha(.025)))
 	}))
 	host.Children(func() {
-		ui.Text(galleryText(c.Locale(), "aiTodoWorkspace")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.FontWeight(600))
+		ui.Text(galleryText(c.Locale(), "aiTodoWorkspace")).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600))
 		ui.Text(galleryText(c.Locale(), "aiTodoWorkspaceBody")).Style(chatCaption())
 		ui.Box().Style(style.Grow(1), style.MinHeight(140))
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {

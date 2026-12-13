@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -42,7 +44,7 @@ type navRowsDemo struct {
 	Reduced     *ui.Signal[bool]
 
 	initialized bool
-	code        exampleCodeCache[navRowsCodeKey]
+	code        exampleCodeCache
 }
 
 type navRowsFamily struct{ Form, Module, Preview navRowsDemo }
@@ -93,7 +95,7 @@ type navRowCounts struct{ running, workers, shells int }
 func renderWorktreeElementRow(branch string, expanded *ui.Signal[bool], counts func() navRowCounts) {
 	c := ui.Current()
 	open := func() bool { return expanded != nil && expanded.Get() }
-	ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Padding(0, theme.SpaceTight), theme.Style(func(t *theme.Tokens) style.Attr { return style.Radius(t.Radius.Control) }), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Padding(0, theme.SpaceTight), paintutil.ControlRadius(theme.TokensOf()), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
 		disclosure := func() {
 			ui.DynamicOn(func() *ui.SVG {
 				if open() {
@@ -104,12 +106,12 @@ func renderWorktreeElementRow(branch string, expanded *ui.Signal[bool], counts f
 				}
 				return icons.ChevronRight()
 			}, func(icon *ui.SVG) {
-				ui.Icon(icon).Style(style.Width(12), style.Height(12), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }))).AccessHidden(true)
+				ui.Icon(icon).Style(style.Width(12), style.Height(12), paintutil.MutedText(theme.TokensOf())).AccessHidden(true)
 			})
 		}
 		size := style.Of(style.Width(16), style.Height(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center))
 		if expanded != nil {
-			button.Button(branch, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini, IconOnly: true}, Content: disclosure}).Style(size, style.MinWidth(0), style.MinHeight(0), style.Padding(0)).OnClick(func() { expanded.Set(!expanded.Peek()) })
+			button.Button(branch, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini, IconOnly: true}, Content: disclosure}).Style(size, style.MinWidth(0), style.MinHeight(0), style.Padding(0)).OnClick(toggleFlag(expanded))
 		} else {
 			ui.Box().Style(size).AccessHidden(true).Children(disclosure)
 		}
@@ -173,7 +175,7 @@ func renderSessionElementRow(icon *ui.SVG, worktreeBranch, title string, runtime
 	if indented {
 		leftPad = 24
 	}
-	ui.Row().Style(style.Width(style.Fill), style.Height(34), style.Padding(0, theme.SpaceTight), style.PaddingStart(leftPad), theme.Style(func(t *theme.Tokens) style.Attr { return style.Radius(t.Radius.Control) }), style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Height(34), style.Padding(0, theme.SpaceTight), style.PaddingStart(leftPad), paintutil.ControlRadius(theme.TokensOf()), style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
 		ui.Icon(icon).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true), style.TextColor(ink)).AccessHidden(true)
 		if worktreeBranch != "" {
 			status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: worktreeBranch})
@@ -196,7 +198,7 @@ func renderNavRowsPreview(d *navRowsDemo, compact bool) {
 	if compact {
 		width = 290
 	}
-	counts := ui.NewMemo(func() navRowCounts {
+	counts := readers.Memo(func() navRowCounts {
 		return navRowCounts{parseDemoCount(d.Running.Get()), parseDemoCount(d.Workers.Get()), parseDemoCount(d.Shells.Get())}
 	})
 	navRowsPanel(width).Children(func() {
@@ -228,7 +230,10 @@ func renderNavRowsPreview(d *navRowsDemo, compact bool) {
 func navRowsSource(d *navRowsDemo) string {
 	d.init()
 	key := navRowsCodeKey{d.Expanded.Get(), d.Running.Get(), d.Workers.Get(), d.Shells.Get(), d.QueuePaused.Get(), d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		running := parseDemoCount(key.running)
 		workers := parseDemoCount(key.workers)
 		shells := parseDemoCount(key.shells)
@@ -282,7 +287,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 							label := navRowsCopy(locale, "ExpandedToggle")
-							ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+							ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 							toggle.Switch(d.Expanded, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
 						})
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceTight)).Children(func() {

@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
@@ -64,7 +66,7 @@ func (s *State) catalogSurface() {
 		}
 		return width
 	}
-	layout := ui.NewMemo(func() catalogMeasure {
+	layout := readers.Memo(func() catalogMeasure {
 		outer, content, pad := browserCatalogLayout(available())
 		return catalogMeasure{outer, content, pad}
 	})
@@ -119,12 +121,12 @@ func (s *State) browserCatalogToolbar(layout ui.Reader[catalogMeasure]) {
 				ui.Text(func() string {
 					s.currentFilter()
 					return galleryText(s.currentLocale(), "exampleCount", map[string]any{"count": s.cachedCatalogProjection().total})
-				}).Style(style.FontSize(12), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+				}).Style(style.FontSize(12), paintutil.TertiaryText(tok))
 			})
 			ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 				s.browserPaletteButton()
 				title := browserLabel("shellCategory")
-				ui.Text(title).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+				ui.Text(title).Style(paintutil.Caption(tok))
 				options := func() []string { return browserCategoryOptions(s.currentLocale()) }
 				label := ui.NewSignal("")
 				ui.Watch(func() string {
@@ -479,25 +481,25 @@ func (s *State) catalogCard(e CatalogEntry, tile func() catalogTile) ui.Element 
 							}
 							return style.Of(style.Radius(t.Radius.Small), style.Background(bg), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(t.Border.Subtle))
 						})).Children(func() {
-							ui.Text(func() string { return navigationText(locale(), e.NavigationModule) }).Style(style.FontSize(11), style.FontWeight(500), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }), style.SingleLine(true))
+							ui.Text(func() string { return navigationText(locale(), e.NavigationModule) }).Style(style.FontSize(11), style.FontWeight(500), paintutil.SecondaryText(tok), style.SingleLine(true))
 						})
 					})
 				})
 			}
 			name := func() string { return sidebarLabel(locale(), e) }
 			open := func() { s.browserNavigate(e.Index, "~") }
-			button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open").Style(style.Width(style.Fill), style.MinWidth(0), style.Justify(style.Start), style.Padding(0), style.Height(26), style.FontSize(16), style.FontWeight(600), style.TextColor(func() style.Color { return tok.Get().Text.Primary })).OnClick(open).Tooltip(func() string {
+			button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open").Style(style.Width(style.Fill), style.MinWidth(0), style.Justify(style.Start), style.Padding(0), style.Height(26), style.FontSize(16), style.FontWeight(600), paintutil.PrimaryText(tok)).OnClick(open).Tooltip(func() string {
 				if text := name(); s.catalogTitleOverflows(c, e.Index, text, tile().width) {
 					return text
 				}
 				return ""
 			})
 			textWidth := func() float32 { return max(0, tile().width-34) }
-			ui.Text(e.EnglishName).Hidden(func() bool { return strings.HasPrefix(locale(), "en") }).Style(style.Width(textWidth), style.FontSize(12), style.TextColor(func() style.Color { return tok.Get().Text.Secondary })).Selectable()
-			ui.Text(func() string { return catalogSummary(locale(), e) }).Style(style.Width(textWidth), style.FontSize(13), style.LineHeight(1.4), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }))
+			ui.Text(e.EnglishName).Hidden(func() bool { return strings.HasPrefix(locale(), "en") }).Style(style.Width(textWidth), style.FontSize(12), paintutil.SecondaryText(tok)).Selectable()
+			ui.Text(func() string { return catalogSummary(locale(), e) }).Style(style.Width(textWidth), style.FontSize(13), style.LineHeight(1.4), paintutil.SecondaryText(tok))
 			ui.Spacer()
 			ui.Row().Style(style.Width(style.Fill), style.Margin(4, 0, 0, 0), style.Align(style.Center), style.Gap(8)).Children(func() {
-				ui.Text(e.Code).Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(11), style.TextColor(func() style.Color { return tok.Get().Text.Secondary })).Selectable()
+				ui.Text(e.Code).Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(11), paintutil.SecondaryText(tok)).Selectable()
 				ui.Spacer()
 				button.Button(browserLabel("shellOpen"), button.Options{EndIcon: icons.ArrowRight(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("example").Style(style.FontSize(12), style.Height(26), style.Padding(0, 6)).OnClick(open)
 			})

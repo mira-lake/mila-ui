@@ -43,9 +43,9 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 		}
 
 		if index == 2 {
-			opts.OnReorder = func(m reorderlist.Move) { d.Order.Set(reorderlist.MoveSlice(d.Order.Peek(), m.From, m.To)) }
+			opts.OnReorder = func(m reorderlist.Move) { d.Order.Set(new(reorderlist.MoveSlice(*d.Order.Peek(), m.From, m.To))) }
 			reorderlist.List(&d.State, func() []reorderlist.Item {
-				order := d.Order.Get()
+				order := *d.Order.Get()
 				out := make([]reorderlist.Item, len(order))
 				for i, slot := range order {
 					out[i] = items[reorderCommandSpecs[slot].id]
@@ -76,7 +76,7 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 					d.LastReceipt.Set(reorderListCopy(lang, "GroupDeclined"))
 					return
 				}
-				d.Groups.Set(reorderlist.ApplyGroupMove(d.Groups.Peek(), m))
+				d.Groups.Set(new(reorderlist.ApplyGroupMove(*d.Groups.Peek(), m)))
 				d.LastReceipt.Set(reorderListCopy(lang, "GroupMoved"))
 			},
 		})
@@ -86,7 +86,7 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 // Keep each row's action closures across moves. Only the group membership
 // changes when the host accepts an intent.
 func (d *reorderListDemo) groupItems(items map[string]reorderlist.Item) []reorderlist.Group {
-	groups := slices.Clone(d.Groups.Get())
+	groups := slices.Clone(*d.Groups.Get())
 	for i, g := range groups {
 		groupItems := make([]reorderlist.Item, len(g.Items))
 		for j, it := range g.Items {

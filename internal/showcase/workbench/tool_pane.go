@@ -3,7 +3,6 @@ package workbench
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
@@ -16,9 +15,9 @@ func (s *State) renderC1Pane(locale string) {
 		s.observeWorkspace()
 		return s.activeSurface() == wbSurfaceSession
 	})
-	selected := ui.NewMemo(func() c1Panel {
+	selected := ui.NewMemo(func() uint8 {
 		s.observeWorkspace()
-		return s.c1Panel
+		return uint8(s.c1Panel)
 	})
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0),
 		style.Background(func() style.Color { return tokens.Get().Surface.Canvas })).
@@ -28,7 +27,7 @@ func (s *State) renderC1Pane(locale string) {
 		})
 		ui.Column().Key("wb-c1-body").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 			ui.Show(hasSession, func() {
-				ui.DynamicOn(selected.Get, func(c1Panel) {
+				ui.DynamicOn(selected.Get, func(uint8) {
 					s.renderC1Body(locale, s.c1EffectiveWidth(size.Peek().Width), reduced.Peek())
 				})
 			}, func() {
@@ -38,7 +37,7 @@ func (s *State) renderC1Pane(locale string) {
 	})
 }
 
-func (s *State) renderPanelHeader(locale string, active bool, selected ui.Reader[c1Panel], reduced ui.Reader[bool]) {
+func (s *State) renderPanelHeader(locale string, active bool, selected ui.Reader[uint8], reduced ui.Reader[bool]) {
 	opts := threadpanel.PanelHeaderOptions{
 		ReduceMotion:  reduced.Peek(),
 		CollapseKey:   "wb-c1-collapse",
@@ -69,7 +68,7 @@ func (s *State) renderPanelHeader(locale string, active bool, selected ui.Reader
 		if !active {
 			return ""
 		}
-		key, _, _ := c1PanelMeta(selected.Get(), locale)
+		key, _, _ := c1PanelMeta(c1Panel(selected.Get()), locale)
 		return key
 	}
 	threadpanel.PanelHeader("", tabs, opts).Key("wb-c1-header")

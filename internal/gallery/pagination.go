@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -35,7 +36,7 @@ type paginationDemo struct {
 	StatusPage, Loaded      *ui.Signal[int]
 	KnownTotal, More        *ui.Signal[bool]
 
-	code exampleCodeCache[paginationCodeKey]
+	code exampleCodeCache
 }
 
 type paginationCodeKey struct {
@@ -110,7 +111,7 @@ func renderPaginationStage(d *paginationDemo, index int) {
 				return galleryText(c.Locale(), "paginationDemoShowing", map[string]any{
 					"start": (page-1)*10 + 1, "end": page * 10, "total": count * 10,
 				})
-			}).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+			}).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 			table.PageNav(func() table.PageNavOptions {
 				return table.PageNavOptions{
 					Page: d.Page.Get(), PageCount: d.PageCount.Get(), Disabled: d.Disabled.Get(), Busy: d.Busy.Get(), ReduceMotion: d.Reduced.Get(),
@@ -202,8 +203,8 @@ func renderPaginationSettings(d *paginationDemo, index int) {
 				return galleryText(lang, "paginationDemoTotalKnown")
 			}
 			action := button.Style{Size: button.Small, Variant: button.Neutral}
-			button.StyleButton(ui.Button(modeLabel), action).OnClick(func() { d.More.Set(!d.More.Peek()) })
-			button.StyleButton(ui.Button(totalLabel), action).OnClick(func() { d.KnownTotal.Set(!d.KnownTotal.Peek()) })
+			button.StyleButton(ui.Button(modeLabel), action).OnClick(toggleFlag(d.More))
+			button.StyleButton(ui.Button(totalLabel), action).OnClick(toggleFlag(d.KnownTotal))
 		})
 
 		ui.Row().Key("load-mode-flags").Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
@@ -237,7 +238,10 @@ func (d *paginationDemo) source(index int, language string) string {
 		Busy:       d.Busy.Get(),
 		HasMore:    d.hasMore(),
 	}
-	return d.code.get(key, func() string { return buildPaginationCode(d, index) })
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, buildPaginationCode(d, index))
 }
 
 func buildPaginationCode(d *paginationDemo, index int) string {

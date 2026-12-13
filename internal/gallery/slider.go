@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -25,7 +25,7 @@ type sliderDemo struct {
 	Value, Low, High                                    *ui.Signal[float64]
 	Disabled, HideBubble, ReduceMotion, Accent, Stepped *ui.Signal[bool]
 	Segments                                            *ui.Signal[string]
-	code                                                exampleCodeCache[sliderCodeKey]
+	code                                                exampleCodeCache
 }
 
 type sliderFamily struct {
@@ -109,7 +109,7 @@ func renderSlider(index int, d *sliderDemo) {
 					return icons.Volume2()
 				}).Style(style.Size(theme.IconDefault), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
 			}
-			body := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) })
+			body := paintutil.BodySize(theme.TokensOf())
 			ui.Text(o.LabelFunc).Style(style.Grow(1), style.MinWidth(0), body, style.FontWeight(500))
 			readout := ui.Text(func() string {
 				switch index {
@@ -238,7 +238,7 @@ func (s *State) sliderSections(index int) documentDetail {
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(10)).Children(func() {
 						segLabel := browserLabel("sliderElasticSegments")
 
-						ui.Text(segLabel).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
+						ui.Text(segLabel).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
 
 						segmented.Segmented(d.Segments, func() []segmented.SegmentOption {
 							return []segmented.SegmentOption{

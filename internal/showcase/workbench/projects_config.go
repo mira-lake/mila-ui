@@ -37,9 +37,9 @@ const (
 
 type projectConfig struct {
 	*projectForm
-	kind            *ui.Signal[projectKind]
+	kind            *ui.Signal[string]
 	keep, nodeScope *ui.Signal[string]
-	bindings        *ui.Memo[[]projectNodeBinding]
+	bindings        ui.Reader[*[]projectNodeBinding]
 	automation      *ui.Signal[struct{}]
 	reset           *ui.Signal[uint64]
 }
@@ -48,15 +48,16 @@ func newProjectConfig(state *projectManagerState, projects *[]projectRecord, nod
 	d := &state.Draft
 	return &projectConfig{
 		projectForm: newProjectForm(state, projects, nodes, locale, reduced),
-		kind:        ui.NewSignal(d.Kind),
+		kind:        ui.NewSignal(string(d.Kind)),
 		keep:        ui.NewSignal(d.KeepNodeID),
 		nodeScope:   ui.NewSignal(d.ConfigNodeScope),
 		automation:  ui.NewSignal(struct{}{}),
 		reset:       ui.NewSignal(uint64(0)),
-		bindings: ui.NewMemoFunc(func() []projectNodeBinding {
+		bindings: ui.NewMemoFunc(func() *[]projectNodeBinding {
 			state.observe()
-			return configBoundNodes(state, projects)
-		}, func(a, b []projectNodeBinding) bool {
+			return new(configBoundNodes(state, projects))
+		}, func(left, right *[]projectNodeBinding) bool {
+			a, b := *left, *right
 			return slices.EqualFunc(a, b, func(x, y projectNodeBinding) bool {
 				return x.NodeID == y.NodeID && x.Path == y.Path && x.CustomPath == y.CustomPath
 			})
@@ -76,8 +77,8 @@ func (f *projectConfig) title() string {
 }
 
 func (f *projectConfig) scopeLabel() string {
-	bound := f.bindings.Get()
-	if f.scope.Get() == projectScopeGlobal {
+	bound := *f.bindings.Get()
+	if projectScope(f.scope.Get()) == projectScopeGlobal {
 		return wbText(f.locale, fmt.Sprintf("全局 · %d 节点", len(bound)), fmt.Sprintf("Global · %d nodes", len(bound)))
 	}
 	if len(bound) == 1 && bound[0].NodeID != "" {
@@ -269,13 +270,13 @@ func (f *projectConfig) general(onRemoved func(string)) {
 		sec.Row(settings.RowOptions{
 			Title: wbText(locale, "项目类型", "Project type"),
 			DescriptionFunc: func() string {
-				if f.kind.Get() == projectKindFolder {
+				if projectKind(f.kind.Get()) == projectKindFolder {
 					return wbText(locale, "普通文件夹无 Worktree，可随时原地初始化", "Plain folder without Worktrees; initialize anytime")
 				}
 				return ""
 			},
 		}, func() {
-			ui.Show(func() bool { return f.kind.Get() == projectKindGit }, func() {
+			ui.Show(func() bool { return projectKind(f.kind.Get()) == projectKindGit }, func() {
 				tag.Tag(wbText(locale, "Git 仓库", "Git repo"), tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle, Icon: icons.GitBranch(), ReduceMotion: reduced})
 			}, func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.NoShrink(true)).Children(func() {
@@ -288,7 +289,7 @@ func (f *projectConfig) general(onRemoved func(string)) {
 							return
 						}
 						if f.upgradeDraftPlainFolderToGit(f.projects, locale) {
-							f.kind.Set(f.Draft.Kind)
+							f.kind.Set(string(f.Draft.Kind))
 							f.recordsChanged()
 						}
 						f.refresh()
@@ -299,7 +300,7 @@ func (f *projectConfig) general(onRemoved func(string)) {
 		sec.Row(settings.RowOptions{
 			Title: wbText(locale, "节点范围", "Node scope"),
 			NoticeFunc: func() string {
-				if f.kind.Get() == projectKindGit && !valid.Get() && f.scope.Get() == projectScopeSingleNode {
+				if projectKind(f.kind.Get()) == projectKindGit && !valid.Get() && projectScope(f.scope.Get()) == projectScopeSingleNode {
 					return wbText(locale, "填写合法 Git 远端地址后即可升级为全局节点项目", "Enter a valid Git remote URL to upgrade to a Global project")
 				}
 				return ""
@@ -307,13 +308,15 @@ func (f *projectConfig) general(onRemoved func(string)) {
 			NoticeTone: settings.ToneNeutral,
 		}, func() {
 			f.scopePicker(func() bool {
-				return f.kind.Get() == projectKindFolder || !valid.Get() && f.scope.Get() != projectScopeGlobal
+				return projectKind(f.kind.Get()) == projectKindFolder || !valid.Get() && projectScope(f.scope.Get()) != projectScopeGlobal
 			})
 		})
-		ui.Show(func() bool { return f.scope.Get() == projectScopeSingleNode && len(f.bindings.Get()) >= 2 }, func() {
+		ui.Show(func() bool {
+			return projectScope(f.scope.Get()) == projectScopeSingleNode && len(*f.bindings.Get()) >= 2
+		}, func() {
 			f.keepNode(sec)
 		})
-		ui.Show(func() bool { return f.kind.Get() == projectKindGit }, func() {
+		ui.Show(func() bool { return projectKind(f.kind.Get()) == projectKindGit }, func() {
 			sec.StackedRow(settings.StackedRowOptions{
 				Title:       wbText(locale, "Git 远端", "Git remote"),
 				Description: wbText(locale, "复用目标节点本机 SSH 或 Git 凭据", "Uses each host's existing SSH or Git credentials"),
@@ -340,7 +343,7 @@ func (f *projectConfig) general(onRemoved func(string)) {
 func (f *projectConfig) keepNode(sec *settings.Scope) {
 	locale := f.locale
 	choices := func() []picker.SelectOption {
-		bound := f.bindings.Get()
+		bound := *f.bindings.Get()
 		opts := make([]picker.SelectOption, 0, len(bound))
 		for _, b := range bound {
 			opts = append(opts, picker.SelectOption{ID: b.NodeID, Label: b.NodeID, Meta: b.Path, Icon: nodeHostIcon(b.NodeID)})
@@ -377,8 +380,8 @@ func (f *projectConfig) directories() {
 		}
 	}
 	ui.Dynamic(func() {
-		bound := f.bindings.Get()
-		global := f.scope.Get() == projectScopeGlobal
+		bound := *f.bindings.Get()
+		global := projectScope(f.scope.Get()) == projectScopeGlobal
 		var bindAction func()
 		if global {
 			bindAction = func() {

@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -31,7 +33,7 @@ func watchReadingDeadline(due ui.Reader[time.Time], finish func()) {
 		}
 	}
 	ui.OnCleanup(stop)
-	ui.Watch(func() time.Time {
+	readers.WatchSnapshot(func() time.Time {
 		if hidden.Get() {
 			return time.Time{}
 		}
@@ -54,13 +56,13 @@ func watchReadingDeadline(due ui.Reader[time.Time], finish func()) {
 }
 
 type contextDemoCompaction struct {
-	Compaction *ui.Signal[meter.ContextCompaction]
+	Compaction *ui.Signal[*meter.ContextCompaction]
 	due        *ui.Signal[time.Time]
 	request    int
 }
 
 func (d *contextDemoCompaction) init() {
-	d.Compaction = ui.NewSignalFunc(meter.ContextCompaction{}, nil)
+	d.Compaction = ui.NewSignal(&meter.ContextCompaction{})
 	d.due = ui.NewSignal(time.Time{})
 }
 
@@ -72,10 +74,10 @@ func (d *contextDemoCompaction) cancel() {
 	if !d.running() {
 		return
 	}
-	op := d.Compaction.Peek()
+	op := *d.Compaction.Peek()
 	op.Phase = meter.ContextCompactionCancelled
 	d.due.Set(time.Time{})
-	d.Compaction.Set(op)
+	d.Compaction.Set(new(op))
 }
 
 type contextWindowDemo struct {
@@ -83,7 +85,7 @@ type contextWindowDemo struct {
 	Open, CategoriesOpen, Unknown, Mismatch, Fail *ui.Signal[bool]
 	Completed                                     *ui.Signal[bool]
 	extraReleased, generation                     *ui.Signal[int]
-	code                                          exampleCodeCache[string]
+	code                                          exampleCodeCache
 }
 type contextWindowFamily struct {
 	Form, Preview contextWindowDemo
@@ -119,12 +121,12 @@ func (d *contextWindowDemo) start() {
 		return
 	}
 	d.request++
-	d.Compaction.Set(meter.ContextCompaction{ID: fmt.Sprintf("compact-%d", d.request), Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: float64(target)}}, SummaryCategoryID: "summary"})
+	d.Compaction.Set(&meter.ContextCompaction{ID: fmt.Sprintf("compact-%d", d.request), Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: float64(target)}}, SummaryCategoryID: "summary"})
 	d.due.Set(ui.Current().Now().Add(8 * time.Second))
 }
 
 func (d *contextWindowDemo) finish(locale string) {
-	op := d.Compaction.Peek()
+	op := *d.Compaction.Peek()
 	if op.Phase != meter.ContextCompactionRunning {
 		return
 	}
@@ -143,7 +145,7 @@ func (d *contextWindowDemo) finish(locale string) {
 		op.Detail = windowCopy(locale, "Retained")
 	}
 	d.due.Set(time.Time{})
-	d.Compaction.Set(op)
+	d.Compaction.Set(new(op))
 }
 
 func contextWindowSnapshot(d *contextWindowDemo, locale string, native *ui.Theme) meter.ContextSnapshot {
@@ -174,7 +176,7 @@ func renderContextWindow(d *contextWindowDemo) {
 	watchReadingDeadline(d.due, func() { d.finish(locale) })
 	reserve := meter.ContextAmount{Known: true, Amount: 28000}
 	o := meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: d.Open, Buffer: &reserve}, CategoriesExpanded: d.CategoriesOpen, Model: "GPT-6.1", ModelIcon: brands.OpenAI(), Reasoning: "xhigh", ReserveLabel: windowCopy(locale, "Reserve"), Threshold: .8}
-	o.CompactionFunc = d.Compaction.Get
+	o.CompactionFunc = func() meter.ContextCompaction { return *d.Compaction.Get() }
 	o.OnCompact = d.start
 	o.CompactDisabledFunc = func() bool { return d.Unknown.Get() || d.Mismatch.Get() || d.compactTarget() <= 0 }
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380)).Children(func() {
@@ -187,7 +189,10 @@ func renderContextWindow(d *contextWindowDemo) {
 }
 
 func contextWindowSource(d *contextWindowDemo, locale string) string {
-	return d.code.get(locale, func() string {
+	if d.code.matches(locale) {
+		return d.code.text
+	}
+	return d.code.build(locale, func() string {
 		var b strings.Builder
 		b.WriteString("// Keep model.Snapshot, preferences and compaction receipt on the original window.\n// A snapshot uses one common unit and source; unknown amounts remain unknown.\n// Open and CategoriesOpen are *ui.Signal[bool], initially true.\nmeter.ContextWindow(model.Snapshot, meter.ContextWindowOptions{\n    Usage: meter.ContextUsageOptions{\n        Expanded: model.Open, Buffer: &model.Reserve,\n    },\n")
 		fmt.Fprintf(&b, "    Model: \"GPT-6.1\", ModelIcon: brands.OpenAI(), Reasoning: \"xhigh\",\n    ReserveLabel: %q, Threshold: 0.8,\n", windowCopy(locale, "Reserve"))
@@ -226,11 +231,11 @@ func (s *State) contextWindowSections() documentDetail {
 						d.generation.Set(d.generation.Peek() + 1)
 						d.Completed.Set(false)
 						d.extraReleased.Set(0)
-						d.Compaction.Set(meter.ContextCompaction{})
+						d.Compaction.Set(&meter.ContextCompaction{})
 						d.due.Set(time.Time{})
 					})
 				})
-				ui.Text(windowCopy(c.Locale(), "Simulation")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+				ui.Text(windowCopy(c.Locale(), "Simulation")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
 		Code: contextWindowSource(d, s.locale),

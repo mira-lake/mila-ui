@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -233,7 +234,7 @@ func (s *State) projectNavigationDetail() documentDetail {
 }
 
 func navCaption() style.Attr {
-	return theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+	return paintutil.CaptionSize(theme.TokensOf())
 }
 
 func projectNavigationNodes() []sidebar.SidebarNode {

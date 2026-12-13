@@ -256,7 +256,7 @@ func renderB2ContextCard(state *sessionViewState, locale string, reduced bool) {
 		ModelIconFunc:      func() *ui.SVG { state.executionRevision.Get(); return state.exec.activeModelIcon() },
 		ReserveLabel:       wbText(locale, "预留输出", "Reserve"),
 		Threshold:          0.8,
-		CompactionFunc:     state.compaction.Get,
+		CompactionFunc:     func() meter.ContextCompaction { return *state.compaction.Get() },
 		ReduceMotion:       reduced,
 		OnCompact: func() {
 			state.startCompaction(locale)

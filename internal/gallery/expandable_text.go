@@ -37,7 +37,7 @@ type expandableTextCodeKey struct {
 type expandableTextDemo struct {
 	Expanded, Narrow *ui.Signal[bool]
 	Duration         *ui.Signal[float64]
-	code             exampleCodeCache[expandableTextCodeKey]
+	code             exampleCodeCache
 }
 
 type expandableTextFamily struct {
@@ -63,9 +63,10 @@ func (d *expandableTextDemo) init() {
 
 func (d *expandableTextDemo) source(index int, language string) string {
 	key := expandableTextCodeKey{Index: index, Language: language, Settings: expandableTextSettings{Duration: d.Duration.Get(), Narrow: d.Narrow.Get()}}
-	return d.code.get(key, func() string {
-		return expandableTextSourceSettings(key.Index, key.Language, key.Settings)
-	})
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, expandableTextSourceSettings(key.Index, key.Language, key.Settings))
 }
 
 func (s expandableTextSettings) width() int {

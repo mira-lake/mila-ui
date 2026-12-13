@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 )
 
@@ -97,7 +98,7 @@ func toolOpen(open **ui.Signal[bool]) *ui.Signal[bool] {
 // Live receipts update the existing header. The caller owns the lifetime
 // of the reader, actions and any optional file targets.
 func toolReceipt(read func() card.ToolCallOptions) card.ToolCallOptions {
-	h := ui.NewMemoFunc(read, nil)
+	h := readers.MemoFunc(read, nil)
 	o := h.Peek()
 	o.SummaryFunc = func() string { return h.Get().Summary }
 	o.ExpandedSummaryFunc = func() string { return h.Get().ExpandedSummary }

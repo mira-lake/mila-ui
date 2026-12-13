@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -37,7 +38,7 @@ type dateReelDemo struct {
 	Moment                                       *ui.Signal[time.Time]
 	MinuteStep                                   *ui.Signal[int]
 	TwentyFour, Disabled, ReadOnly, ReduceMotion *ui.Signal[bool]
-	code                                         exampleCodeCache[dateReelCodeKey]
+	code                                         exampleCodeCache
 }
 
 type dateReelSlots [4]*dateReelDemo
@@ -155,7 +156,7 @@ func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
 					value = moment.Format("2006-01-02 15:04 -07:00")
 				}
 				return reelCopy(lang, "Committed", map[string]any{"value": value})
-			}).Role(ui.RoleStatus).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+			}).Role(ui.RoleStatus).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 		}
 	})
 }
@@ -171,7 +172,10 @@ func (d *dateReelDemo) source(index int, language string) string {
 		ReadOnly:     d.ReadOnly.Get(),
 		ReduceMotion: d.ReduceMotion.Get(),
 	}
-	return d.code.get(key, func() string { return key.buildSource() })
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, key.buildSource())
 }
 
 func (key dateReelCodeKey) buildSource() string {
@@ -415,7 +419,7 @@ func (s *State) dateReelSections(index int) documentDetail {
 					})
 					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
 						tok := theme.TokensOf()
-						ui.Text(reelCopy(c.Locale(), "StepLabel")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+						ui.Text(reelCopy(c.Locale(), "StepLabel")).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 						for _, step := range []int{1, 5, 15, 20, 30} {
 							selected := func() bool { return d.MinuteStep.Get() == step }
 							button.Button(fmt.Sprintf("%dm", step), button.Options{Style: button.Style{

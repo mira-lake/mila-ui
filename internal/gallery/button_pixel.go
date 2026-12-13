@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -22,7 +21,7 @@ type pixelButtonCodeKey struct {
 type pixelButtonDemo struct {
 	Done, Long, ReduceMotion, Disabled *ui.Signal[bool]
 	due                                *ui.Signal[time.Time]
-	code                               exampleCodeCache[pixelButtonCodeKey]
+	code                               exampleCodeCache
 }
 
 func (d *pixelButtonDemo) init() {
@@ -73,8 +72,10 @@ func (d *pixelButtonDemo) hint(locale string) string {
 
 func (d *pixelButtonDemo) source(locale string) string {
 	key := pixelButtonCodeKey{locale, d.Long.Get(), d.Disabled.Get(), d.ReduceMotion.Get()}
-	return d.code.get(key, func() string {
-		return fmt.Sprintf(`// The host owns the job and its result. This example simulates %s of work.
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, fmt.Sprintf(`// The host owns the job and its result. This example simulates %s of work.
 unavailable := ui.NewSignal(%t)
 reduced := ui.NewSignal(%t)
 button.PixelButton(func() string {
@@ -91,8 +92,7 @@ button.PixelButton(func() string {
         DisabledFunc:     unavailable.Get,
         ReduceMotionFunc: reduced.Get,
     },
-}).Style(style.MinWidth(156)).OnClick(start)`, d.duration(), key.disabled, key.reduced, pixelButtonCopy(locale, "Done"), pixelButtonCopy(locale, "Action"))
-	})
+}).Style(style.MinWidth(156)).OnClick(start)`, d.duration(), key.disabled, key.reduced, pixelButtonCopy(locale, "Done"), pixelButtonCopy(locale, "Action")))
 }
 
 func renderPixelButtonExample(d *pixelButtonDemo) {

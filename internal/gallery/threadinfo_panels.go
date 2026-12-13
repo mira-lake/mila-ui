@@ -237,7 +237,7 @@ func renderThreadInfoGitPanel(m *threadInfoGitModel, available, height float32) 
 						m.Feedback.Set(fmt.Sprintf("toggle %s=%v", path, included))
 					},
 					OnMenuAction:   m.Feedback.Set,
-					OnOpenChanges:  func() { m.Feedback.Set("open-changes") },
+					OnOpenChanges:  setText(m.Feedback, "open-changes"),
 					OnSelectCommit: func(sha string) { m.Feedback.Set("select " + sha) },
 					OnOpenCommitFile: func(sha, path string) {
 						m.Feedback.Set(sha[:min(7, len(sha))] + " · " + path)
@@ -260,7 +260,7 @@ type threadInfoChangeSet struct {
 type threadInfoChangesModel struct {
 	State    threadpanel.ChangesState
 	Prefs    threadpanel.ChangesPrefs
-	Scope    *ui.Signal[threadpanel.ChangeScope]
+	Scope    *ui.Signal[string]
 	changes  map[threadpanel.ChangeScope]*threadInfoChangeSet
 	NoteSeq  int
 	Wide     *ui.Signal[bool]
@@ -273,7 +273,7 @@ func (m *threadInfoChangesModel) init() {
 		return
 	}
 	m.inited = true
-	m.Scope = ui.NewSignal(threadpanel.ChangeScopeUncommitted)
+	m.Scope = ui.NewSignal(string(threadpanel.ChangeScopeUncommitted))
 	m.Wide = ui.NewSignal(false)
 	m.Feedback = ui.NewSignal("")
 	files := []threadpanel.ChangeFile{
@@ -320,7 +320,7 @@ func (m *threadInfoChangesModel) init() {
 
 func (m *threadInfoChangesModel) bumpRevision() {
 	m.init()
-	set := m.changes[m.Scope.Peek()]
+	set := m.changes[threadpanel.ChangeScope(m.Scope.Peek())]
 	if len(set.files) == 0 {
 		return
 	}
@@ -340,7 +340,7 @@ func (set *threadInfoChangeSet) dropFileNotes(file threadpanel.ChangeFile) {
 }
 
 func (m *threadInfoChangesModel) setStaged(path string, staged bool) {
-	if m.Scope.Peek() != threadpanel.ChangeScopeUncommitted {
+	if threadpanel.ChangeScope(m.Scope.Peek()) != threadpanel.ChangeScopeUncommitted {
 		return
 	}
 	set := m.changes[threadpanel.ChangeScopeUncommitted]
@@ -369,14 +369,14 @@ func (m *threadInfoChangesModel) addNote(note threadpanel.ChangeReviewNote) {
 	if note.ID == "" {
 		note.ID = fmt.Sprintf("note-%d", m.NoteSeq)
 	}
-	set := m.changes[m.Scope.Peek()]
+	set := m.changes[threadpanel.ChangeScope(m.Scope.Peek())]
 	set.notes = append(set.notes, note)
 	m.Feedback.Set(fmt.Sprintf("added note %s (%s:%d)", note.ID, note.Path, note.Line))
 	m.State.Refresh()
 }
 
 func (m *threadInfoChangesModel) deleteNote(id string) {
-	set := m.changes[m.Scope.Peek()]
+	set := m.changes[threadpanel.ChangeScope(m.Scope.Peek())]
 	set.notes = slices.DeleteFunc(set.notes, func(n threadpanel.ChangeReviewNote) bool { return n.ID == id })
 	m.Feedback.Set("deleted note " + id)
 	m.State.Refresh()
@@ -387,14 +387,14 @@ func (m *threadInfoChangesModel) sendNotes(notes []threadpanel.ChangeReviewNote)
 	for _, note := range notes {
 		sent[note.ID] = true
 	}
-	set := m.changes[m.Scope.Peek()]
+	set := m.changes[threadpanel.ChangeScope(m.Scope.Peek())]
 	set.notes = slices.DeleteFunc(set.notes, func(n threadpanel.ChangeReviewNote) bool { return sent[n.ID] })
 	m.Feedback.Set(fmt.Sprintf("sent %d notes", len(notes)))
 	m.State.Refresh()
 }
 
 func (m *threadInfoChangesModel) discardFile(target threadpanel.ChangeFile) {
-	if m.Scope.Peek() != threadpanel.ChangeScopeUncommitted {
+	if threadpanel.ChangeScope(m.Scope.Peek()) != threadpanel.ChangeScopeUncommitted {
 		return
 	}
 	set := m.changes[threadpanel.ChangeScopeUncommitted]
@@ -415,7 +415,7 @@ func (m *threadInfoChangesModel) discardFile(target threadpanel.ChangeFile) {
 }
 
 func (m *threadInfoChangesModel) data(locale string) threadpanel.ChangesData {
-	scope := m.Scope.Get()
+	scope := threadpanel.ChangeScope(m.Scope.Get())
 	set := m.changes[scope]
 	headLabel := ""
 	if scope != threadpanel.ChangeScopeCommit {
@@ -441,7 +441,7 @@ func renderThreadInfoChangesPanel(m *threadInfoChangesModel, available, height f
 					OnPrefsChange: func(next threadpanel.ChangesPrefs) { m.Prefs = next },
 					Width:         width(),
 					OnScopeChange: func(scope threadpanel.ChangeScope) {
-						m.Scope.Set(scope)
+						m.Scope.Set(string(scope))
 						m.Feedback.Set("scope -> " + string(scope))
 					},
 					OnSelectFile: func(path string) { m.Feedback.Set("select " + path) },
@@ -485,7 +485,7 @@ func renderThreadInfoChangesPanel(m *threadInfoChangesModel, available, height f
 // A confirmation belongs to one mounted panel and one revision of its file.
 func (m *threadInfoChangesModel) discardDialog() func(threadpanel.ChangeScope, threadpanel.ChangeFile) {
 	open := ui.NewSignal(false)
-	pending := ui.NewSignal(threadpanel.ChangeFile{})
+	pending := ui.NewSignalFunc(&threadpanel.ChangeFile{}, func(a, b *threadpanel.ChangeFile) bool { return *a == *b })
 	var scope threadpanel.ChangeScope
 	hidden := ui.Current().WindowHidden()
 	ui.Watch(hidden.Get, func(hide, _ bool) {
@@ -502,12 +502,12 @@ func (m *threadInfoChangesModel) discardDialog() func(threadpanel.ChangeScope, t
 		button.ActionGroup().Children(func() {
 			button.Button(threadInfoLabel("ChangesDiscardCancel"), button.Options{
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
-			}).Key("cancel").AutoFocus().OnClick(func() { open.Set(false) })
+			}).Key("cancel").AutoFocus().OnClick(setFlag(open, false))
 			button.Button(threadInfoLabel("ChangesDiscardConfirm"), button.Options{
 				Style: button.Style{Variant: button.Danger, Size: button.Small},
 			}).Key("confirm").OnClick(func() {
-				if open.Peek() && !hidden.Peek() && scope == m.Scope.Peek() {
-					m.discardFile(pending.Peek())
+				if open.Peek() && !hidden.Peek() && scope == threadpanel.ChangeScope(m.Scope.Peek()) {
+					m.discardFile(*pending.Peek())
 				}
 				open.Set(false)
 			})
@@ -515,7 +515,7 @@ func (m *threadInfoChangesModel) discardDialog() func(threadpanel.ChangeScope, t
 	}, ui.NewScrollState())
 	return func(current threadpanel.ChangeScope, file threadpanel.ChangeFile) {
 		scope = current
-		pending.Set(file)
+		pending.Set(new(file))
 		open.Set(true)
 	}
 }
@@ -762,7 +762,7 @@ func (m *threadInfoChangesModel) detail(locale string) documentDetail {
 	return documentDetail{
 		Stages: []documentStage{stage},
 		BuildCode: func() string {
-			scope := m.Scope.Get()
+			scope := threadpanel.ChangeScope(m.Scope.Get())
 			worktree := ""
 			if scope == threadpanel.ChangeScopeUncommitted {
 				worktree = `

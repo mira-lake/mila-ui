@@ -49,12 +49,12 @@ type sparklineDemo struct {
 
 	RangeIdx, Step, DataState                                 *ui.Signal[int]
 	Area, IncludeZero, Missing, StaticRows, Reduced, Disabled *ui.Signal[bool]
-	Inspected, Activated                                      *ui.Signal[sparklineReceipt]
+	Inspected, Activated                                      *ui.Signal[*sparklineReceipt]
 	samples                                                   [3]uichart.SparklineSnapshot
-	changes                                                   *ui.Signal[[3]string]
+	changes                                                   *ui.Signal[*[3]string]
 	initialized                                               bool
 	fixtureKey                                                sparklineFixtureKey
-	code                                                      exampleCodeCache[sparklineCodeKey]
+	code                                                      exampleCodeCache
 }
 
 type sparklineFamily struct {
@@ -77,8 +77,8 @@ func (d *sparklineDemo) init() {
 		d.Area, d.StaticRows = ui.NewSignal(true), ui.NewSignal(true)
 		d.IncludeZero, d.Missing = ui.NewSignal(false), ui.NewSignal(false)
 		d.Reduced, d.Disabled = ui.NewSignal(false), ui.NewSignal(false)
-		d.Inspected, d.Activated = ui.NewSignal(sparklineReceipt{}), ui.NewSignal(sparklineReceipt{})
-		d.changes = ui.NewSignal([3]string{})
+		d.Inspected, d.Activated = ui.NewSignalFunc(&sparklineReceipt{}, func(a, b *sparklineReceipt) bool { return *a == *b }), ui.NewSignalFunc(&sparklineReceipt{}, func(a, b *sparklineReceipt) bool { return *a == *b })
+		d.changes = ui.NewSignalFunc(&[3]string{}, func(a, b *[3]string) bool { return *a == *b })
 	}
 }
 
@@ -335,7 +335,7 @@ func (d *sparklineDemo) bindSamples(index int) {
 			return
 		}
 		d.fixtureKey, d.initialized = key, true
-		d.Activated.Set(sparklineReceipt{})
+		d.Activated.Set(&sparklineReceipt{})
 		replace := func(state *uichart.SparklineState, snap uichart.SparklineSnapshot) {
 			if err := state.Replace(snap); err != nil {
 				panic(err)
@@ -356,27 +356,27 @@ func (d *sparklineDemo) bindSamples(index int) {
 		}
 		replace(&d.Primary, d.samples[0])
 		replace(&d.Secondary, d.samples[1])
-		d.changes.Set(change)
-		r := d.Inspected.Peek()
+		d.changes.Set(new(change))
+		r := *d.Inspected.Peek()
 		if r.PointID != "" {
 			for _, snap := range d.samples {
 				if next, ok := makeSparklineReceipt(r.MetricKey, r.PointID, r.Unit, r.Signed, snap.Points); ok {
-					d.Inspected.Set(next)
+					d.Inspected.Set(new(next))
 					return
 				}
 			}
-			d.Inspected.Set(sparklineReceipt{})
+			d.Inspected.Set(&sparklineReceipt{})
 		}
 	})
 }
 
-func (d *sparklineDemo) record(dest *ui.Signal[sparklineReceipt], metricKey, unit string, signed bool, series int) func(string) {
+func (d *sparklineDemo) record(dest *ui.Signal[*sparklineReceipt], metricKey, unit string, signed bool, series int) func(string) {
 	return func(id string) {
 		if id == "" && dest.Peek().MetricKey != metricKey {
 			return
 		}
 		receipt, _ := makeSparklineReceipt(metricKey, id, unit, signed, d.samples[series].Points)
-		dest.Set(receipt)
+		dest.Set(new(receipt))
 	}
 }
 
@@ -390,7 +390,7 @@ func (d *sparklineDemo) plot(series int, state *uichart.SparklineState, o uichar
 	mount.Keyed(func() layout {
 		var cfg layout
 		if !o.Inline {
-			cfg.change = d.changes.Get()[series]
+			cfg.change = (*d.changes.Get())[series]
 		}
 		if o.Kind != uichart.SparklineBar {
 			cfg.area = d.Area.Get()
@@ -416,7 +416,7 @@ func renderSparklinePreview(index int, d *sparklineDemo) {
 		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(256), style.Padding(4, 2)).Children(func() {
 			uichart.Sparkline(&d.Primary, uichart.SparklineOptions{
 				Label:        sparklineCopy(lang, "MetricSpeed"),
-				Change:       d.changes.Peek()[0],
+				Change:       (*d.changes.Peek())[0],
 				Unit:         "tok/s",
 				Height:       42,
 				Area:         true,
@@ -459,7 +459,7 @@ func renderSparklinePreview(index int, d *sparklineDemo) {
 		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(256), style.Padding(4, 2)).Children(func() {
 			uichart.Sparkline(&d.Primary, uichart.SparklineOptions{
 				Label:        sparklineCopy(lang, "BarDaily"),
-				Change:       d.changes.Peek()[0],
+				Change:       (*d.changes.Peek())[0],
 				Unit:         "k",
 				Height:       42,
 				Kind:         uichart.SparklineBar,
@@ -477,7 +477,7 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 	d.bindSamples(index)
 	ui.Watch(d.Disabled.Get, func(off, _ bool) {
 		if off {
-			d.Inspected.Set(sparklineReceipt{})
+			d.Inspected.Set(&sparklineReceipt{})
 		}
 	})
 	lang := c.Locale()
@@ -689,7 +689,10 @@ func (d *sparklineDemo) source(index int, language string) string {
 		Reduced:     d.Reduced.Get(),
 		Dis:         d.Disabled.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain SparklineState on your window/row model outside View.\n")
 		b.WriteString("// 0 is a true baseline observation; math.NaN() marks a missing sample.\n")
@@ -751,10 +754,10 @@ func (s *State) sparklineSections(index int) documentDetail {
 			c := ui.Current()
 			ui.Text(func() string {
 				lang := c.Locale()
-				if text := formatSparklineReceipt(lang, d.Inspected.Get()); text != "" {
+				if text := formatSparklineReceipt(lang, *d.Inspected.Get()); text != "" {
 					return sparklineCopy(lang, "InspectingPrefix") + text
 				}
-				if text := formatSparklineReceipt(lang, d.Activated.Get()); text != "" {
+				if text := formatSparklineReceipt(lang, *d.Activated.Get()); text != "" {
 					return sparklineCopy(lang, "ActivatedPrefix") + text
 				}
 				return sparklineCopy(lang, "ReceiptIdle")

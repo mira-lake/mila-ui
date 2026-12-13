@@ -231,7 +231,7 @@ func TestGalleryModuleOwners(t *testing.T) {
 			detail := &s.Tabs.Forms[0]
 			detail.Selected.Set("notes")
 			tt.Frame()
-			mustClick(t, tt, tabsPageLabel(detail.Pages.Peek()[1], "zh-Hans"))
+			mustClick(t, tt, tabsPageLabel((*detail.Pages.Peek())[1], "zh-Hans"))
 			return func() {
 				if detail.Selected.Peek() != "notes" {
 					t.Errorf("module tab changed the original selection to %q", detail.Selected.Peek())
@@ -466,12 +466,12 @@ func TestGallerySparklineClearsReceiptOnReplacement(t *testing.T) {
 	point := d.samples[0].Points[0].ID
 	d.record(d.Activated, "BarDaily", "k tok", false, 0)(point)
 	tt.Frame()
-	if receipt := d.Activated.Peek(); receipt.PointID != point || receipt.MetricKey != "BarDaily" {
+	if receipt := *d.Activated.Peek(); receipt.PointID != point || receipt.MetricKey != "BarDaily" {
 		t.Fatalf("receipt for %q changed on an unchanged snapshot: %+v", point, receipt)
 	}
 	d.DataState.Set(3)
 	tt.Frame()
-	if receipt := d.Activated.Peek(); receipt.PointID != "" || receipt.MetricKey != "" {
+	if receipt := *d.Activated.Peek(); receipt.PointID != "" || receipt.MetricKey != "" {
 		t.Fatalf("activation receipt survived an empty replacement: %+v", receipt)
 	}
 }

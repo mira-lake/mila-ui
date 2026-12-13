@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -38,12 +37,12 @@ func (s *State) renderB1Workspace(locale string, canvasBg style.Color, reduced b
 			},
 		}).Key("wb-projects-manager")
 	case wbSurfaceArchived:
-		entries := ui.NewMemoFunc(func() []sidebar.ArchivedSession {
+		entries := ui.NewMemoFunc(func() *[]sidebar.ArchivedSession {
 			s.observeWorkspace()
-			return s.nav.archivedEntries()
-		}, slices.Equal)
+			return new(s.nav.archivedEntries())
+		}, func(a, b *[]sidebar.ArchivedSession) bool { return slices.Equal(*a, *b) })
 		sidebar.ArchivedSessionsViewFunc(&s.archivedView, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
-			return entries.Get(), sidebar.ArchivedSessionsOptions{
+			return *entries.Get(), sidebar.ArchivedSessionsOptions{
 				ReduceMotion: reduced,
 				OnRestore: func(ids []string) {
 					s.restoreArchivedSessions(locale, ids)
@@ -74,8 +73,8 @@ type workspaceDeck struct {
 	ctx       b1ViewContext
 	projected []*b1Tab
 	selected  *ui.Signal[string]
-	items     *ui.Signal[[]tabs.Item]
-	recent    *ui.Signal[[]tabs.TabSearchEntry]
+	items     *ui.Signal[*[]tabs.Item]
+	recent    *ui.Signal[*[]tabs.TabSearchEntry]
 }
 
 func (s *State) renderB1WorkspaceTabs(locale string, canvasBg style.Color, reduced bool) {
@@ -150,7 +149,7 @@ func (d *workspaceDeck) update(s *State, locale string, ctx b1ViewContext, proje
 	if changed && d.items != nil {
 		previous = make(map[*b1Tab]func(), len(d.projected))
 		for i, tab := range d.projected {
-			previous[tab] = d.items.Peek()[i].Content
+			previous[tab] = (*d.items.Peek())[i].Content
 		}
 	}
 	sameOrder := !changed
@@ -159,7 +158,7 @@ func (d *workspaceDeck) update(s *State, locale string, ctx b1ViewContext, proje
 	for i, tab := range projected {
 		content := previous[tab]
 		if sameOrder {
-			content = d.items.Peek()[i].Content
+			content = (*d.items.Peek())[i].Content
 		}
 		if content == nil {
 			content = func() { s.renderB1TabContent(locale, d.ctx, tab, reduced) }
@@ -173,21 +172,21 @@ func (d *workspaceDeck) update(s *State, locale string, ctx b1ViewContext, proje
 			Subtitle: b1ItemSubtitle(tab.kind, tab.sessionID != "", tab.label, titles[tab.ownerSessionID], tab.filePath, ctx.isWorktree),
 		}
 		if !changed {
-			old := d.items.Peek()[i]
+			old := (*d.items.Peek())[i]
 			changed = old.Label != tab.label || old.Subtitle != items[i].Subtitle || old.Icon != icon || old.Closable != tab.closable
 		}
 	}
 	recent := s.recentlyClosedEntries(ctx, titles)
 	if d.items == nil {
-		d.items = ui.NewSignalFunc(items, nil)
-		d.recent = ui.NewSignalFunc(recent, slices.Equal)
+		d.items = ui.NewSignal(new(items))
+		d.recent = ui.NewSignalFunc(new(recent), func(a, b *[]tabs.TabSearchEntry) bool { return slices.Equal(*a, *b) })
 		d.selected = ui.NewSignal(activeID)
 		return
 	}
 	if changed {
-		d.items.Set(items)
+		d.items.Set(new(items))
 	}
-	d.recent.Set(recent)
+	d.recent.Set(new(recent))
 	d.selected.Set(activeID)
 }
 
@@ -229,7 +228,7 @@ func (s *State) renderWorkspaceDeck(d *workspaceDeck, locale string, reduced boo
 		ui.Show(showRestore, func() { s.renderRestoreEnvFooterButton(locale, reduced) })
 		s.renderExpandToolButton(locale, reduced)
 	}
-	tabs.Tabs(d.selected, d.items, tabs.Options{
+	tabs.Tabs(d.selected, func() []tabs.Item { return *d.items.Get() }, tabs.Options{
 		Label:   wbText(locale, "Workspace 标签页", "Workspace tabs"),
 		Variant: tabs.Deck, Overflow: tabs.TabOverflowCompress,
 		Compact: true, FillContent: true, MountActiveOnly: true,
@@ -238,7 +237,7 @@ func (s *State) renderWorkspaceDeck(d *workspaceDeck, locale string, reduced boo
 		Search: &tabs.TabSearchOptions{
 			EnableShortcut:     true,
 			ShortcutHint:       wbShortcutHint("⇧⌘A", "Ctrl+Shift+A"),
-			RecentlyClosedFunc: d.recent.Get,
+			RecentlyClosedFunc: func() []tabs.TabSearchEntry { return *d.recent.Get() },
 			OnRestoreClosed: func(id string) {
 				if current() {
 					s.restoreClosedB1Tab(locale, d.ctx, id)

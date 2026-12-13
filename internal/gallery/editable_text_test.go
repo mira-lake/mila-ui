@@ -15,15 +15,15 @@ func TestEditableTextHostRejectsStaleObjectRevision(t *testing.T) {
 	var d editableTextDemo
 	d.ensure(0, "en")
 	q := editabletext.Change{ID: d.Sources[0].Get().ID, Revision: d.Sources[0].Get().Revision, Value: "Updated name"}
-	current := d.Sources[0].Peek()
+	current := *d.Sources[0].Peek()
 	current.Revision++
-	d.Sources[0].Set(current)
+	d.Sources[0].Set(new(current))
 	if d.confirm(0, "en", q) == nil || d.Sources[0].Get().Value == q.Value {
 		t.Fatal("stale revision adopted")
 	}
 	q.Revision = d.Sources[0].Get().Revision
 	current.ID = "another-thread/title"
-	d.Sources[0].Set(current)
+	d.Sources[0].Set(new(current))
 	if d.confirm(0, "en", q) == nil {
 		t.Fatal("result retargeted to current object")
 	}
@@ -91,7 +91,7 @@ func TestEditableTextLivePreviewEditsIndependentlyFromDetail(t *testing.T) {
 	for index := range editableTextIDs {
 		s := New()
 		s.EditableTexts[index].ensure(index, "en")
-		original := s.EditableTexts[index].Sources[0].Get()
+		original := *s.EditableTexts[index].Sources[0].Get()
 		both := ui.NewSignal(false)
 		tt := newGalleryTester(t, func() {
 			c := ui.Current()
@@ -115,7 +115,7 @@ func TestEditableTextLivePreviewEditsIndependentlyFromDetail(t *testing.T) {
 		if s.EditablePreviews[index].Sources[0].Get().Value != "Card-only value" || s.EditablePreviews[index].Fields[0].Editing() {
 			t.Fatalf("index=%d value=%q editing=%v draft=%q error=%q texts=%v", index, s.EditablePreviews[index].Sources[0].Get().Value, s.EditablePreviews[index].Fields[0].Editing(), s.EditablePreviews[index].Fields[0].Draft(), s.EditablePreviews[index].Fields[0].Error(), tt.Texts())
 		}
-		if s.EditableTexts[index].Sources[0].Get() != original {
+		if *s.EditableTexts[index].Sources[0].Get() != original {
 			t.Fatal("card edit changed the detail's business value")
 		}
 		both.Set(true)

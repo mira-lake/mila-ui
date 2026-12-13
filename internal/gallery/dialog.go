@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -25,7 +27,7 @@ type dialogDemo struct {
 	Open, Child, Busy, Attempted, Confirmed, Footerless *ui.Signal[bool]
 	Value, Width                                        *ui.Signal[string]
 	Scroll, ChildScroll                                 *ui.ScrollState
-	code                                                exampleCodeCache[dialogCodeKey]
+	code                                                exampleCodeCache
 }
 
 func (d *dialogDemo) init() {
@@ -55,7 +57,7 @@ func dialogFocusReturn(o *surface.DialogOptions, trigger ui.Element) {
 	c := ui.Current()
 	// Start tracking before the first key press, even when nothing in the
 	// modal has focus. A failed submit is not a later dismissal.
-	ui.Untrack(c.KeysDown)
+	readers.UntrackValue(c.KeysDown)
 	o.OnDismiss = func() {
 		trigger.FocusRing(c.KeyDown(ui.KeyEscape) || c.KeyDown(ui.KeyEnter) || c.KeyDown(ui.KeySpace))
 	}
@@ -97,14 +99,14 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 	})
 	ui.Column().Style(style.MinWidth(0), style.MaxWidth(480), style.Align(style.Center), style.Gap(12)).Children(func() {
 		if !compact {
-			ui.Text(dialogCopy(language, "PreviewHint")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
+			ui.Text(dialogCopy(language, "PreviewHint")).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
 		}
 		ui.Row().Children(func() {
-			openBtn = button.StyleButton(ui.Button(dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(func() { d.Open.Set(true) })
+			openBtn = button.StyleButton(ui.Button(dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(setFlag(d.Open, true))
 		})
 		if !compact {
 			ui.Show(d.Confirmed, func() {
-				ui.Text(dialogCopy(language, "Receipt")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted), theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }))
+				ui.Text(dialogCopy(language, "Receipt")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted), paintutil.CaptionSize(theme.TokensOf()))
 			})
 		}
 	})
@@ -154,26 +156,26 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 					ui.Textf("%02d · %s", i+1, section).Style(style.FontWeight(500))
 
-					ui.Text(paragraph).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+					ui.Text(paragraph).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 				})
 			}
 		case 5:
 			ui.Text(dialogCopy(language, "NestedBody")).Style(style.LineHeight(1.6))
-			childBtn := button.StyleButton(ui.Button(dialogCopy(language, "OpenChild")), button.Style{}).Key("child-trigger").AutoFocus().OnClick(func() { d.Child.Set(true) })
+			childBtn := button.StyleButton(ui.Button(dialogCopy(language, "OpenChild")), button.Style{}).Key("child-trigger").AutoFocus().OnClick(setFlag(d.Child, true))
 			childOptions := surface.DialogOptions{Title: dialogCopy(language, "ChildTitle"), Description: dialogCopy(language, "ChildDescription"), Width: 360}
 			dialogFocusReturn(&childOptions, childBtn)
-			ui.OnCleanup(func() { d.Child.Set(false) })
+			ui.OnCleanup(setFlag(d.Child, false))
 			surface.Dialog(d.Child, childOptions, func() {
 				ui.Text(dialogCopy(language, "ChildBody")).Style(style.LineHeight(1.6))
 			}, func() {
-				button.StyleButton(ui.Button(dialogCopy(language, "Back")), button.Style{Variant: button.Primary}).AutoFocus().OnClick(func() { d.Child.Set(false) })
+				button.StyleButton(ui.Button(dialogCopy(language, "Back")), button.Style{Variant: button.Primary}).AutoFocus().OnClick(setFlag(d.Child, false))
 			}, d.ChildScroll)
 		default:
-			ui.Text(dialogCopy(language, fmt.Sprintf("Body%d", index))).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+			ui.Text(dialogCopy(language, fmt.Sprintf("Body%d", index))).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 		}
 	}
 	actions := func() {
-		cancel := button.StyleButton(ui.Button(dialogCopy(language, "Cancel")), button.Style{Variant: button.Quiet}).OnClick(func() { d.Open.Set(false) })
+		cancel := button.StyleButton(ui.Button(dialogCopy(language, "Cancel")), button.Style{Variant: button.Quiet}).OnClick(setFlag(d.Open, false))
 		if index == 4 {
 			cancel.AutoFocus()
 		}
@@ -237,7 +239,7 @@ func (s *State) dialogSections(index int) documentDetail {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
 					ui.Column().Style(style.Gap(5), style.MinWidth(0)).Children(func() {
-						ui.Text(dialogCopy(c.Locale(), "Width")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+						ui.Text(dialogCopy(c.Locale(), "Width")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 						segmented.Segmented(d.Width, []segmented.SegmentOption{
 							{ID: "360", Label: "360"},
 							{ID: "440", Label: "440"},

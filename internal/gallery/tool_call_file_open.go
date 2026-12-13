@@ -36,7 +36,7 @@ type toolCallFileTarget struct {
 
 type toolCallFileDrawer struct {
 	open       *ui.Signal[bool]
-	target     *ui.Signal[toolCallFileTarget]
+	target     *ui.Signal[*toolCallFileTarget]
 	mode       *ui.Signal[string]
 	scroll     *ui.ScrollState
 	sourceCode *codeblock.State
@@ -46,7 +46,7 @@ type toolCallFileDrawer struct {
 func (d *toolCallFileDrawer) init() {
 	if d.open == nil {
 		d.open = ui.NewSignal(false)
-		d.target = ui.NewSignal(toolCallFileTarget{})
+		d.target = ui.NewSignalFunc(&toolCallFileTarget{}, func(a, b *toolCallFileTarget) bool { return *a == *b })
 		d.mode = ui.NewSignal("")
 		d.scroll = ui.NewScrollState()
 	}
@@ -66,7 +66,7 @@ func (d *toolCallFileDrawer) openTarget(t toolCallFileTarget) {
 	if mode == "" {
 		mode = toolCallFileViewSource
 	}
-	previous := d.target.Peek()
+	previous := *d.target.Peek()
 	if d.sourceCode == nil || previous.Path != t.Path || previous.Language != t.Language ||
 		previous.Source != t.Source || previous.Diff != t.Diff {
 		// A revision keeps independent reading positions for its two modes.
@@ -75,7 +75,7 @@ func (d *toolCallFileDrawer) openTarget(t toolCallFileTarget) {
 		d.diffCode.SetLineNumbers(true)
 		d.scroll.ScrollTo(0, 0)
 	}
-	d.target.Set(t)
+	d.target.Set(new(t))
 	d.mode.Set(string(mode))
 	d.open.Set(true)
 }
@@ -97,7 +97,7 @@ func (d *toolCallFileDrawer) render() {
 		DescriptionFunc: modeLabel,
 		Side:            surface.DrawerRight, Width: 600,
 	}, func() {
-		mount.Keyed(d.target.Get, func(target toolCallFileTarget) {
+		mount.Keyed(func() toolCallFileTarget { return *d.target.Get() }, func(target toolCallFileTarget) {
 			hasSource := target.Source != ""
 			hasDiff := target.Diff != ""
 			ui.Row().Key("bar").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {

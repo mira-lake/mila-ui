@@ -6,6 +6,7 @@ import (
 
 	style "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -30,7 +31,7 @@ type workingRoundMetricsDemo struct {
 	Scenario  *ui.Signal[int]
 	ForkCount int
 	Feedback  *ui.Signal[int]
-	code      exampleCodeCache[workingRoundMetricsCodeKey]
+	code      exampleCodeCache
 }
 
 func (d *workingRoundMetricsDemo) init() {
@@ -110,9 +111,9 @@ func renderWorkingRoundMetrics(d *workingRoundMetricsDemo, compactPreview bool) 
 		lead, body := roundMetricsCopy(locale, "ReplyLead"), roundMetricsCopy(locale, "ReplyBody")
 		if !compactPreview {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
-				size := style.FontSize(func() float32 { return tok.Get().Typography.Body })
-				ui.Text(lead).Style(size, style.LineHeight(1.6), style.TextColor(func() style.Color { return tok.Get().Text.Primary }))
-				ui.Text(body).Style(size, style.LineHeight(1.6), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }))
+				size := paintutil.BodySize(tok)
+				ui.Text(lead).Style(size, style.LineHeight(1.6), paintutil.PrimaryText(tok))
+				ui.Text(body).Style(size, style.LineHeight(1.6), paintutil.SecondaryText(tok))
 			})
 		}
 		actions := func() {
@@ -133,7 +134,7 @@ func renderWorkingRoundMetrics(d *workingRoundMetricsDemo, compactPreview bool) 
 			ui.Show(func() bool { return d.Feedback.Get() != 0 }, func() {
 				ui.Text(func() string {
 					return fmt.Sprintf("%s (#%d)", roundMetricsCopy(locale, "FeedbackForked"), d.Feedback.Get())
-				}).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Muted })).Role(ui.RoleStatus)
+				}).Style(paintutil.CaptionSize(tok), paintutil.MutedText(tok)).Role(ui.RoleStatus)
 			})
 		}
 	})
@@ -164,7 +165,11 @@ func (d *workingRoundMetricsDemo) settings() {
 
 func (d *workingRoundMetricsDemo) source(locale string) string {
 	d.init()
-	return d.code.get(workingRoundMetricsCodeKey{Language: locale, Scenario: d.Scenario.Get()}, func() string {
+	cacheKey := workingRoundMetricsCodeKey{Language: locale, Scenario: d.Scenario.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		snap := d.snapshot(locale)
 		var b strings.Builder
 		b.WriteString("ref := working.MetricsRef{Session: \"s\", Thread: \"t\", Round: \"4\", Window: \"w\"}\n")

@@ -427,13 +427,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 		}
 		renderExecution(&d.initial, "initial")
 		count := ui.NewSignal(len(d.events))
-		ui.For(func() []int {
-			indices := make([]int, count.Get())
-			for i := range indices {
-				indices[i] = i
-			}
-			return indices
-		}, func(i int) int { return i }, func(i int) {
+		ui.For(func() []int { return rowIndices(count.Get()) }, intKey, func(i int) {
 			record := d.events[i]
 			key := fmt.Sprintf("event-%d", i)
 			ui.Column().Key(key).Style(style.Width(style.Fill), style.Gap(7)).Children(func() {
@@ -518,7 +512,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 					})
 					d.renderOverviewGroup("practice/"+key, header, "", func() {
 						card.ToolCall(record.expanded, options)
-						ui.Show(func() bool { return decision.Get() == "callApprovalAllowedOnce" }, func() { renderExecution(record.result, key) })
+						ui.Show(textEquals(decision, "callApprovalAllowedOnce"), func() { renderExecution(record.result, key) })
 					})
 					ui.Show(func() bool { return decision.Get() == "callApprovalAllowedOnce" && !running.Get() }, func() {
 						ui.Text(text("callWriteOutput")).Style(style.FontSize(14), style.LineHeight(1.5))

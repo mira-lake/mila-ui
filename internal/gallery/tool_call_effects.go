@@ -6,6 +6,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -274,7 +276,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 					for i, sc := range handoffScenarios {
 						idx := i
 						scenario := sc
-						elapsedTime := ui.NewMemo(func() time.Duration {
+						elapsedTime := readers.Memo(func() time.Duration {
 							now := clock.Get()
 							if d.handoffStarts[idx].IsZero() {
 								return scenario.duration
@@ -369,7 +371,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 					cb.OnChange(prefs.savePersisted)
 				}
 				tokens := theme.TokensOf()
-				ui.Text(galleryText(c.Locale(), "callEffectIconsHint")).Style(s.FontSize(12), s.TextColor(func() s.Color { return tokens.Get().Text.Muted }))
+				ui.Text(galleryText(c.Locale(), "callEffectIconsHint")).Style(s.FontSize(12), paintutil.MutedText(tokens))
 			})
 			card.ToolGroup(iconGroup, card.ToolGroupOptions{
 				StyleFunc: prefs.readGroupStyle,
@@ -379,7 +381,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 					IconColorFunc:      prefs.iconColor("system"),
 					BusyIconAccentFunc: accent.Get,
 					BusyFunc:           running.Get,
-					SucceededFunc:      func() bool { return !running.Get() },
+					SucceededFunc:      inverted(running),
 					HideStatusText:     true,
 				},
 				Rows: func() {
@@ -399,7 +401,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 									Summary:                galleryText(c.Locale(), row.summaryKey),
 									StatusFunc:             func() string { return galleryText(c.Locale(), ternaryStr(busy.Get(), "callBusy", "callDone")) },
 									BusyFunc:               busy.Get,
-									SucceededFunc:          func() bool { return !busy.Get() },
+									SucceededFunc:          inverted(busy),
 									HideStatusText:         true,
 									ActivityMarkerOnlyFunc: marker.Get,
 								})
@@ -412,7 +414,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 									return icons.Square()
 								}
 								return icons.Play()
-							}}).Tooltip(label).OnClick(func() { busy.Set(!busy.Peek()) })
+							}}).Tooltip(label).OnClick(toggleFlag(busy))
 						})
 					}
 				},

@@ -29,7 +29,7 @@ func TestEnvEditorCatalogAndIndependentPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Type("NEW_VALUE")
-	if len(s.EnvEditors.Preview.Values.Get()) != 4 || s.EnvEditors.Preview.Values.Get()[3].Key != "NEW_VALUE" || s.EnvEditors.Form.Seeded {
+	if len(s.EnvEditors.Preview.values()) != 4 || s.EnvEditors.Preview.values()[3].Key != "NEW_VALUE" || s.EnvEditors.Form.Seeded {
 		t.Fatal("preview does not independently consume public editor")
 	}
 	if err := tt.Click("Paste .env"); err != nil {
@@ -37,13 +37,13 @@ func TestEnvEditorCatalogAndIndependentPreview(t *testing.T) {
 	}
 	tt.SetClipboard("REPORT_MODE=简洁\r\nREPORT_LABEL=Ready")
 	tt.Command("paste")
-	if len(s.EnvEditors.Preview.Values.Get()) != 4 {
+	if len(s.EnvEditors.Preview.values()) != 4 {
 		t.Fatal("pasting into the preview submitted before confirmation")
 	}
 	if err := tt.Click("Import variables"); err != nil {
 		t.Fatal(err)
 	}
-	values := s.EnvEditors.Preview.Values.Get()
+	values := s.EnvEditors.Preview.values()
 	if len(values) != 6 || values[4].Value != "简洁" || values[5].Key != "REPORT_LABEL" ||
 		!tt.Focused("Paste .env") || s.EnvEditors.Form.Seeded {
 		t.Fatalf("preview failed to adopt the pasted batch independently: %+v", values)
@@ -74,9 +74,9 @@ func TestEnvEditorDraftFollowsRowAcrossReorder(t *testing.T) {
 		}
 	}
 	checkComposition()
-	next := slices.Clone(d.Values.Peek())
+	next := slices.Clone(*d.Values.Peek())
 	next[1], next[2] = next[2], next[1]
-	d.Values.Set(next)
+	d.Values.Set(new(next))
 	d.Narrow.Set(true)
 	tt.Frame()
 	if !tt.Focused("变量值 3") {
@@ -84,15 +84,15 @@ func TestEnvEditorDraftFollowsRowAcrossReorder(t *testing.T) {
 	}
 	checkComposition()
 	tt.Type("中")
-	if got := d.Values.Get(); got[2].ID != "region" || got[2].Value != "edited中" || got[1].Value != "info" {
+	if got := d.values(); got[2].ID != "region" || got[2].Value != "edited中" || got[1].Value != "info" {
 		t.Fatalf("composition was delivered to a different row: %+v", got)
 	}
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if got := d.Values.Get()[2].Value; got != "edited" {
+	if got := d.values()[2].Value; got != "edited" {
 		t.Fatalf("lost native undo while reordering rows: %q", got)
 	}
 	tt.SetLocale("en")
-	if !tt.HasText(envCopy("en", "Heading")) || d.Values.Get()[2].Value != "edited" {
+	if !tt.HasText(envCopy("en", "Heading")) || d.values()[2].Value != "edited" {
 		t.Fatal("locale switch lost the heading or caller's draft")
 	}
 }
@@ -114,11 +114,11 @@ func TestEnvEditorLocaleKeepsNativeUndoAndSiblingFocus(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("edited")
 	tt.SetLocale("en")
-	if !tt.HasText(envCopy("en", "Heading")) || !tt.HasText(envCopy("en", "Description")) || !tt.Focused("Variable value 2") || d.Values.Get()[1].Value != "edited" {
+	if !tt.HasText(envCopy("en", "Heading")) || !tt.HasText(envCopy("en", "Description")) || !tt.Focused("Variable value 2") || d.values()[1].Value != "edited" {
 		t.Fatal("translating the editor lost the current value, focus or header")
 	}
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if got := d.Values.Get()[1].Value; got != "eu-west" {
+	if got := d.values()[1].Value; got != "eu-west" {
 		t.Fatalf("translated variable lost native undo: %q", got)
 	}
 	mustClick(t, tt, "Project name")

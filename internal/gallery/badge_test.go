@@ -107,8 +107,8 @@ func TestBadgeVisibilityPresenceAndNavigationInteractions(t *testing.T) {
 		t.Fatal("Badge-05 missing expected CLI/collaborator rows")
 	}
 	mustClick(t, tt, "Cycle CLI status")
-	if s.Badges.Forms[4].CLIState.Peek() != badge.PresenceBusy {
-		t.Fatalf("CLIState = %v, want PresenceBusy", s.Badges.Forms[4].CLIState.Peek())
+	if badge.BadgePresence(s.Badges.Forms[4].CLIState.Peek()) != badge.PresenceBusy {
+		t.Fatalf("CLIState = %v, want PresenceBusy", badge.BadgePresence(s.Badges.Forms[4].CLIState.Peek()))
 	}
 
 	// Badge-06: MenuBar and Sidebar badges work interactively.
@@ -134,7 +134,7 @@ func TestBadgeCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
 		d.ShowUnread.Set(!d.ShowUnread.Peek())
 		d.UnreadCount.Set(0)
 		d.ShowZero.Set(true)
-		d.CLIState.Set(badge.PresenceOffline)
+		d.CLIState.Set(uint8(badge.PresenceOffline))
 		d.GatewayError.Set(true)
 		d.InboxUnread.Set(9)
 		d.LastNav.Set("sidebar:sent")

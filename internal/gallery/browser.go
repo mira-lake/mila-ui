@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -488,7 +488,7 @@ func (s *State) browserShell() {
 		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
 			ui.Show(narrow, func() {
 				surface.Surface(b.navigation, surface.Options{LabelFunc: browserLabel("shellDirectory"), Drawer: true}, func() {
-					surface.PanelHeader(surface.PanelHeaderOptions{TitleFunc: browserLabel("shellDirectory"), Narrow: true, OnClose: func() { b.navigation.Set(false) }})
+					surface.PanelHeader(surface.PanelHeaderOptions{TitleFunc: browserLabel("shellDirectory"), Narrow: true, OnClose: setFlag(b.navigation, false)})
 				}, func() {
 					s.browserSearch()
 					s.browserSidebar(0).Style(style.Width(style.Fill), style.Height(func() float32 { return max(0, size.Get().Height-44-40-button.Medium.Height()-uitheme.SpaceControl-2) }))
@@ -504,7 +504,7 @@ func (s *State) browserShell() {
 			// owner before mounting the other, in either direction.
 			ui.Show(b.original, s.browserOriginalSize, s.browserDetailSurface)
 			ui.DynamicOn(func() string {
-				r := w.route.Get()
+				r := *w.route.Get()
 				if r.mode == "module" {
 					return r.module
 				}
@@ -578,7 +578,7 @@ func (s *State) documentSurface(outline []documentOutlineItem, module bool, body
 			d.contentWidth = nil
 		}
 	})
-	s.bindHeadingLabels(d, w.route.Peek())
+	s.bindHeadingLabels(d, *w.route.Peek())
 	ui.Column().Key(key).Hidden(hidden).Style(style.Width(available.Get), style.MinWidth(0), style.MinHeight(0)).Children(func() { body(available) })
 	if len(outline) < 2 {
 		return
@@ -597,12 +597,12 @@ func (s *State) documentSurface(outline []documentOutlineItem, module bool, body
 	ui.Show(func() bool { return !hidden() }, func() {
 		ui.Show(wide, func() {
 			ui.ScrollView().Key(key+"-info").TrackScroll(b.InfoScroll).Style(style.Width(contentsWidth), style.Height(style.Fill), style.Padding(32, 16), style.Gap(2)).Children(func() {
-				ui.Text(browserLabel("shellContents")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontWeight(600), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }), style.Margin(0, 0, 10, 12))
+				ui.Text(browserLabel("shellContents")).Style(paintutil.CaptionSize(tok), style.FontWeight(600), paintutil.TertiaryText(tok), style.Margin(0, 0, 10, 12))
 				contents()
 			})
 		}, func() {
 			surface.Surface(b.info, surface.Options{LabelFunc: browserLabel("shellContents"), Drawer: true}, func() {
-				surface.PanelHeader(surface.PanelHeaderOptions{TitleFunc: browserLabel("shellContents"), NarrowFunc: func() bool { return size.Get().Width < browserNarrowWidth }, OnClose: func() { b.info.Set(false) }})
+				surface.PanelHeader(surface.PanelHeaderOptions{TitleFunc: browserLabel("shellContents"), NarrowFunc: func() bool { return size.Get().Width < browserNarrowWidth }, OnClose: setFlag(b.info, false)})
 			}, contents, nil, b.InfoScroll)
 		})
 	})

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -47,7 +46,10 @@ func (s *State) iconButtonDetail() documentDetail {
 		},
 		BuildCode: func() string {
 			key := actionCodeKey{id, s.locale, d.Disabled.Get(), d.Reduced.Get()}
-			return d.actionSource.get(key, func() string { return iconButtonCode(d, s.locale) })
+			if d.actionSource.matches(key) {
+				return d.actionSource.text
+			}
+			return d.actionSource.store(key, iconButtonCode(d, s.locale))
 		},
 	}
 }

@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/link"
@@ -64,7 +64,7 @@ type headingLabels struct{ title, settings string }
 
 type documentState struct {
 	contentWidth        *ui.Memo[float32]
-	labels              *ui.Signal[map[string]headingLabels]
+	labels              *ui.Signal[*map[string]headingLabels]
 	Scroll              *ui.ScrollState
 	viewport            ui.Element
 	selected            *ui.Signal[string]
@@ -91,7 +91,7 @@ type documentState struct {
 }
 
 type moduleSectionState struct {
-	view                      *ui.Signal[moduleSlot]
+	view                      *ui.Signal[*moduleSlot]
 	height                    float32
 	mounted, active, retained bool
 }
@@ -221,7 +221,7 @@ func newDocumentState() *documentState {
 
 func (d *documentState) headingText(id, fallback string) string {
 	if d.labels != nil {
-		if label, ok := d.labels.Get()[id]; ok {
+		if label, ok := (*d.labels.Get())[id]; ok {
 			return label.title
 		}
 	}
@@ -572,7 +572,7 @@ func (s *State) renderAgentGuideRow(entry CatalogEntry) {
 				d.agentGuideSlug = entry.Guide
 				d.agentGuideMarkdown = formatAgentGuidePayload(entry)
 			}
-			box := ui.Column().Key("agent-guide-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Background(func() style.Color { return tok.Get().Surface.Inset }), style.Radius(func() float32 { return tok.Get().Radius.Control }), style.Overflow(style.Clip))
+			box := ui.Column().Key("agent-guide-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Background(func() style.Color { return tok.Get().Surface.Inset }), paintutil.ControlRadius(tok), style.Overflow(style.Clip))
 			box.Children(func() {
 				uimarkdown.MarkdownReader(d.agentGuideReader, d.agentGuideMarkdown, s.snippetOptions())
 			})
@@ -654,7 +654,7 @@ func (s *State) renderReadingFooter(entry CatalogEntry) {
 
 func (s *State) renderSyntaxSnippet(id string, snippet func() string) {
 	tok := theme.TokensOf()
-	box := ui.Column().Key("syntax:"+id).Style(style.Width(style.Fill), style.MinWidth(0), style.Background(func() style.Color { return tok.Get().Surface.Inset }), style.Radius(func() float32 { return tok.Get().Radius.Control }), style.Overflow(style.Clip))
+	box := ui.Column().Key("syntax:"+id).Style(style.Width(style.Fill), style.MinWidth(0), style.Background(func() style.Color { return tok.Get().Surface.Inset }), paintutil.ControlRadius(tok), style.Overflow(style.Clip))
 	syntax := &usageSyntax{}
 	syntax.Reader.Native.CodeBlock = func(b *markdown.CodeBlockView) { b.Body() }
 	box.Children(func() {
@@ -717,7 +717,7 @@ func (s *State) renderStageControls(id, settingsTitle string, settingsFn, feedba
 		fallback := browserLabel("documentExample01")
 		title := func() string {
 			if d.labels != nil {
-				if v, ok := d.labels.Get()[id]; ok && v.settings != "" {
+				if v, ok := (*d.labels.Get())[id]; ok && v.settings != "" {
 					return v.settings
 				}
 			}
@@ -727,13 +727,13 @@ func (s *State) renderStageControls(id, settingsTitle string, settingsFn, feedba
 			return fallback()
 		}
 		ui.Column().Key("settings").Style(style.Width(style.Fill), style.Padding(16, 0, 0, 0), style.Gap(12), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
-			ui.Text(title).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+			ui.Text(title).Style(paintutil.Caption(tok))
 			settingsFn()
 		})
 	}
 	if feedbackFn != nil {
 		ui.Column().Key("feedback").Style(style.Width(style.Fill), style.Padding(12, 0, 0, 0), style.Gap(8), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }), style.BorderWidth(1, 0, 0, 0)).Children(func() {
-			ui.Text(browserLabel("documentExample02")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+			ui.Text(browserLabel("documentExample02")).Style(paintutil.Caption(tok))
 			feedbackFn()
 		})
 	}

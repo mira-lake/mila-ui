@@ -26,7 +26,7 @@ type breadcrumbCodeKey struct {
 
 type breadcrumbDemo struct {
 	Disabled *ui.Signal[bool]
-	code     exampleCodeCache[breadcrumbCodeKey]
+	code     exampleCodeCache
 }
 
 type breadcrumbFamily struct{ Forms, Modules, Previews [5]breadcrumbDemo }
@@ -87,7 +87,10 @@ func renderBreadcrumb(index int, d *breadcrumbDemo, ref string) {
 
 func breadcrumbCode(index int, d *breadcrumbDemo, language, ref string) string {
 	key := breadcrumbCodeKey{index, language, ref, d.disabled().Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("items := []breadcrumb.Item{\n")
 		writeBreadcrumbItems(&b, breadcrumbItems(index, language, ref), "    ")

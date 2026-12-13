@@ -344,26 +344,27 @@ func (d *projectEditorDraft) nextItemSeq() int {
 	return d.itemSeq
 }
 
+func (cfg *projectAutomationConfig) eachItemID(visit func(string)) {
+	if cfg == nil {
+		return
+	}
+	for _, rule := range cfg.Symlinks {
+		visit(rule.ID)
+	}
+	for _, action := range cfg.QuickActions {
+		visit(action.ID)
+	}
+}
+
 func (d *projectEditorDraft) nextUniqueItemID(prefix string) string {
 	used := make(map[string]bool)
-	collect := func(cfg projectAutomationConfig) {
-		for _, r := range cfg.Symlinks {
-			used[r.ID] = true
-		}
-		for _, a := range cfg.QuickActions {
-			used[a.ID] = true
-		}
-	}
-	collect(d.Automation)
+	collect := func(id string) { used[id] = true }
+	d.Automation.eachItemID(collect)
 	for _, ov := range d.NodeOverrides {
-		if ov != nil {
-			collect(*ov)
-		}
+		ov.eachItemID(collect)
 	}
 	for _, sc := range d.NodeScratch {
-		if sc != nil {
-			collect(*sc)
-		}
+		sc.eachItemID(collect)
 	}
 	for {
 		candidate := fmt.Sprintf("%s-%d", prefix, d.nextItemSeq())
@@ -384,19 +385,9 @@ func maxAutomationItemSeq(shared projectAutomationConfig, overrides map[string]*
 			}
 		}
 	}
-	scanCfg := func(cfg projectAutomationConfig) {
-		for _, r := range cfg.Symlinks {
-			scan(r.ID)
-		}
-		for _, a := range cfg.QuickActions {
-			scan(a.ID)
-		}
-	}
-	scanCfg(shared)
+	shared.eachItemID(scan)
 	for _, ov := range overrides {
-		if ov != nil {
-			scanCfg(*ov)
-		}
+		ov.eachItemID(scan)
 	}
 	return best
 }
@@ -754,17 +745,19 @@ func splitASCIIProjectWords(s string) []string {
 	return words
 }
 
-func normalizeProjectPrefix(raw, fallbackName string) string {
-	cleaned := strings.Map(func(r rune) rune {
-		if r > unicode.MaxASCII {
-			return -1
-		}
-		r = unicode.ToLower(r)
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
-			return r
-		}
+func projectPrefixRune(r rune) rune {
+	if r > unicode.MaxASCII {
 		return -1
-	}, strings.TrimSpace(raw))
+	}
+	r = unicode.ToLower(r)
+	if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+		return r
+	}
+	return -1
+}
+
+func normalizeProjectPrefix(raw, fallbackName string) string {
+	cleaned := strings.Map(projectPrefixRune, strings.TrimSpace(raw))
 	cleaned = strings.Trim(cleaned, "-_")
 	if cleaned != "" {
 		if len(cleaned) > 8 {
@@ -780,17 +773,13 @@ func normalizeProjectPrefix(raw, fallbackName string) string {
 
 func sanitizeProjectSlug(raw string) string {
 	cleaned := strings.Map(func(r rune) rune {
-		if r > unicode.MaxASCII {
-			return -1
-		}
-		r = unicode.ToLower(r)
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+		switch r {
+		case '.':
 			return r
-		}
-		if r == ' ' || r == '/' || r == '\\' {
+		case ' ', '/', '\\':
 			return '-'
 		}
-		return -1
+		return projectPrefixRune(r)
 	}, strings.TrimSpace(raw))
 	cleaned = strings.Trim(cleaned, "-_.")
 	for strings.Contains(cleaned, "..") {

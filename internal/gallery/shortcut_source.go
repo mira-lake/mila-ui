@@ -20,7 +20,10 @@ func shortcutCode(index int, d *shortcutDemo, language string) string {
 		replaceOnConflictUse: d.ReplaceOnConflict.Get(),
 		primaryChord:         d.PrimaryChord.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		source := shortcutUsage(key)
 		if key.narrow {
 			return fmt.Sprintf("ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%d)).Children(func() {\n    %s\n})", compactShortcutNarrowWidth, strings.ReplaceAll(source, "\n", "\n    "))

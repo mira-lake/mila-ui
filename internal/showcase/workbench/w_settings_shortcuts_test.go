@@ -22,7 +22,7 @@ func TestSettingsShortcutScopeAndRecorderLifetime(t *testing.T) {
 	var calls []string
 	tt := newWorkbenchTester(t, func() {
 		ui.Show(mounted, func() {
-			bindWorkbenchShortcuts(&state, items, scope.Get, func(id string) { calls = append(calls, id) })
+			bindWorkbenchShortcuts(&state, items.Get, scope.Get, func(id string) { calls = append(calls, id) })
 			keybindings.Panel(&state, func() keybindings.Data {
 				return keybindings.Data{
 					Groups: []keybindings.Group{{ID: "view", Title: "View"}},

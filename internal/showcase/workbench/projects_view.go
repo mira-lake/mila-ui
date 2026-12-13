@@ -7,7 +7,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -165,17 +164,17 @@ func renderProjectCollection(
 		icon          *ui.SVG
 		title, action string
 	}
-	empty := ui.NewMemo(func() emptyState {
+	empty := ui.NewMemoFunc(func() *emptyState {
 		rows.Get()
 		switch {
 		case len(projectList(projects)) == 0:
-			return emptyState{icons.Folder(), wbText(locale, "工作台尚未登记任何项目", "No projects registered"), wbText(locale, "新增项目", "New project")}
+			return &emptyState{icons.Folder(), wbText(locale, "工作台尚未登记任何项目", "No projects registered"), wbText(locale, "新增项目", "New project")}
 		case state.filterScope == projectFilterHidden && strings.TrimSpace(state.Query) == "":
-			return emptyState{icons.EyeOff(), wbText(locale, "没有已隐藏的项目", "No hidden projects"), wbText(locale, "查看全部", "Show all")}
+			return &emptyState{icons.EyeOff(), wbText(locale, "没有已隐藏的项目", "No hidden projects"), wbText(locale, "查看全部", "Show all")}
 		default:
-			return emptyState{icons.Folder(), wbText(locale, "没有匹配当前筛选条件的项目", "No projects match the current filter"), wbText(locale, "重置筛选", "Reset filter")}
+			return &emptyState{icons.Folder(), wbText(locale, "没有匹配当前筛选条件的项目", "No projects match the current filter"), wbText(locale, "重置筛选", "Reset filter")}
 		}
-	})
+	}, func(a, b *emptyState) bool { return *a == *b })
 	headerActions := func() {
 		segmented.Segmented(scope, []segmented.SegmentOption{
 			{ID: projectFilterAll, Label: wbText(locale, "全部", "All")},
@@ -609,8 +608,8 @@ func renderProjectActionsCell(
 			p := state.rows[id].project
 			return p != nil && !p.Hidden
 		})
-		ui.Watch(st.Phase, func(phase, _ button.UndoButtonPhase) {
-			switch phase {
+		ui.Watch(func() int { return int(st.Phase()) }, func(phase, _ int) {
+			switch button.UndoButtonPhase(phase) {
 			case button.UndoPending:
 				if state.HideUndoTarget == nil {
 					state.HideUndoTarget = make(map[string]bool)

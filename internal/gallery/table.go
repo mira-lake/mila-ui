@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/table"
@@ -29,7 +31,7 @@ type tableDemo struct {
 	Reduced, Empty *ui.Signal[bool]
 	Layout         *ui.Signal[ui.TableLayout]
 	Scroll         *ui.ScrollState
-	code           exampleCodeCache[tableCodeKey]
+	code           exampleCodeCache
 	Managed        bool
 	ColumnsOpen    *ui.Signal[bool]
 	Hidden         *ui.Set[string]
@@ -145,7 +147,7 @@ func renderTable(d *tableDemo, compact bool) {
 	if compact {
 		height = 180
 	}
-	rows := ui.NewMemoFunc(func() []tableProject {
+	rows := readers.MemoFunc(func() []tableProject {
 		d.prepare()
 		if d.Empty.Get() {
 			return nil
@@ -157,7 +159,7 @@ func renderTable(d *tableDemo, compact bool) {
 	}, nil)
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(tableCopy(locale, "Caption")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.FontWeight(600))
+			ui.Text(tableCopy(locale, "Caption")).Style(paintutil.BodySize(tok), style.FontWeight(600))
 			ui.Box().Style(style.Grow(1))
 			if d.Managed {
 				renderColumnMenu(d, catalog)
@@ -187,7 +189,7 @@ func renderTable(d *tableDemo, compact bool) {
 					}
 
 					return tableCopy(locale, "SortedBy", map[string]any{"column": label, "direction": tableCopy(locale, direction)})
-				}).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
+				}).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
 			})
 		}
 		build := func(columns []ui.TableColumn) {
@@ -195,13 +197,13 @@ func renderTable(d *tableDemo, compact bool) {
 				if columns[col].ID != "selection" {
 					return
 				}
-				all := ui.NewMemo(func() ui.CheckState { return d.allState(len(rows.Get())) })
+				all := readers.Memo(func() ui.CheckState { return d.allState(len(rows.Get())) })
 				checkbox.CheckboxState(all, checkbox.Options{Label: tableCopy(locale, "SelectAll"), HideLabel: true, DisabledFunc: func() bool { return len(rows.Get()) == 0 }}).Style(style.Height(28)).
 					OnClick(func() { d.selectAll(len(rows.Peek()), all.Peek() != ui.CheckOn) })
 			}
-			tbl := table.Table(rows, func(row tableProject) string { return row.ID }, columns, func(row tableProject, col int) {
+			tbl := table.Table(rows.Get, func(row tableProject) string { return row.ID }, columns, func(row tableProject, col int) {
 				if columns[col].ID == "selection" {
-					value := ui.NewMemo(func() ui.CheckState {
+					value := readers.Memo(func() ui.CheckState {
 						if d.Selected.Has(row.ID) {
 							return ui.CheckOn
 						}
@@ -228,7 +230,7 @@ func renderTable(d *tableDemo, compact bool) {
 			tbl.Rows.TrackScroll(d.Scroll)
 		}
 		if d.Managed {
-			ui.WatchFunc(d.Layout.Get, func(layout, _ ui.TableLayout) {
+			readers.WatchFunc(d.Layout.Get, func(layout, _ ui.TableLayout) {
 				d.ColumnLayout.Project(&layout, catalog, nil)
 				d.Layout.Set(layout)
 			}, ui.TableLayout.Equal)
@@ -252,7 +254,7 @@ func renderTable(d *tableDemo, compact bool) {
 			build(catalog)
 		}
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-			ui.Text(func() string { return tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()}) }).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
+			ui.Text(func() string { return tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()}) }).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
 			ui.Box().Style(style.Grow(1))
 
 			button.StyleButton(ui.Button(tableCopy(locale, "Clear")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Selected.Len() == 0 }).OnClick(func() { d.Selected.Clear() })
@@ -261,7 +263,11 @@ func renderTable(d *tableDemo, compact bool) {
 }
 
 func tableCode(d *tableDemo) string {
-	return d.code.get(tableCodeKey{d.Reduced.Get(), d.Empty.Get(), d.Managed}, func() string {
+	cacheKey := tableCodeKey{d.Reduced.Get(), d.Empty.Get(), d.Managed}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		empty := ""
 		if d.Empty.Get() {
 			empty = "\n    rows = nil // An empty supplied snapshot."

@@ -6,6 +6,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -28,8 +30,8 @@ func renderContextMenu(d *menuDemo) {
 	groups := menuDemoGroups(c.Locale(), 1, d)
 	target := surface.InfoCard().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(120)).Focusable().Role(ui.RoleGroup).Label(menuCopy(c.Locale(), "ContextTarget"))
 	target.Children(func() {
-		ui.Text(menuCopy(c.Locale(), "ContextTarget")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Body) }), s.FontWeight(500))
-		ui.Text(menuCopy(c.Locale(), "ContextHint")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.6))
+		ui.Text(menuCopy(c.Locale(), "ContextTarget")).Style(paintutil.BodySize(theme.TokensOf()), s.FontWeight(500))
+		ui.Text(menuCopy(c.Locale(), "ContextHint")).Style(paintutil.CaptionSize(theme.TokensOf()), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.6))
 	})
 	menu.ContextMenu(target, d.Open, groups, menu.ContextMenuOptions{Label: menuCopy(c.Locale(), "ContextLabel"), DisabledFunc: d.Disabled.Get, OnAction: func(id string) { d.Last.Set(menuIntentLabel(groups, id)) }})
 }
@@ -65,7 +67,7 @@ func sessionMenuRow(id, name string, current *ui.Signal[string], height float32)
 func sessionCurrentLabel(language string, current *ui.Signal[string]) {
 	ui.Text(func() string {
 		return galleryText(language, "menuContextCurrent", map[string]any{"name": contextSessionName(language, current.Get())})
-	}).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }), s.TextColor(s.Palette.TextMuted))
+	}).Style(paintutil.CaptionSize(theme.TokensOf()), s.TextColor(s.Palette.TextMuted))
 }
 
 func renderSessionContextMenu(d *menuDemo) {
@@ -80,7 +82,7 @@ func renderSessionContextMenu(d *menuDemo) {
 				row.Children(func() {
 					ui.Icon(icons.MessageSquare()).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault)).AccessHidden(true)
 					ui.Text(name).Style(s.MinWidth(0), s.Grow(1), s.SingleLine(true))
-					actions := ui.NewMemoFunc(func() []menu.ActionItem {
+					actions := readers.MemoFunc(func() []menu.ActionItem {
 						var actions []menu.ActionItem
 						for _, spec := range sessionMenuSpecs(d, language) {
 							if !strings.Contains(" rename export delete details ", " "+spec.entry.ID+" ") {

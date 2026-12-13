@@ -270,25 +270,25 @@ func TestCodeLayoutSwitchesAndNarrowRecovery(t *testing.T) {
 	if err := tt.Click(layoutCopy("zh-Hans", "ToggleA")); err != nil {
 		t.Fatal(err)
 	}
-	if d.NarrowPane.Peek() != split.WorkbenchNavigation {
+	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchNavigation {
 		t.Fatal("narrow A2 not reachable")
 	}
 	if err := tt.Click("01"); err != nil {
 		t.Fatal(err)
 	}
-	if d.NarrowPane.Peek() != split.WorkbenchTool {
+	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchTool {
 		t.Fatal("narrow C1 not reachable")
 	}
 	if err := tt.Click(layoutCopy("zh-Hans", "ToggleCards")); err != nil {
 		t.Fatal(err)
 	}
-	if d.NarrowPane.Peek() != split.WorkbenchConversation || !d.CompactCards.Peek() {
+	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchConversation || !d.CompactCards.Peek() {
 		t.Fatal("B2 control did not reveal its conversation owner")
 	}
 	if err := tt.Click(layoutCopy("zh-Hans", "ShowB")); err != nil {
 		t.Fatal(err)
 	}
-	if d.NarrowPane.Peek() != split.WorkbenchConversation || d.Navigation.Peek() != 280 || d.Tool.Peek() != 340 {
+	if split.WorkbenchPane(d.NarrowPane.Peek()) != split.WorkbenchConversation || d.Navigation.Peek() != 280 || d.Tool.Peek() != 340 {
 		t.Fatal("narrow return lost saved widths")
 	}
 }

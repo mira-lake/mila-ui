@@ -24,9 +24,8 @@ const (
 )
 
 type cliTerminalLine struct {
-	index int
-	kind  cliTerminalLineKind
-	text  string
+	kind cliTerminalLineKind
+	text string
 }
 
 // cliSessionState holds retained terminal lines, interactive command input,
@@ -40,7 +39,8 @@ type cliSessionState struct {
 	node       string
 	dir        string
 	branch     string
-	lines      *ui.Signal[[]cliTerminalLine]
+	lines      []cliTerminalLine
+	lineEnd    *ui.Signal[int] // Monotone even when clear replaces the whole history.
 	cmdInput   *ui.Signal[string]
 	scroll     *ui.ScrollState
 }
@@ -90,9 +90,6 @@ func newCLISessionState(locale, toolID, toolName, toolCmd string, toolIcon *ui.S
 		kind: cliLineReady,
 		text: fmt.Sprintf("%s:%s $", promptPrefix, dir),
 	})
-	for i := range lines {
-		lines[i].index = i
-	}
 	return cliSessionState{
 		toolID:     toolID,
 		toolName:   toolName,
@@ -102,7 +99,8 @@ func newCLISessionState(locale, toolID, toolName, toolCmd string, toolIcon *ui.S
 		node:       node,
 		dir:        dir,
 		branch:     branch,
-		lines:      ui.NewSignalFunc(lines, nil),
+		lines:      lines,
+		lineEnd:    ui.NewSignal(len(lines)),
 		cmdInput:   ui.NewSignal(""),
 		scroll:     ui.NewScrollState(),
 	}
@@ -113,7 +111,7 @@ func (st *cliSessionState) appendCommand(locale, rawCmd string) {
 	if cmd == "" {
 		return
 	}
-	lines := st.lines.Peek()
+	lines := st.lines
 	first := len(lines)
 	lines = append(lines, cliTerminalLine{kind: cliLineCommand, text: "$ " + cmd})
 	switch {
@@ -143,10 +141,8 @@ func (st *cliSessionState) appendCommand(locale, rawCmd string) {
 		kind: cliLineReady,
 		text: fmt.Sprintf("%s:%s $", promptPrefix, st.dir),
 	})
-	for i := first; i < len(lines); i++ {
-		lines[i].index = i
-	}
-	st.lines.Set(lines)
+	st.lines = lines
+	st.lineEnd.Set(st.lineEnd.Peek() + len(lines) - first)
 }
 
 func renderCLISessionViewport(state *cliSessionState, locale string, reduced bool) ui.Element {
@@ -156,7 +152,7 @@ func renderCLISessionViewport(state *cliSessionState, locale string, reduced boo
 	if state.scroll == nil {
 		state.scroll = ui.NewScrollState()
 		state.cmdInput = ui.NewSignal("")
-		state.lines = ui.NewSignalFunc([]cliTerminalLine(nil), nil)
+		state.lineEnd = ui.NewSignal(len(state.lines))
 	}
 	tokens := theme.TokensOf()
 	root := ui.Column().Key("wb-cli-viewport").Style(s.Size(s.Fill), s.MinWidth(0), s.MinHeight(0),
@@ -174,8 +170,15 @@ func renderCLISessionViewport(state *cliSessionState, locale string, reduced boo
 			Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0),
 				s.Padding(theme.SpaceControl, theme.SpacePanel), s.Gap(theme.SpaceInline)).Children(func() {
-				ui.For(state.lines, func(line cliTerminalLine) int { return line.index }, func(line cliTerminalLine) {
-					ui.Text(line.text).Key(fmt.Sprintf("wb-cli-line-%d", line.index)).Style(s.Dynamic(func() s.Attr {
+				// A clear starts a fresh range of IDs, so the old banner cannot
+				// be reused for the prompt now at index zero.
+				ui.For(func() []int {
+					end := state.lineEnd.Get()
+					return rowIndices(end-len(state.lines), len(state.lines))
+				}, intKey, func(id int) {
+					i := id - (state.lineEnd.Peek() - len(state.lines))
+					line := state.lines[i]
+					ui.Text(line.text).Key(fmt.Sprintf("wb-cli-line-%d", i)).Style(s.Dynamic(func() s.Attr {
 						return cliLineStyle(tokens.Get(), line.kind)
 					})).Selectable()
 				})

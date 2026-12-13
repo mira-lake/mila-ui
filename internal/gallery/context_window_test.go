@@ -209,7 +209,7 @@ func TestContextWindowNativeLayoutsAndEvidence(t *testing.T) {
 			tt.Advance(time.Second)
 			contextWindowEvidence(t, tt, name+"completed")
 			d.Completed.Set(false)
-			d.Compaction.Set(uimeter.ContextCompaction{ID: "failed", Phase: uimeter.ContextCompactionFailed})
+			d.Compaction.Set(&uimeter.ContextCompaction{ID: "failed", Phase: uimeter.ContextCompactionFailed})
 			tt.Frame()
 			tt.Advance(time.Second)
 			contextWindowEvidence(t, tt, name+"failed")

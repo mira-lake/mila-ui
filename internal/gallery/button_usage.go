@@ -10,7 +10,10 @@ func buttonCode(id string, lang ...string) string {
 
 func (d *buttonExample) configuredButtonCode(id, language string) string {
 	key := actionCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get()}
-	return d.actionSource.get(key, func() string { return buildButtonCode(key) })
+	if d.actionSource.matches(key) {
+		return d.actionSource.text
+	}
+	return d.actionSource.store(key, buildButtonCode(key))
 }
 
 func buildButtonCode(key actionCodeKey) string {

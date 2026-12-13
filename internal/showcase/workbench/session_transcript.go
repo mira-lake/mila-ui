@@ -219,8 +219,8 @@ func renderSessionTranscript(
 	act sessionTranscriptActions,
 ) {
 	tok := theme.TokensOf()
-	caption := s.FontSize(func() float32 { return tok.Get().Typography.Caption })
-	muted := s.TextColor(func() s.Color { return tok.Get().Text.Muted })
+	caption := wbCaptionSize(tok)
+	muted := wbMutedText(tok)
 	mono := s.Font(func() string { return tok.Get().Typography.MonoFont })
 
 	ui.Column().Key("session-transcript").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceSection)).Children(func() {
@@ -428,7 +428,7 @@ func renderSessionTranscript(
 						ui.Text(wbText(locale,
 							"WorkingBar 右侧已经自带 Todo 快捷按钮，右侧辅助面板默认展示哪一组卡片更合适？",
 							"WorkingBar already includes a quick Todo trigger. Which default card set should the companion panel show?")).
-							Style(s.FontSize(func() float32 { return tok.Get().Typography.Label }), s.FontWeight(500), s.TextColor(func() s.Color { return tok.Get().Text.Primary }))
+							Style(wbLabelSize(tok), s.FontWeight(500), wbPrimaryText(tok))
 
 						radiocard.RadioCards(t.qaChoice, []radiocard.Option{
 							{
@@ -519,7 +519,8 @@ func renderSessionTranscript(
 		})
 
 		// ---- Live user-submitted follow-up messages ----
-		ui.For(func() []sessionExtraMessage { return t.extraMsgs[:t.messageCount.Get()] }, func(m sessionExtraMessage) int { return m.id }, func(m sessionExtraMessage) {
+		ui.For(func() []int { return rowIndices(0, t.messageCount.Get()) }, intKey, func(i int) {
+			m := t.extraMsgs[i]
 			anchorID := fmt.Sprintf("extra-user-%d", m.id)
 			var attFn func()
 			if len(m.attachments) > 0 {

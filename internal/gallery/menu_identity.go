@@ -17,7 +17,7 @@ var identityMenuIDs = [2]string{"menu-team", "menu-account"}
 type identityMenuDemo struct {
 	Open, Disabled  *ui.Signal[bool]
 	AccountID, Last *ui.Signal[string]
-	code            exampleCodeCache[identityMenuCodeKey]
+	code            exampleCodeCache
 }
 
 type identityMenuCodeKey struct {
@@ -140,9 +140,11 @@ func identitySource(identity *menu.MenuIdentity) string {
 
 func identityMenuCode(language string, index int, d *identityMenuDemo) string {
 	d.init()
-	return d.code.get(identityMenuCodeKey{language, index, d.Disabled.Get()}, func() string {
-		return buildIdentityMenuCode(language, index, d)
-	})
+	cacheKey := identityMenuCodeKey{language, index, d.Disabled.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.store(cacheKey, buildIdentityMenuCode(language, index, d))
 }
 
 func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) string {
@@ -226,7 +228,7 @@ func (s *State) identityMenuSections(index int) documentDetail {
 			},
 			Feedback: func() {
 				c := ui.Current()
-				ui.Show(func() bool { return d.Last.Get() != "" }, func() {
+				ui.Show(textDiffers(d.Last, ""), func() {
 					ui.Text(func() string { return galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last.Get()}) }).Role(ui.RoleStatus)
 				})
 			},

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -51,7 +52,7 @@ type shortcutDemo struct {
 	PrimaryState      shortcut.RecorderState
 	LastChange        *ui.Signal[string]
 	Rows              [5]shortcutRowDemo
-	code              exampleCodeCache[shortcutCodeKey]
+	code              exampleCodeCache
 }
 
 type shortcutFamily struct {
@@ -162,8 +163,8 @@ func renderShortcutExample(index int, d *shortcutDemo, preview bool) {
 	}
 	full := style.Of(style.Width(style.Fill), style.MinWidth(0))
 	panel := style.Of(full, style.Radius(func() float32 { return tok.Get().Radius.Panel }), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
-	body := style.FontSize(func() float32 { return tok.Get().Typography.Body })
-	caption := style.FontSize(func() float32 { return tok.Get().Typography.Caption })
+	body := paintutil.BodySize(tok)
+	caption := paintutil.CaptionSize(tok)
 	switch index {
 	case 0:
 		size := func() shortcut.CapSize {
@@ -294,7 +295,7 @@ func renderShortcutExample(index int, d *shortcutDemo, preview bool) {
 							ui.Column().Style(style.MinWidth(140), style.Grow(1), style.Gap(3)).Children(func() {
 								ui.Text(label(row.Title)).Style(body, style.FontWeight(500), style.TextColor(style.Palette.Text))
 								ui.Row().Style(style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-									ui.Text(label("WhenLabel")).Style(style.FontSize(11), style.TextColor(func() style.Color { return tok.Get().Text.Muted }))
+									ui.Text(label("WhenLabel")).Style(style.FontSize(11), paintutil.MutedText(tok))
 									shortcutScope(row.Scope, false)
 								})
 							})
@@ -335,8 +336,8 @@ func shortcutScope(scope string, compact bool) {
 }
 
 func shortcutFeedback(change *ui.Signal[string]) {
-	ui.Show(func() bool { return change.Get() != "" }, func() {
-		ui.Text(change).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+	ui.Show(textDiffers(change, ""), func() {
+		ui.Text(change).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 	})
 }
 

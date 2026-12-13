@@ -7,7 +7,10 @@ import (
 
 func metadataCode(index int, d *metadataDemo, language string) string {
 	key := metadataCodeKey{index: index, language: language, narrow: d.Narrow.Get(), longText: d.LongText.Get(), disabled: d.Disabled.Get(), loading: d.Loading.Get(), failed: d.Failed.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		width := 520
 		if d.Narrow.Get() {
 			width = 280

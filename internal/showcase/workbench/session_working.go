@@ -28,12 +28,12 @@ func (t sessionTurn) running() bool {
 }
 
 type sessionWorkingState struct {
-	turn       *ui.Signal[sessionTurn]
-	goalStatus *ui.Signal[composer.GoalStatus]
+	turn       *ui.Signal[*sessionTurn]
+	goalStatus *ui.Signal[uint8]
 	goal       composer.GoalState
 	todo       checklist.TodoState
 	tasks      taskmonitor.State
-	taskItems  *ui.Signal[[]taskmonitor.Task]
+	taskItems  *ui.Signal[*[]taskmonitor.Task]
 }
 
 func initialSessionTurn() sessionTurn {
@@ -45,32 +45,32 @@ func initialSessionTurn() sessionTurn {
 
 func (w *sessionWorkingState) ensureSeeded(locale string) {
 	if w.turn == nil {
-		w.turn = ui.NewSignal(initialSessionTurn())
-		w.goalStatus = ui.NewSignal(composer.GoalActive)
-		w.taskItems = ui.NewSignalFunc(defaultSessionBackgroundTasks(locale), slices.Equal)
+		w.turn = ui.NewSignalFunc(new(initialSessionTurn()), func(a, b *sessionTurn) bool { return *a == *b })
+		w.goalStatus = ui.NewSignal(uint8(composer.GoalActive))
+		w.taskItems = ui.NewSignalFunc(new(defaultSessionBackgroundTasks(locale)), func(a, b *[]taskmonitor.Task) bool { return slices.Equal(*a, *b) })
 	}
 }
 
 func (w *sessionWorkingState) startTurn() {
 	now := ui.Current().Now()
-	w.turn.Set(sessionTurn{
+	w.turn.Set(&sessionTurn{
 		round: w.turn.Peek().round + 1, execution: working.ExecutionWorking,
 		startedAt: now, due: now.Add(4 * theme.DurationSlow),
 	})
 }
 
 func (w *sessionWorkingState) stopTurn(now time.Time) {
-	t := w.turn.Peek()
+	t := *w.turn.Peek()
 	if t.running() {
 		t.elapsed = max(100*time.Millisecond, now.Sub(t.startedAt))
 		t.due = time.Time{}
 		t.execution = working.ExecutionStopped
-		w.turn.Set(t)
+		w.turn.Set(new(t))
 	}
 }
 
 func (w *sessionWorkingState) advance(now time.Time) {
-	t := w.turn.Peek()
+	t := *w.turn.Peek()
 	if !t.running() {
 		return
 	}
@@ -81,7 +81,7 @@ func (w *sessionWorkingState) advance(now time.Time) {
 	} else {
 		t.elapsed = max(0, now.Sub(t.startedAt)).Truncate(time.Second)
 	}
-	w.turn.Set(t)
+	w.turn.Set(new(t))
 }
 
 func (w *sessionWorkingState) dismissTransient() {
@@ -220,7 +220,7 @@ func renderSessionWorkingTray(state *sessionViewState, o sessionViewOptions, loc
 	window := fmt.Sprintf("wb-%p", state)
 	trailing := func() { w.renderActions(o.B2Data.PlanItems, locale, o.ReduceMotion) }
 	working.WorkingBar(func() working.BarOptions {
-		turn := w.turn.Get()
+		turn := *w.turn.Get()
 		ref := working.MetricsRef{
 			Session: "wb-session",
 			Thread:  "main",
@@ -257,7 +257,7 @@ func (w *sessionWorkingState) renderActions(planItems []checklist.TodoItem, loca
 	}
 	composer.GoalPopover(&w.goal, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
 		return composer.GoalOptions{
-			Status:       w.goalStatus.Get(),
+			Status:       composer.GoalStatus(w.goalStatus.Get()),
 			Title:        wbText(locale, "工作台壳层与辅助面板整理", "Workbench shell & companion layout"),
 			Summary:      wbText(locale, "对齐多栏顶底栏并核对亮/暗/纯黑外观", "Align multi-pane chrome across light, dark, and OLED modes"),
 			Elapsed:      "6m 12s",
@@ -265,35 +265,35 @@ func (w *sessionWorkingState) renderActions(planItems []checklist.TodoItem, loca
 			Usage:        "36.8k tokens",
 			BudgetRatio:  0.42,
 			ReduceMotion: reduced,
-			OnPause:      func() { w.goalStatus.Set(composer.GoalPaused) },
-			OnResume:     func() { w.goalStatus.Set(composer.GoalActive) },
-			OnCancel:     func() { w.goalStatus.Set(composer.GoalInactive) },
-			OnClear:      func() { w.goalStatus.Set(composer.GoalInactive) },
+			OnPause:      func() { w.goalStatus.Set(uint8(composer.GoalPaused)) },
+			OnResume:     func() { w.goalStatus.Set(uint8(composer.GoalActive)) },
+			OnCancel:     func() { w.goalStatus.Set(uint8(composer.GoalInactive)) },
+			OnClear:      func() { w.goalStatus.Set(uint8(composer.GoalInactive)) },
 		}
 	}}).Key("wb-tray-goal")
 	taskmonitor.Popover(&w.tasks, taskmonitor.Options{
 		TasksFunc: func() []taskmonitor.Task {
-			items := slices.Clone(w.taskItems.Get())
+			items := slices.Clone(*w.taskItems.Get())
 			localizeSessionBackgroundTasks(items, locale)
 			return items
 		},
 		HideWhenEmpty: true,
 		ReduceMotion:  reduced,
 		OnStop: func(id string) {
-			items := slices.Clone(w.taskItems.Peek())
+			items := slices.Clone(*w.taskItems.Peek())
 			for i, t := range items {
 				if t.ID == id && t.CanStop {
 					items[i].Status = taskmonitor.TaskCanceled
 					items[i].CanStop = false
 					items[i].CanDismiss = true
-					w.taskItems.Set(items)
+					w.taskItems.Set(new(items))
 					return
 				}
 			}
 		},
 		OnDismiss: func(id string) {
-			items := slices.Clone(w.taskItems.Peek())
-			w.taskItems.Set(slices.DeleteFunc(items, func(t taskmonitor.Task) bool { return t.ID == id && t.CanDismiss }))
+			items := slices.Clone(*w.taskItems.Peek())
+			w.taskItems.Set(new(slices.DeleteFunc(items, func(t taskmonitor.Task) bool { return t.ID == id && t.CanDismiss })))
 		},
 	}).Key("wb-tray-tasks")
 }

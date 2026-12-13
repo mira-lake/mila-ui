@@ -7,7 +7,7 @@ import (
 )
 
 func TestExampleCodeCacheKeepsOnlyCurrentSource(t *testing.T) {
-	var cache exampleCodeCache[string]
+	var cache exampleCodeCache
 	builds := 0
 	build := func() string { builds++; return "source" }
 	cache.get("first", build)

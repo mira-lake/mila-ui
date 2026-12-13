@@ -11,6 +11,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -47,7 +49,7 @@ type imageViewerDemo struct {
 	ShowCaption, Reduced   *ui.Signal[bool]
 	OpenCount, ActionCount *ui.Signal[int]
 	LastOpened             string
-	code                   exampleCodeCache[imageViewerCodeKey]
+	code                   exampleCodeCache
 }
 
 type imageViewerFamily struct {
@@ -490,7 +492,7 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 	c := ui.Current()
 	locale := c.Locale()
 	size := c.Size()
-	item := ui.NewMemo(func() imageviewer.Item {
+	item := readers.Memo(func() imageviewer.Item {
 		it, _, _ := d.specimenItem(index, locale, windowKey)
 		return it
 	})
@@ -528,11 +530,11 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 				ui.Text(func() string { return item.Get().Title }).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"))
 				tag.Tag(func() string { return item.Get().Metadata }, tag.Options{Tone: tag.TagNeutral})
 			})
-			ui.Text(imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).Style(style.FontSize(13), style.LineHeight(1.55), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary })))
+			ui.Text(imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).Style(style.FontSize(13), style.LineHeight(1.55), paintutil.SecondaryText(theme.TokensOf()))
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12), style.Justify(style.Center), style.Align(style.Center), theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.Radius(t.Radius.Card), style.Background(t.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Hairline))
 			})).Children(func() {
-				imageviewer.Thumbnail(&d.Viewer, item, thumb).Key("specimen")
+				imageviewer.Thumbnail(&d.Viewer, item.Get, thumb).Key("specimen")
 			})
 			ui.Text(func() string { return item.Get().Caption }).Style(mediaCaption(), style.LineHeight(1.5))
 		})
@@ -607,7 +609,10 @@ func (s *State) imageViewerSections(index int) documentDetail {
 	locale := s.locale
 	code := func() string {
 		key := imageViewerCodeKey{Locale: locale, Specimen: d.Specimen.Get(), ShowCaption: d.ShowCaption.Get(), Reduced: d.Reduced.Get()}
-		return d.code.get(key, func() string { return imageViewerSource(index, locale, key) })
+		if d.code.matches(key) {
+			return d.code.text
+		}
+		return d.code.store(key, imageViewerSource(index, locale, key))
 	}
 	var actions func()
 	if index == 0 {

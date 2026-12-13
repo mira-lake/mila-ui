@@ -27,7 +27,7 @@ type terrainDemo struct {
 	Reduced     *ui.Signal[bool]
 	selected    *ui.Signal[string]
 	initialized bool
-	code        exampleCodeCache[terrainSourceKey]
+	code        exampleCodeCache
 }
 type terrainSourceKey struct {
 	Form, Status int
@@ -172,7 +172,11 @@ func renderTerrain(index int, d *terrainDemo) {
 }
 
 func (d *terrainDemo) source(index int, language string) string {
-	return d.code.get(terrainSourceKey{index, d.Status.Get(), d.Metric.Get(), d.Reduced.Get(), language}, func() string {
+	cacheKey := terrainSourceKey{index, d.Status.Get(), d.Metric.Get(), d.Reduced.Get(), language}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		unit := terrainCopy(language, d.Metric.Get())
 		if index == 1 {
 			unit = "tokens"

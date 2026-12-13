@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -42,12 +42,12 @@ type badgeDemo struct {
 	DotUnread                          *ui.Signal[bool]
 	ShowUnread, ShowZero               *ui.Signal[bool]
 	UnreadCount                        *ui.Signal[int]
-	CLIState                           *ui.Signal[badge.BadgePresence]
+	CLIState                           *ui.Signal[uint8]
 	GatewayError                       *ui.Signal[bool]
 	SelectedNav, LastNav               *ui.Signal[string]
 	InboxUnread                        *ui.Signal[int]
 	UseTrailing                        *ui.Signal[bool]
-	code                               exampleCodeCache[badgeCodeKey]
+	code                               exampleCodeCache
 }
 
 type badgeFamily struct {
@@ -59,7 +59,7 @@ func newBadgeDemo(_ int) badgeDemo {
 		Disabled: ui.NewSignal(false), Small: ui.NewSignal(false), NoCutout: ui.NewSignal(false), Reduced: ui.NewSignal(false),
 		LiveCount: ui.NewSignal(12), DotUnread: ui.NewSignal(true),
 		ShowUnread: ui.NewSignal(true), UnreadCount: ui.NewSignal(4), ShowZero: ui.NewSignal(false),
-		CLIState: ui.NewSignal(badge.PresenceOnline), GatewayError: ui.NewSignal(false),
+		CLIState: ui.NewSignal(uint8(badge.PresenceOnline)), GatewayError: ui.NewSignal(false),
 		SelectedNav: ui.NewSignal("inbox"), InboxUnread: ui.NewSignal(4), UseTrailing: ui.NewSignal(false), LastNav: ui.NewSignal(""),
 	}
 }
@@ -105,7 +105,7 @@ func (d *badgeDemo) iconTile(glyph *ui.SVG, label string, cutout style.Color, re
 	})
 }
 
-func badgeActionBtn[L ui.StringValue](text L, ariaLabel string, variant button.Variant, disabled func() bool, icon *ui.SVG, onClick func()) {
+func badgeActionBtn(text string, ariaLabel string, variant button.Variant, disabled func() bool, icon *ui.SVG, onClick func()) {
 	btn := button.Button(text, button.Options{
 		Style: button.Style{Variant: variant, Size: button.Small, DisabledFunc: disabled},
 		Icon:  icon,
@@ -156,7 +156,7 @@ func renderBadge(index int, d *badgeDemo, compact bool) {
 
 func renderBadgeCount(d *badgeDemo, locale string, surfaceCutout style.Color, compact bool) {
 	tokens := theme.TokensOf()
-	caption := style.FontSize(func() float32 { return tokens.Get().Typography.Caption })
+	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	ui.Column().Style(style.MinWidth(0), style.Gap(16)).Children(func() {
 		if !compact {
@@ -223,7 +223,7 @@ func renderBadgeCount(d *badgeDemo, locale string, surfaceCutout style.Color, co
 
 func renderBadgeDot(d *badgeDemo, locale string, surfaceCutout style.Color, compact bool) {
 	tokens := theme.TokensOf()
-	caption := style.FontSize(func() float32 { return tokens.Get().Typography.Caption })
+	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	ui.Column().Style(style.MinWidth(0), style.Gap(16)).Children(func() {
 		if !compact {
@@ -253,7 +253,7 @@ func renderBadgeDot(d *badgeDemo, locale string, surfaceCutout style.Color, comp
 						Dot: true, Invisible: !d.DotUnread.Get(), Tone: badge.BadgeBrand, Size: d.sizeOpt(), CutoutColor: surfaceCutout, NoCutout: d.NoCutout.Get(), Disabled: d.Disabled.Get(), ReduceMotion: d.Reduced.Get(),
 					}
 				}, func() {
-					badgeActionBtn(badgeCopy(locale, "DotInboxBtn"), "", button.Neutral, d.Disabled.Get, icons.Inbox(), func() { d.DotUnread.Set(!d.DotUnread.Peek()) })
+					badgeActionBtn(badgeCopy(locale, "DotInboxBtn"), "", button.Neutral, d.Disabled.Get, icons.Inbox(), toggleFlag(d.DotUnread))
 				})
 			}
 		})
@@ -266,7 +266,7 @@ func renderBadgeDot(d *badgeDemo, locale string, surfaceCutout style.Color, comp
 				return badgeCopy(locale, "RestoreDot")
 			}
 			ui.Row().Children(func() {
-				badgeActionBtn(btnLabel, "", button.Quiet, d.Disabled.Get, nil, func() { d.DotUnread.Set(!d.DotUnread.Peek()) })
+				button.Button(btnLabel, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, DisabledFunc: d.Disabled.Get}}).OnClick(toggleFlag(d.DotUnread))
 			})
 
 			ui.Text(badgeCopy(locale, "DotInlineHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
@@ -281,7 +281,7 @@ func renderBadgeDot(d *badgeDemo, locale string, surfaceCutout style.Color, comp
 
 func renderBadgeVisibility(d *badgeDemo, locale string, surfaceCutout style.Color, compact bool) {
 	tokens := theme.TokensOf()
-	caption := style.FontSize(func() float32 { return tokens.Get().Typography.Caption })
+	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	ui.Column().Style(style.MinWidth(0), style.Gap(16)).Children(func() {
 		if !compact {
@@ -332,7 +332,7 @@ func renderBadgeVisibility(d *badgeDemo, locale string, surfaceCutout style.Colo
 
 func renderBadgeColor(d *badgeDemo, locale string, surfaceCutout style.Color, compact bool) {
 	tokens := theme.TokensOf()
-	caption := style.FontSize(func() float32 { return tokens.Get().Typography.Caption })
+	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	ui.Column().Style(style.MinWidth(0), style.Gap(16)).Children(func() {
 		if !compact {
@@ -394,7 +394,7 @@ func renderBadgeColor(d *badgeDemo, locale string, surfaceCutout style.Color, co
 
 func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color, compact bool) {
 	tokens := theme.TokensOf()
-	caption := style.FontSize(func() float32 { return tokens.Get().Typography.Caption })
+	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	gatewayState := func() badge.BadgePresence {
 		if d.GatewayError.Get() {
@@ -407,7 +407,7 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 			badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
 				return badge.PresenceAvatarOptions{
 					Name: "claude-code CLI", Icon: icons.Terminal(), Shape: badge.AvatarTile,
-					Presence: d.CLIState.Get(), CutoutColor: surfaceCutout, Disabled: d.Disabled.Get(), ReduceMotion: d.Reduced.Get(),
+					Presence: badge.BadgePresence(d.CLIState.Get()), CutoutColor: surfaceCutout, Disabled: d.Disabled.Get(), ReduceMotion: d.Reduced.Get(),
 				}
 			})
 			badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
@@ -435,8 +435,8 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 				presence func() badge.BadgePresence
 			}{
 				{"claude-code CLI", func() string {
-					return badgeCopy(locale, "NodeCLIDesc") + " · " + presenceSubtitle(locale, d.CLIState.Get())
-				}, icons.Terminal(), d.CLIState.Get},
+					return badgeCopy(locale, "NodeCLIDesc") + " · " + presenceSubtitle(locale, badge.BadgePresence(d.CLIState.Get()))
+				}, icons.Terminal(), func() badge.BadgePresence { return badge.BadgePresence(d.CLIState.Get()) }},
 				{badgeCopy(locale, "NavItemGateway"), func() string {
 					return badgeCopy(locale, "NodeServerDesc") + " · " + presenceSubtitle(locale, gatewayState())
 				}, icons.Server(), gatewayState},
@@ -457,7 +457,7 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 						}
 					})
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-						ui.Text(node.name).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.FontWeight(500), style.SingleLine(true))
+						ui.Text(node.name).Style(paintutil.BodySize(tokens), style.FontWeight(500), style.SingleLine(true))
 						ui.Text(node.detail).Style(caption, style.TextColor(muted), style.SingleLine(true), style.Ellipsis("…"))
 					})
 				})
@@ -466,18 +466,18 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 
 		ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
 			badgeActionBtn(badgeCopy(locale, "CycleCLI"), "", button.Neutral, d.Disabled.Get, nil, func() {
-				switch d.CLIState.Peek() {
+				switch badge.BadgePresence(d.CLIState.Peek()) {
 				case badge.PresenceOnline:
-					d.CLIState.Set(badge.PresenceBusy)
+					d.CLIState.Set(uint8(badge.PresenceBusy))
 				case badge.PresenceBusy:
-					d.CLIState.Set(badge.PresenceOffline)
+					d.CLIState.Set(uint8(badge.PresenceOffline))
 				case badge.PresenceOffline:
-					d.CLIState.Set(badge.PresenceError)
+					d.CLIState.Set(uint8(badge.PresenceError))
 				default:
-					d.CLIState.Set(badge.PresenceOnline)
+					d.CLIState.Set(uint8(badge.PresenceOnline))
 				}
 			})
-			badgeActionBtn(badgeCopy(locale, "ToggleGateway"), "", button.Quiet, d.Disabled.Get, nil, func() { d.GatewayError.Set(!d.GatewayError.Peek()) })
+			badgeActionBtn(badgeCopy(locale, "ToggleGateway"), "", button.Quiet, d.Disabled.Get, nil, toggleFlag(d.GatewayError))
 		})
 
 		ui.Text(badgeCopy(locale, "PresenceUsersHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
@@ -504,7 +504,7 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 						}
 					})
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-						ui.Text(user.name).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.FontWeight(500), style.SingleLine(true))
+						ui.Text(user.name).Style(paintutil.BodySize(tokens), style.FontWeight(500), style.SingleLine(true))
 						ui.Text(presenceSubtitle(locale, user.presence)).Style(caption, style.TextColor(muted), style.SingleLine(true))
 					})
 				})
@@ -515,7 +515,7 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 
 func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 	tokens := theme.TokensOf()
-	caption := style.FontSize(func() float32 { return tokens.Get().Typography.Caption })
+	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	folders := func(label string) {
 		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
@@ -693,7 +693,10 @@ func badgeCode(index int, d *badgeDemo, language string) string {
 		reduced:     d.Reduced.Get(),
 		useTrailing: d.UseTrailing.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		sz := "badge.BadgeMedium"
 		if key.small {
 			sz = "badge.BadgeSmall"

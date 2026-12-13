@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -39,7 +39,7 @@ type toggleGroupDemo struct {
 	MediumFormat, LargeFormat, ToolbarFormat toggleFormatState
 	ToolbarSearch                            toggleSearchState
 	Disabled, BlockLast, Reversed, Reduced   *ui.Signal[bool]
-	code                                     exampleCodeCache[toggleGroupCodeKey]
+	code                                     exampleCodeCache
 }
 
 type toggleGroupFamily struct {
@@ -168,7 +168,7 @@ func renderToggleGroup(index int, d *toggleGroupDemo) {
 		specimen := style.Of(style.Width(style.Fill), style.MinWidth(0), style.Padding(12, 14),
 			style.Radius(func() float32 { return c.Theme().Radius }), style.Background(style.Palette.Surface.Alpha(.55)),
 			style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.62)))
-		caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+		caption := paintutil.CaptionSize(theme.TokensOf())
 		if index == 0 {
 			format(d.toggleFormatState, button.Medium, false)
 			ui.Column().Style(specimen, style.Gap(6)).Children(func() {
@@ -192,8 +192,8 @@ func renderToggleMatches(d *toggleGroupDemo, caption style.Attr) {
 		matched      func() bool
 	}{
 		{"release.go:14", `tag := "v1.0"`, func() bool { return true }},
-		{"Legacy.go:29", `Tag := "V1.0"`, func() bool { return !d.MatchCase.Get() }},
-		{"bundle.go:53", `pkg := "app_v1.0_x64"`, func() bool { return !d.WholeWord.Get() }},
+		{"Legacy.go:29", `Tag := "V1.0"`, inverted(d.MatchCase)},
+		{"bundle.go:53", `pkg := "app_v1.0_x64"`, inverted(d.WholeWord)},
 		{"semver.go:08", `ver := "v120"`, d.Regex.Get},
 	}
 	mono := theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) })
@@ -219,7 +219,7 @@ func renderToggleMatches(d *toggleGroupDemo, caption style.Attr) {
 				style.When(row.matched, style.Background(style.Palette.SurfacePressed.Alpha(.52)))).Children(func() {
 				ui.Text(row.snippet).Style(mono, caption, style.SingleLine(true), style.TextColor(style.Palette.TextMuted.Alpha(.62)),
 					style.When(row.matched, style.TextColor(style.Palette.Text)))
-				ui.Text(row.loc).Style(mono, theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Micro) }), style.NoShrink(true),
+				ui.Text(row.loc).Style(mono, paintutil.MicroSize(theme.TokensOf()), style.NoShrink(true),
 					style.TextColor(style.Palette.TextMuted.Alpha(.5)), style.When(row.matched, style.TextColor(style.Palette.TextMuted)))
 			})
 		}
@@ -238,7 +238,10 @@ func writeToggleGroupItems(b *strings.Builder, indent, name, owner string, items
 
 func toggleGroupCode(index int, d *toggleGroupDemo, locale string) string {
 	key := toggleGroupCodeKey{index, locale, d.Disabled.Get(), d.BlockLast.Get(), d.Reversed.Get(), d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		formatLabel, searchLabel := toggleGroupCopy(locale, "FormatGroup"), toggleGroupCopy(locale, "SearchGroup")
 		var b strings.Builder
 		b.WriteString("// Initialize each *ui.Signal[bool] field on the window model with ui.NewSignal.\n")

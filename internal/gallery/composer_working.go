@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -239,13 +240,14 @@ func (d *composerWorkingReadingList) render(label string, metrics []working.Metr
 			},
 		}
 	}
-	order := ui.NewSignalFunc(items, nil)
-	reorderlist.List(&d.order, order, reorderlist.Options{
+	order := ui.NewSignal(struct{}{})
+	reorderlist.List(&d.order, func() []reorderlist.Item { order.Get(); return items }, reorderlist.Options{
 		Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
 		Label: label, HideNumbers: true, Compact: true, ReduceMotionFunc: reduced,
 		OnReorder: func(m reorderlist.Move) {
 			d.rows = reorderlist.MoveSlice(d.rows, m.From, m.To)
-			order.Set(reorderlist.MoveSlice(order.Peek(), m.From, m.To))
+			items = reorderlist.MoveSlice(items, m.From, m.To)
+			order.Notify()
 			tray.changed.Notify()
 		},
 	})
@@ -283,7 +285,7 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 		workingSettingGroup(workCopy(locale, "AppearanceSettings"), func() {
 			showLabel := composerRailCopy(locale, "WorkingShowActivity")
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
-				ui.Text(showLabel).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Label) }), s.TextColor(s.Palette.Text), s.SingleLine(true))
+				ui.Text(showLabel).Style(paintutil.LabelSize(theme.TokensOf()), s.TextColor(s.Palette.Text), s.SingleLine(true))
 
 				toggle.Switch(show, toggle.SwitchOptions{
 					Label:            showLabel,
@@ -293,12 +295,12 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 
 			picker.Select(activity, workingAppearanceOptions(locale), picker.SelectOptions{
 				Label:        workCopy(locale, "AppearanceSettings"),
-				DisabledFunc: func() bool { return !show.Get() },
+				DisabledFunc: inverted(show),
 			}).Key("activity")
 
 			checkbox.Checkbox(reduced, checkbox.Options{Label: workCopy(locale, "ReduceMotion")}).Key("reduce-motion")
 		})
-		ui.Show(func() bool { return mode.Get() != "minimal" }, func() {
+		ui.Show(textDiffers(mode, "minimal"), func() {
 			metrics := d.snapshot(locale).Metrics
 			inlineLabel := composerRailCopy(locale, "InlineReadings")
 
@@ -307,9 +309,14 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 			})
 
 			workingSettingGroup(composerRailCopy(locale, "DetailGroupOrder"), func() {
-				groups := ui.NewSignalFunc(slices.Clone(d.details), slices.Equal)
+				order := ui.NewSignal(struct{}{})
+				groups := make(map[string]*composerWorkingDetailGroup, len(d.details))
+				for _, g := range d.details {
+					groups[g.key] = g
+				}
 				items := func() []reorderlist.Item {
-					details := groups.Get()
+					order.Get()
+					details := d.details
 					items := make([]reorderlist.Item, len(details))
 					for i, group := range details {
 						items[i] = reorderlist.Item{ID: group.key, Title: workCopy(locale, group.key)}
@@ -321,11 +328,19 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 					Label: composerRailCopy(locale, "DetailGroupOrder"), HideNumbers: true, Compact: true, ReduceMotionFunc: reduced.Get,
 					OnReorder: func(m reorderlist.Move) {
 						d.details = reorderlist.MoveSlice(d.details, m.From, m.To)
-						groups.Set(slices.Clone(d.details))
+						order.Notify()
 						tray.changed.Notify()
 					},
 				})
-				ui.For(groups, func(group *composerWorkingDetailGroup) string { return group.key }, func(group *composerWorkingDetailGroup) {
+				ui.For(func() []string {
+					order.Get()
+					keys := make([]string, len(d.details))
+					for i, group := range d.details {
+						keys[i] = group.key
+					}
+					return keys
+				}, stringKey, func(key string) {
+					group := groups[key]
 					label := workCopy(locale, group.key)
 					workingSettingGroup(label, func() {
 						group.readings.render(label, metrics, reduced.Get, tray)

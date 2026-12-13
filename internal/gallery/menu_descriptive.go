@@ -14,7 +14,7 @@ const descriptiveMenuID = "menu-descriptive"
 type descriptiveMenuDemo struct {
 	Open *ui.Signal[bool]
 	Last *ui.Signal[string]
-	code exampleCodeCache[string]
+	code exampleCodeCache
 }
 
 type descriptiveMenuFamily struct{ Form, Module, Preview descriptiveMenuDemo }
@@ -83,7 +83,7 @@ func (s *State) descriptiveMenuSections() documentDetail {
 			Feedback: func() {
 				c := ui.Current()
 				groups := descriptiveMenuGroups(c.Locale())
-				ui.Show(func() bool { return d.Last.Get() != "" }, func() {
+				ui.Show(textDiffers(d.Last, ""), func() {
 					ui.Text(func() string {
 						return galleryText(c.Locale(), "menuIntent", map[string]any{"action": menuIntentLabel(groups, d.Last.Get())})
 					}).Role(ui.RoleStatus)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -321,7 +322,7 @@ func renderThreadHTMLPreview(path string) {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
 				ink := theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })
 				ui.Icon(icons.Globe()).Style(style.Size(theme.IconSmall), style.TextColor(ink)).AccessHidden(true)
-				ui.Text(path).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Micro) }),
+				ui.Text(path).Style(paintutil.MicroSize(theme.TokensOf()),
 					style.TextColor(ink), style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
 				badge.Badge(badge.Options{Text: "HTML", Tone: badge.BadgeAccent, Size: badge.BadgeSmall, Decorative: true}).Key("tag")
 			})

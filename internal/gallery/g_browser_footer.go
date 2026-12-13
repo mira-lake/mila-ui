@@ -101,7 +101,7 @@ func (s *State) renderDocumentFooterRow(spec documentFooterRowSpec) {
 					return icons.Copy()
 				}
 				text := func() string { return galleryText(locale(), key.Get()) }
-				copyButton := documentCodeButton(icon, text, func() bool { return key.Get() == "documentCodeCopied" }).Key("copy").Label(func() string { return actionLabel(text()) })
+				copyButton := documentCodeButton(icon, text, textEquals(key, "documentCodeCopied")).Key("copy").Label(func() string { return actionLabel(text()) })
 				copyButton.OnClick(func() {
 					payload := spec.CopyPayload()
 					target := spec.CopyTarget
@@ -138,14 +138,14 @@ func (s *State) renderDocumentFooterRow(spec documentFooterRowSpec) {
 					}
 					return galleryText(locale(), spec.CollapseKey)
 				}
-				documentCodeButton(icon, text, nil).Key("toggle").Expanded(func() bool { return !collapsed.Get() }).Label(func() string { return actionLabel(text()) }).OnClick(func() {
+				documentCodeButton(icon, text, nil).Key("toggle").Expanded(inverted(collapsed)).Label(func() string { return actionLabel(text()) }).OnClick(func() {
 					*saved = !collapsed.Peek()
 					collapsed.Set(*saved)
 				})
 			}
 		})
 		if spec.ExpandedBody != nil {
-			ui.Show(func() bool { return !collapsed.Get() }, spec.ExpandedBody)
+			ui.Show(inverted(collapsed), spec.ExpandedBody)
 		}
 	})
 }

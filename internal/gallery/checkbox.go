@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -22,8 +22,8 @@ type checkboxCodeKey struct {
 type checkboxDemo struct {
 	Values             [5]*ui.Signal[bool]
 	Disabled, Reversed *ui.Signal[bool]
-	code               exampleCodeCache[checkboxCodeKey]
-	statesCode         exampleCodeCache[string]
+	code               exampleCodeCache
+	statesCode         exampleCodeCache
 }
 
 type checkboxFamily struct {
@@ -93,7 +93,7 @@ func iconCheckboxItems(d *checkboxDemo) [2]checkbox.IconCheckboxOptions {
 func renderCheckboxGroup(index int, d *checkboxDemo, preview bool) {
 	c := ui.Current()
 	nested := index == 5
-	group := ui.NewMemoFunc(func() checkbox.CheckboxGroupOptions {
+	group := readers.MemoFunc(func() checkbox.CheckboxGroupOptions {
 		o := checkboxGroupOptions(d, c.Locale(), nested)
 		switch {
 		case preview && nested:
@@ -143,7 +143,10 @@ var checkboxDemoColors = []string{"#3987be", "#9562b9", "#3e9266", "#c58021", "#
 
 func checkboxCode(index int, d *checkboxDemo, language string) string {
 	key := checkboxCodeKey{index: index, language: language, disabled: d.Disabled.Get(), reversed: d.Reversed.Get()}
-	return d.code.get(key, func() string { return buildCheckboxCode(index, d, language) })
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, buildCheckboxCode(index, d, language))
 }
 
 func buildCheckboxCode(index int, d *checkboxDemo, language string) string {

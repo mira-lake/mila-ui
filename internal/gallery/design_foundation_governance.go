@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -239,10 +240,10 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 func foundationMark(row ui.Element, selected func() bool) {
 	tokens := uitheme.TokensOf()
 	c := ui.Current()
-	dir := ui.NewMemo(func() ui.Direction {
+	dir := readers.Memo(func() ui.Direction {
 		d := c.Direction()
 		if row.Valid() {
-			row.Children(func() { d = ui.Untrack(c.Direction) })
+			row.Children(func() { d = readers.UntrackValue(c.Direction) })
 		}
 		return d
 	})

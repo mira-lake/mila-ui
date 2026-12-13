@@ -29,10 +29,10 @@ func renderDrawer(index int, d *drawerDemo) {
 		d.Open, d.Saved = ui.NewSignal(false), ui.NewSignal(false)
 		d.Draft, d.Scroll = ui.NewSignal(""), ui.NewScrollState()
 	}
-	ui.OnCleanup(func() { d.Open.Set(false) })
+	ui.OnCleanup(setFlag(d.Open, false))
 	c := ui.Current()
 	text := func(key string) string { return galleryText(c.Locale(), "drawer"+key) }
-	button.StyleButton(ui.Button(text("Open")), button.Style{}).OnClick(func() { d.Open.Set(true) })
+	button.StyleButton(ui.Button(text("Open")), button.Style{}).OnClick(setFlag(d.Open, true))
 
 	ui.Show(d.Saved, func() {
 		ui.Text(text("Saved")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted))

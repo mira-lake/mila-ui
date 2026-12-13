@@ -8,7 +8,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -29,7 +30,7 @@ type codeBlockDemo struct {
 	Source                     string
 	Unknown, Highlight         *ui.Signal[bool]
 	Step                       *ui.Signal[int]
-	code                       exampleCodeCache[codeBlockConfig]
+	code                       exampleCodeCache
 }
 
 type codeBlockConfig struct {
@@ -162,7 +163,7 @@ func renderCodeBlockWithStyle(index int, d *codeBlockDemo, globalStyle codeblock
 		source string
 		codeblock.Options
 	}
-	options := ui.NewMemoFunc(func() presentation { source, config := d.presentation(index); return presentation{source, config} }, nil)
+	options := readers.MemoFunc(func() presentation { source, config := d.presentation(index); return presentation{source, config} }, nil)
 	o := options.Peek().Options
 	o.LanguageFunc = func() string { return options.Get().Language }
 	o.TitleFunc = func() string { return options.Get().Title }
@@ -177,7 +178,7 @@ func renderCodeBlockWithStyle(index int, d *codeBlockDemo, globalStyle codeblock
 		ui.Column().Style(style.Width(style.Fill), style.Gap(24)).Children(func() {
 			for _, panel := range codeBlockComparisonStyles {
 				ui.Column().Key(panel.ID).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-					ui.Text(panel.Label).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }), style.FontWeight(500))
+					ui.Text(panel.Label).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(500))
 					local := o
 					local.Style, local.StyleFunc = codeblock.CodeStyle(panel.ID), nil
 					local.StateFunc = func() *codeblock.State { return d.comparisonReader(panel.ID) }
@@ -213,7 +214,10 @@ func codeBlockCode(index int, d *codeBlockDemo) string {
 			key.Comparison[i] = codeBlockReaderConfig{r.Wrap(), r.LineNumbers(), r.Collapsed()}
 		}
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		extra := ""
 		if index >= 9 {
 			extra += fmt.Sprintf("    Style: %s, ColorMode: %s,\n", codeStyleConstant(o.Style), codeColorConstant(o.ColorMode))

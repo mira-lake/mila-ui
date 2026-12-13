@@ -7,7 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -32,7 +33,7 @@ type segmentedDemo struct {
 	Selected, MenuKind                           *ui.Signal[string]
 	MenuOpen                                     *ui.Signal[bool]
 	Disabled, BlockLast, Reversed, Reduced, Long *ui.Signal[bool]
-	code                                         exampleCodeCache[segmentedCodeKey]
+	code                                         exampleCodeCache
 }
 
 type segmentedFamily struct{ Forms, Modules, Previews [8]segmentedDemo }
@@ -140,7 +141,7 @@ func renderSegmentMenu(parts *ui.MenuParts, d *segmentedDemo, locale string) {
 				d.MenuOpen.Set(false)
 			}).Children(func() {
 				ui.Text(label).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"),
-					theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) })).AccessHidden(true)
+					paintutil.LabelSize(theme.TokensOf())).AccessHidden(true)
 				ui.Box().Style(style.Size(theme.IconSmall), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).AccessHidden(true).Children(func() {
 					ui.Show(func() bool { return d.MenuKind.Get() == kind }, func() {
 						ui.Icon(icons.Check()).Style(style.Size(theme.IconSmall), theme.Style(func(t *theme.Tokens) style.Attr { return style.TextColor(t.Selection.Mark) }))
@@ -162,7 +163,7 @@ func renderSegmented(index int, d *segmentedDemo) {
 			}
 		})
 	}
-	options := ui.NewMemoFunc(func() []segmented.SegmentOption { return segmentedOptions(index, d, c.Locale()) }, nil)
+	options := readers.MemoFunc(func() []segmented.SegmentOption { return segmentedOptions(index, d, c.Locale()) }, nil)
 	o := segmentedSettings(index, d)
 	o.LabelFunc = browserLabel(segmentedLabelKey(index))
 	container := ui.Column().Style(style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center))
@@ -175,10 +176,10 @@ func renderSegmented(index int, d *segmentedDemo) {
 		if index == 4 {
 			for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
 				o.Size = size
-				segmented.Segmented(d.Selected, options, o)
+				segmented.Segmented(d.Selected, options.Get, o)
 			}
 		} else {
-			segmented.Segmented(d.Selected, options, o)
+			segmented.Segmented(d.Selected, options.Get, o)
 		}
 	})
 }
@@ -192,7 +193,10 @@ func segmentedPageIndex(index int) int {
 
 func segmentedCode(index int, d *segmentedDemo, locale string) string {
 	key := segmentedCodeKey{index, locale, d.MenuKind.Get(), d.Disabled.Get(), d.BlockLast.Get(), d.Reversed.Get(), d.Reduced.Get(), d.Long.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		if index == 7 {
 			var b strings.Builder
 			b.WriteString("// Keep Selected and MenuKind as string signals and MenuOpen as a bool signal on model.\n")

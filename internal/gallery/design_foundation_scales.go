@@ -88,7 +88,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 										ui.Box().Style(style.Width(52), style.Height(32), uitheme.Style(func(tok *uitheme.Tokens) style.Attr {
 											return style.Of(style.Radius(rad.value(tok.Radius)), style.Background(tok.Surface.Base), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(tok.Border.Base))
 										}))
-										foundationText(func() string { return fmt.Sprintf("%s · %g", rad.name, rad.value(tokens.Get().Radius)) }, uitheme.TextMono, foundationSecondary)
+										foundationLiveText(func() string { return fmt.Sprintf("%s · %g", rad.name, rad.value(tokens.Get().Radius)) }, uitheme.TextMono, foundationSecondary)
 									})
 								}
 							})
@@ -118,7 +118,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 										ui.Box().Style(style.Padding(uitheme.SpaceTight, uitheme.SpaceControl), uitheme.Style(func(tok *uitheme.Tokens) style.Attr {
 											return style.Of(style.Radius(inner(tok)), style.Background(tok.Surface.Inset), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(tok.Border.Subtle))
 										})).Children(func() {
-											foundationText(formula, uitheme.TextMono, foundationSecondary)
+											foundationLiveText(formula, uitheme.TextMono, foundationSecondary)
 										})
 									})
 								}
@@ -165,7 +165,7 @@ func (s *State) foundationScalesSections() []documentReadingSection {
 									return style.Of(style.Radius(tok.Radius.Card), style.Background(surface), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(border), shadow.Attr())
 								})).Children(func() {
 								foundationText(lv.name, uitheme.TextMono, foundationPrimary)
-								foundationText(func() string {
+								foundationLiveText(func() string {
 									_, _, shadow := lv.resolve(tokens.Get())
 									if shadow.Color.A > 0 {
 										return fmt.Sprintf("y:%g blur:%g a:%.2f", shadow.Y, shadow.Blur, float32(shadow.Color.A)/255)
@@ -267,7 +267,7 @@ func foundationTypeRamp(locale string) {
 	ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceTight)).Children(func() {
 		// Typeface specimen banner
 		ui.Column().Style(style.Width(style.Fill), style.Padding(uitheme.SpaceControl), style.Gap(uitheme.SpaceMicro), foundationInset()).Children(func() {
-			foundationText(func() string {
+			foundationLiveText(func() string {
 				switch family := tokens.Get().Typography.UIFont; family {
 				case "":
 					return i18n.TextFor(locale, "appearanceFontSystem", nil)
@@ -284,7 +284,7 @@ func foundationTypeRamp(locale string) {
 			ui.Column().Key(item.name).Style(style.Width(style.Fill), style.Padding(uitheme.SpaceTight, uitheme.SpaceControl), style.Gap(uitheme.SpaceMicro), foundationPanel()).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
 					foundationText("theme."+item.name, uitheme.TextMono, foundationBrand)
-					foundationText(func() string {
+					foundationLiveText(func() string {
 						spec := tokens.Get().Typography.Style(item.role)
 						text := fmt.Sprintf("%g DIP · lh %g · w%d", spec.Size, spec.LineHeight, spec.Weight)
 						if spec.Font != "" {
@@ -293,7 +293,7 @@ func foundationTypeRamp(locale string) {
 						return text
 					}, uitheme.TextMono, foundationTertiary)
 				})
-				foundationText(func() string {
+				foundationLiveText(func() string {
 					tok := tokens.Get()
 					if item.role == uitheme.TextMono {
 						warning := tok.Status.Warning

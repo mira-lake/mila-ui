@@ -28,11 +28,11 @@ type calendarCodeKey struct {
 type calendarDemo struct {
 	Inline                        calendar.State
 	Field                         calendar.DateFieldState
-	Value                         *ui.Signal[calendar.CalendarValue]
+	Value                         *ui.Signal[*calendar.CalendarValue]
 	Day                           *ui.Signal[time.Time]
 	Range                         *ui.Signal[calendar.DateRange]
 	Disabled, ReadOnly, ShowToday *ui.Signal[bool]
-	code                          exampleCodeCache[calendarCodeKey]
+	code                          exampleCodeCache
 }
 type calendarSlots [14]*calendarDemo
 type calendarFamily struct{ Forms, Previews, Modules calendarSlots }
@@ -66,7 +66,7 @@ func (d *calendarDemo) init(index int) {
 		} else if index == 2 {
 			value = calendar.CalendarValue{DateRange: span}
 		}
-		d.Value = ui.NewSignalFunc(value, nil)
+		d.Value = ui.NewSignal(new(value))
 	case index < 11:
 		d.Day = ui.NewSignal(day)
 	default:
@@ -116,7 +116,7 @@ func renderCalendarForm(index int, d *calendarDemo) {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 			calendar.Calendar(&d.Inline, calendar.Options{
 				Label: label, Mode: mode, Today: today, WeekStartsOn: &first,
-				ValueFunc: d.Value.Get, OnChange: d.Value.Set,
+				ValueFunc: func() calendar.CalendarValue { return *d.Value.Get() }, OnChange: func(v calendar.CalendarValue) { d.Value.Set(new(v)) },
 				ShowTodayFunc: d.ShowToday.Get, DisabledFunc: d.Disabled.Get, ReadOnlyFunc: d.ReadOnly.Get,
 			}).Style(style.Width(280))
 		})
@@ -140,7 +140,10 @@ func renderCalendarForm(index int, d *calendarDemo) {
 func (d *calendarDemo) source(index int, language string) string {
 	d.init(index)
 	key := calendarCodeKey{index, language, d.Disabled.Get(), d.ReadOnly.Get(), d.ShowToday.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		first := "\n// In the view, use the retained state and signal.\nfirst := time.Monday\n"
 		common := fmt.Sprintf("Label: %q, Today: today, WeekStartsOn: &first,\n    ShowToday: %t, Disabled: %t, ReadOnly: %t,", calCopy(language, fmt.Sprintf("Title%d", index)), key.ShowToday, key.Disabled, key.ReadOnly)
 		modes := map[calendar.CalendarMode]string{calendar.CalendarDay: "CalendarDay", calendar.CalendarMultiple: "CalendarMultiple", calendar.CalendarRange: "CalendarRange", calendar.CalendarWeek: "CalendarWeek", calendar.CalendarMonth: "CalendarMonth", calendar.CalendarQuarter: "CalendarQuarter", calendar.CalendarYear: "CalendarYear"}

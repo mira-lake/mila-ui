@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -244,9 +245,9 @@ func (s *State) appearanceSegments(width float32) {
 		}
 		return w < appearanceTextWidth
 	})
-	selected := ui.NewSignal(s.appearanceSelection)
-	ui.Watch(func() theme.AppearanceMode { return s.liveSettings().Theme.Mode }, func(mode, _ theme.AppearanceMode) {
-		selected.Set(mode)
+	selected := ui.NewSignal(string(s.appearanceSelection))
+	readers.WatchSnapshot(func() theme.AppearanceMode { return s.liveSettings().Theme.Mode }, func(mode, _ theme.AppearanceMode) {
+		selected.Set(string(mode))
 	})
 	choices := func() []segmented.SegmentOption {
 		locale := c.Locale()

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -46,7 +47,7 @@ func listCopy(language, key string) string { return galleryText(language, "list"
 
 type listDemo struct {
 	State                             list.State
-	Order                             *ui.Signal[[]int]
+	Order                             *ui.Signal[*[]int]
 	Selected, Activated, Pinned       *ui.Signal[string]
 	Expanded, Disabled, Wide, Renamed *ui.Signal[bool]
 }
@@ -54,7 +55,7 @@ type listFamily struct{ Forms, Modules, Previews [4]listDemo }
 
 func (d *listDemo) ensure() {
 	if d.Order == nil {
-		d.Order = ui.NewSignalFunc([]int{0, 1, 2, 3, 4, 5, 6, 7}, slices.Equal[[]int])
+		d.Order = ui.NewSignalFunc(&[]int{0, 1, 2, 3, 4, 5, 6, 7}, func(a, b *[]int) bool { return slices.Equal(*a, *b) })
 		d.Selected, d.Activated, d.Pinned = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
 		d.Expanded, d.Disabled, d.Wide, d.Renamed = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	}
@@ -62,7 +63,7 @@ func (d *listDemo) ensure() {
 
 func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 	d.ensure()
-	order := d.Order.Get()
+	order := *d.Order.Get()
 	if index != 2 {
 		order = order[:min(len(order), 4)]
 	}
@@ -110,7 +111,7 @@ func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 			revision := listRevisions[n]
 			item.Trailing = func() {
 				tok := theme.TokensOf()
-				ui.Text(revision).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+				ui.Text(revision).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 			}
 		}
 		items = append(items, item)
@@ -173,8 +174,8 @@ func (s *State) listSections(index int) documentDetail {
 			key string
 			id  *ui.Signal[string]
 		}{{"Selected", d.Selected}, {"Activated", d.Activated}, {"Pinned", d.Pinned}} {
-			ui.Show(func() bool { return v.id.Get() != "" }, func() {
-				ui.Text(func() string { return listCopy(lang, v.key) + ": " + d.feedback(lang, v.id.Get()) }).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+			ui.Show(textDiffers(v.id, ""), func() {
+				ui.Text(func() string { return listCopy(lang, v.key) + ": " + d.feedback(lang, v.id.Get()) }).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 			})
 		}
 	}
@@ -197,24 +198,24 @@ func (s *State) listSections(index int) documentDetail {
 							button.Button(listCopy(c.Locale(), key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 								switch key {
 								case "Reverse":
-									order := slices.Clone(d.Order.Peek())
+									order := slices.Clone(*d.Order.Peek())
 									slices.Reverse(order)
-									d.Order.Set(order)
+									d.Order.Set(new(order))
 								case "Rename":
 									d.Renamed.Set(!d.Renamed.Peek())
 								case "Remove":
-									d.Order.Set(slices.DeleteFunc(slices.Clone(d.Order.Peek()), func(n int) bool { return d.Selected.Peek() == fmt.Sprintf("item-%d", n) }))
+									d.Order.Set(new(slices.DeleteFunc(slices.Clone(*d.Order.Peek()), func(n int) bool { return d.Selected.Peek() == fmt.Sprintf("item-%d", n) })))
 								case "Clear":
-									d.Order.Set(nil)
+									d.Order.Set(new([]int))
 								case "Reset":
-									d.Order.Set([]int{0, 1, 2, 3, 4, 5, 6, 7})
+									d.Order.Set(&[]int{0, 1, 2, 3, 4, 5, 6, 7})
 									d.Selected.Set("")
 								}
 							})
 						}
 						if index == 2 {
 							button.Button(listCopy(c.Locale(), "Locate"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
-								if order := d.Order.Peek(); len(order) > 0 {
+								if order := *d.Order.Peek(); len(order) > 0 {
 									d.Expanded.Set(true)
 									d.State.Reveal(fmt.Sprintf("item-%d", order[len(order)-1]))
 								}
@@ -270,7 +271,7 @@ func listSource(index int, language string, d *listDemo) string {
 	}
 	if index == 1 {
 		for i := range items {
-			fmt.Fprintf(&b, "    items[%d].Trailing = func() { tok := theme.TokensOf(); ui.Text(%q).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures(\"tnum\"), style.TextColor(style.Palette.TextMuted)) }\n", i, listRevisions[d.Order.Get()[i]])
+			fmt.Fprintf(&b, "    items[%d].Trailing = func() { tok := theme.TokensOf(); ui.Text(%q).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures(\"tnum\"), style.TextColor(style.Palette.TextMuted)) }\n", i, listRevisions[(*d.Order.Get())[i]])
 		}
 	}
 	fmt.Fprintf(&b, "    o := list.Options{\n        Label: %q, SelectedIDFunc: m.Selected.Get, Disabled: %t, Bordered: %t, Timeline: %t,\n        EmptyMessage: %q,\n        ExpandedFunc: m.Expanded.Get, OnExpandedChange: func(open bool) { m.Expanded.Set(open) },\n        OnSelect: func(id string) { m.Selected.Set(id) },\n        OnActivate: func(id string) { m.Activated.Set(id) },\n    }\n", listCopy(language, fmt.Sprintf("Title%d", index)), d.Disabled.Get(), index < 3, index == 3, listCopy(language, "Empty"))

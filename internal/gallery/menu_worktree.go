@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -36,19 +38,19 @@ type worktreeMenuCodeKey struct {
 }
 
 type worktreeMenuDemo struct {
-	Preset                                       *ui.Signal[worktreeMenuPreset]
+	Preset                                       *ui.Signal[string]
 	HasRemote, HasUpstream, Locked, ExternalApps *ui.Signal[bool]
 	DirtyFiles, Unmerged                         *ui.Signal[int]
 	Menu                                         menu.ActionMenuState
 	Last, Outcome                                *ui.Signal[string]
-	code                                         exampleCodeCache[worktreeMenuCodeKey]
+	code                                         exampleCodeCache
 }
 
 type worktreeMenuFamily struct{ Form, Module, Preview worktreeMenuDemo }
 
 func newWorktreeMenuDemo() worktreeMenuDemo {
 	return worktreeMenuDemo{
-		Preset: ui.NewSignal(wtPresetClean), HasRemote: ui.NewSignal(true), HasUpstream: ui.NewSignal(true),
+		Preset: ui.NewSignal(string(wtPresetClean)), HasRemote: ui.NewSignal(true), HasUpstream: ui.NewSignal(true),
 		Locked: ui.NewSignal(false), ExternalApps: ui.NewSignal(true),
 		DirtyFiles: ui.NewSignal(0), Unmerged: ui.NewSignal(0),
 		Last: ui.NewSignal(""), Outcome: ui.NewSignal(""),
@@ -84,7 +86,7 @@ func (d *worktreeMenuDemo) applyPreset(p worktreeMenuPreset) {
 	default:
 		p = wtPresetClean
 	}
-	d.Preset.Set(p)
+	d.Preset.Set(string(p))
 	d.HasUpstream.Set(p != wtPresetNoUpstream)
 	d.DirtyFiles.Set(dirty)
 	d.Unmerged.Set(unmerged)
@@ -92,10 +94,10 @@ func (d *worktreeMenuDemo) applyPreset(p worktreeMenuPreset) {
 
 func (d *worktreeMenuDemo) menuOptions(locale string) sidebar.WorktreeMenuOptions {
 	opts := sidebar.WorktreeMenuOptions{
-		ObjectID:        "wt-" + string(d.Preset.Get()),
+		ObjectID:        "wt-" + string(worktreeMenuPreset(d.Preset.Get())),
 		Branch:          "feat/session-nav",
 		BaseBranch:      "main",
-		Primary:         d.Preset.Get() == wtPresetPrimary,
+		Primary:         worktreeMenuPreset(d.Preset.Get()) == wtPresetPrimary,
 		Ahead:           d.Unmerged.Get(),
 		Behind:          1,
 		DirtyFiles:      d.DirtyFiles.Get(),
@@ -106,7 +108,7 @@ func (d *worktreeMenuDemo) menuOptions(locale string) sidebar.WorktreeMenuOption
 		HasUpstream: d.HasUpstream.Get(),
 		Outcome:     d.Outcome.Get(),
 	}
-	switch d.Preset.Get() {
+	switch worktreeMenuPreset(d.Preset.Get()) {
 	case wtPresetNoUpstream:
 		opts.Branch = "feat/git-menu"
 		opts.Behind = 0
@@ -131,7 +133,7 @@ func (d *worktreeMenuDemo) menuOptions(locale string) sidebar.WorktreeMenuOption
 		}
 	}
 	opts.OnAction = func(original string, action sidebar.WorktreeMenuActionID) {
-		if original != "wt-"+string(d.Preset.Peek()) {
+		if original != "wt-"+string(worktreeMenuPreset(d.Preset.Peek())) {
 			return
 		}
 		d.Last.Set(worktreeMenuActionFeedback(locale, opts.Branch, action))
@@ -152,7 +154,7 @@ func (d *worktreeMenuDemo) menuOptions(locale string) sidebar.WorktreeMenuOption
 		}
 	}
 	opts.OnOpenExternal = func(original string, appID string) {
-		if original != "wt-"+string(d.Preset.Peek()) || !d.ExternalApps.Peek() {
+		if original != "wt-"+string(worktreeMenuPreset(d.Preset.Peek())) || !d.ExternalApps.Peek() {
 			return
 		}
 		label := worktreeMenuCopy(locale, "ExtFiles")
@@ -204,7 +206,7 @@ func worktreeMenuActionFeedback(locale, branch string, action sidebar.WorktreeMe
 func renderWorktreeMenu(d *worktreeMenuDemo, compact bool) {
 	c := ui.Current()
 	locale := c.Locale()
-	opts := ui.NewMemoFunc(func() sidebar.WorktreeMenuOptions { return d.menuOptions(locale) }, nil)
+	opts := readers.MemoFunc(func() sidebar.WorktreeMenuOptions { return d.menuOptions(locale) }, nil)
 	tok := theme.TokensOf()
 	detail := func() string { return sidebar.WorktreeMenuHeaderDetail(opts.Get()) }
 	row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(480), style.MinHeight(52), style.Padding(8, 12), style.Align(style.Center), style.Gap(12), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }), style.Background(func() style.Color { return tok.Get().Surface.Base }), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(func() style.Color { return tok.Get().Border.Subtle }))
@@ -213,14 +215,14 @@ func renderWorktreeMenu(d *worktreeMenuDemo, compact bool) {
 	}
 	row.Children(func() {
 		ui.Box().Style(style.Width(34), style.Height(34), style.NoShrink(true), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }), style.Background(func() style.Color { return tok.Get().Surface.Subtle }), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(func() style.Color { return tok.Get().Border.Subtle }), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Icon(icons.GitBranch()).Style(style.Width(17), style.Height(17), style.TextColor(func() style.Color { return tok.Get().Text.Secondary })).AccessHidden(true)
+			ui.Icon(icons.GitBranch()).Style(style.Width(17), style.Height(17), paintutil.SecondaryText(tok)).AccessHidden(true)
 		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Text(func() string { return opts.Get().Branch }).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.Font(tok.Typography.MonoFont) }), theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }), style.FontWeight(600), style.TextColor(func() style.Color { return tok.Get().Text.Primary }), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-			ui.Text(detail).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			ui.Text(func() string { return opts.Get().Branch }).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.Font(tok.Typography.MonoFont) }), paintutil.BodySize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(tok), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			ui.Text(detail).Style(paintutil.CaptionSize(theme.TokensOf()), paintutil.SecondaryText(tok), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		})
 		if compact {
-			ui.Icon(icons.Ellipsis()).Style(style.Width(16), style.Height(16), style.TextColor(func() style.Color { return tok.Get().Text.Muted })).AccessHidden(true)
+			ui.Icon(icons.Ellipsis()).Style(style.Width(16), style.Height(16), paintutil.MutedText(tok)).AccessHidden(true)
 			return
 		}
 		sidebar.WorktreeActionMenuFunc(&d.Menu, opts.Get, row)
@@ -229,14 +231,17 @@ func renderWorktreeMenu(d *worktreeMenuDemo, compact bool) {
 
 func (d *worktreeMenuDemo) source() string {
 	key := worktreeMenuCodeKey{
-		preset:      d.Preset.Get(),
+		preset:      worktreeMenuPreset(d.Preset.Get()),
 		hasRemote:   d.HasRemote.Get(),
 		hasUpstream: d.HasUpstream.Get(),
 		dirtyFiles:  d.DirtyFiles.Get(), unmerged: d.Unmerged.Get(),
 		locked:   d.Locked.Get(),
 		external: d.ExternalApps.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		opts := d.menuOptions("en")
 		var b strings.Builder
 		b.WriteString("// Retain one *menu.ActionMenuState per worktree ID and window.\n")
@@ -302,7 +307,7 @@ func (s *State) worktreeMenuSections() documentDetail {
 				locale := c.Locale()
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 					renderWorktreeMenu(d, false)
-					ui.Text(worktreeMenuCopy(locale, "Hint")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
+					ui.Text(worktreeMenuCopy(locale, "Hint")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
 				})
 			},
 			Settings: func() {
@@ -310,10 +315,10 @@ func (s *State) worktreeMenuSections() documentDetail {
 				locale := c.Locale()
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
-						ui.Text(worktreeMenuCopy(locale, "ScenarioHeading")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+						ui.Text(worktreeMenuCopy(locale, "ScenarioHeading")).Style(paintutil.CaptionSize(theme.TokensOf()), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceTight)).Children(func() {
 							for _, p := range presets {
-								selected := func() bool { return d.Preset.Get() == p.id }
+								selected := func() bool { return worktreeMenuPreset(d.Preset.Get()) == p.id }
 								button.Button(worktreeMenuCopy(locale, p.key), button.Options{
 									Style: button.Style{Variant: button.Quiet, Size: button.Small},
 								}).Checked(selected).Style(style.BorderWidth(theme.BorderWidthBase), theme.Style(func(tok *theme.Tokens) style.Attr {
@@ -328,7 +333,7 @@ func (s *State) worktreeMenuSections() documentDetail {
 					checkbox.Checkbox(d.HasRemote, checkbox.Options{Label: worktreeMenuCopy(locale, "OptHasRemote")})
 					checkbox.Checkbox(d.Locked, checkbox.Options{
 						Label:        worktreeMenuCopy(locale, "OptLocked"),
-						DisabledFunc: func() bool { return d.Preset.Get() == wtPresetPrimary },
+						DisabledFunc: func() bool { return worktreeMenuPreset(d.Preset.Get()) == wtPresetPrimary },
 					})
 					checkbox.Checkbox(d.ExternalApps, checkbox.Options{Label: worktreeMenuCopy(locale, "OptExternalApps")})
 				})

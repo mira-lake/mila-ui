@@ -5,6 +5,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
@@ -30,8 +32,9 @@ func (s *State) contentsCard() {
 	root := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(220), style.MinWidth(0))
 	nav := &tableofcontents.State{}
 	ui.OnCleanup(nav.Close)
-	reading := ui.NewSignal(tableofcontents.Reading{Y: s.cardExamples.headingY, Max: 200})
-	items := ui.NewMemoFunc(func() []tableofcontents.Item {
+	heading := ui.NewSignal(s.cardExamples.headingY)
+	reading := readers.Memo(func() tableofcontents.Reading { return tableofcontents.Reading{Y: heading.Get(), Max: 200} })
+	items := readers.MemoFunc(func() []tableofcontents.Item {
 		language := c.Locale()
 		return []tableofcontents.Item{
 			{ID: "typography", Label: galleryText(language, "foundationTextContrastTitle")},
@@ -46,7 +49,7 @@ func (s *State) contentsCard() {
 				for _, h := range items.Peek() {
 					if h.ID == id {
 						s.cardExamples.headingY = h.Position
-						reading.Set(tableofcontents.Reading{Y: h.Position, Max: 200})
+						heading.Set(h.Position)
 						return
 					}
 				}
@@ -56,7 +59,7 @@ func (s *State) contentsCard() {
 }
 
 func renderMessageRailCard(selection *string, chapters bool) {
-	entries := ui.NewMemoFunc(func() []messagenav.Entry {
+	entries := readers.MemoFunc(func() []messagenav.Entry {
 		blocks := conversationBlocks()
 		entries := make([]messagenav.Entry, 0, len(blocks))
 		for _, block := range blocks {
@@ -77,12 +80,12 @@ func renderMessageRailCard(selection *string, chapters bool) {
 		return entries.Get()[0]
 	}
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
-		messagenav.Rail(&messagenav.State{}, entries, messagenav.Options{
+		messagenav.Rail(&messagenav.State{}, entries.Get, messagenav.Options{
 			LabelFunc: func() string { return messageNavText("Label") }, Height: 132, ActiveIDFunc: func() string { return active().ID }, OnNavigate: func(id string) { *selection = id; chosen.Set(id) },
 		}).Key("turns")
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
-			ui.Text(func() string { return active().Meta }).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
-			ui.Text(func() string { return active().Label }).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.MaxLines(3))
+			ui.Text(func() string { return active().Meta }).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
+			ui.Text(func() string { return active().Label }).Style(paintutil.BodySize(theme.TokensOf()), style.MaxLines(3))
 		})
 	})
 }
@@ -115,12 +118,12 @@ func renderFileIconsCard(_ *State) {
 	ui.Column().Style(style.Gap(theme.SpaceTight)).Children(func() {
 		ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 			icons.DrawFolder(true, theme.IconDefault, theme.Tint{})
-			ui.Text("src/").Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.FontWeight(600))
+			ui.Text("src/").Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600))
 		})
 		for _, name := range []string{"main.go", "app.tsx", "README.md"} {
 			ui.Row().Key(name).Style(style.Padding(0, theme.SpaceGroup), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 				icons.DrawFileType(name, theme.IconDefault, theme.Tint{})
-				ui.Text(name).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }))
+				ui.Text(name).Style(paintutil.BodySize(theme.TokensOf()))
 			})
 		}
 	})
@@ -158,8 +161,8 @@ func (s *State) settingsSubnavCard() {
 			title, description = "settingsDemoAccountSec", "settingsDemoAccountSecDesc"
 		}
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
-			ui.Text(browserLabel(title)).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.FontWeight(600))
-			ui.Text(browserLabel(description)).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+			ui.Text(browserLabel(title)).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600))
+			ui.Text(browserLabel(description)).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		})
 	})
 }
@@ -171,7 +174,7 @@ func (s *State) settingsAppearanceCard() {
 			TitleFunc: browserLabel("appearanceModeTitle"),
 		}, func() {
 			ui.Text(func() string { return appearance.ContextSummary(s.liveSettings()) }).
-				Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(func() float32 { return tok.Get().Typography.Micro }), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }), style.MaxWidth(148), style.SingleLine(true), style.Ellipsis("…"))
+				Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), paintutil.MicroSize(tok), paintutil.SecondaryText(tok), style.MaxWidth(148), style.SingleLine(true), style.Ellipsis("…"))
 		})
 	})
 }

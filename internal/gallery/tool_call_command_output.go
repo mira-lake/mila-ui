@@ -126,7 +126,7 @@ func (r *commandOutputReplay) render(width float32, prefs *toolCallIconSettings,
 			Title: text("callFeedbackBlock"), Compact: true, FollowOutputFunc: replayed.Get,
 			LanguageFunc: func() string { return "" }, // recorded plain text
 		})
-		ui.Show(func() bool { return !running.Get() }, func() { toolCallExit(commandStream.ExitCode) })
+		ui.Show(inverted(running), func() { toolCallExit(commandStream.ExitCode) })
 	}
 	o.ActionsFunc = func() func() {
 		if !r.row.open.Get() || running.Get() {

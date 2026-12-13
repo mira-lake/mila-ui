@@ -36,7 +36,7 @@ type lineChartDemo struct {
 	Chart, Empty   uichart.LineChartState
 	Points, Paused *ui.Signal[bool]
 	Tick, reset    *ui.Signal[int]
-	code           exampleCodeCache[lineCodeKey]
+	code           exampleCodeCache
 }
 
 func (d *lineChartDemo) init(index int) {
@@ -158,7 +158,10 @@ func renderLineChart(index int, d *lineChartDemo, compact bool) {
 func (d *lineChartDemo) source(index int, language string) string {
 	d.init(index)
 	key := lineCodeKey{language, index, d.Mode.Get(), d.Update.Get(), d.Missing.Get(), d.Reduced.Get(), d.Disabled.Get(), d.Points.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Initialize outside View; retain state on the original window model.\n// Replace accepts detached snapshots; NaN is a missing observation.\nsnapshot := chart.LineChartSnapshot{\n    Points: []chart.LineChartPoint{\n")
 		fixture := lineFixture(index, 0, d.Update.Get(), d.Missing.Get(), language)

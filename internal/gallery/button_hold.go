@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -58,7 +57,7 @@ func (s *State) holdButtonDetail(id string) documentDetail {
 					if index == 2 {
 						checkbox.Checkbox(d.HoldLong, checkbox.Options{Label: holdCopy(c.Locale(), "Long")})
 					}
-					button.Button(holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return !d.Confirmed.Get() }}, Icon: icons.RotateCcw()}).OnClick(func() { d.Confirmed.Set(false) })
+					button.Button(holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small, DisabledFunc: inverted(d.Confirmed)}, Icon: icons.RotateCcw()}).OnClick(setFlag(d.Confirmed, false))
 				})
 			},
 			Feedback: func() {
@@ -90,7 +89,10 @@ type holdCodeKey struct {
 
 func (d *buttonExample) holdCode(id, language string) string {
 	key := holdCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get(), d.HoldLong.Get()}
-	return d.holdSource.get(key, func() string {
+	if d.holdSource.matches(key) {
+		return d.holdSource.text
+	}
+	return d.holdSource.build(key, func() string {
 		index := slices.Index(holdButtonIDs, id)
 		label, o := holdOptions(language, id, d)
 		variant := map[button.Variant]string{button.Neutral: "Neutral", button.Danger: "Danger", button.Primary: "Primary"}[o.Style.Variant]

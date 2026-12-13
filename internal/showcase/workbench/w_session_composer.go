@@ -22,22 +22,22 @@ func (state *sessionViewState) modelLabel() string {
 func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale string) {
 	mount := state.mounted
 	current := func() bool { return state.mounted == mount }
-	files := ui.NewMemoFunc(func() []string {
+	files := ui.NewMemoFunc(func() *[]string {
 		if o.WorkspaceFilesFunc != nil {
-			return o.WorkspaceFilesFunc()
+			return new(o.WorkspaceFilesFunc())
 		}
-		return o.WorkspaceFiles
-	}, slices.Equal)
-	items := ui.NewMemoFunc(func() []composer.CompletionItem {
-		return sessionCompletionItems(locale, files.Get())
-	}, nil)
-	execution := ui.NewMemoFunc(func() composer.ExecutionOptions {
+		return new(o.WorkspaceFiles)
+	}, func(a, b *[]string) bool { return slices.Equal(*a, *b) })
+	items := ui.NewMemo(func() *[]composer.CompletionItem {
+		return new(sessionCompletionItems(locale, *files.Get()))
+	})
+	execution := ui.NewMemo(func() *composer.ExecutionOptions {
 		state.executionRevision.Get()
-		return launchExecutionOptions(state.exec.options(locale), current, state.executionRevision)
-	}, nil)
+		return new(launchExecutionOptions(state.exec.options(locale), current, state.executionRevision))
+	})
 	// The usage border follows the selected model, even when the picker is
 	// browsing another provider.
-	usage := ui.NewMemo(func() composer.UsageBorderOptions {
+	usage := ui.NewMemoFunc(func() *composer.UsageBorderOptions {
 		state.executionRevision.Get()
 		id := state.exec.activeModel().ProviderID
 		if id == "" {
@@ -48,8 +48,8 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 		if o.ProviderRemaining != nil && id != "" {
 			remaining, known = o.ProviderRemaining(id)
 		}
-		return composer.UsageBorderOptions{Enabled: known && !o.HideUsageBorder, Remaining: remaining, Unknown: !known}
-	})
+		return &composer.UsageBorderOptions{Enabled: known && !o.HideUsageBorder, Remaining: remaining, Unknown: !known}
+	}, func(a, b *composer.UsageBorderOptions) bool { return *a == *b })
 	// Elapsed time updates the working bar independently of the editor.
 	running := ui.NewMemo(func() bool { return state.working.turn.Get().running() })
 	compact := func() {
@@ -122,10 +122,10 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 	composer.Composer(&state.composer, composer.Options{OptionsFunc: func() composer.Options {
 		opts := base
 		opts.Voice = state.voiceOptions(current)
-		opts.UsageBorder = usage.Get()
-		opts.Completion.Items = items.Get()
-		opts.Toolbar.Execution = execution.Get()
-		opts.Toolbar.Context.Compaction = state.compaction.Get()
+		opts.UsageBorder = *usage.Get()
+		opts.Completion.Items = *items.Get()
+		opts.Toolbar.Execution = *execution.Get()
+		opts.Toolbar.Context.Compaction = *state.compaction.Get()
 		switch {
 		case opts.Toolbar.Context.Compaction.Phase == meter.ContextCompactionRunning:
 			opts.Status = composer.StatusSubmitting
@@ -137,7 +137,7 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 }
 
 func (state *sessionViewState) clearSubmittedDraft() {
-	state.voice.Set(sessionVoice{})
+	state.voice.Set(&sessionVoice{})
 	state.composer.ClearDraft()
 }
 

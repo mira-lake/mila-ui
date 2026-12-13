@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
@@ -19,10 +21,10 @@ const colorPickerID = "color-picker"
 type colorPickerDemo struct {
 	State                       colorpicker.State
 	Color                       *ui.Signal[style.Color]
-	Swatches                    *ui.Signal[[]style.Color]
+	Swatches                    *ui.Signal[*[]style.Color]
 	Backdrop                    *ui.Signal[string]
 	ReadOnly, Disabled, Reduced *ui.Signal[bool]
-	code                        exampleCodeCache[colorPickerCodeKey]
+	code                        exampleCodeCache
 }
 
 type colorPickerFamily struct {
@@ -53,7 +55,7 @@ func (d *colorPickerDemo) ensureSeeded() {
 		return
 	}
 	d.Color = ui.NewSignal(style.Hex("#2563eb"))
-	d.Swatches = ui.NewSignalFunc(defaultColorPickerSwatches(), slices.Equal[[]style.Color])
+	d.Swatches = ui.NewSignalFunc(new(defaultColorPickerSwatches()), func(a, b *[]style.Color) bool { return slices.Equal(*a, *b) })
 	d.Backdrop = ui.NewSignal("paper")
 	d.ReadOnly, d.Disabled, d.Reduced = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 }
@@ -73,9 +75,9 @@ func (d *colorPickerDemo) options() colorpicker.Options {
 	return colorpicker.Options{
 		LabelFunc:      pickerText("colorPickerDemoLabel"),
 		BackgroundFunc: d.backdropColor, ShowContrast: true,
-		SwatchesFunc: d.Swatches.Get, MaxSwatches: 7,
+		SwatchesFunc: func() []style.Color { return *d.Swatches.Get() }, MaxSwatches: 7,
 		ReadOnlyFunc: d.ReadOnly.Get, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get,
-		OnSwatchesChange: d.Swatches.Set,
+		OnSwatchesChange: func(v []style.Color) { d.Swatches.Set(new(v)) },
 	}
 }
 
@@ -110,7 +112,7 @@ func renderColorPicker(d *colorPickerDemo) {
 					})
 					button.Button(pickerText("colorPickerDemoResetDefault"), opts).OnClick(func() {
 						d.Color.Set(style.Hex("#2563eb"))
-						d.Swatches.Set(defaultColorPickerSwatches())
+						d.Swatches.Set(new(defaultColorPickerSwatches()))
 						d.State.ResetDraft(d.Color.Peek())
 					})
 					button.Button(pickerText("colorPickerDemoClearDraft"), opts).OnClick(func() { d.State.SetDraft("") })
@@ -128,7 +130,7 @@ type tokenCardColors struct {
 func (d *colorPickerDemo) tokenCard() {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	colors := ui.NewMemo(func() tokenCardColors {
+	colors := readers.Memo(func() tokenCardColors {
 		var palette tokenCardColors
 		palette.face = d.backdropColor()
 		switch d.Backdrop.Get() {
@@ -184,14 +186,17 @@ func (d *colorPickerDemo) tokenCard() {
 			reading := colorpicker.Contrast(d.Color.Get(), bg)
 			ratio := float64(int(reading.Ratio*100+1e-9)) / 100
 			return fmt.Sprintf("%s · %.2f:1", colorPickerCopy(c.Locale(), "ContrastNote"), ratio)
-		}).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }), style.FontFeatures("tnum"), muted, style.LineHeight(1.45))
+		}).Style(paintutil.CaptionSize(tokens), style.FontFeatures("tnum"), muted, style.LineHeight(1.45))
 	})
 }
 
 func (d *colorPickerDemo) source() string {
 	d.ensureSeeded()
 	key := colorPickerCodeKey{d.Backdrop.Get(), d.ReadOnly.Get(), d.Disabled.Get(), d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		background := ""
 		switch key.Backdrop {
 		case "paper":
@@ -228,7 +233,7 @@ func (s *State) colorPickerSections() documentDetail {
 				tokens := theme.TokensOf()
 				ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 					label := pickerText("colorPickerDemoBackdropLabel")
-					ui.Text(label).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+					ui.Text(label).Style(paintutil.CaptionSize(tokens), style.TextColor(style.Palette.TextMuted))
 					segmented.Segmented(d.Backdrop, func() []segmented.SegmentOption {
 						loc := c.Locale()
 						return []segmented.SegmentOption{
@@ -248,8 +253,8 @@ func (s *State) colorPickerSections() documentDetail {
 				c := ui.Current()
 				tokens := theme.TokensOf()
 				ui.Text(func() string {
-					return fmt.Sprintf("%s · %d %s", colorpicker.FormatColor(d.Color.Get(), d.State.Format()), len(d.Swatches.Get()), colorPickerCopy(c.Locale(), "SwatchesSuffix"))
-				}).Role(ui.RoleStatus).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+					return fmt.Sprintf("%s · %d %s", colorpicker.FormatColor(d.Color.Get(), d.State.Format()), len(*d.Swatches.Get()), colorPickerCopy(c.Locale(), "SwatchesSuffix"))
+				}).Role(ui.RoleStatus).Style(paintutil.CaptionSize(tokens), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
 		BuildCode: d.source,

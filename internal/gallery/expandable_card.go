@@ -7,7 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -31,7 +32,7 @@ type expandableCardCodeKey struct {
 type expandableCardDemo struct {
 	Open, More, Long, EmptyOpen *ui.Signal[bool]
 	Version                     *ui.Signal[int]
-	code                        exampleCodeCache[expandableCardCodeKey]
+	code                        exampleCodeCache
 }
 
 type expandableCardFamily struct{ Forms, Modules, Previews [8]expandableCardDemo }
@@ -94,7 +95,7 @@ func expandableCardIcon(index int) *ui.SVG {
 }
 
 func cardCaption() style.Attr {
-	return theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+	return paintutil.CaptionSize(theme.TokensOf())
 }
 
 func cardOptions(index int, d *expandableCardDemo) card.ExpandableCardOptions {
@@ -172,7 +173,7 @@ func renderExpandableCard(index int, d *expandableCardDemo) {
 			}
 
 			locale := c.Locale()
-			rows := ui.NewMemoFunc(func() [][2]string { return cardRows(index, d, locale) }, nil)
+			rows := readers.MemoFunc(func() [][2]string { return cardRows(index, d, locale) }, nil)
 			for i, pair := range rows.Peek() {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
 					ui.Text(pair[0]).Style(cardCaption(), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
@@ -186,7 +187,11 @@ func renderExpandableCard(index int, d *expandableCardDemo) {
 
 func expandableCardSource(index int, d *expandableCardDemo, locale string) string {
 	d.init(index)
-	return d.code.get(expandableCardCodeKey{index, locale, d.Long.Get()}, func() string {
+	cacheKey := expandableCardCodeKey{index, locale, d.Long.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		if index == 7 {
 			return stripCardSource(locale)
 		}

@@ -45,21 +45,21 @@ func TestReorderableListRoutesIdentitiesAndIndependentOwners(t *testing.T) {
 			if isModule {
 				active, other = other, active
 			}
-			if !active.Ready || len(active.Order.Peek()) < 5 {
+			if !active.Ready || len(*active.Order.Peek()) < 5 {
 				t.Fatalf("route %s width %d did not initialize active reorderable list owner: %+v", route, width, active)
 			}
 			// Mutate active owner's order and verify locale switch preserves it without leaking to sibling owners.
 			active.reverse()
-			wantOrder := slices.Clone(active.Order.Peek())
+			wantOrder := slices.Clone(*active.Order.Peek())
 			tt.SetLocale("zh-Hans")
 			tt.Frame()
-			if !slices.Equal(active.Order.Peek(), wantOrder) {
-				t.Fatalf("locale switch lost reordered order: got %v, want %v", active.Order.Peek(), wantOrder)
+			if !slices.Equal(*active.Order.Peek(), wantOrder) {
+				t.Fatalf("locale switch lost reordered order: got %v, want %v", *active.Order.Peek(), wantOrder)
 			}
-			if other.Ready && slices.Equal(other.Order.Peek(), wantOrder) {
+			if other.Ready && slices.Equal(*other.Order.Peek(), wantOrder) {
 				t.Fatalf("Forms and Modules unexpectedly shared reorderable list state on %s", route)
 			}
-			if s.ReorderLists.Previews[idx].Ready && slices.Equal(s.ReorderLists.Previews[idx].Order.Peek(), wantOrder) {
+			if s.ReorderLists.Previews[idx].Ready && slices.Equal(*s.ReorderLists.Previews[idx].Order.Peek(), wantOrder) {
 				t.Fatalf("Previews unexpectedly shared reorderable list state on %s", route)
 			}
 			s.Close()
@@ -82,8 +82,8 @@ func TestReorderableListGalleryGuardTopAndInlineActions(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
-	if !slices.Equal(d0.Order.Peek(), []int{1, 0, 2, 3, 4}) {
-		t.Fatalf("expected keyboard ArrowDown to move slot 0 -> 1, got %v", d0.Order.Peek())
+	if !slices.Equal(*d0.Order.Peek(), []int{1, 0, 2, 3, 4}) {
+		t.Fatalf("expected keyboard ArrowDown to move slot 0 -> 1, got %v", *d0.Order.Peek())
 	}
 
 	// Enable GuardTop and verify slot #1 is protected while non-top moves still succeed.
@@ -96,22 +96,22 @@ func TestReorderableListGalleryGuardTopAndInlineActions(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyUp) // attempts 1 -> 0 (declined by GuardTop)
 	tt.Frame()
-	if !slices.Equal(d0.Order.Peek(), []int{1, 0, 2, 3, 4}) {
-		t.Fatalf("expected GuardTop to decline move into slot 0, got %v", d0.Order.Peek())
+	if !slices.Equal(*d0.Order.Peek(), []int{1, 0, 2, 3, 4}) {
+		t.Fatalf("expected GuardTop to decline move into slot 0, got %v", *d0.Order.Peek())
 	}
 	if !strings.Contains(d0.LastReceipt.Peek(), "#1") {
 		t.Fatalf("expected declined receipt mentioning #1, got %q", d0.LastReceipt.Peek())
 	}
 	tt.Key(0, ui.KeyDown) // 1 -> 2 (allowed even when GuardTop is true)
 	tt.Frame()
-	if !slices.Equal(d0.Order.Peek(), []int{1, 2, 0, 3, 4}) {
-		t.Fatalf("expected GuardTop to allow move 1 -> 2, got %v", d0.Order.Peek())
+	if !slices.Equal(*d0.Order.Peek(), []int{1, 2, 0, 3, 4}) {
+		t.Fatalf("expected GuardTop to allow move 1 -> 2, got %v", *d0.Order.Peek())
 	}
 
 	mustClick(t, tt, reorderListCopy("en", "Reset"))
 	tt.Frame()
-	if !slices.Equal(d0.Order.Peek(), []int{0, 1, 2, 3, 4}) {
-		t.Fatalf("expected Reset to restore initial order, got %v", d0.Order.Peek())
+	if !slices.Equal(*d0.Order.Peek(), []int{0, 1, 2, 3, 4}) {
+		t.Fatalf("expected Reset to restore initial order, got %v", *d0.Order.Peek())
 	}
 
 	// Switch to ReorderableList-02 and verify independent row switch + remove + idle settling.
@@ -130,14 +130,14 @@ func TestReorderableListGalleryGuardTopAndInlineActions(t *testing.T) {
 	if d1.Enabled[0].Peek() {
 		t.Fatal("expected clicking row switch to toggle Cmd0 off without reordering")
 	}
-	if !slices.Equal(d1.Order.Peek(), []int{0, 1, 2, 3, 4, 5, 6, 7}) {
-		t.Fatalf("toggling inline switch unexpectedly altered order: %v", d1.Order.Peek())
+	if !slices.Equal(*d1.Order.Peek(), []int{0, 1, 2, 3, 4, 5, 6, 7}) {
+		t.Fatalf("toggling inline switch unexpectedly altered order: %v", *d1.Order.Peek())
 	}
 
 	mustClick(t, tt, removeLabel)
 	tt.Frame()
-	if slices.Contains(d1.Order.Peek(), 0) || len(d1.Order.Peek()) != 7 {
-		t.Fatalf("expected removing Cmd0 to leave 7 items without slot 0, got %v", d1.Order.Peek())
+	if slices.Contains(*d1.Order.Peek(), 0) || len(*d1.Order.Peek()) != 7 {
+		t.Fatalf("expected removing Cmd0 to leave 7 items without slot 0, got %v", *d1.Order.Peek())
 	}
 
 	// Advance past transition springs and verify idle frame quiescence.
@@ -163,11 +163,11 @@ func TestVisibilityGroupedReorderSwitchAndKeyboard(t *testing.T) {
 	tt.Frame()
 
 	d := &s.ReorderLists.Forms[4]
-	if len(d.Groups.Peek()) != 2 || d.Groups.Peek()[0].ID != "visible" || d.Groups.Peek()[1].ID != "hidden" {
-		t.Fatalf("unexpected visibility groups: %+v", d.Groups.Peek())
+	if len(*d.Groups.Peek()) != 2 || (*d.Groups.Peek())[0].ID != "visible" || (*d.Groups.Peek())[1].ID != "hidden" {
+		t.Fatalf("unexpected visibility groups: %+v", *d.Groups.Peek())
 	}
-	if len(d.Groups.Peek()[0].Items) != 3 || len(d.Groups.Peek()[1].Items) != 2 {
-		t.Fatalf("unexpected initial visibility membership: visible=%d hidden=%d", len(d.Groups.Peek()[0].Items), len(d.Groups.Peek()[1].Items))
+	if len((*d.Groups.Peek())[0].Items) != 3 || len((*d.Groups.Peek())[1].Items) != 2 {
+		t.Fatalf("unexpected initial visibility membership: visible=%d hidden=%d", len((*d.Groups.Peek())[0].Items), len((*d.Groups.Peek())[1].Items))
 	}
 	if group := d.visibilityGroupOf("model-gpt"); group != "visible" || !d.Visible[1].Peek() {
 		t.Fatalf("model-gpt should start visible: group=%q visible=%t", group, d.Visible[1].Peek())
@@ -192,7 +192,7 @@ func TestVisibilityGroupedReorderSwitchAndKeyboard(t *testing.T) {
 	if group := d.visibilityGroupOf("model-gpt"); group != "visible" || !d.Visible[1].Peek() {
 		t.Fatalf("switch did not show model-gpt: group=%q visible=%t", group, d.Visible[1].Peek())
 	}
-	if last := d.Groups.Peek()[0].Items[len(d.Groups.Peek()[0].Items)-1].ID; last != "model-gpt" {
+	if last := (*d.Groups.Peek())[0].Items[len((*d.Groups.Peek())[0].Items)-1].ID; last != "model-gpt" {
 		t.Fatalf("switch move did not append to the visible group: last=%q", last)
 	}
 
@@ -211,19 +211,19 @@ func TestVisibilityGroupedReorderSwitchAndKeyboard(t *testing.T) {
 
 	mustClick(t, tt, reorderListCopy("en", "VisibilityHideAll"))
 	tt.Frame()
-	if len(d.Groups.Peek()[0].Items) != 0 || len(d.Groups.Peek()[1].Items) != 5 {
-		t.Fatalf("Hide all produced wrong membership: visible=%d hidden=%d", len(d.Groups.Peek()[0].Items), len(d.Groups.Peek()[1].Items))
+	if len((*d.Groups.Peek())[0].Items) != 0 || len((*d.Groups.Peek())[1].Items) != 5 {
+		t.Fatalf("Hide all produced wrong membership: visible=%d hidden=%d", len((*d.Groups.Peek())[0].Items), len((*d.Groups.Peek())[1].Items))
 	}
 	geminiName := reorderListCopy("en", "Model2Title")
 	mustClick(t, tt, reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": geminiName}))
 	tt.Frame()
-	if group := d.visibilityGroupOf("model-gemini"); group != "visible" || !d.Visible[2].Peek() || len(d.Groups.Peek()[0].Items) != 1 {
-		t.Fatalf("switch could not enter an empty visible group: group=%q visible=%t visibleCount=%d", group, d.Visible[2].Peek(), len(d.Groups.Peek()[0].Items))
+	if group := d.visibilityGroupOf("model-gemini"); group != "visible" || !d.Visible[2].Peek() || len((*d.Groups.Peek())[0].Items) != 1 {
+		t.Fatalf("switch could not enter an empty visible group: group=%q visible=%t visibleCount=%d", group, d.Visible[2].Peek(), len((*d.Groups.Peek())[0].Items))
 	}
 	mustClick(t, tt, reorderListCopy("en", "VisibilityShowAll"))
 	tt.Frame()
-	if len(d.Groups.Peek()[0].Items) != 5 || len(d.Groups.Peek()[1].Items) != 0 {
-		t.Fatalf("Show all produced wrong membership: visible=%d hidden=%d", len(d.Groups.Peek()[0].Items), len(d.Groups.Peek()[1].Items))
+	if len((*d.Groups.Peek())[0].Items) != 5 || len((*d.Groups.Peek())[1].Items) != 0 {
+		t.Fatalf("Show all produced wrong membership: visible=%d hidden=%d", len((*d.Groups.Peek())[0].Items), len((*d.Groups.Peek())[1].Items))
 	}
 
 	tt.SetLocale("zh-Hans")
@@ -236,8 +236,8 @@ func TestVisibilityGroupedReorderSwitchAndKeyboard(t *testing.T) {
 	}
 	mustClick(t, tt, reorderListCopy("zh-Hans", "Reset"))
 	tt.Frame()
-	if len(d.Groups.Peek()[0].Items) != 3 || len(d.Groups.Peek()[1].Items) != 2 {
-		t.Fatalf("Reset did not restore initial visibility membership: visible=%d hidden=%d", len(d.Groups.Peek()[0].Items), len(d.Groups.Peek()[1].Items))
+	if len((*d.Groups.Peek())[0].Items) != 3 || len((*d.Groups.Peek())[1].Items) != 2 {
+		t.Fatalf("Reset did not restore initial visibility membership: visible=%d hidden=%d", len((*d.Groups.Peek())[0].Items), len((*d.Groups.Peek())[1].Items))
 	}
 	tt.Advance(900 * time.Millisecond)
 	if tt.FrameRequested() {
@@ -274,7 +274,7 @@ func TestVisibilityGroupedPointerDropAndSwitchShareMembership(t *testing.T) {
 	}
 	tt.Release(ui.Point{X: x, Y: toY})
 	tt.Advance(time.Second)
-	if first := d.Groups.Peek()[1].Items[0].ID; first != "model-opus" || d.Visible[0].Peek() {
+	if first := (*d.Groups.Peek())[1].Items[0].ID; first != "model-opus" || d.Visible[0].Peek() {
 		t.Fatalf("pointer drop did not insert Opus first in the hidden group: first=%q, visible=%t", first, d.Visible[0].Peek())
 	}
 	if want := reorderListCopy("en", "VisibilityHiddenReceipt", map[string]any{"name": name}); d.LastReceipt.Peek() != want {
@@ -285,7 +285,7 @@ func TestVisibilityGroupedPointerDropAndSwitchShareMembership(t *testing.T) {
 	}
 	mustClick(t, tt, show)
 	tt.Advance(time.Second)
-	if last := d.Groups.Peek()[0].Items[len(d.Groups.Peek()[0].Items)-1].ID; last != "model-opus" || !d.Visible[0].Peek() {
+	if last := (*d.Groups.Peek())[0].Items[len((*d.Groups.Peek())[0].Items)-1].ID; last != "model-opus" || !d.Visible[0].Peek() {
 		t.Fatalf("switch did not append Opus to the visible group: last=%q, visible=%t", last, d.Visible[0].Peek())
 	}
 	if sw, ok := tt.AccessByRole(ui.RoleSwitch, show); !ok || !sw.Checked || !sw.Focused {
@@ -326,7 +326,7 @@ func TestVisibilityGroupedCatalogRetainsPreviewButCancelsHiddenDrag(t *testing.T
 	tt.Frame()
 	tt.Release(ui.Point{X: x, Y: y + 25})
 	tt.Advance(time.Second)
-	if d.State.Dragging() || d.Groups.Peek()[0].Items[0].ID != "model-opus" || d.LastReceipt.Peek() != "" || tt.FrameRequested() {
+	if d.State.Dragging() || (*d.Groups.Peek())[0].Items[0].ID != "model-opus" || d.LastReceipt.Peek() != "" || tt.FrameRequested() {
 		t.Fatal("the restored catalog preview resumed an obsolete gesture")
 	}
 }
@@ -399,7 +399,7 @@ func TestReorderFocusFirstRevealsGripAfterLocateLast(t *testing.T) {
 		t.Fatalf("first grip must be focused and visible before keyboard input: %+v, list=%+v", grip, view.Bounds)
 	}
 	tt.Key(0, ui.KeyDown)
-	if got := d.Order.Peek(); !slices.Equal(got, []int{1, 0, 2, 3, 4, 5, 6, 7}) {
+	if got := *d.Order.Peek(); !slices.Equal(got, []int{1, 0, 2, 3, 4, 5, 6, 7}) {
 		t.Fatalf("first handle lost keyboard ownership: %v", got)
 	}
 }
@@ -422,7 +422,7 @@ func TestCompactGroupedReorderRoutesAndHostAdoption(t *testing.T) {
 		if index == 0 {
 			tt.Key(0, ui.KeyDown)
 			tt.Frame()
-			if d.Order.Peek()[1] != 0 {
+			if (*d.Order.Peek())[1] != 0 {
 				t.Fatal("compact keyboard reorder failed")
 			}
 		} else {
@@ -431,7 +431,7 @@ func TestCompactGroupedReorderRoutesAndHostAdoption(t *testing.T) {
 			tt.Frame()
 			tt.Key(0, ui.KeyEnd)
 			tt.Advance(time.Second)
-			if len(d.Groups.Peek()[2].Items) != 1 || d.Groups.Peek()[2].Items[0].ID != "cmd-simplify" {
+			if len((*d.Groups.Peek())[2].Items) != 1 || (*d.Groups.Peek())[2].Items[0].ID != "cmd-simplify" {
 				t.Fatal("empty group transfer failed")
 			}
 			mustClick(t, tt, reorderListCopy("en", "DeclineMoves"))
@@ -450,7 +450,7 @@ func TestCompactGroupedReorderRoutesAndHostAdoption(t *testing.T) {
 			if d.LastReceipt.Peek() != reorderListCopy("en", "GroupDeclined") {
 				t.Fatalf("Home did not deliver the refused move: %q", d.LastReceipt.Peek())
 			}
-			if group := d.Groups.Peek()[2]; group.ID != "later" || len(group.Items) != 1 || group.Items[0].ID != "cmd-simplify" {
+			if group := (*d.Groups.Peek())[2]; group.ID != "later" || len(group.Items) != 1 || group.Items[0].ID != "cmd-simplify" {
 				t.Fatal("host decline changed membership")
 			}
 		}
@@ -510,7 +510,7 @@ func TestReorderInterruptedPrimaryDrag(t *testing.T) {
 		tt.Release(to)
 		tt.ReleaseButton(to, button)
 		tt.Advance(time.Second)
-		if d.State.Dragging() || !slices.Equal(d.Order.Peek(), reorderDefaultOrder(0)) || d.LastReceipt.Peek() != "" || tt.Timers() != 0 {
+		if d.State.Dragging() || !slices.Equal(*d.Order.Peek(), reorderDefaultOrder(0)) || d.LastReceipt.Peek() != "" || tt.Timers() != 0 {
 			t.Fatalf("button %d committed or retained the interrupted drag", button)
 		}
 	}
@@ -524,7 +524,7 @@ func TestReorderCommandsKeepUnrelatedSwitch(t *testing.T) {
 	if err := tt.Focus(name); err != nil {
 		t.Fatal(err)
 	}
-	d.Order.Set(slices.Clone(d.Order.Peek()[1:]))
+	d.Order.Set(new(slices.Clone((*d.Order.Peek())[1:])))
 	tt.Advance(time.Second)
 	if a, ok := tt.AccessByRole(ui.RoleSwitch, name); !ok || !a.Focused || !a.Checked {
 		t.Fatalf("removing the previous command lost the active switch: %+v", a)

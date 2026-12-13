@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -73,12 +74,12 @@ func renderDescriptions(index int) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(maxWidth), style.Gap(24)).Children(func() {
 		if index == 5 {
 			tokens := theme.TokensOf()
-			ui.Text(descCopy(c.Locale(), "Connection")).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.FontWeight(600))
+			ui.Text(descCopy(c.Locale(), "Connection")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
 			status := descriptions.DescriptionItem{ID: "status", Label: descCopy(c.Locale(), "Status"), Content: func() {
 				ui.Row().Children(func() { tag.Tag(descCopy(c.Locale(), "Connected"), tag.Options{Tone: tag.TagSuccess}) })
 			}}
 			descriptions.Descriptions(descriptions.Options{Label: descCopy(c.Locale(), "Connection"), Items: []descriptions.DescriptionItem{status, {ID: "endpoint", Label: descCopy(c.Locale(), "Endpoint"), Value: "local-worker"}}})
-			ui.Text(descCopy(c.Locale(), "Environment")).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.FontWeight(600))
+			ui.Text(descCopy(c.Locale(), "Environment")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
 		}
 		descriptions.Descriptions(descriptionOptions(index, c.Locale()))
 	})

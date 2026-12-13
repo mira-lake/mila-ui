@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -35,9 +36,9 @@ func renderVisibilityReorder(d *reorderListDemo, preview bool) {
 		}
 		frame.Children(func() {
 			ui.Text(func() string {
-				g := d.Groups.Get()
+				g := *d.Groups.Get()
 				return reorderListCopy(lang, "VisibilitySummary", map[string]any{"total": len(g[0].Items) + len(g[1].Items), "hidden": len(g[1].Items)})
-			}).Style(s.FontSize(func() float32 { return tok.Get().Typography.Caption }), s.TextColor(s.Palette.TextMuted))
+			}).Style(paintutil.CaptionSize(tok), s.TextColor(s.Palette.TextMuted))
 			opts := reorderlist.Options{
 				SurfaceFunc:      d.surface,
 				DragHandleFunc:   d.dragHandle,
@@ -52,7 +53,7 @@ func renderVisibilityReorder(d *reorderListDemo, preview bool) {
 				List: opts,
 				OnMove: func(m reorderlist.GroupMove) {
 					beforeGroup := d.visibilityGroupOf(m.ID)
-					d.Groups.Set(reorderlist.ApplyGroupMove(d.Groups.Peek(), m))
+					d.Groups.Set(new(reorderlist.ApplyGroupMove(*d.Groups.Peek(), m)))
 					d.syncVisibility()
 					afterGroup := d.visibilityGroupOf(m.ID)
 					if slot := visibilityModelSlot(m.ID); slot >= 0 && beforeGroup != afterGroup {
@@ -132,7 +133,7 @@ func (d *reorderListDemo) moveVisibility(id, target string) bool {
 	if fromGroup := d.visibilityGroupOf(id); fromGroup == "" || fromGroup == target {
 		return false
 	}
-	d.Groups.Set(reorderlist.MoveToGroup(d.Groups.Peek(), id, target, -1))
+	d.Groups.Set(new(reorderlist.MoveToGroup(*d.Groups.Peek(), id, target, -1)))
 	d.syncVisibility()
 	return d.visibilityGroupOf(id) == target
 }
@@ -144,7 +145,7 @@ func (d *reorderListDemo) syncVisibility() {
 }
 
 func (d *reorderListDemo) visibilityGroupOf(id string) string {
-	for _, group := range d.Groups.Peek() {
+	for _, group := range *d.Groups.Peek() {
 		for _, item := range group.Items {
 			if item.ID == id {
 				return group.ID
@@ -156,7 +157,7 @@ func (d *reorderListDemo) visibilityGroupOf(id string) string {
 
 func (d *reorderListDemo) setAllVisible(visible bool) {
 	var ids []string
-	for _, group := range d.Groups.Peek() {
+	for _, group := range *d.Groups.Peek() {
 		for _, item := range group.Items {
 			ids = append(ids, item.ID)
 		}
@@ -169,7 +170,7 @@ func (d *reorderListDemo) setAllVisible(visible bool) {
 	for _, id := range ids {
 		groups[target].Items = append(groups[target].Items, reorderlist.Item{ID: id})
 	}
-	d.Groups.Set(groups)
+	d.Groups.Set(new(groups))
 	d.syncVisibility()
 }
 

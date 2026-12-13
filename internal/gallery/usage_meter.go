@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -37,7 +38,7 @@ type usageDemo struct {
 	labelWidth                      *ui.Signal[float32]
 	labelMeasureKey                 readingLabelMeasureKey
 	labelMeasureW                   float32
-	code                            exampleCodeCache[usageCodeKey]
+	code                            exampleCodeCache
 }
 type usageFamily struct{ Forms, Modules, Previews [13]usageDemo }
 
@@ -191,7 +192,7 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 				return snapshot
 			}, usageContextOptions(d))
 		default:
-			options := ui.NewMemoFunc(func() meter.UsageMeterOptions { return usageOptions(index, d, locale) }, nil)
+			options := readers.MemoFunc(func() meter.UsageMeterOptions { return usageOptions(index, d, locale) }, nil)
 			o := options.Peek()
 			o.UsedFunc = func() float64 { return options.Get().Used }
 			o.UnknownFunc = func() bool { return options.Get().Unknown }
@@ -205,7 +206,11 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 
 func usageMeterSource(index int, d *usageDemo, locale string) string {
 	d.init()
-	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added.Get(), Known: d.Known.Get(), Expanded: d.Expanded.Get(), Unknown: d.Unknown.Get(), Step: d.Step.Get(), LabelWidth: d.labelWidth.Get()}, func() string {
+	cacheKey := usageCodeKey{Locale: locale, Added: d.Added.Get(), Known: d.Known.Get(), Expanded: d.Expanded.Get(), Unknown: d.Unknown.Get(), Step: d.Step.Get(), LabelWidth: d.labelWidth.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		if index >= 7 {
 			return capacityReadingSource(index, d, locale)
 		}

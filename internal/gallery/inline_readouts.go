@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -175,7 +176,7 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 		}
 		standalone.Children(func() {
 			if !compact {
-				ui.Text(inlineCopy(c.Locale(), "Standalone")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0))
+				ui.Text(inlineCopy(c.Locale(), "Standalone")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0))
 			}
 			readout().Style(style.AlignSelf(style.Center))
 		})
@@ -237,10 +238,10 @@ func inlineReadoutRow(name string, action func(), trailing func()) {
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(30), style.Gap(12), style.Align(style.Center)).Children(func() {
 		if action != nil {
 			button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Content: func() {
-				ui.Text(name).Style(style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }), style.FontWeight(400)).AccessHidden(true)
+				ui.Text(name).Style(style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), paintutil.BodySize(theme.TokensOf()), style.FontWeight(400)).AccessHidden(true)
 			}}).Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Padding(0), style.Justify(style.Start)).Tooltip(name).OnClick(action)
 		} else {
-			ui.Text(name).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) })).Tooltip(name)
+			ui.Text(name).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), paintutil.BodySize(theme.TokensOf())).Tooltip(name)
 		}
 		trailing()
 	})
@@ -251,10 +252,10 @@ func renderInlineReadoutSettings(index int, d *inlineReadoutDemo) {
 	d.init(index)
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		if index < 3 {
-			ui.Text(inlineCopy(c.Locale(), "Data")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+			ui.Text(inlineCopy(c.Locale(), "Data")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			segmented.Segmented(d.Sample, inlineStatsChoices(c.Locale()), segmented.Options{Label: inlineCopy(c.Locale(), "Data"), Size: button.Small, ReduceMotion: true})
 		} else {
-			ui.Text(inlineCopy(c.Locale(), "TimeData")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+			ui.Text(inlineCopy(c.Locale(), "TimeData")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			segmented.Segmented(d.TimeSample, inlineTimeChoices(c.Locale(), index), segmented.Options{Label: inlineCopy(c.Locale(), "TimeData"), Size: button.Small, ReduceMotion: true})
 		}
 		if index == 3 {
@@ -324,7 +325,7 @@ func (s *State) inlineReadoutSections(index int) documentDetail {
 			Settings: func() { renderInlineReadoutSettings(index, d) },
 			Feedback: func() {
 				c := ui.Current()
-				ui.Textf(inlineCopy(c.Locale(), "Feedback"), d.Inspected).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+				ui.Textf(inlineCopy(c.Locale(), "Feedback"), d.Inspected).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
 		BuildCode: func() string { return d.source(index) },

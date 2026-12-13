@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -131,7 +132,7 @@ func (s *sessionRowState) reasoningStream(source func() string, streaming func()
 func (row *sessionRowState) liveDetail(read func() sessionItem, openFile func(toolCallFileTarget)) {
 	c := ui.Current()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
-	item := ui.Untrack(read)
+	item := readers.UntrackValue(read)
 	switch item.Type {
 	case "Reasoning":
 		row.reasoningStream(func() string { return localizedSessionReasoningBody(c.Locale(), read().Summary) }, func() bool { return sessionRunning(read().Status) })
@@ -596,7 +597,7 @@ func (entry *sessionEntry) renderRowWithFileOpener(row *sessionRowState, width f
 }
 func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32, prefs *toolCallIconSettings, openFile func(toolCallFileTarget)) ui.Element {
 	locale := ui.Current().Locale()
-	snapshot := ui.Untrack(read)
+	snapshot := readers.UntrackValue(read)
 	o := toolReceipt(func() card.ToolCallOptions {
 		e := read()
 		return e.header(locale)

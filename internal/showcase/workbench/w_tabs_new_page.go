@@ -37,11 +37,11 @@ func renderNewTabPage(title string, contextLine ui.Reader[string], actions []b1N
 			style.MinWidth(0), style.Gap(theme.SpaceSection)).Children(func() {
 			ui.Column().Key("wb-new-tab-heading").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
 				ui.Text(title).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Section }),
-					style.FontWeight(600), style.TextColor(func() style.Color { return tokens.Get().Text.Primary }), style.SingleLine(true))
+					style.FontWeight(600), wbPrimaryText(tokens), style.SingleLine(true))
 				ui.Text(contextLine.Get).Hidden(func() bool { return contextLine.Get() == "" }).Style(
 					style.Font(func() string { return tokens.Get().Typography.MonoFont }),
-					style.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-					style.TextColor(func() style.Color { return tokens.Get().Text.Muted }),
+					wbCaptionSize(tokens),
+					wbMutedText(tokens),
 					style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 			})
 			ui.Row().Key("wb-new-tab-actions").Style(style.Width(style.Fill), style.MinWidth(0),
@@ -66,7 +66,7 @@ func renderNewTabAction(action b1NewTabAction, reduced bool) {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 					ui.Box().Style(style.Size(b1NewTabIconWellSize), style.NoShrink(true),
 						style.Align(style.Center), style.Justify(style.Center), style.BorderWidth(theme.BorderWidthBase),
-						style.Radius(func() float32 { return tokens.Get().Radius.Control }),
+						wbControlRadius(tokens),
 						style.Dynamic(func() style.Attr {
 							t := tokens.Get()
 							if t.Mode == theme.AppearanceBlack {
@@ -84,9 +84,9 @@ func renderNewTabAction(action b1NewTabAction, reduced bool) {
 					}).Style(style.Size(theme.IconSmall), style.NoShrink(true), style.TextColor(muted)).AccessHidden(true)
 				})
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceHairline)).Children(func() {
-					ui.Text(action.Title).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Label }),
+					ui.Text(action.Title).Style(wbLabelSize(tokens),
 						style.FontWeight(600), style.TextColor(primary), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-					ui.Text(action.Description).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+					ui.Text(action.Description).Style(wbCaptionSize(tokens),
 						style.LineHeight(theme.LineHeightCaption), style.TextColor(muted), style.MinWidth(0))
 				})
 			})

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -14,17 +15,18 @@ func (s *State) browserDetailSurface() {
 	w, b := s.window, &s.Browser
 	// Keep an editor on its own page across visibility changes. Distinct
 	// forms must not inherit keyboard focus by matching child positions.
-	ui.For(func() []int {
-		r := w.route.Get()
+	ui.For(func() []string {
+		r := *w.route.Get()
 		if r.page < 0 {
 			return nil
 		}
 		if r.mode == "" || b.DetailBuilt && (b.detailRetained && b.detailRetainedPage == r.page || s.detailRetainsInFlight(catalogEntry(r.page))) {
-			return []int{r.page}
+			return []string{catalogEntry(r.page).ID}
 		}
 		return nil
-	}, func(page int) string { return catalogEntry(page).ID }, func(page int) {
-		entry := catalogEntry(page)
+	}, stringKey, func(id string) {
+		entry, _ := LookupCatalogID(id)
+		page := entry.Index
 		b.DetailBuilt, b.detailRetained = true, false
 		b.detailRetainedPage = page
 		detail, reading, isReading := s.entryContent(entry)
@@ -75,11 +77,11 @@ func (s *State) documentBreadcrumb(entry CatalogEntry) {
 func (s *State) documentScroll(d *documentState, key string) ui.Element {
 	scroll := ui.ScrollView().Key(key).Ref(&d.viewport).TrackScroll(d.Scroll).TabStop(false).FocusRing(false).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Align(style.Center))
 	w := s.window
-	readers.WatchSnapshot(w.route.Get, func(r, _ galleryRoute) {
+	readers.WatchSnapshot(func() galleryRoute { return *w.route.Get() }, func(r, _ galleryRoute) {
 		if !s.closed && s.Browser.focusDocumentPending && (r.mode == "" || r.mode == "module") && s.activeContentsState() == d {
 			s.Browser.focusDocumentPending = false
 			w.ctx.Post(func() {
-				if !s.closed && s.window == w && w.route.Peek() == r && scroll.Valid() {
+				if !s.closed && s.window == w && *w.route.Peek() == r && scroll.Valid() {
 					scroll.Focus(ui.FocusOptions{PreventScroll: true})
 				}
 			})
@@ -162,7 +164,7 @@ func (s *State) documentSection(d *documentState, id, title string, inBody bool,
 	container.Children(func() {
 		heading := container
 		if !inBody {
-			heading = ui.Text(func() string { return d.headingText(id, title) }).Key("heading").Style(style.FontSize(16), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))).Role(ui.RoleHeading)
+			heading = ui.Text(func() string { return d.headingText(id, title) }).Key("heading").Style(style.FontSize(16), style.FontWeight(600), paintutil.SecondaryText(theme.TokensOf())).Role(ui.RoleHeading)
 		}
 		heading.Ref(d.heading(id))
 		if probe := s.Browser.documentStageProbe; probe != nil {
@@ -293,7 +295,7 @@ func (s *State) browserContents(d *documentState, outline []documentOutlineItem)
 				return
 			}
 			x := r.X + 4
-			if ui.Untrack(c.Direction) == ui.RightToLeft {
+			if readers.UntrackValue(c.Direction) == ui.RightToLeft {
 				x = r.X + r.W - 6
 			}
 			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-16)/2, W: 2, H: 16}, theme.TokensPtrFor(p.Theme()).Text.Tertiary, 0)
@@ -304,7 +306,7 @@ func (s *State) browserContents(d *documentState, outline []documentOutlineItem)
 // Resolve translated headings without replacing the editors, focus and
 // undo stacks in the mounted stages. Only plain labels outlive this read.
 func (s *State) bindHeadingLabels(d *documentState, route galleryRoute) {
-	d.labels = ui.NewSignalFunc(map[string]headingLabels(nil), nil)
+	d.labels = ui.NewSignal(new(map[string]headingLabels))
 	language := s.locale
 	ui.Watch(s.currentLocale, func(next, _ string) {
 		if next == language {
@@ -325,6 +327,6 @@ func (s *State) bindHeadingLabels(d *documentState, route galleryRoute) {
 				labels[sec.ID] = headingLabels{title: sec.Title}
 			}
 		}
-		d.labels.Set(labels)
+		d.labels.Set(new(labels))
 	})
 }

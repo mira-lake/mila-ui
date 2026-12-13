@@ -140,7 +140,7 @@ func (d *quotaPoolRailDemo) options(locale string) quotapool.RailOptions {
 	c := ui.Current()
 	return quotapool.RailOptions{
 		VariantFunc:     d.variant,
-		HidePercentFunc: func() bool { return !d.ShowPercent.Get() },
+		HidePercentFunc: inverted(d.ShowPercent),
 		AlignBottom:     true,
 		OpenOnHoverFunc: d.OpenOnHover.Get,
 		DisplayModeFunc: d.displayMode,

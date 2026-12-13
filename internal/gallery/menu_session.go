@@ -7,6 +7,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -86,7 +88,7 @@ func renderSessionMenu(d *menuDemo) {
 	c := ui.Current()
 	language := c.Locale()
 	const objectID = "example-session"
-	actions := ui.NewMemoFunc(func() []menu.ActionItem {
+	actions := readers.MemoFunc(func() []menu.ActionItem {
 		specs := sessionCommandSpecs(d, language)
 		result := make([]menu.ActionItem, 0, len(specs))
 		for _, x := range specs {
@@ -112,8 +114,8 @@ func renderSessionMenu(d *menuDemo) {
 			ui.Icon(brands.OpenAI()).Style(s.Size(20), s.TextColor(s.Palette.TextMuted)).AccessHidden(true)
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			ui.Text(menuCopy(language, "SessionTitle")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Body) }), s.FontWeight(600), s.SingleLine(true), s.MinWidth(0))
-			ui.Text(menuCopy(language, "SessionDetail")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
+			ui.Text(menuCopy(language, "SessionTitle")).Style(paintutil.BodySize(theme.TokensOf()), s.FontWeight(600), s.SingleLine(true), s.MinWidth(0))
+			ui.Text(menuCopy(language, "SessionDetail")).Style(paintutil.CaptionSize(theme.TokensOf()), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
 		})
 		menu.ActionMenu(&d.Object, menu.ActionMenuOptions{
 			ObjectID: objectID, Title: menuCopy(language, "SessionTitle"), Detail: menuCopy(language, "SessionDetail"),

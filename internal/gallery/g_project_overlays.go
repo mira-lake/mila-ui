@@ -158,7 +158,7 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 			if w := idx.worktrees[wid]; w != nil {
 				branch = w.Branch
 			}
-			return summary{s.Title, branch, s.ProviderIcon, s.Runtime, s.Status.Tone, s.Status.Unread, s.Status.QueuePaused, d.Reduced.Get(), s.ActiveWorkers, d.dotSemantics(), d.dotSaturation(), d.HoverFields.Get()}
+			return summary{s.Title, branch, s.ProviderIcon, s.Runtime, s.Status.Tone, s.Status.Unread, s.Status.QueuePaused, d.Reduced.Get(), s.ActiveWorkers, d.dotSemantics(), d.dotSaturation(), *d.HoverFields.Get()}
 		}, func(v summary) {
 			s := current()
 			if s == nil {

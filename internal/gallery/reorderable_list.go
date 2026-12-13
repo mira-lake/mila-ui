@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -64,10 +65,10 @@ func reorderListCopy(language, key string, args ...map[string]any) string {
 
 type reorderListDemo struct {
 	State                                                                                                        reorderlist.State
-	Groups                                                                                                       *ui.Signal[[]reorderlist.Group]
+	Groups                                                                                                       *ui.Signal[*[]reorderlist.Group]
 	Collapsed                                                                                                    *ui.Set[string]
 	Ready                                                                                                        bool
-	Order                                                                                                        *ui.Signal[[]int]
+	Order                                                                                                        *ui.Signal[*[]int]
 	Enabled                                                                                                      [8]*ui.Signal[bool]
 	Visible                                                                                                      [5]*ui.Signal[bool]
 	SurfaceKey, LastReceipt                                                                                      *ui.Signal[string]
@@ -107,8 +108,8 @@ func (d *reorderListDemo) ensure(index int) {
 	d.Wrap, d.HideNumbers, d.ReduceMotion = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	d.GuardTop, d.Wide, d.Narrow, d.RejectIncoming = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	d.Collapsed = ui.NewSet[string]()
-	d.Order = ui.NewSignalFunc(reorderDefaultOrder(index), slices.Equal[[]int])
-	d.Groups = ui.NewSignalFunc(reorderDefaultGroups(index), nil)
+	d.Order = ui.NewSignalFunc(new(reorderDefaultOrder(index)), func(a, b *[]int) bool { return slices.Equal(*a, *b) })
+	d.Groups = ui.NewSignal(new(reorderDefaultGroups(index)))
 	for i := range d.Enabled {
 		d.Enabled[i] = ui.NewSignal(index != 1 || i != 6)
 	}
@@ -149,8 +150,8 @@ func reorderDefaultGroups(index int) []reorderlist.Group {
 func (d *reorderListDemo) reset(index int) {
 	d.State.Cancel()
 	d.LastReceipt.Set("")
-	d.Order.Set(reorderDefaultOrder(index))
-	d.Groups.Set(reorderDefaultGroups(index))
+	d.Order.Set(new(reorderDefaultOrder(index)))
+	d.Groups.Set(new(reorderDefaultGroups(index)))
 	d.Collapsed.Clear()
 	for i, on := range d.Enabled {
 		on.Set(index != 1 || i != 6)
@@ -161,9 +162,9 @@ func (d *reorderListDemo) reset(index int) {
 }
 
 func (d *reorderListDemo) reverse() {
-	order := slices.Clone(d.Order.Peek())
+	order := slices.Clone(*d.Order.Peek())
 	slices.Reverse(order)
-	d.Order.Set(order)
+	d.Order.Set(new(order))
 }
 
 func (d *reorderListDemo) limitWidth(maxWidth float32) style.Attr {
@@ -179,7 +180,7 @@ func (d *reorderListDemo) limitWidth(maxWidth float32) style.Attr {
 }
 
 func (d *reorderListDemo) priorities(language string, compact bool) []reorderlist.Item {
-	order := d.Order.Get()
+	order := *d.Order.Get()
 	if compact {
 		order = order[:min(len(order), 3)]
 	}
@@ -258,7 +259,7 @@ func (d *reorderListDemo) commands(language string, compact bool) func() []reord
 					if locked {
 						return
 					}
-					d.Order.Set(slices.DeleteFunc(slices.Clone(d.Order.Peek()), func(v int) bool { return v == slot }))
+					d.Order.Set(new(slices.DeleteFunc(slices.Clone(*d.Order.Peek()), func(v int) bool { return v == slot })))
 					d.LastReceipt.Set(reorderListCopy(language, "RemovedReceipt", map[string]any{"name": title}))
 				})
 			}
@@ -266,7 +267,7 @@ func (d *reorderListDemo) commands(language string, compact bool) func() []reord
 		commands[slot] = it
 	}
 	return func() []reorderlist.Item {
-		order := d.Order.Get()
+		order := *d.Order.Get()
 		if compact {
 			order = order[:min(len(order), 3)]
 		}
@@ -281,14 +282,14 @@ func (d *reorderListDemo) commands(language string, compact bool) func() []reord
 func (d *reorderListDemo) navigationItems(index int) []reorderlist.Item {
 	var items []reorderlist.Item
 	if index == 3 || index == 4 {
-		for _, group := range d.Groups.Peek() {
+		for _, group := range *d.Groups.Peek() {
 			if !d.Collapsed.PeekHas(group.ID) {
 				items = append(items, group.Items...)
 			}
 		}
 		return items
 	}
-	for _, slot := range d.Order.Peek() {
+	for _, slot := range *d.Order.Peek() {
 		if index == 0 {
 			items = append(items, reorderlist.Item{ID: reorderModelSpecs[slot].id})
 		} else {
@@ -343,7 +344,7 @@ func renderReorderableList(index int, d *reorderListDemo, compact bool) {
 						}))
 						return
 					}
-					d.Order.Set(reorderlist.MoveSlice(d.Order.Peek(), m.From, m.To))
+					d.Order.Set(new(reorderlist.MoveSlice(*d.Order.Peek(), m.From, m.To)))
 					if compact {
 						return
 					}
@@ -372,8 +373,8 @@ func (s *State) reorderListSections(index int) documentDetail {
 	lang := s.locale
 	feedback := func() {
 		tok := theme.TokensOf()
-		ui.Show(func() bool { return d.LastReceipt.Get() != "" }, func() {
-			ui.Text(d.LastReceipt).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+		ui.Show(textDiffers(d.LastReceipt, ""), func() {
+			ui.Text(d.LastReceipt).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 		})
 	}
 	return documentDetail{
@@ -448,7 +449,7 @@ func (s *State) reorderListSections(index int) documentDetail {
 							button.Button(reorderListCopy(lang, "Clear"), button.Options{
 								Style: button.Style{Variant: button.Neutral, Size: button.Small},
 							}).OnClick(func() {
-								d.Order.Set(nil)
+								d.Order.Set(new([]int))
 								d.LastReceipt.Set("")
 							})
 						} else if index == 4 {

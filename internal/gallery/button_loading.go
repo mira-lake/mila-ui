@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -21,7 +21,7 @@ func bindButtonDeadline(target ui.Element, due *ui.Signal[time.Time], finish fun
 	// A stationary pointer over the previous label can still own a native
 	// tooltip delay. Release hover while the window is out of sight.
 	target.PassThrough(hidden.Get)
-	ui.Watch(func() time.Time {
+	readers.WatchSnapshot(func() time.Time {
 		at := due.Get()
 		if at.IsZero() || hidden.Get() || !visible.Get() {
 			return time.Time{}
@@ -103,7 +103,7 @@ func renderLoadingButton(d *buttonExample, icon *ui.SVG, iconOnly bool) {
 		job.Done.Set(false)
 		job.Due.Set(c.Now().Add(1200 * time.Millisecond))
 	})
-	bindButtonDeadline(b, job.Due, func() { job.Done.Set(true) })
+	bindButtonDeadline(b, job.Due, setFlag(job.Done, true))
 }
 
 var loadingCodeFormatObserver func()
@@ -147,7 +147,10 @@ type loadingCodeKey struct {
 func loadingButtonCode(id string, d *buttonExample, language string) string {
 	opts := d.loadingSettings()
 	key := loadingCodeKey{id, language, opts.disabled, opts.reduced}
-	return d.loadingSource.get(key, func() string { return buildLoadingButtonCode(id, "Due", language, opts) })
+	if d.loadingSource.matches(key) {
+		return d.loadingSource.text
+	}
+	return d.loadingSource.store(key, buildLoadingButtonCode(id, "Due", language, opts))
 }
 
 func buildLoadingButtonCode(id, field, language string, opts loadingButtonCodeOptions) string {

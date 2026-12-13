@@ -30,14 +30,14 @@ type panelFileSource struct {
 
 func (s *State) renderFilesPanel(locale string, width ui.Reader[float32], reduced ui.Reader[bool]) {
 	p := &s.c1
-	source := ui.NewMemo(func() panelFileSource {
+	source := ui.NewMemoFunc(func() *panelFileSource {
 		s.observeWorkspace()
-		return panelFileSource{
+		return &panelFileSource{
 			prefs:     sharedEditorPrefs(p.filesPrefs),
 			reveal:    p.filesRevealSeq,
 			highlight: s.nav.prefs.RevealHighlight(),
 		}
-	})
+	}, func(a, b *panelFileSource) bool { return *a == *b })
 	opts := threadpanel.FilesOptions{
 		Prefs:        &p.filesPrefs,
 		OnSelectFile: func(path string) { p.openFile(path) },
@@ -81,7 +81,7 @@ func (s *State) renderFilesPanel(locale string, width ui.Reader[float32], reduce
 
 func (p *c1PanelsState) renderSampleHTMLPreview(locale string, rec *wbFileRecord) {
 	tokens := theme.TokensOf()
-	muted := style.TextColor(func() style.Color { return tokens.Get().Text.Muted })
+	muted := wbMutedText(tokens)
 	ui.Column().Key("html-preview-stage").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0),
 		style.Padding(theme.SpacePanel), style.Gap(theme.SpaceControl),
 		style.Background(func() style.Color { return tokens.Get().Surface.Inset })).Children(func() {
@@ -102,10 +102,10 @@ func (p *c1PanelsState) renderSampleHTMLPreview(locale string, rec *wbFileRecord
 				badge.Badge(badge.Options{Text: "HTML", Tone: badge.BadgeAccent, Size: badge.BadgeSmall, Decorative: true}).Key("tag")
 			})
 			ui.Text(wbText(locale, "Workspace 概览", "Workspace Overview")).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Title }),
-				style.FontWeight(600), style.TextColor(func() style.Color { return tokens.Get().Text.Primary }))
+				style.FontWeight(600), wbPrimaryText(tokens))
 			ui.Text(wbText(locale, "嵌入文件查看器中渲染的 HTML 示例预览页面。",
 				"Sample HTML preview rendered inside the embedded file viewer.")).Style(
-				style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.TextColor(func() style.Color { return tokens.Get().Text.Secondary }))
+				wbBodySize(tokens), wbSecondaryText(tokens))
 			ui.Row().Key("metrics").Style(style.Wrap(true), style.Gap(theme.SpaceTight), style.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
 				badge.Badge(badge.Options{Text: wbText(locale, "示例预览", "Sample preview"), Tone: badge.BadgeSuccess, Size: badge.BadgeSmall}).Key("passed")
 				badge.Badge(badge.Options{Text: "340 / 760 DIP", Tone: badge.BadgeNeutral, Size: badge.BadgeSmall}).Key("widths")

@@ -36,11 +36,11 @@ func (s *State) renderB1FileTab(locale string, tab *b1Tab, reduced bool) {
 }
 
 func (s *State) renderB1DiffTab(locale string, tab *b1Tab, reduced bool) {
-	change := ui.NewMemo(func() threadpanel.ChangeFile {
+	change := ui.NewMemoFunc(func() *threadpanel.ChangeFile {
 		s.observeWorkspace()
 		file, _ := s.c1.findChangeFileForScope(locale, tab.diffScope, tab.diffSHA, tab.filePath)
-		return file
-	})
+		return &file
+	}, func(a, b *threadpanel.ChangeFile) bool { return *a == *b })
 	threadpanel.DiffView(&tab.diffView, nil, threadpanel.DiffViewOptions{
 		Snapshot: func() (*threadpanel.ChangeFile, threadpanel.DiffViewOptions) {
 			opts := threadpanel.DiffViewOptions{ScopeKey: tab.id, MissingPath: tab.filePath, ReduceMotion: reduced}
@@ -48,7 +48,7 @@ func (s *State) renderB1DiffTab(locale string, tab *b1Tab, reduced bool) {
 			if file.Path == "" {
 				return nil, opts
 			}
-			return &file, opts
+			return file, opts
 		},
 	}).Key("b1-diff-tab")
 }
@@ -59,18 +59,18 @@ func (s *State) renderB1ArtifactTab(locale string, tab *b1Tab, reduced bool) {
 		kind     threadpanel.ArtifactKind
 		revision threadpanel.ArtifactRevision
 	}
-	current := ui.NewMemo(func() preview {
+	current := ui.NewMemoFunc(func() *preview {
 		s.observeWorkspace()
 		art, ok := s.c1.findArtifact(locale, tab.artifactID)
 		if !ok {
-			return preview{}
+			return &preview{}
 		}
 		rev, _ := s.c1.artifacts.ActiveRevision(art)
-		return preview{art.Title, art.Kind, rev}
-	})
+		return &preview{art.Title, art.Kind, rev}
+	}, func(a, b *preview) bool { return *a == *b })
 	threadpanel.ArtifactView(&tab.artifactView, nil, threadpanel.ArtifactViewOptions{
 		Snapshot: func() (*threadpanel.Artifact, threadpanel.ArtifactViewOptions) {
-			p := current.Get()
+			p := *current.Get()
 			opts := threadpanel.ArtifactViewOptions{Revision: p.revision, ReduceMotion: reduced}
 			if p == (preview{}) {
 				return nil, opts

@@ -35,12 +35,12 @@ type sessionViewState struct {
 	mounted           *sessionMount
 
 	contextLocale   string
-	compaction      *ui.Signal[meter.ContextCompaction]
+	compaction      *ui.Signal[*meter.ContextCompaction]
 	compactSeq      int
 	compactDue      time.Time
 	compactNext     meter.ContextSnapshot
 	compactReleased float64
-	voice           *ui.Signal[sessionVoice]
+	voice           *ui.Signal[*sessionVoice]
 
 	b2               b2SessionState
 	fallbackB2Prefs  threadpanel.CompanionPrefs
@@ -59,8 +59,8 @@ func (s *sessionViewState) ensureReady(locale string) {
 		s.files = dropzone.NewState()
 		s.context = newSessionContextState(locale)
 		s.contextLocale = locale
-		s.compaction = ui.NewSignalFunc(meter.ContextCompaction{}, nil)
-		s.voice = ui.NewSignal(sessionVoice{})
+		s.compaction = ui.NewSignal(&meter.ContextCompaction{})
+		s.voice = ui.NewSignalFunc(&sessionVoice{}, func(a, b *sessionVoice) bool { return *a == *b })
 		s.msgNavPrefs = ui.NewSignal(messagenav.NavigatorPrefs{})
 		s.executionRevision = ui.NewSignal(uint64(0))
 	}
@@ -159,7 +159,7 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 			o.OnPrefsChange()
 		}
 	}
-	policy := ui.NewSignal(state.cachePolicyMode)
+	policy := ui.NewSignal(string(state.cachePolicyMode))
 	return threadpanel.SessionCanvas(&state.canvas, threadpanel.SessionCanvasOptions{
 		Label:        wbText(locale, "会话画布", "Session canvas"),
 		MaxWidth:     sessionReadingMaxWidth,
@@ -189,13 +189,13 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 			Cards:         sessionB2CompanionCards(state, o.B2Data, locale, o.ReduceMotion),
 			LeadingActions: func() {
 				threadpanel.CachePolicyControl(&state.cachePolicyState, threadpanel.CachePolicyOptions{
-					ModeFunc:     policy.Get,
+					ModeFunc:     func() threadpanel.CachePolicyMode { return threadpanel.CachePolicyMode(policy.Get()) },
 					Labels:       sessionCachePolicyLabels(locale),
 					ReduceMotion: o.ReduceMotion,
 					OnChange: func(next threadpanel.CachePolicyMode) {
 						if state.mounted == owner {
 							state.cachePolicyMode = next
-							policy.Set(next)
+							policy.Set(string(next))
 						}
 					},
 				}).Key("session-cache-policy")
@@ -208,12 +208,12 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 
 func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 	t := &state.transcript
-	entries := ui.NewMemoFunc(func() []messagenav.Entry {
+	entries := ui.NewMemo(func() *[]messagenav.Entry {
 		t.messageCount.Get()
-		return t.navEntries(locale)
-	}, nil)
+		return new(t.navEntries(locale))
+	})
 	turnCount := func() int { return 2 + t.messageCount.Get() }
-	if list := entries.Peek(); state.activeID == "" && len(list) > 0 {
+	if list := *entries.Peek(); state.activeID == "" && len(list) > 0 {
 		state.activeID = list[len(list)-1].ID
 	}
 	active := ui.NewSignal(state.activeID)
@@ -223,7 +223,7 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 			active.Set(id)
 		}
 	}
-	messagenav.Navigator(&state.msgNav, entries, messagenav.NavigatorOptions{
+	messagenav.Navigator(&state.msgNav, func() []messagenav.Entry { return *entries.Get() }, messagenav.NavigatorOptions{
 		Options: messagenav.Options{
 			Label:        wbText(locale, "对话目录", "Conversation outline"),
 			ActiveIDFunc: active.Get,
@@ -235,7 +235,7 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 		TotalTurnsFunc: turnCount,
 		SavedTurnsFunc: turnCount,
 		OnLatest: func() {
-			if list := entries.Peek(); len(list) > 0 {
+			if list := *entries.Peek(); len(list) > 0 {
 				navigate(list[len(list)-1].ID)
 			}
 		},

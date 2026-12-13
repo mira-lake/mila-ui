@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/textarea"
@@ -42,7 +44,7 @@ type textDiffDemo struct {
 	Comparison                        *ui.Signal[*textdiff.Comparison]
 	Error                             *ui.Signal[string]
 	Scroll                            *ui.ScrollState
-	code                              exampleCodeCache[textDiffCodeKey]
+	code                              exampleCodeCache
 }
 
 type textDiffCodeKey struct {
@@ -127,7 +129,7 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 					})
 				})
 			}
-			mode := ui.NewMemo(func() textdiff.Display {
+			mode := readers.Memo(func() textdiff.Display {
 				switch d.Display.Get() {
 				case "original":
 					return textdiff.OriginalOnly
@@ -151,7 +153,7 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 				ui.Text(galleryText(c.Locale(), "textDiffEmpty")).Style(style.TextColor(style.Palette.TextMuted))
 			})
 			ui.Show(func() bool { snap := d.Comparison.Get(); return snap != nil && snap.Coarse() }, func() {
-				ui.Text(galleryText(c.Locale(), "textDiffCoarse")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+				ui.Text(galleryText(c.Locale(), "textDiffCoarse")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			})
 		})
 	})
@@ -159,7 +161,10 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 
 func textDiffUsage(d *textDiffDemo) string {
 	key := textDiffCodeKey{Snapshot: d.Comparison.Get(), Display: d.Display.Get()}
-	return d.code.get(key, func() string { return buildTextDiffUsage(key, d.Granularity) })
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, buildTextDiffUsage(key, d.Granularity))
 }
 
 func buildTextDiffUsage(key textDiffCodeKey, gran textdiff.Granularity) string {
@@ -216,11 +221,11 @@ func (s *State) textDiffSections(i int) documentDetail {
 				revisedLabel := galleryText(c.Locale(), "textDiffRevised")
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(760), style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceMicro)).Children(func() {
-						ui.Text(origLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Secondary })))
+						ui.Text(origLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), paintutil.SecondaryText(theme.TokensOf()))
 						textarea.TextArea(d.Before, textarea.Options{Label: origLabel, MinLines: 2, MaxLines: 4})
 					})
 					ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceMicro)).Children(func() {
-						ui.Text(revisedLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Secondary })))
+						ui.Text(revisedLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), paintutil.SecondaryText(theme.TokensOf()))
 						textarea.TextArea(d.After, textarea.Options{Label: revisedLabel, MinLines: 2, MaxLines: 4})
 					})
 					button.Button(galleryText(c.Locale(), "textDiffCompare"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(d.compare)
@@ -228,7 +233,7 @@ func (s *State) textDiffSections(i int) documentDetail {
 			},
 			Feedback: func() {
 				c := ui.Current()
-				ui.Text(galleryText(c.Locale(), "textDiffContract")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+				ui.Text(galleryText(c.Locale(), "textDiffContract")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 			},
 		}},
 		BuildCode: func() string { return textDiffUsage(d) },

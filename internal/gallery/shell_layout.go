@@ -3,7 +3,8 @@ package gallery
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -36,7 +37,7 @@ type codeLayoutDemo struct {
 	NavigationClosed, ToolClosed *ui.Signal[bool]
 	CardsClosed, CompactCards    *ui.Signal[bool]
 	DragCollapse                 *ui.Signal[bool]
-	NarrowPane                   *ui.Signal[split.WorkbenchPane]
+	NarrowPane                   *ui.Signal[uint8]
 	ToolID                       *ui.Signal[int]
 }
 
@@ -48,7 +49,7 @@ func (d *codeLayoutDemo) reset() {
 	d.CardsClosed.Set(false)
 	d.CompactCards.Set(false)
 	d.DragCollapse.Set(false)
-	d.NarrowPane.Set(split.WorkbenchConversation)
+	d.NarrowPane.Set(uint8(split.WorkbenchConversation))
 	d.ToolID.Set(0)
 }
 
@@ -80,7 +81,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 	compact := func() bool { return width() < 760 }
 	pane := func() split.WorkbenchPane {
 		if compact() {
-			return d.NarrowPane.Get()
+			return split.WorkbenchPane(d.NarrowPane.Get())
 		}
 		return split.WorkbenchAll
 	}
@@ -98,7 +99,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 	renderNavToggle := func(style uibutton.Style) {
 		uibutton.IconButton(layoutCopy(c.Locale(), "ToggleA"), icons.PanelLeft(), style).OnClick(func() {
 			if compact() {
-				d.NarrowPane.Set(split.WorkbenchNavigation)
+				d.NarrowPane.Set(uint8(split.WorkbenchNavigation))
 			} else {
 				d.NavigationClosed.Set(!d.NavigationClosed.Peek())
 			}
@@ -116,7 +117,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 					d.ToolID.Set(i)
 					d.ToolClosed.Set(false)
 					if compact() {
-						d.NarrowPane.Set(split.WorkbenchTool)
+						d.NarrowPane.Set(uint8(split.WorkbenchTool))
 					}
 				})
 			}
@@ -124,10 +125,10 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 
 		uibutton.IconButton(layoutCopy(c.Locale(), "ToggleC"), icons.PanelRight(), quiet).OnClick(func() {
 			if compact() {
-				if d.NarrowPane.Peek() == split.WorkbenchTool {
-					d.NarrowPane.Set(split.WorkbenchConversation)
+				if split.WorkbenchPane(d.NarrowPane.Peek()) == split.WorkbenchTool {
+					d.NarrowPane.Set(uint8(split.WorkbenchConversation))
 				} else {
-					d.NarrowPane.Set(split.WorkbenchTool)
+					d.NarrowPane.Set(uint8(split.WorkbenchTool))
 				}
 			} else {
 				d.ToolClosed.Set(!d.ToolClosed.Peek())
@@ -187,8 +188,8 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 		// Keep the header recovery controls usable at both drag limits.
 		NavigationMin: 120, NavigationMax: 420, ConversationMin: 160, ToolMin: 170,
 		DragCollapseFunc:     d.DragCollapse.Get,
-		OnNavigationCollapse: func() { d.NavigationClosed.Set(true) },
-		OnToolCollapse:       func() { d.ToolClosed.Set(true) },
+		OnNavigationCollapse: setFlag(d.NavigationClosed, true),
+		OnToolCollapse:       setFlag(d.ToolClosed, true),
 		NavigationClosedFunc: d.NavigationClosed.Get,
 		ToolClosedFunc:       d.ToolClosed.Get,
 		CardsClosedFunc:      func() bool { return d.CardsClosed.Get() || compact() && !d.CompactCards.Get() },
@@ -203,14 +204,14 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 				}
 
 				uibutton.IconButton(layoutCopy(c.Locale(), "ShowB"), icons.Square(), quiet).Hidden(func() bool { return !compact() }).OnClick(func() {
-					d.NarrowPane.Set(split.WorkbenchConversation)
+					d.NarrowPane.Set(uint8(split.WorkbenchConversation))
 				})
 
 				uibutton.IconButton(layoutCopy(c.Locale(), "ToggleCards"), icons.Layers(), quiet).OnClick(func() {
 					if compact() {
 						d.CompactCards.Set(!d.CompactCards.Peek())
 						d.CardsClosed.Set(false)
-						d.NarrowPane.Set(split.WorkbenchConversation)
+						d.NarrowPane.Set(uint8(split.WorkbenchConversation))
 					} else {
 						d.CardsClosed.Set(!d.CardsClosed.Peek())
 					}
@@ -218,7 +219,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 			})
 		},
 		Navigation: func() {
-			layoutRegion("A2").Style(style.Background(leftBg))
+			layoutRegion(readers.Fixed("A2")).Style(style.Background(leftBg))
 		},
 		Conversation: func() {
 			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Background(canvasBg)).Children(func() {
@@ -226,10 +227,10 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 					ui.Row().Style(style.Width(style.Fill), style.Height(shellDemoPaneHeaderH), style.NoShrink(true), style.Padding(0, 8, 0, 12), style.Align(style.Center), style.Gap(4), style.BorderColor(seam), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 						ui.Text("B1").Style(caption, style.FontWeight(500), style.SingleLine(true))
 						ui.Box().Style(style.Grow(1), style.MinWidth(0))
-						ui.Show(func() bool { return d.ToolClosed.Get() }, func() { renderToolButtons(false) })
+						ui.Show(d.ToolClosed.Get, func() { renderToolButtons(false) })
 					})
 				})
-				layoutRegion("B1").Style(style.Background(canvasBg), style.Grow(1), style.MinHeight(0), style.Justify(style.End))
+				layoutRegion(readers.Fixed("B1")).Style(style.Background(canvasBg), style.Grow(1), style.MinHeight(0), style.Justify(style.End))
 			})
 		},
 		Cards: func() {
@@ -238,7 +239,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 				return style.Of(style.Radius(tok.Radius.Card), style.Background(tok.Surface.Raised), style.BorderColor(tok.Border.Subtle), tok.Shadow.Card.Attr())
 			}))
 			panel.Children(func() {
-				ui.Text("B2").Style(style.FontSize(func() float32 { return tokens.Get().Typography.Label }), style.FontWeight(500), style.TextColor(func() style.Color { return tokens.Get().Text.Muted }))
+				ui.Text("B2").Style(paintutil.LabelSize(tokens), style.FontWeight(500), paintutil.MutedText(tokens))
 			})
 		},
 		Tool: func() {
@@ -247,7 +248,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 					ui.Row().Style(style.Width(style.Fill), style.Height(shellDemoPaneHeaderH), style.NoShrink(true), style.Padding(0, 8, 0, 12), style.Align(style.Center), style.Gap(4), style.BorderColor(seam), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 						ui.Text("C1").Style(caption, style.FontWeight(500), style.SingleLine(true))
 						ui.Box().Style(style.Grow(1), style.MinWidth(0))
-						ui.Show(func() bool { return !d.ToolClosed.Get() }, func() { renderToolButtons(true) })
+						ui.Show(inverted(d.ToolClosed), func() { renderToolButtons(true) })
 					})
 				})
 				layoutRegion(func() string { return [2]string{"C1 · 01", "C1 · 02"}[d.ToolID.Get()] }).Style(style.Background(canvasBg), style.Grow(1), style.MinHeight(0))

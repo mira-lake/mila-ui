@@ -7,7 +7,11 @@ import (
 
 func (d *dialogDemo) source(index int, language string) string {
 	d.init()
-	return d.code.get(dialogCodeKey{language, d.width(), d.Busy.Get(), d.Footerless.Get()}, func() string {
+	cacheKey := dialogCodeKey{language, d.width(), d.Busy.Get(), d.Footerless.Get()}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		o := dialogOptions(index, language, d.width())
 		icon := ""
 		if index == 1 {

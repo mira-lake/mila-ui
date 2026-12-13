@@ -60,11 +60,11 @@ type wbSettingsState struct {
 
 	// Fallback Appearance settings state used when Host.RenderAppearance is nil.
 	localAppearanceState appearance.SettingsState
-	localAppearanceVal   *ui.Signal[appearance.SettingsValue]
+	localAppearanceVal   *ui.Signal[*appearance.SettingsValue]
 
 	// Keybindings page state.
 	kbState keybindings.State
-	kbItems *ui.Signal[[]keybindings.Item]
+	kbItems *ui.Signal[*[]keybindings.Item]
 
 	// Interface & Interaction page state (Level-2 tabs + adaptive live stages).
 	iface settingsInterfaceState
@@ -105,7 +105,7 @@ func (st *wbSettingsState) ensureInit(locale string) {
 		st.keybindingsScroll = ui.NewScrollState()
 		st.placeholderScroll = ui.NewScrollState()
 		st.localAppearanceState = appearance.NewSettingsState()
-		st.localAppearanceVal = ui.NewSignal(defaultSettingsAppearance())
+		st.localAppearanceVal = ui.NewSignalFunc(new(defaultSettingsAppearance()), func(a, b *appearance.SettingsValue) bool { return *a == *b })
 	}
 	st.ensureKeybindingsSeeded(locale)
 	st.iface.ensureSeeded(locale)
@@ -131,7 +131,7 @@ func (st *wbSettingsState) close() {
 	st.kbState.Close()
 	st.iface.convDemoComposer.Close()
 	if st.kbItems != nil {
-		st.kbItems.Set(nil)
+		st.kbItems.Set(new([]keybindings.Item))
 	}
 	st.iface.sidebarDemoProjects = nil
 }
@@ -454,23 +454,23 @@ func (s *State) settingsNavNodes(locale, query string, modified settingsNavChang
 
 func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced bool) {
 	query := s.settings.searchQuery
-	selected := ui.NewMemo(func() settingsPageID {
+	selected := ui.NewMemo(func() string {
 		s.observeWorkspace()
-		return s.settings.activePage
+		return string(s.settings.activePage)
 	})
-	modified := ui.NewMemo(func() settingsNavChanges {
+	modified := ui.NewMemoFunc(func() *settingsNavChanges {
 		s.observeWorkspace()
-		return settingsNavChanges{s.interfaceModifiedCount() > 0, keybindings.ModifiedCount(s.settings.kbItems.Get()) > 0}
+		return &settingsNavChanges{s.interfaceModifiedCount() > 0, keybindings.ModifiedCount(*s.settings.kbItems.Get()) > 0}
+	}, func(a, b *settingsNavChanges) bool { return *a == *b })
+	nodes := ui.NewMemo(func() *[]sidebar.SidebarNode {
+		return new(s.settingsNavNodes(locale, query.Get(), *modified.Get()))
 	})
-	nodes := ui.NewMemoFunc(func() []sidebar.SidebarNode {
-		return s.settingsNavNodes(locale, query.Get(), modified.Get())
-	}, nil)
 	ui.Column().Key("wb-settings-nav").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), settingsBackground(bg, true)).
 		Label(wbText(locale, "设置导航", "Settings Navigation")).Children(func() {
 		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
-			return nodes.Get(), sidebar.Options{
+			return *nodes.Get(), sidebar.Options{
 				Label:          wbText(locale, "设置分类", "Settings categories"),
-				SelectedID:     string(selected.Get()),
+				SelectedID:     selected.Get(),
 				SelectOnFocus:  true,
 				RevealSelected: true,
 				ReduceMotion:   reduced,
@@ -500,7 +500,7 @@ func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced 
 							ReduceMotion: reduced,
 						}).Element.Key("settings-search-input")
 					})
-					ui.Show(func() bool { return len(nodes.Get()) == 0 && strings.TrimSpace(query.Get()) != "" }, func() {
+					ui.Show(func() bool { return len(*nodes.Get()) == 0 && strings.TrimSpace(query.Get()) != "" }, func() {
 						ui.Column().Key("settings-search-empty").Style(style.Width(style.Fill), style.Padding(14, 12), style.Gap(4)).Children(func() {
 							ui.Text(wbText(locale, "未找到匹配分类", "No matching section")).
 								Style(theme.Style(func(tok *theme.Tokens) style.Attr {

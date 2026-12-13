@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -56,7 +56,7 @@ type sidebarForm struct {
 	Selected, Last, language string
 	Changes                  int
 	Disabled, WithIcons      bool
-	code                     exampleCodeCache[sidebarCodeKey]
+	code                     exampleCodeCache
 	changed                  *ui.Signal[struct{}]
 }
 
@@ -387,13 +387,13 @@ func renderSidebarForm(index int, d *sidebarForm, compact bool) {
 			p := theme.TokensOf()
 			o.Header = func() {
 				ui.Row().Style(style.Width(style.Fill), style.Padding(12, 16), style.Gap(8), style.Align(style.Center), style.BorderColor(style.Palette.Border.Alpha(.45)), style.BorderWidth(0, 0, 1, 0)).Children(func() {
-					ui.Icon(icons.Layers()).Style(style.Width(15), style.Height(15), style.NoShrink(true), style.TextColor(func() style.Color { return p.Get().Text.Secondary })).AccessHidden(true)
+					ui.Icon(icons.Layers()).Style(style.Width(15), style.Height(15), style.NoShrink(true), paintutil.SecondaryText(p)).AccessHidden(true)
 					ui.Text(navCopy(c.Locale(), "WorkspaceTitle")).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(style.Palette.Text))
 				})
 			}
 			o.Footer = func() {
 				ui.Row().Style(style.Width(style.Fill), style.Padding(10, 16), style.Align(style.Center), style.Justify(style.SpaceBetween), style.BorderColor(style.Palette.Border.Alpha(.45)), style.BorderWidth(1, 0, 0, 0)).Children(func() {
-					ui.Text(navCopy(c.Locale(), "ScrollSummary")).Style(style.FontSize(func() float32 { return p.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+					ui.Text(navCopy(c.Locale(), "ScrollSummary")).Style(paintutil.CaptionSize(p), style.TextColor(style.Palette.TextMuted))
 					ui.Text("v0.8").Style(style.FontSize(11.5), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 				})
 			}
@@ -499,7 +499,11 @@ func writeSidebarNodeCode(b *strings.Builder, nodes []sidebar.SidebarNode) {
 
 func sidebarFormCode(index int, d *sidebarForm, language string) string {
 	language = exampleLocale([]string{language})
-	return d.code.get(sidebarCodeKey{index, language, d.Disabled, d.WithIcons}, func() string {
+	cacheKey := sidebarCodeKey{index, language, d.Disabled, d.WithIcons}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.build(cacheKey, func() string {
 		if index == projectNavigationFormIndex {
 			return projectNavigationUsage(language, d.Disabled)
 		}
@@ -626,7 +630,7 @@ func (s *State) sidebarDetail(index int) documentDetail {
 					tokens := theme.TokensOf()
 					ui.Show(func() bool { d.changed.Get(); return d.Last != "" }, func() {
 						s.renderStageControls("", "", nil, func() {
-							ui.Text(func() string { d.changed.Get(); return navCopy(c.Locale(), "Intent") + " · " + d.Last }).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }))
+							ui.Text(func() string { d.changed.Get(); return navCopy(c.Locale(), "Intent") + " · " + d.Last }).Style(paintutil.CaptionSize(tokens))
 						})
 					})
 				}

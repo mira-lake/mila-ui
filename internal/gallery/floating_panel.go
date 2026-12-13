@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -40,15 +41,15 @@ type fpSessionItem struct {
 	Suggestion []string
 	SuggestIdx int
 	Anchor     floatingpanel.Anchor
-	source     *ui.Signal[floatingpanel.Source]
+	source     *ui.Signal[*floatingpanel.Source]
 }
 
 func (s *fpSessionItem) publish() {
 	src := floatingpanel.Source{ID: s.ID, Revision: s.Revision, Value: s.Title}
 	if s.source == nil {
-		s.source = ui.NewSignal(src)
+		s.source = ui.NewSignalFunc(new(src), func(a, b *floatingpanel.Source) bool { return *a == *b })
 	} else {
-		s.source.Set(src)
+		s.source.Set(new(src))
 	}
 }
 
@@ -68,7 +69,7 @@ type floatingPanelDemo struct {
 
 	// Variant 1: Quick note multiline panel.
 	NoteState  floatingpanel.State
-	NoteSource *ui.Signal[floatingpanel.Source]
+	NoteSource *ui.Signal[*floatingpanel.Source]
 	Notes      *ui.Signal[[]string]
 
 	// Variant 2: Composable multi-field project edit panel.
@@ -77,7 +78,7 @@ type floatingPanelDemo struct {
 	ProjectName, ProjectTag, ProjectSummary      *ui.Signal[string]
 	DraftName, DraftTag, DraftSummary, FormError *ui.Signal[string]
 
-	code exampleCodeCache[floatingPanelCodeKey]
+	code exampleCodeCache
 }
 
 type floatingPanelFamily struct {
@@ -146,7 +147,7 @@ func (d *floatingPanelDemo) ensure(locale string) {
 		}
 		d.ActiveSession = ui.NewSignal(0)
 		d.AIBusy = ui.NewSignal(false)
-		d.NoteSource = ui.NewSignal(floatingpanel.Source{ID: "workspace/quick-note", Revision: 1})
+		d.NoteSource = ui.NewSignalFunc(&floatingpanel.Source{ID: "workspace/quick-note", Revision: 1}, func(a, b *floatingpanel.Source) bool { return *a == *b })
 		d.Notes = ui.NewSignalFunc([]string{
 			floatingPanelCopy(locale, "NoteSeed0"),
 			floatingPanelCopy(locale, "NoteSeed1"),
@@ -304,7 +305,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 		d.stopSuggestion()
 		d.ActiveSession.Set(idx)
 		item := &d.Sessions[idx]
-		d.RenameState.OpenDraft(&item.Anchor, item.source.Peek())
+		d.RenameState.OpenDraft(&item.Anchor, *item.source.Peek())
 	}
 
 	maxW := float32(336)
@@ -356,7 +357,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 
 				ui.Box().Style(style.Width(6), style.Height(6), style.NoShrink(true), style.Radius(3), style.Background(dotColor)).AccessHidden(true)
 
-				ui.Text(title).Style(style.Grow(1), style.MinWidth(0), theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.SingleLine(true))
+				ui.Text(title).Style(style.Grow(1), style.MinWidth(0), paintutil.BodySize(theme.TokensOf()), style.SingleLine(true))
 
 				button.IconButton(func() string { return floatingPanelCopy(locale, "RenameAction") + ": " + title() }, icons.Pencil(), button.Style{
 					Variant:          button.Quiet,
@@ -369,7 +370,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 		}
 	})
 
-	source := func() floatingpanel.Source { return d.Sessions[d.ActiveSession.Get()].source.Get() }
+	source := func() floatingpanel.Source { return *d.Sessions[d.ActiveSession.Get()].source.Get() }
 	floatingpanel.TextPanel(&d.RenameState, floatingpanel.Source{}, floatingpanel.TextPanelOptions{
 		SourceFunc: source,
 		PanelOptions: floatingpanel.PanelOptions{
@@ -463,7 +464,7 @@ func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 				},
 				Icon: icons.Plus(),
 				OnOpen: func() {
-					d.NoteState.OpenDraft(d.NoteState.Anchor(), d.NoteSource.Peek())
+					d.NoteState.OpenDraft(d.NoteState.Anchor(), *d.NoteSource.Peek())
 				},
 			})
 
@@ -485,20 +486,20 @@ func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 				ids[i] = n - 1 - i
 			}
 			return ids
-		}, func(id int) int { return id }, func(id int) {
+		}, intKey, func(id int) {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 10), style.Gap(8), style.Align(style.Start), style.Radius(8), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
 				ui.Box().Style(style.Width(6), style.Height(6), style.NoShrink(true), style.Margin(6, 0, 0, 0), style.Radius(3), style.Background(style.Palette.Accent.Alpha(0.7))).AccessHidden(true)
 
 				ui.Text(func() string {
 					notes := d.Notes.Get()
 					return notes[len(notes)-1-id]
-				}).Style(style.Grow(1), style.MinWidth(0), theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.45))
+				}).Style(style.Grow(1), style.MinWidth(0), paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.45))
 			})
 		})
 	})
 
 	floatingpanel.TextPanel(&d.NoteState, floatingpanel.Source{}, floatingpanel.TextPanelOptions{
-		SourceFunc: d.NoteSource.Get,
+		SourceFunc: func() floatingpanel.Source { return *d.NoteSource.Get() },
 		PanelOptions: floatingpanel.PanelOptions{
 			Title:            floatingPanelCopy(locale, "AddNote"),
 			Subtitle:         floatingPanelCopy(locale, "NoteSubtitle"),
@@ -532,10 +533,10 @@ func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 				return errors.New(floatingPanelCopy(locale, "NoteRequired"))
 			}
 			d.Notes.Set(append([]string{trimmed}, d.Notes.Peek()...))
-			src := d.NoteSource.Peek()
+			src := *d.NoteSource.Peek()
 			src.Revision++
 			src.Value = ""
-			d.NoteSource.Set(src)
+			d.NoteSource.Set(new(src))
 			return nil
 		},
 	})
@@ -557,9 +558,9 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(8), style.MinWidth(0)).Children(func() {
-					ui.Text(d.ProjectName).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
+					ui.Text(d.ProjectName).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
 
-					ui.Show(func() bool { return d.ProjectTag.Get() != "" }, func() {
+					ui.Show(textDiffers(d.ProjectTag, ""), func() {
 						floatingPanelBadge(style.Palette.Accent.Alpha(0.12)).Children(func() {
 							ui.Text(d.ProjectTag).Style(style.FontSize(11), style.FontWeight(500), theme.Style(func(t *theme.Tokens) style.Attr {
 								if t.Mode == theme.AppearanceBlack {
@@ -715,7 +716,10 @@ func floatingPanelCode(index int, locale string, d *floatingPanelDemo) string {
 		Backdrop:     d.Backdrop.Get(),
 		ReduceMotion: d.ReduceMotion.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		placement := map[string]string{
 			"auto": "PlacementAuto", "right": "PlacementEnd", "above": "PlacementAbove",
 		}[key.Placement]

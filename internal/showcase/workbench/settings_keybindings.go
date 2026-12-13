@@ -74,7 +74,8 @@ func defaultWorkbenchKeybindings(locale string) []keybindings.Item {
 func (s *State) registerWorkbenchShortcuts(locale string, windowW float32) {
 	s.settings.ensureKeybindingsSeeded(locale)
 	size := ui.Current().Size()
-	bindWorkbenchShortcuts(&s.settings.kbState, s.settings.kbItems, func() shortcutScope {
+	items := func() []keybindings.Item { return *s.settings.kbItems.Get() }
+	bindWorkbenchShortcuts(&s.settings.kbState, items, func() shortcutScope {
 		s.observeWorkspace()
 		inSettings := s.activeRailID == railIDSettings
 		return shortcutScope{settings: inSettings, editing: inSettings && s.settings.activePage == settingsPageKeybindings}
@@ -149,16 +150,16 @@ func (s *State) workbenchCommandHandler(id, locale string, windowW float32) func
 
 func (st *wbSettingsState) ensureKeybindingsSeeded(locale string) {
 	if st.kbItems == nil {
-		st.kbItems = ui.NewSignalFunc(defaultWorkbenchKeybindings(locale), nil)
+		st.kbItems = ui.NewSignal(new(defaultWorkbenchKeybindings(locale)))
 	}
 }
 
 func (s *State) editKeybindings(edit func(*keybindings.Item)) {
-	items := slices.Clone(s.settings.kbItems.Peek())
+	items := slices.Clone(*s.settings.kbItems.Peek())
 	for i := range items {
 		edit(&items[i])
 	}
-	s.settings.kbItems.Set(items)
+	s.settings.kbItems.Set(new(items))
 	s.workspaceChanged()
 }
 
@@ -189,7 +190,7 @@ func (s *State) renderSettingsKeybindingsPage(locale string, availW float32, red
 			col.Children(func() {
 				keybindings.Panel(&s.settings.kbState, func() keybindings.Data {
 					localized := data
-					localized.Items = slices.Clone(s.settings.kbItems.Get())
+					localized.Items = slices.Clone(*s.settings.kbItems.Get())
 					for i, item := range localized.Items {
 						if title, ok := titles[item.ID]; ok {
 							localized.Items[i].Title = title

@@ -57,7 +57,7 @@ func TestSkeletonSettingsAndModuleIsolation(t *testing.T) {
 	mustClick(t, tt, skeletonCopy("zh-Hans", "Animation2"))
 	mustClick(t, tt, skeletonCopy("zh-Hans", "Reduced"))
 	d := &s.Skeletons.Forms[0]
-	if d.animation.Peek() != skeleton.Shimmer || !d.reduced.Peek() || !strings.Contains(d.source(0, "en"), "Animation: skeleton.Shimmer, ReduceMotion: true") {
+	if skeleton.Animation(d.animation.Peek()) != skeleton.Shimmer || !d.reduced.Peek() || !strings.Contains(d.source(0, "en"), "Animation: skeleton.Shimmer, ReduceMotion: true") {
 		t.Fatal("settings and usage disagree")
 	}
 	if s.Skeletons.Forms[1].Style.Animation != skeleton.Static || s.Skeletons.Modules[0].reduced != nil && s.Skeletons.Modules[0].reduced.Peek() {
@@ -233,7 +233,7 @@ func TestMotionSkeletonReplacementAndHide(t *testing.T) {
 	tt := newGalleryTester(t, func() { ui.Show(visible, func() { renderSkeleton(7, &d, false) }) }, 320, 200)
 	tt.SetLocale("en")
 	for _, animation := range []skeleton.Animation{skeleton.Pulse, skeleton.Shimmer} {
-		d.animation.Set(animation)
+		d.animation.Set(uint8(animation))
 		tt.Frame()
 		before := bytes.Clone(tt.Image().Pix)
 		stats := tt.Stats()

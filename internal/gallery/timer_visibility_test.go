@@ -70,7 +70,7 @@ func TestTimerViewportStopsAndResumes(t *testing.T) {
 					if index == 5 {
 						d.Total.Set(time.Minute)
 					}
-					d.clock.Set(timerClock{Phase: timer.Running, Started: now()})
+					d.clock.Set(&timerClock{Phase: timer.Running, Started: now()})
 					tt.Frame()
 					tt.Advance(1100 * time.Millisecond)
 					assertTimerReadingCurrent(t, tt, index, d, now())
@@ -265,7 +265,7 @@ func TestTimerPreviewStopsAtViewportAndDeadline(t *testing.T) {
 			if tt.Timers() != 0 {
 				t.Fatalf("idle timers = %d", tt.Timers())
 			}
-			d.clock.Set(timerClock{Started: now(), Phase: timer.Running})
+			d.clock.Set(&timerClock{Started: now(), Phase: timer.Running})
 			tt.Frame()
 			if tt.Timers() != 1 {
 				t.Fatalf("running timers = %d", tt.Timers())
@@ -290,7 +290,7 @@ func TestTimerPreviewStopsAtViewportAndDeadline(t *testing.T) {
 			} else if tt.Timers() != 1 {
 				t.Fatalf("resumed timers = %d", tt.Timers())
 			}
-			d.clock.Set(timerClock{})
+			d.clock.Set(&timerClock{})
 			if tt.Timers() != 0 {
 				t.Fatalf("reset timers = %d", tt.Timers())
 			}

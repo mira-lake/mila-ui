@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/split"
@@ -16,7 +17,7 @@ var resizableIDs = []string{"resizable-horizontal", "resizable-vertical", "resiz
 type resizableDemo struct {
 	First, Second *ui.Signal[float32]
 	Mode          *ui.Signal[string]
-	code          exampleCodeCache[[2]int]
+	code          exampleCodeCache
 }
 
 func (d *resizableDemo) mode() split.SplitMode {
@@ -62,7 +63,7 @@ func newCodeLayoutDemo() codeLayoutDemo {
 		Navigation: ui.NewSignal(float32(280)), Tool: ui.NewSignal(float32(340)),
 		NavigationClosed: ui.NewSignal(false), ToolClosed: ui.NewSignal(false),
 		CardsClosed: ui.NewSignal(false), CompactCards: ui.NewSignal(false),
-		DragCollapse: ui.NewSignal(false), NarrowPane: ui.NewSignal(split.WorkbenchConversation), ToolID: ui.NewSignal(0),
+		DragCollapse: ui.NewSignal(false), NarrowPane: ui.NewSignal(uint8(split.WorkbenchConversation)), ToolID: ui.NewSignal(0),
 	}
 }
 
@@ -81,7 +82,7 @@ func layoutCopy(locale, key string) string { return galleryText(locale, "layout"
 
 // Layout specimens deliberately contain only region identifiers, never business
 // fixtures. Native controls below or beside them affect layout presentation.
-func layoutRegion[L ui.StringValue](label L) ui.Element {
+func layoutRegion(label func() string) ui.Element {
 	return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(16), style.Background(style.Palette.Surface)).Children(func() {
 		ui.Text(label).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	})
@@ -110,7 +111,7 @@ func splitSpecimenTheme() func() *ui.Theme {
 func renderResizable(index int, d *resizableDemo, width func() float32) {
 	// Keep each identifier readable at the native 40 DIP limit on either axis.
 	region := func(label string) func() {
-		return func() { layoutRegion(label).Style(style.Padding(10)) }
+		return func() { layoutRegion(readers.Fixed(label)).Style(style.Padding(10)) }
 	}
 	a, b, third := region("A"), region("B"), region("C")
 
@@ -144,7 +145,11 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 }
 
 func resizableCode(index int, d *resizableDemo) string {
-	return d.code.get([2]int{index, int(d.mode())}, func() string { return buildResizableCode(index, d) })
+	cacheKey := [2]int{index, int(d.mode())}
+	if d.code.matches(cacheKey) {
+		return d.code.text
+	}
+	return d.code.store(cacheKey, buildResizableCode(index, d))
 }
 
 func buildResizableCode(index int, d *resizableDemo) string {

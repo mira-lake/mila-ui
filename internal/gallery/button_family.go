@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -19,10 +19,10 @@ type buttonExample struct {
 	On, Build, Open, Disabled, Reduced *ui.Signal[bool]
 	Loading                            loadingButtonDemo
 	Confirmed, HoldLong                *ui.Signal[bool]
-	actionSource                       exampleCodeCache[actionCodeKey]
-	holdSource                         exampleCodeCache[holdCodeKey]
-	loadingSource                      exampleCodeCache[loadingCodeKey]
-	undoSource                         exampleCodeCache[undoCodeKey]
+	actionSource                       exampleCodeCache
+	holdSource                         exampleCodeCache
+	loadingSource                      exampleCodeCache
+	undoSource                         exampleCodeCache
 	Undo                               uibutton.UndoButtonState
 	UndoTicket                         uint64
 	UndoAt                             *ui.Signal[time.Time]
@@ -50,7 +50,7 @@ func (d *buttonExample) report(message, action string) {
 
 type buttonFamilyDemo struct {
 	Examples, Modules, Previews map[string]*buttonExample
-	loadingCode                 exampleCodeCache[loadingButtonDocumentCode]
+	loadingCode                 exampleCodeCache
 }
 
 func (s *State) buttonExample(id string) *buttonExample {
@@ -107,7 +107,7 @@ func (s *State) buttonSpecimenStage(id, title string, preview func(*buttonExampl
 
 func (d *buttonExample) feedback() {
 	c := ui.Current()
-	ui.Show(func() bool { return d.Last.Get() != "" }, func() {
+	ui.Show(textDiffers(d.Last, ""), func() {
 		ui.Text(func() string {
 			var args map[string]any
 			if key := d.LastActionKey.Get(); key != "" {
@@ -120,17 +120,17 @@ func (d *buttonExample) feedback() {
 
 func buttonBodySize() style.Attr {
 	tok := theme.TokensOf()
-	return style.FontSize(func() float32 { return tok.Get().Typography.Body })
+	return paintutil.BodySize(tok)
 }
 
 func buttonCaptionSize() style.Attr {
 	tok := theme.TokensOf()
-	return style.FontSize(func() float32 { return tok.Get().Typography.Caption })
+	return paintutil.CaptionSize(tok)
 }
 
 func buttonSecondaryInk() style.Attr {
 	tok := theme.TokensOf()
-	return style.TextColor(func() style.Color { return tok.Get().Text.Secondary })
+	return paintutil.SecondaryText(tok)
 }
 
 func buttonStyle(d *buttonExample) uibutton.Style {
@@ -176,11 +176,11 @@ func (s *State) buttonDetail(kind string) documentDetail {
 			Stages: []documentStage{
 				spec("button-leading", galleryText(s.locale, "buttonSections08"), func(d *buttonExample) {
 					c := ui.Current()
-					uibutton.Button(galleryText(c.Locale(), "buttonSections10"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Plus()}).OnClick(func() { d.Last.Set("buttonSections11") })
+					uibutton.Button(galleryText(c.Locale(), "buttonSections10"), uibutton.Options{Style: buttonStyle(d), Icon: icons.Plus()}).OnClick(setText(d.Last, "buttonSections11"))
 				}, true),
 				spec("button-trailing", galleryText(s.locale, "buttonSections12"), func(d *buttonExample) {
 					c := ui.Current()
-					uibutton.Button(galleryText(c.Locale(), "buttonSections14"), uibutton.Options{Style: buttonStyle(d), EndIcon: icons.ArrowRight()}).OnClick(func() { d.Last.Set("buttonSections15") })
+					uibutton.Button(galleryText(c.Locale(), "buttonSections14"), uibutton.Options{Style: buttonStyle(d), EndIcon: icons.ArrowRight()}).OnClick(setText(d.Last, "buttonSections15"))
 				}, true),
 			},
 			BuildCode: func() string {
@@ -275,7 +275,10 @@ func (s *State) buttonDetail(kind string) documentDetail {
 			BuildCode: func() string {
 				code := loadingButtonDocumentCode{language: locale,
 					text: dText.loadingSettings(), replace: dReplace.loadingSettings(), icon: dIcon.loadingSettings()}
-				return s.ButtonFamily.loadingCode.get(code, code.build)
+				if s.ButtonFamily.loadingCode.matches(code) {
+					return s.ButtonFamily.loadingCode.text
+				}
+				return s.ButtonFamily.loadingCode.store(code, code.build())
 			},
 		}
 	case "button-motion":

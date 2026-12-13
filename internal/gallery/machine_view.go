@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/machineview"
@@ -31,7 +32,7 @@ type machineViewCodeKey struct {
 type machineViewDemo struct {
 	initialized   bool
 	locale        string
-	fleet         *ui.Signal[machineViewFleet]
+	fleet         *ui.Signal[*machineViewFleet]
 	state         machineview.State
 	embeddedState machineview.State
 	BlockStyle    *ui.Signal[bool]
@@ -39,7 +40,7 @@ type machineViewDemo struct {
 	HideHeader    *ui.Signal[bool]
 	HideLegend    *ui.Signal[bool]
 	ReduceMotion  *ui.Signal[bool]
-	code          exampleCodeCache[machineViewCodeKey]
+	code          exampleCodeCache
 }
 
 type machineViewFleet struct {
@@ -67,7 +68,7 @@ func (d *machineViewDemo) init(locale string) {
 	d.initialized = true
 	d.locale = locale
 	incident := !firstInit && d.fleet.Peek().incident
-	d.fleet = ui.NewSignalFunc(machineViewFleet{incident, buildMachineViewFixture(locale, incident)}, nil)
+	d.fleet = ui.NewSignal(&machineViewFleet{incident, buildMachineViewFixture(locale, incident)})
 	if firstInit {
 		d.BlockStyle = ui.NewSignal(false)
 		d.Flat = ui.NewSignal(false)
@@ -186,7 +187,10 @@ func machineViewUsageCode(d *machineViewDemo) string {
 		hideLegend:   d.HideLegend.Get(),
 		reduceMotion: d.ReduceMotion.Get(),
 	}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one machineview.State per view to preserve collapse state and shared legend pinning.\n")
 		b.WriteString("machineview.View(&fleetState, machineview.Options{\n")
@@ -269,7 +273,7 @@ func renderMachineViewEmbeddedTab(d *machineViewDemo) {
 	tok := theme.TokensOf()
 	frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceTight))
 	frame.Style(style.Dynamic(func() style.Attr { return tok.Get().PanelStyle() })).Children(func() {
-		ui.Text(machineViewCopy(locale, "EmbeddedDesc")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+		ui.Text(machineViewCopy(locale, "EmbeddedDesc")).Style(paintutil.Caption(tok))
 
 		machineview.View(&d.embeddedState, machineview.Options{
 			MachinesFunc:     d.machines,
@@ -310,7 +314,7 @@ func (d *machineViewDemo) settings() {
 				return machineViewCopy(locale, "BtnEdgeIncident")
 			}, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
 				incident := !d.fleet.Peek().incident
-				d.fleet.Set(machineViewFleet{incident, buildMachineViewFixture(locale, incident)})
+				d.fleet.Set(&machineViewFleet{incident, buildMachineViewFixture(locale, incident)})
 			})
 		})
 		ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {

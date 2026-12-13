@@ -22,9 +22,9 @@ type statusIndicatorDemo struct {
 }
 
 type statusIndicatorSettings struct {
-	State        *ui.Signal[status.State]
+	State        *ui.Signal[uint8]
 	ReduceMotion *ui.Signal[bool]
-	code         exampleCodeCache[statusIndicatorCodeKey]
+	code         exampleCodeCache
 }
 
 var statusIndicatorCodeFormatObserver func()
@@ -52,7 +52,7 @@ func indicatorCode(symbol, label string, reduced bool) string {
 
 func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 	if d.State == nil {
-		d.State = ui.NewSignal(status.StatusUnknown)
+		d.State = ui.NewSignal(uint8(status.StatusUnknown))
 		d.ReduceMotion = ui.NewSignal(false)
 	}
 	stages := []documentStage{{
@@ -60,7 +60,7 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 		Title: galleryText(locale, "indicatorChangesTitle"),
 		Preview: func(_ float32) {
 			c := ui.Current()
-			status.StatusIndicator(status.StatusIndicatorOptions{StateFunc: d.State.Get, Label: galleryText(c.Locale(), "indicatorSample"), ReduceMotionFunc: d.ReduceMotion.Get})
+			status.StatusIndicator(status.StatusIndicatorOptions{StateFunc: func() status.State { return status.State(d.State.Get()) }, Label: galleryText(c.Locale(), "indicatorSample"), ReduceMotionFunc: d.ReduceMotion.Get})
 		},
 		Settings: func() {
 			c := ui.Current()
@@ -69,12 +69,12 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 					button.Button(galleryText(c.Locale(), spec.TitleKey), button.Options{Style: button.Style{
 						Size: button.Small, ReduceMotion: true,
 						VariantFunc: func() button.Variant {
-							if d.State.Get() == spec.State {
+							if status.State(d.State.Get()) == spec.State {
 								return button.Neutral
 							}
 							return button.Quiet
 						},
-					}}).OnClick(func() { d.State.Set(spec.State) })
+					}}).OnClick(func() { d.State.Set(uint8(spec.State)) })
 				}
 			})
 			checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "indicatorReduceMotion")})
@@ -92,8 +92,11 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 	return documentDetail{
 		Stages: stages,
 		BuildCode: func() string {
-			key := statusIndicatorCodeKey{language: locale, state: d.State.Get(), reduceMotion: d.ReduceMotion.Get()}
-			return d.code.get(key, func() string {
+			key := statusIndicatorCodeKey{language: locale, state: status.State(d.State.Get()), reduceMotion: d.ReduceMotion.Get()}
+			if d.code.matches(key) {
+				return d.code.text
+			}
+			return d.code.build(key, func() string {
 				if statusIndicatorCodeFormatObserver != nil {
 					statusIndicatorCodeFormatObserver()
 				}

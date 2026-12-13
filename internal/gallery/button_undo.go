@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -95,7 +95,7 @@ func renderUndoButton(id string, d *buttonExample) {
 	tokens := theme.TokensOf()
 	reduced, hidden := motion.Reduced(d.Reduced), c.WindowHidden()
 	amount := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond})
-	ui.Watch(func() [2]bool { return [2]bool{d.Undo.Settled(), reduced.Get() || hidden.Get()} }, func(next, _ [2]bool) {
+	readers.WatchSnapshot(func() [2]bool { return [2]bool{d.Undo.Settled(), reduced.Get() || hidden.Get()} }, func(next, _ [2]bool) {
 		target := float32(1)
 		if next[0] {
 			target = 0
@@ -187,7 +187,10 @@ type undoCodeKey struct {
 
 func (d *buttonExample) undoCode(id, language string) string {
 	key := undoCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get(), d.UndoFast.Get(), d.UndoFail.Get()}
-	return d.undoSource.get(key, func() string {
+	if d.undoSource.matches(key) {
+		return d.undoSource.text
+	}
+	return d.undoSource.build(key, func() string {
 		duration, variant, sizeSpec, alignSuffix := "2500 * time.Millisecond", "Neutral", "", ""
 		if key.fast {
 			duration = "2 * time.Second"

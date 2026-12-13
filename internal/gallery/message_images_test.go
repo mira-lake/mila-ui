@@ -43,8 +43,8 @@ func TestMessageImagesHistoryClosesOriginal(t *testing.T) {
 	d := &s.MessageImages.Form
 	mustClick(t, tt, "Show all")
 	tt.Advance(time.Second)
-	message := d.Messages.Peek()[0]
-	original := message.Images.Peek()[0]
+	message := (*d.Messages.Peek())[0]
+	original := (*message.Images.Peek())[0]
 	label := messageImageLabel("en", message, original)
 	mustClick(t, tt, label)
 	tt.Advance(time.Second)
@@ -93,7 +93,7 @@ func TestMessageImagesComposition(t *testing.T) {
 			}, float32(width), 1600)
 			tt.SetLocale("en")
 			tt.Advance(time.Second)
-			m := d.Messages.Peek()[0]
+			m := (*d.Messages.Peek())[0]
 			if !tt.HasText(fmt.Sprintf("%d attachments", int(count)+len(m.Files))) {
 				t.Fatal("folded message count omitted images or files")
 			}
@@ -119,7 +119,7 @@ func TestMessageImagesComposition(t *testing.T) {
 					t.Fatal("file without a destination became interactive")
 				}
 			}
-			im := m.Images.Peek()[0]
+			im := (*m.Images.Peek())[0]
 			mustClick(t, tt, messageImageLabel("en", m, im))
 			tt.Advance(time.Second)
 			old := d.Viewer.Request()
@@ -127,10 +127,10 @@ func TestMessageImagesComposition(t *testing.T) {
 				d.step(1, "en")
 				tt.Frame()
 				tt.Advance(time.Second)
-				if d.Viewer.Current().Origin != d.origin(m, m.Images.Peek()[1]) || d.Viewer.Apply(old, d.item(m, im, "en")) {
+				if d.Viewer.Current().Origin != d.origin(m, (*m.Images.Peek())[1]) || d.Viewer.Apply(old, d.item(m, im, "en")) {
 					t.Fatal("switch lost message scope or accepted an old generation")
 				}
-				im = m.Images.Peek()[1]
+				im = (*m.Images.Peek())[1]
 			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Advance(time.Second)
@@ -138,7 +138,7 @@ func TestMessageImagesComposition(t *testing.T) {
 				t.Fatal("Escape did not return to the current attachment")
 			}
 			if count == 8 {
-				failed := m.Images.Peek()[3]
+				failed := (*m.Images.Peek())[3]
 				label := messageCopy("en", "RetryNamed", map[string]any{"name": failed.Name})
 				before, _ := tt.Find(label)
 				mustClick(t, tt, label)
@@ -168,31 +168,31 @@ func TestMessageImagesIdentityAndRemoval(t *testing.T) {
 	other := &messageImagesDemo{}
 	other.seed()
 	other.ImageCount.Set(8)
-	m := d.Messages.Peek()[0]
-	im := m.Images.Peek()[0]
+	m := (*d.Messages.Peek())[0]
+	im := (*m.Images.Peek())[0]
 	req := d.Viewer.Open(d.item(m, im, "en"))
-	if d.Viewer.Apply(imageviewer.Request{Origin: other.origin(other.Messages.Peek()[0], other.Messages.Peek()[0].Images.Peek()[0]), Generation: req.Generation}, d.item(m, im, "en")) {
+	if d.Viewer.Apply(imageviewer.Request{Origin: other.origin((*other.Messages.Peek())[0], (*(*other.Messages.Peek())[0].Images.Peek())[0]), Generation: req.Generation}, d.item(m, im, "en")) {
 		t.Fatal("cross-window receipt")
 	}
-	reversed := slices.Clone(m.Images.Peek())
+	reversed := slices.Clone(*m.Images.Peek())
 	slices.Reverse(reversed)
-	m.Images.Set(reversed)
+	m.Images.Set(new(reversed))
 	d.step(-1, "en")
 	if d.Viewer.Current().Origin.Source != m.ID {
 		t.Fatal("reorder lost message")
 	}
 	req = d.Viewer.Open(d.item(m, im, "en"))
-	m.Images.Set(slices.DeleteFunc(slices.Clone(m.Images.Peek()), func(x *messageImage) bool { return x.ID == im.ID }))
+	m.Images.Set(new(slices.DeleteFunc(slices.Clone(*m.Images.Peek()), func(x *messageImage) bool { return x.ID == im.ID })))
 	tt := newGalleryTester(t, func() { renderMessageImages(d) }, 400, 400)
 	tt.Advance(time.Second)
 	if d.Viewer.IsOpen() || d.Viewer.Apply(req, d.item(m, im, "en")) {
 		t.Fatal("deleted original remained live")
 	}
-	removed := &imageMessage{ID: "removed-message", Expanded: ui.NewSignal(true), Images: ui.NewSignalFunc([]*messageImage{{ID: "original", Image: im.Image}}, nil)}
-	d.Messages.Set(append(slices.Clone(d.Messages.Peek()), removed))
-	d.Viewer.Open(d.item(removed, removed.Images.Peek()[0], "en"))
+	removed := &imageMessage{ID: "removed-message", Expanded: ui.NewSignal(true), Images: ui.NewSignal(&[]*messageImage{{ID: "original", Image: im.Image}})}
+	d.Messages.Set(new(append(slices.Clone(*d.Messages.Peek()), removed)))
+	d.Viewer.Open(d.item(removed, (*removed.Images.Peek())[0], "en"))
 	tt.Frame()
-	d.Messages.Set(d.Messages.Peek()[:1])
+	d.Messages.Set(new((*d.Messages.Peek())[:1]))
 	tt.Frame()
 	tt.Advance(time.Second)
 	if d.Viewer.IsOpen() {
@@ -213,10 +213,10 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	}, 390, 1100)
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
-	m := d.Messages.Peek()[0]
+	m := (*d.Messages.Peek())[0]
 	mustClick(t, tt, "Show all")
 	tt.Advance(time.Second)
-	mustClick(t, tt, messageImageLabel("en", m, m.Images.Peek()[1]))
+	mustClick(t, tt, messageImageLabel("en", m, (*m.Images.Peek())[1]))
 	tt.Advance(time.Second)
 	mustClick(t, tt, messageCopy("en", "Next"))
 	tt.Advance(time.Second)
@@ -228,12 +228,12 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	label := messageImageLabel("en", m, m.Images.Peek()[4])
+	label := messageImageLabel("en", m, (*m.Images.Peek())[4])
 	if !tt.Focused(label) {
 		t.Fatal("focus did not return to the current card")
 	}
 	mustClick(t, tt, label)
-	d.Viewer.Open(d.item(m, m.Images.Peek()[7], "en"))
+	d.Viewer.Open(d.item(m, (*m.Images.Peek())[7], "en"))
 	tt.Frame()
 	tt.Advance(time.Second)
 	next, ok := tt.AccessByRole(ui.RoleButton, messageCopy("en", "Next"))
@@ -242,7 +242,7 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	last := messageImageLabel("en", m, m.Images.Peek()[7])
+	last := messageImageLabel("en", m, (*m.Images.Peek())[7])
 	if !tt.Focused(last) {
 		t.Fatal("Escape after host replacement did not return focus to the last image")
 	}
@@ -252,7 +252,7 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	d.IncludeFiles.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if d.Viewer.IsOpen() || d.Viewer.Apply(old, d.item(m, m.Images.Peek()[7], "en")) || tt.HasText("design-spec.pdf") {
+	if d.Viewer.IsOpen() || d.Viewer.Apply(old, d.item(m, (*m.Images.Peek())[7], "en")) || tt.HasText("design-spec.pdf") {
 		t.Fatal("configuration left a removed attachment/viewer live")
 	}
 	if !d.Fallback.Focused() {
@@ -270,8 +270,8 @@ func TestMessageImagesSwitchResetsViewportAndDrag(t *testing.T) {
 	d := &messageImagesDemo{}
 	d.seed()
 	d.ImageCount.Set(3)
-	m := d.Messages.Peek()[0]
-	d.Viewer.Open(d.item(m, m.Images.Peek()[0], "en"))
+	m := (*d.Messages.Peek())[0]
+	d.Viewer.Open(d.item(m, (*m.Images.Peek())[0], "en"))
 	tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(true)); renderMessageImages(d) }, 1000, 800)
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
@@ -326,10 +326,10 @@ func TestMessageImagesNavigationDuringHostUpdate(t *testing.T) {
 				d.seed()
 				t.Cleanup(d.Viewer.Close)
 				d.ImageCount.Set(8)
-				m := d.Messages.Peek()[0]
+				m := (*d.Messages.Peek())[0]
 				m.Expanded.Set(true)
 				open := func(position int) imageviewer.Request {
-					return d.Viewer.Open(d.item(m, m.Images.Peek()[position-1], "en"))
+					return d.Viewer.Open(d.item(m, (*m.Images.Peek())[position-1], "en"))
 				}
 				req := open(tc.start)
 				label := messageCopy("en", tc.action)
@@ -342,13 +342,13 @@ func TestMessageImagesNavigationDuringHostUpdate(t *testing.T) {
 					case "reopen":
 						req = open(tc.start)
 					case "apply":
-						im := m.Images.Peek()[tc.start-1]
+						im := (*m.Images.Peek())[tc.start-1]
 						im.Image.Set(sharedImageViewerAssets().compact)
 						if !d.Viewer.Apply(req, d.item(m, im, "en")) {
 							t.Fatal("current request rejected the updated image")
 						}
 						// The third original becomes available before navigation runs.
-						m.Images.Peek()[2].Image.Set(sharedImageViewerAssets().standard)
+						(*m.Images.Peek())[2].Image.Set(sharedImageViewerAssets().standard)
 					case "close":
 						d.Viewer.Close()
 						req = d.Viewer.Request()
@@ -358,16 +358,16 @@ func TestMessageImagesNavigationDuringHostUpdate(t *testing.T) {
 					t.Fatal("release changed the host's latest request")
 				}
 				if tc.release == 0 {
-					opener := messageImageLabel("en", m, m.Images.Peek()[tc.start-1])
+					opener := messageImageLabel("en", m, (*m.Images.Peek())[tc.start-1])
 					if d.Viewer.IsOpen() || !tt.Focused(opener) {
 						t.Fatal("release after close did not leave focus on the attachment")
 					}
 					mustClick(t, tt, opener)
-				} else if want := d.origin(m, m.Images.Peek()[tc.release-1]); d.Viewer.Current().Origin != want {
+				} else if want := d.origin(m, (*m.Images.Peek())[tc.release-1]); d.Viewer.Current().Origin != want {
 					t.Fatalf("release displayed %v, want %v", d.Viewer.Current().Origin, want)
 				}
 				mustClick(t, tt, label)
-				target := m.Images.Peek()[tc.fresh-1]
+				target := (*m.Images.Peek())[tc.fresh-1]
 				if got := d.Viewer.Current().Origin; got != d.origin(m, target) {
 					t.Fatalf("fresh click displayed %v, want %s", got, target.ID)
 				}
@@ -392,7 +392,7 @@ func TestMessageImagesReplyIsCompleteMarkdown(t *testing.T) {
 			}, float32(width), 1600)
 			tt.SetLocale(locale)
 			tt.Advance(time.Second)
-			if len(d.Messages.Peek()) != 1 {
+			if len(*d.Messages.Peek()) != 1 {
 				t.Fatal("assistant reply retained an attachment-message model")
 			}
 			source := messageCopy(locale, "Body1")
@@ -404,7 +404,7 @@ func TestMessageImagesReplyIsCompleteMarkdown(t *testing.T) {
 			if tt.Clipboard() != source {
 				t.Fatal("assistant copy did not preserve the original Markdown")
 			}
-			d.Messages.Peek()[0].Expanded.Set(true)
+			(*d.Messages.Peek())[0].Expanded.Set(true)
 			d.ImageCount.Set(8)
 			d.IncludeFiles.Set(false)
 			tt.Frame()

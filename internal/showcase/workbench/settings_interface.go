@@ -238,20 +238,20 @@ func (s *State) renderSettingsInterfacePage(
 	side := s.settingsSideStage(hasSideStage)
 	st.sidebarDemo.bind(reduced, true)
 	st.convDemo.bind(reduced, false)
-	preset := ui.NewMemo(func() ifacePresetMode {
+	preset := ui.NewMemo(func() string {
 		s.observeWorkspace()
-		return s.currentInterfacePreset()
+		return string(s.currentInterfacePreset())
 	})
-	selectedPreset := settingsControl(func() ifacePresetMode {
-		if preset.Get() == ifacePresetCustom {
+	selectedPreset := settingsControl(func() string {
+		if preset.Get() == string(ifacePresetCustom) {
 			return ""
 		}
 		return preset.Get()
 	})
-	modified := ui.NewMemo(func() [3]bool {
+	modified := ui.NewMemoFunc(func() *[3]bool {
 		s.observeWorkspace()
-		return [3]bool{s.sidebarSettingsModified(), s.conversationSettingsModified(), s.companionSettingsModified()}
-	})
+		return &[3]bool{s.sidebarSettingsModified(), s.conversationSettingsModified(), s.companionSettingsModified()}
+	}, func(a, b *[3]bool) bool { return *a == *b })
 	subItems := func() []settings.SubNavItem {
 		flags := modified.Get()
 		return []settings.SubNavItem{
@@ -307,7 +307,7 @@ func (s *State) renderSettingsInterfacePage(
 							}
 						},
 					}).Key("iface-preset-seg")
-					ui.Show(func() bool { return preset.Get() == ifacePresetCustom }, func() {
+					ui.Show(func() bool { return preset.Get() == string(ifacePresetCustom) }, func() {
 						tag.Tag(wbText(locale, "已自定义", "Customized"), tag.Options{
 							Size: tag.TagMicro,
 							Tone: tag.TagBrand,
@@ -316,7 +316,7 @@ func (s *State) renderSettingsInterfacePage(
 					})
 				},
 				Actions: func() {
-					ui.Show(func() bool { return preset.Get() != ifacePresetFull }, func() {
+					ui.Show(func() bool { return preset.Get() != string(ifacePresetFull) }, func() {
 						button.Button(wbText(locale, "恢复默认", "Reset defaults"), button.Options{
 							Icon: icons.RotateCcw(),
 							Style: button.Style{

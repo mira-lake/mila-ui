@@ -32,7 +32,7 @@ type compareSliderDemo struct {
 	Radius       *ui.Signal[string]
 	Edge         *ui.Signal[string]
 	Reduced      *ui.Signal[bool]
-	code         exampleCodeCache[compareSliderCodeKey]
+	code         exampleCodeCache
 }
 
 type compareSliderCodeKey struct {
@@ -51,7 +51,7 @@ type compareLiveDemo struct {
 	Runs         *ui.Signal[int]
 	BeforeScroll *ui.ScrollState
 	AfterScroll  *ui.ScrollState
-	code         exampleCodeCache[compareLiveCodeKey]
+	code         exampleCodeCache
 }
 
 type compareLiveCodeKey struct {
@@ -68,7 +68,7 @@ type compareWipeDemo struct {
 	Runs         *ui.Signal[int]
 	BeforeScroll *ui.ScrollState
 	AfterScroll  *ui.ScrollState
-	code         exampleCodeCache[compareWipeCodeKey]
+	code         exampleCodeCache
 }
 
 type compareWipeCodeKey struct {
@@ -380,7 +380,10 @@ func renderCompareWipeDemo(d *compareWipeDemo, compact bool) {
 
 func compareSliderCode(d *compareSliderDemo) string {
 	key := compareSliderCodeKey{d.ShowLabels.Get(), d.DisableFlick.Get(), d.Radius.Get(), d.Edge.Get(), d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// model.Position is a *ui.Signal[float64].\n")
 		if key.Radius == "panel" {
@@ -414,7 +417,10 @@ func compareSliderCode(d *compareSliderDemo) string {
 
 func compareLiveCode(d *compareLiveDemo) string {
 	key := compareLiveCodeKey{d.Edge.Get(), d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// model.Split is a *ui.Signal[float64].\ntokens := theme.TokensOf()\ncompare.Compare(model.Split, compare.Options{\n")
 		b.WriteString("    Label:       \"Workspace comparison\",\n")
@@ -433,7 +439,10 @@ func compareLiveCode(d *compareLiveDemo) string {
 
 func compareWipeCode(d *compareWipeDemo) string {
 	key := compareWipeCodeKey{d.Pane.Get(), d.Tempo.Get(), d.Reduced.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		initial := "compare.Before"
 		if key.Pane == "after" {

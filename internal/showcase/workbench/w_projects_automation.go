@@ -43,7 +43,7 @@ func (f *projectConfig) automationSection(tab string) {
 		if tab == projectConfigTabCarryOver {
 			return
 		}
-	} else if f.Draft.Scope == projectScopeGlobal && len(f.bindings.Peek()) > 0 {
+	} else if f.Draft.Scope == projectScopeGlobal && len(*f.bindings.Peek()) > 0 {
 		f.scopeCard()
 	}
 	type selection struct {
@@ -73,7 +73,7 @@ func (f *projectConfig) scopeCard() {
 	choices := func() []picker.SelectOption {
 		f.automation.Get()
 		opts := []picker.SelectOption{{ID: projectConfigScopeShared, Label: wbText(locale, "全部节点通用", "All nodes"), Meta: wbText(locale, "共享默认", "Shared"), Icon: icons.Globe()}}
-		for _, b := range f.bindings.Get() {
+		for _, b := range *f.bindings.Get() {
 			meta := wbText(locale, "继承通用", "Inherited")
 			if f.Draft.hasNodeOverride(b.NodeID) {
 				meta = wbText(locale, "已覆写", "Overridden")
@@ -341,6 +341,21 @@ func (e projectAutomationEditor) removeButton(label string, remove func()) {
 	})
 }
 
+// Rules and actions are added or removed as units. Existing rows keep
+// their controls when deleting a neighbor changes their position.
+func (e projectAutomationEditor) automationRows(ids func() []string, row func(int)) {
+	indices := make(map[string]int)
+	ui.For(func() []string {
+		e.automation.Get()
+		keys := ids()
+		clear(indices)
+		for i, key := range keys {
+			indices[key] = i
+		}
+		return keys
+	}, stringKey, func(id string) { row(indices[id]) })
+}
+
 func (e projectAutomationEditor) symlinks() {
 	locale, ink, d := e.locale, e.ink, &e.Draft
 	settings.Section(settings.SectionOptions{
@@ -376,10 +391,13 @@ func (e projectAutomationEditor) symlinks() {
 				row(r, true)
 			}
 		}
-		ui.For(func() []projectSymlinkRule {
-			e.automation.Get()
-			return e.cfg.Symlinks
-		}, func(r projectSymlinkRule) string { return r.ID }, func(r projectSymlinkRule) { row(r, false) })
+		e.automationRows(func() []string {
+			ids := make([]string, len(e.cfg.Symlinks))
+			for i, item := range e.cfg.Symlinks {
+				ids[i] = item.ID
+			}
+			return ids
+		}, func(i int) { row(e.cfg.Symlinks[i], false) })
 		sec.Block(settings.BlockOptions{}, func() {
 			target, source := e.text(&d.NewSymlinkTarget), e.text(&d.NewSymlinkSource)
 			var exclude *ui.Signal[bool]
@@ -441,7 +459,7 @@ func (e projectAutomationEditor) copies() {
 								tag.Tag(pat+" · "+wbText(locale, "通用", "shared"), tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle, ReduceMotion: e.reduced})
 							}
 						}
-						ui.For(func() []string { e.automation.Get(); return e.cfg.CopyPatterns }, func(p string) string { return p }, func(pattern string) {
+						ui.For(func() []string { e.automation.Get(); return e.cfg.CopyPatterns }, stringKey, func(pattern string) {
 							tag.Tag(pattern, tag.Options{
 								Tone: tag.TagNeutral, Variant: tag.Outline, ReduceMotion: e.reduced,
 								CloseLabel: wbText(locale, "移除复制规则 · "+pattern, "Remove copy pattern · "+pattern),
@@ -500,10 +518,13 @@ func (e projectAutomationEditor) quickActions() {
 				row(a, true)
 			}
 		}
-		ui.For(func() []projectQuickAction {
-			e.automation.Get()
-			return e.cfg.QuickActions
-		}, func(a projectQuickAction) string { return a.ID }, func(a projectQuickAction) { row(a, false) })
+		e.automationRows(func() []string {
+			ids := make([]string, len(e.cfg.QuickActions))
+			for i, item := range e.cfg.QuickActions {
+				ids[i] = item.ID
+			}
+			return ids
+		}, func(i int) { row(e.cfg.QuickActions[i], false) })
 		sec.Block(settings.BlockOptions{}, func() {
 			name, cmd := e.text(&d.NewActionName), e.text(&d.NewActionCommand)
 			var run, stop *ui.Signal[bool]

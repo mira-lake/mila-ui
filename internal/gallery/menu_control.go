@@ -9,6 +9,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -65,7 +67,7 @@ type controlMenuDemo struct {
 	HideHibernated *ui.Signal[bool]
 	LastEvent      *ui.Signal[string]
 	initialized    bool
-	code           exampleCodeCache[controlMenuCodeKey]
+	code           exampleCodeCache
 }
 
 type controlMenuCodeKey struct {
@@ -498,11 +500,11 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 		ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(trigger)
 		return
 	}
-	items := ui.NewMemoFunc(func() []controlMenuItem { return d.filteredItems(locale) }, slices.Equal[[]controlMenuItem])
+	items := readers.MemoFunc(func() []controlMenuItem { return d.filteredItems(locale) }, slices.Equal[[]controlMenuItem])
 	tok := theme.TokensOf()
-	muted := style.TextColor(func() style.Color { return tok.Get().Text.Muted })
-	caption := style.FontSize(func() float32 { return tok.Get().Typography.Caption })
-	micro := style.FontSize(func() float32 { return tok.Get().Typography.Micro })
+	muted := paintutil.MutedText(tok)
+	caption := paintutil.CaptionSize(tok)
+	micro := paintutil.MicroSize(tok)
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(480), style.Gap(theme.SpaceTight)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 			ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
@@ -525,28 +527,31 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 				controlMenuItem
 				heading string
 			}
-			rows := func() []listRow {
+			rows := make(map[string]listRow)
+			ui.For(func() []string {
 				list := items.Get()
-				result := make([]listRow, len(list))
-				last := ""
-				group := d.GroupBy.Get()
-				for i, it := range list {
+				keys := make([]string, len(list))
+				clear(rows)
+				last, group := "", d.GroupBy.Get()
+				for i, item := range list {
 					heading := ""
 					switch group {
 					case "workspace":
-						heading = it.Workspace
+						heading = item.Workspace
 					case "status":
-						heading = status.SessionStatusText(it.Tone)
+						heading = status.SessionStatusText(item.Tone)
 					}
-					if heading != last {
+					if heading == last {
+						heading = ""
+					} else {
 						last = heading
-						result[i].heading = heading
 					}
-					result[i].controlMenuItem = it
+					key := item.ID + "/" + heading
+					keys[i], rows[key] = key, listRow{item, heading}
 				}
-				return result
-			}
-			ui.For(rows, func(row listRow) listRow { return row }, func(it listRow) {
+				return keys
+			}, stringKey, func(key string) {
+				it := rows[key]
 				if it.heading != "" {
 					ui.Text(it.heading).Style(style.Padding(4, 6, 2), micro, style.FontWeight(600), muted)
 				}
@@ -556,10 +561,10 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 					}
 					return 34
 				}
-				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(height), style.Padding(0, 8), style.Gap(8), theme.Style(func(t *theme.Tokens) style.Attr { return style.Radius(t.Radius.Control) }), style.Align(style.Center)).Children(func() {
-					ui.Text(controlMenuCopy(locale, it.TitleKey)).Style(style.Grow(1), style.MinWidth(0), style.FontSize(func() float32 { return tok.Get().Typography.Label }), style.TextColor(func() style.Color { return tok.Get().Text.Primary }), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(height), style.Padding(0, 8), style.Gap(8), paintutil.ControlRadius(theme.TokensOf()), style.Align(style.Center)).Children(func() {
+					ui.Text(controlMenuCopy(locale, it.TitleKey)).Style(style.Grow(1), style.MinWidth(0), paintutil.PrimaryLabel(tok), style.SingleLine(true), style.Ellipsis("…"))
 					ui.Show(d.ShowAgentKind, func() {
-						ui.Text(strings.ToUpper(it.Kind)).Style(micro, style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }), style.SingleLine(true))
+						ui.Text(strings.ToUpper(it.Kind)).Style(micro, paintutil.TertiaryText(tok), style.SingleLine(true))
 					})
 					if it.HasPR {
 						ui.Show(d.ShowPR, func() {
@@ -589,8 +594,10 @@ func (d *controlMenuDemo) source() string {
 		d.SortBy.Get(), d.GroupBy.Get(), d.CompactView.Get(), d.ShowSubtasks.Get(), d.HideHibernated.Get(),
 		d.hiddenPropCount(), d.activeFilterCount(),
 	}
-	return d.code.get(key, func() string {
-		return fmt.Sprintf(`// model.Open and the checkbox values in prefs are boolean signals.
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.store(key, fmt.Sprintf(`// model.Open and the checkbox values in prefs are boolean signals.
 groups := []menu.MenuGroup{
     {
         ID: "properties", Label: "Properties",
@@ -612,8 +619,7 @@ groups := []menu.MenuGroup{
 }
 menu.DropdownMenu(model.Open, groups, menu.Options{
     Label: "View options", Width: 264, MaxHeight: 480, OnAction: handleAction,
-})`, d.SortBy.Get(), d.visiblePropCount())
-	})
+})`, d.SortBy.Get(), d.visiblePropCount()))
 }
 
 func (s *State) controlMenuSections() documentDetail {
@@ -623,7 +629,7 @@ func (s *State) controlMenuSections() documentDetail {
 	}
 	d.init()
 	feedback := func() {
-		ui.Show(func() bool { return d.LastEvent.Get() != "" }, func() {
+		ui.Show(textDiffers(d.LastEvent, ""), func() {
 			ui.Text(d.LastEvent).Style(theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
 			})).Role(ui.RoleStatus)

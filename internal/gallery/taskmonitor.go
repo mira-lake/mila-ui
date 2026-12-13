@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/taskmonitor"
@@ -15,11 +16,11 @@ import (
 
 type taskMonitorDemo struct {
 	popover, panel      taskmonitor.State
-	tasks               *ui.Signal[[]monitorJob]
+	tasks               *ui.Signal[*[]monitorJob]
 	nextID              int
 	flat, hideWhenEmpty *ui.Signal[bool]
-	lastAction          *ui.Signal[monitorReceipt]
-	code                exampleCodeCache[[2]bool]
+	lastAction          *ui.Signal[*monitorReceipt]
+	code                exampleCodeCache
 }
 
 type monitorReceipt struct {
@@ -32,9 +33,9 @@ func (d *taskMonitorDemo) init() {
 		return
 	}
 	d.nextID = 11
-	d.tasks = ui.NewSignalFunc(defaultMonitorTasks(), nil)
+	d.tasks = ui.NewSignal(new(defaultMonitorTasks()))
 	d.flat, d.hideWhenEmpty = ui.NewSignal(false), ui.NewSignal(false)
-	d.lastAction = ui.NewSignal(monitorReceipt{})
+	d.lastAction = ui.NewSignalFunc(&monitorReceipt{}, func(a, b *monitorReceipt) bool { return *a == *b })
 }
 
 // Store host changes separately from the text resolved for each presentation.
@@ -90,7 +91,7 @@ func defaultMonitorTasks() []monitorJob {
 }
 
 func (d *taskMonitorDemo) snapshots(language string) []taskmonitor.Task {
-	jobs := d.tasks.Get()
+	jobs := *d.tasks.Get()
 	list := make([]taskmonitor.Task, len(jobs))
 	for i, job := range jobs {
 		task := job.Task
@@ -112,9 +113,9 @@ func (d *taskMonitorDemo) options(language string) taskmonitor.Options {
 	return taskmonitor.Options{
 		TasksFunc:         func() []taskmonitor.Task { return d.snapshots(language) },
 		HideWhenEmptyFunc: d.hideWhenEmpty.Get,
-		OnOpen:            func(id string) { d.lastAction.Set(monitorReceipt{action: "Open", id: id}) },
+		OnOpen:            func(id string) { d.lastAction.Set(&monitorReceipt{action: "Open", id: id}) },
 		OnStop: func(id string) {
-			tasks := d.tasks.Peek()
+			tasks := *d.tasks.Peek()
 			for i, t := range tasks {
 				if t.ID != id || !t.CanStop {
 					continue
@@ -123,17 +124,17 @@ func (d *taskMonitorDemo) options(language string) taskmonitor.Options {
 				t.Status, t.CanStop, t.CanDismiss = taskmonitor.TaskCanceled, false, true
 				t.summaryKey = "taskMonitorDemoSummaryCanceled"
 				tasks[i] = t
-				d.tasks.Set(tasks)
-				d.lastAction.Set(monitorReceipt{action: "Stop", id: id})
+				d.tasks.Set(new(tasks))
+				d.lastAction.Set(&monitorReceipt{action: "Stop", id: id})
 				return
 			}
 		},
 		OnDismiss: func(id string) {
-			tasks := d.tasks.Peek()
+			tasks := *d.tasks.Peek()
 			for i, t := range tasks {
 				if t.ID == id && t.CanDismiss {
-					d.tasks.Set(slices.Delete(slices.Clone(tasks), i, i+1))
-					d.lastAction.Set(monitorReceipt{action: "Dismiss", id: id})
+					d.tasks.Set(new(slices.Delete(slices.Clone(tasks), i, i+1)))
+					d.lastAction.Set(&monitorReceipt{action: "Dismiss", id: id})
 					return
 				}
 			}
@@ -142,18 +143,18 @@ func (d *taskMonitorDemo) options(language string) taskmonitor.Options {
 		OnExpandAll: func() {
 			d.panel.SetExpanded(true)
 			d.panel.SetFullHeight(true)
-			d.lastAction.Set(monitorReceipt{action: "ExpandAll"})
+			d.lastAction.Set(&monitorReceipt{action: "ExpandAll"})
 		},
 	}
 }
 
 func (d *taskMonitorDemo) clearFinished() {
-	tasks := d.tasks.Peek()
+	tasks := *d.tasks.Peek()
 	kept := slices.DeleteFunc(slices.Clone(tasks), func(t monitorJob) bool {
 		return t.Status != taskmonitor.TaskRunning && t.Status != taskmonitor.TaskWaiting
 	})
-	d.tasks.Set(kept)
-	d.lastAction.Set(monitorReceipt{action: "Clear", count: len(tasks) - len(kept)})
+	d.tasks.Set(new(kept))
+	d.lastAction.Set(&monitorReceipt{action: "Clear", count: len(tasks) - len(kept)})
 }
 
 func (d *taskMonitorDemo) addRunning() {
@@ -166,18 +167,18 @@ func (d *taskMonitorDemo) addRunning() {
 		},
 	}
 	d.nextID++
-	d.tasks.Set(append(slices.Clone(d.tasks.Peek()), job))
+	d.tasks.Set(new(append(slices.Clone(*d.tasks.Peek()), job)))
 }
 
 func (d *taskMonitorDemo) completeOne() {
-	tasks := d.tasks.Peek()
+	tasks := *d.tasks.Peek()
 	for i, t := range tasks {
 		if t.Status == taskmonitor.TaskRunning || t.Status == taskmonitor.TaskWaiting {
 			tasks = slices.Clone(tasks)
 			t.Status, t.CanStop, t.CanDismiss = taskmonitor.TaskCompleted, false, true
 			t.summaryKey, t.Summary = "", "exit 0"
 			tasks[i] = t
-			d.tasks.Set(tasks)
+			d.tasks.Set(new(tasks))
 			return
 		}
 	}
@@ -186,7 +187,10 @@ func (d *taskMonitorDemo) completeOne() {
 func (d *taskMonitorDemo) snippet(_ string) string {
 	d.init()
 	key := [2]bool{d.hideWhenEmpty.Get(), d.flat.Get()}
-	return d.code.get(key, func() string {
+	if d.code.matches(key) {
+		return d.code.text
+	}
+	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one taskmonitor.State per surface; host owns tasks and callbacks.\n")
 		b.WriteString("opts := taskmonitor.Options{\n")
@@ -232,11 +236,11 @@ func (d *taskMonitorDemo) preview(width float32) {
 			return style.Height(560)
 		}))
 		popoverStage.Children(func() {
-			ui.Text(galleryText(c.Locale(), "taskMonitorPopoverStageTitle")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.FontWeight(600))
+			ui.Text(galleryText(c.Locale(), "taskMonitorPopoverStageTitle")).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(600))
 			ui.Text(galleryText(c.Locale(), "taskMonitorPopoverStageBody")).Style(chatCaption())
 			ui.Box().Style(style.Grow(1), style.MinHeight(120))
 
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8), style.Padding(6, 10), theme.Style(func(t *theme.Tokens) style.Attr { return style.Radius(t.Radius.Control) }), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5))).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8), style.Padding(6, 10), paintutil.ControlRadius(theme.TokensOf()), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5))).Children(func() {
 				ui.Text(galleryText(c.Locale(), "taskMonitorBarLabel")).Style(chatCaption(), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 				taskmonitor.Popover(&d.popover, opts)
 			})
@@ -286,8 +290,8 @@ func (d *taskMonitorDemo) settings() {
 			{"taskMonitorActionComplete", func() { d.completeOne() }},
 			{"taskMonitorActionClear", d.clearFinished},
 			{"taskMonitorActionReset", func() {
-				d.tasks.Set(defaultMonitorTasks())
-				d.lastAction.Set(monitorReceipt{})
+				d.tasks.Set(new(defaultMonitorTasks()))
+				d.lastAction.Set(&monitorReceipt{})
 			}},
 		} {
 			button.Button(galleryText(c.Locale(), action.key), button.Options{
@@ -313,7 +317,7 @@ func (s *State) taskMonitorSections() documentDetail {
 			Feedback: func() {
 				c := ui.Current()
 				ui.Text(func() string {
-					r := d.lastAction.Get()
+					r := *d.lastAction.Get()
 					if r.action == "" {
 						return galleryText(c.Locale(), "taskMonitorFeedbackIdle")
 					}
