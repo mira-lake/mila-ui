@@ -230,6 +230,50 @@ func runPassProp(f *loadedFile, schema *DispositionSchema, report *MigrationRepo
 						Snippet:         nodeSnippet(f.Fset, f.Src, lit),
 						SuggestedAction: "verify merged live_func field",
 					})
+				} else if hasStatic {
+					staticKV := lit.Elts[staticIdx].(*ast.KeyValueExpr)
+					valExpr := ast.Unparen(staticKV.Value)
+					if id, ok := valExpr.(*ast.Ident); ok && id.Name == "nil" {
+						continue
+					}
+					if tv, ok := f.Info.Types[staticKV.Value]; ok && tv.Type != nil {
+						if _, isSig := types.Unalias(tv.Type).(*types.Signature); isSig {
+							// Already a func() T getter (idempotent).
+							continue
+						}
+						// Zero-closure fast path: Icon: icons.Plus() -> Icon: icons.Plus.
+						if call, isCall := valExpr.(*ast.CallExpr); isCall && len(call.Args) == 0 {
+							if funTV, ok := f.Info.Types[call.Fun]; ok && funTV.Type != nil {
+								if sig, ok := types.Unalias(funTV.Type).(*types.Signature); ok && sig.Params().Len() == 0 && sig.Results().Len() == 1 {
+									if types.Identical(sig.Results().At(0).Type(), tv.Type) {
+										edits = append(edits, TextEdit{
+											Start:   offsetOf(f.Fset, staticKV.Value.Pos()),
+											End:     offsetOf(f.Fset, staticKV.Value.End()),
+											Replace: nodeBytes(f.Fset, f.Src, call.Fun),
+										})
+										continue
+									}
+								}
+							}
+						}
+						if typeExpr, ok := formatTypeInFile(f, tv.Type); ok {
+							valSrc := nodeBytes(f.Fset, f.Src, staticKV.Value)
+							edits = append(edits, TextEdit{
+								Start:   offsetOf(f.Fset, staticKV.Value.Pos()),
+								End:     offsetOf(f.Fset, staticKV.Value.End()),
+								Replace: fmt.Sprintf("func() %s { return %s }", typeExpr, valSrc),
+							})
+							continue
+						}
+					}
+					report.Add(ReportItem{
+						File:            f.RelPath,
+						Line:            lineOf(f.Fset, staticKV.Pos()),
+						Pass:            "prop",
+						Kind:            "live-func-manual-review",
+						Snippet:         nodeSnippet(f.Fset, f.Src, staticKV),
+						SuggestedAction: "wrap static value into func() T getter manually",
+					})
 				}
 
 			case "chain":
@@ -307,6 +351,46 @@ func runPassProp(f *loadedFile, schema *DispositionSchema, report *MigrationRepo
 		edits = append(edits, *propImportEdit)
 	}
 	return edits, nil
+}
+
+// formatTypeInFile formats typ using import aliases already visible in f.
+// Returns false if typ references an unimported external package.
+func formatTypeInFile(f *loadedFile, typ types.Type) (string, bool) {
+	if typ == nil {
+		return "", false
+	}
+	if basic, ok := types.Unalias(typ).(*types.Basic); ok && basic.Info()&types.IsUntyped != 0 {
+		switch basic.Kind() {
+		case types.UntypedInt:
+			return "int", true
+		case types.UntypedFloat:
+			return "float32", true
+		case types.UntypedBool:
+			return "bool", true
+		case types.UntypedString:
+			return "string", true
+		default:
+			return "", false
+		}
+	}
+	pathToAlias := make(map[string]string, len(f.Imports))
+	for alias, pkgPath := range f.Imports {
+		if alias != "_" && alias != "." {
+			pathToAlias[pkgPath] = alias
+		}
+	}
+	missing := false
+	res := types.TypeString(typ, func(p *types.Package) string {
+		if p == nil || p.Path() == f.PkgPath {
+			return ""
+		}
+		if alias, ok := pathToAlias[p.Path()]; ok {
+			return alias
+		}
+		missing = true
+		return p.Name()
+	})
+	return res, !missing && res != ""
 }
 
 func renameKVKeyEdit(f *loadedFile, kv *ast.KeyValueExpr, newKey string) TextEdit {

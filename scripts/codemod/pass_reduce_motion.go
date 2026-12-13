@@ -41,7 +41,7 @@ type trueKVRef struct {
 	kv    *ast.KeyValueExpr
 }
 
-func runPassReduceMotion(f *loadedFile, _ *DispositionSchema, report *MigrationReport) ([]TextEdit, error) {
+func runPassReduceMotion(f *loadedFile, schema *DispositionSchema, report *MigrationReport) ([]TextEdit, error) {
 	parents := buildParentMap(f.File)
 	var edits []TextEdit
 
@@ -125,7 +125,7 @@ func runPassReduceMotion(f *loadedFile, _ *DispositionSchema, report *MigrationR
 			return true
 		}
 		pkgPath, typeName, _ := namedTypeKey(tv.Type)
-		if pkgPath == "" || isReduceMotionAllowlisted(pkgPath, typeName) {
+		if pkgPath == "" || isReduceMotionAllowlisted(pkgPath, typeName) || !schema.AllowsPackage(pkgPath) {
 			return true
 		}
 
@@ -226,8 +226,8 @@ func runPassReduceMotion(f *loadedFile, _ *DispositionSchema, report *MigrationR
 	}
 
 	// 3. In ui/* production packages (outside ui/theme and ui/motion.Policy),
-	// strip ReduceMotion* struct fields and rewrite 2-arg motion.Reduced(...) calls.
-	if !isTestFile && strings.HasPrefix(f.PkgPath, milaUIPrefix) {
+	// strip ReduceMotion* struct fields and (when running repo-wide) rewrite 2-arg motion.Reduced(...) calls.
+	if !isTestFile && strings.HasPrefix(f.PkgPath, milaUIPrefix) && schema.AllowsPackage(f.PkgPath) {
 		ast.Inspect(f.File, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.TypeSpec:
@@ -242,7 +242,7 @@ func runPassReduceMotion(f *loadedFile, _ *DispositionSchema, report *MigrationR
 					edits = append(edits, removeStructFieldNameEdits(f.Fset, f.Src, field, reduceMotionFieldNames)...)
 				}
 			case *ast.CallExpr:
-				if isTwoArgMotionReducedCall(f, x) {
+				if !schema.HasTargetPackages() && isTwoArgMotionReducedCall(f, x) {
 					start := offsetOf(f.Fset, x.Lparen) + 1
 					end := offsetOf(f.Fset, x.Rparen)
 					if start <= end {

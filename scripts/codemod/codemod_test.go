@@ -96,6 +96,8 @@ type Element interface {
 	Disabled(any) Element
 	Tooltip(any) Element
 }
+type SVG struct{}
+func Plus() *SVG { return nil }
 type Signal[T any] struct{}
 func (s *Signal[T]) Get() T { var z T; return z }
 type TesterOptions struct { ReduceMotion bool }
@@ -183,6 +185,8 @@ type Options struct {
 	Style            Style
 	Label            string
 	LabelFunc        func() string
+	Icon             *ui.SVG
+	IconFunc         func() *ui.SVG
 	Tooltip          string
 	TooltipFunc      func() string
 	Busy             bool
@@ -877,6 +881,74 @@ func Demo(cat i18n.Catalog) {
 		}
 		if kinds["i18n-live-required"] != 1 || kinds["dynamic-string-call-review"] != 1 {
 			t.Fatalf("unexpected report items: %+v", report.Items)
+		}
+	})
+
+	t.Run("target_packages_and_live_func_zero_closure", func(t *testing.T) {
+		schemaJSON := `{
+			"target_packages": ["github.com/mira-lake/mila-ui/ui/button"],
+			"structs": {
+				"github.com/mira-lake/mila-ui/ui/button.Options": {
+					"Icon": {"action": "live_func", "merge_from": "IconFunc"}
+				}
+			}
+		}`
+		schema, err := ParseDispositionSchema([]byte(schemaJSON))
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := `package sample
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/menu"
+)
+
+func Demo(raw *ui.SVG) {
+	_ = button.Button("A", button.Options{Icon: ui.Plus(), Disabled: true})
+	_ = button.Button("B", button.Options{Icon: raw})
+	_ = button.Button("C", button.Options{Icon: nil})
+	_ = menu.Menu(menu.Options{Trigger: button.Options{Icon: ui.Plus()}})
+}
+`
+		specs := append(baseStubPackages(), memPkgSpec{
+			importPath: milaModulePath + "/internal/sample",
+			files:      map[string]string{"sample.go": src},
+		})
+		f := buildMemoryFiles(t, specs, milaModulePath+"/internal/sample", "internal/sample/sample.go", false)
+		report := &MigrationReport{}
+		edits, err := runPassDisabled(f, schema, report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got1, err := applyEdits(f.Src, edits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		specs2 := append(baseStubPackages(), memPkgSpec{
+			importPath: milaModulePath + "/internal/sample",
+			files:      map[string]string{"sample.go": string(got1)},
+		})
+		f2 := buildMemoryFiles(t, specs2, milaModulePath+"/internal/sample", "internal/sample/sample.go", false)
+		edits2, err := runPassProp(f2, schema, report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got2, err := applyEdits(f2.Src, edits2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := string(got2)
+		for _, want := range []string{
+			`button.Button("A", button.Options{Icon: ui.Plus}).Disabled(true)`,
+			`button.Button("B", button.Options{Icon: func() *ui.SVG { return raw }})`,
+			`button.Button("C", button.Options{Icon: nil})`,
+			`Trigger: button.Options{Icon: ui.Plus}`,
+		} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("missing %q in:\n%s", want, got)
+			}
 		}
 	})
 }

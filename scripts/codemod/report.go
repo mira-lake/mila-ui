@@ -84,13 +84,15 @@ type FuncCtorDisposition struct {
 	Target string `json:"target"`
 }
 
-// DispositionSchema configures data-driven rewrites for Passes 2, 3, and 4.
+// DispositionSchema configures data-driven rewrites for Passes 1-4.
 type DispositionSchema struct {
+	TargetPackages   []string                               `json:"target_packages,omitempty"`
 	SliceItemTypes   []string                               `json:"slice_item_types,omitempty"`
 	Structs          map[string]map[string]FieldDisposition `json:"structs,omitempty"`
 	OptionsValues    map[string]OptionsValueDisposition     `json:"options_values,omitempty"`
 	FuncConstructors map[string]FuncCtorDisposition         `json:"func_constructors,omitempty"`
 	sliceItemSet     map[string]bool
+	targetPkgSet     map[string]bool
 }
 
 func (s *DispositionSchema) initIndexes() {
@@ -98,6 +100,21 @@ func (s *DispositionSchema) initIndexes() {
 	for _, t := range s.SliceItemTypes {
 		s.sliceItemSet[t] = true
 	}
+	s.targetPkgSet = make(map[string]bool, len(s.TargetPackages))
+	for _, p := range s.TargetPackages {
+		s.targetPkgSet[p] = true
+	}
+}
+
+func (s *DispositionSchema) AllowsPackage(pkgPath string) bool {
+	if s == nil || len(s.targetPkgSet) == 0 {
+		return true
+	}
+	return s.targetPkgSet[pkgPath]
+}
+
+func (s *DispositionSchema) HasTargetPackages() bool {
+	return s != nil && len(s.targetPkgSet) > 0
 }
 
 func (s *DispositionSchema) IsSliceItemType(typeKey string) bool {
@@ -133,7 +150,7 @@ func ParseDispositionSchema(data []byte) (*DispositionSchema, error) {
 		FuncConstructors: make(map[string]FuncCtorDisposition),
 	}
 	hasStructuredKey := false
-	for _, key := range []string{"structs", "slice_item_types", "options_values", "func_constructors"} {
+	for _, key := range []string{"target_packages", "structs", "slice_item_types", "options_values", "func_constructors"} {
 		if _, ok := raw[key]; ok {
 			hasStructuredKey = true
 			break

@@ -224,7 +224,7 @@ func runPassDisabled(f *loadedFile, schema *DispositionSchema, report *Migration
 			return true
 		}
 		pkgPath, typeName, fullKey := namedTypeKey(tv.Type)
-		if !strings.HasPrefix(pkgPath, milaUIPrefix) {
+		if !strings.HasPrefix(pkgPath, milaUIPrefix) || !schema.AllowsPackage(pkgPath) {
 			return true
 		}
 
