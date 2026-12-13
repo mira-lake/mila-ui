@@ -5,14 +5,11 @@ import base64
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 import fcntl
-import gzip
 import hashlib
 import http.client
 import json
 import mimetypes
 import os
-import re
-import shlex
 import shutil
 from pathlib import Path
 import ssl
@@ -26,6 +23,14 @@ import tempfile
 from typing import NamedTuple
 sys.dont_write_bytecode = True
 from build_job import active_job, run_owned
+from wasm_build import (
+    build_wasm,
+    check_wasm_module_paths,
+    compress_brotli,
+    compress_gzip,
+    validate_goflags,
+    wasm_build_env,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE_ASSET_LIMIT = 25 * 1024 * 1024
@@ -164,6 +169,10 @@ def main():
     mode.add_argument('--publish-main', action='store_true', help='publish the live origin/main to the shared Gallery')
     parser.add_argument('--config', type=Path, help='optional local configuration; required for publishing')
     parser.add_argument('--output', type=Path, help='preview records/output directory')
+    parser.add_argument('--wasm-mode', choices=('selective', 'default'), default='selective',
+                        help='Wasm compilation inlining mode (default: selective)')
+    parser.add_argument('--write-brotli', action='store_true',
+                        help='write pre-compressed .wasm.br sidecar assets when Brotli is available')
     args = parser.parse_args()
     config_path = args.config or Path.home()/'.config/mila-ui-preview.json'
     config = {}
@@ -191,7 +200,16 @@ def main():
         commit, dirty = source_revision()
         source_context = nullcontext((ROOT, commit, dirty))
     with source_context as (source, commit, dirty):
-        build_and_publish(config, args.build_only, args.publish_main, source, commit, dirty)
+        build_and_publish(
+            config,
+            args.build_only,
+            args.publish_main,
+            source,
+            commit,
+            dirty,
+            wasm_mode=args.wasm_mode,
+            write_brotli=args.write_brotli,
+        )
 
 
 def pages_destination(config, publish_main):
@@ -218,26 +236,24 @@ def pages_destination(config, publish_main):
     return target, token, production, branch
 
 
-def check_wasm_module_paths(wasm):
-    # Go build information uses a tab-delimited line for each replaced module.
-    if re.search(rb'(?:^|\n)=>\t(?:/|[A-Za-z]:[\\/]|\\\\)', wasm):
-        raise RuntimeError('Wasm build information contains an absolute replacement path')
-
-
-def build_and_publish(config, build_only, publish_main, source, commit, dirty):
+def build_and_publish(config, build_only, publish_main, source, commit, dirty, *,
+                      wasm_mode='selective', write_brotli=False):
     destination = None if build_only else pages_destination(config, publish_main)
-    public, record, info = _stage_public_site(config, build_only, source, commit, dirty)
+    public, record, info = _stage_public_site(
+        config, build_only, source, commit, dirty,
+        wasm_mode=wasm_mode, write_brotli=write_brotli,
+    )
     if build_only:
         print(public)
         return
     _upload_and_deploy(config, publish_main, destination, public, record, info)
 
 
-def write_wasm_assets(assets, compressed):
-    """Split one gzip stream into the fewest equally sized immutable assets."""
+def write_wasm_assets(assets, compressed, single_suffix='gz'):
+    """Split one compressed stream into the fewest equally sized immutable assets."""
     count = (len(compressed) + PAGE_ASSET_LIMIT - 1) // PAGE_ASSET_LIMIT
     size = (len(compressed) + count - 1) // count
-    suffix = 'gz' if count == 1 else 'part'
+    suffix = single_suffix if count == 1 else 'part'
     paths = []
     for offset in range(0, len(compressed), size):
         chunk = compressed[offset:offset+size]
@@ -247,14 +263,13 @@ def write_wasm_assets(assets, compressed):
     return paths
 
 
-def _stage_public_site(config, build_only, source, commit, dirty):
+def _stage_public_site(config, build_only, source, commit, dirty, *,
+                       wasm_mode='selective', write_brotli=False):
     env = dict(os.environ, GOWORK='off')
     if config.get('go_binary'):
         env['PATH'] = str(Path(config['go_binary']).parent) + os.pathsep + env.get('PATH', '')
     # Build the selected checkout, including when invoked from a Go workspace.
-    for flag in shlex.split(env.get('GOFLAGS', '')):
-        if flag.lstrip('-').split('=', 1)[0] in ('modfile', 'overlay'):
-            raise RuntimeError('Web builds require the checkout sources and go.mod without -modfile or -overlay')
+    validate_goflags(env)
     # Use the same source and checksum check as the repository build.
     subprocess.run(['python3', str(source/'scripts/check-sdk.py')], cwd=source, env=env, check=True)
     # Validate the same embedded messages used by direct Go/Wasm compilation,
@@ -265,19 +280,27 @@ def _stage_public_site(config, build_only, source, commit, dirty):
     version = 'build-' + str(build_number)
     record = Path(config['output']) / version
     # Published payloads are disposable; only explicit build-only output persists.
-    output = record if build_only else Path(tempfile.mkdtemp(prefix="preview-", dir=os.environ["TMPDIR"]))
+    output = record if build_only else Path(tempfile.mkdtemp(prefix='preview-', dir=os.environ.get('TMPDIR')))
     public = output / 'public'
     assets = public / 'assets'
     assets.mkdir(parents=True)
     print('Building component preview', version, flush=True)
-    build_env = dict(env, GOOS='js', GOARCH='wasm', CGO_ENABLED='0')
-    subprocess.run(['go', 'build', '-mod=readonly', '-trimpath', '-tags=mygo_noinspector',
-                    '-ldflags=-s -w', '-o', str(output/'app.wasm'), './cmd/gallery'],
-                   cwd=source, env=build_env, check=True)
-    wasm = (output/'app.wasm').read_bytes()
-    check_wasm_module_paths(wasm)
-    compressed = gzip.compress(wasm, compresslevel=9, mtime=0)
+    build_env = wasm_build_env(env)
+    wasm = build_wasm(
+        './cmd/gallery',
+        output/'app.wasm',
+        cwd=source,
+        env=env,
+        mode=wasm_mode,
+        runner=subprocess.run,
+    )
+    gzip6 = compress_gzip(wasm, level=6)
+    compressed = compress_gzip(wasm, level=9)
+    brotli_data = compress_brotli(wasm) if write_brotli else None
     wasm_paths = write_wasm_assets(assets, compressed)
+    brotli_paths = None
+    if write_brotli and brotli_data is not None:
+        brotli_paths = write_wasm_assets(assets, brotli_data, single_suffix='br')
     goroot = Path(subprocess.check_output(['go', 'env', 'GOROOT'], cwd=source, env=build_env, text=True).strip())
     runtime = (goroot/'lib/wasm/wasm_exec.js').read_bytes()
     runtime_name = 'wasm_exec.' + hashlib.sha256(runtime).hexdigest()[:12] + '.js'
@@ -414,13 +437,30 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
     boot_config = json.dumps({'version': version, 'commit': commit}).replace('<', r'\u003c')
     html = html.replace('PREVIEW_CONFIG', boot_config)
     (public/'index.html').write_text(html)
-    info = {'version': version, 'build_number': build_number, 'commit': commit, 'built_at': now.isoformat(), 'scope': 'components-only', 'wasm_sha256': hashlib.sha256(wasm).hexdigest(), 'wasm_bytes': len(wasm), 'download_bytes': len(compressed), 'working_tree_dirty': dirty, 'interface_font': 'geist-noto-sc'}
+    info = {
+        'version': version,
+        'build_number': build_number,
+        'commit': commit,
+        'built_at': now.isoformat(),
+        'scope': 'components-only',
+        'wasm_sha256': hashlib.sha256(wasm).hexdigest(),
+        'wasm_bytes': len(wasm),
+        'wasm_gzip6_bytes': len(gzip6),
+        'wasm_brotli_bytes': len(brotli_data) if brotli_data is not None else None,
+        'wasm_build_mode': wasm_mode,
+        'download_bytes': len(compressed),
+        'working_tree_dirty': dirty,
+        'interface_font': 'geist-noto-sc',
+    }
+    if brotli_paths is not None:
+        info['wasm_brotli_paths'] = brotli_paths
     (public/'version.json').write_text(json.dumps(info, indent=2)+'\n')
     if not build_only:
         (record/'version.json').write_text(json.dumps(info, indent=2)+'\n')
     (public/'_headers').write_text('/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/version.json\n  Cache-Control: no-store\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n')
     (record/'README.md').write_text('Mila UI preview '+version+'. Source and version metadata are persistent. Published payload/compiler scratch are reclaimed by the owning build job; deployment.json retains the immutable URL and hashes. Explicit --build-only output is retained as a requested local artifact.\n')
-    print('Built:', len(wasm), 'Wasm bytes;', len(compressed), 'download bytes', flush=True)
+    brotli_note = f'; {len(brotli_data)} brotli bytes' if brotli_data is not None else ''
+    print('Built:', len(wasm), 'Wasm bytes;', len(gzip6), 'gzip-6 bytes;', len(compressed), 'download bytes' + brotli_note, flush=True)
     return public, record, info
 
 
@@ -445,7 +485,12 @@ def page_assets(public):
         digest.update(file.suffix.encode())
         key = digest.hexdigest()
         manifest['/'+file.relative_to(public).as_posix()] = key
-        mime = 'application/gzip' if file.suffix == '.gz' else mimetypes.guess_type(file.name)[0]
+        if file.suffix == '.gz':
+            mime = 'application/gzip'
+        elif file.suffix == '.br':
+            mime = 'application/octet-stream'
+        else:
+            mime = mimetypes.guess_type(file.name)[0]
         assets.setdefault(key, PageAsset(file, mime or 'application/octet-stream', size))
     return assets, manifest
 

@@ -62,9 +62,20 @@ func TestGeneratePackageUsesEscapedSVGConstantsDeterministically(t *testing.T) {
 			t.Errorf("generated source missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"//go:embed", "var aliases", "var byName"} {
+	for _, unwanted := range []string{"//go:embed", "var aliases", "var byName", `"slices"`, "slices.Clone", "range cache"} {
 		if strings.Contains(generated, unwanted) {
 			t.Errorf("generated source contains %q", unwanted)
+		}
+	}
+	for _, want := range []string{
+		"byGlyph = make(map[*ui.SVG]string, 64)",
+		"byGlyph[svg] = name",
+		"name, ok := byGlyph[glyph]",
+		"out := make([]string, len(allNames))",
+		"copy(out, allNames)",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated source missing %q", want)
 		}
 	}
 }

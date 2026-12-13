@@ -255,7 +255,9 @@ func callerEditorWrites(f productionFile, fn *ast.FuncDecl) []string {
 var boundedGlobalMaps = map[string]int{
 	"ui/icons/animated_recipes.go:animatedByName": 1, // Built once from the embedded animation registry.
 	"ui/icons/icons.go:cache":                     1, // Keys are names from the embedded icon set.
+	"ui/icons/icons.go:byGlyph":                   1, // Reverse lookup 1:1 with the embedded icon set.
 	"ui/icons/brands/brands.go:cache":             1, // Keys are names from the embedded brand set.
+	"ui/icons/brands/brands.go:byGlyph":           1, // Reverse lookup 1:1 with the embedded brand set.
 }
 
 // Each entry names the declaration that owns the single insertion site.

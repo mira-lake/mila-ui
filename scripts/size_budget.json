@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "budget_metric": "gzip6_bytes",
+  "mode": "selective",
+  "ceiling_buffer_ratio": 1.02,
+  "selective_noinline_packages": [
+    "github.com/mira-lake/mila-ui/...",
+    "github.com/egoist/mygo/ui/chart",
+    "github.com/egoist/mygo/ui/editor",
+    "github.com/egoist/mygo/ui/markdown",
+    "github.com/egoist/mygo/ui/markdown/parser",
+    "github.com/egoist/mygo/ui/richtext",
+    "github.com/egoist/mygo/ui/shader",
+    "github.com/egoist/mygo/ui/syntax"
+  ],
+  "selective_inline_overrides": [
+    "github.com/mira-lake/mila-ui/internal/uikernel/...",
+    "github.com/mira-lake/mila-ui/ui/theme",
+    "github.com/mira-lake/mila-ui/ui/motion",
+    "github.com/mira-lake/mila-ui/ui/prop"
+  ],
+  "profiles": {
+    "probe_core": {
+      "measured_raw_bytes": 25943684,
+      "measured_gzip6_bytes": 6125181,
+      "current_ceiling_bytes": 6247685,
+      "v1_target_bytes": 8912896
+    },
+    "probe_workspace": {
+      "measured_raw_bytes": 43323134,
+      "measured_gzip6_bytes": 9474241,
+      "current_ceiling_bytes": 9663726,
+      "v1_target_bytes": 8053104
+    },
+    "gallery": {
+      "measured_raw_bytes": 122471947,
+      "measured_gzip6_bytes": 24297273,
+      "current_ceiling_bytes": 24783219,
+      "v1_target_bytes": 20971520
+    }
+  }
+}

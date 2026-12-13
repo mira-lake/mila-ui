@@ -6,7 +6,6 @@
 package icons
 
 import (
-	"slices"
 	"strings"
 	"sync"
 
@@ -16,6 +15,7 @@ import (
 var (
 	cacheMu sync.RWMutex
 	cache   = make(map[string]*ui.SVG, 64)
+	byGlyph = make(map[*ui.SVG]string, 64)
 )
 
 func loadRaw(name, raw string) *ui.SVG {
@@ -33,6 +33,7 @@ func loadRaw(name, raw string) *ui.SVG {
 		return existing
 	}
 	cache[name] = svg
+	byGlyph[svg] = name
 	cacheMu.Unlock()
 	return svg
 }
@@ -62,6 +63,8 @@ func mustLoad(name string) *ui.SVG {
 }
 
 // ByName returns the shared *ui.SVG for a kebab-case icon name and true if found.
+// Calling ByName retains all embedded SVG literals in the binary; prefer typed
+// accessors when the icon set is known at compile time.
 func ByName(name string) (*ui.SVG, bool) {
 	k := strings.TrimSpace(strings.ToLower(name))
 	svg := load(k)
@@ -69,26 +72,29 @@ func ByName(name string) (*ui.SVG, bool) {
 }
 
 // NameOf returns the canonical name of a shared embedded glyph.
-// It searches already loaded assets; nil and caller-created SVGs have no name.
+// It checks already loaded assets in O(1) time; nil and caller-created SVGs have no name.
 func NameOf(glyph *ui.SVG) (string, bool) {
-	cacheMu.RLock()
-	defer cacheMu.RUnlock()
-	for name, svg := range cache {
-		if svg == glyph {
-			return name, true
-		}
+	if glyph == nil {
+		return "", false
 	}
-	return "", false
+	cacheMu.RLock()
+	name, ok := byGlyph[glyph]
+	cacheMu.RUnlock()
+	return name, ok
 }
 
 // Must returns the shared *ui.SVG for a kebab-case icon name, or panics if unknown.
+// Calling Must retains all embedded SVG literals in the binary; prefer typed
+// accessors when the icon set is known at compile time.
 func Must(name string) *ui.SVG {
 	return mustLoad(strings.TrimSpace(strings.ToLower(name)))
 }
 
 // Names returns a sorted copy of all canonical kebab-case icon names in the package.
 func Names() []string {
-	return slices.Clone(allNames)
+	out := make([]string, len(allNames))
+	copy(out, allNames)
+	return out
 }
 
 var allNames = []string{

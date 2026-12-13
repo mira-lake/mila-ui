@@ -30,39 +30,75 @@ func toPascal(kebab string) string {
 	return b.String()
 }
 
-func generatePackage(pkgName, dir, headerComment string, specialNames map[string]string) error {
-	metadata := struct {
-		Aliases map[string]string `json:"aliases"`
-		Roles   map[string]string `json:"roles"`
-	}{}
+type iconMetadata struct {
+	Aliases map[string]string `json:"aliases"`
+	Roles   map[string]string `json:"roles"`
+}
+
+type iconSpec struct {
+	pkgName       string
+	dir           string
+	headerComment string
+	specialNames  map[string]string
+	metadata      iconMetadata
+	names         []string
+	aliasNames    []string
+	svgData       map[string]string
+}
+
+func scanIconPackage(pkgName, dir, headerComment string, specialNames map[string]string) (*iconSpec, error) {
+	spec := &iconSpec{
+		pkgName:       pkgName,
+		dir:           dir,
+		headerComment: headerComment,
+		specialNames:  specialNames,
+	}
 	if pkgName == "icons" {
 		data, err := os.ReadFile(filepath.Join(dir, "metadata.json"))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if err := json.Unmarshal(data, &metadata); err != nil {
-			return err
+		if err := json.Unmarshal(data, &spec.metadata); err != nil {
+			return nil, err
 		}
 	}
 	svgDir := filepath.Join(dir, "svg")
 	entries, err := os.ReadDir(svgDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var names []string
 	for _, e := range entries {
 		if !e.IsDir() && strings.HasSuffix(e.Name(), ".svg") {
-			names = append(names, strings.TrimSuffix(e.Name(), ".svg"))
+			spec.names = append(spec.names, strings.TrimSuffix(e.Name(), ".svg"))
 		}
 	}
-	sort.Strings(names)
+	sort.Strings(spec.names)
 
-	funcName := func(name string) string {
-		if custom, ok := specialNames[name]; ok {
-			return custom
-		}
-		return toPascal(name)
+	spec.aliasNames = make([]string, 0, len(spec.metadata.Aliases))
+	for name := range spec.metadata.Aliases {
+		spec.aliasNames = append(spec.aliasNames, name)
 	}
+	sort.Strings(spec.aliasNames)
+
+	spec.svgData = make(map[string]string, len(spec.names))
+	for _, n := range spec.names {
+		data, err := os.ReadFile(filepath.Join(svgDir, n+".svg"))
+		if err != nil {
+			return nil, err
+		}
+		spec.svgData[n] = string(data)
+	}
+	return spec, nil
+}
+
+func (s *iconSpec) funcName(name string) string {
+	if custom, ok := s.specialNames[name]; ok {
+		return custom
+	}
+	return toPascal(name)
+}
+
+func renderIconPackage(spec *iconSpec) ([]byte, error) {
 	used := map[string]string{
 		"ByName": "ByName lookup", "NameOf": "NameOf lookup",
 		"Must": "Must lookup", "Names": "Names inventory",
@@ -75,17 +111,11 @@ func generatePackage(pkgName, dir, headerComment string, specialNames map[string
 		return nil
 	}
 
-	aliasNames := make([]string, 0, len(metadata.Aliases))
-	for name := range metadata.Aliases {
-		aliasNames = append(aliasNames, name)
-	}
-	sort.Strings(aliasNames)
-
 	var buf bytes.Buffer
-	buf.WriteString(headerComment)
-	buf.WriteString("\npackage " + pkgName + "\n\n")
-	buf.WriteString("import (\n\t\"slices\"\n\t\"strings\"\n\t\"sync\"\n\n\t\"github.com/egoist/mygo/ui\"\n)\n\n")
-	buf.WriteString("var (\n\tcacheMu sync.RWMutex\n\tcache   = make(map[string]*ui.SVG, 64)\n)\n\n")
+	buf.WriteString(spec.headerComment)
+	buf.WriteString("\npackage " + spec.pkgName + "\n\n")
+	buf.WriteString("import (\n\t\"strings\"\n\t\"sync\"\n\n\t\"github.com/egoist/mygo/ui\"\n)\n\n")
+	buf.WriteString("var (\n\tcacheMu sync.RWMutex\n\tcache   = make(map[string]*ui.SVG, 64)\n\tbyGlyph = make(map[*ui.SVG]string, 64)\n)\n\n")
 	buf.WriteString(`func loadRaw(name, raw string) *ui.SVG {
 	cacheMu.RLock()
 	if svg, ok := cache[name]; ok {
@@ -101,6 +131,7 @@ func generatePackage(pkgName, dir, headerComment string, specialNames map[string
 		return existing
 	}
 	cache[name] = svg
+	byGlyph[svg] = name
 	cacheMu.Unlock()
 	return svg
 }
@@ -125,12 +156,14 @@ func load(name string) *ui.SVG {
 	buf.WriteString(`func mustLoad(name string) *ui.SVG {
 	svg := load(name)
 	if svg == nil {
-		panic("` + pkgName + `: missing embedded svg: " + name)
+		panic("` + spec.pkgName + `: missing embedded svg: " + name)
 	}
 	return svg
 }
 
 // ByName returns the shared *ui.SVG for a kebab-case icon name and true if found.
+// Calling ByName retains all embedded SVG literals in the binary; prefer typed
+// accessors when the icon set is known at compile time.
 func ByName(name string) (*ui.SVG, bool) {
 	k := strings.TrimSpace(strings.ToLower(name))
 	svg := load(k)
@@ -138,85 +171,99 @@ func ByName(name string) (*ui.SVG, bool) {
 }
 
 // NameOf returns the canonical name of a shared embedded glyph.
-// It searches already loaded assets; nil and caller-created SVGs have no name.
+// It checks already loaded assets in O(1) time; nil and caller-created SVGs have no name.
 func NameOf(glyph *ui.SVG) (string, bool) {
-	cacheMu.RLock()
-	defer cacheMu.RUnlock()
-	for name, svg := range cache {
-		if svg == glyph {
-			return name, true
-		}
+	if glyph == nil {
+		return "", false
 	}
-	return "", false
+	cacheMu.RLock()
+	name, ok := byGlyph[glyph]
+	cacheMu.RUnlock()
+	return name, ok
 }
 
 // Must returns the shared *ui.SVG for a kebab-case icon name, or panics if unknown.
+// Calling Must retains all embedded SVG literals in the binary; prefer typed
+// accessors when the icon set is known at compile time.
 func Must(name string) *ui.SVG {
 	return mustLoad(strings.TrimSpace(strings.ToLower(name)))
 }
 
 // Names returns a sorted copy of all canonical kebab-case icon names in the package.
 func Names() []string {
-	return slices.Clone(allNames)
+	out := make([]string, len(allNames))
+	copy(out, allNames)
+	return out
 }
 
 var allNames = []string{
 `)
-	for _, n := range names {
+	for _, n := range spec.names {
 		fmt.Fprintf(&buf, "\t%q,\n", n)
 	}
 	buf.WriteString("}\n\n")
 	buf.WriteString("func canonicalAlias(name string) string {\n\tswitch name {\n")
-	for _, name := range aliasNames {
-		fmt.Fprintf(&buf, "\tcase %q:\n\t\treturn %q\n", name, metadata.Aliases[name])
+	for _, name := range spec.aliasNames {
+		fmt.Fprintf(&buf, "\tcase %q:\n\t\treturn %q\n", name, spec.metadata.Aliases[name])
 	}
 	buf.WriteString("\tdefault:\n\t\treturn name\n\t}\n}\n\n")
 	buf.WriteString("func lookupRaw(name string) (string, bool) {\n\tswitch name {\n")
-	for _, name := range names {
-		fmt.Fprintf(&buf, "\tcase %q:\n\t\treturn svg%s, true\n", name, funcName(name))
+	for _, name := range spec.names {
+		fmt.Fprintf(&buf, "\tcase %q:\n\t\treturn svg%s, true\n", name, spec.funcName(name))
 	}
 	buf.WriteString("\tdefault:\n\t\treturn \"\", false\n\t}\n}\n\n")
 
-	glyphs := make(map[string]bool, len(names))
-	for _, n := range names {
-		fn := funcName(n)
+	glyphs := make(map[string]bool, len(spec.names))
+	for _, n := range spec.names {
+		fn := spec.funcName(n)
 		if err := claim(fn, n); err != nil {
-			return err
+			return nil, err
 		}
 		glyphs[n] = true
-		data, err := os.ReadFile(filepath.Join(svgDir, n+".svg"))
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(&buf, "const svg%s = %s\n\n", fn, strconv.Quote(string(data)))
-		if role := metadata.Roles[n]; role != "" {
+		fmt.Fprintf(&buf, "const svg%s = %s\n\n", fn, strconv.Quote(spec.svgData[n]))
+		if role := spec.metadata.Roles[n]; role != "" {
 			fmt.Fprintf(&buf, "// %s returns the shared %q glyph (%s). Treat it as read-only.\n", fn, n, role)
 		} else {
 			fmt.Fprintf(&buf, "// %s returns the shared %q glyph. Treat it as read-only.\n", fn, n)
 		}
 		fmt.Fprintf(&buf, "func %s() *ui.SVG { return loadRaw(%q, svg%s) }\n\n", fn, n, fn)
 	}
-	for _, name := range aliasNames {
-		fn, target := funcName(name), metadata.Aliases[name]
+	for _, name := range spec.aliasNames {
+		fn, target := spec.funcName(name), spec.metadata.Aliases[name]
 		if !glyphs[target] {
-			return fmt.Errorf("alias %s targets missing glyph %s", name, target)
+			return nil, fmt.Errorf("alias %s targets missing glyph %s", name, target)
 		}
 		if used[fn] == target {
 			// This spelling already resolves to the canonical accessor.
 			continue
 		}
 		if err := claim(fn, name); err != nil {
-			return err
+			return nil, err
 		}
-		fmt.Fprintf(&buf, "// %s is an alias for [%s]. Treat it as read-only.\nfunc %s() *ui.SVG { return loadRaw(%q, svg%s) }\n\n", fn, funcName(target), fn, target, funcName(target))
+		targetFn := spec.funcName(target)
+		fmt.Fprintf(&buf, "// %s is an alias for [%s]. Treat it as read-only.\nfunc %s() *ui.SVG { return loadRaw(%q, svg%s) }\n\n", fn, targetFn, fn, target, targetFn)
 	}
+	return buf.Bytes(), nil
+}
 
-	formatted, err := format.Source(buf.Bytes())
+func formatAndWrite(outFile string, raw []byte) error {
+	formatted, err := format.Source(raw)
 	if err != nil {
 		return err
 	}
-	outFile := filepath.Join(dir, pkgName+".go")
 	return os.WriteFile(outFile, formatted, 0644)
+}
+
+func generatePackage(pkgName, dir, headerComment string, specialNames map[string]string) error {
+	spec, err := scanIconPackage(pkgName, dir, headerComment, specialNames)
+	if err != nil {
+		return err
+	}
+	raw, err := renderIconPackage(spec)
+	if err != nil {
+		return err
+	}
+	return formatAndWrite(filepath.Join(dir, pkgName+".go"), raw)
 }
 
 func main() {

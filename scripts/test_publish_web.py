@@ -546,6 +546,7 @@ class LocalPreviewTest(unittest.TestCase):
                 self.assertIn('-trimpath', args)
                 self.assertIn('-tags=mygo_noinspector', args)
                 self.assertIn('-ldflags=-s -w', args)
+                self.assertIn('-gcflags=github.com/mira-lake/mila-ui/...=-l', args)
                 self.assertEqual((env['GOOS'], env['GOARCH'], env['CGO_ENABLED']), ('js', 'wasm', '0'))
                 wasm_env.update(env)
                 Path(args[args.index('-o')+1]).write_bytes(b'wasm')
@@ -666,6 +667,58 @@ class LocalPreviewTest(unittest.TestCase):
                                          str(Path(__file__).with_name('test_web_startup.js')), str(public)],
                                         capture_output=True, text=True, timeout=15)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_brotli_metadata_and_optional_sidecar_assets(self):
+        from build_job import BuildJob
+        for write_br, br_payload in ((False, None), (False, b'br-bytes'), (True, b'br-bytes')):
+            with self.subTest(write_br=write_br, has_br=br_payload is not None), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                goroot = root/'go'
+                (goroot/'lib/wasm').mkdir(parents=True)
+                (goroot/'lib/wasm/wasm_exec.js').write_text('runtime')
+                argv = ['publish-web.py', '--build-only', '--output', str(root/'out')]
+                if write_br:
+                    argv.append('--write-brotli')
+
+                def output(args, **_):
+                    if args[:2] == ['git', 'rev-parse']:
+                        return 'source-sha\n'
+                    if args[:2] == ['git', 'status']:
+                        return ''
+                    return str(goroot)+'\n'
+
+                def build(args, **_):
+                    if '-o' in args:
+                        Path(args[args.index('-o')+1]).write_bytes(b'wasm-payload')
+
+                with (BuildJob(root/'scratch', root/'cache') as job,
+                      patch.dict(os.environ, job.env),
+                      patch.object(publisher.sys, 'argv', argv),
+                      patch.object(publisher.subprocess, 'run', side_effect=build),
+                      patch.object(publisher.subprocess, 'check_output', side_effect=output),
+                      patch.object(publisher, 'compress_brotli', return_value=br_payload) as mock_br):
+                    publisher.main()
+                if write_br:
+                    mock_br.assert_called_once()
+                else:
+                    mock_br.assert_not_called()
+                public = root/'out/build-1/public'
+                info = json.loads((public/'version.json').read_text())
+                self.assertEqual(info['wasm_build_mode'], 'selective')
+                self.assertEqual(info['wasm_gzip6_bytes'], len(gzip.compress(b'wasm-payload', compresslevel=6, mtime=0)))
+                expected_br = len(br_payload) if (write_br and br_payload is not None) else None
+                self.assertEqual(info['wasm_brotli_bytes'], expected_br)
+                br_files = list((public/'assets').glob('*.wasm.br'))
+                if write_br and br_payload is not None:
+                    self.assertEqual(len(br_files), 1)
+                    self.assertEqual(br_files[0].read_bytes(), br_payload)
+                    self.assertEqual(info['wasm_brotli_paths'], ['assets/' + br_files[0].name])
+                    assets, manifest = publisher.page_assets(public)
+                    key = manifest['/assets/' + br_files[0].name]
+                    self.assertEqual(assets[key].mime, 'application/octet-stream')
+                else:
+                    self.assertEqual(br_files, [])
+                    self.assertNotIn('wasm_brotli_paths', info)
 
     def test_unconfigured_publication_fails_before_compilation(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(publisher.Path, 'home', return_value=Path(temp)), patch.object(publisher.sys, 'argv', ['publish-web.py']), patch.object(publisher.subprocess, 'run') as build, patch.object(publisher, 'api') as api, patch('sys.stderr', new_callable=io.StringIO) as errors:
