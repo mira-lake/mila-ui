@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -107,7 +108,7 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 				c.derivedOther = true
 			}
 		}
-		slices.SortFunc(c.categories, func(a, b Category) int { return strings.Compare(a.ID, b.ID) })
+		sort.Slice(c.categories, func(i, j int) bool { return c.categories[i].ID < c.categories[j].ID })
 	} else {
 		seen := map[string]bool{}
 		for _, g := range categories {

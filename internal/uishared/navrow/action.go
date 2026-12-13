@@ -70,12 +70,16 @@ func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B, opts ...Ro
 	if !action.Valid() {
 		return action
 	}
+	readActive, _, _ := boolSource(active)
+	return styleRowAction(row, action, readActive, opts...)
+}
+
+func styleRowAction(row, action ui.Element, readActive func() bool, opts ...RowActionOptions) ui.Element {
 	var o RowActionOptions
 	if len(opts) > 0 {
 		o = opts[0]
 	}
 
-	readActive, _, _ := boolSource(active)
 	if !readers.IsNil(o.Active) {
 		readActive = o.Active.Get
 	}

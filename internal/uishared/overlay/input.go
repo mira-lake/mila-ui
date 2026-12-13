@@ -219,8 +219,12 @@ func TrackPreedit[F TextField](field F, hub *InputHub) *PreeditTracker {
 // through hub without overwriting any caller ObserveInput slot. If supplied,
 // after receives each event with the updated marked state for that event.
 func TrackPreeditOn[F TextField](field F, hub *InputHub, after func(ui.InputEvent, bool)) *PreeditTracker {
-	markedSig := ui.NewSignal(false)
 	el, cr := unwrapTextField(field)
+	return trackPreeditOn(el, cr, hub, after)
+}
+
+func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, after func(ui.InputEvent, bool)) *PreeditTracker {
+	markedSig := ui.NewSignal(false)
 	if !el.Valid() {
 		return &PreeditTracker{markedSig: markedSig}
 	}
@@ -397,8 +401,12 @@ type editSourceState struct {
 // InputText event carrying a single non-composed byte (not preceded by an IME
 // composition commit).
 func TrackEditSourceOn[F TextField](field F, hub *InputHub, after func(ev ui.InputEvent, marked, directChar bool)) *EditSource {
-	state := &editSourceState{}
 	el, cr := unwrapTextField(field)
+	return trackEditSourceOn(el, cr, hub, after)
+}
+
+func trackEditSourceOn(el ui.Element, cr composingReader, hub *InputHub, after func(ev ui.InputEvent, marked, directChar bool)) *EditSource {
+	state := &editSourceState{}
 	if !el.Valid() {
 		return &EditSource{preedit: &PreeditTracker{markedSig: ui.NewSignal(false)}, state: state}
 	}
@@ -452,7 +460,7 @@ func TrackEditSourceOn[F TextField](field F, hub *InputHub, after func(ev ui.Inp
 		}
 	})
 
-	preedit := TrackPreeditOn(field, hub, func(ev ui.InputEvent, nextMarked bool) {
+	preedit := trackPreeditOn(el, cr, hub, func(ev ui.InputEvent, nextMarked bool) {
 		directChar := false
 		switch ev.Kind {
 		case ui.InputText:

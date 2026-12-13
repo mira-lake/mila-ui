@@ -3,6 +3,7 @@ package notification
 import (
 	"math"
 	"slices"
+	"sort"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -155,16 +156,7 @@ func (vp *viewportController) pruneFirstSeen(mounted []mountedCard) {
 	if len(dormant) <= maxDormantFirstSeen {
 		return
 	}
-	slices.SortFunc(dormant, func(a, b dormantEntry) int {
-		switch {
-		case a.orderSeq < b.orderSeq:
-			return -1
-		case a.orderSeq > b.orderSeq:
-			return 1
-		default:
-			return 0
-		}
-	})
+	sort.Slice(dormant, func(i, j int) bool { return dormant[i].orderSeq < dormant[j].orderSeq })
 	for _, entry := range dormant[:len(dormant)-maxDormantFirstSeen] {
 		delete(vp.firstSeen, entry.id)
 	}
@@ -183,19 +175,11 @@ func (vp *viewportController) registerCard(id string) uint64 {
 	}
 	cur := slices.Clone(vp.cardsSig.Peek())
 	cur = append(cur, mountedCard{id: id, seq: seq, orderSeq: orderSeq})
-	slices.SortStableFunc(cur, func(a, b mountedCard) int {
-		switch {
-		case a.orderSeq < b.orderSeq:
-			return -1
-		case a.orderSeq > b.orderSeq:
-			return 1
-		case a.seq < b.seq:
-			return -1
-		case a.seq > b.seq:
-			return 1
-		default:
-			return 0
+	sort.SliceStable(cur, func(i, j int) bool {
+		if cur[i].orderSeq != cur[j].orderSeq {
+			return cur[i].orderSeq < cur[j].orderSeq
 		}
+		return cur[i].seq < cur[j].seq
 	})
 	vp.pruneFirstSeen(cur)
 	vp.cardsSig.Set(cur)
