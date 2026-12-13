@@ -301,14 +301,11 @@ type readerStateDeps struct {
 	readOnLocate func() func(Note)
 }
 
-type paraItem struct {
-	id    string
-	index int
-}
+type paraItem keyutil.Indexed
 
 // String returns the compact key shown in the automation tree.
 func (p paraItem) String() string {
-	return keyutil.HashKey("annotation-paragraph-", p.id, strconv.Itoa(p.index))
+	return keyutil.HashKey("annotation-paragraph-", p.ID, strconv.Itoa(p.Index))
 }
 
 func mountReaderState(d readerStateDeps) {
@@ -743,7 +740,7 @@ func mountReaderState(d readerStateDeps) {
 			scheduleRelease()
 		})
 
-		paraListMemo := ui.NewMemoFunc(func() []paraItem {
+		paraListMemo := ui.NewMemoFunc(func() []keyutil.Indexed {
 			if isDiffViewMemo.Get() {
 				return nil
 			}
@@ -752,9 +749,9 @@ func mountReaderState(d readerStateDeps) {
 				return nil
 			}
 			n := doc.coreDoc().ParagraphCount()
-			out := make([]paraItem, n)
+			out := make([]keyutil.Indexed, n)
 			for i := range n {
-				out[i] = paraItem{id: doc.coreDoc().Paragraph(i).ID, index: i}
+				out[i] = keyutil.Indexed{ID: doc.coreDoc().Paragraph(i).ID, Index: i}
 			}
 			return out
 		}, slices.Equal)
@@ -787,8 +784,8 @@ func mountReaderState(d readerStateDeps) {
 			ui.Show(isDiffViewMemo, func() {
 				renderRevisionDiff(st, d.docMemo, versionSig, d.sizeMemo, d.heightMemo, d.tokens)
 			})
-			ui.For(paraListMemo, func(item paraItem) paraItem { return item }, func(item paraItem) {
-				mountReaderParagraph(paraDeps, item.id, item.index)
+			ui.For(paraListMemo, func(item keyutil.Indexed) paraItem { return paraItem(item) }, func(item keyutil.Indexed) {
+				mountReaderParagraph(paraDeps, item.ID, item.Index)
 			})
 
 			// Embedded selection input stays in flow below paragraphs.

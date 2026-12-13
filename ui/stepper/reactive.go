@@ -4,16 +4,14 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 // stepKey uniquely identifies one rendered row by its original ID and
 // occurrence ordinal without concatenating sentinel strings that could collide
 // with caller-provided IDs.
-type stepKey struct {
-	id  string
-	occ int
-}
+type stepKey keyutil.Indexed
 
 type stepEntry struct {
 	item  StepItem
@@ -35,11 +33,9 @@ func buildStepSnapshot(raw []StepItem) stepSnapshot {
 	}
 	keys := make([]stepKey, n)
 	byKey := make(map[stepKey]stepEntry, n)
-	counts := make(map[string]int, n)
+	counts := make(keyutil.Occurrences, n)
 	for i, it := range items {
-		occ := counts[it.ID]
-		counts[it.ID] = occ + 1
-		key := stepKey{id: it.ID, occ: occ}
+		key := stepKey(counts.Next(it.ID))
 		keys[i] = key
 		byKey[key] = stepEntry{item: it, index: i, total: n}
 	}

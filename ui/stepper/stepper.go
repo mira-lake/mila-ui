@@ -77,7 +77,7 @@ const (
 
 // String returns the compact key shown in the automation tree.
 func (k stepKey) String() string {
-	return keyutil.HashKey("stepper-step-", k.id) + "-" + strconv.Itoa(k.occ)
+	return keyutil.Indexed(k).Label("stepper-step-")
 }
 
 type stepperEnv struct {

@@ -25,14 +25,11 @@ type InputSegment struct {
 	Ref *ui.Element
 }
 
-type segmentKey struct {
-	id  string
-	occ int
-}
+type segmentKey keyutil.Indexed
 
 // String returns the compact key shown in the automation tree.
 func (k segmentKey) String() string {
-	return keyutil.HashKey("input-segment-", k.id) + "-" + strconv.Itoa(k.occ)
+	return keyutil.Indexed(k).Label("input-segment-")
 }
 
 type indexedSegment struct {
@@ -51,15 +48,13 @@ type preparedSegments struct {
 func prepareSegments(items []InputSegment, version uint64) preparedSegments {
 	keys := make([]segmentKey, len(items))
 	byKey := make(map[segmentKey]indexedSegment, len(items))
-	counts := make(map[string]int, len(items))
+	counts := make(keyutil.Occurrences, len(items))
 	for i, seg := range items {
 		id := seg.ID
 		if id == "" {
 			id = "#" + strconv.Itoa(i)
 		}
-		occ := counts[id]
-		counts[id] = occ + 1
-		k := segmentKey{id: id, occ: occ}
+		k := segmentKey(counts.Next(id))
 		keys[i] = k
 		byKey[k] = indexedSegment{seg: seg, index: i, total: len(items), version: version}
 	}

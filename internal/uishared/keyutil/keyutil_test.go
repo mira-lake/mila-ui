@@ -84,3 +84,23 @@ func TestHashKey(t *testing.T) {
 		t.Errorf("single-part HashKey = %q, want %q", got, want)
 	}
 }
+
+func TestOccurrencesKeepHostIdentitySeparateFromDisplay(t *testing.T) {
+	id := "alpha-1\x00beta"
+	counts := keyutil.Occurrences{}
+	for i, want := range []keyutil.Indexed{
+		{ID: id}, {}, {ID: "alpha"}, {ID: id, Index: 1}, {Index: 1},
+	} {
+		if got := counts.Next(want.ID); got != want {
+			t.Fatalf("row %d: got %v, want %v", i, got, want)
+		}
+	}
+	first := keyutil.Indexed{ID: id}
+	second := counts.Next(id)
+	if got, want := second.Label("field-"), keyutil.HashKey("field-", id)+"-2"; got != want {
+		t.Fatalf("automation key %q, want %q", got, want)
+	}
+	if second.Label("field-") == first.Label("field-") || second.Label("field-") == second.Label("tag-") {
+		t.Fatal("row occurrence or component prefix was lost")
+	}
+}

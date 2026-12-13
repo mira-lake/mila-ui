@@ -145,14 +145,11 @@ func renderRevisionBar(c *ui.Context, st *State, reducedMemo *ui.Memo[bool]) {
 		})
 }
 
-type diffRowKey struct {
-	key string
-	idx int
-}
+type diffRowKey keyutil.Indexed
 
 // String returns the compact key shown in the automation tree.
 func (k diffRowKey) String() string {
-	return keyutil.HashKey("annotation-diff-", k.key, strconv.Itoa(k.idx))
+	return keyutil.HashKey("annotation-diff-", k.ID, strconv.Itoa(k.Index))
 }
 
 func renderRevisionDiff(
@@ -172,21 +169,21 @@ func renderRevisionDiff(
 		return st.ensureDiff(d)
 	}, nil)
 
-	keysMemo := ui.NewMemoFunc(func() []diffRowKey {
+	keysMemo := ui.NewMemoFunc(func() []keyutil.Indexed {
 		rows := rowsMemo.Get()
-		out := make([]diffRowKey, len(rows))
+		out := make([]keyutil.Indexed, len(rows))
 		for i, r := range rows {
-			out[i] = diffRowKey{key: r.key, idx: i}
+			out[i] = keyutil.Indexed{ID: r.key, Index: i}
 		}
 		return out
 	}, slices.Equal)
 
-	ui.For(keysMemo, func(k diffRowKey) diffRowKey { return k }, func(k diffRowKey) {
+	ui.For(keysMemo, func(k keyutil.Indexed) diffRowKey { return diffRowKey(k) }, func(k keyutil.Indexed) {
 		rows := rowsMemo.Peek()
-		if k.idx >= len(rows) {
+		if k.Index >= len(rows) {
 			return
 		}
-		row := rows[k.idx]
+		row := rows[k.Index]
 		pSizeMemo := ui.NewMemo(func() float32 {
 			return annotationcore.HeadingFontSize(sizeMemo.Get(), row.heading)
 		})

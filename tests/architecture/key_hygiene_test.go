@@ -15,6 +15,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/gallery"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/ui/checkboxcard"
+	"github.com/mira-lake/mila-ui/ui/radiocard"
 )
 
 var (
@@ -194,21 +197,28 @@ func scanKeyHygieneFile(fset *token.FileSet, rel string, file *ast.File, info *t
 				return true
 			}
 		}
-		if len(call.Args) < 3 {
-			return true
-		}
-		name := gateMember(f, target, mygoUIImportPath)
-		switch name {
-		case "For", "ForStore", "List", "GridView", "Tree", "TreeBase":
+		var key ast.Expr
+		var kind string
+		switch {
+		case len(call.Args) == 2 && gateMember(f, target, modulePath+"/internal/uishared/mount") == "Session":
+			key, kind = call.Args[0], "mount.Session"
+		case len(call.Args) >= 3:
+			name := gateMember(f, target, mygoUIImportPath)
+			switch name {
+			case "For", "ForStore", "List", "GridView", "Tree", "TreeBase":
+			default:
+				return true
+			}
+			if info != nil && !packageFunction(calledObject(target, info), mygoUIImportPath, name) {
+				return true
+			}
+			key, kind = call.Args[1], "ui."+name
 		default:
 			return true
 		}
-		if info != nil && !packageFunction(calledObject(target, info), mygoUIImportPath, name) {
-			return true
-		}
-		key := ast.Unparen(call.Args[1])
-		kind := "ui." + name
-		if sig, ok := gateUnderlying(f, key).(*types.Signature); ok && sig.Results().Len() == 1 {
+		// Session reads (key, present). Only the first result is published.
+		key = ast.Unparen(key)
+		if sig, ok := gateUnderlying(f, key).(*types.Signature); ok && sig.Results().Len() > 0 {
 			if reason := keyTypeProblem(sig.Results().At(0).Type()); reason != "" {
 				violations = append(violations, fmt.Sprintf("%s:%d: %s: %s", rel, fset.Position(key.Pos()).Line, kind, reason))
 				return true
@@ -220,8 +230,8 @@ func scanKeyHygieneFile(fset *token.FileSet, rel string, file *ast.File, info *t
 				case *ast.FuncLit:
 					return false
 				case *ast.ReturnStmt:
-					for _, res := range v.Results {
-						checkKeyExpr(fset, rel, kind, res, info, &violations)
+					if len(v.Results) > 0 {
+						checkKeyExpr(fset, rel, kind, v.Results[0], info, &violations)
 					}
 				}
 				return true
@@ -299,6 +309,9 @@ type Element struct{}
 func (Element) Key(any) Element { return Element{} }
 func For[T any, K comparable](items []T, key func(T) K, row func(T)) {}
 `)
+	_, _, imports[modulePath+"/internal/uishared/mount"] = checkPkg(modulePath+"/internal/uishared/mount", `package mount
+func Session[K comparable](read func() (K,bool), build func(K)) {}
+`)
 	_, _, imports[modulePath+"/internal/uishared/overlay"] = checkPkg(modulePath+"/internal/uishared/overlay", `package overlay
 import "github.com/egoist/mygo/ui"
 func Owner(any, ...func(ui.Element)) ui.Element { return ui.Element{} }
@@ -337,6 +350,16 @@ func Owner(any, ...func(ui.Element)) ui.Element { return ui.Element{} }
 		{
 			name:      "rejects non-Stringer struct returned from a collection key function",
 			body:      `ui.For[int, badKey]([]int{1}, func(i int) badKey { return badKey{id: i} }, func(int){})`,
+			wantCount: 1,
+		},
+		{
+			name:      "rejects unsafe session key types even without a return expression",
+			body:      `var read func()(*State,bool); m.Session(read,func(*State){}); m.Session[badKey](func()(key badKey,ok bool){return},func(badKey){})`,
+			wantCount: 2,
+		},
+		{
+			name:      "checks session key strings but ignores the presence condition",
+			body:      `m.Session(func()(string,bool){return fmt.Sprintf("%p",s),true},func(string){}); m.Session(func()(goodKey,bool){return goodKey{},fmt.Sprintf("%p",s)!=""},func(goodKey){})`,
 			wantCount: 1,
 		},
 		{
@@ -380,6 +403,7 @@ func Owner(any, ...func(ui.Element)) ui.Element { return ui.Element{} }
 import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
+	m "github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 type State struct{}
@@ -393,6 +417,7 @@ func reserved(int) string { return "editor" }
 func sample(el ui.Element, s *State, st State, idx int) {
 	_, _, _, _ = el, s, st, idx
 	_ = fmt.Sprint
+	_ = m.Session[int]
 	_ = overlay.Owner
 `
 	for _, tc := range cases {
@@ -442,7 +467,7 @@ func nativeEditorKey(typ reflect.Type) bool {
 // extensions. A Tester exposes the accessibility tree without those keys.
 // Inspect the extensions after a frame so regular rows and overlays are
 // both covered. Fail explicitly if the SDK moves this storage.
-func sweepContextKeys(t *testing.T, c *ui.Context, route string) int {
+func contextKeys(t *testing.T, c *ui.Context) []reflect.Value {
 	t.Helper()
 	engine := reflect.ValueOf(c).Elem().FieldByName("e")
 	if !engine.IsValid() || engine.Kind() != reflect.Pointer || engine.IsNil() {
@@ -452,7 +477,7 @@ func sweepContextKeys(t *testing.T, c *ui.Context, route string) int {
 	if !table.IsValid() || table.Kind() != reflect.Slice {
 		t.Fatal("cannot inspect node extensions")
 	}
-	inspected, bareEditors, nativeRows := 0, 0, 0
+	var keys []reflect.Value
 	for i := 0; i < table.Len(); i++ {
 		entry := table.Index(i)
 		if entry.IsNil() {
@@ -462,10 +487,17 @@ func sweepContextKeys(t *testing.T, c *ui.Context, route string) int {
 		if !key.IsValid() || key.Kind() != reflect.Interface {
 			t.Fatal("cannot inspect element key")
 		}
-		if key.IsNil() {
-			continue
+		if !key.IsNil() {
+			keys = append(keys, key.Elem())
 		}
-		value := key.Elem()
+	}
+	return keys
+}
+
+func sweepContextKeys(t *testing.T, c *ui.Context, route string) int {
+	t.Helper()
+	inspected, bareEditors, nativeRows := 0, 0, 0
+	for _, value := range contextKeys(t, c) {
 		if nativeEditorKey(value.Type()) && !value.Type().Implements(stringerType) {
 			nativeRows++
 			continue
@@ -508,6 +540,34 @@ func sweepContextKeys(t *testing.T, c *ui.Context, route string) int {
 		t.Errorf("%s: duplicate bare \"editor\" key collision (%d occurrences)", route, bareEditors)
 	}
 	return inspected
+}
+
+func TestSessionAndChoiceKeys(t *testing.T) {
+	ui.TakeTurn(t)
+	var window *ui.Context
+	state := ui.NewSignal("session-open")
+	id := strings.Repeat("x", 180) + "\n%v"
+	choices := ui.NewSignalFunc([]checkboxcard.Option{{ID: id, Label: "Email", Checked: ui.NewSignal(true)}}, nil)
+	plans := ui.NewSignalFunc([]radiocard.Option{{ID: id, Label: "Local"}}, nil)
+	tt := ui.NewTester(func() {
+		window = ui.Current()
+		mount.Session(func() (string, bool) { return state.Get(), true }, func(string) {
+			ui.Text("Session")
+		})
+		checkboxcard.CheckboxCards(choices, checkboxcard.Options{})
+		radiocard.RadioCards(ui.NewSignal(""), plans, radiocard.Options{})
+	}, 600, 400)
+	defer tt.Close()
+	tt.Frame()
+	if sweepContextKeys(t, window, "choice cards") < 3 {
+		t.Fatal("expected a session and two live card keys")
+	}
+	for _, key := range contextKeys(t, window) {
+		if key.Kind() == reflect.String && key.String() == state.Peek() {
+			return
+		}
+	}
+	t.Fatal("the original session key is missing")
 }
 
 // TestGalleryRuntimeKeyHygieneSweep renders representative gallery modules and

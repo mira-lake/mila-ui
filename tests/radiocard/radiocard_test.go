@@ -111,6 +111,39 @@ func TestRadioCardsNativeSelectionIdentityAndDisabled(t *testing.T) {
 	}
 }
 
+func TestRadioCardLiveListContentKeepsNativeInputAndPreview(t *testing.T) {
+	selected := ui.NewSignal("a")
+	options := ui.NewSignalFunc([]radiocard.Option{
+		{ID: "a", Label: "First", Meta: "Basic"},
+		{ID: "b", Label: "Second"},
+	}, slices.Equal)
+	previews, changes := 0, 0
+	h := testkit.New(t, func() {
+		radiocard.RadioCards(selected, options, radiocard.Options{
+			Layout: radiocard.List, Compact: true,
+			Preview:  func(string) { previews++ },
+			OnChange: func(string) { changes++ },
+		})
+	})
+	h.MustFocus("First")
+	options.Set([]radiocard.Option{
+		{ID: "b", Label: "Second"},
+		{ID: "a", Label: "Renamed", Icon: icons.Sun(), Description: "Monthly", Meta: "Plus"},
+	})
+	h.Frame()
+	card := h.MustAccessByRole(ui.RoleRadio, "Renamed")
+	if !card.Focused || !card.Checked || card.Description != "Monthly; Plus" || !h.HasText("Plus") || h.HasText("Basic") {
+		t.Fatalf("renamed radio lost state or retained old content: %+v", card)
+	}
+	if previews != 2 || changes != 0 {
+		t.Fatalf("editing labels rebuilt previews or changed selection: previews=%d changes=%d", previews, changes)
+	}
+	h.Key(0, ui.KeyHome)
+	if !h.Focused("Second") || selected.Peek() != "b" || changes != 1 {
+		t.Fatalf("Home after reorder selected %q, changes=%d", selected.Peek(), changes)
+	}
+}
+
 func TestRadioCardsReadOnlyNilAndEmptySafety(t *testing.T) {
 	var nilSel *ui.Signal[string]
 	var nilOpts *ui.Signal[[]radiocard.Option]
@@ -544,5 +577,61 @@ func TestRadioCardsKeyboardUsesMountedSliceOrder(t *testing.T) {
 	h.Key(0, ui.KeyEnd)
 	if selected.Peek() != "b" || !h.Focused("Beta") || !slices.Equal(changes, []string{"b"}) {
 		t.Fatalf("End selected %q, focused Beta=%t, changes %v", selected.Peek(), h.Focused("Beta"), changes)
+	}
+}
+
+func TestRadioCardsKeysFollowMountedRows(t *testing.T) {
+	selected := ui.NewSignal("b")
+	options := ui.NewSignalFunc([]radiocard.Option{
+		{ID: "a", Label: "Blocked", Disabled: true},
+		{ID: "a", Label: "Hidden"},
+		{ID: "b", Label: "Beta"},
+		{ID: "c", Label: "Gamma"},
+	}, slices.Equal)
+	reads := 0
+	var changes []string
+	h := testkit.New(t, func() {
+		radiocard.RadioCards(selected, func() []radiocard.Option {
+			reads++
+			return options.Get()
+		}, radiocard.Options{OnChange: func(id string) { changes = append(changes, id) }})
+	})
+	h.MustFocus("Beta")
+	before := reads
+	h.Key(0, ui.KeyHome)
+	if !h.Focused("Beta") || selected.Peek() != "b" || len(changes) != 0 || reads != before {
+		t.Errorf("Home selected %q, changes %v, extra reads %d", selected.Peek(), changes, reads-before)
+	}
+	options.Set([]radiocard.Option{
+		{ID: "b", Label: "Beta"},
+		{ID: "c", Label: "Gamma"},
+		{ID: "b", Label: "Hidden"},
+	})
+	h.Frame()
+	before = reads
+	h.Key(0, ui.KeyRight)
+	if !h.Focused("Gamma") || selected.Peek() != "c" || !slices.Equal(changes, []string{"c"}) || reads != before {
+		t.Fatalf("Right selected %q, changes %v, extra reads %d", selected.Peek(), changes, reads-before)
+	}
+}
+
+func TestRadioCardsCanceledReleaseThenKeyboard(t *testing.T) {
+	selected := ui.NewSignal("a")
+	changes := 0
+	h := testkit.New(t, func() {
+		radiocard.RadioCards(selected, []radiocard.Option{
+			{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"},
+		}, radiocard.Options{OnChange: func(string) { changes++ }})
+	})
+	h.Press(h.MustAccessByRole(ui.RoleRadio, "Beta").Bounds.Center(), 0)
+	h.MustFocus("Alpha")
+	h.Release(ui.Point{X: 10, Y: 550})
+	if selected.Peek() != "a" || changes != 0 {
+		t.Fatal("canceled press made a selection")
+	}
+	h.MustFocus("Beta")
+	h.Key(0, ui.KeySpace)
+	if selected.Peek() != "b" || changes != 1 {
+		t.Fatalf("first Space selected %q, changes %d", selected.Peek(), changes)
 	}
 }

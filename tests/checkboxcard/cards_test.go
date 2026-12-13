@@ -725,10 +725,25 @@ func TestCheckboxCardsMemoFollowsEqualListSourceSwitch(t *testing.T) {
 	first.Set(nil)
 	next := slices.Clone(items)
 	next[0].Label = "Renamed"
+	next[0].Icon = icons.Bell()
+	next[0].Description = "Live alerts"
+	next[0].Meta = "Included"
 	second.Set(next)
 	h.Frame()
-	if card := access(t, h, "Renamed"); !card.Checked || !card.Focused {
-		t.Fatalf("renamed card lost selection or focus after source switch: %+v", card)
+	card := access(t, h, "Renamed")
+	if !card.Checked || !card.Focused || card.Description != "Live alerts; Included" || !h.HasText("Included") {
+		t.Fatalf("renamed card did not follow source switch: %+v", card)
+	}
+
+	next = slices.Clone(next)
+	next[0].Icon, next[0].Description, next[0].Meta = nil, "", ""
+	next[0].DisabledReason = "Offline"
+	second.Set(next)
+	h.Frame()
+	click(t, h, "Renamed")
+	card = access(t, h, "Renamed")
+	if !card.Disabled || !card.Checked || card.Description != "Offline" || !h.HasText("Offline") || h.HasText("Included") {
+		t.Fatalf("renamed card kept stale content or accepted a disabled edit: %+v", card)
 	}
 	click(t, h, "Beta")
 	if !a.Peek() || !b.Peek() || !slices.Equal(changes, []string{"a", "b"}) {
@@ -774,4 +789,77 @@ func TestCheckboxCardsAsyncOptions(t *testing.T) {
 			t.Fatalf("first edit checked=%t, changes %v", checked.Peek(), changes)
 		}
 	})
+}
+
+func TestCheckboxCardsReplaceOwnerDuringPress(t *testing.T) {
+	a, b := ui.NewSignal(false), ui.NewSignal(true)
+	row := func(v ui.Reader[bool]) []checkboxcard.Option {
+		return []checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: v}}
+	}
+	options := ui.NewSignalFunc(row(a), nil)
+	var changes []bool
+	h := testkit.New(t, func() {
+		checkboxcard.CheckboxCards(options, checkboxcard.Options{
+			OnChange: func(_ string, v bool) { changes = append(changes, v) },
+		})
+	})
+	pt := access(t, h, "Alpha").Bounds.Center()
+	h.Press(pt, 0)
+	options.Set(row(b))
+	h.Release(pt)
+	card := access(t, h, "Alpha")
+	if a.Peek() || !b.Peek() || !card.Checked || len(changes) != 0 {
+		t.Fatalf("release after switch: old %t, new %t, checked %t, changes %v", a.Peek(), b.Peek(), card.Checked, changes)
+	}
+	click(t, h, "Alpha")
+	if a.Peek() || b.Peek() || !slices.Equal(changes, []bool{false}) {
+		t.Fatalf("new edit: old %t, new %t, changes %v", a.Peek(), b.Peek(), changes)
+	}
+}
+
+func TestCheckboxCardsChangeWritability(t *testing.T) {
+	v := ui.NewSignal(true)
+	var on, off *ui.Memo[bool]
+	options := ui.NewSignalFunc([]checkboxcard.Option{{ID: "a", Label: "Alpha"}}, nil)
+	changes := 0
+	h := testkit.New(t, func() {
+		on = ui.NewMemo(v.Get)
+		off = ui.NewMemo(func() bool { return !v.Get() })
+		checkboxcard.CheckboxCards(options, checkboxcard.Options{
+			OnChange: func(string, bool) { changes++ },
+		})
+	})
+	for _, value := range []ui.Reader[bool]{on, off, v} {
+		options.Set([]checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: value}})
+		h.Frame()
+		card := access(t, h, "Alpha")
+		if card.Checked != value.Peek() || card.Disabled != (value != v) || changes != 0 {
+			t.Errorf("binding %T: checked %t, disabled %t, changes %d", value, card.Checked, card.Disabled, changes)
+		}
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Alpha") {
+		t.Fatal("writable card did not enter Tab order")
+	}
+	h.Key(0, ui.KeySpace)
+	if v.Peek() || changes != 1 {
+		t.Fatalf("Space set %t, changes %d", v.Peek(), changes)
+	}
+}
+
+func TestCheckboxCardsFirstClickAfterParentEnables(t *testing.T) {
+	checked, disabled := ui.NewSignal(false), ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(disabled).Children(func() {
+			checkboxcard.CheckboxCards([]checkboxcard.Option{
+				{ID: "a", Label: "Alpha", Checked: checked},
+			}, checkboxcard.Options{})
+		})
+	})
+	pt := access(t, h, "Alpha").Bounds.Center()
+	disabled.Set(false)
+	h.ClickAt(pt)
+	if !checked.Peek() {
+		t.Fatal("re-enabled card rejected its first click")
+	}
 }

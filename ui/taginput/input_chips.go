@@ -4,19 +4,21 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens], disabled, readOnly, editable, reduced ui.Reader[bool]) {
 	c := ui.Current()
-	ui.For(tagKeys(edits.values), func(k tagKey) tagKey { return k }, func(key tagKey) {
+	ui.For(tagKeys(edits.values), func(k keyutil.Indexed) tagKey { return tagKey(k) }, func(k keyutil.Indexed) {
+		key := tagKey(k)
 		hovered, pressed := ui.NewSignal(false), ui.NewSignal(false)
 		chipName := func() string {
 			if readOnly.Get() {
-				return key.value
+				return key.ID
 			}
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "tagClose", map[string]any{"label": key.value})
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "tagClose", map[string]any{"label": key.ID})
 		}
 
 		chip := ui.ButtonBase()
@@ -36,7 +38,7 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					foc := chip.Valid() && chip.Focused()
-					dup := edits.duplicate.Get() == key.value
+					dup := edits.duplicate.Get() == key.ID
 					ed := editable.Get()
 					hov := ed && hovered.Get()
 					prs := ed && pressed.Get()
@@ -72,7 +74,7 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 
 		kb.bindChip(key, chip, edits, hovered, pressed)
 		chip.Children(func() {
-			ui.Text(key.value).
+			ui.Text(key.ID).
 				Style(
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()

@@ -2,57 +2,52 @@ package taginput
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
 
-type tagKey struct {
-	value string
-	occ   int
-}
+type tagKey keyutil.Indexed
 
 // String returns the compact key shown in the automation tree.
 func (k tagKey) String() string {
-	return keyutil.HashKey("tag-input-", k.value) + "-" + strconv.Itoa(k.occ)
+	return keyutil.Indexed(k).Label("tag-input-")
 }
 
 func (key tagKey) index(values []string) int {
 	for i, value := range values {
-		if value == key.value {
-			if key.occ == 0 {
+		if value == key.ID {
+			if key.Index == 0 {
 				return i
 			}
-			key.occ--
+			key.Index--
 		}
 	}
 	return -1
 }
 
 func tagAt(values []string, i int) tagKey {
-	key := tagKey{value: values[i]}
+	key := tagKey{ID: values[i]}
 	for _, v := range values[:i] {
-		if v == key.value {
-			key.occ++
+		if v == key.ID {
+			key.Index++
 		}
 	}
 	return key
 }
 
 // Build all row keys in one pass when the host values change.
-func tagKeys(values *ui.Signal[[]string]) *ui.Memo[[]tagKey] {
-	return ui.NewMemoFunc(func() []tagKey {
+func tagKeys(values *ui.Signal[[]string]) *ui.Memo[[]keyutil.Indexed] {
+	return ui.NewMemoFunc(func() []keyutil.Indexed {
 		vals := values.Get()
 		if len(vals) == 0 {
 			return nil
 		}
-		counts := make(map[string]int, len(vals))
-		keys := make([]tagKey, len(vals))
+		counts := make(keyutil.Occurrences, len(vals))
+		keys := make([]keyutil.Indexed, len(vals))
 		for i, v := range vals {
-			keys[i] = tagKey{value: v, occ: counts[v]}
-			counts[v]++
+			keys[i] = counts.Next(v)
 		}
 		return keys
 	}, slices.Equal)

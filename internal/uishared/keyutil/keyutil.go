@@ -79,3 +79,25 @@ func fnv64a(s string) uint64 {
 	_, _ = h.Write([]byte(s))
 	return h.Sum64()
 }
+
+// Indexed pairs a host ID with its position or occurrence. Rows use the
+// original ID for equality and format a compact key only for inspection.
+type Indexed struct {
+	ID    string
+	Index int
+}
+
+// Occurrences counts duplicate IDs during one traversal of a list.
+type Occurrences map[string]int
+
+// Next returns the next zero-based occurrence of id.
+func (seen Occurrences) Next(id string) Indexed {
+	n := seen[id]
+	seen[id] = n + 1
+	return Indexed{ID: id, Index: n}
+}
+
+// Label formats an occurrence without exposing the host's ID.
+func (k Indexed) Label(prefix string) string {
+	return HashKey(prefix, k.ID) + "-" + strconv.Itoa(k.Index)
+}
