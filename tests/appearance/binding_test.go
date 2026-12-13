@@ -411,3 +411,36 @@ func TestCatalogAndOwnerChangesRetireOnlyAffectedEdits(t *testing.T) {
 		t.Fatal("rejected swatch persisted without a host echo")
 	}
 }
+
+func TestThemePickerAcceptsReadersWithNonComparableFields(t *testing.T) {
+	type wrapped struct {
+		ui.Reader[theme.AppearanceOptions]
+		history []string
+	}
+	dark := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	light := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	owner := ui.NewSignal(dark)
+	state := ui.NewSignal(&appearance.ThemePickerState{})
+	tt := testkit.New(t, func() {
+		appearance.ThemePicker(nil, nil, appearance.ThemePickerOptions{
+			StateFunc:   state.Get,
+			ValueFunc:   func() ui.Reader[theme.AppearanceOptions] { return wrapped{Reader: owner.Get()} },
+			OnChange:    func(v theme.AppearanceOptions) { owner.Peek().Set(v) },
+			HidePreview: true,
+		})
+	}, testkit.WithSize(840, 800), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	clickRole(t, tt, ui.RoleRadio, "Quiet Noir")
+	tt.MustFocus("Quiet Noir")
+	state.Notify()
+	tt.Frame()
+	if !tt.Focused("Quiet Noir") {
+		t.Error("unchanged state replaced a focused picker")
+	}
+	owner.Set(light)
+	tt.Frame()
+	clickRole(t, tt, ui.RoleRadio, "Paper Slate")
+	if dark.Peek().DarkPreset != theme.PresetQuietNoir || light.Peek().LightPreset != theme.PresetPaperSlate {
+		t.Fatal("preset did not reach its current owner")
+	}
+}

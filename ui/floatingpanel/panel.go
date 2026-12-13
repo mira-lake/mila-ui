@@ -1019,14 +1019,12 @@ func mountPanelState(d panelStateDeps) {
 	})
 
 	// Mount the overlay keyed by (keyToken, openGen) whenever presentSig is true.
-	activeSessions := ui.NewMemoFunc(func() []overlaySessionKey {
+	mount.Session(func() (overlaySessionKey, bool) {
 		if !presentSig.Get() {
-			return nil
+			return overlaySessionKey{}, false
 		}
-		return []overlaySessionKey{sessionKeySig.Get()}
-	}, slices.Equal)
-
-	ui.For(activeSessions, func(k overlaySessionKey) overlaySessionKey { return k }, func(k overlaySessionKey) {
+		return sessionKeySig.Get(), true
+	}, func(k overlaySessionKey) {
 		mountPanelOverlay(d, k, openMemo, epochMemo, anchorMemo, anchorRectSig, panelHeightSig, winSize, dirReader, bodyScroll, &paintedGen, &paintedEpoch, finishExit)
 	})
 }

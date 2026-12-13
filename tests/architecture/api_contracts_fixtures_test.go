@@ -16,6 +16,7 @@ func TestPublicAPIContractFixtures(t *testing.T) {
 	}
 	fixtureTracks(t, `import (
  sdk "github.com/egoist/mygo/ui"
+ m "github.com/mira-lake/mila-ui/internal/uishared/mount"
  readers "github.com/mira-lake/mila-ui/internal/uishared/readers"
  b "github.com/mira-lake/mila-ui/ui/button"
  th "github.com/mira-lake/mila-ui/ui/theme"
@@ -98,6 +99,11 @@ func TestPublicAPIContractFixtures(t *testing.T) {
  func Mounted(s *State) sdk.Element {
   if s==nil {s=&State{}}
   return sdk.Column().Children(func(){sdk.Box().Hidden(func()bool{return s==nil})})
+ }
+ func MountedSession(s *State) sdk.Element {
+  if s==nil{s=&State{}}
+  m.Session[int](func()(int,bool){return 1,true},func(int){_=s})
+  return sdk.Row()
  }
  func BoundAccess(s *State) sdk.Element {
   if s==nil{s=&State{}}
@@ -331,7 +337,7 @@ func TestPublicAPIContractFixtures(t *testing.T) {
 		checkGateBudget(t, got, map[string][4]int{
 			"fixture.Required": {0, 1, 1, 0}, "fixture.Optional": {0, 1, 0, 0}, "fixture.BadLiteral": {1, 1, 0, 0}, "fixture.BadNew": {1, 1, 0, 0},
 			"fixture.BadAddress": {1, 1, 0, 0}, "fixture.BadConstructor": {1, 1, 0, 0}, "fixture.BadPrivateConstructor": {1, 1, 0, 0}, "fixture.Local": {0, 1, 0, 0},
-			"fixture.(*Public[T]).Render": {0, 0, 0, 0}, "fixture.Mounted": {0, 1, 0, 0}, "fixture.NotMounted": {1, 1, 0, 0}, "fixture.BadBinding": {1, 1, 0, 0},
+			"fixture.(*Public[T]).Render": {0, 0, 0, 0}, "fixture.Mounted": {0, 1, 0, 0}, "fixture.MountedSession": {0, 1, 0, 0}, "fixture.NotMounted": {1, 1, 0, 0}, "fixture.BadBinding": {1, 1, 0, 0},
 			"fixture.Forwarded": {0, 1, 0, 0}, "fixture.OtherField": {1, 1, 0, 0}, "fixture.UnusedClosure": {1, 1, 0, 0},
 			"fixture.BoundAccess": {0, 1, 0, 0}, "fixture.DragValue": {0, 1, 0, 0}, "fixture.MenuBuilder": {0, 1, 0, 0},
 			"fixture.NestedForm": {0, 1, 0, 0}, "fixture.NestedRich": {0, 1, 0, 0}, "fixture.JustBuilt": {1, 1, 0, 0},

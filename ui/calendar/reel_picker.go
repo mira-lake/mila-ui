@@ -497,25 +497,10 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			)
 		}))
 
-		panelSessions := ui.NewMemoFunc(func() []reelPickerSession {
+		mount.Session(func() (reelPickerSession, bool) {
 			sess := activeSessionSig.Get()
-			if sess.st == nil {
-				return nil
-			}
-			return []reelPickerSession{sess}
-		}, func(a, b []reelPickerSession) bool {
-			if len(a) != len(b) {
-				return false
-			}
-			for i := range a {
-				if a[i] != b[i] {
-					return false
-				}
-			}
-			return true
-		})
-
-		ui.For(panelSessions, func(sess reelPickerSession) reelPickerSession { return sess }, func(opened reelPickerSession) {
+			return sess, sess.st != nil
+		}, func(opened reelPickerSession) {
 			openedState := opened.st
 			innerOpts := o.DateReelOptions
 			// DateReelFieldState exclusively owns the popover's reel state and

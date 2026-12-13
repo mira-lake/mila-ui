@@ -694,25 +694,10 @@ func dateField(
 		// Key the popup content jointly by (DateFieldState, valueSignal, sessionGen)
 		// so swapping either state or value signal while open immediately unmounts
 		// the superseded session's buttons and discards any in-flight press.
-		panelSessions := ui.NewMemoFunc(func() []dateFieldSession {
+		mount.Session(func() (dateFieldSession, bool) {
 			sess := activeSessionSig.Get()
-			if sess.st == nil || sess.valID == nil {
-				return nil
-			}
-			return []dateFieldSession{sess}
-		}, func(a, b []dateFieldSession) bool {
-			if len(a) != len(b) {
-				return false
-			}
-			for i := range a {
-				if a[i] != b[i] {
-					return false
-				}
-			}
-			return true
-		})
-
-		ui.For(panelSessions, func(sess dateFieldSession) dateFieldSession { return sess }, func(opened dateFieldSession) {
+			return sess, sess.st != nil && sess.valID != nil
+		}, func(opened dateFieldSession) {
 			openedState := opened.st
 			edit := func() bool {
 				if opened.st == nil || opened.valID == nil || opened != activeSession ||

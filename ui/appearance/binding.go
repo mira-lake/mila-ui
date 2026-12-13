@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	uimount "github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
@@ -72,6 +73,18 @@ func (src bindingSource[S, T]) String() string {
 	return "appearance-source-" + strconv.FormatUint(maphash.Comparable(sourceSeed, src), 16)
 }
 
+// A reader backed by a slice or function has no comparable identity.
+// Give each such publication a stable address for the life of its binding.
+func bindingReader[T any](v ui.Reader[T]) ui.Reader[T] {
+	if readers.IsNil(v) {
+		return nil
+	}
+	if reflect.ValueOf(v).Comparable() {
+		return v
+	}
+	return &struct{ ui.Reader[T] }{v}
+}
+
 // Only an owner change replaces a subtree. The old subtree may finish a
 // gesture during disposal, after the new owner's controls already exist.
 func mount[S any, T comparable](
@@ -82,21 +95,21 @@ func mount[S any, T comparable](
 	locale := ui.NewMemo(func() messages { return messages(i18n.ResolveLocaleIn(c)) })
 	fallback := new(S)
 	type source = bindingSource[S, T]
+	// A state notification must not manufacture a new identity for a
+	// reader with an uncomparable value. Sample each source independently.
+	stateOf := readers.Value(state, stateFn)
+	var valueOf func() ui.Reader[T]
+	if valueFn == nil {
+		valueOf = readers.Fixed(bindingReader(value))
+	} else {
+		valueOf = ui.NewMemo(func() ui.Reader[T] { return bindingReader(valueFn()) }).Get
+	}
 	read := func() source {
-		st, v := state, value
-		if stateFn != nil {
-			st = stateFn()
-		}
+		st := stateOf()
 		if st == nil {
 			st = fallback
 		}
-		if valueFn != nil {
-			v = valueFn()
-		}
-		if ptr := reflect.ValueOf(v); ptr.Kind() == reflect.Pointer && ptr.IsNil() {
-			v = nil
-		}
-		return source{st, v}
+		return source{st, valueOf()}
 	}
 	render := func(src source, current func() bool) {
 		live := src.value
@@ -117,9 +130,8 @@ func mount[S any, T comparable](
 	}
 	// A keyed row retires the previous editor and its composition. Positional
 	// focus restoration across unrelated sources would transfer pending input.
-	active := ui.NewMemo(read)
-	ui.For(func() []source { return []source{active.Get()} }, func(src source) source { return src }, func(src source) {
-		render(src, func() bool { return active.Peek() == src })
+	uimount.Session(func() (source, bool) { return read(), true }, func(src source) {
+		render(src, func() bool { return ui.Untrack(read) == src })
 	})
 }
 

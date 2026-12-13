@@ -2,12 +2,12 @@ package floatingpanel
 
 import (
 	"fmt"
-	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -148,19 +148,17 @@ func renderTextPanelBody(
 		})
 	})
 
-	editorKeys := ui.NewMemoFunc(func() []textEditorKey {
-		return []textEditorKey{{
-			gen:       session.openGen,
-			epoch:     epochMemo.Get(),
-			multiline: specMemo.Get().MinLines > 0 && t.readMultiline(),
-		}}
-	}, slices.Equal)
-
 	// Keep the outer column and dialog intact across draft replacements while
 	// keying the editor by (gen, epoch, multiline) so each replacement starts
 	// with isolated buffer ownership, clean undo history, and fresh IME state.
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-		ui.For(editorKeys, func(k textEditorKey) textEditorKey { return k }, func(k textEditorKey) {
+		mount.Session(func() (textEditorKey, bool) {
+			return textEditorKey{
+				gen:       session.openGen,
+				epoch:     epochMemo.Get(),
+				multiline: specMemo.Get().MinLines > 0 && t.readMultiline(),
+			}, true
+		}, func(k textEditorKey) {
 			initDraft := st.core.Draft
 			editSig := ui.NewSignal(initDraft)
 			hub := overlay.NewInputHub()

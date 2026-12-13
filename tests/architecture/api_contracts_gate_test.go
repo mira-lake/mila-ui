@@ -274,8 +274,12 @@ func stateSDKMember(f productionFile, expr ast.Expr) string {
 	if indexed, ok := ast.Unparen(expr).(*ast.IndexExpr); ok {
 		expr = indexed.X
 	}
-	if gateMember(f, expr, modulePath+"/internal/uishared/mount") == "Keyed" {
+	switch gateMember(f, expr, modulePath+"/internal/uishared/mount") {
+	case "Keyed":
 		return "DynamicOn"
+	case "Session":
+		// A live source and a deferred row builder, as in a reactive For.
+		return "For"
 	}
 	if gateMember(f, expr, modulePath+"/internal/uishared/readers") == "WatchSnapshot" {
 		return "Watch"

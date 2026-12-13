@@ -284,6 +284,7 @@ func TestRetainedTokenFixtures(t *testing.T) {
 
 func TestRetainedTokenBindings(t *testing.T) {
 	f := appearanceFixture(t, `import (
+ m "github.com/mira-lake/mila-ui/internal/uishared/mount"
  sdk "github.com/egoist/mygo/ui"
  s "github.com/egoist/mygo/style"
  th "github.com/mira-lake/mila-ui/ui/theme"
@@ -317,6 +318,7 @@ func TestRetainedTokenBindings(t *testing.T) {
   sdk.For([]int{1}, func(i int)int{_=value;return i}, func(int){_=param})
   sdk.For(func()[]int{return []int{1}}, func(i int)int{_=mounted;return i}, func(int){_=reader.Peek()})
   sdk.List([]int{1}, func(i int)int{_=box;return i}, func(int,sdk.ListRow){_=param})
+  m.Session[int](func()(int,bool){_=value;return 1,true},func(int){_=param})
   paint:=func(*sdk.Painter,sdk.Rect){_=value}
   draw:=e.Draw
   draw(paint)
@@ -333,7 +335,7 @@ func TestRetainedTokenBindings(t *testing.T) {
 	for _, id := range retainedTokenUses(f) {
 		names = append(names, id.Name)
 	}
-	if got, want := strings.Join(names, ","), "mounted,value,box,param,mounted,value,param,mounted,box,param,value,mounted,current"; got != want {
+	if got, want := strings.Join(names, ","), "mounted,value,box,param,mounted,value,param,mounted,box,param,value,param,value,mounted,current"; got != want {
 		t.Errorf("captures = %s, want %s", got, want)
 	}
 }
