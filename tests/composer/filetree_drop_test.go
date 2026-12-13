@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func dragBetween(tt *testkit.Harness, from, to ui.Rect) {
@@ -45,7 +46,7 @@ func TestFileTreeDropYieldsToAttachmentCallback(t *testing.T) {
 	tt := newComposerTester(t, 720, 360, false, func() {
 		ui.Row().Style(s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(200)).Children(func() {
-				filetree.FileTree(&tree, filetree.Options{Height: 180, ReadOnly: true, AllowExternalDrag: true})
+				filetree.FileTree(&tree, filetree.Options{Height: 180, ReadOnly: prop.True, AllowExternalDrag: prop.True})
 			})
 			ui.Column().Style(s.Grow(1)).Children(func() { composer.Composer(state, opts) })
 		})
@@ -116,12 +117,12 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 					}
 				}
 				filetree.FileTree(&tree, filetree.Options{
-					Label:             "Files",
+					Label:             prop.Str("Files"),
 					Height:            260,
 					HideHeader:        true,
 					Multiple:          true,
-					ReadOnlyFunc:      readOnly.Get,
-					AllowExternalDrag: true,
+					ReadOnly:          readOnly.Get,
+					AllowExternalDrag: prop.True,
 					OnAction:          action,
 				})
 			})
@@ -262,10 +263,10 @@ func TestFileTreeDropPrunesOverwrittenAnchorAndChecksLiveSource(t *testing.T) {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12), s.Padding(12)).Children(func() {
 			ui.Column().Style(s.Width(240), s.Height(s.Fill)).Children(func() {
 				filetree.FileTree(tree, filetree.Options{
-					Label:                 "Tree",
-					Height:                300,
-					ReadOnly:              true,
-					AllowExternalDragFunc: allowDrag.Get,
+					Label:             prop.Str("Tree"),
+					Height:            300,
+					ReadOnly:          prop.True,
+					AllowExternalDrag: allowDrag.Get,
 				})
 			})
 			ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {

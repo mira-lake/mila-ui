@@ -9,7 +9,7 @@ import (
 )
 
 func documentCodeButton(icon func() *ui.SVG, label func() string, positive func() bool) ui.Element {
-	return button.Button(label, button.Options{IconFunc: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).Style(
+	return button.Button(label, button.Options{Icon: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Style(
 		style.Height(26), style.Padding(0, 9), style.Gap(4), style.FontWeight(500), style.BorderWidth(theme.BorderWidthBase),
 		theme.Style(func(t *theme.Tokens) style.Attr {
 			fg, edge, bg, hover := t.Text.Secondary, t.Border.Subtle, t.Surface.Base.Alpha(.55), t.Text.Primary

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -1324,7 +1325,7 @@ func TestSubmenuSearchDoesNotStealOtherEditorShortcutsAndGuardsIME(t *testing.T)
 				}
 			}).Children(func() {
 				in = input.SearchInput(val, input.SearchOptions{
-					Label:   "IMEField",
+					Label:   prop.Str("IMEField"),
 					OnClear: func() { escCalls++ },
 				})
 			})

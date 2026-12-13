@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func isActionButton(id string) bool {
@@ -25,11 +26,13 @@ func renderActionButton(id string, d *buttonExample) {
 	face := buttonStyle(d)
 	face.Size, face.Variant = button.Small, button.Quiet
 	face.IconOnly = id == "button-copy-icon"
-	button.ActionGroup().Style(style.Gap(6)).Children(func() {
-		button.CopyButton(galleryText(c.Locale(), "actionCopyLabel"), galleryText(c.Locale(), "actionSample"), button.CopyButtonOptions{Style: face, ExpandLabel: id == "button-expand"})
-		if id == "button-expand" {
-			button.ExpandingIconButton(galleryText(c.Locale(), "actionBranchLabel"), icons.GitFork(), face).OnClick(setText(d.Last, "actionBranchFeedback"))
-		}
+	theme.WithReducedMotion(d.Reduced, func() {
+		button.ActionGroup().Style(style.Gap(6)).Children(func() {
+			button.CopyButton(galleryText(c.Locale(), "actionCopyLabel"), galleryText(c.Locale(), "actionSample"), button.CopyButtonOptions{Style: face, ExpandLabel: id == "button-expand"}).Disabled(d.Disabled.Get)
+			if id == "button-expand" {
+				button.ExpandingIconButton(galleryText(c.Locale(), "actionBranchLabel"), icons.GitFork(), face).Disabled(d.Disabled.Get).OnClick(setText(d.Last, "actionBranchFeedback"))
+			}
+		})
 	})
 }
 
@@ -77,17 +80,16 @@ func (d *buttonExample) actionCode(id, language string) string {
 	}
 	return d.actionSource.build(cacheKey, func() string {
 		code := fmt.Sprintf(`button.CopyButton(%q, %q, button.CopyButtonOptions{
-    Style: button.Style{Size: button.Small, Variant: button.Quiet,
-        IconOnly: %t, Disabled: %t, ReduceMotion: %t},
+    Style: button.Style{Size: button.Small, Variant: button.Quiet, IconOnly: %t},
     ExpandLabel: %t,
-})`, galleryText(language, "actionCopyLabel"), galleryText(language, "actionSample"), id == "button-copy-icon", d.Disabled.Get(), d.Reduced.Get(), id == "button-expand")
+}).Disabled(%t)`, galleryText(language, "actionCopyLabel"), galleryText(language, "actionSample"), id == "button-copy-icon", id == "button-expand", cacheKey.disabled)
 		if id == "button-expand" {
 			code = "button.ActionGroup().Style(style.Gap(6)).Children(func() {\n" + code + fmt.Sprintf(`
 button.ExpandingIconButton(%q, icons.GitFork(), button.Style{
-    Size: button.Small, Variant: button.Quiet, Disabled: %t, ReduceMotion: %t,
-}).OnClick(branchFromOriginalReply)
-})`, galleryText(language, "actionBranchLabel"), d.Disabled.Get(), d.Reduced.Get())
+    Size: button.Small, Variant: button.Quiet,
+}).Disabled(%t).OnClick(branchFromOriginalReply)
+})`, galleryText(language, "actionBranchLabel"), cacheKey.disabled)
 		}
-		return code
+		return fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t), func() {\n%s\n})", cacheKey.reduced, code)
 	})
 }

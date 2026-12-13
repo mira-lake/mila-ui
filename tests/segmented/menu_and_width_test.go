@@ -104,11 +104,11 @@ func TestSegmentedFixedWidthAndIntegratedMenu(t *testing.T) {
 					},
 				})
 				button.Button("Neighbor", button.Options{
-					Style: button.Style{Size: button.Compact, ReduceMotion: true},
+					Style: button.Style{Size: button.Compact},
 				})
 			})
 		})
-	}, testkit.WithSize(640, 320), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(640, 320), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 	groupInit := tt.MustAccessByRole(ui.RoleRadioGroup, "Launch mode")
 	neighborInit := tt.MustAccessByRole(ui.RoleButton, "Neighbor")

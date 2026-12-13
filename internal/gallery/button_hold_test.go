@@ -53,7 +53,7 @@ func TestHoldButtonGalleryFormsAndHostReset(t *testing.T) {
 						d.Disabled.Set(true)
 						d.Reduced.Set(true)
 						source := d.holdCode(id, "zh-Hans")
-						if !strings.Contains(source, "Disabled: true, ReduceMotion: true") {
+						if !strings.Contains(source, ".Disabled(true)") || !strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true)") {
 							t.Fatal("usage ignores demo settings")
 						}
 						if i == 2 && longer && !strings.Contains(source, "1500 * time.Millisecond") {

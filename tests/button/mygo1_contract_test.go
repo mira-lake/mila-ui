@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,17 +40,14 @@ func TestMyGo1NilAndTypedNilInputsSafe(t *testing.T) {
 			button.Button(nilStrAsync, button.Options{})
 			button.Button(nilStrFn, button.Options{})
 			button.IconButton(nilStrSig, nil, button.Style{})
-			button.LoadingButton(nilStrSig, button.Options{Style: button.Style{Busy: true, ReduceMotion: true}})
+			button.LoadingButton(nilStrSig, button.Options{Style: button.Style{Busy: prop.True}})
 			button.ExpandingIconButton(nilStrSig, nil, button.Style{})
 
-			// Choice buttons with nil and typed-nil readers.
+			// Choice buttons with nil and typed-nil signals.
 			button.ToggleButton(nil, nilStrSig, button.Options{})
 			button.ToggleButton(nilBoolSig, "TypedNilSigToggle", button.Options{})
-			button.ToggleButton(nilBoolMemo, "TypedNilMemoToggle", button.Options{})
-			button.ToggleButton(nilBoolAsync, "TypedNilAsyncToggle", button.Options{})
-			button.ModeButton(nil, button.ButtonMode{Label: "A"}, button.ButtonMode{Label: "B"}, button.Style{})
-			button.ModeButton(nilBoolSig, button.ButtonMode{Label: "A"}, button.ButtonMode{Label: "B"}, button.Style{})
-			button.ModeButton(nilBoolAsync, button.ButtonMode{Label: "A"}, button.ButtonMode{Label: "B"}, button.Style{})
+			button.ModeButton(nil, [2]button.ButtonMode{{Label: prop.Str("A")}, {Label: prop.Str("B")}}, button.Style{})
+			button.ModeButton(nilBoolSig, [2]button.ButtonMode{{Label: prop.Str("A")}, {Label: prop.Str("B")}}, button.Style{})
 
 			// CopyButton with nil/typed-nil label and content.
 			button.CopyButton(nilStrSig, nilStrMemo, button.CopyButtonOptions{})
@@ -67,8 +65,10 @@ func TestMyGo1NilAndTypedNilInputsSafe(t *testing.T) {
 			button.PixelButton(nilStrSig, button.PixelButtonOptions{})
 			host := ui.Box().Style(s.Width(40), s.Height(24))
 			button.SummaryField(host, nilBoolSig)
-			button.SummaryFieldWithMotion(host, nilBoolMemo, nilBoolAsync)
-			button.RetryFieldWithMotion(host, nilBoolAsync)
+			theme.WithReducedMotion(nilBoolAsync, func() {
+				button.SummaryField(host, nilBoolMemo)
+				button.RetryField(host)
+			})
 			host.Disabled(true)
 			button.SummaryField(ui.Element{}, true)
 			button.RetryField(ui.Element{})
@@ -77,8 +77,8 @@ func TestMyGo1NilAndTypedNilInputsSafe(t *testing.T) {
 			button.SendButton(button.SendButtonOptions{})
 			button.MenuButton(nil, nilStrSig, button.Options{})
 			button.MenuButton(nilBoolSig, "MenuTypedNil", button.Options{})
-			button.SplitButton(nil, nilStrSig, nilStrMemo, button.Options{})
-			button.SplitButton(nilBoolSig, "SplitTypedNil", "More", button.Options{})
+			button.SplitButton(nil, nilStrSig, button.SplitOptions{})
+			button.SplitButton(nilBoolSig, "SplitTypedNil", button.SplitOptions{MenuLabel: prop.Str("More")})
 			button.ToggleGroup(nilItemsSig, button.ToggleGroupOptions{})
 			button.ToggleGroup(nilItemsMemo, button.ToggleGroupOptions{})
 			button.ToggleGroup(nilItemsAsync, button.ToggleGroupOptions{})
@@ -93,7 +93,7 @@ func TestMyGo1NilAndTypedNilInputsSafe(t *testing.T) {
 			button.StyleFace(ui.Element{}, button.Style{})
 			button.RenderContent(ui.Element{}, nilStrSig, button.Options{})
 		})
-	}, testkit.WithSize(420, 640))
+	}, testkit.WithSize(420, 640), testkit.WithReduceMotion(true))
 
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
@@ -130,19 +130,19 @@ func TestMyGo1LiveThemeSwitchAndDynamicThemedPaint(t *testing.T) {
 		ui.Themed(subTheme).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 				button.Button("Action", button.Options{Style: button.Style{Variant: button.Primary}})
-				button.LoadingButton("Saving", button.Options{Style: button.Style{Variant: button.Primary, Busy: true, ReduceMotion: true}})
-				button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{Style: button.Style{Variant: button.Danger, ReduceMotion: true}})
-				button.UndoButton(&undoState, "Archive", button.UndoButtonOptions{Style: button.Style{ReduceMotion: true}, OnCommit: func(uint64) {}})
-				button.PixelButton("Compact", button.PixelButtonOptions{Style: button.Style{Busy: true, ReduceMotion: true}})
-				button.SendButton(button.SendButtonOptions{Status: button.SendSubmitting, ReduceMotion: true, OnSend: func() {}, OnStop: func() {}})
-				button.SlideConfirm(slideConfirmed, "Slide", button.SlideConfirmOptions{Variant: button.SlidePrimary, ReduceMotion: true})
+				button.LoadingButton("Saving", button.Options{Style: button.Style{Variant: button.Primary, Busy: prop.True}})
+				button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{Style: button.Style{Variant: button.Danger}})
+				button.UndoButton(&undoState, "Archive", button.UndoButtonOptions{OnCommit: func(uint64) {}})
+				button.PixelButton("Compact", button.PixelButtonOptions{Style: button.Style{Busy: prop.True}})
+				button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendSubmitting }, OnSend: func() {}, OnStop: func() {}})
+				button.SlideConfirm(slideConfirmed, "Slide", button.SlideConfirmOptions{Variant: button.SlidePrimary})
 				button.ToggleGroup([]button.ToggleItem{
 					{ID: "a", Label: "Bold", On: toggleA},
 					{ID: "b", Label: "Italic", On: toggleB},
-				}, button.ToggleGroupOptions{ReduceMotion: true})
+				}, button.ToggleGroupOptions{})
 			})
 		})
-	}, testkit.WithSize(400, 420), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(400, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	// Also exercise live window theme switching across all 4 appearance modes.
 	snapshots := make(map[string][]byte)
@@ -188,13 +188,13 @@ func TestMyGo1InitiallyOffscreenZeroIdleFrames(t *testing.T) {
 		{
 			name: "LoadingButton",
 			build: func() {
-				button.LoadingButton("Loading", button.Options{Style: button.Style{Busy: true}})
+				button.LoadingButton("Loading", button.Options{Style: button.Style{Busy: prop.True}})
 			},
 		},
 		{
 			name: "PixelButton",
 			build: func() {
-				button.PixelButton("Compact", button.PixelButtonOptions{Style: button.Style{Busy: true}})
+				button.PixelButton("Compact", button.PixelButtonOptions{Style: button.Style{Busy: prop.True}})
 			},
 		},
 		{
@@ -214,14 +214,14 @@ func TestMyGo1InitiallyOffscreenZeroIdleFrames(t *testing.T) {
 		{
 			name: "SendButtonSubmitting",
 			build: func() {
-				button.SendButton(button.SendButtonOptions{Status: button.SendSubmitting, OnSend: func() {}, OnStop: func() {}})
+				button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendSubmitting }, OnSend: func() {}, OnStop: func() {}})
 			},
 		},
 		{
 			name: "SlideConfirmBusy",
 			build: func() {
 				c := ui.NewSignal(false)
-				button.SlideConfirm(c, "Slide", button.SlideConfirmOptions{Busy: true})
+				button.SlideConfirm(c, "Slide", button.SlideConfirmOptions{Busy: prop.True})
 			},
 		},
 	}
@@ -272,7 +272,7 @@ func TestMyGo1PurePaintAnimationBudgets(t *testing.T) {
 
 	t.Run("LoadingButton", func(t *testing.T) {
 		tt := testkit.New(t, func() {
-			button.LoadingButton("Saving", button.Options{Style: button.Style{Busy: true}})
+			button.LoadingButton("Saving", button.Options{Style: button.Style{Busy: prop.True}})
 		}, testkit.WithSize(220, 80))
 		tt.Frame()
 		tt.AssertBudget("loading outline steady paint", zeroLayout, func() {
@@ -282,7 +282,7 @@ func TestMyGo1PurePaintAnimationBudgets(t *testing.T) {
 
 	t.Run("PixelButton", func(t *testing.T) {
 		tt := testkit.New(t, func() {
-			button.PixelButton("Compact", button.PixelButtonOptions{Style: button.Style{Busy: true}})
+			button.PixelButton("Compact", button.PixelButtonOptions{Style: button.Style{Busy: prop.True}})
 		}, testkit.WithSize(220, 80))
 		tt.Frame()
 		tt.AssertBudget("pixel field steady paint", zeroLayout, func() {
@@ -292,7 +292,7 @@ func TestMyGo1PurePaintAnimationBudgets(t *testing.T) {
 
 	t.Run("SendButtonSubmitting", func(t *testing.T) {
 		tt := testkit.New(t, func() {
-			button.SendButton(button.SendButtonOptions{Status: button.SendSubmitting, OnSend: func() {}, OnStop: func() {}})
+			button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendSubmitting }, OnSend: func() {}, OnStop: func() {}})
 		}, testkit.WithSize(160, 80))
 		tt.Frame()
 		tt.AssertBudget("send arc steady paint", zeroLayout, func() {
@@ -324,7 +324,7 @@ func TestMyGo1PurePaintAnimationBudgets(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(16)).Children(func() {
 				button.SlideConfirm(confirmed, "Slide to deploy", button.SlideConfirmOptions{
-					BusyFunc: busy.Get,
+					Busy: busy.Get,
 				})
 			})
 		}, testkit.WithSize(400, 120))
@@ -359,7 +359,7 @@ func TestMyGo1SlideConfirmDragUnderTransformedAncestor(t *testing.T) {
 			s.Scale(0.8),
 		).Children(func() {
 			button.SlideConfirm(confirmed, "Slide transformed", button.SlideConfirmOptions{
-				ArmedLabel: "Release transformed",
+				ArmedLabel: prop.Str("Release transformed"),
 				OnConfirm:  func() { calls++ },
 			})
 		})
@@ -406,7 +406,7 @@ func TestMyGo1NonClobberingCallerSlots(t *testing.T) {
 			b := button.Button("Basic", button.Options{})
 			attachSlots(b)
 
-			loadingEl = button.LoadingButton("BusySlot", button.Options{Style: button.Style{Busy: true}})
+			loadingEl = button.LoadingButton("BusySlot", button.Options{Style: button.Style{Busy: prop.True}})
 			attachSlots(loadingEl)
 
 			holdEl = button.HoldButton(confirmedHold, "HoldSlot", button.HoldButtonOptions{Duration: 200 * time.Millisecond})
@@ -541,7 +541,7 @@ func TestMyGo1PressThenAncestorDisableReleaseGuard(t *testing.T) {
 		on := ui.NewSignal(false)
 		tt := testkit.New(t, func() {
 			ui.Box().Disabled(parentDis).Children(func() {
-				button.ModeButton(on, button.ButtonMode{Label: "Edit"}, button.ButtonMode{Label: "Preview"}, button.Style{})
+				button.ModeButton(on, [2]button.ButtonMode{{Label: prop.Str("Edit")}, {Label: prop.Str("Preview")}}, button.Style{})
 			})
 		}, testkit.WithSize(200, 80))
 		r := tt.MustFind("Edit")
@@ -661,9 +661,9 @@ func TestMyGo1PressThenAncestorDisableReleaseGuard(t *testing.T) {
 	})
 }
 
-// TestMyGo1StyleReactiveFuncOverrides verifies reactive *Func overrides on
-// Style (VariantFunc, SelectedFunc, DisabledFunc, BusyFunc, ReduceMotionFunc).
-func TestMyGo1StyleReactiveFuncOverrides(t *testing.T) {
+// TestMyGo1StyleReactiveBindings verifies reactive Style.Selected, Style.Busy,
+// native Disabled, scoped theme.WithReducedMotion, and DynamicOn variant switch.
+func TestMyGo1StyleReactiveBindings(t *testing.T) {
 	variant := ui.NewSignal(button.Neutral)
 	selected := ui.NewSignal(false)
 	disabled := ui.NewSignal(false)
@@ -672,15 +672,17 @@ func TestMyGo1StyleReactiveFuncOverrides(t *testing.T) {
 	clicks := 0
 
 	tt := testkit.New(t, func() {
-		button.LoadingButton("Save", button.Options{
-			Style: button.Style{
-				VariantFunc:      variant.Get,
-				SelectedFunc:     selected.Get,
-				DisabledFunc:     disabled.Get,
-				BusyFunc:         busy.Get,
-				ReduceMotionFunc: reduced.Get,
-			},
-		}).OnClick(func() { clicks++ })
+		theme.WithReducedMotion(reduced, func() {
+			ui.DynamicOn(variant.Get, func(v button.Variant) {
+				button.LoadingButton("Save", button.Options{
+					Style: button.Style{
+						Variant:  v,
+						Selected: selected.Get,
+						Busy:     busy.Get,
+					},
+				}).Disabled(disabled).OnClick(func() { clicks++ })
+			})
+		})
 	}, testkit.WithSize(240, 80))
 
 	tt.MustClick("Save")
@@ -691,7 +693,7 @@ func TestMyGo1StyleReactiveFuncOverrides(t *testing.T) {
 	selected.Set(true)
 	tt.Frame()
 	if info := tt.MustAccessByRole(ui.RoleButton, "Save"); !info.Checked {
-		t.Fatal("SelectedFunc=true did not set Checked")
+		t.Fatal("Selected=true did not set Checked")
 	}
 
 	variant.Set(button.Primary)
@@ -700,26 +702,26 @@ func TestMyGo1StyleReactiveFuncOverrides(t *testing.T) {
 	variant.Set(button.Danger)
 	tt.Frame()
 	if bytes.Equal(primaryPix, tt.Image().Pix) {
-		t.Fatal("VariantFunc switch Primary -> Danger did not repaint")
+		t.Fatal("Variant switch Primary -> Danger did not repaint")
 	}
 
 	busy.Set(true)
 	tt.Frame()
 	if info := tt.MustAccessByRole(ui.RoleButton, "Save"); !info.Busy || !info.Disabled {
-		t.Fatalf("BusyFunc=true did not expose Busy+Disabled: %+v", info)
+		t.Fatalf("Busy=true did not expose Busy+Disabled: %+v", info)
 	}
 	if !motionPending(tt) {
-		t.Fatal("BusyFunc=true did not start outline progress motion")
+		t.Fatal("Busy=true did not start outline progress motion")
 	}
 
 	reduced.Set(true)
 	tt.Frame()
 	if tt.FrameRequested() || tt.Animating() {
-		t.Fatal("ReduceMotionFunc=true did not stop outline progress frames")
+		t.Fatal("WithReducedMotion=true did not stop outline progress frames")
 	}
 	tt.Advance(50 * time.Millisecond)
 	if motionPending(tt) {
-		t.Fatal("ReduceMotionFunc=true left pending pacer timers")
+		t.Fatal("WithReducedMotion=true left pending pacer timers")
 	}
 
 	busy.Set(false)
@@ -728,7 +730,7 @@ func TestMyGo1StyleReactiveFuncOverrides(t *testing.T) {
 	r := tt.MustAccessByRole(ui.RoleButton, "Save").Bounds
 	tt.ClickAt(r.Center())
 	if clicks != 1 {
-		t.Fatalf("DisabledFunc=true still fired click: clicks=%d", clicks)
+		t.Fatalf("Disabled=true still fired click: clicks=%d", clicks)
 	}
 
 	disabled.Set(false)
@@ -761,7 +763,7 @@ func TestMyGo1ReleaseGuardPreservesCallerDisabled(t *testing.T) {
 					button.Button("Go", button.Options{}).Disabled(lock).OnClick(func() { clicks++ })
 				case "LoadingButton":
 					button.LoadingButton("Go", button.Options{
-						Style: button.Style{BusyFunc: busy.Get},
+						Style: button.Style{Busy: busy.Get},
 					}).Disabled(lock).OnClick(func() { clicks++ })
 				}
 			}, testkit.WithSize(220, 80))
@@ -890,15 +892,17 @@ func TestMyGo1PixelFieldTargetsSafe(t *testing.T) {
 				ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
 					txt := ui.Text("Status").Style(s.Padding(4))
 					btn := ui.Button("Run").Draw(func(*ui.Painter, ui.Rect) { hostDraws++ })
-					if kind == "summary" {
-						button.SummaryFieldWithMotion(txt, running, reduced)
-						button.SummaryFieldWithMotion(btn, running, reduced)
-						button.SummaryFieldWithMotion(ui.Element{}, running, reduced)
-					} else {
-						button.RetryFieldWithMotion(txt, reduced)
-						button.RetryFieldWithMotion(btn, reduced)
-						button.RetryFieldWithMotion(ui.Element{}, reduced)
-					}
+					theme.WithReducedMotion(reduced, func() {
+						if kind == "summary" {
+							button.SummaryField(txt, running)
+							button.SummaryField(btn, running)
+							button.SummaryField(ui.Element{}, running)
+						} else {
+							button.RetryField(txt)
+							button.RetryField(btn)
+							button.RetryField(ui.Element{})
+						}
+					})
 				})
 			}, testkit.WithSize(240, 120))
 
@@ -941,9 +945,9 @@ func TestMyGo1SlideConfirmReleaseCoordinateProjection(t *testing.T) {
 	}
 }
 
-// TestMyGo1BoolFuncOverridePrecedence verifies that *Func fields consistently
-// override static true values across Style and SlideConfirmOptions.
-func TestMyGo1BoolFuncOverridePrecedence(t *testing.T) {
+// TestMyGo1ReactivePropTransitions verifies reactive Selected, Busy, native
+// Disabled, and scoped theme.WithReducedMotion transitions across Style and SlideConfirm.
+func TestMyGo1ReactivePropTransitions(t *testing.T) {
 	t.Run("Style", func(t *testing.T) {
 		sel := ui.NewSignal(false)
 		dis := ui.NewSignal(false)
@@ -952,29 +956,25 @@ func TestMyGo1BoolFuncOverridePrecedence(t *testing.T) {
 		clicks := 0
 		tt := testkit.New(t, func() {
 			ui.Column().Children(func() {
-				button.LoadingButton("Go", button.Options{
-					Style: button.Style{
-						Selected:         true,
-						SelectedFunc:     sel.Get,
-						Disabled:         true,
-						DisabledFunc:     dis.Get,
-						Busy:             true,
-						BusyFunc:         busy.Get,
-						ReduceMotion:     true,
-						ReduceMotionFunc: red.Get,
-					},
-				}).OnClick(func() { clicks++ })
+				theme.WithReducedMotion(red, func() {
+					button.LoadingButton("Go", button.Options{
+						Style: button.Style{
+							Selected: sel.Get,
+							Busy:     busy.Get,
+						},
+					}).Disabled(dis).OnClick(func() { clicks++ })
+				})
 				ui.Button("Next")
 			})
 		}, testkit.WithSize(200, 100))
 
 		info := tt.MustAccessByRole(ui.RoleButton, "Go")
 		if info.Checked || info.Disabled || info.Busy || !info.Focusable {
-			t.Fatalf("static true shadowed false *Func: %+v", info)
+			t.Fatalf("initial enabled state wrong: %+v", info)
 		}
 		tt.MustClick("Go")
 		if clicks != 1 {
-			t.Fatalf("clicks = %d, want 1 while DisabledFunc=false BusyFunc=false", clicks)
+			t.Fatalf("clicks = %d, want 1 while enabled", clicks)
 		}
 
 		sel.Set(true)
@@ -982,28 +982,28 @@ func TestMyGo1BoolFuncOverridePrecedence(t *testing.T) {
 		tt.Frame()
 		info = tt.MustAccessByRole(ui.RoleButton, "Go")
 		if !info.Checked || !info.Busy || !info.Disabled {
-			t.Fatalf("flipped SelectedFunc+BusyFunc failed: %+v", info)
+			t.Fatalf("flipped Selected+Busy failed: %+v", info)
 		}
 		tt.Key(0, ui.KeyTab)
 		if !tt.Focused("Next") {
-			t.Fatal("BusyFunc=true button stayed in Tab order")
+			t.Fatal("Busy=true button stayed in Tab order")
 		}
 		if !motionPending(tt) {
-			t.Fatal("ReduceMotion=true shadowed ReduceMotionFunc=false on busy progress")
+			t.Fatal("expected busy progress motion while reduced=false")
 		}
 
 		red.Set(true)
 		tt.Frame()
 		tt.Advance(50 * time.Millisecond)
 		if motionPending(tt) {
-			t.Fatal("ReduceMotionFunc=true did not stop busy progress motion")
+			t.Fatal("WithReducedMotion=true did not stop busy progress motion")
 		}
 
 		busy.Set(false)
 		dis.Set(true)
 		tt.Frame()
 		if info := tt.MustAccessByRole(ui.RoleButton, "Go"); !info.Disabled || info.Busy {
-			t.Fatalf("DisabledFunc=true state wrong: %+v", info)
+			t.Fatalf("Disabled=true state wrong: %+v", info)
 		}
 	})
 
@@ -1014,14 +1014,11 @@ func TestMyGo1BoolFuncOverridePrecedence(t *testing.T) {
 		red := ui.NewSignal(false)
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
-				button.SlideConfirm(confirmed, "Deploy", button.SlideConfirmOptions{
-					BusyLabel:        "Deploying",
-					Disabled:         true,
-					DisabledFunc:     dis.Get,
-					Busy:             true,
-					BusyFunc:         busy.Get,
-					ReduceMotion:     true,
-					ReduceMotionFunc: red.Get,
+				theme.WithReducedMotion(red, func() {
+					button.SlideConfirm(confirmed, "Deploy", button.SlideConfirmOptions{
+						BusyLabel: prop.Str("Deploying"),
+						Busy:      busy.Get,
+					}).Disabled(dis)
 				})
 				ui.Button("Next")
 			})
@@ -1029,28 +1026,28 @@ func TestMyGo1BoolFuncOverridePrecedence(t *testing.T) {
 
 		info := tt.MustAccessByRole(ui.RoleSlider, "Deploy")
 		if info.Disabled || info.Busy || !info.Focusable {
-			t.Fatalf("SlideConfirm static true shadowed false *Func: %+v", info)
+			t.Fatalf("SlideConfirm initial enabled state wrong: %+v", info)
 		}
 
 		busy.Set(true)
 		tt.Frame()
 		info = tt.MustAccessByRole(ui.RoleSlider, "Deploying")
 		if !info.Busy || !info.Disabled {
-			t.Fatalf("SlideConfirm Busy=true+BusyFunc=true missing busy semantics: %+v", info)
+			t.Fatalf("SlideConfirm Busy=true missing busy semantics: %+v", info)
 		}
 		tt.Key(0, ui.KeyTab)
 		if !tt.Focused("Next") {
-			t.Fatal("SlideConfirm Busy=true+BusyFunc=true remained a Tab stop")
+			t.Fatal("SlideConfirm Busy=true remained a Tab stop")
 		}
 		if !motionPending(tt) {
-			t.Fatal("SlideConfirm ReduceMotion=true shadowed ReduceMotionFunc=false")
+			t.Fatal("SlideConfirm expected busy motion while reduced=false")
 		}
 
 		red.Set(true)
 		tt.Frame()
 		tt.Advance(50 * time.Millisecond)
 		if motionPending(tt) {
-			t.Fatal("SlideConfirm ReduceMotionFunc=true left pending frames")
+			t.Fatal("SlideConfirm WithReducedMotion=true left pending frames")
 		}
 	})
 }
@@ -1071,8 +1068,8 @@ func cropRGBA(img *image.RGBA, r ui.Rect, scale int) []byte {
 	return out
 }
 
-// TestMyGo1SlideConfirmReactiveIconsRepaint verifies that swapping IconFunc,
-// ArmedIconFunc, or ConfirmedIconFunc repaints immediately without any other
+// TestMyGo1SlideConfirmReactiveIconsRepaint verifies that swapping Icon,
+// ArmedIcon, or ConfirmedIcon repaints immediately without any other
 // input in idle, key-armed, and confirmed states.
 func TestMyGo1SlideConfirmReactiveIconsRepaint(t *testing.T) {
 	confirmed := ui.NewSignal(false)
@@ -1083,13 +1080,12 @@ func TestMyGo1SlideConfirmReactiveIconsRepaint(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
 			button.SlideConfirm(confirmed, "Slide icon swap", button.SlideConfirmOptions{
-				ReduceMotion:      true,
-				IconFunc:          restIcon.Get,
-				ArmedIconFunc:     armedIcon.Get,
-				ConfirmedIconFunc: doneIcon.Get,
+				Icon:          restIcon.Get,
+				ArmedIcon:     armedIcon.Get,
+				ConfirmedIcon: doneIcon.Get,
 			})
 		})
-	}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	scale := tt.Image().Bounds().Dx() / 420
 	if scale < 1 {
 		scale = 1
@@ -1151,16 +1147,16 @@ func TestMyGo1DynamicNativeThemedMatchesReference(t *testing.T) {
 				ui.Row().Style(s.Padding(16), s.Gap(24)).Children(func() {
 					ui.Themed(subTheme).Style(s.Padding(12)).Children(func() {
 						button.Button("Match", button.Options{
-							Style: button.Style{Variant: button.Primary, ReduceMotion: true},
+							Style: button.Style{Variant: button.Primary},
 						})
 					})
 					ui.Themed(tc.target).Style(s.Padding(12)).Children(func() {
 						button.Button("Ref", button.Options{
-							Style: button.Style{Variant: button.Primary, ReduceMotion: true},
+							Style: button.Style{Variant: button.Primary},
 						})
 					})
 				})
-			}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 			subTheme.Set(tc.target)
 			// Frame 1 paints probe under new p.Theme() and posts theme sync;
@@ -1251,32 +1247,30 @@ func TestMyGo1SymbolicPaletteColorsMatchResolved(t *testing.T) {
 						switch kind {
 						case "SendButton":
 							button.SendButton(button.SendButtonOptions{
-								Status: button.SendSubmitting,
+								Status: func() button.SendStatus { return button.SendSubmitting },
 								OnSend: func() {},
 								OnStop: func() {},
 							})
 						case "SlideConfirm":
 							c := ui.NewSignal(false)
 							button.SlideConfirm(c, "Slide", button.SlideConfirmOptions{
-								Variant:      button.SlidePrimary,
-								Disabled:     true,
-								ReduceMotion: true,
-							})
+								Variant: button.SlidePrimary,
+							}).Disabled(true)
 						case "ToggleGroup":
 							a := ui.NewSignal(true)
 							b := ui.NewSignal(true)
 							button.ToggleGroup([]button.ToggleItem{
 								{ID: "a", Label: "Bold", On: a},
 								{ID: "b", Label: "Italic", On: b},
-							}, button.ToggleGroupOptions{ReduceMotion: true})
+							}, button.ToggleGroupOptions{})
 						}
 					})
 				})
 			}
 
 			now := time.Unix(1_700_000_000, 0)
-			ttSym := testkit.New(t, func() { build(symSig) }, testkit.WithSize(400, 100), testkit.WithNow(now))
-			ttRes := testkit.New(t, func() { build(resSig) }, testkit.WithSize(400, 100), testkit.WithNow(now))
+			ttSym := testkit.New(t, func() { build(symSig) }, testkit.WithSize(400, 100), testkit.WithNow(now), testkit.WithReduceMotion(true))
+			ttRes := testkit.New(t, func() { build(resSig) }, testkit.WithSize(400, 100), testkit.WithNow(now), testkit.WithReduceMotion(true))
 			if !bytes.Equal(ttSym.Image().Pix, ttRes.Image().Pix) {
 				t.Fatalf("%s: symbolic s.Palette.* tokens rendered differently from resolved concrete colors", kind)
 			}
@@ -1294,9 +1288,9 @@ func TestMyGo1OffscreenHiddenDisabledTransitionsZeroFrames(t *testing.T) {
 			ui.Box().Style(s.Width(200), s.Height(100), s.Overflow(s.Clip)).Children(func() {
 				ui.Box().Style(s.Position(s.Absolute), s.Left(400), s.Top(10)).Children(func() {
 					button.SendButton(button.SendButtonOptions{
-						StatusFunc: status.Get,
-						OnSend:     func() {},
-						OnStop:     func() {},
+						Status: status.Get,
+						OnSend: func() {},
+						OnStop: func() {},
 					})
 				})
 			})
@@ -1323,11 +1317,10 @@ func TestMyGo1OffscreenHiddenDisabledTransitionsZeroFrames(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Box().Hidden(hidden).Children(func() {
 				button.SendButton(button.SendButtonOptions{
-					StatusFunc:   status.Get,
-					DisabledFunc: disabled.Get,
-					OnSend:       func() {},
-					OnStop:       func() {},
-				})
+					Status: status.Get,
+					OnSend: func() {},
+					OnStop: func() {},
+				}).Disabled(disabled)
 			})
 		}, testkit.WithSize(200, 100))
 
@@ -1357,7 +1350,7 @@ func TestMyGo1OffscreenHiddenDisabledTransitionsZeroFrames(t *testing.T) {
 			ui.Box().Style(s.Width(200), s.Height(100), s.Overflow(s.Clip)).Children(func() {
 				ui.Box().Style(s.Position(s.Absolute), s.Left(500), s.Top(10)).Children(func() {
 					button.SlideConfirm(confirmed, "Offscreen", button.SlideConfirmOptions{
-						BusyFunc: busy.Get,
+						Busy: busy.Get,
 					})
 				})
 			})
@@ -1385,7 +1378,7 @@ func TestMyGo1OffscreenHiddenDisabledTransitionsZeroFrames(t *testing.T) {
 			button.ToggleGroup([]button.ToggleItem{
 				{ID: "a", Label: "Bold", On: a},
 				{ID: "b", Label: "Italic", On: b},
-			}, button.ToggleGroupOptions{DisabledFunc: disabled.Get})
+			}, button.ToggleGroupOptions{}).Disabled(disabled)
 		}, testkit.WithSize(240, 80))
 
 		b.Set(true)
@@ -1432,8 +1425,8 @@ func TestMyGo1PixelFoldSleepCanceledImmediately(t *testing.T) {
 		disabled := ui.NewSignal(false)
 		tt := testkit.New(t, func() {
 			button.PixelButton("S", button.PixelButtonOptions{
-				Style: button.Style{Size: button.Mini, Busy: true, DisabledFunc: disabled.Get},
-			})
+				Style: button.Style{Size: button.Mini, Busy: prop.True},
+			}).Disabled(disabled)
 		}, testkit.WithSize(120, 60))
 		waitForSleep(t, tt)
 		disabled.Set(true)
@@ -1449,7 +1442,7 @@ func TestMyGo1PixelFoldSleepCanceledImmediately(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Show(mounted, func() {
 				button.PixelButton("S", button.PixelButtonOptions{
-					Style: button.Style{Size: button.Mini, Busy: true},
+					Style: button.Style{Size: button.Mini, Busy: prop.True},
 				})
 			})
 		}, testkit.WithSize(120, 60))
@@ -1467,7 +1460,7 @@ func TestMyGo1PixelFoldSleepCanceledImmediately(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Box().Hidden(hidden).Children(func() {
 				button.PixelButton("S", button.PixelButtonOptions{
-					Style: button.Style{Size: button.Mini, Busy: true},
+					Style: button.Style{Size: button.Mini, Busy: prop.True},
 				})
 			})
 		}, testkit.WithSize(120, 60))
@@ -1561,7 +1554,7 @@ func TestMyGo1ToggleGroupReadOnlyReaders(t *testing.T) {
 			{ID: "nil", Label: "NilRO", On: nilSig},
 			{ID: "sigB", Label: "SigB", On: writableB},
 		}, button.ToggleGroupOptions{
-			Label:    "Mixed",
+			Label:    prop.Str("Mixed"),
 			OnChange: func(string, bool) { changes++ },
 		})
 	}, testkit.WithSize(480, 100))

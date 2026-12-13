@@ -60,7 +60,7 @@ func (v *view) formatBar(size ui.Reader[ui.Size], doc *richtext.Document) {
 		})
 		divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true})
 		b := button.IconButton(v.label("CloseFormatBar"), icons.X(), button.Style{
-			Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: v.reduced,
+			Variant: button.Quiet, Size: button.Compact,
 		}).KeepFocus()
 		v.action(b, func() { v.SetFormattingOpen(false) })
 	})

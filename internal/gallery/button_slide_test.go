@@ -104,7 +104,7 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 	d.ReduceMotion.Set(true)
 	d.Large.Set(true)
 	src := d.source("en")
-	if !strings.Contains(src, "button.Large") || !strings.Contains(src, "Disabled:       true") {
+	if !strings.Contains(src, "button.Large") || !strings.Contains(src, ".Disabled(true)") || !strings.Contains(src, "theme.WithReducedMotion(ui.NewSignal(true)") {
 		t.Fatalf("generated source missing settings: %s", src)
 	}
 	if _, err := parser.ParseFile(token.NewFileSet(), "slide.go", "package example\nfunc view() {\n"+src+"\n}", 0); err != nil {
@@ -210,7 +210,7 @@ func TestSlideConfirmStagesReturnBusyAndVariants(t *testing.T) {
 	if !slider("DangerLabel").Disabled || !slider("PrimaryLabel").Disabled || !slider("NeutralLabel").Disabled {
 		t.Fatal("disabled state did not reach each track")
 	}
-	if src := d.documentSource("en"); strings.Count(src, "Disabled:       true") != 3 || strings.Count(src, "ReduceMotion:   true") != 3 || strings.Contains(src, "running.Get") {
+	if src := d.documentSource("en"); strings.Count(src, ".Disabled(true)") != 3 || strings.Count(src, "theme.WithReducedMotion(ui.NewSignal(true)") != 3 || strings.Contains(src, "running.Get") {
 		t.Fatalf("stale slide example: %s", src)
 	}
 	d.Disabled.Set(false)

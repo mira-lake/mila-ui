@@ -39,8 +39,8 @@ func renderDrawer(index int, d *drawerDemo) {
 	})
 
 	surface.Drawer(d.Open, surface.DrawerOptions{Title: text("Title"), Description: text("Description"), Side: surface.DrawerSide(index)}, func() {
-		input.SettingRow(input.FieldOptions{Label: text("Field"), Stacked: true}, func() ui.Element {
-			field := input.Input(d.Draft, input.Options{Label: text("Field")})
+		input.SettingRow(input.FieldOptions{Label: func() string { return text("Field") }, Stacked: true}, func() ui.Element {
+			field := input.Input(d.Draft, input.Options{Label: func() string { return text("Field") }})
 			if ui.Untrack(d.Scroll.Y) == 0 {
 				field.AutoFocus()
 			}
@@ -99,6 +99,7 @@ import (
  "github.com/egoist/mygo/ui"
  "github.com/mira-lake/mila-ui/ui/button"
  "github.com/mira-lake/mila-ui/ui/input"
+ "github.com/mira-lake/mila-ui/ui/prop"
  "github.com/mira-lake/mila-ui/ui/surface"
 )
 
@@ -119,8 +120,8 @@ func (m *model) View() {
  surface.Drawer(m.Open, surface.DrawerOptions{
   Title: "Reading preferences", Description: "Prepare a comfortable workspace for your next reading session.", Side: surface.%s,
  }, func() {
-  input.SettingRow(input.FieldOptions{Label: "Workspace name", Stacked: true}, func() ui.Element {
-   field := input.Input(m.Draft, input.Options{Label: "Workspace name"})
+  input.SettingRow(input.FieldOptions{Label: prop.Str("Workspace name"), Stacked: true}, func() ui.Element {
+   field := input.Input(m.Draft, input.Options{Label: prop.Str("Workspace name")})
    if ui.Untrack(m.Scroll.Y) == 0 { field.AutoFocus() }
    return field.Element
   })

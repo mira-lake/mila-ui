@@ -176,6 +176,7 @@ func (s *State) commandPaletteSections() documentDetail {
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						ui.Text(func() string { return galleryText(c.Locale(), "dialogWidth") }).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 						for _, width := range []float32{400, 640} {
+							width := width
 							active := func() bool { w := d.Width.Get(); return w == width || (w == 0 && width == 640) }
 							variant := func() button.Variant {
 								if active() {
@@ -183,7 +184,9 @@ func (s *State) commandPaletteSections() documentDetail {
 								}
 								return button.Quiet
 							}
-							button.Button(fmt.Sprintf("%.0f px", width), button.Options{Style: button.Style{Size: button.Small, VariantFunc: variant}}).Checked(active).OnClick(func() { d.Width.Set(width) })
+							ui.DynamicOn(variant, func(v button.Variant) {
+								button.Button(fmt.Sprintf("%.0f px", width), button.Options{Style: button.Style{Size: button.Small, Variant: v}}).Checked(active).OnClick(func() { d.Width.Set(width) })
+							})
 						}
 					})
 				})

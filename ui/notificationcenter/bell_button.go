@@ -125,9 +125,9 @@ func renderBellTrigger(o BellButtonOptions, open *ui.Signal[bool]) trigger {
 	active := func() bool { return readers.Resolve(o.Active, o.ActiveFunc) }
 	disabled := func() bool { return readers.Resolve(o.Disabled, o.DisabledFunc) }
 	reduce := motion.Reduced(func() bool { return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc) })
-	face := button.Style{Variant: o.Variant, Size: o.Size, IconOnly: true, DisabledFunc: disabled, ReduceMotionFunc: reduce.Get}
+	face := button.Style{Variant: o.Variant, Size: o.Size, IconOnly: true}
 	if open == nil {
-		face.SelectedFunc = active
+		face.Selected = active
 	}
 	anchor := button.StyleButton(ui.ButtonBase(), face).Label(label).Tooltip(func() string {
 		if v := readers.Resolve(o.Tooltip, o.TooltipFunc); v != "" {
@@ -135,6 +135,11 @@ func renderBellTrigger(o BellButtonOptions, open *ui.Signal[bool]) trigger {
 		}
 		return label()
 	}).Style(s.Size(m.triggerSize), paintutil.ControlRadius(t))
+	if o.DisabledFunc != nil {
+		anchor.Disabled(o.DisabledFunc)
+	} else if o.Disabled {
+		anchor.Disabled(true)
+	}
 	if o.Variant == button.Neutral {
 		anchor.Style(s.Dynamic(func() s.Attr {
 			tok := t.Get()

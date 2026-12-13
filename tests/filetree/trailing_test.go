@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestTrailingSlotUsesOriginalCompactItemAndIndependentAction(t *testing.T) {
@@ -22,9 +23,10 @@ func TestTrailingSlotUsesOriginalCompactItemAndIndependentAction(t *testing.T) {
 	}
 	var action filetree.Item
 	activations := 0
+	st.SetCompact(true)
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			Label: "Changes", HideHeader: true, FitContent: true, Compact: true,
+			Label: prop.Str("Changes"), HideHeader: true, FitContent: true,
 			OnActivate:    func(filetree.Item, bool) { activations++ },
 			TrailingWidth: 68,
 			Trailing: func(item filetree.Item) {

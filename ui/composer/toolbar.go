@@ -161,7 +161,7 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 					ui.Dynamic(func() {
 						f := view()
 						label := checkoutCommitLabel(f.o.SubmitShortcut, false)
-						button.IconButton(label, icons.Check(), button.Style{Variant: button.Primary, Size: button.Small, IconOnly: true, Disabled: f.o.Disabled || f.o.ReadOnly || f.preparing, ReduceMotion: f.reduced}).
+						button.IconButton(label, icons.Check(), button.Style{Variant: button.Primary, Size: button.Small, IconOnly: true}).Disabled(f.o.Disabled || f.o.ReadOnly || f.preparing).
 							Style(s.Width(toolbarControlHeight), s.Height(toolbarControlHeight), s.Radius(theme.RadiusPill)).
 							Tooltip(label).
 							OnClick(func() { b.submit(st.Text, nil) })
@@ -197,15 +197,13 @@ func renderPlanModePill(state *State, o Options, tok theme.Tokens, palette compo
 	activeLabel := i18n.Text("composerPlanModeActive", nil)
 	b := button.Button(i18n.Text("composerPlanMode", nil), button.Options{
 		Style: button.Style{
-			Size:         button.Small,
-			Variant:      button.Quiet,
-			Pill:         true,
-			IconOnly:     narrow,
-			Disabled:     o.Disabled || o.ReadOnly,
-			ReduceMotion: o.ReduceMotion,
+			Size:     button.Small,
+			Variant:  button.Quiet,
+			Pill:     true,
+			IconOnly: narrow,
 		},
-		Icon: icons.Compass(),
-	}).Label(activeLabel).Tooltip(tip).Style(s.FontSize(tok.Typography.Caption))
+		Icon: icons.Compass,
+	}).Disabled(o.Disabled || o.ReadOnly).Label(activeLabel).Tooltip(tip).Style(s.FontSize(tok.Typography.Caption))
 	if o.Disabled || o.ReadOnly {
 		return
 	}
@@ -275,13 +273,11 @@ func renderSendModeMenu(state *State, o Options, tok theme.Tokens, mode SendMode
 		Width:     256,
 
 		Trigger: button.Options{
-			Icon: sendModeIcon(mode),
+			Icon: func() *ui.SVG { return sendModeIcon(mode) },
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				IconOnly:     narrow,
-				Disabled:     o.Disabled || o.ReadOnly,
-				ReduceMotion: reduced,
+				Variant:  button.Quiet,
+				Size:     button.Small,
+				IconOnly: narrow,
 			},
 		},
 		OnAction: func(id string) {
@@ -296,7 +292,7 @@ func renderSendModeMenu(state *State, o Options, tok theme.Tokens, mode SendMode
 				o.OnSendModeChange(next)
 			}
 		},
-	})
+	}).Disabled(o.Disabled || o.ReadOnly)
 	oledControl(tok, trigger, false, state.tray.sendMenuOpen)
 	trigger.Style(s.FontSize(tok.Typography.Caption))
 	if !state.tray.sendMenuOpen {
@@ -349,7 +345,7 @@ type sendFace struct {
 	status                  button.SendStatus
 	empty, disabled, queued bool
 	mode                    SendMode
-	labels                  button.SendButtonLabels
+	sendLabel               string
 }
 
 func (b *composerBinding) send() {
@@ -369,45 +365,48 @@ func (b *composerBinding) send() {
 			out.disabled = out.disabled || o.ReadOnly || f.preparing
 			out.empty = f.empty && !o.AllowEmptySubmit || o.OnSubmit == nil
 			if f.preparing {
-				out.labels.Send = i18n.TextFor(i18n.ResolveLocaleIn(c), "composerAttachmentPreparing", nil)
+				out.sendLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "composerAttachmentPreparing", nil)
 			} else if o.Status == StatusStreaming && !f.empty {
-				out.labels.Send = sendActionLabel(i18n.ResolveLocaleIn(c), mode)
+				out.sendLabel = sendActionLabel(i18n.ResolveLocaleIn(c), mode)
 				out.queued = !out.disabled && o.OnSubmit != nil
 			}
 		}
 		return &out
 	}, func(a, b *sendFace) bool { return *a == *b })
+	reducedMemo := ui.NewMemo(func() bool { return b.frame.Get().reduced })
 	badge.BadgeBox(func() badge.Options {
 		v := face.Get()
 		return badge.Options{Icon: sendModeIcon(v.mode), Tone: badge.BadgeNeutral, Subtle: true, Size: badge.BadgeSmall, Anchor: badge.BadgeBottomEnd, Overlap: badge.BadgeCircular, NoCutout: true, Decorative: true, Invisible: !v.queued, ReduceMotion: b.frame.Get().reduced}
 	}, func() {
-		btn := button.SendButton(button.SendButtonOptions{
-			StatusFunc: func() button.SendStatus { return face.Get().status }, EmptyFunc: func() bool { return face.Get().empty },
-			DisabledFunc: func() bool { return face.Get().disabled }, LabelsFunc: func() button.SendButtonLabels { return face.Get().labels },
-			ReduceMotionFunc: func() bool { return b.frame.Get().reduced }, Size: button.Small, Shape: button.SendRound,
-			OnSend: func() {
-				if b.options.Peek().Status == b.frame.Peek().o.Status {
-					b.submit(b.state.Text, nil)
+		theme.WithReducedMotion(reducedMemo, func() {
+			btn := button.SendButton(button.SendButtonOptions{
+				Status: func() button.SendStatus { return face.Get().status }, Empty: func() bool { return face.Get().empty },
+				Labels: button.SendButtonLabels{Send: func() string { return face.Get().sendLabel }},
+				Size:   button.Small, Shape: button.SendRound,
+				OnSend: func() {
+					if b.options.Peek().Status == b.frame.Peek().o.Status {
+						b.submit(b.state.Text, nil)
+					}
+				},
+				OnStop: func() {
+					o := b.options.Peek()
+					if b.enabled() && o.Status == StatusStreaming && o.OnStop != nil {
+						o.OnStop()
+					}
+				},
+			}).Disabled(func() bool { return face.Get().disabled })
+			btn.Tooltip(func() string {
+				v := face.Get()
+				if v.status != button.SendIdle || b.frame.Get().preparing {
+					return ""
 				}
-			},
-			OnStop: func() {
-				o := b.options.Peek()
-				if b.enabled() && o.Status == StatusStreaming && o.OnStop != nil {
-					o.OnStop()
+				label := v.sendLabel
+				if label == "" {
+					label = i18n.TextFor(i18n.ResolveLocaleIn(c), "sendButtonSend", nil)
 				}
-			},
-		})
-		btn.Tooltip(func() string {
-			v := face.Get()
-			if v.status != button.SendIdle || b.frame.Get().preparing {
-				return ""
-			}
-			label := v.labels.Send
-			if label == "" {
-				label = i18n.TextFor(i18n.ResolveLocaleIn(c), "sendButtonSend", nil)
-			}
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(b.frame.Get().o.SubmitShortcut)})
-		})
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(b.frame.Get().o.SubmitShortcut)})
+			})
+		}).Style(s.NoShrink(true))
 	})
 }
 

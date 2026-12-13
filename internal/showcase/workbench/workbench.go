@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/split"
@@ -232,6 +233,10 @@ func wbText(locale, zh, en string) string {
 		return en
 	}
 	return zh
+}
+
+func wbProp(locale, zh, en string) prop.Text {
+	return prop.Str(wbText(locale, zh, en))
 }
 
 // wbWorkspaceSurface identifies the authoritative top-level B1 surface,

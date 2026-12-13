@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -89,10 +90,19 @@ func TestSlideConfirmRechecksScheduledRelease(t *testing.T) {
 						})
 					}
 				}).Children(func() {
-					button.SlideConfirm(nil, "Publish", button.SlideConfirmOptions{
-						ConfirmedFunc: owner.Get, TargetKeyFunc: key.Get, ThresholdFunc: threshold.Get,
-						ArmedLabel: "Release", OnConfirm: func() { calls++ },
-					}).Disabled(chained)
+					type slideKey struct {
+						owner     *ui.Signal[bool]
+						key       string
+						threshold float32
+					}
+					ui.DynamicOn(func() slideKey {
+						return slideKey{owner: owner.Get(), key: key.Get(), threshold: threshold.Get()}
+					}, func(k slideKey) {
+						button.SlideConfirm(k.owner, "Publish", button.SlideConfirmOptions{
+							TargetKey: k.key, Threshold: k.threshold,
+							ArmedLabel: prop.Str("Release"), OnConfirm: func() { calls++ },
+						}).Disabled(chained)
+					})
 					next = ui.Button("Other")
 				})
 			}, testkit.WithSize(360, 140))
@@ -112,24 +122,24 @@ func TestSlideConfirmRechecksScheduledRelease(t *testing.T) {
 }
 
 func TestSlideConfirmStopsBusyWake(t *testing.T) {
-	for _, stop := range []string{"idle", "reduced", "system", "disabled", "chained", "hidden", "clipped", "unmounted"} {
+	for _, stop := range []string{"idle", "reduced", "system", "parent", "chained", "hidden", "clipped", "unmounted"} {
 		t.Run(stop, func(t *testing.T) {
 			done, busy := ui.NewSignal(true), ui.NewSignal(true)
 			off := ui.NewSignal(false)
 			whenOff := func(name string) bool { return off.Get() && name == stop }
 			tt := testkit.New(t, func() {
-				ui.Box().Style(s.Width(360), s.Height(90), s.Overflow(s.Clip)).Children(func() {
+				ui.Box().Style(s.Width(360), s.Height(90), s.Overflow(s.Clip)).Disabled(func() bool { return whenOff("parent") }).Children(func() {
 					ui.Show(func() bool { return !whenOff("unmounted") }, func() {
-						button.SlideConfirm(done, "Remove", button.SlideConfirmOptions{
-							BusyFunc:         busy.Get,
-							DisabledFunc:     func() bool { return whenOff("disabled") },
-							ReduceMotionFunc: func() bool { return whenOff("reduced") },
-						}).Disabled(func() bool { return whenOff("chained") }).Hidden(func() bool { return whenOff("hidden") }).Style(s.Dynamic(func() s.Attr {
-							if whenOff("clipped") {
-								return s.Translate(160, 0)
-							}
-							return s.Translate(0, 0)
-						}))
+						theme.WithReducedMotion(ui.NewMemo(func() bool { return whenOff("reduced") }), func() {
+							button.SlideConfirm(done, "Remove", button.SlideConfirmOptions{
+								Busy: busy.Get,
+							}).Disabled(func() bool { return whenOff("chained") }).Hidden(func() bool { return whenOff("hidden") }).Style(s.Dynamic(func() s.Attr {
+								if whenOff("clipped") {
+									return s.Translate(160, 0)
+								}
+								return s.Translate(0, 0)
+							}))
+						})
 					})
 				})
 			}, testkit.WithSize(360, 90))
@@ -158,8 +168,10 @@ func TestSlideConfirmBusyRetargetKeepsVisibleArcMoving(t *testing.T) {
 	owner := ui.NewSignal(a)
 	busy := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
-		button.SlideConfirm(nil, "Archive", button.SlideConfirmOptions{
-			ConfirmedFunc: owner.Get, BusyFunc: busy.Get, BusyLabel: "Archiving",
+		ui.DynamicOn(owner.Get, func(sig *ui.Signal[bool]) {
+			button.SlideConfirm(sig, "Archive", button.SlideConfirmOptions{
+				Busy: busy.Get, BusyLabel: prop.Str("Archiving"),
+			})
 		})
 	}, testkit.WithSize(360, 90))
 	tt.Advance(time.Second)
@@ -180,30 +192,30 @@ func TestSlideConfirmBusyRetargetKeepsVisibleArcMoving(t *testing.T) {
 
 func TestSlideConfirmHostFocusAndIndependentDisabledBindings(t *testing.T) {
 	done := ui.NewSignal(false)
-	disabled, chained := ui.NewSignal(false), ui.NewSignal(true)
+	parentDis, chained := ui.NewSignal(false), ui.NewSignal(true)
 	var slider ui.Element
 	tt := testkit.New(t, func() {
-		slider = button.SlideConfirm(done, "Commit", button.SlideConfirmOptions{
-			DisabledFunc: disabled.Get,
-		}).Disabled(chained)
+		ui.Box().Disabled(parentDis).Children(func() {
+			slider = button.SlideConfirm(done, "Commit", button.SlideConfirmOptions{}).Disabled(chained)
+		})
 	}, testkit.WithSize(360, 90))
-	for _, state := range []struct{ own, chained bool }{
+	for _, state := range []struct{ parent, chained bool }{
 		{true, true}, {false, true}, {true, false}, {false, false},
 	} {
-		disabled.Set(state.own)
+		parentDis.Set(state.parent)
 		chained.Set(state.chained)
 		tt.Frame()
 		slider.Focus()
 		tt.Frame()
 		info := tt.MustAccessByRole(ui.RoleSlider, "Commit")
-		off := state.own || state.chained
+		off := state.parent || state.chained
 		if info.Disabled != off || info.Focused == off || info.Focusable == off {
-			t.Fatalf("own=%t chained=%t disabled=%t focused=%t focusable=%t", state.own, state.chained, info.Disabled, info.Focused, info.Focusable)
+			t.Fatalf("parent=%t chained=%t disabled=%t focused=%t focusable=%t", state.parent, state.chained, info.Disabled, info.Focused, info.Focusable)
 		}
 		tt.Key(0, ui.KeyEnd)
 		tt.Key(0, ui.KeyEnter)
 		if done.Peek() == off {
-			t.Fatalf("own=%t chained=%t committed=%t", state.own, state.chained, done.Peek())
+			t.Fatalf("parent=%t chained=%t committed=%t", state.parent, state.chained, done.Peek())
 		}
 	}
 }
@@ -214,9 +226,9 @@ func TestSlideConfirmSubtreeThemeFirstPaint(t *testing.T) {
 	current := ui.NewSignal(light)
 	tt := testkit.New(t, func() {
 		ui.Themed(current).Children(func() {
-			button.SlideConfirm(ui.NewSignal(false), "Slide to remove", button.SlideConfirmOptions{ReduceMotion: true})
+			button.SlideConfirm(ui.NewSignal(false), "Slide to remove", button.SlideConfirmOptions{})
 		})
-	}, testkit.WithSize(360, 80))
+	}, testkit.WithSize(360, 80), testkit.WithReduceMotion(true))
 	for _, native := range []*ui.Theme{dark, light} {
 		current.Set(native)
 		tt.Frame()
@@ -232,7 +244,7 @@ func TestSlideConfirmDetentAndReturnStayPaintOnly(t *testing.T) {
 	done := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		button.SlideConfirm(done, "Publish", button.SlideConfirmOptions{
-			ArmedLabel: "Release to publish", Threshold: .70,
+			ArmedLabel: prop.Str("Release to publish"), Threshold: .70,
 		})
 	}, testkit.WithSize(360, 90))
 	r := tt.MustAccessByRole(ui.RoleSlider, "Publish").Bounds

@@ -142,7 +142,7 @@ func newDiffViewerDemo(i int) *diffViewerDemo {
 			c := ui.Current()
 			request := diffReviewRequest{Hunk: a.Hunk, Old: v.Old, New: v.New, OldVersion: v.Old.Version(), NewVersion: v.New.Version()}
 			bar.Children(func() {
-				button.Button(diffCopy(c.Locale(), "Review"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: func() bool { return d.Pending.Get() != nil }}}).Style(style.Height(20), style.Padding(0, 6), paintutil.MicroSize(theme.TokensOf())).KeepFocus().OnClick(func() {
+				button.Button(diffCopy(c.Locale(), "Review"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(func() bool { return d.Pending.Get() != nil }).Style(style.Height(20), style.Padding(0, 6), paintutil.MicroSize(theme.TokensOf())).KeepFocus().OnClick(func() {
 					if !bar.Valid() || d.Pending.Peek() != nil || !request.current(v) {
 						return
 					}

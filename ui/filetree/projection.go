@@ -1,18 +1,22 @@
 package filetree
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
 
-func (s *State) prepare(compact bool) *fileTreeModel {
+func (s *State) prepare() *fileTreeModel {
 	m := s.model()
-	changed := m.dirty || !slices.Equal(m.rootsInput, s.Nodes)
+	changed := m.dirty || !equalNodePtrs(m.rootsInput, s.Nodes)
 	query := strings.TrimSpace(s.Query)
-	if !changed && !m.projectionDirty && m.query == query && m.compact == compact {
+	if !changed && !m.projectionDirty &&
+		m.query == query &&
+		m.compact == s.compact &&
+		m.sort == s.sort &&
+		m.hideIgnored == s.hideIgnored &&
+		m.hideDotFiles == s.hideDotFiles {
 		return m
 	}
 	if m.drag != nil {
@@ -26,22 +30,36 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 	if changed {
 		previous = s.rebuildIndex(m, previous)
 	}
-	m.query, m.compact, m.dirty, m.projectionDirty = query, compact, false, false
+	m.query = query
+	m.compact = s.compact
+	m.sort = s.sort
+	m.hideIgnored = s.hideIgnored
+	m.hideDotFiles = s.hideDotFiles
+	m.dirty = false
+	m.projectionDirty = false
 	m.compiledQuery = searchmatch.Compile(query, searchmatch.ModeSubstring)
-	s.projectRows(m, query, compact)
+	s.projectRows(m, query)
 	s.restoreSelection(m, previous)
 	return m
 }
 
-func (m *fileTreeModel) describeNode(n *FileNode) filetreecore.Node[FileNode] {
-	kids := n.Children
-	if m.prunedChildren != nil {
-		if ch, ok := m.prunedChildren[n]; ok {
-			kids = ch
-		}
-	}
-	return filetreecore.Node[FileNode]{
-		Name: n.Name, Path: n.Path, Children: kids, Expanded: &n.Expanded,
+// Key interns and returns the projection key for node.
+func (m *fileTreeModel) Key(node any) string {
+	n := node.(*FileNode)
+	return m.keys.intern(fileNodeItem(n, m.ref))
+}
+
+// StableKey returns the rename-stable key corresponding to key.
+func (m *fileTreeModel) StableKey(key string) string {
+	return m.keys.stable(key)
+}
+
+// Describe projects node into its filetreecore descriptor.
+func (m *fileTreeModel) Describe(node any) filetreecore.Node {
+	n := node.(*FileNode)
+	kids := m.childrenOf(n)
+	return filetreecore.Node{
+		Name: n.Name, Path: n.Path, Expanded: &n.Expanded,
 		Directory: n.Directory, Incomplete: !n.Loaded || n.Partial, Loading: n.Loading, Failed: n.Error != "",
 		ReadOnly: n.ReadOnly, Ignored: n.Ignored, Linked: n.LinkTarget != "",
 		Marked:            n.Status != "" || n.Modified || n.ContainsChanges,
@@ -49,14 +67,47 @@ func (m *fileTreeModel) describeNode(n *FileNode) filetreecore.Node[FileNode] {
 	}
 }
 
-func (s *State) rebuildIndex(m *fileTreeModel, previous Item) Item {
+func (m *fileTreeModel) childrenOf(n *FileNode) []*FileNode {
+	if m.prunedChildren != nil {
+		if ch, ok := m.prunedChildren[n]; ok {
+			return ch
+		}
+	}
+	return n.Children
+}
+
+// ChildCount returns the number of children under node after cycle pruning.
+func (m *fileTreeModel) ChildCount(node any) int {
+	return len(m.childrenOf(node.(*FileNode)))
+}
+
+// ChildAt returns the i-th child under node after cycle pruning.
+func (m *fileTreeModel) ChildAt(node any, i int) any {
+	ch := m.childrenOf(node.(*FileNode))[i]
+	if ch == nil {
+		return nil
+	}
+	return ch
+}
+
+func nodeSliceAt(nodes []*FileNode) func(int) any {
+	return func(i int) any {
+		if nodes[i] == nil {
+			return nil
+		}
+		return nodes[i]
+	}
+}
+
+func (s *State) rebuildIndex(m *fileTreeModel, previous string) string {
 	s.reconcileReads()
 	safeRoots, pruned := buildCycleGuard(s.Nodes)
 	m.prunedChildren = pruned
 	defer func() { m.prunedChildren = nil }()
-	next := m.Reindex(safeRoots, func(n *FileNode) {
+	next := m.Reindex(len(safeRoots), nodeSliceAt(safeRoots), func(raw any) {
+		n := raw.(*FileNode)
 		if n.ID == "" {
-			panic("mila: FileTree needs a stable nonempty node ID")
+			panic("filetree: needs a stable nonempty node ID")
 		}
 		if n.Loading && n.Request != 0 && s.reads[n.Request].Request == 0 {
 			// A previously detached snapshot can carry an obsolete token.
@@ -65,58 +116,125 @@ func (s *State) rebuildIndex(m *fileTreeModel, previous Item) Item {
 	}, &m.chosen, previous)
 	clear(m.rootsInput)
 	m.rootsInput = append(m.rootsInput[:0], s.Nodes...)
-	if next != (Item{}) {
+	if len(m.keys.byKey) > 2*len(m.Nodes)+64 {
+		editKey := m.editKey()
+		m.keys.prune(func(k string) bool {
+			return m.Nodes[k] != nil || m.chosen.Has(k) || m.open.Has(k) ||
+				k == next || k == m.cursor || k == m.restoreKey ||
+				k == m.scrollRevealKey || k == editKey || k == m.resumeTopKey
+		})
+	}
+	if next != "" {
 		return next
 	}
-	if previous != (Item{}) && s.Selected == m.selected && m.reveal == (Item{}) {
-		m.cursor = Item{}
+	if previous != "" && s.Selected == m.selected && m.reveal == (Item{}) {
+		m.cursor = ""
 		s.Selected, m.selected = "", ""
 	}
 	return previous
 }
 
-func (s *State) projectRows(m *fileTreeModel, query string, compact bool) {
+func (s *State) projectRows(m *fileTreeModel, query string) {
 	safeRoots, pruned := buildCycleGuard(s.Nodes)
 	m.prunedChildren = pruned
 	defer func() { m.prunedChildren = nil }()
 	var match func(string) bool
 	if query != "" {
-		match = m.compiledQuery.MatchAll
+		q := m.compiledQuery
+		match = func(text string) bool { return q.MatchAll(text) }
 	}
-	m.Project(safeRoots, filetreecore.Options{
-		Compact: compact, SortByName: m.sort == FileTreeSortName,
-		HideIgnored: m.hideIgnored, HideDotFiles: m.hideDotFiles,
+	m.Project(len(safeRoots), nodeSliceAt(safeRoots), filetreecore.Options{
+		Compact:      m.compact,
+		SortByName:   m.sort == FileTreeSortName,
+		HideIgnored:  m.hideIgnored,
+		HideDotFiles: m.hideDotFiles,
 	}, match, &m.chosen, &m.open)
 }
 
-func (s *State) restoreSelection(m *fileTreeModel, previous Item) {
-	if previous == (Item{}) || s.Selected != m.selected || m.reveal != (Item{}) {
+func (s *State) restoreSelection(m *fileTreeModel, previous string) {
+	if previous == "" || s.Selected != m.selected || m.reveal != (Item{}) {
 		return
 	}
-	m.restore = m.Restore(previous, &m.chosen, &m.open)
-	if m.restore != previous {
-		s.Selected, m.selected = m.restore.ID, m.restore.ID
+	m.restoreKey = m.Restore(previous, &m.chosen, &m.open)
+	if m.restoreKey != previous {
+		id := m.keys.item(m.restoreKey).ID
+		s.Selected, m.selected = id, id
 	}
-	if m.restore == (Item{}) {
+	if m.restoreKey == "" {
 		// A filtered cursor can be outside the native multiple selection.
-		m.cursor = Item{}
+		m.cursor = ""
 	}
 }
 
-// flatItems returns the visible row sequence matching ui.TreeBase's flattened order.
-func (m *fileTreeModel) flatItems() []Item {
-	var out []Item
-	for k := range m.Visible(&m.open) {
-		out = append(out, k)
+func (s *State) prepareView() (locatedKey string, didLocate bool, highlight bool) {
+	m := s.prepare()
+
+	locateItem := func(target Item) string {
+		if target == (Item{}) {
+			return ""
+		}
+		targetKey, ok := m.keys.lookup(target)
+		if !ok || !m.Revealable(targetKey) {
+			return ""
+		}
+		if m.query == "" && m.ExpandAncestors(targetKey) {
+			m.projectionDirty = true
+			m = s.prepare()
+		}
+		if alias, visible := m.Aliases[targetKey]; visible {
+			for p := m.Rows[alias].Parent; p != ""; p = m.Rows[p].Parent {
+				m.open.Add(p)
+			}
+			m.scrollRevealKey = alias
+			return alias
+		}
+		return ""
 	}
+
+	if s.locateSeq != 0 && s.locateSeq != m.lastLocateSeq {
+		m.lastLocateSeq = s.locateSeq
+		didLocate = true
+		highlight = s.locateHighlight
+		locatedKey = locateItem(s.locateTarget)
+		if locatedKey != "" && s.pendingAutoReveal == s.locateTarget {
+			s.pendingAutoReveal = Item{}
+		}
+		m.locateKey = locatedKey
+		m.locateHighlight = highlight
+		for _, v := range m.views {
+			if v != nil {
+				v.pendingLocateSeq = s.locateSeq
+			}
+		}
+	} else if s.autoReveal && s.pendingAutoReveal != (Item{}) && s.pendingAutoReveal == s.active {
+		if key := locateItem(s.pendingAutoReveal); key != "" {
+			s.pendingAutoReveal = Item{}
+		}
+	}
+
+	if activeKey, ok := m.keys.lookup(s.active); ok {
+		m.activeDir = m.Directory(activeKey)
+	} else {
+		m.activeDir = ""
+	}
+	return locatedKey, didLocate, highlight
+}
+
+// flatKeys returns the visible row key sequence matching ui.TreeBase's flattened order.
+func (m *fileTreeModel) flatKeys() []string {
+	var out []string
+	m.Visible(&m.open, func(k string) bool {
+		out = append(out, k)
+		return true
+	})
 	return out
 }
 
-// flatRowList implements filetreecore.RowList[Item] over a flattened slice.
-type flatRowList []Item
+// flatRowList implements filetreecore.Outline over a flattened string key slice.
+type flatRowList []string
 
 // Rows returns the number of visible rows in the projection.
 func (f flatRowList) Rows() int { return len(f) }
 
-// Item returns the item at the requested row.
-func (f flatRowList) Item(i int) Item { return f[i] }
+// Item returns the key at the requested row.
+func (f flatRowList) Item(i int) string { return f[i] }

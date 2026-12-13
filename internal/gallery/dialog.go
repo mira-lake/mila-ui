@@ -126,7 +126,12 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 				}
 				return ""
 			}
-			input.SettingRow(input.FieldOptions{Label: dialogCopy(language, "Field"), Help: dialogCopy(language, "FieldHelp"), ErrorFunc: errorText, Stacked: true}, func() ui.Element {
+			input.SettingRow(input.FieldOptions{
+				Label:   func() string { return dialogCopy(language, "Field") },
+				Help:    func() string { return dialogCopy(language, "FieldHelp") },
+				Error:   errorText,
+				Stacked: true,
+			}, func() ui.Element {
 				var field *ui.TextInputElement
 				var resume, posted bool
 				ui.Watch(d.Busy.Get, func(busy, wasBusy bool) {
@@ -147,7 +152,13 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 						})
 					}
 				})
-				field = input.Input(d.Value, input.Options{Label: dialogCopy(language, "Field"), Placeholder: dialogCopy(language, "Placeholder"), InvalidFunc: func() bool { return errorText() != "" }, DisabledFunc: d.Busy.Get}).OnSubmit(func() { d.submit(index) })
+				field = input.Input(d.Value, input.Options{
+					Label:       func() string { return dialogCopy(language, "Field") },
+					Placeholder: func() string { return dialogCopy(language, "Placeholder") },
+					Invalid:     func() bool { return errorText() != "" },
+				})
+				field.Disabled(d.Busy.Get)
+				field.OnSubmit(func() { d.submit(index) })
 				return field.AutoFocus()
 			})
 		case 3:
@@ -188,10 +199,10 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 		}
 		if index == 2 {
 			button.LoadingButton(label, button.Options{
-				Style: button.Style{Variant: variant, BusyFunc: d.Busy.Get},
+				Style: button.Style{Variant: variant, Busy: d.Busy.Get},
 			}).OnClick(func() { d.submit(index) })
 		} else {
-			button.StyleButton(ui.Button(label), button.Style{Variant: variant, BusyFunc: d.Busy.Get}).OnClick(func() { d.submit(index) })
+			button.StyleButton(ui.Button(label), button.Style{Variant: variant, Busy: d.Busy.Get}).OnClick(func() { d.submit(index) })
 		}
 	}
 	if index == 0 {

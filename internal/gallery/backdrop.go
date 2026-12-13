@@ -188,7 +188,7 @@ func renderBackdropSettings(d *backdropDemo) {
 			return backdropCopy(locale, "Dismiss")
 		}
 		button.Button(actionLabel, button.Options{
-			Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
+			Style: button.Style{Variant: button.Neutral, Size: button.Small},
 		}).OnClick(func() {
 			d.Dismissed.Set(!d.Dismissed.Peek())
 		})

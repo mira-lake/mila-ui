@@ -170,20 +170,20 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 	})
 	stage.Children(func() {
 		ui.Row().Ref(&controls).Style(st.Position(st.Absolute), st.InsetEnd(4), st.Top(4), st.Gap(2)).Children(func() {
-			style := button.Style{Size: button.Small, Variant: button.Quiet, DisabledFunc: unavailable, ReduceMotionFunc: reduced.Get}
-			button.IconButton(i18n.Text("terrainZoomOut", nil), icons.Minus(), style).OnClick(func() {
+			style := button.Style{Size: button.Small, Variant: button.Quiet}
+			button.IconButton(i18n.Text("terrainZoomOut", nil), icons.Minus(), style).Disabled(unavailable).OnClick(func() {
 				if ready() {
 					m.Target.Zoom = max(.7, m.Target.Zoom/1.2)
 					m.refresh()
 				}
 			})
-			button.IconButton(i18n.Text("terrainZoomIn", nil), icons.Plus(), style).OnClick(func() {
+			button.IconButton(i18n.Text("terrainZoomIn", nil), icons.Plus(), style).Disabled(unavailable).OnClick(func() {
 				if ready() {
 					m.Target.Zoom = min(3, m.Target.Zoom*1.2)
 					m.refresh()
 				}
 			})
-			button.IconButton(i18n.Text("terrainReset", nil), icons.RotateCcw(), style).OnClick(func() {
+			button.IconButton(i18n.Text("terrainReset", nil), icons.RotateCcw(), style).Disabled(unavailable).OnClick(func() {
 				if ready() {
 					s.TopView, m.Highlight = false, -1
 					m.setSelected(s, "")

@@ -16,9 +16,9 @@ import (
 // action stationary so pressing it never scales the content or the focus ring.
 func settingsAction(label func() string, disabled func() bool, content func()) ui.Element {
 	return button.Button(label, button.Options{
-		Style:   button.Style{Variant: button.Quiet, DisabledFunc: disabled, ReduceMotion: true},
+		Style:   button.Style{Variant: button.Quiet},
 		Content: content,
-	}).Style(
+	}).Disabled(disabled).Style(
 		s.Height(s.Auto),
 		s.BorderWidth(0),
 		s.Radius(0),

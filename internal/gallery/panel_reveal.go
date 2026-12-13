@@ -219,9 +219,8 @@ func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode,
 				}))
 
 			button.IconButton(panelRevealCopy(locale, "ClosePanel"), icons.X(), button.Style{
-				Variant:          button.Quiet,
-				Size:             button.Small,
-				ReduceMotionFunc: d.Reduced.Get,
+				Variant: button.Quiet,
+				Size:    button.Small,
 			}).Style(style.Width(24), style.Height(24)).OnClick(func() {
 				d.Open.Set(false)
 			})
@@ -230,8 +229,8 @@ func renderPanelRevealInspector(d *panelRevealDemo, mode motion.PanelRevealMode,
 		body := ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Padding(10), style.Gap(8))
 		body.Children(func() {
 			input.Input(d.Filter, input.Options{
-				Label:       panelRevealCopy(locale, "FilterLabel"),
-				Placeholder: panelRevealCopy(locale, "FilterPlaceholder"),
+				Label:       func() string { return panelRevealCopy(locale, "FilterLabel") },
+				Placeholder: func() string { return panelRevealCopy(locale, "FilterPlaceholder") },
 				Size:        button.Small,
 			})
 			matched := readers.MemoFunc(func() []int {
@@ -341,9 +340,8 @@ func renderPanelRevealMain(d *panelRevealDemo, mode motion.PanelRevealMode) {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 				button.Button(panelRevealCopy(locale, "CheckpointAction"), button.Options{
 					Style: button.Style{
-						Variant:          button.Neutral,
-						Size:             button.Small,
-						ReduceMotionFunc: d.Reduced.Get,
+						Variant: button.Neutral,
+						Size:    button.Small,
 					},
 				}).OnClick(func() {
 					d.Checkpoints.Set(d.Checkpoints.Peek() + 1)
@@ -391,11 +389,11 @@ func renderPanelReveal(d *panelRevealDemo) {
 				})
 
 				button.Button(panelRevealCopy(locale, "TogglePanel"), button.Options{
-					IconFunc: func() *ui.SVG {
+					Icon: func() *ui.SVG {
 						edge, _ := panelRevealEdge(d.Edge.Get())
 						return panelRevealToggleIcon(edge)
 					},
-					Style: button.Style{IconOnly: true, Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
+					Style: button.Style{IconOnly: true, Variant: button.Quiet, Size: button.Small},
 				}).Style(panelToggleStyle(d.Open)).OnClick(toggleFlag(d.Open))
 			})
 			// Stage body: push uses flex flow with zero gap; overlay keeps main untouched.

@@ -216,11 +216,8 @@ func BarLegend(o BarLegendOptions) ui.Element {
 
 			pill := button.ToggleButton(pinnedSig, accessibleMemo, button.Options{
 				Style: button.Style{
-					Variant:          button.Quiet,
-					Size:             button.Compact,
-					DisabledFunc:     effDisabled.Get,
-					ReduceMotion:     o.ReduceMotion,
-					ReduceMotionFunc: o.ReduceMotionFunc,
+					Variant: button.Quiet,
+					Size:    button.Compact,
 				},
 				Content: func() {
 					// Swatch
@@ -293,7 +290,7 @@ func BarLegend(o BarLegendOptions) ui.Element {
 						).AccessHidden(true)
 					})
 				},
-			})
+			}).Disabled(effDisabled.Get)
 
 			// Fade dimmed unfocused choices cleanly via pure-paint LiveOpacity.
 			targetOpacity := func() float32 {

@@ -5,15 +5,17 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func floatStyleFrame(frame ui.Element, chrome *ui.Memo[*fieldFrame], metrics *ui.Memo[*floatMetrics], floating *ui.Memo[bool], motion floatMotion) {
-	aboveZero := ui.NewMemo(func() bool { return motion.lift.Get() > 0 })
+func floatStyleFrame(frame ui.Element, chrome *ui.Memo[*fieldFrame], readMetrics func() *floatMetrics, floating *ui.Memo[bool], fm floatMotion) {
+	aboveZero := ui.NewMemo(func() bool { return fm.lift.Get() > 0 })
+	frameH := ui.Untrack(readMetrics).frameH
 	frame.Style(s.Dynamic(func() s.Attr {
 		f := chrome.Get()
 		raised := f.focusWithin || (f.notched && (floating.Get() || aboveZero.Get()))
-		return f.layout(metrics.Get().frameH, raised, s.Attr{})
+		return f.layout(frameH, raised, s.Attr{})
 	}))
 	// Only the underlined edge blends with the focus ring.
 	frame.Style(s.Dynamic(func() s.Attr {
@@ -23,7 +25,7 @@ func floatStyleFrame(frame ui.Element, chrome *ui.Memo[*fieldFrame], metrics *ui
 		}
 		edge := f.edge
 		if f.app == Underlined && !f.disabled && !f.invalid {
-			if progress := motion.focus.Get(); progress > 0 {
+			if progress := fm.focus.Get(); progress > 0 {
 				edge = blendFloatColor(f.tok, edge, f.tok.Focus.Ring, progress)
 			}
 		}
@@ -58,7 +60,7 @@ func (snap floatPaintSnap) notch(label ui.Element) floatNotchSpec {
 	}
 }
 
-func floatBindPaint(frame ui.Element, chrome *ui.Memo[*fieldFrame], metrics *ui.Memo[*floatMetrics], lift *ui.Animated, rtl ui.Reader[bool], readLabel func() string, label *ui.Element) {
+func floatBindPaint(frame ui.Element, chrome *ui.Memo[*fieldFrame], readMetrics func() *floatMetrics, lift *ui.Animated, rtl ui.Reader[bool], readLabel prop.Text, label *ui.Element) {
 	canvas, ok := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
 	if !ok {
 		return
@@ -68,12 +70,12 @@ func floatBindPaint(frame ui.Element, chrome *ui.Memo[*fieldFrame], metrics *ui.
 		if !snap.hasNotch() {
 			return snap
 		}
-		snap.raisedInset = metrics.Get().raisedInset
+		snap.raisedInset = readMetrics().raisedInset
 		snap.rtl = rtl.Get()
 		snap.floatProg = lift.Get()
 		// Invalidate both strokes on a rename. Size publishes after the
 		// frame, but Draw can already read the new layout in this one.
-		if snap.floatProg > 0 {
+		if snap.floatProg > 0 && readLabel != nil {
 			snap.notchText = readLabel()
 		}
 		return snap

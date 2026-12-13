@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -130,13 +131,15 @@ func (d *floatInputDemo) basicSource(locale string) string {
 	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("email := ui.NewSignal(\"\")\n")
-
+		if d.ReduceMotion.Get() {
+			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+		}
 		b.WriteString("input.FloatInput(email, input.FloatOptions{\n")
-		fmt.Fprintf(&b, "    Label:       %q,\n", floatInputCopy(locale, "BasicLabel"))
-		fmt.Fprintf(&b, "    Placeholder: %q,\n", floatInputCopy(locale, "BasicPlaceholder"))
-		fmt.Fprintf(&b, "    Help:        %q,\n", floatInputCopy(locale, "BasicHelp"))
+		fmt.Fprintf(&b, "    Label:       prop.Str(%q),\n", floatInputCopy(locale, "BasicLabel"))
+		fmt.Fprintf(&b, "    Placeholder: prop.Str(%q),\n", floatInputCopy(locale, "BasicPlaceholder"))
+		fmt.Fprintf(&b, "    Help:        prop.Str(%q),\n", floatInputCopy(locale, "BasicHelp"))
 		if d.Invalid.Get() {
-			fmt.Fprintf(&b, "    Error:       %q,\n", floatInputCopy(locale, "BasicError"))
+			fmt.Fprintf(&b, "    Error:       prop.Str(%q),\n", floatInputCopy(locale, "BasicError"))
 		}
 		if style == input.FloatInside {
 			b.WriteString("    Style:       input.FloatInside,\n")
@@ -147,19 +150,19 @@ func (d *floatInputDemo) basicSource(locale string) string {
 		case input.Underlined:
 			b.WriteString("    Appearance:  input.Underlined,\n")
 		}
-		if d.Disabled.Get() {
-			b.WriteString("    Disabled:     true,\n")
-		}
 		if d.ReadOnly.Get() {
-			b.WriteString("    ReadOnly:     true,\n")
+			b.WriteString("    ReadOnly:    prop.True,\n")
 		}
 		if d.Invalid.Get() {
-			b.WriteString("    Invalid:      true,\n")
-		}
-		if d.ReduceMotion.Get() {
-			b.WriteString("    ReduceMotion: true,\n")
+			b.WriteString("    Invalid:     prop.True,\n")
 		}
 		b.WriteString("})")
+		if d.Disabled.Get() {
+			b.WriteString(".Disabled(true)")
+		}
+		if d.ReduceMotion.Get() {
+			b.WriteString("\n})")
+		}
 		return b.String()
 	})
 }
@@ -170,12 +173,12 @@ alias, host, note := ui.NewSignal("api-gateway"), ui.NewSignal(""), ui.NewSignal
 ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
     ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
         input.FloatInput(alias, input.FloatOptions{
-            Label:       %q,
-            Placeholder: "api-gateway",
+            Label:       prop.Str(%q),
+            Placeholder: prop.Str("api-gateway"),
         })
     })
     ui.Box().Style(style.Width(132)).Children(func() {
-        input.Input(host, input.Options{Label: %q, Placeholder: "127.0.0.1"})
+        input.Input(host, input.Options{Label: prop.Str(%q), Placeholder: prop.Str("127.0.0.1")})
     })
     button.Button(%q, button.Options{}).OnClick(func() {
         if alias.Peek() == "" {
@@ -188,9 +191,9 @@ ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center))
 
 // FloatInside keeps the raised label inside a 52 DIP frame with zero vertical overhang.
 input.FloatInput(note, input.FloatOptions{
-    Label:       %q,
-    Placeholder: "mobile-checkout",
-    Help:        %q,
+    Label:       prop.Str(%q),
+    Placeholder: prop.Str("mobile-checkout"),
+    Help:        prop.Str(%q),
     Style:       input.FloatInside,
 })`,
 		floatInputCopy(locale, "RowAliasLabel"),
@@ -204,16 +207,16 @@ input.FloatInput(note, input.FloatOptions{
 func floatInputIconPresetSource(locale string) string {
 	return fmt.Sprintf(`query, recipient := ui.NewSignal(""), ui.NewSignal("team@example.com")
 input.FloatInput(query, input.FloatOptions{
-    Label:       %q,
-    Placeholder: %q,
-    Icon:        icons.Search(),
+    Label:       prop.Str(%q),
+    Placeholder: prop.Str(%q),
+    Icon:        icons.Search,
 })
 
 // Mounted with an existing value: label starts elevated immediately.
 input.FloatInput(recipient, input.FloatOptions{
-    Label:       %q,
-    Placeholder: %q,
-    Icon:        icons.Mail(),
+    Label:       prop.Str(%q),
+    Placeholder: prop.Str(%q),
+    Icon:        icons.Mail,
 })`,
 		floatInputCopy(locale, "SearchLabel"),
 		floatInputCopy(locale, "SearchPlaceholder"),
@@ -225,20 +228,19 @@ input.FloatInput(recipient, input.FloatOptions{
 func (d *floatInputDemo) passwordSource(locale string) string {
 	return fmt.Sprintf(`passphrase, reveal := ui.NewSignal(""), ui.NewSignal(false)
 input.FloatInput(passphrase, input.FloatOptions{
-    Label:       %q,
-    Placeholder: %q,
-    Help:        %q,
-    Icon:        icons.Lock(),
+    Label:       prop.Str(%q),
+    Placeholder: prop.Str(%q),
+    Help:        prop.Str(%q),
+    Icon:        icons.Lock,
     Password:    true,
     Reveal:      reveal,
-    Disabled:    %t,
-    ReadOnly:    %t,
-    Invalid:     %t,
-})`,
+    ReadOnly:    prop.Flag(%t),
+    Invalid:     prop.Flag(%t),
+}).Disabled(%t)`,
 		floatInputCopy(locale, "PasswordLabel"),
 		floatInputCopy(locale, "PasswordPlaceholder"),
 		floatInputCopy(locale, "PasswordHelp"),
-		d.PasswordDis.Get(), d.PasswordRO.Get(), d.PasswordInv.Get(),
+		d.PasswordRO.Get(), d.PasswordInv.Get(), d.PasswordDis.Get(),
 	)
 }
 
@@ -246,25 +248,24 @@ func floatInputStatesSource(locale string) string {
 	return fmt.Sprintf(`webhook, region := ui.NewSignal("http://local"), ui.NewSignal("us-west-1")
 archive, identifier := ui.NewSignal("ARC-2048"), ui.NewSignal("")
 input.FloatInput(webhook, input.FloatOptions{
-    Label: %q,
-    Error: %q,
+    Label: prop.Str(%q),
+    Error: prop.Str(%q),
 })
 
 input.FloatInput(region, input.FloatOptions{
-    Label:    %q,
-    Help:     %q,
-    ReadOnly: true,
+    Label:    prop.Str(%q),
+    Help:     prop.Str(%q),
+    ReadOnly: prop.True,
 })
 
 input.FloatInput(archive, input.FloatOptions{
-    Label:    %q,
-    Disabled: true,
-})
+    Label: prop.Str(%q),
+}).Disabled(true)
 
 input.FloatInput(identifier, input.FloatOptions{
-    Label:       %q,
-    Placeholder: %q,
-    Icon:        icons.Globe(),
+    Label:       prop.Str(%q),
+    Placeholder: prop.Str(%q),
+    Icon:        icons.Globe,
 })`,
 		floatInputCopy(locale, "WebhookLabel"),
 		floatInputCopy(locale, "WebhookError"),
@@ -280,9 +281,9 @@ func renderFloatInputPreview(d *floatInputDemo) {
 	c := ui.Current()
 	ui.Column().Style(style.Width(260), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Padding(theme.SpaceTight, 0, 0, 0)).Children(func() {
 		input.FloatInput(d.Basic, input.FloatOptions{
-			LabelFunc:   func() string { return floatInputCopy(c.Locale(), "PreviewLabel") },
-			Placeholder: "mila-ui",
-			Icon:        icons.Search(),
+			Label:       func() string { return floatInputCopy(c.Locale(), "PreviewLabel") },
+			Placeholder: prop.Str("mila-ui"),
+			Icon:        icons.Search,
 		})
 	})
 }
@@ -325,23 +326,34 @@ func (s *State) floatInputDetail() documentDetail {
 					c := ui.Current()
 
 					inputPreviewColumn(420, module).Style(style.PaddingTop(theme.SpaceTight)).Children(func() {
-						input.FloatInput(d.Basic, input.FloatOptions{
-							LabelFunc:       func() string { return floatInputCopy(c.Locale(), "BasicLabel") },
-							PlaceholderFunc: func() string { return floatInputCopy(c.Locale(), "BasicPlaceholder") },
-							HelpFunc:        func() string { return floatInputCopy(c.Locale(), "BasicHelp") },
-							ErrorFunc: func() string {
-								if d.Invalid.Get() {
-									return floatInputCopy(c.Locale(), "BasicError")
+						type floatConfig struct {
+							style      input.FloatStyle
+							appearance input.Appearance
+						}
+						theme.WithReducedMotion(d.ReduceMotion, func() {
+							ui.DynamicOn(func() floatConfig {
+								return floatConfig{
+									style:      d.resolvedStyle(),
+									appearance: d.resolvedAppearance(),
 								}
-								return ""
-							},
-							StyleFunc:        d.resolvedStyle,
-							AppearanceFunc:   d.resolvedAppearance,
-							DisabledFunc:     d.Disabled.Get,
-							ReadOnlyFunc:     d.ReadOnly.Get,
-							InvalidFunc:      d.Invalid.Get,
-							ReduceMotionFunc: d.ReduceMotion.Get,
-						})
+							}, func(cfg floatConfig) {
+								input.FloatInput(d.Basic, input.FloatOptions{
+									Label:       func() string { return floatInputCopy(c.Locale(), "BasicLabel") },
+									Placeholder: func() string { return floatInputCopy(c.Locale(), "BasicPlaceholder") },
+									Help:        func() string { return floatInputCopy(c.Locale(), "BasicHelp") },
+									Error: func() string {
+										if d.Invalid.Get() {
+											return floatInputCopy(c.Locale(), "BasicError")
+										}
+										return ""
+									},
+									Style:      cfg.style,
+									Appearance: cfg.appearance,
+									ReadOnly:   d.ReadOnly.Get,
+									Invalid:    d.Invalid.Get,
+								}).Disabled(d.Disabled.Get)
+							})
+						}).Style(style.Width(style.Fill), style.MinWidth(0))
 					})
 				},
 				Settings: func() {
@@ -377,11 +389,11 @@ func (s *State) floatInputDetail() documentDetail {
 							checkbox.Checkbox(d.Invalid, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptInvalid") }})
 							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptReduced") }})
 							button.Button(func() string { return floatInputCopy(c.Locale(), "Prefill") }, button.Options{
-								Style: button.Style{Size: button.Small, DisabledFunc: d.Disabled.Get},
-							}).OnClick(setText(d.Basic, "team@example.com"))
+								Style: button.Style{Size: button.Small},
+							}).Disabled(d.Disabled.Get).OnClick(setText(d.Basic, "team@example.com"))
 							button.Button(func() string { return floatInputCopy(c.Locale(), "Clear") }, button.Options{
-								Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool { return d.Disabled.Get() || d.Basic.Get() == "" }},
-							}).OnClick(setText(d.Basic, ""))
+								Style: button.Style{Variant: button.Quiet, Size: button.Small},
+							}).Disabled(func() bool { return d.Disabled.Get() || d.Basic.Get() == "" }).OnClick(setText(d.Basic, ""))
 						})
 					})
 				},
@@ -410,14 +422,14 @@ func (s *State) floatInputDetail() documentDetail {
 						row.Children(func() {
 							ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 								input.FloatInput(d.RowAlias, input.FloatOptions{
-									LabelFunc:   func() string { return floatInputCopy(c.Locale(), "RowAliasLabel") },
-									Placeholder: "api-gateway",
+									Label:       func() string { return floatInputCopy(c.Locale(), "RowAliasLabel") },
+									Placeholder: prop.Str("api-gateway"),
 								})
 							})
 							ui.Box().Hidden(func() bool { return size.Get().Width < 360 }).Style(style.Width(132)).Children(func() {
 								input.Input(d.RowHost, input.Options{
-									LabelFunc:   func() string { return floatInputCopy(c.Locale(), "RowPeerLabel") },
-									Placeholder: "127.0.0.1",
+									Label:       func() string { return floatInputCopy(c.Locale(), "RowPeerLabel") },
+									Placeholder: prop.Str("127.0.0.1"),
 								})
 							})
 							button.Button(func() string { return floatInputCopy(c.Locale(), "RowAction") }, button.Options{}).
@@ -430,9 +442,9 @@ func (s *State) floatInputDetail() documentDetail {
 								})
 						})
 						input.FloatInput(d.InsideNote, input.FloatOptions{
-							LabelFunc:   func() string { return floatInputCopy(c.Locale(), "InsideNoteLabel") },
-							Placeholder: "mobile-checkout",
-							HelpFunc:    func() string { return floatInputCopy(c.Locale(), "InsideNoteHelp") },
+							Label:       func() string { return floatInputCopy(c.Locale(), "InsideNoteLabel") },
+							Placeholder: prop.Str("mobile-checkout"),
+							Help:        func() string { return floatInputCopy(c.Locale(), "InsideNoteHelp") },
 							Style:       input.FloatInside,
 						})
 					})
@@ -446,14 +458,14 @@ func (s *State) floatInputDetail() documentDetail {
 
 					inputPreviewColumn(420, module).Style(style.PaddingTop(theme.SpaceTight), style.Gap(16)).Children(func() {
 						input.FloatInput(d.Search, input.FloatOptions{
-							LabelFunc:       func() string { return floatInputCopy(c.Locale(), "SearchLabel") },
-							PlaceholderFunc: func() string { return floatInputCopy(c.Locale(), "SearchPlaceholder") },
-							Icon:            icons.Search(),
+							Label:       func() string { return floatInputCopy(c.Locale(), "SearchLabel") },
+							Placeholder: func() string { return floatInputCopy(c.Locale(), "SearchPlaceholder") },
+							Icon:        icons.Search,
 						})
 						input.FloatInput(d.Recipient, input.FloatOptions{
-							LabelFunc:       func() string { return floatInputCopy(c.Locale(), "RecipientLabel") },
-							PlaceholderFunc: func() string { return floatInputCopy(c.Locale(), "RecipientPlaceholder") },
-							Icon:            icons.Mail(),
+							Label:       func() string { return floatInputCopy(c.Locale(), "RecipientLabel") },
+							Placeholder: func() string { return floatInputCopy(c.Locale(), "RecipientPlaceholder") },
+							Icon:        icons.Mail,
 						})
 					})
 				},
@@ -466,16 +478,15 @@ func (s *State) floatInputDetail() documentDetail {
 
 					inputPreviewColumn(420, module).Style(style.PaddingTop(theme.SpaceTight)).Children(func() {
 						input.FloatInput(d.Password, input.FloatOptions{
-							LabelFunc:       func() string { return floatInputCopy(c.Locale(), "PasswordLabel") },
-							PlaceholderFunc: func() string { return floatInputCopy(c.Locale(), "PasswordPlaceholder") },
-							HelpFunc:        func() string { return floatInputCopy(c.Locale(), "PasswordHelp") },
-							Icon:            icons.Lock(),
-							Password:        true,
-							Reveal:          d.PasswordReveal,
-							DisabledFunc:    d.PasswordDis.Get,
-							ReadOnlyFunc:    d.PasswordRO.Get,
-							InvalidFunc:     d.PasswordInv.Get,
-						})
+							Label:       func() string { return floatInputCopy(c.Locale(), "PasswordLabel") },
+							Placeholder: func() string { return floatInputCopy(c.Locale(), "PasswordPlaceholder") },
+							Help:        func() string { return floatInputCopy(c.Locale(), "PasswordHelp") },
+							Icon:        icons.Lock,
+							Password:    true,
+							Reveal:      d.PasswordReveal,
+							ReadOnly:    d.PasswordRO.Get,
+							Invalid:     d.PasswordInv.Get,
+						}).Disabled(d.PasswordDis.Get)
 					})
 				},
 				Settings: func() {
@@ -496,22 +507,21 @@ func (s *State) floatInputDetail() documentDetail {
 
 					inputPreviewColumn(420, module).Style(style.PaddingTop(theme.SpaceTight), style.Gap(16)).Children(func() {
 						input.FloatInput(d.Webhook, input.FloatOptions{
-							LabelFunc: func() string { return floatInputCopy(c.Locale(), "WebhookLabel") },
-							ErrorFunc: func() string { return floatInputCopy(c.Locale(), "WebhookError") },
+							Label: func() string { return floatInputCopy(c.Locale(), "WebhookLabel") },
+							Error: func() string { return floatInputCopy(c.Locale(), "WebhookError") },
 						})
 						input.FloatInput(d.Region, input.FloatOptions{
-							LabelFunc: func() string { return floatInputCopy(c.Locale(), "RegionLabel") },
-							HelpFunc:  func() string { return floatInputCopy(c.Locale(), "RegionHelp") },
-							ReadOnly:  true,
+							Label:    func() string { return floatInputCopy(c.Locale(), "RegionLabel") },
+							Help:     func() string { return floatInputCopy(c.Locale(), "RegionHelp") },
+							ReadOnly: prop.True,
 						})
 						input.FloatInput(d.Archive, input.FloatOptions{
-							LabelFunc: func() string { return floatInputCopy(c.Locale(), "ArchiveLabel") },
-							Disabled:  true,
-						})
+							Label: func() string { return floatInputCopy(c.Locale(), "ArchiveLabel") },
+						}).Disabled(true)
 						input.FloatInput(d.LongValue, input.FloatOptions{
-							LabelFunc:       func() string { return floatInputCopy(c.Locale(), "LongLabel") },
-							PlaceholderFunc: func() string { return floatInputCopy(c.Locale(), "LongPlaceholder") },
-							Icon:            icons.Globe(),
+							Label:       func() string { return floatInputCopy(c.Locale(), "LongLabel") },
+							Placeholder: func() string { return floatInputCopy(c.Locale(), "LongPlaceholder") },
+							Icon:        icons.Globe,
 						})
 					})
 				},

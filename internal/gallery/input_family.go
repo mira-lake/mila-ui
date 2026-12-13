@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -125,45 +126,49 @@ func inputSpecs(kind string, lang ...string) []inputSpec {
 
 func inputOptions(id string, d *inputExample, lang ...string) input.Options {
 	language := exampleLocale(lang)
-	o := input.Options{Label: galleryText(language, "inputOptions01"), Placeholder: galleryText(language, "inputOptions02"), DisabledFunc: d.Disabled.Get, ReadOnlyFunc: d.ReadOnly.Get, InvalidFunc: d.Invalid.Get}
+	o := input.Options{
+		Label:       prop.Str(galleryText(language, "inputOptions01")),
+		Placeholder: prop.Str(galleryText(language, "inputOptions02")),
+		ReadOnly:    d.ReadOnly.Get,
+		Invalid:     d.Invalid.Get,
+	}
 	switch id {
 	case "plain":
-		o.Label, o.Placeholder = galleryText(language, "inputOptions03"), galleryText(language, "inputOptions04")
+		o.Label, o.Placeholder = prop.Str(galleryText(language, "inputOptions03")), prop.Str(galleryText(language, "inputOptions04"))
 	case "icon":
-		o.Label, o.Placeholder, o.Icon = galleryText(language, "inputOptions05"), galleryText(language, "inputOptions06"), icons.Search()
+		o.Label, o.Placeholder, o.Icon = prop.Str(galleryText(language, "inputOptions05")), prop.Str(galleryText(language, "inputOptions06")), icons.Search
 	case "end-icon":
-		o.Label, o.Placeholder, o.EndIcon = galleryText(language, "inputOptions07"), "name@example.com", icons.Mail()
+		o.Label, o.Placeholder, o.EndIcon = prop.Str(galleryText(language, "inputOptions07")), prop.Str("name@example.com"), icons.Mail
 	case "prefix":
-		o.Label, o.Placeholder, o.Prefix = galleryText(language, "inputOptions08"), galleryText(language, "inputOptions09"), "$"
+		o.Label, o.Placeholder, o.Prefix = prop.Str(galleryText(language, "inputOptions08")), prop.Str(galleryText(language, "inputOptions09")), prop.Str("$")
 	case "affixes":
-		o.Label, o.Prefix, o.Suffix = galleryText(language, "inputOptions10"), "¥", galleryText(language, "inputMonthlySuffix")
+		o.Label, o.Prefix, o.Suffix = prop.Str(galleryText(language, "inputOptions10")), prop.Str("¥"), prop.Str(galleryText(language, "inputMonthlySuffix"))
 	case "placeholder":
-		o.Label, o.Placeholder = galleryText(language, "inputOptions11"), galleryText(language, "inputOptions13")
+		o.Label, o.Placeholder = prop.Str(galleryText(language, "inputOptions11")), prop.Str(galleryText(language, "inputOptions13"))
 	case "label-help":
-		o.Label, o.Placeholder = galleryText(language, "inputOptions12"), galleryText(language, "inputOptions13")
+		o.Label, o.Placeholder = prop.Str(galleryText(language, "inputOptions12")), prop.Str(galleryText(language, "inputOptions13"))
 	case "tooltip":
-		o.Label, o.Placeholder = galleryText(language, "inputOptions14"), galleryText(language, "inputOptions15")
+		o.Label, o.Placeholder = prop.Str(galleryText(language, "inputOptions14")), prop.Str(galleryText(language, "inputOptions15"))
 	case "password":
-		o.Label, o.Placeholder, o.Password, o.Reveal = galleryText(language, "inputOptions16"), galleryText(language, "inputOptions17"), true, d.Reveal
+		o.Label, o.Placeholder, o.Password, o.Reveal = prop.Str(galleryText(language, "inputOptions16")), prop.Str(galleryText(language, "inputOptions17")), true, d.Reveal
 	case "password-outside":
-		o.Label, o.Placeholder, o.PasswordFunc = galleryText(language, "inputOptions18"), galleryText(language, "inputOptions19"), inverted(d.Reveal)
+		o.Label, o.Placeholder = prop.Str(galleryText(language, "inputOptions18")), prop.Str(galleryText(language, "inputOptions19"))
 	case "password-disabled":
-		o.DisabledFunc = nil
-		o.Label, o.Password, o.Disabled = galleryText(language, "inputOptions20"), true, true
+		o.Label, o.Password = prop.Str(galleryText(language, "inputOptions20")), true
 	case "filled":
 		o.Appearance = input.Filled
 	case "underlined":
 		o.Appearance = input.Underlined
 	case "custom-edge":
-		o.Label = galleryText(language, "inputOptions21")
+		o.Label = prop.Str(galleryText(language, "inputOptions21"))
 	case "action-text":
-		o.Label, o.Placeholder = galleryText(language, "inputOptions22"), galleryText(language, "inputOptions23")
+		o.Label, o.Placeholder = prop.Str(galleryText(language, "inputOptions22")), prop.Str(galleryText(language, "inputOptions23"))
 	case "action-prefix":
-		o.Label, o.Placeholder, o.Prefix = galleryText(language, "inputOptions24"), "example.com", "https://"
+		o.Label, o.Placeholder, o.Prefix = prop.Str(galleryText(language, "inputOptions24")), prop.Str("example.com"), prop.Str("https://")
 	case "select":
-		o.Label, o.Placeholder = galleryText(language, "inputOptions25"), galleryText(language, "inputOptions26")
+		o.Label, o.Placeholder = prop.Str(galleryText(language, "inputOptions25")), prop.Str(galleryText(language, "inputOptions26"))
 	case "loading-icon", "loading-text":
-		o.Label, o.Placeholder = galleryText(language, "inputOptions27"), galleryText(language, "inputOptions28")
+		o.Label, o.Placeholder = prop.Str(galleryText(language, "inputOptions27")), prop.Str(galleryText(language, "inputOptions28"))
 	}
 	return o
 }
@@ -261,54 +266,71 @@ func renderInputExample(id string, d *inputExample) {
 	o := inputOptions(id, d, ui.Untrack(c.Locale))
 	labels := readers.Memo(func() [3]string {
 		localized := inputOptions(id, d, c.Locale())
-		return [3]string{localized.Label, localized.Placeholder, localized.Suffix}
+		return [3]string{prop.ReadText(localized.Label), prop.ReadText(localized.Placeholder), prop.ReadText(localized.Suffix)}
 	})
-	o.LabelFunc = func() string { return labels.Get()[0] }
-	o.PlaceholderFunc = func() string { return labels.Get()[1] }
+	o.Label = func() string { return labels.Get()[0] }
+	o.Placeholder = func() string { return labels.Get()[1] }
 	if id == "affixes" {
-		o.SuffixFunc = func() string { return labels.Get()[2] }
+		o.Suffix = func() string { return labels.Get()[2] }
 	}
 	switch id {
 	case "label-help":
 		input.SettingRow(input.FieldOptions{
-			LabelFunc: msg("renderInputExample02"), HelpFunc: msg("renderInputExample03"), Stacked: true,
-			ErrorFunc: func() string {
+			Label: msg("renderInputExample02"), Help: msg("renderInputExample03"), Stacked: true,
+			Error: func() string {
 				if d.Invalid.Get() {
 					return galleryText(c.Locale(), "renderInputExample01")
 				}
 				return ""
 			},
-		}, func() ui.Element { return input.Input(d.Value, o).Element })
+		}, func() ui.Element {
+			ed := input.Input(d.Value, o)
+			ed.Disabled(d.Disabled.Get)
+			return ed.Element
+		})
 	case "tooltip":
-		input.Input(d.Value, o).Tooltip(msg("renderInputExample04"))
-	case "password", "password-disabled":
-		input.PasswordInput(d.Value, o)
+		ed := input.Input(d.Value, o)
+		ed.Disabled(d.Disabled.Get)
+		ed.Tooltip(msg("renderInputExample04"))
+	case "password":
+		input.PasswordInput(d.Value, o).Disabled(d.Disabled.Get)
+	case "password-disabled":
+		input.PasswordInput(d.Value, o).Disabled(true)
 	case "password-outside":
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() { input.Input(d.Value, o) })
+			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+				ed := input.Input(d.Value, o)
+				ed.Password(inverted(d.Reveal))
+				ed.Disabled(d.Disabled.Get)
+			})
 			button.Button(func() string {
 				if d.Reveal.Get() {
 					return galleryText(c.Locale(), "renderInputExample06")
 				}
 				return galleryText(c.Locale(), "renderInputExample05")
-			}, button.Options{Style: button.Style{DisabledFunc: d.Disabled.Get}}).OnClick(toggleFlag(d.Reveal))
+			}, button.Options{Style: button.Style{}}).Disabled(d.Disabled.Get).OnClick(toggleFlag(d.Reveal))
 		})
 	case "custom-edge":
 		tok := theme.TokensOf()
-		o.BorderColorFunc = func() style.Color { return tok.Get().Brand.Primary.Alpha(.6) }
-		input.Input(d.Value, o)
+		o.BorderColor = func() style.Color { return tok.Get().Brand.Primary.Alpha(.6) }
+		input.Input(d.Value, o).Disabled(d.Disabled.Get)
 	case "textarea":
 		input.StyleInput(ui.TextArea(d.Value)).Placeholder(msg("renderInputExample08")).ReadOnly(d.ReadOnly).Style(style.Height(100)).Label(msg("renderInputExample07")).Disabled(d.Disabled).Invalid(d.Invalid)
 	case "segments":
 		segment := func(label, placeholder string) input.Options {
-			return input.Options{LabelFunc: msg(label), PlaceholderFunc: msg(placeholder), DisabledFunc: d.Disabled.Get, ReadOnlyFunc: d.ReadOnly.Get, InvalidFunc: d.Invalid.Get}
+			return input.Options{Label: msg(label), Placeholder: msg(placeholder), ReadOnly: d.ReadOnly.Get, Invalid: d.Invalid.Get}
 		}
 		input.InputGroup(msg("renderInputExample09"), []input.InputSegment{
-			{ID: "area", Value: d.Value, Width: 88, Options: segment("renderInputExample10", "renderInputExample11")},
-			{ID: "phone", Value: d.Second, Options: segment("renderInputExample12", "renderInputExample13")},
+			{ID: "area", Value: d.Value, Width: 88, Disabled: d.Disabled.Get, Options: segment("renderInputExample10", "renderInputExample11")},
+			{ID: "phone", Value: d.Second, Disabled: d.Disabled.Get, Options: segment("renderInputExample12", "renderInputExample13")},
 		})
 	case "select":
-		editor := input.SelectInput(d.Choice, func() []string { return inputProvinces(c.Locale()) }, d.Value, input.SelectInputOptions{Input: o, SelectLabelFunc: msg("renderInputExample14")})
+		editor := input.SelectInput(d.Choice, d.Value, input.SelectInputOptions{
+			Input:       o,
+			SelectLabel: msg("renderInputExample14"),
+			Choices:     func() []string { return inputProvinces(c.Locale()) },
+		})
+		editor.Disabled(d.Disabled.Get)
 		if d.Choice.Peek() == "" {
 			// A route can mount before the window publishes its new locale.
 			// Seed once on the original editor, then leave the address to its owner.
@@ -335,15 +357,15 @@ func renderInputExample(id string, d *inputExample) {
 		})
 	case "action-text", "action-prefix", "loading-icon", "loading-text":
 		progress := id == "loading-icon" || id == "loading-text"
-		action := input.ActionInputOptions{Input: o, ActionFunc: msg("renderInputExample15"), Progress: progress, BusyFunc: d.Busy.Get, Variant: button.Primary}
+		action := input.ActionInputOptions{Input: o, Action: msg("renderInputExample15"), Progress: progress, Busy: d.Busy.Get, Variant: button.Primary}
 		if id == "action-prefix" || id == "loading-icon" {
-			action.ActionFunc, action.Icon, action.IconOnly = msg("renderInputExample16"), icons.Search(), true
+			action.Action, action.Icon, action.IconOnly = msg("renderInputExample16"), icons.Search, true
 		}
 		if id == "action-prefix" {
 			action.Variant = button.Neutral
 		}
 		if id == "loading-text" {
-			action.ActionFunc = msg("renderInputExample17")
+			action.Action = msg("renderInputExample17")
 		}
 		action.OnSubmit = func(value string) {
 			d.Sent.Set(value)
@@ -356,22 +378,24 @@ func renderInputExample(id string, d *inputExample) {
 				d.Busy.Set(true)
 			}
 		}
-		input.ActionInput(d.Value, action)
+		input.ActionInput(d.Value, action).Disabled(d.Disabled.Get)
 	case "code-digits", "code-uppercase":
 		label, key := msg("renderInputExample20"), "verification-code-digits"
 		if id == "code-uppercase" {
 			label, key = msg("renderInputExample21"), "verification-code-uppercase"
 		}
-		input.CodeInput(d.Code, input.CodeInputOptions{LabelFunc: label, Uppercase: id == "code-uppercase", DisabledFunc: d.Disabled.Get, ReadOnlyFunc: d.ReadOnly.Get}).Key(key)
+		input.CodeInput(d.Code, input.CodeInputOptions{Label: label, Uppercase: id == "code-uppercase", ReadOnly: d.ReadOnly.Get}).Disabled(d.Disabled.Get).Key(key)
 		ui.Show(d.Code.Complete, func() {
 			ui.Text(msg("renderInputExample22")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		})
 	case "rolling", "number", "decimal":
 		ui.Row().Style(style.Width(240), style.MaxWidth(style.Percent(100)), style.Justify(style.Center)).Children(func() {
 			if id == "rolling" {
-				input.NumberInput(d.Value, input.NumberOptions{
-					LabelFunc: msg("inputSpecRollingLabel"), Prefix: "$", Min: "0.00", Max: "500.00", Step: "1.00", Scrub: true,
-					DisabledFunc: d.Disabled.Get, ReadOnlyFunc: d.ReadOnly.Get, ReduceMotionFunc: d.Reduced.Get,
+				theme.WithReducedMotion(d.Reduced, func() {
+					input.NumberInput(d.Value, input.NumberOptions{
+						Label: msg("inputSpecRollingLabel"), Prefix: prop.Str("$"), Min: "0.00", Max: "500.00", Step: "1.00", Scrub: true,
+						ReadOnly: d.ReadOnly.Get,
+					}).Disabled(d.Disabled.Get)
 				})
 				return
 			}
@@ -379,10 +403,10 @@ func renderInputExample(id string, d *inputExample) {
 			if id == "decimal" {
 				lo, hi, step, label = "0.00", "100.00", "0.05", msg("renderInputExample24")
 			}
-			input.DecimalInput(d.Value, input.DecimalInputOptions{LabelFunc: label, Min: lo, Max: hi, Step: step, DisabledFunc: d.Disabled.Get})
+			input.DecimalInput(d.Value, input.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step}).Disabled(d.Disabled.Get)
 		})
 	default:
-		input.Input(d.Value, o)
+		input.Input(d.Value, o).Disabled(d.Disabled.Get)
 	}
 }
 

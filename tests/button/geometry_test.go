@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -19,7 +20,7 @@ func TestButtonSizeChangesSpacingWithoutChangingTextScale(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(20), s.Gap(12), s.Align(s.Start)).Children(func() {
 				button.Button("Save", button.Options{Style: button.Style{Size: size}})
-				button.Button("Add", button.Options{Style: button.Style{Size: size}, Icon: icons.Plus()})
+				button.Button("Add", button.Options{Style: button.Style{Size: size}, Icon: icons.Plus})
 				button.IconButton("Copy", icons.Copy(), button.Style{Size: size})
 			})
 		}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceLight))
@@ -46,13 +47,12 @@ func TestModeButtonStableWidthAcrossSizePresets(t *testing.T) {
 		second := ui.NewSignal(false)
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Align(s.Start)).Children(func() {
-				button.ModeButton(second,
-					button.ButtonMode{Label: "Plan", Icon: icons.Eye()},
-					button.ButtonMode{Label: "Build changes", Icon: icons.Wrench()},
-					button.Style{Size: size, ReduceMotion: true},
-				)
+				button.ModeButton(second, [2]button.ButtonMode{
+					{Label: prop.Str("Plan"), Icon: icons.Eye},
+					{Label: prop.Str("Build changes"), Icon: icons.Wrench},
+				}, button.Style{Size: size})
 			})
-		}, testkit.WithSize(400, 120), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(400, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		before := tt.MustFind("Plan，切换到Build changes")
 		tt.MustClick("Plan，切换到Build changes")
 		after, ok := tt.Find("Build changes，切换到Plan")
@@ -67,13 +67,13 @@ func TestMenuTriggerKeepsExpandedFeedbackAfterPointerLeaves(t *testing.T) {
 	tt := testkit.New(t, func() {
 		tokens := theme.TokensOf()
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			menu := button.MenuButton(open, "Actions", button.Options{Style: button.Style{ReduceMotion: true}})
+			menu := button.MenuButton(open, "Actions", button.Options{})
 			menu.Popup(func(panel ui.Element) {
 				panel.Style(s.Width(120), s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Raised) }))
 				menu.Item().Label("Open").Children(func() { ui.Text("Open") })
 			})
 		})
-	}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	r := tt.MustFind("Actions")
 	idle := tt.Image().RGBAAt(int(r.X+5), int(r.Y+r.H/2))
 	tt.MustClick("Actions")
@@ -101,29 +101,29 @@ func TestButtonRenderContentTruncatesWhenConstrainedWithoutShrinkingNaturalWidth
 			// Unconstrained row keeps natural full width.
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				button.MenuButton(openNatural, longLabel, button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
-					Icon:  icons.FolderGit(),
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					Icon:  icons.FolderGit,
 				})
 			})
 			// Explicit MaxWidth clamps trigger while keeping leading icon and trailing chevron intact.
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				p := button.MenuButton(openMax, longLabel, button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
-					Icon:  icons.FolderGit(),
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					Icon:  icons.FolderGit,
 				})
 				p.Trigger.Style(s.MaxWidth(140)).Label("Maxed trigger")
 			})
 			// Narrow row with Shrink(1) + MinWidth(0) shares space with a fixed sibling without overflowing.
 			ui.Row().Style(s.Width(200), s.Gap(8)).Children(func() {
 				p := button.MenuButton(openShrink, longLabel, button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
-					Icon:  icons.FolderGit(),
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					Icon:  icons.FolderGit,
 				})
 				p.Trigger.Style(s.MinWidth(0), s.Shrink(1)).Label("Shrunk trigger")
 				ui.Box().Style(s.Width(80), s.Height(28), s.NoShrink(true)).Label("Fixed sibling")
 			})
 		})
-	}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 	natural := tt.MustFind(longLabel)
 	if natural.W <= 220 {

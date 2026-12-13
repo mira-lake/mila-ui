@@ -164,11 +164,10 @@ func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool, leftB
 			Scroll:       st.cardScroll,
 			HeaderExtra: func() {
 				button.Button(wbText(locale, "重播", "Replay"), button.Options{
-					Icon: icons.Play(),
+					Icon: icons.Play,
 					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Mini,
-						ReduceMotion: reduced,
+						Variant: button.Quiet,
+						Size:    button.Mini,
 					},
 				}).Key("narrow-replay-btn").OnClick(func() {
 					st.triggerSidebarDemo(st.sidebarTopic.Peek(), reduced)

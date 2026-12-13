@@ -189,11 +189,10 @@ func renderProjectCollection(
 
 		addButton := button.Button(wbText(locale, "新增项目", "New project"), button.Options{
 			Style: button.Style{
-				Variant:      button.Primary,
-				Size:         button.Small,
-				ReduceMotion: reduced,
+				Variant: button.Primary,
+				Size:    button.Small,
 			},
-			Icon: icons.Plus(),
+			Icon: icons.Plus,
 		})
 		onProjectClick(addButton, func() {
 			state.openNewDialog(nodes)
@@ -203,9 +202,8 @@ func renderProjectCollection(
 			closeLabel := wbText(locale, "关闭", "Close")
 
 			closeButton := button.IconButton(closeLabel, icons.X(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				ReduceMotion: reduced,
+				Variant: button.Quiet,
+				Size:    button.Small,
 			})
 			onProjectClick(closeButton, actions.OnClose)
 			// Save and Close can share a position. Let the table finish mounting
@@ -559,7 +557,7 @@ func renderProjectActionsCell(
 			nodeID := meta.binding.NodeID
 			relinkTip := wbText(locale, "修改目录路径 · "+nodeID, "Change directory path · "+nodeID)
 			relink := button.IconButton(relinkTip, icons.FolderOpen(), button.Style{
-				Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced,
+				Variant: button.Quiet, Size: button.Small,
 			})
 			onProjectClick(relink, func() {
 				if p := current(); p != nil {
@@ -570,9 +568,8 @@ func renderProjectActionsCell(
 			})
 			unbindTip := wbText(locale, "解绑节点 · "+nodeID, "Unbind node · "+nodeID)
 			unbind := button.IconButton(unbindTip, icons.Unlink(), button.Style{
-				Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced,
-				DisabledFunc: func() bool { rows.Get(); return state.rows[id].materializedCount <= 1 },
-			})
+				Variant: button.Quiet, Size: button.Small,
+			}).Disabled(func() bool { rows.Get(); return state.rows[id].materializedCount <= 1 })
 			onProjectClick(unbind, func() {
 				if unbindProjectNode(projects, projID, nodeID) {
 					if p := current(); p != nil && actions.OnSaved != nil {
@@ -592,7 +589,7 @@ func renderProjectActionsCell(
 		}
 		configTip := func() string { n := name(); return wbText(locale, "配置项目 · "+n, "Configure project · "+n) }
 		configure := button.IconButton(configTip, icons.SlidersHorizontal(), button.Style{
-			Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced,
+			Variant: button.Quiet, Size: button.Small,
 		})
 		onProjectClick(configure, func() {
 			if p := current(); p != nil {
@@ -627,15 +624,15 @@ func renderProjectActionsCell(
 			return wbText(locale, "恢复到侧栏 · "+n, "Restore to sidebar · "+n)
 		}
 		button.UndoButton(st, label, button.UndoButtonOptions{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: reduced},
-			IconFunc: func() *ui.SVG {
+			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+			Icon: func() *ui.SVG {
 				if target.Get() {
 					return icons.EyeOff()
 				}
 				return icons.Eye()
 			},
-			UndoLabelFunc: func() string { return wbText(locale, "撤销", "Undo") + " · " + name() },
-			SuccessLabelFunc: func() string {
+			UndoLabel: func() string { return wbText(locale, "撤销", "Undo") + " · " + name() },
+			SuccessLabel: func() string {
 				if target.Get() {
 					return wbText(locale, "已隐藏", "Hidden") + " · " + name()
 				}

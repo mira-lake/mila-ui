@@ -18,12 +18,11 @@ func TestButtonCustomContentPreservesLabelAndClick(t *testing.T) {
 		tokens := theme.TokensOf()
 		button.Button("Toggle viewer.go", button.Options{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				BusyFunc:     busy.Get,
-				ReduceMotion: true,
+				Variant: button.Quiet,
+				Size:    button.Compact,
+				Busy:    busy.Get,
 			},
-			Icon:     icons.File(), // replaced when Content is non-nil
+			Icon:     icons.File, // replaced when Content is non-nil
 			Progress: true,
 			Content: func() {
 				ui.Icon(icons.ChevronDown()).Style(s.Width(12), s.Height(12)).AccessHidden(true)
@@ -43,7 +42,7 @@ func TestButtonCustomContentPreservesLabelAndClick(t *testing.T) {
 		}).OnClick(func() {
 			clicks++
 		})
-	}, testkit.WithSize(320, 80), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(320, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	btn := tt.MustAccessByRole(ui.RoleButton, "Toggle viewer.go")
 	if !tt.HasText("viewer.go") || !tt.HasText("ui/diffviewer") {

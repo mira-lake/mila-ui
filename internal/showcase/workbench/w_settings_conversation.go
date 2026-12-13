@@ -52,11 +52,10 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 					OnChange:     setPolicy,
 				}).Key("conv-demo-cache-ctrl")
 				button.Button(wbText(locale, "模拟运行态", "Simulate run"), button.Options{
-					Icon: icons.Play(),
+					Icon: icons.Play,
 					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Mini,
-						ReduceMotion: reduced,
+						Variant: button.Quiet,
+						Size:    button.Mini,
 					},
 				}).Key("conv-demo-pulse-btn").OnClick(func() {
 					st.convDemo.play(reduced)

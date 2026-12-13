@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
@@ -41,11 +42,10 @@ func renderGitCommitHeader(commit GitCommit, detailLabel string, onOpenDiff func
 			if onOpenDiff != nil && commit.SHA != "" {
 				sha := commit.SHA
 				onPanelClick(button.Button(panelText("threadPanelGitOpenCommitDiff", nil), button.Options{
-					Icon: icons.FileDiff(),
+					Icon: icons.FileDiff,
 					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						ReduceMotion: reduced,
+						Variant: button.Quiet,
+						Size:    button.Compact,
 					},
 				}).Key("open-commit-diff").Style(s.AlignSelf(s.Start)), func() {
 					onOpenDiff(sha)
@@ -247,10 +247,9 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 										}
 									}
 									btn := onPanelClick(button.IconButton(tip+": "+filePath, glyph, button.Style{
-										Variant:      button.Quiet,
-										Size:         button.Compact,
-										Selected:     previewOpen,
-										ReduceMotion: reduced,
+										Variant:  button.Quiet,
+										Size:     button.Compact,
+										Selected: prop.Flag(previewOpen),
 									}).Key("preview-diff").Tooltip(tip).Expanded(previewOpen), togglePreview).OnShortcut(0, ui.KeyEnter, togglePreview)
 									if !previewOpen {
 										btn.Style(s.TextColor(mutedInk))

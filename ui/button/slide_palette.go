@@ -4,7 +4,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -13,6 +12,10 @@ type slidePalette struct {
 	theme.Tone
 	base, light s.Color
 	shadow      s.Color
+}
+
+func sameSlidePalette(a, b *slidePalette) bool {
+	return a != nil && b != nil && *a == *b
 }
 
 func resolveSlidePalette(tok *theme.Tokens, native *ui.Theme, variant SlideVariant, disabled, done bool) slidePalette {
@@ -66,11 +69,14 @@ func resolveSlidePalette(tok *theme.Tokens, native *ui.Theme, variant SlideVaria
 func (ctrl *slideController) face(p *ui.Painter) slideFace {
 	base := ctrl.tokens.Peek()
 	tok := paintutil.PaintTokens(base, p.Theme())
-	variant := readers.UntrackValue(ctrl.readVariant)
+	variant := ctrl.o.Variant
 	busy := ui.Untrack(ctrl.readBusy)
 	done := !busy && ui.Untrack(ctrl.readDone)
-	disabled := ui.Untrack(ctrl.readExplicitDis) || p.Disabled()
-	pal := ctrl.palette.Peek()
+	disabled := ctrl.confirmed == nil || p.Disabled()
+	var pal slidePalette
+	if cached := ctrl.palette.Peek(); cached != nil {
+		pal = *cached
+	}
 	if tok != base || disabled != ui.Untrack(ctrl.readDisabled) {
 		pal = resolveSlidePalette(tok, p.Theme(), variant, disabled, done)
 	}

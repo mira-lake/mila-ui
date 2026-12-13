@@ -813,7 +813,7 @@ func (d *composerConversationDemo) renderTurnAction(locale string) {
 	}, func(action string) {
 		if action == "complete" {
 			composerAction(button.Button(galleryText(locale, "composerConversationComplete"), button.Options{
-				Icon: icons.Check(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				Icon: icons.Check, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).Key("complete-turn"), func() {
 				defer d.tray.changed.Notify()
 				d.tray.WorkingExecKey = "completed"
@@ -823,7 +823,7 @@ func (d *composerConversationDemo) renderTurnAction(locale string) {
 			})
 		} else if action == "next" {
 			composerAction(button.Button(galleryText(locale, "composerConversationRunNext"), button.Options{
-				Icon: icons.Play(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				Icon: icons.Play, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).Key("run-next"), func() { d.dispatchNext(locale, false) })
 		}
 	})
@@ -850,7 +850,7 @@ func (s *State) renderConversationControls(d *composerConversationDemo) {
 			}).Key("conversation-stage-width")
 
 			composerAction(button.Button(galleryText(locale, "composerConversationSettingsButton"), button.Options{
-				Icon: icons.Sliders(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				Icon: icons.Sliders, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).Key("composer-settings-open"), setFlag(d.settingsOpen, true))
 			d.renderTurnAction(locale)
 		})

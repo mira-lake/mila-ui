@@ -360,9 +360,8 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 				ui.Text(title).Style(style.Grow(1), style.MinWidth(0), paintutil.BodySize(theme.TokensOf()), style.SingleLine(true))
 
 				button.IconButton(func() string { return floatingPanelCopy(locale, "RenameAction") + ": " + title() }, icons.Pencil(), button.Style{
-					Variant:          button.Quiet,
-					Size:             button.Small,
-					ReduceMotionFunc: d.ReduceMotion.Get,
+					Variant: button.Quiet,
+					Size:    button.Small,
 				}).Style(style.Width(26), style.Height(26)).OnClick(func() {
 					openSession(idx)
 				})
@@ -394,13 +393,11 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 
 			button.Button(floatingPanelCopy(locale, "InsertPrefix")+" "+prefix, button.Options{
 				Style: button.Style{
-					Variant:          button.Neutral,
-					Size:             button.Small,
-					DisabledFunc:     func() bool { return d.AIBusy.Get() || strings.HasPrefix(d.RenameState.Draft(), prefix) },
-					ReduceMotionFunc: d.ReduceMotion.Get,
+					Variant: button.Neutral,
+					Size:    button.Small,
 				},
-				Icon: icons.Must("tag"),
-			}).OnClick(func() {
+				Icon: func() *ui.SVG { return icons.Must("tag") },
+			}).Disabled(func() bool { return d.AIBusy.Get() || strings.HasPrefix(d.RenameState.Draft(), prefix) }).OnClick(func() {
 				draft := d.RenameState.Draft()
 				if !strings.HasPrefix(draft, prefix) {
 					d.RenameState.ReplaceDraft(source().ID, prefix+draft)
@@ -409,21 +406,19 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 
 			button.LoadingButton(floatingPanelCopy(locale, "AIRename"), button.Options{
 				Style: button.Style{
-					Variant:          button.Neutral,
-					Size:             button.Small,
-					BusyFunc:         d.AIBusy.Get,
-					ReduceMotionFunc: d.ReduceMotion.Get,
+					Variant: button.Neutral,
+					Size:    button.Small,
+					Busy:    d.AIBusy.Get,
 				},
-				Icon: icons.Must("sparkles"),
+				Icon: func() *ui.SVG { return icons.Must("sparkles") },
 			}).KeepFocus().OnClick(d.suggest)
 			ui.Show(func() bool { return d.RenameState.Draft() != source().Value && !d.AIBusy.Get() }, func() {
 				button.Button(floatingPanelCopy(locale, "ResetOriginal"), button.Options{
 					Style: button.Style{
-						Variant:          button.Quiet,
-						Size:             button.Small,
-						ReduceMotionFunc: d.ReduceMotion.Get,
+						Variant: button.Quiet,
+						Size:    button.Small,
 					},
-					Icon: icons.Must("rotate-ccw"),
+					Icon: func() *ui.SVG { return icons.Must("rotate-ccw") },
 				}).OnClick(func() {
 					src := source()
 					d.RenameState.ReplaceDraft(src.ID, src.Value)
@@ -458,9 +453,8 @@ func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 			floatingpanel.Trigger(&d.NoteState, floatingPanelCopy(locale, "AddNote"), floatingpanel.TriggerOptions{
 				Style: button.Style{
-					Variant:          button.Neutral,
-					Size:             button.Medium,
-					ReduceMotionFunc: d.ReduceMotion.Get,
+					Variant: button.Neutral,
+					Size:    button.Medium,
 				},
 				Icon: icons.Plus(),
 				OnOpen: func() {
@@ -517,8 +511,8 @@ func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 		ConfirmUnchanged: true,
 		Actions: func() {
 			button.Button(floatingPanelCopy(locale, "InsertChecklist"), button.Options{
-				Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get},
-				Icon:  icons.Must("list-todo"),
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+				Icon:  func() *ui.SVG { return icons.Must("list-todo") },
 			}).OnClick(func() {
 				cur := d.NoteState.Draft()
 				if cur != "" && !strings.HasSuffix(cur, "\n") {
@@ -578,9 +572,8 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 
 			floatingpanel.Trigger(&d.FormState, floatingPanelCopy(locale, "EditProject"), floatingpanel.TriggerOptions{
 				Style: button.Style{
-					Variant:          button.Neutral,
-					Size:             button.Small,
-					ReduceMotionFunc: d.ReduceMotion.Get,
+					Variant: button.Neutral,
+					Size:    button.Small,
 				},
 				Icon:   icons.Pencil(),
 				OnOpen: openForm,
@@ -619,11 +612,11 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 		renderCompactField("field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), d.DraftSummary, nil, true, nil, applyForm)
 	}, func() {
 		button.Button(floatingPanelCopy(locale, "CancelButton"), button.Options{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get},
+			Style: button.Style{Variant: button.Quiet, Size: button.Small},
 		}).OnClick(func() { d.FormState.Close() })
 
 		button.Button(floatingPanelCopy(locale, "ApplyButton"), button.Options{
-			Style: button.Style{Variant: button.Primary, Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get},
+			Style: button.Style{Variant: button.Primary, Size: button.Small},
 		}).OnClick(applyForm)
 	})
 }

@@ -307,7 +307,7 @@ func statsPopup(root ui.Element, data ui.Reader[*statsReading], open *ui.Signal[
 			return &receipt{r.label, r.summary.PrefixedValue}
 		}, func(a, b *receipt) bool { return *a == *b })
 		blocked := ui.NewMemo(func() bool { return !data.Get().summary.Counted })
-		copy := button.Button(label("inlineStatsCopy"), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: blocked.Get}}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
+		copy := button.Button(label("inlineStatsCopy"), button.Options{Icon: icons.Copy, Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(blocked.Get).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 		allow := activation(copy, source.Peek)
 		status := clipboard.Bind(copy, func() string { return source.Peek().counts }, clipboard.Options[*receipt]{
 			Source: source, Duration: 2 * time.Second, Disabled: blocked,

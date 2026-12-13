@@ -27,10 +27,10 @@ func (d *dialogDemo) source(index int, language string) string {
             if m.Attempted.Get() && strings.TrimSpace(m.Value.Get()) == "" { return %q }
             return ""
         }
-        input.SettingRow(input.FieldOptions{Label: %q, Help: %q, ErrorFunc: errorText, Stacked: true}, func() ui.Element {
-            return input.Input(m.Value, input.Options{Label: %q, Placeholder: %q,
-                InvalidFunc: func() bool { return errorText() != "" }, DisabledFunc: m.Busy.Get,
-            }).OnSubmit(m.submit).AutoFocus()
+        input.SettingRow(input.FieldOptions{Label: prop.Str(%q), Help: prop.Str(%q), Error: errorText, Stacked: true}, func() ui.Element {
+            return input.Input(m.Value, input.Options{Label: prop.Str(%q), Placeholder: prop.Str(%q),
+                Invalid: func() bool { return errorText() != "" },
+            }).OnSubmit(m.submit).AutoFocus().Disabled(m.Busy.Get)
         })`, dialogCopy(language, "Required"), dialogCopy(language, "Field"), dialogCopy(language, "FieldHelp"), dialogCopy(language, "Field"), dialogCopy(language, "Placeholder"))
 		case 3:
 			body = fmt.Sprintf(`for i := range 12 {
@@ -61,9 +61,9 @@ func (d *dialogDemo) source(index int, language string) string {
 			variant = "button.Danger"
 			cancelFocus = ".AutoFocus()"
 		}
-		confirmButton := fmt.Sprintf(`button.StyleButton(ui.Button(%q), button.Style{Variant: %s, BusyFunc: m.Busy.Get}).OnClick(m.submit)`, label, variant)
+		confirmButton := fmt.Sprintf(`button.StyleButton(ui.Button(%q), button.Style{Variant: %s, Busy: m.Busy.Get}).OnClick(m.submit)`, label, variant)
 		if index == 2 {
-			confirmButton = fmt.Sprintf(`button.LoadingButton(%q, button.Options{Style: button.Style{Variant: %s, BusyFunc: m.Busy.Get}}).OnClick(m.submit)`, label, variant)
+			confirmButton = fmt.Sprintf(`button.LoadingButton(%q, button.Options{Style: button.Style{Variant: %s, Busy: m.Busy.Get}}).OnClick(m.submit)`, label, variant)
 		}
 		actions := fmt.Sprintf(`func() {
         button.StyleButton(ui.Button(%q), button.Style{Variant: button.Quiet})%s.OnClick(func() { m.Open.Set(false) })
@@ -87,7 +87,7 @@ func (d *dialogDemo) source(index int, language string) string {
 			imports = append(imports, `"github.com/mira-lake/mila-ui/ui/icons"`)
 		}
 		if index == 2 {
-			imports = append(imports, `"strings"`, `"github.com/mira-lake/mila-ui/ui/input"`)
+			imports = append(imports, `"strings"`, `"github.com/mira-lake/mila-ui/ui/input"`, `"github.com/mira-lake/mila-ui/ui/prop"`)
 		}
 		if index == 3 {
 			imports = append(imports, `"fmt"`)

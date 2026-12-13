@@ -51,7 +51,7 @@ func (s *State) browserDetailSurface() {
 }
 
 func documentBreadcrumbButton(label func() string, onClick func()) ui.Element {
-	return button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).Style(
+	return button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Style(
 		style.Height(22), style.Padding(0, 4), style.Margin(0, -4), style.FontWeight(500),
 		theme.Style(func(t *theme.Tokens) style.Attr {
 			return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Tertiary), style.Hover(style.TextColor(t.Text.Primary)))
@@ -276,7 +276,7 @@ func (s *State) browserContents(d *documentState, outline []documentOutlineItem)
 		current := func() bool { return d.selected.Get() == section.ID }
 		mark := ui.NewMemo(func() bool { return current() && tok.Get().Mode == theme.AppearanceBlack })
 		title := func() string { return d.headingText(section.ID, section.Title) }
-		btn := button.Button(title, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).Key(section.ID).
+		btn := button.Button(title, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key(section.ID).
 			Label(func() string {
 				return galleryText(s.currentLocale(), "browserContents01", map[string]any{"section": title()})
 			}).AccessSelected(current).Checked(current).

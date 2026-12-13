@@ -3,9 +3,12 @@ package filetree
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func (s *State) fileRefreshRef() FileRef {
@@ -20,24 +23,20 @@ func (s *State) fileRefreshRef() FileRef {
 	return ref
 }
 
-func (rt *treeRuntime) triggerRefresh(expectedGen uint64, ref FileRef) {
-	if !rt.alive || rt.ownerGen.Peek() != expectedGen {
+func (rt *treeRuntime) triggerRefresh(expectedModel *fileTreeModel, ref FileRef) {
+	st, m := rt.st, rt.boundModel
+	if !rt.alive || expectedModel == nil || m != expectedModel || !rt.canActFor(st, m) {
 		return
 	}
-	st, m := rt.boundState, rt.boundModel
-	if !rt.canActFor(st, m) {
-		return
-	}
-	if rt.o.OnRefresh != nil && !rt.liveRefreshing() && st.fileRefreshRef() == ref {
+	if rt.o.OnRefresh != nil && !st.refreshing && st.fileRefreshRef() == ref {
 		rt.o.OnRefresh(ref)
 	}
 }
 
-func (rt *treeRuntime) bindToolbarButton(b ui.Element, onActivate func(pressGen uint64)) {
+func (rt *treeRuntime) bindToolbarButton(b ui.Element, onActivate func(pressModel *fileTreeModel)) {
 	var (
 		pressed    bool
-		pressGen   uint64
-		pressState *State
+		pressModel *fileTreeModel
 		pressRef   FileRef
 		hasRelease bool
 		allowRel   bool
@@ -51,7 +50,7 @@ func (rt *treeRuntime) bindToolbarButton(b ui.Element, onActivate func(pressGen 
 		if ev.Button != 0 {
 			if ev.Kind == ui.PointerPress {
 				pressed = false
-				pressState = nil
+				pressModel = nil
 				hasRelease = false
 				allowRel = false
 			}
@@ -60,10 +59,9 @@ func (rt *treeRuntime) bindToolbarButton(b ui.Element, onActivate func(pressGen 
 		switch ev.Kind {
 		case ui.PointerPress:
 			pressed = true
-			pressGen = rt.ownerGen.Peek()
-			pressState = rt.liveState()
-			if pressState != nil {
-				pressRef = pressState.Ref
+			pressModel = rt.boundModel
+			if rt.st != nil {
+				pressRef = rt.st.Ref
 			} else {
 				pressRef = FileRef{}
 			}
@@ -71,21 +69,20 @@ func (rt *treeRuntime) bindToolbarButton(b ui.Element, onActivate func(pressGen 
 			allowRel = false
 		case ui.PointerCancel:
 			pressed = false
-			pressState = nil
+			pressModel = nil
 			hasRelease = false
 			allowRel = false
 		case ui.PointerRelease:
 			// Every primary release records a pointer receipt so a release after
 			// secondary/middle capture steal never falls through to keyboard activation.
 			hasRelease = true
-			live := rt.liveState()
 			allowRel = pressed &&
-				pressGen == rt.ownerGen.Peek() &&
-				pressState != nil &&
-				live == pressState &&
-				pressState.Ref == pressRef
+				pressModel != nil &&
+				rt.boundModel == pressModel &&
+				rt.st != nil &&
+				rt.st.Ref == pressRef
 			pressed = false
-			pressState = nil
+			pressModel = nil
 		}
 	}).OnClick(func() {
 		if !rt.alive || !rt.isAvailableNow() {
@@ -93,16 +90,15 @@ func (rt *treeRuntime) bindToolbarButton(b ui.Element, onActivate func(pressGen 
 			allowRel = false
 			return
 		}
-		gen := rt.ownerGen.Peek()
 		if hasRelease {
-			ok := allowRel && pressGen == gen
+			ok := allowRel
 			hasRelease = false
 			allowRel = false
 			if !ok {
 				return
 			}
 		}
-		onActivate(gen)
+		onActivate(rt.boundModel)
 	})
 }
 
@@ -115,31 +111,27 @@ func (rt *treeRuntime) mountHeader() {
 		ui.Icon(icons.FolderTree()).Style(
 			s.Width(16), s.Height(16), s.NoShrink(true),
 			s.Margin(0, 5, 0, 0),
-			s.TextColor(func() s.Color { return rt.tokens().Text.Muted }),
+			paintutil.MutedText(rt.tokensReader),
 		).AccessHidden(true)
 
-		ui.Text(rt.resolvedLabel).Style(
-			s.Dynamic(func() s.Attr {
-				tok := rt.tokens()
-				return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(s.Medium))
-			}),
+		ui.Text(func() string { return rt.resolvedLabel() }).Style(
+			paintutil.BodySize(rt.tokensReader),
+			s.FontWeight(s.Medium),
 			s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Grow(1),
 		)
 
-		makeBtn := func(nameKey string, glyph *ui.SVG, extraDisabled func() bool, busyFn func() bool, action func(uint64)) {
+		makeBtn := func(nameKey string, glyph *ui.SVG, extraDisabled func() bool, busyFn func() bool, action func(*fileTreeModel)) {
 			st := buttonpkg.Style{
 				Variant: buttonpkg.Quiet,
 				Size:    buttonpkg.Small,
-				DisabledFunc: func() bool {
-					if rt.visualDisabled() {
-						return true
-					}
-					return extraDisabled != nil && extraDisabled()
-				},
-				BusyFunc:         busyFn,
-				ReduceMotionFunc: rt.reduced.Get,
+				Busy:    busyFn,
 			}
-			b := buttonpkg.IconButton(func() string { return rt.text(nameKey) }, glyph, st).
+			b := buttonpkg.IconButton(func() string { return rt.text(nameKey) }, glyph, st).Disabled(func() bool {
+				if rt.offscreenOrHidden() {
+					return true
+				}
+				return extraDisabled != nil && extraDisabled()
+			}).
 				Style(s.Width(fileTreeSlot), s.Height(fileTreeSlot), s.NoShrink(true))
 			rt.bindToolbarButton(b, action)
 		}
@@ -148,30 +140,33 @@ func (rt *treeRuntime) mountHeader() {
 			createDisabled := func() bool {
 				_ = rt.viewTick.Get()
 				m := rt.boundModel
-				if m == nil || rt.readReadOnly() || m.pending != nil {
+				if m == nil || prop.ReadBool(rt.o.ReadOnly) || m.pending != nil {
 					return true
 				}
 				parent := m.Directory(m.current())
-				if parent == (Item{}) {
-					parent = m.Directory(rt.readActive())
+				if parent == "" {
+					if ak, ok := m.keys.lookup(rt.st.Active()); ok {
+						parent = m.Directory(ak)
+					}
 				}
-				n := m.Nodes[parent]
+				n := m.node(parent)
 				return n == nil || n.ReadOnly
 			}
-			createAction := func(act FileTreeAction) func(uint64) {
-				return func(gen uint64) {
-					if rt.ownerGen.Peek() != gen {
-						return
-					}
-					st, m := rt.boundState, rt.boundModel
-					if !rt.canActFor(st, m) || rt.o.OnAction == nil || rt.liveReadOnly() {
+			createAction := func(act FileTreeAction) func(*fileTreeModel) {
+				return func(expected *fileTreeModel) {
+					st, m := rt.st, rt.boundModel
+					if m != expected || !rt.canActFor(st, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
 						return
 					}
 					parent := m.Directory(m.current())
-					if parent == (Item{}) {
-						parent = m.Directory(rt.peekActive())
+					if parent == "" {
+						if ak, ok := m.keys.lookup(st.active); ok {
+							parent = m.Directory(ak)
+						}
 					}
-					st.Edit(parent, act)
+					if parent != "" {
+						st.Edit(m.keys.item(parent), act)
+					}
 				}
 			}
 			makeBtn("NewFile", icons.FilePlus(), createDisabled, nil, createAction(FileTreeNewFile))
@@ -179,9 +174,9 @@ func (rt *treeRuntime) mountHeader() {
 		}
 
 		if rt.o.OnRefresh != nil {
-			makeBtn("Refresh", icons.RefreshCw(), nil, rt.readRefreshing, func(gen uint64) {
-				if st := rt.boundState; st != nil {
-					rt.triggerRefresh(gen, st.fileRefreshRef())
+			makeBtn("Refresh", icons.RefreshCw(), nil, func() bool { return rt.st.Refreshing() }, func(expected *fileTreeModel) {
+				if rt.st != nil {
+					rt.triggerRefresh(expected, rt.st.fileRefreshRef())
 				}
 			})
 		}
@@ -189,17 +184,17 @@ func (rt *treeRuntime) mountHeader() {
 		makeBtn("Reveal", icons.LocateFixed(), func() bool {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
-			return m == nil || !m.Revealable(rt.readActive())
-		}, nil, func(gen uint64) {
-			if rt.ownerGen.Peek() != gen {
+			if m == nil {
+				return true
+			}
+			ak, ok := m.keys.lookup(rt.st.Active())
+			return !ok || !m.Revealable(ak)
+		}, nil, func(expected *fileTreeModel) {
+			st, m := rt.st, rt.boundModel
+			if m != expected || !rt.canActFor(st, m) {
 				return
 			}
-			st, m := rt.boundState, rt.boundModel
-			if !rt.canActFor(st, m) {
-				return
-			}
-			active := rt.peekActive()
-			if active != (Item{}) {
+			if active := st.active; active != (Item{}) {
 				st.Reveal(active)
 			}
 		})
@@ -208,12 +203,9 @@ func (rt *treeRuntime) mountHeader() {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
 			return m == nil || len(m.Roots) == 0
-		}, nil, func(gen uint64) {
-			if rt.ownerGen.Peek() != gen {
-				return
-			}
-			st, m := rt.boundState, rt.boundModel
-			if !rt.canActFor(st, m) {
+		}, nil, func(expected *fileTreeModel) {
+			st, m := rt.st, rt.boundModel
+			if m != expected || !rt.canActFor(st, m) {
 				return
 			}
 			st.CollapseAll()
@@ -225,31 +217,28 @@ func (rt *treeRuntime) mountHeader() {
 			menu.DropdownMenu(
 				rt.actionsOpenSig,
 				func() []menu.MenuGroup {
-					key := rt.actionsTarget()
-					return rt.fileMenuGroups(key)
+					return rt.fileMenuGroups(rt.actionsTarget())
 				},
 				menu.Options{
 					LabelFunc: func() string { return rt.text("Actions") },
 					TitleFunc: func() string {
 						_ = rt.viewTick.Get()
-						return rt.boundState.fileName(rt.actionsTarget())
+						return rt.st.fileName(rt.actionsTarget())
 					},
 					Trigger: buttonpkg.Options{
 						Style: buttonpkg.Style{
-							Variant:          buttonpkg.Quiet,
-							Size:             buttonpkg.Small,
-							IconOnly:         true,
-							DisabledFunc:     rt.visualDisabled,
-							ReduceMotionFunc: rt.reduced.Get,
+							Variant:  buttonpkg.Quiet,
+							Size:     buttonpkg.Small,
+							IconOnly: true,
 						},
-						Icon: icons.Ellipsis(),
+						Icon: icons.Ellipsis,
 					},
 					ReduceMotionFunc: rt.reduced.Get,
 					OnAction: func(action string) {
-						rt.applyMenuAction(rt.actionsOpenGen, rt.actionsTarget(), action)
+						rt.applyMenuAction(rt.actionsOpenModel, rt.actionsTarget(), action)
 					},
 				},
-			).Style(s.Width(fileTreeSlot), s.Height(fileTreeSlot))
+			).Disabled(func() bool { return rt.offscreenOrHidden() }).Style(s.Width(fileTreeSlot), s.Height(fileTreeSlot))
 		})
 	})
 }

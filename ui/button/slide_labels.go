@@ -7,14 +7,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-func (ctrl *slideController) prompt(label string, read func() string, fallback string) string {
-	if read != nil {
-		label = read()
-	}
-	if label != "" {
-		return label
+func (ctrl *slideController) prompt(label prop.Text, fallback string) string {
+	if text := prop.ReadText(label); text != "" {
+		return text
 	}
 	return i18n.TextFor(i18n.ResolveLocaleIn(ctrl.c), fallback, nil)
 }
@@ -24,9 +22,9 @@ func configureSlideAccessAndLabels(root ui.Element, ctrl *slideController, readL
 	accessLabel := ui.NewMemo(func() string {
 		switch {
 		case ctrl.readBusy():
-			return ctrl.prompt(o.BusyLabel, o.BusyLabelFunc, "slideConfirmBusy")
+			return ctrl.prompt(o.BusyLabel, "slideConfirmBusy")
 		case ctrl.readDone():
-			return ctrl.prompt(o.ConfirmedLabel, o.ConfirmedLabelFunc, "slideConfirmConfirmed")
+			return ctrl.prompt(o.ConfirmedLabel, "slideConfirmConfirmed")
 		default:
 			return readLabel()
 		}
@@ -44,9 +42,9 @@ func configureSlideAccessAndLabels(root ui.Element, ctrl *slideController, readL
 			return accessLabel.Get()
 		}
 		if st.keyModeSig.Get() {
-			return ctrl.prompt(o.KeyArmedLabel, o.KeyArmedLabelFunc, "slideConfirmKeyArmed")
+			return ctrl.prompt(o.KeyArmedLabel, "slideConfirmKeyArmed")
 		}
-		return ctrl.prompt(o.ArmedLabel, o.ArmedLabelFunc, "slideConfirmArmed")
+		return ctrl.prompt(o.ArmedLabel, "slideConfirmArmed")
 	})
 	latched := func() bool {
 		return ctrl.readBusy() || ctrl.readDone() || st.armedSig.Get()

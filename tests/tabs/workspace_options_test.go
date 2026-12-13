@@ -116,14 +116,13 @@ func TestCompactFillContentAndTrailingControls(t *testing.T) {
 				},
 				Trailing: func() {
 					button.IconButton("Expand right pane", icons.PanelRight(), button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						ReduceMotion: true,
+						Variant: button.Quiet,
+						Size:    button.Compact,
 					}).OnClick(func() { trailingClicks++ })
 				},
 			})
 		})
-	}, testkit.WithSize(640, 420))
+	}, testkit.WithSize(640, 420), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	region, ok := h.AccessByRole(ui.RoleRegion, "Session 1")

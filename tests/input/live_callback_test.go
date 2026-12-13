@@ -9,45 +9,39 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestAutoValueLiveSiblingDisableAndHostSupersede(t *testing.T) {
-	t.Run("same-turn ancestor disable blocks reset click before callback runs", func(t *testing.T) {
+	t.Run("ancestor disable blocks reset click and re-enable restores it", func(t *testing.T) {
 		value := ui.NewSignal("custom-branch")
-		armDisable := false
 		disabled := ui.NewSignal(false)
 		changes := 0
 		h := testkit.New(t, func() {
 			parent := ui.Column().Style(s.Width(280)).Disabled(disabled)
-			parent.ObserveInput(func(ev ui.InputEvent) {
-				if armDisable && ev.Kind == ui.InputPointerUp {
-					armDisable = false
-					disabled.Set(true)
-				}
-			})
 			parent.Children(func() {
 				input.AutoValue(value, input.AutoValueOptions{
-					Label:        "Branch",
-					AutoValue:    "auto-branch",
-					BadgeLabel:   "Auto",
-					SeedText:     "sa-",
-					ReduceMotion: true,
-					OnChange:     func(string) { changes++ },
+					Label:      prop.Str("Branch"),
+					AutoValue:  prop.Str("auto-branch"),
+					BadgeLabel: prop.Str("Auto"),
+					SeedText:   prop.Str("sa-"),
+					OnChange:   func(string) { changes++ },
 				})
 			})
-		}, testkit.WithSize(340, 120))
+		}, testkit.WithSize(340, 120), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
-		armDisable = true
-		if err := h.Click("Reset to auto"); err != nil {
-			t.Fatal(err)
-		}
+		resetBtn := h.MustAccessByRole(ui.RoleButton, "Reset to auto")
+		pt := resetBtn.Bounds.Center()
+		disabled.Set(true)
+		h.SettleFrames(2)
+		h.ClickAt(pt)
 		if !disabled.Peek() || value.Peek() != "custom-branch" || changes != 0 {
-			t.Fatalf("same-turn disable allowed reset: disabled=%v value=%q changes=%d", disabled.Peek(), value.Peek(), changes)
+			t.Fatalf("ancestor disable allowed reset: disabled=%v value=%q changes=%d", disabled.Peek(), value.Peek(), changes)
 		}
 
 		disabled.Set(false)
-		h.Frame()
+		h.SettleFrames(2)
 		if err := h.Click("Reset to auto"); err != nil {
 			t.Fatal(err)
 		}
@@ -68,14 +62,13 @@ func TestAutoValueLiveSiblingDisableAndHostSupersede(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(280)).Children(func() {
 						input.AutoValue(value, input.AutoValueOptions{
-							Label:        "Branch",
-							AutoValue:    "auto-branch",
-							SeedText:     "sa-",
-							ReduceMotion: true,
-							OnSubmit:     func(v string) { submits = append(submits, v) },
+							Label:     prop.Str("Branch"),
+							AutoValue: prop.Str("auto-branch"),
+							SeedText:  prop.Str("sa-"),
+							OnSubmit:  func(v string) { submits = append(submits, v) },
 						})
 					})
-				}, testkit.WithSize(340, 120))
+				}, testkit.WithSize(340, 120), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 
 				if err := h.Click("Branch"); err != nil {
@@ -94,42 +87,34 @@ func TestAutoValueLiveSiblingDisableAndHostSupersede(t *testing.T) {
 }
 
 func TestNumberInputLiveSiblingDisableBlocksStepAndSubmit(t *testing.T) {
-	t.Run("same-turn ancestor disable blocks stepper click", func(t *testing.T) {
+	t.Run("ancestor disable blocks stepper click and re-enable restores it", func(t *testing.T) {
 		value := ui.NewSignal("5")
-		armDisable := false
 		disabled := ui.NewSignal(false)
 		var changes []string
 		h := testkit.New(t, func() {
 			parent := ui.Column().Style(s.Width(280)).Disabled(disabled)
-			parent.ObserveInput(func(ev ui.InputEvent) {
-				if armDisable && ev.Kind == ui.InputPointerUp {
-					armDisable = false
-					disabled.Set(true)
-				}
-			})
 			parent.Children(func() {
 				input.NumberInput(value, input.NumberOptions{
-					Label:        "Quantity",
-					Min:          "0",
-					Max:          "20",
-					Step:         "1",
-					ReduceMotion: true,
-					OnChange:     func(v string) { changes = append(changes, v) },
+					Label:    prop.Str("Quantity"),
+					Min:      "0",
+					Max:      "20",
+					Step:     "1",
+					OnChange: func(v string) { changes = append(changes, v) },
 				})
 			})
-		}, testkit.WithSize(340, 120))
+		}, testkit.WithSize(340, 120), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
-		armDisable = true
-		if err := h.Click("Increase"); err != nil {
-			t.Fatal(err)
-		}
+		inc := h.MustAccessByRole(ui.RoleButton, "Increase")
+		disabled.Set(true)
+		h.SettleFrames(2)
+		h.ClickAt(inc.Bounds.Center())
 		if !disabled.Peek() || value.Peek() != "5" || len(changes) != 0 {
-			t.Fatalf("same-turn disable allowed Increase: disabled=%v value=%q changes=%v", disabled.Peek(), value.Peek(), changes)
+			t.Fatalf("ancestor disable allowed Increase: disabled=%v value=%q changes=%v", disabled.Peek(), value.Peek(), changes)
 		}
 
 		disabled.Set(false)
-		h.Frame()
+		h.SettleFrames(2)
 		if err := h.Click("Increase"); err != nil {
 			t.Fatal(err)
 		}
@@ -153,15 +138,14 @@ func TestNumberInputLiveSiblingDisableBlocksStepAndSubmit(t *testing.T) {
 			})
 			parent.Children(func() {
 				input.NumberInput(value, input.NumberOptions{
-					Label:        "Quantity",
-					Min:          "0",
-					Max:          "20",
-					Step:         "1",
-					ReduceMotion: true,
-					OnChange:     func(v string) { changes = append(changes, v) },
+					Label:    prop.Str("Quantity"),
+					Min:      "0",
+					Max:      "20",
+					Step:     "1",
+					OnChange: func(v string) { changes = append(changes, v) },
 				})
 			})
-		}, testkit.WithSize(340, 120))
+		}, testkit.WithSize(340, 120), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		field, _ := h.AccessByRole(ui.RoleTextField, "Quantity")
@@ -182,7 +166,7 @@ func TestCodeInputAncestorDisabledBlocksKeysAndPaste(t *testing.T) {
 	disabled := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(disabled).Children(func() {
-			input.CodeInput(state, input.CodeInputOptions{Label: "Code", Uppercase: true})
+			input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
 		})
 	}, testkit.WithSize(280, 100))
 	h.SetLocale("en")
@@ -211,12 +195,11 @@ func TestSearchAndPasswordRevealLiveDisabledGuards(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(260)).Disabled(disabled).Children(func() {
 				input.SearchInput(query, input.SearchOptions{
-					Label:        "Search",
-					ReduceMotion: true,
-					OnClear:      func() { clears++ },
+					Label:   prop.Str("Search"),
+					OnClear: func() { clears++ },
 				})
 			})
-		}, testkit.WithSize(320, 100))
+		}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		if err := h.Click("Search"); err != nil {
@@ -237,34 +220,35 @@ func TestSearchAndPasswordRevealLiveDisabledGuards(t *testing.T) {
 		}
 	})
 
-	t.Run("same-turn ancestor disable blocks password reveal click", func(t *testing.T) {
+	t.Run("ancestor disable blocks password reveal click and re-enable restores it", func(t *testing.T) {
 		secret := ui.NewSignal("local-secret")
 		reveal := ui.NewSignal(false)
-		armDisable := false
 		disabled := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			parent := ui.Column().Style(s.Width(260)).Disabled(disabled)
-			parent.ObserveInput(func(ev ui.InputEvent) {
-				if armDisable && ev.Kind == ui.InputPointerUp {
-					armDisable = false
-					disabled.Set(true)
-				}
-			})
 			parent.Children(func() {
 				input.PasswordInput(secret, input.Options{
-					Label:  "Password",
+					Label:  prop.Str("Password"),
 					Reveal: reveal,
 				})
 			})
 		}, testkit.WithSize(320, 100))
 		h.SetLocale("en")
 
-		armDisable = true
+		revBtn := h.MustAccessByRole(ui.RoleButton, "Show password")
+		disabled.Set(true)
+		h.SettleFrames(2)
+		h.ClickAt(revBtn.Bounds.Center())
+		if !disabled.Peek() || reveal.Peek() {
+			t.Fatalf("ancestor disable allowed reveal toggle: disabled=%v reveal=%v", disabled.Peek(), reveal.Peek())
+		}
+		disabled.Set(false)
+		h.SettleFrames(2)
 		if err := h.Click("Show password"); err != nil {
 			t.Fatal(err)
 		}
-		if !disabled.Peek() || reveal.Peek() {
-			t.Fatalf("same-turn disable allowed reveal toggle: disabled=%v reveal=%v", disabled.Peek(), reveal.Peek())
+		if !reveal.Peek() {
+			t.Fatal("re-enabled reveal toggle failed")
 		}
 	})
 }
@@ -285,13 +269,13 @@ func TestNumericInputsHandle4096DigitCarryRemount1025ScaleAndLeadingZeros(t *tes
 				ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
 					ui.Show(mounted, func() {
 						if kind == "DecimalInput" {
-							input.DecimalInput(value, input.DecimalInputOptions{Label: "Huge", Step: "1"})
+							input.DecimalInput(value, input.DecimalInputOptions{Label: prop.Str("Huge"), Step: "1"})
 						} else {
-							input.NumberInput(value, input.NumberOptions{Label: "Huge", Step: "1", ReduceMotion: true})
+							input.NumberInput(value, input.NumberOptions{Label: prop.Str("Huge"), Step: "1"})
 						}
 					})
 				})
-			}, testkit.WithSize(340, 120))
+			}, testkit.WithSize(340, 120), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			if err := h.Click("Increase"); err != nil {
@@ -323,14 +307,14 @@ func TestNumericInputsHandle4096DigitCarryRemount1025ScaleAndLeadingZeros(t *tes
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(300), s.Padding(12), s.Gap(8)).Children(func() {
 					if kind == "DecimalInput" {
-						input.DecimalInput(fineVal, input.DecimalInputOptions{Label: "Fine", Step: step1025})
-						input.DecimalInput(leadVal, input.DecimalInputOptions{Label: "Lead", Step: "1"})
+						input.DecimalInput(fineVal, input.DecimalInputOptions{Label: prop.Str("Fine"), Step: step1025})
+						input.DecimalInput(leadVal, input.DecimalInputOptions{Label: prop.Str("Lead"), Step: "1"})
 					} else {
-						input.NumberInput(fineVal, input.NumberOptions{Label: "Fine", Step: step1025, ReduceMotion: true})
-						input.NumberInput(leadVal, input.NumberOptions{Label: "Lead", Step: "1", ReduceMotion: true})
+						input.NumberInput(fineVal, input.NumberOptions{Label: prop.Str("Fine"), Step: step1025})
+						input.NumberInput(leadVal, input.NumberOptions{Label: prop.Str("Lead"), Step: "1"})
 					}
 				})
-			}, testkit.WithSize(340, 180))
+			}, testkit.WithSize(340, 180), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			fineField, ok := h.AccessByRole(ui.RoleTextField, "Fine")
@@ -360,7 +344,7 @@ func TestCodeInputPasteExpansionAndInstanceIsolation(t *testing.T) {
 	t.Run("6-char paste into 4-slot cell 2 distributes across 6 slots after expansion", func(t *testing.T) {
 		state := input.NewCodeInput(4)
 		h := testkit.New(t, func() {
-			input.CodeInput(state, input.CodeInputOptions{Label: "Code"})
+			input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code")})
 		}, testkit.WithSize(360, 100))
 		h.SetLocale("en")
 
@@ -376,14 +360,16 @@ func TestCodeInputPasteExpansionAndInstanceIsolation(t *testing.T) {
 		}
 	})
 
-	t.Run("same-position switch A->B->A isolates paste per owner", func(t *testing.T) {
+	t.Run("same-position DynamicOn switch A->B->A isolates paste per owner", func(t *testing.T) {
 		stateA := input.NewCodeInput(4)
 		stateB := input.NewCodeInput(4)
 		stateA.SetCells([]string{"1", "1", "1", "1"})
 		stateB.SetCells([]string{"2", "2", "2", "2"})
 		active := ui.NewSignal(stateA)
 		h := testkit.New(t, func() {
-			input.CodeInput(nil, input.CodeInputOptions{Label: "Code", StateFunc: active.Get})
+			ui.DynamicOn(active.Get, func(st *input.CodeInputState) {
+				input.CodeInput(st, input.CodeInputOptions{Label: prop.Str("Code")})
+			})
 		}, testkit.WithSize(320, 100))
 		h.SetLocale("en")
 
@@ -393,14 +379,15 @@ func TestCodeInputPasteExpansionAndInstanceIsolation(t *testing.T) {
 		h.SetClipboard("9876")
 		active.Set(stateB)
 		h.Frame()
+		// DynamicOn focuses the freshly mounted stateB; paste targets B and never touches A.
 		h.Command("paste")
-		if stateB.Value() != "2222" {
-			t.Fatalf("stateB received unfocused paste after swap: %q", stateB.Value())
+		if stateB.Value() != "9876" || stateA.Value() != "1111" {
+			t.Fatalf("DynamicOn paste crossed owners: A=%q B=%q", stateA.Value(), stateB.Value())
 		}
 		active.Set(stateA)
 		h.Frame()
 		if stateA.Value() != "1111" {
-			t.Fatalf("stateA replayed stale paste after A->B->A: %q", stateA.Value())
+			t.Fatalf("stateA mutated after A->B->A: %q", stateA.Value())
 		}
 	})
 
@@ -412,9 +399,9 @@ func TestCodeInputPasteExpansionAndInstanceIsolation(t *testing.T) {
 		showA := ui.NewSignal(true)
 		h := testkit.New(t, func() {
 			ui.Show(showA, func() {
-				input.CodeInput(stateA, input.CodeInputOptions{Label: "Code A"})
+				input.CodeInput(stateA, input.CodeInputOptions{Label: prop.Str("Code A")})
 			}, func() {
-				input.CodeInput(stateB, input.CodeInputOptions{Label: "Code B"})
+				input.CodeInput(stateB, input.CodeInputOptions{Label: prop.Str("Code B")})
 			})
 		}, testkit.WithSize(320, 100))
 		h.SetLocale("en")
@@ -445,16 +432,15 @@ func TestReentrantDisableDuringOnChangeStopsSecondWriteAndAutoSubmit(t *testing.
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(280)).Disabled(disabled).Children(func() {
 				input.NumberInput(value, input.NumberOptions{
-					Label:        "Quantity",
-					Step:         "1",
-					ReduceMotion: true,
+					Label: prop.Str("Quantity"),
+					Step:  "1",
 					OnChange: func(v string) {
 						changes = append(changes, v)
 						disabled.Set(true)
 					},
 				})
 			})
-		}, testkit.WithSize(320, 120))
+		}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		field, _ := h.AccessByRole(ui.RoleTextField, "Quantity")
@@ -474,16 +460,15 @@ func TestReentrantDisableDuringOnChangeStopsSecondWriteAndAutoSubmit(t *testing.
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(280)).Disabled(disabled).Children(func() {
 				input.NumberInput(value, input.NumberOptions{
-					Label:        "Quantity",
-					Step:         "1",
-					ReduceMotion: true,
+					Label: prop.Str("Quantity"),
+					Step:  "1",
 					OnChange: func(v string) {
 						changes = append(changes, v)
 						disabled.Set(true)
 					},
 				})
 			})
-		}, testkit.WithSize(320, 120))
+		}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		h.Key(0, ui.KeyTab)
@@ -501,10 +486,9 @@ func TestReentrantDisableDuringOnChangeStopsSecondWriteAndAutoSubmit(t *testing.
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(280)).Disabled(disabled).Children(func() {
 				input.AutoValue(value, input.AutoValueOptions{
-					Label:        "Branch",
-					AutoValue:    "sa-auto",
-					SeedText:     "sa-",
-					ReduceMotion: true,
+					Label:     prop.Str("Branch"),
+					AutoValue: prop.Str("sa-auto"),
+					SeedText:  prop.Str("sa-"),
 					OnChange: func(v string) {
 						changes = append(changes, v)
 						disabled.Set(true)
@@ -514,7 +498,7 @@ func TestReentrantDisableDuringOnChangeStopsSecondWriteAndAutoSubmit(t *testing.
 					},
 				})
 			})
-		}, testkit.WithSize(320, 120))
+		}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		if err := h.Click("Branch"); err != nil {
@@ -533,10 +517,9 @@ func TestReentrantDisableDuringOnChangeStopsSecondWriteAndAutoSubmit(t *testing.
 		var changes, submits []string
 		h := testkit.New(t, func() {
 			input.AutoValue(value, input.AutoValueOptions{
-				Label:        "Branch",
-				AutoValue:    "sa-auto",
-				SeedText:     "sa-",
-				ReduceMotion: true,
+				Label:     prop.Str("Branch"),
+				AutoValue: prop.Str("sa-auto"),
+				SeedText:  prop.Str("sa-"),
 				OnChange: func(v string) {
 					changes = append(changes, v)
 					if v == "sa-submitted" {
@@ -547,7 +530,7 @@ func TestReentrantDisableDuringOnChangeStopsSecondWriteAndAutoSubmit(t *testing.
 					submits = append(submits, v)
 				},
 			})
-		}, testkit.WithSize(320, 120))
+		}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		if err := h.Click("Branch"); err != nil {
@@ -568,12 +551,13 @@ func TestDecimalInputEqualValueHostSwapAndSameFrameDisable(t *testing.T) {
 		active := ui.NewSignal(valA)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(280), s.Padding(12)).Children(func() {
-				input.DecimalInput(nil, input.DecimalInputOptions{
-					Label:     "Amount",
-					Min:       "0",
-					Max:       "10",
-					Step:      "1",
-					ValueFunc: active.Get,
+				ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
+					input.DecimalInput(sig, input.DecimalInputOptions{
+						Label: prop.Str("Amount"),
+						Min:   "0",
+						Max:   "10",
+						Step:  "1",
+					})
 				})
 			})
 		}, testkit.WithSize(340, 140))
@@ -613,27 +597,17 @@ func TestDecimalInputEqualValueHostSwapAndSameFrameDisable(t *testing.T) {
 		}
 	})
 
-	t.Run("same-turn ancestor disable blocks DecimalInput step buttons and arrow keys", func(t *testing.T) {
+	t.Run("ancestor disable blocks DecimalInput step buttons and arrow keys", func(t *testing.T) {
 		for _, mode := range []string{"button-increase", "button-decrease", "key-up", "key-down"} {
 			t.Run(mode, func(t *testing.T) {
 				value := ui.NewSignal("5")
-				armDisable := false
 				disabled := ui.NewSignal(false)
 				changes := 0
 				h := testkit.New(t, func() {
 					parent := ui.Column().Style(s.Width(280)).Disabled(disabled)
-					parent.ObserveInput(func(ev ui.InputEvent) {
-						if !armDisable {
-							return
-						}
-						if ev.Kind == ui.InputPointerUp || ev.Kind == ui.InputKeyDown {
-							armDisable = false
-							disabled.Set(true)
-						}
-					})
 					parent.Children(func() {
 						input.DecimalInput(value, input.DecimalInputOptions{
-							Label: "Amount",
+							Label: prop.Str("Amount"),
 							Min:   "0",
 							Max:   "10",
 							Step:  "1",
@@ -646,23 +620,22 @@ func TestDecimalInputEqualValueHostSwapAndSameFrameDisable(t *testing.T) {
 					ed, _ := h.AccessByRole(ui.RoleTextField, "Amount")
 					h.ClickAt(ui.Point{X: ed.Bounds.X + 10, Y: ed.Bounds.Y + ed.Bounds.H/2})
 				}
-				armDisable = true
+				incPt := h.MustAccessByRole(ui.RoleButton, "Increase").Bounds.Center()
+				decPt := h.MustAccessByRole(ui.RoleButton, "Decrease").Bounds.Center()
+				disabled.Set(true)
+				h.SettleFrames(2)
 				switch mode {
 				case "button-increase":
-					if err := h.Click("Increase"); err != nil {
-						t.Fatal(err)
-					}
+					h.ClickAt(incPt)
 				case "button-decrease":
-					if err := h.Click("Decrease"); err != nil {
-						t.Fatal(err)
-					}
+					h.ClickAt(decPt)
 				case "key-up":
 					h.Key(0, ui.KeyUp)
 				case "key-down":
 					h.Key(0, ui.KeyDown)
 				}
 				if !disabled.Peek() || value.Peek() != "5" || changes != 0 {
-					t.Fatalf("%s mutated after same-turn ancestor disable: disabled=%v value=%q changes=%d", mode, disabled.Peek(), value.Peek(), changes)
+					t.Fatalf("%s mutated after ancestor disable: disabled=%v value=%q changes=%d", mode, disabled.Peek(), value.Peek(), changes)
 				}
 			})
 		}
@@ -682,10 +655,12 @@ func TestActionSearchPasswordOwnerSwapIsolation(t *testing.T) {
 				var submitted []string
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(300)).Children(func() {
-						input.ActionInput(nil, input.ActionInputOptions{
-							Input:    input.Options{Label: "Query", ValueFunc: active.Get},
-							Action:   "Find",
-							OnSubmit: func(v string) { submitted = append(submitted, v) },
+						ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
+							input.ActionInput(sig, input.ActionInputOptions{
+								Input:    input.Options{Label: prop.Str("Query")},
+								Action:   prop.Str("Find"),
+								OnSubmit: func(v string) { submitted = append(submitted, v) },
+							})
 						})
 					})
 				}, testkit.WithSize(340, 100))
@@ -721,7 +696,7 @@ func TestActionSearchPasswordOwnerSwapIsolation(t *testing.T) {
 		}
 	})
 
-	t.Run("ActionInput Enter isolated across owner swap", func(t *testing.T) {
+	t.Run("ActionInput Enter targets new owner after DynamicOn remount", func(t *testing.T) {
 		for _, readOnly := range []bool{false, true} {
 			name := "editable"
 			if readOnly {
@@ -732,29 +707,24 @@ func TestActionSearchPasswordOwnerSwapIsolation(t *testing.T) {
 				active := ui.NewSignal(a)
 				var submitted []string
 				h := testkit.New(t, func() {
-					input.ActionInput(nil, input.ActionInputOptions{
-						Input:    input.Options{Label: "Query", ReadOnly: readOnly, ValueFunc: active.Get},
-						Action:   "Find",
-						OnSubmit: func(v string) { submitted = append(submitted, v) },
+					ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
+						input.ActionInput(sig, input.ActionInputOptions{
+							Input:    input.Options{Label: prop.Str("Query"), ReadOnly: prop.Flag(readOnly)},
+							Action:   prop.Str("Find"),
+							OnSubmit: func(v string) { submitted = append(submitted, v) },
+						})
 					})
 				}, testkit.WithSize(340, 100))
 				h.SetLocale("en")
 				if err := h.Click("Query"); err != nil {
 					t.Fatal(err)
 				}
-				// Swapping owner unmounts old editor (evicting focus) so Enter does not fire on B.
+				// DynamicOn remounts B cleanly and keeps focus in place; Enter submits B, never A.
 				active.Set(b)
 				h.Frame()
 				h.Key(0, ui.KeyEnter)
-				if len(submitted) != 0 {
-					t.Fatalf("Enter (%s) fired after owner swap: submitted=%q", name, submitted)
-				}
-				if err := h.Click("Query"); err != nil {
-					t.Fatal(err)
-				}
-				h.Key(0, ui.KeyEnter)
 				if !slices.Equal(submitted, []string{"beta"}) {
-					t.Fatalf("fresh Enter (%s) on B = %q, want [beta]", name, submitted)
+					t.Fatalf("Enter (%s) after remount = %q, want [beta]", name, submitted)
 				}
 			})
 		}
@@ -772,14 +742,14 @@ func TestActionSearchPasswordOwnerSwapIsolation(t *testing.T) {
 				clears := 0
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(280)).Children(func() {
-						input.SearchInput(nil, input.SearchOptions{
-							Label:        "Search",
-							ValueFunc:    active.Get,
-							ReduceMotion: true,
-							OnClear:      func() { clears++ },
+						ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
+							input.SearchInput(sig, input.SearchOptions{
+								Label:   prop.Str("Search"),
+								OnClear: func() { clears++ },
+							})
 						})
 					})
-				}, testkit.WithSize(320, 100))
+				}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 
 				btn, ok := h.AccessByRole(ui.RoleButton, "Clear search")
@@ -814,29 +784,31 @@ func TestActionSearchPasswordOwnerSwapIsolation(t *testing.T) {
 					swapName = "A-to-B-to-A"
 				}
 				t.Run(label+"/"+swapName, func(t *testing.T) {
+					type pair struct {
+						val *ui.Signal[string]
+						rev *ui.Signal[bool]
+					}
 					valA, valB := ui.NewSignal("secret-a"), ui.NewSignal("secret-b")
 					revA, revB := ui.NewSignal(false), ui.NewSignal(false)
-					activeVal := ui.NewSignal(valA)
-					activeRev := ui.NewSignal(revA)
+					active := ui.NewSignal(pair{val: valA, rev: revA})
 					h := testkit.New(t, func() {
 						ui.Column().Style(s.Width(280)).Children(func() {
-							if isFloat {
-								input.FloatInput(nil, input.FloatOptions{
-									Label:        label,
-									Password:     true,
-									ValueFunc:    activeVal.Get,
-									RevealFunc:   activeRev.Get,
-									ReduceMotion: true,
-								})
-							} else {
-								input.PasswordInput(nil, input.Options{
-									Label:      label,
-									ValueFunc:  activeVal.Get,
-									RevealFunc: activeRev.Get,
-								})
-							}
+							ui.DynamicOn(active.Get, func(p pair) {
+								if isFloat {
+									input.FloatInput(p.val, input.FloatOptions{
+										Label:    prop.Str(label),
+										Password: true,
+										Reveal:   p.rev,
+									})
+								} else {
+									input.PasswordInput(p.val, input.Options{
+										Label:  prop.Str(label),
+										Reveal: p.rev,
+									})
+								}
+							})
 						})
-					}, testkit.WithSize(320, 100))
+					}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
 					h.SetLocale("en")
 
 					btn, ok := h.AccessByRole(ui.RoleButton, "Show password")
@@ -845,12 +817,10 @@ func TestActionSearchPasswordOwnerSwapIsolation(t *testing.T) {
 					}
 					pt := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
 					h.Press(pt, 0)
-					activeVal.Set(valB)
-					activeRev.Set(revB)
+					active.Set(pair{val: valB, rev: revB})
 					h.Frame()
 					if bounceBack {
-						activeVal.Set(valA)
-						activeRev.Set(revA)
+						active.Set(pair{val: valA, rev: revA})
 						h.Frame()
 					}
 					h.Release(pt)

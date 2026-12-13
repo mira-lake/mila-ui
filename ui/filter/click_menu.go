@@ -183,10 +183,8 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							return i18n.TextFor(env.locale(), "filterBackFields", nil)
 						}, button.Options{
 							Style: button.Style{
-								Size:             button.Small,
-								Variant:          button.Quiet,
-								DisabledFunc:     env.isDisabled,
-								ReduceMotionFunc: env.reduced.Get,
+								Size:    button.Small,
+								Variant: button.Quiet,
 							},
 							Content: func() {
 								ui.Icon(func() *ui.SVG {
@@ -218,7 +216,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 									paintutil.LabelSize(env.tokens),
 								)
 							},
-						}).Style(
+						}).Disabled(env.isDisabled).Style(
 							s.Width(s.Fill),
 							s.Height(28),
 							s.Justify(s.Start),

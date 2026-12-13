@@ -83,7 +83,7 @@ func (s *State) renderLaunchHeaderBar(f *launchForm, locale string, reduced bool
 		style.NoShrink(true), style.Align(style.Center), style.Padding(0, theme.SpaceControl), style.Gap(theme.SpaceTight)).Children(func() {
 		ui.Box().Style(style.Grow(1), style.MinWidth(0))
 		action := button.IconButton(wbText(locale, "关闭", "Close"), icons.X(), button.Style{
-			Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced,
+			Variant: button.Quiet, Size: button.Compact,
 		}).Key("wb-launch-close").Tooltip(wbText(locale, "关闭新建会话", "Close new session"))
 		onLaunchClick(action, func() {
 			if f.editable(s) {

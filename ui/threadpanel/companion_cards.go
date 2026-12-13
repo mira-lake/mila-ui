@@ -291,9 +291,8 @@ func CompanionCollabCard(expanded *bool, o CompanionCollabCardOptions) ui.Elemen
 		openLabel := labels.OpenPanel
 		actions = func() {
 			b := onPanelClick(button.IconButton(openLabel, icons.ArrowUpRight(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: reduced,
+				Variant: button.Quiet,
+				Size:    button.Compact,
 			}).Key("companion-collab-open").Tooltip(openLabel), o.OnOpenPanel)
 			b.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 				return style.Of(style.TextColor(tok.Text.Faint), style.Hover(style.TextColor(tok.Text.Primary)), style.FocusVisible(style.TextColor(tok.Text.Primary)))
@@ -362,9 +361,8 @@ func CompanionCollabCard(expanded *bool, o CompanionCollabCardOptions) ui.Elemen
 
 				rowBtn := button.Button(worker.Title, button.Options{
 					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Small,
-						ReduceMotion: reduced,
+						Variant: button.Quiet,
+						Size:    button.Small,
 					},
 					Content: func() {
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {

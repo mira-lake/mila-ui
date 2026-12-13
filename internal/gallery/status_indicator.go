@@ -66,15 +66,18 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 			c := ui.Current()
 			button.ActionGroup().Children(func() {
 				for _, spec := range indicatorSpecs {
-					button.Button(galleryText(c.Locale(), spec.TitleKey), button.Options{Style: button.Style{
-						Size: button.Small, ReduceMotion: true,
-						VariantFunc: func() button.Variant {
-							if status.State(d.State.Get()) == spec.State {
-								return button.Neutral
-							}
-							return button.Quiet
-						},
-					}}).OnClick(func() { d.State.Set(uint8(spec.State)) })
+					spec := spec
+					ui.DynamicOn(func() button.Variant {
+						if status.State(d.State.Get()) == spec.State {
+							return button.Neutral
+						}
+						return button.Quiet
+					}, func(v button.Variant) {
+						button.Button(galleryText(c.Locale(), spec.TitleKey), button.Options{Style: button.Style{
+							Size:    button.Small,
+							Variant: v,
+						}}).OnClick(func() { d.State.Set(uint8(spec.State)) })
+					})
 				}
 			})
 			checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "indicatorReduceMotion")})

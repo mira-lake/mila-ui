@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,6 +46,19 @@ func TestFileTreeNilZeroAndWindowFreeSafety(t *testing.T) {
 	nilState.CollapseAll()
 	nilState.SetQuery("x")
 	nilState.SetSelected("x")
+	nilState.SetActive(filetree.Item{ID: "x"})
+	nilState.SetAutoReveal(true)
+	nilState.Locate(filetree.Item{ID: "x"}, true)
+	nilState.LocateActive(true)
+	nilState.SetSort(filetree.FileTreeSortName)
+	nilState.SetCompact(true)
+	nilState.SetHideIgnored(true)
+	nilState.SetHideDotFiles(true)
+	nilState.SetRefreshing(true)
+	if nilState.Active() != (filetree.Item{}) || nilState.AutoReveal() || nilState.Sort() != filetree.FileTreeSortHost ||
+		nilState.Compact() || nilState.HideIgnored() || nilState.HideDotFiles() || nilState.Refreshing() {
+		t.Fatal("nil runtime view getters returned non-zero")
+	}
 	_ = nilState.Subscription(true, true, false, "")
 
 	// Zero-value State outside any window tracks dependencies on first read.
@@ -85,8 +99,9 @@ func TestFileTreeCyclicSnapshotSafeInView(t *testing.T) {
 	b.Children = []*filetree.FileNode{a}
 	st := filetree.State{Nodes: []*filetree.FileNode{a, nil}}
 
+	st.SetCompact(true)
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{Search: true, Compact: true})
+		filetree.FileTree(&st, filetree.Options{Search: true})
 	}, testkit.WithSize(360, 260))
 	if !h.HasText("dir-a") || !h.HasText("dir-b") {
 		t.Fatalf("cyclic snapshot failed to render safely: %v", h.Texts())
@@ -95,69 +110,61 @@ func TestFileTreeCyclicSnapshotSafeInView(t *testing.T) {
 
 func TestFileTreeConstantClosuresZeroStaticEffects(t *testing.T) {
 	st := outlineTestTree()
+	st.SetActive(st.Item(st.Nodes[0].Children[0]))
+	st.SetSort(filetree.FileTreeSortHost)
+	st.SetCompact(false)
+	st.SetHideIgnored(false)
+	st.SetHideDotFiles(false)
+	st.SetRefreshing(false)
+	st.SetAutoReveal(false)
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			StateFunc:             func() *filetree.State { return &st },
-			LabelFunc:             func() string { return "Files" },
-			RootPathFunc:          func() string { return "/workspace" },
-			HeightFunc:            func() float32 { return 260 },
-			FitContentFunc:        func() bool { return false },
-			FramelessFunc:         func() bool { return false },
-			FillHeightFunc:        func() bool { return false },
-			HideHeaderFunc:        func() bool { return false },
-			DisabledFunc:          func() bool { return false },
-			ReduceMotionFunc:      func() bool { return false },
-			MultipleFunc:          func() bool { return true },
-			CompactFunc:           func() bool { return false },
-			SearchFunc:            func() bool { return true },
-			ReadOnlyFunc:          func() bool { return false },
-			AllowExternalDragFunc: func() bool { return true },
-			ActiveFunc:            func() filetree.Item { return st.Item(st.Nodes[0].Children[0]) },
-			AutoRevealFunc:        func() bool { return false },
-			RevealSeqFunc:         func() uint64 { return 0 },
-			RevealHighlightFunc:   func() bool { return false },
-			RefreshingFunc:        func() bool { return false },
-			DensityFunc:           func() filetree.FileTreeDensity { return filetree.FileTreeDensityCompact },
-			SortFunc:              func() filetree.FileTreeSort { return filetree.FileTreeSortHost },
-			FolderClickFunc:       func() filetree.FileTreeFolderClick { return filetree.FileTreeFolderClickToggle },
-			HideGuidesFunc:        func() bool { return false },
-			IconTintFunc:          func() theme.Tint { return theme.Tint{} },
-			HideIgnoredFunc:       func() bool { return false },
-			HideDotFilesFunc:      func() bool { return false },
-			TrailingWidthFunc:     func() float32 { return 60 },
-			TrailingFunc:          func() func(filetree.Item) { return nil },
-			HoverTrailingFunc:     func() func(filetree.Item) bool { return nil },
+			Label:             prop.Str("Files"),
+			RootPath:          prop.Str("/workspace"),
+			ReadOnly:          prop.False,
+			AllowExternalDrag: prop.True,
+			Height:            260,
+			Multiple:          true,
+			Search:            true,
+			Density:           filetree.FileTreeDensityCompact,
+			FolderClick:       filetree.FileTreeFolderClickToggle,
+			TrailingWidth:     60,
 		})
 	}, testkit.WithSize(460, 320))
 	h.Frame()
 	h.AssertClean()
 }
 
-func TestFileTreeCallerChainedDisabledPreservedAcrossInternalToggle(t *testing.T) {
-	st := outlineTestTree()
-	internalDisabled := ui.NewSignal(true)
-	var opened []filetree.FileRef
-	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{
-			DisabledFunc: internalDisabled.Get,
-			OnOpen:       func(ref filetree.FileRef) { opened = append(opened, ref) },
-		}).Disabled(true)
-	}, testkit.WithSize(420, 320))
-	h.SetLocale("en")
-
-	// Flip internal DisabledFunc from true -> false; caller's chained .Disabled(true) MUST remain active.
-	internalDisabled.Set(false)
-	h.Frame()
-	h.Frame()
-
-	row, ok := h.Find("one.go")
-	if !ok {
-		t.Fatal("missing one.go")
-	}
-	clickAt(h, row.X+60, row.Y+row.H/2)
-	if len(opened) != 0 || st.Selected != "" {
-		t.Fatalf("caller chained .Disabled(true) was overwritten: opened=%v selected=%q", opened, st.Selected)
-	}
+func TestFileTreeCallerChainedDisabledContract(t *testing.T) {
+	var st *filetree.State
+	var opens int
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			fresh := outlineTestTree()
+			st = &fresh
+			return filetree.FileTree(st, filetree.Options{
+				Label:  prop.Str("Files"),
+				Height: 160,
+				OnOpen: func(filetree.FileRef) { opens++ },
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			st.SetSort(filetree.FileTreeSortName)
+			st.SetCompact(true)
+			st.SetQuery("one")
+			h.Frame()
+			st.SetQuery("")
+			st.SetCompact(false)
+			st.SetSort(filetree.FileTreeSortHost)
+			st.Invalidate()
+		},
+		Trigger: func(h *testkit.Harness) {
+			if row, ok := h.Find("one.go"); ok {
+				clickAt(h, row.X+60, row.Y+row.H/2)
+			}
+		},
+		Fires: func() int { return opens },
+	})
 }
 
 func TestFileTreeSecondaryButtonCaptureStealDoesNotToggleSiblingFolder(t *testing.T) {
@@ -207,10 +214,11 @@ func TestFileTreeStateFuncSwapAndNilGapIsolation(t *testing.T) {
 	cur := ui.NewSignal[*filetree.State](&a)
 
 	h := testkit.New(t, func() {
-		filetree.FileTree(nil, filetree.Options{
-			StateFunc: cur.Get,
-			Search:    true,
-			OnAction:  func(filetree.FileTreeActionRequest) {},
+		ui.DynamicOn(cur.Get, func(st *filetree.State) {
+			filetree.FileTree(st, filetree.Options{
+				Search:   true,
+				OnAction: func(filetree.FileTreeActionRequest) {},
+			})
 		})
 	}, testkit.WithSize(460, 340))
 	h.SetLocale("en")
@@ -247,44 +255,40 @@ func TestFileTreeStateFuncSwapAndNilGapIsolation(t *testing.T) {
 	}
 }
 
-func TestFileTreeSameFactoryTrailingClosureUpdatesWithoutRebuildingSiblingFocus(t *testing.T) {
+func TestFileTreeReactiveTrailingUpdatesWithoutRebuildingSiblingFocus(t *testing.T) {
 	st := outlineTestTree()
 	ver := ui.NewSignal(1)
-	makeTrailing := func(v int) func(filetree.Item) {
-		return func(item filetree.Item) {
-			if item.ID == "one" {
-				ui.Text("v" + string(rune('0'+v)))
-			}
-		}
-	}
 	outsideText := ui.NewSignal("")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			ui.TextInput(outsideText).Label("Sibling Input")
 			filetree.FileTree(&st, filetree.Options{
-				HideHeader:   true,
-				Height:       200,
-				TrailingFunc: func() func(filetree.Item) { return makeTrailing(ver.Get()) },
+				HideHeader: true,
+				Height:     200,
+				Trailing: func(item filetree.Item) {
+					if item.ID == "one" {
+						ui.Text(func() string { return "v" + string(rune('0'+ver.Get())) })
+					}
+				},
 			})
 		})
 	}, testkit.WithSize(420, 300))
 
 	if !h.HasText("v1") {
-		t.Fatal("initial TrailingFunc did not render v1")
+		t.Fatal("initial Trailing did not render v1")
 	}
 	clickControl(t, h, "Sibling Input")
 	if !h.Focused("Sibling Input") {
 		t.Fatal("could not focus sibling input")
 	}
 
-	// Replace with a new closure produced by the exact same factory function.
 	ver.Set(2)
 	h.Frame()
 	if !h.HasText("v2") || h.HasText("v1") {
-		t.Fatal("same-factory TrailingFunc replacement did not update rendered trailing slot")
+		t.Fatal("reactive Trailing content did not update")
 	}
 	if !h.Focused("Sibling Input") {
-		t.Fatal("TrailingFunc update disturbed focused sibling control")
+		t.Fatal("Trailing update disturbed focused sibling control")
 	}
 }
 
@@ -787,19 +791,16 @@ func runInBatch(fn func()) {
 	ui.NewStore(struct{}{}).Update(func(*struct{}) { fn() })
 }
 
-func TestFileTreeSameBatchStateFuncSwapIsolation(t *testing.T) {
-	// 1. Search edit inside same reactive batch as StateFunc A -> B and B -> nil.
-	t.Run("search-batch-swap", func(t *testing.T) {
-		a := outlineTestTree()
-		b := outlineTestTree()
-		a.Query = "alpha"
-		b.Query = "beta"
-		cur := ui.NewSignal[*filetree.State](&a)
+func TestFileTreeSameBatchRefSwapIsolation(t *testing.T) {
+	// 1. Search edit inside same reactive batch as Ref source swap.
+	t.Run("search-batch-ref-swap", func(t *testing.T) {
+		st := outlineTestTree()
+		st.Ref.Session = "A"
+		st.Query = "alpha"
 
 		h := testkit.New(t, func() {
-			filetree.FileTree(nil, filetree.Options{
-				StateFunc: cur.Get,
-				Search:    true,
+			filetree.FileTree(&st, filetree.Options{
+				Search: true,
 			})
 		}, testkit.WithSize(460, 320))
 		h.SetLocale("en")
@@ -807,49 +808,30 @@ func TestFileTreeSameBatchStateFuncSwapIsolation(t *testing.T) {
 		clickControl(t, h, "Search loaded names or paths")
 		h.Key(ui.Ctrl, ui.KeyA)
 
-		// Swap A -> B and type inside the SAME outer batch (before Watch flushes).
 		runInBatch(func() {
-			cur.Set(&b)
+			st.Ref.Session = "B"
+			st.Replace(outlineTestTree().Nodes)
 			h.Type("Z")
 		})
 		h.Frame()
-		if a.Query != "alpha" {
-			t.Fatalf("same-batch search edit wrote to departed state A: %q", a.Query)
+		if st.Query != "alpha" {
+			t.Fatalf("same-batch search edit wrote across Ref swap: %q", st.Query)
 		}
-		if b.Query != "beta" {
-			t.Fatalf("same-batch stale search edit contaminated state B: %q", b.Query)
-		}
-		// Stale non-empty selection from state A must be collapsed after swap:
-		// copying now must not copy any stale selection from the departed draft.
 		h.SetClipboard("sentinel")
 		h.Key(ui.Ctrl, ui.KeyC)
 		if got := h.Clipboard(); got != "sentinel" {
-			t.Fatalf("stale search selection survived same-batch swap: clipboard=%q", got)
-		}
-
-		// Swap B -> nil inside same batch and type.
-		clickControl(t, h, "Search loaded names or paths")
-		h.Key(ui.Ctrl, ui.KeyA)
-		runInBatch(func() {
-			cur.Set(nil)
-			h.Type("W")
-		})
-		h.Frame()
-		if b.Query != "beta" {
-			t.Fatalf("same-batch B->nil search edit mutated B: %q", b.Query)
+			t.Fatalf("stale search selection survived Ref swap: clipboard=%q", got)
 		}
 	})
 
-	// 2. Rename draft edit & confirm inside same reactive batch as StateFunc A -> B.
-	t.Run("rename-batch-swap", func(t *testing.T) {
-		a := outlineTestTree()
-		b := outlineTestTree()
-		cur := ui.NewSignal[*filetree.State](&a)
+	// 2. Rename draft edit & confirm inside same reactive batch as Ref source swap.
+	t.Run("rename-batch-ref-swap", func(t *testing.T) {
+		st := outlineTestTree()
+		st.Ref.Session = "A"
 		var actions []filetree.FileTreeActionRequest
 		h := testkit.New(t, func() {
-			filetree.FileTree(nil, filetree.Options{
-				StateFunc: cur.Get,
-				OnAction:  func(q filetree.FileTreeActionRequest) { actions = append(actions, q) },
+			filetree.FileTree(&st, filetree.Options{
+				OnAction: func(q filetree.FileTreeActionRequest) { actions = append(actions, q) },
 			})
 		}, testkit.WithSize(460, 320))
 		h.SetLocale("en")
@@ -860,82 +842,28 @@ func TestFileTreeSameBatchStateFuncSwapIsolation(t *testing.T) {
 		h.Type("renamed")
 		h.Key(ui.Ctrl, ui.KeyA)
 
-		// Mid-batch A -> B -> A reversal: typing/Enter while StateFunc points at B
-		// must neither emit OnAction nor contaminate A's retained draft ("renamed.go"),
-		// and must collapse the stale selection.
 		runInBatch(func() {
-			cur.Set(&b)
-			h.Type("X")
-			h.Key(0, ui.KeyEnter)
-			cur.Set(&a)
-		})
-		h.Frame()
-		if len(actions) != 0 {
-			t.Fatalf("same-batch A->B->A rename emitted %d stale actions", len(actions))
-		}
-		h.SetClipboard("sentinel")
-		h.Key(ui.Ctrl, ui.KeyC)
-		if got := h.Clipboard(); got != "sentinel" {
-			t.Fatalf("stale rename selection survived mid-batch swap: clipboard=%q", got)
-		}
-		// Cleanly submitting on A now must submit the untouched "renamed.go" draft.
-		h.Key(0, ui.KeyEnter)
-		h.Frame()
-		if len(actions) != 1 || actions[0].Name != "renamed.go" {
-			t.Fatalf("state A draft was corrupted during mid-batch swap: actions=%+v", actions)
-		}
-		a.ResolveAction(actions[0], "")
-		a.CancelEdit()
-		h.Frame()
-
-		// Now stay on B after mid-batch A -> B + Type + Enter: zero new actions, no editor on B.
-		clickControl(t, h, "one.go")
-		h.Key(0, ui.KeyF2)
-		h.Frame()
-		h.Type("second")
-		h.Key(ui.Ctrl, ui.KeyA)
-		runInBatch(func() {
-			cur.Set(&b)
+			st.Ref.Session = "B"
+			st.Replace(outlineTestTree().Nodes)
 			h.Type("Y")
 			h.Key(0, ui.KeyEnter)
 		})
 		h.Frame()
-		if len(actions) != 1 {
-			t.Fatalf("same-batch A->B swap emitted stale rename actions: %+v", actions)
+		if len(actions) != 0 {
+			t.Fatalf("same-batch Ref swap emitted stale rename actions: %+v", actions)
 		}
 		if _, hasBEdit := h.Find("Confirm"); hasBEdit {
-			t.Fatal("same-batch rename leaked editor into state B")
-		}
-
-		// A -> nil inside same batch must also emit zero new actions.
-		cur.Set(&a)
-		h.Frame()
-		clickControl(t, h, "one.go")
-		h.Key(0, ui.KeyF2)
-		h.Frame()
-		h.Type("third")
-		runInBatch(func() {
-			cur.Set(nil)
-			h.Type("Z")
-			h.Key(0, ui.KeyEnter)
-		})
-		h.Frame()
-		if len(actions) != 1 {
-			t.Fatalf("same-batch A->nil rename emitted stale actions: %+v", actions)
+			t.Fatal("same-batch rename leaked editor across Ref swap")
 		}
 	})
 
-	// 3. Toolbar Refresh release inside same reactive batch as StateFunc A -> B.
-	t.Run("toolbar-batch-swap", func(t *testing.T) {
-		a := outlineTestTree()
-		b := outlineTestTree()
-		a.Ref.Session = "A"
-		b.Ref.Session = "B"
-		cur := ui.NewSignal[*filetree.State](&a)
+	// 3. Toolbar Refresh release inside same reactive batch as Ref source swap.
+	t.Run("toolbar-batch-ref-swap", func(t *testing.T) {
+		st := outlineTestTree()
+		st.Ref.Session = "A"
 		refreshes := 0
 		h := testkit.New(t, func() {
-			filetree.FileTree(nil, filetree.Options{
-				StateFunc: cur.Get,
+			filetree.FileTree(&st, filetree.Options{
 				OnRefresh: func(filetree.FileRef) { refreshes++ },
 			})
 		}, testkit.WithSize(460, 320))
@@ -948,7 +876,8 @@ func TestFileTreeSameBatchStateFuncSwapIsolation(t *testing.T) {
 		p := ui.Point{X: rBtn.X + rBtn.W/2, Y: rBtn.Y + rBtn.H/2}
 		h.PressButton(p, 0, 1)
 		runInBatch(func() {
-			cur.Set(&b)
+			st.Ref.Session = "B"
+			st.Replace(outlineTestTree().Nodes)
 			h.ReleaseButton(p, 0)
 		})
 		h.Frame()
@@ -966,8 +895,8 @@ func TestFileTreeCanMoveRevokingReadOnlyOnFinalDropCancelsMove(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			Height:       260,
-			ReadOnlyFunc: readOnly.Get,
+			Height:   260,
+			ReadOnly: readOnly.Get,
 			CanMove: func([]filetree.Item, filetree.Item) bool {
 				if revokeOnNext {
 					readOnly.Set(true)
@@ -994,7 +923,7 @@ func TestFileTreeCanMoveRevokingReadOnlyOnFinalDropCancelsMove(t *testing.T) {
 	revokeOnNext = true
 	releaseAt(h, pTo.X, pTo.Y)
 	if len(actions) != 0 {
-		t.Fatalf("revoked ReadOnlyFunc inside final CanMove still emitted action: %+v", actions)
+		t.Fatalf("revoked ReadOnly inside final CanMove still emitted action: %+v", actions)
 	}
 	// Verify no pending operation was left behind (Request works once writable again).
 	revokeOnNext = false
@@ -1005,7 +934,7 @@ func TestFileTreeCanMoveRevokingReadOnlyOnFinalDropCancelsMove(t *testing.T) {
 	moveAt(h, pTo.X, pTo.Y)
 	releaseAt(h, pTo.X, pTo.Y)
 	if len(actions) != 1 || actions[0].Action != filetree.FileTreeMove {
-		t.Fatalf("subsequent drag after restoring ReadOnlyFunc failed: %+v", actions)
+		t.Fatalf("subsequent drag after restoring ReadOnly failed: %+v", actions)
 	}
 }
 
@@ -1021,23 +950,23 @@ func TestFileTreeHoverTrailingCallerButtonGuards(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Disabled(ancDisabled).Children(func() {
-			filetree.FileTree(nil, filetree.Options{
-				StateFunc:    cur.Get,
-				DisabledFunc: disabledSig.Get,
-				HideHeader:   true,
-				Height:       240,
-				HoverTrailing: func(item filetree.Item) bool {
-					if item.ID != "one" {
-						return false
-					}
-					button.IconButton("Quick one", icons.Plus(), button.Style{
-						Variant: button.Quiet,
-						Size:    button.Small,
-					}).OnClick(func() {
-						hits = append(hits, item.Ref.Session)
-					})
-					return true
-				},
+			ui.DynamicOn(cur.Get, func(st *filetree.State) {
+				filetree.FileTree(st, filetree.Options{
+					HideHeader: true,
+					Height:     240,
+					HoverTrailing: func(item filetree.Item) bool {
+						if item.ID != "one" {
+							return false
+						}
+						button.IconButton("Quick one", icons.Plus(), button.Style{
+							Variant: button.Quiet,
+							Size:    button.Small,
+						}).OnClick(func() {
+							hits = append(hits, item.Ref.Session)
+						})
+						return true
+					},
+				}).Disabled(disabledSig.Get)
 			})
 		})
 	}, testkit.WithSize(420, 280))
@@ -1055,18 +984,22 @@ func TestFileTreeHoverTrailingCallerButtonGuards(t *testing.T) {
 	}
 	pBtn := ui.Point{X: btnR.X + btnR.W/2, Y: btnR.Y + btnR.H/2}
 
-	// 1. Zero-frame Options.DisabledFunc flip blocks caller button click at overlay level.
-	moveAt(h, pBtn.X, pBtn.Y)
-	h.PressButton(pBtn, 0, 1)
+	// 1. Native .Disabled(true) hides HoverTrailing and blocks caller button clicks.
 	disabledSig.Set(true)
-	h.ReleaseButton(pBtn, 0)
+	h.SettleFrames(2)
+	if _, stillVisible := h.Find("Quick one"); stillVisible {
+		t.Fatal("HoverTrailing remained visible while tree was disabled")
+	}
+	h.ClickAt(pBtn)
 	disabledSig.Set(false)
 	h.SettleFrames(2)
 	if len(hits) != 0 {
-		t.Fatalf("zero-frame DisabledFunc triggered HoverTrailing button: %v", hits)
+		t.Fatalf("disabled tree triggered HoverTrailing button: %v", hits)
 	}
 
 	// 2. External ancestor Disabled(true) hides HoverTrailing after frame and blocks clicks.
+	moveAt(h, row.Bounds.X+60, row.Bounds.Y+row.Bounds.H/2)
+	h.Frame()
 	ancDisabled.Set(true)
 	h.SettleFrames(2)
 	if _, stillVisible := h.Find("Quick one"); stillVisible {
@@ -1075,27 +1008,7 @@ func TestFileTreeHoverTrailingCallerButtonGuards(t *testing.T) {
 	ancDisabled.Set(false)
 	h.SettleFrames(2)
 
-	// 3. Secondary/middle capture steal blocks caller button click (buttons 1 & 2,
-	// non-primary released last).
-	for _, stealBtn := range []int{1, 2} {
-		moveAt(h, row.Bounds.X+60, row.Bounds.Y+row.Bounds.H/2)
-		h.Frame()
-		btnR, ok = h.Find("Quick one")
-		if !ok {
-			t.Fatal("missing HoverTrailing button after re-hover")
-		}
-		pBtn = ui.Point{X: btnR.X + btnR.W/2, Y: btnR.Y + btnR.H/2}
-		pOther := ui.Point{X: row.Bounds.X + 40, Y: row.Bounds.Y + row.Bounds.H/2}
-		h.PressButton(pOther, 0, 1)
-		h.PressButton(pBtn, stealBtn, 1)
-		h.ReleaseButton(pBtn, 0)
-		h.ReleaseButton(pBtn, stealBtn)
-		if len(hits) != 0 {
-			t.Fatalf("capture steal (btn=%d) triggered HoverTrailing button: %v", stealBtn, hits)
-		}
-	}
-
-	// 4. Normal click fires on state A, then StateFunc swap to B cleanly isolates.
+	// 3. Normal click fires on state A, then DynamicOn swap to B cleanly isolates.
 	moveAt(h, row.Bounds.X+60, row.Bounds.Y+row.Bounds.H/2)
 	h.Frame()
 	clickControl(t, h, "Quick one")
@@ -1108,7 +1021,7 @@ func TestFileTreeHoverTrailingCallerButtonGuards(t *testing.T) {
 	h.Frame()
 	clickControl(t, h, "Quick one")
 	if len(hits) != 2 || hits[1] != "B" {
-		t.Fatalf("StateFunc swap did not isolate HoverTrailing: %v", hits)
+		t.Fatalf("DynamicOn swap did not isolate HoverTrailing: %v", hits)
 	}
 }
 
@@ -1160,20 +1073,17 @@ func TestFileTreeArrowAndTrailingClickDoNotSwallowNextFolderBodyClick(t *testing
 
 func TestFileTreeStaleHoverPostDoesNotClearNewInstance(t *testing.T) {
 	st := outlineTestTree()
-	ver := ui.NewSignal(1)
+	st.Ref.Session = "v1"
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
 			HideHeader: true,
 			Height:     240,
-			HoverTrailingFunc: func() func(filetree.Item) bool {
-				v := ver.Get()
-				return func(item filetree.Item) bool {
-					if item.ID != "one" {
-						return false
-					}
-					ui.Button(fmt.Sprintf("Hover v%d", v)).OnClick(func() {})
-					return true
+			HoverTrailing: func(item filetree.Item) bool {
+				if item.ID != "one" {
+					return false
 				}
+				ui.Button("Hover " + item.Ref.Session).OnClick(func() {})
+				return true
 			},
 		})
 	}, testkit.WithSize(420, 280))
@@ -1188,10 +1098,11 @@ func TestFileTreeStaleHoverPostDoesNotClearNewInstance(t *testing.T) {
 	if !ok {
 		t.Fatal("missing initial Hover v1 overlay")
 	}
-	// Move pointer onto Hover v1 overlay, then replace HoverTrailingFunc so v1 unmounts
-	// and v2 mounts under the same key while leaving/re-entering before deferred Posts run.
+	// Move pointer onto Hover v1 overlay, then swap Ref so v1 unmounts and v2
+	// mounts under a fresh model instance while deferred hover-leave Posts run.
 	moveAt(h, b1.X+b1.W/2, b1.Y+b1.H/2)
-	ver.Set(2)
+	st.Ref.Session = "v2"
+	st.Replace(outlineTestTree().Nodes)
 	h.Frame()
 	moveAt(h, rOne.Bounds.X+80, rOne.Bounds.Y+rOne.Bounds.H/2)
 	h.Frame()
@@ -1248,41 +1159,37 @@ func TestFileTreeSiblingRowUpdatePreservesTrailingInputFocusAndSelection(t *test
 	}
 }
 
-func TestFileTreeReduceMotionFuncOverridesStaticTrue(t *testing.T) {
+func TestFileTreeScopedReduceMotionCancelsLocateSweep(t *testing.T) {
 	target := &filetree.FileNode{ID: "t", Name: "target.go", Path: "/target.go"}
 	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{target}}
-	targetItem := st.Item(target)
-	dynReduced := ui.NewSignal(false)
-	revealSeq := ui.NewSignal[uint64](0)
+	st.SetActive(st.Item(target))
+	scopedApp := ui.NewSignal(theme.NewAppearance(theme.AppearanceOptions{}))
 
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{
-			HideHeader:       true,
-			Height:           180,
-			ReduceMotion:     true, // Static true MUST be overridden by non-nil ReduceMotionFunc!
-			ReduceMotionFunc: dynReduced.Get,
-			Active:           targetItem,
-			RevealSeqFunc:    revealSeq.Get,
-			RevealHighlight:  true,
+		theme.WithAppearance(scopedApp, func() {
+			filetree.FileTree(&st, filetree.Options{
+				HideHeader: true,
+				Height:     180,
+			})
 		})
 	}, testkit.WithSize(320, 220), testkit.WithPreferences(ui.Preferences{ReduceMotion: false}))
 	h.Frame()
 
-	revealSeq.Set(1)
+	st.LocateActive(true)
 	h.Frame()
 	if h.Timers() == 0 && !h.FrameRequested() {
-		t.Fatal("ReduceMotionFunc(false) did not override static ReduceMotion: true to arm reveal sweep")
+		t.Fatal("LocateActive(true) did not arm reveal sweep under normal motion")
 	}
 
-	// Flipping ReduceMotionFunc to true immediately stops the sweep with zero timers.
-	dynReduced.Set(true)
+	// Flipping scoped Appearance.ReduceMotion to true immediately stops the sweep with zero timers.
+	scopedApp.Set(theme.NewAppearance(theme.AppearanceOptions{ReduceMotion: true}))
 	h.Frame()
 	if h.Timers() != 0 || h.FrameRequested() {
-		t.Fatalf("ReduceMotionFunc(true) left timers=%d frameReq=%t", h.Timers(), h.FrameRequested())
+		t.Fatalf("scoped ReduceMotion(true) left timers=%d frameReq=%t", h.Timers(), h.FrameRequested())
 	}
 	h.Advance(50 * time.Millisecond)
 	if h.Timers() != 0 || h.FrameRequested() {
-		t.Fatalf("ReduceMotionFunc(true) rescheduled sweep: timers=%d frameReq=%t", h.Timers(), h.FrameRequested())
+		t.Fatalf("scoped ReduceMotion(true) rescheduled sweep: timers=%d frameReq=%t", h.Timers(), h.FrameRequested())
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,7 +22,7 @@ func TestDisabledInputUsesTokenInkAndRetainsItsValue(t *testing.T) {
 				disabled := ui.NewSignal(false)
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-						input.Input(value, input.Options{Label: "Draft", DisabledFunc: disabled.Get})
+						input.Input(value, input.Options{Label: prop.Str("Draft")}).Disabled(disabled)
 					})
 				}, testkit.WithSize(320, 100), testkit.WithMode(mode), testkit.WithHighContrast(highContrast))
 
@@ -82,7 +83,7 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 							s.Padding(20),
 							s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 						).Children(func() {
-							input.Input(value, input.Options{Label: "Draft", Appearance: face, InvalidFunc: invalid.Get})
+							input.Input(value, input.Options{Label: prop.Str("Draft"), Appearance: face, Invalid: invalid.Get})
 						})
 					}, testkit.WithSize(320, 100), testkit.WithMode(mode), testkit.WithHighContrast(highContrast))
 
@@ -173,7 +174,7 @@ func TestReadonlyInputKeepsSelectionAndFocus(t *testing.T) {
 	readOnly := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			input.Input(value, input.Options{Label: "Draft", ReadOnlyFunc: readOnly.Get, Invalid: true})
+			input.Input(value, input.Options{Label: prop.Str("Draft"), ReadOnly: readOnly.Get, Invalid: prop.True})
 		})
 	}, testkit.WithSize(320, 100), testkit.WithMode(theme.AppearanceDark))
 

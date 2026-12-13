@@ -272,7 +272,7 @@ func (s *State) catalogHeading(item ui.Reader[catalogTile]) {
 		ui.Text(func() string { return label() + " · " + strconv.Itoa(item.Get().count) }).Style(style.FontSize(14), style.FontWeight(600), paintutil.SecondaryText(tok))
 		ui.Spacer()
 		if n := len(browserModuleEntries(key)); n > 1 {
-			button.Button(browserLabel("moduleViewAll", map[string]any{"count": n}), button.Options{EndIcon: icons.ArrowRight(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open-module").OnClick(func() { s.showAllVariants(key) })
+			button.Button(browserLabel("moduleViewAll", map[string]any{"count": n}), button.Options{EndIcon: icons.ArrowRight, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open-module").OnClick(func() { s.showAllVariants(key) })
 		}
 	})
 }

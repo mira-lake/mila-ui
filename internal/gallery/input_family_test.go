@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
@@ -85,7 +86,7 @@ func TestInputDocumentSettingsAndCardDraftsStayIndependent(t *testing.T) {
 	if !input.ReadOnly || d.Value.Get() != "123" {
 		t.Fatal("readonly changed the current draft")
 	}
-	if !strings.Contains(inputCode("prefix", d), "ReadOnly: true") {
+	if !strings.Contains(inputCode("prefix", d), "ReadOnly: prop.True") {
 		t.Fatal("usage does not match current setting")
 	}
 	s.RestoreBrowserLocation("#components?q=文字前缀输入框")
@@ -281,7 +282,7 @@ func TestPlaceholderAndFieldHelpKeepEnglishUsageAndEditingAligned(t *testing.T) 
 			d.Invalid.Set(true)
 			tt.Frame()
 			code := inputCode(id, d, "en")
-			if !tt.HasText("Check the project name.") || !strings.Contains(code, `Help: "Use a name you can recognize."`) || !strings.Contains(code, `Error: "Check the project name."`) {
+			if !tt.HasText("Check the project name.") || !strings.Contains(code, `Help: prop.Str("Use a name you can recognize.")`) || !strings.Contains(code, `Error: prop.Str("Check the project name.")`) {
 				t.Fatal("English field help/error and copyable usage disagree")
 			}
 		}
@@ -396,7 +397,7 @@ func TestInputSettingsKeepCompositionAndDraft(t *testing.T) {
 		renderInputExample("plain", d)
 	}, 420, 160)
 	tt.SetLocale("zh-Hans")
-	label := inputOptions("plain", d, "zh-Hans").Label
+	label := prop.ReadText(inputOptions("plain", d, "zh-Hans").Label)
 	mustClick(t, tt, label)
 	tt.Type("a")
 	tt.Compose("pin", 3)

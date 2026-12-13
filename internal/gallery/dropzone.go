@@ -471,11 +471,10 @@ func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func())) {
 	stage.Children(func() {
 		if d.Folding && !d.PreviewCard {
 			input.Input(d.NoteDraft, input.Options{
-				Label:        dropzoneCopy(locale, "CompanionNoteLabel"),
-				Placeholder:  dropzoneCopy(locale, "CompanionNotePlaceholder"),
-				Size:         button.Small,
-				DisabledFunc: d.Disabled.Get,
-			}).Key("dropzone-companion-note")
+				Label:       func() string { return dropzoneCopy(locale, "CompanionNoteLabel") },
+				Placeholder: func() string { return dropzoneCopy(locale, "CompanionNotePlaceholder") },
+				Size:        button.Small,
+			}).Disabled(d.Disabled.Get).Key("dropzone-companion-note")
 		}
 		// Local selection has no upload or retry action. The upload outcome
 		// itself is sampled when a new attempt starts.
@@ -559,11 +558,10 @@ dropzone.View(attachments, dropzone.Options{
 // when hovered or focused outside text fields.
 noteDraft := ui.NewSignal("")
 input.Input(noteDraft, input.Options{
-    Label:       "Release note",
-    Placeholder: "Paste prose here without triggering file attachment...",
+    Label:       prop.Str("Release note"),
+    Placeholder: prop.Str("Paste prose here without triggering file attachment..."),
     Size:        button.Small,
-    Disabled:    %t,
-})
+}).Disabled(%t)
 dropzone.View(attachments, dropzone.Options{
     Accept:        "image/*,.pdf,.md,.txt",
     MaxFiles:      4,

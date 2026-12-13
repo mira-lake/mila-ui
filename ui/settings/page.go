@@ -97,7 +97,6 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 	readDesc := readers.Value(o.Description, o.DescriptionFunc)
 	readDivider := readers.Live(o.Divider, o.DividerFunc)
 	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
-
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
@@ -162,23 +161,28 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 							}
 							return icons.ChevronLeft()
 						}
-						backBtn := button.Button(backTextFn, button.Options{
-							IconFunc: backIconFn,
-							Style: button.Style{
-								Variant:          button.Quiet,
-								Size:             button.Small,
-								DisabledFunc:     ownDisabled,
-								ReduceMotionFunc: reduced.Get,
-							},
-						})
-						guard := mount.GuardPress(backBtn, probe, nil, hostDisabled.Peek)
-						if o.OnBack != nil {
-							backBtn.OnClick(func() {
-								if !guard.AllowClick() {
-									return
-								}
-								o.OnBack()
-							})
+						mountBack := func() {
+							backBtn := button.Button(backTextFn, button.Options{
+								Icon: backIconFn,
+								Style: button.Style{
+									Variant: button.Quiet,
+									Size:    button.Small,
+								},
+							}).Disabled(ownDisabled)
+							guard := mount.GuardPress(backBtn, probe, nil, hostDisabled.Peek)
+							if o.OnBack != nil {
+								backBtn.OnClick(func() {
+									if !guard.AllowClick() {
+										return
+									}
+									o.OnBack()
+								})
+							}
+						}
+						if o.ReduceMotion || o.ReduceMotionFunc != nil {
+							theme.WithReducedMotion(reduced, mountBack)
+						} else {
+							mountBack()
 						}
 						ui.Show(hasTitle, func() {
 							ui.Text("/").AccessHidden(true).Style(
@@ -783,15 +787,13 @@ func renderPinToggle(
 	}
 
 	btn := button.Button(shortLabelFn, button.Options{
-		IconFunc: iconFn,
+		Icon: iconFn,
 		Style: button.Style{
-			Size:             button.Mini,
-			Variant:          button.Quiet,
-			SelectedFunc:     pinnedMemo.Get,
-			DisabledFunc:     ownDisabled,
-			ReduceMotionFunc: reduced.Get,
+			Size:     button.Mini,
+			Variant:  button.Quiet,
+			Selected: pinnedMemo.Get,
 		},
-	}).Label(tipFn).Tooltip(tipFn).Style(
+	}).Disabled(ownDisabled).Label(tipFn).Tooltip(tipFn).Style(
 		s.Height(22),
 		s.Padding(0, 7),
 		s.Gap(4),

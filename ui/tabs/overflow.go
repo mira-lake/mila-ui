@@ -59,15 +59,13 @@ func renderTabScrollButton(st *tabsState, forward bool) {
 			size = button.Compact
 		}
 		btn := button.Button(labelFn, button.Options{
-			IconFunc: iconFn,
+			Icon: iconFn,
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         size,
-				IconOnly:     true,
-				DisabledFunc: disFn,
-				ReduceMotion: true,
+				Variant:  button.Quiet,
+				Size:     size,
+				IconOnly: true,
 			},
-		}).TabStop(false)
+		}).Disabled(disFn).TabStop(false)
 		guard := st.guardButton(btn, nil, func() bool {
 			return ui.Untrack(disFn)
 		})

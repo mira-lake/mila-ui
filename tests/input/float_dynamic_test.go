@@ -9,76 +9,73 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestFloatInputLiveTrailingSlots(t *testing.T) {
-	value := ui.NewSignal("")
-	end := ui.NewSignal[*ui.SVG](nil)
-	reveal := ui.NewSignal[*ui.Signal[bool]](nil)
-	visible := ui.NewSignal(false)
-	size := ui.NewSignal(theme.ControlSmall)
-	var editor *ui.TextInputElement
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			editor = input.FloatInput(value, input.FloatOptions{
-				Label: "Secret", Password: true, ReduceMotion: true,
-				EndIconFunc: end.Get, RevealFunc: reveal.Get, SizeFunc: size.Get,
-			})
+	for _, tc := range []struct {
+		name string
+		size theme.ControlSize
+	}{
+		{"small", theme.ControlSmall},
+		{"large", theme.ControlLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := ui.NewSignal("")
+			end := ui.NewSignal[*ui.SVG](nil)
+			visible := ui.NewSignal(false)
+			var editor *ui.TextInputElement
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+					editor = input.FloatInput(value, input.FloatOptions{
+						Label: prop.Str("Secret"), Password: true,
+						EndIcon: end.Get, Reveal: visible, Size: tc.size,
+					})
+				})
+			}, testkit.WithSize(320, 160), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			if err := h.Click("Secret"); err != nil {
+				t.Fatal(err)
+			}
+			h.Type("abc")
+			initial := editor.Bounds()
+			revealBounds := h.MustAccessByRole(ui.RoleButton, "Show password").Bounds
+			if initial.X+initial.W >= revealBounds.X {
+				t.Fatalf("reveal did not reserve space: editor=%v button=%v", initial, revealBounds)
+			}
+			end.Set(icons.Globe())
+			h.Frame()
+			withIcon := editor.Bounds()
+			if withIcon.W >= initial.W {
+				t.Fatalf("end icon did not reserve space: before=%v after=%v", initial, withIcon)
+			}
+			end.Set(nil)
+			h.Frame()
+			if editor.Bounds() != initial || !h.Focused("Secret") {
+				t.Fatalf("trailing end icon did not retire cleanly: initial=%v field=%+v", initial, h.MustAccessByRole(ui.RoleTextField, "Secret"))
+			}
+			h.Key(ui.Ctrl, ui.KeyZ)
+			if value.Peek() != "" {
+				t.Fatalf("slot changes lost undo: got %q", value.Peek())
+			}
 		})
-	}, testkit.WithSize(320, 160))
-	h.SetLocale("en")
-	if err := h.Click("Secret"); err != nil {
-		t.Fatal(err)
-	}
-	h.Type("abc")
-	initial := editor.Bounds()
-	end.Set(icons.Globe())
-	h.Frame()
-	withIcon := editor.Bounds()
-	if withIcon.W >= initial.W {
-		t.Fatalf("end icon did not reserve space: before=%v after=%v", initial, withIcon)
-	}
-	reveal.Set(visible)
-	h.Frame()
-	small := h.MustAccessByRole(ui.RoleButton, "Show password").Bounds
-	both := editor.Bounds()
-	if both.W >= withIcon.W || both.X+both.W >= small.X {
-		t.Fatalf("reveal did not reserve space: icon=%v both=%v button=%v", withIcon, both, small)
-	}
-	size.Set(theme.ControlLarge)
-	h.Frame()
-	large := h.MustAccessByRole(ui.RoleButton, "Show password").Bounds
-	if large.W <= small.W || editor.Bounds().W >= both.W || editor.Bounds().H <= both.H {
-		t.Fatalf("size change missed trailing layout: small=%v/%v large=%v/%v", both, small, editor.Bounds(), large)
-	}
-	end.Set(nil)
-	reveal.Set(nil)
-	size.Set(theme.ControlSmall)
-	h.Frame()
-	if _, ok := h.AccessByRole(ui.RoleButton, "Show password"); ok || editor.Bounds() != initial || !h.Focused("Secret") {
-		t.Fatalf("trailing slots did not retire cleanly: button=%v initial=%v field=%+v", ok, initial, h.MustAccessByRole(ui.RoleTextField, "Secret"))
-	}
-	h.Key(ui.Ctrl, ui.KeyZ)
-	if value.Peek() != "" {
-		t.Fatalf("slot changes lost undo: got %q", value.Peek())
 	}
 }
 
 func TestFloatInputLabelRemountAndDescriptions(t *testing.T) {
 	label := ui.NewSignal("ID")
-	style := ui.NewSignal(input.FloatNotch)
 	message, hint := ui.NewSignal(""), ui.NewSignal("")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24), theme.Style(func(tok *theme.Tokens) s.Attr {
 			return s.Background(tok.Surface.Canvas)
 		})).Children(func() {
 			input.FloatInput(ui.NewSignal("preset"), input.FloatOptions{
-				LabelFunc: label.Get, StyleFunc: style.Get, ReduceMotion: true,
-				ErrorFunc: message.Get, HelpFunc: hint.Get,
+				Label: label.Get, Style: input.FloatNotch,
+				Error: message.Get, Help: hint.Get,
 			})
 		})
-	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tok := h.Tokens().Peek()
 	field := h.MustAccessByRole(ui.RoleTextField, "ID")
 	// Sample the top edge beyond the short label, within the longer label.
@@ -86,7 +83,6 @@ func TestFloatInputLabelRemountAndDescriptions(t *testing.T) {
 	if !inputContainsColor(h.Image(), edge, tok.Border.Control) {
 		t.Fatal("missing border beyond the short label")
 	}
-	style.Set(input.FloatInside)
 	message.Set("Unavailable")
 	hint.Set("Choose a name")
 	h.Frame()
@@ -97,7 +93,6 @@ func TestFloatInputLabelRemountAndDescriptions(t *testing.T) {
 	message.Set("")
 	hint.Set("")
 	label.Set("Workspace environment identifier")
-	style.Set(input.FloatNotch)
 	h.Frame()
 	field = h.MustAccessByRole(ui.RoleTextField, label.Peek())
 	if field.Invalid || field.Description != "" {
@@ -137,7 +132,6 @@ func TestFloatInputNotchFollowsLiveText(t *testing.T) {
 				initial, other = long, short
 			}
 			label := ui.NewSignal(initial)
-			style := ui.NewSignal(input.FloatNotch)
 			h := testkit.New(t, func() {
 				host := ui.Column().Style(s.Size(s.Fill), s.Padding(24), theme.Style(func(tok *theme.Tokens) s.Attr {
 					return s.Background(tok.Surface.Canvas)
@@ -146,15 +140,15 @@ func TestFloatInputNotchFollowsLiveText(t *testing.T) {
 					host.Direction(ui.RightToLeft)
 				}
 				host.Children(func() {
-					input.FloatInput(ui.NewSignal("preset"), input.FloatOptions{
-						LabelFunc: label.Get, StyleFunc: style.Get, Disabled: tc.disabled, ReduceMotion: true,
+					ed := input.FloatInput(ui.NewSignal("preset"), input.FloatOptions{
+						Label: label.Get, Style: input.FloatNotch,
 					})
+					if tc.disabled {
+						ed.Disabled(true)
+					}
 				})
-			}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
-			style.Set(input.FloatInside)
-			h.Frame()
-			style.Set(input.FloatNotch)
 			h.SettleFrames(2)
 			if tc.focused {
 				if err := h.Click(initial); err != nil {

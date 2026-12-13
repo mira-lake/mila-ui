@@ -144,8 +144,8 @@ func CopyTool[T comparable](source ui.Reader[T], text func() string, idleKey, co
 	})
 	b.Label(label).Tooltip(label)
 	button.RenderContent(b, label, button.Options{
-		Style:    quietIconStyle,
-		IconFunc: glyph.Get,
+		Style: quietIconStyle,
+		Icon:  glyph.Get,
 	})
 	return b, status
 }

@@ -355,14 +355,12 @@ func mountReviewState(d reviewStateDeps) {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationSubmit", nil)
 		}, button.Options{
 			Style: button.Style{
-				Variant:          button.Primary,
-				Size:             button.Small,
-				DisabledFunc:     submitDisMemo.Get,
-				BusyFunc:         d.readBusy,
-				ReduceMotionFunc: d.reducedMemo.Get,
+				Variant: button.Primary,
+				Size:    button.Small,
+				Busy:    d.readBusy,
 			},
-			Icon: icons.Send(),
-		}).Key("submit").Style(s.AlignSelf(s.End))
+			Icon: icons.Send,
+		}).Disabled(submitDisMemo.Get).Key("submit").Style(s.AlignSelf(s.End))
 
 		attachGuardedClick(submitBtn, func() bool {
 			return alive && !d.winHidden.Peek() && !d.disabledNow() && !ui.Untrack(d.readReadOnly) && !ui.Untrack(d.readBusy)
@@ -612,12 +610,11 @@ func mountReviewCard(
 				}
 				expandBtn := button.Button(expandLabel, button.Options{
 					Style: button.Style{
-						Size:             button.Small,
-						Variant:          button.Quiet,
-						IconOnly:         true,
-						ReduceMotionFunc: d.reducedMemo.Get,
+						Size:     button.Small,
+						Variant:  button.Quiet,
+						IconOnly: true,
 					},
-					IconFunc: func() *ui.SVG {
+					Icon: func() *ui.SVG {
 						if expandedMemo.Get() {
 							return icons.ChevronUp()
 						}
@@ -634,9 +631,8 @@ func mountReviewCard(
 					removeBtn := button.IconButton(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationRemove", nil)
 					}, icons.X(), button.Style{
-						Size:             button.Small,
-						Variant:          button.Quiet,
-						ReduceMotionFunc: d.reducedMemo.Get,
+						Size:    button.Small,
+						Variant: button.Quiet,
 					}).Key("remove")
 					attachGuardedClick(removeBtn, func() bool {
 						return alive && !d.winHidden.Peek() && !d.disabledNow() && !ui.Untrack(d.readReadOnly)
@@ -680,11 +676,10 @@ func mountReviewCard(
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationDone", nil)
 		}, button.Options{
 			Style: button.Style{
-				Size:             button.Small,
-				Variant:          button.Quiet,
-				ReduceMotionFunc: d.reducedMemo.Get,
+				Size:    button.Small,
+				Variant: button.Quiet,
 			},
-			Icon: icons.Check(),
+			Icon: icons.Check,
 		}).Key("done").Style(s.AlignSelf(s.End)).Hidden(notEditingMemo.Get)
 
 		editAvailable := func() bool {

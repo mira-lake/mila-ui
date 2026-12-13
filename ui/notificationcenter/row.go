@@ -73,7 +73,7 @@ func (v *inbox) renderRow(r *rowState) {
 	}
 	root.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-			b := button.StyleFace(ui.ButtonBase(), button.Style{Variant: button.Quiet, ReduceMotionFunc: v.reduced.Get}).
+			b := button.StyleFace(ui.ButtonBase(), button.Style{Variant: button.Quiet}).
 				Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(38), s.Padding(0), s.Gap(12), s.Align(s.Center), s.Background(s.Transparent), s.BorderWidth(0)).
 				Label(title).Description(func() string {
 				if item().Read {
@@ -157,8 +157,7 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 	icon := func(label func() string, glyph func() *ui.SVG, disabled func() bool) ui.Element {
 		face := v.quiet()
 		face.IconOnly = true
-		face.DisabledFunc = disabled
-		return button.Button(label, button.Options{Style: face, IconFunc: glyph}).Style(s.Size(24), s.Padding(0), theme.Style(func(t *theme.Tokens) s.Attr {
+		return button.Button(label, button.Options{Style: face, Icon: glyph}).Disabled(disabled).Style(s.Size(24), s.Padding(0), theme.Style(func(t *theme.Tokens) s.Attr {
 			return s.Of(s.Radius(t.Radius.Control), s.TextColor(t.Text.Muted),
 				s.Hover(s.TextColor(t.Text.Primary)), s.Focused(s.TextColor(t.Text.Primary)), s.Disabled(s.TextColor(t.Disabled.Icon)))
 		}))

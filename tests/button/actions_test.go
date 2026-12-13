@@ -26,13 +26,11 @@ func TestCopyButtonReceiptsRetryAndFeedbackClock(t *testing.T) {
 				ui.Show(shown, func() {
 					button.CopyButton("Copy reply", content, button.CopyButtonOptions{
 						Style: button.Style{
-							IconOnly:     iconOnly,
-							DisabledFunc: disabled.Get,
-							ReduceMotion: true,
+							IconOnly: iconOnly,
 						},
-					})
+					}).Disabled(disabled)
 				})
-			}, testkit.WithSize(390, 120), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(390, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			before, _ := tt.AccessByRole(ui.RoleButton, "Copy reply")
@@ -125,12 +123,17 @@ func TestExpandingButtonNativeFocusAndIndependentActions(t *testing.T) {
 						row.Direction(ui.RightToLeft)
 					}
 					row.Children(func() {
-						button.ExpandingIconButton("Branch from here", icons.GitFork(), button.Style{
-							Size:         button.Small,
-							Variant:      button.Quiet,
-							DisabledFunc: disabled.Get,
-							ReduceMotion: mode == "local-reduced",
-						}).OnClick(func() { calls++ })
+						mountExpanding := func() {
+							button.ExpandingIconButton("Branch from here", icons.GitFork(), button.Style{
+								Size:    button.Small,
+								Variant: button.Quiet,
+							}).Disabled(disabled).OnClick(func() { calls++ })
+						}
+						if mode == "local-reduced" {
+							theme.WithReducedMotion(ui.NewSignal(true), mountExpanding)
+						} else {
+							mountExpanding()
+						}
 						button.IconButton("Next", icons.Plus(), button.Style{Size: button.Small}).OnClick(func() { calls += 10 })
 					})
 				}, opts...)
@@ -182,9 +185,9 @@ func TestCopyButtonMotionAndIdle(t *testing.T) {
 		t.Run(fmt.Sprint(reduced), func(t *testing.T) {
 			tt := testkit.New(t, func() {
 				button.CopyButton("Copy", "text", button.CopyButtonOptions{
-					Style: button.Style{IconOnly: true, ReduceMotion: reduced},
+					Style: button.Style{IconOnly: true},
 				})
-			}, testkit.WithSize(120, 90), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(120, 90), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(reduced))
 			tt.MustClick("Copy")
 			tt.MoveTo(ui.Point{X: 110, Y: 80})
 			tt.Advance(4 * time.Second)
@@ -202,10 +205,9 @@ func TestExpandingButtonLongLabelAndTouch(t *testing.T) {
 	calls := 0
 	tt := testkit.New(t, func() {
 		button.ExpandingIconButton(label, icons.GitFork(), button.Style{
-			Size:         button.Small,
-			ReduceMotion: true,
+			Size: button.Small,
 		}).OnClick(func() { calls++ })
-	}, testkit.WithSize(390, 120), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(390, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.UsePointer(ui.PointerTouch, 1)
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)

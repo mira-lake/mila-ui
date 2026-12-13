@@ -327,12 +327,11 @@ func renderSubmenuSearchBar(
 	row.Children(func() {
 		hub.Wrap(func() {
 			in := input.SearchInput(querySig, input.SearchOptions{
-				LabelFunc:        readPlaceholder,
-				PlaceholderFunc:  readPlaceholder,
-				ClearLabelFunc:   func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuClearSearch", nil) },
-				Size:             buttonpkg.Small,
-				ReduceMotionFunc: reduced.Get,
-				OnClear:          st.OnClear,
+				Label:       readPlaceholder,
+				Placeholder: readPlaceholder,
+				ClearLabel:  func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuClearSearch", nil) },
+				Size:        buttonpkg.Small,
+				OnClear:     st.OnClear,
 			})
 			searchIn = in
 			in.Style(s.Width(s.Fill))

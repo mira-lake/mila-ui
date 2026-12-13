@@ -47,7 +47,7 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 	tokens := theme.TokensOf()
 	read := o.OptionsFunc
 	open := state.open
-	hot := ui.NewSignal(false)
+	hot := ui.NewSignal(false).OwnedWrite()
 	var trigger ui.Element
 	label := func() string {
 		o := read()
@@ -72,11 +72,9 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 	}
 	trigger = button.Button(accLabel, button.Options{
 		Style: button.Style{
-			Variant:      button.Neutral,
-			Size:         button.Small,
-			Pill:         true,
-			Disabled:     o.Disabled || c.WindowHidden().Peek(),
-			ReduceMotion: o.ReduceMotion,
+			Variant: button.Neutral,
+			Size:    button.Small,
+			Pill:    true,
 		},
 		Content: func() {
 			ui.Dynamic(func() {
@@ -184,7 +182,7 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 				})
 			})
 		},
-	}).Style(s.Height(execTriggerHeight)).
+	}).Disabled(o.Disabled || c.WindowHidden().Peek()).Style(s.Height(execTriggerHeight)).
 		Style(s.Padding(0, 7, 0, 9)).
 		Style(s.Gap(5)).
 		HasPopup(ui.PopupDialog)

@@ -20,12 +20,12 @@ func newFieldFrame() ui.Element {
 }
 
 type fieldState struct {
-	size       func() theme.ControlSize
-	appearance func() Appearance
+	size       theme.ControlSize
+	appearance Appearance
 	tokens     ui.Reader[*theme.Tokens]
-	disabled   *ui.Memo[bool]
-	readOnly   *ui.Memo[bool]
-	invalid    *ui.Memo[bool]
+	disabled   ui.Reader[bool]
+	readOnly   ui.Reader[bool]
+	invalid    ui.Reader[bool]
 }
 
 // The frame's style and paint use the same resolved edge.
@@ -47,7 +47,7 @@ type fieldFrame struct {
 }
 
 func (state fieldState) frame(frame ui.Element, notched bool, custom s.Color) fieldFrame {
-	app := state.appearance()
+	app := state.appearance
 	tok := state.tokens.Get()
 	disabled := state.disabled.Get()
 	readOnly := state.readOnly.Get()
@@ -160,7 +160,8 @@ func frameMemo(resolve func() fieldFrame) *ui.Memo[*fieldFrame] {
 
 // Ordinary fields switch their underline immediately. Floating labels
 // blend that edge separately so motion never recomputes layout.
-func bindFrame(frame ui.Element, size func() theme.ControlSize, resolve func() fieldFrame) {
+func bindFrame(frame ui.Element, size theme.ControlSize, resolve func() fieldFrame) {
+	height := size.Height()
 	chrome := frameMemo(resolve)
 	frame.Style(s.Dynamic(func() s.Attr {
 		f := chrome.Get()
@@ -171,7 +172,7 @@ func bindFrame(frame ui.Element, size func() theme.ControlSize, resolve func() f
 				edge = f.tok.Focus.InvalidRing
 			}
 		}
-		return f.layout(size().Height(), f.focusWithin && f.app != Borderless, s.BorderColor(edge))
+		return f.layout(height, f.focusWithin && f.app != Borderless, s.BorderColor(edge))
 	}))
 
 	// Keep caller draw hooks intact. The bottom rule and focus ring share

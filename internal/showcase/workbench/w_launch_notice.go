@@ -104,8 +104,8 @@ func (s *State) renderLaunchDriftActions(f *launchForm, notice ui.Reader[*launch
 	ns := &s.newSession
 	ui.For(func() []string { return notice.Get().ahead }, stringKey, func(id string) {
 		action := button.Button(wbText(locale, "切换到 "+id, "Switch to "+id), button.Options{
-			Icon:  nodeHostIcon(id),
-			Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced},
+			Icon:  func() *ui.SVG { return nodeHostIcon(id) },
+			Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 		}).Key("wb-launch-drift-switch-" + id)
 		onLaunchClick(action, func() {
 			if f.editable(s) && slices.Contains(notice.Peek().ahead, id) {

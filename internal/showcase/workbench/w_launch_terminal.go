@@ -268,8 +268,8 @@ func (st *cliSessionState) renderCommandInput(locale string, reduced bool) {
 	}
 	ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 		editor = input.Input(draft, input.Options{
-			Label:       wbText(locale, "终端指令", "Terminal command"),
-			Placeholder: wbText(locale, "输入终端命令并按 Enter 执行…", "Type a shell command and press Enter…"),
+			Label:       wbProp(locale, "终端指令", "Terminal command"),
+			Placeholder: wbProp(locale, "输入终端命令并按 Enter 执行…", "Type a shell command and press Enter…"),
 			Size:        button.Small,
 			Appearance:  input.Borderless,
 		})
@@ -278,8 +278,8 @@ func (st *cliSessionState) renderCommandInput(locale string, reduced bool) {
 		}))
 	})
 	action := button.Button(wbText(locale, "执行", "Run"), button.Options{
-		Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced},
-		Icon:  icons.Terminal(),
+		Style: button.Style{Variant: button.Quiet, Size: button.Compact},
+		Icon:  icons.Terminal,
 	}).Key("wb-cli-cmd-run")
 	onLaunchClick(action, run)
 }

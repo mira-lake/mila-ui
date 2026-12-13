@@ -19,7 +19,7 @@ func (v *view) richBody() {
 		surface.Banner(surface.BannerOptions{
 			Tone: surface.BannerInfo, MessageFunc: v.label("LossyNotice"), Flush: true,
 			Actions: func() {
-				style := button.Style{Variant: button.Neutral, Size: button.Compact, ReduceMotionFunc: v.reduced}
+				style := button.Style{Variant: button.Neutral, Size: button.Compact}
 				v.action(button.Button(v.label("SwitchToSource"), button.Options{Style: style}), func() { v.changeMode(ModeSource) })
 				style.Variant = button.Quiet
 				v.action(button.IconButton(v.label("DismissNotice"), icons.X(), style), func() {

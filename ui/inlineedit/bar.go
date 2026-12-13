@@ -145,7 +145,7 @@ func (a *controls) focus(el ui.Element) {
 }
 
 func (a *controls) quiet() button.Style {
-	return button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: a.ReduceMotion}
+	return button.Style{Variant: button.Quiet, Size: button.Small}
 }
 
 func (a *controls) render() {
@@ -160,7 +160,7 @@ func (a *controls) render() {
 	} else {
 		ui.Row().Style(full, st.Align(st.Center), st.Gap(8)).Children(func() {
 			ui.Text(s.instruction()).Style(st.MaxLines(1), st.MinWidth(0), st.Grow(1), mutedLabel())
-			edit := button.Button(a.label(a.Labels.Edit, "Edit"), button.Options{Style: a.quiet(), Icon: icons.Pencil()})
+			edit := button.Button(a.label(a.Labels.Edit, "Edit"), button.Options{Style: a.quiet(), Icon: icons.Pencil})
 			a.click(edit, func() { s.EditInstruction() })
 			if ui.Untrack(func() bool { return a.accept() == nil && (!unchanged || a.request() == nil) }) {
 				a.focus(edit)
@@ -185,7 +185,7 @@ func (a *controls) working() {
 			ui.Icon(icons.Sparkles()).Style(st.Width(16), st.Height(16), st.TextColor(theme.Color(func(t *theme.Tokens) st.Color { return t.Text.Muted })))
 		}, func() { spinner.Spinner(spinner.Options{Size: spinner.Small}).AccessHidden(true) })
 		ui.Text(a.label(a.Labels.Generating, "Generating")).Style(st.Grow(1), st.MinWidth(0)).Role(ui.RoleStatus).Busy(true)
-		stop := button.Button(a.label(a.Labels.Stop, "Stop"), button.Options{Style: a.quiet(), Icon: icons.Square()})
+		stop := button.Button(a.label(a.Labels.Stop, "Stop"), button.Options{Style: a.quiet(), Icon: icons.Square})
 		a.click(stop, a.stop)
 		a.focus(stop)
 	})
@@ -229,13 +229,13 @@ func (a *controls) prompt() {
 	}
 	draft := s.instruction()
 	a.field = input.ActionInput(draft, input.ActionInputOptions{
-		Input:      input.Options{ValueFunc: func() *ui.Signal[string] { return draft }, LabelFunc: a.label(a.Labels.Instruction, "Instruction"), PlaceholderFunc: a.label(a.Labels.Placeholder, "Placeholder")},
-		ActionFunc: a.label(a.Labels.Submit, "Submit"), Icon: icons.ArrowUp(), IconOnly: true,
-		OnSubmitFunc: func() func(string) {
-			if strings.TrimSpace(draft.Get()) == "" || a.request() == nil {
-				return nil
+		Input:  input.Options{Label: a.label(a.Labels.Instruction, "Instruction"), Placeholder: a.label(a.Labels.Placeholder, "Placeholder")},
+		Action: a.label(a.Labels.Submit, "Submit"), Icon: icons.ArrowUp, IconOnly: true,
+		OnSubmit: func(text string) {
+			if strings.TrimSpace(text) == "" || a.request() == nil {
+				return
 			}
-			return a.submit
+			a.submit(text)
 		},
 	})
 	// Retiring a focused native editor otherwise leaves one pending blink.
@@ -260,7 +260,7 @@ func (a *controls) prompt() {
 	ui.Row().Style(st.Wrap(true), st.Gap(4)).Children(func() {
 		ui.For[string, string](func() []string { return presets.Get().keys }, func(k string) string { return k }, func(k string) {
 			p := presets.Peek().byKey[k]
-			b := button.Button(p.Label, button.Options{Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return a.request() == nil }, ReduceMotion: a.ReduceMotion}})
+			b := button.Button(p.Label, button.Options{Style: button.Style{Size: button.Small}}).Disabled(func() bool { return a.request() == nil })
 			a.click(b, func() {
 				items := a.presets()
 				if p.index < len(items) && items[p.index] == p.Preset {
@@ -298,8 +298,7 @@ func (a *controls) review(unchanged bool) {
 			if !unchanged {
 				style.Variant = button.Primary
 			}
-			style.DisabledFunc = func() bool { return a.accept() == nil }
-			b := button.Button(a.label(a.Labels.Accept, "Accept"), button.Options{Style: style, Icon: icons.Check()})
+			b := button.Button(a.label(a.Labels.Accept, "Accept"), button.Options{Style: style, Icon: icons.Check}).Disabled(func() bool { return a.accept() == nil })
 			a.click(b, a.adopt)
 			if ui.Untrack(func() bool { return a.accept() != nil && (!unchanged || a.request() == nil) }) {
 				a.focus(b)
@@ -310,8 +309,7 @@ func (a *controls) review(unchanged bool) {
 			if unchanged {
 				style.Variant = button.Primary
 			}
-			style.DisabledFunc = func() bool { return a.request() == nil }
-			b := button.Button(a.label(a.Labels.Retry, "Retry"), button.Options{Style: style, Icon: icons.RotateCcw()})
+			b := button.Button(a.label(a.Labels.Retry, "Retry"), button.Options{Style: style, Icon: icons.RotateCcw}).Disabled(func() bool { return a.request() == nil })
 			a.click(b, func() { a.submit(a.state.instruction().Peek()) })
 			if unchanged && ui.Untrack(func() bool { return a.request() != nil }) {
 				a.focus(b)

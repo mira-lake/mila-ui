@@ -328,23 +328,25 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 							if info.Mode == uitheme.AppearanceBlack {
 								key = "preset-oled"
 							}
-							button.Button(label, button.Options{
-								IconFunc: func() *ui.SVG {
-									o := opts.Get()
-									if (info.Mode == uitheme.AppearanceLight && o.LightPreset == info.ID) ||
-										(info.Mode == uitheme.AppearanceDark && o.Mode != uitheme.AppearanceBlack && o.DarkPreset == info.ID) ||
-										(info.Mode == uitheme.AppearanceBlack && active()) {
-										return icons.Check()
-									}
-									return nil
-								},
-								Style: button.Style{Size: button.Small, ReduceMotion: true, VariantFunc: func() button.Variant {
-									if active() {
-										return button.Primary
-									}
-									return button.Neutral
-								}},
-							}).Key(key).Style(style.Padding(0, 8)).Label(heading + " · " + label).OnClick(func() { s.useTryOnPreset(info) })
+							ui.DynamicOn(func() button.Variant {
+								if active() {
+									return button.Primary
+								}
+								return button.Neutral
+							}, func(v button.Variant) {
+								button.Button(label, button.Options{
+									Icon: func() *ui.SVG {
+										o := opts.Get()
+										if (info.Mode == uitheme.AppearanceLight && o.LightPreset == info.ID) ||
+											(info.Mode == uitheme.AppearanceDark && o.Mode != uitheme.AppearanceBlack && o.DarkPreset == info.ID) ||
+											(info.Mode == uitheme.AppearanceBlack && active()) {
+											return icons.Check()
+										}
+										return nil
+									},
+									Style: button.Style{Size: button.Small, Variant: v},
+								}).Key(key).Style(style.Padding(0, 8)).Label(heading + " · " + label).OnClick(func() { s.useTryOnPreset(info) })
+							})
 						}
 						for _, info := range foundationPresetsFor(section.mode) {
 							presetButton(info, foundationPresetLabel(locale, info))
@@ -448,7 +450,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 			for _, choice := range foundationAccentChoices {
 				name := foundationCopy(locale, choice.labelKey)
 				button.Button(foundationCopy(locale, "TryOnAccentLabel")+" · "+name, button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true, SelectedFunc: func() bool { return opts.Get().Accent == choice.color }},
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, Selected: func() bool { return opts.Get().Accent == choice.color }},
 					Content: func() {
 						dot := ui.Box().Style(style.Width(10), style.Height(10), style.Radius(uitheme.RadiusPill)).AccessHidden(true)
 						if choice.color.A == 0 {

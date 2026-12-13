@@ -47,7 +47,7 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 	readStartLabel, _, _ := readers.InitialString(actions.StartLabel, actions.StartLabelFunc)
 	readPauseLabel, _, _ := readers.InitialString(actions.PauseLabel, actions.PauseLabelFunc)
 	readResetLabel, _, _ := readers.InitialString(actions.ResetLabel, actions.ResetLabelFunc)
-	readReduceMotion, reduceDyn, initReduce := readers.InitialBool(actions.ReduceMotion, actions.ReduceMotionFunc)
+	reduced := mount.Reduced(actions.ReduceMotion, actions.ReduceMotionFunc)
 
 	activeMemo := ui.NewMemo(func() bool {
 		st := readStatus()
@@ -103,18 +103,13 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 		}
 
 		toggleStyle := button.Style{
-			Size:         btnSize,
-			IconOnly:     true,
-			DisabledFunc: toggleDisabled,
-			ReduceMotion: initReduce,
-		}
-		if reduceDyn {
-			toggleStyle.ReduceMotionFunc = readReduceMotion
+			Size:     btnSize,
+			IconOnly: true,
 		}
 		toggle := button.Button(toggleLabel, button.Options{
-			IconFunc: toggleIcon,
-			Style:    toggleStyle,
-		})
+			Icon:  toggleIcon,
+			Style: toggleStyle,
+		}).Disabled(toggleDisabled)
 		// Keep focus on the same button across phase changes. A pointer release
 		// must not turn a press on Pause into Start if the countdown expired, nor
 		// fire after same-turn ancestor disable or sibling capture theft.
@@ -147,14 +142,9 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "timerReset", nil)
 		}
 		resetStyle := button.Style{
-			Size:         btnSize,
-			DisabledFunc: resetDisabled,
-			ReduceMotion: initReduce,
+			Size: btnSize,
 		}
-		if reduceDyn {
-			resetStyle.ReduceMotionFunc = readReduceMotion
-		}
-		resetBtn := button.IconButton(resetLabel, icons.RotateCcw(), resetStyle)
+		resetBtn := button.IconButton(resetLabel, icons.RotateCcw(), resetStyle).Disabled(resetDisabled)
 		resetGuard := mount.GuardPress(resetBtn, rowProbe, nil, func() bool {
 			if rowProbe.Peek() {
 				return true
@@ -173,10 +163,17 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 
 	row.Children(func() {
 		Timer(o)
-		if sizeDyn {
-			mount.Keyed(func() button.Size { return controlButtonSize(readSize()) }, buildButtons)
+		mountActions := func() {
+			if sizeDyn {
+				mount.Keyed(func() button.Size { return controlButtonSize(readSize()) }, buildButtons)
+			} else {
+				buildButtons(controlButtonSize(initSize))
+			}
+		}
+		if actions.ReduceMotion || actions.ReduceMotionFunc != nil {
+			theme.WithReducedMotion(reduced, mountActions).Style(s.Direction(s.Horizontal), s.Gap(theme.SpaceInline), s.Align(s.Center))
 		} else {
-			buildButtons(controlButtonSize(initSize))
+			mountActions()
 		}
 	})
 

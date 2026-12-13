@@ -202,12 +202,12 @@ func TestToolbarRTLWideWithActionsDoesNotWrap(t *testing.T) {
 				ReduceMotion: true,
 				Actions: func() {
 					button.Button("Download", button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).Key("dl")
 				},
 			})
 		})
-	}, testkit.WithSize(800, 500))
+	}, testkit.WithSize(800, 500), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	h.Frame()
@@ -243,15 +243,15 @@ func TestToolbarRTLNarrowOverflowStacksAndRecoversOnWiden(t *testing.T) {
 				ReduceMotion: true,
 				Actions: func() {
 					button.Button("Export PNG", button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).Key("act1").Style(s.Width(130))
 					button.Button("Copy Link", button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).Key("act2").Style(s.Width(130))
 				},
 			})
 		})
-	}, testkit.WithSize(480, 500))
+	}, testkit.WithSize(480, 500), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	h.Frame()

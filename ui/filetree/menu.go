@@ -5,8 +5,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const (
@@ -17,28 +19,28 @@ const (
 	fileTreeCopyNameID  = "copy-file-name"
 )
 
-func (s *State) fileName(key Item) string {
-	if s == nil || key == (Item{}) {
+func (s *State) fileName(key string) string {
+	if s == nil || key == "" {
 		return ""
 	}
 	if m := s.model(); m != nil {
-		if n := m.Nodes[key]; n != nil {
+		if n := m.node(key); n != nil {
 			return n.Name
 		}
 	}
 	return ""
 }
 
-func (rt *treeRuntime) fileMenuGroups(key Item) []menu.MenuGroup {
+func (rt *treeRuntime) fileMenuGroups(key string) []menu.MenuGroup {
 	_ = rt.viewTick.Get()
-	s, m := rt.boundState, rt.boundModel
-	readOnly := rt.readReadOnly()
+	s, m := rt.st, rt.boundModel
+	readOnly := prop.ReadBool(rt.o.ReadOnly)
 	if s == nil || m == nil {
 		return nil
 	}
-	n := m.Nodes[key]
+	n := m.node(key)
 	writable := n != nil && !n.ReadOnly && !readOnly && rt.o.OnAction != nil && m.pending == nil
-	parent := m.Nodes[m.Directory(key)]
+	parent := m.node(m.Directory(key))
 	create := parent != nil && !parent.ReadOnly && !readOnly && rt.o.OnAction != nil && m.pending == nil
 	var groups []menu.MenuGroup
 	if rt.o.OnOpenInTab != nil && n != nil && !n.Directory {
@@ -74,56 +76,64 @@ func (rt *treeRuntime) fileMenuGroups(key Item) []menu.MenuGroup {
 	return groups
 }
 
-func (rt *treeRuntime) applyMenuAction(expectedGen uint64, key Item, action string) {
-	if !rt.alive || rt.ownerGen.Peek() != expectedGen {
+func (rt *treeRuntime) applyMenuAction(expectedModel *fileTreeModel, key string, action string) {
+	rt.applyMenuActionForItem(expectedModel, key, Item{}, action)
+}
+
+func (rt *treeRuntime) applyMenuActionForItem(expectedModel *fileTreeModel, key string, expectedItem Item, action string) {
+	s, m := rt.st, rt.boundModel
+	if !rt.alive || expectedModel == nil || m != expectedModel || !rt.canActFor(s, m) {
 		return
 	}
-	s, m := rt.boundState, rt.boundModel
-	if !rt.canActFor(s, m) {
+	if s.prepare().node(key) == nil {
 		return
 	}
-	compact := ui.Untrack(rt.readCompact)
-	if s.prepare(compact).Nodes[key] == nil {
+	item := m.keys.item(key)
+	if expectedItem != (Item{}) && item != expectedItem {
 		return
 	}
-	rootPath := ui.Untrack(rt.readRootPath)
+	rootPath := readers.PeekText(rt.o.RootPath)
 	switch action {
 	case fileTreeOpenInTabID:
-		if rt.o.OnOpenInTab != nil && !m.Nodes[key].Directory {
-			rt.o.OnOpenInTab(key)
+		if rt.o.OnOpenInTab != nil && !m.node(key).Directory {
+			rt.o.OnOpenInTab(item)
 		}
 		return
 	case fileTreeCopyAbsID:
-		rt.c.Clipboard().SetText(joinFileTreeRootPath(rootPath, key.Ref.Path))
+		rt.c.Clipboard().SetText(joinFileTreeRootPath(rootPath, item.Ref.Path))
 		return
 	case fileTreeCopyRelID:
-		rt.c.Clipboard().SetText(relativeFileTreePath(rootPath, key.Ref.Path))
+		rt.c.Clipboard().SetText(relativeFileTreePath(rootPath, item.Ref.Path))
 		return
 	case fileTreeCopyNameID:
-		if key.Ref.Path != "" {
-			rt.c.Clipboard().SetText(pathcore.LiteralBase(key.Ref.Path))
+		if item.Ref.Path != "" {
+			rt.c.Clipboard().SetText(pathcore.LiteralBase(item.Ref.Path))
 		}
 		return
 	case "copy-path":
-		rt.c.Clipboard().SetText(key.Ref.Path)
+		rt.c.Clipboard().SetText(item.Ref.Path)
 		return
 	}
-	if rt.liveReadOnly() || rt.o.OnAction == nil {
+	if readers.PeekBool(rt.o.ReadOnly) || rt.o.OnAction == nil {
 		return
 	}
 	if FileTreeAction(action) != FileTreeDelete {
-		target := key
+		targetKey := key
 		if FileTreeAction(action) == FileTreeNewFile || FileTreeAction(action) == FileTreeNewDirectory {
-			target = m.Directory(key)
+			targetKey = m.Directory(key)
 		}
-		s.Edit(target, FileTreeAction(action))
+		s.Edit(m.keys.item(targetKey), FileTreeAction(action))
 		return
 	}
-	items := []Item{key}
+	items := []Item{item}
 	if m.chosen.Has(key) {
-		items = m.TopItems(s.Selection())
+		topKeys := m.TopItems(m.Tree.Selection(&m.chosen))
+		items = make([]Item, len(topKeys))
+		for i, k := range topKeys {
+			items[i] = m.keys.item(k)
+		}
 	}
-	if q, ok := s.Request(FileTreeDelete, key, items, ""); ok {
+	if q, ok := s.Request(FileTreeDelete, item, items, ""); ok {
 		rt.o.OnAction(q)
 	}
 }

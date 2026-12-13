@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -271,9 +272,8 @@ func (p *panel) advancedTypography(sc *settings.Scope) {
 				}, func() {
 					ui.Show(func() bool { return f.id.Get() == "custom" }, func() {
 						input.Input(f.draft, input.Options{
-							LabelFunc: p.label("appearanceReadingFontCustom"), Placeholder: "Newsreader, Georgia, serif",
-							Size: button.Small, DisabledFunc: p.disabled,
-						}).OnChange(func() {
+							Label: p.label("appearanceReadingFontCustom"), Placeholder: prop.Str("Newsreader, Georgia, serif"),
+							Size: button.Small}).Disabled(p.disabled).OnChange(func() {
 							if p.enabled() && f.id.Peek() == "custom" {
 								p.setReadingFont(f.draft.Peek())
 							}

@@ -28,11 +28,11 @@ func renderQuietIcon[S ui.StringValue](b ui.Element, label S, glyph *ui.SVG) {
 	readLabel, dyn, initLabel := stringSource(label)
 	if dyn {
 		b.Label(readLabel).Tooltip(readLabel)
-		button.RenderContent(b, readLabel, button.Options{Style: quietIconStyle, Icon: glyph})
+		button.RenderContent(b, readLabel, button.Options{Style: quietIconStyle, Icon: func() *ui.SVG { return glyph }})
 		return
 	}
 	b.Label(initLabel).Tooltip(initLabel)
-	button.RenderContent(b, initLabel, button.Options{Style: quietIconStyle, Icon: glyph})
+	button.RenderContent(b, initLabel, button.Options{Style: quietIconStyle, Icon: func() *ui.SVG { return glyph }})
 }
 
 // StyleActiveTool marks a checked code tool in its local appearance.

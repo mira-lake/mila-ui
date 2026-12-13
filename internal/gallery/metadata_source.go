@@ -90,9 +90,11 @@ descriptions.Descriptions(descriptions.Options{
             ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
                 descriptions.PathValue(path, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
 
-                button.CopyButton(%q, path, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Style(
-                    style.Width(24), style.Height(24), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
-                    style.Hover(style.TextColor(style.Palette.Text)), style.Focused(style.TextColor(style.Palette.Text)))
+                theme.WithReducedMotion(ui.NewSignal(true), func() {
+                    button.CopyButton(%q, path, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Style(
+                        style.Width(24), style.Height(24), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
+                        style.Hover(style.TextColor(style.Palette.Text)), style.Focused(style.TextColor(style.Palette.Text)))
+                })
             })
         }},
         {ID: "channel", Label: %q, Icon: icons.GitBranch(), SingleLine: true, Content: func() {

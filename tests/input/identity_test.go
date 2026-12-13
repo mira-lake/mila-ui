@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestInputReturnedEditorRetainsIdentityAcrossDecorations(t *testing.T) {
@@ -21,37 +22,31 @@ func TestInputReturnedEditorRetainsIdentityAcrossDecorations(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
 			editor = input.PasswordInput(value, input.Options{
-				Label:  "Draft",
+				Label:  prop.Str("Draft"),
 				Reveal: visible,
-				IconFunc: func() *ui.SVG {
+				Icon: func() *ui.SVG {
 					if decorated.Get() {
 						return icons.Search()
 					}
 					return nil
 				},
-				EndIconFunc: func() *ui.SVG {
+				EndIcon: func() *ui.SVG {
 					if decorated.Get() {
 						return icons.Mail()
 					}
 					return nil
 				},
-				PrefixFunc: func() string {
+				Prefix: func() string {
 					if decorated.Get() {
 						return "$"
 					}
 					return ""
 				},
-				SuffixFunc: func() string {
+				Suffix: func() string {
 					if decorated.Get() {
 						return "USD"
 					}
 					return ""
-				},
-				AppearanceFunc: func() input.Appearance {
-					if decorated.Get() {
-						return input.Filled
-					}
-					return input.Outlined
 				},
 			}).OnChange(func() { changes++ })
 		})
@@ -110,9 +105,9 @@ func TestInputControlsSettleWithoutIdleWork(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Gap(8)).Children(func() {
-			input.ActionInput(value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", OnSubmit: func(string) {}})
-			input.CodeInput(code, input.CodeInputOptions{Label: "Code"})
-			input.DecimalInput(number, input.DecimalInputOptions{Label: "Amount", Step: "0.01"})
+			input.ActionInput(value, input.ActionInputOptions{Input: input.Options{Label: prop.Str("Query")}, Action: prop.Str("Find"), OnSubmit: func(string) {}})
+			input.CodeInput(code, input.CodeInputOptions{Label: prop.Str("Code")})
+			input.DecimalInput(number, input.DecimalInputOptions{Label: prop.Str("Amount"), Step: "0.01"})
 		})
 	}, testkit.WithSize(340, 200))
 
@@ -138,13 +133,13 @@ func BenchmarkInputWarmFrame(b *testing.B) {
 				ui.Column().Style(s.Width(300)).Children(func() {
 					switch kind {
 					case "decorated":
-						input.Input(value, input.Options{Label: "Amount", Prefix: "$", Suffix: "USD", Icon: icons.Search()})
+						input.Input(value, input.Options{Label: prop.Str("Amount"), Prefix: prop.Str("$"), Suffix: prop.Str("USD"), Icon: icons.Search})
 					case "action":
-						input.ActionInput(value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", OnSubmit: func(string) {}})
+						input.ActionInput(value, input.ActionInputOptions{Input: input.Options{Label: prop.Str("Query")}, Action: prop.Str("Find"), OnSubmit: func(string) {}})
 					case "code":
-						input.CodeInput(code, input.CodeInputOptions{Label: "Code", Uppercase: true})
+						input.CodeInput(code, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
 					case "decimal":
-						input.DecimalInput(value, input.DecimalInputOptions{Label: "Amount", Step: "0.05"})
+						input.DecimalInput(value, input.DecimalInputOptions{Label: prop.Str("Amount"), Step: "0.05"})
 					}
 				})
 			}, testkit.WithSize(340, 100))

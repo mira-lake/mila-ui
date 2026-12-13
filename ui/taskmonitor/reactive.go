@@ -51,7 +51,7 @@ func newMonitor(state *State, o Options) *monitor {
 }
 
 func (m *monitor) small() button.Style {
-	return button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: m.reduced.Get}
+	return button.Style{Variant: button.Quiet, Size: button.Small}
 }
 
 func (m *monitor) click(el ui.Element, available func() bool, action func()) {

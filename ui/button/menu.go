@@ -7,8 +7,15 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// SplitOptions configures a SplitButton's main action and separate menu trigger.
+type SplitOptions struct {
+	Button    Options
+	MenuLabel prop.Text
+}
 
 // MenuButton builds a styled native menu trigger. Fill its Popup with native
 // menu items. Native MyGo owns opening, keys, positioning, dismissal, and
@@ -17,22 +24,21 @@ func MenuButton[S ui.StringValue](open *ui.Signal[bool], label S, o Options) *ui
 	return mountMenuButton(open, buttonLabel(label), o)
 }
 
-func mountMenuButton(open *ui.Signal[bool], label textLabel, o Options) *ui.MenuParts {
+func menuParts(open *ui.Signal[bool]) (parts *ui.MenuParts, effOpen *ui.Signal[bool], unavailable bool) {
 	if open == nil {
-		open = ui.NewSignal(false)
-		o.Style.DisabledFunc = nil
-		o.Style.Disabled = true
+		dummy := ui.NewSignal(false)
+		p := ui.ContextMenuBase(ui.Element{}, dummy)
+		p.Trigger = disabledButtonBase(ui.RoleMenuButton).HasPopup(ui.PopupMenu).Expanded(false)
+		return p, dummy, true
 	}
-	sr := resolveStyleReaders(o.Style)
-	var parts *ui.MenuParts
-	if sr.busyStatic {
-		trigger := motionButtonBase(ui.RoleMenuButton, true).HasPopup(ui.PopupMenu).Expanded(false)
-		parts = ui.ContextMenuBase(trigger, open)
-	} else {
-		parts = ui.MenuBase(open)
-	}
-	return styleMenuButton(parts, open, label, o, o.Style, styleInternalOpts{
+	return ui.MenuBase(open), open, false
+}
+
+func mountMenuButton(open *ui.Signal[bool], label textLabel, o Options) *ui.MenuParts {
+	parts, effOpen, nilOpen := menuParts(open)
+	return styleMenuButton(parts, effOpen, nilOpen, label, o, o.Style, styleInternalOpts{
 		applySize:     true,
+		tabStop:       prop.True,
 		extraBusyKeys: []ui.Key{ui.KeyDown, ui.KeyUp},
 	})
 }
@@ -40,41 +46,36 @@ func mountMenuButton(open *ui.Signal[bool], label textLabel, o Options) *ui.Menu
 func styleMenuButton(
 	p *ui.MenuParts,
 	open *ui.Signal[bool],
+	nilOpen bool,
 	label textLabel,
 	o Options,
 	face Style,
 	cfg styleInternalOpts,
 ) *ui.MenuParts {
-	sr := resolveStyleReaders(face)
-	unavailable := readers.Pair[bool]{
-		Read:   func() bool { return sr.disabled() || sr.busy() },
-		Sample: func() bool { return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) },
-	}
-	probe := observeButton(p.Trigger, false, sr.disabled, nil)
-	cfg.probe = probe
-	inherited := disabledAfterLayout(p.Trigger)
-	guard := mount.GuardPress(p.Trigger, probe, nil, unavailable.Peek)
-	p.Trigger.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerRelease && ev.Button == 0 && open.Peek() {
-			if !guard.AllowClick() {
+	if nilOpen {
+		cfg.skipBusyControl = true
+		cfg.skipFocusRing = true
+		cfg.overrideFace = disabledFaceOverride(face.IconOnly)
+	} else {
+		effDis := observeDisabled(p.Trigger)
+		unavailable := readers.Pair[bool]{
+			Read:   func() bool { return prop.ReadBool(face.Busy) || effDis.Get() },
+			Sample: func() bool { return readers.PeekBool(face.Busy) || effDis.Peek() },
+		}
+		ui.Show(open, func() {
+			overlay.WatchAnchorWith(p.Trigger, overlay.WatchAnchorOptions{
+				Open:     open,
+				Disabled: unavailable,
+			})
+		})
+		readers.WatchBool(func() bool { return open.Get() && unavailable.Get() }, func(closeMenu, _ bool) {
+			if closeMenu {
 				open.Set(false)
 			}
-		}
-	})
-	ui.Show(open, func() {
-		overlay.WatchAnchorWith(p.Trigger, overlay.WatchAnchorOptions{
-			Open:     open,
-			Disabled: unavailable,
 		})
-	})
-	ui.Watch(func() bool { return open.Get() && (unavailable.Get() || inherited()) }, func(closeMenu, _ bool) {
-		if closeMenu {
-			open.Set(false)
-		}
-	})
+		cfg.forcePressed = open
+	}
 
-	cfg.forcePressed = open
-	cfg.skipReleaseGuard = true
 	if o.Style.IconOnly && !face.IconOnly {
 		cfg.applySize = false
 	}
@@ -82,23 +83,20 @@ func styleMenuButton(
 	if o.Style.IconOnly && !face.IconOnly {
 		h := o.Style.Size.Height()
 		p.Trigger.Style(s.Width(h), s.Height(h), s.Padding(0), s.Gap(0))
-		if o.IconFunc == nil {
-			baseIcon := o.Icon
-			if baseIcon == nil {
-				baseIcon = icons.ChevronDown()
+		baseIcon := o.Icon
+		o.Icon = func() *ui.SVG {
+			if !nilOpen && open.Get() {
+				return icons.ChevronUp()
 			}
-			o.Icon = nil
-			o.IconFunc = func() *ui.SVG {
-				if open.Get() {
-					return icons.ChevronUp()
-				}
-				return baseIcon
+			if baseIcon != nil {
+				return baseIcon()
 			}
+			return icons.ChevronDown()
 		}
 	}
-	if !o.Style.IconOnly && o.EndIcon == nil && o.EndIconFunc == nil {
-		o.EndIconFunc = func() *ui.SVG {
-			if open.Get() {
+	if !o.Style.IconOnly && o.EndIcon == nil {
+		o.EndIcon = func() *ui.SVG {
+			if !nilOpen && open.Get() {
 				return icons.ChevronUp()
 			}
 			return icons.ChevronDown()
@@ -107,7 +105,7 @@ func styleMenuButton(
 
 	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
 	bindTextLabel(p.Trigger, readLabel, labelDyn, initLabel)
-	renderContentInternal(p.Trigger, readLabel, labelDyn, initLabel, o, nil)
+	renderContentInternal(p.Trigger, readLabel, labelDyn, initLabel, o, nil, nil)
 	if o.Style.IconOnly {
 		bindTextTooltip(p.Trigger, readLabel, labelDyn, initLabel)
 	}
@@ -115,62 +113,68 @@ func styleMenuButton(
 }
 
 // SplitButton joins a main action to a separate menu trigger. The main action
-// never opens the menu. menuLabel names the menu's purpose for icon-only use.
-// When the split becomes disabled or busy (directly or through an ancestor),
-// its menu closes automatically. The caller owns actions and menu outcomes.
-func SplitButton[S1, S2 ui.StringValue](open *ui.Signal[bool], label S1, menuLabel S2, o Options) (ui.Element, *ui.MenuParts) {
-	return mountSplitButton(open, buttonLabel(label), buttonLabel(menuLabel), o)
+// never opens the menu. SplitOptions.MenuLabel names the menu's purpose for
+// icon-only use. When the split becomes disabled or busy (directly or through
+// an ancestor), its menu closes automatically. To disable the entire split,
+// disable a shared ancestor or both returned elements.
+func SplitButton[S ui.StringValue](open *ui.Signal[bool], label S, o SplitOptions) (ui.Element, *ui.MenuParts) {
+	return mountSplitButton(open, buttonLabel(label), propTextLabel(o.MenuLabel), o.Button)
 }
 
 func mountSplitButton(open *ui.Signal[bool], label, menuLabel textLabel, o Options) (ui.Element, *ui.MenuParts) {
-	if open == nil {
-		open = ui.NewSignal(false)
-		o.Style.DisabledFunc = nil
-		o.Style.Disabled = true
-	}
 	c := ui.Current()
 	row := ui.Row().Style(s.Gap(0), s.Align(s.Center), s.NoShrink(true))
 	rtlReader := mount.WatchRTL(c, row)
+	nilOpen := open == nil
 
 	var action ui.Element
-	var menuParts *ui.MenuParts
+	var menu *ui.MenuParts
 	row.Children(func() {
 		main := o
 		actionRadiiFn := func(tok *theme.Tokens) [4]float32 {
-			r := buttonRadius(*tok, main.Style)
+			r := buttonRadius(tok, main.Style)
 			if rtlReader.Peek() {
 				return [4]float32{0, r, r, 0}
 			}
 			return [4]float32{r, 0, 0, r}
 		}
-		action = buildButton(label, main, styleInternalOpts{
+		actionCfg := styleInternalOpts{
 			applySize:    true,
+			tabStop:      prop.True,
 			noPressScale: true,
 			radiusAttr: func(tok *theme.Tokens) s.Attr {
-				r := buttonRadius(*tok, main.Style)
+				r := buttonRadius(tok, main.Style)
 				if rtlReader.Get() {
 					return s.Radius(0, r, r, 0)
 				}
 				return s.Radius(r, 0, 0, r)
 			},
-		}, actionRadiiFn)
-
-		menuOpts := Options{Style: main.Style, Icon: icons.ChevronDown()}
-		menuOpts.Style.IconOnly = true
-		sr := resolveStyleReaders(main.Style)
-		var parts *ui.MenuParts
-		if sr.busyStatic {
-			trigger := motionButtonBase(ui.RoleMenuButton, true).HasPopup(ui.PopupMenu).Expanded(false)
-			parts = ui.ContextMenuBase(trigger, open)
-		} else {
-			parts = ui.MenuBase(open)
 		}
-		menuParts = styleMenuButton(parts, open, menuLabel, menuOpts, main.Style, styleInternalOpts{
+		if nilOpen {
+			action = disabledButtonBase(ui.RoleButton)
+			actionCfg.skipBusyControl = true
+			actionCfg.skipFocusRing = true
+			actionCfg.overrideFace = disabledFaceOverride(main.Style.IconOnly)
+			styleButtonInternal(action, main.Style, actionCfg)
+			bindTextLabel(action, label.read, label.live, label.initial)
+			renderContentInternal(action, label.read, label.live, label.initial, main, nil, actionRadiiFn)
+			if main.Style.IconOnly {
+				bindTextTooltip(action, label.read, label.live, label.initial)
+			}
+		} else {
+			action = buildButton(label, main, actionCfg, actionRadiiFn)
+		}
+
+		menuOpts := Options{Style: main.Style}
+		menuOpts.Style.IconOnly = true
+		parts, effOpen, _ := menuParts(open)
+		menu = styleMenuButton(parts, effOpen, nilOpen, menuLabel, menuOpts, main.Style, styleInternalOpts{
 			applySize:     true,
+			tabStop:       prop.True,
 			noPressScale:  true,
 			extraBusyKeys: []ui.Key{ui.KeyDown, ui.KeyUp},
 			radiusAttr: func(tok *theme.Tokens) s.Attr {
-				r := buttonRadius(*tok, main.Style)
+				r := buttonRadius(tok, main.Style)
 				if rtlReader.Get() {
 					return s.Radius(r, 0, 0, r)
 				}
@@ -184,5 +188,5 @@ func mountSplitButton(open *ui.Signal[bool], label, menuLabel textLabel, o Optio
 			},
 		})
 	})
-	return action, menuParts
+	return action, menu
 }

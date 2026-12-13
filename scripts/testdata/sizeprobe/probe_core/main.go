@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/textarea"
@@ -73,7 +74,7 @@ func (m *coreModel) view() {
 			Label: "Overview",
 			Content: func() {
 				ui.Column().Style(s.Gap(theme.SpaceControl)).Children(func() {
-					input.Input(m.name, input.Options{Label: "Name", Placeholder: "Enter name"})
+					input.Input(m.name, input.Options{Label: prop.Str("Name"), Placeholder: prop.Str("Enter name")})
 					textarea.TextArea(m.notes, textarea.Options{Label: "Notes", Placeholder: "Add notes"})
 					ui.Row().Style(s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
 						checkbox.Checkbox(m.checked, checkbox.Options{

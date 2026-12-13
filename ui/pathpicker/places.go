@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -65,9 +66,9 @@ func renderPlacesSection(v *view, kind listingKind, title string, places []Place
 			if glyph == nil {
 				glyph = defaultIcon
 			}
-			btn := button.Button(label, button.Options{Icon: glyph, Style: button.Style{
-				Variant: button.Quiet, Size: button.Small, Selected: active, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
-			}}).AccessSelected(active).Tooltip(place.Path).KeepFocus().TabStop(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.Start), s.FontSize(tok.Typography.Caption))
+			btn := button.Button(label, button.Options{Icon: func() *ui.SVG { return glyph }, Style: button.Style{
+				Variant: button.Quiet, Size: button.Small, Selected: prop.Flag(active),
+			}}).Disabled(o.Disabled).AccessSelected(active).Tooltip(place.Path).KeepFocus().TabStop(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.Start), s.FontSize(tok.Typography.Caption))
 			if kind == browserList {
 				color := ink
 				if active {
@@ -124,9 +125,9 @@ func renderPlacesStrip(
 				if glyph == nil {
 					glyph = item.icon
 				}
-				chip := button.Button(label, button.Options{Icon: glyph, Style: button.Style{
-					Variant: button.Quiet, Size: button.Compact, Selected: active, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
-				}}).AccessSelected(active).Tooltip(place.Path).KeepFocus().TabStop(false)
+				chip := button.Button(label, button.Options{Icon: func() *ui.SVG { return glyph }, Style: button.Style{
+					Variant: button.Quiet, Size: button.Compact, Selected: prop.Flag(active),
+				}}).Disabled(o.Disabled).AccessSelected(active).Tooltip(place.Path).KeepFocus().TabStop(false)
 				o.host.click(chip, func() {
 					state.navigateTo(place.Path, sess.style, true, false, o.OnLoadDirectory)
 					o.host.focus()

@@ -386,8 +386,8 @@ func renderPathPickerBrowserShowcase(d *pathPickerBrowserDemo, compact bool) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(width), style.Gap(12)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 			button.Button(pathPickerCopy(locale, "OpenDialog"), button.Options{
-				Icon:  icons.FolderSearch(),
-				Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get},
+				Icon:  icons.FolderSearch,
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).Key("open-dialog-btn").OnClick(func() {
 				t := d.sourceTree.Peek()
 				path := t.main.CurrentPath()
@@ -616,6 +616,7 @@ func (s *State) pathPickerBrowserSections() documentDetail {
 							{"denied", "ScenarioDenied"},
 							{"notfound", "ScenarioNotFound"},
 						} {
+							sc := sc
 							scID := sc.id
 							variant := func() button.Variant {
 								if d.ScenarioKey.Get() == scID {
@@ -623,9 +624,11 @@ func (s *State) pathPickerBrowserSections() documentDetail {
 								}
 								return button.Quiet
 							}
-							button.Button(pathPickerCopy(locale, sc.key), button.Options{
-								Style: button.Style{VariantFunc: variant, Size: button.Small, ReduceMotion: true},
-							}).Key("sc-" + scID).OnClick(func() { d.applyScenario(scID) })
+							ui.DynamicOn(variant, func(v button.Variant) {
+								button.Button(pathPickerCopy(locale, sc.key), button.Options{
+									Style: button.Style{Variant: v, Size: button.Small},
+								}).Key("sc-" + scID).OnClick(func() { d.applyScenario(scID) })
+							})
 						}
 					})
 

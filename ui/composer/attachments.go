@@ -285,19 +285,16 @@ func renderAttachmentErrorRow(state *State, files *dropzone.State, o Options, to
 	dangerText := tok.Status.Danger.Text
 	captionSize := tok.Typography.Caption
 	disabled := o.Disabled
-	reduceMotion := o.ReduceMotion
 	ui.Row().Key(state.key("attachment-error")).Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(6), style.Padding(2, 4, 2, 4)).Role(ui.RoleAlert).Children(func() {
 		ui.Icon(icons.CircleAlert()).Style(style.Width(13), style.Height(13), style.TextColor(dangerText), style.NoShrink(true)).AccessHidden(true)
 		ui.Text(errMsg).Style(style.Grow(1), style.MinWidth(0), style.FontSize(captionSize), style.LineHeight(1.35), style.TextColor(dangerText))
 
 		dismissLabel := i18n.Text("composerAttachmentDismissError", nil)
 		btn := button.IconButton(dismissLabel, icons.X(), button.Style{
-			Size:         button.Mini,
-			Variant:      button.Quiet,
-			Pill:         true,
-			Disabled:     disabled,
-			ReduceMotion: reduceMotion,
-		})
+			Size:    button.Mini,
+			Variant: button.Quiet,
+			Pill:    true,
+		}).Disabled(disabled)
 		btn.OnClick(func() {
 			if disabled {
 				return

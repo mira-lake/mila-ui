@@ -201,7 +201,7 @@ func (f *field) mountTrigger() ui.Element {
 	})
 	placeholder := label(o.Placeholder, o.PlaceholderFunc, "iconPickerPlaceholder")
 	b := button.Button(f.title, button.Options{
-		Style: button.Style{Variant: button.Neutral, Size: button.Medium, DisabledFunc: f.disabled.Get, ReduceMotion: true},
+		Style: button.Style{Variant: button.Neutral, Size: button.Medium},
 		Content: func() {
 			ui.Icon(func() *ui.SVG {
 				name := display.Get()
@@ -224,7 +224,7 @@ func (f *field) mountTrigger() ui.Element {
 					paintutil.MutedText(f.tokens)).AccessHidden(true)
 			})
 		},
-	}).Style(s.Grow(1), s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Dynamic(func() s.Attr {
+	}).Disabled(f.disabled.Get).Style(s.Grow(1), s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Dynamic(func() s.Attr {
 		if !compact.Get() {
 			return s.Padding(0, 12)
 		}

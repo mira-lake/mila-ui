@@ -175,7 +175,7 @@ func (p *popup) mountSearch() {
 	ui.Row().Style(s.Width(s.Fill), s.Height(theme.ControlHeightSmall), s.NoShrink(true),
 		s.Gap(theme.SpaceMicro), s.Align(s.Center)).FocusGroup(ui.Horizontal).Children(func() {
 		ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-			p.search = input.Input(query, input.Options{LabelFunc: title, PlaceholderFunc: title, Size: button.Small})
+			p.search = input.Input(query, input.Options{Label: title, Placeholder: title, Size: button.Small})
 			p.search.AutoFocus()
 			// A blurred editor normally keeps its last blink scheduled.
 			// Release it immediately when focus moves or the panel retires.

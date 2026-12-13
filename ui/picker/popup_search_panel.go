@@ -126,85 +126,84 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				searchRow.Children(func() {
 					hub := overlay.NewInputHub()
 					hub.Wrap(func() {
-						var searchIn *ui.TextInputElement
-						if st.ro.queryDyn {
-							searchIn = input.Input(st.activeQuery(), input.Options{
-								Size:            button.Small,
-								Appearance:      input.Borderless,
-								Icon:            icons.Search(),
-								LabelFunc:       placeholder,
-								PlaceholderFunc: placeholder,
-								DisabledFunc:    st.ro.readDisabled,
-								ValueFunc:       st.ro.readQuery,
+						mountSearchIn := func(sig *ui.Signal[string]) {
+							searchIn := input.Input(sig, input.Options{
+								Size:        button.Small,
+								Appearance:  input.Borderless,
+								Icon:        icons.Search,
+								Label:       placeholder,
+								Placeholder: placeholder,
 							})
-						} else {
-							searchIn = input.Input(st.activeQuery(), input.Options{
-								Size:            button.Small,
-								Appearance:      input.Borderless,
-								Icon:            icons.Search(),
-								LabelFunc:       placeholder,
-								PlaceholderFunc: placeholder,
-								DisabledFunc:    st.ro.readDisabled,
+							searchIn.Disabled(st.ro.readDisabled)
+							st.searchIn = searchIn
+							ui.OnCleanup(func() {
+								if st.searchIn == searchIn {
+									st.searchIn = nil
+								}
 							})
-						}
-						st.searchIn = searchIn
-						searchIn.AutoFocus()
-						searchIn.Style(paintutil.LabelSize(st.tokens))
+							searchIn.AutoFocus()
+							searchIn.Style(paintutil.LabelSize(st.tokens))
 
-						keys = overlay.TrackPreedit(searchIn, hub)
+							keys = overlay.TrackPreedit(searchIn, hub)
 
-						searchIn.OnTextKey(func(k ui.TextKey) bool {
-							if keys.Composing(k) {
-								return k.Key == ui.KeyEnter || k.Key == ui.KeyEscape || k.Key == ui.KeyDown || k.Key == ui.KeyUp
-							}
-							return false
-						})
+							searchIn.OnTextKey(func(k ui.TextKey) bool {
+								if keys.Composing(k) {
+									return k.Key == ui.KeyEnter || k.Key == ui.KeyEscape || k.Key == ui.KeyDown || k.Key == ui.KeyUp
+								}
+								return false
+							})
 
-						keys.OnShortcut(searchIn.Element, 0, ui.KeyEscape, func() {
-							if st.alive && st.openSig.Peek() {
-								ret := st.available == nil || st.available()
-								st.closePopup(ret)
-							}
-						})
+							keys.OnShortcut(searchIn.Element, 0, ui.KeyEscape, func() {
+								if st.alive && st.openSig.Peek() {
+									ret := st.available == nil || st.available()
+									st.closePopup(ret)
+								}
+							})
 
-						stepNav := func(action pickercore.NavAction) {
-							if !st.alive || !st.openSig.Peek() || ui.Untrack(st.ro.readLoading) || ui.Untrack(st.ro.readError) != "" {
-								return
-							}
-							st.ptrMoved = false
-							fs := filteredMemo.Peek()
-							snap := st.snapMemo.Peek()
-							cat := selectOptionCatalog(snap.list)
-							curIdx := st.core.SyncFilter(cat, fs.filtered, fs.queryText)
-							nextIdx := st.core.Step(cat, fs.filtered, curIdx, action, 1)
-							nextID := st.core.ActiveID()
-							st.activeID.Set(nextID)
-							if nextIdx >= 0 && nextIdx < len(fs.filtered) {
-								if row, ok := st.rowEls[nextID]; ok && row.Valid() {
-									row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+							stepNav := func(action pickercore.NavAction) {
+								if !st.alive || !st.openSig.Peek() || ui.Untrack(st.ro.readLoading) || ui.Untrack(st.ro.readError) != "" {
+									return
+								}
+								st.ptrMoved = false
+								fs := filteredMemo.Peek()
+								snap := st.snapMemo.Peek()
+								cat := selectOptionCatalog(snap.list)
+								curIdx := st.core.SyncFilter(cat, fs.filtered, fs.queryText)
+								nextIdx := st.core.Step(cat, fs.filtered, curIdx, action, 1)
+								nextID := st.core.ActiveID()
+								st.activeID.Set(nextID)
+								if nextIdx >= 0 && nextIdx < len(fs.filtered) {
+									if row, ok := st.rowEls[nextID]; ok && row.Valid() {
+										row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+									}
 								}
 							}
+
+							keys.OnShortcut(searchIn.Element, 0, ui.KeyDown, func() {
+								stepNav(pickercore.NavNext)
+							})
+							keys.OnShortcut(searchIn.Element, 0, ui.KeyUp, func() {
+								stepNav(pickercore.NavPrev)
+							})
+
+							searchIn.OnSubmit(func() {
+								if !st.alive || !st.openSig.Peek() || keys.Marked() || ui.Untrack(searchIn.Composing) {
+									return
+								}
+								if st.probe.IsDisabledSync() {
+									st.closePopupKeepQuery()
+									return
+								}
+								if id := st.activeID.Peek(); id != "" {
+									st.confirmID(id)
+								}
+							})
 						}
-
-						keys.OnShortcut(searchIn.Element, 0, ui.KeyDown, func() {
-							stepNav(pickercore.NavNext)
-						})
-						keys.OnShortcut(searchIn.Element, 0, ui.KeyUp, func() {
-							stepNav(pickercore.NavPrev)
-						})
-
-						searchIn.OnSubmit(func() {
-							if !st.alive || !st.openSig.Peek() || keys.Marked() || ui.Untrack(searchIn.Composing) {
-								return
-							}
-							if st.probe.IsDisabledSync() {
-								st.closePopupKeepQuery()
-								return
-							}
-							if id := st.activeID.Peek(); id != "" {
-								st.confirmID(id)
-							}
-						})
+						if st.ro.queryDyn {
+							ui.DynamicOn(st.activeQueryTracked, mountSearchIn)
+						} else {
+							mountSearchIn(st.activeQuery())
+						}
 					}).Style(s.Grow(1), s.MinWidth(0))
 
 					hasQueryText := ui.NewMemo(func() bool { return readQueryText() != "" })
@@ -213,12 +212,10 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClear", nil) },
 							icons.X(),
 							button.Style{
-								Variant:          button.Quiet,
-								Size:             button.Mini,
-								DisabledFunc:     st.ro.readDisabled,
-								ReduceMotionFunc: st.ro.reduced.Get,
+								Variant: button.Quiet,
+								Size:    button.Mini,
 							},
-						).TabStop(false).KeepFocus()
+						).Disabled(st.ro.readDisabled).TabStop(false).KeepFocus()
 						clearGuard := guardPickerPress(clearBtn, st.probe, st.disReader.Peek)
 						clearBtn.OnClick(func() {
 							if st.probe.IsDisabledSync() {

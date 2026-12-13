@@ -310,7 +310,8 @@ func TestUndoButtonUsageTracksConfiguration(t *testing.T) {
 				d.UndoFast.Set(setting)
 				d.UndoFail.Set(setting)
 				source := d.undoCode(id, locale)
-				if !strings.Contains(source, fmt.Sprintf("Disabled: %t, ReduceMotion: %t", setting, setting)) ||
+				if !strings.Contains(source, fmt.Sprintf(".Disabled(%t)", setting)) ||
+					!strings.Contains(source, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t)", setting)) ||
 					!strings.Contains(source, fmt.Sprintf("SimulateFailure = %t", setting)) ||
 					(setting && !strings.Contains(source, "2 * time.Second")) {
 					t.Fatal("source ignored current settings")

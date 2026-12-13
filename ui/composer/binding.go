@@ -223,7 +223,7 @@ func Composer(state *State, o Options) ui.Element {
 			if restore {
 				st.ed.pendingFocusEditor = true
 			}
-			b := &composerBinding{state: st, options: opts, gate: gate, current: func() bool { return alive && st.changes == changes && owner() == original }, frame: ui.NewSignal[*composerFrame](nil), hovered: ui.NewSignal(false)}
+			b := &composerBinding{state: st, options: opts, gate: gate, current: func() bool { return alive && st.changes == changes && owner() == original }, frame: ui.NewSignal[*composerFrame](nil), hovered: ui.NewSignal(false).OwnedWrite()}
 			st.canInteract = b.enabled
 			b.observe(shell)
 
@@ -368,7 +368,7 @@ func composerContent(shell ui.Element, active *ui.Signal[*composerBinding], opts
 	}
 	mountSlot(func(o Options) func() { return o.TopTray })
 	card := ui.Column().Key("card").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0))
-	hovered := ui.NewSignal(false)
+	hovered := ui.NewSignal(false).OwnedWrite()
 	card.OnHover(hovered.Set)
 	styleCard(card, view, hovered)
 	handleDrops(card, active.Peek, hovered.Peek)

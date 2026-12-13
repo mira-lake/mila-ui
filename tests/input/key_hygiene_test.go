@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -94,7 +95,7 @@ func TestCodeInputMultiCharDistributionAndFocusRing(t *testing.T) {
 					s.Padding(24),
 					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 				).Children(func() {
-					input.CodeInput(state, input.CodeInputOptions{Label: "Code"})
+					input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code")})
 				})
 			}, testkit.WithSize(360, 120), testkit.WithMode(mode))
 
@@ -141,20 +142,23 @@ func TestCodeInputMultiCharDistributionAndFocusRing(t *testing.T) {
 
 func TestNumberInputStableEditWidthAndShiftStep(t *testing.T) {
 	val := ui.NewSignal("42")
-	var el ui.Element
+	var slot ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Align(s.Center)).Children(func() {
-			el = input.NumberInput(val, input.NumberOptions{
-				Label: "Amount",
-				Step:  "1",
-				Min:   "0",
-				Max:   "200",
+			slot = ui.Box()
+			slot.Children(func() {
+				input.NumberInput(val, input.NumberOptions{
+					Label: prop.Str("Amount"),
+					Step:  "1",
+					Min:   "0",
+					Max:   "200",
+				})
 			})
 		})
 	}, testkit.WithSize(420, 140))
 
 	h.Frame()
-	frameBounds := el.Bounds()
+	frameBounds := slot.Bounds()
 	displayW := frameBounds.W
 	if displayW <= 0 {
 		t.Fatalf("invalid display width %v", displayW)
@@ -172,9 +176,10 @@ func TestNumberInputStableEditWidthAndShiftStep(t *testing.T) {
 	}
 
 	// Clicking the center display slot enters edit mode without jumping width.
-	h.ClickAt(ui.Point{X: frameBounds.X + frameBounds.W/2, Y: frameBounds.Y + frameBounds.H/2})
+	field := h.MustAccessByRole(ui.RoleTextField, "Amount")
+	h.ClickAt(field.Bounds.Center())
 	h.Frame()
-	editW := el.Bounds().W
+	editW := slot.Bounds().W
 	if math.Abs(float64(editW-displayW)) > 6 {
 		t.Fatalf("NumberInput width jumped from %.1f to %.1f on edit mode", displayW, editW)
 	}
@@ -193,8 +198,8 @@ func TestReadOnlyActionInputKeepsCopyAndActiveAction(t *testing.T) {
 			s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 		).Children(func() {
 			ed = input.ActionInput(val, input.ActionInputOptions{
-				Input:    input.Options{Label: "Endpoint", ReadOnly: true},
-				Action:   "Copy",
+				Input:    input.Options{Label: prop.Str("Endpoint"), ReadOnly: prop.True},
+				Action:   prop.Str("Copy"),
 				Variant:  button.Primary,
 				OnSubmit: func(v string) { submitted = v },
 			})

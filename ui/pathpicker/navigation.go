@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,18 +30,16 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*
 	}
 	bar.Children(func() {
 		ui.DynamicOn(nav.Get, func(v *view) {
-			o, sess, reduced := v.Options, &v.sess, v.reduced
+			o, sess := v.Options, &v.sess
 			parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
 			hasHome := o.HomePath != "" && !pathcore.EqualPath(sess.parts.Dir, o.HomePath, sess.style)
 
 			// Up to parent directory.
 
 			up := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerUp", nil), icons.ArrowUp(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				Disabled:     o.Disabled || !canGoUp,
-				ReduceMotion: reduced,
-			}).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerUp", nil))
+				Variant: button.Quiet,
+				Size:    button.Small,
+			}).Disabled(o.Disabled || !canGoUp).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerUp", nil))
 			o.host.click(up, func() {
 				if canGoUp {
 					state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
@@ -51,11 +50,9 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*
 			// Home shortcut when configured.
 			if o.HomePath != "" {
 				home := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerHome", nil), icons.Home(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					Disabled:     o.Disabled || !hasHome,
-					ReduceMotion: reduced,
-				}).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerHome", nil))
+					Variant: button.Quiet,
+					Size:    button.Small,
+				}).Disabled(o.Disabled || !hasHome).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerHome", nil))
 				o.host.click(home, func() {
 					state.navigateTo(o.HomePath, sess.style, true, false, o.OnLoadDirectory)
 					o.host.focus()
@@ -86,11 +83,11 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*
 			})
 			h.mountEditor(autoFocus)
 			ui.DynamicOn(nav.Get, func(v *view) {
-				o, sess, reduced := v.Options, &v.sess, v.reduced
+				o, sess := v.Options, &v.sess
 				// Clear only the query tail. Escape belongs to the enclosing picker.
 				if sess.parts.Query != "" && !o.Disabled {
 					clearBtn := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerClearFilter", nil), icons.X(), button.Style{
-						Variant: button.Quiet, Size: button.Mini, ReduceMotion: reduced,
+						Variant: button.Quiet, Size: button.Mini,
 					}).KeepFocus().TabStop(false)
 					o.host.click(clearBtn, func() {
 						next := pathcore.WithTrailingSep(sess.parts.Dir, sess.style)
@@ -109,7 +106,7 @@ func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*
 }
 
 func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
-	c, state, o, tok, sess, reduced := h.c, h.state, v.Options, *v.tok, &v.sess, v.reduced
+	c, state, o, tok, sess := h.c, h.state, v.Options, *v.tok, &v.sess
 	// A full prefix for every segment can cost quadratic space on long
 	// paths. Resolve only the visible tail above the normal depth limit.
 	segs := visibleBreadcrumbs(sess.parts.Dir, o.HomePath, sess.style)
@@ -140,8 +137,8 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					if folded && i == 1 {
 						parentTarget := segs[len(segs)-4].Path
 						elBtn := button.IconButton("…", icons.Ellipsis(), button.Style{
-							Variant: button.Quiet, Size: button.Compact, Disabled: o.Disabled, ReduceMotion: reduced,
-						}).Tooltip(parentTarget).KeepFocus().TabStop(false)
+							Variant: button.Quiet, Size: button.Compact,
+						}).Disabled(o.Disabled).Tooltip(parentTarget).KeepFocus().TabStop(false)
 						o.host.click(elBtn, func() {
 							state.navigateTo(parentTarget, sess.style, true, false, o.OnLoadDirectory)
 							o.host.focus()
@@ -153,9 +150,9 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					if segCopy.IsHome {
 						glyph = icons.Home()
 					}
-					btn := button.Button(segCopy.Label, button.Options{Icon: glyph, Style: button.Style{
-						Variant: button.Quiet, Size: button.Compact, Disabled: o.Disabled || isLast, ReduceMotion: reduced,
-					}}).Tooltip(segCopy.Path).KeepFocus().TabStop(false)
+					btn := button.Button(segCopy.Label, button.Options{Icon: func() *ui.SVG { return glyph }, Style: button.Style{
+						Variant: button.Quiet, Size: button.Compact,
+					}}).Disabled(o.Disabled || isLast).Tooltip(segCopy.Path).KeepFocus().TabStop(false)
 					if kind == browserList {
 						btn.Style(s.Padding(0, 6), s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Muted))
 					}
@@ -189,7 +186,7 @@ func renderDirectorySummary(h *binding, v *view) {
 		name := sess.items[sess.activeIdx].Entry.Name
 		label := i18n.TextFor(i18n.ResolveLocaleIn(h.c), "pathPickerOpenFolder", nil)
 		btn := button.Button(label+" "+name, button.Options{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: v.Disabled || h.state.create.Pending, ReduceMotion: v.reduced},
+			Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			Content: func() {
 				arrow := icons.CornerDownRight()
 				if peekDirection(h.c) == ui.RightToLeft {
@@ -199,7 +196,7 @@ func renderDirectorySummary(h *binding, v *view) {
 				ui.Text(name).Style(s.FontSize(tok.Typography.Label), s.FontWeight(500), s.TextColor(tok.Accent.Blue.Text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 				shortcut.Kbd("Tab", shortcut.KbdOptions{Size: shortcut.CapSmall})
 			},
-		}).Style(s.MaxWidth(s.Percent(50)), s.MinWidth(0), s.Padding(0, 6), s.Gap(6)).Tooltip(folder).KeepFocus().TabStop(false)
+		}).Disabled(v.Disabled || h.state.create.Pending).Style(s.MaxWidth(s.Percent(50)), s.MinWidth(0), s.Padding(0, 6), s.Gap(6)).Tooltip(folder).KeepFocus().TabStop(false)
 		h.click(btn, func() {
 			if h.state.create.Pending || h.state.activeRowPath != folder {
 				return
@@ -229,11 +226,11 @@ func renderDirectoryTools(h *binding, v *view, kind listingKind, narrow bool) {
 			canNew := !o.Disabled && state.dir.Status == pathcore.LoadReady && o.OnCreateDirectory != nil
 
 			label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNewFolder", nil)
-			style := button.Style{Variant: button.Quiet, Size: button.Compact, Selected: state.create.Open, Disabled: !canNew, ReduceMotion: reduced}
+			style := button.Style{Variant: button.Quiet, Size: button.Compact, Selected: prop.Flag(state.create.Open)}
 			if kind == browserList {
 				style.Variant, style.Size, style.IconOnly = button.Neutral, button.Small, narrow
 			}
-			nfBtn := button.Button(label, button.Options{Icon: icons.FolderPlus(), Style: style}).Tooltip(label).KeepFocus().TabStop(false)
+			nfBtn := button.Button(label, button.Options{Icon: icons.FolderPlus, Style: style}).Disabled(!canNew).Tooltip(label).KeepFocus().TabStop(false)
 			o.host.click(nfBtn, func() {
 				if state.create.Open {
 					state.CancelCreateFolder()
@@ -247,11 +244,9 @@ func renderDirectoryTools(h *binding, v *view, kind listingKind, narrow bool) {
 		// Refresh button when host provides a loader.
 		if o.OnLoadDirectory != nil {
 			refresh := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRefresh", nil), icons.RefreshCw(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				Disabled:     o.Disabled || state.dir.Status == pathcore.LoadLoading,
-				ReduceMotion: reduced,
-			}).Style(s.Width(24), s.Height(24)).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRefresh", nil))
+				Variant: button.Quiet,
+				Size:    button.Small,
+			}).Disabled(o.Disabled || state.dir.Status == pathcore.LoadLoading).Style(s.Width(24), s.Height(24)).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRefresh", nil))
 			o.host.click(refresh, func() {
 				state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
 			})
@@ -302,9 +297,9 @@ func renderDotfilesToggle(c *ui.Context, state *State, tok theme.Tokens, autoRev
 		hiddenIcon = icons.Eye()
 		hiddenTip = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerHiddenAuto", nil)
 	}
-	hBtn := button.Button(".", button.Options{Icon: hiddenIcon, Style: button.Style{
-		Variant: button.Quiet, Size: size, Selected: state.showHidden, Disabled: disabled, ReduceMotion: reduced,
-	}}).AccessSelected(state.showHidden).Label(hiddenTip).Tooltip(hiddenTip).KeepFocus().TabStop(false)
+	hBtn := button.Button(".", button.Options{Icon: func() *ui.SVG { return hiddenIcon }, Style: button.Style{
+		Variant: button.Quiet, Size: size, Selected: prop.Flag(state.showHidden),
+	}}).Disabled(disabled).AccessSelected(state.showHidden).Label(hiddenTip).Tooltip(hiddenTip).KeepFocus().TabStop(false)
 	if autoRevealed {
 		hBtn.Style(s.TextColor(tok.Status.Info.Text), s.Background(tok.Status.Info.Surface), s.BorderColor(tok.Status.Info.Border))
 	}

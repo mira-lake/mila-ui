@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 )
 
@@ -794,7 +795,7 @@ func TestFocusedActionsReplacementRetiresOldCallbackAndSiblingMutationPreservesB
 	var state reorderlist.State
 	draftA := ui.NewSignal("")
 	bodyA := func() {
-		input.Input(draftA, input.Options{Label: "Edit A"}).Style(s.Width(160))
+		input.Input(draftA, input.Options{Label: prop.Str("Edit A")}).Style(s.Width(160))
 	}
 	items := ui.NewSignalFunc([]reorderlist.Item{
 		{ID: "a", Title: "Alpha", Body: bodyA},
@@ -925,7 +926,7 @@ func TestHandleRowDragEscapeYieldsToFocusedTextEditor(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Shortcut(0, ui.KeyEscape, func() { hostEscapes++ })
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
-			editor = input.Input(editorText, input.Options{Label: "Notes"})
+			editor = input.Input(editorText, input.Options{Label: prop.Str("Notes")})
 			reorderlist.List(&state, items, reorderlist.Options{
 				DragHandle:   reorderlist.HandleRow,
 				ReduceMotion: true,

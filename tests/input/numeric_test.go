@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,12 +23,11 @@ func TestDecimalInputRetainsInvalidDraftAndReportsOnlyValidChanges(t *testing.T)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Gap(8)).Children(func() {
 			input.DecimalInput(value, input.DecimalInputOptions{
-				Label:        "Amount",
-				Min:          "0.00",
-				Max:          "1.00",
-				Step:         "0.05",
-				DisabledFunc: disabled.Get,
-			}).OnChange(func() { changes = append(changes, value.Peek()) })
+				Label: prop.Str("Amount"),
+				Min:   "0.00",
+				Max:   "1.00",
+				Step:  "0.05",
+			}).Disabled(disabled).OnChange(func() { changes = append(changes, value.Peek()) })
 			ui.Button("Leave field")
 		})
 	}, testkit.WithSize(340, 150))
@@ -142,8 +142,8 @@ func TestNumberInputRollsOnStepAndSwitchesCleanlyToNativeEdit(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(260), s.Padding(16), s.Gap(12)).Children(func() {
 			input.NumberInput(value, input.NumberOptions{
-				Label:    "Budget",
-				Prefix:   "$",
+				Label:    prop.Str("Budget"),
+				Prefix:   prop.Str("$"),
 				Min:      "0.00",
 				Max:      "20.00",
 				Step:     "1.00",
@@ -227,17 +227,15 @@ func TestNumberInputMotionGuardsAndClampOnBlur(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240), s.Padding(16), s.Gap(8)).Children(func() {
 			input.NumberInput(value, input.NumberOptions{
-				Label:        "Count",
-				Min:          "0",
-				Max:          "10",
-				Step:         "1",
-				ClampOnBlur:  true,
-				DisabledFunc: disabled.Get,
-				ReduceMotion: true,
-			})
+				Label:       prop.Str("Count"),
+				Min:         "0",
+				Max:         "10",
+				Step:        "1",
+				ClampOnBlur: true,
+			}).Disabled(disabled)
 			ui.Button("Blur")
 		})
-	}, testkit.WithSize(300, 140), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(300, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	if err := h.Click("Increase"); err != nil {
@@ -278,7 +276,7 @@ func TestNumberInputEscapeCancelsValidTypedDraft(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(260), s.Padding(16), s.Gap(8)).Children(func() {
 			input.NumberInput(value, input.NumberOptions{
-				Label:    "Rate",
+				Label:    prop.Str("Rate"),
 				Min:      "0.00",
 				Max:      "10.00",
 				Step:     "0.50",
@@ -316,13 +314,14 @@ func TestNumberInputOwnerSwapRetiresInvalidDraft(t *testing.T) {
 	active := ui.NewSignal(valA)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240), s.Padding(16), s.Gap(8)).Children(func() {
-			input.NumberInput(nil, input.NumberOptions{
-				Label:       "Item",
-				Min:         "0",
-				Max:         "10",
-				Step:        "1",
-				ClampOnBlur: true,
-				ValueFunc:   active.Get,
+			ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
+				input.NumberInput(sig, input.NumberOptions{
+					Label:       prop.Str("Item"),
+					Min:         "0",
+					Max:         "10",
+					Step:        "1",
+					ClampOnBlur: true,
+				})
 			})
 			ui.Button("Other")
 		})
@@ -357,13 +356,13 @@ func TestNumberInputReadOnlyAndLateDisableGuardEditsAndScrub(t *testing.T) {
 		col := ui.Column().Style(s.Width(240), s.Padding(16), s.Gap(8)).Hidden(routeHidden)
 		col.Children(func() {
 			input.NumberInput(value, input.NumberOptions{
-				Label:        "Limit",
-				Min:          "0",
-				Max:          "10",
-				Step:         "1",
-				Scrub:        true,
-				ClampOnBlur:  true,
-				ReadOnlyFunc: readOnly.Get,
+				Label:       prop.Str("Limit"),
+				Min:         "0",
+				Max:         "10",
+				Step:        "1",
+				Scrub:       true,
+				ClampOnBlur: true,
+				ReadOnly:    readOnly.Get,
 			})
 			ui.Button("Outside")
 		})
@@ -433,7 +432,7 @@ func TestNumberInputHugeExactDecimalRollsWithoutNaNRange(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(260), s.Padding(16)).Children(func() {
 			input.NumberInput(value, input.NumberOptions{
-				Label: "Huge",
+				Label: prop.Str("Huge"),
 				Min:   "0",
 				Step:  "1",
 			})
@@ -483,10 +482,9 @@ func TestNumberInputRejectsInvalidStepAndOverpreciseBounds(t *testing.T) {
 			var panicked any
 			func() {
 				defer func() { panicked = recover() }()
-				tt := ui.NewTester(func() {
+				_ = testkit.New(t, func() {
 					input.NumberInput(value, tc.opts)
-				}, 240, 120)
-				tt.Close()
+				}, testkit.WithSize(240, 120), testkit.AllowIssues())
 			}()
 			if panicked == nil {
 				t.Fatalf("expected panic for options %+v", tc.opts)
@@ -498,7 +496,7 @@ func TestNumberInputRejectsInvalidStepAndOverpreciseBounds(t *testing.T) {
 	value := ui.NewSignal("1")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240), s.Padding(16)).Children(func() {
-			input.NumberInput(value, input.NumberOptions{Label: "Exact", Step: "1", Min: "0.0", Max: "1.0"})
+			input.NumberInput(value, input.NumberOptions{Label: prop.Str("Exact"), Step: "1", Min: "0.0", Max: "1.0"})
 		})
 	}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceDark))
 	h.SetLocale("en")

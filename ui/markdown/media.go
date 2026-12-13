@@ -86,12 +86,12 @@ func MediaCard(item MediaItem) ui.Element {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "mediaPreviewThumbnail", map[string]any{"name": item.Name})
 					},
 					button.Options{
-						Style: button.Style{Variant: button.Quiet, Disabled: item.Preview == nil},
+						Style: button.Style{Variant: button.Quiet},
 						Content: func() {
 							ui.Image(item.Picture).Fit(ui.Contain).Style(s.Width(72), s.Height(56))
 						},
 					},
-				).Key("thumbnail").Style(s.Width(72), s.Height(56), s.Padding(0))
+				).Disabled(item.Preview == nil).Key("thumbnail").Style(s.Width(72), s.Height(56), s.Padding(0))
 				if item.Preview != nil {
 					previewFn := item.Preview
 					ref := item.Ref
@@ -139,8 +139,8 @@ func MediaCard(item MediaItem) ui.Element {
 		button.ActionGroup().Children(func() {
 			previewBtn := button.Button(
 				localized(c, "mediaPreview"),
-				button.Options{Style: button.Style{Disabled: item.Preview == nil}},
-			).Key("preview")
+				button.Options{Style: button.Style{}},
+			).Disabled(item.Preview == nil).Key("preview")
 			if item.Preview != nil {
 				previewFn := item.Preview
 				ref := item.Ref
@@ -151,8 +151,8 @@ func MediaCard(item MediaItem) ui.Element {
 
 			downloadBtn := button.Button(
 				localized(c, "mediaDownload"),
-				button.Options{Style: button.Style{Disabled: item.OnDownload == nil}},
-			).Key("download")
+				button.Options{Style: button.Style{}},
+			).Disabled(item.OnDownload == nil).Key("download")
 			if item.OnDownload != nil {
 				downloadFn := item.OnDownload
 				ref := item.Ref
@@ -773,11 +773,13 @@ func mountImagePreviewDialog(
 						localized(c, msgKey),
 						button.Options{
 							Style: button.Style{
-								Size:         button.Small,
-								DisabledFunc: disabledFn,
+								Size: button.Small,
 							},
 						},
 					).Key(key)
+					if disabledFn != nil {
+						b.Disabled(disabledFn)
+					}
 					attachClickGuard(b, func() bool {
 						if isDisabledNow() {
 							return true

@@ -1149,15 +1149,13 @@ func mountNoticeLoadButton(
 		return n == nil || n.Disabled
 	}
 	btnStyle := button.Style{
-		Size:         button.Small,
-		DisabledFunc: isBtnDisabled,
-		ReduceMotion: reduce, ReduceMotionFunc: readReduce,
+		Size: button.Small,
 	}
 	btn := button.Button(func() string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), i18nKey, nil)
 	}, button.Options{
 		Style: btnStyle,
-	}).Style(s.NoShrink(true))
+	}).Disabled(isBtnDisabled).Style(s.NoShrink(true))
 
 	releaseBlocked := mount.GuardSelfRelease(btn, probe)
 	run := func() {

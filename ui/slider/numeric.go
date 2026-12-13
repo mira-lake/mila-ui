@@ -34,6 +34,7 @@ func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInpu
 	readMax, _ := optFloat64(maxVal, o.MaxFunc)
 	readStep, _ := optFloat64(o.Step, o.StepFunc)
 	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
+	readInputLabel, _ := readers.Option(o.InputLabel, o.InputLabelFunc)
 	readInputWidth, _ := readers.Option(o.InputWidth, o.InputWidthFunc)
 
 	initMin := ui.Untrack(readMin)
@@ -202,13 +203,11 @@ func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInpu
 				ui.For(func() []int { return []int{ownerGen.Get()} }, func(gen int) int { return gen }, func(_ int) {
 					sig := draftSig
 					edOpts := inputpkg.Options{
-						Label:        o.InputLabel,
-						LabelFunc:    o.InputLabelFunc,
-						Disabled:     o.Disabled,
-						DisabledFunc: o.DisabledFunc,
-						InvalidFunc:  badSig.Get,
+						Label:   readInputLabel,
+						Invalid: badSig.Get,
 					}
 					editor = inputpkg.Input(sig, edOpts)
+					editor.Disabled(readDis)
 					// Watch the bound draft signal directly in addition to OnChange
 					// so Undo/Redo text restorations also mark the draft dirty.
 					draftWatchInit := false

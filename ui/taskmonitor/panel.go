@@ -66,7 +66,7 @@ func Panel(state *State, o Options) ui.Element {
 						}
 						return i18n.TextFor(m.locale(), "taskMonitorFullHeightExpand", nil)
 					}
-					b := button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotionFunc: m.reduced.Get}, IconFunc: func() *ui.SVG {
+					b := button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: func() *ui.SVG {
 						if st.FullHeight() {
 							return icons.Minimize2()
 						}

@@ -116,8 +116,8 @@ func (p *tabsPage) render(preview bool) {
 		}).Style(paintutil.BodySize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		if !preview {
 			input.Input(p.Draft, input.Options{
-				LabelFunc:       func() string { return tabsCopy(c.Locale(), "Draft") },
-				PlaceholderFunc: func() string { return tabsCopy(c.Locale(), "DraftHint") },
+				Label:       func() string { return tabsCopy(c.Locale(), "Draft") },
+				Placeholder: func() string { return tabsCopy(c.Locale(), "DraftHint") },
 			}).Style(style.Width(style.Fill))
 		}
 	})
@@ -417,7 +417,7 @@ items := func() []tabs.Item {
             build = func() {
                 ui.Text(func() string { return descriptions.Get()[key.id] })
 `)
-		fmt.Fprintf(&b, "                input.Input(key.draft, input.Options{Label: %q, Placeholder: %q}).Style(style.Width(style.Fill))\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
+		fmt.Fprintf(&b, "                input.Input(key.draft, input.Options{Label: prop.Str(%q), Placeholder: prop.Str(%q)}).Style(style.Width(style.Fill))\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
 		b.WriteString(`            }
         }
         next[key] = build

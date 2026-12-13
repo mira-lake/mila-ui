@@ -74,7 +74,7 @@ func renderShortcutGuidePopover(d *composerInputPreferences, showOrchestration b
 	tok := theme.TokensOf()
 
 	btn := composerAction(button.Button(composerSettingsCopy(locale, "ShortcutsButton"), button.Options{
-		Icon:  icons.Info(),
+		Icon:  icons.Info,
 		Style: button.Style{Variant: button.Quiet, Size: button.Small},
 	}).Key("shortcuts-info-trigger").Style(composerCaptionSize()).HasPopup(ui.PopupDialog).Expanded(d.ShortcutsPopoverOpen), func() {
 		d.ShortcutsPopoverOpen.Set(!d.ShortcutsPopoverOpen.Get())
@@ -725,10 +725,10 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 				Divider:     true,
 				Actions: func() {
 					composerAction(button.Button(composerSettingsCopy(locale, "ResetAll"), button.Options{
-						Icon: icons.RotateCcw(),
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool {
-							return d.isDefault() && d.tray.isWorkingDefault() && d.UsageRemaining.Get() == 78 && !plan.Get()
-						}},
+						Icon:  icons.RotateCcw,
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).Disabled(func() bool {
+						return d.isDefault() && d.tray.isWorkingDefault() && d.UsageRemaining.Get() == 78 && !plan.Get()
 					}).Key("reset-all-settings").Style(composerCaptionSize()), func() {
 						d.resetDefaults()
 						d.UsageRemaining.Set(78)
@@ -791,11 +791,11 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 					})
 
 					composerAction(button.Button(composerSettingsCopy(locale, "PreviewPlan"), button.Options{
-						Icon: icons.Compass(),
+						Icon: icons.Compass,
 						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Small,
-							SelectedFunc: plan.Get,
+							Variant:  button.Quiet,
+							Size:     button.Small,
+							Selected: plan.Get,
 						},
 					}).Key("preview-plan-toggle").Style(composerCaptionSize()), func() {
 						d.Composer.PlanMode = !d.Composer.PlanMode

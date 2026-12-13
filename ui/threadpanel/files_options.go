@@ -114,12 +114,11 @@ func renderFilesOptionsMenu(
 		Placement: menu.MenuBelowEnd,
 		MaxHeight: 600,
 		Trigger: button.Options{
-			Icon: icons.Ellipsis(),
+			Icon: icons.Ellipsis,
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				IconOnly:     true,
-				ReduceMotion: reduced,
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				IconOnly: true,
 			},
 		},
 		OnAction: func(id string) {

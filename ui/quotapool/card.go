@@ -183,7 +183,7 @@ func (card *detail) header() {
 				ui.Show(hasClose, func() {
 					label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolCloseDetail", nil) }
 					btn := button.IconButton(label, icons.X(),
-						button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: card.still.Get}).Key("quotapool-card-close")
+						button.Style{Variant: button.Quiet, Size: button.Small}).Key("quotapool-card-close")
 					card.tooltip(btn, label)
 					bindAction(btn, card.host.HostProbe, card.owner, card.available, func(bool) {
 						if fn := peekAction(closeCard); fn != nil && ui.Untrack(showClose) {
@@ -209,7 +209,7 @@ func (card *detail) modeButton(action func() func(DisplayMode)) {
 			return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolModeRemaining", nil)
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolModeUsed", nil)
-	}, button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet, ReduceMotionFunc: card.still.Get}}).
+	}, button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet}}).
 		Key("quotapool-card-display-mode").Label(label).KeepFocus()
 	card.tooltip(btn, label)
 	btn.Style(s.Height(22), s.Padding(s.Pad(0, 7, 0, 16).Logical()), s.FontWeight(600), s.Dynamic(func() s.Attr {

@@ -8,12 +8,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestNilTypedNilZeroAndConstantClosuresNeverPanicOrEmitStaticEffects(t *testing.T) {
 	var nilStrSig *ui.Signal[string]
-	var nilListSig *ui.Signal[[]string]
 	var nilSegSig *ui.Signal[[]input.InputSegment]
 	var nilCode *input.CodeInputState
 	var zeroCode input.CodeInputState
@@ -33,58 +33,51 @@ func TestNilTypedNilZeroAndConstantClosuresNeverPanicOrEmitStaticEffects(t *test
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320), s.Gap(6)).Children(func() {
 			input.Input(nil, input.Options{
-				LabelFunc:       func() string { return "ConstInput" },
-				PlaceholderFunc: func() string { return "placeholder" },
-				DisabledFunc:    func() bool { return false },
-				ReadOnlyFunc:    func() bool { return false },
-				InvalidFunc:     func() bool { return false },
-				MaxLengthFunc:   func() int { return 32 },
-				BorderColorFunc: func() s.Color { return s.Palette.Border },
+				Label:       func() string { return "ConstInput" },
+				Placeholder: func() string { return "placeholder" },
+				ReadOnly:    func() bool { return false },
+				Invalid:     func() bool { return false },
+				MaxLength:   32,
+				BorderColor: func() s.Color { return s.Palette.Border },
 			})
-			input.PasswordInput(nil, input.Options{Label: "NilPass"})
+			input.PasswordInput(nil, input.Options{Label: prop.Str("NilPass")})
 			input.SearchInput(nil, input.SearchOptions{
-				LabelFunc:              func() string { return "ConstSearch" },
-				DisableEscapeClearFunc: func() bool { return false },
-				ReduceMotionFunc:       func() bool { return true },
+				Label: func() string { return "ConstSearch" },
 			})
 			input.FloatInput(nil, input.FloatOptions{
-				LabelFunc:        func() string { return "ConstFloat" },
-				StyleFunc:        func() input.FloatStyle { return input.FloatNotch },
-				ReduceMotionFunc: func() bool { return false },
+				Label: func() string { return "ConstFloat" },
+				Style: input.FloatNotch,
 			})
 			input.NumberInput(nil, input.NumberOptions{
-				LabelFunc:        func() string { return "ConstNum" },
-				MinFunc:          func() string { return "0" },
-				MaxFunc:          func() string { return "10" },
-				StepFunc:         func() string { return "1" },
-				ReduceMotionFunc: func() bool { return false },
+				Label: func() string { return "ConstNum" },
+				Min:   "0",
+				Max:   "10",
+				Step:  "1",
 			})
 			input.DecimalInput(nil, input.DecimalInputOptions{
-				LabelFunc: func() string { return "ConstDec" },
-				StepFunc:  func() string { return "0.1" },
+				Label: func() string { return "ConstDec" },
+				Step:  "0.1",
 			})
 			input.ActionInput(nil, input.ActionInputOptions{
-				Input:      input.Options{Label: "ConstAction"},
-				ActionFunc: func() string { return "Go" },
-				BusyFunc:   func() bool { return false },
-				OnSubmit:   func(string) {},
+				Input:    input.Options{Label: prop.Str("ConstAction")},
+				Action:   func() string { return "Go" },
+				Busy:     func() bool { return false },
+				OnSubmit: func(string) {},
 			})
-			input.SelectInput(nilStrSig, nilListSig, nil, input.SelectInputOptions{
-				SelectLabelFunc: func() string { return "ConstSel" },
+			input.SelectInput(nilStrSig, nil, input.SelectInputOptions{
+				SelectLabel: func() string { return "ConstSel" },
 			})
 			input.InputGroup(nilStrSig, nilSegSig)
 			input.CodeInput(nil, input.CodeInputOptions{
-				LabelFunc:    func() string { return "NilCode" },
-				DisabledFunc: func() bool { return false },
+				Label: func() string { return "NilCode" },
 			})
 			input.AutoValue(nil, input.AutoValueOptions{
-				LabelFunc:     func() string { return "ConstAuto" },
-				AutoValueFunc: func() string { return "default" },
-				BadgeLabel:    "Auto",
+				Label:      func() string { return "ConstAuto" },
+				AutoValue:  func() string { return "default" },
+				BadgeLabel: prop.Str("Auto"),
 			})
 			input.SettingRow(input.FieldOptions{
-				LabelFunc:   func() string { return "ConstRow" },
-				StackedFunc: func() bool { return false },
+				Label: func() string { return "ConstRow" },
 			}, nil)
 			input.SettingsGroup(nilStrSig, nilStrSig, nil)
 			_ = input.StyleInput(ui.Element{})
@@ -113,7 +106,7 @@ func TestFloatInputPurePaintAnimationBudgetAndMidFlightCancel(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 					input.FloatInput(value, input.FloatOptions{
-						Label:      "Project",
+						Label:      prop.Str("Project"),
 						Appearance: tc.app,
 						Style:      tc.style,
 					})
@@ -153,7 +146,7 @@ func TestFloatInputInitiallyOffscreenEmitsZeroIdleFrames(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Overflow(s.Clip)).Children(func() {
 			ui.Box().Style(s.Height(600))
-			input.FloatInput(value, input.FloatOptions{Label: "Offscreen"})
+			input.FloatInput(value, input.FloatOptions{Label: prop.Str("Offscreen")})
 		})
 	}, testkit.WithSize(320, 200))
 
@@ -172,7 +165,7 @@ func TestNumberInputRollPurePaintBudgetAndScaledScrubWindowToLocal(t *testing.T)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(260), s.Padding(16)).Children(func() {
 				input.NumberInput(value, input.NumberOptions{
-					Label: "Count",
+					Label: prop.Str("Count"),
 					Step:  "1",
 				})
 			})
@@ -202,13 +195,12 @@ func TestNumberInputRollPurePaintBudgetAndScaledScrubWindowToLocal(t *testing.T)
 				s.Pose(s.Transform{ScaleX: 2, ScaleY: 2, OriginX: s.Frac(0), OriginY: s.Frac(0)}),
 			).Children(func() {
 				input.NumberInput(value, input.NumberOptions{
-					Label:        "Scaled",
-					Step:         "1",
-					Scrub:        true,
-					ReduceMotion: true,
+					Label: prop.Str("Scaled"),
+					Step:  "1",
+					Scrub: true,
 				})
 			})
-		}, testkit.WithSize(640, 240))
+		}, testkit.WithSize(640, 240), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		field, ok := h.AccessByRole(ui.RoleTextField, "Scaled")
@@ -234,7 +226,7 @@ func TestLiveThemeSwitchAndDynamicThemedSubtree(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
 			ui.Themed(subTheme).Children(func() {
-				ed = input.Input(value, input.Options{Label: "ThemedInput"})
+				ed = input.Input(value, input.Options{Label: prop.Str("ThemedInput")})
 			})
 		})
 	}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceLight))
@@ -265,7 +257,7 @@ func TestNonClobberingCallerHooksAndCallerOwnedDisabled(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
-			ed := input.Input(value, input.Options{Label: "Hooked"})
+			ed := input.Input(value, input.Options{Label: prop.Str("Hooked")})
 			ed.Element.
 				Draw(func(*ui.Painter, ui.Rect) { callerDraw++ }).
 				DrawOver(func(*ui.Painter, ui.Rect) { callerDrawOver++ }).

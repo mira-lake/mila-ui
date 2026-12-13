@@ -420,14 +420,7 @@ func dateField(
 		}, func(a, b *fieldDisplay) bool { return *a == *b })
 
 		ui.Row().BaseStyle(dateFieldTriggerRowBase).Children(func() {
-			btnStyle := button.Style{}
-			if ownDisDyn || valDyn || o.StateFunc != nil {
-				btnStyle.DisabledFunc = ownOrMissingDis
-			} else if o.Disabled {
-				btnStyle.Disabled = true
-			}
 			opts := button.Options{
-				Style: btnStyle,
 				Content: func() {
 					ui.Icon(icons.Calendar()).BaseStyle(dateFieldIconBase).AccessHidden(true)
 					ui.Text(func() string { return displayMemo.Get().text }).
@@ -448,6 +441,11 @@ func dateField(
 			anchor = button.Button(readLabel, opts).
 				Role(ui.RolePopUpButton).
 				Style(dateFieldTriggerBase)
+			if ownDisDyn || valDyn || o.StateFunc != nil {
+				anchor.Disabled(ownOrMissingDis)
+			} else if o.Disabled {
+				anchor.Disabled(true)
+			}
 
 			anchorProbe = paintutil.NewHostProbe(true, ownOrMissingDis, nil)
 			anchorProbe.Attach(anchor)
@@ -741,16 +739,15 @@ func dateField(
 										Style: button.Style{
 											Variant: button.Quiet,
 											Size:    button.Small,
-											DisabledFunc: func() bool {
-												p, ok := presetIndexMemo.Get().byKey[key]
-												if !ok {
-													return true
-												}
-												return readReadOnly() || !constraints.Get().AllowsRange(p.Range)
-											},
 										},
 									},
-								)
+								).Disabled(func() bool {
+									p, ok := presetIndexMemo.Get().byKey[key]
+									if !ok {
+										return true
+									}
+									return readReadOnly() || !constraints.Get().AllowsRange(p.Range)
+								})
 								mount.BindGuardedClick(presetBtn, nil, func() {
 									if !edit() {
 										return
@@ -838,12 +835,11 @@ func dateField(
 							button.Options{
 								Style: button.Style{
 									Variant: button.Primary,
-									DisabledFunc: func() bool {
-										return readReadOnly() || !constraints.Get().AllowsRange(openedState.draftGet().DateRange)
-									},
 								},
 							},
-						)
+						).Disabled(func() bool {
+							return readReadOnly() || !constraints.Get().AllowsRange(openedState.draftGet().DateRange)
+						})
 						mount.BindGuardedClick(applyBtn, nil, func() {
 							if !edit() {
 								return
@@ -927,10 +923,9 @@ func attachInlineClearButton(
 		})).
 		Children(func() {
 			clearBtn := button.IconButton(label, icons.X(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				DisabledFunc: disabled,
-			}).Style(s.Dynamic(func() s.Attr {
+				Variant: button.Quiet,
+				Size:    button.Small,
+			}).Disabled(disabled).Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
 				return s.Of(
 					s.Width(22),

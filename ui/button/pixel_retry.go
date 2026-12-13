@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -17,24 +16,15 @@ import (
 // internal passive child canvas preserving host Draw, input, and layout; on
 // leaf ui.Text targets (which cannot host children) it falls back to
 // target.Draw directly while keeping text content intact. It holds still when
-// motion is reduced or the window is inactive.
+// scoped reduced motion is active or the window is inactive.
 func RetryField(target ui.Element) {
-	RetryFieldWithMotion(target, false)
-}
-
-// RetryFieldWithMotion paints the same field as RetryField and also honors an
-// instance-level reduced-motion preference.
-func RetryFieldWithMotion[R ui.BoolValue](target ui.Element, reduceMotion R) {
-	if target.Valid() {
-		mountRetryFieldWithMotion(target, pixelFlag(reduceMotion))
+	if !target.Valid() {
+		return
 	}
-}
-
-func mountRetryFieldWithMotion(target ui.Element, reduceMotion fieldFlag) {
 	const lap = 4 * time.Second
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	reduced := mount.LiveReduced(reduceMotion.value, reduceMotion.read)
+	reduced := motion.Reduced(false)
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -47,21 +37,28 @@ func mountRetryFieldWithMotion(target ui.Element, reduceMotion fieldFlag) {
 	}
 	paintutil.RepaintOnWindowState(paintTarget)
 
-	type retryWatchSnap struct {
-		tok     *theme.Tokens
-		reduced bool
-	}
-	initWatch := false
-	readers.WatchSnapshot(func() retryWatchSnap {
-		return retryWatchSnap{
-			tok:     tokens.Get(),
-			reduced: reduced.Get(),
+	var (
+		initialized  bool
+		lastTokStamp uint64
+		lastReduced  bool
+		rev          uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		tokStamp := paintutil.TokenStamp(tokens.Get())
+		red := reduced.Get()
+		if !initialized || tokStamp != lastTokStamp || red != lastReduced {
+			lastTokStamp, lastReduced = tokStamp, red
+			rev++
 		}
-	}, func(_, _ retryWatchSnap) {
-		if initWatch && paintTarget.Valid() {
+		return rev
+	}, func(_, _ uint64) {
+		if !initialized {
+			initialized = true
+			return
+		}
+		if paintTarget.Valid() {
 			paintTarget.Repaint()
 		}
-		initWatch = true
 	})
 
 	paintTarget.Draw(func(p *ui.Painter, r ui.Rect) {

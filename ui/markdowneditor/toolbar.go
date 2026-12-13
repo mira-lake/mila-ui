@@ -100,19 +100,21 @@ func (v *view) saveButton() {
 	canSave := func() bool { return !v.readOnly() && v.Dirty() }
 	label := v.label("Save")
 	tip := func() string { return label() + " (" + shortcutHint("⌘S", "Ctrl+S") + ")" }
-	b := button.IconButton(label, icons.Save(), button.Style{
-		VariantFunc: func() button.Variant {
-			if canSave() {
-				return button.Primary
-			}
-			return button.Quiet
-		},
-		Size: button.Compact, DisabledFunc: func() bool { return !canSave() }, ReduceMotionFunc: v.reduced,
-	}).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(ui.Cmd, ui.KeyS)
-	v.action(b, func() {
-		if !v.autoSave() {
-			v.save()
+	ui.DynamicOn(func() button.Variant {
+		if canSave() {
+			return button.Primary
 		}
+		return button.Quiet
+	}, func(variant button.Variant) {
+		b := button.IconButton(label, icons.Save(), button.Style{
+			Variant: variant,
+			Size:    button.Compact,
+		}).Disabled(func() bool { return !canSave() }).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(ui.Cmd, ui.KeyS)
+		v.action(b, func() {
+			if !v.autoSave() {
+				v.save()
+			}
+		})
 	})
 }
 
@@ -125,18 +127,16 @@ func (v *view) editControls(iconOnly bool) {
 		label := v.label(name)
 		tip := func() string { return label() + " (" + hint + ")" }
 		b := button.IconButton(label, icon, button.Style{
-			Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: v.reduced, DisabledFunc: func() bool { return v.readOnly() || !can() },
-		}).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(mods, ui.KeyZ)
+			Variant: button.Quiet, Size: button.Compact}).Disabled(func() bool { return v.readOnly() || !can() }).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(mods, ui.KeyZ)
 		v.action(b, func() { v.history(redo) })
 	}
 	visible := func() bool { return v.Mode() == ModeRich && v.FormattingOpen() }
 	v.toggle = button.Button(v.label("FormatToggle"), button.Options{
-		Icon: icons.Type(),
+		Icon: icons.Type,
 		Style: button.Style{
-			Variant: button.Quiet, Size: button.Compact, IconOnly: iconOnly, ReduceMotionFunc: v.reduced,
-			SelectedFunc: visible, DisabledFunc: func() bool { return v.Mode() != ModeRich },
-		},
-	}).KeepFocus().Tooltip(v.label("FormatToggleTip")).Expanded(visible)
+			Variant: button.Quiet, Size: button.Compact, IconOnly: iconOnly,
+			Selected: visible},
+	}).Disabled(func() bool { return v.Mode() != ModeRich }).KeepFocus().Tooltip(v.label("FormatToggleTip")).Expanded(visible)
 	v.action(v.toggle, func() {
 		if v.Mode() == ModeRich {
 			v.SetFormattingOpen(!v.FormattingOpen())
@@ -157,7 +157,7 @@ func (v *view) frontmatterButton() {
 	wrapper := ui.Box().Style(s.NoShrink(true))
 	wrapper.Children(func() {
 		b = button.IconButton(label, icons.Braces(), button.Style{
-			Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: v.reduced,
+			Variant: button.Quiet, Size: button.Compact,
 		}).KeepFocus().Style(s.NoShrink(true)).Tooltip("")
 	})
 	// Keep the document identity on the wrapper so a held key or button
@@ -224,13 +224,13 @@ func (v *view) modeSwitch(compact bool) {
 			return v.text("SwitchToSource")
 		}
 		b := button.Button(label, button.Options{
-			IconFunc: func() *ui.SVG {
+			Icon: func() *ui.SVG {
 				if source() {
 					return icons.BookOpen()
 				}
 				return icons.CodeXml()
 			},
-			Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true, SelectedFunc: source, ReduceMotionFunc: v.reduced},
+			Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true, Selected: source},
 		}).KeepFocus().Style(s.NoShrink(true))
 		v.action(b, func() {
 			if source() {

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -45,9 +46,8 @@ func renderOverviewArtifactDetails(state *OverviewState, data OverviewData, art 
 		ui.Icon(artifactKindIcon(art.Kind)).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(tok.Text.Muted))
 		ui.Text(art.Title).Style(s.FontSize(tok.Typography.Body), s.FontWeight(500), s.MinWidth(0), s.Grow(1))
 		onPanelClick(button.IconButton(panelText("threadPanelOverviewCloseArtifactDetails", nil), icons.X(), button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Small,
-			ReduceMotion: reduced,
+			Variant: button.Quiet,
+			Size:    button.Small,
 		}).Key("close-details").Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth)), func() {
 			open.Set(false)
 			pop.anchor.Focus()
@@ -83,7 +83,7 @@ func renderOverviewArtifactDetails(state *OverviewState, data OverviewData, art 
 				}
 				if collab, ok := overviewFindCollaborator(data.Collaborators, art.SourceAgent); ok {
 					onPanelClick(button.Button(collab.Title, button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).Style(s.Padding(0)).Style(s.Height(overviewRowActionWidth)).Style(s.Width(s.Fill)).Style(s.MinWidth(0)).Style(s.Justify(s.Start)).Style(s.TextColor(tok.Brand.Text)).
 						Label(panelText("threadPanelOverviewLocateArtifactSource", nil)).
 						Tooltip(collab.Title), func() {
@@ -150,11 +150,10 @@ func renderOverviewArtifacts(state *OverviewState, data OverviewData, o Overview
 		if o.OnOpenArtifacts == nil && state.ArtifactSearch {
 			searchLabel := panelText("threadPanelOverviewSearchArtifacts", nil)
 			ed := input.SearchInput(query, input.SearchOptions{
-				Label:        searchLabel,
-				Placeholder:  searchLabel,
-				Size:         button.Small,
-				HideIcon:     true,
-				ReduceMotion: reduced,
+				Label:       prop.Str(searchLabel),
+				Placeholder: prop.Str(searchLabel),
+				Size:        button.Small,
+				HideIcon:    true,
 			})
 			ed.Key("artifact-query").Ref(&state.artQueryField)
 			if state.pendingSearch == &state.artQueryField {
@@ -239,7 +238,7 @@ func renderOverviewArtifacts(state *OverviewState, data OverviewData, o Overview
 						itemTok := *theme.TokensOf().Peek()
 						black := itemTok.Traits.StrokeElevation
 						anchor := onPanelClick(button.Button(verLabel, button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced},
+							Style: button.Style{Variant: button.Quiet, Size: button.Small},
 						}).Ref(&pop.anchor).
 							Label(detailsLabel+": "+art.Title).Description(detailsLabel).Style(s.Padding(0, 6)).Style(s.Height(20)).Style(s.MinWidth(28)).Style(s.Radius(itemTok.Radius.Small)).Style(s.Font(itemTok.Typography.MonoFont)).Style(s.FontSize(itemTok.Typography.Micro)).Style(s.FontWeight(500)).Style(s.FontFeatures("tnum")).Style(s.TextColor(itemTok.Text.Muted)), toggle).OnShortcut(0, ui.KeyEnter, toggle)
 						active := pop.open

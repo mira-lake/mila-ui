@@ -358,15 +358,13 @@ func breadcrumbMenuSlot(
 	if fold {
 		parts = button.MenuButton(openSig, readItemLabel, button.Options{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				DisabledFunc: itemDisabled.Get,
-				IconOnly:     true,
-				ReduceMotion: true,
+				Variant:  button.Quiet,
+				Size:     button.Small,
+				IconOnly: true,
 			},
-			Icon: icons.Ellipsis(),
+			Icon: icons.Ellipsis,
 		})
-		parts.Trigger.Style(
+		parts.Trigger.Disabled(itemDisabled.Get).Style(
 			s.MinWidth(0),
 			s.MaxWidth(s.Percent(100)),
 			s.NoShrink(true),
@@ -376,10 +374,8 @@ func breadcrumbMenuSlot(
 		// Keep insets inside clipped content so a narrow host never overflows.
 		parts = button.MenuButton(openSig, readItemLabel, button.Options{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				DisabledFunc: itemDisabled.Get,
-				ReduceMotion: true,
+				Variant: button.Quiet,
+				Size:    button.Small,
 			},
 			Content: func() {
 				breadcrumbIcon(readEntry, s.MarginStart(theme.SpaceInline))
@@ -403,7 +399,7 @@ func breadcrumbMenuSlot(
 				).AccessHidden(true)
 			},
 		})
-		parts.Trigger.Style(
+		parts.Trigger.Disabled(itemDisabled.Get).Style(
 			s.Padding(0),
 			s.MinWidth(0),
 			s.MaxWidth(s.Percent(100)),

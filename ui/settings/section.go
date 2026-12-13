@@ -375,13 +375,11 @@ func renderSectionReset(
 ) {
 	btn := button.Button(labelFn, button.Options{
 		Style: button.Style{
-			Size:             button.Mini,
-			Variant:          button.Quiet,
-			DisabledFunc:     ownDisabled,
-			ReduceMotionFunc: reduced.Get,
+			Size:    button.Mini,
+			Variant: button.Quiet,
 		},
-		Icon: icons.RotateCcw(),
-	}).Tooltip(labelFn).Style(
+		Icon: icons.RotateCcw,
+	}).Disabled(ownDisabled).Tooltip(labelFn).Style(
 		s.Height(22),
 		s.Padding(0, 7),
 		s.Gap(4),

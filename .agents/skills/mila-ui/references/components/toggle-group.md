@@ -15,9 +15,9 @@ Compact bordered strip of independent on/off formatting or filter toggles (`butt
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/button`.
-- Primary call & types: `button.ToggleGroup(items, o) ui.Element` with `ui.ListValue[button.ToggleItem]` (`[]button.ToggleItem`, `func() []button.ToggleItem`, or `*ui.Signal[[]button.ToggleItem]`) and `button.ToggleGroupOptions`.
-- Static vs reactive options: `ToggleGroupOptions` pairs `Label`, `Disabled`, and `ReduceMotion` with reactive `*Func` overrides (`LabelFunc`, `DisabledFunc`, `ReduceMotionFunc`).
+- Import `github.com/mira-lake/mila-ui/ui/button` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`).
+- Primary call & types: `button.ToggleGroup(items, o) ui.Element` with `ui.ListValue[button.ToggleItem]` (`[]button.ToggleItem`, `func() []button.ToggleItem`, or `*ui.Signal[[]button.ToggleItem]`) and `button.ToggleGroupOptions` (`Label prop.Text`, `Size`, `IconOnly`, `OnChange`).
+- Availability & motion: disable the strip via native `.Disabled(...)` on the returned `ui.Element` or an ancestor, and scope reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Sizing constants: `button.Small` (28-DIP items / 36-DIP strip), `button.Medium` (default, 36-DIP items / 44-DIP strip), `button.Large` (44-DIP items / 52-DIP strip).
 - Forms: `ToggleGroup-01..03` (square `IconOnly` formatting strip, intrinsic icon+text filter strip, `Small`/`Medium`/`Large` side-by-side single-Tab-stop groups).
 
@@ -33,7 +33,7 @@ Compact bordered strip of independent on/off formatting or filter toggles (`butt
 - `ToggleItem.Label` is required even when `IconOnly: true` (used as both accessible name and tooltip); an `IconOnly` item with a nil `Icon` falls back to its visible `Label` instead of an empty square.
 - `Tab` enters the group once (restoring the last focused enabled item, else first active/enabled item, else first enabled item); `Left`/`Right` (mirrored in RTL) and `Home`/`End` move focus without toggling values or firing `OnChange`, while `Space`, `Enter`, or click toggles the focused item.
 - Active adjacent items bridge the 2-DIP gap and square shared inner corners into one continuous tinted shape; joined active items show a bottom focus bar instead of slicing vertical seams.
-- `ToggleGroupOptions.ReduceMotion` (or `ReduceMotionFunc`) and system reduced motion snap transitions immediately with zero pending frames.
+- Scoped `theme.WithReducedMotion`, `motion.Adopt`, and system reduced motion snap transitions immediately with zero pending frames.
 
 ## Related & Next Hop
 

@@ -107,9 +107,9 @@ func (d *badgeDemo) iconTile(glyph *ui.SVG, label string, cutout style.Color, re
 
 func badgeActionBtn(text string, ariaLabel string, variant button.Variant, disabled func() bool, icon *ui.SVG, onClick func()) {
 	btn := button.Button(text, button.Options{
-		Style: button.Style{Variant: variant, Size: button.Small, DisabledFunc: disabled},
-		Icon:  icon,
-	})
+		Style: button.Style{Variant: variant, Size: button.Small},
+		Icon:  func() *ui.SVG { return icon },
+	}).Disabled(disabled)
 	if ariaLabel != "" {
 		btn.Label(ariaLabel)
 	}
@@ -266,7 +266,7 @@ func renderBadgeDot(d *badgeDemo, locale string, surfaceCutout style.Color, comp
 				return badgeCopy(locale, "RestoreDot")
 			}
 			ui.Row().Children(func() {
-				button.Button(btnLabel, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, DisabledFunc: d.Disabled.Get}}).OnClick(toggleFlag(d.DotUnread))
+				button.Button(btnLabel, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).Disabled(d.Disabled.Get).OnClick(toggleFlag(d.DotUnread))
 			})
 
 			ui.Text(badgeCopy(locale, "DotInlineHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))

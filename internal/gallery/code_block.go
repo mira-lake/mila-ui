@@ -324,7 +324,7 @@ func (s *State) codeBlockSections(index int) documentDetail {
 				}
 				if index == 7 {
 					ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-						button.Button(codeBlockCopy(c.Locale(), "Append"), button.Options{Style: button.Style{DisabledFunc: func() bool { return d.Step.Get() >= len(codeBlockUpdateParts) }}}).OnClick(func() {
+						button.Button(codeBlockCopy(c.Locale(), "Append"), button.Options{Style: button.Style{}}).Disabled(func() bool { return d.Step.Get() >= len(codeBlockUpdateParts) }).OnClick(func() {
 							if n := d.Step.Peek(); n < len(codeBlockUpdateParts) {
 								d.Step.Set(n + 1)
 							}

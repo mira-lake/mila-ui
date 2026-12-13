@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -85,58 +86,57 @@ func (d *slideConfirmDemo) source(locale string) string {
 		if key.large {
 			size = "button.Large"
 		}
-		busyExpr := "Busy:           false,"
+		busyExpr := "Busy:           prop.False,"
 		if key.async {
-			busyExpr = "BusyFunc:       running.Get, // host-owned in-flight job"
+			busyExpr = "Busy:           running.Get, // host-owned in-flight job"
 		}
 		return fmt.Sprintf(`// Keep confirmed with the original object and window; reset it after failure or retry.
 confirmed := ui.NewSignal(false)
-button.SlideConfirm(confirmed, %q, button.SlideConfirmOptions{
-    Variant:        button.SlideDanger,
-    Size:           %s,
-    ArmedLabel:     %q,
-    ConfirmedLabel: %q,
-    BusyLabel:      %q,
-    Disabled:       %t,
-    %s
-    ReduceMotion:   %t,
-    OnConfirm:      requestDeleteWorktree, // runs once on threshold release
+theme.WithReducedMotion(ui.NewSignal(%t), func() {
+    button.SlideConfirm(confirmed, %q, button.SlideConfirmOptions{
+        Variant:        button.SlideDanger,
+        Size:           %s,
+        ArmedLabel:     prop.Str(%q),
+        ConfirmedLabel: prop.Str(%q),
+        BusyLabel:      prop.Str(%q),
+        %s
+        OnConfirm:      requestDeleteWorktree, // runs once on threshold release
+    }).Disabled(%t)
 })`,
+			key.reduced,
 			slideConfirmCopy(locale, "DangerLabel"),
 			size,
 			slideConfirmCopy(locale, "DangerArmed"),
 			slideConfirmCopy(locale, "DangerConfirmed"),
 			slideConfirmCopy(locale, "DangerBusy"),
-			key.disabled,
 			busyExpr,
-			key.reduced,
+			key.disabled,
 		)
 	})
 }
 
 func renderSlideConfirmDanger(d *slideConfirmDemo) {
 	c := ui.Current()
-	locale := c.Locale()
 	track := ui.Column().Style(style.AlignSelf(style.Center), style.Width(336), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Align(style.Center), style.Gap(12))
 	bindButtonDeadline(track, d.due, func() { d.due.Set(time.Time{}) })
 	track.Children(func() {
-		ui.DynamicOn(d.Large.Get, func(large bool) {
-			size := button.Medium
-			if large {
-				size = button.Large
-			}
-			button.SlideConfirm(d.Confirmed, slideConfirmCopy(locale, "DangerLabel"), button.SlideConfirmOptions{
-				Variant:          button.SlideDanger,
-				Size:             size,
-				ArmedLabel:       slideConfirmCopy(locale, "DangerArmed"),
-				ConfirmedLabel:   slideConfirmCopy(locale, "DangerConfirmed"),
-				BusyLabel:        slideConfirmCopy(locale, "DangerBusy"),
-				DisabledFunc:     d.Disabled.Get,
-				BusyFunc:         d.busy,
-				ReduceMotionFunc: d.ReduceMotion.Get,
-				OnConfirm:        d.onDangerConfirm,
+		theme.WithReducedMotion(d.ReduceMotion, func() {
+			ui.DynamicOn(d.Large.Get, func(large bool) {
+				size := button.Medium
+				if large {
+					size = button.Large
+				}
+				button.SlideConfirm(d.Confirmed, func() string { return slideConfirmCopy(c.Locale(), "DangerLabel") }, button.SlideConfirmOptions{
+					Variant:        button.SlideDanger,
+					Size:           size,
+					ArmedLabel:     func() string { return slideConfirmCopy(c.Locale(), "DangerArmed") },
+					ConfirmedLabel: func() string { return slideConfirmCopy(c.Locale(), "DangerConfirmed") },
+					BusyLabel:      func() string { return slideConfirmCopy(c.Locale(), "DangerBusy") },
+					Busy:           d.busy,
+					OnConfirm:      d.onDangerConfirm,
+				}).Disabled(d.Disabled.Get)
 			})
-		})
+		}).Style(style.Width(style.Fill))
 	})
 }
 
@@ -144,76 +144,76 @@ func renderSlideConfirmVariants(d *slideConfirmDemo) {
 	c := ui.Current()
 	locale := c.Locale()
 	muted := style.Palette.TextMuted
-	ui.Column().Style(style.AlignSelf(style.Center), style.Width(336), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Align(style.Start), style.Gap(16)).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(6)).Children(func() {
-			ui.Text(slideConfirmCopy(locale, "PrimaryCaption")).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
+	theme.WithReducedMotion(d.ReduceMotion, func() {
+		ui.Column().Style(style.AlignSelf(style.Center), style.Width(336), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Align(style.Start), style.Gap(16)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(6)).Children(func() {
+				ui.Text(slideConfirmCopy(locale, "PrimaryCaption")).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
 
-			button.SlideConfirm(d.PrimaryConfirmed, slideConfirmCopy(locale, "PrimaryLabel"), button.SlideConfirmOptions{
-				Variant:          button.SlidePrimary,
-				Icon:             icons.Rocket(),
-				ArmedIcon:        icons.Zap(),
-				ArmedLabel:       slideConfirmCopy(locale, "PrimaryArmed"),
-				ConfirmedLabel:   slideConfirmCopy(locale, "PrimaryConfirmed"),
-				DisabledFunc:     d.Disabled.Get,
-				ReduceMotionFunc: d.ReduceMotion.Get,
-				OnConfirm:        func() { d.PrimaryCount++ },
+				button.SlideConfirm(d.PrimaryConfirmed, func() string { return slideConfirmCopy(c.Locale(), "PrimaryLabel") }, button.SlideConfirmOptions{
+					Variant:        button.SlidePrimary,
+					Icon:           icons.Rocket,
+					ArmedIcon:      icons.Zap,
+					ArmedLabel:     func() string { return slideConfirmCopy(c.Locale(), "PrimaryArmed") },
+					ConfirmedLabel: func() string { return slideConfirmCopy(c.Locale(), "PrimaryConfirmed") },
+					OnConfirm:      func() { d.PrimaryCount++ },
+				}).Disabled(d.Disabled.Get)
+			})
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(6)).Children(func() {
+				ui.Text(slideConfirmCopy(locale, "NeutralCaption")).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
+				button.SlideConfirm(d.NeutralConfirmed, func() string { return slideConfirmCopy(c.Locale(), "NeutralLabel") }, button.SlideConfirmOptions{
+					Variant:        button.SlideNeutral,
+					Icon:           icons.Lock,
+					ArmedIcon:      icons.LockOpen,
+					ArmedLabel:     func() string { return slideConfirmCopy(c.Locale(), "NeutralArmed") },
+					ConfirmedLabel: func() string { return slideConfirmCopy(c.Locale(), "NeutralConfirmed") },
+					OnConfirm:      func() { d.NeutralCount++ },
+				}).Disabled(d.Disabled.Get)
 			})
 		})
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(6)).Children(func() {
-			ui.Text(slideConfirmCopy(locale, "NeutralCaption")).Style(buttonCaptionSize(), style.FontWeight(600), style.TextColor(muted))
-			button.SlideConfirm(d.NeutralConfirmed, slideConfirmCopy(locale, "NeutralLabel"), button.SlideConfirmOptions{
-				Variant:          button.SlideNeutral,
-				Icon:             icons.Lock(),
-				ArmedIcon:        icons.LockOpen(),
-				ArmedLabel:       slideConfirmCopy(locale, "NeutralArmed"),
-				ConfirmedLabel:   slideConfirmCopy(locale, "NeutralConfirmed"),
-				DisabledFunc:     d.Disabled.Get,
-				ReduceMotionFunc: d.ReduceMotion.Get,
-				OnConfirm:        func() { d.NeutralCount++ },
-			})
-		})
-	})
+	}).Style(style.AlignSelf(style.Center), style.Width(style.Fill))
 }
 
 func renderSlideConfirmPreview(d *slideConfirmDemo) {
 	c := ui.Current()
-	button.SlideConfirm(d.Confirmed, slideConfirmCopy(c.Locale(), "PreviewLabel"), button.SlideConfirmOptions{
+	button.SlideConfirm(d.Confirmed, func() string { return slideConfirmCopy(c.Locale(), "PreviewLabel") }, button.SlideConfirmOptions{
 		Variant:        button.SlideDanger,
 		Size:           button.Small,
-		ConfirmedLabel: slideConfirmCopy(c.Locale(), "DangerConfirmed"),
+		ConfirmedLabel: func() string { return slideConfirmCopy(c.Locale(), "DangerConfirmed") },
 	}).Style(style.Width(248))
 }
 
 func (d *slideConfirmDemo) documentSource(locale string) string {
 	variantsCode := fmt.Sprintf(`deployed := ui.NewSignal(false)
-button.SlideConfirm(deployed, %q, button.SlideConfirmOptions{
-    Variant:        button.SlidePrimary,
-    Icon:           icons.Rocket(),
-    ArmedIcon:      icons.Zap(),
-    ArmedLabel:     %q,
-    ConfirmedLabel: %q,
-    Disabled:       %t,
-    ReduceMotion:   %t,
-    OnConfirm:      triggerDeploy,
+theme.WithReducedMotion(ui.NewSignal(%t), func() {
+    button.SlideConfirm(deployed, %q, button.SlideConfirmOptions{
+        Variant:        button.SlidePrimary,
+        Icon:           icons.Rocket,
+        ArmedIcon:      icons.Zap,
+        ArmedLabel:     prop.Str(%q),
+        ConfirmedLabel: prop.Str(%q),
+        OnConfirm:      triggerDeploy,
+    }).Disabled(%t)
 })
 
 sealed := ui.NewSignal(false)
-button.SlideConfirm(sealed, %q, button.SlideConfirmOptions{
-    Variant:        button.SlideNeutral,
-    Icon:           icons.Lock(),
-    ArmedIcon:      icons.LockOpen(),
-    ArmedLabel:     %q,
-    ConfirmedLabel: %q,
-    Disabled:       %t,
-    ReduceMotion:   %t,
-    OnConfirm:      sealSnapshot,
+theme.WithReducedMotion(ui.NewSignal(%t), func() {
+    button.SlideConfirm(sealed, %q, button.SlideConfirmOptions{
+        Variant:        button.SlideNeutral,
+        Icon:           icons.Lock,
+        ArmedIcon:      icons.LockOpen,
+        ArmedLabel:     prop.Str(%q),
+        ConfirmedLabel: prop.Str(%q),
+        OnConfirm:      sealSnapshot,
+    }).Disabled(%t)
 })`,
+		d.ReduceMotion.Get(),
 		slideConfirmCopy(locale, "PrimaryLabel"),
 		slideConfirmCopy(locale, "PrimaryArmed"),
-		slideConfirmCopy(locale, "PrimaryConfirmed"), d.Disabled.Get(), d.ReduceMotion.Get(),
+		slideConfirmCopy(locale, "PrimaryConfirmed"), d.Disabled.Get(),
+		d.ReduceMotion.Get(),
 		slideConfirmCopy(locale, "NeutralLabel"),
 		slideConfirmCopy(locale, "NeutralArmed"),
-		slideConfirmCopy(locale, "NeutralConfirmed"), d.Disabled.Get(), d.ReduceMotion.Get(),
+		slideConfirmCopy(locale, "NeutralConfirmed"), d.Disabled.Get(),
 	)
 	return "// Destructive slide confirmation\n" + d.source(locale) + "\n\n// Primary and neutral variants\n" + variantsCode
 }
@@ -240,9 +240,9 @@ func (s *State) slideConfirmDetail() documentDetail {
 						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: slideConfirmCopy(locale, "OptDisabled")})
 						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: slideConfirmCopy(locale, "OptReduced")})
 						button.Button(slideConfirmCopy(locale, "Reset"), button.Options{
-							Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return !d.Confirmed.Get() && !d.busy() }},
-							Icon:  icons.RotateCcw(),
-						}).OnClick(d.resetDanger)
+							Style: button.Style{Size: button.Small},
+							Icon:  icons.RotateCcw,
+						}).Disabled(func() bool { return !d.Confirmed.Get() && !d.busy() }).OnClick(d.resetDanger)
 					})
 				},
 				Feedback: func() {
@@ -268,11 +268,10 @@ func (s *State) slideConfirmDetail() documentDetail {
 					c := ui.Current()
 					button.Button(slideConfirmCopy(c.Locale(), "ResetVariants"), button.Options{
 						Style: button.Style{
-							Size:         button.Small,
-							DisabledFunc: func() bool { return !d.PrimaryConfirmed.Get() && !d.NeutralConfirmed.Get() },
+							Size: button.Small,
 						},
-						Icon: icons.RotateCcw(),
-					}).OnClick(d.resetVariants)
+						Icon: icons.RotateCcw,
+					}).Disabled(func() bool { return !d.PrimaryConfirmed.Get() && !d.NeutralConfirmed.Get() }).OnClick(d.resetVariants)
 				},
 			},
 		},

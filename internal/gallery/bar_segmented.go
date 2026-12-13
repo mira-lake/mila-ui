@@ -332,7 +332,7 @@ func (d *barSegmentedDemo) seriesToggle(row *barSegmentedRow, hovered *ui.Signal
 		})
 	}
 	row.toggle = button.ToggleButton(row.active, row.label, button.Options{
-		Style: button.Style{Size: button.Small, Variant: button.Quiet, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get},
+		Style: button.Style{Size: button.Small, Variant: button.Quiet},
 		Content: func() {
 			ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
 				ui.Box().Style(style.Width(8), style.Height(8), style.NoShrink(true), style.Radius(theme.RadiusPill), theme.Style(func(t *theme.Tokens) style.Attr {
@@ -345,7 +345,7 @@ func (d *barSegmentedDemo) seriesToggle(row *barSegmentedRow, hovered *ui.Signal
 			})
 			ui.Text(func() string { return formatCompactTokens(row.subtotal.Get()) }).Style(theme.TextRoleStyle(theme.TextLabel), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true), text(true))
 		},
-	}).Style(style.Width(style.Fill), style.Height(style.Auto), style.MinWidth(0), style.Padding(theme.SpaceMicro, theme.SpaceTight), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceInline), theme.Style(func(t *theme.Tokens) style.Attr {
+	}).Disabled(d.Disabled.Get).Style(style.Width(style.Fill), style.Height(style.Auto), style.MinWidth(0), style.Padding(theme.SpaceMicro, theme.SpaceTight), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceInline), theme.Style(func(t *theme.Tokens) style.Attr {
 		border, pressBorder := style.Transparent, style.Transparent
 		if t.Mode == theme.AppearanceBlack {
 			border, pressBorder = t.Action.GhostBorderHover, t.Action.GhostBorderPressed
@@ -410,27 +410,29 @@ var focus []func() string
     for _, v := range series.Values {
         if !math.IsNaN(v) && !math.IsInf(v, 0) { subtotal += v }
     }
-    row := button.ToggleButton(active, series.Label, button.Options{
-        Style: button.Style{Variant: button.Quiet, Disabled: disabled, ReduceMotion: reduced},
-        Content: func() {
-            ink := func(on func(*theme.Tokens) style.Color) style.Attr {
-                return theme.Style(func(tok *theme.Tokens) style.Attr {
-                    if active.Get() { return style.TextColor(on(tok)) }
-                    return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
-                })
-            }
-            ui.Text(series.Label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
-            ui.Text(formatTokens(subtotal)).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
-                ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
-        },
-    }).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
-    row.OnChange(func() { model.Chart.SetSeriesVisible(id, active.Peek()) })
-    row.OnHover(func(in bool) {
-        if in { hovered.Set(id) } else if hovered.Peek() == id { hovered.Set("") }
-    })
-    focus = append(focus, func() string {
-        if active.Get() && row.FocusVisible() { return id }
-        return ""
+    theme.WithReducedMotion(ui.NewSignal(reduced), func() {
+        row := button.ToggleButton(active, series.Label, button.Options{
+            Style: button.Style{Variant: button.Quiet},
+            Content: func() {
+                ink := func(on func(*theme.Tokens) style.Color) style.Attr {
+                    return theme.Style(func(tok *theme.Tokens) style.Attr {
+                        if active.Get() { return style.TextColor(on(tok)) }
+                        return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
+                    })
+                }
+                ui.Text(series.Label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
+                ui.Text(formatTokens(subtotal)).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
+                    ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
+            },
+        }).Disabled(disabled).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
+        row.OnChange(func() { model.Chart.SetSeriesVisible(id, active.Peek()) })
+        row.OnHover(func(in bool) {
+            if in { hovered.Set(id) } else if hovered.Peek() == id { hovered.Set("") }
+        })
+        focus = append(focus, func() string {
+            if active.Get() && row.FocusVisible() { return id }
+            return ""
+        })
     })
 }
 highlighted := func() string {

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -258,13 +259,11 @@ func renderCachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.
 
 	return root.Children(func() {
 		toggleBtn := button.IconButton(toggleLabel, toggleIcon, button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			Pill:         true,
-			Selected:     active,
-			Disabled:     disabled,
-			ReduceMotion: reduced,
-		}).Key("toggle").Tooltip(toggleTooltip)
+			Variant:  button.Quiet,
+			Size:     button.Compact,
+			Pill:     true,
+			Selected: prop.Flag(active),
+		}).Disabled(disabled).Key("toggle").Tooltip(toggleTooltip)
 		styleSplitPart(toggleBtn, false, true)
 		onPanelClick(toggleBtn, func() {
 			defer state.Refresh()
@@ -282,20 +281,19 @@ func renderCachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.
 		open := fieldSignal(&state.MenuOpen)
 		parts := button.MenuButton(open, labels.MenuTooltip, button.Options{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				IconOnly:     true,
-				Disabled:     disabled,
-				ReduceMotion: reduced,
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				IconOnly: true,
 			},
-			Icon: icons.ChevronDown(),
-			IconAngleFunc: func() float32 {
+			Icon: icons.ChevronDown,
+			IconAngle: func() float32 {
 				if open.Get() {
 					return 180
 				}
 				return 0
 			},
 		})
+		parts.Trigger.Disabled(disabled)
 		guard := panelPress(parts.Trigger)
 		ui.Watch(open.Get, func(v, _ bool) {
 			if v && !guard.AllowClick() {

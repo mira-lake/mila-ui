@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
@@ -34,8 +35,8 @@ func TestTreeTableRetainedAction(t *testing.T) {
 					} else if id == group.ID {
 						ui.DynamicOn(target.Get, func(value string) {
 							button.UndoButton(&undo, "Restore", button.UndoButtonOptions{
-								Duration: delay, UndoLabel: "Undo",
-								Style: button.Style{Size: button.Small, ReduceMotion: true},
+								Duration: delay, UndoLabel: prop.Str("Undo"),
+								Style: button.Style{Size: button.Small},
 								OnCommit: func(ticket uint64) {
 									called = value
 									at = ui.Current().Now()
@@ -47,7 +48,7 @@ func TestTreeTableRetainedAction(t *testing.T) {
 				}, treetable.Options{
 					StateFunc: active.Get, DisabledFunc: disabled.Get, RetainCells: true, ReduceMotion: true,
 				}).Style(s.Size(s.Fill, s.Fill))
-			}, testkit.WithSize(500, 280))
+			}, testkit.WithSize(500, 280), testkit.WithReduceMotion(true))
 
 			deadline := h.Now().Add(delay)
 			h.MustClick("Restore")

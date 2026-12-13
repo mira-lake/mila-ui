@@ -3,8 +3,7 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var (
@@ -12,77 +11,94 @@ var (
 	numberSuffixStyle = s.Of(s.NoShrink(true), s.Padding(s.Pad(0, 6, 0, 0).Logical()))
 )
 
-// numberStyle keeps the rolling display and the editor on the same metrics.
+// numberStyle keeps the rolling display and the persistent editor on the same metrics.
 type numberStyle struct {
 	fieldState
-	prefix, suffix fieldText
+	prefix, suffix prop.Text
 }
 
-func (ns *numberStyle) geometry(size theme.ControlSize) (s.Attr, s.Attr) {
+func (ns *numberStyle) padding() s.Attr {
 	padStart := float32(12)
-	if ns.prefix.present() {
+	if prop.ReadText(ns.prefix) != "" {
 		padStart = 0
 	}
 	padEnd := float32(8)
-	if ns.suffix.present() {
+	if prop.ReadText(ns.suffix) != "" {
 		padEnd = 4
 	}
-	return s.Height(fieldEditorHeight(size, ns.appearance())), s.Padding(s.Pad(0, padEnd, 0, padStart).Logical())
+	return s.Padding(s.Pad(0, padEnd, 0, padStart).Logical())
 }
 
-func (ns *numberStyle) editor(ed ui.Element, core *inputcore.NumberState) {
-	tok := ns.tokens.Peek()
-	size := peekSize(ns.size)
-	width := core.DisplaySlotWidth()
-	if width <= 0 {
-		font := resolveFontFamily(tok, false)
-		tw := ui.ShapeText(core.Draft, s.Of(s.Font(font), s.FontSize(fieldFontSize(tok, size)), s.FontFeatures("tnum")), 0).Width
-		width = core.EditWidth(tw)
+func (ns *numberStyle) dynamicPadding() s.Attr {
+	if ns.prefix == nil && ns.suffix == nil {
+		return ns.padding()
 	}
+	return s.Dynamic(func() s.Attr { return ns.padding() })
+}
+
+func (ns *numberStyle) editor(ed ui.Element, showEditor ui.Reader[bool]) {
 	ed.Style(
-		s.Width(width),
-		s.Grow(1),
+		s.Width(s.Fill),
 		s.MinWidth(0),
+		s.Height(fieldEditorHeight(ns.size, ns.appearance)),
+		ns.dynamicPadding(),
 		s.FontFeatures("tnum"),
+		s.FontSize(func() float32 { return fieldFontSize(ns.tokens.Get(), ns.size) }),
 		s.Dynamic(func() s.Attr {
 			tok := ns.tokens.Get()
-			sz := ns.size()
-			height, padding := ns.geometry(sz)
+			if !showEditor.Get() {
+				// Stay laid out at opacity 1 so EffectiveDisabled's paint probe
+				// keeps observing while the rolling display layer is visible.
+				return s.Of(
+					s.TextColor(s.Transparent),
+					s.PlaceholderColor(s.Transparent),
+					s.CaretColor(s.Transparent),
+					s.SelectionColor(s.Transparent),
+					s.Disabled(
+						s.TextColor(s.Transparent),
+						s.PlaceholderColor(s.Transparent),
+					),
+				)
+			}
 			ink := tok.Text.Primary
 			if ns.disabled.Get() {
 				ink = tok.Disabled.Text
 			}
 			return s.Of(
-				height,
-				padding,
-				s.FontSize(fieldFontSize(tok, sz)),
 				s.TextColor(ink),
+				s.PlaceholderColor(tok.Text.Muted),
 				s.CaretColor(ink),
 				s.SelectionColor(tok.Selection.TextSurface),
-				s.Disabled(s.TextColor(tok.Disabled.Text)),
+				s.Disabled(
+					s.TextColor(tok.Disabled.Text),
+					s.PlaceholderColor(tok.Disabled.Text),
+				),
 			)
 		}),
 	)
 }
 
-func (ns *numberStyle) display(slot ui.Element, readScrub func() bool) {
+func (ns *numberStyle) display(slot ui.Element, showEditor ui.Reader[bool], scrub bool) {
 	slot.Style(
-		s.Grow(1),
+		s.ColumnStart(1),
+		s.RowStart(1),
+		s.Width(s.Fill),
 		s.MinWidth(0),
+		s.Height(fieldEditorHeight(ns.size, ns.appearance)),
+		ns.dynamicPadding(),
 		s.Align(s.Center),
 		s.Justify(s.Start),
 		s.Dynamic(func() s.Attr {
-			height, padding := ns.geometry(ns.size())
-			dis, ro := ns.disabled.Get(), ns.readOnly.Get()
-			var cursor s.Attr
-			if !dis && !ro {
-				if readScrub() {
-					cursor = s.Cursor(s.CursorResizeEW)
-				} else {
-					cursor = s.Cursor(s.CursorText)
-				}
+			if showEditor.Get() {
+				return s.Invisible(true)
 			}
-			return s.Of(height, padding, cursor)
+			if ns.disabled.Get() || ns.readOnly.Get() {
+				return s.Attr{}
+			}
+			if scrub {
+				return s.Cursor(s.CursorResizeEW)
+			}
+			return s.Cursor(s.CursorText)
 		}),
 	)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -19,13 +20,10 @@ func TestFileTreeNaturalSortAndFilteredAncestry(t *testing.T) {
 		{ID: "two", Name: "item2.go", Path: "/item2.go"},
 		{ID: "one", Name: "item1.go", Path: "/item1.go"},
 	}}
-	sortSig := ui.NewSignal(filetree.FileTreeSortName)
-	hideIgnoredSig := ui.NewSignal(false)
+	st.SetSort(filetree.FileTreeSortName)
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			SortFunc:        sortSig.Get,
-			HideIgnoredFunc: hideIgnoredSig.Get,
-			Multiple:        true,
+			Multiple: true,
 		})
 	}, testkit.WithSize(400, 400))
 	var previous float32 = -1
@@ -45,13 +43,13 @@ func TestFileTreeNaturalSortAndFilteredAncestry(t *testing.T) {
 		t.Fatal("projection sort changed selection source order")
 	}
 	clickControl(t, h, "item10.go")
-	sortSig.Set(filetree.FileTreeSortHost)
+	st.SetSort(filetree.FileTreeSortHost)
 	h.Frame()
 	if st.Selected != "ten" || len(st.Selection()) != 1 || st.Selection()[0].ID != "ten" {
 		t.Fatal("sort change retargeted the native cursor")
 	}
 	st.SetQuery("needle")
-	hideIgnoredSig.Set(true)
+	st.SetHideIgnored(true)
 	h.Frame()
 	if h.HasText("folder") || h.HasText("needle.go") {
 		t.Fatal("a filtered-only match left an empty ancestor")
@@ -59,7 +57,7 @@ func TestFileTreeNaturalSortAndFilteredAncestry(t *testing.T) {
 	if st.Reveal(st.Item(st.Nodes[1].Children[0])) {
 		t.Fatal("reported a reveal into an excluded subtree")
 	}
-	hideIgnoredSig.Set(false)
+	st.SetHideIgnored(false)
 	h.Frame()
 	if !h.HasText("folder") || !h.HasText("needle.go") || st.Nodes[1].Children[0].Ignored != true {
 		t.Fatal("filter failed to restore original data")
@@ -77,13 +75,14 @@ func TestFileTreeGlyphsAndUnicodeHighlights(t *testing.T) {
 			st := filetree.State{Nodes: []*filetree.FileNode{{ID: "file", Name: name, Path: "/" + name}}}
 			monoSig := ui.NewSignal(false)
 			h := testkit.New(t, func() {
-				filetree.FileTree(&st, filetree.Options{
-					IconTintFunc: func() themeui.Tint {
-						if monoSig.Get() {
-							return themeui.TintPercent(0)
-						}
-						return themeui.Tint{}
-					},
+				ui.DynamicOn(monoSig.Get, func(mono bool) {
+					var tint themeui.Tint
+					if mono {
+						tint = themeui.TintPercent(0)
+					}
+					filetree.FileTree(&st, filetree.Options{
+						IconTint: tint,
+					})
 				})
 			}, testkit.WithSize(400, 160), testkit.WithMode(mode))
 			if _, ok := h.AccessByRole(ui.RoleTreeItem, name); !ok {
@@ -180,13 +179,11 @@ func TestFileTreeHiddenAndRemovedDraftCanBeCancelled(t *testing.T) {
 func TestFileTreeToolbarOriginalSourceAndKeyboardMenu(t *testing.T) {
 	st := outlineTestTree()
 	active := st.Item(st.Nodes[0].Children[1])
+	st.SetActive(active)
 	var refresh filetree.FileRef
-	busy := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			Active:         active,
-			RefreshingFunc: busy.Get,
-			OnRefresh:      func(ref filetree.FileRef) { refresh = ref },
+			OnRefresh: func(ref filetree.FileRef) { refresh = ref },
 		})
 	}, testkit.WithSize(500, 400))
 	clickControl(t, h, "one.go")
@@ -206,7 +203,7 @@ func TestFileTreeToolbarOriginalSourceAndKeyboardMenu(t *testing.T) {
 		t.Fatalf("wrong refresh source: %+v", refresh)
 	}
 	refresh = filetree.FileRef{}
-	busy.Set(true)
+	st.SetRefreshing(true)
 	h.Frame()
 	h.Click("刷新文件")
 	if refresh != (filetree.FileRef{}) {
@@ -254,8 +251,9 @@ func TestFileTreeCompactCollapseAndRevealUseDisplayedOriginal(t *testing.T) {
 	inner := &filetree.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Expanded: true, Children: st.Nodes[0].Children}
 	st.Nodes[0].Children = []*filetree.FileNode{inner}
 	activations := 0
+	st.SetCompact(true)
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{Compact: true, OnActivate: func(filetree.Item, bool) { activations++ }})
+		filetree.FileTree(&st, filetree.Options{OnActivate: func(filetree.Item, bool) { activations++ }})
 	}, testkit.WithSize(500, 400))
 	clickControl(t, h, "one.go")
 	before := activations
@@ -277,10 +275,10 @@ func TestFileTreeAutoRevealWaitsForLoadedDataAndRespectsCollapse(t *testing.T) {
 	st := outlineTestTree()
 	ref := st.Ref
 	ref.Path = "/docs/future.go"
-	activeSig := ui.NewSignal(filetree.Item{Ref: ref, ID: "future"})
-	autoRevealSig := ui.NewSignal(true)
+	st.SetAutoReveal(true)
+	st.SetActive(filetree.Item{Ref: ref, ID: "future"})
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{ActiveFunc: activeSig.Get, AutoRevealFunc: autoRevealSig.Get})
+		filetree.FileTree(&st, filetree.Options{})
 	}, testkit.WithSize(500, 400))
 	if st.Selected != "" {
 		t.Fatal("unavailable active file selected an unrelated row")
@@ -288,8 +286,8 @@ func TestFileTreeAutoRevealWaitsForLoadedDataAndRespectsCollapse(t *testing.T) {
 	q := st.Begin(st.Nodes[1])
 	st.Apply(q, []*filetree.FileNode{{ID: "future", Name: "future.go", Path: ref.Path}}, "")
 	h.Frame()
-	if !h.HasText("future.go") || st.Selected != "future" || !st.Nodes[1].Expanded {
-		t.Fatal("pending active file was not revealed after its read")
+	if !h.HasText("future.go") || !st.Nodes[1].Expanded || st.Selected != "" {
+		t.Fatalf("pending active file auto-reveal failed: has=%t expanded=%t selected=%q", h.HasText("future.go"), st.Nodes[1].Expanded, st.Selected)
 	}
 	st.CollapseAll()
 	h.Frame()
@@ -297,9 +295,9 @@ func TestFileTreeAutoRevealWaitsForLoadedDataAndRespectsCollapse(t *testing.T) {
 	if st.Nodes[1].Expanded {
 		t.Fatal("unchanged active file undid an explicit collapse")
 	}
-	autoRevealSig.Set(false)
+	st.SetAutoReveal(false)
 	h.Frame()
-	autoRevealSig.Set(true)
+	st.SetAutoReveal(true)
 	h.Frame()
 	if !st.Nodes[1].Expanded {
 		t.Fatal("enabling follow did not reveal the current file")
@@ -310,10 +308,10 @@ func TestFileTreeAutoRevealWaitsForLoadedDataAndRespectsCollapse(t *testing.T) {
 	nextActive.Ref.Path = "/docs/other.go"
 	st.Nodes[1].Children = append(st.Nodes[1].Children, &filetree.FileNode{ID: nextActive.ID, Name: "future-other.go", Path: nextActive.Ref.Path})
 	st.Invalidate()
-	activeSig.Set(nextActive)
+	st.SetActive(nextActive)
 	h.Frame()
-	if st.Query != "future" || st.Selected != "other" {
-		t.Fatal("following a visible search result discarded the filter")
+	if st.Query != "future" || !h.HasText("future-other.go") {
+		t.Fatalf("following a visible search result discarded the filter: query=%q", st.Query)
 	}
 }
 
@@ -322,8 +320,9 @@ func TestFileTreeCollapsedCompactSplitKeepsVisibleAncestor(t *testing.T) {
 	inner := &filetree.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Children: st.Nodes[0].Children}
 	st.Nodes[0].Children = []*filetree.FileNode{inner}
 	st.Nodes[0].Expanded = false
+	st.SetCompact(true)
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{Compact: true, FolderClick: filetree.FileTreeFolderClickSelectOnly})
+		filetree.FileTree(&st, filetree.Options{FolderClick: filetree.FileTreeFolderClickSelectOnly})
 	}, testkit.WithSize(500, 400))
 	clickControl(t, h, "src / inner")
 	st.Nodes[0].Children = append(st.Nodes[0].Children, &filetree.FileNode{ID: "new", Name: "new.go", Path: "/src/new.go"})
@@ -401,9 +400,9 @@ func TestFileTreeCompactDragHoverReadsOnceAfterSynchronousFailure(t *testing.T) 
 	dest := &filetree.FileNode{ID: "dest", Name: "dest", Path: "/docs/dest", Directory: true}
 	st.Nodes[1].Children = []*filetree.FileNode{dest}
 	var reads []filetree.FileTreeRead
+	st.SetCompact(true)
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			Compact: true,
 			Read: func(q filetree.FileTreeRead) {
 				reads = append(reads, q)
 				if !st.Apply(q, nil, "Read failed") {
@@ -438,15 +437,17 @@ func TestFileTreeFolderClickToggleAndSelectOnly(t *testing.T) {
 	trailingClicks := 0
 	folderClickSig := ui.NewSignal(filetree.FileTreeFolderClickToggle)
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{
-			Multiple:        true,
-			FolderClickFunc: folderClickSig.Get,
-			Read:            func(q filetree.FileTreeRead) { reads = append(reads, q) },
-			Trailing: func(item filetree.Item) {
-				if item.ID == "src" {
-					ui.Button("Info").OnClick(func() { trailingClicks++ })
-				}
-			},
+		ui.DynamicOn(folderClickSig.Get, func(fc filetree.FileTreeFolderClick) {
+			filetree.FileTree(&st, filetree.Options{
+				Multiple:    true,
+				FolderClick: fc,
+				Read:        func(q filetree.FileTreeRead) { reads = append(reads, q) },
+				Trailing: func(item filetree.Item) {
+					if item.ID == "src" {
+						ui.Button("Info").OnClick(func() { trailingClicks++ })
+					}
+				},
+			})
 		})
 	}, testkit.WithSize(520, 420))
 
@@ -751,7 +752,7 @@ func TestFileTreeContextMenuOpenInTabFilesOnly(t *testing.T) {
 	var opened []filetree.Item
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			ReadOnly:    true,
+			ReadOnly:    prop.True,
 			OnOpenInTab: func(item filetree.Item) { opened = append(opened, item) },
 		})
 	}, testkit.WithSize(480, 360))

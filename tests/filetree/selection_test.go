@@ -19,12 +19,13 @@ func TestFileTreeSelectionAcrossSourcesFilterAndRemount(t *testing.T) {
 	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
 		dir, {ID: "readme", Name: "README", Path: "/README"},
 	}}
+	st.SetSort(filetree.FileTreeSortName)
 	var callback []filetree.Item
 	mounted := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Show(mounted.Get, func() {
 			filetree.FileTree(&st, filetree.Options{
-				Multiple: true, Sort: filetree.FileTreeSortName,
+				Multiple:    true,
 				OnSelection: func(items []filetree.Item) { callback = items },
 			})
 		})
@@ -85,10 +86,11 @@ func TestFileTreeSelectionAcrossSourcesFilterAndRemount(t *testing.T) {
 
 func TestFileTreeSelectAllAndDeleteInSourceOrder(t *testing.T) {
 	st := outlineTestTree()
+	st.SetSort(filetree.FileTreeSortName)
 	var request filetree.FileTreeActionRequest
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			Multiple: true, Sort: filetree.FileTreeSortName,
+			Multiple: true,
 			OnAction: func(q filetree.FileTreeActionRequest) { request = q },
 		})
 	}, testkit.WithSize(500, 400))

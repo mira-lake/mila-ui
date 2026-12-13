@@ -102,20 +102,20 @@ func renderColorPicker(d *colorPickerDemo) {
 			ui.Column().Style(style.Shrink(0), style.MinWidth(0), style.Gap(10)).Children(func() {
 				colorpicker.ColorPicker(&d.State, d.Color, d.options())
 				button.ActionGroup().Children(func() {
+					disabled := func() bool { return d.Disabled.Get() || d.ReadOnly.Get() }
 					opts := button.Options{Style: button.Style{
 						Variant: button.Quiet, Size: button.Small,
-						DisabledFunc: func() bool { return d.Disabled.Get() || d.ReadOnly.Get() },
 					}}
-					button.Button(pickerText("colorPickerDemoPresetCoral"), opts).OnClick(func() {
+					button.Button(pickerText("colorPickerDemoPresetCoral"), opts).Disabled(disabled).OnClick(func() {
 						d.Color.Set(style.Hex("#d97757"))
 						d.State.ResetDraft(d.Color.Peek())
 					})
-					button.Button(pickerText("colorPickerDemoResetDefault"), opts).OnClick(func() {
+					button.Button(pickerText("colorPickerDemoResetDefault"), opts).Disabled(disabled).OnClick(func() {
 						d.Color.Set(style.Hex("#2563eb"))
 						d.Swatches.Set(new(defaultColorPickerSwatches()))
 						d.State.ResetDraft(d.Color.Peek())
 					})
-					button.Button(pickerText("colorPickerDemoClearDraft"), opts).OnClick(func() { d.State.SetDraft("") })
+					button.Button(pickerText("colorPickerDemoClearDraft"), opts).Disabled(disabled).OnClick(func() { d.State.SetDraft("") })
 				})
 			})
 			d.tokenCard()

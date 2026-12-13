@@ -94,17 +94,9 @@ func fileTreeSelectionFill(tok *theme.Tokens, active bool) s.Color {
 		return tok.Selection.Surface.Over(tok.Surface.Canvas)
 	}
 	if tok.Traits.FlatRestingSurfaces {
-		return tok.Selection.Surface
+		return tok.Recipes.SelectableRow(true, false, false, false, false).Fill
 	}
 	return tok.Surface.Hover
-}
-
-func fileTreeSupportingInk(tok *theme.Tokens, fill s.Color) s.Color {
-	if fill.A == 0 {
-		return tok.Text.Muted
-	}
-	bg := theme.Composite(fill, tok.Surface.Canvas)
-	return paintutil.FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
 }
 
 func fileTreeRevealPeakAlpha(tok *theme.Tokens) float32 {
@@ -124,24 +116,17 @@ func paintRowGuides(p *ui.Painter, r ui.Rect, m *fileTreeModel, row fileTreeRow,
 	if m == nil || row.Depth == 0 || r.W <= 0 || r.H <= 0 {
 		return
 	}
-	pt := p.Theme()
-	hairline := border.Hairline
-	strong := border.Strong
-	if pt != nil {
-		hairline = pt.Resolve(hairline)
-		strong = pt.Resolve(strong)
+	baseOffset := 6 + fileTreeArrow/2
+	paintutil.PaintTreeGuides(p, r, row.Depth, fileTreeIndent, baseOffset, rtl, border.Hairline)
+	if m.activeDir == "" {
+		return
 	}
 	parent := row.Parent
 	for level := row.Depth - 1; level >= 0; level-- {
-		col := hairline
 		if parent == m.activeDir {
-			col = strong
+			paintutil.PaintTreeGuides(p, r, 1, fileTreeIndent, baseOffset+float32(level)*fileTreeIndent, rtl, border.Strong)
+			return
 		}
-		x := r.X + 6 + float32(level)*fileTreeIndent + fileTreeArrow/2
-		if rtl {
-			x = r.X + r.W - 6 - float32(level)*fileTreeIndent - fileTreeArrow/2
-		}
-		p.Fill(ui.Rect{X: x - 0.5, Y: r.Y, W: 1, H: r.H}, col, 0)
 		parent = m.Rows[parent].Parent
 	}
 }
@@ -150,8 +135,6 @@ func paintRowRing(p *ui.Painter, r ui.Rect, col s.Color) {
 	if col.A == 0 || r.W <= 0 || r.H <= 0 {
 		return
 	}
-	if pt := p.Theme(); pt != nil {
-		col = pt.Resolve(col)
-	}
+	col = paintutil.Color(p.Theme(), col)
 	p.Border(r, col, 2, 1)
 }

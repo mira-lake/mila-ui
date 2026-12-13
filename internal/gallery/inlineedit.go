@@ -410,18 +410,20 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 			ui.Text(msg("inlineEditTitle")).Style(style.FontSize(18), style.FontWeight(600), style.Grow(1))
 			ui.Row().Key("header-actions").Style(style.Align(style.Center), style.Gap(6)).Children(func() {
 				button.Button(msg("inlineEditUndo"), button.Options{
-					Style: button.Style{Size: button.Small, Variant: button.Quiet, DisabledFunc: func() bool { return len(*d.History.Get()) == 0 }},
-					Icon:  icons.Undo2(),
-				}).OnClick(func() { d.undo(c.Locale()) })
-				button.Button(msg("inlineEditCompareOriginal"), button.Options{
-					Style: button.Style{Size: button.Small, VariantFunc: func() button.Variant {
-						if d.ShowDiff.Get() {
-							return button.Neutral
-						}
-						return button.Quiet
-					}, DisabledFunc: func() bool { return tooLarge() || (d.Text.Get() == d.Original.Get() && !d.ShowDiff.Get()) }},
-					Icon: icons.Diff(),
-				}).OnClick(toggleFlag(d.ShowDiff))
+					Style: button.Style{Size: button.Small, Variant: button.Quiet},
+					Icon:  icons.Undo2,
+				}).Disabled(func() bool { return len(*d.History.Get()) == 0 }).OnClick(func() { d.undo(c.Locale()) })
+				ui.DynamicOn(func() button.Variant {
+					if d.ShowDiff.Get() {
+						return button.Neutral
+					}
+					return button.Quiet
+				}, func(v button.Variant) {
+					button.Button(msg("inlineEditCompareOriginal"), button.Options{
+						Style: button.Style{Size: button.Small, Variant: v},
+						Icon:  icons.Diff,
+					}).Disabled(func() bool { return tooLarge() || (d.Text.Get() == d.Original.Get() && !d.ShowDiff.Get()) }).OnClick(toggleFlag(d.ShowDiff))
+				})
 			})
 		})
 		ui.Show(d.ShowDiff, func() {

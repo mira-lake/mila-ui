@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -141,12 +142,11 @@ func TestFloatInputNotchLifecycleZeroReflowAndCutout(t *testing.T) {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 					input.FloatInput(value, input.FloatOptions{
-						Label:       "Email",
-						Placeholder: "",
+						Label: prop.Str("Email"),
 					})
 				})
 				ui.Box().Style(s.Width(100)).Children(func() {
-					input.Input(peerVal, input.Options{Label: "Peer"})
+					input.Input(peerVal, input.Options{Label: prop.Str("Peer")})
 				})
 				button.Button("Send", button.Options{})
 			})
@@ -278,11 +278,10 @@ func TestFloatInputNotchInheritedFontAndTruncatedLabelCutout(t *testing.T) {
 				s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 			).Children(func() {
 				input.FloatInput(value, input.FloatOptions{
-					Label:        label,
-					ReduceMotion: true,
+					Label: prop.Str(label),
 				})
 			})
-		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tok := h.Tokens().Peek()
 
 		if err := h.Click(label); err != nil {
@@ -326,11 +325,10 @@ func TestFloatInputNotchInheritedFontAndTruncatedLabelCutout(t *testing.T) {
 				s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 			).Children(func() {
 				input.FloatInput(value, input.FloatOptions{
-					Label:        label,
-					ReduceMotion: true,
+					Label: prop.Str(label),
 				})
 			})
-		}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tok := h.Tokens().Peek()
 
 		if err := h.Click(label); err != nil {
@@ -373,12 +371,11 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 				s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 			).Children(func() {
 				input.FloatInput(value, input.FloatOptions{
-					Label:        "Email",
-					Icon:         icons.Mail(),
-					ReduceMotion: true,
+					Label: prop.Str("Email"),
+					Icon:  icons.Mail,
 				})
 			})
-		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tok := h.Tokens().Peek()
 
 		field, _ := h.AccessByRole(ui.RoleTextField, "Email")
@@ -410,12 +407,11 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 				s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 			).Direction(ui.RightToLeft).Children(func() {
 				input.FloatInput(value, input.FloatOptions{
-					Label:        "Email",
-					Icon:         icons.Mail(),
-					ReduceMotion: true,
+					Label: prop.Str("Email"),
+					Icon:  icons.Mail,
 				})
 			})
-		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tok := h.Tokens().Peek()
 
 		if err := h.Click("Email"); err != nil {
@@ -464,12 +460,11 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 				).Children(func() {
 					input.FloatInput(emptyA, input.FloatOptions{
-						Label:        "项目名称",
-						Size:         tc.size,
-						ReduceMotion: true,
+						Label: prop.Str("项目名称"),
+						Size:  tc.size,
 					})
 				})
-			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tok := hLabelOnly.Tokens().Peek()
 			if err := hLabelOnly.Click("项目名称"); err != nil {
 				t.Fatal(err)
@@ -493,12 +488,10 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 				).Children(func() {
 					input.FloatInput(emptyB, input.FloatOptions{
-						Label:        "",
-						Size:         tc.size,
-						ReduceMotion: true,
+						Size: tc.size,
 					})
 				})
-			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 			hValOnly := testkit.New(t, func() {
 				toks := theme.TokensOf()
@@ -508,12 +501,10 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 				).Children(func() {
 					input.FloatInput(valOnly, input.FloatOptions{
-						Label:        "",
-						Size:         tc.size,
-						ReduceMotion: true,
+						Size: tc.size,
 					})
 				})
-			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 			valInk, ok := diffBounds(hValOnly.Image(), hEmptyNoLabel.Image(), fullBand)
 			if !ok {
@@ -533,12 +524,11 @@ func TestFloatInputNotchIconSlideRTLAndCompactSizes(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 					).Children(func() {
 						input.FloatInput(value, input.FloatOptions{
-							Label:        "项目名称",
-							Size:         tc.size,
-							ReduceMotion: true,
+							Label: prop.Str("项目名称"),
+							Size:  tc.size,
 						})
 					})
-				}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 				h.SetScale(scale)
 				info, ok := h.AccessByRole(ui.RoleTextField, "项目名称")
 				if !ok {
@@ -573,9 +563,8 @@ func TestFloatInputInsideFocusValueBlurLifecycleAndIdleZeroFrames(t *testing.T) 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
 			input.FloatInput(value, input.FloatOptions{
-				Label:       "Email address",
-				Placeholder: "",
-				Style:       input.FloatInside,
+				Label: prop.Str("Email address"),
+				Style: input.FloatInside,
 			})
 			ui.Button("Blur target")
 		})
@@ -701,14 +690,13 @@ func TestFloatInputPlaceholderAppearsOnlyWhenFloated(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 				).Children(func() {
 					input.FloatInput(value, input.FloatOptions{
-						Label:        "Workspace",
-						Placeholder:  "acme-studio",
-						Style:        tc.style,
-						ReduceMotion: true,
+						Label:       prop.Str("Workspace"),
+						Placeholder: prop.Str("acme-studio"),
+						Style:       tc.style,
 					})
 					ui.Button("Outside")
 				})
-			}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 			tok := h.Tokens().Peek()
 			field, ok := h.AccessByRole(ui.RoleTextField, "Workspace")
@@ -726,14 +714,12 @@ func TestFloatInputPlaceholderAppearsOnlyWhenFloated(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 				).Children(func() {
 					input.FloatInput(noPHValue, input.FloatOptions{
-						Label:        "Workspace",
-						Placeholder:  "",
-						Style:        tc.style,
-						ReduceMotion: true,
+						Label: prop.Str("Workspace"),
+						Style: tc.style,
 					})
 					ui.Button("Outside")
 				})
-			}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 			if diffPixels(h.Image(), hNoPH.Image(), field.Bounds) != 0 {
 				t.Fatal("placeholder rendered while label was still resting centered")
@@ -798,14 +784,13 @@ func TestFloatInputLiveIMEPreeditAndCJKNonOverlap(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 				).Children(func() {
 					input.FloatInput(value, input.FloatOptions{
-						Label:        "项目名称",
-						Placeholder:  "输入中文或英文名称",
-						Style:        tc.style,
-						ReduceMotion: true,
+						Label:       prop.Str("项目名称"),
+						Placeholder: prop.Str("输入中文或英文名称"),
+						Style:       tc.style,
 					})
 					ui.Button("完成")
 				})
-			}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 			tok := h.Tokens().Peek()
 			bg := tok.Surface.Canvas
@@ -883,7 +868,6 @@ func TestFloatInputLiveIMEPreeditAndCJKNonOverlap(t *testing.T) {
 func TestFloatInputNativeEditingUndoHandleAndOwnerSwap(t *testing.T) {
 	first, second := ui.NewSignal("old-draft"), ui.NewSignal("preset-owner")
 	bound := ui.NewSignal(first)
-	style := ui.NewSignal(input.FloatNotch)
 	withIcon := ui.NewSignal(true)
 	invalid := ui.NewSignal(false)
 	changes, submits := 0, 0
@@ -891,19 +875,19 @@ func TestFloatInputNativeEditingUndoHandleAndOwnerSwap(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
-			editor = input.FloatInput(nil, input.FloatOptions{
-				Label:     "API Token",
-				ValueFunc: bound.Get,
-				StyleFunc: style.Get,
-				IconFunc: func() *ui.SVG {
-					if withIcon.Get() {
-						return icons.KeyRound()
-					}
-					return nil
-				},
-				InvalidFunc: invalid.Get,
+			ui.DynamicOn(bound.Get, func(sig *ui.Signal[string]) {
+				editor = input.FloatInput(sig, input.FloatOptions{
+					Label: prop.Str("API Token"),
+					Icon: func() *ui.SVG {
+						if withIcon.Get() {
+							return icons.KeyRound()
+						}
+						return nil
+					},
+					Invalid: invalid.Get,
+				})
+				editor.OnChange(func() { changes++ }).OnSubmit(func() { submits++ })
 			})
-			editor.OnChange(func() { changes++ }).OnSubmit(func() { submits++ })
 			ui.Button("Focus via Editor").OnClick(func() {
 				if editor != nil && editor.Valid() {
 					editor.Element.Focus()
@@ -927,20 +911,19 @@ func TestFloatInputNativeEditingUndoHandleAndOwnerSwap(t *testing.T) {
 	if submits != 1 {
 		t.Fatalf("OnSubmit count = %d, want 1", submits)
 	}
-	// Changing Style, decorations, or validation state preserves native focus and undo history.
-	style.Set(input.FloatInside)
+	// Changing decorations or validation state preserves native focus and undo history.
 	withIcon.Set(false)
 	invalid.Set(true)
 	h.Frame()
 	if !h.Focused("API Token") {
-		t.Fatal("style/decoration change lost native focus")
+		t.Fatal("decoration change lost native focus")
 	}
 	h.Key(ui.Ctrl, ui.KeyZ)
 	if first.Peek() == "new-draft" {
-		t.Fatal("style/decoration change replaced native undo state")
+		t.Fatal("decoration change replaced native undo state")
 	}
 
-	// Re-apply an edit to first, then swap to second: Ctrl+Z on second must NOT restore first's draft.
+	// Re-apply an edit to first, then remount to second: Ctrl+Z on second must NOT restore first's draft.
 	h.Key(ui.Ctrl, ui.KeyA)
 	h.Type("first-final")
 	if first.Peek() != "first-final" {
@@ -949,14 +932,14 @@ func TestFloatInputNativeEditingUndoHandleAndOwnerSwap(t *testing.T) {
 	bound.Set(second)
 	h.Frame()
 	if h.Animating() {
-		t.Fatal("swapping owner pointer scheduled cross-binding animation frames")
+		t.Fatal("remounting owner pointer scheduled cross-binding animation frames")
 	}
 	if err := h.Click("API Token"); err != nil {
 		t.Fatal(err)
 	}
 	h.Key(ui.Ctrl, ui.KeyZ)
 	if second.Peek() != "preset-owner" {
-		t.Fatalf("owner swap leaked prior owner's undo history into new owner: second=%q", second.Peek())
+		t.Fatalf("owner remount leaked prior owner's undo history into new owner: second=%q", second.Peek())
 	}
 }
 
@@ -966,13 +949,13 @@ func TestFloatInputSameValueOwnerSwapIsolatesUndoAndIMEPreedit(t *testing.T) {
 	bound := ui.NewSignal(ownerA)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			input.FloatInput(nil, input.FloatOptions{
-				Label:        "Name",
-				ValueFunc:    bound.Get,
-				ReduceMotion: true,
+			ui.DynamicOn(bound.Get, func(sig *ui.Signal[string]) {
+				input.FloatInput(sig, input.FloatOptions{
+					Label: prop.Str("Name"),
+				})
 			})
 		})
-	}, testkit.WithSize(320, 120))
+	}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 
 	if err := h.Click("Name"); err != nil {
 		t.Fatal(err)
@@ -1002,7 +985,7 @@ func TestFloatInputSameValueOwnerSwapIsolatesUndoAndIMEPreedit(t *testing.T) {
 func TestFloatInputNilValueUsesStableFallback(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
-			input.FloatInput(nil, input.FloatOptions{Label: "Optional"})
+			input.FloatInput(nil, input.FloatOptions{Label: prop.Str("Optional")})
 			ui.Button("Blur")
 		})
 	}, testkit.WithSize(300, 140))
@@ -1037,8 +1020,8 @@ func TestFloatInputPasswordRevealFocusOrderAndLeadingIcon(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
 			input.FloatInput(secret, input.FloatOptions{
-				Label:    "Passphrase",
-				Icon:     icons.Lock(),
+				Label:    prop.Str("Passphrase"),
+				Icon:     icons.Lock,
 				Password: true,
 				Reveal:   visible,
 			})
@@ -1105,15 +1088,13 @@ func TestFloatInputErrorHelpReadOnlyAndDisabled(t *testing.T) {
 			s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 		).Disabled(ancestorDisabled).Children(func() {
 			input.FloatInput(value, input.FloatOptions{
-				Label:        "Account",
-				Error:        errMsg,
-				Help:         helpMsg,
-				ReadOnlyFunc: readOnly.Get,
-				DisabledFunc: disabled.Get,
-				ReduceMotion: true,
-			})
+				Label:    prop.Str("Account"),
+				Error:    prop.Str(errMsg),
+				Help:     prop.Str(helpMsg),
+				ReadOnly: readOnly.Get,
+			}).Disabled(disabled)
 		})
-	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	info, ok := h.AccessByRole(ui.RoleTextField, "Account")
 	if !ok || !info.Invalid || !info.ReadOnly {
@@ -1169,12 +1150,11 @@ func TestFloatInputPostChildrenDisabledVisualsAndRecovery(t *testing.T) {
 			s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 		).DimDisabled(false).Children(func() {
 			input.FloatInput(value, input.FloatOptions{
-				Label:        "Account",
-				Error:        errMsg,
-				ReduceMotion: true,
+				Label: prop.Str("Account"),
+				Error: prop.Str(errMsg),
 			})
 		}).Disabled(postDisabled)
-	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tok := h.Tokens().Peek()
 
 	postDisabled.Set(true)
@@ -1232,13 +1212,12 @@ func TestFloatInputPostChildrenDisabledVisualsAndRecovery(t *testing.T) {
 	hPass := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
 			input.FloatInput(passVal, input.FloatOptions{
-				Label:        "Secret",
-				Password:     true,
-				Reveal:       reveal,
-				ReduceMotion: true,
+				Label:    prop.Str("Secret"),
+				Password: true,
+				Reveal:   reveal,
 			})
 		}).Disabled(passPostDis)
-	}, testkit.WithSize(360, 120))
+	}, testkit.WithSize(360, 120), testkit.WithReduceMotion(true))
 	hPass.SetLocale("en")
 	hPass.Frame()
 	hPass.Frame()
@@ -1271,14 +1250,13 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 								s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 							).Children(func() {
 								input.FloatInput(value, input.FloatOptions{
-									Label:        "Endpoint",
-									Appearance:   face,
-									Style:        style,
-									InvalidFunc:  invalid.Get,
-									ReduceMotion: true,
+									Label:      prop.Str("Endpoint"),
+									Appearance: face,
+									Style:      style,
+									Invalid:    invalid.Get,
 								})
 							})
-						}, testkit.WithSize(320, 120), testkit.WithMode(mode), testkit.WithHighContrast(highContrast))
+						}, testkit.WithSize(320, 120), testkit.WithMode(mode), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
 
 						tok := h.Tokens().Peek()
 						backdrop := tok.Surface.Canvas
@@ -1336,9 +1314,8 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 }
 
 func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
-	t.Run("instance-reduce-motion", func(t *testing.T) {
+	t.Run("mid-flight-reduce-motion", func(t *testing.T) {
 		value := ui.NewSignal("")
-		reduce := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			toks := theme.TokensOf()
 			ui.Column().Style(
@@ -1347,7 +1324,7 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 				s.Gap(12),
 				s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 			).Children(func() {
-				input.FloatInput(value, input.FloatOptions{Label: "Title", ReduceMotionFunc: reduce.Get})
+				input.FloatInput(value, input.FloatOptions{Label: prop.Str("Title")})
 				ui.Button("Other")
 			})
 		}, testkit.WithSize(320, 140), testkit.WithMode(theme.AppearanceLight))
@@ -1362,7 +1339,7 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 		}
 		h.Advance(60 * time.Millisecond)
 		midInk, _ := paintedBounds(h.Image(), ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: field.Bounds.H + 10}, tok.Surface.Canvas)
-		reduce.Set(true)
+		h.SetReduceMotion(true)
 		h.Frame()
 		snappedInk, _ := paintedTintBounds(h.Image(), ui.Rect{X: field.Bounds.X + 10, Y: field.Bounds.Y - 12, W: field.Bounds.W - 20, H: 18}, tok.Action.InlineText, tok.Surface.Canvas)
 		if !(snappedInk.Y < midInk.Y && snappedInk.Y < restInk.Y) {
@@ -1382,7 +1359,7 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 				s.Padding(24),
 				s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 			).Children(func() {
-				input.FloatInput(value, input.FloatOptions{Label: "Host"})
+				input.FloatInput(value, input.FloatOptions{Label: prop.Str("Host")})
 			})
 		}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
 		tok := h.Tokens().Peek()
@@ -1413,7 +1390,7 @@ func TestFloatInputReduceMotionSystemPreferenceAndHiddenRoute(t *testing.T) {
 		hidden := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Hidden(hidden).Children(func() {
-				input.FloatInput(value, input.FloatOptions{Label: "HiddenField"})
+				input.FloatInput(value, input.FloatOptions{Label: prop.Str("HiddenField")})
 			})
 		}, testkit.WithSize(320, 120))
 		if err := h.Click("HiddenField"); err != nil {
@@ -1454,16 +1431,15 @@ func TestFloatInputLongLabelRTLSizesAndDPIScaling(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 					).Children(func() {
 						input.FloatInput(val, input.FloatOptions{
-							Label:        label,
-							Icon:         icons.Search(),
-							EndIcon:      icons.Globe(),
-							Style:        tc.style,
-							Password:     true,
-							Reveal:       rev,
-							ReduceMotion: true,
+							Label:    prop.Str(label),
+							Icon:     icons.Search,
+							EndIcon:  icons.Globe,
+							Style:    tc.style,
+							Password: true,
+							Reveal:   rev,
 						})
 					})
-				}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				return h
 			}
@@ -1494,13 +1470,12 @@ func TestFloatInputLongLabelRTLSizesAndDPIScaling(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Direction(ui.RightToLeft).Children(func() {
 				input.FloatInput(value, input.FloatOptions{
-					Label:        "Email",
-					Icon:         icons.Mail(),
-					Style:        input.FloatInside,
-					ReduceMotion: true,
+					Label: prop.Str("Email"),
+					Icon:  icons.Mail,
+					Style: input.FloatInside,
 				})
 			})
-		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tok := h.Tokens().Peek()
 		field, ok := h.AccessByRole(ui.RoleTextField, "Email")
 		if !ok {
@@ -1548,13 +1523,12 @@ func TestFloatInputLongLabelRTLSizesAndDPIScaling(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(280), s.Padding(16)).Children(func() {
 						input.FloatInput(value, input.FloatOptions{
-							Label:        "Field",
-							Size:         tc.size,
-							Style:        input.FloatInside,
-							ReduceMotion: true,
+							Label: prop.Str("Field"),
+							Size:  tc.size,
+							Style: input.FloatInside,
 						})
 					})
-				}, testkit.WithSize(320, 120))
+				}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 				h.SetScale(scale)
 				info, ok := h.AccessByRole(ui.RoleTextField, "Field")
 				if !ok {
@@ -1605,15 +1579,13 @@ func TestFloatNotchPathReuseDualInstancesAndHaloRingSameFrame(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 				).Children(func() {
 					input.FloatInput(valA, input.FloatOptions{
-						Label:        "Code",
-						ReduceMotion: true,
+						Label: prop.Str("Code"),
 					})
 					input.FloatInput(valB, input.FloatOptions{
-						Label:        "Workspace Identifier",
-						ReduceMotion: true,
+						Label: prop.Str("Workspace Identifier"),
 					})
 				})
-			}, testkit.WithSize(420, 220), testkit.WithAppearanceOptions(opts), testkit.WithHighContrast(opts.HighContrast))
+			}, testkit.WithSize(420, 220), testkit.WithAppearanceOptions(opts), testkit.WithHighContrast(opts.HighContrast), testkit.WithReduceMotion(true))
 
 			tok := h.Tokens().Peek()
 			if tok.Focus.Halo.A == 0 {

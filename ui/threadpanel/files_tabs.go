@@ -19,6 +19,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -199,9 +200,8 @@ func renderFilesRow1Header(
 			if showCollapse {
 				collapseLabel := panelText("threadPanelFilesCollapseAll", nil)
 				onPanelClick(button.IconButton(collapseLabel, icons.ChevronsDownUp(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
+					Variant: button.Quiet,
+					Size:    button.Compact,
 				}).Key("tree-collapse-all").Tooltip(collapseLabel), func() {
 					defer state.Refresh()
 					state.Tree.CollapseAll()
@@ -285,9 +285,8 @@ func renderFilesTabItem(
 	tabBox.Children(func() {
 		tabBtn := onPanelClick(button.Button(name, button.Options{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Mini,
-				ReduceMotion: reduced,
+				Variant: button.Quiet,
+				Size:    button.Mini,
 			},
 			Content: func() {
 				palette.DrawFile(tabPath, theme.IconSmall, theme.Tint{})
@@ -329,9 +328,8 @@ func renderFilesTabItem(
 		if closable {
 			closeLabel := panelText("threadPanelFilesCloseTab", nil)
 			onPanelClick(button.IconButton(closeLabel+": "+name, icons.X(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Mini,
-				ReduceMotion: reduced,
+				Variant: button.Quiet,
+				Size:    button.Mini,
 			}).Key("close").Tooltip(closeLabel).Style(s.NoShrink(true)), func() {
 				closeFilesBatch(state, o, []string{tabPath})
 			})
@@ -427,10 +425,9 @@ func renderFilesTabOverflow(
 ) {
 	overflowLabel := panelText("threadPanelFilesAllOpenTabs", nil)
 	anchor := onPanelClick(button.IconButton(overflowLabel, icons.ChevronDown(), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Compact,
-		Selected:     state.overflowMenuOpen,
-		ReduceMotion: reduced,
+		Variant:  button.Quiet,
+		Size:     button.Compact,
+		Selected: prop.Flag(state.overflowMenuOpen),
 	}).Key("tabs-overflow").Expanded(state.overflowMenuOpen).Tooltip(overflowLabel).Style(s.NoShrink(true)), func() {
 		defer state.Refresh()
 		state.overflowMenuOpen = !state.overflowMenuOpen
@@ -464,10 +461,9 @@ func renderFilesTabOverflow(
 						}
 						onPanelClick(button.Button(filePath, button.Options{
 							Style: button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Compact,
-								Selected:     isActive,
-								ReduceMotion: reduced,
+								Variant:  button.Quiet,
+								Size:     button.Compact,
+								Selected: prop.Flag(isActive),
 							},
 							Content: func() {
 								ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
@@ -506,9 +502,8 @@ func renderFilesTabOverflow(
 						if closable {
 							remaining := len(openFiles) - 1
 							onPanelClick(button.IconButton(closeLabel+": "+filePath, icons.X(), button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Mini,
-								ReduceMotion: reduced,
+								Variant: button.Quiet,
+								Size:    button.Mini,
 							}).Key("ov-close").Tooltip(closeLabel).Style(s.NoShrink(true)), func() {
 								defer state.Refresh()
 								if remaining <= 1 {
@@ -568,9 +563,8 @@ func renderFilesRow2Header(
 			pathSlot.Children(func() {
 				pathBtn = button.Button(displayPath, button.Options{
 					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						ReduceMotion: reduced,
+						Variant: button.Quiet,
+						Size:    button.Compact,
 					},
 					Content: func() {
 						palette.DrawFile(docPath, theme.IconSmall, theme.Tint{})
@@ -668,11 +662,9 @@ func renderFilesRow2Header(
 				undoLabel := panelText("markdownEditorUndo", nil)
 				undoTip := undoLabel + " (" + filesShortcutHint("⌘Z", "Ctrl+Z") + ")"
 				onPanelClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					Disabled:     !canUndo,
-					ReduceMotion: reduced,
-				}).Key("code-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+					Variant: button.Quiet,
+					Size:    button.Compact,
+				}).Disabled(!canUndo).Key("code-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
 					KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
 					defer state.Refresh()
 					if !state.Code.Run(editor.Undo) && state.Code.Buffer != nil {
@@ -684,11 +676,9 @@ func renderFilesRow2Header(
 				redoLabel := panelText("markdownEditorRedo", nil)
 				redoTip := redoLabel + " (" + filesShortcutHint("⇧⌘Z", "Ctrl+Shift+Z") + ")"
 				onPanelClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					Disabled:     !canRedo,
-					ReduceMotion: reduced,
-				}).Key("code-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+					Variant: button.Quiet,
+					Size:    button.Compact,
+				}).Disabled(!canRedo).Key("code-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
 					KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
 					defer state.Refresh()
 					if !state.Code.Run(editor.Redo) && state.Code.Buffer != nil {
@@ -707,9 +697,8 @@ func renderFilesRow2Header(
 				saveLabel := panelText("threadPanelFilesSave", nil)
 				saveTip := saveLabel + " (" + filesShortcutHint("⌘S", "Ctrl+S") + ")"
 				onPanelClick(button.IconButton(saveLabel, icons.Save(), button.Style{
-					Variant:      button.Primary,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
+					Variant: button.Primary,
+					Size:    button.Compact,
 				}).Key("save-file").KeepFocus().Tooltip(saveTip).Description(saveTip).
 					KeyShortcuts(ui.Cmd, ui.KeyS), func() {
 					if state.marked == nil && state.Code.Buffer != nil {
@@ -728,10 +717,9 @@ func renderFilesRow2Header(
 						toggleIcon = icons.Eye()
 					}
 					onPanelClick(button.IconButton(toggleLabel, toggleIcon, button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						Selected:     !previewMode,
-						ReduceMotion: reduced,
+						Variant:  button.Quiet,
+						Size:     button.Compact,
+						Selected: prop.Flag(!previewMode),
 					}).Key("preview-toggle").KeepFocus().Tooltip(toggleLabel), func() {
 						defer state.Refresh()
 						prefs.DisablePreview = !prefs.DisablePreview
@@ -781,9 +769,8 @@ func renderFilesFrontmatterTrigger(state *FilesState, reduced bool) {
 	sz := button.Compact.Height()
 	btn := onPanelClick(button.Button(pillLabel, button.Options{
 		Style: button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			ReduceMotion: reduced,
+			Variant: button.Quiet,
+			Size:    button.Compact,
 		},
 		Content: func() {
 			ui.Icon(icons.Braces()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall)).AccessHidden(true)
@@ -847,11 +834,9 @@ func renderFilesMarkdownRow2Actions(
 	undoLabel := panelText("markdownEditorUndo", nil)
 	undoTip := undoLabel + " (" + filesShortcutHint("⌘Z", "Ctrl+Z") + ")"
 	onPanelClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Compact,
-		Disabled:     !canUndo,
-		ReduceMotion: reduced,
-	}).Key("md-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+		Variant: button.Quiet,
+		Size:    button.Compact,
+	}).Disabled(!canUndo).Key("md-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
 		KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
 		defer state.Refresh()
 		if !readOnly && ui.Untrack(state.Markdown.CanUndo) {
@@ -863,11 +848,9 @@ func renderFilesMarkdownRow2Actions(
 	redoLabel := panelText("markdownEditorRedo", nil)
 	redoTip := redoLabel + " (" + filesShortcutHint("⇧⌘Z", "Ctrl+Shift+Z") + ")"
 	onPanelClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Compact,
-		Disabled:     !canRedo,
-		ReduceMotion: reduced,
-	}).Key("md-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+		Variant: button.Quiet,
+		Size:    button.Compact,
+	}).Disabled(!canRedo).Key("md-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
 		KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
 		defer state.Refresh()
 		if !readOnly && ui.Untrack(state.Markdown.CanRedo) {
@@ -879,12 +862,10 @@ func renderFilesMarkdownRow2Actions(
 	formatLabel := panelText("markdownEditorFormatToggle", nil)
 	formatTip := panelText("markdownEditorFormatToggleTip", nil)
 	onPanelClick(button.IconButton(formatLabel, icons.Type(), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Compact,
-		Selected:     fmtVisible,
-		Disabled:     !isRich,
-		ReduceMotion: reduced,
-	}).Key("md-format-toggle").KeepFocus().Tooltip(formatTip).Expanded(fmtVisible), func() {
+		Variant:  button.Quiet,
+		Size:     button.Compact,
+		Selected: prop.Flag(fmtVisible),
+	}).Disabled(!isRich).Key("md-format-toggle").KeepFocus().Tooltip(formatTip).Expanded(fmtVisible), func() {
 		defer state.Refresh()
 		if readers.UntrackValue(state.Markdown.Mode) == markdowneditor.ModeRich {
 			state.Markdown.SetFormattingOpen(!ui.Untrack(state.Markdown.FormattingOpen))
@@ -899,9 +880,8 @@ func renderFilesMarkdownRow2Actions(
 		saveLabel := panelText("markdownEditorSave", nil)
 		saveTip := saveLabel + " (" + filesShortcutHint("⌘S", "Ctrl+S") + ")"
 		onPanelClick(button.IconButton(saveLabel, icons.Save(), button.Style{
-			Variant:      button.Primary,
-			Size:         button.Compact,
-			ReduceMotion: reduced,
+			Variant: button.Primary,
+			Size:    button.Compact,
 		}).Key("md-save").KeepFocus().Tooltip(saveTip).Description(saveTip).
 			KeyShortcuts(ui.Cmd, ui.KeyS), func() {
 			defer state.Refresh()
@@ -922,10 +902,9 @@ func renderFilesMarkdownRow2Actions(
 			nextMode = markdowneditor.ModeRich
 		}
 		onPanelClick(button.IconButton(label, icon, button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			Selected:     isSource,
-			ReduceMotion: reduced,
+			Variant:  button.Quiet,
+			Size:     button.Compact,
+			Selected: prop.Flag(isSource),
 		}).Key("md-mode-switch").KeepFocus().Style(s.NoShrink(true)).Tooltip(label), func() {
 			defer state.Refresh()
 			if nextMode != readers.UntrackValue(state.Markdown.Mode) {

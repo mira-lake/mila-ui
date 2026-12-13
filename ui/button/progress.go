@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,13 +33,13 @@ func drawPacedButtonCanvas(canvas ui.Element, pace ui.Reader[motion.FramePace], 
 
 // attachButtonProgress paints a busy outline sweep on an internal child canvas
 // without touching button's Draw or DrawOver slots or changing layout geometry.
-func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens) [4]float32) {
-	if !b.Valid() {
+func attachButtonProgress(b ui.Element, busy prop.Bool, style Style, variantRead func() Variant, radiiFn func(*theme.Tokens) [4]float32) {
+	if !b.Valid() || busy == nil {
 		return
 	}
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	sr := resolveStyleReaders(style)
+	reduced := motion.Reduced(false)
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -50,38 +51,46 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
-			DimDisabled(false)
-		if sr.busyDyn {
-			canvas.Hidden(func() bool { return !sr.busy() })
-		}
+			DimDisabled(false).
+			Hidden(func() bool { return !busy() })
 	})
 
-	type progressWatchSnap struct {
-		tok     *theme.Tokens
-		busy    bool
-		variant Variant
-		reduced bool
-		pace    motion.FramePace
-	}
-	initWatch := false
-	readers.WatchSnapshot(func() progressWatchSnap {
-		return progressWatchSnap{
-			tok:     tokens.Get(),
-			busy:    sr.busy(),
-			variant: sr.variant(),
-			reduced: sr.reduced.Get(),
-			pace:    pace.Get(),
+	var (
+		initialized  bool
+		lastTokStamp uint64
+		lastBusy     bool
+		lastVariant  Variant
+		lastReduced  bool
+		lastPace     motion.FramePace
+		rev          uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		tokStamp := paintutil.TokenStamp(tokens.Get())
+		isBusy := busy()
+		v := style.Variant
+		if variantRead != nil {
+			v = variantRead()
 		}
-	}, func(_, _ progressWatchSnap) {
-		if initWatch && canvas.Valid() {
+		red := reduced.Get()
+		fp := pace.Get()
+		if !initialized || tokStamp != lastTokStamp || isBusy != lastBusy || v != lastVariant || red != lastReduced || fp != lastPace {
+			lastTokStamp, lastBusy, lastVariant, lastReduced, lastPace = tokStamp, isBusy, v, red, fp
+			rev++
+		}
+		return rev
+	}, func(_, _ uint64) {
+		if !initialized {
+			initialized = true
+			return
+		}
+		if canvas.Valid() {
 			canvas.Repaint()
 		}
-		initWatch = true
 	})
 
 	drawPacedButtonCanvas(canvas, pace, func(p *ui.Painter, bounds ui.Rect) bool {
 		const stroke = float32(1.5)
-		if !ui.Untrack(sr.busy) || !paintutil.VisibleOverlap(bounds, p.Visible()) {
+		if !ui.Untrack(busy) || !paintutil.VisibleOverlap(bounds, p.Visible()) {
 			return false
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
@@ -89,22 +98,26 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 		if radiiFn != nil {
 			radii = radiiFn(tok)
 		} else {
-			r := buttonRadius(*tok, style)
+			r := buttonRadius(tok, style)
 			radii = [4]float32{r, r, r, r}
 		}
-		if p.Disabled() || ui.Untrack(sr.disabled) {
+		if p.Disabled() {
 			strokeOutlineRadii(p, bounds, radii, stroke, tok.Disabled.Icon)
 			return false
 		}
+		variant := style.Variant
+		if variantRead != nil {
+			variant = readers.UntrackValue(variantRead)
+		}
 		color := tok.Action.InlineText
-		switch readers.UntrackValue(sr.variant) {
+		switch variant {
 		case Primary:
 			color = tok.Action.OnPrimary
 		case Danger:
 			color = tok.Action.DangerText
 		}
 		color = paintutil.Color(p.Theme(), color)
-		if sr.reduced.Peek() || winHidden.Peek() || !winActive.Peek() {
+		if reduced.Peek() || winHidden.Peek() || !winActive.Peek() {
 			strokeDashedOutlineRadii(p, bounds, radii, stroke, color)
 			return false
 		}

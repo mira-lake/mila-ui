@@ -184,7 +184,7 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 				actions.OnHover(over.Set).Children(func() {
 					active := func() bool { return hot.Get() || over.Get() }
 					action := func(label string, icon *ui.SVG, invoke func(*sidebar.WorkspaceWorktree)) {
-						b := button.IconButton(label+" · "+wt.Branch, icon, button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
+						b := button.IconButton(label+" · "+wt.Branch, icon, button.Style{Variant: button.Quiet, Size: button.Small})
 						b.Label(label + " · " + project.Label + " · " + wt.Branch)
 						sidebar.StyleRowAction(row, b, active)
 						projectRowClick(b, func() {
@@ -223,9 +223,9 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 				hover := ui.NewSignal(false)
 				ui.Box().Style(projectTailStyle()).OnHover(hover.Set).Children(func() {
 					archive := button.UndoButton(st, func() string { return projectNavigationText(locale, "archive") + " · " + title() }, button.UndoButtonOptions{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotionFunc: d.Reduced.Get}, Icon: icons.Archive(),
-						UndoLabelFunc:    func() string { return projectNavigationText(locale, "undo") + " · " + title() },
-						SuccessLabelFunc: func() string { return projectNavigationText(locale, "archived") + " · " + title() },
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive,
+						UndoLabel:    func() string { return projectNavigationText(locale, "undo") + " · " + title() },
+						SuccessLabel: func() string { return projectNavigationText(locale, "archived") + " · " + title() },
 						OnCommit: func(ticket uint64) {
 							s := objects.Peek().sessions[id]
 							if d.Archives[id] != st || s == nil || s.Exiting || !st.Complete(ticket, nil) {
@@ -439,22 +439,25 @@ func (d *navWorkbenchDemo) spotlightButtons(locale string, caption bool) {
 		{"ActSimulateJump", icons.Hash(), jumpDisabled, d.JumpSimulated, d.WorktreePeekSimulated},
 		{"ActSimulateWorktreePeek", icons.Eye(), peekDisabled, d.WorktreePeekSimulated, d.JumpSimulated},
 	} {
-		b := button.Button(navWorkbenchCopy(locale, item.label), button.Options{
-			Style: button.Style{VariantFunc: func() button.Variant {
-				if item.active.Get() && !item.disabled() {
-					return button.Primary
+		item := item
+		ui.DynamicOn(func() button.Variant {
+			if item.active.Get() && !item.disabled() {
+				return button.Primary
+			}
+			return button.Neutral
+		}, func(v button.Variant) {
+			b := button.Button(navWorkbenchCopy(locale, item.label), button.Options{
+				Style: button.Style{Variant: v, Size: button.Small}, Icon: func() *ui.SVG { return item.icon },
+			}).Disabled(item.disabled).OnClick(func() {
+				item.active.Set(!item.active.Peek())
+				if item.active.Peek() {
+					item.other.Set(false)
 				}
-				return button.Neutral
-			}, Size: button.Small, DisabledFunc: item.disabled, ReduceMotionFunc: d.Reduced.Get}, Icon: item.icon,
-		}).OnClick(func() {
-			item.active.Set(!item.active.Peek())
-			if item.active.Peek() {
-				item.other.Set(false)
+			})
+			if caption {
+				b.Style(navCaption())
 			}
 		})
-		if caption {
-			b.Style(navCaption())
-		}
 	}
 }
 
@@ -469,35 +472,35 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 
 				d.spotlightButtons(locale, false)
 				button.Button(navWorkbenchCopy(locale, "ActNewSession"), button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
-					Icon:  icons.MessageSquarePlus(),
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					Icon:  icons.MessageSquarePlus,
 				}).OnClick(func() {
 					pID, wID := d.targetProjectAndWorktree()
 					d.createSessionInTarget(locale, pID, wID)
 				})
 				button.Button(navWorkbenchCopy(locale, "ActNewWorktreeSession"), button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
-					Icon:  icons.GitBranch(),
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					Icon:  icons.GitBranch,
 				}).OnClick(func() { d.createWorktreeWithSession(locale) })
 				button.Button(navWorkbenchCopy(locale, "ActBatchThree"), button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
-					Icon:  icons.Layers(),
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					Icon:  icons.Layers,
 				}).OnClick(func() { d.createBatchThree(locale) })
 				button.Button(navWorkbenchCopy(locale, "ActToggleHibernate"), button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
-					Icon:  icons.Moon(),
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					Icon:  icons.Moon,
 				}).OnClick(func() { d.toggleHibernateSelected(locale) })
 				button.Button(navWorkbenchCopy(locale, "ActRemoveSession"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
-					Icon:  icons.Archive(),
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					Icon:  icons.Archive,
 				}).OnClick(func() { d.removeSelectedSession(locale) })
 				button.Button(navWorkbenchCopy(locale, "ActRemoveWorktree"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
-					Icon:  icons.Trash(),
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					Icon:  icons.Trash,
 				}).OnClick(func() { d.removeSelectedWorktree(locale) })
 				button.Button(holdCopy(locale, "Reset"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
-					Icon:  icons.RotateCcw(),
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					Icon:  icons.RotateCcw,
 				}).OnClick(func() { d.reset(locale) })
 			})
 		})
@@ -508,8 +511,8 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 					Style(navCaption(), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 				if openFullSettings != nil {
 					button.Button(navWorkbenchCopy(locale, "OpenFullSettings"), button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
-						Icon:  icons.SlidersHorizontal(),
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+						Icon:  icons.SlidersHorizontal,
 					}).OnClick(openFullSettings)
 				}
 			})

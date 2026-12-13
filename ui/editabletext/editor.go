@@ -765,10 +765,8 @@ func Text(st *State, source Source, o Options) ui.Element {
 							}
 							_, begin, cancel, confirm := actions(cur, ak.epoch)
 							style := button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Small,
-								Disabled:     !ak.writable,
-								ReduceMotion: true,
+								Variant: button.Quiet,
+								Size:    button.Small,
 							}
 							if ak.editing {
 								var applyBtn ui.Element
@@ -778,7 +776,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 										func() string { return actionLabel("editableTextConfirm") },
 										icons.Check(),
 										style,
-									).Style(s.Width(28), s.Height(28)).OnShortcut(0, ui.KeyEscape, func() { cancel(true) })
+									).Disabled(!ak.writable).Style(s.Width(28), s.Height(28)).OnShortcut(0, ui.KeyEscape, func() { cancel(true) })
 									return applyBtn
 								}
 								if in != nil {
@@ -802,7 +800,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 									func() string { return actionLabel("editableTextCancel") },
 									icons.X(),
 									style,
-								).Style(s.Width(28), s.Height(28))
+								).Disabled(!ak.writable).Style(s.Width(28), s.Height(28))
 								cancelBlocked := mount.GuardSelfRelease(cancelBtn, probe)
 								cancelBtn.OnClick(func() {
 									if cancelBlocked() {

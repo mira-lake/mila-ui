@@ -206,13 +206,11 @@ func renderDockCollapseToggle(
 		tip := i18n.Text("composerDockExpand", map[string]any{"count": visibleCount})
 		btn := button.Button(fmt.Sprintf("%d", visibleCount), button.Options{
 			Style: button.Style{
-				Size:         button.Compact,
-				Variant:      button.Neutral,
-				Disabled:     o.Disabled,
-				ReduceMotion: o.ReduceMotion,
+				Size:    button.Compact,
+				Variant: button.Neutral,
 			},
-			Icon: icons.Paperclip(),
-		}).Label(tip).Tooltip(tip).Expanded(false).KeepFocus().Style(s.FontFeatures("tnum"))
+			Icon: icons.Paperclip,
+		}).Disabled(o.Disabled).Label(tip).Tooltip(tip).Expanded(false).KeepFocus().Style(s.FontFeatures("tnum"))
 		if o.Disabled {
 			return btn
 		}
@@ -235,11 +233,9 @@ func renderDockCollapseToggle(
 
 	tip := i18n.Text("composerDockCollapse", nil)
 	btn := button.IconButton(tip, backwardChevron(peekDirection(c)), button.Style{
-		Size:         button.Compact,
-		Variant:      button.Quiet,
-		Disabled:     o.Disabled,
-		ReduceMotion: o.ReduceMotion,
-	}).Style(s.Width(22)).Expanded(true).KeepFocus()
+		Size:    button.Compact,
+		Variant: button.Quiet,
+	}).Disabled(o.Disabled).Style(s.Width(22)).Expanded(true).KeepFocus()
 	if o.Disabled {
 		return btn
 	}
@@ -268,14 +264,14 @@ func renderDockOverflowCue(state *State, o Options, tok theme.Tokens, scroll ui.
 		tip = i18n.Text("composerDockOverflow", map[string]any{"count": hidden})
 	}
 
-	style := button.Style{Size: button.Compact, Variant: button.Neutral, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}
+	style := button.Style{Size: button.Compact, Variant: button.Neutral}
 	var btn ui.Element
 	if hidden > 0 {
 		btn = button.Button(fmt.Sprintf("+%d", hidden), button.Options{Style: style}).Label(tip).Tooltip(tip)
 	} else {
 		btn = button.IconButton(tip, forwardChevron(peekDirection(c)), style)
 	}
-	btn.Style(s.MinWidth(26)).KeepFocus()
+	btn.Disabled(o.Disabled).Style(s.MinWidth(26)).KeepFocus()
 	if o.Disabled {
 		return
 	}
@@ -386,7 +382,7 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 			handle := new(imageviewer.Trigger)
 			// The interactive body shares its glyph, ellipsized label and badges with the passive row.
 			body := button.StyleButton(ui.ButtonBase(), button.Style{
-				Size: button.Mini, Variant: button.Quiet, ReduceMotion: reduced,
+				Size: button.Mini, Variant: button.Quiet,
 			}).Style(s.MinWidth(0)).Style(s.Shrink(1)).Style(s.Padding(0, 2)).Style(s.BorderWidth(0), s.BorderColor(s.Transparent)).
 				Style(s.Gap(4)).Style(s.Align(s.Center)).Label(spec.label).Tooltip(spec.tooltip).
 				Style(s.Cursor(spec.cursor))
@@ -440,9 +436,8 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 
 func renderDockIconButton(tok theme.Tokens, label string, icon *ui.SVG, color s.Color, reduced bool) ui.Element {
 	b := button.IconButton(label, icon, button.Style{
-		Size:         button.Mini,
-		Variant:      button.Quiet,
-		ReduceMotion: reduced,
+		Size:    button.Mini,
+		Variant: button.Quiet,
 	}).Style(s.Size(16, 18))
 	b.Style(s.TextColor(color), s.Hover(s.Background(tok.Surface.Hover)), s.Focused(s.BorderWidth(1), s.BorderColor(tok.Focus.Ring)))
 	if color == tok.Text.Muted {
@@ -594,20 +589,19 @@ func renderDockScope(state *State, o Options, tok theme.Tokens, palette composer
 	tip := i18n.Text("composerDockScopeTooltip", nil)
 	opts := button.Options{
 		Style: button.Style{
-			Size:         button.Compact,
-			Variant:      button.Neutral,
-			ReduceMotion: o.ReduceMotion,
-		}, EndIcon: icons.Ellipsis()}
+			Size:    button.Compact,
+			Variant: button.Neutral,
+		}, EndIcon: icons.Ellipsis}
 	count := ""
 	if includedCount < len(draftAtts) {
 		count = fmt.Sprintf("%d/%d", includedCount, len(draftAtts))
 	} else if scrollCollapsed {
-		opts.Icon = icons.Paperclip()
+		opts.Icon = icons.Paperclip
 		count = fmt.Sprintf("%d", len(draftAtts))
 	}
 	var btn ui.Element
 	if count == "" {
-		btn = button.IconButton(tip, opts.EndIcon, opts.Style)
+		btn = button.IconButton(tip, icons.Ellipsis(), opts.Style)
 	} else {
 		btn = button.Button(count, opts)
 	}
@@ -672,9 +666,8 @@ func renderDockScope(state *State, o Options, tok theme.Tokens, palette composer
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
 				tog := button.Button(i18n.Text("composerDockToggleAll", nil), button.Options{
 					Style: button.Style{
-						Size:         button.Compact,
-						Variant:      button.Neutral,
-						ReduceMotion: o.ReduceMotion,
+						Size:    button.Compact,
+						Variant: button.Neutral,
 					},
 				}).KeepFocus()
 				tog.OnClick(func() {
@@ -697,9 +690,8 @@ func renderDockScope(state *State, o Options, tok theme.Tokens, palette composer
 
 				done := button.Button(i18n.Text("composerDockDone", nil), button.Options{
 					Style: button.Style{
-						Size:         button.Compact,
-						Variant:      button.Primary,
-						ReduceMotion: o.ReduceMotion,
+						Size:    button.Compact,
+						Variant: button.Primary,
 					},
 				}).KeepFocus()
 				done.OnClick(func() {

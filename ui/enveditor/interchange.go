@@ -84,10 +84,9 @@ func (e *editor) copyActions() {
 				button.CopyButton(e.message("Copy"), e.content, button.CopyButtonOptions{
 					RetainFocus: true,
 					Style: button.Style{
-						Variant: button.Neutral, Size: button.Small, ReduceMotion: true,
-						DisabledFunc: func() bool { return blocked() || orphan.Get() },
+						Variant: button.Neutral, Size: button.Small,
 					},
-				}).Tooltip(hint)
+				}).Disabled(func() bool { return blocked() || orphan.Get() }).Tooltip(hint)
 			})
 		})
 	})
@@ -126,8 +125,8 @@ func (e *editor) importPanel() {
 		})
 		ui.Show(invalid, func() { ui.Text(e.problem).Style(danger()).Role(ui.RoleAlert) })
 		ui.Row().Style(s.Wrap(true), s.Gap(8), s.Justify(s.End)).Children(func() {
-			e.action(button.Button(e.message("Cancel"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}), e.closeImport)
-			e.action(button.Button(e.message("Import"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small, DisabledFunc: func() bool { return e.pasteText.Get() == "" }, ReduceMotion: true}}), e.confirm)
+			e.action(button.Button(e.message("Cancel"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}), e.closeImport)
+			e.action(button.Button(e.message("Import"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small}}).Disabled(func() bool { return e.pasteText.Get() == "" }), e.confirm)
 		})
 	})
 }

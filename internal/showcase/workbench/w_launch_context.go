@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -198,13 +199,13 @@ func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, local
 		ui.Text(wbText(locale, "新建分支", "New branch")).Style(caption, secondary)
 		ui.Box().Style(style.Width(launchNewWorktreeInputWidth), style.MinWidth(160)).Children(func() {
 			input.AutoValue(ui.NewSignal(ns.newWorktreeName), input.AutoValueOptions{
-				Label:           wbText(locale, "分支名", "Branch name"),
-				AutoValueFunc:   auto.Get,
-				BadgeLabel:      wbText(locale, "随机", "Auto"),
-				SeedText:        prefix + "-",
-				PlaceholderFunc: auto.Get,
-				ResetLabel:      wbText(locale, "恢复随机分支名", "Reset to auto branch"),
-				Size:            button.Compact, Monospace: true, ReduceMotion: reduced,
+				Label:       wbProp(locale, "分支名", "Branch name"),
+				AutoValue:   auto.Get,
+				BadgeLabel:  wbProp(locale, "随机", "Auto"),
+				SeedText:    prop.Str(prefix + "-"),
+				Placeholder: auto.Get,
+				ResetLabel:  wbProp(locale, "恢复随机分支名", "Reset to auto branch"),
+				Size:        button.Compact, Monospace: true,
 				OnChange: func(value string) {
 					if current() {
 						ns.newWorktreeName = value
@@ -238,7 +239,7 @@ func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, local
 		ui.Box().Style(style.Grow(1), style.MinWidth(0))
 		cancel := wbText(locale, "取消新建 Worktree", "Cancel new Worktree")
 		action := button.IconButton(cancel, icons.X(), button.Style{
-			Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced,
+			Variant: button.Quiet, Size: button.Compact,
 		}).Key("wb-launch-new-wt-cancel").Tooltip(cancel)
 		onLaunchClick(action, func() {
 			if current() {

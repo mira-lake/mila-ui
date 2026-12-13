@@ -257,13 +257,13 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			hub := overlay.NewInputHub()
 			hub.Wrap(func() {
 				editor := input.Input(querySig, input.Options{
-					LabelFunc: func() string {
+					Label: func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavSearch", nil)
 					},
-					PlaceholderFunc: func() string {
+					Placeholder: func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavPlaceholder", nil)
 					},
-					Icon: icons.Search(),
+					Icon: icons.Search,
 				})
 				editorEl = editor.Element
 				if cfg.onEditorMount != nil {
@@ -384,9 +384,8 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavClearSearch", nil)
 					}, button.Options{
 						Style: button.Style{
-							Variant:          button.Quiet,
-							Size:             button.Small,
-							ReduceMotionFunc: reduced.Get,
+							Variant: button.Quiet,
+							Size:    button.Small,
 						},
 					}).Style(s.AlignSelf(s.Start))
 					clearBlocked := mount.GuardSelfRelease(clearBtn, probe)

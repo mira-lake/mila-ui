@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -34,31 +35,28 @@ func TestButtonCompactMiniSizesAndPillAcrossAppearances(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Row().Style(s.Padding(16), s.Gap(8), s.Align(s.Center)).Children(func() {
 				button.Button("Compact", button.Options{
-					Icon: icons.Filter(),
+					Icon: icons.Filter,
 					Style: button.Style{
-						Variant:      button.Neutral,
-						Size:         button.Compact,
-						ReduceMotion: true,
+						Variant: button.Neutral,
+						Size:    button.Compact,
 					},
 				}).OnClick(func() { compactClicks++ })
 
 				button.IconButton("Clear", icons.X(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Mini,
-					Pill:         true,
-					ReduceMotion: true,
+					Variant: button.Quiet,
+					Size:    button.Mini,
+					Pill:    true,
 				}).OnClick(func() { miniClicks++ })
 
 				button.Button("Pill chip", button.Options{
 					Style: button.Style{
-						Variant:      button.Primary,
-						Size:         button.Compact,
-						Pill:         true,
-						ReduceMotion: true,
+						Variant: button.Primary,
+						Size:    button.Compact,
+						Pill:    true,
 					},
 				}).OnClick(func() { pillClicks++ })
 			})
-		}, testkit.WithSize(360, 96), testkit.WithMode(mode))
+		}, testkit.WithSize(360, 96), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 
 		compactNode, ok := tt.AccessByRole(ui.RoleButton, "Compact")
 		if !ok || compactNode.Bounds.H != theme.ControlHeightCompact {
@@ -97,21 +95,24 @@ func TestButtonPillAndSplitButtonCornersPaintDistinctly(t *testing.T) {
 			).Children(func() {
 				ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 					button.Button("Square", button.Options{
-						Style: button.Style{Variant: button.Primary, Size: button.Compact, Pill: false, ReduceMotion: true},
+						Style: button.Style{Variant: button.Primary, Size: button.Compact, Pill: false},
 					})
 					button.Button("Capsule", button.Options{
-						Style: button.Style{Variant: button.Primary, Size: button.Compact, Pill: true, ReduceMotion: true},
+						Style: button.Style{Variant: button.Primary, Size: button.Compact, Pill: true},
 					})
-					button.SplitButton(splitOpen, "Deploy", "More deploy actions", button.Options{
-						Style:    button.Style{Variant: button.Primary, Size: button.Compact, Pill: true, Busy: true, ReduceMotion: true},
-						Progress: true,
+					button.SplitButton(splitOpen, "Deploy", button.SplitOptions{
+						MenuLabel: prop.Str("More deploy actions"),
+						Button: button.Options{
+							Style:    button.Style{Variant: button.Primary, Size: button.Compact, Pill: true, Busy: prop.True},
+							Progress: true,
+						},
 					})
 				})
 			})
 		}, testkit.WithSize(420, 120), testkit.WithAppearanceOptions(theme.AppearanceOptions{
 			Mode:   theme.AppearanceLight,
 			Radius: theme.RadiusSharp,
-		}))
+		}), testkit.WithReduceMotion(true))
 		tt.SetDirection(dir)
 		tt.Frame()
 
@@ -157,22 +158,21 @@ func TestCompactMiniDensityAcrossButtonFamily(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
 			button.SendButton(button.SendButtonOptions{
-				Size:         button.Mini,
-				ReduceMotion: true,
-				Labels:       button.SendButtonLabels{Send: "Send"},
-				OnSend:       func() {},
+				Size:   button.Mini,
+				Labels: button.SendButtonLabels{Send: prop.Str("Send")},
+				OnSend: func() {},
 			})
 
 			button.ToggleGroup([]button.ToggleItem{
 				{ID: "b", Label: "Bold", On: bold},
 				{ID: "i", Label: "Italic", On: italic},
-			}, button.ToggleGroupOptions{Label: "Format", Size: button.Mini, ReduceMotion: true})
+			}, button.ToggleGroupOptions{Label: prop.Str("Format"), Size: button.Mini})
 
-			button.SlideConfirm(confirmedCompact, "Compact slide", button.SlideConfirmOptions{Size: button.Compact, ReduceMotion: true})
+			button.SlideConfirm(confirmedCompact, "Compact slide", button.SlideConfirmOptions{Size: button.Compact})
 
-			button.SlideConfirm(confirmedMini, "Mini slide", button.SlideConfirmOptions{Size: button.Mini, ReduceMotion: true})
+			button.SlideConfirm(confirmedMini, "Mini slide", button.SlideConfirmOptions{Size: button.Mini})
 		})
-	}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	if sendBtn, ok := tt.AccessByRole(ui.RoleButton, "Send"); !ok || sendBtn.Bounds.H != theme.ControlHeightMini {
 		t.Fatalf("Mini SendButton bounds = %+v, ok=%v, want H=%.0f", sendBtn.Bounds, ok, theme.ControlHeightMini)

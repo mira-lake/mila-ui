@@ -3,6 +3,7 @@ package paintutil_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -106,5 +107,64 @@ func TestSameNativeThemeHandlesBuildAdjustmentsAndInactiveDimming(t *testing.T) 
 	}
 	if paintutil.SameNativeTheme(tokLight.Native, dark, false) {
 		t.Fatal("light tokens should still diverge from dark theme when window is inactive")
+	}
+}
+
+func TestTokenStampDistinguishesAppearancesAndAllocFree(t *testing.T) {
+	if got := paintutil.TokenStamp(nil); got != 0 {
+		t.Fatalf("TokenStamp(nil) = %d, want 0", got)
+	}
+	light := theme.Resolve(theme.AppearanceLight, false)
+	dark := theme.Resolve(theme.AppearanceDark, false)
+	black := theme.Resolve(theme.AppearanceBlack, false)
+	hcLight := theme.ResolveOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}, false)
+	rmLight := theme.ResolveOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight, ReduceMotion: true}, false)
+
+	stamps := []uint64{
+		paintutil.TokenStamp(light),
+		paintutil.TokenStamp(dark),
+		paintutil.TokenStamp(black),
+		paintutil.TokenStamp(hcLight),
+		paintutil.TokenStamp(rmLight),
+	}
+	seen := map[uint64]bool{}
+	for i, st := range stamps {
+		if st == 0 {
+			t.Fatalf("stamp[%d] = 0, want nonzero", i)
+		}
+		if seen[st] {
+			t.Fatalf("duplicate stamp[%d] = %d", i, st)
+		}
+		seen[st] = true
+	}
+	if paintutil.TokenStamp(light) != stamps[0] {
+		t.Fatal("TokenStamp is not deterministic")
+	}
+	if allocs := testing.AllocsPerRun(50, func() {
+		_ = paintutil.TokenStamp(light)
+	}); allocs != 0 {
+		t.Fatalf("TokenStamp allocs = %v, want 0", allocs)
+	}
+
+	// Single-field visual mutations (Accent, Status, Action, Shadow, Traits)
+	// must each alter TokenStamp so keyed icon palettes and painted controls rebuild.
+	baseStamp := paintutil.TokenStamp(light)
+	alt := s.RGBA(12, 34, 56, 255)
+	mutations := []struct {
+		name string
+		edit func(*theme.Tokens)
+	}{
+		{"Accent.Blue.Mark", func(tok *theme.Tokens) { tok.Accent.Blue.Mark = alt }},
+		{"Status.Success.Fill", func(tok *theme.Tokens) { tok.Status.Success.Fill = alt }},
+		{"Action.SecondaryHover", func(tok *theme.Tokens) { tok.Action.SecondaryHover = alt }},
+		{"Shadow.Card.Color", func(tok *theme.Tokens) { tok.Shadow.Card.Color = alt }},
+		{"Traits.SuppressShadows", func(tok *theme.Tokens) { tok.Traits.SuppressShadows = !tok.Traits.SuppressShadows }},
+	}
+	for _, tc := range mutations {
+		cp := *light
+		tc.edit(&cp)
+		if got := paintutil.TokenStamp(&cp); got == baseStamp {
+			t.Fatalf("TokenStamp missed single-field mutation %s", tc.name)
+		}
 	}
 }

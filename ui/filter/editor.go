@@ -755,18 +755,17 @@ func buildEditor(
 			ui.DynamicOn(cascadeMemo.Get, func(isCascade bool) {
 				addOpts := button.Options{
 					Style: button.Style{
-						Size:             button.Small,
-						Variant:          button.Neutral,
-						DisabledFunc:     env.isAddDisabled,
-						ReduceMotionFunc: env.reduced.Get,
+						Size:    button.Small,
+						Variant: button.Neutral,
 					},
-					Icon: icons.Plus(),
+					Icon: icons.Plus,
 				}
 				addLabelFn := func() string { return env.resolvedLabels().Add }
 
+				addDisabled := func() bool { return env.isAddDisabled() }
 				if isCascade {
 					m := ui.MenuBase(env.openSig)
-					add := button.StyleButton(m.Trigger, addOpts.Style).Label(addLabelFn)
+					add := button.StyleButton(m.Trigger, addOpts.Style).Disabled(addDisabled).Label(addLabelFn)
 					button.RenderContent(add, addLabelFn, addOpts)
 					addStyleFn(add)
 					env.addSlot.Bind(add)
@@ -780,7 +779,7 @@ func buildEditor(
 					return
 				}
 
-				add := button.Button(addLabelFn, addOpts)
+				add := button.Button(addLabelFn, addOpts).Disabled(addDisabled)
 				addStyleFn(add)
 				add.HasPopup(ui.PopupMenu).Expanded(env.openSig.Get)
 				env.addSlot.Bind(add)
@@ -831,12 +830,10 @@ func buildEditor(
 					return env.resolvedLabels().Clear
 				}, button.Options{
 					Style: button.Style{
-						Size:             button.Small,
-						Variant:          button.Quiet,
-						DisabledFunc:     clearDisabled,
-						ReduceMotionFunc: env.reduced.Get,
+						Size:    button.Small,
+						Variant: button.Quiet,
 					},
-				}).Style(
+				}).Disabled(clearDisabled).Style(
 					s.Height(filterControlHeight),
 					s.Padding(0, 8),
 					s.Dynamic(func() s.Attr {

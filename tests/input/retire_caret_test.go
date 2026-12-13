@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCompositeEditorRetiresCaret(t *testing.T) {
@@ -24,16 +25,16 @@ func TestCompositeEditorRetiresCaret(t *testing.T) {
 					ui.Show(show, func() {
 						switch kind {
 						case "decimal":
-							input.DecimalInput(value, input.DecimalInputOptions{Label: label})
+							input.DecimalInput(value, input.DecimalInputOptions{Label: prop.Str(label)})
 						case "number":
-							input.NumberInput(value, input.NumberOptions{Label: label})
+							input.NumberInput(value, input.NumberOptions{Label: prop.Str(label)})
 						case "auto":
-							input.AutoValue(value, input.AutoValueOptions{Label: label})
+							input.AutoValue(value, input.AutoValueOptions{Label: prop.Str(label)})
 						case "code":
-							input.CodeInput(code, input.CodeInputOptions{Label: "Code"})
+							input.CodeInput(code, input.CodeInputOptions{Label: prop.Str("Code")})
 						}
 					})
-					sibling = input.Input(nil, input.Options{Label: "Sibling"})
+					sibling = input.Input(nil, input.Options{Label: prop.Str("Sibling")})
 				})
 			}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
 			h.SetLocale("en")

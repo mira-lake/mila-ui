@@ -338,7 +338,7 @@ func renderActionClusterFan(d *actionClusterDemo) {
 				return actionClusterCopy(locale, "ExpandBtn")
 			}
 			button.Button(toggleLabel, button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get},
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(func() {
 				d.FanOpen.Set(!d.FanOpen.Peek())
 			})
@@ -383,8 +383,8 @@ func renderActionClusterCorner(d *actionClusterDemo) {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Wrap(true), style.Gap(8)).Children(func() {
 			clusterHeading(locale, "CornerTitle", "CornerHint")
 			holdBtn := button.Button(actionClusterCopy(locale, "HoldToPeek"), button.Options{
-				Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get},
-				Icon:  icons.Zap(),
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+				Icon:  icons.Zap,
 			})
 			// Another button can take capture without sending a release here.
 			// Keep Space and pointer holds separate from the trigger's own toggle.

@@ -40,14 +40,15 @@ func SelectionRing(el ui.Element, tokens ui.Reader[*theme.Tokens], active ui.Rea
 		p.Border(box, PainterColor(p, tok, tok.Focus.Ring), ringWidth, max(0, rad-inset))
 	})
 	var (
-		initialized bool
-		lastTok     *theme.Tokens
-		lastActive  bool
-		lastRad     float32
-		rev         uint64
+		initialized  bool
+		lastTokStamp uint64
+		lastActive   bool
+		lastRad      float32
+		rev          uint64
 	)
 	readers.WatchUint64(func() uint64 {
 		tok := tokens.Get()
+		tokStamp := TokenStamp(tok)
 		on := active.Get()
 		rad := float32(0)
 		if tok != nil {
@@ -56,8 +57,8 @@ func SelectionRing(el ui.Element, tokens ui.Reader[*theme.Tokens], active ui.Rea
 				rad = radius(tok)
 			}
 		}
-		if !initialized || tok != lastTok || on != lastActive || rad != lastRad {
-			lastTok, lastActive, lastRad = tok, on, rad
+		if !initialized || tokStamp != lastTokStamp || on != lastActive || rad != lastRad {
+			lastTokStamp, lastActive, lastRad = tokStamp, on, rad
 			rev++
 		}
 		return rev

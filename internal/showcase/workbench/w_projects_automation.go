@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -116,7 +117,7 @@ func (f *projectConfig) scopeCard() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.NoShrink(true)).Children(func() {
 				ui.Show(overridden, func() {
 					reset := button.Button(wbText(locale, "恢复继承", "Reset to inherited"), button.Options{
-						Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: f.reduced},
+						Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 					})
 					onProjectClick(reset, func() {
 						if !f.current() {
@@ -249,7 +250,7 @@ func (e projectAutomationEditor) setup() {
 	wait := ui.NewSignal(h.WaitBeforeAgent)
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
 		input.Input(text, input.Options{
-			Label: wbText(locale, "建树后脚本", "Setup command"), Placeholder: "pnpm install", Size: button.Small,
+			Label: wbProp(locale, "建树后脚本", "Setup command"), Placeholder: prop.Str("pnpm install"), Size: button.Small,
 		}).Style(e.ink.mono)
 		checkbox.Checkbox(wait, checkbox.Options{
 			Label: wbText(locale, "等前置脚本完成后再启动 Agent", "Wait for setup before starting Agent"), ReduceMotion: e.reduced,
@@ -266,7 +267,7 @@ func (e projectAutomationEditor) teardown() {
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 			input.Input(text, input.Options{
-				Label: wbText(locale, "删树前脚本", "Teardown command"), Placeholder: "docker compose down", Size: button.Small,
+				Label: wbProp(locale, "删树前脚本", "Teardown command"), Placeholder: prop.Str("docker compose down"), Size: button.Small,
 			}).Style(e.ink.mono)
 		})
 		picker.Select(timeout, []picker.SelectOption{{ID: "60", Label: "60s"}, {ID: "120", Label: "120s"}, {ID: "300", Label: "300s"}}, picker.SelectOptions{
@@ -322,18 +323,17 @@ func (e projectAutomationEditor) check(field *bool, label string) *ui.Signal[boo
 func (e projectAutomationEditor) addButton(label string, a, b *ui.Signal[string], add func()) {
 	ui.Column().Style(s.Grow(1), s.MinWidth(0))
 	addButton := button.Button(label, button.Options{
-		Icon: icons.Plus(),
+		Icon: icons.Plus,
 		Style: button.Style{
-			Variant: button.Neutral, Size: button.Compact, ReduceMotion: e.reduced,
-			DisabledFunc: func() bool { return strings.TrimSpace(a.Get()) == "" || strings.TrimSpace(b.Get()) == "" },
+			Variant: button.Neutral, Size: button.Compact,
 		},
-	})
+	}).Disabled(func() bool { return strings.TrimSpace(a.Get()) == "" || strings.TrimSpace(b.Get()) == "" })
 	onProjectClick(addButton, add)
 }
 
 func (e projectAutomationEditor) removeButton(label string, remove func()) {
 	removeButton := button.IconButton(label, icons.X(), button.Style{
-		Variant: button.Quiet, Size: button.Compact, ReduceMotion: e.reduced,
+		Variant: button.Quiet, Size: button.Compact,
 	})
 	onProjectClick(removeButton, func() {
 		remove()
@@ -419,15 +419,15 @@ func (e projectAutomationEditor) symlinks() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						input.Input(target, input.Options{
-							Label:       wbText(locale, "Worktree 内路径", "Worktree relative path"),
-							Placeholder: wbText(locale, "如 docs-local", "e.g. docs-local"), Size: button.Small,
+							Label:       wbProp(locale, "Worktree 内路径", "Worktree relative path"),
+							Placeholder: wbProp(locale, "如 docs-local", "e.g. docs-local"), Size: button.Small,
 						}).Style(ink.mono)
 					})
 					ui.Text("→").Style(ink.caption, ink.muted, s.NoShrink(true)).AccessHidden(true)
 					ui.Column().Style(s.Grow(2), s.MinWidth(0)).Children(func() {
 						input.Input(source, input.Options{
-							Label:       wbText(locale, "源目录路径", "Source directory path"),
-							Placeholder: wbText(locale, "如 ~/notes/studio-docs", "e.g. ~/notes/studio-docs"), Size: button.Small,
+							Label:       wbProp(locale, "源目录路径", "Source directory path"),
+							Placeholder: wbProp(locale, "如 ~/notes/studio-docs", "e.g. ~/notes/studio-docs"), Size: button.Small,
 						}).OnSubmit(add).Style(ink.mono)
 					})
 				})
@@ -478,13 +478,12 @@ func (e projectAutomationEditor) copies() {
 					}
 				}
 				input.ActionInput(value, input.ActionInputOptions{
-					Input:  input.Options{Label: wbText(locale, "复制路径规则", "Copy pattern"), Placeholder: ".env, .env.local, config/*.local", Size: button.Small},
-					Action: wbText(locale, "添加规则", "Add pattern"), Icon: icons.Plus(), Variant: button.Neutral,
-					OnSubmitFunc: func() func(string) {
-						if strings.TrimSpace(value.Get()) == "" {
-							return nil
+					Input:  input.Options{Label: wbProp(locale, "复制路径规则", "Copy pattern"), Placeholder: prop.Str(".env, .env.local, config/*.local"), Size: button.Small},
+					Action: wbProp(locale, "添加规则", "Add pattern"), Icon: icons.Plus, Variant: button.Neutral,
+					OnSubmit: func(text string) {
+						if strings.TrimSpace(text) != "" {
+							add(text)
 						}
-						return add
 					},
 				}).Style(ink.mono)
 			})
@@ -546,12 +545,12 @@ func (e projectAutomationEditor) quickActions() {
 				})
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 					ui.Column().Style(s.Width(projectsConfigQANameWidth), s.NoShrink(true)).Children(func() {
-						input.Input(name, input.Options{Label: wbText(locale, "命令名称", "Action name"), Placeholder: wbText(locale, "名称，如 开发服", "Name, e.g. Dev server"), Size: button.Small})
+						input.Input(name, input.Options{Label: wbProp(locale, "命令名称", "Action name"), Placeholder: wbProp(locale, "名称，如 开发服", "Name, e.g. Dev server"), Size: button.Small})
 					})
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						input.Input(cmd, input.Options{
-							Label:       wbText(locale, "命令内容", "Action command"),
-							Placeholder: wbText(locale, "命令，如 pnpm dev", "Command, e.g. pnpm dev"),
+							Label:       wbProp(locale, "命令内容", "Action command"),
+							Placeholder: wbProp(locale, "命令，如 pnpm dev", "Command, e.g. pnpm dev"),
 							Size:        button.Small,
 						}).OnSubmit(add).Style(ink.mono)
 					})

@@ -525,12 +525,10 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 					func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "switchRetry", nil) },
 					button.Options{
 						Style: button.Style{
-							Size:             button.Small,
-							DisabledFunc:     retryDis.Get,
-							ReduceMotionFunc: readReduceOpt,
+							Size: button.Small,
 						},
 					},
-				).Style(s.AlignSelf(s.Start))
+				).Disabled(retryDis.Get).Style(s.AlignSelf(s.Start))
 				blocked := guardField(retryBtn, func(f *status.PreferenceField[bool]) bool {
 					return !peekDisabled(f) && f.Known && (f.State == status.SaveFailed || f.State == status.Unsaved)
 				})
@@ -553,12 +551,10 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 					func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "switchCheck", nil) },
 					button.Options{
 						Style: button.Style{
-							Size:             button.Small,
-							DisabledFunc:     checkDis.Get,
-							ReduceMotionFunc: readReduceOpt,
+							Size: button.Small,
 						},
 					},
-				).Style(s.AlignSelf(s.Start))
+				).Disabled(checkDis.Get).Style(s.AlignSelf(s.Start))
 				blocked := guardField(checkBtn, func(f *status.PreferenceField[bool]) bool {
 					return !ui.Untrack(readDisOpt) && !f.Closed() && f.State == status.SaveUnknown && peekCheck() != nil
 				})

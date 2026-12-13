@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -80,9 +81,9 @@ func TestTabsKeepNativeDraftUndoAcrossSwitchReorderAndLocale(t *testing.T) {
 		ui.NewSignal(""),
 	}
 	panels := map[string]func(){
-		"one":   func() { input.Input(drafts[0], input.Options{Label: "notes one"}) },
-		"two":   func() { input.Input(drafts[1], input.Options{Label: "notes two"}) },
-		"three": func() { input.Input(drafts[2], input.Options{Label: "notes three"}) },
+		"one":   func() { input.Input(drafts[0], input.Options{Label: prop.Str("notes one")}) },
+		"two":   func() { input.Input(drafts[1], input.Options{Label: prop.Str("notes two")}) },
+		"three": func() { input.Input(drafts[2], input.Options{Label: prop.Str("notes three")}) },
 	}
 	notice := ui.NewSignal("")
 	renamed := ui.NewSignal(false)
@@ -417,7 +418,7 @@ func TestTabsInactivePointerCloseKeepsEditorFocus(t *testing.T) {
 	accept := false
 	items := ui.NewSignalFunc([]tabs.Item{
 		{ID: "one", Label: "One", Content: func() {
-			input.Input(draft, input.Options{Label: "Draft"})
+			input.Input(draft, input.Options{Label: prop.Str("Draft")})
 		}},
 		{ID: "two", Label: "Two", Closable: true},
 	}, nil)
@@ -499,7 +500,7 @@ func TestTabsHostRemovalRecoversLostTabOrPanelFocus(t *testing.T) {
 			items := ui.NewSignalFunc([]tabs.Item{
 				{ID: "left", Label: "Left"},
 				{ID: "active", Label: "Active", Content: func() {
-					input.Input(draft, input.Options{Label: "Draft"})
+					input.Input(draft, input.Options{Label: prop.Str("Draft")})
 				}},
 				{ID: "right", Label: "Right"},
 			}, nil)

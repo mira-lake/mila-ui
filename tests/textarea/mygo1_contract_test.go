@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,7 +23,7 @@ func TestTextAreaValueFuncSwapStabilityAndSessionRetirement(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320), s.Padding(12)).Children(func() {
-			input.SettingRow(input.FieldOptions{Label: "Field Label"}, func() ui.Element {
+			input.SettingRow(input.FieldOptions{Label: prop.Str("Field Label")}, func() ui.Element {
 				ed = textarea.TextArea(nil, textarea.Options{
 					ValueFunc: active.Get,
 					MinLines:  2,

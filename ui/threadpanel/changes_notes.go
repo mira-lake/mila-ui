@@ -177,11 +177,10 @@ func renderLineSelectionBar(
 			attachLabel := panelText("threadPanelChangesAttachToChat", nil)
 			onAttach := o.OnAttachToChat
 			onPanelClick(button.Button(attachLabel, button.Options{
-				Icon: icons.Paperclip(),
+				Icon: icons.Paperclip,
 				Style: button.Style{
-					Variant:      button.Neutral,
-					Size:         button.Mini,
-					ReduceMotion: reduced,
+					Variant: button.Neutral,
+					Size:    button.Mini,
 				},
 			}).Key("sel-attach"), func() {
 				defer state.Refresh()
@@ -203,11 +202,10 @@ func renderLineSelectionBar(
 		if o.OnAddNote != nil || o.OnSendNoteNow != nil {
 			addNoteLabel := panelText("threadPanelChangesAddNote", nil)
 			onPanelClick(button.Button(addNoteLabel, button.Options{
-				Icon: icons.MessageSquarePlus(),
+				Icon: icons.MessageSquarePlus,
 				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Mini,
-					ReduceMotion: reduced,
+					Variant: button.Quiet,
+					Size:    button.Mini,
 				},
 			}).Key("sel-add-note"), func() {
 				defer state.Refresh()
@@ -220,9 +218,8 @@ func renderLineSelectionBar(
 
 		clearLabel := panelText("threadPanelChangesClearSelection", nil)
 		onPanelClick(button.IconButton(clearLabel, icons.X(), button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Mini,
-			ReduceMotion: reduced,
+			Variant: button.Quiet,
+			Size:    button.Mini,
 		}).Key("sel-clear"), func() {
 			defer state.Refresh()
 			entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
@@ -346,9 +343,8 @@ func renderInlineSavedNote(note ChangeReviewNote, onDelete func(string), reduced
 					delLabel := panelText("threadPanelChangesDeleteNote", nil)
 					id := note.ID
 					onPanelClick(button.IconButton(delLabel, icons.Trash2(), button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Mini,
-						ReduceMotion: reduced,
+						Variant: button.Quiet,
+						Size:    button.Mini,
 					}).Key("note-delete"), func() {
 						onDelete(id)
 					})
@@ -427,9 +423,8 @@ func renderInlineDraftCard(state *ChangesState, o ChangesOptions, reduced bool) 
 
 				onPanelClick(button.Button(panelText("threadPanelChangesCancel", nil), button.Options{
 					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Mini,
-						ReduceMotion: reduced,
+						Variant: button.Quiet,
+						Size:    button.Mini,
 					},
 				}).Key("draft-cancel"), func() {
 					defer state.Refresh()
@@ -440,12 +435,10 @@ func renderInlineDraftCard(state *ChangesState, o ChangesOptions, reduced bool) 
 					onAdd := o.OnAddNote
 					onPanelClick(button.Button(panelText("threadPanelChangesAddToQueue", nil), button.Options{
 						Style: button.Style{
-							Variant:      button.Neutral,
-							Size:         button.Mini,
-							DisabledFunc: emptyDraft,
-							ReduceMotion: reduced,
+							Variant: button.Neutral,
+							Size:    button.Mini,
 						},
-					}).Key("draft-add"), func() {
+					}).Disabled(emptyDraft).Key("draft-add"), func() {
 						defer state.Refresh()
 						if !state.draftActive {
 							return
@@ -464,12 +457,10 @@ func renderInlineDraftCard(state *ChangesState, o ChangesOptions, reduced bool) 
 					onSendNow := o.OnSendNoteNow
 					onPanelClick(button.Button(panelText("threadPanelChangesSendNow", nil), button.Options{
 						Style: button.Style{
-							Variant:      button.Primary,
-							Size:         button.Mini,
-							DisabledFunc: emptyDraft,
-							ReduceMotion: reduced,
+							Variant: button.Primary,
+							Size:    button.Mini,
 						},
-					}).Key("draft-send-now"), func() {
+					}).Disabled(emptyDraft).Key("draft-send-now"), func() {
 						defer state.Refresh()
 						if !state.draftActive {
 							return
@@ -516,11 +507,10 @@ func renderChangesNotesTray(
 	ui.Column().Key("notes-tray").Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0), s.Background(tok.Surface.Subtle), s.BorderColor(seamColor(tok)), s.BorderWidth(theme.BorderWidthBase, 0, 0, 0)).Children(func() {
 		ui.Row().Key("notes-bar").Style(s.Width(s.Fill), s.Height(changesNotesTrayHeight), s.MinWidth(0), s.Padding(0, theme.SpaceTight), s.Gap(theme.SpaceHairline), s.Align(s.Center)).Children(func() {
 			onPanelClick(button.Button(title, button.Options{
-				Icon: chevron,
+				Icon: func() *ui.SVG { return chevron },
 				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
+					Variant: button.Quiet,
+					Size:    button.Compact,
 				},
 			}).Key("notes-toggle").Style(s.MinWidth(0)).Style(s.Shrink(1)).Expanded(state.NotesOpen), func() {
 				defer state.Refresh()
@@ -530,11 +520,9 @@ func renderChangesNotesTray(
 			ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 
 			onPanelClick(button.IconButton(title+" ↑", icons.ChevronUp(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				Disabled:     navDisabled,
-				ReduceMotion: reduced,
-			}).Key("note-prev"), func() {
+				Variant: button.Quiet,
+				Size:    button.Compact,
+			}).Disabled(navDisabled).Key("note-prev"), func() {
 				defer state.Refresh()
 				stepReviewNote(state, prefs, data, dupPaths, -1, o.OnSelectFile)
 			})
@@ -543,33 +531,28 @@ func renderChangesNotesTray(
 					Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.NoShrink(true))
 			}
 			onPanelClick(button.IconButton(title+" ↓", icons.ChevronDown(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				Disabled:     navDisabled,
-				ReduceMotion: reduced,
-			}).Key("note-next"), func() {
+				Variant: button.Quiet,
+				Size:    button.Compact,
+			}).Disabled(navDisabled).Key("note-next"), func() {
 				defer state.Refresh()
 				stepReviewNote(state, prefs, data, dupPaths, 1, o.OnSelectFile)
 			})
 
 			button.CopyButton(copyLabel, formatted, button.CopyButtonOptions{
 				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					IconOnly:     !wide,
-					ReduceMotion: reduced,
+					Variant:  button.Quiet,
+					Size:     button.Compact,
+					IconOnly: !wide,
 				},
 			}).Key("copy-notes").Style(s.AlignSelf(s.Center))
 
 			onPanelClick(button.Button(sendLabel, button.Options{
-				Icon: icons.Send(),
+				Icon: icons.Send,
 				Style: button.Style{
-					Variant:      button.Primary,
-					Size:         button.Compact,
-					Disabled:     o.OnSendNotes == nil,
-					ReduceMotion: reduced,
+					Variant: button.Primary,
+					Size:    button.Compact,
 				},
-			}).Key("send-notes"), func() {
+			}).Disabled(o.OnSendNotes == nil).Key("send-notes"), func() {
 				if o.OnSendNotes != nil {
 					o.OnSendNotes(slices.Clone(data.Notes))
 				}
@@ -609,11 +592,10 @@ func renderChangesNotesTray(
 						ui.Row().Key("row-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 							if loc != "" {
 								onPanelClick(button.Button(loc, button.Options{
-									Icon: icons.MessageSquare(),
+									Icon: icons.MessageSquare,
 									Style: button.Style{
-										Variant:      button.Quiet,
-										Size:         button.Mini,
-										ReduceMotion: reduced,
+										Variant: button.Quiet,
+										Size:    button.Mini,
 									},
 								}).Key("jump").Style(s.Padding(0, theme.SpaceHairline)).Style(s.Font(tok.Typography.MonoFont)), func() {
 									defer state.Refresh()
@@ -625,9 +607,8 @@ func renderChangesNotesTray(
 								delLabel := panelText("threadPanelChangesDeleteNote", nil)
 								id := current.ID
 								onPanelClick(button.IconButton(delLabel, icons.Trash2(), button.Style{
-									Variant:      button.Quiet,
-									Size:         button.Mini,
-									ReduceMotion: reduced,
+									Variant: button.Quiet,
+									Size:    button.Mini,
 								}).Key("delete"), func() {
 									o.OnDeleteNote(id)
 								})

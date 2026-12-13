@@ -623,7 +623,7 @@ func newCardFooter(state func() *State, side func() Side, attempt func() Attempt
 }
 
 func (f *cardFooter) style() button.Style {
-	return button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: f.disabled, ReduceMotionFunc: f.reduced.Get}
+	return button.Style{Variant: button.Quiet, Size: button.Small}
 }
 
 func (f *cardFooter) copyButton(readLabel func() string) {
@@ -639,7 +639,7 @@ func (f *cardFooter) copyButton(readLabel func() string) {
 		}, button.CopyButtonOptions{
 			RetainFocus: true,
 			Style:       style,
-		})
+		}).Disabled(f.disabled)
 	})
 }
 
@@ -691,7 +691,7 @@ func (f *cardFooter) session(tokens ui.Reader[*theme.Tokens], readAttempt func()
 					}),
 				)
 			},
-		}).Description(descFn).Tooltip(descFn).Style(
+		}).Disabled(f.disabled).Description(descFn).Tooltip(descFn).Style(
 			s.Grow(1),
 			s.Shrink(1),
 			s.MinWidth(0),
@@ -711,7 +711,7 @@ func (f *cardFooter) details() {
 }
 
 func (f *cardFooter) icon(kind IntentKind, icon *ui.SVG, label func() string) {
-	f.bind(button.IconButton(label, icon, f.style()), kind, label)
+	f.bind(button.IconButton(label, icon, f.style()).Disabled(f.disabled), kind, label)
 }
 
 func (f *cardFooter) bind(b ui.Element, kind IntentKind, label func() string) {

@@ -424,7 +424,7 @@ func selectAction(
 ) ui.Element {
 	btn := button.Button(label, button.Options{
 		Style: button.Style{
-			Variant: button.Quiet, IconOnly: true, DisabledFunc: disabled, ReduceMotion: true,
+			Variant: button.Quiet, IconOnly: true,
 		},
 		Content: func() {
 			icon().
@@ -437,7 +437,7 @@ func selectAction(
 				})).
 				AccessHidden(true)
 		},
-	}).KeepFocus()
+	}).Disabled(disabled).KeepFocus()
 
 	guard := guardPickerPress(btn, probe, func() bool { return ui.Untrack(disabled) })
 

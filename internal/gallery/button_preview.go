@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func selectButtonPreview(id string) catalogCardRenderer {
@@ -38,7 +39,7 @@ func selectButtonPreview(id string) catalogCardRenderer {
 	case "button-icon-text":
 		draw = func(s *State, d *buttonExample) {
 			c := ui.Current()
-			button.Button(galleryText(c.Locale(), "buttonFamilyPreview03"), button.Options{Icon: icons.Plus()})
+			button.Button(galleryText(c.Locale(), "buttonFamilyPreview03"), button.Options{Icon: icons.Plus})
 		}
 	case "button-icon":
 		draw = func(s *State, d *buttonExample) {
@@ -48,11 +49,14 @@ func selectButtonPreview(id string) catalogCardRenderer {
 		}
 	case "button-toggle":
 		draw = func(s *State, d *buttonExample) {
-			button.ToggleButton(d.On, "Fast", button.Options{Icon: icons.Zap()})
+			button.ToggleButton(d.On, "Fast", button.Options{Icon: icons.Zap})
 		}
 	case "button-mode":
 		draw = func(s *State, d *buttonExample) {
-			button.ModeButton(d.Build, button.ButtonMode{Label: "Plan", Icon: icons.Lightbulb()}, button.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: button.Primary}, button.Style{})
+			button.ModeButton(d.Build, [2]button.ButtonMode{
+				{Label: prop.Str("Plan"), Icon: icons.Lightbulb},
+				{Label: prop.Str("Build"), Icon: icons.Wrench, Variant: button.Primary},
+			}, button.Style{})
 		}
 	case "button-menu":
 		draw = func(s *State, d *buttonExample) {
@@ -62,7 +66,9 @@ func selectButtonPreview(id string) catalogCardRenderer {
 	case "button-split":
 		draw = func(s *State, d *buttonExample) {
 			c := ui.Current()
-			action, menu := button.SplitButton(d.Open, galleryText(c.Locale(), "buttonFamilyPreview07"), galleryText(c.Locale(), "buttonFamilyPreview08"), button.Options{})
+			action, menu := button.SplitButton(d.Open, galleryText(c.Locale(), "buttonFamilyPreview07"), button.SplitOptions{
+				MenuLabel: func() string { return galleryText(c.Locale(), "buttonFamilyPreview08") },
+			})
 			action.OnClick(setText(d.Last, "buttonFamilyPreview09"))
 			s.buttonMenu(menu, d)
 		}
@@ -73,7 +79,7 @@ func selectButtonPreview(id string) catalogCardRenderer {
 	case "button-motion":
 		draw = func(s *State, d *buttonExample) {
 			c := ui.Current()
-			button.Button(galleryText(c.Locale(), "buttonFamilyPreview11"), button.Options{Icon: icons.RefreshCw(), IconAngleFunc: d.Angle.Get}).OnClick(func() { d.Angle.Set(d.Angle.Peek() + 360) })
+			button.Button(galleryText(c.Locale(), "buttonFamilyPreview11"), button.Options{Icon: icons.RefreshCw, IconAngle: d.Angle.Get}).OnClick(func() { d.Angle.Set(d.Angle.Peek() + 360) })
 		}
 	default:
 		return nil

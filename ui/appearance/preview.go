@@ -154,8 +154,8 @@ func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue])
 		})
 	})
 	ui.Row().Style(row).Children(func() {
-		button.Button(u.label("appearanceSandboxPrimary"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small, ReduceMotionFunc: u.reduced}})
-		button.Button(u.label("appearanceSandboxSecondary"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: u.reduced}})
+		button.Button(u.label("appearanceSandboxPrimary"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small}})
+		button.Button(u.label("appearanceSandboxSecondary"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}})
 	})
 }
 

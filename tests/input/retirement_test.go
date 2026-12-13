@@ -6,14 +6,14 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestEditorRetirementStopsCaret(t *testing.T) {
-	for _, kind := range []string{"input", "search", "float", "float-buffer"} {
+	for _, kind := range []string{"input", "search", "float"} {
 		t.Run(kind, func(t *testing.T) {
 			show := ui.NewSignal(true)
 			value := ui.NewSignal("")
-			source := ui.NewSignal(value)
 			readOnly := ui.NewSignal(false)
 			var ed *ui.TextInputElement
 			h := testkit.New(t, func() {
@@ -22,11 +22,9 @@ func TestEditorRetirementStopsCaret(t *testing.T) {
 					case "input":
 						ed = input.Input(value, input.Options{})
 					case "search":
-						ed = input.SearchInput(nil, input.SearchOptions{ValueFunc: source.Get})
+						ed = input.SearchInput(value, input.SearchOptions{})
 					case "float":
 						ed = input.FloatInput(value, input.FloatOptions{})
-					case "float-buffer":
-						ed = input.FloatInput(nil, input.FloatOptions{ValueFunc: source.Get})
 					}
 					ed.ReadOnly(readOnly).Label("Draft")
 				})
@@ -72,10 +70,10 @@ func TestEditorRetirementKeepsFocusedSibling(t *testing.T) {
 		ui.Column().Children(func() {
 			ui.For(rows, func(name string) string { return name }, func(name string) {
 				if name == "First" {
-					input.Input(nil, input.Options{Label: name})
+					input.Input(nil, input.Options{Label: prop.Str(name)})
 					return
 				}
-				second = input.Input(value, input.Options{Label: name, ReadOnlyFunc: readOnly.Get})
+				second = input.Input(value, input.Options{Label: prop.Str(name), ReadOnly: readOnly.Get})
 			})
 		})
 	}, testkit.WithSize(320, 140))

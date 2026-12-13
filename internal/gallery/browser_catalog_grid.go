@@ -501,7 +501,7 @@ func (s *State) catalogCard(e CatalogEntry, tile func() catalogTile) ui.Element 
 			ui.Row().Style(style.Width(style.Fill), style.Margin(4, 0, 0, 0), style.Align(style.Center), style.Gap(8)).Children(func() {
 				ui.Text(e.Code).Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(11), paintutil.SecondaryText(tok)).Selectable()
 				ui.Spacer()
-				button.Button(browserLabel("shellOpen"), button.Options{EndIcon: icons.ArrowRight(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("example").Style(style.FontSize(12), style.Height(26), style.Padding(0, 6)).OnClick(open)
+				button.Button(browserLabel("shellOpen"), button.Options{EndIcon: icons.ArrowRight, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("example").Style(style.FontSize(12), style.Height(26), style.Padding(0, 6)).OnClick(open)
 			})
 		})
 	})

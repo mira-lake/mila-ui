@@ -665,11 +665,10 @@ func buildCalendarHeader(
 		}, func() {
 			heading := button.Button(titleText, button.Options{
 				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					DisabledFunc: func() bool { sn := calMemo.Get(); return sn == nil || sn.disabled },
+					Variant: button.Quiet,
+					Size:    button.Small,
 				},
-			})
+			}).Disabled(func() bool { sn := calMemo.Get(); return sn == nil || sn.disabled })
 			styleCalendarHeaderText(heading, tokens, func() s.Attr {
 				return s.Of(s.Shrink(1), s.MinWidth(0), s.Justify(s.Start), s.Padding(0))
 			})
@@ -720,15 +719,14 @@ func buildCalendarArrow(c *ui.Context, calMemo ui.Reader[*calendarViewSnap], bac
 	arrowBtn := button.Button(
 		func() string { return calendarTextFor(c, labelKey) },
 		button.Options{
-			IconFunc: arrowIcon,
+			Icon: arrowIcon,
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				IconOnly:     true,
-				DisabledFunc: arrowDis,
+				Variant:  button.Quiet,
+				Size:     button.Small,
+				IconOnly: true,
 			},
 		},
-	)
+	).Disabled(arrowDis)
 	mount.BindGuardedClick(arrowBtn, nil, func() {
 		sn := calMemo.Peek()
 		if sn == nil || sn.state == nil || sn.disabled {
@@ -808,12 +806,11 @@ func buildCalendarCurrentAction(
 		func() string { return calendarTextFor(c, specMemo.Get().key) },
 		button.Options{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				DisabledFunc: func() bool { return specMemo.Get().disabled },
+				Variant: button.Quiet,
+				Size:    button.Small,
 			},
 		},
-	)
+	).Disabled(func() bool { return specMemo.Get().disabled })
 	styleCalendarHeaderText(action, tokens, func() s.Attr {
 		tok := tokens.Get()
 		return s.Of(

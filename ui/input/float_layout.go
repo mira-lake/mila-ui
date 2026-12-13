@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -70,8 +71,8 @@ func floatMeasure(size theme.ControlSize, app Appearance, notched bool, leading,
 }
 
 type floatLabel struct {
-	text    fieldText
-	metrics *ui.Memo[*floatMetrics]
+	text    prop.Text
+	metrics func() *floatMetrics
 	rtl     ui.Reader[bool]
 	state   fieldState
 	motion  floatMotion
@@ -79,16 +80,16 @@ type floatLabel struct {
 
 func (l floatLabel) inside() {
 	l.overlay(func() s.Attr {
-		m := l.metrics.Get()
+		m := l.metrics()
 		return s.Of(s.InsetStart(m.padStart), s.InsetEnd(m.trail.EditorPadEnd))
 	}, func() inputcore.FloatLabelTransform {
-		return inputcore.ComputeFloatInsideLabelTransform(l.motion.lift.Get(), l.metrics.Get().labelY, l.rtl.Get())
+		return inputcore.ComputeFloatInsideLabelTransform(l.motion.lift.Get(), l.metrics().labelY, l.rtl.Get())
 	})
 }
 
 func (l floatLabel) notch(floating *ui.Memo[bool], current *ui.Element) {
 	label := l.overlay(func() s.Attr {
-		m := l.metrics.Get()
+		m := l.metrics()
 		// Only the target changes layout. While resting, leave room for
 		// both the trailing row and the translation past the leading icon.
 		end := m.raisedInset
@@ -98,7 +99,7 @@ func (l floatLabel) notch(floating *ui.Memo[bool], current *ui.Element) {
 		}
 		return s.Of(s.InsetStart(m.raisedInset), s.InsetEnd(end))
 	}, func() inputcore.FloatLabelTransform {
-		m := l.metrics.Get()
+		m := l.metrics()
 		return inputcore.ComputeFloatNotchLabelTransform(
 			l.motion.lift.Get(), m.labelY, m.raisedInset, m.raisedInset, m.restStart, m.restEnd, l.rtl.Get(),
 		)
@@ -116,12 +117,12 @@ func (l floatLabel) overlay(insets func() s.Attr, pose func() inputcore.FloatLab
 	ui.Row().BaseStyle(floatLabelOverlayBase).
 		PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
 		Style(s.Dynamic(insets)).Children(func() {
-		label = l.text.element()
+		label = ui.Text(l.text)
 		label.BaseStyle(floatLabelTextBase).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
 			Style(
 				paintutil.BodySize(l.state.tokens),
-				s.Dynamic(l.color),
+				s.Dynamic(func() s.Attr { return l.color() }),
 				ui.LivePose(func() s.Transform {
 					tr := pose()
 					return s.Transform{

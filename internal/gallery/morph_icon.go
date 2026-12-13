@@ -156,7 +156,7 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 						}))
 
 					button.Button(morphIconCopy(locale, "ToggleAll"), button.Options{
-						Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
 					}).OnClick(func() {
 						next := activeCount.Peek() != len(d.Active)
 						for i := range d.Active {
@@ -165,8 +165,8 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 					})
 
 					button.Button(morphIconCopy(locale, "Reset"), button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool { return activeCount.Get() == 0 }, ReduceMotionFunc: d.Reduced.Get},
-					}).OnClick(func() {
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).Disabled(func() bool { return activeCount.Get() == 0 }).OnClick(func() {
 						for _, on := range d.Active {
 							on.Set(false)
 						}
@@ -215,7 +215,7 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 						size = button.Small
 					}
 					button.Button(label, button.Options{
-						Style: button.Style{Variant: item.variant, Size: size, IconOnly: iconOnly, ReduceMotionFunc: d.Reduced.Get},
+						Style: button.Style{Variant: item.variant, Size: size, IconOnly: iconOnly},
 						Content: func() {
 							opt := icons.MorphOptions{Size: theme.IconDefault, ReduceMotionFunc: d.Reduced.Get}
 							if small {
@@ -260,7 +260,7 @@ func renderMorphTile(d *morphIconDemo, item morphIconMeta, on *ui.Signal[bool], 
 	}
 	label := func() string { return fmt.Sprintf("%s: %s", item.title, caption()) }
 	button.ToggleButton(on, label, button.Options{
-		Style: button.Style{ReduceMotion: true},
+		Style: button.Style{},
 		Content: func() {
 			ui.Box().Style(style.Width(44), style.Height(44), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				size := func() float32 { return morphIconSizeDIP(d.Size.Get()) }
@@ -309,23 +309,25 @@ icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
 })
 
 // Composed inside a host button that owns focus, actions, and accessible labels.
-button.StyleButton(ui.ButtonBase().Style(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center)).
-    Role(ui.RoleToggleButton).Checked(playing).
-    Label("Toggle playback").
-    OnClick(func() { playing.Set(!playing.Peek()) }).
-    Children(func() {
-        icons.Morph(icons.MorphPlay, playing, icons.MorphOptions{
-            Size:         theme.IconDefault,
-            ColorFunc:    theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.OnPrimary }),
-            ReduceMotion: %t,
-        })
-        ui.Text(func() string {
-            if playing.Get() {
-                return "Stop"
-            }
-            return "Play"
-        }).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500))
-    }), button.Style{Variant: button.Primary, Size: button.Medium, ReduceMotion: %t})`, size, key.Reduced, key.Reduced, key.Reduced)
+theme.WithReducedMotion(ui.NewSignal(%t), func() {
+    button.StyleButton(ui.ButtonBase().Style(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center)).
+        Role(ui.RoleToggleButton).Checked(playing).
+        Label("Toggle playback").
+        OnClick(func() { playing.Set(!playing.Peek()) }).
+        Children(func() {
+            icons.Morph(icons.MorphPlay, playing, icons.MorphOptions{
+                Size:         theme.IconDefault,
+                ColorFunc:    theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.OnPrimary }),
+                ReduceMotion: %t,
+            })
+            ui.Text(func() string {
+                if playing.Get() {
+                    return "Stop"
+                }
+                return "Play"
+            }).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500))
+        }), button.Style{Variant: button.Primary, Size: button.Medium})
+})`, size, key.Reduced, key.Reduced, key.Reduced)
 	})
 }
 

@@ -174,10 +174,10 @@ func renderTextPanelBody(
 					})
 				} else {
 					in := input.Input(editSig, input.Options{
-						LabelFunc:       labelFn,
-						PlaceholderFunc: t.readPlaceholder,
-						ReadOnlyFunc:    t.readBusy,
-						InvalidFunc:     invalidFn,
+						Label:       labelFn,
+						Placeholder: t.readPlaceholder,
+						ReadOnly:    t.readBusy,
+						Invalid:     invalidFn,
 					})
 					editorEl = in.Element
 					setSelection = func(a, b int) { in.SetTextSelection(a, b) }
@@ -441,9 +441,8 @@ func renderTextPanelFooter(
 
 	cancelBtn := button.Button(cancelLabel, button.Options{
 		Style: button.Style{
-			Variant:          button.Quiet,
-			Size:             button.Small,
-			ReduceMotionFunc: d.reducedMemo.Get,
+			Variant: button.Quiet,
+			Size:    button.Small,
 		},
 	}).Key("fp-cancel")
 	attachGuardedClick(cancelBtn, isUnavailableNow, currentSession, false, nil, func() {
@@ -452,10 +451,9 @@ func renderTextPanelFooter(
 
 	submitBtn := button.LoadingButton(submitLabel, button.Options{
 		Style: button.Style{
-			Variant:          button.Primary,
-			Size:             button.Small,
-			BusyFunc:         busyMemo.Get,
-			ReduceMotionFunc: d.reducedMemo.Get,
+			Variant: button.Primary,
+			Size:    button.Small,
+			Busy:    busyMemo.Get,
 		},
 	}).Key("fp-submit")
 	attachGuardedClick(submitBtn, isUnavailableNow, currentSession, true, busyMemo, func() {

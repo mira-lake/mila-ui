@@ -119,7 +119,7 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool)
 		}
 		return s.Of(s.Radius(t.Radius.Control), s.Background(bg), s.Hover(s.Background(t.Surface.Hover)), s.Disabled(s.Background(s.Transparent)))
 	}))
-	hover := ui.NewSignal(false)
+	hover := ui.NewSignal(false).OwnedWrite()
 	row.OnHover(hover.Set)
 	row.Children(func() {
 		mount.Keyed(func() TaskStatus { return task().Status }, m.mark)

@@ -32,13 +32,15 @@ func TestNotificationCountdownHoverFocusAndIdle(t *testing.T) {
 			var state notification.State
 			closed := 0
 			h := testkit.New(t, func() {
-				button.Button("Show", button.Options{Style: button.Style{ReduceMotion: true}}).OnClick(func() {
-					state.Show(notification.Options{
-						Title:          "Countdown",
-						Duration:       time.Second,
-						ShowProgress:   true,
-						NoPauseOnHover: skip,
-						OnClose:        func() { closed++ },
+				theme.WithReducedMotion(ui.NewSignal(true), func() {
+					button.Button("Show", button.Options{}).OnClick(func() {
+						state.Show(notification.Options{
+							Title:          "Countdown",
+							Duration:       time.Second,
+							ShowProgress:   true,
+							NoPauseOnHover: skip,
+							OnClose:        func() { closed++ },
+						})
 					})
 				})
 				notification.NotificationViewport(&state)
@@ -138,14 +140,16 @@ func TestNotificationKeyboardActionAndEscape(t *testing.T) {
 		var state notification.State
 		actions, closes := 0, 0
 		h := testkit.New(t, func() {
-			button.Button("Show", button.Options{Style: button.Style{ReduceMotion: true}}).OnClick(func() {
-				state.Show(notification.Options{
-					Title:          "Action notice",
-					Duration:       time.Second,
-					NoPauseOnHover: true,
-					Action:         "View file",
-					OnAction:       func() { actions++ },
-					OnClose:        func() { closes++ },
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				button.Button("Show", button.Options{}).OnClick(func() {
+					state.Show(notification.Options{
+						Title:          "Action notice",
+						Duration:       time.Second,
+						NoPauseOnHover: true,
+						Action:         "View file",
+						OnAction:       func() { actions++ },
+						OnClose:        func() { closes++ },
+					})
 				})
 			})
 			notification.NotificationViewport(&state)

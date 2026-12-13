@@ -207,11 +207,9 @@ func renderFilterChips(env *filterEnv) {
 					return env.resolvedLabels().Remove + " " + cd.FieldLabel + ": " + cd.DisplaySummary
 				}
 				removeBtn := button.IconButton(removeLabel, icons.X(), button.Style{
-					Variant:          button.Quiet,
-					Size:             button.Mini,
-					DisabledFunc:     func() bool { return env.isDisabled() || !env.canChange() },
-					ReduceMotionFunc: env.reduced.Get,
-				}).Description(chipDescription)
+					Variant: button.Quiet,
+					Size:    button.Mini,
+				}).Disabled(func() bool { return env.isDisabled() || !env.canChange() }).Description(chipDescription)
 
 				env.registerRemoveButton(key, removeBtn)
 				ui.OnCleanup(func() {

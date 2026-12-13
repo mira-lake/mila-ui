@@ -111,7 +111,7 @@ func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width 
 			for i, label := range []string{"01", "02"} {
 				style := quiet
 				if showSelected {
-					style.SelectedFunc = func() bool { return (!compact() || pane() == split.WorkbenchTool) && d.ToolID.Get() == i }
+					style.Selected = func() bool { return (!compact() || pane() == split.WorkbenchTool) && d.ToolID.Get() == i }
 				}
 				uibutton.Button(label, uibutton.Options{Style: style}).OnClick(func() {
 					d.ToolID.Set(i)

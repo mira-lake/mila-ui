@@ -121,12 +121,10 @@ func renderMoreTrigger(
 
 	initSize := readers.UntrackValue(readSize)
 	button.StyleButton(trig, button.Style{
-		Variant:          button.Quiet,
-		Size:             initSize,
-		IconOnly:         true,
-		DisabledFunc:     readNativeDisabled,
-		ReduceMotionFunc: reduced.Get,
-	}).Label(resolvedLabel).Tooltip(resolvedLabel).FocusRingOffset(1)
+		Variant:  button.Quiet,
+		Size:     initSize,
+		IconOnly: true,
+	}).Disabled(readNativeDisabled).Label(resolvedLabel).Tooltip(resolvedLabel).FocusRingOffset(1)
 
 	type summaryBadgeSnap struct {
 		bo badge.Options

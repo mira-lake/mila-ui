@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type dragPayload interface{ IsValid() bool }
@@ -54,7 +55,7 @@ func TestDragMoveAndExportPermissions(t *testing.T) {
 					OnAction: func(q filetree.FileTreeActionRequest) { moves = append(moves, q) },
 				}
 				if mode == "export revoked" {
-					opts.AllowExternalDragFunc = allow.Get
+					opts.AllowExternalDrag = allow.Get
 				}
 				filetree.FileTree(&st, opts)
 				target.build()
@@ -95,9 +96,11 @@ func TestDragExportChecksLiveSource(t *testing.T) {
 			disabled := ui.NewSignal(false)
 			var target dragTarget
 			h := testkit.New(t, func() {
-				filetree.FileTree(nil, filetree.Options{
-					Height: 240, ReadOnly: true, StateFunc: owner.Get,
-					AllowExternalDragFunc: allow.Get, DisabledFunc: disabled.Get,
+				ui.DynamicOn(owner.Get, func(st *filetree.State) {
+					filetree.FileTree(st, filetree.Options{
+						Height: 240, ReadOnly: prop.True,
+						AllowExternalDrag: allow.Get,
+					}).Disabled(disabled.Get)
 				})
 				target.build()
 			}, testkit.WithSize(500, 430))
@@ -107,7 +110,7 @@ func TestDragExportChecksLiveSource(t *testing.T) {
 			if old == nil || !target.allowed {
 				t.Fatal("read-only export was not available")
 			}
-			runInBatch(func() {
+			applyRevoke := func() {
 				switch change {
 				case "permission":
 					allow.Set(false)
@@ -126,7 +129,12 @@ func TestDragExportChecksLiveSource(t *testing.T) {
 					t.Error("stale export remained valid before release")
 				}
 				h.Release(to)
-			})
+			}
+			if change == "owner" || change == "disabled" {
+				applyRevoke()
+			} else {
+				runInBatch(applyRevoke)
+			}
 			if target.drops != 0 {
 				t.Fatal("stale export accepted at release")
 			}
@@ -155,7 +163,7 @@ func TestDragLosesCapture(t *testing.T) {
 				moves := 0
 				h := testkit.New(t, func() {
 					filetree.FileTree(&st, filetree.Options{
-						Height: 240, AllowExternalDrag: true,
+						Height: 240, AllowExternalDrag: prop.True,
 						OnAction: func(filetree.FileTreeActionRequest) { moves++ },
 					})
 					target.build()
@@ -186,12 +194,12 @@ func TestDragMoveRequiresWritableSourceTree(t *testing.T) {
 	h := testkit.New(t, func() {
 		move := func(filetree.FileTreeActionRequest) { moves++ }
 		filetree.FileTree(&st, filetree.Options{
-			Label: "First", Height: 240, AllowExternalDrag: true,
-			ReadOnlyFunc: readOnly.Get, OnAction: move,
+			Label: prop.Str("First"), Height: 240, AllowExternalDrag: prop.True,
+			ReadOnly: readOnly.Get, OnAction: move,
 		})
 		target.build()
 		ui.Show(showSibling.Get, func() {
-			filetree.FileTree(&st, filetree.Options{Label: "Second", Height: 240, OnAction: move})
+			filetree.FileTree(&st, filetree.Options{Label: prop.Str("Second"), Height: 240, OnAction: move})
 		})
 	}, testkit.WithSize(500, 560))
 	to := dragFileOver(h, "docs")
@@ -236,7 +244,7 @@ func TestSiblingTreePreservesSourcePress(t *testing.T) {
 			h := testkit.New(t, func() {
 				for _, name := range []string{"First", "Second"} {
 					filetree.FileTree(&st, filetree.Options{
-						Label: name, Height: 240,
+						Label: prop.Str(name), Height: 240,
 						OnAction: func(filetree.FileTreeActionRequest) { moves = append(moves, name) },
 					})
 				}

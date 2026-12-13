@@ -559,11 +559,10 @@ func mountParagraphMarker(d readerParaDeps, noteID uint64) {
 
 	marker := button.Button(numText, button.Options{
 		Style: button.Style{
-			Size:             button.Small,
-			Variant:          button.Quiet,
-			Pill:             true,
-			SelectedFunc:     selectedMemo.Get,
-			ReduceMotionFunc: d.reducedMemo.Get,
+			Size:     button.Small,
+			Variant:  button.Quiet,
+			Pill:     true,
+			Selected: selectedMemo.Get,
 		},
 	}).
 		Key(noteID).

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -282,7 +283,7 @@ func (f *projectConfig) general(onRemoved func(string)) {
 				ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.NoShrink(true)).Children(func() {
 					tag.Tag(wbText(locale, "普通文件夹", "Plain folder"), tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle, Icon: icons.Folder(), ReduceMotion: reduced})
 					initialize := button.Button(wbText(locale, "初始化为 Git 仓库", "Initialize as Git repo"), button.Options{
-						Icon: icons.GitBranch(), Style: button.Style{Variant: button.Neutral, Size: button.Compact, ReduceMotion: reduced},
+						Icon: icons.GitBranch, Style: button.Style{Variant: button.Neutral, Size: button.Compact},
 					})
 					onProjectClick(initialize, func() {
 						if !f.current() {
@@ -322,16 +323,16 @@ func (f *projectConfig) general(onRemoved func(string)) {
 				Description: wbText(locale, "复用目标节点本机 SSH 或 Git 凭据", "Uses each host's existing SSH or Git credentials"),
 			}, func() {
 				input.Input(remote, input.Options{
-					Label:       wbText(locale, "Git 远端", "Git remote"),
-					Placeholder: wbText(locale, "git@github.com:org/repo.git 或 https://...", "git@github.com:org/repo.git or https://..."),
-					Icon:        icons.Link2(), Size: button.Small, InvalidFunc: f.invalid("remote"),
+					Label:       wbProp(locale, "Git 远端", "Git remote"),
+					Placeholder: wbProp(locale, "git@github.com:org/repo.git 或 https://...", "git@github.com:org/repo.git or https://..."),
+					Icon:        icons.Link2, Size: button.Small, Invalid: f.invalid("remote"),
 				}).Style(ink.mono)
 			})
 			sec.Row(settings.RowOptions{Title: wbText(locale, "默认基准分支", "Default branch")}, func() {
 				branch := ui.NewSignal(f.Draft.DefaultBaseBranch)
 				f.followText(branch, &f.Draft.DefaultBaseBranch, nil)
 				input.Input(branch, input.Options{
-					Label: wbText(locale, "默认基准分支", "Default branch"), Placeholder: "main", Icon: icons.GitBranch(), Size: button.Small,
+					Label: wbProp(locale, "默认基准分支", "Default branch"), Placeholder: prop.Str("main"), Icon: icons.GitBranch, Size: button.Small,
 				}).Style(ink.mono, s.Width(projectsConfigBranchWidth), s.NoShrink(true))
 			})
 		})
@@ -372,7 +373,7 @@ func (f *projectConfig) keepNode(sec *settings.Scope) {
 }
 
 func (f *projectConfig) directories() {
-	locale, reduced, ink := f.locale, f.reduced, f.ink
+	locale, ink := f.locale, f.ink
 	projID := f.Draft.EditingID
 	relink := func(id, path string, choose bool) {
 		if p, ok := findProjectRecord(projectList(f.projects), projID); ok && f.current() {
@@ -386,7 +387,7 @@ func (f *projectConfig) directories() {
 		if global {
 			bindAction = func() {
 				bind := button.Button(wbText(locale, "绑定节点路径", "Bind node path"), button.Options{
-					Icon: icons.Plus(), Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced},
+					Icon: icons.Plus, Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 				})
 				onProjectClick(bind, func() { relink("", "", true) })
 			}
@@ -416,7 +417,7 @@ func (f *projectConfig) directories() {
 				}, func() {
 					label := wbText(locale, "修改目录", "Change path")
 					change := button.Button(label, button.Options{
-						Icon: icons.FolderOpen(), Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced},
+						Icon: icons.FolderOpen, Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 					}).Label(label + " · " + b.NodeID)
 					onProjectClick(change, func() { relink(b.NodeID, b.Path, false) })
 				})
@@ -426,7 +427,7 @@ func (f *projectConfig) directories() {
 }
 
 func (f *projectConfig) management(onRemoved func(string)) {
-	locale, reduced := f.locale, f.reduced
+	locale := f.locale
 	projID := f.Draft.EditingID
 	settings.Section(settings.SectionOptions{
 		Title: wbText(locale, "管理", "Manage"), Surface: settings.SurfaceGrouped, Tone: settings.ToneNeutral,
@@ -436,8 +437,8 @@ func (f *projectConfig) management(onRemoved func(string)) {
 			Description: wbText(locale, "仅移出列表并停止跟踪，绝不删除磁盘上的源代码与目录", "Removes from the workbench list only; never deletes source files on disk"),
 		}, func() {
 			button.HoldButton(ui.NewSignal(f.Draft.DangerRemoveConfirmed), wbText(locale, "移出工作台列表", "Remove from workbench"), button.HoldButtonOptions{
-				Style: button.Style{Variant: button.Danger, Size: button.Small, ReduceMotion: reduced},
-				Icon:  icons.Trash2(), ConfirmedLabel: wbText(locale, "已移出", "Removed"),
+				Style: button.Style{Variant: button.Danger, Size: button.Small},
+				Icon:  icons.Trash2, ConfirmedLabel: wbProp(locale, "已移出", "Removed"),
 				OnConfirm: func() {
 					p, ok := findProjectRecord(projectList(f.projects), projID)
 					if !ok || !f.current() {

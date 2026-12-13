@@ -78,13 +78,13 @@ func (card *detail) refreshButton(action func() func()) {
 	busy := func() bool { return card.pool.Get().Refreshing }
 	label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolRefreshDetail", nil) }
 	btn := button.Button(label, button.Options{
-		IconFunc: func() *ui.SVG {
+		Icon: func() *ui.SVG {
 			if busy() {
 				return nil
 			}
 			return icons.RefreshCw()
 		},
-		Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true, ReduceMotionFunc: card.still.Get},
+		Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true},
 	}).Key("quotapool-card-refresh").KeepFocus().Busy(busy)
 	card.tooltip(btn, label)
 	btn.Style(s.Dynamic(func() s.Attr {

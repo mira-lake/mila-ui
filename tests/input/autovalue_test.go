@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -26,29 +27,27 @@ func TestAutoValueThreeStateFlowCaretAndGeometry(t *testing.T) {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Box().Style(s.Width(200)).Children(func() {
 					input.AutoValue(value, input.AutoValueOptions{
-						Label:        "Branch name",
-						AutoValue:    "sa-amber-tide",
-						BadgeLabel:   "Auto",
-						SeedText:     "sa-",
-						Size:         button.Compact,
-						Monospace:    true,
-						DisabledFunc: disabled.Get,
-						ReadOnlyFunc: readOnly.Get,
-						ReduceMotion: true,
+						Label:      prop.Str("Branch name"),
+						AutoValue:  prop.Str("sa-amber-tide"),
+						BadgeLabel: prop.Str("Auto"),
+						SeedText:   prop.Str("sa-"),
+						Size:       button.Compact,
+						Monospace:  true,
+						ReadOnly:   readOnly.Get,
 						OnChange: func(v string) {
 							changes = append(changes, v)
 						},
 						OnSubmit: func(v string) {
 							submits = append(submits, v)
 						},
-					})
+					}).Disabled(disabled)
 				})
 				button.Button("Outside", button.Options{
-					Style: button.Style{Size: button.Compact, ReduceMotion: true},
+					Style: button.Style{Size: button.Compact},
 				})
 			})
 		})
-	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	// State 1: Resting automatic mode displays AutoValue + Badge without mutating value.
@@ -189,7 +188,7 @@ func TestAutoValueThreeStateFlowCaretAndGeometry(t *testing.T) {
 	}
 	readOnly.Set(false)
 	disabled.Set(true)
-	h.Frame()
+	h.SettleFrames(2)
 	if _, hasReset := h.AccessByRole(ui.RoleButton, "Reset to auto"); hasReset {
 		t.Fatal("reset button should hide when Disabled")
 	}
@@ -199,10 +198,10 @@ func TestAutoValueEscapeDuringIMECompositionDoesNotCancel(t *testing.T) {
 	value := ui.NewSignal("")
 	f := newCompositionTest(t, "Branch name", func() {
 		input.AutoValue(value, input.AutoValueOptions{
-			Label:      "Branch name",
-			AutoValue:  "sa-cobalt-moss",
-			BadgeLabel: "Auto",
-			SeedText:   "sa-",
+			Label:      prop.Str("Branch name"),
+			AutoValue:  prop.Str("sa-cobalt-moss"),
+			BadgeLabel: prop.Str("Auto"),
+			SeedText:   prop.Str("sa-"),
 		})
 	})
 	f.Frame()
@@ -222,10 +221,10 @@ func TestAutoValueWindowHiddenRetiresEditing(t *testing.T) {
 	value := ui.NewSignal("")
 	h := testkit.New(t, func() {
 		input.AutoValue(value, input.AutoValueOptions{
-			Label:      "Branch name",
-			AutoValue:  "sa-quiet-ridge",
-			BadgeLabel: "Auto",
-			SeedText:   "sa-",
+			Label:      prop.Str("Branch name"),
+			AutoValue:  prop.Str("sa-quiet-ridge"),
+			BadgeLabel: prop.Str("Auto"),
+			SeedText:   prop.Str("sa-"),
 		})
 	}, testkit.WithSize(360, 120))
 	h.SetLocale("en")
@@ -251,11 +250,11 @@ func TestAutoValueSeedChangeDuringEditSnapshotsEntrySeed(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 			input.AutoValue(value, input.AutoValueOptions{
-				Label:        "Branch name",
-				AutoValue:    "sa-amber-tide",
-				BadgeLabel:   "Auto",
-				SeedTextFunc: seed.Get,
-				OnChange:     func(string) { changes++ },
+				Label:      prop.Str("Branch name"),
+				AutoValue:  prop.Str("sa-amber-tide"),
+				BadgeLabel: prop.Str("Auto"),
+				SeedText:   seed.Get,
+				OnChange:   func(string) { changes++ },
 			})
 			ui.ButtonBase().Label("Outside").Style(s.Height(28))
 		})
@@ -304,10 +303,10 @@ func TestAutoValueLateAncestorDisableBlocksCommit(t *testing.T) {
 		wrap := ui.Box().Style(s.Size(s.Fill), s.Padding(12))
 		wrap.Children(func() {
 			input.AutoValue(value, input.AutoValueOptions{
-				Label:      "Branch name",
-				AutoValue:  "sa-amber-tide",
-				BadgeLabel: "Auto",
-				SeedText:   "sa-",
+				Label:      prop.Str("Branch name"),
+				AutoValue:  prop.Str("sa-amber-tide"),
+				BadgeLabel: prop.Str("Auto"),
+				SeedText:   prop.Str("sa-"),
 				OnChange:   func(string) { changes++ },
 			})
 		})
@@ -332,11 +331,11 @@ func TestAutoValueRTLPaddingAndResetBounds(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Size(s.Fill), s.Padding(12)).Direction(ui.RightToLeft).Children(func() {
 			input.AutoValue(value, input.AutoValueOptions{
-				Label:      "Branch name",
-				AutoValue:  "sa-amber-tide",
-				BadgeLabel: "Auto",
-				SeedText:   "sa-",
-				ResetLabel: "Reset branch",
+				Label:      prop.Str("Branch name"),
+				AutoValue:  prop.Str("sa-amber-tide"),
+				BadgeLabel: prop.Str("Auto"),
+				SeedText:   prop.Str("sa-"),
+				ResetLabel: prop.Str("Reset branch"),
 			})
 		})
 	}, testkit.WithSize(360, 120))
@@ -353,37 +352,49 @@ func TestAutoValueRTLPaddingAndResetBounds(t *testing.T) {
 }
 
 func TestAutoValueHoverTracksFrameState(t *testing.T) {
-	face := ui.NewSignal(input.Outlined)
-	invalid := ui.NewSignal(false)
-	var field ui.Element
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			field = input.AutoValue(nil, input.AutoValueOptions{
-				Label: "Draft", AutoValue: "Default", Icon: icons.Search(),
-				AppearanceFunc: face.Get, InvalidFunc: invalid.Get,
-			})
+	for _, tc := range []struct {
+		name string
+		face input.Appearance
+	}{
+		{"outlined", input.Outlined},
+		{"filled", input.Filled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := ui.NewSignal(false)
+			var field ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+					field = input.AutoValue(nil, input.AutoValueOptions{
+						Label: prop.Str("Draft"), AutoValue: prop.Str("Default"), Icon: icons.Search,
+						Appearance: tc.face, Invalid: invalid.Get,
+					})
+				})
+			}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+			tok := h.Tokens().Peek()
+			edge := func(want s.Color) {
+				t.Helper()
+				h.Frame()
+				r := field.Bounds()
+				if got := h.Image().RGBAAt(int(r.X+r.W/2), int(r.Y)); got != inputColor(want) {
+					t.Fatalf("top border = %v, want %v", got, want)
+				}
+			}
+			restBorder := tok.Border.Control
+			hoverBorder := tok.Border.Strong
+			if tc.face == input.Filled {
+				restBorder = tok.Surface.Canvas.Mix(tok.Text.Primary, .085)
+				hoverBorder = restBorder
+			}
+			edge(restBorder)
+			// Hover the icon gutter outside the editable trigger.
+			p := field.Bounds().Center()
+			p.X = field.Bounds().X + 5
+			h.MoveTo(p)
+			edge(hoverBorder)
+			invalid.Set(true)
+			edge(tok.Status.Danger.Mark)
+			invalid.Set(false)
+			edge(hoverBorder)
 		})
-	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
-	tok := h.Tokens().Peek()
-	edge := func(want s.Color) {
-		t.Helper()
-		h.Frame()
-		r := field.Bounds()
-		if got := h.Image().RGBAAt(int(r.X+r.W/2), int(r.Y)); got != inputColor(want) {
-			t.Fatalf("top border = %v, want %v", got, want)
-		}
 	}
-	edge(tok.Border.Control)
-	// Hover the icon gutter outside the editable trigger.
-	p := field.Bounds().Center()
-	p.X = field.Bounds().X + 5
-	h.MoveTo(p)
-	edge(tok.Border.Strong)
-	invalid.Set(true)
-	edge(tok.Status.Danger.Mark)
-	invalid.Set(false)
-	face.Set(input.Filled)
-	edge(tok.Surface.Canvas.Mix(tok.Text.Primary, .085))
-	face.Set(input.Outlined)
-	edge(tok.Border.Strong)
 }

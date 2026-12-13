@@ -179,22 +179,24 @@ func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 	var state notification.State
 	actions := 0
 	h := testkit.New(t, func() {
-		button.Button("Trigger", button.Options{Style: button.Style{ReduceMotion: true}}).OnClick(func() {
-			state.Show(notification.Options{
-				ID:             "back",
-				Title:          "Older notice",
-				Action:         "Review",
-				Duration:       time.Second,
-				NoPauseOnHover: true,
-				OnAction:       func() { actions++ },
-			})
-			state.Show(notification.Options{
-				ID:             "front",
-				Title:          "Newest notice",
-				Action:         "Open",
-				Duration:       time.Second,
-				NoPauseOnHover: true,
-				OnAction:       func() { actions += 10 },
+		theme.WithReducedMotion(ui.NewSignal(true), func() {
+			button.Button("Trigger", button.Options{}).OnClick(func() {
+				state.Show(notification.Options{
+					ID:             "back",
+					Title:          "Older notice",
+					Action:         "Review",
+					Duration:       time.Second,
+					NoPauseOnHover: true,
+					OnAction:       func() { actions++ },
+				})
+				state.Show(notification.Options{
+					ID:             "front",
+					Title:          "Newest notice",
+					Action:         "Open",
+					Duration:       time.Second,
+					NoPauseOnHover: true,
+					OnAction:       func() { actions += 10 },
+				})
 			})
 		})
 		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{

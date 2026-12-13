@@ -38,7 +38,7 @@ func (s *State) iconButtonDetail() documentDetail {
 			s.buttonSpecimenStage(id, galleryText(s.locale, "buttonSections16"),
 				func(d *buttonExample) {
 					for _, action := range iconActions {
-						action.button(buttonStyle(d)).OnClick(func() {
+						action.button(buttonStyle(d)).Disabled(d.Disabled.Get).OnClick(func() {
 							d.report("buttonSections24", action.labelKey)
 						})
 					}
@@ -57,13 +57,14 @@ func (s *State) iconButtonDetail() documentDetail {
 func iconButtonCode(d *buttonExample, language string) string {
 	variants := [...]string{button.Quiet: "Quiet", button.Primary: "Primary", button.Neutral: "Neutral", button.Danger: "Danger"}
 	var b strings.Builder
-	fmt.Fprintf(&b, "button.ActionGroup().Style(style.Gap(12)).Children(func() {\n    style := button.Style{Disabled: %t, ReduceMotion: %t}\n", d.Disabled.Get(), d.Reduced.Get())
+	disabled := d.Disabled.Get()
+	fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n    button.ActionGroup().Style(style.Gap(12)).Children(func() {\n        face := button.Style{}\n", d.Reduced.Get())
 	for _, action := range iconActions {
 		fmt.Fprintf(&b, `
-    style.Variant = button.%s
-    button.IconButton(%q, icons.Must(%q), style).Key(%q).OnClick(%s)
-`, variants[action.variant], galleryText(language, action.labelKey), action.glyph, action.id, action.callback)
+        face.Variant = button.%s
+        button.IconButton(%q, icons.Must(%q), face).Key(%q).Disabled(%t).OnClick(%s)
+`, variants[action.variant], galleryText(language, action.labelKey), action.glyph, action.id, disabled, action.callback)
 	}
-	b.WriteString("})")
+	b.WriteString("    })\n})")
 	return b.String()
 }

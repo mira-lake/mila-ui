@@ -4,73 +4,57 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func floatMountEditor(readValue func() *ui.Signal[string], source *ui.Memo[*editorSource], ownerGen *ui.Signal[uint64], alive *bool) *ui.TextInputElement {
-	var ed *ui.TextInputElement
-	if source == nil {
-		ed = ui.TextInputBase(peekText(readValue))
-	} else {
-		ownerBox := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
-		ownerBox.Children(func() {
-			ed = bindSwappableEditor(source, ownerBox, ownerGen, alive)
+func floatConfigureEditor(ed *ui.TextInputElement, o *FloatOptions, readOnly, invalid ui.Reader[bool]) {
+	bindTextLabel(ed.Element, o.Label)
+	if o.ReadOnly != nil {
+		ed.ReadOnly(readOnly.Get)
+	}
+	if o.Invalid != nil || o.Error != nil {
+		ed.Element.Invalid(invalid.Get)
+	}
+	if o.Password {
+		if o.Reveal != nil {
+			ed.Password(func() bool { return !o.Reveal.Get() })
+		} else {
+			ed.Password(true)
+		}
+	}
+	if o.MaxLength > 0 {
+		ed.MaxLength(o.MaxLength)
+	}
+}
+
+func floatStyleEditor(ed *ui.TextInputElement, readMetrics func() *floatMetrics, state fieldState, lift *ui.Animated, hasLabel ui.Reader[bool], placeholder prop.Text) {
+	if placeholder != nil {
+		ed.Placeholder(func() string {
+			ph := placeholder()
+			if ph == "" {
+				return ""
+			}
+			if show, _ := inputcore.FloatPlaceholderAlpha(lift.Get(), hasLabel.Get()); !show {
+				return ""
+			}
+			return ph
 		})
 	}
-	stopCaretOnCleanup(ed)
-	return ed
-}
-
-func floatConfigureEditor(ed *ui.TextInputElement, o *FloatOptions, label fieldText, password floatPassword, state fieldState) {
-	label.bindLabel(ed.Element)
-	if o.ReadOnlyFunc != nil {
-		ed.ReadOnly(state.readOnly)
-	} else if o.ReadOnly {
-		ed.ReadOnly(true)
-	}
-	ed.Element.Invalid(state.invalid)
-	if password.dynamic || o.Reveal != nil {
-		ed.Password(password.masked)
-	} else if o.Password {
-		ed.Password(true)
-	}
-	bindMaxLength(ed, o.MaxLength, o.MaxLengthFunc)
-}
-
-func floatStyleEditor(ed *ui.TextInputElement, metrics *ui.Memo[*floatMetrics], state fieldState, lift *ui.Animated, hasLabel *ui.Memo[bool], placeholder func() string) {
-	ed.Placeholder(func() string {
-		ph := placeholder()
-		if ph == "" {
-			return ""
-		}
-		if show, _ := inputcore.FloatPlaceholderAlpha(lift.Get(), hasLabel.Get()); !show {
-			return ""
-		}
-		return ph
-	})
 	ed.Element.FocusRing(false).DimDisabled(false).Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
+		s.Height(ui.Untrack(readMetrics).innerH),
+		paintutil.BodySize(state.tokens),
+		paintutil.EditorInk(state.tokens),
 		s.Dynamic(func() s.Attr {
-			tok := state.tokens.Get()
-			m := metrics.Get()
+			m := readMetrics()
 			var top, bottom float32
 			if hasLabel.Get() {
 				top, bottom = m.editorPadTop, m.editorPadBot
 			}
-			ink := tok.Text.Primary
-			if state.disabled.Get() {
-				ink = tok.Disabled.Text
-			}
-			return s.Of(
-				s.Height(m.innerH),
-				s.Padding(s.Pad(top, m.trail.EditorPadEnd, bottom, m.padStart).Logical()),
-				s.FontSize(tok.Typography.Body),
-				s.TextColor(ink),
-				s.CaretColor(ink),
-				s.SelectionColor(tok.Selection.TextSurface),
-				s.Disabled(s.TextColor(tok.Disabled.Text)),
-			)
+			return s.Padding(s.Pad(top, m.trail.EditorPadEnd, bottom, m.padStart).Logical())
 		}),
 		// Only the placeholder color follows each animation frame.
 		s.Dynamic(func() s.Attr {
@@ -94,41 +78,30 @@ func floatStyleEditor(ed *ui.TextInputElement, metrics *ui.Memo[*floatMetrics], 
 	)
 }
 
-func (t fieldText) caption(color func() s.Attr, link func(ui.Element) ui.Element) {
-	if !t.dynamic && t.read() == "" {
+func bindFloatCaption(t prop.Text, attr s.Attr, link func(ui.Element) ui.Element) {
+	if t == nil {
 		return
 	}
 	// The editor retains linked elements. Keep one link per caption and
 	// hide empty text from both layout and the accessibility description.
-	text := t.element().Style(
+	text := ui.Text(t).Hidden(func() bool { return t() == "" }).Style(
 		s.Padding(theme.SpaceMicro, 0, 0, 0),
 		s.LineHeight(theme.LineHeightCaption),
-		s.Dynamic(color),
+		attr,
 	)
-	if t.dynamic {
-		text.Hidden(func() bool { return t.read() == "" })
-	}
 	link(text)
 }
 
-func floatCaptions(editor ui.Element, state fieldState, message, help fieldText) {
-	message.caption(func() s.Attr {
-		tok := state.tokens.Get()
-		return s.Of(
-			s.FontSize(tok.Typography.Caption),
-			s.TextColor(tok.Status.Danger.Text),
-		)
-	}, editor.ErrorMessage)
-	help.caption(func() s.Attr {
-		tok := state.tokens.Get()
-		col := tok.Text.Muted
-		if state.disabled.Get() {
-			col = tok.Disabled.Text
-		}
-		return s.Of(
-			s.FontSize(tok.Typography.Caption),
-			s.TextColor(col),
-			s.Disabled(s.TextColor(tok.Disabled.Text)),
-		)
-	}, editor.DescribedBy)
+func floatCaptions(editor ui.Element, state fieldState, message, help prop.Text) {
+	bindFloatCaption(message, paintutil.DangerCaption(state.tokens), editor.ErrorMessage)
+	bindFloatCaption(help, s.Of(
+		paintutil.CaptionSize(state.tokens),
+		s.TextColor(func() s.Color {
+			tok := state.tokens.Get()
+			if state.disabled.Get() {
+				return tok.Disabled.Text
+			}
+			return tok.Text.Muted
+		}),
+	), editor.DescribedBy)
 }

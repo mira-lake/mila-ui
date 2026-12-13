@@ -120,14 +120,22 @@ func TestAntiBloatGates(t *testing.T) {
 	}
 	slices.Sort(paths)
 
+	rootBuildersByPkg := map[string]map[string]bool{}
+	for pkg, pkgFiles := range byPkg {
+		if strings.HasPrefix(pkg, "ui/") {
+			rootBuildersByPkg[pkg] = packageRootElementBuilders(pkgFiles)
+		}
+	}
+
 	rec := newAntiBloatRecorder()
 	for _, rel := range paths {
 		f := files[rel]
+		pkg := path.Dir(rel)
 		var indexes []*syntaxPackageIndex
 		if f.info == nil {
-			indexes = syntaxPackageIndexesForFile(f, byPkg[path.Dir(rel)])
+			indexes = syntaxPackageIndexesForFile(f, byPkg[pkg])
 		}
-		scanAntiBloatFile(rec, fset, rel, f, indexes)
+		scanAntiBloatFile(rec, fset, rel, f, indexes, rootBuildersByPkg[pkg])
 	}
 	scanComponentTestsForDirectNewTester(t, rec, repoRoot(t))
 
@@ -144,7 +152,7 @@ func isAntiBloatLibraryPath(rel string) bool {
 		strings.HasPrefix(rel, "internal/uikernel/")
 }
 
-func scanAntiBloatFile(rec *antiBloatRecorder, fset *token.FileSet, relPath string, f productionFile, pkgIndexes []*syntaxPackageIndex) {
+func scanAntiBloatFile(rec *antiBloatRecorder, fset *token.FileSet, relPath string, f productionFile, pkgIndexes []*syntaxPackageIndex, rootBuilders map[string]bool) {
 	if f.file == nil {
 		return
 	}
@@ -161,7 +169,7 @@ func scanAntiBloatFile(rec *antiBloatRecorder, fset *token.FileSet, relPath stri
 		scanRule5ReduceMotionFields(rec, fset, relPath, pkg, f)
 		scanRule6MaxExportedGenericFuncLines(rec, fset, relPath, pkg, f)
 		scanRule12TokenOnlyStyleDynamic(rec, fset, relPath, pkg, f)
-		scanRule13RootDisabledCall(rec, fset, relPath, pkg, f)
+		scanRule13RootDisabledCall(rec, fset, relPath, pkg, f, rootBuilders)
 	}
 	if isUI || isUIShared {
 		scanRule7NonSDKMethodValues(rec, fset, relPath, pkg, f, pkgIndexes)
@@ -1074,163 +1082,568 @@ func isSyntaxTokenOnlyStyleDynamic(f productionFile, fl *ast.FuncLit, syntaxThem
 	return readsTheme && !hasOtherCall
 }
 
+func isRule13RootType(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	u := types.Unalias(t)
+	if ptr, ok := u.(*types.Pointer); ok {
+		u = types.Unalias(ptr.Elem())
+	}
+	return sdkType(u, "Element") ||
+		sdkType(u, "TextInputElement") ||
+		sdkType(u, "TextAreaElement") ||
+		sdkType(u, "OneTimeCodeElement")
+}
+
+func isSyntaxRule13RootType(f productionFile, expr ast.Expr) bool {
+	expr = ast.Unparen(expr)
+	if star, ok := expr.(*ast.StarExpr); ok {
+		expr = ast.Unparen(star.X)
+	}
+	switch gateMember(f, syntaxDeclType(expr), mygoUIImportPath) {
+	case "Element", "TextInputElement", "TextAreaElement", "OneTimeCodeElement":
+		return true
+	}
+	return false
+}
+
+func isRule13DisabledMethod(f productionFile, sel *ast.SelectorExpr) bool {
+	if f.info == nil {
+		return true
+	}
+	return sdkMethod(f, sel, "Element") ||
+		sdkMethod(f, sel, "TextInputElement") ||
+		sdkMethod(f, sel, "TextAreaElement") ||
+		sdkMethod(f, sel, "OneTimeCodeElement")
+}
+
+func syntaxLocalTypeName(id *ast.Ident) string {
+	if id == nil || id.Obj == nil {
+		return ""
+	}
+	extract := func(expr ast.Expr) string {
+		expr = ast.Unparen(expr)
+		if star, ok := expr.(*ast.StarExpr); ok {
+			expr = ast.Unparen(star.X)
+		}
+		if unary, ok := expr.(*ast.UnaryExpr); ok && unary.Op == token.AND {
+			expr = ast.Unparen(unary.X)
+		}
+		if comp, ok := expr.(*ast.CompositeLit); ok {
+			expr = ast.Unparen(comp.Type)
+		}
+		expr = unwrapIndexExpr(expr)
+		if ident, ok := expr.(*ast.Ident); ok {
+			return ident.Name
+		}
+		return ""
+	}
+	switch d := id.Obj.Decl.(type) {
+	case *ast.Field:
+		return extract(d.Type)
+	case *ast.ValueSpec:
+		if d.Type != nil {
+			return extract(d.Type)
+		}
+		for i, name := range d.Names {
+			if name.Obj == id.Obj && i < len(d.Values) {
+				return extract(d.Values[i])
+			}
+		}
+	case *ast.AssignStmt:
+		for i, lhs := range d.Lhs {
+			if lid, ok := ast.Unparen(lhs).(*ast.Ident); ok && lid.Obj == id.Obj && i < len(d.Rhs) {
+				return extract(d.Rhs[i])
+			}
+		}
+	}
+	return ""
+}
+
+func funcDeclKey(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return fn.Name.Name
+	}
+	recv := ast.Unparen(fn.Recv.List[0].Type)
+	if star, ok := recv.(*ast.StarExpr); ok {
+		recv = ast.Unparen(star.X)
+	}
+	recv = unwrapIndexExpr(recv)
+	if id, ok := recv.(*ast.Ident); ok {
+		return id.Name + "." + fn.Name.Name
+	}
+	return fn.Name.Name
+}
+
+func typesFuncDeclKey(fn *types.Func) string {
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok || sig.Recv() == nil {
+		return fn.Name()
+	}
+	recv := types.Unalias(sig.Recv().Type())
+	if ptr, ok := recv.(*types.Pointer); ok {
+		recv = types.Unalias(ptr.Elem())
+	}
+	if named, ok := recv.(*types.Named); ok {
+		return named.Obj().Name() + "." + fn.Name()
+	}
+	return fn.Name()
+}
+
+// packageRootElementBuilders identifies every exported ui.Element builder in a
+// package together with all unexported package-local helpers whose returned
+// ui.Element is transitively returned as an exported widget's root element.
+// Unexported child-widget builder helpers (e.g. stepButton, bindReveal) are
+// excluded so internal child .Disabled(...) chains are allowed.
+func packageRootElementBuilders(pkgFiles []productionFile) map[string]bool {
+	type pkgDecl struct {
+		f  productionFile
+		fn *ast.FuncDecl
+	}
+	declsByKey := map[string][]pkgDecl{}
+	methodsByName := map[string][]string{}
+	rootBuilders := map[string]bool{}
+
+	var currentPkg *types.Package
+	for _, f := range pkgFiles {
+		if f.file == nil {
+			continue
+		}
+		for _, decl := range f.file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			if currentPkg == nil && f.info != nil {
+				if obj := f.info.Defs[fn.Name]; obj != nil && obj.Pkg() != nil {
+					currentPkg = obj.Pkg()
+				}
+			}
+			if len(uiElementResultIndices(f, fn)) == 0 {
+				continue
+			}
+			key := funcDeclKey(fn)
+			declsByKey[key] = append(declsByKey[key], pkgDecl{f: f, fn: fn})
+			if fn.Recv != nil && len(fn.Recv.List) > 0 {
+				if !slices.Contains(methodsByName[fn.Name.Name], key) {
+					methodsByName[fn.Name.Name] = append(methodsByName[fn.Name.Name], key)
+				}
+			}
+			if fn.Name.IsExported() {
+				rootBuilders[key] = true
+			}
+		}
+	}
+
+	markCallExpr := func(f productionFile, expr ast.Expr) bool {
+		added := false
+		cur := ast.Unparen(expr)
+		for {
+			call, ok := cur.(*ast.CallExpr)
+			if !ok {
+				break
+			}
+			fun := unwrapIndexExpr(call.Fun)
+			switch x := fun.(type) {
+			case *ast.Ident:
+				if _, exists := declsByKey[x.Name]; exists && !rootBuilders[x.Name] {
+					rootBuilders[x.Name] = true
+					added = true
+				}
+				return added
+			case *ast.SelectorExpr:
+				if f.info != nil {
+					if fnObj, ok := f.info.Uses[x.Sel].(*types.Func); ok && fnObj.Pkg() != nil && fnObj.Pkg() == currentPkg {
+						key := typesFuncDeclKey(fnObj)
+						if _, exists := declsByKey[key]; exists && !rootBuilders[key] {
+							rootBuilders[key] = true
+							added = true
+						}
+						return added
+					}
+					if sdkMethod(f, x, "Element") {
+						cur = ast.Unparen(x.X)
+						continue
+					}
+					return added
+				}
+				if id, ok := ast.Unparen(x.X).(*ast.Ident); ok {
+					if isPackageIdent(f, id) {
+						return added
+					}
+					if recv := syntaxLocalTypeName(id); recv != "" {
+						exact := recv + "." + x.Sel.Name
+						if _, exists := declsByKey[exact]; exists {
+							if !rootBuilders[exact] {
+								rootBuilders[exact] = true
+								added = true
+							}
+							return added
+						}
+					}
+				}
+				if keys := methodsByName[x.Sel.Name]; len(keys) > 0 {
+					for _, key := range keys {
+						if !rootBuilders[key] {
+							rootBuilders[key] = true
+							added = true
+						}
+					}
+				}
+				cur = ast.Unparen(x.X)
+			default:
+				return added
+			}
+		}
+		return added
+	}
+
+	for changed := true; changed; {
+		changed = false
+		for _, key := range slices.Sorted(maps.Keys(rootBuilders)) {
+			for _, pd := range declsByKey[key] {
+				f, fn := pd.f, pd.fn
+				elementResultIdx := uiElementResultIndices(f, fn)
+				if len(elementResultIdx) == 0 {
+					continue
+				}
+				returnedObjs := map[types.Object]bool{}
+				returnedNames := map[string]bool{}
+				namedResults := namedResultIdents(fn)
+				var retExprs []ast.Expr
+
+				ast.Inspect(fn.Body, func(n ast.Node) bool {
+					if _, isLit := n.(*ast.FuncLit); isLit {
+						return false
+					}
+					ret, ok := n.(*ast.ReturnStmt)
+					if !ok {
+						return true
+					}
+					if len(ret.Results) == 0 {
+						for idx := range elementResultIdx {
+							if id := namedResults[idx]; id != nil {
+								recordRootIdent(f, id, returnedObjs, returnedNames)
+							}
+						}
+						return true
+					}
+					if len(ret.Results) == 1 && len(elementResultIdx) > 0 {
+						res := ast.Unparen(ret.Results[0])
+						retExprs = append(retExprs, res)
+						if rootID := fluentChainRootIdent(f, res); rootID != nil {
+							recordRootIdent(f, rootID, returnedObjs, returnedNames)
+						}
+						return true
+					}
+					for idx := range elementResultIdx {
+						if idx >= len(ret.Results) {
+							continue
+						}
+						res := ast.Unparen(ret.Results[idx])
+						retExprs = append(retExprs, res)
+						if rootID := fluentChainRootIdent(f, res); rootID != nil {
+							recordRootIdent(f, rootID, returnedObjs, returnedNames)
+						}
+					}
+					return true
+				})
+
+				type binding struct {
+					lhs *ast.Ident
+					rhs ast.Expr
+				}
+				var bindings []binding
+				ast.Inspect(fn.Body, func(n ast.Node) bool {
+					if _, isLit := n.(*ast.FuncLit); isLit {
+						return false
+					}
+					switch x := n.(type) {
+					case *ast.AssignStmt:
+						if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
+							rhs := ast.Unparen(x.Rhs[0])
+							for _, l := range x.Lhs {
+								if id, ok := ast.Unparen(l).(*ast.Ident); ok && id.Name != "_" {
+									bindings = append(bindings, binding{lhs: id, rhs: rhs})
+								}
+							}
+							return true
+						}
+						for i, l := range x.Lhs {
+							id, ok := ast.Unparen(l).(*ast.Ident)
+							if !ok || id.Name == "_" || i >= len(x.Rhs) {
+								continue
+							}
+							bindings = append(bindings, binding{lhs: id, rhs: ast.Unparen(x.Rhs[i])})
+						}
+					case *ast.ValueSpec:
+						if len(x.Values) == 1 && len(x.Names) > 1 {
+							rhs := ast.Unparen(x.Values[0])
+							for _, id := range x.Names {
+								if id.Name != "_" {
+									bindings = append(bindings, binding{lhs: id, rhs: rhs})
+								}
+							}
+							return true
+						}
+						for i, id := range x.Names {
+							if id.Name == "_" || i >= len(x.Values) {
+								continue
+							}
+							bindings = append(bindings, binding{lhs: id, rhs: ast.Unparen(x.Values[i])})
+						}
+					}
+					return true
+				})
+
+				for aliasChanged := true; aliasChanged; {
+					aliasChanged = false
+					for _, b := range bindings {
+						lhsIsRoot := matchesRootIdent(f, b.lhs, returnedObjs, returnedNames)
+						rhsID := fluentChainRootIdent(f, b.rhs)
+						rhsIsRoot := rhsID != nil && matchesRootIdent(f, rhsID, returnedObjs, returnedNames)
+						if lhsIsRoot && rhsID != nil && !rhsIsRoot {
+							recordRootIdent(f, rhsID, returnedObjs, returnedNames)
+							aliasChanged = true
+						}
+						if rhsIsRoot && !lhsIsRoot {
+							recordRootIdent(f, b.lhs, returnedObjs, returnedNames)
+							aliasChanged = true
+						}
+					}
+				}
+
+				for _, expr := range retExprs {
+					if markCallExpr(f, expr) {
+						changed = true
+					}
+				}
+				for _, b := range bindings {
+					if matchesRootIdent(f, b.lhs, returnedObjs, returnedNames) {
+						if markCallExpr(f, b.rhs) {
+							changed = true
+						}
+					}
+				}
+			}
+		}
+	}
+	return rootBuilders
+}
+
 // Rule 13: Direct .Disabled(...) or mount.BindDisabled(...) on a widget's returned root element in ui/*.
-func scanRule13RootDisabledCall(rec *antiBloatRecorder, fset *token.FileSet, relPath, pkg string, f productionFile) {
-	const mountPath = modulePath + "/internal/uishared/mount"
+func scanRule13RootDisabledCall(rec *antiBloatRecorder, fset *token.FileSet, relPath, pkg string, f productionFile, rootBuilders map[string]bool) {
 	for _, decl := range f.file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Body == nil || !funcDeclReturnsUIElement(f, fn) {
+		if !ok || fn.Body == nil {
 			continue
 		}
 		elementResultIdx := uiElementResultIndices(f, fn)
 		if len(elementResultIdx) == 0 {
 			continue
 		}
-
-		returnedObjs := map[types.Object]bool{}
-		returnedNames := map[string]bool{}
-		reportedPos := map[token.Pos]bool{}
-
-		// Collect named result parameters that return ui.Element.
-		namedResults := namedResultIdents(fn)
-
-		var walkStmts func(node ast.Node)
-		walkStmts = func(node ast.Node) {
-			ast.Inspect(node, func(n ast.Node) bool {
-				if _, isLit := n.(*ast.FuncLit); isLit {
-					return false
-				}
-				ret, ok := n.(*ast.ReturnStmt)
-				if !ok {
-					return true
-				}
-				if len(ret.Results) == 0 {
-					for idx := range elementResultIdx {
-						if id := namedResults[idx]; id != nil {
-							recordRootIdent(f, id, returnedObjs, returnedNames)
-						}
-					}
-					return true
-				}
-				for idx := range elementResultIdx {
-					if idx >= len(ret.Results) {
-						continue
-					}
-					res := ast.Unparen(ret.Results[idx])
-					// Case A: return x.Disabled(...) anywhere in the fluent call chain.
-					for _, disCall := range chainedDisabledCalls(f, res) {
-						if !reportedPos[disCall.Pos()] {
-							reportedPos[disCall.Pos()] = true
-							rec.add(ruleRootDisabledCall, pkg,
-								fmt.Sprintf("%s %s return-chain .Disabled", posLabel(fset, relPath, disCall.Pos()), fn.Name.Name))
-						}
-					}
-					// Case B: root identifier returned directly or through a fluent chain.
-					if rootID := fluentChainRootIdent(f, res); rootID != nil {
-						recordRootIdent(f, rootID, returnedObjs, returnedNames)
-					}
-				}
-				return true
-			})
-		}
-		walkStmts(fn.Body)
-
-		if len(returnedObjs) == 0 && len(returnedNames) == 0 {
+		if rootBuilders != nil && !rootBuilders[funcDeclKey(fn)] {
 			continue
 		}
+		scanRule13Body(rec, fset, relPath, pkg, f, fn.Name.Name, fn.Body, elementResultIdx, namedResultIdents(fn), map[token.Pos]bool{})
+	}
+}
 
-		// Collect top-level assignments & var declarations inside fn.Body so we
-		// propagate aliases (alias := root; inner := ...; root := inner) and catch
-		// chained .Disabled(...) on the RHS assigning a returned root variable
-		// (e.g. root := ui.Column().Disabled(...); return root).
-		type rootBinding struct {
-			lhs *ast.Ident
-			rhs ast.Expr
+func scanRule13Body(
+	rec *antiBloatRecorder,
+	fset *token.FileSet,
+	relPath, pkg string,
+	f productionFile,
+	fnName string,
+	body *ast.BlockStmt,
+	elementResultIdx map[int]bool,
+	namedResults map[int]*ast.Ident,
+	reportedPos map[token.Pos]bool,
+) {
+	const mountPath = modulePath + "/internal/uishared/mount"
+	returnedObjs := map[types.Object]bool{}
+	returnedNames := map[string]bool{}
+	localFuncs := map[string]*ast.FuncLit{}
+	var retExprs []ast.Expr
+
+	ast.Inspect(body, func(n ast.Node) bool {
+		if _, isLit := n.(*ast.FuncLit); isLit {
+			return false
 		}
-		var bindings []rootBinding
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			if _, isLit := n.(*ast.FuncLit); isLit {
-				return false
-			}
-			switch x := n.(type) {
-			case *ast.AssignStmt:
-				for i, l := range x.Lhs {
-					id, ok := ast.Unparen(l).(*ast.Ident)
-					if !ok || id.Name == "_" || i >= len(x.Rhs) {
-						continue
-					}
-					bindings = append(bindings, rootBinding{lhs: id, rhs: ast.Unparen(x.Rhs[i])})
-				}
-			case *ast.ValueSpec:
-				for i, id := range x.Names {
-					if id.Name == "_" || i >= len(x.Values) {
-						continue
-					}
-					bindings = append(bindings, rootBinding{lhs: id, rhs: ast.Unparen(x.Values[i])})
+		ret, ok := n.(*ast.ReturnStmt)
+		if !ok {
+			return true
+		}
+		if len(ret.Results) == 0 {
+			for idx := range elementResultIdx {
+				if id := namedResults[idx]; id != nil {
+					recordRootIdent(f, id, returnedObjs, returnedNames)
 				}
 			}
 			return true
-		})
-
-		// Fixed-point alias propagation across bindings.
-		for changed := true; changed; {
-			changed = false
-			for _, b := range bindings {
-				lhsIsRoot := matchesRootIdent(f, b.lhs, returnedObjs, returnedNames)
-				rhsID := fluentChainRootIdent(f, b.rhs)
-				rhsIsRoot := rhsID != nil && matchesRootIdent(f, rhsID, returnedObjs, returnedNames)
-				if lhsIsRoot && rhsID != nil && !rhsIsRoot {
-					recordRootIdent(f, rhsID, returnedObjs, returnedNames)
-					changed = true
-				}
-				if rhsIsRoot && !lhsIsRoot {
-					recordRootIdent(f, b.lhs, returnedObjs, returnedNames)
-					changed = true
-				}
-			}
 		}
-
-		// Check RHS chains assigned to any returned root variable (root := ui.Column().Disabled(...)).
-		for _, b := range bindings {
-			if !matchesRootIdent(f, b.lhs, returnedObjs, returnedNames) {
+		for idx := range elementResultIdx {
+			if idx >= len(ret.Results) {
 				continue
 			}
-			for _, disCall := range chainedDisabledCalls(f, b.rhs) {
+			res := ast.Unparen(ret.Results[idx])
+			retExprs = append(retExprs, res)
+			// Case A: return x.Disabled(...) anywhere in the fluent call chain.
+			for _, disCall := range chainedDisabledCalls(f, res) {
 				if !reportedPos[disCall.Pos()] {
 					reportedPos[disCall.Pos()] = true
 					rec.add(ruleRootDisabledCall, pkg,
-						fmt.Sprintf("%s %s %s-init.Disabled", posLabel(fset, relPath, disCall.Pos()), fn.Name.Name, b.lhs.Name))
+						fmt.Sprintf("%s %s return-chain .Disabled", posLabel(fset, relPath, disCall.Pos()), fnName))
+				}
+			}
+			// Case B: root identifier returned directly or through a fluent chain.
+			if rootID := fluentChainRootIdent(f, res); rootID != nil {
+				recordRootIdent(f, rootID, returnedObjs, returnedNames)
+			}
+		}
+		return true
+	})
+
+	type rootBinding struct {
+		lhs *ast.Ident
+		rhs ast.Expr
+	}
+	var bindings []rootBinding
+	ast.Inspect(body, func(n ast.Node) bool {
+		if _, isLit := n.(*ast.FuncLit); isLit {
+			return false
+		}
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for i, l := range x.Lhs {
+				id, ok := ast.Unparen(l).(*ast.Ident)
+				if !ok || id.Name == "_" || i >= len(x.Rhs) {
+					continue
+				}
+				rhs := ast.Unparen(x.Rhs[i])
+				if lit, ok := rhs.(*ast.FuncLit); ok {
+					localFuncs[id.Name] = lit
+				}
+				bindings = append(bindings, rootBinding{lhs: id, rhs: rhs})
+			}
+		case *ast.ValueSpec:
+			for i, id := range x.Names {
+				if id.Name == "_" || i >= len(x.Values) {
+					continue
+				}
+				rhs := ast.Unparen(x.Values[i])
+				if lit, ok := rhs.(*ast.FuncLit); ok {
+					localFuncs[id.Name] = lit
+				}
+				bindings = append(bindings, rootBinding{lhs: id, rhs: rhs})
+			}
+		}
+		return true
+	})
+
+	// Fixed-point alias propagation across bindings.
+	for changed := true; changed; {
+		changed = false
+		for _, b := range bindings {
+			lhsIsRoot := matchesRootIdent(f, b.lhs, returnedObjs, returnedNames)
+			rhsID := fluentChainRootIdent(f, b.rhs)
+			rhsIsRoot := rhsID != nil && matchesRootIdent(f, rhsID, returnedObjs, returnedNames)
+			if lhsIsRoot && rhsID != nil && !rhsIsRoot {
+				recordRootIdent(f, rhsID, returnedObjs, returnedNames)
+				changed = true
+			}
+			if rhsIsRoot && !lhsIsRoot {
+				recordRootIdent(f, b.lhs, returnedObjs, returnedNames)
+				changed = true
+			}
+		}
+	}
+
+	// Follow returned IIFEs or local closure builders (e.g. build := func() ui.Element { ... }; return build()).
+	checkReturnedClosure := func(expr ast.Expr) {
+		cur := ast.Unparen(expr)
+		for {
+			call, ok := cur.(*ast.CallExpr)
+			if !ok {
+				return
+			}
+			fun := unwrapIndexExpr(call.Fun)
+			switch x := fun.(type) {
+			case *ast.FuncLit:
+				if x.Body != nil {
+					scanRule13Body(rec, fset, relPath, pkg, f, fnName, x.Body, map[int]bool{0: true}, nil, reportedPos)
+				}
+				return
+			case *ast.Ident:
+				if lit := localFuncs[x.Name]; lit != nil && lit.Body != nil {
+					scanRule13Body(rec, fset, relPath, pkg, f, fnName, lit.Body, map[int]bool{0: true}, nil, reportedPos)
+				}
+				return
+			case *ast.SelectorExpr:
+				if isRule13DisabledMethod(f, x) {
+					cur = ast.Unparen(x.X)
+					continue
+				}
+				return
+			default:
+				return
+			}
+		}
+	}
+	for _, expr := range retExprs {
+		checkReturnedClosure(expr)
+	}
+	for _, b := range bindings {
+		if matchesRootIdent(f, b.lhs, returnedObjs, returnedNames) {
+			checkReturnedClosure(b.rhs)
+		}
+	}
+
+	if len(returnedObjs) == 0 && len(returnedNames) == 0 {
+		return
+	}
+
+	// Check RHS chains assigned to any returned root variable (root := ui.Column().Disabled(...)).
+	for _, b := range bindings {
+		if !matchesRootIdent(f, b.lhs, returnedObjs, returnedNames) {
+			continue
+		}
+		for _, disCall := range chainedDisabledCalls(f, b.rhs) {
+			if !reportedPos[disCall.Pos()] {
+				reportedPos[disCall.Pos()] = true
+				rec.add(ruleRootDisabledCall, pkg,
+					fmt.Sprintf("%s %s %s-init.Disabled", posLabel(fset, relPath, disCall.Pos()), fnName, b.lhs.Name))
+			}
+		}
+	}
+
+	ast.Inspect(body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || reportedPos[call.Pos()] {
+			return true
+		}
+		// Check rootVar.Disabled(...) or rootVar.Element.Disabled(...) or rootVar.Style(...).Disabled(...).
+		if sel, ok := unwrapIndexExpr(call.Fun).(*ast.SelectorExpr); ok && sel.Sel.Name == "Disabled" {
+			if isRule13DisabledMethod(f, sel) {
+				if rootID := fluentChainRootIdent(f, sel.X); rootID != nil && matchesRootIdent(f, rootID, returnedObjs, returnedNames) {
+					reportedPos[call.Pos()] = true
+					rec.add(ruleRootDisabledCall, pkg,
+						fmt.Sprintf("%s %s %s.Disabled", posLabel(fset, relPath, call.Pos()), fnName, rootID.Name))
+					return true
 				}
 			}
 		}
-
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok || reportedPos[call.Pos()] {
-				return true
+		// Check mount.BindDisabled(rootVar, ...).
+		if gateMember(f, unwrapIndexExpr(call.Fun), mountPath) == "BindDisabled" && len(call.Args) >= 1 {
+			if rootID := fluentChainRootIdent(f, call.Args[0]); rootID != nil && matchesRootIdent(f, rootID, returnedObjs, returnedNames) {
+				reportedPos[call.Pos()] = true
+				rec.add(ruleRootDisabledCall, pkg,
+					fmt.Sprintf("%s %s mount.BindDisabled(%s)", posLabel(fset, relPath, call.Pos()), fnName, rootID.Name))
 			}
-			// Check rootVar.Disabled(...) or rootVar.Style(...).Disabled(...).
-			if sel, ok := unwrapIndexExpr(call.Fun).(*ast.SelectorExpr); ok && sel.Sel.Name == "Disabled" {
-				if f.info == nil || sdkMethod(f, sel, "Element") {
-					if rootID := fluentChainRootIdent(f, sel.X); rootID != nil && matchesRootIdent(f, rootID, returnedObjs, returnedNames) {
-						reportedPos[call.Pos()] = true
-						rec.add(ruleRootDisabledCall, pkg,
-							fmt.Sprintf("%s %s %s.Disabled", posLabel(fset, relPath, call.Pos()), fn.Name.Name, rootID.Name))
-						return true
-					}
-				}
-			}
-			// Check mount.BindDisabled(rootVar, ...).
-			if gateMember(f, unwrapIndexExpr(call.Fun), mountPath) == "BindDisabled" && len(call.Args) >= 1 {
-				if rootID := fluentChainRootIdent(f, call.Args[0]); rootID != nil && matchesRootIdent(f, rootID, returnedObjs, returnedNames) {
-					reportedPos[call.Pos()] = true
-					rec.add(ruleRootDisabledCall, pkg,
-						fmt.Sprintf("%s %s mount.BindDisabled(%s)", posLabel(fset, relPath, call.Pos()), fn.Name.Name, rootID.Name))
-				}
-			}
-			return true
-		})
-	}
+		}
+		return true
+	})
 }
 
 func uiElementResultIndices(f productionFile, fn *ast.FuncDecl) map[int]bool {
@@ -1242,7 +1655,7 @@ func uiElementResultIndices(f productionFile, fn *ast.FuncDecl) map[int]bool {
 		if fObj, ok := f.info.Defs[fn.Name].(*types.Func); ok {
 			res := fObj.Signature().Results()
 			for i := range res.Len() {
-				if sdkType(res.At(i).Type(), "Element") {
+				if isRule13RootType(res.At(i).Type()) {
 					out[i] = true
 				}
 			}
@@ -1255,7 +1668,7 @@ func uiElementResultIndices(f productionFile, fn *ast.FuncDecl) map[int]bool {
 		if n == 0 {
 			n = 1
 		}
-		isEl := isSyntaxUIElementType(f, field.Type)
+		isEl := isSyntaxRule13RootType(f, field.Type)
 		for range n {
 			if isEl {
 				out[idx] = true
@@ -1322,7 +1735,7 @@ func chainedDisabledCalls(f productionFile, expr ast.Expr) []*ast.CallExpr {
 		if !ok {
 			break
 		}
-		if sel.Sel.Name == "Disabled" && (f.info == nil || sdkMethod(f, sel, "Element")) {
+		if sel.Sel.Name == "Disabled" && isRule13DisabledMethod(f, sel) {
 			hits = append(hits, call)
 		}
 		cur = ast.Unparen(sel.X)
@@ -1359,6 +1772,12 @@ func fluentChainRootIdent(f productionFile, expr ast.Expr) *ast.Ident {
 				return nil
 			}
 			cur = ast.Unparen(sel.X)
+		case *ast.SelectorExpr:
+			if x.Sel.Name == "Element" {
+				cur = ast.Unparen(x.X)
+				continue
+			}
+			return nil
 		default:
 			return nil
 		}
@@ -1541,7 +1960,11 @@ func TestAntiBloatGateDetectsViolations(t *testing.T) {
 		} {
 			t.Run(track.name, func(t *testing.T) {
 				rec := newAntiBloatRecorder()
-				scanAntiBloatFile(rec, fset, relPath, track.pf, track.idx)
+				var rootBuilders map[string]bool
+				if strings.HasPrefix(relPath, "ui/") {
+					rootBuilders = packageRootElementBuilders([]productionFile{track.pf})
+				}
+				scanAntiBloatFile(rec, fset, relPath, track.pf, track.idx, rootBuilders)
 				if got := rec.total(rule); got != want {
 					t.Errorf("rule %s (%s track): got %d violation(s) %v, want %d",
 						rule, track.name, got, rec.details[rule], want)
@@ -1729,14 +2152,35 @@ func BadAliasChain() ui.Element {
 	root := inner
 	return root
 }
+func BadHelperCaller() ui.Element {
+	return badTailHelper()
+}
+func badTailHelper() ui.Element {
+	return ui.Column().Disabled(true)
+}
+func BadClosureCaller() ui.Element {
+	build := func() ui.Element {
+		return ui.Column().Disabled(true)
+	}
+	return build()
+}
+func BadTextInput(sig *ui.Signal[string]) *ui.TextInputElement {
+	ed := ui.TextInput(sig)
+	ed.Element.Disabled(true)
+	return ed
+}
 func Good() ui.Element {
 	root := ui.Box()
 	root.Children(func() {
 		ui.Button("Inner").Disabled(true)
+		_ = goodChildButton()
 	})
 	return root
 }
-`, 4)
+func goodChildButton() ui.Element {
+	return ui.Button("Child").Disabled(true)
+}
+`, 7)
 	})
 
 	t.Run(ruleDefensiveTower, func(t *testing.T) {

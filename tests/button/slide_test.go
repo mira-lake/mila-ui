@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,8 +32,8 @@ func TestSlideConfirmPointerDragThresholdRetreatAndConfirmOnce(t *testing.T) {
 				ui.Column().Style(s.Padding(20)).Children(func() {
 					button.SlideConfirm(confirmed, "Slide to delete", button.SlideConfirmOptions{
 						Variant:        button.SlideDanger,
-						ArmedLabel:     "Release to delete",
-						ConfirmedLabel: "Deleted",
+						ArmedLabel:     prop.Str("Release to delete"),
+						ConfirmedLabel: prop.Str("Deleted"),
 						OnConfirm:      func() { calls++ },
 					})
 				})
@@ -144,12 +145,18 @@ func TestSlideConfirmCancellationMatrix(t *testing.T) {
 				ui.Column().Style(s.Padding(20), s.Gap(12)).Children(func() {
 					ui.Column().Disabled(ancDisabled).Hidden(hidden).Children(func() {
 						ui.Show(func() bool { return !removed.Get() }, func() {
-							button.SlideConfirm(nil, "Slide action", button.SlideConfirmOptions{
-								ConfirmedFunc: activeConfirmed.Get,
-								TargetKeyFunc: targetKey.Get,
-								DisabledFunc:  disabled.Get,
-								BusyFunc:      busy.Get,
-								OnConfirm:     func() { calls++ },
+							type targetBind struct {
+								sig *ui.Signal[bool]
+								key string
+							}
+							ui.DynamicOn(func() targetBind {
+								return targetBind{sig: activeConfirmed.Get(), key: targetKey.Get()}
+							}, func(tb targetBind) {
+								button.SlideConfirm(tb.sig, "Slide action", button.SlideConfirmOptions{
+									TargetKey: tb.key,
+									Busy:      busy.Get,
+									OnConfirm: func() { calls++ },
+								}).Disabled(disabled)
 							})
 						})
 					})
@@ -230,9 +237,9 @@ func TestSlideConfirmBusyHostOwnershipAndNoAutoReset(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
 			button.SlideConfirm(confirmed, "Slide to purge", button.SlideConfirmOptions{
-				BusyFunc:       busy.Get,
-				BusyLabel:      "Purging…",
-				ConfirmedLabel: "Purged",
+				Busy:           busy.Get,
+				BusyLabel:      prop.Str("Purging…"),
+				ConfirmedLabel: prop.Str("Purged"),
 				OnConfirm: func() {
 					calls++
 					busy.Set(true)
@@ -290,11 +297,11 @@ func TestSlideConfirmKeyboardPathAndAutoRepeatBlocked(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).OnShortcut(0, ui.KeyEscape, func() { hostEscapes++ }).Children(func() {
 			button.SlideConfirm(confirmed, "Slide to deploy", button.SlideConfirmOptions{
-				Variant:           button.SlidePrimary,
-				Icon:              icons.Rocket(),
-				ArmedLabel:        "Release to deploy",
-				KeyArmedLabelFunc: keyArmedLabel.Get,
-				OnConfirm:         func() { calls++ },
+				Variant:       button.SlidePrimary,
+				Icon:          icons.Rocket,
+				ArmedLabel:    prop.Str("Release to deploy"),
+				KeyArmedLabel: keyArmedLabel.Get,
+				OnConfirm:     func() { calls++ },
 			})
 		})
 	}, testkit.WithSize(420, 140))
@@ -378,7 +385,7 @@ func TestSlideConfirmIgnoresSecondaryButtonReleaseDuringPrimaryDrag(t *testing.T
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
 			button.SlideConfirm(confirmed, "Slide to wipe", button.SlideConfirmOptions{
-				ArmedLabel: "Release to wipe",
+				ArmedLabel: prop.Str("Release to wipe"),
 				OnConfirm:  func() { calls++ },
 			})
 		})
@@ -491,7 +498,7 @@ func TestSlideConfirmMidReturnRegrabCatchesVisiblePuck(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
 			button.SlideConfirm(confirmed, "Slide to commit", button.SlideConfirmOptions{
-				ArmedLabel: "Release to commit",
+				ArmedLabel: prop.Str("Release to commit"),
 				OnConfirm:  func() { calls++ },
 			})
 		})
@@ -538,12 +545,11 @@ func TestSlideConfirmRTLReducedMotionNarrowAndThemes(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Width(200)).Children(func() {
 			button.SlideConfirm(confirmed, "Slide RTL confirm", button.SlideConfirmOptions{
-				Variant:      button.SlideNeutral,
-				ReduceMotion: true,
-				OnConfirm:    func() { calls++ },
+				Variant:   button.SlideNeutral,
+				OnConfirm: func() { calls++ },
 			})
 		})
-	}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SetDirection(ui.RightToLeft)
 	tt.Frame()
@@ -592,11 +598,12 @@ func TestSlideConfirmRTLReducedMotionNarrowAndThemes(t *testing.T) {
 							Variant: variant,
 							Size:    button.Large,
 						})
-						button.SlideConfirm(c2, "Done", button.SlideConfirmOptions{
-							Variant:      variant,
-							Size:         button.Small,
-							Busy:         true,
-							ReduceMotion: true,
+						theme.WithReducedMotion(ui.NewSignal(true), func() {
+							button.SlideConfirm(c2, "Done", button.SlideConfirmOptions{
+								Variant: variant,
+								Size:    button.Small,
+								Busy:    prop.True,
+							})
 						})
 					})
 				}, testkit.WithSize(400, 180), testkit.WithMode(mode))
@@ -640,11 +647,10 @@ func TestSlideConfirmChecksParentOnRelease(t *testing.T) {
 		parent := ui.Column().Disabled(disabled)
 		parent.Children(func() {
 			button.SlideConfirm(confirmed, "Confirm", button.SlideConfirmOptions{
-				ReduceMotion: true,
-				OnConfirm:    func() { calls++ },
+				OnConfirm: func() { calls++ },
 			})
 		})
-	}, testkit.WithSize(420, 140))
+	}, testkit.WithSize(420, 140), testkit.WithReduceMotion(true))
 	row := tt.MustAccessByRole(ui.RoleSlider, "Confirm")
 	h := slideHandleCenter(row.Bounds, false)
 	end := ui.Point{X: row.Bounds.X + row.Bounds.W - 16, Y: h.Y}

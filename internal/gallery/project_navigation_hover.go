@@ -257,8 +257,8 @@ func renderSessionHoverTriggers(d *sessionHoverCardsDemo, compact bool) {
 	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 
 		sessBtn := button.Button(navHoverCopy(locale, "TriggerSession"), button.Options{
-			Style: button.Style{Variant: button.Neutral, Size: size, ReduceMotionFunc: func() bool { return compact || d.Reduced.Get() }},
-			Icon:  icons.Sparkles(),
+			Style: button.Style{Variant: button.Neutral, Size: size},
+			Icon:  icons.Sparkles,
 		})
 		if !compact {
 			ui.OnCleanup(d.Scope.Close)
@@ -268,8 +268,8 @@ func renderSessionHoverTriggers(d *sessionHoverCardsDemo, compact bool) {
 		}
 
 		wtBtn := button.Button(navHoverCopy(locale, "TriggerWorktree"), button.Options{
-			Style: button.Style{Variant: button.Neutral, Size: size, ReduceMotionFunc: func() bool { return compact || d.Reduced.Get() }},
-			Icon:  icons.GitBranch(),
+			Style: button.Style{Variant: button.Neutral, Size: size},
+			Icon:  icons.GitBranch,
 		})
 		if !compact {
 			hovercard.HoverCard(wtBtn, func() hovercard.Options {
@@ -371,7 +371,7 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 						ui.Row().Style(style.Width(style.Fill), style.Justify(style.Start)).Children(func() {
 							button.Button(holdCopy(locale, "Reset"), button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
-								Icon:  icons.RotateCcw(),
+								Icon:  icons.RotateCcw,
 							}).OnClick(func() { d.reset() })
 						})
 					})

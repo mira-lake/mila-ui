@@ -155,8 +155,8 @@ func (f *projectAddForm) cloneSource() {
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
 		lbl := ui.Text(wbText(locale, "Git 仓库地址", "Git repository URL")).Style(ink.labelStyle, ink.primary)
 		input.Input(f.url, input.Options{
-			Placeholder: wbText(locale, "git@github.com:org/repo.git 或 https://...", "git@github.com:org/repo.git or https://..."),
-			Icon:        icons.Link2(), InvalidFunc: f.invalid("remote"),
+			Placeholder: wbProp(locale, "git@github.com:org/repo.git 或 https://...", "git@github.com:org/repo.git or https://..."),
+			Icon:        icons.Link2, Invalid: f.invalid("remote"),
 		}).Style(ink.mono).LabelledBy(lbl)
 		ui.Text(wbText(locale, "使用目标节点已配置的 SSH 密钥或 Git 凭据，无需在此登录",
 			"Uses target node's existing SSH keys or Git credentials; no separate sign-in required")).Style(ink.captionStyle, ink.muted)

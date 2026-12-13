@@ -19,14 +19,14 @@ func TestFileTreeRemountReveal(t *testing.T) {
 	}
 	target := state.Nodes[len(state.Nodes)-1]
 	state.Selected = state.Nodes[0].ID
-	seq := ui.NewSignal(uint64(0))
+	state.SetActive(state.Item(target))
+	ver := ui.NewSignal(uint64(0))
 	shown := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Show(shown.Get, func() {
-			ui.DynamicOn(seq.Get, func(n uint64) {
+			ui.DynamicOn(ver.Get, func(uint64) {
 				filetree.FileTree(&state, filetree.Options{
-					HideHeader: true, Height: 180, Active: state.Item(target),
-					RevealHighlight: true, RevealSeq: n,
+					HideHeader: true, Height: 180,
 				})
 			})
 		})
@@ -34,7 +34,8 @@ func TestFileTreeRemountReveal(t *testing.T) {
 	if row, ok := h.AccessByRole(ui.RoleTreeItem, target.Name); ok && !row.Offscreen {
 		t.Fatal("target should start outside the viewport")
 	}
-	seq.Set(1)
+	state.LocateActive(true)
+	ver.Set(1)
 	h.Frame()
 	row, ok := h.AccessByRole(ui.RoleTreeItem, target.Name)
 	if !ok || row.Offscreen || row.Bounds.Empty() || state.Selected != state.Nodes[0].ID {
@@ -54,7 +55,8 @@ func TestFileTreeRemountReveal(t *testing.T) {
 		t.Fatalf("reveal did not settle, max diff=%d timers=%d", diff, h.Timers())
 	}
 
-	seq.Set(2)
+	state.LocateActive(true)
+	ver.Set(2)
 	h.Frame()
 	if h.Timers() == 0 {
 		t.Fatal("second reveal did not start")

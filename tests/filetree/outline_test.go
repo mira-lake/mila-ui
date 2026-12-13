@@ -158,7 +158,8 @@ func TestFileTreeCompactSplitSearchAndReveal(t *testing.T) {
 	leaf := st.Nodes[0].Children[0]
 	inner := &filetree.FileNode{ID: "inner", Name: "components", Path: "/src/components", Directory: true, Loaded: true, Children: []*filetree.FileNode{leaf}}
 	st.Nodes[0].Children = []*filetree.FileNode{inner}
-	h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{Compact: true}) }, testkit.WithSize(500, 400))
+	st.SetCompact(true)
+	h := testkit.New(t, func() { filetree.FileTree(&st, filetree.Options{}) }, testkit.WithSize(500, 400))
 	if !h.HasText("src / components") {
 		t.Fatal("loaded single directory chain was not compacted")
 	}
@@ -190,9 +191,11 @@ func TestFileTreeMoveRejectsCyclesNoOpsAndPermissions(t *testing.T) {
 	multiple := ui.NewSignal(false)
 	var request filetree.FileTreeActionRequest
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{
-			MultipleFunc: multiple.Get,
-			OnAction:     func(q filetree.FileTreeActionRequest) { request = q },
+		ui.DynamicOn(multiple.Get, func(m bool) {
+			filetree.FileTree(&st, filetree.Options{
+				Multiple: m,
+				OnAction: func(q filetree.FileTreeActionRequest) { request = q },
+			})
 		})
 	}, testkit.WithSize(500, 400))
 	src, docs := st.Item(st.Nodes[0]), st.Item(st.Nodes[1])
@@ -292,14 +295,13 @@ func TestFileTreeCompactKeepsChoiceAcrossProjectionChanges(t *testing.T) {
 	st := outlineTestTree()
 	inner := &filetree.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Expanded: true, Children: st.Nodes[0].Children}
 	st.Nodes[0].Children = []*filetree.FileNode{inner}
-	compact := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{CompactFunc: compact.Get, FolderClick: filetree.FileTreeFolderClickSelectOnly})
+		filetree.FileTree(&st, filetree.Options{FolderClick: filetree.FileTreeFolderClickSelectOnly})
 	}, testkit.WithSize(500, 400))
 	if err := h.Click("src"); err != nil {
 		t.Fatal(err)
 	}
-	compact.Set(true)
+	st.SetCompact(true)
 	h.Frame()
 	if len(st.Selection()) != 1 || st.Selection()[0] != st.Item(inner) {
 		t.Fatal("compaction lost the original directory choice")

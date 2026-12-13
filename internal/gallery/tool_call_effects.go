@@ -252,7 +252,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 			ui.Row().Key("handoff-bar").Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
 				button.Button(galleryText(c.Locale(), "callEffectReplayAll"), button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Small},
-					Icon:  icons.RotateCcw(),
+					Icon:  icons.RotateCcw,
 				}).OnClick(func() {
 					for i := range d.handoffPending {
 						d.handoffPending[i] = true
@@ -354,7 +354,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 					return galleryText(c.Locale(), ternaryStr(running.Get(), "callEffectIconsStopAll", "callEffectIconsRunAll"))
 				}, button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					IconFunc: func() *ui.SVG {
+					Icon: func() *ui.SVG {
 						if running.Get() {
 							return icons.Square()
 						}
@@ -409,7 +409,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 							label := func() string {
 								return galleryText(c.Locale(), ternaryStr(busy.Get(), "callEffectIconToggleStop", "callEffectIconTogglePlay"), map[string]any{"name": name})
 							}
-							button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, IconFunc: func() *ui.SVG {
+							button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: func() *ui.SVG {
 								if busy.Get() {
 									return icons.Square()
 								}

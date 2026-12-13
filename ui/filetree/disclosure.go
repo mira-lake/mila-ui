@@ -5,7 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
@@ -22,32 +21,40 @@ func (rt *treeRuntime) mountDisclosure(row ui.TreeRow) {
 	}
 	turn := ui.NewAnimated(ui.Untrack(target), motion.DisclosureTurnSpring())
 
-	type state struct {
-		owner  uint64
-		reveal uint64
-		value  float32
-		active bool
-	}
-	readers.WatchSnapshot(func() state {
-		return state{
-			owner:  rt.ownerGen.Get(),
-			reveal: rt.readRevealSeq(),
-			value:  target(),
-			active: visible.Get() && rt.availableMemo.Get() && rt.winActive.Get() && !rt.reduced.Get(),
+	readers.WatchUint64(func() uint64 {
+		var bits uint64
+		if row.Expanded() {
+			bits |= 1
 		}
-	}, func(next, prev state) {
-		// An explicit reveal without a highlight must leave no animation pending.
-		silent := next.reveal != 0 && next.reveal != prev.reveal && !rt.readRevealHighlight()
-		if next.active && prev.active && next.owner == prev.owner && !silent && !rt.probe.IsDisabledSync() {
-			if next.value != prev.value {
-				turn.Set(next.value)
+		active := visible.Get() && rt.availableMemo.Get() && rt.winActive.Get() && !rt.reduced.Get()
+		if active {
+			bits |= 2
+		}
+		if st := rt.st; st != nil {
+			_ = st.ensureRev().Get()
+			bits |= (st.locateSeq & 0xFFFFFFFF) << 2
+		}
+		bits |= (rt.modelIDSig.Get() & 0x3FFFFFFF) << 34
+		return bits
+	}, func(next, prev uint64) {
+		val := float32(next & 1)
+		prevVal := float32(prev & 1)
+		active := next&2 != 0
+		prevActive := prev&2 != 0
+		seq := (next >> 2) & 0xFFFFFFFF
+		prevSeq := (prev >> 2) & 0xFFFFFFFF
+		modelID := next >> 34
+		prevModelID := prev >> 34
+		silent := seq != 0 && seq != prevSeq && (rt.st == nil || !rt.st.locateHighlight)
+		sameModel := modelID == prevModelID
+
+		if active && prevActive && sameModel && !silent && !rt.isDisabledSync() {
+			if val != prevVal {
+				turn.Set(val)
 			}
 			return
 		}
-		if turn.Target() != next.value || !turn.Settled() {
-			turn.Jump(next.value)
-			turn.Stop() // Discard velocity from successive jumps while hidden.
-		}
+		paintutil.Snap(turn, val)
 	})
 
 	// Repaint only the glyph. A painter transform keeps the row and its
@@ -59,25 +66,11 @@ func (rt *treeRuntime) mountDisclosure(row ui.TreeRow) {
 		glyph.Repaint()
 	})
 	glyph.Draw(func(p *ui.Painter, bounds ui.Rect) {
-		ink := paintutil.PaintTokens(rt.probe.Tokens().Peek(), p.Theme()).Text.Muted
+		ink := paintutil.PaintTokens(rt.tokensReader.Peek(), p.Theme()).Text.Muted
 		amount := turn.Peek()
 		if p.Disabled() {
 			amount = turn.Target()
 		}
-		if amount == 1 {
-			p.Icon(icons.ChevronDown(), bounds, ink)
-			return
-		}
-		icon, angle := icons.ChevronRight(), 90*amount
-		if rt.rtlReader.Peek() {
-			icon, angle = icons.ChevronLeft(), -angle
-		}
-		if angle == 0 {
-			p.Icon(icon, bounds, ink)
-			return
-		}
-		p.Transform(ui.Rotation(angle).Around(bounds.X+bounds.W/2, bounds.Y+bounds.H/2), func() {
-			p.Icon(icon, bounds, ink)
-		})
+		paintutil.PaintDisclosureChevron(p, bounds, amount, rt.rtlReader.Peek(), ink)
 	})
 }

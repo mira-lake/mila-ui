@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestDecimalInputNativeHistory(t *testing.T) {
@@ -14,7 +15,7 @@ func TestDecimalInputNativeHistory(t *testing.T) {
 	var changes, fieldChanges []string
 	h := testkit.New(t, func() {
 		input.DecimalInput(value, input.DecimalInputOptions{
-			Label: "Amount", Step: "0.01",
+			Label: prop.Str("Amount"), Step: "0.01",
 			OnChange: func(v string) { changes = append(changes, v) },
 		}).OnChange(func() { fieldChanges = append(fieldChanges, value.Peek()) })
 	}, testkit.WithSize(320, 120))
@@ -52,7 +53,7 @@ func TestDecimalInputComposedReplacementHistory(t *testing.T) {
 	var changes []string
 	h := testkit.New(t, func() {
 		input.DecimalInput(value, input.DecimalInputOptions{
-			Label: "Amount", OnChange: func(v string) { changes = append(changes, v) },
+			Label: prop.Str("Amount"), OnChange: func(v string) { changes = append(changes, v) },
 		})
 	}, testkit.WithSize(320, 120))
 	h.MustClick("Amount")
@@ -77,14 +78,16 @@ func TestDecimalInputRebindFromUndo(t *testing.T) {
 	owner := ui.NewSignal(a)
 	var changes []string
 	h := testkit.New(t, func() {
-		input.DecimalInput(nil, input.DecimalInputOptions{
-			Label: "Amount", ValueFunc: owner.Get,
-			OnChange: func(v string) {
-				changes = append(changes, v)
-				if v == "5" {
-					owner.Set(b)
-				}
-			},
+		ui.DynamicOn(owner.Get, func(sig *ui.Signal[string]) {
+			input.DecimalInput(sig, input.DecimalInputOptions{
+				Label: prop.Str("Amount"),
+				OnChange: func(v string) {
+					changes = append(changes, v)
+					if v == "5" {
+						owner.Set(b)
+					}
+				},
+			})
 		})
 	}, testkit.WithSize(320, 120))
 	h.MustClick("Amount")

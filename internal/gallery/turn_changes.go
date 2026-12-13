@@ -470,15 +470,11 @@ func (d *turnChangesDrawerState) render(locale string, samples ui.Reader[[]turnC
 		ui.Show(func() bool { return d.allMode.Get() && len(samples.Get()) > 1 }, func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 				for _, item := range samples.Peek() {
+					item := item
 					active := func() bool { return title() == item.path }
 					button.Button(turnChangesSampleBase(item.path), button.Options{Style: button.Style{
-						Size: button.Small, VariantFunc: func() button.Variant {
-							if active() {
-								return button.Neutral
-							}
-							return button.Quiet
-						},
-					}}).Label(item.path).Checked(active).Tooltip(item.path).OnClick(func() {
+						Size: button.Small, Variant: button.Quiet, Selected: active,
+					}}).Label(item.path).Tooltip(item.path).OnClick(func() {
 						if d.open.Peek() && !active() {
 							d.show(item, d.mode.Peek(), true)
 						}

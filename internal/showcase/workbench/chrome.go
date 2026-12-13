@@ -19,7 +19,7 @@ func (s *State) renderExpandToolButton(locale string, reduced bool) {
 	}, func() {
 		label := wbText(locale, "展开右侧面板", "Expand tool panel")
 		button.IconButton(label, icons.PanelRight(), button.Style{
-			Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced,
+			Variant: button.Quiet, Size: button.Compact,
 		}).Key("wb-open-tool").Tooltip(label).OnClick(func() {
 			s.setToolClosed(false)
 		})
@@ -62,7 +62,7 @@ func (s *State) renderSidebarToggleButton(locale string, size button.Size, reduc
 		return wbText(locale, "收起侧边栏", "Collapse sidebar")
 	})
 	button.IconButton(label, icons.PanelLeft(), button.Style{
-		Variant: button.Quiet, Size: size, ReduceMotion: reduced,
+		Variant: button.Quiet, Size: size,
 	}).Key(key).Tooltip(label).OnClick(func() {
 		if settings {
 			s.settings.navCollapsed = !s.settings.navCollapsed

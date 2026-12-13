@@ -442,11 +442,9 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 
 				readMenuLabel := func() string { return readMenu.Get().Label }
 				button.StyleButton(trigger, button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					DisabledFunc: menuDisabled.Get,
-					ReduceMotion: true,
-				}).Role(ui.RoleMenuItem).Label(readMenuLabel).FocusRingOffset(-2).Style(s.Gap(theme.SpaceInline))
+					Variant: button.Quiet,
+					Size:    button.Small,
+				}).Disabled(menuDisabled.Get).Role(ui.RoleMenuItem).Label(readMenuLabel).FocusRingOffset(-2).Style(s.Gap(theme.SpaceInline))
 
 				readDesc := func() string {
 					m := readMenu.Get()

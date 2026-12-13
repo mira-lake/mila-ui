@@ -142,13 +142,13 @@ func renderToggleGroup(index int, d *toggleGroupDemo) {
 	c := ui.Current()
 	format := func(f toggleFormatState, size button.Size, toolbar bool) {
 		button.ToggleGroup(func() []button.ToggleItem { return d.formatItems(c.Locale(), f, toolbar) }, button.ToggleGroupOptions{
-			LabelFunc: browserLabel("toggleGroupFormatGroup"), Size: size, IconOnly: true, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get,
-		})
+			Label: browserLabel("toggleGroupFormatGroup"), Size: size, IconOnly: true,
+		}).Disabled(d.Disabled.Get)
 	}
 	search := func(f toggleSearchState, size button.Size) {
 		button.ToggleGroup(func() []button.ToggleItem { return d.searchItems(c.Locale(), f) }, button.ToggleGroupOptions{
-			LabelFunc: browserLabel("toggleGroupSearchGroup"), Size: size, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get,
-		})
+			Label: browserLabel("toggleGroupSearchGroup"), Size: size,
+		}).Disabled(d.Disabled.Get)
 	}
 	col := ui.Column().Style(style.MinWidth(0), style.MaxWidth(560), style.Gap(theme.SpaceControl), style.Align(style.Start))
 	if index < 2 {
@@ -248,20 +248,21 @@ func toggleGroupCode(index int, d *toggleGroupDemo, locale string) string {
 		switch index {
 		case 1:
 			writeToggleGroupItems(&b, "", "items", "model", d.searchItems(locale, d.toggleSearchState))
-			fmt.Fprintf(&b, "button.ToggleGroup(items, button.ToggleGroupOptions{\n    Label: %q,\n    Disabled: %t, ReduceMotion: %t,\n})", searchLabel, d.Disabled.Get(), d.Reduced.Get())
+			fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n    button.ToggleGroup(items, button.ToggleGroupOptions{\n        Label: prop.Str(%q),\n    }).Disabled(%t)\n})", d.Reduced.Get(), searchLabel, d.Disabled.Get())
 		case 2:
-			b.WriteString("for i, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
-			writeToggleGroupItems(&b, "    ", "items", "model.Formats[i]", d.formatItems(locale, d.toggleFormatState, false))
-			fmt.Fprintf(&b, "    button.ToggleGroup(items, button.ToggleGroupOptions{\n        Label: %q, Size: size, IconOnly: true,\n        Disabled: %t, ReduceMotion: %t,\n    })\n}\n", formatLabel, d.Disabled.Get(), d.Reduced.Get())
+			fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n", d.Reduced.Get())
+			b.WriteString("    for i, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
+			writeToggleGroupItems(&b, "        ", "items", "model.Formats[i]", d.formatItems(locale, d.toggleFormatState, false))
+			fmt.Fprintf(&b, "        button.ToggleGroup(items, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: size, IconOnly: true,\n        }).Disabled(%t)\n    }\n", formatLabel, d.Disabled.Get())
 
-			b.WriteString("ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {\n")
-			writeToggleGroupItems(&b, "    ", "format", "model.ToolbarFormat", d.formatItems(locale, d.ToolbarFormat, true))
-			fmt.Fprintf(&b, "    button.ToggleGroup(format, button.ToggleGroupOptions{\n        Label: %q, Size: button.Small, IconOnly: true,\n        Disabled: %t, ReduceMotion: %t,\n    })\n", formatLabel, d.Disabled.Get(), d.Reduced.Get())
-			writeToggleGroupItems(&b, "    ", "search", "model.ToolbarSearch", d.searchItems(locale, d.ToolbarSearch))
-			fmt.Fprintf(&b, "    button.ToggleGroup(search, button.ToggleGroupOptions{\n        Label: %q, Size: button.Small,\n        Disabled: %t, ReduceMotion: %t,\n    })\n})", searchLabel, d.Disabled.Get(), d.Reduced.Get())
+			b.WriteString("    ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {\n")
+			writeToggleGroupItems(&b, "        ", "format", "model.ToolbarFormat", d.formatItems(locale, d.ToolbarFormat, true))
+			fmt.Fprintf(&b, "        button.ToggleGroup(format, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: button.Small, IconOnly: true,\n        }).Disabled(%t)\n", formatLabel, d.Disabled.Get())
+			writeToggleGroupItems(&b, "        ", "search", "model.ToolbarSearch", d.searchItems(locale, d.ToolbarSearch))
+			fmt.Fprintf(&b, "        button.ToggleGroup(search, button.ToggleGroupOptions{\n            Label: prop.Str(%q), Size: button.Small,\n        }).Disabled(%t)\n    })\n})", searchLabel, d.Disabled.Get())
 		default:
 			writeToggleGroupItems(&b, "", "items", "model", d.formatItems(locale, d.toggleFormatState, false))
-			fmt.Fprintf(&b, "button.ToggleGroup(items, button.ToggleGroupOptions{\n    Label: %q, IconOnly: true,\n    Disabled: %t, ReduceMotion: %t,\n})", formatLabel, d.Disabled.Get(), d.Reduced.Get())
+			fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(%t), func() {\n    button.ToggleGroup(items, button.ToggleGroupOptions{\n        Label: prop.Str(%q), IconOnly: true,\n    }).Disabled(%t)\n})", d.Reduced.Get(), formatLabel, d.Disabled.Get())
 		}
 		return b.String()
 	})

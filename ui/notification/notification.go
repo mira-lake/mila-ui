@@ -821,229 +821,234 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 
 	var actionBtn, closeBtn ui.Element
 
-	row := ui.Row().
-		IgnoreInput(func() bool { return readFace().tucked }).
-		AccessHidden(func() bool { return readFace().tucked }).
-		Style(s.Dynamic(func() s.Attr {
-			face := readFace()
-			dir := s.Horizontal
-			gap := float32(12)
-			if face.compact {
-				dir = s.Vertical
-				gap = 6
-			}
-			opacity := float32(1)
-			dur := theme.DurationFast
-			if face.collapsible && face.tucked {
-				opacity = 0
-				dur = theme.DurationPress
-			}
-			var animAttr s.Attr
-			if face.collapsible && !face.reduced {
-				animAttr = ui.Animate(&ui.Transition{
-					Opacity:   true,
-					Animation: ui.Animation{Duration: dur, Ease: ui.EaseOut},
-				})
-			}
-			return s.Of(
-				s.Direction(dir),
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.NoShrink(true),
-				s.Gap(gap),
-				s.Align(s.Start),
-				s.Opacity(opacity),
-				animAttr,
-			)
-		}))
-
-	row.Children(func() {
-		// Leading semantic icon plinth (hidden for NotificationPlain).
-		iconWell := ui.Box().
-			AccessHidden(true).
-			Hidden(func() bool {
-				icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
-				return icon == nil
-			}).
+	buildRow := func() {
+		row := ui.Row().
+			IgnoreInput(func() bool { return readFace().tucked }).
+			AccessHidden(func() bool { return readFace().tucked }).
 			Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				_, toneColors := notificationSymbol(&tok.Status, readOpts().Tone)
-				return s.Of(
-					s.Size(26, 26),
-					s.NoShrink(true),
-					s.Align(s.Center),
-					s.Justify(s.Center),
-					tok.ToneSurfaceStyle(toneColors, false),
-					s.Radius(tok.Radius.Control),
-				)
-			}))
-		iconWell.Children(func() {
-			ui.Icon(func() *ui.SVG {
-				icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
-				return icon
-			}).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				_, toneColors := notificationSymbol(&tok.Status, readOpts().Tone)
-				return s.Of(
-					s.Size(15, 15),
-					s.TextColor(toneColors.Mark),
-				)
-			}))
-		})
-
-		// Compact spacer when plain tone is rendered in a narrow card so text
-		// starts cleanly below the absolute close control.
-		ui.Box().
-			AccessHidden(true).
-			Hidden(func() bool {
 				face := readFace()
-				if !face.compact {
-					return true
-				}
-				icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
-				return icon != nil
-			}).
-			Style(s.Height(closeSize), s.NoShrink(true))
-
-		content := ui.Column().Style(s.Dynamic(func() s.Attr {
-			if readFace().compact {
-				return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Width(s.Fill))
-			}
-			return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))
-		}))
-		content.Children(func() {
-			// Reserve the close button's column for the title only. The close
-			// button stays after the action in native keyboard order.
-			heading := ui.Row().Style(s.Dynamic(func() s.Attr {
-				face := readFace()
-				icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
-				titleMinH := closeSize
-				if icon != nil {
-					titleMinH = 26
-				}
+				dir := s.Horizontal
+				gap := float32(12)
 				if face.compact {
-					return s.Of(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center))
+					dir = s.Vertical
+					gap = 6
+				}
+				opacity := float32(1)
+				dur := theme.DurationFast
+				if face.collapsible && face.tucked {
+					opacity = 0
+					dur = theme.DurationPress
+				}
+				var animAttr s.Attr
+				if face.collapsible && !face.reduced {
+					animAttr = ui.Animate(&ui.Transition{
+						Opacity:   true,
+						Animation: ui.Animation{Duration: dur, Ease: ui.EaseOut},
+					})
 				}
 				return s.Of(
+					s.Direction(dir),
 					s.Width(s.Fill),
 					s.MinWidth(0),
-					s.Align(s.Center),
-					s.MinHeight(titleMinH),
-					s.MarginEnd(closeSize+closeGap),
+					s.NoShrink(true),
+					s.Gap(gap),
+					s.Align(s.Start),
+					s.Opacity(opacity),
+					animAttr,
 				)
 			}))
-			heading.Children(func() {
-				ui.Text(func() string { return readOpts().Title }).Style(s.Dynamic(func() s.Attr {
+
+		row.Children(func() {
+			// Leading semantic icon plinth (hidden for NotificationPlain).
+			iconWell := ui.Box().
+				AccessHidden(true).
+				Hidden(func() bool {
+					icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
+					return icon == nil
+				}).
+				Style(s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
+					_, toneColors := notificationSymbol(&tok.Status, readOpts().Tone)
 					return s.Of(
-						s.MinWidth(0),
-						s.FontSize(tok.Typography.Body),
-						s.FontWeight(s.Semibold),
-						s.LineHeight(1.35),
-						s.TextColor(tok.Text.Primary),
+						s.Size(26, 26),
+						s.NoShrink(true),
+						s.Align(s.Center),
+						s.Justify(s.Center),
+						tok.ToneSurfaceStyle(toneColors, false),
+						s.Radius(tok.Radius.Control),
+					)
+				}))
+			iconWell.Children(func() {
+				ui.Icon(func() *ui.SVG {
+					icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
+					return icon
+				}).Style(s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					_, toneColors := notificationSymbol(&tok.Status, readOpts().Tone)
+					return s.Of(
+						s.Size(15, 15),
+						s.TextColor(toneColors.Mark),
 					)
 				}))
 			})
 
-			ui.Text(func() string { return readOpts().Description }).
-				Hidden(func() bool { return readOpts().Description == "" }).
-				Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
+			// Compact spacer when plain tone is rendered in a narrow card so text
+			// starts cleanly below the absolute close control.
+			ui.Box().
+				AccessHidden(true).
+				Hidden(func() bool {
+					face := readFace()
+					if !face.compact {
+						return true
+					}
+					icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
+					return icon != nil
+				}).
+				Style(s.Height(closeSize), s.NoShrink(true))
+
+			content := ui.Column().Style(s.Dynamic(func() s.Attr {
+				if readFace().compact {
+					return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Width(s.Fill))
+				}
+				return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))
+			}))
+			content.Children(func() {
+				// Reserve the close button's column for the title only. The close
+				// button stays after the action in native keyboard order.
+				heading := ui.Row().Style(s.Dynamic(func() s.Attr {
+					face := readFace()
+					icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
+					titleMinH := closeSize
+					if icon != nil {
+						titleMinH = 26
+					}
+					if face.compact {
+						return s.Of(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center))
+					}
 					return s.Of(
 						s.Width(s.Fill),
 						s.MinWidth(0),
-						s.FontSize(tok.Typography.Label),
-						s.LineHeight(1.5),
-						s.TextColor(tok.Text.Secondary),
+						s.Align(s.Center),
+						s.MinHeight(titleMinH),
+						s.MarginEnd(closeSize+closeGap),
 					)
 				}))
-
-			if clock != nil || parts.Action != "" {
-				b := parts.ActionButton()
-				if clock != nil {
-					b.OnClick(func() {
-						fn := clock.optsSig.Peek().OnAction
-						parts.Dismiss()
-						if fn != nil {
-							fn()
-						}
-					})
-					b.Hidden(func() bool { return clock.optsSig.Get().Action == "" })
-				}
-				button.StyleButton(b, button.Style{
-					Size:             button.Small,
-					ReduceMotionFunc: vp.reduced.Get,
+				heading.Children(func() {
+					ui.Text(func() string { return readOpts().Title }).Style(s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(
+							s.MinWidth(0),
+							s.FontSize(tok.Typography.Body),
+							s.FontWeight(s.Semibold),
+							s.LineHeight(1.35),
+							s.TextColor(tok.Text.Primary),
+						)
+					}))
 				})
-				b.Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.AlignSelf(s.Start),
-						s.Margin(6, 0, 0, 0),
-						s.MaxWidth(s.Percent(100)),
-						s.MinWidth(0),
-						s.Height(28),
-						s.Padding(0, 11),
-						s.Radius(tok.Radius.Control),
-						s.FontSize(tok.Typography.Label),
-						s.FontWeight(s.Medium),
-					)
-				}))
-				b.Label(func() string { return readOpts().Action })
-				b.Tooltip(func() string {
-					a := readOpts().Action
-					if utf8.RuneCountInString(a) > 20 {
-						return a
+
+				ui.Text(func() string { return readOpts().Description }).
+					Hidden(func() bool { return readOpts().Description == "" }).
+					Style(s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.FontSize(tok.Typography.Label),
+							s.LineHeight(1.5),
+							s.TextColor(tok.Text.Secondary),
+						)
+					}))
+
+				if clock != nil || parts.Action != "" {
+					b := parts.ActionButton()
+					if clock != nil {
+						b.OnClick(func() {
+							fn := clock.optsSig.Peek().OnAction
+							parts.Dismiss()
+							if fn != nil {
+								fn()
+							}
+						})
+						b.Hidden(func() bool { return clock.optsSig.Get().Action == "" })
 					}
-					return ""
-				})
-				b.Children(func() {
-					ui.Text(func() string { return readOpts().Action }).Style(
-						s.SingleLine(true),
-						s.MinWidth(0),
-						s.Shrink(1),
-						s.Ellipsis("\u2026"),
-					)
-				})
-				actionBtn = b
-			}
-		})
+					button.StyleButton(b, button.Style{
+						Size: button.Small,
+					})
+					b.Style(s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(
+							s.AlignSelf(s.Start),
+							s.Margin(6, 0, 0, 0),
+							s.MaxWidth(s.Percent(100)),
+							s.MinWidth(0),
+							s.Height(28),
+							s.Padding(0, 11),
+							s.Radius(tok.Radius.Control),
+							s.FontSize(tok.Typography.Label),
+							s.FontWeight(s.Medium),
+						)
+					}))
+					b.Label(func() string { return readOpts().Action })
+					b.Tooltip(func() string {
+						a := readOpts().Action
+						if utf8.RuneCountInString(a) > 20 {
+							return a
+						}
+						return ""
+					})
+					b.Children(func() {
+						ui.Text(func() string { return readOpts().Action }).Style(
+							s.SingleLine(true),
+							s.MinWidth(0),
+							s.Shrink(1),
+							s.Ellipsis("\u2026"),
+						)
+					})
+					actionBtn = b
+				}
+			})
 
-		cb := parts.CloseButton()
-		button.StyleButton(cb, button.Style{
-			Variant:          button.Quiet,
-			Size:             button.Small,
-			IconOnly:         true,
-			ReduceMotionFunc: vp.reduced.Get,
+			cb := parts.CloseButton()
+			button.StyleButton(cb, button.Style{
+				Variant:  button.Quiet,
+				Size:     button.Small,
+				IconOnly: true,
+			})
+			cb.Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				icon, _ := notificationSymbol(&tok.Status, readOpts().Tone)
+				closeTop := float32(0)
+				if icon != nil {
+					closeTop = 1
+				}
+				return s.Of(
+					s.Width(closeSize),
+					s.Height(closeSize),
+					s.Radius(tok.Radius.Control),
+					s.Position(s.Absolute),
+					s.Top(closeTop),
+					s.InsetEnd(0),
+					s.TextColor(tok.Text.Muted),
+					s.Hover(s.TextColor(tok.Action.OnGhost)),
+					s.Pressed(s.TextColor(tok.Action.OnGhost)),
+					s.Focused(s.TextColor(tok.Action.OnGhost)),
+				)
+			}))
+			cb.Label(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationClose", nil)
+			})
+			button.RenderContent(cb, "", button.Options{
+				Icon:  icons.X,
+				Style: button.Style{IconOnly: true, Size: button.Small},
+			})
+			closeBtn = cb
 		})
-		cb.Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			icon, _ := notificationSymbol(&tok.Status, readOpts().Tone)
-			closeTop := float32(0)
-			if icon != nil {
-				closeTop = 1
-			}
-			return s.Of(
-				s.Width(closeSize),
-				s.Height(closeSize),
-				s.Radius(tok.Radius.Control),
-				s.Position(s.Absolute),
-				s.Top(closeTop),
-				s.InsetEnd(0),
-				s.TextColor(tok.Text.Muted),
-				s.Hover(s.TextColor(tok.Action.OnGhost)),
-				s.Pressed(s.TextColor(tok.Action.OnGhost)),
-				s.Focused(s.TextColor(tok.Action.OnGhost)),
-			)
-		}))
-		cb.Label(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationClose", nil)
-		})
-		button.RenderContent(cb, "", button.Options{
-			Icon:  icons.X(),
-			Style: button.Style{IconOnly: true, Size: button.Small},
-		})
-		closeBtn = cb
-	})
+	}
+	if vp.localReduced {
+		theme.WithReducedMotion(vp.reduced, buildRow).Style(s.Width(s.Fill), s.MinWidth(0))
+	} else {
+		buildRow()
+	}
 
 	if clock != nil {
 		clock.cardSeq = cardSeq

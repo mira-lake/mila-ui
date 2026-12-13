@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestComponentCatalogAndLocalePreserveEditing(t *testing.T) {
@@ -20,8 +21,8 @@ func TestComponentCatalogAndLocalePreserveEditing(t *testing.T) {
 	code := input.NewCodeInput(6)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Gap(12)).Children(func() {
-			input.PasswordInput(secret, input.Options{Label: "Secret", Reveal: reveal})
-			input.CodeInput(code, input.CodeInputOptions{Label: "Code"})
+			input.PasswordInput(secret, input.Options{Label: prop.Str("Secret"), Reveal: reveal})
+			input.CodeInput(code, input.CodeInputOptions{Label: prop.Str("Code")})
 		})
 	}, testkit.WithSize(390, 200))
 	h.SetLocale("zh-Hans")

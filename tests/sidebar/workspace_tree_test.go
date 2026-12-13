@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -708,8 +709,8 @@ func TestWorkspaceJumpKeepsPendingUndoClickable(t *testing.T) {
 					return false
 				}
 				button.UndoButton(&undo, "Archive", button.UndoButtonOptions{
-					Style: button.Style{Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
-					UndoLabel: "Undo archive", OnCommit: func(uint64) { commits++ },
+					Style: button.Style{Size: button.Small, IconOnly: true}, Icon: icons.Archive,
+					UndoLabel: prop.Str("Undo archive"), OnCommit: func(uint64) { commits++ },
 				})
 				return false
 			},

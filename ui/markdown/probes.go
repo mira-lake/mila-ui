@@ -91,15 +91,14 @@ func buildSourceCopyTool(
 	var b ui.Element
 	pendingHost := ui.Box().Style(s.Shrink(0)).DimDisabled(false)
 	bStyle := button.Style{
-		Variant:          button.Quiet,
-		Size:             button.Compact,
-		IconOnly:         true,
-		ReduceMotionFunc: reduced.Get,
+		Variant:  button.Quiet,
+		Size:     button.Compact,
+		IconOnly: true,
 	}
 	pendingHost.Children(func() {
 		b = button.Button(label, button.Options{
-			Style:    bStyle,
-			IconFunc: func() *ui.SVG { return copyGlyph(status.Get()) },
+			Style: bStyle,
+			Icon:  func() *ui.SVG { return copyGlyph(status.Get()) },
 		}).KeepFocus()
 	})
 
@@ -163,9 +162,8 @@ func buildFenceCopyButton(
 		return open() || status.Get() == clipboard.Pending
 	})
 	bStyle := button.Style{
-		Variant:          button.Quiet,
-		Size:             button.Compact,
-		ReduceMotionFunc: reduced.Get,
+		Variant: button.Quiet,
+		Size:    button.Compact,
 	}
 	host.Children(func() {
 		btn = button.Button(label, button.Options{Style: bStyle, Content: content}).

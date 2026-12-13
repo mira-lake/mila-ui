@@ -25,12 +25,12 @@ func TestPageHeaderBackNavigation(t *testing.T) {
 				ReduceMotion: true,
 				Actions: func() {
 					button.Button("Save", button.Options{
-						Style: button.Style{Variant: button.Primary, Size: button.Small, ReduceMotion: true},
+						Style: button.Style{Variant: button.Primary, Size: button.Small},
 					}).OnClick(func() { saved++ })
 				},
 			})
 		})
-	}, testkit.WithSize(720, 180), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(720, 180), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
 	if !h.HasText("Projects") || !h.HasText("studio-app") || !h.HasText("Global · 3 nodes") {

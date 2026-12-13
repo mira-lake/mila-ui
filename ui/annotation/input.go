@@ -181,11 +181,10 @@ func renderSelectionInput(
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationCancel", nil)
 			}, button.Options{
 				Style: button.Style{
-					Size:             button.Small,
-					Variant:          button.Quiet,
-					ReduceMotionFunc: reducedMemo.Get,
+					Size:    button.Small,
+					Variant: button.Quiet,
 				},
-				Icon: icons.X(),
+				Icon: icons.X,
 			}).Key("cancel")
 			attachDraftGuardedClick(cancelBtn, available, currentDraftGen, cancel)
 
@@ -193,13 +192,11 @@ func renderSelectionInput(
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationAdd", nil)
 			}, button.Options{
 				Style: button.Style{
-					Size:             button.Small,
-					Variant:          button.Primary,
-					DisabledFunc:     draftEmpty.Get,
-					ReduceMotionFunc: reducedMemo.Get,
+					Size:    button.Small,
+					Variant: button.Primary,
 				},
-				Icon: icons.Plus(),
-			}).Key("collect")
+				Icon: icons.Plus,
+			}).Disabled(draftEmpty.Get).Key("collect")
 
 			attachCommentActions(ta, hub, addBtn, collect, cancel, available, currentDraftGen)
 		})

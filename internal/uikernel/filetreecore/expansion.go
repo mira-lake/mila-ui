@@ -1,13 +1,12 @@
 package filetreecore
 
 // Revealable reports whether an indexed node and all its ancestors are eligible.
-func (t *Tree[K, N]) Revealable(key K) bool {
-	if t.Nodes[key] == nil {
+func (t *Tree) Revealable(key string) bool {
+	if key == "" || t.Nodes[key] == nil {
 		return false
 	}
-	var zero K
-	for ; key != zero; key = t.Parent(key) {
-		n := t.describe(t.Nodes[key])
+	for ; key != ""; key = t.Parent(key) {
+		n := t.source.Describe(t.Nodes[key])
 		if t.options.excluded(n.Name, n.Ignored) {
 			return false
 		}
@@ -16,11 +15,10 @@ func (t *Tree[K, N]) Revealable(key K) bool {
 }
 
 // ExpandAncestors opens the item's source parents and reports any change.
-func (t *Tree[K, N]) ExpandAncestors(key K) bool {
-	var zero K
+func (t *Tree) ExpandAncestors(key string) bool {
 	changed := false
-	for p := t.Parent(key); p != zero; p = t.Parent(p) {
-		expanded := t.describe(t.Nodes[p]).Expanded
+	for p := t.Parent(key); p != ""; p = t.Parent(p) {
+		expanded := t.source.Describe(t.Nodes[p]).Expanded
 		if !*expanded {
 			*expanded = true
 			changed = true
@@ -30,32 +28,31 @@ func (t *Tree[K, N]) ExpandAncestors(key K) bool {
 }
 
 // CollapseAll closes the source tree and returns the root of the cursor's path.
-func (t *Tree[K, N]) CollapseAll(cursor K) K {
-	var zero K
-	for p := t.Parent(cursor); p != zero; p = t.Parent(p) {
+func (t *Tree) CollapseAll(cursor string) string {
+	for p := t.Parent(cursor); p != ""; p = t.Parent(p) {
 		cursor = p
 	}
 	for _, n := range t.Nodes {
-		*t.describe(n).Expanded = false
+		*t.source.Describe(n).Expanded = false
 	}
 	return cursor
 }
 
 // ApplyOpen writes a projected row's disclosure state to its whole chain.
 // It reports when opening the terminal directory should start a read.
-func (t *Tree[K, N]) ApplyOpen(key K, open bool) bool {
+func (t *Tree) ApplyOpen(key string, open bool) bool {
 	row := t.Rows[key]
 	if len(row.Chain) == 0 || t.Nodes[key] == nil || t.Nodes[row.Chain[0]] == nil {
 		return false
 	}
-	n := t.describe(t.Nodes[row.Chain[0]])
+	n := t.source.Describe(t.Nodes[row.Chain[0]])
 	wasOpen := *n.Expanded
 	*n.Expanded = open
 	for _, member := range row.Chain[1:] {
 		// A host can replace an intermediate folder before publishing the
 		// new index. Only indexed members participate in disclosure.
 		if child := t.Nodes[member]; child != nil {
-			n = t.describe(child)
+			n = t.source.Describe(child)
 			*n.Expanded = open
 		}
 	}
@@ -64,26 +61,30 @@ func (t *Tree[K, N]) ApplyOpen(key K, open bool) bool {
 
 // ExpansionChanged detects whether the flattened rows need to be synchronized
 // with the source snapshot after a projection or disclosure change.
-func (t *Tree[K, N]) ExpansionChanged(open Set[K]) bool {
+func (t *Tree) ExpansionChanged(open Set) bool {
 	if t.expansionDirty || open.Len() != len(t.syncedOpen) {
 		return true
 	}
-	for key := range open.All() {
+	changed := false
+	open.ForEach(func(key string) bool {
 		if _, ok := t.syncedOpen[key]; !ok {
-			return true
+			changed = true
+			return false
 		}
-	}
-	return false
+		return true
+	})
+	return changed
 }
 
 // RememberOpen records the disclosure set for the current projection.
-func (t *Tree[K, N]) RememberOpen(open Set[K]) {
+func (t *Tree) RememberOpen(open Set) {
 	t.expansionDirty = false
 	clear(t.syncedOpen)
 	if open.Len() > 0 && t.syncedOpen == nil {
-		t.syncedOpen = make(map[K]struct{}, open.Len())
+		t.syncedOpen = make(map[string]struct{}, open.Len())
 	}
-	for key := range open.All() {
+	open.ForEach(func(key string) bool {
 		t.syncedOpen[key] = struct{}{}
-	}
+		return true
+	})
 }

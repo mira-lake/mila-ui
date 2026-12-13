@@ -15,7 +15,7 @@ const originalSizeHeaderHeight = 44
 
 func (s *State) originalSizeAction(key string) {
 	trigger := button.Button(browserLabel("composerOriginalSizeOpen"), button.Options{
-		Icon:  icons.Maximize(),
+		Icon:  icons.Maximize,
 		Style: button.Style{Variant: button.Neutral, Size: button.Small},
 	}).Key(key).Style(style.AlignSelf(style.Start)).OnClick(func() {
 		s.Browser.OriginalSizeOpen = true
@@ -37,7 +37,7 @@ func (s *State) originalSizeHeader(key string) {
 	c := ui.Current()
 	ui.Row().Style(style.Width(style.Fill), style.Height(originalSizeHeaderHeight), style.NoShrink(true), style.Padding(0, theme.SpaceControl), style.Gap(theme.SpaceControl), style.Align(style.Center), style.BorderColor(style.Palette.Border.Alpha(.5)), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 		button.Button(browserLabel("composerOriginalSizeBack"), button.Options{
-			Icon:  icons.ArrowLeft(),
+			Icon:  icons.ArrowLeft,
 			Style: button.Style{Variant: button.Quiet, Size: button.Small},
 		}).Key(key).AutoFocus().OnClick(s.closeOriginalSize)
 		ui.Spacer()

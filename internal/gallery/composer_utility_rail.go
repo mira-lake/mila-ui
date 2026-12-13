@@ -383,9 +383,8 @@ func (d *composerTopTray) renderShortcutButton(locale, id string, compact bool) 
 	}
 
 	b := button.StyleButton(ui.Button(""), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Small,
-		ReduceMotion: compact,
+		Variant: button.Quiet,
+		Size:    button.Small,
 	}).Key("rail-cmd-"+id).Style(style.Height(24), style.MinHeight(24), style.Padding(0, 6), style.Gap(4)).Label(label)
 	fg := style.Palette.TextMuted.Alpha(.82)
 	b.Children(func() {
@@ -902,7 +901,7 @@ func renderComposerUtilityRailControls(d *composerUtilityRailDemo) {
 			}, segmented.Options{OnChange: func(v string) { d.GoalStatusKey = v; d.changed.Notify() }}).Key("rail-goal-seg")
 
 			composerAction(button.Button(composerRailCopy(locale, "BtnAddTask"), button.Options{
-				Icon:  icons.Plus(),
+				Icon:  icons.Plus,
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).Key("rail-add-task"), func() {
 				defer d.changed.Notify()
@@ -923,7 +922,7 @@ func renderComposerUtilityRailControls(d *composerUtilityRailDemo) {
 			})
 
 			composerAction(button.Button(composerOrchCopy(locale, "BtnReset"), button.Options{
-				Icon:  icons.RotateCcw(),
+				Icon:  icons.RotateCcw,
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).Key("rail-reset"), func() {
 				defer d.changed.Notify()

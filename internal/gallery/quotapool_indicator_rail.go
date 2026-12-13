@@ -214,15 +214,19 @@ func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
 					return 0
 				}
 			}
-			button.Button(quotaPoolCopy(locale, "ActionOpenPopover"), button.Options{
-				Style: button.Style{VariantFunc: primaryWhen(false), Size: button.Small},
-			}).OnClick(func() {
-				d.Rail.Open("agy")
+			ui.DynamicOn(primaryWhen(false), func(v button.Variant) {
+				button.Button(quotaPoolCopy(locale, "ActionOpenPopover"), button.Options{
+					Style: button.Style{Variant: v, Size: button.Small},
+				}).OnClick(func() {
+					d.Rail.Open("agy")
+				})
 			})
-			button.Button(quotaPoolCopy(locale, "ActionClosePopover"), button.Options{
-				Style: button.Style{VariantFunc: primaryWhen(true), Size: button.Small},
-			}).OnClick(func() {
-				d.Rail.Dismiss()
+			ui.DynamicOn(primaryWhen(true), func(v button.Variant) {
+				button.Button(quotaPoolCopy(locale, "ActionClosePopover"), button.Options{
+					Style: button.Style{Variant: v, Size: button.Small},
+				}).OnClick(func() {
+					d.Rail.Dismiss()
+				})
 			})
 
 			segmented.Segmented(d.variantKey, []segmented.SegmentOption{

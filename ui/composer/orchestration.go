@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -235,7 +236,7 @@ func renderOrchestrationRail(
 			rail.Style(style.Padding(0, 12, 0, 12)).Style(style.Margin(0, 0, orchRailOutsideGap, 0)).Style(style.Radius(tok.Radius.Card))
 		}
 
-		hot := ui.NewSignal(false)
+		hot := ui.NewSignal(false).OwnedWrite()
 		rail.OnHover(hot.Set)
 		if paused {
 			if inCard {
@@ -464,12 +465,10 @@ func renderOrchPauseToggle(o Options, tok theme.Tokens) {
 	disabled := o.Disabled || o.ReadOnly || o.Orchestration.OnPausedChange == nil
 
 	btn := button.IconButton(tip, icon, button.Style{
-		Size:         button.Compact,
-		Variant:      button.Quiet,
-		Selected:     paused,
-		Disabled:     disabled,
-		ReduceMotion: o.ReduceMotion,
-	}).KeepFocus()
+		Size:     button.Compact,
+		Variant:  button.Quiet,
+		Selected: prop.Flag(paused),
+	}).Disabled(disabled).KeepFocus()
 	if disabled {
 		return
 	}
@@ -537,7 +536,6 @@ func renderCheckoutBanner(state *State, o Options, tok theme.Tokens, narrow bool
 	surfaceBase := tok.Surface.Base
 	selectionBorder := tok.Selection.Border
 	actionDisabled := o.Disabled || o.ReadOnly
-	reduceMotion := o.ReduceMotion
 	onOrchChange := o.Orchestration.OnChange
 	preparing := composerAttachmentsPreparing(o, state.orch.activeFiles)
 
@@ -558,12 +556,10 @@ func renderCheckoutBanner(state *State, o Options, tok theme.Tokens, narrow bool
 			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(5)).Children(func() {
 				cancelBtn := button.Button(cancelText, button.Options{
 					Style: button.Style{
-						Size:         button.Mini,
-						Variant:      button.Quiet,
-						Disabled:     actionDisabled,
-						ReduceMotion: reduceMotion,
+						Size:    button.Mini,
+						Variant: button.Quiet,
 					},
-				}).Label(i18n.Text("composerOrchCancelBtn", nil)).KeepFocus()
+				}).Disabled(actionDisabled).Label(i18n.Text("composerOrchCancelBtn", nil)).KeepFocus()
 				if narrow {
 					cancelBtn.Tooltip(i18n.Text("composerOrchCancelBtn", nil))
 				}
@@ -575,12 +571,10 @@ func renderCheckoutBanner(state *State, o Options, tok theme.Tokens, narrow bool
 
 				saveBtn := button.Button(saveText, button.Options{
 					Style: button.Style{
-						Size:         button.Mini,
-						Variant:      button.Primary,
-						Disabled:     actionDisabled || preparing,
-						ReduceMotion: reduceMotion,
+						Size:    button.Mini,
+						Variant: button.Primary,
 					},
-				}).Label(saveFullTip).KeepFocus()
+				}).Disabled(actionDisabled || preparing).Label(saveFullTip).KeepFocus()
 				if narrow {
 					saveBtn.Tooltip(saveFullTip)
 				}

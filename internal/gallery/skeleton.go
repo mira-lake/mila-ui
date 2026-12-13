@@ -293,13 +293,16 @@ func (st *State) skeletonSections(index int) documentDetail {
 				locale := ui.Current().Locale()
 				button.ActionGroup().Children(func() {
 					for animation := range 3 {
+						animation := animation
 						variant := func() button.Variant {
 							if skeleton.Animation(d.animation.Get()) == skeleton.Animation(animation) {
 								return button.Neutral
 							}
 							return button.Quiet
 						}
-						button.Button(skeletonCopy(locale, fmt.Sprintf("Animation%d", animation)), button.Options{Style: button.Style{VariantFunc: variant, Size: button.Small}}).OnClick(func() { d.animation.Set(uint8(skeleton.Animation(animation))) })
+						ui.DynamicOn(variant, func(v button.Variant) {
+							button.Button(skeletonCopy(locale, fmt.Sprintf("Animation%d", animation)), button.Options{Style: button.Style{Variant: v, Size: button.Small}}).OnClick(func() { d.animation.Set(uint8(skeleton.Animation(animation))) })
+						})
 					}
 				})
 				checkbox.Checkbox(d.reduced, checkbox.Options{Label: skeletonCopy(locale, "Reduced")})

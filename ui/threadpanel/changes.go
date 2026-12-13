@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -130,106 +131,119 @@ func renderChangesPanel(state *ChangesState, data ChangesData, o ChangesOptions)
 	parentDir := readers.UntrackValue(c.Direction)
 
 	return root.Children(func() {
-		ui.DynamicOn(query.Get, func(_ string) {
-			renderChangesTopBar(state, prefs, data, o, activeScope, *filtered.Peek(), dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked, diffLayout, reduced)
-		})
-
-		if len(data.Files) == 0 {
-			state.pruneSnapshotState(nil, data.AllowStaging, nil, nil)
-			ui.Column().Key("empty-body").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
-				renderEmptyPanelState(icons.FileDiff(), panelText("threadPanelChangesEmpty", nil), "")
-			})
-			if len(data.Notes) > 0 {
-				renderChangesNotesTray(state, prefs, data, o, dupPaths, panelWidth >= WideSplitThreshold, reduced)
-			}
-			return
-		}
-
-		// Continuous collapsed-by-default stream with optional wide draggable index.
-		renderStream := func() {
+		mountBody := func() {
 			ui.DynamicOn(query.Get, func(_ string) {
-				activeExpanded := make(map[threadcore.ChangeEntryKey]bool)
-				renderChangesStream(state, prefs, data, o, *filtered.Peek(), dupPaths, activeExpanded, palette, diffLayout, reduced)
-				state.pruneSnapshotState(data.Files, data.AllowStaging, dupPaths, activeExpanded)
+				renderChangesTopBar(state, prefs, data, o, activeScope, *filtered.Peek(), dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked, diffLayout, reduced)
 			})
-		}
-		ui.Box().Key("body-stage").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
-			if !indexDocked {
-				ui.Row().Key("body-row").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
-					renderStream()
+
+			if len(data.Files) == 0 {
+				state.pruneSnapshotState(nil, data.AllowStaging, nil, nil)
+				ui.Column().Key("empty-body").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+					renderEmptyPanelState(icons.FileDiff(), panelText("threadPanelChangesEmpty", nil), "")
 				})
+				if len(data.Notes) > 0 {
+					renderChangesNotesTray(state, prefs, data, o, dupPaths, panelWidth >= WideSplitThreshold, reduced)
+				}
 				return
 			}
 
-			indexOnLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
-			preview, commitWidth := state.paneWidth(&prefs.IndexWidth)
-			initial := prefs.IndexWidth
-			shownWidth := func() float32 {
-				v := preview.Get()
-				if v == initial || !isFinitePositive(v) {
-					return shownIndexW
-				}
-				return min(maxIndexW, max(minIndexW, v))
+			// Continuous collapsed-by-default stream with optional wide draggable index.
+			renderStream := func() {
+				ui.DynamicOn(query.Get, func(_ string) {
+					activeExpanded := make(map[threadcore.ChangeEntryKey]bool)
+					renderChangesStream(state, prefs, data, o, *filtered.Peek(), dupPaths, activeExpanded, palette, diffLayout, reduced)
+					state.pruneSnapshotState(data.Files, data.AllowStaging, dupPaths, activeExpanded)
+				})
 			}
-			ui.Row().Key("body-row").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Direction(ui.LeftToRight).Children(func() {
-				renderStreamCol := func() {
-					ui.Row().Key("stream-column").Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Direction(parentDir).Children(func() {
+			ui.Box().Key("body-stage").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
+				if !indexDocked {
+					ui.Row().Key("body-row").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 						renderStream()
 					})
+					return
 				}
-				renderIndexCol := func() {
-					ui.Column().Key("index-docked").Style(style.Width(shownWidth), style.Height(style.Fill), style.NoShrink(true), style.MinWidth(0), style.MinHeight(0), style.Background(tok.Surface.Canvas)).Direction(parentDir).Children(func() {
-						renderChangesIndexPane(state, prefs, data, o, query, filtered, dupPaths, palette, reduced)
-					})
-				}
-				if indexOnLeft {
-					renderIndexCol()
-					renderStreamCol()
-				} else {
-					renderStreamCol()
-					renderIndexCol()
-				}
-			})
 
-			sign := float32(-1)
-			if indexOnLeft {
-				sign = 1
-			}
-			splitLabel := panelText("threadPanelChangesSplitterLabel", nil)
-			seamdivider.Render(seamdivider.Options{
-				Key: "changes-index-splitter",
-				Ref: &state.indexDividerHandle,
-				Read: func() seamdivider.Spec {
-					shown := shownWidth()
-					seamX := panelWidth - shown
-					if sign > 0 {
-						seamX = shown
+				indexOnLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
+				preview, commitWidth := state.paneWidth(&prefs.IndexWidth)
+				initial := prefs.IndexWidth
+				shownWidth := func() float32 {
+					v := preview.Get()
+					if v == initial || !isFinitePositive(v) {
+						return shownIndexW
 					}
-					return seamdivider.Spec{
-						Label:        splitLabel,
-						Visible:      true,
-						Physical:     true,
-						SeamX:        seamX,
-						Sign:         sign,
-						Width:        preview,
-						Shown:        shown,
-						Reset:        changesIndexWidth,
-						DefaultWidth: changesIndexWidth,
-						DragMin:      minIndexW,
-						DragMax:      maxIndexW,
-						MinBound:     minIndexW,
-						StaticMax:    changesIndexMaxWidth,
-						OnCommit: func(v float32) {
-							commitWidth(v)
-							state.Refresh()
-							notifyChangesPrefsChange(o.OnPrefsChange, prefs)
-						}}
-				},
-			})
-		})
+					return min(maxIndexW, max(minIndexW, v))
+				}
+				ui.Row().Key("body-row").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Direction(ui.LeftToRight).Children(func() {
+					renderStreamCol := func() {
+						ui.Row().Key("stream-column").Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Direction(parentDir).Children(func() {
+							renderStream()
+						})
+					}
+					renderIndexCol := func() {
+						ui.Column().Key("index-docked").Style(style.Width(shownWidth), style.Height(style.Fill), style.NoShrink(true), style.MinWidth(0), style.MinHeight(0), style.Background(tok.Surface.Canvas)).Direction(parentDir).Children(func() {
+							renderChangesIndexPane(state, prefs, data, o, query, filtered, dupPaths, palette, reduced)
+						})
+					}
+					if indexOnLeft {
+						renderIndexCol()
+						renderStreamCol()
+					} else {
+						renderStreamCol()
+						renderIndexCol()
+					}
+				})
 
-		if len(data.Notes) > 0 {
-			renderChangesNotesTray(state, prefs, data, o, dupPaths, panelWidth >= WideSplitThreshold, reduced)
+				sign := float32(-1)
+				if indexOnLeft {
+					sign = 1
+				}
+				splitLabel := panelText("threadPanelChangesSplitterLabel", nil)
+				seamdivider.Render(seamdivider.Options{
+					Key: "changes-index-splitter",
+					Ref: &state.indexDividerHandle,
+					Read: func() seamdivider.Spec {
+						shown := shownWidth()
+						seamX := panelWidth - shown
+						if sign > 0 {
+							seamX = shown
+						}
+						return seamdivider.Spec{
+							Label:        splitLabel,
+							Visible:      true,
+							Physical:     true,
+							SeamX:        seamX,
+							Sign:         sign,
+							Width:        preview,
+							Shown:        shown,
+							Reset:        changesIndexWidth,
+							DefaultWidth: changesIndexWidth,
+							DragMin:      minIndexW,
+							DragMax:      maxIndexW,
+							MinBound:     minIndexW,
+							StaticMax:    changesIndexMaxWidth,
+							OnCommit: func(v float32) {
+								commitWidth(v)
+								state.Refresh()
+								notifyChangesPrefsChange(o.OnPrefsChange, prefs)
+							}}
+					},
+				})
+			})
+
+			if len(data.Notes) > 0 {
+				renderChangesNotesTray(state, prefs, data, o, dupPaths, panelWidth >= WideSplitThreshold, reduced)
+			}
+		}
+		if reduced {
+			theme.WithReducedMotion(readers.FlagOf(prop.True), mountBody).Style(
+				style.Direction(style.Vertical),
+				style.Width(style.Fill),
+				style.Grow(1),
+				style.MinWidth(0),
+				style.MinHeight(0),
+			)
+		} else {
+			mountBody()
 		}
 	})
 }
@@ -313,11 +327,10 @@ func renderChangesTopBar(
 		menu.DropdownMenu(fieldSignal(&state.scopeMenuOpen), scopeGroups, menu.Options{
 			Label: scopeTriggerLabel,
 			Trigger: button.Options{
-				EndIcon: icons.ChevronDown(),
+				EndIcon: icons.ChevronDown,
 				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
+					Variant: button.Quiet,
+					Size:    button.Compact,
 				},
 			},
 			OnAction: func(id string) {
@@ -337,12 +350,10 @@ func renderChangesTopBar(
 
 		jumpLabel := panelText("threadPanelChangesJumpToFile", nil)
 		searchBtn := onPanelClick(button.IconButton(jumpLabel, icons.Search(), button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			Selected:     state.jumpOpen,
-			Disabled:     total == 0,
-			ReduceMotion: reduced,
-		}).Key("jump-trigger").Expanded(state.jumpOpen), func() {
+			Variant:  button.Quiet,
+			Size:     button.Compact,
+			Selected: prop.Flag(state.jumpOpen),
+		}).Disabled(total == 0).Key("jump-trigger").Expanded(state.jumpOpen), func() {
 			defer state.Refresh()
 			if !state.jumpOpen {
 				openQuickJump(state)
@@ -355,12 +366,10 @@ func renderChangesTopBar(
 		if canDockIndex {
 			indexLabel := panelText("threadPanelChangesToggleTree", nil)
 			onPanelClick(button.IconButton(indexLabel, icons.ListTree(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				Selected:     indexVisible,
-				Disabled:     total == 0,
-				ReduceMotion: reduced,
-			}).Key("index-toggle").Ref(&state.indexToggleHandle).Expanded(indexVisible).Tooltip(indexLabel), func() {
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				Selected: prop.Flag(indexVisible),
+			}).Disabled(total == 0).Key("index-toggle").Ref(&state.indexToggleHandle).Expanded(indexVisible).Tooltip(indexLabel), func() {
 				defer state.Refresh()
 				prefs.IndexClosed = !prefs.IndexClosed
 				notifyChangesPrefsChange(o.OnPrefsChange, prefs)
@@ -372,12 +381,11 @@ func renderChangesTopBar(
 			Placement: menu.MenuBelowEnd,
 			MaxHeight: 600,
 			Trigger: button.Options{
-				Icon: icons.Ellipsis(),
+				Icon: icons.Ellipsis,
 				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					IconOnly:     true,
-					ReduceMotion: reduced,
+					Variant:  button.Quiet,
+					Size:     button.Compact,
+					IconOnly: true,
 				},
 			},
 			OnAction: func(id string) {
@@ -441,9 +449,8 @@ func renderChangesTopBar(
 				expIcon = icons.Minimize2()
 			}
 			onPanelClick(button.IconButton(expLabel, expIcon, button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: reduced,
+				Variant: button.Quiet,
+				Size:    button.Compact,
 			}).Key("expand-panel"), func() { o.OnToggleExpand(); state.Refresh() })
 		}
 	})

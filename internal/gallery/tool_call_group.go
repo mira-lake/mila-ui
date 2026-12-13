@@ -408,9 +408,9 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 		}
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
 			ui.Show(func() bool { return approval.Get() == "" && d.source == "approval" }, func() {
-				button.Button(galleryText(c.Locale(), "callGroupRequest"), button.Options{Icon: icons.Shield(), Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.approval.requestApproval)
+				button.Button(galleryText(c.Locale(), "callGroupRequest"), button.Options{Icon: icons.Shield, Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.approval.requestApproval)
 			}, func() {
-				button.Button(galleryText(c.Locale(), "callGroupReplay"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(replay)
+				button.Button(galleryText(c.Locale(), "callGroupReplay"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(replay)
 			})
 		})
 		d.fileDrawer.render()

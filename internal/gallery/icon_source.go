@@ -27,3 +27,15 @@ func iconSource(glyph *ui.SVG) string {
 	}
 	panic("missing source for Gallery glyph")
 }
+
+// iconFnSource serializes a func() *ui.SVG factory passed to a Gallery control.
+func iconFnSource(fn func() *ui.SVG) string {
+	if fn == nil {
+		return "nil"
+	}
+	expr := iconSource(fn())
+	if expr == "nil" {
+		return "nil"
+	}
+	return "func() *ui.SVG { return " + expr + " }"
+}

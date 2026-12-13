@@ -78,8 +78,8 @@ func newRenameFixture(t *testing.T, multiline bool) (*renameFixture, *testkit.Ha
 				BusyTextFunc: f.busyText.Get,
 				Actions: func() {
 					button.Button("Insert prefix", button.Options{
-						Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: f.busy.Get},
-					}).Key("insert-prefix").OnClick(func() {
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+					}).Disabled(f.busy.Get).Key("insert-prefix").OnClick(func() {
 						draft := f.state.Draft()
 						if !strings.HasPrefix(draft, "atlas-") {
 							f.state.ReplaceDraft(f.source.Peek().ID, "atlas-"+draft)
@@ -890,9 +890,9 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
-			floatingpanel.Trigger(&state, "Open panel", floatingpanel.TriggerOptions{
-				Style: button.Style{ReduceMotion: true},
-			}).Key("trig")
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				floatingpanel.Trigger(&state, "Open panel", floatingpanel.TriggerOptions{}).Key("trig")
+			})
 			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
 				Title:            "Motion panel",
 				ReduceMotionFunc: reduceMotion.Get,

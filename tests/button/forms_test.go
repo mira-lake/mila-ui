@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -27,10 +28,20 @@ func TestSplitButtonProgressRespectsMotionPreference(t *testing.T) {
 			}
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(20)).Children(func() {
-					_, menu := button.SplitButton(open, "Save", "Save options", button.Options{
-						Style: button.Style{Busy: true, ReduceMotion: mode == "local-reduced"}, Progress: true,
-					})
-					menu.Popup(func(ui.Element) {})
+					mountSplit := func() {
+						_, menu := button.SplitButton(open, "Save", button.SplitOptions{
+							MenuLabel: prop.Str("Save options"),
+							Button: button.Options{
+								Style: button.Style{Busy: prop.True}, Progress: true,
+							},
+						})
+						menu.Popup(func(ui.Element) {})
+					}
+					if mode == "local-reduced" {
+						theme.WithReducedMotion(ui.NewSignal(true), mountSplit)
+					} else {
+						mountSplit()
+					}
 				})
 			}, opts...)
 			before := append([]byte(nil), tt.Image().Pix...)
@@ -56,13 +67,13 @@ func TestLoadingButtonKeepsGeometryAndBlocksDuplicateActivation(t *testing.T) {
 				activations := 0
 				tt := testkit.New(t, func() {
 					button.LoadingButton("Submit", button.Options{
-						Style: button.Style{BusyFunc: busy.Get, IconOnly: iconOnly, ReduceMotion: true},
-						Icon:  icons.Download(),
+						Style: button.Style{Busy: busy.Get, IconOnly: iconOnly},
+						Icon:  icons.Download,
 					}).OnClick(func() {
 						busy.Set(true)
 						activations++
 					})
-				}, testkit.WithSize(390, 200), testkit.WithMode(mode))
+				}, testkit.WithSize(390, 200), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				before := tt.MustAccessByRole(ui.RoleButton, "Submit")
 				tt.MustClick("Submit")
 				after, ok := tt.AccessByRole(ui.RoleButton, "Submit")
@@ -97,16 +108,14 @@ func TestButtonToggleAndInPlaceModePreserveNativeStateAndFocus(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Gap(16)).Children(func() {
 			button.ToggleButton(on, "Fast", button.Options{
-				Icon:  icons.Zap(),
-				Style: button.Style{DisabledFunc: disabled.Get, ReduceMotion: true},
-			})
-			button.ModeButton(second,
-				button.ButtonMode{Label: "Plan", Icon: icons.Lightbulb()},
-				button.ButtonMode{Label: "Build mode", Icon: icons.Wrench(), Variant: button.Primary},
-				button.Style{DisabledFunc: disabled.Get, ReduceMotion: true},
-			).OnChange(func() { changes++ })
+				Icon: icons.Zap,
+			}).Disabled(disabled)
+			button.ModeButton(second, [2]button.ButtonMode{
+				{Label: prop.Str("Plan"), Icon: icons.Lightbulb},
+				{Label: prop.Str("Build mode"), Icon: icons.Wrench, Variant: button.Primary},
+			}, button.Style{}).Disabled(disabled).OnChange(func() { changes++ })
 		})
-	}, testkit.WithSize(390, 300), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(390, 300), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.MustClick("Fast")
 	fast := tt.MustAccessByRole(ui.RoleToggleButton, "Fast")
 	if !on.Peek() || !fast.Checked {
@@ -152,7 +161,10 @@ func TestSplitButtonKeepsMainActionSeparateFromNativeMenu(t *testing.T) {
 					col.Direction(ui.RightToLeft)
 				}
 				col.Children(func() {
-					action, menu := button.SplitButton(open, "Export", "Export options", button.Options{Icon: icons.Download()})
+					action, menu := button.SplitButton(open, "Export", button.SplitOptions{
+						MenuLabel: prop.Str("Export options"),
+						Button:    button.Options{Icon: icons.Download},
+					})
 					action.OnClick(func() { main++ })
 					menu.Popup(func(panel ui.Element) {
 						panel.Style(s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Overlay) }))
@@ -197,18 +209,23 @@ func TestSplitButtonKeepsJoinedFaceWithoutChangingStandaloneIcons(t *testing.T) 
 							s.Gap(16),
 							s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 						).Children(func() {
-							action, menu := button.SplitButton(open, "Export", "Export options", button.Options{
-								Style: button.Style{Variant: variant, DisabledFunc: disabled.Get, ReduceMotion: true},
-								Icon:  icons.Download(),
+							ui.Box().Disabled(disabled).Children(func() {
+								action, menu := button.SplitButton(open, "Export", button.SplitOptions{
+									MenuLabel: prop.Str("Export options"),
+									Button: button.Options{
+										Style: button.Style{Variant: variant},
+										Icon:  icons.Download,
+									},
+								})
+								action.OnClick(func() { actions++ })
+								menu.Popup(func(panel ui.Element) {
+									panel.Style(s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Overlay) }))
+									menu.Item().Label("PDF").Children(func() { ui.Text("PDF") })
+								})
 							})
-							action.OnClick(func() { actions++ })
-							menu.Popup(func(panel ui.Element) {
-								panel.Style(s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Overlay) }))
-								menu.Item().Label("PDF").Children(func() { ui.Text("PDF") })
-							})
-							button.IconButton("Standalone", icons.Download(), button.Style{ReduceMotion: true}).Style(s.AlignSelf(s.Start))
+							button.IconButton("Standalone", icons.Download(), button.Style{}).Style(s.AlignSelf(s.Start))
 						})
-					}, testkit.WithSize(360, 240), testkit.WithMode(mode))
+					}, testkit.WithSize(360, 240), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 					tt.SetDirection(direction)
 					tt.Frame()
 					checkFace := func() {
@@ -272,12 +289,18 @@ func TestSplitButtonAvailabilityClosesOpenMenuBeforeDispatch(t *testing.T) {
 			tt := testkit.New(t, func() {
 				tokens := theme.TokensOf()
 				ui.Column().Disabled(func() bool { return unavailable.Get() && mode == "ancestor" }).Children(func() {
-					action, menu := button.SplitButton(open, "Export", "Export options", button.Options{
-						Style: button.Style{
-							BusyFunc:     func() bool { return unavailable.Get() && mode == "busy" },
-							DisabledFunc: func() bool { return unavailable.Get() && mode == "disabled" },
+					action, menu := button.SplitButton(open, "Export", button.SplitOptions{
+						MenuLabel: prop.Str("Export options"),
+						Button: button.Options{
+							Style: button.Style{
+								Busy: func() bool { return unavailable.Get() && mode == "busy" },
+							},
 						},
 					})
+					if mode == "disabled" {
+						action.Disabled(unavailable)
+						menu.Trigger.Disabled(unavailable)
+					}
 					action.OnClick(func() { mainCalls++ })
 					menu.Popup(func(panel ui.Element) {
 						panel.Style(s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Overlay) }))

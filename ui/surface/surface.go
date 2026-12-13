@@ -112,7 +112,7 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 			var b ui.Element
 			if expandedDyn {
 				b = button.Button(expandLabel, button.Options{
-					IconFunc: func() *ui.SVG {
+					Icon: func() *ui.SVG {
 						if readExpanded() {
 							return icons.Minimize2()
 						}

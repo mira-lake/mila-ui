@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -323,69 +324,112 @@ func (d *fileTreeDemo) finishReads() {
 }
 
 func renderFileTree(index int, d *fileTreeDemo) {
-	o := filetree.Options{
-		Label: "mila-ui", Height: 352, Multiple: index == 1 || index == 5 || index == 8, Compact: index == 6, Search: index == 3 || index == 7 || index == 8,
-		ReadOnlyFunc: d.ReadOnly.Get, ActiveFunc: func() filetree.Item { return *d.Active.Get() }, AutoRevealFunc: d.FollowActive.Get, HideGuidesFunc: d.NoGuides.Get,
-		IconTintFunc:    func() theme.Tint { return d.TintEdit.PreviewTint(d.IconTint.Get()) },
-		HideIgnoredFunc: d.HideIgnored.Get, HideDotFilesFunc: d.HideDotFiles.Get, RefreshingFunc: func() bool { return !d.RefreshDue.Get().IsZero() },
-		DensityFunc: func() filetree.FileTreeDensity {
-			if d.Comfortable.Get() {
-				return filetree.FileTreeDensityComfortable
-			}
-			return filetree.FileTreeDensityCompact
-		},
-		SortFunc: func() filetree.FileTreeSort {
-			if d.SortNames.Get() {
-				return filetree.FileTreeSortName
-			}
-			return filetree.FileTreeSortHost
-		},
-		FolderClickFunc: func() filetree.FileTreeFolderClick {
-			if d.ClickToggle.Get() {
-				return filetree.FileTreeFolderClickToggle
-			}
-			return filetree.FileTreeFolderClickSelectOnly
-		},
-	}
-	if index == 8 {
-		o.Height = 416
-	}
-	o.OnRefresh = func(ref filetree.FileRef) {
-		d.refreshRef = ref
-		d.RefreshDue.Set(ui.Current().Now().Add(450 * time.Millisecond))
-	}
-	o.OnActivate = func(item filetree.Item, permanent bool) {
-		d.Active.Set(new(item))
-		mode := "preview"
-		if permanent {
-			mode = "open"
+	syncSort := func(byName bool) filetree.FileTreeSort {
+		if byName {
+			return filetree.FileTreeSortName
 		}
-		d.Last.Set(mode + " · " + item.Ref.Path)
+		return filetree.FileTreeSortHost
 	}
-	if index == 2 {
-		o.Read = func(q filetree.FileTreeRead) {
-			d.Reads[q.Item] = fileTreeDemoRead{Token: q, Due: ui.Current().Now().Add(600 * time.Millisecond), Fail: d.FailRead}
-			d.FailRead = false
-			d.scheduleReads()
-		}
-	}
-	if index == 5 || index == 8 {
-		o.OnAction = func(q filetree.FileTreeActionRequest) { d.apply(ui.Current().Locale(), q) }
-	}
-	root := filetree.FileTree(&d.Tree, o)
-	treeDemoDeadline(root, d.RefreshDue, func() {
-		d.RefreshDue.Set(time.Time{})
-		current := d.Tree.Ref
-		current.Path = d.Tree.CWD
-		if current != d.refreshRef {
-			return
-		}
-		d.Tree.Replace(slices.Clone(d.Tree.Nodes))
-		d.Last.Set(fileTreeCopy(ui.Current().Locale(), "Refreshed"))
+	d.Tree.SetCompact(index == 6)
+	d.Tree.SetActive(*d.Active.Peek())
+	d.Tree.SetAutoReveal(d.FollowActive.Peek())
+	d.Tree.SetHideIgnored(d.HideIgnored.Peek())
+	d.Tree.SetHideDotFiles(d.HideDotFiles.Peek())
+	d.Tree.SetRefreshing(!d.RefreshDue.Peek().IsZero())
+	d.Tree.SetSort(syncSort(d.SortNames.Peek()))
+
+	readers.WatchSnapshot(func() filetree.Item { return *d.Active.Get() }, func(item, _ filetree.Item) {
+		d.Tree.SetActive(item)
 	})
-	if index == 2 {
-		treeDemoDeadline(root, d.nextRead, d.finishReads)
+	readers.WatchSnapshot(d.FollowActive.Get, func(on, _ bool) {
+		d.Tree.SetAutoReveal(on)
+	})
+	readers.WatchSnapshot(d.HideIgnored.Get, func(on, _ bool) {
+		d.Tree.SetHideIgnored(on)
+	})
+	readers.WatchSnapshot(d.HideDotFiles.Get, func(on, _ bool) {
+		d.Tree.SetHideDotFiles(on)
+	})
+	readers.WatchSnapshot(func() bool { return !d.RefreshDue.Get().IsZero() }, func(busy, _ bool) {
+		d.Tree.SetRefreshing(busy)
+	})
+	readers.WatchSnapshot(d.SortNames.Get, func(byName, _ bool) {
+		d.Tree.SetSort(syncSort(byName))
+	})
+
+	type treeViewConfig struct {
+		hideGuides  bool
+		iconTint    theme.Tint
+		density     filetree.FileTreeDensity
+		folderClick filetree.FileTreeFolderClick
 	}
+	ui.DynamicOn(func() treeViewConfig {
+		density := filetree.FileTreeDensityCompact
+		if d.Comfortable.Get() {
+			density = filetree.FileTreeDensityComfortable
+		}
+		folderClick := filetree.FileTreeFolderClickSelectOnly
+		if d.ClickToggle.Get() {
+			folderClick = filetree.FileTreeFolderClickToggle
+		}
+		return treeViewConfig{
+			hideGuides:  d.NoGuides.Get(),
+			iconTint:    d.TintEdit.PreviewTint(d.IconTint.Get()),
+			density:     density,
+			folderClick: folderClick,
+		}
+	}, func(cfg treeViewConfig) {
+		o := filetree.Options{
+			Label:       prop.Str("mila-ui"),
+			Height:      352,
+			Multiple:    index == 1 || index == 5 || index == 8,
+			Search:      index == 3 || index == 7 || index == 8,
+			ReadOnly:    d.ReadOnly.Get,
+			HideGuides:  cfg.hideGuides,
+			IconTint:    cfg.iconTint,
+			Density:     cfg.density,
+			FolderClick: cfg.folderClick,
+		}
+		if index == 8 {
+			o.Height = 416
+		}
+		o.OnRefresh = func(ref filetree.FileRef) {
+			d.refreshRef = ref
+			d.RefreshDue.Set(ui.Current().Now().Add(450 * time.Millisecond))
+		}
+		o.OnActivate = func(item filetree.Item, permanent bool) {
+			d.Active.Set(new(item))
+			mode := "preview"
+			if permanent {
+				mode = "open"
+			}
+			d.Last.Set(mode + " · " + item.Ref.Path)
+		}
+		if index == 2 {
+			o.Read = func(q filetree.FileTreeRead) {
+				d.Reads[q.Item] = fileTreeDemoRead{Token: q, Due: ui.Current().Now().Add(600 * time.Millisecond), Fail: d.FailRead}
+				d.FailRead = false
+				d.scheduleReads()
+			}
+		}
+		if index == 5 || index == 8 {
+			o.OnAction = func(q filetree.FileTreeActionRequest) { d.apply(ui.Current().Locale(), q) }
+		}
+		root := filetree.FileTree(&d.Tree, o)
+		treeDemoDeadline(root, d.RefreshDue, func() {
+			d.RefreshDue.Set(time.Time{})
+			current := d.Tree.Ref
+			current.Path = d.Tree.CWD
+			if current != d.refreshRef {
+				return
+			}
+			d.Tree.Replace(slices.Clone(d.Tree.Nodes))
+			d.Last.Set(fileTreeCopy(ui.Current().Locale(), "Refreshed"))
+		})
+		if index == 2 {
+			treeDemoDeadline(root, d.nextRead, d.finishReads)
+		}
+	})
 }
 
 // A hidden fixture keeps the original deadline but owns no running timer.
@@ -440,7 +484,25 @@ func fileTreeCode(index int, d *fileTreeDemo) string {
 		if index == 5 || index == 8 {
 			callbacks += "    OnAction: requestOriginalOperation, // state.ResolveAction(request, result)\n"
 		}
-		return fmt.Sprintf("// Keep this state per tree/window; populate nodes from the host.\nstate := filetree.State{Ref: source, Nodes: nodes}\n\n// In the view, under a stable key:\nfiletree.FileTree(&state, filetree.Options{\n    Label: \"mila-ui\", Height: %d, Multiple: %t,\n    Compact: %t, Search: %t, ReadOnly: %t,\n    Density: %s, Sort: %s,\n    FolderClick: %s,\n    HideGuides: %t, IconTint: %s,\n    HideIgnored: %t, HideDotFiles: %t,\n    ActiveFunc: activeOriginalFile.Get, AutoReveal: %t,\n    OnRefresh: refreshOriginalTree, RefreshingFunc: isRefreshing.Get,\n    OnActivate: activateOriginal, // item and permanent-open intent\n%s})", height, index == 1 || index == 5 || index == 8, index == 6, index == 3 || index == 7 || index == 8, d.ReadOnly.Get(), density, sort, folderClick, d.NoGuides.Get(), formatTintCodeExpr(liveTint), d.HideIgnored.Get(), d.HideDotFiles.Get(), d.FollowActive.Get(), callbacks)
+		return fmt.Sprintf(`// Keep this state per tree/window; populate nodes from the host.
+state := filetree.State{Ref: source, Nodes: nodes}
+state.SetCompact(%t)
+state.SetSort(%s)
+state.SetHideIgnored(%t)
+state.SetHideDotFiles(%t)
+state.SetAutoReveal(%t)
+state.SetActive(activeOriginalFile)
+state.SetRefreshing(isRefreshing)
+
+// In the view, under a stable key:
+filetree.FileTree(&state, filetree.Options{
+    Label: prop.Str("mila-ui"), Height: %d, Multiple: %t,
+    Search: %t, ReadOnly: %s,
+    Density: %s, FolderClick: %s,
+    HideGuides: %t, IconTint: %s,
+    OnRefresh: refreshOriginalTree,
+    OnActivate: activateOriginal, // item and permanent-open intent
+%s})`, index == 6, sort, d.HideIgnored.Get(), d.HideDotFiles.Get(), d.FollowActive.Get(), height, index == 1 || index == 5 || index == 8, index == 3 || index == 7 || index == 8, propBoolExpr(d.ReadOnly.Get()), density, folderClick, d.NoGuides.Get(), formatTintCodeExpr(liveTint), callbacks)
 	})
 }
 

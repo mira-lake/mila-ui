@@ -42,7 +42,6 @@ func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu
 	copy := func(key string) string { return identityMenuCopy(language, key) }
 	identity := &menu.MenuIdentity{Name: copy("Team"), Detail: "studio@example.com", Avatar: badge.PresenceAvatarOptions{Monogram: "S", Background: style.Hex("#dce7f5"), Foreground: style.Hex("#315a88"), Shape: badge.AvatarTile}}
 	o := menu.Options{Label: copy("TeamActions"), TriggerIdentity: identity, HeaderIdentity: identity, Width: 288, MaxHeight: 440}
-	o.Trigger.Style.DisabledFunc = d.Disabled.Get
 	if index == 0 {
 		return []menu.MenuGroup{
 			{ID: "workspace", Items: []menu.Entry{
@@ -112,7 +111,7 @@ func renderIdentityMenu(index int, d *identityMenuDemo) {
 		}
 	}
 	ui.Row().Children(func() {
-		menu.DropdownMenu(d.Open, groups, o)
+		menu.DropdownMenu(d.Open, groups, o).Disabled(d.Disabled.Get)
 	})
 }
 
@@ -197,7 +196,7 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 	if index == 1 {
 		identityFields = "TriggerIdentityFunc: identity.Get, HeaderIdentityFunc: identity.Get"
 	}
-	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\nLabel: %q, %s, Width: 288, MaxHeight: 440,\nTrigger: button.Options{Style: button.Style{Disabled: %t}},\n", o.Label, identityFields, d.Disabled.Get())
+	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\nLabel: %q, %s, Width: 288, MaxHeight: 440,\n", o.Label, identityFields)
 	if len(o.Footer) > 0 {
 		fmt.Fprintf(&b, "Footer: []menu.MenuFooterAction{{ID: \"add\", Label: %q, Icon: icons.Plus()}, {ID: \"manage\", Label: %q, Icon: icons.Settings()}},\n", o.Footer[0].Label, o.Footer[1].Label)
 	}
@@ -205,7 +204,7 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 	if index == 1 {
 		b.WriteString("    switch id { case \"ada\", \"sam\", \"lin\": model.AccountID.Set(id) }\n")
 	}
-	b.WriteString("    requestedAction(id) // Host owns navigation and execution.\n},\n})")
+	fmt.Fprintf(&b, "    requestedAction(id) // Host owns navigation and execution.\n},\n}).Disabled(%t)", d.Disabled.Get())
 	return b.String()
 }
 

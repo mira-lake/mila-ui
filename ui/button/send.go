@@ -1,18 +1,15 @@
 package button
 
 import (
-	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,32 +36,26 @@ const (
 )
 
 // SendButtonLabels overrides the localized accessible names and empty hint.
-// Empty values use the library catalog. Send, Stop and Submitting name each
-// state; Empty explains an idle button whose draft has no content.
+// Nil or empty values use the library catalog. Send, Stop and Submitting name
+// each state; Empty explains an idle button whose draft has no content.
 type SendButtonLabels struct {
-	Send, Stop, Submitting, Empty string
+	Send, Stop, Submitting, Empty prop.Text
 }
 
 // SendButtonOptions configures the fixed-footprint send and stop control.
 // Status and Empty are host-owned. Empty only makes Idle inactive; Streaming
 // always offers Stop. A nil OnSend or OnStop leaves that state inactive without
-// dropping focus. Size defaults to Medium and Shape defaults to Round. Unlike
-// Empty, Disabled uses native unavailable semantics and removes the control
-// from the Tab order. Optional *Func fields override static fields reactively.
+// dropping focus. Size defaults to Medium and Shape defaults to Round. Disable
+// the control using native Element.Disabled on the returned element or an
+// ancestor container, and configure reduced motion via theme.WithReducedMotion
+// or motion.Adopt.
 type SendButtonOptions struct {
-	Status           SendStatus
-	StatusFunc       func() SendStatus
-	Empty            bool
-	EmptyFunc        func() bool
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	Size             Size
-	Shape            SendShape
-	Labels           SendButtonLabels
-	LabelsFunc       func() SendButtonLabels
-	OnSend, OnStop   func()
+	Status         func() SendStatus
+	Empty          prop.Bool
+	Size           Size
+	Shape          SendShape
+	Labels         SendButtonLabels
+	OnSend, OnStop func()
 }
 
 const sendButtonTransition = 150 * time.Millisecond
@@ -94,30 +85,35 @@ const (
 // An empty Idle button stays focusable and readable but is unavailable to
 // assistive technology and activation, so focus survives stopping a request
 // when the draft is empty. The accessible name follows the visible state.
-// A pointer press must keep the same available action until release. A held
-// Enter or Space activates only on its initial key-down.
+// A held Enter or Space activates only on its initial key-down.
 // Unsupported Status values use Idle.
 //
 // While Submitting, normal motion paints an arc and glow without layout work.
-// ReduceMotion and the system preference keep the crossfade but remove the
-// arrow lift, glyph scaling and blur, and show a static loader glyph instead of
+// Scoped or system reduced motion keeps the crossfade while removing arrow
+// lift, glyph scaling, and blur, and shows a static loader glyph instead of
 // the arc.
 func SendButton(o SendButtonOptions) ui.Element {
 	c := ui.Current()
-	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := motion.Reduced(false)
 
-	readStatus := func() SendStatus { return normalizeSendStatus(readers.Resolve(o.Status, o.StatusFunc)) }
-	readEmpty := readers.Live(o.Empty, o.EmptyFunc)
-	readDisabled := readers.Live(o.Disabled, o.DisabledFunc)
-	readLabels := readers.Live(o.Labels, o.LabelsFunc)
+	readStatus := func() SendStatus {
+		if o.Status == nil {
+			return SendIdle
+		}
+		return normalizeSendStatus(o.Status())
+	}
+
+	b := ui.ButtonBase()
+	tokens := paintutil.ObserveTheme(b)
+	effDis := observeDisabled(b)
 
 	readAction := func() sendAction {
-		if readDisabled() {
+		if effDis.Get() {
 			return sendNoAction
 		}
 		switch readStatus() {
 		case SendIdle:
-			if !readEmpty() && o.OnSend != nil {
+			if !prop.ReadBool(o.Empty) && o.OnSend != nil {
 				return sendStartAction
 			}
 		case SendStreaming:
@@ -127,78 +123,63 @@ func SendButton(o SendButtonOptions) ui.Element {
 		}
 		return sendNoAction
 	}
-	peekAction := func() sendAction { return readers.UntrackValue(readAction) }
-
+	peekAction := func() sendAction {
+		if effDis.Peek() {
+			return sendNoAction
+		}
+		switch readers.UntrackValue(readStatus) {
+		case SendIdle:
+			if !readers.PeekBool(o.Empty) && o.OnSend != nil {
+				return sendStartAction
+			}
+		case SendStreaming:
+			if o.OnStop != nil {
+				return sendStopAction
+			}
+		}
+		return sendNoAction
+	}
 	readActive := func() bool { return readAction() != sendNoAction }
 
-	b := ui.ButtonBase()
-	probe := observeButton(b, true, readDisabled, nil)
-	tokens := probe.Tokens()
-
 	style := Style{
-		Variant:          Primary,
-		Size:             o.Size,
-		IconOnly:         true,
-		Disabled:         o.Disabled,
-		DisabledFunc:     o.DisabledFunc,
-		ReduceMotion:     o.ReduceMotion,
-		ReduceMotionFunc: o.ReduceMotionFunc,
+		Variant:  Primary,
+		Size:     o.Size,
+		IconOnly: true,
 	}
 
 	styleButtonInternal(b, style, styleInternalOpts{
-		probe:            probe,
-		applySize:        true,
-		skipBusyControl:  true,
-		skipReleaseGuard: true,
+		tokens:          tokens,
+		reduced:         reduced,
+		applySize:       true,
+		skipBusyControl: true,
 		radiusAttr: func(tok *theme.Tokens) s.Attr {
 			if o.Shape == SendRound {
 				return s.Radius(o.Size.Height() / 2)
 			}
-			return s.Radius(buttonRadius(*tok, style))
+			return s.Radius(buttonRadius(tok, style))
 		},
-		overrideFace: func(tok *theme.Tokens, variant Variant, selected, _, red bool) (s.Attr, bool) {
-			active := readActive()
-			if active {
+		overrideFace: func(tok *theme.Tokens, _ Variant, _, _, _ bool) (s.Attr, bool) {
+			if readActive() {
 				return s.Attr{}, false
 			}
-			disBg, disInk, disEdge := resolveActionFace(*tok, style, true, false, false)
-			disabledState := s.Disabled(
-				s.Background(disBg),
-				s.TextColor(disInk),
-				s.BorderColor(disEdge),
-				s.Scale(1),
-			)
-			bg, ink, edge := tok.Action.Primary, tok.Action.OnPrimary, tok.Action.Primary
-			if readStatus() == SendIdle {
-				bg, ink, edge = tok.Disabled.Surface, tok.Disabled.Icon, tok.Disabled.Border
-			}
-			return s.Of(
-				s.Background(bg),
-				s.TextColor(ink),
-				s.BorderWidth(theme.BorderWidthBase),
-				s.BorderColor(edge),
-				s.Hover(s.Background(bg), s.BorderColor(edge)),
-				s.Pressed(s.Background(bg), s.BorderColor(edge), s.Scale(1)),
-				disabledState,
-			), true
+			return sendInactiveFaceAttr(tok, readStatus() == SendIdle), true
 		},
 	})
 
 	labelMemo := ui.NewMemo(func() string {
 		loc := i18n.ResolveLocaleIn(c)
-		lbls := readLabels()
 		switch readStatus() {
 		case SendSubmitting:
-			return sendButtonLabel(loc, lbls.Submitting, "Submitting")
+			return sendButtonLabel(loc, prop.ReadText(o.Labels.Submitting), "Submitting")
 		case SendStreaming:
-			return sendButtonLabel(loc, lbls.Stop, "Stop")
+			return sendButtonLabel(loc, prop.ReadText(o.Labels.Stop), "Stop")
 		default:
-			return sendButtonLabel(loc, lbls.Send, "Send")
+			return sendButtonLabel(loc, prop.ReadText(o.Labels.Send), "Send")
 		}
 	})
 	descMemo := ui.NewMemo(func() string {
-		if readStatus() == SendIdle && readEmpty() {
-			return sendButtonLabel(i18n.ResolveLocaleIn(c), readLabels().Empty, "Empty")
+		if readStatus() == SendIdle && prop.ReadBool(o.Empty) {
+			return sendButtonLabel(i18n.ResolveLocaleIn(c), prop.ReadText(o.Labels.Empty), "Empty")
 		}
 		return ""
 	})
@@ -209,19 +190,10 @@ func SendButton(o SendButtonOptions) ui.Element {
 		AccessDisabled(func() bool { return !readActive() }).
 		Busy(func() bool { return readStatus() == SendSubmitting })
 
-	sendButtonFace(c, b, tokens, o, readStatus, readActive, readDisabled, probe, reduced)
+	sendButtonFace(c, b, tokens, o.Size, readStatus, readActive, effDis, reduced)
 
-	// Invalidate a held pointer even if the action changes back before release.
-	var actionEpoch uint64
-	if o.DisabledFunc != nil || o.EmptyFunc != nil || o.StatusFunc != nil {
-		readers.WatchSnapshot(func() sendAction { _ = probe.Get(); return readAction() }, func(_, _ sendAction) { actionEpoch++ })
-	}
-	guard := mount.GuardPress(b, probe, func() uint64 { return actionEpoch }, func() bool { return peekAction() == sendNoAction })
-	dispatchCurrentAction := func() {
-		if probe.IsDisabledSync() {
-			return
-		}
-		switch peekAction() {
+	dispatchAction := func(act sendAction) {
+		switch act {
 		case sendStartAction:
 			if o.OnSend != nil {
 				o.OnSend()
@@ -232,22 +204,80 @@ func SendButton(o SendButtonOptions) ui.Element {
 			}
 		}
 	}
+	var (
+		pointerActive  bool
+		pressedFocused bool
+		armedAction    sendAction
+	)
+	readers.WatchInt(func() int { return int(readAction()) }, func(_, _ int) {
+		armedAction = sendNoAction
+	})
+	b.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				pointerActive = true
+				pressedFocused = ui.Untrack(b.Focused)
+				armedAction = peekAction()
+			} else {
+				pointerActive = true
+				pressedFocused = false
+				armedAction = sendNoAction
+			}
+		case ui.PointerCancel:
+			pointerActive = false
+			pressedFocused = false
+			armedAction = sendNoAction
+		}
+	})
 	b.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
 			if !ev.Repeat {
-				dispatchCurrentAction()
+				dispatchAction(peekAction())
 			}
 			return true
 		}
 		return false
 	})
 	b.OnClick(func() {
-		if guard.AllowClick() {
-			dispatchCurrentAction()
+		act := peekAction()
+		if pointerActive {
+			focusedOK := !pressedFocused || ui.Untrack(b.Focused)
+			pointerActive = false
+			pressedFocused = false
+			if !focusedOK || act == sendNoAction || act != armedAction {
+				armedAction = sendNoAction
+				return
+			}
 		}
+		armedAction = sendNoAction
+		dispatchAction(act)
 	})
 
 	return b
+}
+
+func sendInactiveFaceAttr(tok *theme.Tokens, idle bool) s.Attr {
+	disBg, disInk, disEdge := resolveActionFace(tok, Primary, true, false, true, false, false)
+	disabledState := s.Disabled(
+		s.Background(disBg),
+		s.TextColor(disInk),
+		s.BorderColor(disEdge),
+		s.Scale(1),
+	)
+	bg, ink, edge := tok.Action.Primary, tok.Action.OnPrimary, tok.Action.Primary
+	if idle {
+		bg, ink, edge = tok.Disabled.Surface, tok.Disabled.Icon, tok.Disabled.Border
+	}
+	return s.Of(
+		s.Background(bg),
+		s.TextColor(ink),
+		s.BorderWidth(theme.BorderWidthBase),
+		s.BorderColor(edge),
+		s.Hover(s.Background(bg), s.BorderColor(edge)),
+		s.Pressed(s.Background(bg), s.BorderColor(edge), s.Scale(1)),
+		disabledState,
+	)
 }
 
 func sendButtonLabel(locale, override, key string) string {
@@ -255,250 +285,4 @@ func sendButtonLabel(locale, override, key string) string {
 		return override
 	}
 	return i18n.TextFor(locale, "sendButton"+key, nil)
-}
-
-func sendLayerTargets(st SendStatus) (arrow, submit, stop float32) {
-	switch st {
-	case SendSubmitting:
-		return 0, 1, 0
-	case SendStreaming:
-		return 0, 0, 1
-	default:
-		return 1, 0, 0
-	}
-}
-
-// sendButtonFace keeps three glyph layers mounted only while they can be seen.
-// Each layer fades as the phase changes; settled zero layers unmount so an idle
-// submitting arc cannot keep scheduling repaints.
-func sendButtonFace(
-	c *ui.Context,
-	b ui.Element,
-	tokens ui.Reader[*theme.Tokens],
-	o SendButtonOptions,
-	readStatus func() SendStatus,
-	readActive func() bool,
-	readDisabled func() bool,
-	probe *paintutil.HostProbe,
-	reduced ui.Reader[bool],
-) {
-	size := sendGlyphSize(o.Size)
-	anim := ui.Animation{Duration: sendButtonTransition, NonMotion: true}
-	initA, initSub, initStop := sendLayerTargets(readers.UntrackValue(readStatus))
-
-	arrowAnim := ui.NewAnimated(initA, anim)
-	submitAnim := ui.NewAnimated(initSub, anim)
-	stopAnim := ui.NewAnimated(initStop, anim)
-
-	showArrow := ui.NewSignal(initA > 0).OwnedWrite()
-	showSubmit := ui.NewSignal(initSub > 0).OwnedWrite()
-	showStop := ui.NewSignal(initStop > 0).OwnedWrite()
-
-	winHidden := c.WindowHidden()
-	inView := b.InView(ui.InViewOptions{})
-
-	type sendAnimSnap struct {
-		status SendStatus
-		jump   bool
-	}
-	readers.WatchSnapshot(func() sendAnimSnap {
-		dis := readDisabled() || probe.Get()
-		return sendAnimSnap{
-			status: readStatus(),
-			jump:   winHidden.Get() || !inView.Get() || dis,
-		}
-	}, func(next, _ sendAnimSnap) {
-		a, sub, st := sendLayerTargets(next.status)
-		if next.jump {
-			arrowAnim.Jump(a)
-			submitAnim.Jump(sub)
-			stopAnim.Jump(st)
-		} else {
-			arrowAnim.Set(a)
-			submitAnim.Set(sub)
-			stopAnim.Set(st)
-		}
-	})
-
-	// Mirror Settled() into mount visibility signals via ui.Watch so settled
-	// zero layers unmount cleanly without reading Settled() inside Draw.
-	readers.WatchSnapshot(func() [4]bool {
-		st := readStatus()
-		return [4]bool{
-			st == SendIdle || !arrowAnim.Settled() || arrowAnim.Peek() > 0.01,
-			st == SendSubmitting || !submitAnim.Settled() || submitAnim.Peek() > 0.01,
-			st == SendStreaming || !stopAnim.Settled() || stopAnim.Peek() > 0.01,
-			winHidden.Get(),
-		}
-	}, func(next, _ [4]bool) {
-		showArrow.Set(next[0])
-		showSubmit.Set(next[1])
-		showStop.Set(next[2])
-	})
-
-	inkColor := func(tok *theme.Tokens, native *ui.Theme, dis bool) (ink, track s.Color) {
-		if native == nil {
-			native = tok.Native
-		}
-		if dis || (!ui.Untrack(readActive) && readers.UntrackValue(readStatus) == SendIdle) {
-			return paintutil.Color(native, tok.Disabled.Icon), paintutil.Color(native, tok.Disabled.Border)
-		}
-		onPrimary := paintutil.Color(native, tok.Action.OnPrimary)
-		primary := paintutil.Color(native, tok.Action.Primary)
-		return onPrimary, primary.Mix(onPrimary, 0.30)
-	}
-	readInk := func() s.Color {
-		tok := tokens.Get()
-		dis := readDisabled() || probe.Get()
-		if dis || (!readActive() && readStatus() == SendIdle) {
-			return tok.Disabled.Icon
-		}
-		return tok.Action.OnPrimary
-	}
-
-	layerBase := s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.Width(size),
-		s.Height(size),
-		s.Align(s.Center),
-		s.Justify(s.Center),
-	)
-
-	b.Children(func() {
-		ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true).Children(func() {
-			ui.Show(showArrow, func() {
-				ui.Box().Style(
-					layerBase,
-					ui.LiveOpacity(arrowAnim),
-					ui.LivePose(func() s.Transform {
-						if reduced.Get() {
-							return s.Transform{}
-						}
-						v := arrowAnim.Get()
-						return s.Transform{
-							Y:     -4 * (1 - v),
-							Scale: 0.9 + 0.1*v,
-						}
-					}),
-					s.Dynamic(func() s.Attr {
-						if reduced.Get() {
-							return s.Blur(0)
-						}
-						return s.Blur(2 * (1 - arrowAnim.Get()))
-					}),
-				).Children(func() {
-					ui.Icon(icons.ArrowUp()).Style(
-						s.Width(size),
-						s.Height(size),
-						s.TextColor(readInk),
-					).AccessHidden(true)
-				})
-			})
-
-			ui.Show(showSubmit, func() {
-				ui.Box().Style(
-					layerBase,
-					ui.LiveOpacity(submitAnim),
-					s.Dynamic(func() s.Attr {
-						if reduced.Get() {
-							return s.Blur(0)
-						}
-						return s.Blur(2 * (1 - submitAnim.Get()))
-					}),
-				).Children(func() {
-					ui.Show(reduced.Get, func() {
-						ui.Icon(icons.LoaderCircle()).Style(
-							s.Width(size),
-							s.Height(size),
-							s.TextColor(readInk),
-						).AccessHidden(true)
-					}, func() {
-						sendArc(c, tokens, size, inkColor)
-					})
-				})
-			})
-
-			ui.Show(showStop, func() {
-				side := sendStopSize(o.Size)
-				ui.Box().Style(
-					layerBase,
-					ui.LiveOpacity(stopAnim),
-					ui.LivePose(func() s.Transform {
-						if reduced.Get() {
-							return s.Transform{}
-						}
-						v := stopAnim.Get()
-						return s.Transform{Scale: 0.5 + 0.5*v}
-					}),
-					s.Dynamic(func() s.Attr {
-						if reduced.Get() {
-							return s.Blur(0)
-						}
-						return s.Blur(2 * (1 - stopAnim.Get()))
-					}),
-				).Children(func() {
-					ui.Box().Style(
-						s.Width(side),
-						s.Height(side),
-						s.Radius(side*.22),
-						s.Background(readInk),
-					)
-				})
-			})
-		})
-	})
-}
-
-func sendGlyphSize(size Size) float32 {
-	switch size {
-	case Mini:
-		return theme.IconMicro
-	case Compact:
-		return 14
-	case Small:
-		return 16
-	case Large:
-		return 24
-	default:
-		return 20
-	}
-}
-
-// sendArc owns the submitting arc's visibility and frame pacing.
-func sendArc(c *ui.Context, tokens ui.Reader[*theme.Tokens], diameter float32, colors func(*theme.Tokens, *ui.Theme, bool) (s.Color, s.Color)) {
-	arc := ui.Box().Style(s.Width(diameter), s.Height(diameter), s.NoShrink(true)).AccessHidden(true)
-	pace := motion.PaceOf(motion.CadenceAmbient)
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-	paintutil.RepaintOnWindowState(arc)
-	arc.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !paintutil.VisibleOverlap(r, p.Visible()) {
-			return
-		}
-		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-		dis := p.Disabled()
-		ink, trackColor := colors(tok, p.Theme(), dis)
-		head := -math.Pi / 2
-		if !winHidden.Peek() && winActive.Peek() && !dis {
-			head = spinnerpaint.ArcHead(p.Now(), false)
-			motion.RequestFrame(p, pace.Peek())
-		}
-		spinnerpaint.PaintArcWithInsetTrack(p, r, ink, trackColor, head)
-	})
-}
-
-func sendStopSize(size Size) float32 {
-	switch size {
-	case Mini:
-		return 8
-	case Compact:
-		return 9
-	case Small:
-		return 11
-	case Large:
-		return 18
-	default:
-		return 15
-	}
 }

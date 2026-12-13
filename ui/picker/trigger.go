@@ -16,7 +16,7 @@ import (
 // action and disclosure. Pressing any part leaves the value at its full size.
 func selectTrigger(ro *resolvedSelectOpts, open *ui.Signal[bool], popup ui.Popup, tokens ui.Reader[*theme.Tokens], content func()) ui.Element {
 	opts := button.Options{
-		Style:   button.Style{Variant: button.Quiet, ReduceMotion: true},
+		Style:   button.Style{Variant: button.Quiet},
 		Content: content,
 	}
 	var trigger ui.Element

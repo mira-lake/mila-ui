@@ -180,9 +180,8 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 	}
 
 	trigger := button.IconButton(goalLabel, icons.Goal(), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Compact,
-		ReduceMotion: o.ReduceMotion,
+		Variant: button.Quiet,
+		Size:    button.Compact,
 	}).Ref(&state.trigger).Style(style.Size(24, 24)).Style(style.MinHeight(24)).Style(style.Padding(0)).
 		Label(goalLabel).Description(desc).Tooltip(tooltip).Disabled(c.WindowHidden().Get)
 
@@ -264,9 +263,8 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 					ui.Spacer().Style(style.MinWidth(4))
 
 					button.IconButton(i18n.Text("composerGoalClose", nil), icons.X(), button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Small,
-						ReduceMotion: o.ReduceMotion,
+						Variant: button.Quiet,
+						Size:    button.Small,
 					}).Style(style.Size(24, 24)).OnClick(dismiss)
 				})
 
@@ -328,11 +326,10 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 						case GoalActive:
 							if o.OnPause != nil {
 								button.Button(i18n.Text("composerGoalPause", nil), button.Options{
-									Icon: icons.Pause(),
+									Icon: icons.Pause,
 									Style: button.Style{
-										Variant:      button.Neutral,
-										Size:         button.Small,
-										ReduceMotion: o.ReduceMotion,
+										Variant: button.Neutral,
+										Size:    button.Small,
 									},
 								}).OnClick(func() {
 									if !guard() {
@@ -345,11 +342,10 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 							}
 							if o.OnCancel != nil {
 								button.Button(i18n.Text("composerGoalCancel", nil), button.Options{
-									Icon: icons.Square(),
+									Icon: icons.Square,
 									Style: button.Style{
-										Variant:      button.Danger,
-										Size:         button.Small,
-										ReduceMotion: o.ReduceMotion,
+										Variant: button.Danger,
+										Size:    button.Small,
 									},
 								}).OnClick(func() {
 									if !guard() {
@@ -364,11 +360,10 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 						case GoalPaused:
 							if o.OnResume != nil {
 								button.Button(i18n.Text("composerGoalResume", nil), button.Options{
-									Icon: icons.Play(),
+									Icon: icons.Play,
 									Style: button.Style{
-										Variant:      button.Primary,
-										Size:         button.Small,
-										ReduceMotion: o.ReduceMotion,
+										Variant: button.Primary,
+										Size:    button.Small,
 									},
 								}).OnClick(func() {
 									if !guard() {
@@ -381,11 +376,10 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 							}
 							if o.OnCancel != nil {
 								button.Button(i18n.Text("composerGoalCancel", nil), button.Options{
-									Icon: icons.Square(),
+									Icon: icons.Square,
 									Style: button.Style{
-										Variant:      button.Danger,
-										Size:         button.Small,
-										ReduceMotion: o.ReduceMotion,
+										Variant: button.Danger,
+										Size:    button.Small,
 									},
 								}).OnClick(func() {
 									if !guard() {
@@ -401,9 +395,8 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 							if o.OnClear != nil {
 								button.Button(i18n.Text("composerGoalClear", nil), button.Options{
 									Style: button.Style{
-										Variant:      button.Quiet,
-										Size:         button.Small,
-										ReduceMotion: o.ReduceMotion,
+										Variant: button.Quiet,
+										Size:    button.Small,
 									},
 								}).OnClick(func() {
 									if !guard() {

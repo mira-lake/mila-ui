@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -180,25 +181,12 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
 	readHover, _ := readers.Option(o.Hover, o.HoverFunc)
 	readTrigID, _ := readers.Replace(o.TriggerIdentity, o.TriggerIdentityFunc)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	winHidden := c.WindowHidden()
 
-	trigDisFn := func() bool {
-		if o.Trigger.Style.DisabledFunc != nil {
-			return o.Trigger.Style.DisabledFunc()
-		}
-		return o.Trigger.Style.Disabled
-	}
 	trigBusyFn := func() bool {
-		if o.Trigger.Style.BusyFunc != nil {
-			return o.Trigger.Style.BusyFunc()
-		}
-		return o.Trigger.Style.Busy
+		return prop.ReadBool(o.Trigger.Style.Busy)
 	}
 	variantFn := func() buttonpkg.Variant {
-		if o.Trigger.Style.VariantFunc != nil {
-			return o.Trigger.Style.VariantFunc()
-		}
 		return o.Trigger.Style.Variant
 	}
 
@@ -209,9 +197,16 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 	probe := observeMenuHost(root, true)
 	tokens := probe.Tokens()
 	dirReader := mount.WatchDirection(c, root)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+
+	var trigger ui.Element
+	var anchor ui.Element
+	var trigProbe *paintutil.HostProbe
+	var trigDisSize ui.Reader[ui.Size]
 
 	unavailMemo := ui.NewMemo(func() bool {
-		return readOpen() == nil || trigDisFn() || trigBusyFn() || winHidden.Get() || probe.Get()
+		trigDis := trigDisSize != nil && trigDisSize.Get().Width > 0
+		return readOpen() == nil || trigBusyFn() || winHidden.Get() || probe.Get() || trigDis
 	})
 
 	popupOpen := ui.NewSignal(false).OwnedWrite()
@@ -241,15 +236,12 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 	})
 
 	hover := newMenuHoverState(c)
-	var trigger ui.Element
-	var anchor ui.Element
-	var trigProbe *paintutil.HostProbe
 
 	anchorAvail := func() bool {
 		if !alive || !trigger.Valid() || !anchor.Valid() || peekOpen() == nil {
 			return false
 		}
-		if winHidden.Peek() || ui.Untrack(trigDisFn) || ui.Untrack(trigBusyFn) {
+		if winHidden.Peek() || ui.Untrack(trigBusyFn) {
 			return false
 		}
 		if probe.IsDisabledSync() || trigProbe.IsDisabledSync() || unavailMemo.Peek() {
@@ -279,27 +271,33 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 		})
 		anchor.Children(func() {
 			trigOpts := o.Trigger
-			if o.ReduceMotionFunc != nil || o.ReduceMotion || trigOpts.Style.ReduceMotionFunc != nil {
-				baseTrigReduce := trigOpts.Style.ReduceMotion
-				baseTrigReduceFn := trigOpts.Style.ReduceMotionFunc
-				trigOpts.Style.ReduceMotion = false
-				trigOpts.Style.ReduceMotionFunc = func() bool {
-					if baseTrigReduceFn != nil {
-						return baseTrigReduceFn() || reduced.Get()
-					}
-					return baseTrigReduce || reduced.Get()
-				}
-			}
 			var m *ui.MenuParts
 			if o.TriggerIdentity == nil && o.TriggerIdentityFunc == nil {
-				if labelDyn {
-					m = buttonpkg.MenuButton(popupOpen, readLabel, trigOpts)
+				buildTrigger := func() {
+					if labelDyn {
+						m = buttonpkg.MenuButton(popupOpen, readLabel, trigOpts)
+					} else {
+						m = buttonpkg.MenuButton(popupOpen, o.Label, trigOpts)
+					}
+				}
+				if o.ReduceMotion || o.ReduceMotionFunc != nil {
+					theme.WithReducedMotion(reduced, buildTrigger).Style(s.MinWidth(0))
 				} else {
-					m = buttonpkg.MenuButton(popupOpen, o.Label, trigOpts)
+					buildTrigger()
+				}
+				trigger = m.Trigger
+				trigProbe = observeMenuHost(trigger, false)
+				if leaf, ok := paintutil.PassiveLeaf(trigger, s.Of(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1)))); ok {
+					trigDisSize = leaf.Size()
 				}
 				styleBlackMenuTrigger(m.Trigger, tokens, variantFn, popupOpen, unavailMemo)
 			} else {
 				m = ui.MenuBase(popupOpen)
+				trigger = m.Trigger
+				trigProbe = observeMenuHost(trigger, false)
+				if leaf, ok := paintutil.PassiveLeaf(trigger, s.Of(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1)))); ok {
+					trigDisSize = leaf.Size()
+				}
 				styleIdentityTrigger(m.Trigger, tokens, func() MenuIdentity {
 					if id := readTrigID(); id != nil {
 						return *id
@@ -307,8 +305,6 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 					return MenuIdentity{}
 				}, readLabel, labelDyn, trigOpts.Style, popupOpen, unavailMemo)
 			}
-			trigger = m.Trigger
-			trigProbe = observeMenuHost(trigger, false)
 			buildPopupInternal(c, m, readGroups, o, true, nil, hover, dirReader, func() {
 				closedByAction = true
 			}, anchorAvail, retireAnchor)

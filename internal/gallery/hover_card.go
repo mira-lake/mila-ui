@@ -96,7 +96,7 @@ func hoverCardSummary(tint hoverTint, o hovercard.SummaryOptions) {
 
 func hoverCardButton(label string, content func()) ui.Element {
 	b := button.Button(label, button.Options{
-		Style:   button.Style{Variant: button.Quiet, ReduceMotion: true},
+		Style:   button.Style{Variant: button.Quiet},
 		Content: content,
 	}).Style(style.Height(style.Auto))
 	ui.Watch(theme.TokensOf().Get, func(t, _ *theme.Tokens) {
@@ -475,7 +475,7 @@ func renderHoverCardPlacement(d *hoverCardDemo) {
 							lbl := hoverCardCopy(locale, opt.key)
 							selected := func() bool { return d.Placement.Get() == opt.id }
 							b := button.Button(lbl, button.Options{
-								Style: button.Style{Variant: button.Quiet, SelectedFunc: selected, ReduceMotion: true},
+								Style: button.Style{Variant: button.Quiet, Selected: selected},
 								Content: func() {
 									ui.Text(lbl).Style(style.FontSize(12), style.FontWeight(func() style.Weight {
 										if selected() {

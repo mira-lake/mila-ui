@@ -12,59 +12,49 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-type draftMountKey struct {
-	ownerGen uint64
-	editGen  uint64
-	action   FileTreeAction
-	target   Item
-}
-
-func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, action FileTreeAction) {
-	st, m := rt.boundState, rt.boundModel
-	if st == nil || m == nil || m.Edit != target || m.editGen != editGen {
+func (rt *treeRuntime) mountNameEditor(model *fileTreeModel, editGen uint64, target Item, action FileTreeAction) {
+	st := rt.st
+	if st == nil || model == nil || rt.boundModel != model || model.Edit != target || model.editGen != editGen {
 		return
 	}
 	initRef := st.Ref
-	draftSig := ui.NewSignal(m.Name).OwnedWrite()
+	draftSig := ui.NewSignal(model.Name).OwnedWrite()
 
 	isCurrent := func() bool {
 		return rt.alive &&
-			rt.ownerGen.Peek() == ownerGen &&
-			rt.liveState() == st &&
-			rt.boundState == st &&
-			rt.boundModel == m &&
-			st.view == m &&
+			rt.boundModel == model &&
+			st.view == model &&
 			st.Ref == initRef &&
-			m.Edit == target &&
-			m.editGen == editGen &&
+			model.Edit == target &&
+			model.editGen == editGen &&
 			rt.isAvailableNow()
 	}
 
 	isReadOnly := func() bool {
 		_ = rt.viewTick.Get()
-		if rt.readReadOnly() || rt.o.OnAction == nil {
+		if prop.ReadBool(rt.o.ReadOnly) || rt.o.OnAction == nil {
 			return true
 		}
-		return !m.canRequest(action, target)
+		return !model.canRequest(action, target)
 	}
 
 	commit := func() {
 		if !isCurrent() {
 			return
 		}
-		if rt.liveReadOnly() || rt.o.OnAction == nil {
+		if readers.PeekBool(rt.o.ReadOnly) || rt.o.OnAction == nil {
 			return
 		}
 		name := draftSig.Peek()
-		m.Name = name
-		compact := ui.Untrack(rt.readCompact)
-		if !st.prepare(compact).canRequest(action, target) {
+		model.Name = name
+		if !st.prepare().canRequest(action, target) {
 			return
 		}
 		if strings.TrimSpace(name) == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
-			m.errorText = rt.text("InvalidName")
+			model.errorText = rt.text("InvalidName")
 			st.bumpRev()
 			return
 		}
@@ -77,7 +67,7 @@ func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, ac
 		if !isCurrent() {
 			return
 		}
-		if m.pending != nil {
+		if model.pending != nil {
 			return
 		}
 		hadFocus := rt.editorFocusWithin.Peek()
@@ -93,19 +83,20 @@ func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, ac
 
 	row = ui.Row().
 		Style(s.Grow(1), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).
-		Disabled(func() bool { return rt.visualDisabled() })
+		Disabled(func() bool { return rt.offscreenOrHidden() }).
+		DimDisabled(false)
 
 	row.Children(func() {
 		hub := overlay.NewInputHub()
 		hub.Wrap(func() {
 			inputEl = inputpkg.Input(draftSig, inputpkg.Options{
-				Size:         button.Small,
-				ReadOnlyFunc: isReadOnly,
-				LabelFunc:    func() string { return rt.text("Name") },
+				Size:     button.Small,
+				ReadOnly: isReadOnly,
+				Label:    func() string { return rt.text("Name") },
 			})
 		}).Style(s.Grow(1), s.MinWidth(0))
 
-		preedit = overlay.TrackPreeditOn(inputEl, hub, func(ev ui.InputEvent, marked bool) {
+		preedit = overlay.TrackPreeditOn(inputEl, hub, func(ev ui.InputEvent, _ bool) {
 			if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 				if m := rt.boundModel; m != nil {
 					m.dirPress = nil
@@ -114,23 +105,41 @@ func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, ac
 		})
 
 		revertingDraft := false
-		inputEl.OnChange(func() {
+		handleDraftEdit := func() {
 			if revertingDraft {
 				return
 			}
-			if !isCurrent() || rt.liveReadOnly() || rt.o.OnAction == nil {
+			if !isCurrent() || readers.PeekBool(rt.o.ReadOnly) || rt.o.OnAction == nil {
 				revertingDraft = true
 				if inputEl != nil && inputEl.Valid() {
-					inputEl.ReplaceText(0, math.MaxInt, m.Name)
+					inputEl.ReplaceText(0, math.MaxInt, model.Name)
 					inputEl.SetTextSelection(0, 0)
 				}
-				if draftSig.Peek() != m.Name {
-					draftSig.Set(m.Name)
+				if draftSig.Peek() != model.Name {
+					draftSig.Set(model.Name)
 				}
 				revertingDraft = false
 				return
 			}
-			m.Name = draftSig.Peek()
+			model.Name = draftSig.Peek()
+		}
+		inDraftOnChange := false
+		inputEl.OnChange(func() {
+			inDraftOnChange = true
+			handleDraftEdit()
+			inDraftOnChange = false
+		})
+		// Forward signal updates from native undo/redo that bypass OnChange.
+		draftUndoInit := false
+		ui.Watch(draftSig.Get, func(next, _ string) {
+			if !draftUndoInit {
+				draftUndoInit = true
+				return
+			}
+			if !rt.alive || inDraftOnChange || revertingDraft || next == model.Name {
+				return
+			}
+			handleDraftEdit()
 		})
 
 		inputEl.OnTextKey(func(k ui.TextKey) bool {
@@ -156,13 +165,11 @@ func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, ac
 			func() string { return rt.text("Confirm") },
 			icons.Check(),
 			button.Style{
-				Variant:          button.Quiet,
-				Size:             button.Small,
-				DisabledFunc:     isReadOnly,
-				ReduceMotionFunc: rt.reduced.Get,
+				Variant: button.Quiet,
+				Size:    button.Small,
 			},
-		)
-		bindNameAction(confirm, row, preedit, rt, ownerGen, st, initRef, commit)
+		).Disabled(isReadOnly)
+		bindNameAction(confirm, row, preedit, rt, model, st, initRef, commit)
 
 		dismiss := button.IconButton(
 			func() string { return rt.text("Cancel") },
@@ -170,19 +177,16 @@ func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, ac
 			button.Style{
 				Variant: button.Quiet,
 				Size:    button.Small,
-				DisabledFunc: func() bool {
-					_ = rt.viewTick.Get()
-					return m.pending != nil
-				},
-				ReduceMotionFunc: rt.reduced.Get,
 			},
-		)
-		bindNameAction(dismiss, row, preedit, rt, ownerGen, st, initRef, cancel)
+		).Disabled(func() bool {
+			_ = rt.viewTick.Get()
+			return model.pending != nil
+		})
+		bindNameAction(dismiss, row, preedit, rt, model, st, initRef, cancel)
 	})
 
 	rt.activeEditorInput = inputEl
 	rt.activeEditorPreedit = preedit
-	rt.activeEditorGen = ownerGen
 
 	// Track editor focus within and visibility so focus lands once visible and
 	// returns cleanly to the tree when the draft ends.
@@ -205,43 +209,35 @@ func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, ac
 		if !edInView.Peek() {
 			return
 		}
-		m.visibleDraft = editGen
-		if !m.focusEdit {
+		model.visibleDraft = editGen
+		if !model.focusEdit {
 			return
 		}
 		inputEl.Focus(ui.FocusOptions{PreventScroll: true})
 		text := draftSig.Peek()
 		end := utf8.RuneCountInString(text)
-		n := m.Nodes[target]
+		n := model.nodeForItem(target)
 		if action == FileTreeRename && n != nil && !n.Directory {
 			if dot := strings.LastIndex(text, "."); dot > 0 {
 				end = utf8.RuneCountInString(text[:dot])
 			}
 		}
 		inputEl.SetTextSelection(0, end)
-		m.focusEdit = false
+		model.focusEdit = false
 	}
 
-	readers.WatchSnapshot(func() struct {
-		inView bool
-		avail  bool
-		tick   uint64
-	} {
-		return struct {
-			inView bool
-			avail  bool
-			tick   uint64
-		}{
-			inView: edInView.Get(),
-			avail:  rt.availableMemo.Get(),
-			tick:   rt.viewTick.Get(),
+	readers.WatchUint64(func() uint64 {
+		var bits uint64
+		if edInView.Get() {
+			bits |= 1
 		}
-	}, func(cur, _ struct {
-		inView bool
-		avail  bool
-		tick   uint64
-	}) {
-		if cur.inView && cur.avail {
+		if rt.availableMemo.Get() {
+			bits |= 2
+		}
+		bits |= rt.viewTick.Get() << 2
+		return bits
+	}, func(cur, _ uint64) {
+		if cur&3 == 3 {
 			tryFocusEditor()
 		}
 	})
@@ -258,21 +254,19 @@ func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, ac
 	})
 }
 
-func bindNameAction(b, editorRow ui.Element, preedit *overlay.PreeditTracker, rt *treeRuntime, ownerGen uint64, st *State, initRef FileRef, action func()) {
+func bindNameAction(b, editorRow ui.Element, preedit *overlay.PreeditTracker, rt *treeRuntime, model *fileTreeModel, st *State, initRef FileRef, action func()) {
 	var (
 		pressed         bool
 		markedAtPress   bool
 		hadFocusAtPress bool
-		pressGen        uint64
 		hasRelease      bool
 		allowRelease    bool
 	)
 	sameOwner := func() bool {
 		return rt.alive &&
-			rt.ownerGen.Peek() == ownerGen &&
 			st != nil &&
-			rt.liveState() == st &&
-			rt.boundState == st &&
+			rt.boundModel == model &&
+			st.view == model &&
 			st.Ref == initRef
 	}
 	b.KeepFocus().ObserveInput(func(ev ui.InputEvent) {
@@ -297,7 +291,6 @@ func bindNameAction(b, editorRow ui.Element, preedit *overlay.PreeditTracker, rt
 			pressed = sameOwner()
 			markedAtPress = preedit != nil && preedit.Marked()
 			hadFocusAtPress = editorRow.Valid() && ui.Untrack(editorRow.FocusWithin)
-			pressGen = rt.ownerGen.Peek()
 			hasRelease = false
 			allowRelease = false
 		case ui.PointerCancel:
@@ -313,7 +306,6 @@ func bindNameAction(b, editorRow ui.Element, preedit *overlay.PreeditTracker, rt
 				focusKept &&
 				!markedAtPress &&
 				(preedit == nil || !preedit.Marked()) &&
-				pressGen == ownerGen &&
 				sameOwner()
 			pressed = false
 		}

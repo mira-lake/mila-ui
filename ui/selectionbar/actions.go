@@ -57,60 +57,59 @@ func actionButtons(
 		peekAction := func() Action {
 			return indexMemo.Peek().byID[key]
 		}
-		b := button.Button(func() string {
-			return readAction().Label
-		}, button.Options{
-			Style: button.Style{
-				Size: button.Small,
-				VariantFunc: func() button.Variant {
-					if readAction().Destructive {
-						return button.Danger
-					}
-					return button.Quiet
-				},
-				DisabledFunc: func() bool {
-					a := readAction()
-					return a.Disabled || a.OnClick == nil
-				},
-				BusyFunc: func() bool {
-					return readAction().Busy
-				},
-				ReduceMotion:     o.ReduceMotion,
-				ReduceMotionFunc: reduced.Get,
-			},
-			IconFunc: func() *ui.SVG {
-				return readAction().Icon
-			},
-		}).Style(
-			s.MaxWidth(actionMaxWidth),
-			s.MinWidth(0),
-			s.Shrink(1),
-		)
-
-		guard := mount.GuardPress(b, probe, nil, nil)
-		b.OnClick(func() {
-			if !guard.AllowClick() || exitingSig.Peek() || ui.Untrack(readCount) <= 0 {
-				return
+		ui.DynamicOn(func() button.Variant {
+			if readAction().Destructive {
+				return button.Danger
 			}
-			a := peekAction()
-			if o.ActionsFunc != nil {
-				live := readers.UntrackValue(readActions)
-				found := false
-				for i, cand := range live {
-					if selectionActionKey(i, cand.ID) == key {
-						a = cand
-						found = true
-						break
-					}
-				}
-				if !found {
+			return button.Quiet
+		}, func(v button.Variant) {
+			b := button.Button(func() string {
+				return readAction().Label
+			}, button.Options{
+				Style: button.Style{
+					Size:    button.Small,
+					Variant: v,
+					Busy: func() bool {
+						return readAction().Busy
+					},
+				},
+				Icon: func() *ui.SVG {
+					return readAction().Icon
+				},
+			}).Disabled(func() bool {
+				a := readAction()
+				return a.Disabled || a.OnClick == nil
+			}).Style(
+				s.MaxWidth(actionMaxWidth),
+				s.MinWidth(0),
+				s.Shrink(1),
+			)
+
+			guard := mount.GuardPress(b, probe, nil, nil)
+			b.OnClick(func() {
+				if !guard.AllowClick() || exitingSig.Peek() || ui.Untrack(readCount) <= 0 {
 					return
 				}
-			}
-			if a.Disabled || a.Busy || a.OnClick == nil {
-				return
-			}
-			a.OnClick()
+				a := peekAction()
+				if o.ActionsFunc != nil {
+					live := readers.UntrackValue(readActions)
+					found := false
+					for i, cand := range live {
+						if selectionActionKey(i, cand.ID) == key {
+							a = cand
+							found = true
+							break
+						}
+					}
+					if !found {
+						return
+					}
+				}
+				if a.Disabled || a.Busy || a.OnClick == nil {
+					return
+				}
+				a.OnClick()
+			})
 		})
 	})
 }
@@ -128,13 +127,10 @@ func clearButton(
 	b := button.IconButton(func() string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectionBarClear", nil)
 	}, icons.X(), button.Style{
-		Variant:          button.Quiet,
-		Size:             button.Small,
-		IconOnly:         true,
-		Disabled:         o.OnClear == nil,
-		ReduceMotion:     o.ReduceMotion,
-		ReduceMotionFunc: reduced.Get,
-	})
+		Variant:  button.Quiet,
+		Size:     button.Small,
+		IconOnly: true,
+	}).Disabled(o.OnClear == nil)
 	if o.OnClear != nil {
 		guard := mount.GuardPress(b, probe, nil, nil)
 		b.OnClick(func() {

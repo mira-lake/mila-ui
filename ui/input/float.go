@@ -4,7 +4,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -55,165 +58,206 @@ var (
 // Style defaults to FloatNotch (standard 28 / 36 / 44 DIP height with a notched
 // top border); FloatInside selects a taller contained field with zero overhang.
 // Keep value and Reveal with the original host; never bind temporary copies.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Disable the field by chaining Disabled on the returned editor or an ancestor.
 type FloatOptions struct {
-	Label           string
-	LabelFunc       func() string
-	Placeholder     string
-	PlaceholderFunc func() string
-	Help            string
-	HelpFunc        func() string
-	Error           string
-	ErrorFunc       func() string
-	Icon            *ui.SVG
-	IconFunc        func() *ui.SVG
-	EndIcon         *ui.SVG
-	EndIconFunc     func() *ui.SVG
-	Size            theme.ControlSize
-	SizeFunc        func() theme.ControlSize
-	Appearance      Appearance
-	AppearanceFunc  func() Appearance
-	Style           FloatStyle
-	StyleFunc       func() FloatStyle
-	// BorderColor customizes the enabled resting edge when set (s.Color.IsSet()).
+	Label       prop.Text
+	Placeholder prop.Text
+	Help        prop.Text
+	Error       prop.Text
+	Icon        func() *ui.SVG
+	EndIcon     func() *ui.SVG
+	Size        theme.ControlSize
+	Appearance  Appearance
+	Style       FloatStyle
+	// BorderColor customizes the enabled resting edge when non-nil and returning a set color (s.Color.IsSet()).
 	// Invalid and disabled states take priority.
-	BorderColor     s.Color
-	BorderColorFunc func() s.Color
-	Disabled        bool
-	DisabledFunc    func() bool
-	ReadOnly        bool
-	ReadOnlyFunc    func() bool
-	Invalid         bool
-	InvalidFunc     func() bool
-	Password        bool
-	PasswordFunc    func() bool
+	BorderColor func() s.Color
+	ReadOnly    prop.Bool
+	Invalid     prop.Bool
+	Password    bool
 	// Reveal optionally enables an inline visibility button for a local password.
 	// It affects presentation only and never alters the bound string.
-	Reveal     *ui.Signal[bool]
-	RevealFunc func() *ui.Signal[bool]
-	// ValueFunc selects the text signal as in [Options]. A source
-	// notification in the same batch discards a TextKey.SetText rewrite.
-	ValueFunc        func() *ui.Signal[string]
-	MaxLength        int
-	MaxLengthFunc    func() int
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Reveal    *ui.Signal[bool]
+	MaxLength int
 }
 
 // FloatInput builds a framed single-line field with an animated floating label
 // around a real native TextInputBase. It returns that editor so OnChange,
-// OnSubmit, OnTextKey, and native selection target the actual text control.
-// Passing a nil value creates a local fallback draft.
+// OnSubmit, OnTextKey, native selection, and Disabled target the actual text
+// control. Passing a nil value creates a local fallback draft.
 func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
-	readValue, source := editorValueReaders(value, o.ValueFunc)
-	ownerGen := ui.NewSignal(uint64(1)).OwnedWrite()
-	password := floatPasswordFor(&o, ownerGen, &alive)
-	label := fieldTextFor(o.Label, o.LabelFunc)
-	placeholder, _ := readers.Option(o.Placeholder, o.PlaceholderFunc)
-	help := fieldTextFor(o.Help, o.HelpFunc)
-	message := fieldTextFor(o.Error, o.ErrorFunc)
-	leading := fieldIconFor(o.Icon, o.IconFunc)
-	end := fieldIconFor(o.EndIcon, o.EndIconFunc)
-	size := readers.Value(o.Size, o.SizeFunc)
-	appearance := readers.Value(o.Appearance, o.AppearanceFunc)
-	style, styleDyn := readers.Option(o.Style, o.StyleFunc)
-	border := readers.Live(o.BorderColor, o.BorderColorFunc)
-	ownDisabled, disabledDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readOnly := readers.Live(o.ReadOnly, o.ReadOnlyFunc)
-	invalid, _ := readers.Option(o.Invalid, o.InvalidFunc)
-	reduce := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	if value == nil {
+		value = ui.NewSignal("")
+	}
+
+	reduced := motion.Reduced(false)
 	hidden, active := c.WindowHidden(), c.WindowActive()
 
 	root := ui.Column().BaseStyle(floatRootBase).DimDisabled(false)
-	probe, disabled := fieldHost(root, ownDisabled, disabledDyn)
-	state := fieldState{
-		size: size, appearance: appearance,
-		tokens:   probe.Tokens(),
-		disabled: disabled,
-		readOnly: ui.NewMemo(readOnly),
-		invalid:  ui.NewMemo(func() bool { return invalid() || message.read() != "" }),
-	}
+	tokens := paintutil.ObserveTheme(root)
 	rtl := mount.WatchRTL(c, root)
-	notched := ui.NewMemo(func() bool { return style() != FloatInside })
-	hasLabel := ui.NewMemo(func() bool { return label.read() != "" })
-	metrics := ui.NewMemoFunc(func() *floatMetrics {
-		m := floatMeasure(size(), appearance(), notched.Get(), leading.read(), end.read(), password.hasReveal())
-		return &m
-	}, func(a, b *floatMetrics) bool { return *a == *b })
-	motion := floatStartMotion(peekText(readValue).Peek() != "")
-	overlay := floatLabel{text: label, metrics: metrics, rtl: rtl, state: state, motion: motion}
-	dynamicLabel := styleDyn || label.dynamic
 
-	var firstEditor *ui.TextInputElement
+	readOnly := propBoolReader(o.ReadOnly)
+	var invalid ui.Reader[bool]
+	if o.Invalid != nil || o.Error != nil {
+		invalid = ui.NewMemo(func() bool {
+			return prop.ReadBool(o.Invalid) || prop.ReadText(o.Error) != ""
+		})
+	} else {
+		invalid = readers.FlagOf(nil)
+	}
+
+	notched := o.Style != FloatInside
+	hasReveal := o.Password && o.Reveal != nil
+	var hasLabel ui.Reader[bool]
+	if o.Label != nil {
+		hasLabel = ui.NewMemo(func() bool { return o.Label() != "" })
+	} else {
+		hasLabel = readers.FlagOf(nil)
+	}
+
+	var readMetrics func() *floatMetrics
+	if o.Icon == nil && o.EndIcon == nil {
+		m := floatMeasure(o.Size, o.Appearance, notched, nil, nil, hasReveal)
+		readMetrics = func() *floatMetrics { return &m }
+	} else {
+		metricsMemo := ui.NewMemoFunc(func() *floatMetrics {
+			var leadSVG, endSVG *ui.SVG
+			if o.Icon != nil {
+				leadSVG = o.Icon()
+			}
+			if o.EndIcon != nil {
+				endSVG = o.EndIcon()
+			}
+			m := floatMeasure(o.Size, o.Appearance, notched, leadSVG, endSVG, hasReveal)
+			return &m
+		}, func(a, b *floatMetrics) bool { return *a == *b })
+		readMetrics = metricsMemo.Get
+	}
+
+	fm := floatStartMotion(value.Peek() != "")
+
+	var leadingDis *disabledRelay
+	if o.Icon != nil {
+		leadingDis = newDisabledRelay()
+	}
+
+	var editor *ui.TextInputElement
+	var edDisabled ui.Reader[bool]
+	var state fieldState
+
 	root.Children(func() {
 		frame := newFieldFrame()
 		inView := frame.InView(ui.InViewOptions{})
-		chrome := frameMemo(func() fieldFrame {
-			return state.frame(frame, notched.Get(), border())
-		})
 		var notchLabel ui.Element
-		floatBindPaint(frame, chrome, metrics, motion.lift, rtl, label.read, &notchLabel)
+
 		frame.Children(func() {
-			floatLeading(leading, size, state, motion.focus)
-			// The editor stays outside all conditional branches, even when its
-			// source or the position of the label changes.
+			if o.Icon != nil {
+				leadState := fieldState{
+					size: o.Size, appearance: o.Appearance,
+					tokens: tokens, disabled: leadingDis,
+					readOnly: readOnly, invalid: invalid,
+				}
+				floatLeading(o.Icon, o.Size, leadState, fm.focus)
+			}
+
 			ui.Box().Style(
 				s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip),
-				s.Dynamic(func() s.Attr { return s.Height(metrics.Get().innerH) }),
+				s.Height(ui.Untrack(readMetrics).innerH),
 			).Children(func() {
-				firstEditor = floatMountEditor(readValue, source, ownerGen, &alive)
-				floatConfigureEditor(firstEditor, &o, label, password, state)
-				floatStyleEditor(firstEditor, metrics, state, motion.lift, hasLabel, placeholder)
-				showSlot(dynamicLabel, func() bool {
-					return !notched.Get() && hasLabel.Get()
-				}, overlay.inside)
+				editor = ui.TextInputBase(value)
+				stopCaretOnCleanup(editor)
+				edDisabled = paintutil.EffectiveDisabled(editor.Element)
+				if leadingDis != nil {
+					leadingDis.bind(edDisabled, &alive)
+				}
+				state = fieldState{
+					size: o.Size, appearance: o.Appearance,
+					tokens: tokens, disabled: edDisabled,
+					readOnly: readOnly, invalid: invalid,
+				}
+				floatConfigureEditor(editor, &o, readOnly, invalid)
+				floatStyleEditor(editor, readMetrics, state, fm.lift, hasLabel, o.Placeholder)
+
+				if !notched && o.Label != nil {
+					labelOverlay := floatLabel{text: o.Label, metrics: readMetrics, rtl: rtl, state: state, motion: fm}
+					ui.Show(hasLabel.Get, func() { labelOverlay.inside() })
+				}
 			})
-			floatTrailing(end, password, size, metrics, state, probe, ownDisabled)
+
+			if o.EndIcon != nil || hasReveal {
+				floatTrailing(o.EndIcon, o.Reveal, hasReveal, o.Size, readMetrics, state)
+			}
 		})
+
+		chrome := frameMemo(func() fieldFrame {
+			var custom s.Color
+			if o.BorderColor != nil {
+				custom = o.BorderColor()
+			}
+			return state.frame(frame, notched, custom)
+		})
+		floatBindPaint(frame, chrome, readMetrics, fm.lift, rtl, o.Label, &notchLabel)
 
 		focused := ui.NewMemo(func() bool {
-			return !state.disabled.Get() && firstEditor.Valid() && firstEditor.Element.Focused()
+			return !edDisabled.Get() && editor.Valid() && editor.Element.Focused()
 		})
 		floating := ui.NewMemo(func() bool {
-			return readValue().Get() != "" || focused.Get() ||
-				(!state.disabled.Get() && !state.readOnly.Get() && firstEditor.Valid() && firstEditor.Composing())
+			return value.Get() != "" || focused.Get() ||
+				(!edDisabled.Get() && !readOnly.Get() && editor.Valid() && editor.Composing())
 		})
-		frame.Children(func() {
-			showSlot(dynamicLabel, func() bool {
-				return notched.Get() && hasLabel.Get()
-			}, func() { overlay.notch(floating, &notchLabel) })
-		})
-		floatStyleFrame(frame, chrome, metrics, floating, motion)
 
-		// The editor advances ownerGen after retiring focus and preedit.
-		// A motion preference can change before that in the same batch.
-		readers.WatchSnapshot(func() floatMotionTarget {
-			return floatMotionTarget{
-				floating: floating.Get(),
-				focused:  focused.Get(),
-				ownerGen: ownerGen.Get(),
-				instant:  reduce.Get() || hidden.Get() || !active.Get() || !inView.Get() || state.disabled.Get(),
+		if notched && o.Label != nil {
+			labelOverlay := floatLabel{text: o.Label, metrics: readMetrics, rtl: rtl, state: state, motion: fm}
+			frame.Children(func() {
+				ui.Show(hasLabel.Get, func() { labelOverlay.notch(floating, &notchLabel) })
+			})
+		}
+		floatStyleFrame(frame, chrome, readMetrics, floating, fm)
+
+		prevFloating := value.Peek() != ""
+		prevFocused := false
+		initialized := false
+		readers.WatchUint64(func() uint64 {
+			var bits uint64
+			if floating.Get() {
+				bits |= 1 << 0
 			}
-		}, func(next, prev floatMotionTarget) {
-			if alive {
-				motion.update(next, prev)
+			if focused.Get() {
+				bits |= 1 << 1
 			}
+			if reduced.Get() || hidden.Get() || !active.Get() || !inView.Get() || edDisabled.Get() {
+				bits |= 1 << 2
+			}
+			return bits
+		}, func(bits, _ uint64) {
+			if !alive {
+				return
+			}
+			fl := bits&(1<<0) != 0
+			foc := bits&(1<<1) != 0
+			inst := bits&(1<<2) != 0
+			if !initialized {
+				initialized = true
+				if inst || fl != prevFloating || foc != prevFocused {
+					fm.update(fl, foc, prevFloating, prevFocused, inst)
+				}
+				prevFloating, prevFocused = fl, foc
+				return
+			}
+			fm.update(fl, foc, prevFloating, prevFocused, inst)
+			prevFloating, prevFocused = fl, foc
 		})
-		floatCaptions(firstEditor.Element, state, message, help)
+		floatCaptions(editor.Element, state, o.Error, o.Help)
 	})
-	return firstEditor
+	return editor
 }
 
 type floatMotion struct {
 	lift, focus *ui.Animated
-}
-
-type floatMotionTarget struct {
-	floating, focused, instant bool
-	ownerGen                   uint64
 }
 
 func floatStartMotion(populated bool) floatMotion {
@@ -229,14 +273,13 @@ func floatStartMotion(populated bool) floatMotion {
 	return m
 }
 
-func (m floatMotion) update(next, prev floatMotionTarget) {
-	snap := next.instant || next.ownerGen != prev.ownerGen
+func (m floatMotion) update(floating, focused, wasFloating, wasFocused, instant bool) {
 	move := func(anim *ui.Animated, on, wasOn bool) {
 		var target float32
 		if on {
 			target = 1
 		}
-		if snap {
+		if instant {
 			if anim.Peek() != target || !anim.Settled() {
 				anim.Jump(target)
 			}
@@ -244,6 +287,6 @@ func (m floatMotion) update(next, prev floatMotionTarget) {
 			anim.Animate(target, floatLabelAnim)
 		}
 	}
-	move(m.lift, next.floating, prev.floating)
-	move(m.focus, next.focused, prev.focused)
+	move(m.lift, floating, wasFloating)
+	move(m.focus, focused, wasFocused)
 }

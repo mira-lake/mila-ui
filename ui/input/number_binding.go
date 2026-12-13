@@ -6,94 +6,97 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-// numberBinding connects one NumberState to the selected host and the
-// signals observed by the display and native editor.
-type numberBinding struct {
-	core  inputcore.NumberState
-	alive bool
-
-	readValue func() *ui.Signal[string]
-	fallback  *ui.Signal[string]
-	owner     *ui.Signal[string]
-	ownerGen  uint64
-	availGen  *ui.Signal[uint64]
-
-	draft     *ui.Signal[string]
-	editorGen *ui.Signal[uint64]
-	revision  *ui.Signal[uint64]
-
-	readClamp func() bool
-	onChange  func(string)
-}
-
 type numberLimits struct {
 	min, max, step string
 }
 
-func newNumberBinding(value *ui.Signal[string], o NumberOptions, limits numberLimits) *numberBinding {
-	b := &numberBinding{alive: true, ownerGen: 1, onChange: o.OnChange}
-	ui.OnCleanup(func() { b.alive = false })
-	b.readClamp, _ = readers.Option(o.ClampOnBlur, o.ClampOnBlurFunc)
-	_, b.readValue, b.fallback = textOwner(value, o.ValueFunc)
+// numberBinding connects one inputcore.NumberState to a stable host signal
+// and the reactive draft/revision signals shared by DecimalInput and NumberInput.
+type numberBinding struct {
+	core     inputcore.NumberState
+	alive    bool
+	sig      *ui.Signal[string]
+	clamp    bool
+	onChange func(string)
 
-	b.syncLimits(limits)
-	b.owner = b.value()
-	b.core.AdoptHost(b.owner.Peek())
-	b.revision = ui.NewSignal(uint64(1)).OwnedWrite()
-	b.editorGen = ui.NewSignal(b.core.EditorGeneration()).OwnedWrite()
-	b.availGen = ui.NewSignal(uint64(1)).OwnedWrite()
-	b.draft = ui.NewSignal(b.core.Draft).OwnedWrite()
-	return b
+	draft    *ui.Signal[string]
+	revision *ui.Signal[uint64]
+	onSync   func()
 }
 
-func (b *numberBinding) syncLimits(limits numberLimits) bool {
-	changed, err := b.core.SyncLimits(limits.min, limits.max, limits.step)
-	if err != nil {
+func bindNumeric(value *ui.Signal[string], limits numberLimits, clamp bool, onChange func(string)) *numberBinding {
+	if value == nil {
+		value = ui.NewSignal("")
+	}
+	b := &numberBinding{
+		alive:    true,
+		sig:      value,
+		clamp:    clamp,
+		onChange: onChange,
+	}
+	ui.OnCleanup(func() { b.alive = false })
+	if _, err := b.core.SyncLimits(limits.min, limits.max, limits.step); err != nil {
 		panic("input: " + err.Error())
 	}
-	return changed
-}
-
-func (b *numberBinding) value() *ui.Signal[string] {
-	return peekText(b.readValue)
+	b.core.AdoptHost(value.Peek())
+	b.revision = ui.NewSignal(uint64(1)).OwnedWrite()
+	b.draft = ui.NewSignal(b.core.Draft).OwnedWrite()
+	return b
 }
 
 func (b *numberBinding) publish() {
 	if !b.alive {
 		return
 	}
-	b.draft.Set(b.core.Draft)
-	b.editorGen.Set(b.core.EditorGeneration())
+	if b.draft.Peek() != b.core.Draft {
+		b.draft.Set(b.core.Draft)
+	}
+	if b.onSync != nil {
+		b.onSync()
+	}
 	b.revision.Set(b.revision.Peek() + 1)
 }
 
-func (b *numberBinding) apply(sig *ui.Signal[string], next string, changed bool) {
+func (b *numberBinding) apply(next string, changed bool) bool {
 	if !changed {
-		return
+		return false
 	}
-	sig.Set(next)
+	b.sig.Set(next)
 	b.publish()
 	if b.onChange != nil {
 		b.onChange(next)
 	}
+	return true
 }
 
-// A step spanning OnChange and a deferred blur both belong to a specific
-// binding. Switching away and back also retires the original action.
-type numberTarget struct {
-	sig                *ui.Signal[string]
-	ownerGen, availGen uint64
-}
-
-func (b *numberBinding) target() numberTarget {
-	return numberTarget{sig: b.value(), ownerGen: b.ownerGen, availGen: b.availGen.Peek()}
-}
-
-func (b *numberBinding) finish(sig *ui.Signal[string], draft string, restoreFocus bool) {
+func (b *numberBinding) finish(draft string, restoreFocus bool) {
 	b.core.Draft = draft
-	next, changed := b.core.FinishEdit(sig.Peek(), restoreFocus, ui.Untrack(b.readClamp))
-	b.apply(sig, next, changed)
+	next, changed := b.core.FinishEdit(b.sig.Peek(), restoreFocus, b.clamp)
+	b.apply(next, changed)
 	// Validation or editing state can change without a host write. Publish
 	// after the callback too, since it may replace the value synchronously.
 	b.publish()
+}
+
+// Native undo and redo update the draft without necessarily sending OnChange.
+// Follow the editor through composition, ignoring drafts already applied by
+// the host, a step, or blur normalization.
+func watchNumericDraft(ed *ui.TextInputElement, draft *ui.Signal[string], core *inputcore.NumberState, apply func(string)) {
+	lastText := draft.Peek()
+	lastComp := false
+	var rev uint64
+	readers.WatchUint64(func() uint64 {
+		text := draft.Get()
+		comp := ed.Composing()
+		if text != lastText || comp != lastComp {
+			lastText = text
+			lastComp = comp
+			rev++
+		}
+		return rev
+	}, func(_, _ uint64) {
+		if !lastComp && lastText != core.Draft && ed.Valid() && ui.Untrack(ed.Element.Focused) {
+			apply(lastText)
+		}
+	})
 }

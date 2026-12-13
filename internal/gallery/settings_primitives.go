@@ -290,7 +290,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 				Size:      button.Small,
 			}).Key("surface-seg")
 			btn := button.Button(settingsLabel("settingsDemoSimulateEdits"), button.Options{
-				Icon:  icons.SlidersHorizontal(),
+				Icon:  icons.SlidersHorizontal,
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).Key("sample-modify")
 			settingsAction(btn, func() {
@@ -307,13 +307,12 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 			DividerFunc:     func() bool { return surface() == settings.SurfaceFlat },
 			Actions: func() {
 				btn := button.Button(settingsLabel("settingsDemoResetAll"), button.Options{
-					Icon: icons.RotateCcw(),
+					Icon: icons.RotateCcw,
 					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Small,
-						DisabledFunc: func() bool { return d.generalModifiedCount()+d.advancedModifiedCount() == 0 },
+						Variant: button.Quiet,
+						Size:    button.Small,
 					},
-				}).Key("reset-all")
+				}).Disabled(func() bool { return d.generalModifiedCount()+d.advancedModifiedCount() == 0 }).Key("reset-all")
 				settingsAction(btn, func() {
 					d.resetGeneral()
 					d.resetAdvanced()
@@ -458,7 +457,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 				},
 			}, func() {
 				btn := button.Button(settingsLabel("settingsDemoClearCacheAction"), button.Options{
-					Icon: icons.Trash2(),
+					Icon: icons.Trash2,
 					Style: button.Style{
 						Variant: button.Danger,
 						Size:    button.Small,
@@ -519,7 +518,7 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase() {
 				Size:      button.Small,
 			}).Key("nav-orient")
 			btn := button.Button(pinLabel, button.Options{
-				IconFunc: func() *ui.SVG {
+				Icon: func() *ui.SVG {
 					if d.pinSubNav.Get() {
 						return icons.Pin()
 					}
@@ -540,8 +539,8 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase() {
 			DescriptionFunc: settingsLabel("settingsDemoProviderDesc"),
 			ContextSlot: func() {
 				btn := button.Button(profileLabel, button.Options{
-					Icon:    icons.CircleDot(),
-					EndIcon: icons.ChevronDown(),
+					Icon:    icons.CircleDot,
+					EndIcon: icons.ChevronDown,
 					Style: button.Style{
 						Variant: button.Neutral,
 						Size:    button.Compact,

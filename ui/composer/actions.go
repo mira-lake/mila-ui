@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -97,12 +98,10 @@ func renderPlusMenu(state *State, o Options, reduced bool) {
 	open := popupFlag(&state.tray.plusMenuOpen)
 
 	plusBtn := button.IconButton(ui.Untrack(label), icons.Plus(), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Small,
-		IconOnly:     true,
-		Disabled:     disabled,
-		ReduceMotion: reduced,
-	}).Label(label).HasPopup(ui.PopupMenu).Expanded(open)
+		Variant:  button.Quiet,
+		Size:     button.Small,
+		IconOnly: true,
+	}).Disabled(disabled).Label(label).HasPopup(ui.PopupMenu).Expanded(open)
 	plusBtn.Tooltip(func() string {
 		if open.Get() {
 			return ""
@@ -269,12 +268,12 @@ func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable boo
 				return i18n.Text("composerPinAction", map[string]any{"label": a.Label})
 			}
 			pinDisabled := o.Disabled || o.ReadOnly
-			pinBtn := button.Button(ui.Untrack(pinLabel), button.Options{IconFunc: func() *ui.SVG {
+			pinBtn := button.Button(ui.Untrack(pinLabel), button.Options{Icon: func() *ui.SVG {
 				if pinned() && pinHot.Get() {
 					return icons.PinOff()
 				}
 				return icons.Pin()
-			}, Style: button.Style{IconOnly: true, Size: button.Compact, Variant: button.Quiet, Selected: ui.Untrack(pinned), Disabled: pinDisabled, ReduceMotion: o.ReduceMotion}}).Label(pinLabel).AccessSelected(pinned)
+			}, Style: button.Style{IconOnly: true, Size: button.Compact, Variant: button.Quiet, Selected: prop.Flag(ui.Untrack(pinned))}}).Disabled(pinDisabled).Label(pinLabel).AccessSelected(pinned)
 			pinBtn.OnHover(pinHot.Set)
 			ui.OnCleanup(func() {
 				if pinBtn.Focused() {
@@ -384,15 +383,13 @@ func renderPinnedActionButton(state *State, o Options, a ToolbarAction, tok them
 
 	b := button.Button(short, button.Options{
 		Style: button.Style{
-			Size:         button.Small,
-			Variant:      button.Quiet,
-			Pill:         active,
-			IconOnly:     iconOnly,
-			Disabled:     disabled,
-			ReduceMotion: o.ReduceMotion,
+			Size:     button.Small,
+			Variant:  button.Quiet,
+			Pill:     active,
+			IconOnly: iconOnly,
 		},
-		Icon: a.Icon,
-	}).Label(a.Label).Tooltip(tip).Style(s.FontSize(tok.Typography.Caption))
+		Icon: func() *ui.SVG { return a.Icon },
+	}).Disabled(disabled).Label(a.Label).Tooltip(tip).Style(s.FontSize(tok.Typography.Caption))
 	if a.Toggle || a.IsPlanMode {
 		if tok.Traits.StrokeElevation {
 			b.AccessSelected(active)

@@ -53,42 +53,49 @@ func renderUndoButton(id string, d *buttonExample) {
 	if id == "button-undo-row" {
 		face.Size = button.Small
 	}
-	draw := func() ui.Element {
-		b := button.UndoButton(&d.Undo, galleryText(c.Locale(), "undoArchive"), button.UndoButtonOptions{
-			Style: face, Icon: icons.Archive(),
-			DurationFunc: func() time.Duration {
-				if d.UndoFast.Get() {
-					return 2 * time.Second
-				}
-				return 2500 * time.Millisecond
-			},
-			UndoLabel: galleryText(c.Locale(), "undoCancel"), BusyLabel: galleryText(c.Locale(), "undoWorking"),
-			SuccessLabel: galleryText(c.Locale(), "undoArchived"), FailureLabel: galleryText(c.Locale(), "undoFailed"),
-			OnCommit: func(ticket uint64) {
-				d.UndoTicket = ticket
-				d.UndoAt.Set(c.Now().Add(400 * time.Millisecond))
-			},
-		})
-		releaseHiddenBusyHover(b, func() bool { return d.Undo.Phase() == button.UndoCommitting })
-		bindButtonDeadline(b, d.UndoAt, func() {
-			var err error
-			if d.UndoFail.Peek() {
-				err = errors.New("simulated archive failure")
+	draw := func(alignCenter bool) {
+		ui.DynamicOn(d.UndoFast.Get, func(fast bool) {
+			duration := 2500 * time.Millisecond
+			if fast {
+				duration = 2 * time.Second
 			}
-			ticket := d.UndoTicket
-			d.UndoTicket = 0
-			d.UndoAt.Set(time.Time{})
-			d.Undo.Complete(ticket, err)
+			b := button.UndoButton(&d.Undo, func() string { return galleryText(c.Locale(), "undoArchive") }, button.UndoButtonOptions{
+				Style: face, Icon: icons.Archive,
+				Duration:     duration,
+				UndoLabel:    func() string { return galleryText(c.Locale(), "undoCancel") },
+				BusyLabel:    func() string { return galleryText(c.Locale(), "undoWorking") },
+				SuccessLabel: func() string { return galleryText(c.Locale(), "undoArchived") },
+				FailureLabel: func() string { return galleryText(c.Locale(), "undoFailed") },
+				OnCommit: func(ticket uint64) {
+					d.UndoTicket = ticket
+					d.UndoAt.Set(c.Now().Add(400 * time.Millisecond))
+				},
+			}).Disabled(d.Disabled.Get)
+			if alignCenter {
+				b.Style(style.AlignSelf(style.Center))
+			}
+			releaseHiddenBusyHover(b, func() bool { return d.Undo.Phase() == button.UndoCommitting })
+			bindButtonDeadline(b, d.UndoAt, func() {
+				var err error
+				if d.UndoFail.Peek() {
+					err = errors.New("simulated archive failure")
+				}
+				ticket := d.UndoTicket
+				d.UndoTicket = 0
+				d.UndoAt.Set(time.Time{})
+				d.Undo.Complete(ticket, err)
+			})
+			// Native unmount invalidates the ticket. A retained, hidden row keeps it.
+			ui.OnCleanup(func() {
+				d.UndoTicket = 0
+				d.UndoAt.Set(time.Time{})
+			})
 		})
-		// Native unmount invalidates the ticket. A retained, hidden row keeps it.
-		ui.OnCleanup(func() {
-			d.UndoTicket = 0
-			d.UndoAt.Set(time.Time{})
-		})
-		return b
 	}
 	if id != "button-undo-row" {
-		ui.Row().Children(func() { draw() })
+		theme.WithReducedMotion(d.Reduced, func() {
+			ui.Row().Children(func() { draw(false) })
+		})
 		return
 	}
 	// Leave the focus ring unclipped while the row is at rest.
@@ -121,7 +128,7 @@ func renderUndoButton(id string, d *buttonExample) {
 		})).Hidden(func() bool { return amount.Get() == 0 })
 	row.Children(func() {
 		ui.Text(galleryText(c.Locale(), "undoSample")).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-		draw().Style(style.AlignSelf(style.Center))
+		theme.WithReducedMotion(d.Reduced, func() { draw(true) }).Style(style.AlignSelf(style.Center))
 	})
 }
 
@@ -154,7 +161,7 @@ func (s *State) undoButtonDetail(id string) documentDetail {
 					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
 					checkbox.Checkbox(d.UndoFast, checkbox.Options{Label: galleryText(c.Locale(), "undoFast")})
 					checkbox.Checkbox(d.UndoFail, checkbox.Options{Label: galleryText(c.Locale(), "undoSimulateFailure")})
-					button.Button(galleryText(c.Locale(), "undoReset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(d.resetUndo)
+					button.Button(galleryText(c.Locale(), "undoReset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw}).OnClick(d.resetUndo)
 				})
 			},
 			Feedback: func() {
@@ -206,14 +213,15 @@ func (d *buttonExample) undoCode(id, language string) string {
 // Submit work only from this callback. On its UI-thread receipt:
 // undo.Complete(ticket, err); update the authoritative item separately.
 // This gallery simulates a 400ms receipt; SimulateFailure = %t.
-button.UndoButton(&undo, %q, button.UndoButtonOptions{
-    Style: button.Style{%sVariant: button.%s, IconOnly: %t,
-        Disabled: %t, ReduceMotion: %t},
-    Icon: icons.Archive(), Duration: %s,
-    UndoLabel: %q, BusyLabel: %q,
-    SuccessLabel: %q, FailureLabel: %q,
-    OnCommit: requestArchive,
-})%s`, key.fail, galleryText(language, "undoArchive"), sizeSpec, variant, id != "button-undo-text", key.disabled, key.reduced, duration, galleryText(language, "undoCancel"), galleryText(language, "undoWorking"), galleryText(language, "undoArchived"), galleryText(language, "undoFailed"), alignSuffix)
+theme.WithReducedMotion(ui.NewSignal(%t), func() {
+    button.UndoButton(&undo, %q, button.UndoButtonOptions{
+        Style: button.Style{%sVariant: button.%s, IconOnly: %t},
+        Icon: icons.Archive, Duration: %s,
+        UndoLabel: prop.Str(%q), BusyLabel: prop.Str(%q),
+        SuccessLabel: prop.Str(%q), FailureLabel: prop.Str(%q),
+        OnCommit: requestArchive,
+    }).Disabled(%t)%s
+})`, key.fail, key.reduced, galleryText(language, "undoArchive"), sizeSpec, variant, id != "button-undo-text", duration, galleryText(language, "undoCancel"), galleryText(language, "undoWorking"), galleryText(language, "undoArchived"), galleryText(language, "undoFailed"), key.disabled, alignSuffix)
 		if id == "button-undo-row" {
 			code = fmt.Sprintf(`// The host owns its original row and success exit.
 tokens := theme.TokensOf()

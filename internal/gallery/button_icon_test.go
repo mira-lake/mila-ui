@@ -78,7 +78,7 @@ func TestIconButtonToolbarUsage(t *testing.T) {
 		s.documentState().Scroll.ScrollTo(0, 0)
 		tt.Frame()
 		code := tt.Clipboard()
-		if !strings.Contains(code, fmt.Sprintf("ReduceMotion: %t", setting.reduced)) {
+		if !strings.Contains(code, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t)", setting.reduced)) {
 			t.Fatalf("setting %d: copied code lost reduced motion:\n%s", i, code)
 		}
 		fmt.Fprintf(&cases, "\ncheck(%#v, %t, %t, func() {\n%s\n})\n", labels, setting.disabled, copyFilled, code)

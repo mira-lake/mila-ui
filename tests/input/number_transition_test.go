@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestNumberInputInvalidHostFocus(t *testing.T) {
@@ -112,7 +113,7 @@ func TestNumberInputCandidateKeyOnInvalidReplacement(t *testing.T) {
 			}
 		}).Children(func() {
 			input.NumberInput(value, input.NumberOptions{
-				Label: "Quantity", ReduceMotion: true,
+				Label:    prop.Str("Quantity"),
 				OnChange: func(string) { changes++ },
 			})
 		})
@@ -172,21 +173,7 @@ func TestNumberInputStepAtLimitReplacesDraft(t *testing.T) {
 
 func TestNumberInputRangeReset(t *testing.T) {
 	value := ui.NewSignal("5")
-	bounded := ui.NewSignal(true)
-	h := newNumberHost(t, value, input.NumberOptions{
-		MinFunc: func() string {
-			if bounded.Get() {
-				return "-1"
-			}
-			return ""
-		},
-		MaxFunc: func() string {
-			if bounded.Get() {
-				return "10"
-			}
-			return ""
-		},
-	})
+	h := newNumberHost(t, value, input.NumberOptions{Min: "-1", Max: "10"})
 	check := func(min, max, now float64) {
 		t.Helper()
 		h.view.Frame()
@@ -200,9 +187,13 @@ func TestNumberInputRangeReset(t *testing.T) {
 	check(0, 0, 0)
 	value.Set("6")
 	check(-1, 10, 6)
-	bounded.Set(false)
-	check(0, 0, 0)
-	bounded.Set(true)
-	check(-1, 10, 6)
 	h.want(t, "6")
+
+	// Unbounded NumberInput exposes zero range.
+	unboundedVal := ui.NewSignal("6")
+	hu := newNumberHost(t, unboundedVal, input.NumberOptions{})
+	field := hu.view.MustAccessByRole(ui.RoleTextField, "Quantity")
+	if field.Min != 0 || field.Max != 0 || field.Now != 0 {
+		t.Errorf("unbounded range=(%v,%v,%v), want (0,0,0)", field.Min, field.Max, field.Now)
+	}
 }

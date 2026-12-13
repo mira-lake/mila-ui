@@ -1,6 +1,8 @@
 package button
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -10,9 +12,6 @@ import (
 )
 
 type slideState struct {
-	lastConfirmed *ui.Signal[bool]
-	lastTargetKey string
-
 	draggingSig          *ui.Signal[bool]
 	dragProgressSig      *ui.Signal[float32]
 	grabOffset, grabSpan float32
@@ -28,10 +27,8 @@ type slideState struct {
 	nudgeAnim  *ui.Animated
 }
 
-func newSlideState(initSig *ui.Signal[bool], targetKey string, initPos float32) *slideState {
+func newSlideState(initPos float32) *slideState {
 	return &slideState{
-		lastConfirmed:   initSig,
-		lastTargetKey:   targetKey,
 		draggingSig:     ui.NewSignal(false).OwnedWrite(),
 		dragProgressSig: ui.NewSignal(float32(0)).OwnedWrite(),
 		allowReturnGrab: ui.NewSignal(false).OwnedWrite(),
@@ -55,6 +52,14 @@ func (st *slideState) cancelGesture() {
 	st.allowReturnGrab.Set(false)
 }
 
+func packSlidePoint(x, y float32) uint64 {
+	return uint64(math.Float32bits(x))<<32 | uint64(math.Float32bits(y))
+}
+
+func unpackSlidePoint(bits uint64) (x, y float32) {
+	return math.Float32frombits(uint32(bits >> 32)), math.Float32frombits(uint32(bits))
+}
+
 type slideController struct {
 	c               *ui.Context
 	track, thumb    ui.Element
@@ -62,6 +67,8 @@ type slideController struct {
 	sched           *mount.Scheduler
 	o               SlideConfirmOptions
 	h               float32
+	confirmed       *ui.Signal[bool]
+	threshold       float32
 	tokens          ui.Reader[*theme.Tokens]
 	reduced         ui.Reader[bool]
 	rtlReader       ui.Reader[bool]
@@ -69,17 +76,12 @@ type slideController struct {
 	winHidden       ui.Reader[bool]
 	winActive       ui.Reader[bool]
 	hoveredSig      ui.Reader[bool]
-	pointerPos      *ui.Signal[ui.Point]
+	pointerPos      *ui.Signal[uint64]
 	busyPace        ui.Reader[motion.FramePace]
 	cancelSpin      func()
 	spinInView      ui.Reader[bool]
-	palette         ui.Reader[slidePalette]
+	palette         ui.Reader[*slidePalette]
 	glyph           ui.Reader[*ui.SVG]
-	readSig         func() *ui.Signal[bool]
-	readVariant     func() SlideVariant
-	readThreshold   func() float32
-	readTargetKey   func() string
-	readExplicitDis func() bool
 	readDisabled    func() bool
 	readBusy        func() bool
 	readDone        func() bool
@@ -100,20 +102,18 @@ func (ctrl *slideController) rawProgress() float32 {
 }
 
 // Native disable and hide remove focus synchronously, including when an
-// ancestor changes between release and delivery. Check the live owner too.
+// ancestor changes between release and delivery.
 func (ctrl *slideController) canConfirm() bool {
-	return ctrl.track.Valid() && ui.Untrack(ctrl.track.Focused) &&
+	return ctrl.confirmed != nil && ctrl.track.Valid() && ui.Untrack(ctrl.track.Focused) &&
 		!ctrl.winHidden.Peek() && ctrl.winActive.Peek() && ctrl.inView.Peek() &&
-		!ui.Untrack(ctrl.readUnavailable) && ui.Untrack(ctrl.readSig) == ctrl.st.lastConfirmed &&
-		ui.Untrack(ctrl.readTargetKey) == ctrl.st.lastTargetKey
+		!ui.Untrack(ctrl.readUnavailable)
 }
 
 func (ctrl *slideController) scheduleConfirm(progress float32) {
 	st := ctrl.st
-	sig, key := st.lastConfirmed, st.lastTargetKey
+	sig := ctrl.confirmed
 	ctrl.sched.Schedule(func() {
-		if sig == nil || sig != st.lastConfirmed || key != st.lastTargetKey ||
-			!ctrl.canConfirm() || progress < ui.Untrack(ctrl.readThreshold) {
+		if sig == nil || !ctrl.canConfirm() || progress < ctrl.threshold {
 			return
 		}
 		sig.Set(true)
@@ -121,8 +121,8 @@ func (ctrl *slideController) scheduleConfirm(progress float32) {
 			ctrl.o.OnConfirm()
 		}
 		// A synchronous rejection must not leave a docked grip or residual
-		// motion on the next attempt. A replacement owns its own appearance.
-		if ctrl.track.Valid() && !sig.Peek() && sig == ui.Untrack(ctrl.readSig) && key == ui.Untrack(ctrl.readTargetKey) && !ui.Untrack(ctrl.readBusy) {
+		// motion on the next attempt.
+		if ctrl.track.Valid() && !sig.Peek() && !ui.Untrack(ctrl.readBusy) {
 			st.visualAnim.Jump(0)
 			st.armedAnim.Jump(0)
 			st.nudgeAnim.Jump(0)
@@ -168,7 +168,7 @@ func (ctrl *slideController) attachInput() {
 			progress = 0
 		case ui.KeyEnter, ui.KeySpace:
 			if !ev.Repeat {
-				if st.keyModeSig.Peek() && progress >= ui.Untrack(ctrl.readThreshold) {
+				if st.keyModeSig.Peek() && progress >= ctrl.threshold {
 					st.cancelGesture()
 					ctrl.scheduleConfirm(progress)
 				} else {
@@ -186,7 +186,7 @@ func (ctrl *slideController) attachInput() {
 		}
 		return true
 	})
-	ctrl.track.OnPointer(ctrl.pointer)
+	ctrl.track.OnPointer(func(ev ui.PointerEvent) { ctrl.pointer(ev) })
 }
 
 func (ctrl *slideController) pointer(ev ui.PointerEvent) {
@@ -210,11 +210,11 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 		return
 	}
 	if ev.Kind == ui.PointerRelease {
-		pt := ui.Point{X: -1}
 		if ev.Pointer == ui.PointerMouse {
-			pt = ui.Point{X: x, Y: y}
+			ctrl.pointerPos.Set(packSlidePoint(x, y))
+		} else {
+			ctrl.pointerPos.Set(packSlidePoint(-1, 0))
 		}
-		ctrl.pointerPos.Set(pt)
 	}
 	rtl := ctrl.rtlReader.Peek()
 	if rtl {
@@ -226,7 +226,7 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 			// The preceding press lost capture to a different element.
 			st.cancelGesture()
 		}
-		cur := ui.Untrack(st.grabPosition)
+		cur := ui.Untrack(func() float32 { return st.grabPosition() })
 		if !slideGripHit(r.W, r.H, x, y, cur) {
 			ctrl.nudge()
 			return
@@ -252,7 +252,7 @@ func (ctrl *slideController) pointer(ev ui.PointerEvent) {
 		return
 	}
 	st.cancelGesture()
-	if progress >= ui.Untrack(ctrl.readThreshold) {
+	if progress >= ctrl.threshold {
 		ctrl.scheduleConfirm(progress)
 	} else {
 		st.allowReturnGrab.Set(progress > .02)
@@ -277,24 +277,24 @@ func attachSlideShield(track ui.Element, locked, inView ui.Reader[bool]) {
 
 func (ctrl *slideController) attachGripHover() {
 	st := ctrl.st
-	pos := ui.NewSignal(ui.Point{X: -1}).OwnedWrite()
+	pos := ui.NewSignal(packSlidePoint(-1, 0)).OwnedWrite()
 	ctrl.pointerPos = pos
-	attachHoverProbe(ctrl.track, func(in bool) {
+	paintutil.HoverLayer(ctrl.track, 0, func(in bool) {
 		if !in {
-			pos.Set(ui.Point{X: -1})
+			pos.Set(packSlidePoint(-1, 0))
 		}
-	}, func(x, y float32) { pos.Set(ui.Point{X: x, Y: y}) })
+	}, func(x, y float32) { pos.Set(packSlidePoint(x, y)) })
 	size := ctrl.track.Size()
 	ctrl.hoveredSig = ui.NewMemo(func() bool {
-		pt := pos.Get()
-		if pt.X < 0 || st.draggingSig.Get() {
+		px, py := unpackSlidePoint(pos.Get())
+		if px < 0 || st.draggingSig.Get() {
 			return false
 		}
 		r := size.Get()
 		if ctrl.rtlReader.Get() {
-			pt.X = r.Width - pt.X
+			px = r.Width - px
 		}
-		return slideGripHit(r.Width, r.Height, pt.X, pt.Y, st.grabPosition())
+		return slideGripHit(r.Width, r.Height, px, py, st.grabPosition())
 	})
 	ctrl.track.Style(s.Dynamic(func() s.Attr {
 		if !ctrl.readUnavailable() {

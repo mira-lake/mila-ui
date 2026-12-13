@@ -135,7 +135,7 @@ func TestDropdownMenuOptionsReduceMotionPropagatesToTriggerAndInlineControls(t *
 					Items: []menu.Entry{{ID: "run", Label: "Run"}},
 				}}, menu.Options{
 					Label:            "Actions",
-					Trigger:          button.Options{Icon: icons.ChevronDown(), IconAngleFunc: angle.Get},
+					Trigger:          button.Options{Icon: icons.ChevronDown, IconAngle: angle.Get},
 					ReduceMotionFunc: reduceMotion.Get,
 				})
 			})

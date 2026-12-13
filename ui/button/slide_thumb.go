@@ -91,21 +91,24 @@ func (f slideFace) gripColors() (top, bottom, ink s.Color) {
 func (ctrl *slideController) icon() *ui.SVG {
 	o := ctrl.o
 	if ctrl.readDone() {
-		if o.ConfirmedIconFunc != nil {
-			o.ConfirmedIcon = o.ConfirmedIconFunc()
+		var ic *ui.SVG
+		if o.ConfirmedIcon != nil {
+			ic = o.ConfirmedIcon()
 		}
-		return resolveSlideIcon(o.ConfirmedIcon, icons.Check())
+		return resolveSlideIcon(ic, icons.Check())
 	}
 	if ctrl.st.armedSig.Get() {
-		if o.ArmedIconFunc != nil {
-			o.ArmedIcon = o.ArmedIconFunc()
+		var ic *ui.SVG
+		if o.ArmedIcon != nil {
+			ic = o.ArmedIcon()
 		}
-		return resolveSlideIcon(o.ArmedIcon, icons.LockKeyholeOpen())
+		return resolveSlideIcon(ic, icons.LockKeyholeOpen())
 	}
-	if o.IconFunc != nil {
-		o.Icon = o.IconFunc()
+	var ic *ui.SVG
+	if o.Icon != nil {
+		ic = o.Icon()
 	}
-	return resolveSlideRestIcon(o.Icon, ctrl.rtlReader.Get())
+	return resolveSlideRestIcon(ic, ctrl.rtlReader.Get())
 }
 
 // A scroll clip can hide the dock while the rest of the slider remains

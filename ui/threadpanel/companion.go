@@ -629,11 +629,10 @@ func renderCompanionAnchorAndPopovers(
 
 		toggleSelected := docked || state.OverlayOpen
 		btn := button.IconButton(label, icons.Layers(), button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			Pill:         true,
-			SelectedFunc: func() bool { return (canDock() && prefs.IsUserOpen()) || peek.Get() },
-			ReduceMotion: reduced,
+			Variant:  button.Quiet,
+			Size:     button.Compact,
+			Pill:     true,
+			Selected: func() bool { return (canDock() && prefs.IsUserOpen()) || peek.Get() },
 		}).Key("companion-anchor").Tooltip(label).Ref(&state.anchorHandle)
 
 		if !toggleSelected {
@@ -673,11 +672,10 @@ func renderCompanionAnchorAndPopovers(
 		})
 		btn.OnShortcut(ui.Shift, ui.KeyF10, func() { toggleConfig(false) })
 		cfgBtn := button.IconButton(labels.SettingsTitle, icons.Settings(), button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			Pill:         true,
-			SelectedFunc: config.Get,
-			ReduceMotion: reduced,
+			Variant:  button.Quiet,
+			Size:     button.Compact,
+			Pill:     true,
+			Selected: config.Get,
 		}).Key("companion-settings").Tooltip(labels.SettingsTitle).Ref(&state.settingsHandle)
 
 		if !state.ConfigOpen {

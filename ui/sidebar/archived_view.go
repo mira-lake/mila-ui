@@ -442,7 +442,6 @@ func (v *archiveView) mount() {
 	if s.tree == nil {
 		return
 	}
-	o := v.src.Peek().o
 	title := func() string {
 		if t := v.src.Get().o.Title; t != "" {
 			return t
@@ -478,7 +477,7 @@ func (v *archiveView) mount() {
 		HeaderActions: func() {
 			ui.Show(func() bool { return v.src.Get().o.OnClose != nil }, func() {
 				label := localized("archivedSessionsClose")
-				button.IconButton(label, icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: v.disabled, ReduceMotionFunc: reduce}).Tooltip(label).OnClick(func() {
+				button.IconButton(label, icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(v.disabled).Tooltip(label).OnClick(func() {
 					if fn := v.src.Peek().o.OnClose; fn != nil && !v.unavailable() {
 						fn()
 					}
@@ -518,8 +517,8 @@ func (v *archiveView) mount() {
 		}
 	}
 	surface.AlertDialog(v.open, surface.DialogOptions{TitleFunc: count("archivedSessionsBulkDeleteTitle"), DescriptionFunc: localized("archivedSessionsBulkDeleteDesc"), Icon: icons.Trash2(), DisabledFunc: v.disabled}, nil, func() {
-		button.Button(localized("archivedSessionsCancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: reduce}}).AutoFocus().OnClick(func() { v.open.Set(false) })
-		button.Button(count("archivedSessionsDeleteConfirm"), button.Options{Icon: icons.Trash2(), Style: button.Style{Variant: button.Danger, Size: button.Small, DisabledFunc: v.disabled, ReduceMotion: o.ReduceMotion}}).OnClick(func() {
+		button.Button(localized("archivedSessionsCancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AutoFocus().OnClick(func() { v.open.Set(false) })
+		button.Button(count("archivedSessionsDeleteConfirm"), button.Options{Icon: icons.Trash2, Style: button.Style{Variant: button.Danger, Size: button.Small}}).Disabled(v.disabled).OnClick(func() {
 			fn := v.src.Peek().o.OnDelete
 			if !v.open.Peek() || !v.batch.Peek() || v.unavailable() || fn == nil || !s.pendingDeleteValid() {
 				v.open.Set(false)
@@ -634,14 +633,14 @@ func (v *archiveView) cell(id string, col int) {
 					duration = DefaultSessionDeleteHoldDuration
 				}
 				flag := s.deleteHoldFlag(key.entry.ID)
-				button.HoldButton(flag, localized("archivedSessionsDeleteHold"), button.HoldButtonOptions{Icon: icons.Trash2(), Duration: duration, ConfirmedLabelFunc: localized("archivedSessionsDeleted"), Style: button.Style{Variant: button.Danger, Size: button.Small, IconOnly: true, DisabledFunc: v.disabled, ReduceMotionFunc: func() bool { return v.src.Get().o.ReduceMotion }}, OnConfirm: func() {
+				button.HoldButton(flag, localized("archivedSessionsDeleteHold"), button.HoldButtonOptions{Icon: icons.Trash2, Duration: duration, ConfirmedLabel: localized("archivedSessionsDeleted"), Style: button.Style{Variant: button.Danger, Size: button.Small, IconOnly: true}, OnConfirm: func() {
 					flag.Set(false)
 					cur, ok := s.liveEntry(key.entry.ID)
 					fn := v.src.Peek().o.OnDelete
 					if ok && cur == key.entry && !v.batch.Peek() && !v.unavailable() && fn != nil {
 						fn([]string{cur.ID})
 					}
-				}})
+				}}).Disabled(v.disabled)
 			})
 		})
 	}
@@ -671,7 +670,7 @@ func (v *archiveView) restoreButton(id string, duration time.Duration) {
 			delete(s.restoreTargets, id)
 		}
 	})
-	button.UndoButton(st, label, button.UndoButtonOptions{Icon: icons.RotateCcw(), Duration: duration, UndoLabelFunc: feedback("archivedSessionsRestoreUndo"), SuccessLabelFunc: feedback("archivedSessionsRestored"), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, DisabledFunc: v.disabled, ReduceMotionFunc: func() bool { return v.src.Get().o.ReduceMotion }}, OnCommit: func(ticket uint64) {
+	button.UndoButton(st, label, button.UndoButtonOptions{Icon: icons.RotateCcw, Duration: duration, UndoLabel: feedback("archivedSessionsRestoreUndo"), SuccessLabel: feedback("archivedSessionsRestored"), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, OnCommit: func(ticket uint64) {
 		fn := v.src.Peek().o.OnRestore
 		targets := s.restoreTargets[id]
 		if v.unavailable() || v.batch.Peek() || fn == nil || !s.matchesRestoreTarget(id, targets) {
@@ -683,7 +682,7 @@ func (v *archiveView) restoreButton(id string, duration time.Duration) {
 			delete(s.restoreTargets, id)
 			fn(archivedIDs(targets))
 		}
-	}})
+	}}).Disabled(v.disabled)
 }
 
 func renderArchivedNameCell(tok theme.Tokens, meta sidebarcore.ArchivedRowMeta, providerIcon *ui.SVG) {

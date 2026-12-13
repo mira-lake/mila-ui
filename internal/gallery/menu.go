@@ -137,7 +137,7 @@ func menuDemoGroups(language string, index int, d *menuDemo) []menu.MenuGroup {
 }
 
 func menuDemoOptions(language string, index int, d *menuDemo) menu.Options {
-	o := menu.Options{Label: menuCopy(language, "Trigger"), Hover: index == 2, Trigger: button.Options{Style: button.Style{DisabledFunc: d.Disabled.Get}}}
+	o := menu.Options{Label: menuCopy(language, "Trigger"), Hover: index == 2}
 	switch index {
 	case 3:
 		o.PlacementFunc = func() menu.Placement { return menu.Placement(max(0, slices.Index(menuPlacements, d.Placement.Get()))) }
@@ -174,10 +174,10 @@ func menuDropdown(index int, d *menuDemo, groups []menu.MenuGroup, o menu.Option
 	o.OnAction = func(id string) { d.Last.Set(menuIntentLabel(groups, id)) }
 	if index == 4 {
 		language := ui.Current().Locale()
-		menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return menuDemoGroups(language, index, d) }, o)
+		menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return menuDemoGroups(language, index, d) }, o).Disabled(d.Disabled.Get)
 		return
 	}
-	owner := menu.DropdownMenu(d.Open, groups, o)
+	owner := menu.DropdownMenu(d.Open, groups, o).Disabled(d.Disabled.Get)
 	menuBindHints(owner, groups, d, o.OnAction)
 }
 
@@ -303,7 +303,7 @@ func buildMenuCode(language string, index int, d *menuDemo) string {
 	if index == 6 && menuTrailingIconModeValue(d.TrailingMode.Get()) != menu.TrailingIconWatermark {
 		trailingOpt = fmt.Sprintf(", TrailingIconMode: %s", menuTrailingIconModeGoName(d.TrailingMode.Get()))
 	}
-	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\n    Label: %q, Hover: %t, Placement: %s, Width: %g, MaxHeight: %g%s,\n    Trigger: button.Options{Style: button.Style{Disabled: %t}},\n    OnAction: requestedAction,\n})", o.Label, o.Hover, placement, o.Width, o.MaxHeight, trailingOpt, d.Disabled.Get())
+	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\n    Label: %q, Hover: %t, Placement: %s, Width: %g, MaxHeight: %g%s,\n    OnAction: requestedAction,\n}).Disabled(%t)", o.Label, o.Hover, placement, o.Width, o.MaxHeight, trailingOpt, d.Disabled.Get())
 	if index == 6 {
 		fmt.Fprintf(&b, "\nif !%t {\n    trigger.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n    trigger.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}", d.Disabled.Get())
 	}

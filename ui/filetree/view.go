@@ -2,11 +2,11 @@ package filetree
 
 import (
 	"math"
-	"slices"
 	"sync/atomic"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -14,13 +14,17 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Options configures one retained FileTree. Read and OnOpen retain the original
 // API. OnActivate distinguishes preview (false) from Enter/double-click (true).
 // Without OnAction, structural commands are unavailable, including drag/move.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Disable the tree using native Element.Disabled on the returned element, and
+// control runtime view state (Active, AutoReveal, Locate, Sort, Compact,
+// HideIgnored, HideDotFiles, Refreshing) through *State methods.
 type Options struct {
 	Read   func(FileTreeRead)
 	OnOpen func(FileRef)
@@ -31,236 +35,147 @@ type Options struct {
 	OnAction    func(FileTreeActionRequest)
 	OnSelection func([]Item)
 	CanMove     func([]Item, Item) bool
-	// StateFunc optionally overrides the bound *State reactively while mounted.
-	StateFunc func() *State
-	Label     string
-	LabelFunc func() string
+	OnRefresh   func(FileRef)
+
+	Label prop.Text
 	// RootPath optionally supplies the literal workspace root path used by the
 	// Copy submenu when formatting absolute and relative paths. Empty falls
 	// back to each item's literal path.
-	RootPath     string
-	RootPathFunc func() string
-	Height       float32
-	HeightFunc   func() float32
-	// FitContent lets the native tree size up to Height (default 340).
-	// Taller content keeps its native scrolling and viewport rendering.
-	FitContent     bool
-	FitContentFunc func() bool
-	// Frameless omits the outer border and corner radius while preserving Clip
-	// for seamless embedding inside host panels and drawers.
-	Frameless     bool
-	FramelessFunc func() bool
-	// FillHeight replaces fixed Height sizing with a flexible fill layout when
-	// true and FitContent is false, so the virtualized native tree fills its
-	// parent container edge-to-edge.
-	FillHeight     bool
-	FillHeightFunc func() bool
-	// HideHeader omits the built-in toolbar when a host supplies the heading.
-	// Row context menus, keyboard commands and Search remain available.
-	HideHeader       bool
-	HideHeaderFunc   func() bool
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	Multiple         bool
-	MultipleFunc     func() bool
-	Compact          bool
-	CompactFunc      func() bool
-	Search           bool
-	SearchFunc       func() bool
-	ReadOnly         bool
-	ReadOnlyFunc     func() bool
+	RootPath prop.Text
+	ReadOnly prop.Bool
 	// AllowExternalDrag permits dragging rows out of the tree to external drop
 	// targets even when ReadOnly is true or OnAction is nil. Intra-tree moves
 	// still require OnAction != nil and !ReadOnly.
-	AllowExternalDrag     bool
-	AllowExternalDragFunc func() bool
-	// Active is the document shown by the host, independently of selection.
-	Active         Item
-	ActiveFunc     func() Item
-	AutoReveal     bool
-	AutoRevealFunc func() bool
-	// RevealSeq expands loaded collapsed ancestors and scrolls Active into view
-	// once whenever RevealSeq advances, preserving Query and triggering zero
-	// remote reads. Requests for filtered-out or absent items are skipped.
-	RevealSeq     uint64
-	RevealSeqFunc func() uint64
-	// RevealHighlight optionally plays a one-shot soft reveal sweep across the
-	// Active row when RevealSeq advances (zero value is false). Suppressed when
-	// reduced motion, disabled state, or a hidden window applies.
-	RevealHighlight     bool
-	RevealHighlightFunc func() bool
-	OnRefresh           func(FileRef)
-	Refreshing          bool
-	RefreshingFunc      func() bool
-	Density             FileTreeDensity
-	DensityFunc         func() FileTreeDensity
-	Sort                FileTreeSort
-	SortFunc            func() FileTreeSort
+	AllowExternalDrag prop.Bool
+
+	Height float32
+	// FitContent lets the native tree size up to Height (default 340).
+	// Taller content keeps its native scrolling and viewport rendering.
+	FitContent bool
+	// Frameless omits the outer border and corner radius while preserving Clip
+	// for seamless embedding inside host panels and drawers.
+	Frameless bool
+	// FillHeight replaces fixed Height sizing with a flexible fill layout when
+	// true and FitContent is false, so the virtualized native tree fills its
+	// parent container edge-to-edge.
+	FillHeight bool
+	// HideHeader omits the built-in toolbar when a host supplies the heading.
+	// Row context menus, keyboard commands and Search remain available.
+	HideHeader bool
+	Multiple   bool
+	Search     bool
+	Density    FileTreeDensity
 	// FolderClick controls how plain primary clicks on directory rows behave.
 	// The zero value (FileTreeFolderClickToggle) toggles directory expansion on
 	// row click; FileTreeFolderClickSelectOnly restricts disclosure to the arrow
 	// and keyboard arrows.
-	FolderClick     FileTreeFolderClick
-	FolderClickFunc func() FileTreeFolderClick
-	HideGuides      bool
-	HideGuidesFunc  func() bool
+	FolderClick FileTreeFolderClick
+	HideGuides  bool
 	// IconTint scales the semantic color concentration of file and folder icons
 	// from 0% neutral monochrome to 100% vivid semantic tint. The zero value
 	// inherits the appearance tint (40% by default). Ignored nodes stay neutral.
-	IconTint         theme.Tint
-	IconTintFunc     func() theme.Tint
-	HideIgnored      bool
-	HideIgnoredFunc  func() bool
-	HideDotFiles     bool
-	HideDotFilesFunc func() bool
+	IconTint theme.Tint
 	// Trailing builds caller-owned metadata or independent controls for the
 	// original item during row construction. TrailingWidth reserves its slot on
-	// every row; zero uses 76 DIP. Built-in status accessories remain before this slot.
-	// Routine state, selection, expansion, and sibling row updates do not rebuild
-	// mounted trailing controls; replacing the TrailingFunc closure rebuilds
-	// mounted trailing slots (for per-row fine-grained updates, supply a stable
-	// Trailing closure whose widgets bind to per-row signals).
-	Trailing          func(Item)
-	TrailingFunc      func() func(Item)
-	TrailingWidth     float32
-	TrailingWidthFunc func() float32
+	// every row; zero uses 76 DIP. Built-in status accessories remain before this
+	// slot. Routine state, selection, expansion, and sibling row updates do not
+	// rebuild mounted trailing controls.
+	Trailing      func(Item)
+	TrailingWidth float32
 	// HoverTrailing optionally builds row-level quick actions revealed on row
 	// hover or while the current row has tree keyboard focus (or focus inside
 	// the action overlay). Return true when content was rendered so modified and
 	// status accessories fade in place while keeping link, loading, retry, and
 	// read-only indicators visible; return false (for example on directories) to
 	// leave all accessories intact. Excluded for docked rename rows, disabled
-	// trees, inline rename on the row, and active drag gestures. The overlay
-	// guards caller buttons against secondary/middle capture steal, StateFunc
-	// swaps, and zero-frame Options.DisabledFunc flips; if an external ancestor
-	// above FileTree toggles Disabled(true) with zero intervening frames between
-	// PointerPress and PointerRelease, verify host authority inside the button
-	// callback because MyGo suppresses descendant input observers beneath a
-	// disabled ancestor.
-	HoverTrailing     func(item Item) bool
-	HoverTrailingFunc func() func(item Item) bool
+	// trees, inline rename on the row, and active drag gestures.
+	HoverTrailing func(item Item) bool
 }
 
 type treeRuntime struct {
-	c             *ui.Context
-	o             Options
-	fallbackState *State
+	c         *ui.Context
+	o         Options
+	st        *State
+	rowHeight float32
+	reduced   ui.Reader[bool]
 
-	readState             func() *State
-	readLabel             func() string
-	readRootPath          func() string
-	readHeight            func() float32
-	readFitContent        func() bool
-	readFrameless         func() bool
-	readFillHeight        func() bool
-	readHideHeader        func() bool
-	hideHeaderDyn         bool
-	readDisabled          func() bool
-	readMultiple          func() bool
-	multipleDyn           bool
-	readCompact           func() bool
-	readSearch            func() bool
-	searchDyn             bool
-	readReadOnly          func() bool
-	readAllowExternalDrag func() bool
-	readActive            func() Item
-	readAutoReveal        func() bool
-	readRevealSeq         func() uint64
-	readRevealHighlight   func() bool
-	readRefreshing        func() bool
-	rowHeight             ui.Reader[float32]
-	readSort              func() FileTreeSort
-	readFolderClick       func() FileTreeFolderClick
-	readHideGuides        func() bool
-	readIconTint          func() theme.Tint
-	readHideIgnored       func() bool
-	readHideDotFiles      func() bool
-	readTrailing          func() *trailingEntry
-	readTrailingWidth     func() float32
-	readHoverTrailing     func() *hoverTrailingEntry
-	reduced               ui.Reader[bool]
-
-	winActive  ui.Reader[bool]
-	winHidden  ui.Reader[bool]
-	probe      *paintutil.HostProbe
-	rtlReader  ui.Reader[bool]
-	rootInView ui.Reader[bool]
+	winActive    ui.Reader[bool]
+	winHidden    ui.Reader[bool]
+	tokensReader ui.Reader[*theme.Tokens]
+	effDisabled  ui.Reader[bool]
+	disProbe     ui.Element
+	rtlReader    ui.Reader[bool]
+	rootInView   ui.Reader[bool]
 
 	root        ui.Element
-	body        ui.Element
 	outlineHost ui.Element
-	tr          *ui.TreeElement[Item, Item]
+	tr          *ui.TreeElement[string, string]
 
-	alive         bool
-	inViewSeen    *ui.Signal[bool]
-	availableMemo *ui.Memo[bool]
+	alive             bool
+	inViewSeen        *ui.Signal[bool]
+	availableMemo     *ui.Memo[bool]
+	cancelFirstLayout func()
 
-	hover             Item
-	hoverCancel       func()
-	revealSweep       paintutil.RevealSweep
-	revealSweepKey    Item
-	revealSweepActive Item
-	revealSweepArmed  bool
-	resumeTop         Item
-	scrollRequested   bool
-	receivedViewport  bool
+	hoverKey         string
+	hoverCancel      func()
+	revealSweep      paintutil.RevealSweep
+	revealSweepKey   string
+	revealSweepSeq   uint64
+	revealSweepArmed bool
+	pendingLocateSeq uint64
+	pendingScrollKey string
+	resumeTopKey     string
+	scrollRequested  bool
+	receivedViewport bool
+	hasHandoff       bool
+	handoffIndex     int
+	handoffAlign     s.Alignment
 
-	boundState *State
 	boundModel *fileTreeModel
-	ownerGen   *ui.Signal[uint64]
+	modelIDSig *ui.Signal[uint64]
 	viewTick   *ui.Signal[uint64]
 	sweepTick  *ui.Signal[uint64]
 	scrollTick *ui.Signal[uint64]
 
-	rootsSig    *ui.Signal[[]Item]
-	openSet     *ui.Set[Item]
-	cursorSig   *ui.Signal[Item]
-	chosenSet   *ui.Set[Item]
+	rootsSig    *ui.Signal[[]string]
+	openSet     *ui.Set[string]
+	cursorSig   *ui.Signal[string]
+	chosenSet   *ui.Set[string]
 	syncingTree bool
 
 	actionsOpenSig   *ui.Signal[bool]
-	actionsTargetSig *ui.Signal[Item]
-	actionsOpenGen   uint64
+	actionsTargetSig *ui.Signal[string]
+	actionsOpenModel *fileTreeModel
 
-	rowElements      map[Item]ui.Element
-	rowLabelSlots    map[Item]ui.Element
-	rowMenuSigs      map[Item]*ui.Signal[bool]
+	rowElements      map[string]ui.Element
+	rowLabelSlots    map[string]ui.Element
+	rowMenuSigs      map[string]*ui.Signal[bool]
 	labelSlotVer     *ui.Signal[uint64]
 	renameHostHeight *ui.Signal[float32]
-	firstFrameLoop   *ui.FrameLoop
 
-	hoveredRowSig        *ui.Signal[Item]
-	hoverOverlayHoverSig *ui.Signal[Item]
-	hoverOverlayFocusSig *ui.Signal[Item]
+	hoveredRowSig        *ui.Signal[string]
+	hoverOverlayHoverSig *ui.Signal[string]
+	hoverOverlayFocusSig *ui.Signal[string]
 	hoveredRowInst       uint64
 	hoverOverlayInst     uint64
 	nextHoverInst        atomic.Uint64
-	hoverActionSet       map[Item]struct{}
+	hoverActionSet       map[string]struct{}
 	hoverActionVer       *ui.Signal[uint64]
-	hoverSlotGuardVer    *ui.Signal[uint64]
-	hoverSlotPressed     bool
-	hoverSlotPressKey    Item
-	hoverSlotPressState  *State
-	hoverSlotPressGen    uint64
 
 	pointerDownSeq       uint64
-	multiHeldKey         Item
-	multiHeldGen         uint64
-	multiHeldState       *State
+	multiHeldKey         string
+	multiHeldModel       *fileTreeModel
 	multiHeldRef         FileRef
 	rejectNextTreeChange bool
 
 	dragActiveSig    *ui.Signal[bool]
-	dragOverKeySig   *ui.Signal[Item]
+	dragOverKeySig   *ui.Signal[string]
 	dragOverValidSig *ui.Signal[bool]
 	dragOverPayload  *filedrag.Payload
 
 	activeSearchInput   *ui.TextInputElement
 	activeEditorInput   *ui.TextInputElement
 	activeEditorPreedit *overlay.PreeditTracker
-	activeEditorGen     uint64
 	editorFocusWithin   *ui.Signal[bool]
 	editorHadFocus      bool
 	lastSyncedEdit      Item
@@ -271,87 +186,42 @@ func (rt *treeRuntime) text(key string) string {
 }
 
 func (rt *treeRuntime) resolvedLabel() string {
-	if l := rt.readLabel(); l != "" {
+	if l := prop.ReadText(rt.o.Label); l != "" {
 		return l
 	}
 	return rt.text("Label")
 }
 
 func (rt *treeRuntime) tokens() *theme.Tokens {
-	return rt.probe.Tokens().Get()
+	return rt.tokensReader.Get()
 }
 
-func (rt *treeRuntime) peekActive() (item Item) {
-	readers.Untrack(func() { item = rt.readActive() })
-	return item
-}
-
-func (rt *treeRuntime) activeState() *State {
-	if st := rt.readState(); st != nil {
-		return st
+func (rt *treeRuntime) isDisabledSync() bool {
+	if rt.root.Valid() && rt.disProbe.Valid() {
+		return paintutil.DisabledNow(rt.root, rt.disProbe)
 	}
-	return rt.fallbackState
+	return rt.effDisabled.Peek()
 }
 
-func (rt *treeRuntime) selectFolderOnly() bool {
-	return ui.Untrack(func() bool { return rt.readFolderClick() == FileTreeFolderClickSelectOnly })
-}
-
-// Sample the owner before any pending reactive batch has flushed.
-func (rt *treeRuntime) liveState() *State {
-	if rt.o.StateFunc != nil {
-		var st *State
-		readers.Untrack(func() { st = rt.o.StateFunc() })
-		if st != nil {
-			return st
-		}
-	}
-	return rt.fallbackState
-}
-
-func (rt *treeRuntime) liveDisabled() bool {
-	if rt.o.DisabledFunc != nil {
-		return ui.Untrack(rt.o.DisabledFunc)
-	}
-	return rt.o.Disabled
-}
-
-func (rt *treeRuntime) liveReadOnly() bool {
-	if rt.o.ReadOnlyFunc != nil {
-		return ui.Untrack(rt.o.ReadOnlyFunc)
-	}
-	return rt.o.ReadOnly
-}
-
-func (rt *treeRuntime) liveSearch() bool {
-	if rt.o.SearchFunc != nil {
-		return ui.Untrack(rt.o.SearchFunc)
-	}
-	return rt.o.Search
-}
-
-func (rt *treeRuntime) liveRefreshing() bool {
-	if rt.o.RefreshingFunc != nil {
-		return ui.Untrack(rt.o.RefreshingFunc)
-	}
-	return rt.o.Refreshing
-}
-
-func (rt *treeRuntime) visualDisabled() bool {
-	if rt.readDisabled() || rt.probe.Get() || rt.winHidden.Get() {
+func (rt *treeRuntime) offscreenOrHidden() bool {
+	if rt.winHidden.Get() {
 		return true
 	}
 	return rt.inViewSeen.Get() && !rt.rootInView.Get()
 }
 
+func (rt *treeRuntime) visualDisabled() bool {
+	return rt.effDisabled.Get() || rt.offscreenOrHidden()
+}
+
 func (rt *treeRuntime) isAvailableNow() bool {
-	if !rt.alive || !rt.root.Valid() || !rt.body.Valid() {
+	if !rt.alive || !rt.root.Valid() {
 		return false
 	}
-	if rt.winHidden.Peek() || rt.liveDisabled() {
+	if rt.winHidden.Peek() {
 		return false
 	}
-	if rt.probe.IsDisabledSync() {
+	if rt.isDisabledSync() {
 		rt.suspendSyncDisabled()
 		return false
 	}
@@ -366,12 +236,12 @@ func (rt *treeRuntime) isAvailableNow() bool {
 func (rt *treeRuntime) suspendSyncDisabled() {
 	rt.closeAllMenus()
 	rt.clearDropHover()
-	rt.multiHeldKey = Item{}
-	rt.multiHeldState = nil
+	rt.multiHeldKey = ""
+	rt.multiHeldModel = nil
 	rt.dragActiveSig.Set(false)
 	if m := rt.boundModel; m != nil {
-		if m.suspend(rt, false) && rt.boundState != nil {
-			rt.boundState.bumpRev()
+		if m.suspend(rt, false) && rt.st != nil {
+			rt.st.bumpRev()
 		}
 	}
 	rt.blurOwnedInputs()
@@ -381,10 +251,10 @@ func (rt *treeRuntime) canActFor(st *State, m *fileTreeModel) bool {
 	if !rt.isAvailableNow() || st == nil || m == nil {
 		return false
 	}
-	return rt.liveState() == st && rt.boundState == st && rt.boundModel == m && st.view == m && st.Ref == m.ref
+	return rt.st == st && rt.boundModel == m && st.view == m && st.Ref == m.ref
 }
 
-func (rt *treeRuntime) actionsTarget() Item {
+func (rt *treeRuntime) actionsTarget() string {
 	if rt.actionsOpenSig.Get() {
 		return rt.actionsTargetSig.Get()
 	}
@@ -392,14 +262,14 @@ func (rt *treeRuntime) actionsTarget() Item {
 	if m := rt.boundModel; m != nil {
 		return m.current()
 	}
-	return Item{}
+	return ""
 }
 
-func (rt *treeRuntime) openActionsMenuFor(key Item) {
-	if key == (Item{}) || !rt.isAvailableNow() {
+func (rt *treeRuntime) openActionsMenuFor(key string) {
+	if key == "" || !rt.isAvailableNow() {
 		return
 	}
-	rt.actionsOpenGen = rt.ownerGen.Peek()
+	rt.actionsOpenModel = rt.boundModel
 	rt.actionsTargetSig.Set(key)
 	rt.actionsOpenSig.Set(true)
 }
@@ -424,163 +294,111 @@ func (rt *treeRuntime) blurOwnedInputs() {
 	}
 }
 
+func (rt *treeRuntime) clearRevealSweep() {
+	rt.revealSweepKey = ""
+	rt.revealSweepSeq = 0
+	rt.revealSweepArmed = false
+	rt.revealSweep.Clear()
+}
+
+func (rt *treeRuntime) receiveLocateHandoff(m *fileTreeModel, key string, seq uint64) {
+	if !rt.alive || key == "" || m == nil {
+		return
+	}
+	if rt.tr != nil && rt.tr.Valid() {
+		flat := flatRowList(m.flatKeys())
+		if i := filetreecore.RowIndex(flat, 0, key); i >= 0 {
+			rt.tr.ScrollTo(i, 0)
+			rt.scrollRequested = true
+		}
+	}
+	if !rt.reduced.Peek() && !rt.winHidden.Peek() && !rt.isDisabledSync() {
+		rt.revealSweepKey = key
+		rt.revealSweepSeq = seq
+		rt.revealSweepArmed = true
+		rt.revealSweep.Clear()
+		rt.sweepTick.Set(rt.sweepTick.Peek() + 1)
+	}
+}
+
 // FileTree composes a virtualized native Tree and original-object actions.
-// Retain State and use Replace/Apply/Invalidate/SetQuery/SetSelected when host
-// snapshots change. Passing nil state (or a StateFunc returning nil) falls back to
-// an isolated empty state.
+// Retain State and use Replace/Apply/Invalidate/SetQuery/SetSelected and view
+// state setters when host snapshots or runtime flags change. Passing nil state
+// falls back to an isolated empty state. Disable the tree by calling
+// Element.Disabled on the returned element.
 func FileTree(st *State, o Options) ui.Element {
 	c := ui.Current()
-	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	fallback := st
-	if st == nil || o.StateFunc != nil {
-		fallback = new(State)
+	if st == nil {
+		st = new(State)
 	}
 	rt := &treeRuntime{
-		probe:                 paintutil.NewHostProbe(true, nil, nil),
-		c:                     c,
-		o:                     o,
-		fallbackState:         fallback,
-		readState:             readers.Value(fallback, o.StateFunc),
-		readLabel:             readers.Value(o.Label, o.LabelFunc),
-		readRootPath:          readers.Value(o.RootPath, o.RootPathFunc),
-		readHeight:            readers.Value(o.Height, o.HeightFunc),
-		readFitContent:        readers.Value(o.FitContent, o.FitContentFunc),
-		readFrameless:         readers.Value(o.Frameless, o.FramelessFunc),
-		readFillHeight:        readers.Value(o.FillHeight, o.FillHeightFunc),
-		readHideHeader:        readers.Value(o.HideHeader, o.HideHeaderFunc),
-		hideHeaderDyn:         o.HideHeaderFunc != nil,
-		readDisabled:          readers.Value(o.Disabled, o.DisabledFunc),
-		readMultiple:          readers.Value(o.Multiple, o.MultipleFunc),
-		multipleDyn:           o.MultipleFunc != nil,
-		readCompact:           readers.Value(o.Compact, o.CompactFunc),
-		readSearch:            readers.Value(o.Search, o.SearchFunc),
-		searchDyn:             o.SearchFunc != nil,
-		readReadOnly:          readers.Value(o.ReadOnly, o.ReadOnlyFunc),
-		readAllowExternalDrag: readers.Value(o.AllowExternalDrag, o.AllowExternalDragFunc),
-		readActive:            readers.Live(o.Active, o.ActiveFunc),
-		readAutoReveal:        readers.Value(o.AutoReveal, o.AutoRevealFunc),
-		readRevealSeq:         readers.Value(o.RevealSeq, o.RevealSeqFunc),
-		readRevealHighlight:   readers.Value(o.RevealHighlight, o.RevealHighlightFunc),
-		readRefreshing:        readers.Value(o.Refreshing, o.RefreshingFunc),
-		rowHeight:             ui.NewMemo(func() float32 { return fileTreeRowHeight(readers.Resolve(o.Density, o.DensityFunc)) }),
-		readSort:              readers.Live(o.Sort, o.SortFunc),
-		readFolderClick:       readers.Live(o.FolderClick, o.FolderClickFunc),
-		readHideGuides:        readers.Value(o.HideGuides, o.HideGuidesFunc),
-		readIconTint:          readers.Live(o.IconTint, o.IconTintFunc),
-		readHideIgnored:       readers.Value(o.HideIgnored, o.HideIgnoredFunc),
-		readHideDotFiles:      readers.Value(o.HideDotFiles, o.HideDotFilesFunc),
-		readTrailing:          optTrailing(o.Trailing, o.TrailingFunc),
-		readTrailingWidth:     readers.Value(o.TrailingWidth, o.TrailingWidthFunc),
-		readHoverTrailing:     optHoverTrailing(o.HoverTrailing, o.HoverTrailingFunc),
-		reduced:               reduced,
-
+		c:                    c,
+		o:                    o,
+		st:                   st,
+		rowHeight:            fileTreeRowHeight(o.Density),
+		reduced:              motion.Reduced(false),
 		winActive:            c.WindowActive(),
 		winHidden:            c.WindowHidden(),
 		alive:                true,
 		inViewSeen:           ui.NewSignal(false).OwnedWrite(),
-		ownerGen:             ui.NewSignal[uint64](1).OwnedWrite(),
+		modelIDSig:           ui.NewSignal[uint64](0).OwnedWrite(),
 		viewTick:             ui.NewSignal[uint64](0).OwnedWrite(),
 		sweepTick:            ui.NewSignal[uint64](0).OwnedWrite(),
 		scrollTick:           ui.NewSignal[uint64](0).OwnedWrite(),
-		rootsSig:             ui.NewSignalFunc([]Item(nil), slices.Equal).OwnedWrite(),
-		cursorSig:            ui.NewSignal(Item{}).OwnedWrite(),
+		rootsSig:             ui.NewSignalFunc([]string(nil), equalStrings).OwnedWrite(),
+		cursorSig:            ui.NewSignal("").OwnedWrite(),
 		actionsOpenSig:       ui.NewSignal(false).OwnedWrite(),
-		actionsTargetSig:     ui.NewSignal(Item{}).OwnedWrite(),
-		rowElements:          make(map[Item]ui.Element),
-		rowLabelSlots:        make(map[Item]ui.Element),
-		rowMenuSigs:          make(map[Item]*ui.Signal[bool]),
+		actionsTargetSig:     ui.NewSignal("").OwnedWrite(),
+		rowElements:          make(map[string]ui.Element),
+		rowLabelSlots:        make(map[string]ui.Element),
+		rowMenuSigs:          make(map[string]*ui.Signal[bool]),
 		labelSlotVer:         ui.NewSignal[uint64](0).OwnedWrite(),
 		renameHostHeight:     ui.NewSignal[float32](0).OwnedWrite(),
-		hoveredRowSig:        ui.NewSignal(Item{}).OwnedWrite(),
-		hoverOverlayHoverSig: ui.NewSignal(Item{}).OwnedWrite(),
-		hoverOverlayFocusSig: ui.NewSignal(Item{}).OwnedWrite(),
-		hoverActionSet:       make(map[Item]struct{}),
+		hoveredRowSig:        ui.NewSignal("").OwnedWrite(),
+		hoverOverlayHoverSig: ui.NewSignal("").OwnedWrite(),
+		hoverOverlayFocusSig: ui.NewSignal("").OwnedWrite(),
+		hoverActionSet:       make(map[string]struct{}),
 		hoverActionVer:       ui.NewSignal[uint64](0).OwnedWrite(),
-		hoverSlotGuardVer:    ui.NewSignal[uint64](0).OwnedWrite(),
 		dragActiveSig:        ui.NewSignal(false).OwnedWrite(),
-		dragOverKeySig:       ui.NewSignal(Item{}).OwnedWrite(),
+		dragOverKeySig:       ui.NewSignal("").OwnedWrite(),
 		dragOverValidSig:     ui.NewSignal(false).OwnedWrite(),
 		editorFocusWithin:    ui.NewSignal(false).OwnedWrite(),
 	}
 
-	// Root holds caller-chained modifiers (including caller .Disabled(true))
-	// untouched. Internal Disabled lives strictly on the inner body container.
-	root := ui.Column().Style(
-		s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0),
-		s.Overflow(s.Clip), s.Gap(0),
-		s.Dynamic(func() s.Attr {
-			tok := rt.tokens()
-			height := positiveSize(rt.readHeight(), 340)
-			fit := rt.readFitContent()
-			fillH := rt.readFillHeight()
-			frameless := rt.readFrameless()
-			var attrs [6]s.Attr
-			n := 0
-			if !frameless {
-				attrs[n] = s.BorderWidth(1)
-				n++
-				attrs[n] = s.BorderColor(tok.Border.Base)
-				n++
-				attrs[n] = s.Radius(tok.Radius.Card)
-				n++
-			}
-			switch {
-			case fit:
-				attrs[n] = s.MaxHeight(height)
-				n++
-			case fillH:
-				attrs[n] = s.Height(s.Fill)
-				n++
-				attrs[n] = s.Grow(1)
-				n++
-			default:
-				attrs[n] = s.Height(height)
-				n++
-			}
-			return s.Of(attrs[:n]...)
-		}),
-	)
+	root := ui.Column()
 	rt.root = root
+	rt.tokensReader = paintutil.ObserveTheme(root)
+	rt.effDisabled = paintutil.EffectiveDisabled(root)
+	rt.disProbe = paintutil.DisabledProbe(root)
+	rt.rtlReader = mount.WatchRTL(c, root)
 	rt.rootInView = root.InView(ui.InViewOptions{})
+
+	height := positiveSize(o.Height, 340)
+	rootAttrs := make([]s.Attr, 0, 10)
+	rootAttrs = append(rootAttrs, s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), s.Gap(0))
+	if !o.Frameless {
+		rootAttrs = append(rootAttrs, s.BorderWidth(1), paintutil.BorderBase(rt.tokensReader), paintutil.CardRadius(rt.tokensReader))
+	}
+	switch {
+	case o.FitContent:
+		rootAttrs = append(rootAttrs, s.MaxHeight(height))
+	case o.FillHeight:
+		rootAttrs = append(rootAttrs, s.Height(s.Fill), s.Grow(1))
+	default:
+		rootAttrs = append(rootAttrs, s.Height(height))
+	}
+	root.Style(rootAttrs...)
+
 	root.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
+		if ev.Kind == ui.InputPointerDown {
 			rt.pointerDownSeq++
-			rt.hoverSlotPressed = false
-		case ui.InputPointerUp:
-			if ev.Canceled {
-				rt.hoverSlotPressed = false
-				return
-			}
-			if ev.Button == 0 && rt.hoverSlotPressed &&
-				(!rt.isAvailableNow() || rt.liveState() != rt.hoverSlotPressState || rt.ownerGen.Peek() != rt.hoverSlotPressGen) {
-				rt.hoverSlotPressed = false
-				rt.hoverSlotGuardVer.Set(rt.hoverSlotGuardVer.Peek() + 1)
-			}
 		}
 	})
-
-	var body ui.Element
-	root.Children(func() {
-		body = ui.Column().Style(
-			s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0),
-			s.Grow(1), s.Gap(0),
-		).Disabled(rt.readDisabled)
-	})
-	rt.body = body
-	rt.probe.Attach(body)
-	rt.rtlReader = mount.WatchRTL(c, body)
-
-	// Avoid double-dimming when an ancestor already dimmed root.
-	ui.Watch(rt.probe.Get, func(ancDis, _ bool) {
-		if rt.alive && body.Valid() {
-			body.DimDisabled(!ancDis)
-		}
-	})
+	root.OnPressInside(func() { rt.cancelIssuedDrag() }).
+		OnPressOutside(func() { rt.cancelIssuedDrag() })
 
 	rt.availableMemo = ui.NewMemo(func() bool {
-		return !rt.winHidden.Get() && !rt.readDisabled() && !rt.probe.Get() && rt.rootInView.Get()
+		return !rt.winHidden.Get() && !rt.effDisabled.Get() && rt.rootInView.Get()
 	})
 
 	// Track when root has entered view so Frame 1 renders crisp enabled controls
@@ -590,9 +408,10 @@ func FileTree(st *State, o Options) ui.Element {
 			return
 		}
 		if in {
-			if rt.firstFrameLoop != nil {
-				rt.firstFrameLoop.Stop()
-				rt.firstFrameLoop = nil
+			if rt.cancelFirstLayout != nil {
+				cancel := rt.cancelFirstLayout
+				rt.cancelFirstLayout = nil
+				cancel()
 			}
 			if !rt.inViewSeen.Peek() {
 				rt.inViewSeen.Set(true)
@@ -600,41 +419,44 @@ func FileTree(st *State, o Options) ui.Element {
 		}
 	})
 
-	// Close menus and suspend transient state when availability or editing
-	// authority drops (including hidden -> windowHidden / disabled).
-	type availState struct {
-		avail   bool
-		enabled bool
-	}
-	readers.WatchSnapshot(func() availState {
-		enabled := !rt.winHidden.Get() && !rt.readDisabled() && !rt.probe.Get()
+	// Close menus and suspend transient state when availability drops.
+	readers.WatchInt(func() int {
+		enabled := !rt.winHidden.Get() && !rt.effDisabled.Get()
 		avail := enabled && rt.rootInView.Get()
-		return availState{avail: avail, enabled: enabled}
-	}, func(cur, prev availState) {
+		bits := 0
+		if enabled {
+			bits |= 1
+		}
+		if avail {
+			bits |= 2
+		}
+		return bits
+	}, func(cur, prev int) {
 		if !rt.alive {
 			return
 		}
+		curEnabled := cur&1 != 0
+		curAvail := cur&2 != 0
+		prevAvail := prev&2 != 0
 		m := rt.boundModel
-		if !cur.avail || !cur.enabled {
+		if !curAvail || !curEnabled {
 			rt.closeAllMenus()
 			rt.clearDropHover()
 			rt.dragActiveSig.Set(false)
 			if m != nil {
-				enabled := cur.enabled && !rt.probe.IsDisabledSync()
+				enabled := curEnabled && !rt.isDisabledSync()
 				keepRename := enabled && m.editAction == FileTreeRename && m.visibleDraft == m.editGen
 				if m.suspend(rt, keepRename) {
-					if rt.boundState != nil {
-						rt.boundState.bumpRev()
-					}
+					st.bumpRev()
 				}
 			}
 			rt.blurOwnedInputs()
 			return
 		}
-		if m != nil && !prev.avail {
+		if m != nil && !prevAvail {
 			// Visibility has its own bindings. Publishing another model tick
 			// here would repaint every row ahead of the reveal's first tick.
-			rt.reconcileScrollAndSelection(rt.boundState, m)
+			rt.reconcileScrollAndSelection(st, m)
 		}
 	})
 
@@ -655,143 +477,96 @@ func FileTree(st *State, o Options) ui.Element {
 			return
 		}
 		if open {
-			if rt.actionsOpenGen != rt.ownerGen.Peek() {
-				rt.actionsOpenGen = rt.ownerGen.Peek()
-			}
-			if rt.actionsTargetSig.Peek() == (Item{}) {
+			rt.actionsOpenModel = rt.boundModel
+			if rt.actionsTargetSig.Peek() == "" {
 				if m := rt.boundModel; m != nil {
 					rt.actionsTargetSig.Set(m.current())
 				}
 			}
 		} else {
-			rt.actionsTargetSig.Set(Item{})
+			rt.actionsTargetSig.Set("")
 		}
 	})
 
-	// Central reactive synchronization from State + Options -> TreeBase & UI.
-	type syncInput struct {
-		st              *State
-		rev             uint64
-		compact         bool
-		sortMode        FileTreeSort
-		hideIgnored     bool
-		hideDotFiles    bool
-		active          Item
-		autoReveal      bool
-		revealSeq       uint64
-		revealHighlight bool
-		readOnly        bool
-		allowExtDrag    bool
-		multiple        bool
-		hideHeader      bool
-		disabled        bool
-		reduced         bool
-		winHidden       bool
-		probeDis        bool
-	}
-
-	syncInitial := func() syncInput {
-		st := rt.activeState()
-		st.trackRev()
-		return syncInput{
-			st:              st,
-			rev:             st.ensureRev().Get(),
-			compact:         rt.readCompact(),
-			sortMode:        rt.readSort(),
-			hideIgnored:     rt.readHideIgnored(),
-			hideDotFiles:    rt.readHideDotFiles(),
-			active:          rt.readActive(),
-			autoReveal:      rt.readAutoReveal(),
-			revealSeq:       rt.readRevealSeq(),
-			revealHighlight: rt.readRevealHighlight(),
-			readOnly:        rt.readReadOnly(),
-			allowExtDrag:    rt.readAllowExternalDrag(),
-			multiple:        rt.readMultiple(),
-			hideHeader:      rt.readHideHeader(),
-			disabled:        rt.readDisabled(),
-			reduced:         rt.reduced.Get(),
-			winHidden:       rt.winHidden.Get(),
-			probeDis:        rt.probe.Get(),
-		}
-	}
-
-	applySync := func(in syncInput, initial bool) {
+	applySync := func(readOnly, reduced, winHidden, effDisabled, initial bool) {
 		if !rt.alive {
 			return
 		}
-		st := in.st
 		m := st.model()
 
-		// Detect State pointer or Ref-source model swaps (including A -> nil -> A).
-		swapped := rt.boundState != nil && (rt.boundState != st || rt.boundModel != m)
+		// Detect Ref-source model swaps.
+		swapped := rt.boundModel != nil && rt.boundModel != m
 		if swapped {
-			rt.boundModel.retireMount(rt)
+			rt.boundModel.detachView(rt)
 			rt.clearRevealSweep()
 			rt.closeAllMenus()
 			rt.clearDropHover()
 			rt.blurOwnedInputs()
 			rt.dragActiveSig.Set(false)
-			rt.hoveredRowSig.Set(Item{})
-			rt.hoverOverlayHoverSig.Set(Item{})
-			rt.hoverOverlayFocusSig.Set(Item{})
+			rt.hoveredRowSig.Set("")
+			rt.hoverOverlayHoverSig.Set("")
+			rt.hoverOverlayFocusSig.Set("")
 			if len(rt.hoverActionSet) > 0 {
 				clear(rt.hoverActionSet)
 				rt.hoverActionVer.Set(rt.hoverActionVer.Peek() + 1)
 			}
 			rt.editorHadFocus = false
 			rt.lastSyncedEdit = Item{}
-			rt.ownerGen.Set(rt.ownerGen.Peek() + 1)
 		}
 		if initial || swapped {
-			m.attach(rt)
+			rt.modelIDSig.Set(m.instanceID)
+			m.attachView(rt)
 		}
 		prevEdit := rt.lastSyncedEdit
-		rt.boundState = st
 		rt.boundModel = m
 
 		// Clear edits when ReadOnly or OnAction disappears.
-		if (in.readOnly || rt.o.OnAction == nil) && m.Edit != (Item{}) {
+		if (readOnly || rt.o.OnAction == nil) && m.Edit != (Item{}) {
 			m.clearEdit()
 			m.errorText = ""
 		}
 
-		revealedItem, didReveal := st.prepareView(
-			in.compact, in.sortMode, in.hideIgnored, in.hideDotFiles,
-			in.active, in.autoReveal, in.revealSeq,
-		)
+		locatedKey, didLocate, highlight := st.prepareView()
+		if !didLocate && rt.pendingLocateSeq != 0 && rt.pendingLocateSeq == m.lastLocateSeq {
+			didLocate = true
+			locatedKey = m.locateKey
+			highlight = m.locateHighlight
+		}
+		rt.pendingLocateSeq = 0
+		if didLocate && locatedKey != "" {
+			rt.pendingScrollKey = locatedKey
+		}
 
 		// Close actions menu if target vanished in the refreshed snapshot.
 		if rt.actionsOpenSig.Peek() {
 			target := rt.actionsTargetSig.Peek()
-			if m.Nodes[target] == nil {
+			if m.node(target) == nil {
 				rt.actionsOpenSig.Set(false)
 			}
 		}
 
 		// Manage reveal sweep lifecycle.
-		effDisabled := in.disabled || in.probeDis || rt.probe.IsDisabledSync()
-		if !in.revealHighlight || in.reduced || effDisabled || in.winHidden || in.revealSeq == 0 {
-			if rt.revealSweepKey != (Item{}) {
+		effDis := effDisabled || rt.isDisabledSync()
+		if reduced || effDis || winHidden {
+			if rt.revealSweepKey != "" {
 				rt.clearRevealSweep()
 				rt.sweepTick.Set(rt.sweepTick.Peek() + 1)
 			}
-		} else if didReveal {
-			if revealedItem != (Item{}) {
-				rt.revealSweepKey = revealedItem
-				rt.revealSweepActive = in.active
+		} else if didLocate {
+			if highlight && locatedKey != "" {
+				rt.revealSweepKey = locatedKey
+				rt.revealSweepSeq = m.lastLocateSeq
 				rt.revealSweepArmed = true
 				rt.revealSweep.Clear()
 				rt.sweepTick.Set(rt.sweepTick.Peek() + 1)
-			} else if rt.revealSweepKey != (Item{}) {
+			} else if rt.revealSweepKey != "" {
 				rt.clearRevealSweep()
 				rt.sweepTick.Set(rt.sweepTick.Peek() + 1)
 			}
-		} else if rt.revealSweepKey != (Item{}) && (in.active != rt.revealSweepActive || m.Aliases[rt.revealSweepKey] == (Item{})) {
+		} else if rt.revealSweepKey != "" && m.Aliases[rt.revealSweepKey] == "" {
 			rt.clearRevealSweep()
 			rt.sweepTick.Set(rt.sweepTick.Peek() + 1)
 		}
-
-		roots := m.Roots
 
 		rt.reconcileScrollAndSelection(st, m)
 		// Return keyboard focus to the tree when a focused draft finishes.
@@ -812,7 +587,7 @@ func FileTree(st *State, o Options) ui.Element {
 			syncReactiveSet(rt.openSet, &m.open)
 			syncReactiveSet(rt.chosenSet, &m.chosen)
 		}
-		rt.rootsSig.Set(slices.Clone(roots))
+		rt.rootsSig.Set(cloneStrings(m.Roots))
 		rt.cursorSig.Set(m.cursor)
 		rt.syncingTree = false
 
@@ -824,46 +599,32 @@ func FileTree(st *State, o Options) ui.Element {
 
 	// Perform initial preparation synchronously before mounting children so
 	// Frame 1 renders populated rows immediately with zero blank frame.
-	var initial syncInput
-	readers.Untrack(func() { initial = syncInitial() })
-	applySync(initial, true)
+	applySync(
+		readers.PeekBool(o.ReadOnly),
+		rt.reduced.Peek(),
+		rt.winHidden.Peek(),
+		rt.effDisabled.Peek(),
+		true,
+	)
 
 	// If a pre-mount draft exists, verify after Frame 1 layout+InView completes
 	// whether the tree actually mounted visible and enabled. When visible, the
-	// rootInView watch cancels this loop at the end of Frame 1 with zero extra
-	// frames requested; when hidden/clipped/disabled, step 1 suspends the draft.
+	// rootInView watch cancels the hook at the end of Frame 1 with zero extra
+	// frames requested; when hidden/clipped/disabled, it suspends the draft.
 	if m := rt.boundModel; m != nil && m.Edit != (Item{}) {
-		if rt.winHidden.Peek() || ui.Untrack(rt.readDisabled) || rt.probe.IsDisabledSync() {
-			if m.suspend(rt, false) && rt.boundState != nil {
-				rt.boundState.bumpRev()
+		if rt.winHidden.Peek() || rt.isDisabledSync() {
+			if m.suspend(rt, false) {
+				st.bumpRev()
 			}
 		} else {
-			step := 0
-			var loop *ui.FrameLoop
-			loop = ui.OnFrame(func(_ ui.Frame) bool {
-				if !rt.alive {
-					if rt.firstFrameLoop == loop {
-						rt.firstFrameLoop = nil
-					}
-					return false
-				}
-				if step == 0 {
-					step = 1
-					return true
-				}
-				if rt.firstFrameLoop == loop {
-					rt.firstFrameLoop = nil
-				}
-				if !rt.isAvailableNow() {
-					if bm := rt.boundModel; bm != nil {
-						if bm.suspend(rt, false) && rt.boundState != nil {
-							rt.boundState.bumpRev()
-						}
+			rt.cancelFirstLayout = mount.AfterFirstLayout(func() {
+				rt.cancelFirstLayout = nil
+				if rt.alive && !rt.isAvailableNow() {
+					if bm := rt.boundModel; bm != nil && bm.suspend(rt, false) {
+						st.bumpRev()
 					}
 				}
-				return false
 			})
-			rt.firstFrameLoop = loop
 		}
 	}
 
@@ -882,7 +643,7 @@ func FileTree(st *State, o Options) ui.Element {
 		if !rt.alive || rt.syncingTree {
 			return
 		}
-		st, m := rt.boundState, rt.boundModel
+		m := rt.boundModel
 		if !rt.canActFor(st, m) {
 			return
 		}
@@ -897,13 +658,32 @@ func FileTree(st *State, o Options) ui.Element {
 		st.bumpRev()
 	}, nil)
 
-	syncReady := false
-	readers.WatchSnapshot(syncInitial, func(in, _ syncInput) {
-		if !syncReady {
-			syncReady = true
+	syncWatchReady := false
+	readers.WatchUint64(func() uint64 {
+		rev := st.ensureRev().Get()
+		var flags uint64
+		if prop.ReadBool(o.ReadOnly) {
+			flags |= 1 << 0
+		}
+		if prop.ReadBool(o.AllowExternalDrag) {
+			flags |= 1 << 1
+		}
+		if rt.reduced.Get() {
+			flags |= 1 << 2
+		}
+		if rt.winHidden.Get() {
+			flags |= 1 << 3
+		}
+		if rt.effDisabled.Get() {
+			flags |= 1 << 4
+		}
+		return (rev << 5) | flags
+	}, func(cur, _ uint64) {
+		if !syncWatchReady {
+			syncWatchReady = true
 			return
 		}
-		applySync(in, false)
+		applySync(cur&(1<<0) != 0, cur&(1<<2) != 0, cur&(1<<3) != 0, cur&(1<<4) != 0, false)
 	})
 
 	// Root Escape cancels an active name draft when available (and not composing IME).
@@ -914,7 +694,7 @@ func FileTree(st *State, o Options) ui.Element {
 		if !rt.isAvailableNow() {
 			return false
 		}
-		st, m := rt.boundState, rt.boundModel
+		m := rt.boundModel
 		if !rt.canActFor(st, m) || m.Edit == (Item{}) || m.pending != nil {
 			return false
 		}
@@ -929,70 +709,53 @@ func FileTree(st *State, o Options) ui.Element {
 		return true
 	})
 
-	body.Children(func() {
-		if rt.hideHeaderDyn {
-			ui.Show(func() bool { return !rt.readHideHeader() }, func() {
-				rt.mountHeader()
-			})
-		} else if !o.HideHeader {
+	root.Children(func() {
+		if !o.HideHeader {
 			rt.mountHeader()
 		}
 
-		if rt.searchDyn {
-			ui.Show(rt.readSearch, func() {
-				rt.mountSearchBar()
-			})
-		} else if o.Search {
+		if o.Search {
 			rt.mountSearchBar()
 		}
 
 		// Create-mode (NewFile / NewDirectory) name editor above the tree.
-		mount.Keyed(func() draftMountKey {
+		mount.Keyed(func() uint64 {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
-			if m == nil || m.Edit == (Item{}) || m.editAction == FileTreeRename {
-				return draftMountKey{}
+			if m == nil || m.Edit == (Item{}) || m.editAction == FileTreeRename || rt.visualDisabled() {
+				return 0
 			}
-			if rt.visualDisabled() {
-				return draftMountKey{}
-			}
-			return draftMountKey{
-				ownerGen: rt.ownerGen.Get(),
-				editGen:  m.editGen,
-				action:   m.editAction,
-				target:   m.Edit,
-			}
-		}, func(dk draftMountKey) {
-			if dk.editGen == 0 {
+			return (m.instanceID << 32) | (m.editGen & 0xFFFFFFFF)
+		}, func(dk uint64) {
+			if dk == 0 {
 				return
 			}
+			m := rt.boundModel
+			if m == nil || m.Edit == (Item{}) || m.editAction == FileTreeRename {
+				return
+			}
+			target, action, editGen := m.Edit, m.editAction, m.editGen
 			ui.Column().Style(s.Width(s.Fill), s.Padding(4, 10, 8), s.Gap(4), s.NoShrink(true)).Children(func() {
-				ui.Text(dk.target.Ref.Path).Style(
-					s.Dynamic(func() s.Attr {
-						tok := rt.tokens()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}),
+				ui.Text(target.Ref.Path).Style(
+					paintutil.MutedCaption(rt.tokensReader),
 					s.SingleLine(true), s.Ellipsis("…"),
 				)
 				ui.Show(func() bool {
 					_ = rt.viewTick.Get()
-					m := rt.boundModel
-					return m == nil || m.Nodes[dk.target] == nil
+					cur := rt.boundModel
+					return cur == nil || cur.nodeForItem(target) == nil
 				}, func() {
 					ui.Text(func() string { return rt.text("Missing") }).Style(
-						s.Dynamic(func() s.Attr {
-							tok := rt.tokens()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text))
-						}),
+						paintutil.DangerCaption(rt.tokensReader),
 					)
 				})
-				rt.mountNameEditor(dk.ownerGen, dk.editGen, dk.target, dk.action)
+				rt.mountNameEditor(m, editGen, target, action)
 			})
 		})
 
 		rt.mountOutlineHost()
-		if m := rt.boundModel; m.scrollReveal != (Item{}) || rt.resumeTop != (Item{}) {
-			rt.reconcileScrollAndSelection(rt.boundState, m)
+		if m := rt.boundModel; m.scrollRevealKey != "" || rt.pendingScrollKey != "" || rt.resumeTopKey != "" {
+			rt.reconcileScrollAndSelection(st, m)
 		}
 
 		// Empty state caption.
@@ -1002,10 +765,7 @@ func FileTree(st *State, o Options) ui.Element {
 			return m == nil || len(m.Roots) == 0
 		}, func() {
 			ui.Text(func() string { return rt.text("Empty") }).Style(
-				s.Dynamic(func() s.Attr {
-					tok := rt.tokens()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}),
+				paintutil.MutedCaption(rt.tokensReader),
 				s.Padding(10, 12),
 			)
 		})
@@ -1027,14 +787,14 @@ func FileTree(st *State, o Options) ui.Element {
 				}
 				return m.errorText
 			}).Style(
-				s.Dynamic(func() s.Attr {
+				paintutil.CaptionSize(rt.tokensReader),
+				s.TextColor(func() s.Color {
 					_ = rt.viewTick.Get()
 					tok := rt.tokens()
-					col := tok.Status.Danger.Text
 					if m := rt.boundModel; m != nil && m.pending != nil {
-						col = tok.Text.Muted
+						return tok.Text.Muted
 					}
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(col))
+					return tok.Status.Danger.Text
 				}),
 				s.Padding(6, 12), s.Width(s.Fill),
 			)
@@ -1043,14 +803,15 @@ func FileTree(st *State, o Options) ui.Element {
 
 	ui.OnCleanup(func() {
 		rt.alive = false
-		if rt.firstFrameLoop != nil {
-			rt.firstFrameLoop.Stop()
-			rt.firstFrameLoop = nil
+		if rt.cancelFirstLayout != nil {
+			cancel := rt.cancelFirstLayout
+			rt.cancelFirstLayout = nil
+			cancel()
 		}
 		rt.closeAllMenus()
 		rt.blurOwnedInputs()
 		if rt.boundModel != nil {
-			rt.boundModel.retireMount(rt)
+			rt.boundModel.detachView(rt)
 		}
 	})
 
@@ -1058,39 +819,30 @@ func FileTree(st *State, o Options) ui.Element {
 }
 
 func (rt *treeRuntime) mountSearchBar() {
-	// Keyed by ownerGen so source/state swaps (including A -> nil -> A) mount a
-	// fresh SearchInput with an isolated undo stack and zero cross-source writes.
+	// Keyed by model instance ID so source Ref swaps mount a fresh SearchInput
+	// with an isolated undo stack and zero cross-source writes.
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 10, 8), s.NoShrink(true)).
-		Disabled(rt.visualDisabled).
+		Disabled(func() bool { return rt.offscreenOrHidden() }).
+		DimDisabled(false).
 		Children(func() {
-			ui.DynamicOn(rt.ownerGen.Get, func(gen uint64) {
-				st := rt.boundState
-				initQuery := ""
-				var initRef FileRef
-				if st != nil {
-					initQuery = st.Query
-					initRef = st.Ref
-				}
+			ui.DynamicOn(rt.modelIDSig.Get, func(modelID uint64) {
+				st := rt.st
+				initQuery := st.Query
+				initRef := st.Ref
 				querySig := ui.NewSignal(initQuery).OwnedWrite()
 				syncingSearch := false
 
 				var ed *ui.TextInputElement
 				searchOwnerValid := func() bool {
 					return rt.alive &&
-						rt.ownerGen.Peek() == gen &&
-						st != nil &&
-						rt.liveState() == st &&
-						rt.boundState == st &&
+						rt.modelIDSig.Peek() == modelID &&
 						st.Ref == initRef &&
-						rt.liveSearch() &&
 						rt.isAvailableNow()
 				}
 
 				ed = inputpkg.SearchInput(querySig, inputpkg.SearchOptions{
-					LabelFunc:        func() string { return rt.text("Search") },
-					PlaceholderFunc:  func() string { return rt.text("Search") },
-					DisabledFunc:     rt.visualDisabled,
-					ReduceMotionFunc: rt.reduced.Get,
+					Label:       func() string { return rt.text("Search") },
+					Placeholder: func() string { return rt.text("Search") },
 					OnClear: func() {
 						if !searchOwnerValid() {
 							if ed != nil && ed.Valid() {
@@ -1103,40 +855,55 @@ func (rt *treeRuntime) mountSearchBar() {
 						}
 					},
 				})
+				ed.Disabled(func() bool { return rt.offscreenOrHidden() })
 				rt.activeSearchInput = ed
 
-				ed.OnChange(func() {
+				handleSearchEdit := func() {
 					if syncingSearch {
 						return
 					}
 					if !searchOwnerValid() {
 						syncingSearch = true
-						if st != nil {
-							if ed != nil && ed.Valid() {
-								ed.ReplaceText(0, math.MaxInt, st.Query)
-							}
-							if querySig.Peek() != st.Query {
-								querySig.Set(st.Query)
-							}
-						}
 						if ed != nil && ed.Valid() {
+							ed.ReplaceText(0, math.MaxInt, st.Query)
 							ed.SetTextSelection(0, 0)
+						}
+						if querySig.Peek() != st.Query {
+							querySig.Set(st.Query)
 						}
 						syncingSearch = false
 						return
 					}
 					st.SetQuery(querySig.Peek())
+				}
+				inSearchOnChange := false
+				ed.OnChange(func() {
+					inSearchOnChange = true
+					handleSearchEdit()
+					inSearchOnChange = false
+				})
+				// Forward signal updates from native undo/redo that bypass OnChange.
+				searchUndoInit := false
+				ui.Watch(querySig.Get, func(next, _ string) {
+					if !searchUndoInit {
+						searchUndoInit = true
+						return
+					}
+					if !rt.alive || inSearchOnChange || syncingSearch || next == st.Query {
+						return
+					}
+					handleSearchEdit()
 				})
 
 				// Sync external s.Query changes (Reveal, CollapseAll, SetQuery) into querySig.
 				ui.Watch(func() string {
 					_ = rt.viewTick.Get()
-					if st == nil || rt.ownerGen.Get() != gen {
+					if rt.modelIDSig.Get() != modelID {
 						return ""
 					}
 					return st.Query
 				}, func(next, _ string) {
-					if !rt.alive || rt.ownerGen.Peek() != gen || querySig.Peek() == next {
+					if !rt.alive || rt.modelIDSig.Peek() != modelID || querySig.Peek() == next {
 						return
 					}
 					syncingSearch = true
@@ -1156,22 +923,25 @@ func (rt *treeRuntime) mountSearchBar() {
 		})
 }
 
-func (rt *treeRuntime) firstVisibleItem() Item {
+func (rt *treeRuntime) firstVisibleKey() string {
 	m := rt.boundModel
 	if m == nil || rt.tr == nil || !rt.tr.Valid() {
-		return Item{}
+		return ""
 	}
 	first, _ := rt.tr.Visible()
 	if first < 0 {
-		return Item{}
+		return ""
 	}
-	for item := range m.Visible(&m.open) {
+	var found string
+	m.Visible(&m.open, func(key string) bool {
 		if first == 0 {
-			return item
+			found = key
+			return false
 		}
 		first--
-	}
-	return Item{}
+		return true
+	})
+	return found
 }
 
 func positiveSize(value, fallback float32) float32 {
@@ -1179,61 +949,4 @@ func positiveSize(value, fallback float32) float32 {
 		return fallback
 	}
 	return value
-}
-
-func (s *State) prepareView(
-	compact bool,
-	sortMode FileTreeSort,
-	hideIgnored, hideDotFiles bool,
-	active Item,
-	autoReveal bool,
-	revealSeq uint64,
-) (Item, bool) {
-	m := s.model()
-	if m.sort != sortMode || m.hideIgnored != hideIgnored || m.hideDotFiles != hideDotFiles {
-		m.sort, m.hideIgnored, m.hideDotFiles = sortMode, hideIgnored, hideDotFiles
-		m.projectionDirty = true
-	}
-	m = s.prepare(compact)
-	if autoReveal && (!m.autoReveal || active != m.lastActive) {
-		m.followPending = active
-	}
-	if !autoReveal {
-		m.followPending = Item{}
-	}
-	m.autoReveal, m.lastActive = autoReveal, active
-	if target := m.followPending; target != (Item{}) && m.Revealable(target) {
-		if _, visible := m.Aliases[target]; m.query != "" && visible {
-			s.Selected, m.reveal = target.ID, target
-		} else {
-			// Avoid re-entering bumpRev from inside prepareView; expand directly.
-			m.ExpandAncestors(target)
-			s.Query, s.Selected = "", target.ID
-			m.reveal = target
-			m.projectionDirty = true
-			m = s.prepare(compact)
-		}
-		m.followPending = Item{}
-	}
-	var revealedItem Item
-	didReveal := false
-	if revealSeq != 0 && revealSeq != m.lastRevealSeq {
-		m.lastRevealSeq = revealSeq
-		didReveal = true
-		if target := active; target != (Item{}) && m.Revealable(target) {
-			if m.query == "" && m.ExpandAncestors(target) {
-				m.projectionDirty = true
-				m = s.prepare(compact)
-			}
-			if alias, visible := m.Aliases[target]; visible {
-				for p := m.Rows[alias].Parent; p != (Item{}); p = m.Rows[p].Parent {
-					m.open.Add(p)
-				}
-				m.scrollReveal = alias
-				revealedItem = alias
-			}
-		}
-	}
-	m.activeDir = m.Directory(active)
-	return revealedItem, didReveal
 }

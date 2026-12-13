@@ -45,7 +45,7 @@ func TestToggleGroupGalleryFormsCodeAndIsolation(t *testing.T) {
 		d.Reduced.Set(true)
 		d.Reversed.Set(true)
 		source = toggleGroupCode(i, &d, "zh-Hans")
-		if !strings.Contains(source, "Disabled: true, ReduceMotion: true") {
+		if !strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true), func() {") || !strings.Contains(source, ").Disabled(true)") {
 			t.Fatalf("settings not represented in usage snippet: %s", source)
 		}
 		first, last := `ID: "strike"`, `ID: "bold"`

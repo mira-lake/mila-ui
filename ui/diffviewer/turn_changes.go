@@ -356,7 +356,7 @@ func (t *turnCard) mountHeader(disclosable bool) {
 }
 
 func (t *turnCard) trigger(name func() string) ui.Element {
-	return button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: t.reduced}, Content: func() {}}).
+	return button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Compact}, Content: func() {}}).
 		Style(s.Height(s.Auto), s.Direction(s.Horizontal), s.Justify(s.Start), s.BorderWidth(0), s.Radius(0), s.Padding(0), s.MinWidth(0)).FocusRingOffset(-3)
 }
 
@@ -455,7 +455,7 @@ func (t *turnCard) mountBody() {
 }
 
 func (t *turnCard) action(text func() string, icon func() *ui.SVG) ui.Element {
-	return button.Button(text, button.Options{IconFunc: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: t.reduced}}).
+	return button.Button(text, button.Options{Icon: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).
 		Style(s.Height(diffviewercore.RowActionSize), s.Padding(0, theme.SpaceInline), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) })).FocusRingOffset(-1)
 }
 

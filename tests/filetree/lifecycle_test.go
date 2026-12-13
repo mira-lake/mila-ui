@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestFileTreeDockedDraftIsNotAFileRow(t *testing.T) {
@@ -65,7 +66,7 @@ func TestFileTreeFinishingDraftReturnsOutlineFocus(t *testing.T) {
 			var request filetree.FileTreeActionRequest
 			h := testkit.New(t, func() {
 				filetree.FileTree(&st, filetree.Options{
-					Label: "Files", OnAction: func(q filetree.FileTreeActionRequest) { request = q },
+					Label: prop.Str("Files"), OnAction: func(q filetree.FileTreeActionRequest) { request = q },
 				})
 				ui.Button("Outside")
 			}, testkit.WithSize(500, 400))
@@ -300,7 +301,9 @@ func TestFileTreeRowMenuClosesWhenOwnerChanges(t *testing.T) {
 	original, replacement := outlineTestTree(), outlineTestTree()
 	current := ui.NewSignal(&original)
 	h := testkit.New(t, func() {
-		filetree.FileTree(nil, filetree.Options{StateFunc: current.Get})
+		ui.DynamicOn(current.Get, func(st *filetree.State) {
+			filetree.FileTree(st, filetree.Options{})
+		})
 	}, testkit.WithSize(500, 400))
 	if err := h.RightClick("one.go"); err != nil {
 		t.Fatal(err)

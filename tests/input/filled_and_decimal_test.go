@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,8 +21,8 @@ func TestInputFilledDistinctFromOutlinedAcrossAppearances(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(16)).Children(func() {
-					outEl = input.Input(vOut, input.Options{Label: "Outlined", Appearance: input.Outlined})
-					fillEl = input.Input(vFill, input.Options{Label: "Filled", Appearance: input.Filled})
+					outEl = input.Input(vOut, input.Options{Label: prop.Str("Outlined"), Appearance: input.Outlined})
+					fillEl = input.Input(vFill, input.Options{Label: prop.Str("Filled"), Appearance: input.Filled})
 				})
 			}, testkit.WithSize(340, 180), testkit.WithMode(mode))
 
@@ -49,7 +50,7 @@ func TestDecimalInputRendersVectorStepperButtons(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			input.DecimalInput(val, input.DecimalInputOptions{
-				Label: "Amount",
+				Label: prop.Str("Amount"),
 				Step:  "0.25",
 			})
 		})
@@ -101,7 +102,7 @@ func TestDecimalInputFirstFrameDisplayBlurStepLocaleAndFocusRing(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 				input.DecimalInput(val, input.DecimalInputOptions{
-					Label: "Amount", Min: "0.00", Max: "1.00", Step: "0.05",
+					Label: prop.Str("Amount"), Min: "0.00", Max: "1.00", Step: "0.05",
 				}).OnChange(func() { changes = append(changes, val.Peek()) })
 				ui.Button("Other")
 			})
@@ -171,7 +172,7 @@ func TestDecimalInputFirstFrameDisplayBlurStepLocaleAndFocusRing(t *testing.T) {
 		val := ui.NewSignal("1.00")
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-				input.DecimalInput(val, input.DecimalInputOptions{Label: "金额", Step: "0.50"})
+				input.DecimalInput(val, input.DecimalInputOptions{Label: prop.Str("金额"), Step: "0.50"})
 			})
 		}, testkit.WithSize(320, 120))
 		h.SetLocale("zh-Hans")
@@ -200,7 +201,7 @@ func TestDecimalInputFirstFrameDisplayBlurStepLocaleAndFocusRing(t *testing.T) {
 				s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 			).Children(func() {
 				frameEl = input.DecimalInput(val, input.DecimalInputOptions{
-					Label: "Amount", Min: "0.00", Max: "5.00", Step: "0.50",
+					Label: prop.Str("Amount"), Min: "0.00", Max: "5.00", Step: "0.50",
 				})
 			})
 		}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
@@ -247,8 +248,7 @@ func TestInputFilledReadOnlyKeepsVisibleControlBorderAcrossAppearances(t *testin
 			vFloatNotch := ui.NewSignal("Beta")
 			vFloatInside := ui.NewSignal("Gamma")
 			vNumber := ui.NewSignal("42")
-			var inputEl, floatNotchEl, floatInsideEl *ui.TextInputElement
-			var numberEl ui.Element
+			var inputEl, floatNotchEl, floatInsideEl, numberEl *ui.TextInputElement
 
 			h := testkit.New(t, func() {
 				toks := theme.TokensOf()
@@ -259,31 +259,29 @@ func TestInputFilledReadOnlyKeepsVisibleControlBorderAcrossAppearances(t *testin
 					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 				).Children(func() {
 					inputEl = input.Input(vInput, input.Options{
-						Label:      "ReadOnlyInput",
+						Label:      prop.Str("ReadOnlyInput"),
 						Appearance: input.Filled,
-						ReadOnly:   true,
+						ReadOnly:   prop.True,
 					})
 					floatNotchEl = input.FloatInput(vFloatNotch, input.FloatOptions{
-						Label:        "ReadOnlyNotch",
-						Appearance:   input.Filled,
-						Style:        input.FloatNotch,
-						ReadOnly:     true,
-						ReduceMotion: true,
+						Label:      prop.Str("ReadOnlyNotch"),
+						Appearance: input.Filled,
+						Style:      input.FloatNotch,
+						ReadOnly:   prop.True,
 					})
 					floatInsideEl = input.FloatInput(vFloatInside, input.FloatOptions{
-						Label:        "ReadOnlyInside",
-						Appearance:   input.Filled,
-						Style:        input.FloatInside,
-						ReadOnly:     true,
-						ReduceMotion: true,
+						Label:      prop.Str("ReadOnlyInside"),
+						Appearance: input.Filled,
+						Style:      input.FloatInside,
+						ReadOnly:   prop.True,
 					})
 					numberEl = input.NumberInput(vNumber, input.NumberOptions{
-						Label:      "ReadOnlyNumber",
+						Label:      prop.Str("ReadOnlyNumber"),
 						Appearance: input.Filled,
-						ReadOnly:   true,
+						ReadOnly:   prop.True,
 					})
 				})
-			}, testkit.WithSize(360, 320), testkit.WithMode(mode))
+			}, testkit.WithSize(360, 320), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			h.Frame()
 
 			tok := h.Tokens().Peek()

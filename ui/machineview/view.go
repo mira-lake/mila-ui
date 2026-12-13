@@ -901,10 +901,8 @@ func renderMachineGroup(
 
 			trigger := button.Button(disclosureLabelMemo.Get, button.Options{
 				Style: button.Style{
-					Size:             button.Compact,
-					Variant:          button.Quiet,
-					DisabledFunc:     effDisabled.Get,
-					ReduceMotionFunc: reducedMemo.Get,
+					Size:    button.Compact,
+					Variant: button.Quiet,
 				},
 				Content: func() {
 					ui.Box().Style(
@@ -1007,7 +1005,7 @@ func renderMachineGroup(
 						})
 					})
 				},
-			})
+			}).Disabled(effDisabled.Get)
 
 			triggerEl = trigger
 			trigger.

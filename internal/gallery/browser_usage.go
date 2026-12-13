@@ -16,7 +16,7 @@ func browserUsage() map[string]string {
 		// a small usage reference. Keep these out of the page's code panel.
 		examples := map[string]string{
 			"foundation": `theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))`,
-			"file-tree":  `filetree.FileTree(&state, filetree.Options{Label: "Project", Height: 352})`,
+			"file-tree":  `filetree.FileTree(&state, filetree.Options{Label: prop.Str("Project"), Height: 352})`,
 			"settings": `settings.Section(settings.SectionOptions{Title: "General"}, func(s *settings.Scope) {
     s.Row(settings.RowOptions{Title: "Auto save"}, func() {
         toggle.Switch(autoSave, toggle.SwitchOptions{Label: "Auto save"})
@@ -36,7 +36,7 @@ func browserUsage() map[string]string {
 			"surface": `surface.Surface(open, surface.Options{Label: "Notes", Drawer: true}, func() {
     surface.PanelHeader(surface.PanelHeaderOptions{Title: "Notes", OnClose: func() { open.Set(false) }})
 }, func() {
-    input.Input(draft, input.Options{Label: "Note"})
+    input.Input(draft, input.Options{Label: prop.Str("Note")})
 }, nil, scroll)`,
 		}
 		s := New()

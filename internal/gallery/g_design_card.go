@@ -124,21 +124,23 @@ func renderTryOnCardHeader(locale, name, desc string, active, compact func() boo
 					}
 					return foundationCopy(locale, "TryOnUsePreset")
 				}
-				button.Button(label, button.Options{
-					IconFunc: func() *ui.SVG {
-						if active() {
-							return icons.Check()
-						}
-						return nil
-					},
-					Style: button.Style{Size: button.Small, ReduceMotion: true, VariantFunc: func() button.Variant {
-						if active() {
-							return button.Neutral
-						}
-						return button.Quiet
-					}},
-				}).Key("use-preset").Style(style.Height(24), style.Padding(0, 7), paintutil.MicroSize(tokens)).
-					Label(func() string { return name + " · " + label() }).OnClick(use)
+				ui.DynamicOn(func() button.Variant {
+					if active() {
+						return button.Neutral
+					}
+					return button.Quiet
+				}, func(v button.Variant) {
+					button.Button(label, button.Options{
+						Icon: func() *ui.SVG {
+							if active() {
+								return icons.Check()
+							}
+							return nil
+						},
+						Style: button.Style{Size: button.Small, Variant: v},
+					}).Key("use-preset").Style(style.Height(24), style.Padding(0, 7), paintutil.MicroSize(tokens)).
+						Label(func() string { return name + " · " + label() }).OnClick(use)
+				})
 			})
 		})
 		ui.Show(full, func() {
@@ -215,7 +217,7 @@ func renderTryOnControls(state *foundationTryOnCardState, locale, name string, c
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(5), style.Align(style.Center)).Children(func() {
 			action := func(id, key string, variant button.Variant, pad float32) {
 				label := foundationCopy(locale, key)
-				button.Button(label, button.Options{Style: button.Style{Variant: variant, Size: button.Small, ReduceMotion: true}}).Key(id).
+				button.Button(label, button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).Key(id).
 					Style(style.Padding(0, pad)).Label(name + " · " + label).OnClick(func() {
 					if variant == button.Quiet {
 						state.query.Set("")
@@ -230,9 +232,9 @@ func renderTryOnControls(state *foundationTryOnCardState, locale, name string, c
 			renderTryOnMenu(state, locale, name, use)
 		})
 		filter := input.Input(state.query, input.Options{
-			Label:       name + " · " + foundationCopy(locale, "TryOnInputLabel"),
-			Placeholder: foundationCopy(locale, "TryOnInputPlaceholder"),
-			Icon:        icons.Search(), Size: button.Small,
+			Label:       func() string { return name + " · " + foundationCopy(locale, "TryOnInputLabel") },
+			Placeholder: func() string { return foundationCopy(locale, "TryOnInputPlaceholder") },
+			Icon:        icons.Search, Size: button.Small,
 		})
 		filter.Key("try-on-input")
 		state.selection.bind(filter, state.query)
@@ -279,7 +281,7 @@ func renderTryOnMenu(state *foundationTryOnCardState, locale, name string, use f
 			}
 			return foundationCopy(locale, material) + " · " + overlay.Get()
 		},
-		Trigger: button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true}},
+		Trigger: button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}},
 		OnAction: func(id string) {
 			switch id {
 			case "inspect":

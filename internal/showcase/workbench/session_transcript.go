@@ -461,12 +461,10 @@ func renderSessionTranscript(
 							}
 							confirm := button.Button(confirmLabel, button.Options{
 								Style: button.Style{
-									Variant:      button.Primary,
-									Size:         button.Small,
-									DisabledFunc: t.qaConfirmed.Get,
-									ReduceMotion: reduced,
+									Variant: button.Primary,
+									Size:    button.Small,
 								},
-							}).Key("qa-confirm-btn")
+							}).Disabled(t.qaConfirmed.Get).Key("qa-confirm-btn")
 							onLaunchClick(confirm, func() {
 								if t.qaConfirmed.Peek() {
 									return

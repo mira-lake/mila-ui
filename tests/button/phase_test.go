@@ -7,6 +7,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -15,7 +16,7 @@ func TestButtonPhaseAcrossEpoch(t *testing.T) {
 		for name, at := range map[string]time.Time{"pre-epoch": time.Unix(-1, 0), "epoch": time.Unix(0, 0)} {
 			t.Run(kind+"/"+name, func(t *testing.T) {
 				view := func() {
-					style := button.Style{IconOnly: true, Busy: true}
+					style := button.Style{IconOnly: true, Busy: prop.True}
 					if kind == "outline" {
 						button.LoadingButton("Load", button.Options{Style: style})
 					} else {

@@ -118,9 +118,10 @@ func TestCreateConfirmPressCannotCrossStateSwap(t *testing.T) {
 	current := ui.NewSignal(&a)
 	var names []string
 	h := testkit.New(t, func() {
-		filetree.FileTree(nil, filetree.Options{
-			StateFunc: current.Get,
-			OnAction:  func(q filetree.FileTreeActionRequest) { names = append(names, q.Name) },
+		ui.DynamicOn(current.Get, func(st *filetree.State) {
+			filetree.FileTree(st, filetree.Options{
+				OnAction: func(q filetree.FileTreeActionRequest) { names = append(names, q.Name) },
+			})
 		})
 	}, testkit.WithSize(500, 400))
 	h.SetLocale("en")

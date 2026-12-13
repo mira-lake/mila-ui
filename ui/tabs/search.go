@@ -328,16 +328,14 @@ func renderTabSearchTrigger(st *tabsState) {
 			size = button.Compact
 		}
 		btn := button.Button(labelFn, button.Options{
-			Icon: icons.ChevronDown(),
+			Icon: icons.ChevronDown,
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         size,
-				IconOnly:     true,
-				SelectedFunc: st.search.openSig.Get,
-				DisabledFunc: st.isDisabled,
-				ReduceMotion: true,
+				Variant:  button.Quiet,
+				Size:     size,
+				IconOnly: true,
+				Selected: st.search.openSig.Get,
 			},
-		}).HasPopup(ui.PopupDialog).Expanded(st.search.openSig)
+		}).Disabled(st.isDisabled).HasPopup(ui.PopupDialog).Expanded(st.search.openSig)
 
 		btn.Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
 			if st.readCompact() {
@@ -551,13 +549,12 @@ func mountTabSearchPopover(st *tabsState) {
 					hub := overlay.NewInputHub()
 					hub.Wrap(func() {
 						ed := input.SearchInput(st.search.querySig, input.SearchOptions{
-							LabelFunc:          labelFn,
-							PlaceholderFunc:    placeholderFn,
+							Label:              labelFn,
+							Placeholder:        placeholderFn,
 							Size:               button.Small,
 							DisableEscapeClear: true,
-							DisabledFunc:       st.isDisabled,
-							ReduceMotion:       true,
 						})
+						ed.Disabled(st.isDisabled)
 						st.search.inputEl = ed
 						ui.OnCleanup(func() {
 							if st.search.inputEl == ed {
@@ -708,9 +705,8 @@ func mountTabSearchPopover(st *tabsState) {
 					}
 					toggleBtn := button.Button(recentTitleFn, button.Options{
 						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Compact,
-							ReduceMotion: true,
+							Variant: button.Quiet,
+							Size:    button.Compact,
 						},
 						Content: func() {
 							ui.DynamicOn(func() [2]bool {
@@ -811,11 +807,9 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 		labelFn := func() string { return itemMemo.Get().Label }
 		rowBtn = button.Button(labelFn, button.Options{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				SelectedFunc: isActiveMemo.Get,
-				DisabledFunc: isDisMemo.Get,
-				ReduceMotion: true,
+				Variant:  button.Quiet,
+				Size:     button.Small,
+				Selected: isActiveMemo.Get,
 			},
 			Content: func() {
 				renderTabSearchLeadingIcon(st, func() *ui.SVG { return itemMemo.Get().Icon }, reserveIcon, func() s.Color {
@@ -868,7 +862,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 					).AccessHidden(true)
 				})
 			},
-		}).Style(
+		}).Disabled(isDisMemo.Get).Style(
 			s.Grow(1),
 			s.Shrink(1),
 			s.MinWidth(0),
@@ -900,11 +894,9 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 				return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsClose", map[string]any{"label": itemMemo.Get().Label})
 			}
 			closeBtn := button.IconButton(closeLabelFn, icons.X(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				DisabledFunc: isDisMemo.Get,
-				ReduceMotion: true,
-			}).KeepFocus()
+				Variant: button.Quiet,
+				Size:    button.Compact,
+			}).Disabled(isDisMemo.Get).KeepFocus()
 			closeGuard := st.guardButton(closeBtn, nil, isDisMemo.Peek)
 			closeBtn.OnClick(func() {
 				if !closeGuard.AllowClick() {
@@ -931,10 +923,8 @@ func renderTabSearchRecentRow(st *tabsState, filteredMemo ui.Reader[*searchFilte
 	labelFn := func() string { return entryMemo.Get().Label }
 	rowBtn := button.Button(labelFn, button.Options{
 		Style: button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Small,
-			DisabledFunc: isDisMemo.Get,
-			ReduceMotion: true,
+			Variant: button.Quiet,
+			Size:    button.Small,
 		},
 		Content: func() {
 			renderTabSearchLeadingIcon(st, func() *ui.SVG { return entryMemo.Get().Icon }, reserveIcon, func() s.Color {
@@ -967,7 +957,7 @@ func renderTabSearchRecentRow(st *tabsState, filteredMemo ui.Reader[*searchFilte
 				})
 			})
 		},
-	}).Style(
+	}).Disabled(isDisMemo.Get).Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Justify(s.Start),

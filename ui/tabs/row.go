@@ -622,11 +622,9 @@ func (row *tabRowRuntime) mountClose(st *tabsState) {
 				return st.onClose == nil || row.disabled.Get()
 			}
 			closeBtn := button.IconButton(closeLabelFn, icons.X(), button.Style{
-				Variant:      button.Quiet,
-				Size:         ctrlSize,
-				DisabledFunc: closeDisFn,
-				ReduceMotion: true,
-			}).TabStop(false).KeepFocus()
+				Variant: button.Quiet,
+				Size:    ctrlSize,
+			}).Disabled(closeDisFn).TabStop(false).KeepFocus()
 
 			closeBtn.Style(
 				s.Position(s.Absolute),

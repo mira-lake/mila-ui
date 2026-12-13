@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestEmbeddedTreeFitsAndKeepsNativeCommands(t *testing.T) {
@@ -15,12 +16,14 @@ func TestEmbeddedTreeFitsAndKeepsNativeCommands(t *testing.T) {
 	st.CollapseAll()
 	searchSig := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{
-			Label:      "Artifacts",
-			HideHeader: true,
-			FitContent: true,
-			Height:     160,
-			SearchFunc: searchSig.Get,
+		ui.DynamicOn(searchSig.Get, func(search bool) {
+			filetree.FileTree(&st, filetree.Options{
+				Label:      prop.Str("Artifacts"),
+				HideHeader: true,
+				FitContent: true,
+				Height:     160,
+				Search:     search,
+			})
 		})
 	}, testkit.WithSize(360, 400))
 	h.Frame()
@@ -78,7 +81,7 @@ func TestFittedTreeCapsAndRevealsOffscreenRows(t *testing.T) {
 		st.Nodes = append(st.Nodes, &filetree.FileNode{ID: fmt.Sprint(i), Name: fmt.Sprintf("file-%04d.go", i), Path: fmt.Sprintf("/file-%04d.go", i)})
 	}
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{Label: "Artifacts", HideHeader: true, FitContent: true, Height: 144})
+		filetree.FileTree(&st, filetree.Options{Label: prop.Str("Artifacts"), HideHeader: true, FitContent: true, Height: 144})
 	}, testkit.WithSize(360, 400))
 	outline, _ := h.AccessByRole(ui.RoleTree, "Artifacts")
 	if outline.Bounds.H > 144 || h.HasText("file-0999.go") {
@@ -99,7 +102,7 @@ func TestFramelessAndFillHeightEmbedding(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(40), s.NoShrink(true))
 			filetree.FileTree(&st, filetree.Options{
-				Label:      "Workspace files",
+				Label:      prop.Str("Workspace files"),
 				HideHeader: true,
 				Frameless:  true,
 				FillHeight: true,
@@ -125,7 +128,7 @@ func TestFramelessAndFillHeightEmbedding(t *testing.T) {
 	hFramed := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			filetree.FileTree(&framed, filetree.Options{
-				Label:      "Framed files",
+				Label:      prop.Str("Framed files"),
 				HideHeader: true,
 				Height:     200,
 			})
@@ -149,7 +152,7 @@ func TestFramelessAndFillHeightEmbedding(t *testing.T) {
 	hFit := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			filetree.FileTree(&fit, filetree.Options{
-				Label:      "Fitted files",
+				Label:      prop.Str("Fitted files"),
 				HideHeader: true,
 				Frameless:  true,
 				FillHeight: true,
@@ -181,10 +184,10 @@ func TestFileTreeCopySubmenuWithRootPath(t *testing.T) {
 	rootPath := ui.NewSignal("/workspace/atlas")
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			Label:        "Project",
-			RootPathFunc: rootPath.Get,
-			HideHeader:   true,
-			Height:       240,
+			Label:      prop.Str("Project"),
+			RootPath:   rootPath.Get,
+			HideHeader: true,
+			Height:     240,
 		})
 	}, testkit.WithSize(420, 320))
 	h.SetLocale("en")

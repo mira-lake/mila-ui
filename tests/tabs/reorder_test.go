@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
@@ -138,9 +139,9 @@ func TestTabsReorderPreservesDraftUndoAndAttention(t *testing.T) {
 		"three": ui.NewSignal(""),
 	}
 	panels := map[string]func(){
-		"one":   func() { input.Input(drafts["one"], input.Options{Label: "editor one"}) },
-		"two":   func() { input.Input(drafts["two"], input.Options{Label: "editor two"}) },
-		"three": func() { input.Input(drafts["three"], input.Options{Label: "editor three"}) },
+		"one":   func() { input.Input(drafts["one"], input.Options{Label: prop.Str("editor one")}) },
+		"two":   func() { input.Input(drafts["two"], input.Options{Label: prop.Str("editor two")}) },
+		"three": func() { input.Input(drafts["three"], input.Options{Label: prop.Str("editor three")}) },
 	}
 
 	h := testkit.New(t, func() {

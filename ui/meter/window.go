@@ -565,8 +565,7 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 						ui.Watch(func() bool {
 							iv := cbInView.Get()
 							op := openMemo.Get()
-							pau := availability.paused.Get()
-							return iv && op && !pau
+							return iv && op
 						}, func(vis, _ bool) {
 							if alive && btnVisibleSig.Peek() != vis {
 								btnVisibleSig.Set(vis)
@@ -1074,17 +1073,18 @@ func (cc *compactionController) mountButton(c *ui.Context, disabledFn, reducedFn
 		}
 		return icons.Minimize2()
 	}
-	action := button.PixelButton(labelFn, button.PixelButtonOptions{
-		SummaryGlyph: true,
-		IconFunc:     iconFn,
-		Style: button.Style{
-			Variant:          button.Neutral,
-			Size:             button.Small,
-			BusyFunc:         func() bool { return cc.phaseSig.Get() == metercore.CompactionRunning },
-			DisabledFunc:     disabledFn,
-			ReduceMotionFunc: func() bool { return reducedFn() || pausedFn() },
-		},
-	})
+	var action ui.Element
+	theme.WithReducedMotion(ui.NewMemo(func() bool { return reducedFn() || pausedFn() }), func() {
+		action = button.PixelButton(labelFn, button.PixelButtonOptions{
+			SummaryGlyph: true,
+			Icon:         iconFn,
+			Style: button.Style{
+				Variant: button.Neutral,
+				Size:    button.Small,
+				Busy:    func() bool { return cc.phaseSig.Get() == metercore.CompactionRunning },
+			},
+		}).Disabled(disabledFn)
+	}).Style(s.MinWidth(0))
 	return action
 }
 

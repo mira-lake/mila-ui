@@ -187,7 +187,7 @@ func TestFileTreeUsageFollowsConfiguration(t *testing.T) {
 	first := fileTreeCode(5, d)
 	d.ReadOnly.Set(true)
 	next := fileTreeCode(5, d)
-	if !strings.Contains(first, "ReadOnly: false") || !strings.Contains(next, "ReadOnly: true") || !strings.Contains(next, "Action:") {
+	if !strings.Contains(first, "ReadOnly: prop.False") || !strings.Contains(next, "ReadOnly: prop.True") || !strings.Contains(next, "Action:") {
 		t.Fatal("usage did not follow the displayed form")
 	}
 }
@@ -271,7 +271,7 @@ func TestFileTreeExplorerSettingsUpdateMatchingUsage(t *testing.T) {
 	d.HideDotFiles.Set(true)
 	d.ReadOnly.Set(true)
 	code := fileTreeCode(8, d)
-	for _, want := range []string{"FileTreeDensityComfortable", "FileTreeSortHost", "FileTreeFolderClickSelectOnly", "HideGuides: true", "IconTint: theme.TintPercent(0)", "AutoReveal: true", "HideIgnored: true", "HideDotFiles: true", "ReadOnly: true", "Height: 416"} {
+	for _, want := range []string{"FileTreeDensityComfortable", "SetSort(filetree.FileTreeSortHost)", "FileTreeFolderClickSelectOnly", "HideGuides: true", "IconTint: theme.TintPercent(0)", "SetAutoReveal(true)", "SetHideIgnored(true)", "SetHideDotFiles(true)", "ReadOnly: prop.True", "Height: 416"} {
 		if !strings.Contains(code, want) {
 			t.Fatalf("usage missing %q", want)
 		}

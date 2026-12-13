@@ -3,13 +3,10 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,60 +25,40 @@ const (
 // Options describes one native editor and its decorative content.
 // Prefix, Suffix and glyphs are not part of the bound editable string.
 // Keep value and Reveal with the original host; never bind temporary copies.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Disable the input by chaining Disabled on the returned editor or an ancestor.
 type Options struct {
-	Label           string
-	LabelFunc       func() string
-	Placeholder     string
-	PlaceholderFunc func() string
-	Prefix          string
-	PrefixFunc      func() string
-	Suffix          string
-	SuffixFunc      func() string
-	Icon            *ui.SVG
-	IconFunc        func() *ui.SVG
-	EndIcon         *ui.SVG
-	EndIconFunc     func() *ui.SVG
-	Size            theme.ControlSize
-	SizeFunc        func() theme.ControlSize
-	Appearance      Appearance
-	AppearanceFunc  func() Appearance
-	// BorderColor customizes the enabled edge when set (s.Color.IsSet()). Invalid state takes priority.
-	BorderColor     s.Color
-	BorderColorFunc func() s.Color
-	Disabled        bool
-	DisabledFunc    func() bool
-	ReadOnly        bool
-	ReadOnlyFunc    func() bool
-	Invalid         bool
-	InvalidFunc     func() bool
-	Password        bool
-	PasswordFunc    func() bool
+	Label       prop.Text
+	Placeholder prop.Text
+	Prefix      prop.Text
+	Suffix      prop.Text
+	Icon        func() *ui.SVG
+	EndIcon     func() *ui.SVG
+	Size        theme.ControlSize
+	Appearance  Appearance
+	// BorderColor customizes the enabled edge when non-nil and returning a set color (s.Color.IsSet()).
+	// Invalid state takes priority.
+	BorderColor func() s.Color
+	ReadOnly    prop.Bool
+	Invalid     prop.Bool
+	Password    bool
 	// Reveal optionally enables an inline visibility button for a local password.
 	// It never reads a stored credential or changes the current text.
-	Reveal     *ui.Signal[bool]
-	RevealFunc func() *ui.Signal[bool]
-	// ValueFunc selects the text signal while mounted. Returning nil uses
-	// a local draft. A source notification in the same batch as a
-	// TextKey.SetText rewrite discards that rewrite, even if the signal
-	// is unchanged. An upstream memo can suppress equal notifications.
-	ValueFunc     func() *ui.Signal[string]
-	MaxLength     int
-	MaxLengthFunc func() int
+	Reveal    *ui.Signal[bool]
+	MaxLength int
 }
 
 // Input builds an inset frame around a real native TextInputBase. It returns
-// that editor, so labels, OnChange/OnSubmit, OnTextKey and selection target the
-// actual input, not the surrounding layout. The host owns current text and all
-// application effects. Passing a nil value creates a local fallback draft.
+// that editor, so labels, OnChange/OnSubmit, OnTextKey, selection, and Disabled
+// target the actual input, not the surrounding layout. The host owns current
+// text and all application effects. Passing a nil value creates a local
+// fallback draft.
 func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 	_, editor := inputControl(value, o, inputControlCfg{})
 	return editor
 }
 
 // stopCaretOnCleanup cancels the native editor's pending blink when its
-// owner goes away. A live editor keeps its ReadOnly bindings across blur
-// and changes of value source.
+// owner goes away. A live editor keeps its ReadOnly bindings across blur.
 func stopCaretOnCleanup(ed *ui.TextInputElement) {
 	c := ui.Current()
 	ui.OnCleanup(func() {
@@ -94,50 +71,27 @@ func stopCaretOnCleanup(ed *ui.TextInputElement) {
 	})
 }
 
-// PasswordInput edits a local secret, optionally revealing it through o.Reveal
-// or o.RevealFunc. Reveal affects presentation only. Do not supply an existing
-// saved credential.
+// PasswordInput edits a local secret, optionally revealing it through o.Reveal.
+// Reveal affects presentation only. Do not supply an existing saved credential.
 func PasswordInput(value *ui.Signal[string], o Options) *ui.TextInputElement {
 	o.Password = true
-	o.PasswordFunc = nil
 	return Input(value, o)
 }
 
 type inputSlotCtx struct {
 	fieldState
-	rtl         ui.Reader[bool]
-	probe       *paintutil.HostProbe
-	ownDisabled func() bool
-	readValue   func() *ui.Signal[string]
-	ownerGen    *ui.Signal[uint64]
-	editorRef   func() *ui.TextInputElement
+	rtl    ui.Reader[bool]
+	value  *ui.Signal[string]
+	editor *ui.TextInputElement
 }
 
 type inputControlCfg struct {
-	pill         func() bool
+	pill         bool
 	groupCorners func() (first, last, trail bool)
 	hub          *overlay.InputHub
-	before       func(*inputSlotCtx)
-	after        func(*inputSlotCtx)
-	onEditor     func(ed *ui.TextInputElement)
-}
-
-func bindMaxLength(ed *ui.TextInputElement, value int, live func() int) {
-	if live == nil {
-		if value > 0 {
-			ed.MaxLength(value)
-		}
-		return
-	}
-	hidden := ui.Current().WindowHidden()
-	ui.Watch(func() int {
-		hidden.Get()
-		return live()
-	}, func(n, _ int) {
-		if ed.Valid() {
-			ed.MaxLength(n)
-		}
-	})
+	before       func()
+	onEditor     func(ed *ui.TextInputElement, ctx *inputSlotCtx)
+	after        func(ctx *inputSlotCtx)
 }
 
 func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.Element, *ui.TextInputElement) {
@@ -145,81 +99,148 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readValue, source := editorValueReaders(value, o.ValueFunc)
-
-	var readReveal func() *ui.Signal[bool]
-	if o.RevealFunc != nil {
-		m := ui.NewMemo(o.RevealFunc)
-		readReveal = m.Get
-	} else {
-		readReveal = func() *ui.Signal[bool] { return o.Reveal }
+	if value == nil {
+		value = ui.NewSignal("")
 	}
-
-	label := fieldTextFor(o.Label, o.LabelFunc)
-	readPlaceholder, placeholderDyn := readers.Option(o.Placeholder, o.PlaceholderFunc)
-	prefix := fieldTextFor(o.Prefix, o.PrefixFunc)
-	suffix := fieldTextFor(o.Suffix, o.SuffixFunc)
-	icon := fieldIconFor(o.Icon, o.IconFunc)
-	endIcon := fieldIconFor(o.EndIcon, o.EndIconFunc)
-	readSize := readers.Value(o.Size, o.SizeFunc)
-	readApp := readers.Value(o.Appearance, o.AppearanceFunc)
-	readBorderCol := readers.Live(o.BorderColor, o.BorderColorFunc)
-	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readRO := readers.Live(o.ReadOnly, o.ReadOnlyFunc)
-	readInv := readers.Live(o.Invalid, o.InvalidFunc)
-	readPass, passDyn := readers.Option(o.Password, o.PasswordFunc)
-
-	readPill := cfg.pill
-	if readPill == nil {
-		readPill = readers.False
-	}
-
-	// Track owner & reveal generations across ValueFunc / RevealFunc swaps.
-	ownerGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	revealGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	curRevealOwner := peekReveal(readReveal)
-
-	if o.ValueFunc != nil || o.RevealFunc != nil {
-		type revealPair struct {
-			gen uint64
-			r   *ui.Signal[bool]
-		}
-		lastGen := uint64(1)
-		readers.WatchSnapshot(func() revealPair {
-			return revealPair{gen: ownerGenSig.Get(), r: readReveal()}
-		}, func(next, _ revealPair) {
-			if !alive {
-				return
-			}
-			if next.gen != lastGen || next.r != curRevealOwner {
-				lastGen = next.gen
-				curRevealOwner = next.r
-				revealGenSig.Set(revealGenSig.Peek() + 1)
-			}
-		})
-	}
+	readOnly := propBoolReader(o.ReadOnly)
+	invalid := propBoolReader(o.Invalid)
 
 	frame := newFieldFrame()
-	probe, disabled := fieldHost(frame, readOwnDis, ownDisDyn)
-	tokens := probe.Tokens()
-	hasSlots := cfg.before != nil || cfg.after != nil
+	tokens := paintutil.ObserveTheme(frame)
 	var rtlReader ui.Reader[bool]
-	if cfg.groupCorners != nil || hasSlots {
+	if cfg.groupCorners != nil || cfg.before != nil || cfg.after != nil {
 		rtlReader = mount.WatchRTL(c, frame)
 	}
 
-	readOnlyMemo := ui.NewMemo(readRO)
-	invalidMemo := ui.NewMemo(readInv)
-
-	state := fieldState{
-		size: readSize, appearance: readApp,
-		tokens: tokens, disabled: disabled,
-		readOnly: readOnlyMemo, invalid: invalidMemo,
+	needLeading := o.Icon != nil || o.Prefix != nil
+	var hasLeading func() bool
+	if needLeading {
+		hasLeading = ui.NewMemo(func() bool {
+			return (o.Icon != nil && o.Icon() != nil) || prop.ReadText(o.Prefix) != ""
+		}).Get
 	}
+	needTrailing := o.Suffix != nil || o.EndIcon != nil
+	var hasTrailing func() bool
+	if needTrailing {
+		hasTrailing = ui.NewMemo(func() bool {
+			return prop.ReadText(o.Suffix) != "" || (o.EndIcon != nil && o.EndIcon() != nil)
+		}).Get
+	}
+
+	var leadingDis *disabledRelay
+	if needLeading {
+		leadingDis = newDisabledRelay()
+	}
+
+	var editor *ui.TextInputElement
+	var edDisabled ui.Reader[bool]
+	var state fieldState
+
+	frame.Children(func() {
+		if cfg.before != nil {
+			cfg.before()
+		}
+		if needLeading {
+			leadState := fieldState{
+				size: o.Size, appearance: o.Appearance,
+				tokens: tokens, disabled: leadingDis,
+				readOnly: readOnly, invalid: invalid,
+			}
+			ui.Show(hasLeading, func() {
+				leadState.affixRow(true, func() {
+					leadState.affixIcon(o.Icon)
+					leadState.affixText(o.Prefix, s.Attr{})
+				})
+			})
+		}
+
+		mountEditor := func() {
+			editor = ui.TextInputBase(value)
+			stopCaretOnCleanup(editor)
+			bindTextLabel(editor.Element, o.Label)
+			if o.Placeholder != nil {
+				editor.Placeholder(o.Placeholder)
+			}
+			if o.ReadOnly != nil {
+				editor.ReadOnly(readOnly.Get)
+			}
+			if o.Invalid != nil {
+				editor.Element.Invalid(invalid.Get)
+			}
+			if o.Password {
+				if o.Reveal != nil {
+					editor.Password(func() bool { return !o.Reveal.Get() })
+				} else {
+					editor.Password(true)
+				}
+			}
+			if o.MaxLength > 0 {
+				editor.MaxLength(o.MaxLength)
+			}
+
+			edDisabled = paintutil.EffectiveDisabled(editor.Element)
+			if leadingDis != nil {
+				leadingDis.bind(edDisabled, &alive)
+			}
+			state = fieldState{
+				size: o.Size, appearance: o.Appearance,
+				tokens: tokens, disabled: edDisabled,
+				readOnly: readOnly, invalid: invalid,
+			}
+			editor.Element.FocusRing(false).DimDisabled(false)
+			state.bindEditorStyle(editor.Element, hasLeading, hasTrailing, false)
+		}
+		if cfg.hub != nil {
+			wrap := cfg.hub.Wrap(mountEditor)
+			wrap.Style(s.Grow(1), s.MinWidth(0))
+		} else {
+			mountEditor()
+		}
+
+		slotCtx := &inputSlotCtx{
+			fieldState: state,
+			rtl:        rtlReader,
+			value:      value,
+			editor:     editor,
+		}
+		if cfg.onEditor != nil {
+			cfg.onEditor(editor, slotCtx)
+		}
+
+		if needTrailing {
+			ui.Show(hasTrailing, func() {
+				state.affixRow(false, func() {
+					state.affixText(o.Suffix, s.Attr{})
+					state.affixIcon(o.EndIcon)
+				})
+			})
+		}
+		if o.Password && o.Reveal != nil {
+			side, margin := fieldActionGeometry(o.Size)
+			bindReveal(o.Reveal, o.Size, edDisabled).Style(
+				s.Size(side),
+				s.Margin(margin),
+				s.BorderWidth(0),
+				s.BorderColor(s.Transparent),
+				s.Radius(func() float32 {
+					return theme.NestedRadius(effectiveControlRadius(tokens.Get(), o.Size, o.Appearance, cfg.pill), 2)
+				}),
+			)
+		}
+		if cfg.after != nil {
+			cfg.after(slotCtx)
+		}
+	})
+
 	groupCorners := cfg.groupCorners
-	bindFrame(frame, readSize, func() fieldFrame {
-		f := state.frame(frame, false, readBorderCol())
-		f.radius = effectiveControlRadius(f.tok, readSize(), f.app, readPill())
+	borderColor := o.BorderColor
+	bindFrame(frame, o.Size, func() fieldFrame {
+		var custom s.Color
+		if borderColor != nil {
+			custom = borderColor()
+		}
+		f := state.frame(frame, false, custom)
+		f.radius = effectiveControlRadius(f.tok, o.Size, f.app, cfg.pill)
 		if groupCorners != nil && f.app != Underlined && f.app != Borderless {
 			f.grouped = true
 			f.left, f.right, f.trail = groupCorners()
@@ -228,164 +249,6 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			}
 		}
 		return f
-	})
-
-	hasLeading := func() bool { return icon.present() || prefix.present() }
-	if icon.dynamic || prefix.dynamic {
-		hasLeading = ui.NewMemo(hasLeading).Get
-	}
-	hasTrailing := func() bool { return suffix.present() || endIcon.present() }
-	if suffix.dynamic || endIcon.dynamic {
-		hasTrailing = ui.NewMemo(hasTrailing).Get
-	}
-
-	var activeEditor *ui.TextInputElement
-	var slotCtx *inputSlotCtx
-	if hasSlots {
-		slotCtx = &inputSlotCtx{
-			fieldState:  state,
-			rtl:         rtlReader,
-			probe:       probe,
-			ownDisabled: readOwnDis,
-			readValue:   readValue,
-			ownerGen:    ownerGenSig,
-			editorRef:   func() *ui.TextInputElement { return activeEditor },
-		}
-	}
-
-	buildEditor := func() *ui.TextInputElement {
-		var ed *ui.TextInputElement
-		mountIn := func() {
-			if source != nil {
-				ownerBox := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center)).DimDisabled(false)
-				ownerBox.Children(func() {
-					ed = bindSwappableEditor(source, ownerBox, ownerGenSig, &alive)
-				})
-			} else {
-				ed = ui.TextInputBase(peekText(readValue))
-			}
-			stopCaretOnCleanup(ed)
-			label.bindLabel(ed.Element)
-			if placeholderDyn {
-				ed.Placeholder(readPlaceholder)
-			} else if o.Placeholder != "" {
-				ed.Placeholder(o.Placeholder)
-			}
-			if o.ReadOnlyFunc != nil {
-				ed.ReadOnly(readOnlyMemo)
-			} else if o.ReadOnly {
-				ed.ReadOnly(true)
-			}
-			if o.InvalidFunc != nil {
-				ed.Element.Invalid(invalidMemo)
-			} else if o.Invalid {
-				ed.Element.Invalid(true)
-			}
-			if passDyn || o.Reveal != nil || o.RevealFunc != nil {
-				ed.Password(func() bool {
-					if !readPass() {
-						return false
-					}
-					rev := readReveal()
-					return rev == nil || !rev.Get()
-				})
-			} else if o.Password {
-				ed.Password(true)
-			}
-			bindMaxLength(ed, o.MaxLength, o.MaxLengthFunc)
-
-			ed.Element.FocusRing(false).DimDisabled(false).Style(
-				s.Grow(1),
-				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
-					return state.editorStyle(hasLeading(), hasTrailing(), nil)
-				}),
-			)
-			if cfg.onEditor != nil {
-				cfg.onEditor(ed)
-			}
-		}
-		if cfg.hub != nil {
-			wrap := cfg.hub.Wrap(mountIn)
-			wrap.Style(s.Grow(1), s.MinWidth(0))
-		} else {
-			mountIn()
-		}
-		activeEditor = ed
-		return ed
-	}
-
-	renderReveal := func() {
-		labelFn := func() string {
-			loc := i18n.ResolveLocaleIn(c)
-			rev := readReveal()
-			if rev != nil && rev.Get() {
-				return i18n.TextFor(loc, "passwordHide", nil)
-			}
-			return i18n.TextFor(loc, "passwordShow", nil)
-		}
-		iconFn := func() *ui.SVG {
-			rev := readReveal()
-			if rev != nil && rev.Get() {
-				return icons.EyeOff()
-			}
-			return icons.Eye()
-		}
-		btn := button.Button(labelFn, button.Options{
-			IconFunc: iconFn,
-			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         peekSize(readSize),
-				IconOnly:     true,
-				DisabledFunc: readOwnDis,
-				ReduceMotion: true,
-			},
-		}).DimDisabled(false).Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			sz := readSize()
-			app := readApp()
-			radius := effectiveControlRadius(tok, sz, app, readPill())
-			return fieldActionStyle(sz, radius)
-		}))
-		guard := mount.GuardPress(btn, probe, revealGenSig.Peek, func() bool {
-			return ui.Untrack(readOwnDis) || probe.Peek() || peekReveal(readReveal) == nil
-		})
-		btn.OnClick(func() {
-			if !guard.AllowClick() {
-				return
-			}
-			rev := peekReveal(readReveal)
-			if rev == nil {
-				return
-			}
-			rev.Set(!rev.Peek())
-		})
-	}
-
-	var editor *ui.TextInputElement
-	frame.Children(func() {
-		if cfg.before != nil {
-			cfg.before(slotCtx)
-		}
-		showSlot(icon.dynamic || prefix.dynamic, hasLeading, func() {
-			state.affixRow(true, func() {
-				showSlot(icon.dynamic, icon.present, func() { state.affixIcon(icon) })
-				state.affixText(prefix, s.Attr{})
-			})
-		})
-		editor = buildEditor()
-		showSlot(suffix.dynamic || endIcon.dynamic, hasTrailing, func() {
-			state.affixRow(false, func() {
-				state.affixText(suffix, s.Attr{})
-				showSlot(endIcon.dynamic, endIcon.present, func() { state.affixIcon(endIcon) })
-			})
-		})
-		showSlot(passDyn || o.RevealFunc != nil, func() bool {
-			return readPass() && readReveal() != nil
-		}, renderReveal)
-		if cfg.after != nil {
-			cfg.after(slotCtx)
-		}
 	})
 
 	return frame, editor

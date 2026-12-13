@@ -64,7 +64,7 @@ func TestRevealActionsDisabledRowDoesNotRevealOnHoverAndSnapsUnderReduceMotion(t
 		return []list.Item{{
 			ID: "commit", Title: "Disabled row", Disabled: itemDisabled.Get(),
 			Actions: func() {
-				button.Button("Copy", button.Options{Style: button.Style{ReduceMotion: true}}).Style(s.Width(44), s.Height(24))
+				button.Button("Copy", button.Options{}).Style(s.Width(44), s.Height(24))
 			},
 		}}
 	}
@@ -114,7 +114,7 @@ func TestStandaloneRowRevealBlocksDirectPressAndAllowsTabAndShiftTab(t *testing.
 			list.Row(list.Item{
 				ID: "item-1", Title: "Standalone item",
 				Actions: func() {
-					button.Button("Remove", button.Options{Style: button.Style{ReduceMotion: true}}).
+					button.Button("Remove", button.Options{}).
 						Style(s.Width(56), s.Height(24)).
 						OnClick(func() { calls++ })
 				},

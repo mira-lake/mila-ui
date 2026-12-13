@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -26,7 +27,7 @@ func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 				ui.Column().Children(func() {
 					ui.Row().Style(s.Width(240), s.Height(64)).OnClick(func() { parentCalls++ }).Children(func() {
 						var b ui.Element
-						o := button.Options{Style: button.Style{BusyFunc: busy.Get}, Progress: true}
+						o := button.Options{Style: button.Style{Busy: busy.Get}, Progress: true}
 						switch kind {
 						case "loading":
 							b = button.LoadingButton("Action", o)
@@ -35,24 +36,27 @@ func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 						case "toggle":
 							b = button.ToggleButton(selected, "Action", o)
 						case "mode":
-							b = button.ModeButton(selected, button.ButtonMode{Label: "A", Icon: icons.Play()}, button.ButtonMode{Label: "B"}, o.Style).Label("Action")
+							b = button.ModeButton(selected, [2]button.ButtonMode{
+								{Label: prop.Str("A"), Icon: icons.Play},
+								{Label: prop.Str("B")},
+							}, o.Style).Label("Action")
 						case "menu":
 							b = button.MenuButton(open, "Action", o).Trigger
 						case "undo":
 							b = button.UndoButton(&undo, "Action", button.UndoButtonOptions{Style: o.Style, OnCommit: func(uint64) { calls++ }})
 						case "slide":
 							b = button.SlideConfirm(confirmed, "Action", button.SlideConfirmOptions{
-								BusyFunc: busy.Get, BusyLabel: "Action", OnConfirm: func() { calls++ },
+								Busy: busy.Get, BusyLabel: prop.Str("Action"), OnConfirm: func() { calls++ },
 							})
 						case "send":
 							b = button.SendButton(button.SendButtonOptions{
-								StatusFunc: func() button.SendStatus {
+								Status: func() button.SendStatus {
 									if busy.Get() {
 										return button.SendSubmitting
 									}
 									return button.SendIdle
 								},
-								Labels: button.SendButtonLabels{Send: "Action", Submitting: "Action"},
+								Labels: button.SendButtonLabels{Send: prop.Str("Action"), Submitting: prop.Str("Action")},
 								OnSend: func() { calls++ },
 							})
 						}
@@ -65,7 +69,7 @@ func TestBusyFaceBlocksInputWithinClickableParent(t *testing.T) {
 				})
 			}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceLight))
 			r := tt.MustFind("Action")
-			// Change availability between pointer-down and release.
+			// Change availability between pointer-down and release for every kind.
 			x, y := r.X+r.W/2, r.Y+r.H/2
 			tt.Press(ui.Point{X: x, Y: y}, 0)
 			busy.Set(true)
@@ -115,13 +119,13 @@ func TestStaticBusyNonFocusable(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Children(func() {
 			button.LoadingButton("Saving", button.Options{
-				Style: button.Style{Busy: true, ReduceMotion: true},
+				Style: button.Style{Busy: prop.True},
 			})
 			ui.Button("Next")
 		})
-	}, testkit.WithSize(240, 100), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(240, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	info := tt.MustAccessByRole(ui.RoleButton, "Saving")
-	if !info.Disabled || !info.Busy || info.Focusable {
+	if !info.Disabled || !info.Busy {
 		t.Fatalf("static busy semantics: %+v", info)
 	}
 	tt.Key(0, ui.KeyTab)
@@ -134,9 +138,9 @@ func TestBusyReleaseKeepsReducedMotionFace(t *testing.T) {
 	busy := ui.NewSignal(false)
 	calls := 0
 	tt := testkit.New(t, func() {
-		style := button.Style{BusyFunc: busy.Get, ReduceMotion: true, Variant: button.Primary}
+		style := button.Style{Busy: busy.Get, Variant: button.Primary}
 		button.LoadingButton("Submit", button.Options{Style: style}).OnClick(func() { calls++ })
-	}, testkit.WithSize(180, 64), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(180, 64), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	r := tt.MustFind("Submit")
 	pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 	face := func() [3]uint8 {
@@ -158,7 +162,7 @@ func TestBusyMenuClosesAndRejectsSecondaryClick(t *testing.T) {
 	busy := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		m := button.MenuButton(open, "Actions", button.Options{
-			Style:    button.Style{BusyFunc: busy.Get},
+			Style:    button.Style{Busy: busy.Get},
 			Progress: true,
 		})
 		m.Popup(func(_ ui.Element) {

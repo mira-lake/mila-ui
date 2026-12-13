@@ -3,55 +3,32 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Static slots need no group. A dynamic slot owns its children and their
-// subscriptions only while its condition holds.
-func showSlot(dynamic bool, visible func() bool, build func()) {
-	if dynamic {
-		ui.Show(visible, build)
-	} else if ui.Untrack(visible) {
-		build()
+func bindTextLabel(el ui.Element, label prop.Text) {
+	if label != nil {
+		el.Label(label)
 	}
 }
 
-type fieldIcon struct {
-	read    func() *ui.SVG
-	dynamic bool
-}
-
-func fieldIconFor(icon *ui.SVG, fn func() *ui.SVG) fieldIcon {
-	read, dynamic := readers.Option(icon, fn)
-	return fieldIcon{read: read, dynamic: dynamic}
-}
-
-func (icon fieldIcon) present() bool { return icon.read() != nil }
-
-func (icon fieldIcon) element() ui.Element {
-	if icon.dynamic {
-		return ui.Icon(icon.read).AccessHidden(true)
-	}
-	return ui.Icon(icon.read()).AccessHidden(true)
-}
-
-type fieldText struct {
+type groupLabel struct {
 	read    func() string
 	dynamic bool
 }
 
-func fieldTextFor(value string, fn func() string) fieldText {
-	read, dynamic := readers.Option(value, fn)
-	return fieldText{read: read, dynamic: dynamic}
-}
-
-func groupText[S ui.StringValue](text S) fieldText {
+func groupLabelFor[S ui.StringValue](text S) groupLabel {
 	read, dynamic, _ := readers.MemoString(text)
-	return fieldText{read, dynamic}
+	return groupLabel{read: read, dynamic: dynamic}
 }
 
-func (t fieldText) bindLabel(el ui.Element) {
+func (t groupLabel) bindLabel(el ui.Element) {
 	if t.dynamic {
 		el.Label(t.read)
 	} else if label := t.read(); label != "" {
@@ -59,26 +36,19 @@ func (t fieldText) bindLabel(el ui.Element) {
 	}
 }
 
-func (t fieldText) optional() ui.Element {
-	el := t.element()
-	if t.dynamic {
-		el.Hidden(func() bool { return !t.present() })
-	}
-	return el
-}
-
-func (t fieldText) present() bool { return t.read() != "" }
-
-func (t fieldText) element() ui.Element {
+func (t groupLabel) element() ui.Element {
 	if t.dynamic {
 		return ui.Text(t.read)
 	}
 	return ui.Text(t.read())
 }
 
-func peekSize(read func() theme.ControlSize) (size theme.ControlSize) {
-	readers.Untrack(func() { size = read() })
-	return size
+func (t groupLabel) optional() ui.Element {
+	el := t.element()
+	if t.dynamic {
+		el.Hidden(func() bool { return t.read() == "" })
+	}
+	return el
 }
 
 func fieldFontSize(tok *theme.Tokens, size theme.ControlSize) float32 {
@@ -112,18 +82,12 @@ func fieldEditorHeight(size theme.ControlSize, app Appearance) float32 {
 	return size.Height() - 2*theme.BorderWidthBase
 }
 
-func fieldActionStyle(size theme.ControlSize, radius float32) s.Attr {
-	side, margin := size.Height()-8, float32(3)
+func fieldActionGeometry(size theme.ControlSize) (side, margin float32) {
+	side, margin = size.Height()-8, 3
 	if size.Height() < theme.ControlHeightSmall {
 		side, margin = size.Height()-4, 1
 	}
-	return s.Of(
-		s.Size(max(float32(16), side)),
-		s.Margin(margin),
-		s.Radius(theme.NestedRadius(radius, 2)),
-		s.BorderWidth(0),
-		s.BorderColor(s.Transparent),
-	)
+	return max(float32(16), side), margin
 }
 
 func fieldPadding(size theme.ControlSize, app Appearance) (outer, gap float32) {
@@ -138,78 +102,125 @@ func fieldPadding(size theme.ControlSize, app Appearance) (outer, gap float32) {
 }
 
 func (state fieldState) affixRow(leading bool, content func()) {
+	outer, gap := fieldPadding(state.size, state.appearance)
+	start, end := outer, gap
+	if !leading {
+		start, end = end, start
+	}
 	ui.Row().Style(
 		s.NoShrink(true),
 		s.Align(s.Center),
-		s.Dynamic(func() s.Attr {
-			outer, gap := fieldPadding(state.size(), state.appearance())
-			start, end := outer, gap
-			if !leading {
-				start, end = end, start
-			}
-			return s.Of(s.Gap(gap), s.Padding(s.Pad(0, end, 0, start).Logical()))
-		}),
+		s.Gap(gap),
+		s.Padding(s.Pad(0, end, 0, start).Logical()),
 	).Children(content)
 }
 
-func (state fieldState) affixIcon(icon fieldIcon) {
-	icon.element().Style(s.Dynamic(func() s.Attr {
-		tok := state.tokens.Get()
-		hint := tok.Text.Muted
-		if state.disabled.Get() {
-			hint = tok.Disabled.Text
-		}
-		return s.Of(s.Size(state.size().IconSize()), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-	}))
-}
-
-func (state fieldState) textStyle(affix bool) s.Attr {
-	tok := state.tokens.Get()
-	ink := tok.Text.Primary
-	if affix {
-		ink = tok.Text.Muted
+func (state fieldState) affixIcon(icon func() *ui.SVG) {
+	if icon == nil {
+		return
 	}
-	if state.disabled.Get() {
-		ink = tok.Disabled.Text
-	}
-	return s.Of(s.FontSize(fieldFontSize(tok, state.size())), s.TextColor(ink), s.Disabled(s.TextColor(tok.Disabled.Text)))
-}
-
-func (state fieldState) affixText(text fieldText, layout s.Attr) {
-	showSlot(text.dynamic, text.present, func() {
-		text.element().AccessHidden(true).Style(s.SingleLine(true), layout,
-			s.Dynamic(func() s.Attr { return state.textStyle(true) }))
+	ui.Show(func() bool { return icon() != nil }, func() {
+		ui.Icon(icon).AccessHidden(true).Style(
+			s.Size(state.size.IconSize()),
+			s.TextColor(func() s.Color {
+				tok := state.tokens.Get()
+				if state.disabled.Get() {
+					return tok.Disabled.Text
+				}
+				return tok.Text.Muted
+			}),
+		)
 	})
 }
 
-func (state fieldState) editorStyle(leading, trailing bool, mono func() bool) s.Attr {
-	tok := state.tokens.Get()
-	size, app := state.size(), state.appearance()
-	outer, _ := fieldPadding(size, app)
-	start, end := outer, outer
-	if leading {
-		start = 0
-	}
-	if trailing {
-		end = 0
-	}
-	ink, hint := tok.Text.Primary, tok.Text.Muted
-	if state.disabled.Get() {
-		ink, hint = tok.Disabled.Text, tok.Disabled.Text
-	}
-	var font s.Attr
-	if mono != nil {
-		font = s.Font(resolveFontFamily(tok, mono()))
-	}
+func (state fieldState) textStyle(affix bool) s.Attr {
 	return s.Of(
-		s.Height(fieldEditorHeight(size, app)),
-		s.Padding(s.Pad(0, end, 0, start).Logical()),
-		font,
-		s.FontSize(fieldFontSize(tok, size)),
-		s.TextColor(ink),
-		s.PlaceholderColor(hint),
-		s.CaretColor(ink),
-		s.SelectionColor(tok.Selection.TextSurface),
-		s.Disabled(s.TextColor(tok.Disabled.Text), s.PlaceholderColor(tok.Disabled.Text)),
+		s.FontSize(func() float32 { return fieldFontSize(state.tokens.Get(), state.size) }),
+		s.TextColor(func() s.Color {
+			tok := state.tokens.Get()
+			if state.disabled.Get() {
+				return tok.Disabled.Text
+			}
+			if affix {
+				return tok.Text.Muted
+			}
+			return tok.Text.Primary
+		}),
 	)
+}
+
+func (state fieldState) affixText(text prop.Text, layout s.Attr) {
+	if text == nil {
+		return
+	}
+	ui.Show(func() bool { return text() != "" }, func() {
+		ui.Text(text).AccessHidden(true).Style(s.SingleLine(true), layout, state.textStyle(true))
+	})
+}
+
+func (state fieldState) bindEditorStyle(ed ui.Element, hasLeading, hasTrailing func() bool, mono bool) {
+	outer, _ := fieldPadding(state.size, state.appearance)
+	var padAttr s.Attr
+	if hasLeading == nil && hasTrailing == nil {
+		padAttr = s.Padding(s.Pad(0, outer, 0, outer).Logical())
+	} else {
+		padAttr = s.Dynamic(func() s.Attr {
+			start, end := outer, outer
+			if hasLeading != nil && hasLeading() {
+				start = 0
+			}
+			if hasTrailing != nil && hasTrailing() {
+				end = 0
+			}
+			return s.Padding(s.Pad(0, end, 0, start).Logical())
+		})
+	}
+	var fontAttr s.Attr
+	if mono {
+		fontAttr = s.Font(func() string { return resolveFontFamily(state.tokens.Get(), true) })
+	}
+	ed.Style(
+		s.Grow(1),
+		s.MinWidth(0),
+		s.Height(fieldEditorHeight(state.size, state.appearance)),
+		padAttr,
+		fontAttr,
+		s.FontSize(func() float32 { return fieldFontSize(state.tokens.Get(), state.size) }),
+		paintutil.EditorInk(state.tokens),
+	)
+}
+
+// bindReveal builds the shared inline password visibility toggle button.
+// Callers supply outer sizing and corner radius for their trailing slot.
+func bindReveal(reveal *ui.Signal[bool], size theme.ControlSize, disabled ui.Reader[bool]) ui.Element {
+	c := ui.Current()
+	labelFn := func() string {
+		loc := i18n.ResolveLocaleIn(c)
+		if reveal != nil && reveal.Get() {
+			return i18n.TextFor(loc, "passwordHide", nil)
+		}
+		return i18n.TextFor(loc, "passwordShow", nil)
+	}
+	iconFn := func() *ui.SVG {
+		if reveal != nil && reveal.Get() {
+			return icons.EyeOff()
+		}
+		return icons.Eye()
+	}
+	btn := button.Button(labelFn, button.Options{
+		Icon: iconFn,
+		Style: button.Style{
+			Variant:  button.Quiet,
+			Size:     size,
+			IconOnly: true,
+		},
+	}).Disabled(func() bool { return reveal == nil || disabled.Get() }).DimDisabled(false)
+	btn.OnClick(func() {
+		ui.Flush()
+		if reveal == nil || disabled.Peek() {
+			return
+		}
+		reveal.Set(!reveal.Peek())
+	})
+	return btn
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -398,15 +399,17 @@ func renderComposerAttachmentsFileTree(d *composerAttachmentsDemo, height func()
 		ui.Text(composerAttachmentsCopy(locale, "TreeDragHint")).
 			Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.Width(style.Fill), style.MinWidth(0))
 
-		filetree.FileTree(&d.Tree, filetree.Options{
-			Label:             composerAttachmentsCopy(locale, "TreeLabel"),
-			HeightFunc:        height,
-			FitContent:        true,
-			HideHeader:        true,
-			Multiple:          true,
-			ReadOnly:          true,
-			AllowExternalDrag: true,
-		}).Key("composer-attachments-filetree")
+		ui.DynamicOn(height, func(h float32) {
+			filetree.FileTree(&d.Tree, filetree.Options{
+				Label:             func() string { return composerAttachmentsCopy(c.Locale(), "TreeLabel") },
+				Height:            h,
+				FitContent:        true,
+				HideHeader:        true,
+				Multiple:          true,
+				ReadOnly:          prop.True,
+				AllowExternalDrag: prop.True,
+			}).Key("composer-attachments-filetree")
+		})
 	})
 }
 
@@ -462,8 +465,8 @@ func (d *composerAttachmentsDemo) source() string {
 
 filetree.FileTree(&m.Tree, filetree.Options{
     Multiple:          true,
-    ReadOnly:          true,
-    AllowExternalDrag: true,
+    ReadOnly:          prop.True,
+    AllowExternalDrag: prop.True,
 }).Key("workspace-tree")
 
 composer.Composer(&m.Composer, composer.Options{

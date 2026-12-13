@@ -647,14 +647,12 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 					ui.Show(narrowRetry, func() {
 						rb := button.Button(retryLabel, button.Options{
 							Style: button.Style{
-								Size:             button.Small,
-								Pill:             true,
-								IconOnly:         true,
-								DisabledFunc:     v.ownDisabled.Get,
-								ReduceMotionFunc: rowReduced.Get,
+								Size:     button.Small,
+								Pill:     true,
+								IconOnly: true,
 							},
-							Icon: icons.RotateCw(),
-						}).Style(s.Size(30, 30)).Label(retryAria)
+							Icon: icons.RotateCw,
+						}).Disabled(v.ownDisabled.Get).Style(s.Size(30, 30)).Label(retryAria)
 						mount.BindGuardedClick(rb, nil, func() {
 							v.retryItem(k.id)
 						})
@@ -662,13 +660,11 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 					}, func() {
 						rb := button.Button(retryLabel, button.Options{
 							Style: button.Style{
-								Size:             button.Small,
-								Pill:             true,
-								DisabledFunc:     v.ownDisabled.Get,
-								ReduceMotionFunc: rowReduced.Get,
+								Size: button.Small,
+								Pill: true,
 							},
-							Icon: icons.RotateCw(),
-						}).Style(s.Height(30)).Label(retryAria).Tooltip(retryLabel)
+							Icon: icons.RotateCw,
+						}).Disabled(v.ownDisabled.Get).Style(s.Height(30)).Label(retryAria).Tooltip(retryLabel)
 						mount.BindGuardedClick(rb, nil, func() {
 							v.retryItem(k.id)
 						})
@@ -680,12 +676,10 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 					return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneRemove", nil)
 				}
 				xb := button.IconButton(removeTip, icons.X(), button.Style{
-					Size:             button.Small,
-					Variant:          button.Quiet,
-					Pill:             true,
-					DisabledFunc:     v.ownDisabled.Get,
-					ReduceMotionFunc: rowReduced.Get,
-				}).Style(s.Size(32, 32)).Label(func() string {
+					Size:    button.Small,
+					Variant: button.Quiet,
+					Pill:    true,
+				}).Disabled(v.ownDisabled.Get).Style(s.Size(32, 32)).Label(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneRemoveFile", map[string]any{"name": rowMemo.Get().name})
 				})
 				mount.BindGuardedClick(xb, nil, func() {

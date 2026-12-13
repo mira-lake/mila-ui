@@ -85,7 +85,7 @@ func renderBrowserActions(v *view, item rankedItem, active, hover ui.Reader[bool
 	}
 	label := i18n.TextFor(i18n.ResolveLocaleIn(h.c), "pathPickerOpenFolder", nil)
 	drill := button.IconButton(label, forwardChevron(peekDirection(h.c)), button.Style{
-		Variant: button.Quiet, Size: button.Small, ReduceMotion: v.reduced,
+		Variant: button.Quiet, Size: button.Small,
 	}).Style(s.When(active.Get, s.Background(tok.Accent.Blue.Surface), s.TextColor(tok.Accent.Blue.Text))).KeepFocus().TabStop(false)
 	h.click(drill, func() {
 		if act.available() {

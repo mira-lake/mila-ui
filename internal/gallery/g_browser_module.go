@@ -163,7 +163,7 @@ func (s *State) moduleBody(entry CatalogEntry, view ui.Reader[*moduleSlot], body
 func (s *State) moduleHeading(entry CatalogEntry) {
 	name := func() string { return displayName(s.currentLocale(), entry) }
 	open := func() { s.browserNavigateReference(entry) }
-	button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).Key("heading").Tooltip(name).Style(
+	button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("heading").Tooltip(name).Style(
 		style.MinWidth(0), style.Justify(style.Start), style.Padding(0, 6), style.Margin(0, 0, 0, -6), style.Height(28), style.FontWeight(600),
 		theme.Style(func(t *theme.Tokens) style.Attr {
 			return style.Of(style.FontSize(t.Typography.Section), style.TextColor(t.Text.Primary))
@@ -178,7 +178,7 @@ func (s *State) moduleHeading(entry CatalogEntry) {
 		})
 	}
 	ui.Spacer()
-	button.Button(browserLabel("moduleOpenForm"), button.Options{EndIcon: icons.ArrowRight(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open-single").Style(paintutil.SecondaryText(theme.TokensOf())).OnClick(open)
+	button.Button(browserLabel("moduleOpenForm"), button.Options{EndIcon: icons.ArrowRight, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("open-single").Style(paintutil.SecondaryText(theme.TokensOf())).OnClick(open)
 }
 
 func (s *State) trackModule(d *documentState, width ui.Reader[float32], sections []moduleOverviewSection, viewport, header ui.Reader[ui.Size], measured ui.Reader[uint64]) {

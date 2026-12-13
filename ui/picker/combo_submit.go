@@ -15,35 +15,117 @@ type swappableQueryEditor struct {
 	preedit       *overlay.PreeditTracker
 	readOrigQuery func() *ui.Signal[string]
 	curOwner      *ui.Signal[string]
+	proxy         *ui.Signal[string]
 }
 
 func mountSwappableQueryEditor(
 	readOrigQuery func() *ui.Signal[string],
+	queryDyn bool,
 	onUserEdit func(text string),
 	onSwap func(prev *ui.Signal[string]),
 	onInputEvent func(ev ui.InputEvent, marked bool),
 ) *swappableQueryEditor {
+	initOwner := ui.Untrack(readOrigQuery)
+	var proxy *ui.Signal[string]
+	if !queryDyn && initOwner != nil {
+		proxy = initOwner
+	} else {
+		initText := ""
+		if initOwner != nil {
+			initText = initOwner.Peek()
+		}
+		proxy = ui.NewSignal(initText).OwnedWrite()
+	}
 	ed := &swappableQueryEditor{
 		readOrigQuery: readOrigQuery,
-		curOwner:      ui.Untrack(readOrigQuery),
+		curOwner:      initOwner,
+		proxy:         proxy,
 	}
-	ed.ownerBox, ed.input = input.QueryEditor(nil, input.QueryOptions{
-		ValueFunc: readOrigQuery,
-		OnEdit:    onUserEdit,
-		OnSwap: func(prev, next *ui.Signal[string]) {
-			if onSwap != nil {
-				onSwap(prev)
+	ed.ownerBox, ed.input = input.QueryEditor(proxy, input.QueryOptions{
+		OnEdit: func(text string) {
+			if queryDyn && ui.Untrack(readOrigQuery) != ed.curOwner {
+				restore := ""
+				if ed.curOwner != nil {
+					restore = ed.curOwner.Peek()
+				}
+				if proxy.Peek() != restore {
+					proxy.Set(restore)
+				}
+				return
 			}
-			ed.curOwner = next
+			if ed.curOwner != nil {
+				if ed.curOwner != proxy && ed.curOwner.Peek() != text {
+					ed.curOwner.Set(text)
+				}
+				if onUserEdit != nil && (!queryDyn || ui.Untrack(readOrigQuery) == ed.curOwner) && ed.curOwner.Peek() == text {
+					onUserEdit(text)
+				}
+				if ed.curOwner != nil && ed.curOwner != proxy && ed.curOwner.Peek() != text {
+					proxy.Set(ed.curOwner.Peek())
+				}
+				return
+			}
+			if onUserEdit != nil {
+				onUserEdit(text)
+			}
 		},
 	})
+	if queryDyn {
+		winHidden := ui.Current().WindowHidden()
+		ui.Watch(func() *ui.Signal[string] {
+			_ = winHidden.Get()
+			return readOrigQuery()
+		}, func(nextOwner, _ *ui.Signal[string]) {
+			if ed.input == nil || !ed.input.Valid() || nextOwner == ed.curOwner {
+				return
+			}
+			prevOwner := ed.curOwner
+			if onSwap != nil {
+				onSwap(prevOwner)
+			}
+			if ed.ownerBox.Valid() && ed.input.Valid() && ui.Untrack(ed.input.Focused) {
+				ed.ownerBox.IgnoreInput(true)
+				ed.ownerBox.IgnoreInput(false)
+			}
+			ed.curOwner = nextOwner
+			nextVal := ""
+			if nextOwner != nil {
+				nextVal = nextOwner.Peek()
+			}
+			if proxy.Peek() != nextVal {
+				proxy.Set(nextVal)
+			}
+			if !ed.input.Composing() {
+				end := len(nextVal)
+				ed.input.SetTextSelection(end, end)
+			}
+		})
+		ui.Watch(func() string {
+			_ = winHidden.Get()
+			if owner := readOrigQuery(); owner != nil {
+				return owner.Get()
+			}
+			return ""
+		}, func(nextVal, _ string) {
+			if ed.input == nil || !ed.input.Valid() {
+				return
+			}
+			if ui.Untrack(readOrigQuery) == ed.curOwner && ed.curOwner != nil && proxy.Peek() != nextVal {
+				proxy.Set(nextVal)
+			}
+		})
+	}
 	hub := overlay.NewInputHub()
-	ed.ownerBox.ObserveInput(hub.Dispatch)
-	hub.Observe(func(ui.InputEvent) {
-		if ui.Untrack(readOrigQuery) != ed.curOwner {
-			ui.Flush()
-		}
+	ed.ownerBox.ObserveInput(func(ev ui.InputEvent) {
+		hub.Dispatch(ev)
 	})
+	if queryDyn {
+		hub.Observe(func(ui.InputEvent) {
+			if ui.Untrack(readOrigQuery) != ed.curOwner {
+				ui.Flush()
+			}
+		})
+	}
 	ed.preedit = overlay.TrackPreeditOn(ed.input, hub, onInputEvent)
 	return ed
 }
@@ -60,6 +142,9 @@ func (ed *swappableQueryEditor) Text() string {
 func (ed *swappableQueryEditor) SetQuiet(v string) {
 	if ed != nil && ed.curOwner != nil && ed.curOwner.Peek() != v {
 		ed.curOwner.Set(v)
+	}
+	if ed != nil && ed.proxy != nil && ed.proxy.Peek() != v {
+		ed.proxy.Set(v)
 	}
 }
 

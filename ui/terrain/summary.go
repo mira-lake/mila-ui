@@ -98,10 +98,8 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 					label := func() string { return terrainHourLabel(s, cell, o, o.UnitFunc()) }
 					button.ToggleButton(on, label, button.Options{
 						Style: button.Style{
-							Size:             button.Small,
-							Variant:          button.Quiet,
-							DisabledFunc:     unavailable,
-							ReduceMotionFunc: reduced,
+							Size:    button.Small,
+							Variant: button.Quiet,
 						},
 						Content: func() {
 							ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Gap(theme.SpaceInline)).Children(func() {
@@ -109,7 +107,7 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 								ui.Text(terrainValue(o, hour.Value)).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.FontWeight(500), mygostyle.NoWrap(true))
 							})
 						},
-					}).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(7, 6)).OnChange(func() {
+					}).Disabled(unavailable).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Padding(7, 6)).OnChange(func() {
 						if !unavailable() && s.adopted.hours[cell].ID == hour.ID {
 							m.keyboard = true
 							m.activate(s, cell, o)

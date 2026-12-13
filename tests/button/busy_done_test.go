@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -41,12 +42,10 @@ func TestLoadingButtonReduceMotionBusyDistinctFromIdleAndDisabled(t *testing.T) 
 			).Children(func() {
 				button.LoadingButton("Save", button.Options{
 					Style: button.Style{
-						Variant:      button.Neutral,
-						Busy:         busy,
-						Disabled:     disabled,
-						ReduceMotion: true,
+						Variant: button.Neutral,
+						Busy:    prop.Flag(busy),
 					},
-				})
+				}).Disabled(disabled)
 			})
 		}, testkit.WithSize(180, 64), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt.Frame()
@@ -75,8 +74,8 @@ func TestHoldAndSlideDoneStatesDistinctFromDisabled(t *testing.T) {
 				s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 			).Children(func() {
 				button.HoldButton(confirmed, "Delete", button.HoldButtonOptions{
-					Style: button.Style{Variant: button.Danger, Disabled: disabled, ReduceMotion: true},
-				})
+					Style: button.Style{Variant: button.Danger},
+				}).Disabled(disabled)
 			})
 		}, testkit.WithSize(200, 64), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt.Frame()
@@ -96,8 +95,8 @@ func TestHoldAndSlideDoneStatesDistinctFromDisabled(t *testing.T) {
 				s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 			).Children(func() {
 				button.SlideConfirm(confirmed, "Slide to confirm", button.SlideConfirmOptions{
-					Variant: button.SlideDanger, Disabled: disabled, ReduceMotion: true,
-				})
+					Variant: button.SlideDanger,
+				}).Disabled(disabled)
 			})
 		}, testkit.WithSize(280, 64), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt.Frame()
@@ -120,8 +119,8 @@ func TestHoldButtonQuietDoneRemainsBorderless(t *testing.T) {
 				s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 			).Children(func() {
 				button.HoldButton(confirmed, "Archive", button.HoldButtonOptions{
-					Style: button.Style{Variant: button.Quiet, Disabled: disabled, ReduceMotion: true},
-				})
+					Style: button.Style{Variant: button.Quiet},
+				}).Disabled(disabled)
 			})
 		}, testkit.WithSize(200, 72), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tok = tt.Tokens().Peek()

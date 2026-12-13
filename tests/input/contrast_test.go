@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -30,11 +31,11 @@ func TestFloatingUnderlinedFocusUsesActionInkAndFocusEdge(t *testing.T) {
 							s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 						).Children(func() {
 							input.FloatInput(value, input.FloatOptions{
-								Label: label, Icon: icons.Folder(), Style: input.FloatInside,
-								Appearance: input.Underlined, ReduceMotion: true,
+								Label: prop.Str(label), Icon: icons.Folder, Style: input.FloatInside,
+								Appearance: input.Underlined,
 							})
 						})
-					}, testkit.WithSize(290, 110), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(highContrast))
+					}, testkit.WithSize(290, 110), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
 
 					tok := h.Tokens().Peek()
 					if ratio := theme.ContrastRatio(tok.Action.InlineText, tok.Surface.Canvas); ratio < theme.ContrastNormalText {

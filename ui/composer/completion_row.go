@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -254,11 +255,10 @@ func (rows *completionRows) variantCapsules(m *completionMatch, selectedVariant 
 
 			capBtn := button.Button(variant, button.Options{
 				Style: button.Style{
-					Size:         button.Mini,
-					Variant:      button.Quiet,
-					Pill:         true,
-					Selected:     selected && isActive,
-					ReduceMotion: rows.options.ReduceMotion,
+					Size:     button.Mini,
+					Variant:  button.Quiet,
+					Pill:     true,
+					Selected: prop.Flag(selected && isActive),
 				},
 			}).Style(s.FontSize(tok.Typography.Micro)).Style(s.FontWeight(variantCapsuleWeight)).Style(s.Padding(0, 7))
 			capBtn.Key("var-" + strconv.Itoa(vi) + "-" + keyPart(variant))
@@ -308,10 +308,10 @@ func (rows *completionRows) folderButton(m *completionMatch, isActive, rowHovere
 	state, session, tok := rows.state, rows.session, *rows.tokens.Peek()
 
 	label := i18n.Text("composerCompletionOpenFolder", nil)
-	style := button.Style{Size: button.Compact, Variant: button.Quiet, ReduceMotion: rows.options.ReduceMotion}
+	style := button.Style{Size: button.Compact, Variant: button.Quiet}
 	var drill ui.Element
 	if isActive {
-		drill = button.Button("Tab", button.Options{Style: style, EndIcon: forwardChevron(peekDirection(c))}).Label(label)
+		drill = button.Button("Tab", button.Options{Style: style, EndIcon: func() *ui.SVG { return forwardChevron(peekDirection(c)) }}).Label(label)
 	} else {
 		drill = button.IconButton(label, forwardChevron(peekDirection(c)), style)
 	}

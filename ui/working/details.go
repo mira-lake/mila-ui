@@ -99,7 +99,7 @@ func metricsDetailButtonWidth(c *ui.Context, label string, font theme.Typography
 
 func metricsDetailButton(open *ui.Signal[bool], label *ui.Memo[string], fit ui.Reader[barFit], reduce func() bool) ui.Element {
 	return button.Button(label, button.Options{
-		Style: button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotionFunc: reduce},
+		Style: button.Style{Size: button.Small, Variant: button.Quiet},
 		Content: func() {
 			ui.Icon(icons.Info()).Style(s.Size(14)).AccessHidden(true).Hidden(func() bool { return !fit.Get().compact })
 			ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0)).Hidden(func() bool { return fit.Get().compact })

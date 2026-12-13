@@ -199,13 +199,16 @@ func renderDispatchHost(h *dispatchHost) {
 	root.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(6)).Children(func() {
 			for _, session := range h.Sessions {
+				session := session
 				active := func() bool { return h.presented.Get() == session.ID }
-				button.Button(session.Name, button.Options{Style: button.Style{Size: button.Small, VariantFunc: func() button.Variant {
+				ui.DynamicOn(func() button.Variant {
 					if active() {
 						return button.Neutral
 					}
 					return button.Quiet
-				}}}).Selected(active).OnClick(func() { h.navigate(session.ID, "") })
+				}, func(v button.Variant) {
+					button.Button(session.Name, button.Options{Style: button.Style{Size: button.Small, Variant: v}}).Selected(active).OnClick(func() { h.navigate(session.ID, "") })
+				})
 			}
 		})
 		// Keep each endpoint's reading state while mounting only the active thread.

@@ -421,16 +421,19 @@ func (s *State) dateReelSections(index int) documentDetail {
 						tok := theme.TokensOf()
 						ui.Text(reelCopy(c.Locale(), "StepLabel")).Style(paintutil.CaptionSize(tok), style.TextColor(style.Palette.TextMuted))
 						for _, step := range []int{1, 5, 15, 20, 30} {
+							step := step
 							selected := func() bool { return d.MinuteStep.Get() == step }
-							button.Button(fmt.Sprintf("%dm", step), button.Options{Style: button.Style{
-								Size: button.Small,
-								VariantFunc: func() button.Variant {
-									if selected() {
-										return button.Neutral
-									}
-									return button.Quiet
-								},
-							}}).AccessSelected(selected).OnClick(func() { d.MinuteStep.Set(step) })
+							ui.DynamicOn(func() button.Variant {
+								if selected() {
+									return button.Neutral
+								}
+								return button.Quiet
+							}, func(v button.Variant) {
+								button.Button(fmt.Sprintf("%dm", step), button.Options{Style: button.Style{
+									Size:    button.Small,
+									Variant: v,
+								}}).AccessSelected(selected).OnClick(func() { d.MinuteStep.Set(step) })
+							})
 						}
 					})
 				})

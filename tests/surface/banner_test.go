@@ -24,7 +24,7 @@ func TestBannerTonesBorderlessAndActions(t *testing.T) {
 						Message: "Branch differs across nodes",
 						Actions: func() {
 							button.Button("Switch node", button.Options{
-								Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: true},
+								Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 							}).OnClick(func() { clicked++ })
 						},
 					})
@@ -109,7 +109,7 @@ func TestBannerHideIconWrapAndFlush(t *testing.T) {
 						Message: "Flush strip",
 						Actions: func() {
 							button.Button("Retry", button.Options{
-								Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: true},
+								Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 							}).OnClick(func() { actions++ })
 						},
 					}).Label("Flush banner")

@@ -820,13 +820,11 @@ func renderInlineReset(
 
 	btn := button.Button(shortTextFn, button.Options{
 		Style: button.Style{
-			Size:             button.Mini,
-			Variant:          button.Quiet,
-			DisabledFunc:     ownDisabled,
-			ReduceMotionFunc: reduced.Get,
+			Size:    button.Mini,
+			Variant: button.Quiet,
 		},
-		Icon: icons.RotateCcw(),
-	}).Label(ariaLabelFn).Tooltip(tipFn).Style(
+		Icon: icons.RotateCcw,
+	}).Disabled(ownDisabled).Label(ariaLabelFn).Tooltip(tipFn).Style(
 		s.Padding(0, 6),
 		s.Gap(3.5),
 		s.Dynamic(func() s.Attr {

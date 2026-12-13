@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -520,7 +521,7 @@ func TestCardSubNavPanelOwnsScrollDynamicBoundedToggle(t *testing.T) {
 				}, func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(24))
 				}, func() {
-					input.Input(note, input.Options{Label: "Draft note"})
+					input.Input(note, input.Options{Label: prop.Str("Draft note")})
 					for i := range 10 {
 						settings.Row(settings.RowOptions{
 							Title: fmt.Sprintf("Item %d", i),

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -130,11 +131,11 @@ func (f *projectForm) actions(label func() string, onSaved func(projectRecord)) 
 
 func projectDialogButtons(locale string, reduced bool, label func() string, cancel, submit func()) {
 	cancelButton := button.Button(wbText(locale, "取消", "Cancel"), button.Options{
-		Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: reduced},
+		Style: button.Style{Variant: button.Neutral, Size: button.Small},
 	})
 	onProjectClick(cancelButton, cancel)
 	submitButton := button.Button(label, button.Options{
-		Style: button.Style{Variant: button.Primary, Size: button.Small, ReduceMotion: reduced},
+		Style: button.Style{Variant: button.Primary, Size: button.Small},
 	})
 	onProjectClick(submitButton, submit)
 }
@@ -161,12 +162,12 @@ func (f *projectForm) nameFields(config bool) {
 	locale := f.locale
 	name := wbText(locale, "项目名称", "Project name")
 	prefix := wbText(locale, "前缀", "Prefix")
-	nameOpts := input.Options{Label: name, Placeholder: wbText(locale, "例如 studio-app", "e.g. studio-app"), InvalidFunc: f.invalid("name")}
+	nameOpts := input.Options{Label: prop.Str(name), Placeholder: wbProp(locale, "例如 studio-app", "e.g. studio-app"), Invalid: f.invalid("name")}
 	if config {
 		nameOpts.Size = button.Small
 		ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.NoShrink(true)).Children(func() {
 			input.Input(f.name, nameOpts).Style(s.Width(196), s.NoShrink(true))
-			input.Input(f.prefix, input.Options{Label: prefix, Placeholder: prefix, Size: button.Small}).Style(f.ink.mono, s.Width(84), s.NoShrink(true))
+			input.Input(f.prefix, input.Options{Label: prop.Str(prefix), Placeholder: prop.Str(prefix), Size: button.Small}).Style(f.ink.mono, s.Width(84), s.NoShrink(true))
 		})
 		return
 	}
@@ -177,7 +178,7 @@ func (f *projectForm) nameFields(config bool) {
 		})
 		ui.Column().Style(s.Width(projectsPrefixFieldWidth), s.NoShrink(true), s.Gap(theme.SpaceMicro)).Children(func() {
 			lbl := ui.Text(prefix).Style(f.ink.labelStyle, f.ink.primary)
-			input.Input(f.prefix, input.Options{Label: prefix, Placeholder: wbText(locale, "自动", "Auto")}).LabelledBy(lbl)
+			input.Input(f.prefix, input.Options{Label: prop.Str(prefix), Placeholder: wbProp(locale, "自动", "Auto")}).LabelledBy(lbl)
 		})
 	})
 }

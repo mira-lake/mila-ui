@@ -608,9 +608,9 @@ func TestPickersNoSpuriousFocusOrCallbackClobber(t *testing.T) {
 								{ID: "b", Label: "Beta"},
 							}, picker.SearchOptions{Label: "Field", OnSelect: func(id string) { val.Set(id); moveFocus() }})
 						}
-						target = button.Button("Next Target", button.Options{Style: button.Style{ReduceMotion: true}})
+						target = button.Button("Next Target", button.Options{})
 					})
-				}, testkit.WithSize(420, 360))
+				}, testkit.WithSize(420, 360), testkit.WithReduceMotion(true))
 
 				if kind == "search" {
 					pickerClickRole(t, h.Tester, ui.RoleComboBox, "Field")
@@ -647,10 +647,10 @@ func TestPickersNoSpuriousFocusOrCallbackClobber(t *testing.T) {
 						Label: "Tags",
 					},
 				})
-				hostBtn = button.Button("Host Button", button.Options{Style: button.Style{ReduceMotion: true}})
+				hostBtn = button.Button("Host Button", button.Options{})
 				hostBtn.OnFocus(func(bool) { hostFocusEvents++ })
 			})
-		}, testkit.WithSize(460, 320))
+		}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
 

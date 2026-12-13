@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -38,12 +39,14 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 								button.Button(foundationCopy(locale, "Ready"), button.Options{
 									Style: button.Style{Variant: v.variant, Size: button.Small},
 								}).Key("ready")
-								button.LoadingButton(foundationCopy(locale, "Busy"), button.Options{
-									Style: button.Style{Variant: v.variant, Size: button.Small, Busy: true, ReduceMotion: true},
-								}).Key("busy")
+								uitheme.WithReducedMotion(ui.NewSignal(true), func() {
+									button.LoadingButton(foundationCopy(locale, "Busy"), button.Options{
+										Style: button.Style{Variant: v.variant, Size: button.Small, Busy: prop.True},
+									}).Key("busy")
+								})
 								button.Button(foundationCopy(locale, "Unavailable"), button.Options{
-									Style: button.Style{Variant: v.variant, Size: button.Small, Disabled: true},
-								}).Key("disabled")
+									Style: button.Style{Variant: v.variant, Size: button.Small},
+								}).Disabled(true).Key("disabled")
 							})
 						}
 						// Clarify ReduceMotion static ring fallback vs normal animated busy indicator and keyboard focus.
@@ -274,7 +277,7 @@ func foundationRing(box ui.Element, invalid bool) ui.Element {
 func foundationOption(choice *ui.Signal[string], id, label string, check bool) {
 	selected := func() bool { return choice.Get() == id }
 	row := button.Button(label, button.Options{
-		Style: button.Style{Variant: button.Quiet, ReduceMotion: true},
+		Style: button.Style{Variant: button.Quiet},
 		Content: func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 				ui.Text(label).Style(uitheme.Style(func(tok *uitheme.Tokens) style.Attr {

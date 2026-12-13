@@ -69,17 +69,14 @@ func applyInlineToolbarFace(
 ) ui.Reader[s.Color] {
 	initSize := readers.UntrackValue(readSize)
 	initIconOnly := ui.Untrack(readIconOnly)
+	initVariant := mapButtonVariant(itemMeta(readers.UntrackValue(readItem)).ButtonVariant())
 	button.StyleButton(elem, button.Style{
-		VariantFunc: func() button.Variant {
-			return mapButtonVariant(itemMeta(readItem()).ButtonVariant())
-		},
-		Size:             initSize,
-		IconOnly:         initIconOnly,
-		SelectedFunc:     readToggled,
-		DisabledFunc:     readNativeDisabled,
-		BusyFunc:         readBusy,
-		ReduceMotionFunc: reduced.Get,
-	}).FocusRingOffset(1)
+		Variant:  initVariant,
+		Size:     initSize,
+		IconOnly: initIconOnly,
+		Selected: readToggled,
+		Busy:     readBusy,
+	}).Disabled(readNativeDisabled).FocusRingOffset(1)
 
 	faceMemo := ui.NewMemoFunc(func() *toolbarcore.InlineFaceResult {
 		tok := tokens.Get()

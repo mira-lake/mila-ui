@@ -282,16 +282,18 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 			vc.toolbarDivider(metrics)
 
 			vc.toolbarModeButton(
-				"imageViewerFit", "imageViewerFitHint",
+				"zoom-fit", "imageViewerFit", "imageViewerFitHint",
 				func() bool { return avail.Get().FitSelected },
 				func() bool { return !vc.layoutSig.Get().HasImage || avail.Get().FitSelected },
-			).Key("zoom-fit").OnClick(fit)
+				fit,
+			)
 
 			vc.toolbarModeButton(
-				"imageViewerActual", "imageViewerActualHint",
+				"zoom-actual", "imageViewerActual", "imageViewerActualHint",
 				func() bool { return avail.Get().ActualSelected },
 				func() bool { return !vc.layoutSig.Get().HasImage || avail.Get().ActualSelected },
-			).Key("zoom-actual").OnClick(actualSize)
+				actualSize,
+			)
 
 			ui.Show(inlineActions, func() {
 				vc.toolbarDivider(metrics)
@@ -374,33 +376,38 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 
 func (vc *viewerController) toolbarIconButton(icon *ui.SVG, labelKey string, disabledFn func() bool) ui.Element {
 	st := button.Style{
-		Variant:          button.Quiet,
-		Size:             button.Small,
-		ReduceMotionFunc: vc.effectiveReducedSig.Get,
-		DisabledFunc:     disabledFn,
+		Variant: button.Quiet,
+		Size:    button.Small,
 	}
-	return button.IconButton(func() string {
+	btn := button.IconButton(func() string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), labelKey, nil)
 	}, icon, st).Style(s.NoShrink(true))
+	if disabledFn != nil {
+		btn.Disabled(disabledFn)
+	}
+	return btn
 }
 
-func (vc *viewerController) toolbarModeButton(textKey, labelKey string, selectedFn, disabledFn func() bool) ui.Element {
-	return button.Button(func() string {
-		return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), textKey, nil)
-	}, button.Options{
-		Style: button.Style{
-			VariantFunc: func() button.Variant {
-				if selectedFn() {
-					return button.Neutral
-				}
-				return button.Quiet
+func (vc *viewerController) toolbarModeButton(key, textKey, labelKey string, selectedFn, disabledFn func() bool, onClick func()) {
+	ui.DynamicOn(func() button.Variant {
+		if selectedFn() {
+			return button.Neutral
+		}
+		return button.Quiet
+	}, func(v button.Variant) {
+		btn := button.Button(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), textKey, nil)
+		}, button.Options{
+			Style: button.Style{
+				Variant: v,
+				Size:    button.Small,
 			},
-			Size:             button.Small,
-			ReduceMotionFunc: vc.effectiveReducedSig.Get,
-			DisabledFunc:     disabledFn,
-		},
-	}).Style(s.NoShrink(true)).Label(func() string {
-		return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), labelKey, nil)
+		}).Key(key).Style(s.NoShrink(true)).Label(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), labelKey, nil)
+		}).OnClick(onClick)
+		if disabledFn != nil {
+			btn.Disabled(disabledFn)
+		}
 	})
 }
 

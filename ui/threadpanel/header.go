@@ -3,6 +3,7 @@ package threadpanel
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 
@@ -50,51 +51,56 @@ func PanelHeader(activeID string, tabs []PanelTab, o PanelHeaderOptions) ui.Elem
 	edge := theme.Color(func(t *theme.Tokens) s.Color { return seamColor(*t) })
 
 	return ui.Row().Style(s.Width(s.Fill), s.Height(panelHeaderHeight), s.NoShrink(true), s.Padding(0, theme.SpaceTight), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.BorderColor(edge), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
-		ui.Row().Key("panel-tabs").Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.ClipX), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
-			for _, tab := range tabs {
-				key := tab.Key
-				if key == "" {
-					key = tab.ID
+		buildHeader := func() {
+			ui.Row().Key("panel-tabs").Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.ClipX), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
+				for _, tab := range tabs {
+					key := tab.Key
+					if key == "" {
+						key = tab.ID
+					}
+					tabID := tab.ID
+					btn := button.ExpandingIconButton(tab.Label, tab.Icon, button.Style{
+						Variant: button.Quiet,
+						Size:    button.Compact,
+						Selected: func() bool {
+							if o.ActiveFunc != nil {
+								return tabID == o.ActiveFunc()
+							}
+							return tabID == activeID
+						},
+					}).Key(threadPanelSafeKey("tab-", key)).Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
+					if o.OnSelect != nil {
+						onSelect := o.OnSelect
+						onPanelClick(btn, func() {
+							onSelect(tabID)
+						})
+					}
 				}
-				tabID := tab.ID
-				btn := button.ExpandingIconButton(tab.Label, tab.Icon, button.Style{
+			})
+
+			if o.Trailing != nil {
+				o.Trailing()
+			}
+
+			if o.OnCollapse != nil {
+				collapseKey := o.CollapseKey
+				if collapseKey == "" {
+					collapseKey = "panel-collapse"
+				}
+				collapseLabel := o.CollapseLabel
+				if collapseLabel == "" {
+					collapseLabel = panelText("threadPanelCollapse", nil)
+				}
+				onPanelClick(button.IconButton(collapseLabel, icons.PanelRight(), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Compact,
-					SelectedFunc: func() bool {
-						if o.ActiveFunc != nil {
-							return tabID == o.ActiveFunc()
-						}
-						return tabID == activeID
-					},
-					ReduceMotion: o.ReduceMotion,
-				}).Key(threadPanelSafeKey("tab-", key)).Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
-				if o.OnSelect != nil {
-					onSelect := o.OnSelect
-					onPanelClick(btn, func() {
-						onSelect(tabID)
-					})
-				}
+				}).Key(threadPanelSafeKey("hdr-", collapseKey)).Tooltip(collapseLabel), o.OnCollapse)
 			}
-		})
-
-		if o.Trailing != nil {
-			o.Trailing()
 		}
-
-		if o.OnCollapse != nil {
-			collapseKey := o.CollapseKey
-			if collapseKey == "" {
-				collapseKey = "panel-collapse"
-			}
-			collapseLabel := o.CollapseLabel
-			if collapseLabel == "" {
-				collapseLabel = panelText("threadPanelCollapse", nil)
-			}
-			onPanelClick(button.IconButton(collapseLabel, icons.PanelRight(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: o.ReduceMotion,
-			}).Key(threadPanelSafeKey("hdr-", collapseKey)).Tooltip(collapseLabel), o.OnCollapse)
+		if o.ReduceMotion {
+			theme.WithReducedMotion(mount.Reduced(o.ReduceMotion, nil), buildHeader).Style(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceHairline))
+		} else {
+			buildHeader()
 		}
 	})
 }

@@ -21,16 +21,19 @@ func workingSettingGroup(label string, body func()) {
 }
 
 func workingChoice(label string, selected func() bool, choose func()) ui.Element {
-	style := button.Style{Size: button.Small, Variant: button.Neutral}
-	if selected != nil {
-		style.VariantFunc = func() button.Variant {
-			if selected() {
-				return button.Primary
-			}
-			return button.Neutral
-		}
+	if selected == nil {
+		return button.Button(label, button.Options{Style: button.Style{Size: button.Small, Variant: button.Neutral}}).OnClick(choose)
 	}
-	return button.Button(label, button.Options{Style: style}).OnClick(choose)
+	var out ui.Element
+	ui.DynamicOn(func() button.Variant {
+		if selected() {
+			return button.Primary
+		}
+		return button.Neutral
+	}, func(v button.Variant) {
+		out = button.Button(label, button.Options{Style: button.Style{Size: button.Small, Variant: v}}).OnClick(choose)
+	})
+	return out
 }
 
 func workingAppearanceOptions(locale string) []picker.SelectOption {

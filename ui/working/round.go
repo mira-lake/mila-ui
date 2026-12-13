@@ -166,7 +166,7 @@ func roundActions(opts ui.Reader[MetricsOptions]) ui.Reader[float32] {
 			return
 		}
 		ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.InsetStart(0), s.InsetEnd(compactDetailButtonSize+theme.SpaceInline), s.Overflow(s.ClipX), s.ZIndex(2), s.Align(s.Center)).Children(func() {
-			over := ui.NewSignal(false)
+			over := ui.NewSignal(false).OwnedWrite()
 			row := ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceHairline)).OnHover(over.Set).Children(opts.Peek().Actions)
 			size := row.Size()
 			row.Style(theme.Style(func(t *theme.Tokens) s.Attr {

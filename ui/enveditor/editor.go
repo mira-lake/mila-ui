@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -151,7 +152,7 @@ func (e *editor) mount() {
 	})
 	ui.Show(show, e.importPanel)
 	ui.Row().Style(divider(), s.Wrap(true), s.Gap(8), s.Padding(10, 16)).Children(func() {
-		e.add = button.Button(e.message("Add"), button.Options{Icon: icons.Plus(), Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: e.blocked, ReduceMotion: true}})
+		e.add = button.Button(e.message("Add"), button.Options{Icon: icons.Plus, Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(e.blocked)
 		e.action(e.add, func() {
 			n, at := coreVariablesAt(e.values.Peek())
 			if next, _, ok := e.state.store.ProposeAdd(n, at); ok {
@@ -159,7 +160,7 @@ func (e *editor) mount() {
 			}
 		})
 		ui.Show(e.environment, func() {
-			e.paste = button.Button(e.message("Paste"), button.Options{Icon: icons.ClipboardPaste(), Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: e.blocked, ReduceMotion: true}}).Expanded(show)
+			e.paste = button.Button(e.message("Paste"), button.Options{Icon: icons.ClipboardPaste, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Disabled(e.blocked).Expanded(show)
 			e.action(e.paste, func() {
 				if !e.environment() {
 					return
@@ -223,6 +224,7 @@ func (e *editor) sync(values []Variable) {
 			next[i] = v.ID
 		}
 		r.index.Set(i + 1)
+		r.syncedKey = v.Key
 		r.key.Set(v.Key)
 		r.value.Set(v.Value)
 		var code string
@@ -306,14 +308,25 @@ func (e *editor) row(r *rowState) {
 	ui.Column().Style(divider(), s.Gap(5), s.Padding(8, 16)).Children(func() {
 		ui.Row().Style(full, s.Gap(8), s.Align(s.Start)).Children(func() {
 			ui.Column().Style(s.Basis(0), s.Grow(1), s.MinWidth(0)).Children(func() {
-				key := input.Input(r.key, input.Options{ValueFunc: func() *ui.Signal[string] { return r.key }, LabelFunc: label, Placeholder: "KEY", Size: button.Small, ReadOnlyFunc: e.readOnly, InvalidFunc: keyInvalid})
+				key := input.Input(r.key, input.Options{Label: label, Placeholder: prop.Str("KEY"), Size: button.Small, ReadOnly: e.readOnly, Invalid: keyInvalid})
 				// Retiring a focused native editor otherwise leaves one pending blink.
 				ui.OnCleanup(func() { key.ReadOnly(true) })
-				r.field = key.OnChange(edit).Description(func() string {
+				var inOnChange bool
+				r.field = key.OnChange(func() {
+					inOnChange = true
+					edit()
+					inOnChange = false
+				}).Description(func() string {
 					if keyInvalid() {
 						return problem()
 					}
 					return ""
+				})
+				// Forward signal updates from undo/redo that bypass OnChange.
+				ui.Watch(r.key.Get, func(next, _ string) {
+					if !inOnChange && next != r.syncedKey {
+						edit()
+					}
 				})
 				ui.Watch(r.field.Focused, func(focused, was bool) {
 					if was && !focused && r.draft.Deferred {
@@ -333,7 +346,7 @@ func (e *editor) row(r *rowState) {
 					return ""
 				})
 			})
-			remove := button.IconButton(func() string { return e.text("Remove") + ": " + label() }, icons.Trash2(), button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: e.blocked, ReduceMotion: true})
+			remove := button.IconButton(func() string { return e.text("Remove") + ": " + label() }, icons.Trash2(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(e.blocked)
 			e.action(remove, func() {
 				n, at := coreVariablesAt(e.values.Peek())
 				if next, ok := e.state.store.ProposeRemove(n, at, r.id); ok {

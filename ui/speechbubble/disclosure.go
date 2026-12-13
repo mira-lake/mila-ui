@@ -143,7 +143,7 @@ func (m *message) disclosure() ui.Element {
 			return m.more()
 		}
 		toggle = button.Button(label, button.Options{
-			Style: button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: m.ReduceMotion, ReduceMotionFunc: m.ReduceMotionFunc},
+			Style: button.Style{Size: button.Small, Variant: button.Quiet},
 			Content: func() {
 				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) s.Attr {
 					return s.Of(s.Font(t.Typography.UIFont), s.FontSize(t.Typography.Label), s.FontWeight(s.Medium))

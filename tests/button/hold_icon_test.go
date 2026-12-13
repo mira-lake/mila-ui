@@ -18,18 +18,17 @@ func TestHoldButtonIconOnlySquareGeometryAndConfirm(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(16)).Children(func() {
 			button.HoldButton(confirmed, "长按删除", button.HoldButtonOptions{
-				Icon:     icons.Trash2(),
+				Icon:     icons.Trash2,
 				Duration: 300 * time.Millisecond,
 				Style: button.Style{
-					Variant:      button.Danger,
-					Size:         button.Small,
-					IconOnly:     true,
-					ReduceMotion: true,
+					Variant:  button.Danger,
+					Size:     button.Small,
+					IconOnly: true,
 				},
 				OnConfirm: func() { commits++ },
 			})
 		})
-	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	btn := tt.MustAccessByRole(ui.RoleButton, "长按删除")
 	if btn.Bounds.W != theme.ControlHeightSmall || btn.Bounds.H != theme.ControlHeightSmall {

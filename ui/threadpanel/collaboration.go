@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -266,10 +267,9 @@ func renderCollabHeader(state *CollaborationState, prefs *CollaborationPrefs, ac
 
 			runtimeToggleLabel := panelText("threadPanelCollabToggleRuntimeTags", nil)
 			onPanelClick(button.IconButton(runtimeToggleLabel, icons.Tag(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				Selected:     prefs.ShowRuntimeTags,
-				ReduceMotion: reduced,
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				Selected: prop.Flag(prefs.ShowRuntimeTags),
 			}).Key("runtime-tags-toggle").Tooltip(runtimeToggleLabel), func() {
 				defer state.Refresh()
 				prefs.ShowRuntimeTags = !prefs.ShowRuntimeTags
@@ -283,10 +283,9 @@ func renderCollabHeader(state *CollaborationState, prefs *CollaborationPrefs, ac
 				searchLabel = panelText("threadPanelCollabCloseSearch", nil)
 			}
 			onPanelClick(button.IconButton(searchLabel, glyph, button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				Selected:     state.SearchOpen,
-				ReduceMotion: reduced,
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				Selected: prop.Flag(state.SearchOpen),
 			}).Key("search-toggle").Ref(&state.searchButton), func() {
 				defer state.Refresh()
 				state.hoverScope.Close()
@@ -307,10 +306,9 @@ func renderCollabSearchStrip(state *CollaborationState, query *ui.Signal[string]
 	ui.Row().Key("search-strip").Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(theme.SpaceMicro, theme.SpaceTight), s.Align(s.Center), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).
 		Children(func() {
 			ed := input.SearchInput(query, input.SearchOptions{
-				Label:        searchLabel,
-				Placeholder:  searchLabel,
-				Size:         button.Compact,
-				ReduceMotion: reduced,
+				Label:       prop.Str(searchLabel),
+				Placeholder: prop.Str(searchLabel),
+				Size:        button.Compact,
 			})
 			ed.Key("search-input").AutoFocus().Ref(&state.searchInput).Style(s.Grow(1)).Style(s.MinWidth(0))
 			onEmptySearchEscape(ed, query, func() {
@@ -594,11 +592,10 @@ func renderCollabSectionToggleRow(state *CollaborationState, sectionID string, h
 	}
 	ui.Row().Key("toggle-more-"+sectionID).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(28), s.NoShrink(true), s.Align(s.Center)).Children(func() {
 		onPanelClick(button.Button(label, button.Options{
-			Icon: icon,
+			Icon: func() *ui.SVG { return icon },
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: reduced,
+				Variant: button.Quiet,
+				Size:    button.Compact,
 			},
 		}).Key("btn").Style(s.Width(s.Fill)).Style(s.Justify(s.Start)).Style(s.TextColor(tok.Text.Muted)), func() {
 			defer state.Refresh()
@@ -660,9 +657,8 @@ func renderCollabCompletedSection(state *CollaborationState, members []CollabMem
 		Children(func() {
 			onPanelClick(button.Button(headerText, button.Options{
 				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
+					Variant: button.Quiet,
+					Size:    button.Compact,
 				},
 				Content: func() {
 					ui.DynamicOn(expanded.Get, func(on bool) {
@@ -933,9 +929,8 @@ func renderCollabRowTrailing(
 		if showOpenTab {
 			openLabel := panelText("threadPanelCollabOpenInTab", nil)
 			btn := onPanelClick(button.IconButton(openLabel+": "+title, icons.SquareArrowOutUpLeft(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: spec.reduced,
+				Variant: button.Quiet,
+				Size:    button.Compact,
 			}).Key("open-tab").Tooltip(openLabel), func() {
 				state.hoverScope.Close()
 				o.OnOpenInTab(id)
@@ -953,9 +948,8 @@ func renderCollabRowTrailing(
 				subIcon = icons.BellOff()
 			}
 			btn := onPanelClick(button.IconButton(subLabel+": "+title, subIcon, button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: spec.reduced,
+				Variant: button.Quiet,
+				Size:    button.Compact,
 			}).Key("toggle-sub").Tooltip(subLabel), func() {
 				state.hoverScope.Close()
 				o.OnToggleSubscription(id, nextSub)
@@ -968,12 +962,11 @@ func renderCollabRowTrailing(
 			flag := state.stopHoldFlag(spec.entry.Key)
 			confirmed := fieldSignal(flag)
 			btn := button.HoldButton(confirmed, stopLabel+": "+title, button.HoldButtonOptions{
-				Icon: icons.Square(),
+				Icon: icons.Square,
 				Style: button.Style{
-					Variant:      button.Danger,
-					Size:         button.Compact,
-					IconOnly:     true,
-					ReduceMotion: spec.reduced,
+					Variant:  button.Danger,
+					Size:     button.Compact,
+					IconOnly: true,
 				},
 				OnConfirm: func() {
 					confirmed.Set(false)

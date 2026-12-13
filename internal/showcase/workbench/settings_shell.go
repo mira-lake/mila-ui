@@ -316,7 +316,7 @@ func (s *State) renderSettingsCenterCanvas(
 			openLabel := wbText(locale, "展开右侧面板", "Expand preview panel")
 			ui.Box().Key("wb-settings-expand-stage-anchor").Style(style.Position(style.Absolute), style.Top(6), style.Right(10), style.ZIndex(2)).Children(func() {
 				button.IconButton(openLabel, icons.PanelRight(), button.Style{
-					Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced,
+					Variant: button.Quiet, Size: button.Compact,
 				}).Key("settings-stage-expand").Tooltip(openLabel).OnClick(func() {
 					s.settings.stageClosed = false
 					s.workspaceChanged()
@@ -367,13 +367,13 @@ func (s *State) renderSettingsStagePane(
 				ui.Row().Key("settings-stage-head-actions").Style(style.NoShrink(true), style.Gap(4), style.Align(style.Center)).Children(func() {
 					ui.Show(func() bool { return section.Get() == ifaceSubSidebar }, func() {
 						button.Button(wbText(locale, "重播演示", "Replay"), button.Options{
-							Icon:  icons.Play(),
-							Style: button.Style{Variant: button.Quiet, Size: button.Mini, ReduceMotion: reduced},
+							Icon:  icons.Play,
+							Style: button.Style{Variant: button.Quiet, Size: button.Mini},
 						}).Key("stage-pane-replay").OnClick(func() { st.triggerSidebarDemo(st.sidebarTopic.Peek(), reduced) })
 					})
 					collapseLabel := wbText(locale, "收起右侧面板", "Collapse preview panel")
 					button.IconButton(collapseLabel, icons.PanelRight(), button.Style{
-						Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced,
+						Variant: button.Quiet, Size: button.Compact,
 					}).Key("settings-stage-collapse").Tooltip(collapseLabel).OnClick(func() {
 						s.settings.stageClosed = true
 						s.workspaceChanged()
@@ -484,9 +484,8 @@ func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced 
 						backLabel := wbText(locale, "返回工作台", "Back to workbench")
 
 						button.IconButton(backLabel, icons.ArrowLeft(), button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Compact,
-							ReduceMotion: reduced,
+							Variant: button.Quiet,
+							Size:    button.Compact,
 						}).Key("settings-back-home").Tooltip(backLabel).OnClick(func() {
 							s.returnToWorkspaceHome()
 							s.workspaceChanged()
@@ -494,10 +493,9 @@ func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced 
 					})
 					ui.Box().Key("settings-nav-search").Style(style.Width(style.Fill), style.Padding(8, 8, 4, 8)).Children(func() {
 						input.SearchInput(query, input.SearchOptions{
-							Label:        wbText(locale, "搜索设置", "Search settings"),
-							Placeholder:  wbText(locale, "搜索设置项…", "Search settings…"),
-							Size:         button.Small,
-							ReduceMotion: reduced,
+							Label:       wbProp(locale, "搜索设置", "Search settings"),
+							Placeholder: wbProp(locale, "搜索设置项…", "Search settings…"),
+							Size:        button.Small,
 						}).Element.Key("settings-search-input")
 					})
 					ui.Show(func() bool { return len(*nodes.Get()) == 0 && strings.TrimSpace(query.Get()) != "" }, func() {

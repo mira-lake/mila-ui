@@ -218,8 +218,8 @@ buildTrailing := func(id string, row ui.Element) {
             }), style.GroupHover(style.Opacity(0)))
         })
         archive := button.UndoButton(state, primary + " · " + label, button.UndoButtonOptions{
-            Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
-            UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
+            Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive,
+            UndoLabel: prop.Str(UNDO_LABEL + " · " + label), SuccessLabel: prop.Str(ARCHIVED_LABEL + " · " + label),
             OnCommit: func(ticket uint64) { submitArchive(id, ticket, state) },
         })
         action = sidebar.StyleRowAction(row, archive, active).Style(style.Position(style.Absolute), style.Insets(0))

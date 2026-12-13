@@ -84,12 +84,11 @@ func (s *State) browserAppearanceDrawer(viewportWidth float32) {
 		appearance.SettingsPanel(&s.drawerAppearanceSettings, value, opts).Key("drawer-appearance-panel")
 	}, func() {
 		btn := button.Button(settingsLabel("shellAppearanceRestoreDefaults"), button.Options{
-			Icon: icons.RotateCcw(),
+			Icon: icons.RotateCcw,
 			Style: button.Style{
-				Variant: button.Quiet, Size: button.Small, ReduceMotion: true,
-				DisabledFunc: func() bool { return !open.Get() || appearance.TotalModifiedCount(value.Get()) == 0 },
+				Variant: button.Quiet, Size: button.Small,
 			},
-		}).Key("drawer-restore-defaults")
+		}).Disabled(func() bool { return !open.Get() || appearance.TotalModifiedCount(value.Get()) == 0 }).Key("drawer-restore-defaults")
 		settingsAction(btn, s.resetAllAppearanceSettings)
 	}, b.AppearanceDrawerScroll)
 }

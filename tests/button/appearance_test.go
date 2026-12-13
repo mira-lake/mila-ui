@@ -19,13 +19,13 @@ func TestPrimaryButtonTextContrastAcrossPointerStates(t *testing.T) {
 				tt := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 						button.Button("Save", button.Options{
-							Style: button.Style{Variant: button.Primary, ReduceMotion: true},
+							Style: button.Style{Variant: button.Primary},
 						})
 					})
 				}, testkit.WithSize(240, 100), testkit.WithAppearanceOptions(theme.AppearanceOptions{
 					Mode:         mode,
 					HighContrast: highContrast,
-				}), testkit.WithHighContrast(highContrast))
+				}), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
 				tok := tt.Tokens().Peek()
 				r := tt.MustFind("Save")
 				check := func(state string, want s.Color) {
@@ -62,13 +62,13 @@ func TestOLEDButtonPointerEdgesStaySeparateFromFocus(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 					).Children(func() {
 						button.Button("Continue", button.Options{
-							Style: button.Style{Variant: variant, ReduceMotion: true},
+							Style: button.Style{Variant: variant},
 						})
 					})
 				}, testkit.WithSize(240, 100), testkit.WithAppearanceOptions(theme.AppearanceOptions{
 					Mode:         theme.AppearanceBlack,
 					HighContrast: highContrast,
-				}), testkit.WithHighContrast(highContrast))
+				}), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
 				tok := tt.Tokens().Peek()
 				r := tt.MustFind("Continue")
 				x := r.X + r.W/2
@@ -131,10 +131,10 @@ func TestOLEDFaceOwnsNativeButtonPointerPaint(t *testing.T) {
 						} else {
 							b = ui.ButtonBase().Children(func() { ui.Text("Continue") })
 						}
-						button.StyleButton(b, button.Style{Variant: variant, ReduceMotion: true}).
+						button.StyleButton(b, button.Style{Variant: variant}).
 							Label("Action").OnClick(func() { clicks++ })
 					})
-				}, testkit.WithSize(240, 100), testkit.WithMode(theme.AppearanceBlack))
+				}, testkit.WithSize(240, 100), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 				tok := tt.Tokens().Peek()
 				r := tt.MustFind("Action")
 				pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
@@ -176,11 +176,9 @@ func TestSelectedToggleKeepsPointerFeedbackAndDisabledAppearance(t *testing.T) {
 			disabled := ui.NewSignal(false)
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-					button.ToggleButton(on, "Fast", button.Options{
-						Style: button.Style{DisabledFunc: disabled.Get, ReduceMotion: true},
-					})
+					button.ToggleButton(on, "Fast", button.Options{}).Disabled(disabled)
 				})
-			}, testkit.WithSize(240, 100), testkit.WithMode(mode))
+			}, testkit.WithSize(240, 100), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			r := tt.MustFind("Fast")
 			face := func() color.RGBA { return tt.Image().RGBAAt(int(r.X+8), int(r.Y+8)) }
 			idle := face()
@@ -221,14 +219,12 @@ func TestBusyFaceHonorsExplicitAndInheritedDisable(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Disabled(parentDisabled).Children(func() {
 					button.Button("Save", button.Options{
 						Style: button.Style{
-							Variant:      button.Primary,
-							BusyFunc:     busy.Get,
-							DisabledFunc: disabled.Get,
-							ReduceMotion: true,
+							Variant: button.Primary,
+							Busy:    busy.Get,
 						},
-					})
+					}).Disabled(disabled)
 				})
-			}, testkit.WithSize(240, 100), testkit.WithMode(mode))
+			}, testkit.WithSize(240, 100), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			r := tt.MustFind("Save")
 			face := func() color.RGBA { return tt.Image().RGBAAt(int(r.X+8), int(r.Y+8)) }
 			idle := face()
@@ -274,13 +270,13 @@ func TestPrimaryButtonBorderMatchesPrecomputedTokensAndSizeAlias(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 					).Children(func() {
 						button.Button("Primary", button.Options{
-							Style: button.Style{Variant: button.Primary, Size: sz, ReduceMotion: true},
+							Style: button.Style{Variant: button.Primary, Size: sz},
 						})
 					})
 				}, testkit.WithSize(200, 100), testkit.WithAppearanceOptions(theme.AppearanceOptions{
 					Mode:         mode,
 					HighContrast: hc,
-				}), testkit.WithHighContrast(hc))
+				}), testkit.WithHighContrast(hc), testkit.WithReduceMotion(true))
 				tok := tt.Tokens().Peek()
 				r := tt.MustFind("Primary")
 				topMid := func() color.RGBA {

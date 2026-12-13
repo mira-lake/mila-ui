@@ -3,6 +3,7 @@ package threadpanel
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -83,12 +84,18 @@ func SessionEnvFooter(o SessionEnvFooterOptions) ui.Element {
 				if hideLabel == "" {
 					hideLabel = "Hide environment bar"
 				}
-				btn := onPanelClick(button.IconButton(hideLabel, icons.EyeOff(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: o.ReduceMotion,
-				}).Key("hide").Tooltip(hideLabel), o.OnHide)
-				btn.Style(s.TextColor(muted), s.Dynamic(func() s.Attr { hot := s.TextColor(primary()); return s.Of(s.Hover(hot), s.FocusVisible(hot)) }))
+				mountHide := func() {
+					btn := onPanelClick(button.IconButton(hideLabel, icons.EyeOff(), button.Style{
+						Variant: button.Quiet,
+						Size:    button.Compact,
+					}).Key("hide").Tooltip(hideLabel), o.OnHide)
+					btn.Style(s.TextColor(muted), s.Dynamic(func() s.Attr { hot := s.TextColor(primary()); return s.Of(s.Hover(hot), s.FocusVisible(hot)) }))
+				}
+				if o.ReduceMotion {
+					theme.WithReducedMotion(mount.Reduced(o.ReduceMotion, nil), mountHide)
+				} else {
+					mountHide()
+				}
 			}
 		})
 }
@@ -110,14 +117,21 @@ func SessionEnvRestoreButton(o SessionEnvRestoreOptions) ui.Element {
 	if label == "" {
 		label = "Show environment bar"
 	}
-	btn := button.IconButton(label, icons.Eye(), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Compact,
-		ReduceMotion: o.ReduceMotion,
-	}).Tooltip(label)
-	btn.Style(s.TextColor(muted), s.Dynamic(func() s.Attr { hot := s.TextColor(primary()); return s.Of(s.Hover(hot), s.FocusVisible(hot)) }))
-	if o.OnRestore != nil {
-		onPanelClick(btn, o.OnRestore)
+	var btn ui.Element
+	mountRestore := func() {
+		btn = button.IconButton(label, icons.Eye(), button.Style{
+			Variant: button.Quiet,
+			Size:    button.Compact,
+		}).Tooltip(label)
+		btn.Style(s.TextColor(muted), s.Dynamic(func() s.Attr { hot := s.TextColor(primary()); return s.Of(s.Hover(hot), s.FocusVisible(hot)) }))
+		if o.OnRestore != nil {
+			onPanelClick(btn, o.OnRestore)
+		}
+	}
+	if o.ReduceMotion {
+		theme.WithReducedMotion(mount.Reduced(o.ReduceMotion, nil), mountRestore)
+	} else {
+		mountRestore()
 	}
 	return btn
 }

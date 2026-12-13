@@ -152,9 +152,8 @@ func (ctrl *reelCardCtrl) renderFooter() {
 					func() string { return chipMemo.Get().label },
 					button.Options{
 						Style: button.Style{
-							Variant:      button.Neutral,
-							Size:         button.Small,
-							DisabledFunc: func() bool { return chipMemo.Get().disabled },
+							Variant: button.Neutral,
+							Size:    button.Small,
 						},
 						Content: func() {
 							ui.Text(func() string { return chipMemo.Get().label }).Style(s.Dynamic(func() s.Attr {
@@ -167,7 +166,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 							}))
 						},
 					},
-				).AccessSelected(func() bool { return chipMemo.Get().active })
+				).Disabled(func() bool { return chipMemo.Get().disabled }).AccessSelected(func() bool { return chipMemo.Get().active })
 
 				chip.Style(s.Dynamic(func() s.Attr {
 					cm := chipMemo.Get()
@@ -234,13 +233,12 @@ func (ctrl *reelCardCtrl) renderFooter() {
 						Style: button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
-							DisabledFunc: func() bool {
-								sn := ctrl.snapMemo.Get()
-								return sn == nil || sn.disabled || (!inPopover && sn.readOnly && ctrl.onCancel == nil)
-							},
 						},
 					},
-				)
+				).Disabled(func() bool {
+					sn := ctrl.snapMemo.Get()
+					return sn == nil || sn.disabled || (!inPopover && sn.readOnly && ctrl.onCancel == nil)
+				})
 				cancelBtn.Style(s.Dynamic(func() s.Attr {
 					if footerMemo.Get().stretch && !inPopover {
 						return s.Height(36)
@@ -261,12 +259,11 @@ func (ctrl *reelCardCtrl) renderFooter() {
 				},
 				button.Options{
 					Style: button.Style{
-						Variant:      button.Primary,
-						Size:         button.Small,
-						DisabledFunc: func() bool { sn := ctrl.snapMemo.Get(); return sn == nil || !sn.canConfirm },
+						Variant: button.Primary,
+						Size:    button.Small,
 					},
 				},
-			)
+			).Disabled(func() bool { sn := ctrl.snapMemo.Get(); return sn == nil || !sn.canConfirm })
 			confirmBtn.Style(s.Dynamic(func() s.Attr {
 				if footerMemo.Get().stretch {
 					return s.Of(s.Grow(1), s.Height(38))

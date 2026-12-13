@@ -175,7 +175,7 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 						{"checklistReset", func() { d.States.Set(new(initialChecklistStates())); d.LastID.Set("") }},
 					} {
 						text := galleryText(c.Locale(), change.Key)
-						button.Button(text, button.Options{Style: button.Style{Size: button.Small, ReduceMotion: true}}).Label(controlLabel(text)).OnClick(change.Do)
+						button.Button(text, button.Options{Style: button.Style{Size: button.Small}}).Label(controlLabel(text)).OnClick(change.Do)
 					}
 				})
 			},

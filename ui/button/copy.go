@@ -8,8 +8,11 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,6 +28,17 @@ type CopyButtonOptions struct {
 	RetainFocus bool
 	// OnCopied optionally runs once after the platform confirms a write succeeded.
 	OnCopied func(string)
+}
+
+type copyWidths struct {
+	label, copied, failed, maxW float32
+}
+
+func sameCopyWidths(a, b *copyWidths) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // CopyButton copies content only on native activation. Success appears only
@@ -49,33 +63,11 @@ func mountCopyButton(
 	o CopyButtonOptions,
 ) ui.Element {
 	style := o.Style
-	sr := resolveStyleReaders(style)
+	reduced := motion.Reduced(false)
 
 	b := ui.ButtonBase()
-	probe := observeButton(b, o.ExpandLabel, nil, nil)
-	tokens := probe.Tokens()
-	var pressEpoch uint64
-	guard := mount.GuardPress(b, probe, func() uint64 { return pressEpoch }, nil)
-
-	// Native disable clears the pressed state synchronously, even when
-	// the ancestor re-enables before the next paint.
-	awaitingRelease := false
-	mount.ObserveRelease(b, func(ev ui.InputEvent) {
-		if ev.Button == 0 {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				awaitingRelease = true
-			case ui.InputPointerUp:
-				awaitingRelease = false
-			}
-		}
-	})
-	b.OnPress(func(down bool) {
-		if !down && awaitingRelease {
-			pressEpoch++
-			awaitingRelease = false
-		}
-	})
+	tokens := paintutil.ObserveTheme(b)
+	effDis := observeDisabled(b)
 
 	duration := o.FeedbackDuration
 	if duration <= 0 {
@@ -83,63 +75,35 @@ func mountCopyButton(
 	}
 
 	if contentDyn && srcReader == nil {
-		// Only a function needs a memo. It gives constant functions a
-		// watchable source and forwards even equal-value publications.
 		srcReader = ui.NewMemoFunc(readContent, nil)
 	}
 
-	// Invalidate on dependency changes even when a handler restores
-	// the original value before reactive effects run.
-	if srcReader != nil {
-		ui.WatchFunc(srcReader.Get, func(_, _ string) { pressEpoch++ }, nil)
-	}
-
-	var disReader ui.Reader[bool]
-	if sr.disStatic || sr.disDyn {
-		disReader = ui.NewMemoFunc(sr.disabled, nil)
-		sr.disabled = disReader.Get
-	}
-	if sr.busyDyn {
-		sr.busy = ui.NewMemoFunc(sr.busy, nil).Get
-	}
-	locked := func() bool { return sr.disabled() || sr.busy() }
-	if sr.disDyn || sr.busyDyn {
-		ui.WatchFunc(locked, func(_, _ bool) { pressEpoch++ }, nil)
-	}
-
+	checkClick := bindClickFocusCheck(b)
 	status := clipboard.Bind(b, func() string { return ui.Untrack(readContent) }, clipboard.Options[string]{
 		Source:   srcReader,
 		Duration: duration,
-		Disabled: disReader,
-		Busy:     sr.busy,
-		Allow:    guard.AllowClick,
+		Disabled: effDis,
+		Busy:     style.Busy,
+		Allow:    checkClick,
 		OnCopied: o.OnCopied,
 	})
 	// Dismiss transient pointer focus unless the host keeps it for a retry.
-	readers.WatchSnapshot(status.Get, func(next, _ clipboard.Status) {
-		if next == clipboard.Pending {
-			pressEpoch++
-			if !o.RetainFocus && b.Focused() && !b.FocusVisible() {
-				mount.Blur(b)
-			}
+	readers.WatchInt(func() int { return int(status.Get()) }, func(next, _ int) {
+		if clipboard.Status(next) == clipboard.Pending && !o.RetainFocus && b.Focused() && !b.FocusVisible() {
+			mount.Blur(b)
 		}
 	})
 
-	unavailable := ui.NewMemo(func() bool { return status.Get() == clipboard.Pending || locked() })
 	styleButtonInternal(b, style, styleInternalOpts{
-		probe:            probe,
-		applySize:        true,
-		skipDisabled:     true,
-		skipBusyControl:  true,
-		skipReleaseGuard: true,
+		tokens:          tokens,
+		reduced:         reduced,
+		applySize:       true,
+		skipBusyControl: true,
 		overrideFace: func(tok *theme.Tokens, variant Variant, _, _, _ bool) (s.Attr, bool) {
-			if !unavailable.Get() {
+			if status.Get() != clipboard.Pending {
 				return s.Attr{}, false
 			}
-			eff := style
-			eff.Variant = variant
-			bg, ink, edge := resolveActionFace(*tok, eff, true, false, false)
-			return s.Of(s.Background(bg), s.TextColor(ink), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge), s.Scale(1)), true
+			return disabledFaceAttr(tok, variant, style.IconOnly), true
 		},
 	})
 	b.Style(s.AlignSelf(s.Start))
@@ -158,32 +122,34 @@ func mountCopyButton(
 	})
 	b.Description(shownMemo.Get)
 
-	widthsMemo := readers.Memo(func() [4]float32 {
+	widthsMemo := readers.MemoFunc(func() *copyWidths {
 		tok := tokens.Get()
 		loc := i18n.ResolveLocaleIn(c)
-		fontSize := buttonFontSize(*tok, style)
+		fontSize := buttonFontSize(tok, style)
 		wLabel := measureButtonLabelWidth(c, tok, readLabel(), fontSize)
 		wCopied := measureButtonLabelWidth(c, tok, i18n.TextFor(loc, "copyCopied", nil), fontSize)
 		wFailed := measureButtonLabelWidth(c, tok, i18n.TextFor(loc, "copyFailed", nil), fontSize)
-		return [4]float32{wLabel, wCopied, wFailed, max(wLabel, wCopied, wFailed)}
-	})
+		return &copyWidths{label: wLabel, copied: wCopied, failed: wFailed, maxW: max(wLabel, wCopied, wFailed)}
+	}, sameCopyWidths)
 
 	if o.ExpandLabel {
 		shownWidth := func() float32 {
 			ws := widthsMemo.Get()
 			switch status.Get() {
 			case clipboard.Succeeded:
-				return ws[1]
+				return ws.copied
 			case clipboard.Failed:
-				return ws[2]
+				return ws.failed
 			default:
-				return ws[0]
+				return ws.label
 			}
 		}
-		maxWidth := func() float32 { return widthsMemo.Get()[3] }
-		disabled := func() bool { return unavailable.Get() || probe.Get() }
-		mountExpandingButton(c, b, tokens, style, shownMemo.Get, shownWidth, maxWidth, disabled, func() {
-			copyButtonIcon(status, style, sr.reduced)
+		maxWidth := func() float32 { return widthsMemo.Get().maxW }
+		disabled := func() bool {
+			return status.Get() == clipboard.Pending || prop.ReadBool(style.Busy) || effDis.Get()
+		}
+		mountExpandingButton(c, b, tokens, reduced, style, shownMemo.Get, shownWidth, maxWidth, disabled, func() {
+			copyButtonIcon(status, style, reduced)
 		})
 	} else {
 		b.Tooltip(shownMemo.Get)
@@ -191,12 +157,12 @@ func mountCopyButton(
 			b.Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
 				padding, gap := sizeSpacing(style.Size, tok)
-				width := widthsMemo.Get()[3]
+				width := widthsMemo.Get().maxW
 				return s.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
 			}))
 		}
 		b.Children(func() {
-			copyButtonIcon(status, style, sr.reduced)
+			copyButtonIcon(status, style, reduced)
 			if !style.IconOnly {
 				ui.Text(shownMemo.Get).Style(s.SingleLine(true)).AccessHidden(true)
 			}
@@ -218,15 +184,15 @@ func copyButtonIcon(status ui.Reader[clipboard.Status], style Style, reduced ui.
 	}
 	anim := ui.NewAnimated(targetFor(status.Peek()), ui.Animation{Duration: 150 * time.Millisecond})
 
-	readers.WatchSnapshot(func() [2]int {
-		r := 0
+	readers.WatchInt(func() int {
+		v := int(status.Get()) << 1
 		if reduced.Get() || winHidden.Get() {
-			r = 1
+			v |= 1
 		}
-		return [2]int{int(status.Get()), r}
-	}, func(next, _ [2]int) {
-		target := targetFor(clipboard.Status(next[0]))
-		if next[1] != 0 {
+		return v
+	}, func(next, _ int) {
+		target := targetFor(clipboard.Status(next >> 1))
+		if next&1 != 0 {
 			anim.Jump(target)
 		} else {
 			anim.Set(target)

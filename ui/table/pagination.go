@@ -221,11 +221,10 @@ func mountPagination(readOpts func() PageOptions, optsDyn bool, initOpts PageOpt
 					func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "paginationPrevious", nil) },
 					button.Options{
 						Style: button.Style{
-							BusyFunc:     func() bool { return readOpts().Busy },
-							DisabledFunc: func() bool { return planMemo.Get().PreviousDisabled },
+							Busy: func() bool { return readOpts().Busy },
 						},
 					},
-				)
+				).Disabled(func() bool { return planMemo.Get().PreviousDisabled })
 				prevBlocked := mount.GuardSelfRelease(prev, probe)
 				prev.OnClick(func() {
 					if prevBlocked() {
@@ -249,11 +248,10 @@ func mountPagination(readOpts func() PageOptions, optsDyn bool, initOpts PageOpt
 				},
 				button.Options{
 					Style: button.Style{
-						BusyFunc:     func() bool { return readOpts().Busy },
-						DisabledFunc: func() bool { return planMemo.Get().NextDisabled },
+						Busy: func() bool { return readOpts().Busy },
 					},
 				},
-			)
+			).Disabled(func() bool { return planMemo.Get().NextDisabled })
 			nextBlocked := mount.GuardSelfRelease(next, probe)
 			next.OnClick(func() {
 				if nextBlocked() {
@@ -670,14 +668,12 @@ func mountPageNav(readOpts func() PageNavOptions, optsDyn bool, initOpts PageNav
 
 						btn := button.Button(strconv.Itoa(page), button.Options{
 							Style: button.Style{
-								Size:             button.Small,
-								Variant:          button.Quiet,
-								Pill:             true,
-								SelectedFunc:     func() bool { return slotMemo.Get().Active },
-								DisabledFunc:     func() bool { return !planMemo.Get().Interactive },
-								ReduceMotionFunc: func() bool { return reduced.Get() || winHidden.Get() || readOpts().Disabled || probe.Get() },
+								Size:     button.Small,
+								Variant:  button.Quiet,
+								Pill:     true,
+								Selected: func() bool { return slotMemo.Get().Active },
 							},
-						})
+						}).Disabled(func() bool { return !planMemo.Get().Interactive })
 						btn.Style(
 							s.Position(s.Absolute),
 							s.InsetStart(0),
@@ -786,16 +782,14 @@ func pageNavArrowButton(
 	onClick func(),
 ) ui.Element {
 	btn := button.Button(label, button.Options{
-		IconFunc: icon,
+		Icon: icon,
 		Style: button.Style{
-			Size:             button.Small,
-			Variant:          button.Quiet,
-			IconOnly:         true,
-			Pill:             true,
-			DisabledFunc:     disabled,
-			ReduceMotionFunc: reduced,
+			Size:     button.Small,
+			Variant:  button.Quiet,
+			IconOnly: true,
+			Pill:     true,
 		},
-	})
+	}).Disabled(disabled)
 	btn.FocusRingOffset(-2)
 	btn.Style(
 		s.Width(tablecore.PageNavSlotSize),

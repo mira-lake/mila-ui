@@ -22,6 +22,7 @@ type rowState struct {
 	key, value, issue *ui.Signal[string]
 	index             *ui.Signal[int]
 	field             ui.Element
+	syncedKey         string
 }
 
 func coreVariablesAt(values []Variable) (int, func(int) envcore.Variable) {

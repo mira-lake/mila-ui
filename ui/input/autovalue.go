@@ -4,12 +4,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,42 +22,23 @@ import (
 // from SeedText reverts value to "" and returns to automatic mode on blur or
 // submit. When a custom value is set, a compact trailing button resets value
 // back to automatic mode.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Disable the control by chaining Disabled on the returned element or an ancestor.
 type AutoValueOptions struct {
-	Label            string
-	LabelFunc        func() string
-	AutoValue        string
-	AutoValueFunc    func() string
-	BadgeLabel       string
-	BadgeLabelFunc   func() string
-	SeedText         string
-	SeedTextFunc     func() string
-	Placeholder      string
-	PlaceholderFunc  func() string
-	ResetLabel       string
-	ResetLabelFunc   func() string
-	Icon             *ui.SVG
-	IconFunc         func() *ui.SVG
-	Size             theme.ControlSize
-	SizeFunc         func() theme.ControlSize
-	Appearance       Appearance
-	AppearanceFunc   func() Appearance
-	Monospace        bool
-	MonospaceFunc    func() bool
-	MaxLength        int
-	MaxLengthFunc    func() int
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReadOnly         bool
-	ReadOnlyFunc     func() bool
-	Invalid          bool
-	InvalidFunc      func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	// ValueFunc optionally swaps the bound *ui.Signal[string] reactively while mounted.
-	ValueFunc func() *ui.Signal[string]
-	OnChange  func(string)
-	OnSubmit  func(string)
+	Label       prop.Text
+	AutoValue   prop.Text
+	BadgeLabel  prop.Text
+	SeedText    prop.Text
+	Placeholder prop.Text
+	ResetLabel  prop.Text
+	Icon        func() *ui.SVG
+	Size        theme.ControlSize
+	Appearance  Appearance
+	Monospace   bool
+	MaxLength   int
+	ReadOnly    prop.Bool
+	Invalid     prop.Bool
+	OnChange    func(string)
+	OnSubmit    func(string)
 }
 
 var autoRootBase = s.Of(
@@ -67,635 +46,227 @@ var autoRootBase = s.Of(
 	s.MinWidth(0),
 )
 
+type autoPendingBlur struct {
+	active       bool
+	edGen        uint64
+	availSession uint64
+	draft        string
+}
+
+type autoCtrl struct {
+	c       *ui.Context
+	o       AutoValueOptions
+	value   *ui.Signal[string]
+	core    inputcore.AutoValueState
+	alive   bool
+	reduced ui.Reader[bool]
+
+	tokens      ui.Reader[*theme.Tokens]
+	disabled    ui.Reader[bool]
+	readOnly    ui.Reader[bool]
+	invalid     ui.Reader[bool]
+	unavailable *ui.Memo[bool]
+	showEditor  *ui.Memo[bool]
+	inView      ui.Reader[bool]
+	winHidden   ui.Reader[bool]
+
+	stateRev *ui.Signal[uint64]
+	editGen  *ui.Signal[uint64]
+	draft    *ui.Signal[string]
+	hovered  *ui.Signal[bool]
+
+	frame     ui.Element
+	triggerEl ui.Element
+	blurProbe blurProbe
+
+	everInView   bool
+	availSession uint64
+	pendingBlur  autoPendingBlur
+	tabBlurArmed bool
+}
+
+func (a *autoCtrl) bumpState() {
+	if !a.alive {
+		return
+	}
+	if a.draft.Peek() != a.core.Draft {
+		a.draft.Set(a.core.Draft)
+	}
+	if eg := a.core.EditorGen(); a.editGen.Peek() != eg {
+		a.editGen.Set(eg)
+	}
+	a.stateRev.Set(a.stateRev.Peek() + 1)
+}
+
+func (a *autoCtrl) isOffscreenNow() bool {
+	if a.inView.Peek() {
+		a.everInView = true
+		return false
+	}
+	return a.everInView || (a.frame.Valid() && a.frame.LayoutBounds().W > 0)
+}
+
+func (a *autoCtrl) liveActive() bool {
+	if !a.alive || a.disabled.Peek() || a.readOnly.Peek() || a.winHidden.Peek() {
+		return false
+	}
+	return !a.isOffscreenNow()
+}
+
+func (a *autoCtrl) applyEffective(next string, changed bool) {
+	if a.value.Peek() != next {
+		a.value.Set(next)
+	}
+	a.bumpState()
+	if changed && a.o.OnChange != nil {
+		a.o.OnChange(next)
+	}
+}
+
+func (a *autoCtrl) commitPendingBlur(pb autoPendingBlur) {
+	if !pb.active || !a.alive || !a.liveActive() {
+		return
+	}
+	if a.availSession != pb.availSession {
+		return
+	}
+	if !a.core.Editing() || a.core.EditorGen() != pb.edGen {
+		return
+	}
+	a.core.Draft = pb.draft
+	final, changed, ok := a.core.FinishEdit(a.value.Peek(), pb.edGen, false)
+	if ok {
+		a.applyEffective(final, changed)
+	}
+}
+
 // AutoValue builds a fixed-height click-to-edit input that displays a resting
 // automatic value when value is empty and transitions in-place to a native
 // TextInputBase seeded with o.SeedText (caret at end, no selection) on click.
 // Passing a nil value creates a local fallback draft.
 func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	readOrigValue, readValue, fallback := textOwner(value, o.ValueFunc)
-
-	label := fieldTextFor(o.Label, o.LabelFunc)
-	readAutoVal, _ := readers.Option(o.AutoValue, o.AutoValueFunc)
-	readBadge, _ := readers.Option(o.BadgeLabel, o.BadgeLabelFunc)
-	readSeed, _ := readers.Option(o.SeedText, o.SeedTextFunc)
-	readPlaceholder, _ := readers.Option(o.Placeholder, o.PlaceholderFunc)
-	readResetLabel := readers.Live(o.ResetLabel, o.ResetLabelFunc)
-	icon := fieldIconFor(o.Icon, o.IconFunc)
-	readSize := readers.Value(o.Size, o.SizeFunc)
-	readApp := readers.Value(o.Appearance, o.AppearanceFunc)
-	readMono, _ := readers.Option(o.Monospace, o.MonospaceFunc)
-	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readRO := readers.Live(o.ReadOnly, o.ReadOnlyFunc)
-	readInv := readers.Live(o.Invalid, o.InvalidFunc)
-	reduceReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	var core inputcore.AutoValueState
-	core.SyncHost(peekText(readValue).Peek(), false)
-
-	stateRevSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	editGenSig := ui.NewSignal(core.EditorGen()).OwnedWrite()
-	ownerGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	availGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	draftSig := ui.NewSignal(core.Draft).OwnedWrite()
-	hoveredSig := ui.NewSignal(false).OwnedWrite()
-
-	bumpState := func() {
-		if !alive {
-			return
-		}
-		if draftSig.Peek() != core.Draft {
-			draftSig.Set(core.Draft)
-		}
-		if eg := core.EditorGen(); editGenSig.Peek() != eg {
-			editGenSig.Set(eg)
-		}
-		stateRevSig.Set(stateRevSig.Peek() + 1)
+	if value == nil {
+		value = ui.NewSignal("")
 	}
 
 	root := ui.Box().BaseStyle(autoRootBase).DimDisabled(false)
-	probe, disabled := fieldHost(root, readOwnDis, ownDisDyn)
-	tokens := probe.Tokens()
-	inView := root.InView(ui.InViewOptions{})
-	winHidden := c.WindowHidden()
-
-	readOnlyMemo := ui.NewMemo(readRO)
-	invalidMemo := ui.NewMemo(readInv)
-
-	var frame ui.Element
-	var triggerEl ui.Element
-
-	type autoPendingBlur struct {
-		active   bool
-		edGen    uint64
-		ownerGen uint64
-		availGen uint64
-		draft    string
-		sig      *ui.Signal[string]
+	a := &autoCtrl{
+		c:            c,
+		o:            o,
+		value:        value,
+		alive:        true,
+		reduced:      motion.Reduced(false),
+		tokens:       paintutil.ObserveTheme(root),
+		disabled:     paintutil.EffectiveDisabled(root),
+		readOnly:     propBoolReader(o.ReadOnly),
+		invalid:      propBoolReader(o.Invalid),
+		inView:       root.InView(ui.InViewOptions{}),
+		winHidden:    c.WindowHidden(),
+		availSession: 1,
 	}
-	var pendingBlur autoPendingBlur
-	var tabBlurArmed bool
+	ui.OnCleanup(func() { a.alive = false })
 
-	everInView := false
-	isOffscreenNow := func() bool {
-		if inView.Peek() {
-			everInView = true
-			return false
-		}
-		return everInView || (frame.Valid() && frame.LayoutBounds().W > 0)
-	}
+	a.core.SyncHost(value.Peek(), false)
+	a.stateRev = ui.NewSignal(uint64(1)).OwnedWrite()
+	a.editGen = ui.NewSignal(a.core.EditorGen()).OwnedWrite()
+	a.draft = ui.NewSignal(a.core.Draft).OwnedWrite()
+	a.hovered = ui.NewSignal(false).OwnedWrite()
 
-	unavailableMemo := ui.NewMemo(func() bool {
-		dis := disabled.Get()
-		ro := readOnlyMemo.Get()
-		hid := winHidden.Get()
-		iv := inView.Get()
+	a.unavailable = ui.NewMemo(func() bool {
+		dis := a.disabled.Get()
+		ro := a.readOnly.Get()
+		hid := a.winHidden.Get()
+		iv := a.inView.Get()
 		if iv {
-			everInView = true
+			a.everInView = true
 		}
-		return dis || ro || hid || (everInView && !iv)
+		return dis || ro || hid || (a.everInView && !iv)
+	})
+	a.showEditor = ui.NewMemo(func() bool {
+		_ = a.stateRev.Get()
+		return !a.unavailable.Get() && a.core.Editing()
 	})
 
-	isDisabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.Peek()
-	}
-
-	liveActive := func() bool {
-		if !alive || isDisabledNow() || readOnlyMemo.Peek() || winHidden.Peek() {
-			return false
+	a.blurProbe = attachBlurProbe(root, &a.alive, func(dis bool) {
+		if !a.pendingBlur.active {
+			return
 		}
-		if isOffscreenNow() {
-			return false
+		pb := a.pendingBlur
+		a.pendingBlur.active = false
+		if !dis {
+			c.Post(func() { a.commitPendingBlur(pb) })
 		}
-		return true
-	}
+	})
 
-	// Reconcile bound signal pointer, external writes, and availability changes.
-	type autoSyncSnap struct {
-		orig    *ui.Signal[string]
-		val     string
-		unavail bool
-	}
-	curOwner := peekText(readOrigValue)
+	// Reconcile external host writes and availability transitions. Use nil
+	// equality so a same-batch OnChange rejection restoring the previous value
+	// still runs SyncHost and keeps LastBound aligned with the host signal.
+	wasUnavail := a.unavailable.Peek()
 	syncInit := false
-	wasUnavail := unavailableMemo.Peek()
-
-	readers.WatchSnapshot(func() autoSyncSnap {
-		orig := readOrigValue()
-		sig := fallback
-		if orig != nil {
-			sig = orig
-		}
-		return autoSyncSnap{
-			orig:    orig,
-			val:     sig.Get(),
-			unavail: unavailableMemo.Get(),
-		}
-	}, func(next, _ autoSyncSnap) {
-		if !alive {
+	var syncRev uint64
+	var curVal string
+	var curUnavail bool
+	readers.WatchFunc(func() uint64 {
+		curVal = value.Get()
+		curUnavail = a.unavailable.Get()
+		syncRev++
+		return syncRev
+	}, func(_, _ uint64) {
+		if !a.alive {
 			return
 		}
 		if !syncInit {
 			syncInit = true
 			return
 		}
-		ownerChanged := next.orig != curOwner
-		if ownerChanged {
-			curOwner = next.orig
-			if next.orig == nil {
-				fallback.Set("")
-				next.val = ""
+		if curUnavail != wasUnavail {
+			wasUnavail = curUnavail
+			if curUnavail {
+				a.pendingBlur.active = false
 			}
-			wasUnavail = next.unavail
-			pendingBlur.active = false
-			ownerGenSig.Set(ownerGenSig.Peek() + 1)
-			availGenSig.Set(availGenSig.Peek() + 1)
-			core = inputcore.AutoValueState{}
-			core.SyncHost(next.val, next.unavail)
-			bumpState()
-			return
+			a.availSession++
 		}
+		prevEditing := a.core.Editing()
+		prevGen := a.core.EditorGen()
+		a.core.SyncHost(curVal, curUnavail)
+		if prevEditing != a.core.Editing() || prevGen != a.core.EditorGen() {
+			a.pendingBlur.active = false
+			a.bumpState()
+		}
+	}, nil)
 
-		if next.unavail != wasUnavail {
-			wasUnavail = next.unavail
-			if next.unavail {
-				pendingBlur.active = false
-			}
-			availGenSig.Set(availGenSig.Peek() + 1)
-		}
-
-		prevEditing := core.Editing()
-		prevGen := core.EditorGen()
-		core.SyncHost(next.val, next.unavail)
-		if prevEditing != core.Editing() || prevGen != core.EditorGen() {
-			pendingBlur.active = false
-			bumpState()
-		}
-	})
-
-	showEditorMemo := ui.NewMemo(func() bool {
-		_ = stateRevSig.Get()
-		return !unavailableMemo.Get() && core.Editing()
-	})
-
-	applyEffective := func(sig *ui.Signal[string], next string, changed bool) {
-		if sig.Peek() != next {
-			sig.Set(next)
-		}
-		bumpState()
-		if changed && o.OnChange != nil {
-			o.OnChange(next)
-		}
-	}
-
-	commitPendingBlur := func(pb autoPendingBlur) {
-		if !pb.active || !alive || !liveActive() {
-			return
-		}
-		if ownerGenSig.Peek() != pb.ownerGen || availGenSig.Peek() != pb.availGen {
-			return
-		}
-		if !core.Editing() || core.EditorGen() != pb.edGen {
-			return
-		}
-		sig := peekText(readValue)
-		if sig != pb.sig {
-			return
-		}
-		core.Draft = pb.draft
-		final, changed, ok := core.FinishEdit(sig.Peek(), pb.edGen, false)
-		if ok {
-			applyEffective(sig, final, changed)
-		}
-	}
-
-	probe.BeforePaint = func() {
-		if !pendingBlur.active {
-			return
-		}
-		pb := pendingBlur
-		pendingBlur.active = false
-		if !probe.IsDisabledSync() {
-			c.Post(func() { commitPendingBlur(pb) })
-		}
+	state := fieldState{
+		size: o.Size, appearance: o.Appearance,
+		tokens: a.tokens, disabled: a.disabled,
+		readOnly: a.readOnly, invalid: a.invalid,
 	}
 
 	root.Children(func() {
-		frame = newFieldFrame()
-		attachHoverProbe(frame, func(h bool) {
-			if alive {
-				hoveredSig.Set(h)
+		a.frame = newFieldFrame()
+		paintutil.HoverLayer(a.frame, 0, func(h bool) {
+			if a.alive {
+				a.hovered.Set(h)
 			}
-		})
+		}, nil)
 
-		state := fieldState{
-			size: readSize, appearance: readApp,
-			tokens: tokens, disabled: disabled,
-			readOnly: readOnlyMemo, invalid: invalidMemo,
-		}
-		bindFrame(frame, readSize, func() fieldFrame {
-			f := state.frame(frame, false, s.Color{})
-			f.radius = effectiveControlRadius(f.tok, readSize(), f.app, false)
+		bindFrame(a.frame, o.Size, func() fieldFrame {
+			f := state.frame(a.frame, false, s.Color{})
+			f.radius = effectiveControlRadius(f.tok, o.Size, f.app, false)
 			if f.app != Borderless && !f.invalid && !f.focusWithin && !f.filledQuiet &&
-				!unavailableMemo.Get() && !showEditorMemo.Get() && hoveredSig.Get() {
+				!a.unavailable.Get() && !a.showEditor.Get() && a.hovered.Get() {
 				f.edge = f.tok.Border.Strong
 			}
 			return f
 		})
 
-		renderEditor := func() {
-			ui.DynamicOn(editGenSig.Get, func(gen uint64) {
-				hub := overlay.NewInputHub()
-				var ed *ui.TextInputElement
-				wrap := hub.Wrap(func() {
-					ed = ui.TextInputBase(draftSig)
-					stopCaretOnCleanup(ed)
-					label.bindLabel(ed.Element)
-					ed.Placeholder(func() string {
-						if ph := readPlaceholder(); ph != "" {
-							return ph
-						}
-						return readAutoVal()
-					})
-					ed.ReadOnly(readOnlyMemo)
-					ed.Element.Invalid(invalidMemo).FocusRing(false).DimDisabled(false)
-					bindMaxLength(ed, o.MaxLength, o.MaxLengthFunc)
-
-					ed.Element.Style(
-						s.Grow(1),
-						s.MinWidth(0),
-						s.Dynamic(func() s.Attr {
-							return state.editorStyle(icon.present(), false, readMono)
-						}),
-					)
-
-					keys := overlay.TrackPreeditOn(ed, hub, func(ev ui.InputEvent, _ bool) {
-						if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
-							tabBlurArmed = true
-							c.Post(func() { tabBlurArmed = false })
-						}
-					})
-					ed.Element.OnKey(func(ev ui.KeyEvent) bool {
-						if (ev.Key == ui.KeyEnter || ev.Key == ui.KeyEscape) &&
-							(ed.Composing() || keys.Composing(ui.TextKey{Key: ev.Key, Mods: ev.Mods})) {
-							return true
-						}
-						return false
-					})
-					ed.OnTextKey(func(k ui.TextKey) bool {
-						return (k.Key == ui.KeyEnter || k.Key == ui.KeyEscape) && keys.Composing(k)
-					})
-
-					escaped := false
-					keys.OnShortcut(ed.Element, 0, ui.KeyEscape, func() {
-						if !liveActive() || !mount.FocusedEnabled(ed.Element, probe) {
-							return
-						}
-						escaped = true
-						pendingBlur.active = false
-						sig := peekText(readValue)
-						origin, changed, ok := core.CancelEdit(sig.Peek(), gen)
-						if ok {
-							applyEffective(sig, origin, changed)
-							if core.TakePendingFocusDisplay() && triggerEl.Valid() && !isDisabledNow() {
-								triggerEl.Focus()
-							}
-						}
-					})
-
-					ed.Element.OnChange(func() {
-						if escaped || !liveActive() || !mount.FocusedEnabled(ed.Element, probe) {
-							return
-						}
-						sig := peekText(readValue)
-						core.Draft = draftSig.Peek()
-						next, changed, ok := core.ApplyDraftChange(sig.Peek(), gen)
-						if ok {
-							applyEffective(sig, next, changed)
-						}
-					})
-
-					ed.OnSubmit(func() {
-						if !liveActive() || !mount.FocusedEnabled(ed.Element, probe) {
-							return
-						}
-						pendingBlur.active = false
-						startOwner := ownerGenSig.Peek()
-						startAvail := availGenSig.Peek()
-						bound := peekText(readValue)
-						core.Draft = draftSig.Peek()
-						final, changed, ok := core.FinishEdit(bound.Peek(), gen, true)
-						if !ok {
-							return
-						}
-						applyEffective(bound, final, changed)
-						ui.Flush()
-						if core.TakePendingFocusDisplay() && triggerEl.Valid() && !isDisabledNow() {
-							triggerEl.Focus()
-						}
-						// Re-validate live state after OnChange before firing OnSubmit.
-						// triggerEl.Focus() above is refused synchronously if OnChange
-						// disabled any ancestor, leaving frame.FocusWithin() false.
-						if !alive || o.OnSubmit == nil || !liveActive() {
-							return
-						}
-						if ownerGenSig.Peek() != startOwner || availGenSig.Peek() != startAvail {
-							return
-						}
-						if !frame.Valid() || !ui.Untrack(frame.FocusWithin) {
-							return
-						}
-						if peekText(readValue) != bound || bound.Peek() != final {
-							return
-						}
-						o.OnSubmit(final)
-					})
-
-					wasFocused := false
-					ui.Watch(ed.Element.Focused, func(now, _ bool) {
-						if !alive {
-							return
-						}
-						if now {
-							pendingBlur.active = false
-						}
-						if wasFocused && !now && !escaped && core.Editing() && core.EditorGen() == gen && liveActive() {
-							pb := autoPendingBlur{
-								active:   true,
-								edGen:    gen,
-								ownerGen: ownerGenSig.Peek(),
-								availGen: availGenSig.Peek(),
-								draft:    draftSig.Peek(),
-								sig:      peekText(readValue),
-							}
-							if tabBlurArmed {
-								tabBlurArmed = false
-								commitPendingBlur(pb)
-							} else {
-								pendingBlur = pb
-								probe.Repaint()
-							}
-						}
-						wasFocused = now
-						core.SetWasEditorFocused(now)
-					})
-
-					if caret, ok := core.TakePendingFocusEditor(); ok && !isDisabledNow() && !readOnlyMemo.Peek() {
-						ed.Element.Focus()
-						ed.SetTextSelection(caret, caret)
-					}
+		a.frame.Children(func() {
+			if o.Icon != nil {
+				ui.Show(func() bool { return o.Icon() != nil }, func() {
+					state.affixRow(true, func() { state.affixIcon(o.Icon) })
 				})
-				wrap.Style(s.Grow(1), s.MinWidth(0)).OnPressOutside(func() {
-					if pendingBlur.active {
-						pb := pendingBlur
-						pendingBlur.active = false
-						commitPendingBlur(pb)
-					}
-				})
-			})
-		}
-
-		renderDisplay := func() {
-			core.SetWasEditorFocused(false)
-			type dispSnap struct {
-				text string
-				kind inputcore.AutoDisplayKind
 			}
-			dispMemo := ui.NewMemoFunc(func() *dispSnap {
-				txt, kind := inputcore.ResolveAutoDisplay(readValue().Get(), readAutoVal(), readPlaceholder())
-				return &dispSnap{text: txt, kind: kind}
-			}, func(a, b *dispSnap) bool { return *a == *b })
-			isAutoMemo := ui.NewMemo(func() bool {
-				return dispMemo.Get().kind != inputcore.AutoDisplayCustom
-			})
-			displayText := func() string { return dispMemo.Get().text }
-			trigger := button.Button(label.read, button.Options{
-				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         peekSize(readSize),
-					DisabledFunc: func() bool { return readOwnDis() || readOnlyMemo.Get() },
-					ReduceMotion: true,
-				},
-				Content: func() {
-					ui.Row().Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.Align(s.Center),
-						s.Dynamic(func() s.Attr {
-							sz := readSize()
-							_, gap := fieldPadding(sz, Outlined)
-							return s.Gap(gap)
-						}),
-					).AccessHidden(true).Children(func() {
-						ui.Text(displayText).Style(
-							s.Grow(1),
-							s.MinWidth(0),
-							s.SingleLine(true),
-							s.Ellipsis("…"),
-							s.FontWeight(400),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								sz := readSize()
-								fontSize := fieldFontSize(tok, sz)
-								kind := dispMemo.Get().kind
-								ink := tok.Text.Primary
-								switch kind {
-								case inputcore.AutoDisplayAuto:
-									ink = tok.Text.Secondary
-								case inputcore.AutoDisplayPlaceholder:
-									ink = tok.Text.Muted
-								}
-								if disabled.Get() {
-									ink = tok.Disabled.Text
-								}
-								return s.Of(
-									s.Font(resolveFontFamily(tok, readMono())),
-									s.FontSize(fontSize),
-									s.TextColor(ink),
-									s.Disabled(s.TextColor(tok.Disabled.Text)),
-								)
-							}),
-						)
-
-						ui.Show(func() bool {
-							return isAutoMemo.Get() && readBadge() != ""
-						}, func() {
-							ui.Box().Style(
-								s.Padding(0, 5),
-								s.NoShrink(true),
-								s.Align(s.Center),
-								s.Justify(s.Center),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									sz := readSize()
-									radius := fieldRadius(tok, sz)
-									badgeH := float32(18)
-									if sz == button.Compact {
-										badgeH = 16
-									} else if sz == button.Mini {
-										badgeH = 14
-									}
-									badgeBg := tok.Surface.Raised
-									if tok.Mode == theme.AppearanceLight {
-										badgeBg = tok.Surface.Base
-									}
-									badgeBg = tok.RestingSurface(badgeBg)
-									badgeEdge := tok.ControlInsetBorder()
-									return s.Of(
-										s.Height(badgeH),
-										s.Radius(theme.NestedRadius(radius, 2)),
-										s.Background(badgeBg),
-										s.BorderWidth(theme.BorderWidthBase),
-										s.BorderColor(badgeEdge),
-									)
-								}),
-							).Children(func() {
-								ui.Text(readBadge).Style(
-									s.FontWeight(500),
-									s.SingleLine(true),
-									s.Dynamic(func() s.Attr {
-										tok := tokens.Get()
-										sz := readSize()
-										fontSize := fieldFontSize(tok, sz)
-										badgeFont := max(float32(10), fontSize-1.5)
-										hint := tok.Text.Muted
-										if disabled.Get() {
-											hint = tok.Disabled.Text
-										}
-										return s.Of(
-											s.Font(resolveFontFamily(tok, false)),
-											s.FontSize(badgeFont),
-											s.TextColor(hint),
-											s.Disabled(s.TextColor(tok.Disabled.Text)),
-										)
-									}),
-								)
-							})
-						})
-					})
-				},
-			}).FocusRing(false).DimDisabled(false).
-				Role(ui.RoleTextField).
-				ReadOnly(readOnlyMemo).
-				Invalid(invalidMemo).
-				Value(displayText).
-				Style(
-					s.Grow(1),
-					s.MinWidth(0),
-					s.Background(s.Transparent),
-					s.BorderWidth(0),
-					s.BorderColor(s.Transparent),
-					s.Justify(s.Start),
-					s.Align(s.Center),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						sz := readSize()
-						app := readApp()
-						innerPadX, _ := fieldPadding(sz, app)
-						radius := fieldRadius(tok, sz)
-						displayPadStart := innerPadX
-						if icon.present() {
-							displayPadStart = 0
-						}
-						displayPadEnd := innerPadX
-						isAuto := isAutoMemo.Get()
-						unavail := unavailableMemo.Get()
-						if isAuto && readBadge() != "" {
-							displayPadEnd = max(float32(3), innerPadX-4)
-						} else if !isAuto && !unavail {
-							displayPadEnd = 2
-						}
-						var curAttr s.Attr
-						if !unavail {
-							curAttr = s.Cursor(s.CursorText)
-						}
-						return s.Of(
-							s.Height(fieldEditorHeight(sz, app)),
-							s.Padding(s.Pad(0, displayPadEnd, 0, displayPadStart).Logical()),
-							s.Radius(theme.NestedRadius(radius, 1)),
-							curAttr,
-						)
-					}),
-				)
-
-			guard := mount.GuardPress(trigger, probe, availGenSig.Peek, func() bool {
-				return !liveActive()
-			})
-			trigger.OnClick(func() {
-				if !guard.AllowClick() || !liveActive() {
-					return
-				}
-				sig := peekText(readValue)
-				if core.EnterEdit(sig.Peek(), ui.Untrack(readSeed), false) {
-					bumpState()
-				}
-			})
-
-			triggerEl = trigger
-			if !isDisabledNow() && core.TakePendingFocusDisplay() {
-				trigger.Focus()
-			}
-			ui.OnCleanup(func() {
-				if triggerEl == trigger {
-					triggerEl = ui.Element{}
-				}
-			})
-
-			// Keep the reset button mounted across ancestor Disabled toggles so
-			// re-enabling an ancestor restores its layout bounds on the very first
-			// frame while hiding it visually and from assistive tech while disabled.
-			ui.Show(func() bool {
-				return !isAutoMemo.Get() && !readOwnDis() && !readOnlyMemo.Get() && !winHidden.Get()
-			}, func() {
-				resetLabelFn := func() string {
-					if lbl := readResetLabel(); lbl != "" {
-						return lbl
-					}
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "autoValueReset", nil)
-				}
-				btn := button.Button(resetLabelFn, button.Options{
-					Icon: icons.RotateCcw(),
-					Style: button.Style{
-						Variant:          button.Quiet,
-						Size:             peekSize(readSize),
-						IconOnly:         true,
-						DisabledFunc:     readOwnDis,
-						ReduceMotionFunc: reduceReader.Get,
-					},
-				}).DimDisabled(false).AccessHidden(probe.Get).Style(
-					s.Disabled(s.Opacity(0)),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						sz := readSize()
-						radius := fieldRadius(tok, sz)
-						return fieldActionStyle(sz, radius)
-					}),
-				)
-				rGuard := mount.GuardPress(btn, probe, availGenSig.Peek, func() bool {
-					return !liveActive()
-				})
-				btn.OnClick(func() {
-					if !rGuard.AllowClick() || !liveActive() {
-						return
-					}
-					sig := peekText(readValue)
-					changed := core.ResetToAuto(sig.Peek())
-					applyEffective(sig, "", changed)
-					if core.TakePendingFocusDisplay() && triggerEl.Valid() && !isDisabledNow() {
-						triggerEl.Focus()
-					}
-				})
-			})
-		}
-
-		frame.Children(func() {
-			showSlot(icon.dynamic, icon.present, func() {
-				state.affixRow(true, func() { state.affixIcon(icon) })
-			})
-			ui.Show(showEditorMemo, renderEditor, renderDisplay)
+			ui.Show(a.showEditor, func() { a.mountEditor(state) }, func() { a.mountDisplay() })
 		})
 	})
 

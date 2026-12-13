@@ -73,7 +73,7 @@ func TestButtonProgressStopsPaint(t *testing.T) {
 			tt := testkit.New(t, func() {
 				motion.Adopt(motion.Policy{MaxFPS: 10})
 				ui.Show(shown, func() {
-					button.Button("Save", button.Options{Style: button.Style{BusyFunc: busy.Get}, Progress: true})
+					button.Button("Save", button.Options{Style: button.Style{Busy: busy.Get}, Progress: true})
 				})
 			})
 			if delay, _ := tt.NextTimer(); delay != time.Second/10 || tt.Timers() != 1 {

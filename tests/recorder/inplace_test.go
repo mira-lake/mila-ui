@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -59,11 +60,11 @@ func TestRecorderInPlaceFixedGeometryAndLifecycle(t *testing.T) {
 						}
 					})
 					button.SendButton(button.SendButtonOptions{
-						Status: button.SendIdle, Empty: false, ReduceMotion: true,
-						Size: button.Small, Shape: button.SendRound, OnSend: func() {},
+						Status: func() button.SendStatus { return button.SendIdle },
+						Size:   button.Small, Shape: button.SendRound, OnSend: func() {},
 					})
 				})
-			}, testkit.WithSize(240, 100), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(240, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			idleRect, ok := h.Find("Start recording")
@@ -692,7 +693,7 @@ func TestRecorderInPlaceVisualEvidence(t *testing.T) {
 									OnCancel:     func() {},
 								})
 								button.SendButton(button.SendButtonOptions{
-									Status: button.SendIdle, Empty: cl.sendEmp,
+									Status: func() button.SendStatus { return button.SendIdle }, Empty: prop.Flag(cl.sendEmp),
 									Size: button.Small, Shape: button.SendRound,
 									OnSend: func() {},
 								})
@@ -767,7 +768,7 @@ func TestRecorderInPlaceVisualEvidence(t *testing.T) {
 									Phase: recorder.Processing, Elapsed: 7 * time.Second, OnCancel: func() {},
 								})
 								sb := button.SendButton(button.SendButtonOptions{
-									Status: button.SendIdle, Size: sz.bs, Shape: button.SendRound, OnSend: func() {},
+									Status: func() button.SendStatus { return button.SendIdle }, Size: sz.bs, Shape: button.SendRound, OnSend: func() {},
 								})
 								if sz.d == 40 {
 									sb.Style(s.Width(40), s.Height(40), s.Radius(20))

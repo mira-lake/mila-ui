@@ -467,11 +467,9 @@ func renderTabAddButton(st *tabsState) {
 			divH = 14
 		}
 		btn := button.IconButton(labelFn, icons.Plus(), button.Style{
-			Variant:      button.Quiet,
-			Size:         addSize,
-			DisabledFunc: st.isDisabled,
-			ReduceMotion: true,
-		})
+			Variant: button.Quiet,
+			Size:    addSize,
+		}).Disabled(st.isDisabled)
 		btn.Style(s.Dynamic(func() s.Attr {
 			if st.readVariant() == Deck {
 				if st.dirReader.Get() == ui.RightToLeft {

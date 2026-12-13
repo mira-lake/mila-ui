@@ -208,8 +208,8 @@ func renderTextMotion(d *textMotionDemo) {
 				})
 
 				button.Button(textMotionCopy(locale, "Replay"), button.Options{
-					Icon:  icons.RotateCw(),
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
+					Icon:  icons.RotateCw,
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).OnClick(func() { d.BlurKey.Set(d.BlurKey.Peek() + 1) })
 			})
 
@@ -297,11 +297,11 @@ func renderTextMotion(d *textMotionDemo) {
 				})
 				ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 					button.Button(textMotionCopy(locale, "SwapNext"), button.Options{
-						Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
 					}).OnClick(func() { d.SwapIndex.Set((d.SwapIndex.Peek() + 1) % 3) })
 
 					button.Button(textMotionCopy(locale, "SwapToggle"), button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(func() {
 						if d.SwapIndex.Peek() == 1 {
 							d.SwapIndex.Set(2)
@@ -346,7 +346,7 @@ func renderTextMotion(d *textMotionDemo) {
 						{"p10", "+10", 10},
 					} {
 						button.Button(step.label, button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
+							Style: button.Style{Variant: button.Quiet, Size: button.Small},
 						}).Key(step.id).OnClick(func() {
 							d.NumericValue.Set(d.NumericValue.Peek() + step.delta)
 							d.NumericBadge.Set(max(0, d.NumericBadge.Peek()+step.delta))

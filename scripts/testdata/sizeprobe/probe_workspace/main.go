@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/split"
@@ -79,7 +80,7 @@ func (m *workspaceModel) view() {
 					Label:      "Navigation",
 					SelectedID: m.selectedNav,
 				})
-				filetree.FileTree(m.files, filetree.Options{Label: "Explorer"})
+				filetree.FileTree(m.files, filetree.Options{Label: prop.Str("Explorer")})
 				treetable.TreeTable(m.tree, columns, func(id string, _ int) {
 					ui.Text(m.tree.Label(id))
 				}, treetable.Options{Label: "Structure"})

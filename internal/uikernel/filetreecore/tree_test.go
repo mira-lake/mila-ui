@@ -1,9 +1,6 @@
 package filetreecore
 
 import (
-	"iter"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,16 +12,70 @@ func (s choice) Has(k string) bool {
 	_, ok := s[k]
 	return ok
 }
-func (s choice) Len() int              { return len(s) }
-func (s choice) All() iter.Seq[string] { return maps.Keys(s) }
-func (s choice) Add(k string)          { s[k] = struct{}{} }
-func (s choice) Remove(k string)       { delete(s, k) }
-func (s choice) Clear()                { clear(s) }
+func (s choice) Len() int { return len(s) }
+func (s choice) ForEach(fn func(string) bool) {
+	for k := range s {
+		if !fn(k) {
+			return
+		}
+	}
+}
+func (s choice) Add(k string)    { s[k] = struct{}{} }
+func (s choice) Remove(k string) { delete(s, k) }
+func (s choice) Clear()          { clear(s) }
 
 type entry struct {
-	Node[entry]
-	key  string
-	open bool
+	Node
+	key      string
+	children []*entry
+	open     bool
+}
+
+type entrySource struct{}
+
+func (entrySource) Key(node any) string { return node.(*entry).key }
+func (entrySource) StableKey(key string) string {
+	id, _, _ := strings.Cut(key, ":")
+	return id
+}
+func (entrySource) Describe(node any) Node  { return node.(*entry).Node }
+func (entrySource) ChildCount(node any) int { return len(node.(*entry).children) }
+func (entrySource) ChildAt(node any, i int) any {
+	c := node.(*entry).children[i]
+	if c == nil {
+		return nil
+	}
+	return c
+}
+
+func entryAt(roots []*entry) func(int) any {
+	return func(i int) any {
+		if roots[i] == nil {
+			return nil
+		}
+		return roots[i]
+	}
+}
+
+func collectVisible(t *Tree, open Set) []string {
+	var out []string
+	t.Visible(open, func(k string) bool {
+		out = append(out, k)
+		return true
+	})
+	return out
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func file(key string) *entry {
@@ -35,16 +86,13 @@ func file(key string) *entry {
 
 func dir(key string, children ...*entry) *entry {
 	e := file(key)
-	e.Directory, e.Children, e.SingleSourceChild = true, children, true
+	e.Directory, e.children, e.SingleSourceChild = true, children, true
 	return e
 }
 
-func indexed(roots ...*entry) Tree[string, entry] {
-	tree := New(func(e *entry) string { return e.key }, func(key string) string {
-		id, _, _ := strings.Cut(key, ":")
-		return id
-	}, func(e *entry) Node[entry] { return e.Node })
-	tree.Reindex(roots, nil, choice{}, "")
+func indexed(roots ...*entry) Tree {
+	tree := New(entrySource{})
+	tree.Reindex(len(roots), entryAt(roots), nil, choice{}, "")
 	return tree
 }
 
@@ -75,16 +123,16 @@ func TestProjectionAndDisclosure(t *testing.T) {
 	roots := []*entry{file("a"), root}
 	tree := indexed(roots...)
 	chosen, open := choice{"root": {}}, choice{}
-	tree.Project(roots, Options{Compact: true, SortByName: true}, nil, chosen, open)
+	tree.Project(len(roots), entryAt(roots), Options{Compact: true, SortByName: true}, nil, chosen, open)
 	row := tree.Rows["inner"]
-	if row.Label != "root / inner" || row.Depth != 0 || row.Parent != "" || !slices.Equal(row.Chain, []string{"root", "inner"}) {
+	if row.Label != "root / inner" || row.Depth != 0 || row.Parent != "" || !equalStrings(row.Chain, []string{"root", "inner"}) {
 		t.Fatalf("compact root = %+v", row)
 	}
 	if tree.Aliases["root"] != "inner" || !chosen.Has("inner") || chosen.Has("root") {
 		t.Fatal("lost compact alias or selection")
 	}
 	want := []string{"inner", "part2", "part02", "part10", "a"}
-	if got := slices.Collect(tree.Visible(open)); !slices.Equal(got, want) {
+	if got := collectVisible(&tree, open); !equalStrings(got, want) {
 		t.Fatalf("visible = %v, want %v", got, want)
 	}
 	if tree.Rows["part10"].Depth != 1 || tree.Rows["part10"].Parent != "inner" || tree.Parent("inner") != "root" {
@@ -109,7 +157,7 @@ func TestProjectionAndDisclosure(t *testing.T) {
 	if tree.ApplyOpen("inner", false) || root.open || inner.open {
 		t.Fatal("collapse failed to close entire chain")
 	}
-	if got := slices.Collect(tree.Visible(open)); !slices.Equal(got, []string{"inner", "a"}) {
+	if got := collectVisible(&tree, open); !equalStrings(got, []string{"inner", "a"}) {
 		t.Fatalf("collapsed rows = %v", got)
 	}
 	if tree.ApplyOpen("inner", true) || !inner.open || !root.open {
@@ -139,9 +187,9 @@ func TestFilterKeepsMatchingPathsAndAncestors(t *testing.T) {
 	roots := []*entry{root}
 	tree := indexed(root)
 	chosen, open := choice{"other": {}}, choice{}
-	tree.Project(roots, Options{Compact: true, HideIgnored: true, HideDotFiles: true},
+	tree.Project(len(roots), entryAt(roots), Options{Compact: true, HideIgnored: true, HideDotFiles: true},
 		func(s string) bool { return strings.Contains(s, "lookup") }, chosen, open)
-	if got := slices.Collect(tree.Visible(open)); !slices.Equal(got, []string{"src", "readme"}) {
+	if got := collectVisible(&tree, open); !equalStrings(got, []string{"src", "readme"}) {
 		t.Fatalf("filtered rows = %v", got)
 	}
 	if root.open || !chosen.Has("other") || !open.Has("src") {
@@ -153,7 +201,7 @@ func TestFilterKeepsMatchingPathsAndAncestors(t *testing.T) {
 	if tree.Restore("other", chosen, open) != "" || !chosen.Has("other") {
 		t.Fatal("filtered cursor retargeted its hidden choice")
 	}
-	tree.Project(roots, Options{}, nil, chosen, open)
+	tree.Project(len(roots), entryAt(roots), Options{}, nil, chosen, open)
 	chosen.Add("readme")
 	if got := tree.Restore("readme", chosen, open); got != "src" || !chosen.Has("src") || chosen.Has("readme") {
 		t.Fatalf("collapsed cursor = %q, choices = %v", got, chosen)
@@ -169,15 +217,16 @@ func TestCompactBoundariesAndLazyReads(t *testing.T) {
 		"error": func(n *entry) { n.Failed = true }, "marked": func(n *entry) { n.Marked = true },
 		"read-only": func(n *entry) { n.ReadOnly = true }, "link": func(n *entry) { n.Linked = true },
 		"ignored": func(n *entry) { n.Ignored = true }, "other source": func(n *entry) { n.SingleSourceChild = false },
-		"file child":   func(n *entry) { n.Children[0].Directory = false },
-		"hidden child": func(n *entry) { n.Children[0].Name = ".child" },
+		"file child":   func(n *entry) { n.children[0].Directory = false },
+		"hidden child": func(n *entry) { n.children[0].Name = ".child" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := dir("root", dir("child"))
 			change(root)
 			tree := indexed(root)
-			tree.Project([]*entry{root}, Options{Compact: true, HideDotFiles: true}, nil, choice{}, choice{})
-			if got := tree.Rows["root"].Chain; !slices.Equal(got, []string{"root"}) {
+			roots := []*entry{root}
+			tree.Project(len(roots), entryAt(roots), Options{Compact: true, HideDotFiles: true}, nil, choice{}, choice{})
+			if got := tree.Rows["root"].Chain; !equalStrings(got, []string{"root"}) {
 				t.Fatalf("chain = %v", got)
 			}
 		})
@@ -186,7 +235,7 @@ func TestCompactBoundariesAndLazyReads(t *testing.T) {
 	lazy.Incomplete = true
 	roots := []*entry{loaded, lazy}
 	tree := indexed(roots...)
-	tree.Project(roots, Options{}, nil, choice{}, choice{})
+	tree.Project(len(roots), entryAt(roots), Options{}, nil, choice{}, choice{})
 	if tree.Rows["empty"].Children != nil || tree.Rows["lazy"].Children == nil {
 		t.Fatal("empty directory and pending branch disclosure")
 	}
@@ -208,8 +257,9 @@ func TestProjectionWithDeepAncestors(t *testing.T) {
 	}
 	tree := indexed(root)
 	open := choice{}
-	tree.Project([]*entry{root}, Options{}, func(s string) bool { return s == "needle" }, choice{}, open)
-	if got := slices.Collect(tree.Visible(open)); len(got) != depth+1 || got[0] != "0" || got[depth] != "needle" {
+	roots := []*entry{root}
+	tree.Project(len(roots), entryAt(roots), Options{}, func(s string) bool { return s == "needle" }, choice{}, open)
+	if got := collectVisible(&tree, open); len(got) != depth+1 || got[0] != "0" || got[depth] != "needle" {
 		t.Fatalf("deep projection returned %d rows", len(got))
 	}
 	if tree.Rows["needle"].Depth != depth || tree.CollapseAll("needle") != "0" {
@@ -220,26 +270,27 @@ func TestProjectionWithDeepAncestors(t *testing.T) {
 func TestEmptyAndChangedSnapshots(t *testing.T) {
 	tree := indexed()
 	chosen, open := choice{}, choice{}
-	tree.Project(nil, Options{}, nil, chosen, open)
+	tree.Project(0, nil, Options{}, nil, chosen, open)
 	tree.RememberOpen(open)
 	if len(tree.Roots) != 0 || tree.Selection(chosen) != nil || tree.ExpansionChanged(open) || tree.CollapseAll("") != "" {
 		t.Fatal("unexpected empty tree state")
 	}
 	root := dir("r", file("old"))
-	tree.Reindex([]*entry{root}, nil, chosen, "")
-	root.Children = []*entry{file("unpublished")}
-	tree.Project([]*entry{root}, Options{}, nil, chosen, open)
+	roots := []*entry{root}
+	tree.Reindex(len(roots), entryAt(roots), nil, chosen, "")
+	root.children = []*entry{file("unpublished")}
+	tree.Project(len(roots), entryAt(roots), Options{}, nil, chosen, open)
 	if len(tree.Rows) != 1 || tree.Rows["r"].Children != nil {
 		t.Fatal("included a row outside the indexed snapshot")
 	}
-	for name, roots := range map[string][]*entry{"nil": {nil}, "empty key": {file("")}, "duplicate": {file("k"), file("k")}} {
+	for name, bad := range map[string][]*entry{"nil": {nil}, "empty key": {file("")}, "duplicate": {file("k"), file("k")}} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
 					t.Error("invalid snapshot accepted")
 				}
 			}()
-			indexed(roots...)
+			indexed(bad...)
 		})
 	}
 }
@@ -266,12 +317,13 @@ func TestDisclosureSkipsUnpublishedCompactMember(t *testing.T) {
 	root := dir("root", last)
 	tree := indexed(root)
 	middle := dir("middle", last)
-	root.Children = []*entry{middle}
-	tree.Project([]*entry{root}, Options{Compact: true}, nil, choice{}, choice{})
+	root.children = []*entry{middle}
+	roots := []*entry{root}
+	tree.Project(len(roots), entryAt(roots), Options{Compact: true}, nil, choice{}, choice{})
 	if !tree.ApplyOpen("last", true) || !root.open || !last.open || middle.open {
 		t.Fatal("disclosure must update only the indexed members of the chain")
 	}
-	tree.Reindex(nil, nil, choice{}, "")
+	tree.Reindex(0, nil, nil, choice{}, "")
 	if tree.ApplyOpen("last", false) {
 		t.Fatal("removed directory requested a read")
 	}

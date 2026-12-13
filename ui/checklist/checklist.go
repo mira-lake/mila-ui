@@ -244,13 +244,11 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 								func() string { return readItem.Get().ActionLabel },
 								button.Options{
 									Style: button.Style{
-										Variant:          button.Quiet,
-										Size:             button.Small,
-										DisabledFunc:     actionDisabled.Get,
-										ReduceMotionFunc: readReduceOpt,
+										Variant: button.Quiet,
+										Size:    button.Small,
 									},
 								},
-							).Label(func() string {
+							).Disabled(actionDisabled.Get).Label(func() string {
 								it := readItem.Get()
 								return i18n.TextFor(i18n.ResolveLocaleIn(c), "checklistAction", map[string]any{
 									"action": it.ActionLabel,

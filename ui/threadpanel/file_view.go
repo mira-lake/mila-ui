@@ -20,6 +20,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -546,11 +547,9 @@ func renderFileViewStandard(
 					undoLabel := panelText("markdownEditorUndo", nil)
 					undoTip := undoLabel + " (" + filesShortcutHint("⌘Z", "Ctrl+Z") + ")"
 					onPanelClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						Disabled:     !canUndo,
-						ReduceMotion: reduced,
-					}).Key("code-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+						Variant: button.Quiet,
+						Size:    button.Compact,
+					}).Disabled(!canUndo).Key("code-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
 						KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
 						defer state.Refresh()
 						if !state.Code.Run(editor.Undo) && state.Code.Buffer != nil {
@@ -560,11 +559,9 @@ func renderFileViewStandard(
 					redoLabel := panelText("markdownEditorRedo", nil)
 					redoTip := redoLabel + " (" + filesShortcutHint("⇧⌘Z", "Ctrl+Shift+Z") + ")"
 					onPanelClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						Disabled:     !canRedo,
-						ReduceMotion: reduced,
-					}).Key("code-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+						Variant: button.Quiet,
+						Size:    button.Compact,
+					}).Disabled(!canRedo).Key("code-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
 						KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
 						defer state.Refresh()
 						if !state.Code.Run(editor.Redo) && state.Code.Buffer != nil {
@@ -584,9 +581,8 @@ func renderFileViewStandard(
 					saveLabel := panelText("threadPanelFilesSave", nil)
 					saveTip := saveLabel + " (" + filesShortcutHint("⌘S", "Ctrl+S") + ")"
 					onPanelClick(button.IconButton(saveLabel, icons.Save(), button.Style{
-						Variant:      button.Primary,
-						Size:         button.Compact,
-						ReduceMotion: reduced,
+						Variant: button.Primary,
+						Size:    button.Compact,
 					}).Key("save-code").KeepFocus().Tooltip(saveTip).Description(saveTip).
 						KeyShortcuts(ui.Cmd, ui.KeyS), saveCode)
 				}
@@ -598,10 +594,9 @@ func renderFileViewStandard(
 						ic = icons.Eye()
 					}
 					onPanelClick(button.IconButton(lbl, ic, button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						Selected:     !previewMode,
-						ReduceMotion: reduced,
+						Variant:  button.Quiet,
+						Size:     button.Compact,
+						Selected: prop.Flag(!previewMode),
 					}).Key("toggle-preview").KeepFocus().Tooltip(lbl), func() {
 						defer state.Refresh()
 						prefs.DisablePreview = !prefs.DisablePreview
@@ -741,12 +736,11 @@ func renderFileViewOptionsMenu(state *FileViewState, prefs *FilesPrefs, onPrefsC
 		Placement: menu.MenuBelowEnd,
 		MaxHeight: 480,
 		Trigger: button.Options{
-			Icon: icons.Ellipsis(),
+			Icon: icons.Ellipsis,
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				IconOnly:     true,
-				ReduceMotion: reduced,
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				IconOnly: true,
 			},
 		},
 		OnAction: func(id string) {

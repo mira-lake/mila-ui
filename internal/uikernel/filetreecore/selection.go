@@ -4,12 +4,12 @@ import "sort"
 
 // Selection returns a detached selection in source order. Sparse choices
 // avoid scanning every node of a large tree.
-func (t *Tree[K, N]) Selection(chosen Set[K]) []K {
+func (t *Tree) Selection(chosen Set) []string {
 	count := chosen.Len()
 	if count == 0 {
 		return nil
 	}
-	items := make([]K, 0, count)
+	items := make([]string, 0, count)
 	if count > len(t.order)/2 {
 		for _, key := range t.order {
 			if chosen.Has(key) {
@@ -18,11 +18,12 @@ func (t *Tree[K, N]) Selection(chosen Set[K]) []K {
 		}
 	} else {
 		indices := make([]int, 0, count)
-		for key := range chosen.All() {
+		chosen.ForEach(func(key string) bool {
 			if pos, ok := t.positions[key]; ok {
 				indices = append(indices, pos.index)
 			}
-		}
+			return true
+		})
 		sort.Ints(indices)
 		for _, i := range indices {
 			items = append(items, t.order[i])
@@ -36,11 +37,10 @@ func (t *Tree[K, N]) Selection(chosen Set[K]) []K {
 
 // Restore remaps a cursor into a projected row, moving its choice to the
 // nearest visible row when a compact or collapsed ancestor covers it.
-func (t *Tree[K, N]) Restore(previous K, chosen, open Set[K]) K {
+func (t *Tree) Restore(previous string, chosen, open Set) string {
 	alias := t.Aliases[previous]
 	visible := t.VisibleAncestor(alias, open)
-	var zero K
-	if visible != zero && visible != previous && chosen.Has(alias) {
+	if visible != "" && visible != previous && chosen.Has(alias) {
 		chosen.Remove(alias)
 		chosen.Add(visible)
 	}
@@ -48,16 +48,15 @@ func (t *Tree[K, N]) Restore(previous K, chosen, open Set[K]) K {
 }
 
 // TopItems keeps just the highest chosen items of each branch, in input order.
-func (t *Tree[K, N]) TopItems(items []K) []K {
-	chosen := make(map[K]bool, len(items))
+func (t *Tree) TopItems(items []string) []string {
+	chosen := make(map[string]bool, len(items))
 	for _, key := range items {
 		chosen[key] = true
 	}
-	var zero K
-	var out []K
+	var out []string
 	for _, key := range items {
 		covered := false
-		for p := t.Parent(key); p != zero; p = t.Parent(p) {
+		for p := t.Parent(key); p != ""; p = t.Parent(p) {
 			if chosen[p] {
 				covered = true
 				break
@@ -72,21 +71,20 @@ func (t *Tree[K, N]) TopItems(items []K) []K {
 
 // CanMove rejects missing or read-only objects, cross-source moves, cycles,
 // and moves back into an item's current parent.
-func (t *Tree[K, N]) CanMove(items []K, target K, sameSource func(K, K) bool) bool {
+func (t *Tree) CanMove(items []string, target string, sameSource func(string, string) bool) bool {
 	if t.Nodes[target] == nil || len(items) == 0 {
 		return false
 	}
-	dest := t.describe(t.Nodes[target])
+	dest := t.source.Describe(t.Nodes[target])
 	if !dest.Directory || dest.ReadOnly || dest.Linked {
 		return false
 	}
-	var zero K
 	for _, item := range items {
 		n := t.Nodes[item]
-		if n == nil || t.describe(n).ReadOnly || !sameSource(item, target) || t.Parent(item) == target {
+		if n == nil || t.source.Describe(n).ReadOnly || !sameSource(item, target) || t.Parent(item) == target {
 			return false
 		}
-		for p := target; p != zero; p = t.Parent(p) {
+		for p := target; p != ""; p = t.Parent(p) {
 			if p == item {
 				return false
 			}
@@ -97,24 +95,23 @@ func (t *Tree[K, N]) CanMove(items []K, target K, sameSource func(K, K) bool) bo
 
 // Outline reads the committed flat row order. Its first row can be a docked
 // editor, which is skipped when resolving a navigation or scroll target.
-type Outline[K comparable] interface {
+type Outline interface {
 	Rows() int
-	Item(int) K
+	Item(int) string
 }
 
 // ItemAt resolves a keyboard cursor or drag index against the committed outline.
-func ItemAt[K comparable](rows Outline[K], i int) K {
+func ItemAt(rows Outline, i int) string {
 	if i >= 0 && i < rows.Rows() {
 		return rows.Item(i)
 	}
-	var zero K
-	return zero
+	return ""
 }
 
 // DragItems resolves a gesture's original row indices to top-level source items.
 // A single stale row invalidates the entire gesture.
-func (t *Tree[K, N]) DragItems(rows Outline[K], indices []int) []K {
-	items := make([]K, 0, len(indices))
+func (t *Tree) DragItems(rows Outline, indices []int) []string {
+	items := make([]string, 0, len(indices))
 	for _, i := range indices {
 		key := ItemAt(rows, i)
 		if t.Nodes[key] == nil {
@@ -126,7 +123,7 @@ func (t *Tree[K, N]) DragItems(rows Outline[K], indices []int) []K {
 }
 
 // FindRow returns the first matching index at or after start, or -1.
-func FindRow[K comparable](rows Outline[K], start int, match func(K) bool) int {
+func FindRow(rows Outline, start int, match func(string) bool) int {
 	for i := max(0, start); i < rows.Rows(); i++ {
 		if match(rows.Item(i)) {
 			return i
@@ -136,6 +133,6 @@ func FindRow[K comparable](rows Outline[K], start int, match func(K) bool) int {
 }
 
 // RowIndex returns the index of an exact visible item, or -1.
-func RowIndex[K comparable](rows Outline[K], start int, key K) int {
-	return FindRow(rows, start, func(item K) bool { return item == key })
+func RowIndex(rows Outline, start int, key string) int {
+	return FindRow(rows, start, func(item string) bool { return item == key })
 }

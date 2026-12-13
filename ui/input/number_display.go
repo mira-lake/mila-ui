@@ -6,19 +6,18 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
-func (a *numberActions) bindDisplay(slot ui.Element, readScrub func() bool) {
+func (a *numberActions) bindDisplay(slot ui.Element, scrub bool) {
 	b := a.binding
 	apply := func(event inputcore.DisplayEvent) {
-		sig := b.value()
-		next, changed := b.core.ApplyDisplayEvent(sig.Peek(), event, ui.Untrack(readScrub))
-		b.apply(sig, next, changed)
+		next, changed := b.core.ApplyDisplayEvent(b.sig.Peek(), event, scrub)
+		b.apply(next, changed)
 	}
 
 	slot.OnKey(func(ev ui.KeyEvent) bool {
 		if a.takeCandidateKey() {
 			return true
 		}
-		if !a.active() || !mount.FocusedEnabled(slot, a.probe) {
+		if !a.active() || !mount.FocusedEnabled(slot, a.disabled) {
 			return false
 		}
 		event, ok := toCoreDisplayKeyEvent(ev)
@@ -33,16 +32,13 @@ func (a *numberActions) bindDisplay(slot ui.Element, readScrub func() bool) {
 	})
 
 	var pressed, observedUp bool
-	var generation, edges uint64
-	currentPress := func() bool {
-		return generation == b.availGen.Peek() && edges == a.probe.DisabledEdges()
-	}
+	var pressSession uint64
 	cancel := func() {
 		if !pressed {
 			return
 		}
 		pressed, observedUp = false, false
-		if !b.alive || !currentPress() {
+		if !b.alive || pressSession != a.availSession {
 			return
 		}
 		apply(inputcore.DisplayEvent{Kind: inputcore.DisplayPointerUp, Canceled: true})
@@ -65,20 +61,18 @@ func (a *numberActions) bindDisplay(slot ui.Element, readScrub func() bool) {
 		event := inputcore.DisplayEvent{Shift: ev.Mods&ui.Shift != 0}
 		switch ev.Kind {
 		case ui.PointerPress:
-			if !a.active() || !mount.FocusedEnabled(slot, a.probe) {
+			if !a.active() || !mount.FocusedEnabled(slot, a.disabled) {
 				return
 			}
 			b.core.SetDisplaySlotWidth(slot.LayoutBounds().W)
 			pressed, observedUp = true, false
-			generation = b.availGen.Peek()
-			edges = a.probe.DisabledEdges()
+			pressSession = a.availSession
 			event.Kind = inputcore.DisplayPointerDown
 		case ui.PointerMove, ui.PointerRelease:
 			if !pressed {
 				return
 			}
-			if !a.active() || !mount.FocusedEnabled(slot, a.probe) || !currentPress() {
-				// A hidden slot may still have capture after a rebind.
+			if !a.active() || !mount.FocusedEnabled(slot, a.disabled) || pressSession != a.availSession {
 				cancel()
 				return
 			}
@@ -103,19 +97,14 @@ func (a *numberActions) bindDisplay(slot ui.Element, readScrub func() bool) {
 	})
 }
 
-func (a *numberActions) bindStepper(btn ui.Element, direction int64, blocked *ui.Memo[bool]) {
+func (a *numberActions) bindStepper(btn ui.Element, direction int64) {
 	b := a.binding
-	guard := guardStepper(btn, a.probe, b.availGen, blocked, func() bool { return !a.active() })
 	btn.OnClick(func() {
-		if !guard.AllowClick() {
-			return
-		}
 		ui.Flush()
 		if !a.active() {
 			return
 		}
-		sig := b.value()
-		next, changed := b.core.StepButton(sig.Peek(), direction)
-		b.apply(sig, next, changed)
+		next, changed := b.core.StepButton(b.sig.Peek(), direction)
+		b.apply(next, changed)
 	})
 }

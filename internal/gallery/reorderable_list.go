@@ -249,12 +249,10 @@ func (d *reorderListDemo) commands(language string, compact bool) func() []reord
 					reorderListCopy(language, "RemoveAction", map[string]any{"name": title}),
 					icons.X(),
 					button.Style{
-						Variant:          button.Quiet,
-						Size:             button.Small,
-						Disabled:         locked,
-						ReduceMotionFunc: d.ReduceMotion.Get,
+						Variant: button.Quiet,
+						Size:    button.Small,
 					},
-				)
+				).Disabled(locked)
 				removeBtn.OnClick(func() {
 					if locked {
 						return
@@ -590,8 +588,8 @@ func (m *CommandOrderEditor) View(initial []CommandEntry) {
                     toggle.Switch(cmd.Enabled, toggle.SwitchOptions{Label: cmd.Title}).
                         Style(style.AlignSelf(style.Center))
                     button.IconButton("Remove "+cmd.Title, icons.X(), button.Style{
-                        Variant: button.Quiet, Size: button.Small, Disabled: cmd.Locked,
-                    }).OnClick(func() {
+                        Variant: button.Quiet, Size: button.Small,
+                    }).Disabled(cmd.Locked).OnClick(func() {
                         next := slices.Clone(m.Items.Peek())
                         m.Items.Set(slices.DeleteFunc(next, func(it reorderlist.Item) bool {
                             return it.ID == cmd.ID

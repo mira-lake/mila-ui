@@ -5,8 +5,21 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type expandWidths struct {
+	textW, extra float32
+}
+
+func sameExpandWidths(a, b *expandWidths) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
 
 // ExpandingIconButton is a native action which reveals its visible label on
 // hover, focus, or when Style.Selected is true (smoothly collapsing back to
@@ -21,24 +34,29 @@ func mountExpandingIconButton(label textLabel, icon *ui.SVG, style Style) ui.Ele
 	c := ui.Current()
 	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
 	style.IconOnly = true
-	sr := resolveStyleReaders(style)
+	reduced := motion.Reduced(false)
 
-	b := motionButtonBase(ui.RoleButton, sr.busyStatic)
-	probe := observeButton(b, true, sr.disabled, nil)
-	styleButtonInternal(b, style, styleInternalOpts{applySize: true, probe: probe})
+	b := ui.ButtonBase()
+	tokens := paintutil.ObserveTheme(b)
+	effDis := observeDisabled(b)
+	styleButtonInternal(b, style, styleInternalOpts{
+		tokens:    tokens,
+		reduced:   reduced,
+		applySize: true,
+		tabStop:   prop.True,
+	})
 	b.Style(s.AlignSelf(s.Start))
 	bindTextLabel(b, readLabel, labelDyn, initLabel)
 
-	tokens := probe.Tokens()
 	labelWidthMemo := ui.NewMemo(func() float32 {
 		tok := tokens.Get()
-		return measureButtonLabelWidth(c, tok, readLabel(), buttonFontSize(*tok, style))
+		return measureButtonLabelWidth(c, tok, readLabel(), buttonFontSize(tok, style))
 	})
 	unavailable := func() bool {
-		return sr.disabled() || sr.busy() || probe.Get()
+		return prop.ReadBool(style.Busy) || effDis.Get()
 	}
 
-	mountExpandingButton(c, b, tokens, style, readLabel, labelWidthMemo.Get, labelWidthMemo.Get, unavailable, func() {
+	mountExpandingButton(c, b, tokens, reduced, style, readLabel, labelWidthMemo.Get, labelWidthMemo.Get, unavailable, func() {
 		if icon != nil {
 			sz := style.Size.IconSize()
 			ui.Icon(icon).Style(s.Width(sz), s.Height(sz)).AccessHidden(true)
@@ -51,6 +69,7 @@ func mountExpandingButton(
 	c *ui.Context,
 	b ui.Element,
 	tokens ui.Reader[*theme.Tokens],
+	reduced ui.Reader[bool],
 	style Style,
 	readShown func() string,
 	readShownWidth func() float32,
@@ -58,16 +77,15 @@ func mountExpandingButton(
 	readUnavailable func() bool,
 	icon func(),
 ) {
-	sr := resolveStyleReaders(style)
 	winHidden := c.WindowHidden()
 	hovered := ui.NewSignal(false).OwnedWrite()
-	attachHoverProbe(b, hovered.Set, nil)
+	paintutil.HoverLayer(b, 0, hovered.Set, nil)
 
 	expandedMemo := ui.NewMemo(func() bool {
 		if readUnavailable() {
 			return false
 		}
-		return sr.selected() || hovered.Get() || b.Focused()
+		return prop.ReadBool(style.Selected) || hovered.Get() || b.Focused()
 	})
 
 	// Suppress the duplicate tooltip while the label is visibly expanded; keep
@@ -85,14 +103,21 @@ func mountExpandingButton(
 	}
 	amount := ui.NewAnimated(initAmount, ui.Animation{Duration: theme.DurationNormal})
 
-	readers.WatchSnapshot(func() [2]bool {
-		return [2]bool{expandedMemo.Get(), sr.reduced.Get() || winHidden.Get()}
-	}, func(next, _ [2]bool) {
+	readers.WatchInt(func() int {
+		state := 0
+		if expandedMemo.Get() {
+			state |= 1
+		}
+		if reduced.Get() || winHidden.Get() {
+			state |= 2
+		}
+		return state
+	}, func(next, _ int) {
 		target := float32(0)
-		if next[0] {
+		if next&1 != 0 {
 			target = 1
 		}
-		if next[1] {
+		if next&2 != 0 {
 			amount.Jump(target)
 		} else {
 			amount.Set(target)
@@ -100,17 +125,17 @@ func mountExpandingButton(
 	})
 
 	h := style.Size.Height()
-	extraMemo := readers.Memo(func() [2]float32 {
+	extraMemo := readers.MemoFunc(func() *expandWidths {
 		tok := tokens.Get()
 		textW := min(readReserveWidth(), 200)
 		extra := textW + paintutil.NativeSpace(tok, 3)
-		return [2]float32{textW, extra}
-	})
+		return &expandWidths{textW: textW, extra: extra}
+	}, sameExpandWidths)
 
 	// The fixed leading slot keeps the glyph still while the trailing label
 	// grows. Start anchoring preserves this relationship in RTL layouts.
 	b.Style(s.Dynamic(func() s.Attr {
-		extra := extraMemo.Get()[1]
+		extra := extraMemo.Get().extra
 		return s.Of(
 			s.Width(h+extra*amount.Get()),
 			s.Padding(0),
@@ -129,7 +154,7 @@ func mountExpandingButton(
 
 		ui.Row().Style(
 			s.Dynamic(func() s.Attr {
-				extra := extraMemo.Get()[1]
+				extra := extraMemo.Get().extra
 				return s.Width(extra * amount.Get())
 			}),
 			s.NoShrink(true),
@@ -139,7 +164,7 @@ func mountExpandingButton(
 		).AccessHidden(true).Children(func() {
 			ui.Text(readShown).Style(
 				s.Dynamic(func() s.Attr {
-					return s.Width(extraMemo.Get()[0])
+					return s.Width(extraMemo.Get().textW)
 				}),
 				s.NoShrink(true),
 				s.SingleLine(true),

@@ -10,34 +10,52 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var holdButtonIDs = []string{"button-hold-archive", "button-hold-delete", "button-hold-duration"}
 
 func holdCopy(language, key string) string { return galleryText(language, "hold"+key) }
 
-func holdOptions(language string, id string, d *buttonExample) (string, button.HoldButtonOptions) {
+func holdOptions(language string, id string, d *buttonExample, longer bool) (string, string, button.HoldButtonOptions) {
 	index := slices.Index(holdButtonIDs, id)
 	kind := []string{"Archive", "Delete", "Duration"}[index]
-	o := button.HoldButtonOptions{Style: buttonStyle(d), Icon: icons.Archive(), ConfirmedLabel: holdCopy(language, kind+"Confirmed")}
+	confirmed := holdCopy(language, kind+"Confirmed")
+	o := button.HoldButtonOptions{
+		Style:          buttonStyle(d),
+		Icon:           icons.Archive,
+		ConfirmedLabel: prop.Str(confirmed),
+	}
 	if index == 1 {
-		o.Style.Variant, o.Icon = button.Danger, icons.Trash2()
+		o.Style.Variant, o.Icon = button.Danger, icons.Trash2
 	} else if index == 2 {
-		o.Style.Variant, o.Icon = button.Primary, icons.ShieldOff()
-		o.DurationFunc = func() time.Duration {
-			if d.HoldLong.Get() {
-				return 1500 * time.Millisecond
-			}
-			return time.Second
+		o.Style.Variant, o.Icon = button.Primary, icons.ShieldOff
+		if longer {
+			o.Duration = 1500 * time.Millisecond
+		} else {
+			o.Duration = time.Second
 		}
 	}
-	return holdCopy(language, kind+"Label"), o
+	return holdCopy(language, kind+"Label"), confirmed, o
 }
 
 func renderHoldButton(id string, d *buttonExample) {
 	c := ui.Current()
-	label, options := holdOptions(c.Locale(), id, d)
-	button.HoldButton(d.Confirmed, label, options).Style(style.AlignSelf(style.Center))
+	index := slices.Index(holdButtonIDs, id)
+	kind := []string{"Archive", "Delete", "Duration"}[index]
+	theme.WithReducedMotion(d.Reduced, func() {
+		draw := func(longer bool) {
+			label, _, options := holdOptions(c.Locale(), id, d, longer)
+			options.ConfirmedLabel = func() string { return holdCopy(c.Locale(), kind+"Confirmed") }
+			button.HoldButton(d.Confirmed, label, options).Disabled(d.Disabled.Get).Style(style.AlignSelf(style.Center))
+		}
+		if index == 2 {
+			ui.DynamicOn(d.HoldLong.Get, draw)
+			return
+		}
+		draw(false)
+	}).Style(style.AlignSelf(style.Center))
 }
 
 func (s *State) holdButtonDetail(id string) documentDetail {
@@ -57,7 +75,7 @@ func (s *State) holdButtonDetail(id string) documentDetail {
 					if index == 2 {
 						checkbox.Checkbox(d.HoldLong, checkbox.Options{Label: holdCopy(c.Locale(), "Long")})
 					}
-					button.Button(holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small, DisabledFunc: inverted(d.Confirmed)}, Icon: icons.RotateCcw()}).OnClick(setFlag(d.Confirmed, false))
+					button.Button(holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw}).Disabled(inverted(d.Confirmed)).OnClick(setFlag(d.Confirmed, false))
 				})
 			},
 			Feedback: func() {
@@ -94,21 +112,23 @@ func (d *buttonExample) holdCode(id, language string) string {
 	}
 	return d.holdSource.build(key, func() string {
 		index := slices.Index(holdButtonIDs, id)
-		label, o := holdOptions(language, id, d)
+		label, confirmed, o := holdOptions(language, id, d, key.longer)
 		variant := map[button.Variant]string{button.Neutral: "Neutral", button.Danger: "Danger", button.Primary: "Primary"}[o.Style.Variant]
 		action := []string{"requestArchive", "requestDelete", "requestRevoke"}[index]
 		duration := ""
-		if o.DurationFunc != nil {
-			duration = fmt.Sprintf("    Duration: %d * time.Millisecond,\n", o.DurationFunc().Milliseconds())
+		if o.Duration > 0 {
+			duration = fmt.Sprintf("        Duration: %d * time.Millisecond,\n", o.Duration.Milliseconds())
 		}
 		return fmt.Sprintf(`// Keep confirmed with the original object and window.
 // Set it back to false after an undo or a failed request.
 confirmed := ui.NewSignal(false)
-button.HoldButton(confirmed, %q, button.HoldButtonOptions{
-    Style: button.Style{Variant: button.%s, Disabled: %t, ReduceMotion: %t},
-    Icon: %s,
-%s    ConfirmedLabel: %q,
-    OnConfirm: %s, // Send an intent; the host owns the actual result.
-})`, label, variant, key.disabled, key.reduced, iconSource(o.Icon), duration, o.ConfirmedLabel, action)
+theme.WithReducedMotion(ui.NewSignal(%t), func() {
+    button.HoldButton(confirmed, %q, button.HoldButtonOptions{
+        Style: button.Style{Variant: button.%s},
+        Icon: %s,
+%s        ConfirmedLabel: prop.Str(%q),
+        OnConfirm: %s, // Send an intent; the host owns the actual result.
+    }).Disabled(%t)
+})`, key.reduced, label, variant, iconFnSource(o.Icon), duration, confirmed, action, key.disabled)
 	})
 }

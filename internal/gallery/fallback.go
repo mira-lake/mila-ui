@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,7 +23,7 @@ func (s *State) currentFilter() galleryFilter {
 
 func (s *State) fallbackSearch(placeholder string) {
 	query := s.window.query
-	field := input.Input(query, input.Options{Label: galleryText(s.locale, "shellSearchLabel"), Placeholder: placeholder})
+	field := input.Input(query, input.Options{Label: func() string { return galleryText(s.locale, "shellSearchLabel") }, Placeholder: prop.Str(placeholder)})
 	field.OnChange(func() { s.Query = query.Peek() })
 }
 
@@ -80,13 +81,16 @@ func (s *State) fallbackDirectory(narrow bool) {
 		route := s.window.route
 		mount.Keyed(s.currentFilter, func(filter galleryFilter) {
 			for _, entry := range searchCatalogView(filter.query, filter.category) {
+				entry := entry
 				i := entry.Index
-				button.Button(catalogLabel(entry, entry.Name), button.Options{Style: button.Style{VariantFunc: func() button.Variant {
+				ui.DynamicOn(func() button.Variant {
 					if route.Get().page == i {
 						return button.Neutral
 					}
 					return button.Quiet
-				}}}).Key(fmt.Sprint("nav", i)).Style(style.Width(style.Fill), style.Justify(style.Start)).OnClick(func() { s.fallbackPage(i) })
+				}, func(v button.Variant) {
+					button.Button(catalogLabel(entry, entry.Name), button.Options{Style: button.Style{Variant: v}}).Key(fmt.Sprint("nav", i)).Style(style.Width(style.Fill), style.Justify(style.Start)).OnClick(func() { s.fallbackPage(i) })
+				})
 			}
 		})
 	})

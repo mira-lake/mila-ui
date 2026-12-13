@@ -318,11 +318,10 @@ func (s *State) renderSettingsInterfacePage(
 				Actions: func() {
 					ui.Show(func() bool { return preset.Get() != string(ifacePresetFull) }, func() {
 						button.Button(wbText(locale, "恢复默认", "Reset defaults"), button.Options{
-							Icon: icons.RotateCcw(),
+							Icon: icons.RotateCcw,
 							Style: button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Small,
-								ReduceMotion: reduced,
+								Variant: button.Quiet,
+								Size:    button.Small,
 							},
 						}).Key("iface-reset-all").OnClick(s.applyInterfaceFullPreset)
 					})

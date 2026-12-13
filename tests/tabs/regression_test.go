@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
@@ -95,10 +96,10 @@ func TestTabSearchZeroFrameAncestorDisableAndFocusHygiene(t *testing.T) {
 								},
 							})
 						})
-						hostBtn = button.Button("Host Observer", button.Options{Style: button.Style{ReduceMotion: true}})
+						hostBtn = button.Button("Host Observer", button.Options{})
 						hostBtn.OnFocus(func(bool) { hostFocusEvents++ })
 					})
-				}, testkit.WithSize(560, 380))
+				}, testkit.WithSize(560, 380), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				h.Frame()
 
@@ -266,10 +267,10 @@ func TestTabSearchZeroFrameAncestorDisableAndFocusHygiene(t *testing.T) {
 					ReduceMotion: true,
 					OnSelect:     func(string) { selects++ },
 				})
-				b := button.Button("Outside", button.Options{Style: button.Style{ReduceMotion: true}})
+				b := button.Button("Outside", button.Options{})
 				b.OnFocus(func(bool) { outsideFocusEvents++ })
 			})
-		}, testkit.WithSize(460, 220))
+		}, testkit.WithSize(460, 220), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
 
@@ -322,9 +323,9 @@ func TestTabSearchZeroFrameAncestorDisableAndFocusHygiene(t *testing.T) {
 								}
 							},
 						})
-						target = button.Button("Focus Target", button.Options{Style: button.Style{ReduceMotion: true}})
+						target = button.Button("Focus Target", button.Options{})
 					})
-				}, testkit.WithSize(500, 320))
+				}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				h.Frame()
 
@@ -441,7 +442,7 @@ func TestTabsSameFactoryContentAndTrailingUpdatesKeepSiblingInput(t *testing.T) 
 			draftA := ui.NewSignal("hello world")
 			var inA *ui.TextInputElement
 			panelA := func() {
-				inA = input.Input(draftA, input.Options{Label: "Draft A"})
+				inA = input.Input(draftA, input.Options{Label: prop.Str("Draft A")})
 			}
 			items := ui.NewSignalFunc([]tabs.Item{
 				{ID: "a", Label: "Alpha", Content: panelA},
@@ -732,7 +733,7 @@ func TestTabsShortcutsDoNotStealFromPanelOrSearchTextInputs(t *testing.T) {
 	panelDraft := ui.NewSignal("editor text")
 	closes, reorders := 0, 0
 	panelA := func() {
-		input.Input(panelDraft, input.Options{Label: "Panel Editor"})
+		input.Input(panelDraft, input.Options{Label: prop.Str("Panel Editor")})
 	}
 
 	h := testkit.New(t, func() {
@@ -827,7 +828,7 @@ func TestTabsMountActiveOnlyDynamicTogglePreservesActivePanel(t *testing.T) {
 	bMounts, bCleanups := 0, 0
 
 	panelA := func() {
-		inA = input.Input(draftA, input.Options{Label: "Active Draft"})
+		inA = input.Input(draftA, input.Options{Label: prop.Str("Active Draft")})
 	}
 	panelB := func() {
 		bMounts++

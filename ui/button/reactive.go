@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -47,4 +48,18 @@ func bindTextTooltip(el ui.Element, read func() string, dynamic bool, initial st
 	} else {
 		el.Tooltip(initial)
 	}
+}
+
+func staticSVG(icon *ui.SVG) func() *ui.SVG {
+	if icon == nil {
+		return nil
+	}
+	return func() *ui.SVG { return icon }
+}
+
+func propTextLabel(t prop.Text) textLabel {
+	if t == nil {
+		return textLabel{read: readers.Empty}
+	}
+	return textLabel{read: t, live: true, initial: ui.Untrack(t)}
 }

@@ -238,9 +238,8 @@ func renderBrowserTitleRow(h *binding, v *view, onDismiss func(), kind listingKi
 			renderPathPickerHelpTip(c, state, o, reduced, 26)
 			if inDialog {
 				closeButton := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "dialogClose", nil), icons.X(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					ReduceMotion: reduced,
+					Variant: button.Quiet,
+					Size:    button.Small,
 				}).Style(s.Width(26), s.Height(26))
 				o.host.click(closeButton, onDismiss)
 			}

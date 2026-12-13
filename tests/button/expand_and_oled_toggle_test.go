@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -85,11 +86,10 @@ func TestToggleGroupOLEDSelectedUsesBorderedCapsuleWithoutBottomBar(t *testing.T
 				{ID: "i", Label: "Italic", On: italic},
 				{ID: "u", Label: "Underline", On: underline},
 			}, button.ToggleGroupOptions{
-				Label:        "Formatting",
-				ReduceMotion: true,
+				Label: prop.Str("Formatting"),
 			})
 		})
-	}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceBlack))
+	}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 	tok := tt.Tokens().Peek()
 	tt.Frame()
 	img := tt.Image()
@@ -126,10 +126,9 @@ func TestExpandingIconButtonSelectedStaysExpanded(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16), s.Align(s.Start)).Children(func() {
 			button.ExpandingIconButton("Files", icons.FolderOpen(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				SelectedFunc: selected.Get,
-				ReduceMotion: true,
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				Selected: selected.Get,
 			})
 		})
 	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))

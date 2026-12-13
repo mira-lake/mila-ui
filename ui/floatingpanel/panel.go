@@ -136,7 +136,6 @@ func mountTrigger(state *State, label func() string, o TriggerOptions) ui.Elemen
 	readState := readers.Value(state, o.StateFunc)
 	readAnchor := readers.Value(o.Anchor, o.AnchorFunc)
 	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readStyleDis := readers.Value(o.Style.Disabled, o.Style.DisabledFunc)
 	readOnOpen := readers.Live(o.OnOpen, o.OnOpenFunc)
 
 	// Keep caller-chained .Disabled(true) on outer host independent from Trigger's
@@ -144,19 +143,21 @@ func mountTrigger(state *State, label func() string, o TriggerOptions) ui.Elemen
 	host := ui.Row().Style(s.Shrink(0))
 
 	internalDis := ui.NewMemo(func() bool {
-		return readState() == nil || readOwnDis() || readStyleDis()
+		return readState() == nil || readOwnDis()
 	})
-	btnStyle := o.Style
-	btnStyle.Disabled = false
-	btnStyle.DisabledFunc = internalDis.Get
+	var iconFn func() *ui.SVG
+	if o.IconFunc != nil {
+		iconFn = o.IconFunc
+	} else if o.Icon != nil {
+		iconFn = func() *ui.SVG { return o.Icon }
+	}
 
 	var btn ui.Element
 	host.Children(func() {
 		btn = button.Button(label, button.Options{
-			Style:    btnStyle,
-			Icon:     o.Icon,
-			IconFunc: o.IconFunc,
-		}).Style(s.Grow(1), s.MinWidth(0))
+			Style: o.Style,
+			Icon:  iconFn,
+		}).Disabled(internalDis.Get).Style(s.Grow(1), s.MinWidth(0))
 	})
 	if !btn.Valid() {
 		return host
@@ -1609,9 +1610,8 @@ func renderPanelHeader(
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "floatingPanelClose", nil)
 			}
 			b := button.IconButton(closeLabel, icons.X(), button.Style{
-				Variant:          button.Quiet,
-				Size:             button.Small,
-				ReduceMotionFunc: d.reducedMemo.Get,
+				Variant: button.Quiet,
+				Size:    button.Small,
 			}).Key("fp-header-close").Style(
 				s.Width(28),
 				s.Height(28),

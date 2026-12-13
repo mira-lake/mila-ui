@@ -197,18 +197,17 @@ func TestFileTreeSiblingRetainsDragHover(t *testing.T) {
 
 func TestFileTreeSiblingRetainsReveal(t *testing.T) {
 	st := sharedOutline()
-	seq := ui.NewSignal(uint64(0))
+	st.SetActive(st.Item(st.Nodes[0]))
 	show := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		filetree.FileTree(st, filetree.Options{
-			HideHeader: true, Height: 180, Active: st.Item(st.Nodes[0]),
-			RevealHighlight: true, RevealSeqFunc: seq.Get,
+			HideHeader: true, Height: 180,
 		})
 		ui.Show(show.Get, func() {
 			filetree.FileTree(st, filetree.Options{HideHeader: true, Height: 180})
 		})
 	}, testkit.WithSize(340, 420))
-	seq.Set(1)
+	st.LocateActive(true)
 	h.Frame()
 	show.Set(false)
 	h.Frame()

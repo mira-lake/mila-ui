@@ -84,11 +84,10 @@ func buildCalendarUnits(
 							func() string { return unitSnap.Get().label },
 							button.Options{
 								Style: button.Style{
-									Variant:      button.Quiet,
-									DisabledFunc: func() bool { return unitSnap.Get().disabled },
+									Variant: button.Quiet,
 								},
 							},
-						).
+						).Disabled(func() bool { return unitSnap.Get().disabled }).
 							AccessSelected(func() bool { return unitSnap.Get().selected }).
 							ReadOnly(func() bool { return unitSnap.Get().readOnly }).
 							FocusRing(false)

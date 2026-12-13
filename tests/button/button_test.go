@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,9 +26,8 @@ func TestNativeActionsAndIdentity(t *testing.T) {
 			ui.For(keys, func(k string) string { return k }, func(key string) {
 				isFirst := key == "first"
 				button.StyleButton(ui.Button(key), button.Style{
-					BusyFunc:     func() bool { return isFirst && busy.Get() },
-					DisabledFunc: func() bool { return isFirst && disabled.Get() },
-				}).OnClick(func() {
+					Busy: func() bool { return isFirst && busy.Get() },
+				}).Disabled(func() bool { return isFirst && disabled.Get() }).OnClick(func() {
 					if isFirst {
 						count++
 					} else {
@@ -102,7 +102,7 @@ func TestStyleButtonPreservesNativeDisabled(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 				).Children(func() {
 					b := ui.Button("Action").Disabled(disabled)
-					button.StyleButton(b, button.Style{Variant: button.Primary, Busy: busy}).OnClick(func() { calls++ })
+					button.StyleButton(b, button.Style{Variant: button.Primary, Busy: prop.Flag(busy)}).OnClick(func() { calls++ })
 					ui.Button("Next")
 				})
 			}, testkit.WithSize(300, 120), testkit.WithMode(theme.AppearanceLight))

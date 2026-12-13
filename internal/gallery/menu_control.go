@@ -492,7 +492,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 		}
 		menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return d.groups(locale) }, menu.Options{
 			Label: controlMenuCopy(locale, "TriggerLabel"), Width: 264, MaxHeight: maxHeight,
-			Trigger:  button.Options{Icon: icons.SlidersHorizontal(), Style: button.Style{Variant: button.Neutral, Size: button.Small}},
+			Trigger:  button.Options{Icon: icons.SlidersHorizontal, Style: button.Style{Variant: button.Neutral, Size: button.Small}},
 			OnAction: func(id string) { d.handleAction(locale, id) },
 		})
 	}
@@ -510,7 +510,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 			ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 				trigger()
 				ui.Show(d.isModified, func() {
-					button.Button(controlMenuCopy(locale, "Reset"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.reset)
+					button.Button(controlMenuCopy(locale, "Reset"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.reset)
 				})
 			})
 			total := len(controlMenuSampleItems())

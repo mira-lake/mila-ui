@@ -101,7 +101,7 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 				return
 			}
 			toolCallFooter(func() {
-				button.Button(text("callApprovalReplay"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
+				button.Button(text("callApprovalReplay"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
 					if status == r.decision && status.Peek() == outcome {
 						r.requestApproval()
 					}
@@ -149,6 +149,6 @@ func permissionDecisions(choose func(bool)) {
 	c := ui.Current()
 	toolCallFooter(func() {
 		button.Button(galleryText(c.Locale(), "callDeny"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { choose(false) })
-		button.Button(galleryText(c.Locale(), "callApprovalOnce"), button.Options{Icon: icons.Check(), Style: button.Style{Variant: button.Primary, Size: button.Small}}).OnClick(func() { choose(true) })
+		button.Button(galleryText(c.Locale(), "callApprovalOnce"), button.Options{Icon: icons.Check, Style: button.Style{Variant: button.Primary, Size: button.Small}}).OnClick(func() { choose(true) })
 	})
 }

@@ -407,15 +407,13 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[*fil
 				ui.DynamicOn(env.isNarrow.Get, func(narrow bool) {
 					resetLabel := func() string { return kbTextIn(c, "ResetModified") }
 					resetBtn := button.Button(resetLabel, button.Options{
-						Icon: icons.RotateCcw(),
+						Icon: icons.RotateCcw,
 						Style: button.Style{
-							Variant:          button.Quiet,
-							Size:             button.Small,
-							IconOnly:         narrow,
-							DisabledFunc:     env.hostDisabled.Get,
-							ReduceMotionFunc: env.reduced.Get,
+							Variant:  button.Quiet,
+							Size:     button.Small,
+							IconOnly: narrow,
 						},
-					})
+					}).Disabled(env.hostDisabled.Get)
 					if narrow {
 						resetBtn.Style(s.Width(28), s.Height(28)).Tooltip(resetLabel)
 					}
@@ -481,12 +479,11 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[*fil
 				}),
 			).Children(func() {
 				ed := input.SearchInput(st.QuerySignal(), input.SearchOptions{
-					LabelFunc:        func() string { return kbTextIn(c, "SearchLabel") },
-					PlaceholderFunc:  func() string { return kbTextIn(c, "SearchPlaceholder") },
-					ClearLabelFunc:   func() string { return kbTextIn(c, "ClearSearch") },
-					DisabledFunc:     env.hostDisabled.Get,
-					ReduceMotionFunc: env.reduced.Get,
+					Label:       func() string { return kbTextIn(c, "SearchLabel") },
+					Placeholder: func() string { return kbTextIn(c, "SearchPlaceholder") },
+					ClearLabel:  func() string { return kbTextIn(c, "ClearSearch") },
 				})
+				ed.Disabled(env.hostDisabled.Get)
 				st.searchEl = ed.Element
 			})
 
@@ -507,13 +504,11 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[*fil
 				).Children(func() {
 					ui.Show(showAddMemo, func() {
 						addBtn := button.Button(func() string { return kbTextIn(c, "AddKeybinding") }, button.Options{
-							Icon: icons.Plus(),
+							Icon: icons.Plus,
 							Style: button.Style{
-								Variant:          button.Neutral,
-								DisabledFunc:     env.hostDisabled.Get,
-								ReduceMotionFunc: env.reduced.Get,
+								Variant: button.Neutral,
 							},
-						})
+						}).Disabled(env.hostDisabled.Get)
 						guard := mount.GuardPress(addBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 						addBtn.OnClick(func() {
 							if !guard.AllowClick() || env.activeState.Peek() != st {
@@ -527,14 +522,12 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[*fil
 					ui.Show(showJSONMemo, func() {
 						jsonLabel := func() string { return kbTextIn(c, "OpenJSON") }
 						jsonBtn := button.Button(jsonLabel, button.Options{
-							Icon: icons.Braces(),
+							Icon: icons.Braces,
 							Style: button.Style{
-								Variant:          button.Neutral,
-								IconOnly:         true,
-								DisabledFunc:     env.hostDisabled.Get,
-								ReduceMotionFunc: env.reduced.Get,
+								Variant:  button.Neutral,
+								IconOnly: true,
 							},
-						}).Tooltip(jsonLabel)
+						}).Disabled(env.hostDisabled.Get).Tooltip(jsonLabel)
 						jsonBtn.Style(
 							s.Dynamic(func() s.Attr {
 								tok := env.tokens.Get()
@@ -603,12 +596,10 @@ func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapsho
 			}, func() {
 				clearBtn := button.Button(func() string { return kbTextIn(c, "ClearSearch") }, button.Options{
 					Style: button.Style{
-						Variant:          button.Neutral,
-						Size:             button.Small,
-						DisabledFunc:     env.hostDisabled.Get,
-						ReduceMotionFunc: env.reduced.Get,
+						Variant: button.Neutral,
+						Size:    button.Small,
 					},
-				})
+				}).Disabled(env.hostDisabled.Get)
 				guard := mount.GuardPress(clearBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 				clearBtn.OnClick(func() {
 					if !guard.AllowClick() || env.activeState.Peek() != st {
@@ -1007,15 +998,13 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 
 	renderAction := func(label func() string, icon *ui.SVG, size float32, reason shortcut.ChangeReason) {
 		btn := button.Button(label, button.Options{
-			Icon: icon,
+			Icon: func() *ui.SVG { return icon },
 			Style: button.Style{
-				Variant:          button.Quiet,
-				Size:             button.Small,
-				IconOnly:         true,
-				DisabledFunc:     chordReadOnlyMemo.Get,
-				ReduceMotionFunc: env.reduced.Get,
+				Variant:  button.Quiet,
+				Size:     button.Small,
+				IconOnly: true,
 			},
-		}).Tooltip(label).Style(
+		}).Disabled(chordReadOnlyMemo.Get).Tooltip(label).Style(
 			s.NoShrink(true),
 			s.Width(size),
 			s.Height(size),

@@ -30,6 +30,24 @@ var ambientMotionDefaults = map[string]int{
 	"ui/table/valuebar_entrance.go mountValueBarEntranceProgress": 1,
 	"ui/tableofcontents/navigation.go Navigation":                 1,
 	"ui/working/motion.go bindPaint":                              1, // The draw callback applies the local veto.
+
+	// Scoped reduced-motion widgets consume motion.Reduced(false) via theme.WithReducedMotion.
+	"ui/button/button.go styleButtonInternal":      1,
+	"ui/button/content.go buttonIcon":              1,
+	"ui/button/copy.go mountCopyButton":            1,
+	"ui/button/expand.go mountExpandingIconButton": 1,
+	"ui/button/group.go mountToggleGroup":          1,
+	"ui/button/hold.go mountHoldButton":            1,
+	"ui/button/pixel.go SummaryField":              1,
+	"ui/button/pixel.go mountPixelButton":          1,
+	"ui/button/pixel_retry.go RetryField":          1,
+	"ui/button/progress.go attachButtonProgress":   1,
+	"ui/button/send.go SendButton":                 1,
+	"ui/button/slide.go mountSlideConfirm":         1,
+	"ui/button/undo.go mountUndoButton":            1,
+	"ui/filetree/view.go FileTree":                 1,
+	"ui/input/autovalue.go AutoValue":              1,
+	"ui/input/float.go FloatInput":                 1,
 }
 
 func reducedFunction(f productionFile, expr ast.Expr) bool {

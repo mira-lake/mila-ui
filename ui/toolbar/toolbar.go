@@ -840,9 +840,11 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 				return effDisabled.Get() || itemMeta(readItem()).Disabled
 			})
 			readItemBusy := func() bool { return readItem().Busy }
-			mount.Keyed(func() toolbarcore.InlineItemKind {
-				return readNode().inlineKind
-			}, func(ik toolbarcore.InlineItemKind) {
+			mount.Keyed(func() int {
+				node := readNode()
+				return int(node.inlineKind)<<4 | int(mapButtonVariant(itemMeta(node.item).ButtonVariant()))
+			}, func(mountKey int) {
+				ik := toolbarcore.InlineItemKind(mountKey >> 4)
 				builtHostGen := core.HostGen
 				builtHost := stateReader.Peek()
 				itemHostValid := func() bool {

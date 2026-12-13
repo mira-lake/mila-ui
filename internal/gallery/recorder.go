@@ -300,8 +300,8 @@ func (d *recorderDemo) renderInPlace(locale string, tools func()) {
 			if size != recorder.SizeSmall {
 				sendSize = button.Medium
 			}
-			send := button.SendButton(button.SendButtonOptions{Status: button.SendIdle, ReduceMotionFunc: d.Reduced.Get, Size: sendSize, Shape: button.SendRound,
-				Labels: button.SendButtonLabels{Send: recorderCopy(locale, "ToolbarSend")}, OnSend: func() {},
+			send := button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendIdle }, Size: sendSize, Shape: button.SendRound,
+				Labels: button.SendButtonLabels{Send: func() string { return recorderCopy(locale, "ToolbarSend") }}, OnSend: func() {},
 			}).Key("toolbar-send")
 			if size == recorder.SizeDefault {
 				send.Style(style.Size(40), style.Radius(20))
@@ -399,7 +399,7 @@ ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
         }
     })
     button.SendButton(button.SendButtonOptions{
-        Status: button.SendIdle, Size: button.%s, Shape: button.SendRound,
+        Status: func() button.SendStatus { return button.SendIdle }, Size: button.%s, Shape: button.SendRound,
         OnSend: sendMessage,
     })
 })`, sizeName, appearance, key.Disabled, key.Reduced, sendSize)
@@ -537,8 +537,8 @@ func (s *State) recorderSections(index int) documentDetail {
 					if d.InPlace {
 						ui.Show(func() bool { return recorder.Phase(d.Phase.Get()) != recorder.Idle && !d.pending() }, func() {
 							button.Button(recorderCopy(c.Locale(), "InPlaceCancel"), button.Options{
-								Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.Disabled.Get},
-							}).Key("inplace-demo-cancel").OnClick(d.cancel)
+								Style: button.Style{Variant: button.Quiet, Size: button.Small},
+							}).Disabled(d.Disabled.Get).Key("inplace-demo-cancel").OnClick(d.cancel)
 						})
 					}
 				})

@@ -15,7 +15,7 @@ import (
 
 func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 	c, state, o, tok, sess := h.c, h.state, v.Options, *v.tok, &v.sess
-	inDialog, reduced, highContrast := onDismiss != nil, v.reduced, v.high
+	inDialog, highContrast := onDismiss != nil, v.high
 	browser := kind == browserList
 	footerBg := neutralFace(tok, tok.Surface.Subtle)
 	foot := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Background(footerBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(dividerColor(tok, highContrast)), s.Padding(10, 14), s.Gap(8))
@@ -76,12 +76,10 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 				if inDialog || o.OnCancel != nil {
 					cancelButton := button.Button(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCancel", nil), button.Options{
 						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Small,
-							Disabled:     o.Disabled,
-							ReduceMotion: reduced,
+							Variant: button.Quiet,
+							Size:    button.Small,
 						},
-					})
+					}).Disabled(o.Disabled)
 					o.host.click(cancelButton, func() {
 						if onDismiss != nil {
 							onDismiss()
@@ -93,18 +91,18 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 
 				confirmLabel := resolveConfirmButtonLabel(c, o, sess.target)
 
-				confirm := button.Options{Icon: icons.Check(), Style: button.Style{
-					Variant: button.Primary, Size: button.Small, Disabled: o.Disabled || !sess.target.CanConfirm, ReduceMotion: reduced,
+				confirm := button.Options{Icon: icons.Check, Style: button.Style{
+					Variant: button.Primary, Size: button.Small,
 				}}
 				if sess.target.WillCreate {
-					confirm.Icon = icons.FolderPlus()
+					confirm.Icon = icons.FolderPlus
 				} else if browser {
-					confirm.Icon, confirm.EndIcon = nil, icons.CornerDownLeft()
+					confirm.Icon, confirm.EndIcon = nil, icons.CornerDownLeft
 					if peekDirection(c) == ui.RightToLeft {
-						confirm.EndIcon = icons.CornerDownRight()
+						confirm.EndIcon = icons.CornerDownRight
 					}
 				}
-				confirmBtn := button.Button(confirmLabel, confirm).Style(s.Padding(0, 12))
+				confirmBtn := button.Button(confirmLabel, confirm).Disabled(o.Disabled || !sess.target.CanConfirm).Style(s.Padding(0, 12))
 				if sess.target.WillCreate || tok.Traits.FlatRestingSurfaces {
 					face := func(hover, press bool) s.Attr {
 						fill, ink, edge := confirmCTAFace(tok, sess.target.WillCreate, o.Disabled || !sess.target.CanConfirm, hover, press)

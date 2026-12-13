@@ -743,9 +743,8 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutUseAnyway", nil)
 				}, button.Options{
 					Style: button.Style{
-						Variant:          button.Neutral,
-						Size:             button.Small,
-						ReduceMotionFunc: r.reduced.Get,
+						Variant: button.Neutral,
+						Size:    button.Small,
 					},
 				}).Key("use-anyway")
 				useBlocked := mount.GuardSelfRelease(useBtn, r.probe)
@@ -759,9 +758,8 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutKeepCurrent", nil)
 				}, button.Options{
 					Style: button.Style{
-						Variant:          button.Quiet,
-						Size:             button.Small,
-						ReduceMotionFunc: r.reduced.Get,
+						Variant: button.Quiet,
+						Size:    button.Small,
 					},
 				}).Key("cancel-conflict")
 				keepBlocked := mount.GuardSelfRelease(keepBtn, r.probe)

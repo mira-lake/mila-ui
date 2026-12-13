@@ -482,7 +482,7 @@ func renderCodexSpeedToggles(speedID func() string, isUltra, disabled func() boo
 
 				return colors{bg, border, fg}
 			})
-			btn := button.StyleButton(ui.Button(""), button.Style{Variant: button.Quiet, Size: button.Small, SelectedFunc: active, DisabledFunc: disabled}).
+			btn := button.StyleButton(ui.Button(""), button.Style{Variant: button.Quiet, Size: button.Small, Selected: active}).Disabled(disabled).
 				Key("codex-speed-"+mode.ID).Role(ui.RoleSwitch).Checked(active).Label(mode.Label).Tooltip(mode.Label).
 				Style(style.Direction(style.Horizontal), style.Height(24), style.MinHeight(24), style.Padding(0, 8), style.Gap(4), style.Radius(12), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.BorderWidth(1), style.Dynamic(func() style.Attr {
 					t := tone.Get()

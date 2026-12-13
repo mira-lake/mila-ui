@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -588,8 +589,8 @@ func TestTextAreaStandaloneInvalidBorderUsesDangerColor(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					input.Input(refVal, input.Options{
-						Label:   "Reference",
-						Invalid: true,
+						Label:   prop.Str("Reference"),
+						Invalid: prop.True,
 					})
 					textarea.TextArea(value, textarea.Options{
 						Label:       "Notes",
@@ -648,13 +649,14 @@ func TestTextAreaExplicitAndInheritedDisabledUseSharedDisabledFace(t *testing.T)
 					s.Gap(12),
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
-					input.Input(refVal, input.Options{Label: "Disabled Input", Disabled: true})
+					input.Input(refVal, input.Options{Label: prop.Str("Disabled Input")}).Disabled(true)
 					textarea.TextArea(explicitVal, textarea.Options{Label: "Explicit Disabled", Disabled: true, Invalid: true})
 					ui.Column().Style(s.Width(s.Fill)).Disabled(true).DimDisabled(false).Children(func() {
 						textarea.TextArea(inheritedVal, textarea.Options{Label: "Inherited Disabled", Invalid: true})
 					})
 				})
 			}, testkit.WithSize(340, 380), testkit.WithAppearanceOptions(ao))
+			tt.Frame()
 
 			tok := tt.Tokens().Peek()
 			refBox := tt.MustFind("Disabled Input")

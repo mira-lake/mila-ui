@@ -196,17 +196,16 @@ func LocalFeedback(o LocalFeedbackOptions) ui.Element {
 		statusText(readMessage, msgDyn, initMessage)
 		optionalText(readDetail, detailDyn, initDetail, detailStyle(tokens, true), false)
 		renderRecovery := func() {
-			btnOpts := button.Options{}
-			if actionDyn {
-				btnOpts.Style.DisabledFunc = func() bool { return readAction() == nil }
-			} else {
-				btnOpts.Style.Disabled = o.OnAction == nil
-			}
 			var btn ui.Element
 			if labelDyn {
-				btn = button.Button(readActionLabel, btnOpts)
+				btn = button.Button(readActionLabel, button.Options{})
 			} else {
-				btn = button.Button(initActionLabel, btnOpts)
+				btn = button.Button(initActionLabel, button.Options{})
+			}
+			if actionDyn {
+				btn.Disabled(func() bool { return readAction() == nil })
+			} else if o.OnAction == nil {
+				btn.Disabled(true)
 			}
 			probe := paintutil.NewHostProbe(false, nil, nil)
 			probe.Attach(btn)

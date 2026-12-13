@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -166,42 +167,46 @@ func NavRail(items []NavRailItem, o NavRailOptions) ui.Element {
 }
 
 func renderNavRailItems(items []NavRailItem, o NavRailOptions) {
-
-	for i := range items {
-		it := items[i]
-		key := "item-id-" + it.ID
-		if it.ID == "" {
-			key = "item-anon-" + strconv.Itoa(i)
-		}
-
-		itemDisabled := func() bool { return it.Disabled || readers.Resolve(o.Disabled, o.DisabledFunc) }
-		selected := func() bool {
-			activeID := o.ActiveID
-			if o.ActiveIDFunc != nil {
-				activeID = o.ActiveIDFunc()
+	mountItems := func() {
+		for i := range items {
+			it := items[i]
+			key := "item-id-" + it.ID
+			if it.ID == "" {
+				key = "item-anon-" + strconv.Itoa(i)
 			}
-			return activeID != "" && it.ID == activeID
-		}
-		btn := button.IconButton(it.Label, it.Icon, button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Small,
-			SelectedFunc: selected,
-			DisabledFunc: itemDisabled,
-			ReduceMotion: o.ReduceMotion,
-		}).Key(key)
-		tip := it.Tooltip
-		if tip == "" {
-			tip = it.Label
-		}
-		if tip != "" {
-			btn.Tooltip(tip)
-		}
-		if it.OnClick != nil {
-			guardClick(btn, func() {
-				if !itemDisabled() {
-					it.OnClick()
+
+			itemDisabled := func() bool { return it.Disabled || readers.Resolve(o.Disabled, o.DisabledFunc) }
+			selected := func() bool {
+				activeID := o.ActiveID
+				if o.ActiveIDFunc != nil {
+					activeID = o.ActiveIDFunc()
 				}
-			})
+				return activeID != "" && it.ID == activeID
+			}
+			btn := button.IconButton(it.Label, it.Icon, button.Style{
+				Variant:  button.Quiet,
+				Size:     button.Small,
+				Selected: selected,
+			}).Disabled(itemDisabled).Key(key)
+			tip := it.Tooltip
+			if tip == "" {
+				tip = it.Label
+			}
+			if tip != "" {
+				btn.Tooltip(tip)
+			}
+			if it.OnClick != nil {
+				guardClick(btn, func() {
+					if !itemDisabled() {
+						it.OnClick()
+					}
+				})
+			}
 		}
+	}
+	if o.ReduceMotion {
+		theme.WithReducedMotion(mount.Reduced(o.ReduceMotion, nil), mountItems).Style(s.Gap(theme.SpaceMicro), s.Align(s.Center))
+	} else {
+		mountItems()
 	}
 }

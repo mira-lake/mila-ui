@@ -979,7 +979,10 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 
 						var v *nativemd.ViewElement
 						if d.streamingDyn {
-							v = nativemd.Stream(streamSrc, func() bool { return !d.readStreaming() }, viewOpts)
+							doneMemo := ui.NewMemo(func() bool {
+								return !d.readStreaming()
+							})
+							v = nativemd.Stream(streamSrc, doneMemo, viewOpts)
 						} else {
 							v = nativemd.Stream(streamSrc, !d.staticStreaming, viewOpts)
 						}

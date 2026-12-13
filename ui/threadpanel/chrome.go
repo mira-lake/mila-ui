@@ -61,9 +61,8 @@ func renderDrillBackBar(title string, onBack func(), trailing func(), reduced bo
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Height(36), s.NoShrink(true), s.Padding(0, theme.SpaceTight), s.Align(s.Center), s.Gap(theme.SpaceMicro), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 		onPanelClick(button.IconButton(backLabel, backIcon, button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			ReduceMotion: reduced,
+			Variant: button.Quiet,
+			Size:    button.Compact,
 		}).Key("drill-back").Tooltip(backLabel), onBack)
 		ui.Text(title).Style(s.FontSize(tok.Typography.Body), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(48), s.Grow(1))
 		if trailing != nil {
@@ -104,9 +103,8 @@ func renderPromoteTabIconButton(
 	icon := icons.SquareArrowOutUpLeft()
 	if !sheen || reduced {
 		return onPanelClick(button.IconButton(label, icon, button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			ReduceMotion: reduced,
+			Variant: button.Quiet,
+			Size:    button.Compact,
 		}).Key(key).KeepFocus().Style(s.NoShrink(true)).Tooltip(tooltip), onClick)
 	}
 	iconSize := button.Compact.IconSize()
@@ -115,10 +113,9 @@ func renderPromoteTabIconButton(
 
 	return onPanelClick(button.Button(label, button.Options{
 		Style: button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			IconOnly:     true,
-			ReduceMotion: reduced,
+			Variant:  button.Quiet,
+			Size:     button.Compact,
+			IconOnly: true,
 		},
 		Content: func() {
 			glyph := ui.Box().Key("glyph").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true)

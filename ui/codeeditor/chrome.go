@@ -129,7 +129,7 @@ func (v *view) copyTool() {
 		}
 		return icons.Copy()
 	}
-	b := button.Button(label, button.Options{Style: style, IconFunc: glyph}).KeepFocus()
+	b := button.Button(label, button.Options{Style: style, Icon: glyph}).KeepFocus()
 	receipt := clipboard.Bind(b, func() string { return v.st.Buffer.String() }, clipboard.Options[*source]{
 		Source: v.version, Duration: 2 * time.Second, Allow: v.guard(b),
 	})

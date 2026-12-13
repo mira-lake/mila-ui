@@ -89,8 +89,8 @@ func (p *panel) accentButton(color s.Color, label func() string, icon *ui.SVG) u
 		text = func() string { return "" }
 	}
 	btn := button.ToggleButton(selected, text, button.Options{
-		Icon: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small, Pill: !follow, IconOnly: !follow, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced},
-	}).Label(label)
+		Icon: func() *ui.SVG { return icon }, Style: button.Style{Variant: button.Quiet, Size: button.Small, Pill: !follow, IconOnly: !follow},
+	}).Disabled(p.disabled).Label(label)
 	btn.OnChange(func() {
 		if p.enabled() && selected.Peek() {
 			p.setAccent(color)

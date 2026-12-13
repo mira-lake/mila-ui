@@ -119,14 +119,12 @@ func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 		return rt.opts.OnClear == nil && !rt.part.Get().hasRemovableSelected
 	})
 	btn := button.Button(rt.labels.clearLabel, button.Options{
-		Icon: icons.RotateCcw(),
+		Icon: icons.RotateCcw,
 		Style: button.Style{
-			Variant:          button.Quiet,
-			Size:             button.Compact,
-			DisabledFunc:     clearDisabled.Get,
-			ReduceMotionFunc: rt.readReduced,
+			Variant: button.Quiet,
+			Size:    button.Compact,
 		},
-	})
+	}).Disabled(clearDisabled.Get)
 	btn.Style(s.Dynamic(func() s.Attr {
 		return s.Of(
 			s.Height(22),

@@ -482,18 +482,61 @@ func WithOptions(opts ui.Reader[AppearanceOptions], build func()) ui.Element {
 // WithReducedMotion mounts a scoped subtree that enables reduced motion when
 // local reports true or the enclosing theme scope already sets ReduceMotion.
 // When the enclosing scope already has ReduceMotion enabled or local reports
-// false, the parent *Tokens pointer is reused without copying. A nil (or
-// typed-nil) local reader inherits the enclosing scope cleanly.
+// false, the parent *Tokens pointer is reused without copying. Inside a raw
+// ui.Themed subtree (not registered via Adopt/WithTokens/WithAppearance), live
+// native theme updates are observed and forwarded into the inner scope so
+// dynamic native overrides keep propagating. A nil (or typed-nil) local reader
+// inherits the enclosing scope cleanly.
 func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 	if readers.IsNil(local) {
 		return WithTokens(nil, build)
 	}
-	parent := TokensOf()
+	c := ui.Current()
+	enclosing, pinned := enclosingRegisteredReader(c)
+	if enclosing != nil {
+		derived := ui.NewMemo(func() *Tokens {
+			t := enclosing.Get()
+			if t == nil {
+				t = fallbackTokensPtr
+			}
+			if t.ReduceMotion || !local.Get() {
+				return t
+			}
+			next := *t
+			next.ReduceMotion = true
+			return &next
+		})
+		return WithTokens(derived, build).Style(s.Background(s.Transparent))
+	}
+	if pinned == nil {
+		parent := TokensOf()
+		derived := ui.NewMemo(func() *Tokens {
+			t := parent.Get()
+			if t == nil {
+				t = fallbackTokensPtr
+			}
+			if t.ReduceMotion || !local.Get() {
+				return t
+			}
+			next := *t
+			next.ReduceMotion = true
+			return &next
+		})
+		return WithTokens(derived, build).Style(s.Background(s.Transparent))
+	}
+	// Inside a raw ui.Themed subtree: observe live native theme updates on an
+	// outer wrapper (above WithTokens's inner ui.Themed boundary) so dynamic
+	// raw ui.Themed signals continue propagating through the reduced-motion scope.
+	initSnap := *pinned
+	rawNative := ui.NewSignal(&initSnap).OwnedWrite()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	var pending *ui.Theme
+	queued := false
 	derived := ui.NewMemo(func() *Tokens {
-		t := parent.Get()
-		if t == nil {
-			t = fallbackTokensPtr
-		}
+		native := rawNative.Get()
+		prefs := c.Preferences()
+		t := nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
 		if t.ReduceMotion || !local.Get() {
 			return t
 		}
@@ -501,7 +544,46 @@ func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 		next.ReduceMotion = true
 		return &next
 	})
-	return WithTokens(derived, build).Style(s.Background(s.Transparent))
+	wrap := ui.Column().Style(s.Background(s.Transparent))
+	wrap.Children(func() {
+		ui.Box().
+			Style(s.Position(s.Absolute), s.Insets(0)).
+			HitTest(func(float32, float32, ui.Rect) bool { return false }).
+			AccessHidden(true).
+			DimDisabled(false).
+			Draw(func(p *ui.Painter, _ ui.Rect) {
+				if !alive {
+					return
+				}
+				pt := p.Theme()
+				if pt == nil {
+					return
+				}
+				cur := pending
+				if !queued {
+					cur = rawNative.Peek()
+				}
+				if cur != nil && *pt == *cur {
+					return
+				}
+				cp := *pt
+				pending = &cp
+				if !queued {
+					queued = true
+					c.Post(func() {
+						next := pending
+						pending, queued = nil, false
+						if alive && next != nil {
+							if prev := rawNative.Peek(); prev == nil || *prev != *next {
+								rawNative.Set(next)
+							}
+						}
+					})
+				}
+			})
+		WithTokens(derived, build).Style(s.Background(s.Transparent), s.MinWidth(0))
+	})
+	return wrap
 }
 
 // A native theme different from the last adoption can be a window

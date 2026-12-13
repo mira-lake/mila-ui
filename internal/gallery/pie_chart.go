@@ -176,8 +176,7 @@ func (d *pieChartDemo) details(language string) {
 			ui.Text(title).Style(body, style.FontWeight(600), style.Grow(1))
 			button.Button(pieCopy(language, "Clear"), button.Options{Style: button.Style{
 				Size: button.Small, Variant: button.Neutral,
-				DisabledFunc: func() bool { return d.Disabled.Get() || d.SelectedID.Get() == "" },
-			}}).Description(title).OnClick(setText(d.SelectedID, ""))
+			}}).Disabled(func() bool { return d.Disabled.Get() || d.SelectedID.Get() == "" }).Description(title).OnClick(setText(d.SelectedID, ""))
 		})
 		items := readers.MemoFunc(func() []chart.PieChartItem {
 			return d.fixtureKey(language).snapshot().Items

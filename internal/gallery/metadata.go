@@ -153,7 +153,7 @@ func renderMetadata(index int, d *metadataDemo) {
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
 						descriptions.PathValue(metadataPath, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
 
-						button.CopyButton(t("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Style(
+						button.CopyButton(t("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Style(
 							style.Width(24), style.Height(24), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
 							style.Hover(style.TextColor(style.Palette.Text)), style.Focused(style.TextColor(style.Palette.Text)))
 					})

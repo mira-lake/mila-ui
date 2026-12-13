@@ -187,19 +187,10 @@ func HelpTip(o Options) ui.Element {
 	probe.Attach(host)
 
 	btnStyle := button.Style{
-		Size:         button.Compact,
-		Variant:      button.Quiet,
-		IconOnly:     true,
-		Pill:         true,
-		ReduceMotion: initReduce,
-	}
-	if disabledDyn {
-		btnStyle.DisabledFunc = readDisabled
-	} else if initDisabled {
-		btnStyle.Disabled = true
-	}
-	if reduceDyn {
-		btnStyle.ReduceMotionFunc = readReduceLocal
+		Size:     button.Compact,
+		Variant:  button.Quiet,
+		IconOnly: true,
+		Pill:     true,
 	}
 
 	glyphFn := func() *ui.SVG {
@@ -453,9 +444,14 @@ func HelpTip(o Options) ui.Element {
 		// ObserveInput / OnKey slots on a shared button node.
 		st.sessionGen++
 		btn := button.Button("", button.Options{
-			IconFunc: glyphFn,
-			Style:    btnStyle,
+			Icon:  glyphFn,
+			Style: btnStyle,
 		})
+		if disabledDyn {
+			btn.Disabled(readDisabled)
+		} else if initDisabled {
+			btn.Disabled(true)
+		}
 		if keepFocus {
 			btn.KeepFocus()
 		}

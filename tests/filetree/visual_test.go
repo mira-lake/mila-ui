@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -55,7 +56,7 @@ func TestFileTreeToolbarAndDecorationAlignment(t *testing.T) {
 				}}
 				h := testkit.New(t, func() {
 					filetree.FileTree(&st, filetree.Options{
-						Label: "A long project name", Height: 400, Density: density,
+						Label: prop.Str("A long project name"), Height: 400, Density: density,
 						OnAction:  func(filetree.FileTreeActionRequest) {},
 						OnRefresh: func(filetree.FileRef) {},
 					})
@@ -157,7 +158,7 @@ func TestFileTreeVisualStates(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%.0f/%s", state, width, mode), func(t *testing.T) {
 					st := outlineTestTree()
 					o := filetree.Options{
-						Label: "A project with a long name", Height: 400, Multiple: true,
+						Label: prop.Str("A project with a long name"), Height: 400, Multiple: true,
 						OnAction:  func(filetree.FileTreeActionRequest) {},
 						OnRefresh: func(filetree.FileRef) {},
 					}

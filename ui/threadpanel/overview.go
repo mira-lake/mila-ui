@@ -106,10 +106,9 @@ func overviewCopyButton(label, value string, reduced bool) ui.Element {
 	b := button.CopyButton(label, value, button.CopyButtonOptions{
 		RetainFocus: true,
 		Style: button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Small,
-			IconOnly:     true,
-			ReduceMotion: reduced,
+			Variant:  button.Quiet,
+			Size:     button.Small,
+			IconOnly: true,
 		},
 	}).Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth)).Style(s.NoShrink(true))
 	b.Style(s.TextColor(tok.Text.Muted), s.Hover(s.TextColor(tok.Text.Primary)), s.FocusVisible(s.TextColor(tok.Text.Primary)))
@@ -119,9 +118,8 @@ func overviewCopyButton(label, value string, reduced bool) ui.Element {
 func overviewDrillButton(label string, onClick func(), reduced bool) ui.Element {
 	tok := *theme.TokensOf().Peek()
 	b := onPanelClick(button.IconButton(label, icons.ArrowUpRight(), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Small,
-		ReduceMotion: reduced,
+		Variant: button.Quiet,
+		Size:    button.Small,
 	}).Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth)).Style(s.NoShrink(true)).Tooltip(label), onClick)
 	b.Style(s.TextColor(tok.Text.Muted), s.Hover(s.TextColor(tok.Text.Primary)), s.FocusVisible(s.TextColor(tok.Text.Primary)))
 	return b
@@ -176,9 +174,8 @@ func overviewSearchAction(state *OverviewState, sectionOpen, open *bool, query *
 		glyph, label = icons.X(), closeLabel
 	}
 	btn := button.IconButton(label, glyph, button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Small,
-		ReduceMotion: reduced,
+		Variant: button.Quiet,
+		Size:    button.Small,
 	}).Ref(trigger).Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth))
 	if *open {
 		// A new close action can appear under the pointer during search.

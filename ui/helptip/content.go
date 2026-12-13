@@ -556,14 +556,9 @@ func renderFooterAction(
 		Size:    button.Compact,
 		Variant: button.Quiet,
 	}
-	if disabledDyn {
-		btnStyle.DisabledFunc = readDisabled
-	} else if initDisabled {
-		btnStyle.Disabled = true
-	}
 	btn := button.Button(act.Label, button.Options{
 		Style:   btnStyle,
-		EndIcon: icons.ChevronRight(),
+		EndIcon: icons.ChevronRight,
 	}).Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -579,6 +574,11 @@ func renderFooterAction(
 			)
 		}),
 	)
+	if disabledDyn {
+		btn.Disabled(readDisabled)
+	} else if initDisabled {
+		btn.Disabled(true)
+	}
 
 	guard := mount.GuardPress(btn, probe, nil, func() bool { return probe.Peek() || isDis() })
 	onClick := act.OnClick

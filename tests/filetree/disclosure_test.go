@@ -7,12 +7,11 @@ import (
 	"testing"
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -67,37 +66,19 @@ func TestDisclosureTurn(t *testing.T) {
 			st := outlineTestTree()
 			st.Nodes[0].Expanded = false
 			rtl := dir == ui.RightToLeft
-			side := icons.ChevronRight()
-			if rtl {
-				side = icons.ChevronLeft()
-			}
 			h := testkit.New(t, func() {
 				filetree.FileTree(&st, filetree.Options{
-					Label: "Files", HideHeader: true, Height: 160, TrailingWidth: 48,
-					Trailing: func(item filetree.Item) {
-						if item.ID != "src" {
-							return
-						}
-						// Paint the static icons on the very same row background.
-						tokens := theme.TokensOf()
-						muted := s.TextColor(func() s.Color { return tokens.Get().Text.Muted })
-						ui.Icon(side).Style(s.Width(14), s.Height(14), muted).Label("side")
-						ui.Icon(icons.ChevronDown()).Style(s.Width(14), s.Height(14), muted).Label("down")
-					},
+					Label: prop.Str("Files"), HideHeader: true, Height: 160,
 				})
 			}, testkit.WithSize(320, 180))
 			h.SetDirection(dir)
 			h.Frame()
 			assertDisclosureIdle(t, h)
 			r := disclosureRect(h, "src", rtl)
-			checkStatic := func(label string) {
-				t.Helper()
-				img := h.Image()
-				if !bytes.Equal(ftCloneRect(img, r), ftCloneRect(img, h.MustFind(label))) {
-					t.Fatalf("resting disclosure differs from the 14 DIP %s icon", label)
-				}
+			closedPixels := ftCloneRect(h.Image(), r)
+			if a := disclosureAngle(t, h, r, rtl); math.Abs(a) > 2 {
+				t.Fatalf("initial collapsed angle %.1f, want ~0", a)
 			}
-			checkStatic("side")
 			h.ClickAt(r.Center())
 			row := h.MustAccessByRole(ui.RoleTreeItem, "src")
 			if !row.Expandable || !row.Expanded || !h.HasText("one.go") || !h.Animating() {
@@ -118,14 +99,14 @@ func TestDisclosureTurn(t *testing.T) {
 				t.Fatalf("not turning back: %.1f -> %.1f", back, a)
 			}
 			h.SettleMotion(240 * time.Millisecond)
-			checkStatic("side")
-			h.ClickAt(r.Center())
-			h.SettleFrames(6)
-			if a := disclosureAngle(t, h, r, rtl); a <= 90 || a > 98 {
-				t.Fatalf("expected light overshoot, got %.1f", a)
+			if !bytes.Equal(closedPixels, ftCloneRect(h.Image(), r)) {
+				t.Fatal("settled collapse pixels differ from initial resting chevron")
 			}
-			h.SettleMotion(128 * time.Millisecond)
-			checkStatic("down")
+			h.ClickAt(r.Center())
+			h.SettleMotion(240 * time.Millisecond)
+			if a := disclosureAngle(t, h, r, rtl); math.Abs(a-90) > 2 {
+				t.Fatalf("settled expanded angle %.1f, want ~90", a)
+			}
 			assertDisclosureIdle(t, h)
 
 			h.Key(0, ui.KeyHome)
@@ -138,22 +119,27 @@ func TestDisclosureTurn(t *testing.T) {
 				t.Fatal("keyboard collapse lost the tree cursor, focus or motion")
 			}
 			h.SettleMotion(240 * time.Millisecond)
-			checkStatic("side")
+			if a := disclosureAngle(t, h, r, rtl); math.Abs(a) > 2 {
+				t.Fatalf("keyboard collapse angle %.1f, want ~0", a)
+			}
+			assertDisclosureIdle(t, h)
 		})
 	}
 }
 
 func TestDisclosureStop(t *testing.T) {
-	for _, mode := range []string{"system", "policy", "local", "disabled", "late-disabled", "hidden", "clipped", "unmounted", "inactive", "window"} {
+	for _, mode := range []string{"system", "policy", "scoped", "disabled", "late-disabled", "hidden", "clipped", "unmounted", "inactive", "window"} {
 		t.Run(mode, func(t *testing.T) {
 			st := outlineTestTree()
 			route := newTreeRoute(mode, false)
 			policy := ui.NewSignal(motion.Policy{})
-			local := ui.NewSignal(false)
+			scopedApp := ui.NewSignal(theme.NewAppearance(theme.AppearanceOptions{}))
 			h := testkit.New(t, func() {
 				motion.Adopt(policy)
-				route.build(func() {
-					filetree.FileTree(&st, filetree.Options{HideHeader: true, Height: 160, ReduceMotionFunc: local.Get})
+				theme.WithAppearance(scopedApp, func() {
+					route.build(func() {
+						filetree.FileTree(&st, filetree.Options{HideHeader: true, Height: 160})
+					})
 				})
 			}, testkit.WithSize(320, 310))
 			h.Frame()
@@ -170,8 +156,8 @@ func TestDisclosureStop(t *testing.T) {
 				h.SetReduceMotion(true)
 			case "policy":
 				policy.Set(motion.Policy{ReduceMotion: true})
-			case "local":
-				local.Set(true)
+			case "scoped":
+				scopedApp.Set(theme.NewAppearance(theme.AppearanceOptions{ReduceMotion: true}))
 			case "inactive":
 				h.SetWindowActive(false)
 			default:
@@ -179,7 +165,7 @@ func TestDisclosureStop(t *testing.T) {
 			}
 			h.Frame()
 			assertDisclosureIdle(t, h)
-			if mode == "system" || mode == "policy" || mode == "local" {
+			if mode == "system" || mode == "policy" || mode == "scoped" {
 				if a := disclosureAngle(t, h, r, false); math.Abs(a) > 1 {
 					t.Fatalf("reduced motion left the arrow at %.1f degrees", a)
 				}
@@ -198,8 +184,8 @@ func TestDisclosureStop(t *testing.T) {
 				h.SetReduceMotion(false)
 			case "policy":
 				policy.Set(motion.Policy{})
-			case "local":
-				local.Set(false)
+			case "scoped":
+				scopedApp.Set(theme.NewAppearance(theme.AppearanceOptions{}))
 			case "inactive":
 				h.SetWindowActive(true)
 			default:
@@ -218,7 +204,9 @@ func TestDisclosureOwnerChange(t *testing.T) {
 	a, b := outlineTestTree(), outlineTestTree()
 	owner := ui.NewSignal(&a)
 	h := testkit.New(t, func() {
-		filetree.FileTree(nil, filetree.Options{HideHeader: true, Height: 160, StateFunc: owner.Get})
+		ui.DynamicOn(owner.Get, func(st *filetree.State) {
+			filetree.FileTree(st, filetree.Options{HideHeader: true, Height: 160})
+		})
 	}, testkit.WithSize(320, 180))
 	h.Frame()
 	r := disclosureRect(h, "src", false)
@@ -252,7 +240,7 @@ func TestDisclosureVirtualRows(t *testing.T) {
 		})
 	}
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{Label: "Files", HideHeader: true, Frameless: true, Height: 144})
+		filetree.FileTree(&st, filetree.Options{Label: prop.Str("Files"), HideHeader: true, Frameless: true, Height: 144})
 	}, testkit.WithSize(320, 180))
 	h.Frame()
 	assertDisclosureIdle(t, h)

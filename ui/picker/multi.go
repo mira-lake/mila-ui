@@ -391,6 +391,7 @@ func selectCombo(
 
 				editor = mountSwappableQueryEditor(
 					ro.readQuery,
+					ro.queryDyn,
 					func(text string) {
 						if !alive || !writable || disReader.Peek() || probe.IsDisabledSync() {
 							return

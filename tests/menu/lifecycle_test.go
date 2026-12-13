@@ -7,7 +7,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
@@ -237,7 +236,7 @@ func TestDropdownMenuDisableCancelsHoverUntilFreshEntry(t *testing.T) {
 	h := testkit.New(t, func() {
 		menu.DropdownMenu(open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
 			{ID: "copy", Label: "Copy"},
-		}}}, menu.Options{Label: "Actions", Hover: true, Trigger: button.Options{Style: button.Style{DisabledFunc: disabled.Get}}, OnAction: func(string) {}})
+		}}}, menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}}).Disabled(disabled.Get)
 	}, testkit.WithSize(500, 320))
 	tt := h.Tester
 	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds

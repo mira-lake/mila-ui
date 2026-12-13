@@ -7,13 +7,14 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCodeInputCompositionBackspaceDoesNotClearPreviousCell(t *testing.T) {
 	state := input.NewCodeInput(3)
 	state.SetCell(0, "4")
 	h := testkit.New(t, func() {
-		input.CodeInput(state, input.CodeInputOptions{Label: "Code", Uppercase: true})
+		input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
 	}, testkit.WithSize(200, 100))
 	h.SetLocale("en")
 	if err := h.Click("Code, digit 2"); err != nil {
@@ -43,7 +44,7 @@ func TestCodeInputCompositionArrowsLeavePreeditWithNativeEditor(t *testing.T) {
 			state := input.NewCodeInput(3)
 			state.SetCell(0, "4")
 			h := testkit.New(t, func() {
-				input.CodeInput(state, input.CodeInputOptions{Label: "Code", Uppercase: true})
+				input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
 			}, testkit.WithSize(200, 100))
 			h.SetLocale("en")
 			if err := h.Click("Code, digit 2"); err != nil {
@@ -66,7 +67,7 @@ func TestCodeInputPastePreservesUnrelatedCellsAndRejectsAtomically(t *testing.T)
 	state := input.NewCodeInput(6)
 	state.SetCells([]string{"1", "2", "3", "4", "5", "6"})
 	h := testkit.New(t, func() {
-		input.CodeInput(state, input.CodeInputOptions{Label: "Code", Uppercase: true})
+		input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
 	}, testkit.WithSize(300, 100))
 	h.SetLocale("en")
 	if err := h.Click("Code, digit 3"); err != nil {
@@ -108,7 +109,7 @@ func TestCodeInputReadonlyPreservesCopyAndSuppressesNavigation(t *testing.T) {
 	state.SetCells([]string{"1", "2", "3"})
 	readonly := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		input.CodeInput(state, input.CodeInputOptions{Label: "Code", ReadOnlyFunc: readonly.Get})
+		input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code"), ReadOnly: readonly.Get})
 	}, testkit.WithSize(200, 100))
 	h.SetLocale("en")
 	if err := h.Click("Code, digit 2"); err != nil {
@@ -145,7 +146,7 @@ func TestCodeInputHorizontalKeysFollowVisualOrder(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			state := input.NewCodeInput(3)
 			h := testkit.New(t, func() {
-				input.CodeInput(state, input.CodeInputOptions{Label: "Code"})
+				input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code")})
 			}, testkit.WithSize(200, 100))
 			h.SetLocale("en")
 			h.SetDirection(tc.direction)
@@ -171,7 +172,7 @@ func TestCodeInputHorizontalKeysFollowVisualOrder(t *testing.T) {
 func TestCodeInputResizesCleanlyWithoutLeakingCells(t *testing.T) {
 	state := input.NewCodeInput(5)
 	h := testkit.New(t, func() {
-		input.CodeInput(state, input.CodeInputOptions{Label: "Code"})
+		input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code")})
 	}, testkit.WithSize(390, 150))
 	h.SetLocale("en")
 	for i := range 10 {
@@ -210,7 +211,7 @@ func TestCodeInputAppliesPasteToCurrentSlots(t *testing.T) {
 			readOnly := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				ui.Column().Disabled(disabled).Children(func() {
-					input.CodeInput(state, input.CodeInputOptions{Label: "Code", ReadOnlyFunc: readOnly.Get})
+					input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code"), ReadOnly: readOnly.Get})
 				})
 			}, testkit.WithSize(320, 120))
 			h.SetLocale("en")

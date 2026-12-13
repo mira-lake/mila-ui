@@ -67,7 +67,7 @@ func renderLoadingButton(d *buttonExample, icon *ui.SVG, iconOnly bool) {
 	}
 	face := buttonStyle(d)
 	face.Variant, face.IconOnly = button.Primary, iconOnly
-	face.BusyFunc = func() bool { return !job.Due.Get().IsZero() && !job.Done.Get() }
+	face.Busy = func() bool { return !job.Due.Get().IsZero() && !job.Done.Get() }
 	options := button.Options{Style: face}
 	glyph := func() *ui.SVG {
 		if job.Done.Get() {
@@ -76,34 +76,36 @@ func renderLoadingButton(d *buttonExample, icon *ui.SVG, iconOnly bool) {
 		return icon
 	}
 	if icon == nil && !iconOnly {
-		options.EndIconFunc = glyph
+		options.EndIcon = glyph
 	} else {
-		options.IconFunc = glyph
+		options.Icon = glyph
 	}
-	b := button.LoadingButton(label, options).Style(style.AlignSelf(style.Center))
-	releaseHiddenBusyHover(b, face.BusyFunc)
-	if !iconOnly {
-		// Reserve the completed label and check so all three states stay in place.
-		b.Style(style.Dynamic(func() style.Attr {
-			t := c.Theme()
-			w := c.ShapeText(galleryText(c.Locale(), "loadingSpecDone"), style.Of(style.Font(t.Font), style.FontSize(t.FontSize), style.FontWeight(style.Medium)), 0).Width
-			return style.MinWidth(w + face.Size.IconSize() + theme.SpaceInline + 2*t.Space(3) + 2)
-		}))
-	}
-	b.Tooltip(func() string {
-		if job.Done.Get() {
-			return galleryText(c.Locale(), "loadingSpecAgain")
+	theme.WithReducedMotion(d.Reduced, func() {
+		b := button.LoadingButton(label, options).Disabled(d.Disabled.Get).Style(style.AlignSelf(style.Center))
+		releaseHiddenBusyHover(b, face.Busy)
+		if !iconOnly {
+			// Reserve the completed label and check so all three states stay in place.
+			b.Style(style.Dynamic(func() style.Attr {
+				t := c.Theme()
+				w := c.ShapeText(galleryText(c.Locale(), "loadingSpecDone"), style.Of(style.Font(t.Font), style.FontSize(t.FontSize), style.FontWeight(style.Medium)), 0).Width
+				return style.MinWidth(w + face.Size.IconSize() + theme.SpaceInline + 2*t.Space(3) + 2)
+			}))
 		}
-		if iconOnly {
-			return label()
-		}
-		return ""
-	})
-	b.OnClick(func() {
-		job.Done.Set(false)
-		job.Due.Set(c.Now().Add(1200 * time.Millisecond))
-	})
-	bindButtonDeadline(b, job.Due, setFlag(job.Done, true))
+		b.Tooltip(func() string {
+			if job.Done.Get() {
+				return galleryText(c.Locale(), "loadingSpecAgain")
+			}
+			if iconOnly {
+				return label()
+			}
+			return ""
+		})
+		b.OnClick(func() {
+			job.Done.Set(false)
+			job.Due.Set(c.Now().Add(1200 * time.Millisecond))
+		})
+		bindButtonDeadline(b, job.Due, setFlag(job.Done, true))
+	}).Style(style.AlignSelf(style.Center))
 }
 
 var loadingCodeFormatObserver func()
@@ -154,12 +156,12 @@ func loadingButtonCode(id string, d *buttonExample, language string) string {
 }
 
 func buildLoadingButtonCode(id, field, language string, opts loadingButtonCodeOptions) string {
-	glyph, slot, square := "nil", "EndIconFunc", ""
+	glyph, slot, square := "nil", "EndIcon", ""
 	switch id {
 	case "loading-replace":
-		glyph, slot = "icons.Download()", "IconFunc"
+		glyph, slot = "icons.Download()", "Icon"
 	case "loading-icon":
-		glyph, slot, square = "icons.RefreshCw()", "IconFunc", "IconOnly: true, "
+		glyph, slot, square = "icons.RefreshCw()", "Icon", "IconOnly: true, "
 	}
 	code := fmt.Sprintf(`// Keep the deadline in a host signal initialized with ui.NewSignal(time.Time{}).
 c := ui.Current()
@@ -168,18 +170,20 @@ done := ui.NewSignal(false)
 label := %q
 completed := %q
 options := button.Options{
-    Style: button.Style{Variant: button.Primary, %sDisabled: %t, ReduceMotion: %t,
-        BusyFunc: func() bool { return !due.Get().IsZero() && !done.Get() }},
+    Style: button.Style{Variant: button.Primary, %sBusy: func() bool { return !due.Get().IsZero() && !done.Get() }},
 }
 options.%s = func() *ui.SVG {
     if done.Get() { return icons.Check() }
     return %s
 }
-b := button.LoadingButton(func() string {
-    if done.Get() { return completed }
-    return label
-}, options).Style(style.AlignSelf(style.Center))
-`, field, galleryText(language, "loadingSpec01"), galleryText(language, "loadingSpecDone"), square, opts.disabled, opts.reduced, slot, glyph)
+var b ui.Element
+theme.WithReducedMotion(ui.NewSignal(%t), func() {
+    b = button.LoadingButton(func() string {
+        if done.Get() { return completed }
+        return label
+    }, options).Disabled(%t).Style(style.AlignSelf(style.Center))
+})
+`, field, galleryText(language, "loadingSpec01"), galleryText(language, "loadingSpecDone"), square, slot, glyph, opts.reduced, opts.disabled)
 	if square == "" {
 		code += `b.Style(style.Dynamic(func() style.Attr {
     t := c.Theme()

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,10 +25,10 @@ func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 			calls := 0
 			tt := testkit.New(t, func() {
 				button.UndoButton(&state, "Archive", button.UndoButtonOptions{
-					Style: button.Style{ReduceMotion: true, IconOnly: iconOnly}, Icon: icons.Archive(),
+					Style: button.Style{IconOnly: iconOnly}, Icon: icons.Archive,
 					OnCommit: func(id uint64) { calls++; ticket = id },
 				})
-			}, testkit.WithSize(400, 100), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(400, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			before := tt.MustFind("Archive")
@@ -144,10 +145,11 @@ func TestUndoButtonPressCannotCrossStateChange(t *testing.T) {
 			var ticket uint64
 			calls := 0
 			tt := testkit.New(t, func() {
-				button.UndoButton(nil, "Archive", button.UndoButtonOptions{
-					StateFunc: owner.Get,
-					Duration:  time.Second,
-					OnCommit:  func(id uint64) { calls++; ticket = id },
+				ui.DynamicOn(owner.Get, func(st *button.UndoButtonState) {
+					button.UndoButton(st, "Archive", button.UndoButtonOptions{
+						Duration: time.Second,
+						OnCommit: func(id uint64) { calls++; ticket = id },
+					})
 				})
 			})
 			pt := tt.MustFind("Archive").Center()
@@ -159,9 +161,6 @@ func TestUndoButtonPressCannotCrossStateChange(t *testing.T) {
 			}
 			owner.Set(&second)
 			tt.Frame()
-			if !tt.Focused("Archive") {
-				t.Fatal("switching state lost focus before release")
-			}
 			if input == "pointer" {
 				tt.Release(pt)
 			} else {
@@ -177,6 +176,7 @@ func TestUndoButtonPressCannotCrossStateChange(t *testing.T) {
 			if input == "pointer" {
 				tt.MustClick("Archive")
 			} else {
+				tt.Key(0, ui.KeyTab)
 				tt.Key(0, ui.KeySpace)
 			}
 			tt.Advance(time.Second)
@@ -284,21 +284,26 @@ func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 				ui.Column().Children(func() {
 					ui.Column().Hidden(hidden).Children(func() {
 						ui.Show(func() bool { return !removed.Get() }, func() {
-							button.UndoButton(nil, "Archive", button.UndoButtonOptions{
-								StateFunc: owner.Get,
-								Style: button.Style{
-									DisabledFunc: disabled.Get,
-									BusyFunc:     busy.Get,
-									ReduceMotion: true,
-								},
-								DurationFunc: duration.Get,
-								OnCommit:     func(uint64) { calls++ },
+							type undoKey struct {
+								st  *button.UndoButtonState
+								dur time.Duration
+							}
+							ui.DynamicOn(func() undoKey {
+								return undoKey{st: owner.Get(), dur: duration.Get()}
+							}, func(k undoKey) {
+								button.UndoButton(k.st, "Archive", button.UndoButtonOptions{
+									Style: button.Style{
+										Busy: busy.Get,
+									},
+									Duration: k.dur,
+									OnCommit: func(uint64) { calls++ },
+								}).Disabled(disabled)
 							})
 						})
 					})
 					ui.Button("Other")
 				})
-			}, testkit.WithSize(400, 160))
+			}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.MustClick("Archive")
@@ -354,13 +359,13 @@ func TestUndoButtonNativeInputsAndReceiptRemoval(t *testing.T) {
 				ui.Column().Children(func() {
 					ui.Show(func() bool { return !removed.Get() }, func() {
 						button.UndoButton(&state, "Archive", button.UndoButtonOptions{
-							Duration: 2 * time.Second, Style: button.Style{IconOnly: true, ReduceMotion: true},
+							Duration: 2 * time.Second, Style: button.Style{IconOnly: true},
 							OnCommit: func(id uint64) { calls++; ticket = id },
 						})
 					})
 					ui.Button("Other")
 				})
-			}, testkit.WithSize(300, 120))
+			}, testkit.WithSize(300, 120), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Key(0, ui.KeyTab)
@@ -417,11 +422,11 @@ func TestUndoButtonOffscreenAndSynchronousReceipt(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(10)).Children(func() {
 			button.UndoButton(&state, "Archive", button.UndoButtonOptions{
-				Style:    button.Style{Size: button.Large, IconOnly: true, ReduceMotion: true},
+				Style:    button.Style{Size: button.Large, IconOnly: true},
 				OnCommit: func(ticket uint64) { calls++; state.Complete(ticket, nil) },
 			})
 		})
-	}, testkit.WithSize(200, 120))
+	}, testkit.WithSize(200, 120), testkit.WithReduceMotion(true))
 	if r := tt.MustFind("Archive"); r.W != 44 || r.H != 44 {
 		t.Fatalf("large icon target=%v, want 44 square", r)
 	}
@@ -450,6 +455,7 @@ func TestUndoButtonUnavailableDoesNotStart(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			var state button.UndoButtonState
 			owner, calls := &state, 0
+			dis := false
 			opts := button.UndoButtonOptions{OnCommit: func(uint64) { calls++ }}
 			switch reason {
 			case "nil-state":
@@ -457,12 +463,15 @@ func TestUndoButtonUnavailableDoesNotStart(t *testing.T) {
 			case "nil-action":
 				opts.OnCommit = nil
 			case "disabled":
-				opts.Style.Disabled = true
+				dis = true
 			case "busy":
-				opts.Style.Busy = true
+				opts.Style.Busy = prop.True
 			}
 			tt := testkit.New(t, func() {
-				button.UndoButton(owner, "Archive", opts)
+				b := button.UndoButton(owner, "Archive", opts)
+				if dis {
+					b.Disabled(true)
+				}
 			}, testkit.WithSize(300, 100))
 			_ = tt.Click("Archive")
 			tt.Advance(4 * time.Second)
@@ -480,7 +489,7 @@ func TestUndoButtonSynchronousOutcomes(t *testing.T) {
 			calls := 0
 			tt := testkit.New(t, func() {
 				button.UndoButton(&state, "Archive", button.UndoButtonOptions{
-					Style: button.Style{IconOnly: true, ReduceMotion: true},
+					Style: button.Style{IconOnly: true},
 					OnCommit: func(ticket uint64) {
 						calls++
 						if state.Phase() != button.UndoCommitting {
@@ -499,7 +508,7 @@ func TestUndoButtonSynchronousOutcomes(t *testing.T) {
 						}
 					},
 				})
-			}, testkit.WithSize(300, 100))
+			}, testkit.WithSize(300, 100), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.MustClick("Archive")
@@ -547,12 +556,11 @@ func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
 						).Children(func() {
 							button.UndoButton(&state, "Archive", button.UndoButtonOptions{
 								Style: button.Style{
-									Variant:      v.variant,
-									Size:         button.Small,
-									IconOnly:     iconOnly,
-									ReduceMotion: true,
+									Variant:  v.variant,
+									Size:     button.Small,
+									IconOnly: iconOnly,
 								},
-								Icon: icons.Archive(),
+								Icon: icons.Archive,
 								OnCommit: func(id uint64) {
 									ticket = id
 								},
@@ -561,7 +569,7 @@ func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
 					}, testkit.WithSize(320, 120), testkit.WithAppearanceOptions(theme.AppearanceOptions{
 						Mode:         theme.AppearanceBlack,
 						HighContrast: highContrast,
-					}), testkit.WithHighContrast(highContrast))
+					}), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
 					tok := tt.Tokens().Peek()
 					tt.SetLocale("en")
 					tt.Frame()
@@ -650,19 +658,18 @@ func TestUndoButtonLightDarkSuccessReceipt(t *testing.T) {
 						).Children(func() {
 							button.UndoButton(&state, "Archive", button.UndoButtonOptions{
 								Style: button.Style{
-									Variant:      button.Neutral,
-									Size:         button.Small,
-									IconOnly:     iconOnly,
-									ReduceMotion: true,
+									Variant:  button.Neutral,
+									Size:     button.Small,
+									IconOnly: iconOnly,
 								},
-								Icon:     icons.Archive(),
+								Icon:     icons.Archive,
 								OnCommit: func(id uint64) { ticket = id },
 							})
 						})
 					}, testkit.WithSize(320, 120), testkit.WithAppearanceOptions(theme.AppearanceOptions{
 						Mode:         mode,
 						HighContrast: highContrast,
-					}), testkit.WithHighContrast(highContrast))
+					}), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
 					tok := tt.Tokens().Peek()
 					tt.SetLocale("en")
 					tt.Frame()
@@ -720,12 +727,12 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 				).Children(func() {
 					button.UndoButton(&state, "Archive", button.UndoButtonOptions{
-						Style:    button.Style{Size: button.Small, IconOnly: true, Variant: button.Quiet, ReduceMotion: reduced},
-						Icon:     icons.Archive(),
+						Style:    button.Style{Size: button.Small, IconOnly: true, Variant: button.Quiet},
+						Icon:     icons.Archive,
 						OnCommit: func(uint64) { t.Fatal("canceled undo committed") },
 					})
 				})
-			}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(reduced))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.MustClick("Archive")

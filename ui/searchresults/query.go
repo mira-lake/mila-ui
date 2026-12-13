@@ -32,7 +32,7 @@ func (v *panelView) searchBar() {
 		ui.Icon(icons.Search()).Style(s.Size(16), s.TextColor(v.muted), s.NoShrink(true)).AccessHidden(true)
 		var field *ui.TextInputElement
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-			field = input.Input(st.query, input.Options{Appearance: input.Borderless, Size: button.Medium, LabelFunc: v.label("Query"), PlaceholderFunc: v.label("Placeholder")})
+			field = input.Input(st.query, input.Options{Appearance: input.Borderless, Size: button.Medium, Label: v.label("Query"), Placeholder: v.label("Placeholder")})
 		})
 		st.input = field.Element
 		ui.OnCleanup(func() {
@@ -60,29 +60,29 @@ func (v *panelView) searchBar() {
 			}
 			return false
 		}).OnSubmit(v.submit)
-		style := v.buttonStyle(button.Quiet)
-		style.VariantFunc = func() button.Variant {
+		ui.DynamicOn(func() button.Variant {
 			if st.Query() != st.RanQuery() && !v.searchDisabled() {
 				return button.Primary
 			}
 			return button.Quiet
-		}
-		search := button.Button(v.label("Search"), button.Options{Style: style}).Disabled(v.searchDisabled).KeepFocus()
-		// Keep the IME target through the entire gesture, including a commit
-		// between press and release.
-		v.action(search, func() activation {
-			return activation{serial: st.inputEpoch, blocked: keys.Marked() || v.searchDisabled()}
-		}, func(clicks int) {
-			if clicks > 0 {
-				search.Focus()
-			}
-			v.submit()
+		}, func(variant button.Variant) {
+			search := button.Button(v.label("Search"), button.Options{Style: v.buttonStyle(variant)}).Disabled(v.searchDisabled).KeepFocus()
+			// Keep the IME target through the entire gesture, including a commit
+			// between press and release.
+			v.action(search, func() activation {
+				return activation{serial: st.inputEpoch, blocked: keys.Marked() || v.searchDisabled()}
+			}, func(clicks int) {
+				if clicks > 0 {
+					search.Focus()
+				}
+				v.submit()
+			})
 		})
 	})
 }
 
 func (v *panelView) buttonStyle(variant button.Variant) button.Style {
-	return button.Style{Variant: variant, Size: button.Small, ReduceMotionFunc: v.reduce}
+	return button.Style{Variant: variant, Size: button.Small}
 }
 
 type activation struct {

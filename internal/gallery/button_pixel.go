@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const pixelButtonID = "button-pixel"
@@ -78,42 +79,44 @@ func (d *pixelButtonDemo) source(locale string) string {
 	return d.code.store(key, fmt.Sprintf(`// The host owns the job and its result. This example simulates %s of work.
 unavailable := ui.NewSignal(%t)
 reduced := ui.NewSignal(%t)
-button.PixelButton(func() string {
-    if done.Get() { return %q }
-    return %q
-}, button.PixelButtonOptions{
-    IconFunc: func() *ui.SVG {
-        if done.Get() { return icons.Check() }
-        return icons.Sparkles()
-    },
-    Style: button.Style{
-        Size:             button.Small,
-        BusyFunc:         running.Get,
-        DisabledFunc:     unavailable.Get,
-        ReduceMotionFunc: reduced.Get,
-    },
-}).Style(style.MinWidth(156)).OnClick(start)`, d.duration(), key.disabled, key.reduced, pixelButtonCopy(locale, "Done"), pixelButtonCopy(locale, "Action")))
+theme.WithReducedMotion(reduced, func() {
+    button.PixelButton(func() string {
+        if done.Get() { return %q }
+        return %q
+    }, button.PixelButtonOptions{
+        Icon: func() *ui.SVG {
+            if done.Get() { return icons.Check() }
+            return icons.Sparkles()
+        },
+        Style: button.Style{
+            Size: button.Small,
+            Busy: running.Get,
+        },
+    }).Disabled(unavailable.Get).Style(style.MinWidth(156)).OnClick(start)
+})`, d.duration(), key.disabled, key.reduced, pixelButtonCopy(locale, "Done"), pixelButtonCopy(locale, "Action")))
 }
 
 func renderPixelButtonExample(d *pixelButtonDemo) {
 	c := ui.Current()
-	b := button.PixelButton(func() string {
-		if d.Done.Get() {
-			return pixelButtonCopy(c.Locale(), "Done")
-		}
-		return pixelButtonCopy(c.Locale(), "Action")
-	}, button.PixelButtonOptions{
-		IconFunc: func() *ui.SVG {
+	theme.WithReducedMotion(d.ReduceMotion, func() {
+		b := button.PixelButton(func() string {
 			if d.Done.Get() {
-				return icons.Check()
+				return pixelButtonCopy(c.Locale(), "Done")
 			}
-			return icons.Sparkles()
-		},
-		Style: button.Style{Size: button.Small, BusyFunc: d.busy, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.ReduceMotion.Get},
-	}).Style(style.MinWidth(156)).OnClick(d.start)
-	bindButtonDeadline(b, d.due, func() {
-		d.due.Set(time.Time{})
-		d.Done.Set(true)
+			return pixelButtonCopy(c.Locale(), "Action")
+		}, button.PixelButtonOptions{
+			Icon: func() *ui.SVG {
+				if d.Done.Get() {
+					return icons.Check()
+				}
+				return icons.Sparkles()
+			},
+			Style: button.Style{Size: button.Small, Busy: d.busy},
+		}).Disabled(d.Disabled.Get).Style(style.MinWidth(156)).OnClick(d.start)
+		bindButtonDeadline(b, d.due, func() {
+			d.due.Set(time.Time{})
+			d.Done.Set(true)
+		})
 	})
 }
 
@@ -139,8 +142,8 @@ func renderPixelButtonVariants(d *pixelButtonDemo) {
 					{"Thread", button.PixelThread}, {"Diamond", button.PixelDiamond}, {"Stars", button.PixelStars},
 				} {
 					button.PixelButton(pixelButtonCopy(c.Locale(), item.name), button.PixelButtonOptions{
-						Motion: item.motion, Style: button.Style{Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get, DisabledFunc: d.Disabled.Get},
-					}).Style(style.MinWidth(112)).OnClick(func() {})
+						Motion: item.motion, Style: button.Style{Size: button.Small},
+					}).Disabled(d.Disabled.Get).Style(style.MinWidth(112)).OnClick(func() {})
 				}
 			})
 		})
@@ -149,7 +152,7 @@ func renderPixelButtonVariants(d *pixelButtonDemo) {
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.End)).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
 					button.PixelButton(pixelButtonSizeWord(c.Locale(), size), button.PixelButtonOptions{
-						Style: button.Style{Size: size, ReduceMotionFunc: d.ReduceMotion.Get},
+						Style: button.Style{Size: size},
 					}).OnClick(func() {})
 				}
 			})
@@ -158,8 +161,8 @@ func renderPixelButtonVariants(d *pixelButtonDemo) {
 			ui.Text(pixelButtonCopy(c.Locale(), "Faces")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				button.PixelButton(pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
-					Icon:  icons.Sparkles(),
-					Style: button.Style{Size: button.Medium, Variant: button.Primary, ReduceMotionFunc: d.ReduceMotion.Get},
+					Icon:  icons.Sparkles,
+					Style: button.Style{Size: button.Medium, Variant: button.Primary},
 				}).OnClick(func() {})
 			})
 		})
@@ -228,7 +231,7 @@ func (s *State) pixelButtonDetail() documentDetail {
 func renderPixelButtonPreview() {
 	c := ui.Current()
 	button.PixelButton(pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
-		Icon:  icons.Sparkles(),
+		Icon:  icons.Sparkles,
 		Style: button.Style{Size: button.Small},
 	}).Style(style.MinWidth(112)).OnClick(func() {})
 }

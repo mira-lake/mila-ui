@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -40,10 +41,8 @@ func TestToggleGroupMultipleSelectionKeyboardAndStableIdentity(t *testing.T) {
 		ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
 			ui.Button("Before")
 			button.ToggleGroup(items, button.ToggleGroupOptions{
-				Label:        "Text formatting",
-				IconOnly:     true,
-				DisabledFunc: groupDisabled.Get,
-				ReduceMotion: true,
+				Label:    prop.Str("Text formatting"),
+				IconOnly: true,
 				OnChange: func(id string, on bool) {
 					switch id {
 					case "bold":
@@ -61,10 +60,10 @@ func TestToggleGroupMultipleSelectionKeyboardAndStableIdentity(t *testing.T) {
 					}
 					events = append(events, changeEvent{id: id, on: on})
 				},
-			})
+			}).Disabled(groupDisabled)
 			ui.Button("After")
 		})
-	}, testkit.WithSize(520, 260), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "Text formatting"); !ok {
 		t.Fatal("missing named RoleGroup on ToggleGroup")
@@ -206,7 +205,7 @@ func TestToggleGroupUsesActiveEntryAndMirrorsArrows(t *testing.T) {
 		ui.Column().Direction(ui.RightToLeft).Children(func() {
 			ui.Button("Before")
 			button.ToggleGroup(items, button.ToggleGroupOptions{
-				Label: "Options", OnChange: func(string, bool) { changes++ },
+				Label: prop.Str("Options"), OnChange: func(string, bool) { changes++ },
 			})
 			ui.Button("After")
 		})
@@ -255,7 +254,7 @@ func TestToggleGroupHostAdoption(t *testing.T) {
 		button.ToggleGroup(func() []button.ToggleItem {
 			return []button.ToggleItem{{ID: "pin", Label: "Pin", On: on, Disabled: disabled.Get()}}
 		}, button.ToggleGroupOptions{
-			Label: "Options",
+			Label: prop.Str("Options"),
 			OnChange: func(_ string, next bool) {
 				if on.Peek() != next {
 					t.Errorf("callback observed on=%v, input reported %v", on.Peek(), next)
@@ -318,14 +317,15 @@ func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 				}
 				col.Children(func() {
 					ui.Column().Hidden(hidden).Children(func() {
-						button.ToggleGroup([]button.ToggleItem{
-							{ID: "b", Label: "Bold", Icon: icons.Bold(), On: b},
-							{ID: "i", Label: "Italic", Icon: icons.Italic(), On: i},
-							{ID: "u", Label: "Underline", Icon: icons.Underline(), On: u},
-						}, button.ToggleGroupOptions{
-							Label:            "Format",
-							IconOnly:         true,
-							ReduceMotionFunc: reduced.Get,
+						theme.WithReducedMotion(reduced, func() {
+							button.ToggleGroup([]button.ToggleItem{
+								{ID: "b", Label: "Bold", Icon: icons.Bold(), On: b},
+								{ID: "i", Label: "Italic", Icon: icons.Italic(), On: i},
+								{ID: "u", Label: "Underline", Icon: icons.Underline(), On: u},
+							}, button.ToggleGroupOptions{
+								Label:    prop.Str("Format"),
+								IconOnly: true,
+							})
 						})
 					})
 				})
@@ -470,7 +470,7 @@ func TestToggleGroupReorderAndRemountSettleNewNeighbors(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			ui.Show(mounted, func() {
-				button.ToggleGroup(items, button.ToggleGroupOptions{Label: "Formatting", IconOnly: true})
+				button.ToggleGroup(items, button.ToggleGroupOptions{Label: prop.Str("Formatting"), IconOnly: true})
 			})
 		})
 	}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceDark))
@@ -542,12 +542,11 @@ func TestToggleGroupSizesLabelsAndIconFallback(t *testing.T) {
 						{ID: "word", Label: "Whole Word", Icon: icons.WholeWord(), On: wholeWord},
 						{ID: "regex", Label: "Regex", On: regex},
 					}, button.ToggleGroupOptions{
-						Label:        "Search options",
-						Size:         size,
-						ReduceMotion: true,
+						Label: prop.Str("Search options"),
+						Size:  size,
 					})
 				})
-			}, testkit.WithSize(520, 140), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(520, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 			grp := tt.MustAccessByRole(ui.RoleGroup, "Search options")
 			wantStripH := size.Height() + 8 // 3 DIP pad + 1 DIP border on top and bottom
@@ -571,8 +570,8 @@ func TestToggleGroupSizesLabelsAndIconFallback(t *testing.T) {
 		button.ToggleGroup([]button.ToggleItem{
 			{ID: "icon", Label: "Bold Formatting", Icon: icons.Bold(), On: caseMatch},
 			{ID: "plain", Label: "Fallback Label", On: fallbackOn},
-		}, button.ToggleGroupOptions{Label: "Fallback", IconOnly: true, ReduceMotion: true})
-	}, testkit.WithSize(360, 100))
+		}, button.ToggleGroupOptions{Label: prop.Str("Fallback"), IconOnly: true})
+	}, testkit.WithSize(360, 100), testkit.WithReduceMotion(true))
 	iconBtn := tt.MustAccessByRole(ui.RoleToggleButton, "Bold Formatting")
 	plainBtn := tt.MustAccessByRole(ui.RoleToggleButton, "Fallback Label")
 	if iconBtn.Bounds.W != button.Medium.Height() || plainBtn.Bounds.W <= button.Medium.Height() {
@@ -597,7 +596,7 @@ func TestToggleGroupPaintDrivenZeroViewRebuildTailAndJoinedVisualUnity(t *testin
 				{ID: "i", Label: "Italic", Icon: icons.Italic(), On: i},
 				{ID: "u", Label: "Underline", Icon: icons.Underline(), On: u},
 			}, button.ToggleGroupOptions{
-				Label:    "Formatting",
+				Label:    prop.Str("Formatting"),
 				IconOnly: true,
 			})
 		})
@@ -683,12 +682,11 @@ func TestToggleGroupOLEDHoverAndFocusCompose(t *testing.T) {
 				{ID: "b", Label: "Bold", Icon: icons.Bold(), On: b},
 				{ID: "i", Label: "Italic", Icon: icons.Italic(), On: i},
 			}, button.ToggleGroupOptions{
-				Label:        "Formatting",
-				IconOnly:     true,
-				ReduceMotion: true,
+				Label:    prop.Str("Formatting"),
+				IconOnly: true,
 			})
 		})
-	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceBlack))
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 	tok := tt.Tokens().Peek()
 
 	// Tab onto unselected Bold so keyboard FocusVisible is active.
@@ -744,8 +742,8 @@ func BenchmarkToggleGroupRebuild(b *testing.B) {
 		{ID: "u", Label: "Underline", Icon: icons.Underline(), On: underline},
 	}
 	tt := testkit.New(b, func() {
-		button.ToggleGroup(items, button.ToggleGroupOptions{Label: "Formatting", IconOnly: true, ReduceMotion: true})
-	}, testkit.WithSize(320, 100))
+		button.ToggleGroup(items, button.ToggleGroupOptions{Label: prop.Str("Formatting"), IconOnly: true})
+	}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
@@ -763,7 +761,7 @@ func BenchmarkToggleGroupPaintStep(b *testing.B) {
 		{ID: "u", Label: "Underline", Icon: icons.Underline(), On: underline},
 	}
 	tt := testkit.New(b, func() {
-		button.ToggleGroup(items, button.ToggleGroupOptions{Label: "Formatting", IconOnly: true})
+		button.ToggleGroup(items, button.ToggleGroupOptions{Label: prop.Str("Formatting"), IconOnly: true})
 	}, testkit.WithSize(320, 100))
 	b.ReportAllocs()
 	for b.Loop() {
@@ -815,11 +813,10 @@ func TestToggleGroupLightContrastAndHoverSeparation(t *testing.T) {
 				{ID: "case", Label: "Match case", Icon: icons.CaseSensitive(), On: onA},
 				{ID: "regex", Label: "Regex", Icon: icons.Regex(), On: onB},
 			}, button.ToggleGroupOptions{
-				Label:        "Search flags",
-				ReduceMotion: true,
+				Label: prop.Str("Search flags"),
 			})
 		})
-	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	luma := func(c color.RGBA) float64 {
 		return 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
@@ -881,14 +878,13 @@ func TestToggleGroupLightHighContrastFocusDisabledAndStableNeighborBounds(t *tes
 						{ID: "regex", Label: "Regex", On: onRegex},
 						{ID: "locked", Label: "Locked", On: onLocked, Disabled: true},
 					}, button.ToggleGroupOptions{
-						Label:        "Search options",
-						ReduceMotion: true,
+						Label: prop.Str("Search options"),
 					})
 				})
 			}, testkit.WithSize(560, 140), testkit.WithAppearanceOptions(theme.AppearanceOptions{
 				Mode:         theme.AppearanceLight,
 				HighContrast: hc,
-			}), testkit.WithHighContrast(hc))
+			}), testkit.WithHighContrast(hc), testkit.WithReduceMotion(true))
 
 			rectOf := func(label string) ui.Rect {
 				t.Helper()

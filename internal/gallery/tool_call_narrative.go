@@ -100,7 +100,7 @@ func renderStoryControls(pos *storyClock, prefs *toolCallIconSettings, gap float
 						pauseLabel, pauseIcon = text("callStoryResume"), icons.Play()
 					}
 					button.Button(pauseLabel, button.Options{
-						Icon:  pauseIcon,
+						Icon:  func() *ui.SVG { return pauseIcon },
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(toggle)
 				case status.waiting:
@@ -109,15 +109,15 @@ func renderStoryControls(pos *storyClock, prefs *toolCallIconSettings, gap float
 					})
 				default:
 					button.Button(text("callStoryReplayLive"), button.Options{
-						Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Neutral, Size: button.Small},
+						Icon: icons.RotateCcw, Style: button.Style{Variant: button.Neutral, Size: button.Small},
 					}).OnClick(replay)
 					return
 				}
 				button.Button(text("callStorySkipToEnd"), button.Options{
-					Icon: icons.SkipForward(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					Icon: icons.SkipForward, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).OnClick(skip)
 				button.Button(text("callStoryReplay"), button.Options{
-					Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).OnClick(replay)
 			})
 		})

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,7 +39,7 @@ func foundationSwatchCard(item foundationTokenSwatch, copyToken func(string)) {
 	label := foundationCopy(ui.Current().Locale(), item.key)
 	value := func() string { return item.token + " (" + hex.Get() + ")" }
 	button.Button(func() string { return label + " " + item.token + " " + hex.Get() }, button.Options{
-		Style: button.Style{Variant: button.Quiet, ReduceMotion: true},
+		Style: button.Style{Variant: button.Quiet},
 		Content: func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(uitheme.SpaceInline), style.Align(style.Start)).Children(func() {
 				ui.Box().Style(style.Width(style.Fill), style.Height(24), uitheme.Style(func(tok *uitheme.Tokens) style.Attr {
@@ -201,12 +202,14 @@ func (s *State) designFoundationSections() []documentReadingSection {
 				ui.Column().Style(style.Width(style.Fill), style.Gap(16)).Children(func() {
 					button.ActionGroup().Style(style.Gap(12)).Children(func() {
 						button.Button(foundationCopy(locale, "Ready"), button.Options{Style: button.Style{Variant: button.Primary}}).Key("ready")
-						button.LoadingButton(foundationCopy(locale, "Busy"), button.Options{Style: button.Style{Variant: button.Primary, Busy: true, ReduceMotion: true}}).Key("busy")
-						button.Button(foundationCopy(locale, "Unavailable"), button.Options{Style: button.Style{Variant: button.Primary, Disabled: true}}).Key("disabled")
+						uitheme.WithReducedMotion(ui.NewSignal(true), func() {
+							button.LoadingButton(foundationCopy(locale, "Busy"), button.Options{Style: button.Style{Variant: button.Primary, Busy: prop.True}}).Key("busy")
+						})
+						button.Button(foundationCopy(locale, "Unavailable"), button.Options{Style: button.Style{Variant: button.Primary}}).Disabled(true).Key("disabled")
 					})
 					owner := ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceInline))
 					owner.Children(func() {
-						button.ToggleButton(selected, foundationCopy(locale, "Selected"), button.Options{Icon: icons.Zap()}).Style(style.AlignSelf(style.Start))
+						button.ToggleButton(selected, foundationCopy(locale, "Selected"), button.Options{Icon: icons.Zap}).Style(style.AlignSelf(style.Start))
 						ui.Text(foundationCopy(locale, "StatesHint")).Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.TextColor(style.Palette.TextMuted))
 					})
 				})
@@ -221,11 +224,12 @@ func (s *State) designFoundationSections() []documentReadingSection {
 				owner.Children(func() {
 					ui.Text(foundationCopy(locale, "Workspace")).Style(uitheme.TextRoleStyle(uitheme.TextBody), style.FontWeight(600))
 					button.ActionGroup().Style(style.Gap(12)).Children(func() {
-						button.ModeButton(d.Edit,
-							button.ButtonMode{Label: foundationCopy(locale, "Review"), Icon: icons.Eye()},
-							button.ButtonMode{Label: foundationCopy(locale, "Edit"), Icon: icons.Pencil()}, button.Style{}).Key("mode")
-						button.ToggleButton(d.Fast, foundationCopy(locale, "Fast"), button.Options{Icon: icons.Zap()}).Key("fast")
-						button.Button(foundationCopy(locale, "Apply"), button.Options{Style: button.Style{Variant: button.Primary}, Icon: icons.Check()}).Key("apply").OnClick(setFlag(d.Applied, true))
+						button.ModeButton(d.Edit, [2]button.ButtonMode{
+							{Label: func() string { return foundationCopy(locale, "Review") }, Icon: icons.Eye},
+							{Label: func() string { return foundationCopy(locale, "Edit") }, Icon: icons.Pencil},
+						}, button.Style{}).Key("mode")
+						button.ToggleButton(d.Fast, foundationCopy(locale, "Fast"), button.Options{Icon: icons.Zap}).Key("fast")
+						button.Button(foundationCopy(locale, "Apply"), button.Options{Style: button.Style{Variant: button.Primary}, Icon: icons.Check}).Key("apply").OnClick(setFlag(d.Applied, true))
 					})
 					ui.Text(func() string {
 						if d.Applied.Get() {
@@ -593,25 +597,26 @@ const foundationEmphasisCode = `for _, action := range []struct {
 const foundationStatesCode = `button.Button("Ready", button.Options{
     Style: button.Style{Variant: button.Primary},
 })
-button.LoadingButton("Processing", button.Options{
-    Style: button.Style{Variant: button.Primary, Busy: true, ReduceMotion: true},
+theme.WithReducedMotion(ui.NewSignal(true), func() {
+    button.LoadingButton("Processing", button.Options{
+        Style: button.Style{Variant: button.Primary, Busy: prop.True},
+    })
 })
 button.Button("Unavailable", button.Options{
-    Style: button.Style{Variant: button.Primary, Disabled: true},
-})
+    Style: button.Style{Variant: button.Primary},
+}).Disabled(true)
 selected := ui.NewSignal(true)
-button.ToggleButton(selected, "Fast mode", button.Options{Icon: icons.Zap()})`
+button.ToggleButton(selected, "Fast mode", button.Options{Icon: icons.Zap})`
 
 const foundationCompositionCode = `fast, edit, applied := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)
 button.ActionGroup().Style(style.Gap(12)).Children(func() {
-    button.ModeButton(edit,
-        button.ButtonMode{Label: "Review", Icon: icons.Eye()},
-        button.ButtonMode{Label: "Edit", Icon: icons.Pencil()},
-        button.Style{},
-    )
-    button.ToggleButton(fast, "Fast", button.Options{Icon: icons.Zap()})
+    button.ModeButton(edit, [2]button.ButtonMode{
+        {Label: prop.Str("Review"), Icon: icons.Eye},
+        {Label: prop.Str("Edit"), Icon: icons.Pencil},
+    }, button.Style{})
+    button.ToggleButton(fast, "Fast", button.Options{Icon: icons.Zap})
     button.Button("Apply changes", button.Options{
-        Style: button.Style{Variant: button.Primary}, Icon: icons.Check(),
+        Style: button.Style{Variant: button.Primary}, Icon: icons.Check,
     }).OnClick(func() { applied.Set(true) })
 })
 ui.Show(applied.Get, func() { ui.Text("Applied") })`

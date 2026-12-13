@@ -98,7 +98,7 @@ func ActionRow(label string, icon *ui.SVG, o ActionRowOptions) ui.Element {
 		})
 	}
 	row := button.Button(label, button.Options{
-		Style:   button.Style{Variant: button.Quiet, ReduceMotion: true},
+		Style:   button.Style{Variant: button.Quiet},
 		Content: renderContent,
 	}).Style(s.BorderWidth(0), s.FontWeight(s.Regular))
 	if count != "" {

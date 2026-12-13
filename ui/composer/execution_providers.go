@@ -65,10 +65,8 @@ func renderExecutionProviderRail(
 		// The rail card groups the provider glyph and its badge.
 		btn := button.Button(label, button.Options{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				Disabled:     effDisabled,
-				ReduceMotion: o.ReduceMotion,
+				Variant: button.Quiet,
+				Size:    button.Small,
 			},
 			Content: func() {
 				ic := icon
@@ -110,7 +108,7 @@ func renderExecutionProviderRail(
 					}
 				}
 			},
-		}).Style(style.Width(execProviderButtonSize), style.Height(execProviderButtonSize)).
+		}).Disabled(effDisabled).Style(style.Width(execProviderButtonSize), style.Height(execProviderButtonSize)).
 			Style(style.Padding(0)).
 			AccessSelected(active).
 			Description(label)

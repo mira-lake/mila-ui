@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,8 +46,8 @@ func TestPixelButtonPaintsMotionWithoutRebuildingContent(t *testing.T) {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Children(func() {
 						button.PixelButton("Compact context", button.PixelButtonOptions{
 							Motion: motion,
-							Style:  button.Style{Size: button.Small, BusyFunc: busy.Get},
-							Icon:   icons.Minimize2(),
+							Style:  button.Style{Size: button.Small, Busy: busy.Get},
+							Icon:   icons.Minimize2,
 						}).Style(s.MinWidth(112)).OnClick(func() { calls++ })
 					})
 				}, testkit.WithSize(200, 100), testkit.WithMode(mode))
@@ -134,11 +135,11 @@ func TestPixelButtonReducedMotionKeepsBusyStatic(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Children(func() {
 			button.PixelButton("Compact context", button.PixelButtonOptions{
-				Style: button.Style{Size: button.Medium, Busy: true, ReduceMotion: true},
-				Icon:  icons.Minimize2(),
+				Style: button.Style{Size: button.Medium, Busy: prop.True},
+				Icon:  icons.Minimize2,
 			}).OnClick(func() {})
 		})
-	}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	info := tt.MustAccessByRole(ui.RoleButton, "Compact context")
 	if !info.Busy || !info.Disabled {
 		t.Fatalf("reduced busy button = %+v", info)
@@ -161,9 +162,9 @@ func TestPixelButtonDisabledStaysStill(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Children(func() {
 			button.PixelButton("Compact context", button.PixelButtonOptions{
-				Style: button.Style{Size: button.Small, Disabled: true},
-				Icon:  icons.Minimize2(),
-			}).OnClick(func() {})
+				Style: button.Style{Size: button.Small},
+				Icon:  icons.Minimize2,
+			}).Disabled(true).OnClick(func() {})
 		})
 	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight))
 	info := tt.MustAccessByRole(ui.RoleButton, "Compact context")
@@ -193,10 +194,9 @@ func TestPixelButtonDisablingStopsActiveField(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Disabled(func() bool { return inherited && disabled.Get() }).Children(func() {
 					button.PixelButton("Work", button.PixelButtonOptions{
 						Style: button.Style{
-							Busy:         true,
-							DisabledFunc: func() bool { return !inherited && disabled.Get() },
+							Busy: prop.True,
 						},
-					}).Style(s.MinWidth(156)).OnClick(func() { calls++ })
+					}).Disabled(func() bool { return !inherited && disabled.Get() }).Style(s.MinWidth(156)).OnClick(func() { calls++ })
 				})
 			}, testkit.WithSize(200, 100))
 			tt.Advance(time.Second) // disable during a running fold
@@ -236,7 +236,7 @@ func TestPixelButtonFocusActivationAndUnmount(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Children(func() {
 			ui.Show(mounted, func() {
 				button.PixelButton("Work", button.PixelButtonOptions{
-					Style: button.Style{BusyFunc: busy.Get},
+					Style: button.Style{Busy: busy.Get},
 				}).Style(s.MinWidth(156)).OnClick(func() { calls++ })
 			})
 		})
@@ -291,7 +291,7 @@ func BenchmarkPixelButtonBusyPaint(b *testing.B) {
 			tt := testkit.New(b, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
 					button.PixelButton("Work", button.PixelButtonOptions{
-						Style: button.Style{Busy: true},
+						Style: button.Style{Busy: prop.True},
 					}).Style(s.Width(tc.width))
 				})
 			}, testkit.WithSize(240, 100))
@@ -345,7 +345,7 @@ func TestPixelFieldsRestAtZeroWidth(t *testing.T) {
 			target := ui.Box().Style(s.Height(28), s.Dynamic(func() s.Attr { return s.Width(width.Get()) }))
 			button.SummaryField(target, true)
 			target = ui.Box().Style(s.Height(28), s.Dynamic(func() s.Attr { return s.Width(width.Get()) }))
-			button.RetryFieldWithMotion(target, false)
+			button.RetryField(target)
 		})
 	}, testkit.WithSize(200, 120))
 	if !motionPending(tt) {

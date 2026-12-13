@@ -60,7 +60,7 @@ func renderNewTabAction(action b1NewTabAction, reduced bool) {
 	primary := func() style.Color { return tokens.Get().Text.Primary }
 	muted := func() style.Color { return tokens.Get().Text.Muted }
 	card := button.Button(action.Title, button.Options{
-		Style: button.Style{Variant: button.Neutral, ReduceMotion: reduced},
+		Style: button.Style{Variant: button.Neutral},
 		Content: func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Start)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -125,35 +126,34 @@ func TestHoverTrailingPointerIsolationAccessoriesAndRTL(t *testing.T) {
 	disabledTree := ui.NewSignal(false)
 
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{
-			Label:             "Files",
-			HideHeader:        true,
-			FitContent:        true,
-			AllowExternalDrag: true,
-			OnAction:          func(filetree.FileTreeActionRequest) { structuralActions++ },
-			OnActivate:        func(filetree.Item, bool) { activations++ },
-			OnOpen:            func(filetree.FileRef) { opens++ },
-			TrailingWidth:     52,
-			TrailingFunc: func() func(filetree.Item) {
-				if !withPermanentTrailing.Get() {
-					return nil
-				}
-				return func(item filetree.Item) {
+		ui.DynamicOn(withPermanentTrailing.Get, func(withTrailing bool) {
+			opts := filetree.Options{
+				Label:             prop.Str("Files"),
+				HideHeader:        true,
+				FitContent:        true,
+				AllowExternalDrag: prop.True,
+				OnAction:          func(filetree.FileTreeActionRequest) { structuralActions++ },
+				OnActivate:        func(filetree.Item, bool) { activations++ },
+				OnOpen:            func(filetree.FileRef) { opens++ },
+				TrailingWidth:     52,
+				HoverTrailing: func(item filetree.Item) bool {
+					if st.IsDirectory(item) {
+						return false
+					}
+					button.IconButton("Attach "+item.ID, icons.Plus(), button.Style{
+						Variant: button.Quiet, Size: button.Mini}).Style(s.Width(22), s.Height(22)).OnClick(func() {
+						hoveredActions = append(hoveredActions, item.ID)
+					})
+					return true
+				},
+			}
+			if withTrailing {
+				opts.Trailing = func(item filetree.Item) {
 					ui.Text("tag-" + item.ID).Style(s.SingleLine(true))
 				}
-			},
-			HoverTrailing: func(item filetree.Item) bool {
-				if st.IsDirectory(item) {
-					return false
-				}
-				button.IconButton("Attach "+item.ID, icons.Plus(), button.Style{
-					Variant: button.Quiet, Size: button.Mini, ReduceMotion: true,
-				}).Style(s.Width(22), s.Height(22)).OnClick(func() {
-					hoveredActions = append(hoveredActions, item.ID)
-				})
-				return true
-			},
-		}).Disabled(disabledTree.Get)
+			}
+			filetree.FileTree(&st, opts).Disabled(disabledTree.Get)
+		})
 	}, testkit.WithSize(340, 220), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
@@ -329,7 +329,7 @@ func TestHoverTrailingKeyboardReachability(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			Label:      "Files",
+			Label:      prop.Str("Files"),
 			HideHeader: true,
 			FitContent: true,
 			OnActivate: func(_ filetree.Item, permanent bool) {
@@ -339,8 +339,7 @@ func TestHoverTrailingKeyboardReachability(t *testing.T) {
 			},
 			HoverTrailing: func(item filetree.Item) bool {
 				button.IconButton("Attach "+item.ID, icons.Plus(), button.Style{
-					Variant: button.Quiet, Size: button.Mini, ReduceMotion: true,
-				}).Style(s.Width(22), s.Height(22)).OnClick(func() {
+					Variant: button.Quiet, Size: button.Mini}).Style(s.Width(22), s.Height(22)).OnClick(func() {
 					actions = append(actions, item.ID)
 				})
 				return true
@@ -431,21 +430,15 @@ func TestFileTreeRevealSweepExpandsScrollsAndRespectsFiltersAndGuards(t *testing
 	st := filetree.State{Ref: fileTestRef(), Selected: "f-00", Nodes: nodes}
 	targetItem := st.Item(target)
 
-	activeSig := ui.NewSignal(filetree.Item{})
-	revealSeqSig := ui.NewSignal[uint64](0)
-	revealHighlightSig := ui.NewSignal(true)
 	lateDisabledSig := ui.NewSignal(false)
 	reads := 0
 
 	h := testkit.New(t, func() {
 		el := filetree.FileTree(&st, filetree.Options{
-			Label:               "Files",
-			HideHeader:          true,
-			Height:              180,
-			ActiveFunc:          activeSig.Get,
-			RevealSeqFunc:       revealSeqSig.Get,
-			RevealHighlightFunc: revealHighlightSig.Get,
-			Read:                func(filetree.FileTreeRead) { reads++ },
+			Label:      prop.Str("Files"),
+			HideHeader: true,
+			Height:     180,
+			Read:       func(filetree.FileTreeRead) { reads++ },
 		})
 		el.Disabled(lateDisabledSig.Get)
 	}, testkit.WithSize(320, 220), testkit.WithMode(theme.AppearanceDark))
@@ -459,41 +452,41 @@ func TestFileTreeRevealSweepExpandsScrollsAndRespectsFiltersAndGuards(t *testing
 
 	// Filtered out by Query: skips cleanly, preserves Query, zero reads, zero expansion, zero frames.
 	st.SetQuery("file_01")
-	activeSig.Set(targetItem)
-	revealSeqSig.Set(1)
+	st.SetActive(targetItem)
+	st.LocateActive(true)
 	h.Frame()
 	if st.Query != "file_01" {
-		t.Fatalf("RevealSeq cleared user Query: got %q", st.Query)
+		t.Fatalf("Locate cleared user Query: got %q", st.Query)
 	}
 	if pkgDir.Expanded || subDir.Expanded {
-		t.Fatal("filtered-out RevealSeq unexpectedly expanded collapsed directories")
+		t.Fatal("filtered-out Locate unexpectedly expanded collapsed directories")
 	}
 	if reads != 0 {
-		t.Fatalf("filtered-out RevealSeq triggered %d remote reads", reads)
+		t.Fatalf("filtered-out Locate triggered %d remote reads", reads)
 	}
 	if sweepScheduled() {
-		t.Fatal("filtered-out RevealSeq scheduled animation frames")
+		t.Fatal("filtered-out Locate scheduled animation frames")
 	}
 
 	// Matching Query: preserves Query and arms reveal sweep without reads.
 	st.SetQuery("target")
-	revealSeqSig.Set(2)
+	st.LocateActive(true)
 	h.Frame()
 	if st.Query != "target" {
-		t.Fatalf("matching RevealSeq cleared user Query: got %q", st.Query)
+		t.Fatalf("matching Locate cleared user Query: got %q", st.Query)
 	}
 	if reads != 0 {
-		t.Fatalf("matching filtered RevealSeq triggered %d reads", reads)
+		t.Fatalf("matching filtered Locate triggered %d reads", reads)
 	}
 	if !sweepScheduled() {
-		t.Fatal("matching filtered RevealSeq should arm reveal sweep")
+		t.Fatal("matching filtered Locate should arm reveal sweep")
 	}
 	h.Advance(600 * time.Millisecond)
 	if sweepScheduled() {
 		t.Fatal("filtered reveal sweep did not settle after 520ms")
 	}
 
-	// Clear Query: reveal deep offscreen active file inside collapsed Partial parent chain.
+	// Clear Query: locate deep offscreen active file inside collapsed Partial parent chain.
 	st.SetQuery("")
 	h.Frame()
 	pkgDir.Expanded, subDir.Expanded = false, false
@@ -502,17 +495,17 @@ func TestFileTreeRevealSweepExpandsScrollsAndRespectsFiltersAndGuards(t *testing
 	st.SetSelected("f-00")
 	h.Frame()
 
-	activeSig.Set(targetItem)
-	revealSeqSig.Set(3)
+	st.SetActive(targetItem)
+	st.LocateActive(true)
 	h.Frame()
 	if !pkgDir.Expanded || !subDir.Expanded {
-		t.Fatalf("RevealSeq did not expand collapsed ancestors: pkg=%t sub=%t", pkgDir.Expanded, subDir.Expanded)
+		t.Fatalf("Locate did not expand collapsed ancestors: pkg=%t sub=%t", pkgDir.Expanded, subDir.Expanded)
 	}
 	if reads != 0 {
-		t.Fatalf("RevealSeq triggered %d remote reads on partial ancestor, want 0", reads)
+		t.Fatalf("Locate triggered %d remote reads on partial ancestor, want 0", reads)
 	}
 	if st.Selected != "f-00" {
-		t.Fatalf("RevealSeq without AutoReveal overwrote selection: got %q, want f-00", st.Selected)
+		t.Fatalf("Locate without AutoReveal overwrote selection: got %q, want f-00", st.Selected)
 	}
 	treeBounds, okTree := h.AccessByRole(ui.RoleTree, "Files")
 	row, okRow := h.AccessByRole(ui.RoleTreeItem, "target.go")
@@ -550,28 +543,27 @@ func TestFileTreeRevealSweepExpandsScrollsAndRespectsFiltersAndGuards(t *testing
 		t.Fatalf("expired filetree reveal sweep left pixel diff=%d", diff)
 	}
 
-	// RevealHighlight: false expands and scrolls with zero pending frames.
-	revealHighlightSig.Set(false)
+	// Locate(item, false) expands and scrolls with zero pending frames.
 	pkgDir.Expanded, subDir.Expanded = false, false
 	st.Invalidate()
 	h.Frame()
-	revealSeqSig.Set(4)
+	st.LocateActive(false)
 	h.Frame()
 	if !pkgDir.Expanded || !subDir.Expanded {
-		t.Fatal("RevealHighlight: false did not expand collapsed ancestors")
+		t.Fatal("Locate(..., false) did not expand collapsed ancestors")
 	}
 	if sweepScheduled() {
-		t.Fatal("RevealHighlight: false scheduled animation frames")
+		t.Fatal("Locate(..., false) scheduled animation frames")
 	}
-	// Turning RevealHighlight back on without advancing RevealSeq must not flash retroactively.
-	revealHighlightSig.Set(true)
+	// Subsequent invalidation without another Locate must not flash retroactively.
+	st.Invalidate()
 	h.Frame()
 	if sweepScheduled() {
-		t.Fatal("toggling RevealHighlight on without RevealSeq advance flashed retroactively")
+		t.Fatal("subsequent invalidate flashed retroactively")
 	}
 
 	// ReduceMotion suppresses reveal sweep and cancels an active sweep immediately (0 timers without advancing).
-	revealSeqSig.Set(5)
+	st.LocateActive(true)
 	h.Frame()
 	if !sweepScheduled() {
 		t.Fatal("expected active sweep before ReduceMotion toggle")
@@ -588,8 +580,8 @@ func TestFileTreeRevealSweepExpandsScrollsAndRespectsFiltersAndGuards(t *testing
 	h.SetPreferences(ui.Preferences{ReduceMotion: false})
 	h.Frame()
 
-	// Inactive window, hidden window, late Disabled, and RevealHighlight=false mid-sweep all cancel timers immediately.
-	revealSeqSig.Set(6)
+	// Inactive window, hidden window, late Disabled, and Locate(..., false) mid-sweep all cancel timers immediately.
+	st.LocateActive(true)
 	h.Frame()
 	if !sweepScheduled() {
 		t.Fatal("expected active sweep before window deactivation")
@@ -606,7 +598,7 @@ func TestFileTreeRevealSweepExpandsScrollsAndRespectsFiltersAndGuards(t *testing
 	h.SetWindowActive(true)
 	h.Advance(600 * time.Millisecond)
 
-	revealSeqSig.Set(7)
+	st.LocateActive(true)
 	h.Frame()
 	if !sweepScheduled() {
 		t.Fatal("expected active sweep before window hide")
@@ -623,7 +615,7 @@ func TestFileTreeRevealSweepExpandsScrollsAndRespectsFiltersAndGuards(t *testing
 	h.SetWindowHidden(false)
 	h.Advance(600 * time.Millisecond)
 
-	revealSeqSig.Set(8)
+	st.LocateActive(true)
 	h.Frame()
 	if !sweepScheduled() {
 		t.Fatal("expected active sweep before late Disabled")
@@ -640,18 +632,18 @@ func TestFileTreeRevealSweepExpandsScrollsAndRespectsFiltersAndGuards(t *testing
 	lateDisabledSig.Set(false)
 	h.Advance(600 * time.Millisecond)
 
-	revealSeqSig.Set(9)
+	st.LocateActive(true)
 	h.Frame()
 	if !sweepScheduled() {
-		t.Fatal("expected active sweep before RevealHighlight=false")
+		t.Fatal("expected active sweep before Locate(..., false)")
 	}
-	revealHighlightSig.Set(false)
+	st.LocateActive(false)
 	h.Frame()
 	if h.Timers() != 0 || h.FrameRequested() {
-		t.Fatalf("disabling RevealHighlight mid-sweep left immediate timers=%d frameReq=%t", h.Timers(), h.FrameRequested())
+		t.Fatalf("Locate(..., false) mid-sweep left immediate timers=%d frameReq=%t", h.Timers(), h.FrameRequested())
 	}
 	h.Advance(50 * time.Millisecond)
 	if h.Timers() != 0 || h.FrameRequested() {
-		t.Fatalf("disabling RevealHighlight rescheduled after one period: timers=%d frameReq=%t", h.Timers(), h.FrameRequested())
+		t.Fatalf("Locate(..., false) rescheduled after one period: timers=%d frameReq=%t", h.Timers(), h.FrameRequested())
 	}
 }

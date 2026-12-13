@@ -112,7 +112,7 @@ func (r *summaryReplay) render(width float32, prefs *toolCallIconSettings, frame
 		}
 		return func() {
 			toolCallFooter(func() {
-				button.Button(galleryText(c.Locale(), "callReplaySummary"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
+				button.Button(galleryText(c.Locale(), "callReplaySummary"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
 			})
 		}
 	}

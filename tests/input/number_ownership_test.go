@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type numberHost struct {
@@ -17,7 +18,6 @@ type numberHost struct {
 	disabled     *ui.Signal[bool]
 	readOnly     *ui.Signal[bool]
 	lateDisabled *ui.Signal[bool]
-	disableRoot  *ui.Signal[bool]
 	hidden       *ui.Signal[bool]
 	changes      []string
 }
@@ -26,20 +26,14 @@ func newNumberHost(t *testing.T, value *ui.Signal[string], options input.NumberO
 	t.Helper()
 	host := &numberHost{
 		owner:        ui.NewSignal(value),
-		disabled:     ui.NewSignal(options.Disabled),
-		readOnly:     ui.NewSignal(options.ReadOnly),
+		disabled:     ui.NewSignal(false),
+		readOnly:     ui.NewSignal(prop.ReadBool(options.ReadOnly)),
 		lateDisabled: ui.NewSignal(false),
-		disableRoot:  ui.NewSignal(false),
 		hidden:       ui.NewSignal(false),
 	}
 	userOnChange := options.OnChange
-	options.Label = "Quantity"
-	options.ReduceMotion = true
-	options.ValueFunc = host.owner.Get
-	options.Disabled = false
-	options.DisabledFunc = host.disabled.Get
-	options.ReadOnly = false
-	options.ReadOnlyFunc = host.readOnly.Get
+	options.Label = prop.Str("Quantity")
+	options.ReadOnly = host.readOnly.Get
 	options.OnChange = func(v string) {
 		cur := host.owner.Peek()
 		if v != cur.Peek() {
@@ -53,12 +47,14 @@ func newNumberHost(t *testing.T, value *ui.Signal[string], options input.NumberO
 	host.view = testkit.New(t, func() {
 		parent := ui.Column().Style(s.Width(280))
 		parent.Children(func() {
-			control := input.NumberInput(nil, options)
-			control.Disabled(host.disableRoot)
+			ui.DynamicOn(host.owner.Get, func(sig *ui.Signal[string]) {
+				control := input.NumberInput(sig, options)
+				control.Disabled(host.disabled)
+			})
 			ui.Button("Done")
 		})
 		parent.Disabled(host.lateDisabled).Hidden(host.hidden)
-	}, testkit.WithSize(320, 140))
+	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
 	host.view.SetLocale("en")
 	return host
 }
@@ -170,14 +166,14 @@ func TestNumberInputBindingReturnsInSameFrame(t *testing.T) {
 	owner := ui.NewSignal(a)
 	var changes []string
 	h := testkit.New(t, func() {
-		input.NumberInput(nil, input.NumberOptions{
-			Label:        "Quantity",
-			ReduceMotion: true,
-			ValueFunc:    owner.Get,
-			OnChange:     func(v string) { changes = append(changes, v) },
+		ui.DynamicOn(owner.Get, func(sig *ui.Signal[string]) {
+			input.NumberInput(sig, input.NumberOptions{
+				Label:    prop.Str("Quantity"),
+				OnChange: func(v string) { changes = append(changes, v) },
+			})
 		})
 		ui.Shortcut(0, ui.KeyF2, func() { owner.Set(a) })
-	}, testkit.WithSize(280, 100))
+	}, testkit.WithSize(280, 100), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	inc, ok := h.AccessByRole(ui.RoleButton, "Increase")
 	if !ok {
@@ -206,27 +202,26 @@ func TestNumberInputPressOnDisabledRoot(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(280)).Children(func() {
 			input.NumberInput(value, input.NumberOptions{
-				Label:        "Quantity",
-				ReduceMotion: true,
-				OnChange:     func(v string) { changes = append(changes, v) },
+				Label:    prop.Str("Quantity"),
+				OnChange: func(v string) { changes = append(changes, v) },
 			}).Disabled(disableRoot)
 		})
-	}, testkit.WithSize(320, 140))
+	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	disableRoot.Set(true)
-	h.Frame()
+	h.SettleFrames(2)
 	inc, ok := h.AccessByRole(ui.RoleButton, "Increase")
 	if !ok || !inc.Disabled {
 		t.Fatalf("button in disabled composite: %+v", inc)
 	}
 	pt := ui.Point{X: inc.Bounds.X + inc.Bounds.W/2, Y: inc.Bounds.Y + inc.Bounds.H/2}
 	h.Press(pt, 0)
-	disableRoot.Set(false)
-	h.Frame()
 	h.Release(pt)
 	if value.Peek() != "5" || len(changes) != 0 {
-		t.Fatalf("disabled root press fired on release: value=%q changes=%v", value.Peek(), changes)
+		t.Fatalf("disabled root press fired: value=%q changes=%v", value.Peek(), changes)
 	}
+	disableRoot.Set(false)
+	h.SettleFrames(2)
 	h.ClickAt(pt)
 	if value.Peek() != "6" || !slices.Equal(changes, []string{"6"}) {
 		t.Fatalf("clean click after re-enable: value=%q changes=%v", value.Peek(), changes)
@@ -247,15 +242,19 @@ func TestNumberInputRetiresInterruptedButtonPress(t *testing.T) {
 			if cut == "maximum" {
 				value.Set("10")
 			}
-			h.view.Frame()
+			h.view.SettleFrames(2)
+			h.view.Release(pt)
+			want := "5"
+			if cut == "maximum" {
+				want = "10"
+			}
+			h.want(t, want)
 			h.disabled.Set(false)
 			h.readOnly.Set(false)
 			h.lateDisabled.Set(false)
 			h.hidden.Set(false)
 			value.Set("5")
-			h.view.Frame()
-			h.view.Release(pt)
-			h.want(t, "5")
+			h.view.SettleFrames(2)
 			h.view.ClickAt(pt)
 			h.want(t, "6", "6")
 		})

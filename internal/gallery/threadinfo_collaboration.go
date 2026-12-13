@@ -500,7 +500,7 @@ func (m *threadInfoCollaborationModel) detail(locale string) documentDetail {
 						return threadInfoText(language(), "CollabClearWaiting")
 					}
 					return threadInfoText(language(), "CollabSimulateWaiting")
-				}, button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, SelectedFunc: m.SimulateWaiting.Get}}).
+				}, button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, Selected: m.SimulateWaiting.Get}}).
 					Key("collab-sim-waiting").OnClick(m.toggleSimulateWaiting)
 				ui.Show(func() bool { return m.SimulateWaiting.Get() || m.changed.Get() }, func() {
 					button.Button(threadInfoLabel("CollabReset"), button.Options{

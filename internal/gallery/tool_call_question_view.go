@@ -118,9 +118,9 @@ func (r *questionReplay) actions(q *recordedQuestion, prompts []questionPrompt, 
 	stage := r.stage()
 	action := func(key string, variant button.Variant, enabled func() bool, icon *ui.SVG, click func()) {
 		button.Button(galleryText(c.Locale(), key), button.Options{
-			Icon:  icon,
-			Style: button.Style{Variant: variant, Size: button.Small, DisabledFunc: func() bool { return enabled != nil && !enabled() }},
-		}).OnClick(func() {
+			Icon:  func() *ui.SVG { return icon },
+			Style: button.Style{Variant: variant, Size: button.Small},
+		}).Disabled(func() bool { return enabled != nil && !enabled() }).OnClick(func() {
 			if owner != r.view || stage != r.stage() || r.sending {
 				return
 			}

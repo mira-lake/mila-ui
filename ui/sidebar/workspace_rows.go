@@ -99,7 +99,7 @@ func (r *workspaceRow) read() *workspaceData {
 func (v *workspaceView) mount(key string, slot ui.Reader[workspaceSlot]) {
 	id := slot.Peek().id
 	el := ui.ButtonBase().Key(key).Role(ui.RoleTreeItem).DimDisabled(false).FocusRing(false)
-	r := &workspaceRow{v: v, id: id, key: key, el: el, slot: slot, hover: ui.NewSignal(false), press: ui.NewSignal(false), lifted: ui.NewSignal(false).OwnedWrite(), offset: ui.NewAnimated(0, workspaceNeighborSpring)}
+	r := &workspaceRow{v: v, id: id, key: key, el: el, slot: slot, hover: ui.NewSignal(false).OwnedWrite(), press: ui.NewSignal(false).OwnedWrite(), lifted: ui.NewSignal(false).OwnedWrite(), offset: ui.NewAnimated(0, workspaceNeighborSpring)}
 	r.data = ui.NewMemo(r.read)
 	v.rows[id] = r
 	ui.OnCleanup(func() {

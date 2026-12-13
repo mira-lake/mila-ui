@@ -226,7 +226,7 @@ func (s *State) renderSidebarTopRow(locale string, list ui.Reader[*navListing], 
 		Height: shellHeaderHeight,
 		Leading: func() {
 			brand := button.Button("MilaCode", button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced},
+				Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 				Content: func() {
 					ui.Text("MilaCode").Style(wbBodySize(tok),
 						style.FontWeight(700), wbPrimaryText(tok),
@@ -263,10 +263,9 @@ func (s *State) renderSidebarTopRow(locale string, list ui.Reader[*navListing], 
 			}).Key("wb-nav-attention")
 
 			search := button.IconButton(wbText(locale, "搜索", "Search"), icons.Search(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				SelectedFunc: s.palette.Open.Get,
-				ReduceMotion: reduced,
+				Variant:  button.Quiet,
+				Size:     button.Small,
+				Selected: s.palette.Open.Get,
 			}).Key("wb-nav-search").Tooltip(wbText(locale, "搜索 (Ctrl+K)", "Search (Ctrl+K)"))
 			navClick(search, s.openCommandPalette)
 		},

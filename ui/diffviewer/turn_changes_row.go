@@ -260,7 +260,7 @@ func (r *turnRow) bind(b ui.Element, fn func(FileChange)) {
 
 func (r *turnRow) bar(canExpand bool) {
 	interactive := canExpand || r.fallback != nil
-	hot := ui.NewSignal(false)
+	hot := ui.NewSignal(false).OwnedWrite()
 	bar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(diffviewercore.RowMinHeight), s.Align(s.Center), s.Padding(0, theme.SpaceControl), s.Gap(theme.SpaceInline),
 		theme.Style(func(tok *theme.Tokens) s.Attr {
 			fill := tok.Surface.Subtle
@@ -382,7 +382,7 @@ func (r *turnRow) icon(key string, icon *ui.SVG, hot ui.Reader[bool], fn func(Fi
 		return
 	}
 	text := label(key)
-	b := button.IconButton(text, icon, button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: r.reduced}).
+	b := button.IconButton(text, icon, button.Style{Variant: button.Quiet, Size: button.Compact}).
 		Label(func() string { return text() + " · " + r.name.Get() }).Description(r.detail).FocusRingOffset(-1).
 		Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 			ink := tok.Text.Muted

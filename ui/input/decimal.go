@@ -3,31 +3,23 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // DecimalInputOptions configures exact decimal editing. Min and Max may be
 // empty; Step defaults to "1" and sets the fixed decimal places.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Disable the field by chaining Disabled on the returned element or an ancestor.
 type DecimalInputOptions struct {
-	Label        string
-	LabelFunc    func() string
-	Min          string
-	MinFunc      func() string
-	Max          string
-	MaxFunc      func() string
-	Step         string
-	StepFunc     func() string
-	Disabled     bool
-	DisabledFunc func() bool
-	// ValueFunc optionally swaps the bound *ui.Signal[string] reactively while mounted.
-	ValueFunc func() *ui.Signal[string]
+	Label prop.Text
+	Min   string
+	Max   string
+	Step  string
 	// OnChange is an optional user-change callback fired alongside field.OnChange.
 	OnChange func(string)
 }
@@ -50,23 +42,6 @@ var (
 	)
 )
 
-// Native undo and redo update the draft without necessarily sending OnChange.
-// Follow the editor through composition, ignoring drafts already applied by
-// the host, a step, or blur normalization.
-func watchNumericDraft(ed *ui.TextInputElement, draft *ui.Signal[string], core *inputcore.NumberState, apply func(string)) {
-	type edit struct {
-		text      string
-		composing bool
-	}
-	readers.WatchSnapshot(func() edit {
-		return edit{draft.Get(), ed.Composing()}
-	}, func(next, _ edit) {
-		if !next.composing && next.text != core.Draft && ed.Valid() && ed.Focused() {
-			apply(next.text)
-		}
-	})
-}
-
 // DecimalInput uses an exact-decimal editor with shared vector minus/plus
 // stepper icons. Its contract retains invalid typed text separately, formats
 // valid text on blur, and restores the last value after an empty edit loses
@@ -74,113 +49,45 @@ func watchNumericDraft(ed *ui.TextInputElement, draft *ui.Signal[string], core *
 // from an invalid draft starts from the last accepted value.
 func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	readOrigValue, readValue, fallback := textOwner(value, o.ValueFunc)
-
-	label := fieldTextFor(o.Label, o.LabelFunc)
-	readMin, _ := readers.Option(o.Min, o.MinFunc)
-	readMax, _ := readers.Option(o.Max, o.MaxFunc)
-	readStep, _ := readers.Option(o.Step, o.StepFunc)
-	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-
-	var core inputcore.NumberState
-	if _, err := core.SyncLimits(ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)); err != nil {
-		panic("input: " + err.Error())
-	}
-	core.AdoptHost(peekText(readValue).Peek())
-
-	stateRevSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	ownerGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	draftSig := ui.NewSignal(core.Draft).OwnedWrite()
-
-	bumpState := func() {
-		if !alive {
-			return
-		}
-		if draftSig.Peek() != core.Draft {
-			draftSig.Set(core.Draft)
-		}
-		stateRevSig.Set(stateRevSig.Peek() + 1)
-	}
-
 	var field ui.Element
 	var activeEd *ui.TextInputElement
 	var errTextEl ui.Element
 
+	notifyUserChange := func(next string) {
+		if field.Valid() {
+			field.SetChanged()
+		}
+		if o.OnChange != nil {
+			o.OnChange(next)
+		}
+	}
+
+	b := bindNumeric(value, numberLimits{min: o.Min, max: o.Max, step: o.Step}, false, notifyUserChange)
+	core := &b.core
+
 	outer := ui.Column().BaseStyle(decimalOuterBase).DimDisabled(false)
 	outer.Children(func() {
 		field = ui.Row().BaseStyle(decimalFieldBase).DimDisabled(false)
-		label.bindLabel(field)
-		probe, disabled := fieldHost(field, readOwnDis, ownDisDyn)
-		tokens := probe.Tokens()
-		var curOwnerBox ui.Element
+		bindTextLabel(field, o.Label)
+		tokens := paintutil.ObserveTheme(field)
+		disabled := paintutil.EffectiveDisabled(field)
 
-		isDisabledNow := func() bool {
-			return ui.Untrack(readOwnDis) || probe.Peek()
-		}
-		invalidMemo, faultMsgMemo := numberFeedback(c, &core, stateRevSig)
+		invalidMemo, faultMsgMemo := numberFeedback(c, core, b.revision)
 		focusWithinMemo := ui.NewMemo(func() bool {
 			return !disabled.Get() && field.FocusWithin()
 		})
-		// Synchronize external host value, owner swaps, and limit changes.
-		type decSyncSnap struct {
-			orig *ui.Signal[string]
-			val  string
-			min  string
-			max  string
-			step string
-		}
-		curOwner := peekText(readOrigValue)
+
 		syncInit := false
-		readers.WatchSnapshot(func() decSyncSnap {
-			orig := readOrigValue()
-			sig := fallback
-			if orig != nil {
-				sig = orig
-			}
-			return decSyncSnap{
-				orig: orig,
-				val:  sig.Get(),
-				min:  readMin(),
-				max:  readMax(),
-				step: readStep(),
-			}
-		}, func(next, _ decSyncSnap) {
-			if !alive {
+		readers.WatchString(b.sig.Get, func(next, _ string) {
+			if !b.alive {
 				return
 			}
 			if !syncInit {
 				syncInit = true
 				return
 			}
-			if next.orig != curOwner {
-				curOwner = next.orig
-				if next.orig == nil {
-					fallback.Set("")
-				}
-				core = inputcore.NumberState{}
-				if _, err := core.SyncLimits(next.min, next.max, next.step); err != nil {
-					panic("input: " + err.Error())
-				}
-				core.AdoptHost(next.val)
-				evictFocusBeforeSwap(curOwnerBox)
-				ownerGenSig.Set(ownerGenSig.Peek() + 1)
-				bumpState()
-				return
-			}
-			limitsChanged, err := core.SyncLimits(next.min, next.max, next.step)
-			if err != nil {
-				panic("input: " + err.Error())
-			}
-			if limitsChanged {
-				core.AdoptHost(next.val)
-				bumpState()
-				return
-			}
-			if core.RefreshHost(next.val) {
-				bumpState()
+			if core.RefreshHost(next) {
+				b.publish()
 			}
 		})
 
@@ -233,82 +140,55 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					return
 				}
 				tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
-				if outer, ok := outerFocusRect(field, focusCanvas, r); ok {
-					tok.PaintFocusRing(p, outer, tok.Radius.Control, chromeSnap.invalid)
+				if outerRect, ok := outerFocusRect(field, focusCanvas, r); ok {
+					tok.PaintFocusRing(p, outerRect, tok.Radius.Control, chromeSnap.invalid)
 				}
 			})
 		}
 
-		notifyUserChange := func(next string) {
-			if field.Valid() {
-				field.SetChanged()
-			}
-			if o.OnChange != nil {
-				o.OnChange(next)
-			}
-		}
-
-		stepBy := func(direction int64, gen uint64, focusedText ui.Element) {
-			if !alive || isDisabledNow() || ownerGenSig.Peek() != gen {
+		stepBy := func(direction int64, focusedText ui.Element) {
+			if !b.alive || disabled.Peek() {
 				return
 			}
 			if focusedText.Valid() {
-				if !mount.FocusedEnabled(focusedText, probe) {
+				if !mount.FocusedEnabled(focusedText, disabled) {
 					return
 				}
 			} else {
 				ui.Flush()
-				if isDisabledNow() {
+				if disabled.Peek() {
 					return
 				}
 			}
 			if core.AtLimit(direction) {
 				return
 			}
-			sig := peekText(readValue)
-			if next, changed := core.StepDecimal(sig.Peek(), direction); changed {
-				sig.Set(next)
-				bumpState()
-				notifyUserChange(next)
+			if next, changed := core.StepDecimal(b.sig.Peek(), direction); changed {
+				b.apply(next, true)
 			} else {
 				// Still replace an invalid draft with the canonical stepped value if unchanged.
-				bumpState()
+				b.publish()
 			}
 		}
 
-		renderEditor := func(gen uint64) {
+		renderEditor := func() {
 			hub := overlay.NewInputHub()
 			var ed *ui.TextInputElement
 			hub.Wrap(func() {
-				ed = ui.TextInputBase(draftSig)
+				ed = ui.TextInputBase(b.draft)
 				stopCaretOnCleanup(ed)
-				// Only set explicit Label when caller supplied one, so an
-				// enclosing ui.Field("Amount", ...) names ed automatically.
-				label.bindLabel(ed.Element)
+				bindTextLabel(ed.Element, o.Label)
 				ed.Element.Invalid(invalidMemo).FocusRing(false).DimDisabled(false).Style(
 					s.MinWidth(0),
 					s.Height(buttonpkg.Medium.Height()-8),
 					s.Padding(0, 6),
 					s.FontFeatures("tnum"),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						ink := tok.Text.Primary
-						if disabled.Get() {
-							ink = tok.Disabled.Text
-						}
-						return s.Of(
-							s.Width(paintutil.NativeSpace(tok, 20)),
-							s.FontSize(tok.Typography.Body),
-							s.TextColor(ink),
-							s.PlaceholderColor(tok.Text.Muted),
-							s.CaretColor(ink),
-							s.SelectionColor(tok.Selection.TextSurface),
-							s.Disabled(s.TextColor(tok.Disabled.Text)),
-						)
-					}),
+					s.Width(func() float32 { return paintutil.NativeSpace(tokens.Get(), 20) }),
+					paintutil.BodySize(tokens),
+					paintutil.EditorInk(tokens),
 				)
 
-				ui.Watch(stateRevSig.Get, func(_, _ uint64) {
+				ui.Watch(b.revision.Get, func(_, _ uint64) {
 					if !ed.Valid() {
 						return
 					}
@@ -318,7 +198,6 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				})
 
 				keys := overlay.TrackPreedit(ed, hub)
-
 				ed.Element.OnKey(func(ev ui.KeyEvent) bool {
 					if (ev.Key == ui.KeyUp || ev.Key == ui.KeyDown) &&
 						(ed.Composing() || keys.Composing(ui.TextKey{Key: ev.Key, Mods: ev.Mods})) {
@@ -327,37 +206,30 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					return false
 				})
 
-				keys.OnShortcut(ed.Element, 0, ui.KeyUp, func() {
-					stepBy(1, gen, ed.Element)
-				})
-				keys.OnShortcut(ed.Element, 0, ui.KeyDown, func() {
-					stepBy(-1, gen, ed.Element)
-				})
+				keys.OnShortcut(ed.Element, 0, ui.KeyUp, func() { stepBy(1, ed.Element) })
+				keys.OnShortcut(ed.Element, 0, ui.KeyDown, func() { stepBy(-1, ed.Element) })
 
-				watchNumericDraft(ed, draftSig, &core, func(draft string) {
-					if !alive || isDisabledNow() || ownerGenSig.Peek() != gen || readOrigValue() != curOwner {
+				watchNumericDraft(ed, b.draft, core, func(draft string) {
+					if !b.alive || disabled.Peek() {
 						return
 					}
-					sig := readValue()
 					core.Draft = draft
-					if next, changed := core.ApplyDecimalDraft(sig.Peek()); changed {
-						sig.Set(next)
-						bumpState()
-						notifyUserChange(next)
+					if next, changed := core.ApplyDecimalDraft(b.sig.Peek()); changed {
+						b.apply(next, true)
 					} else {
-						bumpState()
+						b.publish()
 					}
 				})
 
 				wasFocused := false
 				ui.Watch(ed.Element.Focused, func(now, _ bool) {
-					if !alive || ownerGenSig.Peek() != gen {
+					if !b.alive {
 						return
 					}
-					if wasFocused && !now && !isDisabledNow() {
-						core.Draft = draftSig.Peek()
+					if wasFocused && !now && !disabled.Peek() {
+						core.Draft = b.draft.Peek()
 						if core.NormalizeDecimalOnBlur() {
-							bumpState()
+							b.publish()
 						}
 					}
 					wasFocused = now
@@ -375,45 +247,24 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 		}
 
 		renderStepper := func(direction int64) {
-			btn, blocked := stepButton(direction, &core, stateRevSig, buttonpkg.Style{
-				Size: buttonpkg.Medium, DisabledFunc: readOwnDis, ReduceMotion: true,
-			})
+			btn, _ := stepButton(direction, core, b.revision, buttonpkg.Style{
+				Size: buttonpkg.Medium,
+			}, disabled.Get)
 			btnSide := max(float32(22), buttonpkg.Medium.Height()-10)
 			btn.Style(
 				s.Width(btnSide),
 				s.Height(btnSide),
 				s.BorderWidth(0),
 				s.BorderColor(s.Transparent),
-				s.Dynamic(func() s.Attr {
-					return s.Radius(theme.NestedRadius(tokens.Get().Radius.Control, 2))
-				}),
+				s.Radius(func() float32 { return theme.NestedRadius(tokens.Get().Radius.Control, 2) }),
 			)
-			guard := guardStepper(btn, probe, ownerGenSig, blocked, isDisabledNow)
 			btn.OnClick(func() {
-				if !guard.AllowClick() {
-					return
-				}
-				stepBy(direction, ownerGenSig.Peek(), ui.Element{})
+				stepBy(direction, ui.Element{})
 			})
 		}
 
 		field.Children(func() {
-			if o.ValueFunc != nil {
-				ui.DynamicOn(ownerGenSig.Get, func(gen uint64) {
-					box := ui.Box().DimDisabled(false)
-					curOwnerBox = box
-					ui.OnCleanup(func() {
-						if curOwnerBox == box {
-							curOwnerBox = ui.Element{}
-						}
-					})
-					box.Children(func() {
-						renderEditor(gen)
-					})
-				})
-			} else {
-				renderEditor(1)
-			}
+			renderEditor()
 			renderStepper(-1)
 			renderStepper(1)
 		})

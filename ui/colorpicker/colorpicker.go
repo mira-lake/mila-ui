@@ -778,13 +778,11 @@ func formatAndInputSection(
 			}
 			fmtBtn := button.Button(fmtNameFn, button.Options{
 				Style: button.Style{
-					Size:             button.Compact,
-					Variant:          button.Neutral,
-					DisabledFunc:     readDisabled,
-					ReduceMotionFunc: reduced.Get,
+					Size:    button.Compact,
+					Variant: button.Neutral,
 				},
-				EndIcon: icons.Repeat(),
-			}).Style(s.MinWidth(68), s.Justify(s.SpaceBetween)).
+				EndIcon: icons.Repeat,
+			}).Disabled(readDisabled).Style(s.MinWidth(68), s.Justify(s.SpaceBetween)).
 				Label(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerFormatLabel", nil)
 				}).
@@ -809,14 +807,14 @@ func formatAndInputSection(
 			hub.Wrap(func() {
 				ed = input.Input(st.draftSig, input.Options{
 					Size: theme.ControlSmall,
-					LabelFunc: func() string {
+					Label: func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerInputLabel", nil)
 					},
-					ReadOnlyFunc: readReadOnly,
-					DisabledFunc: readDisabled,
-					InvalidFunc:  st.Invalid,
-					MaxLength:    64,
+					ReadOnly:  readReadOnly,
+					Invalid:   st.Invalid,
+					MaxLength: 64,
 				})
+				ed.Disabled(readDisabled)
 				ed.Element.Style(
 					s.FontFeatures("tnum"),
 					s.Padding(0, 7),

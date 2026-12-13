@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -61,7 +62,7 @@ func renderEntryRow(v *view, iconPalette icons.FileTypePalette, index int, kind 
 	})
 	row.Children(func() {
 		// One hit target selects the entry across its name and metadata.
-		mainBtn := button.Button(entry.Name, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, Disabled: disabled, ReduceMotion: browser || o.ReduceMotion}, Content: func() {
+		mainBtn := button.Button(entry.Name, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}, Content: func() {
 			if browser {
 				renderBrowserEntry(o, tok, iconPalette, item, active, disabled)
 				return
@@ -90,7 +91,7 @@ func renderEntryRow(v *view, iconPalette icons.FileTypePalette, index int, kind 
 					ui.Text(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerContextFileHint", nil)).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary), s.SingleLine(true), s.Shrink(0)).AccessHidden(true)
 				}
 			})
-		}}).Style(s.Padding(0), s.BorderWidth(0), s.Background(s.Transparent), s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(8)).
+		}}).Disabled(disabled).Style(s.Padding(0), s.BorderWidth(0), s.Background(s.Transparent), s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(8)).
 			Role(ui.RoleOption).AccessSelected(active.Get).DimDisabled(false).KeepFocus().TabStop(false)
 		if entry.GitBranch != "" {
 			mainBtn.Description(entry.GitBranch)
@@ -260,7 +261,7 @@ func renderFavoriteButton(o Options, c *ui.Context, name string, favorited, redu
 	}
 	label := i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
 	btn := button.IconButton(label+" "+name, icons.Star(), button.Style{
-		Variant: button.Quiet, Size: button.Compact, Selected: favorited, ReduceMotion: reduced,
+		Variant: button.Quiet, Size: button.Compact, Selected: prop.Flag(favorited),
 	}).AccessSelected(favorited).Tooltip(label).KeepFocus().TabStop(false)
 	o.host.click(btn, onClick)
 	return btn
@@ -268,10 +269,10 @@ func renderFavoriteButton(o Options, c *ui.Context, name string, favorited, redu
 
 func renderDrillButton(o Options, c *ui.Context, isActive, reduced bool, onClick func()) {
 	label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerOpenFolder", nil)
-	style := button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced}
+	style := button.Style{Variant: button.Quiet, Size: button.Compact}
 	var drill ui.Element
 	if isActive {
-		drill = button.Button("Tab", button.Options{EndIcon: forwardChevron(peekDirection(c)), Style: style}).Label(label)
+		drill = button.Button("Tab", button.Options{EndIcon: func() *ui.SVG { return forwardChevron(peekDirection(c)) }, Style: style}).Label(label)
 	} else {
 		drill = button.IconButton(label, forwardChevron(peekDirection(c)), style)
 	}
@@ -374,8 +375,8 @@ func renderStatusCard(o Options, c *ui.Context, tok theme.Tokens, spec statusCar
 					}
 
 					btn := button.Button(label, button.Options{Style: button.Style{
-						Variant: variant, Size: button.Small, Busy: busy, Disabled: disabled, ReduceMotion: reduced,
-					}})
+						Variant: variant, Size: button.Small, Busy: prop.Flag(busy),
+					}}).Disabled(disabled)
 					o.host.click(btn, func() {
 						if available == nil || available() {
 							run()

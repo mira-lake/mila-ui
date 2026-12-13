@@ -244,11 +244,10 @@ func TestFileTreeRenameAndSortAfterReadingSelection(t *testing.T) {
 	old := &filetree.FileNode{ID: "work", Name: "draft.go", Path: "/draft.go"}
 	other := &filetree.FileNode{ID: "other", Name: "other.go", Path: "/other.go"}
 	st := filetree.State{Nodes: []*filetree.FileNode{old, other}}
-	sortSig := ui.NewSignal(filetree.FileTreeSortHost)
 	var opened []filetree.Item
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			SortFunc: sortSig.Get, OnActivate: func(item filetree.Item, permanent bool) {
+			OnActivate: func(item filetree.Item, permanent bool) {
 				if permanent {
 					opened = append(opened, item)
 				}
@@ -265,7 +264,7 @@ func TestFileTreeRenameAndSortAfterReadingSelection(t *testing.T) {
 	if got := st.Selection(); !slices.Equal(got, want) {
 		t.Fatalf("selection after rename = %v, want %v", got, want)
 	}
-	sortSig.Set(filetree.FileTreeSortName)
+	st.SetSort(filetree.FileTreeSortName)
 	h.Frame()
 	h.Key(0, ui.KeyEnter)
 	if st.Selected != renamed.ID || !slices.Equal(opened, want) {

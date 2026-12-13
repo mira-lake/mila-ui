@@ -1632,15 +1632,9 @@ func renderHeatmapLegend(ctrl *heatmapController) {
 
 			onSig := ctrl.levelOnSigs[level]
 			btnStyle := button.Style{
-				Variant:          button.Quiet,
-				Size:             button.Compact,
-				IconOnly:         true,
-				ReduceMotionFunc: ctrl.isReduced,
-			}
-			if ctrl.ownDisabledMemo != nil {
-				btnStyle.DisabledFunc = ctrl.ownDisabledMemo.Get
-			} else {
-				btnStyle.Disabled = ctrl.isOwnDisabled()
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				IconOnly: true,
 			}
 			b := button.ToggleButton(onSig, levelLabel, button.Options{
 				Style: btnStyle,
@@ -1668,6 +1662,11 @@ func renderHeatmapLegend(ctrl *heatmapController) {
 					}))
 				},
 			})
+			if ctrl.ownDisabledMemo != nil {
+				b.Disabled(ctrl.ownDisabledMemo.Get)
+			} else if ctrl.isOwnDisabled() {
+				b.Disabled(true)
+			}
 			b.Style(s.Width(22))
 			b.OnChange(func() {
 				if onSig.Peek() {

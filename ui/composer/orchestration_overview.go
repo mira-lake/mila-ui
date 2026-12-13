@@ -27,11 +27,9 @@ func renderOrchMoreButton(state *State, o Options, tok theme.Tokens, open *ui.Si
 
 	tip := i18n.Text("composerOrchMore", nil)
 	btn := button.IconButton(tip, icons.Ellipsis(), button.Style{
-		Size:         button.Compact,
-		Variant:      button.Neutral,
-		Disabled:     o.Disabled || o.ReadOnly,
-		ReduceMotion: o.ReduceMotion,
-	}).HasPopup(ui.PopupDialog).Expanded(open).KeepFocus()
+		Size:    button.Compact,
+		Variant: button.Neutral,
+	}).Disabled(o.Disabled || o.ReadOnly).HasPopup(ui.PopupDialog).Expanded(open).KeepFocus()
 	if !o.Disabled && !o.ReadOnly {
 		bg, edge := tok.Action.Secondary, tok.Border.Control
 		if state.orch.orchMoreOpen {
@@ -231,12 +229,10 @@ func renderOrchOverviewActions(state *State, o Options, tok theme.Tokens, select
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
 		clr := button.Button(i18n.Text("composerOrchClearAll", nil), button.Options{
 			Style: button.Style{
-				Size:         button.Compact,
-				Variant:      button.Danger,
-				Disabled:     state.canInteract == nil || !state.canInteract() || !available() || userBlockCount == 0,
-				ReduceMotion: o.ReduceMotion,
+				Size:    button.Compact,
+				Variant: button.Danger,
 			},
-		}).KeepFocus()
+		}).Disabled(state.canInteract == nil || !state.canInteract() || !available() || userBlockCount == 0).KeepFocus()
 		clr.OnClick(func() {
 			if state.canInteract == nil || !state.canInteract() || !available() || !act() || userBlockCount == 0 {
 				return
@@ -249,12 +245,10 @@ func renderOrchOverviewActions(state *State, o Options, tok theme.Tokens, select
 
 		mergeBtn := button.Button(i18n.Text("composerOrchMergeSelected", nil), button.Options{
 			Style: button.Style{
-				Size:         button.Compact,
-				Variant:      button.Primary,
-				Disabled:     state.canInteract == nil || !state.canInteract() || !available() || selectedCount < 2,
-				ReduceMotion: o.ReduceMotion,
+				Size:    button.Compact,
+				Variant: button.Primary,
 			},
-		}).KeepFocus()
+		}).Disabled(state.canInteract == nil || !state.canInteract() || !available() || selectedCount < 2).KeepFocus()
 		mergeBtn.OnClick(func() {
 			if state.canInteract == nil || !state.canInteract() || !available() || !act() {
 				return
@@ -293,10 +287,9 @@ func renderOrchPopoverRemoveButton(
 	rmLabel := i18n.Text("composerOrchRemoveItem", map[string]any{"label": itemLabel})
 
 	btn := button.IconButton(rmLabel, icons.X(), button.Style{
-		Size:     button.Mini,
-		Variant:  button.Quiet,
-		Disabled: !enabled, ReduceMotion: o.ReduceMotion,
-	}).KeepFocus()
+		Size:    button.Mini,
+		Variant: button.Quiet,
+	}).Disabled(!enabled).KeepFocus()
 	ink := tok.Text.Muted
 	if !enabled {
 		btn.Style(ui.LiveOpacity(.4))

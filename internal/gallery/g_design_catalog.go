@@ -138,7 +138,7 @@ func foundationCatalogRow(catalog ui.Reader[*foundationCatalogSnapshot], i int, 
 	hex := ui.NewMemo(func() string { return uitheme.FormatHex(spec().Color) })
 	label := func() string { return meta.Name + " " + meta.GoExpr + " " + hex.Get() }
 	button.Button(label, button.Options{
-		Style: button.Style{Variant: button.Quiet, ReduceMotion: true},
+		Style: button.Style{Variant: button.Quiet},
 		Content: func() {
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceControl), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 				ui.Row().Style(style.Gap(uitheme.SpaceTight), style.Align(style.Center)).Children(func() {

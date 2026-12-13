@@ -19,6 +19,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
@@ -142,20 +143,18 @@ func renderArtifactsFilterHeader(state *ArtifactsState, query *ui.Signal[string]
 	searchLabel := panelText("threadPanelArtifactsSearch", nil)
 	ui.Column().Key("filter-header").Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(theme.SpaceTight), s.Gap(theme.SpaceInline), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
 		input.SearchInput(query, input.SearchOptions{
-			Label:        searchLabel,
-			Placeholder:  searchLabel,
-			Size:         button.Small,
-			ReduceMotion: reduced,
+			Label:       prop.Str(searchLabel),
+			Placeholder: prop.Str(searchLabel),
+			Size:        button.Small,
 		}).Key("search")
 		ui.Row().Key("kind-filters").Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
 			for _, choice := range artifactFilterChoices {
 				kind := choice.kind
 				onPanelClick(button.Button(panelText(choice.labelKey, nil), button.Options{
 					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Compact,
-						Selected:     state.KindFilter == kind,
-						ReduceMotion: reduced,
+						Variant:  button.Quiet,
+						Size:     button.Compact,
+						Selected: prop.Flag(state.KindFilter == kind),
 					},
 				}).Key(choice.key).Style(s.Padding(0, theme.SpaceTight)), func() {
 					defer state.Refresh()
@@ -251,19 +250,15 @@ func renderArtifactsListPane(state *ArtifactsState, ordered []Artifact, now time
 					ui.Row().Style(s.Gap(theme.SpaceHairline), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 						button.CopyButton(copyLabel+": "+itemTitle, revPath, button.CopyButtonOptions{
 							Style: button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Mini,
-								IconOnly:     true,
-								Disabled:     revPath == "",
-								ReduceMotion: reduced,
+								Variant:  button.Quiet,
+								Size:     button.Mini,
+								IconOnly: true,
 							},
-						}).Key(threadPanelSafeKey("copy-", itemID)).Style(s.AlignSelf(s.Center))
+						}).Disabled(revPath == "").Key(threadPanelSafeKey("copy-", itemID)).Style(s.AlignSelf(s.Center))
 						onPanelClick(button.IconButton(openLabel+": "+itemTitle, icons.ArrowUpRight(), button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Mini,
-							Disabled:     o.OnOpenInWorkspace == nil || revPath == "",
-							ReduceMotion: reduced,
-						}).Key(threadPanelSafeKey("open-", itemID)).Tooltip(openLabel), func() {
+							Variant: button.Quiet,
+							Size:    button.Mini,
+						}).Disabled(o.OnOpenInWorkspace == nil || revPath == "").Key(threadPanelSafeKey("open-", itemID)).Tooltip(openLabel), func() {
 							if o.OnOpenInWorkspace != nil && revPath != "" {
 								o.OnOpenInWorkspace(itemID, revPath)
 							}
@@ -386,20 +381,16 @@ func renderArtifactsPreviewHeader(state *ArtifactsState, item Artifact, activeRe
 
 		button.CopyButton(copyLabel, revPath, button.CopyButtonOptions{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				IconOnly:     true,
-				Disabled:     !hasRev || revPath == "",
-				ReduceMotion: reduced,
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				IconOnly: true,
 			},
-		}).Key(threadPanelHashKey("art-copy-header-", itemID, activeID)).Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
+		}).Disabled(!hasRev || revPath == "").Key(threadPanelHashKey("art-copy-header-", itemID, activeID)).Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
 
 		onPanelClick(button.IconButton(openLabel, icons.ArrowUpRight(), button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			Disabled:     !hasRev || revPath == "" || o.OnOpenInWorkspace == nil,
-			ReduceMotion: reduced,
-		}).Key("preview-open").Tooltip(openLabel).Style(s.NoShrink(true)), func() {
+			Variant: button.Quiet,
+			Size:    button.Compact,
+		}).Disabled(!hasRev || revPath == "" || o.OnOpenInWorkspace == nil).Key("preview-open").Tooltip(openLabel).Style(s.NoShrink(true)), func() {
 			if o.OnOpenInWorkspace != nil && revPath != "" {
 				o.OnOpenInWorkspace(itemID, revPath)
 			}
@@ -473,9 +464,8 @@ func renderArtifactsOlderBanner(state *ArtifactsState, item Artifact, activeRev 
 		Actions: func() {
 			onPanelClick(button.Button(latestLabel, button.Options{
 				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
+					Variant: button.Quiet,
+					Size:    button.Compact,
 				},
 			}).Key("restore-latest").Style(s.TextColor(tone.Text)).Style(s.NoShrink(true)), func() {
 				defer state.Refresh()
@@ -585,13 +575,11 @@ func renderArtifactsMediaCard(item Artifact, rev ArtifactRevision, reduced bool,
 		}
 		onPanelClick(button.Button(openLabel, button.Options{
 			Style: button.Style{
-				Variant:      button.Neutral,
-				Size:         button.Small,
-				Disabled:     revPath == "" || o.OnOpenInWorkspace == nil,
-				ReduceMotion: reduced,
+				Variant: button.Neutral,
+				Size:    button.Small,
 			},
-			Icon: icons.ArrowUpRight(),
-		}).Key("media-open").Style(s.AlignSelf(s.Start)), func() {
+			Icon: icons.ArrowUpRight,
+		}).Disabled(revPath == "" || o.OnOpenInWorkspace == nil).Key("media-open").Style(s.AlignSelf(s.Start)), func() {
 			if o.OnOpenInWorkspace != nil && revPath != "" {
 				o.OnOpenInWorkspace(itemID, revPath)
 			}
@@ -658,10 +646,9 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 					descriptions.PathValue(revPath, descriptions.PathValueOptions{Compact: true}).Key("prov-path").Style(s.Grow(1))
 					button.CopyButton(copyLabel+": "+revPath, revPath, button.CopyButtonOptions{
 						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Mini,
-							IconOnly:     true,
-							ReduceMotion: reduced,
+							Variant:  button.Quiet,
+							Size:     button.Mini,
+							IconOnly: true,
 						},
 					}).Key(threadPanelHashKey("art-copy-prov-", itemID, activeID)).Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
 				})
@@ -691,13 +678,11 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 					turnID := item.SourceTurnID
 					onPanelClick(button.Button(jumpLabel, button.Options{
 						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Compact,
-							Disabled:     o.OnJumpToTurn == nil,
-							ReduceMotion: reduced,
+							Variant: button.Quiet,
+							Size:    button.Compact,
 						},
-						Icon: icons.MessageSquare(),
-					}).Key("jump-to-turn").Style(s.AlignSelf(s.Start)), func() {
+						Icon: icons.MessageSquare,
+					}).Disabled(o.OnJumpToTurn == nil).Key("jump-to-turn").Style(s.AlignSelf(s.Start)), func() {
 						if o.OnJumpToTurn != nil {
 							o.OnJumpToTurn(itemID, turnID)
 						}
@@ -711,12 +696,11 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 								sibID := sib.ID
 								onPanelClick(button.Button(sib.Title, button.Options{
 									Style: button.Style{
-										Variant:      button.Neutral,
-										Size:         button.Compact,
-										Pill:         true,
-										ReduceMotion: reduced,
+										Variant: button.Neutral,
+										Size:    button.Compact,
+										Pill:    true,
 									},
-									Icon: artifactKindIcon(sib.Kind),
+									Icon: func() *ui.SVG { return artifactKindIcon(sib.Kind) },
 								}).Key(threadPanelSafeKey("sibling-", sibID)), func() {
 									defer state.Refresh()
 									changed := state.SelectedID != sibID

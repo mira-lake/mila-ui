@@ -70,7 +70,7 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 	if !d.Invalid.Get() || !tt.HasText(floatInputCopy("en", "BasicError")) {
 		t.Fatal("invalid toggle did not display error text")
 	}
-	if !strings.Contains(d.basicSource("en"), "Invalid:      true") {
+	if !strings.Contains(d.basicSource("en"), "Invalid:     prop.True") {
 		t.Fatalf("usage code did not reflect Invalid: %s", d.basicSource("en"))
 	}
 
@@ -90,7 +90,7 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 	if !strings.Contains(stylesSrc, ".OnClick(func()") {
 		t.Fatalf("styles snippet missing toggle OnClick handler:\n%s", stylesSrc)
 	}
-	if !strings.Contains(stylesSrc, "Help:        "+`"`+floatInputCopy("en", "InsideNoteHelp")+`"`) {
+	if !strings.Contains(stylesSrc, "Help:        prop.Str("+`"`+floatInputCopy("en", "InsideNoteHelp")+`"`) {
 		t.Fatalf("styles snippet missing InsideNoteHelp:\n%s", stylesSrc)
 	}
 	snippets := []string{

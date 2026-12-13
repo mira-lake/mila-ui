@@ -216,10 +216,9 @@ func (d *messageImagesDemo) navigation() {
 		delta     int
 	}{{"Previous", "arrow-left", -1}, {"Next", "arrow-right", 1}} {
 		button.IconButton(messageCopy(c.Locale(), step.key), icons.Must(step.icon), button.Style{
-			Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool {
-				_, next := d.adjacent(step.delta)
-				return next == nil
-			},
+			Variant: button.Quiet, Size: button.Small}).Disabled(func() bool {
+			_, next := d.adjacent(step.delta)
+			return next == nil
 		}).OnClick(func() {
 			if d.Viewer.Request() == req {
 				d.step(step.delta, c.Locale())

@@ -108,6 +108,7 @@ type viewportController struct {
 	viewportEl    ui.Element
 	tokens        ui.Reader[*theme.Tokens]
 	reduced       ui.Reader[bool]
+	localReduced  bool
 	winSize       ui.Reader[ui.Size]
 	compact       *ui.Memo[bool]
 	expanded      *ui.Memo[bool]
@@ -377,6 +378,7 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 		c:             c,
 		tokens:        tokens,
 		reduced:       reduced,
+		localReduced:  o.ReduceMotion || o.ReduceMotionFunc != nil,
 		winSize:       winSize,
 		mountedSig:    ui.NewSignal(true).OwnedWrite(),
 		hoveredSig:    ui.NewSignal(false).OwnedWrite(),

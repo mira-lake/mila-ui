@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestInputGroupReorderRetainsFocusAndIndependentUndo(t *testing.T) {
@@ -15,8 +16,8 @@ func TestInputGroupReorderRetainsFocusAndIndependentUndo(t *testing.T) {
 	phone := ui.NewSignal("")
 	var areaEl, phoneEl ui.Element
 	segList := ui.NewSignalFunc([]input.InputSegment{
-		{ID: "area", Value: area, Ref: &areaEl, Width: 88, Options: input.Options{Label: "Area"}},
-		{ID: "phone", Value: phone, Ref: &phoneEl, Options: input.Options{Label: "Phone"}},
+		{ID: "area", Value: area, Ref: &areaEl, Width: 88, Options: input.Options{Label: prop.Str("Area")}},
+		{ID: "phone", Value: phone, Ref: &phoneEl, Options: input.Options{Label: prop.Str("Phone")}},
 	}, func(_, _ []input.InputSegment) bool { return false })
 
 	h := testkit.New(t, func() {
@@ -59,8 +60,8 @@ func TestActionInputObserversRunOnceWithCurrentDraft(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
 			ed = input.ActionInput(value, input.ActionInputOptions{
-				Input:    input.Options{Label: "Query"},
-				Action:   "Find",
+				Input:    input.Options{Label: prop.Str("Query")},
+				Action:   prop.Str("Find"),
 				OnSubmit: func(v string) { actions = append(actions, v) },
 			}).OnChange(func() { changes = append(changes, value.Peek()) })
 		})
@@ -93,21 +94,15 @@ func TestActionInputReadOnlyKeyboardSubmission(t *testing.T) {
 	value := ui.NewSignal("unchanged")
 	disabled := ui.NewSignal(false)
 	busy := ui.NewSignal(false)
-	hasAction := ui.NewSignal(true)
 	var sent []string
 
 	h := testkit.New(t, func() {
 		input.ActionInput(value, input.ActionInputOptions{
-			Input:    input.Options{Label: "Query", ReadOnly: true, DisabledFunc: disabled.Get},
-			Action:   "Find",
-			BusyFunc: busy.Get,
-			OnSubmitFunc: func() func(string) {
-				if !hasAction.Get() {
-					return nil
-				}
-				return func(v string) { sent = append(sent, v) }
-			},
-		})
+			Input:    input.Options{Label: prop.Str("Query"), ReadOnly: prop.True},
+			Action:   prop.Str("Find"),
+			Busy:     busy.Get,
+			OnSubmit: func(v string) { sent = append(sent, v) },
+		}).Disabled(disabled)
 	}, testkit.WithSize(340, 100))
 
 	if err := h.Click("Query"); err != nil {
@@ -120,11 +115,7 @@ func TestActionInputReadOnlyKeyboardSubmission(t *testing.T) {
 	h.Frame()
 	h.Key(0, ui.KeyEnter)
 	busy.Set(false)
-	hasAction.Set(false)
-	h.Frame()
-	h.Key(0, ui.KeyEnter)
 	disabled.Set(true)
-	hasAction.Set(true)
 	h.Frame()
 	h.Key(0, ui.KeyEnter)
 	if value.Peek() != "unchanged" || !slices.Equal(sent, []string{"unchanged"}) {

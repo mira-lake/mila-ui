@@ -531,11 +531,8 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 	root.Children(func() {
 		trigger = button.Button(titleMemo.Get, button.Options{
 			Style: button.Style{
-				Variant:          button.Quiet,
-				Size:             button.Small,
-				Disabled:         o.Disabled,
-				DisabledFunc:     o.DisabledFunc,
-				ReduceMotionFunc: readReduceOpt,
+				Variant: button.Quiet,
+				Size:    button.Small,
 			},
 			Content: func() {
 				ui.Show(hasItems, func() {
@@ -601,7 +598,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 					s.FontSize(tok.Typography.Body),
 				)
 			}),
-		).Description(summaryText.Get).HasPopup(ui.PopupDialog)
+		).Disabled(readDisOpt).Description(summaryText.Get).HasPopup(ui.PopupDialog)
 	})
 
 	// Owner lifecycle binding: swapping StateFunc closes the previous owner
@@ -859,9 +856,8 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 						func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "todoClose", nil) },
 						icons.X(),
 						button.Style{
-							Variant:          button.Quiet,
-							Size:             button.Compact,
-							ReduceMotionFunc: readReduceOpt,
+							Variant: button.Quiet,
+							Size:    button.Compact,
 						},
 					)
 					var closePrim, closeBlocked bool

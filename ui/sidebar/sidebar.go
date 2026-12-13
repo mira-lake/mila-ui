@@ -574,7 +574,7 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, opts 
 	})
 	row.Checked(func() bool { return item().selected }).Disabled(func() bool { return item().disabled })
 	ui.Watch(func() int { return item().depth + 1 }, func(level, _ int) { row.Level(level) })
-	hover, press := ui.NewSignal(false), ui.NewSignal(false)
+	hover, press := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
 	row.OnHover(hover.Set).OnPress(press.Set)
 	row.OnKey(func(k ui.KeyEvent) bool { return v.navigate(id, k) })
 	guardClick(row, func() { v.activate(id, false) })

@@ -260,7 +260,7 @@ func TestButtonFeedbackAndLiveSettings(t *testing.T) {
 			d.Disabled.Set(v)
 			d.Reduced.Set(!v)
 			code := d.configuredButtonCode(id, "en")
-			if !strings.Contains(code, fmt.Sprintf("Disabled: %t, ReduceMotion: %t", v, !v)) {
+			if !strings.Contains(code, fmt.Sprintf(".Disabled(%t)", v)) || !strings.Contains(code, fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t)", !v)) {
 				t.Fatalf("%s: settings did not reach copied example: %s", id, code)
 			}
 			if n := testing.AllocsPerRun(10, func() { d.configuredButtonCode(id, "en") }); n != 0 {

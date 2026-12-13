@@ -10,15 +10,16 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func sendLabels() button.SendButtonLabels {
 	return button.SendButtonLabels{
-		Send:       "Send message",
-		Stop:       "Stop generating",
-		Submitting: "Sending message",
-		Empty:      "Type a message before sending",
+		Send:       prop.Str("Send message"),
+		Stop:       prop.Str("Stop generating"),
+		Submitting: prop.Str("Sending message"),
+		Empty:      prop.Str("Type a message before sending"),
 	}
 }
 
@@ -30,13 +31,12 @@ func TestSendButtonStatesCallbacksAndAccessibility(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
 			button.SendButton(button.SendButtonOptions{
-				StatusFunc:   status.Get,
-				EmptyFunc:    empty.Get,
-				DisabledFunc: disabled.Get,
-				Labels:       sendLabels(),
-				OnSend:       func() { sends++ },
-				OnStop:       func() { stops++ },
-			})
+				Status: status.Get,
+				Empty:  empty.Get,
+				Labels: sendLabels(),
+				OnSend: func() { sends++ },
+				OnStop: func() { stops++ },
+			}).Disabled(disabled)
 			ui.Button("Next")
 		})
 	}, testkit.WithSize(320, 160), testkit.WithMode(theme.AppearanceLight))
@@ -110,7 +110,7 @@ func TestSendButtonNilCallbacksStayInert(t *testing.T) {
 	status := ui.NewSignal(button.SendIdle)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			button.SendButton(button.SendButtonOptions{StatusFunc: status.Get, Labels: sendLabels()})
+			button.SendButton(button.SendButtonOptions{Status: status.Get, Labels: sendLabels()})
 		})
 	}, testkit.WithSize(300, 140), testkit.WithMode(theme.AppearanceLight))
 	info := tt.MustAccessByRole(ui.RoleButton, "Send message")
@@ -157,21 +157,20 @@ func TestSendButtonRejectsPressAcrossActionChanges(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(20)).Children(func() {
 					button.SendButton(button.SendButtonOptions{
-						StatusFunc:   func() button.SendStatus { return current.Get().status },
-						EmptyFunc:    func() bool { return current.Get().empty },
-						DisabledFunc: func() bool { return current.Get().disabled },
-						Labels:       sendLabels(),
-						OnSend:       func() { sends++ },
-						OnStop:       func() { stops++ },
-					})
+						Status: func() button.SendStatus { return current.Get().status },
+						Empty:  func() bool { return current.Get().empty },
+						Labels: sendLabels(),
+						OnSend: func() { sends++ },
+						OnStop: func() { stops++ },
+					}).Disabled(func() bool { return current.Get().disabled })
 				})
 			}, testkit.WithSize(280, 120))
-			startLabel := sendLabels().Send
+			startLabel := sendLabels().Send()
 			switch test.start.status {
 			case button.SendSubmitting:
-				startLabel = sendLabels().Submitting
+				startLabel = sendLabels().Submitting()
 			case button.SendStreaming:
-				startLabel = sendLabels().Stop
+				startLabel = sendLabels().Stop()
 			}
 			rect := tt.MustFind(startLabel)
 			pt := ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2}
@@ -238,7 +237,7 @@ func TestSendButtonKeyRepeatDoesNotActivateNewAction(t *testing.T) {
 		sends, stops := 0, 0
 		tt := testkit.New(t, func() {
 			button.SendButton(button.SendButtonOptions{
-				StatusFunc: status.Get, Labels: sendLabels(),
+				Status: status.Get, Labels: sendLabels(),
 				OnSend: func() { sends++ }, OnStop: func() { stops++ },
 			})
 		}, testkit.WithSize(280, 120))
@@ -269,7 +268,7 @@ func TestSendButtonGeometryStaysFixedAcrossShapesSizesAndStates(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(20)).Children(func() {
 					button.SendButton(button.SendButtonOptions{
-						StatusFunc: status.Get, EmptyFunc: empty.Get, Size: size, Shape: shape,
+						Status: status.Get, Empty: empty.Get, Size: size, Shape: shape,
 						Labels: sendLabels(), OnSend: func() {}, OnStop: func() {},
 					})
 				})
@@ -307,7 +306,7 @@ func TestSendButtonSubmittingArcPaintsWithoutViewRebuilds(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
 			button.SendButton(button.SendButtonOptions{
-				StatusFunc: status.Get, Labels: sendLabels(),
+				Status: status.Get, Labels: sendLabels(),
 				OnSend: func() {}, OnStop: func() {},
 			})
 		})
@@ -345,11 +344,11 @@ func TestSendButtonReducedMotionSubmittingStaysStill(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
 			button.SendButton(button.SendButtonOptions{
-				Status: button.SendSubmitting, ReduceMotion: true, Labels: sendLabels(),
+				Status: func() button.SendStatus { return button.SendSubmitting }, Labels: sendLabels(),
 				OnSend: func() {}, OnStop: func() {},
 			})
 		})
-	}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	first := append([]byte(nil), tt.Image().Pix...)
 	tt.Advance(300 * time.Millisecond)
 	if !bytes.Equal(first, tt.Image().Pix) || motionPending(tt) {
@@ -362,7 +361,7 @@ func TestSendButtonUnknownStatusFallsBackToIdle(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
 			button.SendButton(button.SendButtonOptions{
-				Status: button.SendStatus(99), Labels: sendLabels(),
+				Status: func() button.SendStatus { return button.SendStatus(99) }, Labels: sendLabels(),
 				OnSend: func() { sends++ }, OnStop: func() {},
 			})
 		})
@@ -391,10 +390,17 @@ func TestSendButtonCrossfadesWithReducedMotion(t *testing.T) {
 			}
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(20)).Children(func() {
-					button.SendButton(button.SendButtonOptions{
-						StatusFunc: status.Get, ReduceMotion: reduced, Labels: sendLabels(),
-						OnSend: func() {}, OnStop: func() {},
-					})
+					mountSend := func() {
+						button.SendButton(button.SendButtonOptions{
+							Status: status.Get, Labels: sendLabels(),
+							OnSend: func() {}, OnStop: func() {},
+						})
+					}
+					if reduced {
+						theme.WithReducedMotion(ui.NewSignal(true), mountSend)
+					} else {
+						mountSend()
+					}
 				})
 			}, opts...)
 			ready := bytes.Clone(tt.Image().Pix)
@@ -477,12 +483,11 @@ func TestSendButtonSubmittingPausesWhenDisabledOrClippedOffscreen(t *testing.T) 
 	tt := testkit.New(t, func() {
 		ui.Box().Style(s.Width(44), s.Height(44), s.Overflow(s.Clip)).Disabled(parentDisabled).Children(func() {
 			button.SendButton(button.SendButtonOptions{
-				Status:       button.SendSubmitting,
-				DisabledFunc: disabled.Get,
-				Labels:       sendLabels(),
-				OnSend:       func() {},
-				OnStop:       func() {},
-			}).Style(s.Position(s.Absolute), s.Top(0), s.Dynamic(func() s.Attr { return s.Left(left.Get()) }))
+				Status: func() button.SendStatus { return button.SendSubmitting },
+				Labels: sendLabels(),
+				OnSend: func() {},
+				OnStop: func() {},
+			}).Disabled(disabled).Style(s.Position(s.Absolute), s.Top(0), s.Dynamic(func() s.Attr { return s.Left(left.Get()) }))
 		})
 	}, testkit.WithSize(120, 120), testkit.WithMode(theme.AppearanceDark))
 
@@ -525,9 +530,9 @@ func TestSendButtonKeyDoesNotLeakToFollowingSibling(t *testing.T) {
 	firstClicks, secondClicks := 0, 0
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Gap(8), s.Padding(12)).Children(func() {
-			button.SendButton(button.SendButtonOptions{Status: button.SendIdle, Labels: sendLabels(), OnSend: func() {}})
+			button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendIdle }, Labels: sendLabels(), OnSend: func() {}})
 			ui.Button("After 1").OnClick(func() { firstClicks++ })
-			button.SendButton(button.SendButtonOptions{Status: button.SendStreaming, Labels: sendLabels(), OnStop: func() {}})
+			button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendStreaming }, Labels: sendLabels(), OnStop: func() {}})
 			ui.Button("After 2").OnClick(func() { secondClicks++ })
 		})
 	}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight))

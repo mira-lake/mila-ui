@@ -278,7 +278,7 @@ func (s *State) zoomIndicatorBadge() {
 			return galleryText(c.Locale(), "shellZoomResetTooltip", map[string]any{"pct": pct.Get()})
 		}
 		btn := button.StyleButton(ui.Button(label), button.Style{
-			Variant: button.Neutral, Size: button.Small, ReduceMotion: true,
+			Variant: button.Neutral, Size: button.Small,
 		}).Key("browser-zoom-reset").Style(
 			style.Height(24), style.Padding(0, 7), style.NoShrink(true),
 			style.FontWeight(600), style.FontFeatures("tnum"),
@@ -296,14 +296,16 @@ func (s *State) openAppearanceSettings() {
 }
 
 func (s *State) appearanceSettingsButton() {
-	btn := button.IconButton(settingsLabel("shellAppearanceSettings"), icons.SlidersHorizontal(), button.Style{
-		VariantFunc: func() button.Variant {
-			if s.drawerOpen() {
-				return button.Neutral
-			}
-			return button.Quiet
-		},
-		Size: button.Small, ReduceMotion: true,
-	}).Key("browser-appearance-settings").Style(style.Width(28), style.Height(28), style.NoShrink(true)).Selected(s.drawerOpen)
-	settingsAction(btn, s.openAppearanceSettings)
+	ui.DynamicOn(func() button.Variant {
+		if s.drawerOpen() {
+			return button.Neutral
+		}
+		return button.Quiet
+	}, func(variant button.Variant) {
+		btn := button.IconButton(settingsLabel("shellAppearanceSettings"), icons.SlidersHorizontal(), button.Style{
+			Variant: variant,
+			Size:    button.Small,
+		}).Key("browser-appearance-settings").Style(style.Width(28), style.Height(28), style.NoShrink(true)).Selected(s.drawerOpen)
+		settingsAction(btn, s.openAppearanceSettings)
+	})
 }

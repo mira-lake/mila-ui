@@ -267,14 +267,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 		}, func(a, b *fieldDisplay) bool { return *a == *b })
 
 		ui.Row().BaseStyle(dateFieldTriggerRowBase).Children(func() {
-			btnStyle := button.Style{}
-			if ownDisDyn {
-				btnStyle.DisabledFunc = readOwnDis
-			} else if o.Disabled {
-				btnStyle.Disabled = true
-			}
 			anchor = button.Button(groupLabel, button.Options{
-				Style: btnStyle,
 				Content: func() {
 					ui.Icon(func() *ui.SVG {
 						if readLayout() == DateReelTime {
@@ -298,6 +291,11 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 					ui.Icon(icons.ChevronDown()).BaseStyle(dateFieldIconBase).AccessHidden(true)
 				},
 			}).Role(ui.RolePopUpButton).Style(reelPickerTriggerBase)
+			if ownDisDyn {
+				anchor.Disabled(readOwnDis)
+			} else if o.Disabled {
+				anchor.Disabled(true)
+			}
 
 			anchorProbe = paintutil.NewHostProbe(true, readOwnDis, nil)
 			anchorProbe.Attach(anchor)

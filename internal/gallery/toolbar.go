@@ -412,22 +412,25 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 		ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(toolbarCopy(locale, "WidthPresets")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			for _, p := range presets {
+				p := p
 				variant := func() button.Variant {
 					if d.StageWidth.Get() == p.width {
 						return button.Neutral
 					}
 					return button.Quiet
 				}
-				button.Button(p.label, button.Options{Style: button.Style{VariantFunc: variant, Size: button.Small}}).OnClick(func() { d.StageWidth.Set(p.width) })
+				ui.DynamicOn(variant, func(v button.Variant) {
+					button.Button(p.label, button.Options{Style: button.Style{Variant: v, Size: button.Small}}).OnClick(func() { d.StageWidth.Set(p.width) })
+				})
 			}
 			button.Button("-36", button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool { return d.StageWidth.Get() <= 140 }},
-			}).Label(toolbarCopy(locale, "StepNarrower")).OnClick(func() {
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
+			}).Disabled(func() bool { return d.StageWidth.Get() <= 140 }).Label(toolbarCopy(locale, "StepNarrower")).OnClick(func() {
 				d.StageWidth.Set(max(136, d.StageWidth.Peek()-36))
 			})
 			button.Button("+36", button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool { return d.StageWidth.Get() >= 620 }},
-			}).Label(toolbarCopy(locale, "StepWider")).OnClick(func() {
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
+			}).Disabled(func() bool { return d.StageWidth.Get() >= 620 }).Label(toolbarCopy(locale, "StepWider")).OnClick(func() {
 				d.StageWidth.Set(min(620, d.StageWidth.Peek()+36))
 			})
 		})
@@ -437,26 +440,26 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 			ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(toolbarCopy(locale, "BadgeControls")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 				button.Button("-", button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: func() bool { return d.Disabled.Get() || d.ReviewCount.Get() <= 0 }},
-				}).Label(toolbarCopy(locale, "ReviewsDec")).OnClick(func() {
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+				}).Disabled(func() bool { return d.Disabled.Get() || d.ReviewCount.Get() <= 0 }).Label(toolbarCopy(locale, "ReviewsDec")).OnClick(func() {
 					if d.ReviewCount.Peek() > 0 {
 						d.ReviewCount.Set(d.ReviewCount.Peek() - 1)
 					}
 				})
 				button.Button("+", button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: d.Disabled.Get},
-				}).Label(toolbarCopy(locale, "ReviewsInc")).OnClick(func() {
+					Style: button.Style{Variant: button.Neutral, Size: button.Small},
+				}).Disabled(d.Disabled.Get).Label(toolbarCopy(locale, "ReviewsInc")).OnClick(func() {
 					d.ReviewCount.Set(d.ReviewCount.Peek() + 1)
 				})
 				button.Button("99+ (128)", button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.Disabled.Get},
-				}).OnClick(func() { d.ReviewCount.Set(128) })
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				}).Disabled(d.Disabled.Get).OnClick(func() { d.ReviewCount.Set(128) })
 				button.Button(toolbarCopy(locale, "ReviewsClear"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool { return d.Disabled.Get() || d.ReviewCount.Get() == 0 }},
-				}).OnClick(func() { d.ReviewCount.Set(0) })
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				}).Disabled(func() bool { return d.Disabled.Get() || d.ReviewCount.Get() == 0 }).OnClick(func() { d.ReviewCount.Set(0) })
 				button.Button(toolbarCopy(locale, "CycleRunner"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.Disabled.Get},
-				}).OnClick(func() {
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				}).Disabled(d.Disabled.Get).OnClick(func() {
 					switch badge.BadgePresence(d.RunnerState.Peek()) {
 					case badge.PresenceOnline:
 						d.RunnerState.Set(uint8(badge.PresenceDegraded))

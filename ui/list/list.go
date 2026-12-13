@@ -817,16 +817,15 @@ func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 					Style: button.Style{
 						Size:    button.Compact,
 						Variant: button.Quiet,
-						DisabledFunc: func() bool {
-							return o.OnExpandedChange == nil || isUnavailable()
-						},
 					},
-					IconFunc: func() *ui.SVG {
+					Icon: func() *ui.SVG {
 						if readExpanded() {
 							return icons.ChevronUp()
 						}
 						return icons.ChevronDown()
 					},
+				}).Disabled(func() bool {
+					return o.OnExpandedChange == nil || isUnavailable()
 				}).
 					Description(expDesc).
 					Expanded(readExpanded).

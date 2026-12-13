@@ -66,8 +66,7 @@ func (d *paletteDialog) renderFooter(p *State, scopes ui.Reader[*scopeSnapshot],
 					})
 					selected := func() bool { return !current.Get().Disabled && id == scope.Get() }
 					pill := button.Button(func() string { return current.Get().Label }, button.Options{Style: button.Style{
-						Size: button.Compact, Variant: button.Quiet, Pill: true, SelectedFunc: selected, DisabledFunc: func() bool { return current.Get().Disabled },
-					}}).Role(ui.RoleTab).Checked(selected).KeepFocus()
+						Size: button.Compact, Variant: button.Quiet, Pill: true, Selected: selected}}).Disabled(func() bool { return current.Get().Disabled }).Role(ui.RoleTab).Checked(selected).KeepFocus()
 					activate := func() {
 						if !live() || current.Peek().Disabled {
 							return

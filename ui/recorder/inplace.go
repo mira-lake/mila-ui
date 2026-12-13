@@ -153,13 +153,11 @@ func inPlaceRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initO
 	initMetrics := curGlyphState.metrics
 	root.Children(func() {
 		btnStyle := button.Style{
-			Variant:          button.Quiet,
-			Size:             initMetrics.buttonSize,
-			IconOnly:         true,
-			ReduceMotionFunc: func() bool { return reduced.Get() || !readPlan().Interactive || readControlDisabled() },
+			Variant:  button.Quiet,
+			Size:     initMetrics.buttonSize,
+			IconOnly: true,
 		}
-		btnStyle.DisabledFunc = func() bool { return readPlan().NativeDisabled }
-		b = button.StyleButton(ui.ButtonBase(), btnStyle)
+		b = button.StyleButton(ui.ButtonBase(), btnStyle).Disabled(func() bool { return readPlan().NativeDisabled })
 
 		initTok := tokens.Peek()
 		initTok.ConfigureFocusRing(b, false)

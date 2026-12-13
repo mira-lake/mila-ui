@@ -219,7 +219,7 @@ func (v *viewer) defaultHunk(bar ui.Element, a *editor.DiffHunkActions) {
 			text, hint string
 			run        func()
 		}{{"diffRevert", "diffRevertHint", a.Revert}, {"diffKeep", "diffKeepHint", a.Keep}} {
-			b := button.Button(label(item.text), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: v.reduced}}).
+			b := button.Button(label(item.text), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
 				Style(s.Height(20), s.Padding(0, 6), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Micro) })).KeepFocus().Tooltip(label(item.hint))
 			bindAction(b, v.config.Peek, func() {
 				d, h := v.d, &v.hunk

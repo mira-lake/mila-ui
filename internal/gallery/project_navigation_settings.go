@@ -88,14 +88,14 @@ func renderNavSettingsOverview(d *navWorkbenchDemo, openWorkbench func(), compac
 				Actions: func() {
 					if openWorkbench != nil {
 						button.Button(navSettingsCopy(locale, "OpenWorkbench"), button.Options{
-							Icon:  icons.ExternalLink(),
-							Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
+							Icon:  icons.ExternalLink,
+							Style: button.Style{Variant: button.Quiet, Size: button.Small},
 						}).Style(navCaption()).OnClick(openWorkbench)
 					}
 					button.Button(navSettingsCopy(locale, "ResetAll"), button.Options{
-						Icon:  icons.RotateCcw(),
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.isPrefsDefault, ReduceMotionFunc: d.Reduced.Get},
-					}).Style(navCaption()).OnClick(func() { d.resetPrefs() })
+						Icon:  icons.RotateCcw,
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).Disabled(d.isPrefsDefault).Style(navCaption()).OnClick(func() { d.resetPrefs() })
 				},
 			})
 		})

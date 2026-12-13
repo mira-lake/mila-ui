@@ -29,13 +29,13 @@ func TestHoldButtonDangerRetractNoFlashAndConfirmSettle(t *testing.T) {
 					).Children(func() {
 						button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
 							Duration: 600 * time.Millisecond,
-							Style:    button.Style{Variant: button.Danger, ReduceMotion: reduced},
+							Style:    button.Style{Variant: button.Danger},
 							OnConfirm: func() {
 								calls++
 							},
 						})
 					})
-				}, testkit.WithSize(400, 140), testkit.WithMode(mode))
+				}, testkit.WithSize(400, 140), testkit.WithMode(mode), testkit.WithReduceMotion(reduced))
 				r := tt.MustFind("Hold to delete")
 				pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 				// Hover first to capture exact resting hover surface on the
@@ -162,7 +162,7 @@ func TestUndoButtonSmoothstepMeniscusContinuityAcrossThemes(t *testing.T) {
 					).Children(func() {
 						button.UndoButton(&state, "Archive", button.UndoButtonOptions{
 							Style:    button.Style{Size: cfg.size, Variant: cfg.variant, IconOnly: cfg.iconOnly},
-							Icon:     icons.Archive(),
+							Icon:     icons.Archive,
 							OnCommit: func(uint64) { t.Fatal("canceled undo committed") },
 						})
 					})
@@ -265,13 +265,11 @@ func TestHoldButtonNonReducedEdgeTransitions(t *testing.T) {
 			reduced := ui.NewSignal(false)
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(16)).Hidden(hidden).Children(func() {
-					button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
-						Duration: 600 * time.Millisecond,
-						Style: button.Style{
-							Variant:          button.Danger,
-							DisabledFunc:     disabled.Get,
-							ReduceMotionFunc: reduced.Get,
-						},
+					theme.WithReducedMotion(reduced, func() {
+						button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
+							Duration: 600 * time.Millisecond,
+							Style:    button.Style{Variant: button.Danger},
+						}).Disabled(disabled)
 					})
 				})
 			}, testkit.WithSize(360, 120))
@@ -314,12 +312,11 @@ func TestHoldButtonNonReducedEdgeTransitions(t *testing.T) {
 			reduced := ui.NewSignal(false)
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(16)).Hidden(hidden).Children(func() {
-					button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
-						Duration: 600 * time.Millisecond,
-						Style: button.Style{
-							Variant:          button.Danger,
-							ReduceMotionFunc: reduced.Get,
-						},
+					theme.WithReducedMotion(reduced, func() {
+						button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
+							Duration: 600 * time.Millisecond,
+							Style:    button.Style{Variant: button.Danger},
+						})
 					})
 				})
 			}, testkit.WithSize(360, 120))

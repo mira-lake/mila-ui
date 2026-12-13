@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/prop"
 )
@@ -16,38 +17,82 @@ var busyShieldStyle = s.Of(
 )
 
 // BindBusy wires busy accessibility semantics, focus removal, TabStop
-// suppression, a parent click-through shield, and Space/Enter/extra-key
-// suppression onto el without ever writing el.Disabled. tabStop supplies the
-// element's non-busy TabStop policy (pass prop.True for normally focusable
-// controls, or nil / prop.False for non-tabbable controls so exiting busy never
-// promotes a TabStop(false) element into Tab order). A nil busy installs zero
-// bindings.
+// suppression, a parent click-through shield, in-flight press release
+// suppression, and Space/Enter/extra-key suppression onto el without binding
+// el.Disabled. tabStop supplies the element's non-busy TabStop policy (pass
+// prop.True for normally tabbable controls, or nil / prop.False for
+// non-tabbable controls so exiting busy never promotes a TabStop(false)
+// element into Tab order). A nil busy installs zero bindings.
 func BindBusy(el ui.Element, busy prop.Bool, tabStop prop.Bool, keys ...ui.Key) {
-	if !el.Valid() || busy == nil {
+	BindLockout(el, busy, busy, tabStop, keys...)
+}
+
+// BindLockout wires lockout and optional busy accessibility semantics onto el
+// without installing a reactive el.Disabled binding. locked controls the input
+// shield, focus removal, TabStop suppression, key suppression, and release
+// guard; busy controls el.Busy when non-nil. When both are nil, zero bindings
+// are installed.
+func BindLockout(el ui.Element, locked, busy, tabStop prop.Bool, keys ...ui.Key) {
+	if !el.Valid() {
 		return
 	}
-	el.Busy(busy).AccessDisabled(busy)
+	if locked == nil {
+		locked = busy
+	}
+	if locked == nil {
+		return
+	}
+	if busy != nil {
+		el.Busy(busy)
+	}
+	el.AccessDisabled(locked)
 	el.Children(func() {
 		ui.ButtonBase().
 			Style(busyShieldStyle).
 			Disabled(true).
 			AccessHidden(true).
-			Hidden(func() bool { return !busy() })
+			Hidden(func() bool { return !locked() })
 	})
 
 	c := ui.Current()
+	alive := Alive()
+	disSentinel := paintutil.DisabledProbe(el)
+	var pointerPressed bool
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			pointerPressed = ev.Button == 0
+		case ui.PointerRelease:
+			wasPressed := pointerPressed
+			pointerPressed = false
+			if ev.Button == 0 && wasPressed && ui.Untrack(locked) && !paintutil.DisabledNow(el, disSentinel) {
+				// Block native pointerUp click dispatch for a press that began
+				// before entering busy/locked without touching caller reactive
+				// Disabled bindings, then restore immediately before paint.
+				el.Disabled(true)
+				c.Post(func() {
+					if *alive && el.Valid() {
+						el.Disabled(false)
+					}
+				})
+			}
+		case ui.PointerCancel:
+			pointerPressed = false
+		}
+	})
+
 	hidden := c.WindowHidden()
 	var (
 		initialized bool
-		wasBusy     bool
+		wasLocked   bool
 		lastTab     bool
 	)
 	readers.WatchInt(func() int {
 		_ = hidden.Get()
-		isBusy := busy()
-		wantTab := !isBusy && prop.ReadBool(tabStop)
+		isLocked := locked()
+		wantTab := !isLocked && prop.ReadBool(tabStop)
 		state := 0
-		if isBusy {
+		if isLocked {
 			state |= 1
 			if el.Valid() && el.FocusWithin() {
 				state |= 2
@@ -61,14 +106,14 @@ func BindBusy(el ui.Element, busy prop.Bool, tabStop prop.Bool, keys ...ui.Key) 
 		if !el.Valid() {
 			return
 		}
-		isBusy := next&1 != 0
+		isLocked := next&1 != 0
 		focusWithin := next&2 != 0
 		wantTab := next&4 != 0
 		if !initialized {
 			initialized = true
-			wasBusy = isBusy
+			wasLocked = isLocked
 			lastTab = wantTab
-			if isBusy {
+			if isLocked {
 				el.TabStop(false)
 				if focusWithin {
 					Blur(el)
@@ -78,14 +123,14 @@ func BindBusy(el ui.Element, busy prop.Bool, tabStop prop.Bool, keys ...ui.Key) 
 			}
 			return
 		}
-		if isBusy {
-			if !wasBusy || lastTab {
+		if isLocked {
+			if !wasLocked || lastTab {
 				el.TabStop(false)
 			}
-		} else if tabStop != nil && (wasBusy || wantTab != lastTab) {
+		} else if tabStop != nil && (wasLocked || wantTab != lastTab) {
 			el.TabStop(wantTab)
 		}
-		wasBusy = isBusy
+		wasLocked = isLocked
 		lastTab = wantTab
 		if focusWithin {
 			Blur(el)
@@ -97,7 +142,7 @@ func BindBusy(el ui.Element, busy prop.Bool, tabStop prop.Bool, keys ...ui.Key) 
 		extra = append([]ui.Key(nil), keys...)
 	}
 	el.OnKey(func(ev ui.KeyEvent) bool {
-		if !ui.Untrack(busy) || ev.Mods != 0 {
+		if !ui.Untrack(locked) || ev.Mods != 0 {
 			return false
 		}
 		if ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter {

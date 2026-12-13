@@ -235,11 +235,10 @@ func renderPastedSnippetChip(
 				ui.Row().Key("paste-popover-footer").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(8, 12, 8, 12), s.BorderColor(tok.Border.Subtle), s.BorderWidth(1, 0, 0, 0)).
 					Children(func() {
 						button.Button(i18n.Text("composerAttachmentRemoveTip", nil), button.Options{
-							Icon: icons.Trash2(),
+							Icon: icons.Trash2,
 							Style: button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Small,
-								ReduceMotion: reduced,
+								Variant: button.Quiet,
+								Size:    button.Small,
 							},
 						}).OnClick(func() {
 							if state.canInteract == nil || !state.canInteract() || !available() {
@@ -252,11 +251,10 @@ func renderPastedSnippetChip(
 						ui.Spacer().Style(s.MinWidth(4))
 
 						button.Button(i18n.Text("composerPastedRestore", nil), button.Options{
-							Icon: icons.CornerDownLeft(),
+							Icon: icons.CornerDownLeft,
 							Style: button.Style{
-								Variant:      button.Neutral,
-								Size:         button.Small,
-								ReduceMotion: reduced,
+								Variant: button.Neutral,
+								Size:    button.Small,
 							},
 						}).OnClick(func() {
 							if state.canInteract == nil || !state.canInteract() || !available() {

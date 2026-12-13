@@ -683,6 +683,16 @@ func Bind(b ui.Element, opts Options) *Binding {
 	// one OnKey hook and one ObserveInput dispatcher without clobbering or leaking.
 	registerHub(c, kb, h)
 
+	b.OnPressOutside(func() {
+		if h.unmounted {
+			return
+		}
+		if h.pointerDown || (h.pointer && !h.startSig.Peek().IsZero()) {
+			h.pointerDown = false
+			h.interrupt()
+		}
+	})
+
 	b.OnPointer(func(ev ui.PointerEvent) {
 		if h.unmounted {
 			return
@@ -690,6 +700,10 @@ func Bind(b ui.Element, opts Options) *Binding {
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button != 0 {
+				if h.pointerDown || (h.pointer && !h.startSig.Peek().IsZero()) {
+					h.pointerDown = false
+					h.interrupt()
+				}
 				return
 			}
 			h.pointerDown = true
@@ -705,13 +719,18 @@ func Bind(b ui.Element, opts Options) *Binding {
 				}
 			}
 		case ui.PointerRelease, ui.PointerCancel:
-			if ev.Kind == ui.PointerCancel || ev.Button == 0 {
-				h.pointerDown = false
-				if h.pointer && !h.startSig.Peek().IsZero() {
+			// Any button release clears SDK pointer capture; always cancel an
+			// active pointer hold so cross-button releases cannot leave the
+			// destructive timer running after the user lets go.
+			h.pointerDown = false
+			if h.pointer && !h.startSig.Peek().IsZero() {
+				if ev.Kind == ui.PointerCancel || ev.Button != 0 {
+					h.interrupt()
+				} else {
 					h.cancelHold()
 				}
-				h.rearmIfReleased()
 			}
+			h.rearmIfReleased()
 		}
 	})
 

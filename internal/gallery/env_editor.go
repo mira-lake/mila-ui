@@ -80,7 +80,7 @@ func (s *State) envEditorSections() documentDetail {
 				})
 				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 					for _, action := range []string{"External", "Long"} {
-						button.Button(func() string { return envCopy(c.Locale(), action) }, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).OnClick(func() {
+						button.Button(func() string { return envCopy(c.Locale(), action) }, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
 							next := slices.Clone(*d.Values.Peek())
 							for i := range next {
 								if action == "External" && next[i].ID == "region" {

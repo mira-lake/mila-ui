@@ -18,6 +18,8 @@ func PassiveLeaf(host ui.Element, style s.Attr) (ui.Element, bool) {
 	return canvas(host, style, false)
 }
 
+func noHit(float32, float32, ui.Rect) bool { return false }
+
 func canvas(host ui.Element, style s.Attr, passThrough bool) (el ui.Element, ok bool) {
 	if !host.Valid() {
 		return ui.Element{}, false
@@ -35,7 +37,10 @@ func canvas(host ui.Element, style s.Attr, passThrough bool) (el ui.Element, ok 
 	host.Children(func() {
 		el = ui.Box().Style(style)
 		if passThrough {
-			el.PassThrough(true).IgnoreInput(true)
+			// Use HitTest rather than PassThrough/IgnoreInput so mounting an
+			// inert canvas inside a view build never triggers a synchronous
+			// engine rehover into an owned scope.
+			el.HitTest(noHit)
 		}
 		el.AccessHidden(true).DimDisabled(false)
 	})
@@ -50,7 +55,7 @@ var disabledStyle = s.Of(
 // DisabledProbe mounts a zero-size child whose disabled transform is singular.
 // It samples inherited state between an input event and the next paint.
 func DisabledProbe(host ui.Element) ui.Element {
-	el, _ := PassiveCanvas(host, disabledStyle)
+	el, _ := PassiveLeaf(host, disabledStyle)
 	return el
 }
 

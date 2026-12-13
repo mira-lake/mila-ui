@@ -51,9 +51,8 @@ func TestDropdownMenuNativeKeysDisabledAndCheckbox(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			menu.DropdownMenu(open, groups, menu.Options{
 				Label:    "Actions",
-				Trigger:  button.Options{Style: button.Style{DisabledFunc: disabled.Get}},
 				OnAction: func(id string) { calls = append(calls, id) },
-			})
+			}).Disabled(disabled.Get)
 			ui.Box().Style(s.Height(240))
 			ui.Button("Outside")
 		})
@@ -598,5 +597,46 @@ func TestDropdownRemountAroundPostedRestore(t *testing.T) {
 		if len(actions) != i+1 || actions[i] != i+1 {
 			t.Fatalf("remount %d %s restore: actions=%v", i, when, actions)
 		}
+	}
+}
+
+func TestDropdownMenuReduceMotionPreservesCustomIconOnly(t *testing.T) {
+	render := func(reduceMotion bool) []byte {
+		open := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Padding(12)).Children(func() {
+				menu.DropdownMenu(open, menuChoices(), menu.Options{
+					Label:        "More",
+					ReduceMotion: reduceMotion,
+					Trigger: button.Options{
+						Icon: icons.Ellipsis,
+						Style: button.Style{
+							Variant:  button.Quiet,
+							Size:     button.Small,
+							IconOnly: true,
+						},
+					},
+					OnAction: func(string) {},
+				})
+			})
+		}, testkit.WithSize(240, 200), testkit.WithReduceMotion(true))
+		r := menuAccess(t, h.Tester, ui.RoleMenuButton, "More").Bounds
+		img := h.Image()
+		x0, y0 := int(r.X), int(r.Y)
+		x1, y1 := int(r.X+r.W), int(r.Y+r.H)
+		out := make([]byte, 0, (x1-x0)*(y1-y0)*4)
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				cr, cg, cb, ca := img.At(x, y).RGBA()
+				out = append(out, byte(cr>>8), byte(cg>>8), byte(cb>>8), byte(ca>>8))
+			}
+		}
+		return out
+	}
+
+	normal := render(false)
+	reduced := render(true)
+	if string(normal) != string(reduced) {
+		t.Fatal("ReduceMotion branch altered custom IconOnly DropdownMenu trigger icon while open")
 	}
 }

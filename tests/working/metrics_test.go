@@ -543,11 +543,15 @@ func TestRoundMetricsExpandingActionDoesNotShiftRightReadings(t *testing.T) {
 				Snapshot: snap,
 				Slot:     ref,
 				Actions: func() {
-					style := button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: true}
+					theme.WithReducedMotion(ui.NewSignal(true), func() {
+						ui.Row().Style(st.Gap(4)).Children(func() {
+							style := button.Style{Size: button.Small, Variant: button.Quiet}
 
-					button.ExpandingIconButton("Copy reply text", icons.Copy(), style)
+							button.ExpandingIconButton("Copy reply text", icons.Copy(), style)
 
-					button.ExpandingIconButton("Fork from round", icons.GitFork(), style)
+							button.ExpandingIconButton("Fork from round", icons.GitFork(), style)
+						})
+					})
 				},
 			})
 		})

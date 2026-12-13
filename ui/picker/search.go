@@ -93,7 +93,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 	winSize := c.Size()
 	alive := true
 
-	readQuerySig, _, _ := readers.Initial(query, o.QueryFunc)
+	readQuerySig, queryDyn, _ := readers.Initial(query, o.QueryFunc)
 	snapMemo, readRaw := newOptionSnapshot(options, func(items []SearchOption) pickercore.OptionCatalog { return searchOptionCatalog{options: items} })
 
 	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
@@ -153,6 +153,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 
 	editor = mountSwappableQueryEditor(
 		readQuerySig,
+		queryDyn,
 		func(_ string) {
 			if !alive || !isWritablePeek() || disReader.Peek() || probe.IsDisabledSync() {
 				return

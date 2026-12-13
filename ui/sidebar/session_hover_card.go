@@ -291,9 +291,8 @@ func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element {
 
 						button.Button(actionLabel, button.Options{
 							Style: button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Small,
-								ReduceMotion: o.ReduceMotion,
+								Variant: button.Quiet,
+								Size:    button.Small,
 							},
 							Content: func() {
 								ui.Row().Style(s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {

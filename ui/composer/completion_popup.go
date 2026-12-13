@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -242,12 +243,11 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 		ui.Icon(icons.Search()).Style(s.Width(11.5), s.Height(11.5), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 
 		inp := input.SearchInput(value, input.SearchOptions{
-			PlaceholderFunc:    placeholder,
+			Placeholder:        placeholder,
 			HideIcon:           true,
 			DisableEscapeClear: true,
 			Size:               button.Compact,
 			Appearance:         input.Borderless,
-			ReduceMotion:       b.frame.Peek().reduced,
 		})
 		inp.Ref(&state.comp.chooserFilterInput).Style(s.SelectionColor(func() s.Color { return tokens.Get().Selection.TextSurface }))
 
@@ -293,12 +293,11 @@ func renderCategoryTab(
 
 	tab := button.Button(label, button.Options{
 		Style: button.Style{
-			Size:         button.Compact,
-			Variant:      button.Quiet,
-			Selected:     selected,
-			ReduceMotion: reduced,
+			Size:     button.Compact,
+			Variant:  button.Quiet,
+			Selected: prop.Flag(selected),
 		},
-		Icon: icon,
+		Icon: func() *ui.SVG { return icon },
 	}).KeepFocus().TabStop(false)
 	tab.OnClick(func() {
 		if !session.popupAvailable() {

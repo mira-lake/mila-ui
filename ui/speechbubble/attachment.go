@@ -101,7 +101,7 @@ func Attachment(o AttachmentOptions) ui.Element {
 	}
 	if o.OnOpen != nil || o.OnOpenFunc != nil {
 		build := func() {
-			card = button.Button(name.Get, button.Options{Style: button.Style{Variant: button.Quiet, ReduceMotionFunc: reduced.Get}, Content: content})
+			card = button.Button(name.Get, button.Options{Style: button.Style{Variant: button.Quiet}, Content: content})
 			if o.OnOpenFunc != nil {
 				ui.Watch(func() bool { return open() != nil }, func(interactive, _ bool) {
 					if interactive {

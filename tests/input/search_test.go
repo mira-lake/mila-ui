@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,15 +18,14 @@ func TestSearchInputInlineClearAndEscape(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(260), s.Padding(12)).Children(func() {
 			input.SearchInput(query, input.SearchOptions{
-				Placeholder:  "搜索项目",
-				Size:         button.Small,
-				Appearance:   input.Filled,
-				Pill:         true,
-				ReduceMotion: true,
-				OnClear:      func() { clears++ },
+				Placeholder: prop.Str("搜索项目"),
+				Size:        button.Small,
+				Appearance:  input.Filled,
+				Pill:        true,
+				OnClear:     func() { clears++ },
 			})
 		})
-	}, testkit.WithSize(320, 100))
+	}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
 	h.SetLocale("zh-Hans")
 
 	if _, ok := h.AccessByRole(ui.RoleButton, "清除搜索"); ok {
@@ -75,15 +75,14 @@ func TestSearchInputBorderlessCompactAndHideIcon(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(260), s.Padding(12), s.Gap(8)).Children(func() {
 			input.SearchInput(query, input.SearchOptions{
-				Placeholder:  "Filter items",
-				Size:         button.Compact,
-				Appearance:   input.Borderless,
-				HideIcon:     true,
-				ReduceMotion: true,
-				OnClear:      func() { clears++ },
+				Placeholder: prop.Str("Filter items"),
+				Size:        button.Compact,
+				Appearance:  input.Borderless,
+				HideIcon:    true,
+				OnClear:     func() { clears++ },
 			})
 		})
-	}, testkit.WithSize(320, 120))
+	}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 	h.SetLocale("zh-Hans")
 
 	field, ok := h.AccessByRole(ui.RoleTextField, "Filter items")
@@ -115,12 +114,12 @@ func TestSearchInputHideIconShiftsEditorStart(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(260), s.Padding(12), s.Gap(8)).Children(func() {
 			input.SearchInput(withIconQuery, input.SearchOptions{
-				Placeholder: "With icon",
+				Placeholder: prop.Str("With icon"),
 				Size:        button.Compact,
 				Appearance:  input.Borderless,
 			})
 			input.SearchInput(hiddenIconQuery, input.SearchOptions{
-				Placeholder: "No icon",
+				Placeholder: prop.Str("No icon"),
 				Size:        button.Compact,
 				Appearance:  input.Borderless,
 				HideIcon:    true,
@@ -154,25 +153,23 @@ func TestInputBorderlessOmitsOuterBorderAndFocusRingAcrossInputs(t *testing.T) {
 			s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
 		).Children(func() {
 			input.Input(plain, input.Options{
-				Label:      "Plain borderless",
+				Label:      prop.Str("Plain borderless"),
 				Appearance: input.Borderless,
 				Size:       button.Compact,
 			})
 			input.FloatInput(floatVal, input.FloatOptions{
-				Label:        "Float borderless",
-				Appearance:   input.Borderless,
-				Style:        input.FloatInside,
-				ReduceMotion: true,
-				Error:        "Required",
+				Label:      prop.Str("Float borderless"),
+				Appearance: input.Borderless,
+				Style:      input.FloatInside,
+				Error:      prop.Str("Required"),
 			})
 			input.NumberInput(numVal, input.NumberOptions{
-				Label:        "Number borderless",
-				Appearance:   input.Borderless,
-				Size:         button.Mini,
-				ReduceMotion: true,
+				Label:      prop.Str("Number borderless"),
+				Appearance: input.Borderless,
+				Size:       button.Mini,
 			})
 		})
-	}, testkit.WithSize(320, 220), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(320, 220), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	bg := h.Image().RGBAAt(2, 2)
 	for _, label := range []string{"Plain borderless", "Float borderless", "Number borderless"} {
@@ -203,18 +200,17 @@ func TestMiniPasswordAndNumberInputButtonsStayWithinFrame(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240), s.Padding(12), s.Gap(10)).Children(func() {
 			input.Input(secret, input.Options{
-				Label:    "Secret",
+				Label:    prop.Str("Secret"),
 				Size:     button.Mini,
 				Password: true,
 				Reveal:   reveal,
 			})
 			input.NumberInput(num, input.NumberOptions{
-				Label:        "Count",
-				Size:         button.Mini,
-				ReduceMotion: true,
+				Label: prop.Str("Count"),
+				Size:  button.Mini,
 			})
 		})
-	}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("zh-Hans")
 
 	pwField, ok := h.AccessByRole(ui.RoleTextField, "Secret")
@@ -251,15 +247,14 @@ func TestSearchInputDisableEscapeClearAndPreeditGuard(t *testing.T) {
 			ui.DialogBase(dialog, func(_, panel ui.Element) {
 				panel.Style(s.Width(260), s.Padding(12)).Children(func() {
 					input.SearchInput(query, input.SearchOptions{
-						Placeholder:        "Search overlay",
+						Placeholder:        prop.Str("Search overlay"),
 						Size:               theme.ControlSmall,
 						DisableEscapeClear: true,
-						ReduceMotion:       true,
 						OnClear:            func() { clears++ },
 					}).AutoFocus()
 				})
 			})
-		}, testkit.WithSize(360, 160))
+		}, testkit.WithSize(360, 160), testkit.WithReduceMotion(true))
 		h.SetLocale("zh-Hans")
 
 		if !h.Focused("Search overlay") {
@@ -298,13 +293,12 @@ func TestSearchInputDisableEscapeClearAndPreeditGuard(t *testing.T) {
 				}
 			}).Children(func() {
 				input.SearchInput(query, input.SearchOptions{
-					Placeholder:  "Find",
-					Size:         theme.ControlSmall,
-					ReduceMotion: true,
-					OnClear:      func() { clears++ },
+					Placeholder: prop.Str("Find"),
+					Size:        theme.ControlSmall,
+					OnClear:     func() { clears++ },
 				})
 			})
-		}, testkit.WithSize(320, 100))
+		}, testkit.WithSize(320, 100), testkit.WithReduceMotion(true))
 
 		if err := h.Click("Find"); err != nil {
 			t.Fatalf("focus search input: %v", err)

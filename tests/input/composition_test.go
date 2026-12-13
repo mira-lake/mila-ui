@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type compositionTest struct {
@@ -54,7 +55,7 @@ func newCodeCompositionTest(t *testing.T) (*compositionTest, *input.CodeInputSta
 	st.SetCells([]string{"2", "", "9"})
 	var f *compositionTest
 	f = newCompositionTest(t, "Code, digit 2", func() {
-		input.CodeInput(st, input.CodeInputOptions{Label: "Code", Uppercase: true})
+		input.CodeInput(st, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
 		ui.Watch(func() string { return st.Cell(1) }, func(v, _ string) {
 			if f != nil && v != "" && f.markOnText != "" {
 				m := f.markOnText
@@ -79,7 +80,7 @@ func TestDecimalInputCompositionGuardsArrowSteps(t *testing.T) {
 			value := ui.NewSignal("1.00")
 			f := newCompositionTest(t, "Amount", func() {
 				input.DecimalInput(value, input.DecimalInputOptions{
-					Label: "Amount", Min: "0.00", Max: "5.00", Step: "0.25",
+					Label: prop.Str("Amount"), Min: "0.00", Max: "5.00", Step: "0.25",
 				})
 			})
 			ed, ok := f.AccessByRole(ui.RoleTextField, "Amount")
@@ -158,10 +159,11 @@ func TestCodeInputDeferredCommitStaysWithBinding(t *testing.T) {
 	stateSig := ui.NewSignal(stateA)
 	var f *compositionTest
 	f = newCompositionTest(t, "Code, digit 2", func() {
-		input.CodeInput(nil, input.CodeInputOptions{
-			Label:     "Code",
-			Uppercase: true,
-			StateFunc: stateSig.Get,
+		ui.DynamicOn(stateSig.Get, func(st *input.CodeInputState) {
+			input.CodeInput(st, input.CodeInputOptions{
+				Label:     prop.Str("Code"),
+				Uppercase: true,
+			})
 		})
 		ui.Watch(func() string { return stateA.Cell(1) }, func(v, _ string) {
 			if f != nil && v != "" && f.markOnText != "" {
@@ -226,8 +228,8 @@ func newActionCompositionTest(t *testing.T) *actionCompositionTest {
 	f := &actionCompositionTest{value: ui.NewSignal("")}
 	f.compositionTest = newCompositionTest(t, "Query", func() {
 		input.ActionInput(f.value, input.ActionInputOptions{
-			Input:    input.Options{Label: "Query"},
-			Action:   "Find",
+			Input:    input.Options{Label: prop.Str("Query")},
+			Action:   prop.Str("Find"),
 			OnSubmit: func(v string) { f.sent = append(f.sent, v) },
 		})
 	})
@@ -316,8 +318,8 @@ func TestActionInputCallerTextKeyLeavesCandidate(t *testing.T) {
 	var actions []string
 	f := newCompositionTest(t, "Query", func() {
 		ed := input.ActionInput(value, input.ActionInputOptions{
-			Input:    input.Options{Label: "Query"},
-			Action:   "Find",
+			Input:    input.Options{Label: prop.Str("Query")},
+			Action:   prop.Str("Find"),
 			OnSubmit: func(v string) { actions = append(actions, v) },
 		})
 		ed.OnTextKey(func(k ui.TextKey) bool { return k.Key == ui.KeyEscape })
@@ -339,8 +341,8 @@ func TestActionInputConsumedEnterBeforeCandidate(t *testing.T) {
 	calls, keys := 0, 0
 	f := newCompositionTest(t, "Query", func() {
 		input.ActionInput(value, input.ActionInputOptions{
-			Input:    input.Options{Label: "Query"},
-			Action:   "Find",
+			Input:    input.Options{Label: prop.Str("Query")},
+			Action:   prop.Str("Find"),
 			OnSubmit: func(string) { calls++ },
 		}).OnTextKey(func(k ui.TextKey) bool {
 			if k.Key == ui.KeyEnter {
@@ -368,11 +370,11 @@ func TestActionInputReadOnlyEnterRechecksAvailability(t *testing.T) {
 	var sent []string
 	f := newCompositionTest(t, "Query", func() {
 		input.ActionInput(value, input.ActionInputOptions{
-			Input:    input.Options{Label: "Query", ReadOnly: true, DisabledFunc: disabled.Get},
-			Action:   "Find",
-			BusyFunc: busy.Get,
+			Input:    input.Options{Label: prop.Str("Query"), ReadOnly: prop.True},
+			Action:   prop.Str("Find"),
+			Busy:     busy.Get,
 			OnSubmit: func(v string) { sent = append(sent, v) },
-		})
+		}).Disabled(disabled)
 	})
 	f.Key(0, ui.KeyEnter)
 	busy.Set(true)
@@ -402,9 +404,8 @@ func TestNumberEditorPreeditKeys(t *testing.T) {
 			var changes []string
 			f := newCompositionTest(t, "Quantity", func() {
 				input.NumberInput(value, input.NumberOptions{
-					Label:        "Quantity",
-					ReduceMotion: true,
-					OnChange:     func(v string) { changes = append(changes, v) },
+					Label:    prop.Str("Quantity"),
+					OnChange: func(v string) { changes = append(changes, v) },
 				})
 			})
 			f.Key(ui.Ctrl, ui.KeyA)
@@ -446,7 +447,7 @@ func TestNumberDisplayModifiedKeys(t *testing.T) {
 			register := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				input.NumberInput(value, input.NumberOptions{
-					Label:    "Count",
+					Label:    prop.Str("Count"),
 					Min:      "1",
 					Max:      "99",
 					OnChange: func(string) { changes++ },
@@ -498,7 +499,7 @@ func TestNumberPreeditStepAcrossHostReplacement(t *testing.T) {
 					}
 				}).Children(func() {
 					input.NumberInput(value, input.NumberOptions{
-						Label:    "Quantity",
+						Label:    prop.Str("Quantity"),
 						OnChange: func(v string) { changes = append(changes, v) },
 					})
 				})
@@ -523,7 +524,7 @@ func TestNumberArrowAfterTabGoesToHost(t *testing.T) {
 	value := ui.NewSignal("8")
 	calls := 0
 	f := newCompositionTest(t, "Quantity", func() {
-		input.NumberInput(value, input.NumberOptions{Label: "Quantity"})
+		input.NumberInput(value, input.NumberOptions{Label: prop.Str("Quantity")})
 		ui.Shortcut(0, ui.KeyUp, func() { calls++ })
 	})
 	f.Key(0, ui.KeyTab)

@@ -166,12 +166,11 @@ func renderRecorderView(st *recorderController) {
 				btn := button.Button(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
 				}, button.Options{
-					Icon: icon,
+					Icon: func() *ui.SVG { return icon },
 					Style: button.Style{
-						Variant:          button.Quiet,
-						Size:             button.Small,
-						IconOnly:         true,
-						ReduceMotionFunc: st.reduced.Get,
+						Variant:  button.Quiet,
+						Size:     button.Small,
+						IconOnly: true,
 					},
 				}).Key(key).
 					Style(
@@ -206,12 +205,11 @@ func renderRecorderView(st *recorderController) {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutCancelRecording", nil)
 				}
 				btn := button.Button(cancelLabel, button.Options{
-					Icon: icons.X(),
+					Icon: icons.X,
 					Style: button.Style{
-						Variant:          button.Quiet,
-						Size:             button.Small,
-						IconOnly:         true,
-						ReduceMotionFunc: st.reduced.Get,
+						Variant:  button.Quiet,
+						Size:     button.Small,
+						IconOnly: true,
 					},
 				}).Key("cancel-rec").
 					Style(

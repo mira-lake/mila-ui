@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -47,10 +48,9 @@ func renderChangesJumpPopover(
 		var submit func()
 		placeholder := panelText("threadPanelChangesJumpPlaceholder", nil)
 		searchEl := input.SearchInput(query, input.SearchOptions{
-			Label:        panelText("threadPanelChangesJumpToFile", nil),
-			Placeholder:  placeholder,
-			Size:         button.Compact,
-			ReduceMotion: reduced,
+			Label:       func() string { return panelText("threadPanelChangesJumpToFile", nil) },
+			Placeholder: prop.Str(placeholder),
+			Size:        button.Compact,
 		})
 		searchEl.Key("jump-search").Ref(&state.jumpInputHandle)
 		searchEl.OnSubmit(func() {
@@ -158,15 +158,13 @@ func renderChangesIndexPane(
 
 	ui.Row().Key("index-header").Style(s.Width(s.Fill), s.Height(changesIndexHeaderHeight), s.NoShrink(true), s.MinWidth(0), s.Padding(0, theme.SpaceMicro), s.Gap(theme.SpaceHairline), s.Align(s.Center), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
 		input.SearchInput(query, input.SearchOptions{
-			Label:        filterLabel,
-			Placeholder:  filterLabel,
-			Size:         button.Compact,
-			ReduceMotion: reduced,
+			Label:       prop.Str(filterLabel),
+			Placeholder: prop.Str(filterLabel),
+			Size:        button.Compact,
 		}).Key("index-filter").Style(s.Grow(1)).Style(s.MinWidth(0))
 		onPanelClick(button.IconButton(modeLabel, modeIcon, button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			ReduceMotion: reduced,
+			Variant: button.Quiet,
+			Size:    button.Compact,
 		}).Key("index-mode").Tooltip(modeLabel), func() {
 			defer state.Refresh()
 			prefs.ListMode = !prefs.ListMode
@@ -318,16 +316,15 @@ func renderIndexTree(
 		}
 	}
 
+	tree.state.SetCompact(true)
+	tree.state.SetActive(activeItem)
 	filetree.FileTree(&tree.state, filetree.Options{
-		Label:         label,
-		RootPath:      data.RootPath,
+		Label:         prop.Str(label),
+		RootPath:      prop.Str(data.RootPath),
 		HideHeader:    true,
 		FitContent:    true,
 		Height:        changesTreeFitMaxHeight,
-		Compact:       true,
-		ReadOnly:      true,
-		ReduceMotion:  reduced,
-		Active:        activeItem,
+		ReadOnly:      prop.True,
 		TrailingWidth: changesIndexStatsSlotWidth,
 		OnOpenInTab:   openInTab,
 		OnActivate: func(item filetree.Item, _ bool) {

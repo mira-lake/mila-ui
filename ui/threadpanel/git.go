@@ -22,6 +22,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
@@ -284,15 +285,13 @@ func renderGitActions(state *GitState, data GitData, menuActions []GitMenuAction
 					ui.Row().Key("commit-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 						ui.Text(commitLabel).Style(s.FontSize(captionSize), s.FontWeight(500), s.TextColor(mutedInk), s.SingleLine(true), s.MinWidth(0), s.Grow(1))
 						onPanelClick(button.LoadingButton(panelText("threadPanelGitAIGenerate", nil), button.Options{
-							Icon: icons.Sparkles(),
+							Icon: icons.Sparkles,
 							Style: button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Mini,
-								Busy:         data.GeneratingCommitMessage,
-								Disabled:     act.Running || data.GeneratingCommitMessage,
-								ReduceMotion: reduced,
+								Variant: button.Quiet,
+								Size:    button.Mini,
+								Busy:    prop.Flag(data.GeneratingCommitMessage),
 							},
-						}).Key("ai-generate"), func() {
+						}).Disabled(act.Running || data.GeneratingCommitMessage).Key("ai-generate"), func() {
 							onGen()
 							if text := state.CommitMessage; text != message.Peek() {
 								message.Set(text)
@@ -320,15 +319,17 @@ func renderGitActions(state *GitState, data GitData, menuActions []GitMenuAction
 						onPrimary := o.OnPrimaryAction
 						primaryBtn = button.Button(act.Label, button.Options{
 							Style: button.Style{
-								Variant:      button.Primary,
-								Size:         button.Small,
-								Disabled:     act.Disabled,
-								DisabledFunc: invalid,
-								Busy:         act.Running,
-								ReduceMotion: reduced,
+								Variant: button.Primary,
+								Size:    button.Small,
+								Busy:    prop.Flag(act.Running),
 							},
 							Progress: act.Running,
 						}).Key("primary-action").Style(s.Grow(1)).Style(s.MinWidth(0))
+						if invalid != nil {
+							primaryBtn.Disabled(invalid)
+						} else if act.Disabled {
+							primaryBtn.Disabled(true)
+						}
 						if elapsed != "" {
 							primaryBtn.Description(elapsed)
 						}
@@ -352,14 +353,12 @@ func renderGitActions(state *GitState, data GitData, menuActions []GitMenuAction
 						onSecondary := o.OnSecondaryAction
 						secBtn := button.Button(sec.Label, button.Options{
 							Style: button.Style{
-								Variant:      button.Neutral,
-								Size:         button.Small,
-								Disabled:     sec.Disabled,
-								Busy:         sec.Running,
-								ReduceMotion: reduced,
+								Variant: button.Neutral,
+								Size:    button.Small,
+								Busy:    prop.Flag(sec.Running),
 							},
 							Progress: sec.Running,
-						}).Key("secondary-action").Style(s.NoShrink(true)).Style(s.MinWidth(0))
+						}).Disabled(sec.Disabled).Key("secondary-action").Style(s.NoShrink(true)).Style(s.MinWidth(0))
 						if !sec.Disabled && !sec.Running && onSecondary != nil {
 							onPanelClick(secBtn, func() {
 								onSecondary(secID)
@@ -717,10 +716,9 @@ func gitCopyButton(label, value string, reduced bool) ui.Element {
 	btn := button.CopyButton(label, value, button.CopyButtonOptions{
 		RetainFocus: true,
 		Style: button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			IconOnly:     true,
-			ReduceMotion: reduced,
+			Variant:  button.Quiet,
+			Size:     button.Compact,
+			IconOnly: true,
 		},
 	}).Style(s.NoShrink(true))
 	btn.Style(s.TextColor(tok.Text.Muted), s.Hover(s.TextColor(tok.Text.Primary)), s.FocusVisible(s.TextColor(tok.Text.Primary)))

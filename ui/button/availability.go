@@ -1,13 +1,12 @@
 package button
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var (
@@ -22,170 +21,131 @@ var (
 		s.Insets(0),
 		s.ZIndex(100),
 	)
+	disabledLayoutStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Size(0),
+		s.Disabled(s.Width(1)),
+	)
 )
 
-// motionButtonBase builds a button root element. When statically busy without a
-// dynamic busy reader, it omits focusability so assistive technology sees a
-// non-focusable busy target while preserving host Disabled inheritance.
-func motionButtonBase(role ui.AccessRole, staticBusy bool) ui.Element {
-	if staticBusy {
-		return ui.Row().BaseStyle(buttonRowBase).Role(role)
-	}
-	b := ui.ButtonBase()
-	if role != ui.RoleButton && role != 0 {
-		b.Role(role)
-	}
-	return b
-}
-
-// AttachLeaf avoids recomputing hover while a button is being built.
-func observeButton(host ui.Element, track bool, ownDisabled func() bool, changed func(bool)) *paintutil.HostProbe {
-	p := paintutil.NewHostProbe(track, ownDisabled, changed)
-	p.AttachLeaf(host)
-	return p
-}
-
-// Some controls must retire actions after layout, before the next input
-// event can reach them. Paint posts alone run a frame later.
-func disabledAfterLayout(host ui.Element) func() bool {
-	leaf, ok := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
-	if !ok {
-		return readers.False
-	}
-	size := leaf.Size()
-	return func() bool { return size.Get().Width > 0 }
-}
-
-// attachHoverProbe mounts an internal full-bleed background child that reports
-// pointer hover and optional pointer motion while letting clicks propagate to
-// host and keeping host.OnHover / host.OnPointerMove / host.Draw slots free.
-func attachHoverProbe(host ui.Element, onHover func(bool), onMove func(x, y float32)) ui.Element {
-	if !host.Valid() {
-		return ui.Element{}
-	}
-	var probe ui.Element
-	host.Children(func() {
-		probe = ui.Box().
-			Style(paintutil.UnderlayStyle).
-			AccessHidden(true).
-			DimDisabled(false)
-		if onHover != nil {
-			probe.OnHover(onHover)
-		}
-		if onMove != nil {
-			probe.OnPointerMove(onMove)
-		}
-	})
-	return probe
-}
-
-// attachBusyControl configures busy accessibility semantics, a disabled shield
-// blocking click-through to clickable parents, focus removal, and keyboard
-// suppression while busy without modifying host's own Disabled state.
-// externalElement must be true when b was created by the caller (and may already
-// be focusable even for staticBusy).
-func attachBusyControl(b ui.Element, readBusy func() bool, busyDyn, staticBusy, externalElement bool, extraKeys ...ui.Key) {
-	if !b.Valid() {
-		return
-	}
-	if staticBusy {
-		b.Busy(true).AccessDisabled(true)
-		if externalElement {
-			b.TabStop(false)
-			mount.Blur(b)
-			b.OnKey(func(ev ui.KeyEvent) bool {
-				return ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter || slices.Contains(extraKeys, ev.Key))
-			})
-		}
-		b.Children(func() {
-			ui.ButtonBase().
-				Style(busyShieldStyle).
-				Disabled(true).
-				AccessHidden(true)
-		})
-		return
-	}
-	if !busyDyn {
-		b.Busy(false)
-		return
-	}
-	b.Busy(readBusy).AccessDisabled(readBusy)
+// disabledButtonBase builds a non-focusable button root with disabled
+// accessibility semantics and an internal pointer shield, leaving the root's
+// native Disabled binding free for caller chaining.
+func disabledButtonBase(role ui.AccessRole) ui.Element {
+	b := ui.Row().BaseStyle(buttonRowBase).Role(role).AccessDisabled(true)
 	b.Children(func() {
 		ui.ButtonBase().
 			Style(busyShieldStyle).
 			Disabled(true).
-			AccessHidden(true).
-			Hidden(func() bool { return !readBusy() })
+			AccessHidden(true)
 	})
-	c := ui.Current()
-	hidden := c.WindowHidden()
-	ui.Watch(func() bool {
-		_ = hidden.Get()
-		return readBusy()
-	}, func(busy, _ bool) {
-		if !b.Valid() {
-			return
-		}
-		b.TabStop(!busy)
-		if busy {
-			mount.Blur(b)
-		}
-	})
-	b.OnKey(func(ev ui.KeyEvent) bool {
-		if !ui.Untrack(readBusy) {
-			return false
-		}
-		if ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter || slices.Contains(extraKeys, ev.Key)) {
-			return true
-		}
-		return false
-	})
+	return b
 }
 
-// attachBusyReleaseGuard blocks native pointer-up click dispatch when a
-// dynamic BusyFunc becomes true between PointerPress and PointerRelease on a
-// button that is not already disabled, without ever unlocking a caller-disabled
-// element.
-func attachBusyReleaseGuard(b ui.Element, disOwned bool, suppressSig *ui.Signal[bool], readBusy func() bool, probe *paintutil.HostProbe) {
-	if !b.Valid() || readBusy == nil {
-		return
+// observeDisabled mirrors host's effective disabled state (direct or inherited
+// from an ancestor) as a reactive reader with polarity true = disabled. It
+// converges on layout without modifying host's own Disabled binding or Draw
+// slot, and treats invalid or disposed hosts as disabled.
+func observeDisabled(host ui.Element) ui.Reader[bool] {
+	if !host.Valid() {
+		return paintutil.EffectiveDisabled(host)
 	}
+	leaf, ok := paintutil.PassiveLeaf(host, disabledLayoutStyle)
+	if !ok {
+		return paintutil.EffectiveDisabled(host)
+	}
+	alive := mount.Alive()
+	size := leaf.Size()
+	return readers.Pair[bool]{
+		Read: func() bool {
+			sz := size.Get()
+			return !*alive || !host.Valid() || !leaf.Valid() || sz.Width > 0
+		},
+		Sample: func() bool {
+			return !*alive || !host.Valid() || !leaf.Valid() || size.Peek().Width > 0
+		},
+	}
+}
+
+// bindLockout wires busy and/or internal lockout semantics onto el without
+// installing a reactive el.Disabled binding.
+func bindLockout(el ui.Element, locked, busy, tabStop prop.Bool, extraKeys ...ui.Key) {
+	mount.BindLockout(el, locked, busy, tabStop, extraKeys...)
+}
+
+// bindClickFocusCheck records whether a primary pointer press acquired focus on
+// el and rejects the matching click if a non-primary button stole capture, if
+// native press state was canceled mid-press (for example when an ancestor became
+// disabled under KeepFocus), or if focus was lost before release. Keyboard and
+// non-pointer activations pass through.
+func bindClickFocusCheck(el ui.Element) func() bool {
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	var pointerPressed bool
-	b.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerPressed = true
+	alive := mount.Alive()
+	var (
+		pointerActive   bool
+		primaryDown     bool
+		pressedFocused  bool
+		awaitingRelease bool
+		clearPosted     bool
+	)
+	scheduleClear := func() {
+		if clearPosted {
+			return
+		}
+		clearPosted = true
+		c.Post(func() {
+			clearPosted = false
+			if *alive && !awaitingRelease {
+				pointerActive = false
+				primaryDown = false
+				pressedFocused = false
 			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
+		})
+	}
+	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
+		if ev.Button == 0 {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				awaitingRelease = true
+			case ui.InputPointerUp:
+				awaitingRelease = false
 			}
-			becameBusy := ui.Untrack(readBusy)
-			alreadyDis := probe.Peek()
-			if pointerPressed && becameBusy && !alreadyDis {
-				if disOwned && suppressSig != nil {
-					suppressSig.Set(true)
-					c.Post(func() {
-						if alive {
-							suppressSig.Set(false)
-						}
-					})
-				} else if !disOwned {
-					b.Disabled(true)
-					c.Post(func() {
-						if alive && b.Valid() && !probe.Peek() {
-							b.Disabled(false)
-						}
-					})
-				}
-			}
-			pointerPressed = false
-		case ui.PointerCancel:
-			pointerPressed = false
 		}
 	})
+	el.OnPress(func(down bool) {
+		if !down && awaitingRelease {
+			primaryDown = false
+			awaitingRelease = false
+			scheduleClear()
+		}
+	})
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			pointerActive = true
+			primaryDown = ev.Button == 0
+			pressedFocused = primaryDown && ui.Untrack(el.Focused)
+		case ui.PointerCancel:
+			pointerActive = false
+			primaryDown = false
+			pressedFocused = false
+			awaitingRelease = false
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				primaryDown = false
+			}
+			scheduleClear()
+		}
+	})
+	return func() bool {
+		if !pointerActive {
+			return true
+		}
+		pointerActive = false
+		ok := primaryDown && (!obsMounted || !awaitingRelease) && (!pressedFocused || ui.Untrack(el.Focused))
+		primaryDown = false
+		pressedFocused = false
+		awaitingRelease = false
+		return ok
+	}
 }

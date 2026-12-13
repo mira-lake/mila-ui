@@ -154,11 +154,6 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 	})
 
 	btnStyle := button.Style{Variant: button.Quiet, Size: button.Compact}
-	if disabledDyn {
-		btnStyle.DisabledFunc = readDisabled
-	} else if initDisabled {
-		btnStyle.Disabled = true
-	}
 
 	probe := paintutil.NewHostProbe(true, nil, func(dis bool) {
 		if dis && open.Peek() {
@@ -180,6 +175,11 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 			})).AccessHidden(true)
 		},
 	})
+	if disabledDyn {
+		root.Disabled(readDisabled)
+	} else if initDisabled {
+		root.Disabled(true)
+	}
 	overlay.BindAnchorLifecycle(root)
 	probe.AttachLeaf(root)
 
@@ -294,7 +294,7 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 		copyBtn := button.Button(func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "inlineTimeCopy", nil)
 		}, button.Options{
-			Icon:  icons.Copy(),
+			Icon:  icons.Copy,
 			Style: button.Style{Variant: button.Neutral, Size: button.Small},
 		}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 

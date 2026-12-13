@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestSlideConfirmReturnedSliderFocus(t *testing.T) {
@@ -19,7 +20,7 @@ func TestSlideConfirmReturnedSliderFocus(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Children(func() {
 			slider = button.SlideConfirm(done, "Deploy", button.SlideConfirmOptions{
-				BusyFunc: busy.Get,
+				Busy: busy.Get,
 			}).Style(s.Width(260), s.Translate(8, 0)).OnFocus(func(in bool) {
 				if in {
 					enters++
@@ -76,7 +77,7 @@ func TestSlideConfirmCallerTabStop(t *testing.T) {
 		ui.Column().Children(func() {
 			before = ui.Button("Before")
 			slider = button.SlideConfirm(done, "Deploy", button.SlideConfirmOptions{
-				BusyFunc: busy.Get,
+				Busy: busy.Get,
 			}).TabStop(false)
 			ui.Button("After")
 		})
@@ -114,7 +115,7 @@ func TestSlideConfirmLockedFootprint(t *testing.T) {
 		ui.Column().Style(s.Width(320), s.Height(110), s.Padding(12)).
 			Disabled(parentDisabled).OnClick(func() { clicks++ }).Children(func() {
 			slider = button.SlideConfirm(ui.NewSignal(false), "Save", button.SlideConfirmOptions{
-				BusyFunc: busy.Get, BusyLabel: "Saving",
+				Busy: busy.Get, BusyLabel: prop.Str("Saving"),
 			}).Style(s.Width(s.Percent(50)), s.Translate(40, 0), s.Scale(.8)).Hidden(hidden)
 		})
 	}, testkit.WithSize(360, 140))
@@ -211,7 +212,7 @@ func TestSlideConfirmResizeClipsBusyArc(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Box().Style(s.Width(100), s.Height(64), s.Overflow(s.Clip)).Children(func() {
 			button.SlideConfirm(ui.NewSignal(false), "Send", button.SlideConfirmOptions{
-				Busy: true,
+				Busy: prop.True,
 			}).Style(s.Width(width.Get), s.Translate(43, 0))
 		})
 	}, testkit.WithSize(180, 80))
@@ -234,7 +235,7 @@ func TestSlideConfirmNarrowBusyClip(t *testing.T) {
 				tt := testkit.New(t, func() {
 					ui.Box().Style(s.Width(width), s.Height(64), s.Overflow(s.Clip)).Children(func() {
 						button.SlideConfirm(ui.NewSignal(false), "Send", button.SlideConfirmOptions{
-							Busy: true, BusyLabel: "Sending",
+							Busy: prop.True, BusyLabel: prop.Str("Sending"),
 						}).Style(s.Width(width), s.Dynamic(func() s.Attr {
 							return s.Translate(shift.Get(), 0)
 						}))

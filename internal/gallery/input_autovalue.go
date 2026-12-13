@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -110,36 +111,38 @@ func (d *autoValueInputDemo) source(locale string) string {
 	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("branch := ui.NewSignal(\"\") // Empty selects automatic mode.\n")
-
+		if d.ReduceMotion.Get() {
+			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+		}
 		b.WriteString("input.AutoValue(branch, input.AutoValueOptions{\n")
-		fmt.Fprintf(&b, "    Label:        %q,\n", autoValueInputCopy(locale, "FieldLabel"))
-		fmt.Fprintf(&b, "    AutoValue:    %q,\n", autoVal)
-		fmt.Fprintf(&b, "    BadgeLabel:   %q,\n", autoValueInputCopy(locale, "Badge"))
-		b.WriteString("    SeedText:     \"sa-\",\n")
-		fmt.Fprintf(&b, "    ResetLabel:   %q,\n", autoValueInputCopy(locale, "ResetLabel"))
-		b.WriteString("    Icon:         icons.GitBranchPlus(),\n")
+		fmt.Fprintf(&b, "    Label:      prop.Str(%q),\n", autoValueInputCopy(locale, "FieldLabel"))
+		fmt.Fprintf(&b, "    AutoValue:  prop.Str(%q),\n", autoVal)
+		fmt.Fprintf(&b, "    BadgeLabel: prop.Str(%q),\n", autoValueInputCopy(locale, "Badge"))
+		b.WriteString("    SeedText:   prop.Str(\"sa-\"),\n")
+		fmt.Fprintf(&b, "    ResetLabel: prop.Str(%q),\n", autoValueInputCopy(locale, "ResetLabel"))
+		b.WriteString("    Icon:       icons.GitBranchPlus,\n")
 		switch app {
 		case input.Filled:
-			b.WriteString("    Appearance:   input.Filled,\n")
+			b.WriteString("    Appearance: input.Filled,\n")
 		case input.Underlined:
-			b.WriteString("    Appearance:   input.Underlined,\n")
+			b.WriteString("    Appearance: input.Underlined,\n")
 		}
 		if d.Monospace.Get() {
-			b.WriteString("    Monospace:    true,\n")
-		}
-		if d.Disabled.Get() {
-			b.WriteString("    Disabled:     true,\n")
+			b.WriteString("    Monospace:  true,\n")
 		}
 		if d.ReadOnly.Get() {
-			b.WriteString("    ReadOnly:     true,\n")
+			b.WriteString("    ReadOnly:   prop.True,\n")
 		}
 		if d.Invalid.Get() {
-			b.WriteString("    Invalid:      true,\n")
-		}
-		if d.ReduceMotion.Get() {
-			b.WriteString("    ReduceMotion: true,\n")
+			b.WriteString("    Invalid:    prop.True,\n")
 		}
 		b.WriteString("})")
+		if d.Disabled.Get() {
+			b.WriteString(".Disabled(true)")
+		}
+		if d.ReduceMotion.Get() {
+			b.WriteString("\n})")
+		}
 		return b.String()
 	})
 }
@@ -149,12 +152,12 @@ func renderAutoValueInputPreview(d *autoValueInputDemo) {
 
 	ui.Column().Style(style.Width(220), style.MinWidth(0), style.Align(style.Center)).Children(func() {
 		input.AutoValue(d.Value, input.AutoValueOptions{
-			LabelFunc:      func() string { return autoValueInputCopy(c.Locale(), "FieldLabel") },
-			AutoValueFunc:  d.autoValue,
-			BadgeLabelFunc: func() string { return autoValueInputCopy(c.Locale(), "Badge") },
-			SeedText:       "sa-",
-			Icon:           icons.GitBranchPlus(),
-			Monospace:      true,
+			Label:      func() string { return autoValueInputCopy(c.Locale(), "FieldLabel") },
+			AutoValue:  d.autoValue,
+			BadgeLabel: func() string { return autoValueInputCopy(c.Locale(), "Badge") },
+			SeedText:   prop.Str("sa-"),
+			Icon:       icons.GitBranchPlus,
+			Monospace:  true,
 		})
 	})
 }
@@ -177,26 +180,36 @@ func (s *State) autoValueInputDetail() documentDetail {
 					inputPreviewColumn(420, module).Style(style.Gap(theme.SpaceControl)).Children(func() {
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 							ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-								input.AutoValue(d.Value, input.AutoValueOptions{
-									LabelFunc:        func() string { return autoValueInputCopy(c.Locale(), "FieldLabel") },
-									AutoValueFunc:    d.autoValue,
-									BadgeLabelFunc:   func() string { return autoValueInputCopy(c.Locale(), "Badge") },
-									SeedText:         "sa-",
-									ResetLabelFunc:   func() string { return autoValueInputCopy(c.Locale(), "ResetLabel") },
-									Icon:             icons.GitBranchPlus(),
-									AppearanceFunc:   d.resolvedAppearance,
-									MonospaceFunc:    d.Monospace.Get,
-									DisabledFunc:     d.Disabled.Get,
-									ReadOnlyFunc:     d.ReadOnly.Get,
-									InvalidFunc:      d.Invalid.Get,
-									ReduceMotionFunc: d.ReduceMotion.Get,
-								})
+								type autoValueConfig struct {
+									appearance input.Appearance
+									monospace  bool
+								}
+								theme.WithReducedMotion(d.ReduceMotion, func() {
+									ui.DynamicOn(func() autoValueConfig {
+										return autoValueConfig{
+											appearance: d.resolvedAppearance(),
+											monospace:  d.Monospace.Get(),
+										}
+									}, func(cfg autoValueConfig) {
+										input.AutoValue(d.Value, input.AutoValueOptions{
+											Label:      func() string { return autoValueInputCopy(c.Locale(), "FieldLabel") },
+											AutoValue:  d.autoValue,
+											BadgeLabel: func() string { return autoValueInputCopy(c.Locale(), "Badge") },
+											SeedText:   prop.Str("sa-"),
+											ResetLabel: func() string { return autoValueInputCopy(c.Locale(), "ResetLabel") },
+											Icon:       icons.GitBranchPlus,
+											Appearance: cfg.appearance,
+											Monospace:  cfg.monospace,
+											ReadOnly:   d.ReadOnly.Get,
+											Invalid:    d.Invalid.Get,
+										}).Disabled(d.Disabled.Get)
+									})
+								}).Style(style.Width(style.Fill), style.MinWidth(0))
 							})
 							button.Button(func() string { return autoValueInputCopy(c.Locale(), "Reroll") }, button.Options{
-								Icon: icons.RefreshCw(),
+								Icon: icons.RefreshCw,
 								Style: button.Style{
-									Variant:          button.Neutral,
-									ReduceMotionFunc: d.ReduceMotion.Get,
+									Variant: button.Neutral,
 								},
 							}).OnClick(func() {
 								d.AutoIndex.Set(d.AutoIndex.Peek() + 1)

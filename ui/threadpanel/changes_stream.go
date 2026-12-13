@@ -100,9 +100,8 @@ func renderNoiseGroupSection(
 			}
 			onPanelClick(button.Button(groupLabel, button.Options{
 				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: reduced,
+					Variant: button.Quiet,
+					Size:    button.Compact,
 				},
 				Content: func() {
 					ui.Icon(chevron).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
@@ -296,9 +295,8 @@ func renderStickyFileHeader(
 	headerRow.Children(func() {
 		onPanelClick(button.Button(file.Path, button.Options{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: reduced,
+				Variant: button.Quiet,
+				Size:    button.Compact,
 			},
 			Content: func() {
 				ui.Icon(chevron).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
@@ -361,9 +359,8 @@ func renderChangeViewedButton(
 	iconSize := button.Compact.IconSize()
 	if !viewed {
 		btn := onPanelClick(button.IconButton(viewedTip+": "+filePath, icons.CircleCheck(), button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			ReduceMotion: reduced,
+			Variant: button.Quiet,
+			Size:    button.Compact,
 		}).Key("viewed").Selected(true).KeepFocus().Style(s.NoShrink(true)).Tooltip(viewedTip), onToggle)
 		btn.Style(s.TextColor(tok.Text.Muted), s.Hover(s.TextColor(tok.Text.Primary)), s.FocusVisible(s.TextColor(tok.Text.Primary)))
 		return
@@ -373,10 +370,9 @@ func renderChangeViewedButton(
 	cutoutInk := headerBg
 	onPanelClick(button.Button(viewedTip+": "+filePath, button.Options{
 		Style: button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			IconOnly:     true,
-			ReduceMotion: reduced,
+			Variant:  button.Quiet,
+			Size:     button.Compact,
+			IconOnly: true,
 		},
 		Content: func() {
 			ui.Box().Key("viewed-disc").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -544,12 +540,11 @@ func renderFileActionsMenu(
 		Placement: menu.MenuBelowEnd,
 		MaxHeight: 480,
 		Trigger: button.Options{
-			Icon: icons.Ellipsis(),
+			Icon: icons.Ellipsis,
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				IconOnly:     true,
-				ReduceMotion: reduced,
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				IconOnly: true,
 			},
 		},
 		OnAction: onAction,
@@ -570,11 +565,10 @@ func renderFileNoticeRow(message, filePath string, onOpen func(string), reduced 
 		actions = func() {
 			openLabel := panelText("threadPanelOpenInWorkspace", nil)
 			onPanelClick(button.Button(openLabel, button.Options{
-				Icon: icons.SquareArrowOutUpLeft(),
+				Icon: icons.SquareArrowOutUpLeft,
 				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Mini,
-					ReduceMotion: reduced,
+					Variant: button.Quiet,
+					Size:    button.Mini,
 				},
 			}).Key("notice-open"), func() {
 				onOpen(filePath)

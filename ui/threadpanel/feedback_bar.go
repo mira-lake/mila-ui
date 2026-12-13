@@ -3,6 +3,7 @@ package threadpanel
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -35,11 +36,17 @@ func PanelFeedbackBar(message string, o PanelFeedbackBarOptions) ui.Element {
 			if dismissLabel == "" {
 				dismissLabel = "Dismiss"
 			}
-			onPanelClick(button.IconButton(dismissLabel, icons.X(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Mini,
-				ReduceMotion: o.ReduceMotion,
-			}).Key("dismiss"), o.OnDismiss)
+			mountDismiss := func() {
+				onPanelClick(button.IconButton(dismissLabel, icons.X(), button.Style{
+					Variant: button.Quiet,
+					Size:    button.Mini,
+				}).Key("dismiss"), o.OnDismiss)
+			}
+			if o.ReduceMotion {
+				theme.WithReducedMotion(mount.Reduced(o.ReduceMotion, nil), mountDismiss)
+			} else {
+				mountDismiss()
+			}
 		}
 	}
 	return surface.Banner(surface.BannerOptions{

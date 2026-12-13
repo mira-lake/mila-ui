@@ -116,7 +116,7 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 					return dividerCopy(locale, "ShowEarlier")
 				}
 				button.Button(label, button.Options{
-					IconFunc: func() *ui.SVG {
+					Icon: func() *ui.SVG {
 						if d.Expanded.Get() {
 							return icons.ChevronDown()
 						}

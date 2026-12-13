@@ -58,18 +58,19 @@ func TestOutlineLoadingKeepsContentAndPaintsWithoutRebuild(t *testing.T) {
 				tt := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 						ui.Show(shown, func() {
-							o := button.Options{
-								Style: button.Style{
-									Variant:          button.Primary,
-									BusyFunc:         busy.Get,
-									ReduceMotionFunc: reduced.Get,
-									IconOnly:         kind == "icon",
-								},
-							}
-							if kind != "text" {
-								o.Icon = icons.Download()
-							}
-							button.LoadingButton("Submit", o).Style(s.AlignSelf(s.Start)).OnClick(func() { calls++ })
+							theme.WithReducedMotion(reduced, func() {
+								o := button.Options{
+									Style: button.Style{
+										Variant:  button.Primary,
+										Busy:     busy.Get,
+										IconOnly: kind == "icon",
+									},
+								}
+								if kind != "text" {
+									o.Icon = icons.Download
+								}
+								button.LoadingButton("Submit", o).Style(s.AlignSelf(s.Start)).OnClick(func() { calls++ })
+							})
 						})
 					})
 				}, testkit.WithSize(400, 140), testkit.WithMode(mode))

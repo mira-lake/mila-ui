@@ -83,8 +83,8 @@ func (p *panel) header() {
 		Actions: func() {
 			disabled := func() bool { return p.disabled() || TotalModifiedCount(p.value.Get()) == 0 }
 			btn := button.Button(p.label("appearanceRestoreDefaults"), button.Options{
-				Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: disabled, ReduceMotionFunc: p.reduced},
-			})
+				Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small},
+			}).Disabled(disabled)
 			btn.OnClick(p.action(btn, func() {
 				if TotalModifiedCount(p.value.Peek()) != 0 {
 					p.resetAll()
@@ -122,14 +122,14 @@ func (p *panel) stage() {
 				return p.locale().text("appearanceStageExpand")
 			}
 			btn := button.Button(label, button.Options{
-				IconFunc: func() *ui.SVG {
+				Icon: func() *ui.SVG {
 					if st.PreviewExpanded.Get() {
 						return icons.ChevronUp()
 					}
 					return icons.ChevronDown()
 				},
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true, DisabledFunc: p.disabled},
-			}).Style(s.Height(22), s.Padding(0, 7), microFont())
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
+			}).Disabled(p.disabled).Style(s.Height(22), s.Padding(0, 7), microFont())
 			btn.OnClick(p.action(btn, func() {
 				refocus = (ui.Untrack(fill) || ui.Untrack(height) > 0) && ui.Untrack(btn.Focused)
 				st.PreviewExpanded.Set(!st.PreviewExpanded.Peek())

@@ -59,7 +59,7 @@ func TestActionButtonGalleryFormsAndNavigation(t *testing.T) {
 					d.Disabled.Set(true)
 					d.Reduced.Set(true)
 					source := d.actionCode(id, "zh-Hans")
-					if !strings.Contains(source, "Disabled: true, ReduceMotion: true") {
+					if !strings.Contains(source, ".Disabled(true)") || !strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true)") {
 						t.Fatal("usage ignores settings")
 					}
 					if _, err := parser.ParseFile(token.NewFileSet(), "actions.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {

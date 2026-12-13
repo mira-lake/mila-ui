@@ -134,7 +134,7 @@ func (r *commandOutputReplay) render(width float32, prefs *toolCallIconSettings,
 		}
 		return func() {
 			toolCallFooter(func() {
-				button.Button(galleryText(c.Locale(), "callReplayCommand"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
+				button.Button(galleryText(c.Locale(), "callReplayCommand"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
 			})
 		}
 	}

@@ -43,18 +43,18 @@ func (d *navState) renderSidebarBotSection(locale string, reduced bool) {
 
 func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count func() int, toggle, add func()) {
 	tok := theme.TokensOf()
-	hover := ui.NewSignal(false)
+	hover := ui.NewSignal(false).OwnedWrite()
 	row := ui.Box().Key("wb-bot-header").OnHover(hover.Set).Style(
 		style.Columns(style.Repeat(1, style.Fr(1))), style.Width(style.Fill), style.MinWidth(0), style.Height(30),
 		wbControlRadius(tok))
 	layer := style.Of(style.ColumnStart(1), style.RowStart(1), style.Width(style.Fill), style.Height(30))
 	pass := func(float32, float32, ui.Rect) bool { return false }
-	quiet := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced}
+	quiet := button.Style{Variant: button.Quiet, Size: button.Small}
 	row.Children(func() {
 		head := button.Button("Bot", button.Options{Style: quiet, Content: func() {}}).
 			Key("wb-bot-collapse").Style(layer, style.Padding(0)).Expanded(func() bool { return !collapsed.Get() })
 		navClick(head, toggle)
-		headHover := ui.NewSignal(false)
+		headHover := ui.NewSignal(false).OwnedWrite()
 		head.OnHover(headHover.Set)
 		row.Style(style.Dynamic(func() style.Attr {
 			if !hover.Get() || headHover.Get() {
@@ -89,7 +89,7 @@ func botHeader(locale string, reduced bool, collapsed ui.Reader[bool], count fun
 					ui.Text(func() string { return strconv.Itoa(count()) }).Style(caption, ink, style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true)).IgnoreInput(true).AccessHidden(true)
 				})
 				label := wbText(locale, "管理 Bot", "Manage bots")
-				manage := button.IconButton(label, icons.ArrowUpRight(), button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced}).
+				manage := button.IconButton(label, icons.ArrowUpRight(), button.Style{Variant: button.Quiet, Size: button.Compact}).
 					Key("wb-bot-manage").Tooltip(label).Style(botButtonInk(tok))
 				visible := func() bool { return hot() || manage.Focused() }
 				chevron.Style(style.Opacity(func() float32 {

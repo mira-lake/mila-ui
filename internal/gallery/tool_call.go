@@ -131,7 +131,7 @@ func (d *toolCallDemo) stages(locale string, jumpToCases func(), active bool) []
 				d.navigation()
 				if d.page == "index" && jumpToCases != nil {
 					button.Button(galleryText(c.Locale(), "callSessionCases"), button.Options{
-						Icon: icons.ArrowDown(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
+						Icon: icons.ArrowDown, Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(jumpToCases)
 				}
 			})
@@ -535,8 +535,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 				})
 			}
 			button.Button(text("callPlanAction"), button.Options{Style: button.Style{
-				Size: button.Small, Variant: button.Quiet, DisabledFunc: func() bool { _ = count.Get(); return d.planUpdates+2 >= len(exerciseTaskKeys) },
-			}}).OnClick(func() {
+				Size: button.Small, Variant: button.Quiet}}).Disabled(func() bool { _ = count.Get(); return d.planUpdates+2 >= len(exerciseTaskKeys) }).OnClick(func() {
 				d.planUpdates++
 				d.events = append(d.events, &toolCallRecord{kind: callPlan, planIndex: d.planUpdates})
 				count.Set(len(d.events))

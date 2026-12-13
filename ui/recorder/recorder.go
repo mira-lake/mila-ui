@@ -923,12 +923,10 @@ func recorderButton(
 		return recorderLabelFor(i18n.ResolveLocaleIn(c), val, key)
 	}
 	btnStyle := button.Style{
-		Variant:          button.Quiet,
-		Size:             initMetrics.buttonSize,
-		IconOnly:         true,
-		ReduceMotionFunc: reduced.Get,
+		Variant:  button.Quiet,
+		Size:     initMetrics.buttonSize,
+		IconOnly: true,
 	}
-	btnStyle.DisabledFunc = func() bool { return !readHasHandler() }
 	// Icon-only buttons use the label for their tooltip. Keep the accessible
 	// name available while automatic focus handoff suppresses that tooltip.
 	b := button.Button(func() string {
@@ -936,7 +934,7 @@ func recorderButton(
 			return labelFn()
 		}
 		return ""
-	}, button.Options{Style: btnStyle, Icon: icon})
+	}, button.Options{Style: btnStyle, Icon: func() *ui.SVG { return icon }}).Disabled(func() bool { return !readHasHandler() })
 	b.Label(labelFn).
 		Description(func() string {
 			if !showTooltip.Get() {

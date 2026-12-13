@@ -251,8 +251,8 @@ func renderTagClosable(d *tagDemo, compact bool) {
 			closeable(d.ShowTag3, "tagClosable3", icons.Trash2())
 			ui.Show(func() bool { return !d.ShowTag2.Get() || !d.ShowTag3.Get() }, func() {
 				button.Button(pickerText("tagRestore"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.Disabled.Get},
-				}).OnClick(func() {
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				}).Disabled(d.Disabled.Get).OnClick(func() {
 					d.ShowTag2.Set(true)
 					d.ShowTag3.Set(true)
 				})
@@ -409,9 +409,9 @@ func renderTagEditable(d *tagDemo, compact bool) {
 				requestFocus = false
 			})
 			button.Button(pickerText("tagNewTagButton"), button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Compact, DisabledFunc: d.Disabled.Get},
-				Icon:  icons.Plus(),
-			}).Hidden(d.Editing).Style(style.Padding(0, 8),
+				Style: button.Style{Variant: button.Quiet, Size: button.Compact},
+				Icon:  icons.Plus,
+			}).Disabled(d.Disabled.Get).Hidden(d.Editing).Style(style.Padding(0, 8),
 				style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Transparent),
 				style.Hover(style.Background(style.Palette.SurfaceHover))).OnClick(func() {
 				requestFocus = true
@@ -634,9 +634,9 @@ func (s *State) tagSections(index int) documentDetail {
 						check(d.BrandTone, "BrandTone")
 						check(d.Reduced, "ReduceMotion")
 						button.Button(pickerText("tagTransferReset"), button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.Disabled.Get},
-							Icon:  icons.RotateCcw(),
-						}).OnClick(func() { d.TransferSelected.Set(defaultTransferSelection()) })
+							Style: button.Style{Variant: button.Quiet, Size: button.Small},
+							Icon:  icons.RotateCcw,
+						}).Disabled(d.Disabled.Get).OnClick(func() { d.TransferSelected.Set(defaultTransferSelection()) })
 					}
 				})
 			},

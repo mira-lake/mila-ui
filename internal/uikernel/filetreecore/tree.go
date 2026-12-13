@@ -1,10 +1,7 @@
 // Package filetreecore indexes caller-owned file trees and projects navigation rows.
 package filetreecore
 
-import (
-	"iter"
-	"strings"
-)
+import "strings"
 
 // Ref identifies a literal path within one source.
 type Ref struct{ Server, Session, Root, Source, Window, Path string }
@@ -27,22 +24,30 @@ func (r Ref) At(fallback Ref, path string) Ref {
 // Node borrows the facts used for navigation from the current host snapshot.
 // Expanded points into that snapshot so directory gestures update the host's
 // expansion state, including every member of a compact folder chain.
-type Node[N any] struct {
+type Node struct {
 	Name, Path                             string
-	Children                               []*N
 	Expanded                               *bool
 	Directory, Incomplete, Loading, Failed bool
 	ReadOnly, Ignored, Marked, Linked      bool
 	SingleSourceChild                      bool
 }
 
+// Source reads caller-owned nodes without generic parameters or intermediate copies.
+type Source interface {
+	Key(node any) string
+	StableKey(key string) string
+	Describe(node any) Node
+	ChildCount(node any) int
+	ChildAt(node any, i int) any
+}
+
 // Set is the selection or disclosure set maintained by the outline.
-type Set[K comparable] interface {
-	Has(K) bool
+type Set interface {
+	Has(string) bool
 	Len() int
-	All() iter.Seq[K]
-	Add(K)
-	Remove(K)
+	ForEach(func(string) bool)
+	Add(string)
+	Remove(string)
 	Clear()
 }
 
@@ -52,83 +57,95 @@ type position struct {
 }
 
 // Tree indexes the host's original nodes; keys in Rows can represent several
-// source nodes when a directory chain is compacted. The zero key is reserved.
-type Tree[K comparable, N any] struct {
-	Nodes   map[K]*N
-	Rows    map[K]Row[K]
-	Aliases map[K]K
-	Roots   []K
+// source nodes when a directory chain is compacted. The empty key is reserved.
+type Tree struct {
+	Nodes   map[string]any
+	Rows    map[string]Row
+	Aliases map[string]string
+	Roots   []string
 
-	key            func(*N) K
-	stable         func(K) K
-	describe       func(*N) Node[N]
-	order          []K
-	positions      map[K]position
-	unique         map[K]K
+	source         Source
+	order          []string
+	positions      map[string]position
+	unique         map[string]string
 	options        Options
-	syncedOpen     map[K]struct{}
+	syncedOpen     map[string]struct{}
 	expansionDirty bool
 }
 
-// New binds the full key, path-independent key and navigation facts of a node.
-func New[K comparable, N any](key func(*N) K, stable func(K) K, describe func(*N) Node[N]) Tree[K, N] {
-	return Tree[K, N]{key: key, stable: stable, describe: describe}
+// New binds the source reader used for keys, stable identities, and navigation facts.
+func New(src Source) Tree {
+	return Tree{source: src}
 }
 
 // Reindex records source preorder, prunes removed choices and follows renames
 // only when the stable identity was unique in both snapshots. It returns the
-// new cursor key or zero if the cursor disappeared.
-func (t *Tree[K, N]) Reindex(roots []*N, visit func(*N), chosen Set[K], cursor K) K {
-	var zero K
+// new cursor key or "" if the cursor disappeared.
+func (t *Tree) Reindex(rootCount int, rootAt func(int) any, visit func(any), chosen Set, cursor string) string {
 	oldUnique := t.unique
-	t.Nodes, t.positions, t.unique = make(map[K]*N), make(map[K]position), make(map[K]K)
+	t.Nodes, t.positions, t.unique = make(map[string]any), make(map[string]position), make(map[string]string)
 	clear(t.order)
 	t.order = t.order[:0]
-	var walk func([]*N, int)
-	walk = func(nodes []*N, parent int) {
-		for _, n := range nodes {
+	var walk func(int, func(int) any, int)
+	walk = func(count int, at func(int) any, parent int) {
+		for idx := range count {
+			n := at(idx)
 			if n == nil {
 				panic("filetreecore: contains a nil node")
 			}
 			if visit != nil {
 				visit(n)
 			}
-			key := t.key(n)
-			if key == zero {
+			key := t.source.Key(n)
+			if key == "" {
 				panic("filetreecore: needs a stable nonempty node ID")
 			}
 			if _, exists := t.Nodes[key]; exists {
 				panic("filetreecore: contains a duplicate source, ID and path")
 			}
-			info := t.describe(n)
+			info := t.source.Describe(n)
 			i := len(t.order)
 			t.Nodes[key] = n
 			t.positions[key] = position{index: i, parent: parent, sortName: strings.ToLower(info.Name)}
-			stable := t.stable(key)
+			stable := t.source.StableKey(key)
 			if _, exists := t.unique[stable]; exists {
-				t.unique[stable] = zero
+				t.unique[stable] = ""
 			} else {
 				t.unique[stable] = key
 			}
 			t.order = append(t.order, key)
-			walk(info.Children, i)
+			if childCount := t.source.ChildCount(n); childCount > 0 {
+				walk(childCount, func(ci int) any { return t.source.ChildAt(n, ci) }, i)
+			}
 		}
 	}
-	walk(roots, -1)
-	follow := func(key K) K {
+	if rootCount > 0 && rootAt != nil {
+		walk(rootCount, rootAt, -1)
+	}
+	follow := func(key string) string {
 		if t.Nodes[key] != nil {
 			return key
 		}
-		stable := t.stable(key)
-		if key == zero || oldUnique[stable] != key {
-			return zero
+		if key == "" {
+			return ""
+		}
+		stable := t.source.StableKey(key)
+		if oldUnique[stable] != key {
+			return ""
 		}
 		return t.unique[stable]
 	}
-	for key := range chosen.All() {
-		if t.Nodes[key] == nil {
+	if chosen != nil && chosen.Len() > 0 {
+		var removed []string
+		chosen.ForEach(func(key string) bool {
+			if t.Nodes[key] == nil {
+				removed = append(removed, key)
+			}
+			return true
+		})
+		for _, key := range removed {
 			chosen.Remove(key)
-			if next := follow(key); next != zero {
+			if next := follow(key); next != "" {
 				chosen.Add(next)
 			}
 		}
@@ -136,18 +153,17 @@ func (t *Tree[K, N]) Reindex(roots []*N, visit func(*N), chosen Set[K], cursor K
 	return follow(cursor)
 }
 
-// Parent returns the source parent, or zero for a root or missing key.
-func (t *Tree[K, N]) Parent(key K) K {
+// Parent returns the source parent, or "" for a root or missing key.
+func (t *Tree) Parent(key string) string {
 	if p, ok := t.positions[key]; ok && p.parent >= 0 {
 		return t.order[p.parent]
 	}
-	var zero K
-	return zero
+	return ""
 }
 
 // Directory returns the item itself for directories and its parent for files.
-func (t *Tree[K, N]) Directory(key K) K {
-	if n := t.Nodes[key]; n != nil && t.describe(n).Directory {
+func (t *Tree) Directory(key string) string {
+	if n := t.Nodes[key]; n != nil && t.source.Describe(n).Directory {
 		return key
 	}
 	return t.Parent(key)

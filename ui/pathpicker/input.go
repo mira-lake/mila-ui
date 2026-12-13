@@ -77,7 +77,7 @@ func (h *binding) field() {
 		h.mountEditor(false)
 		ui.DynamicOn(h.view.Get, func(v *view) {
 			o, sess, tok := v.InputOptions, &v.sess, *v.tok
-			controlH, highContrast, reduced := v.size().Height(), v.high, v.reduced
+			controlH, highContrast := v.size().Height(), v.high
 			// Compact inline status indicator inside the field when creating or missing.
 			if !o.Disabled && value.Peek() != "" {
 				if sess.target.WillCreate {
@@ -100,9 +100,9 @@ func (h *binding) field() {
 				divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: controlH - 12, Decorative: true}).Style(s.Background(dividerColor(tok, highContrast)))
 
 				browseLabel := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerBrowse", nil)
-				btn := button.Button(browseLabel, button.Options{Icon: icons.FolderOpen(), Style: button.Style{
-					Size: button.Compact, Variant: button.Quiet, IconOnly: o.Compact, Disabled: o.Disabled, ReduceMotion: reduced,
-				}}).Tooltip(browseLabel).Style(s.Height(controlH - 2))
+				btn := button.Button(browseLabel, button.Options{Icon: icons.FolderOpen, Style: button.Style{
+					Size: button.Compact, Variant: button.Quiet, IconOnly: o.Compact,
+				}}).Disabled(o.Disabled).Tooltip(browseLabel).Style(s.Height(controlH - 2))
 				o.host.click(btn, state.OpenDialog)
 			}
 		})

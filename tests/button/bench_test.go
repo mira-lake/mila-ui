@@ -22,13 +22,12 @@ func BenchmarkPrimaryButtonsFrame(b *testing.B) {
 				for i := range n {
 					button.Button(labels[i], button.Options{
 						Style: button.Style{
-							Variant:      button.Primary,
-							ReduceMotion: true,
+							Variant: button.Primary,
 						},
 					})
 				}
 			})
-		}, testkit.WithSize(800, 320))
+		}, testkit.WithSize(800, 320), testkit.WithReduceMotion(true))
 		tt.Frame()
 		b.ReportAllocs()
 		b.ResetTimer()

@@ -108,10 +108,10 @@ func (d *navState) archiveAction(row ui.Element, id string, list ui.Reader[*navL
 		}
 	}
 	archive := button.UndoButton(st, label("归档", "Archive"), button.UndoButtonOptions{
-		Style:            button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: reduced},
-		Icon:             icons.Archive(),
-		UndoLabelFunc:    label("撤销", "Undo"),
-		SuccessLabelFunc: label("已归档", "Archived"),
+		Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+		Icon:         icons.Archive,
+		UndoLabel:    label("撤销", "Undo"),
+		SuccessLabel: label("已归档", "Archived"),
 		OnCommit: func(ticket uint64) {
 			if d.archives[id] != st {
 				return

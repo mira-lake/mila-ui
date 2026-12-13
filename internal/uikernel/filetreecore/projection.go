@@ -7,12 +7,12 @@ import (
 
 // Row describes a projected directory chain or file. Children is nil for a
 // leaf, and non-nil for a branch, including a directory awaiting its contents.
-type Row[K comparable] struct {
-	Parent    K
+type Row struct {
+	Parent    string
 	Depth     int
-	Chain     []K
+	Chain     []string
 	Label     string
-	Children  []K
+	Children  []string
 	sortName  string
 	directory bool
 }
@@ -26,72 +26,82 @@ func (o Options) excluded(name string, ignored bool) bool {
 	return o.HideIgnored && ignored || o.HideDotFiles && strings.HasPrefix(name, ".")
 }
 
-func (n Node[N]) compactChild() bool {
+func (n Node) compactChild(childCount int) bool {
 	return n.Directory && !n.Incomplete && !n.Loading && !n.Failed && !n.Marked &&
-		!n.ReadOnly && !n.Linked && !n.Ignored && n.SingleSourceChild && len(n.Children) == 1
+		!n.ReadOnly && !n.Linked && !n.Ignored && n.SingleSourceChild && childCount == 1
 }
 
 // Project rebuilds rows and their aliases. A non-nil matcher includes a node
 // when its name, literal path or an eligible descendant matches. Search opens
 // the projection without changing expansion in the source tree.
-func (t *Tree[K, N]) Project(roots []*N, o Options, match func(string) bool, chosen, open Set[K]) {
+func (t *Tree) Project(rootCount int, rootAt func(int) any, o Options, match func(string) bool, chosen, open Set) {
 	t.options = o
-	t.Rows, t.Aliases = make(map[K]Row[K]), make(map[K]K)
-	var matches map[*N]bool
+	t.Rows, t.Aliases = make(map[string]Row), make(map[string]string)
+	var matches map[any]bool
 	if match != nil {
-		matches = make(map[*N]bool)
-		var visit func(*N) bool
-		visit = func(n *N) bool {
-			info := t.describe(n)
+		matches = make(map[any]bool)
+		var visit func(any) bool
+		visit = func(n any) bool {
+			info := t.source.Describe(n)
 			if o.excluded(info.Name, info.Ignored) {
 				return false
 			}
 			found := match(info.Name) || match(info.Path)
-			for _, child := range info.Children {
-				found = visit(child) || found
+			for ci := range t.source.ChildCount(n) {
+				found = visit(t.source.ChildAt(n, ci)) || found
 			}
 			if found {
 				matches[n] = true
 			}
 			return found
 		}
-		for _, root := range roots {
-			visit(root)
+		if rootAt != nil {
+			for i := range rootCount {
+				visit(rootAt(i))
+			}
 		}
 	}
-	var project func([]*N, K, int) []K
-	project = func(nodes []*N, parent K, depth int) []K {
-		capacity := len(nodes)
+	var project func(int, func(int) any, string, int) []string
+	project = func(count int, at func(int) any, parent string, depth int) []string {
+		capacity := count
 		if match != nil {
 			capacity = min(capacity, len(matches))
 		}
-		out := make([]K, 0, capacity)
-		for _, first := range nodes {
-			info := t.describe(first)
+		out := make([]string, 0, capacity)
+		for idx := range count {
+			first := at(idx)
+			info := t.source.Describe(first)
 			if o.excluded(info.Name, info.Ignored) || (match != nil && !matches[first]) {
 				continue
 			}
-			key := t.key(first)
-			chain, names := []K{key}, []string{info.Name}
-			for o.Compact && match == nil && info.compactChild() {
-				child := info.Children[0]
-				next := t.describe(child)
+			cur := first
+			key := t.source.Key(first)
+			chain, names := []string{key}, []string{info.Name}
+			for o.Compact && match == nil && info.compactChild(t.source.ChildCount(cur)) {
+				child := t.source.ChildAt(cur, 0)
+				next := t.source.Describe(child)
 				if !next.Directory || o.excluded(next.Name, next.Ignored) {
 					break
 				}
-				key, info = t.key(child), next
+				cur, key, info = child, t.source.Key(child), next
 				chain, names = append(chain, key), append(names, info.Name)
 			}
 			if t.Nodes[key] == nil || t.Nodes[chain[0]] == nil {
 				continue
 			}
-			row := Row[K]{Parent: parent, Depth: depth, Chain: chain, Label: strings.Join(names, " / ")}
+			row := Row{Parent: parent, Depth: depth, Chain: chain, Label: strings.Join(names, " / ")}
 			if o.SortByName {
 				row.sortName = t.positions[chain[0]].sortName
-				row.directory = t.describe(t.Nodes[key]).Directory
+				row.directory = t.source.Describe(t.Nodes[key]).Directory
 			}
 			if info.Directory {
-				row.Children = project(info.Children, key, depth+1)
+				childCount := t.source.ChildCount(cur)
+				if childCount > 0 {
+					nodeCur := cur
+					row.Children = project(childCount, func(ci int) any { return t.source.ChildAt(nodeCur, ci) }, key, depth+1)
+				} else {
+					row.Children = make([]string, 0)
+				}
 				if len(row.Children) == 0 && !info.Incomplete && !info.Loading && !info.Failed {
 					row.Children = nil
 				}
@@ -113,17 +123,27 @@ func (t *Tree[K, N]) Project(roots []*N, o Options, match func(string) bool, cho
 		}
 		return out
 	}
-	var zero K
-	t.Roots = project(roots, zero, 0)
-	for key := range chosen.All() {
-		if alias, ok := t.Aliases[key]; ok && key != alias {
-			chosen.Remove(key)
-			chosen.Add(alias)
+	if rootCount > 0 && rootAt != nil {
+		t.Roots = project(rootCount, rootAt, "", 0)
+	} else {
+		t.Roots = make([]string, 0)
+	}
+	if chosen != nil && chosen.Len() > 0 {
+		var remapped [][2]string
+		chosen.ForEach(func(key string) bool {
+			if alias, ok := t.Aliases[key]; ok && key != alias {
+				remapped = append(remapped, [2]string{key, alias})
+			}
+			return true
+		})
+		for _, pair := range remapped {
+			chosen.Remove(pair[0])
+			chosen.Add(pair[1])
 		}
 	}
 	open.Clear()
 	for key, row := range t.Rows {
-		if match != nil || *t.describe(t.Nodes[row.Chain[0]]).Expanded {
+		if match != nil || *t.source.Describe(t.Nodes[row.Chain[0]]).Expanded {
 			open.Add(key)
 		}
 	}
@@ -132,14 +152,13 @@ func (t *Tree[K, N]) Project(roots []*N, o Options, match func(string) bool, cho
 }
 
 // VisibleAncestor returns the outermost closed ancestor of a projected row,
-// the row itself if visible, or zero if it was filtered out.
-func (t *Tree[K, N]) VisibleAncestor(key K, open Set[K]) K {
-	var zero K
+// the row itself if visible, or "" if it was filtered out.
+func (t *Tree) VisibleAncestor(key string, open Set) string {
 	row, ok := t.Rows[key]
 	if !ok {
-		return zero
+		return ""
 	}
-	for p := row.Parent; p != zero; p = t.Rows[p].Parent {
+	for p := row.Parent; p != ""; p = t.Rows[p].Parent {
 		if !open.Has(p) {
 			key = p
 		}

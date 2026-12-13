@@ -146,8 +146,8 @@ func renderPopoverQuickPlaces(
 							glyph = icons.Star()
 						}
 					}
-					chip := button.Button(label, button.Options{Icon: glyph, Style: button.Style{
-						Variant: button.Neutral, Size: button.Compact, ReduceMotion: o.ReduceMotion,
+					chip := button.Button(label, button.Options{Icon: func() *ui.SVG { return glyph }, Style: button.Style{
+						Variant: button.Neutral, Size: button.Compact,
 					}}).Tooltip(place.Path).KeepFocus().TabStop(false)
 					o.host.click(chip, func() {
 						if !popupAvailable() {
@@ -171,7 +171,7 @@ func (h *binding) completionHelp() {
 	st := h.state
 	st.ensureHelpContent(h.c)
 	trigger := button.IconButton(st.helpTitle, icons.CircleHelp(), button.Style{
-		Variant: button.Quiet, Size: button.Mini, ReduceMotionFunc: func() bool { return h.view.Get().reduced },
+		Variant: button.Quiet, Size: button.Mini,
 	}).Style(s.Size(20)).KeepFocus().TabStop(false)
 	hover := ui.NewSignal(false)
 	ui.Watch(func() bool { return h.help.Get() || hover.Get() }, func(open, _ bool) { st.helpOpen = open })

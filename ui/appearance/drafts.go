@@ -165,22 +165,24 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 			return fmt.Sprintf("%d DIP", size)
 		},
 		HeaderTrailing: func() {
-			btn := button.Button(func() string { return followLabel("appearanceReadingSizeFollowChip") }, button.Options{
-				Style: button.Style{
-					VariantFunc: func() button.Variant {
-						if explicit() {
-							return button.Quiet
-						}
-						return button.Neutral
-					},
-					Size: button.Small, DisabledFunc: func() bool { return p.disabled() || !explicit() }, ReduceMotion: true,
-				},
-			}).Style(s.Height(22), s.Padding(0, 8), microFont())
-			btn.OnClick(p.action(btn, func() {
-				if ui.Untrack(explicit) {
-					reset()
+			ui.DynamicOn(func() button.Variant {
+				if explicit() {
+					return button.Quiet
 				}
-			}))
+				return button.Neutral
+			}, func(v button.Variant) {
+				btn := button.Button(func() string { return followLabel("appearanceReadingSizeFollowChip") }, button.Options{
+					Style: button.Style{
+						Variant: v,
+						Size:    button.Small,
+					},
+				}).Disabled(func() bool { return p.disabled() || !explicit() }).Style(s.Height(22), s.Padding(0, 8), microFont())
+				btn.OnClick(p.action(btn, func() {
+					if ui.Untrack(explicit) {
+						reset()
+					}
+				}))
+			})
 		},
 	}, func() {
 		slider.ElasticSlider(nil, float64(theme.ReadingSizeMin), float64(theme.ReadingSizeMax), slider.ElasticSliderOptions{

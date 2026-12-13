@@ -128,13 +128,12 @@ func buildCodeBlockCopyTool(
 	var b ui.Element
 	pendingHost := ui.Box().Style(s.Shrink(0)).DimDisabled(false)
 	bStyle := button.Style{
-		Variant:          button.Quiet,
-		Size:             button.Compact,
-		IconOnly:         true,
-		ReduceMotionFunc: reduced.Get,
+		Variant:  button.Quiet,
+		Size:     button.Compact,
+		IconOnly: true,
 	}
 	pendingHost.Children(func() {
-		b = button.Button(label, button.Options{Style: bStyle, IconFunc: glyph.Get}).KeepFocus()
+		b = button.Button(label, button.Options{Style: bStyle, Icon: glyph.Get}).KeepFocus()
 	})
 
 	var (
@@ -1234,15 +1233,14 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 					Label(fullLabel).
 					Tooltip(fullLabel)
 				bStyle := button.Style{
-					Variant:          button.Quiet,
-					Size:             button.Compact,
-					IconOnly:         true,
-					ReduceMotionFunc: hd.reduced.Get,
+					Variant:  button.Quiet,
+					Size:     button.Compact,
+					IconOnly: true,
 				}
 				button.StyleButton(b, bStyle)
 				codechrome.StyleActiveToolWhen(b, checked.Get, .1)
 				applyQuietTint(b, checked.Get)
-				button.RenderContent(b, fullLabel, button.Options{Style: bStyle, Icon: glyph})
+				button.RenderContent(b, fullLabel, button.Options{Style: bStyle, Icon: func() *ui.SVG { return glyph }})
 				attachClickGuard(b, hd.isDisNow, genFn, toggle)
 			}
 
@@ -1313,10 +1311,9 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 					return codeblockcore.CompactToolLabel(collapseLabel(), hm.compact, hd.readTitle())
 				}
 				bStyle := button.Style{
-					Variant:          button.Quiet,
-					Size:             button.Compact,
-					IconOnly:         true,
-					ReduceMotionFunc: hd.reduced.Get,
+					Variant:  button.Quiet,
+					Size:     button.Compact,
+					IconOnly: true,
 				}
 				b := button.Button(fullLabel, button.Options{
 					Style: bStyle,
@@ -1360,9 +1357,8 @@ func buildCompactBlockTitle(hd headerDeps) {
 	}
 	b := button.Button(hd.readTitle, button.Options{
 		Style: button.Style{
-			Variant:          button.Quiet,
-			Size:             button.Compact,
-			ReduceMotionFunc: hd.reduced.Get,
+			Variant: button.Quiet,
+			Size:    button.Compact,
 		},
 		Content: func() {
 			ui.Show(hd.collapsedSig, func() {

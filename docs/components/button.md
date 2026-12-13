@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -46,19 +47,20 @@ Build each control once in the view. Its element remains valid while mounted.
 Keep signals with the object and window they describe. In a changing list, key
 `ui.For` by the original object ID. Supply callbacks such as `addProject` from
 the host. Bind changing labels directly to a string signal or a `func() string`.
-For options such as `Busy` and `Disabled`, the corresponding `BusyFunc` and
-`DisabledFunc` override the static fields.
+Reactive boolean states such as `Style.Busy` and `Style.Selected` take `prop.Bool`
+(`prop.True`, `prop.Flag`, or a `func() bool`); disable buttons using native
+`.Disabled(...)` on the returned element or an ancestor.
 
 ## Text and icons
 
 ```go
 button.Button("Add project", button.Options{
 	Style: button.Style{Variant: button.Primary},
-	Icon:  icons.Plus(),
+	Icon:  icons.Plus,
 }).OnClick(addProject)
 
 button.Button("Continue", button.Options{
-	EndIcon: icons.ArrowRight(),
+	EndIcon: icons.ArrowRight,
 }).OnClick(continueAction)
 
 button.IconButton("Copy", icons.Copy(), button.Style{
@@ -105,13 +107,12 @@ comfort matters.
 
 ```go
 fast := ui.NewSignal(false)
-button.ToggleButton(fast, "Fast", button.Options{Icon: icons.Zap()})
+button.ToggleButton(fast, "Fast", button.Options{Icon: icons.Zap})
 ```
 
 A click or Space toggles the bound `*ui.Signal[bool]`. Observe the updated
-value in `OnChange` and leave the native click handler in place. Both
-`ToggleButton` and `ModeButton` accept a read-only `ui.Reader[bool]` for
-display. A nil binding shows an unavailable, unchecked toggle.
+value in `OnChange` and leave the native click handler in place. A nil binding
+shows an unavailable, unchecked toggle.
 The label stays Fast while the persistent pressed state changes. Set
 `Style.IconOnly` for the separate favorite/star presentation; its label supplies
 both the accessible name and tooltip. Disabled/busy suppress changes. For a
@@ -123,11 +124,10 @@ stop and merge adjacent active fills (`ToggleGroup-01`..`03`), use
 
 ```go
 buildMode := ui.NewSignal(false) // false selects Plan, true selects Build.
-button.ModeButton(buildMode,
-	button.ButtonMode{Label: "Plan", Icon: icons.Lightbulb(), Variant: button.Neutral},
-	button.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: button.Primary},
-	button.Style{},
-)
+button.ModeButton(buildMode, [2]button.ButtonMode{
+	{Label: prop.Str("Plan"), Icon: icons.Lightbulb, Variant: button.Neutral},
+	{Label: prop.Str("Build"), Icon: icons.Wrench, Variant: button.Primary},
+}, button.Style{})
 ```
 
 This shows exactly one mode. Clicking or Space replaces its text, glyph and
@@ -157,7 +157,7 @@ parts.Popup(func(panel ui.Element) {
 
 `MenuButton` returns native `*ui.MenuParts`. Give each menu its own open signal.
 Supply an ellipsis `Icon` and `Style.IconOnly` for the icon-only form. Text
-triggers get a trailing chevron unless `EndIcon` or `EndIconFunc` supplies
+triggers get a trailing chevron unless `EndIcon` supplies
 another glyph. MyGo owns pointer/Enter/Space/Down
 opening, item navigation, Escape/outside dismissal and focus return. Opening or
 closing without choosing an item never executes an item callback.
@@ -166,8 +166,10 @@ chevron points up until dismissal. Caller-supplied trailing glyphs remain intact
 
 ```go
 exportOpen := ui.NewSignal(false)
-action, parts := button.SplitButton(exportOpen, "Export", "Other export options",
-	button.Options{Icon: icons.Download()})
+action, parts := button.SplitButton(exportOpen, "Export", button.SplitOptions{
+	Button:    button.Options{Icon: icons.Download},
+	MenuLabel: prop.Str("Other export options"),
+})
 action.OnClick(exportDefault)
 parts.Popup(func(panel ui.Element) {
 	menu.StyleMenuPanel(panel)
@@ -193,7 +195,7 @@ before its `OnClick` runs. The host owns the work behind each action.
 
 Here `busy` and `done` are host-owned `*ui.Signal[bool]` values. The `start`
 handler clears `done` and sets `busy`. Clear `busy` when the job ends and
-set `done` only on success. Omit `IconFunc` for text alone or set
+set `done` only on success. Omit `Icon` for text alone or set
 `Style.IconOnly` for a square action.
 
 ```go
@@ -204,13 +206,13 @@ label := func() string {
 	return "Submit"
 }
 button.LoadingButton(label, button.Options{
-	IconFunc: func() *ui.SVG {
+	Icon: func() *ui.SVG {
 		if done.Get() {
 			return icons.Check()
 		}
 		return icons.Download()
 	},
-	Style: button.Style{Variant: button.Primary, BusyFunc: busy.Get},
+	Style: button.Style{Variant: button.Primary, Busy: busy.Get},
 }).Style(s.AlignSelf(s.Start)).OnClick(start)
 ```
 
@@ -235,15 +237,15 @@ instead. Loading itself never selects or changes the width policy.
 ```go
 angle := ui.NewSignal(float32(0))
 button.Button("Rotate icon", button.Options{
-	Icon: icons.RefreshCw(), IconAngleFunc: angle.Get,
+	Icon: icons.RefreshCw, IconAngle: angle.Get,
 }).OnClick(func() { angle.Update(func(v float32) float32 { return v + 360 }) })
 ```
 
 Only the leading glyph rotates, using native 200ms animation; text and target
-stay still. `button.Style.ReduceMotion` or the system preference applies the
-final angle immediately and removes press movement. For a stateful chevron,
-use a `ToggleButton` with an `IconAngleFunc` that reads the toggle signal
-and returns 0 or 180 degrees. Set `IconAngle` for a fixed rotation.
+stay still. Scoped `theme.WithReducedMotion`, `motion.Adopt`, or the system
+preference applies the final angle immediately and removes press movement. For
+a stateful chevron, use a `ToggleButton` with an `IconAngle` closure that reads
+the toggle signal and returns 0 or 180 degrees.
 
 ## Pixel field actions
 
@@ -258,14 +260,14 @@ label := func() string {
 	return "Compact context"
 }
 button.PixelButton(label, button.PixelButtonOptions{
-	IconFunc: func() *ui.SVG {
+	Icon: func() *ui.SVG {
 		if done.Get() {
 			return icons.Check()
 		}
 		return icons.Minimize2()
 	},
-	Style: button.Style{Size: button.Small, BusyFunc: running.Get, DisabledFunc: unavailable.Get},
-}).Style(s.MinWidth(156)).OnClick(requestCompaction)
+	Style: button.Style{Size: button.Small, Busy: running.Get},
+}).Disabled(unavailable.Get).Style(s.MinWidth(156)).OnClick(requestCompaction)
 ```
 
 `PixelButton` paints a grid of 3-DIP cells on the existing face. At rest it
@@ -296,14 +298,14 @@ material on the face, not a status badge. Quiet and non-primary icon-only
 actions keep the family's transparent rest face; the field reads most clearly
 on a bordered or filled face.
 
-Use `button.SummaryField` (or `button.SummaryFieldWithMotion` with an explicit `reduceMotion` flag) to paint the compaction texture on an existing disclosure. For a continuous retry wait, attach `button.RetryField` (or `button.RetryFieldWithMotion`) to the header while waiting. A soft wave moves through the shared pixel grid, and reduced motion keeps it still. Both decorations preserve the host control’s keyboard and disclosure behavior.
+Use `button.SummaryField` to paint the compaction texture on an existing disclosure. For a continuous retry wait, attach `button.RetryField` to the header while waiting. A soft wave moves through the shared pixel grid, and scoped or system reduced motion keeps it still. Both decorations preserve the host control’s keyboard and disclosure behavior.
 
 ## Compatibility and action groups
 
 Use `button.StyleButton(ui.Button("Save"), style)` to style a native button.
-It preserves the content and the native disabled state when `Style.Disabled`
-and `Style.DisabledFunc` are unset. `Busy` blocks actions without adding
-progress content. Configure availability before attaching `OnClick`.
+It preserves the content and the element's native disabled state. `Busy` blocks
+actions without adding progress content. Configure availability before attaching
+`OnClick`.
 
 `button.ActionGroup().Children(...)` builds an aligned wrapping row.
 Every enabled action has its own Tab stop. Enter or Space activates an
@@ -327,7 +329,7 @@ normal contrast; explicitly disabled buttons and disabled parent groups still di
 Standalone non-primary icon-only actions use a transparent resting face. Hover/press show
 a soft face; destructive icons keep their danger ink and danger feedback.
 Use `ToggleButton` for an on/off action with a persistent selected face. For a host-controlled destination or active filter, bind
-`Style.SelectedFunc` or set `Style.Selected`. Both expose checked semantics.
+`Style.Selected` (`prop.Bool`). It exposes checked semantics.
 Neutral and quiet actions also show a selected face.
 
 ## Hold to confirm
@@ -336,9 +338,9 @@ Neutral and quiet actions also show a selected face.
 confirmed := ui.NewSignal(false)
 button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
 	Style:          button.Style{Variant: button.Danger},
-	Icon:           icons.Trash2(),
+	Icon:           icons.Trash2,
 	Duration:       600 * time.Millisecond,
-	ConfirmedLabel: "Delete confirmed",
+	ConfirmedLabel: prop.Str("Delete confirmed"),
 	OnConfirm:      requestDelete,
 })
 ```
@@ -357,11 +359,10 @@ zero. While focused and enabled, the button takes unmodified Space and Enter
 before enclosing shortcuts. Escape cancels the hold and still reaches any host
 handler. Key auto-repeat cannot restart the timer.
 
-Bind `Style.DisabledFunc` or `Style.BusyFunc` to changing availability.
+Bind native `.Disabled(...)` or `Style.Busy` to changing availability.
 When hiding an ancestor during a hold, use the same condition to disable
 the button or unmount it with `ui.Show` so the deadline cannot fire first.
-Switching the signal through `ConfirmedFunc` cancels an active hold and clears
-its motion. Progress needs only paint updates and one deadline timer. Reduced
+Wrap the control in `ui.DynamicOn` to switch confirmation signals cleanly. Progress needs only paint updates and one deadline timer. Reduced
 motion suppresses press scale while keeping the essential timed fill.
 
 The host owns the actual archive, delete or revoke operation and its receipt.
@@ -392,9 +393,9 @@ The returned slider is the focus target. A nil confirmation signal disables it.
 confirmed := ui.NewSignal(false)
 button.SlideConfirm(confirmed, "Slide to delete worktree", button.SlideConfirmOptions{
 	Variant:        button.SlideDanger,
-	ArmedLabel:     "Release to delete",
-	ConfirmedLabel: "Deletion confirmed",
-	BusyFunc:       running.Get,
+	ArmedLabel:     prop.Str("Release to delete"),
+	ConfirmedLabel: prop.Str("Deletion confirmed"),
+	Busy:           running.Get,
 	OnConfirm:      requestDeleteWorktree,
 })
 ```
@@ -424,10 +425,9 @@ blocked, and pressing `Enter`/`Space` before arming never confirms. `ArmedLabel`
 customizes the pointer-drag release prompt while keyboard arming uses
 `KeyArmedLabel` (defaulting to a localized Enter/Space prompt so pointer copy
 never overrides keyboard instructions). `Escape`, focus loss, pointer cancel,
-hiding, disabling or `Busy` cancels any active gesture. When reusing a
-mounted slider, bind `ConfirmedFunc` to the target's signal and `TargetKeyFunc`
-to its stable ID. Changing either the signal or the target key cancels an
-active gesture.
+hiding, disabling or `Busy` cancels any active gesture. When switching targets
+or signals dynamically, wrap the slider in `ui.DynamicOn` and set `TargetKey`
+to the target's stable ID.
 
 The host manages execution and reset. `Busy` docks the handle with a
 paint-only orbital indicator and blocks re-entry without claiming success or
@@ -486,7 +486,7 @@ button.ExpandingIconButton("Branch from here", icons.GitFork(), button.Style{
 
 It remains one native button, with its full accessible name and tooltip while
 collapsed. Hover or focus reveals the label over 180 ms. Leaving and blurring
-collapses it unless `Style.Selected` or `Style.SelectedFunc` keeps it open.
+collapses it unless `Style.Selected` keeps it open.
 The leading glyph stays in its fixed size-dependent slot. Trailing
 text expands inside a clipping region, capped at 200 DIPs with ellipsis. Start
 anchoring follows layout direction. Reduced motion changes width immediately.
@@ -519,8 +519,8 @@ full-size face after hover ends so the reservoir remains legible. Reduced motion
 feathered meniscus and press movement while retaining the essential timed level.
 
 Keep one `UndoButtonState` per object and window. Its zero value is ready.
-Do not copy it while active or reuse it for another object. If a mounted
-control switches objects, supply the current state through `StateFunc`.
+Do not copy it while active or reuse it for another object. When switching
+objects dynamically, wrap the control in `ui.DynamicOn`.
 Nil state or `OnCommit` disables the button. `Style.IconOnly`
 selects the square form; `Icon` defaults to `icons.Timer()`. Supply the actual
 action icon, such as `icons.Archive()`. `UndoLabel`, `BusyLabel`, `SuccessLabel`
@@ -567,6 +567,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // ArchiveExample owns one original item's demonstration state.
@@ -591,10 +592,10 @@ func (a *ArchiveExample) View() {
 		}
 	})
 	button.UndoButton(&a.Undo, "Archive", button.UndoButtonOptions{
-		Icon:         icons.Archive(),
+		Icon:         icons.Archive,
 		Duration:     2500 * time.Millisecond,
-		UndoLabel:    "Undo archive",
-		SuccessLabel: "Archived",
+		UndoLabel:    prop.Str("Undo archive"),
+		SuccessLabel: prop.Str("Archived"),
 		OnCommit: func(ticket uint64) {
 			cancelReceipt = c.After(400*time.Millisecond, func() {
 				cancelReceipt = nil
@@ -628,10 +629,10 @@ or `button.SendStreaming` as the request progresses.
 
 ```go
 button.SendButton(button.SendButtonOptions{
-	StatusFunc: status.Get,
-	EmptyFunc:  func() bool { return strings.TrimSpace(draft.Get()) == "" },
-	OnSend:     send,
-	OnStop:     stop,
+	Status: status.Get,
+	Empty:  func() bool { return strings.TrimSpace(draft.Get()) == "" },
+	OnSend: send,
+	OnStop: stop,
 })
 ```
 

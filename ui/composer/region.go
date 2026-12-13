@@ -77,7 +77,7 @@ func (b *composerBinding) expandButton() {
 		if expanded {
 			icon, tip = icons.Minimize2(), i18n.Text("composerCollapse", nil)
 		}
-		btn := button.IconButton(tip, icon, button.Style{Variant: button.Quiet, Size: button.Mini, ReduceMotionFunc: func() bool { return view().reduced }})
+		btn := button.IconButton(tip, icon, button.Style{Variant: button.Quiet, Size: button.Mini})
 		btn.Style(s.Position(s.Absolute), s.Top(0), s.InsetEnd(0), s.ZIndex(2), s.Width(composerExpandBadgeSize), s.Height(composerExpandBadgeSize), s.Dynamic(func() s.Attr {
 			f := view()
 			face := func(h, p, k bool) s.Attr {

@@ -235,13 +235,14 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 					s.Gap(theme.SpaceInline),
 				).Children(func() {
 					if o.Query != nil || o.QueryFunc != nil {
+						readSearchLabel, _, _ := readers.InitialString(o.SearchLabel, o.SearchLabelFunc)
+						readSearchPlaceholder, _, _ := readers.InitialString(o.SearchPlaceholder, o.SearchPlaceholderFunc)
 						search := func(query *ui.Signal[string], onClear func()) {
 							ui.Box().Style(s.Width(searchW), s.NoShrink(true)).Children(func() {
 								input.SearchInput(query, input.SearchOptions{
-									Label: o.SearchLabel, LabelFunc: o.SearchLabelFunc, Placeholder: o.SearchPlaceholder, PlaceholderFunc: o.SearchPlaceholderFunc,
-									Size: theme.ControlSmall, Appearance: input.Filled, DisabledFunc: isDisabled,
-									ReduceMotion: o.Tree.ReduceMotion, ReduceMotionFunc: o.Tree.ReduceMotionFunc, OnClear: onClear,
-								})
+									Label: readSearchLabel, Placeholder: readSearchPlaceholder,
+									Size: theme.ControlSmall, Appearance: input.Filled, OnClear: onClear,
+								}).Disabled(isDisabled)
 							})
 						}
 						if o.QueryFunc != nil {
@@ -312,11 +313,9 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 						readEnter, _, _ := readers.InitialString(o.BatchEnterLabel, o.BatchEnterLabelFunc)
 						readExit, _, _ := readers.InitialString(o.BatchExitLabel, o.BatchExitLabelFunc)
 						batchStyle := button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Small,
-							SelectedFunc: readBatchActive,
-							DisabledFunc: func() bool { return isDisabled() || (readBatchDisabled() && !readBatchActive()) },
-							ReduceMotion: o.Tree.ReduceMotion, ReduceMotionFunc: o.Tree.ReduceMotionFunc,
+							Variant:  button.Quiet,
+							Size:     button.Small,
+							Selected: readBatchActive,
 						}
 						batchBtn := button.Button(func() string {
 							loc := i18n.ResolveLocaleIn(c)
@@ -331,9 +330,9 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 							}
 							return i18n.TextFor(loc, "collectionBatchManage", nil)
 						}, button.Options{
-							Icon:  icons.ListChecks(),
+							Icon:  icons.ListChecks,
 							Style: batchStyle,
-						})
+						}).Disabled(func() bool { return isDisabled() || (readBatchDisabled() && !readBatchActive()) })
 						batchBlocked := mount.GuardSelfRelease(batchBtn, probe)
 						batchBtn.OnClick(func() {
 							if batchBlocked() || isDisabledNow() {
@@ -558,15 +557,13 @@ func renderCollectionEmpty(
 				})
 			}
 			btnStyle := button.Style{
-				Variant:      button.Neutral,
-				Size:         button.Small,
-				DisabledFunc: isDisabled,
-				ReduceMotion: o.Tree.ReduceMotion, ReduceMotionFunc: o.Tree.ReduceMotionFunc,
+				Variant: button.Neutral,
+				Size:    button.Small,
 			}
 			if actionDyn || initActionLabel != "" {
 				ui.Show(func() bool { return readActionLabel() != "" }, func() {
 					ui.Box().Style(s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
-						mountAction(button.Button(readActionLabel, button.Options{Style: btnStyle}))
+						mountAction(button.Button(readActionLabel, button.Options{Style: btnStyle}).Disabled(isDisabled))
 					})
 				})
 			}

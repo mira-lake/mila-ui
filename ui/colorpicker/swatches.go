@@ -566,11 +566,9 @@ func swatchesStrip(
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerSwatchAdd", nil)
 					}
 					addBtn := button.IconButton(addLabel, icons.Plus(), button.Style{
-						Size:             button.Compact,
-						Variant:          button.Quiet,
-						DisabledFunc:     func() bool { return !canMutateFn() },
-						ReduceMotionFunc: reduced.Get,
-					}).Style(s.Dynamic(func() s.Attr {
+						Size:    button.Compact,
+						Variant: button.Quiet,
+					}).Disabled(func() bool { return !canMutateFn() }).Style(s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
 						return s.Of(
 							s.Width(swatchSize),

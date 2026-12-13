@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -477,7 +478,7 @@ func TestKeyboardReorderFocusRetentionStatePreservationAndBoundaries(t *testing.
 						Disabled: e.disabled,
 						Actions: func() {
 							input.Input(drafts[id], input.Options{
-								Label: "note " + id,
+								Label: prop.Str("note " + id),
 							}).Style(s.Width(120))
 						},
 					}

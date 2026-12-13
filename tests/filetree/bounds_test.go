@@ -38,17 +38,15 @@ func TestFileTreeFiniteDimensions(t *testing.T) {
 
 func TestFileTreeIndexChangesDuringRowConstruction(t *testing.T) {
 	st := outlineTestTree()
-	remove := ui.NewSignal(false).OwnedWrite()
+	st.Nodes[0].Expanded = false
+	removed := false
 	h := testkit.New(t, func() {
 		filetree.FileTree(&st, filetree.Options{
-			TrailingFunc: func() func(filetree.Item) {
-				doRemove := remove.Get()
-				return func(key filetree.Item) {
-					if doRemove && key.ID == "src" {
-						remove.Set(false)
-						st.Replace(st.Nodes[:1])
-						st.Selection()
-					}
+			Trailing: func(key filetree.Item) {
+				if !removed && key.ID == "one" {
+					removed = true
+					st.Replace(st.Nodes[:1])
+					st.Selection()
 				}
 			},
 		})
@@ -56,24 +54,23 @@ func TestFileTreeIndexChangesDuringRowConstruction(t *testing.T) {
 	if !h.HasText("docs") {
 		t.Fatal("expected original directory")
 	}
-	remove.Set(true)
+	clickControl(t, h, "src")
 	h.Frame()
-	if remove.Peek() || h.HasText("docs") || !h.HasText("two.go") {
+	if !removed || h.HasText("docs") || !h.HasText("two.go") {
 		t.Fatal("outline did not reconcile a row removed while building")
 	}
 }
 
 func TestFileTreeProjectionSkipsUnindexedRowUntilInvalidated(t *testing.T) {
 	st := outlineTestTree()
-	sortMode := ui.NewSignal(filetree.FileTreeSortHost)
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{SortFunc: sortMode.Get})
+		filetree.FileTree(&st, filetree.Options{})
 	}, testkit.WithSize(500, 400))
 	if !h.HasText("one.go") {
 		t.Fatal("indexed child missing")
 	}
 	st.Nodes[0].Children[0] = &filetree.FileNode{ID: "new", Name: "new.go", Path: "/src/new.go"}
-	sortMode.Set(filetree.FileTreeSortName)
+	st.SetSort(filetree.FileTreeSortName)
 	h.Frame()
 	if h.HasText("new.go") || !h.HasText("two.go") {
 		t.Fatal("projected an unindexed node or lost its indexed sibling")
@@ -93,10 +90,12 @@ func TestRenameWithCollapsedViewportSettlesAndResumes(t *testing.T) {
 	}
 	height := ui.NewSignal(float32(1))
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{
-			HeightFunc: height.Get,
-			Search:     true,
-			OnAction:   func(filetree.FileTreeActionRequest) {},
+		ui.Column().Style(s.Width(s.Fill), s.Height(func() s.Length { return s.Length(height.Get()) })).Children(func() {
+			filetree.FileTree(&st, filetree.Options{
+				FillHeight: true,
+				Search:     true,
+				OnAction:   func(filetree.FileTreeActionRequest) {},
+			})
 		})
 	}, testkit.WithSize(450, 400))
 	h.SetLocale("en")

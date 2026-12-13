@@ -54,7 +54,7 @@ func TestRevealActionsKeyboardReachableWithoutDisclosureAndDisabledSafe(t *testi
 				card.ExpandableCard(nil, card.ExpandableCardOptions{
 					Title: "Artifacts", Flat: true, RevealActions: true,
 					Actions: func() {
-						button.Button("Filter", button.Options{Style: button.Style{ReduceMotion: true}}).OnClick(func() { calls++ })
+						button.Button("Filter", button.Options{}).OnClick(func() { calls++ })
 					},
 				}, nil).Style(s.Width(300))
 			})

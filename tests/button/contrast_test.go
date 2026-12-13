@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -54,10 +55,10 @@ func checkPrimaryButtonBoundary(t *testing.T, o theme.AppearanceOptions, surroun
 	tt := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(surround), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			button.Button("Save", button.Options{
-				Style: button.Style{Variant: button.Primary, ReduceMotion: true},
+				Style: button.Style{Variant: button.Primary},
 			})
 		})
-	}, testkit.WithSize(110, 70), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(o.HighContrast))
+	}, testkit.WithSize(110, 70), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(o.HighContrast), testkit.WithReduceMotion(true))
 	tok := tt.Tokens().Peek()
 	floor := theme.ContrastNonText
 	if tok.HighContrast {
@@ -104,9 +105,10 @@ func TestSlidePrimaryPuckAndWakeContrast(t *testing.T) {
 							s.Justify(s.Center),
 							s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 						).Children(func() {
+							glyphFn := func() *ui.SVG { return glyph }
 							button.SlideConfirm(confirmed, label, button.SlideConfirmOptions{
-								Variant: button.SlidePrimary, Icon: glyph, ArmedIcon: glyph, Threshold: .98,
-								ArmedLabel: ready, BusyLabel: working, BusyFunc: busy.Get,
+								Variant: button.SlidePrimary, Icon: glyphFn, ArmedIcon: glyphFn, Threshold: .98,
+								ArmedLabel: prop.Str(ready), BusyLabel: prop.Str(working), Busy: busy.Get,
 							})
 						})
 					}, testkit.WithSize(360, 100), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(highContrast))

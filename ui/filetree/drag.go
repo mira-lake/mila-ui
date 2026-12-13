@@ -3,9 +3,9 @@ package filetree
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // A source issues at most one payload. Starting a new gesture retires
@@ -40,29 +40,22 @@ func (d *rowDrag) valid() bool {
 	}
 	m := d.source.owner.view
 	if m.dirty {
-		d.source.owner.prepare(m.compact)
+		d.source.owner.prepare()
 	}
 	for _, item := range d.items {
-		if m.Nodes[item] == nil {
+		if m.nodeForItem(item) == nil {
 			return false
 		}
 	}
 	return true
 }
 
-func (rt *treeRuntime) liveAllowExternalDrag() bool {
-	if rt.o.AllowExternalDragFunc != nil {
-		return ui.Untrack(rt.o.AllowExternalDragFunc)
-	}
-	return rt.o.AllowExternalDrag
-}
-
 func (rt *treeRuntime) ensureDragSource(s *State, m *fileTreeModel) *rowDragSource {
 	if s == nil || m == nil {
 		return nil
 	}
-	allowExt := rt.liveAllowExternalDrag()
-	readOnly := rt.liveReadOnly()
+	allowExt := readers.PeekBool(rt.o.AllowExternalDrag)
+	readOnly := readers.PeekBool(rt.o.ReadOnly)
 	if !rt.isAvailableNow() || (!allowExt && (rt.o.OnAction == nil || readOnly)) {
 		m.drag = nil
 		return nil
@@ -74,7 +67,7 @@ func (rt *treeRuntime) ensureDragSource(s *State, m *fileTreeModel) *rowDragSour
 }
 
 func (rt *treeRuntime) dragPayload(rows []int) any {
-	s, m := rt.boundState, rt.boundModel
+	s, m := rt.st, rt.boundModel
 	if s == nil || m == nil || len(rows) == 0 {
 		return nil
 	}
@@ -82,26 +75,29 @@ func (rt *treeRuntime) dragPayload(rows []int) any {
 	if d == nil || d.rt != rt || d.issued || !d.pressed || !d.current() {
 		return nil
 	}
-	allowExt := rt.liveAllowExternalDrag()
-	readOnly := rt.liveReadOnly()
+	allowExt := readers.PeekBool(rt.o.AllowExternalDrag)
+	readOnly := readers.PeekBool(rt.o.ReadOnly)
 	if !allowExt && (rt.o.OnAction == nil || readOnly) {
 		return nil
 	}
 	m.dirPress = nil
-	flat := flatRowList(m.flatItems())
+	flat := flatRowList(m.flatKeys())
 	filtered := make([]int, 0, len(rows))
 	for _, idx := range rows {
 		if idx >= 0 && idx < len(flat) {
 			filtered = append(filtered, idx)
 		}
 	}
-	top := m.DragItems(flat, filtered)
-	if len(top) == 0 {
+	topKeys := m.DragItems(flat, filtered)
+	if len(topKeys) == 0 {
 		return nil
 	}
-	entries := make([]filedrag.Entry, len(top))
-	for i, item := range top {
-		n := m.Nodes[item]
+	topItems := make([]Item, len(topKeys))
+	entries := make([]filedrag.Entry, len(topKeys))
+	for i, k := range topKeys {
+		item := m.keys.item(k)
+		topItems[i] = item
+		n := m.node(k)
 		name := ""
 		dir := false
 		if n != nil {
@@ -116,19 +112,19 @@ func (rt *treeRuntime) dragPayload(rows []int) any {
 	d.active = true
 	d.issued = true
 	rt.dragActiveSig.Set(true)
-	drag := &rowDrag{source: d, items: top}
+	drag := &rowDrag{source: d, items: topItems}
 	return filedrag.Payload{
 		Owner: d.owner, Internal: drag, Ref: filedrag.SourceRef(d.ref), Items: entries,
 		Valid: func() bool {
-			return allowExt && drag.valid() && rt.liveAllowExternalDrag()
+			return allowExt && drag.valid() && readers.PeekBool(rt.o.AllowExternalDrag)
 		},
 	}
 }
 
 func (m *fileTreeModel) clearHover() {
 	for _, view := range m.views {
-		if rt := view.Value(); rt != nil {
-			rt.clearHover()
+		if view != nil {
+			view.clearHover()
 		}
 	}
 }
@@ -139,7 +135,7 @@ func (rt *treeRuntime) clearHover() {
 		rt.hoverCancel = nil
 		cancel()
 	}
-	rt.hover = Item{}
+	rt.hoverKey = ""
 }
 
 // A matching State alone is insufficient: separate views of it can have
@@ -156,7 +152,7 @@ func (rt *treeRuntime) moveSource(p filedrag.Payload) *rowDrag {
 func (rt *treeRuntime) movableItems(p filedrag.Payload, target Item) []Item {
 	check := func() []Item {
 		drag := rt.moveSource(p)
-		if drag == nil || rt.o.OnAction == nil || rt.liveReadOnly() || !drag.source.owner.CanMove(drag.items, target) {
+		if drag == nil || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) || !drag.source.owner.CanMove(drag.items, target) {
 			return nil
 		}
 		return drag.items
@@ -176,64 +172,63 @@ func (rt *treeRuntime) movableItems(p filedrag.Payload, target Item) []Item {
 func (rt *treeRuntime) clearDropHover() {
 	rt.clearHover()
 	rt.dragOverPayload = nil
-	rt.dragOverKeySig.Set(Item{})
+	rt.dragOverKeySig.Set("")
 	rt.dragOverValidSig.Set(false)
 }
 
-func (rt *treeRuntime) handleDragOver(key Item, payload filedrag.Payload, over bool) {
-	s, m := rt.boundState, rt.boundModel
+func (rt *treeRuntime) handleDragOver(key string, payload filedrag.Payload, over bool) {
+	s, m := rt.st, rt.boundModel
 	if !over {
 		if rt.dragOverKeySig.Peek() == key {
 			rt.clearDropHover()
 		}
 		return
 	}
-	if s == nil || m == nil || !rt.canActFor(s, m) || rt.o.OnAction == nil || rt.liveReadOnly() {
+	if s == nil || m == nil || !rt.canActFor(s, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
 		rt.clearDropHover()
 		return
 	}
-	n := m.Nodes[key]
+	n := m.node(key)
 	if n == nil || !n.Directory {
 		rt.clearDropHover()
 		return
 	}
 	cp := payload
 	rt.dragOverPayload = &cp
-	valid := rt.movableItems(payload, key) != nil
+	valid := rt.movableItems(payload, m.keys.item(key)) != nil
 	rt.dragOverKeySig.Set(key)
 	rt.dragOverValidSig.Set(valid)
 	rt.scheduleHoverExpand(s, m, key, payload, valid)
 }
 
-func (rt *treeRuntime) scheduleHoverExpand(s *State, m *fileTreeModel, key Item, payload filedrag.Payload, valid bool) {
+func (rt *treeRuntime) scheduleHoverExpand(s *State, m *fileTreeModel, key string, payload filedrag.Payload, valid bool) {
 	if !valid || m.open.Has(key) {
-		if rt.hover == key {
+		if rt.hoverKey == key {
 			rt.clearHover()
 		}
 		return
 	}
-	if rt.hover == key && rt.hoverCancel != nil {
+	if rt.hoverKey == key && rt.hoverCancel != nil {
 		return
 	}
 	rt.clearHover()
-	rt.hover = key
-	gen := rt.ownerGen.Peek()
+	rt.hoverKey = key
 	rt.hoverCancel = rt.c.After(600*time.Millisecond, func() {
-		if !rt.alive || rt.ownerGen.Peek() != gen || rt.boundState != s || rt.boundModel != m {
+		if !rt.alive || rt.st != s || rt.boundModel != m {
 			return
 		}
-		if rt.hover != key {
+		if rt.hoverKey != key {
 			return
 		}
-		rt.hover = Item{}
+		rt.hoverKey = ""
 		rt.hoverCancel = nil
-		if !rt.canActFor(s, m) || rt.o.OnAction == nil || rt.liveReadOnly() {
+		if !rt.canActFor(s, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
 			return
 		}
 		if rt.dragOverKeySig.Peek() != key {
 			return
 		}
-		if rt.movableItems(payload, key) == nil {
+		if rt.movableItems(payload, m.keys.item(key)) == nil {
 			rt.dragOverValidSig.Set(false)
 			return
 		}
@@ -262,16 +257,12 @@ func (rt *treeRuntime) cancelIssuedDrag() {
 }
 
 func (rt *treeRuntime) recheckActiveDragHover() {
-	if rt.viewTick.Peek() == 0 {
-		// Register once in the tree's initial synchronization scope.
-		rt.body.OnPressInside(rt.cancelIssuedDrag).OnPressOutside(rt.cancelIssuedDrag)
-	}
 	key := rt.dragOverKeySig.Peek()
-	if key == (Item{}) || rt.dragOverPayload == nil {
+	if key == "" || rt.dragOverPayload == nil {
 		return
 	}
-	s, m := rt.boundState, rt.boundModel
-	if s == nil || m == nil || !rt.canActFor(s, m) || rt.o.OnAction == nil || rt.liveReadOnly() {
+	s, m := rt.st, rt.boundModel
+	if s == nil || m == nil || !rt.canActFor(s, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
 		rt.clearDropHover()
 		return
 	}
@@ -280,15 +271,15 @@ func (rt *treeRuntime) recheckActiveDragHover() {
 		rt.clearDropHover()
 		return
 	}
-	valid := rt.movableItems(payload, key) != nil
+	valid := rt.movableItems(payload, m.keys.item(key)) != nil
 	rt.dragOverValidSig.Set(valid)
 	rt.scheduleHoverExpand(s, m, key, payload, valid)
 }
 
-func (rt *treeRuntime) handleDrop(key Item, payload filedrag.Payload) {
-	s, m := rt.boundState, rt.boundModel
+func (rt *treeRuntime) handleDrop(key string, payload filedrag.Payload) {
+	s, m := rt.st, rt.boundModel
 	rt.clearDropHover()
-	if s == nil || m == nil || !rt.canActFor(s, m) || rt.o.OnAction == nil || rt.liveReadOnly() {
+	if s == nil || m == nil || !rt.canActFor(s, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
 		return
 	}
 	if m.drag != nil {
@@ -296,11 +287,12 @@ func (rt *treeRuntime) handleDrop(key Item, payload filedrag.Payload) {
 		m.drag.pressed = false
 	}
 	rt.dragActiveSig.Set(false)
-	if items := rt.movableItems(payload, key); items != nil {
-		if !rt.canActFor(s, m) || rt.o.OnAction == nil || rt.liveReadOnly() {
+	target := m.keys.item(key)
+	if items := rt.movableItems(payload, target); items != nil {
+		if !rt.canActFor(s, m) || rt.o.OnAction == nil || readers.PeekBool(rt.o.ReadOnly) {
 			return
 		}
-		if q, ok := s.Request(FileTreeMove, key, items, ""); ok {
+		if q, ok := s.Request(FileTreeMove, target, items, ""); ok {
 			rt.o.OnAction(q)
 		}
 	}

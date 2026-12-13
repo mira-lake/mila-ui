@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -43,10 +44,9 @@ func renderFilesTreePane(
 		query := ui.NewSignal(state.Tree.Query)
 		ui.Watch(query.Get, func(q, _ string) { state.Tree.SetQuery(q) })
 		searchEl := input.SearchInput(query, input.SearchOptions{
-			Label:        searchLabel,
-			Placeholder:  searchLabel,
-			Size:         button.Small,
-			ReduceMotion: reduced,
+			Label:       prop.Str(searchLabel),
+			Placeholder: prop.Str(searchLabel),
+			Size:        button.Small,
 		}).Key("files-search").Style(s.Width(s.Fill)).Style(s.MinWidth(0)).Ref(&state.searchHandle)
 		if (isNarrowSwap && state.narrowTreeJustOpened) || state.focusSearchPending {
 			focusWhenMounted(searchEl)
@@ -115,9 +115,8 @@ func renderFilesTreePane(
 			filePath := item.Ref.Path
 			openLabel := panelText("threadPanelFilesOpenInTab", nil)
 			onPanelClick(button.IconButton(openLabel+": "+pathcore.LiteralBase(filePath), icons.SquareArrowOutUpLeft(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Mini,
-				ReduceMotion: reduced,
+				Variant: button.Quiet,
+				Size:    button.Mini,
 			}).Key("row-open-in-tab").Tooltip(openLabel), func() {
 				onOpen(filePath)
 			})
@@ -125,27 +124,25 @@ func renderFilesTreePane(
 		}
 	}
 
+	state.Tree.SetCompact(true)
+	state.Tree.SetActive(activeItem)
 	if o.RevealSeq == 0 {
 		state.appliedRevealSeq = 0
 	} else if o.RevealSeq != state.seenRevealSeq {
 		state.appliedRevealSeq = o.RevealSeq
+		state.Tree.Locate(activeItem, o.RevealHighlight && !reduced)
 	}
 
 	filetree.FileTree(&state.Tree, filetree.Options{
-		Label:           panelText("threadPanelFilesTreeLabel", nil),
-		RootPath:        data.RootPath,
-		Frameless:       true,
-		FillHeight:      true,
-		HideHeader:      true,
-		Compact:         true,
-		ReduceMotion:    reduced,
-		FolderClick:     filetree.FileTreeFolderClickToggle,
-		Active:          activeItem,
-		RevealHighlight: o.RevealHighlight && !reduced,
-		RevealSeq:       state.appliedRevealSeq,
-		ReadOnly:        o.ReadOnly || o.OnTreeAction == nil,
-		OnOpenInTab:     openInTab,
-		HoverTrailing:   hoverTrailing,
+		Label:         func() string { return panelText("threadPanelFilesTreeLabel", nil) },
+		RootPath:      prop.Str(data.RootPath),
+		Frameless:     true,
+		FillHeight:    true,
+		HideHeader:    true,
+		FolderClick:   filetree.FileTreeFolderClickToggle,
+		ReadOnly:      prop.Flag(o.ReadOnly || o.OnTreeAction == nil),
+		OnOpenInTab:   openInTab,
+		HoverTrailing: hoverTrailing,
 		OnActivate: func(item filetree.Item, open bool) {
 			defer state.Refresh()
 			if item.Ref.Path == "" {

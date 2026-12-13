@@ -386,9 +386,7 @@ func stepHeader(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], titleMemo, stat
 		var titleText ui.Element
 		header := button.Button(titleMemo, button.Options{
 			Style: button.Style{
-				Variant:          button.Quiet,
-				DisabledFunc:     func() bool { return entryMemo.Get().item.Disabled },
-				ReduceMotionFunc: env.markerReduced.Get,
+				Variant: button.Quiet,
 			},
 			Content: func() {
 				stepMarker(env, entryMemo)
@@ -408,7 +406,7 @@ func stepHeader(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], titleMemo, stat
 					}),
 				).AccessHidden(true)
 			},
-		}).Style(
+		}).Disabled(func() bool { return entryMemo.Get().item.Disabled }).Style(
 			s.BorderWidth(0),
 			s.Padding(0, 4),
 			s.Gap(theme.SpaceControl),
@@ -650,11 +648,9 @@ func verticalStep(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], titleMemo, st
 				}
 				b := button.Button(titleMemo, button.Options{
 					Style: button.Style{
-						Variant:          button.Quiet,
-						DisabledFunc:     func() bool { return entryMemo.Get().item.Disabled },
-						ReduceMotionFunc: env.markerReduced.Get,
+						Variant: button.Quiet,
 					},
-				}).Style(s.Padding(0, 6), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Shrink(1))
+				}).Disabled(func() bool { return entryMemo.Get().item.Disabled }).Style(s.Padding(0, 6), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Shrink(1))
 				stepAction(env, b, entryMemo, titleMemo, stateNameMemo, true)
 			})
 			stepDetail(env, entryMemo, stateNameMemo, 0, s.Start)
@@ -691,12 +687,10 @@ func belowStep(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], titleMemo, state
 			}
 			b := button.Button(titleMemo, button.Options{
 				Style: button.Style{
-					Variant:          button.Quiet,
-					DisabledFunc:     func() bool { return entryMemo.Get().item.Disabled },
-					ReduceMotionFunc: env.markerReduced.Get,
+					Variant: button.Quiet,
 				},
 				Content: func() { stepMarker(env, entryMemo) },
-			}).Style(s.Padding(4))
+			}).Disabled(func() bool { return entryMemo.Get().item.Disabled }).Style(s.Padding(4))
 			stepAction(env, b, entryMemo, titleMemo, stateNameMemo, false)
 		})
 

@@ -205,11 +205,9 @@ func TestTabsDragCancelOnSecondaryPressFocusLossAndOwnerSwap(t *testing.T) {
 					ReduceMotion: true,
 					OnReorder:    func(string, int) { reorders++ },
 				})
-				outsideBtn = button.Button("Steal focus", button.Options{
-					Style: button.Style{ReduceMotion: true},
-				})
+				outsideBtn = button.Button("Steal focus", button.Options{})
 			})
-		}, testkit.WithSize(460, 200))
+		}, testkit.WithSize(460, 200), testkit.WithReduceMotion(true))
 
 		ax, ay, _ := tabCenter(t, h, "Tab a")
 		cx, _, _ := tabCenter(t, h, "Tab c")

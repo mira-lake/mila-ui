@@ -220,7 +220,7 @@ func (s *State) projectNavigationDetail() documentDetail {
 					disabled := ui.NewSignal(d.Disabled)
 					ui.Watch(func() bool { d.changed.Get(); return d.Disabled }, func(v, _ bool) { disabled.Set(v) })
 					checkbox.Checkbox(disabled, checkbox.Options{Label: navCopy(locale, "Disabled")}).OnChange(func() { d.Disabled = disabled.Peek(); d.changed.Notify() })
-					button.Button(holdCopy(locale, "Reset"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(d.reset)
+					button.Button(holdCopy(locale, "Reset"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw}).OnClick(d.reset)
 				})
 			},
 			Feedback: func() {
@@ -386,9 +386,9 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 			}), style.GroupHover(style.Opacity(0)))
 		})
 		archive := button.UndoButton(st, primary+" · "+label, button.UndoButtonOptions{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
-			UndoLabel:    projectNavigationText(locale, "undo") + " · " + label,
-			SuccessLabel: projectNavigationText(locale, "archived") + " · " + label,
+			Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive,
+			UndoLabel:    func() string { return projectNavigationText(locale, "undo") + " · " + label },
+			SuccessLabel: func() string { return projectNavigationText(locale, "archived") + " · " + label },
 			OnCommit: func(ticket uint64) {
 				if d.Archives[id] != st || !st.Complete(ticket, nil) {
 					return

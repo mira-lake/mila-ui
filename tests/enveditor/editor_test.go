@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/enveditor"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -602,7 +603,7 @@ func TestEnvEditorValidationUsesSemanticDangerTokens(t *testing.T) {
 			refVal := "bad"
 			tt := testkit.New(t, func() {
 				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(16)).Style(st.Gap(12)).Style(st.Background(tok.Surface.Canvas)).Children(func() {
-					input.Input(ui.NewSignal(refVal), input.Options{Label: "Reference invalid", Invalid: true})
+					input.Input(ui.NewSignal(refVal), input.Options{Label: prop.Str("Reference invalid"), Invalid: prop.True})
 					enveditor.Editor(&state, source, enveditor.Options{
 						Title:       "Environment variables",
 						Environment: true,

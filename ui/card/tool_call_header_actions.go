@@ -263,12 +263,11 @@ func (a *toolHeaderActions) mountTrailing(
 	}
 	act := button.Button(tipFn, button.Options{
 		Style: button.Style{
-			Variant:          button.Quiet,
-			Size:             button.Small,
-			IconOnly:         true,
-			ReduceMotionFunc: env.reduced.Get,
+			Variant:  button.Quiet,
+			Size:     button.Small,
+			IconOnly: true,
 		},
-		IconFunc: iconFn,
+		Icon:     iconFn,
 		Progress: true,
 	})
 	actFocused := ui.NewSignal(false).OwnedWrite()

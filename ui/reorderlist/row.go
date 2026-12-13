@@ -1207,9 +1207,8 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "reorderListGroupCollapse", map[string]any{"title": st.header.title})
 					}
 					btn := button.IconButton(toggleLabel, glyph, button.Style{
-						Size:             button.Mini,
-						Variant:          button.Quiet,
-						ReduceMotionFunc: func() bool { return rec.snapSig.Get().reduced },
+						Size:    button.Mini,
+						Variant: button.Quiet,
 					}).Expanded(func() bool { return !rec.snapSig.Get().header.collapsed }).
 						Style(s.Cursor(s.CursorPointer))
 					if restoreToggleFocus {

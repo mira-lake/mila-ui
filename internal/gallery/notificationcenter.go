@@ -159,9 +159,9 @@ func (d *notificationCenterDemo) render() {
 
 		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 			button.Button(ncText("Add"), button.Options{
-				Icon:  icons.Plus(),
-				Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return len(*d.items.Get()) >= notificationcenter.MaxItems }},
-			}).OnClick(func() {
+				Icon:  icons.Plus,
+				Style: button.Style{Size: button.Small},
+			}).Disabled(func() bool { return len(*d.items.Get()) >= notificationcenter.MaxItems }).OnClick(func() {
 				if len(*d.items.Peek()) >= notificationcenter.MaxItems {
 					return
 				}
@@ -176,9 +176,9 @@ func (d *notificationCenterDemo) render() {
 				d.adopt(items)
 			})
 			button.Button(ncText("Update"), button.Options{
-				Icon:  icons.Check(),
-				Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return d.taskIndex() < 0 || d.completed }},
-			}).OnClick(func() {
+				Icon:  icons.Check,
+				Style: button.Style{Size: button.Small},
+			}).Disabled(func() bool { return d.taskIndex() < 0 || d.completed }).OnClick(func() {
 				task := d.taskIndex()
 				if d.completed || task < 0 {
 					return

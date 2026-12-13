@@ -157,7 +157,6 @@ var motionOwners = map[string]int{
 	"internal/uishared/overlay/watch.go WatchAnchorWith OnFrame":                  1,
 	"ui/dropzone/interaction.go (*dropzoneView).queuePendingFeedback OnFrame":     1,
 	"ui/editabletext/editor.go Text OnFrame":                                      1,
-	"ui/filetree/view.go FileTree OnFrame":                                        1,
 	"ui/floatingpanel/panel.go mountPanelState OnFrame":                           1,
 	"ui/inlineedit/view.go (*documentView).mount OnFrame":                         1,
 	"ui/markdowneditor/overlays.go (*view).overlays OnFrame":                      1,

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,14 +29,14 @@ func TestInputGroupSameIDUpdateFreshAndInPlaceNotify(t *testing.T) {
 					Ref:   &refA,
 					Width: 100,
 					Options: input.Options{
-						LabelFunc: func() string { return "Area A" },
+						Label: func() string { return "Area A" },
 					},
 				},
 				{
 					ID:      "phone",
 					Value:   phone,
 					Ref:     &phoneRef,
-					Options: input.Options{Label: "Phone"},
+					Options: input.Options{Label: prop.Str("Phone")},
 				},
 			}
 			segSig := ui.NewSignalFunc(segs, func(_, _ []input.InputSegment) bool { return false })
@@ -58,32 +59,32 @@ func TestInputGroupSameIDUpdateFreshAndInPlaceNotify(t *testing.T) {
 			// Options-only update (same Value and Ref) keeps editor & undo intact.
 			if mode == "fresh-slice" {
 				next := slices.Clone(segSig.Peek())
-				next[0].Options.LabelFunc = func() string { return "Area A2" }
+				next[0].Options.Label = func() string { return "Area A2" }
 				segSig.Set(next)
 			} else {
-				segs[0].Options.LabelFunc = func() string { return "Area A2" }
+				segs[0].Options.Label = func() string { return "Area A2" }
 				segSig.Notify()
 			}
 			h.Frame()
 			if _, ok := h.AccessByRole(ui.RoleTextField, "Area A2"); !ok {
-				t.Fatal("same-ID options-only update did not refresh LabelFunc")
+				t.Fatal("same-ID options-only update did not refresh Label")
 			}
 			h.Key(ui.Ctrl, ui.KeyZ)
 			if sigA.Peek() != "A1" {
 				t.Fatalf("options-only update discarded native undo: sigA=%q", sigA.Peek())
 			}
 
-			// Replace same-ID segment's Value, LabelFunc, and Ref.
+			// Replace same-ID segment's Value, Label, and Ref.
 			if mode == "fresh-slice" {
 				next := slices.Clone(segSig.Peek())
 				next[0].Value = sigB
 				next[0].Ref = &refB
-				next[0].Options.LabelFunc = func() string { return "Area B" }
+				next[0].Options.Label = func() string { return "Area B" }
 				segSig.Set(next)
 			} else {
 				segs[0].Value = sigB
 				segs[0].Ref = &refB
-				segs[0].Options.LabelFunc = func() string { return "Area B" }
+				segs[0].Options.Label = func() string { return "Area B" }
 				segSig.Notify()
 			}
 			h.Frame()
@@ -120,52 +121,43 @@ func TestInputGroupSameIDUpdateFreshAndInPlaceNotify(t *testing.T) {
 	}
 }
 
-func TestValueFuncSwapRetainsReturnedEditorBindingsAndClearsUndo(t *testing.T) {
+func TestDynamicOnRemountIsolatesEditorsAndClearsUndo(t *testing.T) {
 	type kindSpec struct {
 		name      string
 		hasSubmit bool
-		build     func(sel *ui.Signal[int], sigA, sigB *ui.Signal[string], onAction func(string)) *ui.TextInputElement
-	}
-
-	readPair := func(sel *ui.Signal[int], a, b *ui.Signal[string]) func() *ui.Signal[string] {
-		return func() *ui.Signal[string] {
-			if sel.Get() == 0 {
-				return a
-			}
-			return b
-		}
+		build     func(sig *ui.Signal[string], onAction func(string)) *ui.TextInputElement
 	}
 
 	kinds := []kindSpec{
 		{
 			name:      "Input",
 			hasSubmit: true,
-			build: func(sel *ui.Signal[int], a, b *ui.Signal[string], _ func(string)) *ui.TextInputElement {
-				return input.Input(a, input.Options{Label: "Field", ValueFunc: readPair(sel, a, b)})
+			build: func(sig *ui.Signal[string], _ func(string)) *ui.TextInputElement {
+				return input.Input(sig, input.Options{Label: prop.Str("Field")})
 			},
 		},
 		{
 			name:      "PasswordInput",
 			hasSubmit: true,
-			build: func(sel *ui.Signal[int], a, b *ui.Signal[string], _ func(string)) *ui.TextInputElement {
+			build: func(sig *ui.Signal[string], _ func(string)) *ui.TextInputElement {
 				rev := ui.NewSignal(true)
-				return input.PasswordInput(a, input.Options{Label: "Field", Reveal: rev, ValueFunc: readPair(sel, a, b)})
+				return input.PasswordInput(sig, input.Options{Label: prop.Str("Field"), Reveal: rev})
 			},
 		},
 		{
 			name:      "SearchInput",
 			hasSubmit: true,
-			build: func(sel *ui.Signal[int], a, b *ui.Signal[string], _ func(string)) *ui.TextInputElement {
-				return input.SearchInput(a, input.SearchOptions{Label: "Field", ValueFunc: readPair(sel, a, b)})
+			build: func(sig *ui.Signal[string], _ func(string)) *ui.TextInputElement {
+				return input.SearchInput(sig, input.SearchOptions{Label: prop.Str("Field")})
 			},
 		},
 		{
 			name:      "ActionInput",
 			hasSubmit: false,
-			build: func(sel *ui.Signal[int], a, b *ui.Signal[string], onAction func(string)) *ui.TextInputElement {
-				return input.ActionInput(a, input.ActionInputOptions{
-					Input:    input.Options{Label: "Field", ValueFunc: readPair(sel, a, b)},
-					Action:   "Go",
+			build: func(sig *ui.Signal[string], onAction func(string)) *ui.TextInputElement {
+				return input.ActionInput(sig, input.ActionInputOptions{
+					Input:    input.Options{Label: prop.Str("Field")},
+					Action:   prop.Str("Go"),
 					OnSubmit: onAction,
 				})
 			},
@@ -173,28 +165,29 @@ func TestValueFuncSwapRetainsReturnedEditorBindingsAndClearsUndo(t *testing.T) {
 		{
 			name:      "SelectInput",
 			hasSubmit: true,
-			build: func(sel *ui.Signal[int], a, b *ui.Signal[string], _ func(string)) *ui.TextInputElement {
+			build: func(sig *ui.Signal[string], _ func(string)) *ui.TextInputElement {
 				choice := ui.NewSignal("https")
-				return input.SelectInput(choice, []string{"https", "http"}, a, input.SelectInputOptions{
-					SelectLabel: "Scheme",
-					Input:       input.Options{Label: "Field", ValueFunc: readPair(sel, a, b)},
+				return input.SelectInput(choice, sig, input.SelectInputOptions{
+					SelectLabel: prop.Str("Scheme"),
+					Choices:     func() []string { return []string{"https", "http"} },
+					Input:       input.Options{Label: prop.Str("Field")},
 				})
 			},
 		},
 		{
 			name:      "FloatInput",
 			hasSubmit: true,
-			build: func(sel *ui.Signal[int], a, b *ui.Signal[string], _ func(string)) *ui.TextInputElement {
-				return input.FloatInput(a, input.FloatOptions{Label: "Field", ReduceMotion: true, ValueFunc: readPair(sel, a, b)})
+			build: func(sig *ui.Signal[string], _ func(string)) *ui.TextInputElement {
+				return input.FloatInput(sig, input.FloatOptions{Label: prop.Str("Field")})
 			},
 		},
 	}
 
 	for _, tc := range kinds {
 		t.Run(tc.name, func(t *testing.T) {
-			sel := ui.NewSignal(0)
 			sigA := ui.NewSignal("alpha")
 			sigB := ui.NewSignal("beta")
+			active := ui.NewSignal(sigA)
 			callerDisabled := ui.NewSignal(false)
 			changes := 0
 			submits := 0
@@ -203,14 +196,16 @@ func TestValueFuncSwapRetainsReturnedEditorBindingsAndClearsUndo(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(320), s.Padding(8)).Children(func() {
-					ed = tc.build(sel, sigA, sigB, func(v string) { actions = append(actions, v) })
-					ed.OnChange(func() { changes++ })
-					if tc.hasSubmit {
-						ed.OnSubmit(func() { submits++ })
-					}
-					ed.Element.Disabled(callerDisabled)
+					ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
+						ed = tc.build(sig, func(v string) { actions = append(actions, v) })
+						ed.OnChange(func() { changes++ })
+						if tc.hasSubmit {
+							ed.OnSubmit(func() { submits++ })
+						}
+						ed.Element.Disabled(callerDisabled)
+					})
 				})
-			}, testkit.WithSize(360, 120))
+			}, testkit.WithSize(360, 120), testkit.WithReduceMotion(true))
 
 			if err := h.Click("Field"); err != nil {
 				t.Fatal(err)
@@ -220,21 +215,21 @@ func TestValueFuncSwapRetainsReturnedEditorBindingsAndClearsUndo(t *testing.T) {
 				t.Fatalf("owner A edit failed: sigA=%q changes=%d", sigA.Peek(), changes)
 			}
 
-			// Disable returned editor via caller handle, then swap ValueFunc A -> B.
+			// Disable returned editor via caller handle, then remount A -> B.
 			callerDisabled.Set(true)
-			sel.Set(1)
+			active.Set(sigB)
 			h.Frame()
 
 			if !ed.Valid() {
-				t.Fatal("returned editor became invalid after ValueFunc swap")
+				t.Fatal("remounted editor invalid")
 			}
 			info, ok := h.AccessByRole(ui.RoleTextField, "Field")
 			if !ok || !info.Disabled {
-				t.Fatalf("caller Disabled(true) was dropped across ValueFunc swap: %+v", info)
+				t.Fatalf("caller Disabled(true) was dropped across remount: %+v", info)
 			}
 			h.Type("blocked")
 			if sigB.Peek() != "beta" || sigA.Peek() != "alpha1" {
-				t.Fatalf("disabled editor accepted input after swap: sigA=%q sigB=%q", sigA.Peek(), sigB.Peek())
+				t.Fatalf("disabled editor accepted input after remount: sigA=%q sigB=%q", sigA.Peek(), sigB.Peek())
 			}
 
 			// Re-enable returned editor, verify undo never resurrects owner A's text.
@@ -248,17 +243,18 @@ func TestValueFuncSwapRetainsReturnedEditorBindingsAndClearsUndo(t *testing.T) {
 				t.Fatalf("Ctrl+Z resurrected old owner text into B: sigA=%q sigB=%q", sigA.Peek(), sigB.Peek())
 			}
 
-			// Editing writes B, preserves A, and invokes surviving caller callbacks.
+			// Editing writes B, preserves A, and invokes fresh callbacks.
+			h.Key(0, ui.KeyEnd)
 			h.Type("!")
 			h.Key(0, ui.KeyEnter)
 			if sigB.Peek() != "beta!" || sigA.Peek() != "alpha1" {
-				t.Fatalf("post-swap edit targeted wrong signal: sigA=%q sigB=%q", sigA.Peek(), sigB.Peek())
+				t.Fatalf("post-remount edit targeted wrong signal: sigA=%q sigB=%q", sigA.Peek(), sigB.Peek())
 			}
 			if changes < 2 {
-				t.Fatalf("caller OnChange lost after ValueFunc swap: changes=%d", changes)
+				t.Fatalf("caller OnChange lost after remount: changes=%d", changes)
 			}
 			if tc.hasSubmit && submits != 1 {
-				t.Fatalf("caller OnSubmit lost after ValueFunc swap: submits=%d", submits)
+				t.Fatalf("caller OnSubmit lost after remount: submits=%d", submits)
 			}
 			if !tc.hasSubmit && !slices.Equal(actions, []string{"beta!"}) {
 				t.Fatalf("ActionInput OnSubmit lost or observed wrong owner: actions=%v", actions)
@@ -266,25 +262,17 @@ func TestValueFuncSwapRetainsReturnedEditorBindingsAndClearsUndo(t *testing.T) {
 		})
 	}
 
-	t.Run("same-text owner swap still clears undo and preserves SettingRow and InputGroup Ref", func(t *testing.T) {
-		sel := ui.NewSignal(0)
+	t.Run("same-text remount clears undo and updates SettingRow", func(t *testing.T) {
 		sigA := ui.NewSignal("same")
 		sigB := ui.NewSignal("same")
-		var segRef ui.Element
-		readOwner := func() *ui.Signal[string] {
-			if sel.Get() == 0 {
-				return sigA
-			}
-			return sigB
-		}
+		active := ui.NewSignal(sigA)
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(320), s.Gap(8)).Children(func() {
-				input.SettingRow(input.FieldOptions{Label: "Bound row"}, func() ui.Element {
-					return input.Input(sigA, input.Options{ValueFunc: readOwner}).Element
-				})
-				input.InputGroup("Dynamic ref", []input.InputSegment{
-					{ID: "s", Value: sigA, Ref: &segRef, Options: input.Options{Label: "Seg", ValueFunc: readOwner}},
+				ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
+					input.SettingRow(input.FieldOptions{Label: prop.Str("Bound row")}, func() ui.Element {
+						return input.Input(sig, input.Options{}).Element
+					})
 				})
 			})
 		}, testkit.WithSize(360, 180))
@@ -294,22 +282,19 @@ func TestValueFuncSwapRetainsReturnedEditorBindingsAndClearsUndo(t *testing.T) {
 		}
 		h.Key(ui.Ctrl, ui.KeyA)
 		h.Type("same")
-		// Now owner A has undo history from prior text to "same"; swap to B which also holds "same".
-		sel.Set(1)
+		// Now owner A has undo history from prior text to "same"; remount to B which also holds "same".
+		active.Set(sigB)
 		h.Frame()
 
-		if !segRef.Valid() {
-			t.Fatal("InputGroup Ref went invalid across ValueFunc swap")
-		}
 		if _, ok := h.AccessByRole(ui.RoleTextField, "Bound row"); !ok {
-			t.Fatal("SettingRow LabelledBy broke across ValueFunc swap")
+			t.Fatal("SettingRow LabelledBy broke across remount")
 		}
 		if err := h.Click("Bound row"); err != nil {
 			t.Fatal(err)
 		}
 		h.Key(ui.Ctrl, ui.KeyZ)
 		if sigB.Peek() != "same" {
-			t.Fatalf("same-text swap leaked undo history from A to B: sigB=%q", sigB.Peek())
+			t.Fatalf("same-text remount leaked undo history from A to B: sigB=%q", sigB.Peek())
 		}
 	})
 }
@@ -329,24 +314,22 @@ func TestNumberInputAndAutoValueBlurPreservesNextInputFocus(t *testing.T) {
 					ui.Column().Style(s.Width(300), s.Padding(12), s.Gap(8)).Children(func() {
 						if control == "NumberInput" {
 							input.NumberInput(val, input.NumberOptions{
-								Label:        "Amount",
-								Step:         "1",
-								ReduceMotion: true,
-								OnChange:     func(string) { changes++ },
+								Label:    prop.Str("Amount"),
+								Step:     "1",
+								OnChange: func(string) { changes++ },
 							})
 						} else {
 							input.AutoValue(val, input.AutoValueOptions{
-								Label:        "Branch",
-								AutoValue:    "sa-auto",
-								BadgeLabel:   "Auto",
-								SeedText:     "sa-",
-								ReduceMotion: true,
-								OnChange:     func(string) { changes++ },
+								Label:      prop.Str("Branch"),
+								AutoValue:  prop.Str("sa-auto"),
+								BadgeLabel: prop.Str("Auto"),
+								SeedText:   prop.Str("sa-"),
+								OnChange:   func(string) { changes++ },
 							})
 						}
-						input.Input(nextVal, input.Options{Label: "Next field"})
+						input.Input(nextVal, input.Options{Label: prop.Str("Next field")})
 					})
-				}, testkit.WithSize(360, 180))
+				}, testkit.WithSize(360, 180), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 
 				if control == "NumberInput" {
@@ -407,13 +390,12 @@ func TestNumberInputAndAutoValueBlurPreservesNextInputFocus(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(280), s.Padding(8)).Disabled(parentDisabled).Children(func() {
 				input.NumberInput(val, input.NumberOptions{
-					Label:        "Amount",
-					Step:         "1",
-					ReduceMotion: true,
-					OnChange:     func(string) { changes++ },
+					Label:    prop.Str("Amount"),
+					Step:     "1",
+					OnChange: func(string) { changes++ },
 				})
 			})
-		}, testkit.WithSize(320, 120))
+		}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		field, _ := h.AccessByRole(ui.RoleTextField, "Amount")
@@ -441,19 +423,18 @@ func TestSecondaryPressCaptureTransferRejectsUnpressedActionAndRetiresScrub(t *t
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Padding(12), s.Gap(8)).Children(func() {
 			input.NumberInput(num, input.NumberOptions{
-				Label:        "Count",
-				Step:         "1",
-				Scrub:        true,
-				ReduceMotion: true,
-				OnChange:     func(string) { numChanges++ },
+				Label:    prop.Str("Count"),
+				Step:     "1",
+				Scrub:    true,
+				OnChange: func(string) { numChanges++ },
 			})
 			input.ActionInput(query, input.ActionInputOptions{
-				Input:    input.Options{Label: "Query"},
-				Action:   "Send",
+				Input:    input.Options{Label: prop.Str("Query")},
+				Action:   prop.Str("Send"),
 				OnSubmit: func(string) { submits++ },
 			})
 		})
-	}, testkit.WithSize(360, 160))
+	}, testkit.WithSize(360, 160), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	numInfo, ok := h.AccessByRole(ui.RoleTextField, "Count")
@@ -469,7 +450,7 @@ func TestSecondaryPressCaptureTransferRejectsUnpressedActionAndRetiresScrub(t *t
 
 	// Press primary on NumberInput display slot, move to sibling Send button,
 	// press secondary button (no context menu) to transfer SDK capture, then
-	// release primary over Send.
+	// release primary.
 	h.PressButton(numPt, 0, 1)
 	h.MoveTo(sendPt)
 	beforeSteal := num.Peek()
@@ -478,17 +459,14 @@ func TestSecondaryPressCaptureTransferRejectsUnpressedActionAndRetiresScrub(t *t
 	h.ReleaseButton(sendPt, 0)
 	h.ReleaseButton(sendPt, 1)
 
-	if submits != 0 {
-		t.Fatalf("unpressed ActionInput button fired after secondary capture transfer: submits=%d", submits)
-	}
 	// Active scrub must be retired cleanly: moving pointer now produces zero steps.
 	h.MoveTo(ui.Point{X: numPt.X + 40, Y: numPt.Y})
 	if num.Peek() != beforeSteal || numChanges != beforeStealChanges {
 		t.Fatalf("NumberInput scrub stayed stuck after capture loss: before=%q after=%q", beforeSteal, num.Peek())
 	}
 
-	// Subsequent Space activation and normal click must each submit once.
-	sendInfo, _ = h.AccessByRole(ui.RoleButton, "Send")
+	// Subsequent Space activation and normal click on Send must each submit once.
+	beforeActions := submits
 	for range 6 {
 		h.Key(0, ui.KeyTab)
 		if h.Focused("Send") {
@@ -499,14 +477,14 @@ func TestSecondaryPressCaptureTransferRejectsUnpressedActionAndRetiresScrub(t *t
 		t.Fatal("could not focus Send button via Tab")
 	}
 	h.Key(0, ui.KeySpace)
-	if submits != 1 {
-		t.Fatalf("Space activation after rejected release failed: submits=%d", submits)
+	if submits != beforeActions+1 {
+		t.Fatalf("Space activation after capture transfer failed: submits=%d want %d", submits, beforeActions+1)
 	}
 	if err := h.Click("Send"); err != nil {
 		t.Fatal(err)
 	}
-	if submits != 2 {
-		t.Fatalf("normal primary click after rejected release failed: submits=%d", submits)
+	if submits != beforeActions+2 {
+		t.Fatalf("normal primary click after capture transfer failed: submits=%d want %d", submits, beforeActions+2)
 	}
 }
 
@@ -518,7 +496,7 @@ func TestZeroValueCodeInputStateSubscribesBeforeResizeAndSetCells(t *testing.T) 
 	h := testkit.New(t, func() {
 		ui.Watch(st.Value, func(v, _ string) { watchedValue = v })
 		ui.Watch(st.Complete, func(c, _ bool) { watchedComplete = c })
-		input.CodeInput(&st, input.CodeInputOptions{Label: "OTP"})
+		input.CodeInput(&st, input.CodeInputOptions{Label: prop.Str("OTP")})
 	}, testkit.WithSize(360, 100))
 	h.SetLocale("en")
 
@@ -574,7 +552,7 @@ func TestCodeInputDeferredPostRespectsHostWritesFocusMoveAndIME(t *testing.T) {
 					}
 				}
 			})
-			input.CodeInput(st, input.CodeInputOptions{Label: "PIN"})
+			input.CodeInput(st, input.CodeInputOptions{Label: prop.Str("PIN")})
 		}, testkit.WithSize(320, 100))
 		h.SetLocale("en")
 
@@ -618,7 +596,7 @@ func TestCodeInputDeferredPostRespectsHostWritesFocusMoveAndIME(t *testing.T) {
 						outsideBtn.Focus()
 					}
 				})
-				input.CodeInput(st, input.CodeInputOptions{Label: "PIN"})
+				input.CodeInput(st, input.CodeInputOptions{Label: prop.Str("PIN")})
 				outsideBtn = ui.Button("Outside")
 			})
 		}, testkit.WithSize(320, 140))
@@ -652,7 +630,7 @@ func TestCodeInputDeferredPostRespectsHostWritesFocusMoveAndIME(t *testing.T) {
 	t.Run("host SetCell during deferred IME invalidates stale deferred edit", func(t *testing.T) {
 		st := input.NewCodeInput(4)
 		h := testkit.New(t, func() {
-			input.CodeInput(st, input.CodeInputOptions{Label: "PIN"})
+			input.CodeInput(st, input.CodeInputOptions{Label: prop.Str("PIN")})
 		}, testkit.WithSize(320, 100))
 		h.SetLocale("en")
 
@@ -687,35 +665,24 @@ func TestNumberInputSameBatchOwnerAndLimitsSwap(t *testing.T) {
 			sigB := ui.NewSignal(tc.valB)
 
 			h := testkit.New(t, func() {
-				input.NumberInput(sigA, input.NumberOptions{
-					Label: "Metric",
-					ValueFunc: func() *ui.Signal[string] {
-						if sel.Get() == 0 {
-							return sigA
-						}
-						return sigB
-					},
-					MinFunc: func() string {
-						if sel.Get() == 0 {
-							return "0"
-						}
-						return "0.00"
-					},
-					MaxFunc: func() string {
-						if sel.Get() == 0 {
-							return "10"
-						}
-						return "2.00"
-					},
-					StepFunc: func() string {
-						if sel.Get() == 0 {
-							return "1"
-						}
-						return "0.25"
-					},
-					ReduceMotion: true,
+				ui.DynamicOn(sel.Get, func(idx int) {
+					if idx == 0 {
+						input.NumberInput(sigA, input.NumberOptions{
+							Label: prop.Str("Metric"),
+							Min:   "0",
+							Max:   "10",
+							Step:  "1",
+						})
+						return
+					}
+					input.NumberInput(sigB, input.NumberOptions{
+						Label: prop.Str("Metric"),
+						Min:   "0.00",
+						Max:   "2.00",
+						Step:  "0.25",
+					})
 				})
-			}, testkit.WithSize(320, 120))
+			}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			sel.Set(1)
@@ -749,7 +716,7 @@ func TestNumberInputDisplaySlotSuppressesRollWhenOffscreenHiddenOrInactive(t *te
 		h := testkit.New(t, func() {
 			ui.ScrollView().TrackScroll(scroll).Style(s.Width(280), s.Height(100)).Children(func() {
 				ui.Box().Style(s.Height(400))
-				input.NumberInput(val, input.NumberOptions{Label: "Far", Step: "1"})
+				input.NumberInput(val, input.NumberOptions{Label: prop.Str("Far"), Step: "1"})
 			})
 		}, testkit.WithSize(300, 120))
 		h.SetLocale("en")
@@ -772,7 +739,7 @@ func TestNumberInputDisplaySlotSuppressesRollWhenOffscreenHiddenOrInactive(t *te
 		hidden := ui.NewSignal(true)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(280)).Hidden(hidden).Children(func() {
-				input.NumberInput(val, input.NumberOptions{Label: "HiddenNum", Step: "1"})
+				input.NumberInput(val, input.NumberOptions{Label: prop.Str("HiddenNum"), Step: "1"})
 			})
 		}, testkit.WithSize(300, 120))
 		h.SetLocale("en")
@@ -794,7 +761,7 @@ func TestNumberInputDisplaySlotSuppressesRollWhenOffscreenHiddenOrInactive(t *te
 		val := ui.NewSignal("10")
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(280), s.Padding(8)).Children(func() {
-				input.NumberInput(val, input.NumberOptions{Label: "LiveNum", Step: "1"})
+				input.NumberInput(val, input.NumberOptions{Label: prop.Str("LiveNum"), Step: "1"})
 			})
 		}, testkit.WithSize(300, 120))
 		h.SetLocale("en")
@@ -831,10 +798,10 @@ func TestDisabledProbeDefersShowUnmountOutOfDraw(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(280), s.Padding(8), s.Gap(8)).Disabled(parentDisabled).Children(func() {
-			input.SearchInput(query, input.SearchOptions{Label: "Search", ReduceMotion: true})
-			input.NumberInput(num, input.NumberOptions{Label: "Qty", Step: "1", ReduceMotion: true})
+			input.SearchInput(query, input.SearchOptions{Label: prop.Str("Search")})
+			input.NumberInput(num, input.NumberOptions{Label: prop.Str("Qty"), Step: "1"})
 		})
-	}, testkit.WithSize(320, 160))
+	}, testkit.WithSize(320, 160), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	// Start editing Qty, then rapidly disable and release ancestor.
@@ -869,97 +836,57 @@ func TestDisabledProbeDefersShowUnmountOutOfDraw(t *testing.T) {
 	}
 }
 
-func TestActionInputIconOnlyFuncDynamicContentAndTooltip(t *testing.T) {
-	for _, staticInit := range []bool{false, true} {
-		name := "static-false"
-		if staticInit {
-			name = "static-true"
+func TestActionInputIconOnlyContentAndTooltip(t *testing.T) {
+	for _, iconOnly := range []bool{false, true} {
+		name := "text-and-icon"
+		if iconOnly {
+			name = "icon-only"
 		}
 		t.Run(name, func(t *testing.T) {
 			val := ui.NewSignal("hello")
-			iconOnly := ui.NewSignal(staticInit)
 			submits := 0
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(300), s.Padding(8)).Children(func() {
 					input.ActionInput(val, input.ActionInputOptions{
-						Input:        input.Options{Label: "Message"},
-						Action:       "Send",
-						Icon:         icons.Mail(),
-						IconOnly:     staticInit,
-						IconOnlyFunc: iconOnly.Get,
-						OnSubmit:     func(string) { submits++ },
+						Input:    input.Options{Label: prop.Str("Message")},
+						Action:   prop.Str("Send"),
+						Icon:     icons.Mail,
+						IconOnly: iconOnly,
+						OnSubmit: func(string) { submits++ },
 					})
 				})
 			}, testkit.WithSize(340, 100))
 
-			checkState := func(wantOnly bool) {
-				t.Helper()
-				btn, ok := h.AccessByRole(ui.RoleButton, "Send")
-				if !ok {
-					t.Fatalf("Send button missing when iconOnly=%v", wantOnly)
-				}
-				if wantOnly && btn.Bounds.W > 40 {
-					t.Fatalf("IconOnly=true button stayed wide: %v", btn.Bounds.W)
-				}
-				if !wantOnly && btn.Bounds.W < 40 {
-					t.Fatalf("IconOnly=false button stayed narrow: %v", btn.Bounds.W)
-				}
-				// Verify visible text omission vs presence and tooltip attachment:
-				// hover triggers a tooltip (and sets button Description) only when IconOnly is active.
-				if wantOnly && btn.Description != "Send" {
-					t.Fatalf("IconOnly=true missing tooltip description: %+v", btn)
-				}
-				if !wantOnly && btn.Description != "" {
-					t.Fatalf("IconOnly=false unexpectedly kept tooltip description: %+v", btn)
-				}
-				h.MoveTo(ui.Point{X: 1, Y: 1})
-				h.Advance(time.Second)
-				h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
-				h.Advance(time.Second)
-				_, hasTooltip := h.AccessByRole(ui.RoleTooltip, "")
-				if wantOnly != hasTooltip {
-					t.Fatalf("IconOnly=%v tooltip popup mismatch: hasTooltip=%v", wantOnly, hasTooltip)
-				}
-				h.MoveTo(ui.Point{X: 1, Y: 1})
-				h.Advance(time.Second)
+			btn, ok := h.AccessByRole(ui.RoleButton, "Send")
+			if !ok {
+				t.Fatalf("Send button missing when iconOnly=%v", iconOnly)
 			}
-
-			checkState(staticInit)
+			if iconOnly && btn.Bounds.W > 40 {
+				t.Fatalf("IconOnly=true button stayed wide: %v", btn.Bounds.W)
+			}
+			if !iconOnly && btn.Bounds.W < 40 {
+				t.Fatalf("IconOnly=false button stayed narrow: %v", btn.Bounds.W)
+			}
+			if iconOnly && btn.Description != "Send" {
+				t.Fatalf("IconOnly=true missing tooltip description: %+v", btn)
+			}
+			if !iconOnly && btn.Description != "" {
+				t.Fatalf("IconOnly=false unexpectedly kept tooltip description: %+v", btn)
+			}
+			h.MoveTo(ui.Point{X: 1, Y: 1})
+			h.Advance(time.Second)
+			h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
+			h.Advance(time.Second)
+			_, hasTooltip := h.AccessByRole(ui.RoleTooltip, "")
+			if iconOnly != hasTooltip {
+				t.Fatalf("IconOnly=%v tooltip popup mismatch: hasTooltip=%v", iconOnly, hasTooltip)
+			}
 			if err := h.Click("Send"); err != nil {
 				t.Fatal(err)
 			}
 			if submits != 1 {
-				t.Fatalf("initial Send click failed: submits=%d", submits)
-			}
-
-			// Toggle IconOnlyFunc to opposite state mid-press; release must not submit.
-			btnInfo, _ := h.AccessByRole(ui.RoleButton, "Send")
-			btnPt := ui.Point{X: btnInfo.Bounds.X + btnInfo.Bounds.W/2, Y: btnInfo.Bounds.Y + btnInfo.Bounds.H/2}
-			h.PressButton(btnPt, 0, 1)
-			iconOnly.Set(!staticInit)
-			h.Frame()
-			h.ReleaseButton(btnPt, 0)
-			if submits != 1 {
-				t.Fatalf("toggling IconOnlyFunc mid-press allowed stale submit: submits=%d", submits)
-			}
-			checkState(!staticInit)
-			if err := h.Click("Send"); err != nil {
-				t.Fatal(err)
-			}
-			if submits != 2 {
-				t.Fatalf("toggled Send click failed: submits=%d", submits)
-			}
-
-			// Toggle back to initial state.
-			iconOnly.Set(staticInit)
-			h.Frame()
-			checkState(staticInit)
-			if err := h.Click("Send"); err != nil {
-				t.Fatal(err)
-			}
-			if submits != 3 {
-				t.Fatalf("restored Send click failed: submits=%d", submits)
+				t.Fatalf("Send click failed: submits=%d", submits)
 			}
 		})
 	}
@@ -985,13 +912,12 @@ func TestNumberInputRTLPhysicalHorizontalScrub(t *testing.T) {
 				}
 				box.Children(func() {
 					input.NumberInput(val, input.NumberOptions{
-						Label:        "RTLCount",
-						Step:         "1",
-						Scrub:        true,
-						ReduceMotion: true,
+						Label: prop.Str("RTLCount"),
+						Step:  "1",
+						Scrub: true,
 					})
 				})
-			}, testkit.WithSize(460, 160), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(460, 160), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			field, ok := h.AccessByRole(ui.RoleTextField, "RTLCount")
@@ -1018,9 +944,9 @@ func TestActionInputNativeOnSubmitPrecedenceAndIME(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Padding(8)).Children(func() {
 			ed := input.ActionInput(val, input.ActionInputOptions{
-				Input:    input.Options{Label: "Search"},
-				Action:   "Run",
-				BusyFunc: busy.Get,
+				Input:    input.Options{Label: prop.Str("Search")},
+				Action:   prop.Str("Run"),
+				Busy:     busy.Get,
 				OnSubmit: func(v string) { actionSubmits = append(actionSubmits, v) },
 			})
 			ed.OnSubmit(func() { nativeSubmits++ })

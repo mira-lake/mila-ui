@@ -1456,8 +1456,8 @@ func buildReaderFindBar(d findBarDeps) {
 				querySlot.ObserveInput(inputHub.Dispatch)
 				querySlot.Children(func() {
 					field = input.Input(localQuery, input.Options{
-						Size:      theme.ControlSmall,
-						LabelFunc: localized(c, "codeBlockQuery"),
+						Size:  theme.ControlSmall,
+						Label: localized(c, "codeBlockQuery"),
 					})
 					field.Style(
 						s.Grow(1),
@@ -1500,7 +1500,7 @@ func buildReaderFindBar(d findBarDeps) {
 				closeBtn := button.IconButton(
 					localized(c, "codeBlockCloseFind"),
 					icons.X(),
-					button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.reduced.Get},
+					button.Style{Variant: button.Quiet, Size: button.Small},
 				).Style(s.Width(24), s.Height(24)).KeepFocus()
 				attachClickGuard(closeBtn, d.isDisabledNow, d.closeToken, func() {
 					d.onClose(true)
@@ -1527,7 +1527,7 @@ func buildReaderFindBar(d findBarDeps) {
 					ui.Box().Style(s.Shrink(0)).DimDisabled(false).Disabled(noHits).Children(func() {
 						btn := button.IconButton(
 							localized(c, key), icon,
-							button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.reduced.Get},
+							button.Style{Variant: button.Quiet, Size: button.Small},
 						).Style(s.Width(24), s.Height(24)).KeepFocus()
 						attachClickGuard(btn, blocked, d.navToken, func() { d.onMove(delta) })
 					})

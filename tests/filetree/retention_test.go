@@ -83,8 +83,10 @@ func TestFileTreeSearchProjectsMatchingRootsAndAncestors(t *testing.T) {
 			Children: []*filetree.FileNode{{ID: name + "-child", Name: "one.txt"}},
 		})
 	}
+	st.SetHideDotFiles(true)
+	st.SetHideIgnored(true)
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{HideDotFiles: true, HideIgnored: true})
+		filetree.FileTree(&st, filetree.Options{})
 	}, testkit.WithSize(500, 460))
 	clickControl(t, h, "two.go")
 	st.SetQuery("one")

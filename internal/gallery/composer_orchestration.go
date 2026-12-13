@@ -395,7 +395,7 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 
 			ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 				composerAction(button.Button(composerOrchCopy(locale, "BtnDispatch"), button.Options{
-					Icon:  icons.Play(),
+					Icon:  icons.Play,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-dispatch"), func() {
 					defer d.changed.Notify()
@@ -424,7 +424,7 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 				})
 
 				composerAction(button.Button(composerOrchCopy(locale, "BtnAddTurn"), button.Options{
-					Icon:  icons.Plus(),
+					Icon:  icons.Plus,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-add-turn"), func() {
 					defer d.changed.Notify()
@@ -444,7 +444,7 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 				})
 
 				composerAction(button.Button(composerOrchCopy(locale, "BtnAddCallback"), button.Options{
-					Icon:  icons.GitMerge(),
+					Icon:  icons.GitMerge,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-add-callback"), func() {
 					defer d.changed.Notify()
@@ -464,7 +464,7 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 				})
 
 				composerAction(button.Button(composerOrchCopy(locale, "BtnAdvanceBatch"), button.Options{
-					Icon:  icons.Layers(),
+					Icon:  icons.Layers,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-advance-batch"), func() {
 					defer d.changed.Notify()
@@ -482,7 +482,7 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 				})
 
 				composerAction(button.Button(composerOrchCopy(locale, "BtnAddBarrier"), button.Options{
-					Icon:  icons.Zap(),
+					Icon:  icons.Zap,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-add-barrier"), func() {
 					defer d.changed.Notify()
@@ -492,7 +492,7 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 				})
 
 				composerAction(button.Button(composerOrchCopy(locale, "BtnAddAttach"), button.Options{
-					Icon:  icons.Paperclip(),
+					Icon:  icons.Paperclip,
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
 				}).Key("sim-add-att"), func() {
 					defer d.changed.Notify()
@@ -510,7 +510,7 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 				})
 
 				composerAction(button.Button(composerOrchCopy(locale, "BtnReset"), button.Options{
-					Icon:  icons.RotateCcw(),
+					Icon:  icons.RotateCcw,
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).Key("sim-reset"), func() {
 					defer d.changed.Notify()

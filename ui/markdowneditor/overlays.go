@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -367,7 +368,7 @@ func (v *view) linkPanel(anchor ui.Element) {
 	}, func() {
 		ui.Text(title).Style(s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), theme.TextRoleStyle(theme.TextCaption))
 		field := input.Input(v.linkURL, input.Options{
-			LabelFunc: v.label("LinkURLLabel"), Placeholder: "https://", Size: button.Small,
+			Label: v.label("LinkURLLabel"), Placeholder: prop.Str("https://"), Size: button.Small,
 		})
 		field.OnSubmit(apply).AutoFocus()
 		// A native single-line control can leave its last caret timer
@@ -378,17 +379,17 @@ func (v *view) linkPanel(anchor ui.Element) {
 			}
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
-			style := button.Style{Size: button.Compact, ReduceMotionFunc: v.reduced}
+			style := button.Style{Size: button.Compact}
 			if existing {
 				style.Variant = button.Danger
-				v.action(button.Button(v.label("LinkRemove"), button.Options{Style: style, Icon: icons.Unlink()}), func() { setLink("") })
+				v.action(button.Button(v.label("LinkRemove"), button.Options{Style: style, Icon: icons.Unlink}), func() { setLink("") })
 			}
 			ui.Box().Style(s.Grow(1))
 			style.Variant = button.Quiet
 			v.action(button.Button(v.label("LinkCancel"), button.Options{Style: style}), cancel)
 			style.Variant = button.Primary
-			style.DisabledFunc = func() bool { return !existing && strings.TrimSpace(v.linkURL.Get()) == "" }
-			v.action(button.Button(v.label("LinkApply"), button.Options{Style: style}), apply)
+			applyBtn := button.Button(v.label("LinkApply"), button.Options{Style: style}).Disabled(func() bool { return !existing && strings.TrimSpace(v.linkURL.Get()) == "" })
+			v.action(applyBtn, apply)
 		})
 	})
 }
@@ -430,7 +431,7 @@ func (v *view) slashPanel(anchor ui.Element) {
 			}
 			selected := func() bool { return v.slashIndex.Get() == items.Get().index[key] }
 			b := button.Button(label, button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, SelectedFunc: selected, ReduceMotionFunc: v.reduced},
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, Selected: selected},
 				Content: func() {
 					color := func(hint bool) s.Attr {
 						return s.Dynamic(func() s.Attr {

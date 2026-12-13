@@ -399,11 +399,10 @@ func renderFilesNoticeCard(
 				ui.Row().Key("notice-actions").Style(s.Wrap(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(theme.SpaceTight), s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
 					if secondaryAction != nil && secondaryLabel != "" {
 						onPanelClick(button.Button(secondaryLabel, button.Options{
-							Icon: icons.Code(),
+							Icon: icons.Code,
 							Style: button.Style{
-								Variant:      button.Neutral,
-								Size:         button.Small,
-								ReduceMotion: reduced,
+								Variant: button.Neutral,
+								Size:    button.Small,
 							},
 						}).Key("notice-secondary"), secondaryAction)
 					}
@@ -411,11 +410,10 @@ func renderFilesNoticeCard(
 						target := docPath
 						cb := onOpenInTab
 						onPanelClick(button.Button(panelText("threadPanelOpenInWorkspace", nil), button.Options{
-							Icon: icons.SquareArrowOutUpLeft(),
+							Icon: icons.SquareArrowOutUpLeft,
 							Style: button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Small,
-								ReduceMotion: reduced,
+								Variant: button.Quiet,
+								Size:    button.Small,
 							},
 						}).Key("notice-open-tab"), func() { cb(target) })
 					}

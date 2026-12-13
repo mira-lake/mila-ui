@@ -31,7 +31,7 @@ func Popover(state *State, o Options) ui.Element {
 	})
 	desc := func() string { return m.triggerDescription(*m.counts.Get()) }
 	trigger := button.Button(m.title.Get, button.Options{
-		Style:   button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: m.reduced.Get},
+		Style:   button.Style{Variant: button.Quiet, Size: button.Compact},
 		Content: m.badge,
 	}).Style(s.Height(24), s.MinHeight(24), s.Padding(0, 6), s.Gap(4), s.FontFeatures("tnum")).Description(desc).HasPopup(ui.PopupDialog).Expanded(func() bool { return m.owner.Get().Open() }).Hidden(hide.Get)
 	disabled := paintutil.ObserveHost(trigger).IsDisabledSync

@@ -44,21 +44,35 @@ type FileSubscription struct {
 	Active      bool
 }
 
-// State retains one window's source, snapshot, selection and name draft.
-// Mutate it on the owning UI thread; use Replace, Apply, Invalidate, SetQuery,
-// or SetSelected to publish changes to mounted FileTree views. Initial nodes
-// take their default source from Ref on first use. To switch sources, set Ref
-// and call Replace with that source's roots. All methods are nil-safe and
-// window-free safe. Snapshot nesting beyond 256 levels is pruned at depth 256.
+// State retains one window's source, snapshot, selection, runtime view flags,
+// and name draft. Mutate it on the owning UI thread; use Replace, Apply,
+// Invalidate, SetQuery, SetSelected, and the view-state setters to publish
+// changes to mounted FileTree views. Initial nodes take their default source
+// from Ref on first use. To switch sources, set Ref and call Replace with that
+// source's roots. All methods are nil-safe and window-free safe. Snapshot
+// nesting beyond 256 levels is pruned at depth 256.
 type State struct {
 	Ref                  FileRef
 	CWD, Query, Selected string
 	Nodes                []*FileNode
-	nodesSource          FileRef
-	hasNodesSource       bool
-	reads                map[uint64]FileTreeRead
-	view                 *fileTreeModel
-	rev                  *ui.Signal[uint64]
+
+	active            Item
+	autoReveal        bool
+	pendingAutoReveal Item
+	locateSeq         uint64
+	locateTarget      Item
+	locateHighlight   bool
+	sort              FileTreeSort
+	compact           bool
+	hideIgnored       bool
+	hideDotFiles      bool
+	refreshing        bool
+
+	nodesSource    FileRef
+	hasNodesSource bool
+	reads          map[uint64]FileTreeRead
+	view           *fileTreeModel
+	rev            *ui.Signal[uint64]
 }
 
 func (s *State) ensureRev() *ui.Signal[uint64] {
@@ -124,6 +138,190 @@ func (s *State) SetSelected(id string) {
 	s.bumpRev()
 }
 
+// Active returns the host-indicated active document item and subscribes
+// reactive readers to State updates. A nil receiver returns the zero Item.
+func (s *State) Active() Item {
+	if s == nil {
+		return Item{}
+	}
+	s.trackRev()
+	return s.active
+}
+
+// SetActive updates the host-indicated active document item. When AutoReveal
+// is enabled and item is non-zero, it calls Locate(item, false) to expand
+// loaded ancestors and scroll item into view while preserving Query and
+// multi-selection.
+func (s *State) SetActive(item Item) {
+	if s == nil || s.active == item {
+		return
+	}
+	s.active = item
+	if s.autoReveal && item != (Item{}) {
+		s.pendingAutoReveal = item
+		s.Locate(item, false)
+		return
+	}
+	s.pendingAutoReveal = Item{}
+	s.bumpRev()
+}
+
+// AutoReveal reports whether SetActive automatically locates newly activated
+// items, subscribing reactive readers to State updates.
+func (s *State) AutoReveal() bool {
+	if s == nil {
+		return false
+	}
+	s.trackRev()
+	return s.autoReveal
+}
+
+// SetAutoReveal enables or disables automatic locate on SetActive. Turning it
+// on while Active is non-zero locates the current active item immediately.
+func (s *State) SetAutoReveal(on bool) {
+	if s == nil || s.autoReveal == on {
+		return
+	}
+	s.autoReveal = on
+	if on && s.active != (Item{}) {
+		s.pendingAutoReveal = s.active
+		s.Locate(s.active, false)
+		return
+	}
+	s.pendingAutoReveal = Item{}
+	s.bumpRev()
+}
+
+// Locate expands loaded collapsed ancestors and scrolls item into view on
+// mounted FileTree views without clearing Query, changing multi-selection, or
+// triggering remote directory reads. When highlight is true, mounted views play
+// a one-shot soft reveal sweep over the located row unless suppressed by
+// reduced motion, disabled state, or a hidden window.
+func (s *State) Locate(item Item, highlight bool) {
+	if s == nil {
+		return
+	}
+	s.locateSeq++
+	s.locateTarget = item
+	s.locateHighlight = highlight && item != (Item{})
+	s.bumpRev()
+}
+
+// LocateActive is shorthand for s.Locate(s.Active(), highlight).
+func (s *State) LocateActive(highlight bool) {
+	if s == nil {
+		return
+	}
+	s.Locate(s.active, highlight)
+}
+
+// Sort returns the active projection sort order and subscribes reactive readers.
+func (s *State) Sort() FileTreeSort {
+	if s == nil {
+		return FileTreeSortHost
+	}
+	s.trackRev()
+	return s.sort
+}
+
+// SetSort updates the displayed projection sort order without mutating host
+// node slices.
+func (s *State) SetSort(order FileTreeSort) {
+	if s == nil || s.sort == order {
+		return
+	}
+	s.sort = order
+	if s.view != nil {
+		s.view.projectionDirty = true
+	}
+	s.bumpRev()
+}
+
+// Compact reports whether single-child directory chains are compacted into one
+// displayed row, subscribing reactive readers.
+func (s *State) Compact() bool {
+	if s == nil {
+		return false
+	}
+	s.trackRev()
+	return s.compact
+}
+
+// SetCompact toggles compact single-child directory chain projection.
+func (s *State) SetCompact(on bool) {
+	if s == nil || s.compact == on {
+		return
+	}
+	s.compact = on
+	if s.view != nil {
+		s.view.projectionDirty = true
+	}
+	s.bumpRev()
+}
+
+// HideIgnored reports whether ignored nodes are hidden from projection,
+// subscribing reactive readers.
+func (s *State) HideIgnored() bool {
+	if s == nil {
+		return false
+	}
+	s.trackRev()
+	return s.hideIgnored
+}
+
+// SetHideIgnored toggles hiding nodes marked Ignored from projection.
+func (s *State) SetHideIgnored(on bool) {
+	if s == nil || s.hideIgnored == on {
+		return
+	}
+	s.hideIgnored = on
+	if s.view != nil {
+		s.view.projectionDirty = true
+	}
+	s.bumpRev()
+}
+
+// HideDotFiles reports whether dot-prefixed entries are hidden from projection,
+// subscribing reactive readers.
+func (s *State) HideDotFiles() bool {
+	if s == nil {
+		return false
+	}
+	s.trackRev()
+	return s.hideDotFiles
+}
+
+// SetHideDotFiles toggles hiding dot-prefixed entries from projection.
+func (s *State) SetHideDotFiles(on bool) {
+	if s == nil || s.hideDotFiles == on {
+		return
+	}
+	s.hideDotFiles = on
+	if s.view != nil {
+		s.view.projectionDirty = true
+	}
+	s.bumpRev()
+}
+
+// Refreshing reports whether the host refresh action is currently busy,
+// subscribing reactive readers.
+func (s *State) Refreshing() bool {
+	if s == nil {
+		return false
+	}
+	s.trackRev()
+	return s.refreshing
+}
+
+// SetRefreshing updates the refresh busy indicator on mounted FileTree headers.
+func (s *State) SetRefreshing(on bool) {
+	if s == nil || s.refreshing == on {
+		return
+	}
+	s.refreshing = on
+	s.bumpRev()
+}
+
 // An empty State has no nodes to bind yet. A populated one can have a zero Ref.
 func (s *State) observeRef() FileRef {
 	if s == nil {
@@ -156,7 +354,6 @@ func (s *State) Replace(nodes []*FileNode) {
 		s.view.drag = nil
 		s.view.clearPointerInput()
 		s.view.clearHover()
-		s.view.clearHoverTrailing()
 	}
 	s.Invalidate()
 }

@@ -176,8 +176,8 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 	overlay.SearchRow(52, 12).Style(s.NoShrink(true), s.Padding(0, 16), s.BorderWidth(0, 0, 1, 0), s.BorderColor(func() s.Color { return tok.Get().Border.Base })).Children(func() {
 		ui.Icon(icons.Command()).Style(s.Size(18), paintutil.MutedText(tok)).AccessHidden(true)
 		editor = input.Input(p.Query, input.Options{
-			Appearance: input.Borderless, LabelFunc: title,
-			PlaceholderFunc: func() string {
+			Appearance: input.Borderless, Label: title,
+			Placeholder: func() string {
 				return message(c, readers.Resolve(o.Placeholder, o.PlaceholderFunc), "palettePlaceholder")
 			},
 		})

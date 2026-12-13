@@ -136,7 +136,7 @@ func renderOrchBlockPill(
 		}
 		bindOrchReorderKeys(pill, state, o.Orchestration, visibleBlocks, blockIdx)
 	}
-	hot := ui.NewSignal(false)
+	hot := ui.NewSignal(false).OwnedWrite()
 	pill.OnHover(hot.Set)
 	hovered := func() bool { d.changes.Get(); return !d.lifted && (hot.Get() || pill.FocusWithin()) }
 
@@ -519,7 +519,7 @@ func renderOrchMicroAction(
 ) {
 	b := button.IconButton(label, icon, button.Style{
 		Size:    button.Mini,
-		Variant: button.Quiet, ReduceMotion: reduced,
+		Variant: button.Quiet,
 	}).Style(s.Width(orchMicroBtnSize), s.Height(orchMicroBtnSize)).Tooltip("").KeepFocus()
 
 	b.Key(key)

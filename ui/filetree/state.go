@@ -1,10 +1,11 @@
 package filetree
 
 import (
-	"slices"
-	"strconv"
 	"sync/atomic"
+	"weak"
 
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
@@ -64,19 +65,14 @@ type FileTreeActionRequest struct {
 	Name    string
 }
 
-type fileTreeRow = filetreecore.Row[Item]
-
-func fileTreeStableKey(item Item) Item {
-	item.Ref = fileTreeSource(item.Ref)
-	return item
-}
+type fileTreeRow = filetreecore.Row
 
 func fileTreeSource(ref FileRef) FileRef {
 	return FileRef(filetreecore.Ref(ref).Origin())
 }
 
 type dirClickCandidate struct {
-	key   Item
+	key   string
 	owner *treeRuntime
 }
 
@@ -85,50 +81,153 @@ type fileTreeModel struct {
 	ref        FileRef
 	rootsInput []*FileNode
 	dirty      bool
-	filetreecore.Tree[Item, FileNode]
-	prunedChildren    map[*FileNode][]*FileNode
-	query             string
-	compiledQuery     searchmatch.Query
-	compact           bool
-	sort              FileTreeSort
-	hideIgnored       bool
-	hideDotFiles      bool
-	projectionDirty   bool
-	open              itemSet
-	chosen            itemSet
-	cursor            Item
-	selected          string
-	reveal            Item
-	scrollReveal      Item
-	restore           Item
-	lastRevealSeq     uint64
-	lastActive        Item
-	followPending     Item
-	autoReveal        bool
-	activeDir         Item
-	hoverOverlayKey   Item
-	hoverOverlayHover Item
-	focusOverlayKey   Item
-	Edit              Item
-	editAction        FileTreeAction
-	Name              string
-	errorText         string
-	focusEdit         bool
-	pending           *FileTreeActionRequest
-	treeMounts
-	editGen        uint64
-	visibleDraft   uint64
-	scrolledDraft  uint64
-	drag           *rowDragSource
-	enterSubmitted bool
-	dirPress       *dirClickCandidate
+	keys       itemKeyTable
+	filetreecore.Tree
+	prunedChildren  map[*FileNode][]*FileNode
+	query           string
+	compiledQuery   searchmatch.Query
+	compact         bool
+	sort            FileTreeSort
+	hideIgnored     bool
+	hideDotFiles    bool
+	projectionDirty bool
+	open            stringSet
+	chosen          stringSet
+	cursor          string
+	selected        string
+	reveal          Item
+	scrollRevealKey string
+	restoreKey      string
+	lastLocateSeq   uint64
+	locateKey       string
+	locateHighlight bool
+	activeDir       string
+	Edit            Item
+	editAction      FileTreeAction
+	Name            string
+	errorText       string
+	focusEdit       bool
+	pending         *FileTreeActionRequest
+	views           []*treeRuntime
+	resumeCtx       weak.Pointer[ui.Context]
+	resumeTopKey    string
+	editGen         uint64
+	visibleDraft    uint64
+	scrolledDraft   uint64
+	drag            *rowDragSource
+	enterSubmitted  bool
+	dirPress        *dirClickCandidate
 }
 
-func (m *fileTreeModel) modelID() string {
-	if m.instanceID == 0 {
-		m.instanceID = nextFileTreeModelID.Add(1)
+func (m *fileTreeModel) node(key string) *FileNode {
+	if m == nil || key == "" {
+		return nil
 	}
-	return strconv.FormatUint(m.instanceID, 16)
+	if n, ok := m.Nodes[key].(*FileNode); ok {
+		return n
+	}
+	return nil
+}
+
+func (m *fileTreeModel) nodeForItem(item Item) *FileNode {
+	if m == nil || item == (Item{}) {
+		return nil
+	}
+	if k, ok := m.keys.lookup(item); ok {
+		return m.node(k)
+	}
+	return nil
+}
+
+func (m *fileTreeModel) attachView(rt *treeRuntime) {
+	rt.resumeTopKey = ""
+	rt.scrollRequested = false
+	rt.receivedViewport = false
+	rt.hasHandoff = false
+	if m.resumeCtx.Value() == rt.c {
+		rt.resumeTopKey = m.resumeTopKey
+	}
+	m.resumeTopKey = ""
+	m.resumeCtx = weak.Pointer[ui.Context]{}
+	m.views = append(m.views, rt)
+}
+
+func (m *fileTreeModel) detachView(rt *treeRuntime) {
+	if m == nil {
+		return
+	}
+	out := m.views[:0]
+	for _, v := range m.views {
+		if v != nil && v != rt {
+			out = append(out, v)
+		}
+	}
+	for i := len(out); i < len(m.views); i++ {
+		m.views[i] = nil
+	}
+	m.views = out
+
+	if len(m.views) == 0 {
+		m.suspend(rt, false)
+		m.restoreKey = m.projectedCursor()
+		m.cursor = ""
+		m.resumeTopKey = rt.firstVisibleKey()
+		m.resumeCtx = weak.Make(rt.c)
+		return
+	}
+	m.releaseGesture(rt)
+	rt.clearHover()
+
+	if rt.alive {
+		return
+	}
+	var handoffSweepKey string
+	var handoffSweepSeq uint64
+	if rt.revealSweepKey != "" && rt.revealSweepSeq == m.lastLocateSeq && m.locateHighlight {
+		handoffSweepKey = rt.revealSweepKey
+		handoffSweepSeq = rt.revealSweepSeq
+	}
+	hasViewport := false
+	handoffIdx := -1
+	handoffAlign := s.Start
+	if rt.tr != nil && rt.tr.Valid() {
+		first, last := rt.tr.Visible()
+		if first >= 0 && last > first {
+			hasViewport = true
+			flat := flatRowList(m.flatKeys())
+			if last >= len(flat) || (m.cursor != "" && filetreecore.RowIndex(flat, 0, m.cursor) == last-1) {
+				handoffIdx, handoffAlign = last-1, s.End
+			} else {
+				handoffIdx, handoffAlign = first, s.Start
+			}
+		}
+	}
+	if !hasViewport && rt.hasHandoff {
+		hasViewport = true
+		handoffIdx, handoffAlign = rt.handoffIndex, rt.handoffAlign
+	}
+	if !hasViewport && handoffSweepKey == "" {
+		return
+	}
+	for i := len(m.views) - 1; i >= 0; i-- {
+		next := m.views[i]
+		if next == nil || next.c != rt.c || next.receivedViewport || next.tr == nil || !next.tr.Valid() {
+			continue
+		}
+		if _, shown := next.tr.Visible(); shown != 0 || next.inViewSeen.Peek() {
+			continue
+		}
+		next.receivedViewport = true
+		if handoffSweepKey != "" && next.revealSweepKey == "" {
+			next.receiveLocateHandoff(m, handoffSweepKey, handoffSweepSeq)
+		} else if hasViewport && !next.scrollRequested {
+			next.hasHandoff = true
+			next.handoffIndex = handoffIdx
+			next.handoffAlign = handoffAlign
+			next.tr.ScrollTo(handoffIdx, handoffAlign)
+		}
+		return
+	}
 }
 
 func (m *fileTreeModel) clearPointerInput() {
@@ -136,10 +235,43 @@ func (m *fileTreeModel) clearPointerInput() {
 	m.dirPress = nil
 }
 
-func (m *fileTreeModel) clearHoverTrailing() {
-	m.hoverOverlayKey = Item{}
-	m.hoverOverlayHover = Item{}
-	m.focusOverlayKey = Item{}
+func (m *fileTreeModel) cancelPress(rt *treeRuntime) {
+	if m.dirPress != nil && m.dirPress.owner == rt {
+		m.dirPress = nil
+	}
+	if d := m.drag; d != nil && d.rt == rt {
+		d.active, d.pressed = false, false
+	}
+}
+
+func (m *fileTreeModel) releaseGesture(rt *treeRuntime) {
+	m.cancelPress(rt)
+	if m.drag != nil && m.drag.rt == rt {
+		m.drag = nil
+	}
+}
+
+func (m *fileTreeModel) suspend(rt *treeRuntime, keepRename bool) bool {
+	if m == nil {
+		return false
+	}
+	changed := m.drag != nil && m.drag.rt == rt
+	m.releaseGesture(rt)
+	rt.clearHover()
+	rt.clearRevealSweep()
+	for _, other := range m.views {
+		if other != nil && other != rt && other.alive && other.availableMemo.Peek() {
+			return changed
+		}
+	}
+	m.enterSubmitted = false
+	if !keepRename && m.Edit != (Item{}) {
+		m.clearEdit()
+		m.errorText = ""
+		changed = true
+	}
+	m.focusEdit = false
+	return changed
 }
 
 // IsDirectory reports whether item refers to a directory in the current
@@ -149,8 +281,8 @@ func (s *State) IsDirectory(item Item) bool {
 		return false
 	}
 	s.trackRev()
-	m := s.prepare(s.model().compact)
-	n := m.Nodes[item]
+	m := s.prepare()
+	n := m.nodeForItem(item)
 	return n != nil && n.Directory
 }
 
@@ -185,11 +317,8 @@ func (s *State) model() *fileTreeModel {
 			ref:        ref,
 			dirty:      true,
 		}
-		m.Tree = filetreecore.New(
-			func(n *FileNode) Item { return fileNodeItem(n, ref) },
-			fileTreeStableKey,
-			m.describeNode,
-		)
+		m.keys.init(ref)
+		m.Tree = filetreecore.New(m)
 		s.view = m
 	}
 	return s.view
@@ -205,14 +334,15 @@ func (s *State) invalidateView() {
 // update. It does not search or fetch an unloaded filesystem. The host can load
 // the missing chain and call Reveal again.
 func (s *State) Reveal(item Item) bool {
-	if s == nil {
+	if s == nil || item == (Item{}) {
 		return false
 	}
-	m := s.prepare(s.model().compact)
-	if !m.Revealable(item) {
+	m := s.prepare()
+	key, ok := m.keys.lookup(item)
+	if !ok || !m.Revealable(key) {
 		return false
 	}
-	m.ExpandAncestors(item)
+	m.ExpandAncestors(key)
 	s.Query, s.Selected = "", item.ID
 	m.reveal = item
 	m.projectionDirty = true
@@ -228,8 +358,16 @@ func (s *State) Selection() []Item {
 		return nil
 	}
 	s.trackRev()
-	m := s.prepare(s.model().compact)
-	return m.Tree.Selection(&m.chosen)
+	m := s.prepare()
+	keys := m.Tree.Selection(&m.chosen)
+	if len(keys) == 0 {
+		return nil
+	}
+	out := make([]Item, len(keys))
+	for i, k := range keys {
+		out[i] = m.keys.item(k)
+	}
+	return out
 }
 
 // Edit starts a retained name draft for rename or creation. It does not modify
@@ -238,7 +376,7 @@ func (s *State) Edit(item Item, action FileTreeAction) bool {
 	if s == nil {
 		return false
 	}
-	m := s.prepare(s.model().compact)
+	m := s.prepare()
 	if action != FileTreeRename && action != FileTreeNewFile && action != FileTreeNewDirectory {
 		return false
 	}
@@ -248,7 +386,7 @@ func (s *State) Edit(item Item, action FileTreeAction) bool {
 	m.editGen++
 	m.Edit, m.editAction, m.Name, m.errorText, m.focusEdit = item, action, "", "", true
 	if action == FileTreeRename {
-		m.Name = m.Nodes[item].Name
+		m.Name = m.nodeForItem(item).Name
 	}
 	s.bumpRev()
 	return true
@@ -276,7 +414,7 @@ func (m *fileTreeModel) clearEdit() {
 }
 
 func (m *fileTreeModel) canRequest(action FileTreeAction, target Item) bool {
-	n := m.Nodes[target]
+	n := m.nodeForItem(target)
 	if m.pending != nil || n == nil || n.ReadOnly {
 		return false
 	}
@@ -291,18 +429,18 @@ func (s *State) Request(action FileTreeAction, target Item, items []Item, name s
 	if s == nil {
 		return FileTreeActionRequest{}, false
 	}
-	m := s.prepare(s.model().compact)
+	m := s.prepare()
 	if !m.canRequest(action, target) {
 		return FileTreeActionRequest{}, false
 	}
 	for _, item := range items {
-		if node := m.Nodes[item]; node == nil || node.ReadOnly {
+		if node := m.nodeForItem(item); node == nil || node.ReadOnly {
 			return FileTreeActionRequest{}, false
 		}
 	}
-	q := FileTreeActionRequest{Ref: s.Ref, Request: fileTreeAttempts.Add(1), Action: action, Target: target, Items: slices.Clone(items), Name: name}
+	q := FileTreeActionRequest{Ref: s.Ref, Request: fileTreeAttempts.Add(1), Action: action, Target: target, Items: cloneItems(items), Name: name}
 	retained := q
-	retained.Items = slices.Clone(q.Items)
+	retained.Items = cloneItems(q.Items)
 	m.pending, m.errorText = &retained, ""
 	s.bumpRev()
 	return q, true
@@ -317,7 +455,7 @@ func (s *State) ResolveAction(q FileTreeActionRequest, detail string) bool {
 	}
 	m := s.model()
 	p := m.pending
-	if p == nil || q.Ref != s.Ref || q.Request != p.Request || q.Action != p.Action || q.Target != p.Target || q.Name != p.Name || !slices.Equal(q.Items, p.Items) {
+	if p == nil || q.Ref != s.Ref || q.Request != p.Request || q.Action != p.Action || q.Target != p.Target || q.Name != p.Name || !equalItems(q.Items, p.Items) {
 		return false
 	}
 	m.pending, m.errorText = nil, detail
@@ -332,13 +470,28 @@ func (s *State) ResolveAction(q FileTreeActionRequest, detail string) bool {
 // destinations. It does not replace host authorization or execute the move.
 // Call on the owning UI thread.
 func (s *State) CanMove(items []Item, target Item) bool {
-	if s == nil {
+	if s == nil || len(items) == 0 || target == (Item{}) {
 		return false
 	}
 	s.trackRev()
-	m := s.prepare(s.model().compact)
-	return m.pending == nil && m.Tree.CanMove(items, target, func(a, b Item) bool {
-		return fileTreeSource(a.Ref) == fileTreeSource(b.Ref)
+	m := s.prepare()
+	if m.pending != nil {
+		return false
+	}
+	targetKey, ok := m.keys.lookup(target)
+	if !ok {
+		return false
+	}
+	itemKeys := make([]string, len(items))
+	for i, it := range items {
+		k, ok := m.keys.lookup(it)
+		if !ok {
+			return false
+		}
+		itemKeys[i] = k
+	}
+	return m.Tree.CanMove(itemKeys, targetKey, func(a, b string) bool {
+		return fileTreeSource(m.keys.item(a).Ref) == fileTreeSource(m.keys.item(b).Ref)
 	})
 }
 
@@ -348,15 +501,17 @@ func (s *State) CollapseAll() {
 	if s == nil {
 		return
 	}
-	m := s.prepare(s.model().compact)
+	m := s.prepare()
 	key := m.Tree.CollapseAll(m.projectedCursor())
 	m.open.Clear()
 	m.chosen.Clear()
-	m.cursor = Item{}
-	if key != (Item{}) {
+	m.cursor = ""
+	s.pendingAutoReveal = Item{}
+	if key != "" {
+		item := m.keys.item(key)
 		m.chosen.Add(key)
-		s.Selected = key.ID
-		m.reveal = key
+		s.Selected = item.ID
+		m.reveal = item
 	} else {
 		s.Selected = ""
 	}
@@ -366,19 +521,31 @@ func (s *State) CollapseAll() {
 	s.bumpRev()
 }
 
-func (m *fileTreeModel) projectedCursor() Item {
-	if m.restore != (Item{}) {
-		return m.restore
+func (m *fileTreeModel) projectedCursor() string {
+	if m.restoreKey != "" {
+		return m.restoreKey
 	}
-	return m.current()
-}
-
-func (m *fileTreeModel) current() Item {
 	return m.cursor
 }
 
+func (m *fileTreeModel) current() string {
+	return m.cursor
+}
+
+func (m *fileTreeModel) editKey() string {
+	if m == nil || m.Edit == (Item{}) {
+		return ""
+	}
+	k, _ := m.keys.lookup(m.Edit)
+	return k
+}
+
 func (m *fileTreeModel) inlineEdit() bool {
-	return m.editAction == FileTreeRename && m.Edit != (Item{}) && m.VisibleAncestor(m.Edit, &m.open) == m.Edit
+	if m.editAction != FileTreeRename || m.Edit == (Item{}) {
+		return false
+	}
+	k, ok := m.keys.lookup(m.Edit)
+	return ok && k != "" && m.VisibleAncestor(k, &m.open) == k
 }
 
 // NaturalCompareFiles compares names by digit-run magnitude without integer

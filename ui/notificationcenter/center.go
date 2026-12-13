@@ -230,7 +230,7 @@ func (v *inbox) render() {
 }
 
 func (v *inbox) quiet() button.Style {
-	return button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: v.reduced.Get}
+	return button.Style{Variant: button.Quiet, Size: button.Small}
 }
 
 func (v *inbox) batch(clear bool) {
@@ -245,7 +245,7 @@ func (v *inbox) batch(clear bool) {
 	face := v.quiet()
 	opts := button.Options{}
 	if !clear {
-		opts.Icon = icons.CheckCheck()
+		opts.Icon = icons.CheckCheck
 	}
 	var b ui.Element
 	ui.Watch(disabled, func(off, _ bool) {
@@ -253,14 +253,13 @@ func (v *inbox) batch(clear bool) {
 			v.filter.Focus()
 		}
 	})
-	face.DisabledFunc = disabled
 	opts.Style = face
 	b = button.Button(func() string {
 		if clear {
 			return v.labels.Get().Clear
 		}
 		return v.labels.Get().MarkAll
-	}, opts).Style(theme.Style(func(t *theme.Tokens) s.Attr {
+	}, opts).Disabled(disabled).Style(theme.Style(func(t *theme.Tokens) s.Attr {
 		a := s.Of(s.FontSize(t.Typography.Caption), s.Radius(t.Radius.Control))
 		if disabled() {
 			return a
@@ -281,7 +280,7 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 	st := v.state
 	selected := func() bool { return st.UnreadOnly.Get() == unread }
 	face := v.quiet()
-	face.SelectedFunc = selected
+	face.Selected = selected
 	name := func() string {
 		if unread {
 			return v.labels.Get().Unread

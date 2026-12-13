@@ -36,15 +36,17 @@ func chartChoice(label string, selected *ui.Signal[int], value int, active butto
 	chartChoiceButton(label, func() bool { return selected.Get() == value }, active, func() { selected.Set(value) })
 }
 func chartChoiceButton(label string, selected func() bool, active button.Variant, choose func()) {
-	button.Button(label, button.Options{Style: button.Style{
-		Size: button.Small,
-		VariantFunc: func() button.Variant {
-			if selected() {
-				return active
-			}
-			return button.Quiet
-		},
-	}}).OnClick(choose)
+	ui.DynamicOn(func() button.Variant {
+		if selected() {
+			return active
+		}
+		return button.Quiet
+	}, func(v button.Variant) {
+		button.Button(label, button.Options{Style: button.Style{
+			Size:    button.Small,
+			Variant: v,
+		}}).OnClick(choose)
+	})
 }
 
 func (d *chartSettings) controls(extra, actions func()) {

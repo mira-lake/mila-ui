@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,7 +46,7 @@ func TestButtonMotionStopsAndResumes(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Left(offset.Get()) }),
 					).Disabled(func() bool { return ancestor.Get() || lateParent.Get() })
 					parent.Children(func() {
-						style := button.Style{Busy: true, DisabledFunc: explicit.Get}
+						style := button.Style{Busy: prop.True}
 						var b ui.Element
 						switch kind {
 						case "loading":
@@ -57,25 +58,28 @@ func TestButtonMotionStopsAndResumes(t *testing.T) {
 						case "toggle":
 							b = button.ToggleButton(selected, "Load", button.Options{Style: style, Progress: true})
 						case "mode":
-							b = button.ModeButton(selected, button.ButtonMode{Label: "Load", Icon: icons.Download()}, button.ButtonMode{Label: "Save"}, style)
+							b = button.ModeButton(selected, [2]button.ButtonMode{
+								{Label: prop.Str("Load"), Icon: icons.Download},
+								{Label: prop.Str("Save")},
+							}, style)
 						case "menu":
 							b = button.MenuButton(open, "Load", button.Options{Style: style, Progress: true}).Trigger
 						case "pixel", "summary glyph":
 							b = button.PixelButton("Load", button.PixelButtonOptions{Style: style, SummaryGlyph: kind == "summary glyph"})
 						case "summary field", "retry field":
-							b = ui.Button("Load").Disabled(explicit)
+							b = ui.Button("Load")
 							if kind == "summary field" {
 								button.SummaryField(b, true)
 							} else {
 								button.RetryField(b)
 							}
 						case "slide":
-							b = button.SlideConfirm(confirmed, "Load", button.SlideConfirmOptions{Busy: true, DisabledFunc: explicit.Get})
+							b = button.SlideConfirm(confirmed, "Load", button.SlideConfirmOptions{Busy: prop.True})
 						case "send":
-							b = button.SendButton(button.SendButtonOptions{Status: button.SendSubmitting, DisabledFunc: explicit.Get})
+							b = button.SendButton(button.SendButtonOptions{Status: func() button.SendStatus { return button.SendSubmitting }})
 						case "undo committing":
 							b = button.UndoButton(&undo, "Archive", button.UndoButtonOptions{
-								Duration: time.Millisecond, Style: button.Style{DisabledFunc: explicit.Get}, OnCommit: func(uint64) {},
+								Duration: time.Millisecond, OnCommit: func(uint64) {},
 							})
 						}
 						b.Disabled(func() bool { return explicit.Get() || chained.Get() })
@@ -145,7 +149,7 @@ func TestSlideBusyOrbitalClippedWithinTrack(t *testing.T) {
 	left := ui.NewSignal[float32](0)
 	tt := testkit.New(t, func() {
 		ui.Box().Style(s.Width(180), s.Height(64), s.Overflow(s.ScrollX)).Scrollbars(false).Children(func() {
-			button.SlideConfirm(confirmed, "Confirm", button.SlideConfirmOptions{Busy: true}).
+			button.SlideConfirm(confirmed, "Confirm", button.SlideConfirmOptions{Busy: prop.True}).
 				Style(s.Position(s.Absolute), s.Width(160), s.Dynamic(func() s.Attr { return s.Left(left.Get()) }))
 		})
 	}, testkit.WithSize(240, 80))
@@ -170,7 +174,7 @@ func TestSlideBusyOrbitalClippedWithinTrack(t *testing.T) {
 }
 
 func TestLoadingOutlineUsesDisabledInk(t *testing.T) {
-	for _, source := range []string{"explicit", "ancestor", "chained"} {
+	for _, source := range []string{"ancestor", "chained"} {
 		t.Run(source, func(t *testing.T) {
 			tt := testkit.New(t, func() {
 				parent := ui.Box().Style(s.Padding(4)).DimDisabled(false)
@@ -178,13 +182,13 @@ func TestLoadingOutlineUsesDisabledInk(t *testing.T) {
 					parent.Disabled(true)
 				}
 				parent.Children(func() {
-					o := button.Style{Variant: button.Primary, Busy: true, ReduceMotion: true, Disabled: source == "explicit"}
+					o := button.Style{Variant: button.Primary, Busy: prop.True}
 					b := button.LoadingButton("Load", button.Options{Style: o}).DimDisabled(false)
 					if source == "chained" {
 						b.Disabled(true)
 					}
 				})
-			}, testkit.WithSize(150, 60), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(150, 60), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			tt.SetScale(3)
 			tt.Frame()
 			r := tt.MustFind("Load")

@@ -9,6 +9,7 @@ import (
 	buttonui "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,11 +19,11 @@ func TestInputDecorationsDoNotChangeDraftAndRetainNativeUndo(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(330)).Children(func() {
 			input.Input(value, input.Options{
-				Label:       "Amount",
-				Prefix:      "¥",
-				Suffix:      "RMB",
-				Placeholder: "Enter amount",
-				IconFunc: func() *ui.SVG {
+				Label:       prop.Str("Amount"),
+				Prefix:      prop.Str("¥"),
+				Suffix:      prop.Str("RMB"),
+				Placeholder: prop.Str("Enter amount"),
+				Icon: func() *ui.SVG {
 					if icon.Get() {
 						return icons.Search()
 					}
@@ -57,11 +58,11 @@ func TestActionInputCapturesCurrentValueAndBusyKeepsNewDraft(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(330)).Children(func() {
 			input.ActionInput(value, input.ActionInputOptions{
-				Input:    input.Options{Label: "Query", Prefix: "https://"},
-				Action:   "Search",
-				Icon:     icons.Search(),
+				Input:    input.Options{Label: prop.Str("Query"), Prefix: prop.Str("https://")},
+				Action:   prop.Str("Search"),
+				Icon:     icons.Search,
 				Progress: true,
-				BusyFunc: busy.Get,
+				Busy:     busy.Get,
 				OnSubmit: func(v string) { sent = append(sent, v); busy.Set(true) },
 			})
 		})
@@ -96,7 +97,7 @@ func TestPasswordRevealPreservesValueAndNativeEditor(t *testing.T) {
 	visible := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
-			input.PasswordInput(value, input.Options{Label: "Password", Reveal: visible})
+			input.PasswordInput(value, input.Options{Label: prop.Str("Password"), Reveal: visible})
 		})
 	}, testkit.WithSize(390, 200))
 	h.SetLocale("zh-Hans")
@@ -128,7 +129,7 @@ func TestPasswordRevealPreservesValueAndNativeEditor(t *testing.T) {
 func TestCodeInputTypingPasteBackspaceAndNoAutomaticSubmit(t *testing.T) {
 	state := input.NewCodeInput(6)
 	h := testkit.New(t, func() {
-		input.CodeInput(state, input.CodeInputOptions{Label: "Code", Uppercase: true})
+		input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Code"), Uppercase: true})
 	}, testkit.WithSize(390, 150))
 	h.SetLocale("zh-Hans")
 
@@ -169,7 +170,7 @@ func TestCodeInputRejectsInvalidPasteAndDisabledEditing(t *testing.T) {
 	state := input.NewCodeInput(6)
 	disabled := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		input.CodeInput(state, input.CodeInputOptions{Label: "Digits", DisabledFunc: disabled.Get})
+		input.CodeInput(state, input.CodeInputOptions{Label: prop.Str("Digits")}).Disabled(disabled)
 	}, testkit.WithSize(390, 150))
 	h.SetLocale("zh-Hans")
 
@@ -196,7 +197,7 @@ func TestDecimalInputUsesExactNativeStepsAndBounds(t *testing.T) {
 	value := ui.NewSignal("0.10")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240)).Children(func() {
-			input.DecimalInput(value, input.DecimalInputOptions{Label: "Price", Min: "0.00", Max: "0.30", Step: "0.10"})
+			input.DecimalInput(value, input.DecimalInputOptions{Label: prop.Str("Price"), Min: "0.00", Max: "0.30", Step: "0.10"})
 		})
 	}, testkit.WithSize(390, 200))
 	h.SetLocale("en")
@@ -224,12 +225,13 @@ func TestInputGroupAndSelectKeepIndependentValues(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(340), s.Gap(20)).Children(func() {
 			input.InputGroup("Phone", []input.InputSegment{
-				{ID: "area", Value: area, Width: 88, Options: input.Options{Label: "Area"}},
-				{ID: "number", Value: phone, Options: input.Options{Label: "Phone number"}},
+				{ID: "area", Value: area, Width: 88, Options: input.Options{Label: prop.Str("Area")}},
+				{ID: "number", Value: phone, Options: input.Options{Label: prop.Str("Phone number")}},
 			})
-			input.SelectInput(province, []string{"浙江", "江苏"}, address, input.SelectInputOptions{
-				SelectLabel: "Province",
-				Input:       input.Options{Label: "Address"},
+			input.SelectInput(province, address, input.SelectInputOptions{
+				SelectLabel: prop.Str("Province"),
+				Choices:     func() []string { return []string{"浙江", "江苏"} },
+				Input:       input.Options{Label: prop.Str("Address")},
 			})
 		})
 	}, testkit.WithSize(390, 300))
@@ -259,8 +261,8 @@ func TestActionInputDoesNotSubmitWhileIMEComposes(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320)).Children(func() {
 			input.ActionInput(value, input.ActionInputOptions{
-				Input:    input.Options{Label: "IME query"},
-				Action:   "Go",
+				Input:    input.Options{Label: prop.Str("IME query")},
+				Action:   prop.Str("Go"),
 				OnSubmit: func(string) { calls++ },
 			})
 		})
@@ -291,11 +293,10 @@ func TestDecimalInputContainsNativeControlsInOneField(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(240)).Children(func() {
 					fieldEl = input.DecimalInput(value, input.DecimalInputOptions{
-						Label:        "Quantity",
-						Min:          "0",
-						Max:          "10",
-						DisabledFunc: disabled.Get,
-					})
+						Label: prop.Str("Quantity"),
+						Min:   "0",
+						Max:   "10",
+					}).Disabled(disabled)
 				})
 			}, testkit.WithSize(390, 200), testkit.WithMode(mode))
 			h.SetLocale("en")
@@ -345,8 +346,8 @@ func TestActionInputAncestorDisablesBeforeSubmit(t *testing.T) {
 			})
 			parent.Children(func() {
 				input.ActionInput(value, input.ActionInputOptions{
-					Input:    input.Options{Label: "Request", ReadOnly: readOnly},
-					Action:   "Send",
+					Input:    input.Options{Label: prop.Str("Request"), ReadOnly: prop.Flag(readOnly)},
+					Action:   prop.Str("Send"),
 					OnSubmit: func(string) { submitted++ },
 				})
 			})

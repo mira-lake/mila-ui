@@ -36,54 +36,61 @@ func (h *binding) mountEditor(auto bool) {
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(h.c), key, nil)
 	}
-	ed := input.Input(h.text, input.Options{
-		SizeFunc: func() theme.ControlSize { return h.view.Get().size() }, Appearance: input.Borderless,
-		LabelFunc: func() string {
-			if l := h.view.Get().Label; l != "" {
-				return l
+	ui.DynamicOn(func() theme.ControlSize { return h.view.Get().size() }, func(sz theme.ControlSize) {
+		ed := input.Input(h.text, input.Options{
+			Size: sz, Appearance: input.Borderless,
+			Label: func() string {
+				if l := h.view.Get().Label; l != "" {
+					return l
+				}
+				return placeholder()
+			},
+			Placeholder: placeholder, ReadOnly: func() bool { return h.view.Get().ReadOnly },
+			Invalid: func() bool { v := h.view.Get(); return v.Invalid || v.sess.target.NotFound },
+		})
+		h.editor = ed
+		ui.OnCleanup(func() {
+			if h.editor == ed {
+				h.editor = nil
 			}
-			return placeholder()
-		},
-		PlaceholderFunc: placeholder, ReadOnlyFunc: func() bool { return h.view.Get().ReadOnly },
-		InvalidFunc: func() bool { v := h.view.Get(); return v.Invalid || v.sess.target.NotFound },
-	})
-	h.editor = ed
-	// Undo and redo restore the editor signal without an OnChange notice.
-	ui.Watch(h.text.Get, func(text, _ string) {
-		if text != h.state.inputText && h.allowed() {
-			h.state.inputText = text
-			h.state.resolveLiteralEdit(inline)
-			h.commit()
+		})
+		// Undo and redo restore the editor signal without an OnChange notice.
+		ui.Watch(h.text.Get, func(text, _ string) {
+			if text != h.state.inputText && h.allowed() {
+				h.state.inputText = text
+				h.state.resolveLiteralEdit(inline)
+				h.commit()
+			}
+		})
+		ed.AutoComplete(ui.AutoCompleteList).Element.Role(ui.RoleComboBox).Style(s.Dynamic(func() s.Attr {
+			tok := h.view.Get().tok
+			return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Label), s.SelectionColor(tok.Selection.TextSurface))
+		}))
+		if inline {
+			ed.Expanded(h.popup)
 		}
-	})
-	ed.AutoComplete(ui.AutoCompleteList).Element.Role(ui.RoleComboBox).Style(s.Dynamic(func() s.Attr {
-		tok := h.view.Get().tok
-		return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Label), s.SelectionColor(tok.Selection.TextSurface))
-	}))
-	if inline {
-		ed.Expanded(h.popup)
-	}
-	if auto {
-		ed.AutoFocus()
-	}
-	readers.WatchSnapshot(h.view.Get, func(*view, *view) { h.state.applyPendingSelection(ed) })
-	h.keys(ed, func(k ui.TextKey) bool {
-		v := h.view.Peek()
-		a, b := ed.TextSelection()
-		handled := v.sess.handleTextKey(k, h.state, v.Options, a, b, inline)
-		if handled {
-			h.commit()
+		if auto {
+			ed.AutoFocus()
 		}
-		return handled
-	}, func() {
-		v := h.view.Peek()
-		v.sess.submit(h.state, v.Options, inline)
-		h.commit()
-	}, func(direct bool) {
-		v := h.view.Peek()
-		h.state.inputText = h.text.Peek()
-		v.sess.resolveEditorEdit(ed, h.state, v.Options, inline, direct && (!inline || h.popup.Peek()))
-		h.commit()
+		readers.WatchSnapshot(h.view.Get, func(*view, *view) { h.state.applyPendingSelection(ed) })
+		h.keys(ed, func(k ui.TextKey) bool {
+			v := h.view.Peek()
+			a, b := ed.TextSelection()
+			handled := v.sess.handleTextKey(k, h.state, v.Options, a, b, inline)
+			if handled {
+				h.commit()
+			}
+			return handled
+		}, func() {
+			v := h.view.Peek()
+			v.sess.submit(h.state, v.Options, inline)
+			h.commit()
+		}, func(direct bool) {
+			v := h.view.Peek()
+			h.state.inputText = h.text.Peek()
+			v.sess.resolveEditorEdit(ed, h.state, v.Options, inline, direct && (!inline || h.popup.Peek()))
+			h.commit()
+		})
 	})
 }
 

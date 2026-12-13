@@ -181,11 +181,11 @@ func renderAddDialog(env *panelEnv, st *State) {
 					}),
 				)
 				ed := input.Input(st.AddTitleSignal(), input.Options{
-					LabelFunc:       func() string { return kbTextIn(c, "FieldCommand") },
-					PlaceholderFunc: func() string { return kbTextIn(c, "FieldCommandPlaceholder") },
-					InvalidFunc:     titleInvalidMemo.Get,
-					DisabledFunc:    env.hostDisabled.Get,
+					Label:       func() string { return kbTextIn(c, "FieldCommand") },
+					Placeholder: func() string { return kbTextIn(c, "FieldCommandPlaceholder") },
+					Invalid:     titleInvalidMemo.Get,
 				})
+				ed.Disabled(env.hostDisabled.Get)
 				ed.AutoFocus()
 				ed.OnKey(func(ev ui.KeyEvent) bool {
 					return ev.Key == ui.KeyEnter && ui.Untrack(ed.Composing)
@@ -308,15 +308,13 @@ func renderAddDialog(env *panelEnv, st *State) {
 					}, func() {
 						clearLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutClear", nil) }
 						clearBtn := button.Button(clearLabel, button.Options{
-							Icon: icons.X(),
+							Icon: icons.X,
 							Style: button.Style{
-								Variant:          button.Quiet,
-								Size:             button.Small,
-								IconOnly:         true,
-								DisabledFunc:     env.hostDisabled.Get,
-								ReduceMotionFunc: env.reduced.Get,
+								Variant:  button.Quiet,
+								Size:     button.Small,
+								IconOnly: true,
 							},
-						}).Tooltip(clearLabel).Style(
+						}).Disabled(env.hostDisabled.Get).Tooltip(clearLabel).Style(
 							s.NoShrink(true),
 							s.Width(26),
 							s.Height(26),
@@ -359,11 +357,9 @@ func renderAddDialog(env *panelEnv, st *State) {
 	}, func() {
 		cancelBtn := button.Button(func() string { return kbTextIn(c, "DialogCancel") }, button.Options{
 			Style: button.Style{
-				Variant:          button.Quiet,
-				DisabledFunc:     env.hostDisabled.Get,
-				ReduceMotionFunc: env.reduced.Get,
+				Variant: button.Quiet,
 			},
-		})
+		}).Disabled(env.hostDisabled.Get)
 		cancelGuard := mount.GuardPress(cancelBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 		cancelBtn.OnClick(func() {
 			if !cancelGuard.AllowClick() || env.activeState.Peek() != st {
@@ -378,11 +374,9 @@ func renderAddDialog(env *panelEnv, st *State) {
 		})
 		saveBtn := button.Button(func() string { return kbTextIn(c, "DialogSave") }, button.Options{
 			Style: button.Style{
-				Variant:          button.Primary,
-				DisabledFunc:     saveDisabledMemo.Get,
-				ReduceMotionFunc: env.reduced.Get,
+				Variant: button.Primary,
 			},
-		}).KeepFocus()
+		}).Disabled(saveDisabledMemo.Get).KeepFocus()
 		saveGuard := mount.GuardPress(saveBtn, env.probe, ownerCheck, saveDisabledMemo.Peek)
 		saveBtn.OnClick(func() {
 			if !saveGuard.AllowClick() || env.activeState.Peek() != st {
@@ -454,13 +448,11 @@ func renderJSONDialog(env *panelEnv, st *State) {
 			return env.o.OnResetAll != nil && env.meta.Get().modifiedCount > 0
 		}, func() {
 			resetBtn := button.Button(func() string { return kbTextIn(c, "ResetModified") }, button.Options{
-				Icon: icons.RotateCcw(),
+				Icon: icons.RotateCcw,
 				Style: button.Style{
-					Variant:          button.Quiet,
-					DisabledFunc:     env.hostDisabled.Get,
-					ReduceMotionFunc: env.reduced.Get,
+					Variant: button.Quiet,
 				},
-			})
+			}).Disabled(env.hostDisabled.Get)
 			resetGuard := mount.GuardPress(resetBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 			resetBtn.OnClick(func() {
 				if !resetGuard.AllowClick() || env.activeState.Peek() != st || env.o.OnResetAll == nil {
@@ -479,20 +471,16 @@ func renderJSONDialog(env *panelEnv, st *State) {
 			jsonTextMemo,
 			button.CopyButtonOptions{
 				Style: button.Style{
-					Variant:          button.Neutral,
-					DisabledFunc:     env.hostDisabled.Get,
-					ReduceMotionFunc: env.reduced.Get,
+					Variant: button.Neutral,
 				},
 			},
-		)
+		).Disabled(env.hostDisabled.Get)
 
 		closeBtn := button.Button(func() string { return kbTextIn(c, "DialogClose") }, button.Options{
 			Style: button.Style{
-				Variant:          button.Neutral,
-				DisabledFunc:     env.hostDisabled.Get,
-				ReduceMotionFunc: env.reduced.Get,
+				Variant: button.Neutral,
 			},
-		})
+		}).Disabled(env.hostDisabled.Get)
 		st.jsonCloseEl = closeBtn
 		closeBtn.AutoFocus()
 		closeGuard := mount.GuardPress(closeBtn, env.probe, ownerCheck, env.hostDisabled.Peek)

@@ -75,13 +75,11 @@ func recorderAnchor(d anchorDeps) ui.Element {
 
 	initMetrics := sampleMetrics(d.readMetrics)
 	btnStyle := button.Style{
-		Variant:          button.Quiet,
-		Size:             initMetrics.buttonSize,
-		IconOnly:         true,
-		ReduceMotionFunc: d.reduced.Get,
+		Variant:  button.Quiet,
+		Size:     initMetrics.buttonSize,
+		IconOnly: true,
 	}
-	btnStyle.DisabledFunc = func() bool { return !readHasAction() }
-	b := button.StyleButton(ui.ButtonBase(), btnStyle)
+	b := button.StyleButton(ui.ButtonBase(), btnStyle).Disabled(func() bool { return !readHasAction() })
 	b.DimDisabled(false)
 	b.Busy(func() bool { return d.activeTarget && d.readPhase() == recordercore.PhaseProcessing })
 	b.Label(readLabel).

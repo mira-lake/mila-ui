@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -349,14 +350,14 @@ func foundationControlAlignment(locale string, bench *foundationAlignBench) {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceTight), style.Align(style.Center)).Children(func() {
 					button.Button(foundationCopy(locale, "MainAction"), button.Options{
 						Style: button.Style{Variant: button.Primary, Size: r.size},
-						Icon:  icons.Check(),
+						Icon:  icons.Check,
 					}).Key("btn")
 					button.Button(foundationCopy(locale, "RegularAction"), button.Options{
 						Style: button.Style{Variant: button.Neutral, Size: r.size},
 					}).Key("neutral")
 					ui.Box().Style(style.Width(168)).Children(func() {
 						field := input.Input(r.text, input.Options{
-							Label: r.id,
+							Label: prop.Str(r.id),
 							Size:  r.size,
 						})
 						field.Key("input")
@@ -404,7 +405,7 @@ query, mode := ui.NewSignal(""), ui.NewSignal("light")
 options := []segmented.SegmentOption{{ID: "light", Label: "Light"}, {ID: "dark", Label: "Dark"}}
 ui.Row().Style(style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
     button.Button("Apply", button.Options{Style: button.Style{Variant: button.Primary, Size: button.Medium}})
-    input.Input(query, input.Options{Label: "Filter", Size: button.Medium})
+    input.Input(query, input.Options{Label: prop.Str("Filter"), Size: button.Medium})
     segmented.Segmented(mode, options, segmented.Options{Label: "Mode", Size: button.Medium})
 })`
 

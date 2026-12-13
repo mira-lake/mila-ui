@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Only animations owned by this header are snapped on disable. A group
@@ -220,19 +221,20 @@ func mountToolHeaderActivity(
 	readCompactionField, compactionDyn := readers.Option(o.CompactionField, o.CompactionFieldFunc)
 	readRecapBeam, _ := readers.Option(o.RecapBeam, o.RecapBeamFunc)
 	retryDyn := o.RetryFieldFunc != nil
-	fieldReduced := func() bool {
-		r := env.reduced.Get()
-		d := env.ownDisabled.Get()
-		return r || d
-	}
+	fieldReduced := ui.NewMemo(func() bool {
+		return env.reduced.Get() || env.ownDisabled.Get()
+	})
 	if o.RecapBeam || o.RecapBeamFunc != nil {
 		recapActive := ui.NewMemo(func() bool {
 			return readRecapBeam() && visualBusyMemo.Get()
 		})
 		mountToolCallRecapBeam(head, recapActive, env)
 	}
-	fieldLayer := func() ui.Element {
-		return ui.Box().Style(paintutil.UnderlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
+	mountFieldLayer := func(attach func(ui.Element)) {
+		theme.WithReducedMotion(fieldReduced, func() {
+			layer := ui.Box().Style(paintutil.UnderlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
+			attach(layer)
+		}).Style(paintutil.UnderlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
 	}
 	if o.RetryField || retryDyn {
 		retryActive := func() bool {
@@ -240,20 +242,26 @@ func mountToolHeaderActivity(
 		}
 		head.Children(func() {
 			ui.Show(retryActive, func() {
-				button.RetryFieldWithMotion(fieldLayer(), fieldReduced)
+				mountFieldLayer(button.RetryField)
 			})
 		})
 	}
 	if o.CompactionField || compactionDyn {
 		if !compactionDyn && !retryDyn && o.CompactionField && !o.RetryField && !o.RecapBeam && o.RecapBeamFunc == nil {
-			button.SummaryFieldWithMotion(head, visualBusyMemo.Get, fieldReduced)
+			head.Children(func() {
+				mountFieldLayer(func(layer ui.Element) {
+					button.SummaryField(layer, visualBusyMemo.Get)
+				})
+			})
 		} else {
 			compActive := func() bool {
 				return !readRecapBeam() && readCompactionField() && !readRetryField()
 			}
 			head.Children(func() {
 				ui.Show(compActive, func() {
-					button.SummaryFieldWithMotion(fieldLayer(), visualBusyMemo.Get, fieldReduced)
+					mountFieldLayer(func(layer ui.Element) {
+						button.SummaryField(layer, visualBusyMemo.Get)
+					})
 				})
 			})
 		}

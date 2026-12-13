@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -166,15 +167,15 @@ func renderExecutionSearch(state *ExecutionState, o ExecutionOptions, placeholde
 		})
 		ui.Watch(state.changes.Get, func(_, _ uint64) { value.Set(state.Query) })
 		inp := input.SearchInput(value, input.SearchOptions{
-			PlaceholderFunc: placeholder,
-			ClearLabelFunc:  clearLabel,
-			HideIcon:        true,
-			Size:            button.Compact,
-			Appearance:      input.Borderless,
-			Disabled:        o.Disabled,
-			ReduceMotion:    o.ReduceMotion,
-			OnClear:         collapseSearch,
+			Placeholder: placeholder,
+			ClearLabel:  clearLabel,
+			HideIcon:    true,
+			Size:        button.Compact,
+			Appearance:  input.Borderless,
+			ReadOnly:    prop.Flag(o.Disabled),
+			OnClear:     collapseSearch,
 		})
+		inp.Disabled(o.Disabled)
 		inp.OnChange(func() { state.Query = value.Peek(); state.Refresh() })
 		inp.Ref(&state.searchInput).Style(style.Height(28)).Style(style.Dynamic(func() style.Attr {
 			tok := tokens.Get()
@@ -202,9 +203,8 @@ func renderExecutionSearch(state *ExecutionState, o ExecutionOptions, placeholde
 		keys.OnShortcut(inp.Element, 0, ui.KeyEscape, collapseSearch)
 		ui.Show(func() bool { return value.Get() == "" }, func() {
 			button.IconButton(ui.Untrack(clearLabel), icons.X(), button.Style{
-				Size:         button.Mini,
-				Variant:      button.Quiet,
-				ReduceMotion: o.ReduceMotion,
+				Size:    button.Mini,
+				Variant: button.Quiet,
 			}).Label(clearLabel).TabStop(false).KeepFocus().OnClick(collapseSearch)
 		})
 	})
@@ -250,9 +250,8 @@ func renderExecutionScopeHeader(state *ExecutionState, o ExecutionOptions, scope
 			})
 			if !o.Disabled {
 				btn := button.IconButton(placeholder, icons.Search(), button.Style{
-					Size:         button.Compact,
-					Variant:      button.Quiet,
-					ReduceMotion: o.ReduceMotion,
+					Size:    button.Compact,
+					Variant: button.Quiet,
 				})
 				btn.OnClick(func() {
 					state.searchOpen = true
@@ -466,10 +465,9 @@ func renderExecutionModelList(
 						starIcon = icons.StarFilled()
 					}
 					starBtn := button.IconButton(favLabel, starIcon, button.Style{
-						Size:         button.Mini,
-						Variant:      button.Quiet,
-						Selected:     model.Favorite,
-						ReduceMotion: o.ReduceMotion,
+						Size:     button.Mini,
+						Variant:  button.Quiet,
+						Selected: prop.Flag(model.Favorite),
 					}).Style(style.MarginEnd(3)).KeepFocus()
 					if model.Favorite {
 						starBtn.Style(style.TextColor(amber))

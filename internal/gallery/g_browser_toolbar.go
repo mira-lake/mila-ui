@@ -56,7 +56,7 @@ func (s *State) browserToolbar() {
 					if iconOnly {
 						btn = button.IconButton(label, icons.Layers(), opts)
 					} else {
-						btn = button.Button(label, button.Options{Icon: icons.Layers(), Style: opts})
+						btn = button.Button(label, button.Options{Icon: icons.Layers, Style: opts})
 					}
 					btn.Key("browser-workbench").Style(style.NoShrink(true)).Tooltip(browserLabel("shellWorkbenchTooltip")).OnClick(s.openWorkbenchShowcase)
 				})
@@ -126,7 +126,7 @@ func (s *State) browserSearch() ui.Element {
 		var editor ui.Element
 		ui.Box().Key("editor-slot").Style(style.Grow(1), style.MinWidth(0), style.Height(button.Medium.Height()-2), style.Align(style.Center)).Children(func() {
 			editor = input.Input(q, input.Options{
-				Appearance: input.Borderless, Size: button.Medium, LabelFunc: browserLabel("shellSearchLabel"), PlaceholderFunc: browserLabel("shellSearchPlaceholder"),
+				Appearance: input.Borderless, Size: button.Medium, Label: browserLabel("shellSearchLabel"), Placeholder: browserLabel("shellSearchPlaceholder"),
 			}).OnChange(changed).OnSubmit(func() {
 				if entry, ok := submittedCatalogEntry(q.Peek()); ok {
 					s.Category = ""
@@ -151,7 +151,7 @@ func (s *State) browserSearch() ui.Element {
 			})
 		})
 		ui.Show(textDiffers(q, ""), func() {
-			button.IconButton(browserLabel("shellClearSearch"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}).Key("clear").Style(style.Size(28), style.Padding(0), style.BorderWidth(0)).KeepFocus().OnClick(func() {
+			button.IconButton(browserLabel("shellClearSearch"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).Key("clear").Style(style.Size(28), style.Padding(0), style.BorderWidth(0)).KeepFocus().OnClick(func() {
 				q.Set("")
 				editor.Focus()
 				changed()
@@ -185,7 +185,7 @@ func (s *State) detailToolbar(width ui.Reader[float32], entry CatalogEntry, cont
 		s.returnButton("browser-return")
 		if len(siblings) > 1 {
 			key := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
-			button.Button(browserLabel("moduleViewAll", map[string]any{"count": len(siblings)}), button.Options{Icon: icons.LayoutGrid(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("browser-module-all").OnClick(func() { s.showAllVariants(key) })
+			button.Button(browserLabel("moduleViewAll", map[string]any{"count": len(siblings)}), button.Options{Icon: icons.LayoutGrid, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key("browser-module-all").OnClick(func() { s.showAllVariants(key) })
 		} else if entry.Legacy {
 			ui.Text(entry.Code).Style(theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.Font(t.Typography.MonoFont), style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Tertiary))
@@ -229,7 +229,7 @@ func (s *State) moduleToolbar(width ui.Reader[float32], contents bool) {
 	})
 }
 func (s *State) returnButton(key string) {
-	button.Button(browserLabel("shellBack"), button.Options{Icon: icons.ArrowLeft(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key(key).Style(style.Margin(0, 0, 0, -8), style.Padding(0, 8)).OnClick(func() { s.browserNavigate(-1, "~") })
+	button.Button(browserLabel("shellBack"), button.Options{Icon: icons.ArrowLeft, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Key(key).Style(style.Margin(0, 0, 0, -8), style.Padding(0, 8)).OnClick(func() { s.browserNavigate(-1, "~") })
 }
 func (s *State) contentsButton() {
 	size := ui.Current().Size()

@@ -345,10 +345,9 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 	root.Children(func() {
 		triggerLabelFn := func() string { return text("Open") }
 		triggerStyle := button.Style{
-			Variant:          button.Quiet,
-			Size:             button.Small,
-			IconOnly:         true,
-			ReduceMotionFunc: reduced.Get,
+			Variant:  button.Quiet,
+			Size:     button.Small,
+			IconOnly: true,
 		}
 		iconSize := triggerStyle.Size.IconSize()
 
@@ -616,17 +615,16 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 					)
 
 					iconBtnStyle := button.Style{
-						Variant:          button.Quiet,
-						Size:             button.Small,
-						ReduceMotionFunc: reduced.Get,
+						Variant: button.Quiet,
+						Size:    button.Small,
 					}
 
 					hasRefresh := ui.NewMemo(func() bool { return readOnRefresh() != nil })
 					ui.Show(hasRefresh, func() {
 						refreshStyle := iconBtnStyle
-						refreshStyle.BusyFunc = readRefreshing
-						refreshStyle.DisabledFunc = readRefreshing
+						refreshStyle.Busy = readRefreshing
 						refreshBtn := button.IconButton(func() string { return text("Refresh") }, icons.RefreshCw(), refreshStyle).
+							Disabled(readRefreshing).
 							Style(
 								s.Size(s.Px(26), s.Px(26)),
 								paintutil.ControlRadius(tokens),
@@ -646,12 +644,11 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 					})
 
 					pinBtn := button.ToggleButton(pinnedSig, func() string { return text("Pin") }, button.Options{
-						Icon: icons.Pin(),
+						Icon: icons.Pin,
 						Style: button.Style{
-							Variant:          button.Quiet,
-							Size:             button.Small,
-							IconOnly:         true,
-							ReduceMotionFunc: reduced.Get,
+							Variant:  button.Quiet,
+							Size:     button.Small,
+							IconOnly: true,
 						},
 					}).Style(
 						s.Size(s.Px(26), s.Px(26)),
@@ -788,10 +785,8 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 					latestDisabled := func() bool { return readOnLatest() == nil }
 					latest := button.Button(func() string { return text("Latest") }, button.Options{
 						Style: button.Style{
-							Variant:          button.Quiet,
-							Size:             button.Small,
-							DisabledFunc:     latestDisabled,
-							ReduceMotionFunc: reduced.Get,
+							Variant: button.Quiet,
+							Size:    button.Small,
 						},
 						Content: func() {
 							ui.Icon(icons.ArrowDownToLine()).Style(s.Size(s.Px(14), s.Px(14)), s.NoShrink(true)).AccessHidden(true)
@@ -809,7 +804,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 								return icons.ArrowRight()
 							}).Style(s.Size(s.Px(14), s.Px(14)), s.NoShrink(true)).AccessHidden(true)
 						},
-					}).Style(
+					}).Disabled(latestDisabled).Style(
 						s.Width(s.Fill),
 						s.Height(30),
 						s.Justify(s.Start),

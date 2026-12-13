@@ -37,9 +37,8 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 					TopHeader: func() {
 
 						button.IconButton("Toggle Sidebar", icons.PanelLeft(), button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Small,
-							ReduceMotion: true,
+							Variant: button.Quiet,
+							Size:    button.Small,
 						}).OnClick(func() { toggleClicks++ })
 					},
 					Middle: func() {
@@ -50,17 +49,15 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 					Lower: func() {
 
 						button.IconButton("Usage", icons.Gauge(), button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Small,
-							ReduceMotion: true,
+							Variant: button.Quiet,
+							Size:    button.Small,
 						}).OnClick(func() { usageClicks++ })
 					},
 					Footer: func() {
 
 						button.IconButton("Settings", icons.Settings(), button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Small,
-							ReduceMotion: true,
+							Variant: button.Quiet,
+							Size:    button.Small,
 						}).OnClick(func() { settingsClicks++ })
 					},
 				})
@@ -75,9 +72,8 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 						Trailing: func() {
 
 							button.IconButton("Search", icons.Search(), button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Small,
-								ReduceMotion: true,
+								Variant: button.Quiet,
+								Size:    button.Small,
 							})
 						},
 					})

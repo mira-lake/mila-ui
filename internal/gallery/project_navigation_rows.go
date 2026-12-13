@@ -327,7 +327,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 						ui.Row().Style(style.Width(style.Fill), style.Justify(style.Start)).Children(func() {
 							button.Button(holdCopy(locale, "Reset"), button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},
-								Icon:  icons.RotateCcw(),
+								Icon:  icons.RotateCcw,
 							}).OnClick(func() { d.reset() })
 						})
 					})

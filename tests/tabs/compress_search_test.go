@@ -94,13 +94,12 @@ func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
 							OnClose:      func(string) {},
 							Trailing: func() {
 								button.IconButton("Strip action", icons.Settings(), button.Style{
-									Variant:      button.Quiet,
-									Size:         button.Compact,
-									ReduceMotion: true,
+									Variant: button.Quiet,
+									Size:    button.Compact,
 								})
 							},
 						})
-					}, testkit.WithSize(1000, 200))
+					}, testkit.WithSize(1000, 200), testkit.WithReduceMotion(true))
 					h.SetLocale("en")
 					h.SetDirection(dir)
 					h.Advance(200 * time.Millisecond)
@@ -760,14 +759,10 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
-			button.Button("Outside action", button.Options{
-				Style: button.Style{ReduceMotion: true},
-			})
+			button.Button("Outside action", button.Options{})
 			tabs.Tabs(selA, []tabs.Item{
 				{ID: "a1", Label: "Alpha One", Content: func() {
-					button.Button("Panel Action A", button.Options{
-						Style: button.Style{ReduceMotion: true},
-					})
+					button.Button("Panel Action A", button.Options{})
 				}},
 				{ID: "a2", Label: "Alpha Two"},
 			}, tabs.Options{
@@ -801,12 +796,10 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 				},
 			})
 			surface.Surface(showModal, surface.Options{Label: "Blocking modal"}, nil, func() {
-				button.Button("Modal button", button.Options{
-					Style: button.Style{ReduceMotion: true},
-				})
+				button.Button("Modal button", button.Options{})
 			}, nil, nil)
 		})
-	}, testkit.WithSize(800, 520))
+	}, testkit.WithSize(800, 520), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Advance(200 * time.Millisecond)
 

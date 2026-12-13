@@ -164,10 +164,9 @@ func (s *State) renderSettingsPlaceholderPage(locale string, page settingsPageID
 							if spec.actionLabel != "" && spec.onAction != nil {
 								ui.Row().Children(func() {
 									button.Button(spec.actionLabel, button.Options{
-										Icon: icons.ArrowLeft(),
+										Icon: icons.ArrowLeft,
 										Style: button.Style{
-											Size:         button.Small,
-											ReduceMotion: reduced,
+											Size: button.Small,
 										},
 									}).Key("placeholder-action").OnClick(spec.onAction)
 								})

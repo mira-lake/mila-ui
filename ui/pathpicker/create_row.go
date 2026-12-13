@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -62,7 +63,8 @@ func renderInlineCreateRow(h *binding) {
 			label := func(key string) func() string {
 				return func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil) }
 			}
-			ed := input.Input(draft, input.Options{Size: button.Small, LabelFunc: label("pathPickerNewFolder"), PlaceholderFunc: label("pathPickerNewFolderPlaceholder"), DisabledFunc: pending, InvalidFunc: func() bool { return errText.Get() != "" }})
+			ed := input.Input(draft, input.Options{Size: button.Small, Label: label("pathPickerNewFolder"), Placeholder: label("pathPickerNewFolderPlaceholder"), Invalid: func() bool { return errText.Get() != "" }})
+			ed.Disabled(pending)
 			ed.AutoFocus()
 			h.keys(ed, func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEscape && k.Mods == 0 {
@@ -72,25 +74,21 @@ func renderInlineCreateRow(h *binding) {
 				return false
 			}, submit, func(bool) { state.create.Draft = draft.Peek(); state.create.Error = ""; state.changed() })
 			ui.DynamicOn(h.view.Get, func(v *view) {
-				o, reduced := v.Options, v.reduced
+				o := v.Options
 				canSubmit := !state.create.Pending && state.validateCreateName(state.create.Draft, v.sess.style) == pathcore.NameOK && o.OnCreateDirectory != nil
 				createButton := button.Button(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateConfirm", nil), button.Options{
 					Style: button.Style{
-						Variant:      button.Primary,
-						Size:         button.Small,
-						Disabled:     !canSubmit,
-						Busy:         state.create.Pending,
-						ReduceMotion: reduced,
+						Variant: button.Primary,
+						Size:    button.Small,
+						Busy:    prop.Flag(state.create.Pending),
 					},
-				})
+				}).Disabled(!canSubmit)
 				o.host.click(createButton, submit)
 
 				cancelButton := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCancel", nil), icons.X(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					Disabled:     state.create.Pending,
-					ReduceMotion: reduced,
-				})
+					Variant: button.Quiet,
+					Size:    button.Small,
+				}).Disabled(state.create.Pending)
 				o.host.click(cancelButton, cancel)
 			})
 		})

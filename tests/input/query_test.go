@@ -13,26 +13,20 @@ func TestQueryEditorPublications(t *testing.T) {
 	a, b := ui.NewSignal("one"), ui.NewSignal("第二个查询")
 	active := ui.NewSignal(a)
 	var edits []string
-	var swaps int
 	var ed *ui.TextInputElement
 	h := testkit.New(t, func() {
-		_, ed = input.QueryEditor(nil, input.QueryOptions{
-			ValueFunc: active.Get,
-			OnEdit:    func(text string) { edits = append(edits, text) },
-			OnSwap: func(previous, next *ui.Signal[string]) {
-				swaps++
-				if previous != a || next != b {
-					t.Fatal("unexpected query owners")
+		ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
+			_, ed = input.QueryEditor(sig, input.QueryOptions{
+				OnEdit: func(text string) { edits = append(edits, text) },
+			})
+			input.StyleInput(ed).Label("Query")
+			ed.OnTextKey(func(key ui.TextKey) bool {
+				if key.Key != ui.KeyUp {
+					return false
 				}
-			},
-		})
-		input.StyleInput(ed).Label("Query")
-		ed.OnTextKey(func(key ui.TextKey) bool {
-			if key.Key != ui.KeyUp {
-				return false
-			}
-			key.SetText("history")
-			return true
+				key.SetText("history")
+				return true
+			})
 		})
 	}, testkit.WithSize(320, 100))
 	h.MustFocus("Query")
@@ -49,12 +43,12 @@ func TestQueryEditorPublications(t *testing.T) {
 	}
 	active.Set(b)
 	h.Frame()
-	start, end := ed.TextSelection()
-	if start != 5 || end != 5 || swaps != 1 || ed.Focused() || ed.Composing() || len(edits) != 2 {
-		t.Fatalf("swap: selection=(%d,%d) focus=%t composition=%t swaps=%d edits=%v", start, end, ed.Focused(), ed.Composing(), swaps, edits)
+	if ed.Composing() || len(edits) != 2 {
+		t.Fatalf("remount: composition=%t edits=%v", ed.Composing(), edits)
 	}
 	ed.Focus()
 	h.Command("undo")
+	h.Key(0, ui.KeyEnd)
 	h.Type("!")
 	if a.Peek() != "story" || b.Peek() != "第二个查询!" || !slices.Equal(edits, []string{"history", "story", "第二个查询!"}) {
 		t.Fatalf("a=%q b=%q edits=%v", a.Peek(), b.Peek(), edits)
@@ -66,27 +60,30 @@ func TestQueryEditorRejectsStaleEdits(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			a, b := ui.NewSignal("one"), ui.NewSignal("two")
 			active := ui.NewSignal(a)
-			var ed *ui.TextInputElement
 			edits := 0
 			h := testkit.New(t, func() {
-				_, ed = input.QueryEditor(nil, input.QueryOptions{
-					ValueFunc: active.Get, OnEdit: func(string) { edits++ },
-				})
-				input.StyleInput(ed).Label("Query")
-				ed.OnTextKey(func(key ui.TextKey) bool {
-					if key.Key != ui.KeyUp {
-						return false
-					}
-					active.Set(b)
-					if mode == "rewrite" {
-						key.SetText("stale")
-					} else {
-						ed.ReplaceText(0, 3, "stale")
-					}
-					if mode == "return" {
-						active.Set(a)
-					}
-					return true
+				ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
+					_, cur := input.QueryEditor(sig, input.QueryOptions{
+						OnEdit: func(string) { edits++ },
+					})
+					input.StyleInput(cur).Label("Query")
+					cur.OnTextKey(func(key ui.TextKey) bool {
+						if key.Key != ui.KeyUp {
+							return false
+						}
+						active.Set(b)
+						ui.Flush()
+						if mode == "rewrite" {
+							key.SetText("stale")
+						} else {
+							cur.ReplaceText(0, 3, "stale")
+						}
+						if mode == "return" {
+							active.Set(a)
+							ui.Flush()
+						}
+						return true
+					})
 				})
 			}, testkit.WithSize(320, 100))
 			h.MustFocus("Query")

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestUnavailableMenuReturnsEscape(t *testing.T) {
@@ -140,7 +141,7 @@ func TestUnavailableTreeRevokesDragAndHover(t *testing.T) {
 			h := testkit.New(t, func() {
 				route.build(func() {
 					filetree.FileTree(&st, filetree.Options{
-						Height: 240, AllowExternalDrag: true,
+						Height: 240, AllowExternalDrag: prop.True,
 						Read:     func(filetree.FileTreeRead) { reads++ },
 						OnAction: func(filetree.FileTreeActionRequest) { moves++ },
 					})
@@ -280,10 +281,9 @@ func TestEditorVisibilityBeforeMountAndAfterSubmit(t *testing.T) {
 
 func TestDragPressCannotFollowReorderedRows(t *testing.T) {
 	st := outlineTestTree()
-	sortMode := ui.NewSignal(filetree.FileTreeSortHost)
 	moves := 0
 	h := testkit.New(t, func() {
-		filetree.FileTree(&st, filetree.Options{SortFunc: sortMode.Get, OnAction: func(filetree.FileTreeActionRequest) { moves++ }})
+		filetree.FileTree(&st, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) { moves++ }})
 	}, testkit.WithSize(500, 400))
 	point := func(label string) (float32, float32) {
 		r, ok := h.Find(label)
@@ -294,7 +294,7 @@ func TestDragPressCannotFollowReorderedRows(t *testing.T) {
 	}
 	x, y := point("one.go")
 	pressAt(h, x, y)
-	sortMode.Set(filetree.FileTreeSortName)
+	st.SetSort(filetree.FileTreeSortName)
 	h.Frame()
 	tx, ty := point("docs")
 	moveAt(h, x+12, y)
@@ -354,12 +354,12 @@ func TestRetainedRenameEndsOnAuthorityChange(t *testing.T) {
 				outer := ui.Column().Style(s.Width(s.Fill))
 				outer.Children(func() {
 					route.build(func() {
-						filetree.FileTree(nil, filetree.Options{
-							StateFunc:    current.Get,
-							Height:       240,
-							ReadOnlyFunc: readOnly.Get,
-							DisabledFunc: disabled.Get,
-							OnAction:     func(filetree.FileTreeActionRequest) { requests++ },
+						ui.DynamicOn(current.Get, func(st *filetree.State) {
+							filetree.FileTree(st, filetree.Options{
+								Height:   240,
+								ReadOnly: readOnly.Get,
+								OnAction: func(filetree.FileTreeActionRequest) { requests++ },
+							})
 						})
 					})
 				})
@@ -385,6 +385,10 @@ func TestRetainedRenameEndsOnAuthorityChange(t *testing.T) {
 				current.Set(&b)
 			}
 			h.Frame()
+			if revoke == "disabled" {
+				route.set(h, false)
+				h.SettleFrames(2)
+			}
 			current.Set(&a)
 			readOnly.Set(false)
 			disabled.Set(false)

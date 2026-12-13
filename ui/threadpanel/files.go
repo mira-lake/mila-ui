@@ -17,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -358,12 +359,10 @@ func renderFilesTreeToggleButton(state *FilesState, prefs *FilesPrefs, onPrefsCh
 	// focus back to the trigger must not open a tooltip over the tree.
 	ui.Row().Style(s.NoShrink(true)).Tooltip(treeLabel).Children(func() {
 		toggleBtn := onPanelClick(button.IconButton(treeLabel, icons.FolderTree(), button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			Selected:     treeVisible,
-			Disabled:     inlineNarrowTree,
-			ReduceMotion: reduced,
-		}).Key("tree-toggle").Ref(&state.treeToggleHandle).Expanded(treeVisible).Tooltip(""), func() {
+			Variant:  button.Quiet,
+			Size:     button.Compact,
+			Selected: prop.Flag(treeVisible),
+		}).Disabled(inlineNarrowTree).Key("tree-toggle").Ref(&state.treeToggleHandle).Expanded(treeVisible).Tooltip(""), func() {
 			if !inlineNarrowTree {
 				toggleFilesTree(state, prefs, onPrefsChange, wide, treeVisible)
 			}

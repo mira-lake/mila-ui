@@ -237,7 +237,7 @@ func (h header) build() func() string {
 						on := ui.NewSignal(h.state.SeriesVisible(id)).OwnedWrite()
 						ui.Watch(func() bool { h.updates.data.Get(); return h.state.SeriesVisible(id) }, func(v, _ bool) { on.Set(v) })
 						toggle := button.ToggleButton(on, label, button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Compact, DisabledFunc: h.disabled, ReduceMotionFunc: h.reduced},
+							Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 							Content: func() {
 								ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Dynamic(func() style.Attr {
 									t := tokens.Get()
@@ -256,7 +256,7 @@ func (h header) build() func() string {
 									return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(color), style.Strikethrough(!on.Get()))
 								}))
 							},
-						}).Tooltip(i18n.Text("lineLegendHelp", nil)).Style(style.Padding(3, 8), style.Gap(6), style.Dynamic(func() style.Attr {
+						}).Disabled(h.disabled).Tooltip(i18n.Text("lineLegendHelp", nil)).Style(style.Padding(3, 8), style.Gap(6), style.Dynamic(func() style.Attr {
 							t := tokens.Get()
 							if !on.Get() {
 								return style.Radius(t.Radius.Control)

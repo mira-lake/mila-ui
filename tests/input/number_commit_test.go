@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestNumberInputPostedBlur(t *testing.T) {
@@ -55,13 +56,13 @@ func TestNumberInputPostedBlurAfterRemount(t *testing.T) {
 		ui.Column().Children(func() {
 			ui.Show(show, func() {
 				input.NumberInput(value, input.NumberOptions{
-					Label: "Quantity", ReduceMotion: true,
+					Label:    prop.Str("Quantity"),
 					OnChange: func(string) { changes++ },
 				})
 			})
 			ui.Button("Done")
 		})
-	}, testkit.WithSize(320, 140))
+	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
 	h.MustClick("Quantity")
 	h.Key(ui.Cmd, ui.KeyA)
 	h.Type("17")
@@ -172,55 +173,45 @@ func TestNumberInputRejectedStep(t *testing.T) {
 }
 
 func TestNumberInputRejectedDraftDuringReplacement(t *testing.T) {
-	for _, replacement := range []string{"rebind", "remount"} {
-		t.Run(replacement, func(t *testing.T) {
-			first, second := ui.NewSignal("5"), ui.NewSignal("7")
-			owner := ui.NewSignal(first)
-			show := ui.NewSignal(true)
-			var changes []string
-			mounts, cleanups := 0, 0
-			h := testkit.New(t, func() {
-				ui.Show(show, func() {
-					mounts++
-					ui.OnCleanup(func() { cleanups++ })
-					input.NumberInput(nil, input.NumberOptions{
-						Label: "Quantity", ReduceMotion: true, ValueFunc: owner.Get,
-						OnChange: func(v string) {
-							changes = append(changes, v)
-							if v != "8" {
-								return
-							}
-							first.Set("5")
-							if replacement == "remount" {
-								show.Set(false)
-							}
-							owner.Set(second)
-							ui.Flush()
-							if replacement == "remount" {
-								show.Set(true)
-								ui.Flush()
-							}
-						},
-					})
+	first, second := ui.NewSignal("5"), ui.NewSignal("7")
+	owner := ui.NewSignal(first)
+	show := ui.NewSignal(true)
+	var changes []string
+	mounts, cleanups := 0, 0
+	h := testkit.New(t, func() {
+		ui.Show(show, func() {
+			ui.DynamicOn(owner.Get, func(sig *ui.Signal[string]) {
+				mounts++
+				ui.OnCleanup(func() { cleanups++ })
+				input.NumberInput(sig, input.NumberOptions{
+					Label: prop.Str("Quantity"),
+					OnChange: func(v string) {
+						changes = append(changes, v)
+						if v != "8" {
+							return
+						}
+						first.Set("5")
+						show.Set(false)
+						owner.Set(second)
+						ui.Flush()
+						show.Set(true)
+						ui.Flush()
+					},
 				})
-			}, testkit.WithSize(320, 140))
-			h.MustClick("Quantity")
-			h.Key(ui.Cmd, ui.KeyA)
-			h.Type("8")
-			// Up offers the draft to the host before attempting its step.
-			h.Key(0, ui.KeyUp)
-			h.Frame()
-			wantMounts := 1
-			if replacement == "remount" {
-				wantMounts = 2
-			}
-			if mounts != wantMounts || cleanups != wantMounts-1 {
-				t.Fatalf("mounts=%d cleanups=%d, want %d and %d", mounts, cleanups, wantMounts, wantMounts-1)
-			}
-			field := h.MustAccessByRole(ui.RoleTextField, "Quantity")
-			if first.Peek() != "5" || second.Peek() != "7" || field.Value != "7" || !h.HasExactText("7") || len(changes) != 1 || changes[0] != "8" {
-				t.Fatalf("after replacement: first=%q second=%q field=%q changes=%q, want 5, 7, 7 and one draft 8", first.Peek(), second.Peek(), field.Value, changes)
-			}
+			})
 		})
+	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
+	h.MustClick("Quantity")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type("8")
+	// Up offers the draft to the host before attempting its step.
+	h.Key(0, ui.KeyUp)
+	h.Frame()
+	if mounts != 2 || cleanups != 1 {
+		t.Fatalf("mounts=%d cleanups=%d, want 2 and 1", mounts, cleanups)
+	}
+	field := h.MustAccessByRole(ui.RoleTextField, "Quantity")
+	if first.Peek() != "5" || second.Peek() != "7" || field.Value != "7" || !h.HasExactText("7") || len(changes) != 1 || changes[0] != "8" {
+		t.Fatalf("after replacement: first=%q second=%q field=%q changes=%q, want 5, 7, 7 and one draft 8", first.Peek(), second.Peek(), field.Value, changes)
 	}
 }

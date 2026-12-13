@@ -1075,15 +1075,13 @@ func renderSegmentedMenuOption(
 		}
 		parts := button.MenuButton(menuOpen, menuLabelFn, button.Options{
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         readers.UntrackValue(readSize),
-				IconOnly:     true,
-				DisabledFunc: optDisabledReader.Get,
-				ReduceMotion: true,
+				Variant:  button.Quiet,
+				Size:     readers.UntrackValue(readSize),
+				IconOnly: true,
 			},
-			Icon: icons.ChevronDown(),
+			Icon: icons.ChevronDown,
 		})
-		parts.Trigger.DimDisabled(false)
+		parts.Trigger.Disabled(optDisabledReader.Get).DimDisabled(false)
 
 		ui.Effect(func() {
 			tok := tokens.Get()

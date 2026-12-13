@@ -120,7 +120,8 @@ func TestLoadingButtonCodeTracksConfiguration(t *testing.T) {
 		source := loadingButtonCode(config.id, d, config.language)
 		for _, expected := range []string{
 			fmt.Sprintf("label := %q", galleryText(config.language, "loadingSpec01")),
-			fmt.Sprintf("Disabled: %t, ReduceMotion: %t", config.disabled, config.reduced),
+			fmt.Sprintf(".Disabled(%t)", config.disabled),
+			fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(%t)", config.reduced),
 			fmt.Sprintf("completed := %q", galleryText(config.language, "loadingSpecDone")),
 			"if done.Get() { return icons.Check() }",
 		} {

@@ -362,10 +362,8 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 
 			b := button.Button(labelMemo.Get, button.Options{
 				Style: button.Style{
-					Variant:          button.Quiet,
-					Size:             button.Small,
-					ReduceMotion:     o.ReduceMotion,
-					ReduceMotionFunc: o.ReduceMotionFunc,
+					Variant: button.Quiet,
+					Size:    button.Small,
 				},
 				Content: func() {
 					ui.Box().Style(s.Dynamic(func() s.Attr {

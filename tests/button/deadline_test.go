@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestUndoButtonLateDisableCancelsDeadline(t *testing.T) {
@@ -25,7 +26,7 @@ func TestUndoButtonLateDisableCancelsDeadline(t *testing.T) {
 					}
 					parent.Children(func() {
 						b := button.UndoButton(&state, "Archive", button.UndoButtonOptions{
-							Duration: duration, UndoLabel: "Undo", OnCommit: func(uint64) { calls++ },
+							Duration: duration, UndoLabel: prop.Str("Undo"), OnCommit: func(uint64) { calls++ },
 						})
 						if target == "button" {
 							b.Disabled(disabled)

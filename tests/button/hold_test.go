@@ -22,11 +22,11 @@ func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(20)).Children(func() {
 					button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
-						Style:     button.Style{Variant: button.Danger, ReduceMotion: true},
+						Style:     button.Style{Variant: button.Danger},
 						OnConfirm: func() { calls++ },
 					})
 				})
-			}, testkit.WithSize(400, 160), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(400, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.UsePointer(pointer, .5)
 			r := tt.MustFind("Hold to delete")
 			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
@@ -92,11 +92,11 @@ func TestHoldButtonDangerRestrainedFillAcrossThemes(t *testing.T) {
 					).Children(func() {
 						button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
 							Duration:  time.Second,
-							Style:     button.Style{Variant: button.Danger, ReduceMotion: true},
+							Style:     button.Style{Variant: button.Danger},
 							OnConfirm: func() { t.Fatal("confirmed early") },
 						})
 					})
-				}, testkit.WithSize(400, 140), testkit.WithMode(mode))
+				}, testkit.WithSize(400, 140), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				tok := tt.Tokens().Peek()
 				r := tt.MustFind("Hold to delete")
 				pt := ui.Point{X: r.X + r.W - 8, Y: r.Y + r.H/2}
@@ -167,20 +167,20 @@ func TestHoldButtonCancellationAndKeyboard(t *testing.T) {
 				ui.Column().Style(s.Padding(20)).Children(func() {
 					ui.Column().Hidden(hidden).Children(func() {
 						ui.Show(func() bool { return !removed.Get() }, func() {
-							button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{
-								DurationFunc: duration.Get,
-								Style: button.Style{
-									DisabledFunc: disabled.Get,
-									BusyFunc:     busy.Get,
-									ReduceMotion: true,
-								},
-								OnConfirm: func() { calls++ },
+							ui.DynamicOn(duration.Get, func(dur time.Duration) {
+								button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{
+									Duration: dur,
+									Style: button.Style{
+										Busy: busy.Get,
+									},
+									OnConfirm: func() { calls++ },
+								}).Disabled(disabled)
 							})
 						})
 					})
 					ui.Button("Other")
 				})
-			}, testkit.WithSize(400, 180))
+			}, testkit.WithSize(400, 180), testkit.WithReduceMotion(true))
 			r := tt.MustFind("Hold")
 			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 			keyboard := mode == "blur" || mode == "escape"
@@ -266,10 +266,9 @@ func TestHoldButtonResetNeedsFreshInput(t *testing.T) {
 		calls := 0
 		tt := testkit.New(t, func() {
 			button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{
-				Style:     button.Style{ReduceMotion: true},
 				OnConfirm: func() { calls++; confirmed.Set(false) },
 			})
-		}, testkit.WithSize(300, 100))
+		}, testkit.WithSize(300, 100), testkit.WithReduceMotion(true))
 		r := tt.MustFind("Hold")
 		pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 		if keyboard {
@@ -352,9 +351,7 @@ func TestHoldButtonHostDisablesAsItHidesAtDeadline(t *testing.T) {
 	confirmed := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		ui.Column().Hidden(hidden).Children(func() {
-			button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{
-				Style: button.Style{DisabledFunc: hidden.Get},
-			})
+			button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{}).Disabled(hidden)
 		})
 	}, testkit.WithSize(300, 100))
 	tt.Key(0, ui.KeyTab)

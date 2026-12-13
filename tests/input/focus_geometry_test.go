@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,7 +23,7 @@ func TestInputFocusRingOffsetFromOuterBorder(t *testing.T) {
 					// A tight slot measures the whole control, including its border.
 					slot = ui.Column().Style(s.Width(s.Fill))
 					slot.Children(func() {
-						input.Input(ui.NewSignal(""), input.Options{Label: "Draft"})
+						input.Input(ui.NewSignal(""), input.Options{Label: prop.Str("Draft")})
 					})
 				})
 			}, testkit.WithMode(theme.AppearanceBlack), testkit.WithSize(320, 100))
@@ -52,11 +53,14 @@ func TestCompositeFocusRingOffsetFromOuterBorder(t *testing.T) {
 						value := ui.NewSignal("1")
 						switch kind {
 						case "decimal":
-							slot = input.DecimalInput(value, input.DecimalInputOptions{Label: label})
+							slot = input.DecimalInput(value, input.DecimalInputOptions{Label: prop.Str(label)})
 						case "number":
-							slot = input.NumberInput(value, input.NumberOptions{Label: label})
+							slot = ui.Column().Style(s.Width(s.Fill))
+							slot.Children(func() {
+								input.NumberInput(value, input.NumberOptions{Label: prop.Str(label)})
+							})
 						case "auto":
-							slot = input.AutoValue(value, input.AutoValueOptions{Label: label})
+							slot = input.AutoValue(value, input.AutoValueOptions{Label: prop.Str(label)})
 						case "inside", "notch":
 							style := input.FloatInside
 							if kind == "notch" {
@@ -64,10 +68,10 @@ func TestCompositeFocusRingOffsetFromOuterBorder(t *testing.T) {
 							}
 							slot = ui.Column().Style(s.Width(s.Fill))
 							slot.Children(func() {
-								input.FloatInput(value, input.FloatOptions{Label: label, Style: style})
+								input.FloatInput(value, input.FloatOptions{Label: prop.Str(label), Style: style})
 							})
 						case "code":
-							input.CodeInput(input.NewCodeInput(2), input.CodeInputOptions{Label: "Code"})
+							input.CodeInput(input.NewCodeInput(2), input.CodeInputOptions{Label: prop.Str("Code")})
 						}
 					})
 				}, testkit.WithMode(theme.AppearanceBlack), testkit.WithSize(320, 120), testkit.WithReduceMotion(true))

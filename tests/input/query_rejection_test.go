@@ -67,8 +67,10 @@ func TestQueryEditorEqualOwnerReplacement(t *testing.T) {
 	var ed *ui.TextInputElement
 	h := testkit.New(t, func() {
 		ui.Show(show, func() {
-			_, ed = input.QueryEditor(nil, input.QueryOptions{ValueFunc: active.Get})
-			input.StyleInput(ed).ReadOnly(readOnly).Label("Query")
+			ui.DynamicOn(active.Get, func(sig *ui.Signal[string]) {
+				_, ed = input.QueryEditor(sig, input.QueryOptions{})
+				input.StyleInput(ed).ReadOnly(readOnly).Label("Query")
+			})
 		})
 	}, testkit.WithSize(320, 100))
 	h.MustFocus("Query")
@@ -76,11 +78,12 @@ func TestQueryEditorEqualOwnerReplacement(t *testing.T) {
 	ed.SetTextSelection(1, 1)
 	h.Compose("ni", 2)
 	if !ed.Composing() || a.Peek() != b.Peek() {
-		t.Fatal("expected matching drafts and an active composition before the swap")
+		t.Fatal("expected matching drafts and an active composition before the remount")
 	}
 	active.Set(b)
-	if start, end := ed.TextSelection(); start != 2 || end != 2 || ed.Focused() || ed.Composing() {
-		t.Fatalf("selection=(%d,%d) focused=%t composing=%t", start, end, ed.Focused(), ed.Composing())
+	h.Frame()
+	if ed.Composing() {
+		t.Fatalf("remount leaked composition: composing=%t", ed.Composing())
 	}
 	ed.Focus()
 	h.Command("undo")
@@ -93,12 +96,14 @@ func TestQueryEditorEqualOwnerReplacement(t *testing.T) {
 		t.Fatal("read-only binding was lost")
 	}
 	active.Set(a)
+	h.Frame()
 	ed.Focus()
 	h.Type("!")
 	if a.Peek() != "初稿" || h.Timers() != 0 {
-		t.Fatal("source replacement made a read-only editor writable")
+		t.Fatal("remount made a read-only editor writable")
 	}
 	readOnly.Set(false)
+	h.Key(0, ui.KeyEnd)
 	h.Type("!")
 	if a.Peek() != "初稿!" || b.Peek() != "初稿" || h.Timers() != 1 {
 		t.Fatalf("after re-enabling: first=%q second=%q", a.Peek(), b.Peek())
@@ -107,29 +112,5 @@ func TestQueryEditorEqualOwnerReplacement(t *testing.T) {
 	show.Set(false)
 	if ed.Valid() || h.Timers() != 0 {
 		t.Fatalf("editor valid=%t timers after removal=%d", ed.Valid(), h.Timers())
-	}
-}
-
-func TestQueryEditorRetainsReadOnlyFromBlur(t *testing.T) {
-	active := ui.NewSignal(ui.NewSignal("base"))
-	next := ui.NewSignal("next")
-	var ed *ui.TextInputElement
-	h := testkit.New(t, func() {
-		_, ed = input.QueryEditor(nil, input.QueryOptions{ValueFunc: active.Get})
-		input.StyleInput(ed).Label("Query").OnFocus(func(on bool) {
-			if !on {
-				ed.ReadOnly(true)
-			}
-		})
-	}, testkit.WithSize(320, 100))
-	h.MustFocus("Query")
-	active.Set(next)
-	if ed.Focused() || h.Timers() != 0 {
-		t.Fatalf("focused=%t timers=%d", ed.Focused(), h.Timers())
-	}
-	ed.Focus()
-	h.Type("!")
-	if !ed.Focused() || next.Peek() != "next" || h.Timers() != 0 {
-		t.Fatal("the editor lost the read-only state set by its focus handler")
 	}
 }

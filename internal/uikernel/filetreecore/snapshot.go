@@ -1,47 +1,50 @@
 package filetreecore
 
-import "iter"
-
-// Preorder yields roots and their descendants, preserving sibling order.
-// The children callback can prune a branch by returning nil.
-func Preorder[K any](roots []K, children func(K) []K) iter.Seq[K] {
-	return func(yield func(K) bool) {
-		var walk func([]K) bool
-		walk = func(nodes []K) bool {
-			for _, n := range nodes {
-				if !yield(n) || !walk(children(n)) {
-					return false
-				}
-			}
-			return true
-		}
-		walk(roots)
+// Preorder visits roots and their descendants in preorder, preserving sibling
+// order. The children callback can prune a branch by returning nil. Returning
+// false from visit stops traversal immediately.
+func Preorder(roots []string, children func(string) []string, visit func(string) bool) {
+	if visit == nil {
+		return
 	}
+	var walk func([]string) bool
+	walk = func(nodes []string) bool {
+		for _, n := range nodes {
+			if !visit(n) {
+				return false
+			}
+			if children != nil && !walk(children(n)) {
+				return false
+			}
+		}
+		return true
+	}
+	walk(roots)
 }
 
-// Visible yields the flat navigation order, descending through open rows only.
+// Visible visits the flat navigation order, descending through open rows only.
 // It uses the current projection without retaining a second flattened list.
-func (t *Tree[K, N]) Visible(open Set[K]) iter.Seq[K] {
-	return Preorder(t.Roots, func(key K) []K {
+func (t *Tree) Visible(open Set, visit func(string) bool) {
+	Preorder(t.Roots, func(key string) []string {
 		if open.Has(key) {
 			return t.Rows[key].Children
 		}
 		return nil
-	})
+	}, visit)
 }
 
 // Snapshot carries a node's local disclosure and directory read state.
-type Snapshot[N any] struct {
+type Snapshot struct {
 	Directory, Expanded, Loaded, Partial, Loading bool
 	Request                                       uint64
-	Children                                      []*N
+	Children                                      []any
 }
 
 // Retain merges disclosure and read state into replacement nodes with the
 // same parent, full key and kind. Complete children supersede pending reads;
 // an unloaded directory borrows its previous subtree.
-func Retain[K comparable, N any](old, next []*N, key func(*N) K, read func(*N) Snapshot[N], write func(*N, Snapshot[N])) {
-	previous := make(map[K]*N, len(old))
+func Retain(old, next []any, key func(any) string, read func(any) Snapshot, write func(any, Snapshot)) {
+	previous := make(map[string]any, len(old))
 	for _, n := range old {
 		k := key(n)
 		if _, exists := previous[k]; !exists {

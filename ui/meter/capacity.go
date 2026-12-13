@@ -322,10 +322,8 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 
 		inner.Children(func() {
 			btnStyle := button.Style{
-				Variant:          button.Quiet,
-				Size:             button.Small,
-				DisabledFunc:     availability.disabled.Get,
-				ReduceMotionFunc: availability.instant.Get,
+				Variant: button.Quiet,
+				Size:    button.Small,
 			}
 			triggerBtn = button.Button(labelMemo.Get, button.Options{
 				Style: btnStyle,
@@ -343,7 +341,7 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 						percent()
 					}
 				},
-			}).HasPopup(ui.PopupDialog).Expanded(popoverOpenSig.Get).Style(s.Dynamic(func() s.Attr {
+			}).Disabled(availability.disabled.Get).HasPopup(ui.PopupDialog).Expanded(popoverOpenSig.Get).Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
 				var attrs []s.Attr
 				if readCompact() {
@@ -963,10 +961,9 @@ func mountContextCapacityPopover(
 							return i18n.TextFor(loc, "capacityExpandDetails", nil)
 						}
 						tb := button.IconButton(toggleLabelFn, icons.List(), button.Style{
-							Variant:          button.Quiet,
-							Size:             button.Small,
-							SelectedFunc:     owner.Expanded,
-							ReduceMotionFunc: instantMemo.Get,
+							Variant:  button.Quiet,
+							Size:     button.Small,
+							Selected: owner.Expanded,
 						}).Expanded(owner.Expanded)
 						mount.BindOwnerClick(tb, &popAlive, stateVersioned,
 							func(cur *ContextCapacityState) bool { return cur != nil && cur == owner },
@@ -1030,11 +1027,7 @@ func mountContextCapacityPopover(
 						capBtnVisibleSig.Set(false)
 					}
 				})
-				ui.Watch(func() bool {
-					iv := cbInView.Get()
-					pau := pausedMemo.Get()
-					return iv && !pau
-				}, func(vis, _ bool) {
+				ui.Watch(cbInView.Get, func(vis, _ bool) {
 					if popAlive && *alive && capBtnVisibleSig.Peek() != vis {
 						capBtnVisibleSig.Set(vis)
 					}

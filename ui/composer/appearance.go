@@ -143,7 +143,7 @@ func renderComposerScopeCheckBox(owner ui.Element, tok theme.Tokens, checked, di
 	}
 	var pressed, hovered ui.Reader[bool]
 	if !disabled {
-		down, hot := ui.NewSignal(false), ui.NewSignal(false)
+		down, hot := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
 		owner.OnPress(down.Set).OnHover(hot.Set)
 		pressed, hovered = down, hot
 	}

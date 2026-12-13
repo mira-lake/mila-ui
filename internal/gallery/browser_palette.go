@@ -29,7 +29,7 @@ func browserPaletteShortcutLabel(locale string) string {
 
 func (s *State) browserPaletteButton() {
 	button.Button(func() string { return browserPaletteShortcutLabel(s.currentLocale()) }, button.Options{
-		Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
+		Style: button.Style{Variant: button.Neutral, Size: button.Small},
 	}).Key("browser-palette-trigger").Tooltip(browserLabel("shellPaletteHint")).OnClick(s.openBrowserPalette)
 }
 

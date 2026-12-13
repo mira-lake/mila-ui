@@ -21,6 +21,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
@@ -94,11 +95,10 @@ func renderOverviewCollaboration(state *OverviewState, data OverviewData, o Over
 		if o.OnOpenCollaboration == nil && state.CollaborationSearch {
 			searchLabel := panelText("threadPanelOverviewSearchCollaboration", nil)
 			ed := input.SearchInput(query, input.SearchOptions{
-				Label:        searchLabel,
-				Placeholder:  searchLabel,
-				Size:         button.Small,
-				HideIcon:     true,
-				ReduceMotion: reduced,
+				Label:       prop.Str(searchLabel),
+				Placeholder: prop.Str(searchLabel),
+				Size:        button.Small,
+				HideIcon:    true,
 			})
 			ed.Key("collaboration-query").Ref(&state.collabQueryField)
 			if state.pendingSearch == &state.collabQueryField {
@@ -633,16 +633,15 @@ func renderOverviewFiles(state *OverviewState, id string, files []GitCommitFile,
 		if tree.gen > 0 {
 			treeKey = id + "#" + strconv.FormatUint(tree.gen, 10)
 		}
+		tree.state.SetCompact(true)
 		filetree.FileTree(&tree.state, filetree.Options{
-			Label:        panelText("threadPanelOverviewFilesChanged", nil),
-			RootPath:     rootPath,
-			HideHeader:   true,
-			FitContent:   true,
-			Height:       800,
-			Compact:      true,
-			ReadOnly:     true,
-			ReduceMotion: reduced,
-			IconTint:     theme.TintPercent(0),
+			Label:      func() string { return panelText("threadPanelOverviewFilesChanged", nil) },
+			RootPath:   prop.Str(rootPath),
+			HideHeader: true,
+			FitContent: true,
+			Height:     800,
+			ReadOnly:   prop.True,
+			IconTint:   theme.TintPercent(0),
 			OnSelection: func(items []filetree.Item) {
 				if len(items) == 1 {
 					state.Selected[id] = items[0].Ref.Path
@@ -671,11 +670,10 @@ func renderOverviewFiles(state *OverviewState, id string, files []GitCommitFile,
 	if hiddenCount > 0 {
 		moreLabel := panelText("threadPanelMoreItems", map[string]any{"count": hiddenCount})
 		onPanelClick(button.Button(moreLabel, button.Options{
-			Icon: icons.ChevronDown(),
+			Icon: icons.ChevronDown,
 			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: reduced,
+				Variant: button.Quiet,
+				Size:    button.Compact,
 			},
 		}).Key("files-more-"+id).Style(s.Width(s.Fill)).Style(s.Justify(s.Start)).Style(s.TextColor(mutedInk)), func() {
 			defer state.Refresh()
