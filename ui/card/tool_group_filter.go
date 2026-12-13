@@ -179,10 +179,8 @@ func mountToolGroupFilters(
 
 	slotSize := slot.Size()
 
-	// Memo builds toolbar groups from reactive filter state. Checked signal
-	// reconciliation happens in ToolGroup's sync watch and OnAction so memos
-	// never write external signals in owned scope.
-	groupsMemo := ui.NewMemoFunc(func() []toolbar.Group {
+	// Checked signals are reconciled by ToolGroup and OnAction.
+	groups := func() []toolbar.Group {
 		st := stateReader.Get()
 		if st == nil {
 			return nil
@@ -214,7 +212,7 @@ func mountToolGroupFilters(
 			return nil
 		}
 		return []toolbar.Group{{ID: "categories", Items: items}}
-	}, nil)
+	}
 
 	barStateFunc := func() *toolbar.State {
 		st := stateReader.Get()
@@ -236,7 +234,7 @@ func mountToolGroupFilters(
 		OverflowSummary:  toolbar.OverflowSummaryNone,
 		ReduceMotionFunc: readReduce,
 		OnAction: func(id string) {
-			st := ui.Untrack(stateReader.Get)
+			st := stateReader.Peek()
 			if st == nil {
 				return
 			}
@@ -272,7 +270,7 @@ func mountToolGroupFilters(
 	}
 
 	slot.Children(func() {
-		toolbar.Toolbar(nil, groupsMemo, opts).HitTest(filterStripHitTest)
+		toolbar.Toolbar(nil, groups, opts).HitTest(filterStripHitTest)
 	})
 }
 

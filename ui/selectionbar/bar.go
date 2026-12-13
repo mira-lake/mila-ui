@@ -125,39 +125,14 @@ func Bar(o Options) ui.Element {
 		}
 		return v
 	}
-	readTotal := func() int {
-		if o.TotalFunc != nil {
-			return o.TotalFunc()
-		}
-		return o.Total
-	}
-	readActions := func() []Action {
-		if o.ActionsFunc != nil {
-			return o.ActionsFunc()
-		}
-		return o.Actions
-	}
-	readNoun := func() string {
-		if o.NounFunc != nil {
-			return o.NounFunc()
-		}
-		return o.Noun
-	}
-	readNounPlural := func() string {
-		if o.NounPluralFunc != nil {
-			return o.NounPluralFunc()
-		}
-		return o.NounPlural
-	}
-	readFloating := func() bool {
-		if o.FloatingFunc != nil {
-			return o.FloatingFunc()
-		}
-		return o.Floating
-	}
+	readTotal := readers.Live(o.Total, o.TotalFunc)
+	readActions := readers.Live(o.Actions, o.ActionsFunc)
+	readNoun := readers.Live(o.Noun, o.NounFunc)
+	readNounPlural := readers.Live(o.NounPlural, o.NounPluralFunc)
+	readFloating := readers.Live(o.Floating, o.FloatingFunc)
 	resolveReturnFocus := func() ui.Element {
 		if o.ReturnFocusFunc != nil {
-			return ui.Untrack(o.ReturnFocusFunc)
+			return readers.UntrackValue(o.ReturnFocusFunc)
 		}
 		if o.ReturnFocus != nil {
 			return *o.ReturnFocus
@@ -173,9 +148,15 @@ func Bar(o Options) ui.Element {
 		s.MaxWidth(s.Percent(100)),
 		s.MinWidth(0),
 	)
-	probe := attachScopeProbe(c, root)
-	tokens := probe.tokens()
-	inView := probe.inView()
+	// The empty placement slot has zero height. Keep visibility measurable
+	// and settle an exit at layout time, before the next paint.
+	anchor, _ := paintutil.PassiveCanvas(root, paintutil.ProbeStyle)
+	inView := anchor.InView(ui.InViewOptions{})
+	indicator, _ := paintutil.PassiveCanvas(anchor, paintutil.WatchDisabledStyle)
+	disabled := indicator.Size()
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(root)
+	tokens := probe.Tokens()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
@@ -189,7 +170,7 @@ func Bar(o Options) ui.Element {
 		initSnap = barSnapshot{
 			count:      initCount,
 			total:      ui.Untrack(readTotal),
-			actions:    slices.Clone(ui.Untrack(readActions)),
+			actions:    slices.Clone(readers.UntrackValue(readActions)),
 			noun:       ui.Untrack(readNoun),
 			nounPlural: ui.Untrack(readNounPlural),
 			floating:   ui.Untrack(readFloating),
@@ -307,7 +288,7 @@ func Bar(o Options) ui.Element {
 			still:      reduced.Get(),
 			hidden:     winHidden.Get(),
 			active:     winActive.Get(),
-			disabled:   probe.getDisabled(),
+			disabled:   disabled.Get().Width > 0,
 			visible:    inView.Get(),
 		}
 	}, func(next, prev hostFacts) {
@@ -417,7 +398,7 @@ func Bar(o Options) ui.Element {
 
 	root.Children(func() {
 		canAnimateContent := ui.NewMemo(func() bool {
-			return inView.Get() && !winHidden.Get() && winActive.Get() && !probe.getDisabled()
+			return inView.Get() && !winHidden.Get() && winActive.Get() && disabled.Get().Width == 0
 		})
 		ui.Show(mountedSig, func() {
 			buildBar(c, tokens, snapSig, exitingSig, reduced, canAnimateContent, probe, readCount, readActions, o, yAnim, scaleAnim, opacityAnim)
@@ -434,7 +415,7 @@ func buildBar(
 	exitingSig *ui.Signal[bool],
 	reduced ui.Reader[bool],
 	canAnimateContent ui.Reader[bool],
-	probe *scopeProbe,
+	probe *paintutil.HostProbe,
 	readCount func() int,
 	readActions func() []Action,
 	o Options,
@@ -491,26 +472,9 @@ func buildBar(
 				}),
 			)
 
-		// A secondary button can transfer capture between toolbar actions.
-		var secondaryPress bool
-		bar.ObserveInput(func(ev ui.InputEvent) {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				secondaryPress = ev.Button != 0
-				probe.rejectRelease = false
-			case ui.InputPointerUp:
-				probe.rejectRelease = secondaryPress && ev.Button == 0
-				secondaryPress = false
-				if probe.rejectRelease {
-					c.Post(func() { probe.rejectRelease = false })
-				}
-			case ui.InputKeyDown:
-				probe.rejectRelease = false
-			}
-		})
 		bar.Children(func() {
 			countBlock(c, tokens, snapSig, reduced, canAnimateContent, o)
-			actionButtons(c, snapSig, exitingSig, reduced, probe, readCount, readActions, o)
+			actionButtons(snapSig, exitingSig, reduced, probe, readCount, readActions, o)
 			clearButton(c, exitingSig, reduced, probe, readCount, o)
 		})
 	})
@@ -665,112 +629,4 @@ func countSentence(c *ui.Context, snap barSnapshot, count int) string {
 		"count": count,
 		"noun":  nounFor(c, snap, count),
 	})
-}
-
-type scopeProbe struct {
-	box           ui.Element
-	sentinel      ui.Element
-	disabledSize  ui.Reader[ui.Size]
-	rejectRelease bool
-	baseTokens    ui.Reader[*theme.Tokens]
-	overrideTheme *ui.Signal[*ui.Theme]
-	alive         bool
-}
-
-func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
-	p := &scopeProbe{
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		alive:         true,
-	}
-	if !host.Valid() {
-		return p
-	}
-	ui.OnCleanup(func() { p.alive = false })
-	var probeBox ui.Element
-	host.Children(func() {
-		probeBox = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	p.box = probeBox
-	// Size publishes inherited availability after layout. The singular
-	// pose also answers input that arrives before the next layout.
-	probeBox.Children(func() {
-		p.sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
-			PassThrough(true).IgnoreInput(true).AccessHidden(true)
-	})
-	p.disabledSize = p.sentinel.Size()
-
-	// Recheck the live scope at delivery so a theme change and reversal
-	// between paints cannot publish an obsolete override.
-	readOverride := func() *ui.Theme {
-		var nt *ui.Theme
-		if probeBox.Valid() {
-			probeBox.Children(func() { nt = ui.Untrack(c.Theme) })
-		}
-		base := p.baseTokens.Peek()
-		if nt == nil || (base != nil && base.Native != nil && *nt == *base.Native) {
-			return nil
-		}
-		if prev := p.overrideTheme.Peek(); prev != nil && *prev == *nt {
-			return prev
-		}
-		return nt
-	}
-	var queued bool
-	probeBox.Draw(func(*ui.Painter, ui.Rect) {
-		if !p.alive || queued || readOverride() == p.overrideTheme.Peek() {
-			return
-		}
-		queued = true
-		c.Post(func() {
-			queued = false
-			if p.alive && probeBox.Valid() {
-				if nt := readOverride(); nt != p.overrideTheme.Peek() {
-					if nt != nil {
-						cp := *nt
-						nt = &cp
-					}
-					p.overrideTheme.Set(nt)
-				}
-			}
-		})
-	})
-	return p
-}
-
-func (p *scopeProbe) tokens() ui.Reader[*theme.Tokens] {
-	if p == nil || p.baseTokens == nil {
-		return theme.TokensOf()
-	}
-	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
-}
-
-func (p *scopeProbe) getDisabled() bool {
-	if p == nil {
-		return false
-	}
-	return p.disabledSize.Get().Width > 0
-}
-
-func (p *scopeProbe) peekDisabled() bool {
-	if p == nil {
-		return false
-	}
-	if !p.alive || !p.sentinel.Valid() {
-		return true
-	}
-	_, _, ok := p.sentinel.WindowToLocal(0, 0)
-	return !ok || p.rejectRelease
-}
-
-func (p *scopeProbe) inView() ui.Reader[bool] {
-	if p == nil || !p.box.Valid() {
-		return ui.NewSignal(false)
-	}
-	return p.box.InView(ui.InViewOptions{})
 }

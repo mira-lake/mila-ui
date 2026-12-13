@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -55,7 +56,8 @@ func waveform(
 
 	pacer := newPaintPacer(c, func() ui.Element { return root })
 
-	initIn := ui.Untrack(readInput)
+	var initIn waveformInput
+	readers.Untrack(func() { initIn = readInput() })
 	var wm waveformState
 	wm.core.Reset(initIn.samples, initIn.count, c.Now())
 
@@ -66,13 +68,13 @@ func waveform(
 		lastResetSeq = initIn.resetSeq
 		curReduced   = initIn.reduced
 		curPaused    = initIn.paused
-		curAmp       = ui.Untrack(readMetrics).WaveformAmp
-		curHighContr = ui.Untrack(c.Preferences).HighContrast
+		curAmp       = sampleMetrics(readMetrics).WaveformAmp
+		curHighContr = ui.Untrack(func() bool { return c.Preferences().HighContrast })
 		seenInView   = false
 		firstWatch   = true
 	)
 
-	ui.WatchFunc(func() struct {
+	readers.WatchFunc(func() struct {
 		in  waveformInput
 		amp float32
 		tok *theme.Tokens

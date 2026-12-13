@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -181,15 +182,19 @@ func (t *TurnChangesState) Refresh() {
 	}
 }
 
+type fileSnapshot struct {
+	files []FileChange
+	keys  []string
+	index map[string]int
+}
+
 type turnCard struct {
 	tokens                     ui.Reader[*theme.Tokens]
 	c                          *ui.Context
 	o                          TurnChangesOptions
 	state                      *TurnChangesState
-	files                      *ui.Memo[[]FileChange]
-	vis                        *ui.Memo[diffviewercore.TurnVisibility]
-	keys                       *ui.Memo[[]string]
-	index                      *ui.Memo[map[string]int]
+	snapshot                   *ui.Memo[*fileSnapshot]
+	vis                        *ui.Memo[*diffviewercore.TurnVisibility]
 	title                      *ui.Memo[string]
 	countWidth                 *ui.Memo[float32]
 	kindColumn                 *ui.Memo[bool]
@@ -227,7 +232,7 @@ func (t *turnCard) change(edit func(*TurnChangesState)) {
 // reordering, count updates and equivalent snapshots.
 func TurnChanges(state *TurnChangesState, files []FileChange, o TurnChangesOptions) ui.Element {
 	c := ui.Current()
-	t := &turnCard{tokens: theme.TokensOf(), c: c, o: o, state: state, fallback: o.OnOpenDiff}
+	t := &turnCard{c: c, o: o, state: state, fallback: o.OnOpenDiff}
 	if t.fallback == nil {
 		t.fallback = o.OnOpenFile
 	}
@@ -243,33 +248,29 @@ func TurnChanges(state *TurnChangesState, files []FileChange, o TurnChangesOptio
 	if o.FilesFunc != nil {
 		files = nil
 	}
-	t.files = ui.NewMemoFunc(func() []FileChange { return slices.Clone(readers.Resolve(files, o.FilesFunc)) }, slices.Equal[[]FileChange])
-	t.vis = ui.NewMemo(func() diffviewercore.TurnVisibility {
+	var ids diffviewercore.IdentityCache
+	t.snapshot = ui.NewMemoFunc(func() *fileSnapshot {
+		rows := slices.Clone(readers.Resolve(files, o.FilesFunc))
+		keys := slices.Clone(ids.Sync(len(rows), func(i int) diffviewercore.IdentityInput {
+			f := rows[i]
+			return diffviewercore.IdentityInput{ID: f.ID, Path: f.Path, PreviousPath: f.PreviousPath, Kind: diffviewercore.FileChangeKind(f.Kind)}
+		}))
+		index := make(map[string]int, len(keys))
+		for i, key := range keys {
+			index[key] = i
+		}
+		return &fileSnapshot{rows, keys, index}
+	}, func(a, b *fileSnapshot) bool { return slices.Equal(a.files, b.files) })
+	t.vis = ui.NewMemoFunc(func() *diffviewercore.TurnVisibility {
 		expanded, all := false, false
 		if state != nil {
 			state.revision.Get()
 			expanded, all = state.Expanded, state.ShowAll
 		}
-		return diffviewercore.ResolveTurnVisibility(len(t.files.Get()), readers.Resolve(o.VisibleLimit, o.VisibleLimitFunc), state != nil, expanded, all, 0)
-	})
-	var ids diffviewercore.IdentityCache
-	t.keys = ui.NewMemoFunc(func() []string {
-		files := t.files.Get()
-		return slices.Clone(ids.Sync(len(files), func(i int) diffviewercore.IdentityInput {
-			f := files[i]
-			return diffviewercore.IdentityInput{ID: f.ID, Path: f.Path, PreviousPath: f.PreviousPath, Kind: diffviewercore.FileChangeKind(f.Kind)}
-		}))
-	}, slices.Equal[[]string])
-	t.index = ui.NewMemoFunc(func() map[string]int {
-		keys := t.keys.Get()
-		index := make(map[string]int, len(keys))
-		for i, key := range keys {
-			index[key] = i
-		}
-		return index
-	}, nil)
+		return new(diffviewercore.ResolveTurnVisibility(len(t.snapshot.Get().files), readers.Resolve(o.VisibleLimit, o.VisibleLimitFunc), state != nil, expanded, all, 0))
+	}, func(a, b *diffviewercore.TurnVisibility) bool { return *a == *b })
 	t.title = ui.NewMemo(func() string {
-		n := len(t.files.Get())
+		n := len(t.snapshot.Get().files)
 		spec := diffviewercore.ResolveTurnTitle(n, readers.Resolve(o.Title, o.TitleFunc))
 		if spec.Literal != "" {
 			return spec.Literal
@@ -289,7 +290,9 @@ func TurnChanges(state *TurnChangesState, files []FileChange, o TurnChangesOptio
 			}
 			return s.Of(tok.PanelStyle(), tok.Shadow.Subtle.Attr())
 		}))
-	t.disabled = disabledProbe(t.root, nil)
+	host := paintutil.ObserveHost(t.root)
+	t.disabled = host.IsDisabledSync
+	t.tokens = host.Tokens()
 	hidden := c.WindowHidden()
 	t.root.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(func() bool { return hidden.Get() || readers.Resolve(o.Disabled, o.DisabledFunc) }).Children(func() {
@@ -306,10 +309,10 @@ func TurnChanges(state *TurnChangesState, files []FileChange, o TurnChangesOptio
 }
 
 func (t *turnCard) mountHeader(disclosable bool) {
-	total := ui.NewMemo(func() statsReading {
-		o, ok := resolveTurnChangesTotal(t.files.Get(), readers.Resolve(t.o.Total, t.o.TotalFunc))
+	total := statsMemo(func() *statsReading {
+		o, ok := resolveTurnChangesTotal(t.snapshot.Get().files, readers.Resolve(t.o.Total, t.o.TotalFunc))
 		if !ok {
-			return statsReading{}
+			return &statsReading{}
 		}
 		o.Variant = StatsNumbers
 		if o.Label == "" {
@@ -343,7 +346,7 @@ func (t *turnCard) mountHeader(disclosable bool) {
 		}))
 		ui.Text(t.title).AccessHidden(true).Style(s.FontWeight(500), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), theme.Style(func(tok *theme.Tokens) s.Attr {
 			ink := tok.Text.Primary
-			if len(t.files.Get()) == 0 {
+			if len(t.snapshot.Get().files) == 0 {
 				ink = tok.Text.Muted
 			}
 			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(ink))
@@ -408,15 +411,15 @@ func (t *turnCard) mountBody() {
 		return true
 	})
 	t.body.Children(func() {
-		keys := ui.NewMemoFunc(func() []string {
-			all := t.keys.Get()
+		keys := func() []string {
+			all := t.snapshot.Get().keys
 			return all[:min(len(all), t.vis.Get().VisibleCount)]
-		}, slices.Equal[[]string])
+		}
 		var widths diffviewercore.CountWidthCache
 		tok := theme.TokensOf()
 		t.countWidth = ui.NewMemo(func() float32 {
 			var b diffviewercore.CountBounds
-			files := t.files.Get()
+			files := t.snapshot.Get().files
 			for _, f := range files[:min(len(files), t.vis.Get().VisibleCount)] {
 				b.Observe(f.Stats.Added, f.Stats.Deleted, diffviewercore.StatsStatus(f.Stats.Status))
 			}
@@ -424,7 +427,7 @@ func (t *turnCard) mountBody() {
 			return widths.Resolve(t.fontKey(ty.Caption), b, func(text string) float32 { return t.measure(text, ty.Caption, 400, "tnum") })
 		})
 		t.kindColumn = ui.NewMemo(func() bool {
-			files := t.files.Get()
+			files := t.snapshot.Get().files
 			if !t.o.HideKindBadges {
 				for _, f := range files[:min(len(files), t.vis.Get().VisibleCount)] {
 					if f.Kind != FileModified {
@@ -434,12 +437,12 @@ func (t *turnCard) mountBody() {
 			}
 			return false
 		})
-		ui.WatchFunc(keys.Get, func(_, prev []string) {
+		readers.WatchFunc(keys, func(_, prev []string) {
 			if prev == nil || t.focused == "" || !t.body.FocusWithin() {
 				return
 			}
 			vis := t.vis.Peek()
-			switch diffviewercore.ResolveTurnFocusRecovery(t.keys.Peek(), vis.VisibleCount, t.focused, vis.Expanded, t.disabled(), true, false, vis.HasOverflow, t.state != nil, vis.Disclosable) {
+			switch diffviewercore.ResolveTurnFocusRecovery(t.snapshot.Peek().keys, vis.VisibleCount, t.focused, vis.Expanded, t.disabled(), true, false, vis.HasOverflow, t.state != nil, vis.Disclosable) {
 			case diffviewercore.FocusRecoverHeader:
 				t.header.Focus()
 			case diffviewercore.FocusRecoverToggleMore:

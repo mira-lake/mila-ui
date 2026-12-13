@@ -362,12 +362,12 @@ func sparklineRenderReadout(s *SparklineState, cfg chartcore.SparklineReadoutCon
 		number              float64
 		missing, inspecting bool
 	}
-	data := ui.NewMemo(func() reading {
+	data := ui.NewMemoFunc(func() *reading {
 		s.updates.data.Get()
 		s.updates.cursor.Get()
 		a, b, n, m, i := chartcore.SparklineReadoutStrings(&s.core, cfg, format)
-		return reading{a, b, n, m, i}
-	})
+		return &reading{a, b, n, m, i}
+	}, func(a, b *reading) bool { return *a == *b })
 	ui.Show(func() bool { return data.Get().primary != "" }, func() {
 		active := ui.Current().WindowActive()
 		value := ui.Row().Style(style.Align(style.Baseline))

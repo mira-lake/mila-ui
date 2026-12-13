@@ -214,15 +214,7 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 
 		// Rank from the owned deep snapshot so cached matches never alias
 		// caller-owned Variants slices or Meta maps across catalog swaps.
-		s.categories = completionCategories(kind, opts.Categories, cache.sourceItems)
-		s.matches = evaluateCompletionMatches(state, cache, cache.sourceItems, false, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
-
-		// Only the unfiltered All view groups rows. Search keeps the matcher's order.
-		if (kind == TriggerEntity || len(s.categories) > 0) && s.effectiveCategory == "" &&
-			strings.TrimSpace(s.trigger.Query) == "" && strings.TrimSpace(s.trigger.VariantHint) == "" && len(s.matches) > 1 {
-			s.matches, s.groupHeaders = groupMatchesByCategory(s.matches, s.categories)
-		}
-		s.hasVariantRows = matchesHaveVariantRows(s.trigger.Kind, s.matches)
+		s.rankItems(state, opts, kind, cache, cache.sourceItems)
 		s.fromRankCache = true
 
 		cache.valid = true
@@ -238,9 +230,12 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 	}
 
 	state.comp.rankCache.clear()
-	items := opts.Query(kind, s.trigger.Query)
+	s.rankItems(state, opts, kind, nil, opts.Query(kind, s.trigger.Query))
+}
+
+func (s *completionSession) rankItems(state *State, opts CompletionOptions, kind TriggerKind, cache *completionRankCache, items []CompletionItem) {
 	s.categories = completionCategories(kind, opts.Categories, items)
-	s.matches = evaluateCompletionMatches(state, nil, items, true, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
+	s.matches = evaluateCompletionMatches(state, cache, items, cache == nil, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
 
 	// Only the unfiltered All view groups rows. Search keeps the matcher's order.
 	if (kind == TriggerEntity || len(s.categories) > 0) && s.effectiveCategory == "" &&
@@ -306,6 +301,13 @@ func completionCategories(kind TriggerKind, configured []CompletionCategory, ite
 		categories = append(categories, CompletionCategory{ID: id})
 	}
 	return categories
+}
+
+func (state *State) matchVariant(item *CompletionItem, hint string, key composercore.ItemKey) (string, bool) {
+	if len(item.Variants) == 0 {
+		return item.DefaultVariant, hint == ""
+	}
+	return composercore.ResolveVariantMatch(toCoreCandidate(*item), hint, state.comp.lastVariants[key])
 }
 
 func evaluateCompletionMatches(
@@ -390,18 +392,9 @@ func evaluateCompletionMatches(
 				if !underDirectory || (hasDirectChildren && !directChild) {
 					continue
 				}
-				var selectedVariant string
-				if len(item.Variants) == 0 {
-					if variantHint != "" {
-						continue
-					}
-					selectedVariant = item.DefaultVariant
-				} else {
-					var ok bool
-					selectedVariant, ok = composercore.ResolveVariantMatch(toCoreCandidate(*item), variantHint, state.comp.lastVariants[keys[i]])
-					if !ok {
-						continue
-					}
+				selectedVariant, ok := state.matchVariant(item, variantHint, keys[i])
+				if !ok {
+					continue
 				}
 				if directChild && !hasDirectChildren {
 					sortKeys = sortKeys[:0]
@@ -448,18 +441,9 @@ func evaluateCompletionMatches(
 			if !revealHidden && pathcore.IsHiddenLeaf(completionPath(*item), pathcore.StyleAuto) {
 				continue
 			}
-			var selectedVariant string
-			if len(item.Variants) == 0 {
-				if variantHint != "" {
-					continue
-				}
-				selectedVariant = item.DefaultVariant
-			} else {
-				var ok bool
-				selectedVariant, ok = composercore.ResolveVariantMatch(toCoreCandidate(*item), variantHint, state.comp.lastVariants[key])
-				if !ok {
-					continue
-				}
+			selectedVariant, ok := state.matchVariant(item, variantHint, key)
+			if !ok {
+				continue
 			}
 			out = append(out, completionMatch{
 				rowKey:          key,

@@ -259,12 +259,8 @@ func ownedDialog(
 			// A descendant may have re-enabled the owner during this event.
 			// Refuse that dismissal and reconcile with the live owner.
 			if disabled && probe.IsDisabledSync() {
-				// A transient disable can clear before the probe publishes.
-				c.Post(func() {
-					if alive {
-						setPresent(open.Peek() && !disReader.Peek())
-					}
-				})
+				// Publish the suspension even if the owner recovers before paint.
+				probe.PublishDisabled(true)
 			}
 			setPresent(open.Peek() && !disabled)
 			return

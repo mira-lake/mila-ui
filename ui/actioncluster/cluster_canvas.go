@@ -27,7 +27,7 @@ func (tr *clusterTransition) mountCanvas(ctrl *clusterControl, look *clusterAppe
 	// The full-window canvas stays put when the action circles move.
 	ui.Effect(func() {
 		look.palette.Get()
-		ctrl.items.rev.Get()
+		ctrl.items.Get()
 		layout.snap.Get()
 		tr.animating.Get()
 		if ctrl.alive && canvas.Valid() {
@@ -51,9 +51,9 @@ func (tr *clusterTransition) mountCanvas(ctrl *clusterControl, look *clusterAppe
 			return
 		}
 		lay := layout.snap.Peek()
-		pal := look.palette.Peek()
-		items := ctrl.items.current.items
-		itemIDs := ctrl.items.current.ids
+		pal := *look.palette.Peek()
+		snapshot := ctrl.items.Peek()
+		items, itemIDs := snapshot.items, snapshot.ids
 		reduced := tr.reduced.Peek()
 		disabledNow := ctrl.paintDisabled() || p.Disabled()
 		wasAnimating := st.motion.Animating()
@@ -74,7 +74,7 @@ func (tr *clusterTransition) mountCanvas(ctrl *clusterControl, look *clusterAppe
 		// Keep foreground glyphs painted on the landing frame where
 		// st.stepTo finishes before settled ButtonBase faces mount.
 		paintInFlight := wasAnimating || tr.animating.Peek() || !ctrl.open.Peek()
-		trigger := st.liquidGeometry(lay)
+		trigger := st.liquidGeometry(*lay)
 		paintLiquidCluster(p, pal, trigger, st.paintCircles, st.paintProgress, st.paintBridges,
 			items, st.motion.Trigger.Value, lay.iconSize, look.icon, look.closeIcon, paintInFlight)
 	})

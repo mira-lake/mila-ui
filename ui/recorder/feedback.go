@@ -36,7 +36,7 @@ func processingLabel(
 	labelFn := func() string {
 		return recorderLabelFor(i18n.ResolveLocaleIn(c), readBusyLabel(), "recorderBusy")
 	}
-	initMetrics := ui.Untrack(readMetrics)
+	initMetrics := sampleMetrics(readMetrics)
 	slot.Children(func() {
 		motion.TextShimmer(labelFn, motion.TextShimmerOptions{
 			ActiveFunc: readActive,

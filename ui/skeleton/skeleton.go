@@ -38,24 +38,18 @@ type Style struct {
 // completion, or mark the host's content region busy. Replace the group when
 // the caller has content, an empty result, or an error.
 func Group[S ui.StringValue](label S, children func()) ui.Element {
+	return mountGroup(readers.StringGetter(label), children)
+}
+
+func mountGroup(readLabel func() string, children func()) ui.Element {
 	c := ui.Current()
-	readLabel, dynamic, initLabel := readers.String(label)
 	group := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Role(ui.RoleStatus)
-	switch {
-	case dynamic:
-		group.Label(func() string {
-			if v := readLabel(); v != "" {
-				return v
-			}
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "skeletonLoading", nil)
-		})
-	case initLabel != "":
-		group.Label(initLabel)
-	default:
-		group.Label(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "skeletonLoading", nil)
-		})
-	}
+	group.Label(func() string {
+		if v := readLabel(); v != "" {
+			return v
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "skeletonLoading", nil)
+	})
 	group.Children(func() {
 		inner := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).AccessHidden(true)
 		if children != nil {

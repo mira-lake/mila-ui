@@ -48,7 +48,7 @@ type TintRowOptions struct {
 // TintRow renders a standalone semantic color concentration setting row bound
 // to tint. Retain one zero-initialized SliderEdit per row and window.
 func TintRow(edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRowOptions) ui.Element {
-	return renderTintRow(func() SectionSurface { return SurfaceGrouped }, false, edit, tint, o)
+	return renderTintRow(groupedSurface, false, edit, tint, o)
 }
 
 // TintRow adds a standardized semantic color concentration setting row inside
@@ -108,11 +108,11 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		return ui.Element{}
 	}
 	c := ui.Current()
-	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readTitle := readers.Live(o.Title, o.TitleFunc)
 	readDesc := readers.Value(o.Description, o.DescriptionFunc)
 	readGlobal := readers.Value(o.Global, o.GlobalFunc)
-	readStep := readers.Value(o.Step, o.StepFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readStep := readers.Live(o.Step, o.StepFunc)
+	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
 	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
 
@@ -144,13 +144,13 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		return i18nui.TextFor(i18nui.ResolveLocaleIn(c), "settingsTintTitle", nil)
 	})
 
-	stepMemo := ui.NewMemo(func() float64 {
+	step := func() float64 {
 		step := readStep()
 		if math.IsNaN(step) || math.IsInf(step, 0) || step <= 0 {
 			return 5
 		}
 		return step
-	})
+	}
 
 	inheritedPctMemo := ui.NewMemo(func() float64 {
 		if readGlobal() {
@@ -170,7 +170,7 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		activeEdit.syncTintSnap(next)
 	})
 
-	valueTextMemo := ui.NewMemo(func() string {
+	valueText := func() string {
 		sig := activeTintSig.Get()
 		var curBase theme.Tint
 		if sig != nil {
@@ -187,17 +187,17 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		default:
 			return i18nui.TextFor(loc, "settingsTintFollowGlobal", map[string]any{"pct": shown})
 		}
-	})
+	}
 
-	modifiedMemo := ui.NewMemo(func() bool {
+	modified := func() bool {
 		if sig := activeTintSig.Get(); sig != nil {
 			return sig.Get().IsSet()
 		}
 		return false
-	})
+	}
 
 	onReset := func() {
-		sig := ui.Untrack(activeTintSig.Get)
+		sig := activeTintSig.Peek()
 		if sig == nil {
 			return
 		}
@@ -214,21 +214,21 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		}
 	}
 
-	midTextMemo := ui.NewMemo(func() string {
+	midText := func() string {
 		loc := i18nui.ResolveLocaleIn(c)
 		midPct := int(math.Round(inheritedPctMemo.Get()))
 		if !readGlobal() && midPct != int(math.Round(float64(theme.DefaultTintPercent))) {
 			return i18nui.TextFor(loc, "settingsTintFollowGlobal", map[string]any{"pct": midPct})
 		}
 		return i18nui.TextFor(loc, "settingsTintDefault", map[string]any{"pct": midPct})
-	})
+	}
 
 	return renderStackedRowWithResetOwner(readSurface, nested, StackedRowOptions{
 		TitleFunc:        titleMemo.Get,
 		DescriptionFunc:  readDesc,
 		Leading:          o.Leading,
-		ValueFunc:        valueTextMemo.Get,
-		ModifiedFunc:     modifiedMemo.Get,
+		ValueFunc:        valueText,
+		ModifiedFunc:     modified,
 		ResetLabelFunc:   readResetLabel,
 		OnReset:          onReset,
 		DisabledFunc:     effectiveDisMemo.Get,
@@ -237,7 +237,7 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		slider.ElasticSlider(activeEdit.draftSig.Peek(), 0, 100, slider.ElasticSliderOptions{
 			ValueFunc:        activeEdit.draftSig.Get,
 			LabelFunc:        titleMemo.Get,
-			StepFunc:         stepMemo.Get,
+			StepFunc:         step,
 			Slim:             true,
 			DisabledFunc:     effectiveDisMemo.Get,
 			ReduceMotionFunc: readReduce,
@@ -296,9 +296,9 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 					s.Disabled(s.TextColor(tok.Disabled.Text)),
 				)
 			})
-			ui.Text(func() string { return i18nui.TextFor(i18nui.ResolveLocaleIn(c), "settingsTintScaleMono", nil) }).Style(scaleStyle)
-			ui.Text(midTextMemo).Style(scaleStyle)
-			ui.Text(func() string { return i18nui.TextFor(i18nui.ResolveLocaleIn(c), "settingsTintScaleVivid", nil) }).Style(scaleStyle)
+			ui.Text(settingsText(c, "settingsTintScaleMono")).Style(scaleStyle)
+			ui.Text(midText).Style(scaleStyle)
+			ui.Text(settingsText(c, "settingsTintScaleVivid")).Style(scaleStyle)
 		})
 	})
 }

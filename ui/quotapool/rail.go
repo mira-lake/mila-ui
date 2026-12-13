@@ -19,20 +19,15 @@ type railOwner struct {
 	revision uint64
 }
 
-type railAction struct {
-	owner      railOwner
-	generation uint64
-}
-
 type rail struct {
 	c                                *ui.Context
 	o                                RailOptions
 	root                             ui.Element
 	host                             *host
 	state                            *RailState
-	owner                            ui.Reader[railOwner]
+	owner                            ui.Reader[*railOwner]
 	data                             ui.Reader[*railSnapshot]
-	selected                         *ui.Selector[metercore.RailSource]
+	selected                         *ui.Selector[string]
 	shown                            *ui.Signal[metercore.RailSource]
 	still                            ui.Reader[bool]
 	disabled, horizontal, preview    func() bool
@@ -47,6 +42,7 @@ type rail struct {
 }
 
 type railItem struct {
+	id        string
 	rail      *rail
 	key       metercore.RailSource
 	pool      ui.Reader[Pool]
@@ -60,6 +56,10 @@ type railItem struct {
 // card. Give vertical rails a bounded height, horizontal rails a bounded width.
 // A nil state uses a private viewport and selection for the mount lifetime.
 func Rail[V ui.ListValue[Pool]](state *RailState, pools V, o RailOptions) ui.Element {
+	return mountRail(state, readers.SplitList[Pool](pools), o)
+}
+
+func mountRail(state *RailState, pools readers.List[Pool], o RailOptions) ui.Element {
 	c := ui.Current()
 	data := railSource(pools)
 	readState := readers.Live(state, o.StateFunc)
@@ -67,13 +67,13 @@ func Rail[V ui.ListValue[Pool]](state *RailState, pools V, o RailOptions) ui.Ele
 	// A direct source can change away and back before the event flushes.
 	// Invalidate its outstanding presses without rebuilding a retained owner.
 	var revision uint64
-	owner := ui.NewMemoFunc(func() railOwner {
+	owner := ui.NewMemoFunc(func() *railOwner {
 		st := readState()
 		if st == nil {
 			st = fallback
 		}
 		revision++
-		return railOwner{st, revision}
+		return &railOwner{st, revision}
 	}, nil)
 	horizontal := readers.Live(o.Horizontal, o.HorizontalFunc)
 	width := readers.Live(o.Width, o.WidthFunc)
@@ -109,9 +109,9 @@ func Rail[V ui.ListValue[Pool]](state *RailState, pools V, o RailOptions) ui.Ele
 			mountedAt := st.value().Peek().generation
 			r.still = ui.NewMemo(func() bool {
 				sel := st.value().Get()
-				return sel.closed && sel.generation != mountedAt || red.Get() || !r.c.WindowActive().Get() || r.c.WindowHidden().Get() || h.disabled.Get() || disabled()
+				return sel.closed && sel.generation != mountedAt || red.Get() || !r.c.WindowActive().Get() || r.c.WindowHidden().Get() || h.Get() || disabled()
 			})
-			r.selected = ui.NewSelector(ui.NewMemo(func() metercore.RailSource { return st.value().Get().key }))
+			r.selected = ui.NewSelector(ui.NewMemo(func() string { return railRowKey(st.value().Get().key).String() }))
 			inner.OnHover(r.overRail.Set).ObserveInput(r.observePress).OnPressOutside(r.cancelPress)
 			inner.Children(r.strip)
 			r.watch()
@@ -125,16 +125,16 @@ func Rail[V ui.ListValue[Pool]](state *RailState, pools V, o RailOptions) ui.Ele
 	return root
 }
 
-func (r *rail) action() railAction {
-	return railAction{r.owner.Peek(), r.state.value().Peek().generation}
+func (r *rail) action() cardAction {
+	return cardAction{owner: *r.owner.Peek(), generation: r.state.value().Peek().generation}
 }
 
 func (r *rail) available() bool {
-	return r.alive && r.owner.Peek().state == r.state && !r.host.syncDisabled() && !ui.Untrack(r.disabled) && !r.c.WindowHidden().Peek()
+	return r.alive && r.owner.Peek().state == r.state && !r.host.IsDisabledSync() && !ui.Untrack(r.disabled) && !r.c.WindowHidden().Peek()
 }
 
 func (r *rail) canHover() bool {
-	return r.available() && r.c.WindowActive().Peek() && ui.Untrack(r.c.Preferences).AnyHover()
+	return r.available() && r.c.WindowActive().Peek() && ui.Untrack(func() bool { return r.c.Preferences().AnyHover() })
 }
 
 func (r *rail) watch() {
@@ -145,7 +145,7 @@ func (r *rail) watch() {
 	}
 	readers.WatchSnapshot(func() input {
 		return input{r.data.Get(), r.state.value().Get(),
-			r.disabled() || r.host.disabled.Get() || r.c.WindowHidden().Get(),
+			r.disabled() || r.host.Get() || r.c.WindowHidden().Get(),
 			r.preview(), r.c.WindowActive().Get(), r.c.Preferences().AnyHover(), r.onRefresh() != nil, r.still.Get()}
 	}, func(in, prev input) {
 		if !r.alive {
@@ -199,8 +199,15 @@ func (r *rail) watch() {
 	})
 }
 
+func (r *rail) refreshAction() (fn func(Pool)) {
+	readers.Untrack(func() { fn = r.onRefresh() })
+	return fn
+}
+
 func (r *rail) notify(cur selection) {
-	if fn := ui.Untrack(r.onChange); fn != nil {
+	var fn func(string, bool)
+	readers.Untrack(func() { fn = r.onChange() })
+	if fn != nil {
 		fn(cur.id, cur.pinned)
 	}
 }
@@ -271,11 +278,11 @@ func (item *railItem) selectPool(pinned, browsing, delay bool) {
 		return
 	}
 	if delay {
-		if ui.Untrack(r.onRefresh) != nil {
+		if r.refreshAction() != nil {
 			st.core.PendingRefresh = metercore.RailRefresh{Key: item.key, At: r.c.Now().Add(hoverRefreshDelay)}
 			item.stepRefresh()
 		}
-	} else if fn := ui.Untrack(r.onRefresh); fn != nil {
+	} else if fn := r.refreshAction(); fn != nil {
 		fn(clonePool(sn.pools[row.Index]))
 	}
 }
@@ -286,7 +293,7 @@ func (item *railItem) refresh() {
 	}
 	r := item.rail
 	r.stopRefresh()
-	if fn := ui.Untrack(r.onRefresh); fn != nil {
+	if fn := r.refreshAction(); fn != nil {
 		fn(clonePool(item.pool.Peek()))
 	}
 }
@@ -297,7 +304,7 @@ func (item *railItem) stepRefresh() {
 		return
 	}
 	st := r.state
-	action, wait := st.core.StepPendingRefresh(st.selection.Peek().id, r.c.Now(), ui.Untrack(r.onRefresh) != nil)
+	action, wait := st.core.StepPendingRefresh(st.selection.Peek().id, r.c.Now(), r.refreshAction() != nil)
 	switch action {
 	case metercore.RefreshActionWait:
 		r.cancelRefresh = r.c.After(wait, func() {
@@ -352,7 +359,7 @@ func (item *railItem) bind(face ui.Element, pressed *ui.Signal[bool]) {
 			r.pressing = nil
 		}
 	})
-	face.HasPopup(ui.PopupDialog).Expanded(func() bool { return r.selected.Is(item.key) })
+	face.HasPopup(ui.PopupDialog).Expanded(func() bool { return r.selected.Is(item.id) })
 	face.OnFocus(func(in bool) {
 		if in {
 			r.focused = item
@@ -360,7 +367,7 @@ func (item *railItem) bind(face ui.Element, pressed *ui.Signal[bool]) {
 			r.focused = nil
 		}
 	})
-	bindAction(face, r.action, item.available, func(pointer bool) {
+	bindAction(face, r.host.HostProbe, r.action, item.available, func(pointer bool) {
 		cur := r.state.selection.Peek()
 		if cur.key == item.key && cur.pinned {
 			r.state.core.SuppressHover = item.key

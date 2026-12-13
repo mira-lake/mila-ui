@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -105,7 +106,7 @@ func PasswordInput(value *ui.Signal[string], o Options) *ui.TextInputElement {
 type inputSlotCtx struct {
 	fieldState
 	rtl         ui.Reader[bool]
-	probe       *disabledProbe
+	probe       *paintutil.HostProbe
 	ownDisabled func() bool
 	readValue   func() *ui.Signal[string]
 	ownerGen    *ui.Signal[uint64]
@@ -119,6 +120,24 @@ type inputControlCfg struct {
 	before       func(*inputSlotCtx)
 	after        func(*inputSlotCtx)
 	onEditor     func(ed *ui.TextInputElement)
+}
+
+func bindMaxLength(ed *ui.TextInputElement, value int, live func() int) {
+	if live == nil {
+		if value > 0 {
+			ed.MaxLength(value)
+		}
+		return
+	}
+	hidden := ui.Current().WindowHidden()
+	ui.Watch(func() int {
+		hidden.Get()
+		return live()
+	}, func(n, _ int) {
+		if ed.Valid() {
+			ed.MaxLength(n)
+		}
+	})
 }
 
 func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.Element, *ui.TextInputElement) {
@@ -136,7 +155,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		readReveal = func() *ui.Signal[bool] { return o.Reveal }
 	}
 
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	label := fieldTextFor(o.Label, o.LabelFunc)
 	readPlaceholder, placeholderDyn := readers.Option(o.Placeholder, o.PlaceholderFunc)
 	prefix := fieldTextFor(o.Prefix, o.PrefixFunc)
 	suffix := fieldTextFor(o.Suffix, o.SuffixFunc)
@@ -144,12 +163,11 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	endIcon := fieldIconFor(o.EndIcon, o.EndIconFunc)
 	readSize := readers.Value(o.Size, o.SizeFunc)
 	readApp := readers.Value(o.Appearance, o.AppearanceFunc)
-	readBorderCol := readers.Value(o.BorderColor, o.BorderColorFunc)
+	readBorderCol := readers.Live(o.BorderColor, o.BorderColorFunc)
 	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
 	readRO := readers.Live(o.ReadOnly, o.ReadOnlyFunc)
 	readInv := readers.Live(o.Invalid, o.InvalidFunc)
 	readPass, passDyn := readers.Option(o.Password, o.PasswordFunc)
-	readMaxLen, maxLenDyn := readers.Option(o.MaxLength, o.MaxLengthFunc)
 
 	readPill := cfg.pill
 	if readPill == nil {
@@ -159,7 +177,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	// Track owner & reveal generations across ValueFunc / RevealFunc swaps.
 	ownerGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
 	revealGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	curRevealOwner := ui.Untrack(readReveal)
+	curRevealOwner := peekReveal(readReveal)
 
 	if o.ValueFunc != nil || o.RevealFunc != nil {
 		type revealPair struct {
@@ -182,13 +200,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	}
 
 	frame := newFieldFrame()
-	if ownDisDyn {
-		frame.Disabled(readOwnDis)
-	} else if o.Disabled {
-		frame.Disabled(true)
-	}
-
-	probe := attachDisabledProbe(frame, true, readOwnDis, nil)
+	probe, disabled := fieldHost(frame, readOwnDis, ownDisDyn)
 	tokens := probe.Tokens()
 	hasSlots := cfg.before != nil || cfg.after != nil
 	var rtlReader ui.Reader[bool]
@@ -196,15 +208,12 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		rtlReader = mount.WatchRTL(c, frame)
 	}
 
-	disabledMemo := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.Get()
-	})
 	readOnlyMemo := ui.NewMemo(readRO)
 	invalidMemo := ui.NewMemo(readInv)
 
 	state := fieldState{
 		size: readSize, appearance: readApp,
-		tokens: tokens, disabled: disabledMemo,
+		tokens: tokens, disabled: disabled,
 		readOnly: readOnlyMemo, invalid: invalidMemo,
 	}
 	groupCorners := cfg.groupCorners
@@ -253,14 +262,10 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 					ed = bindSwappableEditor(source, ownerBox, ownerGenSig, &alive)
 				})
 			} else {
-				ed = ui.TextInputBase(ui.Untrack(readValue))
+				ed = ui.TextInputBase(peekText(readValue))
 			}
 			stopCaretOnCleanup(ed)
-			if labelDyn {
-				ed.Element.Label(readLabel)
-			} else if o.Label != "" {
-				ed.Element.Label(o.Label)
-			}
+			label.bindLabel(ed.Element)
 			if placeholderDyn {
 				ed.Placeholder(readPlaceholder)
 			} else if o.Placeholder != "" {
@@ -287,19 +292,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			} else if o.Password {
 				ed.Password(true)
 			}
-			if maxLenDyn {
-				winHidden := c.WindowHidden()
-				ui.Watch(func() int {
-					_ = winHidden.Get()
-					return readMaxLen()
-				}, func(n, _ int) {
-					if ed.Valid() {
-						ed.MaxLength(n)
-					}
-				})
-			} else if o.MaxLength > 0 {
-				ed.MaxLength(o.MaxLength)
-			}
+			bindMaxLength(ed, o.MaxLength, o.MaxLengthFunc)
 
 			ed.Element.FocusRing(false).DimDisabled(false).Style(
 				s.Grow(1),
@@ -342,7 +335,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			IconFunc: iconFn,
 			Style: button.Style{
 				Variant:      button.Quiet,
-				Size:         ui.Untrack(readSize),
+				Size:         peekSize(readSize),
 				IconOnly:     true,
 				DisabledFunc: readOwnDis,
 				ReduceMotion: true,
@@ -354,17 +347,14 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			radius := effectiveControlRadius(tok, sz, app, readPill())
 			return fieldActionStyle(sz, radius)
 		}))
-		guard := attachPressReleaseGuard(btn, revealGenSig.Peek, probe, func() bool {
-			return ui.Untrack(readOwnDis) || probe.Peek() || ui.Untrack(readReveal) == nil
-		})
-		ui.Watch(revealGenSig.Get, func(_, _ uint64) {
-			guard.Invalidate()
+		guard := mount.GuardPress(btn, probe, revealGenSig.Peek, func() bool {
+			return ui.Untrack(readOwnDis) || probe.Peek() || peekReveal(readReveal) == nil
 		})
 		btn.OnClick(func() {
 			if !guard.AllowClick() {
 				return
 			}
-			rev := ui.Untrack(readReveal)
+			rev := peekReveal(readReveal)
 			if rev == nil {
 				return
 			}
@@ -390,14 +380,9 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 				showSlot(endIcon.dynamic, endIcon.present, func() { state.affixIcon(endIcon) })
 			})
 		})
-		if passDyn || o.RevealFunc != nil {
-			showRevealMemo := ui.NewMemo(func() bool {
-				return readPass() && readReveal() != nil
-			})
-			ui.Show(showRevealMemo, renderReveal)
-		} else if o.Password && o.Reveal != nil {
-			renderReveal()
-		}
+		showSlot(passDyn || o.RevealFunc != nil, func() bool {
+			return readPass() && readReveal() != nil
+		}, renderReveal)
 		if cfg.after != nil {
 			cfg.after(slotCtx)
 		}

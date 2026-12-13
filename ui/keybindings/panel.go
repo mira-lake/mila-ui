@@ -57,8 +57,8 @@ type panelEnv struct {
 	probe             *paintutil.HostProbe
 	tokens            ui.Reader[*theme.Tokens]
 	o                 Options
-	data              *ui.Memo[Data]
-	meta              *ui.Memo[dataMeta]
+	data              *ui.Memo[*Data]
+	meta              *ui.Memo[*dataMeta]
 	activeState       *ui.Memo[*State]
 	readStateOwner    func() uint64
 	readHeading       func() string
@@ -81,15 +81,19 @@ type panelEnv struct {
 // Retain state across frames and call state.Close when retiring the panel. A nil state
 // uses component-local fallback state scoped to the mounted panel lifetime.
 func Panel[V DataSource](state *State, data V, o Options) ui.Element {
-	c := ui.Current()
-	read, _ := readers.CloneSource(data, cloneData)
-	return mountPanel(c, state, ui.NewMemoFunc(read, nil), o)
+	return mountPanel(state, data, o)
 }
 
-func mountPanel(c *ui.Context, state *State, dataMemo *ui.Memo[Data], o Options) ui.Element {
+func mountPanel(state *State, data any, o Options) ui.Element {
+	c := ui.Current()
+	read, _ := readers.CloneSource(data, cloneData)
+	dataMemo := ui.NewMemoFunc(func() *Data {
+		d := read()
+		return &d
+	}, nil)
 
 	readHeading := readers.Value(o.Heading, o.HeadingFunc)
-	readPlatform := readers.Value(o.Platform, o.PlatformFunc)
+	readPlatform := readers.Live(o.Platform, o.PlatformFunc)
 	readMaxListHeight := readers.Value(o.MaxListHeight, o.MaxListHeightFunc)
 	readNarrowWidth := readers.Value(o.NarrowWidth, o.NarrowWidthFunc)
 	readReplace := readers.Value(o.ReplaceOnConflict, o.ReplaceOnConflictFunc)
@@ -120,7 +124,7 @@ func mountPanel(c *ui.Context, state *State, dataMemo *ui.Memo[Data], o Options)
 
 	readStateOwner := mount.OwnerGeneration(activeStateMemo.Get)
 
-	metaMemo := ui.NewMemoFunc(func() dataMeta {
+	metaMemo := ui.NewMemoFunc(func() *dataMeta {
 		d := dataMemo.Get()
 		slotKeys, invalidRow := resolveRowSlots(d.Items)
 		bindings := make([]shortcut.Binding, len(d.Items))
@@ -133,8 +137,8 @@ func mountPanel(c *ui.Context, state *State, dataMemo *ui.Memo[Data], o Options)
 				Chord: it.Chord,
 			}
 		}
-		return dataMeta{
-			data:          d,
+		return &dataMeta{
+			data:          *d,
 			slotKeys:      slotKeys,
 			invalidRow:    invalidRow,
 			whenChoices:   buildScopeOptions(d.Scopes),
@@ -217,7 +221,7 @@ func mountStatePanel(env *panelEnv, st *State) {
 	})
 
 	// Prune recorders for removed items whenever the item slot list changes.
-	ui.WatchFunc(func() []rowSlotKey {
+	readers.WatchFunc(func() []rowSlotKey {
 		return env.meta.Get().slotKeys
 	}, func(keys, _ []rowSlotKey) {
 		st.pruneRecorders(keys)
@@ -230,7 +234,7 @@ func mountStatePanel(env *panelEnv, st *State) {
 		}
 	})
 
-	filteredMemo := ui.NewMemoFunc(func() filteredSnapshot {
+	filteredMemo := ui.NewMemoFunc(func() *filteredSnapshot {
 		meta := env.meta.Get()
 		d := meta.data
 		q, compactQ := keybindingscore.NormalizeQuery(st.Query())
@@ -274,7 +278,7 @@ func mountStatePanel(env *panelEnv, st *State) {
 			groupRowKeys[gid] = keys
 		}
 
-		return filteredSnapshot{
+		return &filteredSnapshot{
 			groupOrder:   nonEmptyOrder,
 			groupMap:     groupMap,
 			groupRowKeys: groupRowKeys,
@@ -337,7 +341,7 @@ func kbTextIn(c *ui.Context, key string) string {
 	return i18n.TextFor(i18n.ResolveLocaleIn(c), "keybindings"+key, nil)
 }
 
-func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]) {
+func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot]) {
 	c := env.c
 	ownerCheck := env.readStateOwner
 
@@ -371,10 +375,6 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filt
 		return summary
 	})
 
-	showResetMemo := ui.NewMemo(func() bool {
-		return env.o.OnResetAll != nil && env.meta.Get().modifiedCount > 0
-	})
-
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -394,7 +394,9 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filt
 				s.SingleLine(true),
 				paintutil.Caption(env.tokens),
 			)
-			ui.Show(showResetMemo, func() {
+			ui.Show(func() bool {
+				return env.o.OnResetAll != nil && env.meta.Get().modifiedCount > 0
+			}, func() {
 				ui.DynamicOn(env.isNarrow.Get, func(narrow bool) {
 					resetLabel := func() string { return kbTextIn(c, "ResetModified") }
 					resetBtn := button.Button(resetLabel, button.Options{
@@ -431,9 +433,6 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filt
 	})
 	showJSONMemo := ui.NewMemo(func() bool {
 		return !env.readHideJSON()
-	})
-	showActionsMemo := ui.NewMemo(func() bool {
-		return showAddMemo.Get() || showJSONMemo.Get()
 	})
 
 	ui.Column().Style(
@@ -484,7 +483,9 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filt
 				st.searchEl = ed.Element
 			})
 
-			ui.Show(showActionsMemo, func() {
+			ui.Show(func() bool {
+				return showAddMemo.Get() || showJSONMemo.Get()
+			}, func() {
 				ui.Row().Style(
 					s.NoShrink(true),
 					s.Wrap(true),
@@ -553,21 +554,13 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filt
 	})
 }
 
-func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]) {
+func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot]) {
 	c := env.c
 	ownerCheck := env.readStateOwner
 
-	emptyMemo := ui.NewMemo(func() bool {
+	ui.Show(func() bool {
 		return filteredMemo.Get().matchedTotal == 0
-	})
-	hasQueryMemo := ui.NewMemo(func() bool {
-		return st.Query() != ""
-	})
-	groupOrderMemo := ui.NewMemoFunc(func() []string {
-		return filteredMemo.Get().groupOrder
-	}, slices.Equal)
-
-	ui.Show(emptyMemo, func() {
+	}, func() {
 		ui.Column().Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
@@ -598,7 +591,9 @@ func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot
 			ui.Text(func() string { return kbTextIn(c, "EmptyHint") }).Style(
 				paintutil.Caption(env.tokens),
 			)
-			ui.Show(hasQueryMemo, func() {
+			ui.Show(func() bool {
+				return st.Query() != ""
+			}, func() {
 				clearBtn := button.Button(func() string { return kbTextIn(c, "ClearSearch") }, button.Options{
 					Style: button.Style{
 						Variant:          button.Neutral,
@@ -639,17 +634,14 @@ func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot
 				}),
 			)
 		scroll.Children(func() {
-			ui.For(groupOrderMemo, func(gid string) string { return gid }, func(groupID string) {
+			ui.For[string, string](func() []string { return filteredMemo.Get().groupOrder }, func(gid string) string { return gid }, func(groupID string) {
 				renderGroup(env, st, filteredMemo, groupID)
 			})
 		})
 	})
 }
 
-func renderGroup(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot], groupID string) {
-	rowKeysMemo := ui.NewMemoFunc(func() []string {
-		return filteredMemo.Get().groupRowKeys[groupID]
-	}, slices.Equal)
+func renderGroup(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot], groupID string) {
 	groupTitleMemo := ui.NewMemo(func() string {
 		g := filteredMemo.Get().groupMap[groupID]
 		if g.Title != "" {
@@ -657,11 +649,9 @@ func renderGroup(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapsho
 		}
 		return groupID
 	})
-	hasGroupTitleMemo := ui.NewMemo(func() bool {
-		return groupTitleMemo.Get() != ""
-	})
+
 	countTextMemo := ui.NewMemo(func() string {
-		return fmt.Sprint(len(rowKeysMemo.Get()))
+		return fmt.Sprint(len(filteredMemo.Get().groupRowKeys[groupID]))
 	})
 
 	ui.Column().Style(
@@ -669,7 +659,9 @@ func renderGroup(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapsho
 		s.MinWidth(0),
 		s.Gap(8),
 	).Children(func() {
-		ui.Show(hasGroupTitleMemo, func() {
+		ui.Show(func() bool {
+			return groupTitleMemo.Get() != ""
+		}, func() {
 			ui.Row().Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
@@ -709,7 +701,7 @@ func renderGroup(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapsho
 				)
 			}),
 		).Children(func() {
-			ui.For(rowKeysMemo, func(rk string) string { return rk }, func(rowKey string) {
+			ui.For[string, string](func() []string { return filteredMemo.Get().groupRowKeys[groupID] }, func(rk string) string { return rk }, func(rowKey string) {
 				renderRow(env, st, filteredMemo, rowKey)
 			})
 		})
@@ -724,14 +716,15 @@ type staleConflictKey struct {
 	pendingScope string
 }
 
-func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot], rowKey string) {
+func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot], rowKey string) {
 	c := env.c
 
-	entryMemo := ui.NewMemoFunc(func() rowEntry {
-		return filteredMemo.Get().byRowKey[rowKey]
+	entryMemo := ui.NewMemoFunc(func() *rowEntry {
+		value := filteredMemo.Get().byRowKey[rowKey]
+		return &value
 	}, nil)
 
-	initEntry := ui.Untrack(entryMemo.Get)
+	initEntry := entryMemo.Peek()
 	rec := st.rowRecorder(initEntry.slotKey)
 	scopeSig := ui.NewSignal(initEntry.item.Scope)
 
@@ -848,18 +841,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 		OnChange:         handleChordChange,
 	}
 
-	whenChoicesMemo := ui.NewMemoFunc(func() []picker.SelectOption {
-		return env.meta.Get().whenChoices
-	}, nil)
-	hasWhenChoicesMemo := ui.NewMemo(func() bool {
-		return len(whenChoicesMemo.Get()) > 0
-	})
-	hasScopeTextMemo := ui.NewMemo(func() bool {
-		return entryMemo.Get().item.Scope != ""
-	})
-	isCustomMemo := ui.NewMemo(func() bool {
-		return entryMemo.Get().item.Custom
-	})
+	whenChoices := func() []picker.SelectOption { return env.meta.Get().whenChoices }
 
 	row := ui.Column().Style(
 		s.Width(s.Fill),
@@ -900,7 +882,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 				return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(500), s.TextColor(tok.Text.Primary))
 			}),
 		)
-		ui.Show(isCustomMemo, func() {
+		ui.Show(func() bool {
+			return entryMemo.Get().item.Custom
+		}, func() {
 			ui.Box().Style(
 				s.NoShrink(true),
 				s.Padding(1, 6),
@@ -923,8 +907,10 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 	}
 
 	renderWhenSelect := func() {
-		ui.Show(hasWhenChoicesMemo, func() {
-			sel := picker.Select(scopeSig, whenChoicesMemo, picker.SelectOptions{
+		ui.Show(func() bool {
+			return len(whenChoices()) > 0
+		}, func() {
+			sel := picker.Select(scopeSig, whenChoices, picker.SelectOptions{
 				Variant:          picker.SelectMinimal,
 				LabelFunc:        func() string { return entryMemo.Get().item.Title + " " + kbTextIn(c, "WhenLabel") },
 				DisabledFunc:     scopeDisabledMemo.Get,
@@ -962,7 +948,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 				}),
 			)
 		}, func() {
-			ui.Show(hasScopeTextMemo, func() {
+			ui.Show(func() bool {
+				return entryMemo.Get().item.Scope != ""
+			}, func() {
 				ui.Box().Tooltip(func() string {
 					return kbTextIn(c, "WhenLabel") + ": " + entryMemo.Get().item.Scope
 				}).Style(
@@ -1007,15 +995,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 	editable := ui.NewMemo(func() bool {
 		return !chordReadOnlyMemo.Get() && !rec.state.Recording()
 	})
-	showDesktopReset := ui.NewMemo(func() bool {
-		return !env.isNarrow.Get() && editable.Get() && showReset.Get()
-	})
-	showDesktopClear := ui.NewMemo(func() bool {
-		return !env.isNarrow.Get() && editable.Get() && showClear.Get() && (rowHovered.Get() || row.FocusWithin())
-	})
-	showNarrowActions := ui.NewMemo(func() bool {
-		return editable.Get() && (showReset.Get() || showClear.Get())
-	})
+
 	hasConflict := ui.NewMemo(rec.state.HasConflict)
 
 	renderAction := func(label func() string, icon *ui.SVG, size float32, reason shortcut.ChangeReason) {
@@ -1089,11 +1069,15 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 				})
 			})
 			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
-				ui.Show(showDesktopReset, func() {
+				ui.Show(func() bool {
+					return !env.isNarrow.Get() && editable.Get() && showReset.Get()
+				}, func() {
 					label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutReset", nil) }
 					renderAction(label, icons.RotateCcw(), 26, shortcut.ChangeReset)
 				})
-				ui.Show(showDesktopClear, func() {
+				ui.Show(func() bool {
+					return !env.isNarrow.Get() && editable.Get() && showClear.Get() && (rowHovered.Get() || row.FocusWithin())
+				}, func() {
 					label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutClear", nil) }
 					renderAction(label, icons.X(), 26, shortcut.ChangeCleared)
 				})
@@ -1107,7 +1091,9 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 				ui.Row().Style(
 					s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(6),
 				).Children(renderWhenSelect)
-				ui.Show(showNarrowActions, func() {
+				ui.Show(func() bool {
+					return editable.Get() && (showReset.Get() || showClear.Get())
+				}, func() {
 					ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2)).Children(func() {
 						ui.Show(showReset, func() {
 							renderAction(func() string { return kbTextIn(c, "ResetModified") }, icons.RotateCcw(), 28, shortcut.ChangeReset)

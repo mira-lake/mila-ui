@@ -109,7 +109,7 @@ func (rt *animatedTagsRuntime) change(next []string, focus string) {
 		return
 	}
 	rt.opts.OnChange(slices.Clone(next))
-	if focus == "" || !rt.probe.alive || !rt.buttons[focus].Focused() {
+	if focus == "" || !rt.alive || !rt.buttons[focus].Focused() {
 		return
 	}
 	p := rt.part.Peek()

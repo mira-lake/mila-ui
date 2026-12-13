@@ -1,7 +1,6 @@
 package shortcut
 
 import (
-	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -10,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -105,8 +105,8 @@ func (l conflictLookup) resolve(candidate Chord, track bool) (shortcutcore.Confl
 		if track {
 			conf = l.conflictFunc(fromCoreChord(cand), l.bindingID, l.scope)
 		} else {
-			conf = ui.Untrack(func() *Conflict {
-				return l.conflictFunc(fromCoreChord(cand), l.bindingID, l.scope)
+			readers.Untrack(func() {
+				conf = l.conflictFunc(fromCoreChord(cand), l.bindingID, l.scope)
 			})
 		}
 		if conf == nil {
@@ -119,7 +119,7 @@ func (l conflictLookup) resolve(candidate Chord, track bool) (shortcutcore.Confl
 		if track {
 			idx = l.bindingIndex()
 		} else {
-			idx = ui.Untrack(l.bindingIndex)
+			readers.Untrack(func() { idx = l.bindingIndex() })
 		}
 		if idx != nil && idx.core != nil {
 			return idx.core.FirstConflict(cand, l.bindingID, l.scope)
@@ -130,7 +130,7 @@ func (l conflictLookup) resolve(candidate Chord, track bool) (shortcutcore.Confl
 		if track {
 			bs = l.bindings()
 		} else {
-			bs = ui.Untrack(l.bindings)
+			readers.Untrack(func() { bs = l.bindings() })
 		}
 		for _, b := range bs {
 			if conf, ok := shortcutcore.MatchBindingConflict(cand, l.bindingID, l.scope, toCoreBinding(b), l.scopesOverlap); ok {
@@ -333,46 +333,25 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 	switch res {
 	case shortcutcore.PendingCanceled, shortcutcore.PendingReplaced:
 		s.applyPendingState(c, gen, res, next)
-	case shortcutcore.PendingConfirmRecorded:
-		plat := PlatformAuto
-		if readPlatform != nil {
-			plat = ui.Untrack(readPlatform)
-		} else if pui.platform != nil {
-			plat = ui.Untrack(pui.platform)
+	case shortcutcore.PendingConfirmRecorded, shortcutcore.PendingConfirmUseAnyway:
+		if readPlatform == nil {
+			readPlatform = pui.platform
 		}
-		suppress := false
-		if readSuppress != nil {
-			suppress = ui.Untrack(readSuppress)
-		} else if pui.suppressRes != nil {
-			suppress = ui.Untrack(pui.suppressRes)
+		if readSuppress == nil {
+			readSuppress = pui.suppressRes
 		}
+		plat, suppress := recordingOptions(readPlatform, readSuppress)
 		onChange := fallbackOpts.OnChange
 		if onChange == nil {
 			onChange = pui.onChange
 		}
-		commitRecorderChange(c, pui.value, s, pui.lookup.bindingID, pui.lookup.scope, plat, suppress, onChange, fromCoreChord(next.Candidate), ChangeRecorded, nil, true)
-		if pui.ownerCtrl != nil {
-			pui.ownerCtrl.applyPendingFocus()
+		reason := ChangeRecorded
+		var conflict *Conflict
+		if res == shortcutcore.PendingConfirmUseAnyway {
+			reason = ChangeUseAnyway
+			conflict = new(fromCoreConflict(next.Conflict))
 		}
-	case shortcutcore.PendingConfirmUseAnyway:
-		plat := PlatformAuto
-		if readPlatform != nil {
-			plat = ui.Untrack(readPlatform)
-		} else if pui.platform != nil {
-			plat = ui.Untrack(pui.platform)
-		}
-		suppress := false
-		if readSuppress != nil {
-			suppress = ui.Untrack(readSuppress)
-		} else if pui.suppressRes != nil {
-			suppress = ui.Untrack(pui.suppressRes)
-		}
-		onChange := fallbackOpts.OnChange
-		if onChange == nil {
-			onChange = pui.onChange
-		}
-		conf := fromCoreConflict(next.Conflict)
-		commitRecorderChange(c, pui.value, s, pui.lookup.bindingID, pui.lookup.scope, plat, suppress, onChange, fromCoreChord(next.Candidate), ChangeUseAnyway, &conf, true)
+		commitRecorderChange(c, pui.value, s, pui.lookup.bindingID, pui.lookup.scope, plat, suppress, onChange, fromCoreChord(next.Candidate), reason, conflict, true)
 		if pui.ownerCtrl != nil {
 			pui.ownerCtrl.applyPendingFocus()
 		}
@@ -389,74 +368,33 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	readVal := func() *ui.Signal[Chord] {
-		if o.ValueFunc != nil {
-			return o.ValueFunc()
-		}
-		return value
-	}
-	readState := func() *RecorderState {
-		if o.StateFunc != nil {
-			return o.StateFunc()
-		}
-		return state
-	}
-	readID := func() string {
-		if o.BindingIDFunc != nil {
-			return o.BindingIDFunc()
-		}
-		return o.BindingID
-	}
-	readScope := func() string {
-		if o.ScopeFunc != nil {
-			return o.ScopeFunc()
-		}
-		return o.Scope
-	}
-	readPlatform := func() Platform {
-		if o.PlatformFunc != nil {
-			return o.PlatformFunc()
-		}
-		return o.Platform
-	}
-	readSize := func() theme.ControlSize {
-		if o.SizeFunc != nil {
-			return o.SizeFunc()
-		}
-		return o.Size
-	}
-	readOwnDis := func() bool {
-		if o.DisabledFunc != nil {
-			return o.DisabledFunc()
-		}
-		return o.Disabled
-	}
-	readSuppress := func() bool {
-		if o.SuppressReservedWarningFunc != nil {
-			return o.SuppressReservedWarningFunc()
-		}
-		return o.SuppressReservedWarning
-	}
+	readVal := readers.Live(value, o.ValueFunc)
+	readState := readers.Live(state, o.StateFunc)
+	readID := readers.Live(o.BindingID, o.BindingIDFunc)
+	readScope := readers.Live(o.Scope, o.ScopeFunc)
+	readPlatform := readers.Live(o.Platform, o.PlatformFunc)
+	readSize := readers.Live(o.Size, o.SizeFunc)
+	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
+	readSuppress := readers.Live(o.SuppressReservedWarning, o.SuppressReservedWarningFunc)
 	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	host := ui.Box().Style(s.Width(s.Fill), s.MaxWidth(s.Percent(100)), s.MinWidth(0))
 	alive := true
 
+	pendingOwner := func() (st *RecorderState, match bool) {
+		readers.Untrack(func() {
+			st = readState()
+			match = st != nil && st.hasConflictPeek() && st.ownsPending(readVal(), readID(), readScope())
+		})
+		return st, match
+	}
 	var reconcile func()
-	probe := attachDisabledProbe(host, false, func(disabled bool) bool {
-		if !disabled {
-			return false
-		}
-		st := ui.Untrack(readState)
-		return st != nil && st.hasConflictPeek()
-	}, func(disabled bool, changed bool) {
-		if !alive || !changed {
-			return
-		}
-		if disabled && reconcile != nil {
+	probe := paintutil.NewHostProbe(false, nil, func(disabled bool) {
+		if disabled && alive && reconcile != nil {
 			reconcile()
 		}
 	})
+	probe.Attach(host)
 	tokReader := probe.Tokens()
 
 	ui.OnCleanup(func() { alive = false })
@@ -465,15 +403,11 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 		if !alive {
 			return
 		}
-		st := ui.Untrack(readState)
+		st, matches := pendingOwner()
 		if st == nil || !st.hasConflictPeek() {
 			return
 		}
-		valSig := ui.Untrack(readVal)
-		id := ui.Untrack(readID)
-		scope := ui.Untrack(readScope)
-		dis := ui.Untrack(readOwnDis) || probe.Peek()
-		if dis || winHidden.Peek() || !st.ownsPending(valSig, id, scope) {
+		if ui.Untrack(readOwnDis) || probe.IsDisabledSync() || winHidden.Peek() || !matches {
 			st.Cancel()
 			return
 		}
@@ -581,12 +515,7 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 				readSize:     readSize,
 				readSuppress: readSuppress,
 				reduced:      reduced,
-				matchesLive: func(st *RecorderState) bool {
-					if ui.Untrack(readState) != st {
-						return false
-					}
-					return st.ownsPending(ui.Untrack(readVal), ui.Untrack(readID), ui.Untrack(readScope))
-				},
+				matchesLive:  func(st *RecorderState) bool { live, match := pendingOwner(); return match && st == live },
 			})
 		})
 	})
@@ -596,7 +525,7 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 
 type conflictBannerReaders struct {
 	tokReader    ui.Reader[*theme.Tokens]
-	probe        *disabledProbe
+	probe        *paintutil.HostProbe
 	readOwnDis   func() bool
 	readPlatform func() Platform
 	readSize     func() theme.ControlSize
@@ -614,14 +543,14 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	pendingMemo := ui.NewMemo(func() pendingSnap {
+	pendingMemo := ui.NewMemoFunc(func() *pendingSnap {
 		state.track()
 		p, ok := state.core.Pending()
 		if !ok || state.pendingUI == nil || state.pendingUI.gen != p.Gen {
-			return pendingSnap{}
+			return &pendingSnap{}
 		}
-		return pendingSnap{pending: p, ok: true}
-	})
+		return &pendingSnap{pending: p, ok: true}
+	}, func(a, b *pendingSnap) bool { return *a == *b })
 
 	initSnap := pendingMemo.Peek()
 	if !initSnap.ok {
@@ -732,7 +661,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		if !state.hasPendingGen(gen) || (guard != nil && !guard()) {
 			return false
 		}
-		if ui.Untrack(r.readOwnDis) || r.probe.Peek() || winHidden.Peek() || (!winActive.Peek() && !state.hasActivePeerWindow(c)) {
+		if ui.Untrack(r.readOwnDis) || r.probe.IsDisabledSync() || winHidden.Peek() || (!winActive.Peek() && !state.hasActivePeerWindow(c)) {
 			state.Cancel()
 			return false
 		}
@@ -750,13 +679,13 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		return true
 	}
 
-	genList := ui.NewMemoFunc(func() []uint64 {
+	genList := func() []string {
 		snap := pendingMemo.Get()
 		if !snap.ok {
 			return nil
 		}
-		return []uint64{snap.pending.Gen}
-	}, slices.Equal)
+		return []string{"shortcut-conflict-actions-" + strconv.FormatUint(snap.pending.Gen, 10)}
+	}
 
 	banner.Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(180), s.MaxWidth(s.Percent(100)), s.Gap(4)).Children(func() {
@@ -770,7 +699,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 						return s.TextColor(tok.Status.Warning.Text)
 					}),
 				).AccessHidden(true)
-				renderKeys(func() Chord {
+				mountKeyCaps(func() Chord {
 					snap := pendingMemo.Get()
 					if !snap.ok {
 						return Chord{}
@@ -800,9 +729,8 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 			)
 		})
 
-		ui.For(genList, func(gen uint64) string {
-			return "shortcut-conflict-actions-" + strconv.FormatUint(gen, 10)
-		}, func(gen uint64) {
+		ui.For(genList, func(k string) string { return k }, func(string) {
+			gen := pendingMemo.Peek().pending.Gen
 			hadBannerFocus := banner.Valid() && ui.Untrack(banner.FocusWithin)
 			if !hadBannerFocus && mountedPUI != nil && mountedPUI.hadFocusBeforeReplace {
 				hadBannerFocus = true
@@ -820,7 +748,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 						ReduceMotionFunc: r.reduced.Get,
 					},
 				}).Key("use-anyway")
-				useBlocked := attachSelfReleaseGuard(useBtn, r.probe)
+				useBlocked := mount.GuardSelfRelease(useBtn, r.probe)
 				useBtn.OnClick(func() {
 					if canActFor(gen, useBlocked) {
 						state.confirmPending(c, gen, o, r.readPlatform, r.readSuppress)
@@ -836,7 +764,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 						ReduceMotionFunc: r.reduced.Get,
 					},
 				}).Key("cancel-conflict")
-				keepBlocked := attachSelfReleaseGuard(keepBtn, r.probe)
+				keepBlocked := mount.GuardSelfRelease(keepBtn, r.probe)
 				keepBtn.OnClick(func() {
 					if canActFor(gen, keepBlocked) {
 						pui := state.pendingUI

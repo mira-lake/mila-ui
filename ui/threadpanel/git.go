@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -70,7 +71,7 @@ func renderGitPanel(state *GitState, data GitData, o GitOptions) ui.Element {
 	selected, hasSelected := findGitCommit(data.Commits, state.SelectedSHA)
 
 	if wide {
-		rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+		rtl := panelRTL(c)
 		return ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
 			Role(ui.RoleGroup).Label(label).Children(func() {
 			master := ui.Column().Key("git-master").
@@ -528,7 +529,7 @@ func renderGitChangesBridge(state *GitState, data GitData, o GitOptions) {
 								OmitZero: true,
 							}).Key("changes-stats")
 							chevron := icons.ChevronRight()
-							if ui.Untrack(c.Direction) == ui.RightToLeft {
+							if panelRTL(c) {
 								chevron = icons.ChevronLeft()
 							}
 							ui.Icon(chevron).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.TextColor(mutedInk), s.NoShrink(true)).AccessHidden(true)
@@ -634,7 +635,7 @@ func renderGitCommits(state *GitState, data GitData, o GitOptions, content ui.El
 				if o.FitViewport {
 					// The editor and validation text can move the list without resizing it.
 					vp, listBox, column := state.viewportHandle.Size(), state.commitsListHandle.Size(), content.Size()
-					ui.Watch(func() [3]ui.Size { return [3]ui.Size{vp.Get(), listBox.Get(), column.Get()} }, func(sz, _ [3]ui.Size) {
+					readers.WatchSnapshot(func() [3]ui.Size { return [3]ui.Size{vp.Get(), listBox.Get(), column.Get()} }, func(sz, _ [3]ui.Size) {
 						if sz[0].Height <= 0 || sz[1].Height <= 0 {
 							return
 						}

@@ -84,6 +84,37 @@ func numberFaultMessageFor(loc string, st *inputcore.NumberState) string {
 	}
 }
 
+func numberFeedback(c *ui.Context, core *inputcore.NumberState, revision *ui.Signal[uint64]) (*ui.Memo[bool], *ui.Memo[string]) {
+	invalid := ui.NewMemo(func() bool {
+		revision.Get()
+		return core.Fault() != inputcore.FaultNone
+	})
+	message := ui.NewMemo(func() string {
+		revision.Get()
+		return numberFaultMessageFor(i18n.ResolveLocaleIn(c), core)
+	})
+	return invalid, message
+}
+
+func stepButton(direction int64, core *inputcore.NumberState, revision *ui.Signal[uint64], style button.Style) (ui.Element, *ui.Memo[bool]) {
+	c := ui.Current()
+	label, icon := "numberInputDecrease", icons.Minus()
+	if direction > 0 {
+		label, icon = "numberInputIncrease", icons.Plus()
+	}
+	disabled := style.DisabledFunc
+	blocked := ui.NewMemo(func() bool {
+		revision.Get()
+		return disabled() || core.AtLimit(direction)
+	})
+	style.DisabledFunc = blocked.Get
+	style.IconOnly, style.Variant = true, button.Quiet
+	btn := button.Button(func() string {
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), label, nil)
+	}, button.Options{Icon: icon, Style: style})
+	return btn.DimDisabled(false), blocked
+}
+
 // NumberInput builds an exact-decimal numeric input whose digits roll per
 // position via motion.NumericText when stepping or horizontally scrubbing, and
 // switches cleanly to a native TextInputBase when the user clicks or presses
@@ -95,7 +126,7 @@ func numberFaultMessageFor(loc string, st *inputcore.NumberState) string {
 // signal supersedes an active draft or scrub.
 func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	label := fieldTextFor(o.Label, o.LabelFunc)
 	readMin, _ := readers.Option(o.Min, o.MinFunc)
 	readMax, _ := readers.Option(o.Max, o.MaxFunc)
 	readStep, _ := readers.Option(o.Step, o.StepFunc)
@@ -111,25 +142,18 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 	readLimits := func() numberLimits {
 		return numberLimits{min: readMin(), max: readMax(), step: readStep()}
 	}
-	b := newNumberBinding(value, o, ui.Untrack(readLimits))
+	var initial numberLimits
+	readers.Untrack(func() { initial = readLimits() })
+	b := newNumberBinding(value, o, initial)
 	core := &b.core
 
 	root := ui.Column().BaseStyle(numberRootBase).DimDisabled(false)
-	if ownDisDyn {
-		root.Disabled(readOwnDis)
-	} else if o.Disabled {
-		root.Disabled(true)
-	}
-
-	probe := attachDisabledProbe(root, true, readOwnDis, nil)
+	probe, disabled := fieldHost(root, readOwnDis, ownDisDyn)
 	tokens := probe.Tokens()
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	disabledMemo := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.Get()
-	})
 	readOnlyMemo := ui.NewMemo(readRO)
 
 	var frame ui.Element
@@ -138,7 +162,6 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 	var activeEd *ui.TextInputElement
 	var activeEdKeys *overlay.PreeditTracker
 	var displaySlot ui.Element
-	var decGuard, incGuard *pressReleaseGuard
 
 	everInView := false
 	isOffscreenNow := func() bool {
@@ -155,7 +178,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 
 	showEditorMemo := ui.NewMemo(func() bool {
 		_ = b.revision.Get()
-		return !disabledMemo.Get() && !readOnlyMemo.Get() && (core.Editing() || core.Fault() != inputcore.FaultNone)
+		return !disabled.Get() && !readOnlyMemo.Get() && (core.Editing() || core.Fault() != inputcore.FaultNone)
 	})
 	actions := &numberActions{
 		binding: b, probe: probe, showEditor: showEditorMemo,
@@ -197,17 +220,17 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 		hidden   bool
 		inView   bool
 	}
-	wasUnavailable := disabledMemo.Peek() || readOnlyMemo.Peek() || winHidden.Peek()
+	wasUnavailable := disabled.Peek() || readOnlyMemo.Peek() || winHidden.Peek()
 	// OnChange can restore the previous value within the same batch.
 	// Let RefreshHost compare each publication with the value the core
 	// applied, even when the resulting snapshot equals the previous one.
-	ui.WatchFunc(func() snapshot {
+	readers.WatchFunc(func() snapshot {
 		sig := b.readValue()
 		return snapshot{
 			sig:      sig,
 			value:    sig.Get(),
 			limits:   readLimits(),
-			disabled: disabledMemo.Get(),
+			disabled: disabled.Get(),
 			readOnly: readOnlyMemo.Get(),
 			hidden:   winHidden.Get(),
 			inView:   inView.Get(),
@@ -239,8 +262,6 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 			b.availGen.Set(b.availGen.Peek() + 1)
 		}
 		if retire {
-			decGuard.Invalidate()
-			incGuard.Invalidate()
 		}
 		if retire || limitsChanged {
 			actions.pending = nil
@@ -266,47 +287,23 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 		}
 	}, nil)
 
-	invalidMemo := ui.NewMemo(func() bool {
-		_ = b.revision.Get()
-		return core.Fault() != inputcore.FaultNone
-	})
+	invalidMemo, faultMsgMemo := numberFeedback(c, core, b.revision)
 	canonicalMemo := ui.NewMemo(func() string {
 		_ = b.revision.Get()
 		return core.Canonical()
 	})
-	rollValMemo := ui.NewMemo(func() float64 {
+	rollValue := func() float64 {
 		_ = b.revision.Get()
 		return core.SyncRollSeq()
-	})
-	atLimitDecMemo := ui.NewMemo(func() bool {
-		_ = b.revision.Get()
-		return core.AtLimit(-1)
-	})
-	atLimitIncMemo := ui.NewMemo(func() bool {
-		_ = b.revision.Get()
-		return core.AtLimit(1)
-	})
-	faultMsgMemo := ui.NewMemo(func() string {
-		_ = b.revision.Get()
-		loc := i18n.ResolveLocaleIn(c)
-		return numberFaultMessageFor(loc, core)
-	})
-
+	}
 	actions.watchBlur(c)
 
 	state := fieldState{
 		size: readSize, appearance: readApp,
-		tokens: tokens, disabled: disabledMemo,
+		tokens: tokens, disabled: disabled,
 		readOnly: readOnlyMemo, invalid: invalidMemo,
 	}
 	style := &numberStyle{fieldState: state, prefix: prefix, suffix: suffix}
-	setLabel := func(el ui.Element) {
-		if labelDyn {
-			el.Label(readLabel)
-		} else if o.Label != "" {
-			el.Label(o.Label)
-		}
-	}
 	setPrimary := func(el ui.Element) {
 		primaryEl = el
 		if errTextEl.Valid() {
@@ -327,7 +324,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 				wrap := hub.Wrap(func() {
 					ed = ui.TextInputBase(b.draft)
 					stopCaretOnCleanup(ed)
-					setLabel(ed.Element)
+					label.bindLabel(ed.Element)
 					ed.ReadOnly(readOnlyMemo)
 					ed.Element.Invalid(invalidMemo).FocusRing(false).DimDisabled(false)
 
@@ -358,7 +355,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 				Role(ui.RoleTextField).
 				ReadOnly(readOnlyMemo).
 				Value(canonicalMemo)
-			setLabel(slot)
+			label.bindLabel(slot)
 			style.display(slot, readScrub)
 
 			// Update accessible Range whenever limits/value change.
@@ -383,11 +380,11 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 			slot.Children(func() {
 				ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Overflow(s.Clip)).
 					AccessHidden(true).Children(func() {
-					motion.NumericText(canonicalMemo, rollValMemo, motion.NumericOptions{
+					motion.NumericText(canonicalMemo, rollValue, motion.NumericOptions{
 						Tempo: motion.NumericCompact,
 						ReduceMotionFunc: func() bool {
 							red := reduceReader.Get()
-							dis := disabledMemo.Get()
+							dis := disabled.Get()
 							ro := readOnlyMemo.Get()
 							ed := showEditorMemo.Get()
 							hid := winHidden.Get()
@@ -425,23 +422,12 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 			})
 		}
 
-		renderStepper := func(labelKey string, icon *ui.SVG, direction int64, atLimitMemo *ui.Memo[bool]) *pressReleaseGuard {
-			stepBlocked := ui.NewMemo(func() bool {
-				return readOwnDis() || readOnlyMemo.Get() || atLimitMemo.Get()
+		renderStepper := func(direction int64) {
+			btn, blocked := stepButton(direction, core, b.revision, button.Style{
+				Size: peekSize(readSize), ReduceMotionFunc: reduceReader.Get,
+				DisabledFunc: func() bool { return readOwnDis() || readOnlyMemo.Get() },
 			})
-			labelFn := func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
-			}
-			btn := button.Button(labelFn, button.Options{
-				Icon: icon,
-				Style: button.Style{
-					Variant:          button.Quiet,
-					Size:             ui.Untrack(readSize),
-					IconOnly:         true,
-					DisabledFunc:     stepBlocked.Get,
-					ReduceMotionFunc: reduceReader.Get,
-				},
-			}).DimDisabled(false).Style(s.Dynamic(func() s.Attr {
+			btn.Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
 				sz := readSize()
 				btnSide := max(float32(22), sz.Height()-8)
@@ -456,7 +442,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 					s.BorderColor(s.Transparent),
 				)
 			}))
-			return actions.bindStepper(btn, direction, atLimitMemo, stepBlocked)
+			actions.bindStepper(btn, direction, blocked)
 		}
 
 		frame.Children(func() {
@@ -478,8 +464,8 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 					return s.Padding(s.Pad(0, stepperPadEnd, 0, 0).Logical())
 				}),
 			).Children(func() {
-				decGuard = renderStepper("numberInputDecrease", icons.Minus(), -1, atLimitDecMemo)
-				incGuard = renderStepper("numberInputIncrease", icons.Plus(), 1, atLimitIncMemo)
+				renderStepper(-1)
+				renderStepper(1)
 			})
 		})
 

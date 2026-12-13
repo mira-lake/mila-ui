@@ -29,14 +29,13 @@ import (
 // positioned, callers must size the returned root element explicitly with
 // s.Height, s.Size, s.Fill, or s.Grow.
 func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Element {
+	read, _, initial := readers.LiveSource[Pane](active)
+	return mountWipe(read, initial, o, before, after)
+}
+
+func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, after func()) ui.Element {
 	c := ui.Current()
-	readActive, _, initActive := readers.LiveSource[Pane](active)
-	readDuration := func() time.Duration {
-		if o.DurationFunc != nil {
-			return o.DurationFunc()
-		}
-		return o.Duration
-	}
+	readDuration := readers.Live(o.Duration, o.DurationFunc)
 
 	root := ui.Box().Style(compareRootBase)
 	if o.RadiusFunc != nil {
@@ -60,7 +59,7 @@ func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Elemen
 		Visible:     !winHidden.Peek(),
 		DisabledNow: false,
 		Reduced:     reduced.Peek() || c.Instant(),
-		Duration:    ui.Untrack(readDuration),
+		Duration:    readers.UntrackValue(readDuration),
 		DefaultDur:  theme.DurationRelease,
 	})
 	initShown := core.FinishJump(initPlan.Target)
@@ -92,33 +91,20 @@ func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Elemen
 	}
 
 	var sweepBox ui.Element
-	var probe *disabledProbe
-	var reconcile func()
-
-	probe = attachDisabledProbe(root, func(paintDisabled bool, changed bool) {
-		if !alive {
-			return
-		}
-		curShown := wipeAnim.Peek()
-		if holdingSig.Peek() {
-			curShown = holdTargetSig.Peek()
-		}
-		core.PaintDisabled = paintDisabled
-		core.ObservePaint(curShown, paintDisabled, changed)
-	})
+	probe := paintutil.ObserveHost(root)
 	tokReader := probe.Tokens()
 
-	reconcile = func() {
+	reconcile := func() {
 		if !alive {
 			return
 		}
 		visible := inView.Peek() && !winHidden.Peek()
 		plan := core.BeginFrame(comparecore.WipeFrameInput{
-			Active:      toCorePane(ui.Untrack(readActive)),
+			Active:      toCorePane(readers.UntrackValue(readActive)),
 			Visible:     visible,
 			DisabledNow: false,
 			Reduced:     reduced.Peek() || c.Instant(),
-			Duration:    ui.Untrack(readDuration),
+			Duration:    readers.UntrackValue(readDuration),
 			DefaultDur:  theme.DurationRelease,
 		})
 		switch plan.Action {
@@ -144,7 +130,7 @@ func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Elemen
 			holdTargetSig.Set(plan.Target)
 			holdingSig.Set(true)
 			if !wasHolding || prevHold != plan.Target {
-				probe.Repaint()
+				sweepBox.Repaint()
 			}
 		case comparecore.WipeAnimate:
 			holdingSig.Set(false)
@@ -177,6 +163,12 @@ func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Elemen
 			DimDisabled(false).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				shown := wipeAnim.Peek()
+				if holdingSig.Peek() {
+					shown = holdTargetSig.Peek()
+				}
+				disabled := p.Disabled()
+				core.ObservePaint(shown, disabled, disabled != core.PaintDisabled)
+				core.PaintDisabled = disabled
 				if holdingSig.Peek() || settledSig.Peek() || shown <= 0 || shown >= 1 || p.Disabled() || winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
 					return
 				}

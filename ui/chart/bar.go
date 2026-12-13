@@ -272,12 +272,12 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 				})
 				ui.Effect(func() { state.updates.cursor.Get(); highlight(); tokens.Get(); area.Repaint() })
 				ui.Box().Style(style.Position(style.Absolute), style.Insets(0), style.Overflow(style.Clip)).IgnoreInput(true).Children(func() {
-					ui.For(func() []any {
+					ui.For[string, string](func() []string {
 						if m := model.Get(); m != nil {
 							return m.keys
 						}
 						return nil
-					}, func(k any) any { return k }, func(key any) {
+					}, func(k string) string { return k }, func(key string) {
 						mark := func() barMark {
 							m := model.Get()
 							if m == nil {
@@ -286,15 +286,15 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 							return m.byKey[key]
 						}
 						ui.Box().Label(func() string {
-							if tk, ok := key.(barTargetKey); ok {
+							v := mark()
+							if v.target {
 								state.targetLabels.Get()
-								model.Get()
-								if goal, exists := state.core.Target(tk.pointID); exists {
+								if goal, exists := state.core.Target(v.targetID); exists {
 									return barTargetLabel(goal, targetLabel) + ": " + format(goal.Value)
 								}
 								return ""
 							}
-							return mark().label
+							return v.label
 						}).Style(style.Dynamic(func() style.Attr { return mark().placement() }))
 					})
 				})

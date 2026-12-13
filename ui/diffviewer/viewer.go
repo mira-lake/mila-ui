@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -73,12 +74,11 @@ type viewer struct {
 	o              Options
 	root, stage    ui.Element
 	notes          ui.Element
-	disabled       func() bool
-	inherited      *ui.Signal[bool]
+	host           *paintutil.HostProbe
 	config         *ui.Signal[viewConfig]
 	changes        *ui.Signal[uint64]
 	app            *ui.Memo[*appearance]
-	observed       *ui.Memo[observation]
+	observed       *ui.Memo[*observation]
 	stats          diffviewercore.StatsCache
 	scope          diffviewercore.ScopeHintCache
 	scopeHunks     []diffviewercore.Hunk
@@ -190,8 +190,8 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 	v.root = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	hidden := c.WindowHidden()
 	v.panels.init()
-	v.inherited = ui.NewSignal(false)
-	v.disabled = disabledProbe(v.root, func(dis bool) { v.inherited.Set(dis) })
+	v.host = paintutil.NewHostProbe(false, nil, nil)
+	v.host.Attach(v.root)
 	readers.WatchSnapshot(v.snapshot, func(n, _ viewConfig) {
 		// A preview knows exactly which native fields it copied. Keep
 		// the new revision for input ownership even when only a renderer
@@ -202,7 +202,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 		}
 		v.configure(n, refresh)
 	})
-	v.observed = ui.NewMemo(v.observe)
+	v.observed = ui.NewMemoFunc(func() *observation { return new(v.observe()) }, func(a, b *observation) bool { return *a == *b })
 	v.app = v.appearance()
 	v.root.Children(func() {
 		theme.WithAppearance(func() *theme.Appearance { return &v.app.Get().face }, func() {
@@ -235,7 +235,9 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 				})
 				v.stage.Children(func() {
 					mount.Keyed(func() panes { return v.config.Get().panes }, func(_ panes) {
-						input := ui.Untrack(func() ui.Element { return editor.DiffView(d) }).Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
+						var input ui.Element
+						readers.Untrack(func() { input = editor.DiffView(d) })
+						input.Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
 							if v.config.Get().fit {
 								return s.Attr{}
 							}

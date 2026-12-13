@@ -27,10 +27,10 @@ func (m *message) composite(custom func()) {
 			content = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(theme.SpaceControl))
 		})
 		size := content.Size()
-		geometry := ui.NewMemo(func() preview {
+		geometry := ui.NewMemoFunc(func() *preview {
 			n := m.lines.Get()
 			sz := size.Get()
-			p := preview{width: sz.Width, full: sz.Height}
+			p := &preview{width: sz.Width, full: sz.Height}
 			if n < 0 {
 				return p
 			}
@@ -40,18 +40,18 @@ func (m *message) composite(custom func()) {
 			p.line = c.ShapeText("M", font, 0).Height
 			p.limit = float32(n) * p.line
 			p.overflow = p.full > p.limit+.5
-			if p.overflow && custom == nil && len(m.tags.Get()) == 0 && m.text.Get() != "" && p.width > 0 {
+			if p.overflow && custom == nil && len(m.runs.Get().keys) == 0 && m.text.Get() != "" && p.width > 0 {
 				p.trim(c, m.text.Get(), font, n)
 			}
 			return p
-		})
+		}, func(a, b *preview) bool { return *a == *b })
 		anim := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationSlow, Ease: ui.EaseOut})
 		type target struct {
 			p          preview
 			open, snap bool
 		}
 		readers.WatchSnapshot(func() target {
-			return target{geometry.Get(), m.expanded.Get(), reduced.Get() || hidden.Get() || !active.Get() || !visible.Get()}
+			return target{*geometry.Get(), m.expanded.Get(), reduced.Get() || hidden.Get() || !active.Get() || !visible.Get()}
 		}, func(next, prev target) {
 			p := next.p
 			h := p.full
@@ -89,9 +89,9 @@ func (m *message) composite(custom func()) {
 		}))
 		content.Children(func() {
 			if custom != nil {
-				mountSlot(custom)
+				readers.Untrack(custom)
 			} else {
-				ui.Show(func() bool { return len(m.tags.Get()) > 0 }, func() {
+				ui.Show(func() bool { return len(m.runs.Get().keys) > 0 }, func() {
 					m.inline(cropped)
 				}, func() {
 					ui.Show(func() bool { return m.text.Get() != "" }, func() { ui.Text(m.text.Get).PreserveSpaces().Style(s.MinWidth(0)).Selectable() })
@@ -99,7 +99,7 @@ func (m *message) composite(custom func()) {
 			}
 			if m.Attachments != nil {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
-					mountSlot(m.Attachments)
+					readers.Untrack(m.Attachments)
 				})
 			}
 		})
@@ -119,7 +119,8 @@ func (m *message) composite(custom func()) {
 				if h <= 0 {
 					return
 				}
-				bg := ui.Untrack(func() s.Color { return m.background(theme.TokensPtrFor(p.Theme())) })
+				var bg s.Color
+				readers.Untrack(func() { bg = m.background(theme.TokensPtrFor(p.Theme())) })
 				if bg.A != 255 {
 					return
 				}

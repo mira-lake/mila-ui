@@ -151,10 +151,17 @@ func (f fieldFrame) hasNotch() bool {
 	return f.notched && f.app != Underlined && f.app != Borderless
 }
 
+func frameMemo(resolve func() fieldFrame) *ui.Memo[*fieldFrame] {
+	return ui.NewMemoFunc(func() *fieldFrame {
+		f := resolve()
+		return &f
+	}, func(a, b *fieldFrame) bool { return *a == *b })
+}
+
 // Ordinary fields switch their underline immediately. Floating labels
 // blend that edge separately so motion never recomputes layout.
 func bindFrame(frame ui.Element, size func() theme.ControlSize, resolve func() fieldFrame) {
-	chrome := ui.NewMemo(resolve)
+	chrome := frameMemo(resolve)
 	frame.Style(s.Dynamic(func() s.Attr {
 		f := chrome.Get()
 		edge := f.edge

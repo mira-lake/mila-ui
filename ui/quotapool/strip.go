@@ -57,9 +57,14 @@ func (r *rail) strip() {
 			}
 			return s.Of(attrs, s.Gap(metercore.PositiveOr(gap(), 10)))
 		})).Children(func() {
-			ui.For(func() []metercore.RailSource { return r.data.Get().keys }, func(k metercore.RailSource) railRowKey { return railRowKey(k) }, func(k metercore.RailSource) {
-				item := &railItem{rail: r, key: k, pool: ui.NewMemoFunc(func() Pool { return r.data.Get().pool(k) }, samePool)}
-				options := IndicatorOptions{Interactive: true, DisabledFunc: r.disabled, SelectedFunc: func() bool { return r.selected.Is(k) },
+			ui.For[string, string](func() []string { return r.data.Get().keys }, func(k string) string { return k }, func(id string) {
+				k := r.data.Peek().sources[id]
+				pool := ui.NewMemoFunc(func() *Pool {
+					v := r.data.Get().pool(k)
+					return &v
+				}, func(a, b *Pool) bool { return samePool(*a, *b) })
+				item := &railItem{rail: r, key: k, id: id, pool: poolReader{pool}}
+				options := IndicatorOptions{Interactive: true, DisabledFunc: r.disabled, SelectedFunc: func() bool { return r.selected.Is(id) },
 					SizeFunc: size, Variant: o.Variant, VariantFunc: o.VariantFunc, HidePercent: o.HidePercent, HidePercentFunc: o.HidePercentFunc,
 					ReduceMotionFunc: r.still.Get}
 				root := indicatorRoot(options).Key(poolItemKeyString(k.Native))
@@ -72,15 +77,15 @@ func (r *rail) strip() {
 		count               int
 		horizontal, align   bool
 	}
-	position := ui.NewMemo(func() metrics {
+	position := ui.NewMemoFunc(func() *metrics {
 		v := viewport.Get()
 		if r.horizontal() {
-			return metrics{v.Width, scroll.X(), scroll.MaxX(), len(r.data.Get().rows), true, align()}
+			return &metrics{v.Width, scroll.X(), scroll.MaxX(), len(r.data.Get().rows), true, align()}
 		}
-		return metrics{v.Height, scroll.Y(), scroll.MaxY(), len(r.data.Get().rows), false, align()}
-	})
+		return &metrics{v.Height, scroll.Y(), scroll.MaxY(), len(r.data.Get().rows), false, align()}
+	}, func(a, b *metrics) bool { return *a == *b })
 	var bottom metercore.BottomAlignState
-	readers.WatchSnapshot(position.Get, func(m, prev metrics) {
+	readers.WatchSnapshot(func() metrics { return *position.Get() }, func(m, prev metrics) {
 		if m.horizontal != prev.horizontal || m.align != prev.align {
 			bottom = metercore.BottomAlignState{WasAtBottom: true}
 		}
@@ -91,11 +96,11 @@ func (r *rail) strip() {
 			r.scrollTo(a.ScrollToY, true)
 		}
 	})
-	edges := ui.NewMemo(func() [2]bool {
+	edges := ui.NewMemoFunc(func() *[2]bool {
 		m := position.Get()
 		above, below := metercore.RailScrollIndicators(m.offset, m.end)
-		return [2]bool{above, below}
-	})
+		return &[2]bool{above, below}
+	}, func(a, b *[2]bool) bool { return *a == *b })
 	ui.Effect(func() {
 		e := edges.Get()
 		if !e[0] && !e[1] {
@@ -123,7 +128,7 @@ func (r *rail) strip() {
 	})
 	for i := range 2 {
 		ui.Show(func() bool {
-			return edges.Get()[i] && !r.disabled() && !r.host.disabled.Get() && (r.overRail.Get() || r.root.FocusWithin() && r.focused != nil && r.focused.face.FocusVisible())
+			return edges.Get()[i] && !r.disabled() && !r.host.Get() && (r.overRail.Get() || r.root.FocusWithin() && r.focused != nil && r.focused.face.FocusVisible())
 		}, func() {
 			r.nudge(i == 0, func() {
 				step := metercore.ClampPoolSize(size(), DefaultSize) + metercore.PositiveOr(gap(), 10)
@@ -182,7 +187,7 @@ func (r *rail) nudge(start bool, run func()) {
 			}
 			return s.Of(edge, s.InsetStart(max(0, (v.Width-26)/2)), s.Width(26), s.Height(14))
 		})).TabStop(false).KeepFocus()
-	bindAction(btn, r.action, r.available, func(bool) { run() })
+	bindAction(btn, r.host.HostProbe, r.action, r.available, func(bool) { run() })
 	btn.Children(func() {
 		ui.Icon(func() *ui.SVG {
 			if r.horizontal() {

@@ -7,7 +7,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,22 +17,7 @@ import (
 // *Func overrides are all nil.
 func ToolCallHeader(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 	c := ui.Current()
-	var (
-		expVersioned         ui.Reader[mount.Owner[*ui.Signal[bool]]]
-		expReader            ui.Reader[*ui.Signal[bool]]
-		actionOwnerVersioned ui.Reader[mount.Owner[actionOwnerKey]]
-	)
-	if o.ExpandedFunc != nil {
-		expVersioned = mount.TrackOwner(o.ExpandedFunc)
-		expReader = ui.NewMemo(func() *ui.Signal[bool] { return expVersioned.Get().Value })
-		actionOwnerVersioned = mount.TrackOwner(func() actionOwnerKey {
-			return actionOwnerKey{exp: expVersioned.Get().Value}
-		})
-	} else {
-		expVersioned = mount.StaticOwner(expanded)
-		expReader = ui.NewSignal(expanded)
-		actionOwnerVersioned = mount.StaticOwner(actionOwnerKey{exp: expanded})
-	}
+	expReader := trackExpansion(expanded, o.ExpandedFunc)
 	readOwnDisabled, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
@@ -41,8 +25,7 @@ func ToolCallHeader(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 		hasStateOwner:        false,
 		activityOnParent:     false,
 		expandedReader:       expReader,
-		expandedVersioned:    expVersioned,
-		actionOwnerVersioned: actionOwnerVersioned,
+		actionOwnerVersioned: expReader.owner,
 		canEverDisclose:      expanded != nil || o.ExpandedFunc != nil,
 		o:                    o,
 		standalone:           true,
@@ -54,20 +37,14 @@ func ToolCallHeader(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 	return box
 }
 
-type actionOwnerKey struct {
-	exp   *ui.Signal[bool]
-	group *ToolGroupState
-}
-
 type toolCallHeaderParams struct {
 	c                    *ui.Context
 	hasStateOwner        bool
 	activityOnParent     bool
 	standalone           bool
 	standaloneReduce     ui.Reader[bool]
-	expandedReader       ui.Reader[*ui.Signal[bool]]
-	expandedVersioned    ui.Reader[mount.Owner[*ui.Signal[bool]]]
-	actionOwnerVersioned ui.Reader[mount.Owner[actionOwnerKey]]
+	expandedReader       expansion
+	actionOwnerVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]]
 	canEverDisclose      bool
 	openness             ui.Reader[float32]
 	mode                 cardcore.HeadMode
@@ -201,21 +178,21 @@ func (p *toolCallHeaderParams) headerState(
 	readMode func() cardcore.HeadMode,
 	readExpandedSummary func() string,
 	readDiffStats func() (ToolCallDiffStats, bool),
-) ui.Reader[cardcore.HeaderState] {
+) ui.Reader[*cardcore.HeaderState] {
 	o := &p.o
-	readSummary, _ := readers.Option(o.Summary, o.SummaryFunc)
-	readHideStatusText, _ := readers.Option(o.HideStatusText, o.HideStatusTextFunc)
+	readSummary := readers.Live(o.Summary, o.SummaryFunc)
+	readHideStatusText := readers.Live(o.HideStatusText, o.HideStatusTextFunc)
 	readDetail, _ := readers.SlotSource(o.Detail, o.DetailFunc)
 	expanded, openness := p.expandedReader, p.openness
 	suppressBusy, hasFilters, hasOwner := p.suppressBusy, p.hasFilters, p.hasStateOwner
-	return ui.NewMemo(func() cardcore.HeaderState {
+	return ui.NewMemoFunc(func() *cardcore.HeaderState {
 		exp := expanded.Get()
 		ds, hasDS := readDiffStats()
 		openVal := float32(-1)
 		if openness != nil {
 			openVal = openness.Get()
 		}
-		return cardcore.ResolveHeaderState(cardcore.HeaderStateInput{
+		value := cardcore.ResolveHeaderState(cardcore.HeaderStateInput{
 			Mode:             readMode(),
 			SuppressBusy:     suppressBusy != nil && suppressBusy(),
 			Busy:             receipt.busy(),
@@ -241,7 +218,8 @@ func (p *toolCallHeaderParams) headerState(
 			Status:           receipt.text(),
 			FailureText:      receipt.failure(),
 		})
-	})
+		return &value
+	}, func(a, b *cardcore.HeaderState) bool { return *a == *b })
 }
 
 func (p *toolCallHeaderParams) mountLayers(split bool) (box, head, face ui.Element, env toolCallActivityEnv) {
@@ -268,13 +246,8 @@ func (p *toolCallHeaderParams) mountLayers(split bool) (box, head, face ui.Eleme
 		}
 		face = ui.Row().Style(s.ColumnStart(1), s.RowStart(1)).HitTest(filterStripHitTest)
 		if p.standalone {
-			if p.disOptDyn {
-				head.Disabled(p.ownDisabled)
-				face.Disabled(p.ownDisabled)
-			} else if p.o.Disabled {
-				head.Disabled(true)
-				face.Disabled(true)
-			}
+			disableLayer(head, p.ownDisabled, p.disOptDyn)
+			disableLayer(face, p.ownDisabled, p.disOptDyn)
 		}
 	})
 	return box, head, face, env
@@ -288,13 +261,7 @@ func (p *toolCallHeaderParams) headerEnv(box ui.Element, split bool) toolCallAct
 		return env
 	}
 	c, disabled := p.c, p.ownDisabled
-	if p.disOptDyn {
-		box.AccessDisabled(disabled)
-	} else if p.o.Disabled {
-		box.AccessDisabled(true)
-	}
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.AttachLeaf(box)
+	probe := cardHost(box, disabled, p.disOptDyn)
 	if !split && (p.disOptDyn || p.o.Disabled) {
 		// The returned row must accept Focus and an independent Disabled binding.
 		// A disclosure combines both reasons for ignoring input in bindDisclosure.
@@ -312,18 +279,7 @@ func (p *toolCallHeaderParams) headerEnv(box ui.Element, split bool) toolCallAct
 			return 1
 		}))
 	}
-	return toolCallActivityEnv{
-		c:               c,
-		tokens:          probe.Tokens(),
-		reduced:         p.standaloneReduce,
-		ownDisabled:     ui.NewMemo(disabled),
-		syncDisabled:    func() bool { return ui.Untrack(disabled) || probe.IsDisabledSync() },
-		inView:          box.InView(ui.InViewOptions{}),
-		winHidden:       c.WindowHidden(),
-		winActive:       c.WindowActive(),
-		ambientPace:     motion.PaceOf(motion.CadenceAmbient),
-		interactivePace: motion.PaceOf(motion.CadenceInteractive),
-	}
+	return newToolActivity(c, box, probe, disabled, p.standaloneReduce)
 }
 
 type toolHeaderColors struct {
@@ -339,12 +295,12 @@ type toolHeaderColors struct {
 // colors again at paint time when the native theme can be ahead of the probe.
 func toolHeaderPalette(
 	o *ToolCallOptions, receipt *toolHeaderStatus, tokens ui.Reader[*theme.Tokens],
-	state ui.Reader[cardcore.HeaderState], hovered ui.Reader[bool], readRetry func() bool,
-) (ui.Reader[toolHeaderColors], func(*ui.Painter, *theme.Tokens) s.Color) {
-	readIconColor, _ := readers.Option(o.IconColor, o.IconColorFunc)
-	readIconTone, _ := readers.Option(o.IconTone, o.IconToneFunc)
-	readIconTint, _ := readers.Option(o.IconTint, o.IconTintFunc)
-	readBusyIconAccent, _ := readers.Option(o.BusyIconAccent, o.BusyIconAccentFunc)
+	state ui.Reader[*cardcore.HeaderState], hovered ui.Reader[bool], readRetry func() bool,
+) (ui.Reader[*toolHeaderColors], func(*ui.Painter, *theme.Tokens) s.Color) {
+	readIconColor := readers.Live(o.IconColor, o.IconColorFunc)
+	readIconTone := readers.Live(o.IconTone, o.IconToneFunc)
+	readIconTint := readers.Live(o.IconTint, o.IconTintFunc)
+	readBusyIconAccent := readers.Live(o.BusyIconAccent, o.BusyIconAccentFunc)
 	resolve := func(pt *ui.Painter, tok *theme.Tokens) (cardcore.HeaderPresentation, s.Color, s.Color) {
 		hs := state.Get()
 		ic := paintutil.PainterColor(pt, tok, readIconColor())
@@ -366,7 +322,7 @@ func toolHeaderPalette(
 		})
 		return pres, ic, sc
 	}
-	colors := ui.NewMemo(func() toolHeaderColors {
+	colors := ui.NewMemoFunc(func() *toolHeaderColors {
 		tok := tokens.Get()
 		pres, ic, sc := resolve(nil, tok)
 		var tone theme.Tone
@@ -388,7 +344,7 @@ func toolHeaderPalette(
 		if pres.RetryBusyInk {
 			busyInk = tok.Text.Muted
 		}
-		return toolHeaderColors{
+		value := toolHeaderColors{
 			tone:       tone,
 			iconInk:    toolHeaderIconInk(tok, pres.IconInk, ic),
 			nameInk:    nameInk,
@@ -396,12 +352,15 @@ func toolHeaderPalette(
 			summaryInk: tok.Text.Tertiary,
 			busyInk:    busyInk,
 		}
-	})
+		return &value
+	}, func(a, b *toolHeaderColors) bool { return *a == *b })
 	paint := func(pt *ui.Painter, tok *theme.Tokens) s.Color {
-		return ui.Untrack(func() s.Color {
+		var ink s.Color
+		readers.Untrack(func() {
 			pres, ic, _ := resolve(pt, tok)
-			return toolHeaderIconInk(tok, pres.IconInk, ic)
+			ink = toolHeaderIconInk(tok, pres.IconInk, ic)
 		})
+		return ink
 	}
 	return colors, paint
 }

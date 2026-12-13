@@ -1,8 +1,6 @@
 package pagetransition
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -67,14 +65,14 @@ type Options struct {
 	ReduceMotionFunc func() bool
 }
 
-type pageEntry[K comparable] struct {
-	seq  uint64
-	key  K
+type pageEntry struct {
+	seq  int
+	key  any
 	kind motionKind
 }
 
-type regionSnap[K comparable] struct {
-	page      K
+type regionSnap struct {
+	page      any
 	effect    Effect
 	direction Direction
 	reduced   bool
@@ -105,6 +103,30 @@ func normalizeEffect(e Effect, reduced bool) Effect {
 // through. Region does not move keyboard focus by itself. Hidden or offscreen
 // regions swap immediately without scheduling delayed exit timers.
 func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
+	return mountRegion(o, bindPage(page, body))
+}
+
+type pageBinding struct {
+	read  func() any
+	build func(any)
+}
+
+func bindPage[K comparable](page func() K, body func(K)) pageBinding {
+	var binding pageBinding
+	if page != nil {
+		binding.read = func() any { return page() }
+	}
+	if body != nil {
+		binding.build = func(key any) {
+			k, _ := key.(K) // A nil interface key is the zero value of K.
+			body(k)
+		}
+	}
+	return binding
+}
+
+func mountRegion(o Options, binding pageBinding) ui.Element {
+	page, body := binding.read, binding.build
 	c := ui.Current()
 	root := ui.Column().Style(
 		s.Grow(1),
@@ -120,30 +142,14 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 
-	readEffect := func() Effect {
-		if o.EffectFunc != nil {
-			return o.EffectFunc()
-		}
-		return o.Effect
-	}
-	readDirection := func() Direction {
-		if o.DirectionFunc != nil {
-			return o.DirectionFunc()
-		}
-		return o.Direction
-	}
-	readLayoutDir := func() ui.Direction {
-		dir := c.Direction()
-		if root.Valid() {
-			root.Children(func() { dir = ui.Untrack(c.Direction) })
-		}
-		return dir
-	}
+	readEffect := readers.Live(o.Effect, o.EffectFunc)
+	readDirection := readers.Live(o.Direction, o.DirectionFunc)
 
-	initPage := ui.Untrack(page)
-	var seq uint64 = 1
-	initialEntries := []pageEntry[K]{{seq: seq, key: initPage}}
-	var layerEntries *ui.Signal[[]pageEntry[K]]
+	var initPage any
+	readers.Untrack(func() { initPage = page() })
+	seq := 1
+	initialEntry := &pageEntry{seq: seq, key: initPage}
+	var layerEntry *ui.Signal[*pageEntry]
 	layerEpoch := ui.NewSignal(0).OwnedWrite()
 	mounted := make(map[ui.Element]motionKind)
 
@@ -152,7 +158,7 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 		currentPage  = initPage
 		currentView  ui.Element
 		hasPending   = false
-		pendingEntry pageEntry[K]
+		pendingEntry pageEntry
 		cancelTimer  func()
 		timerGen     uint64
 	)
@@ -173,8 +179,8 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 
 	root.Children(func() {
 		ui.DynamicOn(layerEpoch.Get, func(int) {
-			localEntries := ui.NewSignalFunc(initialEntries, slices.Equal).OwnedWrite()
-			layerEntries = localEntries
+			entry := ui.NewSignal(initialEntry).OwnedWrite()
+			layerEntry = entry
 
 			layer := ui.Column().Style(
 				s.Width(s.Fill),
@@ -183,7 +189,13 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 				s.MinHeight(0),
 			)
 			layer.Children(func() {
-				ui.For(localEntries, func(it pageEntry[K]) uint64 { return it.seq }, func(it pageEntry[K]) {
+				ui.For[int, int](func() []int {
+					if it := entry.Get(); it != nil {
+						return []int{it.seq}
+					}
+					return nil
+				}, func(seq int) int { return seq }, func(int) {
+					it := entry.Peek()
 					spec := specForKind(it.kind)
 					attrs := []s.Attr{
 						s.Position(s.Absolute),
@@ -212,17 +224,17 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 	})
 
 	initialized := false
-	readers.WatchSnapshot(func() regionSnap[K] {
+	readers.WatchSnapshot(func() regionSnap {
 		red := reduced.Get()
-		return regionSnap[K]{
+		return regionSnap{
 			page:      page(),
 			effect:    normalizeEffect(readEffect(), red),
 			direction: readDirection(),
 			reduced:   red,
-			layout:    readLayoutDir(),
+			layout:    mount.Direction(c, root),
 			visible:   inView.Get() && !winHidden.Get(),
 		}
-	}, func(in, _ regionSnap[K]) {
+	}, func(in, _ regionSnap) {
 		if !alive {
 			return
 		}
@@ -236,7 +248,7 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 		if !in.visible && hasPending && in.page == currentPage {
 			entry := pendingEntry
 			stopTimer()
-			initialEntries = []pageEntry[K]{entry}
+			initialEntry = &entry
 			layerEpoch.Set(layerEpoch.Peek() + 1)
 			return
 		}
@@ -247,11 +259,11 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 		currentPage = in.page
 		seq++
 		spec := resolveMotion(in.effect, in.direction, in.layout)
-		next := pageEntry[K]{seq: seq, key: in.page, kind: spec.kind}
+		next := pageEntry{seq: seq, key: in.page, kind: spec.kind}
 
 		if in.effect == None || !in.visible || c.Instant() {
 			stopTimer()
-			initialEntries = []pageEntry[K]{next}
+			initialEntry = &next
 			layerEpoch.Set(layerEpoch.Peek() + 1)
 			return
 		}
@@ -267,8 +279,8 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 			}
 			pendingEntry = next
 			hasPending = true
-			if layerEntries != nil {
-				layerEntries.Set(nil)
+			if layerEntry != nil {
+				layerEntry.Set(nil)
 			}
 			timerGen++
 			gen := timerGen
@@ -278,8 +290,9 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 				}
 				cancelTimer = nil
 				hasPending = false
-				if layerEntries != nil {
-					layerEntries.Set([]pageEntry[K]{pendingEntry})
+				if layerEntry != nil {
+					entry := pendingEntry
+					layerEntry.Set(&entry)
 				}
 			})
 			return
@@ -287,8 +300,8 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 
 		// Slide overlaps opaque pages immediately.
 		stopTimer()
-		if layerEntries != nil {
-			layerEntries.Set([]pageEntry[K]{next})
+		if layerEntry != nil {
+			layerEntry.Set(&next)
 		}
 	})
 

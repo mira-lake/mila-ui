@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -46,10 +47,14 @@ func Link[S ui.StringValue](label S, url string, o Options) ui.Element {
 // DrawOver to paint icon slots (leaving Draw free); undecorated links leave
 // both Draw and DrawOver available.
 func Navigation[S ui.StringValue](label S, url string, o Options, muted bool) ui.Element {
+	read, dynamic, initial := readers.String(label)
+	return mountLink(read, dynamic, initial, url, o, muted)
+}
+
+func mountLink(readLabel func() string, labelDyn bool, initLabel, url string, o Options, muted bool) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 
-	readLabel, labelDyn, initLabel := readers.String(label)
 	var el ui.Element
 	if labelDyn {
 		el = ui.Link(readLabel, url).Label(readLabel)
@@ -98,38 +103,19 @@ func Navigation[S ui.StringValue](label S, url string, o Options, muted bool) ui
 
 	hasDecor := o.Icon != nil || o.IconFunc != nil || o.External || o.ExternalFunc != nil
 
-	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	effectiveTokens := func() *theme.Tokens {
-		if nt := overrideTheme.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-		return tokens.Get()
+	scoped := paintutil.ScopedTokens{Base: tokens}
+	if hasDecor {
+		scoped.Override = ui.NewSignal[*ui.Theme](nil).OwnedWrite()
 	}
-
-	readUnderline := func() bool {
-		if o.UnderlineFunc != nil {
-			return o.UnderlineFunc()
-		}
-		return o.Underline
-	}
-	readExternal := func() bool {
-		if o.ExternalFunc != nil {
-			return o.ExternalFunc()
-		}
-		return o.External
-	}
-	readIcon := func() *ui.SVG {
-		if o.IconFunc != nil {
-			return o.IconFunc()
-		}
-		return o.Icon
-	}
+	readUnderline := readers.Live(o.Underline, o.UnderlineFunc)
+	readExternal := readers.Live(o.External, o.ExternalFunc)
+	readIcon := readers.Live(o.Icon, o.IconFunc)
 
 	el.Style(
 		s.AlignSelf(s.Start),
 		s.MaxWidth(s.Percent(100)),
 		s.Dynamic(func() s.Attr {
-			tok := effectiveTokens()
+			tok := scoped.Get()
 			base, hover := tok.Action.InlineText, tok.Action.InlineHover
 			if muted {
 				base, hover = tok.Text.Muted, tok.Text.Primary
@@ -163,22 +149,17 @@ func Navigation[S ui.StringValue](label S, url string, o Options, muted bool) ui
 		}),
 	)
 
-	if o.ExternalFunc != nil {
-		extFn := o.ExternalFunc
+	if o.ExternalFunc != nil || o.External {
 		el.Description(func() string {
-			if extFn() {
+			if readExternal() {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
 			}
 			return ""
 		})
-	} else if o.External {
-		el.Description(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
-		})
 	}
 
 	ui.Effect(func() {
-		tok := effectiveTokens()
+		tok := scoped.Get()
 		_ = c.Theme()
 		if alive && el.Valid() {
 			tok.ConfigureFocusRing(el, false)
@@ -189,27 +170,14 @@ func Navigation[S ui.StringValue](label S, url string, o Options, muted bool) ui
 		return el
 	}
 
-	var (
-		curIcon     = ui.Untrack(readIcon)
-		curExternal = ui.Untrack(readExternal)
-		curRTL      = ui.Untrack(func() bool {
-			dir := c.Direction()
-			if el.Valid() {
-				el.Children(func() { dir = ui.Untrack(c.Direction) })
-			}
-			return dir == ui.RightToLeft
-		})
-	)
-
+	var curIcon *ui.SVG
+	var curExternal, curRTL bool
 	initialized := false
 	ui.Effect(func() {
 		icon := readIcon()
 		ext := readExternal()
-		dir := c.Direction()
-		if el.Valid() {
-			el.Children(func() { dir = ui.Untrack(c.Direction) })
-		}
-		_ = effectiveTokens()
+		dir := mount.Direction(c, el)
+		_ = scoped.Get()
 		if !alive {
 			return
 		}
@@ -231,19 +199,18 @@ func Navigation[S ui.StringValue](label S, url string, o Options, muted bool) ui
 		baseTok := tokens.Peek()
 		nt := p.Theme()
 		tok := paintutil.PaintTokens(baseTok, nt)
-		if tok != baseTok && nt != nil {
-			if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				c.Post(func() {
-					if alive {
-						overrideTheme.Set(&cp)
-					}
-				})
+		// Native links are text runs and cannot contain a host canvas.
+		if tok == baseTok {
+			nt = nil
+		}
+		if !paintutil.SameTheme(nt, scoped.Override.Peek()) {
+			if nt != nil {
+				copy := *nt
+				nt = &copy
 			}
-		} else if overrideTheme.Peek() != nil {
 			c.Post(func() {
 				if alive {
-					overrideTheme.Set(nil)
+					scoped.Override.Set(nt)
 				}
 			})
 		}

@@ -141,7 +141,7 @@ func (rt *animatedTagsRuntime) show(visible func() bool, build func() ui.Element
 			leaving = el
 			// The same edit can hide the branch and reduce motion before
 			// the branch's own transition binding has run.
-			if el.Valid() && rt.probe.alive && ui.Untrack(rt.readReduced) {
+			if el.Valid() && rt.alive && ui.Untrack(rt.readReduced) {
 				el.Remove()
 			}
 		})
@@ -166,10 +166,10 @@ func (rt *animatedTagsRuntime) snapExits() {
 		if len(extra) == 0 {
 			return
 		}
-		rt.order.Set(slices.Concat(p.order, extra))
+		rt.order.Set(new(slices.Concat(p.order, extra)))
 		rt.c.Post(func() {
-			if rt.probe.alive {
-				rt.order.Set(rt.part.Peek().order)
+			if rt.alive {
+				rt.order.Set(&rt.part.Peek().order)
 			}
 		})
 	})

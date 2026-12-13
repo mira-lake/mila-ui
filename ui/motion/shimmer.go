@@ -375,7 +375,8 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 
 	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := PaceOf(CadenceAmbient)
-	mountedDir := ui.Untrack(c.Direction)
+	var mountedDir ui.Direction
+	readers.Untrack(func() { mountedDir = c.Direction() })
 
 	readActive := func() bool {
 		if o.ActiveFunc != nil {
@@ -406,9 +407,9 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 		lang    string
 	}
 
-	snap := ui.NewMemo(func() shimmerSnapshot {
+	snap := ui.NewMemoFunc(func() *shimmerSnapshot {
 		txt := readText()
-		return shimmerSnapshot{
+		return &shimmerSnapshot{
 			text:    txt,
 			hasInk:  strings.ContainsFunc(txt, hasShimmerInk),
 			active:  readActive(),
@@ -417,7 +418,7 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 			hiOpt:   readHiOpt(),
 			lang:    c.Locale(),
 		}
-	})
+	}, func(a, b *shimmerSnapshot) bool { return *a == *b })
 
 	fallbackSig := ui.NewSignal(false).OwnedWrite()
 	useCustomPaint := func() bool {
@@ -496,7 +497,7 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 			}()
 
 			st := snap.Peek()
-			custom := st.active && !st.reduced && st.hasInk
+			custom := st != nil && st.active && !st.reduced && st.hasInk
 			disabled := p.Disabled()
 			clip := p.Visible()
 			if !custom {

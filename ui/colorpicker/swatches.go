@@ -108,11 +108,14 @@ func swatchesStrip(
 		}
 		return m
 	}
-	hasStrip := ui.NewMemo(func() bool {
-		return len(readSwatches()) > 0 || onSwatchesChange != nil
-	})
 
-	ui.Show(hasStrip, func() {
+	ui.Show(func() bool {
+		return len(readSwatches()) > 0 || onSwatchesChange != nil
+	}, func() {
+		peekSwatches := func() (v []s.Color) {
+			readers.Untrack(func() { v = readSwatches() })
+			return v
+		}
 		alive := true
 		ui.OnCleanup(func() { alive = false })
 
@@ -177,56 +180,68 @@ func swatchesStrip(
 			}
 		}
 
-		entriesMemo := ui.NewMemoFunc(func() []swatchRenderEntry {
-			return buildSwatchEntries(readSwatches())
-		}, swatchEntriesEqual)
+		type swatchSnapshot struct {
+			keys    []string
+			byKey   map[string]swatchRenderEntry
+			entries []swatchRenderEntry
+		}
+		entriesMemo := ui.NewMemoFunc(func() *swatchSnapshot {
+			entries := buildSwatchEntries(readSwatches())
+			snap := &swatchSnapshot{entries: entries, keys: make([]string, len(entries)), byKey: make(map[string]swatchRenderEntry, len(entries))}
+			for i, e := range entries {
+				k := e.key.String()
+				snap.keys[i], snap.byKey[k] = k, e
+			}
+			return snap
+		}, func(a, b *swatchSnapshot) bool { return swatchEntriesEqual(a.entries, b.entries) })
 
 		runAction := func(act swatchAction) {
 			if !alive || st.bindGen != bindGen || !canEdit() {
 				return
 			}
-			curSwatches := ui.Untrack(readSwatches)
-			f := act.apply(st, colorSig, curSwatches, ui.Untrack(maxLimit), nativeTheme(tokens.Peek()), ui.Untrack(readOnChange), onSwatchesChange)
+			curSwatches := peekSwatches()
+			f := act.apply(st, colorSig, curSwatches, ui.Untrack(maxLimit), nativeTheme(tokens.Peek()), peekChange(readOnChange), onSwatchesChange)
 			if f != nil {
 				pendingFocus = f
 				ui.Flush()
-				applyFocusIfAdopted(ui.Untrack(readSwatches))
+				applyFocusIfAdopted(peekSwatches())
 				c.Post(func() {
 					if !alive || pendingFocus == nil {
 						return
 					}
-					applyFocusIfAdopted(ui.Untrack(readSwatches))
+					applyFocusIfAdopted(peekSwatches())
 					pendingFocus = nil
 				})
 			}
 		}
 
-		ui.WatchFunc(entriesMemo.Get, func(_, _ []swatchRenderEntry) {
+		readers.WatchSnapshot(entriesMemo.Get, func(_, _ *swatchSnapshot) {
 			if !alive {
 				return
 			}
 			c.Post(func() {
 				if alive {
-					applyFocusIfAdopted(ui.Untrack(readSwatches))
+					applyFocusIfAdopted(peekSwatches())
 				}
 			})
-		}, swatchEntriesEqual)
+		})
 
 		row.Children(func() {
-			ui.For(entriesMemo, func(e swatchRenderEntry) swatchItemKey { return e.key }, func(entry swatchRenderEntry) {
-				key := entry.key
-				resolvedMemo := ui.NewMemo(func() colorcore.RGBA8 {
-					return toCoreRGBAResolved(nativeTheme(tokens.Get()), entry.color)
-				})
+			ui.For[string, string](func() []string { return entriesMemo.Get().keys }, func(k string) string { return k }, func(id string) {
+				key := entriesMemo.Peek().byKey[id].key
+				resolvedMemo := ui.NewMemoFunc(func() *colorcore.RGBA8 {
+					value := toCoreRGBAResolved(nativeTheme(tokens.Get()), entriesMemo.Get().byKey[id].color)
+					return &value
+				}, func(a, b *colorcore.RGBA8) bool { return *a == *b })
 				hexNameFn := func() string {
-					return colorcore.FormatRGBA8(resolvedMemo.Get(), colorcore.FormatHex)
+					return colorcore.FormatRGBA8(*resolvedMemo.Get(), colorcore.FormatHex)
 				}
 
 				selectedMemo := ui.NewMemo(func() bool {
 					if colorSig == nil {
 						return false
 					}
-					return toCoreRGBAResolved(nativeTheme(tokens.Get()), colorSig.Get()) == resolvedMemo.Get()
+					return toCoreRGBAResolved(nativeTheme(tokens.Get()), colorSig.Get()) == *resolvedMemo.Get()
 				})
 
 				hoveredSig := ui.NewSignal(false).OwnedWrite()
@@ -271,7 +286,7 @@ func swatchesStrip(
 				canAnimate := func() bool {
 					return !reduced.Get() && !winHidden.Get() && winActive.Get() && inView.Get() && !readDisabled()
 				}
-				ui.Watch(func() [4]bool {
+				readers.WatchSnapshot(func() [4]bool {
 					return [4]bool{hoveredSig.Get(), pressedSig.Get(), editableFn(), canAnimate()}
 				}, func(next, _ [4]bool) {
 					target := float32(1)
@@ -336,7 +351,7 @@ func swatchesStrip(
 							if !ok {
 								rowX = ev.X + btn.LayoutBounds().X - row.LayoutBounds().X
 							}
-							drag.begin(key, rowX, ui.Untrack(readSwatches))
+							drag.begin(key, rowX, peekSwatches())
 						}
 					case ui.PointerMove:
 						if !drag.active || drag.captured != key || !ui.Untrack(canMutateFn) {
@@ -347,7 +362,7 @@ func swatchesStrip(
 							pressedSig.Set(false)
 							return
 						}
-						act := drag.trackMove(row, btn, ev.Window.X, ev.Window.Y, ev.X, dirReader.Peek() == ui.RightToLeft, ui.Untrack(readSwatches))
+						act := drag.trackMove(row, btn, ev.Window.X, ev.Window.Y, ev.X, dirReader.Peek() == ui.RightToLeft, peekSwatches())
 						if act.kind != swatchIdle {
 							runAction(act)
 						}
@@ -510,7 +525,7 @@ func swatchesStrip(
 				readers.WatchSnapshot(func() swatchPaintKey {
 					return swatchPaintKey{
 						tok:  tokens.Get(),
-						rgba: resolvedMemo.Get(),
+						rgba: *resolvedMemo.Get(),
 						sel:  selectedMemo.Get(),
 						fv:   btn.FocusVisible(),
 						dir:  dirReader.Get(),
@@ -524,9 +539,10 @@ func swatchesStrip(
 				btn.Draw(func(p *ui.Painter, r ui.Rect) {
 					tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 					swatchRadius := tok.Radius.Control
-					paintColorWell(p, r, swatchRadius, entry.color, tok.Mode, tok.Border.Subtle)
+					color := entriesMemo.Peek().byKey[id].color
+					paintColorWell(p, r, swatchRadius, color, tok.Mode, tok.Border.Subtle)
 					if selectedMemo.Peek() {
-						resolved := paintutil.Color(p.Theme(), entry.color).SRGB()
+						resolved := paintutil.Color(p.Theme(), color).SRGB()
 						ring := sampleLightInk
 						if resolved.A > 140 && colorcore.RelativeLuminance(toCoreRGBA(resolved)) > 0.45 {
 							ring = sampleDarkInk
@@ -542,10 +558,10 @@ func swatchesStrip(
 			})
 
 			if onSwatchesChange != nil {
-				showAdd := ui.NewMemo(func() bool {
+
+				ui.Show(func() bool {
 					return len(readSwatches()) < maxLimit()
-				})
-				ui.Show(showAdd, func() {
+				}, func() {
 					addLabel := func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerSwatchAdd", nil)
 					}

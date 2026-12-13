@@ -83,7 +83,7 @@ type GoalOptions struct {
 // collapses Open and hides the trigger.
 func GoalPopover(state *GoalState, o GoalOptions) ui.Element {
 	host := ui.Column().Style(style.MinWidth(0))
-	gate := observeAvailability(host)
+	gate := trackAvailability(host)
 	owner := func() *GoalState {
 		if o.StateFunc != nil {
 			return o.StateFunc()
@@ -238,17 +238,19 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 	}, func() {
 		root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).
 			Focusable().TabStop(false).FocusRing(false).AutoFocus()
-		root.OnShortcut(0, ui.KeyEscape, func() {
+		dismiss := func() {
 			if guard() {
 				state.Close()
 				state.trigger.Focus()
 			}
-		})
+		}
+		root.OnShortcut(0, ui.KeyEscape, dismiss)
+		border := style.BorderColor(func() style.Color { return tokens.Get().Border.Subtle })
 		root.Children(func() {
 			// Header: icon + Goal + status pill + close
 			ui.Row().
 				Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Padding(10, 14),
-					style.Gap(8), style.Align(style.Center), style.BorderColor(func() style.Color { return tokens.Get().Border.Subtle }), style.BorderWidth(0, 0, 1, 0)).
+					style.Gap(8), style.Align(style.Center), border, style.BorderWidth(0, 0, 1, 0)).
 				Children(func() {
 					ui.Icon(icons.Goal()).Style(style.Width(14), style.Height(14), style.TextColor(accentCol), style.NoShrink(true)).AccessHidden(true)
 					ui.Text(goalLabel).Style(paintutil.BodySize(tokens), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
@@ -265,13 +267,7 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 						Variant:      button.Quiet,
 						Size:         button.Small,
 						ReduceMotion: o.ReduceMotion,
-					}).Style(style.Size(24, 24)).OnClick(func() {
-						if !guard() {
-							return
-						}
-						state.Close()
-						state.trigger.Focus()
-					})
+					}).Style(style.Size(24, 24)).OnClick(dismiss)
 				})
 
 			// Body: goal text + optional summary + optional metrics & budget bar
@@ -281,7 +277,7 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 				})
 				summary := func() string { return strings.TrimSpace(cfg.Get().Summary) }
 				ui.Show(func() bool { return summary() != "" }, func() {
-					ui.Text(summary).Style(style.Dynamic(func() style.Attr { return captionMuted(tokens.Get()) })).Selectable()
+					ui.Text(summary).Style(captionStyle(tokens)).Selectable()
 				})
 				metrics := func() bool { v := cfg.Get(); return v.Elapsed != "" || v.Rounds != "" || v.Usage != "" }
 				ui.Show(metrics, func() {
@@ -305,9 +301,9 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 					}
 					ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 						ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-							ui.Text(i18n.Text("composerGoalBudgetLabel", nil)).Style(style.Dynamic(func() style.Attr { return captionMuted(tokens.Get()) }), style.SingleLine(true))
+							ui.Text(i18n.Text("composerGoalBudgetLabel", nil)).Style(captionStyle(tokens), style.SingleLine(true))
 							ui.Text(func() string { return fmt.Sprintf("%.0f%%", ratio()*100) }).
-								Style(style.Dynamic(func() style.Attr { return captionMuted(tokens.Get()) }), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true))
+								Style(captionStyle(tokens), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true))
 						})
 						ui.Box().Style(style.Width(style.Fill), style.Height(4), style.Dynamic(func() style.Attr {
 							tok := tokens.Get()
@@ -326,7 +322,7 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 			if hasActions {
 				ui.Row().
 					Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 14, 10, 14), style.Gap(8),
-						style.Align(style.Center), style.Justify(style.End), style.BorderColor(func() style.Color { return tokens.Get().Border.Subtle }), style.BorderWidth(1, 0, 0, 0)).
+						style.Align(style.Center), style.Justify(style.End), border, style.BorderWidth(1, 0, 0, 0)).
 					Children(func() {
 						switch o.Status {
 						case GoalActive:
@@ -429,7 +425,7 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 func renderGoalMetric(tokens ui.Reader[*theme.Tokens], label string, value func() string) {
 	ui.Show(func() bool { return value() != "" }, func() {
 		ui.Column().Style(style.Gap(2), style.NoShrink(true)).Children(func() {
-			ui.Text(label).Style(style.Dynamic(func() style.Attr { return microMuted(tokens.Get()) }), style.SingleLine(true))
+			ui.Text(label).Style(microStyle(tokens), style.SingleLine(true))
 			ui.Text(value).Style(paintutil.CaptionSize(tokens), style.FontWeight(500), style.FontFeatures("tnum"), paintutil.PrimaryText(tokens), style.SingleLine(true))
 		})
 	})

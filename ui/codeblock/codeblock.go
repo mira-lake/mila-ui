@@ -20,7 +20,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -82,189 +81,22 @@ type Options struct {
 	Actions           func()
 }
 
-type hostProbe struct {
-	c        *ui.Context
-	root     ui.Element
-	palette  paintutil.ScopedTokens
-	disSig   *ui.Signal[bool]
-	widthSig *ui.Signal[float32]
-	alive    bool
-
-	pending      bool
-	postGen      uint64
-	pendingDis   bool
-	pendingW     float32
-	pendingTheme *ui.Theme
-}
-
-func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
-	p := &hostProbe{
-		c:        c,
-		root:     root,
-		palette:  paintutil.ScopedTokens{Base: theme.TokensOf(), Override: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme)},
-		disSig:   ui.NewSignal(false),
-		widthSig: ui.NewSignal[float32](0),
-		alive:    true,
-	}
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.pending = false
-		p.postGen++
-	})
-	if !root.Valid() {
-		return p
-	}
-	var box ui.Element
-	root.Children(func() {
-		box = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	if !box.Valid() {
-		return p
-	}
-	box.Draw(func(painter *ui.Painter, _ ui.Rect) {
-		if !root.Valid() {
-			return
-		}
-		p.sample(painter.Theme(), painter.Disabled(), root.Bounds().W)
-	})
-	return p
-}
-
-func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w float32) {
-	if p == nil || !p.alive {
-		return
-	}
-	baseTok := p.palette.Base.Peek()
-	var desiredTheme *ui.Theme
-	if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-		cp := *nt
-		desiredTheme = &cp
-	}
-	themeChanged := !paintutil.SameTheme(desiredTheme, p.palette.Override.Peek())
-	disChanged := paintDisabled != p.disSig.Peek()
-	widthChanged := w > 0 && math.Abs(float64(w-p.widthSig.Peek())) > 0.5
-	if !widthChanged {
-		w = p.widthSig.Peek()
-	}
-
-	if !themeChanged && !disChanged && !widthChanged {
-		if p.pending {
-			p.pending = false
-			p.postGen++
-		}
-		return
-	}
-	if p.pending && p.pendingDis == paintDisabled && p.pendingW == w && paintutil.SameTheme(p.pendingTheme, desiredTheme) {
-		return
-	}
-	p.postGen++
-	gen := p.postGen
-	p.pending = true
-	p.pendingDis = paintDisabled
-	p.pendingW = w
-	p.pendingTheme = desiredTheme
-	p.c.Post(func() {
-		if !p.alive || gen != p.postGen {
-			return
-		}
-		p.pending = false
-		if p.disSig.Peek() != paintDisabled {
-			p.disSig.Set(paintDisabled)
-		}
-		if !paintutil.SameTheme(p.palette.Override.Peek(), desiredTheme) {
-			p.palette.Override.Set(desiredTheme)
-		}
-		if w > 0 && math.Abs(float64(w-p.widthSig.Peek())) > 0.5 {
-			p.widthSig.Set(w)
-		}
-	})
-}
-
-// clickGuard suppresses bogus clicks from sibling secondary/middle-button press
-// capture, zero-frame ancestor disable, and owner-generation changes.
-type clickGuard struct {
-	b               ui.Element
-	isDisabled      func() bool
-	currentGen      func() uint64
-	secondaryStolen bool
-	pressGen        uint64
-	hasPressGen     bool
-}
-
-func newClickGuard(b ui.Element, isDisabled func() bool, currentGen func() uint64) *clickGuard {
-	g := &clickGuard{
-		b:          b,
-		isDisabled: isDisabled,
-		currentGen: currentGen,
-	}
-	if !b.Valid() {
-		return g
-	}
-	b.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				g.secondaryStolen = false
-				if g.currentGen != nil {
-					g.pressGen = g.currentGen()
-					g.hasPressGen = true
-				}
-			} else {
-				g.secondaryStolen = true
-				g.hasPressGen = false
-			}
-		case ui.InputPointerUp:
-			if ev.Canceled {
-				g.secondaryStolen = false
-				g.hasPressGen = false
-			}
-		case ui.InputKeyDown:
-			if ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace {
-				g.secondaryStolen = false
-				if g.currentGen != nil {
-					g.pressGen = g.currentGen()
-					g.hasPressGen = true
-				}
-			}
-		}
-	})
-	return g
-}
-
-func (g *clickGuard) install(action func()) {
-	if g == nil || !g.b.Valid() || action == nil {
-		return
-	}
-	g.b.OnClick(func() {
-		stolen := g.secondaryStolen
-		genOK := !g.hasPressGen || g.currentGen == nil || g.pressGen == g.currentGen()
-		g.secondaryStolen = false
-		g.hasPressGen = false
-		if stolen || !genOK {
-			return
-		}
-		if g.isDisabled != nil && g.isDisabled() {
-			return
-		}
-		action()
-	})
-}
-
 func attachClickGuard(b ui.Element, isDisabled func() bool, currentGen func() uint64, action func()) {
-	if !b.Valid() || action == nil {
-		return
-	}
-	newClickGuard(b, isDisabled, currentGen).install(action)
+	guard := mount.GuardPress(b, nil, currentGen, isDisabled)
+	bindClick(b, guard, action)
+}
+
+func bindClick(b ui.Element, guard *mount.PressGuard, action func()) {
+	b.OnClick(func() {
+		if guard.AllowClick() {
+			action()
+		}
+	})
 }
 
 func buildCodeBlockCopyTool(
 	c *ui.Context,
-	source ui.Reader[copySourceKey],
+	source func() copySourceKey,
 	text func() string,
 	isDisabled func() bool,
 	currentGen func() uint64,
@@ -330,7 +162,7 @@ func buildCodeBlockCopyTool(
 
 	if source != nil {
 		initialized := false
-		readers.WatchSnapshot(source.Get, func(_, _ copySourceKey) {
+		readers.WatchSnapshot(source, func(_, _ copySourceKey) {
 			if initialized {
 				retire()
 			}
@@ -410,8 +242,11 @@ type resolvedBlockAppearance struct {
 // Height is the body viewport; when zero it estimates short logical content up
 // to MaxHeight (320 by default). Wrapped extra rows scroll within that viewport.
 func CodeBlock[S ui.StringValue](state *State, source S, o Options) ui.Element {
+	return mountCodeBlock(state, readers.StringGetter(source), o)
+}
+
+func mountCodeBlock(state *State, readSource func() string, o Options) ui.Element {
 	c := ui.Current()
-	readSource := readers.StringGetter(source)
 
 	readTitle := readers.Live(o.Title, o.TitleFunc)
 	readLanguage := readers.Live(o.Language, o.LanguageFunc)
@@ -423,63 +258,38 @@ func CodeBlock[S ui.StringValue](state *State, source S, o Options) ui.Element {
 	readCompact := readers.Live(o.Compact, o.CompactFunc)
 	readEmbedded := readers.Live(o.Embedded, o.EmbeddedFunc)
 	readFollowOutput := readers.Live(o.FollowOutput, o.FollowOutputFunc)
-	readOwnReduce := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
 	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
 	readHeight := readers.Live(o.Height, o.HeightFunc)
 	readMaxHeight := readers.Live(o.MaxHeight, o.MaxHeightFunc)
-	readStyle := func() CodeStyle {
-		if o.StyleFunc != nil {
-			return o.StyleFunc()
-		}
-		return o.Style
-	}
-	readColorMode := func() CodeColorMode {
-		if o.ColorModeFunc != nil {
-			return o.ColorModeFunc()
-		}
-		return o.ColorMode
-	}
-	readTheme := func() *editor.Theme {
-		if o.ThemeFunc != nil {
-			return o.ThemeFunc()
-		}
-		return o.Theme
-	}
-	readHighlights := func() []CodeLineRange {
-		if o.HighlightsFunc != nil {
-			return slices.Clone(o.HighlightsFunc())
-		}
-		return slices.Clone(o.Highlights)
-	}
+	readStyle := readers.Live(o.Style, o.StyleFunc)
+	readColorMode := readers.Live(o.ColorMode, o.ColorModeFunc)
+	readTheme := readers.Live(o.Theme, o.ThemeFunc)
+	readHighlights := readers.Live(o.Highlights, o.HighlightsFunc)
 
 	// Keep outer root free of internal Disabled(...) so caller-chained .Disabled(true)
 	// is never overwritten; internal o.Disabled/o.DisabledFunc lives on inner.
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	hoverHub := overlay.NewHoverHub()
 	root.OnHover(hoverHub.Dispatch)
-	sentinel := paintutil.DisabledProbe(root)
-	probe := attachHostProbe(c, root)
-	parentTokens := probe.palette.WithPreferences(c)
+	probe := paintutil.ObserveHost(root)
+	parentTokens := probe.Tokens().WithPreferences(c)
 
 	isDisabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || paintutil.DisabledNow(root, sentinel)
+		return ui.Untrack(readOwnDis) || probe.IsDisabledSync()
 	}
 	effectiveDisabled := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.disSig.Get()
+		return readOwnDis() || probe.Get()
 	})
-	reducedReader := motion.Reduced(readOwnReduce)
-	reducedMotion := ui.NewMemo(func() bool {
-		return reducedReader.Get()
-	})
+	reducedMotion := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	mountForState := func(st *State, ownerGen uint64) {
 		mountBlockBody(blockBodyDeps{
-			c:                 c,
-			root:              root,
-			hoverHub:          hoverHub,
-			st:                st,
-			ownerGen:          ownerGen,
-			probe:             probe,
+			c:        c,
+			root:     root,
+			hoverHub: hoverHub,
+			st:       st,
+			ownerGen: ownerGen,
+
 			parentTokens:      parentTokens,
 			effectiveDisabled: effectiveDisabled,
 			reducedMotion:     reducedMotion,
@@ -527,15 +337,15 @@ func CodeBlock[S ui.StringValue](state *State, source S, o Options) ui.Element {
 }
 
 type blockBodyDeps struct {
-	c                 *ui.Context
-	root              ui.Element
-	hoverHub          *overlay.HoverHub
-	st                *State
-	ownerGen          uint64
-	probe             *hostProbe
+	c        *ui.Context
+	root     ui.Element
+	hoverHub *overlay.HoverHub
+	st       *State
+	ownerGen uint64
+
 	parentTokens      ui.Reader[*theme.Tokens]
 	effectiveDisabled *ui.Memo[bool]
-	reducedMotion     *ui.Memo[bool]
+	reducedMotion     ui.Reader[bool]
 	isDisabledNow     func() bool
 
 	readSource       func() string
@@ -565,7 +375,7 @@ type blockSourceSnap struct {
 }
 
 type blockEditorSyncSnap struct {
-	app         resolvedBlockAppearance
+	app         *resolvedBlockAppearance
 	language    string
 	label       string
 	title       string
@@ -577,7 +387,7 @@ type blockEditorSyncSnap struct {
 }
 
 type blockHighlightSyncSnap struct {
-	app         resolvedBlockAppearance
+	app         *resolvedBlockAppearance
 	highlights  []CodeLineRange
 	lineNumbers bool
 	collapsed   bool
@@ -650,7 +460,7 @@ func mountBlockBody(d blockBodyDeps) {
 	initAtEnd := initFollow || st.atEnd()
 	atEndSig := ui.NewSignal(initAtEnd)
 
-	appMemo := ui.NewMemoFunc(func() resolvedBlockAppearance {
+	appMemo := ui.NewMemoFunc(func() *resolvedBlockAppearance {
 		parentTok := d.parentTokens.Get()
 		style := d.readStyle()
 		mode := d.readColorMode()
@@ -666,7 +476,7 @@ func mountBlockBody(d blockBodyDeps) {
 		if app.Theme != nil {
 			nativeSnap = *app.Theme
 		}
-		return resolvedBlockAppearance{
+		return &resolvedBlockAppearance{
 			app:        &appCopy,
 			syntax:     syntax,
 			tok:        localTok,
@@ -679,13 +489,9 @@ func mountBlockBody(d blockBodyDeps) {
 		}
 	}, nil)
 
-	appSourceMemo := ui.NewMemo(func() *theme.Appearance {
-		return appMemo.Get().app
-	})
-
 	// Keep State's hostWidth synced with root's observed width for OverlayFindBar.
-	ui.Watch(d.probe.widthSig.Get, func(w, _ float32) {
-		if alive && w > 0 {
+	readers.WatchSnapshot(d.root.Size().Get, func(size, _ ui.Size) {
+		if w := size.Width; alive && w > 0 && math.Abs(float64(w-st.hostWidth)) > 0.5 {
 			st.setHostWidth(w)
 		}
 	})
@@ -735,9 +541,10 @@ func mountBlockBody(d blockBodyDeps) {
 		}
 	}
 
-	initEditorSnap := ui.Untrack(func() blockEditorSyncSnap {
-		return blockEditorSyncSnap{
-			app:         appMemo.Get(),
+	var initEditorSnap blockEditorSyncSnap
+	readers.Untrack(func() {
+		initEditorSnap = blockEditorSyncSnap{
+			app:         appMemo.Peek(),
 			language:    d.readLanguage(),
 			label:       d.readLabel(),
 			title:       d.readTitle(),
@@ -754,7 +561,7 @@ func mountBlockBody(d blockBodyDeps) {
 		viewEl       ui.Element
 		panels       *codechrome.PanelParts
 		curFindBtn   ui.Element
-		curFindGuard *clickGuard
+		curFindGuard *mount.PressGuard
 		paintState   highlightPaintState
 		seenInView   bool
 		inViewSig    = ui.NewSignal(true)
@@ -782,16 +589,16 @@ func mountBlockBody(d blockBodyDeps) {
 			// through the same primary-press capture and zero-frame ancestor
 			// disabled guard as the rest of the toolbar.
 			if curFindGuard != nil {
-				curFindGuard.install(toggleFind)
+				bindClick(curFindBtn, curFindGuard, toggleFind)
 			}
 			return
 		}
 		panels.Bind(&st.view, ui.Element{}, ui.Element{}, ui.Element{})
 	}
 
-	var syncHighlights func(snap blockHighlightSyncSnap, refresh bool)
+	var syncHighlights func(snap *blockHighlightSyncSnap, refresh bool)
 
-	scoped := theme.WithAppearance(appSourceMemo, func() {
+	scoped := theme.WithAppearance(func() *theme.Appearance { return appMemo.Get().app }, func() {
 		inner := ui.Column().
 			Disabled(d.readOwnDis).
 			Style(
@@ -959,13 +766,13 @@ func mountBlockBody(d blockBodyDeps) {
 	// follow options only so direct st.SetSource calls are not reverted by a
 	// static source string.
 	sourceWatchInit := false
-	sourceMemo := ui.NewMemo(func() blockSourceSnap {
-		return blockSourceSnap{
+	source := ui.NewMemoFunc(func() *blockSourceSnap {
+		return &blockSourceSnap{
 			source:    d.readSource(),
 			followOpt: d.readFollowOutput(),
 		}
-	})
-	readers.WatchSnapshot(sourceMemo.Get, func(snap, _ blockSourceSnap) {
+	}, func(a, b *blockSourceSnap) bool { return *a == *b })
+	readers.WatchSnapshot(source.Get, func(snap, _ *blockSourceSnap) {
 		if !alive {
 			return
 		}
@@ -1013,7 +820,7 @@ func mountBlockBody(d blockBodyDeps) {
 
 	// Reactive editor options watch (theme, font, wrap, line numbers, language, label, focus).
 	editorWatchInit := false
-	editorSnapMemo := ui.NewMemoFunc(func() blockEditorSyncSnap {
+	readers.WatchFunc(func() blockEditorSyncSnap {
 		return blockEditorSyncSnap{
 			app:         appMemo.Get(),
 			language:    d.readLanguage(),
@@ -1025,8 +832,7 @@ func mountBlockBody(d blockBodyDeps) {
 			focused:     focusedMemo.Get(),
 			sourceRev:   sourceSig.Get(),
 		}
-	}, nil)
-	ui.WatchFunc(editorSnapMemo.Get, func(snap, _ blockEditorSyncSnap) {
+	}, func(snap, _ blockEditorSyncSnap) {
 		if !alive {
 			return
 		}
@@ -1039,10 +845,10 @@ func mountBlockBody(d blockBodyDeps) {
 	}, nil)
 
 	// Reactive highlights and locate-pulse driver.
-	highlightSnapMemo := ui.NewMemoFunc(func() blockHighlightSyncSnap {
-		return blockHighlightSyncSnap{
+	highlightSnapMemo := ui.NewMemoFunc(func() *blockHighlightSyncSnap {
+		return &blockHighlightSyncSnap{
 			app:         appMemo.Get(),
-			highlights:  d.readHighlights(),
+			highlights:  slices.Clone(d.readHighlights()),
 			lineNumbers: lineNumbersSig.Get(),
 			collapsed:   collapsedMemo.Get(),
 			reduced:     d.reducedMotion.Get(),
@@ -1057,7 +863,7 @@ func mountBlockBody(d blockBodyDeps) {
 		}
 	}, nil)
 
-	syncHighlights = func(snap blockHighlightSyncSnap, refresh bool) {
+	syncHighlights = func(snap *blockHighlightSyncSnap, refresh bool) {
 		stopPulse()
 		effectiveSyntax := resolveEffectiveSyntax(st, snap.app, snap.language, snap.focused)
 		contrastSyntax := effectiveSyntax
@@ -1167,17 +973,17 @@ func mountBlockBody(d blockBodyDeps) {
 	}
 
 	highlightWatchInit := false
-	ui.WatchFunc(highlightSnapMemo.Get, func(snap, _ blockHighlightSyncSnap) {
+	readers.WatchSnapshot(highlightSnapMemo.Get, func(snap, _ *blockHighlightSyncSnap) {
 		if !alive {
 			return
 		}
 		refresh := highlightWatchInit
 		highlightWatchInit = true
 		syncHighlights(snap, refresh)
-	}, nil)
+	})
 }
 
-func resolveEffectiveSyntax(st *State, app resolvedBlockAppearance, language string, focused bool) *editor.Theme {
+func resolveEffectiveSyntax(st *State, app *resolvedBlockAppearance, language string, focused bool) *editor.Theme {
 	syntax := app.syntax
 	if app.hasCustom {
 		return syntax
@@ -1230,11 +1036,11 @@ type headerDeps struct {
 	sourceSig      *ui.Signal[uint64]
 	ownerGen       uint64
 	meta           blockHeaderMeta
-	appMemo        *ui.Memo[resolvedBlockAppearance]
+	appMemo        *ui.Memo[*resolvedBlockAppearance]
 	collapsed      *ui.Memo[bool]
 	quietToolbar   *ui.Memo[bool]
 	showLatest     *ui.Memo[bool]
-	reduced        *ui.Memo[bool]
+	reduced        ui.Reader[bool]
 	effectiveDis   *ui.Memo[bool]
 	isDisNow       func() bool
 	readTitle      func() string
@@ -1248,7 +1054,7 @@ type copySourceKey struct {
 	rev uint64
 }
 
-func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *clickGuard) {
+func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.PressGuard) {
 	c := hd.c
 	st := hd.st
 	hm := hd.meta
@@ -1447,7 +1253,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *clickGuard
 				// Isolate collapsed-disabled on find's own wrapper so external disabled
 				// flags stay independent from PanelParts.Bind.
 				find = actionTool("find", findLabel, icons.Search(), nil, nil).Disabled(hd.collapsed.Get)
-				findGuard = newClickGuard(find, hd.isDisNow, genFn)
+				findGuard = mount.GuardPress(find, nil, genFn, hd.isDisNow)
 			}
 
 			ui.Show(hd.showLatest, func() {
@@ -1480,9 +1286,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *clickGuard
 				readSuffix := func() string {
 					return codeblockcore.CompactToolSuffix(hm.compact, hd.readTitle())
 				}
-				copySrc := ui.NewMemo(func() copySourceKey {
-					return copySourceKey{st: st, rev: hd.sourceSig.Get()}
-				})
+				copySrc := func() copySourceKey { return copySourceKey{st: st, rev: hd.sourceSig.Get()} }
 				ui.DynamicOn(readSuffix, func(suffix string) {
 					b, copyStatus := buildCodeBlockCopyTool(c, copySrc, st.sourceUntracked, hd.isDisNow, genFn, hd.reduced, suffix)
 					b.Key("copy")

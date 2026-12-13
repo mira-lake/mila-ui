@@ -124,7 +124,7 @@ func renderExecutionModels(state *ExecutionState, o ExecutionOptions, panel, rai
 	ui.Dynamic(func() {
 		v := list.Get()
 		clear(buttons)
-		o := ui.Untrack(read)
+		o := peekExecution(read)
 		o.Models = v.models
 		o.Providers = v.providers
 		if o.OnToggleFavorite != nil {
@@ -245,7 +245,7 @@ func renderExecutionScopeHeader(state *ExecutionState, o ExecutionOptions, scope
 					return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary))
 				}), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"))
 				if count > 0 {
-					ui.Textf("%d", count).Style(style.Dynamic(func() style.Attr { return microMuted(tokens.Get()) }), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+					ui.Textf("%d", count).Style(microStyle(tokens), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 				}
 			})
 			if !o.Disabled {
@@ -291,7 +291,7 @@ func renderExecutionModelList(
 	narrow func() bool, buttons map[string]ui.Element,
 ) {
 	tokens := theme.TokensOf()
-	labelSize := ui.NewMemo(func() float32 { return tokens.Get().Typography.Label })
+	amber := func() style.Color { return tokens.Get().Accent.Amber.Mark }
 	toggleFavorite := o.OnToggleFavorite
 	canStar := toggleFavorite != nil && !o.Disabled
 
@@ -301,7 +301,7 @@ func renderExecutionModelList(
 		if rows.Count() == 0 {
 			ui.Row().Key("exec-model-empty").Style(style.Width(style.Fill), style.Height(execModelRowHeight), style.Padding(0, 16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				ui.Text(func() string { return i18n.Text("composerExecModelEmpty", nil) }).
-					Style(style.Dynamic(func() style.Attr { return captionMuted(tokens.Get()) }), style.SingleLine(true))
+					Style(captionStyle(tokens), style.SingleLine(true))
 			})
 			return
 		}
@@ -416,17 +416,9 @@ func renderExecutionModelList(
 					if selected {
 						weight = 600
 					}
-					nameStyle := func() style.Attr {
-						tok := tokens.Get()
-						ink := tok.Text.Primary
-						if disabled {
-							ink = tok.Text.Muted
-						}
-						return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(style.Weight(weight)), style.TextColor(ink))
-					}
-					// Measure the name floor only when its typography changes.
+					nameStyle := modelLabelStyle(tokens, disabled)
 					nameWidth := func() float32 {
-						nameW := ui.ShapeRichText([]ui.Span{{Text: model.Label}}, style.Of(style.FontSize(labelSize.Get()), style.FontWeight(style.Weight(weight))), 0).Width
+						nameW := ui.ShapeRichText([]ui.Span{{Text: model.Label}}, style.Of(style.FontSize(tokens.Get().Typography.Label), style.FontWeight(style.Weight(weight))), 0).Width
 						if showFavDot {
 							nameW += 9.5
 						}
@@ -434,10 +426,10 @@ func renderExecutionModelList(
 					}
 					ui.Row().Style(style.Grow(1), style.MinWidth(nameWidth), style.Align(style.Center), style.Gap(5)).Children(func() {
 						ui.Text(model.Label).
-							Style(style.MinWidth(0), style.Dynamic(nameStyle), style.SingleLine(true), style.Ellipsis("…")).
+							Style(style.MinWidth(0), nameStyle, style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Ellipsis("…")).
 							AccessHidden(true)
 						if showFavDot {
-							ui.Box().Style(style.Width(4.5), style.Height(4.5), style.Radius(theme.RadiusPill), style.Background(func() style.Color { return tokens.Get().Accent.Amber.Mark }), style.NoShrink(true)).AccessHidden(true)
+							ui.Box().Style(style.Width(4.5), style.Height(4.5), style.Radius(theme.RadiusPill), style.Background(amber), style.NoShrink(true)).AccessHidden(true)
 						}
 					})
 					ui.Dynamic(func() {
@@ -480,7 +472,7 @@ func renderExecutionModelList(
 						ReduceMotion: o.ReduceMotion,
 					}).Style(style.MarginEnd(3)).KeepFocus()
 					if model.Favorite {
-						starBtn.Style(style.TextColor(func() style.Color { return tokens.Get().Accent.Amber.Mark }))
+						starBtn.Style(style.TextColor(amber))
 					}
 					toggle := func() { toggleFavorite(id); state.Refresh() }
 					starBtn.OnClick(toggle).OnKey(func(k ui.KeyEvent) bool {

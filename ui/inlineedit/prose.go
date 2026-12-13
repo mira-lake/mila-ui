@@ -95,9 +95,9 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 			cmp                     *textdiff.Comparison
 			dim                     bool
 		}
-		part := ui.NewMemo(func() passage {
+		part := ui.NewMemoFunc(func() *passage {
 			if s.Phase() == Idle || s.source != v.text() {
-				return passage{before: v.text()}
+				return &passage{before: v.text()}
 			}
 			a := passage{before: s.before, selected: s.selected, after: s.after}
 			if s.phase != Prompt && s.proposal != nil {
@@ -106,8 +106,8 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 					a.cmp = s.proposal
 				}
 			}
-			return a
-		})
+			return &a
+		}, func(a, b *passage) bool { return *a == *b })
 		c := ui.Current()
 		p.diff = ui.NewMemo(func() *inlineDiff {
 			a := part.Get()
@@ -153,7 +153,7 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 				}
 			})
 		})
-		ui.WatchFunc(func() passage { tokens.Get(); p.diff.Get(); return part.Get() }, func(_, _ passage) { p.layer.Relayout() }, nil)
+		ui.Effect(func() { tokens.Get(); p.diff.Get(); part.Get(); p.layer.Relayout() })
 	})
 	v.selectionKeys()
 	return p

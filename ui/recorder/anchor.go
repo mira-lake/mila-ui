@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -18,8 +20,7 @@ import (
 type anchorDeps struct {
 	c                   *ui.Context
 	m                   *recorderMotion
-	optsDyn             bool
-	initOpts            Options
+	probe               *paintutil.HostProbe
 	activeTarget        bool
 	readOpts            func() Options
 	readPhase           func() recordercore.Phase
@@ -72,29 +73,17 @@ func recorderAnchor(d anchorDeps) ui.Element {
 		return recorderLabelFor(loc, o.StartLabel, "recorderStart")
 	}
 
-	initMetrics := ui.Untrack(d.readMetrics)
-	initPhase := recordercore.NormalizePhase(recordercore.Phase(d.initOpts.Phase))
-	initHasAction := (!d.activeTarget && initPhase == recordercore.PhaseIdle && d.initOpts.OnStart != nil) ||
-		(d.activeTarget && initPhase == recordercore.PhaseRecording && d.initOpts.OnConfirm != nil)
+	initMetrics := sampleMetrics(d.readMetrics)
 	btnStyle := button.Style{
 		Variant:          button.Quiet,
 		Size:             initMetrics.buttonSize,
 		IconOnly:         true,
 		ReduceMotionFunc: d.reduced.Get,
 	}
-	if d.optsDyn {
-		btnStyle.DisabledFunc = func() bool { return !readHasAction() }
-	} else {
-		btnStyle.Disabled = !initHasAction
-	}
+	btnStyle.DisabledFunc = func() bool { return !readHasAction() }
 	b := button.StyleButton(ui.ButtonBase(), btnStyle)
-
 	b.DimDisabled(false)
-	if d.optsDyn {
-		b.Busy(func() bool { return d.activeTarget && d.readPhase() == recordercore.PhaseProcessing })
-	} else {
-		b.Busy(d.activeTarget && initPhase == recordercore.PhaseProcessing)
-	}
+	b.Busy(func() bool { return d.activeTarget && d.readPhase() == recordercore.PhaseProcessing })
 	b.Label(readLabel).
 		Tooltip(func() string {
 			if d.showTooltip.Get() {
@@ -143,34 +132,19 @@ func recorderAnchor(d anchorDeps) ui.Element {
 		}),
 	)
 
-	// Guard against press-across-phase, press-then-ancestor-disable, and
-	// keyboard auto-repeat without writing b.Disabled.
-	var (
-		pressedKind     recordercore.ActionKind
-		hadFocusOnPress bool
-		rejectRelease   bool
-	)
-	ui.Watch(func() [3]int {
-		dis := 0
-		if d.readDisabled() {
-			dis = 1
+	generation := mount.OwnerGeneration(func() recordercore.ActionKind {
+		if d.readDisabled() || !readHasAction() {
+			return recordercore.ActionNone
 		}
-		has := 0
-		if readHasAction() {
-			has = 1
-		}
-		return [3]int{int(readActionKind()), dis, has}
-	}, func(next, _ [3]int) {
-		if pressedKind != recordercore.ActionNone && (recordercore.ActionKind(next[0]) != pressedKind || next[1] != 0 || next[2] == 0) {
-			pressedKind = recordercore.ActionNone
-		}
+		return readActionKind()
 	})
-
+	guard := mount.GuardPress(b, d.probe, generation, func() bool { return d.readLiveDisabled() || winHidden.Peek() || !ui.Untrack(readHasAction) })
 	dispatchCurrent := func() {
 		if d.readLiveDisabled() || winHidden.Peek() {
 			return
 		}
-		kind := ui.Untrack(readActionKind)
+		var kind recordercore.ActionKind
+		readers.Untrack(func() { kind = readActionKind() })
 		if !d.m.CanDispatch(kind) {
 			return
 		}
@@ -193,7 +167,6 @@ func recorderAnchor(d anchorDeps) ui.Element {
 		}
 	})
 	b.OnKey(func(ev ui.KeyEvent) bool {
-		rejectRelease = false
 		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
 			if !ev.Repeat {
 				dispatchCurrent()
@@ -202,44 +175,10 @@ func recorderAnchor(d anchorDeps) ui.Element {
 		}
 		return false
 	})
-	b.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerCancel || (ev.Kind == ui.PointerPress && ev.Button != 0) {
-			pressedKind = recordercore.ActionNone
-			hadFocusOnPress = false
-			rejectRelease = false
-			return
-		}
-		if ev.Button != 0 {
-			return
-		}
-		switch ev.Kind {
-		case ui.PointerPress:
-			kind := ui.Untrack(readActionKind)
-			if ui.Untrack(readHasAction) && !d.readLiveDisabled() {
-				pressedKind = kind
-			} else {
-				pressedKind = recordercore.ActionNone
-			}
-			hadFocusOnPress = ui.Untrack(b.Focused)
-			rejectRelease = false
-		case ui.PointerRelease:
-			cur := ui.Untrack(readActionKind)
-			lostFocus := hadFocusOnPress && !ui.Untrack(b.Focused)
-			rejectRelease = pressedKind == recordercore.ActionNone ||
-				pressedKind != cur ||
-				lostFocus ||
-				d.readLiveDisabled() ||
-				!ui.Untrack(readHasAction)
-			pressedKind = recordercore.ActionNone
-			hadFocusOnPress = false
-		}
-	})
 	b.OnClick(func() {
-		if rejectRelease {
-			rejectRelease = false
-			return
+		if guard.AllowClick() {
+			dispatchCurrent()
 		}
-		dispatchCurrent()
 	})
 
 	// Paint the animated circular anchor disc directly without rebuilding styles.
@@ -248,14 +187,14 @@ func recorderAnchor(d anchorDeps) ui.Element {
 			b.Repaint()
 		}
 	})
-	ui.Watch(d.tokens.Get, func(_, _ *theme.Tokens) {
+	readers.WatchSnapshot(d.tokens.Get, func(_, _ *theme.Tokens) {
 		if b.Valid() {
 			b.Repaint()
 		}
 	})
 
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		metrics := ui.Untrack(d.readMetrics)
+		metrics := sampleMetrics(d.readMetrics)
 		af := recordercore.ResolveAnchorFrame(d.expandAnim.Peek(), metrics.Metrics)
 		tok := paintutil.PaintTokens(d.tokens.Peek(), p.Theme())
 		enabled := !p.Disabled() && !ui.Untrack(d.readDisabled) && ui.Untrack(readHasAction)
@@ -274,16 +213,12 @@ func recorderAnchor(d anchorDeps) ui.Element {
 	initAF := recordercore.ResolveAnchorFrame(d.expandAnim.Peek(), initMetrics.Metrics)
 	showMicSig := ui.NewSignal(initAF.MicAlpha > 0).OwnedWrite()
 	showFinishSig := ui.NewSignal(initAF.FinishAlpha > 0).OwnedWrite()
-	ui.Watch(func() [2]bool {
+	readers.WatchSnapshot(func() [2]bool {
 		af := recordercore.ResolveAnchorFrame(d.expandAnim.Get(), d.readMetrics().Metrics)
 		return [2]bool{af.MicAlpha > 0, af.FinishAlpha > 0}
 	}, func(next, _ [2]bool) {
 		showMicSig.Set(next[0])
 		showFinishSig.Set(next[1])
-	})
-
-	visibleProcessing := ui.NewMemo(func() bool {
-		return d.readVisiblePhase() == recordercore.PhaseProcessing
 	})
 
 	b.Children(func() {
@@ -317,7 +252,9 @@ func recorderAnchor(d anchorDeps) ui.Element {
 			})
 
 			ui.Show(showFinishSig, func() {
-				ui.Show(visibleProcessing, func() {
+				ui.Show(func() bool {
+					return d.readVisiblePhase() == recordercore.PhaseProcessing
+				}, func() {
 					var ringBox ui.Element
 					ringPacer := newPaintPacer(d.c, func() ui.Element { return ringBox })
 					if d.onRingPacerRegister != nil {
@@ -334,7 +271,7 @@ func recorderAnchor(d anchorDeps) ui.Element {
 						)
 					})).AccessHidden(true)
 					paintutil.RepaintOnWindowState(ringBox)
-					ui.Watch(func() [3]bool {
+					readers.WatchSnapshot(func() [3]bool {
 						return [3]bool{d.reduced.Get(), d.readPaused(), d.readDisabled()}
 					}, func(next, _ [3]bool) {
 						if next[0] || next[1] || next[2] {
@@ -354,8 +291,9 @@ func recorderAnchor(d anchorDeps) ui.Element {
 						track := paintutil.Color(p.Theme(), tok.Border.Control)
 						red := d.reduced.Peek() || p.ReduceMotion()
 						paused := d.readPaused() || ui.Untrack(d.readDisabled) || p.Disabled() || winHidden.Peek() || !winActive.Peek()
-						metrics := ui.Untrack(d.readMetrics)
-						started := ui.Untrack(d.readProcessingAt)
+						metrics := sampleMetrics(d.readMetrics)
+						var started time.Time
+						readers.Untrack(func() { started = d.readProcessingAt() })
 						if drawProcessingRing(p, r, ink, track, red, paused, started, metrics) {
 							ringPacer.request(p, ambientPace.Peek())
 						} else {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // One control belongs to one trigger mount. Only the currently open menu
@@ -14,7 +15,7 @@ type clusterControl struct {
 	open          *ui.Signal[bool]
 	st            clusterState
 	anchor        clusterAnchor
-	items         *clusterItems
+	items         *ui.Memo[*preparedItems]
 	closeBtn      ui.Element
 	buttons       map[string]ui.Element
 	hoverOpen     func() bool
@@ -24,16 +25,11 @@ type clusterControl struct {
 
 func (ctrl *clusterControl) triggerDisabled() bool {
 	a := &ctrl.anchor
-	if !ctrl.alive || a.ownUnavailable.Peek() || !a.disabledProbe.Valid() {
-		return true
-	}
-	_, _, ok := a.disabledProbe.WindowToLocal(0, 0)
-	return !ok
+	return !ctrl.alive || a.ownUnavailable.Peek() || !a.trigger.Valid() || a.probe.IsDisabledSync()
 }
 
 func (ctrl *clusterControl) paintDisabled() bool {
-	a := &ctrl.anchor
-	return a.ownUnavailable.Peek() || ctrl.st.paintDisabled || a.ancestorDisabled.Peek()
+	return ctrl.anchor.ownUnavailable.Peek() || ctrl.anchor.probe.Peek()
 }
 
 func (ctrl *clusterControl) setHoverOwner(on bool) {
@@ -54,7 +50,7 @@ func (ctrl *clusterControl) hoverEnabledNow() bool {
 	if ctrl.st.wasVisible && host.Valid() && !host.InView(ui.InViewOptions{}).Peek() {
 		return false
 	}
-	return ui.Untrack(ui.Current().Preferences).Hover()
+	return ui.Untrack(func() bool { return ui.Current().Preferences().Hover() })
 }
 
 func (ctrl *clusterControl) armHoverSuppress() {
@@ -99,8 +95,9 @@ func (ctrl *clusterControl) hoverTrigger(in bool) {
 		st.hoverDwell.Reset()
 		return
 	}
-	delay := ui.Untrack(func() time.Duration {
-		return overlay.HoverDelayIn(ui.Current(), overlay.HoverOpenDelay, overlay.HoverOpenFloor)
+	var delay time.Duration
+	readers.Untrack(func() {
+		delay = overlay.HoverDelayIn(ui.Current(), overlay.HoverOpenDelay, overlay.HoverOpenFloor)
 	})
 	opts := overlay.HoverDwellOptions{Disabled: ctrl.anchor.unavailable}
 	st.hoverDwell.StartOnWith(ctrl.anchor.trigger, delay, opts, func() {
@@ -164,7 +161,7 @@ func (ctrl *clusterControl) checkOpenTrigger() bool {
 }
 
 func (ctrl *clusterControl) focusItemAt(idx int) {
-	items := ctrl.items.current.items
+	items := ctrl.items.Peek().items
 	if idx >= 0 && idx < len(items) {
 		if btn := ctrl.buttons[items[idx].key]; btn.Valid() {
 			btn.Focus()
@@ -173,7 +170,7 @@ func (ctrl *clusterControl) focusItemAt(idx int) {
 }
 
 func (ctrl *clusterControl) focusedItemIndex() int {
-	for i, ri := range ctrl.items.current.items {
+	for i, ri := range ctrl.items.Peek().items {
 		if btn := ctrl.buttons[ri.key]; btn.Valid() && ui.Untrack(btn.Focused) {
 			return i
 		}
@@ -198,7 +195,7 @@ func (ctrl *clusterControl) triggerKey(k ui.KeyEvent) bool {
 }
 
 func (ctrl *clusterControl) navigate(key ui.Key, fromTrigger bool) bool {
-	items := ctrl.items.current.items
+	items := ctrl.items.Peek().items
 	switch key {
 	case ui.KeyEscape:
 		ctrl.escape()
@@ -270,7 +267,6 @@ func (ctrl *clusterControl) hostAvailableNow(keepOpen bool, target ui.Element) b
 		return true
 	}
 	if !ctrl.probeFocus(keepOpen, target) {
-		ctrl.st.paintDisabled = true
 		if ctrl.open.Peek() {
 			ctrl.open.Set(false)
 		}
@@ -281,8 +277,8 @@ func (ctrl *clusterControl) hostAvailableNow(keepOpen bool, target ui.Element) b
 }
 
 func (ctrl *clusterControl) activateItemByKey(key string) {
-	rev := ctrl.items.rev.Peek()
-	_, ri, ok := ctrl.items.current.lookup(key)
+	snapshot := ctrl.items.Peek()
+	_, ri, ok := snapshot.lookup(key)
 	if !ok || ri.item.Disabled {
 		return
 	}
@@ -291,7 +287,7 @@ func (ctrl *clusterControl) activateItemByKey(key string) {
 	// identical keys. Dispatch only for the opening that took the input.
 	opening := ctrl.st.openGen
 	if !ctrl.hostAvailableNow(it.KeepOpen, ctrl.buttons[key]) ||
-		ctrl.st.openGen != opening || ctrl.items.rev.Peek() != rev {
+		ctrl.st.openGen != opening || ctrl.items.Peek() != snapshot {
 		return
 	}
 	if !it.KeepOpen {

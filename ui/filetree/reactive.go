@@ -4,10 +4,7 @@ import (
 	"iter"
 	"sync/atomic"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // itemSet is a plain Go set implementing filetreecore.Set[Item] without
@@ -127,12 +124,6 @@ func syncReactiveSet(dst *ui.Set[Item], src *itemSet) {
 		keys = append(keys, k)
 	}
 	dst.Replace(keys...)
-}
-
-func syncSignal[T comparable](sig *ui.Signal[T], val T) {
-	if sig != nil && sig.Peek() != val {
-		sig.Set(val)
-	}
 }
 
 // maxFileTreeDepth is the maximum snapshot nesting depth (roots at depth 1)
@@ -352,30 +343,22 @@ func retainFileNodes(old, next []*FileNode, source FileRef) {
 	}
 }
 
-func optState(static *State, fn func() *State) (read func() *State, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemoFunc(fn, func(a, b *State) bool { return a == b })
-		return m.Get, true
-	}
-	return func() *State { return static }, false
-}
-
 type trailingEntry struct {
 	fn  func(Item)
 	ver uint64
 }
 
-func optTrailing(static func(Item), fn func() func(Item)) (read func() trailingEntry, dynamic bool) {
+func optTrailing(static func(Item), fn func() func(Item)) func() *trailingEntry {
 	if fn != nil {
 		var seq atomic.Uint64
-		m := ui.NewMemoFunc(func() trailingEntry {
+		m := ui.NewMemoFunc(func() *trailingEntry {
 			cur := fn()
-			return trailingEntry{fn: cur, ver: seq.Add(1)}
+			return &trailingEntry{fn: cur, ver: seq.Add(1)}
 		}, nil)
-		return m.Get, true
+		return m.Get
 	}
-	entry := trailingEntry{fn: static, ver: 1}
-	return func() trailingEntry { return entry }, false
+	entry := &trailingEntry{fn: static, ver: 1}
+	return func() *trailingEntry { return entry }
 }
 
 type hoverTrailingEntry struct {
@@ -383,287 +366,15 @@ type hoverTrailingEntry struct {
 	ver uint64
 }
 
-func optHoverTrailing(static func(Item) bool, fn func() func(Item) bool) (read func() hoverTrailingEntry, dynamic bool) {
+func optHoverTrailing(static func(Item) bool, fn func() func(Item) bool) func() *hoverTrailingEntry {
 	if fn != nil {
 		var seq atomic.Uint64
-		m := ui.NewMemoFunc(func() hoverTrailingEntry {
+		m := ui.NewMemoFunc(func() *hoverTrailingEntry {
 			cur := fn()
-			return hoverTrailingEntry{fn: cur, ver: seq.Add(1)}
+			return &hoverTrailingEntry{fn: cur, ver: seq.Add(1)}
 		}, nil)
-		return m.Get, true
+		return m.Get
 	}
-	entry := hoverTrailingEntry{fn: static, ver: 1}
-	return func() hoverTrailingEntry { return entry }, false
-}
-
-type hostProbe struct {
-	c         *ui.Context
-	syncEl    ui.Element
-	disabled  *ui.Signal[bool]
-	themeToks *ui.Signal[*theme.Tokens]
-
-	alive          bool
-	pendingPost    bool
-	hasPendingDis  bool
-	pendingDis     bool
-	hasPendingTok  bool
-	pendingTok     *theme.Tokens
-	hasLastNative  bool
-	lastNativeCopy ui.Theme
-	lastNativeTok  *theme.Tokens
-}
-
-// Disabled returns the disabled state observed by the host.
-func (p *hostProbe) Disabled() ui.Reader[bool] {
-	if p == nil {
-		return ui.NewSignal(false)
-	}
-	return p.disabled
-}
-
-// SyncDisabled checks the current disabled state of the host and its ancestors.
-func (p *hostProbe) SyncDisabled() bool {
-	if p == nil || !p.alive || !p.syncEl.Valid() {
-		return false
-	}
-	_, _, ok := p.syncEl.WindowToLocal(0, 0)
-	return !ok
-}
-
-// Tokens returns the effective tokens for this subtree.
-func (p *hostProbe) Tokens(base *theme.Tokens) *theme.Tokens {
-	if p == nil || p.themeToks == nil {
-		return base
-	}
-	if override := p.themeToks.Get(); override != nil {
-		return override
-	}
-	return base
-}
-
-func (p *hostProbe) recordSample(
-	disabledChanged bool,
-	disabledVal bool,
-	tokChanged bool,
-	tokVal *theme.Tokens,
-	post func(func()),
-) {
-	if !p.alive {
-		return
-	}
-	if disabledChanged {
-		p.hasPendingDis = true
-		p.pendingDis = disabledVal
-	}
-	if tokChanged {
-		p.hasPendingTok = true
-		p.pendingTok = tokVal
-	}
-	if !p.hasPendingDis && !p.hasPendingTok {
-		return
-	}
-	if p.pendingPost {
-		return
-	}
-	p.pendingPost = true
-	post(func() {
-		p.pendingPost = false
-		if !p.alive {
-			p.hasPendingDis = false
-			p.hasPendingTok = false
-			p.pendingTok = nil
-			return
-		}
-		if p.hasPendingDis {
-			d := p.pendingDis
-			p.hasPendingDis = false
-			if p.disabled != nil && p.disabled.Peek() != d {
-				p.disabled.Set(d)
-			}
-		}
-		if p.hasPendingTok {
-			tok := p.pendingTok
-			p.hasPendingTok = false
-			p.pendingTok = nil
-			if p.themeToks != nil && p.themeToks.Peek() != tok {
-				p.themeToks.Set(tok)
-			}
-		}
-	})
-}
-
-func nativeThemeDiffers(pt *ui.Theme, tok *theme.Tokens) bool {
-	if pt == nil {
-		return false
-	}
-	if tok == nil || tok.Native == nil {
-		return true
-	}
-	return *pt != *tok.Native
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && nativeThemeDiffers(native, tok) {
-		return theme.TokensPtrFor(native)
-	}
-	return tok
-}
-
-func attachHostProbe(host ui.Element, trackTheme bool) *hostProbe {
-	c := ui.Current()
-	baseTokens := theme.TokensOf()
-	p := &hostProbe{
-		c:        c,
-		disabled: ui.NewSignal(false).OwnedWrite(),
-		alive:    true,
-	}
-	if trackTheme {
-		p.themeToks = ui.NewSignal[*theme.Tokens](nil).OwnedWrite()
-	}
-	if !host.Valid() {
-		return p
-	}
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.hasPendingDis = false
-		p.hasPendingTok = false
-		p.pendingTok = nil
-	})
-	host.Children(func() {
-		p.syncEl = ui.Box().
-			Style(paintutil.DisabledStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-		probe := ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-		probe.Draw(func(painter *ui.Painter, _ ui.Rect) {
-			if !p.alive {
-				return
-			}
-			curDis := painter.Disabled()
-			var disChanged bool
-			if p.hasPendingDis {
-				disChanged = curDis != p.pendingDis
-			} else {
-				disChanged = curDis != p.disabled.Peek()
-			}
-
-			var tokChanged bool
-			var nextTok *theme.Tokens
-			if p.themeToks != nil {
-				pt := painter.Theme()
-				bt := baseTokens.Peek()
-				if nativeThemeDiffers(pt, bt) {
-					if !p.hasLastNative || p.lastNativeCopy != *pt {
-						p.lastNativeCopy = *pt
-						p.hasLastNative = true
-						p.lastNativeTok = theme.TokensPtrFor(pt)
-					}
-					nextTok = p.lastNativeTok
-				} else {
-					p.hasLastNative = false
-					p.lastNativeTok = nil
-					nextTok = nil
-				}
-				if p.hasPendingTok {
-					tokChanged = nextTok != p.pendingTok
-				} else {
-					tokChanged = nextTok != p.themeToks.Peek()
-				}
-			}
-			if disChanged || tokChanged {
-				p.recordSample(disChanged, curDis, tokChanged, nextTok, c.Post)
-			}
-		})
-	})
-	return p
-}
-
-func watchElementRTL(c *ui.Context, el ui.Element) ui.Reader[bool] {
-	rtlSig := ui.NewSignal(ui.Untrack(c.Direction) == ui.RightToLeft).OwnedWrite()
-	if !el.Valid() {
-		return rtlSig
-	}
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	var probe ui.Element
-	el.Children(func() {
-		probe = ui.Row().
-			Style(
-				s.Position(s.Absolute),
-				s.Top(0), s.InsetStart(0),
-				s.Width(2), s.Height(1),
-			).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-		var first, second ui.Element
-		probe.Children(func() {
-			first = ui.Box().Style(s.Width(1), s.Height(1)).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-			second = ui.Box().Style(s.Width(1), s.Height(1)).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-		})
-		pending := false
-		pendingVal := false
-		hasPending := false
-		probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			if !alive || !first.Valid() || !second.Valid() {
-				return
-			}
-			f := first.LayoutBounds()
-			sc := second.LayoutBounds()
-			if f.W <= 0 || sc.W <= 0 {
-				return
-			}
-			isRTL := f.X > sc.X
-			var changed bool
-			if hasPending {
-				changed = isRTL != pendingVal
-			} else {
-				changed = isRTL != rtlSig.Peek()
-			}
-			if !changed {
-				return
-			}
-			hasPending = true
-			pendingVal = isRTL
-			if pending {
-				return
-			}
-			pending = true
-			c.Post(func() {
-				pending = false
-				if !alive {
-					hasPending = false
-					return
-				}
-				if hasPending {
-					v := pendingVal
-					hasPending = false
-					if rtlSig.Peek() != v {
-						rtlSig.Set(v)
-					}
-				}
-			})
-		})
-	})
-	ui.Watch(c.Direction, func(dir, _ ui.Direction) {
-		if !alive {
-			return
-		}
-		want := dir == ui.RightToLeft
-		if rtlSig.Peek() != want {
-			rtlSig.Set(want)
-		}
-		if probe.Valid() {
-			probe.Repaint()
-		}
-	})
-	return rtlSig
+	entry := &hoverTrailingEntry{fn: static, ver: 1}
+	return func() *hoverTrailingEntry { return entry }
 }

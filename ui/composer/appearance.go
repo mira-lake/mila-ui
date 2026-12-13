@@ -3,6 +3,8 @@ package composer
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -171,8 +173,24 @@ func tagMark(tok *theme.Tokens, tone theme.Tone) s.Color {
 	return tone.Mark
 }
 
-func microMuted(tok *theme.Tokens) s.Attr {
-	return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
+func modelLabelStyle(tokens ui.Reader[*theme.Tokens], disabled bool) s.Attr {
+	if disabled {
+		return s.Of(paintutil.LabelSize(tokens), paintutil.MutedText(tokens))
+	}
+	return paintutil.PrimaryLabel(tokens)
+}
+
+func microStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return s.Of(paintutil.MicroSize(tokens), paintutil.MutedText(tokens))
+}
+
+func captionStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) })
+}
+
+func peekDirection(c *ui.Context) (d ui.Direction) {
+	readers.Untrack(func() { d = c.Direction() })
+	return d
 }
 
 func captionMuted(tok *theme.Tokens) s.Attr {
@@ -210,7 +228,7 @@ func bindOLEDControl(tokens ui.Reader[*theme.Tokens], e ui.Element, framed, acti
 }
 
 func bindOLEDFocus(tokens ui.Reader[*theme.Tokens], e ui.Element) {
-	ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+	readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
 		e.FocusRing(!tok.Traits.StrokeElevation)
 	})
 }

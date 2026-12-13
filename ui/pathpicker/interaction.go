@@ -19,15 +19,15 @@ type owner struct {
 // An invalidated source can return the original pointer after several writes
 // in one event. Give each recomputation its own key, so even a round trip
 // retires the old editor, modal and press handlers.
-func trackOwner(read func() owner) (*ui.Memo[owner], func() owner) {
+func trackOwner(read func() owner) (func() owner, func() owner) {
 	var revision uint64
-	key := ui.NewMemoFunc(func() owner {
+	key := ui.NewMemoFunc(func() *owner {
 		id := read()
 		revision++
 		id.revision = revision
-		return id
+		return &id
 	}, nil)
-	return key, func() owner {
+	return func() owner { return *key.Get() }, func() owner {
 		// Peek refreshes the revision before the event's effects run. Also
 		// compare the live pointers when a source reads non-reactive state.
 		id := read()
@@ -52,65 +52,26 @@ type binding struct {
 	press                *pressTicket
 }
 
-type sample struct {
-	disabled, override bool
-	native             ui.Theme
-}
-
 type gate struct {
-	c       *ui.Context
-	probe   ui.Element
-	sample  *ui.Signal[sample]
-	visible ui.Reader[bool]
-	host    ui.Element
+	c              *ui.Context
+	probe          *paintutil.HostProbe
+	layoutDisabled ui.Reader[ui.Size]
+	visible        ui.Reader[bool]
+	host           ui.Element
 }
 
 func mountGate(host ui.Element) *gate {
-	c := ui.Current()
-	base := theme.TokensOf()
-	g := &gate{c: c, host: host, sample: ui.NewSignal(sample{}), visible: host.InView(ui.InViewOptions{})}
-	alive, queued := true, false
-	ui.OnCleanup(func() { alive = false })
-	// Always replace the pending sample, even on a return to the published
-	// value before Post is drained.
-	var latest sample
-	host.Children(func() {
-		// The pose blocks input immediately. The zero-height probe's width
-		// also wakes loading clocks at layout, before the next paint sample.
-		g.probe = ui.Box().Style(paintutil.WatchDisabledStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-		ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
-			latest = sample{disabled: p.Disabled()}
-			if nt := base.Peek().Native; nt == nil || *nt != *p.Theme() {
-				latest.native = *p.Theme()
-				latest.override = true
-			}
-			if queued || latest == g.sample.Peek() {
-				return
-			}
-			queued = true
-			c.Post(func() {
-				queued = false
-				if alive {
-					g.sample.Set(latest)
-				}
-			})
-		})
-	})
-	return g
+	// Stop loading clocks at layout, before paint notifications are posted.
+	indicator, _ := paintutil.PassiveCanvas(host, paintutil.WatchDisabledStyle)
+	return &gate{c: ui.Current(), host: host, probe: paintutil.ObserveHost(host), visible: host.InView(ui.InViewOptions{}), layoutDisabled: indicator.Size()}
 }
 
 func (g *gate) blocked() bool {
-	if !g.probe.Valid() || g.c.WindowHidden().Peek() {
-		return true
-	}
-	_, _, ok := g.probe.WindowToLocal(0, 0)
-	return !ok || !g.visible.Peek() && g.host.LayoutBounds().H > 0
+	return !g.host.Valid() || g.c.WindowHidden().Peek() || g.probe.IsDisabledSync() || !g.visible.Peek() && g.host.LayoutBounds().H > 0
 }
 
 func (g *gate) unavailable() bool {
-	visible := g.visible.Get()
-	size := g.host.Size().Get()
-	return g.c.WindowHidden().Get() || (g.sample.Get().disabled && g.blocked()) || (!visible && size.Height > 0)
+	return g.c.WindowHidden().Get() || g.probe.Get() && g.blocked() || !g.visible.Get() && g.host.Size().Get().Height > 0
 }
 
 type view struct {
@@ -146,20 +107,16 @@ func bind(g *gate, id owner, current func() owner, o InputOptions) *binding {
 			st.retire()
 		}
 	})
-	base := theme.TokensOf()
+	base := g.probe.Tokens()
 	reduced := motion.Reduced(false)
-	dir := ui.NewMemo(c.Direction)
-	ui.WatchFunc(func() *view {
+	readers.WatchFunc(func() *view {
 		st.version().Get()
 		i18n.ResolveLocaleIn(c)
-		dir.Get()
+		c.Direction()
 
 		opts := o.resolve()
 		opts.host = h
 		tok := base.Get()
-		if sample := g.sample.Get(); sample.override {
-			tok = theme.TokensPtrFor(&sample.native)
-		}
 		unavailable := g.unavailable()
 		opts.Disabled = opts.Disabled || unavailable || st.closed
 		if id.value != nil {

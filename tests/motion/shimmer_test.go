@@ -2,9 +2,11 @@ package motion_test
 
 import (
 	"bytes"
+	"context"
 	"math"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -18,6 +20,35 @@ import (
 // scheduled for its next sweep step.
 func shimmerScheduled(h *testkit.Harness) bool {
 	return h.FrameRequested() || h.Timers() > 0
+}
+
+func TestTextShimmerWaitsForFirstLabel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ready := make(chan struct{})
+		key := ui.NewSignal(1)
+		h := testkit.New(t, func() {
+			label := ui.NewAsync(key.Get, func(ctx context.Context, _ int) (string, error) {
+				select {
+				case <-ready:
+					return "Ready", nil
+				case <-ctx.Done():
+					return "", ctx.Err()
+				}
+			})
+			motion.TextShimmer(label, motion.TextShimmerOptions{Active: true}).Style(s.Width(140), s.Height(36))
+		})
+		synctest.Wait()
+		h.Frame()
+		if shimmerScheduled(h) {
+			t.Fatal("pending label scheduled a shimmer")
+		}
+		close(ready)
+		synctest.Wait()
+		h.Frame()
+		if !h.HasText("Ready") || !shimmerScheduled(h) {
+			t.Fatal("shimmer did not start when the label arrived")
+		}
+	})
 }
 
 func TestTextShimmerRestsWithoutVisibleText(t *testing.T) {

@@ -154,25 +154,25 @@ type dropzoneView struct {
 	pickerMsgRead func() string
 
 	// Reactive environment & derived state.
-	probe        *disabledProbe
-	tokReader    ui.Reader[*theme.Tokens]
-	rtlReader    ui.Reader[bool]
-	winHidden    ui.Reader[bool]
-	winActive    ui.Reader[bool]
-	inView       ui.Reader[bool]
-	stateClosed  *ui.Memo[bool]
-	ownDisabled  *ui.Memo[bool]
-	effDisabled  *ui.Memo[bool]
-	available    *ui.Memo[bool]
-	effReduced   *ui.Memo[bool]
-	inside       *ui.Memo[bool]
-	compact      *ui.Memo[bool]
-	itemCount    *ui.Memo[int]
-	errorMsg     *ui.Memo[string]
-	errorSeq     *ui.Memo[uint64]
-	promptMemo   *ui.Memo[promptText]
-	listSnapMemo *ui.Memo[listSnap]
-	rowKeysMemo  *ui.Memo[[]rowKey]
+	probe          *paintutil.HostProbe
+	tokReader      ui.Reader[*theme.Tokens]
+	rtlReader      ui.Reader[bool]
+	winHidden      ui.Reader[bool]
+	winActive      ui.Reader[bool]
+	inView         ui.Reader[bool]
+	stateClosed    *ui.Memo[bool]
+	ownDisabled    *ui.Memo[bool]
+	effDisabled    *ui.Memo[bool]
+	available      *ui.Memo[bool]
+	effReduced     *ui.Memo[bool]
+	inside         *ui.Memo[bool]
+	compact        *ui.Memo[bool]
+	itemCount      *ui.Memo[int]
+	errorMsg       *ui.Memo[string]
+	errorSeq       *ui.Memo[uint64]
+	promptMemo     *ui.Memo[*promptText]
+	listSnapMemo   *ui.Memo[*listSnap]
+	feedbackCanvas ui.Element
 
 	// Interactive signals.
 	dragging      *ui.Signal[bool]
@@ -291,9 +291,9 @@ func View(s *State, o Options) ui.Element {
 	v.singleRead = readers.Value(o.SingleFile, o.SingleFileFunc)
 	v.maxFilesRead = readers.Value(o.MaxFiles, o.MaxFilesFunc)
 	v.maxSizeRead = readers.Value(o.MaxSize, o.MaxSizeFunc)
-	v.placementRead = readers.Value(o.ListPlacement, o.ListPlacementFunc)
+	v.placementRead = readers.Live(o.ListPlacement, o.ListPlacementFunc)
 	v.compactAtRead = readers.Value(o.CompactAt, o.CompactAtFunc)
-	v.accentRead = readers.Value(o.Accent, o.AccentFunc)
+	v.accentRead = readers.Live(o.Accent, o.AccentFunc)
 	v.ownDisRead = readers.Value(o.Disabled, o.DisabledFunc)
 	v.pickerMsgRead = readers.Value(o.PickerUnavailableMessage, o.PickerUnavailableMessageFunc)
 	reduceBase := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
@@ -302,7 +302,9 @@ func View(s *State, o Options) ui.Element {
 	// ObserveInput so caller-owned slots and Disabled bindings stay intact.
 	root := ui.Column().BaseStyle(dropzoneRootBase).Role(ui.RoleGroup).DimDisabled(false)
 	v.root = root
-	v.probe = attachDisabledProbe(root, readers.False, v.onProbeSample)
+	v.probe = paintutil.ObserveHost(root)
+	v.feedbackCanvas, _ = paintutil.PassiveCanvas(root, paintutil.ProbeStyle)
+	v.feedbackCanvas.Draw(v.observeFeedback)
 	v.tokReader = v.probe.Tokens()
 	v.rtlReader = mount.WatchRTL(c, root)
 	v.inView = root.InView(ui.InViewOptions{})
@@ -361,7 +363,7 @@ func View(s *State, o Options) ui.Element {
 		_ = st.version()
 		return st.core.ErrorSeq()
 	})
-	v.promptMemo = ui.NewMemo(func() promptText {
+	v.promptMemo = ui.NewMemoFunc(func() *promptText {
 		locale := i18n.ResolveLocaleIn(c)
 		label := v.labelRead()
 		desc := v.descRead()
@@ -370,8 +372,10 @@ func View(s *State, o Options) ui.Element {
 		accept := v.acceptRead()
 		single := v.singleRead()
 		maxFiles := dropzonecore.EffectiveMaxFiles(single, v.maxFilesRead())
-		return computePromptLabels(locale, label, desc, dropCopy, noteCopy, accept, single, maxFiles, o.OnUpload != nil)
-	})
+		value := computePromptLabels(locale, label, desc, dropCopy, noteCopy, accept, single, maxFiles, o.OnUpload != nil)
+
+		return &value
+	}, func(a, b *promptText) bool { return *a == *b })
 
 	root.Label(func() string { return v.promptMemo.Get().heading })
 
@@ -594,4 +598,9 @@ func (v *dropzoneView) mountErrorRow() {
 			)
 		})
 	})
+}
+
+func (v *dropzoneView) sampleAccent() (color s.Color) {
+	readers.Untrack(func() { color = v.accentRead() })
+	return color
 }

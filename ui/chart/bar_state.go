@@ -31,34 +31,6 @@ type BarChartSnapshot struct {
 	Targets    []BarChartTarget
 }
 
-type barMarkKey struct {
-	pointID  string
-	seriesID string
-}
-
-// String formats the bar mark key for diagnostics and automation.
-func (k barMarkKey) String() string {
-	return "bar-" + keyutil.KeyPart(k.pointID) + "|" + keyutil.KeyPart(k.seriesID)
-}
-
-type barEmptyKey struct {
-	pointID string
-}
-
-// String formats the empty bar key for diagnostics and automation.
-func (k barEmptyKey) String() string {
-	return "bar-empty-" + keyutil.KeyPart(k.pointID)
-}
-
-type barTargetKey struct {
-	pointID string
-}
-
-// String formats the bar target key for diagnostics and automation.
-func (k barTargetKey) String() string {
-	return "bar-target-" + keyutil.KeyPart(k.pointID)
-}
-
 type barMarkCoord struct {
 	series int
 	point  int
@@ -75,7 +47,7 @@ type BarChartState struct {
 	uiCatLeft     []chart.Tick
 	uiCatBottom   []chart.Tick
 	barCacheRev   uint64
-	barKeyCache   map[barMarkCoord]any
+	barKeyCache   map[barMarkCoord]string
 	barLabelCache map[barMarkCoord]string
 }
 
@@ -114,15 +86,15 @@ func (s *BarChartState) syncBarCacheRevision() {
 	s.barCacheRev = rev
 }
 
-func (s *BarChartState) barMarkKeyFor(seriesIdx, pointIdx int, pointID, seriesID string) any {
+func (s *BarChartState) barMarkKeyFor(seriesIdx, pointIdx int, pointID, seriesID string) string {
 	coord := barMarkCoord{series: seriesIdx, point: pointIdx}
 	if key, ok := s.barKeyCache[coord]; ok {
 		return key
 	}
 	if s.barKeyCache == nil {
-		s.barKeyCache = make(map[barMarkCoord]any)
+		s.barKeyCache = make(map[barMarkCoord]string)
 	}
-	key := any(barMarkKey{pointID: pointID, seriesID: seriesID})
+	key := "bar-" + keyutil.KeyPart(pointID) + "|" + keyutil.KeyPart(seriesID)
 	s.barKeyCache[coord] = key
 	return key
 }

@@ -174,7 +174,7 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 	row.Children(func() {
 		Timer(o)
 		if sizeDyn {
-			ui.DynamicOn(func() button.Size { return controlButtonSize(readSize()) }, buildButtons)
+			mount.Keyed(func() button.Size { return controlButtonSize(readSize()) }, buildButtons)
 		} else {
 			buildButtons(controlButtonSize(initSize))
 		}

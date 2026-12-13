@@ -1,27 +1,40 @@
 package helptip
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func sectionSource(o Options) (func() []Section, bool) {
+	if o.SectionsFunc == nil {
+		return readers.Fixed(slices.Clone(o.Sections)), false
+	}
+	data := ui.NewMemoFunc(func() *[]Section {
+		v := slices.Clone(o.SectionsFunc())
+		return &v
+	}, nil)
+	return func() []Section { return *data.Get() }, true
+}
 
 type versionedOpenChange struct {
 	fn  func(bool)
 	rev uint64
 }
 
-func openChangeOpt(static func(bool), fn func() func(bool)) (read func() versionedOpenChange, dynamic bool) {
+func openChangeOpt(static func(bool), fn func() func(bool)) (read ui.Reader[*versionedOpenChange]) {
 	if fn != nil {
 		var rev uint64
-		m := ui.NewMemoFunc(func() versionedOpenChange {
+		return ui.NewMemoFunc(func() *versionedOpenChange {
 			rev++
-			return versionedOpenChange{fn: fn(), rev: rev}
+			return &versionedOpenChange{fn: fn(), rev: rev}
 		}, nil)
-		return m.Get, true
 	}
 	v := versionedOpenChange{fn: static, rev: 1}
-	return func() versionedOpenChange { return v }, false
+	return ui.NewSignal(&v)
 }
 
 func oledStrokeAttr(tok theme.Tokens, framed, active bool) s.Attr {

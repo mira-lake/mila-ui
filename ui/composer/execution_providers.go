@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -187,7 +188,7 @@ func renderExecutionProviderRail(
 
 	if narrow {
 		angle := float32(90)
-		if ui.Untrack(c.Direction) == ui.RightToLeft {
+		if peekDirection(c) == ui.RightToLeft {
 			angle = 270
 		}
 		bar := ui.Row().Style(style.Width(style.Fill), style.Height(44), style.Padding(0, 6), style.Gap(execProviderGap), style.Align(style.Center), style.Background(railBg))
@@ -340,7 +341,7 @@ func (s *ExecutionState) trackProviderScroll(sc ui.Element, providers []Executio
 	}
 	scroll := s.providerScroll
 	sc.TrackScroll(scroll)
-	ui.Watch(func() [4]float32 {
+	readers.WatchSnapshot(func() [4]float32 {
 		size := sc.Size().Get()
 		return [4]float32{size.Width, size.Height, scroll.MaxX(), scroll.MaxY()}
 	}, func(v, prev [4]float32) {

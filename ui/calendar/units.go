@@ -53,10 +53,10 @@ func buildCalendarUnits(
 							break
 						}
 						idx := n
-						unitSnap := ui.NewMemo(func() calendarUnitSnap {
+						unitSnap := ui.NewMemoFunc(func() *calendarUnitSnap {
 							sn := calMemo.Get()
 							if sn.dayGrid || idx >= sn.unitGrid.Count {
-								return calendarUnitSnap{columns: cols}
+								return &calendarUnitSnap{columns: cols}
 							}
 							d := sn.unitGrid.Dates[idx]
 							label := sn.monthNames[idx]
@@ -65,7 +65,7 @@ func buildCalendarUnits(
 							} else if sn.mode == CalendarQuarter {
 								label = fmt.Sprintf("Q%d", idx+1)
 							}
-							return calendarUnitSnap{
+							return &calendarUnitSnap{
 								visible:  true,
 								label:    label,
 								date:     d,
@@ -78,7 +78,7 @@ func buildCalendarUnits(
 								columns:  sn.unitGrid.Columns,
 								zoom:     sn.zoom,
 							}
-						})
+						}, func(a, b *calendarUnitSnap) bool { return *a == *b })
 
 						b := button.Button(
 							func() string { return unitSnap.Get().label },
@@ -189,7 +189,7 @@ func buildCalendarUnits(
 						readers.WatchSnapshot(func() unitPaintWatch {
 							return unitPaintWatch{
 								tok:      tokens.Get(),
-								un:       unitSnap.Get(),
+								un:       *unitSnap.Get(),
 								focused:  b.Focused(),
 								focusVis: b.FocusVisible(),
 							}

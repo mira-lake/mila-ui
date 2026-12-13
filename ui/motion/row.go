@@ -29,26 +29,28 @@ func ApplyRowMotion[T any, K comparable, V ui.BoolValue](list *ui.ListElement[T,
 	if list == nil {
 		return nil
 	}
-	_, dynamic, initial := readers.Bool(reduce)
-	if !dynamic && initial {
-		return list
-	}
 	reduced := Reduced(reduce)
+	if reduced != &alwaysReduced {
+		watchRowMotion(reduced, list.Valid, func(a ui.Animation) { list.MoveAnimation(a) })
+	}
+	return list
+}
+
+func watchRowMotion(reduced ui.Reader[bool], valid func() bool, move func(ui.Animation)) {
 	installed := false
 	ui.Watch(reduced.Get, func(off, _ bool) {
-		if !list.Valid() {
+		if !valid() {
 			return
 		}
 		if !off {
 			installed = true
-			list.MoveAnimation(SpringRow)
+			move(SpringRow)
 			return
 		}
 		if installed {
-			list.MoveAnimation(instantRowMoveAnimation)
+			move(instantRowMoveAnimation)
 		}
 	})
-	return list
 }
 
 // ApplyTableRowMotion configures native row move transitions on table.Rows and
@@ -97,16 +99,19 @@ func ApplyTableRowSurface[T any, K comparable, C s.ColorValue](table *ui.TableEl
 // and selected is false. Call it before cell content so content paints over the
 // column tint while selected rows keep their selection fill unobstructed.
 func TableCellSurface[S, R ui.BoolValue, C s.ColorValue](sorted S, selected R, sortedFill C) ui.Element {
-	readSorted, sortedDyn, initSorted := readers.Bool(sorted)
-	readSelected, selDyn, initSel := readers.Bool(selected)
-	readFill, fillDyn, initFill := colorSource(sortedFill)
+	sortedRead, sortedDyn, _ := readers.Bool(sorted)
+	selectedRead, selectedDyn, _ := readers.Bool(selected)
+	fillRead, fillDyn, _ := colorSource(sortedFill)
+	return tableCellSurface(sortedRead, selectedRead, fillRead, sortedDyn || selectedDyn || fillDyn)
+}
 
+func tableCellSurface(readSorted, readSelected func() bool, readFill func() s.Color, dynamic bool) ui.Element {
 	attrs := []s.Attr{
 		s.Position(s.Absolute),
 		s.Top(0), s.Bottom(0), s.Left(0), s.Right(0),
 	}
-	if !sortedDyn && !selDyn && !fillDyn {
-		if initSorted && !initSel && initFill.IsSet() {
+	if !dynamic {
+		if initFill := readFill(); readSorted() && !readSelected() && initFill.IsSet() {
 			attrs = append(attrs, s.Background(initFill))
 		}
 	} else {
@@ -131,6 +136,10 @@ func RowSelectionBorderStyle[V ui.BoolValue](selected V, border s.Color, width f
 		return s.Attr{}
 	}
 	readSel, dynamic, initSel := readers.Bool(selected)
+	return selectionBorder(stroke, readSel, dynamic, initSel)
+}
+
+func selectionBorder(stroke s.Attr, readSel func() bool, dynamic, initSel bool) s.Attr {
 	if !dynamic {
 		if initSel {
 			return stroke

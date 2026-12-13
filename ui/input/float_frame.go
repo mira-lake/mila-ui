@@ -8,7 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func floatStyleFrame(frame ui.Element, chrome *ui.Memo[fieldFrame], metrics *ui.Memo[floatMetrics], floating *ui.Memo[bool], motion floatMotion) {
+func floatStyleFrame(frame ui.Element, chrome *ui.Memo[*fieldFrame], metrics *ui.Memo[*floatMetrics], floating *ui.Memo[bool], motion floatMotion) {
 	aboveZero := ui.NewMemo(func() bool { return motion.lift.Get() > 0 })
 	frame.Style(s.Dynamic(func() s.Attr {
 		f := chrome.Get()
@@ -58,13 +58,13 @@ func (snap floatPaintSnap) notch(label ui.Element) floatNotchSpec {
 	}
 }
 
-func floatBindPaint(frame ui.Element, chrome *ui.Memo[fieldFrame], metrics *ui.Memo[floatMetrics], lift *ui.Animated, rtl ui.Reader[bool], readLabel func() string, label *ui.Element) {
+func floatBindPaint(frame ui.Element, chrome *ui.Memo[*fieldFrame], metrics *ui.Memo[*floatMetrics], lift *ui.Animated, rtl ui.Reader[bool], readLabel func() string, label *ui.Element) {
 	canvas, ok := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
 	if !ok {
 		return
 	}
 	readPaint := paintutil.Bind(func() floatPaintSnap {
-		snap := floatPaintSnap{fieldFrame: chrome.Get()}
+		snap := floatPaintSnap{fieldFrame: *chrome.Get()}
 		if !snap.hasNotch() {
 			return snap
 		}

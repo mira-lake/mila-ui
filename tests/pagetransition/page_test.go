@@ -535,3 +535,33 @@ func TestHiddenOrOffscreenRegionSwapsImmediatelyWithoutTimers(t *testing.T) {
 		t.Fatal("repeated interrupted swaps did not settle")
 	}
 }
+
+func TestRegionKeepsComparableKeyIdentity(t *testing.T) {
+	type route struct {
+		Name string
+		Tab  int
+	}
+	var current any
+	refresh := ui.NewSignal(0)
+	var mounted []any
+	h := testkit.New(t, func() {
+		pagetransition.Region(func() any {
+			refresh.Get()
+			return current
+		}, pagetransition.Options{Effect: pagetransition.None}, func(key any) {
+			mounted = append(mounted, key)
+			ui.Text("page")
+		})
+	})
+	first := route{Name: "files", Tab: 1}
+	second := route{Name: "files", Tab: 2}
+	for i, key := range []any{nil, first, first, second, (*route)(nil), nil} {
+		current = key
+		refresh.Set(i + 1)
+		h.Frame()
+	}
+	want := []any{nil, first, second, (*route)(nil), nil}
+	if !slices.Equal(mounted, want) {
+		t.Fatalf("mounted keys = %#v, want %#v", mounted, want)
+	}
+}

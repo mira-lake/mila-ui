@@ -86,7 +86,7 @@ func renderOrchBlockPill(
 	if blk.Batch != nil {
 		batchProg = *blk.Batch
 	}
-	activeHint := ui.NewSignal(orchActionHint{})
+	activeHint := ui.NewSignal(&orchActionHint{})
 
 	pillAccLabel := blk.ShortLabel(24)
 	switch {
@@ -142,7 +142,7 @@ func renderOrchBlockPill(
 
 	// Resolve both ends once per palette, outside the animation frames.
 	type pillColors struct{ base, edge, hover, hoverEdge, text s.Color }
-	colors := ui.NewMemo(func() pillColors {
+	colors := ui.NewMemoFunc(func() *pillColors {
 		tok := *tokens.Get()
 		// Restrained neutral foundation palette: prefixes (+2, ⚡ /compact) carry
 		// structural meaning without noisy permanent blue/yellow background washes.
@@ -166,8 +166,9 @@ func renderOrchBlockPill(
 			_, bTone, _ := batchPillTone(tok, batchProg)
 			hoverBorder = bTone.Mark
 		}
-		return pillColors{baseBg, baseBorder, hoverBg, hoverBorder, textCol}
-	})
+		value := pillColors{baseBg, baseBorder, hoverBg, hoverBorder, textCol}
+		return &value
+	}, func(a, b *pillColors) bool { return *a == *b })
 	hoverT := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut})
 	expandT := ui.NewAnimated(0, ui.Animation{Duration: 140 * time.Millisecond, Ease: overlay.EnterEase})
 	ui.Watch(hovered, func(on, _ bool) {
@@ -211,7 +212,7 @@ func renderOrchBlockPill(
 	// stays strictly zero-shadow and zero gray elevation fill while remaining
 	// crisp across Light, Dark, OLED, High Contrast, and RTL.
 	if isMerged {
-		rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+		rtl := peekDirection(c) == ui.RightToLeft
 		ui.Effect(func() { d.changes.Get(); pill.Repaint() })
 		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if !d.lifted || d.pressID != blk.ID {
@@ -232,7 +233,7 @@ func renderOrchBlockPill(
 		// Only the content glides. The pill and its native action hit targets
 		// take their new slot immediately, including during rapid deletion.
 
-		rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+		rtl := peekDirection(c) == ui.RightToLeft
 		if settle != nil {
 			content.Style(s.Dynamic(func() s.Attr {
 				dx := 6 * settle.Get()
@@ -371,7 +372,7 @@ func renderOrchBlockPill(
 		// publishes the newly laid-out pill's visibility.
 		pointer := hot.Get()
 		if pointer || visible.Get() {
-			t.consider(pill, blk, turnIdx, activeHint.Get(), pointer)
+			t.consider(pill, blk, turnIdx, *activeHint.Get(), pointer)
 		}
 	}
 }
@@ -407,7 +408,7 @@ func bindOrchReorderKeys(pill ui.Element, state *State, o OrchestrationOptions, 
 		})
 	}
 	previous, next := ui.KeyLeft, ui.KeyRight
-	if ui.Untrack(c.Direction) == ui.RightToLeft {
+	if peekDirection(c) == ui.RightToLeft {
 		previous, next = next, previous
 	}
 	if index > 0 {
@@ -513,7 +514,7 @@ func renderOrchMicroAction(
 	label string,
 	tone theme.Tone,
 	reduced bool,
-	activeHint *ui.Signal[orchActionHint],
+	activeHint *ui.Signal[*orchActionHint],
 	onClick func(),
 ) {
 	b := button.IconButton(label, icon, button.Style{
@@ -522,11 +523,12 @@ func renderOrchMicroAction(
 	}).Style(s.Width(orchMicroBtnSize), s.Height(orchMicroBtnSize)).Tooltip("").KeepFocus()
 
 	b.Key(key)
+	hint := &orchActionHint{icon: icon, label: label, tone: tone, underPointer: true}
 	update := func(on bool) {
 		if on {
-			activeHint.Set(orchActionHint{icon: icon, label: label, tone: tone, underPointer: true})
+			activeHint.Set(hint)
 		} else if activeHint.Peek().label == label {
-			activeHint.Set(orchActionHint{})
+			activeHint.Set(&orchActionHint{})
 		}
 	}
 	b.OnHover(update).OnFocus(update)

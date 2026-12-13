@@ -83,7 +83,7 @@ func (v *viewer) hunkBar() {
 	}
 	readers.WatchSnapshot(func() owner {
 		cfg := v.config.Get()
-		return owner{v.observed.Get(), cfg.revision, cfg.layout}
+		return owner{*v.observed.Get(), cfg.revision, cfg.layout}
 	}, func(_, _ owner) { h.clear() })
 	ui.DynamicOn(h.target.Get, func(a *editor.DiffHunkActions) {
 		if a == nil {
@@ -144,8 +144,15 @@ func (v *viewer) hunkBar() {
 			nav := diffviewercore.ComputeHunkNav(true, stats.Comparing, stats.Count, idx, inside)
 			refresh = refresh || v.nav.Peek() != nav
 		}
-		if h.pending || !refresh && h.last == ui.Untrack(func() barSample { return v.sampleBar(blocked) }) {
+		if h.pending {
 			return
+		}
+		if !refresh {
+			var sample barSample
+			readers.Untrack(func() { sample = v.sampleBar(blocked) })
+			if h.last == sample {
+				return
+			}
 		}
 		h.pending = true
 		v.c.Post(func() {
@@ -234,7 +241,8 @@ func (v *viewer) highlight(p *ui.Painter, r ui.Rect, idx int) {
 	if !ok {
 		return
 	}
-	hl, ok := diffviewercore.ComputeActiveHunkHighlight(top, bottom, d.ScrollY(), toCoreRect(r), ui.Untrack(v.c.Direction) == ui.RightToLeft)
+	rtl := ui.Untrack(func() bool { return v.c.Direction() == ui.RightToLeft })
+	hl, ok := diffviewercore.ComputeActiveHunkHighlight(top, bottom, d.ScrollY(), toCoreRect(r), rtl)
 	if !ok {
 		return
 	}

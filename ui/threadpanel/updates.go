@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,7 +40,7 @@ func scrollState(slot **ui.ScrollState) *ui.ScrollState {
 // Skip initial delivery so rebuilding a disclosure cannot trigger a change.
 func fieldSignal[T comparable](field *T, changed ...func()) *ui.Signal[T] {
 	value := ui.NewSignal(*field)
-	ui.Watch(value.Get, func(v, _ T) {
+	readers.WatchSnapshot(value.Get, func(v, _ T) {
 		if *field == v {
 			return
 		}
@@ -48,6 +50,10 @@ func fieldSignal[T comparable](field *T, changed ...func()) *ui.Signal[T] {
 		}
 	})
 	return value
+}
+
+func panelRTL(c *ui.Context) bool {
+	return ui.Untrack(func() bool { return c.Direction() == ui.RightToLeft })
 }
 
 func panelFrame() ui.Element { return ui.Column().Style(s.Size(s.Fill), s.MinWidth(0), s.MinHeight(0)) }
@@ -84,7 +90,7 @@ func (rows *sessionRows) row(index int, id string, depth int, open *bool, refres
 		row.Expanded(*open)
 	}
 	back, forward := ui.KeyLeft, ui.KeyRight
-	if ui.Untrack(ui.Current().Direction) == ui.RightToLeft {
+	if panelRTL(ui.Current()) {
 		back, forward = forward, back
 	}
 	row.OnKey(func(k ui.KeyEvent) bool {
@@ -134,64 +140,31 @@ func (rows *sessionRows) row(index int, id string, depth int, open *bool, refres
 	return row
 }
 
-// A release can reach a pressed child after its parent was disabled.
-// The disabled style makes this probe non-invertible before the next frame.
-func inputAvailable(root ui.Element) func() bool {
-	hidden := ui.Current().WindowHidden()
-	var probe ui.Element
-	root.Children(func() {
-		probe = ui.Box().Style(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Skew(45, 45))).IgnoreInput(true).PassThrough(true).AccessHidden(true)
-	})
-	return func() bool {
-		if !probe.Valid() || hidden.Peek() {
-			return false
-		}
-		_, _, ok := probe.WindowToLocal(0, 0)
-		return ok
-	}
-}
-
-// Capture can move between sibling controls on a secondary or middle
-// press. Only accept a primary release paired with this element's press.
-func acceptsClick(el ui.Element) func() bool {
-	available := inputAvailable(el)
-	c := ui.Current()
-	var primary, blocked bool
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			primary, blocked = ev.Button == 0, false
-		case ui.PointerRelease:
-			if ev.Button == 0 && !primary {
-				blocked = true
-				c.Post(func() { blocked = false })
-			}
-			primary = false
-		case ui.PointerCancel:
-			primary, blocked = false, false
-		}
-	})
-	return func() bool { return !blocked && available() }
+func panelPress(el ui.Element) *mount.PressGuard {
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(el)
+	return mount.GuardPress(el, probe, nil, ui.Current().WindowHidden().Peek)
 }
 
 func onPanelClick(el ui.Element, action func()) ui.Element {
-	accept := acceptsClick(el)
-	return el.OnClick(func() {
-		if action != nil && accept() {
-			action()
-		}
-	})
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(el)
+	hidden := ui.Current().WindowHidden()
+	// Scroll overlays can receive the observed release while the native
+	// button retains capture. Track that button's action for the whole press.
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	mount.BindOwnerClick(el, &alive, mount.StaticOwner(&action),
+		func(fn *func()) bool { return *fn != nil },
+		func(fn *func()) { (*fn)() },
+		mount.ClickOptions{Unavailable: func() bool {
+			return !el.Valid() || hidden.Peek() || probe.IsDisabledSync()
+		}})
+	return el
 }
 
-// A passive layout probe follows both inherited and chained disabled state.
-// It observes style resolution without posting work from the paint path.
-func disabledProbe(root ui.Element) ui.Reader[bool] {
-	var probe ui.Element
-	root.Children(func() {
-		probe = ui.Box().Style(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1))).IgnoreInput(true).PassThrough(true).AccessHidden(true)
-	})
-	size := probe.Size()
-	return ui.NewMemo(func() bool { return size.Get().Width > 0 })
+type panelSnapshot struct {
+	prepare, build func()
 }
 
 // Keep snapshot dependencies separate from reads made by child controls.
@@ -199,15 +172,28 @@ func disabledProbe(root ui.Element) ui.Reader[bool] {
 // Only track a size here when it selects the panel layout. Child controls
 // that fit their own viewport should not remount the surrounding editors.
 func mountSnapshot[D, O any](updates *panelUpdates, size ui.Reader[ui.Size], data D, opts O, read func() (D, O), build func(D, O), prepare ...func(D, O)) {
-	type snapshot struct {
-		data    D
-		options O
-	}
+	mountPanel(updates, size, func() *panelSnapshot {
+		d, o := data, opts
+		if read != nil {
+			d, o = read()
+		}
+		return &panelSnapshot{
+			prepare: func() {
+				for _, sync := range prepare {
+					sync(d, o)
+				}
+			},
+			build: func() { build(d, o) },
+		}
+	})
+}
+
+func mountPanel(updates *panelUpdates, size ui.Reader[ui.Size], capture func() *panelSnapshot) {
 	c := ui.Current()
 	tokens := ui.NewMemo(theme.TokensOf().Get)
-	direction := ui.NewMemo(c.Direction)
-	current := ui.NewSignal((*snapshot)(nil))
-	ui.Watch(func() *snapshot {
+	direction := ui.NewMemo(func() int { return int(c.Direction()) })
+	current := ui.NewSignal((*panelSnapshot)(nil))
+	readers.WatchSnapshot(func() *panelSnapshot {
 		updates.changes()
 		tokens.Get()
 		if size != nil {
@@ -218,23 +204,17 @@ func mountSnapshot[D, O any](updates *panelUpdates, size ui.Reader[ui.Size], dat
 		c.Locale()
 		c.Zoom()
 		c.WindowHidden().Get()
-		d, o := data, opts
-		if read != nil {
-			d, o = read()
-		}
-		return &snapshot{d, o}
-	}, func(s, _ *snapshot) {
+		return capture()
+	}, func(s, _ *panelSnapshot) {
 		if updates.cancelPreview != nil {
 			updates.cancelPreview()
 		}
-		for _, sync := range prepare {
-			sync(s.data, s.options)
-		}
+		s.prepare()
 		current.Set(s)
 	})
-	ui.DynamicOn(current.Get, func(s *snapshot) {
+	ui.DynamicOn(current.Get, func(s *panelSnapshot) {
 		if s != nil {
-			build(s.data, s.options)
+			s.build()
 		}
 	})
 }

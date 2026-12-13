@@ -3,7 +3,6 @@ package markdown
 import (
 	"embed"
 	"io/fs"
-	"math"
 	"time"
 
 	mygoi18n "github.com/egoist/mygo/i18n"
@@ -11,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -35,168 +34,6 @@ func mustFenceCopyCatalog() *mygoi18n.Catalog {
 	return cat
 }
 
-func sameHostTheme(a, b *ui.Theme, winActive bool) bool {
-	if a == b {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	if *a == *b {
-		return true
-	}
-	if !winActive {
-		ac, bc := *a, *b
-		ac.Accent, bc.Accent = s.Color{}, s.Color{}
-		return ac == bc
-	}
-	return false
-}
-
-type hostProbe struct {
-	c         *ui.Context
-	root      ui.Element
-	palette   paintutil.ScopedTokens
-	winActive ui.Reader[bool]
-	disSig    *ui.Signal[bool]
-	widthSig  *ui.Signal[float32]
-	heightSig *ui.Signal[float32]
-	alive     bool
-
-	// Single in-flight Post coalescing state.
-	pending       bool
-	pendingCancel bool
-	pendingDis    bool
-	pendingW      float32
-	pendingH      float32
-	pendingTheme  *ui.Theme
-
-	postEnqueues int
-}
-
-func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
-	baseTokens := theme.TokensOf()
-	var winActive ui.Reader[bool]
-	var initOverride *ui.Theme
-	if c != nil {
-		winActive = c.WindowActive()
-		base := baseTokens.Peek()
-		initOverride = paintutil.InitialThemeOverride(base)
-		if initOverride != nil && winActive != nil && !winActive.Peek() && sameHostTheme(initOverride, base.Native, false) {
-			initOverride = nil
-		}
-	}
-	p := &hostProbe{
-		c:         c,
-		root:      root,
-		palette:   paintutil.ScopedTokens{Base: baseTokens, Override: ui.NewSignalFunc(initOverride, paintutil.SameTheme)},
-		winActive: winActive,
-		disSig:    ui.NewSignal(false),
-		widthSig:  ui.NewSignal[float32](0),
-		heightSig: ui.NewSignal[float32](0),
-		alive:     true,
-	}
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.pending = false
-		p.pendingCancel = true
-		p.pendingTheme = nil
-	})
-	if !root.Valid() {
-		return p
-	}
-	var box ui.Element
-	root.Children(func() {
-		box = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	if !box.Valid() {
-		return p
-	}
-	box.Draw(func(painter *ui.Painter, _ ui.Rect) {
-		if !root.Valid() {
-			return
-		}
-		rb := root.Bounds()
-		p.sample(painter.Theme(), painter.Disabled(), rb.W, rb.H)
-	})
-	return p
-}
-
-func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w, h float32) {
-	if p == nil || !p.alive {
-		return
-	}
-	baseTok := p.palette.Base.Peek()
-	active := p.winActive == nil || p.winActive.Peek()
-	var desiredTheme *ui.Theme
-	if nt != nil && (baseTok == nil || baseTok.Native == nil || !sameHostTheme(nt, baseTok.Native, active)) {
-		cp := *nt
-		desiredTheme = &cp
-	}
-	themeChanged := !sameHostTheme(desiredTheme, p.palette.Override.Peek(), active)
-	if !themeChanged {
-		desiredTheme = p.palette.Override.Peek()
-	}
-	disChanged := paintDisabled != p.disSig.Peek()
-	widthChanged := w > 0 && math.Abs(float64(w-p.widthSig.Peek())) > 0.5
-	if !widthChanged {
-		w = p.widthSig.Peek()
-	}
-	heightChanged := h >= 0 && math.Abs(float64(h-p.heightSig.Peek())) > 0.5
-	if !heightChanged {
-		h = p.heightSig.Peek()
-	}
-
-	p.pendingDis = paintDisabled
-	p.pendingW = w
-	p.pendingH = h
-	p.pendingTheme = desiredTheme
-
-	if !themeChanged && !disChanged && !widthChanged && !heightChanged {
-		// In-flight A -> B -> A reversal cancels the pending delivery without
-		// enqueuing an additional Post callback.
-		if p.pending {
-			p.pendingCancel = true
-		}
-		return
-	}
-	p.pendingCancel = false
-	if p.pending {
-		// Keep a single in-flight Post callback; it reads the latest pending fields.
-		return
-	}
-	p.pending = true
-	p.postEnqueues++
-	p.c.Post(func() {
-		p.pending = false
-		if !p.alive || p.pendingCancel {
-			p.pendingCancel = false
-			return
-		}
-		dis := p.pendingDis
-		desired := p.pendingTheme
-		pw := p.pendingW
-		ph := p.pendingH
-		if p.disSig.Peek() != dis {
-			p.disSig.Set(dis)
-		}
-		if !paintutil.SameTheme(p.palette.Override.Peek(), desired) {
-			p.palette.Override.Set(desired)
-		}
-		if pw > 0 && math.Abs(float64(pw-p.widthSig.Peek())) > 0.5 {
-			p.widthSig.Set(pw)
-		}
-		if ph >= 0 && math.Abs(float64(ph-p.heightSig.Peek())) > 0.5 {
-			p.heightSig.Set(ph)
-		}
-	})
-}
-
 func resolvePaintColor(p *ui.Painter, col s.Color) s.Color {
 	if p != nil && col.Themed() {
 		if t := p.Theme(); t != nil {
@@ -206,131 +43,33 @@ func resolvePaintColor(p *ui.Painter, col s.Color) s.Color {
 	return col
 }
 
-func isStringSourceDynamic[S ui.StringValue](v S) bool {
-	switch x := any(v).(type) {
-	case func() string:
-		return x != nil
-	case *ui.Signal[string]:
-		return x != nil
-	case *ui.Memo[string]:
-		return x != nil
-	case *ui.Async[string]:
-		return x != nil
-	default:
-		return false
-	}
-}
-
-// clickGuard suppresses bogus clicks from sibling secondary/middle-button press
-// capture, zero-frame ancestor disable, and press-to-release source or owner
-// changes.
-type clickGuard struct {
-	b               ui.Element
-	isDisabled      func() bool
-	captureToken    func() any
-	secondaryStolen bool
-	sawPrimaryDown  bool
-	pressToken      any
-	hasPressToken   bool
-}
-
-func newClickGuard(b ui.Element, isDisabled func() bool, captureToken func() any) *clickGuard {
-	g := &clickGuard{
-		b:            b,
-		isDisabled:   isDisabled,
-		captureToken: captureToken,
-	}
-	if !b.Valid() {
-		return g
-	}
-	b.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				if g.isDisabled != nil && g.isDisabled() {
-					g.secondaryStolen = true
-					g.sawPrimaryDown = false
-					g.hasPressToken = false
-					return
-				}
-				g.secondaryStolen = false
-				g.sawPrimaryDown = true
-				if g.captureToken != nil {
-					g.pressToken = g.captureToken()
-					g.hasPressToken = true
-				}
-			} else {
-				g.secondaryStolen = true
-				g.sawPrimaryDown = false
-				g.hasPressToken = false
-			}
-		case ui.InputPointerUp:
-			if ev.Canceled {
-				g.secondaryStolen = false
-				g.sawPrimaryDown = false
-				g.hasPressToken = false
-				return
-			}
-			if ev.Button == 0 && !g.sawPrimaryDown {
-				g.secondaryStolen = true
-				g.hasPressToken = false
-			}
-		case ui.InputKeyDown:
-			if ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace {
-				g.sawPrimaryDown = false
-				if g.isDisabled != nil && g.isDisabled() {
-					g.secondaryStolen = true
-					g.hasPressToken = false
-					return
-				}
-				g.secondaryStolen = false
-				if g.captureToken != nil {
-					g.pressToken = g.captureToken()
-					g.hasPressToken = true
-				}
-			}
-		}
-	})
-	return g
-}
-
-func (g *clickGuard) install(action func()) {
-	if g == nil || !g.b.Valid() || action == nil {
-		return
-	}
-	g.b.OnClick(func() {
-		stolen := g.secondaryStolen
-		tokenOK := !g.hasPressToken || g.captureToken == nil || g.pressToken == g.captureToken()
-		g.secondaryStolen = false
-		g.sawPrimaryDown = false
-		g.hasPressToken = false
-		g.pressToken = nil
-		if stolen || !tokenOK {
-			return
-		}
-		if g.isDisabled != nil && g.isDisabled() {
-			return
-		}
-		action()
-	})
-}
-
+// Check availability on both sides of a gesture and pin the action to the
+// source or owner that was current when the press started.
 func attachClickGuard(b ui.Element, isDisabled func() bool, captureToken func() any, action func()) {
 	if !b.Valid() || action == nil {
 		return
 	}
-	newClickGuard(b, isDisabled, captureToken).install(action)
-}
-
-type copySourceKey struct {
-	ownerGen uint64
-	source   string
+	blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+		if isDisabled != nil && isDisabled() {
+			return readers.False
+		}
+		if captureToken == nil {
+			return nil
+		}
+		token := captureToken()
+		return func() bool { return token == captureToken() }
+	})
+	b.OnClick(func() {
+		if !blocked() && (isDisabled == nil || !isDisabled()) {
+			action()
+		}
+	})
 }
 
 func buildSourceCopyTool(
 	c *ui.Context,
 	st *State,
-	source ui.Reader[copySourceKey],
+	source func() string,
 	text func() string,
 	isDisabled func() bool,
 	isInactiveNow func() bool,
@@ -338,9 +77,8 @@ func buildSourceCopyTool(
 	captureToken func() any,
 	reduced ui.Reader[bool],
 ) (ui.Element, ui.Reader[clipboard.Status]) {
-	const feedbackDuration = 2 * time.Second
 	status := ui.NewSignal(clipboard.Idle).OwnedWrite()
-	label := ui.NewMemo(func() string {
+	label := func() string {
 		key := "markdownCopySource"
 		switch status.Get() {
 		case clipboard.Succeeded:
@@ -349,7 +87,7 @@ func buildSourceCopyTool(
 			key = "copyFailed"
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
-	})
+	}
 	var b ui.Element
 	pendingHost := ui.Box().Style(s.Shrink(0)).DimDisabled(false)
 	bStyle := button.Style{
@@ -365,110 +103,9 @@ func buildSourceCopyTool(
 		}).KeepFocus()
 	})
 
-	var (
-		attempt             uint64
-		unmounted           bool
-		restoreFocusPending bool
-		cancelTimer         func()
-	)
-
-	cancelPendingTimer := func() {
-		if cancelTimer != nil {
-			cancelTimer()
-			cancelTimer = nil
-		}
-	}
-
-	retire := func() {
-		attempt++
-		restoreFocusPending = false
-		cancelPendingTimer()
-		if status.Peek() != clipboard.Idle {
-			status.Set(clipboard.Idle)
-		}
-	}
-
-	if source != nil {
-		initialized := false
-		readers.WatchSnapshot(source.Get, func(_, _ copySourceKey) {
-			if initialized {
-				retire()
-			}
-			initialized = true
-		})
-	}
-	if hostInactive != nil {
-		ui.Watch(hostInactive.Get, func(inactive, _ bool) {
-			if inactive {
-				retire()
-			}
-		})
-	}
-
-	unregister := st.registerCopyRetire(retire)
-	ui.OnCleanup(func() {
-		unmounted = true
-		unregister()
-		attempt++
-		cancelPendingTimer()
-	})
-
-	effectiveDisabled := func() bool {
-		if status.Peek() == clipboard.Pending {
-			return true
-		}
-		if isDisabled != nil && isDisabled() {
-			return true
-		}
-		return isInactiveNow != nil && isInactiveNow()
-	}
-
-	start := func() {
-		if unmounted || effectiveDisabled() {
-			return
-		}
-		cancelPendingTimer()
-		restoreFocusPending = ui.Untrack(b.Focused)
-		attempt++
-		myAttempt := attempt
-		val := ""
-		if text != nil {
-			val = text()
-		}
-		status.Set(clipboard.Pending)
-		c.WriteClipboardThen(val, func(err error) {
-			if unmounted || myAttempt != attempt {
-				return
-			}
-			if isInactiveNow != nil && isInactiveNow() {
-				retire()
-				return
-			}
-			next := clipboard.Succeeded
-			if err != nil {
-				next = clipboard.Failed
-			}
-			status.Set(next)
-			cancelTimer = c.After(feedbackDuration, func() {
-				if !unmounted && myAttempt == attempt {
-					cancelTimer = nil
-					status.Set(clipboard.Idle)
-				}
-			})
-		})
-	}
-
-	attachClickGuard(b, effectiveDisabled, captureToken, start)
-	b.Busy(func() bool { return status.Get() == clipboard.Pending })
-	pendingHost.Disabled(func() bool { return status.Get() == clipboard.Pending })
-	readers.WatchSnapshot(status.Get, func(next, prev clipboard.Status) {
-		if prev == clipboard.Pending && next != clipboard.Pending && restoreFocusPending {
-			restoreFocusPending = false
-			if !unmounted && !ui.Untrack(b.Focused) && !ui.Untrack(c.Root().FocusWithin) && !effectiveDisabled() {
-				b.Focus()
-			}
-		}
-	})
+	feedback := copyFeedback{c: c, btn: b, status: status, text: text, disabled: isDisabled, inactive: isInactiveNow}
+	feedback.bind(st, source, hostInactive, captureToken)
+	pendingHost.Disabled(feedback.pending)
 
 	return b, status
 }
@@ -504,63 +141,7 @@ func buildFenceCopyButton(
 	captureToken func() any,
 	reduced ui.Reader[bool],
 ) ui.Element {
-	const feedbackDuration = 2 * time.Second
 	status := ui.NewSignal(clipboard.Idle).OwnedWrite()
-	var (
-		attempt             uint64
-		unmounted           bool
-		restoreFocusPending bool
-		cancelTimer         func()
-	)
-	cancelPendingTimer := func() {
-		if cancelTimer != nil {
-			cancelTimer()
-			cancelTimer = nil
-		}
-	}
-	retire := func() {
-		attempt++
-		restoreFocusPending = false
-		cancelPendingTimer()
-		if status.Peek() != clipboard.Idle {
-			status.Set(clipboard.Idle)
-		}
-	}
-
-	unregister := st.registerCopyRetire(retire)
-	ui.OnCleanup(func() {
-		unmounted = true
-		unregister()
-		attempt++
-		cancelPendingTimer()
-	})
-
-	// Retire receipt if the code content itself changes after being copied.
-	initialized := false
-	ui.Watch(code, func(_, _ string) {
-		if initialized {
-			retire()
-		}
-		initialized = true
-	})
-
-	// Immediately cancel active receipt timers and pending async feedback when
-	// the host becomes disabled, hidden, or out of view.
-	if hostInactive != nil {
-		ui.Watch(hostInactive.Get, func(inactive, _ bool) {
-			if inactive {
-				retire()
-			}
-		})
-	}
-	if reduced != nil {
-		ui.Watch(reduced.Get, func(next, prev bool) {
-			if next && !prev {
-				retire()
-			}
-		})
-	}
-
 	label := func() string { return fenceCopyText(c, "copyCode") }
 	content := func() {
 		ui.Icon(func() *ui.SVG { return copyGlyph(status.Get()) }).
@@ -606,59 +187,118 @@ func buildFenceCopyButton(
 			KeepFocus()
 	})
 
-	effectiveDisabled := func() bool {
-		if ui.Untrack(open) || status.Peek() == clipboard.Pending {
-			return true
-		}
-		if isDisabled != nil && isDisabled() {
-			return true
-		}
-		return isInactiveNow != nil && isInactiveNow()
-	}
-
-	start := func() {
-		if unmounted || effectiveDisabled() {
-			return
-		}
-		cancelPendingTimer()
-		restoreFocusPending = ui.Untrack(btn.Focused)
-		attempt++
-		myAttempt := attempt
-		val := ui.Untrack(code)
-		status.Set(clipboard.Pending)
-		c.WriteClipboardThen(val, func(err error) {
-			if unmounted || myAttempt != attempt {
-				return
+	feedback := copyFeedback{c: c, btn: btn, status: status, text: code, open: open, disabled: isDisabled, inactive: isInactiveNow}
+	feedback.bind(st, code, hostInactive, captureToken)
+	if reduced != nil {
+		ui.Watch(reduced.Get, func(next, prev bool) {
+			if next && !prev {
+				feedback.retire()
 			}
-			if isInactiveNow != nil && isInactiveNow() {
-				retire()
-				return
-			}
-			next := clipboard.Succeeded
-			if err != nil {
-				next = clipboard.Failed
-			}
-			status.Set(next)
-			cancelTimer = c.After(feedbackDuration, func() {
-				if !unmounted && myAttempt == attempt {
-					cancelTimer = nil
-					status.Set(clipboard.Idle)
-				}
-			})
 		})
 	}
+	return btn
+}
 
-	attachClickGuard(btn, effectiveDisabled, captureToken, start)
-	btn.Busy(func() bool { return status.Get() == clipboard.Pending })
+// The source and fence controls share one write lifecycle. Changing the
+// content or owner invalidates both a pending reply and its feedback timer.
+type copyFeedback struct {
+	c                        *ui.Context
+	btn                      ui.Element
+	status                   *ui.Signal[clipboard.Status]
+	text                     func() string
+	open, disabled, inactive func() bool
+	attempt                  uint64
+	unmounted, restoreFocus  bool
+	cancelTimer              func()
+}
 
-	readers.WatchSnapshot(status.Get, func(next, prev clipboard.Status) {
-		if prev == clipboard.Pending && next != clipboard.Pending && restoreFocusPending {
-			restoreFocusPending = false
-			if !unmounted && !ui.Untrack(btn.Focused) && !ui.Untrack(c.Root().FocusWithin) && !effectiveDisabled() {
-				btn.Focus()
+func (f *copyFeedback) pending() bool { return f.status.Get() == clipboard.Pending }
+
+func (f *copyFeedback) blocked() bool {
+	return f.unmounted || f.status.Peek() == clipboard.Pending ||
+		f.open != nil && ui.Untrack(f.open) || f.disabled != nil && f.disabled() || f.inactive != nil && f.inactive()
+}
+
+func (f *copyFeedback) cancel() {
+	if f.cancelTimer != nil {
+		f.cancelTimer()
+		f.cancelTimer = nil
+	}
+}
+
+func (f *copyFeedback) retire() {
+	f.attempt++
+	f.restoreFocus = false
+	f.cancel()
+	if f.status.Peek() != clipboard.Idle {
+		f.status.Set(clipboard.Idle)
+	}
+}
+
+func (f *copyFeedback) bind(st *State, source func() string, hostInactive ui.Reader[bool], captureToken func() any) {
+	unregister := st.registerCopyRetire(f.retire)
+	ui.OnCleanup(func() {
+		f.unmounted = true
+		unregister()
+		f.attempt++
+		f.cancel()
+	})
+	if source != nil {
+		initialized := false
+		ui.Watch(source, func(_, _ string) {
+			if initialized {
+				f.retire()
+			}
+			initialized = true
+		})
+	}
+	if hostInactive != nil {
+		ui.Watch(hostInactive.Get, func(inactive, _ bool) {
+			if inactive {
+				f.retire()
+			}
+		})
+	}
+	attachClickGuard(f.btn, f.blocked, captureToken, f.write)
+	f.btn.Busy(f.pending)
+	readers.WatchSnapshot(f.status.Get, func(next, prev clipboard.Status) {
+		if prev == clipboard.Pending && next != clipboard.Pending && f.restoreFocus {
+			f.restoreFocus = false
+			if !f.blocked() && !ui.Untrack(f.btn.Focused) && !ui.Untrack(f.c.Root().FocusWithin) {
+				f.btn.Focus()
 			}
 		}
 	})
+}
 
-	return btn
+func (f *copyFeedback) write() {
+	f.cancel()
+	f.restoreFocus = ui.Untrack(f.btn.Focused)
+	f.attempt++
+	attempt := f.attempt
+	value := ""
+	if f.text != nil {
+		value = ui.Untrack(f.text)
+	}
+	f.status.Set(clipboard.Pending)
+	f.c.WriteClipboardThen(value, func(err error) {
+		if f.unmounted || attempt != f.attempt {
+			return
+		}
+		if f.inactive != nil && f.inactive() {
+			f.retire()
+			return
+		}
+		next := clipboard.Succeeded
+		if err != nil {
+			next = clipboard.Failed
+		}
+		f.status.Set(next)
+		f.cancelTimer = f.c.After(2*time.Second, func() {
+			if !f.unmounted && attempt == f.attempt {
+				f.cancelTimer = nil
+				f.status.Set(clipboard.Idle)
+			}
+		})
+	})
 }

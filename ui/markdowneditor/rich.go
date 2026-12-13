@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -55,7 +56,7 @@ func (v *view) richBody() {
 			canvas := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
 			canvas.Children(func() {
 				theme.WithTokens(ui.NewMemo(v.canvasTokens), func() {
-					ui.DynamicOn(v.richConfig, v.mountRich)
+					mount.Keyed(v.richConfig, v.mountRich)
 				}).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0))
 				v.overlays(canvas)
 			})

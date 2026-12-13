@@ -273,7 +273,7 @@ func mountExecution(st *ExecutionState, o ExecutionOptions, picker bool, width f
 		return &opts
 	})
 	host.Disabled(func() bool { return cfg.Get().Disabled })
-	gate := observeAvailability(host)
+	gate := trackAvailability(host)
 	mount := func(state *ExecutionState) {
 		if state == nil {
 			panic("composer: execution requires a non-nil state")
@@ -339,9 +339,10 @@ func mountExecution(st *ExecutionState, o ExecutionOptions, picker bool, width f
 		}, func(l layout) {
 			alive := true
 			ui.OnCleanup(func() { alive = false })
-			guard := func() bool {
-				return alive && state == owner() && !l.blocked && !cfg.Peek().Disabled && !gate.blocked() && (!picker || state.open.Peek())
+			canInteract := func() bool {
+				return alive && state == owner() && !l.blocked && !cfg.Peek().Disabled && !gate.blocked()
 			}
+			guard := func() bool { return canInteract() && (!picker || state.open.Peek()) }
 			live := ui.NewMemo(func() *ExecutionOptions {
 				v := *cfg.Get()
 				if v.LevelTitle == "" {
@@ -356,7 +357,7 @@ func mountExecution(st *ExecutionState, o ExecutionOptions, picker bool, width f
 			opts := *live.Peek()
 			opts.OptionsFunc = func() ExecutionOptions { return *live.Get() }
 			if picker {
-				executionTrigger(state, opts, func() bool { return alive && state == owner() && !l.blocked && !cfg.Peek().Disabled && !gate.blocked() })
+				executionTrigger(state, opts, canInteract)
 			} else {
 				executionCard(state, opts, width)
 			}

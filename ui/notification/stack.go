@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -407,7 +408,8 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 		return w-2*scrollShadowPadding < compactCardWidth
 	})
 
-	initState := ui.Untrack(readState)
+	var initState *State
+	readers.Untrack(func() { initState = readState() })
 	if initState != nil {
 		initState.ctx = c
 		initState.vp = vp
@@ -551,7 +553,7 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 	// Observe reactive StateFunc swaps (always reading mountedSig so static
 	// closures never trip StaticEffects).
 	if o.StateFunc != nil {
-		ui.Watch(func() *State {
+		readers.WatchSnapshot(func() *State {
 			if !vp.mountedSig.Get() {
 				return nil
 			}
@@ -575,7 +577,7 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 	// Keep managed countdown timers synced with hover, focus, cards, and window state.
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	ui.Watch(func() [5]int {
+	readers.WatchSnapshot(func() [5]int {
 		mounted := vp.mountedSig.Get()
 		hov := vp.hoveredSig.Get()
 		hid := winHidden.Get()

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -55,12 +56,12 @@ type view struct {
 	st              *editor.State
 	o               Options
 	c               *ui.Context
-	input, sentinel ui.Element
-	version         *ui.Memo[source]
+	input           ui.Element
+	probe           *paintutil.HostProbe
+	version         *ui.Memo[*source]
 	modified        *ui.Memo[bool]
 	changed         *ui.Signal[uint64]
 	owner           owner
-	tools           toolPress
 	generation      uint64
 	find            *ui.Signal[*editor.FindBar]
 	line            *ui.Signal[*editor.GoToLineBar]
@@ -150,14 +151,15 @@ func CodeEditor(st *editor.State, o Options) ui.Element {
 	v := &view{
 		st: st, o: o, c: c, hidden: c.WindowHidden(),
 		changed: ui.NewSignal(uint64(0)),
+		probe:   paintutil.NewHostProbe(false, nil, nil),
 		find:    ui.NewSignal[*editor.FindBar](nil).OwnedWrite(),
 		line:    ui.NewSignal[*editor.GoToLineBar](nil).OwnedWrite(),
 	}
-	v.version = ui.NewMemo(func() source {
+	v.version = ui.NewMemoFunc(func() *source {
 		revision := v.revision()
 		version := st.Version()
-		return source{owner{st.Buffer, revision}, version}
-	})
+		return &source{owner{st.Buffer, revision}, version}
+	}, func(a, b *source) bool { return *a == *b })
 	v.modified = ui.NewMemo(func() bool {
 		v.version.Get()
 		return v.dirty()

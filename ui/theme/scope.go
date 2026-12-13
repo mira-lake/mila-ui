@@ -68,11 +68,13 @@ func (r *rootTokensReader) Get() *Tokens {
 
 // Peek reads the tokens for the current window without subscribing.
 func (r *rootTokensReader) Peek() *Tokens {
-	native := ui.Untrack(r.c.Theme)
+	var native *ui.Theme
+	readers.Untrack(func() { native = r.c.Theme() })
 	if src := r.source(native); src != nil {
 		return src.Peek()
 	}
-	prefs := ui.Untrack(r.c.Preferences)
+	var prefs ui.Preferences
+	readers.Untrack(func() { prefs = r.c.Preferences() })
 	return nativeTokensPtr(native, prefs.HighContrast, prefs.ReduceTransparency)
 }
 
@@ -252,6 +254,10 @@ func AdoptOptions(opts ui.Reader[AppearanceOptions]) *ui.Memo[*Tokens] {
 // Replacing the native window theme detaches the appearance overrides,
 // even if the replacement has the same native colors.
 func AdoptAppearance[V AppearanceSource](app V) *ui.Memo[*Tokens] {
+	return mountAppearance(app)
+}
+
+func mountAppearance(app any) *ui.Memo[*Tokens] {
 	c := ui.Current()
 	memo := appearanceMemo(c, app, nil)
 	adoptTokens(memo, false)
@@ -294,7 +300,7 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 	}
 
 	sc := getOrCreateScope(c)
-	initial := ui.Untrack(func() *Tokens { return norm.Get() })
+	initial := norm.Peek()
 	cp := *nativeOf(initial)
 	rootNative := &cp
 
@@ -303,7 +309,7 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 	needInitial := !sc.hasInitial
 	scopesMu.Unlock()
 	if needInitial {
-		captureInitial = ui.Untrack(func() *ui.Theme { return c.Theme() })
+		readers.Untrack(func() { captureInitial = c.Theme() })
 	}
 
 	scopesMu.Lock()
@@ -320,7 +326,7 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 
 	c.SetTheme(rootNative)
 
-	ui.Watch(func() *Tokens {
+	readers.WatchSnapshot(func() *Tokens {
 		scopesMu.Lock()
 		active := sc.rootGen == gen
 		scopesMu.Unlock()
@@ -438,11 +444,14 @@ func WithTokens(tokens ui.Reader[*Tokens], build func()) ui.Element {
 // statically or dynamically from a signal/memo/func) inherits the enclosing
 // theme scope rather than resetting to Light.
 func WithAppearance[V AppearanceSource](app V, build func()) ui.Element {
-	if isStaticEmptyAppearance(app) {
+	return mountScopedAppearance(app, build)
+}
+
+func mountScopedAppearance(app any, build func()) ui.Element {
+	if a, ok := app.(*Appearance); readers.IsNil(app) || (ok && a.Theme == nil) {
 		return WithTokens(nil, build)
 	}
-	parent := TokensOf()
-	return WithTokens(appearanceMemo(ui.Current(), app, parent), build)
+	return WithTokens(appearanceMemo(ui.Current(), app, TokensOf()), build)
 }
 
 // WithOptions mounts a scoped subtree under opts, honoring live HighContrast
@@ -471,7 +480,8 @@ func WithOptions(opts ui.Reader[AppearanceOptions], build func()) ui.Element {
 // the same sample. Without a reader, only raw scoped themes are pinned.
 // No children are added during this read.
 func enclosingRegisteredReader(c *ui.Context) (ui.Reader[*Tokens], *ui.Theme) {
-	mounted := ui.Untrack(c.Theme)
+	var mounted *ui.Theme
+	readers.Untrack(func() { mounted = c.Theme() })
 	var root ui.Reader[*Tokens]
 	if sc := lookupScope(c); sc != nil {
 		scopesMu.Lock()
@@ -489,7 +499,9 @@ func enclosingRegisteredReader(c *ui.Context) (ui.Reader[*Tokens], *ui.Theme) {
 		}
 	}
 	var window *ui.Theme
-	c.Root().Children(func() { window = ui.Untrack(c.Theme) })
+	c.Root().Children(func() {
+		readers.Untrack(func() { window = c.Theme() })
+	})
 	if mounted != window {
 		return nil, mounted
 	}
@@ -558,47 +570,23 @@ func TextRoleStyle(role TextRole) s.Attr {
 	})
 }
 
-func isStaticEmptyAppearance[V AppearanceSource](src V) bool {
-	switch x := any(src).(type) {
+func appearanceMemo(c *ui.Context, src any, parent ui.Reader[*Tokens]) *ui.Memo[*Tokens] {
+	var read func() *Appearance
+	switch x := src.(type) {
 	case *Appearance:
-		return x == nil || x.Theme == nil
+		read = readers.Fixed(x)
 	case func() *Appearance:
-		return x == nil
-	case *ui.Signal[*Appearance]:
-		return x == nil
-	case *ui.Memo[*Appearance]:
-		return x == nil
-	default:
-		return true
-	}
-}
-
-func appearanceMemo[V AppearanceSource](c *ui.Context, src V, parent ui.Reader[*Tokens]) *ui.Memo[*Tokens] {
-	read := func() *Appearance {
-		switch x := any(src).(type) {
-		case *Appearance:
-			return x
-		case func() *Appearance:
-			if x == nil {
-				return nil
-			}
-			return x()
-		case *ui.Signal[*Appearance]:
-			if x == nil {
-				return nil
-			}
-			return x.Get()
-		case *ui.Memo[*Appearance]:
-			if x == nil {
-				return nil
-			}
-			return x.Get()
-		default:
-			return nil
+		read = x
+	case ui.Reader[*Appearance]:
+		if !readers.IsNil(x) {
+			read = x.Get
 		}
 	}
 	return ui.NewMemo(func() *Tokens {
-		a := read()
+		var a *Appearance
+		if read != nil {
+			a = read()
+		}
 		rt := c.Preferences().ReduceTransparency
 		if a == nil || a.Theme == nil {
 			if parent != nil {

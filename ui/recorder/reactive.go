@@ -5,8 +5,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // OptionsValue is what Recorder accepts: a static Options value, or a function,
@@ -38,166 +38,29 @@ func recorderLabelFor(locale, value, key string) string {
 	return i18n.TextFor(locale, key, nil)
 }
 
-// disabledProbe tracks inherited or caller-chained native Disabled state,
-// dynamic native ui.Themed(signal) overrides, and optionally committed painted
-// bounds through one passive child canvas without touching host Draw slots.
-type disabledProbe struct {
-	disabled         bool
-	disSig           *ui.Signal[bool]
-	baseTokens       ui.Reader[*theme.Tokens]
-	overrideTheme    *ui.Signal[*ui.Theme]
-	pendingTheme     *ui.Theme
-	themePostPending bool
-	disPostPending   bool
-	host             ui.Element
-	sentinel         ui.Element
-	ownDisabled      func() bool
-	probeBox         ui.Element
-	alive            bool
+func sampleMetrics(read func() recorderMetrics) (value recorderMetrics) {
+	readers.Untrack(func() { value = read() })
+	return value
 }
 
-// DisabledNow checks the current disabled state before dispatch.
-func (p *disabledProbe) DisabledNow() bool {
-	if p == nil {
-		return false
-	}
-	if p.sentinel.Valid() {
-		return paintutil.DisabledNow(p.host, p.sentinel) && (p.ownDisabled == nil || !ui.Untrack(p.ownDisabled))
-	}
-	return p.disabled
+func sampleOptions(read func() Options) (value Options) {
+	readers.Untrack(func() { value = read() })
+	return value
 }
 
-// Repaint requests a repaint of the mounted host.
-func (p *disabledProbe) Repaint() {
-	if p != nil && p.probeBox.Valid() {
-		p.probeBox.Repaint()
-	}
-}
-
-func attachDisabledProbe(
-	host ui.Element,
-	withSignal bool,
-	ownDisabled func() bool,
-	onSyncDisabled func(bool),
-	onPostDisabled func(bool),
-	onPaint func(p *ui.Painter, r ui.Rect),
-	trackMove func() bool,
-) *disabledProbe {
-	c := ui.Current()
-	p := &disabledProbe{
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		host:          host,
-		ownDisabled:   ownDisabled,
-		alive:         true,
-	}
-	if withSignal {
-		p.disSig = ui.NewSignal(false).OwnedWrite()
-	}
-	if !host.Valid() {
-		return p
-	}
-	ui.OnCleanup(func() { p.alive = false })
-	probeBox, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
-	if !ok {
-		return p
-	}
-	p.probeBox = probeBox
-	p.sentinel = paintutil.DisabledProbe(host)
-	probeBox.Draw(func(painter *ui.Painter, r ui.Rect) {
-		if !p.alive {
-			return
-		}
-		if trackMove != nil && trackMove() {
-			// Emit a zero-pixel transformed clip op so stationary frames reuse
-			// the cached scene while ancestor translations still re-run Draw
-			// with the updated window bounds.
-			painter.Transform(ui.Identity, func() {
-				painter.Clip(r, 0, func() {})
-			})
-		}
-		var nt *ui.Theme
-		if probeBox.Valid() {
-			probeBox.Children(func() {
-				nt = ui.Untrack(c.Theme)
-			})
-		}
-		baseTok := p.baseTokens.Peek()
-		var wantTheme *ui.Theme
-		if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-			cp := *nt
-			wantTheme = &cp
-		}
-		prevTheme := p.overrideTheme.Peek()
-		themeChanged := (wantTheme == nil) != (prevTheme == nil) || (wantTheme != nil && prevTheme != nil && *wantTheme != *prevTheme)
-		if themeChanged {
-			p.pendingTheme = wantTheme
-			if !p.themePostPending {
-				p.themePostPending = true
-				c.Post(func() {
-					p.themePostPending = false
-					if p.alive {
-						p.overrideTheme.Set(p.pendingTheme)
-					}
-				})
-			}
-		}
-
-		d := painter.Disabled() && (ownDisabled == nil || !ui.Untrack(ownDisabled))
-		if d != p.disabled {
-			p.disabled = d
-			if onSyncDisabled != nil {
-				onSyncDisabled(d)
-			}
-			if (p.disSig != nil || onPostDisabled != nil) && !p.disPostPending {
-				p.disPostPending = true
-				c.Post(func() {
-					p.disPostPending = false
-					if !p.alive {
-						return
-					}
-					cur := p.disabled
-					if p.disSig != nil {
-						p.disSig.Set(cur)
-					}
-					if onPostDisabled != nil {
-						onPostDisabled(cur)
-					}
-				})
-			}
-		}
-		if onPaint != nil {
-			onPaint(painter, r)
-		}
+func recorderRoot(c *ui.Context, read func() Options, dynamic bool, initial Options) (ui.Element, func() bool) {
+	root := ui.Row().Role(ui.RoleGroup)
+	root.Busy(func() bool {
+		return recordercore.NormalizePhase(recordercore.Phase(read().Phase)) == recordercore.PhaseProcessing
 	})
-	return p
-}
-
-// Tokens returns the token reader for this subtree.
-func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
-	if p == nil || p.baseTokens == nil {
-		return theme.TokensOf()
+	root.Label(func() string { return recorderLabelFor(i18n.ResolveLocaleIn(c), read().Label, "recorderLabel") })
+	if dynamic {
+		root.AccessDisabled(func() bool { return read().Disabled })
+	} else if initial.Disabled {
+		root.Disabled(true)
+		return root, readers.True
 	}
-	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
-}
-
-// Get reads the disabled state and tracks dependencies.
-func (p *disabledProbe) Get() bool {
-	if p == nil {
-		return false
-	}
-	if p.disSig != nil {
-		return p.disSig.Get()
-	}
-	return p.disabled
-}
-
-// Peek reads the disabled state without subscribing.
-func (p *disabledProbe) Peek() bool {
-	if p == nil {
-		return false
-	}
-	return p.disabled
+	return root, nil
 }
 
 // paintPacer schedules cancelable paced repaints via c.After for software
@@ -254,16 +117,9 @@ func (pp *paintPacer) request(p *ui.Painter, pace motion.FramePace) {
 	})
 }
 
-func bindLabel(el ui.Element, c *ui.Context, optsDyn bool, staticVal string, key string, read func() string) {
-	if !optsDyn && staticVal != "" {
-		el.Label(staticVal)
-		return
-	}
-	el.Label(func() string {
-		val := staticVal
-		if optsDyn && read != nil {
-			val = read()
-		}
-		return recorderLabelFor(i18n.ResolveLocaleIn(c), val, key)
-	})
+func refreshActions(slots *recordercore.ActionSlots, o Options, unavailable bool) {
+	slots.Refresh(recordercore.ActionAvailability{
+		Phase: recordercore.NormalizePhase(recordercore.Phase(o.Phase)), Unavailable: unavailable,
+		HasStart: o.OnStart != nil, HasConfirm: o.OnConfirm != nil, HasCancel: o.OnCancel != nil,
+	}, o.OnStart, o.OnConfirm, o.OnCancel)
 }

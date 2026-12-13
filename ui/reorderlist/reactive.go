@@ -1,6 +1,7 @@
 package reorderlist
 
 import (
+	"cmp"
 	"reflect"
 	"runtime"
 	"unsafe"
@@ -15,16 +16,19 @@ type revision[T any] struct {
 }
 
 // A new publication may replace slot closures even when every ID is stable.
-func revisions[T any](read func() []T, dynamic bool) func() revision[T] {
+func revisions[T any](read func() []T, dynamic bool) func() *revision[T] {
 	if !dynamic {
-		return readers.Fixed(revision[T]{items: read(), gen: 1})
+		return readers.Fixed(&revision[T]{items: read(), gen: 1})
 	}
 	var gen uint64
-	return ui.NewMemoFunc(func() revision[T] {
+	m := ui.NewMemoFunc(func() *revision[T] {
 		items := read()
 		gen++
-		return revision[T]{items: items, gen: gen}
-	}, nil).Get
+		return &revision[T]{items: items, gen: gen}
+	}, nil)
+	// The untracked first layout can precede an async source's first value.
+	empty := &revision[T]{}
+	return func() *revision[T] { return cmp.Or(m.Get(), empty) }
 }
 
 // sameFuncInstance reports whether a and b refer to the exact same Go function

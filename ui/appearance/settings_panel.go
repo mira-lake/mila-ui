@@ -21,7 +21,7 @@ type panel struct {
 	state   *SettingsState
 	value   ui.Reader[SettingsValue]
 	opts    SettingsOptions
-	preview *ui.Memo[SettingsValue]
+	preview *ui.Memo[*SettingsValue]
 	tint    *ui.Signal[theme.Tint]
 	font    readingFont
 	rebound bool
@@ -43,7 +43,25 @@ func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o Setti
 	return settings.Page(settings.PageOptions{MaxWidth: o.MaxWidth, MaxWidthFunc: o.MaxWidthFunc, Gap: 24}, func() {
 		disabled := readers.Live(o.Disabled, o.DisabledFunc)
 		reduced := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
-		mount(state, o.StateFunc, value, o.ValueFunc, disabled, reduced, s.Of(pageSize, s.Gap(24)), func(u controls, st *SettingsState, v ui.Reader[SettingsValue]) {
+		fallback := state
+		if state == nil || o.StateFunc != nil {
+			fallback = new(SettingsState)
+		}
+		readState := func() any {
+			if o.StateFunc != nil {
+				if st := o.StateFunc(); st != nil {
+					return st
+				}
+			}
+			return fallback
+		}
+		readValue := func() any { return readers.Resolve(value, o.ValueFunc) }
+		mountControls(readState, readValue, o.StateFunc != nil || o.ValueFunc != nil, disabled, reduced, s.Of(pageSize, s.Gap(24)), func(u controls, state, live any) {
+			st := state.(*SettingsState)
+			v, _ := live.(ui.Reader[SettingsValue])
+			if v == nil {
+				v = ui.NewSignal(SettingsValue{})
+			}
 			st.init()
 			p := &panel{controls: u, state: st, value: v, opts: o, rebound: st == previous}
 			previous = st
@@ -59,7 +77,7 @@ func (p *panel) header() {
 	o := p.opts
 	settings.PageHeader(settings.PageHeaderOptions{
 		TitleFunc:       p.title("appearancePageTitle", o.Title, o.TitleFunc),
-		ContextFunc:     func() string { return p.locale.Get().summary(p.value.Get()) },
+		ContextFunc:     func() string { return p.locale().summary(p.value.Get()) },
 		DescriptionFunc: p.title("appearancePageDesc", o.Description, o.DescriptionFunc),
 		DisabledFunc:    p.disabled, ReduceMotionFunc: p.reduced,
 		Actions: func() {
@@ -99,9 +117,9 @@ func (p *panel) stage() {
 		HeaderExtra: func() {
 			label := func() string {
 				if st.PreviewExpanded.Get() {
-					return p.locale.Get().text("appearanceStageCollapse")
+					return p.locale().text("appearanceStageCollapse")
 				}
-				return p.locale.Get().text("appearanceStageExpand")
+				return p.locale().text("appearanceStageExpand")
 			}
 			btn := button.Button(label, button.Options{
 				IconFunc: func() *ui.SVG {
@@ -167,7 +185,7 @@ func (p *panel) stage() {
 
 func (p *panel) status() string {
 	t := p.preview.Get().Theme
-	return i18n.TextFor(string(p.locale.Get()), "appearanceStageStatus", map[string]any{
+	return i18n.TextFor(string(p.locale()), "appearanceStageStatus", map[string]any{
 		"size": int(math.Round(readingSize(t))),
 		"tint": int(math.Round(float64(t.Tint.Percent(theme.DefaultTintAmount)))),
 	})

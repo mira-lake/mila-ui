@@ -297,7 +297,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 	)
 
 	// Repaint row overlay whenever visual state, hover, tokens, or direction changes.
-	ui.Watch(func() [4]uint64 {
+	readers.WatchSnapshot(func() [4]uint64 {
 		st := rec.snapSig.Get()
 		_ = tokens.Get()
 		var flags uint64
@@ -523,7 +523,7 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 	})
 
 	tokens.Peek().ConfigureFocusRing(grip, false)
-	ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+	readers.WatchSnapshot(tokens.Get, func(next, _ *theme.Tokens) {
 		if grip.Valid() && next != nil {
 			next.ConfigureFocusRing(grip, false)
 		}
@@ -589,7 +589,7 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 	)
 
 	// Repaint grip focus ring overlay when focus / keyboardFocusActive / tokens change.
-	ui.Watch(func() [3]bool {
+	readers.WatchSnapshot(func() [3]bool {
 		st := rec.snapSig.Get()
 		_ = tokens.Get()
 		return [3]bool{

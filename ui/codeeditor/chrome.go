@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -19,7 +20,7 @@ import (
 
 func (v *view) header() {
 	tok := theme.TokensOf()
-	ui.Row().ObserveInput(v.observeTools).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(36), s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(36), s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.Icon(icons.FileCode()).Style(s.Size(14), s.TextColor(s.Palette.TextMuted), s.Shrink(0)).AccessHidden(true)
 		truncate := s.Of(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Overflow(s.Clip))
 		ui.Text(v.title).Style(truncate, paintutil.BodySize(tok), s.FontWeight(s.Medium), s.Grow(1)).Tooltip(v.title)
@@ -42,58 +43,10 @@ func (v *view) header() {
 	})
 }
 
-// The window holds a pointer and a Space activation independently. Only
-// the original primary press can click, even if another button took capture.
-type toolPress struct {
-	pointer, space uint64
-	over, reject   bool
-}
-
-// Observe releases on the row, leaving each button's input hooks free.
-// A captured pointer may release after the row stopped taking input.
-func (v *view) observeTools(ev ui.InputEvent) {
-	p := &v.tools
-	switch ev.Kind {
-	case ui.InputPointerUp:
-		p.over = ev.Button == 0 && !ev.Canceled
-	case ui.InputKeyDown:
-		if ev.Key == ui.KeySpace && ev.Mods == 0 && !ev.Repeat {
-			p.space = v.generation
-		}
-		if ev.Key == ui.KeyEnter {
-			p.reject = false
-		}
-	case ui.InputKeyUp:
-		if ev.Key == ui.KeySpace {
-			p.reject = p.space != 0 && p.space != v.generation
-			p.space = 0
-		}
-	}
-}
-
 func (v *view) guard(b ui.Element) func() bool {
-	p := &v.tools
-	b.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			p.over, p.pointer = false, 0
-			if ev.Button == 0 {
-				p.pointer = v.generation
-			}
-		case ui.PointerRelease:
-			p.reject = ev.Button == 0 && (!p.over || p.pointer != v.generation)
-			p.pointer = 0
-		case ui.PointerCancel:
-			p.pointer = 0
-		}
-	})
-	return func() bool {
-		if p.reject {
-			p.reject = false
-			return false
-		}
-		return v.available()
-	}
+	return mount.GuardPress(b, v.probe, func() uint64 { return v.generation }, func() bool {
+		return !v.available()
+	}).AllowClick
 }
 
 func (v *view) tool(label string, glyph *ui.SVG, disabled func() bool, run func()) ui.Element {
@@ -125,7 +78,7 @@ func (v *view) panelButton(label string, cmd editor.Command, on func() bool, tog
 
 func (v *view) toolbar() {
 	st := v.st
-	ui.Row().ObserveInput(v.observeTools).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(32), s.Padding(3, 8), s.Gap(2), s.Wrap(true), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(32), s.Padding(3, 8), s.Gap(2), s.Wrap(true), s.Align(s.Center)).Children(func() {
 		v.tool("codeEditorUndo", icons.Undo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanUndo() }, func() { st.Run(editor.Undo) })
 		v.tool("codeEditorRedo", icons.Redo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanRedo() }, func() { st.Run(editor.Redo) })
 		v.panelTools()
@@ -177,7 +130,7 @@ func (v *view) copyTool() {
 		return icons.Copy()
 	}
 	b := button.Button(label, button.Options{Style: style, IconFunc: glyph}).KeepFocus()
-	receipt := clipboard.Bind(b, func() string { return v.st.Buffer.String() }, clipboard.Options[source]{
+	receipt := clipboard.Bind(b, func() string { return v.st.Buffer.String() }, clipboard.Options[*source]{
 		Source: v.version, Duration: 2 * time.Second, Allow: v.guard(b),
 	})
 	readers.WatchSnapshot(receipt.Get, func(next, _ clipboard.Status) { status.Set(next) })

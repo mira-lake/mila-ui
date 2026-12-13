@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -89,14 +90,17 @@ func shortcut(mac, other string, mods ui.Modifiers, key ui.Key) *menu.MenuShortc
 }
 
 func (v *view) formatTools(doc *richtext.Document, width ui.Reader[float32]) {
-	summary := ui.NewMemo(func() formatSummary { return summarize(doc.Formatting()) })
+	summary := ui.NewMemoFunc(func() *formatSummary {
+		current := summarize(doc.Formatting())
+		return &current
+	}, func(a, b *formatSummary) bool { return *a == *b })
 	// Toolbar toggles are writable. Keep their signals stable and reflect
 	// the native selection after both keyboard and toolbar operations.
 	var checks [9]*ui.Signal[bool]
 	for i, checked := range summary.Peek().checked {
 		checks[i] = ui.NewSignal(checked)
 	}
-	ui.Watch(func() [9]bool { return summary.Get().checked }, func(next, _ [9]bool) {
+	readers.WatchSnapshot(func() [9]bool { return summary.Get().checked }, func(next, _ [9]bool) {
 		for i, b := range next {
 			checks[i].Set(b)
 		}

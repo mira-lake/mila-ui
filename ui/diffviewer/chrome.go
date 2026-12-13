@@ -58,7 +58,7 @@ func (v *viewer) status() {
 		ui.Show(func() bool { stats := v.statsNow(); return !stats.Comparing && stats.Count == 0 }, func() {
 			ui.Text(label("diffEqual")).Style(v.caption()).Role(ui.RoleStatus)
 		}, func() {
-			r := ui.NewMemo(func() statsReading {
+			r := statsMemo(func() *statsReading {
 				stats := v.statsNow()
 				status := StatsComplete
 				if stats.Comparing {
@@ -102,7 +102,7 @@ func (v *viewer) navigation() diffviewercore.HunkNav {
 
 func (v *viewer) live() bool {
 	cfg := v.config.Peek()
-	return mounted[v.d] == v && !v.disabled() && !v.c.WindowHidden().Peek() &&
+	return mounted[v.d] == v && !v.host.IsDisabledSync() && !v.c.WindowHidden().Peek() &&
 		!readers.Resolve(v.o.Disabled, v.o.DisabledFunc) && cfg.revision == readers.Resolve(0, v.o.RevisionFunc) &&
 		cfg.old == v.d.Old && cfg.new == v.d.New && cfg.layout == readers.Resolve(v.d.Layout, v.o.LayoutFunc) &&
 		cfg.editable == readers.Resolve(v.d.Editable, v.o.EditableFunc)
@@ -182,7 +182,10 @@ func (v *viewer) copyNew() {
 		buf               *editor.Buffer
 		version, revision uint64
 	}
-	src := ui.NewMemo(func() source { ob := v.observed.Get(); return source{ob.new, ob.newVersion, v.config.Get().revision} })
+	src := ui.NewMemoFunc(func() *source {
+		ob := v.observed.Get()
+		return &source{ob.new, ob.newVersion, v.config.Get().revision}
+	}, func(a, b *source) bool { return *a == *b })
 	var status ui.Reader[clipboard.Status]
 	idle, success, failed := label("diffCopyNew"), label("diffCopied"), label("copyFailed")
 	feedback := func() string {
@@ -198,6 +201,6 @@ func (v *viewer) copyNew() {
 	}
 	b := codechrome.QuietTool(idle, icons.Copy())
 	allow := activation(b, src.Peek)
-	status = clipboard.Bind(b, func() string { return v.d.New.String() }, clipboard.Options[source]{Source: src, Duration: 2 * time.Second, Allow: func() bool { return allow() && v.live() && src.Peek().version == v.d.New.Version() }})
+	status = clipboard.Bind(b, func() string { return v.d.New.String() }, clipboard.Options[*source]{Source: src, Duration: 2 * time.Second, Allow: func() bool { return allow() && v.live() && src.Peek().version == v.d.New.Version() }})
 	b.Label(feedback).Tooltip(feedback).Checked(func() bool { return status.Get() == clipboard.Succeeded })
 }

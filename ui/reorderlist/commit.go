@@ -148,7 +148,7 @@ func (ctrl *listController) reconcileAfterDelivery() {
 	if snap.config.grouped {
 		isHeader = snap.config.layout.IsHeader
 	}
-	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.curSurface))
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.current.surface))
 	res := reordercore.ReconcileCommit(
 		&st.drag,
 		&st.identity,
@@ -159,7 +159,7 @@ func (ctrl *listController) reconcileAfterDelivery() {
 		snap.config.matchSnapshot,
 		topPad,
 		gap,
-		ctrl.curCompact,
+		ctrl.current.compact,
 		isHeader,
 		ctrl.c.Now(),
 		dropGlowHold,

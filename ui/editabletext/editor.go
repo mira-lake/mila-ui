@@ -76,70 +76,6 @@ type availabilitySnap struct {
 	focusReq    uint64
 }
 
-type scopeProbeState struct {
-	sentinel      ui.Element
-	disabledSize  ui.Reader[ui.Size]
-	overrideTheme *ui.Signal[*ui.Theme]
-}
-
-func mountScopeProbe(c *ui.Context, tokReader ui.Reader[*theme.Tokens]) *scopeProbeState {
-	p := &scopeProbeState{
-		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-	}
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	box := ui.Box().
-		Style(paintutil.ProbeStyle).
-		PassThrough(true).
-		IgnoreInput(true).
-		AccessHidden(true).
-		DimDisabled(false)
-	// Size publishes inherited availability after layout. The singular
-	// pose also answers input that arrives before the next layout.
-	box.Children(func() {
-		p.sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
-			PassThrough(true).IgnoreInput(true).AccessHidden(true)
-	})
-	p.disabledSize = p.sentinel.Size()
-
-	// Recheck the live scope at delivery so a theme change and reversal
-	// between paints cannot publish an obsolete override.
-	readOverride := func() *ui.Theme {
-		var nt *ui.Theme
-		if box.Valid() {
-			box.Children(func() { nt = ui.Untrack(c.Theme) })
-		}
-		base := tokReader.Peek()
-		if nt == nil || (base != nil && base.Native != nil && *nt == *base.Native) {
-			return nil
-		}
-		if prev := p.overrideTheme.Peek(); prev != nil && *prev == *nt {
-			return prev
-		}
-		return nt
-	}
-	var queued bool
-	box.Draw(func(*ui.Painter, ui.Rect) {
-		if !alive || queued || readOverride() == p.overrideTheme.Peek() {
-			return
-		}
-		queued = true
-		c.Post(func() {
-			queued = false
-			if alive && box.Valid() {
-				if nt := readOverride(); nt != p.overrideTheme.Peek() {
-					if nt != nil {
-						cp := *nt
-						nt = &cp
-					}
-					p.overrideTheme.Set(nt)
-				}
-			}
-		})
-	})
-	return p
-}
-
 func sanitizeFontSize(v float32, fallback float32) float32 {
 	if !(v > 0) || math.IsInf(float64(v), 1) {
 		return fallback
@@ -202,56 +138,6 @@ func attachEditReleaseGuard(c *ui.Context, el ui.Element) func() bool {
 	}
 }
 
-func attachKeepFocusReleaseGuard(c *ui.Context, el, groupRow ui.Element) func() bool {
-	var pointerPressed bool
-	var hadFocusWithin bool
-	var rejectActive bool
-	var rejectSeq uint64
-	el.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEnter || k.Key == ui.KeySpace {
-			rejectActive = false
-		}
-		return false
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerPressed = true
-				hadFocusWithin = groupRow.Valid() && ui.Untrack(groupRow.FocusWithin)
-				rejectActive = false
-			}
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				lostFocus := pointerPressed && hadFocusWithin && !(groupRow.Valid() && ui.Untrack(groupRow.FocusWithin))
-				pointerPressed = false
-				hadFocusWithin = false
-				if lostFocus {
-					rejectActive = true
-					rejectSeq++
-					seq := rejectSeq
-					c.Post(func() {
-						if rejectSeq == seq {
-							rejectActive = false
-						}
-					})
-				}
-			}
-		case ui.PointerCancel:
-			pointerPressed = false
-			hadFocusWithin = false
-			rejectActive = false
-		}
-	})
-	return func() bool {
-		if !rejectActive {
-			return false
-		}
-		rejectActive = false
-		return true
-	}
-}
-
 func sanitizeMaxLines(n int) int {
 	if n <= 0 {
 		return 4
@@ -274,7 +160,6 @@ func Text(st *State, source Source, o Options) ui.Element {
 	}
 	c := ui.Current()
 	winHidden := c.WindowHidden()
-	tokReader := theme.TokensOf()
 
 	readState := func() *State {
 		if o.StateFunc != nil {
@@ -339,8 +224,13 @@ func Text(st *State, source Source, o Options) ui.Element {
 		return sanitizeWeight(o.FontWeight)
 	}
 
-	initState := ui.Untrack(readState)
-	initSource := ui.Untrack(readSource)
+	peekSource := func() (src Source) {
+		readers.Untrack(func() { src = readSource() })
+		return src
+	}
+	var initState *State
+	readers.Untrack(func() { initState = readState() })
+	initSource := peekSource()
 	if initState != nil {
 		initState.ensureSignals()
 		initState.sync(initSource)
@@ -360,7 +250,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	inView := root.InView(ui.InViewOptions{})
-	var probe *scopeProbeState
+	probe := paintutil.ObserveHost(root)
 	var groupRow ui.Element
 	var activeInput *editorInput
 	alive := true
@@ -372,15 +262,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 		}
 	})
 
-	activeTok := ui.NewMemo(func() *theme.Tokens {
-		base := tokReader.Get()
-		if probe != nil {
-			if ov := probe.overrideTheme.Get(); ov != nil {
-				return theme.TokensPtrFor(ov)
-			}
-		}
-		return base
-	})
+	activeTok := probe.Tokens()
 	readFontSize := func() float32 {
 		tok := activeTok.Get()
 		if o.FontSizeFunc != nil {
@@ -389,22 +271,66 @@ func Text(st *State, source Source, o Options) ui.Element {
 		return sanitizeFontSize(o.FontSize, tok.Typography.Body)
 	}
 
-	disabledNow := func() bool {
-		if !alive || !probe.sentinel.Valid() {
-			return true
-		}
-		_, _, ok := probe.sentinel.WindowToLocal(0, 0)
-		return !ok
-	}
-	isUnavailable := func() bool {
-		// Size wakes bindings after layout. A reader can be clicked again
-		// as soon as the host enables it, before that notification.
-		return readOptDisabled() || winHidden.Get() || (probe != nil && probe.disabledSize.Get().Width > 0 && disabledNow())
-	}
+	disabledNow := func() bool { return !alive || probe.IsDisabledSync() }
+	isUnavailable := func() bool { return readOptDisabled() || winHidden.Get() || probe.Get() && disabledNow() }
 	var rejectRelease bool
 	isWritable := func() bool {
 		src := readSource()
 		return src.ID != "" && !readReadOnly() && !isUnavailable() && o.OnConfirm != nil
+	}
+
+	actions := func(cur *State, epoch uint64) (func() bool, func(), func(bool), func(string, bool)) {
+		current := func() bool {
+			return alive && stateMemo.Peek() == cur && cur.epoch == epoch && cur.source == peekSource()
+		}
+		begin := func() {
+			if !current() || rejectRelease || disabledNow() || !ui.Untrack(isWritable) || cur.editing {
+				return
+			}
+			src := peekSource()
+			cur.draft, cur.errorText = src.Value, ""
+			cur.epoch++
+			cur.editing, cur.focus, cur.selectAll, cur.sawFocus, cur.showFocus = true, true, true, false, false
+			cur.publish(true)
+		}
+		cancel := func(keyboard bool) {
+			if !current() || rejectRelease || disabledNow() || !cur.editing {
+				return
+			}
+			cur.Cancel()
+			cur.focus = true
+			cur.showFocus = keyboard
+			cur.publish(true)
+		}
+		confirm := func(value string, keyboard bool) {
+			if !current() || rejectRelease || disabledNow() || !cur.editing || !ui.Untrack(isWritable) {
+				return
+			}
+			cur.inConfirm = true
+			cur.draft = value
+			src := cur.source
+			if value != src.Value {
+				err := o.OnConfirm(Change{ID: src.ID, Revision: src.Revision, Value: value})
+				if !alive || stateMemo.Peek() != cur || cur.epoch != epoch || cur.source != src {
+					cur.inConfirm = false
+					return
+				}
+				if err != nil {
+					cur.inConfirm = false
+					cur.errorText = err.Error()
+					cur.focus = true
+					cur.publish(true)
+					return
+				}
+			}
+			cur.Cancel()
+			cur.focus = true
+			cur.showFocus = keyboard
+			cur.inConfirm = false
+			cur.sync(peekSource())
+			cur.publish(true)
+		}
+		return current, begin, cancel, confirm
 	}
 
 	actionLabel := func(key string) string {
@@ -418,7 +344,6 @@ func Text(st *State, source Source, o Options) ui.Element {
 	rowHoveredSig := ui.NewSignal(false).OwnedWrite()
 
 	root.Children(func() {
-		probe = mountScopeProbe(c, tokReader)
 
 		body := ui.Column().
 			Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).
@@ -503,58 +428,8 @@ func Text(st *State, source Source, o Options) ui.Element {
 							return
 						}
 						epoch := k.epoch
-						srcAtMount := ui.Untrack(readSource)
-						current := func() bool {
-							return alive && ui.Untrack(stateMemo.Get) == cur && cur.epoch == epoch && cur.source == ui.Untrack(readSource)
-						}
-						begin := func() {
-							if !current() || rejectRelease || disabledNow() || !ui.Untrack(isWritable) || cur.editing {
-								return
-							}
-							src := ui.Untrack(readSource)
-							cur.draft, cur.errorText = src.Value, ""
-							cur.epoch++
-							cur.editing, cur.focus, cur.selectAll, cur.sawFocus, cur.showFocus = true, true, true, false, false
-							cur.publish(true)
-						}
-						cancel := func(keyboard bool) {
-							if !current() || rejectRelease || disabledNow() || !cur.editing {
-								return
-							}
-							cur.Cancel()
-							cur.focus = true
-							cur.showFocus = keyboard
-							cur.publish(true)
-						}
-						confirm := func(value string, keyboard bool) {
-							if !current() || rejectRelease || disabledNow() || !cur.editing || !ui.Untrack(isWritable) {
-								return
-							}
-							cur.inConfirm = true
-							cur.draft = value
-							src := cur.source
-							if value != src.Value {
-								err := o.OnConfirm(Change{ID: src.ID, Revision: src.Revision, Value: value})
-								if !alive || ui.Untrack(stateMemo.Get) != cur || cur.epoch != epoch || cur.source != src {
-									cur.inConfirm = false
-									return
-								}
-								if err != nil {
-									cur.inConfirm = false
-									cur.errorText = err.Error()
-									cur.focus = true
-									cur.publish(true)
-									return
-								}
-							}
-							cur.Cancel()
-							cur.focus = true
-							cur.showFocus = keyboard
-							cur.inConfirm = false
-							cur.sync(ui.Untrack(readSource))
-							cur.publish(true)
-						}
-
+						srcAtMount := peekSource()
+						current, begin, cancel, confirm := actions(cur, epoch)
 						readingName := !k.editing && !k.multiline
 						var editorEl ui.Element
 						var input *editorInput
@@ -652,7 +527,8 @@ func Text(st *State, source Source, o Options) ui.Element {
 									})
 								}
 								if k.editing {
-									input = newEditorInput(ta, editorHub)
+									input = &editorInput{}
+									input.preedit = overlay.TrackPreeditOn(ta, editorHub, input.observePreedit)
 									ta.Element.OnKey(func(ke ui.KeyEvent) bool {
 										if !current() {
 											return false
@@ -724,7 +600,8 @@ func Text(st *State, source Source, o Options) ui.Element {
 								in = ui.TextInputBase(cur.draftSig).
 									Placeholder(readPlaceholder).
 									ReadOnly(!k.editing)
-								input = newEditorInput(in, editorHub)
+								input = &editorInput{}
+								input.preedit = overlay.TrackPreeditOn(in, editorHub, input.observePreedit)
 								in.Element.OnKey(func(ke ui.KeyEvent) bool {
 									if !current() {
 										return false
@@ -886,58 +763,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 							if cur == nil {
 								return
 							}
-							epoch := ak.epoch
-							current := func() bool {
-								return alive && ui.Untrack(stateMemo.Get) == cur && cur.epoch == epoch && cur.source == ui.Untrack(readSource)
-							}
-							begin := func() {
-								if !current() || rejectRelease || disabledNow() || !ui.Untrack(isWritable) || cur.editing {
-									return
-								}
-								src := ui.Untrack(readSource)
-								cur.draft, cur.errorText = src.Value, ""
-								cur.epoch++
-								cur.editing, cur.focus, cur.selectAll, cur.sawFocus, cur.showFocus = true, true, true, false, false
-								cur.publish(true)
-							}
-							cancel := func(keyboard bool) {
-								if !current() || rejectRelease || disabledNow() || !cur.editing {
-									return
-								}
-								cur.Cancel()
-								cur.focus = true
-								cur.showFocus = keyboard
-								cur.publish(true)
-							}
-							confirm := func(keyboard bool) {
-								if !current() || rejectRelease || disabledNow() || !cur.editing || !ui.Untrack(isWritable) {
-									return
-								}
-								cur.inConfirm = true
-								value := cur.draftPeek()
-								cur.draft = value
-								src := cur.source
-								if value != src.Value {
-									err := o.OnConfirm(Change{ID: src.ID, Revision: src.Revision, Value: value})
-									if !alive || ui.Untrack(stateMemo.Get) != cur || cur.epoch != epoch || cur.source != src {
-										cur.inConfirm = false
-										return
-									}
-									if err != nil {
-										cur.inConfirm = false
-										cur.errorText = err.Error()
-										cur.focus = true
-										cur.publish(true)
-										return
-									}
-								}
-								cur.Cancel()
-								cur.focus = true
-								cur.showFocus = keyboard
-								cur.inConfirm = false
-								cur.sync(ui.Untrack(readSource))
-								cur.publish(true)
-							}
+							_, begin, cancel, confirm := actions(cur, ak.epoch)
 							style := button.Style{
 								Variant:      button.Quiet,
 								Size:         button.Small,
@@ -957,16 +783,19 @@ func Text(st *State, source Source, o Options) ui.Element {
 								}
 								if in != nil {
 									in.bindConfirm(c, groupRow, buildConfirm, func() {
-										confirm(ui.Untrack(applyBtn.FocusVisible))
+										confirm(cur.draftPeek(), ui.Untrack(applyBtn.FocusVisible))
 									})
 								} else {
 									confirmBtn := buildConfirm().KeepFocus()
-									confirmBlocked := attachKeepFocusReleaseGuard(c, confirmBtn, groupRow)
+									confirmBlocked := mount.GuardTargetRelease(confirmBtn, probe, func() func() bool {
+										hadFocus := ui.Untrack(groupRow.FocusWithin)
+										return func() bool { return !hadFocus || ui.Untrack(groupRow.FocusWithin) }
+									})
 									confirmBtn.OnClick(func() {
 										if confirmBlocked() {
 											return
 										}
-										confirm(ui.Untrack(applyBtn.FocusVisible))
+										confirm(cur.draftPeek(), ui.Untrack(applyBtn.FocusVisible))
 									})
 								}
 								cancelBtn := button.IconButton(
@@ -974,7 +803,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 									icons.X(),
 									style,
 								).Style(s.Width(28), s.Height(28))
-								cancelBlocked := attachEditReleaseGuard(c, cancelBtn)
+								cancelBlocked := mount.GuardSelfRelease(cancelBtn, probe)
 								cancelBtn.OnClick(func() {
 									if cancelBlocked() {
 										return
@@ -987,7 +816,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 									icons.Pencil(),
 									style,
 								).Style(s.Width(28), s.Height(28))
-								editBlocked := attachEditReleaseGuard(c, editBtn)
+								editBlocked := mount.GuardSelfRelease(editBtn, probe)
 								editBtn.OnClick(func() {
 									if editBlocked() {
 										return

@@ -107,7 +107,7 @@ func (f *focusRailState) stopLoop() {
 	f.animating = false
 }
 
-func (f *focusRailState) resetAnimation(blockSig *ui.Signal[focusBlockSnap], rangeSig *ui.Signal[focusRangeSnap]) {
+func (f *focusRailState) resetAnimation(blockSig *ui.Signal[*focusBlockSnap], rangeSig *ui.Signal[*focusRangeSnap]) {
 	f.stopLoop()
 	f.hasActive = false
 	f.initialized = false
@@ -115,7 +115,7 @@ func (f *focusRailState) resetAnimation(blockSig *ui.Signal[focusBlockSnap], ran
 	f.publishSignals(blockSig, rangeSig)
 }
 
-func (f *focusRailState) disable(blockSig *ui.Signal[focusBlockSnap], rangeSig *ui.Signal[focusRangeSnap]) {
+func (f *focusRailState) disable(blockSig *ui.Signal[*focusBlockSnap], rangeSig *ui.Signal[*focusRangeSnap]) {
 	f.tracking = false
 	f.postGen++
 	f.dirtyPost = false
@@ -127,7 +127,7 @@ func (f *focusRailState) disable(blockSig *ui.Signal[focusBlockSnap], rangeSig *
 	}
 }
 
-func (f *focusRailState) retire(blockSig *ui.Signal[focusBlockSnap], rangeSig *ui.Signal[focusRangeSnap]) {
+func (f *focusRailState) retire(blockSig *ui.Signal[*focusBlockSnap], rangeSig *ui.Signal[*focusRangeSnap]) {
 	f.tracking = false
 	f.postGen++
 	f.dirtyPost = false
@@ -144,13 +144,16 @@ func (f *focusRailState) retire(blockSig *ui.Signal[focusBlockSnap], rangeSig *u
 	}
 }
 
-func (f *focusRailState) publishSignals(blockSig *ui.Signal[focusBlockSnap], rangeSig *ui.Signal[focusRangeSnap]) {
-	if blockSig != nil {
-		want := focusBlockSnap{block: f.active, ok: f.tracking && f.hasActive}
-		if blockSig.Peek() != want {
-			blockSig.Set(want)
+func (f *focusRailState) publishBlock(sig *ui.Signal[*focusBlockSnap], ok bool) {
+	if sig != nil {
+		if prev := sig.Peek(); prev.ok != ok || prev.block != f.active {
+			sig.Set(&focusBlockSnap{block: f.active, ok: ok})
 		}
 	}
+}
+
+func (f *focusRailState) publishSignals(blockSig *ui.Signal[*focusBlockSnap], rangeSig *ui.Signal[*focusRangeSnap]) {
+	f.publishBlock(blockSig, f.tracking && f.hasActive)
 	if rangeSig != nil {
 		var want focusRangeSnap
 		if f.tracking && f.hasActive && f.initialized {
@@ -160,8 +163,9 @@ func (f *focusRailState) publishSignals(blockSig *ui.Signal[focusBlockSnap], ran
 				want = focusRangeSnap{top: top, height: h, ok: true}
 			}
 		}
-		if rangeSig.Peek() != want {
-			rangeSig.Set(want)
+		if *rangeSig.Peek() != want {
+			next := want
+			rangeSig.Set(&next)
 		}
 	}
 }
@@ -393,8 +397,8 @@ func (f *focusRailState) syncGeometry(
 	scrollY, maxY, vpH float32,
 	instant bool,
 	shouldStop func() bool,
-	blockSig *ui.Signal[focusBlockSnap],
-	rangeSig *ui.Signal[focusRangeSnap],
+	blockSig *ui.Signal[*focusBlockSnap],
+	rangeSig *ui.Signal[*focusRangeSnap],
 ) {
 	if !f.measure(root) {
 		f.resetAnimation(blockSig, rangeSig)
@@ -429,12 +433,7 @@ func (f *focusRailState) syncGeometry(
 		return
 	}
 	// Publish updated active block immediately; keep animation frames pure-paint.
-	if blockSig != nil {
-		want := focusBlockSnap{block: f.active, ok: true}
-		if blockSig.Peek() != want {
-			blockSig.Set(want)
-		}
-	}
+	f.publishBlock(blockSig, true)
 	if f.loop != nil {
 		return
 	}
@@ -499,7 +498,7 @@ func (f *focusRailState) syncGeometry(
 	f.loop = loop
 }
 
-func (f *focusRailState) snapIfStopped(blockSig *ui.Signal[focusBlockSnap], rangeSig *ui.Signal[focusRangeSnap]) {
+func (f *focusRailState) snapIfStopped(blockSig *ui.Signal[*focusBlockSnap], rangeSig *ui.Signal[*focusRangeSnap]) {
 	if f.loop != nil {
 		f.stopLoop()
 		if f.initialized && f.hasActive {
@@ -528,7 +527,7 @@ func normalizeRailScroll(scroll *ui.ScrollState, viewport ui.Element, boundedHei
 	return scrollY, maxY, vpH
 }
 
-func (f *focusRailState) activeBlock(blockSig *ui.Signal[focusBlockSnap]) (FocusBlock, bool) {
+func (f *focusRailState) activeBlock(blockSig *ui.Signal[*focusBlockSnap]) (FocusBlock, bool) {
 	if blockSig != nil {
 		snap := blockSig.Get()
 		return snap.block, snap.ok
@@ -539,7 +538,7 @@ func (f *focusRailState) activeBlock(blockSig *ui.Signal[focusBlockSnap]) (Focus
 	return f.active, true
 }
 
-func (f *focusRailState) renderedRange(rangeSig *ui.Signal[focusRangeSnap]) (top, height float32, ok bool) {
+func (f *focusRailState) renderedRange(rangeSig *ui.Signal[*focusRangeSnap]) (top, height float32, ok bool) {
 	if rangeSig != nil {
 		_ = rangeSig.Get()
 	}
@@ -601,8 +600,8 @@ func (st *State) FocusRailRange() (top, height float32, ok bool) {
 type FocusRailState struct {
 	scroll        *ui.ScrollState
 	rail          focusRailState
-	blockSig      *ui.Signal[focusBlockSnap]
-	rangeSig      *ui.Signal[focusRangeSnap]
+	blockSig      *ui.Signal[*focusBlockSnap]
+	rangeSig      *ui.Signal[*focusRangeSnap]
 	activeCleanup func()
 }
 
@@ -618,16 +617,16 @@ func (st *FocusRailState) Scroll() *ui.ScrollState {
 	return st.scroll
 }
 
-func (st *FocusRailState) blockSignal() *ui.Signal[focusBlockSnap] {
+func (st *FocusRailState) blockSignal() *ui.Signal[*focusBlockSnap] {
 	if st.blockSig == nil {
-		st.blockSig = ui.NewSignal(focusBlockSnap{})
+		st.blockSig = ui.NewSignal(&focusBlockSnap{})
 	}
 	return st.blockSig
 }
 
-func (st *FocusRailState) rangeSignal() *ui.Signal[focusRangeSnap] {
+func (st *FocusRailState) rangeSignal() *ui.Signal[*focusRangeSnap] {
 	if st.rangeSig == nil {
-		st.rangeSig = ui.NewSignal(focusRangeSnap{})
+		st.rangeSig = ui.NewSignal(&focusRangeSnap{})
 	}
 	return st.rangeSig
 }
@@ -747,12 +746,12 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 	// Keep outer frame free of internal Disabled(...) so caller-chained
 	// .Disabled(true) is never overwritten.
 	frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
-	probe := attachHostProbe(c, frame)
-	tokens := probe.palette.WithPreferences(c)
+	probe := paintutil.ObserveHost(frame)
+	tokens := probe.Tokens().WithPreferences(c)
 	dirReader := mount.WatchDirection(c, frame)
 	reducedReader := motion.Reduced(readOwnReduce)
 	effectiveDisabled := ui.NewMemo(func() bool {
-		probeDis := probe.disSig.Get()
+		probeDis := probe.Get()
 		return readOwnDis() || probeDis
 	})
 	inView := frame.InView(ui.InViewOptions{})
@@ -929,9 +928,7 @@ func mountFocusRailBody(
 			vp := ui.ScrollView().
 				TrackScroll(scroll).
 				Style(s.Width(s.Fill), s.MinWidth(0))
-			ui.Watch(func() bool {
-				return scroll.MaxY() > 0.5 || scroll.MaxX() > 0.5
-			}, func(overflow, _ bool) {
+			ui.Watch(scrollOverflow(scroll), func(overflow, _ bool) {
 				if vp.Valid() {
 					vp.KeepScrollbars(overflow)
 				}

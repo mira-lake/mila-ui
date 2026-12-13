@@ -28,14 +28,10 @@ type editorInput struct {
 	releaseBlocked bool
 }
 
-func newEditorInput[F overlay.TextField](field F, hub *overlay.InputHub) *editorInput {
-	in := &editorInput{}
-	in.preedit = overlay.TrackPreeditOn(field, hub, func(_ ui.InputEvent, isMarked bool) {
-		if isMarked && in.press == unmarked {
-			in.press = marked
-		}
-	})
-	return in
+func (in *editorInput) observePreedit(_ ui.InputEvent, isMarked bool) {
+	if isMarked && in.press == unmarked {
+		in.press = marked
+	}
 }
 
 func (in *editorInput) composing(k ui.TextKey) bool {

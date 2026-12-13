@@ -408,15 +408,16 @@ type inlineRun struct {
 }
 
 type paragraph struct {
-	keys      []inlineTagKey
-	runs      map[inlineTagKey]inlineRun
+	keys      []string
+	runs      map[string]inlineRun
 	tail      string
 	originals map[int]string
 }
 
-func (m *message) paragraph() paragraph {
-	text, tags := m.text.Get(), m.tags.Get()
-	p := paragraph{keys: make([]inlineTagKey, 0, len(tags)), runs: make(map[inlineTagKey]inlineRun, len(tags)), originals: make(map[int]string, len(tags))}
+func (m *message) paragraph() *paragraph {
+	text := m.text.Get()
+	tags := normalizeInlineTags(text, readers.Resolve(m.InlineTags, m.InlineTagsFunc))
+	p := &paragraph{keys: make([]string, 0, len(tags)), runs: make(map[string]inlineRun, len(tags)), originals: make(map[int]string, len(tags))}
 	seen := make(map[inlineTagKey]int, len(tags))
 	cursor, offset := 0, 0
 	for _, tag := range tags {
@@ -428,8 +429,9 @@ func (m *message) paragraph() paragraph {
 		seen[k]++
 		k.occurrence = occurrence
 		before := text[cursor:tag.tag.Start]
-		p.keys = append(p.keys, k)
-		p.runs[k] = inlineRun{before, tag}
+		key := k.String()
+		p.keys = append(p.keys, key)
+		p.runs[key] = inlineRun{before, tag}
 		offset += utf8.RuneCountInString(before)
 		p.originals[offset] = tag.raw
 		offset++
@@ -440,30 +442,36 @@ func (m *message) paragraph() paragraph {
 }
 
 func (m *message) inline(cropped ui.Reader[bool]) {
-	data := ui.NewMemoFunc(m.paragraph, nil)
-	actions := ui.NewMemoFunc(func() func(InlineTag) { return readers.Resolve(m.OnInlineTagClick, m.OnInlineTagClickFunc) }, nil)
+	data := m.runs
+	actions := readers.Live(m.OnInlineTagClick, m.OnInlineTagClickFunc)
 	tones := ui.NewMemoFunc(func() *inlineToneTable {
 		return &inlineToneTable{tok: m.tokens.Get(), tint: readers.Resolve(m.InlineTagTint, m.InlineTagTintFunc)}
 	}, nil)
 	box := ui.Column().Style(s.MinWidth(0)).Selectable()
 	box.Children(func() {
 		ui.RichText(func() {
-			ui.For(func() []inlineTagKey { return data.Get().keys }, func(k inlineTagKey) inlineTagKey { return k }, func(k inlineTagKey) {
-				run := ui.NewMemo(func() inlineRun { return data.Get().runs[k] })
-				ui.Text(func() string { return run.Get().before })
-				tag := ui.NewMemo(func() resolvedInlineTag { return run.Get().tag })
-				ui.DynamicOn(func() bool { return actions.Get() != nil }, func(interactive bool) {
+			ui.For[string, string](func() []string { return data.Get().keys }, func(k string) string { return k }, func(k string) {
+				ui.Text(func() string { return data.Get().runs[k].before })
+				tag := ui.NewMemoFunc(func() *resolvedInlineTag {
+					item := data.Get().runs[k].tag
+					return &item
+				}, func(a, b *resolvedInlineTag) bool { return *a == *b })
+				ui.DynamicOn(func() bool { return actions() != nil }, func(interactive bool) {
 					chip := ui.Row().Label(func() string { return tag.Get().display }).Tooltip(func() string { return tag.Get().tag.Detail }).DimDisabled(false)
 					if interactive {
 						chip.Role(ui.RoleButton).Focusable().Style(s.Cursor(s.CursorPointer)).Disabled(func() bool { return tag.Get().tag.Disabled })
-						ui.Watch(m.tokens.Get, func(tok, _ *theme.Tokens) {
+						readers.WatchSnapshot(m.tokens.Get, func(tok, _ *theme.Tokens) {
 							if chip.Valid() {
 								tok.ConfigureFocusRing(chip, false)
 							}
 						})
 						bindClick(chip, func() bool {
-							return !cropped.Peek() && !tag.Peek().tag.Disabled && actions.Peek() != nil
-						}, func() { actions.Peek()(tag.Peek().tag) })
+							return !cropped.Peek() && !tag.Peek().tag.Disabled
+						}, func() {
+							if action := readers.UntrackValue(actions); action != nil {
+								action(tag.Peek().tag)
+							}
+						})
 					}
 					layout := m.chipLayout(tag)
 					chip.Style(s.Width(func() float32 { return layout.Get().width }), s.Height(inlineChipHeight), s.BaselineShift(-inlineChipDescent), s.Overflow(s.Clip))
@@ -476,7 +484,7 @@ func (m *message) inline(cropped ui.Reader[bool]) {
 						chip.Repaint()
 					})
 					chip.Draw(func(p *ui.Painter, r ui.Rect) {
-						item := layout.Peek()
+						item := *layout.Peek()
 						tt := tones.Peek()
 						t := tt.tok
 						if native := p.Theme(); native != nil && (t.Native == nil || *native != *t.Native) {
@@ -496,9 +504,9 @@ func (m *message) inline(cropped ui.Reader[bool]) {
 	})
 }
 
-func (m *message) chipLayout(tag ui.Reader[resolvedInlineTag]) ui.Reader[inlineChipPaint] {
+func (m *message) chipLayout(tag ui.Reader[*resolvedInlineTag]) ui.Reader[*inlineChipPaint] {
 	c := ui.Current()
-	return ui.NewMemoFunc(func() inlineChipPaint {
+	return ui.NewMemoFunc(func() *inlineChipPaint {
 		_ = c.Locale()
 		_ = c.Zoom()
 		t := m.tokens.Get()
@@ -527,6 +535,6 @@ func (m *message) chipLayout(tag ui.Reader[resolvedInlineTag]) ui.Reader[inlineC
 		if w > 0 {
 			x.width = min(x.width, w)
 		}
-		return x
+		return &x
 	}, nil)
 }

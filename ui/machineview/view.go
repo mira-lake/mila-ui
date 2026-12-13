@@ -109,16 +109,14 @@ func (l *rollupCache) get(c *ui.Context, m Machine, custom []status.BarStatus, d
 }
 
 type machineEntry struct {
-	key     string
 	id      string
 	index   int
 	machine Machine
 }
 
 type machineTable struct {
-	keys    []string
-	byKey   map[string]machineEntry
-	ordered []machineEntry
+	keys  []string
+	byKey map[string]machineEntry
 }
 
 func buildMachineTable(machines []Machine) machineTable {
@@ -126,7 +124,7 @@ func buildMachineTable(machines []Machine) machineTable {
 		return machineTable{}
 	}
 	keys := make([]string, len(machines))
-	ordered := make([]machineEntry, len(machines))
+
 	byKey := make(map[string]machineEntry, len(machines))
 	seen := make(map[string]int, len(machines))
 	for i, m := range machines {
@@ -138,19 +136,18 @@ func buildMachineTable(machines []Machine) machineTable {
 			key = id + "\x00" + strconv.Itoa(occ)
 		}
 		entry := machineEntry{
-			key:     key,
+
 			id:      id,
 			index:   i,
 			machine: m,
 		}
 		keys[i] = key
-		ordered[i] = entry
+
 		byKey[key] = entry
 	}
 	return machineTable{
-		keys:    keys,
-		byKey:   byKey,
-		ordered: ordered,
+		keys:  keys,
+		byKey: byKey,
 	}
 }
 
@@ -168,7 +165,6 @@ func (k serviceRowKey) keyString() string {
 }
 
 type serviceEntry struct {
-	key     string
 	index   int
 	service Service
 }
@@ -196,7 +192,7 @@ func buildServiceTable(services []Service) serviceTable {
 		}
 		k := rk.keyString()
 		keys[sIdx] = k
-		byKey[k] = serviceEntry{key: k, index: sIdx, service: svc}
+		byKey[k] = serviceEntry{index: sIdx, service: svc}
 	}
 	return serviceTable{keys: keys, byKey: byKey}
 }
@@ -218,11 +214,11 @@ func View(state *State, o Options) ui.Element {
 	c := ui.Current()
 	readTitle, _, _ := readers.InitialString(o.Title, o.TitleFunc)
 	readSubtitle, _, _ := readers.InitialString(o.Subtitle, o.SubtitleFunc)
-	readMachines, _, _ := optMachines(o.Machines, o.MachinesFunc)
+	readMachines := machineSource(o.Machines, o.MachinesFunc)
 	readStatuses, _, _ := readers.InitialSlice(o.Statuses, o.StatusesFunc)
 	readStartLabel, _, _ := readers.InitialString(o.StartLabel, o.StartLabelFunc)
 	readEndLabel, _, _ := readers.InitialString(o.EndLabel, o.EndLabelFunc)
-	readBarStyle, _, _ := readers.Initial(o.BarStyle, o.BarStyleFunc)
+	readBarStyle := readers.Live(o.BarStyle, o.BarStyleFunc)
 	readDefaultCollapsed, _, _ := readers.InitialBool(o.DefaultCollapsed, o.DefaultCollapsedFunc)
 	readHideHeader, _, _ := readers.InitialBool(o.HideHeader, o.HideHeaderFunc)
 	readHideLegend, _, _ := readers.InitialBool(o.HideLegend, o.HideLegendFunc)
@@ -244,7 +240,7 @@ func View(state *State, o Options) ui.Element {
 	liveState := func() *State {
 		var st *State
 		if o.StateFunc != nil {
-			st = ui.Untrack(o.StateFunc)
+			readers.Untrack(func() { st = o.StateFunc() })
 		} else {
 			st = state
 		}
@@ -275,7 +271,7 @@ func View(state *State, o Options) ui.Element {
 		s.MinWidth(0),
 	).Role(ui.RoleGroup).Label(titleMemo.Get)
 
-	probe := attachHostProbe(root)
+	probe := paintutil.ObserveHost(root)
 	var actionsGuard *headerActionsGuard
 	if o.HeaderActions != nil {
 		actionsGuard = &headerActionsGuard{
@@ -291,7 +287,7 @@ func View(state *State, o Options) ui.Element {
 					return
 				}
 				if ev.Button == 0 && actionsGuard.pressed &&
-					(liveDisabled() || probe.SyncDisabled() || liveState() != actionsGuard.pressState) {
+					(liveDisabled() || probe.IsDisabledSync() || liveState() != actionsGuard.pressState) {
 					actionsGuard.pressed = false
 					actionsGuard.ver.Set(actionsGuard.ver.Peek() + 1)
 				}
@@ -308,7 +304,7 @@ func View(state *State, o Options) ui.Element {
 	var stateGenSig *ui.Signal[uint64]
 	if stateDyn {
 		stateGenSig = ui.NewSignal[uint64](0).OwnedWrite()
-		ui.Watch(func() *State {
+		readers.WatchSnapshot(func() *State {
 			_ = winHidden.Get()
 			return curState()
 		}, func(next, prev *State) {
@@ -338,23 +334,26 @@ func View(state *State, o Options) ui.Element {
 	})
 
 	var dicts dictCache
-	dictMemo := ui.NewMemoFunc(func() rollupDict {
-		return dicts.get(c, readStatuses())
+	dictMemo := ui.NewMemoFunc(func() *rollupDict {
+		value := dicts.get(c, readStatuses())
+		return &value
 	}, nil)
 
-	tableMemo := ui.NewMemoFunc(func() machineTable {
-		return buildMachineTable(readMachines())
+	tableMemo := ui.NewMemoFunc(func() *machineTable {
+		value := buildMachineTable(readMachines())
+		return &value
 	}, nil)
 
-	summaryMemo := ui.NewMemoFunc(func() Summary {
+	summaryMemo := ui.NewMemoFunc(func() *Summary {
 		hideHeader := readHideHeader()
 		hideLegend := readHideLegend()
-		dict := dictMemo.Get()
+		dict := *dictMemo.Get()
 		machines := readMachines()
 		if hideHeader && hideLegend {
-			return Summary{TotalMachines: len(machines)}
+			return &Summary{TotalMachines: len(machines)}
 		}
-		return summarizeWithDict(machines, dict, !hideLegend)
+		value := summarizeWithDict(machines, dict, !hideLegend)
+		return &value
 	}, nil)
 
 	// Scope Escape strictly inside this view's root and only while a shared
@@ -366,7 +365,7 @@ func View(state *State, o Options) ui.Element {
 		if c.FocusTakesText() {
 			return false
 		}
-		if !availableMemo.Peek() || probe.SyncDisabled() || liveDisabled() {
+		if !availableMemo.Peek() || probe.IsDisabledSync() || liveDisabled() {
 			return false
 		}
 		insp := liveState().Inspection()
@@ -380,21 +379,6 @@ func View(state *State, o Options) ui.Element {
 	hasMachinesMemo := ui.NewMemo(func() bool {
 		return len(tableMemo.Get().keys) > 0
 	})
-	showHeaderMemo := ui.NewMemo(func() bool {
-		return !readHideHeader()
-	})
-	showLegendMemo := ui.NewMemo(func() bool {
-		return !readHideLegend() && hasMachinesMemo.Get()
-	})
-	showEmptyMemo := ui.NewMemo(func() bool {
-		return !hasMachinesMemo.Get()
-	})
-	showFooterMemo := ui.NewMemo(func() bool {
-		return hasMachinesMemo.Get() && (readStartLabel() != "" || readEndLabel() != "")
-	})
-	machineKeysMemo := ui.NewMemoFunc(func() []string {
-		return tableMemo.Get().keys
-	}, slices.Equal)
 
 	root.Children(func() {
 		body := ui.Column().Style(
@@ -414,11 +398,15 @@ func View(state *State, o Options) ui.Element {
 		}
 
 		body.Children(func() {
-			ui.Show(showHeaderMemo, func() {
+			ui.Show(func() bool {
+				return !readHideHeader()
+			}, func() {
 				renderFleetHeader(c, tokens, titleMemo, readSubtitle, summaryMemo, dictMemo, o.HeaderActions, stateGenSig, actionsGuard, liveState, liveDisabled, probe)
 			})
 
-			ui.Show(showLegendMemo, func() {
+			ui.Show(func() bool {
+				return !readHideLegend() && hasMachinesMemo.Get()
+			}, func() {
 				status.BarLegend(status.BarLegendOptions{
 					StatusesFunc: readStatuses,
 					CountsFunc:   func() map[status.BarStatusID]int { return summaryMemo.Get().SegmentCounts },
@@ -432,7 +420,9 @@ func View(state *State, o Options) ui.Element {
 				})
 			})
 
-			ui.Show(showEmptyMemo, func() {
+			ui.Show(func() bool {
+				return !hasMachinesMemo.Get()
+			}, func() {
 				ui.Row().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -465,7 +455,7 @@ func View(state *State, o Options) ui.Element {
 						return tok.PanelStyle()
 					}),
 				).Children(func() {
-					ui.For(machineKeysMemo.Get, func(key string) string { return key }, func(key string) {
+					ui.For[string, string](func() []string { return tableMemo.Get().keys }, func(key string) string { return key }, func(key string) {
 						renderMachineGroup(
 							c,
 							key,
@@ -490,7 +480,9 @@ func View(state *State, o Options) ui.Element {
 				})
 			})
 
-			ui.Show(showFooterMemo, func() {
+			ui.Show(func() bool {
+				return hasMachinesMemo.Get() && (readStartLabel() != "" || readEndLabel() != "")
+			}, func() {
 				ui.Row().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -530,18 +522,16 @@ func renderFleetHeader(
 	tokens ui.Reader[*theme.Tokens],
 	titleMemo *ui.Memo[string],
 	readSubtitle func() string,
-	summaryMemo *ui.Memo[Summary],
-	dictMemo *ui.Memo[rollupDict],
+	summaryMemo *ui.Memo[*Summary],
+	dictMemo *ui.Memo[*rollupDict],
 	headerActions func(),
 	stateGenSig *ui.Signal[uint64],
 	actionsGuard *headerActionsGuard,
 	liveState func() *State,
 	liveDisabled func() bool,
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 ) {
-	hasSubtitleMemo := ui.NewMemo(func() bool {
-		return readSubtitle() != ""
-	})
+
 	hasMachinesMemo := ui.NewMemo(func() bool {
 		return summaryMemo.Get().TotalMachines > 0
 	})
@@ -568,7 +558,9 @@ func renderFleetHeader(
 					return s.Of(s.FontSize(tok.Typography.Section), s.TextColor(tok.Text.Primary))
 				}),
 			)
-			ui.Show(hasSubtitleMemo, func() {
+			ui.Show(func() bool {
+				return readSubtitle() != ""
+			}, func() {
 				ui.Text(readSubtitle).Style(
 					s.SingleLine(true),
 					s.Ellipsis("…"),
@@ -600,7 +592,7 @@ func renderFleetHeader(
 					wrap.ObserveInput(func(ev ui.InputEvent) {
 						switch ev.Kind {
 						case ui.InputPointerDown:
-							if ev.Button == 0 && !liveDisabled() && !probe.SyncDisabled() {
+							if ev.Button == 0 && !liveDisabled() && !probe.IsDisabledSync() {
 								actionsGuard.pressed = true
 								actionsGuard.pressState = liveState()
 							} else {
@@ -610,7 +602,7 @@ func renderFleetHeader(
 							if ev.Button == 0 && !ev.Canceled {
 								valid := actionsGuard.pressed &&
 									!liveDisabled() &&
-									!probe.SyncDisabled() &&
+									!probe.IsDisabledSync() &&
 									liveState() == actionsGuard.pressState
 								actionsGuard.pressed = false
 								if !valid {
@@ -651,10 +643,10 @@ type healthPillSpec struct {
 	color s.Color
 }
 
-func renderFleetHealthPill(c *ui.Context, summaryMemo *ui.Memo[Summary], dictMemo *ui.Memo[rollupDict]) {
-	pillMemo := ui.NewMemo(func() healthPillSpec {
+func renderFleetHealthPill(c *ui.Context, summaryMemo *ui.Memo[*Summary], dictMemo *ui.Memo[*rollupDict]) {
+	pillMemo := ui.NewMemoFunc(func() *healthPillSpec {
 		summary := summaryMemo.Get()
-		dict := dictMemo.Get()
+		dict := *dictMemo.Get()
 		locale := i18n.ResolveLocaleIn(c)
 		spec := healthPillSpec{
 			tone: tag.TagSuccess,
@@ -680,8 +672,8 @@ func renderFleetHealthPill(c *ui.Context, summaryMemo *ui.Memo[Summary], dictMem
 				spec.tone = tag.TagNeutral
 			}
 		}
-		return spec
-	})
+		return &spec
+	}, func(a, b *healthPillSpec) bool { return *a == *b })
 
 	tag.Tag(func() string { return pillMemo.Get().text }, tag.Options{
 		ToneFunc:  func() tag.Tone { return pillMemo.Get().tone },
@@ -700,7 +692,7 @@ type machineHealthSnap struct {
 func renderMachineGroup(
 	c *ui.Context,
 	key string,
-	tableMemo *ui.Memo[machineTable],
+	tableMemo *ui.Memo[*machineTable],
 	tokens ui.Reader[*theme.Tokens],
 	rtlReader ui.Reader[bool],
 	curState func() *State,
@@ -710,15 +702,16 @@ func renderMachineGroup(
 	readBarStyle func() status.BarStyle,
 	readDefaultCollapsed func() bool,
 	readFlat func() bool,
-	dictMemo *ui.Memo[rollupDict],
-	probe *hostProbe,
+	dictMemo *ui.Memo[*rollupDict],
+	probe *paintutil.HostProbe,
 	liveDisabled func() bool,
 	effDisabled *ui.Memo[bool],
 	reducedMemo *ui.Memo[bool],
 	localReducedOpt func() bool,
 ) {
-	entryMemo := ui.NewMemoFunc(func() machineEntry {
-		return tableMemo.Get().byKey[key]
+	entryMemo := ui.NewMemoFunc(func() *machineEntry {
+		value := tableMemo.Get().byKey[key]
+		return &value
 	}, nil)
 
 	openMemo := ui.NewMemo(func() bool {
@@ -726,35 +719,33 @@ func renderMachineGroup(
 		return curState().Expanded(entry.id, !readDefaultCollapsed())
 	})
 
-	healthMemo := ui.NewMemoFunc(func() machineHealthSnap {
+	healthMemo := ui.NewMemoFunc(func() *machineHealthSnap {
 		entry := entryMemo.Get()
-		dict := dictMemo.Get()
+		dict := *dictMemo.Get()
 		w, aff := machineLiveHealth(entry.machine, dict)
-		return machineHealthSnap{worst: w, affected: aff}
+		return &machineHealthSnap{worst: w, affected: aff}
 	}, nil)
 
-	toneMemo := ui.NewMemo(func() theme.Tone {
+	toneMemo := ui.NewMemoFunc(func() *theme.Tone {
 		tok := *tokens.Get()
-		return status.ResolveBarTone(tok, healthMemo.Get().worst.status)
-	})
+		value := status.ResolveBarTone(tok, healthMemo.Get().worst.status)
+		return &value
+	}, func(a, b *theme.Tone) bool { return *a == *b })
 
 	var rollups rollupCache
-	rollupMemo := ui.NewMemoFunc(func() RollupResult {
+	rollupMemo := ui.NewMemoFunc(func() *RollupResult {
 		open := openMemo.Get()
 		entry := entryMemo.Get()
 		statuses := readStatuses()
-		dict := dictMemo.Get()
+		dict := *dictMemo.Get()
 		if open {
-			return RollupResult{}
+			return &RollupResult{}
 		}
-		return rollups.get(c, entry.machine, statuses, dict)
+		value := rollups.get(c, entry.machine, statuses, dict)
+		return &value
 	}, nil)
 
-	compactRollupMemo := ui.NewMemo(func() bool {
-		return !openMemo.Get() && rollupMemo.Get().Aligned
-	})
-
-	initOpen := ui.Untrack(openMemo.Get)
+	initOpen := openMemo.Peek()
 	initRTL := rtlReader.Peek()
 	initProgress := float32(0)
 	initAngle := float32(0)
@@ -847,7 +838,7 @@ func renderMachineGroup(
 		if nextOpen == prevOpen {
 			return
 		}
-		if effDisabled.Peek() || probe.SyncDisabled() || liveDisabled() || !triggerEl.Valid() {
+		if effDisabled.Peek() || probe.IsDisabledSync() || liveDisabled() || !triggerEl.Valid() {
 			return
 		}
 		if nextOpen && rollupWrap.Valid() && ui.Untrack(rollupWrap.FocusWithin) {
@@ -855,15 +846,6 @@ func renderMachineGroup(
 		} else if !nextOpen && panelWrap.Valid() && ui.Untrack(panelWrap.FocusWithin) {
 			triggerEl.Focus()
 		}
-	})
-
-	showBodyMemo := ui.NewMemo(func() bool {
-		open := openMemo.Get()
-		settled := settledSig.Get()
-		if open {
-			return true
-		}
-		return !settled
 	})
 
 	cardBox := ui.Column().Style(
@@ -915,12 +897,6 @@ func renderMachineGroup(
 					return i18n.TextFor(locale, "machineViewServiceCount", map[string]any{"count": n})
 				}
 				return i18n.TextFor(locale, "machineViewNoServices", nil)
-			})
-			hasAffectedMemo := ui.NewMemo(func() bool {
-				return healthMemo.Get().affected > 0
-			})
-			hasDetailMemo := ui.NewMemo(func() bool {
-				return entryMemo.Get().machine.Detail != ""
 			})
 
 			trigger := button.Button(disclosureLabelMemo.Get, button.Options{
@@ -991,7 +967,9 @@ func renderMachineGroup(
 						s.Gap(theme.SpaceTight),
 						s.Align(s.Center),
 					).AccessHidden(true).Children(func() {
-						ui.Show(hasAffectedMemo, func() {
+						ui.Show(func() bool {
+							return healthMemo.Get().affected > 0
+						}, func() {
 							ui.Text(func() string {
 								return i18n.TextFor(i18n.ResolveLocaleIn(c), "machineViewIssueCount", map[string]any{
 									"count": healthMemo.Get().affected,
@@ -1008,7 +986,9 @@ func renderMachineGroup(
 							)
 						})
 
-						ui.Show(hasDetailMemo, func() {
+						ui.Show(func() bool {
+							return entryMemo.Get().machine.Detail != ""
+						}, func() {
 							ui.Text(func() string { return entryMemo.Get().machine.Detail }).Style(
 								s.FontFeatures("tnum"),
 								s.SingleLine(true),
@@ -1042,64 +1022,15 @@ func renderMachineGroup(
 					s.Justify(s.Start),
 				)
 
-			var (
-				pressArmed    bool
-				pressStateGen uint64
-				pressState    *State
-				pointerUpSeen bool
-				allowPointer  bool
-			)
-			trigger.ObserveInput(func(ev ui.InputEvent) {
-				switch ev.Kind {
-				case ui.InputPointerDown:
-					pointerUpSeen = false
-					allowPointer = false
-					if ev.Button == 0 {
-						pressArmed = true
-						pressStateGen = *stateGen
-						pressState = liveState()
-					} else {
-						pressArmed = false
-						pressState = nil
-					}
-				case ui.InputPointerUp:
-					if ev.Button == 0 {
-						pointerUpSeen = true
-						allowPointer = pressArmed && !ev.Canceled && pressStateGen == *stateGen && pressState != nil && liveState() == pressState
-						pressArmed = false
-					} else {
-						pressArmed = false
-						pressState = nil
-					}
-				case ui.InputKeyDown:
-					pointerUpSeen = false
-					allowPointer = false
-					pressArmed = false
-					pressState = nil
-				}
+			blocked := mount.GuardTargetRelease(trigger, probe, func() func() bool {
+				state, gen := liveState(), *stateGen
+				return func() bool { return state != nil && state == liveState() && gen == *stateGen }
 			})
-
 			trigger.OnClick(func() {
-				fromPointer := pointerUpSeen
-				if fromPointer {
-					ok := allowPointer
-					pointerUpSeen = false
-					allowPointer = false
-					if !ok {
-						pressState = nil
-						return
-					}
-				}
-				if effDisabled.Peek() || probe.SyncDisabled() || liveDisabled() {
-					pressState = nil
+				if blocked() || effDisabled.Peek() || probe.IsDisabledSync() || liveDisabled() {
 					return
 				}
 				st := liveState()
-				if fromPointer && st != pressState {
-					pressState = nil
-					return
-				}
-				pressState = nil
 				entry := entryMemo.Peek()
 				nextOpen := !st.expandedPeek(entry.id, !ui.Untrack(readDefaultCollapsed))
 				st.SetExpanded(entry.id, nextOpen)
@@ -1108,7 +1039,9 @@ func renderMachineGroup(
 			// When collapsed and services align (or SummarySegments was provided),
 			// render a full-width slim synthesized worst-case rollup bar directly
 			// beneath the header row so every time slot spans 100% width.
-			ui.Show(compactRollupMemo, func() {
+			ui.Show(func() bool {
+				return !openMemo.Get() && rollupMemo.Get().Aligned
+			}, func() {
 				rollupWrap = ui.Box().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -1140,21 +1073,23 @@ func renderMachineGroup(
 			})
 		})
 
-		ui.Show(showBodyMemo, func() {
+		ui.Show(func() bool {
+			open := openMemo.Get()
+			settled := settledSig.Get()
+			if open {
+				return true
+			}
+			return !settled
+		}, func() {
 			bodyDisabledMemo := ui.NewMemo(func() bool {
 				return !openMemo.Get() || effDisabled.Get()
 			})
-			svcTableMemo := ui.NewMemoFunc(func() serviceTable {
-				return buildServiceTable(entryMemo.Get().machine.Services)
+			svcTableMemo := ui.NewMemoFunc(func() *serviceTable {
+				value := buildServiceTable(entryMemo.Get().machine.Services)
+				return &value
 			}, nil)
-			svcKeysMemo := ui.NewMemoFunc(func() []string {
-				return svcTableMemo.Get().keys
-			}, slices.Equal)
 			hasServicesMemo := ui.NewMemo(func() bool {
 				return len(svcTableMemo.Get().keys) > 0
-			})
-			noServicesMemo := ui.NewMemo(func() bool {
-				return !hasServicesMemo.Get()
 			})
 
 			clip := ui.Column().
@@ -1176,7 +1111,9 @@ func renderMachineGroup(
 				)
 				innerSize = inner.Size()
 				inner.Children(func() {
-					ui.Show(noServicesMemo, func() {
+					ui.Show(func() bool {
+						return !hasServicesMemo.Get()
+					}, func() {
 						ui.Row().Style(
 							s.Width(s.Fill),
 							s.MinWidth(0),
@@ -1200,7 +1137,7 @@ func renderMachineGroup(
 					})
 
 					ui.Show(hasServicesMemo, func() {
-						ui.For(svcKeysMemo.Get, func(sk string) string { return sk }, func(sk string) {
+						ui.For[string, string](func() []string { return svcTableMemo.Get().keys }, func(sk string) string { return sk }, func(sk string) {
 							renderServiceRow(
 								sk,
 								svcTableMemo,
@@ -1249,18 +1186,19 @@ func renderMachineGroup(
 
 func renderServiceRow(
 	svcKey string,
-	svcTableMemo *ui.Memo[serviceTable],
+	svcTableMemo *ui.Memo[*serviceTable],
 	tokens ui.Reader[*theme.Tokens],
 	curState func() *State,
 	readStatuses func() []status.BarStatus,
 	readBarStyle func() status.BarStyle,
 	readFlat func() bool,
-	dictMemo *ui.Memo[rollupDict],
+	dictMemo *ui.Memo[*rollupDict],
 	disabledMemo *ui.Memo[bool],
 	localReducedOpt func() bool,
 ) {
-	entryMemo := ui.NewMemoFunc(func() serviceEntry {
-		return svcTableMemo.Get().byKey[svcKey]
+	entryMemo := ui.NewMemoFunc(func() *serviceEntry {
+		value := svcTableMemo.Get().byKey[svcKey]
+		return &value
 	}, nil)
 
 	nameMemo := ui.NewMemo(func() string {
@@ -1272,23 +1210,21 @@ func renderServiceRow(
 		resolved resolvedRollupStatus
 		healthy  bool
 	}
-	statusMemo := ui.NewMemoFunc(func() svcStatusSnap {
+	statusMemo := ui.NewMemoFunc(func() *svcStatusSnap {
 		e := entryMemo.Get()
-		dict := dictMemo.Get()
+		dict := *dictMemo.Get()
 		res := dict.lookup(serviceCurrentStatus(e.service))
-		return svcStatusSnap{resolved: res, healthy: dict.isHealthy(res)}
+		return &svcStatusSnap{resolved: res, healthy: dict.isHealthy(res)}
 	}, nil)
 
-	toneMemo := ui.NewMemo(func() theme.Tone {
+	toneMemo := ui.NewMemoFunc(func() *theme.Tone {
 		tok := *tokens.Get()
-		return status.ResolveBarTone(tok, statusMemo.Get().resolved.status)
-	})
+		value := status.ResolveBarTone(tok, statusMemo.Get().resolved.status)
+		return &value
+	}, func(a, b *theme.Tone) bool { return *a == *b })
 
 	hasRoleMemo := ui.NewMemo(func() bool {
 		return entryMemo.Get().service.Role != ""
-	})
-	hasUptimeMemo := ui.NewMemo(func() bool {
-		return entryMemo.Get().service.Uptime != ""
 	})
 
 	ui.Column().Style(
@@ -1343,7 +1279,9 @@ func renderServiceRow(
 
 			ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 
-			ui.Show(hasUptimeMemo, func() {
+			ui.Show(func() bool {
+				return entryMemo.Get().service.Uptime != ""
+			}, func() {
 				ui.Text(func() string { return entryMemo.Get().service.Uptime }).Style(
 					s.FontFeatures("tnum"),
 					s.SingleLine(true),

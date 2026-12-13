@@ -162,7 +162,7 @@ func (a *controls) render() {
 			ui.Text(s.instruction()).Style(st.MaxLines(1), st.MinWidth(0), st.Grow(1), mutedLabel())
 			edit := button.Button(a.label(a.Labels.Edit, "Edit"), button.Options{Style: a.quiet(), Icon: icons.Pencil()})
 			a.click(edit, func() { s.EditInstruction() })
-			if ui.Untrack(a.accept) == nil && (!unchanged || ui.Untrack(a.request) == nil) {
+			if ui.Untrack(func() bool { return a.accept() == nil && (!unchanged || a.request() == nil) }) {
 				a.focus(edit)
 			}
 		})
@@ -243,16 +243,23 @@ func (a *controls) prompt() {
 	a.field.Element.OnKey(a.instructionKey)
 	a.field.SetTextSelection(math.MaxInt, math.MaxInt)
 	a.focus(a.field.Element)
-	presets := ui.NewMemoFunc(a.presets, slices.Equal)
+	type presetList struct {
+		keys  []string
+		byKey map[string]option
+	}
+	presets := ui.NewMemoFunc(func() *presetList {
+		list := a.presets()
+		out := &presetList{make([]string, len(list)), make(map[string]option, len(list))}
+		for i, item := range list {
+			p := option{item, i}
+			out.keys[i] = p.String()
+			out.byKey[out.keys[i]] = p
+		}
+		return out
+	}, nil)
 	ui.Row().Style(st.Wrap(true), st.Gap(4)).Children(func() {
-		ui.For(func() []option {
-			list := presets.Get()
-			out := make([]option, len(list))
-			for i, p := range list {
-				out[i] = option{p, i}
-			}
-			return out
-		}, func(p option) option { return p }, func(p option) {
+		ui.For[string, string](func() []string { return presets.Get().keys }, func(k string) string { return k }, func(k string) {
+			p := presets.Peek().byKey[k]
 			b := button.Button(p.Label, button.Options{Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return a.request() == nil }, ReduceMotion: a.ReduceMotion}})
 			a.click(b, func() {
 				items := a.presets()
@@ -294,7 +301,7 @@ func (a *controls) review(unchanged bool) {
 			style.DisabledFunc = func() bool { return a.accept() == nil }
 			b := button.Button(a.label(a.Labels.Accept, "Accept"), button.Options{Style: style, Icon: icons.Check()})
 			a.click(b, a.adopt)
-			if ui.Untrack(a.accept) != nil && (!unchanged || ui.Untrack(a.request) == nil) {
+			if ui.Untrack(func() bool { return a.accept() != nil && (!unchanged || a.request() == nil) }) {
 				a.focus(b)
 			}
 		}
@@ -306,7 +313,7 @@ func (a *controls) review(unchanged bool) {
 			style.DisabledFunc = func() bool { return a.request() == nil }
 			b := button.Button(a.label(a.Labels.Retry, "Retry"), button.Options{Style: style, Icon: icons.RotateCcw()})
 			a.click(b, func() { a.submit(a.state.instruction().Peek()) })
-			if unchanged && ui.Untrack(a.request) != nil {
+			if unchanged && ui.Untrack(func() bool { return a.request() != nil }) {
 				a.focus(b)
 			}
 		}

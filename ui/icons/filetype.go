@@ -2,12 +2,12 @@ package icons
 
 import (
 	"path"
-	"reflect"
 	"strings"
 	"sync"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -337,73 +337,17 @@ func (p FileTypePalette) DrawFolder(open bool, size float32, tint theme.Tint) ui
 	).AccessHidden(true)
 }
 
-func stringReader[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x, true, ""
-	case *ui.Signal[string]:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x.Get, true, ""
-	case *ui.Memo[string]:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x.Get, true, ""
-	case *ui.Async[string]:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x.Get, true, ""
-	default:
-		val := reflect.ValueOf(v).String()
-		return func() string { return val }, false, val
-	}
-}
-
-func boolReader[B ui.BoolValue](v B) (read func() bool, dynamic bool, initial bool) {
-	switch x := any(v).(type) {
-	case bool:
-		return func() bool { return x }, false, x
-	case func() bool:
-		if x == nil {
-			return func() bool { return false }, false, false
-		}
-		return x, true, false
-	case *ui.Signal[bool]:
-		if x == nil {
-			return func() bool { return false }, false, false
-		}
-		return x.Get, true, false
-	case *ui.Memo[bool]:
-		if x == nil {
-			return func() bool { return false }, false, false
-		}
-		return x.Get, true, false
-	case *ui.Async[bool]:
-		if x == nil {
-			return func() bool { return false }, false, false
-		}
-		return x.Get, true, false
-	default:
-		val := reflect.ValueOf(v).Bool()
-		return func() bool { return val }, false, val
-	}
-}
-
 // DrawFileType draws the file glyph with the scoped decorative tint and follows
 // scoped theme updates reactively. Passing a reactive StringValue also tracks
 // filename changes in place.
 func DrawFileType[S ui.StringValue](name S, size float32, tint theme.Tint) ui.Element {
+	read, dynamic, initial := readers.MemoString(name)
+	return mountFileType(read, dynamic, initial, size, tint)
+}
+
+func mountFileType(readName func() string, dynamic bool, staticName string, size float32, tint theme.Tint) ui.Element {
 	size = fileTypeIconSize(size)
 	tokens := theme.TokensOf()
-	readName, dynamic, staticName := stringReader(name)
 	if !dynamic {
 		glyph, mark, tone := classifyFileType(staticName)
 		return drawFileTypeReactive(glyph, mark, tone, size, tint, tokens)
@@ -417,10 +361,11 @@ func DrawFileType[S ui.StringValue](name S, size float32, tint theme.Tint) ui.El
 		s.Width(size), s.Height(size),
 		s.NoShrink(true),
 	).AccessHidden(true).Children(func() {
-		ui.DynamicOn(func() fileClass {
+		class := ui.NewMemoFunc(func() *fileClass {
 			g, m, t := classifyFileType(readName())
-			return fileClass{glyph: g, mark: m, tone: t}
-		}, func(fc fileClass) {
+			return &fileClass{glyph: g, mark: m, tone: t}
+		}, func(a, b *fileClass) bool { return *a == *b })
+		ui.DynamicOn(class.Get, func(fc *fileClass) {
 			drawFileTypeReactive(fc.glyph, fc.mark, fc.tone, size, tint, tokens)
 		})
 	})
@@ -430,23 +375,24 @@ func DrawFileType[S ui.StringValue](name S, size float32, tint theme.Tint) ui.El
 // tint and follows scoped theme updates reactively. Passing a reactive
 // BoolValue updates the open/closed contour in place.
 func DrawFolder[B ui.BoolValue](open B, size float32, tint theme.Tint) ui.Element {
+	read, dynamic, _ := readers.MemoBool(open)
+	return mountFolder(read, dynamic, size, tint)
+}
+
+func mountFolder(readOpen func() bool, dynamic bool, size float32, tint theme.Tint) ui.Element {
 	size = fileTypeIconSize(size)
 	tokens := theme.TokensOf()
-	readOpen, dynamic, staticOpen := boolReader(open)
-	var icon ui.Element
-	if !dynamic {
-		glyph := Folder()
-		if staticOpen {
-			glyph = folderOpenGlyph()
+	glyph := func() *ui.SVG {
+		if readOpen() {
+			return folderOpenGlyph()
 		}
+		return Folder()
+	}
+	var icon ui.Element
+	if dynamic {
 		icon = ui.Icon(glyph)
 	} else {
-		icon = ui.Icon(func() *ui.SVG {
-			if readOpen() {
-				return folderOpenGlyph()
-			}
-			return Folder()
-		})
+		icon = ui.Icon(glyph())
 	}
 	return icon.Style(
 		s.Width(size), s.Height(size),

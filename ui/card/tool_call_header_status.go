@@ -36,13 +36,13 @@ func newToolHeaderStatus(o *ToolCallOptions, failure func() string) *toolHeaderS
 	st.failed, _ = readers.Option(o.Failed, o.FailedFunc)
 	st.succeeded, _ = readers.Option(o.Succeeded, o.SucceededFunc)
 	st.icon, _ = readers.Option(o.StatusIcon, o.StatusIconFunc)
-	st.color, _ = readers.Option(o.StatusColor, o.StatusColorFunc)
+	st.color = readers.Live(o.StatusColor, o.StatusColorFunc)
 	st.resultMark, st.dynamicMark = readers.SlotSource(o.ResultMark, o.ResultMarkFunc)
 	return st
 }
 
 func (st *toolHeaderStatus) bindLabel(
-	head ui.Element, c *ui.Context, hsMemo ui.Reader[cardcore.HeaderState],
+	head ui.Element, c *ui.Context, hsMemo ui.Reader[*cardcore.HeaderState],
 	readName, readElapsed func() string,
 ) ui.Reader[string] {
 	statusLabelMemo := ui.NewMemo(func() string {
@@ -59,7 +59,7 @@ func (st *toolHeaderStatus) bindLabel(
 }
 
 func mountToolHeaderStatusSlot(
-	hsMemo ui.Reader[cardcore.HeaderState], statusLabelMemo ui.Reader[string],
+	hsMemo ui.Reader[*cardcore.HeaderState], statusLabelMemo ui.Reader[string],
 	splitLayer bool, revealAnim *ui.Animated, trailing, mark func(),
 ) {
 	slot := ui.Box().Style(
@@ -125,8 +125,8 @@ func mountToolHeaderStatusSlot(
 }
 
 func (st *toolHeaderStatus) mountSettledMark(
-	hsMemo ui.Reader[cardcore.HeaderState],
-	colorsMemo ui.Reader[toolHeaderColors],
+	hsMemo ui.Reader[*cardcore.HeaderState],
+	colorsMemo ui.Reader[*toolHeaderColors],
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	type markKey struct {
@@ -156,21 +156,20 @@ func (st *toolHeaderStatus) mountSettledMark(
 	}, func(k markKey) {
 		switch k.kind {
 		case cardcore.SettledMarkResult:
-			if fn := ui.Untrack(st.resultMark).Build; fn != nil {
-				fn()
-			}
+			buildSlot(st.resultMark)
 		case cardcore.SettledMarkStatusIcon:
 			iconCanvas := ui.Box().Style(
 				s.Width(13),
 				s.Height(13),
 			).AccessHidden(true)
 			iconCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-				svg := ui.Untrack(st.icon)
+				var svg *ui.SVG
+				readers.Untrack(func() { svg = st.icon() })
 				if svg == nil {
 					return
 				}
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-				ink := resolvePaintStatusToneMark(p, tok, ui.Untrack(st.failed), ui.Untrack(st.attention), ui.Untrack(st.color))
+				ink := st.paintMark(p, tok)
 				p.Icon(svg, r, ink)
 			})
 			type statusIconWatchKey struct {
@@ -205,11 +204,11 @@ func (st *toolHeaderStatus) mountSettledMark(
 			)
 			dotCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-				ink := resolvePaintStatusToneMark(p, tok, ui.Untrack(st.failed), ui.Untrack(st.attention), ui.Untrack(st.color))
+				ink := st.paintMark(p, tok)
 				p.Fill(r, ink, min(r.W, r.H)/2)
 			})
 			initDotWatch := false
-			ui.Watch(func() s.Color {
+			readers.WatchSnapshot(func() s.Color {
 				return colorsMemo.Get().tone.Mark
 			}, func(_, _ s.Color) {
 				if initDotWatch && dotCanvas.Valid() {
@@ -245,4 +244,9 @@ func resolvePaintStatusToneMark(p *ui.Painter, tok *theme.Tokens, failed, attent
 		}
 		return tok.Status.Neutral.Mark
 	}
+}
+
+func (st *toolHeaderStatus) paintMark(p *ui.Painter, tok *theme.Tokens) (ink s.Color) {
+	readers.Untrack(func() { ink = resolvePaintStatusToneMark(p, tok, st.failed(), st.attention(), st.color()) })
+	return ink
 }

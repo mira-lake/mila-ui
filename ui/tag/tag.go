@@ -424,7 +424,8 @@ func tagLeadingIcon(
 				return
 			}
 			stopTimer()
-			glyph := ui.Untrack(readGlyph)
+			var glyph *ui.SVG
+			readers.Untrack(func() { glyph = readGlyph() })
 			if glyph == nil {
 				paintedVisibly = false
 				return
@@ -488,7 +489,7 @@ func tagHost(el ui.Element, interactive bool) (ui.Reader[*theme.Tokens], *paintu
 
 func bindTagFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens]) {
 	tokens.Peek().ConfigureFocusRing(el, false)
-	ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+	readers.WatchSnapshot(tokens.Get, func(next, _ *theme.Tokens) {
 		if el.Valid() && next != nil {
 			next.ConfigureFocusRing(el, false)
 		}
@@ -520,7 +521,7 @@ func tagLeadingDot(tokens ui.Reader[*theme.Tokens], dynamic bool, showDot func()
 	}
 }
 
-func tagText(tokens ui.Reader[*theme.Tokens], readSize func() Size, readMono func() bool, readLabel func() string, labelDyn bool, initLabel string) ui.Element {
+func tagText(tokens ui.Reader[*theme.Tokens], readSize func() Size, readMono func() bool, readLabel func() string) ui.Element {
 	textStyle := s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		size, weight := tok.Typography.Caption, s.Medium
@@ -543,22 +544,19 @@ func tagText(tokens ui.Reader[*theme.Tokens], readSize func() Size, readMono fun
 			fontAttr,
 		)
 	})
-	if labelDyn {
-		return ui.Text(readLabel).Style(textStyle)
-	}
-	return ui.Text(initLabel).Style(textStyle)
+	return ui.Text(readLabel).Style(textStyle)
 }
+
+func labelGetter(read func() string, _ bool, _ string) func() string { return read }
 
 // Tag renders a compact metadata chip. Set OnClose to add a keyboard-accessible
 // dismiss button. Existing native disabled state is preserved when Options.Disabled
 // and Options.DisabledFunc are unset.
 func Tag[S ui.StringValue](label S, o Options) ui.Element {
-	c := ui.Current()
-	readLabel, labelDyn, initLabel := readers.MemoString(label)
-	return mountTag(c, readLabel, labelDyn, initLabel, o)
+	return mountTag(ui.Current(), labelGetter(readers.MemoString(label)), o)
 }
 
-func mountTag(c *ui.Context, readLabel func() string, labelDyn bool, initLabel string, o Options) ui.Element {
+func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
 	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
 	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
@@ -569,16 +567,14 @@ func mountTag(c *ui.Context, readLabel func() string, labelDyn bool, initLabel s
 	readBorderless, _, _ := readers.InitialBool(o.Borderless, o.BorderlessFunc)
 	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
 	readSpin, spinDyn, initSpin := readers.InitialBool(o.Spin, o.SpinFunc)
-	readCloseIcon, closeIconDyn, initCloseIcon := readers.Initial(o.CloseIcon, o.CloseIconFunc)
-	readCloseLabel, closeLabelDyn, initCloseLabel := readers.Initial(o.CloseLabel, o.CloseLabelFunc)
-	readDisabled, disDyn, initDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readCloseIcon, _, _ := readers.Initial(o.CloseIcon, o.CloseIconFunc)
+	readCloseLabel, _, _ := readers.Initial(o.CloseLabel, o.CloseLabelFunc)
+	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	row := ui.Row().DimDisabled(false)
-	if disDyn {
+	if o.Disabled || o.DisabledFunc != nil {
 		row.Disabled(readDisabled)
-	} else if initDis {
-		row.Disabled(true)
 	}
 	tokens, probe := tagHost(row, o.OnClose != nil)
 
@@ -658,7 +654,7 @@ func mountTag(c *ui.Context, readLabel func() string, labelDyn bool, initLabel s
 				return tone.Mark
 			})
 
-			tagText(tokens, readSize, readMono, readLabel, labelDyn, initLabel)
+			tagText(tokens, readSize, readMono, readLabel)
 		}
 
 		if o.OnClose != nil {
@@ -668,10 +664,8 @@ func mountTag(c *ui.Context, readLabel func() string, labelDyn bool, initLabel s
 				Children(renderLabel)
 
 			closeBtn := ui.ButtonBase().DimDisabled(false)
-			if disDyn {
+			if o.Disabled || o.DisabledFunc != nil {
 				closeBtn.Disabled(readDisabled)
-			} else if initDis {
-				closeBtn.Disabled(true)
 			}
 			closeGuard := mount.GuardRelease(closeBtn, func() bool {
 				return ui.Untrack(readDisabled) || probe.IsDisabledSync()
@@ -683,12 +677,7 @@ func mountTag(c *ui.Context, readLabel func() string, labelDyn bool, initLabel s
 				}
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "tagClose", map[string]any{"label": readLabel()})
 			}
-			if closeLabelDyn || labelDyn || initCloseLabel == "" {
-				closeBtn.Label(resolveCloseLabel).Tooltip(resolveCloseLabel)
-			} else {
-				closeBtn.Label(initCloseLabel).Tooltip(initCloseLabel)
-			}
-
+			closeBtn.Label(resolveCloseLabel).Tooltip(resolveCloseLabel)
 			bindTagFocusRing(closeBtn, tokens)
 
 			closeBtn.Style(s.Dynamic(func() s.Attr {
@@ -713,20 +702,12 @@ func mountTag(c *ui.Context, readLabel func() string, labelDyn bool, initLabel s
 			}))
 
 			closeBtn.Children(func() {
-				if closeIconDyn {
-					ui.Icon(func() *ui.SVG {
-						if g := readCloseIcon(); g != nil {
-							return g
-						}
-						return icons.X()
-					}).Style(s.Size(s.Px(tagCloseIconSize), s.Px(tagCloseIconSize))).AccessHidden(true)
-				} else {
-					glyph := initCloseIcon
-					if glyph == nil {
-						glyph = icons.X()
+				ui.Icon(func() *ui.SVG {
+					if g := readCloseIcon(); g != nil {
+						return g
 					}
-					ui.Icon(glyph).Style(s.Size(s.Px(tagCloseIconSize), s.Px(tagCloseIconSize))).AccessHidden(true)
-				}
+					return icons.X()
+				}).Style(s.Size(s.Px(tagCloseIconSize), s.Px(tagCloseIconSize))).AccessHidden(true)
 			})
 
 			closeFn := func() {
@@ -750,19 +731,17 @@ func mountTag(c *ui.Context, readLabel func() string, labelDyn bool, initLabel s
 // Click and Enter activate; Space retains native page scrolling.
 // Passing an empty url disables the link safely.
 func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element {
-	c := ui.Current()
-	readLabel, labelDyn, initLabel := readers.MemoString(label)
-	return mountLinkTag(c, url, readLabel, labelDyn, initLabel, o)
+	return mountLinkTag(ui.Current(), url, labelGetter(readers.MemoString(label)), o)
 }
 
-func mountLinkTag(c *ui.Context, url string, readLabel func() string, labelDyn bool, initLabel string, o LinkTagOptions) ui.Element {
+func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagOptions) ui.Element {
 	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
 	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
 	readColor, _, _ := readers.Initial(o.Color, o.ColorFunc)
 	readBorderless, _, _ := readers.InitialBool(o.Borderless, o.BorderlessFunc)
 	readIcon, _, _ := readers.Initial(o.Icon, o.IconFunc)
-	readExternal, extDyn, initExt := readers.InitialBool(o.External, o.ExternalFunc)
-	readDisabled, disDyn, initDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readExternal, _, _ := readers.InitialBool(o.External, o.ExternalFunc)
+	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	box := ui.Row().
@@ -788,22 +767,8 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, labelDyn b
 
 	var obsEnabledRelease bool
 	box.Children(func() {
-		var link ui.Element
-		if labelDyn {
-			link = ui.Link(readLabel, url).Label(readLabel)
-		} else {
-			link = ui.Link(initLabel, url).Label(initLabel)
-		}
-		link.DimDisabled(false)
-		if url == "" {
-			link.Disabled(true)
-		} else if disDyn {
-			link.Disabled(func() bool { return readDisabled() || tempBlock.Get() })
-		} else if initDis {
-			link.Disabled(true)
-		} else {
-			link.Disabled(tempBlock)
-		}
+		link := ui.Link(readLabel, url).Label(readLabel).DimDisabled(false)
+		link.Disabled(func() bool { return url == "" || readDisabled() || tempBlock.Get() })
 
 		var pointerPressed bool
 		link.OnPointer(func(ev ui.PointerEvent) {
@@ -850,18 +815,12 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, labelDyn b
 
 		bindTagFocusRing(link, tokens)
 
-		if extDyn {
-			link.Description(func() string {
-				if !readExternal() {
-					return ""
-				}
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
-			})
-		} else if initExt {
-			link.Description(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
-			})
-		}
+		link.Description(func() string {
+			if !readExternal() {
+				return ""
+			}
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
+		})
 
 		link.Style(s.Dynamic(func() s.Attr {
 			tok := *tokens.Get()
@@ -919,19 +878,18 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, labelDyn b
 		// Paint leading and external icons over the native ui.Link so the link
 		// retains RoleLink, keyboard Enter navigation, and Router/URL dispatch.
 		link.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			startIcon := ui.Untrack(readIcon)
-			ext := ui.Untrack(readExternal)
+			var startIcon *ui.SVG
+			var ext bool
+			readers.Untrack(func() { startIcon, ext = readIcon(), readExternal() })
 			if startIcon == nil && !ext {
 				return
 			}
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			pair := ui.Untrack(func() [2]tagFaceColors {
-				c1, c2 := resolveLinkColors(*tok)
-				return [2]tagFaceColors{c1, c2}
-			})
-			fg := pair[0].fg
+			var normal, disabled tagFaceColors
+			readers.Untrack(func() { normal, disabled = resolveLinkColors(*tok) })
+			fg := normal.fg
 			if p.Disabled() {
-				fg = pair[1].fg
+				fg = disabled.fg
 			}
 			fg = p.Theme().Resolve(fg)
 			rtl := dirReader.Peek() == ui.RightToLeft
@@ -982,11 +940,10 @@ func mountLinkTag(c *ui.Context, url string, readLabel func() string, labelDyn b
 // (defaulting to TagProcessing when Tone is TagNeutral and Color is unset).
 // Passing a nil or read-only ui.Reader[bool] renders disabled safely without panicking.
 func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options) ui.Element {
-	readLabel, labelDyn, initLabel := readers.MemoString(label)
-	return mountCheckableTag(checked, readLabel, labelDyn, initLabel, o)
+	return mountCheckableTag(checked, labelGetter(readers.MemoString(label)), o)
 }
 
-func mountCheckableTag(checked ui.Reader[bool], readLabel func() string, labelDyn bool, initLabel string, o Options) ui.Element {
+func mountCheckableTag(checked ui.Reader[bool], readLabel func() string, o Options) ui.Element {
 	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
 	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
 	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
@@ -997,7 +954,7 @@ func mountCheckableTag(checked ui.Reader[bool], readLabel func() string, labelDy
 	readBorderless, _, _ := readers.InitialBool(o.Borderless, o.BorderlessFunc)
 	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
 	readSpin, spinDyn, initSpin := readers.InitialBool(o.Spin, o.SpinFunc)
-	readDisabled, disDyn, initDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	sig, writable := checked.(*ui.Signal[bool])
@@ -1019,18 +976,8 @@ func mountCheckableTag(checked ui.Reader[bool], readLabel func() string, labelDy
 	})
 
 	cb := choiceinput.Checkbox(checked, unavailable).DimDisabled(false)
-	if labelDyn {
-		cb.Label(readLabel)
-	} else {
-		cb.Label(initLabel)
-	}
-	if !writable {
-		cb.Disabled(true)
-	} else if disDyn {
-		cb.Disabled(readDisabled)
-	} else if initDis {
-		cb.Disabled(true)
-	}
+	cb.Label(readLabel)
+	cb.Disabled(func() bool { return !writable || readDisabled() })
 
 	tokens, probe := tagHost(cb, writable)
 	if writable {
@@ -1171,7 +1118,7 @@ func mountCheckableTag(checked ui.Reader[bool], readLabel func() string, labelDy
 			return tone.Mark
 		})
 
-		tagText(tokens, readSize, readMono, readLabel, labelDyn, initLabel).AccessHidden(true)
+		tagText(tokens, readSize, readMono, readLabel).AccessHidden(true)
 	})
 	return cb
 }

@@ -4,14 +4,13 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func floatMountEditor(readValue func() *ui.Signal[string], source *ui.Memo[*editorSource], ownerGen *ui.Signal[uint64], alive *bool) *ui.TextInputElement {
 	var ed *ui.TextInputElement
 	if source == nil {
-		ed = ui.TextInputBase(ui.Untrack(readValue))
+		ed = ui.TextInputBase(peekText(readValue))
 	} else {
 		ownerBox := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
 		ownerBox.Children(func() {
@@ -23,11 +22,7 @@ func floatMountEditor(readValue func() *ui.Signal[string], source *ui.Memo[*edit
 }
 
 func floatConfigureEditor(ed *ui.TextInputElement, o *FloatOptions, label fieldText, password floatPassword, state fieldState) {
-	if label.dynamic {
-		ed.Element.Label(label.read)
-	} else if o.Label != "" {
-		ed.Element.Label(o.Label)
-	}
+	label.bindLabel(ed.Element)
 	if o.ReadOnlyFunc != nil {
 		ed.ReadOnly(state.readOnly)
 	} else if o.ReadOnly {
@@ -39,23 +34,10 @@ func floatConfigureEditor(ed *ui.TextInputElement, o *FloatOptions, label fieldT
 	} else if o.Password {
 		ed.Password(true)
 	}
-	if o.MaxLengthFunc != nil {
-		readMaxLen, _ := readers.Option(o.MaxLength, o.MaxLengthFunc)
-		hidden := ui.Current().WindowHidden()
-		ui.Watch(func() int {
-			_ = hidden.Get()
-			return readMaxLen()
-		}, func(n, _ int) {
-			if ed.Valid() {
-				ed.MaxLength(n)
-			}
-		})
-	} else if o.MaxLength > 0 {
-		ed.MaxLength(o.MaxLength)
-	}
+	bindMaxLength(ed, o.MaxLength, o.MaxLengthFunc)
 }
 
-func floatStyleEditor(ed *ui.TextInputElement, metrics *ui.Memo[floatMetrics], state fieldState, lift *ui.Animated, hasLabel *ui.Memo[bool], placeholder func() string) {
+func floatStyleEditor(ed *ui.TextInputElement, metrics *ui.Memo[*floatMetrics], state fieldState, lift *ui.Animated, hasLabel *ui.Memo[bool], placeholder func() string) {
 	ed.Placeholder(func() string {
 		ph := placeholder()
 		if ph == "" {

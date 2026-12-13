@@ -3,8 +3,9 @@ package filetree
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 func TestOpenSetEqualLengthBatchSwapTriggersSync(t *testing.T) {
@@ -50,43 +51,47 @@ func TestOpenSetEqualLengthBatchSwapTriggersSync(t *testing.T) {
 	}
 }
 
-func TestHostProbeRecordSampleCoalescesReversalAndUnmount(t *testing.T) {
-	dark := theme.Resolve(theme.AppearanceDark, false)
-	light := theme.Resolve(theme.AppearanceLight, false)
-	p := &hostProbe{
-		disabled:  ui.NewSignal(false).OwnedWrite(),
-		themeToks: ui.NewSignal[*theme.Tokens](nil).OwnedWrite(),
-		alive:     true,
-	}
+func TestHostProbeCoalescesReversalsAndCancelsOnUnmount(t *testing.T) {
+	ui.TakeTurn(t)
+	disabled, visible := ui.NewSignal(false), ui.NewSignal(true)
+	light, dark := ui.LightTheme(), ui.DarkTheme()
+	native := ui.NewSignal(light)
+	var host *paintutil.HostProbe
+	var changes int
+	tt := ui.NewTester(func() {
+		ui.Themed(native).Disabled(disabled).Children(func() {
+			ui.Show(visible, func() {
+				root := ui.Column().Style(s.Size(40))
+				host = paintutil.NewHostProbe(true, nil, nil)
+				host.Attach(root)
+				ui.Watch(host.Get, func(bool, bool) { changes++ })
+			})
+		})
+	}, 80, 80)
+	defer tt.Close()
+	tt.Frame()
+	tt.Frame()
+	changes = 0
+	initial := host.Tokens().Peek()
 
-	var queue []func()
-	post := func(fn func()) { queue = append(queue, fn) }
-
-	// A -> B -> A reversal before flush coalesces into a single post that
-	// delivers the latest sample without stale intermediate writes.
-	p.recordSample(true, true, true, dark, post)
-	p.recordSample(true, false, true, light, post)
-	if len(queue) != 1 {
-		t.Fatalf("posts = %d, want 1 coalesced post", len(queue))
+	disabled.Set(true)
+	native.Set(dark)
+	tt.Frame()
+	disabled.Set(false)
+	native.Set(light)
+	tt.Frame()
+	tt.Frame()
+	if host.DisabledEdges() != 1 || changes != 0 || ui.Untrack(host.Get) || host.Tokens().Peek() != initial {
+		t.Fatalf("reversal published stale host state: edges=%d changes=%d", host.DisabledEdges(), changes)
 	}
-	queue[0]()
-	queue = nil
-	if p.disabled.Peek() {
-		t.Fatal("disabled = true, want false after A->B->A reversal")
-	}
-	if p.themeToks.Peek() != light {
-		t.Fatal("themeToks did not settle to latest sample")
-	}
-
-	// Unmount before flush drops pending writes cleanly.
-	p.recordSample(true, true, true, dark, post)
-	if len(queue) != 1 {
-		t.Fatalf("posts = %d, want 1", len(queue))
-	}
-	p.alive = false
-	queue[0]()
-	if p.disabled.Peek() || p.themeToks.Peek() != light {
-		t.Fatal("unmounted probe applied stale queued sample")
+	disabled.Set(true)
+	native.Set(dark)
+	tt.Frame()
+	visible.Set(false)
+	ui.Flush()
+	tt.Frame()
+	if host.DisabledEdges() != 2 || changes != 0 || ui.Untrack(host.Get) || host.Tokens().Peek() != initial {
+		t.Fatal("host state changed after unmount")
 	}
 }
 

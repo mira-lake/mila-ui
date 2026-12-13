@@ -1,14 +1,10 @@
 package annotation
 
 import (
-	"slices"
-	"strconv"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
@@ -99,27 +95,15 @@ func sourceChangedNotice(c *ui.Context) ui.Element {
 	}).Style(s.Width(s.Fill), s.MinWidth(0))
 }
 
-func sameSegmentOptions(a, b []segmented.SegmentOption) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i].ID != b[i].ID || a[i].Label != b[i].Label {
-			return false
-		}
-	}
-	return true
-}
-
-func renderRevisionBar(c *ui.Context, st *State, reducedMemo *ui.Memo[bool]) {
+func renderRevisionBar(c *ui.Context, st *State, reducedMemo ui.Reader[bool]) {
 	diffSig := st.diffViewSignal()
-	segOpts := ui.NewMemoFunc(func() []segmented.SegmentOption {
+	segOpts := func() []segmented.SegmentOption {
 		loc := i18n.ResolveLocaleIn(c)
 		return []segmented.SegmentOption{
 			{ID: annotationcore.DiffViewDocument, Label: i18n.TextFor(loc, "annotationViewNew", nil)},
 			{ID: annotationcore.DiffViewDiff, Label: i18n.TextFor(loc, "annotationViewDiff", nil)},
 		}
-	}, sameSegmentOptions)
+	}
 
 	ui.Row().
 		Key("revision-bar").
@@ -145,13 +129,6 @@ func renderRevisionBar(c *ui.Context, st *State, reducedMemo *ui.Memo[bool]) {
 		})
 }
 
-type diffRowKey keyutil.Indexed
-
-// String returns the compact key shown in the automation tree.
-func (k diffRowKey) String() string {
-	return keyutil.HashKey("annotation-diff-", k.ID, strconv.Itoa(k.Index))
-}
-
 func renderRevisionDiff(
 	st *State,
 	docMemo *ui.Memo[*Document],
@@ -160,30 +137,27 @@ func renderRevisionDiff(
 	heightMemo *ui.Memo[float32],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	rowsMemo := ui.NewMemoFunc(func() []diffParagraph {
+	type revisionRows struct {
+		paragraphIndex
+		rows []diffParagraph
+	}
+	snapshot := ui.NewMemoFunc(func() *revisionRows {
 		_ = versionSig.Get()
 		d := docMemo.Get()
 		if d == nil {
-			return nil
+			return &revisionRows{}
 		}
-		return st.ensureDiff(d)
+		rows := st.ensureDiff(d)
+		idx := indexParagraphs(len(rows), "annotation-diff-", func(i int) string { return rows[i].key })
+		return &revisionRows{idx, rows}
 	}, nil)
-
-	keysMemo := ui.NewMemoFunc(func() []keyutil.Indexed {
-		rows := rowsMemo.Get()
-		out := make([]keyutil.Indexed, len(rows))
-		for i, r := range rows {
-			out[i] = keyutil.Indexed{ID: r.key, Index: i}
-		}
-		return out
-	}, slices.Equal)
-
-	ui.For(keysMemo, func(k keyutil.Indexed) diffRowKey { return diffRowKey(k) }, func(k keyutil.Indexed) {
-		rows := rowsMemo.Peek()
-		if k.Index >= len(rows) {
+	ui.For(func() []string { return snapshot.Get().keys }, func(k string) string { return k }, func(key string) {
+		snap := snapshot.Peek()
+		i, ok := snap.positions[key]
+		if !ok {
 			return
 		}
-		row := rows[k.Index]
+		row := snap.rows[i]
 		pSizeMemo := ui.NewMemo(func() float32 {
 			return annotationcore.HeadingFontSize(sizeMemo.Get(), row.heading)
 		})

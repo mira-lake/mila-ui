@@ -8,11 +8,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type barMark struct {
-	label                              string
+	label, targetID                    string
 	index, series                      int
 	category, numeric                  chartcore.Span
 	x, y, fromX, fromY                 chartcore.Span
@@ -20,13 +21,13 @@ type barMark struct {
 	corners                            chartcore.BarCornerMask
 }
 type barMarks struct {
-	keys    []any
-	byKey   map[any]barMark
+	keys    []string
+	byKey   map[string]barMark
 	tops    []chartcore.BarFootprint
 	started time.Time
 }
 
-func (m *barMarks) add(key any, v barMark) {
+func (m *barMarks) add(key string, v barMark) {
 	v.x, v.y = chartcore.ProjectBarMarkSpans(v.category, v.numeric, v.horizontal)
 	v.fromX, v.fromY = v.x, v.y
 	m.keys = append(m.keys, key)
@@ -47,7 +48,7 @@ func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format fun
 	state.syncBarCacheRevision()
 	useCachedLabels := o.FormatValue == nil
 	zeroOutside := value.At(0) < 0 || value.At(0) > 1
-	result := &barMarks{byKey: make(map[any]barMark)}
+	result := &barMarks{byKey: make(map[string]barMark)}
 	trackFootprints := !o.Horizontal
 	if trackFootprints {
 		result.tops = state.core.ResetBarTops()
@@ -111,7 +112,7 @@ func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format fun
 		for i, p := range points {
 			sc := segCategories[i]
 			if sc.ZeroSlot {
-				result.add(barEmptyKey{p.ID}, barMark{label: p.Label + ": " + format(0), index: i, category: band.Band(i), numeric: sc.ZeroSpan, horizontal: o.Horizontal, zero: true})
+				result.add("bar-empty-"+keyutil.KeyPart(p.ID), barMark{label: p.Label + ": " + format(0), index: i, category: band.Band(i), numeric: sc.ZeroSpan, horizontal: o.Horizontal, zero: true})
 			}
 		}
 	}
@@ -119,7 +120,7 @@ func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format fun
 		if target, ok := state.core.Target(p.ID); ok {
 			at := value.At(target.Value)
 			if at >= 0 && at <= 1 {
-				result.add(barTargetKey{p.ID}, barMark{index: i, category: band.Band(i), numeric: chartcore.Span{Lo: at, Hi: at}, horizontal: o.Horizontal, target: true})
+				result.add("bar-target-"+keyutil.KeyPart(p.ID), barMark{targetID: p.ID, index: i, category: band.Band(i), numeric: chartcore.Span{Lo: at, Hi: at}, horizontal: o.Horizontal, target: true})
 			}
 		}
 	}

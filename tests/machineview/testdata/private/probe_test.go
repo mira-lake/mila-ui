@@ -5,46 +5,57 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 func TestHostProbeCoalescesReversalsAndCancelsOnUnmount(t *testing.T) {
-	p := &hostProbe{
-		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		disSig:        ui.NewSignal(false).OwnedWrite(),
-		alive:         true,
+	ui.TakeTurn(t)
+	disabled, visible := ui.NewSignal(false), ui.NewSignal(true)
+	light, dark := ui.LightTheme(), ui.DarkTheme()
+	native := ui.NewSignal(light)
+	var host *paintutil.HostProbe
+	var changes int
+	tt := ui.NewTester(func() {
+		ui.Themed(native).Disabled(disabled).Children(func() {
+			ui.Show(visible, func() {
+				root := ui.Column().Style(s.Size(40))
+				host = paintutil.ObserveHost(root)
+				ui.Watch(host.Get, func(bool, bool) { changes++ })
+			})
+		})
+	}, 80, 80)
+	defer tt.Close()
+	tt.Frame()
+	tt.Frame()
+	native.Set(dark)
+	tt.Frame()
+	tt.Frame()
+	if host.Tokens().Peek().Native.Accent != dark.Accent {
+		t.Fatal("host did not resolve the active theme")
 	}
+	native.Set(light)
+	tt.Frame()
+	tt.Frame()
+	changes = 0
+	initial := host.Tokens().Peek()
 
-	var queue []func()
-	enqueue := func(fn func()) {
-		queue = append(queue, fn)
+	disabled.Set(true)
+	native.Set(dark)
+	tt.Frame()
+	disabled.Set(false)
+	native.Set(light)
+	tt.Frame()
+	tt.Frame()
+	if host.DisabledEdges() != 1 || changes != 0 || ui.Untrack(host.Get) || host.Tokens().Peek() != initial {
+		t.Fatalf("reversal published stale host state: edges=%d changes=%d", host.DisabledEdges(), changes)
 	}
-
-	themeB := *ui.DarkTheme()
-	themeB.Accent = s.RGB(20, 120, 220)
-
-	// A -> B -> A while single post is in flight must commit zero stale B state.
-	p.recordSample(true, true, themeB, enqueue)
-	p.recordSample(false, false, ui.Theme{}, enqueue)
-	if len(queue) != 1 {
-		t.Fatalf("queued posts = %d, want 1", len(queue))
-	}
-	queue[0]()
-	if p.disSig.Peek() {
-		t.Fatal("stale disabled=true committed after A->B->A reversal")
-	}
-	if p.overrideTheme.Peek() != nil {
-		t.Fatal("stale theme override committed after A->B->A reversal")
-	}
-
-	// Unmount before queued post runs must cancel cleanly.
-	queue = nil
-	p.recordSample(true, true, themeB, enqueue)
-	if len(queue) != 1 {
-		t.Fatalf("queued posts = %d, want 1", len(queue))
-	}
-	p.alive = false
-	queue[0]()
-	if p.disSig.Peek() || p.overrideTheme.Peek() != nil {
-		t.Fatal("post committed state after unmount")
+	disabled.Set(true)
+	native.Set(dark)
+	tt.Frame()
+	visible.Set(false)
+	ui.Flush()
+	tt.Frame()
+	if host.DisabledEdges() != 2 || changes != 0 || ui.Untrack(host.Get) || host.Tokens().Peek() != initial {
+		t.Fatal("host state changed after unmount")
 	}
 }

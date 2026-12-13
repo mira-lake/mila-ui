@@ -29,8 +29,8 @@ type PageOptions struct {
 // Page constrains settings content to a comfortable reading column while
 // remaining fluid in narrow containers.
 func Page(o PageOptions, body func()) ui.Element {
-	readMaxW := readers.Value(o.MaxWidth, o.MaxWidthFunc)
-	readGap := readers.Value(o.Gap, o.GapFunc)
+	readMaxW := readers.Live(o.MaxWidth, o.MaxWidthFunc)
+	readGap := readers.Live(o.Gap, o.GapFunc)
 
 	col := ui.Column().Style(
 		s.Width(s.Fill),
@@ -95,28 +95,21 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 	readTitle := readers.Value(o.Title, o.TitleFunc)
 	readContext := readers.Value(o.Context, o.ContextFunc)
 	readDesc := readers.Value(o.Description, o.DescriptionFunc)
-	readDivider := readers.Value(o.Divider, o.DividerFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
+	readDivider := readers.Live(o.Divider, o.DividerFunc)
+	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
 
-	ownDisabled := ui.NewMemo(readOwnDis)
-	reduced := combineReduce(readReduce)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
-	probe := paintutil.ObserveHost(root)
+	probe, hostDisabled := settingsHost(root, ownDisabled)
 	tokens := probe.Tokens()
-	dirMemo := ui.NewMemo(func() ui.Direction { return mount.Direction(c, root) })
-	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.Get()
-	})
-	root.AccessDisabled(hostDisabled)
 
-	showBackMemo := ui.NewMemo(func() bool {
+	showBack := func() bool {
 		return readBackLabel() != "" || o.OnBack != nil
-	})
-	hasTitleMemo := ui.NewMemo(func() bool { return readTitle() != "" })
-	hasContextMemo := ui.NewMemo(func() bool { return readContext() != "" })
-	hasDescMemo := ui.NewMemo(func() bool { return readDesc() != "" })
+	}
+	hasTitle := hasText(readTitle)
+	hasContext := hasText(readContext)
+	hasDesc := hasText(readDesc)
 
 	root.Children(func() {
 		col := ui.Column().
@@ -156,7 +149,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 					s.Gap(10),
 					s.Align(s.Center),
 				).Children(func() {
-					ui.Show(showBackMemo, func() {
+					ui.Show(showBack, func() {
 						backTextFn := func() string {
 							if l := readBackLabel(); l != "" {
 								return l
@@ -164,7 +157,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 							return i18nui.TextFor(i18nui.ResolveLocaleIn(c), "floatingPanelBack", nil)
 						}
 						backIconFn := func() *ui.SVG {
-							if dirMemo.Get() == ui.RightToLeft {
+							if mount.Direction(c, root) == ui.RightToLeft {
 								return icons.ChevronRight()
 							}
 							return icons.ChevronLeft()
@@ -174,7 +167,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 							Style: button.Style{
 								Variant:          button.Quiet,
 								Size:             button.Small,
-								DisabledFunc:     ownDisabled.Get,
+								DisabledFunc:     ownDisabled,
 								ReduceMotionFunc: reduced.Get,
 							},
 						})
@@ -187,7 +180,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 								o.OnBack()
 							})
 						}
-						ui.Show(hasTitleMemo, func() {
+						ui.Show(hasTitle, func() {
 							ui.Text("/").AccessHidden(true).Style(
 								s.NoShrink(true),
 								s.Dynamic(func() s.Attr {
@@ -198,7 +191,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 						})
 					})
 
-					ui.Show(hasTitleMemo, func() {
+					ui.Show(hasTitle, func() {
 						ui.Text(readTitle).Style(
 							s.SingleLine(true),
 							s.Ellipsis("…"),
@@ -214,11 +207,11 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 						)
 					})
 
-					ui.Show(hasContextMemo, func() {
+					ui.Show(hasContext, func() {
 						tag.Tag(readContext, tag.Options{
 							Size:         tag.TagMicro,
 							Pill:         true,
-							DisabledFunc: ownDisabled.Get,
+							DisabledFunc: ownDisabled,
 						}).Tooltip(readContext).Style(
 							s.Shrink(1),
 							s.MinWidth(0),
@@ -236,7 +229,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 				}
 			})
 
-			ui.Show(hasDescMemo, func() {
+			ui.Show(hasDesc, func() {
 				ui.Text(readDesc).Style(
 					s.LineHeight(1.5),
 					s.Dynamic(func() s.Attr {
@@ -313,14 +306,12 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 	readStatus := readers.Value(o.Status, o.StatusFunc)
 	readVH := readers.Value(o.ViewportHeight, o.ViewportHeightFunc)
 	readFillH := readers.Value(o.FillHeight, o.FillHeightFunc)
-	readGap := readers.Value(o.Gap, o.GapFunc)
+	readGap := readers.Live(o.Gap, o.GapFunc)
 	readPinLabel := readers.Value(o.PinLabel, o.PinLabelFunc)
 	readUnpinLabel := readers.Value(o.UnpinLabel, o.UnpinLabelFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
+	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
 
-	ownDisabled := ui.NewMemo(readOwnDis)
-	reduced := combineReduce(readReduce)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	activePinnedSig := ui.NewMemo(func() *ui.Signal[bool] {
 		if o.PinnedFunc != nil {
@@ -341,9 +332,9 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 	boundedMemo := ui.NewMemo(func() bool {
 		return preview != nil && (readVH() > 0 || readFillH())
 	})
-	canToggleMemo := ui.NewMemo(func() bool {
+	canToggle := func() bool {
 		return boundedMemo.Get() && activePinnedSig.Get() != nil
-	})
+	}
 	wantsPinMemo := ui.NewMemo(func() bool {
 		if sig := activePinnedSig.Get(); sig != nil {
 			return sig.Get()
@@ -386,12 +377,8 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 		}),
 	)
 
-	probe := paintutil.ObserveHost(root)
+	probe, hostDisabled := settingsHost(root, ownDisabled)
 	tokens := probe.Tokens()
-	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.Get()
-	})
-	root.AccessDisabled(hostDisabled)
 
 	rootSize := root.Size()
 	cardHeightSig := ui.NewSignal[float32](0)
@@ -457,22 +444,22 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 		)
 
 		cardSize := card.Size()
-		ui.Watch(cardSize.Get, func(sz, _ ui.Size) {
+		readers.WatchSnapshot(cardSize.Get, func(sz, _ ui.Size) {
 			if sz.Height > 0 {
 				cardHeightSig.Set(sz.Height)
 			}
 		})
 
-		hasTitleMemo := ui.NewMemo(func() bool { return readTitle() != "" })
-		hasStatusMemo := ui.NewMemo(func() bool { return readStatus() != "" })
-		hasBothMetaMemo := ui.NewMemo(func() bool { return hasTitleMemo.Get() && hasStatusMemo.Get() })
-		hasMetaTextMemo := ui.NewMemo(func() bool { return hasTitleMemo.Get() || hasStatusMemo.Get() })
-		hasHeadMemo := ui.NewMemo(func() bool {
-			return hasMetaTextMemo.Get() || o.HeaderExtra != nil || canToggleMemo.Get()
-		})
+		hasTitle := hasText(readTitle)
+		hasStatus := hasText(readStatus)
+		hasBothMeta := func() bool { return hasTitle() && hasStatus() }
+		hasMetaText := func() bool { return hasTitle() || hasStatus() }
+		hasHead := func() bool {
+			return hasMetaText() || o.HeaderExtra != nil || canToggle()
+		}
 
 		card.Children(func() {
-			ui.Show(hasHeadMemo, func() {
+			ui.Show(hasHead, func() {
 				ui.Row().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -488,13 +475,13 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 						s.Gap(6),
 						s.Align(s.Center),
 						s.Dynamic(func() s.Attr {
-							if hasMetaTextMemo.Get() {
+							if hasMetaText() {
 								return s.Basis(96)
 							}
 							return s.Basis(s.Auto)
 						}),
 					).Children(func() {
-						ui.Show(hasTitleMemo, func() {
+						ui.Show(hasTitle, func() {
 							ui.Text(readTitle).Tooltip(readTitle).Style(
 								s.Shrink(1),
 								s.MinWidth(0),
@@ -512,14 +499,14 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 								}),
 							)
 						})
-						ui.Show(hasBothMetaMemo, func() {
+						ui.Show(hasBothMeta, func() {
 							ui.Text("·").AccessHidden(true).Style(
 								s.NoShrink(true),
 								s.SingleLine(true),
 								paintutil.Caption(tokens),
 							)
 						})
-						ui.Show(hasStatusMemo, func() {
+						ui.Show(hasStatus, func() {
 							ui.Text(readStatus).Tooltip(readStatus).Style(
 								s.MinWidth(0),
 								s.SingleLine(true),
@@ -549,7 +536,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 						if o.HeaderExtra != nil {
 							o.HeaderExtra()
 						}
-						ui.Show(canToggleMemo, func() {
+						ui.Show(canToggle, func() {
 							btn := renderPinToggle(c, probe, tokens, wantsPinMemo, effectivePinnedMemo, readPinLabel, readUnpinLabel, ownDisabled, hostDisabled, reduced, mount.OwnerGeneration(activePinnedSig.Get), func() {
 								sig := activePinnedSig.Peek()
 								if sig == nil {
@@ -587,7 +574,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 	}
 
 	// Preserve keyboard focus across automatic pinned <-> flow resize transitions.
-	prevMode := ui.Untrack(modeMemo.Get)
+	prevMode := modeMemo.Peek()
 	readers.WatchSnapshot(modeMemo.Get, func(next, _ stageLayoutMode) {
 		if next != prevMode {
 			if curPinBtn.Valid() && ui.Untrack(curPinBtn.Focused) {
@@ -756,9 +743,9 @@ func renderPinToggle(
 	pinnedMemo *ui.Memo[bool],
 	readPinLabel func() string,
 	readUnpinLabel func() string,
-	ownDisabled *ui.Memo[bool],
+	ownDisabled func() bool,
 	hostDisabled *ui.Memo[bool],
-	reduced *ui.Memo[bool],
+	reduced ui.Reader[bool],
 	readOwner func() uint64,
 	onToggle func(),
 ) ui.Element {
@@ -801,7 +788,7 @@ func renderPinToggle(
 			Size:             button.Mini,
 			Variant:          button.Quiet,
 			SelectedFunc:     pinnedMemo.Get,
-			DisabledFunc:     ownDisabled.Get,
+			DisabledFunc:     ownDisabled,
 			ReduceMotionFunc: reduced.Get,
 		},
 	}).Label(tipFn).Tooltip(tipFn).Style(

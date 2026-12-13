@@ -13,6 +13,46 @@ import (
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 )
 
+func TestViewerAndThumbnailWaitForFirstOptions(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var state imageviewer.State
+		item := imageviewer.Item{Origin: imageviewer.Origin{Item: "preview"}, Image: solidBitmap(80, 60)}
+		request := ui.NewSignal(1)
+		ready := make(chan struct{})
+		h := testkit.New(t, func() {
+			options := ui.NewAsync(request.Get, func(ctx context.Context, _ int) (imageviewer.Options, error) {
+				select {
+				case <-ready:
+					return imageviewer.Options{Label: "Photo", ReduceMotion: true}, nil
+				case <-ctx.Done():
+					return imageviewer.Options{}, ctx.Err()
+				}
+			})
+			imageviewer.Viewer(&state, options)
+			imageviewer.Thumbnail(&state, func() imageviewer.Item {
+				options.Get()
+				return item
+			}, func() imageviewer.ThumbnailOptions {
+				return imageviewer.ThumbnailOptions{Label: "Open " + options.Get().Label}
+			})
+		})
+		synctest.Wait()
+		h.Frame()
+		if _, ok := h.AccessByRole(ui.RoleButton, "Open Photo"); ok {
+			t.Fatal("thumbnail published an unresolved label")
+		}
+		close(ready)
+		synctest.Wait()
+		h.Frame()
+		if err := h.Click("Open Photo"); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := h.AccessByRole(ui.RoleDialog, "Photo"); !ok || state.Current().Image != item.Image {
+			t.Fatal("viewer did not open with the resolved options and image")
+		}
+	})
+}
+
 func TestThumbnailMountedDuringRetryHandsOffTrigger(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var state imageviewer.State

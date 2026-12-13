@@ -23,7 +23,6 @@ type clusterState struct {
 	leaveGrace       overlay.LeaveGrace
 	hoverSuppress    bool
 	suppressCloseTip bool
-	paintDisabled    bool
 
 	hostHovered     bool
 	closeBtnHovered bool

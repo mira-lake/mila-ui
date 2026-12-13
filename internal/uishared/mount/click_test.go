@@ -43,3 +43,31 @@ func TestGuardSelfReleaseOffElementDoesNotBlockImmediateKey(t *testing.T) {
 		t.Fatalf("Enter after off-element release = %d, want 1", clicks)
 	}
 }
+
+func TestGuardPressChainedObserversAllowBothGuards(t *testing.T) {
+	ui.TakeTurn(t)
+	var btn ui.Element
+	var g1, g2 *PressGuard
+	var clicks int
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			btn = ui.ButtonBase().Style(s.Width(100), s.Height(32)).Label("Dual")
+			probe := paintutil.ObserveHost(btn)
+			g1 = GuardPress(btn, probe, nil, nil)
+			g2 = GuardPress(btn, probe, nil, nil)
+			btn.OnClick(func() {
+				if g1.AllowClick() && g2.AllowClick() {
+					clicks++
+				}
+			})
+		})
+	}, 240, 120)
+	defer tt.Close()
+
+	center := btn.Bounds().Center()
+	tt.Press(center, 0)
+	tt.Release(center)
+	if clicks != 1 {
+		t.Fatalf("chained GuardPress clicks = %d, want 1", clicks)
+	}
+}

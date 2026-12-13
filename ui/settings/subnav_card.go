@@ -73,19 +73,19 @@ func renderCardSubNav(
 	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	activeSigMemo *ui.Memo[*ui.Signal[string]],
-	itemsMemo *ui.Memo[[]SubNavItem],
+	snapMemo *ui.Memo[*subNavItemSnap],
 	resolvedIDMemo *ui.Memo[string],
 	o SubNavOptions,
 	readLabel func() string,
-	ownDisabled *ui.Memo[bool],
+	ownDisabled func() bool,
 	hostDisabled *ui.Memo[bool],
-	reduced *ui.Memo[bool],
+	reduced ui.Reader[bool],
 	boundedMemo *ui.Memo[bool],
 	wrapPanelScrollMemo *ui.Memo[bool],
 	panelScroll *ui.ScrollState,
 	content func(activeID string),
 ) {
-	sheetBgMemo := ui.NewMemo(func() s.Color {
+	sheetBg := readers.Func[s.Color](func() s.Color {
 		tok := tokens.Get()
 		switch {
 		case tok.Mode == theme.AppearanceLight:
@@ -109,7 +109,7 @@ func renderCardSubNav(
 				tok := tokens.Get()
 				attrs := []s.Attr{
 					tok.PanelStyle(),
-					s.Background(sheetBgMemo.Get()),
+					s.Background(sheetBg.Get()),
 					s.Disabled(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Disabled.Border)),
 				}
 				if tok.Mode == theme.AppearanceLight {
@@ -128,7 +128,7 @@ func renderCardSubNav(
 	// so tabs.Tabs detects ActiveIDFunc swaps (including A -> B and A -> nil -> A)
 	// through SelectedIDFunc without mutating an explicit missing/disabled caller ID
 	// or allocating signals inside reactive bindings.
-	initID := ui.Untrack(resolvedIDMemo.Get)
+	initID := resolvedIDMemo.Peek()
 	var proxyPool [8]*ui.Signal[string]
 	for i := range proxyPool {
 		proxyPool[i] = ui.NewSignal(initID)
@@ -145,21 +145,13 @@ func renderCardSubNav(
 	})
 
 	lastTabID := initID
-	readers.WatchSnapshot(func() struct {
+	type selection struct {
 		proxy *ui.Signal[string]
 		id    string
-	} {
-		return struct {
-			proxy *ui.Signal[string]
-			id    string
-		}{
-			proxy: selectedProxyMemo.Get(),
-			id:    resolvedIDMemo.Get(),
-		}
-	}, func(cur, _ struct {
-		proxy *ui.Signal[string]
-		id    string
-	}) {
+	}
+	readers.WatchSnapshot(func() selection {
+		return selection{selectedProxyMemo.Get(), resolvedIDMemo.Get()}
+	}, func(cur, _ selection) {
 		if cur.id != "" && lastTabID != "" && lastTabID != cur.id && o.Scroll == nil {
 			panelScroll.ScrollTo(0, 0)
 		}
@@ -175,8 +167,8 @@ func renderCardSubNav(
 
 	// Build tabs.Item slice reactively; each item captures its own id so
 	// MountActiveOnly mounts the exact active panel without cross-tab closure churn.
-	tabItemsMemo := ui.NewMemoFunc(func() []tabs.Item {
-		items := itemsMemo.Get()
+	tabItems := func() []tabs.Item {
+		items := snapMemo.Get().items
 		modifiedTip := i18nui.TextFor(i18nui.ResolveLocaleIn(c), "settingsModified", nil)
 		out := make([]tabs.Item, len(items))
 		for i, item := range items {
@@ -196,28 +188,28 @@ func renderCardSubNav(
 				Disabled:  item.Disabled,
 				Attention: attention,
 				Content: func() {
-					renderCardSubNavPanel(c, layout, itemID, boundedMemo, wrapPanelScrollMemo, panelScroll, sheetBgMemo, content)
+					renderCardSubNavPanel(c, layout, itemID, boundedMemo, wrapPanelScrollMemo, panelScroll, sheetBg, content)
 				},
 			}
 		}
 		return out
-	}, nil)
+	}
 
 	layout.Children(func() {
-		t := tabs.Tabs(ui.Untrack(selectedProxyMemo.Get), tabItemsMemo, tabs.Options{
+		t := tabs.Tabs(selectedProxyMemo.Peek(), tabItems, tabs.Options{
 			SelectedIDFunc:   selectedProxyMemo.Get,
 			LabelFunc:        readLabel,
 			Variant:          tabs.Plucked,
 			StripInset:       cardSubNavStripInset,
 			MountActiveOnly:  true,
 			FillContent:      false,
-			DisabledFunc:     ownDisabled.Get,
+			DisabledFunc:     ownDisabled,
 			ReduceMotionFunc: reduced.Get,
 			OnSelect: func(next string) {
 				if probe.IsDisabledSync() || hostDisabled.Peek() {
 					return
 				}
-				activeSig := ui.Untrack(activeSigMemo.Get)
+				activeSig := activeSigMemo.Peek()
 				if activeSig.Peek() != next {
 					if o.Scroll == nil {
 						panelScroll.ScrollTo(0, 0)
@@ -249,7 +241,7 @@ func renderCardSubNavPanel(
 	boundedMemo *ui.Memo[bool],
 	wrapPanelScrollMemo *ui.Memo[bool],
 	panelScroll *ui.ScrollState,
-	sheetBgMemo *ui.Memo[s.Color],
+	sheetBg ui.Reader[s.Color],
 	content func(activeID string),
 ) {
 	ui.DynamicOn(wrapPanelScrollMemo.Get, func(wrapScroll bool) {
@@ -263,7 +255,7 @@ func renderCardSubNavPanel(
 		cardSize := cardLayout.Size()
 		winSize := c.Size()
 		sizeInit := false
-		ui.Watch(func() [5]float32 {
+		readers.WatchSnapshot(func() [5]float32 {
 			cs := cardSize.Get()
 			ws := winSize.Get()
 			b := float32(0)
@@ -329,28 +321,7 @@ func renderCardSubNavPanel(
 						return s.MaxHeight(s.Auto)
 					}),
 				)
-			showFadeMemo := ui.NewMemo(func() bool { return panelScroll.Y() > 2 })
-			ui.Watch(showFadeMemo.Get, func(_, _ bool) {
-				if sc.Valid() {
-					sc.Repaint()
-				}
-			})
-			sc.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-				observeOverflow(sc)
-				if !showFadeMemo.Peek() {
-					return
-				}
-				fadeH := min(float32(18), r.H*0.24)
-				if fadeH > 0 && r.W > 0 {
-					fadeBg := resolveColor(pt, sheetBgMemo.Peek())
-					pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}, ui.LinearGradient{
-						From:  fadeBg,
-						To:    paintutil.TransparentOf(fadeBg),
-						Angle: 180,
-						Start: 0.18,
-					}, 0)
-				}
-			})
+			bindPanelFade(sc, panelScroll, observeOverflow, func(*ui.Painter) s.Color { return sheetBg.Peek() })
 			sc.Children(func() {
 				ui.Column().Style(
 					s.Width(s.Fill),
@@ -400,7 +371,7 @@ func renderCardSubNavPanel(
 					bounded:   boundedMemo,
 					maxPanelH: panelClampH,
 					insetH:    cardSubNavInsetH,
-					sheetBg:   sheetBgMemo,
+					sheetBg:   sheetBg,
 				})
 				defer swapCardPanelHost(c, prev)
 				content(currentID)

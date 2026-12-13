@@ -36,12 +36,12 @@ func makeRowPlanMemo(
 	readHasDiffStats func() bool,
 	readShowFailure func() bool,
 	readFailureText func() string,
-) ui.Reader[cardcore.RowPlan] {
+) ui.Reader[*cardcore.RowPlan] {
 	var (
 		cache cardcore.RowPlanCache
 		mt    textmeasure.Table
 	)
-	return ui.NewMemo(func() cardcore.RowPlan {
+	return ui.NewMemoFunc(func() *cardcore.RowPlan {
 		tok := tokens.Get()
 		key := cardcore.RowPlanKey{
 			AvailW:            availW(),
@@ -74,12 +74,12 @@ func makeRowPlanMemo(
 			key.FailureText = readFailureText()
 		}
 		if plan, ok := cache.Lookup(key); ok {
-			return plan
+			return &plan
 		}
 		plan := cardcore.PlanRowLayout(key, func(span cardcore.TextSpan) float32 {
 			return textmeasure.WidthIn(c, &mt, span.Text, span.Font, span.Size, s.Weight(span.Weight), span.Features)
 		})
 		cache.Store(key, plan)
-		return plan
-	})
+		return &plan
+	}, func(a, b *cardcore.RowPlan) bool { return *a == *b })
 }

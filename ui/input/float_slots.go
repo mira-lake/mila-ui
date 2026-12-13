@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -53,7 +55,7 @@ func (icon fieldIcon) trailing(size func() theme.ControlSize, state fieldState) 
 	})
 }
 
-func floatTrailing(end fieldIcon, password floatPassword, size func() theme.ControlSize, metrics *ui.Memo[floatMetrics], state fieldState, probe *disabledProbe, ownDisabled func() bool) {
+func floatTrailing(end fieldIcon, password floatPassword, size func() theme.ControlSize, metrics *ui.Memo[*floatMetrics], state fieldState, probe *paintutil.HostProbe, ownDisabled func() bool) {
 	showSlot(end.dynamic || password.dynamic, func() bool {
 		return end.read() != nil || password.hasReveal()
 	}, func() {
@@ -126,7 +128,7 @@ func (p floatPassword) masked() bool {
 	return p.enabled() && !p.visible()
 }
 
-func (p floatPassword) button(size func() theme.ControlSize, metrics *ui.Memo[floatMetrics], tokens ui.Reader[*theme.Tokens], probe *disabledProbe, ownDisabled func() bool) {
+func (p floatPassword) button(size func() theme.ControlSize, metrics *ui.Memo[*floatMetrics], tokens ui.Reader[*theme.Tokens], probe *paintutil.HostProbe, ownDisabled func() bool) {
 	c := ui.Current()
 	label := func() string {
 		loc := i18n.ResolveLocaleIn(c)
@@ -146,7 +148,7 @@ func (p floatPassword) button(size func() theme.ControlSize, metrics *ui.Memo[fl
 		},
 		Style: button.Style{
 			Variant:      button.Quiet,
-			Size:         ui.Untrack(size),
+			Size:         peekSize(size),
 			IconOnly:     true,
 			DisabledFunc: ownDisabled,
 			ReduceMotion: true,
@@ -161,15 +163,14 @@ func (p floatPassword) button(size func() theme.ControlSize, metrics *ui.Memo[fl
 			s.BorderColor(s.Transparent),
 		)
 	}))
-	guard := attachPressReleaseGuard(btn, p.generation.Peek, probe, func() bool {
-		return ui.Untrack(ownDisabled) || ui.Untrack(p.reveal) == nil
+	guard := mount.GuardPress(btn, probe, p.generation.Peek, func() bool {
+		return ui.Untrack(ownDisabled) || peekReveal(p.reveal) == nil
 	})
-	ui.Watch(p.generation.Get, func(_, _ uint64) { guard.Invalidate() })
 	btn.OnClick(func() {
 		if !guard.AllowClick() {
 			return
 		}
-		if rev := ui.Untrack(p.reveal); rev != nil {
+		if rev := peekReveal(p.reveal); rev != nil {
 			rev.Set(!rev.Peek())
 		}
 	})

@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -51,15 +52,13 @@ type checklistSnapshot struct {
 // need a separately designed virtualized view.
 func TaskChecklist(o TaskChecklistOptions) ui.Element {
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
 
 	readTitleRaw, _ := readers.Option(o.Title, o.TitleFunc)
 	readDesc, _ := readers.Option(o.Description, o.DescriptionFunc)
-	readItems, _ := readers.Slice(o.Items, o.ItemsFunc)
+
 	readShowSummary, _ := readers.Option(o.ShowSummary, o.ShowSummaryFunc)
 	readReduceOpt, _ := readers.Option(o.ReduceMotion, o.ReduceMotionFunc)
-	readOnAction, _ := readers.Replace(o.OnAction, o.OnActionFunc)
+	readOnAction := readers.Live(o.OnAction, o.OnActionFunc)
 
 	readTitle := ui.NewMemo(func() string {
 		if t := readTitleRaw(); t != "" {
@@ -68,16 +67,20 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "checklistLabel", nil)
 	})
 
-	snapMemo := ui.NewMemoFunc(func() checklistSnapshot {
-		items := readItems()
-		keys, byKey := uniqueItemKeys(items, func(it TaskChecklistItem) string { return it.ID })
+	snapMemo := ui.NewMemoFunc(func() *checklistSnapshot {
+		items := readers.Resolve(o.Items, o.ItemsFunc)
+		keys := make([]string, len(items))
+		byKey := make(map[string]TaskChecklistItem, len(items))
+		counts := make(map[string]int, len(items))
 		done := 0
-		for _, it := range items {
+		for i, it := range items {
+			keys[i] = itemKey(counts, it.ID)
+			byKey[keys[i]] = it
 			if it.State == statuspkg.StatusDone {
 				done++
 			}
 		}
-		return checklistSnapshot{
+		return &checklistSnapshot{
 			keys:  keys,
 			byKey: byKey,
 			done:  done,
@@ -85,30 +88,8 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 		}
 	}, nil)
 
-	keysMemo := ui.NewMemoFunc(func() []string {
-		return snapMemo.Get().keys
-	}, func(a, b []string) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i] != b[i] {
-				return false
-			}
-		}
-		return true
-	})
-
 	hasActionCallback := ui.NewMemo(func() bool { return readOnAction() != nil })
-	var cbGen uint64
-	cbInit := false
-	ui.Watch(hasActionCallback.Get, func(_, _ bool) {
-		if cbInit {
-			cbGen++
-		}
-		cbInit = true
-	})
-
+	generation := mount.OwnerGeneration(hasActionCallback.Get)
 	root := ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -116,12 +97,6 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 	).Role(ui.RoleGroup).Label(readTitle.Get)
 	rootProbe := paintutil.ObserveHost(root)
 	tokens := rootProbe.Tokens()
-
-	showSummary := ui.NewMemo(func() bool {
-		return readShowSummary() && snapMemo.Get().total > 0
-	})
-	hasDesc := ui.NewMemo(func() bool { return readDesc() != "" })
-	isEmpty := ui.NewMemo(func() bool { return snapMemo.Get().total == 0 })
 
 	root.Children(func() {
 		ui.Column().Style(
@@ -145,7 +120,9 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 						return s.Of(s.FontSize(tok.Typography.Section), s.TextColor(tok.Text.Primary))
 					}),
 				)
-				ui.Show(showSummary, func() {
+				ui.Show(func() bool {
+					return readShowSummary() && snapMemo.Get().total > 0
+				}, func() {
 					ui.Text(func() string {
 						sn := snapMemo.Get()
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "checklistSummary", map[string]any{
@@ -159,7 +136,7 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 					)
 				})
 			})
-			ui.Show(hasDesc, func() {
+			ui.Show(func() bool { return readDesc() != "" }, func() {
 				ui.Text(readDesc).Style(
 					s.LineHeight(1.6),
 					s.Dynamic(func() s.Attr {
@@ -175,17 +152,18 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 			s.MinWidth(0),
 			s.Gap(theme.SpaceControl),
 		).Role(ui.RoleList).Label(readTitle.Get).Children(func() {
-			ui.Show(isEmpty, func() {
+			ui.Show(func() bool { return snapMemo.Get().total == 0 }, func() {
 				ui.Text(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "checklistEmpty", nil)
 				}).Style(paintutil.MutedText(tokens))
 			})
 
-			ui.For(keysMemo, func(k string) string { return k }, func(rowKey string) {
-				readItem := ui.NewMemo(func() TaskChecklistItem {
-					return snapMemo.Get().byKey[rowKey]
-				})
-				hasAction := ui.NewMemo(func() bool { return readItem.Get().ActionLabel != "" })
+			ui.For[string, string](func() []string { return snapMemo.Get().keys }, func(k string) string { return k }, func(rowKey string) {
+				readItem := ui.NewMemoFunc(func() *TaskChecklistItem {
+					value := snapMemo.Get().byKey[rowKey]
+					return &value
+				}, func(a, b *TaskChecklistItem) bool { return *a == *b })
+
 				hasDetail := ui.NewMemo(func() bool { return readItem.Get().Detail != "" })
 
 				ui.Column().Style(
@@ -260,7 +238,7 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 							).AccessHidden(true)
 						})
 
-						ui.Show(hasAction, func() {
+						ui.Show(func() bool { return readItem.Get().ActionLabel != "" }, func() {
 							actionDisabled := ui.NewMemo(func() bool { return !hasActionCallback.Get() })
 							btn := button.Button(
 								func() string { return readItem.Get().ActionLabel },
@@ -280,61 +258,18 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 								})
 							})
 
-							var (
-								primaryDown    bool
-								pressCBGen     uint64
-								pressID        string
-								releaseBlocked bool
-							)
-							btn.OnKey(func(ui.KeyEvent) bool {
-								releaseBlocked = false
-								return false
-							})
-							btn.OnPointer(func(ev ui.PointerEvent) {
-								switch ev.Kind {
-								case ui.PointerPress:
-									if ev.Button == 0 {
-										primaryDown = true
-										pressCBGen = cbGen
-										pressID = ui.Untrack(readItem.Get).ID
-										releaseBlocked = false
-									} else {
-										primaryDown = false
-									}
-								case ui.PointerRelease:
-									if ev.Button == 0 {
-										curItem := ui.Untrack(readItem.Get)
-										stale := !primaryDown || pressCBGen != cbGen || curItem.ID != pressID ||
-											curItem.ActionLabel == "" || rootProbe.IsDisabledSync() || ui.Untrack(readOnAction) == nil
-										primaryDown = false
-										if stale {
-											releaseBlocked = true
-											c.Post(func() {
-												if alive {
-													releaseBlocked = false
-												}
-											})
-										}
-									}
-								case ui.PointerCancel:
-									primaryDown = false
-									releaseBlocked = false
-								}
+							guard := mount.GuardPress(btn, rootProbe, generation, func() bool {
+								return readItem.Peek().ActionLabel == "" || !hasActionCallback.Peek()
 							})
 							btn.OnClick(func() {
-								if releaseBlocked {
-									releaseBlocked = false
+								if !guard.AllowClick() {
 									return
 								}
-								if rootProbe.IsDisabledSync() {
-									return
+								var fn func(string)
+								readers.Untrack(func() { fn = readOnAction() })
+								if fn != nil {
+									fn(readItem.Peek().ID)
 								}
-								fn := ui.Untrack(readOnAction)
-								it := ui.Untrack(readItem.Get)
-								if fn == nil || it.ActionLabel == "" {
-									return
-								}
-								fn(it.ID)
 							})
 						})
 					})

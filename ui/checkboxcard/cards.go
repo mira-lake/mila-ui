@@ -60,6 +60,10 @@ var cardFaceAnim = ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut
 // or a click anywhere on the card toggles only that card. Observe
 // Options.OnChange instead of the returned layout element's Changed notice.
 func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
+	return mountCards(readers.ListOf[Option](options), o)
+}
+
+func mountCards(options readers.List[Option], o Options) ui.Element {
 	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	group := ui.Column().Role(ui.RoleGroup)
 	g := &choiceface.CardGroup{
@@ -67,7 +71,7 @@ func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 		Disabled: o.Disabled && o.DisabledFunc == nil, DisabledFunc: o.DisabledFunc,
 		Grid: o.Layout == Grid, List: o.Layout == List, MinWidth: o.MinCardWidth,
 	}
-	choiceface.MountCards(group, g, readers.ListOf[Option](options),
+	choiceface.MountCards(group, g, options,
 		func(o Option) choiceface.CardOption { return choiceface.CardOption(o) },
 		func(item *choiceface.Card) {
 			mountCard(g, item, reduced, o.OnChange)
@@ -78,7 +82,8 @@ func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 func mountCard(g *choiceface.CardGroup, item *choiceface.Card, reduced ui.Reader[bool], onChange func(string, bool)) {
 	readChecked := func() bool { return readers.Flag(item.Read().Checked) }
 	tokens := g.Tokens
-	checked := ui.Untrack(item.Read).Checked
+	var checked ui.Reader[bool]
+	readers.Untrack(func() { checked = item.Read().Checked })
 	writable := readers.Writable(checked)
 	if !writable {
 		// Read-only rows keep their native element as the reader changes.

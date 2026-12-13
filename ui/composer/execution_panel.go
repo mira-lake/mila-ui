@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -61,10 +62,13 @@ func executionCard(state *ExecutionState, o ExecutionOptions, width float32) ui.
 	return card
 }
 
+func peekExecution(read func() ExecutionOptions) (o ExecutionOptions) {
+	readers.Untrack(func() { o = read() })
+	return o
+}
+
 func renderExecutionPanelContent(state *ExecutionState, o ExecutionOptions, narrow func() bool, inPopover bool) ui.Element {
 	c := ui.Current()
-	scope := ui.NewMemo(func() executionScope { state.changes.Get(); return state.executionScope(o.OptionsFunc()) })
-
 	// Reflow the columns in place so the editor and its selection survive a resize.
 	container := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
 		if len(o.Models) == 0 || narrow() {
@@ -98,7 +102,7 @@ func renderExecutionPanelContent(state *ExecutionState, o ExecutionOptions, narr
 
 	searchExpanded := func() bool {
 		state.changes.Get()
-		return len(o.Models) > 0 && (state.searchOpen || scope.Get().Query != "")
+		return len(o.Models) > 0 && (state.searchOpen || strings.TrimSpace(state.Query) != "")
 	}
 
 	attachTypeToSearch := func(el ui.Element) {
@@ -145,17 +149,26 @@ func renderExecutionPanelContent(state *ExecutionState, o ExecutionOptions, narr
 			if len(o.Providers) > 0 {
 				// While typing a search or changing model settings the provider
 				// rail keeps its gesture, scroll and focus ownership.
-				providers := ui.NewMemoFunc(func() []ExecutionProvider {
-					return slices.Clone(o.OptionsFunc().Providers)
-				}, slices.Equal[[]ExecutionProvider])
-				railScope := ui.NewMemo(func() executionScope {
-					source := scope.Get()
-					return executionScope{ProviderID: source.ProviderID, ShowFavorites: source.ShowFavorites}
+				type providerRail struct {
+					scope     executionScope
+					providers []ExecutionProvider
+				}
+				var previous *providerRail
+				rail := ui.NewMemo(func() *providerRail {
+					state.changes.Get()
+					live := o.OptionsFunc()
+					scope := state.executionScope(live)
+					scope.Query = ""
+					if previous == nil || scope != previous.scope || !slices.Equal(previous.providers, live.Providers) {
+						previous = &providerRail{scope: scope, providers: slices.Clone(live.Providers)}
+					}
+					return previous
 				})
 				ui.Dynamic(func() {
-					live := ui.Untrack(o.OptionsFunc)
-					live.Providers = providers.Get()
-					renderExecutionProviderRail(state, live, railScope.Get(), narrow(), selectProvider, attachTypeToSearch)
+					r := rail.Get()
+					live := peekExecution(o.OptionsFunc)
+					live.Providers = r.providers
+					renderExecutionProviderRail(state, live, r.scope, narrow(), selectProvider, attachTypeToSearch)
 				})
 				separate()
 			}

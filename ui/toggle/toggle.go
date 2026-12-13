@@ -136,8 +136,8 @@ func buildSwitchCore(
 		m := ui.NewMemo(overrideLabel)
 		readLabel, labelDyn = m.Get, true
 	}
-	readOnColor, _ := readers.Option(o.OnColor, o.OnColorFunc)
-	readOffColor, _ := readers.Option(o.OffColor, o.OffColorFunc)
+	readOnColor := readers.Live(o.OnColor, o.OnColorFunc)
+	readOffColor := readers.Live(o.OffColor, o.OffColorFunc)
 	readOnIcon, _ := readers.Option(o.OnIcon, o.OnIconFunc)
 	readOffIcon, _ := readers.Option(o.OffIcon, o.OffIconFunc)
 	readOnText, _ := readers.Option(o.OnText, o.OnTextFunc)
@@ -153,13 +153,16 @@ func buildSwitchCore(
 	staticBusy := o.Busy && !busyDyn
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	var readSource func() ui.Reader[bool]
+	readSource := readers.Fixed(on)
+	peekSource := readSource
 	sourceDyn := o.ValueFunc != nil
 	if sourceDyn {
-		m := ui.NewMemoFunc(o.ValueFunc, nil)
-		readSource = m.Get
-	} else {
-		readSource = func() ui.Reader[bool] { return on }
+		m := ui.NewMemoFunc(func() *ui.Reader[bool] {
+			v := o.ValueFunc()
+			return &v
+		}, nil)
+		readSource = func() ui.Reader[bool] { return *m.Get() }
+		peekSource = func() ui.Reader[bool] { return *m.Peek() }
 	}
 
 	readOn := func() bool {
@@ -173,7 +176,7 @@ func buildSwitchCore(
 		readWritableSig := func() *ui.Signal[bool] {
 			return writableBoolSignal(readSource())
 		}
-		ui.Watch(readWritableSig, func(next, _ *ui.Signal[bool]) {
+		readers.WatchSnapshot(readWritableSig, func(next, _ *ui.Signal[bool]) {
 			if !hasLast {
 				hasLast = true
 				lastSig = next
@@ -215,16 +218,11 @@ func buildSwitchCore(
 		}
 	})
 
-	if labelDyn {
+	if labelDyn || o.Label != "" {
 		e.Label(readLabel)
-	} else if o.Label != "" {
-		e.Label(o.Label)
 	}
-
-	if invalidDyn {
+	if invalidDyn || o.Invalid {
 		e.Invalid(readInvalid)
-	} else if o.Invalid {
-		e.Invalid(true)
 	}
 
 	e.DimDisabled(false).Style(s.Radius(theme.RadiusPill))
@@ -234,7 +232,7 @@ func buildSwitchCore(
 	}
 
 	// Configure native focus ring for standalone switches (SwitchRow overrides FocusRing(false)).
-	ui.Watch(func() [2]any {
+	readers.WatchSnapshot(func() [2]any {
 		return [2]any{tokens.Get(), readInvalid()}
 	}, func(v [2]any, _ [2]any) {
 		if !e.Valid() {
@@ -290,7 +288,7 @@ func buildSwitchCore(
 			if !e.Valid() {
 				return
 			}
-			ro := !readers.Writable(ui.Untrack(readSource))
+			ro := !readers.Writable(peekSource())
 			e.TabStop(!busy && !ro)
 			if busy {
 				mount.Blur(e)
@@ -476,7 +474,7 @@ func buildSwitchCore(
 			releaseBlocked = false
 			handledByDrag = false
 			gestureAborted = false
-			curSrc := ui.Untrack(readSource)
+			curSrc := peekSource()
 			curSig := writableBoolSignal(curSrc)
 			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync() || curSig == nil {
 				primaryDown = false
@@ -514,7 +512,7 @@ func buildSwitchCore(
 			if !primaryDown || !dragEligible || dragCanceled {
 				return
 			}
-			curSig := writableBoolSignal(ui.Untrack(readSource))
+			curSig := writableBoolSignal(peekSource())
 			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync() || !visibleForDrag() ||
 				curSig != pressSig || sourceGen != pressSrcGen || curSig == nil || curSig.Peek() != pressStartVal {
 				abortDrag()
@@ -562,7 +560,7 @@ func buildSwitchCore(
 				draggingSig.Set(false)
 			}
 
-			curSig := writableBoolSignal(ui.Untrack(readSource))
+			curSig := writableBoolSignal(peekSource())
 			nowBusy := ui.Untrack(readBusy)
 			nowDis := ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync()
 
@@ -635,7 +633,7 @@ func buildSwitchCore(
 			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync() {
 				return
 			}
-			sig := writableBoolSignal(ui.Untrack(readSource))
+			sig := writableBoolSignal(peekSource())
 			if sig == nil {
 				return
 			}
@@ -690,23 +688,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 		}
 		return core.readOn()
 	})
-	hasTrackContent := ui.NewMemo(func() bool {
-		on := displayOn.Get()
-		text, glyph := core.readOffText(), core.readOffIcon()
-		if on {
-			text, glyph = core.readOnText(), core.readOnIcon()
-		}
-		return text != "" || (core.readTrackIcon() && glyph != nil)
-	})
-	hasThumbIcon := ui.NewMemo(func() bool {
-		if core.readBusy() || core.readTrackIcon() {
-			return false
-		}
-		if displayOn.Get() {
-			return core.readOnIcon() != nil
-		}
-		return core.readOffIcon() != nil
-	})
+
 	currentGlyph := ui.NewMemo(func() *ui.SVG {
 		if displayOn.Get() {
 			return core.readOnIcon()
@@ -750,7 +732,14 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 				)
 			},
 			TrackContent: func(ink ui.Reader[s.Color]) {
-				ui.Show(hasTrackContent, func() {
+				ui.Show(func() bool {
+					on := displayOn.Get()
+					text, glyph := core.readOffText(), core.readOffIcon()
+					if on {
+						text, glyph = core.readOnText(), core.readOnIcon()
+					}
+					return text != "" || (core.readTrackIcon() && glyph != nil)
+				}, func() {
 					ui.Row().Style(
 						s.Position(s.Absolute),
 						s.Top(0),
@@ -764,10 +753,10 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 							return s.InsetStart(26)
 						}),
 					).AccessHidden(true).Children(func() {
-						showIcon := ui.NewMemo(func() bool {
+
+						ui.Show(func() bool {
 							return core.readTrackIcon() && currentGlyph.Get() != nil
-						})
-						ui.Show(showIcon, func() {
+						}, func() {
 							ui.DynamicOn(currentGlyph.Get, func(g *ui.SVG) {
 								if g == nil {
 									return
@@ -779,8 +768,8 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 								).AccessHidden(true)
 							})
 						})
-						showText := ui.NewMemo(func() bool { return currentText.Get() != "" })
-						ui.Show(showText, func() {
+
+						ui.Show(func() bool { return currentText.Get() != "" }, func() {
 							ui.Text(currentText.Get).Style(
 								s.SingleLine(true),
 								s.Dynamic(func() s.Attr {
@@ -795,8 +784,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 				})
 			},
 			ThumbContent: func(ink ui.Reader[s.Color]) {
-				showBusy := ui.NewMemo(core.readBusy)
-				ui.Show(showBusy, func() {
+				ui.Show(core.readBusy, func() {
 					ui.Show(core.reduced.Get, func() {
 						ui.Icon(icons.LoaderCircle()).Style(
 							s.Width(14),
@@ -804,12 +792,20 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 							s.Dynamic(func() s.Attr { return s.TextColor(ink.Get()) }),
 						).AccessHidden(true)
 					})
-					notReduced := ui.NewMemo(func() bool { return !core.reduced.Get() })
-					ui.Show(notReduced, func() {
+
+					ui.Show(func() bool { return !core.reduced.Get() }, func() {
 						busyArc(ink, core.effectiveDisabled, core.reduced)
 					})
 				})
-				ui.Show(hasThumbIcon, func() {
+				ui.Show(func() bool {
+					if core.readBusy() || core.readTrackIcon() {
+						return false
+					}
+					if displayOn.Get() {
+						return core.readOnIcon() != nil
+					}
+					return core.readOffIcon() != nil
+				}, func() {
 					ui.DynamicOn(currentGlyph.Get, func(g *ui.SVG) {
 						if g == nil {
 							return
@@ -827,7 +823,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 
 		c := ui.Current()
 		isRTL = ui.Untrack(func() bool { return mount.Direction(c, track) == ui.RightToLeft })
-		ui.Watch(func() ui.Direction { return mount.Direction(c, track) }, func(next, _ ui.Direction) {
+		readers.WatchSnapshot(func() ui.Direction { return mount.Direction(c, track) }, func(next, _ ui.Direction) {
 			isRTL = next == ui.RightToLeft
 		})
 
@@ -848,8 +844,8 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 				lastPos,
 				dis,
 				inv,
-				ui.Untrack(core.readOnColor),
-				ui.Untrack(core.readOffColor),
+				sampleColor(core.readOnColor),
+				sampleColor(core.readOffColor),
 			)
 			if cols.Track.A != 0 {
 				p.Fill(r, cols.Track, switchTrackRadius)
@@ -899,7 +895,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 					})
 			})
 			ringInit := false
-			ui.Watch(func() [4]any {
+			readers.WatchSnapshot(func() [4]any {
 				return [4]any{
 					core.el.FocusVisible(),
 					core.effectiveDisabled.Get(),

@@ -110,7 +110,8 @@ func (v *dropzoneView) mountPromptIllustration() {
 				}
 				return sheetWatchState{rot: p.rot, x: p.x, y: p.y, rtl: rtl, reduced: red}
 			}
-			initSheet := ui.Untrack(readSheet)
+			var initSheet sheetWatchState
+			readers.Untrack(func() { initSheet = readSheet() })
 			rotAnim := ui.NewAnimated(initSheet.rot, snappySpring)
 			txAnim := ui.NewAnimated(initSheet.x, snappySpring)
 			tyAnim := ui.NewAnimated(initSheet.y, snappySpring)

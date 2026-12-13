@@ -3,32 +3,40 @@ package taskcard
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestHostProbeCoalescesReverseSampleInFlight(t *testing.T) {
-	mode := ui.NewSignal(theme.AppearanceLight)
-	var probe *hostProbe
+	disabled := ui.NewSignal(false)
+	light, dark := theme.Theme(false), theme.Theme(true)
+	native := ui.NewSignal(light)
+	var probe *paintutil.HostProbe
+	var stale bool
 	tt := ui.NewTester(func() {
-		theme.Adopt(mode)
-		host := ui.Box()
-		probe = attachHostProbe(ui.Current(), host, nil)
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		ui.Themed(native).Children(func() {
+			host := ui.Box().Style(s.Size(80)).Disabled(disabled)
+			probe = paintutil.ObserveHost(host)
+			ui.Watch(func() bool {
+				return probe.Get() || probe.Tokens().Get().Native.Dark
+			}, func(diverged, _ bool) { stale = stale || diverged })
+		})
 	}, 200, 100)
 	t.Cleanup(tt.Close)
 	tt.Frame()
-
-	dark := *theme.Theme(true)
-	probe.recordSample(true, true, dark)
-	if !probe.pending {
-		t.Fatal("expected in-flight post after divergent sample")
-	}
-	probe.recordSample(false, false, ui.Theme{})
-	if probe.pending {
-		t.Fatal("expected A->B->A reverse sample to cancel in-flight post")
-	}
+	disabled.Set(true)
+	native.Set(dark)
 	tt.Frame()
-	if probe.Disabled().Peek() || probe.palette.Override.Peek() != nil {
-		t.Fatalf("stale in-flight sample committed: dis=%v ov=%v", probe.Disabled().Peek(), probe.palette.Override.Peek())
+	if !probe.Peek() {
+		t.Fatal("did not sample the disabled host")
+	}
+	disabled.Set(false)
+	native.Set(light)
+	tt.Frame()
+	if stale || probe.Get() || probe.Tokens().Get().Native.Dark {
+		t.Fatal("a reversed disabled or theme sample reached a binding")
 	}
 }

@@ -111,12 +111,7 @@ func treeAllMod() ui.Modifiers {
 }
 
 func resolveExpandMode(o Options) func() RowExpandMode {
-	if o.ExpandModeFunc != nil {
-		m := ui.NewMemo(o.ExpandModeFunc)
-		return m.Get
-	}
-	mode := o.ExpandMode
-	return func() RowExpandMode { return mode }
+	return readers.Live(o.ExpandMode, o.ExpandModeFunc)
 }
 
 func resolveOnLoad(o Options) func() func(TreeTableRequest) {
@@ -194,37 +189,27 @@ func TreeTable(st *State, columns []ui.TableColumn, cell func(id string, col int
 		}
 		return st
 	}
-	var colsMemo *ui.Memo[[]ui.TableColumn]
+	var colsMemo *ui.Memo[*[]ui.TableColumn]
 	if o.ColumnsFunc != nil {
-		colsMemo = ui.NewMemoFunc(func() []ui.TableColumn {
-			return slices.Clone(o.ColumnsFunc())
-		}, tableColumnsEqual)
+		colsMemo = ui.NewMemoFunc(func() *[]ui.TableColumn {
+			value := slices.Clone(o.ColumnsFunc())
+			return &value
+		}, func(a, b *[]ui.TableColumn) bool { return tableColumnsEqual(*a, *b) })
 	}
 	type mountKey struct {
 		state      *State
-		colsVer    uint64
+		columns    *[]ui.TableColumn
 		borderless bool
-	}
-	var colsVer uint64
-	if colsMemo != nil {
-		first := true
-		ui.WatchFunc(colsMemo.Get, func(_, _ []ui.TableColumn) {
-			if first {
-				first = false
-				return
-			}
-			colsVer++
-		}, nil)
 	}
 	host.Children(func() {
 		mount.Keyed(func() mountKey {
 			active := readState()
+			var cols *[]ui.TableColumn
 			if colsMemo != nil {
-				_ = colsMemo.Get()
+				cols = colsMemo.Get()
 			}
 			return mountKey{
-				state:      active,
-				colsVer:    colsVer,
+				state: active, columns: cols,
 				borderless: readBorderless(),
 			}
 		}, func(k mountKey) {
@@ -232,8 +217,8 @@ func TreeTable(st *State, columns []ui.TableColumn, cell func(id string, col int
 				return
 			}
 			cols := columns
-			if colsMemo != nil {
-				cols = colsMemo.Peek()
+			if k.columns != nil {
+				cols = *k.columns
 			}
 			localOpts := o
 			localOpts.StateFunc = nil
@@ -250,7 +235,13 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 	c := ui.Current()
 	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	readSelectable, selectableDyn, initSelectable := readers.InitialBool(o.Selectable, o.SelectableFunc)
-	readReduce, reduceDyn, initReduce := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
+	showSelectable := func(build func()) {
+		if selectableDyn {
+			ui.Show(readSelectable, build)
+		} else if initSelectable {
+			build()
+		}
+	}
 	readExpandMode := resolveExpandMode(o)
 	readOnLoad := resolveOnLoad(o)
 	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
@@ -310,7 +301,8 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 		if isDisabledNow() {
 			return
 		}
-		fn := ui.Untrack(readOnLoad)
+		var fn func(TreeTableRequest)
+		readers.Untrack(func() { fn = readOnLoad() })
 		if fn == nil {
 			return
 		}
@@ -443,7 +435,7 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 					delete(mountedRows, key)
 				}
 			})
-			attachNoticeBodyClick(container, key, &pressEpoch, st, isDisabledNow, probe, submitKey)
+			attachRowClick(container, key, &pressEpoch, st, isDisabledNow, readExpandMode, probe, submitKey)
 			container.Children(func() {
 				indent := ui.Box().Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
@@ -462,13 +454,9 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 				)
 				attachGuides(body, key, tokens, rtlReader)
 				body.Children(func() {
-					if selectableDyn {
-						ui.Show(readSelectable, func() {
-							ui.Box().Style(s.Width(treeCheckboxWidth), s.NoShrink(true))
-						})
-					} else if initSelectable {
+					showSelectable(func() {
 						ui.Box().Style(s.Width(treeCheckboxWidth), s.NoShrink(true))
-					}
+					})
 					mount.Keyed(func() treetablecore.LoadState {
 						structSig.Get()
 						if node := st.tree.Node(rowID); node != nil {
@@ -483,10 +471,7 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 								Icon:         icons.LoaderCircle(),
 								Spin:         true,
 								Borderless:   true,
-								ReduceMotion: initReduce,
-							}
-							if reduceDyn {
-								tagOpts.ReduceMotionFunc = readReduce
+								ReduceMotion: o.ReduceMotion, ReduceMotionFunc: o.ReduceMotionFunc,
 							}
 							tagpkg.Tag(func() string {
 								return i18n.TextFor(i18n.ResolveLocaleIn(c), "treeTableLoading", nil)
@@ -504,9 +489,9 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 								s.MaxWidth(180),
 								paintutil.DangerCaption(tokens),
 							).Tooltip(loadErrFn)
-							mountNoticeLoadButton(c, st, rowID, "treeTableRetry", readDisabled, initReduce, reduceDyn, readReduce, readOnLoad, probe, dispatchLoad)
+							mountNoticeLoadButton(c, st, rowID, "treeTableRetry", readDisabled, o.ReduceMotion, o.ReduceMotionFunc, readOnLoad, probe, dispatchLoad)
 						default:
-							mountNoticeLoadButton(c, st, rowID, "treeTableLoad", readDisabled, initReduce, reduceDyn, readReduce, readOnLoad, probe, dispatchLoad)
+							mountNoticeLoadButton(c, st, rowID, "treeTableLoad", readDisabled, o.ReduceMotion, o.ReduceMotionFunc, readOnLoad, probe, dispatchLoad)
 						}
 					})
 				})
@@ -546,7 +531,7 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 					delete(mountedRows, key)
 				}
 			})
-			attachDataBodyClick(container, key, &pressEpoch, st, isDisabledNow, readExpandMode, probe, submitKey)
+			attachRowClick(container, key, &pressEpoch, st, isDisabledNow, readExpandMode, probe, submitKey)
 			container.Children(func() {
 				slot.mountPrefix(st, o.RetainCells, func(depth int) ui.Element {
 					return mountDisclosureChevron(
@@ -568,13 +553,9 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 				}
 				bindRowDisabled(body)
 				body.Children(func() {
-					if selectableDyn {
-						ui.Show(readSelectable, func() {
-							mountRowCheckbox(c, st, rowID, readDisabled, initReduce, reduceDyn, readReduce, probe, o.OnSelectionChange)
-						})
-					} else if initSelectable {
-						mountRowCheckbox(c, st, rowID, readDisabled, initReduce, reduceDyn, readReduce, probe, o.OnSelectionChange)
-					}
+					showSelectable(func() {
+						mountRowCheckbox(c, st, rowID, readDisabled, o.ReduceMotion, o.ReduceMotionFunc, probe, o.OnSelectionChange)
+					})
 					if cell != nil {
 						cell(rowID, col)
 					} else if o.RetainCells {
@@ -599,7 +580,7 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 			s.Justify(align),
 			s.Align(s.Center),
 		)
-		attachDataBodyClick(body, key, &pressEpoch, st, isDisabledNow, readExpandMode, probe, submitKey)
+		attachRowClick(body, key, &pressEpoch, st, isDisabledNow, readExpandMode, probe, submitKey)
 		bindRowDisabled(body)
 		body.Children(func() {
 			if cell != nil {
@@ -747,7 +728,7 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 			if !ok || upKey != key {
 				return
 			}
-			if key.Notice || ui.Untrack(readExpandMode) == ExpandOnRowClick {
+			if key.Notice || ui.Untrack(func() bool { return readExpandMode() == ExpandOnRowClick }) {
 				submitKey(key)
 			}
 		}
@@ -1069,63 +1050,15 @@ func mountDisclosureChevron(
 		p.StrokePath(disclosureChevronPath(r, turn.Peek(), rtl), 1.5, ink)
 	})
 
-	releaseBlocked := mount.GuardSelfRelease(arrow, probe)
-	var pressTicket uint64
-	var pressMods ui.Modifiers
-	var pressValid bool
-	var clearSeq uint64
-
-	arrow.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			clearSeq++
-			if ev.Button != 0 {
-				pressValid = false
-				return
-			}
-			if isDisabledNow() || n.Disabled {
-				pressValid = false
-				return
-			}
-			pressTicket = *pressEpoch
-			pressMods = ev.Mods
-			pressValid = true
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				pressValid = false
-				return
-			}
-			clearSeq++
-			seq := clearSeq
-			c.Post(func() {
-				if alive && clearSeq == seq {
-					pressValid = false
-				}
-			})
-		case ui.PointerCancel:
-			clearSeq++
-			pressValid = false
+	bindTreeActivation(arrow, probe, pressEpoch, isDisabledNow, nil, func(_ int, mods ui.Modifiers) {
+		if !n.Disabled {
+			expandBranch(key, !st.isExpandedPeek(rowID), mods&treeAllMod() != 0)
 		}
-	})
-
-	arrow.OnClick(func() {
-		hasPress := pressValid
-		ticket := pressTicket
-		mods := pressMods
-		pressValid = false
-		clearSeq++
-		if releaseBlocked() || isDisabledNow() || n.Disabled {
-			return
-		}
-		if hasPress && ticket != *pressEpoch {
-			return
-		}
-		expandBranch(key, !st.isExpandedPeek(rowID), hasPress && mods&treeAllMod() != 0)
 	})
 	return arrow
 }
 
-func attachDataBodyClick(
+func attachRowClick(
 	body ui.Element,
 	key treeTableKey,
 	pressEpoch *uint64,
@@ -1135,121 +1068,61 @@ func attachDataBodyClick(
 	probe *paintutil.HostProbe,
 	submitKey func(treeTableKey),
 ) {
-	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	releaseBlocked := mount.GuardSelfRelease(body, probe)
-	var pressTicket uint64
-	var pressClicks int
-	var pressValid bool
-	var clearSeq uint64
-
-	body.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			clearSeq++
-			if ev.Button != 0 {
-				pressValid = false
-				return
-			}
-			if isDisabledNow() {
-				pressValid = false
-				return
-			}
-			st.setCursor(key)
-			pressTicket = *pressEpoch
-			pressClicks = ev.Clicks
-			pressValid = true
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				pressValid = false
-				return
-			}
-			clearSeq++
-			seq := clearSeq
-			c.Post(func() {
-				if alive && clearSeq == seq {
-					pressValid = false
-				}
-			})
-		case ui.PointerCancel:
-			clearSeq++
-			pressValid = false
-		}
-	})
-
-	body.OnClick(func() {
-		valid := pressValid && pressTicket == *pressEpoch
-		clicks := pressClicks
-		pressValid = false
-		clearSeq++
-		if !valid || releaseBlocked() || isDisabledNow() || key.Row == nil || key.Row.Disabled {
+	bindTreeActivation(body, probe, pressEpoch, isDisabledNow, func() { st.setCursor(key) }, func(clicks int, _ ui.Modifiers) {
+		if key.Row == nil || key.Row.Disabled {
 			return
 		}
-		if ui.Untrack(readExpandMode) == ExpandOnRowClick || clicks >= 2 {
+		if key.Notice || clicks >= 2 || ui.Untrack(func() bool { return readExpandMode() == ExpandOnRowClick }) {
 			submitKey(key)
 		}
 	})
 }
 
-func attachNoticeBodyClick(
-	body ui.Element,
-	key treeTableKey,
-	pressEpoch *uint64,
-	st *State,
-	isDisabledNow func() bool,
-	probe *paintutil.HostProbe,
-	submitKey func(treeTableKey),
-) {
+// Row bodies require a pointer press. A disclosure also accepts keyboard activation.
+func bindTreeActivation(el ui.Element, probe *paintutil.HostProbe, epoch *uint64, disabled func() bool, selectRow func(), activate func(int, ui.Modifiers)) {
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	releaseBlocked := mount.GuardSelfRelease(body, probe)
-	var pressTicket uint64
-	var pressValid bool
-	var clearSeq uint64
-
-	body.OnPointer(func(ev ui.PointerEvent) {
+	guard := mount.GuardPress(el, probe, func() uint64 { return *epoch }, disabled)
+	var clicks int
+	var mods ui.Modifiers
+	var held bool
+	var seq uint64
+	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			clearSeq++
-			if ev.Button != 0 {
-				pressValid = false
-				return
+			seq++
+			held = ev.Button == 0 && !disabled()
+			if held {
+				clicks, mods = ev.Clicks, ev.Mods
+				if selectRow != nil {
+					selectRow()
+				}
 			}
-			if isDisabledNow() {
-				pressValid = false
-				return
-			}
-			st.setCursor(key)
-			pressTicket = *pressEpoch
-			pressValid = true
 		case ui.PointerRelease:
 			if ev.Button != 0 {
-				pressValid = false
+				held = false
 				return
 			}
-			clearSeq++
-			seq := clearSeq
+			release := seq
 			c.Post(func() {
-				if alive && clearSeq == seq {
-					pressValid = false
+				if seq == release {
+					held = false
 				}
 			})
 		case ui.PointerCancel:
-			clearSeq++
-			pressValid = false
+			held = false
 		}
 	})
-
-	body.OnClick(func() {
-		valid := pressValid && pressTicket == *pressEpoch
-		pressValid = false
-		clearSeq++
-		if !valid || releaseBlocked() || isDisabledNow() || key.Row == nil || key.Row.Disabled {
+	el.OnClick(func() {
+		pointer := held
+		held = false
+		if !guard.AllowClick() {
 			return
 		}
-		submitKey(key)
+		if pointer {
+			activate(clicks, mods)
+		} else if selectRow == nil {
+			activate(0, 0)
+		}
 	})
 }
 
@@ -1259,8 +1132,7 @@ func mountNoticeLoadButton(
 	rowID string,
 	i18nKey string,
 	readDisabled func() bool,
-	initReduce bool,
-	reduceDyn bool,
+	reduce bool,
 	readReduce func() bool,
 	readOnLoad func() func(TreeTableRequest),
 	probe *paintutil.HostProbe,
@@ -1279,10 +1151,7 @@ func mountNoticeLoadButton(
 	btnStyle := button.Style{
 		Size:         button.Small,
 		DisabledFunc: isBtnDisabled,
-		ReduceMotion: initReduce,
-	}
-	if reduceDyn {
-		btnStyle.ReduceMotionFunc = readReduce
+		ReduceMotion: reduce, ReduceMotionFunc: readReduce,
 	}
 	btn := button.Button(func() string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), i18nKey, nil)
@@ -1314,18 +1183,17 @@ func mountRowCheckbox(
 	st *State,
 	rowID string,
 	readDisabled func() bool,
-	initReduce bool,
-	reduceDyn bool,
+	reduce bool,
 	readReduce func() bool,
 	probe *paintutil.HostProbe,
 	onSelectionChange func(),
 ) {
 	structSig := st.structSignal()
 	checkSig := st.checkSignal()
-	stateMemo := ui.NewMemo(func() ui.CheckState {
+	readCheck := func() ui.CheckState {
 		checkSig.Get()
 		return toUICheck(st.tree.CheckState(rowID))
-	})
+	}
 	canSelectMemo := ui.NewMemo(func() bool {
 		checkSig.Get()
 		return !readDisabled() && st.tree.CanSelect(rowID)
@@ -1340,18 +1208,15 @@ func mountRowCheckbox(
 		DisabledFunc: func() bool {
 			return !canSelectMemo.Get()
 		},
-		ReduceMotion: initReduce,
+		ReduceMotion: reduce, ReduceMotionFunc: readReduce,
 	}
-	if reduceDyn {
-		cbOpts.ReduceMotionFunc = readReduce
-	}
-	cb := checkbox.CheckboxState(stateMemo, cbOpts)
+	cb := checkbox.CheckboxState(readers.Func[ui.CheckState](readCheck), cbOpts)
 	releaseBlocked := mount.GuardSelfRelease(cb, probe)
 	cb.OnClick(func() {
-		if releaseBlocked() || !ui.Untrack(canSelectMemo.Get) || (probe != nil && probe.IsDisabledSync()) {
+		if releaseBlocked() || !canSelectMemo.Peek() || (probe != nil && probe.IsDisabledSync()) {
 			return
 		}
-		next := ui.Untrack(stateMemo.Get) != ui.CheckOn
+		next := ui.Untrack(func() bool { return readCheck() != ui.CheckOn })
 		st.SetChecked(rowID, next)
 		if onSelectionChange != nil {
 			onSelectionChange()

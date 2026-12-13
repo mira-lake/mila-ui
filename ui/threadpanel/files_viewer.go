@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -26,7 +27,7 @@ func renderFilesViewerPane(
 ) {
 	doc := data.Document
 	viewer := ui.Column().Key("viewer-pane").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Ref(&state.viewerHandle)
-	ui.Watch(viewer.Size().Get, func(v, _ ui.Size) {
+	readers.WatchSnapshot(viewer.Size().Get, func(v, _ ui.Size) {
 		hChanged := isFinitePositive(v.Height) && math.Abs(float64(v.Height-state.lastViewerH)) > 0.5
 		wChanged := isFinitePositive(v.Width) && math.Abs(float64(v.Width-state.lastViewerW)) > 0.5
 		if hChanged || wChanged {

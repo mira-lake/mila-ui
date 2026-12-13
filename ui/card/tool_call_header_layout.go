@@ -13,7 +13,7 @@ import (
 )
 
 func styleToolHeader(
-	head ui.Element, env toolCallActivityEnv, hsMemo ui.Reader[cardcore.HeaderState],
+	head ui.Element, env toolCallActivityEnv, hsMemo ui.Reader[*cardcore.HeaderState],
 	hoveredMemo ui.Reader[bool], radius func(bool) s.Attr,
 ) {
 	tokens := env.tokens
@@ -65,17 +65,17 @@ func styleToolHeader(
 // Group headers measure their count and filters separately. Only single calls
 // read the row plan, including the measured width of the metadata slot.
 type toolHeaderLayout struct {
-	state             ui.Reader[cardcore.HeaderState]
-	row               ui.Reader[cardcore.RowPlan]
+	state             ui.Reader[*cardcore.HeaderState]
+	row               ui.Reader[*cardcore.RowPlan]
 	compactGroup      ui.Reader[bool]
 	hasFilters, split bool
 }
 
-func (l *toolHeaderLayout) group(hs cardcore.HeaderState) bool {
+func (l *toolHeaderLayout) group(hs *cardcore.HeaderState) bool {
 	return hs.IsGroup || l.hasFilters
 }
 
-func (l *toolHeaderLayout) metrics(hs cardcore.HeaderState) cardcore.GroupSummaryMetrics {
+func (l *toolHeaderLayout) metrics(hs *cardcore.HeaderState) cardcore.GroupSummaryMetrics {
 	return cardcore.ResolveGroupSummaryMetrics(l.hasFilters, hs.ShowFailure, l.compactGroup.Get())
 }
 
@@ -150,7 +150,7 @@ func (l *toolHeaderLayout) compactTooltip(head, target ui.Element, active func()
 }
 
 func (l *toolHeaderLayout) mountIcon(
-	readIcon func() *ui.SVG, colorsMemo ui.Reader[toolHeaderColors],
+	readIcon func() *ui.SVG, colorsMemo ui.Reader[*toolHeaderColors],
 	resolvePaintIconInk func(*ui.Painter, *theme.Tokens) s.Color,
 	visualBusyMemo, iconHoveredMemo ui.Reader[bool], env toolCallActivityEnv,
 ) ui.Element {
@@ -176,7 +176,7 @@ func (l *toolHeaderLayout) mountIcon(
 }
 
 func (l *toolHeaderLayout) mountName(
-	readName func() string, readNameWidth func() float32, colorsMemo ui.Reader[toolHeaderColors], env toolCallActivityEnv,
+	readName func() string, readNameWidth func() float32, colorsMemo ui.Reader[*toolHeaderColors], env toolCallActivityEnv,
 ) {
 	c, tokens := env.c, env.tokens
 	var nameMeasure textmeasure.Single
@@ -221,7 +221,7 @@ func (l *toolHeaderLayout) mountName(
 }
 
 func (l *toolHeaderLayout) mountPill(
-	colorsMemo ui.Reader[toolHeaderColors], tokens ui.Reader[*theme.Tokens],
+	colorsMemo ui.Reader[*toolHeaderColors], tokens ui.Reader[*theme.Tokens],
 	statusSwap *motion.TextSwapController,
 ) ui.Element {
 	pill := ui.Row().Style(
@@ -355,7 +355,7 @@ func (m *toolHeaderMetadata) mount(alive *bool) {
 
 func mountToolHeaderChevron(
 	canEverDisclose bool, discloseMemo ui.Reader[bool], opennessReader ui.Reader[float32],
-	colorsMemo ui.Reader[toolHeaderColors], splitLayer bool,
+	colorsMemo ui.Reader[*toolHeaderColors], splitLayer bool,
 ) {
 	if canEverDisclose {
 		ui.Icon(func() *ui.SVG {
@@ -384,7 +384,7 @@ func mountToolHeaderChevron(
 }
 
 func (l *toolHeaderLayout) mountCallSummary(
-	colorsMemo ui.Reader[toolHeaderColors], summarySwap *motion.TextSwapController,
+	colorsMemo ui.Reader[*toolHeaderColors], summarySwap *motion.TextSwapController,
 	actions *toolHeaderActions, readFailureText func() string, env toolCallActivityEnv,
 ) {
 	tokens := env.tokens

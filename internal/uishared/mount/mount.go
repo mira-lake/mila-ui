@@ -13,8 +13,93 @@ import (
 )
 
 type windowOwners struct {
-	byType  map[reflect.Type]any
-	cleanup runtime.Cleanup
+	byType         map[reflect.Type]any
+	inputObservers map[ui.Element]*inputObserverChain
+	cleanup        runtime.Cleanup
+}
+
+type inputObserverEntry struct {
+	id uint64
+	fn func(ui.InputEvent)
+}
+
+type inputObserverChain struct {
+	nextID  uint64
+	entries []inputObserverEntry
+}
+
+func (ch *inputObserverChain) dispatch(ev ui.InputEvent) {
+	if ch == nil || len(ch.entries) == 0 {
+		return
+	}
+	if len(ch.entries) == 1 {
+		ch.entries[0].fn(ev)
+		return
+	}
+	snapshot := make([]inputObserverEntry, len(ch.entries))
+	copy(snapshot, ch.entries)
+	for _, entry := range snapshot {
+		entry.fn(ev)
+	}
+}
+
+func getOrCreateWindowOwnersLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *windowOwners {
+	wo := windows[wp]
+	if wo == nil {
+		wo = &windowOwners{byType: make(map[reflect.Type]any)}
+		wo.cleanup = runtime.AddCleanup(c, deleteWindowOwners, windowCleanupTarget{wp: wp, wo: wo})
+		windows[wp] = wo
+	}
+	return wo
+}
+
+func observeInput(c *ui.Context, el ui.Element, fn func(ui.InputEvent)) {
+	if c == nil || !el.Valid() || fn == nil {
+		return
+	}
+	wp := weak.Make(c)
+	windowsMu.Lock()
+	wo := getOrCreateWindowOwnersLocked(c, wp)
+	if wo.inputObservers == nil {
+		wo.inputObservers = make(map[ui.Element]*inputObserverChain)
+	}
+	ch := wo.inputObservers[el]
+	first := ch == nil
+	if first {
+		ch = &inputObserverChain{}
+		wo.inputObservers[el] = ch
+	}
+	ch.nextID++
+	id := ch.nextID
+	ch.entries = append(ch.entries, inputObserverEntry{id: id, fn: fn})
+	windowsMu.Unlock()
+
+	if first {
+		el.ObserveInput(ch.dispatch)
+	}
+	ui.OnCleanup(func() {
+		var cleanup runtime.Cleanup
+		windowsMu.Lock()
+		if wo := windows[wp]; wo != nil {
+			if cur := wo.inputObservers[el]; cur == ch {
+				for i, entry := range ch.entries {
+					if entry.id == id {
+						ch.entries = append(ch.entries[:i], ch.entries[i+1:]...)
+						break
+					}
+				}
+				if len(ch.entries) == 0 {
+					delete(wo.inputObservers, el)
+				}
+			}
+			if len(wo.byType) == 0 && len(wo.inputObservers) == 0 {
+				cleanup = wo.cleanup
+				delete(windows, wp)
+			}
+		}
+		windowsMu.Unlock()
+		cleanup.Stop()
+	})
 }
 
 type windowCleanupTarget struct {
@@ -65,9 +150,7 @@ func activeOwners[T comparable](c *ui.Context, create bool) map[T]*Binding[T] {
 		if !create {
 			return nil
 		}
-		wo = &windowOwners{byType: make(map[reflect.Type]any)}
-		wo.cleanup = runtime.AddCleanup(c, deleteWindowOwners, windowCleanupTarget{wp: wp, wo: wo})
-		windows[wp] = wo
+		wo = getOrCreateWindowOwnersLocked(c, wp)
 	}
 	if raw, ok := wo.byType[typ]; ok {
 		return raw.(map[T]*Binding[T])
@@ -91,7 +174,7 @@ func pruneEmptyOwners[T comparable](wp weak.Pointer[ui.Context], active map[T]*B
 		if cur, ok := wo.byType[typ].(map[T]*Binding[T]); ok && len(cur) == 0 {
 			delete(wo.byType, typ)
 		}
-		if len(wo.byType) == 0 {
+		if len(wo.byType) == 0 && len(wo.inputObservers) == 0 {
 			cleanup = wo.cleanup
 			delete(windows, wp)
 		}

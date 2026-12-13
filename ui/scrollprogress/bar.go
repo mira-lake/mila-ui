@@ -34,66 +34,7 @@ func Bar(o BarOptions) ui.Element {
 	thickness := finiteClamped(o.Thickness, DefaultBarThickness, minBarThickness, maxBarThickness)
 	expandedThickness := min(max(thickness+2, barScrubMinExpanded), maxBarThickness)
 
-	readScroll := func() *ui.ScrollState {
-		if o.ScrollFunc != nil {
-			return o.ScrollFunc()
-		}
-		return o.Scroll
-	}
-	readProgress := func() float32 {
-		if o.ProgressFunc != nil {
-			return o.ProgressFunc()
-		}
-		return o.Progress
-	}
-	readHasProgress := func() bool {
-		if o.HasProgressFunc != nil {
-			return o.HasProgressFunc()
-		}
-		return o.HasProgress
-	}
-	readPosition := func() Position {
-		if o.PositionFunc != nil {
-			return normalizePosition(o.PositionFunc())
-		}
-		return normalizePosition(o.Position)
-	}
-	readColor := func() s.Color {
-		if o.ColorFunc != nil {
-			return o.ColorFunc()
-		}
-		return o.Color
-	}
-	readTrackColor := func() s.Color {
-		if o.TrackColorFunc != nil {
-			return o.TrackColorFunc()
-		}
-		return o.TrackColor
-	}
-	readLabel := func() string {
-		if o.LabelFunc != nil {
-			return resolveLabel(c, o.LabelFunc())
-		}
-		return resolveLabel(c, o.Label)
-	}
-	readScrub := func() bool {
-		if o.ScrubFunc != nil {
-			return o.ScrubFunc()
-		}
-		return o.Scrub
-	}
-	readExplicitDisabled := func() bool {
-		if o.DisabledFunc != nil {
-			return o.DisabledFunc()
-		}
-		return o.Disabled
-	}
-	readNoSpring := func() bool {
-		if o.NoSpringFunc != nil {
-			return o.NoSpringFunc()
-		}
-		return o.NoSpring
-	}
+	readLabel := func() string { return resolveLabel(c, readers.Resolve(o.Label, o.LabelFunc)) }
 
 	tokens := theme.TokensOf()
 	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
@@ -101,7 +42,7 @@ func Bar(o BarOptions) ui.Element {
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
 
-	paintDisabledSig := ui.NewSignal(false)
+	probe := paintutil.NewHostProbe(true, nil, nil)
 
 	type barModel struct {
 		scroll           *ui.ScrollState
@@ -117,35 +58,35 @@ func Bar(o BarOptions) ui.Element {
 		trackColor       s.Color
 	}
 
-	modelMemo := ui.NewMemo(func() barModel {
-		sc := readScroll()
-		hasProg := readHasProgress()
-		prog := readProgress()
+	modelMemo := ui.NewMemoFunc(func() *barModel {
+		sc := readers.Resolve(o.Scroll, o.ScrollFunc)
+		hasProg := readers.Resolve(o.HasProgress, o.HasProgressFunc)
+		prog := readers.Resolve(o.Progress, o.ProgressFunc)
 		frac, scrollable := resolveSource(sc, prog, hasProg)
 		explicit := hasProg || sc == nil
 		hasSeekTarget := o.OnSeek != nil || (!hasProg && sc != nil)
-		return barModel{
+		return &barModel{
 			scroll:           sc,
 			explicit:         explicit,
 			target:           frac,
 			scrollable:       scrollable,
-			pos:              readPosition(),
-			scrubRequested:   readScrub() && hasSeekTarget,
-			explicitDisabled: readExplicitDisabled(),
-			noSpring:         readNoSpring(),
+			pos:              normalizePosition(readers.Resolve(o.Position, o.PositionFunc)),
+			scrubRequested:   readers.Resolve(o.Scrub, o.ScrubFunc) && hasSeekTarget,
+			explicitDisabled: readers.Resolve(o.Disabled, o.DisabledFunc),
+			noSpring:         readers.Resolve(o.NoSpring, o.NoSpringFunc),
 			reduced:          reduced.Get(),
-			color:            readColor(),
-			trackColor:       readTrackColor(),
+			color:            readers.Resolve(o.Color, o.ColorFunc),
+			trackColor:       readers.Resolve(o.TrackColor, o.TrackColorFunc),
 		}
-	})
+	}, func(a, b *barModel) bool { return *a == *b })
 
 	canScrubMemo := ui.NewMemo(func() bool {
 		m := modelMemo.Get()
-		return m.scrubRequested && m.scrollable && !m.explicitDisabled && !paintDisabledSig.Get()
+		return m.scrubRequested && m.scrollable && !m.explicitDisabled && !probe.Get()
 	})
 
 	st := &barState{
-		rtl: ui.Untrack(c.Direction) == ui.RightToLeft,
+		rtl: ui.Untrack(func() bool { return c.Direction() == ui.RightToLeft }),
 	}
 
 	box := ui.Box().Style(
@@ -169,6 +110,7 @@ func Bar(o BarOptions) ui.Element {
 		PassThrough(func() bool { return !canScrubMemo.Get() }).
 		IgnoreInput(func() bool { return !canScrubMemo.Get() })
 
+	probe.Attach(box)
 	inView := box.InView(ui.InViewOptions{})
 	alive := true
 	ui.OnCleanup(func() {
@@ -201,7 +143,7 @@ func Bar(o BarOptions) ui.Element {
 				return
 			}
 			m := modelMemo.Peek()
-			scrubEligible := canScrubMemo.Peek() && !st.paintDisabled && !winHidden.Peek() && winActive.Peek() && (!st.seenInView || inView.Peek())
+			scrubEligible := canScrubMemo.Peek() && !probe.IsDisabledSync() && !winHidden.Peek() && winActive.Peek() && (!st.seenInView || inView.Peek())
 
 			switch ev.Kind {
 			case ui.PointerPress:
@@ -271,17 +213,8 @@ func Bar(o BarOptions) ui.Element {
 
 		surface.Draw(func(p *ui.Painter, r ui.Rect) {
 			lateDis := p.Disabled()
-			if lateDis != st.paintDisabled {
-				st.paintDisabled = lateDis
-				if lateDis && st.scrubbing {
-					st.endScrub(true)
-				}
-				nextDis := lateDis
-				c.Post(func() {
-					if alive {
-						paintDisabledSig.Set(nextDis)
-					}
-				})
+			if lateDis && st.scrubbing {
+				st.endScrub(true)
 			}
 
 			if r.W <= 0 || r.H <= 0 || math.IsNaN(float64(r.W)) || math.IsNaN(float64(r.H)) {
@@ -365,16 +298,9 @@ func Bar(o BarOptions) ui.Element {
 
 	// Track effective subtree direction while keeping explicit ancestor
 	// Direction overrides honored across live window SetDirection toggles.
-	ui.Watch(func() ui.Direction {
-		dir := c.Direction()
-		if box.Valid() {
-			box.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
-		return dir
-	}, func(next, _ ui.Direction) {
-		nextRTL := next == ui.RightToLeft
+	ui.Watch(func() bool {
+		return mount.Direction(c, box) == ui.RightToLeft
+	}, func(nextRTL, _ bool) {
 		if nextRTL != st.rtl {
 			st.rtl = nextRTL
 			if surface.Valid() {
@@ -384,7 +310,7 @@ func Bar(o BarOptions) ui.Element {
 	})
 
 	type barWatchSnap struct {
-		model         barModel
+		model         *barModel
 		paintDisabled bool
 		tok           *theme.Tokens
 		prefsHC       bool
@@ -399,7 +325,7 @@ func Bar(o BarOptions) ui.Element {
 	readers.WatchSnapshot(func() barWatchSnap {
 		return barWatchSnap{
 			model:         modelMemo.Get(),
-			paintDisabled: paintDisabledSig.Get(),
+			paintDisabled: probe.Get(),
 			tok:           tokens.Get(),
 			prefsHC:       c.Preferences().HighContrast,
 			winActive:     winActive.Get(),

@@ -66,7 +66,7 @@ func (h *binding) mountEditor(auto bool) {
 	if auto {
 		ed.AutoFocus()
 	}
-	ui.Watch(h.view.Get, func(*view, *view) { h.state.applyPendingSelection(ed) })
+	readers.WatchSnapshot(h.view.Get, func(*view, *view) { h.state.applyPendingSelection(ed) })
 	h.keys(ed, func(k ui.TextKey) bool {
 		v := h.view.Peek()
 		a, b := ed.TextSelection()

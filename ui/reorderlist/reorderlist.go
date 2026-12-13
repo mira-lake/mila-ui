@@ -1,6 +1,7 @@
 package reorderlist
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 
@@ -11,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -145,8 +145,7 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 	return mountList(state, revisions(readers.CloneSource(items, slices.Clone[[]Item])), o)
 }
 
-func mountList(state *State, readItems func() revision[Item], o Options) ui.Element {
-
+func mountList(state *State, readItems func() *revision[Item], o Options) ui.Element {
 	buildSource := func(_ *State) listSnapshot {
 		vi := readItems()
 		list := vi.items
@@ -229,14 +228,49 @@ type rowSlotState struct {
 	hdrActVer uint64
 }
 
+type listSettings struct {
+	surface     Surface
+	dragHandle  DragHandle
+	compact     bool
+	hideNumbers bool
+	wrap        bool
+	selectedID  string
+	accent      s.Color
+	height      float32
+	maxHeight   float32
+	extScroll   *ui.ScrollState
+	disabled    bool
+}
+
+func (v *listSettings) bounded() bool {
+	return reordercore.FinitePositive(v.height) || reordercore.FinitePositive(v.maxHeight)
+}
+
+func watchSettings(o Options) *ui.Memo[*listSettings] {
+	return ui.NewMemoFunc(func() *listSettings {
+		return &listSettings{
+			surface:     readers.Resolve(o.Surface, o.SurfaceFunc),
+			dragHandle:  readers.Resolve(o.DragHandle, o.DragHandleFunc),
+			compact:     readers.Resolve(o.Compact, o.CompactFunc),
+			hideNumbers: readers.Resolve(o.HideNumbers, o.HideNumbersFunc),
+			wrap:        readers.Resolve(o.Wrap, o.WrapFunc),
+			selectedID:  readers.Resolve(o.SelectedID, o.SelectedIDFunc),
+			accent:      readers.Resolve(o.Accent, o.AccentFunc),
+			height:      readers.Resolve(o.Height, o.HeightFunc),
+			maxHeight:   readers.Resolve(o.MaxHeight, o.MaxHeightFunc),
+			extScroll:   readers.Resolve(o.Scroll, o.ScrollFunc),
+			disabled:    readers.Resolve(o.Disabled, o.DisabledFunc),
+		}
+	}, func(a, b *listSettings) bool { return *a == *b })
+}
+
 type listController struct {
 	c       *ui.Context
 	grouped bool
 	alive   bool
 
-	fallbackState *State
-	curState      *State
-	stateGen      uint64
+	curState *State
+	stateGen uint64
 
 	rootEl         ui.Element
 	deliveryProbes [2]ui.Element
@@ -257,21 +291,10 @@ type listController struct {
 	inViewOverride     bool
 	paintRecoverQueued bool
 
-	readRawState    func() *State
-	readSurface     func() Surface
-	readDragHandle  func() DragHandle
-	readCompact     func() bool
-	readLabel       func() string
-	readEmptyMsg    func() string
-	readAccent      func() s.Color
-	readOptDisabled func() bool
-	readHideNumbers func() bool
-	readWrap        func() bool
-	readHeight      func() float32
-	readMaxHeight   func() float32
-	readExtScroll   func() *ui.ScrollState
-	readSelectedID  func() string
-	baseReduced     ui.Reader[bool]
+	activeState *ui.Memo[*State]
+	settings    *ui.Memo[*listSettings]
+	current     *listSettings
+	baseReduced ui.Reader[bool]
 
 	onSelect         func(string)
 	flatCanMove      func(Move) bool
@@ -281,26 +304,16 @@ type listController struct {
 	narrowGuard reordercore.NarrowLayout
 
 	// Current reconciled snapshot & option values.
-	snap           listSnapshot
-	rowKeys        []string
-	rowViewByKey   map[string]rowViewState
-	rows           map[string]*rowRecord
-	idsValid       bool
-	available      bool
-	canReorder     bool
-	curSurface     Surface
-	curDragHandle  DragHandle
-	curCompact     bool
-	curHideNumbers bool
-	curWrap        bool
-	curDisabled    bool
-	curReduced     bool
-	curNarrow      bool
-	curSelectedID  string
-	curAccent      s.Color
-	curHeight      float32
-	curMaxHeight   float32
-	curExtScroll   *ui.ScrollState
+	snap         listSnapshot
+	rowKeys      []string
+	rowViewByKey map[string]rowViewState
+	rows         map[string]*rowRecord
+	idsValid     bool
+	available    bool
+	canReorder   bool
+	curDisabled  bool
+	curReduced   bool
+	curNarrow    bool
 
 	// Reactive signals driving structural views & shortcuts.
 	rowKeysSig          *ui.Signal[[]string]
@@ -347,61 +360,35 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 	c := ui.Current()
 	fallbackState := &State{}
 
-	readRawState, _, _ := readers.Initial(state, o.StateFunc)
-	readSurface, _, initSurface := readers.Initial(o.Surface, o.SurfaceFunc)
-	readDragHandle, _, initDragHandle := readers.Initial(o.DragHandle, o.DragHandleFunc)
-	readCompact, _, initCompact := readers.InitialBool(o.Compact, o.CompactFunc)
+	settings := watchSettings(o)
+	initial := cmp.Or(settings.Peek(), &listSettings{})
+	readOptDisabled := func() bool {
+		v := settings.Get()
+		return v != nil && v.disabled
+	}
 	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
 	readEmptyMsg, _, _ := readers.InitialString(o.EmptyMessage, o.EmptyMessageFunc)
-	readAccent, _, initAccent := readers.Initial(o.Accent, o.AccentFunc)
-	readOptDisabled, optDisDyn, optDisInit := readers.InitialBool(o.Disabled, o.DisabledFunc)
-	readHideNumbers, _, initHideNumbers := readers.InitialBool(o.HideNumbers, o.HideNumbersFunc)
-	readWrap, _, initWrap := readers.InitialBool(o.Wrap, o.WrapFunc)
-	readHeight, _, initHeight := readers.Initial(o.Height, o.HeightFunc)
-	readMaxHeight, _, initMaxHeight := readers.Initial(o.MaxHeight, o.MaxHeightFunc)
-	readExtScroll, _, initExtScroll := readers.Initial(o.Scroll, o.ScrollFunc)
-	readSelectedID, _, initSelectedID := readers.InitialString(o.SelectedID, o.SelectedIDFunc)
-	readReduceLocal, reduceDyn, reduceInit := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
-
-	var baseReduced ui.Reader[bool]
-	if reduceDyn {
-		baseReduced = motion.Reduced(readReduceLocal)
-	} else {
-		baseReduced = motion.Reduced(reduceInit)
-	}
-
-	activeState := func() *State {
-		st := readRawState()
+	baseReduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	readState := readers.Live(state, o.StateFunc)
+	activeState := ui.NewMemo(func() *State {
+		st := readState()
 		if st == nil {
 			return fallbackState
 		}
-		st.ensureSignals()
 		return st
-	}
-	initSt := ui.Untrack(activeState)
+	})
+	initSt := activeState.Peek()
 	initSt.ensureSignals()
 
 	ctrl := &listController{
 		c:                   c,
 		grouped:             grouped,
 		alive:               true,
-		fallbackState:       fallbackState,
 		curState:            initSt,
 		stateGen:            1,
-		readRawState:        activeState,
-		readSurface:         readSurface,
-		readDragHandle:      readDragHandle,
-		readCompact:         readCompact,
-		readLabel:           readLabel,
-		readEmptyMsg:        readEmptyMsg,
-		readAccent:          readAccent,
-		readOptDisabled:     readOptDisabled,
-		readHideNumbers:     readHideNumbers,
-		readWrap:            readWrap,
-		readHeight:          readHeight,
-		readMaxHeight:       readMaxHeight,
-		readExtScroll:       readExtScroll,
-		readSelectedID:      readSelectedID,
+		activeState:         activeState,
+		settings:            settings,
+		current:             initial,
 		baseReduced:         baseReduced,
 		onSelect:            o.OnSelect,
 		flatCanMove:         o.CanMove,
@@ -410,24 +397,14 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		rows:                make(map[string]*rowRecord),
 		rowSlots:            make(map[string]rowSlotState),
 		pendingCommitIdx:    -1,
-		curSurface:          initSurface,
-		curDragHandle:       initDragHandle,
-		curCompact:          initCompact,
-		curHideNumbers:      initHideNumbers,
-		curWrap:             initWrap,
-		curDisabled:         optDisInit,
+		curDisabled:         initial.disabled,
 		curReduced:          baseReduced.Peek(),
-		curSelectedID:       initSelectedID,
-		curAccent:           initAccent,
-		curHeight:           initHeight,
-		curMaxHeight:        initMaxHeight,
-		curExtScroll:        initExtScroll,
 		rowKeysSig:          ui.NewSignalFunc[[]string](nil, slices.Equal).OwnedWrite(),
 		isEmptySig:          ui.NewSignal(false).OwnedWrite(),
 		dragEscapeActiveSig: ui.NewSignal(false).OwnedWrite(),
 		dragWatchActiveSig:  ui.NewSignal(false).OwnedWrite(),
 		ordHoldRevSig:       ui.NewSignal[uint64](0).OwnedWrite(),
-		boundedScrollSig:    ui.NewSignal(reordercore.FinitePositive(initHeight) || reordercore.FinitePositive(initMaxHeight)).OwnedWrite(),
+		boundedScrollSig:    ui.NewSignal(initial.bounded()).OwnedWrite(),
 		scrollOwnerGenSig:   ui.NewSignal[uint64](1).OwnedWrite(),
 	}
 
@@ -440,10 +417,8 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 			s.Gap(0),
 		).
 		DimDisabled(false)
-	if optDisDyn {
+	if o.Disabled || o.DisabledFunc != nil {
 		root.Disabled(readOptDisabled)
-	} else if optDisInit {
-		root.Disabled(true)
 	}
 	ctrl.rootEl = root
 
@@ -505,29 +480,20 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 	// Ping-pong passive visibility probes confirm layout/visibility after a
 	// frame completes (outside paint and without moving keyboard focus) before
 	// delivering pending reorder commits.
-	root.Children(func() {
-		for i := range 2 {
-			idx := i
-			dp := ui.Box().
-				Style(paintutil.ProbeStyle).
-				PassThrough(true).
-				IgnoreInput(true).
-				AccessHidden(true).
-				DimDisabled(false).
-				Hidden(true)
-			ctrl.deliveryProbes[idx] = dp
-			ctrl.deliveryInView[idx] = dp.InView(ui.InViewOptions{})
-			ui.Watch(ctrl.deliveryInView[idx].Get, func(in, prev bool) {
-				if !in || prev {
-					return
-				}
+	for idx := range ctrl.deliveryProbes {
+		dp, _ := paintutil.PassiveCanvas(root, paintutil.ProbeStyle)
+		dp.Hidden(true)
+		ctrl.deliveryProbes[idx] = dp
+		ctrl.deliveryInView[idx] = dp.InView(ui.InViewOptions{})
+		ui.Watch(ctrl.deliveryInView[idx].Get, func(in, prev bool) {
+			if in && !prev {
 				if dp.Valid() {
 					dp.Hidden(true)
 				}
 				ctrl.onDeliveryProbeVisible(idx)
-			})
-		}
-	})
+			}
+		})
+	}
 
 	resolvedLabel := func() string {
 		if l := readLabel(); l != "" {
@@ -538,10 +504,8 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := ctrl.tokens.Get()
-		surf := readSurface()
-		h := readHeight()
-		mh := readMaxHeight()
-		bounded := reordercore.FinitePositive(h) || reordercore.FinitePositive(mh)
+		v := settings.Get()
+		surf, bounded := v.surface, v.bounded()
 		empty := ctrl.isEmptySig.Get()
 
 		var attrs []s.Attr
@@ -593,7 +557,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.Dynamic(func() s.Attr {
-					topPad, gap := reordercore.SurfaceMetrics(surfaceKind(readSurface()))
+					topPad, gap := reordercore.SurfaceMetrics(surfaceKind(settings.Get().surface))
 					return s.Of(s.Padding(topPad), s.Gap(gap))
 				}),
 			).
@@ -612,15 +576,13 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 				return
 			}
 			tok := paintutil.PaintTokens(ctrl.tokens.Peek(), p.Theme())
-			flatSurface := ctrl.curSurface == SurfaceInset || ctrl.curSurface == SurfaceFlush
+			flatSurface := ctrl.current.surface == SurfaceInset || ctrl.current.surface == SurfaceFlush
 			rtl := ctrl.dirReader.Peek() == ui.RightToLeft
-			paintLandingWell(p, r, ctrl.landingWell, tok, ctrl.curAccent, flatSurface, rtl)
+			paintLandingWell(p, r, ctrl.landingWell, tok, ctrl.current.accent, flatSurface, rtl)
 		})
 
 		list.Children(func() {
-			ui.For(ctrl.rowKeysSig, func(k string) string { return k }, func(key string) {
-				ctrl.mountRow(key)
-			})
+			ui.For(ctrl.rowKeysSig.Get, func(k string) string { return k }, ctrl.mountRow)
 		})
 		return list
 	}
@@ -670,7 +632,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 						s.Justify(s.Center),
 						s.Dynamic(func() s.Attr {
 							tok := ctrl.tokens.Get()
-							if readSurface() != SurfaceFlush {
+							if settings.Get().surface != SurfaceFlush {
 								return s.Of(
 									s.Radius(tok.Radius.Panel),
 									s.BorderWidth(1),
@@ -715,8 +677,9 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 						s.Width(s.Fill),
 						s.MinWidth(0),
 						s.Dynamic(func() s.Attr {
-							h := readHeight()
-							mh := readMaxHeight()
+							v := settings.Get()
+							h := v.height
+							mh := v.maxHeight
 							if reordercore.FinitePositive(h) {
 								return s.Height(h)
 							}
@@ -739,7 +702,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 				})
 
 				scroller.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if ctrl.curSurface == SurfaceFlush || !listEl.Valid() {
+					if ctrl.current.surface == SurfaceFlush || !listEl.Valid() {
 						return
 					}
 					topAlpha, bottomAlpha, fadeH, show := reordercore.ScrollEdgeFade(uiRectToCore(r), uiRectToCore(listEl.Bounds()))
@@ -748,7 +711,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 					}
 					tok := paintutil.PaintTokens(ctrl.tokens.Peek(), p.Theme())
 					trayFill := tok.Surface.Subtle
-					if ctrl.curSurface == SurfaceInset {
+					if ctrl.current.surface == SurfaceInset {
 						trayFill = tok.Surface.Inset
 					}
 					trayFill = paintutil.Color(p.Theme(), trayFill)
@@ -779,28 +742,16 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 
 	// Central reactive watch synchronizing options, items/groups, state,
 	// layout width, availability, and host-driven FLIP transitions.
-	var syncTick uint64
-	var pendingSnap listSnapshot
-	var pendingSnapState *State
-	var hasPendingSnap bool
-	ui.Watch(func() uint64 {
-		st := activeState()
+	type update struct {
+		state    *State
+		snapshot listSnapshot
+	}
+	readers.WatchFunc(func() *update {
+		st := activeState.Get()
 		st.ensureSignals()
 		_ = st.rev.Get()
-		pendingSnap = ctrl.buildSource(st)
-		pendingSnapState = st
-		hasPendingSnap = true
-		_ = readSurface()
-		_ = readDragHandle()
-		_ = readCompact()
-		_ = readAccent()
-		_ = readOptDisabled()
-		_ = readHideNumbers()
-		_ = readWrap()
-		_ = readHeight()
-		_ = readMaxHeight()
-		_ = readExtScroll()
-		_ = readSelectedID()
+		snapshot := ctrl.buildSource(st)
+		settings.Get()
 		_ = baseReduced.Get()
 		_ = ctrl.probe.Get()
 		_ = ctrl.rootInView.Get()
@@ -809,29 +760,14 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		_ = ctrl.winActive.Get()
 		_ = ctrl.winSize.Get()
 		_ = ctrl.ordHoldRevSig.Get()
-		syncTick++
-		return syncTick
-	}, func(_, _ uint64) {
-		if !ctrl.alive {
-			hasPendingSnap = false
-			pendingSnapState = nil
-			return
-		}
-		var prebuilt *listSnapshot
-		var prebuiltSt *State
-		if hasPendingSnap {
-			cp := pendingSnap
-			prebuilt = &cp
-			prebuiltSt = pendingSnapState
-			hasPendingSnap = false
-			pendingSnapState = nil
-		}
-		ctrl.refreshSnapshotWith(false, prebuilt, prebuiltSt)
-	})
+		return &update{st, snapshot}
+	}, func(next, _ *update) {
+		ctrl.refreshSnapshotWith(false, &next.snapshot, next.state)
+	}, nil)
 
 	// Record resting order once layout commits row bounds so subsequent host
 	// permutations can compute exact FLIP residuals.
-	ui.Watch(func() [2]ui.Size {
+	readers.WatchSnapshot(func() [2]ui.Size {
 		return [2]ui.Size{ctrl.rootSize.Get(), ctrl.winSize.Get()}
 	}, func(_, _ [2]ui.Size) {
 		if !ctrl.alive {
@@ -879,12 +815,12 @@ func (ctrl *listController) hookStateCancel(st *State) {
 }
 
 func (ctrl *listController) activeScrollTarget() *ui.ScrollState {
-	if reordercore.FinitePositive(ctrl.curHeight) || reordercore.FinitePositive(ctrl.curMaxHeight) {
+	if ctrl.current.bounded() {
 		if ctrl.curState != nil {
 			return ctrl.curState.ensureScroll()
 		}
 	}
-	return ctrl.curExtScroll
+	return ctrl.current.extScroll
 }
 
 func (ctrl *listController) effectiveInView() bool {
@@ -911,7 +847,7 @@ func (ctrl *listController) checkAvailableBase() bool {
 	if !ctrl.alive || !ctrl.rootEl.Valid() {
 		return false
 	}
-	if ui.Untrack(ctrl.readOptDisabled) || ctrl.probe.IsDisabledSync() || ctrl.winHidden.Peek() {
+	if cmp.Or(ctrl.settings.Peek(), ctrl.current).disabled || ctrl.probe.IsDisabledSync() || ctrl.winHidden.Peek() {
 		return false
 	}
 	if !ctrl.effectiveInView() {
@@ -948,10 +884,7 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 	ctrl.refreshing = true
 	defer func() { ctrl.refreshing = false }()
 
-	nextSt := ui.Untrack(ctrl.readRawState)
-	if nextSt == nil {
-		nextSt = ctrl.fallbackState
-	}
+	nextSt := ctrl.activeState.Peek()
 	nextSt.ensureSignals()
 
 	if nextSt != ctrl.curState {
@@ -983,24 +916,14 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 	}
 	inView := rawInView || ctrl.inViewOverride
 	winHidden := ctrl.winHidden.Peek()
-	ownDis := ui.Untrack(ctrl.readOptDisabled)
+	ctrl.current = cmp.Or(ctrl.settings.Peek(), ctrl.current)
+	ownDis := ctrl.current.disabled
 	probeDis := ctrl.probe.IsDisabledSync()
 	ctrl.curDisabled = ownDis || probeDis
 	ctrl.available = !ctrl.curDisabled && !winHidden && (!ctrl.seenInView || inView)
 	ctrl.curReduced = ctrl.baseReduced.Peek() || !ctrl.available
 
-	ctrl.curSurface = ui.Untrack(ctrl.readSurface)
-	ctrl.curDragHandle = ui.Untrack(ctrl.readDragHandle)
-	ctrl.curCompact = ui.Untrack(ctrl.readCompact)
-	ctrl.curHideNumbers = ui.Untrack(ctrl.readHideNumbers)
-	ctrl.curWrap = ui.Untrack(ctrl.readWrap)
-	ctrl.curSelectedID = ui.Untrack(ctrl.readSelectedID)
-	ctrl.curAccent = ui.Untrack(ctrl.readAccent)
-	ctrl.curHeight = ui.Untrack(ctrl.readHeight)
-	ctrl.curMaxHeight = ui.Untrack(ctrl.readMaxHeight)
-	ctrl.curExtScroll = ui.Untrack(ctrl.readExtScroll)
-
-	bounded := reordercore.FinitePositive(ctrl.curHeight) || reordercore.FinitePositive(ctrl.curMaxHeight)
+	bounded := ctrl.current.bounded()
 	if ctrl.boundedScrollSig.Peek() != bounded {
 		ctrl.boundedScrollSig.Set(bounded)
 	}
@@ -1017,11 +940,9 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 	if prebuilt != nil && prebuiltSt == st {
 		snap = *prebuilt
 	} else {
-		snap = ui.Untrack(func() listSnapshot { return ctrl.buildSource(st) })
+		readers.Untrack(func() { snap = ctrl.buildSource(st) })
 	}
 	ctrl.onToggleCollapse = snap.config.onToggleCollapse
-	ctrl.snap = snap
-
 	ctrl.idsValid = st.syncItems(snap.items) && (!ctrl.grouped || snap.validGroupIDs)
 	ctrl.canReorder = ctrl.available && snap.onReorder != nil && len(snap.items) > 1 && ctrl.idsValid && snap.config.prepareMovable(st, snap.items)
 	ctrl.snap = snap
@@ -1037,7 +958,7 @@ func (ctrl *listController) refreshSnapshotWith(fromDelivery bool, prebuilt *lis
 	if st.drag.PressID != "" && !st.drag.Canceled {
 		scrollTarget := ctrl.activeScrollTarget()
 		scrollChanged := st.pressScroll != scrollTarget
-		handleLost := st.drag.FromSurface && ctrl.curDragHandle != HandleRow
+		handleLost := st.drag.FromSurface && ctrl.current.dragHandle != HandleRow
 		curIdx := reordercore.ItemIndexByID(itemSlice(snap.items), st.drag.PressID)
 		itemLocked := curIdx < 0 || snap.items[curIdx].Disabled || !snap.config.movableAt(curIdx)
 		snapshotChanged := !slices.Equal(st.drag.StartSnapshot, snap.config.gestureIDs(st))
@@ -1283,17 +1204,17 @@ func (ctrl *listController) buildAndPushRowStates() {
 			groupTitle:          groupTitle,
 			rowReorderable:      !isHdr && ctrl.canReorder && !it.Disabled && snap.config.movableAt(i),
 			pinnedRow:           !isHdr && it.Disabled && !ctrl.curDisabled,
-			selectedRow:         !isHdr && ctrl.curSelectedID != "" && it.ID == ctrl.curSelectedID,
-			surface:             ctrl.curSurface,
-			dragHandle:          ctrl.curDragHandle,
-			compact:             ctrl.curCompact,
-			wrap:                ctrl.curWrap,
-			hideNumbers:         ctrl.curHideNumbers,
+			selectedRow:         !isHdr && ctrl.current.selectedID != "" && it.ID == ctrl.current.selectedID,
+			surface:             ctrl.current.surface,
+			dragHandle:          ctrl.current.dragHandle,
+			compact:             ctrl.current.compact,
+			wrap:                ctrl.current.wrap,
+			hideNumbers:         ctrl.current.hideNumbers,
 			disabled:            ctrl.curDisabled,
 			available:           ctrl.available,
 			reduced:             ctrl.curReduced,
 			narrow:              ctrl.curNarrow,
-			accent:              ctrl.curAccent,
+			accent:              ctrl.current.accent,
 			visActive:           visActive,
 			visFrom:             visFrom,
 			visTo:               visTo,
@@ -1352,16 +1273,16 @@ func (ctrl *listController) initialRowViewState(key string) rowViewState {
 		return rvs
 	}
 	return rowViewState{
-		surface:     ctrl.curSurface,
-		dragHandle:  ctrl.curDragHandle,
-		compact:     ctrl.curCompact,
-		wrap:        ctrl.curWrap,
-		hideNumbers: ctrl.curHideNumbers,
+		surface:     ctrl.current.surface,
+		dragHandle:  ctrl.current.dragHandle,
+		compact:     ctrl.current.compact,
+		wrap:        ctrl.current.wrap,
+		hideNumbers: ctrl.current.hideNumbers,
 		disabled:    ctrl.curDisabled,
 		available:   ctrl.available,
 		reduced:     ctrl.curReduced,
 		narrow:      ctrl.curNarrow,
-		accent:      ctrl.curAccent,
+		accent:      ctrl.current.accent,
 	}
 }
 

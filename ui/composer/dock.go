@@ -234,7 +234,7 @@ func renderDockCollapseToggle(
 	}
 
 	tip := i18n.Text("composerDockCollapse", nil)
-	btn := button.IconButton(tip, backwardChevron(ui.Untrack(c.Direction)), button.Style{
+	btn := button.IconButton(tip, backwardChevron(peekDirection(c)), button.Style{
 		Size:         button.Compact,
 		Variant:      button.Quiet,
 		Disabled:     o.Disabled,
@@ -273,7 +273,7 @@ func renderDockOverflowCue(state *State, o Options, tok theme.Tokens, scroll ui.
 	if hidden > 0 {
 		btn = button.Button(fmt.Sprintf("+%d", hidden), button.Options{Style: style}).Label(tip).Tooltip(tip)
 	} else {
-		btn = button.IconButton(tip, forwardChevron(ui.Untrack(c.Direction)), style)
+		btn = button.IconButton(tip, forwardChevron(peekDirection(c)), style)
 	}
 	btn.Style(s.MinWidth(26)).KeepFocus()
 	if o.Disabled {
@@ -734,7 +734,7 @@ func (b *composerBinding) dock() {
 		armed                                         int
 		collapsed, preparing, disabled, plan, reduced bool
 	}
-	key := ui.NewMemo(func() dockKey {
+	key := ui.NewMemoFunc(func() *dockKey {
 		f := b.frame.Get()
 		var draft strings.Builder
 		for _, a := range st.att.draftAttachments {
@@ -743,8 +743,9 @@ func (b *composerBinding) dock() {
 		for _, sn := range st.att.pastedSnippets {
 			draft.WriteString(keyPart(sn.ID))
 		}
-		return dockKey{f.config, f.tok, f.files.Version(), trackedRefsDigest(st.ed.refs), draft.String(), f.armed, st.DockCollapsed, f.preparing, f.o.Disabled, f.plan, f.reduced}
-	})
+		value := dockKey{f.config, f.tok, f.files.Version(), trackedRefsDigest(st.ed.refs), draft.String(), f.armed, st.DockCollapsed, f.preparing, f.o.Disabled, f.plan, f.reduced}
+		return &value
+	}, func(a, b *dockKey) bool { return *a == *b })
 	ui.Dynamic(func() {
 		key.Get()
 		f := b.frame.Peek()

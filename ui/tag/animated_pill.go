@@ -4,7 +4,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -127,12 +129,12 @@ func animatedPillStyle(tok *theme.Tokens, it animatedAction, face animatedPalett
 
 func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 	last := rt.part.Peek().byID[id].animatedAction
-	entry := ui.NewMemo(func() animatedAction {
+	entry := ui.NewMemoFunc(func() *animatedAction {
 		if current, ok := rt.part.Get().byID[id]; ok {
 			last = current.animatedAction
 		}
-		return last
-	})
+		return new(last)
+	}, func(a, b *animatedAction) bool { return *a == *b })
 	selected := func() bool { return entry.Get().selected }
 	disabled := ui.NewMemo(func() bool { return rt.readDisabled() || entry.Get().item.Disabled })
 	hovered := ui.NewSignal(false)
@@ -148,7 +150,7 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 	btn := ui.ButtonBase().Label(actionLabel).Disabled(disabled).DimDisabled(false)
 	rt.buttons[id] = btn
 	ui.OnCleanup(func() { delete(rt.buttons, id) })
-	bindAnimatedAction(rt, btn, entry.Get, func(pointer bool) { rt.transfer(id, pointer) })
+	bindAnimatedAction(rt, btn, mount.OwnerGeneration(entry.Get), func(pointer bool) { rt.transfer(id, pointer) })
 	btn.OnKey(func(k ui.KeyEvent) bool {
 		if k.Mods != 0 || (k.Key != ui.KeyDelete && k.Key != ui.KeyBackspace) {
 			return false
@@ -164,23 +166,23 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 	})
 	btn.OnHover(func(in bool) { hovered.Set(in) })
 	btn.OnPress(func(down bool) { pressed.Set(down) })
-	ui.Watch(rt.tokens.Get, func(next, _ *theme.Tokens) {
+	readers.WatchSnapshot(rt.tokens.Get, func(next, _ *theme.Tokens) {
 		if btn.Valid() && next != nil {
 			next.ConfigureFocusRing(btn, false)
 		}
 	})
 
-	palette := ui.NewMemo(func() animatedPalette {
+	palette := ui.NewMemoFunc(func() *animatedPalette {
 		var tone Tone
 		var variant Variant
 		if selected() {
 			tone, variant = rt.readTone(), rt.readVariant()
 		}
 		colors, dc := animatedFace(*rt.tokens.Get(), entry.Get().item, selected(), tone, variant)
-		return animatedPalette{colors, dc, tone, variant}
-	})
+		return &animatedPalette{colors, dc, tone, variant}
+	}, func(a, b *animatedPalette) bool { return *a == *b })
 	btn.Style(s.Dynamic(func() s.Attr {
-		return animatedPillStyle(rt.tokens.Get(), entry.Get(), palette.Get(), rt.readReduced())
+		return animatedPillStyle(rt.tokens.Get(), *entry.Get(), *palette.Get(), rt.readReduced())
 	}))
 	animateTransfer(btn, selected, rt.readReduced)
 	// A raw Themed scope can repaint before the scoped token binding

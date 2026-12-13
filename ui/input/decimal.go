@@ -4,13 +4,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -79,22 +77,9 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	fallback := ui.NewSignal("")
-	var readOrigValue func() *ui.Signal[string]
-	if o.ValueFunc != nil {
-		m := ui.NewMemo(o.ValueFunc)
-		readOrigValue = m.Get
-	} else {
-		readOrigValue = func() *ui.Signal[string] { return value }
-	}
-	readValue := func() *ui.Signal[string] {
-		if sig := readOrigValue(); sig != nil {
-			return sig
-		}
-		return fallback
-	}
+	readOrigValue, readValue, fallback := textOwner(value, o.ValueFunc)
 
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	label := fieldTextFor(o.Label, o.LabelFunc)
 	readMin, _ := readers.Option(o.Min, o.MinFunc)
 	readMax, _ := readers.Option(o.Max, o.MaxFunc)
 	readStep, _ := readers.Option(o.Step, o.StepFunc)
@@ -104,7 +89,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 	if _, err := core.SyncLimits(ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)); err != nil {
 		panic("input: " + err.Error())
 	}
-	core.AdoptHost(ui.Untrack(readValue).Peek())
+	core.AdoptHost(peekText(readValue).Peek())
 
 	stateRevSig := ui.NewSignal(uint64(1)).OwnedWrite()
 	ownerGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
@@ -123,53 +108,22 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 	var field ui.Element
 	var activeEd *ui.TextInputElement
 	var errTextEl ui.Element
-	var decGuard, incGuard *pressReleaseGuard
 
 	outer := ui.Column().BaseStyle(decimalOuterBase).DimDisabled(false)
 	outer.Children(func() {
 		field = ui.Row().BaseStyle(decimalFieldBase).DimDisabled(false)
-		if labelDyn {
-			field.Label(readLabel)
-		} else if o.Label != "" {
-			field.Label(o.Label)
-		}
-		if ownDisDyn {
-			field.Disabled(readOwnDis)
-		} else if o.Disabled {
-			field.Disabled(true)
-		}
-
-		probe := attachDisabledProbe(field, true, readOwnDis, nil)
+		label.bindLabel(field)
+		probe, disabled := fieldHost(field, readOwnDis, ownDisDyn)
 		tokens := probe.Tokens()
 		var curOwnerBox ui.Element
 
-		disabledMemo := ui.NewMemo(func() bool {
-			return readOwnDis() || probe.Get()
-		})
 		isDisabledNow := func() bool {
 			return ui.Untrack(readOwnDis) || probe.Peek()
 		}
-		invalidMemo := ui.NewMemo(func() bool {
-			_ = stateRevSig.Get()
-			return core.Fault() != inputcore.FaultNone
-		})
+		invalidMemo, faultMsgMemo := numberFeedback(c, &core, stateRevSig)
 		focusWithinMemo := ui.NewMemo(func() bool {
-			return !disabledMemo.Get() && field.FocusWithin()
+			return !disabled.Get() && field.FocusWithin()
 		})
-		atLimitDecMemo := ui.NewMemo(func() bool {
-			_ = stateRevSig.Get()
-			return core.AtLimit(-1)
-		})
-		atLimitIncMemo := ui.NewMemo(func() bool {
-			_ = stateRevSig.Get()
-			return core.AtLimit(1)
-		})
-		faultMsgMemo := ui.NewMemo(func() string {
-			_ = stateRevSig.Get()
-			loc := i18n.ResolveLocaleIn(c)
-			return numberFaultMessageFor(loc, &core)
-		})
-
 		// Synchronize external host value, owner swaps, and limit changes.
 		type decSyncSnap struct {
 			orig *ui.Signal[string]
@@ -178,7 +132,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			max  string
 			step string
 		}
-		curOwner := ui.Untrack(readOrigValue)
+		curOwner := peekText(readOrigValue)
 		syncInit := false
 		readers.WatchSnapshot(func() decSyncSnap {
 			orig := readOrigValue()
@@ -213,12 +167,6 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				core.AdoptHost(next.val)
 				evictFocusBeforeSwap(curOwnerBox)
 				ownerGenSig.Set(ownerGenSig.Peek() + 1)
-				if decGuard != nil {
-					decGuard.Invalidate()
-				}
-				if incGuard != nil {
-					incGuard.Invalidate()
-				}
 				bumpState()
 				return
 			}
@@ -240,7 +188,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 		// the outer focus ring turns tok.Focus.InvalidRing while focused.
 		field.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			dis := disabledMemo.Get()
+			dis := disabled.Get()
 			foc := focusWithinMemo.Get()
 			bg, edge := tok.Surface.Inset, tok.Border.Control
 			if dis {
@@ -274,7 +222,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			return decChromeSnap{
 				tok:         tokens.Get(),
 				focusWithin: focusWithinMemo.Get(),
-				disabled:    disabledMemo.Get(),
+				disabled:    disabled.Get(),
 				invalid:     invalidMemo.Get(),
 			}
 		}, focusCanvas)
@@ -317,7 +265,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			if core.AtLimit(direction) {
 				return
 			}
-			sig := ui.Untrack(readValue)
+			sig := peekText(readValue)
 			if next, changed := core.StepDecimal(sig.Peek(), direction); changed {
 				sig.Set(next)
 				bumpState()
@@ -336,11 +284,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				stopCaretOnCleanup(ed)
 				// Only set explicit Label when caller supplied one, so an
 				// enclosing ui.Field("Amount", ...) names ed automatically.
-				if labelDyn {
-					ed.Element.Label(readLabel)
-				} else if o.Label != "" {
-					ed.Element.Label(o.Label)
-				}
+				label.bindLabel(ed.Element)
 				ed.Element.Invalid(invalidMemo).FocusRing(false).DimDisabled(false).Style(
 					s.MinWidth(0),
 					s.Height(buttonpkg.Medium.Height()-8),
@@ -349,7 +293,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
 						ink := tok.Text.Primary
-						if disabledMemo.Get() {
+						if disabled.Get() {
 							ink = tok.Disabled.Text
 						}
 						return s.Of(
@@ -430,24 +374,12 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			})
 		}
 
-		renderStepper := func(labelKey string, icon *ui.SVG, direction int64, atLimitMemo *ui.Memo[bool], guardSlot **pressReleaseGuard) {
-			stepBlocked := ui.NewMemo(func() bool {
-				return readOwnDis() || atLimitMemo.Get()
+		renderStepper := func(direction int64) {
+			btn, blocked := stepButton(direction, &core, stateRevSig, buttonpkg.Style{
+				Size: buttonpkg.Medium, DisabledFunc: readOwnDis, ReduceMotion: true,
 			})
-			labelFn := func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
-			}
 			btnSide := max(float32(22), buttonpkg.Medium.Height()-10)
-			btn := buttonpkg.Button(labelFn, buttonpkg.Options{
-				Icon: icon,
-				Style: buttonpkg.Style{
-					Variant:      buttonpkg.Quiet,
-					Size:         buttonpkg.Medium,
-					IconOnly:     true,
-					DisabledFunc: stepBlocked.Get,
-					ReduceMotion: true,
-				},
-			}).DimDisabled(false).Style(
+			btn.Style(
 				s.Width(btnSide),
 				s.Height(btnSide),
 				s.BorderWidth(0),
@@ -456,23 +388,9 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					return s.Radius(theme.NestedRadius(tokens.Get().Radius.Control, 2))
 				}),
 			)
-			stepGen := ui.NewSignal(uint64(1)).OwnedWrite()
-			guard := attachPressReleaseGuard(btn, stepGen.Peek, probe, func() bool {
-				return stepBlocked.Peek() || isDisabledNow()
-			})
-			*guardSlot = guard
-			ui.Watch(func() uint64 {
-				lim := uint64(0)
-				if atLimitMemo.Get() {
-					lim = 1
-				}
-				return (ownerGenSig.Get() << 1) | lim
-			}, func(_, _ uint64) {
-				stepGen.Set(stepGen.Peek() + 1)
-				guard.Invalidate()
-			})
+			guard := guardStepper(btn, probe, ownerGenSig, blocked, isDisabledNow)
 			btn.OnClick(func() {
-				if !guard.AllowClick() || atLimitMemo.Peek() {
+				if !guard.AllowClick() {
 					return
 				}
 				stepBy(direction, ownerGenSig.Peek(), ui.Element{})
@@ -496,8 +414,8 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			} else {
 				renderEditor(1)
 			}
-			renderStepper("numberInputDecrease", icons.Minus(), -1, atLimitDecMemo, &decGuard)
-			renderStepper("numberInputIncrease", icons.Plus(), 1, atLimitIncMemo, &incGuard)
+			renderStepper(-1)
+			renderStepper(1)
 		})
 
 		ui.Show(func() bool { return faultMsgMemo.Get() != "" }, func() {

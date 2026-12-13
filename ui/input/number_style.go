@@ -32,7 +32,7 @@ func (ns *numberStyle) geometry(size theme.ControlSize) (s.Attr, s.Attr) {
 
 func (ns *numberStyle) editor(ed ui.Element, core *inputcore.NumberState) {
 	tok := ns.tokens.Peek()
-	size := ui.Untrack(ns.size)
+	size := peekSize(ns.size)
 	width := core.DisplaySlotWidth()
 	if width <= 0 {
 		font := resolveFontFamily(tok, false)

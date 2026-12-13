@@ -72,27 +72,31 @@ type readOnlyPreview struct {
 // query and its scroll position. Isolate styles and handlers in a fresh box.
 func previewPart[T any](p *readOnlyPreview, read *func(ui.Element, *T), fallback func(*viewer, ui.Element, *T), fill bool) func(ui.Element, *T) {
 	return func(_ ui.Element, part *T) {
-		v := mounted[&p.diff]
-		if v == nil {
-			return
-		}
-		mount.Keyed(func() reflect.Value {
-			v.config.Get()
-			return reflect.ValueOf(*read)
-		}, func(reflect.Value) {
-			slot := ui.Box()
-			if fill {
-				slot.Style(s.Size(s.Fill))
+		p.mountPart(func() reflect.Value { return reflect.ValueOf(*read) }, fill, func(v *viewer, slot ui.Element) {
+			if render := *read; render != nil {
+				render(slot, part)
+			} else {
+				fallback(v, slot, part)
 			}
-			slot.Children(func() {
-				if render := *read; render != nil {
-					render(slot, part)
-				} else {
-					fallback(v, slot, part)
-				}
-			})
 		})
 	}
+}
+
+func (p *readOnlyPreview) mountPart(key func() reflect.Value, fill bool, render func(*viewer, ui.Element)) {
+	v := mounted[&p.diff]
+	if v == nil {
+		return
+	}
+	mount.Keyed(func() reflect.Value {
+		v.config.Get()
+		return key()
+	}, func(reflect.Value) {
+		slot := ui.Box()
+		if fill {
+			slot.Style(s.Size(s.Fill))
+		}
+		slot.Children(func() { render(v, slot) })
+	})
 }
 
 func previewField[T comparable](p *readOnlyPreview, dst *T, value T) {
@@ -158,9 +162,9 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 type turnRow struct {
 	*turnCard
 	key             string
-	file            *ui.Memo[FileChange]
+	file            *ui.Memo[*FileChange]
 	name, detail    *ui.Memo[string]
-	stats           *ui.Memo[statsReading]
+	stats           *ui.Memo[*statsReading]
 	canExpand, open *ui.Memo[bool]
 	trigger         ui.Element
 }
@@ -168,25 +172,25 @@ type turnRow struct {
 func (t *turnCard) row(key string) {
 	r := &turnRow{turnCard: t, key: key}
 	index := func() int {
-		if i, ok := t.index.Get()[key]; ok {
+		if i, ok := t.snapshot.Get().index[key]; ok {
 			return i
 		}
 		return -1
 	}
-	r.file = ui.NewMemo(func() FileChange {
-		files, i := t.files.Get(), index()
+	r.file = ui.NewMemoFunc(func() *FileChange {
+		files, i := t.snapshot.Get().files, index()
 		if i < 0 || i >= len(files) {
-			return FileChange{}
+			return &FileChange{}
 		}
-		return files[i]
-	})
+		return new(files[i])
+	}, func(a, b *FileChange) bool { return *a == *b })
 	r.name = ui.NewMemo(func() string {
 		f := r.file.Get()
 		name, _ := diffviewercore.SplitChangePath(f.Path)
 		return diffviewercore.ResolveRowDisplayName(name, f.ID, index())
 	})
-	r.detail = ui.NewMemo(func() string { f := r.file.Get(); return fileChangeTooltip(t.c, &f) })
-	r.stats = ui.NewMemo(func() statsReading {
+	r.detail = ui.NewMemo(func() string { return fileChangeTooltip(t.c, r.file.Get()) })
+	r.stats = statsMemo(func() *statsReading {
 		o := r.file.Get().Stats
 		o.Variant, o.CountWidth = StatsNumbers, t.countWidth.Get()
 		if o.Label == "" {
@@ -244,13 +248,13 @@ type rowOwner struct {
 }
 
 func (r *turnRow) bind(b ui.Element, fn func(FileChange)) {
-	owner := func() rowOwner { return rowOwner{r.file.Peek(), r.revision(), r.index.Peek()[r.key]} }
+	owner := func() rowOwner { return rowOwner{*r.file.Peek(), r.revision(), r.snapshot.Peek().index[r.key]} }
 	bindAction(b, owner, func() {
-		i, ok := r.index.Peek()[r.key]
+		i, ok := r.snapshot.Peek().index[r.key]
 		if !ok || !r.vis.Peek().Expanded || i >= r.vis.Peek().VisibleCount || r.disabled() || readers.Resolve(r.o.Disabled, r.o.DisabledFunc) {
 			return
 		}
-		fn(r.file.Peek())
+		fn(*r.file.Peek())
 	})
 }
 
@@ -322,13 +326,13 @@ func (r *turnRow) identity(hot ui.Reader[bool]) {
 		cut          bool
 	}
 	size := r.body.Size()
-	dim := ui.NewMemo(func() dimensions {
+	dim := ui.NewMemoFunc(func() *dimensions {
 		_, dir := diffviewercore.SplitChangePath(r.file.Get().Path)
 		ty := r.tokens.Get().Typography
 		nameW, dirW, display, cut := cache.Resolve(r.fontKey(ty.Body), r.name.Get(), dir, size.Get().Width, r.countWidth.Get(), theme.SpaceInline, r.trailing, r.o.HideFileIcons, r.kindColumn.Get(),
 			func(text string) float32 { return r.measure(text, ty.Label, 600, "") }, func(text string) float32 { return r.measure(text, ty.Caption, 400, "") })
-		return dimensions{nameW, dirW, dir, display, cut}
-	})
+		return &dimensions{nameW, dirW, dir, display, cut}
+	}, func(a, b *dimensions) bool { return *a == *b })
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
 		name := ui.Text(r.name).Style(s.FontWeight(600), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), theme.Style(func(tok *theme.Tokens) s.Attr {
 			layout := s.Of(s.Grow(1), s.Shrink(1))
@@ -360,11 +364,11 @@ func (r *turnRow) badge() {
 		glyph, tip string
 		ink        s.Color
 	}
-	data := ui.NewMemo(func() info {
+	data := ui.NewMemoFunc(func() *info {
 		f := r.file.Get()
-		glyph, tip, ink, _ := changeKindBadgeInfo(r.c, &f, r.tokens.Get(), r.o.BadgeTint)
-		return info{glyph, tip, ink}
-	})
+		glyph, tip, ink, _ := changeKindBadgeInfo(r.c, f, r.tokens.Get(), r.o.BadgeTint)
+		return &info{glyph, tip, ink}
+	}, func(a, b *info) bool { return *a == *b })
 	ui.Box().Style(s.Width(diffviewercore.KindSlotWidth), s.Height(18), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).
 		Tooltip(func() string { return data.Get().tip }).Children(func() {
 		ui.Text(func() string { return data.Get().glyph }).Style(s.SingleLine(true), s.FontWeight(600), s.FontFeatures("tnum"), theme.Style(func(tok *theme.Tokens) s.Attr {
@@ -394,7 +398,7 @@ func (r *turnRow) icon(key string, icon *ui.SVG, hot ui.Reader[bool], fn func(Fi
 func (r *turnRow) preview() {
 	o := r.o
 	if o.RenderPreview != nil {
-		ui.DynamicOn(r.file.Get, o.RenderPreview)
+		ui.DynamicOn(r.file.Get, func(file *FileChange) { o.RenderPreview(*file) })
 	} else {
 		ui.DynamicOn(func() *editor.DiffState { return r.file.Get().Diff }, func(src *editor.DiffState) {
 			if src == nil {

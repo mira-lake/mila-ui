@@ -1,11 +1,13 @@
 package reorderlist_test
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -17,6 +19,41 @@ import (
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestListPendingItems(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var flat, grouped reorderlist.State
+		ready := make(chan struct{})
+		key := ui.NewSignal(1)
+		h := testkit.New(t, func() {
+			items := ui.NewAsync(key.Get, func(ctx context.Context, _ int) ([]reorderlist.Item, error) {
+				select {
+				case <-ready:
+					return []reorderlist.Item{{ID: "one", Title: "First row"}}, nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			})
+			ui.Column().Children(func() {
+				reorderlist.List(&flat, items, reorderlist.Options{EmptyMessage: "Waiting"})
+				reorderlist.Groups(&grouped, func() []reorderlist.Group {
+					return []reorderlist.Group{{ID: "main", Title: "Main group", Items: items.Get()}}
+				}, reorderlist.GroupOptions{})
+			})
+		})
+		synctest.Wait()
+		h.Frame()
+		if !h.HasText("Waiting") || h.HasText("Main group") {
+			t.Fatal("pending lists should start empty")
+		}
+		close(ready)
+		synctest.Wait()
+		h.Frame()
+		if h.HasText("Waiting") || !h.HasText("First row") || !h.HasText("Main group") {
+			t.Fatal("lists did not publish the first items")
+		}
+	})
+}
 
 type modelEntry struct {
 	id       string

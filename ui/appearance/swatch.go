@@ -3,14 +3,16 @@ package appearance
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // An empty option ID follows the mode's remembered preset. A tint drag
 // changes neither the candidate key nor the painted miniature.
-func candidateTokens(value ui.Reader[theme.AppearanceOptions], mode theme.AppearanceMode, optionID string) *ui.Memo[theme.AppearanceOptions] {
+func candidateTokens(value ui.Reader[theme.AppearanceOptions], mode theme.AppearanceMode, optionID string) *ui.Memo[*theme.AppearanceOptions] {
 	c := ui.Current()
-	return ui.NewMemo(func() theme.AppearanceOptions {
+	return ui.NewMemoFunc(func() *theme.AppearanceOptions {
 		v := value.Get()
 		candidate := theme.AppearanceOptions{Mode: mode, Radius: v.Radius, Accent: v.Accent, HighContrast: v.HighContrast || c.Preferences().HighContrast}
 		id := activePresetID(v, mode)
@@ -23,19 +25,8 @@ func candidateTokens(value ui.Reader[theme.AppearanceOptions], mode theme.Appear
 		case theme.AppearanceDark:
 			candidate.DarkPreset = id
 		}
-		return candidate
-	})
-}
-
-func elementDirection(el ui.Element) *ui.Memo[ui.Direction] {
-	c := ui.Current()
-	return ui.NewMemo(func() ui.Direction {
-		d := c.Direction()
-		if el.Valid() {
-			el.Children(func() { d = ui.Untrack(c.Direction) })
-		}
-		return d
-	})
+		return &candidate
+	}, func(a, b *theme.AppearanceOptions) bool { return *a == *b })
 }
 
 // A miniature can deliberately preview a different theme than the window.
@@ -53,23 +44,23 @@ func (m *miniaturePalette) resolve(opts theme.AppearanceOptions, native *ui.Them
 	return m.tokens
 }
 
-func illustration(height float32, candidate *ui.Memo[theme.AppearanceOptions], paint func(*ui.Painter, ui.Rect, *theme.Tokens, bool)) {
+func illustration(height float32, candidate *ui.Memo[*theme.AppearanceOptions], paint func(*ui.Painter, ui.Rect, *theme.Tokens, bool)) {
 	el := ui.Box().Style(s.Width(s.Fill), s.Height(height), s.Overflow(s.Clip)).AccessHidden(true)
-	dir := elementDirection(el)
-	ui.Watch(candidate.Get, func(_, _ theme.AppearanceOptions) { el.Repaint() })
-	ui.Watch(dir.Get, func(_, _ ui.Direction) { el.Repaint() })
+	dir := mount.WatchDirection(ui.Current(), el)
+	readers.WatchSnapshot(candidate.Get, func(_, _ *theme.AppearanceOptions) { el.Repaint() })
+	readers.WatchSnapshot(dir.Get, func(_, _ ui.Direction) { el.Repaint() })
 	palette := &miniaturePalette{}
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
-		paint(p, r, palette.resolve(candidate.Peek(), p.Theme()), dir.Peek() == ui.RightToLeft)
+		paint(p, r, palette.resolve(*candidate.Peek(), p.Theme()), dir.Peek() == ui.RightToLeft)
 	})
 }
 
 // The miniature is a single noninteractive drawing. Mirror its internal
 // geometry as a unit so the sidebar stays on the reading-start edge.
-func renderModeMiniature(candidate *ui.Memo[theme.AppearanceOptions]) {
+func renderModeMiniature(candidate *ui.Memo[*theme.AppearanceOptions]) {
 	illustration(92, candidate, func(p *ui.Painter, r ui.Rect, t *theme.Tokens, rtl bool) {
 		radius := min(t.Radius.Small, 4)
 		micro := t.Radius.Micro
@@ -120,7 +111,7 @@ func renderModeMiniature(candidate *ui.Memo[theme.AppearanceOptions]) {
 	})
 }
 
-func renderPresetSwatchTile(candidate *ui.Memo[theme.AppearanceOptions]) {
+func renderPresetSwatchTile(candidate *ui.Memo[*theme.AppearanceOptions]) {
 	illustration(40, candidate, func(p *ui.Painter, r ui.Rect, t *theme.Tokens, rtl bool) {
 		rad := min(t.Radius.Small, 4)
 		p.Fill(r, t.Surface.Canvas, rad)

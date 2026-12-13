@@ -3,6 +3,7 @@ package composer
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -19,7 +20,7 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 		return 0
 	}
 	extent := ui.NewAnimated(ui.Untrack(target), ui.Animation{Duration: theme.DurationFast, Ease: composerExpansionEase})
-	ui.Watch(view, func(f, _ *composerFrame) {
+	readers.WatchSnapshot(view, func(f, _ *composerFrame) {
 		if f.reduced || f.o.DisableExpand {
 			extent.Jump(target())
 		} else {

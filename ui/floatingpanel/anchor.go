@@ -7,7 +7,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const shrinkGraceMargin float32 = 1e6
@@ -21,14 +20,10 @@ type Anchor struct {
 	cur          ui.Element
 	bindGen      uint64
 	sig          *ui.Signal[ui.Element]
-	disSig       *ui.Signal[bool]
+	probe        *paintutil.HostProbe
 	focus        handlepool.Slot
 	inView       ui.Reader[bool]
 	inViewMargin ui.Reader[bool]
-	sentinel     ui.Element
-	disPostGen   uint64
-	disPending   bool
-	disPendingV  bool
 }
 
 func (a *Anchor) ensureSig() *ui.Signal[ui.Element] {
@@ -37,9 +32,6 @@ func (a *Anchor) ensureSig() *ui.Signal[ui.Element] {
 	}
 	if a.sig == nil {
 		a.sig = ui.NewSignal(a.cur)
-	}
-	if a.disSig == nil {
-		a.disSig = ui.NewSignal(a.disabledNow())
 	}
 	return a.sig
 }
@@ -58,11 +50,7 @@ func (a *Anchor) disabledGet() bool {
 	if a == nil {
 		return false
 	}
-	var tracked bool
-	if a.disSig != nil {
-		tracked = a.disSig.Get()
-	}
-	return tracked || a.disabledNow()
+	return a.probe.Get() || a.disabledNow()
 }
 
 func (a *Anchor) setEl(c *ui.Context, el ui.Element, deferWrite bool) {
@@ -81,56 +69,6 @@ func (a *Anchor) setEl(c *ui.Context, el ui.Element, deferWrite bool) {
 	a.sig.Set(el)
 }
 
-func (a *Anchor) sampleDisabled(c *ui.Context, el ui.Element, disabled bool) {
-	if a == nil || a.cur != el || a.disSig == nil {
-		return
-	}
-	if disabled == a.disSig.Peek() {
-		if a.disPending {
-			a.disPending = false
-			a.disPostGen++
-		}
-		return
-	}
-	if a.disPending && a.disPendingV == disabled {
-		return
-	}
-	a.disPostGen++
-	gen := a.disPostGen
-	a.disPending = true
-	a.disPendingV = disabled
-	c.Post(func() {
-		if a.cur != el || gen != a.disPostGen || a.disSig == nil {
-			return
-		}
-		a.disPending = false
-		if a.disSig.Peek() != disabled {
-			a.disSig.Set(disabled)
-		}
-	})
-}
-
-func (a *Anchor) attachDisabledProbe(c *ui.Context, el ui.Element) {
-	if a == nil || c == nil || !el.Valid() {
-		return
-	}
-	defer func() { _ = recover() }()
-	var box ui.Element
-	el.Children(func() {
-		box = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	if box.Valid() {
-		box.Draw(func(painter *ui.Painter, _ ui.Rect) {
-			a.sampleDisabled(c, el, painter.Disabled())
-		})
-	}
-}
-
 // Bind associates el with a for the active reactive owner's lifetime and
 // returns el. Unmounting el detaches it automatically if el is still the bound
 // element. Passing a nil receiver or invalid element returns el unchanged.
@@ -140,14 +78,14 @@ func (a *Anchor) Bind(el ui.Element) ui.Element {
 	}
 	overlay.BindAnchorLifecycle(el)
 	c := ui.Current()
-	a.attach(c, el, true)
+	a.attach(c, el, paintutil.ObserveHost(el), true)
 	ui.OnCleanup(func() {
 		a.detach(el)
 	})
 	return el
 }
 
-func (a *Anchor) attach(c *ui.Context, el ui.Element, deferWrite bool) {
+func (a *Anchor) attach(c *ui.Context, el ui.Element, probe *paintutil.HostProbe, deferWrite bool) {
 	if a == nil || !el.Valid() {
 		return
 	}
@@ -155,27 +93,12 @@ func (a *Anchor) attach(c *ui.Context, el ui.Element, deferWrite bool) {
 	a.focus.Bind(el)
 	if a.cur != el {
 		a.bindGen++
-		a.disPending = false
-		a.disPostGen++
+		a.probe = probe
 		a.inView = el.InView(ui.InViewOptions{})
 		a.inViewMargin = el.InView(ui.InViewOptions{
 			Margin: s.Edges{Right: shrinkGraceMargin, Bottom: shrinkGraceMargin},
 		})
-		a.sentinel = paintutil.DisabledProbe(el)
 		a.setEl(c, el, deferWrite)
-		a.attachDisabledProbe(c, el)
-		curDis := a.disabledNow()
-		if a.disSig != nil && a.disSig.Peek() != curDis {
-			if deferWrite && c != nil {
-				c.Post(func() {
-					if a.cur == el && a.disSig != nil && a.disSig.Peek() != curDis {
-						a.disSig.Set(curDis)
-					}
-				})
-			} else {
-				a.disSig.Set(curDis)
-			}
-		}
 	}
 }
 
@@ -187,13 +110,8 @@ func (a *Anchor) detach(el ui.Element) {
 	a.cur = ui.Element{}
 	a.inView = nil
 	a.inViewMargin = nil
-	a.sentinel = ui.Element{}
-	a.disPending = false
-	a.disPostGen++
+	a.probe = nil
 	a.focus.Release()
-	if a.disSig != nil && a.disSig.Peek() {
-		a.disSig.Set(false)
-	}
 	if a.sig != nil && a.sig.Peek() != (ui.Element{}) {
 		a.sig.Set(ui.Element{})
 	}
@@ -245,7 +163,7 @@ func (a *Anchor) disabledNow() bool {
 	if !el.Valid() {
 		return false
 	}
-	return paintutil.DisabledNow(el, a.sentinel)
+	return a.probe.IsDisabledSync()
 }
 
 func (a *Anchor) inViewNow() bool {
@@ -293,90 +211,4 @@ func evalAnchorElement(
 	default:
 		return res.Snapshot, false
 	}
-}
-
-type hostProbe struct {
-	c       *ui.Context
-	palette paintutil.ScopedTokens
-	disSig  *ui.Signal[bool]
-	alive   bool
-
-	pending      bool
-	postGen      uint64
-	pendingDis   bool
-	pendingTheme *ui.Theme
-}
-
-func attachHostProbe(c *ui.Context, host ui.Element) *hostProbe {
-	p := &hostProbe{
-		c:       c,
-		palette: paintutil.ScopedTokens{Base: theme.TokensOf(), Override: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme)},
-		disSig:  ui.NewSignal(false),
-		alive:   true,
-	}
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.pending = false
-		p.postGen++
-	})
-	if !host.Valid() {
-		return p
-	}
-	var box ui.Element
-	host.Children(func() {
-		box = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	if !box.Valid() {
-		return p
-	}
-	box.Draw(func(painter *ui.Painter, _ ui.Rect) {
-		p.sample(painter.Theme(), painter.Disabled())
-	})
-	return p
-}
-
-func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool) {
-	if p == nil || !p.alive {
-		return
-	}
-	baseTok := p.palette.Base.Peek()
-	var desiredTheme *ui.Theme
-	if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-		cp := *nt
-		desiredTheme = &cp
-	}
-	themeChanged := !paintutil.SameTheme(desiredTheme, p.palette.Override.Peek())
-	disChanged := paintDisabled != p.disSig.Peek()
-	if !themeChanged && !disChanged {
-		if p.pending {
-			p.pending = false
-			p.postGen++
-		}
-		return
-	}
-	if p.pending && p.pendingDis == paintDisabled && paintutil.SameTheme(p.pendingTheme, desiredTheme) {
-		return
-	}
-	p.postGen++
-	gen := p.postGen
-	p.pending = true
-	p.pendingDis = paintDisabled
-	p.pendingTheme = desiredTheme
-	p.c.Post(func() {
-		if !p.alive || gen != p.postGen {
-			return
-		}
-		p.pending = false
-		if p.disSig.Peek() != paintDisabled {
-			p.disSig.Set(paintDisabled)
-		}
-		if !paintutil.SameTheme(p.palette.Override.Peek(), desiredTheme) {
-			p.palette.Override.Set(desiredTheme)
-		}
-	})
 }

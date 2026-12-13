@@ -29,6 +29,15 @@ func (v *viewer) separator(sep ui.Element, ds *editor.DiffSeparator) {
 	ct := ds.Theme()
 	ui.Row().Style(s.Grow(1), s.Height(s.Fill), s.Align(s.Center), s.Gap(4), s.Padding(0, 12), s.Background(ct.Background.Mix(ct.Text, .06)),
 		theme.Style(func(tok *theme.Tokens) s.Attr { return s.Radius(tok.Radius.Control) })).Children(func() {
+		// Native separators handle pointer capture inside the editor, so bind
+		// actions to its configuration without depending on input observers.
+		owner := mount.TrackOwner(func() uint64 { return v.config.Get().revision })
+		alive := true
+		ui.OnCleanup(func() { alive = false })
+		bind := func(b ui.Element, run func()) {
+			mount.BindOwnerClick(b, &alive, owner, func(uint64) bool { return v.live() }, func(uint64) { run() }, mount.ClickOptions{Unavailable: v.host.IsDisabledSync})
+			b.OnShortcut(0, ui.KeyEnter, run)
+		}
 		expand := func(action diffviewercore.SeparatorActionKind) func() {
 			return func() {
 				if !v.live() {
@@ -52,7 +61,7 @@ func (v *viewer) separator(sep ui.Element, ds *editor.DiffSeparator) {
 		ink := theme.Style(func(tok *theme.Tokens) s.Attr { return s.Of(s.TextColor(tok.Text.Muted), s.Radius(tok.Radius.Small)) })
 		chevron := func(icon *ui.SVG, key string, action diffviewercore.SeparatorActionKind) {
 			b := button.IconButton(label(key), icon, style).Style(s.Size(20), ink)
-			bindAction(b, v.config.Peek, expand(action))
+			bind(b, expand(action))
 		}
 		mount.Keyed(func() diffviewercore.SeparatorChevronKind {
 			v.config.Get()
@@ -80,7 +89,7 @@ func (v *viewer) separator(sep ui.Element, ds *editor.DiffSeparator) {
 		all := button.Button(text, button.Options{Style: style}).Style(s.Padding(2, 4), ink, v.caption()).Label(func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "diffExpandLines", map[string]any{"lines": text()})
 		})
-		bindAction(all, v.config.Peek, expand(diffviewercore.SeparatorExpandAll))
+		bind(all, expand(diffviewercore.SeparatorExpandAll))
 		if ds.First || ds.Last {
 			return
 		}

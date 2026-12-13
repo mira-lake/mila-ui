@@ -8,6 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/envcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -47,18 +50,19 @@ func (o Options) change() func([]Variable) {
 type editor struct {
 	locale func() string
 	Options
-	owner                         func() *State
-	state                         *State
-	values                        ui.Reader[[]Variable]
-	rows                          map[string]*rowState
-	order                         *ui.Signal[[]*rowState]
-	valid, suspended, importing   *ui.Signal[bool]
-	pasteText, problem, content   *ui.Signal[string]
-	issues                        *ui.Signal[int]
-	export                        envcore.ExportCache
-	add, paste, pasteInput, probe ui.Element
-	hidden                        ui.Reader[bool]
-	alive                         bool
+	owner                       func() *State
+	state                       *State
+	values                      ui.Reader[[]Variable]
+	rows                        map[string]*rowState
+	order                       *ui.Signal[[]string]
+	valid, importing            *ui.Signal[bool]
+	pasteText, problem, content *ui.Signal[string]
+	issues                      *ui.Signal[int]
+	export                      envcore.ExportCache
+	add, paste, pasteInput      ui.Element
+	probe                       *paintutil.HostProbe
+	hidden                      ui.Reader[bool]
+	alive                       bool
 }
 
 func (e *editor) text(key string) string           { return i18n.TextFor(e.locale(), "env"+key, nil) }
@@ -72,8 +76,7 @@ func (e *editor) available() bool {
 	if !e.alive || e.owner() != e.state || e.disabled() || e.hidden.Peek() {
 		return false
 	}
-	_, _, ok := e.probe.WindowToLocal(0, 0)
-	return ok
+	return !e.probe.IsDisabledSync()
 }
 
 func (e *editor) writable() bool { return e.available() && !e.readOnly() && e.valid.Peek() }
@@ -121,46 +124,30 @@ func Editor(state *State, values ui.Reader[[]Variable], o Options) ui.Element {
 				Options: o, owner: owner, state: st, values: values,
 				locale: ui.Current().Locale, alive: true,
 				rows:  make(map[string]*rowState),
-				order: ui.NewSignalFunc([]*rowState(nil), slices.Equal),
-				valid: ui.NewSignal(false), suspended: ui.NewSignal(false), importing: ui.NewSignal(false),
+				order: ui.NewSignalFunc([]string(nil), slices.Equal),
+				valid: ui.NewSignal(false), importing: ui.NewSignal(false),
 				pasteText: ui.NewSignal(""), problem: ui.NewSignal(""), content: ui.NewSignal(""), issues: ui.NewSignal(0),
 				hidden: ui.Current().WindowHidden(),
 			}
 			ui.OnCleanup(func() { e.alive = false; st.store.Retire() })
-			ui.Column().Style(full).Disabled(e.disabled).Children(e.mount)
+			host := ui.Column().Style(full).Disabled(e.disabled)
+			e.probe = paintutil.ObserveHost(host)
+			host.Children(e.mount)
 		})
 	})
 	return root
 }
 
 func (e *editor) mount() {
-	c := ui.Current()
-	// A disabled ancestor flattens this inert box. Input handlers can check
-	// the inverse transform before the next posted visibility update.
-	e.probe = ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.Disabled(s.Skew(45, 45))).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
-	var queued, disabled bool
-	e.probe.Draw(func(p *ui.Painter, _ ui.Rect) {
-		disabled = p.Disabled()
-		if queued || disabled == e.suspended.Peek() {
-			return
-		}
-		queued = true
-		c.Post(func() {
-			queued = false
-			if e.alive {
-				e.suspended.Set(disabled)
-			}
-		})
-	})
-	ui.WatchFunc(func() []Variable { e.environment(); return e.values.Get() }, func(v, _ []Variable) { e.sync(v) }, nil)
+	readers.WatchFunc(func() []Variable { e.environment(); return e.values.Get() }, func(v, _ []Variable) { e.sync(v) }, nil)
 	e.header()
 	ui.Show(e.valid, func() {
-		ui.For(e.order, func(r *rowState) string { return r.id }, e.row)
+		ui.For[string, string](e.order.Get, func(id string) string { return id }, func(id string) { e.row(e.rows[id]) })
 	}, func() {
 		ui.Text(e.message("IDs")).Role(ui.RoleAlert).Style(s.Padding(12, 16), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Danger.Text })))
 	})
 	show := ui.NewMemo(func() bool {
-		return e.importing.Get() && e.environment() && !e.blocked() && !e.suspended.Get() && !e.disabled()
+		return e.importing.Get() && e.environment() && !e.blocked() && !e.probe.Get() && !e.disabled()
 	})
 	ui.Show(show, e.importPanel)
 	ui.Row().Style(divider(), s.Wrap(true), s.Gap(8), s.Padding(10, 16)).Children(func() {
@@ -192,19 +179,9 @@ func (e *editor) mount() {
 
 // A release can arrive at a different button after a secondary press.
 func (e *editor) action(b ui.Element, fn func()) {
-	var primary, blocked bool
-	b.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			primary = ev.Button == 0 && e.writable()
-		case ui.InputPointerUp:
-			blocked = ev.Button != 0 || !primary || ev.Canceled
-			primary = false
-		case ui.InputKeyDown:
-			blocked = ev.Repeat
-		}
-	}).OnClick(func() {
-		if !blocked && e.writable() {
+	guard := mount.GuardPress(b, e.probe, nil, func() bool { return !e.writable() })
+	b.OnClick(func() {
+		if guard.AllowClick() {
 			fn()
 		}
 	})
@@ -230,18 +207,18 @@ func (e *editor) sync(values []Variable) {
 	// A rejected local edit can require fresh field values even when the
 	// host snapshot is unchanged. Only copy the order if a row moves.
 	order := e.order.Peek()
-	var next []*rowState
+	var next []string
 	if len(order) != len(values) {
-		next = make([]*rowState, len(values))
+		next = make([]string, len(values))
 	}
 	issues := e.export.Issues
 	for i, v := range values {
 		r := e.rows[v.ID]
-		if next == nil && order[i] != r {
+		if next == nil && order[i] != v.ID {
 			next = slices.Clone(order)
 		}
 		if next != nil {
-			next[i] = r
+			next[i] = v.ID
 		}
 		r.index.Set(i + 1)
 		r.key.Set(v.Key)

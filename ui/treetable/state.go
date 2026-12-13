@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/treetablecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 )
 
@@ -603,9 +604,8 @@ func (s *State) prepareOrder(sortOrder ui.SortOrder, compare func(column, a, b s
 		}
 		return toCoreSort(s.sortVal)
 	}
-	ui.Untrack(func() struct{} {
+	readers.Untrack(func() {
 		s.tree.PrepareOrder(coreSort, readSort, compare)
-		return struct{}{}
 	})
 }
 

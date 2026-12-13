@@ -1,8 +1,6 @@
 package divider
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -93,10 +91,8 @@ func normalizeAlign(a Alignment) Alignment {
 	return a
 }
 
-type dividerSlot uint8
-
 const (
-	slotStartPad dividerSlot = iota + 1
+	slotStartPad = iota + 1
 	slotAction
 	slotActionGap
 	slotBefore
@@ -107,8 +103,8 @@ const (
 	slotEndPad
 )
 
-func dividerSlots(variant Variant, align Alignment, inset, hasActions bool) []dividerSlot {
-	slots := make([]dividerSlot, 0, 9)
+func dividerSlots(variant Variant, align Alignment, inset, hasActions bool) []int {
+	slots := make([]int, 0, 9)
 	if variant != Single {
 		slots = append(slots, slotStartPad)
 	}
@@ -396,12 +392,12 @@ func Divider(o Options) ui.Element {
 	// Reactive variant/alignment path reorders keyed slots via ui.For so real
 	// sibling (Tab) order always matches visual order while keeping Content and
 	// Actions mounted with their keyboard focus intact.
-	slots := ui.NewMemoFunc(func() []dividerSlot {
+	slots := func() []int {
 		return dividerSlots(currentVariant(), currentAlign(), o.Inset, o.Actions != nil)
-	}, slices.Equal)
+	}
 
 	row.Children(func() {
-		ui.For(slots, func(slot dividerSlot) dividerSlot { return slot }, func(slot dividerSlot) {
+		ui.For[int, int](slots, func(slot int) int { return slot }, func(slot int) {
 			switch slot {
 			case slotStartPad:
 				ui.Box().Key("start-padding").Style(s.Width(theme.SpaceControl), s.MinWidth(0), s.Shrink(1)).AccessHidden(true)

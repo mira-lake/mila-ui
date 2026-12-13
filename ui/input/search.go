@@ -136,7 +136,7 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 				return
 			}
 		}
-		sig := ui.Untrack(ctxRef.readValue)
+		sig := peekText(ctxRef.readValue)
 		if sig == nil || sig.Peek() == "" {
 			return
 		}
@@ -154,6 +154,9 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 		hub:  hub,
 		onEditor: func(ed *ui.TextInputElement) {
 			ed.Search()
+			if o.DisableEscapeClear && o.DisableEscapeClearFunc == nil {
+				return
+			}
 			keys := overlay.TrackPreedit(ed, hub)
 			var cancelEsc func()
 			ui.OnCleanup(func() {
@@ -162,17 +165,9 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 					cancelEsc = nil
 				}
 			})
-			canEscMemo := ui.NewMemo(func() bool {
-				if ctxRef == nil {
-					return false
-				}
-				if readDisableEsc() || ctxRef.disabled.Get() || ctxRef.readOnly.Get() {
-					return false
-				}
-				sig := ctxRef.readValue()
-				return sig != nil && sig.Get() != ""
-			})
-			ui.Watch(canEscMemo.Get, func(on, _ bool) {
+			ui.Watch(func() bool {
+				return !readDisableEsc() && ctxRef.canClear()
+			}, func(on, _ bool) {
 				if cancelEsc != nil {
 					cancelEsc()
 					cancelEsc = nil
@@ -191,14 +186,7 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 		},
 		after: func(ctx *inputSlotCtx) {
 			ctxRef = ctx
-			canClearMemo := ui.NewMemo(func() bool {
-				if ctx.disabled.Get() || ctx.readOnly.Get() {
-					return false
-				}
-				sig := ctx.readValue()
-				return sig != nil && sig.Get() != ""
-			})
-			ui.Show(canClearMemo, func() {
+			ui.Show(ctx.canClear, func() {
 				clearBtn := button.IconButton(clearLabelFn, icons.X(), button.Style{
 					Variant:          button.Quiet,
 					Size:             button.Mini,
@@ -220,11 +208,8 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 						return s.Of(attrs...)
 					}),
 				)
-				guard := attachPressReleaseGuard(clearBtn, ctx.ownerGen.Peek, ctx.probe, func() bool {
+				guard := mount.GuardPress(clearBtn, ctx.probe, ctx.ownerGen.Peek, func() bool {
 					return ui.Untrack(ctx.ownDisabled) || ctx.probe.Peek() || ctx.readOnly.Peek()
-				})
-				ui.Watch(ctx.ownerGen.Get, func(_, _ uint64) {
-					guard.Invalidate()
 				})
 				clearBtn.OnClick(func() {
 					if !guard.AllowClick() {
@@ -237,4 +222,12 @@ func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement
 	})
 
 	return editor
+}
+
+func (ctx *inputSlotCtx) canClear() bool {
+	if ctx == nil || ctx.disabled.Get() || ctx.readOnly.Get() {
+		return false
+	}
+	sig := ctx.readValue()
+	return sig != nil && sig.Get() != ""
 }

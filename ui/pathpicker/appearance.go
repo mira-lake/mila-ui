@@ -73,7 +73,7 @@ func styleSelectableRow(h *binding, row ui.Element, active, pressed func() bool,
 			ui.Show(active, func() {
 				tok := h.view.Peek().tok
 				marker := ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Selection.Border), s.Radius(tok.Radius.Control)).PassThrough(true).AccessHidden(true)
-				rtl := ui.Untrack(h.c.Direction) == ui.RightToLeft
+				rtl := peekDirection(h.c) == ui.RightToLeft
 				marker.Draw(func(p *ui.Painter, r ui.Rect) {
 					nt := p.Theme()
 					x := r.X + 3

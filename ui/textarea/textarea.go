@@ -78,7 +78,6 @@ type textareaChromeSnap struct {
 // and TrackLines target the actual editor directly. Passing a nil value creates
 // a local fallback draft.
 func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
-	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
@@ -98,9 +97,7 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 	var ta *ui.TextAreaElement
 	mountEditor := func() {
 		if o.ValueFunc != nil {
-			origMemo := ui.NewMemo(o.ValueFunc)
-			readOrigValue := origMemo.Get
-			ta = bindSwappableTextArea(fallback, readOrigValue, &alive)
+			ta = bindSwappableTextArea(fallback, ui.NewMemo(o.ValueFunc), &alive)
 		} else {
 			sig := value
 			if sig == nil {
@@ -136,7 +133,8 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 		ta = input.StyleFace(ta)
 	}
 
-	probe := attachDisabledProbe(c, ta.Element, readOwnDis)
+	probe := paintutil.NewHostProbe(true, readOwnDis, nil)
+	probe.Attach(ta.Element)
 	tokens := probe.Tokens()
 
 	disabledMemo := ui.NewMemo(func() bool {
@@ -181,7 +179,7 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 	}
 
 	if minLinesDyn || maxLinesDyn {
-		ui.Watch(func() [2]int {
+		readers.WatchSnapshot(func() [2]int {
 			lo, hi := normalizeLineBounds(readMinLines(), readMaxLines())
 			return [2]int{lo, hi}
 		}, func(bounds, _ [2]int) {
@@ -372,17 +370,17 @@ func borderedMetrics(sz theme.ControlSize, fillHeight bool) (gutter, inlinePaddi
 }
 
 // bindSwappableTextArea mounts one stable *ui.TextAreaElement backed by a
-// ui.TextBuffer synchronized to readOrigValue. Caller-attached Disabled,
+// ui.TextBuffer synchronized to the current owner. Caller-attached Disabled,
 // OnChange, OnSubmit, OnTextKey, OnPaste, TextRanges, TrackLines, and LabelledBy
 // remain attached across ValueFunc swaps. Switching owners blurs the focused
 // editor without touching caller-owned Disabled and resets the buffer
 // unconditionally so undo/redo history and active IME composition retire cleanly.
 func bindSwappableTextArea(
 	fallback *ui.Signal[string],
-	readOrigValue func() *ui.Signal[string],
+	owner ui.Reader[*ui.Signal[string]],
 	alive *bool,
 ) *ui.TextAreaElement {
-	curOwner := ui.Untrack(readOrigValue)
+	curOwner := owner.Peek()
 	curSig := fallback
 	if curOwner != nil {
 		curSig = curOwner
@@ -398,7 +396,7 @@ func bindSwappableTextArea(
 		// Reject stale edits from the previous document if ValueFunc already
 		// switched owners inside the same ui.Batch before valSync installed
 		// the new document into buf.
-		liveOrig := ui.Untrack(readOrigValue)
+		liveOrig := owner.Peek()
 		if liveOrig != curOwner {
 			return
 		}
@@ -433,7 +431,7 @@ func bindSwappableTextArea(
 	}
 	syncInit := false
 	readers.WatchSnapshot(func() valSyncSnap {
-		orig := readOrigValue()
+		orig := owner.Get()
 		sig := fallback
 		if orig != nil {
 			sig = orig
@@ -481,119 +479,4 @@ func bindSwappableTextArea(
 	})
 
 	return ta
-}
-
-type disabledProbe struct {
-	disabled      bool
-	disSig        *ui.Signal[bool]
-	baseTokens    ui.Reader[*theme.Tokens]
-	overrideTheme *ui.Signal[*ui.Theme]
-	alive         bool
-
-	pending      bool
-	postGen      uint64
-	pendingDis   bool
-	pendingTheme *ui.Theme
-	postFn       func(func())
-}
-
-func (p *disabledProbe) sample(nt *ui.Theme, paintDisabled bool, ownDisabled func() bool) {
-	if p == nil || !p.alive {
-		return
-	}
-	baseTok := p.baseTokens.Peek()
-	var desiredTheme *ui.Theme
-	if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-		cp := *nt
-		desiredTheme = &cp
-	}
-	themeChanged := !paintutil.SameTheme(desiredTheme, p.overrideTheme.Peek())
-
-	d := paintDisabled && (ownDisabled == nil || !ui.Untrack(ownDisabled))
-	disChanged := d != p.disSig.Peek()
-	p.disabled = d
-
-	if !themeChanged && !disChanged {
-		// Latest sample matches already-committed state; invalidate any
-		// stale in-flight Post from an intermediate flip (A -> B -> A).
-		if p.pending {
-			p.pending = false
-			p.postGen++
-		}
-		return
-	}
-	if p.pending && p.pendingDis == d && paintutil.SameTheme(p.pendingTheme, desiredTheme) {
-		return
-	}
-	p.postGen++
-	gen := p.postGen
-	p.pending = true
-	p.pendingDis = d
-	p.pendingTheme = desiredTheme
-	post := p.postFn
-	if post == nil {
-		return
-	}
-	post(func() {
-		if !p.alive || gen != p.postGen {
-			return
-		}
-		p.pending = false
-		if p.disSig.Peek() != d {
-			p.disSig.Set(d)
-		}
-		if !paintutil.SameTheme(p.overrideTheme.Peek(), desiredTheme) {
-			p.overrideTheme.Set(desiredTheme)
-		}
-	})
-}
-
-func attachDisabledProbe(c *ui.Context, host ui.Element, ownDisabled func() bool) *disabledProbe {
-	p := &disabledProbe{
-		disSig:        ui.NewSignal(false).OwnedWrite(),
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme).OwnedWrite(),
-		alive:         true,
-		postFn:        c.Post,
-	}
-	if !host.Valid() {
-		return p
-	}
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.pending = false
-		p.postGen++
-	})
-	var probeBox ui.Element
-	host.Children(func() {
-		probeBox = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	if !probeBox.Valid() {
-		return p
-	}
-	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
-		p.sample(painter.Theme(), painter.Disabled(), ownDisabled)
-	})
-	return p
-}
-
-// Tokens returns the token reader for this subtree.
-func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
-	if p == nil || p.baseTokens == nil {
-		return theme.TokensOf()
-	}
-	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
-}
-
-// Get reads the disabled state and tracks dependencies.
-func (p *disabledProbe) Get() bool {
-	if p == nil || p.disSig == nil {
-		return false
-	}
-	return p.disSig.Get()
 }

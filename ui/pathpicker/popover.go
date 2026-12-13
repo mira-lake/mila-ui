@@ -21,7 +21,7 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 		w, height float32
 		place     surface.Placement
 	}
-	room := ui.NewMemo(func() bounds {
+	room := ui.NewMemoFunc(func() *bounds {
 		v := h.view.Get()
 		size := c.Size().Get()
 		r := layout.Bounds().Get()
@@ -36,8 +36,8 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 			place = surface.PlacementAboveStart
 			below = above
 		}
-		return bounds{min(max(r.W, popoverMinWidth), max(0, size.Width-24)), min(height, max(1, below)), place}
-	})
+		return &bounds{min(max(r.W, popoverMinWidth), max(0, size.Width-24)), min(height, max(1, below)), place}
+	}, func(a, b *bounds) bool { return *a == *b })
 	popupAvailable := func() bool {
 		return h.popup.Peek() && h.allowed() && !readers.Resolve(h.opts.ReadOnly, h.opts.ReadOnlyFunc)
 	}

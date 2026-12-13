@@ -1,8 +1,6 @@
 package checkbox
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
@@ -97,24 +95,14 @@ func hasDynamicItemDisabled(items []Item) bool {
 }
 
 func checkboxGroup(o CheckboxGroupOptions) ui.Element {
-	readItems := func() []Item {
-		if o.ItemsFunc != nil {
-			return o.ItemsFunc()
-		}
-		return o.Items
-	}
+	readItems := readers.Live(o.Items, o.ItemsFunc)
 	peekItems := func() []Item {
 		if o.ItemsFunc != nil {
-			return ui.Untrack(o.ItemsFunc)
+			return readers.UntrackValue(o.ItemsFunc)
 		}
 		return o.Items
 	}
-	readGroupDisabled := func() bool {
-		if o.DisabledFunc != nil {
-			return o.DisabledFunc()
-		}
-		return o.Disabled
-	}
+	readGroupDisabled := readers.Live(o.Disabled, o.DisabledFunc)
 	peekGroupDisabled := func() bool {
 		if o.DisabledFunc != nil {
 			return ui.Untrack(o.DisabledFunc)
@@ -131,13 +119,13 @@ func checkboxGroup(o CheckboxGroupOptions) ui.Element {
 	// Disabling this group gates input without changing its aggregate display.
 	var aggregateReader ui.Reader[ui.CheckState]
 	if itemsDynamic || len(staticLeaves) > 0 {
-		aggregateReader = ui.NewMemo(func() ui.CheckState {
+		aggregate := ui.NewMemo(func() uint8 {
 			leaves := staticLeaves
 			if itemsDynamic {
 				leaves = eligibleLeafSignals(readItems(), false, true)
 			}
 			if len(leaves) == 0 {
-				return ui.CheckOff
+				return uint8(ui.CheckOff)
 			}
 			count := 0
 			for _, sig := range leaves {
@@ -147,12 +135,15 @@ func checkboxGroup(o CheckboxGroupOptions) ui.Element {
 			}
 			switch {
 			case count == 0:
-				return ui.CheckOff
+				return uint8(ui.CheckOff)
 			case count == len(leaves):
-				return ui.CheckOn
+				return uint8(ui.CheckOn)
 			default:
-				return ui.CheckMixed
+				return uint8(ui.CheckMixed)
 			}
+		})
+		aggregateReader = readers.Func[ui.CheckState](func() ui.CheckState {
+			return ui.CheckState(aggregate.Get())
 		})
 	}
 
@@ -271,52 +262,37 @@ func checkboxGroup(o CheckboxGroupOptions) ui.Element {
 				// Index dynamic items by collision-safe sibling key so reorder
 				// and text updates preserve checkbox identity and focus, while
 				// leaf/branch or signal-identity changes rebuild the inner control.
-				itemIndex := ui.NewMemoFunc(func() map[string]Item {
-					list := o.ItemsFunc()
-					idx := make(map[string]Item, len(list))
-					for _, it := range list {
+				type itemSnapshot struct {
+					keys  []string
+					byKey map[string]Item
+				}
+				itemIndex := ui.NewMemoFunc(func() *itemSnapshot {
+					list := readItems()
+					idx := &itemSnapshot{make([]string, len(list)), make(map[string]Item, len(list))}
+					for i, it := range list {
 						k := keyutil.SafeKey("item-", it.ID)
-						if _, exists := idx[k]; !exists {
-							idx[k] = it
+						idx.keys[i] = k
+						if _, exists := idx.byKey[k]; !exists {
+							idx.byKey[k] = it
 						}
 					}
 					return idx
-				}, func(_, _ map[string]Item) bool { return false })
-
-				keysMemo := ui.NewMemoFunc(func() []string {
-					list := o.ItemsFunc()
-					keys := make([]string, len(list))
-					for i, it := range list {
-						keys[i] = keyutil.SafeKey("item-", it.ID)
-					}
-					return keys
-				}, slices.Equal)
+				}, nil)
 
 				type itemShape struct {
 					branch  bool
 					checked ui.Reader[bool]
 				}
 
-				ui.For(keysMemo, func(k string) string { return k }, func(k string) {
-					readItem := func() Item { return itemIndex.Get()[k] }
-					var lastShape itemShape
-					hasLast := false
-					shapeMemo := ui.NewMemoFunc(func() itemShape {
-						it, ok := itemIndex.Get()[k]
-						if !ok {
-							if hasLast {
-								return lastShape
-							}
-							return itemShape{}
+				ui.For[string, string](func() []string { return itemIndex.Get().keys }, func(k string) string { return k }, func(k string) {
+					readItem := func() Item { return itemIndex.Get().byKey[k] }
+					lastShape := &itemShape{}
+					shapeMemo := ui.NewMemoFunc(func() *itemShape {
+						if it, ok := itemIndex.Get().byKey[k]; ok {
+							lastShape = &itemShape{branch: len(it.Children) > 0, checked: it.Checked}
 						}
-						next := itemShape{
-							branch:  len(it.Children) > 0,
-							checked: it.Checked,
-						}
-						lastShape = next
-						hasLast = true
-						return next
-					}, func(a, b itemShape) bool {
+						return lastShape
+					}, func(a, b *itemShape) bool {
 						if a.branch != b.branch {
 							return false
 						}
@@ -325,17 +301,10 @@ func checkboxGroup(o CheckboxGroupOptions) ui.Element {
 						}
 						return readers.Same(a.checked, b.checked)
 					})
-					var version uint64
-					shapeVersion := func() uint64 {
-						_ = shapeMemo.Get()
-						version++
-						return version
-					}
-
 					itemStaticDis, itemDisFn := dynamicItemDisabled(o.Disabled, o.DisabledFunc, readItem)
 
-					ui.DynamicOn(shapeVersion, func(_ uint64) {
-						cur, ok := itemIndex.Peek()[k]
+					ui.DynamicOn(shapeMemo.Get, func(*itemShape) {
+						cur, ok := itemIndex.Peek().byKey[k]
 						if !ok {
 							return
 						}

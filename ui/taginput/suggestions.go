@@ -143,39 +143,38 @@ func wireSuggestionPopup(
 
 	// Close the popup immediately whenever completion turns off, the field
 	// becomes disabled/read-only/hidden, or an IME composition starts.
-	ui.Watch(func() [4]bool {
-		return [4]bool{
-			cb.Open(),
-			edits.completion.Get(),
-			editableMemo.Get(),
-			cb.Input.Composing(),
-		}
-	}, func(next, _ [4]bool) {
-		if next[0] && (!next[1] || !next[2] || next[3]) {
+	ui.Watch(func() bool {
+		return cb.Open() && (!edits.completion.Get() || !editableMemo.Get() || cb.Input.Composing())
+	}, func(close, _ bool) {
+		if close {
 			cb.Close()
 		}
 	})
 
-	rowsMemo := ui.NewMemoFunc(func() []suggestionRow {
+	type suggestions struct {
+		keys  []string
+		byKey map[string]suggestionRow
+	}
+	rowsMemo := ui.NewMemoFunc(func() *suggestions {
 		if !edits.completion.Get() {
-			return nil
+			return &suggestions{}
 		}
 		query := strings.TrimSpace(edits.draft.Get())
 		matches, create := suggestionValues(directory(), edits.values.Get(), query)
-		rows := make([]suggestionRow, 0, len(matches)+1)
+		rows := &suggestions{make([]string, 0, len(matches)+1), make(map[string]suggestionRow, len(matches)+1)}
+		add := func(row suggestionRow) {
+			key := row.key()
+			rows.keys = append(rows.keys, key)
+			rows.byKey[key] = row
+		}
 		for _, v := range matches {
-			rows = append(rows, suggestionRow{value: v, label: v})
+			add(suggestionRow{value: v, label: v})
 		}
 		if create {
-			rows = append(rows, suggestionRow{
-				value: query, create: true,
-				label: i18n.TextFor(i18n.ResolveLocaleIn(c), "tagInputCreate", map[string]any{"label": query}),
-			})
+			add(suggestionRow{value: query, create: true, label: i18n.TextFor(i18n.ResolveLocaleIn(c), "tagInputCreate", map[string]any{"label": query})})
 		}
 		return rows
-	}, func(a, b []suggestionRow) bool {
-		return slices.Equal(a, b)
-	})
+	}, nil)
 
 	cb.Popup(func(panel ui.Element) {
 		panel.Role(ui.RoleListBox).
@@ -205,8 +204,9 @@ func wireSuggestionPopup(
 				return s.Px(min(float32(280), max(float32(64), h-40)))
 			}),
 		).Children(func() {
-			ui.For(rowsMemo, suggestionRow.key, func(row suggestionRow) {
-				label := row.label
+			ui.For[string, string](func() []string { return rowsMemo.Get().keys }, func(k string) string { return k }, func(key string) {
+				row := rowsMemo.Peek().byKey[key]
+				label := func() string { return rowsMemo.Get().byKey[key].label }
 				// A selection leaves an empty editor. Only the row carries
 				// the action identity, never the editable text.
 				item := cb.Item("").

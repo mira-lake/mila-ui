@@ -127,7 +127,7 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 		keyStep  float32
 	}
 
-	layoutMemo := ui.NewMemoFunc(func() wbLayoutFrame {
+	layoutMemo := ui.NewMemoFunc(func() *wbLayoutFrame {
 		viewportW := sizeReader.Get().Width
 		minPane, gutter, grip, keyStep := dividerMetrics(c.Theme())
 		pane := readPane()
@@ -167,7 +167,7 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 				ToolCollapseThreshold:       o.ToolCollapseThreshold,
 			},
 		})
-		return wbLayoutFrame{
+		return &wbLayoutFrame{
 			plan:     plan,
 			pane:     pane,
 			corePane: corePane,
@@ -189,8 +189,7 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 			return s.Width(layoutMemo.Get().plan.Width)
 		}),
 	)
-	probe := attachDisabledProbe(root, false, nil)
-	tokens := probe.tokens()
+	tokens := paintutil.ObserveTheme(root)
 	rtlSig := mount.WatchRTL(c, root)
 
 	navOpenMemo := ui.NewMemo(func() bool { return layoutMemo.Get().plan.ShowA })
@@ -259,12 +258,13 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 	})
 
 	coord := &workbenchRevealCoord{}
-	stepMemo := ui.NewMemo(func() splitcore.RevealStep {
+	stepMemo := ui.NewMemoFunc(func() *splitcore.RevealStep {
 		lf := layoutMemo.Get()
 		navF := navReveal.Frame().Get()
 		toolF := toolReveal.Frame().Get()
 		if coord.hasStep && (navF.Open != lf.plan.ShowA || toolF.Open != lf.plan.ShowC) {
-			return coord.lastStep
+			value := coord.lastStep
+			return &value
 		}
 		var navID, toolID any
 		if lf.navSig != nil {
@@ -296,8 +296,8 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 		coord.lastTool = toolID
 		coord.hasStep = true
 		coord.lastStep = step
-		return step
-	})
+		return &step
+	}, func(a, b *splitcore.RevealStep) bool { return *a == *b })
 
 	readNavArmed := func() bool {
 		if sig := navArmedSig.Get(); sig != nil {
@@ -544,11 +544,14 @@ type workbenchGapFrame struct {
 
 func renderWorkbenchGap(
 	key string,
-	tokens paintutil.ScopedTokens,
+	tokens ui.Reader[*theme.Tokens],
 	readUseShellSeam func() bool,
 	readGap func() workbenchGapFrame,
 ) {
-	gapMemo := ui.NewMemo(readGap)
+	gapMemo := ui.NewMemoFunc(func() *workbenchGapFrame {
+		g := readGap()
+		return &g
+	}, func(a, b *workbenchGapFrame) bool { return *a == *b })
 	gap := ui.Box().
 		Key(key).
 		Style(
@@ -608,14 +611,17 @@ func renderWorkbenchGap(
 
 func renderWorkbenchSidePane(
 	key string,
-	tokens paintutil.ScopedTokens,
+	tokens ui.Reader[*theme.Tokens],
 	ctrl *motion.PanelRevealController,
 	isLeft bool,
 	readPlan func() splitcore.SidePanePlan,
 	contentFn func(),
 ) {
 	_ = isLeft
-	panePlanMemo := ui.NewMemo(readPlan)
+	panePlanMemo := ui.NewMemoFunc(func() *splitcore.SidePanePlan {
+		v := readPlan()
+		return &v
+	}, func(a, b *splitcore.SidePanePlan) bool { return *a == *b })
 
 	slot := ui.Box().
 		Key(key).

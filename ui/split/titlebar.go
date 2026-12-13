@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -166,9 +167,9 @@ func TitleBar(o TitleBarOptions) ui.Element {
 		return ui.Box().Style(s.Width(0), s.Height(0), s.Shrink(0)).Hidden(true).AccessHidden(true)
 	}
 
-	planMemo := ui.NewMemo(func() splitcore.TitleBarPlan {
+	planMemo := ui.NewMemoFunc(func() *splitcore.TitleBarPlan {
 		bar := barReader.Get()
-		return splitcore.PlanTitleBar(splitcore.TitleBarInput{
+		value := splitcore.PlanTitleBar(splitcore.TitleBarInput{
 			Chrome:            toCoreChromeStyle(readChrome()),
 			GOOS:              runtime.GOOS,
 			Height:            readers.Resolve(o.Height, o.HeightFunc),
@@ -178,27 +179,14 @@ func TitleBar(o TitleBarOptions) ui.Element {
 			HasLeading:        readShowLeading(),
 			HasWindowControls: o.WindowControls != nil,
 		})
-	})
+
+		return &value
+	}, func(a, b *splitcore.TitleBarPlan) bool { return *a == *b })
 
 	visibleMemo := ui.NewMemo(func() bool { return planMemo.Get().Visible })
-	macLeftMemo := ui.NewMemo(func() bool { return planMemo.Get().MacLeftInset > 0 })
-	macLeadingMemo := ui.NewMemo(func() bool {
-		p := planMemo.Get()
-		return p.MacLeftInset > 0 && p.ShowLeading
-	})
-	railLeadingMemo := ui.NewMemo(func() bool {
-		p := planMemo.Get()
-		return p.MacLeftInset <= 0 && p.LeadingAlignsToRail
-	})
-	showWinControlsMemo := ui.NewMemo(func() bool { return planMemo.Get().ShowWindowControls })
-	showMacRightMemo := ui.NewMemo(func() bool {
-		p := planMemo.Get()
-		return !p.ShowWindowControls && p.ShowMacRightSpacer
-	})
 
 	row := ui.Row().Direction(ui.LeftToRight).DragWindow()
-	probe := attachDisabledProbe(row, false, nil)
-	tokens := probe.tokens()
+	tokens := paintutil.ObserveTheme(row)
 
 	readBG := func() s.Color {
 		if o.BackgroundFunc != nil {
@@ -238,7 +226,7 @@ func TitleBar(o TitleBarOptions) ui.Element {
 
 	return row.Children(func() {
 		ui.Show(visibleMemo, func() {
-			ui.Show(macLeftMemo, func() {
+			ui.Show(func() bool { return planMemo.Get().MacLeftInset > 0 }, func() {
 				ui.Box().Key("titlebar-mac-left").Style(
 					s.Height(s.Fill),
 					s.Shrink(0),
@@ -247,7 +235,10 @@ func TitleBar(o TitleBarOptions) ui.Element {
 					}),
 				)
 			})
-			ui.Show(macLeadingMemo, func() {
+			ui.Show(func() bool {
+				p := planMemo.Get()
+				return p.MacLeftInset > 0 && p.ShowLeading
+			}, func() {
 				ui.Row().Key("titlebar-mac-leading").Style(
 					s.Padding(0, theme.SpaceTight, 0, theme.SpaceTight),
 					s.Height(s.Fill),
@@ -260,7 +251,10 @@ func TitleBar(o TitleBarOptions) ui.Element {
 					}
 				})
 			})
-			ui.Show(railLeadingMemo, func() {
+			ui.Show(func() bool {
+				p := planMemo.Get()
+				return p.MacLeftInset <= 0 && p.LeadingAlignsToRail
+			}, func() {
 				ui.Row().Key("titlebar-rail-leading").Style(
 					s.Height(s.Fill),
 					s.Shrink(0),
@@ -304,12 +298,15 @@ func TitleBar(o TitleBarOptions) ui.Element {
 				})
 			}
 
-			ui.Show(showWinControlsMemo, func() {
+			ui.Show(func() bool { return planMemo.Get().ShowWindowControls }, func() {
 				if o.WindowControls != nil {
 					WindowControls(*o.WindowControls).Key("titlebar-window-controls")
 				}
 			})
-			ui.Show(showMacRightMemo, func() {
+			ui.Show(func() bool {
+				p := planMemo.Get()
+				return !p.ShowWindowControls && p.ShowMacRightSpacer
+			}, func() {
 				ui.Box().Key("titlebar-mac-right").Style(
 					s.Height(s.Fill),
 					s.Shrink(0),

@@ -1,14 +1,14 @@
 package tag
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"slices"
 )
 
 // AnimatedItem describes one transferable tag with a stable host-owned ID.
@@ -70,13 +70,15 @@ type AnimatedTagsOptions struct {
 }
 
 type animatedTagsRuntime struct {
-	c            *ui.Context
-	tokens       ui.Reader[*theme.Tokens]
-	probe        *animatedHost
-	body         ui.Element
-	buttons      map[string]ui.Element
-	part         *ui.Memo[*animatedPartition]
-	order        *ui.Memo[[]string]
+	c       *ui.Context
+	tokens  ui.Reader[*theme.Tokens]
+	probe   *paintutil.HostProbe
+	alive   bool
+	body    ui.Element
+	buttons map[string]ui.Element
+	part    *ui.Memo[*animatedPartition]
+	order   *ui.Memo[*[]string]
+
 	selected     *ui.Signal[[]string]
 	readDisabled func() bool
 	readReduced  func() bool
@@ -125,10 +127,15 @@ func resolveAnimatedZoneLabels(c *ui.Context, o AnimatedTagsOptions) animatedZon
 // Keep selected as a host-owned signal of item IDs; a nil signal renders
 // disabled safely without panicking.
 func AnimatedTags[V ui.ListValue[AnimatedItem]](selected *ui.Signal[[]string], items V, o AnimatedTagsOptions) ui.Element {
+	return mountAnimatedTags(selected, readers.SplitList[AnimatedItem](items), o)
+}
+
+func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[AnimatedItem], o AnimatedTagsOptions) ui.Element {
 	c := ui.Current()
-	readItems := readers.SplitList[AnimatedItem](items).Getter()
-	if fn, ok := any(items).(func() []AnimatedItem); ok && fn != nil {
-		readItems = ui.NewMemoFunc(fn, slices.Equal).Get
+	readItems := items.Getter()
+	if items.Live != nil {
+		rows := ui.NewMemoFunc(func() *[]AnimatedItem { return new(slices.Clone(items.Live())) }, func(a, b *[]AnimatedItem) bool { return slices.Equal(*a, *b) })
+		readItems = func() []AnimatedItem { return *rows.Get() }
 	}
 	readOptDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	readShowClear, _, _ := readers.InitialBool(o.ShowClear, o.ShowClearFunc)
@@ -152,46 +159,32 @@ func AnimatedTags[V ui.ListValue[AnimatedItem]](selected *ui.Signal[[]string], i
 		body = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).
 			DimDisabled(false).Disabled(disabled)
 	})
-	probe := newAnimatedHost(root)
+	probe := paintutil.ObserveHost(root)
 	inView := root.InView(ui.InViewOptions{})
 	rootSize := root.Size()
 	seenInView := false
-	inViewMemo := ui.NewMemo(func() bool {
-		if inView.Get() {
-			seenInView = true
-			return true
-		}
-		if seenInView {
-			return false
-		}
-		sz := rootSize.Get()
-		if sz.Width == 0 && sz.Height == 0 {
-			return true
-		}
-		return probe.visible
-	})
-
 	effReduced := ui.NewMemo(func() bool {
-		return baseReduced.Get() || disabled.Get() || probe.disabled.Get() || winHidden.Get() || !inViewMemo.Get()
+		visible := inView.Get()
+		seenInView = seenInView || visible
+		sz := rootSize.Get()
+		offscreen := !visible && (seenInView || sz.Width != 0 || sz.Height != 0)
+		return baseReduced.Get() || disabled.Get() || probe.Get() || winHidden.Get() || offscreen
 	})
 
 	part := ui.NewMemo(func() *animatedPartition {
 		p := partitionAnimatedItems(readItems(), readSelected())
 		return &p
 	})
-	order := ui.NewMemoFunc(func() []string {
-		return part.Get().order
-	}, slices.Equal)
-
 	rt := &animatedTagsRuntime{
 		c:       c,
-		tokens:  probe.tokens,
+		tokens:  probe.Tokens(),
+		alive:   true,
 		probe:   probe,
 		body:    body,
 		buttons: make(map[string]ui.Element),
 
 		part:         part,
-		order:        order,
+		order:        ui.NewMemoFunc(func() *[]string { return &part.Get().order }, func(a, b *[]string) bool { return slices.Equal(*a, *b) }),
 		selected:     selected,
 		readDisabled: disabled.Get,
 		readReduced:  effReduced.Get,
@@ -202,6 +195,7 @@ func AnimatedTags[V ui.ListValue[AnimatedItem]](selected *ui.Signal[[]string], i
 		opts:         o,
 	}
 
+	ui.OnCleanup(func() { rt.alive = false })
 	rt.snapExits()
 	body.Children(func() {
 		renderAnimatedSelectedHeader(rt)

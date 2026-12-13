@@ -137,10 +137,19 @@ type todoSnapshot struct {
 	total  int
 }
 
-func makeTodoSnapshot(items []TodoItem) todoSnapshot {
-	keys, byKey := uniqueItemKeys(items, func(it TodoItem) string { return it.ID })
+func todoData(o TodoOptions) *ui.Memo[*todoSnapshot] {
+
+	return ui.NewMemoFunc(func() *todoSnapshot { return makeTodoSnapshot(readers.Resolve(o.Items, o.ItemsFunc)) }, nil)
+}
+
+func makeTodoSnapshot(items []TodoItem) *todoSnapshot {
+	keys := make([]string, len(items))
+	byKey := make(map[string]TodoItem, len(items))
+	counts := make(map[string]int, len(items))
 	done, active := 0, 0
-	for _, it := range items {
+	for i, it := range items {
+		keys[i] = itemKey(counts, it.ID)
+		byKey[keys[i]] = it
 		switch it.Status {
 		case TodoCompleted:
 			done++
@@ -148,7 +157,7 @@ func makeTodoSnapshot(items []TodoItem) todoSnapshot {
 			active++
 		}
 	}
-	return todoSnapshot{
+	return &todoSnapshot{
 		keys:   keys,
 		byKey:  byKey,
 		done:   done,
@@ -157,23 +166,7 @@ func makeTodoSnapshot(items []TodoItem) todoSnapshot {
 	}
 }
 
-func todoKeysMemo(snapMemo *ui.Memo[todoSnapshot]) *ui.Memo[[]string] {
-	return ui.NewMemoFunc(func() []string {
-		return snapMemo.Get().keys
-	}, func(a, b []string) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i] != b[i] {
-				return false
-			}
-		}
-		return true
-	})
-}
-
-func todoTitleMemo(c *ui.Context, readTitleRaw func() string, snapMemo *ui.Memo[todoSnapshot]) *ui.Memo[string] {
+func todoTitleMemo(c *ui.Context, readTitleRaw func() string, snapMemo *ui.Memo[*todoSnapshot]) *ui.Memo[string] {
 	return ui.NewMemo(func() string {
 		if t := readTitleRaw(); t != "" {
 			return t
@@ -195,25 +188,21 @@ func TodoRail(o TodoOptions) ui.Element {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	readItems, itemsDyn := readers.Slice(o.Items, o.ItemsFunc)
-	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readDisOpt := readers.Value(o.Disabled, o.DisabledFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	ambient := motion.PaceOf(motion.CadenceAmbient)
 	interactive := motion.PaceOf(motion.CadenceInteractive)
 	hidden := c.WindowHidden()
 	active := c.WindowActive()
 
-	snapMemo := ui.NewMemoFunc(func() todoSnapshot {
-		return makeTodoSnapshot(readItems())
-	}, nil)
-	keysMemo := todoKeysMemo(snapMemo)
+	snapMemo := todoData(o)
 
 	row := ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Height(2),
 	).AccessHidden(true)
-	if itemsDyn {
+	if o.ItemsFunc != nil {
 		row.Hidden(func() bool { return snapMemo.Get().total == 0 })
 	}
 	rowProbe := paintutil.ObserveHost(row)
@@ -237,10 +226,7 @@ func TodoRail(o TodoOptions) ui.Element {
 	const breathPeriod = 1500 * time.Millisecond
 
 	row.Children(func() {
-		ui.For(keysMemo, func(k string) string { return k }, func(rowKey string) {
-			readStatus := ui.NewMemo(func() TodoStatus {
-				return snapMemo.Get().byKey[rowKey].Status
-			})
+		ui.For[string, string](func() []string { return snapMemo.Get().keys }, func(k string) string { return k }, func(rowKey string) {
 			seg := ui.Box().Style(
 				s.Width(0),
 				s.Grow(1),
@@ -248,10 +234,8 @@ func TodoRail(o TodoOptions) ui.Element {
 				s.Height(2),
 				s.Radius(theme.RadiusPill),
 			)
-			if disOptDyn {
+			if o.DisabledFunc != nil || o.Disabled {
 				seg.Disabled(readDisOpt)
-			} else if o.Disabled {
-				seg.Disabled(true)
 			}
 			inView := seg.InView(ui.InViewOptions{})
 			paintutil.RepaintOnWindowState(seg)
@@ -317,7 +301,7 @@ func TodoRail(o TodoOptions) ui.Element {
 			}
 			readers.WatchSnapshot(func() segEnv {
 				return segEnv{
-					st:       readStatus.Get(),
+					st:       snapMemo.Get().byKey[rowKey].Status,
 					tok:      tokens.Get(),
 					reduced:  reduced.Get(),
 					disabled: effectiveDisabled.Get(),
@@ -363,7 +347,7 @@ func TodoRail(o TodoOptions) ui.Element {
 
 			seg.Draw(func(p *ui.Painter, r ui.Rect) {
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-				st := readStatus.Peek()
+				st := snapMemo.Peek().byKey[rowKey].Status
 				liveTarget := targetColor(tok, st)
 				if !initialized {
 					initialized = true
@@ -433,29 +417,21 @@ func TodoRail(o TodoOptions) ui.Element {
 func TodoList(o TodoOptions) ui.Element {
 	c := ui.Current()
 	readTitleRaw, _ := readers.Option(o.Title, o.TitleFunc)
-	readItems, _ := readers.Slice(o.Items, o.ItemsFunc)
 	readLoading, _ := readers.Option(o.Loading, o.LoadingFunc)
-	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readDisOpt := readers.Value(o.Disabled, o.DisabledFunc)
 	readReduceOpt, _ := readers.Option(o.ReduceMotion, o.ReduceMotionFunc)
 
-	snapMemo := ui.NewMemoFunc(func() todoSnapshot {
-		return makeTodoSnapshot(readItems())
-	}, nil)
-	keysMemo := todoKeysMemo(snapMemo)
+	snapMemo := todoData(o)
 	titleMemo := todoTitleMemo(c, readTitleRaw, snapMemo)
 
 	list := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
-	if disOptDyn {
+	if o.DisabledFunc != nil || o.Disabled {
 		list.AccessDisabled(readDisOpt)
-	} else if o.Disabled {
-		list.AccessDisabled(true)
 	}
 	list.Children(func() {
-		inner := buildTodoList(c, snapMemo, keysMemo, titleMemo.Get, readLoading, readReduceOpt, 6)
-		if disOptDyn {
+		inner := buildTodoList(c, snapMemo, titleMemo.Get, readLoading, readReduceOpt, 6)
+		if o.DisabledFunc != nil || o.Disabled {
 			inner.Disabled(readDisOpt)
-		} else if o.Disabled {
-			inner.Disabled(true)
 		}
 	})
 	return list
@@ -477,9 +453,8 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 	ui.OnCleanup(func() { alive = false })
 
 	readTitleRaw, _ := readers.Option(o.Title, o.TitleFunc)
-	readItems, _ := readers.Slice(o.Items, o.ItemsFunc)
 	readLoading, _ := readers.Option(o.Loading, o.LoadingFunc)
-	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readDisOpt := readers.Value(o.Disabled, o.DisabledFunc)
 	readHideCount, _ := readers.Option(o.HideCount, o.HideCountFunc)
 	readReduceOpt, _ := readers.Option(o.ReduceMotion, o.ReduceMotionFunc)
 
@@ -490,10 +465,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 		stateReader = ui.NewSignal(st)
 	}
 
-	snapMemo := ui.NewMemoFunc(func() todoSnapshot {
-		return makeTodoSnapshot(readItems())
-	}, nil)
-	keysMemo := todoKeysMemo(snapMemo)
+	snapMemo := todoData(o)
 	titleMemo := todoTitleMemo(c, readTitleRaw, snapMemo)
 
 	countText := ui.NewMemo(func() string {
@@ -526,8 +498,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 	})
 
 	hasItems := ui.NewMemo(func() bool { return snapMemo.Get().total > 0 })
-	noItems := ui.NewMemo(func() bool { return snapMemo.Get().total == 0 })
-	showCount := ui.NewMemo(func() bool { return !readHideCount() })
+
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
@@ -556,19 +527,14 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 		return o.StateFunc != nil && stateReader.Get() == nil
 	})
 
-	var triggerDisabledFunc func() bool
-	if disOptDyn {
-		triggerDisabledFunc = readDisOpt
-	}
-
 	var trigger ui.Element
 	root.Children(func() {
 		trigger = button.Button(titleMemo.Get, button.Options{
 			Style: button.Style{
 				Variant:          button.Quiet,
 				Size:             button.Small,
-				Disabled:         o.Disabled && !disOptDyn,
-				DisabledFunc:     triggerDisabledFunc,
+				Disabled:         o.Disabled,
+				DisabledFunc:     o.DisabledFunc,
 				ReduceMotionFunc: readReduceOpt,
 			},
 			Content: func() {
@@ -587,7 +553,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 						}).AccessHidden(true)
 					})
 				})
-				ui.Show(noItems, func() {
+				ui.Show(func() bool { return snapMemo.Get().total == 0 }, func() {
 					ui.Icon(icons.ListTodo()).Style(s.Dynamic(func() s.Attr {
 						iconSize := button.Small.IconSize()
 						if readHideCount() {
@@ -596,7 +562,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 						return s.Of(s.Width(iconSize), s.Height(iconSize))
 					})).AccessHidden(true)
 				})
-				ui.Show(showCount, func() {
+				ui.Show(func() bool { return !readHideCount() }, func() {
 					motion.NumericText(countText.Get, countVal.Get, motion.NumericOptions{
 						Tempo:            motion.NumericDefault,
 						ReduceMotionFunc: readReduceOpt,
@@ -664,7 +630,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 		fromPointer    bool
 		releaseBlocked bool
 	)
-	ui.Watch(stateReader.Get, func(_, _ *TodoState) {
+	readers.WatchSnapshot(stateReader.Get, func(_, _ *TodoState) {
 		if stateGenInit {
 			stateGen++
 		}
@@ -681,7 +647,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button == 0 {
-				ownerNow := ui.Untrack(stateReader.Get)
+				ownerNow := stateReader.Peek()
 				if ownerNow == nil || syncDisabled.Peek() {
 					primaryDown = false
 					pressOwner = nil
@@ -697,7 +663,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 			}
 		case ui.PointerRelease:
 			if ev.Button == 0 {
-				liveOwner := ui.Untrack(stateReader.Get)
+				liveOwner := stateReader.Peek()
 				stale := !primaryDown || pressOwner == nil || liveOwner != pressOwner || pressStateGen != stateGen || syncDisabled.Peek()
 				if stale {
 					fromPointer = false
@@ -732,7 +698,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 		if syncDisabled.Peek() {
 			return
 		}
-		cur := ui.Untrack(stateReader.Get)
+		cur := stateReader.Peek()
 		if fromPointer {
 			fromPointer = false
 			expOwner := commitOwner
@@ -790,7 +756,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 		placement  surface.Placement
 		scrollMaxH float32
 	}
-	layoutMemo := ui.NewMemo(func() popLayout {
+	layoutMemo := ui.NewMemoFunc(func() *popLayout {
 		h := winSize.Get().Height
 		bounds := anchorLayout.Bounds().Get()
 		if bounds.W == 0 && bounds.H == 0 && trigger.Valid() {
@@ -807,8 +773,8 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 		}
 		panelMaxH := max(float32(1), min(todoMaxPanelHeight, room))
 		scrollMaxH := max(float32(1), panelMaxH-todoHeaderReserve)
-		return popLayout{placement: placement, scrollMaxH: scrollMaxH}
-	})
+		return &popLayout{placement: placement, scrollMaxH: scrollMaxH}
+	}, func(a, b *popLayout) bool { return *a == *b })
 
 	mountStatePopover := func(owner *TodoState) {
 		if owner == nil {
@@ -949,7 +915,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 				s.MinHeight(0),
 				s.Dynamic(func() s.Attr { return s.MaxHeight(layoutMemo.Get().scrollMaxH) }),
 			).TrackScroll(scrollState).Scrollbars(true).Children(func() {
-				buildTodoListWithTokens(c, snapMemo, keysMemo, titleMemo.Get, readLoading, readReduceOpt, panelTokens, 9).Style(
+				buildTodoListWithTokens(c, snapMemo, titleMemo.Get, readLoading, readReduceOpt, panelTokens, 9).Style(
 					s.PaddingTop(8),
 					s.PaddingRight(18),
 					s.PaddingBottom(18),
@@ -972,20 +938,18 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 
 func buildTodoList(
 	c *ui.Context,
-	snapMemo *ui.Memo[todoSnapshot],
-	keysMemo *ui.Memo[[]string],
+	snapMemo *ui.Memo[*todoSnapshot],
 	readTitle func() string,
 	readLoading func() bool,
 	readReduceOpt func() bool,
 	rowPad float32,
 ) ui.Element {
-	return buildTodoListWithTokens(c, snapMemo, keysMemo, readTitle, readLoading, readReduceOpt, nil, rowPad)
+	return buildTodoListWithTokens(c, snapMemo, readTitle, readLoading, readReduceOpt, nil, rowPad)
 }
 
 func buildTodoListWithTokens(
 	c *ui.Context,
-	snapMemo *ui.Memo[todoSnapshot],
-	keysMemo *ui.Memo[[]string],
+	snapMemo *ui.Memo[*todoSnapshot],
 	readTitle func() string,
 	readLoading func() bool,
 	readReduceOpt func() bool,
@@ -1004,9 +968,6 @@ func buildTodoListWithTokens(
 	}
 
 	showLoading := ui.NewMemo(readLoading)
-	showEmpty := ui.NewMemo(func() bool {
-		return snapMemo.Get().total == 0 && !readLoading()
-	})
 
 	root.Children(func() {
 		ui.Show(showLoading, func() {
@@ -1023,7 +984,9 @@ func buildTodoListWithTokens(
 			s.Width(s.Fill),
 			s.MinWidth(0),
 		).Role(ui.RoleList).Label(readTitle).Children(func() {
-			ui.Show(showEmpty, func() {
+			ui.Show(func() bool {
+				return snapMemo.Get().total == 0 && !readLoading()
+			}, func() {
 				ui.Text(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "todoEmpty", nil)
 				}).Style(
@@ -1035,10 +998,11 @@ func buildTodoListWithTokens(
 				)
 			})
 
-			ui.For(keysMemo, func(k string) string { return k }, func(rowKey string) {
-				readItem := ui.NewMemo(func() TodoItem {
-					return snapMemo.Get().byKey[rowKey]
-				})
+			ui.For[string, string](func() []string { return snapMemo.Get().keys }, func(k string) string { return k }, func(rowKey string) {
+				readItem := ui.NewMemoFunc(func() *TodoItem {
+					value := snapMemo.Get().byKey[rowKey]
+					return &value
+				}, func(a, b *TodoItem) bool { return *a == *b })
 				todoRow(c, readItem, readReduceOpt, tokens, rowPad)
 			})
 		})
@@ -1049,7 +1013,7 @@ func buildTodoListWithTokens(
 
 func todoRow(
 	c *ui.Context,
-	readItem *ui.Memo[TodoItem],
+	readItem *ui.Memo[*TodoItem],
 	readReduceOpt func() bool,
 	tokens ui.Reader[*theme.Tokens],
 	rowPad float32,
@@ -1080,7 +1044,6 @@ func todoRow(
 		})
 	}
 	readDetail := ui.NewMemo(func() string { return readItem.Get().Detail })
-	hasDetail := ui.NewMemo(func() bool { return readDetail.Get() != "" })
 
 	ui.Row().Style(
 		s.Width(s.Fill),
@@ -1140,7 +1103,7 @@ func todoRow(
 					}
 				}),
 			)
-			ui.Show(hasDetail, func() {
+			ui.Show(func() bool { return readDetail.Get() != "" }, func() {
 				ui.Text(readDetail.Get).Style(
 					s.LineHeight(1.55),
 					paintutil.Caption(tokens),

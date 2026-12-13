@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -131,7 +132,6 @@ func (o Options) suggestions() []string {
 // read-only field. Returns the outer root column.
 func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 	c := ui.Current()
-	baseTokens := theme.TokensOf()
 	winHidden := c.WindowHidden()
 
 	alive := true
@@ -148,22 +148,13 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		values = ui.NewSignalFunc([]string(nil), slices.Equal)
 	}
 
-	overrideTheme := ui.NewSignal[*ui.Theme](nil)
-	tokens := ui.NewMemo(func() *theme.Tokens {
-		if nt := overrideTheme.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-		return baseTokens.Get()
-	})
-
-	ancestorDisabled := ui.NewSignal(false)
-	var paintDisabled bool
-
 	ownDisabledMemo := ui.NewMemo(func() bool {
 		return forcedDisabled || o.disabled()
 	})
+	probe := paintutil.NewHostProbe(true, ownDisabledMemo.Peek, nil)
+	tokens := probe.Tokens()
 	disabledMemo := ui.NewMemo(func() bool {
-		return ownDisabledMemo.Get() || ancestorDisabled.Get()
+		return ownDisabledMemo.Get() || probe.Get()
 	})
 	readOnlyMemo := ui.NewMemo(func() bool {
 		return forcedDisabled || o.readOnly()
@@ -186,9 +177,8 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 	var root, frame, focusRingBox ui.Element
 	var cb *suggestionBox
 	kb := &tagKeyboard{
-		chips:     make(map[tagKey]ui.Element),
-		direction: ui.Untrack(c.Direction),
-		ime:       &imeTracker{},
+		chips: make(map[tagKey]ui.Element),
+		ime:   &imeTracker{},
 	}
 	edits := &tagEdits{
 		values:     values,
@@ -198,7 +188,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		comma:      o.comma,
 		onChange:   o.OnChange,
 		canEdit: func() bool {
-			return alive && root.Valid() && !paintDisabled && editableMemo.Peek() &&
+			return alive && root.Valid() && !probe.IsDisabledSync() && editableMemo.Peek() &&
 				(kb.input == nil || acceptsText(c, kb.input.Element))
 		},
 	}
@@ -213,18 +203,20 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		Disabled(ownDisabledMemo)
 	overlay.BindAnchorLifecycle(root)
 
-	// Keep effective layout direction synchronized with both window direction
-	// changes and explicit subtree Direction overrides.
-	ui.Watch(c.Direction, func(dir, _ ui.Direction) {
-		if !alive {
+	probe.BeforePaint = func() {
+		if !frame.Valid() {
 			return
 		}
-		if root.Valid() {
-			func() {
-				defer func() { _ = recover() }()
-				root.Children(func() { dir = ui.Untrack(c.Direction) })
-			}()
+		if fb := frame.Bounds(); fb.W > 0 && fb.H > 0 && fb != fieldBoundsSig.Peek() {
+			c.Post(func() {
+				if alive && frame.Valid() {
+					fieldBoundsSig.Set(frame.Bounds())
+				}
+			})
 		}
+	}
+	probe.Attach(root)
+	readers.WatchSnapshot(func() ui.Direction { return mount.Direction(c, root) }, func(dir, _ ui.Direction) {
 		kb.direction = dir
 	})
 
@@ -232,56 +224,6 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 
 	var labelEl ui.Element
 	root.Children(func() {
-		// Inert 1x1 probe tracks ancestor disabled and dynamic ui.Themed switches.
-		rootProbe := ui.Box().
-			Style(paintutil.AnchorStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-		rootProbe.Draw(func(p *ui.Painter, _ ui.Rect) {
-			if !alive {
-				return
-			}
-			paintDisabled = p.Disabled()
-			ancDis := p.Disabled() && !ownDisabledMemo.Peek()
-			if ancDis != ancestorDisabled.Peek() {
-				c.Post(func() {
-					if alive {
-						ancestorDisabled.Set(ancDis)
-					}
-				})
-			}
-			if frame.Valid() {
-				if fb := frame.Bounds(); fb.W > 0 && fb.H > 0 && fb != fieldBoundsSig.Peek() {
-					c.Post(func() {
-						if alive {
-							fieldBoundsSig.Set(fb)
-						}
-					})
-				}
-			}
-			base := baseTokens.Peek()
-			winTheme := ui.Untrack(func() *ui.Theme { return c.Theme() })
-			nt := p.Theme()
-			if nt != nil && (winTheme == nil || *nt != *winTheme) && (base == nil || base.Native == nil || *nt != *base.Native) {
-				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
-					cp := *nt
-					c.Post(func() {
-						if alive {
-							overrideTheme.Set(&cp)
-						}
-					})
-				}
-			} else if overrideTheme.Peek() != nil {
-				c.Post(func() {
-					if alive {
-						overrideTheme.Set(nil)
-					}
-				})
-			}
-		})
-
 		ui.Show(func() bool { return o.label() != "" }, func() {
 			labelEl = ui.Text(o.label).Style(
 				s.AlignSelf(s.Start),
@@ -306,6 +248,11 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		// Register InView at mount time so WatchAnchorWith sees true on the
 		// very first open frame even when frame has not moved since mount.
 		_ = frame.InView(ui.InViewOptions{})
+		frame.ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputCommand && !kb.ime.chipMarked {
+				kb.ime.chipCandidate = noCandidate
+			}
+		})
 
 		frame.Children(func() {
 			// Outer focus ring painted via an internal child so frame's DrawOver
@@ -386,7 +333,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 
 		// Keep fieldBoundsSig synced on layout resize.
 		frameSize := frame.Size()
-		ui.Watch(frameSize.Get, func(_, _ ui.Size) {
+		readers.WatchSnapshot(frameSize.Get, func(_, _ ui.Size) {
 			if alive && frame.Valid() {
 				if fb := frame.Bounds(); fb.W > 0 && fb.H > 0 && fb != fieldBoundsSig.Peek() {
 					fieldBoundsSig.Set(fb)
@@ -395,10 +342,14 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		})
 
 		// Repaint focus ring when editor focus, invalid state, disabled state, or theme changes.
-		ui.Watch(func() [4]any {
+		type focusState struct {
+			focused, invalid, disabled bool
+			tokens                     *theme.Tokens
+		}
+		readers.WatchSnapshot(func() focusState {
 			edFoc := kb.input != nil && kb.input.Valid() && kb.input.Focused()
-			return [4]any{edFoc, invalidMemo.Get(), disabledMemo.Get(), tokens.Get()}
-		}, func(_, _ [4]any) {
+			return focusState{edFoc, invalidMemo.Get(), disabledMemo.Get(), tokens.Get()}
+		}, func(_, _ focusState) {
 			if alive && focusRingBox.Valid() {
 				focusRingBox.Repaint()
 			}

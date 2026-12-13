@@ -47,7 +47,7 @@ type paraRenderState struct {
 
 type draftAnchorPlacer struct {
 	c        *ui.Context
-	state    *ui.Memo[paraRenderState]
+	state    *ui.Memo[*paraRenderState]
 	anchorEl ui.Element
 }
 
@@ -224,7 +224,7 @@ type readerParaDeps struct {
 	heightMemo     *ui.Memo[float32]
 	tokens         ui.Reader[*theme.Tokens]
 	dirReader      ui.Reader[ui.Direction]
-	reducedMemo    *ui.Memo[bool]
+	reducedMemo    ui.Reader[bool]
 	effectiveDis   *ui.Memo[bool]
 	winHidden      ui.Reader[bool]
 	disabledNow    func() bool
@@ -254,7 +254,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		return d.compactMemo.Get() || headingMemo.Get() > 0
 	})
 
-	paraMemo := ui.NewMemoFunc(func() paraRenderState {
+	paraMemo := ui.NewMemoFunc(func() *paraRenderState {
 		ver := d.versionSig.Get()
 		doc := d.docMemo.Get()
 		cur := d.currentMemo.Get()
@@ -269,7 +269,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		}
 		rtl := d.dirReader.Get() == ui.RightToLeft
 		spans, annotated, hasDraft, dStart, dEnd := buildParagraphRuns(st, doc, index, cur, tok)
-		return paraRenderState{
+		return &paraRenderState{
 			current:    cur,
 			spans:      spans,
 			paraAttr:   buildParagraphAttr(font, pSize, lh, heading),
@@ -290,10 +290,6 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				current:    cur,
 			},
 		}
-	}, nil)
-
-	spansMemo := ui.NewMemoFunc(func() []ui.Span {
-		return paraMemo.Get().spans
 	}, nil)
 
 	row := ui.Box().
@@ -327,7 +323,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		)
 
 		textWrap.Children(func() {
-			textEl = ui.Spans(spansMemo).
+			textEl = ui.Spans(func() []ui.Span { return paraMemo.Get().spans }).
 				Key("text").
 				Style(
 					s.Width(s.Fill),
@@ -499,27 +495,25 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				}),
 			)
 
-		markerIDs := ui.NewMemoFunc(func() []uint64 {
+		markerIDs := ui.NewMemoFunc(func() *noteIndex {
 			_ = d.versionSig.Get()
 			if !d.currentMemo.Get() {
-				return nil
+				return &noteIndex{}
 			}
 			records := st.core.NoteRecords()
 			indices := st.core.ParagraphMarkers(index)
-			if len(indices) == 0 {
-				return nil
-			}
-			out := make([]uint64, 0, len(indices))
+			out := newNoteIndex(len(indices))
 			for _, idx := range indices {
 				if idx >= 0 && idx < len(records) {
-					out = append(out, records[idx].ID)
+					out.add(records[idx].ID)
 				}
 			}
 			return out
-		}, slices.Equal)
+		}, sameNoteIndex)
 
 		rail.Children(func() {
-			ui.For(markerIDs, func(id uint64) uint64 { return id }, func(noteID uint64) {
+			ui.For(func() []string { return markerIDs.Get().keys }, func(id string) string { return id }, func(key string) {
+				noteID := markerIDs.Peek().ids[key]
 				mountParagraphMarker(d, noteID)
 			})
 		})
@@ -596,7 +590,7 @@ func mountParagraphMarker(d readerParaDeps, noteID uint64) {
 		return !d.winHidden.Peek() && !d.disabledNow() && d.currentMemo.Peek()
 	}, func() {
 		if st.LocateNote(noteID) {
-			if fn := ui.Untrack(d.readOnLocate); fn != nil {
+			if fn := peekLocate(d.readOnLocate); fn != nil {
 				if live, ok := st.core.NoteByID(noteID); ok {
 					fn(fromCoreNote(live))
 				}

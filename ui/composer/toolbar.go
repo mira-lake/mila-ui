@@ -7,7 +7,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -77,29 +76,31 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 		mode                            SendMode
 		pins                            string
 	}
-	key := ui.NewMemo(func() tools {
+	key := ui.NewMemoFunc(func() *tools {
 		f := view()
 		b := active.Get()
 		st := b.state
-		return tools{b, f.config, f.tok, f.narrow, f.o.Disabled, f.reduced, f.plan, st.SendMode, strings.Join(st.PinnedActions, "\x00")}
-	}).Get
+		value := tools{b, f.config, f.tok, f.narrow, f.o.Disabled, f.reduced, f.plan, st.SendMode, strings.Join(st.PinnedActions, "\x00")}
+		return &value
+	}, func(a, b *tools) bool { return *a == *b }).Get
 	// Keep the open menu and model search mounted as the palette changes.
 	type controls struct {
 		owner                     *composerBinding
 		cfg                       *Options
 		narrow, disabled, reduced bool
 	}
-	controlKey := ui.NewMemo(func() controls {
+	controlKey := ui.NewMemoFunc(func() *controls {
 		f := view()
-		return controls{active.Get(), f.config, f.narrow, f.o.Disabled, f.reduced}
-	}).Get
+		value := controls{active.Get(), f.config, f.narrow, f.o.Disabled, f.reduced}
+		return &value
+	}, func(a, b *controls) bool { return *a == *b }).Get
 	ui.Row().Key("toolbar").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(toolbarControlHeight), s.Align(s.Center), s.Gap(gap)).Children(func() {
 		ui.Row().Key("leading-group").Style(s.MinWidth(0), s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
-			mount.Keyed(controlKey, func(k controls) {
+			ui.DynamicOn(controlKey, func(k *controls) {
 				f := k.owner.frame.Peek()
 				renderPlusMenu(f.state, f.o, k.reduced)
 			})
-			mount.Keyed(key, func(k tools) {
+			ui.DynamicOn(key, func(k *tools) {
 				f := k.owner.frame.Peek()
 				o := f.o
 				st := f.state
@@ -110,7 +111,7 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 					o.LeadingToolbar()
 				}
 			})
-			mount.Keyed(key, func(k tools) {
+			ui.DynamicOn(key, func(k *tools) {
 				f := k.owner.frame.Peek()
 				o := f.o
 				st := f.state
@@ -139,7 +140,7 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 						return e
 					}})
 				})
-				mount.Keyed(key, func(k tools) { renderContextCapacity(st, b.frame.Peek().o, k.reduced) })
+				ui.DynamicOn(key, func(k *tools) { renderContextCapacity(st, b.frame.Peek().o, k.reduced) })
 				ui.Dynamic(func() {
 					f := view()
 					c := ui.Current()
@@ -149,7 +150,7 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 						ui.Text(i18n.Text("composerEscapeStopArmedHint", nil)).Role(ui.RoleStatus).Style(s.FontSize(f.tok.Typography.Caption), s.TextColor(f.tok.Accent.Amber.Text), s.SingleLine(true))
 					}
 				})
-				mount.Keyed(key, func(k tools) {
+				ui.DynamicOn(key, func(k *tools) {
 					o := b.frame.Peek().o
 					if showSendModeSelector(o.SendModeVisibility, o.Status) {
 						renderSendModeMenu(st, o, *k.tok, k.mode, k.narrow, k.reduced)
@@ -353,7 +354,7 @@ type sendFace struct {
 
 func (b *composerBinding) send() {
 	c := ui.Current()
-	face := ui.NewMemo(func() sendFace {
+	face := ui.NewMemoFunc(func() *sendFace {
 		f := b.frame.Get()
 		o := f.o
 		mode := b.state.SendMode
@@ -374,8 +375,8 @@ func (b *composerBinding) send() {
 				out.queued = !out.disabled && o.OnSubmit != nil
 			}
 		}
-		return out
-	})
+		return &out
+	}, func(a, b *sendFace) bool { return *a == *b })
 	badge.BadgeBox(func() badge.Options {
 		v := face.Get()
 		return badge.Options{Icon: sendModeIcon(v.mode), Tone: badge.BadgeNeutral, Subtle: true, Size: badge.BadgeSmall, Anchor: badge.BadgeBottomEnd, Overlap: badge.BadgeCircular, NoCutout: true, Decorative: true, Invisible: !v.queued, ReduceMotion: b.frame.Get().reduced}

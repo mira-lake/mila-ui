@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -31,59 +32,37 @@ func (st *State) queueChanged() {
 }
 
 type availability struct {
-	probe       ui.Element
-	disabled    *ui.Signal[bool]
-	visible     ui.Reader[bool]
-	host        ui.Element
-	hidden      ui.Reader[bool]
-	unavailable func() bool
-	seen        bool
-	alive       bool
+	probe           *paintutil.HostProbe
+	host            ui.Element
+	visible, hidden ui.Reader[bool]
+	unavailable     func() bool
+	seen, alive     bool
 }
 
-// A singular transform on the disabled probe lets input handlers recheck
-// inherited availability before the next frame publishes size or paint.
-// The paint sample is coalesced and always publishes the latest value.
-func observeAvailability(host ui.Element) *availability {
-	c := ui.Current()
-	a := &availability{host: host, hidden: c.WindowHidden(), visible: host.InView(ui.InViewOptions{}), disabled: ui.NewSignal(false), alive: true}
+// A newly mounted host can receive focus before the first layout. Once it
+// has been visible, collapsing it must retire the transient controls too.
+func trackAvailability(host ui.Element) *availability {
+	a := &availability{host: host, probe: paintutil.ObserveHost(host),
+		hidden: ui.Current().WindowHidden(), visible: host.InView(ui.InViewOptions{}), alive: true}
 	ui.OnCleanup(func() { a.alive = false })
-	var pending, latest bool
-	host.Children(func() {
-		a.probe = ui.Box().Style(paintutil.WatchDisabledStyle).IgnoreInput(true).PassThrough(true).AccessHidden(true)
-		ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).PassThrough(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
-			latest = p.Disabled()
-			if pending || latest == a.disabled.Peek() {
-				return
-			}
-			pending = true
-			c.Post(func() {
-				pending = false
-				if a.alive {
-					a.disabled.Set(latest)
-				}
-			})
-		})
-	})
+	// Layout must close menus in the same frame, before the paint post.
+	watch, _ := paintutil.PassiveCanvas(host, paintutil.WatchDisabledStyle)
+	size := watch.Size()
 	a.unavailable = ui.NewMemo(func() bool {
 		visible := a.visible.Get()
 		h := host.Size().Get().Height
 		if visible && h > 0 {
 			a.seen = true
 		}
-		probe := a.probe.Size().Get().Width
-		disabled := a.disabled.Get()
-		return a.hidden.Get() || (probe > 0 || disabled) && a.blocked() || !visible && (h > 0 || a.seen)
+		disabled := size.Get().Width > 0 || a.probe.Get()
+		return a.hidden.Get() || disabled && a.probe.IsDisabledSync() || !visible && (h > 0 || a.seen)
 	}).Get
 	return a
 }
 
 func (a *availability) blocked() bool {
-	if !a.alive || !a.probe.Valid() || a.hidden.Peek() {
-		return true
-	}
-	_, _, ok := a.probe.WindowToLocal(0, 0)
-	return !ok || (!a.visible.Peek() && (a.seen || a.host.LayoutBounds().H > 0))
+	return !a.alive || !a.host.Valid() || a.hidden.Peek() || a.probe.IsDisabledSync() ||
+		!a.visible.Peek() && (a.seen || a.host.LayoutBounds().H > 0)
 }
 
 type composerFrame struct {
@@ -188,7 +167,7 @@ func Composer(state *State, o Options) ui.Element {
 			}
 			return s.Of(attrs...)
 		})).DimDisabled(false).Disabled(func() bool { return opts.Get().Disabled })
-		gate := observeAvailability(shell)
+		gate := trackAvailability(shell)
 		var active *ui.Signal[*composerBinding]
 		var restore bool
 		mount := func(st *State) {
@@ -255,7 +234,7 @@ func Composer(state *State, o Options) ui.Element {
 			}
 		}
 		if o.StateFunc != nil {
-			ui.Watch(owner, func(st, _ *State) { mount(st) })
+			readers.WatchSnapshot(owner, func(st, _ *State) { mount(st) })
 		} else {
 			mount(state)
 		}
@@ -269,7 +248,7 @@ func Composer(state *State, o Options) ui.Element {
 func (b *composerBinding) observe(shell ui.Element) {
 	st := b.state
 	c := ui.Current()
-	tokens := theme.TokensOf()
+	tokens := b.gate.probe.Tokens()
 	reduced := motion.Reduced(func() bool { return b.options.Get().ReduceMotion })
 	narrow := ui.NewMemo(func() bool {
 		width := shell.Size().Get().Width
@@ -281,9 +260,11 @@ func (b *composerBinding) observe(shell ui.Element) {
 		}
 		return width > 0 && width <= composerNarrowThreshold
 	})
-	direction := ui.NewMemo(c.Direction)
+	// A popup invalidates window direction while moving focus. Only an
+	// actual direction change should re-evaluate the editor selection.
+	rtl := ui.NewMemo(func() bool { return c.Direction() == ui.RightToLeft })
 	changes := st.changes
-	ui.Watch(func() *composerFrame {
+	readers.WatchSnapshot(func() *composerFrame {
 		changes.Get()
 		cfg := b.options.Get()
 		o := *cfg
@@ -299,7 +280,7 @@ func (b *composerBinding) observe(shell ui.Element) {
 		return &composerFrame{
 			state: st, config: cfg, o: o, armed: -1,
 			files: files, viewer: resolveAttachmentViewer(st, o.Attachments), rules: rules,
-			tok: tokens.Get(), rtl: direction.Get() == ui.RightToLeft, narrow: narrow.Get(),
+			tok: tokens.Get(), rtl: rtl.Get(), narrow: narrow.Get(),
 			reduced: reduced.Get() || !c.WindowActive().Get() || o.Disabled,
 		}
 	}, func(f, _ *composerFrame) {

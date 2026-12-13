@@ -84,14 +84,11 @@ func renderRecorderView(st *recorderController) {
 		)
 	})
 
-	genList := ui.NewMemoFunc(func() []uint64 {
-		return []uint64{st.bindingGenSig.Get()}
-	}, slices.Equal)
-
 	outer.Children(func() {
-		ui.For(genList, func(gen uint64) string {
-			return "shortcut-bar-" + strconv.FormatUint(gen, 10)
-		}, func(gen uint64) {
+		ui.For(func() []string {
+			return []string{"shortcut-bar-" + strconv.FormatUint(st.bindingGenSig.Get(), 10)}
+		}, func(k string) string { return k }, func(string) {
+			gen := st.bindingGenSig.Peek()
 			barHovered := ui.NewSignal(false).OwnedWrite()
 			triggerHovered := ui.NewSignal(false).OwnedWrite()
 			triggerFocused := ui.NewSignal(false).OwnedWrite()
@@ -195,7 +192,7 @@ func renderRecorderView(st *recorderController) {
 					OnHover(func(in bool) { hoveredSig.Set(in) }).
 					OnFocus(func(in bool) { focusedSig.Set(in) })
 
-				blocked := attachSelfReleaseGuard(btn, st.probe)
+				blocked := mount.GuardSelfRelease(btn, st.probe)
 				btn.OnClick(func() {
 					if blocked() || !st.alive || st.duplicateMount || gen != st.localMount.gen || !st.bindingMatchesLive() || !st.isInteractive() {
 						return
@@ -227,7 +224,7 @@ func renderRecorderView(st *recorderController) {
 					Tooltip(cancelLabel).
 					KeepFocus()
 
-				blocked := attachSelfReleaseGuard(btn, st.probe)
+				blocked := mount.GuardSelfRelease(btn, st.probe)
 				btn.OnClick(func() {
 					if blocked() || !st.alive || st.duplicateMount || gen != st.localMount.gen || st.isUnavailable() {
 						return
@@ -239,37 +236,28 @@ func renderRecorderView(st *recorderController) {
 				})
 			}
 
+			reset := func() {
+				var next Chord
+				readers.Untrack(func() { next = st.readResetValue() })
+				st.commit(next, ChangeReset, nil, true)
+			}
+			clearChord := func() { st.commit(Chord{}, ChangeCleared, nil, true) }
+			showActions := func() bool {
+				return !readEffectiveDisabled() && !readRecording() && !st.readHideActions()
+			}
+			showReset := func() bool { return showActions() && st.readHasReset() && !readCurrent().Equal(st.readResetValue()) }
+			showClear := func() bool { return showActions() && st.readClearable() && !readCurrent().IsZero() }
+			mountReset := func() { mountActionButton("reset", "shortcutReset", icons.RotateCcw(), reset) }
+			mountClear := func() { mountActionButton("clear", "shortcutClear", icons.X(), clearChord) }
 			readLeadingActions := func() bool {
 				return st.readCompact() && st.readAutoHide()
 			}
 
 			bar.Children(func() {
-				// Leading actions (compact + auto-hide).
-				ui.Show(func() bool {
-					return readLeadingActions() && !readEffectiveDisabled() && readRecording()
-				}, func() {
-					mountCancelRecButton()
-				})
-				ui.Show(func() bool {
-					return readLeadingActions() && !readEffectiveDisabled() && !readRecording() && !st.readHideActions() &&
-						st.readHasReset() && !readCurrent().Equal(st.readResetValue())
-				}, func() {
-					mountActionButton("reset", "shortcutReset", icons.RotateCcw(), func() {
-						st.commit(ui.Untrack(st.readResetValue), ChangeReset, nil, true)
-					})
-				})
-				ui.Show(func() bool {
-					return readLeadingActions() && !readEffectiveDisabled() && !readRecording() && !st.readHideActions() &&
-						st.readClearable() && !readCurrent().IsZero() && readBarActive()
-				}, func() {
-					mountActionButton("clear", "shortcutClear", icons.X(), func() {
-						st.commit(Chord{}, ChangeCleared, nil, true)
-					})
-				})
-				ui.Show(func() bool {
-					return readLeadingActions() && !readEffectiveDisabled() && !readRecording() && !st.readHideActions() &&
-						st.readClearable() && !readCurrent().IsZero() && !readBarActive() && readSmall()
-				}, func() {
+				ui.Show(func() bool { return readLeadingActions() && !readEffectiveDisabled() && readRecording() }, mountCancelRecButton)
+				ui.Show(func() bool { return readLeadingActions() && showReset() }, mountReset)
+				ui.Show(func() bool { return readLeadingActions() && showClear() && readBarActive() }, mountClear)
+				ui.Show(func() bool { return readLeadingActions() && showClear() && !readBarActive() && readSmall() }, func() {
 					ui.Box().Key("clear-space").
 						Style(
 							s.NoShrink(true),
@@ -400,7 +388,7 @@ func renderRecorderView(st *recorderController) {
 					tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 				})
 
-				triggerBlocked := attachSelfReleaseGuard(trigger, st.probe)
+				triggerBlocked := mount.GuardSelfRelease(trigger, st.probe)
 				trigger.OnHover(func(in bool) { triggerHovered.Set(in) })
 				trigger.OnFocus(func(in bool) {
 					triggerFocused.Set(in)
@@ -430,7 +418,11 @@ func renderRecorderView(st *recorderController) {
 					trigger.Focus()
 					c.Announce(i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutRecordingAnnounce", nil))
 				})
-				trigger.ObserveInput(st.observeInput)
+				bar.ObserveInput(func(ev ui.InputEvent) {
+					if ui.Untrack(trigger.Focused) {
+						st.observeInput(ev)
+					}
+				})
 				trigger.OnKey(st.handleTriggerKey)
 
 				renderRecorderTriggerBody(st, trigger, readCapSize, readCurrent, readRecording, readEffectiveDisabled)
@@ -442,28 +434,9 @@ func renderRecorderView(st *recorderController) {
 					renderActiveConflictBadge(st.tokReader, readSmall, activeConflictMemo.Get)
 				})
 
-				// Trailing actions (non-leading).
-				ui.Show(func() bool {
-					return !readEffectiveDisabled() && !readLeadingActions() && readRecording()
-				}, func() {
-					mountCancelRecButton()
-				})
-				ui.Show(func() bool {
-					return !readEffectiveDisabled() && !readLeadingActions() && !readRecording() && !st.readHideActions() &&
-						st.readClearable() && !readCurrent().IsZero()
-				}, func() {
-					mountActionButton("clear", "shortcutClear", icons.X(), func() {
-						st.commit(Chord{}, ChangeCleared, nil, true)
-					})
-				})
-				ui.Show(func() bool {
-					return !readEffectiveDisabled() && !readLeadingActions() && !readRecording() && !st.readHideActions() &&
-						st.readHasReset() && !readCurrent().Equal(st.readResetValue())
-				}, func() {
-					mountActionButton("reset", "shortcutReset", icons.RotateCcw(), func() {
-						st.commit(ui.Untrack(st.readResetValue), ChangeReset, nil, true)
-					})
-				})
+				ui.Show(func() bool { return !readLeadingActions() && !readEffectiveDisabled() && readRecording() }, mountCancelRecButton)
+				ui.Show(func() bool { return !readLeadingActions() && showClear() }, mountClear)
+				ui.Show(func() bool { return !readLeadingActions() && showReset() }, mountReset)
 			})
 		})
 
@@ -597,7 +570,7 @@ func renderRecorderTriggerBody(
 	c := st.c
 	pulsePace := motion.PaceOf(motion.CadenceAmbient)
 
-	heldModsMemo := ui.NewMemoFunc(func() []string {
+	heldMods := func() []string {
 		if !readRecording() {
 			return nil
 		}
@@ -612,7 +585,8 @@ func renderRecorderTriggerBody(
 			return nil
 		}
 		return shortcutcore.AppendModifierParts(nil, held, toCorePlatform(st.readPlatform()), env)
-	}, slices.Equal)
+	}
+	mods := ui.NewMemoFunc(func() *[]string { return new(heldMods()) }, func(a, b *[]string) bool { return slices.Equal(*a, *b) })
 
 	trigger.Children(func() {
 		ui.Show(readRecording, func() {
@@ -713,7 +687,7 @@ func renderRecorderTriggerBody(
 						}
 					})
 
-					ui.Show(func() bool { return len(heldModsMemo.Get()) > 0 }, func() {
+					ui.Show(func() bool { return len(*mods.Get()) > 0 }, func() {
 						ui.Row().Style(
 							s.Align(s.Center),
 							s.NoShrink(true),
@@ -724,8 +698,8 @@ func renderRecorderTriggerBody(
 								return 5
 							}),
 						).Children(func() {
-							ui.For(heldModsMemo, func(part string) string { return part }, func(part string) {
-								renderKbd(func() string { return part }, false, KbdOptions{
+							ui.For(func() []string { return *mods.Get() }, func(part string) string { return part }, func(part string) {
+								mountKbd(capText{static: part}, KbdOptions{
 									SizeFunc: readCapSize,
 									Pressed:  true,
 								}, true, st.tokReader)
@@ -743,7 +717,7 @@ func renderRecorderTriggerBody(
 						})
 					})
 
-					ui.Show(func() bool { return len(heldModsMemo.Get()) == 0 }, func() {
+					ui.Show(func() bool { return len(*mods.Get()) == 0 }, func() {
 						ui.Text(st.readRecordingPrompt).Style(
 							s.SingleLine(true),
 							s.FontWeight(s.Medium),
@@ -767,7 +741,7 @@ func renderRecorderTriggerBody(
 		})
 
 		ui.Show(func() bool { return !readRecording() && !readCurrent().IsZero() }, func() {
-			renderKeys(readCurrent, KeysOptions{
+			mountKeyCaps(readCurrent, KeysOptions{
 				PlatformFunc: st.readPlatform,
 				SizeFunc:     readCapSize,
 				MutedFunc:    readEffectiveDisabled,

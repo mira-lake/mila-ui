@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -188,28 +187,18 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	var (
-		stateVersioned       ui.Reader[mount.Owner[*ToolGroupState]]
-		stateReader          ui.Reader[*ToolGroupState]
-		actionOwnerVersioned ui.Reader[mount.Owner[actionOwnerKey]]
-	)
+	var stateReader ui.Reader[*ToolGroupState]
 	if o.StateFunc != nil {
-		stateVersioned = mount.TrackOwner(o.StateFunc)
-		stateReader = ui.NewMemo(func() *ToolGroupState { return stateVersioned.Get().Value })
-		actionOwnerVersioned = mount.TrackOwner(func() actionOwnerKey {
-			return actionOwnerKey{group: stateVersioned.Get().Value}
-		})
+		stateReader = ui.NewMemoFunc(o.StateFunc, nil)
 	} else {
-		stateVersioned = mount.StaticOwner(state)
 		stateReader = ui.NewSignal(state)
-		actionOwnerVersioned = mount.StaticOwner(actionOwnerKey{group: state})
 	}
 
 	readStyle, styleDyn := readers.Option(o.Style, o.StyleFunc)
 	readFailureText, _ := readers.Option(o.FailureText, o.FailureTextFunc)
-	readFollowingText, _ := readers.Option(o.FollowingText, o.FollowingTextFunc)
-	readReading, _ := readers.Option(o.Reading, o.ReadingFunc)
-	readReveal, _ := readers.Option(o.Reveal, o.RevealFunc)
+	readFollowingText := readers.Live(o.FollowingText, o.FollowingTextFunc)
+	readReading := readers.Live(o.Reading, o.ReadingFunc)
+	readReveal := readers.Live(o.Reveal, o.RevealFunc)
 	readRevealIDs, _ := readers.Slice(o.RevealIDs, o.RevealIDsFunc)
 	readRows, rowsDyn := readers.SlotSource(o.Rows, o.RowsFunc)
 	readFilters, _ := readers.Slice(o.Filters, o.FiltersFunc)
@@ -218,8 +207,8 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	readGroupDis, groupDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
 	readHeaderDis, headerDisDyn := readers.Option(o.Header.Disabled, o.Header.DisabledFunc)
 	readHeaderBusy, _ := readers.Option(o.Header.Busy, o.Header.BusyFunc)
-	readHeaderAttention, _ := readers.Option(o.Header.Attention, o.Header.AttentionFunc)
-	readHeaderStatusColor, _ := readers.Option(o.Header.StatusColor, o.Header.StatusColorFunc)
+	readHeaderAttention := readers.Live(o.Header.Attention, o.Header.AttentionFunc)
+	readHeaderStatusColor := readers.Live(o.Header.StatusColor, o.Header.StatusColorFunc)
 	reduced := mount.Reduced(o.Header.ReduceMotion, o.Header.ReduceMotionFunc)
 
 	disOptDyn := groupDisDyn || headerDisDyn
@@ -233,42 +222,11 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	if o.StateFunc != nil {
 		root.Hidden(func() bool { return stateReader.Get() == nil })
 	}
-	if disOptDyn {
-		root.AccessDisabled(readOwnDisabled)
-	} else if staticDisabled {
-		root.AccessDisabled(true)
-	}
-
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.AttachLeaf(root)
-	tokens := probe.Tokens()
+	probe := cardHost(root, readOwnDisabled, disOptDyn)
+	env := newToolActivity(c, root, probe, readOwnDisabled, reduced)
+	tokens, winHidden, syncDisabled := env.tokens, env.winHidden, env.syncDisabled
 	dirReader := mount.WatchDirection(c, root)
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-	inView := root.InView(ui.InViewOptions{})
-	ambientPace := motion.PaceOf(motion.CadenceAmbient)
-	interactivePace := motion.PaceOf(motion.CadenceInteractive)
-
-	ownDisReader := ui.NewMemo(readOwnDisabled)
-	syncDisabled := func() bool {
-		return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync()
-	}
-	syncUnavailable := func() bool {
-		return syncDisabled() || winHidden.Peek()
-	}
-
-	env := toolCallActivityEnv{
-		c:               c,
-		tokens:          tokens,
-		reduced:         reduced,
-		ownDisabled:     ownDisReader,
-		syncDisabled:    syncDisabled,
-		inView:          inView,
-		winHidden:       winHidden,
-		winActive:       winActive,
-		ambientPace:     ambientPace,
-		interactivePace: interactivePace,
-	}
+	syncUnavailable := func() bool { return syncDisabled() || winHidden.Peek() }
 
 	// Sync cardcore.GroupState reactively inside a Watch (apply runs outside owned scope).
 	type groupSyncSnap struct {
@@ -282,7 +240,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		revealIDs     []string
 		filters       []ToolGroupFilter
 	}
-	ui.WatchFunc(func() groupSyncSnap {
+	readers.WatchFunc(func() groupSyncSnap {
 		st := stateReader.Get()
 		if st == nil {
 			return groupSyncSnap{}
@@ -294,7 +252,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 			reading:       readReading(),
 			reveal:        readReveal(),
 			moreOpen:      st.bar.IsMoreOpen(),
-			unavailable:   ownDisReader.Get() || winHidden.Get(),
+			unavailable:   readOwnDisabled() || winHidden.Get(),
 			revealIDs:     readRevealIDs(),
 			filters:       readFilters(),
 		}
@@ -345,18 +303,16 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		return st != nil && st.IsOpen()
 	})
 	openSigVersioned := mount.TrackOwner(func() *ui.Signal[bool] {
-		st := stateVersioned.Get().Value
+		st := stateReader.Get()
 		if st == nil {
 			return nil
 		}
 		return st.ensureOpenSig()
 	})
-	openSigReader := ui.NewMemo(func() *ui.Signal[bool] {
-		return openSigVersioned.Get().Value
-	})
+	openSigReader := expansion{openSigVersioned}
 
 	initProgress := float32(0)
-	if ui.Untrack(openMemo.Get) {
+	if openMemo.Peek() {
 		initProgress = 1
 	}
 	progressAnim := ui.NewAnimated(initProgress, groupOpenMotion)
@@ -485,8 +441,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 			hasStateOwner:        true,
 			activityOnParent:     false,
 			expandedReader:       openSigReader,
-			expandedVersioned:    openSigVersioned,
-			actionOwnerVersioned: actionOwnerVersioned,
+			actionOwnerVersioned: openSigReader.owner,
 			canEverDisclose:      true,
 			openness:             progressAnim,
 			mode:                 cardcore.HeadGroupContained,
@@ -515,7 +470,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 
 		// Return keyboard focus to the header when folded while focus is inside rows.
 		var hadFocusInPanel bool
-		ui.Watch(func() [2]bool {
+		readers.WatchSnapshot(func() [2]bool {
 			return [2]bool{!openMemo.Get(), panel.FocusWithin()}
 		}, func(next, prev [2]bool) {
 			closed, inPanel := next[0], next[1]
@@ -572,7 +527,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 				ink := paintutil.PainterColor(p, tok, tok.Border.Hairline)
 				p.Fill(ui.Rect{X: rx, Y: ry, W: rw, H: rh}, ink, .5)
 			})
-			ui.Watch(func() [2]any { return [2]any{tokens.Get(), dirReader.Get()} }, func(_, _ [2]any) {
+			readers.WatchSnapshot(func() [2]any { return [2]any{tokens.Get(), dirReader.Get()} }, func(_, _ [2]any) {
 				if alive && rows.Valid() {
 					rows.Repaint()
 				}
@@ -585,11 +540,11 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		rowsSize := rows.Size()
 		panelHeightActive = func() bool { return !ui.Untrack(heightAnim.Settled) }
 		snapPanelHeight = func() {
-			if !ui.Untrack(panelVisibleMemo.Get) {
+			if !panelVisibleMemo.Peek() {
 				paintutil.Snap(heightAnim, 0)
 				return
 			}
-			if ui.Untrack(openMemo.Get) {
+			if openMemo.Peek() {
 				paintutil.Snap(heightAnim, rowsSize.Peek().Height)
 			} else {
 				paintutil.Snap(heightAnim, 0)
@@ -653,11 +608,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 
 	root.Children(func() {
 		outer := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
-		if disOptDyn {
-			outer.Disabled(readOwnDisabled)
-		} else if staticDisabled {
-			outer.Disabled(true)
-		}
+		disableLayer(outer, readOwnDisabled, disOptDyn)
 		outer.Children(func() {
 			buildVariant := func(separated bool) {
 				frame := ui.Column().Style(

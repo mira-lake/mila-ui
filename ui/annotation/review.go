@@ -67,56 +67,30 @@ func Review(state *State, current *Document, o ReviewOptions) ui.Element {
 	// Outer root carries caller layout/Disabled without internal Disabled
 	// overrides so caller-chained .Disabled(true) is never clobbered.
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
-	rootSentinel := paintutil.DisabledProbe(root)
-	probe := attachHostProbe(c, root)
-	tokens := probe.palette.WithPreferences(c)
+	probe := paintutil.ObserveHost(root)
+	tokens := probe.Tokens().WithPreferences(c)
 	rootShown := root.InView(ui.InViewOptions{
 		Margin: s.Edges{Top: 1e6, Right: 1e6, Bottom: 1e6, Left: 1e6},
 	})
 	winHidden := c.WindowHidden()
 
-	dirReader := ui.NewMemo(func() ui.Direction {
-		dir := c.Direction()
-		if root.Valid() {
-			root.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
-		return dir
-	})
-
-	readDoc := func() *Document { return current }
-	if o.DocumentFunc != nil {
-		m := ui.NewMemo(o.DocumentFunc)
-		readDoc = m.Get
-	}
+	dirReader := mount.WatchDirection(c, root)
+	docMemo := ui.NewMemo(readers.Live(current, o.DocumentFunc))
 	readTitle := readers.Value(o.Title, o.TitleFunc)
 	readBusy := readers.Value(o.Busy, o.BusyFunc)
 	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
 	readOwnReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readOnSubmit := func() func(Feedback) {
-		if o.OnSubmitFunc != nil {
-			return o.OnSubmitFunc()
-		}
-		return o.OnSubmit
-	}
-	readOnLocate := func() func(Note) {
-		if o.OnLocateFunc != nil {
-			return o.OnLocateFunc()
-		}
-		return o.OnLocate
-	}
+	readOnSubmit := readers.Live(o.OnSubmit, o.OnSubmitFunc)
+	readOnLocate := readers.Live(o.OnLocate, o.OnLocateFunc)
 
-	reducedReader := motion.Reduced(readOwnReduce)
-	reducedMemo := ui.NewMemo(func() bool { return reducedReader.Get() })
+	reducedMemo := motion.Reduced(readOwnReduce)
 	effectiveDis := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.disSig.Get()
+		return readOwnDis() || probe.Get()
 	})
 	disabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.disSig.Peek() || paintutil.DisabledNow(root, rootSentinel)
+		return ui.Untrack(readOwnDis) || probe.Peek() || probe.IsDisabledSync()
 	}
-	docMemo := ui.NewMemo(readDoc)
 
 	mountInner := func(st *State) {
 		if st == nil {
@@ -170,7 +144,7 @@ type reviewStateDeps struct {
 	winHidden    ui.Reader[bool]
 	tokens       ui.Reader[*theme.Tokens]
 	dirReader    ui.Reader[ui.Direction]
-	reducedMemo  *ui.Memo[bool]
+	reducedMemo  ui.Reader[bool]
 	effectiveDis *ui.Memo[bool]
 	disabledNow  func() bool
 	st           *State
@@ -254,23 +228,20 @@ func mountReviewState(d reviewStateDeps) {
 		doc := d.docMemo.Get()
 		return st.core.ShouldShowReviewNotice(doc.coreDoc())
 	})
-	noteIDsMemo := ui.NewMemoFunc(func() []uint64 {
+	noteIDsMemo := ui.NewMemoFunc(func() *noteIndex {
 		_ = versionSig.Get()
 		records := st.core.NoteRecords()
-		if len(records) == 0 {
-			return nil
-		}
-		out := make([]uint64, len(records))
-		for i, n := range records {
-			out[i] = n.ID
+		out := newNoteIndex(len(records))
+		for _, n := range records {
+			out.add(n.ID)
 		}
 		return out
-	}, slices.Equal)
+	}, sameNoteIndex)
 	isEmptyMemo := ui.NewMemo(func() bool {
-		return len(noteIDsMemo.Get()) == 0
+		return len(noteIDsMemo.Get().keys) == 0
 	})
 	countText := func() string {
-		return strconv.Itoa(len(noteIDsMemo.Get()))
+		return strconv.Itoa(len(noteIDsMemo.Get().keys))
 	}
 	titleText := func() string {
 		if t := d.readTitle(); t != "" {
@@ -324,7 +295,8 @@ func mountReviewState(d reviewStateDeps) {
 	})
 
 	// Keyed note cards keeping native editors alive across reorder and read mode.
-	ui.For(noteIDsMemo, func(id uint64) uint64 { return id }, func(noteID uint64) {
+	ui.For(func() []string { return noteIDsMemo.Get().keys }, func(id string) string { return id }, func(key string) {
+		noteID := noteIDsMemo.Peek().ids[key]
 		mountReviewCard(d, noteID, versionSig, locSeqSig, commentVerSig, validMemo, notReadOnlyMemo)
 	})
 
@@ -395,7 +367,8 @@ func mountReviewState(d reviewStateDeps) {
 		attachGuardedClick(submitBtn, func() bool {
 			return alive && !d.winHidden.Peek() && !d.disabledNow() && !ui.Untrack(d.readReadOnly) && !ui.Untrack(d.readBusy)
 		}, func() {
-			fn := ui.Untrack(d.readOnSubmit)
+			var fn func(Feedback)
+			readers.Untrack(func() { fn = d.readOnSubmit() })
 			if fn == nil {
 				return
 			}
@@ -601,7 +574,7 @@ func mountReviewCard(
 							return
 						}
 						if st.LocateSource(noteID) {
-							if fn := ui.Untrack(d.readOnLocate); fn != nil {
+							if fn := peekLocate(d.readOnLocate); fn != nil {
 								if live, ok := st.core.NoteByID(noteID); ok {
 									fn(fromCoreNote(live))
 								}
@@ -810,3 +783,20 @@ func styleReviewAction(action ui.Element, tokens ui.Reader[*theme.Tokens]) {
 		)
 	}))
 }
+
+type noteIndex struct {
+	keys []string
+	ids  map[string]uint64
+}
+
+func newNoteIndex(n int) *noteIndex {
+	return &noteIndex{keys: make([]string, 0, n), ids: make(map[string]uint64, n)}
+}
+
+func (idx *noteIndex) add(id uint64) {
+	key := strconv.FormatUint(id, 10)
+	idx.keys = append(idx.keys, key)
+	idx.ids[key] = id
+}
+
+func sameNoteIndex(a, b *noteIndex) bool { return slices.Equal(a.keys, b.keys) }

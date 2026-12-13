@@ -74,7 +74,6 @@ func (k breadcrumbKey) keyString() string {
 }
 
 type visibleEntry struct {
-	key     breadcrumbKey
 	item    Item
 	fold    bool
 	current bool
@@ -82,9 +81,8 @@ type visibleEntry struct {
 }
 
 type visibleSnapshot struct {
-	entries []visibleEntry
-	keys    []string
-	byKey   map[string]visibleEntry
+	keys  []string
+	byKey map[string]visibleEntry
 }
 
 type itemKind uint8
@@ -101,11 +99,14 @@ const (
 // Paths wrap within the host; each separator stays with the following location.
 // Only the active open menu state is retained locally, never host data.
 func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
+	return mountBreadcrumb(readers.ListOf[Item](items).Getter(), o)
+}
+
+func mountBreadcrumb(readItems func() []Item, o Options) ui.Element {
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readItems := readers.ListOf[Item](items).Snapshot()
 	readLabelRaw, _ := readers.Option(o.Label, o.LabelFunc)
 	readSep, _ := readers.Option(o.Separator, o.SeparatorFunc)
 	readMaxItems, _ := readers.Option(o.MaxItems, o.MaxItemsFunc)
@@ -142,17 +143,16 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 
 	// Build only the visible path positions (bounded by MaxItems when folding)
 	// so closed/collapsed branches do not allocate proportional to hidden depth.
-	snapMemo := ui.NewMemoFunc(func() visibleSnapshot {
+	snapMemo := ui.NewMemoFunc(func() *visibleSnapshot {
 		raw := readItems()
 		if len(raw) == 0 {
-			return visibleSnapshot{}
+			return &visibleSnapshot{}
 		}
 		maxItems := readMaxItems()
 		capEst := len(raw)
 		if maxItems >= 3 && capEst > maxItems {
 			capEst = maxItems
 		}
-		entries := make([]visibleEntry, 0, capEst)
 		keys := make([]string, 0, capEst)
 		byKey := make(map[string]visibleEntry, capEst)
 		counts := make(map[breadcrumbKey]int, capEst)
@@ -176,32 +176,18 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 			key := breadcrumbKey{ID: item.ID, Fold: fold, Occ: occ}
 			ks := key.keyString()
 			ve := visibleEntry{
-				key:     key,
+
 				item:    item,
 				fold:    fold,
 				current: i == len(raw)-1,
-				index:   len(entries),
+				index:   len(keys),
 			}
-			entries = append(entries, ve)
+
 			keys = append(keys, ks)
 			byKey[ks] = ve
 		}
-		return visibleSnapshot{entries: entries, keys: keys, byKey: byKey}
+		return &visibleSnapshot{keys: keys, byKey: byKey}
 	}, nil)
-
-	keysMemo := ui.NewMemoFunc(func() []string {
-		return snapMemo.Get().keys
-	}, func(a, b []string) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i] != b[i] {
-				return false
-			}
-		}
-		return true
-	})
 
 	// Track mounted menu open signals so opening one ancestor menu closes any
 	// other open menu and hiding or disabling the path retires open popups.
@@ -236,11 +222,12 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 	})
 
 	root.Children(func() {
-		ui.For(keysMemo, func(k string) string { return k }, func(rowKey string) {
-			readEntry := ui.NewMemoFunc(func() visibleEntry {
-				return snapMemo.Get().byKey[rowKey]
+		ui.For[string, string](func() []string { return snapMemo.Get().keys }, func(k string) string { return k }, func(rowKey string) {
+			readEntry := ui.NewMemoFunc(func() *visibleEntry {
+				value := snapMemo.Get().byKey[rowKey]
+				return &value
 			}, nil)
-			showSep := ui.NewMemo(func() bool { return readEntry.Get().index > 0 })
+
 			readKind := func() itemKind {
 				ve := readEntry.Get()
 				switch {
@@ -269,7 +256,7 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 				slotRow.Disabled(true)
 			}
 			slotRow.Children(func() {
-				ui.Show(showSep, func() {
+				ui.Show(func() bool { return readEntry.Get().index > 0 }, func() {
 					breadcrumbSeparator(readSep, tokens, dirReader)
 				})
 
@@ -307,10 +294,18 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 	return root
 }
 
+func breadcrumbIcon(entry *ui.Memo[*visibleEntry], attrs ...s.Attr) {
+	ui.DynamicOn(func() *ui.SVG { return entry.Get().item.Icon }, func(svg *ui.SVG) {
+		if svg != nil {
+			ui.Icon(svg).Style(s.Size(theme.IconSmall), s.NoShrink(true), s.Of(attrs...)).AccessHidden(true)
+		}
+	})
+}
+
 func breadcrumbMenuSlot(
 	c *ui.Context,
 	rowKey string,
-	readEntry *ui.Memo[visibleEntry],
+	readEntry *ui.Memo[*visibleEntry],
 	readDisOpt func() bool,
 	effectiveDisabled ui.Reader[bool],
 	rootProbe *paintutil.HostProbe,
@@ -332,7 +327,7 @@ func breadcrumbMenuSlot(
 		}
 	})
 
-	fold := ui.Untrack(readEntry.Get).fold
+	fold := readEntry.Peek().fold
 
 	itemDisabled := ui.NewMemo(func() bool {
 		return readEntry.Get().item.Disabled
@@ -358,8 +353,6 @@ func breadcrumbMenuSlot(
 	})
 
 	readItemLabel := func() string { return readEntry.Get().item.Label }
-	readItemIcon := ui.NewMemo(func() *ui.SVG { return readEntry.Get().item.Icon })
-	hasIcon := ui.NewMemo(func() bool { return readItemIcon.Get() != nil })
 
 	var parts *ui.MenuParts
 	if fold {
@@ -389,26 +382,14 @@ func breadcrumbMenuSlot(
 				ReduceMotion: true,
 			},
 			Content: func() {
-				ui.Show(hasIcon, func() {
-					ui.DynamicOn(readItemIcon.Get, func(svg *ui.SVG) {
-						if svg == nil {
-							return
-						}
-						ui.Icon(svg).Style(
-							s.Width(theme.IconSmall),
-							s.Height(theme.IconSmall),
-							s.NoShrink(true),
-							s.MarginStart(theme.SpaceInline),
-						).AccessHidden(true)
-					})
-				})
+				breadcrumbIcon(readEntry, s.MarginStart(theme.SpaceInline))
 				ui.Text(readItemLabel).Style(
 					s.MinWidth(0),
 					s.SingleLine(true),
 					s.Ellipsis("…"),
 					s.Shrink(1),
 					s.Dynamic(func() s.Attr {
-						if hasIcon.Get() {
+						if readEntry.Get().item.Icon != nil {
 							return s.MarginStart(0)
 						}
 						return s.MarginStart(theme.SpaceInline)
@@ -481,11 +462,11 @@ func breadcrumbMenuSlot(
 	)
 	var rootSubmenu overlay.SubmenuSource[menupkg.MenuGroup]
 	rootSubmenu = func(_, row int) ([]menupkg.MenuGroup, overlay.SubmenuSource[menupkg.MenuGroup]) {
-		ve := ui.Untrack(readEntry.Get)
+		ve := readEntry.Peek()
 		if row < 0 || row >= len(ve.item.Children) {
 			return nil, nil
 		}
-		baseDis := ui.Untrack(effectiveDisabled.Get) || ve.item.Disabled
+		baseDis := effectiveDisabled.Peek() || ve.item.Disabled
 		parent := ve.item.Children[row]
 		rootAnc := pushItemAncestor(nil, ve.item.Children)
 		if len(parent.Children) == 0 || hasItemAncestor(rootAnc, parent.Children) {
@@ -509,12 +490,12 @@ func breadcrumbMenuSlot(
 				if !*alive || rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) {
 					return
 				}
-				ve := ui.Untrack(readEntry.Get)
+				ve := readEntry.Peek()
 				if ve.item.Disabled {
 					return
 				}
 				if target, ok := resolveBreadcrumbDestination(ve.item.Children, encodedPath); ok && target != "" {
-					breadcrumbOpenURL(c, ui.Untrack(readRouter), target)
+					breadcrumbOpenURL(c, readers.Func[*ui.Router](readRouter).Peek(), target)
 				}
 			},
 		}, true, func(panel ui.Element, _ bool) {
@@ -611,7 +592,7 @@ func applyBreadcrumbFace(el ui.Element, open ui.Reader[bool], disabled ui.Reader
 
 func breadcrumbRowLink(
 	c *ui.Context,
-	readEntry *ui.Memo[visibleEntry],
+	readEntry *ui.Memo[*visibleEntry],
 	readDisOpt func() bool,
 	rootProbe *paintutil.HostProbe,
 	readRouter func() *ui.Router,
@@ -620,8 +601,6 @@ func breadcrumbRowLink(
 ) {
 	readItemLabel := func() string { return readEntry.Get().item.Label }
 	itemDisabled := ui.NewMemo(func() bool { return readEntry.Get().item.Disabled })
-	readItemIcon := ui.NewMemo(func() *ui.SVG { return readEntry.Get().item.Icon })
-	hasIcon := ui.NewMemo(func() bool { return readItemIcon.Get() != nil })
 
 	// Native row with RoleLink retains Enter activation and Space scrolling
 	// while sharing the exact pill face and wrapped multi-line target geometry.
@@ -641,76 +620,27 @@ func breadcrumbRowLink(
 		)
 	applyBreadcrumbFace(el, nil, itemDisabled, tokens)
 
-	var (
-		primaryDown    bool
-		releaseBlocked bool
-	)
-	el.OnKey(func(ui.KeyEvent) bool {
-		releaseBlocked = false
-		return false
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				primaryDown = true
-				releaseBlocked = false
-			} else {
-				primaryDown = false
-			}
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				stale := !primaryDown || rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) || itemDisabled.Peek()
-				primaryDown = false
-				if stale {
-					releaseBlocked = true
-					c.Post(func() {
-						if *alive {
-							releaseBlocked = false
-						}
-					})
-				}
-			}
-		case ui.PointerCancel:
-			primaryDown = false
-			releaseBlocked = false
-		}
-	})
+	guard := mount.GuardPress(el, rootProbe, nil, func() bool { return !*alive || ui.Untrack(readDisOpt) || itemDisabled.Peek() })
 	el.OnClick(func() {
-		if releaseBlocked {
-			releaseBlocked = false
+		if !guard.AllowClick() {
 			return
 		}
-		if rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) || itemDisabled.Peek() {
-			return
-		}
-		target := ui.Untrack(readEntry.Get).item.URL
+		target := readEntry.Peek().item.URL
 		if target == "" {
 			return
 		}
-		breadcrumbOpenURL(c, ui.Untrack(readRouter), target)
+		breadcrumbOpenURL(c, readers.Func[*ui.Router](readRouter).Peek(), target)
 	})
 
 	el.Children(func() {
-		ui.Show(hasIcon, func() {
-			ui.DynamicOn(readItemIcon.Get, func(svg *ui.SVG) {
-				if svg == nil {
-					return
-				}
-				ui.Icon(svg).Style(
-					s.Width(theme.IconSmall),
-					s.Height(theme.IconSmall),
-					s.NoShrink(true),
-				).AccessHidden(true)
-			})
-		})
+		breadcrumbIcon(readEntry)
 		ui.Text(readItemLabel).Style(s.MinWidth(0))
 	})
 }
 
 func breadcrumbNativeLink(
 	c *ui.Context,
-	readEntry *ui.Memo[visibleEntry],
+	readEntry *ui.Memo[*visibleEntry],
 	readDisOpt func() bool,
 	rootProbe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
@@ -719,7 +649,6 @@ func breadcrumbNativeLink(
 	readURL := ui.NewMemo(func() string { return readEntry.Get().item.URL })
 	readItemLabel := func() string { return readEntry.Get().item.Label }
 	itemDisabled := ui.NewMemo(func() bool { return readEntry.Get().item.Disabled })
-	readItemIcon := ui.NewMemo(func() *ui.SVG { return readEntry.Get().item.Icon })
 
 	var (
 		lastEl      ui.Element
@@ -748,7 +677,7 @@ func breadcrumbNativeLink(
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
 				padStart := theme.SpaceInline
-				if readItemIcon.Get() != nil {
+				if readEntry.Get().item.Icon != nil {
 					padStart += theme.IconSmall + theme.SpaceInline
 				}
 				padV := max(float32(0), (button.Small.Height()-tok.Typography.Body*1.4)/2)
@@ -804,7 +733,7 @@ func breadcrumbNativeLink(
 		})
 
 		el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			svg := readItemIcon.Peek()
+			svg := readEntry.Peek().item.Icon
 			if svg == nil || r.W <= 0 || r.H <= 0 {
 				return
 			}
@@ -830,10 +759,8 @@ func breadcrumbNativeLink(
 	})
 }
 
-func breadcrumbText(readEntry *ui.Memo[visibleEntry], current bool, tokens ui.Reader[*theme.Tokens]) {
+func breadcrumbText(readEntry *ui.Memo[*visibleEntry], current bool, tokens ui.Reader[*theme.Tokens]) {
 	readItemLabel := func() string { return readEntry.Get().item.Label }
-	readItemIcon := ui.NewMemo(func() *ui.SVG { return readEntry.Get().item.Icon })
-	hasIcon := ui.NewMemo(func() bool { return readItemIcon.Get() != nil })
 
 	row := ui.Row().Style(
 		s.MinWidth(0),
@@ -847,26 +774,14 @@ func breadcrumbText(readEntry *ui.Memo[visibleEntry], current bool, tokens ui.Re
 		row.Current(ui.CurrentPage)
 	}
 	row.Children(func() {
-		ui.Show(hasIcon, func() {
-			ui.DynamicOn(readItemIcon.Get, func(svg *ui.SVG) {
-				if svg == nil {
-					return
-				}
-				ui.Icon(svg).Style(
-					s.Width(theme.IconSmall),
-					s.Height(theme.IconSmall),
-					s.NoShrink(true),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						col := tok.Text.Muted
-						if current {
-							col = tok.Text.Primary
-						}
-						return s.TextColor(col)
-					}),
-				).AccessHidden(true)
-			})
-		})
+		breadcrumbIcon(readEntry, s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			col := tok.Text.Muted
+			if current {
+				col = tok.Text.Primary
+			}
+			return s.TextColor(col)
+		}))
 		ui.Text(readItemLabel).Style(
 			s.MinWidth(0),
 			s.Dynamic(func() s.Attr {
@@ -886,8 +801,6 @@ func breadcrumbText(readEntry *ui.Memo[visibleEntry], current bool, tokens ui.Re
 }
 
 func breadcrumbSeparator(readSep func() string, tokens ui.Reader[*theme.Tokens], dirReader ui.Reader[ui.Direction]) {
-	hasText := ui.NewMemo(func() bool { return readSep() != "" })
-	noText := ui.NewMemo(func() bool { return readSep() == "" })
 
 	// Put spacing inside the separator slot so it yields width before pushing
 	// controls out of a narrow breadcrumb row.
@@ -896,14 +809,14 @@ func breadcrumbSeparator(readSep func() string, tokens ui.Reader[*theme.Tokens],
 		s.Shrink(1),
 		s.Overflow(s.Clip),
 	).AccessHidden(true).Children(func() {
-		ui.Show(hasText, func() {
+		ui.Show(func() bool { return readSep() != "" }, func() {
 			ui.Text(readSep).Style(
 				s.NoShrink(true),
 				s.MarginEnd(theme.SpaceMicro),
 				paintutil.MutedText(tokens),
 			)
 		})
-		ui.Show(noText, func() {
+		ui.Show(func() bool { return readSep() == "" }, func() {
 			ui.DynamicOn(dirReader.Get, func(dir ui.Direction) {
 				icon := icons.ChevronRight()
 				if dir == ui.RightToLeft {

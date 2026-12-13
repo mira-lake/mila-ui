@@ -12,7 +12,7 @@ func TestSyncRetainsPublishedOrderUntilRowsMove(t *testing.T) {
 	ui.TakeTurn(t)
 	e := editor{
 		Options: Options{Environment: true}, state: &State{},
-		rows: make(map[string]*rowState), order: ui.NewSignalFunc([]*rowState(nil), slices.Equal),
+		rows: make(map[string]*rowState), order: ui.NewSignalFunc([]string(nil), slices.Equal),
 		valid: ui.NewSignal(false), content: ui.NewSignal(""), issues: ui.NewSignal(0),
 	}
 	rows := make([]Variable, 256)
@@ -22,7 +22,7 @@ func TestSyncRetainsPublishedOrderUntilRowsMove(t *testing.T) {
 	}
 	e.sync(rows)
 	previous := e.order.Peek()
-	first, last := previous[0], previous[len(rows)-1]
+	first, last := e.rows[previous[0]], e.rows[previous[len(rows)-1]]
 	same := slices.Clone(rows)
 	n := testing.AllocsPerRun(100, func() { e.sync(same) })
 	t.Logf("equivalent %d-row sync: %.2f allocations", len(rows), n)
@@ -43,7 +43,7 @@ func TestSyncRetainsPublishedOrderUntilRowsMove(t *testing.T) {
 	rows[0], rows[len(rows)-1] = rows[len(rows)-1], rows[0]
 	e.sync(rows)
 	current := e.order.Peek()
-	if previous[0] != first || previous[len(rows)-1] != last || current[0] != last || current[len(rows)-1] != first || first.index.Peek() != len(rows) {
+	if previous[0] != first.id || previous[len(rows)-1] != last.id || e.rows[current[0]] != last || e.rows[current[len(rows)-1]] != first || first.index.Peek() != len(rows) {
 		t.Fatal("reorder mutated its published predecessor or lost row identities")
 	}
 }

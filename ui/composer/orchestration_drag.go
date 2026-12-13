@@ -64,7 +64,7 @@ func stepOrchDrag(state *State, o Options, track ui.Element, pills []ui.Element,
 	}
 	c := ui.Current()
 	d := &state.orch.orchDrag
-	gate := observeAvailability(track)
+	gate := trackAvailability(track)
 	changes := d.changes
 	notify := func() { changes.Set(changes.Peek() + 1) }
 	cancel := func() {

@@ -23,7 +23,7 @@ func PathPickerDialog(open *ui.Signal[bool], state *State, o DialogOptions) ui.E
 		return owner{state: readers.Resolve(state, o.StateFunc), open: readers.Resolve(open, o.OpenFunc)}
 	})
 	host.Children(func() {
-		mount.Keyed(key.Get, func(id owner) {
+		mount.Keyed(key, func(id owner) {
 			if id.open != nil && id.state != nil {
 				mountPickerDialog(g, id, current, o, renderBrowserSurface)
 			}

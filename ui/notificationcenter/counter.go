@@ -57,10 +57,7 @@ func renderMotion(icon ui.Element, m bellMetrics, o BellButtonOptions,
 	}
 	icon.Draw(func(p *ui.Painter, r ui.Rect) {
 		accelerated = p.Accelerated()
-		t := tokens.Peek()
-		if native := p.Theme(); native != nil && (t.Native == nil || *native != *t.Native) {
-			t = theme.TokensPtrFor(native)
-		}
+		t := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		ink := t.Action.OnSecondary
 		on := ui.Untrack(active)
 		switch {

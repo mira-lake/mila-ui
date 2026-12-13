@@ -19,7 +19,25 @@ func ThemePicker(state *ThemePickerState, value ui.Reader[theme.AppearanceOption
 	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 		disabled := readers.Live(o.Disabled, o.DisabledFunc)
 		reduced := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
-		mount(state, o.StateFunc, value, o.ValueFunc, disabled, reduced, s.Gap(theme.SpaceControl), func(u controls, st *ThemePickerState, v ui.Reader[theme.AppearanceOptions]) {
+		fallback := state
+		if state == nil || o.StateFunc != nil {
+			fallback = new(ThemePickerState)
+		}
+		readState := func() any {
+			if o.StateFunc != nil {
+				if st := o.StateFunc(); st != nil {
+					return st
+				}
+			}
+			return fallback
+		}
+		readValue := func() any { return readers.Resolve(value, o.ValueFunc) }
+		mountControls(readState, readValue, o.StateFunc != nil || o.ValueFunc != nil, disabled, reduced, s.Gap(theme.SpaceControl), func(u controls, state, live any) {
+			st := state.(*ThemePickerState)
+			v, _ := live.(ui.Reader[theme.AppearanceOptions])
+			if v == nil {
+				v = ui.NewSignal(theme.AppearanceOptions{})
+			}
 			st.init()
 			u.themeCards(v, o)
 			hide := readers.Live(o.HidePreview, o.HidePreviewFunc)
@@ -28,18 +46,18 @@ func ThemePicker(state *ThemePickerState, value ui.Reader[theme.AppearanceOption
 					TitleFunc: u.label("appearanceStageTitle"), Icon: icons.Eye(),
 					DisabledFunc: u.disabled, ReduceMotionFunc: u.reduced,
 					Summary: func() {
-						tag.Tag(func() string { return u.locale.Get().modeAndPresetSummary(v.Get()) }, tag.Options{Size: tag.TagMicro, Pill: true})
+						tag.Tag(func() string { return u.locale().modeAndPresetSummary(v.Get()) }, tag.Options{Size: tag.TagMicro, Pill: true})
 					},
 				}, func() {
 					style := readers.Live(o.CodeStyle, o.CodeStyleFunc)
 					width := readers.Live(o.ReadingWidth, o.ReadingWidthFunc)
 					motion := readers.Live(o.Motion, o.MotionFunc)
-					values := ui.NewMemo(func() SettingsValue {
-						return SettingsValue{
+					values := ui.NewMemoFunc(func() *SettingsValue {
+						return &SettingsValue{
 							Theme: v.Get(), CodeStyle: style(),
 							ReadingWidth: width(), Motion: motion(),
 						}
-					})
+					}, func(a, b *SettingsValue) bool { return *a == *b })
 					u.workbench(st, values, readers.Live(o.AvailableWidth, o.AvailableWidthFunc))
 				})
 			})
@@ -48,8 +66,9 @@ func ThemePicker(state *ThemePickerState, value ui.Reader[theme.AppearanceOption
 }
 
 func (u controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemePickerOptions) {
-	mode := ui.NewMemo(func() theme.AppearanceMode { return normalizeMode(value.Get().Mode) })
-	modeVal, changeMode := field(mode.Get, func(next theme.AppearanceMode) {
+	mode := ui.NewMemo(func() string { return string(normalizeMode(value.Get().Mode)) })
+	modeVal, changeMode := field(mode.Get, func(id string) {
+		next := theme.AppearanceMode(id)
 		if !u.enabled() || o.OnChange == nil {
 			return
 		}
@@ -60,9 +79,12 @@ func (u controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemePi
 		}
 	})
 	type presets struct{ light, dark theme.PresetID }
-	selected := ui.NewMemo(func() presets { v := value.Get(); return presets{v.LightPreset, v.DarkPreset} })
+	selected := ui.NewMemoFunc(func() *presets {
+		v := value.Get()
+		return &presets{v.LightPreset, v.DarkPreset}
+	}, func(a, b *presets) bool { return *a == *b })
 	modeOptions := func() []radiocard.Option {
-		m := u.locale.Get()
+		m := u.locale()
 		v := selected.Get()
 		black := theme.AppearanceBlack
 		return []radiocard.Option{
@@ -81,7 +103,8 @@ func (u controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemePi
 	})
 	presetLabel := u.title("appearancePresetTitle", o.PresetLabel, o.PresetLabelFunc)
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
-		ui.DynamicOn(mode.Get, func(polarity theme.AppearanceMode) {
+		ui.DynamicOn(mode.Get, func(id string) {
+			polarity := theme.AppearanceMode(id)
 			if polarity == theme.AppearanceBlack {
 				u.oledNotice()
 				return
@@ -91,7 +114,7 @@ func (u controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemePi
 			}))
 			presets := theme.PresetsFor(polarity)
 			choices := func() []radiocard.Option {
-				m := u.locale.Get()
+				m := u.locale()
 				opts := make([]radiocard.Option, 0, len(presets))
 				for _, info := range presets {
 					opts = append(opts, radiocard.Option{ID: presetOptionID(info.ID), Label: m.presetLabel(info)})
@@ -99,7 +122,7 @@ func (u controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemePi
 				return opts
 			}
 			preset, changePreset := field(func() string { return presetOptionID(activePresetID(value.Get(), polarity)) }, func(id string) {
-				if !u.enabled() || o.OnChange == nil || mode.Peek() != polarity {
+				if !u.enabled() || o.OnChange == nil || mode.Peek() != string(polarity) {
 					return
 				}
 				next := value.Peek()

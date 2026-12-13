@@ -78,19 +78,12 @@ func TextPanel(state *State, source Source, o TextPanelOptions) ui.Element {
 	if state == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	readSource := func() Source { return source }
-	if o.SourceFunc != nil {
-		m := ui.NewMemo(o.SourceFunc)
-		readSource = m.Get
-	}
-	readOnConfirm := func() func(Change) error {
-		if o.OnConfirmFunc != nil {
-			return o.OnConfirmFunc()
-		}
-		return o.OnConfirm
-	}
+	snapshot := ui.NewMemoFunc(func() *Source {
+		return new(readers.Resolve(source, o.SourceFunc))
+	}, func(a, b *Source) bool { return *a == *b })
+	readOnConfirm := readers.Live(o.OnConfirm, o.OnConfirmFunc)
 	hooks := &textPanelHooks{
-		readSource:           readSource,
+		source:               snapshot,
 		readLabel:            readers.Value(o.Label, o.LabelFunc),
 		readPlaceholder:      readers.Value(o.Placeholder, o.PlaceholderFunc),
 		readMultiline:        readers.Value(o.Multiline, o.MultilineFunc),
@@ -136,17 +129,7 @@ func renderTextPanelBody(
 	focusReqMemo := ui.NewMemo(func() uint64 { return snapSig.Get().focusReqSeq })
 	selReqMemo := ui.NewMemo(func() uint64 { return snapSig.Get().selReqSeq })
 
-	specMemo := ui.NewMemo(func() floatingpanelcore.TextSpec {
-		return floatingpanelcore.ResolveTextSpec(floatingpanelcore.TextSpecInput{
-			Title:       d.readTitle(),
-			Label:       t.readLabel(),
-			SubmitLabel: t.readSubmitLabel(),
-			CancelLabel: t.readCancelLabel(),
-			Multiline:   t.readMultiline(),
-			MinLines:    t.readMinLines(),
-			MaxLines:    t.readMaxLines(),
-		})
-	})
+	specMemo := textSpec(d)
 
 	// Keep the outer column and dialog intact across draft replacements while
 	// keying the editor by (gen, epoch, multiline) so each replacement starts
@@ -303,7 +286,7 @@ func renderTextPanelBody(
 				// React to subsequent focus / SelectDraft / SetError requests while
 				// staying on the same epoch.
 				reqInit := false
-				ui.Watch(func() [2]uint64 {
+				readers.WatchSnapshot(func() [2]uint64 {
 					return [2]uint64{focusReqMemo.Get(), selReqMemo.Get()}
 				}, func(_, _ [2]uint64) {
 					if !reqInit {
@@ -423,20 +406,7 @@ func handleTextPanelKey(
 	case floatingpanelcore.TextKeyClose:
 		st.Close()
 	case floatingpanelcore.TextKeyConfirm:
-		src := ui.Untrack(t.readSource)
-		st.syncSource(src)
-		if !st.core.MatchesSession(k.gen, k.epoch) || ui.Untrack(t.readBusy) {
-			return true
-		}
-		confirmDraft(
-			st,
-			k.gen,
-			k.epoch,
-			src,
-			tk.Text(),
-			ui.Untrack(t.readConfirmUnchanged),
-			ui.Untrack(t.readOnConfirm),
-		)
+		t.confirm(st, k.gen, k.epoch, tk.Text)
 	}
 	return dec.Consumed
 }
@@ -451,17 +421,7 @@ func renderTextPanelFooter(
 	st := d.st
 	t := d.text
 
-	specMemo := ui.NewMemo(func() floatingpanelcore.TextSpec {
-		return floatingpanelcore.ResolveTextSpec(floatingpanelcore.TextSpecInput{
-			Title:       d.readTitle(),
-			Label:       t.readLabel(),
-			SubmitLabel: t.readSubmitLabel(),
-			CancelLabel: t.readCancelLabel(),
-			Multiline:   t.readMultiline(),
-			MinLines:    t.readMinLines(),
-			MaxLines:    t.readMaxLines(),
-		})
-	})
+	specMemo := textSpec(d)
 	busyMemo := ui.NewMemo(t.readBusy)
 
 	cancelLabel := func() string {
@@ -503,19 +463,22 @@ func renderTextPanelFooter(
 		if busy || gen != session.openGen || !st.core.MatchesSession(gen, epoch) {
 			return
 		}
-		src := ui.Untrack(t.readSource)
-		st.syncSource(src)
-		if !st.core.MatchesSession(gen, epoch) || ui.Untrack(t.readBusy) {
-			return
-		}
-		confirmDraft(
-			st,
-			gen,
-			epoch,
-			src,
-			st.core.Draft,
-			ui.Untrack(t.readConfirmUnchanged),
-			ui.Untrack(t.readOnConfirm),
-		)
+		t.confirm(st, gen, epoch, func() string { return st.core.Draft })
 	})
+}
+
+func textSpec(d panelStateDeps) *ui.Memo[*floatingpanelcore.TextSpec] {
+	t := d.text
+	specMemo := ui.NewMemoFunc(func() *floatingpanelcore.TextSpec {
+		return new(floatingpanelcore.ResolveTextSpec(floatingpanelcore.TextSpecInput{
+			Title:       d.readTitle(),
+			Label:       t.readLabel(),
+			SubmitLabel: t.readSubmitLabel(),
+			CancelLabel: t.readCancelLabel(),
+			Multiline:   t.readMultiline(),
+			MinLines:    t.readMinLines(),
+			MaxLines:    t.readMaxLines(),
+		}))
+	}, func(a, b *floatingpanelcore.TextSpec) bool { return *a == *b })
+	return specMemo
 }

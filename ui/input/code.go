@@ -1,7 +1,6 @@
 package input
 
 import (
-	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -299,27 +298,19 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	var readState func() *CodeInputState
-	if o.StateFunc != nil {
-		m := ui.NewMemo(o.StateFunc)
-		readState = m.Get
-	} else {
-		readState = func() *CodeInputState { return state }
-	}
-
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readState, _, curOwner := readers.Initial(state, o.StateFunc)
+	label := fieldTextFor(o.Label, o.LabelFunc)
 	readAlpha, _ := readers.Option(o.Alphanumeric, o.AlphanumericFunc)
 	readUpper, _ := readers.Option(o.Uppercase, o.UppercaseFunc)
 	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
 	readRO, _ := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
 
 	ownerGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
-	curOwner := ui.Untrack(readState)
 	var curOwnerBox ui.Element
 	winHidden := c.WindowHidden()
 
 	if o.StateFunc != nil {
-		ui.Watch(func() *CodeInputState {
+		readers.WatchSnapshot(func() *CodeInputState {
 			_ = winHidden.Get()
 			return readState()
 		}, func(next, _ *CodeInputState) {
@@ -333,35 +324,18 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 	}
 
 	root := ui.Row().BaseStyle(codeRootBase).Role(ui.RoleGroup).DimDisabled(false)
-	if labelDyn {
-		root.Label(readLabel)
-	} else if o.Label != "" {
-		root.Label(o.Label)
-	}
-	if ownDisDyn || o.StateFunc != nil {
-		root.Disabled(func() bool {
-			return readOwnDis() || readState() == nil
-		})
-	} else if o.Disabled || state == nil {
-		root.Disabled(true)
-	}
-
-	probe := attachDisabledProbe(root, true, func() bool {
-		return readOwnDis() || readState() == nil
-	}, nil)
+	label.bindLabel(root)
+	ownDisabled := func() bool { return readOwnDis() || readState() == nil }
+	probe, disabled := fieldHost(root, ownDisabled, ownDisDyn || o.StateFunc != nil)
 	tokens := probe.Tokens()
 	rtlReader := mount.WatchRTL(c, root)
 
-	disabledMemo := ui.NewMemo(func() bool {
-		return readOwnDis() || readState() == nil || probe.Get()
-	})
 	isDisabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || ui.Untrack(readState) == nil || probe.Peek()
+		return ui.Untrack(readOwnDis) || curOwner == nil || probe.Peek()
 	}
-	readOnlyMemo := ui.NewMemo(readRO)
 
 	renderState := func(gen uint64) {
-		st := ui.Untrack(readState)
+		st := curOwner
 		if st == nil {
 			return
 		}
@@ -399,7 +373,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 		}
 
 		distributeNow := func(code string, at int) {
-			if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+			if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || ui.Untrack(readRO) {
 				return
 			}
 			cells := st.peekCells()
@@ -415,9 +389,8 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 			focusAndSelect(target, reselect)
 		}
 
-		// Slot indices memo so ui.For mounts/unmounts only added/removed cells
-		// without recreating existing slots on Resize.
-		indicesMemo := ui.NewMemoFunc(func() []int {
+		// Stable indices keep existing editors mounted through a resize.
+		ui.For[int, int](func() []int {
 			n := st.Len()
 			if n <= 0 {
 				return nil
@@ -427,9 +400,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 				out[i] = i
 			}
 			return out
-		}, slices.Equal)
-
-		ui.For(indicesMemo, func(i int) int { return i }, func(i int) {
+		}, func(i int) int { return i }, func(i int) {
 			cellSig := st.cellSignal(i)
 			if cellSig == nil {
 				return
@@ -446,11 +417,11 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 				stopCaretOnCleanup(cellIn)
 				cellIn.Element.Label(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codePosition", map[string]any{
-						"label":    readLabel(),
+						"label":    label.read(),
 						"position": i + 1,
 					})
 				}).FocusRing(false).DimDisabled(false)
-				cellIn.ReadOnly(readOnlyMemo)
+				cellIn.ReadOnly(readRO)
 
 				cellIn.Element.Style(
 					s.Width(40),
@@ -459,8 +430,8 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 					s.FontFeatures("tnum"),
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
-						dis := disabledMemo.Get()
-						ro := readOnlyMemo.Get()
+						dis := disabled.Get()
+						ro := readRO()
 						foc := !dis && cellIn.Element.Focused()
 						z := 0
 						if foc {
@@ -528,7 +499,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 				})
 
 				applyCellEdit := func(expectedVer uint64) {
-					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || ui.Untrack(readRO) {
 						return
 					}
 					if i >= st.peekLen() || st.getCellVer(i) != expectedVer {
@@ -544,7 +515,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 						}
 					} else {
 						ui.Flush()
-						if isDisabledNow() || readOnlyMemo.Peek() || i >= st.peekLen() || st.getCellVer(i) != expectedVer {
+						if isDisabledNow() || ui.Untrack(readRO) || i >= st.peekLen() || st.getCellVer(i) != expectedVer {
 							return
 						}
 					}
@@ -577,7 +548,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 							val := ev.Text
 							sameVer := st.getCellVer(i)
 							c.Post(func() {
-								if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+								if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || ui.Untrack(readRO) {
 									return
 								}
 								if st.getCellVer(i) != sameVer {
@@ -623,7 +594,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 				})
 
 				cellIn.OnPaste(func(text string) bool {
-					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || ui.Untrack(readRO) {
 						return true
 					}
 					if !mount.FocusedEnabled(cellIn.Element, probe) {
@@ -646,7 +617,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() {
 						return false
 					}
-					if readOnlyMemo.Peek() {
+					if ui.Untrack(readRO) {
 						// Preserve native read-only selection/copy while suppressing
 						// unmodified cross-cell navigation and backspace keys.
 						if k.Mods == 0 && (k.Key == ui.KeyLeft || k.Key == ui.KeyRight || k.Key == ui.KeyBackspace) {
@@ -686,7 +657,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 				})
 
 				cellIn.Element.OnChange(func() {
-					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || ui.Untrack(readRO) {
 						return
 					}
 					// Capture cell content and bump the monotonic edit version BEFORE
@@ -699,7 +670,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 					lastUserEditVer = editVer
 					capturedVal := cellSig.Peek()
 					c.Post(func() {
-						if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+						if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || ui.Untrack(readRO) {
 							return
 						}
 						if !cellIn.Valid() || i >= st.peekLen() {
@@ -736,7 +707,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 				readRing := paintutil.Bind(func() cellRingSnap {
 					return cellRingSnap{
 						tok:     tokens.Get(),
-						focused: !disabledMemo.Get() && cellIn.Element.Focused(),
+						focused: !disabled.Get() && cellIn.Element.Focused(),
 					}
 				}, ringCanvas)
 				if ringCanvas.Valid() {

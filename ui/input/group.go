@@ -1,7 +1,6 @@
 package input
 
 import (
-	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -25,157 +24,113 @@ type InputSegment struct {
 	Ref *ui.Element
 }
 
-type segmentKey keyutil.Indexed
-
-// String returns the compact key shown in the automation tree.
-func (k segmentKey) String() string {
-	return keyutil.Indexed(k).Label("input-segment-")
-}
-
 type indexedSegment struct {
-	seg     InputSegment
-	index   int
-	total   int
-	version uint64
+	seg   InputSegment
+	index int
+	total int
 }
 
 type preparedSegments struct {
-	keys    []segmentKey
-	byKey   map[segmentKey]indexedSegment
-	version uint64
+	keys  []string
+	byKey map[string]*indexedSegment
 }
 
-func prepareSegments(items []InputSegment, version uint64) preparedSegments {
-	keys := make([]segmentKey, len(items))
-	byKey := make(map[segmentKey]indexedSegment, len(items))
+func prepareSegments(items []InputSegment) *preparedSegments {
+	keys := make([]string, len(items))
+	byKey := make(map[string]*indexedSegment, len(items))
 	counts := make(keyutil.Occurrences, len(items))
 	for i, seg := range items {
 		id := seg.ID
 		if id == "" {
 			id = "#" + strconv.Itoa(i)
 		}
-		k := segmentKey(counts.Next(id))
+		k := counts.Next(id).Label("input-segment-")
 		keys[i] = k
-		byKey[k] = indexedSegment{seg: seg, index: i, total: len(items), version: version}
+		byKey[k] = &indexedSegment{seg: seg, index: i, total: len(items)}
 	}
-	return preparedSegments{keys: keys, byKey: byKey, version: version}
+	return &preparedSegments{keys: keys, byKey: byKey}
 }
 
-func liveSegmentOptions(entryMemo *ui.Memo[indexedSegment], withValueFunc bool) Options {
+func bindSegmentRef(ref *ui.Element, ed *ui.TextInputElement) {
+	if ref == nil || ed == nil {
+		return
+	}
+	el := ed.Element
+	*ref = el
+	ui.OnCleanup(func() {
+		if *ref == el {
+			*ref = ui.Element{}
+		}
+	})
+}
+
+func liveSegmentOptions(entryMemo *ui.Memo[*indexedSegment], withValueFunc bool) Options {
 	opts := Options{
 		LabelFunc: func() string {
 			o := entryMemo.Get().seg.Options
-			if o.LabelFunc != nil {
-				return o.LabelFunc()
-			}
-			return o.Label
+			return readers.Resolve(o.Label, o.LabelFunc)
 		},
 		PlaceholderFunc: func() string {
 			o := entryMemo.Get().seg.Options
-			if o.PlaceholderFunc != nil {
-				return o.PlaceholderFunc()
-			}
-			return o.Placeholder
+			return readers.Resolve(o.Placeholder, o.PlaceholderFunc)
 		},
 		PrefixFunc: func() string {
 			o := entryMemo.Get().seg.Options
-			if o.PrefixFunc != nil {
-				return o.PrefixFunc()
-			}
-			return o.Prefix
+			return readers.Resolve(o.Prefix, o.PrefixFunc)
 		},
 		SuffixFunc: func() string {
 			o := entryMemo.Get().seg.Options
-			if o.SuffixFunc != nil {
-				return o.SuffixFunc()
-			}
-			return o.Suffix
+			return readers.Resolve(o.Suffix, o.SuffixFunc)
 		},
 		IconFunc: func() *ui.SVG {
 			o := entryMemo.Get().seg.Options
-			if o.IconFunc != nil {
-				return o.IconFunc()
-			}
-			return o.Icon
+			return readers.Resolve(o.Icon, o.IconFunc)
 		},
 		EndIconFunc: func() *ui.SVG {
 			o := entryMemo.Get().seg.Options
-			if o.EndIconFunc != nil {
-				return o.EndIconFunc()
-			}
-			return o.EndIcon
+			return readers.Resolve(o.EndIcon, o.EndIconFunc)
 		},
 		SizeFunc: func() theme.ControlSize {
 			o := entryMemo.Get().seg.Options
-			if o.SizeFunc != nil {
-				return o.SizeFunc()
-			}
-			return o.Size
+			return readers.Resolve(o.Size, o.SizeFunc)
 		},
 		AppearanceFunc: func() Appearance {
 			o := entryMemo.Get().seg.Options
-			if o.AppearanceFunc != nil {
-				return o.AppearanceFunc()
-			}
-			return o.Appearance
+			return readers.Resolve(o.Appearance, o.AppearanceFunc)
 		},
 		BorderColorFunc: func() s.Color {
 			o := entryMemo.Get().seg.Options
-			if o.BorderColorFunc != nil {
-				return o.BorderColorFunc()
-			}
-			return o.BorderColor
+			return readers.Resolve(o.BorderColor, o.BorderColorFunc)
 		},
 		DisabledFunc: func() bool {
 			o := entryMemo.Get().seg.Options
-			if o.DisabledFunc != nil {
-				return o.DisabledFunc()
-			}
-			return o.Disabled
+			return readers.Resolve(o.Disabled, o.DisabledFunc)
 		},
 		ReadOnlyFunc: func() bool {
 			o := entryMemo.Get().seg.Options
-			if o.ReadOnlyFunc != nil {
-				return o.ReadOnlyFunc()
-			}
-			return o.ReadOnly
+			return readers.Resolve(o.ReadOnly, o.ReadOnlyFunc)
 		},
 		InvalidFunc: func() bool {
 			o := entryMemo.Get().seg.Options
-			if o.InvalidFunc != nil {
-				return o.InvalidFunc()
-			}
-			return o.Invalid
+			return readers.Resolve(o.Invalid, o.InvalidFunc)
 		},
 		PasswordFunc: func() bool {
 			o := entryMemo.Get().seg.Options
-			if o.PasswordFunc != nil {
-				return o.PasswordFunc()
-			}
-			return o.Password
+			return readers.Resolve(o.Password, o.PasswordFunc)
 		},
 		RevealFunc: func() *ui.Signal[bool] {
 			o := entryMemo.Get().seg.Options
-			if o.RevealFunc != nil {
-				return o.RevealFunc()
-			}
-			return o.Reveal
+			return readers.Resolve(o.Reveal, o.RevealFunc)
 		},
 		MaxLengthFunc: func() int {
 			o := entryMemo.Get().seg.Options
-			if o.MaxLengthFunc != nil {
-				return o.MaxLengthFunc()
-			}
-			return o.MaxLength
+			return readers.Resolve(o.MaxLength, o.MaxLengthFunc)
 		},
 	}
 	if withValueFunc {
 		opts.ValueFunc = func() *ui.Signal[string] {
 			e := entryMemo.Get()
-			if e.seg.Options.ValueFunc != nil {
-				return e.seg.Options.ValueFunc()
-			}
-			return e.seg.Value
+			return readers.Resolve(e.seg.Value, e.seg.Options.ValueFunc)
 		}
 	}
 	return opts
@@ -185,17 +140,14 @@ func liveSegmentOptions(entryMemo *ui.Memo[indexedSegment], withValueFunc bool) 
 // This is for independent fields (area code/phone), not OTP or segmented choice.
 // Reordering segments by stable ID preserves native focus and independent undo.
 func InputGroup[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segments V) ui.Element {
-	readLabel, labelDyn, initLabel := readers.MemoString(label)
-	readList, listDyn, initList := readers.LiveList[InputSegment](segments)
+	return mountInputGroup(groupText(label), readers.ListOf[InputSegment](segments))
+}
 
+func mountInputGroup(label fieldText, segments readers.List[InputSegment]) ui.Element {
 	root := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Role(ui.RoleGroup)
-	if labelDyn {
-		root.Label(readLabel)
-	} else if initLabel != "" {
-		root.Label(initLabel)
-	}
-
-	if !listDyn {
+	label.bindLabel(root)
+	if segments.Live == nil {
+		initList := segments.Static
 		root.Children(func() {
 			total := len(initList)
 			for i, seg := range initList {
@@ -212,36 +164,17 @@ func InputGroup[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segment
 							return idx == 0, idx == total-1, idx > 0
 						},
 					})
-					if seg.Ref != nil && ed != nil {
-						*seg.Ref = ed.Element
-						ref := seg.Ref
-						el := ed.Element
-						ui.OnCleanup(func() {
-							if *ref == el {
-								*ref = ui.Element{}
-							}
-						})
-					}
+					bindSegmentRef(seg.Ref, ed)
 				})
 			}
 		})
 		return root
 	}
 
-	var prepVer uint64
-	prepMemo := ui.NewMemoFunc(func() preparedSegments {
-		prepVer++
-		return prepareSegments(readList(), prepVer)
-	}, func(a, b preparedSegments) bool { return a.version == b.version })
-	keysMemo := ui.NewMemoFunc(func() []segmentKey {
-		return prepMemo.Get().keys
-	}, slices.Equal)
+	entries := ui.NewMemoFunc(func() *preparedSegments {
+		return prepareSegments(segments.Live())
+	}, nil)
 
-	type segLayout struct {
-		index int
-		total int
-		width float32
-	}
 	type segOwnerState struct {
 		val        *ui.Signal[string]
 		ref        *ui.Element
@@ -250,25 +183,19 @@ func InputGroup[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segment
 	winHidden := ui.Current().WindowHidden()
 
 	root.Children(func() {
-		ui.For(keysMemo, func(k segmentKey) segmentKey { return k }, func(k segmentKey) {
+		ui.For[string, string](func() []string { return entries.Get().keys }, func(k string) string { return k }, func(k string) {
 			rowAlive := true
 			ui.OnCleanup(func() { rowAlive = false })
 
-			lastEntry := prepMemo.Peek().byKey[k]
-			entryMemo := ui.NewMemoFunc(func() indexedSegment {
-				p := prepMemo.Get()
-				if e, ok := p.byKey[k]; ok {
+			lastEntry := entries.Peek().byKey[k]
+			entryMemo := ui.NewMemoFunc(func() *indexedSegment {
+				p := entries.Get()
+				if e := p.byKey[k]; e != nil {
 					lastEntry = e
 					return e
 				}
-				return indexedSegment{seg: lastEntry.seg, index: -1, total: len(p.keys), version: p.version}
-			}, func(a, b indexedSegment) bool {
-				return a.version == b.version
-			})
-			layoutMemo := ui.NewMemo(func() segLayout {
-				e := entryMemo.Get()
-				return segLayout{index: e.index, total: e.total, width: e.seg.Width}
-			})
+				return &indexedSegment{seg: lastEntry.seg, index: -1, total: len(p.keys)}
+			}, nil)
 
 			curOwner := segOwnerState{
 				val:        lastEntry.seg.Value,
@@ -295,7 +222,7 @@ func InputGroup[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segment
 			})
 
 			cell := ui.Column().Style(s.MinWidth(0), s.Dynamic(func() s.Attr {
-				w := layoutMemo.Get().width
+				w := entryMemo.Get().seg.Width
 				if w > 0 {
 					return s.Of(s.Width(w), s.NoShrink(true))
 				}
@@ -315,20 +242,11 @@ func InputGroup[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segment
 						liveOpts := liveSegmentOptions(entryMemo, seg.Options.ValueFunc != nil)
 						_, ed := inputControl(seg.Value, liveOpts, inputControlCfg{
 							groupCorners: func() (bool, bool, bool) {
-								e := layoutMemo.Get()
+								e := entryMemo.Get()
 								return e.index == 0, e.index >= 0 && e.index == e.total-1, e.index > 0
 							},
 						})
-						if seg.Ref != nil && ed != nil {
-							*seg.Ref = ed.Element
-							ref := seg.Ref
-							el := ed.Element
-							ui.OnCleanup(func() {
-								if *ref == el {
-									*ref = ui.Element{}
-								}
-							})
-						}
+						bindSegmentRef(seg.Ref, ed)
 					})
 				})
 			})
@@ -388,6 +306,10 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 	var ctxRef *inputSlotCtx
 	var activeKeys *overlay.PreeditTracker
 
+	peekSubmit := func() (fn func(string)) {
+		readers.Untrack(func() { fn = readOnSubmit() })
+		return fn
+	}
 	submitNow := func(expectedGen uint64, fromKey bool) {
 		if ctxRef == nil {
 			return
@@ -409,11 +331,11 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 				return
 			}
 		}
-		fn := ui.Untrack(readOnSubmit)
+		fn := peekSubmit()
 		if fn == nil {
 			return
 		}
-		sig := ui.Untrack(ctxRef.readValue)
+		sig := peekText(ctxRef.readValue)
 		if sig == nil {
 			return
 		}
@@ -439,17 +361,17 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 		},
 		after: func(ctx *inputSlotCtx) {
 			ctxRef = ctx
-			btnDisabled := ui.NewMemo(func() bool {
+			btnDisabled := func() bool {
 				return ctx.ownDisabled() || readOnSubmit() == nil
-			})
+			}
 			renderActionBtn := func(only bool) {
 				style := buttonpkg.Style{
-					Size:         ui.Untrack(ctx.size),
+					Size:         peekSize(ctx.size),
 					Variant:      o.Variant,
 					VariantFunc:  o.VariantFunc,
 					Busy:         o.Busy,
 					BusyFunc:     o.BusyFunc,
-					DisabledFunc: btnDisabled.Get,
+					DisabledFunc: btnDisabled,
 					IconOnly:     only,
 				}
 				if busyDyn {
@@ -511,11 +433,8 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 					}),
 				)
 
-				guard := attachPressReleaseGuard(actionBtn, ctx.ownerGen.Peek, ctx.probe, func() bool {
-					return ui.Untrack(ctx.ownDisabled) || ctx.probe.Peek() || ui.Untrack(readBusy) || ui.Untrack(readOnSubmit) == nil
-				})
-				ui.Watch(ctx.ownerGen.Get, func(_, _ uint64) {
-					guard.Invalidate()
+				guard := mount.GuardPress(actionBtn, ctx.probe, ctx.ownerGen.Peek, func() bool {
+					return ui.Untrack(ctx.ownDisabled) || ctx.probe.Peek() || ui.Untrack(readBusy) || peekSubmit() == nil
 				})
 				actionBtn.OnClick(func() {
 					if !guard.AllowClick() {
@@ -553,7 +472,7 @@ func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputEl
 		} else if k.Mods&^ui.Shift != 0 {
 			return false
 		}
-		if ctxRef.disabled.Peek() || ui.Untrack(readBusy) || ui.Untrack(readOnSubmit) == nil {
+		if ctxRef.disabled.Peek() || ui.Untrack(readBusy) || peekSubmit() == nil {
 			return false
 		}
 		submitNow(ctxRef.ownerGen.Peek(), true)
@@ -574,9 +493,11 @@ type SelectInputOptions struct {
 // SelectInput keeps the selection and typed value separate; choosing an option
 // never clears, replaces or submits the text. Native Select owns its popup/keys.
 func SelectInput[V ui.ListValue[string]](selected *ui.Signal[string], choices V, value *ui.Signal[string], o SelectInputOptions) *ui.TextInputElement {
-	readSelectLabel, selectLabelDyn := readers.Option(o.SelectLabel, o.SelectLabelFunc)
-	readChoices, choicesDyn, initChoices := readers.LiveList[string](choices)
+	return mountSelectInput(selected, readers.ListOf[string](choices), value, o)
+}
 
+func mountSelectInput(selected *ui.Signal[string], choices readers.List[string], value *ui.Signal[string], o SelectInputOptions) *ui.TextInputElement {
+	label := fieldTextFor(o.SelectLabel, o.SelectLabelFunc)
 	nilSelected := selected == nil
 	if selected == nil {
 		selected = ui.NewSignal("")
@@ -585,16 +506,12 @@ func SelectInput[V ui.ListValue[string]](selected *ui.Signal[string], choices V,
 	_, editor := inputControl(value, o.Input, inputControlCfg{
 		before: func(ctx *inputSlotCtx) {
 			var choice ui.Element
-			if choicesDyn {
-				choice = ui.Select(selected, readChoices)
+			if choices.Live != nil {
+				choice = ui.Select(selected, choices.Live)
 			} else {
-				choice = ui.Select(selected, initChoices)
+				choice = ui.Select(selected, choices.Static)
 			}
-			if selectLabelDyn {
-				choice.Label(readSelectLabel)
-			} else if o.SelectLabel != "" {
-				choice.Label(o.SelectLabel)
-			}
+			label.bindLabel(choice)
 			choiceDis := ui.NewMemo(func() bool {
 				return nilSelected || ctx.ownDisabled() || ctx.readOnly.Get()
 			})

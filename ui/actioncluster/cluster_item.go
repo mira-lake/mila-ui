@@ -14,12 +14,12 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 	// For keeps this row when the key survives a reorder or replacement.
 	// Resolve the current item for each binding rather than capturing a row.
 	peek := func() resolvedItem {
-		_, ri, _ := ctrl.items.current.lookup(key)
+		_, ri, _ := ctrl.items.Peek().lookup(key)
 		return ri
 	}
 	read := func() resolvedItem {
-		_ = ctrl.items.rev.Get()
-		return peek()
+		_, ri, _ := ctrl.items.Get().lookup(key)
+		return ri
 	}
 	label := func() string { return read().item.Label }
 	hovered, pressed := ui.NewSignal(false), ui.NewSignal(false)
@@ -35,7 +35,7 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 		ctrl.st.setItemHovered(key, false)
 	})
 
-	ui.Watch(func() ui.AccessRole {
+	readers.WatchSnapshot(func() ui.AccessRole {
 		it := read().item
 		if it.KeepOpen || it.Active {
 			return ui.RoleMenuItemCheckBox
@@ -60,7 +60,7 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 		ctrl.syncHoverLeave()
 	})
 	activate := func() { ctrl.activateItemByKey(key) }
-	bindClusterClick(btn, btn, pressed, activate)
+	bindClusterClick(btn, ctrl.anchor.probe, pressed, activate)
 
 	// The DynamicOn owner retires the old shortcut even if the button
 	// itself stays mounted under the same key.
@@ -89,7 +89,7 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 				return
 			}
 			cur := peek().item
-			pal := look.palette.Peek()
+			pal := *look.palette.Peek()
 			hov := !cur.Disabled && hovered.Peek()
 			prs := !cur.Disabled && pressed.Peek()
 			var phase float32
@@ -115,7 +115,7 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 	readers.WatchSnapshot(func() faceState {
 		cur := read().item
 		return faceState{
-			look.palette.Get(), cur.Icon,
+			*look.palette.Get(), cur.Icon,
 			cur.Active, cur.Disabled, cur.Danger, cur.Status,
 			cur.Pulse, tr.reduced.Get(), hovered.Get(), pressed.Get(),
 			tr.animating.Get(), ctrl.anchor.unavailable.Get(),

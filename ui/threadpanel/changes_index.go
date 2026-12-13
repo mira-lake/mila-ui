@@ -142,7 +142,7 @@ func renderChangesIndexPane(
 	data ChangesData,
 	o ChangesOptions,
 	query *ui.Signal[string],
-	matches ui.Reader[[]ChangeFile],
+	matches ui.Reader[*[]ChangeFile],
 	dupPaths map[string]bool,
 	palette icons.FileTypePalette,
 	reduced bool,
@@ -175,7 +175,7 @@ func renderChangesIndexPane(
 	})
 
 	ui.DynamicOn(query.Get, func(_ string) {
-		filtered := matches.Peek()
+		filtered := *matches.Peek()
 		if len(filtered) == 0 {
 			ui.Column().Key("index-empty").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 				renderEmptyPanelState(icons.Filter(), panelText("threadPanelChangesEmpty", nil), "")

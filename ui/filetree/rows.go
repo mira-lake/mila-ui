@@ -119,7 +119,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		}
 		if rt.hoveredRowInst == rowInstID && rt.hoveredRowSig.Peek() == key {
 			rt.hoveredRowInst = 0
-			syncSignal(rt.hoveredRowSig, Item{})
+			rt.hoveredRowSig.Set(Item{})
 		}
 		if rt.dragOverKeySig.Peek() == key {
 			rt.clearDropHover()
@@ -173,12 +173,12 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		rowHovered = in
 		if in {
 			rt.hoveredRowInst = rowInstID
-			syncSignal(rt.hoveredRowSig, key)
+			rt.hoveredRowSig.Set(key)
 		} else {
 			rt.c.Post(func() {
 				if rt.alive && !rowHovered && rt.hoveredRowInst == rowInstID && rt.hoveredRowSig.Peek() == key {
 					rt.hoveredRowInst = 0
-					syncSignal(rt.hoveredRowSig, Item{})
+					rt.hoveredRowSig.Set(Item{})
 				}
 			})
 		}
@@ -197,7 +197,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		if !ok || row.Depth == 0 {
 			return
 		}
-		tok := resolvePaintTokens(ui.Untrack(rt.tokens), p.Theme())
+		tok := paintutil.PaintTokens(rt.probe.Tokens().Peek(), p.Theme())
 		paintRowGuides(p, bounds, m, row, tok.Border, rt.rtlReader.Peek())
 	})
 
@@ -228,7 +228,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 			winActive: rt.winActive.Get(),
 			winHidden: rt.winHidden.Get(),
 			ownDis:    rt.readDisabled(),
-			ancDis:    rt.probe.Disabled().Get(),
+			ancDis:    rt.probe.Get(),
 			inView:    rowInView.Get(),
 			sweepTick: rt.sweepTick.Get(),
 		}
@@ -265,7 +265,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 			sweepPainted = false
 			return
 		}
-		tok := resolvePaintTokens(ui.Untrack(rt.tokens), p.Theme())
+		tok := paintutil.PaintTokens(rt.probe.Tokens().Peek(), p.Theme())
 		m := rt.boundModel
 		rtl := rt.rtlReader.Peek()
 
@@ -273,7 +273,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		// cleanly on disabled/hidden/inactive/offscreen/reduced.
 		sweepContinued := false
 		if m != nil && !rt.reduced.Peek() && ui.Untrack(rt.readRevealHighlight) &&
-			rt.revealSweepKey == key && !rt.probe.SyncDisabled() && !rt.liveDisabled() &&
+			rt.revealSweepKey == key && !rt.probe.IsDisabledSync() && !rt.liveDisabled() &&
 			paintutil.PaintActive(rt.c, bounds, p.Visible()) {
 			if rt.revealSweepArmed {
 				rt.revealSweepArmed = false
@@ -297,7 +297,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 							}
 							if rt.reduced.Peek() || !ui.Untrack(rt.readRevealHighlight) ||
 								rt.winHidden.Peek() || !rt.winActive.Peek() ||
-								rt.liveDisabled() || rt.probe.SyncDisabled() {
+								rt.liveDisabled() || rt.probe.IsDisabledSync() {
 								return
 							}
 							rowEl.Repaint()
@@ -471,7 +471,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 				m.dirPress = nil
 				return
 			}
-			if ev.Mods != 0 || ui.Untrack(rt.readFolderClick) == FileTreeFolderClickSelectOnly {
+			if ev.Mods != 0 || rt.selectFolderOnly() {
 				m.dirPress = nil
 				return
 			}
@@ -492,7 +492,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 				m.drag.pressed = false
 				m.drag.active = false
 			}
-			syncSignal(rt.dragActiveSig, false)
+			rt.dragActiveSig.Set(false)
 		case ui.PointerRelease:
 			heldOK := rt.multiHeldKey == key &&
 				rt.multiHeldGen == rt.ownerGen.Peek() &&
@@ -516,7 +516,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 				m.drag.pressed = false
 				m.drag.active = false
 			}
-			syncSignal(rt.dragActiveSig, false)
+			rt.dragActiveSig.Set(false)
 
 			validPrimary := rowPrimaryPressed &&
 				rowPressGen == rt.ownerGen.Peek() &&
@@ -540,7 +540,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 			if cand == nil || cand.owner != rt || cand.key != key || ev.Mods != 0 {
 				return
 			}
-			if !rt.canActFor(st, m) || ui.Untrack(rt.readFolderClick) == FileTreeFolderClickSelectOnly {
+			if !rt.canActFor(st, m) || rt.selectFolderOnly() {
 				return
 			}
 			if !inBounds {
@@ -555,7 +555,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		s.Dynamic(func() s.Attr {
 			_ = rt.viewTick.Get()
 			depth := r.Depth()
-			h := fileTreeRowHeight(rt.readDensity())
+			h := rt.rowHeight.Get()
 			return s.Of(
 				s.Width(6+fileTreeIndent*float32(depth)),
 				s.MinHeight(h),
@@ -567,7 +567,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 
 	arrow := r.Arrow().Style(
 		s.Dynamic(func() s.Attr {
-			h := fileTreeRowHeight(rt.readDensity())
+			h := rt.rowHeight.Get()
 			return s.Of(
 				s.Width(fileTreeArrow),
 				s.Height(h),
@@ -666,7 +666,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center),
 		s.PaddingStart(2), s.PaddingEnd(fileTreeEdge),
 		s.Dynamic(func() s.Attr {
-			h := fileTreeRowHeight(rt.readDensity())
+			h := rt.rowHeight.Get()
 			attrs := [2]s.Attr{s.MinHeight(h), s.Cursor(s.CursorDefault)}
 			if rt.dragOverKeySig.Get() == key && !rt.dragOverValidSig.Get() {
 				attrs[1] = s.Cursor(s.CursorNotAllowed)
@@ -778,14 +778,14 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 				s.Grow(1), s.MinWidth(0), s.Justify(s.Center),
 				s.Dynamic(func() s.Attr {
 					if isRenaming() {
-						return s.MinHeight(max(fileTreeRowHeight(rt.readDensity()), 28))
+						return s.MinHeight(max(rt.rowHeight.Get(), 28))
 					}
 					return s.Attr{}
 				}),
 			)
 			rt.rowLabelSlots[key] = labelSlot
 			slotSize := labelSlot.Size()
-			ui.Watch(slotSize.Get, func(_ ui.Size, _ ui.Size) {
+			readers.WatchSnapshot(slotSize.Get, func(_ ui.Size, _ ui.Size) {
 				if !rowAlive || !rt.alive {
 					return
 				}
@@ -830,7 +830,8 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 			if !tk.has {
 				return
 			}
-			entry := ui.Untrack(rt.readTrailing)
+			var entry *trailingEntry
+			readers.Untrack(func() { entry = rt.readTrailing() })
 			if entry.fn == nil {
 				return
 			}
@@ -850,9 +851,8 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 				// trailing child control so they never bubble into ui.TreeBase.
 				return isFileTreeBlockedChildKey(k)
 			}).Children(func() {
-				ui.Untrack(func() struct{} {
+				readers.Untrack(func() {
 					entry.fn(key)
-					return struct{}{}
 				})
 			})
 		})
@@ -1135,7 +1135,8 @@ func (rt *treeRuntime) mountRowAccessories(key Item, supportingInk func() s.Colo
 						box := ui.Box().Style(s.Width(sz), s.Height(sz), s.NoShrink(true)).
 							Role(ui.RoleProgress).Range(0, 1, -1).Label(label)
 						box.Draw(func(p *ui.Painter, r ui.Rect) {
-							ink := ui.Untrack(supportingInk)
+							var ink s.Color
+							readers.Untrack(func() { ink = supportingInk() })
 							if pt := p.Theme(); pt != nil {
 								ink = pt.Resolve(ink)
 							}

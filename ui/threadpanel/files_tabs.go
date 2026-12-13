@@ -770,7 +770,7 @@ func renderFilesFrontmatterTrigger(state *FilesState, reduced bool) {
 	if fm == "" {
 		return
 	}
-	lines := ui.Untrack(state.Markdown.Info).FrontmatterLines
+	lines := readers.UntrackValue(state.Markdown.Info).FrontmatterLines
 	trimmed := strings.TrimSpace(fm)
 	if lines <= 0 && trimmed != "" {
 		lines = strings.Count(trimmed, "\n") + 1
@@ -790,7 +790,7 @@ func renderFilesFrontmatterTrigger(state *FilesState, reduced bool) {
 		},
 	}).Key("frontmatter-trigger").Style(s.Width(sz), s.Height(sz)).Style(s.Padding(0)).KeepFocus().Style(s.NoShrink(true)), func() {
 		defer state.Refresh()
-		if ui.Untrack(state.Markdown.Mode) != markdowneditor.ModeSource {
+		if readers.UntrackValue(state.Markdown.Mode) != markdowneditor.ModeSource {
 			state.Markdown.SetMode(markdowneditor.ModeSource)
 		}
 	})
@@ -824,7 +824,7 @@ func renderFilesMarkdownRow2Actions(
 	o FilesOptions,
 	readOnly, autoSaveActive, compactMode, reduced bool,
 ) {
-	isRich := ui.Untrack(state.Markdown.Mode) == markdowneditor.ModeRich
+	isRich := readers.UntrackValue(state.Markdown.Mode) == markdowneditor.ModeRich
 	fmtVisible := isRich && ui.Untrack(state.Markdown.FormattingOpen)
 	canUndo := !readOnly && ui.Untrack(state.Markdown.CanUndo)
 	canRedo := !readOnly && ui.Untrack(state.Markdown.CanRedo)
@@ -886,7 +886,7 @@ func renderFilesMarkdownRow2Actions(
 		ReduceMotion: reduced,
 	}).Key("md-format-toggle").KeepFocus().Tooltip(formatTip).Expanded(fmtVisible), func() {
 		defer state.Refresh()
-		if ui.Untrack(state.Markdown.Mode) == markdowneditor.ModeRich {
+		if readers.UntrackValue(state.Markdown.Mode) == markdowneditor.ModeRich {
 			state.Markdown.SetFormattingOpen(!ui.Untrack(state.Markdown.FormattingOpen))
 		}
 	})
@@ -912,7 +912,7 @@ func renderFilesMarkdownRow2Actions(
 	}
 
 	if compactMode {
-		isSource := ui.Untrack(state.Markdown.Mode) == markdowneditor.ModeSource
+		isSource := readers.UntrackValue(state.Markdown.Mode) == markdowneditor.ModeSource
 		icon := icons.CodeXml()
 		label := panelText("markdownEditorSwitchToSource", nil)
 		nextMode := markdowneditor.ModeSource
@@ -928,14 +928,14 @@ func renderFilesMarkdownRow2Actions(
 			ReduceMotion: reduced,
 		}).Key("md-mode-switch").KeepFocus().Style(s.NoShrink(true)).Tooltip(label), func() {
 			defer state.Refresh()
-			if nextMode != ui.Untrack(state.Markdown.Mode) {
+			if nextMode != readers.UntrackValue(state.Markdown.Mode) {
 				state.Markdown.SetMode(nextMode)
 			}
 		})
 		return
 	}
 
-	state.mdModeSel = string(ui.Untrack(state.Markdown.Mode))
+	state.mdModeSel = string(readers.UntrackValue(state.Markdown.Mode))
 	segmented.Segmented(fieldSignal(&state.mdModeSel), []segmented.SegmentOption{
 		{ID: string(markdowneditor.ModeRich), Label: panelText("markdownEditorModeRich", nil)},
 		{ID: string(markdowneditor.ModeSource), Label: panelText("markdownEditorModeSource", nil)},
@@ -949,7 +949,7 @@ func renderFilesMarkdownRow2Actions(
 			if id == string(markdowneditor.ModeSource) {
 				next = markdowneditor.ModeSource
 			}
-			if next != ui.Untrack(state.Markdown.Mode) {
+			if next != readers.UntrackValue(state.Markdown.Mode) {
 				state.Markdown.SetMode(next)
 			}
 		},

@@ -74,11 +74,15 @@ func (p *panel) segments(row settings.RowOptions, read func() string, list func(
 
 func (p *panel) switchRow(sc *settings.Scope, row settings.RowOptions, read func(SettingsValue) bool, apply func(bool)) {
 	sc.Row(row, func() {
-		v, change := field(func() bool { return read(p.value.Get()) }, func(on bool) {
+		src := ui.NewMemo(func() bool { return read(p.value.Get()) })
+		v := ui.NewSignal(src.Peek())
+		ui.Watch(src.Get, func(next, _ bool) { v.Set(next) })
+		change := func() {
 			if p.enabled() {
-				apply(on)
+				apply(v.Peek())
 			}
-		})
+			v.Set(src.Peek())
+		}
 		toggle.Switch(v, toggle.SwitchOptions{
 			LabelFunc: row.TitleFunc, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
 		}).OnChange(change)

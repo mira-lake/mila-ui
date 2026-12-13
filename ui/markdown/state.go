@@ -1,7 +1,6 @@
 package markdown
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -69,17 +68,17 @@ type State struct {
 	resolvedThemeSig *ui.Signal[*ui.Theme]
 	nativeRevSig     *ui.Signal[uint64]
 
-	headingsSig   *ui.Signal[[]Heading]
+	headingsSig   *ui.Signal[*[]Heading]
 	navHeadingSig *ui.Signal[string]
-	focusBlockSig *ui.Signal[focusBlockSnap]
-	focusRangeSig *ui.Signal[focusRangeSnap]
+	focusBlockSig *ui.Signal[*focusBlockSnap]
+	focusRangeSig *ui.Signal[*focusRangeSnap]
 
 	findOpenSig    *ui.Signal[bool]
 	findSessionSig *ui.Signal[uint64]
 	findQuerySig   *ui.Signal[string]
 	findCountSig   *ui.Signal[int]
 	findCurrentSig *ui.Signal[int]
-	findColorsSig  *ui.Signal[findColorPair]
+	findColorsSig  *ui.Signal[*findColorPair]
 
 	code           codeblock.AppearanceState
 	local          theme.Appearance
@@ -307,9 +306,9 @@ func (st *State) ResolvedTheme() *ui.Theme {
 	return st.resolvedThemeSignal().Get()
 }
 
-func (st *State) headingsSignal() *ui.Signal[[]Heading] {
+func (st *State) headingsSignal() *ui.Signal[*[]Heading] {
 	if st.headingsSig == nil {
-		st.headingsSig = ui.NewSignalFunc[[]Heading](nil, slices.Equal)
+		st.headingsSig = ui.NewSignal[*[]Heading](nil)
 	}
 	return st.headingsSig
 }
@@ -321,16 +320,16 @@ func (st *State) navHeadingSignal() *ui.Signal[string] {
 	return st.navHeadingSig
 }
 
-func (st *State) focusBlockSignal() *ui.Signal[focusBlockSnap] {
+func (st *State) focusBlockSignal() *ui.Signal[*focusBlockSnap] {
 	if st.focusBlockSig == nil {
-		st.focusBlockSig = ui.NewSignal(focusBlockSnap{})
+		st.focusBlockSig = ui.NewSignal(&focusBlockSnap{})
 	}
 	return st.focusBlockSig
 }
 
-func (st *State) focusRangeSignal() *ui.Signal[focusRangeSnap] {
+func (st *State) focusRangeSignal() *ui.Signal[*focusRangeSnap] {
 	if st.focusRangeSig == nil {
-		st.focusRangeSig = ui.NewSignal(focusRangeSnap{})
+		st.focusRangeSig = ui.NewSignal(&focusRangeSnap{})
 	}
 	return st.focusRangeSig
 }
@@ -370,9 +369,9 @@ func (st *State) findCurrentSignal() *ui.Signal[int] {
 	return st.findCurrentSig
 }
 
-func (st *State) findColorsSignal() *ui.Signal[findColorPair] {
+func (st *State) findColorsSignal() *ui.Signal[*findColorPair] {
 	if st.findColorsSig == nil {
-		st.findColorsSig = ui.NewSignal(findColorPair{})
+		st.findColorsSig = ui.NewSignal(&findColorPair{})
 	}
 	return st.findColorsSig
 }

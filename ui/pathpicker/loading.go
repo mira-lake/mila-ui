@@ -19,7 +19,7 @@ func (h *binding) loadingIndicator() {
 	c := h.c
 	ui.Watch(func() float32 {
 		v := h.view.Get()
-		if v.reduced || v.Disabled || h.gate.probe.Size().Get().Width > 0 || !visible.Get() || !c.WindowActive().Get() || c.WindowHidden().Get() {
+		if v.reduced || v.Disabled || h.gate.layoutDisabled.Get().Width > 0 || !visible.Get() || !c.WindowActive().Get() || c.WindowHidden().Get() {
 			return 0
 		}
 		return min(motion.FPS60, pace.Get().EffectiveFPS(false))

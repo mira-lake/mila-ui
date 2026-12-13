@@ -6,6 +6,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -457,7 +459,7 @@ func renderCompanionPane(state *CompanionState, o CompanionOptions, preNormalize
 
 	// Self-measure only missing axes when rendered standalone without host-supplied bounds.
 	if !explicitW || !explicitH {
-		ui.Watch(layer.Size().Get, func(v, _ ui.Size) {
+		readers.WatchSnapshot(layer.Size().Get, func(v, _ ui.Size) {
 			if v.Width > 0 && v.Height > 0 && (!explicitW && state.lastAvailW != v.Width || !explicitH && state.lastAvailH != v.Height) {
 				state.lastAvailW = v.Width
 				state.lastAvailH = v.Height
@@ -570,9 +572,11 @@ func renderCompanionAnchorAndPopovers(
 		pill.Style(style.Background(tok.Surface.Raised)).Style(style.BorderWidth(theme.BorderWidthBase), style.BorderColor(edge))
 	}
 
-	available := inputAvailable(pill)
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(pill)
+	hidden := ui.Current().WindowHidden()
 	toggleConfig := func(fromSettings bool) {
-		if !available() {
+		if hidden.Peek() || probe.IsDisabledSync() {
 			return
 		}
 		peek.Set(false)
@@ -668,7 +672,7 @@ func renderCompanionAnchorAndPopovers(
 			state.clearTransient()
 		}
 	})
-	popupAvailable := func() bool { return available() && anchorAvailable() }
+	popupAvailable := func() bool { return !hidden.Peek() && !probe.IsDisabledSync() && anchorAvailable() }
 	renderCompanionConfigPopover(pill, state, prefs, getOrdered, labels, overlayW, reduced, popupAvailable, onPrefsChange)
 
 	{

@@ -8,12 +8,18 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func peekDirection(c *ui.Context) (dir ui.Direction) {
+	readers.Untrack(func() { dir = c.Direction() })
+	return dir
+}
 
 func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*view]) {
 	c, state := h.c, h.state
@@ -129,7 +135,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 					segCopy := seg
 					isLast := i == len(display)-1
 					if i > 0 {
-						ui.Icon(forwardChevron(ui.Untrack(c.Direction))).Style(s.Width(11), s.Height(11), s.TextColor(tok.Text.Tertiary), s.Shrink(0)).AccessHidden(true)
+						ui.Icon(forwardChevron(peekDirection(c))).Style(s.Width(11), s.Height(11), s.TextColor(tok.Text.Tertiary), s.Shrink(0)).AccessHidden(true)
 					}
 					if folded && i == 1 {
 						parentTarget := segs[len(segs)-4].Path
@@ -140,7 +146,7 @@ func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
 							state.navigateTo(parentTarget, sess.style, true, false, o.OnLoadDirectory)
 							o.host.focus()
 						})
-						ui.Icon(forwardChevron(ui.Untrack(c.Direction))).Style(s.Width(11), s.Height(11), s.TextColor(tok.Text.Tertiary), s.Shrink(0)).AccessHidden(true)
+						ui.Icon(forwardChevron(peekDirection(c))).Style(s.Width(11), s.Height(11), s.TextColor(tok.Text.Tertiary), s.Shrink(0)).AccessHidden(true)
 					}
 
 					var glyph *ui.SVG
@@ -186,7 +192,7 @@ func renderDirectorySummary(h *binding, v *view) {
 			Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: v.Disabled || h.state.create.Pending, ReduceMotion: v.reduced},
 			Content: func() {
 				arrow := icons.CornerDownRight()
-				if ui.Untrack(h.c.Direction) == ui.RightToLeft {
+				if peekDirection(h.c) == ui.RightToLeft {
 					arrow = icons.CornerDownLeft()
 				}
 				ui.Icon(arrow).Style(s.Size(14), s.Shrink(0), s.TextColor(tok.Accent.Blue.Text)).AccessHidden(true)

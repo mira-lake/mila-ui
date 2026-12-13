@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -190,7 +191,7 @@ type recorderController struct {
 	winActive ui.Reader[bool]
 	inView    ui.Reader[bool]
 	reduced   ui.Reader[bool]
-	probe     *disabledProbe
+	probe     *paintutil.HostProbe
 	tokReader ui.Reader[*theme.Tokens]
 
 	readValue            func() *ui.Signal[Chord]
@@ -217,17 +218,14 @@ type recorderController struct {
 	readBindings         func() []Binding
 }
 
-func (st *recorderController) liveBinding() recorderBinding {
-	state := ui.Untrack(st.readState)
-	if state == nil {
-		state = &st.defaultState
+func (st *recorderController) liveBinding() (binding recorderBinding) {
+	readers.Untrack(func() {
+		binding = recorderBinding{value: st.readValue(), state: st.readState(), id: st.readID(), scope: st.readScope()}
+	})
+	if binding.state == nil {
+		binding.state = &st.defaultState
 	}
-	return recorderBinding{
-		value: ui.Untrack(st.readValue),
-		state: state,
-		id:    ui.Untrack(st.readID),
-		scope: ui.Untrack(st.readScope),
-	}
+	return binding
 }
 
 func (st *recorderController) bindingMatchesLive() bool {
@@ -235,7 +233,7 @@ func (st *recorderController) bindingMatchesLive() bool {
 }
 
 func (st *recorderController) isUnavailable() bool {
-	return st.duplicateMount || ui.Untrack(st.readOwnDis) || st.probe.Peek() || st.winHidden.Peek() || st.hiddenRoute
+	return st.duplicateMount || ui.Untrack(st.readOwnDis) || st.probe.IsDisabledSync() || st.winHidden.Peek() || st.hiddenRoute
 }
 
 func (st *recorderController) isInteractive() bool {
@@ -350,10 +348,19 @@ func (st *recorderController) reconcileFocusAndCapture() {
 
 	cur := boundChord(st.mountedValue)
 	prevNotice := state.noticePeek()
-	state.core.SyncReservedNotice(toCoreChord(cur), toCorePlatform(ui.Untrack(st.readPlatform)), hostEnv(), ui.Untrack(st.readSuppressReserved))
+	platform, suppress := recordingOptions(st.readPlatform, st.readSuppressReserved)
+	state.core.SyncReservedNotice(toCoreChord(cur), toCorePlatform(platform), hostEnv(), suppress)
 	if state.noticePeek() != prevNotice {
 		state.bump()
 	}
+}
+
+func recordingOptions(platform func() Platform, suppress func() bool) (p Platform, quiet bool) {
+	readers.Untrack(func() {
+		p = readers.Resolve(PlatformAuto, platform)
+		quiet = readers.Resolve(false, suppress)
+	})
+	return p, quiet
 }
 
 func (st *recorderController) commit(next Chord, reason ChangeReason, conflict *Conflict, focusTrigger bool) {
@@ -364,14 +371,14 @@ func (st *recorderController) commit(next Chord, reason ChangeReason, conflict *
 	if state == nil {
 		return
 	}
+	platform, suppress := recordingOptions(st.readPlatform, st.readSuppressReserved)
 	commitRecorderChange(
 		st.c,
 		st.mountedValue,
 		state,
 		st.mountedBinding.id,
 		st.mountedBinding.scope,
-		ui.Untrack(st.readPlatform),
-		ui.Untrack(st.readSuppressReserved),
+		platform, suppress,
 		st.o.OnChange,
 		next,
 		reason,
@@ -389,55 +396,20 @@ func (st *recorderController) commit(next Chord, reason ChangeReason, conflict *
 func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) ui.Element {
 	c := ui.Current()
 
-	readValue := func() *ui.Signal[Chord] {
-		if o.ValueFunc != nil {
-			return o.ValueFunc()
-		}
-		return value
-	}
-	readState := func() *RecorderState {
-		if o.StateFunc != nil {
-			return o.StateFunc()
-		}
-		return state
-	}
-	readID := func() string {
-		if o.BindingIDFunc != nil {
-			return o.BindingIDFunc()
-		}
-		return o.BindingID
-	}
-	readScope := func() string {
-		if o.ScopeFunc != nil {
-			return o.ScopeFunc()
-		}
-		return o.Scope
-	}
+	readValue := readers.Live(value, o.ValueFunc)
+	readState := readers.Live(state, o.StateFunc)
+	readID := readers.Live(o.BindingID, o.BindingIDFunc)
+	readScope := readers.Live(o.Scope, o.ScopeFunc)
 	readLabel := func() string {
-		if o.LabelFunc != nil {
-			if l := o.LabelFunc(); l != "" {
-				return l
-			}
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutLabel", nil)
-		}
-		if o.Label != "" {
-			return o.Label
+		if label := readers.Resolve(o.Label, o.LabelFunc); label != "" {
+			return label
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutLabel", nil)
 	}
-	readCompact := func() bool {
-		if o.CompactFunc != nil {
-			return o.CompactFunc()
-		}
-		return o.Compact
-	}
+	readCompact := readers.Live(o.Compact, o.CompactFunc)
 	readPlaceholder := func() string {
-		if o.PlaceholderFunc != nil {
-			if p := o.PlaceholderFunc(); p != "" {
-				return p
-			}
-		} else if o.Placeholder != "" {
-			return o.Placeholder
+		if text := readers.Resolve(o.Placeholder, o.PlaceholderFunc); text != "" {
+			return text
 		}
 		if readCompact() {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutUnassigned", nil)
@@ -445,99 +417,25 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutPlaceholder", nil)
 	}
 	readRecordingPrompt := func() string {
-		if o.RecordingPromptFunc != nil {
-			if p := o.RecordingPromptFunc(); p != "" {
-				return p
-			}
-		} else if o.RecordingPrompt != "" {
-			return o.RecordingPrompt
+		if prompt := readers.Resolve(o.RecordingPrompt, o.RecordingPromptFunc); prompt != "" {
+			return prompt
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutRecording", nil)
 	}
-	readPlatform := func() Platform {
-		if o.PlatformFunc != nil {
-			return o.PlatformFunc()
-		}
-		return o.Platform
-	}
-	readSize := func() theme.ControlSize {
-		if o.SizeFunc != nil {
-			return o.SizeFunc()
-		}
-		return o.Size
-	}
-	readAutoHide := func() bool {
-		if o.AutoHideActionsFunc != nil {
-			return o.AutoHideActionsFunc()
-		}
-		return o.AutoHideActions
-	}
-	readHideBanner := func() bool {
-		if o.HideConflictBannerFunc != nil {
-			return o.HideConflictBannerFunc()
-		}
-		return o.HideConflictBanner
-	}
-	readHideActions := func() bool {
-		if o.HideActionButtonsFunc != nil {
-			return o.HideActionButtonsFunc()
-		}
-		return o.HideActionButtons
-	}
-	readOwnDis := func() bool {
-		if o.DisabledFunc != nil {
-			return o.DisabledFunc()
-		}
-		return o.Disabled
-	}
-	readClearable := func() bool {
-		if o.ClearableFunc != nil {
-			return o.ClearableFunc()
-		}
-		return o.Clearable
-	}
-	readHasReset := func() bool {
-		if o.HasResetFunc != nil {
-			return o.HasResetFunc()
-		}
-		return o.HasReset
-	}
-	readResetValue := func() Chord {
-		if o.ResetValueFunc != nil {
-			return o.ResetValueFunc()
-		}
-		return o.ResetValue
-	}
-	readAllowSingle := func() bool {
-		if o.AllowSingleKeyFunc != nil {
-			return o.AllowSingleKeyFunc()
-		}
-		return o.AllowSingleKey
-	}
-	readSuppressReserved := func() bool {
-		if o.SuppressReservedWarningFunc != nil {
-			return o.SuppressReservedWarningFunc()
-		}
-		return o.SuppressReservedWarning
-	}
-	readActiveConflicts := func() []Conflict {
-		if o.ActiveConflictsFunc != nil {
-			return o.ActiveConflictsFunc()
-		}
-		return o.ActiveConflicts
-	}
-	readBindingIndex := func() *BindingIndex {
-		if o.BindingIndexFunc != nil {
-			return o.BindingIndexFunc()
-		}
-		return o.BindingIndex
-	}
-	readBindings := func() []Binding {
-		if o.BindingsFunc != nil {
-			return o.BindingsFunc()
-		}
-		return o.Bindings
-	}
+	readPlatform := readers.Live(o.Platform, o.PlatformFunc)
+	readSize := readers.Live(o.Size, o.SizeFunc)
+	readAutoHide := readers.Live(o.AutoHideActions, o.AutoHideActionsFunc)
+	readHideBanner := readers.Live(o.HideConflictBanner, o.HideConflictBannerFunc)
+	readHideActions := readers.Live(o.HideActionButtons, o.HideActionButtonsFunc)
+	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
+	readClearable := readers.Live(o.Clearable, o.ClearableFunc)
+	readHasReset := readers.Live(o.HasReset, o.HasResetFunc)
+	readResetValue := readers.Live(o.ResetValue, o.ResetValueFunc)
+	readAllowSingle := readers.Live(o.AllowSingleKey, o.AllowSingleKeyFunc)
+	readSuppressReserved := readers.Live(o.SuppressReservedWarning, o.SuppressReservedWarningFunc)
+	readActiveConflicts := readers.Live(o.ActiveConflicts, o.ActiveConflictsFunc)
+	readBindingIndex := readers.Live(o.BindingIndex, o.BindingIndexFunc)
+	readBindings := readers.Live(o.Bindings, o.BindingsFunc)
 
 	st := &recorderController{
 		c:                    c,
@@ -593,16 +491,12 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 
 	st.outer = outer
 	st.inView = outer.InView(ui.InViewOptions{})
-	st.probe = attachDisabledProbe(outer, false, func(disabled bool) bool {
-		return disabled && st.mountedState != nil && (st.mountedState.recordingPeek() || st.mountedState.hasConflictPeek())
-	}, func(disabled bool, changed bool) {
-		if !st.alive || !changed {
-			return
-		}
-		if disabled {
-			st.reconcileFocusAndCapture()
-		}
-	})
+	st.probe = paintutil.NewHostProbe(false, nil, nil)
+	st.probe.IsOpen = func() bool {
+		return st.alive && st.mountedState != nil && (st.mountedState.recordingPeek() || st.mountedState.hasConflictPeek())
+	}
+	st.probe.Close = st.reconcileFocusAndCapture
+	st.probe.Attach(outer)
 	st.tokReader = st.probe.Tokens()
 
 	st.attachBinding(st.liveBinding())

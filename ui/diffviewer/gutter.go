@@ -12,13 +12,13 @@ import (
 
 func (local *viewer) paintGutter(input ui.Element) {
 	s := local.d
-	readers.WatchSnapshot(func() observation {
+	readers.WatchSnapshot(func() *observation {
 		ob := local.observed.Get()
 		if !ob.comparing && (!local.config.Get().noBackground || local.controls() || !local.hideStatus()) {
 			local.statsNow()
 		}
 		return ob
-	}, func(_, _ observation) { input.Repaint() })
+	}, func(_, _ *observation) { input.Repaint() })
 	input.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		face := p.Theme()
 		tok := theme.TokensPtrFor(face)

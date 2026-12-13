@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -126,7 +127,7 @@ func renderDiffView(state *DiffViewState, file *ChangeFile, o DiffViewOptions) u
 		})
 
 		body := ui.Column().Key("diff-view-body").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Ref(&state.bodyHandle)
-		ui.Watch(body.Size().Get, func(v, _ ui.Size) {
+		readers.WatchSnapshot(body.Size().Get, func(v, _ ui.Size) {
 			hChanged := isFinitePositive(v.Height) && math.Abs(float64(v.Height-state.lastBodyH)) > 0.5
 			wChanged := isFinitePositive(v.Width) && math.Abs(float64(v.Width-state.lastBodyW)) > 0.5
 			if hChanged || wChanged {

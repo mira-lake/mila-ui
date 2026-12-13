@@ -129,7 +129,7 @@ func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 	btn := ui.ButtonBase().BaseStyle(promptTriggerBase).DimDisabled(false)
 	v.triggerSlot.Bind(btn)
 
-	ui.Watch(v.tokReader.Get, func(tok, _ *theme.Tokens) {
+	readers.WatchSnapshot(v.tokReader.Get, func(tok, _ *theme.Tokens) {
 		tok.ConfigureFocusRing(btn, false)
 	})
 

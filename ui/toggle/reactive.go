@@ -3,6 +3,7 @@ package toggle
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -38,4 +39,9 @@ func measureTextIn(c *ui.Context, text, font string, size float32) float32 {
 		Font: font,
 		Size: size,
 	})
+}
+
+func sampleColor(read func() s.Color) (value s.Color) {
+	readers.Untrack(func() { value = read() })
+	return value
 }

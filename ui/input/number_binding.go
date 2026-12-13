@@ -34,21 +34,7 @@ func newNumberBinding(value *ui.Signal[string], o NumberOptions, limits numberLi
 	b := &numberBinding{alive: true, ownerGen: 1, onChange: o.OnChange}
 	ui.OnCleanup(func() { b.alive = false })
 	b.readClamp, _ = readers.Option(o.ClampOnBlur, o.ClampOnBlurFunc)
-	if o.ValueFunc != nil {
-		selected := ui.NewMemo(o.ValueFunc)
-		b.fallback = ui.NewSignal("")
-		b.readValue = func() *ui.Signal[string] {
-			if sig := selected.Get(); sig != nil {
-				return sig
-			}
-			return b.fallback
-		}
-	} else {
-		if value == nil {
-			value = ui.NewSignal("")
-		}
-		b.readValue = func() *ui.Signal[string] { return value }
-	}
+	_, b.readValue, b.fallback = textOwner(value, o.ValueFunc)
 
 	b.syncLimits(limits)
 	b.owner = b.value()
@@ -69,7 +55,7 @@ func (b *numberBinding) syncLimits(limits numberLimits) bool {
 }
 
 func (b *numberBinding) value() *ui.Signal[string] {
-	return ui.Untrack(b.readValue)
+	return peekText(b.readValue)
 }
 
 func (b *numberBinding) publish() {

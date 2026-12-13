@@ -3,6 +3,7 @@ package filetree
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -37,7 +38,7 @@ func (rt *treeRuntime) mountDisclosure(row ui.TreeRow) {
 	}, func(next, prev state) {
 		// An explicit reveal without a highlight must leave no animation pending.
 		silent := next.reveal != 0 && next.reveal != prev.reveal && !rt.readRevealHighlight()
-		if next.active && prev.active && next.owner == prev.owner && !silent && !rt.probe.SyncDisabled() {
+		if next.active && prev.active && next.owner == prev.owner && !silent && !rt.probe.IsDisabledSync() {
 			if next.value != prev.value {
 				turn.Set(next.value)
 			}
@@ -58,7 +59,7 @@ func (rt *treeRuntime) mountDisclosure(row ui.TreeRow) {
 		glyph.Repaint()
 	})
 	glyph.Draw(func(p *ui.Painter, bounds ui.Rect) {
-		ink := resolvePaintTokens(ui.Untrack(rt.tokens), p.Theme()).Text.Muted
+		ink := paintutil.PaintTokens(rt.probe.Tokens().Peek(), p.Theme()).Text.Muted
 		amount := turn.Peek()
 		if p.Disabled() {
 			amount = turn.Target()

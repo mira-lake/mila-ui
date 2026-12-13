@@ -32,37 +32,28 @@ type sentIdentityKey struct {
 
 func sentCall(state *State, o Options) ui.Element {
 	c := ui.Current()
-	rawReadState := o.StateFunc
-	if rawReadState == nil {
-		rawReadState = func() *State { return state }
-	}
-	rawReadAttempt := o.AttemptFunc
-	if rawReadAttempt == nil {
-		rawReadAttempt = func() Attempt { return o.Attempt }
-	}
+	rawReadState := readers.Live(state, o.StateFunc)
+	rawReadAttempt := readers.Live(o.Attempt, o.AttemptFunc)
 	stateDyn := o.StateFunc != nil
 	attemptDyn := o.AttemptFunc != nil
-	sentOwnerVer := mount.TrackOwner(func() sentIdentityKey {
+	sentOwnerVer := ui.NewMemoFunc(func() *sentIdentityKey {
 		st := rawReadState()
 		att := rawReadAttempt()
-		return sentIdentityKey{
+		return &sentIdentityKey{
 			state:     st,
 			taskID:    att.TaskID,
 			attemptID: att.ID,
 			targetID:  att.TargetID,
 		}
-	})
-	sentKeyMemo := ui.NewMemo(func() sentIdentityKey {
-		return sentOwnerVer.Get().Value
-	})
-	readState := ui.NewMemo(func() *State { return sentKeyMemo.Get().state }).Get
-	readAttempt, _ := readers.Option(o.Attempt, o.AttemptFunc)
-	readObs, obsDyn := readers.Option(o.Observation, o.ObservationFunc)
-	readActions, actionsDyn := readers.Replace(o.Actions, o.ActionsFunc)
-	readLabelsRaw, _ := readers.Option(o.Labels, o.LabelsFunc)
+	}, nil)
+	readState := func() *State { return sentOwnerVer.Get().state }
+	readAttempt := readCardAttempt(o)
+	readObs := cardObservation(o)
+	actions := cardActions(o)
+
 	readBodyHeight, _ := readers.Option(o.BodyHeight, o.BodyHeightFunc)
 	readMaxWidth, maxWDyn := readers.Option(o.MaxWidth, o.MaxWidthFunc)
-	readOwnDisabled, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readOwnDisabled := readers.Value(o.Disabled, o.DisabledFunc)
 	readContent, contentDyn := readers.SlotSource(o.Content, o.ContentFunc)
 	readToolName, _ := readers.Option(o.ToolName, o.ToolNameFunc)
 	readNameWidth, _ := readers.Option(o.NameWidth, o.NameWidthFunc)
@@ -70,20 +61,7 @@ func sentCall(state *State, o Options) ui.Element {
 	readStyle, _ := readers.Option(o.Style, o.StyleFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	tokensBase := theme.TokensOf()
-	initOv := paintutil.InitialThemeOverride(tokensBase.Peek())
-	overrideSig := ui.NewSignal[*ui.Theme](initOv).OwnedWrite()
-	tokens := ui.NewMemo(func() *theme.Tokens {
-		base := tokensBase.Get()
-		if ov := overrideSig.Get(); ov != nil {
-			return theme.TokensPtrFor(ov)
-		}
-		return base
-	})
-
-	labelsMemo := ui.NewMemo(func() Labels {
-		return resolveLabels(c, readLabelsRaw())
-	})
+	labelsMemo := cardLabels(c, o)
 
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -105,26 +83,24 @@ func sentCall(state *State, o Options) ui.Element {
 		root.Style(s.MaxWidth(o.MaxWidth))
 	}
 
-	var probeOwnDis func() bool
-	if ownDisDyn {
-		probeOwnDis = readOwnDisabled
-	}
-	probe := attachHostProbeWithOverride(c, root, probeOwnDis, tokensBase, overrideSig)
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(root)
+	tokens := probe.Tokens()
 	syncUnavailable := func() bool {
-		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled()
+		return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync()
 	}
 
 	mountSentTool := func(id sentIdentityKey) {
-		mountedSnap := ui.Untrack(sentOwnerVer.Get)
+		mountedSnap := sentOwnerVer.Peek()
 		var expSig *ui.Signal[bool]
 		var expFn func() *ui.Signal[bool]
 		if stateDyn || attemptDyn {
 			expFn = func() *ui.Signal[bool] {
 				snap := sentOwnerVer.Get()
-				if snap.Value.state == nil {
+				if snap.state == nil {
 					return nil
 				}
-				return snap.Value.state.expandedSignal()
+				return snap.state.expandedSignal()
 			}
 		} else if id.state != nil {
 			expSig = id.state.expandedSignal()
@@ -147,7 +123,7 @@ func sentCall(state *State, o Options) ui.Element {
 			Icon:          icons.Send(),
 			IconColorFunc: readIconColor,
 			StatusFunc: func() string {
-				return phaseLabel(readObs(), labelsMemo.Get())
+				return phaseLabel(readObs(), *labelsMemo.Get())
 			},
 			StatusIconFunc: func() *ui.SVG {
 				switch readObs().Phase {
@@ -211,7 +187,7 @@ func sentCall(state *State, o Options) ui.Element {
 					})
 			})
 		}
-		if obsDyn {
+		if o.ObservationFunc != nil {
 			hasMeta := ui.NewMemo(func() bool {
 				obs := readObs()
 				return obs.Attention || obs.Unread
@@ -228,7 +204,7 @@ func sentCall(state *State, o Options) ui.Element {
 
 		buildTrailingAction := func() *card.ToolCallAction {
 			att := readAttempt()
-			act := readActions()
+			act := actions.Get()
 			if id.targetID == "" || att.TargetID == "" || act.Session == "" || act.OnIntent == nil {
 				return nil
 			}
@@ -240,11 +216,12 @@ func sentCall(state *State, o Options) ui.Element {
 					if !alive || syncUnavailable() {
 						return
 					}
-					if ui.Untrack(sentOwnerVer.Get) != mountedSnap {
+					if sentOwnerVer.Peek() != mountedSnap {
 						return
 					}
-					liveAtt := ui.Untrack(readAttempt)
-					liveAct := ui.Untrack(readActions)
+					var liveAtt Attempt
+					readers.Untrack(func() { liveAtt = readAttempt() })
+					liveAct := actions.Peek()
 					if liveAtt.TargetID == "" || liveAct.Session == "" || liveAct.OnIntent == nil {
 						return
 					}
@@ -255,10 +232,10 @@ func sentCall(state *State, o Options) ui.Element {
 				},
 			}
 		}
-		if attemptDyn || actionsDyn {
+		if attemptDyn || o.ActionsFunc != nil {
 			heading.TrailingActionFunc = buildTrailingAction
 		} else {
-			heading.TrailingAction = buildTrailingAction()
+			readers.Untrack(func() { heading.TrailingAction = buildTrailingAction() })
 		}
 
 		heading.Detail = func() {
@@ -281,35 +258,9 @@ func sentCall(state *State, o Options) ui.Element {
 						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
 					}),
 				)
-				mountGuardedCopyButton(
-					c,
-					&alive,
-					rawReadState,
-					func() Side { return Sent },
-					rawReadAttempt,
-					func() string { return labelsMemo.Get().Copy },
-					reduced,
-					readOwnDisabled,
-					probe,
-					syncUnavailable,
-				)
-				showDetails := ui.NewMemo(func() bool {
-					return readActions().Details != "" && readActions().OnIntent != nil
-				})
-				ui.Show(showDetails, func() {
-					mountIntentAction(
-						&alive,
-						OpenDetails,
-						rawReadState,
-						func() Side { return Sent },
-						rawReadAttempt,
-						readActions,
-						func() string { return readActions().Details },
-						reduced,
-						readOwnDisabled,
-						syncUnavailable,
-					)
-				})
+				footer := newCardFooter(rawReadState, readers.Fixed(Sent), rawReadAttempt, actions, probe, readOwnDisabled, reduced)
+				footer.copyButton(func() string { return labelsMemo.Get().Copy })
+				footer.details()
 			})
 		}
 
@@ -318,9 +269,9 @@ func sentCall(state *State, o Options) ui.Element {
 
 	root.Children(func() {
 		if stateDyn || attemptDyn {
-			ui.DynamicOn(sentKeyMemo.Get, mountSentTool)
+			mount.Keyed(func() sentIdentityKey { return *sentOwnerVer.Get() }, mountSentTool)
 		} else {
-			mountSentTool(ui.Untrack(sentKeyMemo.Get))
+			mountSentTool(*sentOwnerVer.Peek())
 		}
 	})
 
@@ -339,7 +290,7 @@ func mountDispatchTrace(
 	readState func() *State,
 	readObs func() Observation,
 	reduced ui.Reader[bool],
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	readOwnDisabled func() bool,
 	tokens ui.Reader[*theme.Tokens],
 ) {
@@ -374,15 +325,11 @@ func mountDispatchTrace(
 			st:      readState(),
 			phase:   readObs().Phase,
 			reduced: reduced.Get(),
-			dis: func() bool {
-				pd := probe.Disabled().Get()
-				od := readOwnDisabled()
-				return pd || od
-			}(),
-			active: winActive.Get(),
-			hidden: winHidden.Get(),
-			inView: inView.Get(),
-			dir:    dirReader.Get(),
+			dis:     readOwnDisabled() || probe.IsDisabledSync(),
+			active:  winActive.Get(),
+			hidden:  winHidden.Get(),
+			inView:  inView.Get(),
+			dir:     dirReader.Get(),
 		}
 	}, func(in, _ traceIn) {
 		if !alive {
@@ -436,7 +383,7 @@ func mountDispatchTrace(
 			pacer.Cancel()
 			return
 		}
-		if reduced.Peek() || probe.Disabled().Peek() || ui.Untrack(readOwnDisabled) || !winActive.Peek() || winHidden.Peek() || !inView.Peek() {
+		if reduced.Peek() || probe.IsDisabledSync() || ui.Untrack(readOwnDisabled) || !winActive.Peek() || winHidden.Peek() || !inView.Peek() {
 			paintedTrace = false
 			pacer.Cancel()
 			return

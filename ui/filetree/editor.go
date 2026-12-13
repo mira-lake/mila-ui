@@ -191,7 +191,7 @@ func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, ac
 		return row.FocusWithin()
 	}, func(foc, _ bool) {
 		if rt.alive {
-			syncSignal(rt.editorFocusWithin, foc)
+			rt.editorFocusWithin.Set(foc)
 			if foc {
 				rt.editorHadFocus = true
 			}
@@ -254,7 +254,7 @@ func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, ac
 			rt.activeEditorInput = nil
 			rt.activeEditorPreedit = nil
 		}
-		syncSignal(rt.editorFocusWithin, false)
+		rt.editorFocusWithin.Set(false)
 	})
 }
 

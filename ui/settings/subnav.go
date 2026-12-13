@@ -117,9 +117,9 @@ type subNavItemSnap struct {
 	byID  map[string]SubNavItem
 }
 
-func buildSubNavSnap(items []SubNavItem) subNavItemSnap {
+func buildSubNavSnap(items []SubNavItem) *subNavItemSnap {
 	if len(items) == 0 {
-		return subNavItemSnap{}
+		return &subNavItemSnap{}
 	}
 	keys := make([]string, len(items))
 	byID := make(map[string]SubNavItem, len(items))
@@ -127,7 +127,7 @@ func buildSubNavSnap(items []SubNavItem) subNavItemSnap {
 		keys[i] = it.ID
 		byID[it.ID] = it
 	}
-	return subNavItemSnap{items: items, keys: keys, byID: byID}
+	return &subNavItemSnap{items: items, keys: keys, byID: byID}
 }
 
 // SubNavLayout composes in-page secondary navigation (horizontal tabs or a
@@ -137,29 +137,30 @@ func buildSubNavSnap(items []SubNavItem) subNavItemSnap {
 // retains its active tab in component-local state. If activeID is empty or
 // points to a missing/disabled item, the first enabled item is presented.
 func SubNavLayout[V ui.ListValue[SubNavItem]](activeID *ui.Signal[string], items V, o SubNavOptions, content func(activeID string)) ui.Element {
-	c := ui.Current()
-	read, _ := readers.CloneSource(items, slices.Clone[[]SubNavItem])
-	return mountSubNav(c, activeID, ui.NewMemoFunc(read, slices.Equal), o, content)
+	return mountSubNav(activeID, readers.ListOf[SubNavItem](items), o, content)
 }
 
-func mountSubNav(c *ui.Context, activeID *ui.Signal[string], itemsMemo *ui.Memo[[]SubNavItem], o SubNavOptions, content func(string)) ui.Element {
-	snapMemo := ui.NewMemoFunc(func() subNavItemSnap {
-		return buildSubNavSnap(itemsMemo.Get())
-	}, nil)
+func mountSubNav(activeID *ui.Signal[string], source readers.List[SubNavItem], o SubNavOptions, content func(string)) ui.Element {
+	c := ui.Current()
+	snapMemo := ui.NewMemoFunc(func() *subNavItemSnap {
+		items := source.Static
+		if source.Live != nil {
+			items = slices.Clone(source.Live())
+		}
+		return buildSubNavSnap(items)
+	}, func(a, b *subNavItemSnap) bool { return slices.Equal(a.items, b.items) })
 
 	readLabel := readers.Value(o.Label, o.LabelFunc)
-	readOrient := readers.Value(o.Orientation, o.OrientationFunc)
+	readOrient := readers.Live(o.Orientation, o.OrientationFunc)
 	readStyle := readers.Value(o.Style, o.StyleFunc)
-	readBreakpoint := readers.Value(o.VerticalBreakpoint, o.VerticalBreakpointFunc)
+	readBreakpoint := readers.Live(o.VerticalBreakpoint, o.VerticalBreakpointFunc)
 	readRailW := readers.Value(o.RailWidth, o.RailWidthFunc)
 	readVH := readers.Value(o.ViewportHeight, o.ViewportHeightFunc)
 	readFillH := readers.Value(o.FillHeight, o.FillHeightFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
-	readPanelOwnsScroll := readers.Value(o.PanelOwnsScroll, o.PanelOwnsScrollFunc)
+	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
+	readPanelOwnsScroll := readers.Live(o.PanelOwnsScroll, o.PanelOwnsScrollFunc)
 
-	ownDisabled := ui.NewMemo(readOwnDis)
-	reduced := combineReduce(readReduce)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	localActive := ui.NewSignal("")
 	activeSigMemo := ui.NewMemo(func() *ui.Signal[string] {
@@ -178,28 +179,28 @@ func mountSubNav(c *ui.Context, activeID *ui.Signal[string], itemsMemo *ui.Memo[
 	readActiveOwner := mount.OwnerGeneration(activeSigMemo.Get)
 
 	resolvedIdxMemo := ui.NewMemo(func() int {
-		return resolveSubNavIndex(activeSigMemo.Get().Get(), itemsMemo.Get())
+		return resolveSubNavIndex(activeSigMemo.Get().Get(), snapMemo.Get().items)
 	})
 	resolvedIDMemo := ui.NewMemo(func() string {
 		idx := resolvedIdxMemo.Get()
-		its := itemsMemo.Get()
+		its := snapMemo.Get().items
 		if idx < 0 || idx >= len(its) {
 			return ""
 		}
 		return its[idx].ID
 	})
-	resolvedLabelMemo := ui.NewMemo(func() string {
+	panelLabel := func() string {
 		idx := resolvedIdxMemo.Get()
-		its := itemsMemo.Get()
+		its := snapMemo.Get().items
 		if idx < 0 || idx >= len(its) {
 			return ""
 		}
 		return its[idx].Label
-	})
+	}
 
 	// Seed empty activeID signal with first enabled item without overwriting
 	// an explicit missing/disabled caller ID (fallback display semantics).
-	ui.Watch(func() [2]string {
+	readers.WatchSnapshot(func() [2]string {
 		return [2]string{activeSigMemo.Get().Get(), resolvedIDMemo.Get()}
 	}, func(cur, _ [2]string) {
 		if cur[0] == "" && cur[1] != "" {
@@ -221,13 +222,9 @@ func mountSubNav(c *ui.Context, activeID *ui.Signal[string], itemsMemo *ui.Memo[
 	navScroll := ui.NewScrollState()
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0))
-	probe := paintutil.ObserveHost(root)
+	probe, hostDisabled := settingsHost(root, ownDisabled)
 	tokens := ui.NewMemo(probe.Tokens().Get)
-	dirMemo := ui.NewMemo(func() ui.Direction { return mount.Direction(c, root) })
-	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.Get()
-	})
-	root.AccessDisabled(hostDisabled)
+	direction := mount.WatchDirection(c, root)
 
 	rootSize := root.Size()
 	winSize := c.Size()
@@ -282,15 +279,15 @@ func mountSubNav(c *ui.Context, activeID *ui.Signal[string], itemsMemo *ui.Memo[
 		ui.DynamicOn(cardStyleMemo.Get, func(isCard bool) {
 			if isCard {
 				renderCardSubNav(
-					c, probe, tokens, activeSigMemo, itemsMemo, resolvedIDMemo,
+					c, probe, tokens, activeSigMemo, snapMemo, resolvedIDMemo,
 					o, readLabel, ownDisabled, hostDisabled, reduced,
 					boundedMemo, wrapPanelScrollMemo, panelScroll, content,
 				)
 				return
 			}
 			renderDefaultSubNav(
-				c, root, probe, tokens, dirMemo, activeSigMemo, readActiveOwner, itemsMemo, snapMemo,
-				resolvedIDMemo, resolvedLabelMemo, o, readLabel, readRailW,
+				c, root, probe, tokens, direction, activeSigMemo, readActiveOwner, snapMemo,
+				resolvedIDMemo, panelLabel, o, readLabel, readRailW,
 				effectiveWidthMemo, verticalMemo, ownDisabled, hostDisabled, reduced,
 				boundedMemo, wrapPanelScrollMemo, panelScroll, navScroll, content,
 			)
@@ -305,35 +302,29 @@ func renderDefaultSubNav(
 	root ui.Element,
 	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
-	dirMemo *ui.Memo[ui.Direction],
+	direction ui.Reader[ui.Direction],
 	activeSigMemo *ui.Memo[*ui.Signal[string]],
 	readActiveOwner func() uint64,
-	itemsMemo *ui.Memo[[]SubNavItem],
-	snapMemo *ui.Memo[subNavItemSnap],
+	snapMemo *ui.Memo[*subNavItemSnap],
 	resolvedIDMemo *ui.Memo[string],
-	resolvedLabelMemo *ui.Memo[string],
+	panelLabel func() string,
 	o SubNavOptions,
 	readLabel func() string,
 	readRailW func() float32,
 	effectiveWidthMemo *ui.Memo[float32],
 	verticalMemo *ui.Memo[bool],
-	ownDisabled *ui.Memo[bool],
+	ownDisabled func() bool,
 	hostDisabled *ui.Memo[bool],
-	reduced *ui.Memo[bool],
+	reduced ui.Reader[bool],
 	boundedMemo *ui.Memo[bool],
 	wrapPanelScrollMemo *ui.Memo[bool],
 	panelScroll *ui.ScrollState,
 	navScroll *ui.ScrollState,
 	content func(activeID string),
 ) {
-	railMetricsMemo := ui.NewMemo(func() [2]float32 {
-		rw, rg := subNavRailSize(readRailW(), effectiveWidthMemo.Get(), verticalMemo.Get())
-		return [2]float32{rw, rg}
-	})
-
-	keysMemo := ui.NewMemoFunc(func() []string {
-		return snapMemo.Get().keys
-	}, slices.Equal)
+	railMetrics := func() (float32, float32) {
+		return subNavRailSize(readRailW(), effectiveWidthMemo.Get(), verticalMemo.Get())
+	}
 
 	rootInView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
@@ -343,73 +334,13 @@ func renderDefaultSubNav(
 	var listEl ui.Element
 	var deckEl ui.Element
 	var panelEl ui.Element
-	var pillCanvas ui.Element
-
-	// Pure-paint active pill state (Made == 0, Measured == 0 during spring glides).
-	pillX := ui.NewAnimated(0, subNavPillSpring)
-	pillY := ui.NewAnimated(0, subNavPillSpring)
-	pillW := ui.NewAnimated(0, subNavPillSpring)
-	pillH := ui.NewAnimated(0, subNavPillSpring)
-	pillHasRect := false
-	var pillLastTarget ui.Rect
-	var pillLastDeckSize [2]float32
-	pillPostPending := false
+	pill := newSubNavPill()
 	pillAlive := true
 	ui.OnCleanup(func() { pillAlive = false })
-
 	var deckInView ui.Reader[bool]
 
-	pillAnimating := func() bool {
-		return !ui.Untrack(pillX.Settled) || !ui.Untrack(pillY.Settled) || !ui.Untrack(pillW.Settled) || !ui.Untrack(pillH.Settled)
-	}
-
-	snapPill := func(r ui.Rect) {
-		pillX.Jump(r.X)
-		pillX.Stop()
-		pillY.Jump(r.Y)
-		pillY.Stop()
-		pillW.Jump(r.W)
-		pillW.Stop()
-		pillH.Jump(r.H)
-		pillH.Stop()
-		pillHasRect = true
-		pillLastTarget = r
-		if deckEl.Valid() {
-			db := deckEl.LayoutBounds()
-			pillLastDeckSize = [2]float32{db.W, db.H}
-		}
-		if pillCanvas.Valid() {
-			pillCanvas.Repaint()
-		}
-	}
-
-	clearPill := func() {
-		pillHasRect = false
-		pillLastTarget = ui.Rect{}
-		pillX.Stop()
-		pillY.Stop()
-		pillW.Stop()
-		pillH.Stop()
-		if pillCanvas.Valid() {
-			pillCanvas.Repaint()
-		}
-	}
-
-	animatePill := func(r ui.Rect) {
-		pillX.Animate(r.X, subNavPillSpring)
-		pillY.Animate(r.Y, subNavPillSpring)
-		pillW.Animate(r.W, subNavPillSpring)
-		pillH.Animate(r.H, subNavPillSpring)
-		pillHasRect = true
-		pillLastTarget = r
-		if deckEl.Valid() {
-			db := deckEl.LayoutBounds()
-			pillLastDeckSize = [2]float32{db.W, db.H}
-		}
-	}
-
 	canAnimatePillNow := func() bool {
-		if ownDisabled.Peek() || probe.IsDisabledSync() || reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !rootInView.Peek() {
+		if ui.Untrack(ownDisabled) || probe.IsDisabledSync() || reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !rootInView.Peek() {
 			return false
 		}
 		if deckInView != nil && !deckInView.Peek() {
@@ -421,30 +352,40 @@ func renderDefaultSubNav(
 	retargetPill := func(animate bool) {
 		id := resolvedIDMemo.Peek()
 		if id == "" || !deckEl.Valid() {
-			clearPill()
+			pill.clear()
 			return
 		}
 		tabEl, ok := tabEls[id]
 		if !ok || !tabEl.Valid() {
-			clearPill()
+			pill.clear()
 			return
 		}
 		target := subNavRelativeBounds(tabEl.LayoutBounds(), deckEl.LayoutBounds())
 		if target.W <= 0 || target.H <= 0 {
 			return
 		}
-		if animate && pillHasRect && canAnimatePillNow() {
-			animatePill(target)
-		} else {
-			snapPill(target)
+		pill.move(target, deckEl, animate && pill.hasRect && canAnimatePillNow())
+	}
+
+	var pending bool
+	postTarget := func(animate bool) {
+		if pending || !pillAlive {
+			return
 		}
+		pending = true
+		c.Post(func() {
+			pending = false
+			if pillAlive {
+				retargetPill(animate)
+			}
+		})
 	}
 
 	selectByID := func(nextID string, moveFocus bool) {
 		if nextID == "" || probe.IsDisabledSync() || hostDisabled.Peek() {
 			return
 		}
-		its := itemsMemo.Peek()
+		its := snapMemo.Peek().items
 		found := false
 		for _, it := range its {
 			if it.ID == nextID && !it.Disabled {
@@ -455,7 +396,7 @@ func renderDefaultSubNav(
 		if !found {
 			return
 		}
-		activeSig := ui.Untrack(activeSigMemo.Get)
+		activeSig := activeSigMemo.Peek()
 		if activeSig.Peek() != nextID {
 			activeSig.Set(nextID)
 			if o.OnChange != nil {
@@ -464,8 +405,8 @@ func renderDefaultSubNav(
 		}
 		// Resolve again in case OnChange disabled or reordered items synchronously.
 		targetID := nextID
-		if idx := resolveSubNavIndex(activeSig.Peek(), itemsMemo.Peek()); idx >= 0 {
-			targetID = itemsMemo.Peek()[idx].ID
+		if idx := resolveSubNavIndex(activeSig.Peek(), snapMemo.Peek().items); idx >= 0 {
+			targetID = snapMemo.Peek().items[idx].ID
 		}
 		if tab, ok := tabEls[targetID]; ok && tab.Valid() {
 			if moveFocus {
@@ -493,9 +434,10 @@ func renderDefaultSubNav(
 					attrs = append(attrs, s.Grow(0), s.MinHeight(s.Auto))
 				}
 				if vert {
+					_, gap := railMetrics()
 					attrs = append(attrs,
 						s.Direction(s.Horizontal),
-						s.Gap(railMetricsMemo.Get()[1]),
+						s.Gap(gap),
 						s.Align(s.Stretch),
 					)
 				} else {
@@ -552,22 +494,11 @@ func renderDefaultSubNav(
 
 			deck.Children(func() {
 				// Pure-paint active pill underlay canvas (ZIndex -1).
-				pillCanvas = ui.Box().
-					PassThrough(true).
-					IgnoreInput(true).
-					AccessHidden(true).
-					DimDisabled(false).
-					Style(paintutil.UnderlayStyle)
+				pill.canvas = ui.Box().PassThrough(true).IgnoreInput(true).AccessHidden(true).
+					DimDisabled(false).Style(paintutil.UnderlayStyle)
+				readers.WatchSnapshot(pill.bounds, func(_, _ ui.Rect) { pill.repaint() })
 
-				ui.Watch(func() [4]float32 {
-					return [4]float32{pillX.Get(), pillY.Get(), pillW.Get(), pillH.Get()}
-				}, func(_, _ [4]float32) {
-					if pillCanvas.Valid() {
-						pillCanvas.Repaint()
-					}
-				})
-
-				pillCanvas.Draw(func(p *ui.Painter, deckRect ui.Rect) {
+				pill.canvas.Draw(func(p *ui.Painter, deckRect ui.Rect) {
 					id := resolvedIDMemo.Peek()
 					if id == "" {
 						return
@@ -582,63 +513,27 @@ func renderDefaultSubNav(
 						return
 					}
 
-					deckResized := math.Abs(float64(curDeck.W-pillLastDeckSize[0])) > 0.5 ||
-						math.Abs(float64(curDeck.H-pillLastDeckSize[1])) > 0.5
-					animating := pillAnimating()
-
-					var drawRel ui.Rect
+					resized := math.Abs(float64(curDeck.W-pill.deckSize[0])) > 0.5 ||
+						math.Abs(float64(curDeck.H-pill.deckSize[1])) > 0.5
+					moved := !rectNear(curTarget, pill.target)
+					drawRel := curTarget
 					switch {
-					case !pillHasRect:
-						// First paint: draw immediately at live rect and post one snap to seed springs.
-						drawRel = curTarget
-						if !pillPostPending && pillAlive {
-							pillPostPending = true
-							c.Post(func() {
-								pillPostPending = false
-								if pillAlive {
-									retargetPill(false)
-								}
-							})
+					case !pill.hasRect:
+						// Paint the first layout immediately, then seed the springs.
+						postTarget(false)
+					case pill.animating() && !resized:
+						drawRel = pill.peek()
+						if moved {
+							postTarget(true)
 						}
-					case animating && !deckResized:
-						// Keep gliding smoothly even if bold font weight slightly shifted target width.
-						drawRel = ui.Rect{
-							X: pillX.Peek(),
-							Y: pillY.Peek(),
-							W: pillW.Peek(),
-							H: pillH.Peek(),
-						}
-						if !rectNear(curTarget, pillLastTarget) && !pillPostPending && pillAlive {
-							pillPostPending = true
-							c.Post(func() {
-								pillPostPending = false
-								if pillAlive {
-									retargetPill(true)
-								}
-							})
-						}
-					case !rectNear(curTarget, pillLastTarget) || deckResized:
-						// Resting pill whose geometry shifted (resize, wrap, bold width, or reduced motion):
-						// draw immediately at live layout rect; only post a snap when springs can later glide.
-						drawRel = curTarget
-						pillLastTarget = curTarget
-						pillLastDeckSize = [2]float32{curDeck.W, curDeck.H}
-						if canAnimatePillNow() && !pillPostPending && pillAlive {
-							pillPostPending = true
-							c.Post(func() {
-								pillPostPending = false
-								if pillAlive {
-									retargetPill(false)
-								}
-							})
+					case moved || resized:
+						pill.target = curTarget
+						pill.deckSize = [2]float32{curDeck.W, curDeck.H}
+						if canAnimatePillNow() {
+							postTarget(false)
 						}
 					default:
-						drawRel = ui.Rect{
-							X: pillX.Peek(),
-							Y: pillY.Peek(),
-							W: pillW.Peek(),
-							H: pillH.Peek(),
-						}
+						drawRel = pill.peek()
 					}
 					if drawRel.W <= 0 || drawRel.H <= 0 {
 						return
@@ -646,8 +541,8 @@ func renderDefaultSubNav(
 
 					tok := paintTokens(p, tokens)
 					vert := verticalMemo.Peek()
-					rtl := dirMemo.Peek() == ui.RightToLeft
-					dis := p.Disabled() || ownDisabled.Peek()
+					rtl := direction.Peek() == ui.RightToLeft
+					dis := p.Disabled() || ui.Untrack(ownDisabled)
 
 					pillRadius := tok.Radius.Card
 					face, edge, mark := tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark
@@ -744,7 +639,7 @@ func renderDefaultSubNav(
 					if k.Mods != 0 || probe.IsDisabledSync() || hostDisabled.Peek() {
 						return false
 					}
-					its := itemsMemo.Peek()
+					its := snapMemo.Peek().items
 					if len(its) == 0 {
 						return false
 					}
@@ -763,7 +658,7 @@ func renderDefaultSubNav(
 					}
 
 					vert := verticalMemo.Peek()
-					rtl := dirMemo.Peek() == ui.RightToLeft
+					rtl := direction.Peek() == ui.RightToLeft
 					targetIdx := -1
 					switch k.Key {
 					case ui.KeyHome:
@@ -805,9 +700,9 @@ func renderDefaultSubNav(
 				})
 
 				list.Children(func() {
-					ui.For(keysMemo, func(id string) string { return id }, func(itemID string) {
+					ui.For[string, string](func() []string { return snapMemo.Get().keys }, func(id string) string { return id }, func(itemID string) {
 						renderSubNavTab(
-							probe, tokens, dirMemo, snapMemo, resolvedIDMemo,
+							probe, tokens, direction, snapMemo, resolvedIDMemo,
 							verticalMemo, ownDisabled, hostDisabled, readActiveOwner, itemID,
 							tabEls, func() { selectByID(itemID, true) },
 						)
@@ -831,9 +726,9 @@ func renderDefaultSubNav(
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					vert := verticalMemo.Get()
-					rtl := dirMemo.Get() == ui.RightToLeft
+					rtl := direction.Get() == ui.RightToLeft
 					if vert {
-						rw := railMetricsMemo.Get()[0]
+						rw, _ := railMetrics()
 						attrs := []s.Attr{
 							s.Width(rw),
 							s.Padding(0),
@@ -881,76 +776,8 @@ func renderDefaultSubNav(
 				wrapScroll: wrapPanelScrollMemo.Get(),
 			}
 		}, func(pk panelMountKey) {
-			var panel ui.Element
-			if pk.wrapScroll {
-				sc := ui.ScrollView().
-					Role(ui.RoleRegion).
-					TrackScroll(panelScroll).
-					Style(
-						s.MinWidth(0),
-						s.Grow(1),
-						s.MinHeight(0),
-						s.Gap(22),
-						s.Dynamic(func() s.Attr {
-							if verticalMemo.Get() {
-								return s.Of(s.Height(s.Fill), s.Width(s.Auto), s.Padding(0, 2, 16, 2))
-							}
-							return s.Of(s.Width(s.Fill), s.Height(s.Auto), s.Padding(4, 2, 16, 2))
-						}),
-					)
-				showFadeMemo := ui.NewMemo(func() bool { return panelScroll.Y() > 2 })
-				ui.Watch(showFadeMemo.Get, func(_, _ bool) {
-					if sc.Valid() {
-						sc.Repaint()
-					}
-				})
-				sc.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-					if !showFadeMemo.Peek() {
-						return
-					}
-					fadeH := min(float32(18), r.H*0.24)
-					if fadeH > 0 && r.W > 0 {
-						fadeBg := resolveColor(pt, paintTokens(pt, tokens).Surface.Canvas)
-						pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}, ui.LinearGradient{
-							From:  fadeBg,
-							To:    paintutil.TransparentOf(fadeBg),
-							Angle: 180,
-							Start: 0.18,
-						}, 0)
-					}
-				})
-				panel = sc
-			} else if pk.bounded {
-				panel = ui.Column().
-					Role(ui.RoleRegion).
-					Style(
-						s.MinWidth(0),
-						s.Grow(1),
-						s.MinHeight(0),
-						s.Gap(22),
-						s.Dynamic(func() s.Attr {
-							if verticalMemo.Get() {
-								return s.Of(s.Height(s.Fill), s.Width(s.Auto))
-							}
-							return s.Of(s.Width(s.Fill), s.Height(s.Auto))
-						}),
-					)
-			} else {
-				panel = ui.Column().
-					Role(ui.RoleRegion).
-					Style(
-						s.MinWidth(0),
-						s.Gap(22),
-						s.Dynamic(func() s.Attr {
-							if verticalMemo.Get() {
-								return s.Of(s.Grow(1), s.Width(s.Auto))
-							}
-							return s.Of(s.Grow(0), s.Width(s.Fill))
-						}),
-					)
-			}
-
-			panel.Label(resolvedLabelMemo)
+			panel := pk.panel(verticalMemo, panelScroll, tokens)
+			panel.Label(panelLabel)
 			panelEl = panel
 			if pk.id != "" {
 				if tab, ok := tabEls[pk.id]; ok && tab.Valid() {
@@ -984,7 +811,7 @@ func renderDefaultSubNav(
 
 	// Selection changes: scroll active tab into view, preserve list focus on
 	// disable/removal, reset unmanaged panel scroll, link ARIA Controls, animate pill.
-	lastTabID := ui.Untrack(resolvedIDMemo.Get)
+	lastTabID := resolvedIDMemo.Peek()
 	selInit := false
 	ui.Watch(resolvedIDMemo.Get, func(nextID, _ string) {
 		if !selInit {
@@ -1008,7 +835,7 @@ func renderDefaultSubNav(
 				// Keep focus off disabled tabs and let Tab leave the empty group.
 				listEl.TabStop(false).Focus()
 			}
-			clearPill()
+			pill.clear()
 			return
 		}
 		if tab, ok := tabEls[nextID]; ok && tab.Valid() {
@@ -1028,12 +855,12 @@ func renderDefaultSubNav(
 	// Layout/order/resize changes (excluding pure selection changes): snap pill
 	// and reveal active tab after the new layout settles.
 	layoutInit := false
-	ui.WatchFunc(func() layoutChangeKey {
+	readers.WatchFunc(func() layoutChangeKey {
 		sz := root.Size().Get()
 		return layoutChangeKey{
 			vert: verticalMemo.Get(),
-			dir:  dirMemo.Get(),
-			keys: slices.Clone(snapMemo.Get().keys),
+			dir:  direction.Get(),
+			keys: snapMemo.Get().keys,
 			w:    math.Round(float64(sz.Width)),
 			h:    math.Round(float64(sz.Height)),
 		}
@@ -1060,7 +887,7 @@ func renderDefaultSubNav(
 	})
 
 	// Stop in-flight pill spring immediately when any guard engages.
-	canAnimMemo := ui.NewMemo(func() bool {
+	canAnimate := func() bool {
 		if hostDisabled.Get() || reduced.Get() || winHidden.Get() || !winActive.Get() || !rootInView.Get() {
 			return false
 		}
@@ -1068,22 +895,145 @@ func renderDefaultSubNav(
 			return false
 		}
 		return true
-	})
-	ui.Watch(canAnimMemo.Get, func(ok, _ bool) {
-		if !ok && (!ui.Untrack(pillX.Settled) || !ui.Untrack(pillY.Settled) || !ui.Untrack(pillW.Settled) || !ui.Untrack(pillH.Settled)) {
-			if pillHasRect {
-				snapPill(pillLastTarget)
+	}
+	ui.Watch(canAnimate, func(ok, _ bool) {
+		if !ok && pill.animating() {
+			if pill.hasRect {
+				pill.move(pill.target, deckEl, false)
 			} else {
-				clearPill()
+				pill.clear()
 			}
 		}
 	})
+}
+
+// The four springs repaint one passive canvas without invalidating layout.
+type subNavPill struct {
+	x, y, w, h *ui.Animated
+	canvas     ui.Element
+	target     ui.Rect
+	deckSize   [2]float32
+	hasRect    bool
+}
+
+func newSubNavPill() *subNavPill {
+	return &subNavPill{
+		x: ui.NewAnimated(0, subNavPillSpring), y: ui.NewAnimated(0, subNavPillSpring),
+		w: ui.NewAnimated(0, subNavPillSpring), h: ui.NewAnimated(0, subNavPillSpring),
+	}
+}
+
+func (p *subNavPill) bounds() ui.Rect {
+	return ui.Rect{X: p.x.Get(), Y: p.y.Get(), W: p.w.Get(), H: p.h.Get()}
+}
+
+func (p *subNavPill) peek() ui.Rect {
+	return ui.Rect{X: p.x.Peek(), Y: p.y.Peek(), W: p.w.Peek(), H: p.h.Peek()}
+}
+
+func (p *subNavPill) animating() bool {
+	return !ui.Untrack(p.x.Settled) || !ui.Untrack(p.y.Settled) || !ui.Untrack(p.w.Settled) || !ui.Untrack(p.h.Settled)
+}
+
+func (p *subNavPill) repaint() {
+	if p.canvas.Valid() {
+		p.canvas.Repaint()
+	}
+}
+
+func (p *subNavPill) clear() {
+	p.hasRect = false
+	p.target = ui.Rect{}
+	p.x.Stop()
+	p.y.Stop()
+	p.w.Stop()
+	p.h.Stop()
+	p.repaint()
+}
+
+func (p *subNavPill) move(r ui.Rect, deck ui.Element, animate bool) {
+	p.hasRect = true
+	p.target = r
+	if deck.Valid() {
+		db := deck.LayoutBounds()
+		p.deckSize = [2]float32{db.W, db.H}
+	}
+	if animate {
+		p.x.Animate(r.X, subNavPillSpring)
+		p.y.Animate(r.Y, subNavPillSpring)
+		p.w.Animate(r.W, subNavPillSpring)
+		p.h.Animate(r.H, subNavPillSpring)
+		return
+	}
+	paintutil.Snap(p.x, r.X)
+	paintutil.Snap(p.y, r.Y)
+	paintutil.Snap(p.w, r.W)
+	paintutil.Snap(p.h, r.H)
+	p.repaint()
 }
 
 type panelMountKey struct {
 	id         string
 	bounded    bool
 	wrapScroll bool
+}
+
+func (k panelMountKey) panel(vertical ui.Reader[bool], scroll *ui.ScrollState, tokens ui.Reader[*theme.Tokens]) ui.Element {
+	var panel ui.Element
+	if k.wrapScroll {
+		panel = ui.ScrollView().TrackScroll(scroll)
+		bindPanelFade(panel, scroll, nil, func(p *ui.Painter) s.Color { return paintTokens(p, tokens).Surface.Canvas })
+	} else {
+		panel = ui.Column()
+	}
+	panel.Role(ui.RoleRegion).Style(s.MinWidth(0), s.Gap(22))
+	if k.bounded {
+		panel.Style(s.Grow(1), s.MinHeight(0))
+	}
+	return panel.Style(s.Dynamic(func() s.Attr {
+		vert := vertical.Get()
+		if !k.bounded {
+			if vert {
+				return s.Of(s.Grow(1), s.Width(s.Auto))
+			}
+			return s.Of(s.Grow(0), s.Width(s.Fill))
+		}
+		var padding s.Attr
+		if k.wrapScroll {
+			if vert {
+				padding = s.Padding(0, 2, 16, 2)
+			} else {
+				padding = s.Padding(4, 2, 16, 2)
+			}
+		}
+		if vert {
+			return s.Of(s.Height(s.Fill), s.Width(s.Auto), padding)
+		}
+		return s.Of(s.Width(s.Fill), s.Height(s.Auto), padding)
+	}))
+}
+
+func bindPanelFade(sc ui.Element, scroll *ui.ScrollState, observe func(ui.Element), background func(*ui.Painter) s.Color) {
+	var visible bool
+	ui.Watch(func() bool { return scroll.Y() > 2 }, func(on, _ bool) {
+		visible = on
+		if sc.Valid() {
+			sc.Repaint()
+		}
+	})
+	sc.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if observe != nil {
+			observe(sc)
+		}
+		h := min(float32(18), r.H*0.24)
+		if !visible || h <= 0 || r.W <= 0 {
+			return
+		}
+		bg := resolveColor(p, background(p))
+		p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: h}, ui.LinearGradient{
+			From: bg, To: paintutil.TransparentOf(bg), Angle: 180, Start: 0.18,
+		}, 0)
+	})
 }
 
 type layoutChangeKey struct {
@@ -1097,45 +1047,33 @@ type layoutChangeKey struct {
 func renderSubNavTab(
 	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
-	dirMemo *ui.Memo[ui.Direction],
-	snapMemo *ui.Memo[subNavItemSnap],
+	direction ui.Reader[ui.Direction],
+	snapMemo *ui.Memo[*subNavItemSnap],
 	resolvedIDMemo *ui.Memo[string],
 	verticalMemo *ui.Memo[bool],
-	ownDisabled *ui.Memo[bool],
+	ownDisabled func() bool,
 	hostDisabled *ui.Memo[bool],
 	readActiveOwner func() uint64,
 	itemID string,
 	tabEls map[string]ui.Element,
 	onActivate func(),
 ) {
-	itemMemo := ui.NewMemo(func() SubNavItem {
-		return snapMemo.Get().byID[itemID]
-	})
-	itemDisabledMemo := ui.NewMemo(func() bool {
-		return itemMemo.Get().Disabled
-	})
-	effItemDisabledMemo := ui.NewMemo(func() bool {
-		return hostDisabled.Get() || itemDisabledMemo.Get()
-	})
+	itemMemo := ui.NewMemoFunc(func() *SubNavItem {
+		item := snapMemo.Get().byID[itemID]
+		return &item
+	}, func(a, b *SubNavItem) bool { return *a == *b })
+	itemDisabled := func() bool { return itemMemo.Get().Disabled }
+	disabled := func() bool { return hostDisabled.Get() || itemDisabled() }
 	activeMemo := ui.NewMemo(func() bool {
-		return !itemDisabledMemo.Get() && resolvedIDMemo.Get() == itemID
+		return !itemDisabled() && resolvedIDMemo.Get() == itemID
 	})
-	tabStopMemo := ui.NewMemo(func() bool {
-		return activeMemo.Get()
-	})
-	labelMemo := ui.NewMemo(func() string {
-		return itemMemo.Get().Label
-	})
-
-	hasIconMemo := ui.NewMemo(func() bool { return itemMemo.Get().Icon != nil })
-	iconMemo := ui.NewMemo(func() *ui.SVG { return itemMemo.Get().Icon })
-	showVertModMemo := ui.NewMemo(func() bool { return itemMemo.Get().Modified && verticalMemo.Get() })
-	hasBadgeMemo := ui.NewMemo(func() bool { return itemMemo.Get().Badge != "" })
-	flatRestingMemo := ui.NewMemo(func() bool { return tokens.Get().Traits.FlatRestingSurfaces })
+	label := func() string { return itemMemo.Get().Label }
+	icon := func() *ui.SVG { return itemMemo.Get().Icon }
+	badgeText := func() string { return itemMemo.Get().Badge }
 
 	renderContent := func() {
-		ui.Show(hasIconMemo, func() {
-			ui.Icon(iconMemo).AccessHidden(true).Style(
+		ui.Show(func() bool { return icon() != nil }, func() {
+			ui.Icon(icon).AccessHidden(true).Style(
 				s.Width(14),
 				s.Height(14),
 				s.NoShrink(true),
@@ -1148,9 +1086,7 @@ func renderSubNavTab(
 						iconInk = tok.Text.Muted
 					}
 					if active {
-						if vert {
-							iconInk = tok.Selection.Text
-						} else if tok.Traits.FlatRestingSurfaces {
+						if vert || tok.Traits.FlatRestingSurfaces {
 							iconInk = tok.Selection.Text
 						} else {
 							iconInk = tok.Selection.Mark
@@ -1164,7 +1100,7 @@ func renderSubNavTab(
 			)
 		})
 
-		ui.Text(labelMemo).Style(
+		ui.Text(label).Style(
 			s.MinWidth(0),
 			s.SingleLine(true),
 			s.Ellipsis("…"),
@@ -1199,7 +1135,7 @@ func renderSubNavTab(
 			}),
 		)
 
-		ui.Show(showVertModMemo, func() {
+		ui.Show(func() bool { return itemMemo.Get().Modified && verticalMemo.Get() }, func() {
 			ui.Box().AccessHidden(true).Style(
 				s.Width(5),
 				s.Height(5),
@@ -1215,11 +1151,11 @@ func renderSubNavTab(
 			)
 		})
 
-		ui.Show(hasBadgeMemo, func() {
-			ui.Show(flatRestingMemo, func() {
+		ui.Show(hasText(badgeText), func() {
+			ui.Show(func() bool { return tokens.Get().Traits.FlatRestingSurfaces }, func() {
 				// Keep OLED tab counts as unboxed tabular numerals.
 				ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Padding(0, 2)).Children(func() {
-					ui.Text(func() string { return itemMemo.Get().Badge }).Style(
+					ui.Text(badgeText).Style(
 						s.SingleLine(true),
 						s.FontWeight(500),
 						s.FontFeatures("tnum"),
@@ -1240,21 +1176,21 @@ func renderSubNavTab(
 			}, func() {
 				badge.Badge(func() badge.Options {
 					return badge.Options{
-						Text:     itemMemo.Get().Badge,
+						Text:     badgeText(),
 						Subtle:   true,
 						Tone:     badge.BadgeNeutral,
 						Size:     badge.BadgeSmall,
-						Disabled: effItemDisabledMemo.Get(),
+						Disabled: disabled(),
 					}
 				})
 			})
 		})
 	}
 
-	tab := settingsAction(labelMemo.Get, itemDisabledMemo.Get, renderContent).
+	tab := settingsAction(label, itemDisabled, renderContent).
 		Role(ui.RoleTab).
 		Checked(activeMemo).
-		TabStop(ui.Untrack(tabStopMemo.Get)).
+		TabStop(activeMemo.Peek()).
 		Style(
 			s.Direction(s.Horizontal),
 			s.Align(s.Center),
@@ -1316,7 +1252,7 @@ func renderSubNavTab(
 		}
 	})
 
-	ui.Watch(tabStopMemo.Get, func(on, _ bool) {
+	ui.Watch(activeMemo.Get, func(on, _ bool) {
 		if tab.Valid() {
 			tab.TabStop(on)
 		}
@@ -1326,9 +1262,9 @@ func renderSubNavTab(
 
 	pressed := ui.NewSignal(false)
 	tab.OnPress(pressed.Set)
-	guard := mount.GuardPress(tab, probe, readActiveOwner, effItemDisabledMemo.Peek)
+	guard := mount.GuardPress(tab, probe, readActiveOwner, func() bool { return hostDisabled.Peek() || itemMemo.Peek().Disabled })
 	tabHovered := ui.NewSignal(false)
-	tab.OnHover(func(in bool) { tabHovered.Set(in) })
+	tab.OnHover(tabHovered.Set)
 
 	// Repaint DrawOver when hover, press, modified, active, or direction changes.
 	readers.WatchSnapshot(func() tabOverlayKey {
@@ -1340,7 +1276,7 @@ func renderSubNavTab(
 			modified: it.Modified,
 			disabled: it.Disabled,
 			vert:     verticalMemo.Get(),
-			dir:      dirMemo.Get(),
+			dir:      direction.Get(),
 		}
 	}, func(_, _ tabOverlayKey) {
 		if tab.Valid() {
@@ -1352,9 +1288,9 @@ func renderSubNavTab(
 		tok := paintTokens(p, tokens)
 		it := itemMemo.Peek()
 		vert := verticalMemo.Peek()
-		rtl := dirMemo.Peek() == ui.RightToLeft
+		rtl := direction.Peek() == ui.RightToLeft
 		active := activeMemo.Peek()
-		dis := p.Disabled() || ownDisabled.Peek() || it.Disabled
+		dis := p.Disabled() || ui.Untrack(ownDisabled) || it.Disabled
 
 		tabRadius := tok.Radius.Control
 		if vert {

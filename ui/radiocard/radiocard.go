@@ -59,13 +59,37 @@ type Options struct {
 // newly disabled values are preserved until the host or an explicit user choice
 // changes them. Rendering never selects a default.
 func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], options V, o Options) ui.Element {
-	return mountCards(selected, readers.ListOf[Option](options), o)
+	return mountCards(bindSelection(selected), readers.ListOf[Option](options), o)
 }
 
-func mountCards[T ~string](selected ui.Reader[T], list readers.List[Option], o Options) ui.Element {
+type selection struct {
+	read   func() string
+	input  func(string, ui.Reader[bool]) ui.Element
+	choose func(string, ui.Element)
+	peek   func() string
+}
+
+func bindSelection[T ~string](selected ui.Reader[T]) selection {
+	b := selection{input: func(id string, blocked ui.Reader[bool]) ui.Element {
+		return choiceinput.Radio(selected, T(id), blocked)
+	}}
+	if !readers.IsNil(selected) {
+		b.read = func() string { return string(selected.Get()) }
+	}
+	if sig, _ := selected.(*ui.Signal[T]); sig != nil {
+		b.peek = func() string { return string(sig.Peek()) }
+		b.choose = func(id string, el ui.Element) {
+			if sig.Peek() != T(id) {
+				sig.Set(T(id))
+				el.SetChanged()
+			}
+		}
+	}
+	return b
+}
+
+func mountCards(selected selection, list readers.List[Option], o Options) ui.Element {
 	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
-	selectedValid := !readers.IsNil(selected)
-	writableSig, _ := selected.(*ui.Signal[T])
 	owner := &radioCardMotionOwner{}
 	matchTrans := &ui.Transition{
 		Match:     radioCardRingMatch{owner: owner},
@@ -84,28 +108,21 @@ func mountCards[T ~string](selected ui.Reader[T], list readers.List[Option], o O
 		Grid: o.Layout == Grid, List: o.Layout == List, MinWidth: o.MinCardWidth,
 		Radio: true, Compact: o.Compact, DescriptionSize: o.DescriptionSize,
 	}
-	if writableSig != nil {
-		g.Choose = func(id string, el ui.Element) {
-			if writableSig.Peek() != T(id) {
-				writableSig.Set(T(id))
-				el.SetChanged()
-			}
-		}
-	}
+	g.Choose = selected.choose
 	choiceface.MountCards(group, g, list, cardOption, func(item *choiceface.Card) {
 		id := item.ID
 		tokens := g.Tokens
 		var chosenMemo *ui.Memo[bool]
 		var chosenReader ui.Reader[bool]
-		if selectedValid {
-			chosenMemo = ui.NewMemo(func() bool { return selected.Get() == T(id) })
+		if selected.read != nil {
+			chosenMemo = ui.NewMemo(func() bool { return selected.read() == id })
 			chosenReader = chosenMemo
 		} else {
 			chosenReader = choiceinput.Static(false)
 		}
 
 		card := item.Input(func(blocked ui.Reader[bool]) ui.Element {
-			return choiceinput.Radio(selected, T(id), blocked)
+			return selected.input(id, blocked)
 		})
 		progress := func() float32 {
 			if chosenReader.Get() {
@@ -114,10 +131,10 @@ func mountCards[T ~string](selected ui.Reader[T], list readers.List[Option], o O
 			return 0
 		}
 		item.Configure(card, progress)
-		if o.OnChange != nil && writableSig != nil {
+		if o.OnChange != nil && selected.peek != nil {
 			onChange := o.OnChange
 			card.OnChange(func() {
-				onChange(string(writableSig.Peek()))
+				onChange(selected.peek())
 			})
 		}
 

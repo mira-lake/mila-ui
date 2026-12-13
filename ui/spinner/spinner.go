@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -79,19 +80,13 @@ func Spinner(o Options) ui.Element {
 		s.NoShrink(true),
 	).Role(ui.RoleProgress).Range(0, 1, -1)
 
-	switch {
-	case o.LabelFunc != nil:
-		labelFn := o.LabelFunc
+	if o.LabelFunc == nil && o.Label != "" {
+		box.Label(o.Label)
+	} else {
 		box.Label(func() string {
-			if v := labelFn(); v != "" {
+			if v := readers.Resolve(o.Label, o.LabelFunc); v != "" {
 				return v
 			}
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "spinnerLoading", nil)
-		})
-	case o.Label != "":
-		box.Label(o.Label)
-	default:
-		box.Label(func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "spinnerLoading", nil)
 		})
 	}
@@ -162,12 +157,8 @@ func Spinner(o Options) ui.Element {
 		_ = c.Theme()
 		_ = reduced.Get()
 		_ = pace.Get()
-		if o.ColorFunc != nil {
-			curColor = o.ColorFunc()
-		}
-		if o.HideTrackFunc != nil {
-			curHideTrack = o.HideTrackFunc()
-		}
+		curColor = readers.Resolve(o.Color, o.ColorFunc)
+		curHideTrack = readers.Resolve(o.HideTrack, o.HideTrackFunc)
 		if initialized && canvas.Valid() {
 			canvas.Repaint()
 		}

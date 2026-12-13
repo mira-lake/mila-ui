@@ -4,7 +4,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 func (a *numberActions) bindDisplay(slot ui.Element, readScrub func() bool) {
@@ -104,25 +103,11 @@ func (a *numberActions) bindDisplay(slot ui.Element, readScrub func() bool) {
 	})
 }
 
-func (a *numberActions) bindStepper(btn ui.Element, direction int64, atLimit, blocked *ui.Memo[bool]) *pressReleaseGuard {
+func (a *numberActions) bindStepper(btn ui.Element, direction int64, blocked *ui.Memo[bool]) {
 	b := a.binding
-	var stepGen uint64
-	guard := attachPressReleaseGuard(btn, func() uint64 { return stepGen }, a.probe, func() bool {
-		return blocked.Peek() || !a.active()
-	})
-	// A press cannot survive even a temporary interruption at a bound.
-	type state struct {
-		availability uint64
-		atLimit      bool
-	}
-	readers.WatchSnapshot(func() state {
-		return state{b.availGen.Get(), atLimit.Get()}
-	}, func(_, _ state) {
-		stepGen++
-		guard.Invalidate()
-	})
+	guard := guardStepper(btn, a.probe, b.availGen, blocked, func() bool { return !a.active() })
 	btn.OnClick(func() {
-		if !guard.AllowClick() || atLimit.Peek() {
+		if !guard.AllowClick() {
 			return
 		}
 		ui.Flush()
@@ -133,5 +118,4 @@ func (a *numberActions) bindStepper(btn ui.Element, direction int64, atLimit, bl
 		next, changed := b.core.StepButton(sig.Peek(), direction)
 		b.apply(sig, next, changed)
 	})
-	return guard
 }

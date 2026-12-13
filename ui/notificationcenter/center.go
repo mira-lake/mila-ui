@@ -90,8 +90,11 @@ func Center(state *State, o Options) ui.Element {
 		st.init()
 		ui.OnCleanup(func() { st.Open.Set(false) })
 		c := ui.Current()
-		words := ui.NewMemo(func() Labels { return labels(i18n.ResolveLocaleIn(c), readers.Resolve(o.Labels, o.LabelsFunc)) })
-		current := func() bool { return o.StateFunc == nil || ui.Untrack(o.StateFunc) == st }
+		words := ui.NewMemoFunc(func() *Labels {
+			value := labels(i18n.ResolveLocaleIn(c), readers.Resolve(o.Labels, o.LabelsFunc))
+			return &value
+		}, func(a, b *Labels) bool { return *a == *b })
+		current := func() bool { return o.StateFunc == nil || ui.Untrack(func() bool { return o.StateFunc() == st }) }
 		tr := renderBellTrigger(BellButtonOptions{
 			CountFunc: st.UnreadCount, ActiveFunc: st.Open.Get,
 			Disabled: o.Disabled, DisabledFunc: o.DisabledFunc, ReduceMotion: o.ReduceMotion, ReduceMotionFunc: o.ReduceMotionFunc,
@@ -107,6 +110,7 @@ func Center(state *State, o Options) ui.Element {
 		}, st.Open)
 		visible := tr.anchor.InView(ui.InViewOptions{})
 		size := tr.probe.Size()
+
 		live := func() bool {
 			if !current() || !st.Open.Peek() {
 				return false
@@ -122,7 +126,7 @@ func Center(state *State, o Options) ui.Element {
 			// never appeared, including a trigger clipped on its first frame.
 			laidOut := panel.Size()
 			ui.Watch(func() bool {
-				return readers.Resolve(o.Disabled, o.DisabledFunc) || c.WindowHidden().Get() || size.Get().Width > 1 || (!visible.Get() && laidOut.Get().Width > 0)
+				return readers.Resolve(o.Disabled, o.DisabledFunc) || c.WindowHidden().Get() || size.Get().Width > 0 || (!visible.Get() && laidOut.Get().Width > 0)
 			}, func(retire, _ bool) {
 				if retire {
 					st.Open.Set(false)
@@ -160,7 +164,7 @@ func Center(state *State, o Options) ui.Element {
 type inbox struct {
 	state                    *State
 	opts                     Options
-	labels                   ui.Reader[Labels]
+	labels                   ui.Reader[*Labels]
 	tokens                   ui.Reader[*theme.Tokens]
 	reduced                  ui.Reader[bool]
 	live                     func() bool
@@ -328,12 +332,13 @@ func (k rowKey) String() string {
 func (v *inbox) renderRows() {
 	st := v.state
 	type projection struct {
-		rows     []*rowState
+		keys     []string
+		rows     map[string]*rowState
 		headings map[*rowState]string
 	}
 	visible := ui.NewMemo(func() *projection {
 		snap, unread := st.snapshot.Get(), st.UnreadOnly.Get()
-		p := &projection{headings: make(map[*rowState]string)}
+		p := &projection{rows: make(map[string]*rowState, len(snap.order)), headings: make(map[*rowState]string)}
 		group := ""
 		for _, r := range snap.order {
 			it := snap.rows[r.id].item
@@ -344,12 +349,14 @@ func (v *inbox) renderRows() {
 				group = it.Group
 				p.headings[r] = group
 			}
-			p.rows = append(p.rows, r)
+			key := rowKey{r}.String()
+			p.keys = append(p.keys, key)
+			p.rows[key] = r
 		}
 		return p
 	})
 	// Focus is still committed to the old controls before the keyed diff.
-	ui.Watch(visible.Get, func(_, _ *projection) {
+	readers.WatchSnapshot(visible.Get, func(_, _ *projection) {
 		for r, row := range v.rows {
 			it, ok := st.visible(r)
 			if !ok && v.reveal == r {
@@ -365,11 +372,12 @@ func (v *inbox) renderRows() {
 			}
 		}
 	})
-	ui.For(func() []*rowState { return visible.Get().rows }, func(r *rowState) rowKey { return rowKey{r} }, func(r *rowState) {
+	ui.For[string, string](func() []string { return visible.Get().keys }, func(k string) string { return k }, func(key string) {
+		r := visible.Peek().rows[key]
 		heading := func() string { return visible.Get().headings[r] }
 		ui.Show(func() bool { return heading() != "" }, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Padding(10, 12, 4, 12), s.PaddingTop(func() float32 {
-				if rows := visible.Get().rows; len(rows) > 0 && rows[0] == r {
+				if keys := visible.Get().keys; len(keys) > 0 && keys[0] == key {
 					return 4
 				}
 				return 10

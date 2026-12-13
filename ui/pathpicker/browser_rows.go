@@ -84,7 +84,7 @@ func renderBrowserActions(v *view, item rankedItem, active, hover ui.Reader[bool
 		}
 	}
 	label := i18n.TextFor(i18n.ResolveLocaleIn(h.c), "pathPickerOpenFolder", nil)
-	drill := button.IconButton(label, forwardChevron(ui.Untrack(h.c.Direction)), button.Style{
+	drill := button.IconButton(label, forwardChevron(peekDirection(h.c)), button.Style{
 		Variant: button.Quiet, Size: button.Small, ReduceMotion: v.reduced,
 	}).Style(s.When(active.Get, s.Background(tok.Accent.Blue.Surface), s.TextColor(tok.Accent.Blue.Text))).KeepFocus().TabStop(false)
 	h.click(drill, func() {
@@ -111,7 +111,7 @@ func renderBranchChip(h *binding, tok theme.Tokens, branch string, active ui.Rea
 		s.When(active.Get, s.Background(tone.SurfaceHover), s.BorderColor(tone.Border))).AccessHidden(true)
 	instant := func() bool {
 		v := h.view.Get()
-		return v.reduced || v.Disabled || h.gate.probe.Size().Get().Width > 0 || h.c.WindowHidden().Get() || !h.c.WindowActive().Get()
+		return v.reduced || v.Disabled || h.gate.layoutDisabled.Get().Width > 0 || h.c.WindowHidden().Get() || !h.c.WindowActive().Get()
 	}
 	transition := motion.Animate(branchTransition, instant)
 	chip.Style(transition).Children(func() {

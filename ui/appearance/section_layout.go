@@ -138,7 +138,7 @@ func (p *panel) layoutSection() {
 		width := p.row("appearanceReadingWidth", func(v SettingsValue) bool { return effectiveReadingWidth(v.ReadingWidth) != ReadingWidthRegular }, resetWidth)
 		sc.Row(width, func() {
 			p.segments(width, func() string { return string(effectiveReadingWidth(p.value.Get().ReadingWidth)) }, func() []segmented.SegmentOption {
-				m := p.locale.Get()
+				m := p.locale()
 				return []segmented.SegmentOption{
 					{ID: string(ReadingWidthRegular), Label: m.text("appearanceReadingWidthRegular")},
 					{ID: string(ReadingWidthWide), Label: m.text("appearanceReadingWidthWide")},
@@ -158,13 +158,16 @@ func (p *panel) layoutSection() {
 
 func (p *panel) fontRows(sc *settings.Scope) {
 	o := p.opts
-	fonts := func(read func() []FontChoice, defaults func(messages) []FontChoice) *ui.Memo[[]FontChoice] {
-		return ui.NewMemoFunc(func() []FontChoice {
-			if list := read(); len(list) != 0 {
-				return slices.Clone(list)
+	fonts := func(read func() []FontChoice, defaults func(messages) []FontChoice) *ui.Memo[*[]FontChoice] {
+		return ui.NewMemoFunc(func() *[]FontChoice {
+			list := read()
+			if len(list) == 0 {
+				list = defaults(p.locale())
+			} else {
+				list = slices.Clone(list)
 			}
-			return defaults(p.locale.Get())
-		}, slices.Equal)
+			return &list
+		}, func(a, b *[]FontChoice) bool { return slices.Equal(*a, *b) })
 	}
 	uiFonts := fonts(readers.Live(o.UIFonts, o.UIFontsFunc), messages.defaultUIFontChoices)
 	monoFonts := fonts(readers.Live(o.MonoFonts, o.MonoFontsFunc), messages.defaultMonoFontChoices)
@@ -173,15 +176,15 @@ func (p *panel) fontRows(sc *settings.Scope) {
 	setMono := func(fam string) { p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.MonoFont = fam }) }
 	uiRow := p.row("appearanceUIFont", func(v SettingsValue) bool { return v.Theme.Typography.UIFont != "" }, func() { setUI("") })
 	sc.Row(uiRow, func() {
-		p.selectField(uiRow.TitleFunc, func() string { return matchFontChoiceID(p.value.Get().Theme.Typography.UIFont, uiFonts.Get()) },
-			func() []picker.SelectOption { return fontPickerOptions(uiFonts.Get()) },
-			func(id string) { setUI(uiFontFamilyForChoice(id, uiFonts.Peek(), ui.Untrack(hostFont))) }, nil)
+		p.selectField(uiRow.TitleFunc, func() string { return matchFontChoiceID(p.value.Get().Theme.Typography.UIFont, *uiFonts.Get()) },
+			func() []picker.SelectOption { return fontPickerOptions(*uiFonts.Get()) },
+			func(id string) { setUI(uiFontFamilyForChoice(id, *uiFonts.Peek(), ui.Untrack(hostFont))) }, nil)
 	})
 	mono := p.row("appearanceMonoFont", func(v SettingsValue) bool { return v.Theme.Typography.MonoFont != "" }, func() { setMono("") })
 	sc.Row(mono, func() {
-		p.selectField(mono.TitleFunc, func() string { return matchFontChoiceID(p.value.Get().Theme.Typography.MonoFont, monoFonts.Get()) },
-			func() []picker.SelectOption { return fontPickerOptions(monoFonts.Get()) },
-			func(id string) { setMono(fontFamilyForID(id, monoFonts.Peek())) }, nil)
+		p.selectField(mono.TitleFunc, func() string { return matchFontChoiceID(p.value.Get().Theme.Typography.MonoFont, *monoFonts.Get()) },
+			func() []picker.SelectOption { return fontPickerOptions(*monoFonts.Get()) },
+			func(id string) { setMono(fontFamilyForID(id, *monoFonts.Peek())) }, nil)
 	})
 }
 
@@ -218,7 +221,7 @@ func (p *panel) advancedTypography(sc *settings.Scope) {
 	font := func(v SettingsValue) bool { return v.Theme.Typography.ReadingFont != "" }
 	f := &p.font
 	summary := func() string {
-		choices := p.locale.Get().readingFontChoices()
+		choices := p.locale().readingFontChoices()
 		for _, ch := range choices {
 			if ch.ID == f.id.Get() {
 				return fmt.Sprintf("%d DIP · %s", effectiveBaseSizeDIP(p.value.Get().Theme), ch.Label)
@@ -252,7 +255,7 @@ func (p *panel) advancedTypography(sc *settings.Scope) {
 		follow := func() { f.id.Set("follow"); f.draft.Set(""); p.setReadingFont("") }
 		row := p.row("appearanceReadingFont", font, follow)
 		sub.Row(row, func() {
-			p.selectField(row.TitleFunc, f.id.Get, func() []picker.SelectOption { return fontPickerOptions(p.locale.Get().readingFontChoices()) },
+			p.selectField(row.TitleFunc, f.id.Get, func() []picker.SelectOption { return fontPickerOptions(p.locale().readingFontChoices()) },
 				func(id string) {
 					f.id.Set(id)
 					switch id {

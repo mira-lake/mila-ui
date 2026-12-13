@@ -76,39 +76,25 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	fallback := ui.NewSignal("")
-	var readOrigValue func() *ui.Signal[string]
-	if o.ValueFunc != nil {
-		m := ui.NewMemo(o.ValueFunc)
-		readOrigValue = m.Get
-	} else {
-		readOrigValue = func() *ui.Signal[string] { return value }
-	}
-	readValue := func() *ui.Signal[string] {
-		if sig := readOrigValue(); sig != nil {
-			return sig
-		}
-		return fallback
-	}
+	readOrigValue, readValue, fallback := textOwner(value, o.ValueFunc)
 
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	label := fieldTextFor(o.Label, o.LabelFunc)
 	readAutoVal, _ := readers.Option(o.AutoValue, o.AutoValueFunc)
 	readBadge, _ := readers.Option(o.BadgeLabel, o.BadgeLabelFunc)
 	readSeed, _ := readers.Option(o.SeedText, o.SeedTextFunc)
 	readPlaceholder, _ := readers.Option(o.Placeholder, o.PlaceholderFunc)
-	readResetLabel, _ := readers.Option(o.ResetLabel, o.ResetLabelFunc)
+	readResetLabel := readers.Live(o.ResetLabel, o.ResetLabelFunc)
 	icon := fieldIconFor(o.Icon, o.IconFunc)
 	readSize := readers.Value(o.Size, o.SizeFunc)
 	readApp := readers.Value(o.Appearance, o.AppearanceFunc)
 	readMono, _ := readers.Option(o.Monospace, o.MonospaceFunc)
-	readMaxLen, maxLenDyn := readers.Option(o.MaxLength, o.MaxLengthFunc)
 	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
 	readRO := readers.Live(o.ReadOnly, o.ReadOnlyFunc)
 	readInv := readers.Live(o.Invalid, o.InvalidFunc)
 	reduceReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	var core inputcore.AutoValueState
-	core.SyncHost(ui.Untrack(readValue).Peek(), false)
+	core.SyncHost(peekText(readValue).Peek(), false)
 
 	stateRevSig := ui.NewSignal(uint64(1)).OwnedWrite()
 	editGenSig := ui.NewSignal(core.EditorGen()).OwnedWrite()
@@ -131,26 +117,16 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	}
 
 	root := ui.Box().BaseStyle(autoRootBase).DimDisabled(false)
-	if ownDisDyn {
-		root.Disabled(readOwnDis)
-	} else if o.Disabled {
-		root.Disabled(true)
-	}
-
-	probe := attachDisabledProbe(root, true, readOwnDis, nil)
+	probe, disabled := fieldHost(root, readOwnDis, ownDisDyn)
 	tokens := probe.Tokens()
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 
-	disabledMemo := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.Get()
-	})
 	readOnlyMemo := ui.NewMemo(readRO)
 	invalidMemo := ui.NewMemo(readInv)
 
 	var frame ui.Element
 	var triggerEl ui.Element
-	var triggerGuard, resetGuard *pressReleaseGuard
 
 	type autoPendingBlur struct {
 		active   bool
@@ -173,7 +149,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	}
 
 	unavailableMemo := ui.NewMemo(func() bool {
-		dis := disabledMemo.Get()
+		dis := disabled.Get()
 		ro := readOnlyMemo.Get()
 		hid := winHidden.Get()
 		iv := inView.Get()
@@ -203,9 +179,9 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		val     string
 		unavail bool
 	}
-	curOwner := ui.Untrack(readOrigValue)
+	curOwner := peekText(readOrigValue)
 	syncInit := false
-	wasUnavail := ui.Untrack(unavailableMemo.Peek)
+	wasUnavail := unavailableMemo.Peek()
 
 	readers.WatchSnapshot(func() autoSyncSnap {
 		orig := readOrigValue()
@@ -237,12 +213,6 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 			pendingBlur.active = false
 			ownerGenSig.Set(ownerGenSig.Peek() + 1)
 			availGenSig.Set(availGenSig.Peek() + 1)
-			if triggerGuard != nil {
-				triggerGuard.Invalidate()
-			}
-			if resetGuard != nil {
-				resetGuard.Invalidate()
-			}
 			core = inputcore.AutoValueState{}
 			core.SyncHost(next.val, next.unavail)
 			bumpState()
@@ -255,12 +225,6 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 				pendingBlur.active = false
 			}
 			availGenSig.Set(availGenSig.Peek() + 1)
-			if triggerGuard != nil {
-				triggerGuard.Invalidate()
-			}
-			if resetGuard != nil {
-				resetGuard.Invalidate()
-			}
 		}
 
 		prevEditing := core.Editing()
@@ -297,7 +261,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		if !core.Editing() || core.EditorGen() != pb.edGen {
 			return
 		}
-		sig := ui.Untrack(readValue)
+		sig := peekText(readValue)
 		if sig != pb.sig {
 			return
 		}
@@ -308,20 +272,16 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		}
 	}
 
-	probe.SetOnPaint(func(disabled bool) {
+	probe.BeforePaint = func() {
 		if !pendingBlur.active {
-			return
-		}
-		if disabled {
-			pendingBlur.active = false
 			return
 		}
 		pb := pendingBlur
 		pendingBlur.active = false
-		c.Post(func() {
-			commitPendingBlur(pb)
-		})
-	})
+		if !probe.IsDisabledSync() {
+			c.Post(func() { commitPendingBlur(pb) })
+		}
+	}
 
 	root.Children(func() {
 		frame = newFieldFrame()
@@ -333,7 +293,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 
 		state := fieldState{
 			size: readSize, appearance: readApp,
-			tokens: tokens, disabled: disabledMemo,
+			tokens: tokens, disabled: disabled,
 			readOnly: readOnlyMemo, invalid: invalidMemo,
 		}
 		bindFrame(frame, readSize, func() fieldFrame {
@@ -353,11 +313,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 				wrap := hub.Wrap(func() {
 					ed = ui.TextInputBase(draftSig)
 					stopCaretOnCleanup(ed)
-					if labelDyn {
-						ed.Element.Label(readLabel)
-					} else if o.Label != "" {
-						ed.Element.Label(o.Label)
-					}
+					label.bindLabel(ed.Element)
 					ed.Placeholder(func() string {
 						if ph := readPlaceholder(); ph != "" {
 							return ph
@@ -366,18 +322,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 					})
 					ed.ReadOnly(readOnlyMemo)
 					ed.Element.Invalid(invalidMemo).FocusRing(false).DimDisabled(false)
-					if maxLenDyn {
-						ui.Watch(func() int {
-							_ = winHidden.Get()
-							return readMaxLen()
-						}, func(n, _ int) {
-							if ed.Valid() {
-								ed.MaxLength(n)
-							}
-						})
-					} else if o.MaxLength > 0 {
-						ed.MaxLength(o.MaxLength)
-					}
+					bindMaxLength(ed, o.MaxLength, o.MaxLengthFunc)
 
 					ed.Element.Style(
 						s.Grow(1),
@@ -411,7 +356,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 						}
 						escaped = true
 						pendingBlur.active = false
-						sig := ui.Untrack(readValue)
+						sig := peekText(readValue)
 						origin, changed, ok := core.CancelEdit(sig.Peek(), gen)
 						if ok {
 							applyEffective(sig, origin, changed)
@@ -425,7 +370,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 						if escaped || !liveActive() || !mount.FocusedEnabled(ed.Element, probe) {
 							return
 						}
-						sig := ui.Untrack(readValue)
+						sig := peekText(readValue)
 						core.Draft = draftSig.Peek()
 						next, changed, ok := core.ApplyDraftChange(sig.Peek(), gen)
 						if ok {
@@ -440,7 +385,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 						pendingBlur.active = false
 						startOwner := ownerGenSig.Peek()
 						startAvail := availGenSig.Peek()
-						bound := ui.Untrack(readValue)
+						bound := peekText(readValue)
 						core.Draft = draftSig.Peek()
 						final, changed, ok := core.FinishEdit(bound.Peek(), gen, true)
 						if !ok {
@@ -463,7 +408,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 						if !frame.Valid() || !ui.Untrack(frame.FocusWithin) {
 							return
 						}
-						if ui.Untrack(readValue) != bound || bound.Peek() != final {
+						if peekText(readValue) != bound || bound.Peek() != final {
 							return
 						}
 						o.OnSubmit(final)
@@ -484,7 +429,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 								ownerGen: ownerGenSig.Peek(),
 								availGen: availGenSig.Peek(),
 								draft:    draftSig.Peek(),
-								sig:      ui.Untrack(readValue),
+								sig:      peekText(readValue),
 							}
 							if tabBlurArmed {
 								tabBlurArmed = false
@@ -519,33 +464,19 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 				text string
 				kind inputcore.AutoDisplayKind
 			}
-			dispMemo := ui.NewMemo(func() dispSnap {
+			dispMemo := ui.NewMemoFunc(func() *dispSnap {
 				txt, kind := inputcore.ResolveAutoDisplay(readValue().Get(), readAutoVal(), readPlaceholder())
-				return dispSnap{text: txt, kind: kind}
-			})
+				return &dispSnap{text: txt, kind: kind}
+			}, func(a, b *dispSnap) bool { return *a == *b })
 			isAutoMemo := ui.NewMemo(func() bool {
 				return dispMemo.Get().kind != inputcore.AutoDisplayCustom
 			})
-			dispTextMemo := ui.NewMemo(func() string {
-				return dispMemo.Get().text
-			})
-
-			triggerDisabled := ui.NewMemo(func() bool {
-				return readOwnDis() || readOnlyMemo.Get()
-			})
-
-			var labelSource func() string
-			if labelDyn {
-				labelSource = readLabel
-			} else {
-				labelSource = func() string { return o.Label }
-			}
-
-			trigger := button.Button(labelSource, button.Options{
+			displayText := func() string { return dispMemo.Get().text }
+			trigger := button.Button(label.read, button.Options{
 				Style: button.Style{
 					Variant:      button.Quiet,
-					Size:         ui.Untrack(readSize),
-					DisabledFunc: triggerDisabled.Get,
+					Size:         peekSize(readSize),
+					DisabledFunc: func() bool { return readOwnDis() || readOnlyMemo.Get() },
 					ReduceMotion: true,
 				},
 				Content: func() {
@@ -559,7 +490,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 							return s.Gap(gap)
 						}),
 					).AccessHidden(true).Children(func() {
-						ui.Text(dispTextMemo).Style(
+						ui.Text(displayText).Style(
 							s.Grow(1),
 							s.MinWidth(0),
 							s.SingleLine(true),
@@ -577,7 +508,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 								case inputcore.AutoDisplayPlaceholder:
 									ink = tok.Text.Muted
 								}
-								if disabledMemo.Get() {
+								if disabled.Get() {
 									ink = tok.Disabled.Text
 								}
 								return s.Of(
@@ -589,10 +520,9 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 							}),
 						)
 
-						showBadge := ui.NewMemo(func() bool {
+						ui.Show(func() bool {
 							return isAutoMemo.Get() && readBadge() != ""
-						})
-						ui.Show(showBadge, func() {
+						}, func() {
 							ui.Box().Style(
 								s.Padding(0, 5),
 								s.NoShrink(true),
@@ -632,7 +562,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 										fontSize := fieldFontSize(tok, sz)
 										badgeFont := max(float32(10), fontSize-1.5)
 										hint := tok.Text.Muted
-										if disabledMemo.Get() {
+										if disabled.Get() {
 											hint = tok.Disabled.Text
 										}
 										return s.Of(
@@ -651,7 +581,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 				Role(ui.RoleTextField).
 				ReadOnly(readOnlyMemo).
 				Invalid(invalidMemo).
-				Value(dispTextMemo).
+				Value(displayText).
 				Style(
 					s.Grow(1),
 					s.MinWidth(0),
@@ -691,15 +621,14 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 					}),
 				)
 
-			guard := attachPressReleaseGuard(trigger, availGenSig.Peek, probe, func() bool {
+			guard := mount.GuardPress(trigger, probe, availGenSig.Peek, func() bool {
 				return !liveActive()
 			})
-			triggerGuard = guard
 			trigger.OnClick(func() {
 				if !guard.AllowClick() || !liveActive() {
 					return
 				}
-				sig := ui.Untrack(readValue)
+				sig := peekText(readValue)
 				if core.EnterEdit(sig.Peek(), ui.Untrack(readSeed), false) {
 					bumpState()
 				}
@@ -713,18 +642,14 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 				if triggerEl == trigger {
 					triggerEl = ui.Element{}
 				}
-				if triggerGuard == guard {
-					triggerGuard = nil
-				}
 			})
 
 			// Keep the reset button mounted across ancestor Disabled toggles so
 			// re-enabling an ancestor restores its layout bounds on the very first
 			// frame while hiding it visually and from assistive tech while disabled.
-			showReset := ui.NewMemo(func() bool {
+			ui.Show(func() bool {
 				return !isAutoMemo.Get() && !readOwnDis() && !readOnlyMemo.Get() && !winHidden.Get()
-			})
-			ui.Show(showReset, func() {
+			}, func() {
 				resetLabelFn := func() string {
 					if lbl := readResetLabel(); lbl != "" {
 						return lbl
@@ -735,7 +660,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 					Icon: icons.RotateCcw(),
 					Style: button.Style{
 						Variant:          button.Quiet,
-						Size:             ui.Untrack(readSize),
+						Size:             peekSize(readSize),
 						IconOnly:         true,
 						DisabledFunc:     readOwnDis,
 						ReduceMotionFunc: reduceReader.Get,
@@ -749,20 +674,14 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 						return fieldActionStyle(sz, radius)
 					}),
 				)
-				rGuard := attachPressReleaseGuard(btn, availGenSig.Peek, probe, func() bool {
+				rGuard := mount.GuardPress(btn, probe, availGenSig.Peek, func() bool {
 					return !liveActive()
-				})
-				resetGuard = rGuard
-				ui.OnCleanup(func() {
-					if resetGuard == rGuard {
-						resetGuard = nil
-					}
 				})
 				btn.OnClick(func() {
 					if !rGuard.AllowClick() || !liveActive() {
 						return
 					}
-					sig := ui.Untrack(readValue)
+					sig := peekText(readValue)
 					changed := core.ResetToAuto(sig.Peek())
 					applyEffective(sig, "", changed)
 					if core.TakePendingFocusDisplay() && triggerEl.Valid() && !isDisabledNow() {

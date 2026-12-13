@@ -2,7 +2,6 @@ package descriptions
 
 import (
 	"reflect"
-	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -84,6 +83,7 @@ func normalizedLabelWidth(w float32) float32 {
 }
 
 type itemsSnapshot struct {
+	ids   []string
 	items []DescriptionItem
 	byID  map[string]int
 }
@@ -172,30 +172,22 @@ func Descriptions(o Options) ui.Element {
 	}
 
 	if !readers.IsNil(o.ItemsReader) {
-		snapMemo := ui.NewMemoFunc(func() itemsSnapshot {
+		snapMemo := ui.NewMemoFunc(func() *itemsSnapshot {
 			items := o.ItemsReader.Get()
+			ids := make([]string, len(items))
 			byID := make(map[string]int, len(items))
 			for i, item := range items {
-				byID[item.ID] = i
+				ids[i], byID[item.ID] = item.ID, i
 			}
-			return itemsSnapshot{items: items, byID: byID}
+			return &itemsSnapshot{items: items, ids: ids, byID: byID}
 		}, nil)
 
 		withIconsMemo := ui.NewMemo(func() bool {
 			return anyLiveIcon(snapMemo.Get().items)
 		})
 
-		idsMemo := ui.NewMemoFunc(func() []string {
-			items := snapMemo.Get().items
-			ids := make([]string, len(items))
-			for i, item := range items {
-				ids[i] = item.ID
-			}
-			return ids
-		}, slices.Equal)
-
 		return root.Children(func() {
-			ui.For(idsMemo, func(id string) string { return id }, func(id string) {
+			ui.For[string, string](func() []string { return snapMemo.Get().ids }, func(id string) string { return id }, func(id string) {
 				snap := snapMemo.Peek()
 				var initial DescriptionItem
 				if idx, ok := snap.byID[id]; ok && idx >= 0 && idx < len(snap.items) {
@@ -204,14 +196,14 @@ func Descriptions(o Options) ui.Element {
 					initial = DescriptionItem{ID: id}
 				}
 				lastItem := initial
-				rowMemo := ui.NewMemoFunc(func() rowSnapshot {
+				rowMemo := ui.NewMemoFunc(func() *rowSnapshot {
 					snap := snapMemo.Get()
 					idx, ok := snap.byID[id]
 					if !ok || idx < 0 || idx >= len(snap.items) {
-						return rowSnapshot{item: lastItem, isLast: true}
+						return &rowSnapshot{item: lastItem, isLast: true}
 					}
 					lastItem = snap.items[idx]
-					return rowSnapshot{
+					return &rowSnapshot{
 						item:   lastItem,
 						isLast: idx == len(snap.items)-1,
 					}
@@ -306,7 +298,7 @@ func buildStaticField(item DescriptionItem, isLast bool, readWithIcons func() bo
 	})
 }
 
-func buildReactiveField(rowMemo *ui.Memo[rowSnapshot], initial DescriptionItem, readWithIcons func() bool, o Options, minColWidth, labelWidth float32, tokens ui.Reader[*theme.Tokens]) {
+func buildReactiveField(rowMemo *ui.Memo[*rowSnapshot], initial DescriptionItem, readWithIcons func() bool, o Options, minColWidth, labelWidth float32, tokens ui.Reader[*theme.Tokens]) {
 	readLabel := func() string {
 		cur := rowMemo.Get().item
 		if !readers.IsNil(cur.LabelReader) {

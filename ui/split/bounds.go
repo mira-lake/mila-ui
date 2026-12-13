@@ -260,13 +260,16 @@ func renderBoundedSeamDivider(
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	armedSig := ui.NewSignal(false).OwnedWrite()
-	specMemo := ui.NewMemoFunc(readSpec, nil)
+	specMemo := ui.NewMemoFunc(func() *boundedDividerSpec {
+		v := readSpec()
+		return &v
+	}, nil)
 
 	st := &boundedSeamState{}
 	var handle ui.Element
 	var rtlSig *ui.Signal[bool]
 
-	effectiveSign := func(sp boundedDividerSpec) float32 {
+	effectiveSign := func(sp *boundedDividerSpec) float32 {
 		sign := sp.sign
 		if rtlSig != nil && rtlSig.Peek() {
 			sign = -sign
@@ -311,7 +314,7 @@ func renderBoundedSeamDivider(
 		}
 	}
 
-	applyReset := func(sp boundedDividerSpec) {
+	applyReset := func(sp *boundedDividerSpec) {
 		if !sp.binding.valid() {
 			return
 		}
@@ -355,16 +358,17 @@ func renderBoundedSeamDivider(
 		return !sp.visible || !sp.binding.valid() || winHidden.Get()
 	})
 
-	probe := attachDisabledProbe(rail, true, func(disabled, changed bool) {
+	probe := paintutil.NewHostProbe(true, nil, func(disabled bool) {
 		st.disabled = disabled
 		if disabled && st.dragging {
 			rollback(true, true)
 		}
-		if changed && handle.Valid() {
+		if handle.Valid() {
 			handle.Repaint()
 		}
 	})
-	tokens := probe.tokens()
+	probe.Attach(rail)
+	tokens := probe.Tokens()
 	inView := rail.InView(ui.InViewOptions{})
 
 	activeMemo := ui.NewMemo(func() bool {

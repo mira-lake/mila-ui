@@ -71,8 +71,8 @@ func (k taskRowKey) String() string {
 }
 
 type taskList struct {
-	order []taskRowKey
-	rows  map[taskRowKey]rowData
+	order []string
+	rows  map[string]rowData
 }
 
 func (m *monitor) list(pop bool, available func() bool) {
@@ -81,26 +81,30 @@ func (m *monitor) list(pop bool, available func() bool) {
 		list.Style(s.Padding(6, 8, 8, 8))
 	}
 	list.Children(func() {
-		data := ui.NewMemoFunc(func() taskList {
-			tasks := m.tasks.Get()
-			out := taskList{order: make([]taskRowKey, 0, len(tasks)), rows: make(map[taskRowKey]rowData, len(tasks))}
+		data := ui.NewMemoFunc(func() *taskList {
+			tasks := m.tasks()
+			out := taskList{order: make([]string, 0, len(tasks)), rows: make(map[string]rowData, len(tasks))}
 			visitTaskRows(tasks, func(task Task, key taskRowKey, target taskActionTarget) {
-				out.order = append(out.order, key)
-				out.rows[key] = rowData{task, target}
+				id := key.String()
+				out.order = append(out.order, id)
+				out.rows[id] = rowData{task, target}
 			})
-			return out
+			return &out
 		}, nil)
 		ui.Show(func() bool { return len(data.Get().order) == 0 }, func() {
 			ui.Text(func() string { return i18n.TextFor(m.locale(), "taskMonitorEmpty", nil) }).Style(s.Padding(12, 6), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) }))
 		})
-		ui.For(func() []taskRowKey { return data.Get().order }, func(k taskRowKey) taskRowKey { return k }, func(k taskRowKey) {
-			row := ui.NewMemo(func() rowData { return data.Get().rows[k] })
+		ui.For[string, string](func() []string { return data.Get().order }, func(k string) string { return k }, func(k string) {
+			row := ui.NewMemoFunc(func() *rowData {
+				value := data.Get().rows[k]
+				return &value
+			}, func(a, b *rowData) bool { return *a == *b })
 			m.row(row, pop, available)
 		})
 	})
 }
 
-func (m *monitor) row(data ui.Reader[rowData], pop bool, available func() bool) {
+func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool) {
 	task := func() Task { return data.Get().task }
 	label := func() string {
 		t := task()

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 var nextCodeBlockID atomic.Uint64
@@ -234,7 +235,7 @@ func (st *State) setSource(source string, prefixBytes int, notify bool) bool {
 	var selections []editor.Selection
 	scroll := ui.Untrack(func() float64 { return st.view.ScrollY() })
 	if kind != codeblockcore.SourceInitial {
-		selections = ui.Untrack(func() []editor.Selection { return st.view.Selections() })
+		readers.Untrack(func() { selections = st.view.Selections() })
 		for i := range selections {
 			selections[i].Anchor = prefixBytes + st.rawOffset(selections[i].Anchor)
 			selections[i].Head = prefixBytes + st.rawOffset(selections[i].Head)
@@ -345,7 +346,9 @@ func (st *State) hasTrailingEmptyLine() bool {
 
 func (st *State) hasSelection() bool {
 	if st != nil && st.ready {
-		for _, sel := range ui.Untrack(func() []editor.Selection { return st.view.Selections() }) {
+		var selections []editor.Selection
+		readers.Untrack(func() { selections = st.view.Selections() })
+		for _, sel := range selections {
 			if sel.Anchor != sel.Head {
 				return true
 			}

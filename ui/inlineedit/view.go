@@ -6,6 +6,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -70,21 +71,19 @@ var full = st.Of(st.Width(st.Fill), st.MinWidth(0))
 
 type documentView struct {
 	Options
-	state                                   *State
-	owner                                   func() *State
-	locale                                  func() string
-	root, body, scope, panel, probe, anchor ui.Element
-	hidden, visible, reduced                ui.Reader[bool]
-	suspended                               *ui.Signal[bool]
-	drag                                    interaction
-	dragSource                              string
+	state                            *State
+	owner                            func() *State
+	locale                           func() string
+	root, body, scope, panel, anchor ui.Element
+	probe                            *paintutil.HostProbe
+	hidden, visible, reduced         ui.Reader[bool]
+	suspended                        *ui.Signal[bool]
+	drag                             interaction
+	dragSource                       string
 }
 
 func (o Options) text() string {
-	if o.TextFunc != nil {
-		return o.TextFunc()
-	}
-	return o.Text
+	return readers.Resolve(o.Text, o.TextFunc)
 }
 
 func (o Options) description() string {
@@ -96,24 +95,15 @@ func (o Options) readOnly() bool {
 }
 
 func (o Options) request() func(Request) {
-	if o.OnRequestFunc != nil {
-		return o.OnRequestFunc()
-	}
-	return o.OnRequest
+	return readers.Resolve(o.OnRequest, o.OnRequestFunc)
 }
 
 func (o Options) accept() func(Change) {
-	if o.OnAcceptFunc != nil {
-		return o.OnAcceptFunc()
-	}
-	return o.OnAccept
+	return readers.Resolve(o.OnAccept, o.OnAcceptFunc)
 }
 
 func (o Options) cancel() func(Request) {
-	if o.OnCancelFunc != nil {
-		return o.OnCancelFunc()
-	}
-	return o.OnCancel
+	return readers.Resolve(o.OnCancel, o.OnCancelFunc)
 }
 
 func (v *documentView) label(override, key string) func() string {
@@ -130,11 +120,7 @@ func (v *documentView) current() bool {
 }
 
 func (v *documentView) disabled() bool {
-	if !v.probe.Valid() {
-		return true
-	}
-	_, _, ok := v.probe.WindowToLocal(0, 0)
-	return !ok
+	return !v.root.Valid() || v.probe.IsDisabledSync()
 }
 
 func (v *documentView) interactive() bool {
@@ -196,24 +182,8 @@ func View(state *State, o Options) ui.Element {
 
 func (v *documentView) mount(reading st.Attr) {
 	s := v.state
-	c := ui.Current()
-	// The floating panel lives outside the owner's disabled subtree. A
-	// singular disabled transform lets it recheck the owner during delivery.
-	v.probe = ui.Box().Style(st.Position(st.Absolute), st.Width(1), st.Height(1), st.Disabled(st.Skew(45, 45))).IgnoreInput(true).AccessHidden(true)
-	var queued, disabled bool
-	ui.Box().Style(st.Position(st.Absolute), st.Insets(0)).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
-		disabled = p.Disabled()
-		if queued || disabled == v.suspended.Peek() {
-			return
-		}
-		queued = true
-		c.Post(func() {
-			queued = false
-			if s.view == v {
-				v.suspended.Set(disabled)
-			}
-		})
-	})
+	v.probe = paintutil.NewHostProbe(false, nil, v.suspended.Set)
+	v.probe.Attach(v.root)
 	type snapshot struct {
 		text     string
 		serial   uint64

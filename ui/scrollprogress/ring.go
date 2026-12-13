@@ -33,66 +33,8 @@ func Ring(o RingOptions) ui.Element {
 	diameter := finiteClamped(o.Size, DefaultRingSize, minRingSize, maxRingSize)
 	stroke := finiteClamped(o.StrokeWidth, DefaultRingStroke, minRingStroke, diameter*0.25)
 
-	readScroll := func() *ui.ScrollState {
-		if o.ScrollFunc != nil {
-			return o.ScrollFunc()
-		}
-		return o.Scroll
-	}
-	readProgress := func() float32 {
-		if o.ProgressFunc != nil {
-			return o.ProgressFunc()
-		}
-		return o.Progress
-	}
-	readHasProgress := func() bool {
-		if o.HasProgressFunc != nil {
-			return o.HasProgressFunc()
-		}
-		return o.HasProgress
-	}
-	readColor := func() s.Color {
-		if o.ColorFunc != nil {
-			return o.ColorFunc()
-		}
-		return o.Color
-	}
-	readTrackColor := func() s.Color {
-		if o.TrackColorFunc != nil {
-			return o.TrackColorFunc()
-		}
-		return o.TrackColor
-	}
-	readLabel := func() string {
-		if o.LabelFunc != nil {
-			return resolveLabel(c, o.LabelFunc())
-		}
-		return resolveLabel(c, o.Label)
-	}
-	readTooltip := func() string {
-		if o.TooltipFunc != nil {
-			return o.TooltipFunc()
-		}
-		return o.Tooltip
-	}
-	readOnClick := func() func() {
-		if o.OnClickFunc != nil {
-			return o.OnClickFunc()
-		}
-		return o.OnClick
-	}
-	readExplicitDisabled := func() bool {
-		if o.DisabledFunc != nil {
-			return o.DisabledFunc()
-		}
-		return o.Disabled
-	}
-	readNoSpring := func() bool {
-		if o.NoSpringFunc != nil {
-			return o.NoSpringFunc()
-		}
-		return o.NoSpring
-	}
+	readLabel := func() string { return resolveLabel(c, readers.Resolve(o.Label, o.LabelFunc)) }
+	readOnClick := readers.Live(o.OnClick, o.OnClickFunc)
 
 	tokens := theme.TokensOf()
 	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
@@ -112,30 +54,31 @@ func Ring(o RingOptions) ui.Element {
 		trackColor       s.Color
 	}
 
-	modelMemo := ui.NewMemo(func() ringModel {
-		sc := readScroll()
-		hasProg := readHasProgress()
-		prog := readProgress()
+	modelMemo := ui.NewMemoFunc(func() *ringModel {
+		sc := readers.Resolve(o.Scroll, o.ScrollFunc)
+		hasProg := readers.Resolve(o.HasProgress, o.HasProgressFunc)
+		prog := readers.Resolve(o.Progress, o.ProgressFunc)
 		frac, scrollable := resolveSource(sc, prog, hasProg)
-		return ringModel{
+		return &ringModel{
 			scroll:           sc,
 			explicit:         hasProg || sc == nil,
 			target:           frac,
 			scrollable:       scrollable,
-			explicitDisabled: readExplicitDisabled(),
-			noSpring:         readNoSpring(),
+			explicitDisabled: readers.Resolve(o.Disabled, o.DisabledFunc),
+			noSpring:         readers.Resolve(o.NoSpring, o.NoSpringFunc),
 			reduced:          reduced.Get(),
-			color:            readColor(),
-			trackColor:       readTrackColor(),
+			color:            readers.Resolve(o.Color, o.ColorFunc),
+			trackColor:       readers.Resolve(o.TrackColor, o.TrackColorFunc),
 		}
-	})
+	}, func(a, b *ringModel) bool { return *a == *b })
 
 	st := &springState{}
 
 	mountBranch := func(interactive bool) ui.Element {
 		var root, canvas ui.Element
 		var pressed bool
-		var paintDisabled bool
+		var effectiveTokens ui.Reader[*theme.Tokens] = tokens
+		var override ui.Reader[*ui.Theme]
 		var seenInView bool
 		arrow := &scalarSpring{}
 
@@ -161,32 +104,24 @@ func Ring(o RingOptions) ui.Element {
 				Disabled(func() bool { return modelMemo.Get().explicitDisabled })
 
 			if o.Tooltip != "" || o.TooltipFunc != nil {
-				root.Tooltip(readTooltip)
+				root.Tooltip(readers.Live(o.Tooltip, o.TooltipFunc))
 			}
-			root.OnPointer(func(ev ui.PointerEvent) {
-				next := pressed
-				switch ev.Kind {
-				case ui.PointerPress:
-					if ev.Button == 0 {
-						next = true
-					}
-				case ui.PointerRelease, ui.PointerCancel:
-					if ev.Kind == ui.PointerCancel || ev.Button == 0 {
-						next = false
-					}
-				}
-				if next != pressed {
-					pressed = next
-					if canvas.Valid() {
-						canvas.Repaint()
-					}
+			probe := paintutil.NewHostProbe(false, nil, nil)
+			probe.Attach(root)
+			effectiveTokens = probe.Tokens().WithPreferences(c)
+			override = probe.Tokens().Override
+			guard := mount.GuardRelease(root, probe.IsDisabledSync)
+			root.OnPress(func(down bool) {
+				pressed = down
+				if canvas.Valid() {
+					canvas.Repaint()
 				}
 			})
 			root.OnClick(func() {
-				if modelMemo.Peek().explicitDisabled || paintDisabled {
+				if guard.ConsumeBlocked() || probe.IsDisabledSync() || modelMemo.Peek().explicitDisabled {
 					return
 				}
-				if fn := ui.Untrack(readOnClick); fn != nil {
+				if fn := readers.UntrackValue(readOnClick); fn != nil {
 					fn()
 				}
 			})
@@ -209,49 +144,6 @@ func Ring(o RingOptions) ui.Element {
 		alive := true
 		ui.OnCleanup(func() { alive = false })
 
-		var nativeOverrideSig *ui.Signal[*ui.Theme]
-		var effectiveTokens ui.Reader[*theme.Tokens] = tokens
-		themeSyncPending := false
-		var syncScopedTheme func()
-		if interactive {
-			nativeOverrideSig = ui.NewSignal[*ui.Theme](nil)
-			effectiveTokens = ui.NewMemo(func() *theme.Tokens {
-				base := tokens.Get()
-				prefs := c.Preferences()
-				if ov := nativeOverrideSig.Get(); ov != nil {
-					if base == nil || !paintutil.SameNativeTheme(base.Native, ov, true) {
-						return paintutil.NativeTokens(ov, prefs)
-					}
-				}
-				if base != nil {
-					return base
-				}
-				return paintutil.NativeTokens(nil, prefs)
-			})
-			syncScopedTheme = func() {
-				themeSyncPending = false
-				if !alive || !root.Valid() {
-					return
-				}
-				var scoped *ui.Theme
-				root.Children(func() {
-					scoped = ui.Untrack(c.Theme)
-				})
-				base := tokens.Peek()
-				if scoped == nil || (base != nil && paintutil.SameNativeTheme(base.Native, scoped, true)) {
-					if nativeOverrideSig.Peek() != nil {
-						nativeOverrideSig.Set(nil)
-					}
-					return
-				}
-				if cur := nativeOverrideSig.Peek(); cur != nil && paintutil.SameNativeTheme(cur, scoped, true) {
-					return
-				}
-				cp := *scoped
-				nativeOverrideSig.Set(&cp)
-			}
-		}
-
 		root.Children(func() {
 			canvas = ui.Box().Key("canvas").Style(paintutil.CanvasStyle).AccessHidden(true).DimDisabled(false)
 			if !interactive {
@@ -269,8 +161,7 @@ func Ring(o RingOptions) ui.Element {
 				circle := ui.Rect{X: cx - side/2, Y: cy - side/2, W: side, H: side}
 
 				m := modelMemo.Peek()
-				paintDisabled = p.Disabled()
-				disabledNow := m.explicitDisabled || paintDisabled
+				disabledNow := m.explicitDisabled || p.Disabled()
 				paintActive := paintutil.PaintActive(c, r, p.Visible())
 				reducedNow := m.reduced || p.ReduceMotion()
 				snapDraw := reducedNow || m.noSpring || c.Instant()
@@ -295,14 +186,10 @@ func Ring(o RingOptions) ui.Element {
 				}
 
 				var overrideRaw *ui.Theme
-				if nativeOverrideSig != nil {
-					overrideRaw = nativeOverrideSig.Peek()
+				if override != nil {
+					overrideRaw = override.Peek()
 				}
-				tok, diverged := paintutil.LiveTokens(p, effectiveTokens.Peek(), overrideRaw, winActive.Peek())
-				if interactive && diverged && !themeSyncPending && alive {
-					themeSyncPending = true
-					c.Post(syncScopedTheme)
-				}
+				tok, _ := paintutil.LiveTokens(p, effectiveTokens.Peek(), overrideRaw, winActive.Peek())
 				t := p.Theme()
 				highContrast := tok.HighContrast || p.Preferences().HighContrast
 
@@ -359,7 +246,7 @@ func Ring(o RingOptions) ui.Element {
 		})
 
 		type ringWatchSnap struct {
-			model     ringModel
+			model     *ringModel
 			tok       *theme.Tokens
 			prefsHC   bool
 			winActive bool

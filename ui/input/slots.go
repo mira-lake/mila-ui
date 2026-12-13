@@ -46,6 +46,27 @@ func fieldTextFor(value string, fn func() string) fieldText {
 	return fieldText{read: read, dynamic: dynamic}
 }
 
+func groupText[S ui.StringValue](text S) fieldText {
+	read, dynamic, _ := readers.MemoString(text)
+	return fieldText{read, dynamic}
+}
+
+func (t fieldText) bindLabel(el ui.Element) {
+	if t.dynamic {
+		el.Label(t.read)
+	} else if label := t.read(); label != "" {
+		el.Label(label)
+	}
+}
+
+func (t fieldText) optional() ui.Element {
+	el := t.element()
+	if t.dynamic {
+		el.Hidden(func() bool { return !t.present() })
+	}
+	return el
+}
+
 func (t fieldText) present() bool { return t.read() != "" }
 
 func (t fieldText) element() ui.Element {
@@ -53,6 +74,11 @@ func (t fieldText) element() ui.Element {
 		return ui.Text(t.read)
 	}
 	return ui.Text(t.read())
+}
+
+func peekSize(read func() theme.ControlSize) (size theme.ControlSize) {
+	readers.Untrack(func() { size = read() })
+	return size
 }
 
 func fieldFontSize(tok *theme.Tokens, size theme.ControlSize) float32 {

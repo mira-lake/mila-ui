@@ -117,14 +117,7 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 						}
 					}
 
-					ui.Text(modelText).Style(s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(132), s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						ink := tok.Text.Primary
-						if disabled {
-							ink = tok.Text.Muted
-						}
-						return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(ink))
-					})).AccessHidden(true)
+					ui.Text(modelText).Style(s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(132), modelLabelStyle(tokens, disabled)).AccessHidden(true)
 
 					// Active effort tag (quiet, or soft violet on Ultra).
 					if hasEffort && !o.CompactTrigger {
@@ -133,7 +126,7 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 							effortText = activeEffort.Label
 						}
 						if effortText != "" {
-							ui.Text("·").Key("dot").Style(s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) }), s.SingleLine(true)).AccessHidden(true)
+							ui.Text("·").Key("dot").Style(captionStyle(tokens), s.SingleLine(true)).AccessHidden(true)
 							ui.Text(effortText).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
 								tok := tokens.Get()
 								if isUltra && !disabled {

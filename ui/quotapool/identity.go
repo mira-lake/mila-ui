@@ -2,11 +2,11 @@ package quotapool
 
 import (
 	"math"
-	"reflect"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // PoolSource supplies a snapshot or a reactive quota reading.
@@ -96,45 +96,55 @@ func sameWindow(a, b Window) bool {
 		a.Color == b.Color && equalNumber(a.WarnAt, b.WarnAt) && equalNumber(a.DangerAt, b.DangerAt)
 }
 
-func source[V PoolSource](v V) ui.Reader[Pool] {
+type poolReader struct{ value ui.Reader[*Pool] }
+
+// Get subscribes to the current immutable pool snapshot.
+func (r poolReader) Get() Pool { return *r.value.Get() }
+
+// Peek samples the current pool without subscribing.
+func (r poolReader) Peek() Pool { return *r.value.Peek() }
+
+func source(v any) ui.Reader[Pool] {
 	var read func() Pool
-	switch x := any(v).(type) {
+	switch x := v.(type) {
 	case Pool:
-		return ui.NewSignalFunc(clonePool(x), samePool)
+		snapshot := clonePool(x)
+		return poolReader{ui.NewSignal(&snapshot)}
 	case func() Pool:
 		read = x
 	case ui.Reader[Pool]:
-		if !reflect.ValueOf(x).IsNil() {
+		if !readers.IsNil(x) {
 			read = x.Get
 		}
 	}
 	if read == nil {
-		return ui.NewSignalFunc(Pool{}, samePool)
+		return poolReader{ui.NewSignal(&Pool{})}
 	}
-	var published Pool
-	var initialized bool
-	return ui.NewMemoFunc(func() Pool {
+	var published *Pool
+	return poolReader{ui.NewMemoFunc(func() *Pool {
 		next := read()
-		if !initialized || !samePool(published, next) {
-			published = clonePool(next)
-			initialized = true
+		if published == nil || !samePool(*published, next) {
+			snapshot := clonePool(next)
+			published = &snapshot
 		}
 		return published
-	}, samePool)
+	}, func(a, b *Pool) bool { return a == b })}
 }
 
 type railSnapshot struct {
-	pools []Pool
-	rows  []metercore.ResolvedRailPool
-	keys  []metercore.RailSource
-	index map[metercore.RailSource]int
+	pools   []Pool
+	rows    []metercore.ResolvedRailPool
+	keys    []string
+	sources map[string]metercore.RailSource
+	index   map[metercore.RailSource]int
 }
 
 func snapshot(pools []Pool) *railSnapshot {
 	snap := &railSnapshot{
-		pools: make([]Pool, len(pools)),
-		keys:  make([]metercore.RailSource, len(pools)),
-		index: make(map[metercore.RailSource]int, len(pools)),
+		pools:   make([]Pool, len(pools)),
+		keys:    make([]string, len(pools)),
+		sources: make(map[string]metercore.RailSource, len(pools)),
+		index:   make(map[metercore.RailSource]int, len(pools)),
 	}
 	in := make([]metercore.RailPoolInput, len(pools))
 	for i, p := range pools {
@@ -144,26 +154,17 @@ func snapshot(pools []Pool) *railSnapshot {
 	snap.rows, _ = metercore.ResolveRailPools(nil, nil, in)
 	for i, row := range snap.rows {
 		snap.index[row.Key] = i
-		snap.keys[i] = row.Key
+		snap.keys[i] = railRowKey(row.Key).String()
+		snap.sources[snap.keys[i]] = row.Key
 	}
 	return snap
 }
 
-func railSource[V ui.ListValue[Pool]](v V) ui.Reader[*railSnapshot] {
-	var read func() []Pool
-	switch x := any(v).(type) {
-	case []Pool:
-		return ui.NewSignal(snapshot(x))
-	case func() []Pool:
-		read = x
-	case ui.Reader[[]Pool]:
-		if !reflect.ValueOf(x).IsNil() {
-			read = x.Get
-		}
+func railSource(v readers.List[Pool]) ui.Reader[*railSnapshot] {
+	if v.Live == nil {
+		return ui.NewSignal(snapshot(v.Static))
 	}
-	if read == nil {
-		return ui.NewSignal(snapshot(nil))
-	}
+	read := v.Live
 	var published *railSnapshot
 	return ui.NewMemo(func() *railSnapshot {
 		pools := read()

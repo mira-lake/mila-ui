@@ -18,7 +18,7 @@ func (item *railItem) popover() {
 	width := readers.Live(o.CardWidth, o.CardWidthFunc)
 	height := readers.Live(o.CardMaxHeight, o.CardMaxHeightFunc)
 	align := readers.Live(o.AlignBottom, o.AlignBottomFunc)
-	layout := ui.NewMemo(func() metercore.PopoverLayout {
+	layout := ui.NewMemoFunc(func() *metercore.PopoverLayout {
 		v := size.Get()
 		item.face.Size().Get()
 		r.root.Size().Get()
@@ -30,8 +30,9 @@ func (item *railItem) popover() {
 				v.Height = room + 24
 			}
 		}
-		return metercore.ComputePopoverLayout(v.Width, v.Height, toCoreRect(r.root.Bounds()), toCoreRect(a), metercore.PositiveOr(width(), defaultCardWidth), height(), align())
-	})
+		value := metercore.ComputePopoverLayout(v.Width, v.Height, toCoreRect(r.root.Bounds()), toCoreRect(a), metercore.PositiveOr(width(), defaultCardWidth), height(), align())
+		return &value
+	}, func(a, b *metercore.PopoverLayout) bool { return *a == *b })
 	// An initial programmatic selection can precede the first layout.
 	ui.Watch(item.visible.Get, func(visible, prev bool) {
 		if visible {
@@ -119,11 +120,11 @@ func (item *railItem) escape() {
 	}
 }
 
-func (item *railItem) mountPanel(panel ui.Element, layout ui.Reader[metercore.PopoverLayout], place ui.Placement) {
+func (item *railItem) mountPanel(panel ui.Element, layout ui.Reader[*metercore.PopoverLayout], place ui.Placement) {
 	r := item.rail
 	o := r.o
 	alive := true
-	closing := func() bool { return !r.selected.Is(item.key) }
+	closing := func() bool { return !r.selected.Is(item.id) }
 	current := func() bool { return alive && item.owns() }
 	panel.Key("quotapool-rail-popover").Role(ui.RoleDialog).Label(func() string { return item.pool.Get().Label }).TabStop(false).FocusRing(false).
 		AccessHidden(closing).IgnoreInput(closing).OnHover(func(over bool) {
@@ -160,7 +161,9 @@ func (item *railItem) mountPanel(panel ui.Element, layout ui.Reader[metercore.Po
 					return nil
 				}
 				return func(next DisplayMode) {
-					if fn := ui.Untrack(onMode); current() && fn != nil {
+					var fn func(DisplayMode)
+					readers.Untrack(func() { fn = onMode() })
+					if current() && fn != nil {
 						fn(next)
 					}
 				}
@@ -207,7 +210,7 @@ func (item *railItem) panelMotion(panel ui.Element, place ui.Placement) {
 	ui.OnCleanup(anim.Stop)
 	panel.Style(ui.LiveOpacity(anim.Get), ui.LivePose(func() s.Transform {
 		delta := 1 - anim.Get()
-		if !r.selected.Is(item.key) {
+		if !r.selected.Is(item.id) {
 			delta *= 0.5
 		}
 		pose := s.Transform{Scale: 1 - 0.04*delta, X: -4 * delta}
@@ -219,14 +222,14 @@ func (item *railItem) panelMotion(panel ui.Element, place ui.Placement) {
 		}
 		return pose
 	}))
-	ui.Watch(func() [2]bool { return [2]bool{r.selected.Is(item.key), r.still.Get()} }, func(state, _ [2]bool) {
+	readers.WatchSnapshot(func() [2]bool { return [2]bool{r.selected.Is(item.id), r.still.Get()} }, func(state, _ [2]bool) {
 		if state[0] {
 			move(anim, 1, state[1])
 		} else if r.exiting {
 			anim.Animate(0, ui.Animation{Duration: overlay.ExitDuration, Ease: ui.EaseIn})
 		}
 	})
-	ui.Watch(func() bool { return anim.Settled() && anim.Get() == 0 && !r.selected.Is(item.key) }, func(done, _ bool) {
+	ui.Watch(func() bool { return anim.Settled() && anim.Get() == 0 && !r.selected.Is(item.id) }, func(done, _ bool) {
 		if done && r.exiting && r.shown.Peek() == item.key {
 			r.exiting = false
 			r.shown.Set(metercore.RailSource{})

@@ -28,16 +28,14 @@ func (vc *viewerController) mountViewerFooter() {
 	).IgnoreInput(true)
 	styleViewerFloating(pill, vc.tokens)
 
-	footerSnap := ui.NewMemo(func() struct {
+	type footerInfo struct {
 		title, metadata, sub string
 		isError              bool
-	} {
+	}
+	footerSnap := ui.NewMemoFunc(func() *footerInfo {
 		item := vc.itemSig.Get()
 		layout := vc.layoutSig.Get()
-		opt := vc.currentOpts()
-		if vc.optsDyn {
-			opt = vc.readOpts()
-		}
+		opt := vc.opts.Get().opts
 		title, caption, metadata := item.Title, item.Caption, item.Metadata
 		if opt.HideCaption {
 			title, caption, metadata = "", "", ""
@@ -55,11 +53,8 @@ func (vc *viewerController) mountViewerFooter() {
 				sub = loading
 			}
 		}
-		return struct {
-			title, metadata, sub string
-			isError              bool
-		}{title: title, metadata: metadata, sub: sub, isError: isError}
-	})
+		return &footerInfo{title: title, metadata: metadata, sub: sub, isError: isError}
+	}, func(a, b *footerInfo) bool { return *a == *b })
 
 	hasTopLine := ui.NewMemo(func() bool {
 		f := footerSnap.Get()

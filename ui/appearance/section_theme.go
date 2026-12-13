@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -74,7 +75,7 @@ func (p *panel) themeSection() {
 		})
 	}, func(sc *settings.Scope) {
 		sc.Block(settings.BlockOptions{}, func() {
-			v := ui.NewMemo(func() theme.AppearanceOptions { return p.value.Get().Theme })
+			v := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions { return p.value.Get().Theme })
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
 				p.themeCards(v, ThemePickerOptions{OnChange: o.OnThemeChange})
 			})
@@ -88,7 +89,7 @@ func (p *panel) themeSection() {
 		})
 		sc.Row(radius, func() {
 			p.segments(radius, func() string { return radiusID(p.value.Get().Theme.Radius) }, func() []segmented.SegmentOption {
-				m := p.locale.Get()
+				m := p.locale()
 				return []segmented.SegmentOption{
 					{ID: "sharp", Label: m.text("appearanceRadiusSharp")},
 					{ID: "compact", Label: m.text("appearanceRadiusCompact")},
@@ -121,7 +122,7 @@ func (p *panel) materialRow(sc *settings.Scope) {
 	mat.DisabledFunc = func() bool { return p.disabled() || lock.Get() != "" }
 	mat.NoticeFunc = func() string {
 		if key := lock.Get(); key != "" {
-			return p.locale.Get().text(key)
+			return p.locale().text(key)
 		}
 		return ""
 	}
@@ -132,7 +133,7 @@ func (p *panel) materialRow(sc *settings.Scope) {
 			}
 			return "solid"
 		}, func() []segmented.SegmentOption {
-			m := p.locale.Get()
+			m := p.locale()
 			return []segmented.SegmentOption{
 				{ID: "solid", Label: m.text("appearanceMaterialSolid")},
 				{ID: "translucent", Label: m.text("appearanceMaterialTranslucent")},
@@ -159,7 +160,7 @@ func (p *panel) contrastRow(sc *settings.Scope) {
 	diff := func(v SettingsValue) bool { return v.Theme.HighContrastDiff }
 	code := func(v SettingsValue) bool { return v.CodeStyle != codeblock.CodeStyleAuto }
 	summary := func() string {
-		v, m := p.value.Get(), p.locale.Get()
+		v, m := p.value.Get(), p.locale()
 		var parts []string
 		if hc(v) {
 			parts = append(parts, m.text("appearanceContrastHCShort"))
@@ -185,7 +186,7 @@ func (p *panel) contrastRow(sc *settings.Scope) {
 		row := p.row("appearanceCodeStyle", code, p.resetCodeStyle)
 		sub.Row(row, func() {
 			p.selectField(row.TitleFunc, func() string { return codeStyleOptionID(p.value.Get().CodeStyle) },
-				func() []picker.SelectOption { return p.locale.Get().codeStyleOptions() },
+				func() []picker.SelectOption { return p.locale().codeStyleOptions() },
 				func(id string) {
 					if p.opts.OnCodeStyleChange != nil {
 						p.opts.OnCodeStyleChange(codeStyleFromOptionID(id))

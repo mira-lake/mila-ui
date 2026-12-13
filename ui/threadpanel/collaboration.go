@@ -404,7 +404,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, members []Colla
 			if tok.Mode == theme.AppearanceLight {
 				guideColor = tok.Border.Subtle
 			}
-			rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+			rtl := panelRTL(c)
 			var rows sessionRows
 			for _, node := range nodes {
 				if rowBudget >= 0 && shownRows >= rowBudget {
@@ -652,7 +652,7 @@ func renderCollabCompletedSection(state *CollaborationState, members []CollabMem
 	open := state.completedDisclosure(searching)
 	headerText := panelText("threadPanelCollabSectionCompleted", map[string]any{"count": len(items)})
 	chevron := icons.ChevronRight()
-	if ui.Untrack(c.Direction) == ui.RightToLeft {
+	if panelRTL(c) {
 		chevron = icons.ChevronLeft()
 	}
 	expanded := fieldSignal(open)
@@ -1037,7 +1037,7 @@ func renderCollabLeadingSlot(state *CollaborationState, kind collabLeadingKind, 
 		if open != nil {
 			tipKey := "threadPanelCollabExpand"
 			glyph := icons.ChevronRight()
-			if ui.Untrack(c.Direction) == ui.RightToLeft {
+			if panelRTL(c) {
 				glyph = icons.ChevronLeft()
 			}
 			if *open {

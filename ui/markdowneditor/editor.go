@@ -24,12 +24,13 @@ const (
 
 type view struct {
 	*State
-	o                           Options
-	c                           *ui.Context
-	tokens                      ui.Reader[*theme.Tokens]
-	active, hidden              ui.Reader[bool]
-	root, body, sentinel, input ui.Element
-	epoch                       uint64
+	o                 Options
+	c                 *ui.Context
+	tokens            ui.Reader[*theme.Tokens]
+	active, hidden    ui.Reader[bool]
+	root, body, input ui.Element
+	probe             *paintutil.HostProbe
+	epoch             uint64
 
 	pill, toggle ui.Element
 	tools        toolbar.State
@@ -80,11 +81,7 @@ func (v *view) disabled() bool {
 }
 
 func (v *view) available() bool {
-	if v.State.view != v || !v.sentinel.Valid() || v.disabled() {
-		return false
-	}
-	_, _, ok := v.sentinel.WindowToLocal(0, 0)
-	return ok
+	return v.State.view == v && v.root.Valid() && !v.disabled() && !v.probe.IsDisabledSync()
 }
 
 // MarkdownEditor mounts a hybrid rich-text and raw-source Markdown editor.
@@ -101,7 +98,7 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 		link: ui.NewSignal(false), slash: ui.NewSignal(false), linkURL: ui.NewSignal(""),
 		slashToken: ui.NewSignal(slashToken{}), slashIndex: ui.NewSignal(0),
 	}
-	ui.Untrack(func() bool {
+	readers.Untrack(func() {
 		state.observe()
 		if !state.formattingInited {
 			state.SetFormattingOpen(!v.hideToolbar() && o.FormattingDefaultOpen)
@@ -114,7 +111,6 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 			}
 		}
 		state.resumeSlash = false
-		return true
 	})
 	state.view = v
 	ui.OnCleanup(func() {
@@ -129,7 +125,8 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 	v.root = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
 		return s.Height(v.height())
 	}))
-	v.tokens = v.watchTheme()
+	v.probe = paintutil.ObserveHost(v.root)
+	v.tokens = v.probe.Tokens()
 	v.root.Style(s.Dynamic(func() s.Attr {
 		if v.frameless() {
 			return s.Attr{}
@@ -140,10 +137,6 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 		// Keep the host's chained Disabled independent of our own gate.
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0)).
 			Disabled(v.disabled).DimDisabled(false).OnKey(v.key).Children(func() {
-			// The singular disabled pose is visible to WindowToLocal even
-			// before the layout reader below publishes the new width.
-			v.sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
-				PassThrough(true).IgnoreInput(true).AccessHidden(true)
 			ui.Show(func() bool { return !v.hideToolbar() }, v.header)
 			v.body = ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Overflow(s.Clip))
 			v.body.Children(func() {
@@ -158,10 +151,9 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 			ui.Show(func() bool { return !v.hideStatus() }, v.status)
 		})
 	})
-	size := v.sentinel.Size()
 	type access struct{ disabled, readOnly bool }
 	readers.WatchSnapshot(func() access {
-		return access{v.disabled() || size.Get().Width > 0, v.readOnly()}
+		return access{v.disabled() || v.probe.Get(), v.readOnly()}
 	}, func(next, prev access) {
 		if next.disabled {
 			v.close()
@@ -255,7 +247,7 @@ func (v *view) sourceBody() {
 	// Observe the document even before its first lazy parse. A host edit
 	// through Document can replace the buffer at the same text version.
 	buffer := st.Buffer
-	ui.Watch(func() [2]uint64 {
+	readers.WatchSnapshot(func() [2]uint64 {
 		return [2]uint64{v.revisionSignal().Get(), v.doc.Version()}
 	}, func(next, prev [2]uint64) {
 		if v.Mode() != ModeSource || v.State.view != v {

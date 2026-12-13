@@ -1,13 +1,11 @@
 package stepper
 
 import (
-	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -75,24 +73,18 @@ const (
 	layoutHorizontalInline
 )
 
-// String returns the compact key shown in the automation tree.
-func (k stepKey) String() string {
-	return keyutil.Indexed(k).Label("stepper-step-")
-}
-
 type stepperEnv struct {
 	c                 *ui.Context
 	probe             *paintutil.HostProbe
 	tokens            ui.Reader[*theme.Tokens]
-	snap              *ui.Memo[stepSnapshot]
-	keys              *ui.Memo[[]stepKey]
+	snap              *ui.Memo[*stepSnapshot]
 	readCurrentID     func() string
 	readStyle         func() Style
 	readVertical      func() bool
 	readBelow         func() bool
 	readDisabled      func() bool
 	readOnSelect      func() func(string)
-	readOnSelectOwner func() any
+	readOnSelectOwner func() uint64
 	reduced           ui.Reader[bool]
 	markerReduced     *ui.Memo[bool]
 	interactive       *ui.Memo[bool]
@@ -103,8 +95,11 @@ type stepperEnv struct {
 // layout, scrolling and optional buttons. Keep domain updates and any
 // stale-result or authorization checks with the host.
 func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element {
+	return mountStepper(readers.SplitList[StepItem](items).Getter(), o)
+}
+
+func mountStepper(readItems func() []StepItem, o Options) ui.Element {
 	c := ui.Current()
-	readItems := readers.ListOf[StepItem](items).Snapshot()
 	readLabel, _ := readers.Option(o.Label, o.LabelFunc)
 	readCurrentID, _ := readers.Option(o.CurrentID, o.CurrentIDFunc)
 	readStyle, _ := readers.Option(o.Style, o.StyleFunc)
@@ -114,21 +109,14 @@ func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element {
 	readOnSelect, _ := readers.Replace(o.OnSelect, o.OnSelectFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	snapMemo := ui.NewMemoFunc(func() stepSnapshot {
+	snapMemo := ui.NewMemoFunc(func() *stepSnapshot {
 		return buildStepSnapshot(readItems())
 	}, stepSnapshotsEqual)
-	keysMemo := ui.NewMemoFunc(func() []stepKey {
-		return snapMemo.Get().keys
-	}, slices.Equal)
-	var onSelectGen uint64
-	onSelectGenMemo := ui.NewMemo(func() uint64 {
-		_ = readOnSelect()
-		onSelectGen++
-		return onSelectGen
-	})
-	ui.Watch(onSelectGenMemo.Get, func(_, _ uint64) {})
-	readOnSelectOwner := func() any {
-		return ui.Untrack(onSelectGenMemo.Get)
+	var selectOwner func() uint64
+	if o.OnSelectFunc != nil {
+		var revision uint64
+		ui.Effect(func() { _ = readOnSelect(); revision++ })
+		selectOwner = func() uint64 { return revision }
 	}
 	interactiveMemo := ui.NewMemo(func() bool {
 		return readOnSelect() != nil
@@ -171,14 +159,13 @@ func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element {
 		probe:             probe,
 		tokens:            tokens,
 		snap:              snapMemo,
-		keys:              keysMemo,
 		readCurrentID:     readCurrentID,
 		readStyle:         readStyle,
 		readVertical:      readVertical,
 		readBelow:         readBelow,
 		readDisabled:      readDisabled,
 		readOnSelect:      readOnSelect,
-		readOnSelectOwner: readOnSelectOwner,
+		readOnSelectOwner: selectOwner,
 		reduced:           reduced,
 		markerReduced:     markerReduced,
 		interactive:       interactiveMemo,
@@ -274,17 +261,18 @@ func buildSteps(env *stepperEnv, mode stepperLayoutMode) {
 	}
 
 	group.Children(func() {
-		ui.For(env.keys, func(key stepKey) stepKey { return key }, func(key stepKey) {
+		ui.For[string, string](func() []string { return env.snap.Get().keys }, func(key string) string { return key }, func(key string) {
 			renderStepRow(env, mode, key)
 		})
 	})
 }
 
-func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key stepKey) {
+func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key string) {
 	c := env.c
-	entryMemo := ui.NewMemo(func() stepEntry {
-		return env.snap.Get().byKey[key]
-	})
+	entryMemo := ui.NewMemoFunc(func() *stepEntry {
+		entry := env.snap.Get().byKey[key]
+		return &entry
+	}, func(a, b *stepEntry) bool { return *a == *b })
 	titleMemo := ui.NewMemo(func() string {
 		e := entryMemo.Get()
 		if e.item.Title != "" {
@@ -295,16 +283,6 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key stepKey) {
 	stateNameMemo := ui.NewMemo(func() string {
 		return entryMemo.Get().item.State.TextIn(c)
 	})
-	rowCurrentMemo := ui.NewMemo(func() ui.AccessCurrent {
-		if env.interactive.Get() {
-			return ui.CurrentNone
-		}
-		if entryMemo.Get().item.ID == env.readCurrentID() {
-			return ui.CurrentStep
-		}
-		return ui.CurrentNone
-	})
-
 	row := ui.Column().
 		Role(ui.RoleListItem).
 		Label(func() string {
@@ -335,11 +313,8 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key stepKey) {
 			}),
 		)
 
-	row.Current(ui.Untrack(rowCurrentMemo.Get))
-	ui.Watch(rowCurrentMemo.Get, func(next, _ ui.AccessCurrent) {
-		if row.Valid() {
-			row.Current(next)
-		}
+	bindCurrent(row, func() bool {
+		return !env.interactive.Get() && entryMemo.Get().item.ID == env.readCurrentID()
 	})
 
 	row.Children(func() {
@@ -354,7 +329,7 @@ func renderStepRow(env *stepperEnv, mode stepperLayoutMode, key stepKey) {
 	})
 }
 
-func inlineStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], titleMemo, stateNameMemo *ui.Memo[string]) {
+func inlineStep(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], titleMemo, stateNameMemo *ui.Memo[string]) {
 	hasNextMemo := ui.NewMemo(func() bool {
 		e := entryMemo.Get()
 		return e.index < e.total-1
@@ -379,7 +354,7 @@ func inlineStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], titleMemo, state
 	stepDetail(env, entryMemo, stateNameMemo, stepperMarkerSize+theme.SpaceControl, s.Start)
 }
 
-func stepHeader(env *stepperEnv, entryMemo *ui.Memo[stepEntry], titleMemo, stateNameMemo *ui.Memo[string]) {
+func stepHeader(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], titleMemo, stateNameMemo *ui.Memo[string]) {
 	c := env.c
 	ui.DynamicOn(env.interactive.Get, func(interactive bool) {
 		if !interactive {
@@ -469,7 +444,7 @@ func stepHeader(env *stepperEnv, entryMemo *ui.Memo[stepEntry], titleMemo, state
 	})
 }
 
-func stepMarker(env *stepperEnv, entryMemo *ui.Memo[stepEntry]) {
+func stepMarker(env *stepperEnv, entryMemo *ui.Memo[*stepEntry]) {
 	readDotMode := func() bool {
 		return env.readStyle() == StepperDots && entryMemo.Get().item.State != status.StatusRunning
 	}
@@ -549,7 +524,7 @@ func stepConnectorColor(tok *theme.Tokens, st status.State) s.Color {
 	}
 }
 
-func stepDetail(env *stepperEnv, entryMemo *ui.Memo[stepEntry], stateNameMemo *ui.Memo[string], indent float32, align s.Alignment) {
+func stepDetail(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], stateNameMemo *ui.Memo[string], indent float32, align s.Alignment) {
 	showDetailMemo := ui.NewMemo(func() bool {
 		it := entryMemo.Get().item
 		return it.Detail != "" || it.Caption != "" || env.readStyle() == StepperDots
@@ -613,7 +588,7 @@ func stepDetail(env *stepperEnv, entryMemo *ui.Memo[stepEntry], stateNameMemo *u
 	})
 }
 
-func verticalStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], titleMemo, stateNameMemo *ui.Memo[string]) {
+func verticalStep(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], titleMemo, stateNameMemo *ui.Memo[string]) {
 	hasNextMemo := ui.NewMemo(func() bool {
 		e := entryMemo.Get()
 		return e.index < e.total-1
@@ -687,7 +662,7 @@ func verticalStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], titleMemo, sta
 	})
 }
 
-func belowStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], titleMemo, stateNameMemo *ui.Memo[string]) {
+func belowStep(env *stepperEnv, entryMemo *ui.Memo[*stepEntry], titleMemo, stateNameMemo *ui.Memo[string]) {
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.Align(s.Center),
@@ -759,7 +734,7 @@ func belowStep(env *stepperEnv, entryMemo *ui.Memo[stepEntry], titleMemo, stateN
 	})
 }
 
-func stepAction(env *stepperEnv, b ui.Element, entryMemo *ui.Memo[stepEntry], titleMemo, stateNameMemo *ui.Memo[string], vertical bool) ui.Element {
+func stepAction(env *stepperEnv, b ui.Element, entryMemo *ui.Memo[*stepEntry], titleMemo, stateNameMemo *ui.Memo[string], vertical bool) ui.Element {
 	if !vertical {
 		applyRingOffset := func(tok *theme.Tokens) {
 			if !b.Valid() || tok == nil {
@@ -772,42 +747,34 @@ func stepAction(env *stepperEnv, b ui.Element, entryMemo *ui.Memo[stepEntry], ti
 			b.FocusRingOffset(-width)
 		}
 		applyRingOffset(env.tokens.Peek())
-		ui.Watch(env.tokens.Get, func(next, _ *theme.Tokens) {
+		readers.WatchSnapshot(env.tokens.Get, func(next, _ *theme.Tokens) {
 			applyRingOffset(next)
 		})
 	}
 
-	curMemo := ui.NewMemo(func() ui.AccessCurrent {
-		if entryMemo.Get().item.ID == env.readCurrentID() {
-			return ui.CurrentStep
-		}
-		return ui.CurrentNone
+	bindCurrent(b, func() bool { return entryMemo.Get().item.ID == env.readCurrentID() })
+	guard := mount.GuardPress(b, env.probe, env.readOnSelectOwner, func() bool {
+		return ui.Untrack(env.readDisabled) || entryMemo.Peek().item.Disabled || readers.UntrackValue(env.readOnSelect) == nil
 	})
-	b.Current(ui.Untrack(curMemo.Get))
-	ui.Watch(curMemo.Get, func(next, _ ui.AccessCurrent) {
-		if b.Valid() {
-			b.Current(next)
-		}
-	})
-
-	isDisabled := func() bool {
-		return ui.Untrack(env.readDisabled) || ui.Untrack(entryMemo.Get).item.Disabled || ui.Untrack(env.readOnSelect) == nil
-	}
-	guard := attachPressReleaseGuardNoPointer(b, env.probe, isDisabled, env.readOnSelectOwner)
 
 	return b.Label(titleMemo).Description(stateNameMemo).OnClick(func() {
 		if !guard.AllowClick() {
 			return
 		}
-		onSelect := ui.Untrack(env.readOnSelect)
-		if onSelect == nil {
+		readers.UntrackValue(env.readOnSelect)(entryMemo.Peek().item.ID)
+	})
+}
+
+func bindCurrent(el ui.Element, current func() bool) {
+	ui.Watch(current, func(on, _ bool) {
+		if !el.Valid() {
 			return
 		}
-		it := ui.Untrack(entryMemo.Get).item
-		if it.Disabled {
-			return
+		value := ui.CurrentNone
+		if on {
+			value = ui.CurrentStep
 		}
-		onSelect(it.ID)
+		el.Current(value)
 	})
 }
 

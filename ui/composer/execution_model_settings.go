@@ -73,7 +73,7 @@ type speedHeader struct {
 	modes                            []ExecutionSpeedMode
 }
 
-func sameSpeedHeader(a, b speedHeader) bool {
+func sameSpeedHeader(a, b *speedHeader) bool {
 	return a.model == b.model && a.title == b.title && a.label == b.label && a.selected == b.selected && a.fast == b.fast && a.supported == b.supported && a.showFast == b.showFast && a.ultra == b.ultra && slices.Equal(a.modes, b.modes)
 }
 
@@ -99,7 +99,7 @@ func renderExecutionModelSettings(read func() ExecutionOptions) {
 				}
 				ui.Text(activeModel.Label).Style(s.MinWidth(0), paintutil.BodySize(tokens), s.FontWeight(600), paintutil.PrimaryText(tokens), s.SingleLine(true), s.Ellipsis("…"))
 				if heroMeta != "" {
-					ui.Text(heroMeta).Style(s.Dynamic(func() s.Attr { return microMuted(tokens.Get()) }), s.FontWeight(500), s.SingleLine(true), s.NoShrink(true))
+					ui.Text(heroMeta).Style(microStyle(tokens), s.FontWeight(500), s.SingleLine(true), s.NoShrink(true))
 				}
 			})
 			if hasEffort {
@@ -128,16 +128,16 @@ func renderExecutionModelSettings(read func() ExecutionOptions) {
 			}
 		})
 	})
-	header := ui.NewMemoFunc(func() speedHeader {
+	header := ui.NewMemoFunc(func() *speedHeader {
 		o := read()
 		ctx := executionLevel(o, o.currentEffort())
-		return speedHeader{ctx.Model.ID, ctx.Label, o.FastLabel, ctx.SpeedID, o.Fast, ctx.Model.SupportsFast, o.OnFastChange != nil || anyExecutionModelSupportsFast(o.Models), ctx.ActiveLevel.Ultra, slices.Clone(ctx.SupportedSpeeds)}
+		return &speedHeader{ctx.Model.ID, ctx.Label, o.FastLabel, ctx.SpeedID, o.Fast, ctx.Model.SupportsFast, o.OnFastChange != nil || anyExecutionModelSupportsFast(o.Models), ctx.ActiveLevel.Ultra, slices.Clone(ctx.SupportedSpeeds)}
 	}, sameSpeedHeader)
 	levelSlot := ui.Column().Key("exec-level-slot").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8))
 	levelSlot.Children(func() {
 		ui.Dynamic(func() {
 			h := header.Get()
-			o := ui.Untrack(read)
+			o := peekExecution(read)
 			o.OnFastChange = func(on bool) {
 				if cur := read(); cur.ModelID == o.ModelID && cur.OnFastChange != nil {
 					cur.OnFastChange(on)
@@ -153,7 +153,7 @@ func renderExecutionModelSettings(read func() ExecutionOptions) {
 			// A speed switch can finish a press only for the model that received it.
 			ui.Row().Key("exec-speed-header-"+keyPart(h.model)).Style(s.Width(s.Fill), s.Height(24), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
 				ui.Text(h.title).
-					Style(s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) }), s.FontWeight(500), s.SingleLine(true))
+					Style(captionStyle(tokens), s.FontWeight(500), s.SingleLine(true))
 
 				if len(h.modes) > 0 {
 					renderExecutionSpeedToggles(h.modes, h.selected, h.ultra, o)
@@ -171,11 +171,10 @@ func renderExecutionModelSettings(read func() ExecutionOptions) {
 				model, _ := findExecutionModel(o.Models, o.ModelID)
 				return model.RenderLevel == nil && o.LevelView != nil
 			}, func() {
-				ctx := ui.NewMemoFunc(func() ExecutionLevelContext {
+				peekExecution(read).LevelView(func() ExecutionLevelContext {
 					o := read()
 					return executionLevel(o, o.currentEffort())
-				}, nil)
-				ui.Untrack(read).LevelView(ctx.Get)
+				})
 			}, func() {
 				ui.Dynamic(func() {
 					o := read()
@@ -261,7 +260,7 @@ func renderExecutionEffortUnsupported() {
 		Children(func() {
 			ui.Icon(icons.Sparkles()).Style(s.Width(14), s.Height(14), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 			ui.Text(i18n.Text("composerExecEffortUnsupported", nil)).
-				Style(s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) }), s.SingleLine(true))
+				Style(captionStyle(tokens), s.SingleLine(true))
 		})
 }
 

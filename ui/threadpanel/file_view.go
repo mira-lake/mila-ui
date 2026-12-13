@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -318,7 +319,7 @@ func renderFileView(state *FileViewState, doc *FileDocument, o FileViewOptions) 
 func observeFileViewBounds(state *FileViewState, el ui.Element, hasSubHeader bool) (float32, float32) {
 	c := ui.Current()
 	el.Ref(&state.bodyHandle)
-	ui.Watch(el.Size().Get, func(v, _ ui.Size) {
+	readers.WatchSnapshot(el.Size().Get, func(v, _ ui.Size) {
 		hChanged := isFinitePositive(v.Height) && math.Abs(float64(v.Height-state.lastBodyH)) > 0.5
 		wChanged := isFinitePositive(v.Width) && math.Abs(float64(v.Width-state.lastBodyW)) > 0.5
 		if hChanged || wChanged {
@@ -514,10 +515,10 @@ func renderFileViewStandard(
 	return ui.Column().Key("file-view").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 		// Keep locale reads in a binding so translating toolbar labels does
 		// not cause the window to unmount the document and discard its draft.
-		tools := ui.NewMemo(func() editorTools { return fileTools(nil, &state.Code, kind, editableCode) })
+		dirtyState := ui.NewMemo(func() bool { return fileTools(nil, &state.Code, kind, editableCode).dirty })
 		ui.Dynamic(func() {
 			tok := *theme.TokensOf().Peek()
-			dirty := tools.Get().dirty
+			dirty := dirtyState.Get()
 			showCodeSave := editableCode && canSave && !autoSaveActive && dirty
 			ui.Row().Key("file-view-bar").Style(style.Width(style.Fill), style.Height(fileViewSubHeaderHeight), style.NoShrink(true), style.MinWidth(0), style.Padding(0, theme.SpaceTight), style.Gap(theme.SpaceMicro), style.Align(style.Center), style.Background(tok.Surface.Subtle), style.BorderColor(seamColor(tok)), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
 				idRow := ui.Row().Key("file-view-identity").Style(style.Shrink(1), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Tooltip(docPath)
@@ -633,15 +634,15 @@ func renderFileViewStandard(
 				// A size notification arrives after layout. Keep the laid-out
 				// thumbnail mounted so the first click has a live target.
 				pane, window := body.Size(), ui.Current().Size()
-				size := ui.NewMemo(func() ui.Size {
+				size := ui.NewMemoFunc(func() *ui.Size {
 					v := pane.Get()
 					if !isFinitePositive(v.Width) || !isFinitePositive(v.Height) {
 						v = window.Get()
 						v.Height -= 72 + fileViewSubHeaderHeight
 					}
 					v.Height = max(fileViewMinBodyH, v.Height)
-					return v
-				})
+					return &v
+				}, func(a, b *ui.Size) bool { return *a == *b })
 				src := o.OriginSource
 				if src == "" {
 					src = "threadpanel-file-view"

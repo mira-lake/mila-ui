@@ -171,35 +171,29 @@ func Card(state *State, o Options) ui.Element {
 
 func plainCard(state *State, o Options) ui.Element {
 	c := ui.Current()
-	rawReadState := o.StateFunc
-	if rawReadState == nil {
-		rawReadState = func() *State { return state }
-	}
-	rawReadAttempt := o.AttemptFunc
-	if rawReadAttempt == nil {
-		rawReadAttempt = func() Attempt { return o.Attempt }
-	}
-	rawReadSide := o.SideFunc
-	if rawReadSide == nil {
-		rawReadSide = func() Side { return o.Side }
-	}
+	rawReadState := readers.Live(state, o.StateFunc)
+	rawReadAttempt := readers.Live(o.Attempt, o.AttemptFunc)
+	rawReadSide := readers.Live(o.Side, o.SideFunc)
 	stateDyn := o.StateFunc != nil
-	stateVersioned := mount.TrackOwner(rawReadState)
-	readState := ui.NewMemo(func() *State { return stateVersioned.Get().Value }).Get
-	readAttempt, _ := readers.Option(o.Attempt, o.AttemptFunc)
-	readObs, _ := readers.Option(o.Observation, o.ObservationFunc)
+	var stateVersion uint64
+	stateMemo := ui.NewMemoFunc(func() *State {
+		st := rawReadState()
+		stateVersion++
+		return st
+	}, nil)
+	readState := stateMemo.Get
+	readAttempt := readCardAttempt(o)
+	readObs := cardObservation(o)
 	readSide, _ := readers.Option(o.Side, o.SideFunc)
-	readActions, _ := readers.Replace(o.Actions, o.ActionsFunc)
-	readLabelsRaw, _ := readers.Option(o.Labels, o.LabelsFunc)
+	actions := cardActions(o)
+
 	readBodyHeight, _ := readers.Option(o.BodyHeight, o.BodyHeightFunc)
 	readMaxWidth, _ := readers.Option(o.MaxWidth, o.MaxWidthFunc)
 	readOwnDisabled, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
 	readContent, contentDyn := readers.SlotSource(o.Content, o.ContentFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	labelsMemo := ui.NewMemo(func() Labels {
-		return resolveLabels(c, readLabelsRaw())
-	})
+	labelsMemo := cardLabels(c, o)
 	isOpenMemo := ui.NewMemo(func() bool {
 		st := readState()
 		return st == nil || st.IsExpanded()
@@ -210,7 +204,7 @@ func plainCard(state *State, o Options) ui.Element {
 	descriptionMemo := ui.NewMemo(func() string {
 		obs := readObs()
 		l := labelsMemo.Get()
-		desc := phaseLabel(obs, l)
+		desc := phaseLabel(obs, *l)
 		if obs.Attention {
 			desc += " · " + l.Waiting
 		}
@@ -227,16 +221,12 @@ func plainCard(state *State, o Options) ui.Element {
 	var triggerEl ui.Element
 	var bodyEl ui.Element
 
-	var probeOwnDis func() bool
-	if ownDisDyn {
-		probeOwnDis = readOwnDisabled
-	}
 	root := ui.Column().Role(ui.RoleGroup)
-	probe := attachHostProbe(c, root, probeOwnDis)
-	tokens := probe.palette
+	probe := paintutil.ObserveHost(root)
+	tokens := probe.Tokens()
 
 	syncUnavailable := func() bool {
-		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled()
+		return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync()
 	}
 
 	root.Style(
@@ -277,7 +267,7 @@ func plainCard(state *State, o Options) ui.Element {
 		if syncUnavailable() {
 			return false
 		}
-		st := ui.Untrack(readState)
+		st := stateMemo.Peek()
 		if st == nil || !st.IsExpanded() {
 			return false
 		}
@@ -317,8 +307,6 @@ func plainCard(state *State, o Options) ui.Element {
 				trigHover := ui.NewSignal(false).OwnedWrite()
 				trigFocusVis := ui.NewSignal(false).OwnedWrite()
 				trigPressed := ui.NewSignal(false).OwnedWrite()
-				trigAlive := true
-				ui.OnCleanup(func() { trigAlive = false })
 
 				if !interactive {
 					trigger = ui.Row().Role(ui.RoleGroup)
@@ -326,56 +314,41 @@ func plainCard(state *State, o Options) ui.Element {
 				} else {
 					trigger = ui.ButtonBase().Expanded(isOpenMemo.Get)
 					triggerEl = trigger
-					ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
-						if trigAlive && trigger.Valid() && tok != nil {
+					readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
+						if trigger.Valid() && tok != nil {
 							tok.ConfigureFocusRing(trigger, false)
 						}
 					})
 					trigger.OnHover(func(in bool) {
-						if !trigAlive {
-							return
-						}
-						if trigHover.Peek() != in {
-							trigHover.Set(in)
-						}
-						if !in && trigPressed.Peek() {
+						trigHover.Set(in)
+						if !in {
 							trigPressed.Set(false)
 						}
 					})
 					trigger.OnFocus(func(in bool) {
-						if !trigAlive {
+						trigFocusVis.Set(in && trigger.FocusVisible())
+						if !in {
+							trigPressed.Set(false)
+						}
+					})
+					trigger.OnPress(trigPressed.Set)
+					ui.Watch(func() bool { return readOwnDisabled() || probe.Get() || winHidden.Get() }, func(blocked, _ bool) {
+						if blocked {
+							trigPressed.Set(false)
+						}
+					})
+					guard := mount.GuardPress(trigger, probe, func() uint64 {
+						stateMemo.Peek()
+						return stateVersion
+					}, readOwnDisabled)
+					trigger.OnClick(func() {
+						if !guard.AllowClick() {
 							return
 						}
-						fv := in && trigger.Valid() && trigger.FocusVisible()
-						if trigFocusVis.Peek() != fv {
-							trigFocusVis.Set(fv)
-						}
-						if !in && trigPressed.Peek() {
-							trigPressed.Set(false)
-						}
-					})
-					ui.Watch(func() bool {
-						own := readOwnDisabled()
-						anc := probe.Disabled().Get()
-						hid := winHidden.Get()
-						return own || anc || hid
-					}, func(unavail, _ bool) {
-						if trigAlive && unavail && trigPressed.Peek() {
-							trigPressed.Set(false)
-						}
-					})
-					mount.BindOwnerClick(trigger, &trigAlive, stateVersioned,
-						func(st *State) bool { return st != nil },
-						func(st *State) {
+						if st := stateMemo.Peek(); st != nil {
 							st.SetExpanded(!st.IsExpanded())
-						},
-						mount.ClickOptions{Unavailable: syncUnavailable,
-							Pressed: func(on bool) {
-								if trigAlive && trigPressed.Peek() != on {
-									trigPressed.Set(on)
-								}
-							}},
-					)
+						}
+					})
 				}
 
 				trigger.Label(func() string { return readAttempt().Title }).
@@ -407,7 +380,7 @@ func plainCard(state *State, o Options) ui.Element {
 
 				trigger.Children(func() {
 					ui.Row().Style(s.NoShrink(true), s.Gap(4), s.Align(s.Center)).Children(func() {
-						mountPhaseMark(tokens, readObs, descriptionMemo.Get, reduced, probe.Disabled(), readOwnDisabled)
+						mountPhaseMark(tokens, readObs, descriptionMemo.Get, reduced, probe, readOwnDisabled)
 						ui.Show(showFailedChip, func() {
 							renderFailedChip(tokens, func() string { return labelsMemo.Get().Failed })
 						})
@@ -470,15 +443,12 @@ func plainCard(state *State, o Options) ui.Element {
 			bodyEl = ui.Column().
 				Hidden(func() bool { return !isOpenMemo.Get() }).
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(0, 12, 10))
-			ui.Watch(func() bool {
-				return bodyEl.FocusWithin()
-			}, func(within, _ bool) {
-				if within && ui.Untrack(isOpenMemo.Get) {
-					hadFocusInBody = true
-				} else if !within && ui.Untrack(isOpenMemo.Get) {
-					hadFocusInBody = false
+			ui.Watch(bodyEl.FocusWithin, func(within, _ bool) {
+				if isOpenMemo.Peek() {
+					hadFocusInBody = within
 				}
 			})
+
 			bodyEl.Children(func() {
 				mountDispatchBody(tokens, readState, stateDyn, readAttempt, labelsMemo.Get, readBodyHeight, readContent, contentDyn)
 			})
@@ -491,20 +461,14 @@ func plainCard(state *State, o Options) ui.Element {
 				s.Gap(4),
 				s.Align(s.Center),
 			).Children(func() {
-				mountSessionAction(tokens, &alive, rawReadState, readAttempt, rawReadAttempt, readSide, rawReadSide, readActions, labelsMemo.Get, reduced, readOwnDisabled, syncUnavailable)
-				mountGuardedCopyButton(c, &alive, rawReadState, rawReadSide, rawReadAttempt, func() string { return labelsMemo.Get().Copy }, reduced, readOwnDisabled, probe, syncUnavailable)
-				showOrigin := ui.NewMemo(func() bool {
-					return readSide() == Received && readActions().Origin != "" && readActions().OnIntent != nil
-				})
-				ui.Show(showOrigin, func() {
-					mountIntentAction(&alive, OpenOrigin, rawReadState, rawReadSide, rawReadAttempt, readActions, func() string { return readActions().Origin }, reduced, readOwnDisabled, syncUnavailable)
-				})
-				showDetails := ui.NewMemo(func() bool {
-					return readActions().Details != "" && readActions().OnIntent != nil
-				})
-				ui.Show(showDetails, func() {
-					mountIntentAction(&alive, OpenDetails, rawReadState, rawReadSide, rawReadAttempt, readActions, func() string { return readActions().Details }, reduced, readOwnDisabled, syncUnavailable)
-				})
+				footer := newCardFooter(rawReadState, rawReadSide, rawReadAttempt, actions, probe, readOwnDisabled, reduced)
+				footer.session(tokens, readAttempt, readSide, labelsMemo.Get)
+				footer.copyButton(func() string { return labelsMemo.Get().Copy })
+				ui.Show(func() bool {
+					a := actions.Get()
+					return readSide() == Received && a.Origin != "" && a.OnIntent != nil
+				}, func() { footer.icon(OpenOrigin, icons.CornerUpLeft(), func() string { return actions.Get().Origin }) })
+				footer.details()
 			})
 		})
 	})
@@ -617,15 +581,7 @@ func renderFailedChip(tokens ui.Reader[*theme.Tokens], readLabel func() string) 
 	return chip
 }
 
-type intentKey struct {
-	state     *State
-	side      Side
-	taskID    string
-	attemptID string
-	kind      IntentKind
-}
-
-type copyIdentityKey struct {
+type actionTarget struct {
 	state       *State
 	side        Side
 	taskID      string
@@ -641,7 +597,7 @@ func mountUnreadDot(tokens ui.Reader[*theme.Tokens]) {
 		p.Fill(r, ink, min(r.W, r.H)/2)
 	})
 	initWatch := false
-	ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+	readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
 		if initWatch && dot.Valid() {
 			dot.Repaint()
 		}
@@ -649,159 +605,53 @@ func mountUnreadDot(tokens ui.Reader[*theme.Tokens]) {
 	})
 }
 
-func mountGuardedCopyButton(
-	c *ui.Context,
-	alive *bool,
-	readState func() *State,
-	readSide func() Side,
-	readAttempt func() Attempt,
-	readLabel func() string,
-	reduced ui.Reader[bool],
-	readOwnDisabled func() bool,
-	probe *hostProbe,
-	syncUnavailable func() bool,
-) {
-	copyOwnerVer := mount.TrackOwner(func() copyIdentityKey {
-		st := readState()
-		side := readSide()
-		att := readAttempt()
-		return copyIdentityKey{
-			state:       st,
-			side:        side,
-			taskID:      att.TaskID,
-			attemptID:   att.ID,
-			instruction: att.Instruction,
-		}
-	})
-	mount.Keyed(func() copyIdentityKey {
-		return copyOwnerVer.Get().Value
-	}, func(k copyIdentityKey) {
-		copyAlive := true
-		ui.OnCleanup(func() { copyAlive = false })
+type cardFooter struct {
+	owner      *ui.Memo[*actionTarget]
+	generation func() uint64
+	actions    *ui.Memo[*Actions]
+	probe      *paintutil.HostProbe
+	disabled   func() bool
+	reduced    ui.Reader[bool]
+}
 
-		var (
-			primaryDown   bool
-			pressSnap     mount.Owner[copyIdentityKey]
-			fromPointer   bool
-			commitSnap    mount.Owner[copyIdentityKey]
-			releaseDenied bool
-		)
+func newCardFooter(state func() *State, side func() Side, attempt func() Attempt, actions *ui.Memo[*Actions], probe *paintutil.HostProbe, disabled func() bool, reduced ui.Reader[bool]) *cardFooter {
+	owner := ui.NewMemoFunc(func() *actionTarget {
+		att := attempt()
+		return &actionTarget{state: state(), side: side(), taskID: att.TaskID, attemptID: att.ID, instruction: att.Instruction}
+	}, nil)
+	return &cardFooter{owner: owner, generation: mount.OwnerGeneration(owner.Get), actions: actions, probe: probe, disabled: disabled, reduced: reduced}
+}
 
-		wrap := ui.Box().DimDisabled(false)
-		wrap.ObserveInput(func(in ui.InputEvent) {
-			if !copyAlive || !*alive {
-				return
-			}
-			switch in.Kind {
-			case ui.InputKeyDown:
-				releaseDenied = false
-				fromPointer = false
-				primaryDown = false
-			case ui.InputPointerDown:
-				if in.Button == 0 {
-					snapNow := ui.Untrack(copyOwnerVer.Get)
-					if syncUnavailable() {
-						primaryDown = false
-						return
-					}
-					primaryDown = true
-					pressSnap = snapNow
-					releaseDenied = false
-					fromPointer = false
-				} else {
-					primaryDown = false
-					fromPointer = false
-				}
-			case ui.InputPointerUp:
-				if in.Canceled {
-					primaryDown = false
-					fromPointer = false
-					releaseDenied = false
-					return
-				}
-				if in.Button == 0 {
-					liveSnap := ui.Untrack(copyOwnerVer.Get)
-					stale := !primaryDown || liveSnap != pressSnap || syncUnavailable()
-					primaryDown = false
-					if stale {
-						releaseDenied = true
-						fromPointer = false
-						c.Post(func() {
-							if copyAlive {
-								releaseDenied = false
-							}
-						})
-					} else {
-						releaseDenied = false
-						fromPointer = true
-						commitSnap = pressSnap
-						c.Post(func() {
-							if copyAlive {
-								fromPointer = false
-							}
-						})
-					}
-				}
-			}
-		})
+func (f *cardFooter) style() button.Style {
+	return button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: f.disabled, ReduceMotionFunc: f.reduced.Get}
+}
 
-		wrap.Children(func() {
-			button.CopyButton(
-				readLabel,
-				k.instruction,
-				button.CopyButtonOptions{
-					RetainFocus: true,
-					Style: button.Style{
-						Variant:  button.Quiet,
-						Size:     button.Small,
-						IconOnly: true,
-						DisabledFunc: func() bool {
-							own := readOwnDisabled()
-							anc := probe != nil && probe.Disabled().Get()
-							syncDis := probe != nil && probe.SyncDisabled()
-							if syncDis {
-								primaryDown = false
-							}
-							if own || anc || syncDis || releaseDenied {
-								return true
-							}
-							if fromPointer && ui.Untrack(copyOwnerVer.Get) != commitSnap {
-								return true
-							}
-							return false
-						},
-						ReduceMotionFunc: reduced.Get,
-					},
-				},
-			)
+func (f *cardFooter) copyButton(readLabel func() string) {
+	owner := f.owner
+	style := f.style()
+	style.IconOnly = true
+	// Remount on identity changes. The content reader also revokes a held
+	// press on a publication which restores the same instruction.
+	mount.Keyed(func() actionTarget { return *owner.Get() }, func(k actionTarget) {
+		button.CopyButton(readLabel, func() string {
+			_ = owner.Get()
+			return k.instruction
+		}, button.CopyButtonOptions{
+			RetainFocus: true,
+			Style:       style,
 		})
 	})
 }
 
-func mountSessionAction(
-	tokens ui.Reader[*theme.Tokens],
-	alive *bool,
-	rawReadState func() *State,
-	readAttempt func() Attempt,
-	rawReadAttempt func() Attempt,
-	readSide func() Side,
-	rawReadSide func() Side,
-	readActions func() Actions,
-	readLabels func() Labels,
-	reduced ui.Reader[bool],
-	readOwnDis func() bool,
-	syncUnavailable func() bool,
-) {
+func (f *cardFooter) session(tokens ui.Reader[*theme.Tokens], readAttempt func() Attempt, readSide func() Side, readLabels func() *Labels) {
 	ui.DynamicOn(func() bool {
-		act := readActions()
+		act := f.actions.Get()
 		return act.Session != "" && act.OnIntent != nil
 	}, func(present bool) {
 		if !present {
 			ui.Box().Style(s.Grow(1))
 			return
 		}
-		btnAlive := true
-		ui.OnCleanup(func() { btnAlive = false })
 		descFn := func() string {
 			att := readAttempt()
 			l := readLabels()
@@ -810,13 +660,9 @@ func mountSessionAction(
 			}
 			return l.To + " " + att.Target
 		}
-		b := button.Button(func() string { return readActions().Session }, button.Options{
-			Style: button.Style{
-				Variant:          button.Quiet,
-				Size:             button.Small,
-				DisabledFunc:     readOwnDis,
-				ReduceMotionFunc: reduced.Get,
-			},
+		label := func() string { return f.actions.Get().Session }
+		b := button.Button(label, button.Options{
+			Style: f.style(),
 			Content: func() {
 				ui.Icon(func() *ui.SVG {
 					if readSide() == Received {
@@ -853,84 +699,32 @@ func mountSessionAction(
 			s.Align(s.Center),
 		)
 
-		ownerVer := mount.TrackOwner(func() intentKey {
-			st := rawReadState()
-			side := rawReadSide()
-			att := rawReadAttempt()
-			return intentKey{
-				state:     st,
-				side:      side,
-				taskID:    att.TaskID,
-				attemptID: att.ID,
-				kind:      OpenSession,
-			}
-		})
-		mount.BindOwnerClick(b, &btnAlive, ownerVer,
-			func(intentKey) bool {
-				act := ui.Untrack(readActions)
-				return *alive && act.Session != "" && act.OnIntent != nil
-			},
-			func(k intentKey) {
-				if act := ui.Untrack(readActions); act.Session != "" && act.OnIntent != nil {
-					act.OnIntent(Intent{TaskID: k.taskID, AttemptID: k.attemptID, Kind: k.kind})
-				}
-			},
-			mount.ClickOptions{Unavailable: syncUnavailable},
-		)
+		f.bind(b, OpenSession, label)
 	})
 }
 
-func mountIntentAction(
-	alive *bool,
-	kind IntentKind,
-	readState func() *State,
-	readSide func() Side,
-	readAttempt func() Attempt,
-	readActions func() Actions,
-	readLabel func() string,
-	reduced ui.Reader[bool],
-	readOwnDis func() bool,
-	syncUnavailable func() bool,
-) {
-	icon := icons.ArrowUpRight()
-	switch kind {
-	case OpenOrigin:
-		icon = icons.CornerUpLeft()
-	case OpenDetails:
-		icon = icons.PanelRightOpen()
-	}
-	btnAlive := true
-	ui.OnCleanup(func() { btnAlive = false })
-	b := button.IconButton(readLabel, icon, button.Style{
-		Variant:          button.Quiet,
-		Size:             button.Small,
-		DisabledFunc:     readOwnDis,
-		ReduceMotionFunc: reduced.Get,
-	})
-	ownerVer := mount.TrackOwner(func() intentKey {
-		st := readState()
-		side := readSide()
-		att := readAttempt()
-		return intentKey{
-			state:     st,
-			side:      side,
-			taskID:    att.TaskID,
-			attemptID: att.ID,
-			kind:      kind,
+func (f *cardFooter) details() {
+	ui.Show(func() bool {
+		a := f.actions.Get()
+		return a.Details != "" && a.OnIntent != nil
+	}, func() { f.icon(OpenDetails, icons.PanelRightOpen(), func() string { return f.actions.Get().Details }) })
+}
+
+func (f *cardFooter) icon(kind IntentKind, icon *ui.SVG, label func() string) {
+	f.bind(button.IconButton(label, icon, f.style()), kind, label)
+}
+
+func (f *cardFooter) bind(b ui.Element, kind IntentKind, label func() string) {
+	guard := mount.GuardPress(b, f.probe, f.generation, f.disabled)
+	b.OnClick(func() {
+		if !guard.AllowClick() || ui.Untrack(label) == "" {
+			return
+		}
+		k := f.owner.Peek()
+		if fn := f.actions.Peek().OnIntent; fn != nil {
+			fn(Intent{TaskID: k.taskID, AttemptID: k.attemptID, Kind: kind})
 		}
 	})
-	mount.BindOwnerClick(b, &btnAlive, ownerVer,
-		func(intentKey) bool {
-			act := ui.Untrack(readActions)
-			return *alive && ui.Untrack(readLabel) != "" && act.OnIntent != nil
-		},
-		func(k intentKey) {
-			if act := ui.Untrack(readActions); ui.Untrack(readLabel) != "" && act.OnIntent != nil {
-				act.OnIntent(Intent{TaskID: k.taskID, AttemptID: k.attemptID, Kind: k.kind})
-			}
-		},
-		mount.ClickOptions{Unavailable: syncUnavailable},
-	)
 }
 
 func phaseLabel(o Observation, l Labels) string {
@@ -987,7 +781,7 @@ func mountDispatchBody(
 	readState func() *State,
 	stateDyn bool,
 	readAttempt func() Attempt,
-	readLabels func() Labels,
+	readLabels func() *Labels,
 	readBodyHeight func() float32,
 	readContent func() readers.Slot,
 	contentDyn bool,
@@ -1035,26 +829,19 @@ func mountDispatchBody(
 				s.LineHeight(1.6),
 				paintutil.BodySize(tokens),
 			).Children(func() {
+				render := func() {
+					var fn func()
+					readers.Untrack(func() { fn = readContent().Build })
+					if fn != nil {
+						fn()
+						return
+					}
+					ui.Text(func() string { return readAttempt().Instruction }).Selectable().PreserveSpaces().Style(s.Width(s.Fill), s.MinWidth(0))
+				}
 				if contentDyn {
-					ui.DynamicOn(func() uint64 { return readContent().Version }, func(ver uint64) {
-						if ver != 0 {
-							if fn := ui.Untrack(readContent).Build; fn != nil {
-								fn()
-								return
-							}
-						}
-						ui.Text(func() string { return readAttempt().Instruction }).
-							Selectable().
-							PreserveSpaces().
-							Style(s.Width(s.Fill), s.MinWidth(0))
-					})
-				} else if slot := ui.Untrack(readContent); slot.Build != nil {
-					slot.Build()
+					ui.DynamicOn(func() uint64 { return readContent().Version }, func(uint64) { render() })
 				} else {
-					ui.Text(func() string { return readAttempt().Instruction }).
-						Selectable().
-						PreserveSpaces().
-						Style(s.Width(s.Fill), s.MinWidth(0))
+					render()
 				}
 			})
 		})
@@ -1063,6 +850,8 @@ func mountDispatchBody(
 	if stateDyn {
 		ui.DynamicOn(readState, mountScroll)
 	} else {
-		mountScroll(ui.Untrack(readState))
+		var current *State
+		readers.Untrack(func() { current = readState() })
+		mountScroll(current)
 	}
 }

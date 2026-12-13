@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -128,7 +129,7 @@ func renderFilesPanel(state *FilesState, data FilesData, o FilesOptions) ui.Elem
 	if isFinitePositive(o.Width) {
 		root.Style(s.Width(o.Width))
 	} else {
-		ui.Watch(root.Size().Get, func(v, _ ui.Size) {
+		readers.WatchSnapshot(root.Size().Get, func(v, _ ui.Size) {
 			if isFinitePositive(v.Width) && math.Abs(float64(v.Width-state.lastPanelW)) > 0.5 {
 				state.lastPanelW = v.Width
 				state.Refresh()
@@ -185,7 +186,7 @@ func renderFilesPanel(state *FilesState, data FilesData, o FilesOptions) ui.Elem
 	}
 
 	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
-	parentDir := ui.Untrack(c.Direction)
+	parentDir := readers.UntrackValue(c.Direction)
 	autoSaveActive := prefs.AutoSave && !readOnly && o.OnSave != nil
 
 	el := root.Children(func() {

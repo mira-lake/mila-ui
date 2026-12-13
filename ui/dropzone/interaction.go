@@ -11,7 +11,7 @@ import (
 )
 
 func (v *dropzoneView) availableNow() bool {
-	return !v.ownDisabled.Peek() && !v.probe.Peek() && !v.winHidden.Peek() && v.inView.Peek()
+	return !v.ownDisabled.Peek() && !v.probe.IsDisabledSync() && !v.winHidden.Peek() && v.inView.Peek()
 }
 
 func (v *dropzoneView) updatePointerNormLocal(lx, ly float32) {
@@ -173,13 +173,13 @@ func (v *dropzoneView) focusRowAction(itemID string, preferRetry bool) {
 // importable file or PNG payload, so host window Cmd+V shortcuts are never
 // swallowed on plain-text or empty clipboards.
 func (v *dropzoneView) mountPasteShortcut() {
-	hoverArmed := ui.NewMemo(func() bool {
+
+	ui.Show(func() bool {
 		avail := v.available.Get()
 		zh := v.zoneHovered.Get()
 		ph := v.promptHovered.Get()
 		return avail && (zh || ph)
-	})
-	ui.Show(hoverArmed, func() {
+	}, func() {
 		shortcutArmed := ui.NewSignal(false).OwnedWrite()
 		ui.Watch(func() bool {
 			return v.c.KeyDown(ui.KeyV)
@@ -371,7 +371,7 @@ func (v *dropzoneView) queuePendingFeedback(
 	tok := v.pendingToken
 	v.pendingGotFrame = false
 	v.pendingVerified = false
-	v.probe.Repaint()
+	v.feedbackCanvas.Repaint()
 	ui.OnFrame(func(f ui.Frame) bool {
 		if !v.alive || v.pendingToken != tok {
 			return false
@@ -399,10 +399,11 @@ func (v *dropzoneView) queuePendingFeedback(
 	})
 }
 
-// onProbeSample runs inside probeBox.Draw and ONLY samples plain fields,
-// scheduling a deduplicated, generation-gated c.Post for reactive publishing or
-// focus restoration outside layout and paint.
-func (v *dropzoneView) onProbeSample(pt *ui.Painter, r ui.Rect, inheritedDisabled bool) {
+// Verify visibility on the same frame as the feedback request.
+func (v *dropzoneView) observeFeedback(pt *ui.Painter, r ui.Rect) {
+	if !v.alive {
+		return
+	}
 	v.paintSeq++
 	if !paintutil.VisibleOverlap(r, pt.Visible()) {
 		if v.pendingAnnSeq != 0 || v.pendingErrSeq != 0 || v.pendingFocus {
@@ -414,7 +415,7 @@ func (v *dropzoneView) onProbeSample(pt *ui.Painter, r ui.Rect, inheritedDisable
 	if v.pendingAnnSeq == 0 && v.pendingErrSeq == 0 && !v.pendingFocus {
 		return
 	}
-	if !v.pendingGotFrame || pt.Now() != v.pendingFrameTime || inheritedDisabled || v.ownDisabled.Peek() || v.winHidden.Peek() {
+	if !v.pendingGotFrame || pt.Now() != v.pendingFrameTime || pt.Disabled() || v.ownDisabled.Peek() || v.winHidden.Peek() {
 		v.clearPendingFeedback()
 		return
 	}

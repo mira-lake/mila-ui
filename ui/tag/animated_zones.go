@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -71,7 +72,7 @@ func renderAnimatedFlow(rt *animatedTagsRuntime) {
 		rt.show(func() bool { return rt.part.Get().selected == 0 }, func() ui.Element {
 			return renderAnimatedHint(rt, rt.labels.selEmpty)
 		})
-		ui.For(rt.order, func(id string) string { return id }, func(id string) {
+		ui.For(func() []string { return *rt.order.Get() }, func(id string) string { return id }, func(id string) {
 			if id != "" {
 				renderAnimatedPill(rt, id)
 				return
@@ -132,7 +133,7 @@ func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 			animatedMotionAttr(rt.readReduced(), animatedClearTransition, animatedClearEnterAttr, animatedClearExitAttr),
 		)
 	}))
-	bindAnimatedAction(rt, btn, rt.part.Get, func(pointer bool) {
+	bindAnimatedAction(rt, btn, mount.OwnerGeneration(rt.part.Get), func(pointer bool) {
 		if clearDisabled.Peek() || !rt.readShowClr() || rt.part.Peek().selected == 0 {
 			return
 		}

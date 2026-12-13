@@ -55,8 +55,8 @@ func (p *toolCallHeaderParams) bindDisclosure(head ui.Element, alive *bool, env 
 		}
 		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
 	})
-	mount.BindOwnerClick(head, alive, p.expandedVersioned,
-		func(sig *ui.Signal[bool]) bool { return sig != nil && ui.Untrack(disclose.Get) },
+	mount.BindOwnerClick(head, alive, p.expandedReader.owner,
+		func(sig *ui.Signal[bool]) bool { return sig != nil && disclose.Peek() },
 		func(sig *ui.Signal[bool]) { sig.Set(!sig.Peek()) },
 		mount.ClickOptions{Unavailable: env.unavailable},
 	)
@@ -64,7 +64,7 @@ func (p *toolCallHeaderParams) bindDisclosure(head ui.Element, alive *bool, env 
 
 func bindToolHeaderHover(
 	box, head ui.Element, alive *bool, split, hasFilters bool,
-	state ui.Reader[cardcore.HeaderState], disabled ui.Reader[bool],
+	state ui.Reader[*cardcore.HeaderState], disabled ui.Reader[bool],
 ) (hovered, rowHovered ui.Reader[bool]) {
 	track := func(el ui.Element) *ui.Signal[bool] {
 		over := ui.NewSignal(false).OwnedWrite()
@@ -94,14 +94,14 @@ func bindToolHeaderHover(
 }
 
 type toolHeaderActions struct {
-	owner           ui.Reader[mount.Owner[actionOwnerKey]]
+	owner           ui.Reader[mount.Owner[*ui.Signal[bool]]]
 	openSummary     func() func()
 	summaryLabel    func() string
 	canHaveTrailing bool
 	trailing        func() *ToolCallAction
 }
 
-func newToolHeaderActions(o *ToolCallOptions, owner ui.Reader[mount.Owner[actionOwnerKey]]) *toolHeaderActions {
+func newToolHeaderActions(o *ToolCallOptions, owner ui.Reader[mount.Owner[*ui.Signal[bool]]]) *toolHeaderActions {
 	open, _ := readers.Replace(o.OnOpenSummary, o.OnOpenSummaryFunc)
 	label, _ := readers.Option(o.OpenSummaryLabel, o.OpenSummaryLabelFunc)
 	read, _ := readers.Pointer(o.TrailingAction, o.TrailingActionFunc)
@@ -155,10 +155,14 @@ func (a *toolHeaderActions) bindButton(
 			pressed.Set(false)
 		}
 	})
+	actionNow := func() (action func()) {
+		readers.Untrack(func() { action = readAction() })
+		return action
+	}
 	mount.BindOwnerClick(el, &alive, a.owner,
-		func(actionOwnerKey) bool { return ui.Untrack(readAction) != nil },
-		func(actionOwnerKey) {
-			if fn := ui.Untrack(readAction); fn != nil {
+		func(*ui.Signal[bool]) bool { return actionNow() != nil },
+		func(*ui.Signal[bool]) {
+			if fn := actionNow(); fn != nil {
 				fn()
 			}
 		},
@@ -172,7 +176,7 @@ func (a *toolHeaderActions) bindButton(
 	return hovered, pressed
 }
 
-func (a *toolHeaderActions) mountSummaryLink(state ui.Reader[cardcore.HeaderState], summarySwap *motion.TextSwapController, env toolCallActivityEnv) {
+func (a *toolHeaderActions) mountSummaryLink(state ui.Reader[*cardcore.HeaderState], summarySwap *motion.TextSwapController, env toolCallActivityEnv) {
 	tokens := env.tokens
 	labelMemo := ui.NewMemo(func() string {
 		if lbl := a.summaryLabel(); lbl != "" {
@@ -226,7 +230,7 @@ func (a *toolHeaderActions) mountSummaryLink(state ui.Reader[cardcore.HeaderStat
 }
 
 func (a *toolHeaderActions) mountTrailing(
-	alive *bool, env toolCallActivityEnv, state ui.Reader[cardcore.HeaderState],
+	alive *bool, env toolCallActivityEnv, state ui.Reader[*cardcore.HeaderState],
 	trailingActive *ui.Signal[bool], revealAnim *ui.Animated,
 ) {
 	tokens := env.tokens

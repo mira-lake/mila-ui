@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/backdropcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
@@ -210,7 +211,9 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 		}
 		return o.ReduceMotion
 	})
-	disabled := disabledProbe(root)
+	// The exit must settle during layout, before the frame is presented.
+	indicator, _ := paintutil.PassiveCanvas(root, paintutil.WatchDisabledStyle)
+	disabled := indicator.Size()
 	origin := ui.NewSignal(float32(launchDefaultOriginY))
 	progress := ui.NewSignal(float32(0))
 	var started time.Time
@@ -219,7 +222,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 	alive := true
 	finish := func() {
 		progress.Set(1)
-		if pending && !disabled.Peek() && active.Peek() && !c.WindowHidden().Peek() {
+		if pending && !paintutil.DisabledNow(root, indicator) && active.Peek() && !c.WindowHidden().Peek() {
 			pending = false
 			if o.OnTransitionEnd != nil {
 				o.OnTransitionEnd()
@@ -231,7 +234,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 			return false
 		}
 		v := float32(f.Now.Sub(started)) / float32(exitDur)
-		if v >= 1 || disabled.Peek() || reduced.Peek() || c.WindowHidden().Peek() {
+		if v >= 1 || paintutil.DisabledNow(root, indicator) || reduced.Peek() || c.WindowHidden().Peek() {
 			finish()
 			return false
 		}
@@ -248,7 +251,9 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 	mount.Bind(state, func(s *LaunchState) { *s = LaunchState{} })
 	ui.OnCleanup(func() { alive = false; loop.Stop() })
 	type target struct{ active, instant, off, hidden bool }
-	readers.WatchSnapshot(func() target { return target{active.Get(), reduced.Get(), disabled.Get(), c.WindowHidden().Get()} }, func(v, _ target) {
+	readers.WatchSnapshot(func() target {
+		return target{active.Get(), reduced.Get(), disabled.Get().Width > 0, c.WindowHidden().Get()}
+	}, func(v, _ target) {
 		initial := first
 		first = false
 		changed := wasActive != v.active

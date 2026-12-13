@@ -105,18 +105,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	var (
-		expandedVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]]
-		expandedReader    ui.Reader[*ui.Signal[bool]]
-	)
-	if o.ExpandedFunc != nil {
-		expandedVersioned = mount.TrackOwner(o.ExpandedFunc)
-		expandedReader = ui.NewMemo(func() *ui.Signal[bool] { return expandedVersioned.Get().Value })
-	} else {
-		expandedVersioned = mount.StaticOwner(expanded)
-		expandedReader = ui.NewSignal(expanded)
-	}
-
+	expandedReader := trackExpansion(expanded, o.ExpandedFunc)
 	readTitle, _ := readers.Option(o.Title, o.TitleFunc)
 	readDesc, _ := readers.Option(o.Description, o.DescriptionFunc)
 	readIcon, _ := readers.Option(o.Icon, o.IconFunc)
@@ -126,8 +115,8 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	readOverview, overviewDyn := readers.SlotSource(o.Overview, o.OverviewFunc)
 	readFooter, footerDyn := readers.SlotSource(o.Footer, o.FooterFunc)
 	readContent, contentDyn := readers.SlotSource(content, o.ContentFunc)
-	readWidth, _ := readers.Option(o.Width, o.WidthFunc)
-	readExpandedWidth, _ := readers.Option(o.ExpandedWidth, o.ExpandedWidthFunc)
+	readWidth := readers.Live(o.Width, o.WidthFunc)
+	readExpandedWidth := readers.Live(o.ExpandedWidth, o.ExpandedWidthFunc)
 	readFlat, flatDyn := readers.Option(o.Flat, o.FlatFunc)
 	readOverviewStyle, _ := readers.Option(o.OverviewStyle, o.OverviewStyleFunc)
 	readLeadingDisc, leadingDiscDyn := readers.Option(o.LeadingDisclosure, o.LeadingDisclosureFunc)
@@ -138,10 +127,10 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	planMemo := ui.NewMemo(func() cardcore.ExpandablePlan {
+	planMemo := ui.NewMemoFunc(func() *cardcore.ExpandablePlan {
 		exp := expandedReader.Get()
 		isExp := exp != nil && exp.Get()
-		return cardcore.PlanExpandable(cardcore.ExpandableInput{
+		value := cardcore.PlanExpandable(cardcore.ExpandableInput{
 			Flat:              readFlat(),
 			HasExpanded:       exp != nil,
 			Expanded:          isExp,
@@ -151,7 +140,8 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 			Width:             readWidth(),
 			ExpandedWidth:     readExpandedWidth(),
 		})
-	})
+		return &value
+	}, func(a, b *cardcore.ExpandablePlan) bool { return *a == *b })
 
 	hasContentMemo := ui.NewMemo(func() bool { return readContent().Build != nil })
 	closedMemo := ui.NewMemo(func() bool { return planMemo.Get().Closed })
@@ -165,19 +155,12 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		s.Gap(0),
 		s.Overflow(s.Clip),
 	).Role(ui.RoleGroup)
-	if disOptDyn {
-		root.AccessDisabled(readOwnDisabled)
-	} else if o.Disabled {
-		root.AccessDisabled(true)
-	}
-
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.AttachLeaf(root)
+	probe := cardHost(root, readOwnDisabled, disOptDyn)
 	tokens := probe.Tokens()
 	dirReader := mount.WatchDirection(c, root)
 	inView := root.InView(ui.InViewOptions{})
 
-	ownDisReader := ui.NewMemo(readOwnDisabled)
+	ownDisReader := readers.Func[bool](readOwnDisabled)
 	syncDisabled := func() bool {
 		return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync()
 	}
@@ -233,7 +216,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	}))
 
 	initProgress := float32(1)
-	if ui.Untrack(closedMemo.Get) {
+	if closedMemo.Peek() {
 		initProgress = 0
 	}
 	progressAnim := ui.NewAnimated(initProgress, motion.DisclosureReveal())
@@ -283,8 +266,8 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 		if syncUnavailable() {
 			return false
 		}
-		exp := ui.Untrack(expandedReader.Get)
-		if exp == nil || !ui.Untrack(disclosableMemo.Get) || !exp.Peek() {
+		exp := expandedReader.Peek()
+		if exp == nil || !disclosableMemo.Peek() || !exp.Peek() {
 			return false
 		}
 		exp.Set(false)
@@ -296,11 +279,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 
 	root.Children(func() {
 		frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0))
-		if disOptDyn {
-			frame.Disabled(readOwnDisabled)
-		} else if o.Disabled {
-			frame.Disabled(true)
-		}
+		disableLayer(frame, readOwnDisabled, disOptDyn)
 		frame.Children(func() {
 			headerHover := overlay.NewHoverHub()
 			header := ui.Box().Style(
@@ -371,8 +350,8 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 						}
 					})
 
-					mount.BindOwnerClick(trigger, &alive, expandedVersioned,
-						func(sig *ui.Signal[bool]) bool { return sig != nil && ui.Untrack(disclosableMemo.Get) },
+					mount.BindOwnerClick(trigger, &alive, expandedReader.owner,
+						func(sig *ui.Signal[bool]) bool { return sig != nil && disclosableMemo.Peek() },
 						func(sig *ui.Signal[bool]) {
 							sig.Set(!sig.Peek())
 						},
@@ -443,15 +422,28 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 				).HitTest(filterStripHitTest)
 
 				face.Children(func() {
-					if o.Flat || flatDyn || o.LeadingDisclosure || leadingDiscDyn {
+					arrow := func(leading bool) {
+						build := func() {
+							expandableCardArrow(disclosableMemo, progressAnim, trigger, triggerHovered, readFlat, leading, dirReader, tokens)
+						}
 						if flatDyn || leadingDiscDyn {
-							ui.Show(func() bool { return planMemo.Get().LeadingArrow }, func() {
-								expandableCardArrow(disclosableMemo, progressAnim, trigger, triggerHovered, readFlat, readLeadingDisc, flatDyn, leadingDiscDyn, dirReader, tokens)
-							})
-						} else if o.Flat && o.LeadingDisclosure {
-							expandableCardArrow(disclosableMemo, progressAnim, trigger, triggerHovered, readFlat, readLeadingDisc, false, false, dirReader, tokens)
+							ui.Show(func() bool { return planMemo.Get().LeadingArrow == leading }, build)
+						} else if (o.Flat && o.LeadingDisclosure) == leading {
+							build()
 						}
 					}
+					summary := func(flat bool) {
+						if o.Summary == nil && o.SummaryFunc == nil {
+							return
+						}
+						build := func() { expandableCardSummary(readSummary, summaryDyn, readFlat, tokens) }
+						if flatDyn {
+							ui.Show(func() bool { return readFlat() == flat }, build)
+						} else if o.Flat == flat {
+							build()
+						}
+					}
+					arrow(true)
 
 					if o.Leading != nil || o.LeadingFunc != nil {
 						leadingWrap := ui.Row().Style(
@@ -496,15 +488,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 									return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(s.Medium))
 								}),
 							)
-							if o.Summary != nil || o.SummaryFunc != nil {
-								if flatDyn {
-									ui.Show(readFlat, func() {
-										expandableCardSummary(readSummary, summaryDyn, readFlat, tokens)
-									})
-								} else if o.Flat {
-									expandableCardSummary(readSummary, summaryDyn, readFlat, tokens)
-								}
-							}
+							summary(true)
 						})
 						ui.Text(readDesc).Style(
 							s.MinWidth(0),
@@ -513,15 +497,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 						).Hidden(func() bool { return readDesc() == "" })
 					})
 
-					if o.Summary != nil || o.SummaryFunc != nil {
-						if flatDyn {
-							ui.Show(func() bool { return !readFlat() }, func() {
-								expandableCardSummary(readSummary, summaryDyn, readFlat, tokens)
-							})
-						} else if !o.Flat {
-							expandableCardSummary(readSummary, summaryDyn, readFlat, tokens)
-						}
-					}
+					summary(false)
 
 					actionsRow := ui.Row().Style(
 						s.NoShrink(true),
@@ -542,13 +518,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 						applyDynamicActionReveal(c, &alive, header, actionsRow, headerHover, readRevealActions, ownDisReader, syncDisabled, reduced)
 					}
 
-					if flatDyn || leadingDiscDyn {
-						ui.Show(func() bool { return planMemo.Get().TrailingArrow }, func() {
-							expandableCardArrow(disclosableMemo, progressAnim, trigger, triggerHovered, readFlat, readLeadingDisc, flatDyn, leadingDiscDyn, dirReader, tokens)
-						})
-					} else if !o.Flat || !o.LeadingDisclosure {
-						expandableCardArrow(disclosableMemo, progressAnim, trigger, triggerHovered, readFlat, readLeadingDisc, false, false, dirReader, tokens)
-					}
+					arrow(false)
 				})
 			})
 
@@ -569,7 +539,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 			applyTopHairline(overview, tokens, func() bool {
 				return !readFlat() && readOverviewStyle() == OverviewStrip
 			})
-			ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+			readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
 				if alive && overview.Valid() {
 					overview.Repaint()
 				}
@@ -593,7 +563,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 			// Recover keyboard focus to the disclosure trigger if the caller folds
 			// the card while focus is still inside its details.
 			var hadFocusInClip bool
-			ui.Watch(func() [2]bool {
+			readers.WatchSnapshot(func() [2]bool {
 				return [2]bool{closedMemo.Get(), clip.FocusWithin()}
 			}, func(next, prev [2]bool) {
 				closed, inClip := next[0], next[1]
@@ -604,7 +574,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 				}
 				if !wasClosed && (inClip || hadFocusInClip) {
 					hadFocusInClip = false
-					if alive && trigger.Valid() && !syncUnavailable() && ui.Untrack(disclosableMemo.Get) {
+					if alive && trigger.Valid() && !syncUnavailable() && disclosableMemo.Peek() {
 						trigger.Focus()
 					}
 				}
@@ -629,7 +599,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 					}),
 				)
 				applyTopHairline(inner, tokens, func() bool { return !readFlat() })
-				ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+				readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
 					if alive && inner.Valid() {
 						inner.Repaint()
 					}
@@ -670,18 +640,20 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	return root
 }
 
+func buildSlot(read func() readers.Slot) {
+	var slot readers.Slot
+	readers.Untrack(func() { slot = read() })
+	if slot.Build != nil {
+		slot.Build()
+	}
+}
+
 func mountVersionedSlot(read func() readers.Slot, dynamic bool) {
 	if !dynamic {
-		if fn := ui.Untrack(read).Build; fn != nil {
-			fn()
-		}
+		buildSlot(read)
 		return
 	}
-	ui.DynamicOn(func() uint64 { return read().Version }, func(_ uint64) {
-		if fn := ui.Untrack(read).Build; fn != nil {
-			fn()
-		}
-	})
+	ui.DynamicOn(func() uint64 { return read().Version }, func(_ uint64) { buildSlot(read) })
 }
 
 func applyDynamicActionReveal(
@@ -787,9 +759,7 @@ func expandableCardArrow(
 	trigger ui.Element,
 	triggerHovered ui.Reader[bool],
 	readFlat func() bool,
-	readLeadingDisc func() bool,
-	flatDyn bool,
-	leadingDiscDyn bool,
+	leading bool,
 	dirReader ui.Reader[ui.Direction],
 	tokens ui.Reader[*theme.Tokens],
 ) {
@@ -832,9 +802,7 @@ func expandableCardArrow(
 		).IgnoreInput(true).Hidden(func() bool { return !visible.Get() }).AccessHidden(true).Children(draw)
 	}
 
-	if flatDyn || leadingDiscDyn {
-		ui.Show(func() bool { return readFlat() && readLeadingDisc() }, wrap, draw)
-	} else if readFlat() && readLeadingDisc() {
+	if leading {
 		wrap()
 	} else {
 		draw()

@@ -126,7 +126,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			return a > 0 && b > 0 && math.Abs(float64(a-b)) <= 0.5
 		})
 
-		measureMemo := ui.NewMemo(func() measurement {
+		measureMemo := ui.NewMemoFunc(func() *measurement {
 			w := widthMemo.Get()
 			tok := tokens.Get()
 			_ = c.Locale()
@@ -137,13 +137,13 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			leading := readLineHeight()
 			family := readFont(tok)
 			if w <= 0 {
-				return measurement{}
+				return &measurement{}
 			}
 			attr := textShapeAttr(family, size, leading)
 			m := measureText(c, val, attr, w, lines)
 			m.overflow = m.overflow && expanded != nil
-			return m
-		})
+			return &m
+		}, func(a, b *measurement) bool { return *a == *b })
 
 		heightAnim := ui.NewAnimated(0, anim)
 		settledSig := ui.NewSignal(true).OwnedWrite()
@@ -159,7 +159,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			target float32
 		}
 		readers.WatchSnapshot(func() animSnap {
-			m := measureMemo.Get()
+			m := *measureMemo.Get()
 			open := readOpen()
 			snap := reduced.Get() || probe.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
 			target := m.full
@@ -184,7 +184,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			return !m.overflow || readOpen() && settledSig.Get()
 		}
 		readSelectable := func() bool {
-			m := measureMemo.Get()
+			m := *measureMemo.Get()
 			if !m.primed {
 				return expanded == nil
 			}
@@ -196,7 +196,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 		// and leave Height auto when resting open so native text geometry (e.g.
 		// inherited letter spacing) determines the final height.
 		clip.Style(s.Dynamic(func() s.Attr {
-			m := measureMemo.Get()
+			m := *measureMemo.Get()
 			if !m.primed {
 				if !readOpen() {
 					tok := tokens.Get()
@@ -247,7 +247,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 
 		var paintState fadePaintState
 		readers.WatchSnapshot(func() fadeWatchSnap {
-			m := measureMemo.Get()
+			m := *measureMemo.Get()
 			tok := tokens.Get()
 			bg := paintutil.Color(tok.Native, readers.Resolve(o.FadeBackground, o.FadeBackgroundFunc))
 			if unclamped(m) {
@@ -335,7 +335,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			// synchronized with the clip height, including mid-flight reversals and
 			// reduced motion.
 			progressFn := func() float32 {
-				m := measureMemo.Get()
+				m := *measureMemo.Get()
 				denom := m.full - m.preview
 				if !m.primed || denom <= 0 {
 					if readOpen() {

@@ -4,12 +4,12 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Options separates inspection selection, activation and local expansion.
@@ -163,116 +163,43 @@ func (st *listStore) indexInAll(id string) int {
 // The default height fits the visible rows; set Height on the returned element
 // for a bounded scrolling viewport.
 func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
+	return mountList(state, readers.SplitList[Item](items).Getter(), o)
+}
+
+func mountList(state *State, readItems func() []Item, o Options) ui.Element {
 	if state == nil {
 		panic("list: List requires a non-nil *State")
 	}
 	state.ensureSignals()
-	return mountList(ui.Current(), state, readers.SplitList[Item](items).Getter(), o)
-}
-
-func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) ui.Element {
+	c := ui.Current()
 	winHidden := c.WindowHidden()
-	tokReader := theme.TokensOf()
 
-	readLabel := func() string {
-		if o.LabelFunc != nil {
-			return o.LabelFunc()
-		}
-		return o.Label
-	}
-	readSelectedID := func() string {
-		if o.SelectedIDFunc != nil {
-			return o.SelectedIDFunc()
-		}
-		return o.SelectedID
-	}
-	readEmptyMessage := func() string {
-		if o.EmptyMessageFunc != nil {
-			return o.EmptyMessageFunc()
-		}
-		return o.EmptyMessage
-	}
-	readOptDisabled := func() bool {
-		if o.DisabledFunc != nil {
-			return o.DisabledFunc()
-		}
-		return o.Disabled
-	}
-	readTimeline := func() bool {
-		if o.TimelineFunc != nil {
-			return o.TimelineFunc()
-		}
-		return o.Timeline
-	}
-	readBordered := func() bool {
-		if o.BorderedFunc != nil {
-			return o.BorderedFunc()
-		}
-		return o.Bordered
-	}
-	readFlush := func() bool {
-		if o.FlushFunc != nil {
-			return o.FlushFunc()
-		}
-		return o.Flush
-	}
-	readLimit := func() int {
-		if o.LimitFunc != nil {
-			return o.LimitFunc()
-		}
-		return o.Limit
-	}
-	readExpanded := func() bool {
-		if o.ExpandedFunc != nil {
-			return o.ExpandedFunc()
-		}
-		return o.Expanded
-	}
-	readMoreLabel := func() string {
-		if o.MoreLabelFunc != nil {
-			return o.MoreLabelFunc()
-		}
-		return o.MoreLabel
-	}
-	readLessLabel := func() string {
-		if o.LessLabelFunc != nil {
-			return o.LessLabelFunc()
-		}
-		return o.LessLabel
-	}
+	readLabel := readers.Live(o.Label, o.LabelFunc)
+	readSelectedID := readers.Live(o.SelectedID, o.SelectedIDFunc)
+	readEmptyMessage := readers.Live(o.EmptyMessage, o.EmptyMessageFunc)
+	readOptDisabled := readers.Live(o.Disabled, o.DisabledFunc)
+	readTimeline := readers.Live(o.Timeline, o.TimelineFunc)
+	readBordered := readers.Live(o.Bordered, o.BorderedFunc)
+	readFlush := readers.Live(o.Flush, o.FlushFunc)
+	readLimit := readers.Live(o.Limit, o.LimitFunc)
+	readExpanded := readers.Live(o.Expanded, o.ExpandedFunc)
+	readMoreLabel := readers.Live(o.MoreLabel, o.MoreLabelFunc)
+	readLessLabel := readers.Live(o.LessLabel, o.LessLabelFunc)
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
-	probe := attachScopeProbe(c, root, tokReader)
-	// Row bindings must see re-enablement before the first key is sent.
-	var sentinel ui.Element
-	root.Children(func() {
-		sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
-			PassThrough(true).IgnoreInput(true).AccessHidden(true)
-	})
-	disabledSize := sentinel.Size()
+	probe := paintutil.ObserveHost(root)
 	const focusScrollMargin = float32(1e9)
 	rootInFocusView := root.InView(ui.InViewOptions{Margin: s.Pad(focusScrollMargin)})
 
-	activeTok := ui.NewMemo(func() *theme.Tokens {
-		base := tokReader.Get()
-		if ov := probe.overrideTheme.Get(); ov != nil {
-			return theme.TokensPtrFor(ov)
-		}
-		return base
-	})
+	activeTok := probe.Tokens()
 	isUnavailable := func() bool {
-		return readOptDisabled() || disabledSize.Get().Width > 0 || winHidden.Get()
+		return readOptDisabled() || probe.Get() || winHidden.Get()
 	}
 
 	store := &listStore{}
 	alive := true
-	var rejectRelease bool
 	canActivate := func() bool {
-		if !alive || rejectRelease || !sentinel.Valid() || winHidden.Peek() || ui.Untrack(readOptDisabled) {
-			return false
-		}
-		_, _, ok := sentinel.WindowToLocal(0, 0)
-		return ok
+		return alive && root.Valid() && !winHidden.Peek() && !ui.Untrack(readOptDisabled) && !probe.IsDisabledSync()
 	}
 	ui.OnCleanup(func() {
 		alive = false
@@ -365,9 +292,8 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 
 	// Seed initial items synchronously via ui.Untrack so Frame 1 mounts populated
 	// rows with zero flash and zero Untracked reads.
-	ui.Untrack(func() struct{} {
+	readers.Untrack(func() {
 		syncItems(readItems(), readLimit(), readExpanded(), readTimeline())
-		return struct{}{}
 	})
 
 	// Track items/window inputs via a revision counter so Watch never retains an
@@ -441,7 +367,8 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 	shared := &rowSharedEnv{
 		tok:      activeTok,
 		hostDis:  isUnavailable,
-		rtl:      probe.rtlSig,
+		rtl:      mount.WatchRTL(c, root),
+		probe:    probe,
 		slotRev:  itemsRevSig.Get,
 		rowMoved: store.wasMoved,
 	}
@@ -467,23 +394,6 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 			).
 			Disabled(func() bool { return readOptDisabled() || winHidden.Get() })
 
-		// Capture transfers can deliver a primary release to another row.
-		var secondaryPress bool
-		frame.ObserveInput(func(ev ui.InputEvent) {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				secondaryPress = ev.Button != 0
-				rejectRelease = false
-			case ui.InputPointerUp:
-				rejectRelease = secondaryPress && ev.Button == 0
-				secondaryPress = false
-				if rejectRelease {
-					c.Post(func() { rejectRelease = false })
-				}
-			case ui.InputKeyDown:
-				rejectRelease = false
-			}
-		})
 		frame.Children(func() {
 			ui.Show(func() bool { return countSig.Get() == 0 }, func() {
 				ui.Text(readEmptyMessage).
@@ -580,7 +490,7 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 						}
 					})
 
-					native = ui.List(visibleIDs, func(id string) string { return id }, func(id string, r ui.ListRow) {
+					native = ui.List[string, string](visibleIDs, func(id string) string { return id }, func(id string, r ui.ListRow) {
 						readRowItem := func() Item {
 							_ = itemsRevSig.Get()
 							idx := outerStartSig.Peek() + r.Index()
@@ -595,7 +505,7 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 								if !canActivate() || activeNative != native {
 									return
 								}
-								it := ui.Untrack(readRowItem)
+								it := readers.UntrackValue(readRowItem)
 								if it.Disabled {
 									return
 								}
@@ -953,9 +863,9 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 						}),
 					)
 				if o.OnExpandedChange != nil {
-					expBlocked := attachReleaseGuard(control)
+					guard := mount.GuardPress(control, probe, nil, nil)
 					control.OnClick(func() {
-						if !expBlocked() && canActivate() {
+						if guard.AllowClick() && canActivate() {
 							o.OnExpandedChange(!ui.Untrack(readExpanded))
 						}
 					})

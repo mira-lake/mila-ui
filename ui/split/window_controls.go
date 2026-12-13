@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -55,8 +56,7 @@ func WindowControls(o WindowControlsOptions) ui.Element {
 		s.Height(s.Fill),
 		s.Align(s.Stretch),
 	)
-	probe := attachDisabledProbe(row, false, nil)
-	tokens := probe.tokens()
+	tokens := paintutil.ObserveTheme(row)
 
 	widthMemo := ui.NewMemo(func() float32 {
 		return splitcore.WindowCaptionWidth(readers.Resolve(o.ButtonWidth, o.ButtonWidthFunc))
@@ -114,7 +114,7 @@ func WindowControls(o WindowControlsOptions) ui.Element {
 
 func renderWindowCaptionButton(
 	key string,
-	tokens paintutil.ScopedTokens,
+	tokens ui.Reader[*theme.Tokens],
 	width ui.Reader[float32],
 	label ui.Reader[string],
 	iconFn func() *ui.SVG,
@@ -186,76 +186,36 @@ func renderWindowCaptionButton(
 }
 
 func bindCaptionInput(btn ui.Element, hidePress *ui.Signal[bool], disabled ui.Reader[bool], onClick func()) {
-	// A release can change hover and disable an ancestor after ObserveInput.
-	// A singular disabled pose lets the click see that change before paint.
-	var probe ui.Element
-	btn.Children(func() {
-		probe = ui.Box().
-			Style(paintutil.AnchorStyle, s.Disabled(s.Skew(45, 45))).
-			PassThrough(true).IgnoreInput(true).AccessHidden(true)
-	})
-
-	var primary, matched, reject bool
-	// Capture can move without a cancel or a change in native pressed state.
+	// Capture can move to another button without resetting the native pressed style.
+	var held bool
+	var generation uint64
 	cancel := func() {
-		if primary {
+		if held {
+			held = false
+			generation++
 			hidePress.Set(true)
 		}
-		primary, matched = false, false
 	}
 	btn.OnPressOutside(cancel).OnFocus(func(focused bool) {
 		if !focused {
 			cancel()
 		}
 	})
-	btn.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerUp:
-			// Only an enabled button under the pointer observes the release.
-			matched = primary && ev.Button == 0 && !ev.Canceled
-		case ui.InputKeyDown, ui.InputKeyUp:
-			reject = false
-			if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeySpace && ev.Mods == 0 && !ev.Repeat {
-				hidePress.Set(false)
-			}
-		}
-	})
 	btn.OnPress(func(down bool) {
-		// Disabling the button ends its press even in a keep-focus host.
-		// A normal release has already been matched in the capture phase.
-		if !down {
-			primary = false
+		held = down
+		if down {
+			hidePress.Set(false)
 		}
 	})
 	btn.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			cancel()
-			reject = false
-			if ev.Button == 0 {
-				primary = true
-				hidePress.Set(false)
-			}
-		case ui.PointerCancel:
-			primary, matched, reject = false, false, false
-		case ui.PointerRelease:
-			reject = ev.Button == 0 && !matched
-			primary, matched = false, false
-			if reject {
-				// A release outside produces no click to consume the rejection.
-				ui.Current().Post(func() { reject = false })
-			}
+		if ev.Kind == ui.PointerPress && ev.Button == 0 {
+			held = true
+			hidePress.Set(false)
 		}
 	})
+	guard := mount.GuardPress(btn, paintutil.ObserveHost(btn), func() uint64 { return generation }, disabled.Peek)
 	btn.OnClick(func() {
-		if reject {
-			reject = false
-			return
-		}
-		if !probe.Valid() || disabled.Peek() {
-			return
-		}
-		if _, _, enabled := probe.WindowToLocal(0, 0); enabled {
+		if guard.AllowClick() {
 			onClick()
 		}
 	})

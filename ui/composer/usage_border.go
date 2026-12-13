@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
@@ -299,7 +300,7 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 	fraction := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut})
 	c := ui.Current()
 	var changed time.Time
-	ui.Watch(view, func(f, prev *composerFrame) {
+	readers.WatchSnapshot(view, func(f, prev *composerFrame) {
 		if prev != nil && prev.state != f.state {
 			changed = c.Now()
 		}
@@ -357,7 +358,8 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		card.Repaint()
 	})
 	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		f := ui.Untrack(view)
+		var f *composerFrame
+		readers.Untrack(func() { f = view() })
 		u := f.o.UsageBorder
 		if !u.Enabled || r.W <= 2 || r.H <= 2 || !paintutil.VisibleOverlap(r, p.Visible()) || f.state.att.dragActive || f.state.att.fileRefDragActive {
 			return

@@ -18,11 +18,11 @@ func (p *panel) initDrafts() {
 	f := &p.font
 	f.id, f.draft = ui.NewSignal("follow"), ui.NewSignal("")
 	p.tint = ui.NewSignal(p.value.Peek().Theme.Tint)
-	p.preview = ui.NewMemo(func() SettingsValue {
+	p.preview = ui.NewMemoFunc(func() *SettingsValue {
 		v := p.value.Get()
 		v.Theme.Tint = p.tint.Get()
-		return v
-	})
+		return &v
+	}, func(a, b *SettingsValue) bool { return *a == *b })
 	type snapshot struct {
 		font  string
 		reset uint64
@@ -46,7 +46,11 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		reset uint64
 	}
 	read := func() snapshot { return snapshot{p.value.Get().Theme.Tint, p.state.reset.Get()} }
-	base := ui.Untrack(read)
+	peek := func() (v snapshot) {
+		readers.Untrack(func() { v = read() })
+		return v
+	}
+	base := peek()
 	source := ui.NewSignal(ui.NewSignal(base.tint))
 	readers.WatchSnapshot(read, func(next, _ snapshot) {
 		if next != base {
@@ -55,7 +59,7 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		}
 		p.tint.Set(next.tint)
 	})
-	valid := func() bool { return p.current() && base == ui.Untrack(read) }
+	valid := func() bool { return p.current() && base == peek() }
 	preview := func(next theme.Tint) {
 		p.tint.Set(next)
 		if cb := p.opts.OnTintPreview; cb != nil {
@@ -71,7 +75,7 @@ func (p *panel) tintRow(sc *settings.Scope) {
 			cb(next)
 		}
 		if p.current() {
-			accepted := ui.Untrack(read)
+			accepted := peek()
 			source.Peek().Set(accepted.tint)
 			p.tint.Set(accepted.tint)
 		}
@@ -107,7 +111,11 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 		reset uint64
 	}
 	read := func() snapshot { return snapshot{p.value.Get().Theme, p.state.reset.Get()} }
-	base := ui.Untrack(read)
+	peek := func() (v snapshot) {
+		readers.Untrack(func() { v = read() })
+		return v
+	}
+	base := peek()
 	source := ui.NewSignal(ui.NewSignal(readingSize(base.theme)))
 	var last snapshot
 	editing := false
@@ -128,7 +136,7 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 		if !p.current() {
 			return false
 		}
-		now := ui.Untrack(read)
+		now := peek()
 		if editing {
 			return now == last
 		}
@@ -136,14 +144,14 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 	}
 	reset := func() {
 		if p.enabled() {
-			sync(ui.Untrack(read))
+			sync(peek())
 			p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = 0 })
 		}
 	}
 	explicit := func() bool { return p.value.Get().Theme.Typography.ReadingSize != 0 }
 	follow := func() int { return effectiveBaseSizeDIP(p.value.Get().Theme) + 2 }
 	followLabel := func(key string) string {
-		return i18n.TextFor(string(p.locale.Get()), key, map[string]any{"size": follow()})
+		return i18n.TextFor(string(p.locale()), key, map[string]any{"size": follow()})
 	}
 	title := p.label("appearanceReadingSizeTitle")
 	sc.StackedRow(settings.StackedRowOptions{
@@ -193,7 +201,7 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 				if !p.current() {
 					return
 				}
-				now := ui.Untrack(read)
+				now := peek()
 				if now != last && now != base {
 					sync(now)
 					return
@@ -209,7 +217,7 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 					return
 				}
 				editing = false
-				base = ui.Untrack(read)
+				base = peek()
 				source.Peek().Set(readingSize(base.theme))
 			},
 			OnCancel: func() {

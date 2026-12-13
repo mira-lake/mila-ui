@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -154,7 +155,7 @@ func renderPlusMenu(state *State, o Options, reduced bool) {
 							topPad = 2
 						}
 						ui.Text(group).Key(fmt.Sprintf("plus-group-%d", i)).
-							Style(s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) }), s.FontWeight(600), s.Padding(topPad, 10, 2, 10), s.SingleLine(true))
+							Style(captionStyle(tokens), s.FontWeight(600), s.Padding(topPad, 10, 2, 10), s.SingleLine(true))
 					}
 				}
 
@@ -208,7 +209,7 @@ func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable boo
 		// The menu row lays out the action summary and shortcut separately.
 		mainBtn := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(28), s.Padding(4, 6), s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Small) }), s.Background(s.Transparent), s.Align(s.Center), s.Gap(8)).Label(a.Label).Disabled(rowDisabled)
 		main = mainBtn
-		ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+		readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
 			tok.ConfigureFocusRing(mainBtn, false).FocusRing(!tok.Traits.FlatRestingSurfaces)
 		})
 		if a.Toggle || a.IsPlanMode {

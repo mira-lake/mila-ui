@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -154,8 +155,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 		s.MinHeight(0),
 		s.Overflow(s.Clip),
 	)
-	probe := attachDisabledProbe(root, false, nil)
-	tokens := probe.tokens()
+	tokens := paintutil.ObserveTheme(root)
 	rtlSig := mount.WatchRTL(c, root)
 
 	type shellLayoutFrame struct {
@@ -173,7 +173,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 		keyStep     float32
 	}
 
-	layoutMemo := ui.NewMemoFunc(func() shellLayoutFrame {
+	layoutMemo := ui.NewMemoFunc(func() *shellLayoutFrame {
 		viewportW := sizeReader.Get().Width
 		minPane, _, _, keyStep := dividerMetrics(c.Theme())
 		pane := readPane()
@@ -245,7 +245,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 				ToolCollapseThreshold:       o.ToolCollapseThreshold,
 			},
 		})
-		return shellLayoutFrame{
+		return &shellLayoutFrame{
 			plan:        plan,
 			pane:        pane,
 			corePane:    corePane,
@@ -330,11 +330,8 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 		onToolCommit = func(float32) { notifyPrefs(nil, nil) }
 	}
 
-	hasTitleBarMemo := ui.NewMemo(func() bool { return layoutMemo.Get().hasTitleBar })
-	hasHeaderMemo := ui.NewMemo(func() bool { return layoutMemo.Get().hasHeader })
-
 	return root.Children(func() {
-		ui.Show(hasTitleBarMemo, func() {
+		ui.Show(func() bool { return layoutMemo.Get().hasTitleBar }, func() {
 			ui.Row().
 				Key("titlebar").
 				Style(
@@ -452,12 +449,13 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 				})
 
 				coord := &workbenchRevealCoord{}
-				stepMemo := ui.NewMemo(func() splitcore.RevealStep {
+				stepMemo := ui.NewMemoFunc(func() *splitcore.RevealStep {
 					lf := layoutMemo.Get()
 					navF := navReveal.Frame().Get()
 					toolF := toolReveal.Frame().Get()
 					if coord.hasStep && (navF.Open != lf.plan.ShowA || toolF.Open != lf.plan.ShowC) {
-						return coord.lastStep
+						value := coord.lastStep
+						return &value
 					}
 					plan := coord.core.Prepare(splitcore.RevealPrepareInput{
 						Width:              lf.plan.WorkspaceWidth,
@@ -482,13 +480,14 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 					coord.lastTool = lf.toolBinding.id
 					coord.hasStep = true
 					coord.lastStep = step
-					return step
-				})
+					return &step
+				}, func(a, b *splitcore.RevealStep) bool { return *a == *b })
 
-				placeMemo := ui.NewMemo(func() splitcore.ShellPlacement {
+				placeMemo := ui.NewMemoFunc(func() *splitcore.ShellPlacement {
 					lf := layoutMemo.Get()
-					return splitcore.PlanShellPlacement(stepMemo.Get().Cur, lf.plan.HeaderHeight, lf.corePane)
-				})
+					value := splitcore.PlanShellPlacement(stepMemo.Get().Cur, lf.plan.HeaderHeight, lf.corePane)
+					return &value
+				}, func(a, b *splitcore.ShellPlacement) bool { return *a == *b })
 
 				wsRoot.Children(func() {
 					var navRailEl, toolRailEl ui.Element
@@ -529,7 +528,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 
 					// Optional C2 header strip stays reachable above B1|C1 in
 					// WorkbenchAll mode (or spanning workspace in single-pane modes).
-					ui.Show(hasHeaderMemo, func() {
+					ui.Show(func() bool { return layoutMemo.Get().hasHeader }, func() {
 						ui.Row().
 							Key("C2").
 							Style(
@@ -739,7 +738,10 @@ type shellCardsFrame struct {
 }
 
 func renderShellConversation(readCards func() shellCardsFrame, slots ShellLayoutSlots) {
-	cardsMemo := ui.NewMemo(readCards)
+	cardsMemo := ui.NewMemoFunc(func() *shellCardsFrame {
+		v := readCards()
+		return &v
+	}, func(a, b *shellCardsFrame) bool { return *a == *b })
 	ui.Box().
 		Key("conversation-surface").
 		Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).

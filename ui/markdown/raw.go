@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -127,8 +128,8 @@ func ReadingMarkdown() nativemd.Options {
 		CodeBlock: func(b *nativemd.CodeBlockView) {
 			c := ui.Current()
 			col := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceInline))
-			probe := attachHostProbe(c, col)
-			tokens := probe.palette.WithPreferences(c)
+			probe := paintutil.ObserveHost(col)
+			tokens := probe.Tokens().WithPreferences(c)
 			col.Children(func() {
 				if b.Language != "" {
 					ui.Text(b.Language).Unselectable().Style(paintutil.Caption(tokens))
@@ -143,6 +144,10 @@ func ReadingMarkdown() nativemd.Options {
 // Retain a separate scroll state per object and presentation. Selection/Ctrl+C
 // copies selected raw text, not Markdown. No copy action or I/O is attached.
 func RawBlock[S ui.StringValue](source S, scroll *ui.ScrollState, height float32) ui.Element {
+	return mountRawBlock(readers.StringGetter(source), dynamicSource(source), scroll, height)
+}
+
+func mountRawBlock(source func() string, dynamic bool, scroll *ui.ScrollState, height float32) ui.Element {
 	if !(height > 0 && height <= math.MaxFloat32) {
 		height = 0
 	}
@@ -158,21 +163,25 @@ func RawBlock[S ui.StringValue](source S, scroll *ui.ScrollState, height float32
 	}
 	if scroll != nil {
 		well.TrackScroll(scroll)
-		ui.Watch(func() bool {
-			return scroll.MaxY() > 0.5 || scroll.MaxX() > 0.5
-		}, func(overflow, _ bool) {
+		ui.Watch(scrollOverflow(scroll), func(overflow, _ bool) {
 			if well.Valid() {
 				well.KeepScrollbars(overflow)
 			}
 		})
 	}
-	probe := attachHostProbe(c, well)
-	tokens := probe.palette.WithPreferences(c)
+	probe := paintutil.ObserveHost(well)
+	tokens := probe.Tokens().WithPreferences(c)
 	well.Style(s.Dynamic(func() s.Attr {
 		return tokens.Get().InsetStyle()
 	}))
 	well.Children(func() {
-		ui.Text(source).Style(
+		var text ui.Element
+		if dynamic {
+			text = ui.Text(source)
+		} else {
+			text = ui.Text(source())
+		}
+		text.Style(
 			s.LineHeight(1.5),
 			s.NoWrap(true),
 			s.NoShrink(true),

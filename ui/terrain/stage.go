@@ -150,7 +150,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 			return
 		}
 		tok := theme.TokensPtrFor(p.Theme())
-		style := terrainStyle(tok, p.Theme().Resolve(ui.Untrack(color)))
+		style := terrainStyle(tok, p.Theme().Resolve(sampleColor(color)))
 		if controls.Valid() && stage.Valid() {
 			b, origin := controls.LayoutBounds(), stage.LayoutBounds()
 			b.X -= origin.X
@@ -211,4 +211,9 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 			}
 		})
 	})
+}
+
+func sampleColor(read func() st.Color) (color st.Color) {
+	readers.Untrack(func() { color = read() })
+	return color
 }

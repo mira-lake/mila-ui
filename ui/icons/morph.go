@@ -170,33 +170,20 @@ func resolveMorphInk(p *ui.Painter, explicit s.Color) s.Color {
 	return s.Color{}
 }
 
-func morphVariantReader[V MorphVariantSource](v V) func() MorphVariant {
-	switch x := any(v).(type) {
+func morphVariantReader(v any) func() MorphVariant {
+	switch x := v.(type) {
 	case MorphVariant:
-		return func() MorphVariant { return x }
+		return readers.Fixed(x)
 	case func() MorphVariant:
-		if x == nil {
-			return func() MorphVariant { return MorphVariant(len(morphVariantNames)) }
+		if x != nil {
+			return x
 		}
-		return x
-	case *ui.Signal[MorphVariant]:
-		if x == nil {
-			return func() MorphVariant { return MorphVariant(len(morphVariantNames)) }
+	case ui.Reader[MorphVariant]:
+		if !readers.IsNil(x) {
+			return x.Get
 		}
-		return x.Get
-	case *ui.Memo[MorphVariant]:
-		if x == nil {
-			return func() MorphVariant { return MorphVariant(len(morphVariantNames)) }
-		}
-		return x.Get
-	case *ui.Async[MorphVariant]:
-		if x == nil {
-			return func() MorphVariant { return MorphVariant(len(morphVariantNames)) }
-		}
-		return x.Get
-	default:
-		return func() MorphVariant { return MorphVariant(len(morphVariantNames)) }
 	}
+	return readers.Fixed(MorphVariant(len(morphVariantNames)))
 }
 
 // MorphVariantByName trims leading and trailing whitespace and matches a
@@ -237,28 +224,20 @@ func PaintMorph(p *ui.Painter, r ui.Rect, variant MorphVariant, progress float32
 // ancestors, and schedules zero frames once at rest. Actions, focus, and
 // accessible names belong to the enclosing host control.
 func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOptions) ui.Element {
+	read, _, initial := readers.Bool(active)
+	return mountMorph(morphVariantReader(variant), read, initial, o, func(p *ui.Painter) bool { return p.ReduceMotion() })
+}
+
+func mountMorph(readVariant func() MorphVariant, readActive func() bool, initActive bool, o MorphOptions, paintReduced func(*ui.Painter) bool) ui.Element {
 	c := ui.Current()
 	size := morphSlotSize(o.Size)
 	box := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
 
-	readVariant := morphVariantReader(variant)
-	readActive, _, _ := boolReader(active)
-	readColor := func() s.Color {
-		if o.ColorFunc != nil {
-			return o.ColorFunc()
-		}
-		return o.Color
-	}
-	readCheckColor := func() s.Color {
-		if o.CheckColorFunc != nil {
-			return o.CheckColorFunc()
-		}
-		return o.CheckColor
-	}
+	readColor := readers.Live(o.Color, o.ColorFunc)
+	readCheckColor := readers.Live(o.CheckColor, o.CheckColorFunc)
 	reduced := motion.Reduced(o.ReduceMotion)
-	if o.ReduceMotionFunc != nil {
+	if fn := o.ReduceMotionFunc; fn != nil && !o.ReduceMotion {
 		base := reduced
-		fn := o.ReduceMotionFunc
 		reduced = ui.NewMemo(func() bool { return base.Get() || fn() })
 	}
 
@@ -269,16 +248,13 @@ func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOpt
 	fullDur := morphDuration(o.Duration)
 	strokeW := o.StrokeWidth
 
-	initVariant := ui.Untrack(readVariant)
-	initActive := ui.Untrack(readActive)
-	st := &morphMotionState{
-		timer:         paintutil.NewRepaintTimer(box),
-		variant:       initVariant,
-		active:        initActive,
-		explicitColor: ui.Untrack(readColor),
-		checkColor:    ui.Untrack(readCheckColor),
-	}
-	if initVariant.Valid() {
+	st := &morphMotionState{timer: paintutil.NewRepaintTimer(box), active: initActive}
+	readers.Untrack(func() {
+		st.variant = readVariant()
+		st.explicitColor = readColor()
+		st.checkColor = readCheckColor()
+	})
+	if st.variant.Valid() {
 		st.initialized = true
 		st.snap(morphTarget(initActive))
 	}
@@ -402,7 +378,7 @@ func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOpt
 			st.snap(st.to)
 			return
 		}
-		if disabled || p.ReduceMotion() || reduced.Peek() || c.Instant() || !paintutil.PaintActive(c, r, clip) {
+		if disabled || paintReduced(p) || reduced.Peek() || c.Instant() || !paintutil.PaintActive(c, r, clip) {
 			st.snap(st.to)
 			paintMorphRecipe(p, r, st.variant, st.to, ink, st.checkColor, strokeW)
 			return

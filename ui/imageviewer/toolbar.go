@@ -164,16 +164,12 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 	tbAlive := true
 	ui.OnCleanup(func() { tbAlive = false })
 
-	metrics := ui.NewMemo(func() imagecore.ToolbarMetrics {
-		return imagecore.ComputeToolbarMetrics(vc.winSize.Get().Width)
-	})
+	metrics := ui.NewMemoFunc(func() *imagecore.ToolbarMetrics {
+		return new(imagecore.ComputeToolbarMetrics(vc.winSize.Get().Width))
+	}, func(a, b *imagecore.ToolbarMetrics) bool { return *a == *b })
 
 	hasActions := ui.NewMemo(func() bool {
-		if vc.optsDyn {
-			_ = vc.optsVerSig.Get()
-			return vc.currentOpts().Actions != nil
-		}
-		return vc.curOpts.Actions != nil
+		return vc.opts.Get().opts.Actions != nil
 	})
 
 	if vc.optsDyn {
@@ -210,11 +206,11 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 	)
 	styleViewerFloating(bar, vc.tokens)
 
-	avail := ui.NewMemo(func() imagecore.ToolbarAvailability {
+	avail := ui.NewMemoFunc(func() *imagecore.ToolbarAvailability {
 		_ = vc.stateRev.Get()
 		l := vc.layoutSig.Get()
-		return vc.state.core.ToolbarAvailability(l.HasImage, l.Scale)
-	})
+		return new(vc.state.core.ToolbarAvailability(l.HasImage, l.Scale))
+	}, func(a, b *imagecore.ToolbarAvailability) bool { return *a == *b })
 
 	zoomOut := func() { vc.zoomForOpening(gen, imagecore.CommandZoomOut) }
 	zoomIn := func() { vc.zoomForOpening(gen, imagecore.CommandZoomIn) }
@@ -408,7 +404,7 @@ func (vc *viewerController) toolbarModeButton(textKey, labelKey string, selected
 	})
 }
 
-func (vc *viewerController) toolbarDivider(metrics ui.Reader[imagecore.ToolbarMetrics]) {
+func (vc *viewerController) toolbarDivider(metrics ui.Reader[*imagecore.ToolbarMetrics]) {
 	ui.Box().Style(
 		s.Width(theme.BorderWidthBase),
 		s.Height(16),

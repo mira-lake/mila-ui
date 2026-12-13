@@ -1,8 +1,6 @@
 package calendar
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
@@ -66,7 +64,7 @@ func (ctrl *reelCardCtrl) renderStage() {
 		stageInit = true
 	})
 
-	colKeysMemo := ui.NewMemoFunc(func() []string {
+	columnKeys := func() []string {
 		sn := ctrl.snapMemo.Get()
 		if sn == nil || len(sn.specs) == 0 {
 			return nil
@@ -76,13 +74,11 @@ func (ctrl *reelCardCtrl) renderStage() {
 			keys[i] = sp.Key
 		}
 		return keys
-	}, slices.Equal)
+	}
 
 	stage.Children(func() {
 		ui.Row().BaseStyle(reelReelsRowBase).Children(func() {
-			ui.For(colKeysMemo, func(k string) string { return k }, func(k string) {
-				ctrl.renderColumnItem(k)
-			})
+			ui.For(columnKeys, func(k string) string { return k }, ctrl.renderColumnItem)
 		})
 	})
 }
@@ -152,20 +148,20 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 		radius   float32
 		hasCol   bool
 	}
-	metaMemo := ui.NewMemo(func() drumMeta {
+	metaMemo := ui.NewMemoFunc(func() *drumMeta {
 		sn := ctrl.snapMemo.Get()
 		tok := ctrl.tokens.Get()
 		if sn == nil || sn.state == nil {
-			return drumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
+			return &drumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
 		}
 		_, spec, ok := sn.columnByKey(colKey)
 		if !ok {
-			return drumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
+			return &drumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
 		}
 		entryIdx := sn.domain.IndexFor(sn.draft, spec.Kind)
 		val, _ := reelEntry(c, sn.domain, spec, &sn.state.metrics, sn.draft, entryIdx)
 		lo, hi := calendarcore.ColumnBoundsRange(spec, sn.draft)
-		return drumMeta{
+		return &drumMeta{
 			label:    spec.Label,
 			value:    val,
 			width:    spec.Width,
@@ -179,7 +175,7 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 			radius:   tok.Radius.Control,
 			hasCol:   true,
 		}
-	})
+	}, func(a, b *drumMeta) bool { return *a == *b })
 
 	drum := ui.Box().
 		BaseStyle(reelDrumBase).
@@ -225,9 +221,7 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 	})
 
 	// Synchronize spring / jump motion on state, availability, or reduced-motion changes.
-	ui.Watch(func() *reelCardSnap {
-		return ctrl.snapMemo.Get()
-	}, func(sn, _ *reelCardSnap) {
+	readers.WatchSnapshot(ctrl.snapMemo.Get, func(sn, _ *reelCardSnap) {
 		if sn == nil || sn.state == nil {
 			return
 		}
@@ -276,7 +270,7 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 			pos:      motion.anim.Get(),
 			tok:      ctrl.tokens.Get(),
 			focusVis: drum.FocusVisible(),
-			meta:     metaMemo.Get(),
+			meta:     *metaMemo.Get(),
 			rtl:      rtl,
 			accent:   acc,
 			draft:    draftUnix,

@@ -261,38 +261,22 @@ func (ctrl *TextSwapController) commitSnap(bumpGhost bool) {
 // width across the active handoff chain until final settlement while painting
 // at most one outgoing ghost.
 func NewTextSwap[S ui.StringValue](owner ui.Element, text S, o TextSwapStepOptions) *TextSwapController {
-	c := ui.Current()
 	readText, _, initText := readers.String(text)
-	readColor := func() s.Color {
-		if o.ColorFunc != nil {
-			return o.ColorFunc()
-		}
-		return o.Color
-	}
+	return newTextSwap(owner, readText, initText, o)
+}
+
+func newTextSwap(owner ui.Element, readText func() string, initText string, o TextSwapStepOptions) *TextSwapController {
+	c := ui.Current()
+	readColor := readers.Live(o.Color, o.ColorFunc)
 	readVisible := func(cur string) bool {
 		if o.Visible != nil {
 			return o.Visible()
 		}
 		return cur != ""
 	}
-	readSuppress := func() bool {
-		if o.Suppress != nil {
-			return o.Suppress()
-		}
-		return false
-	}
-	readAllowEnter := func() bool {
-		if o.AllowEnterFromHiddenFunc != nil {
-			return o.AllowEnterFromHiddenFunc()
-		}
-		return o.AllowEnterFromHidden
-	}
-	readCancel := func() bool {
-		if o.Cancel != nil {
-			return o.Cancel()
-		}
-		return false
-	}
+	readSuppress := readers.Live(false, o.Suppress)
+	readAllowEnter := readers.Live(o.AllowEnterFromHidden, o.AllowEnterFromHiddenFunc)
+	readCancel := readers.Live(false, o.Cancel)
 
 	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
 	dur := swapDuration(o.Duration)
@@ -308,8 +292,9 @@ func NewTextSwap[S ui.StringValue](owner ui.Element, text S, o TextSwapStepOptio
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	initColor := ui.Untrack(readColor)
-	initVis := ui.Untrack(func() bool { return readVisible(initText) })
+	var initColor s.Color
+	var initVis bool
+	readers.Untrack(func() { initColor, initVis = readColor(), readVisible(initText) })
 
 	ctrl := &TextSwapController{
 		c:           c,
@@ -478,6 +463,11 @@ func (ctrl *TextSwapController) Render(o TextSwapOptions) ui.Element {
 // motion, disabled ancestors, hidden or inactive windows, and offscreen
 // instances swap immediately with zero pending frames.
 func TextSwap[S ui.StringValue](text S, o TextSwapOptions) ui.Element {
+	read, _, initial := readers.String(text)
+	return mountTextSwap(read, initial, o)
+}
+
+func mountTextSwap(read func() string, initial string, o TextSwapOptions) ui.Element {
 	wrap := ui.Box().Style(
 		s.Columns(s.Repeat(1, s.Fr(1))),
 		s.Overflow(s.Clip),
@@ -486,7 +476,7 @@ func TextSwap[S ui.StringValue](text S, o TextSwapOptions) ui.Element {
 	if o.AccessHidden {
 		wrap.AccessHidden(true)
 	}
-	ctrl := NewTextSwap(wrap, text, TextSwapStepOptions{
+	ctrl := newTextSwap(wrap, read, initial, TextSwapStepOptions{
 		Direction:        o.Direction,
 		Duration:         o.Duration,
 		Shift:            o.Shift,
@@ -519,12 +509,7 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 		}
 	})
 
-	readFallbackColor := func() s.Color {
-		if o.ColorFunc != nil {
-			return o.ColorFunc()
-		}
-		return o.Color
-	}
+	readFallbackColor := readers.Live(o.Color, o.ColorFunc)
 	readIncomingColor := func() s.Color {
 		if c := ctrl.colorSig.Get(); c.IsSet() {
 			return c
@@ -624,7 +609,8 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 			}
 			inSlot.Children(func() {
 				ui.DynamicOn(ctrl.textSig.Get, func(txt string) {
-					curColor := ui.Untrack(readIncomingColor)
+					var curColor s.Color
+					readers.Untrack(func() { curColor = readIncomingColor() })
 					el := o.Build(txt, curColor, false)
 					if o.AccessHidden {
 						el.AccessHidden(true)

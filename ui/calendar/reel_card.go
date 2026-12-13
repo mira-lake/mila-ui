@@ -69,7 +69,7 @@ type reelCardCtrl struct {
 	reduceRead   ui.Reader[bool]
 	readOwnDis   func() bool
 	stateMemo    ui.Reader[*DateReelState]
-	valSigRead   func() *ui.Signal[time.Time]
+	valueSource  *ui.Memo[*ui.Signal[time.Time]]
 	sessionSig   *ui.Signal[uint64]
 	probe        *paintutil.HostProbe
 	popupAction  func() bool
@@ -101,14 +101,14 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		return localState
 	}
 
-	readStateRaw := readers.Value(state, o.StateFunc)
+	readStateRaw := readers.Live(state, o.StateFunc)
 	stateMemo := ui.NewMemo(func() *DateReelState {
 		if st := readStateRaw(); st != nil {
 			return st
 		}
 		return fallbackState()
 	})
-	readValSig := readers.Value(value, o.ValueFunc)
+	valueSource := ui.NewMemo(readers.Live(value, o.ValueFunc))
 	readTitle := readers.Value(o.Title, o.TitleFunc)
 	readLabel := readers.Value(o.Label, o.LabelFunc)
 	readConfirmLabel := readers.Value(o.ConfirmLabel, o.ConfirmLabelFunc)
@@ -116,9 +116,9 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 	readLayout := readers.Value(o.Layout, o.LayoutFunc)
 	readClock := readers.Value(o.Clock, o.ClockFunc)
 	readMinuteStep := readers.Value(o.MinuteStep, o.MinuteStepFunc)
-	readConstraints := readers.Replacement(o.Constraints, o.ConstraintsFunc)
-	readToday := readers.Value(o.Today, o.TodayFunc)
-	readPresets := readers.Replacement(o.Presets, o.PresetsFunc)
+	constraints := constraintsMemo(o.Constraints, o.ConstraintsFunc)
+	todaySource := todayMemo(o.Today, o.TodayFunc)
+	readPresets := readers.Live(o.Presets, o.PresetsFunc)
 	readAccent := readers.Value(o.Accent, o.AccentFunc)
 	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
 	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
@@ -147,7 +147,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		reduceRead:   reduceReader,
 		readOwnDis:   readOwnDis,
 		stateMemo:    stateMemo,
-		valSigRead:   readValSig,
+		valueSource:  valueSource,
 		sessionSig:   sessionSig,
 		probe:        probe,
 		popupAction:  popupAction,
@@ -174,7 +174,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 	}
 	ownerInit := false
 	readers.WatchSnapshot(func() ownerPair {
-		return ownerPair{st: stateMemo.Get(), val: readValSig()}
+		return ownerPair{st: stateMemo.Get(), val: valueSource.Get()}
 	}, func(next, prev ownerPair) {
 		if ownerInit && (next.st != prev.st || next.val != prev.val) {
 			ctrl.abortAllDrags()
@@ -203,28 +203,28 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		compact       bool
 		shortViewport bool
 	}
-	cardMetricsMemo := ui.NewMemo(func() cardMetricsSnap {
+	cardMetricsMemo := ui.NewMemoFunc(func() *cardMetricsSnap {
 		layout := readLayout()
 		ws := winSize.Get()
 		rs := rootSize.Get()
 		cardMaxW, estW, pad, compact, shortViewport := calendarcore.CardLayoutMetrics(
 			calendarcore.ReelLayout(layout), ws.Width, ws.Height, rs.Width, fixedWidth,
 		)
-		return cardMetricsSnap{
+		return &cardMetricsSnap{
 			cardMaxW:      cardMaxW,
 			estW:          estW,
 			pad:           pad,
 			compact:       compact,
 			shortViewport: shortViewport,
 		}
-	})
+	}, func(a, b *cardMetricsSnap) bool { return *a == *b })
 
 	ctrl.snapMemo = ui.NewMemoFunc(func() *reelCardSnap {
 		sessGen := sessionSig.Get()
 		st := stateMemo.Get()
 		_ = st.version()
 		tok := tokens.Get()
-		valSig := readValSig()
+		valSig := valueSource.Get()
 		var val time.Time
 		if valSig != nil {
 			val = valSig.Get()
@@ -232,8 +232,8 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		layout := readLayout()
 		clock := readClock()
 		step := readMinuteStep()
-		cons := readConstraints()
-		today := readToday()
+		cons := *constraints.Get()
+		today := *todaySource.Get()
 		presets := readPresets()
 		accent := readAccent()
 		ownDis := readOwnDis()
@@ -394,7 +394,7 @@ func (ctrl *reelCardCtrl) commit(expectedGen uint64, expectedState *DateReelStat
 	sn := ctrl.snapMemo.Peek()
 	curGen := ctrl.sessionSig.Peek()
 	curState := ctrl.stateMemo.Peek()
-	curVal := ui.Untrack(ctrl.valSigRead)
+	curVal := ctrl.valueSource.Peek()
 	if sn == nil || sn.state == nil || !sn.canConfirm || ui.Untrack(ctrl.readOwnDis) || ctrl.probe.Peek() || !sn.domain.Allowed(confirmed) {
 		return
 	}
@@ -426,7 +426,7 @@ func (ctrl *reelCardCtrl) resetSession(expectedGen uint64, expectedState *DateRe
 	sn := ctrl.snapMemo.Peek()
 	curGen := ctrl.sessionSig.Peek()
 	curState := ctrl.stateMemo.Peek()
-	curVal := ui.Untrack(ctrl.valSigRead)
+	curVal := ctrl.valueSource.Peek()
 	if sn == nil || sn.state == nil || sn.disabled || ui.Untrack(ctrl.readOwnDis) || ctrl.probe.Peek() {
 		return
 	}

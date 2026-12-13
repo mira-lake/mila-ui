@@ -34,100 +34,36 @@ type FieldOptions struct {
 func SettingRow(o FieldOptions, build func() ui.Element) ui.Element {
 	const labelWidth, controlBasis = 220, 160
 
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
-	readHelp, helpDyn := readers.Option(o.Help, o.HelpFunc)
-	readError, errorDyn := readers.Option(o.Error, o.ErrorFunc)
-	readStacked, stackedDyn := readers.Option(o.Stacked, o.StackedFunc)
-	readFullWidth, fullWidthDyn := readers.Option(o.FullWidth, o.FullWidthFunc)
-
-	stackDyn := stackedDyn || fullWidthDyn
-	stackStatic := o.Stacked || o.FullWidth
-	stackMemo := ui.NewMemo(func() bool {
-		return readStacked() || readFullWidth()
-	})
-
-	row := ui.Box()
-	probe := attachDisabledProbe(row, false, nil, nil)
-	tokens := probe.Tokens()
-
-	if stackDyn {
-		row.Style(s.Dynamic(func() s.Attr {
-			if stackMemo.Get() {
-				return s.Of(
-					s.Direction(s.Vertical),
-					s.Align(s.Stretch),
-					s.Gap(theme.SpaceInline),
-					s.Wrap(false),
-				)
+	label := fieldTextFor(o.Label, o.LabelFunc)
+	help := fieldTextFor(o.Help, o.HelpFunc)
+	message := fieldTextFor(o.Error, o.ErrorFunc)
+	stacked := readers.Live(o.Stacked, o.StackedFunc)
+	fullWidth := readers.Live(o.FullWidth, o.FullWidthFunc)
+	layout := func(vertical, horizontal s.Attr) s.Attr {
+		resolve := func() s.Attr {
+			if stacked() || fullWidth() {
+				return vertical
 			}
-			return s.Of(
-				s.Direction(s.Horizontal),
-				s.Align(s.Start),
-				s.MinWidth(0),
-				s.Wrap(true),
-				s.GapX(theme.SpaceControl),
-				s.GapY(theme.SpaceInline),
-			)
-		}))
-	} else if stackStatic {
-		row.Style(
-			s.Direction(s.Vertical),
-			s.Align(s.Stretch),
-			s.Gap(theme.SpaceInline),
-		)
-	} else {
-		row.Style(
-			s.Direction(s.Horizontal),
-			s.Align(s.Start),
-			s.MinWidth(0),
-			s.Wrap(true),
-			s.GapX(theme.SpaceControl),
-			s.GapY(theme.SpaceInline),
-		)
+			return horizontal
+		}
+		if o.StackedFunc == nil && o.FullWidthFunc == nil {
+			return resolve()
+		}
+		return s.Dynamic(resolve)
 	}
 
+	row := ui.Box().Style(layout(
+		s.Of(s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(theme.SpaceInline), s.Wrap(false)),
+		s.Of(s.Direction(s.Horizontal), s.Align(s.Start), s.MinWidth(0), s.Wrap(true),
+			s.GapX(theme.SpaceControl), s.GapY(theme.SpaceInline)),
+	))
+	tokens := paintutil.ObserveTheme(row)
 	row.Children(func() {
-		var caption ui.Element
-		if labelDyn {
-			caption = ui.Text(readLabel)
-		} else {
-			caption = ui.Text(o.Label)
-		}
-		caption.Style(s.FontWeight(s.Medium), s.LineHeight(1.5))
-		if stackDyn {
-			caption.Style(s.Dynamic(func() s.Attr {
-				if stackMemo.Get() {
-					return s.Attr{}
-				}
-				return s.Of(
-					s.Width(labelWidth),
-					s.MaxWidth(s.Percent(100)),
-					s.NoShrink(true),
-					s.Padding(8, 0),
-				)
-			}))
-		} else if !stackStatic {
-			caption.Style(
-				s.Width(labelWidth),
-				s.MaxWidth(s.Percent(100)),
-				s.NoShrink(true),
-				s.Padding(8, 0),
-			)
-		}
-
-		field := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro))
-		if stackDyn {
-			field.Style(s.Dynamic(func() s.Attr {
-				if stackMemo.Get() {
-					return s.Attr{}
-				}
-				// Reserve usable space in the flex line. After wrapping, this
-				// column grows across the row and still fits below its basis.
-				return s.Of(s.Basis(controlBasis), s.MaxWidth(s.Percent(100)))
-			}))
-		} else if !stackStatic {
-			field.Style(s.Basis(controlBasis), s.MaxWidth(s.Percent(100)))
-		}
+		caption := label.element().Style(s.FontWeight(s.Medium), s.LineHeight(1.5),
+			layout(s.Attr{}, s.Of(s.Width(labelWidth), s.MaxWidth(s.Percent(100)), s.NoShrink(true), s.Padding(8, 0))))
+		// Reserve a usable width before wrapping, then grow across the row.
+		field := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro),
+			layout(s.Attr{}, s.Of(s.Basis(controlBasis), s.MaxWidth(s.Percent(100)))))
 
 		field.Children(func() {
 			var control ui.Element
@@ -138,86 +74,38 @@ func SettingRow(o FieldOptions, build func() ui.Element) ui.Element {
 				control.LabelledBy(caption)
 			}
 
-			if errorDyn {
-				hasErr := ui.NewMemo(func() bool { return readError() != "" })
-				errText := ui.Text(readError).Hidden(func() bool { return !hasErr.Get() }).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.LineHeight(1.55),
-						s.TextColor(tok.Status.Danger.Text),
-					)
-				}))
+			if message.dynamic || message.present() {
+				errText := message.optional().Style(paintutil.DangerCaption(tokens), s.LineHeight(1.55))
 				if control.Valid() {
-					control.Invalid(hasErr).ErrorMessage(errText)
+					control.ErrorMessage(errText)
+					if message.dynamic {
+						control.Invalid(message.present)
+					} else {
+						control.Invalid(true)
+					}
 					control.Style(s.Dynamic(func() s.Attr {
-						if !hasErr.Get() {
+						if !message.present() {
 							return s.Attr{}
 						}
 						return s.BorderColor(tokens.Get().Status.Danger.Mark)
 					}))
-					type errRingSnap struct {
-						err bool
-						tok *theme.Tokens
-					}
-					readers.WatchSnapshot(func() errRingSnap {
-						return errRingSnap{err: hasErr.Get(), tok: tokens.Get()}
-					}, func(next, _ errRingSnap) {
-						if !control.Valid() || next.tok == nil {
-							return
+					readers.WatchSnapshot(func() s.Color {
+						tok := tokens.Get()
+						if message.present() {
+							return tok.Focus.InvalidRing
 						}
-						if next.err {
-							control.FocusRingColor(next.tok.Focus.InvalidRing)
-						} else {
-							control.FocusRingColor(next.tok.Focus.Ring)
-						}
-					})
-				}
-			} else if o.Error != "" {
-				errText := ui.Text(o.Error).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.LineHeight(1.55),
-						s.TextColor(tok.Status.Danger.Text),
-					)
-				}))
-				if control.Valid() {
-					control.Invalid(true).ErrorMessage(errText)
-					control.Style(s.Dynamic(func() s.Attr {
-						return s.BorderColor(tokens.Get().Status.Danger.Mark)
-					}))
-					ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
-						if control.Valid() && tok != nil {
-							control.FocusRingColor(tok.Focus.InvalidRing)
+						return tok.Focus.Ring
+					}, func(color, _ s.Color) {
+						if control.Valid() {
+							control.FocusRingColor(color)
 						}
 					})
 				}
 			}
-
-			if helpDyn {
-				helpText := ui.Text(readHelp).Hidden(func() bool { return readHelp() == "" }).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.LineHeight(1.55),
-						s.TextColor(tok.Text.Muted),
-					)
-				}))
+			if help.dynamic || help.present() {
+				text := help.optional().Style(paintutil.CaptionSize(tokens), s.LineHeight(1.55), paintutil.MutedText(tokens))
 				if control.Valid() {
-					control.DescribedBy(helpText)
-				}
-			} else if o.Help != "" {
-				helpText := ui.Text(o.Help).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.LineHeight(1.55),
-						s.TextColor(tok.Text.Muted),
-					)
-				}))
-				if control.Valid() {
-					control.DescribedBy(helpText)
+					control.DescribedBy(text)
 				}
 			}
 		})
@@ -229,35 +117,16 @@ func SettingRow(o FieldOptions, build func() ui.Element) ui.Element {
 // SettingsGroup supplies the common surface and four-sided padding for a local
 // group of settings. It has no navigation, persistence or page ownership.
 func SettingsGroup[S1, S2 ui.StringValue](title S1, description S2, build func()) ui.Element {
-	readTitle, titleDyn, initTitle := readers.MemoString(title)
-	readDesc, descDyn, initDesc := readers.MemoString(description)
+	return mountSettingsGroup(groupText(title), groupText(description), build)
+}
 
+func mountSettingsGroup(title, description fieldText, build func()) ui.Element {
 	root := ui.Column().Style(s.Gap(theme.SpaceControl))
-	probe := attachDisabledProbe(root, false, nil, nil)
-	tokens := probe.Tokens()
-
+	tokens := paintutil.ObserveTheme(root)
 	root.Children(func() {
-		var heading ui.Element
-		if titleDyn {
-			heading = ui.Text(readTitle)
-		} else {
-			heading = ui.Text(initTitle)
-		}
-		heading.Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Section), s.FontWeight(s.Semibold))
-		}))
-
-		if descDyn {
-			ui.Text(readDesc).Hidden(func() bool { return readDesc() == "" }).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.LineHeight(1.55), s.TextColor(tok.Text.Muted))
-			}))
-		} else if initDesc != "" {
-			ui.Text(initDesc).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.LineHeight(1.55), s.TextColor(tok.Text.Muted))
-			}))
+		title.element().Style(s.FontSize(func() float32 { return tokens.Get().Typography.Section }), s.FontWeight(s.Semibold))
+		if description.dynamic || description.present() {
+			description.optional().Style(s.LineHeight(1.55), paintutil.MutedText(tokens))
 		}
 
 		panel := ui.Column().Style(
@@ -291,8 +160,8 @@ type FieldElement interface {
 	ui.Element | *ui.TextInputElement | *ui.TextAreaElement
 }
 
-func unwrapFieldElement[E FieldElement](el E) ui.Element {
-	switch x := any(el).(type) {
+func unwrapFieldElement(el any) ui.Element {
+	switch x := el.(type) {
 	case ui.Element:
 		return x
 	case *ui.TextInputElement:
@@ -314,22 +183,22 @@ func unwrapFieldElement[E FieldElement](el E) ui.Element {
 // at standard Medium control height. It does not change editing, submission,
 // focus, disabled or read-only policy. Call before attaching overrides.
 func StyleInput[E FieldElement](el E) E {
-	StyleFace(el)
-	if raw := unwrapFieldElement(el); raw.Valid() {
-		raw.Style(s.Height(button.Medium.Height()))
-	}
+	mountStyleFace(unwrapFieldElement(el), true)
 	return el
 }
 
 // StyleFace applies shared field width, padding, surface, border and typography
 // without imposing height or changing native editing, focus or read-only policy.
 func StyleFace[E FieldElement](el E) E {
-	raw := unwrapFieldElement(el)
+	mountStyleFace(unwrapFieldElement(el), false)
+	return el
+}
+
+func mountStyleFace(raw ui.Element, standardHeight bool) {
 	if !raw.Valid() {
-		return el
+		return
 	}
-	probe := attachDisabledProbe(raw, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(raw)
 	raw.DimDisabled(false).Style(
 		s.MinWidth(0),
 		s.Width(s.Fill),
@@ -353,12 +222,14 @@ func StyleFace[E FieldElement](el E) E {
 			)
 		}),
 	)
-	ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+	readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
 		if raw.Valid() && tok != nil {
 			raw.FocusRingColor(tok.Focus.Ring).FocusRingOffset(tok.Focus.Offset)
 		}
 	})
-	return el
+	if standardHeight {
+		raw.Style(s.Height(button.Medium.Height()))
+	}
 }
 
 // SecretIntent distinguishes leaving a saved secret alone, replacing it with

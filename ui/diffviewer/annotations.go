@@ -16,14 +16,14 @@ import (
 // without adding a line to either buffer or changing the comparison.
 func (v *viewer) fileNotes(input ui.Element) {
 	d := v.d
-	notes := ui.NewMemoFunc(func() []editor.DiffAnnotation {
+	notes := ui.NewMemoFunc(func() *[]editor.DiffAnnotation {
 		cfg := v.config.Get()
 		if d.RenderAnnotation == nil || cfg.editable || cfg.layout != editor.DiffSplit || len(d.Annotations) == 0 {
-			return nil
+			return new([]editor.DiffAnnotation)
 		}
 		ob := v.observed.Get()
 		if ob.empty || ob.comparing {
-			return nil
+			return new([]editor.DiffAnnotation)
 		}
 		var out []editor.DiffAnnotation
 		for _, a := range d.Annotations {
@@ -31,10 +31,10 @@ func (v *viewer) fileNotes(input ui.Element) {
 				out = append(out, a)
 			}
 		}
-		return out
-	}, func(a, b []editor.DiffAnnotation) bool { return reflect.DeepEqual(a, b) })
+		return &out
+	}, func(a, b *[]editor.DiffAnnotation) bool { return reflect.DeepEqual(*a, *b) })
 	ui.Dynamic(func() {
-		items := notes.Get()
+		items := *notes.Get()
 		if len(items) == 0 {
 			v.notes = ui.Element{}
 			return

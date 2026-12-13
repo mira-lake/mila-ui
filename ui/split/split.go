@@ -111,12 +111,17 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 	winHidden := c.WindowHidden()
 	st := &nativeDividerState{}
 
-	specMemo := ui.NewMemoFunc(specFn, nil)
+	specMemo := ui.NewMemoFunc(func() *nativeDividerSpec {
+		v := specFn()
+		return &v
+	}, nil)
 	// The divider core mirrors both positions into physical rail coordinates.
-	geomMemo := ui.NewMemo(func() splitcore.DividerGeometry {
+	geomMemo := ui.NewMemoFunc(func() *splitcore.DividerGeometry {
 		sp := specMemo.Get()
-		return splitcore.ComputeDividerGeometry(sp.saved, sp.widthSig != nil, sp.reset, sp.minPane, sp.room, sp.grip, sp.rtl)
-	})
+		value := splitcore.ComputeDividerGeometry(sp.saved, sp.widthSig != nil, sp.reset, sp.minPane, sp.room, sp.grip, sp.rtl)
+
+		return &value
+	}, func(a, b *splitcore.DividerGeometry) bool { return *a == *b })
 
 	var innerBox, div, handle ui.Element
 
@@ -151,17 +156,18 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 		}
 	}
 
-	probe := attachDisabledProbe(rail, true, func(disabled, changed bool) {
+	probe := paintutil.NewHostProbe(true, nil, func(disabled bool) {
 		st.disabled = disabled
 		st.core.SetDisabled(disabled)
 		if disabled && st.core.Dragging() {
 			rollback(true, true)
 		}
-		if changed && handle.Valid() {
+		if handle.Valid() {
 			handle.Repaint()
 		}
 	})
-	tokens := probe.tokens()
+	probe.Attach(rail)
+	tokens := probe.Tokens()
 
 	presentMemo := ui.NewMemo(func() bool {
 		sp := specMemo.Get()
@@ -278,7 +284,7 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 				if !sp.visible || sp.widthSig == nil {
 					return false
 				}
-				geom := geomMemo.Peek()
+				geom := *geomMemo.Peek()
 				var action splitcore.DividerKeyAction
 				switch ev.Key {
 				case ui.KeyLeft:
@@ -350,7 +356,7 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 					if !sp.visible || sp.widthSig == nil {
 						return
 					}
-					geom := geomMemo.Peek()
+					geom := *geomMemo.Peek()
 					if ev.Clicks == 2 {
 						div.Focus(ui.FocusOptions{PreventScroll: true})
 						st.activeWidth = nil
@@ -402,7 +408,7 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 					if dx == 0 {
 						return
 					}
-					geom := geomMemo.Peek()
+					geom := *geomMemo.Peek()
 					res := st.core.StepPointer(splitcore.DividerPointerInput{
 						Held:     true,
 						DX:       dx,
@@ -446,7 +452,7 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 						handle.Repaint()
 						return
 					}
-					geom := geomMemo.Peek()
+					geom := *geomMemo.Peek()
 					res := st.core.StepPointer(splitcore.DividerPointerInput{
 						Ended:    true,
 						Current:  sp.widthSig.Peek(),
@@ -576,7 +582,7 @@ func SplitLayout(o Options, main, side func()) ui.Element {
 		keyStep float32
 	}
 
-	planMemo := ui.NewMemo(func() splitMetricsPlan {
+	planMemo := ui.NewMemoFunc(func() *splitMetricsPlan {
 		viewportW := sizeReader.Get().Width
 		minPane, gutter, grip, keyStep := dividerMetrics(c.Theme())
 		sideSig := readers.Resolve(o.SideWidth, o.SideWidthFunc)
@@ -594,7 +600,7 @@ func SplitLayout(o Options, main, side func()) ui.Element {
 			SideWidth:     sideSaved,
 			HasSideWidth:  hasSide,
 		})
-		return splitMetricsPlan{
+		return &splitMetricsPlan{
 			plan:    plan,
 			sideSig: sideSig,
 			saved:   sideSaved,
@@ -603,7 +609,7 @@ func SplitLayout(o Options, main, side func()) ui.Element {
 			grip:    grip,
 			keyStep: keyStep,
 		}
-	})
+	}, func(a, b *splitMetricsPlan) bool { return *a == *b })
 
 	root := ui.Box().Direction(ui.LeftToRight).Style(
 		s.MinWidth(0),

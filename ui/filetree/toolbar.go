@@ -169,7 +169,7 @@ func (rt *treeRuntime) mountHeader() {
 					}
 					parent := m.Directory(m.current())
 					if parent == (Item{}) {
-						parent = m.Directory(ui.Untrack(rt.readActive))
+						parent = m.Directory(rt.peekActive())
 					}
 					st.Edit(parent, act)
 				}
@@ -198,7 +198,7 @@ func (rt *treeRuntime) mountHeader() {
 			if !rt.canActFor(st, m) {
 				return
 			}
-			active := ui.Untrack(rt.readActive)
+			active := rt.peekActive()
 			if active != (Item{}) {
 				st.Reveal(active)
 			}

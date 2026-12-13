@@ -1,7 +1,6 @@
 package shortcut
 
 import (
-	"slices"
 	"strconv"
 	"unicode/utf8"
 
@@ -76,47 +75,36 @@ var kbdRowBase = s.Of(
 
 // Kbd renders a single tactile keyboard keycap. It registers no shortcut handlers.
 func Kbd[S ui.StringValue](text S, o KbdOptions) ui.Element {
-	readText, textDyn, _ := readers.String(text)
-	return renderKbd(readText, textDyn, o, false, nil)
+	return mountKbd(capLabel(readers.String(text)), o, false, nil)
 }
 
-func renderKbd(
-	readText func() string,
-	textDyn bool,
+type capText struct {
+	static string
+	live   func() string
+}
+
+func capLabel(read func() string, dynamic bool, initial string) capText {
+	if dynamic {
+		return capText{live: read}
+	}
+	return capText{static: initial}
+}
+
+func mountKbd(
+	text capText,
 	o KbdOptions,
 	decorative bool,
 	parentTokens ui.Reader[*theme.Tokens],
 ) ui.Element {
-	readSize := func() CapSize {
-		if o.SizeFunc != nil {
-			return o.SizeFunc()
-		}
-		return o.Size
-	}
-	readPressed := func() bool {
-		if o.PressedFunc != nil {
-			return o.PressedFunc()
-		}
-		return o.Pressed
-	}
-	readMuted := func() bool {
-		if o.MutedFunc != nil {
-			return o.MutedFunc()
-		}
-		return o.Muted
-	}
-	readSpokenOpt := func() string {
-		if o.SpokenLabelFunc != nil {
-			return o.SpokenLabelFunc()
-		}
-		return o.SpokenLabel
-	}
+	readSize := readers.Live(o.Size, o.SizeFunc)
+	readPressed := readers.Live(o.Pressed, o.PressedFunc)
+	readMuted := readers.Live(o.Muted, o.MutedFunc)
+	readSpokenOpt := readers.Live(o.SpokenLabel, o.SpokenLabelFunc)
 
 	capBox := ui.Row().Style(kbdRowBase)
 	tokReader := parentTokens
 	if tokReader == nil {
-		probe := attachDisabledProbe(capBox, false, nil, nil)
-		tokReader = probe.Tokens()
+		tokReader = paintutil.ObserveTheme(capBox)
 	}
 
 	capBox.Style(s.Dynamic(func() s.Attr {
@@ -124,7 +112,7 @@ func renderKbd(
 		sz := readSize()
 		pressed := readPressed()
 		muted := readMuted()
-		t := readText()
+		t := readers.Resolve(text.static, text.live)
 
 		bg, border := tok.Surface.Inset, tok.Border.Control
 		bottomBorder := float32(2)
@@ -168,10 +156,10 @@ func renderKbd(
 		if sp := readSpokenOpt(); sp != "" {
 			return sp
 		}
-		return shortcutcore.DefaultKbdSpokenLabel(readText())
+		return shortcutcore.DefaultKbdSpokenLabel(readers.Resolve(text.static, text.live))
 	}
 
-	spokenDyn := !decorative && (textDyn || o.SpokenLabelFunc != nil)
+	spokenDyn := !decorative && (text.live != nil || o.SpokenLabelFunc != nil)
 	if decorative {
 		capBox.AccessHidden(true)
 	} else if spokenDyn {
@@ -203,11 +191,12 @@ func renderKbd(
 			}),
 		)
 		var lbl ui.Element
-		if textDyn {
-			lbl = ui.Text(readText).Style(lblStyle)
+		if text.live != nil {
+			lbl = ui.Text(text.live)
 		} else {
-			lbl = ui.Text(readText()).Style(lblStyle)
+			lbl = ui.Text(text.static)
 		}
+		lbl.Style(lblStyle)
 		if decorative {
 			lbl.AccessHidden(true)
 		} else if spokenDyn {
@@ -244,7 +233,6 @@ type KeysOptions struct {
 }
 
 type keyCapEntry struct {
-	id     string
 	label  string
 	modBit shortcutcore.Modifiers
 	key    ui.Key
@@ -252,11 +240,15 @@ type keyCapEntry struct {
 
 // Keys renders the ordered platform keycaps of chord as a single accessible group.
 func Keys[V ChordSource](chord V, o KeysOptions) ui.Element {
-	readChord, _, _ := readers.LiveSource[Chord](chord)
-	return renderKeys(readChord, o, false, nil)
+	return mountKeys(chord, o)
 }
 
-func renderKeys(
+func mountKeys(chord any, o KeysOptions) ui.Element {
+	readChord, _, _ := readers.LiveSource[Chord](chord)
+	return mountKeyCaps(readChord, o, false, nil)
+}
+
+func mountKeyCaps(
 	readChord func() Chord,
 	o KeysOptions,
 	decorative bool,
@@ -266,52 +258,17 @@ func renderKeys(
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	readPlatform := func() Platform {
-		if o.PlatformFunc != nil {
-			return o.PlatformFunc()
-		}
-		return o.Platform
-	}
-	readSize := func() CapSize {
-		if o.SizeFunc != nil {
-			return o.SizeFunc()
-		}
-		return o.Size
-	}
-	readPressed := func() bool {
-		if o.PressedFunc != nil {
-			return o.PressedFunc()
-		}
-		return o.Pressed
-	}
-	readLivePressed := func() bool {
-		if o.LivePressedFunc != nil {
-			return o.LivePressedFunc()
-		}
-		return o.LivePressed
-	}
-	readMuted := func() bool {
-		if o.MutedFunc != nil {
-			return o.MutedFunc()
-		}
-		return o.Muted
-	}
-	readEmptyText := func() string {
-		if o.EmptyTextFunc != nil {
-			return o.EmptyTextFunc()
-		}
-		return o.EmptyText
-	}
-	readShowEmpty := func() bool {
-		if o.ShowEmptyFunc != nil {
-			return o.ShowEmptyFunc()
-		}
-		return o.ShowEmpty
-	}
+	readPlatform := readers.Live(o.Platform, o.PlatformFunc)
+	readSize := readers.Live(o.Size, o.SizeFunc)
+	readPressed := readers.Live(o.Pressed, o.PressedFunc)
+	readLivePressed := readers.Live(o.LivePressed, o.LivePressedFunc)
+	readMuted := readers.Live(o.Muted, o.MutedFunc)
+	readEmptyText := readers.Live(o.EmptyText, o.EmptyTextFunc)
+	readShowEmpty := readers.Live(o.ShowEmpty, o.ShowEmptyFunc)
 
-	normMemo := ui.NewMemo(func() Chord {
-		return readChord().Normalized()
-	})
+	normMemo := ui.NewMemoFunc(func() *Chord {
+		return new(readChord().Normalized())
+	}, func(a, b *Chord) bool { return *a == *b })
 
 	resolveEmptyLabel := func() string {
 		if empty := readEmptyText(); empty != "" {
@@ -337,10 +294,10 @@ func renderKeys(
 		}),
 	)
 
-	var probe *disabledProbe
+	var probe *paintutil.HostProbe
 	tokReader := parentTokens
 	if tokReader == nil {
-		probe = attachDisabledProbe(group, true, nil, nil)
+		probe = paintutil.ObserveHost(group)
 		tokReader = probe.Tokens()
 	}
 
@@ -352,7 +309,7 @@ func renderKeys(
 				return normMemo.Get().IsZero() && resolveEmptyLabel() == ""
 			}).
 			Label(func() string {
-				n := normMemo.Get()
+				n := *normMemo.Get()
 				if n.IsZero() {
 					return resolveEmptyLabel()
 				}
@@ -360,28 +317,32 @@ func renderKeys(
 			})
 	}
 
-	capsMemo := ui.NewMemoFunc(func() []keyCapEntry {
-		n := normMemo.Get()
+	type caps struct {
+		keys    []string
+		entries map[string]keyCapEntry
+	}
+	capsMemo := ui.NewMemoFunc(func() *caps {
+		n := *normMemo.Get()
 		if n.IsZero() {
-			return nil
+			return &caps{}
 		}
 		var buf [5]shortcutcore.KeyCapItem
 		items := shortcutcore.AppendKeyCaps(buf[:0], toCoreChord(n), 0, false, toCorePlatform(readPlatform()), hostEnv())
-		out := make([]keyCapEntry, len(items))
+		out := &caps{keys: make([]string, len(items)), entries: make(map[string]keyCapEntry, len(items))}
 		for i, item := range items {
 			id := "key:" + item.Label
 			if item.ModBit != 0 {
 				id = "mod:" + strconv.Itoa(int(fromCoreMods(item.ModBit))) + ":" + item.Label
 			}
-			out[i] = keyCapEntry{
-				id:     id,
+			out.keys[i] = id
+			out.entries[id] = keyCapEntry{
 				label:  item.Label,
 				modBit: item.ModBit,
 				key:    n.Key,
 			}
 		}
 		return out
-	}, slices.Equal)
+	}, nil)
 
 	group.Children(func() {
 		ui.Show(func() bool {
@@ -393,12 +354,11 @@ func renderKeys(
 			).AccessHidden(true)
 		})
 
-		ui.For(capsMemo, func(item keyCapEntry) string { return item.id }, func(item keyCapEntry) {
-			renderKbd(func() string { return item.label }, false, KbdOptions{
-				SizeFunc: readSize,
-				MutedFunc: func() bool {
-					return readMuted()
-				},
+		ui.For(func() []string { return capsMemo.Get().keys }, func(key string) string { return key }, func(id string) {
+			item := capsMemo.Peek().entries[id]
+			mountKbd(capText{static: item.label}, KbdOptions{
+				SizeFunc:  readSize,
+				MutedFunc: readMuted,
 				PressedFunc: func() bool {
 					if readPressed() {
 						return true
@@ -409,7 +369,7 @@ func renderKeys(
 					if item.modBit != 0 {
 						return toCoreMods(c.Modifiers())&item.modBit != 0
 					}
-					return c.KeyDown(item.key)
+					return c.KeyDown(capsMemo.Get().entries[id].key)
 				},
 			}, true, tokReader)
 		})

@@ -173,7 +173,7 @@ func calendarCellResolved(tok theme.Tokens, native *ui.Theme, cfg calendarCellSn
 
 func buildCalendarCell(
 	tokens ui.Reader[*theme.Tokens],
-	snapMemo ui.Reader[calendarCellSnap],
+	snapMemo ui.Reader[*calendarCellSnap],
 	onHover func(bool),
 	onClick func(),
 ) ui.Element {
@@ -210,16 +210,16 @@ func buildCalendarCell(
 		}
 		tok := tokens.Get()
 		radii := calendarcore.CellRadii(tok.Radius.Control, sn.role, sn.previewStart, sn.col, sn.rtl)
-		restBg, restFg, _, _, restBorder, _ := calendarCellResolved(*tok, tok.Native, sn, sn.disabled, false, false)
-		disBg, disFg, _, _, disBorder, _ := calendarCellResolved(*tok, tok.Native, sn, true, false, false)
+		restBg, restFg, _, _, restBorder, _ := calendarCellResolved(*tok, tok.Native, *sn, sn.disabled, false, false)
+		disBg, disFg, _, _, disBorder, _ := calendarCellResolved(*tok, tok.Native, *sn, true, false, false)
 
 		var hoverAttr, pressAttr s.Attr
 		if !sn.disabled && !sn.readOnly {
 			if !sn.keyNav {
-				hBg, hFg, _, _, _, _ := calendarCellResolved(*tok, tok.Native, sn, false, true, false)
+				hBg, hFg, _, _, _, _ := calendarCellResolved(*tok, tok.Native, *sn, false, true, false)
 				hoverAttr = s.Hover(s.Background(hBg), s.TextColor(hFg))
 			}
-			pBg, pFg, _, _, _, _ := calendarCellResolved(*tok, tok.Native, sn, false, false, true)
+			pBg, pFg, _, _, _, _ := calendarCellResolved(*tok, tok.Native, *sn, false, false, true)
 			pressAttr = s.Pressed(s.Background(pBg), s.TextColor(pFg))
 		}
 
@@ -256,7 +256,7 @@ func buildCalendarCell(
 		dis := sn.disabled || p.Disabled()
 		hov := !dis && !sn.readOnly && !sn.keyNav && p.Hovered()
 		prs := !dis && !sn.readOnly && p.Pressed()
-		_, _, dot, _, _, _ := calendarCellResolved(*tok, p.Theme(), sn, dis, hov, prs)
+		_, _, dot, _, _, _ := calendarCellResolved(*tok, p.Theme(), *sn, dis, hov, prs)
 		if dot.A != 0 {
 			paintCalendarTodayDot(p, r, dot)
 		}
@@ -281,7 +281,7 @@ func buildCalendarCell(
 
 	type cellPaintWatch struct {
 		tok      *theme.Tokens
-		sn       calendarCellSnap
+		sn       *calendarCellSnap
 		focused  bool
 		focusVis bool
 	}
@@ -308,7 +308,7 @@ func buildCalendarCell(
 		}).Style(s.Dynamic(func() s.Attr {
 			sn := snapMemo.Get()
 			tok := tokens.Get()
-			_, _, _, weight, _, _ := calendarCellResolved(*tok, tok.Native, sn, sn.disabled, false, false)
+			_, _, _, weight, _, _ := calendarCellResolved(*tok, tok.Native, *sn, sn.disabled, false, false)
 			return s.Of(
 				s.FontSize(tok.Typography.Body),
 				s.FontWeight(weight),

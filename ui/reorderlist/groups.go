@@ -120,16 +120,13 @@ func Groups[V ui.ListValue[Group]](state *State, groups V, o GroupOptions) ui.El
 	return mountGroups(state, revisions(readers.CloneSource(groups, cloneGroups)), o)
 }
 
-func mountGroups(state *State, readGroups func() revision[Group], o GroupOptions) ui.Element {
-	readShowNumbers, showDyn, showInit := readers.InitialBool(o.ShowNumbers, o.ShowNumbersFunc)
-
+func mountGroups(state *State, readGroups func() *revision[Group], o GroupOptions) ui.Element {
+	readShowNumbers := readers.Value(o.ShowNumbers, o.ShowNumbersFunc)
 	opts := o.List
-	if showDyn {
+	opts.HideNumbers = !o.ShowNumbers
+	opts.HideNumbersFunc = nil
+	if o.ShowNumbersFunc != nil {
 		opts.HideNumbersFunc = func() bool { return !readShowNumbers() }
-		opts.HideNumbers = false
-	} else {
-		opts.HideNumbersFunc = nil
-		opts.HideNumbers = !showInit
 	}
 	opts.CanMove = nil
 	opts.OnReorder = nil

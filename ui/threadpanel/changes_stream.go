@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -173,7 +174,8 @@ func renderChangeFileSection(
 				lines editor.DiffLineRange
 				ok    bool
 			}
-			initial := ui.Untrack(func() lineSelection { lines, ok := entry.state.SelectedLines(); return lineSelection{lines, ok} })
+			var initial lineSelection
+			readers.Untrack(func() { initial.lines, initial.ok = entry.state.SelectedLines() })
 			selection := ui.NewSignal(initial)
 			entry.state.OnLineSelection = func(editor.DiffLineRange) {
 				lines, ok := entry.state.SelectedLines()

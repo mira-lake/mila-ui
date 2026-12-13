@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -123,7 +124,7 @@ func (v *viewer) install() {
 		}
 	}
 	ui.OnCleanup(v.release)
-	ui.Watch(v.app.Get, func(a, prev *appearance) {
+	readers.WatchSnapshot(v.app.Get, func(a, prev *appearance) {
 		if mounted[d] != v {
 			return
 		}
@@ -157,9 +158,12 @@ func (v *viewer) bindPanels(input ui.Element) {
 	p := &v.panels
 	visible := input.InView(ui.InViewOptions{})
 	hidden := v.c.WindowHidden()
+	// Show and suspend tools in the layout that changes their anchor.
+	indicator, _ := paintutil.PassiveCanvas(v.root, paintutil.WatchDisabledStyle)
+	size := indicator.Size()
 	var down, space, pending bool
 	ui.Watch(func() bool {
-		return hidden.Get() || v.inherited.Get() || readers.Resolve(v.o.Disabled, v.o.DisabledFunc) ||
+		return hidden.Get() || size.Get().Width > 0 || readers.Resolve(v.o.Disabled, v.o.DisabledFunc) ||
 			(!visible.Get() && input.LayoutBounds().H > 0 && input.Shown().Empty())
 	}, func(blocked, _ bool) { p.blocked.Set(blocked) })
 	ui.Watch(p.blocked.Get, func(next, prev bool) {

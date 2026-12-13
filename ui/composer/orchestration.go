@@ -367,7 +367,7 @@ func renderOrchestrationRail(
 				track.Children(func() {
 					for i, blk := range blocks {
 						if i > 0 {
-							ui.Icon(forwardChevron(ui.Untrack(c.Direction))).Style(style.Width(orchSeparatorWidth), style.Height(orchSeparatorWidth), style.TextColor(tok.Text.Muted), style.NoShrink(true)).AccessHidden(true)
+							ui.Icon(forwardChevron(peekDirection(c))).Style(style.Width(orchSeparatorWidth), style.Height(orchSeparatorWidth), style.TextColor(tok.Text.Muted), style.NoShrink(true)).AccessHidden(true)
 						}
 
 						if blk.Kind == composercore.TurnBlockMessage && blk.Source == composercore.TurnSourceUser {

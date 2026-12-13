@@ -3,7 +3,6 @@ package dropzone
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -46,7 +45,8 @@ type rowSnap struct {
 
 type listSnap struct {
 	ownerGen uint64
-	keys     []rowKey
+	keys     []string
+	rows     map[string]rowKey
 	byID     map[string]rowSnap
 }
 
@@ -178,7 +178,7 @@ func categoryIcon(category FileCategory) *ui.SVG {
 func (v *dropzoneView) initListSnap() {
 	var trackedOwner *State
 	var trackedGen uint64
-	v.listSnapMemo = ui.NewMemoFunc(func() listSnap {
+	v.listSnapMemo = ui.NewMemoFunc(func() *listSnap {
 		st := v.activeState.Get()
 		_ = st.version()
 		if st != trackedOwner {
@@ -187,13 +187,16 @@ func (v *dropzoneView) initListSnap() {
 		}
 		items := st.core.LiveItems()
 		if len(items) == 0 {
-			return listSnap{ownerGen: trackedGen}
+			return &listSnap{ownerGen: trackedGen}
 		}
-		keys := make([]rowKey, len(items))
+		keys := make([]string, len(items))
+		rows := make(map[string]rowKey, len(items))
 		byID := make(map[string]rowSnap, len(items))
 		for i := range items {
 			it := &items[i]
-			keys[i] = rowKey{ownerGen: trackedGen, id: it.ID}
+			key := rowKey{ownerGen: trackedGen, id: it.ID}
+			keys[i] = key.String()
+			rows[keys[i]] = key
 			byID[it.ID] = rowSnap{
 				id:         it.ID,
 				name:       it.Name,
@@ -209,12 +212,9 @@ func (v *dropzoneView) initListSnap() {
 				fresh:      it.Fresh,
 			}
 		}
-		return listSnap{ownerGen: trackedGen, keys: keys, byID: byID}
+		return &listSnap{ownerGen: trackedGen, keys: keys, rows: rows, byID: byID}
 	}, nil)
 
-	v.rowKeysMemo = ui.NewMemoFunc(func() []rowKey {
-		return v.listSnapMemo.Get().keys
-	}, slices.Equal)
 }
 
 func (v *dropzoneView) mountList(inside bool) {
@@ -249,7 +249,8 @@ func (v *dropzoneView) mountList(inside bool) {
 	})
 
 	list.Children(func() {
-		ui.For(v.rowKeysMemo, func(k rowKey) rowKey { return k }, func(k rowKey) {
+		ui.For[string, string](func() []string { return v.listSnapMemo.Get().keys }, func(k string) string { return k }, func(id string) {
+			k := v.listSnapMemo.Peek().rows[id]
 			v.mountRow(k, inside, narrowRetry, hideLeading)
 		})
 	})
@@ -274,11 +275,12 @@ type thumbBorderKey struct {
 }
 
 func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading *ui.Memo[bool]) {
-	rowMemo := ui.NewMemo(func() rowSnap {
+	rowMemo := ui.NewMemoFunc(func() *rowSnap {
 		snap := v.listSnapMemo.Get()
-		return snap.byID[k.id]
-	})
-	initRow := ui.Untrack(rowMemo.Get)
+		value := snap.byID[k.id]
+		return &value
+	}, func(a, b *rowSnap) bool { return *a == *b })
+	initRow := rowMemo.Peek()
 
 	// Clear Fresh flag in the backing entry so a later list placement switch
 	// does not replay entrance motion.
@@ -310,7 +312,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 	// Pure-paint row entrance (LiveOpacity + LivePose), gated by per-row InView
 	// so rows added offscreen in a long list emit zero idle frames or timers.
 	mountedPaintSeq := v.paintSeq
-	pendingEnter := initRow.fresh && !ui.Untrack(v.effReduced.Get)
+	pendingEnter := initRow.fresh && !v.effReduced.Peek()
 	pendingInitialShake := initRow.fresh && initRow.shakeSeq > 0
 	clearFresh()
 
@@ -338,11 +340,6 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 			ui.LivePose(ui.AnimatedPose{Y: enterY}),
 		)
 	}
-
-	canRetry := ui.NewMemo(func() bool {
-		r := rowMemo.Get()
-		return r.status == dropzonecore.StatusFailed && v.options.OnUpload != nil && r.retryable
-	})
 
 	// Progress smoothing & retry reset without remounting the row or losing focus,
 	// gated by per-row visibility so offscreen progress updates jump silently.
@@ -408,19 +405,19 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 	ui.Watch(func() float32 {
 		return progressAnim.Get()
 	}, func(val, _ float32) {
-		if !filled100.Peek() && ui.Untrack(rowMemo.Get).status == dropzonecore.StatusUploaded && val >= 99.5 {
+		if !filled100.Peek() && rowMemo.Peek().status == dropzonecore.StatusUploaded && val >= 99.5 {
 			filled100.Set(true)
 		}
 	})
 
-	displayPhase := ui.NewMemo(func() dropzonecore.Status {
+	displayPhase := func() dropzonecore.Status {
 		r := rowMemo.Get()
 		f := filled100.Get()
 		if r.status == dropzonecore.StatusUploaded && !f {
 			return dropzonecore.StatusUploading
 		}
 		return r.status
-	})
+	}
 
 	cardNudge := newRefusalNudge(
 		func() uint64 { return rowMemo.Get().shakeSeq },
@@ -476,8 +473,8 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 		card.Children(func() {
 			// Leading thumbnail or semantic file category icon.
 			ui.Show(func() bool { return !hideLeading.Get() }, func() {
-				hasPreview := ui.NewMemo(func() bool { return rowMemo.Get().preview != nil })
-				ui.Show(hasPreview, func() {
+
+				ui.Show(func() bool { return rowMemo.Get().preview != nil }, func() {
 					thumbBox := ui.Box().BaseStyle(rowThumbBoxBase).Style(
 						s.Radius(func() float32 { return v.tokReader.Get().Radius.Card }),
 						s.Background(func() s.Color { return v.tokReader.Get().Surface.Inset }),
@@ -529,13 +526,13 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 						paintutil.Caption(v.tokReader),
 					)
 
-					ui.Show(func() bool { return displayPhase.Get() != dropzonecore.StatusNone }, func() {
+					ui.Show(func() bool { return displayPhase() != dropzonecore.StatusNone }, func() {
 						ui.Text("\u00b7").Style(
 							rowDotBase,
 							paintutil.Caption(v.tokReader),
 						).AccessHidden(true)
 
-						ui.Show(func() bool { return displayPhase.Get() == dropzonecore.StatusUploading }, func() {
+						ui.Show(func() bool { return displayPhase() == dropzonecore.StatusUploading }, func() {
 							ui.Text(func() string {
 								pctInt := int(math.Round(float64(dropzonecore.ClampPercent(progressAnim.Get()))))
 								return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneUploading", map[string]any{"percent": pctInt})
@@ -545,7 +542,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 							)
 						})
 
-						ui.Show(func() bool { return displayPhase.Get() == dropzonecore.StatusUploaded }, func() {
+						ui.Show(func() bool { return displayPhase() == dropzonecore.StatusUploaded }, func() {
 							ui.Row().BaseStyle(rowUploadedBase).Children(func() {
 								ui.Icon(icons.CircleCheck()).Style(
 									s.Size(14, 14),
@@ -562,7 +559,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 							})
 						})
 
-						ui.Show(func() bool { return displayPhase.Get() == dropzonecore.StatusFailed }, func() {
+						ui.Show(func() bool { return displayPhase() == dropzonecore.StatusFailed }, func() {
 							reasonRead := ui.NewMemo(func() string {
 								r := rowMemo.Get().errMsg
 								if r == "" {
@@ -587,7 +584,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 					})
 				})
 
-				ui.Show(func() bool { return displayPhase.Get() == dropzonecore.StatusUploading }, func() {
+				ui.Show(func() bool { return displayPhase() == dropzonecore.StatusUploading }, func() {
 					ui.Box().BaseStyle(rowProgressWrapBase).Children(func() {
 						pctNow := func() float64 {
 							return math.Round(float64(dropzonecore.ClampPercent(progressAnim.Get())))
@@ -623,7 +620,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 								return
 							}
 							tok := paintutil.PaintTokens(v.tokReader.Peek(), pt.Theme())
-							fillCol := paintutil.Color(pt.Theme(), resolveAccentColor(ui.Untrack(v.accentRead), tok))
+							fillCol := paintutil.Color(pt.Theme(), resolveAccentColor(v.sampleAccent(), tok))
 							fillW := r.W * (pct / 100)
 							fillX := r.X
 							if v.rtlReader.Peek() {
@@ -637,7 +634,10 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 
 			// Row actions: optional Retry + Remove.
 			ui.Row().BaseStyle(rowActionsBase).Children(func() {
-				ui.Show(canRetry, func() {
+				ui.Show(func() bool {
+					r := rowMemo.Get()
+					return r.status == dropzonecore.StatusFailed && v.options.OnUpload != nil && r.retryable
+				}, func() {
 					retryLabel := func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneRetry", nil)
 					}

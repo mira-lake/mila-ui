@@ -56,7 +56,7 @@ func renderDrillBackBar(title string, onBack func(), trailing func(), reduced bo
 	tok := *theme.TokensOf().Peek()
 	backLabel := panelText("threadPanelBack", nil)
 	backIcon := icons.ArrowLeft()
-	if ui.Untrack(c.Direction) == ui.RightToLeft {
+	if panelRTL(c) {
 		backIcon = icons.ArrowRight()
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Height(36), s.NoShrink(true), s.Padding(0, theme.SpaceTight), s.Align(s.Center), s.Gap(theme.SpaceMicro), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, 1, 0)).Children(func() {
@@ -74,7 +74,7 @@ func renderDrillBackBar(title string, onBack func(), trailing func(), reduced bo
 
 func applyLeadingPaneDivider(tok theme.Tokens, el ui.Element) ui.Element {
 	c := ui.Current()
-	if ui.Untrack(c.Direction) == ui.RightToLeft {
+	if panelRTL(c) {
 		return el.Style(s.BorderWidth(0, 0, 0, theme.BorderWidthBase)).Style(s.BorderColor(seamColor(tok)))
 	}
 	return el.Style(s.BorderWidth(0, theme.BorderWidthBase, 0, 0)).Style(s.BorderColor(seamColor(tok)))
@@ -111,7 +111,7 @@ func renderPromoteTabIconButton(
 	}
 	iconSize := button.Compact.IconSize()
 	pace := motion.PaceOf(motion.CadenceAmbient)
-	rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+	rtl := panelRTL(c)
 
 	return onPanelClick(button.Button(label, button.Options{
 		Style: button.Style{
@@ -122,7 +122,7 @@ func renderPromoteTabIconButton(
 		},
 		Content: func() {
 			glyph := ui.Box().Key("glyph").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true)
-			inView, disabled := glyph.InView(ui.InViewOptions{}), disabledProbe(glyph)
+			inView, disabled := glyph.InView(ui.InViewOptions{}), paintutil.ObserveHost(glyph)
 			active, hidden, still := c.WindowActive(), c.WindowHidden(), motion.Reduced(reduced)
 			running := ui.NewMemo(func() bool {
 				return active.Get() && !hidden.Get() && !still.Get() && !disabled.Get() && inView.Get()

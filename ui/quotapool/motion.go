@@ -4,96 +4,24 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// host keeps native ancestor availability separate from option-level disabling.
-// The inert child has a singular transform only while disabled, including a
-// chained Disabled change between a press and its release.
 type host struct {
-	probe    ui.Element
-	disabled *ui.Signal[bool]
-	tokens   ui.Reader[*theme.Tokens]
-	alive    bool
+	*paintutil.HostProbe
+	tokens ui.Reader[*theme.Tokens]
 }
 
 func observeHost(root ui.Element) *host {
-	c := ui.Current()
-	h := &host{disabled: ui.NewSignal(false).OwnedWrite(), alive: true}
-	base := theme.TokensOf()
-	override := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	h.tokens = ui.NewMemo(func() *theme.Tokens {
-		if t := override.Get(); t != nil {
-			return theme.TokensPtrFor(t)
-		}
-		return base.Get()
-	})
-	ui.OnCleanup(func() { h.alive = false })
-	root.Children(func() {
-		h.probe = ui.Box().Style(paintutil.DisabledStyle).IgnoreInput(true).PassThrough(true).AccessHidden(true)
-		var pending, disabled bool
-		var latest *ui.Theme
-		sample := ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).PassThrough(true).AccessHidden(true)
-		sample.Draw(func(p *ui.Painter, _ ui.Rect) {
-			if !sample.Valid() {
-				return
-			}
-			disabled = p.Disabled()
-			sample.Children(func() { latest = ui.Untrack(c.Theme) })
-			if matchesTheme(latest, base.Peek()) {
-				latest = nil
-			}
-			if pending || disabled == h.disabled.Peek() && sameTheme(latest, override.Peek()) {
-				return
-			}
-			pending = true
-			c.Post(func() {
-				pending = false
-				if !h.alive {
-					return
-				}
-				h.disabled.Set(disabled)
-				if !sameTheme(latest, override.Peek()) {
-					override.Set(latest)
-				}
-			})
-		})
-	})
-	return h
-}
-
-func sameTheme(a, b *ui.Theme) bool {
-	return a == b || a != nil && b != nil && *a == *b
-}
-
-func matchesTheme(t *ui.Theme, tok *theme.Tokens) bool {
-	if t == nil || tok.Native == nil {
-		return true
-	}
-	v := *t
-	v.DisableAutoDimming = tok.Native.DisableAutoDimming
-	if !v.BorderStrong.IsSet() {
-		v.BorderStrong = tok.Native.BorderStrong
-	}
-	return v == *tok.Native
-}
-
-func (h *host) syncDisabled() bool {
-	if !h.alive || !h.probe.Valid() {
-		return true
-	}
-	_, _, ok := h.probe.WindowToLocal(0, 0)
-	return !ok
+	probe := paintutil.ObserveHost(root)
+	return &host{HostProbe: probe, tokens: probe.Tokens()}
 }
 
 func (h *host) paintTokens(p *ui.Painter) *theme.Tokens {
-	t := h.tokens.Peek()
-	if !matchesTheme(p.Theme(), t) {
-		return theme.TokensPtrFor(p.Theme())
-	}
-	return t
+	return paintutil.PaintTokens(h.tokens.Peek(), p.Theme())
 }
 
 func (h *host) still(root ui.Element, disabled, reduced func() bool) ui.Reader[bool] {
@@ -101,7 +29,7 @@ func (h *host) still(root ui.Element, disabled, reduced func() bool) ui.Reader[b
 	active, hidden, view := c.WindowActive(), c.WindowHidden(), root.InView(ui.InViewOptions{})
 	red := motion.Reduced(reduced)
 	return ui.NewMemo(func() bool {
-		return h.disabled.Get() || disabled() || red.Get() || !active.Get() || hidden.Get() || !view.Get()
+		return h.Get() || disabled() || red.Get() || !active.Get() || hidden.Get() || !view.Get()
 	})
 }
 
@@ -140,36 +68,24 @@ func (clock *paintClock) request(p *ui.Painter) {
 	})
 }
 
-// A secondary press can take capture away from a primary press. MyGo can
-// then deliver that primary release and a click to the secondary target.
-func bindAction[T comparable](el ui.Element, owner func() T, available func() bool, run func(pointer bool)) {
+func bindAction(el ui.Element, probe *paintutil.HostProbe, owner func() cardAction, available func() bool, run func(pointer bool)) {
+	blocked := mount.GuardTargetRelease(el, probe, func() func() bool {
+		start := owner()
+		enabled := available()
+		return func() bool { return enabled && start == owner() }
+	})
 	c := ui.Current()
-	var down, released, blocked bool
-	var pressed T
+	pointer := false
 	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			down = ev.Button == 0 && available()
-			if down {
-				pressed = owner()
-			}
-			released, blocked = false, false
-		case ui.PointerCancel:
-			down, released, blocked = false, false, false
-		case ui.PointerRelease:
-			released = ev.Button == 0
-			blocked = !down || !released || pressed != owner()
-			down = false
-			c.Post(func() { released, blocked = false, false })
+		pointer = ev.Kind == ui.PointerRelease && ev.Button == 0
+		if pointer {
+			c.Post(func() { pointer = false })
 		}
 	})
-	el.OnKey(func(ui.KeyEvent) bool { released, blocked = false, false; return false })
 	el.OnClick(func() {
-		pointer := released
-		if blocked || !el.Valid() || !available() || pointer && pressed != owner() {
-			return
+		if !blocked() && el.Valid() && available() {
+			run(pointer)
 		}
-		released = false
-		run(pointer)
+		pointer = false
 	})
 }

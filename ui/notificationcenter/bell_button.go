@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -106,8 +107,9 @@ func bellWrap(size theme.ControlSize) ui.Element {
 }
 
 type trigger struct {
-	anchor, probe ui.Element
-	disabled      func() bool
+	anchor   ui.Element
+	probe    ui.Element
+	disabled func() bool
 }
 
 func renderBellTrigger(o BellButtonOptions, open *ui.Signal[bool]) trigger {
@@ -145,18 +147,14 @@ func renderBellTrigger(o BellButtonOptions, open *ui.Signal[bool]) trigger {
 			return s.Attr{}
 		}))
 	}
-	var icon, probe ui.Element
+	var icon ui.Element
 	anchor.Children(func() {
 		icon = ui.Box().Style(s.Size(m.iconSize), s.NoShrink(true)).AccessHidden(true)
-		// The singular pose exposes inherited disablement before the next paint.
-		probe = ui.Box().Style(s.Position(s.Absolute), s.Size(1), s.Disabled(s.Width(2), s.Skew(45, 45))).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	})
+	// Panel retirement must see inherited changes in the layout pass.
+	probe, _ := paintutil.PassiveCanvas(anchor, paintutil.WatchDisabledStyle)
 	unavailable := func() bool {
-		if !probe.Valid() || ui.Untrack(disabled) || c.WindowHidden().Peek() {
-			return true
-		}
-		_, _, ok := probe.WindowToLocal(0, 0)
-		return !ok
+		return !anchor.Valid() || ui.Untrack(disabled) || c.WindowHidden().Peek() || paintutil.DisabledNow(anchor, probe)
 	}
 	inView := anchor.InView(ui.InViewOptions{})
 	onActivate(anchor, func() bool { return !unavailable() && inView.Peek() }, func() {
@@ -171,24 +169,13 @@ func renderBellTrigger(o BellButtonOptions, open *ui.Signal[bool]) trigger {
 // A release sent to the latest capture target belongs only to its own
 // primary press. A keyboard activation has no pointer prerequisite.
 func onActivate(el ui.Element, available func() bool, action func()) {
-	var held, blocked bool
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			held = ev.Button == 0 && available()
-			blocked = false
-		case ui.PointerCancel:
-			blocked = true
-			held = false
-		case ui.PointerRelease:
-			blocked = ev.Button != 0 || !held
-			held = false
-		}
-	}).OnKey(func(ui.KeyEvent) bool { blocked = false; return false }).OnClick(func() {
-		held = false
-		if !blocked && available() {
+	// Keyboard activation consumes a concurrent pointer press.
+	var generation uint64
+	guard := mount.GuardPress(el, nil, func() uint64 { return generation }, func() bool { return !available() })
+	el.OnClick(func() {
+		if guard.AllowClick() {
+			generation++
 			action()
 		}
-		blocked = false
 	})
 }

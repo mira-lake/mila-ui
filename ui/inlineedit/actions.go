@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 type interaction struct {
@@ -26,17 +27,9 @@ func (a *controls) live() bool {
 }
 
 func (a *controls) click(b ui.Element, fn func()) {
-	var primary bool
-	b.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			primary = ev.Button == 0 && a.live()
-		case ui.InputPointerUp:
-			a.orphan = a.orphan || !primary
-			primary = false
-		}
-	}).OnClick(func() {
-		if a.live() {
+	guard := mount.GuardPress(b, a.probe, nil, func() bool { return !a.live() })
+	b.OnClick(func() {
+		if guard.AllowClick() {
 			fn()
 		}
 	})

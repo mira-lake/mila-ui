@@ -164,7 +164,10 @@ func Animate[V ui.BoolValue](tr *ui.Transition, reduce V) s.Attr {
 	if tr == nil {
 		return s.Attr{}
 	}
-	reduced := Reduced(reduce)
+	return animate(tr, Reduced(reduce))
+}
+
+func animate(tr *ui.Transition, reduced ui.Reader[bool]) s.Attr {
 	attr := ui.Animate(tr)
 	return s.Dynamic(func() s.Attr {
 		if reduced.Get() {
@@ -308,8 +311,8 @@ func retainReaderScope(c *ui.Context) *policyScope {
 	return sc
 }
 
-func policySourceReader[V PolicySource](src V) (read func() Policy, dynamic bool, initial Policy) {
-	switch x := any(src).(type) {
+func policySourceReader(src any) (read func() Policy, dynamic bool, initial Policy) {
+	switch x := src.(type) {
 	case Policy:
 		norm := normalizePolicy(x)
 		return func() Policy { return norm }, false, norm
@@ -318,7 +321,8 @@ func policySourceReader[V PolicySource](src V) (read func() Policy, dynamic bool
 			return func() Policy { return Policy{} }, false, Policy{}
 		}
 		fn := func() Policy { return normalizePolicy(x()) }
-		return fn, true, ui.Untrack(fn)
+		readers.Untrack(func() { initial = fn() })
+		return fn, true, initial
 	case *ui.Signal[Policy]:
 		if x == nil {
 			return func() Policy { return Policy{} }, false, Policy{}
@@ -339,6 +343,10 @@ func policySourceReader[V PolicySource](src V) (read func() Policy, dynamic bool
 // calls supersede earlier registrations cleanly while keeping existing readers
 // connected across late adoption and provider remounts.
 func Adopt[V PolicySource](policy V) {
+	adoptPolicy(policy)
+}
+
+func adoptPolicy(policy any) {
 	c := ui.Current()
 	read, dynamic, initial := policySourceReader(policy)
 
@@ -401,7 +409,10 @@ func PolicyOf() ui.Reader[Policy] {
 // reduced-motion preferences. Call it once in a component body, read Get inside
 // reactive bindings or effects, and Peek inside Draw callbacks or handlers.
 func Reduced[V ui.BoolValue](local V) ui.Reader[bool] {
-	read, dynamic, initial := readers.Bool(local)
+	return reducedReader(readers.Bool(local))
+}
+
+func reducedReader(read func() bool, dynamic, initial bool) ui.Reader[bool] {
 	if !dynamic && initial {
 		return &alwaysReduced
 	}

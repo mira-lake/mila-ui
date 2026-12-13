@@ -3,7 +3,6 @@ package codeeditor
 import (
 	"reflect"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
@@ -111,8 +110,8 @@ func (v *view) installRenderers(frame ui.Element) {
 // invalidates a hold even when the host returns to the original buffer.
 func (v *view) bindInput(root ui.Element) {
 	var composing *editor.Buffer
-	readers.WatchSnapshot(v.version.Get, func(next, prev source) {
-		if next.owner != prev.owner {
+	readers.WatchSnapshot(v.version.Get, func(next, prev *source) {
+		if prev == nil || next.owner != prev.owner {
 			composing = nil
 			v.owner = next.owner
 			v.generation++
@@ -247,15 +246,12 @@ func (v *view) bindPanelKeys() {
 // when a press started before that change.
 func (v *view) bindAvailability() {
 	v.bindPanelKeys()
-	v.input.Children(func() {
-		v.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-	})
+	v.probe.Attach(v.input)
 }
 
 func (v *view) available() bool {
-	if mounted[v.st] != v || !v.sentinel.Valid() || v.owner != (owner{v.st.Buffer, v.revision()}) || v.disabled() {
+	if mounted[v.st] != v || !v.input.Valid() || v.owner != (owner{v.st.Buffer, v.revision()}) || v.disabled() {
 		return false
 	}
-	_, _, ok := v.sentinel.WindowToLocal(0, 0)
-	return ok
+	return !v.probe.IsDisabledSync()
 }

@@ -35,9 +35,10 @@ func renderDualViewport(
 	staticIgnore bool,
 	before, after func(),
 ) {
-	layoutMemo := ui.NewMemo(func() comparecore.DualViewportLayout {
-		return comparecore.ComputeDualViewport(readShown(), rtl.Get())
-	})
+	layoutMemo := ui.NewMemoFunc(func() *comparecore.DualViewportLayout {
+		layout := comparecore.ComputeDualViewport(readShown(), rtl.Get())
+		return &layout
+	}, func(a, b *comparecore.DualViewportLayout) bool { return *a == *b })
 	renderViewportLayer("after", func() comparecore.ViewportLayer { return layoutMemo.Get().After }, readIgnoreInput, staticIgnore, after)
 	renderViewportLayer("before", func() comparecore.ViewportLayer { return layoutMemo.Get().Before }, readIgnoreInput, staticIgnore, before)
 }

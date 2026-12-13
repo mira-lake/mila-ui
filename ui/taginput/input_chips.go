@@ -4,15 +4,16 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens], disabled, readOnly, editable, reduced ui.Reader[bool]) {
 	c := ui.Current()
-	ui.For(tagKeys(edits.values), func(k keyutil.Indexed) tagKey { return tagKey(k) }, func(k keyutil.Indexed) {
-		key := tagKey(k)
+	chips := tagKeys(edits.values)
+	ui.For[string, string](func() []string { return chips.Get().keys }, func(k string) string { return k }, func(k string) {
+		key := chips.Peek().byKey[k]
 		hovered, pressed := ui.NewSignal(false), ui.NewSignal(false)
 		chipName := func() string {
 			if readOnly.Get() {
@@ -110,17 +111,6 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 	})
 }
 
-// A native click without a pointer press is valid. Once a press starts,
-// require its observed release without intervening focus loss.
-type chipPress uint8
-
-const (
-	chipIdle chipPress = iota
-	chipDown
-	chipReleased
-	chipCanceled
-)
-
 func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, hovered, pressed *ui.Signal[bool]) {
 	c := ui.Current()
 	id := chip.ID()
@@ -133,62 +123,11 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 		ime.endChip(id)
 	})
 
-	var press chipPress
-	var generation uint64
-	chip.OnHover(func(in bool) {
-		hovered.Set(in)
-		if !in {
-			pressed.Set(false)
-		}
-	})
-	chip.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 && edits.canEdit() {
-				press = chipDown
-				pressed.Set(true)
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 {
-				if press == chipDown && !ev.Canceled {
-					press = chipReleased
-				}
-				pressed.Set(false)
-			}
-		case ui.InputCommand:
-			if !ime.chipComposing(id) {
-				ime.chipCandidate = noCandidate
-			}
-		}
-	})
+	guard := mount.GuardPress(chip, nil, nil, func() bool { return !edits.canEdit() })
+	chip.OnHover(hovered.Set).OnPress(pressed.Set)
 	chip.OnFocus(func(focused bool) {
 		if !focused {
-			if press != chipIdle {
-				press = chipCanceled
-			}
 			ime.endChip(id)
-		}
-	})
-	chip.OnPointer(func(ev ui.PointerEvent) {
-		if !chip.Valid() || ev.Button != 0 {
-			return
-		}
-		switch ev.Kind {
-		case ui.PointerPress:
-			generation++
-			press = chipDown
-		case ui.PointerRelease:
-			pressed.Set(false)
-			// Keep the release available until OnClick runs.
-			released := generation
-			c.Post(func() {
-				if released == generation {
-					press = chipIdle
-				}
-			})
-		case ui.PointerCancel:
-			press = chipIdle
-			pressed.Set(false)
 		}
 	})
 
@@ -200,9 +139,7 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 		edits.remove(key)
 	}
 	chip.OnClick(func() {
-		before := press
-		press = chipIdle
-		if before == chipIdle || before == chipReleased {
+		if guard.AllowClick() {
 			remove()
 		}
 	})

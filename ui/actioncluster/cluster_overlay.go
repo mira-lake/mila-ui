@@ -28,7 +28,7 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 			scope.Children(func() {
 				shortcutHost := ctrl.mountShortcutHost()
 				ctrl.mountCloseButton(tr.animating, look, layout)
-				ctrl.items.each(func(key string) {
+				eachClusterItem(ctrl.items, func(key string) {
 					ctrl.mountItem(key, shortcutHost, tr, look, layout)
 				})
 			})
@@ -49,7 +49,7 @@ func (ctrl *clusterControl) mountDismissal(layer ui.Element) {
 		return ctrl.open.Get() && !(ctrl.hoverOpen() && ctrl.openedByHover.Get())
 	}, func() {
 		backdrop := ui.Box().Style(paintutil.CanvasStyle)
-		bindClusterClick(backdrop, backdrop, nil, func() { ctrl.dismiss(false) })
+		bindClusterClick(backdrop, ctrl.anchor.probe, nil, func() { ctrl.dismiss(false) })
 	})
 
 	// A hover opening keeps the gaps between circles hot but lets
@@ -86,7 +86,7 @@ func mountClusterShadows(open, animating *ui.Signal[bool], look *clusterAppearan
 		ui.Show(func() bool {
 			return open.Get() && !animating.Get()
 		}, func() {
-			layout.items.each(func(key string) { shadow(layout.itemCircle(key)) })
+			eachClusterItem(layout.items, func(key string) { shadow(layout.itemCircle(key)) })
 		})
 	})
 }
@@ -96,7 +96,7 @@ func (ctrl *clusterControl) mountShortcutHost() ui.Element {
 	// KeysDown flushes before overlay matching. Hide the shortcut host
 	// then so printable keys reach the focused text client unhandled.
 	textFocused := ui.NewSignal(c.FocusTakesText()).OwnedWrite()
-	ui.WatchFunc(c.KeysDown, func(_, _ []ui.Key) {
+	readers.WatchFunc(c.KeysDown, func(_, _ []ui.Key) {
 		if ctrl.alive {
 			textFocused.Set(c.FocusTakesText())
 		}
@@ -150,7 +150,7 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		}
 		return look.closeLabel()
 	}, look.tokens)
-	bindClusterClick(btn, btn, pressed, func() {
+	bindClusterClick(btn, ctrl.anchor.probe, pressed, func() {
 		if ctrl.checkOpenTrigger() {
 			ctrl.armHoverSuppress()
 			ctrl.dismiss(true)
@@ -162,7 +162,7 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		face = clusterFace().Hidden(animating)
 		face.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if !animating.Peek() {
-				pal := look.palette.Peek()
+				pal := *look.palette.Peek()
 				paintTriggerForeground(p, r, pal.triggerPalette, layout.snap.Peek().iconSize, 1, look.icon, look.closeIcon, hovered.Peek(), pressed.Peek(), false)
 			}
 		})
@@ -172,7 +172,7 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		hovered, pressed, animating bool
 	}
 	readers.WatchSnapshot(func() faceState {
-		return faceState{look.palette.Get(), hovered.Get(), pressed.Get(), animating.Get()}
+		return faceState{*look.palette.Get(), hovered.Get(), pressed.Get(), animating.Get()}
 	}, func(_, _ faceState) {
 		if ctrl.alive && face.Valid() && !animating.Peek() {
 			face.Repaint()

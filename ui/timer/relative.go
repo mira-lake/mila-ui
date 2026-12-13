@@ -105,15 +105,13 @@ type relativeSnap struct {
 // without future/observation annotations and is disabled for an unknown event.
 func RelativeTime(o RelativeTimeOptions) ui.Element {
 	c := ui.Current()
-	readTime, _, _ := timeOpt(o.Time, o.TimeFunc)
-	readNow, _, _ := timeOpt(o.Now, o.NowFunc)
 	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
 	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
 
-	snapMemo := ui.NewMemo(func() relativeSnap {
+	snapMemo := ui.NewMemoFunc(func() *relativeSnap {
 		loc := i18n.ResolveLocaleIn(c)
-		ev := readTime()
-		now := readNow()
+		ev := readers.Resolve(o.Time, o.TimeFunc)
+		now := readers.Resolve(o.Now, o.NowFunc)
 		val := FormatRelativeTime(ev, now, loc)
 		label := readLabel()
 		if label == "" {
@@ -135,7 +133,7 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 		if note != "" {
 			desc += " · " + note
 		}
-		return relativeSnap{
+		return &relativeSnap{
 			value:       val,
 			label:       label,
 			detail:      detail,
@@ -144,7 +142,7 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 			description: desc,
 			timeZero:    ev.IsZero(),
 		}
-	})
+	}, func(a, b *relativeSnap) bool { return *a == *b })
 
 	open := ui.NewSignal(false)
 	alive := true

@@ -3,10 +3,12 @@ package floatingpanel
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type textPanelHooks struct {
-	readSource           func() Source
+	source               *ui.Memo[*Source]
 	readLabel            func() string
 	readPlaceholder      func() string
 	readMultiline        func() bool
@@ -36,88 +38,47 @@ func attachGuardedClick(
 	if !el.Valid() || action == nil {
 		return
 	}
-	var (
-		secondaryStolen bool
-		pressed         bool
-		pressGen        uint64
-		pressEpoch      uint64
-		sawBusy         bool
-	)
+	var revision, generation, epoch uint64
 	if blockBusy && busyReader != nil {
-		ui.Watch(busyReader.Get, func(b, _ bool) {
-			if pressed && b {
-				sawBusy = true
+		// The editor may regain focus while Save is held.
+		el.KeepFocus()
+		ui.Watch(busyReader.Get, func(busy, _ bool) {
+			if busy {
+				revision++
 			}
 		})
 	}
-	el.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				secondaryStolen = false
-				pressed = true
-				gen, epoch, busy := currentSession()
-				pressGen = gen
-				pressEpoch = epoch
-				sawBusy = blockBusy && busy
-			} else {
-				secondaryStolen = true
-				pressed = false
-			}
-		case ui.InputPointerUp:
-			if ev.Canceled {
-				secondaryStolen = false
-				pressed = false
-				sawBusy = false
-			}
-		case ui.InputKeyDown:
-			if ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace {
-				secondaryStolen = false
-				pressed = true
-				gen, epoch, busy := currentSession()
-				pressGen = gen
-				pressEpoch = epoch
-				sawBusy = blockBusy && busy
-			}
+	guard := mount.GuardPress(el, nil, func() uint64 {
+		gen, next, _ := currentSession()
+		if gen != generation || next != epoch {
+			generation, epoch = gen, next
+			revision++
 		}
+		return revision
+	}, func() bool {
+		if isUnavailable() {
+			return true
+		}
+		_, _, busy := currentSession()
+		return blockBusy && busy
 	})
 	el.OnClick(func() {
-		stolen := secondaryStolen
-		wasPressed := pressed
-		pGen, pEpoch := pressGen, pressEpoch
-		busyHit := sawBusy
-		secondaryStolen = false
-		pressed = false
-		sawBusy = false
-		if stolen || busyHit {
-			return
+		if guard.AllowClick() {
+			action()
 		}
-		if isUnavailable != nil && isUnavailable() {
-			return
-		}
-		gen, epoch, busy := currentSession()
-		if blockBusy && busy {
-			return
-		}
-		if wasPressed && (gen != pGen || epoch != pEpoch) {
-			return
-		}
-		action()
 	})
 }
 
-func confirmDraft(
-	st *State,
-	generation uint64,
-	epoch uint64,
-	source Source,
-	value string,
-	confirmUnchanged bool,
-	onConfirm func(Change) error,
-) {
-	if st == nil || !st.core.MatchesSession(generation, epoch) {
+func (t *textPanelHooks) confirm(st *State, generation, epoch uint64, text func() string) {
+	source := *t.source.Peek()
+	st.syncSource(source)
+	if !st.core.MatchesSession(generation, epoch) || ui.Untrack(t.readBusy) {
 		return
 	}
+	value := text()
+	confirmUnchanged := ui.Untrack(t.readConfirmUnchanged)
+	var onConfirm func(Change) error
+	readers.Untrack(func() { onConfirm = t.readOnConfirm() })
 	wasOpen := st.core.IsOpen()
 	change, invoke := st.core.PrepareConfirm(toCoreSource(source), value, onConfirm != nil, confirmUnchanged)
 	if !invoke {

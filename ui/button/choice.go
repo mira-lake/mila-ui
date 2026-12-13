@@ -31,18 +31,18 @@ func buildToggleControl(on ui.Reader[bool], style Style) (ui.Element, func() boo
 	}
 
 	var probe *paintutil.HostProbe
-	var guard *mount.PressGuard
+	releaseBlocked := readers.False
 	unavailable := readers.Pair[bool]{
 		Read: func() bool {
 			return sr.disabled() || sr.busy() || probe.Get()
 		},
 		Sample: func() bool {
-			return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) || !guard.AllowClick()
+			return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) || probe.Peek() || releaseBlocked()
 		},
 	}
 	b := choiceinput.Toggle(on, unavailable)
 	probe = observeButton(b, false, sr.disabled, nil)
-	guard = mount.GuardPress(b, probe, nil, nil)
+	releaseBlocked = mount.GuardSelfRelease(b, probe)
 	return b, readOn, probe
 }
 

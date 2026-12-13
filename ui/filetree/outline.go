@@ -132,14 +132,14 @@ func (rt *treeRuntime) mountTreeElement(multiple bool) {
 	}
 
 	tr.SelectionColor(s.Transparent).
-		EstimatedRowHeight(fileTreeRowHeight(ui.Untrack(rt.readDensity))).
+		EstimatedRowHeight(rt.rowHeight.Peek()).
 		DragRows(func(rows []int) any { return rt.dragPayload(rows) })
 
 	// Update estimated row height when Density changes.
-	if rt.densityDyn {
-		readers.WatchSnapshot(rt.readDensity, func(d, _ FileTreeDensity) {
+	if rt.o.DensityFunc != nil {
+		ui.Watch(rt.rowHeight.Get, func(height, _ float32) {
 			if tr.Valid() {
-				tr.EstimatedRowHeight(fileTreeRowHeight(d))
+				tr.EstimatedRowHeight(height)
 			}
 		})
 	}
@@ -152,7 +152,7 @@ func (rt *treeRuntime) mountTreeElement(multiple bool) {
 		if m := rt.boundModel; m != nil {
 			m.cancelPress(rt)
 		}
-		syncSignal(rt.dragActiveSig, false)
+		rt.dragActiveSig.Set(false)
 	})
 
 	// Handle user selection changes from native TreeBase.
@@ -165,7 +165,7 @@ func (rt *treeRuntime) mountTreeElement(multiple bool) {
 			// multi-select release after capture steal or zero-frame disable).
 			if m != nil {
 				rt.syncingTree = true
-				syncSignal(rt.cursorSig, m.cursor)
+				rt.cursorSig.Set(m.cursor)
 				syncReactiveSet(rt.chosenSet, &m.chosen)
 				rt.syncingTree = false
 			}
@@ -218,7 +218,7 @@ func (rt *treeRuntime) mountTreeElement(multiple bool) {
 				m.drag.active = false
 				m.drag.pressed = false
 			}
-			syncSignal(rt.dragActiveSig, false)
+			rt.dragActiveSig.Set(false)
 		}
 		if !ui.Untrack(tr.Focused) {
 			// When a child inside the tree (such as a Trailing button) has focus,
@@ -280,7 +280,7 @@ func (rt *treeRuntime) submitRow(st *State, m *fileTreeModel, key Item, enter bo
 		return
 	}
 	if n.Directory {
-		if !enter || ui.Untrack(rt.readFolderClick) == FileTreeFolderClickSelectOnly {
+		if !enter || rt.selectFolderOnly() {
 			return
 		}
 		row, ok := m.Rows[key]
@@ -293,7 +293,7 @@ func (rt *treeRuntime) submitRow(st *State, m *fileTreeModel, key Item, enter bo
 			m.chosen.Clear()
 			m.chosen.Add(key)
 			rt.syncingTree = true
-			syncSignal(rt.cursorSig, key)
+			rt.cursorSig.Set(key)
 			syncReactiveSet(rt.chosenSet, &m.chosen)
 			rt.syncingTree = false
 			st.bumpRev()
@@ -357,28 +357,33 @@ func (c hoverCandidate) String() string {
 func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 	hoverLayer := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true)
 
-	candidates := ui.NewMemoFunc(func() []hoverCandidate {
+	type hoverSnapshot struct {
+		keys  []string
+		byKey map[string]hoverCandidate
+	}
+	candidates := ui.NewMemoFunc(func() *hoverSnapshot {
+		snap := &hoverSnapshot{}
 		_ = rt.viewTick.Get()
 		entry := rt.readHoverTrailing()
 		if entry.fn == nil || rt.visualDisabled() {
-			return nil
+			return snap
 		}
 		if rt.dragActiveSig.Get() || rt.dragOverKeySig.Get() != (Item{}) {
-			return nil
+			return snap
 		}
 		gen := rt.ownerGen.Get()
 		guardVer := rt.hoverSlotGuardVer.Get()
-		var out []hoverCandidate
+		snap.byKey = make(map[string]hoverCandidate, 4)
 		add := func(k Item) {
 			if k == (Item{}) || !rt.allowHoverTrailingFor(k) {
 				return
 			}
-			for _, existing := range out {
-				if existing.key == k {
-					return
-				}
+			cand := hoverCandidate{key: k, ver: entry.ver, gen: gen, guardVer: guardVer}
+			id := cand.String()
+			if _, ok := snap.byKey[id]; !ok {
+				snap.keys = append(snap.keys, id)
+				snap.byKey[id] = cand
 			}
-			out = append(out, hoverCandidate{key: k, ver: entry.ver, gen: gen, guardVer: guardVer})
 		}
 		add(rt.hoveredRowSig.Get())
 		add(rt.hoverOverlayHoverSig.Get())
@@ -386,17 +391,17 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 			add(rt.cursorSig.Get())
 		}
 		add(rt.hoverOverlayFocusSig.Get())
-		return out
-	}, func(a, b []hoverCandidate) bool {
-		return slices.Equal(a, b)
-	})
+		return snap
+	}, func(a, b *hoverSnapshot) bool { return slices.Equal(a.keys, b.keys) })
 
 	hostSize := host.Size()
 
 	hoverLayer.Children(func() {
-		ui.For(candidates, func(c hoverCandidate) hoverCandidate { return c }, func(cand hoverCandidate) {
+		ui.For[string, string](func() []string { return candidates.Get().keys }, func(k string) string { return k }, func(id string) {
+			cand := candidates.Peek().byKey[id]
 			key := cand.key
-			entry := ui.Untrack(rt.readHoverTrailing)
+			var entry *hoverTrailingEntry
+			readers.Untrack(func() { entry = rt.readHoverTrailing() })
 			if entry.fn == nil {
 				return
 			}
@@ -487,12 +492,12 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 				ovHovered = in
 				if in {
 					rt.hoverOverlayInst = ovInstID
-					syncSignal(rt.hoverOverlayHoverSig, key)
+					rt.hoverOverlayHoverSig.Set(key)
 				} else {
 					rt.c.Post(func() {
 						if rt.alive && !ovHovered && rt.hoverOverlayInst == ovInstID && rt.hoverOverlayHoverSig.Peek() == key {
 							rt.hoverOverlayInst = 0
-							syncSignal(rt.hoverOverlayHoverSig, Item{})
+							rt.hoverOverlayHoverSig.Set(Item{})
 						}
 					})
 				}
@@ -511,9 +516,9 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 					return
 				}
 				if foc {
-					syncSignal(rt.hoverOverlayFocusSig, key)
+					rt.hoverOverlayFocusSig.Set(key)
 				} else if rt.hoverOverlayFocusSig.Peek() == key {
-					syncSignal(rt.hoverOverlayFocusSig, Item{})
+					rt.hoverOverlayFocusSig.Set(Item{})
 				}
 			})
 
@@ -525,10 +530,10 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 				}
 				if rt.hoverOverlayInst == ovInstID && rt.hoverOverlayHoverSig.Peek() == key {
 					rt.hoverOverlayInst = 0
-					syncSignal(rt.hoverOverlayHoverSig, Item{})
+					rt.hoverOverlayHoverSig.Set(Item{})
 				}
 				if rt.hoverOverlayFocusSig.Peek() == key {
-					syncSignal(rt.hoverOverlayFocusSig, Item{})
+					rt.hoverOverlayFocusSig.Set(Item{})
 				}
 			})
 		})
@@ -605,16 +610,16 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 				}
 				return s.Of(
 					s.Top(0), s.InsetStart(fileTreeIndent), s.InsetEnd(fileTreeEdge),
-					s.MinHeight(max(fileTreeRowHeight(rt.readDensity()), 28)),
+					s.MinHeight(max(rt.rowHeight.Get(), 28)),
 					s.Justify(s.Center),
 				)
 			}),
 		)
 
 		panelSize := panel.Size()
-		ui.Watch(panelSize.Get, func(sz ui.Size, _ ui.Size) {
+		readers.WatchSnapshot(panelSize.Get, func(sz ui.Size, _ ui.Size) {
 			if rt.alive && sz.Height > 0 && ui.Untrack(isDocked) {
-				syncSignal(rt.renameHostHeight, sz.Height)
+				rt.renameHostHeight.Set(sz.Height)
 			}
 		})
 
@@ -644,7 +649,7 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 		})
 
 		ui.OnCleanup(func() {
-			syncSignal(rt.renameHostHeight, 0)
+			rt.renameHostHeight.Set(0)
 		})
 	})
 }

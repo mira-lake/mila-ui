@@ -131,48 +131,57 @@ func (k cardRowKey) String() string {
 	return keyutil.HashKey("quota-card-", strconv.FormatBool(k.Explicit), k.ID, strconv.Itoa(k.Occ))
 }
 
-// The For items contain only identity. Reorders move mounted rows, while
-// replacement readings under a retained key update the existing meter.
-func eachOccurrence[T any](prefix string, read func() []T, id func(T) string, render func(string, func() T, func() bool)) {
-	type table struct {
-		data  []T
-		keys  []metercore.OccurrenceKey
-		index map[metercore.OccurrenceKey]int
+type occurrenceTable struct {
+	keys    []string
+	index   map[string]int
+	rows    []metercore.OccurrenceKey
+	groups  []Group
+	windows []Window
+}
+
+func occurrences(groups []Group, windows []Window) *occurrenceTable {
+	ids := make([]string, len(groups)+len(windows))
+	for i, g := range groups {
+		ids[i] = g.ID
 	}
-	rows := ui.NewMemo(func() *table {
-		data := read()
-		ids := make([]string, len(data))
-		for i, v := range data {
-			ids[i] = id(v)
-		}
-		keys, _ := metercore.ResolveOccurrenceKeys(nil, nil, ids)
-		index := make(map[metercore.OccurrenceKey]int, len(keys))
-		for i, k := range keys {
-			index[k] = i
-		}
-		return &table{data, keys, index}
-	})
-	ui.For(func() []metercore.OccurrenceKey { return rows.Get().keys }, func(k metercore.OccurrenceKey) cardRowKey { return cardRowKey(k) }, func(k metercore.OccurrenceKey) {
-		render(cardOccurrenceKeyString(prefix, k), func() T {
-			t := rows.Get()
-			if i, ok := t.index[k]; ok {
-				return t.data[i]
-			}
-			var empty T
-			return empty
-		}, func() bool { return rows.Get().index[k] > 0 })
+	for i, w := range windows {
+		ids[i] = w.ID
+	}
+	keys, _ := metercore.ResolveOccurrenceKeys(nil, nil, ids)
+	table := &occurrenceTable{keys: make([]string, len(keys)), index: make(map[string]int, len(keys)), rows: keys, groups: groups, windows: windows}
+	for i, k := range keys {
+		id := cardRowKey(k).String()
+		table.keys[i], table.index[id] = id, i
+	}
+	return table
+}
+
+func eachOccurrence(prefix string, data ui.Reader[*occurrenceTable], render func(string, string)) {
+	ui.For[string, string](func() []string { return data.Get().keys }, func(k string) string { return k }, func(id string) {
+		rows := data.Peek()
+		render(cardOccurrenceKeyString(prefix, rows.rows[rows.index[id]]), id)
 	})
 }
 
 func (card *detail) groups() {
-	groups := ui.NewMemoFunc(func() []Group { return resolvedGroups(i18n.ResolveLocaleIn(card.c), card.pool.Get()) }, nil)
+	groups := ui.NewMemoFunc(func() *occurrenceTable {
+		return occurrences(resolvedGroups(i18n.ResolveLocaleIn(card.c), card.pool.Get()), nil)
+	}, nil)
 	tokens := card.host.tokens
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(13)).Children(func() {
-		eachOccurrence("group", groups.Get, func(g Group) string { return g.ID }, func(key string, group func() Group, afterFirst func() bool) {
+		eachOccurrence("group", groups, func(key, id string) {
+			group := func() Group {
+				t := groups.Get()
+				if i, ok := t.index[id]; ok {
+					return t.groups[i]
+				}
+				return Group{}
+			}
+			afterFirst := func() bool { return groups.Get().index[id] > 0 }
 			ui.Show(afterFirst, func() { divider.Divider(divider.Options{Hairline: true, Decorative: true}) })
 			ui.Column().Key(key).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Baseline), s.Gap(6)).
-					Hidden(func() bool { return len(groups.Get()) == 1 && group().Title == "" && group().Subtitle == "" }).Children(func() {
+					Hidden(func() bool { return len(groups.Get().groups) == 1 && group().Title == "" && group().Subtitle == "" }).Children(func() {
 					ui.Text(func() string { return group().Title }).Hidden(func() bool { return group().Title == "" }).Style(
 						s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(600),
 						paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens))
@@ -180,8 +189,15 @@ func (card *detail) groups() {
 						s.Grow(1), s.Basis(0), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.End),
 						paintutil.Caption(tokens))
 				})
-				eachOccurrence("window", func() []Window { return group().Windows }, func(w Window) string { return w.ID }, func(key string, win func() Window, _ func() bool) {
-					card.window(key, win)
+				windows := ui.NewMemoFunc(func() *occurrenceTable { return occurrences(nil, group().Windows) }, nil)
+				eachOccurrence("window", windows, func(key, id string) {
+					card.window(key, func() Window {
+						t := windows.Get()
+						if i, ok := t.index[id]; ok {
+							return t.windows[i]
+						}
+						return Window{}
+					})
 				})
 			})
 		})
@@ -190,9 +206,10 @@ func (card *detail) groups() {
 
 func (card *detail) window(key string, win func() Window) {
 	tokens := card.host.tokens
-	data := ui.NewMemo(func() reading {
-		return projectReading(i18n.ResolveLocaleIn(card.c), card.pool.Get(), win(), card.mode())
-	})
+	data := ui.NewMemoFunc(func() *reading {
+		value := projectReading(i18n.ResolveLocaleIn(card.c), card.pool.Get(), win(), card.mode())
+		return &value
+	}, func(a, b *reading) bool { return *a == *b })
 	label := func() string { return win().Label }
 	note := func() string { return data.Get().proj.InlineNote }
 	caption := s.Of(s.SingleLine(true), paintutil.CaptionSize(tokens), s.LineHeight(theme.LineHeightCaption))

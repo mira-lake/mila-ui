@@ -252,68 +252,22 @@ func buildCheckbox(
 	iconCfg *iconGlyphConfig,
 ) (ui.Element, func() bool) {
 	c := ui.Current()
-	baseTokens := theme.TokensOf()
-
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	tokens := ui.NewMemo(func() *theme.Tokens {
-		if nt := overrideTheme.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-		return baseTokens.Get()
-	})
-	ancestorDisabled := ui.NewSignal(false).OwnedWrite()
 	hovered := ui.NewSignal(false).OwnedWrite()
 	pressed := ui.NewSignal(false).OwnedWrite()
-
-	readOwnDisabled := func() bool {
-		if forceDisabled {
-			return true
-		}
-		if o.DisabledFunc != nil {
-			return o.DisabledFunc()
-		}
-		return o.Disabled
-	}
-	peekOwnDisabled := func() bool {
-		if forceDisabled {
-			return true
-		}
-		if o.DisabledFunc != nil {
-			return ui.Untrack(o.DisabledFunc)
-		}
-		return o.Disabled
-	}
-
-	var (
-		pointerPressed bool
-		pressedFocused bool
-		releaseBlocked bool
-		e              ui.Element
-	)
-
+	readOwnDisabled := func() bool { return forceDisabled || readers.Resolve(o.Disabled, o.DisabledFunc) }
+	probe := paintutil.NewHostProbe(true, readOwnDisabled, nil)
+	tokens := probe.Tokens()
+	effDisabled := ui.NewMemo(func() bool { return readOwnDisabled() || probe.Get() })
+	var guard *mount.PressGuard
 	unavailableReader := readers.Pair[bool]{
-		Read: func() bool {
-			return readOwnDisabled() || ancestorDisabled.Get()
-		},
-		Sample: func() bool {
-			if releaseBlocked {
-				releaseBlocked = false
-				return true
-			}
-			if peekOwnDisabled() {
-				return true
-			}
-			if ui.Untrack(e.Focused) {
-				return false
-			}
-			return ancestorDisabled.Peek()
-		},
+		Read:   effDisabled.Get,
+		Sample: func() bool { return !guard.AllowClick() },
 	}
 
-	e = makeEl(unavailableReader)
+	e := makeEl(unavailableReader)
+	probe.Attach(e)
+	guard = mount.GuardPress(e, probe, nil, func() bool { return ui.Untrack(readOwnDisabled) })
+	e.OnPress(pressed.Set)
 
 	if forceDisabled {
 		e.Disabled(true).TabStop(false)
@@ -323,42 +277,6 @@ func buildCheckbox(
 		e.Disabled(true)
 	}
 
-	e.OnKey(func(ui.KeyEvent) bool {
-		releaseBlocked = false
-		return false
-	})
-	e.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerPressed = true
-				pressedFocused = ui.Untrack(e.Focused)
-				releaseBlocked = false
-				pressed.Set(true)
-			}
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				blocked := pointerPressed && (ancestorDisabled.Peek() || (pressedFocused && !ui.Untrack(e.Focused)))
-				pointerPressed = false
-				pressedFocused = false
-				pressed.Set(false)
-				if blocked {
-					b := e.Bounds()
-					inBounds := b.W <= 0 || b.H <= 0 || (ev.X >= 0 && ev.Y >= 0 && ev.X <= b.W && ev.Y <= b.H)
-					if inBounds {
-						releaseBlocked = true
-						c.Post(func() { releaseBlocked = false })
-					}
-				}
-			}
-		case ui.PointerCancel:
-			pointerPressed = false
-			pressedFocused = false
-			releaseBlocked = false
-			pressed.Set(false)
-		}
-	})
-
 	if o.InvalidFunc != nil {
 		e.Invalid(o.InvalidFunc)
 	} else if o.Invalid {
@@ -366,30 +284,10 @@ func buildCheckbox(
 	}
 	e.DimDisabled(false)
 
-	readInvalid := func() bool {
-		if o.InvalidFunc != nil {
-			return o.InvalidFunc()
-		}
-		return o.Invalid
-	}
-	readColor := func() s.Color {
-		if o.ColorFunc != nil {
-			return o.ColorFunc()
-		}
-		return o.Color
-	}
-	readLabel := func() string {
-		if o.LabelFunc != nil {
-			return o.LabelFunc()
-		}
-		return o.Label
-	}
-	readDesc := func() string {
-		if o.DescriptionFunc != nil {
-			return o.DescriptionFunc()
-		}
-		return o.Description
-	}
+	readInvalid := readers.Live(o.Invalid, o.InvalidFunc)
+	readColor := readers.Live(o.Color, o.ColorFunc)
+	readLabel := readers.Live(o.Label, o.LabelFunc)
+	readDesc := readers.Live(o.Description, o.DescriptionFunc)
 	readState := func() ui.CheckState {
 		if stateReader == nil {
 			return ui.CheckOff
@@ -407,50 +305,12 @@ func buildCheckbox(
 		tok := tokens.Get()
 		inv := readInvalid()
 		_ = c.Theme()
-		if alive && e.Valid() {
+		if e.Valid() {
 			tok.ConfigureFocusRing(e, inv)
 		}
 	})
 
-	effDisabled := ui.NewMemo(func() bool {
-		return readOwnDisabled() || ancestorDisabled.Get()
-	})
 	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	mountProbeAndHover := func() {
-		// Invisible 1x1 probe tracks ancestor Disabled and dynamic raw
-		// ui.Themed(signal) updates without clobbering caller Draw/DrawOver.
-		ui.Box().Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
-			if !alive {
-				return
-			}
-			if d := p.Disabled() && !peekOwnDisabled(); d != ancestorDisabled.Peek() {
-				c.Post(func() {
-					if alive {
-						ancestorDisabled.Set(d)
-					}
-				})
-			}
-			base := baseTokens.Peek()
-			nt := p.Theme()
-			if paintutil.PaintTokens(base, nt) != base && nt != nil {
-				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
-					cp := *nt
-					c.Post(func() {
-						if alive {
-							overrideTheme.Set(&cp)
-						}
-					})
-				}
-			} else if overrideTheme.Peek() != nil {
-				c.Post(func() {
-					if alive {
-						overrideTheme.Set(nil)
-					}
-				})
-			}
-		})
-	}
 
 	mountHoverSensor := func() {
 		// Full-bounds non-clickable child observes hover without clobbering
@@ -518,7 +378,6 @@ func buildCheckbox(
 		)
 
 		e.Children(func() {
-			mountProbeAndHover()
 
 			var tokenReader ui.Reader[uint8]
 			if stateReader != nil {
@@ -656,7 +515,6 @@ func buildCheckbox(
 			paintutil.ControlRadius(tokens),
 		)
 		e.Children(func() {
-			mountProbeAndHover()
 			renderSquare()
 			mountHoverSensor()
 		})
@@ -681,7 +539,6 @@ func buildCheckbox(
 		paintutil.ControlRadius(tokens),
 	)
 	e.Children(func() {
-		mountProbeAndHover()
 		renderSquare()
 		ui.Column().Style(
 			s.Grow(1),

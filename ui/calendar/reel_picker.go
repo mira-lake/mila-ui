@@ -172,15 +172,14 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 		return localState
 	}
 
-	readStateRaw := readers.Value(state, o.FieldStateFunc)
+	readStateRaw := readers.Live(state, o.FieldStateFunc)
 	stateMemo := ui.NewMemo(func() *DateReelFieldState {
 		if st := readStateRaw(); st != nil {
 			return st
 		}
 		return fallbackState()
 	})
-	readValSig := readers.Value(value, o.ValueFunc)
-	valSigMemo := ui.NewMemo(readValSig)
+	valSigMemo := ui.NewMemo(readers.Live(value, o.ValueFunc))
 	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
 	readPlaceholder := readers.Value(o.Placeholder, o.PlaceholderFunc)
 	readLayout := readers.Value(o.Layout, o.LayoutFunc)
@@ -249,10 +248,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			return readClearable() && !currentValue().IsZero() && !effDis()
 		})
 
-		displayMemo := ui.NewMemo(func() struct {
-			text        string
-			placeholder bool
-		} {
+		displayMemo := ui.NewMemoFunc(func() *fieldDisplay {
 			cur := currentValue()
 			layout := readLayout()
 			twentyFour := resolveTwentyFourHour(c, readClock())
@@ -267,11 +263,8 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 					disp = reelModeText(c, layout, "Placeholder")
 				}
 			}
-			return struct {
-				text        string
-				placeholder bool
-			}{text: disp, placeholder: isPh}
-		})
+			return &fieldDisplay{text: disp, placeholder: isPh}
+		}, func(a, b *fieldDisplay) bool { return *a == *b })
 
 		ui.Row().BaseStyle(dateFieldTriggerRowBase).Children(func() {
 			btnStyle := button.Style{}
@@ -309,9 +302,9 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 			anchorProbe = paintutil.NewHostProbe(true, readOwnDis, nil)
 			anchorProbe.Attach(anchor)
 			tokens = anchorProbe.Tokens()
-			anchorReleaseBlocked := bindAnchorReleaseGuard(anchor)
+			anchorReleaseBlocked := mount.GuardRelease(anchor, anchorProbe.IsDisabledSync).ConsumeBlocked
 
-			ui.Watch(captionSig.Get, func(capEl, _ ui.Element) {
+			readers.WatchSnapshot(captionSig.Get, func(capEl, _ ui.Element) {
 				if anchor.Valid() && capEl.Valid() {
 					anchor.LabelledBy(capEl)
 				}
@@ -459,22 +452,22 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 	})
 	anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(anchor), ownDisReader)
 
-	initSize := ui.Untrack(c.Size().Get)
+	initSize := c.Size().Peek()
 	initEdge := min(float32(12), max(0, min(initSize.Width, initSize.Height)/4))
 
 	ui.PopoverBase(anchor, popupOpenSig, func(panel ui.Element) {
 		type reelPopMetrics struct {
 			panelW, edge, room float32
 		}
-		metricsMemo := ui.NewMemo(func() reelPopMetrics {
+		metricsMemo := ui.NewMemoFunc(func() *reelPopMetrics {
 			ws := c.Size().Get()
 			aRect := anchorLayout.Bounds().Get()
 			if aRect.W <= 0 && aRect.H <= 0 && anchor.Valid() {
 				aRect = anchor.Bounds()
 			}
 			panelW, edge, room := calendarcore.PickerPopoverMetrics(calendarcore.ReelLayout(readLayout()), ws.Width, ws.Height, toCoreRect(aRect))
-			return reelPopMetrics{panelW: panelW, edge: edge, room: room}
-		})
+			return &reelPopMetrics{panelW: panelW, edge: edge, room: room}
+		}, func(a, b *reelPopMetrics) bool { return *a == *b })
 
 		panel.Label(groupLabel)
 		panel.MaterialFunc(func() ui.Material {

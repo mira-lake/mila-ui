@@ -271,9 +271,9 @@ func renderDrillButton(o Options, c *ui.Context, isActive, reduced bool, onClick
 	style := button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced}
 	var drill ui.Element
 	if isActive {
-		drill = button.Button("Tab", button.Options{EndIcon: forwardChevron(ui.Untrack(c.Direction)), Style: style}).Label(label)
+		drill = button.Button("Tab", button.Options{EndIcon: forwardChevron(peekDirection(c)), Style: style}).Label(label)
 	} else {
-		drill = button.IconButton(label, forwardChevron(ui.Untrack(c.Direction)), style)
+		drill = button.IconButton(label, forwardChevron(peekDirection(c)), style)
 	}
 	drill.Tooltip(label).KeepFocus().TabStop(false)
 	o.host.click(drill, onClick)

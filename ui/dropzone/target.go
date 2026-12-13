@@ -105,7 +105,7 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 			dg = 0
 		}
 
-		accent := paintutil.Color(pt.Theme(), resolveAccentColor(ui.Untrack(v.accentRead), tok))
+		accent := paintutil.Color(pt.Theme(), resolveAccentColor(v.sampleAccent(), tok))
 		edgeColor := tok.Border.Control
 		if promptHover {
 			edgeColor = tok.Border.Strong

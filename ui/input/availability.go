@@ -2,160 +2,65 @@ package input
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// disabledProbe tracks inherited or caller-chained native Disabled state and
-// dynamic native ui.Themed(signal) overrides on a host element through one
-// passive child canvas without touching host Draw or DrawOver slots.
-//
-// Draw only snapshots the painted state and schedules a deduplicated c.Post
-// for reactive signal updates so sibling subtrees are never mutated mid-paint.
-type disabledProbe struct {
-	c             *ui.Context
-	probeBox      ui.Element
-	disabled      bool
-	lastNotified  bool
-	postQueued    bool
-	disabledEdges uint64
-	disSig        *ui.Signal[bool]
-	baseTokens    ui.Reader[*theme.Tokens]
-	overrideTheme *ui.Signal[*ui.Theme]
-	onPaint       func(disabled bool)
-	alive         bool
+func peekText(read func() *ui.Signal[string]) (sig *ui.Signal[string]) {
+	readers.Untrack(func() { sig = read() })
+	return sig
 }
 
-func attachDisabledProbe(host ui.Element, withSignal bool, ownDisabled func() bool, onChange func(bool)) *disabledProbe {
-	c := ui.Current()
-	p := &disabledProbe{
-		c:             c,
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		alive:         true,
+func peekReveal(read func() *ui.Signal[bool]) (sig *ui.Signal[bool]) {
+	readers.Untrack(func() { sig = read() })
+	return sig
+}
+
+// A nil selection owns a private draft. Keep the original selection separate
+// so switching back to a nil owner can clear that draft.
+func textOwner(value *ui.Signal[string], selectValue func() *ui.Signal[string]) (selected, current func() *ui.Signal[string], fallback *ui.Signal[string]) {
+	if selectValue == nil && value != nil {
+		fixed := readers.Fixed(value)
+		return fixed, fixed, nil
 	}
-	if withSignal {
-		p.disSig = ui.NewSignal(false).OwnedWrite()
+	selected = readers.Fixed(value)
+	if selectValue != nil {
+		selected = ui.NewMemo(selectValue).Get
 	}
-	if !host.Valid() {
-		return p
-	}
-	ui.OnCleanup(func() { p.alive = false })
-	probeBox, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
-	if !ok {
-		return p
-	}
-	p.probeBox = probeBox
-	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
-		if !p.alive {
-			return
+	fallback = ui.NewSignal("")
+	current = func() *ui.Signal[string] {
+		if sig := selected(); sig != nil {
+			return sig
 		}
-		var nt *ui.Theme
-		if probeBox.Valid() {
-			probeBox.Children(func() {
-				nt = ui.Untrack(c.Theme)
-			})
-		}
-		baseTok := p.baseTokens.Peek()
-		if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				c.Post(func() {
-					if p.alive {
-						p.overrideTheme.Set(&cp)
-					}
-				})
-			}
-		} else if p.overrideTheme.Peek() != nil {
-			c.Post(func() {
-				if p.alive {
-					p.overrideTheme.Set(nil)
-				}
-			})
-		}
-
-		d := painter.Disabled() && (ownDisabled == nil || !ui.Untrack(ownDisabled))
-		if d && !p.disabled {
-			p.disabledEdges++
-		}
-		if d != p.disabled {
-			p.disabled = d
-			if !p.postQueued {
-				p.postQueued = true
-				c.Post(func() {
-					p.postQueued = false
-					if !p.alive {
-						return
-					}
-					latest := p.disabled
-					if p.disSig != nil && p.disSig.Peek() != latest {
-						p.disSig.Set(latest)
-					}
-					if latest != p.lastNotified {
-						p.lastNotified = latest
-						if onChange != nil {
-							onChange(latest)
-						}
-					}
-				})
-			}
-		}
-		if p.onPaint != nil {
-			p.onPaint(d)
-		}
-	})
-	return p
+		return fallback
+	}
+	return selected, current, fallback
 }
 
-// Tokens returns the token reader for this subtree.
-func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
-	if p == nil || p.baseTokens == nil {
-		return theme.TokensOf()
+func fieldHost(host ui.Element, ownDisabled func() bool, dynamic bool) (*paintutil.HostProbe, *ui.Memo[bool]) {
+	if dynamic {
+		host.Disabled(ownDisabled)
+	} else if ownDisabled() {
+		host.Disabled(true)
 	}
-	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
+	probe := paintutil.NewHostProbe(true, ownDisabled, nil)
+	probe.Attach(host)
+	return probe, ui.NewMemo(func() bool { return ownDisabled() || probe.Get() })
 }
 
-// Get reads the disabled state and tracks dependencies.
-func (p *disabledProbe) Get() bool {
-	if p == nil {
-		return false
+// A release after either the owner or button availability changed is stale,
+// including a change that has already been reversed.
+func guardStepper(btn ui.Element, probe *paintutil.HostProbe, owner *ui.Signal[uint64], blocked *ui.Memo[bool], disabled func() bool) *mount.PressGuard {
+	type state struct {
+		owner   uint64
+		blocked bool
 	}
-	if p.disSig != nil {
-		return p.disSig.Get()
-	}
-	return p.disabled
-}
-
-// Peek reads the disabled state without subscribing.
-func (p *disabledProbe) Peek() bool {
-	if p == nil {
-		return false
-	}
-	return p.disabled
-}
-
-// DisabledEdges returns the monotonic count of observed transitions into the
-// ancestor-disabled painted state, updated immediately during Draw.
-func (p *disabledProbe) DisabledEdges() uint64 {
-	if p == nil {
-		return 0
-	}
-	return p.disabledEdges
-}
-
-// Repaint requests a repaint of the mounted host.
-func (p *disabledProbe) Repaint() {
-	if p != nil && p.probeBox.Valid() {
-		p.probeBox.Repaint()
-	}
-}
-
-// SetOnPaint sets the callback that observes the painted disabled state.
-func (p *disabledProbe) SetOnPaint(fn func(disabled bool)) {
-	if p != nil {
-		p.onPaint = fn
-	}
+	var generation uint64
+	readers.WatchSnapshot(func() state {
+		return state{owner.Get(), blocked.Get()}
+	}, func(_, _ state) { generation++ })
+	return mount.GuardPress(btn, probe, func() uint64 { return generation }, func() bool { return blocked.Peek() || disabled() })
 }
 
 // attachHoverProbe mounts an internal full-bleed background child that reports
@@ -174,203 +79,6 @@ func attachHoverProbe(host ui.Element, onHover func(bool)) ui.Element {
 			OnHover(onHover)
 	})
 	return probe
-}
-
-// pressReleaseGuard defends an internal component-owned action button against:
-//   - same-turn ancestor Disabled(true) between PointerPress and PointerRelease
-//     (via ObserveInput InputPointerUp confirmation, which stops at any disabled ancestor),
-//   - transient ancestor disable/re-enable cycles between press and release
-//     (via probe.DisabledEdges),
-//   - secondary-button capture transfer onto an unpressed sibling button before
-//     a primary release (via per-button primary press tickets),
-//   - focus loss while pressed,
-//   - owner or availability generation rotation while pressed (including A->B->A bounce),
-//   - without poisoning subsequent keyboard or accessibility activations.
-type pressReleaseGuard struct {
-	c            *ui.Context
-	btn          ui.Element
-	probe        *disabledProbe
-	alive        bool
-	pressed      bool
-	pressSeq     uint64
-	activeTicket uint64
-	observedUp   bool
-	hadFocus     bool
-	blocked      bool
-	pressedGen   uint64
-	pressedEdges uint64
-	spaceGen     uint64
-	spacePhase   ui.InputKind
-	nativeDown   bool
-	currentGen   func() uint64
-	isDisabled   func() bool
-}
-
-func attachPressReleaseGuard(btn ui.Element, currentGen func() uint64, probe *disabledProbe, isDisabled func() bool) *pressReleaseGuard {
-	c := ui.Current()
-	g := &pressReleaseGuard{
-		c:          c,
-		btn:        btn,
-		probe:      probe,
-		alive:      true,
-		currentGen: currentGen,
-		isDisabled: isDisabled,
-	}
-	if !btn.Valid() {
-		return g
-	}
-	ui.OnCleanup(func() { g.alive = false })
-
-	// ObserveInput skips the chain whenever any ancestor has flagDisabled set,
-	// giving synchronous same-turn confirmation before PointerRelease invokes OnClick.
-	btn.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerUp:
-			if ev.Button == 0 && !ev.Canceled {
-				g.observedUp = true
-			}
-		case ui.InputKeyDown:
-			// Space activates on release. Repeats must keep the original
-			// owner even if the focused button survived a source change.
-			if ev.Key != ui.KeySpace || ev.Mods != 0 || ev.Repeat {
-				return
-			}
-			if g.spacePhase == ui.InputKeyDown && g.nativeDown {
-				return
-			}
-			g.spacePhase = ui.InputKeyDown
-			if g.currentGen != nil {
-				g.spaceGen = g.currentGen()
-			}
-		case ui.InputKeyUp:
-			if ev.Key == ui.KeySpace && g.spacePhase == ui.InputKeyDown {
-				g.spacePhase = ui.InputKeyUp
-			}
-		}
-	})
-	// Space clicks between input observation and OnKeyUp. End the
-	// release here even if the platform canceled it without a click.
-	btn.OnKeyUp(func(ev ui.KeyEvent) bool {
-		if ev.Key == ui.KeySpace {
-			g.spacePhase = 0
-		}
-		return false
-	})
-	btn.OnFocus(func(focused bool) {
-		if !focused {
-			g.spacePhase = 0
-		}
-	})
-	// A window blur can end the native press without moving focus or
-	// sending a key-up. Let the next physical key-down start a new press.
-	// Pointer releases also change this state, so they must not by
-	// themselves discard the owner of an outstanding Space release.
-	btn.OnPress(func(down bool) { g.nativeDown = down })
-
-	btn.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				g.pressSeq++
-				g.activeTicket = g.pressSeq
-				g.pressed = true
-				g.observedUp = false
-				g.hadFocus = ui.Untrack(btn.Focused)
-				g.blocked = false
-				if g.currentGen != nil {
-					g.pressedGen = g.currentGen()
-				}
-				if g.probe != nil {
-					g.pressedEdges = g.probe.DisabledEdges()
-				}
-			} else {
-				// Any non-primary press on this button retires any prior primary press ticket.
-				g.pressed = false
-				g.activeTicket = 0
-				g.observedUp = false
-				g.hadFocus = false
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			// Require a matched primary press ticket on this exact button. An
-			// unmatched primary release (for example after a secondary press on
-			// this button replaced SDK capture from another control) rejects the
-			// immediately following OnClick without poisoning keyboard activation.
-			genOK := g.currentGen == nil || g.pressedGen == g.currentGen()
-			edgesOK := g.probe == nil || g.pressedEdges == g.probe.DisabledEdges()
-			focusOK := !g.hadFocus || ui.Untrack(btn.Focused)
-			disNow := (g.probe != nil && g.probe.Peek()) || (g.isDisabled != nil && g.isDisabled())
-			if !g.pressed || g.activeTicket == 0 || !g.observedUp || !genOK || !edgesOK || !focusOK || disNow {
-				g.blocked = true
-				c.Post(func() {
-					if g.alive {
-						g.blocked = false
-					}
-				})
-			}
-			g.pressed = false
-			g.activeTicket = 0
-			g.observedUp = false
-			g.hadFocus = false
-		case ui.PointerCancel:
-			g.pressed = false
-			g.activeTicket = 0
-			g.observedUp = false
-			g.hadFocus = false
-			g.blocked = false
-		}
-	})
-
-	btn.OnKey(func(ev ui.KeyEvent) bool {
-		g.blocked = false
-		return false
-	})
-
-	return g
-}
-
-// Invalidate retires any in-flight press when ownership or availability changes.
-func (g *pressReleaseGuard) Invalidate() {
-	if g == nil {
-		return
-	}
-	if g.pressed {
-		g.activeTicket = 0
-		g.observedUp = false
-		g.pressedGen = 0
-	}
-	if g.spacePhase != 0 {
-		g.spaceGen = 0
-	}
-}
-
-// AllowClick reports whether the current OnClick dispatch is permitted.
-func (g *pressReleaseGuard) AllowClick() bool {
-	if g == nil || !g.alive {
-		return false
-	}
-	ui.Flush()
-	if g.spacePhase == ui.InputKeyUp {
-		g.spacePhase = 0
-		if g.currentGen != nil && g.spaceGen != g.currentGen() {
-			return false
-		}
-	}
-	if g.blocked {
-		// Consume the single-release rejection so subsequent keyboard or
-		// accessibility activations in the same frame are never poisoned.
-		g.blocked = false
-		return false
-	}
-	if g.probe != nil && g.probe.Peek() {
-		return false
-	}
-	if g.isDisabled != nil && g.isDisabled() {
-		return false
-	}
-	return true
 }
 
 // evictFocusBeforeSwap synchronously evicts focus from a dying owner wrapper
@@ -422,7 +130,7 @@ func bindSwappableEditor(
 	ownerGenSig *ui.Signal[uint64],
 	alive *bool,
 ) *ui.TextInputElement {
-	initial := ui.Untrack(source.Get)
+	initial := source.Peek()
 	curSig := initial.sig
 	buf := ui.NewTextBuffer(initial.val)
 	lastBufVer := buf.Version()
@@ -446,7 +154,7 @@ func bindSwappableEditor(
 		if !*alive || ver == lastBufVer {
 			return
 		}
-		if ui.Untrack(source.Get).sig != curSig {
+		if source.Peek().sig != curSig {
 			replace(curSig.Peek())
 			return
 		}

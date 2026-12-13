@@ -105,13 +105,13 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 	mount.Bind(st, (*State).Close)
 
 	var (
-		snapMemo   *ui.Memo[tocSnapshot]
+		snapMemo   *ui.Memo[*tocSnapshot]
 		staticSnap tocSnapshot
 	)
 	if itemsR != nil || readingR != nil {
 		staticItems := slices.Clone(items)
 		staticReading := r
-		snapMemo = ui.NewMemoFunc(func() tocSnapshot {
+		snapMemo = ui.NewMemoFunc(func() *tocSnapshot {
 			curItems := staticItems
 			if itemsR != nil {
 				curItems = itemsR.Get()
@@ -120,15 +120,16 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 			if readingR != nil {
 				curReading = readingR.Get()
 			}
-			return buildSnapshot(curItems, curReading)
-		}, equalSnapshots)
+			snap := buildSnapshot(curItems, curReading)
+			return &snap
+		}, func(a, b *tocSnapshot) bool { return equalSnapshots(*a, *b) })
 	} else {
 		staticSnap = buildSnapshot(items, r)
 	}
 
 	peekSnap := func() tocSnapshot {
 		if snapMemo != nil {
-			return snapMemo.Peek()
+			return *snapMemo.Peek()
 		}
 		return staticSnap
 	}
@@ -296,7 +297,7 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 
 				var snap tocSnapshot
 				if snapMemo != nil {
-					snap = snapMemo.Get()
+					snap = *snapMemo.Get()
 				} else {
 					snap = staticSnap
 				}
@@ -493,10 +494,10 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 					})
 				}
 
-				mountRow := func(rowKey string, item rowView, view *ui.Memo[rowView]) {
+				mountRow := func(rowKey string, item rowView, view *ui.Memo[*rowView]) {
 					get := func() rowView {
 						if view != nil {
-							return view.Get()
+							return *view.Get()
 						}
 						return item
 					}
@@ -563,26 +564,22 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 					attachKeyNav(b, rowKey)
 				}
 				if snapMemo != nil {
-					keysMemo := ui.NewMemoFunc(func() []string {
-						return snapMemo.Get().keys
-					}, slices.Equal)
-
-					ui.For(keysMemo, func(k string) string { return k }, func(rowKey string) {
-						view := ui.NewMemo(func() rowView {
+					ui.For[string, string](func() []string { return snapMemo.Get().keys }, func(k string) string { return k }, func(rowKey string) {
+						view := ui.NewMemoFunc(func() *rowView {
 							snap := snapMemo.Get()
 							idx, ok := snap.indexByKey[rowKey]
 							if !ok {
-								return rowView{}
+								return &rowView{}
 							}
 							item := snap.items[idx]
-							return rowView{
+							return &rowView{
 								id:       item.ID,
 								label:    item.Label,
 								indent:   rowIndent(item.Level),
 								isActive: idx == snap.active,
 								isRead:   idx < snap.active,
 							}
-						})
+						}, func(a, b *rowView) bool { return *a == *b })
 
 						mountRow(rowKey, rowView{}, view)
 					})

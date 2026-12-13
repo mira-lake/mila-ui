@@ -4,78 +4,53 @@ import (
 	"strconv"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
-// bindClusterClick pairs a captured primary press with a release over the
-// same control. Capture can move to another button on a secondary press,
-// and the native click follows the button released. The trigger observes
-// releases on its host to leave its own ObserveInput available to callers.
-func bindClusterClick(target, region ui.Element, pressed *ui.Signal[bool], click func()) {
-	c := ui.Current()
-	var primary, matched, reject bool
-	var pressProbe ui.Element
-	if target != region {
-		// The public trigger's OnPress can be replaced by its caller. Its
-		// native pressed state still reaches a passive child before release.
-		target.Group().Children(func() {
-			pressProbe = ui.Box().Style(
-				s.Position(s.Absolute), s.Size(0),
-				s.GroupPressed(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-			).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-		})
-	} else {
-		target.OnPress(func(down bool) {
-			// A disable can end the press while the pointer is still captured.
-			if !down {
-				primary = false
-				if pressed != nil {
-					pressed.Set(false)
-				}
-			}
-		})
-	}
-	region.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerUp {
-			// Capture runs before a normal release clears native pressed state.
-			matched = primary && ev.Button == 0 && !ev.Canceled
-			if matched && pressProbe.Valid() {
-				_, _, invertible := pressProbe.WindowToLocal(0, 0)
-				matched = !invertible
-			}
-		}
-	})
+// Observe releases on a child so callers can still bind ObserveInput on the trigger.
+// Ignore a primary release delivered to a later secondary capture.
+func bindTriggerClick(target ui.Element, a *clusterAnchor, click func()) {
+	guard := mount.GuardRelease(target, a.probe.IsDisabledSync)
+	var edges uint64
+	var canceled bool
 	target.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			primary = ev.Button == 0
-			matched, reject = false, false
+			edges = a.probe.DisabledEdges()
+			a.pressed.Set(ev.Button == 0)
+			canceled = false
 		case ui.PointerRelease:
-			reject = ev.Button == 0 && !matched
-			primary, matched = false, false
-			if reject {
-				// A release outside can have no click. Never carry the
-				// rejection into keyboard or assistive activation.
-				c.Post(func() { reject = false })
-			}
+			canceled = ev.Button == 0 && (!a.pressed.Peek() || edges != a.probe.DisabledEdges())
+			a.pressed.Set(false)
 		case ui.PointerCancel:
-			primary, matched, reject = false, false, false
-		default:
-			return
-		}
-		if pressed != nil {
-			pressed.Set(primary)
+			canceled = false
+			a.pressed.Set(false)
 		}
 	})
+	target.OnKey(func(ui.KeyEvent) bool {
+		canceled = false
+		return false
+	})
 	target.OnClick(func() {
-		if reject {
-			reject = false
-			return
+		if !guard.ConsumeBlocked() && !canceled && !a.probe.IsDisabledSync() {
+			click()
 		}
-		click()
+		canceled = false
+	})
+}
+
+func bindClusterClick(target ui.Element, host *paintutil.HostProbe, pressed *ui.Signal[bool], click func()) {
+	guard := mount.GuardPress(target, host, nil, nil)
+	if pressed != nil {
+		target.OnPress(pressed.Set)
+	}
+	target.OnClick(func() {
+		if guard.AllowClick() {
+			click()
+		}
 	})
 }
 
@@ -85,27 +60,6 @@ type resolvedItem struct {
 	shortcutKey ui.Key
 	badgeText   string
 	hasShortcut bool
-}
-
-func normalizeItems[V ui.ListValue[Item]](v V) func() []Item {
-	switch x := any(v).(type) {
-	case nil:
-		return func() []Item { return nil }
-	case []Item:
-		return func() []Item { return x }
-	case func() []Item:
-		if x == nil {
-			return func() []Item { return nil }
-		}
-		return x
-	case ui.Reader[[]Item]:
-		if readers.IsNil(x) {
-			return func() []Item { return nil }
-		}
-		return x.Get
-	default:
-		return func() []Item { return nil }
-	}
 }
 
 // prepareItems resolves unique stable identity keys, deduplicated single-key

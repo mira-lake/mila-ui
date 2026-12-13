@@ -120,7 +120,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 	size := readers.Value(o.Size, o.SizeFunc)
 	appearance := readers.Value(o.Appearance, o.AppearanceFunc)
 	style, styleDyn := readers.Option(o.Style, o.StyleFunc)
-	border := readers.Value(o.BorderColor, o.BorderColorFunc)
+	border := readers.Live(o.BorderColor, o.BorderColorFunc)
 	ownDisabled, disabledDyn := readers.Option(o.Disabled, o.DisabledFunc)
 	readOnly := readers.Live(o.ReadOnly, o.ReadOnlyFunc)
 	invalid, _ := readers.Option(o.Invalid, o.InvalidFunc)
@@ -128,26 +128,22 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 	hidden, active := c.WindowHidden(), c.WindowActive()
 
 	root := ui.Column().BaseStyle(floatRootBase).DimDisabled(false)
-	if disabledDyn {
-		root.Disabled(ownDisabled)
-	} else if o.Disabled {
-		root.Disabled(true)
-	}
-	probe := attachDisabledProbe(root, true, ownDisabled, nil)
+	probe, disabled := fieldHost(root, ownDisabled, disabledDyn)
 	state := fieldState{
 		size: size, appearance: appearance,
 		tokens:   probe.Tokens(),
-		disabled: ui.NewMemo(func() bool { return ownDisabled() || probe.Get() }),
+		disabled: disabled,
 		readOnly: ui.NewMemo(readOnly),
 		invalid:  ui.NewMemo(func() bool { return invalid() || message.read() != "" }),
 	}
 	rtl := mount.WatchRTL(c, root)
 	notched := ui.NewMemo(func() bool { return style() != FloatInside })
 	hasLabel := ui.NewMemo(func() bool { return label.read() != "" })
-	metrics := ui.NewMemo(func() floatMetrics {
-		return floatMeasure(size(), appearance(), notched.Get(), leading.read(), end.read(), password.hasReveal())
-	})
-	motion := floatStartMotion(ui.Untrack(readValue).Peek() != "")
+	metrics := ui.NewMemoFunc(func() *floatMetrics {
+		m := floatMeasure(size(), appearance(), notched.Get(), leading.read(), end.read(), password.hasReveal())
+		return &m
+	}, func(a, b *floatMetrics) bool { return *a == *b })
+	motion := floatStartMotion(peekText(readValue).Peek() != "")
 	overlay := floatLabel{text: label, metrics: metrics, rtl: rtl, state: state, motion: motion}
 	dynamicLabel := styleDyn || label.dynamic
 
@@ -155,7 +151,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 	root.Children(func() {
 		frame := newFieldFrame()
 		inView := frame.InView(ui.InViewOptions{})
-		chrome := ui.NewMemo(func() fieldFrame {
+		chrome := frameMemo(func() fieldFrame {
 			return state.frame(frame, notched.Get(), border())
 		})
 		var notchLabel ui.Element

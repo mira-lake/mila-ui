@@ -32,7 +32,7 @@ func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uin
 		return g
 	}
 	ui.OnCleanup(func() { g.alive = false })
-	btn.ObserveInput(func(ev ui.InputEvent) {
+	observeInput(c, btn, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerUp:
 			if ev.Button == 0 && !ev.Canceled {

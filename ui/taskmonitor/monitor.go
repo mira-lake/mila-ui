@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -28,12 +29,12 @@ func Popover(state *State, o Options) ui.Element {
 	hide := ui.NewMemo(func() bool {
 		return m.owner.Get() == nil || m.counts.Get().total == 0 && readers.Resolve(o.HideWhenEmpty, o.HideWhenEmptyFunc)
 	})
-	desc := func() string { return m.triggerDescription(m.counts.Get()) }
+	desc := func() string { return m.triggerDescription(*m.counts.Get()) }
 	trigger := button.Button(m.title.Get, button.Options{
 		Style:   button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: m.reduced.Get},
 		Content: m.badge,
 	}).Style(s.Height(24), s.MinHeight(24), s.Padding(0, 6), s.Gap(4), s.FontFeatures("tnum")).Description(desc).HasPopup(ui.PopupDialog).Expanded(func() bool { return m.owner.Get().Open() }).Hidden(hide.Get)
-	disabled := disabledProbe(trigger)
+	disabled := paintutil.ObserveHost(trigger).IsDisabledSync
 	m.click(trigger, func() bool { return !hide.Peek() && !disabled() }, func() {
 		st := m.owner.Peek()
 		st.SetOpen(!st.open.Peek())

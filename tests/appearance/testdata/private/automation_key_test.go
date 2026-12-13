@@ -9,7 +9,7 @@ import (
 )
 
 func TestBindingSourceAutomationKey(t *testing.T) {
-	type source = bindingSource[SettingsState, SettingsValue]
+	type source = bindingSource
 	state := new(SettingsState)
 	value := ui.NewSignal(SettingsValue{})
 	original := source{state, value}

@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
@@ -36,43 +37,38 @@ func (p *panel) setAccent(color s.Color) {
 
 func (p *panel) accentPicker() {
 	catalog := readers.Live(slices.Clone(p.opts.Accents), p.opts.AccentsFunc)
-	accents := ui.NewMemoFunc(func() []AccentChoice {
-		if choices := catalog(); len(choices) > 0 {
-			return dedupeAccents(choices)
-		}
-		return p.locale.Get().defaultAccents()
-	}, slices.Equal)
-	// Bind labels independently so changing the language retains focus.
-	type swatch struct {
-		id    string
-		color s.Color
+	type palette struct {
+		order   []string
+		byID    map[string]AccentChoice
+		choices []AccentChoice
 	}
-	buttons := ui.NewMemoFunc(func() []swatch {
-		items := accents.Get()
-		keys := make([]swatch, len(items))
-		for i, ch := range items {
-			keys[i] = swatch{ch.ID, ch.Color}
+	accents := ui.NewMemoFunc(func() *palette {
+		choices := catalog()
+		if len(choices) == 0 {
+			choices = p.locale().defaultAccents()
+		} else {
+			choices = dedupeAccents(choices)
 		}
-		return keys
-	}, slices.Equal)
-	names := ui.NewMemoFunc(func() map[string]string {
-		list := accents.Get()
-		names := make(map[string]string, len(list))
-		for _, ch := range list {
-			names[ch.ID] = ch.Label
+		snap := &palette{order: make([]string, len(choices)), byID: make(map[string]AccentChoice, len(choices)), choices: choices}
+		for i, ch := range choices {
+			snap.order[i] = ch.ID
+			snap.byID[ch.ID] = ch
 		}
-		return names
-	}, nil)
+		return snap
+	}, func(a, b *palette) bool { return slices.Equal(a.choices, b.choices) })
 
 	ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
 		label := p.label("appearanceAccentDefault")
 		p.accentButton(s.Color{}, label, icons.Palette()).Style(s.Height(24), s.Padding(0, 8), microFont()).Tooltip(label)
-		ui.For(buttons, func(ch swatch) string { return ch.id }, func(ch swatch) {
-			name := func() string { return names.Get()[ch.id] }
-			btn := p.accentButton(ch.color, func() string { return p.locale.Get().text("appearanceAccentTitle") + " · " + name() }, nil)
-			btn.Style(s.Width(24), s.Height(24), s.Padding(0)).Tooltip(name)
+		ui.For[string, string](func() []string { return accents.Get().order }, func(k string) string { return k }, func(id string) {
+			choice := func() AccentChoice { return accents.Get().byID[id] }
+			name := func() string { return choice().Label }
+			mount.Keyed(func() s.Color { return choice().Color }, func(color s.Color) {
+				btn := p.accentButton(color, func() string { return p.locale().text("appearanceAccentTitle") + " · " + name() }, nil)
+				btn.Style(s.Width(24), s.Height(24), s.Padding(0)).Tooltip(name)
+			})
 		})
-		p.customColor(accents)
+		p.customColor(func() []AccentChoice { return accents.Get().choices })
 	})
 }
 
@@ -95,13 +91,10 @@ func (p *panel) accentButton(color s.Color, label func() string, icon *ui.SVG) u
 	btn := button.ToggleButton(selected, text, button.Options{
 		Icon: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small, Pill: !follow, IconOnly: !follow, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced},
 	}).Label(label)
-	apply := p.action(btn, func() {
-		if selected.Peek() {
+	btn.OnChange(func() {
+		if p.enabled() && selected.Peek() {
 			p.setAccent(color)
 		}
-	})
-	btn.OnChange(func() {
-		apply()
 		selected.Set(ui.Untrack(read))
 	})
 	if !follow {
@@ -119,7 +112,7 @@ func (p *panel) accentButton(color s.Color, label func() string, icon *ui.SVG) u
 	return btn
 }
 
-func (p *panel) customColor(accents ui.Reader[[]AccentChoice]) {
+func (p *panel) customColor(accents func() []AccentChoice) {
 	custom := p.state.CustomAccent
 	type snapshot struct {
 		color s.Color
@@ -127,7 +120,7 @@ func (p *panel) customColor(accents ui.Reader[[]AccentChoice]) {
 	}
 	readers.WatchSnapshot(func() snapshot {
 		col := p.value.Get().Theme.Accent
-		if col.A == 0 || slices.ContainsFunc(accents.Get(), func(ch AccentChoice) bool { return ch.Color == col }) {
+		if col.A == 0 || slices.ContainsFunc(accents(), func(ch AccentChoice) bool { return ch.Color == col }) {
 			col = s.Color{}
 		}
 		return snapshot{col, p.state.reset.Get()}

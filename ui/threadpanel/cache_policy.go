@@ -141,7 +141,7 @@ func renderCachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.
 	tok := *theme.TokensOf().Peek()
 	labels := o.Labels.resolved()
 	reduced := motion.Reduced(o.ReduceMotion).Peek()
-	rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+	rtl := panelRTL(c)
 	flatSurface := tok.Traits.FlatRestingSurfaces
 	strokeElevation := tok.Traits.StrokeElevation
 
@@ -296,9 +296,9 @@ func renderCachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.
 				return 0
 			},
 		})
-		available := acceptsClick(parts.Trigger)
+		guard := panelPress(parts.Trigger)
 		ui.Watch(open.Get, func(v, _ bool) {
-			if v && !available() {
+			if v && !guard.AllowClick() {
 				open.Set(false)
 			}
 		})
@@ -329,7 +329,7 @@ func renderCachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.
 			Placement:    menu.MenuBelowEnd,
 			ReduceMotion: reduced,
 			OnAction: func(id string) {
-				if !available() {
+				if !guard.AllowClick() {
 					return
 				}
 				defer state.Refresh()

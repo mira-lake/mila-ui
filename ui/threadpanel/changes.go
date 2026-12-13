@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -101,7 +102,7 @@ func renderChangesPanel(state *ChangesState, data ChangesData, o ChangesOptions)
 	if isFinitePositive(o.Width) {
 		root.Style(style.Width(o.Width))
 	} else {
-		ui.Watch(root.Size().Get, func(v, _ ui.Size) {
+		readers.WatchSnapshot(root.Size().Get, func(v, _ ui.Size) {
 			if isFinitePositive(v.Width) && math.Abs(float64(v.Width-state.lastPanelW)) > 0.5 {
 				state.lastPanelW = v.Width
 				state.Refresh()
@@ -120,13 +121,16 @@ func renderChangesPanel(state *ChangesState, data ChangesData, o ChangesOptions)
 	}
 
 	query := fieldSignal(&state.FilterQuery)
-	filtered := ui.NewMemoFunc(func() []ChangeFile { return filterChangeFiles(data.Files, prefs.HideTests, query.Get()) }, nil)
+	filtered := ui.NewMemoFunc(func() *[]ChangeFile {
+		files := filterChangeFiles(data.Files, prefs.HideTests, query.Get())
+		return &files
+	}, nil)
 	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
-	parentDir := ui.Untrack(c.Direction)
+	parentDir := readers.UntrackValue(c.Direction)
 
 	return root.Children(func() {
 		ui.DynamicOn(query.Get, func(_ string) {
-			renderChangesTopBar(state, prefs, data, o, activeScope, filtered.Peek(), dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked, diffLayout, reduced)
+			renderChangesTopBar(state, prefs, data, o, activeScope, *filtered.Peek(), dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked, diffLayout, reduced)
 		})
 
 		if len(data.Files) == 0 {
@@ -144,7 +148,7 @@ func renderChangesPanel(state *ChangesState, data ChangesData, o ChangesOptions)
 		renderStream := func() {
 			ui.DynamicOn(query.Get, func(_ string) {
 				activeExpanded := make(map[threadcore.ChangeEntryKey]bool)
-				renderChangesStream(state, prefs, data, o, filtered.Peek(), dupPaths, activeExpanded, palette, diffLayout, reduced)
+				renderChangesStream(state, prefs, data, o, *filtered.Peek(), dupPaths, activeExpanded, palette, diffLayout, reduced)
 				state.pruneSnapshotState(data.Files, data.AllowStaging, dupPaths, activeExpanded)
 			})
 		}

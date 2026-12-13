@@ -93,15 +93,15 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	readRawState, _, _ := readers.Initial(state, o.StateFunc)
 	readRawColor, _, _ := readers.Initial(color, o.ColorFunc)
 	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
-	readBackground, _, _ := readers.Initial(o.Background, o.BackgroundFunc)
+	readBackground := readers.Live(o.Background, o.BackgroundFunc)
 	readShowContrast, _, _ := readers.InitialBool(o.ShowContrast, o.ShowContrastFunc)
 	readSwatches, _ := swatchesOpt(o.Swatches, o.SwatchesFunc)
 	readMaxSwatches, _, _ := readers.Initial(o.MaxSwatches, o.MaxSwatchesFunc)
 	readOptDisabled, optDisabledDyn, optDisabledInit := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	readReadOnly, _, _ := readers.InitialBool(o.ReadOnly, o.ReadOnlyFunc)
 	readReduceLocal, reduceDyn, reduceInit := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readOnChange := readers.Replacement(o.OnChange, o.OnChangeFunc)
-	readOnOpenChange := readers.Replacement(o.OnOpenChange, o.OnOpenChangeFunc)
+	readOnChange := readers.Live(o.OnChange, o.OnChangeFunc)
+	readOnOpenChange := readers.Live(o.OnOpenChange, o.OnOpenChangeFunc)
 
 	activeState := func() *State {
 		st := readRawState()
@@ -117,6 +117,18 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			return fallbackColor
 		}
 		return sig
+	}
+	peekState := func() (st *State) {
+		readers.Untrack(func() { st = activeState() })
+		return st
+	}
+	peekColor := func() (sig *ui.Signal[s.Color]) {
+		readers.Untrack(func() { sig = activeColor() })
+		return sig
+	}
+	peekOpenChange := func() (fn func(bool)) {
+		readers.Untrack(func() { fn = readOnOpenChange() })
+		return fn
 	}
 	hasColorBinding := func() bool {
 		return readRawColor() != nil
@@ -145,10 +157,11 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 
 	// Bind initial state synchronously using the mounted theme so Frame 1
 	// reflects the resolved color, working HSV, draft, and open state.
-	initRawSt := ui.Untrack(readRawState)
-	initRawCol := ui.Untrack(readRawColor)
-	initSt := ui.Untrack(activeState)
-	initCol := ui.Untrack(activeColor)
+	var initRawSt *State
+	var initRawCol *ui.Signal[s.Color]
+	readers.Untrack(func() { initRawSt = readRawState(); initRawCol = readRawColor() })
+	initSt := peekState()
+	initCol := peekColor()
 	initSt.bindResolved(initCol, nativeTheme(tokens.Peek()))
 
 	syncDisabled := readers.Pair[bool]{
@@ -189,7 +202,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 
 	// Configure focus ring reactively on theme changes.
 	tokens.Peek().ConfigureFocusRing(trigger, false)
-	ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+	readers.WatchSnapshot(tokens.Get, func(next, _ *theme.Tokens) {
 		if trigger.Valid() && next != nil {
 			next.ConfigureFocusRing(trigger, false)
 		}
@@ -242,7 +255,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		})
 		well.Draw(func(p *ui.Painter, r ui.Rect) {
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			cur := ui.Untrack(activeColor).Peek()
+			cur := peekColor().Peek()
 			paintColorWell(p, r, tok.Radius.Control, cur, tok.Mode, tok.Border.Subtle)
 		})
 
@@ -328,8 +341,8 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	}
 
 	setPickerOpen := func(next bool, isRetire bool) {
-		st := ui.Untrack(activeState)
-		colSig := ui.Untrack(activeColor)
+		st := peekState()
+		colSig := peekColor()
 		if isRetire {
 			retired = true
 			clearPanelExit()
@@ -364,7 +377,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		setPopOpen(wantPop)
 		if reportedOpen != st.open {
 			reportedOpen = st.open
-			if fn := ui.Untrack(readOnOpenChange); fn != nil {
+			if fn := peekOpenChange(); fn != nil {
 				fn(st.open)
 				// Reconcile if OnOpenChange synchronously changed st.open.
 				if st.open != reportedOpen {
@@ -377,10 +390,10 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	}
 
 	probe.IsOpen = func() bool {
-		return ui.Untrack(activeState).open
+		return peekState().open
 	}
 	probe.Close = func() {
-		if alive && ui.Untrack(activeState).open {
+		if alive && peekState().open {
 			setPickerOpen(false, true)
 		}
 	}
@@ -393,7 +406,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			return
 		}
 		retired = false
-		st := ui.Untrack(activeState)
+		st := peekState()
 		setPickerOpen(!st.open, false)
 	})
 
@@ -510,7 +523,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		setPopOpen(wantPop)
 		if reportedOpen != curState.open {
 			reportedOpen = curState.open
-			if fn := ui.Untrack(readOnOpenChange); fn != nil {
+			if fn := peekOpenChange(); fn != nil {
 				fn(curState.open)
 				if curState.open != reportedOpen {
 					reportedOpen = curState.open
@@ -527,7 +540,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			return
 		}
 		lastPopSet = cur
-		st := ui.Untrack(activeState)
+		st := peekState()
 		if st.open {
 			setPickerOpen(false, false)
 		}
@@ -567,7 +580,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		})
 
 		panel.Direction(dirReader.Peek())
-		ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+		readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
 			if panel.Valid() {
 				panel.Direction(next)
 			}
@@ -578,7 +591,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			return tokens.Get().FloatingMaterial()
 		})
 
-		geomMemo := ui.NewMemo(func() [2]float32 {
+		geomMemo := ui.NewMemoFunc(func() *[2]float32 {
 			sz := winSize.Get()
 			w, h := sz.Width, sz.Height
 			pw := min(float32(292), max(float32(216), w-2*edgeMargin))
@@ -596,8 +609,8 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 					maxH = max(float32(88), downRoom)
 				}
 			}
-			return [2]float32{pw, maxH}
-		})
+			return &[2]float32{pw, maxH}
+		}, func(a, b *[2]float32) bool { return *a == *b })
 
 		panel.Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
@@ -637,8 +650,8 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			if !canAct() {
 				return
 			}
-			st := ui.Untrack(activeState)
-			col := ui.Untrack(activeColor).Peek()
+			st := peekState()
+			col := peekColor().Peek()
 			if escapeDraftResolved(st, col, nativeTheme(tokens.Peek())) {
 				setPickerOpen(false, false)
 				if trigger.Valid() {
@@ -656,8 +669,8 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			}),
 		).Children(func() {
 			ui.DynamicOn(bodyKeySig.Get, func(_ uint64) {
-				st := ui.Untrack(activeState)
-				colSig := ui.Untrack(activeColor)
+				st := peekState()
+				colSig := peekColor()
 				bGen := st.bindGen
 
 				ownerBox := ui.Column().Style(
@@ -723,13 +736,18 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			alive = false
 			retired = true
 			clearPanelExit()
-			if st := ui.Untrack(activeState); st != nil {
+			if st := peekState(); st != nil {
 				st.clearInteraction()
 			}
 		})
 	})
 
 	return trigger
+}
+
+func peekChange(read func() func(s.Color)) (fn func(s.Color)) {
+	readers.Untrack(func() { fn = read() })
+	return fn
 }
 
 func formatAndInputSection(
@@ -854,7 +872,7 @@ func formatAndInputSection(
 				} else {
 					st.hsv = colorcore.FromRGBA8WithFallback(parsed.RGBA, st.hsv.H, st.hsv.S)
 				}
-				st.adoptColorResolved(colorSig, fromCoreRGBA(parsed.RGBA), native, ui.Untrack(readOnChange))
+				st.adoptColorResolved(colorSig, fromCoreRGBA(parsed.RGBA), native, peekChange(readOnChange))
 			})
 
 			ed.OnSubmit(func() {
@@ -872,9 +890,6 @@ func formatAndInputSection(
 		})
 
 		invalidMemo := ui.NewMemo(st.Invalid)
-		clampedOnlyMemo := ui.NewMemo(func() bool {
-			return !st.Invalid() && st.Clamped()
-		})
 
 		ui.Show(invalidMemo, func() {
 			errNode := ui.Text(func() string {
@@ -894,7 +909,9 @@ func formatAndInputSection(
 			}
 		})
 
-		ui.Show(clampedOnlyMemo, func() {
+		ui.Show(func() bool {
+			return !st.Invalid() && st.Clamped()
+		}, func() {
 			noteNode := ui.Text(func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerGamutClamped", nil)
 			}).Style(
@@ -916,15 +933,14 @@ func contrastSection(
 	readShowContrast func() bool,
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	visibleMemo := ui.NewMemo(func() bool {
-		return readShowContrast() || readBackground().IsSet()
-	})
 
-	ui.Show(visibleMemo, func() {
-		readingMemo := ui.NewMemo(func() ContrastReading {
+	ui.Show(func() bool {
+		return readShowContrast() || readBackground().IsSet()
+	}, func() {
+		readingMemo := ui.NewMemoFunc(func() *ContrastReading {
 			bg := readBackground()
 			if !bg.IsSet() {
-				return ContrastReading{}
+				return &ContrastReading{}
 			}
 			tok := tokens.Get()
 			fg := colorSig.Get()
@@ -932,8 +948,9 @@ func contrastSection(
 				bg = paintutil.Color(tok.Native, bg)
 				fg = paintutil.Color(tok.Native, fg)
 			}
-			return Contrast(fg, bg)
-		})
+			value := Contrast(fg, bg)
+			return &value
+		}, func(a, b *ContrastReading) bool { return *a == *b })
 
 		knownMemo := ui.NewMemo(func() bool {
 			return readingMemo.Get().Grade != ContrastUnknown && readBackground().IsSet()
@@ -980,7 +997,9 @@ func contrastSection(
 						})
 						swatch.Draw(func(p *ui.Painter, r ui.Rect) {
 							tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-							bg := paintutil.Color(p.Theme(), ui.Untrack(readBackground)).SRGB()
+							var bgColor s.Color
+							readers.Untrack(func() { bgColor = readBackground() })
+							bg := paintutil.Color(p.Theme(), bgColor).SRGB()
 							comp := paintutil.Color(p.Theme(), readingMemo.Peek().Composited).SRGB()
 							wellRadius := tok.Radius.Control
 							p.Clip(r, wellRadius, func() {
@@ -1045,8 +1064,7 @@ func contrastSection(
 					})
 				})
 
-				unknownMemo := ui.NewMemo(func() bool { return !knownMemo.Get() })
-				ui.Show(unknownMemo, func() {
+				ui.Show(func() bool { return !knownMemo.Get() }, func() {
 					ui.Text(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerContrastUnknown", nil)
 					}).Style(

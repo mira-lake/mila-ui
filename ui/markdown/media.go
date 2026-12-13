@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	surfacepkg "github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -73,12 +74,9 @@ func mediaStatusText(c *ui.Context, item MediaItem) string {
 func MediaCard(item MediaItem) ui.Element {
 	c := ui.Current()
 	card := surfacepkg.Card(surfacepkg.CardMedia).Style(s.MinWidth(0))
-	sentinel := paintutil.DisabledProbe(card)
-	probe := attachHostProbe(c, card)
-	tokens := probe.palette.WithPreferences(c)
-	isDisabledNow := func() bool {
-		return paintutil.DisabledNow(card, sentinel)
-	}
+	probe := paintutil.ObserveHost(card)
+	tokens := probe.Tokens().WithPreferences(c)
+	isDisabledNow := probe.IsDisabledSync
 
 	card.Children(func() {
 		ui.Row().Style(s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
@@ -102,9 +100,7 @@ func MediaCard(item MediaItem) ui.Element {
 					})
 				}
 			} else {
-				ui.Text(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "mediaFile", nil)
-				}).Style(
+				ui.Text(localized(c, "mediaFile")).Style(
 					s.Width(48),
 					paintutil.Caption(tokens),
 				)
@@ -142,7 +138,7 @@ func MediaCard(item MediaItem) ui.Element {
 
 		button.ActionGroup().Children(func() {
 			previewBtn := button.Button(
-				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "mediaPreview", nil) },
+				localized(c, "mediaPreview"),
 				button.Options{Style: button.Style{Disabled: item.Preview == nil}},
 			).Key("preview")
 			if item.Preview != nil {
@@ -154,7 +150,7 @@ func MediaCard(item MediaItem) ui.Element {
 			}
 
 			downloadBtn := button.Button(
-				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "mediaDownload", nil) },
+				localized(c, "mediaDownload"),
 				button.Options{Style: button.Style{Disabled: item.OnDownload == nil}},
 			).Key("download")
 			if item.OnDownload != nil {
@@ -348,9 +344,8 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 		Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).
 		IgnoreInput(true).
 		AccessHidden(true)
-	sentinel := paintutil.DisabledProbe(owner)
-	probe := attachHostProbe(c, owner)
-	tokens := probe.palette.WithPreferences(c)
+	probe := paintutil.ObserveHost(owner)
+	tokens := probe.Tokens().WithPreferences(c)
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
 	ownerVisible := owner.InView(ui.InViewOptions{Margin: s.Pad(1e6)})
@@ -362,17 +357,15 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 		alive = false
 	})
 
-	isDisabledNow := func() bool {
-		return paintutil.DisabledNow(owner, sentinel)
-	}
+	isDisabledNow := probe.IsDisabledSync
 
 	openSig := p.openSignal()
 	revSig := p.revSignal()
 	scaleSig := p.scaleSignal()
 
 	// Watch window hidden / owner disabled / hidden ancestor / lost layout to close open previews.
-	ui.Watch(func() [4]bool {
-		h := probe.heightSig.Get()
+	readers.WatchSnapshot(func() [4]bool {
+		h := owner.Size().Get().Height
 		if h > 0 {
 			placed = true
 		}
@@ -382,7 +375,7 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 			seenVisible = true
 		}
 		ancestorHidden := seenVisible && !vis
-		return [4]bool{winHidden.Get(), probe.disSig.Get(), lostLayout, ancestorHidden}
+		return [4]bool{winHidden.Get(), probe.Get(), lostLayout, ancestorHidden}
 	}, func(next, _ [4]bool) {
 		if !alive {
 			return
@@ -400,7 +393,7 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 		return p.request.Generation
 	})
 
-	initGen := ui.Untrack(openGenMemo.Get)
+	initGen := openGenMemo.Peek()
 	renderedGen := ui.NewSignal(initGen)
 	var replaceSeq uint64
 	ui.Watch(openGenMemo.Get, func(next, prev uint64) {
@@ -447,7 +440,7 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 			if gen == 0 || !p.open || p.request.Generation != gen {
 				return
 			}
-			mountImagePreviewDialog(c, p, gen, tokens, winSize, escGuard, isDisabledNow, probe.disSig, revSig, scaleSig, actions)
+			mountImagePreviewDialog(c, p, gen, tokens, winSize, escGuard, isDisabledNow, probe, revSig, scaleSig, actions)
 		})
 	})
 
@@ -462,7 +455,7 @@ func mountImagePreviewDialog(
 	winSize ui.Reader[ui.Size],
 	escGuard *overlay.EscapeGuard,
 	isDisabledNow func() bool,
-	probeDisSig *ui.Signal[bool],
+	probe *paintutil.HostProbe,
 	revSig *ui.Signal[uint64],
 	scaleSig *ui.Signal[float32],
 	actions []func(),
@@ -488,12 +481,12 @@ func mountImagePreviewDialog(
 		}
 	}
 
-	viewportSize := ui.NewMemo(func() [2]float32 {
+	viewportSize := ui.NewMemoFunc(func() *[2]float32 {
 		sz := winSize.Get()
 		vw := max(float32(1), min(float32(512), sz.Width-72))
 		vh := max(float32(80), min(float32(280), sz.Height-420))
-		return [2]float32{vw, vh}
-	})
+		return &[2]float32{vw, vh}
+	}, func(a, b *[2]float32) bool { return *a == *b })
 
 	localOpen := ui.NewSignal(true)
 	slotLive := ui.NewSignal(true)
@@ -530,21 +523,17 @@ func mountImagePreviewDialog(
 			localOpen.Set(false)
 		}
 	})
-	if probeDisSig != nil {
-		ui.Watch(probeDisSig.Get, func(dis, _ bool) {
-			if !alive {
-				return
-			}
-			if !dis && !slotLive.Peek() && !isDisabledNow() {
-				slotLive.Set(true)
-			}
-		})
+	// A disabled release can be reversed before the probe publishes a
+	// change. Recover the suppressed slot on the next enabled paint too.
+	probe.BeforePaint = func() {
+		if alive && !slotLive.Peek() && !isDisabledNow() {
+			scheduleSlotRestore()
+		}
 	}
+	ui.OnCleanup(func() { probe.BeforePaint = nil })
 
 	surfacepkg.Surface(localOpen, surfacepkg.Options{
-		LabelFunc: func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "mediaImagePreview", nil)
-		},
+		LabelFunc: localized(c, "mediaImagePreview"),
 		Configure: func(panel ui.Element) {
 			if !panel.Valid() {
 				return
@@ -755,19 +744,18 @@ func mountImagePreviewDialog(
 			scale  float32
 			vw, vh float32
 		}
-		metricsMemo := ui.NewMemo(func() picMetrics {
+		metricsMemo := ui.NewMemoFunc(func() *picMetrics {
 			_ = revSig.Get()
 			_ = scaleSig.Get()
 			if p.request != request {
-				return picMetrics{}
+				return &picMetrics{}
 			}
 			vp := viewportSize.Get()
 			iw, ih, sc := p.pictureScale(vp[0], vp[1])
-			return picMetrics{hasPic: sc > 0, iw: iw, ih: ih, scale: sc, vw: vp[0], vh: vp[1]}
-		})
-		hasPicMemo := ui.NewMemo(func() bool { return metricsMemo.Get().hasPic })
+			return &picMetrics{hasPic: sc > 0, iw: iw, ih: ih, scale: sc, vw: vp[0], vh: vp[1]}
+		}, func(a, b *picMetrics) bool { return *a == *b })
 
-		ui.Show(hasPicMemo, func() {
+		ui.Show(func() bool { return metricsMemo.Get().hasPic }, func() {
 			setScale := func(next float32) {
 				if !current() {
 					return
@@ -782,7 +770,7 @@ func mountImagePreviewDialog(
 			button.ActionGroup().Children(func() {
 				makeControl := func(key, msgKey string, disabledFn func() bool, run func(float32)) {
 					b := button.Button(
-						func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), msgKey, nil) },
+						localized(c, msgKey),
 						button.Options{
 							Style: button.Style{
 								Size:         button.Small,
@@ -891,13 +879,12 @@ func mountImagePreviewDialog(
 			})
 		})
 	}, func() {
-		hasDownload := ui.NewMemo(func() bool {
+		ui.Show(func() bool {
 			_ = revSig.Get()
 			return p.request == request && p.item.OnDownload != nil
-		})
-		ui.Show(hasDownload, func() {
+		}, func() {
 			dlBtn := button.Button(
-				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "mediaDownloadOriginal", nil) },
+				localized(c, "mediaDownloadOriginal"),
 				button.Options{},
 			).Key("preview-download")
 			attachClickGuard(dlBtn, isDisabledNow, currentGen, action(func() {

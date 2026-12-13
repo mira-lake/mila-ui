@@ -71,7 +71,7 @@ func floatMeasure(size theme.ControlSize, app Appearance, notched bool, leading,
 
 type floatLabel struct {
 	text    fieldText
-	metrics *ui.Memo[floatMetrics]
+	metrics *ui.Memo[*floatMetrics]
 	rtl     ui.Reader[bool]
 	state   fieldState
 	motion  floatMotion

@@ -37,20 +37,23 @@ func tagAt(values []string, i int) tagKey {
 	return key
 }
 
-// Build all row keys in one pass when the host values change.
-func tagKeys(values *ui.Signal[[]string]) *ui.Memo[[]keyutil.Indexed] {
-	return ui.NewMemoFunc(func() []keyutil.Indexed {
+type chipSnapshot struct {
+	keys  []string
+	byKey map[string]tagKey
+}
+
+func tagKeys(values *ui.Signal[[]string]) *ui.Memo[*chipSnapshot] {
+	return ui.NewMemoFunc(func() *chipSnapshot {
 		vals := values.Get()
-		if len(vals) == 0 {
-			return nil
-		}
 		counts := make(keyutil.Occurrences, len(vals))
-		keys := make([]keyutil.Indexed, len(vals))
+		snap := &chipSnapshot{make([]string, len(vals)), make(map[string]tagKey, len(vals))}
 		for i, v := range vals {
-			keys[i] = counts.Next(v)
+			key := tagKey(counts.Next(v))
+			snap.keys[i] = key.String()
+			snap.byKey[snap.keys[i]] = key
 		}
-		return keys
-	}, slices.Equal)
+		return snap
+	}, func(a, b *chipSnapshot) bool { return slices.Equal(a.keys, b.keys) })
 }
 
 // tagEdits applies user actions to the host signals. Assignments by the host

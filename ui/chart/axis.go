@@ -218,33 +218,36 @@ func (h header) build() func() string {
 			}
 			ui.Show(hasLegend, func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(4), style.Align(style.Center)).Children(func() {
-					type entry struct {
-						id, label string
-						index     int
+					type legend struct {
+						ids    []string
+						labels map[string]string
+						index  map[string]int
 					}
-					ui.For(func() []entry {
+					items := ui.NewMemoFunc(func() *legend {
 						h.updates.data.Get()
-						items := make([]entry, len(h.state.Series()))
-						for i, v := range h.state.Series() {
-							items[i] = entry{v.ID, v.Label, i}
+						series := h.state.Series()
+						next := &legend{make([]string, len(series)), make(map[string]string, len(series)), make(map[string]int, len(series))}
+						for i, v := range series {
+							next.ids[i], next.labels[v.ID], next.index[v.ID] = v.ID, v.Label, i
 						}
-						return items
-					}, func(v entry) string { return v.id }, func(item entry) {
-						id := item.id
+						return next
+					}, nil)
+					ui.For[string, string](func() []string { return items.Get().ids }, func(id string) string { return id }, func(id string) {
+						label := func() string { return items.Get().labels[id] }
 						on := ui.NewSignal(h.state.SeriesVisible(id)).OwnedWrite()
 						ui.Watch(func() bool { h.updates.data.Get(); return h.state.SeriesVisible(id) }, func(v, _ bool) { on.Set(v) })
-						toggle := button.ToggleButton(on, item.label, button.Options{
+						toggle := button.ToggleButton(on, label, button.Options{
 							Style: button.Style{Variant: button.Quiet, Size: button.Compact, DisabledFunc: h.disabled, ReduceMotionFunc: h.reduced},
 							Content: func() {
 								ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Dynamic(func() style.Attr {
 									t := tokens.Get()
 									h.updates.data.Get()
 									if on.Get() {
-										return style.Background(seriesColorAt(h.state, h.colors(), *t, item.index))
+										return style.Background(seriesColorAt(h.state, h.colors(), *t, items.Get().index[id]))
 									}
 									return style.Of(style.BorderWidth(1.5), style.BorderColor(t.Border.Control))
 								}))
-								ui.Text(item.label).Style(style.FontWeight(500), style.NoWrap(true), style.Dynamic(func() style.Attr {
+								ui.Text(label).Style(style.FontWeight(500), style.NoWrap(true), style.Dynamic(func() style.Attr {
 									t := tokens.Get()
 									color := t.Text.Primary
 									if !on.Get() {

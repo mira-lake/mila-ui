@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -110,7 +111,7 @@ func switchRow(
 	textDimmed := ui.NewMemo(func() bool {
 		return core.effectiveDisabled.Get() && !readRetain()
 	})
-	hasIcon := ui.NewMemo(func() bool { return readIcon() != nil })
+
 	hasDesc := ui.NewMemo(func() bool { return readDesc() != "" })
 	hasErr := ui.NewMemo(func() bool { return readErr() != "" })
 
@@ -121,7 +122,7 @@ func switchRow(
 			s.Gap(theme.SpaceControl),
 			s.Align(s.Start),
 		).Children(func() {
-			ui.Show(hasIcon, func() {
+			ui.Show(func() bool { return readIcon() != nil }, func() {
 				ui.Box().Style(
 					s.Height(36),
 					s.Align(s.Center),
@@ -255,8 +256,16 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 	readCard, _ := readers.Option(o.Card, o.CardFunc)
 	readDisOpt, _ := readers.Option(o.Disabled, o.DisabledFunc)
 	readReduceOpt, _ := readers.Option(o.ReduceMotion, o.ReduceMotionFunc)
-	readOnSave := readers.Replacement(o.OnSave, o.OnSaveFunc)
-	readOnCheck := readers.Replacement(o.OnCheck, o.OnCheckFunc)
+	readOnSave := readers.Live(o.OnSave, o.OnSaveFunc)
+	readOnCheck := readers.Live(o.OnCheck, o.OnCheckFunc)
+	peekSave := func() (fn func(status.PreferenceChange)) {
+		readers.Untrack(func() { fn = readOnSave() })
+		return fn
+	}
+	peekCheck := func() (fn func(status.PreferenceRequest)) {
+		readers.Untrack(func() { fn = readOnCheck() })
+		return fn
+	}
 
 	localRev := ui.NewSignal(uint64(0)).OwnedWrite()
 	bumpLocal := func() {
@@ -281,7 +290,9 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 		return readFieldRaw()
 	}
 	peekField := func() *status.PreferenceField[bool] {
-		return ui.Untrack(readFieldRaw)
+		var v *status.PreferenceField[bool]
+		readers.Untrack(func() { v = readFieldRaw() })
+		return v
 	}
 
 	root := ui.Column().Style(
@@ -303,7 +314,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 	var (
 		boundField   *status.PreferenceField[bool]
 		boundSig     *ui.Signal[bool]
-		lastRawField = ui.Untrack(readFieldRaw)
+		lastRawField = peekField()
 		fieldSwapGen uint64
 	)
 	syncFieldSig := func(f *status.PreferenceField[bool]) {
@@ -329,30 +340,27 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 			boundSig.Set(f.Value)
 		}
 	}
-	syncFieldSig(ui.Untrack(readField))
-	ui.Watch(func() [2]any {
+	syncFieldSig(peekField())
+	readers.WatchSnapshot(func() [2]any {
 		f := readField()
 		if f == nil {
 			return [2]any{nil, [2]bool{}}
 		}
 		return [2]any{f, [2]bool{f.Known, f.Value}}
 	}, func(_ [2]any, _ [2]any) {
-		syncFieldSig(ui.Untrack(readField))
+		syncFieldSig(peekField())
 	})
 
 	fieldKnown := ui.NewMemo(func() bool {
 		f := readField()
 		return f != nil && f.Known
 	})
-	fieldNotKnown := ui.NewMemo(func() bool {
-		return !fieldKnown.Get()
-	})
 
 	isDisabled := func(f *status.PreferenceField[bool]) bool {
 		return readDisOpt() || f == nil || f.ReadOnly || f.Closed() || readOnSave() == nil
 	}
 	peekDisabled := func(f *status.PreferenceField[bool]) bool {
-		return ui.Untrack(readDisOpt) || f == nil || f.ReadOnly || f.Closed() || ui.Untrack(readOnSave) == nil
+		return ui.Untrack(readDisOpt) || f == nil || f.ReadOnly || f.Closed() || peekSave() == nil
 	}
 
 	type fieldGestureSnap struct {
@@ -385,9 +393,17 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 		}
 	}
 
+	guardField := func(btn ui.Element, available func(*status.PreferenceField[bool]) bool) func() bool {
+		return mount.GuardTargetRelease(btn, rootProbe, func() func() bool {
+			f := peekField()
+			snapshot := captureFieldSnap(f)
+			enabled := f != nil && available(f)
+			return func() bool { return enabled && captureFieldSnap(peekField()) == snapshot && available(f) }
+		})
+	}
 	send := func(expected *status.PreferenceField[bool], requireRetryState bool) {
 		f := peekField()
-		onSave := ui.Untrack(readOnSave)
+		onSave := peekSave()
 		if expected != nil && f != expected {
 			return
 		}
@@ -406,18 +422,13 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 	}
 
 	root.Children(func() {
-		ui.Show(fieldNotKnown, func() {
-			if titleDyn {
-				ui.Text(readTitle).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(500), s.TextColor(tok.Text.Primary))
-				}))
-			} else {
-				ui.Text(o.Title).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(500), s.TextColor(tok.Text.Primary))
-				}))
-			}
+		ui.Show(func() bool {
+			return !fieldKnown.Get()
+		}, func() {
+			ui.Text(readTitle).Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(500), s.TextColor(tok.Text.Primary))
+			}))
 			ui.Text(func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "switchNotLoaded", nil)
 			}).Style(paintutil.Caption(tokens)).Role(ui.RoleStatus)
@@ -503,11 +514,10 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 			})
 			rowSwitch.DescribedBy(fbWrap)
 
-			showRetry := ui.NewMemo(func() bool {
+			ui.Show(func() bool {
 				f := readField()
 				return f != nil && (f.State == status.SaveFailed || f.State == status.Unsaved)
-			})
-			ui.Show(showRetry, func() {
+			}, func() {
 				retryDis := ui.NewMemo(func() bool {
 					return isDisabled(readField())
 				})
@@ -521,92 +531,20 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 						},
 					},
 				).Style(s.AlignSelf(s.Start))
-				var (
-					retryPrim        bool
-					retryBlocked     bool
-					retryPressSnap   fieldGestureSnap
-					retryCommitSnap  fieldGestureSnap
-					retryFromPointer bool
-				)
-				retryBtn.OnKey(func(ui.KeyEvent) bool {
-					retryBlocked = false
-					retryFromPointer = false
-					retryCommitSnap = fieldGestureSnap{}
-					return false
-				})
-				retryBtn.OnPointer(func(ev ui.PointerEvent) {
-					switch ev.Kind {
-					case ui.PointerPress:
-						if ev.Button == 0 {
-							f := peekField()
-							if rootProbe.IsDisabledSync() || peekDisabled(f) || f == nil || !f.Known || (f.State != status.SaveFailed && f.State != status.Unsaved) {
-								retryPrim = false
-								retryPressSnap = fieldGestureSnap{}
-								return
-							}
-							retryPrim = true
-							retryBlocked = false
-							retryPressSnap = captureFieldSnap(f)
-						} else {
-							retryPrim = false
-							retryPressSnap = fieldGestureSnap{}
-						}
-					case ui.PointerRelease:
-						if ev.Button == 0 {
-							f := peekField()
-							curSnap := captureFieldSnap(f)
-							ok := retryPrim &&
-								retryPressSnap.field != nil &&
-								curSnap == retryPressSnap &&
-								!rootProbe.IsDisabledSync() &&
-								!peekDisabled(f) &&
-								f.Known &&
-								(f.State == status.SaveFailed || f.State == status.Unsaved)
-							if ok {
-								retryFromPointer = true
-								retryCommitSnap = retryPressSnap
-							} else {
-								retryFromPointer = false
-								retryCommitSnap = fieldGestureSnap{}
-								retryBlocked = true
-								c.Post(func() { retryBlocked = false })
-							}
-							retryPrim = false
-							retryPressSnap = fieldGestureSnap{}
-						}
-					case ui.PointerCancel:
-						retryPrim = false
-						retryBlocked = false
-						retryFromPointer = false
-						retryPressSnap = fieldGestureSnap{}
-						retryCommitSnap = fieldGestureSnap{}
-					}
+				blocked := guardField(retryBtn, func(f *status.PreferenceField[bool]) bool {
+					return !peekDisabled(f) && f.Known && (f.State == status.SaveFailed || f.State == status.Unsaved)
 				})
 				retryBtn.OnClick(func() {
-					if retryBlocked {
-						retryBlocked = false
-						return
+					if !blocked() {
+						send(nil, true)
 					}
-					if retryFromPointer {
-						retryFromPointer = false
-						f := peekField()
-						expSnap := retryCommitSnap
-						retryCommitSnap = fieldGestureSnap{}
-						if expSnap.field == nil || captureFieldSnap(f) != expSnap {
-							return
-						}
-						send(expSnap.field, true)
-						return
-					}
-					send(nil, true)
 				})
 			})
 
-			showCheck := ui.NewMemo(func() bool {
+			ui.Show(func() bool {
 				f := readField()
 				return f != nil && f.State == status.SaveUnknown && readOnCheck() != nil
-			})
-			ui.Show(showCheck, func() {
+			}, func() {
 				checkDis := ui.NewMemo(func() bool {
 					f := readField()
 					return readDisOpt() || f == nil || f.Closed()
@@ -621,82 +559,15 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 						},
 					},
 				).Style(s.AlignSelf(s.Start))
-				var (
-					checkPrim        bool
-					checkBlocked     bool
-					checkPressSnap   fieldGestureSnap
-					checkCommitSnap  fieldGestureSnap
-					checkFromPointer bool
-				)
-				checkBtn.OnKey(func(ui.KeyEvent) bool {
-					checkBlocked = false
-					checkFromPointer = false
-					checkCommitSnap = fieldGestureSnap{}
-					return false
-				})
-				checkBtn.OnPointer(func(ev ui.PointerEvent) {
-					switch ev.Kind {
-					case ui.PointerPress:
-						if ev.Button == 0 {
-							f := peekField()
-							if rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) || f == nil || f.Closed() || f.State != status.SaveUnknown || ui.Untrack(readOnCheck) == nil {
-								checkPrim = false
-								checkPressSnap = fieldGestureSnap{}
-								return
-							}
-							checkPrim = true
-							checkBlocked = false
-							checkPressSnap = captureFieldSnap(f)
-						} else {
-							checkPrim = false
-							checkPressSnap = fieldGestureSnap{}
-						}
-					case ui.PointerRelease:
-						if ev.Button == 0 {
-							f := peekField()
-							curSnap := captureFieldSnap(f)
-							ok := checkPrim &&
-								checkPressSnap.field != nil &&
-								curSnap == checkPressSnap &&
-								!rootProbe.IsDisabledSync() &&
-								!ui.Untrack(readDisOpt) &&
-								!f.Closed() &&
-								f.State == status.SaveUnknown
-							if ok {
-								checkFromPointer = true
-								checkCommitSnap = checkPressSnap
-							} else {
-								checkFromPointer = false
-								checkCommitSnap = fieldGestureSnap{}
-								checkBlocked = true
-								c.Post(func() { checkBlocked = false })
-							}
-							checkPrim = false
-							checkPressSnap = fieldGestureSnap{}
-						}
-					case ui.PointerCancel:
-						checkPrim = false
-						checkBlocked = false
-						checkFromPointer = false
-						checkPressSnap = fieldGestureSnap{}
-						checkCommitSnap = fieldGestureSnap{}
-					}
+				blocked := guardField(checkBtn, func(f *status.PreferenceField[bool]) bool {
+					return !ui.Untrack(readDisOpt) && !f.Closed() && f.State == status.SaveUnknown && peekCheck() != nil
 				})
 				checkBtn.OnClick(func() {
-					if checkBlocked {
-						checkBlocked = false
+					if blocked() {
 						return
 					}
 					f := peekField()
-					if checkFromPointer {
-						checkFromPointer = false
-						expSnap := checkCommitSnap
-						checkCommitSnap = fieldGestureSnap{}
-						if expSnap.field == nil || captureFieldSnap(f) != expSnap {
-							return
-						}
-					}
-					onCheck := ui.Untrack(readOnCheck)
+					onCheck := peekCheck()
 					if rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) || f == nil || f.Closed() || f.State != status.SaveUnknown || onCheck == nil {
 						return
 					}

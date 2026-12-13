@@ -127,7 +127,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 		if idx < 0 || ctrl.snap.items[idx].Disabled || !ctrl.snap.config.movableAt(idx) {
 			return
 		}
-		if fromSurface && ctrl.curDragHandle != HandleRow {
+		if fromSurface && ctrl.current.dragHandle != HandleRow {
 			return
 		}
 		if st.drag.Commit != nil {
@@ -307,7 +307,7 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 	snap := ctrl.snap
 	items := snap.items
 	cfg := snap.config
-	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.curSurface))
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.current.surface))
 	scrollTarget := ctrl.activeScrollTarget()
 	scrollChanged := st.drag.PressID != "" && st.pressScroll != scrollTarget
 
@@ -324,7 +324,7 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 		CanReorder:    ctrl.canReorder,
 		RootDisabled:  ctrl.curDisabled,
 		Reduced:       ctrl.curReduced,
-		AllowSurface:  ctrl.curDragHandle == HandleRow,
+		AllowSurface:  ctrl.current.dragHandle == HandleRow,
 		ScrollChanged: scrollChanged,
 		HasScroll:     scrollTarget != nil,
 		TopPad:        topPad,
@@ -460,7 +460,7 @@ func (ctrl *listController) stepAutoScroll(scroll *ui.ScrollState) {
 			}
 			ctrl.stepAutoScroll(scroll)
 			st.drag.UpdateLanding(idx, ctrl.ptr.lastLocalY, ctrl.snap.config.normalizeTarget, ctrl.snap.config.allowMove)
-			_, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.curSurface))
+			_, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.current.surface))
 			ctrl.applyRowPoses(true, st.drag.FromIndex, st.drag.ToIndex, st.drag.Slots, gap)
 			ctrl.syncVisualState()
 			st.bump()
@@ -507,7 +507,7 @@ func (ctrl *listController) detectHostPermutationFLIP() {
 		return
 	}
 	snap := ctrl.snap
-	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.curSurface))
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.current.surface))
 	var isHeader func(int) bool
 	if snap.config.grouped {
 		isHeader = snap.config.layout.IsHeader
@@ -523,7 +523,7 @@ func (ctrl *listController) detectHostPermutationFLIP() {
 		ctrl.curDisabled,
 		topPad,
 		gap,
-		ctrl.curCompact,
+		ctrl.current.compact,
 		isHeader,
 	)
 	if seeded {
@@ -554,7 +554,7 @@ func (ctrl *listController) handleKeyboardMove(itemID string, dir reordercore.Ke
 		ctrl.syncVisualState()
 		ctrl.repaintAllRows()
 	}
-	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.curSurface))
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.current.surface))
 	var isHeader func(int) bool
 	if snap.config.grouped {
 		isHeader = snap.config.layout.IsHeader
@@ -571,7 +571,7 @@ func (ctrl *listController) handleKeyboardMove(itemID string, dir reordercore.Ke
 		topPad,
 		gap,
 		ctrl.curReduced || !ctrl.canAnimateNow(),
-		ctrl.curHideNumbers,
+		ctrl.current.hideNumbers,
 		isHeader,
 		snap.config.ordinal,
 	)

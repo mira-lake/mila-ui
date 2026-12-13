@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -98,7 +99,7 @@ func channelSlider(
 	canAnimate := func() bool {
 		return !reduced.Get() && !winHidden.Get() && winActive.Get() && inView.Get() && !readDisabled()
 	}
-	ui.Watch(func() [2]bool {
+	readers.WatchSnapshot(func() [2]bool {
 		return [2]bool{draggingSig.Get(), canAnimate()}
 	}, func(next, _ [2]bool) {
 		target := float32(1)
@@ -123,7 +124,7 @@ func channelSlider(
 		} else {
 			next.H = val
 		}
-		st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), ui.Untrack(readOnChange))
+		st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), peekChange(readOnChange))
 	}
 
 	dragActive := false
@@ -266,7 +267,7 @@ func channelSlider(
 		return false
 	})
 
-	ui.Watch(func() [6]uint64 {
+	readers.WatchSnapshot(func() [6]uint64 {
 		st.track()
 		tok := tokens.Get()
 		var fv uint64

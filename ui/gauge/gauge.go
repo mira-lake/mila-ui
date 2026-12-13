@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
@@ -129,36 +130,11 @@ func Gauge(o Options) ui.Element {
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
 	size := resolveGaugeSize(o.Size)
 
-	readValue := func() float64 {
-		if o.ValueFunc != nil {
-			return o.ValueFunc()
-		}
-		return o.Value
-	}
-	readMin := func() float64 {
-		if o.MinFunc != nil {
-			return o.MinFunc()
-		}
-		return o.Min
-	}
-	readMax := func() float64 {
-		if o.MaxFunc != nil {
-			return o.MaxFunc()
-		}
-		return o.Max
-	}
-	readUnknown := func() bool {
-		if o.UnknownFunc != nil {
-			return o.UnknownFunc()
-		}
-		return o.Unknown
-	}
-	readThresholds := func() []GaugeThreshold {
-		if o.ThresholdsFunc != nil {
-			return o.ThresholdsFunc()
-		}
-		return o.Thresholds
-	}
+	readValue := readers.Live(o.Value, o.ValueFunc)
+	readMin := readers.Live(o.Min, o.MinFunc)
+	readMax := readers.Live(o.Max, o.MaxFunc)
+	readUnknown := readers.Live(o.Unknown, o.UnknownFunc)
+	readThresholds := readers.Live(o.Thresholds, o.ThresholdsFunc)
 
 	root := ui.Column().Style(
 		s.MinWidth(0),
@@ -183,14 +159,10 @@ func Gauge(o Options) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	effectiveTokens := func() *themepkg.Tokens {
-		if nt := overrideTheme.Get(); nt != nil {
-			return themepkg.TokensPtrFor(nt)
-		}
-		return tokens.Get()
+	var effectiveTokens ui.Reader[*themepkg.Tokens] = tokens
+	if o.Compact || o.Label != "" || o.LabelFunc != nil || o.Detail != "" || o.DetailFunc != nil {
+		effectiveTokens = paintutil.ObserveTheme(root)
 	}
-	hasTextChildren := !o.Compact && (o.Label != "" || o.LabelFunc != nil || o.Detail != "" || o.DetailFunc != nil)
 
 	// Finiteness-only memo keeps compact width stable across ordinary finite
 	// value updates (Measured == 0) while reserving the 100-DIP unavailable slot
@@ -254,7 +226,7 @@ func Gauge(o Options) ui.Element {
 			dialAttrs = append(dialAttrs,
 				s.Height(24),
 				s.Width(func() s.Length {
-					tok := effectiveTokens()
+					tok := effectiveTokens.Get()
 					lo, hi, boundsKnown := resolveBounds(readMin(), readMax(), readUnknown())
 					finiteVal := uimath.IsFinite(o.Value)
 					if valFinite != nil {
@@ -331,28 +303,7 @@ func Gauge(o Options) ui.Element {
 				motion.RequestFrame(p, interactivePace.Peek())
 			}
 
-			baseTok := tokens.Peek()
-			nt := p.Theme()
-			tok := paintutil.PaintTokens(baseTok, nt)
-			if hasTextChildren || o.Compact {
-				if tok != baseTok && nt != nil {
-					if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
-						cp := *nt
-						c.Post(func() {
-							if alive {
-								overrideTheme.Set(&cp)
-							}
-						})
-					}
-				} else if overrideTheme.Peek() != nil {
-					c.Post(func() {
-						if alive {
-							overrideTheme.Set(nil)
-						}
-					})
-				}
-			}
-
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			colors := [...]s.Color{
 				gaugeColor(tok, GaugeAccent),
 				gaugeColor(tok, GaugeSuccess),
@@ -417,53 +368,8 @@ func Gauge(o Options) ui.Element {
 		})
 
 		if !o.Compact {
-			if o.LabelFunc != nil {
-				labelFn := o.LabelFunc
-				ui.Show(func() bool { return labelFn() != "" }, func() {
-					ui.Text(labelFn).Style(
-						s.FontWeight(s.Medium),
-						s.TextAlign(s.Center),
-						s.MaxWidth(size),
-						s.Dynamic(func() s.Attr {
-							tok := effectiveTokens()
-							return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
-						}),
-					).AccessHidden(true)
-				})
-			} else if o.Label != "" {
-				ui.Text(o.Label).Style(
-					s.FontWeight(s.Medium),
-					s.TextAlign(s.Center),
-					s.MaxWidth(size),
-					s.Dynamic(func() s.Attr {
-						tok := effectiveTokens()
-						return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
-					}),
-				).AccessHidden(true)
-			}
-
-			if o.DetailFunc != nil {
-				detailFn := o.DetailFunc
-				ui.Show(func() bool { return detailFn() != "" }, func() {
-					ui.Text(detailFn).Style(
-						s.TextAlign(s.Center),
-						s.MaxWidth(size),
-						s.Dynamic(func() s.Attr {
-							tok := effectiveTokens()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-						}),
-					).AccessHidden(true)
-				})
-			} else if o.Detail != "" {
-				ui.Text(o.Detail).Style(
-					s.TextAlign(s.Center),
-					s.MaxWidth(size),
-					s.Dynamic(func() s.Attr {
-						tok := effectiveTokens()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}),
-				).AccessHidden(true)
-			}
+			mountCaption(o.Label, o.LabelFunc, size, effectiveTokens, false)
+			mountCaption(o.Detail, o.DetailFunc, size, effectiveTokens, true)
 		}
 	})
 
@@ -531,6 +437,29 @@ func Gauge(o Options) ui.Element {
 	})
 
 	return root
+}
+
+func mountCaption(value string, read func() string, size float32, tokens ui.Reader[*themepkg.Tokens], detail bool) {
+	if read == nil && value == "" {
+		return
+	}
+	style := func(text ui.Element) {
+		if !detail {
+			text.Style(s.FontWeight(s.Medium))
+		}
+		text.Style(s.TextAlign(s.Center), s.MaxWidth(size), s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			if detail {
+				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+			}
+			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
+		})).AccessHidden(true)
+	}
+	if read == nil {
+		style(ui.Text(value))
+		return
+	}
+	ui.Show(func() bool { return read() != "" }, func() { style(ui.Text(read)) })
 }
 
 func resolveBounds(rawMin, rawMax float64, unknown bool) (lo, hi float64, known bool) {

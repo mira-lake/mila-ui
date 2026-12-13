@@ -1,7 +1,6 @@
 package descriptions
 
 import (
-	"reflect"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -9,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -41,26 +41,6 @@ type pathFit struct {
 	paint                     func(p *ui.Painter, x, y float32, color s.Color)
 }
 
-func bindPathStringValue[V ui.StringValue](v V) (read func() string, static string, reactive bool) {
-	switch x := any(v).(type) {
-	case string:
-		return func() string { return x }, x, false
-	case func() string:
-		if x == nil {
-			return func() string { return "" }, "", false
-		}
-		return x, "", true
-	case ui.Reader[string]:
-		if readers.IsNil(x) {
-			return func() string { return "" }, "", false
-		}
-		return x.Get, "", true
-	default:
-		str := reflect.ValueOf(v).String()
-		return func() string { return str }, str, false
-	}
-}
-
 func pathTextAttr(font string, size float32) s.Attr {
 	if font != "" {
 		return s.Of(s.Font(font), s.FontSize(size))
@@ -76,9 +56,12 @@ func pathTextAttr(font string, size float32) s.Attr {
 // and tooltip. This display is not selectable; compose a copy control with the
 // original value for explicit copying.
 func PathValue[V ui.StringValue](value V, o PathValueOptions) ui.Element {
+	return mountPathValue(readers.StringGetter(value), o)
+}
+
+func mountPathValue(readValue func() string, o PathValueOptions) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	readValue, staticValue, reactiveValue := bindPathStringValue(value)
 	hasCompactReader := !readers.IsNil(o.CompactReader)
 	hasMonoReader := !readers.IsNil(o.MonoReader)
 
@@ -110,11 +93,7 @@ func PathValue[V ui.StringValue](value V, o PathValueOptions) ui.Element {
 			s.Overflow(s.Clip),
 		).
 		Role(ui.RoleText)
-	if reactiveValue {
-		box.Label(readValue).Tooltip(readValue)
-	} else {
-		box.Label(staticValue).Tooltip(staticValue)
-	}
+	box.Label(readValue).Tooltip(readValue)
 
 	var state pathDrawState
 	var watchInit bool
@@ -128,12 +107,6 @@ func PathValue[V ui.StringValue](value V, o PathValueOptions) ui.Element {
 		if isMono() {
 			font = tok.Typography.MonoFont
 		}
-		dir := c.Direction()
-		if box.Valid() {
-			box.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
 		return pathDrawState{
 			text:   readValue(),
 			font:   font,
@@ -141,7 +114,7 @@ func PathValue[V ui.StringValue](value V, o PathValueOptions) ui.Element {
 			size:   size,
 			zoom:   c.Zoom(),
 			color:  tok.Text.Primary,
-			rtl:    dir == ui.RightToLeft,
+			rtl:    mount.Direction(c, box) == ui.RightToLeft,
 		}
 	}, func(next, _ pathDrawState) {
 		state = next

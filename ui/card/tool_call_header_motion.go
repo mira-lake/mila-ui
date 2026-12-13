@@ -60,7 +60,7 @@ func (m *toolHeaderMotion) bindChevron(
 	}
 	var chevronState cardcore.ChevronMotionState
 	initOpen := float32(0)
-	if exp := ui.Untrack(expanded.Get); exp != nil && exp.Peek() {
+	if exp := expanded.Peek(); exp != nil && exp.Peek() {
 		initOpen = 1
 	}
 	m.chevron = ui.NewAnimated(initOpen, toolCallChevronMotion)
@@ -86,7 +86,7 @@ func (m *toolHeaderMotion) bindChevron(
 }
 
 func (m *toolHeaderMotion) bindReveal(
-	env toolCallActivityEnv, hsMemo ui.Reader[cardcore.HeaderState],
+	env toolCallActivityEnv, hsMemo ui.Reader[*cardcore.HeaderState],
 	head ui.Element, rowHovered, trailingActive ui.Reader[bool],
 ) {
 	m.reveal = ui.NewAnimated(0, toolCallHoverMotion)
@@ -125,8 +125,8 @@ func (m *toolHeaderMotion) bindReveal(
 // Register before the text swaps so the completion and reclassification
 // flags reach both readers in the same flush.
 func (m *toolHeaderMotion) bindHandoff(
-	env toolCallActivityEnv, hsMemo ui.Reader[cardcore.HeaderState], st *toolHeaderStatus,
-	colorsMemo ui.Reader[toolHeaderColors], readExpandedSummary func() string,
+	env toolCallActivityEnv, hsMemo ui.Reader[*cardcore.HeaderState], st *toolHeaderStatus,
+	colorsMemo ui.Reader[*toolHeaderColors], readExpandedSummary func() string,
 ) {
 	m.handoff = newToolCallStatusHandoff(env.c)
 	type handoffWatchIn struct {
@@ -174,8 +174,8 @@ func (m *toolHeaderMotion) bindHandoff(
 }
 
 func (m *toolHeaderMotion) bindText(
-	box ui.Element, env toolCallActivityEnv, hsMemo ui.Reader[cardcore.HeaderState],
-	colorsMemo ui.Reader[toolHeaderColors], displayStatusMemo ui.Reader[string], singleCall bool,
+	box ui.Element, env toolCallActivityEnv, hsMemo ui.Reader[*cardcore.HeaderState],
+	colorsMemo ui.Reader[*toolHeaderColors], displayStatusMemo ui.Reader[string], singleCall bool,
 ) {
 	handoff := m.handoff
 	if singleCall {
@@ -213,18 +213,18 @@ func (m *toolHeaderMotion) bindText(
 }
 
 func mountToolHeaderActivity(
-	head ui.Element, o *ToolCallOptions, activityOnParent bool, hsMemo ui.Reader[cardcore.HeaderState],
+	head ui.Element, o *ToolCallOptions, activityOnParent bool, hsMemo ui.Reader[*cardcore.HeaderState],
 	visualBusyMemo ui.Reader[bool], readRetryField func() bool, env toolCallActivityEnv,
 ) {
-	readActivityMarkerOnly, _ := readers.Option(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
+	readActivityMarkerOnly := readers.Live(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
 	readCompactionField, compactionDyn := readers.Option(o.CompactionField, o.CompactionFieldFunc)
 	readRecapBeam, _ := readers.Option(o.RecapBeam, o.RecapBeamFunc)
 	retryDyn := o.RetryFieldFunc != nil
-	fieldReduced := ui.NewMemo(func() bool {
+	fieldReduced := func() bool {
 		r := env.reduced.Get()
 		d := env.ownDisabled.Get()
 		return r || d
-	})
+	}
 	if o.RecapBeam || o.RecapBeamFunc != nil {
 		recapActive := ui.NewMemo(func() bool {
 			return readRecapBeam() && visualBusyMemo.Get()
@@ -235,25 +235,25 @@ func mountToolHeaderActivity(
 		return ui.Box().Style(paintutil.UnderlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
 	}
 	if o.RetryField || retryDyn {
-		retryActive := ui.NewMemo(func() bool {
+		retryActive := func() bool {
 			return !readRecapBeam() && readRetryField() && visualBusyMemo.Get()
-		})
+		}
 		head.Children(func() {
 			ui.Show(retryActive, func() {
-				button.RetryFieldWithMotion(fieldLayer(), fieldReduced.Get)
+				button.RetryFieldWithMotion(fieldLayer(), fieldReduced)
 			})
 		})
 	}
 	if o.CompactionField || compactionDyn {
 		if !compactionDyn && !retryDyn && o.CompactionField && !o.RetryField && !o.RecapBeam && o.RecapBeamFunc == nil {
-			button.SummaryFieldWithMotion(head, visualBusyMemo.Get, fieldReduced.Get)
+			button.SummaryFieldWithMotion(head, visualBusyMemo.Get, fieldReduced)
 		} else {
-			compActive := ui.NewMemo(func() bool {
+			compActive := func() bool {
 				return !readRecapBeam() && readCompactionField() && !readRetryField()
-			})
+			}
 			head.Children(func() {
 				ui.Show(compActive, func() {
-					button.SummaryFieldWithMotion(fieldLayer(), visualBusyMemo.Get, fieldReduced.Get)
+					button.SummaryFieldWithMotion(fieldLayer(), visualBusyMemo.Get, fieldReduced)
 				})
 			})
 		}

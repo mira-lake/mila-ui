@@ -9,6 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -238,47 +240,56 @@ func TestStateCloseReleasesInternalReferencesAndRemounts(t *testing.T) {
 	}
 }
 
-func TestHostProbeSingleInFlightPostCoalescing(t *testing.T) {
-	var probe *hostProbe
+func TestReaderHostPublishesLastLayoutAndAvailability(t *testing.T) {
+	width, height := ui.NewSignal(float32(100)), ui.NewSignal(float32(100))
+	disabled := ui.NewSignal(false)
+	var measured ui.Reader[float32]
+	var probe *paintutil.HostProbe
+	var sizes []ui.Size
+	var widths []float32
+	var states []bool
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		root := ui.Box().Style(s.Width(100), s.Height(100))
-		probe = attachHostProbe(c, root)
+		root := ui.Box().Style(s.Width(width), s.Height(height)).Disabled(disabled)
+		probe = paintutil.ObserveHost(root)
+		measured = readerWidth(root, probe)
+		ui.Watch(measured.Get, func(w, _ float32) { widths = append(widths, w) })
+		readers.WatchSnapshot(root.Size().Get, func(sz, _ ui.Size) { sizes = append(sizes, sz) })
+		ui.Watch(probe.Get, func(dis, _ bool) { states = append(states, dis) })
 	}, 300, 200)
 	defer tt.Close()
 	tt.Frame()
 	tt.Frame()
 
-	basePosts := probe.postEnqueues
-	curW := probe.widthSig.Peek()
-	curH := probe.heightSig.Peek()
-
-	// Multiple distinct samples A -> B -> C before draining posts enqueue exactly ONE Post callback.
-	probe.sample(nil, true, curW+20, curH+10)
-	probe.sample(nil, true, curW+40, curH+30)
-	probe.sample(nil, false, curW+60, curH+50)
-	if got := probe.postEnqueues - basePosts; got != 1 {
-		t.Fatalf("A->B->C enqueued %d Post callbacks, want 1", got)
+	sizes, widths, states = nil, nil, nil
+	resize := func(w, h float32, dis bool) {
+		width.Set(w)
+		height.Set(h)
+		disabled.Set(dis)
+		ui.Flush()
 	}
+	resize(120, 110, true)
+	resize(140, 130, false)
+	resize(160, 150, true)
 	tt.Frame()
-	if probe.widthSig.Peek() != curW+60 || probe.heightSig.Peek() != curH+50 || probe.disSig.Peek() {
-		t.Fatalf("A->B->C did not commit latest sample C: w=%g h=%g dis=%v",
-			probe.widthSig.Peek(), probe.heightSig.Peek(), probe.disSig.Peek())
+	tt.Frame()
+	if len(sizes) != 1 || sizes[0] != (ui.Size{Width: 160, Height: 150}) || len(widths) != 1 || widths[0] != 160 ||
+		len(states) != 1 || !states[0] || !probe.IsDisabledSync() {
+		t.Fatalf("latest sample: sizes=%v widths=%v states=%v", sizes, widths, states)
 	}
 
-	// Reversal A -> B -> A before draining posts enqueues at most ONE callback and commits zero changes.
-	basePosts = probe.postEnqueues
-	committedW := probe.widthSig.Peek()
-	committedH := probe.heightSig.Peek()
-	probe.sample(nil, true, committedW+25, committedH+25)
-	probe.sample(nil, false, committedW, committedH)
-	if got := probe.postEnqueues - basePosts; got != 1 {
-		t.Fatalf("A->B->A enqueued %d Post callbacks, want 1", got)
-	}
+	sizes, widths, states = nil, nil, nil
+	resize(185, 175, false)
+	resize(160, 150, true)
 	tt.Frame()
-	if probe.widthSig.Peek() != committedW || probe.heightSig.Peek() != committedH || probe.disSig.Peek() {
-		t.Fatalf("A->B->A modified committed signals: w=%g h=%g dis=%v",
-			probe.widthSig.Peek(), probe.heightSig.Peek(), probe.disSig.Peek())
+	tt.Frame()
+	if len(sizes) != 0 || len(widths) != 0 || len(states) != 0 || !probe.Peek() {
+		t.Fatalf("reversed change published: sizes=%v widths=%v states=%v", sizes, widths, states)
+	}
+	resize(160.25, 150, false)
+	tt.Frame()
+	tt.Frame()
+	if len(widths) != 0 || measured.Peek() != 160 || probe.Peek() {
+		t.Fatalf("fractional change or re-enable: width=%g disabled=%v", measured.Peek(), probe.Peek())
 	}
 }
 

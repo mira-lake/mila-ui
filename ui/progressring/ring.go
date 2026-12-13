@@ -336,7 +336,7 @@ func Ring(o Options) ui.Element {
 		completed:  initCompleted,
 		inProgress: initInProgress,
 		gap:        initGap,
-		color:      ui.Untrack(readColor),
+		color:      readers.UntrackValue(readColor),
 		lastDone:   initDone,
 		lastEnd:    initEnd,
 	}

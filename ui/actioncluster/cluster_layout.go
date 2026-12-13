@@ -30,18 +30,17 @@ type clusterLayoutSnap struct {
 
 type clusterLayout struct {
 	bounds *ui.Signal[ui.Rect]
-	items  *clusterItems
-	snap   *ui.Memo[clusterLayoutSnap]
+	items  *ui.Memo[*preparedItems]
+	snap   *ui.Memo[*clusterLayoutSnap]
 }
 
-func newClusterLayout(ctrl *clusterControl, size *ui.Memo[Size], o Options) *clusterLayout {
+func newClusterLayout(ctrl *clusterControl, size func() Size, o Options) *clusterLayout {
 	st := &ctrl.st
 	winSize := ui.Current().Size()
 	l := &clusterLayout{bounds: ctrl.anchor.bounds, items: ctrl.items}
-	l.snap = ui.NewMemoFunc(func() clusterLayoutSnap {
-		_ = l.items.rev.Get()
-		items := l.items.current.items
-		sz := size.Get()
+	l.snap = ui.NewMemoFunc(func() *clusterLayoutSnap {
+		items := l.items.Get().items
+		sz := size()
 		trigDiam := sz.TriggerDiameter()
 		itemDiam := sz.ItemDiameter()
 		iconSize := sz.IconSize()
@@ -97,7 +96,7 @@ func newClusterLayout(ctrl *clusterControl, size *ui.Memo[Size], o Options) *clu
 			}
 		}
 		st.updateCorridor(anchorCenter, trigR, itemR, resolved.Centers, isLine)
-		return clusterLayoutSnap{
+		return &clusterLayoutSnap{
 			resolved:      resolved,
 			anchorCenter:  anchorCenter,
 			trigDiam:      trigDiam,
@@ -108,7 +107,7 @@ func newClusterLayout(ctrl *clusterControl, size *ui.Memo[Size], o Options) *clu
 			isLine:        isLine,
 			maxBridgeDist: maxBridgeDist,
 		}
-	}, func(a, b clusterLayoutSnap) bool {
+	}, func(a, b *clusterLayoutSnap) bool {
 		return a.anchorCenter == b.anchorCenter &&
 			a.trigDiam == b.trigDiam &&
 			a.itemDiam == b.itemDiam &&
@@ -135,9 +134,8 @@ func (l *clusterLayout) triggerCircle() s.Attr {
 }
 
 func (l *clusterLayout) itemOrigin(key string) ui.Point {
-	_ = l.items.rev.Get()
 	lay := l.snap.Get()
-	i, ok := l.items.current.index[key]
+	i, ok := l.items.Get().index[key]
 	if !ok || i >= len(lay.resolved.Centers) {
 		return ui.Point{}
 	}

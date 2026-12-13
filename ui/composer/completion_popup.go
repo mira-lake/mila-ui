@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -229,7 +230,7 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 			state.Refresh()
 		}
 	})
-	ui.Watch(b.frame.Get, func(_, _ *composerFrame) { value.Set(state.comp.chooserQuery) })
+	readers.WatchSnapshot(b.frame.Get, func(_, _ *composerFrame) { value.Set(state.comp.chooserQuery) })
 	c := ui.Current()
 	placeholder := func() string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerCompletionFilterPlaceholder", nil)
@@ -412,7 +413,7 @@ func renderCompletionList(
 		state.comp.completionScroll = ui.NewScrollState()
 	}
 	list := ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Scroll), s.MaxHeight(listMaxH), s.Padding(4, 6, 8, 6), s.Gap(completionRowGap)).TrackScroll(state.comp.completionScroll)
-	ui.Watch(list.Size().Get, func(v, _ ui.Size) {
+	readers.WatchSnapshot(list.Size().Get, func(v, _ ui.Size) {
 		if v.Height > 0 {
 			state.comp.completionViewportHeight = v.Height
 		}
@@ -450,7 +451,6 @@ func renderCompletionList(
 				measure: measureCache, width: popupWidth,
 				pathIcons: icons.NewFileTypePalette(tok, tok.Text.Muted),
 			}
-			var hoveredKey composercore.ItemKey
 			if virtualize {
 				slots, matchToSlot, totalH := resolveCompletionVirtualSlots(state, session)
 				visH := state.comp.completionViewportHeight
@@ -509,9 +509,7 @@ func renderCompletionList(
 						renderGroupCaption(slot.catKey, session.categories, slot.topSpace, tok)
 						continue
 					}
-					if rows.render(slot.matchIdx) {
-						hoveredKey = session.matches[slot.matchIdx].rowKey
-					}
+					rows.render(slot.matchIdx)
 				}
 				if endSlot < len(slots) && endSlot > 0 {
 					lastBottom := slots[endSlot-1].y + slots[endSlot-1].height
@@ -519,7 +517,6 @@ func renderCompletionList(
 						ui.Box().Key("virt-bottom").Style(s.Width(s.Fill), s.Height(botH), s.NoShrink(true)).AccessHidden(true)
 					}
 				}
-				_ = hoveredKey
 				return
 			}
 
@@ -533,11 +530,8 @@ func renderCompletionList(
 						renderGroupCaption(catKey, session.categories, i > 0, tok)
 					}
 				}
-				if rows.render(i) {
-					hoveredKey = m.rowKey
-				}
+				rows.render(i)
 			}
-			_ = hoveredKey
 		})
 	})
 	state.comp.scrollToActive = false

@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -22,52 +23,13 @@ func attachDraftGuardedClick(btn ui.Element, available func() bool, draftGen fun
 	if !btn.Valid() || action == nil {
 		return
 	}
-	var (
-		secondaryStolen bool
-		hasPressGen     bool
-		pressGen        uint64
-	)
-	btn.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				secondaryStolen = false
-				if draftGen != nil {
-					pressGen = draftGen()
-					hasPressGen = true
-				}
-			} else {
-				secondaryStolen = true
-				hasPressGen = false
-			}
-		case ui.InputPointerUp:
-			if ev.Canceled {
-				secondaryStolen = false
-				hasPressGen = false
-			}
-		case ui.InputKeyDown:
-			if ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace {
-				secondaryStolen = false
-				hasPressGen = false
-			}
-		}
+	guard := mount.GuardPress(btn, nil, draftGen, func() bool {
+		return available != nil && !available()
 	})
 	btn.OnClick(func() {
-		stolen := secondaryStolen
-		hadGen := hasPressGen
-		wantGen := pressGen
-		secondaryStolen = false
-		hasPressGen = false
-		if stolen {
-			return
+		if guard.AllowClick() {
+			action()
 		}
-		if hadGen && draftGen != nil && draftGen() != wantGen {
-			return
-		}
-		if available != nil && !available() {
-			return
-		}
-		action()
 	})
 }
 
@@ -114,86 +76,17 @@ func attachCommentActions(
 	if !confirmBtn.Valid() {
 		return
 	}
-	// Preserve focus in the editor on press and capture the press-time IME mark
-	// and draft generation so committing a composition or replacing the selection
-	// while holding the button cannot act on a different draft, while keyboard
-	// activations check the live mark and current generation.
-	var (
-		secondaryStolen bool
-		hasPress        bool
-		pressMarked     bool
-		hasPressGen     bool
-		pressGen        uint64
-	)
-	confirmBtn.KeepFocus().ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				secondaryStolen = false
-				hasPress = true
-				pressMarked = preedit.Marked()
-				if draftGen != nil {
-					pressGen = draftGen()
-					hasPressGen = true
-				}
-			} else {
-				secondaryStolen = true
-				hasPress = false
-				pressMarked = false
-				hasPressGen = false
-			}
-		case ui.InputPointerUp:
-			if ev.Canceled {
-				secondaryStolen = false
-				hasPress = false
-				pressMarked = false
-				hasPressGen = false
-			}
-		case ui.InputKeyDown:
-			if ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace {
-				secondaryStolen = false
-				hasPress = false
-				pressMarked = false
-				hasPressGen = false
-			}
-		}
-	}).OnClick(func() {
-		stolen := secondaryStolen
-		pressed := hasPress
-		wasMarked := pressMarked
-		hadGen := hasPressGen
-		wantGen := pressGen
-		secondaryStolen = false
-		hasPress = false
-		pressMarked = false
-		hasPressGen = false
-		if stolen {
-			return
-		}
-		if hadGen && draftGen != nil && draftGen() != wantGen {
-			return
-		}
-		marked := preedit.Marked()
-		if pressed {
-			marked = wasMarked
-		}
-		if marked {
-			return
-		}
-		if available != nil && !available() {
-			return
-		}
-		if confirm != nil {
-			confirm()
-		}
-	})
+	// A press during composition must not submit the committed text on release.
+	attachDraftGuardedClick(confirmBtn.KeepFocus(), func() bool {
+		return !preedit.Marked() && (available == nil || available())
+	}, draftGen, confirm)
 }
 
 func renderSelectionInput(
 	c *ui.Context,
 	st *State,
 	tokens ui.Reader[*theme.Tokens],
-	reducedMemo *ui.Memo[bool],
+	reducedMemo ui.Reader[bool],
 	available func() bool,
 ) {
 	draftSig := st.draftSignal()

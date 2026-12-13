@@ -1,65 +1,31 @@
 package calendar
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-// bindAnchorReleaseGuard detects synchronous ancestor disable on a returned
-// focusable trigger element between PointerPress and PointerRelease without
-// occupying ObserveInput or OnPress slots that the caller may attach.
-func bindAnchorReleaseGuard(anchor ui.Element) func() bool {
-	if !anchor.Valid() {
-		return readers.False
-	}
-	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	var (
-		pressed  bool
-		hadFocus bool
-		blocked  bool
-	)
-	anchor.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				pressed = true
-				hadFocus = ui.Untrack(anchor.Focused)
-				blocked = false
-			}
-		case ui.PointerCancel:
-			pressed = false
-			hadFocus = false
-			blocked = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			lostFocus := pressed && hadFocus && !ui.Untrack(anchor.Focused)
-			pressed = false
-			hadFocus = false
-			r := anchor.LayoutBounds()
-			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
-			if lostFocus && inBox {
-				blocked = true
-				c.Post(func() {
-					if alive {
-						blocked = false
-					}
-				})
-			} else {
-				blocked = false
-			}
-		}
+type fieldDisplay struct {
+	text        string
+	placeholder bool
+}
+
+func constraintsMemo(value DateConstraints, override func() DateConstraints) *ui.Memo[*DateConstraints] {
+	read := readers.Live(value, override)
+	return ui.NewMemoFunc(func() *DateConstraints { return new(read()) }, nil)
+}
+
+func todayMemo(value time.Time, override func() time.Time) *ui.Memo[*time.Time] {
+	read := readers.Live(value, override)
+	return ui.NewMemoFunc(func() *time.Time { return new(read()) }, func(a, b *time.Time) bool { return *a == *b })
+}
+
+func calendarValueMemo(read func() CalendarValue) *ui.Memo[*CalendarValue] {
+	return ui.NewMemoFunc(func() *CalendarValue { return new(read()) }, func(a, b *CalendarValue) bool {
+		return calendarValueEqual(*a, *b)
 	})
-	return func() bool {
-		if blocked {
-			blocked = false
-			return true
-		}
-		return false
-	}
 }
 
 // verifyAnchorLiveForClose verifies synchronously at popup-commit time that

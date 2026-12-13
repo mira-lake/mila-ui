@@ -88,15 +88,18 @@ type resolvedBodyOpts struct {
 // dividers, grouped shortcut rows, and optional footer actions.
 func HelpTip(o Options) ui.Element {
 	c := ui.Current()
-	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
-	readTrigger, triggerDyn, initTrigger := readers.Initial(o.Trigger, o.TriggerFunc)
-	readPlacement, placementDyn, initPlacement := readers.Initial(o.Placement, o.PlacementFunc)
+	readVariant := readers.Live(o.Variant, o.VariantFunc)
+	readTrigger, triggerDyn := readers.Live(o.Trigger, o.TriggerFunc), o.TriggerFunc != nil
+	readPlacement, placementDyn := readers.Live(o.Placement, o.PlacementFunc), o.PlacementFunc != nil
+	var initTrigger TriggerMode
+	var initPlacement Placement
+	readers.Untrack(func() { initTrigger = readTrigger(); initPlacement = readPlacement() })
 	readIcon, _, _ := readers.Initial(o.Icon, o.IconFunc)
 	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
 	readTooltip, _, _ := readers.InitialString(o.Tooltip, o.TooltipFunc)
 	readTitle, titleDyn, _ := readers.InitialString(o.Title, o.TitleFunc)
 	readMarkdown, mdDyn, _ := readers.InitialString(o.Markdown, o.MarkdownFunc)
-	readSections, sectionsDyn := readers.Slice(o.Sections, o.SectionsFunc)
+	readSections, sectionsDyn := sectionSource(o)
 	readFooter, footerDyn := readers.Replace(o.Footer, o.FooterFunc)
 	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
 	readMaxHeight, _, _ := readers.Initial(o.MaxHeight, o.MaxHeightFunc)
@@ -106,7 +109,7 @@ func HelpTip(o Options) ui.Element {
 	readOpenDelay, _, _ := readers.Initial(o.OpenDelay, o.OpenDelayFunc)
 	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	readReduceLocal, reduceDyn, initReduce := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readOnOpenChange, _ := openChangeOpt(o.OnOpenChange, o.OnOpenChangeFunc)
+	readOnOpenChange := openChangeOpt(o.OnOpenChange, o.OnOpenChangeFunc)
 
 	var reduced ui.Reader[bool]
 	if reduceDyn {
@@ -143,7 +146,7 @@ func HelpTip(o Options) ui.Element {
 		st.reportedOpen = next
 		// Always invoke the live OnOpenChange callback on user/dismiss transitions
 		// so replacing or clearing OnOpenChangeFunc takes effect immediately.
-		liveCb := ui.Untrack(readOnOpenChange).fn
+		liveCb := readOnOpenChange.Peek().fn
 		st.retireOnOpenChange = liveCb
 		if prev != next && liveCb != nil {
 			liveCb(next)
@@ -237,7 +240,7 @@ func HelpTip(o Options) ui.Element {
 		probeDis := probe.Get()
 		hid := winHidden.Get()
 		iv := hostInView.Get()
-		cbVer := readOnOpenChange()
+		cbVer := readOnOpenChange.Get()
 		activeVal := false
 		if mode == TriggerClick {
 			if bound != nil {
@@ -295,7 +298,7 @@ func HelpTip(o Options) ui.Element {
 			st.activeSig = localOpen
 		}
 		// Refresh retired-session callback whenever we are on the active session.
-		st.retireOnOpenChange = ui.Untrack(readOnOpenChange).fn
+		st.retireOnOpenChange = readOnOpenChange.Peek().fn
 
 		curOpen := st.activeSig.Peek()
 		if curOpen && (!wasInClick || !prevReported) {
@@ -427,7 +430,7 @@ func HelpTip(o Options) ui.Element {
 				Disabled:     syncDisabled.Get(),
 				ReduceMotion: reduced.Get(),
 				OnOpenChange: func(next bool) {
-					if fn := ui.Untrack(readOnOpenChange).fn; fn != nil {
+					if fn := readOnOpenChange.Peek().fn; fn != nil {
 						fn(next)
 					}
 				},
@@ -560,7 +563,7 @@ func HelpTip(o Options) ui.Element {
 			}
 		}
 		syncFocusRing(tokens.Peek())
-		ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+		readers.WatchSnapshot(tokens.Get, func(next, _ *theme.Tokens) {
 			syncFocusRing(next)
 		})
 
@@ -580,7 +583,7 @@ func HelpTip(o Options) ui.Element {
 			if !alive || !btnGuard.AllowClick() {
 				return
 			}
-			if ui.Untrack(readTrigger) != TriggerClick {
+			if ui.Untrack(func() bool { return readTrigger() != TriggerClick }) {
 				return
 			}
 			if !st.inClick || st.activeSig == nil {

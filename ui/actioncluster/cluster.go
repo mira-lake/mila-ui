@@ -3,6 +3,7 @@ package actioncluster
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -19,15 +20,14 @@ import (
 // The returned Element is the trigger button; its Draw, DrawOver, OnHover,
 // OnPointer, and ObserveInput slots remain available to the caller.
 func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui.Element {
-	if open == nil {
-		return ui.Element{}
-	}
-	return mountCluster(open, normalizeItems(items), o)
+	return mountCluster(open, readers.SplitList[Item](items).Getter(), o)
 }
 
 func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Element {
+	if open == nil {
+		return ui.Element{}
+	}
 	c := ui.Current()
-	look := newClusterAppearance(c, o)
 	disabled := ui.NewMemo(o.disabled)
 	ctrl := &clusterControl{
 		alive:         true,
@@ -39,6 +39,7 @@ func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Elem
 		items:         newClusterItems(items),
 		buttons:       make(map[string]ui.Element),
 	}
+	look := newClusterAppearance(c, o, ctrl.anchor.probe.Tokens())
 	transition := &clusterTransition{
 		active:      ui.NewSignal(false),
 		animating:   ui.NewSignal(false),
@@ -76,36 +77,21 @@ func (p *preparedItems) lookup(key string) (int, resolvedItem, bool) {
 	return -1, resolvedItem{key: key}, false
 }
 
-// A revision identifies the whole source snapshot, including callbacks that
-// can change without changing an item's key. Paint uses the prepared snapshot
-// directly. Bindings subscribe and dispatch refreshes it without subscribing.
-type clusterItems struct {
-	rev     *ui.Memo[uint64]
-	current preparedItems
-}
-
-func newClusterItems(source func() []Item) *clusterItems {
-	list := &clusterItems{}
-	var rev uint64
-	list.rev = ui.NewMemo(func() uint64 {
+// Snapshot identity also covers callbacks that change under a stable key.
+func newClusterItems(source func() []Item) *ui.Memo[*preparedItems] {
+	return ui.NewMemoFunc(func() *preparedItems {
 		items, ids, index := prepareItems(source())
-		list.current = preparedItems{items: items, ids: ids, index: index}
-		rev++
-		return rev
-	})
-	return list
+		return &preparedItems{items: items, ids: ids, index: index}
+	}, nil)
 }
 
-func (list *clusterItems) each(row func(string)) {
-	ui.For(func() []string {
-		_ = list.rev.Get()
-		return list.current.ids
-	}, func(key string) string { return key }, row)
+func eachClusterItem(list *ui.Memo[*preparedItems], row func(string)) {
+	ui.For[string, string](func() []string { return list.Get().ids }, func(key string) string { return key }, row)
 }
 
 type clusterLifecycleSnap struct {
 	open       bool
-	rev        uint64
+	items      *preparedItems
 	reduced    bool
 	winHidden  bool
 	winActive  bool
@@ -129,9 +115,12 @@ func (ctrl *clusterControl) watchLifecycle(disabled *ui.Memo[bool], tr *clusterT
 	a := &ctrl.anchor
 	winHidden, winActive := c.WindowHidden(), c.WindowActive()
 	hostInView := a.host.InView(ui.InViewOptions{})
-	triggerSize, disabledSize := a.trigger.Size(), a.disabledProbe.Size()
+	triggerSize := a.trigger.Size()
+	// Retire an open overlay during layout, before the next paint notification.
+	indicator, _ := paintutil.PassiveCanvas(a.trigger, paintutil.WatchDisabledStyle)
+	disabledSize := indicator.Size()
 	winSize := c.Size()
-	ui.Watch(func() [2]ui.Size {
+	readers.WatchSnapshot(func() [2]ui.Size {
 		return [2]ui.Size{triggerSize.Get(), winSize.Get()}
 	}, func(_, _ [2]ui.Size) {
 		if ctrl.alive && a.trigger.Valid() {
@@ -153,7 +142,7 @@ func (ctrl *clusterControl) watchLifecycle(disabled *ui.Memo[bool], tr *clusterT
 				}
 				ctrl.resetHover()
 				ctrl.st.returnFocus = false
-				ctrl.st.motion.SnapIDs(false, ctrl.items.current.ids)
+				ctrl.st.motion.SnapIDs(false, ctrl.items.Peek().ids)
 				tr.animating.Set(false)
 				tr.active.Set(false)
 			},
@@ -162,12 +151,10 @@ func (ctrl *clusterControl) watchLifecycle(disabled *ui.Memo[bool], tr *clusterT
 	})
 
 	readers.WatchSnapshot(func() clusterLifecycleSnap {
-		// Size wakes us after layout. The transform reflects disabled state
-		// immediately, including a re-enable before layout.
 		_ = disabledSize.Get()
 		return clusterLifecycleSnap{
 			open:       ctrl.open.Get(),
-			rev:        ctrl.items.rev.Get(),
+			items:      ctrl.items.Get(),
 			reduced:    tr.reduced.Get(),
 			winHidden:  winHidden.Get(),
 			winActive:  winActive.Get(),
@@ -219,7 +206,7 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 	}
 
 	instant := next.reduced || !next.winActive || unavailable
-	st.syncMotion(isOpen, ctrl.items.current.ids, instant, c.Now())
+	st.syncMotion(isOpen, ctrl.items.Peek().ids, instant, c.Now())
 	st.stepTo(c.Now())
 	active := st.motion.Active() && st.lastAnchor.W > 0 && st.lastAnchor.H > 0
 	animating := active && st.motion.Animating()
@@ -232,7 +219,7 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 		c.Post(func() {
 			if st.focusFirst && ctrl.checkOpenTrigger() {
 				st.focusFirst = false
-				ctrl.focusItemAt(firstEnabledIndex(ctrl.items.current.items))
+				ctrl.focusItemAt(firstEnabledIndex(ctrl.items.Peek().items))
 			}
 		})
 	}

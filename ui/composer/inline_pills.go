@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -572,7 +573,7 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 			hover.Set(-1)
 		}
 	})
-	ui.Watch(lines.Get, func(v, prev ui.TextLines) {
+	readers.WatchSnapshot(lines.Get, func(v, prev ui.TextLines) {
 		state.ed.editorLines = v
 		if v.ScrollY != prev.ScrollY {
 			clear()
@@ -581,8 +582,13 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 			wrap.Repaint()
 		}
 	})
-	ui.Watch(editor.Size().Get, func(_, _ ui.Size) { clear(); wrap.Repaint() })
-	ui.Watch(func() *theme.Tokens { return b.frame.Get().tok }, func(_, _ *theme.Tokens) { clear(); wrap.Repaint() })
+	type pillLayout struct {
+		size ui.Size
+		tok  *theme.Tokens
+	}
+	readers.WatchSnapshot(func() pillLayout {
+		return pillLayout{editor.Size().Get(), b.frame.Get().tok}
+	}, func(_, _ pillLayout) { clear(); wrap.Repaint() })
 	ui.Effect(func() {
 		b.frame.Get()
 		hover.Get()

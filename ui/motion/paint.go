@@ -5,6 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -41,68 +43,35 @@ func intersectRect(a, b ui.Rect) ui.Rect {
 func constZeroFloat() float64 { return 0 }
 func constZeroColor() s.Color { return s.Color{} }
 
-func floatSource[V ui.FloatValue](v V) (read func() float64, dynamic bool, initial float64) {
-	switch x := any(v).(type) {
-	case float64:
-		if x == 0 {
-			return constZeroFloat, false, 0
-		}
-		return func() float64 { return x }, false, x
-	case float32:
-		val := float64(x)
-		if val == 0 {
-			return constZeroFloat, false, 0
-		}
-		return func() float64 { return val }, false, val
-	case int:
-		val := float64(x)
-		if val == 0 {
-			return constZeroFloat, false, 0
-		}
-		return func() float64 { return val }, false, val
+func floatSource(v any) (read func() float64, dynamic bool, initial float64) {
+	switch x := v.(type) {
 	case func() float64:
 		if x == nil {
 			return constZeroFloat, false, 0
 		}
 		return x, true, ui.Untrack(x)
-	case *ui.Signal[float64]:
-		if x == nil {
-			return constZeroFloat, false, 0
+	case ui.Reader[float64]:
+		if !readers.IsNil(x) {
+			return x.Get, true, x.Peek()
 		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[float64]:
-		if x == nil {
-			return constZeroFloat, false, 0
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[float64]:
-		if x == nil {
-			return constZeroFloat, false, 0
-		}
-		return x.Get, true, x.Peek()
-	default:
-		rv := reflect.ValueOf(v)
-		switch rv.Kind() {
-		case reflect.Float32, reflect.Float64:
-			val := rv.Float()
-			if val == 0 {
-				return constZeroFloat, false, 0
-			}
-			return func() float64 { return val }, false, val
-		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-			val := float64(rv.Int())
-			if val == 0 {
-				return constZeroFloat, false, 0
-			}
-			return func() float64 { return val }, false, val
-		default:
-			return constZeroFloat, false, 0
-		}
+		return constZeroFloat, false, 0
 	}
+	rv := reflect.ValueOf(v)
+	var val float64
+	switch rv.Kind() {
+	case reflect.Float32, reflect.Float64:
+		val = rv.Float()
+	case reflect.Int:
+		val = float64(rv.Int())
+	}
+	if val == 0 {
+		return constZeroFloat, false, 0
+	}
+	return readers.Fixed(val), false, val
 }
 
-func colorSource[C s.ColorValue](v C) (read func() s.Color, dynamic bool, initial s.Color) {
-	switch x := any(v).(type) {
+func colorSource(v any) (read func() s.Color, dynamic bool, initial s.Color) {
+	switch x := v.(type) {
 	case s.Color:
 		if !x.IsSet() {
 			return constZeroColor, false, s.Color{}
@@ -112,42 +81,31 @@ func colorSource[C s.ColorValue](v C) (read func() s.Color, dynamic bool, initia
 		if x == nil {
 			return constZeroColor, false, s.Color{}
 		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[s.Color]:
-		if x == nil {
-			return constZeroColor, false, s.Color{}
+		readers.Untrack(func() { initial = x() })
+		return x, true, initial
+	case ui.Reader[s.Color]:
+		if !readers.IsNil(x) {
+			return x.Get, true, x.Peek()
 		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[s.Color]:
-		if x == nil {
-			return constZeroColor, false, s.Color{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return constZeroColor, false, s.Color{}
 	}
+	return constZeroColor, false, s.Color{}
 }
 
-// mountDisabledProbe appends a dedicated 1x1 absolute pass-through observer
-// inside host so paint-time Disabled state detection never overwrites host.Draw
-// or gets overwritten by caller Draw callbacks.
+// Motion must see the disabled state during paint to stop a pending frame.
 func mountDisabledProbe(host ui.Element, onSample func(disabled bool)) {
-	if !host.Valid() || onSample == nil {
+	if onSample == nil {
 		return
 	}
-	probeAlive := true
-	ui.OnCleanup(func() { probeAlive = false })
-	host.Children(func() {
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Top(0), s.Left(0),
-			s.Width(1), s.Height(1),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
-			if !probeAlive {
-				return
-			}
+	probe, ok := paintutil.PassiveCanvas(host, paintutil.AnchorStyle)
+	if !ok {
+		return
+	}
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	probe.Draw(func(p *ui.Painter, _ ui.Rect) {
+		if alive {
 			onSample(p.Disabled())
-		})
+		}
 	})
 }
 
@@ -164,13 +122,15 @@ func replayKeySource(key any) (read func() any, dynamic bool, initial any) {
 			return nil, false, nil
 		}
 		fn := func() any { return normalizeReplayKey(x()) }
-		return fn, true, ui.Untrack(fn)
+		readers.Untrack(func() { initial = fn() })
+		return fn, true, initial
 	case anyValueReader:
 		if rv := reflect.ValueOf(x); rv.Kind() == reflect.Pointer && rv.IsNil() {
 			return nil, false, nil
 		}
 		fn := func() any { return normalizeReplayKey(x.Any()) }
-		return fn, true, ui.Untrack(fn)
+		readers.Untrack(func() { initial = fn() })
+		return fn, true, initial
 	default:
 		return nil, false, normalizeReplayKey(key)
 	}

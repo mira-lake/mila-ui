@@ -137,7 +137,6 @@ func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveT
 type barState struct {
 	spring         springState
 	hover          scalarSpring
-	paintDisabled  bool
 	scrubbing      bool
 	dragCut        bool
 	activeScroll   *ui.ScrollState

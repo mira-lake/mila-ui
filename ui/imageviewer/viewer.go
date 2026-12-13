@@ -1,6 +1,7 @@
 package imageviewer
 
 import (
+	"cmp"
 	"strconv"
 	"time"
 
@@ -60,10 +61,7 @@ type viewerEnvKey struct {
 	ownerDisabled bool
 	reduced       bool
 	exitDone      uint64
-	optsVer       uint64
-	label         string
-	hideCaption   bool
-	hasActions    bool
+	options       *optionsSnapshot
 }
 
 type flightHandle struct {
@@ -275,20 +273,21 @@ func (f *flightHandle) startExit() time.Duration {
 }
 
 type viewerController struct {
-	c          *ui.Context
-	state      *State
-	stateRev   *ui.Signal[uint64]
-	readOpts   func() Options
-	optsDyn    bool
-	curOpts    Options
-	owner      ui.Element
-	ownerProbe *disabledProbe
-	tokens     ui.Reader[*theme.Tokens]
-	winSize    ui.Reader[ui.Size]
-	winHidden  ui.Reader[bool]
-	inView     ui.Reader[bool]
-	reduced    ui.Reader[bool]
-	dirSig     *ui.Signal[ui.Direction]
+	c        *ui.Context
+	state    *State
+	stateRev *ui.Signal[uint64]
+	opts     *ui.Memo[*optionsSnapshot]
+	optsDyn  bool
+
+	owner        ui.Element
+	ownerProbe   *paintutil.HostProbe
+	ownerPainted bool
+	tokens       ui.Reader[*theme.Tokens]
+	winSize      ui.Reader[ui.Size]
+	winHidden    ui.Reader[bool]
+	inView       ui.Reader[bool]
+	reduced      ui.Reader[bool]
+	dirSig       ui.Reader[ui.Direction]
 
 	paintActionSig      *ui.Signal[imagecore.PaintAction]
 	flightGenSig        *ui.Signal[uint64]
@@ -346,7 +345,7 @@ func (vc *viewerController) scheduleExitTimer(dur time.Duration) {
 // ownerAvailableNow synchronously verifies that owner is still live, enabled,
 // and in an active visible window without moving focus.
 func (vc *viewerController) ownerAvailableNow() bool {
-	if !vc.alive || !vc.owner.Valid() || vc.ownerProbe.DisabledNow() || vc.winHidden.Peek() {
+	if !vc.alive || !vc.owner.Valid() || vc.ownerProbe.IsDisabledSync() || vc.winHidden.Peek() {
 		return false
 	}
 	return true
@@ -389,30 +388,20 @@ func (vc *viewerController) currentImageRect() imagecore.Rect {
 }
 
 func (vc *viewerController) currentOpts() Options {
-	if vc.optsDyn {
-		return ui.Untrack(vc.readOpts)
-	}
-	return vc.curOpts
+	return cmp.Or(vc.opts.Peek(), &optionsSnapshot{}).opts
 }
 
-func (vc *viewerController) sync(winSize ui.Size, hidden, inView, ownerDisabled, reduced bool, opts Options, optsVer uint64) {
+func (vc *viewerController) sync(winSize ui.Size, hidden, inView, ownerDisabled, reduced bool, options *optionsSnapshot) {
 	if !vc.alive {
 		return
 	}
-	vc.curOpts = opts
-	if vc.optsDyn && vc.optsVerSig.Peek() != optsVer {
-		vc.optsVerSig.Set(optsVer)
+	if vc.optsDyn {
+		vc.optsVerSig.Set(options.ver)
 	}
 	if inView {
 		vc.seenInView = true
 	}
-	hasLayout := inView || !vc.seenInView
-	if vc.ownerProbe != nil && vc.ownerProbe.painted && !inView {
-		hasLayout = false
-	}
-	if vc.seenInView && !inView {
-		hasLayout = false
-	}
+	hasLayout := inView || !vc.seenInView && !vc.ownerPainted
 
 	now := vc.c.Now()
 	exitDur := vc.resolveExitDuration()
@@ -478,7 +467,7 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, inView, ownerDisabled,
 		HasMetadata: item.Metadata != "",
 		Loading:     item.Loading,
 		HasError:    item.Error != "",
-		HideCaption: opts.HideCaption,
+		HideCaption: options.opts.HideCaption,
 	})
 	panX, panY := vc.state.core.Pan()
 	immediate := vc.state.core.Immediate()
@@ -503,25 +492,37 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, inView, ownerDisabled,
 // closed and settled, Viewer builds no overlays and requests zero frames.
 // Passing a nil state returns an empty element.
 func Viewer[V OptionsValue](state *State, o V) ui.Element {
+	return mountViewer(state, o)
+}
+
+func mountViewer(state *State, o any) ui.Element {
 	if state == nil {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	readOpts, optsDyn, initOpts := readers.Source[Options](o)
-
-	var optsSnap *ui.Memo[optionsSnapshot]
-	var initOptsVer uint64
-	if optsDyn {
-		var ver uint64
-		optsSnap = ui.NewMemoFunc(func() optionsSnapshot {
-			opt := readOpts()
-			ver++
-			return optionsSnapshot{opts: opt, ver: ver}
-		}, nil)
-		snap := optsSnap.Peek()
-		initOpts = snap.opts
-		initOptsVer = snap.ver
+	// One publication carries both options and the action-slot revision.
+	var read func() Options
+	switch src := o.(type) {
+	case func() Options:
+		read = src
+	case ui.Reader[Options]:
+		if !readers.IsNil(src) {
+			read = src.Get
+		}
 	}
+	optsDyn := read != nil
+	var ver uint64
+	optsSnap := ui.NewMemoFunc(func() *optionsSnapshot {
+		if read == nil {
+			opt, _ := o.(Options)
+			return &optionsSnapshot{opts: opt}
+		}
+		opts := read()
+		ver++
+		return &optionsSnapshot{opts: opts, ver: ver}
+	}, nil)
+	// A suspended source has no snapshot until its first successful read.
+	initial := cmp.Or(optsSnap.Peek(), &optionsSnapshot{})
 
 	owner := ui.Box().
 		Style(paintutil.AnchorStyle).
@@ -530,40 +531,27 @@ func Viewer[V OptionsValue](state *State, o V) ui.Element {
 		DimDisabled(false)
 
 	var vc *viewerController
-	ownerProbe := attachDisabledProbe(owner, true, nil, func(disabled bool) {
-		// Inside Draw: only cancel plain timers; signal/animation settlement
-		// runs through ownerProbe's posted disabled signal outside Draw.
-		if disabled && vc != nil && vc.alive {
+	ownerProbe := paintutil.ObserveHost(owner)
+	ownerProbe.BeforePaint = func() {
+		vc.ownerPainted = true
+		if vc.alive && ownerProbe.IsDisabledSync() {
 			vc.cancelExitTimer()
 		}
-	}, nil, nil)
+	}
+	dirSig := mount.WatchDirection(c, owner)
 
-	sourceDir := ui.Untrack(c.Direction)
-	dirSig := ui.NewSignal(sourceDir).OwnedWrite()
-	ui.Watch(func() ui.Direction {
-		dir := c.Direction()
-		if owner.Valid() {
-			owner.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
-		return dir
-	}, func(next, _ ui.Direction) {
-		dirSig.Set(next)
-	})
-
-	reduced := mount.OptionsReduced(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
+	reduced := mount.OptionsReduced(optsDyn, initial.opts.ReduceMotion, func() bool { return optsSnap.Get().opts.ReduceMotion })
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
 	inView := owner.InView(ui.InViewOptions{})
 
 	vc = &viewerController{
-		c:                   c,
-		state:               state,
-		stateRev:            state.signal(),
-		readOpts:            readOpts,
-		optsDyn:             optsDyn,
-		curOpts:             initOpts,
+		c:        c,
+		state:    state,
+		stateRev: state.signal(),
+		opts:     optsSnap,
+		optsDyn:  optsDyn,
+
 		owner:               owner,
 		ownerProbe:          ownerProbe,
 		tokens:              ownerProbe.Tokens(),
@@ -579,7 +567,7 @@ func Viewer[V OptionsValue](state *State, o V) ui.Element {
 		itemSig:             ui.NewSignal(Item{}).OwnedWrite(),
 		effectiveReducedSig: ui.NewSignal(false).OwnedWrite(),
 		exitDoneSig:         ui.NewSignal[uint64](0).OwnedWrite(),
-		optsVerSig:          ui.NewSignal(initOptsVer).OwnedWrite(),
+		optsVerSig:          ui.NewSignal(initial.ver).OwnedWrite(),
 		alive:               true,
 	}
 
@@ -595,48 +583,28 @@ func Viewer[V OptionsValue](state *State, o V) ui.Element {
 		}
 	})
 
-	stateRev := state.signal()
-
 	// Seed initial state synchronously before mounting overlays so callers that
 	// open state before NewTester observe resolved layout and modal chrome on
 	// Frame 1 without an extra pending frame.
 	initWinSize := winSize.Peek()
 	initWinHidden := winHidden.Peek()
 	initReduced := reduced.Peek()
-	vc.sync(initWinSize, initWinHidden, false, false, initReduced, initOpts, initOptsVer)
+	vc.sync(initWinSize, initWinHidden, false, false, initReduced, initial)
 
 	// Reactive driver for state, viewport, visibility, disabled, and option updates.
 	readers.WatchSnapshot(func() viewerEnvKey {
-		rev := stateRev.Get()
-		sz := winSize.Get()
-		hid := winHidden.Get()
-		iv := inView.Get()
-		dis := ownerProbe.Get()
-		red := reduced.Get()
-		ex := vc.exitDoneSig.Get()
-		opt := initOpts
-		optVer := initOptsVer
-		if optsDyn {
-			snap := optsSnap.Get()
-			opt = snap.opts
-			optVer = snap.ver
-		}
-		vc.curOpts = opt
 		return viewerEnvKey{
-			rev:           rev,
-			winSize:       sz,
-			winHidden:     hid,
-			ownerInView:   iv,
-			ownerDisabled: dis,
-			reduced:       red,
-			exitDone:      ex,
-			optsVer:       optVer,
-			label:         opt.Label,
-			hideCaption:   opt.HideCaption,
-			hasActions:    opt.Actions != nil,
+			rev:           vc.stateRev.Get(),
+			winSize:       winSize.Get(),
+			winHidden:     winHidden.Get(),
+			ownerInView:   inView.Get(),
+			ownerDisabled: ownerProbe.Get(),
+			reduced:       reduced.Get(),
+			exitDone:      vc.exitDoneSig.Get(),
+			options:       optsSnap.Get(),
 		}
 	}, func(next, _ viewerEnvKey) {
-		vc.sync(next.winSize, next.winHidden, next.ownerInView, next.ownerDisabled, next.reduced, vc.curOpts, next.optsVer)
+		vc.sync(next.winSize, next.winHidden, next.ownerInView, next.ownerDisabled, next.reduced, next.options)
 	})
 
 	// Layer 1 & 2 (bottom): Scrim + Image Flight inside a single pass-through
@@ -769,7 +737,7 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 					if !vc.alive || !fh.alive || vc.activeFlight != fh || fh.openedFlight || fh.exitStarted {
 						return
 					}
-					fh.startOpenFlight(vc.effectiveReducedSig.Peek() || vc.ownerProbe.DisabledNow(), keepScrim)
+					fh.startOpenFlight(vc.effectiveReducedSig.Peek() || vc.ownerProbe.IsDisabledSync(), keepScrim)
 				})
 			}
 		})
@@ -899,7 +867,7 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 
 	// Mirror caller subtree direction onto the modal dialog layer.
 	panel.Direction(vc.dirSig.Peek())
-	ui.Watch(vc.dirSig.Get, func(next, _ ui.Direction) {
+	readers.WatchSnapshot(vc.dirSig.Get, func(next, _ ui.Direction) {
 		if panel.Valid() {
 			panel.Direction(next)
 		}
@@ -914,10 +882,7 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 		}),
 	).Label(func() string {
 		item := vc.itemSig.Get()
-		opt := vc.currentOpts()
-		if vc.optsDyn {
-			opt = vc.readOpts()
-		}
+		opt := vc.opts.Get().opts
 		if opt.Label != "" {
 			return opt.Label
 		}

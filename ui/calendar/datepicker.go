@@ -191,9 +191,9 @@ func DatePicker(state *DateFieldState, value *ui.Signal[time.Time], o DatePicker
 		return ui.Element{}
 	}
 	c := ui.Current()
-	readValSig, valDyn := readers.Option(value, o.ValueFunc)
+	valueSource := ui.NewMemo(readers.Live(value, o.ValueFunc))
 	readValID := func() any {
-		if sig := readValSig(); sig != nil {
+		if sig := valueSource.Get(); sig != nil {
 			return sig
 		}
 		return nil
@@ -205,7 +205,7 @@ func DatePicker(state *DateFieldState, value *ui.Signal[time.Time], o DatePicker
 		return CalendarMode(calendarcore.NormalizePickerMode(calendarcore.Mode(readModeRaw())))
 	}
 	readCalValue := func() CalendarValue {
-		sig := readValSig()
+		sig := valueSource.Get()
 		if sig == nil {
 			return CalendarValue{}
 		}
@@ -220,9 +220,9 @@ func DatePicker(state *DateFieldState, value *ui.Signal[time.Time], o DatePicker
 
 	fieldOpts := o
 	fieldOpts.ModeFunc = normMode
-	return dateField(state, readValID, valDyn, readCalValue, fieldOpts, nil, nil, 1, nil, func(targetValID any, v CalendarValue) {
+	return dateField(state, readValID, o.ValueFunc != nil, readCalValue, fieldOpts, nil, nil, 1, nil, func(targetValID any, v CalendarValue) {
 		sig, ok := targetValID.(*ui.Signal[time.Time])
-		if !ok || sig == nil || sig != ui.Untrack(readValSig) {
+		if !ok || sig == nil || sig != valueSource.Peek() {
 			return
 		}
 		sig.Set(v.Start)
@@ -241,15 +241,15 @@ func DateRangePicker(state *DateFieldState, value *ui.Signal[DateRange], o DateR
 	if (state == nil && o.StateFunc == nil) || (value == nil && o.ValueFunc == nil) {
 		return ui.Element{}
 	}
-	readValSig, valDyn := readers.Option(value, o.ValueFunc)
+	valueSource := ui.NewMemo(readers.Live(value, o.ValueFunc))
 	readValID := func() any {
-		if sig := readValSig(); sig != nil {
+		if sig := valueSource.Get(); sig != nil {
 			return sig
 		}
 		return nil
 	}
 	readCalValue := func() CalendarValue {
-		sig := readValSig()
+		sig := valueSource.Get()
 		if sig == nil {
 			return CalendarValue{}
 		}
@@ -278,9 +278,9 @@ func DateRangePicker(state *DateFieldState, value *ui.Signal[DateRange], o DateR
 		Mode:             CalendarRange,
 		Confirm:          true,
 	}
-	return dateField(state, readValID, valDyn, readCalValue, opts, o.Presets, o.PresetsFunc, o.Months, o.MonthsFunc, func(targetValID any, v CalendarValue) {
+	return dateField(state, readValID, o.ValueFunc != nil, readCalValue, opts, o.Presets, o.PresetsFunc, o.Months, o.MonthsFunc, func(targetValID any, v CalendarValue) {
 		sig, ok := targetValID.(*ui.Signal[DateRange])
-		if !ok || sig == nil || sig != ui.Untrack(readValSig) {
+		if !ok || sig == nil || sig != valueSource.Peek() {
 			return
 		}
 		r := DateRange{calendarcore.Civil(v.Start), calendarcore.Civil(v.End)}
@@ -325,24 +325,23 @@ func dateField(
 ) ui.Element {
 	c := ui.Current()
 
-	readState := readers.Value(state, o.StateFunc)
-	stateMemo := ui.NewMemo(readState)
-	valIDMemo := ui.NewMemo(readValID)
+	stateMemo := ui.NewMemo(readers.Live(state, o.StateFunc))
+	valIDMemo := readers.Func[any](readValID)
 	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
 	readPlaceholder := readers.Value(o.Placeholder, o.PlaceholderFunc)
 	readMode := readers.Value(o.Mode, o.ModeFunc)
-	readConstraints := readers.Replacement(o.Constraints, o.ConstraintsFunc)
-	readToday := readers.Value(o.Today, o.TodayFunc)
+	constraints := constraintsMemo(o.Constraints, o.ConstraintsFunc)
+	todaySource := todayMemo(o.Today, o.TodayFunc)
 	readWeekStartsOn := readers.Value(o.WeekStartsOn, o.WeekStartsOnFunc)
 	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
 	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
 	readClearable := readers.Value(o.Clearable, o.ClearableFunc)
 	readConfirm, confirmDyn := readers.Option(o.Confirm, o.ConfirmFunc)
 	readShowToday := readers.Value(o.ShowToday, o.ShowTodayFunc)
-	readPresets := readers.Replacement(staticPresets, presetsFunc)
+	presetsSource := ui.NewMemoFunc(func() *[]DateRangePreset { return new(readers.Resolve(staticPresets, presetsFunc)) }, nil)
 	readMonths := readers.Value(staticMonths, monthsFunc)
 
-	valueMemo := ui.NewMemoFunc(readValue, calendarValueEqual)
+	valueMemo := calendarValueMemo(readValue)
 
 	mount.BindReader(stateMemo, (*DateFieldState).dismiss)
 
@@ -401,10 +400,7 @@ func dateField(
 			return readClearable() && !valueMemo.Get().Start.IsZero() && !effDis()
 		})
 
-		displayMemo := ui.NewMemo(func() struct {
-			text        string
-			placeholder bool
-		} {
+		displayMemo := ui.NewMemoFunc(func() *fieldDisplay {
 			val := valueMemo.Get()
 			mode := readMode()
 			var txt string
@@ -420,11 +416,8 @@ func dateField(
 					txt = calendarTextFor(c, "Placeholder")
 				}
 			}
-			return struct {
-				text        string
-				placeholder bool
-			}{text: txt, placeholder: isPh}
-		})
+			return &fieldDisplay{text: txt, placeholder: isPh}
+		}, func(a, b *fieldDisplay) bool { return *a == *b })
 
 		ui.Row().BaseStyle(dateFieldTriggerRowBase).Children(func() {
 			btnStyle := button.Style{}
@@ -433,45 +426,35 @@ func dateField(
 			} else if o.Disabled {
 				btnStyle.Disabled = true
 			}
-			var labelArg any = o.Label
-			if labelDyn {
-				labelArg = readLabel
+			opts := button.Options{
+				Style: btnStyle,
+				Content: func() {
+					ui.Icon(icons.Calendar()).BaseStyle(dateFieldIconBase).AccessHidden(true)
+					ui.Text(func() string { return displayMemo.Get().text }).
+						BaseStyle(dateFieldTextBase).
+						Style(s.Dynamic(func() s.Attr {
+							dm := displayMemo.Get()
+							if dm.placeholder && !effDis() {
+								return s.TextColor(tokens.Get().Text.Muted)
+							}
+							return s.Attr{}
+						}))
+					ui.Show(showClearMemo, func() {
+						ui.Box().BaseStyle(dateFieldClearSpacerBase).AccessHidden(true)
+					})
+					ui.Icon(icons.ChevronDown()).BaseStyle(dateFieldIconBase).AccessHidden(true)
+				},
 			}
-			buildTrigger := func() ui.Element {
-				opts := button.Options{
-					Style: btnStyle,
-					Content: func() {
-						ui.Icon(icons.Calendar()).BaseStyle(dateFieldIconBase).AccessHidden(true)
-						ui.Text(func() string { return displayMemo.Get().text }).
-							BaseStyle(dateFieldTextBase).
-							Style(s.Dynamic(func() s.Attr {
-								dm := displayMemo.Get()
-								if dm.placeholder && !effDis() {
-									return s.TextColor(tokens.Get().Text.Muted)
-								}
-								return s.Attr{}
-							}))
-						ui.Show(showClearMemo, func() {
-							ui.Box().BaseStyle(dateFieldClearSpacerBase).AccessHidden(true)
-						})
-						ui.Icon(icons.ChevronDown()).BaseStyle(dateFieldIconBase).AccessHidden(true)
-					},
-				}
-				if fn, ok := labelArg.(func() string); ok {
-					return button.Button(fn, opts)
-				}
-				return button.Button(o.Label, opts)
-			}
-			anchor = buildTrigger().
+			anchor = button.Button(readLabel, opts).
 				Role(ui.RolePopUpButton).
 				Style(dateFieldTriggerBase)
 
 			anchorProbe = paintutil.NewHostProbe(true, ownOrMissingDis, nil)
 			anchorProbe.Attach(anchor)
 			tokens = anchorProbe.Tokens()
-			anchorReleaseBlocked := bindAnchorReleaseGuard(anchor)
+			anchorReleaseBlocked := mount.GuardRelease(anchor, anchorProbe.IsDisabledSync).ConsumeBlocked
 
-			ui.Watch(captionSig.Get, func(capEl, _ ui.Element) {
+			readers.WatchSnapshot(captionSig.Get, func(capEl, _ ui.Element) {
 				if anchor.Valid() && capEl.Valid() {
 					anchor.LabelledBy(capEl)
 				}
@@ -579,10 +562,12 @@ func dateField(
 		}
 		if !next.st.presented || activeSession.st != next.st || activeSession.valID != next.valID {
 			sessionSeq++
+			var mode CalendarMode
+			readers.Untrack(func() { mode = readMode() })
 			next.st.beginDraft(
-				ui.Untrack(valueMemo.Get),
-				calendarToday(c, ui.Untrack(readToday)),
-				ui.Untrack(readMode),
+				*valueMemo.Peek(),
+				calendarToday(c, *todaySource.Peek()),
+				mode,
 			)
 			activeSession = dateFieldSession{st: next.st, valID: next.valID, gen: sessionSeq}
 			activeSessionSig.Set(activeSession)
@@ -619,7 +604,7 @@ func dateField(
 	})
 	anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(anchor), ownDisReader)
 
-	initSize := ui.Untrack(c.Size().Get)
+	initSize := c.Size().Peek()
 	initEdge := min(float32(12), max(0, min(initSize.Width, initSize.Height)/4))
 
 	ui.PopoverBase(anchor, popupOpenSig, func(panel ui.Element) {
@@ -628,7 +613,7 @@ func dateField(
 			wideFooter                                   bool
 			room                                         float32
 		}
-		panelLayoutMemo := ui.NewMemo(func() panelLayoutSnap {
+		panelLayoutMemo := ui.NewMemoFunc(func() *panelLayoutSnap {
 			ws := c.Size().Get()
 			st := stateMemo.Get()
 			zoom := false
@@ -649,7 +634,7 @@ func dateField(
 			}
 			const gap = float32(6)
 			above, below := overlay.VerticalRoom(ws.Height, aRect, edge, gap)
-			presets := readPresets()
+			presets := *presetsSource.Get()
 			presetsH := float32(0)
 			if len(presets) > 0 {
 				presetsH = calendarcore.EstimateDatePresetsHeight(len(presets), func(i int) string { return presets[i].Label }, innerW, metrics)
@@ -658,7 +643,7 @@ func dateField(
 			_, room := calendarcore.ChooseDatePopoverPlacement(ws.Height, toCoreRect(aRect), above, below, edge, naturalH)
 			padV := calendarcore.DatePopoverVerticalPadding(room, metrics)
 			presetsCap := calendarcore.DatePopoverPresetsCap(room, padV, confirm, mode, wideFooter, metrics)
-			return panelLayoutSnap{
+			return &panelLayoutSnap{
 				edge:       edge,
 				panelW:     panelW,
 				padH:       padH,
@@ -668,12 +653,10 @@ func dateField(
 				wideFooter: wideFooter,
 				room:       room,
 			}
-		})
+		}, func(a, b *panelLayoutSnap) bool { return *a == *b })
 
-		if labelDyn {
+		if labelDyn || o.Label != "" {
 			panel.Label(readLabel)
-		} else if o.Label != "" {
-			panel.Label(o.Label)
 		}
 		panel.MaterialFunc(func() ui.Material {
 			return tokens.Get().FloatingMaterial()
@@ -718,10 +701,10 @@ func dateField(
 				adopt(opened.valID, v)
 			}
 
-			presetIndexMemo := ui.NewMemoFunc(func() datePresetIndex {
-				ps := readPresets()
+			presetIndexMemo := ui.NewMemoFunc(func() *datePresetIndex {
+				ps := *presetsSource.Get()
 				if len(ps) == 0 {
-					return datePresetIndex{}
+					return &datePresetIndex{}
 				}
 				seen := make(presetOccurrences, len(ps))
 				keys := make([]string, len(ps))
@@ -731,13 +714,10 @@ func dateField(
 					keys[i] = k
 					byKey[k] = p
 				}
-				return datePresetIndex{keys: keys, byKey: byKey}
+				return &datePresetIndex{keys: keys, byKey: byKey}
 			}, nil)
 
 			renderPresets := func() {
-				presetKeys := ui.NewMemoFunc(func() []string {
-					return presetIndexMemo.Get().keys
-				}, nil)
 				ui.ScrollView().
 					KeepScrollbars(true).
 					Style(s.Dynamic(func() s.Attr {
@@ -753,7 +733,7 @@ func dateField(
 					})).
 					Children(func() {
 						ui.Row().BaseStyle(datePresetsRowBase).Children(func() {
-							ui.For(presetKeys, func(k string) string { return k }, func(k string) {
+							ui.For(func() []string { return presetIndexMemo.Get().keys }, func(k string) string { return k }, func(k string) {
 								key := k
 								presetBtn := button.Button(
 									func() string { return presetIndexMemo.Get().byKey[key].Label },
@@ -766,7 +746,7 @@ func dateField(
 												if !ok {
 													return true
 												}
-												return readReadOnly() || !readConstraints().AllowsRange(p.Range)
+												return readReadOnly() || !constraints.Get().AllowsRange(p.Range)
 											},
 										},
 									},
@@ -776,7 +756,7 @@ func dateField(
 										return
 									}
 									if p, ok := presetIndexMemo.Peek().byKey[key]; ok {
-										if !ui.Untrack(readConstraints).AllowsRange(p.Range) {
+										if !constraints.Peek().AllowsRange(p.Range) {
 											return
 										}
 										openedState.setDraft(CalendarValue{DateRange: p.Range})
@@ -804,8 +784,8 @@ func dateField(
 						LabelFunc:        readLabel,
 						ValueFunc:        func() CalendarValue { return openedState.draftGet() },
 						ModeFunc:         readMode,
-						ConstraintsFunc:  readConstraints,
-						TodayFunc:        func() time.Time { return calendarToday(c, readToday()) },
+						ConstraintsFunc:  func() DateConstraints { return *constraints.Get() },
+						TodayFunc:        func() time.Time { return calendarToday(c, *todaySource.Get()) },
 						WeekStartsOnFunc: readWeekStartsOn,
 						MonthsFunc:       readMonths,
 						ReadOnlyFunc:     readReadOnly,
@@ -859,7 +839,7 @@ func dateField(
 								Style: button.Style{
 									Variant: button.Primary,
 									DisabledFunc: func() bool {
-										return readReadOnly() || !readConstraints().AllowsRange(openedState.draftGet().DateRange)
+										return readReadOnly() || !constraints.Get().AllowsRange(openedState.draftGet().DateRange)
 									},
 								},
 							},
@@ -869,7 +849,7 @@ func dateField(
 								return
 							}
 							v := openedState.draft
-							if !ui.Untrack(readConstraints).AllowsRange(v.DateRange) {
+							if !constraints.Peek().AllowsRange(v.DateRange) {
 								return
 							}
 							commitClose(v)
@@ -958,28 +938,14 @@ func attachInlineClearButton(
 					s.Radius(tok.Radius.Small),
 				)
 			}))
-			var hasPressKey bool
-			var pressKey any
-			clearBtn.OnPointer(func(ev ui.PointerEvent) {
-				switch ev.Kind {
-				case ui.PointerPress:
-					if ev.Button == 0 && snapshotKey != nil {
-						hasPressKey = true
-						pressKey = snapshotKey()
-					}
-				case ui.PointerCancel:
-					hasPressKey = false
-					pressKey = nil
-				}
+			blocked := mount.GuardTargetRelease(clearBtn, nil, func() func() bool {
+				key := snapshotKey()
+				return func() bool { return snapshotKey() == key }
 			})
-			mount.BindGuardedClick(clearBtn, nil, func() {
-				var pk any
-				if hasPressKey {
-					pk = pressKey
+			clearBtn.OnClick(func() {
+				if !blocked() && !disabled() {
+					onClick(snapshotKey())
 				}
-				hasPressKey = false
-				pressKey = nil
-				onClick(pk)
 			})
 		})
 }

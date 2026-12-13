@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
@@ -33,53 +34,10 @@ func shortcutHint(macHint, otherHint string) string {
 	return otherHint
 }
 
-// Capture can move to a second button before the primary button comes up.
-// Check both the current hit and the press owner. Keyboard and accessibility
-// actions don't require a pointer event.
 func (v *view) action(b ui.Element, run func()) {
-	v.observeAction(b, b, run)
-}
-
-func (v *view) observeAction(b, observer ui.Element, run func()) {
-	var pointerEpoch, spaceEpoch uint64
-	var pressed, hit, reject bool
-	observer.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button != 0 {
-				pressed = false
-			}
-		case ui.InputPointerUp:
-			hit = ev.Button == 0 && !ev.Canceled
-		case ui.InputKeyDown:
-			reject = false
-			if ev.Key == ui.KeySpace && !ev.Repeat {
-				spaceEpoch = v.epoch
-			}
-		case ui.InputKeyUp:
-			reject = ev.Key == ui.KeySpace && spaceEpoch != v.epoch
-		}
-	})
-	b.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pointerEpoch = v.epoch
-			pressed, hit, reject = ev.Button == 0, false, false
-		case ui.PointerCancel:
-			pressed, hit, reject = false, false, false
-		case ui.PointerRelease:
-			reject = ev.Button == 0 && (!pressed || !hit || pointerEpoch != v.epoch)
-			pressed, hit = false, false
-			if reject {
-				v.c.Post(func() { reject = false })
-			}
-		}
-	}).OnClick(func() {
-		if reject {
-			reject = false
-			return
-		}
-		if b.Valid() && v.available() {
+	guard := mount.GuardPress(b, v.probe, func() uint64 { return v.epoch }, func() bool { return !v.available() })
+	b.OnClick(func() {
+		if guard.AllowClick() {
 			run()
 		}
 	})
@@ -202,7 +160,35 @@ func (v *view) frontmatterButton() {
 			Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: v.reduced,
 		}).KeepFocus().Style(s.NoShrink(true)).Tooltip("")
 	})
-	v.observeAction(b, wrapper, func() { v.changeMode(ModeSource) })
+	// Keep the document identity on the wrapper so a held key or button
+	// cannot switch modes in a replacement document.
+	var pointer, space uint64
+	var primary, stale bool
+	wrapper.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			pointer, primary, stale = v.epoch, ev.Button == 0, false
+		case ui.InputPointerUp:
+			stale = ev.Button == 0 && (!primary || pointer != v.epoch)
+			primary = false
+		case ui.InputKeyDown:
+			stale = false
+			if ev.Key == ui.KeySpace && !ev.Repeat {
+				space = v.epoch
+			}
+		case ui.InputKeyUp:
+			stale = ev.Key == ui.KeySpace && space != v.epoch
+		}
+		if stale {
+			v.c.Post(func() { stale = false })
+		}
+	})
+	release := mount.GuardRelease(b, v.probe.IsDisabledSync)
+	b.OnClick(func() {
+		if !release.ConsumeBlocked() && !stale {
+			v.changeMode(ModeSource)
+		}
+	})
 	hovercard.HoverCard(b, func() hovercard.Options {
 		return hovercard.Options{Scope: &v.preview, Placement: hovercard.BottomStart, Width: 280, MaxHeight: 240, ReduceMotion: v.reduced(), Disabled: v.disabled()}
 	}, func() {
@@ -256,7 +242,7 @@ func (v *view) modeSwitch(compact bool) {
 		return
 	}
 	ui.DynamicOn(func() uint64 { v.revisionSignal().Get(); return v.generation }, func(owner uint64) {
-		selected := ui.NewSignal(ui.Untrack(v.Mode))
+		selected := ui.NewSignal(readers.UntrackValue(v.Mode))
 		readers.WatchSnapshot(v.Mode, func(m, _ Mode) { selected.Set(m) })
 		segmented.Segmented(selected, func() []segmented.SegmentOption {
 			return []segmented.SegmentOption{

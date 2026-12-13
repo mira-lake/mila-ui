@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -68,6 +69,11 @@ func (card *detail) sweep(root ui.Element) {
 	})
 }
 
+func peekAction(read func() func()) (fn func()) {
+	readers.Untrack(func() { fn = read() })
+	return fn
+}
+
 func (card *detail) refreshButton(action func() func()) {
 	busy := func() bool { return card.pool.Get().Refreshing }
 	label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolRefreshDetail", nil) }
@@ -85,8 +91,8 @@ func (card *detail) refreshButton(action func() func()) {
 		tok := card.host.tokens.Get()
 		return s.Of(s.TextColor(tok.Text.Muted), s.Hover(s.TextColor(tok.Text.Primary)), s.Pressed(s.TextColor(tok.Text.Primary)))
 	}))
-	bindAction(btn, card.owner, card.available, func(bool) {
-		if fn := ui.Untrack(action); fn != nil {
+	bindAction(btn, card.host.HostProbe, card.owner, card.available, func(bool) {
+		if fn := peekAction(action); fn != nil {
 			fn()
 		}
 	})

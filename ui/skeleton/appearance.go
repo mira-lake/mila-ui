@@ -72,16 +72,8 @@ func newPlaceholderPaint(box, canvas ui.Element, style Style, needDirection bool
 		// Subscribe to window and subtree direction changes while querying box's
 		// effective subtree direction so explicit Direction overrides stay honored.
 		dirInit := false
-		ui.Watch(func() ui.Direction {
-			dir := c.Direction()
-			if box.Valid() {
-				box.Children(func() {
-					dir = ui.Untrack(c.Direction)
-				})
-			}
-			return dir
-		}, func(next, _ ui.Direction) {
-			st.rtl = next == ui.RightToLeft
+		ui.Watch(func() bool { return mount.Direction(c, box) == ui.RightToLeft }, func(rtl, _ bool) {
+			st.rtl = rtl
 			if dirInit && canvas.Valid() {
 				canvas.Repaint()
 			}

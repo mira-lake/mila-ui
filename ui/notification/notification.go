@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -1049,7 +1050,7 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 		clock.actionEl = actionBtn
 		clock.closeEl = closeBtn
 
-		ui.Watch(func() [4]bool {
+		readers.WatchSnapshot(func() [4]bool {
 			var af, av, cf, cv bool
 			if actionBtn.Valid() {
 				af = actionBtn.Focused()
@@ -1168,7 +1169,7 @@ func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificat
 	activeSig := c.WindowActive()
 	hiddenSig := c.WindowHidden()
 	initialized := false
-	ui.Watch(func() [4]bool {
+	readers.WatchSnapshot(func() [4]bool {
 		return [4]bool{
 			activeSig.Get(),
 			hiddenSig.Get(),
@@ -1214,7 +1215,7 @@ func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificat
 		p.Fill(track, trackColor, 0)
 		fill := track
 		fill.W *= max(0, min(1, float32(remaining)/float32(clock.life)))
-		if ui.Untrack(c.Direction) == ui.RightToLeft {
+		if ui.Untrack(func() bool { return c.Direction() == ui.RightToLeft }) {
 			fill.X += track.W - fill.W
 		}
 		p.Fill(fill, fillColor, 0)

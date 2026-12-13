@@ -15,7 +15,11 @@ func TestQuotaCollectionKeys(t *testing.T) {
 	card, _ := metercore.ResolveOccurrenceKeys(nil, nil, []string{"", id, id, "short"})
 	valid := regexp.MustCompile(`^quota-(rail|card)-h-[0-9a-f]{16}$`)
 	seen := make(map[string]bool)
-	for i, source := range rail.keys {
+	for i, key := range rail.keys {
+		source := rail.sources[key]
+		if source != rail.rows[i].Key || key != railRowKey(source).String() {
+			t.Fatalf("lost source for row %d", i)
+		}
 		r, c := railRowKey(source), cardRowKey(card[i])
 		if metercore.RailSource(r) != source || metercore.OccurrenceKey(c) != card[i] {
 			t.Fatalf("lost row identity at %d", i)

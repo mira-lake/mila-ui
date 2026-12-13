@@ -2,46 +2,9 @@ package markdowneditor
 
 import (
 	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-// A raw Themed scope can change independently of the adopted tokens.
-// Coalesce paints and keep the final sample, including a return to base.
-func (v *view) watchTheme() ui.Reader[*theme.Tokens] {
-	base := theme.TokensOf()
-	override := ui.NewSignal[*ui.Theme](nil)
-	var latest *ui.Theme
-	pending := false
-	v.root.Children(func() {
-		ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).AccessHidden(true).PassThrough(true).
-			Draw(func(p *ui.Painter, _ ui.Rect) {
-				latest = p.Theme()
-				if native := base.Peek().Native; latest != nil && native != nil && *native == *latest {
-					latest = nil
-				}
-				old := override.Peek()
-				if pending || latest == old || latest != nil && old != nil && *latest == *old {
-					return
-				}
-				pending = true
-				v.c.Post(func() {
-					pending = false
-					if v.root.Valid() {
-						override.Set(latest)
-					}
-				})
-			})
-	})
-	return ui.NewMemo(func() *theme.Tokens {
-		if raw := override.Get(); raw != nil {
-			return theme.TokensPtrFor(raw)
-		}
-		return base.Get()
-	})
-}
 
 // The native editor retains its text layouts. Keep the colors symbolic
 // and scope the palette to the canvas so appearance changes preserve IME.

@@ -5,7 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/divider"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Metric represents a single read-only figure and label pair inside Summary.
@@ -47,52 +46,13 @@ type SummaryOptions struct {
 // All rendered elements are non-focusable read-only text and visuals; text is
 // selectable for copying paths or summaries without moving keyboard focus.
 func Summary(o SummaryOptions) ui.Element {
-	c := ui.Current()
-	baseTokens := theme.TokensOf()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	tokens := ui.NewMemo(func() *theme.Tokens {
-		if nt := overrideTheme.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-		return baseTokens.Get()
-	})
-
 	root := ui.Column().Style(
 		s.Width(s.Percent(100)),
 		s.MinWidth(0),
 		s.Gap(12),
 	)
+	tokens := paintutil.ObserveTheme(root)
 	root.Children(func() {
-		// Inert 1x1 probe tracks dynamic ui.Themed(signal) subtrees so symbolic
-		// IconColor values (such as s.Palette.Accent) resolve against the active native theme.
-		ui.Box().Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
-			if !alive {
-				return
-			}
-			base := baseTokens.Peek()
-			winTheme := ui.Untrack(func() *ui.Theme { return c.Theme() })
-			nt := p.Theme()
-			if nt != nil && (winTheme == nil || *nt != *winTheme) && (base == nil || base.Native == nil || *nt != *base.Native) {
-				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
-					cp := *nt
-					c.Post(func() {
-						if alive {
-							overrideTheme.Set(&cp)
-						}
-					})
-				}
-			} else if overrideTheme.Peek() != nil {
-				c.Post(func() {
-					if alive {
-						overrideTheme.Set(nil)
-					}
-				})
-			}
-		})
-
 		if o.Icon != nil || o.Leading != nil || o.Title != "" || o.Subtitle != "" || o.Status != nil {
 			ui.Row().Style(
 				s.Width(s.Percent(100)),

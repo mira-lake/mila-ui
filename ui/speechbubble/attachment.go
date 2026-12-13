@@ -7,6 +7,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -69,9 +71,9 @@ func Attachment(o AttachmentOptions) ui.Element {
 	reduced := motion.Reduced(func() bool { return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc) })
 	var card ui.Element
 	content := func() {
-		image := ui.NewMemoFunc(func() ui.ImageSource { return readers.Resolve(o.Image, o.ImageFunc) }, nil)
-		ui.Show(func() bool { return image.Get() != nil }, func() {
-			ui.Image(image.Get).Fit(ui.Cover).Style(s.Size(40), s.NoShrink(true), theme.Style(func(t *theme.Tokens) s.Attr { return s.Radius(t.Radius.Control) })).AccessHidden(true)
+		image := readers.Live(o.Image, o.ImageFunc)
+		ui.Show(func() bool { return image() != nil }, func() {
+			ui.Image(image).Fit(ui.Cover).Style(s.Size(40), s.NoShrink(true), theme.Style(func(t *theme.Tokens) s.Attr { return s.Radius(t.Radius.Control) })).AccessHidden(true)
 		}, func() {
 			tok := theme.TokensOf()
 			ui.Column().Style(s.Size(40), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(2), theme.Style(func(t *theme.Tokens) s.Attr {
@@ -151,45 +153,12 @@ func Attachment(o AttachmentOptions) ui.Element {
 // bindClick rejects a release captured by a different button or delivered
 // after focus loss. Keyboard and accessibility activation need no press.
 func bindClick(el ui.Element, available func() bool, run func()) {
-	c := ui.Current()
-	hidden := c.WindowHidden()
-	var probe ui.Element
-	el.Children(func() {
-		probe = ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(1), s.Disabled(s.Skew(45, 45))).AccessHidden(true).IgnoreInput(true)
-	})
-	enabled := func() bool {
-		if !probe.Valid() || hidden.Peek() || !available() {
-			return false
-		}
-		_, _, ok := probe.WindowToLocal(0, 0)
-		return ok
-	}
-	var down, blocked bool
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			down = ev.Button == 0 && enabled()
-			blocked = false
-		case ui.PointerCancel:
-			down = false
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				blocked = !down || !enabled()
-				down = false
-				if blocked {
-					c.Post(func() { blocked = false })
-				}
-			}
-		}
-	})
-	el.OnFocus(func(in bool) {
-		if !in {
-			down = false
-		}
-	})
-	el.OnKey(func(ui.KeyEvent) bool { blocked = false; return false })
+	hidden := ui.Current().WindowHidden()
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(el)
+	guard := mount.GuardPress(el, probe, nil, func() bool { return hidden.Peek() || !available() })
 	el.OnClick(func() {
-		if !blocked && enabled() {
+		if guard.AllowClick() {
 			run()
 		}
 	})

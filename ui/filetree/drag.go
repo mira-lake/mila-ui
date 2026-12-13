@@ -176,8 +176,8 @@ func (rt *treeRuntime) movableItems(p filedrag.Payload, target Item) []Item {
 func (rt *treeRuntime) clearDropHover() {
 	rt.clearHover()
 	rt.dragOverPayload = nil
-	syncSignal(rt.dragOverKeySig, Item{})
-	syncSignal(rt.dragOverValidSig, false)
+	rt.dragOverKeySig.Set(Item{})
+	rt.dragOverValidSig.Set(false)
 }
 
 func (rt *treeRuntime) handleDragOver(key Item, payload filedrag.Payload, over bool) {
@@ -200,8 +200,8 @@ func (rt *treeRuntime) handleDragOver(key Item, payload filedrag.Payload, over b
 	cp := payload
 	rt.dragOverPayload = &cp
 	valid := rt.movableItems(payload, key) != nil
-	syncSignal(rt.dragOverKeySig, key)
-	syncSignal(rt.dragOverValidSig, valid)
+	rt.dragOverKeySig.Set(key)
+	rt.dragOverValidSig.Set(valid)
 	rt.scheduleHoverExpand(s, m, key, payload, valid)
 }
 
@@ -234,7 +234,7 @@ func (rt *treeRuntime) scheduleHoverExpand(s *State, m *fileTreeModel, key Item,
 			return
 		}
 		if rt.movableItems(payload, key) == nil {
-			syncSignal(rt.dragOverValidSig, false)
+			rt.dragOverValidSig.Set(false)
 			return
 		}
 		if !m.open.Has(key) {
@@ -257,7 +257,7 @@ func (rt *treeRuntime) cancelIssuedDrag() {
 	if m != nil && m.drag != nil && m.drag.rt == rt && m.drag.issued {
 		m.drag = nil
 		rt.clearDropHover()
-		syncSignal(rt.dragActiveSig, false)
+		rt.dragActiveSig.Set(false)
 	}
 }
 
@@ -281,7 +281,7 @@ func (rt *treeRuntime) recheckActiveDragHover() {
 		return
 	}
 	valid := rt.movableItems(payload, key) != nil
-	syncSignal(rt.dragOverValidSig, valid)
+	rt.dragOverValidSig.Set(valid)
 	rt.scheduleHoverExpand(s, m, key, payload, valid)
 }
 
@@ -295,7 +295,7 @@ func (rt *treeRuntime) handleDrop(key Item, payload filedrag.Payload) {
 		m.drag.active = false
 		m.drag.pressed = false
 	}
-	syncSignal(rt.dragActiveSig, false)
+	rt.dragActiveSig.Set(false)
 	if items := rt.movableItems(payload, key); items != nil {
 		if !rt.canActFor(s, m) || rt.o.OnAction == nil || rt.liveReadOnly() {
 			return

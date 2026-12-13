@@ -96,6 +96,10 @@ func (slots triggerSlots) closeExcept(key string) bool {
 // checks, dismissal and focus return. Passing a nil openID without OpenIDFunc
 // renders nothing safely.
 func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o Options) ui.Element {
+	return bindMenuBar(openID, readers.ListOf[MenuBarMenu](menus), o)
+}
+
+func bindMenuBar(openID *ui.Signal[string], menus readers.List[MenuBarMenu], o Options) ui.Element {
 	if openID == nil && o.OpenIDFunc == nil {
 		return ui.Element{}
 	}
@@ -103,27 +107,10 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 	var openIDReader ui.Reader[*ui.Signal[string]]
 	if o.OpenIDFunc != nil {
 		openIDReader = ui.NewMemo(o.OpenIDFunc)
-		if _, static := any(menus).([]MenuBarMenu); !static {
-			// The binding owns the source memo. Detaching it also disposes
-			// the memo's subscriptions, even if the getter reads the owner.
-			source := ui.NewMemoFunc(func() func() []MenuBarMenu {
-				if openIDReader.Get() == nil {
-					return nil
-				}
-				read := readers.ListOf[MenuBarMenu](menus).Snapshot()
-				return read
-			}, nil)
-			return mountMenuBar(c, openIDReader, func() []MenuBarMenu {
-				if read := source.Get(); read != nil {
-					return read()
-				}
-				return nil
-			}, o)
-		}
 	} else {
 		openIDReader = ui.NewSignal(openID)
 	}
-	readMenus := readers.ListOf[MenuBarMenu](menus).Snapshot()
+	readMenus := menus.Getter()
 	return mountMenuBar(c, openIDReader, readMenus, o)
 }
 
@@ -208,13 +195,13 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 		return blocked() || openIDReader.Peek() == nil || layout != initialLayout && !barInView.Peek()
 	}
 
-	snapMemo := ui.NewMemoFunc(func() menuSnapshot {
+	snapMemo := ui.NewMemoFunc(func() *menuSnapshot {
 		if openIDReader.Get() == nil {
-			return menuSnapshot{}
+			return &menuSnapshot{}
 		}
-		list := readMenus()
+		list := slices.Clone(readMenus())
 		if len(list) == 0 {
-			return menuSnapshot{}
+			return &menuSnapshot{}
 		}
 		keys := make([]string, len(list))
 		byKey := make(map[string]MenuBarMenu, len(list))
@@ -233,12 +220,8 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 				byID[m.ID] = i
 			}
 		}
-		return menuSnapshot{menus: list, keys: keys, byKey: byKey, byID: byID}
+		return &menuSnapshot{menus: list, keys: keys, byKey: byKey, byID: byID}
 	}, nil)
-
-	keysMemo := ui.NewMemoFunc(func() []string {
-		return snapMemo.Get().keys
-	}, slices.Equal)
 
 	activeOpenID := ui.NewMemo(func() string {
 		sig := openIDReader.Get()
@@ -263,7 +246,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 		bindingGen     uint64
 		openGen        uint64
 		syncing        bool
-		prevSig        = ui.Untrack(openIDReader.Get)
+		prevSig        = openIDReader.Peek()
 		slots          = triggerSlots{}
 	)
 	ui.OnCleanup(func() {
@@ -271,8 +254,8 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 		openGen++
 	})
 
-	bar.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerPress {
+	bar.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown {
 			hoverSwitchGen++
 			keyboardReturn.Set("")
 			quietPointer.Set(false)
@@ -305,7 +288,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 		if !alive || syncUnavailable() {
 			return
 		}
-		targetKey := ui.Untrack(snapMemo.Get).enabledKey(targetID)
+		targetKey := snapMemo.Peek().enabledKey(targetID)
 		entry := slots[targetKey]
 		if !entry.valid() {
 			return
@@ -390,7 +373,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 			}
 			return
 		}
-		sn := ui.Untrack(snapMemo.Get)
+		sn := snapMemo.Peek()
 		want, wantKey := "", ""
 		if sig != nil && !syncUnavailable() {
 			if id := sig.Peek(); id != "" {
@@ -428,11 +411,12 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 			itemsRow.Disabled(true)
 		}
 		itemsRow.Children(func() {
-			ui.For(keysMemo, func(k string) string { return k }, func(rowKey string) {
-				readMenu := ui.NewMemoFunc(func() MenuBarMenu {
-					return snapMemo.Get().byKey[rowKey]
+			ui.For[string, string](func() []string { return snapMemo.Get().keys }, func(k string) string { return k }, func(rowKey string) {
+				readMenu := ui.NewMemoFunc(func() *MenuBarMenu {
+					menu := snapMemo.Get().byKey[rowKey]
+					return &menu
 				}, nil)
-				menuID := ui.Untrack(readMenu.Get).ID
+				menuID := readMenu.Peek().ID
 				menuDisabled := ui.NewMemo(func() bool {
 					return readDisOpt() || readMenu.Get().Disabled
 				})
@@ -485,57 +469,13 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 
 				hoveredSig := ui.NewSignal(false).OwnedWrite()
 
-				// Track primary-press authorization and guard zero-frame disable /
-				// binding swap before native trigger/click dispatch.
-				var (
-					trigPrim  bool
-					trigGen   uint64
-					trigBlock bool
-				)
-				trigger.OnPointer(func(ev ui.PointerEvent) {
-					switch ev.Kind {
-					case ui.PointerPress:
-						hoverSwitchGen++
-						if ev.Button == 0 {
-							keyboardReturn.Set("")
-							quietPointer.Set(false)
-							if syncUnavailable() || menuDisabled.Peek() {
-								trigPrim = false
-								trigBlock = true
-								c.Post(func() {
-									if alive {
-										trigBlock = false
-									}
-								})
-								return
-							}
-							trigPrim = true
-							trigGen = bindingGen
-							trigBlock = false
-						} else {
-							trigPrim = false
-						}
-					case ui.PointerRelease:
-						if ev.Button == 0 {
-							if !trigPrim || trigGen != bindingGen || syncUnavailable() || menuDisabled.Peek() {
-								trigBlock = true
-								c.Post(func() {
-									if alive {
-										trigBlock = false
-									}
-								})
-							}
-							trigPrim = false
-						}
-					case ui.PointerCancel:
-						trigPrim = false
-						trigBlock = false
-					}
+				guard := mount.GuardPress(trigger, barProbe, func() uint64 { return bindingGen }, func() bool {
+					return syncUnavailable() || menuDisabled.Peek()
 				})
 
 				// Trigger background, active/hover/escape-return face,
 				// and composited badge cutout color.
-				triggerBg := ui.NewMemo(func() s.Color {
+				triggerBg := func() s.Color {
 					tok := tokens.Get()
 					dis := effMenuDisabled.Get()
 					anyOpen := activeOpenID.Get() != ""
@@ -548,11 +488,11 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 					default:
 						return s.Transparent
 					}
-				})
+				}
 
 				trigger.Style(s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					bg := triggerBg.Get()
+					bg := triggerBg()
 					border := s.Transparent
 					anyOpen := activeOpenID.Get() != ""
 					if !anyOpen && keyboardReturn.Get() == menuID && trigger.Focused() && !trigger.FocusVisible() {
@@ -611,7 +551,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 						return
 					}
 					if open {
-						if trigBlock || syncUnavailable() || menuDisabled.Peek() {
+						if !guard.AllowClick() {
 							syncing = true
 							itemOpenSig.Set(false)
 							syncing = false
@@ -648,7 +588,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 
 				var pendingIntoGen uint64
 				stepPeer := func(step int) bool {
-					sn := ui.Untrack(snapMemo.Get)
+					sn := snapMemo.Peek()
 					idx, ok := sn.byID[menuID]
 					if !ok || len(sn.menus) <= 1 {
 						return false
@@ -676,7 +616,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 						if !alive || syncUnavailable() || menuDisabled.Peek() {
 							return
 						}
-						if fn := ui.Untrack(readOnAction); fn != nil {
+						if fn := readers.UntrackValue(readOnAction); fn != nil {
 							fn(id)
 						}
 					},
@@ -759,7 +699,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 // so a closed trigger cannot keep an old tree through a projection closure.
 func mountPopup(
 	parts *ui.MenuParts,
-	readMenu *ui.Memo[MenuBarMenu],
+	readMenu *ui.Memo[*MenuBarMenu],
 	readOnAction func() func(string),
 	o menupkg.Options,
 	navigate func(ui.Element, bool),
@@ -779,7 +719,7 @@ func mountPopup(
 		if len(child) == 0 || hasGroupAncestor(anc, child) {
 			return nil, nil
 		}
-		return projectMenuLevel(child, ui.Untrack(readOnAction) != nil, anc)
+		return projectMenuLevel(child, readers.UntrackValue(readOnAction) != nil, anc)
 	}
 	overlay.WithSubmenuSource(parts.Trigger, readChildren, func() {
 		menupkg.BuildPopupNavigation(parts, readGroups, o, true, navigate)
@@ -787,9 +727,9 @@ func mountPopup(
 }
 
 func menuBarTriggerContent(
-	readMenu *ui.Memo[MenuBarMenu],
+	readMenu *ui.Memo[*MenuBarMenu],
 	disabled ui.Reader[bool],
-	triggerBg ui.Reader[s.Color],
+	triggerBg func() s.Color,
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	readIcon := ui.NewMemo(func() *ui.SVG { return readMenu.Get().Icon })
@@ -800,10 +740,10 @@ func menuBarTriggerContent(
 	hasIconBadgeFallback := ui.NewMemo(func() bool { return !hasIcon.Get() && hasIconBadge.Get() })
 	hasBadge := ui.NewMemo(func() bool { return readMenu.Get().Badge != nil })
 
-	cutoutColor := ui.NewMemo(func() s.Color {
+	cutoutColor := func() s.Color {
 		tok := tokens.Get()
-		return theme.Composite(triggerBg.Get(), tok.Surface.Canvas)
-	})
+		return theme.Composite(triggerBg(), tok.Surface.Canvas)
+	}
 
 	ui.Show(hasIconWithBadge, func() {
 		badgeOpts := func() badge.Options {
@@ -816,7 +756,7 @@ func menuBarTriggerContent(
 			bo.Decorative = true
 			bo.Disabled = bo.Disabled || disabled.Get()
 			if bo.CutoutColor.A == 0 && !bo.NoCutout {
-				bo.CutoutColor = cutoutColor.Get()
+				bo.CutoutColor = cutoutColor()
 			}
 			return bo
 		}

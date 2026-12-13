@@ -36,7 +36,7 @@ func Panel(state *State, o Options) ui.Element {
 		}
 		return s.Of(t.PanelStyle(), t.Shadow.Subtle.Attr())
 	}), s.NoShrink(func() bool { return !m.owner.Get().FullHeight() })).Role(ui.RoleGroup).Hidden(func() bool { return m.owner.Get() == nil })
-	disabled := disabledProbe(root)
+	disabled := paintutil.ObserveHost(root).IsDisabledSync
 	root.Children(func() {
 		ui.DynamicOn(m.owner.Get, func(st *State) {
 			if st == nil {
@@ -133,7 +133,7 @@ func (m *monitor) header(trigger ui.Element, st *State) {
 		return s.Of(s.Hover(s.Background(t.Surface.Hover)), s.Pressed(s.Background(t.Action.SecondaryPressed)))
 	}))
 	tokens := theme.TokensOf()
-	ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+	readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
 		if !trigger.Valid() {
 			return
 		}

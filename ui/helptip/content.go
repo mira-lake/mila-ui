@@ -28,10 +28,10 @@ const (
 // groups, shortcut rows, and optional footer inside the current container.
 // Use [HelpTip] for the complete anchored trigger-and-bubble control.
 func RenderContent(o Options) ui.Element {
-	readTrigger, triggerDyn, _ := readers.Initial(o.Trigger, o.TriggerFunc)
+	readTrigger, triggerDyn := readers.Live(o.Trigger, o.TriggerFunc), o.TriggerFunc != nil
 	readTitle, titleDyn, _ := readers.InitialString(o.Title, o.TitleFunc)
 	readMarkdown, mdDyn, _ := readers.InitialString(o.Markdown, o.MarkdownFunc)
-	readSections, sectionsDyn := readers.Slice(o.Sections, o.SectionsFunc)
+	readSections, sectionsDyn := sectionSource(o)
 	readFooter, footerDyn := readers.Replace(o.Footer, o.FooterFunc)
 	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
 
@@ -144,11 +144,14 @@ func renderCardBody(
 	hostProbe.Attach(host)
 
 	renderBodyInner := func() {
-		readOnlyHover := ui.Untrack(o.readTrigger) == TriggerHover
-		title := ui.Untrack(o.readTitle)
-		md := ui.Untrack(o.readMarkdown)
-		sections := ui.Untrack(o.readSections)
-		footer := ui.Untrack(o.readFooter)
+		var readOnlyHover bool
+		var title, md string
+		var sections []Section
+		var footer *Action
+		readers.Untrack(func() {
+			readOnlyHover = o.readTrigger() == TriggerHover
+			title, md, sections, footer = o.readTitle(), o.readMarkdown(), o.readSections(), o.readFooter()
+		})
 		hasFooter := actionHasLabel(footer)
 		hasHeader := strings.TrimSpace(title) != "" || strings.TrimSpace(md) != ""
 		hasSections := false
@@ -484,7 +487,7 @@ func renderFooterAction(
 			}
 		}
 		syncLinkFocusRing(tokens.Peek())
-		ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+		readers.WatchSnapshot(tokens.Get, func(next, _ *theme.Tokens) {
 			syncLinkFocusRing(next)
 		})
 

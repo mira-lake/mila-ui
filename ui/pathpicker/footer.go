@@ -100,7 +100,7 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 					confirm.Icon = icons.FolderPlus()
 				} else if browser {
 					confirm.Icon, confirm.EndIcon = nil, icons.CornerDownLeft()
-					if ui.Untrack(c.Direction) == ui.RightToLeft {
+					if peekDirection(c) == ui.RightToLeft {
 						confirm.EndIcon = icons.CornerDownRight()
 					}
 				}

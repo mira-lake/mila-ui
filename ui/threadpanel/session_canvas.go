@@ -135,7 +135,7 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 	mount.Bind(state, (*SessionCanvasState).DismissTransient)
 
 	size := root.Size()
-	viewport := ui.NewMemo(func() ui.Size {
+	viewport := ui.NewMemoFunc(func() *ui.Size {
 		v := size.Get()
 		if v.Width <= 0 || v.Height <= 0 {
 			v = c.Size().Get()
@@ -153,8 +153,8 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 		if h > 0 {
 			v.Height = h
 		}
-		return v
-	})
+		return &v
+	}, func(a, b *ui.Size) bool { return *a == *b })
 	hasCompanion := len(o.Companion.Cards) > 0
 	prefs := o.Companion.Prefs
 	if prefs == nil {
@@ -215,7 +215,7 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 							const scrollbarGutter float32 = 12
 							x := r.X
 							w := r.W - scrollbarGutter
-							if ui.Untrack(c.Direction) == ui.RightToLeft {
+							if panelRTL(c) {
 								x = r.X + scrollbarGutter
 							}
 							if fadeH <= 0 || w <= 0 {

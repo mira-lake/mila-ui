@@ -14,7 +14,6 @@ import (
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -1457,10 +1456,8 @@ func buildReaderFindBar(d findBarDeps) {
 				querySlot.ObserveInput(inputHub.Dispatch)
 				querySlot.Children(func() {
 					field = input.Input(localQuery, input.Options{
-						Size: theme.ControlSmall,
-						LabelFunc: func() string {
-							return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockQuery", nil)
-						},
+						Size:      theme.ControlSmall,
+						LabelFunc: localized(c, "codeBlockQuery"),
 					})
 					field.Style(
 						s.Grow(1),
@@ -1501,7 +1498,7 @@ func buildReaderFindBar(d findBarDeps) {
 				})
 
 				closeBtn := button.IconButton(
-					func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockCloseFind", nil) },
+					localized(c, "codeBlockCloseFind"),
 					icons.X(),
 					button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.reduced.Get},
 				).Style(s.Width(24), s.Height(24)).KeepFocus()
@@ -1523,33 +1520,20 @@ func buildReaderFindBar(d findBarDeps) {
 					)
 
 				noHits := func() bool { return d.countSig.Get() == 0 }
-				prevHost := ui.Box().Style(s.Shrink(0)).DimDisabled(false).Disabled(noHits)
-				prevHost.Children(func() {
-					prevBtn := button.IconButton(
-						func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockPrevious", nil) },
-						icons.ArrowUp(),
-						button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.reduced.Get},
-					).Style(s.Width(24), s.Height(24)).KeepFocus()
-					attachClickGuard(prevBtn, func() bool {
-						return d.countSig.Peek() == 0 || (d.isDisabledNow != nil && d.isDisabledNow())
-					}, d.navToken, func() {
-						d.onMove(-1)
+				blocked := func() bool {
+					return d.countSig.Peek() == 0 || (d.isDisabledNow != nil && d.isDisabledNow())
+				}
+				moveButton := func(key string, icon *ui.SVG, delta int) {
+					ui.Box().Style(s.Shrink(0)).DimDisabled(false).Disabled(noHits).Children(func() {
+						btn := button.IconButton(
+							localized(c, key), icon,
+							button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.reduced.Get},
+						).Style(s.Width(24), s.Height(24)).KeepFocus()
+						attachClickGuard(btn, blocked, d.navToken, func() { d.onMove(delta) })
 					})
-				})
-
-				nextHost := ui.Box().Style(s.Shrink(0)).DimDisabled(false).Disabled(noHits)
-				nextHost.Children(func() {
-					nextBtn := button.IconButton(
-						func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockNext", nil) },
-						icons.ArrowDown(),
-						button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.reduced.Get},
-					).Style(s.Width(24), s.Height(24)).KeepFocus()
-					attachClickGuard(nextBtn, func() bool {
-						return d.countSig.Peek() == 0 || (d.isDisabledNow != nil && d.isDisabledNow())
-					}, d.navToken, func() {
-						d.onMove(1)
-					})
-				})
+				}
+				moveButton("codeBlockPrevious", icons.ArrowUp(), -1)
+				moveButton("codeBlockNext", icons.ArrowDown(), 1)
 			})
 		})
 	})

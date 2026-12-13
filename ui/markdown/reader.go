@@ -118,9 +118,29 @@ type ownerActionToken struct {
 // State. Inspect State.View, State.Revealed, State.Scroll, State.Headings,
 // State.FocusRailBlock, and State.FindCount for reactive reader telemetry.
 func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element {
-	c := ui.Current()
-	readSource := readers.StringGetter(source)
+	return mountMarkdownReader(state, readers.StringGetter(source), dynamicSource(source), o)
+}
 
+func localized(c *ui.Context, key string) func() string {
+	return func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil) }
+}
+
+func scrollOverflow(scroll *ui.ScrollState) func() bool {
+	return func() bool { return scroll.MaxY() > 0.5 || scroll.MaxX() > 0.5 }
+}
+
+func dynamicSource(value any) bool {
+	switch v := value.(type) {
+	case func() string:
+		return v != nil
+	case ui.Reader[string]:
+		return !readers.IsNil(v)
+	}
+	return false
+}
+
+func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool, o MarkdownReaderOptions) ui.Element {
+	c := ui.Current()
 	readTitle := readers.Live(o.Title, o.TitleFunc)
 	readLabel := readers.Live(o.Label, o.LabelFunc)
 	readHeight := readers.Live(o.Height, o.HeightFunc)
@@ -136,31 +156,16 @@ func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOp
 	readOwnReduce := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
 	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
 	readFind := readers.Live(o.Find, o.FindFunc)
-	readStyle := func() codeblock.CodeStyle {
-		if o.StyleFunc != nil {
-			return o.StyleFunc()
-		}
-		return o.Style
-	}
-	readColorMode := func() codeblock.CodeColorMode {
-		if o.ColorModeFunc != nil {
-			return o.ColorModeFunc()
-		}
-		return o.ColorMode
-	}
-	readTheme := func() *nativemd.Theme {
-		if o.ThemeFunc != nil {
-			return o.ThemeFunc()
-		}
-		return o.Theme
-	}
+	readStyle := readers.Live(o.Style, o.StyleFunc)
+	readColorMode := readers.Live(o.ColorMode, o.ColorModeFunc)
+	readTheme := readers.Live(o.Theme, o.ThemeFunc)
 
 	// Keep outer root free of internal Disabled(...) so caller-chained
 	// .Disabled(true) is never overwritten; internal o.Disabled lives on inner.
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
-	sentinel := paintutil.DisabledProbe(root)
-	probe := attachHostProbe(c, root)
-	parentTokens := probe.palette.WithPreferences(c)
+	probe := paintutil.ObserveHost(root)
+	parentTokens := probe.Tokens().WithPreferences(c)
+	width := readerWidth(root, probe)
 	dirReader := mount.WatchDirection(c, root)
 	inView := root.InView(ui.InViewOptions{})
 
@@ -186,16 +191,13 @@ func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOp
 	})
 
 	isDisabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || paintutil.DisabledNow(root, sentinel)
+		return ui.Untrack(readOwnDis) || probe.IsDisabledSync()
 	}
 	effectiveDisabled := ui.NewMemo(func() bool {
-		probeDis := probe.disSig.Get()
+		probeDis := probe.Get()
 		return readOwnDis() || probeDis
 	})
-	reducedReader := motion.Reduced(readOwnReduce)
-	reducedMotion := ui.NewMemo(func() bool {
-		return reducedReader.Get()
-	})
+	reducedMotion := ui.NewMemo(motion.Reduced(readOwnReduce).Get)
 
 	var bodyGen uint64
 	mountForState := func(st *State, local bool) {
@@ -205,7 +207,7 @@ func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOp
 			stateFunc:         o.StateFunc,
 			isNilLocal:        local,
 			bindKey:           bindKey,
-			probe:             probe,
+			width:             width,
 			parentTokens:      parentTokens,
 			dirReader:         dirReader,
 			inView:            inView,
@@ -213,7 +215,7 @@ func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOp
 			reducedMotion:     reducedMotion,
 			isDisabledNow:     isDisabledNow,
 			readSource:        readSource,
-			sourceDyn:         isStringSourceDynamic(source),
+			sourceDyn:         sourceDyn,
 			readTitle:         readTitle,
 			titleDyn:          o.TitleFunc != nil,
 			staticTitle:       o.Title,
@@ -257,7 +259,7 @@ func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOp
 				h.visible = nil
 			}
 		})
-		ui.Watch(func() *readerHandoff {
+		readers.WatchSnapshot(func() *readerHandoff {
 			h := resume.Get()
 			if h.waiting() && h.visible.Get() && !h.successor.Get() {
 				return h
@@ -307,12 +309,12 @@ type readerBodyDeps struct {
 	stateFunc         func() *State
 	isNilLocal        bool
 	bindKey           func(id uint64, fn func(ui.KeyEvent) bool) func()
-	probe             *hostProbe
+	width             ui.Reader[float32]
 	parentTokens      ui.Reader[*theme.Tokens]
 	dirReader         ui.Reader[ui.Direction]
 	inView            ui.Reader[bool]
 	effectiveDisabled *ui.Memo[bool]
-	reducedMotion     *ui.Memo[bool]
+	reducedMotion     ui.Reader[bool]
 	isDisabledNow     func() bool
 
 	readSource        func() string
@@ -421,7 +423,8 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 			return false
 		}
 		if d.stateFunc != nil {
-			live := ui.Untrack(d.stateFunc)
+			var live *State
+			readers.Untrack(func() { live = d.stateFunc() })
 			if d.isNilLocal {
 				return live == nil
 			}
@@ -463,7 +466,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 	}
 
 	presMemo := d.presentation(&alive)
-	initPres := ui.Untrack(presMemo.Get)
+	initPres := presMemo.Peek()
 	st.seedPresentation(initPres)
 
 	readCurrentSource := d.readSource
@@ -491,8 +494,9 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 	st.outline.boundedH = uimath.FiniteNonNegative(ui.Untrack(d.readHeight))
 	st.outline.reduceMotion = d.reducedMotion.Peek()
 
-	initialViewport := ui.Untrack(func() tableViewport {
-		return d.tableViewport(d.probe.widthSig.Peek(), false)
+	var initialViewport tableViewport
+	readers.Untrack(func() {
+		initialViewport = d.tableViewport(d.width.Peek(), false)
 	})
 	st.fitTables(initPres, displaySource, initialViewport)
 
@@ -548,7 +552,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 		if v == nil || !v.Element.Valid() {
 			return
 		}
-		if parts := ui.Untrack(v.Element.SelectedTexts); len(parts) > 0 {
+		if parts := selectedTexts(v.Element); len(parts) > 0 {
 			if txt := joinSelectedTexts(parts); txt != "" {
 				retainedSelText = txt
 			}
@@ -649,7 +653,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 		}
 		if k.Key == ui.KeyC && k.Mods == ui.Cmd && retainedSelText != "" && !c.FocusTakesText() {
 			v := viewSig.Peek()
-			if v == nil || !v.Element.Valid() || len(ui.Untrack(v.Element.SelectedTexts)) == 0 {
+			if v == nil || !v.Element.Valid() || len(selectedTexts(v.Element)) == 0 {
 				c.WriteClipboard(retainedSelText)
 				return true
 			}
@@ -671,11 +675,12 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 	}
 	ui.OnCleanup(detach)
 
-	appSourceMemo := ui.NewMemo(func() *theme.Appearance {
-		return presMemo.Get().app
-	})
+	tokens := readers.Pair[*theme.Tokens]{
+		Read:   func() *theme.Tokens { return &presMemo.Get().tok },
+		Sample: func() *theme.Tokens { return &presMemo.Peek().tok },
+	}
 
-	scoped := theme.WithAppearance(appSourceMemo, func() {
+	scoped := theme.WithAppearance(func() *theme.Appearance { return presMemo.Get().app }, func() {
 		inner := ui.Column().
 			Style(
 				s.Width(s.Fill),
@@ -749,7 +754,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 					querySig:       findQuerySig,
 					countSig:       st.findCountSignal(),
 					currentSig:     findCurrentSig,
-					tokens:         ui.NewMemo(func() *theme.Tokens { tok := presMemo.Get().tok; return &tok }),
+					tokens:         tokens,
 					reduced:        d.reducedMotion,
 					isDisabledNow:  d.isDisabledNow,
 					isCurrentOwner: isCurrentOwner,
@@ -847,7 +852,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 										func() bool { return d.dirReader.Peek() == ui.RightToLeft },
 										func() bool { return wrapSig.Peek() },
 										func() bool { return winActive.Peek() },
-										func() *theme.Tokens { tok := presMemo.Peek().tok; return &tok },
+										tokens.Peek,
 										scheduleFindSync,
 									)
 								}
@@ -856,10 +861,6 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 						}
 
 						if st.Native.CodeBlock == nil {
-							fenceTokens := ui.NewMemo(func() *theme.Tokens {
-								tok := presMemo.Get().tok
-								return &tok
-							})
 							viewOpts.CodeBlock = func(b *nativemd.CodeBlockView) {
 								lang := b.Language
 								srcLine := b.SourceLine()
@@ -900,16 +901,14 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 											if lang != "" {
 												captionEl = ui.Text(lang)
 											} else {
-												captionEl = ui.Text(func() string {
-													return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockPlain", nil)
-												})
+												captionEl = ui.Text(localized(c, "codeBlockPlain"))
 											}
 											captionEl.Unselectable().Style(
 												s.Grow(1),
 												s.MinWidth(0),
 												s.SingleLine(true),
 												s.Ellipsis("…"),
-												paintutil.Caption(fenceTokens),
+												paintutil.Caption(tokens),
 											)
 											renderFenceCopy := func() {
 												fenceToken := func() any {
@@ -928,7 +927,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 													st,
 													b.Code,
 													b.Open,
-													fenceTokens,
+													tokens,
 													d.isDisabledNow,
 													isInactiveNow,
 													hostInactiveMemo,
@@ -980,10 +979,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 
 						var v *nativemd.ViewElement
 						if d.streamingDyn {
-							doneMemo := ui.NewMemo(func() bool {
-								return !d.readStreaming()
-							})
-							v = nativemd.Stream(streamSrc, doneMemo, viewOpts)
+							v = nativemd.Stream(streamSrc, func() bool { return !d.readStreaming() }, viewOpts)
 						} else {
 							v = nativemd.Stream(streamSrc, !d.staticStreaming, viewOpts)
 						}
@@ -1080,9 +1076,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 						vp := ui.ScrollView().
 							TrackScroll(scroll).
 							Style(s.Width(s.Fill), s.MinWidth(0))
-						ui.Watch(func() bool {
-							return scroll.MaxY() > 0.5 || scroll.MaxX() > 0.5
-						}, func(overflow, _ bool) {
+						ui.Watch(scrollOverflow(scroll), func(overflow, _ bool) {
 							if vp.Valid() {
 								vp.KeepScrollbars(overflow)
 							}
@@ -1100,11 +1094,10 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 						st.outline.viewportEl = vp
 						vp.Children(func() {
 							mountMarkdownView()
-							showLookahead := ui.NewMemo(func() bool {
+							ui.Show(func() bool {
 								overflow := scroll.MaxY() > 0.5
 								return d.readTrackHeadings() && overflow
-							})
-							ui.Show(showLookahead, func() {
+							}, func() {
 								spacer := ui.Box().AccessHidden(true)
 								if d.heightDyn {
 									spacer.Style(s.Dynamic(func() s.Attr {
@@ -1170,7 +1163,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 	// Synchronously stop in-flight native reveal ticks when Paused, WindowHidden,
 	// or ReduceMotion engages so Timers() drops to 0 without advancing the clock
 	// while preserving streaming syntax and historical selection.
-	ui.Watch(func() [3]bool {
+	readers.WatchSnapshot(func() [3]bool {
 		return [3]bool{d.readPaused(), winHidden.Get(), d.reducedMotion.Get()}
 	}, func(next, prev [3]bool) {
 		if !alive {
@@ -1196,23 +1189,24 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 
 	// Scroll offsets and limits share one signal. Only a change in
 	// overflow can alter the gutter reserved for the scrollbar.
-	overflow := ui.NewMemo(func() bool { return scroll.MaxY() > 0.5 || scroll.MaxX() > 0.5 })
+	overflow := ui.NewMemo(scrollOverflow(scroll))
 	themeSyncInit := false
-	ui.WatchFunc(func() readerThemeSnapshot {
+	readers.WatchFunc(func() readerThemeSnapshot {
 		return readerThemeSnapshot{
 			pres:       presMemo.Get(),
 			source:     readCurrentSource(),
 			displaySrc: readDisplaySource(),
 			streaming:  d.readStreaming(),
-			viewport:   d.tableViewport(d.probe.widthSig.Get(), overflow.Get()),
+			viewport:   d.tableViewport(d.width.Get(), overflow.Get()),
 		}
 	}, func(snap, prev readerThemeSnapshot) {
 		if !alive {
 			return
 		}
 		st.setResolvedTheme(snap.pres.app.Theme)
-		if findColorsSig.Peek() != snap.pres.findColors {
-			findColorsSig.Set(snap.pres.findColors)
+		if *findColorsSig.Peek() != snap.pres.findColors {
+			colors := snap.pres.findColors
+			findColorsSig.Set(&colors)
 		}
 		st.streamingActive = snap.streaming
 		if !themeSyncInit {
@@ -1347,9 +1341,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 				}
 				st.outline.tracking = false
 				st.outline.committed = nil
-				if st.headingsSig != nil && len(st.headingsSig.Peek()) > 0 {
-					st.headingsSig.Set(nil)
-				}
+				st.publishHeadings(nil)
 			} else {
 				st.outline.tracking = true
 				if next.disabled || next.paused || next.height <= 0 {
@@ -1394,7 +1386,7 @@ type readerHeaderDeps struct {
 	wrapSig          *ui.Signal[bool]
 	findOpenSig      *ui.Signal[bool]
 	presMemo         *ui.Memo[*resolvedReaderPresentation]
-	reduced          *ui.Memo[bool]
+	reduced          ui.Reader[bool]
 	isDisabledNow    func() bool
 	isInactiveNow    func() bool
 	hostInactive     ui.Reader[bool]
@@ -1455,7 +1447,7 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 
 		if hm.enabledFind {
 			findBtn := codechrome.QuietTool(
-				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "markdownFind", nil) },
+				localized(c, "markdownFind"),
 				icons.Search(),
 			).Checked(d.findOpenSig).Expanded(d.findOpenSig)
 			codechrome.StyleActiveToolWhen(findBtn, d.findOpenSig, 0.1)
@@ -1464,7 +1456,7 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 
 		if hm.controls {
 			wrapBtn := codechrome.QuietTool(
-				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "markdownWrapCode", nil) },
+				localized(c, "markdownWrapCode"),
 				icons.WrapText(),
 			).Checked(d.wrapSig)
 			codechrome.StyleActiveToolWhen(wrapBtn, d.wrapSig, 0.1)
@@ -1477,16 +1469,14 @@ func buildMarkdownHeader(d readerHeaderDeps) {
 		}
 
 		if hm.copySource {
-			var copyKey ui.Reader[copySourceKey]
+			var watchSource func() string
 			if d.sourceDyn {
-				copyKey = ui.NewMemo(func() copySourceKey {
-					return copySourceKey{ownerGen: d.ownerGen, source: d.readSource()}
-				})
+				watchSource = d.readSource
 			}
 			buildSourceCopyTool(
 				c,
 				d.st,
-				copyKey,
+				watchSource,
 				func() string { return ui.Untrack(d.readSource) },
 				d.isDisabledNow,
 				d.isInactiveNow,
@@ -1539,4 +1529,35 @@ func cloneNativeOptions(src *nativemd.Options) *nativemd.Options {
 		dst.Extensions = src.Extensions
 	}
 	return dst
+}
+
+// Publish the painted width after layout so the first pass uses the
+// window estimate. Preserve the last usable width across hidden frames.
+func readerWidth(root ui.Element, probe *paintutil.HostProbe) ui.Reader[float32] {
+	c := ui.Current()
+	width := ui.NewSignal(float32(0)).OwnedWrite()
+	var latest float32
+	queued := false
+	changed := func() bool {
+		return latest > 0 && math.Abs(float64(latest-width.Peek())) > 0.5
+	}
+	publish := func() {
+		queued = false
+		if root.Valid() && changed() {
+			width.Set(latest)
+		}
+	}
+	probe.BeforePaint = func() {
+		latest = root.Bounds().W
+		if !queued && changed() {
+			queued = true
+			c.Post(publish)
+		}
+	}
+	return width
+}
+
+func selectedTexts(el ui.Element) (parts []ui.SelectedText) {
+	readers.Untrack(func() { parts = el.SelectedTexts() })
+	return parts
 }

@@ -38,7 +38,7 @@ func PathInput(value *ui.Signal[string], state *State, o InputOptions) ui.Elemen
 		return owner{state: readers.Resolve(state, o.StateFunc), value: readers.Resolve(value, o.ValueFunc)}
 	})
 	root.Children(func() {
-		mount.Keyed(key.Get, func(id owner) {
+		mount.Keyed(key, func(id owner) {
 			if id.value == nil || id.state == nil {
 				return
 			}

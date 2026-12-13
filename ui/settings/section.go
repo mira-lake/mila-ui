@@ -32,6 +32,8 @@ const (
 // SectionSurface chooses how a settings Section frames its rows.
 type SectionSurface uint8
 
+func groupedSurface() SectionSurface { return SurfaceGrouped }
+
 const (
 	// SurfaceGrouped wraps rows inside a quiet rounded card with full-width
 	// hairlines between rows (the default presentation).
@@ -107,22 +109,19 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 	readTitle := readers.Value(o.Title, o.TitleFunc)
 	readDesc := readers.Value(o.Description, o.DescriptionFunc)
 	readSurface := readers.Value(o.Surface, o.SurfaceFunc)
-	readTone := readers.Value(o.Tone, o.ToneFunc)
+	readTone := readers.Live(o.Tone, o.ToneFunc)
 	readModCount := readers.Value(o.ModifiedCount, o.ModifiedCountFunc)
-	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
+	readResetLabel := readers.Live(o.ResetLabel, o.ResetLabelFunc)
+	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
 
-	ownDisabled := ui.NewMemo(readOwnDis)
-	reduced := combineReduce(readReduce)
-	surfaceMemo := ui.NewMemo(readSurface)
-	toneMemo := ui.NewMemo(func() Tone {
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	sectionTone := func() Tone {
 		t := readTone()
 		if t > ToneDanger {
 			return ToneNeutral
 		}
 		return t
-	})
+	}
 
 	root := ui.Column().
 		Role(ui.RoleGroup).
@@ -133,40 +132,32 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 		root.Label(readTitle)
 	}
 
-	probe := paintutil.ObserveHost(root)
+	probe, hostDisabled := settingsHost(root, ownDisabled)
 	tokens := probe.Tokens()
-	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.Get()
-	})
-	root.AccessDisabled(hostDisabled)
 
-	showResetMemo := ui.NewMemo(func() bool {
+	showReset := func() bool {
 		return o.OnReset != nil && readModCount() > 0
-	})
-	hasHeaderMemo := ui.NewMemo(func() bool {
+	}
+	hasHeader := func() bool {
 		return readTitle() != "" || readDesc() != "" || o.Actions != nil || o.OnReset != nil
-	})
-	hasHeaderTopMemo := ui.NewMemo(func() bool {
+	}
+	hasHeaderTop := func() bool {
 		return readTitle() != "" || o.Actions != nil || o.OnReset != nil
-	})
-	hasTitleMemo := ui.NewMemo(func() bool {
-		return readTitle() != ""
-	})
-	hasDescMemo := ui.NewMemo(func() bool {
-		return readDesc() != ""
-	})
-	hasTrailingMemo := ui.NewMemo(func() bool {
-		return showResetMemo.Get() || o.Actions != nil
-	})
+	}
+	hasTitle := hasText(readTitle)
+	hasDesc := hasText(readDesc)
+	hasTrailing := func() bool {
+		return showReset() || o.Actions != nil
+	}
 
 	return root.Children(func() {
-		ui.Show(hasHeaderMemo, func() {
+		ui.Show(hasHeader, func() {
 			ui.Column().
 				Disabled(ownDisabled).
 				DimDisabled(false).
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).
 				Children(func() {
-					ui.Show(hasHeaderTopMemo, func() {
+					ui.Show(hasHeaderTop, func() {
 						// MinHeight(22) aligns the section title and trailing reset
 						// micro-action on the same baseline with zero vertical jump
 						// when ModifiedCount toggles between 0 and > 0.
@@ -178,7 +169,7 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 							s.Align(s.Center),
 							s.Justify(s.SpaceBetween),
 						).Children(func() {
-							ui.Show(hasTitleMemo, func() {
+							ui.Show(hasTitle, func() {
 								ui.Text(readTitle).Style(
 									s.Grow(1),
 									s.MinWidth(0),
@@ -186,7 +177,7 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 									s.LineHeight(theme.LineHeightHeading),
 									s.Dynamic(func() s.Attr {
 										tok := tokens.Get()
-										t := toneMemo.Get()
+										t := sectionTone()
 										ink := tok.Text.Primary
 										if t != ToneNeutral {
 											ink = statusTone(tok, t).Text
@@ -202,7 +193,7 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 								ui.Box().Style(s.Grow(1))
 							})
 
-							ui.Show(hasTrailingMemo, func() {
+							ui.Show(hasTrailing, func() {
 								ui.Row().
 									Disabled(ownDisabled).
 									Style(s.NoShrink(true), s.Gap(6), s.Align(s.Center)).
@@ -210,7 +201,7 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 										if o.Actions != nil {
 											o.Actions()
 										}
-										ui.Show(showResetMemo, func() {
+										ui.Show(showReset, func() {
 											labelFn := func() string {
 												if l := readResetLabel(); l != "" {
 													return l
@@ -226,7 +217,7 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 						})
 					})
 
-					ui.Show(hasDescMemo, func() {
+					ui.Show(hasDesc, func() {
 						ui.Text(readDesc).Style(
 							s.LineHeight(1.48),
 							s.Dynamic(func() s.Attr {
@@ -243,8 +234,8 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 		})
 
 		scope := &Scope{
-			surface:  surfaceMemo.Get,
-			disabled: ownDisabled.Get,
+			surface:  readSurface,
+			disabled: ownDisabled,
 		}
 		container := ui.Column().
 			Disabled(ownDisabled).
@@ -255,8 +246,8 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 				s.Gap(0),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					surf := surfaceMemo.Get()
-					t := toneMemo.Get()
+					surf := readSurface()
+					t := sectionTone()
 					tone := statusTone(tok, t)
 					if surf == SurfaceGrouped {
 						attrs := []s.Attr{
@@ -316,20 +307,20 @@ func (sc *Scope) wrapItem(render func()) ui.Element {
 func (sc *Scope) resolve(optDis bool, optDisFn func() bool) (surface func() SectionSurface, nested bool, disabled func() bool) {
 	readLocal := readers.Value(optDis, optDisFn)
 	if sc == nil {
-		return func() SectionSurface { return SurfaceGrouped }, false, readLocal
+		return groupedSurface, false, readLocal
 	}
 	surf := sc.surface
 	if surf == nil {
-		surf = func() SectionSurface { return SurfaceGrouped }
+		surf = groupedSurface
 	}
 	scDis := sc.disabled
 	if scDis == nil {
 		return surf, sc.nested, readLocal
 	}
-	comb := ui.NewMemo(func() bool {
-		return readLocal() || scDis()
-	})
-	return surf, sc.nested, comb.Get
+	if optDisFn == nil && !optDis {
+		return surf, sc.nested, scDis
+	}
+	return surf, sc.nested, func() bool { return readLocal() || scDis() }
 }
 
 // Row adds a standard label-and-control setting row inside the section.
@@ -377,16 +368,16 @@ func renderSectionReset(
 	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	labelFn func() string,
-	ownDisabled *ui.Memo[bool],
+	ownDisabled func() bool,
 	hostDisabled *ui.Memo[bool],
-	reduced *ui.Memo[bool],
+	reduced ui.Reader[bool],
 	onReset func(),
 ) {
 	btn := button.Button(labelFn, button.Options{
 		Style: button.Style{
 			Size:             button.Mini,
 			Variant:          button.Quiet,
-			DisabledFunc:     ownDisabled.Get,
+			DisabledFunc:     ownDisabled,
 			ReduceMotionFunc: reduced.Get,
 		},
 		Icon: icons.RotateCcw(),

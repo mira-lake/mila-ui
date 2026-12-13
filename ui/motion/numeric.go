@@ -388,6 +388,10 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 // numeric-value-driven direction across unit changes (such as 999K to 1M) and
 // RollUpOnly support, prefer NumericText.
 func ApplyNumeric[V ui.FloatValue](el ui.Element, value V, o NumericOptions) ui.Element {
+	return applyNumeric(el, value, o)
+}
+
+func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 	if !el.Valid() {
 		return el
 	}

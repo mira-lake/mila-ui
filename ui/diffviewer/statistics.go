@@ -69,7 +69,11 @@ type statsReading struct {
 	label, status, detail, locale string
 }
 
-func reading(o DiffStatsOptions, locale string) statsReading {
+func statsMemo(read func() *statsReading) *ui.Memo[*statsReading] {
+	return ui.NewMemoFunc(read, func(a, b *statsReading) bool { return *a == *b })
+}
+
+func reading(o DiffStatsOptions, locale string) *statsReading {
 	if !diffviewercore.ValidCountWidth(o.CountWidth) {
 		o.CountWidth = 0
 	}
@@ -81,7 +85,7 @@ func reading(o DiffStatsOptions, locale string) statsReading {
 	if name == "" {
 		name = i18n.TextFor(locale, "inlineStatsLabel", nil)
 	}
-	r := statsReading{o, summary, name, status, status, locale}
+	r := &statsReading{o, summary, name, status, status, locale}
 	if summary.Counted {
 		r.detail = r.exact(summary.Added, summary.Deleted)
 	}
@@ -96,7 +100,7 @@ func interactive(v StatsVariant) bool { return v == StatsCompact || v == StatsBa
 // a selectable detail with an exact, ungrouped copy action.
 func DiffStats(o DiffStatsOptions) ui.Element {
 	c := ui.Current()
-	r := ui.NewMemo(func() statsReading { return reading(o, i18n.ResolveLocaleIn(c)) })
+	r := statsMemo(func() *statsReading { return reading(o, i18n.ResolveLocaleIn(c)) })
 	return statsView(r, interactive(o.Variant), nil)
 }
 
@@ -105,13 +109,13 @@ func DiffStats(o DiffStatsOptions) ui.Element {
 // retires it. The returned container can be sized or disabled independently.
 func DiffStatsFunc(read func() DiffStatsOptions) ui.Element {
 	c := ui.Current()
-	r := ui.NewMemo(func() statsReading { return reading(read(), i18n.ResolveLocaleIn(c)) })
+	r := statsMemo(func() *statsReading { return reading(read(), i18n.ResolveLocaleIn(c)) })
 	return ui.Row().Style(s.MinWidth(0)).Children(func() {
 		ui.DynamicOn(func() bool { return interactive(r.Get().options.Variant) }, func(on bool) { statsView(r, on, nil) })
 	})
 }
 
-func statsView(data ui.Reader[statsReading], buttonMode bool, colors func() theme.DiffTokens) ui.Element {
+func statsView(data ui.Reader[*statsReading], buttonMode bool, colors func() theme.DiffTokens) ui.Element {
 	name := func() string { return data.Get().label }
 	var root ui.Element
 	open := ui.NewSignal(false)
@@ -153,7 +157,7 @@ func statsView(data ui.Reader[statsReading], buttonMode bool, colors func() them
 	return root
 }
 
-func statsContent(data ui.Reader[statsReading], open ui.Reader[bool], colors func() theme.DiffTokens) {
+func statsContent(data ui.Reader[*statsReading], open ui.Reader[bool], colors func() theme.DiffTokens) {
 	type shape struct{ bar, partial, added, deleted, badge, unavailable bool }
 	mount.Keyed(func() shape {
 		r := data.Get()
@@ -252,28 +256,24 @@ func statsContent(data ui.Reader[statsReading], open ui.Reader[bool], colors fun
 	})
 }
 
-func statsPopup(root ui.Element, data ui.Reader[statsReading], open *ui.Signal[bool]) {
+func statsPopup(root ui.Element, data ui.Reader[*statsReading], open *ui.Signal[bool]) {
 	c := ui.Current()
-	disabled := disabledProbe(root, func(d bool) {
-		if d {
-			open.Set(false)
-		}
-	})
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(root)
+	indicator, _ := paintutil.PassiveCanvas(root, paintutil.WatchDisabledStyle)
+	size := indicator.Size()
+	disabled := probe.IsDisabledSync
 	hidden := c.WindowHidden()
 	inView := root.InView(ui.InViewOptions{})
 	// Hidden subtrees suspend the disclosure. Scrolling it off screen
 	// dismisses it even while a descendant holds focus.
-	ui.Watch(func() bool { return hidden.Get() || !inView.Get() }, func(away, _ bool) {
-		if away && open.Peek() && (hidden.Peek() || root.Shown().Empty()) {
+	ui.Watch(func() bool { return hidden.Get() || size.Get().Width > 0 || !inView.Get() }, func(away, _ bool) {
+		if away && open.Peek() && (hidden.Peek() || disabled() || root.Shown().Empty()) {
 			open.Set(false)
 		}
 	})
 	root.Expanded(open)
-	bindAction(root, data.Peek, func() {
-		if !disabled() {
-			open.Set(!open.Peek())
-		}
-	})
+	bindAllowed(root, allowAction(root, probe, data.Peek), func() { open.Set(!open.Peek()) })
 	closeDetail := func() {
 		if open.Peek() && !disabled() {
 			open.Set(false)
@@ -302,11 +302,14 @@ func statsPopup(root ui.Element, data ui.Reader[statsReading], open *ui.Signal[b
 			return r.exact(diffviewercore.GroupedCount(r.summary.Added), diffviewercore.GroupedCount(r.summary.Deleted))
 		}).Style(s.MinWidth(0), s.FontFeatures("tnum"), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Body) })).Selectable()
 		type receipt struct{ label, counts string }
-		source := ui.NewMemo(func() receipt { r := data.Get(); return receipt{r.label, r.summary.PrefixedValue} })
+		source := ui.NewMemoFunc(func() *receipt {
+			r := data.Get()
+			return &receipt{r.label, r.summary.PrefixedValue}
+		}, func(a, b *receipt) bool { return *a == *b })
 		blocked := ui.NewMemo(func() bool { return !data.Get().summary.Counted })
 		copy := button.Button(label("inlineStatsCopy"), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: blocked.Get}}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 		allow := activation(copy, source.Peek)
-		status := clipboard.Bind(copy, func() string { return source.Peek().counts }, clipboard.Options[receipt]{
+		status := clipboard.Bind(copy, func() string { return source.Peek().counts }, clipboard.Options[*receipt]{
 			Source: source, Duration: 2 * time.Second, Disabled: blocked,
 			Allow: func() bool { return allow() && open.Peek() && !disabled() && inView.Peek() },
 		})

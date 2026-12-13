@@ -104,14 +104,11 @@ type CollectionOptions struct {
 func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, col int), o CollectionOptions) ui.Element {
 	c := ui.Current()
 
-	readTitle, titleDyn, initTitle := readers.InitialString(o.Title, o.TitleFunc)
-	readSubtitle, subtitleDyn, initSubtitle := readers.InitialString(o.Subtitle, o.SubtitleFunc)
 	readBoxed, boxedDyn, _ := readers.InitialBool(o.Boxed, o.BoxedFunc)
 	readBatchDisabled, _, _ := readers.InitialBool(o.BatchDisabled, o.BatchDisabledFunc)
 	readEmpty, emptyDyn, initEmpty := readers.InitialBool(o.Empty, o.EmptyFunc)
 	readTreeDisabled, treeDisDyn, initTreeDis := readers.InitialBool(o.Tree.Disabled, o.Tree.DisabledFunc)
 	readTreeSelectable, treeSelDyn, initTreeSel := readers.InitialBool(o.Tree.Selectable, o.Tree.SelectableFunc)
-	readTreeReduce, treeReduceDyn, initTreeReduce := readers.InitialBool(o.Tree.ReduceMotion, o.Tree.ReduceMotionFunc)
 
 	readTotalLeaves := func() int {
 		if o.TotalLeavesFunc != nil {
@@ -221,13 +218,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 							return s.Of(s.FontSize(tok.Typography.Heading), s.TextColor(tok.Text.Primary))
 						}),
 					)
-					if titleDyn {
-						ui.Show(func() bool { return readTitle() != "" }, func() {
-							ui.Text(readTitle).Style(titleStyle)
-						})
-					} else if initTitle != "" {
-						ui.Text(initTitle).Style(titleStyle)
-					}
+					collectionText(o.Title, o.TitleFunc, titleStyle)
 
 					subStyle := s.Of(
 						s.FontFeatures("tnum"),
@@ -235,13 +226,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 						s.NoShrink(true),
 						paintutil.Caption(tokens),
 					)
-					if subtitleDyn {
-						ui.Show(func() bool { return readSubtitle() != "" }, func() {
-							ui.Text(readSubtitle).Style(subStyle)
-						})
-					} else if initSubtitle != "" {
-						ui.Text(initSubtitle).Style(subStyle)
-					}
+					collectionText(o.Subtitle, o.SubtitleFunc, subStyle)
 				})
 
 				ui.Row().Style(
@@ -250,6 +235,15 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 					s.Gap(theme.SpaceInline),
 				).Children(func() {
 					if o.Query != nil || o.QueryFunc != nil {
+						search := func(query *ui.Signal[string], onClear func()) {
+							ui.Box().Style(s.Width(searchW), s.NoShrink(true)).Children(func() {
+								input.SearchInput(query, input.SearchOptions{
+									Label: o.SearchLabel, LabelFunc: o.SearchLabelFunc, Placeholder: o.SearchPlaceholder, PlaceholderFunc: o.SearchPlaceholderFunc,
+									Size: theme.ControlSmall, Appearance: input.Filled, DisabledFunc: isDisabled,
+									ReduceMotion: o.Tree.ReduceMotion, ReduceMotionFunc: o.Tree.ReduceMotionFunc, OnClear: onClear,
+								})
+							})
+						}
 						if o.QueryFunc != nil {
 							type queryMount struct {
 								gen uint64
@@ -278,7 +272,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 								mountAlive := true
 								ui.OnCleanup(func() { mountAlive = false })
 								isCurrentSource := func() bool {
-									return mountAlive && ui.Untrack(o.QueryFunc) == m.sig
+									return mountAlive && ui.Untrack(func() bool { return o.QueryFunc() == m.sig })
 								}
 								syncingFromHost := false
 								ui.Watch(m.sig.Get, func(next, _ string) {
@@ -299,49 +293,18 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 										m.sig.Set(next)
 									}
 								})
-								ui.Box().Style(s.Width(searchW), s.NoShrink(true)).Children(func() {
-									searchOpts := input.SearchOptions{
-										Label:           o.SearchLabel,
-										LabelFunc:       o.SearchLabelFunc,
-										Placeholder:     o.SearchPlaceholder,
-										PlaceholderFunc: o.SearchPlaceholderFunc,
-										Size:            theme.ControlSmall,
-										Appearance:      input.Filled,
-										DisabledFunc:    isDisabled,
-										ReduceMotion:    initTreeReduce,
-									}
-									if treeReduceDyn {
-										searchOpts.ReduceMotionFunc = readTreeReduce
-									}
-									if o.OnSearchClear != nil {
-										searchOpts.OnClear = func() {
-											if !isCurrentSource() {
-												return
-											}
+								clearQuery := o.OnSearchClear
+								if clearQuery != nil {
+									clearQuery = func() {
+										if isCurrentSource() {
 											o.OnSearchClear()
 										}
 									}
-									input.SearchInput(buf, searchOpts)
-								})
+								}
+								search(buf, clearQuery)
 							})
 						} else {
-							ui.Box().Style(s.Width(searchW), s.NoShrink(true)).Children(func() {
-								searchOpts := input.SearchOptions{
-									Label:           o.SearchLabel,
-									LabelFunc:       o.SearchLabelFunc,
-									Placeholder:     o.SearchPlaceholder,
-									PlaceholderFunc: o.SearchPlaceholderFunc,
-									Size:            theme.ControlSmall,
-									Appearance:      input.Filled,
-									DisabledFunc:    isDisabled,
-									ReduceMotion:    initTreeReduce,
-									OnClear:         o.OnSearchClear,
-								}
-								if treeReduceDyn {
-									searchOpts.ReduceMotionFunc = readTreeReduce
-								}
-								input.SearchInput(o.Query, searchOpts)
-							})
+							search(o.Query, o.OnSearchClear)
 						}
 					}
 
@@ -353,10 +316,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 							Size:         button.Small,
 							SelectedFunc: readBatchActive,
 							DisabledFunc: func() bool { return isDisabled() || (readBatchDisabled() && !readBatchActive()) },
-							ReduceMotion: initTreeReduce,
-						}
-						if treeReduceDyn {
-							batchStyle.ReduceMotionFunc = readTreeReduce
+							ReduceMotion: o.Tree.ReduceMotion, ReduceMotionFunc: o.Tree.ReduceMotionFunc,
 						}
 						batchBtn := button.Button(func() string {
 							loc := i18n.ResolveLocaleIn(c)
@@ -386,7 +346,9 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 							next := !active
 							o.BatchMode.Set(next)
 							if !next {
-								if cur := ui.Untrack(readState); cur != nil {
+								var cur *State
+								readers.Untrack(func() { cur = readState() })
+								if cur != nil {
 									cur.SetAllChecked(false)
 								}
 							}
@@ -445,7 +407,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 				}
 				mountEmpty := func() {
 					returnFocus = ui.Element{}
-					renderCollectionEmpty(tokens, o, isDisabled, isDisabledNow, initTreeReduce, treeReduceDyn, readTreeReduce, probe)
+					renderCollectionEmpty(tokens, o, isDisabled, isDisabledNow, probe)
 				}
 
 				if emptyDyn || o.Tree.StateFunc != nil {
@@ -494,18 +456,17 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 						},
 						Floating:        true,
 						ReturnFocusFunc: func() ui.Element { return returnFocus },
-						ReduceMotion:    initTreeReduce,
+						ReduceMotion:    o.Tree.ReduceMotion, ReduceMotionFunc: o.Tree.ReduceMotionFunc,
 						OnClear: func() {
 							if isDisabledNow() {
 								return
 							}
-							if cur := ui.Untrack(readState); cur != nil {
+							var cur *State
+							readers.Untrack(func() { cur = readState() })
+							if cur != nil {
 								cur.SetAllChecked(false)
 							}
 						},
-					}
-					if treeReduceDyn {
-						barOpts.ReduceMotionFunc = readTreeReduce
 					}
 					ui.Box().Style(
 						s.Position(s.Absolute),
@@ -519,8 +480,8 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 				}
 
 				if o.BulkActionsFunc != nil {
-					hasBulk := ui.NewMemo(func() bool { return len(readBulkActions()) > 0 })
-					ui.Show(hasBulk, mountBar)
+
+					ui.Show(func() bool { return len(readBulkActions()) > 0 }, mountBar)
 				} else if len(o.BulkActions) > 0 && (st != nil || o.Tree.StateFunc != nil) {
 					mountBar()
 				}
@@ -531,18 +492,23 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 	return root
 }
 
+func collectionText(value string, live func() string, style s.Attr) {
+	if live == nil {
+		if value != "" {
+			ui.Text(value).Style(style)
+		}
+		return
+	}
+	ui.Show(func() bool { return live() != "" }, func() { ui.Text(live).Style(style) })
+}
+
 func renderCollectionEmpty(
 	tokens ui.Reader[*theme.Tokens],
 	o CollectionOptions,
 	isDisabled func() bool,
 	isDisabledNow func() bool,
-	initReduce bool,
-	reduceDyn bool,
-	readReduce func() bool,
 	probe *paintutil.HostProbe,
 ) {
-	readTitle, titleDyn, initTitle := readers.InitialString(o.EmptyTitle, o.EmptyTitleFunc)
-	readDetail, detailDyn, initDetail := readers.InitialString(o.EmptyDetail, o.EmptyDetailFunc)
 	readActionLabel, actionDyn, initActionLabel := readers.InitialString(o.EmptyActionLabel, o.EmptyActionLabelFunc)
 
 	ui.Column().Style(
@@ -572,26 +538,14 @@ func renderCollectionEmpty(
 				return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Secondary))
 			}),
 		)
-		if titleDyn {
-			ui.Show(func() bool { return readTitle() != "" }, func() {
-				ui.Text(readTitle).Style(titleStyle)
-			})
-		} else if initTitle != "" {
-			ui.Text(initTitle).Style(titleStyle)
-		}
+		collectionText(o.EmptyTitle, o.EmptyTitleFunc, titleStyle)
 
 		detailStyle := s.Of(
 			s.TextAlign(s.Center),
 			s.MaxWidth(360),
 			paintutil.Caption(tokens),
 		)
-		if detailDyn {
-			ui.Show(func() bool { return readDetail() != "" }, func() {
-				ui.Text(readDetail).Style(detailStyle)
-			})
-		} else if initDetail != "" {
-			ui.Text(initDetail).Style(detailStyle)
-		}
+		collectionText(o.EmptyDetail, o.EmptyDetailFunc, detailStyle)
 
 		if o.OnEmptyAction != nil {
 			mountAction := func(btn ui.Element) {
@@ -607,20 +561,13 @@ func renderCollectionEmpty(
 				Variant:      button.Neutral,
 				Size:         button.Small,
 				DisabledFunc: isDisabled,
-				ReduceMotion: initReduce,
+				ReduceMotion: o.Tree.ReduceMotion, ReduceMotionFunc: o.Tree.ReduceMotionFunc,
 			}
-			if reduceDyn {
-				btnStyle.ReduceMotionFunc = readReduce
-			}
-			if actionDyn {
+			if actionDyn || initActionLabel != "" {
 				ui.Show(func() bool { return readActionLabel() != "" }, func() {
 					ui.Box().Style(s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
 						mountAction(button.Button(readActionLabel, button.Options{Style: btnStyle}))
 					})
-				})
-			} else if initActionLabel != "" {
-				ui.Box().Style(s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
-					mountAction(button.Button(initActionLabel, button.Options{Style: btnStyle}))
 				})
 			}
 		}

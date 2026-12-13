@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -67,160 +68,13 @@ type RowOptions struct {
 	OnActivate          func()
 }
 
-type scopeProbe struct {
-	disSig        *ui.Signal[bool]
-	overrideTheme *ui.Signal[*ui.Theme]
-	rtlSig        *ui.Signal[bool]
-	box           ui.Element
-}
-
-func attachScopeProbe(c *ui.Context, host ui.Element, tokReader ui.Reader[*theme.Tokens]) *scopeProbe {
-	initDir := ui.Untrack(c.Direction)
-	if host.Valid() {
-		host.Children(func() {
-			initDir = ui.Untrack(c.Direction)
-		})
-	}
-	p := &scopeProbe{
-		disSig:        ui.NewSignal(false).OwnedWrite(),
-		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		rtlSig:        ui.NewSignal(initDir == ui.RightToLeft).OwnedWrite(),
-	}
-	if !host.Valid() {
-		return p
-	}
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	var probeBox ui.Element
-	host.Children(func() {
-		probeBox = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	p.box = probeBox
-	probeBox.Draw(func(pr *ui.Painter, _ ui.Rect) {
-		if !alive {
-			return
-		}
-		dis := pr.Disabled()
-		if dis != p.disSig.Peek() {
-			c.Post(func() {
-				if alive && p.disSig.Peek() != dis {
-					p.disSig.Set(dis)
-				}
-			})
-		}
-		var nt *ui.Theme
-		if probeBox.Valid() {
-			probeBox.Children(func() {
-				nt = ui.Untrack(c.Theme)
-			})
-		}
-		base := tokReader.Peek()
-		if nt != nil && (base == nil || base.Native == nil || *nt != *base.Native) {
-			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				c.Post(func() {
-					if alive {
-						p.overrideTheme.Set(&cp)
-					}
-				})
-			}
-		} else if p.overrideTheme.Peek() != nil {
-			c.Post(func() {
-				if alive {
-					p.overrideTheme.Set(nil)
-				}
-			})
-		}
-	})
-	ui.Watch(func() ui.Direction {
-		dir := c.Direction()
-		if probeBox.Valid() {
-			probeBox.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
-		return dir
-	}, func(next, _ ui.Direction) {
-		if alive {
-			rtl := next == ui.RightToLeft
-			if p.rtlSig.Peek() != rtl {
-				p.rtlSig.Set(rtl)
-			}
-		}
-	})
-	return p
-}
-
 type rowSharedEnv struct {
-	tok      *ui.Memo[*theme.Tokens]
+	tok      ui.Reader[*theme.Tokens]
+	probe    *paintutil.HostProbe
 	hostDis  func() bool
 	rtl      ui.Reader[bool]
 	slotRev  func() uint64
 	rowMoved func(id string) bool
-}
-
-func attachReleaseGuard(el ui.Element) func() bool {
-	if !el.Valid() {
-		return func() bool { return false }
-	}
-	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	var (
-		pointerPressed bool
-		hadFocus       bool
-		rejectSeq      uint64
-		rejectActive   bool
-	)
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerPressed = true
-				hadFocus = ui.Untrack(el.Focused)
-				rejectActive = false
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			lostFocus := pointerPressed && hadFocus && !ui.Untrack(el.Focused)
-			pointerPressed = false
-			hadFocus = false
-			if lostFocus {
-				rejectActive = true
-				rejectSeq++
-				seq := rejectSeq
-				c.Post(func() {
-					if alive && rejectSeq == seq {
-						rejectActive = false
-					}
-				})
-			} else {
-				rejectActive = false
-			}
-		case ui.PointerCancel:
-			pointerPressed = false
-			hadFocus = false
-			rejectActive = false
-		}
-	})
-	return func() bool {
-		if !rejectActive {
-			return false
-		}
-		if ui.Untrack(el.Focused) {
-			rejectActive = false
-			return false
-		}
-		rejectActive = false
-		return true
-	}
 }
 
 // Row builds a 28-DIP information row. The title has priority over auxiliary
@@ -316,29 +170,22 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 	winHidden := c.WindowHidden()
 
 	var outer ui.Element
-	var tokMemo *ui.Memo[*theme.Tokens]
+	var tokMemo ui.Reader[*theme.Tokens]
+	var probe *paintutil.HostProbe
 	var hostDisFn func() bool
 	var rtlReader ui.Reader[bool]
 
 	if shared != nil {
 		tokMemo = shared.tok
+		probe = shared.probe
 		hostDisFn = shared.hostDis
 		rtlReader = shared.rtl
 	} else {
-		tokReader := theme.TokensOf()
 		outer = ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
-		probe := attachScopeProbe(c, outer, tokReader)
-		tokMemo = ui.NewMemo(func() *theme.Tokens {
-			base := tokReader.Get()
-			if ov := probe.overrideTheme.Get(); ov != nil {
-				return theme.TokensPtrFor(ov)
-			}
-			return base
-		})
-		hostDisFn = func() bool {
-			return probe.disSig.Get() || winHidden.Get()
-		}
-		rtlReader = probe.rtlSig
+		probe = paintutil.ObserveHost(outer)
+		tokMemo = probe.Tokens()
+		hostDisFn = func() bool { return probe.Get() || winHidden.Get() }
+		rtlReader = mount.WatchRTL(c, outer)
 	}
 
 	var readSlotRev func() uint64
@@ -348,54 +195,14 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 		readSlotRev = func() uint64 { return 0 }
 	}
 
-	readDisabled := func() bool {
-		if o.DisabledFunc != nil {
-			return o.DisabledFunc()
-		}
-		return o.Disabled
-	}
-	readTimeline := func() bool {
-		if o.TimelineFunc != nil {
-			return o.TimelineFunc()
-		}
-		return o.Timeline
-	}
-	readFirst := func() bool {
-		if o.FirstFunc != nil {
-			return o.FirstFunc()
-		}
-		return o.First
-	}
-	readLast := func() bool {
-		if o.LastFunc != nil {
-			return o.LastFunc()
-		}
-		return o.Last
-	}
-	readReserveLeading := func() bool {
-		if o.ReserveLeadingFunc != nil {
-			return o.ReserveLeadingFunc()
-		}
-		return o.ReserveLeading
-	}
-	readFlush := func() bool {
-		if o.FlushFunc != nil {
-			return o.FlushFunc()
-		}
-		return o.Flush
-	}
-	readSelected := func() bool {
-		if o.SelectedFunc != nil {
-			return o.SelectedFunc()
-		}
-		return o.Selected
-	}
-	readActionsRevealed := func() bool {
-		if o.ActionsRevealedFunc != nil {
-			return o.ActionsRevealedFunc()
-		}
-		return o.ActionsRevealed
-	}
+	readDisabled := readers.Live(o.Disabled, o.DisabledFunc)
+	readTimeline := readers.Live(o.Timeline, o.TimelineFunc)
+	readFirst := readers.Live(o.First, o.FirstFunc)
+	readLast := readers.Live(o.Last, o.LastFunc)
+	readReserveLeading := readers.Live(o.ReserveLeading, o.ReserveLeadingFunc)
+	readFlush := readers.Live(o.Flush, o.FlushFunc)
+	readSelected := readers.Live(o.Selected, o.SelectedFunc)
+	readActionsRevealed := readers.Live(o.ActionsRevealed, o.ActionsRevealedFunc)
 	readTrailingWidth := func() float32 {
 		w := o.TrailingWidth
 		if o.TrailingWidthFunc != nil {
@@ -631,7 +438,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						Style(s.Width(leadingWidth), s.Height(leadingWidth), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center)).
 						Disabled(childDisabled).
 						Children(func() {
-							if fn := ui.Untrack(readItem).Leading; fn != nil {
+							if fn := readers.UntrackValue(readItem).Leading; fn != nil {
 								fn()
 							}
 						})
@@ -700,9 +507,9 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 								)
 							}),
 						)
-					releaseBlocked := attachReleaseGuard(name)
+					guard := mount.GuardPress(name, probe, nil, nil)
 					invokeActivate := func() {
-						if releaseBlocked() || ui.Untrack(rowDisabled) || ui.Untrack(readItem).Disabled {
+						if !guard.AllowClick() || ui.Untrack(rowDisabled) || readers.UntrackValue(readItem).Disabled {
 							return
 						}
 						o.OnActivate()
@@ -711,7 +518,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						OnShortcut(0, ui.KeyEnter, invokeActivate)
 					nameSize := name.Size()
 					name.Tooltip(titleTip(nameSize))
-					ui.Watch(tokMemo.Get, func(tok, _ *theme.Tokens) {
+					readers.WatchSnapshot(tokMemo.Get, func(tok, _ *theme.Tokens) {
 						tok.ConfigureFocusRing(name, false).FocusRingOffset(0)
 					})
 					name.Children(func() {
@@ -827,7 +634,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 					Disabled(childDisabled).
 					Children(func() {
 						if k.kind == trailingCustom {
-							if fn := ui.Untrack(readItem).Trailing; fn != nil {
+							if fn := readers.UntrackValue(readItem).Trailing; fn != nil {
 								fn()
 							}
 							return
@@ -897,7 +704,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 							deferredRev uint64
 							hasDeferred bool
 						)
-						if it := ui.Untrack(readItem); it.ID != "" {
+						if it := readers.UntrackValue(readItem); it.ID != "" {
 							lastID = it.ID
 						}
 						actAlive := true
@@ -949,11 +756,11 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 							if rev == 0 {
 								return
 							}
-							if fn := ui.Untrack(readItem).Actions; fn != nil {
+							if fn := readers.UntrackValue(readItem).Actions; fn != nil {
 								fn()
 							}
 						})
-					} else if fn := ui.Untrack(readItem).Actions; fn != nil {
+					} else if fn := readers.UntrackValue(readItem).Actions; fn != nil {
 						fn()
 					}
 				})

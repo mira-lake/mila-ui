@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -33,13 +34,16 @@ func readIcon(read bool) *ui.SVG {
 
 type rowView struct {
 	root, disclosure, view ui.Element
-	item                   *ui.Memo[Item]
+	item                   *ui.Memo[*Item]
 }
 
 var rowTransition = &ui.Transition{Position: true, Animation: ui.Animation{Duration: theme.DurationNormal}, ExitDuration: 100 * time.Millisecond}
 
 func (v *inbox) renderRow(r *rowState) {
-	row := &rowView{item: ui.NewMemo(func() Item { return v.state.snapshot.Get().rows[r.id].item })}
+	row := &rowView{item: ui.NewMemoFunc(func() *Item {
+		value := v.state.snapshot.Get().rows[r.id].item
+		return &value
+	}, func(a, b *Item) bool { return *a == *b })}
 	v.rows[r] = row
 	ui.OnCleanup(func() { delete(v.rows, r) })
 	item := row.item.Get
@@ -106,7 +110,7 @@ func (v *inbox) renderRow(r *rowState) {
 	})
 }
 
-func (v *inbox) renderHeader(item func() Item, expanded ui.Reader[bool]) {
+func (v *inbox) renderHeader(item func() *Item, expanded ui.Reader[bool]) {
 	tone := func(t *theme.Tokens) theme.Tone { return itemTone(&t.Status, item().Tone) }
 	ui.Box().Style(s.Size(32), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), theme.Style(func(t *theme.Tokens) s.Attr {
 		if item().Read {
@@ -207,7 +211,7 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 	})
 }
 
-func (v *inbox) renderDetail(r *rowState, item func() Item) {
+func (v *inbox) renderDetail(r *rowState, item func() *Item) {
 	initial := float32(0)
 	if r.expanded.Peek() {
 		initial = 1
@@ -226,7 +230,7 @@ func (v *inbox) renderDetail(r *rowState, item func() Item) {
 		v.moving.Set(v.moving.Peek() + delta)
 	}
 	ui.OnCleanup(func() { setMoving(false); progress.Stop() })
-	ui.Watch(func() [2]bool { return [2]bool{r.expanded.Get(), v.reduced.Get()} }, func(next, _ [2]bool) {
+	readers.WatchSnapshot(func() [2]bool { return [2]bool{r.expanded.Get(), v.reduced.Get()} }, func(next, _ [2]bool) {
 		target := float32(0)
 		if next[0] {
 			target = 1

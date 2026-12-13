@@ -174,15 +174,26 @@ func (o *outlineState) snapshotHeadings(root ui.Rect) ([]Heading, bool) {
 	return out, true
 }
 
+func (st *State) publishHeadings(heads []Heading) {
+	if len(heads) == 0 {
+		if st.headingsSig != nil {
+			st.headingsSig.Set(nil)
+		}
+		return
+	}
+	sig := st.headingsSignal()
+	if prev := sig.Peek(); prev == nil || !slices.Equal(*prev, heads) {
+		sig.Set(&heads)
+	}
+}
+
 func (st *State) syncOutlineCommitted() {
 	o := &st.outline
 	if !o.tracking || !o.viewEl.Valid() {
 		if len(o.committed) > 0 {
 			o.committed = nil
 		}
-		if st.headingsSig != nil && len(st.headingsSig.Peek()) > 0 {
-			st.headingsSig.Set(nil)
-		}
+		st.publishHeadings(nil)
 		return
 	}
 	root := o.viewEl.Bounds()
@@ -204,10 +215,7 @@ func (st *State) syncOutlineCommitted() {
 				st.stopHeadingJump()
 			}
 		}
-		sig := st.headingsSignal()
-		if !slices.Equal(sig.Peek(), heads) {
-			sig.Set(heads)
-		}
+		st.publishHeadings(heads)
 	}
 }
 
@@ -242,9 +250,7 @@ func (st *State) pauseOutline() {
 }
 
 func (st *State) clearOutlineSignals() {
-	if st.headingsSig != nil && len(st.headingsSig.Peek()) > 0 {
-		st.headingsSig.Set(nil)
-	}
+	st.publishHeadings(nil)
 	if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
 		st.navHeadingSig.Set("")
 	}
@@ -264,10 +270,10 @@ func (st *State) Headings() []Heading {
 		return nil
 	}
 	cur := st.headingsSignal().Get()
-	if len(cur) == 0 {
+	if cur == nil {
 		return nil
 	}
-	return slices.Clone(cur)
+	return slices.Clone(*cur)
 }
 
 // ScrollToHeading reveals a measured heading in the bounded reader viewport.

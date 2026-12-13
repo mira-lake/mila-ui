@@ -224,7 +224,7 @@ func renderOverviewCollaboration(state *OverviewState, data OverviewData, o Over
 								state.Refresh()
 							})
 							glyph := icons.ChevronRight()
-							if ui.Untrack(c.Direction) == ui.RightToLeft {
+							if panelRTL(c) {
 								glyph = icons.ChevronLeft()
 							}
 							if *open {

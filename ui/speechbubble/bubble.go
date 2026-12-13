@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -102,21 +103,12 @@ type Options struct {
 	ExpandedFunc func() *ui.Signal[bool]
 }
 
-// Each Children call opens a new view body. Isolate snapshot reads where
-// each builder runs, while leaving its own reactive bindings intact.
-func mountSlot(build func()) {
-	ui.Untrack(func() struct{} {
-		build()
-		return struct{}{}
-	})
-}
-
 type message struct {
 	Options
 	text     ui.Reader[string]
 	queued   ui.Reader[bool]
 	lines    ui.Reader[int]
-	tags     ui.Reader[[]resolvedInlineTag]
+	runs     ui.Reader[*paragraph]
 	expanded *ui.Signal[bool]
 	tokens   ui.Reader[*theme.Tokens]
 	locale   func() string
@@ -159,11 +151,7 @@ func (m *message) width() float32 {
 func Bubble(o Options) ui.Element {
 	root := ui.Row().Style(s.Justify(o.align), s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Role(ui.RoleGroup)
 	c := ui.Current()
-	rtl := ui.NewMemo(func() bool {
-		dir := c.Direction()
-		root.Children(func() { dir = ui.Untrack(c.Direction) })
-		return dir == ui.RightToLeft
-	})
+	rtl := mount.WatchRTL(c, root)
 	build := func(expanded *ui.Signal[bool]) {
 		if expanded == nil {
 			expanded = ui.NewSignal(false)
@@ -178,9 +166,7 @@ func Bubble(o Options) ui.Element {
 			}
 			return n
 		})
-		m.tags = ui.NewMemoFunc(func() []resolvedInlineTag {
-			return normalizeInlineTags(m.text.Get(), readers.Resolve(o.InlineTags, o.InlineTagsFunc))
-		}, nil)
+		m.runs = ui.NewMemoFunc(m.paragraph, nil)
 		column := ui.Column().Style(s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Dynamic(func() s.Attr {
 			if w := m.width(); w > 0 {
 				return s.MaxWidth(w)
@@ -198,7 +184,7 @@ func Bubble(o Options) ui.Element {
 						m.composite(content)
 						return
 					}
-					ui.Show(func() bool { return len(m.tags.Get()) > 0 }, func() { m.composite(nil) }, m.plain)
+					ui.Show(func() bool { return len(m.runs.Get().keys) > 0 }, func() { m.composite(nil) }, m.plain)
 				}
 				if o.ContentFunc == nil {
 					render(o.Content)
@@ -206,7 +192,7 @@ func Bubble(o Options) ui.Element {
 				}
 				ui.Dynamic(func() {
 					content := o.ContentFunc()
-					mountSlot(func() { render(content) })
+					readers.Untrack(func() { render(content) })
 				})
 			})
 			m.footer()

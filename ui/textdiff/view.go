@@ -2,7 +2,6 @@ package textdiff
 
 import (
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -10,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -107,6 +107,8 @@ type diffLayoutKey struct {
 }
 
 type diffRenderState struct {
+	keys     []string
+	index    map[string]int
 	spans    []ui.Span
 	markers  []diffMarkerSpec
 	paraAttr s.Attr
@@ -278,7 +280,7 @@ func buildDiffSpans(cmp *Comparison, display Display, tok *theme.Tokens) ([]ui.S
 
 type diffMarkerPlacer struct {
 	c        *ui.Context
-	state    *ui.Memo[diffRenderState]
+	state    *ui.Memo[*diffRenderState]
 	elements map[int]ui.Element
 	bounds   []markerBounds
 }
@@ -469,7 +471,7 @@ func View(comparison *Comparison, o Options) ui.Element {
 
 	root := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
 
-	stateMemo := ui.NewMemoFunc(func() diffRenderState {
+	stateMemo := ui.NewMemoFunc(func() *diffRenderState {
 		tok := tokens.Get()
 		cmp := comparison
 		if hasComparisonReader {
@@ -485,14 +487,15 @@ func View(comparison *Comparison, o Options) ui.Element {
 		if font == "" {
 			font = c.Theme().Font
 		}
-		dir := c.Direction()
-		if root.Valid() {
-			root.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
 		spans, markers := buildDiffSpans(cmp, disp, tok)
-		return diffRenderState{
+		keys := make([]string, len(markers))
+		index := make(map[string]int, len(markers))
+		for i, marker := range markers {
+			keys[i] = marker.String()
+			index[keys[i]] = i
+		}
+		return &diffRenderState{
+			keys: keys, index: index,
 			spans:    spans,
 			markers:  markers,
 			paraAttr: paragraphAttr(font, size, lh),
@@ -504,14 +507,10 @@ func View(comparison *Comparison, o Options) ui.Element {
 				lineHeight: lh,
 				locale:     c.Locale(),
 				zoom:       c.Zoom(),
-				rtl:        dir == ui.RightToLeft,
+				rtl:        mount.Direction(c, root) == ui.RightToLeft,
 			},
 		}
 	}, nil)
-
-	markerSpecsMemo := ui.NewMemoFunc(func() []diffMarkerSpec {
-		return stateMemo.Get().markers
-	}, slices.Equal)
 
 	placer := &diffMarkerPlacer{c: c, state: stateMemo}
 
@@ -540,7 +539,9 @@ func View(comparison *Comparison, o Options) ui.Element {
 			Placer(placer)
 
 		overlay.Children(func() {
-			ui.For(markerSpecsMemo, func(m diffMarkerSpec) diffMarkerSpec { return m }, func(m diffMarkerSpec) {
+			ui.For[string, string](func() []string { return stateMemo.Get().keys }, func(k string) string { return k }, func(k string) {
+				state := stateMemo.Peek()
+				m := state.markers[state.index[k]]
 				el := ui.Box().IgnoreInput(true).Role(m.role).Label(m.label)
 				placer.bind(m.id, el)
 				ui.OnCleanup(func() { placer.unbind(m.id, el) })

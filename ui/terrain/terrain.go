@@ -366,7 +366,7 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 									ui.Effect(func() { color(); tokens.Get(); swatch.Repaint() })
 									swatch.Draw(func(p *ui.Painter, r ui.Rect) {
 										t := theme.TokensPtrFor(p.Theme())
-										accent := terrainStyle(t, p.Theme().Resolve(ui.Untrack(color))).accent
+										accent := terrainStyle(t, p.Theme().Resolve(sampleColor(color))).accent
 										p.Fill(r, t.Surface.Subtle.Mix(accent, float32(level)/4), t.Radius.Micro)
 										if level == 0 && t.Mode != theme.AppearanceLight {
 											p.Border(r, t.Border.Subtle, theme.BorderWidthBase, t.Radius.Micro)

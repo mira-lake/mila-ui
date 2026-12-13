@@ -1,7 +1,6 @@
 package annotation
 
 import (
-	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -15,91 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type hostProbe struct {
-	c       *ui.Context
-	palette paintutil.ScopedTokens
-	disSig  *ui.Signal[bool]
-	alive   bool
-
-	pending      bool
-	postGen      uint64
-	pendingDis   bool
-	pendingTheme *ui.Theme
-}
-
-func attachHostProbe(c *ui.Context, host ui.Element) *hostProbe {
-	p := &hostProbe{
-		c:       c,
-		palette: paintutil.ScopedTokens{Base: theme.TokensOf(), Override: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme)},
-		disSig:  ui.NewSignal(false),
-		alive:   true,
-	}
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.pending = false
-		p.postGen++
-	})
-	if !host.Valid() {
-		return p
-	}
-	var box ui.Element
-	host.Children(func() {
-		box = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	if box.Valid() {
-		box.Draw(func(painter *ui.Painter, _ ui.Rect) {
-			p.sample(painter.Theme(), painter.Disabled())
-		})
-	}
-	return p
-}
-
-func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool) {
-	if p == nil || !p.alive {
-		return
-	}
-	baseTok := p.palette.Base.Peek()
-	var desiredTheme *ui.Theme
-	if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-		cp := *nt
-		desiredTheme = &cp
-	}
-	themeChanged := !paintutil.SameTheme(desiredTheme, p.palette.Override.Peek())
-	disChanged := paintDisabled != p.disSig.Peek()
-	if !themeChanged && !disChanged {
-		if p.pending {
-			p.pending = false
-			p.postGen++
-		}
-		return
-	}
-	if p.pending && p.pendingDis == paintDisabled && paintutil.SameTheme(p.pendingTheme, desiredTheme) {
-		return
-	}
-	p.postGen++
-	gen := p.postGen
-	p.pending = true
-	p.pendingDis = paintDisabled
-	p.pendingTheme = desiredTheme
-	p.c.Post(func() {
-		if !p.alive || gen != p.postGen {
-			return
-		}
-		p.pending = false
-		if p.disSig.Peek() != paintDisabled {
-			p.disSig.Set(paintDisabled)
-		}
-		if !paintutil.SameTheme(p.palette.Override.Peek(), desiredTheme) {
-			p.palette.Override.Set(desiredTheme)
-		}
-	})
-}
 
 // ReaderOptions controls annotation reading and collection. Embedded keeps the
 // selection input in flow. ReadOnly keeps highlights, markers and native copying
@@ -152,9 +66,8 @@ func Reader(state *State, d *Document, o ReaderOptions) ui.Element {
 	// Outer root carries caller layout/Disabled without internal Disabled
 	// overrides so caller-chained .Disabled(true) is never clobbered.
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
-	rootSentinel := paintutil.DisabledProbe(root)
-	probe := attachHostProbe(c, root)
-	tokens := probe.palette.WithPreferences(c)
+	probe := paintutil.ObserveHost(root)
+	tokens := probe.Tokens().WithPreferences(c)
 	rootInView := root.InView(ui.InViewOptions{})
 	rootShown := root.InView(ui.InViewOptions{
 		Margin: s.Edges{Top: 1e6, Right: 1e6, Bottom: 1e6, Left: 1e6},
@@ -163,21 +76,8 @@ func Reader(state *State, d *Document, o ReaderOptions) ui.Element {
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
 
-	dirReader := ui.NewMemo(func() ui.Direction {
-		dir := c.Direction()
-		if root.Valid() {
-			root.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
-		return dir
-	})
-
-	readDoc := func() *Document { return d }
-	if o.DocumentFunc != nil {
-		m := ui.NewMemo(o.DocumentFunc)
-		readDoc = m.Get
-	}
+	dirReader := mount.WatchDirection(c, root)
+	docMemo := ui.NewMemo(readers.Live(d, o.DocumentFunc))
 	readLabel := readers.Value(o.Label, o.LabelFunc)
 	readFontSize := readers.Value(o.FontSize, o.FontSizeFunc)
 	readLineHeight := readers.Value(o.LineHeight, o.LineHeightFunc)
@@ -185,23 +85,16 @@ func Reader(state *State, d *Document, o ReaderOptions) ui.Element {
 	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
 	readOwnReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readOnLocate := func() func(Note) {
-		if o.OnLocateFunc != nil {
-			return o.OnLocateFunc()
-		}
-		return o.OnLocate
-	}
+	readOnLocate := readers.Live(o.OnLocate, o.OnLocateFunc)
 
-	reducedReader := motion.Reduced(readOwnReduce)
-	reducedMemo := ui.NewMemo(func() bool { return reducedReader.Get() })
+	reducedMemo := motion.Reduced(readOwnReduce)
 	effectiveDis := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.disSig.Get()
+		return readOwnDis() || probe.Get()
 	})
 	disabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.disSig.Peek() || paintutil.DisabledNow(root, rootSentinel)
+		return ui.Untrack(readOwnDis) || probe.Peek() || probe.IsDisabledSync()
 	}
 
-	docMemo := ui.NewMemo(readDoc)
 	sizeMemo := ui.NewMemo(func() float32 {
 		sz, _ := annotationcore.NormalizeTypography(readFontSize(), readLineHeight())
 		return sz
@@ -286,7 +179,7 @@ type readerStateDeps struct {
 	winHidden    ui.Reader[bool]
 	tokens       ui.Reader[*theme.Tokens]
 	dirReader    ui.Reader[ui.Direction]
-	reducedMemo  *ui.Memo[bool]
+	reducedMemo  ui.Reader[bool]
 	effectiveDis *ui.Memo[bool]
 	disabledNow  func() bool
 	st           *State
@@ -301,11 +194,28 @@ type readerStateDeps struct {
 	readOnLocate func() func(Note)
 }
 
-type paraItem keyutil.Indexed
+func peekLocate(read func() func(Note)) (fn func(Note)) {
+	readers.Untrack(func() { fn = read() })
+	return fn
+}
 
-// String returns the compact key shown in the automation tree.
-func (p paraItem) String() string {
-	return keyutil.HashKey("annotation-paragraph-", p.ID, strconv.Itoa(p.Index))
+type paragraphIndex struct {
+	keys      []string
+	positions map[string]int
+}
+
+func indexParagraphs(n int, prefix string, id func(int) string) paragraphIndex {
+	out := paragraphIndex{keys: make([]string, n), positions: make(map[string]int, n)}
+	for i := range n {
+		key := keyutil.HashKey(prefix, id(i), strconv.Itoa(i))
+		out.keys[i], out.positions[key] = key, i
+	}
+	return out
+}
+
+type readerParagraphs struct {
+	paragraphIndex
+	doc *Document
 }
 
 func mountReaderState(d readerStateDeps) {
@@ -351,7 +261,7 @@ func mountReaderState(d readerStateDeps) {
 
 	// React to DocumentFunc changes after mount.
 	docInit := false
-	ui.Watch(d.docMemo.Get, func(next, _ *Document) {
+	readers.WatchSnapshot(d.docMemo.Get, func(next, _ *Document) {
 		if !alive {
 			return
 		}
@@ -539,15 +449,11 @@ func mountReaderState(d readerStateDeps) {
 		return ui.Element{}
 	}
 
-	captureSelection := func() bool {
-		if !availableNow() || !scope.Valid() || inCommentInputFocus() {
-			return false
-		}
-		doc := d.docMemo.Peek()
-		if doc == nil {
-			return false
-		}
-		parts := ui.Untrack(scope.SelectedTexts)
+	selectedTexts := func() (parts []ui.SelectedText) {
+		readers.Untrack(func() { parts = scope.SelectedTexts() })
+		return parts
+	}
+	selectParts := func(doc *Document, parts []ui.SelectedText) bool {
 		if len(parts) == 0 {
 			return false
 		}
@@ -571,6 +477,17 @@ func mountReaderState(d readerStateDeps) {
 		return st.Select(doc, fromCoreRange(rng)) == nil
 	}
 
+	captureSelection := func() bool {
+		if !availableNow() || !scope.Valid() || inCommentInputFocus() {
+			return false
+		}
+		doc := d.docMemo.Peek()
+		if doc == nil {
+			return false
+		}
+		return selectParts(doc, selectedTexts())
+	}
+
 	processRelease := func() {
 		if !alive || !scope.Valid() {
 			return
@@ -587,34 +504,18 @@ func mountReaderState(d readerStateDeps) {
 		if doc == nil {
 			return
 		}
-		parts := ui.Untrack(scope.SelectedTexts)
+		parts := selectedTexts()
 		if wasCapture && availableNow() && !embeddedPress && !inCommentInputFocus() &&
 			ui.Untrack(scope.FocusWithin) && !ui.Untrack(scope.Focused) && !markerFocused() &&
 			reqDoc == doc && reqDraftGen == st.draftGen && len(parts) > 0 {
-			st.selectedScratch = st.selectedScratch[:0]
-			for _, part := range parts {
-				id, found := readerIDs[part.Element.ID()]
-				st.selectedScratch = append(st.selectedScratch, annotationcore.SelectedSpan{
-					ParagraphID: id,
-					Found:       found,
-					Text:        part.Text,
-					Start:       part.Start,
-					End:         part.End,
-				})
-			}
-			rng, ok := doc.coreDoc().ResolveSelection(st.selectedScratch)
-			clear(st.selectedScratch)
-			st.selectedScratch = st.selectedScratch[:0]
-			if ok {
-				_ = st.Select(doc, fromCoreRange(rng))
-			}
+			selectParts(doc, parts)
 			return
 		}
 		if len(clickNotes) > 0 && len(parts) == 0 && !embeddedPress && !inCommentInputFocus() &&
 			st.core.SameDocument(doc.coreDoc()) && !d.disabledNow() && !d.winHidden.Peek() {
 			if id := st.core.PickNoteClick(clickNotes); id != 0 {
 				if note, ok := st.core.NoteByID(id); ok && st.LocateNote(id) {
-					if fn := ui.Untrack(d.readOnLocate); fn != nil {
+					if fn := peekLocate(d.readOnLocate); fn != nil {
 						fn(fromCoreNote(note))
 					}
 				}
@@ -740,21 +641,15 @@ func mountReaderState(d readerStateDeps) {
 			scheduleRelease()
 		})
 
-		paraListMemo := ui.NewMemoFunc(func() []keyutil.Indexed {
-			if isDiffViewMemo.Get() {
-				return nil
-			}
+		paragraphs := ui.NewMemoFunc(func() *readerParagraphs {
 			doc := d.docMemo.Get()
-			if doc == nil {
-				return nil
+			if isDiffViewMemo.Get() || doc == nil {
+				return &readerParagraphs{}
 			}
-			n := doc.coreDoc().ParagraphCount()
-			out := make([]keyutil.Indexed, n)
-			for i := range n {
-				out[i] = keyutil.Indexed{ID: doc.coreDoc().Paragraph(i).ID, Index: i}
-			}
-			return out
-		}, slices.Equal)
+			core := doc.coreDoc()
+			idx := indexParagraphs(core.ParagraphCount(), "annotation-paragraph-", func(i int) string { return core.Paragraph(i).ID })
+			return &readerParagraphs{idx, doc}
+		}, nil)
 
 		paraDeps := readerParaDeps{
 			c:              c,
@@ -784,8 +679,11 @@ func mountReaderState(d readerStateDeps) {
 			ui.Show(isDiffViewMemo, func() {
 				renderRevisionDiff(st, d.docMemo, versionSig, d.sizeMemo, d.heightMemo, d.tokens)
 			})
-			ui.For(paraListMemo, func(item keyutil.Indexed) paraItem { return paraItem(item) }, func(item keyutil.Indexed) {
-				mountReaderParagraph(paraDeps, item.ID, item.Index)
+			ui.For(func() []string { return paragraphs.Get().keys }, func(k string) string { return k }, func(key string) {
+				rows := paragraphs.Peek()
+				if i, ok := rows.positions[key]; ok {
+					mountReaderParagraph(paraDeps, rows.doc.coreDoc().Paragraph(i).ID, i)
+				}
 			})
 
 			// Embedded selection input stays in flow below paragraphs.
@@ -829,9 +727,9 @@ func mountReaderState(d readerStateDeps) {
 		})
 
 		// Floating selection popover anchored to the shaped draft span.
-		activeDraftAnchorMemo := ui.NewMemo(func() ui.Element {
+		activeDraftAnchor := readers.Func[ui.Element](func() ui.Element {
 			_ = versionSig.Get()
-			_ = paraListMemo.Get()
+			_ = paragraphs.Get()
 			if !hasOpenSelMemo.Get() || !currentMemo.Get() {
 				return ui.Element{}
 			}
@@ -859,7 +757,7 @@ func mountReaderState(d readerStateDeps) {
 			return !availableMemo.Get() || d.readEmbedded()
 		})
 		surface.PopoverWith(ui.Element{}, popOpenSig, surface.PopoverOptions{
-			AnchorReader: activeDraftAnchorMemo,
+			AnchorReader: activeDraftAnchor,
 			WidthFunc: func() float32 {
 				return min(360, d.readerWidth(24))
 			},

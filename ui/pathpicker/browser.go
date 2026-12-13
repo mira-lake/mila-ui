@@ -26,7 +26,7 @@ func Browser(state *State, o Options) ui.Element {
 	g := mountGate(root)
 	key, current := trackOwner(func() owner { return owner{state: readers.Resolve(state, o.StateFunc)} })
 	root.Children(func() {
-		mount.Keyed(key.Get, func(id owner) {
+		mount.Keyed(key, func(id owner) {
 			if id.state == nil {
 				return
 			}

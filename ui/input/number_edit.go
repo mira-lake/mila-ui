@@ -4,13 +4,14 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 // numberActions coordinates events between the persistent display and
 // successive native editors. Each editor installs its own key handlers.
 type numberActions struct {
 	binding    *numberBinding
-	probe      *disabledProbe
+	probe      *paintutil.HostProbe
 	active     func() bool
 	showEditor *ui.Memo[bool]
 
@@ -47,12 +48,12 @@ func (a *numberActions) commitBlur() {
 func (a *numberActions) watchBlur(c *ui.Context) {
 	// A programmatic blur can also be the result of a disabled ancestor.
 	// Wait for paint to distinguish them, then write outside the draw.
-	a.probe.SetOnPaint(func(disabled bool) {
+	a.probe.BeforePaint = func() {
 		pending := a.pending
 		if pending == nil {
 			return
 		}
-		if disabled {
+		if a.probe.IsDisabledSync() {
 			a.pending = nil
 			return
 		}
@@ -66,7 +67,7 @@ func (a *numberActions) watchBlur(c *ui.Context) {
 				a.commitBlur()
 			}
 		})
-	})
+	}
 }
 
 func (a *numberActions) stepFromEditor(ed, frame ui.Element, mult int64) {

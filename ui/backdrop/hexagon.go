@@ -299,6 +299,13 @@ func resolveHexPalette(tok *theme.Tokens) hexPalette {
 	}
 }
 
+func hexValue[T any](value T, reader ui.Reader[T]) func() T {
+	if readers.IsNil(reader) {
+		return readers.Fixed(value)
+	}
+	return reader.Get
+}
+
 // Hexagon builds a clipped container that paints a responsive pointy-top
 // hexagonal honeycomb backdrop behind body. At rest and once settled dismissed
 // the backdrop requests zero animation frames. Moving a hover-capable pointer
@@ -321,23 +328,16 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	hasCellSizeReader := !readers.IsNil(o.CellSizeReader)
-	hasCellGapReader := !readers.IsNil(o.CellGapReader)
-	hasNoEdgeFadeReader := !readers.IsNil(o.NoEdgeFadeReader)
-	hasFadeDurReader := !readers.IsNil(o.FadeDurationReader)
-	hasReduceReader := !readers.IsNil(o.ReduceMotionReader)
-	hasDismissedReader := !readers.IsNil(o.DismissedReader)
-	hasExitStyleReader := !readers.IsNil(o.ExitStyleReader)
-	hasExitOriginXReader := !readers.IsNil(o.ExitOriginXReader)
-	hasExitOriginYReader := !readers.IsNil(o.ExitOriginYReader)
-	hasExitDurReader := !readers.IsNil(o.ExitDurationReader)
-
-	var reduced ui.Reader[bool]
-	if hasReduceReader {
-		reduced = motion.Reduced(o.ReduceMotionReader.Get)
-	} else {
-		reduced = motion.Reduced(o.ReduceMotion)
-	}
+	readCellSize := hexValue(o.CellSize, o.CellSizeReader)
+	readCellGap := hexValue(o.CellGap, o.CellGapReader)
+	readNoEdgeFade := hexValue(o.NoEdgeFade, o.NoEdgeFadeReader)
+	readFadeDuration := hexValue(o.FadeDuration, o.FadeDurationReader)
+	readDismissed := hexValue(o.Dismissed, o.DismissedReader)
+	readExitStyle := hexValue(o.ExitStyle, o.ExitStyleReader)
+	readExitOriginX := hexValue(o.ExitOriginX, o.ExitOriginXReader)
+	readExitOriginY := hexValue(o.ExitOriginY, o.ExitOriginYReader)
+	readExitDuration := hexValue(o.ExitDuration, o.ExitDurationReader)
+	reduced := motion.Reduced(hexValue(o.ReduceMotion, o.ReduceMotionReader))
 
 	st := &hexState{disabledUnknown: true}
 	alive := true
@@ -352,58 +352,22 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 	inView := root.InView(ui.InViewOptions{})
 
 	readConfig := func() hexConfig {
-		cellSize := o.CellSize
-		if hasCellSizeReader {
-			cellSize = o.CellSizeReader.Get()
-		}
-		cellGap := o.CellGap
-		if hasCellGapReader {
-			cellGap = o.CellGapReader.Get()
-		}
-		noEdgeFade := o.NoEdgeFade
-		if hasNoEdgeFadeReader {
-			noEdgeFade = o.NoEdgeFadeReader.Get()
-		}
-		fadeDur := o.FadeDuration
-		if hasFadeDurReader {
-			fadeDur = o.FadeDurationReader.Get()
-		}
-		dismissed := o.Dismissed
-		if hasDismissedReader {
-			dismissed = o.DismissedReader.Get()
-		}
-		exitStyle := o.ExitStyle
-		if hasExitStyleReader {
-			exitStyle = o.ExitStyleReader.Get()
-		}
-		exitOriginX := o.ExitOriginX
-		if hasExitOriginXReader {
-			exitOriginX = o.ExitOriginXReader.Get()
-		}
-		exitOriginY := o.ExitOriginY
-		if hasExitOriginYReader {
-			exitOriginY = o.ExitOriginYReader.Get()
-		}
-		exitDur := o.ExitDuration
-		if hasExitDurReader {
-			exitDur = o.ExitDurationReader.Get()
-		}
 		spec := backdropcore.NormalizeSpec(backdropcore.HexSpec{
-			CellSize:     cellSize,
-			CellGap:      cellGap,
-			NoEdgeFade:   noEdgeFade,
-			FadeDuration: fadeDur,
+			CellSize:     readCellSize(),
+			CellGap:      readCellGap(),
+			NoEdgeFade:   readNoEdgeFade(),
+			FadeDuration: readFadeDuration(),
 		})
-		ox, oy := backdropcore.NormalizeExitOrigin(exitOriginX, exitOriginY)
+		ox, oy := backdropcore.NormalizeExitOrigin(readExitOriginX(), readExitOriginY())
 		return hexConfig{
 			spec:         spec,
 			metrics:      backdropcore.ComputeMetrics(spec),
 			reduced:      reduced.Get(),
-			dismissed:    dismissed,
-			exitStyle:    toCoreExitStyle(exitStyle),
+			dismissed:    readDismissed(),
+			exitStyle:    toCoreExitStyle(readExitStyle()),
 			exitOriginX:  ox,
 			exitOriginY:  oy,
-			exitDuration: backdropcore.NormalizeExitDuration(exitDur),
+			exitDuration: backdropcore.NormalizeExitDuration(readExitDuration()),
 			winHidden:    winHidden.Get(),
 			winActive:    winActive.Get(),
 			inView:       inView.Get(),
@@ -550,8 +514,8 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 
 		gridLayer.Children(func() {
 			trailLayer = ui.Box().Style(paintutil.CanvasStyle)
-			if hasDismissedReader {
-				trailLayer.IgnoreInput(o.DismissedReader.Get)
+			if !readers.IsNil(o.DismissedReader) {
+				trailLayer.IgnoreInput(readDismissed)
 			} else if o.Dismissed {
 				trailLayer.IgnoreInput(true)
 			}

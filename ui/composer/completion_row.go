@@ -87,7 +87,7 @@ type completionRows struct {
 	width     float32
 }
 
-func (rows *completionRows) render(index int) bool {
+func (rows *completionRows) render(index int) {
 	state, tok := rows.state, *rows.tokens.Peek()
 	m := &rows.session.matches[index]
 	active := func() bool { return index == rows.active.Get() }
@@ -133,8 +133,6 @@ func (rows *completionRows) render(index int) bool {
 			on := active()
 			return s.Of(tok.InteractiveStyle(on, false, false), s.Hover(tok.InteractiveStyle(on, true, false)), s.Pressed(tok.InteractiveStyle(on, true, true)))
 		}))
-	}
-	if !tok.Traits.StrokeElevation {
 		c := ui.Current()
 		ui.Watch(active, func(_, _ bool) { row.Repaint() })
 		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -162,14 +160,12 @@ func (rows *completionRows) render(index int) bool {
 				} else if selectedVariant != "" {
 					ui.Row().Style(s.NoShrink(true), s.Padding(0, 4)).Children(func() {
 						ui.Text(selectedVariant).
-							Style(s.Dynamic(func() s.Attr { return microMuted(rows.tokens.Get()) }), s.SingleLine(true))
+							Style(microStyle(rows.tokens), s.SingleLine(true))
 					})
 				}
 			})
 		}
 	})
-
-	return rowHovered
 }
 
 func (rows *completionRows) mainButton(m *completionMatch, active func() bool, stackVariants, rowHovered bool) {
@@ -315,9 +311,9 @@ func (rows *completionRows) folderButton(m *completionMatch, isActive, rowHovere
 	style := button.Style{Size: button.Compact, Variant: button.Quiet, ReduceMotion: rows.options.ReduceMotion}
 	var drill ui.Element
 	if isActive {
-		drill = button.Button("Tab", button.Options{Style: style, EndIcon: forwardChevron(ui.Untrack(c.Direction))}).Label(label)
+		drill = button.Button("Tab", button.Options{Style: style, EndIcon: forwardChevron(peekDirection(c))}).Label(label)
 	} else {
-		drill = button.IconButton(label, forwardChevron(ui.Untrack(c.Direction)), style)
+		drill = button.IconButton(label, forwardChevron(peekDirection(c)), style)
 	}
 	drill.KeepFocus().TabStop(false)
 	color := tok.Text.Muted

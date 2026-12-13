@@ -330,10 +330,8 @@ func (v *view) openLink() {
 
 func (v *view) linkPanel(anchor ui.Element) {
 	doc := v.doc
-	selection := ui.Untrack(func() [2]int {
-		a, b := doc.Selection()
-		return [2]int{a, b}
-	})
+	var selection [2]int
+	readers.Untrack(func() { selection[0], selection[1] = doc.Selection() })
 	version := ui.Untrack(doc.Version)
 	existing := v.linkURL.Peek() != ""
 	title := v.label("LinkTitle")
@@ -395,35 +393,43 @@ func (v *view) linkPanel(anchor ui.Element) {
 	})
 }
 
-type slashRow struct {
-	index     int
-	id, label string
+type slashList struct {
+	keys  []string
+	items []filteredSlashItem
+	index map[string]int
 }
-
-// String returns the compact key shown in the automation tree.
-func (r slashRow) String() string { return "slash-" + r.id }
 
 func (v *view) slashPanel(anchor ui.Element) {
 	surface.PopoverWith(anchor, v.slash, surface.PopoverOptions{
 		Width: 248, MaxHeight: 280, Padding: theme.SpaceMicro, Gap: theme.SpaceHairline, Placement: surface.PlacementBelowStart,
 		Role: ui.RoleMenu, LabelFunc: v.label("SlashLabel"), Configure: v.panelGuard,
 	}, func() {
-		items := ui.NewMemoFunc(v.slashItems, nil)
-		ui.Show(func() bool { return len(items.Get()) == 0 }, func() {
+		items := ui.NewMemoFunc(func() *slashList {
+			rows := v.slashItems()
+			list := &slashList{make([]string, len(rows)), rows, make(map[string]int, len(rows))}
+			for i, row := range rows {
+				key := "slash-" + row.cmd.id
+				list.keys[i], list.index[key] = key, i
+			}
+			return list
+		}, nil)
+		ui.Show(func() bool { return len(items.Get().keys) == 0 }, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Padding(theme.SpaceTight, theme.SpaceControl)).Children(func() {
 				ui.Text(v.label("SlashEmpty")).Style(theme.TextRoleStyle(theme.TextCaption), s.TextColor(s.Palette.TextMuted))
 			})
 		})
-		ui.For(func() []slashRow {
-			var rows []slashRow
-			for i, item := range items.Get() {
-				rows = append(rows, slashRow{i, item.cmd.id, item.label})
+		ui.For[string, string](func() []string { return items.Get().keys }, func(k string) string { return k }, func(key string) {
+			list := items.Peek()
+			cmd := list.items[list.index[key]].cmd
+			label := func() string {
+				list := items.Get()
+				if i, ok := list.index[key]; ok {
+					return list.items[i].label
+				}
+				return ""
 			}
-			return rows
-		}, func(r slashRow) slashRow { return r }, func(r slashRow) {
-			cmd := items.Peek()[r.index].cmd
-			selected := func() bool { return v.slashIndex.Get() == r.index }
-			b := button.Button(r.label, button.Options{
+			selected := func() bool { return v.slashIndex.Get() == items.Get().index[key] }
+			b := button.Button(label, button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small, SelectedFunc: selected, ReduceMotionFunc: v.reduced},
 				Content: func() {
 					color := func(hint bool) s.Attr {
@@ -439,7 +445,7 @@ func (v *view) slashPanel(anchor ui.Element) {
 						})
 					}
 					ui.Icon(cmd.icon()).Style(s.Size(theme.IconSmall), color(false), s.NoShrink(true)).AccessHidden(true)
-					ui.Text(r.label).Style(s.SingleLine(true), theme.TextRoleStyle(theme.TextCaption), s.FontWeight(s.Medium), s.MinWidth(0), s.Shrink(1))
+					ui.Text(label).Style(s.SingleLine(true), theme.TextRoleStyle(theme.TextCaption), s.FontWeight(s.Medium), s.MinWidth(0), s.Shrink(1))
 					ui.Box().Style(s.Grow(1))
 					ui.Text(cmd.syntax).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
 						t := v.tokens.Get().Typography

@@ -210,6 +210,21 @@ func (p *HostProbe) IsDisabledSync() bool {
 	return DisabledNow(p.box, p.probe)
 }
 
+// PublishDisabled records a synchronously observed disabled state so a
+// subsequent paint observes the recovery edge and notifies reactive watchers.
+func (p *HostProbe) PublishDisabled(disabled bool) {
+	if p == nil || !p.alive {
+		return
+	}
+	if disabled && !p.disabled {
+		p.edges++
+	}
+	p.disabled = disabled
+	if p.signal != nil {
+		p.signal.Set(disabled)
+	}
+}
+
 // DisabledEdges invalidates presses even when the host is enabled again.
 func (p *HostProbe) DisabledEdges() uint64 {
 	if p == nil {

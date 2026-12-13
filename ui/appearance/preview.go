@@ -5,7 +5,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -15,9 +17,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (u controls) workbench(st *ThemePickerState, value ui.Reader[SettingsValue], width func() float32) {
+func (u controls) workbench(st *ThemePickerState, value ui.Reader[*SettingsValue], width func() float32) {
 	parent := theme.TokensOf()
-	opts := ui.NewMemo(func() theme.AppearanceOptions {
+	opts := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions {
 		v := value.Get().Theme
 		if v.Accent.Themed() {
 			v.Accent = parent.Get().Native.Resolve(v.Accent)
@@ -65,7 +67,7 @@ func (u controls) workbench(st *ThemePickerState, value ui.Reader[SettingsValue]
 
 func (u controls) sidebar(stacked ui.Reader[bool]) {
 	sidebar := ui.Column()
-	dir := elementDirection(sidebar)
+	dir := mount.WatchDirection(ui.Current(), sidebar)
 	sidebar.Style(s.Padding(10, 8), s.Gap(4), s.NoShrink(true), theme.Style(func(t *theme.Tokens) s.Attr {
 		return s.Of(s.Background(t.RestingSurface(t.Surface.Base)), s.BorderColor(t.Border.Hairline))
 	}), s.Dynamic(func() s.Attr {
@@ -124,7 +126,7 @@ func (u controls) sidebar(stacked ui.Reader[bool]) {
 	})
 }
 
-func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[SettingsValue]) {
+func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]) {
 	card.ToolCall(st.toolExpanded, card.ToolCallOptions{
 		Succeeded: true, Icon: icons.FileSearch(), IconTone: card.ToolIconInspect,
 		NameFunc: u.label("appearanceSandboxToolTitle"), SummaryFunc: u.label("appearanceSandboxToolSummary"), Elapsed: "18ms",
@@ -145,9 +147,9 @@ func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[SettingsValue]) 
 		})).Children(func() {
 			ui.Text(func() string {
 				if v.Get().Theme.PanelMaterial == theme.PanelTranslucent && !tokens.Get().OpaqueFloating() {
-					return u.locale.Get().text("appearanceMaterialTranslucent")
+					return u.locale().text("appearanceMaterialTranslucent")
 				}
-				return u.locale.Get().text("appearanceMaterialSolid")
+				return u.locale().text("appearanceMaterialSolid")
 			}).Style(microFont(), s.SingleLine(true), paintutil.SecondaryText(tokens))
 		})
 	})
@@ -157,7 +159,7 @@ func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[SettingsValue]) 
 	})
 }
 
-func (u controls) sampleReading(v ui.Reader[SettingsValue]) {
+func (u controls) sampleReading(v ui.Reader[*SettingsValue]) {
 	markdown.MarkdownReader(nil, u.label("appearanceSandboxMarkdown"), markdown.MarkdownReaderOptions{
 		StyleFunc: func() codeblock.CodeStyle { return v.Get().CodeStyle }, HideHeader: true, ReduceMotionFunc: u.reduced, DisabledFunc: u.disabled,
 	})
@@ -175,7 +177,7 @@ func (u controls) sampleReading(v ui.Reader[SettingsValue]) {
 				case ReadingWidthWide:
 					return "960 / 960"
 				case ReadingWidthFull:
-					return u.locale.Get().text("appearanceSandboxFullCap")
+					return u.locale().text("appearanceSandboxFullCap")
 				default:
 					return "680 / 680"
 				}
@@ -184,12 +186,12 @@ func (u controls) sampleReading(v ui.Reader[SettingsValue]) {
 			ui.Text(func() string {
 				policy := v.Get().Motion
 				if policy.ReduceMotion {
-					return u.locale.Get().text("appearanceMotionReducedShort")
+					return u.locale().text("appearanceMotionReducedShort")
 				}
 				if policy.MaxFPS > 0 {
 					return fmt.Sprintf("%d FPS", int(policy.MaxFPS))
 				}
-				return u.locale.Get().text("appearanceFPSAutoShort")
+				return u.locale().text("appearanceFPSAutoShort")
 			}).Style(badge, s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Tertiary })))
 		})
 	})

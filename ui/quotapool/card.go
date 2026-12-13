@@ -28,20 +28,22 @@ type detail struct {
 }
 
 func (card *detail) available() bool {
-	return !card.host.syncDisabled() && !card.pool.Peek().Disabled && (card.item == nil || card.item.owns())
+	return !card.host.IsDisabledSync() && !card.pool.Peek().Disabled && (card.item == nil || card.item.owns())
 }
 
 type cardAction struct {
-	id   string
-	rail railAction
+	id         string
+	owner      railOwner
+	generation uint64
 }
 
 func (card *detail) owner() cardAction {
-	v := cardAction{id: card.pool.Peek().ID}
+	var target cardAction
 	if card.item != nil {
-		v.rail = card.item.rail.action()
+		target = card.item.rail.action()
 	}
-	return v
+	target.id = card.pool.Peek().ID
+	return target
 }
 
 // DetailCard renders the grouped quota breakdown with compact capacity bars.
@@ -183,8 +185,8 @@ func (card *detail) header() {
 					btn := button.IconButton(label, icons.X(),
 						button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: card.still.Get}).Key("quotapool-card-close")
 					card.tooltip(btn, label)
-					bindAction(btn, card.owner, card.available, func(bool) {
-						if fn := ui.Untrack(closeCard); fn != nil && ui.Untrack(showClose) {
+					bindAction(btn, card.host.HostProbe, card.owner, card.available, func(bool) {
+						if fn := peekAction(closeCard); fn != nil && ui.Untrack(showClose) {
 							fn()
 						}
 					})
@@ -222,9 +224,12 @@ func (card *detail) modeButton(action func() func(DisplayMode)) {
 			s.Pressed(s.Background(tone.SurfacePressed), s.TextColor(highlight)),
 			s.Disabled(s.Background(tok.Disabled.Surface), s.TextColor(tok.Text.Muted), s.BorderColor(tok.Disabled.Border)))
 	}))
-	bindAction(btn, card.owner, card.available, func(bool) {
-		if fn := ui.Untrack(action); fn != nil {
-			fn(DisplayMode(metercore.NextDisplayMode(metercore.DisplayMode(ui.Untrack(card.mode)))))
+	bindAction(btn, card.host.HostProbe, card.owner, card.available, func(bool) {
+		var fn func(DisplayMode)
+		var mode DisplayMode
+		readers.Untrack(func() { fn = action(); mode = card.mode() })
+		if fn != nil {
+			fn(DisplayMode(metercore.NextDisplayMode(metercore.DisplayMode(mode))))
 		}
 	})
 	btn.Children(func() {

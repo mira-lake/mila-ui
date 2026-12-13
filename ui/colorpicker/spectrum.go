@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -118,7 +119,7 @@ func spectrumCanvas(
 	canAnimate := func() bool {
 		return !reduced.Get() && !winHidden.Get() && winActive.Get() && inView.Get() && !readDisabled()
 	}
-	ui.Watch(func() [2]bool {
+	readers.WatchSnapshot(func() [2]bool {
 		return [2]bool{draggingSig.Get(), canAnimate()}
 	}, func(next, _ [2]bool) {
 		target := float32(1)
@@ -169,7 +170,7 @@ func spectrumCanvas(
 			next := st.hsv
 			next.S = u
 			next.V = v
-			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), ui.Untrack(readOnChange))
+			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), peekChange(readOnChange))
 		}
 	}
 
@@ -237,7 +238,7 @@ func spectrumCanvas(
 			next := st.hsv
 			next.S = colorcore.Clamp01(next.S + ds)
 			next.V = colorcore.Clamp01(next.V + dv)
-			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), ui.Untrack(readOnChange))
+			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), peekChange(readOnChange))
 			return true
 		}
 		switch ev.Key {
@@ -256,7 +257,7 @@ func spectrumCanvas(
 			cancelDrag()
 			next := st.hsv
 			next.S = 0
-			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), ui.Untrack(readOnChange))
+			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), peekChange(readOnChange))
 			return true
 		case ui.KeyEnd:
 			if ev.Mods != 0 {
@@ -266,14 +267,14 @@ func spectrumCanvas(
 			next := st.hsv
 			next.S = 1
 			next.V = 1
-			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), ui.Untrack(readOnChange))
+			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), peekChange(readOnChange))
 			return true
 		}
 		return false
 	})
 
 	// Repaint when HSV, thumb scale, focus visibility, direction, or theme changes.
-	ui.Watch(func() [6]uint64 {
+	readers.WatchSnapshot(func() [6]uint64 {
 		st.track()
 		_ = tokens.Get()
 		var fv uint64

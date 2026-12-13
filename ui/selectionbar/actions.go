@@ -1,13 +1,15 @@
 package selectionbar
 
 import (
-	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -24,73 +26,19 @@ type actionIndex struct {
 	byID map[string]Action
 }
 
-// attachReleaseGuard protects a focusable control when an ancestor becomes
-// disabled between primary PointerPress and PointerRelease with no intervening
-// frame. Disabling an ancestor synchronously clears focus; an off-button
-// release never leaks into a later keyboard activation because the flag resets
-// on post-release cleanup and whenever focus returns to the control.
-func attachReleaseGuard(c *ui.Context, el ui.Element) func() bool {
-	var pointerPressed bool
-	var hadFocus bool
-	var rejectActive bool
-	var rejectSeq uint64
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerPressed = true
-				hadFocus = ui.Untrack(el.Focused)
-				rejectActive = false
-			}
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				lostFocus := pointerPressed && hadFocus && !ui.Untrack(el.Focused)
-				pointerPressed = false
-				hadFocus = false
-				if lostFocus {
-					rejectActive = true
-					rejectSeq++
-					seq := rejectSeq
-					c.Post(func() {
-						if rejectSeq == seq {
-							rejectActive = false
-						}
-					})
-				}
-			}
-		case ui.PointerCancel:
-			pointerPressed = false
-			hadFocus = false
-			rejectActive = false
-		}
-	})
-	return func() bool {
-		if !rejectActive {
-			return false
-		}
-		if ui.Untrack(el.Focused) {
-			rejectActive = false
-			return false
-		}
-		rejectActive = false
-		return true
-	}
-}
-
 // actionButtons renders each host action as a keyed native button. Comparable
 // string keys drive ui.For so non-nil OnClick closures never force spurious
 // row remounts, while the visible label and callbacks update in place.
 func actionButtons(
-	c *ui.Context,
 	snapSig *ui.Signal[barSnapshot],
 	exitingSig *ui.Signal[bool],
 	reduced ui.Reader[bool],
-	probe *scopeProbe,
+	probe *paintutil.HostProbe,
 	readCount func() int,
 	readActions func() []Action,
 	o Options,
 ) {
-	indexMemo := ui.NewMemoFunc(func() actionIndex {
+	indexMemo := ui.NewMemoFunc(func() *actionIndex {
 		actions := snapSig.Get().actions
 		keys := make([]string, len(actions))
 		byID := make(map[string]Action, len(actions))
@@ -99,14 +47,10 @@ func actionButtons(
 			keys[i] = k
 			byID[k] = a
 		}
-		return actionIndex{keys: keys, byID: byID}
+		return &actionIndex{keys: keys, byID: byID}
 	}, nil)
 
-	keysMemo := ui.NewMemoFunc(func() []string {
-		return indexMemo.Get().keys
-	}, slices.Equal)
-
-	ui.For(keysMemo.Get, func(k string) string { return k }, func(key string) {
+	ui.For[string, string](func() []string { return indexMemo.Get().keys }, func(k string) string { return k }, func(key string) {
 		readAction := func() Action {
 			return indexMemo.Get().byID[key]
 		}
@@ -143,14 +87,14 @@ func actionButtons(
 			s.Shrink(1),
 		)
 
-		blocked := attachReleaseGuard(c, b)
+		guard := mount.GuardPress(b, probe, nil, nil)
 		b.OnClick(func() {
-			if blocked() || probe.peekDisabled() || exitingSig.Peek() || ui.Untrack(readCount) <= 0 {
+			if !guard.AllowClick() || exitingSig.Peek() || ui.Untrack(readCount) <= 0 {
 				return
 			}
 			a := peekAction()
 			if o.ActionsFunc != nil {
-				live := ui.Untrack(readActions)
+				live := readers.UntrackValue(readActions)
 				found := false
 				for i, cand := range live {
 					if selectionActionKey(i, cand.ID) == key {
@@ -177,7 +121,7 @@ func clearButton(
 	c *ui.Context,
 	exitingSig *ui.Signal[bool],
 	reduced ui.Reader[bool],
-	probe *scopeProbe,
+	probe *paintutil.HostProbe,
 	readCount func() int,
 	o Options,
 ) {
@@ -192,9 +136,9 @@ func clearButton(
 		ReduceMotionFunc: reduced.Get,
 	})
 	if o.OnClear != nil {
-		blocked := attachReleaseGuard(c, b)
+		guard := mount.GuardPress(b, probe, nil, nil)
 		b.OnClick(func() {
-			if blocked() || probe.peekDisabled() || exitingSig.Peek() || ui.Untrack(readCount) <= 0 {
+			if !guard.AllowClick() || exitingSig.Peek() || ui.Untrack(readCount) <= 0 {
 				return
 			}
 			o.OnClear()

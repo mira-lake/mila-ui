@@ -44,7 +44,7 @@ func bindActionRing(el ui.Element, probe *paintutil.HostProbe, tokens ui.Reader[
 	c := ui.Current()
 	previous := probe.Tokens().Override.Peek()
 	pending := false
-	ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+	readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
 		apply()
 		current := probe.Tokens().Override.Peek()
 		if current == previous {
@@ -68,11 +68,9 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 	readSummary := readers.Value(o.Summary, o.SummaryFunc)
 	readModified := readers.Value(o.Modified, o.ModifiedFunc)
 	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
+	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
 
-	ownDisabled := ui.NewMemo(readOwnDis)
-	reduced := combineReduce(readReduce)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	localOpen := ui.NewSignal(false)
 	activeExpandedMemo := ui.NewMemo(func() *ui.Signal[bool] {
@@ -92,23 +90,19 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 	})
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0))
-	probe := paintutil.ObserveHost(root)
+	probe, hostDisabled := settingsHost(root, ownDisabled)
 	tokens := ui.NewMemo(probe.Tokens().Get)
-	dirMemo := ui.NewMemo(func() ui.Direction { return mount.Direction(c, root) })
-	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.Get()
-	})
-	root.AccessDisabled(hostDisabled)
+	direction := mount.WatchDirection(c, root)
 
 	rootInView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	canAnimMemo := ui.NewMemo(func() bool {
+	canAnim := func() bool {
 		return !hostDisabled.Get() && !reduced.Get() && !winHidden.Get() && winActive.Get() && rootInView.Get()
-	})
+	}
 
 	initTarget := float32(0)
-	if ui.Untrack(isOpenMemo.Get) {
+	if isOpenMemo.Peek() {
 		initTarget = 1
 	}
 	progress := ui.NewAnimated(initTarget, motion.DisclosureReveal())
@@ -127,7 +121,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 			progress.Stop()
 			return
 		}
-		disNow := ownDisabled.Peek() || probe.IsDisabledSync()
+		disNow := ui.Untrack(ownDisabled) || probe.IsDisabledSync()
 		animNow := !disNow && !reduced.Peek() && !winHidden.Peek() && winActive.Peek() && rootInView.Peek()
 		if animNow {
 			progress.Set(target)
@@ -138,7 +132,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 	})
 
 	// Stop in-flight motion immediately whenever any guard engages.
-	ui.Watch(canAnimMemo.Get, func(ok, _ bool) {
+	ui.Watch(canAnim, func(ok, _ bool) {
 		if !ok && !ui.Untrack(progress.Settled) {
 			target := float32(0)
 			if isOpenMemo.Peek() {
@@ -149,9 +143,8 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 		}
 	})
 
-	hasSummaryMemo := ui.NewMemo(func() bool { return readSummary() != "" })
-	hasDescMemo := ui.NewMemo(func() bool { return readDesc() != "" })
-	hasModMemo := ui.NewMemo(readModified)
+	hasSummary := hasText(readSummary)
+	hasDesc := hasText(readDesc)
 
 	root.Children(func() {
 		header := ui.Column().
@@ -175,14 +168,10 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 				}),
 			)
 		if !nested {
-			attachModifiedGutter(header, tokens, dirMemo, readSurface, readModified, ownDisabled)
+			attachModifiedGutter(header, tokens, direction, readSurface, readModified, ownDisabled)
 		}
 
-		headerHovered := ui.NewSignal(false)
-		header.OnHover(func(in bool) { headerHovered.Set(in) })
-		rowActiveMemo := ui.NewMemo(func() bool {
-			return !hostDisabled.Get() && (headerHovered.Get() || header.FocusWithin())
-		})
+		rowActive := rowActivity(header, hostDisabled)
 
 		renderTrailingMeta := func(hidden bool) {
 			right := ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center))
@@ -190,7 +179,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 				right.AccessHidden(true).PassThrough(true).IgnoreInput(true).Style(s.Opacity(0))
 			}
 			right.Children(func() {
-				ui.Show(hasSummaryMemo, func() {
+				ui.Show(hasSummary, func() {
 					sum := ui.Text(readSummary).Style(
 						s.MaxWidth(96),
 						s.MinWidth(0),
@@ -218,19 +207,19 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 					}
 				})
 
-				chevronIconMemo := ui.NewMemo(func() *ui.SVG {
-					if dirMemo.Get() == ui.RightToLeft {
+				chevronIcon := func() *ui.SVG {
+					if direction.Get() == ui.RightToLeft {
 						return icons.ChevronLeft()
 					}
 					return icons.ChevronRight()
-				})
-				ic := ui.Icon(chevronIconMemo).AccessHidden(true).Style(
+				}
+				ic := ui.Icon(chevronIcon).AccessHidden(true).Style(
 					s.Width(14),
 					s.Height(14),
 					s.NoShrink(true),
 					s.Rotate(func() float32 {
 						p := progress.Get()
-						if dirMemo.Get() == ui.RightToLeft {
+						if direction.Get() == ui.RightToLeft {
 							return -90 * p
 						}
 						return 90 * p
@@ -238,7 +227,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
 						ink := tok.Text.Muted
-						if rowActiveMemo.Get() {
+						if rowActive() {
 							ink = tok.Text.Secondary
 						}
 						return s.Of(
@@ -281,12 +270,12 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 								Children(o.Leading)
 							leadingSize = leading.Size()
 						}
-						renderTitleLine(c, probe, tokens, readTitle, func() string { return "" }, func() Tone { return ToneNeutral }, readModified, readResetLabel, o.OnReset, nil, ownDisabled, hostDisabled, reduced, rowActiveMemo, true, nested)
+						renderTitleLine(c, probe, tokens, readTitle, readers.Empty, func() Tone { return ToneNeutral }, readModified, readResetLabel, o.OnReset, nil, ownDisabled, hostDisabled, reduced, rowActive, true, nested)
 					})
 					renderTrailingMeta(false)
 				})
 
-				ui.Show(hasDescMemo, func() {
+				ui.Show(hasDesc, func() {
 					ui.Text(readDesc).Style(
 						s.Width(s.Fill),
 						s.LineHeight(1.45),
@@ -304,7 +293,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 
 			// Primary flow child: trigger owns full-row sizing, click/hover/focus ring,
 			// and comes FIRST in keyboard Tab order.
-			trigger = settingsAction(readTitle, ownDisabled.Get, renderTrigger).
+			trigger = settingsAction(readTitle, ownDisabled, renderTrigger).
 				Role(ui.RoleDisclosure).
 				Expanded(isOpenMemo).
 				Style(
@@ -327,14 +316,14 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 
 			// On OLED black, paint a subtle leading hover bar when hovered & unmodified.
 			triggerHovered := ui.NewSignal(false)
-			trigger.OnHover(func(in bool) { triggerHovered.Set(in) })
+			trigger.OnHover(triggerHovered.Set)
 			ui.Watch(triggerHovered.Get, func(_, _ bool) {
 				if trigger.Valid() {
 					trigger.Repaint()
 				}
 			})
 			trigger.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if p.Disabled() || ownDisabled.Peek() || ui.Untrack(readModified) {
+				if p.Disabled() || ui.Untrack(ownDisabled) || ui.Untrack(readModified) {
 					return
 				}
 				if !trigger.Valid() || !triggerHovered.Peek() {
@@ -346,7 +335,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 				}
 				surf := ui.Untrack(readSurface)
 				pv, _, _ := rowPadding(surf, nested)
-				rtl := dirMemo.Peek() == ui.RightToLeft
+				rtl := direction.Peek() == ui.RightToLeft
 				insetY := min(pv, r.H*0.24)
 				h := max(float32(0), r.H-insetY*2)
 				if h <= 0 {
@@ -379,7 +368,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 			// inline reset button at the exact title-adjacent coordinate without
 			// nesting interactive controls inside trigger, keeping trigger 1st and
 			// reset 2nd in keyboard Tab order.
-			ui.Show(hasModMemo, func() {
+			ui.Show(readModified, func() {
 				overlay := ui.Row().
 					PassThrough(true).
 					Style(
@@ -422,7 +411,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 									s.Height(func() s.Length { return s.Px(leadingSize.Get().Height) }),
 								)
 						}
-						renderOverlayResetLine(c, probe, tokens, readTitle, readResetLabel, o.OnReset, ownDisabled, hostDisabled, reduced, rowActiveMemo, nested)
+						renderOverlayResetLine(c, probe, tokens, readTitle, readResetLabel, o.OnReset, ownDisabled, hostDisabled, reduced, rowActive, nested)
 					})
 					renderTrailingMeta(true)
 				})
@@ -430,27 +419,27 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 		})
 
 		// Keep the hidden subtree mounted so editors retain native undo and selection.
-		bodyDisabledMemo := ui.NewMemo(func() bool {
-			return !isOpenMemo.Get() || ownDisabled.Get()
-		})
+		bodyDisabled := func() bool {
+			return !isOpenMemo.Get() || ownDisabled()
+		}
 		bodyDimDisabledMemo := ui.NewMemo(func() bool {
-			return isOpenMemo.Get() && ownDisabled.Get()
+			return isOpenMemo.Get() && ownDisabled()
 		})
-		bodyAccessHiddenMemo := ui.NewMemo(func() bool {
+		bodyAccessHidden := func() bool {
 			return !isOpenMemo.Get()
-		})
-		bodyHiddenMemo := ui.NewMemo(func() bool {
+		}
+		bodyHidden := func() bool {
 			return content == nil || (!isOpenMemo.Get() && progress.Get() == 0)
-		})
+		}
 
 		var inner ui.Element
 		var innerSize ui.Reader[ui.Size]
 
 		clip := ui.Column().
-			Disabled(bodyDisabledMemo).
-			DimDisabled(ui.Untrack(bodyDimDisabledMemo.Get)).
-			AccessHidden(bodyAccessHiddenMemo).
-			Hidden(bodyHiddenMemo).
+			Disabled(bodyDisabled).
+			DimDisabled(bodyDimDisabledMemo.Peek()).
+			AccessHidden(bodyAccessHidden).
+			Hidden(bodyHidden).
 			Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
@@ -477,7 +466,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 			}
 		})
 		ui.Watch(isOpenMemo.Get, func(open, prev bool) {
-			if prev && !open && !ownDisabled.Peek() && !probe.IsDisabledSync() && clip.Valid() && ui.Untrack(clip.FocusWithin) && trigger.Valid() {
+			if prev && !open && !ui.Untrack(ownDisabled) && !probe.IsDisabledSync() && clip.Valid() && ui.Untrack(clip.FocusWithin) && trigger.Valid() {
 				trigger.Focus()
 			}
 		})
@@ -516,7 +505,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 				tok := paintTokens(p, tokens)
 				surf := ui.Untrack(readSurface)
 				_, phStart, _ := rowPadding(surf, nested)
-				rtl := dirMemo.Peek() == ui.RightToLeft
+				rtl := direction.Peek() == ui.RightToLeft
 				railInk := resolveColor(p, tok.Border.Subtle)
 				if surf == SurfaceGrouped {
 					// Full-bleed top seam aligns cleanly with the recessed band edges.

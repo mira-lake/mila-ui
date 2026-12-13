@@ -8,13 +8,22 @@ type executionCatalog = composercore.ExecutionCatalog
 
 type executionRows = composercore.ExecutionRows
 
-func executionProviderView(p *ExecutionProvider) composercore.ExecutionProviderView {
+type providerList []ExecutionProvider
+
+func (providers providerList) view(i int) composercore.ExecutionProviderView {
+	p := &providers[i]
 	return composercore.ExecutionProviderView{
 		ID:       p.ID,
 		Label:    p.Label,
 		Badge:    p.Badge,
 		Disabled: p.Disabled,
 	}
+}
+
+type modelCatalog []ExecutionModel
+
+func (models modelCatalog) view(i int) composercore.ExecutionModelView {
+	return executionModelView(&models[i])
 }
 
 func executionModelView(m *ExecutionModel) composercore.ExecutionModelView {
@@ -35,9 +44,9 @@ func (s *ExecutionState) executionScope(o ExecutionOptions) executionScope {
 	models := o.Models
 	scope := composercore.ResolveExecutionScope(
 		len(providers),
-		func(i int) composercore.ExecutionProviderView { return executionProviderView(&providers[i]) },
+		providerList(providers).view,
 		len(models),
-		func(i int) composercore.ExecutionModelView { return executionModelView(&models[i]) },
+		modelCatalog(models).view,
 		composercore.ExecutionScopeInput{
 			ExplicitProviderID: o.ProviderID,
 			ActiveProviderID:   s.ActiveProvider,
@@ -55,7 +64,7 @@ func (s *ExecutionState) executionScope(o ExecutionOptions) executionScope {
 func stepExecutionProvider(scope executionScope, providers []ExecutionProvider, from string, delta int) string {
 	return scope.StepProvider(
 		len(providers),
-		func(i int) composercore.ExecutionProviderView { return executionProviderView(&providers[i]) },
+		providerList(providers).view,
 		from,
 		delta,
 	)
@@ -64,7 +73,7 @@ func stepExecutionProvider(scope executionScope, providers []ExecutionProvider, 
 func findExecutionProvider(providers []ExecutionProvider, id string) (ExecutionProvider, bool) {
 	idx := composercore.FindExecutionProvider(
 		len(providers),
-		func(i int) composercore.ExecutionProviderView { return executionProviderView(&providers[i]) },
+		providerList(providers).view,
 		id,
 	)
 	if idx < 0 {
@@ -76,7 +85,7 @@ func findExecutionProvider(providers []ExecutionProvider, id string) (ExecutionP
 func findExecutionModel(models []ExecutionModel, id string) (ExecutionModel, bool) {
 	idx := composercore.FindExecutionModel(
 		len(models),
-		func(i int) composercore.ExecutionModelView { return executionModelView(&models[i]) },
+		modelCatalog(models).view,
 		id,
 	)
 	if idx < 0 {
@@ -88,14 +97,14 @@ func findExecutionModel(models []ExecutionModel, id string) (ExecutionModel, boo
 func projectExecutionCatalog(c *executionCatalog, models []ExecutionModel, scope executionScope) executionRows {
 	return c.Project(
 		len(models),
-		func(i int) composercore.ExecutionModelView { return executionModelView(&models[i]) },
+		modelCatalog(models).view,
 		scope,
 	)
 }
 
 func highlightExecutionRow(rows executionRows, models []ExecutionModel, current, preferred string, queryChanged bool) string {
 	return rows.Highlight(
-		func(i int) composercore.ExecutionModelView { return executionModelView(&models[i]) },
+		modelCatalog(models).view,
 		current,
 		preferred,
 		queryChanged,
@@ -104,7 +113,7 @@ func highlightExecutionRow(rows executionRows, models []ExecutionModel, current,
 
 func stepExecutionRow(rows executionRows, models []ExecutionModel, from string, delta int) (string, bool) {
 	return rows.Step(
-		func(i int) composercore.ExecutionModelView { return executionModelView(&models[i]) },
+		modelCatalog(models).view,
 		from,
 		delta,
 	)
@@ -118,7 +127,7 @@ func executionModelSourceBadge(c *executionCatalog, m *ExecutionModel, providers
 	return c.SourceBadge(
 		executionModelView(m),
 		len(providers),
-		func(i int) composercore.ExecutionProviderView { return executionProviderView(&providers[i]) },
+		providerList(providers).view,
 		disambiguateSource,
 	)
 }

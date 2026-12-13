@@ -32,7 +32,7 @@ func renderProtectedDialog(
 	scroll *ui.ScrollState,
 ) {
 	c := env.c
-	openProxy := ui.NewSignal(ui.Untrack(openSig.Get))
+	openProxy := ui.NewSignal(openSig.Peek())
 	ui.Watch(openSig.Get, func(on, _ bool) {
 		if openProxy.Peek() != on {
 			openProxy.Set(on)
@@ -86,7 +86,7 @@ func renderProtectedDialog(
 			case ui.InputKeyDown:
 				lastPressButton = -1
 				pressedOwner = 0
-				if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || ui.Untrack(env.activeState.Get) != st {
+				if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
 					blockDismiss = true
 					blockGen++
 					g := blockGen
@@ -102,7 +102,7 @@ func renderProtectedDialog(
 		})
 	}
 	o.OnDismiss = func() {
-		if blockDismiss || env.probe.IsDisabledSync() || env.hostDisabled.Peek() || ui.Untrack(env.activeState.Get) != st {
+		if blockDismiss || env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
 			blockDismiss = false
 			if openSig.Peek() {
 				openProxy.Set(true)
@@ -125,7 +125,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 		return env.hostDisabled.Get() || env.activeState.Get() != st || env.probe.IsDisabledSync()
 	}
 	syncHostDisabledPeek := func() bool {
-		return env.hostDisabled.Peek() || ui.Untrack(env.activeState.Get) != st || env.probe.IsDisabledSync()
+		return env.hostDisabled.Peek() || env.activeState.Peek() != st || env.probe.IsDisabledSync()
 	}
 
 	renderProtectedDialog(env, st, st.AddOpenSignal(), surface.DialogOptions{
@@ -136,18 +136,9 @@ func renderAddDialog(env *panelEnv, st *State) {
 	}, func() {
 		st.AddRecorder.Cancel()
 	}, func() {
-		groupChoicesMemo := ui.NewMemoFunc(func() []picker.SelectOption {
-			return env.meta.Get().groupChoices
-		}, nil)
-		hasGroupsMemo := ui.NewMemo(func() bool {
-			return len(groupChoicesMemo.Get()) > 0
-		})
-		whenChoicesMemo := ui.NewMemoFunc(func() []picker.SelectOption {
-			return env.meta.Get().whenChoices
-		}, nil)
-		hasScopesMemo := ui.NewMemo(func() bool {
-			return len(whenChoicesMemo.Get()) > 0
-		})
+		groupChoices := func() []picker.SelectOption { return env.meta.Get().groupChoices }
+
+		whenChoices := func() []picker.SelectOption { return env.meta.Get().whenChoices }
 
 		effectiveGroupMemo := ui.NewMemo(func() string {
 			return effectiveAddGroup(st.AddGroup(), env.data.Get().Groups)
@@ -156,11 +147,11 @@ func renderAddDialog(env *panelEnv, st *State) {
 			return effectiveAddScope(st.AddScope(), env.data.Get().Scopes)
 		})
 
-		groupPickerSig := ui.NewSignal(ui.Untrack(effectiveGroupMemo.Get))
+		groupPickerSig := ui.NewSignal(effectiveGroupMemo.Peek())
 		ui.Watch(effectiveGroupMemo.Get, func(next, _ string) {
 			groupPickerSig.Set(next)
 		})
-		scopePickerSig := ui.NewSignal(ui.Untrack(effectiveScopeMemo.Get))
+		scopePickerSig := ui.NewSignal(effectiveScopeMemo.Peek())
 		ui.Watch(effectiveScopeMemo.Get, func(next, _ string) {
 			scopePickerSig.Set(next)
 		})
@@ -179,9 +170,6 @@ func renderAddDialog(env *panelEnv, st *State) {
 				return kbTextIn(c, "AddErrorResolveConflict")
 			}
 			return st.AddError()
-		})
-		hasAddErrorMemo := ui.NewMemo(func() bool {
-			return addErrorTextMemo.Get() != ""
 		})
 
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(14)).Children(func() {
@@ -211,11 +199,13 @@ func renderAddDialog(env *panelEnv, st *State) {
 					if ui.Untrack(ed.Composing) || env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
 						return
 					}
-					st.submitAddIn(c, env.data.Peek(), env.o)
+					st.submitAddIn(c, *env.data.Peek(), env.o)
 				})
 			})
 
-			ui.Show(hasGroupsMemo, func() {
+			ui.Show(func() bool {
+				return len(groupChoices()) > 0
+			}, func() {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
 					ui.Text(func() string { return kbTextIn(c, "FieldGroup") }).Style(
 						s.Dynamic(func() s.Attr {
@@ -223,7 +213,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 							return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Primary))
 						}),
 					)
-					picker.Select(groupPickerSig, groupChoicesMemo, picker.SelectOptions{
+					picker.Select(groupPickerSig, groupChoices, picker.SelectOptions{
 						LabelFunc:        func() string { return kbTextIn(c, "FieldGroup") },
 						DisabledFunc:     env.hostDisabled.Get,
 						ReduceMotionFunc: env.reduced.Get,
@@ -238,7 +228,9 @@ func renderAddDialog(env *panelEnv, st *State) {
 				})
 			})
 
-			ui.Show(hasScopesMemo, func() {
+			ui.Show(func() bool {
+				return len(whenChoices()) > 0
+			}, func() {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
 					ui.Text(func() string { return kbTextIn(c, "WhenLabel") }).Style(
 						s.Dynamic(func() s.Attr {
@@ -246,7 +238,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 							return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Primary))
 						}),
 					)
-					picker.Select(scopePickerSig, whenChoicesMemo, picker.SelectOptions{
+					picker.Select(scopePickerSig, whenChoices, picker.SelectOptions{
 						LabelFunc:        func() string { return kbTextIn(c, "WhenLabel") },
 						DisabledFunc:     env.hostDisabled.Get,
 						ReduceMotionFunc: env.reduced.Get,
@@ -255,7 +247,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 								scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
 								return
 							}
-							if !st.changeAddScopeIn(c, env.data.Peek(), env.o, scopePickerSig.Peek()) {
+							if !st.changeAddScopeIn(c, *env.data.Peek(), env.o, scopePickerSig.Peek()) {
 								scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
 							}
 						},
@@ -273,15 +265,13 @@ func renderAddDialog(env *panelEnv, st *State) {
 				// Stage recorded chords in a dialog-local signal so zero-frame anchor
 				// disable or state swaps can never mutate the public AddChordSignal
 				// before authorization succeeds.
-				addChordDraft := ui.NewSignal(ui.Untrack(st.AddChordSignal().Get))
+				addChordDraft := ui.NewSignal(st.AddChordSignal().Peek())
 				readers.WatchSnapshot(st.AddChordSignal().Get, func(next, _ shortcut.Chord) {
 					if addChordDraft.Peek() != next {
 						addChordDraft.Set(next)
 					}
 				})
-				showAddClearMemo := ui.NewMemo(func() bool {
-					return !env.hostDisabled.Get() && !st.AddRecorder.Recording() && !st.AddChord().IsZero()
-				})
+
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(4)).Children(func() {
 					shortcut.Recorder(addChordDraft, &st.AddRecorder, shortcut.RecorderOptions{
 						BindingID:         "",
@@ -313,7 +303,9 @@ func renderAddDialog(env *panelEnv, st *State) {
 						},
 					}).Style(s.Grow(1), s.MinWidth(0))
 
-					ui.Show(showAddClearMemo, func() {
+					ui.Show(func() bool {
+						return !env.hostDisabled.Get() && !st.AddRecorder.Recording() && !st.AddChord().IsZero()
+					}, func() {
 						clearLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutClear", nil) }
 						clearBtn := button.Button(clearLabel, button.Options{
 							Icon: icons.X(),
@@ -356,7 +348,9 @@ func renderAddDialog(env *panelEnv, st *State) {
 				)
 			})
 
-			ui.Show(hasAddErrorMemo, func() {
+			ui.Show(func() bool {
+				return addErrorTextMemo.Get() != ""
+			}, func() {
 				ui.Text(addErrorTextMemo).Role(ui.RoleAlert).Style(
 					paintutil.DangerCaption(env.tokens),
 				)
@@ -394,7 +388,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 			if !saveGuard.AllowClick() || env.activeState.Peek() != st {
 				return
 			}
-			st.submitAddIn(c, env.data.Peek(), env.o)
+			st.submitAddIn(c, *env.data.Peek(), env.o)
 		})
 	}, st.AddScroll())
 }
@@ -413,12 +407,6 @@ func renderJSONDialog(env *panelEnv, st *State) {
 		}
 		return formatJSON(env.data.Get().Items)
 	})
-	showEmptyHintMemo := ui.NewMemo(func() bool {
-		return env.meta.Get().modifiedCount == 0
-	})
-	showResetMemo := ui.NewMemo(func() bool {
-		return env.o.OnResetAll != nil && env.meta.Get().modifiedCount > 0
-	})
 
 	renderProtectedDialog(env, st, st.JSONOpenSignal(), surface.DialogOptions{
 		TitleFunc:       func() string { return kbTextIn(c, "JSONDialogTitle") },
@@ -427,7 +415,9 @@ func renderJSONDialog(env *panelEnv, st *State) {
 		Width:           520,
 	}, nil, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10)).Children(func() {
-			ui.Show(showEmptyHintMemo, func() {
+			ui.Show(func() bool {
+				return env.meta.Get().modifiedCount == 0
+			}, func() {
 				ui.Text(func() string { return kbTextIn(c, "JSONEmptyHint") }).Style(
 					paintutil.Caption(env.tokens),
 				)
@@ -460,7 +450,9 @@ func renderJSONDialog(env *panelEnv, st *State) {
 			})
 		})
 	}, func() {
-		ui.Show(showResetMemo, func() {
+		ui.Show(func() bool {
+			return env.o.OnResetAll != nil && env.meta.Get().modifiedCount > 0
+		}, func() {
 			resetBtn := button.Button(func() string { return kbTextIn(c, "ResetModified") }, button.Options{
 				Icon: icons.RotateCcw(),
 				Style: button.Style{

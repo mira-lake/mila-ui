@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -328,35 +327,19 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	var (
-		rawExpandedVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]]
-		rawExpandedReader    ui.Reader[*ui.Signal[bool]]
-		actionOwnerVersioned ui.Reader[mount.Owner[actionOwnerKey]]
-	)
-	if o.ExpandedFunc != nil {
-		rawExpandedVersioned = mount.TrackOwner(o.ExpandedFunc)
-		rawExpandedReader = ui.NewMemo(func() *ui.Signal[bool] { return rawExpandedVersioned.Get().Value })
-		actionOwnerVersioned = mount.TrackOwner(func() actionOwnerKey {
-			return actionOwnerKey{exp: rawExpandedVersioned.Get().Value}
-		})
-	} else {
-		rawExpandedVersioned = mount.StaticOwner(expanded)
-		rawExpandedReader = ui.NewSignal(expanded)
-		actionOwnerVersioned = mount.StaticOwner(actionOwnerKey{exp: expanded})
-	}
-
+	rawExpanded := trackExpansion(expanded, o.ExpandedFunc)
 	readDetail, detailDyn := readers.SlotSource(o.Detail, o.DetailFunc)
 	readActions, actionsDyn := readers.SlotSource(o.Actions, o.ActionsFunc)
-	readStyle, _ := readers.Option(o.Style, o.StyleFunc)
-	readBusy, _ := readers.Option(o.Busy, o.BusyFunc)
-	readSoftAttention, _ := readers.Option(o.SoftAttention, o.SoftAttentionFunc)
-	readAttention, _ := readers.Option(o.Attention, o.AttentionFunc)
-	readAttentionFrame, _ := readers.Option(o.AttentionFrame, o.AttentionFrameFunc)
-	readFailed, _ := readers.Option(o.Failed, o.FailedFunc)
-	readCompactionField, _ := readers.Option(o.CompactionField, o.CompactionFieldFunc)
-	readRecapBeam, _ := readers.Option(o.RecapBeam, o.RecapBeamFunc)
-	readRetryField, _ := readers.Option(o.RetryField, o.RetryFieldFunc)
-	readActivityMarkerOnly, _ := readers.Option(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
+	readStyle := readers.Live(o.Style, o.StyleFunc)
+	readBusy := readers.Live(o.Busy, o.BusyFunc)
+	readSoftAttention := readers.Live(o.SoftAttention, o.SoftAttentionFunc)
+	readAttention := readers.Live(o.Attention, o.AttentionFunc)
+	readAttentionFrame := readers.Live(o.AttentionFrame, o.AttentionFrameFunc)
+	readFailed := readers.Live(o.Failed, o.FailedFunc)
+	readCompactionField := readers.Live(o.CompactionField, o.CompactionFieldFunc)
+	readRecapBeam := readers.Live(o.RecapBeam, o.RecapBeamFunc)
+	readRetryField := readers.Live(o.RetryField, o.RetryFieldFunc)
+	readActivityMarkerOnly := readers.Live(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
 	readOwnDisabled, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
@@ -365,16 +348,14 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 		if readDetail().Build == nil {
 			return nil
 		}
-		return rawExpandedVersioned.Get().Value
+		return rawExpanded.Get()
 	})
-	disclosureReader := ui.NewMemo(func() *ui.Signal[bool] {
-		return disclosureVersioned.Get().Value
-	})
+	disclosureReader := expansion{disclosureVersioned}
 	showingDetailMemo := ui.NewMemo(func() bool {
 		if readDetail().Build == nil {
 			return false
 		}
-		exp := rawExpandedReader.Get()
+		exp := rawExpanded.Get()
 		return exp == nil || exp.Get()
 	})
 
@@ -382,38 +363,9 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 		s.Width(s.Fill),
 		s.MinWidth(0),
 	).Role(ui.RoleGroup)
-	if disOptDyn {
-		root.AccessDisabled(readOwnDisabled)
-	} else if o.Disabled {
-		root.AccessDisabled(true)
-	}
-
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.AttachLeaf(root)
-	tokens := probe.Tokens()
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-	inView := root.InView(ui.InViewOptions{})
-	ambientPace := motion.PaceOf(motion.CadenceAmbient)
-	interactivePace := motion.PaceOf(motion.CadenceInteractive)
-
-	ownDisReader := ui.NewMemo(readOwnDisabled)
-	syncDisabled := func() bool {
-		return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync()
-	}
-
-	env := toolCallActivityEnv{
-		c:               c,
-		tokens:          tokens,
-		reduced:         reduced,
-		ownDisabled:     ownDisReader,
-		syncDisabled:    syncDisabled,
-		inView:          inView,
-		winHidden:       winHidden,
-		winActive:       winActive,
-		ambientPace:     ambientPace,
-		interactivePace: interactivePace,
-	}
+	probe := cardHost(root, readOwnDisabled, disOptDyn)
+	env := newToolActivity(c, root, probe, readOwnDisabled, reduced)
+	tokens, winHidden, winActive := env.tokens, env.winHidden, env.winActive
 
 	rootHovered := ui.NewSignal(false).OwnedWrite()
 	root.OnHover(func(in bool) {
@@ -422,9 +374,9 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 		}
 	})
 
-	framePlanMemo := ui.NewMemo(func() cardcore.CallFramePlan {
+	framePlanMemo := ui.NewMemoFunc(func() *cardcore.CallFramePlan {
 		tok := tokens.Get()
-		return cardcore.ResolveCallFrame(cardcore.CallFrameInput{
+		value := cardcore.ResolveCallFrame(cardcore.CallFrameInput{
 			Style:              cardcore.CallStyle(readStyle()),
 			Busy:               readBusy(),
 			SoftAttention:      readSoftAttention(),
@@ -439,10 +391,11 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 			ShowingDetail:      showingDetailMemo.Get(),
 			HasActions:         readActions().Build != nil,
 			Hovered:            rootHovered.Get(),
-			Disabled:           ownDisReader.Get(),
+			Disabled:           readOwnDisabled(),
 			StrokeElevation:    tok.Traits.StrokeElevation,
 		})
-	})
+		return &value
+	}, func(a, b *cardcore.CallFramePlan) bool { return *a == *b })
 
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -493,11 +446,11 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
 			return false
 		}
-		if syncDisabled() || winHidden.Peek() {
+		if env.syncDisabled() || winHidden.Peek() {
 			return false
 		}
-		exp := ui.Untrack(disclosureReader.Get)
-		if exp == nil || !ui.Untrack(showingDetailMemo.Get) || !exp.Peek() {
+		exp := disclosureReader.Peek()
+		if exp == nil || !showingDetailMemo.Peek() || !exp.Peek() {
 			return false
 		}
 		exp.Set(false)
@@ -513,18 +466,13 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 
 	root.Children(func() {
 		frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
-		if disOptDyn {
-			frame.Disabled(readOwnDisabled)
-		} else if o.Disabled {
-			frame.Disabled(true)
-		}
+		disableLayer(frame, readOwnDisabled, disOptDyn)
 		frame.Children(func() {
 			_, headTrigger = buildToolCallHeader(toolCallHeaderParams{
 				hasStateOwner:        true,
 				activityOnParent:     false,
 				expandedReader:       disclosureReader,
-				expandedVersioned:    disclosureVersioned,
-				actionOwnerVersioned: actionOwnerVersioned,
+				actionOwnerVersioned: rawExpanded.owner,
 				canEverDisclose:      (expanded != nil || o.ExpandedFunc != nil) && hasStaticOrDynamicDetail,
 				o:                    o,
 				env:                  env,
@@ -595,7 +543,7 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 						readers.WatchSnapshot(func() enterWatchIn {
 							return enterWatchIn{
 								reduced: env.reduced.Get(),
-								dis:     ownDisReader.Get(),
+								dis:     readOwnDisabled(),
 								hidden:  winHidden.Get(),
 								active:  winActive.Get(),
 							}

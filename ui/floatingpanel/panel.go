@@ -125,29 +125,23 @@ func toCorePlacement(p Placement) floatingpanelcore.Placement {
 // o.OnOpen when supplied, or opens state anchored to this button. Passing a nil
 // state without StateFunc returns an empty element.
 func Trigger[S ui.StringValue](state *State, label S, o TriggerOptions) ui.Element {
+	return mountTrigger(state, readers.StringGetter(label), o)
+}
+
+func mountTrigger(state *State, label func() string, o TriggerOptions) ui.Element {
 	if state == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	readState := func() *State { return state }
-	if o.StateFunc != nil {
-		m := ui.NewMemo(o.StateFunc)
-		readState = m.Get
-	}
+	readState := readers.Value(state, o.StateFunc)
 	readAnchor := readers.Value(o.Anchor, o.AnchorFunc)
 	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
 	readStyleDis := readers.Value(o.Style.Disabled, o.Style.DisabledFunc)
-	readOnOpen := func() func() {
-		if o.OnOpenFunc != nil {
-			return o.OnOpenFunc()
-		}
-		return o.OnOpen
-	}
+	readOnOpen := readers.Live(o.OnOpen, o.OnOpenFunc)
 
 	// Keep caller-chained .Disabled(true) on outer host independent from Trigger's
 	// internal Disabled/DisabledFunc/nil-State disable layer on the inner button.
 	host := ui.Row().Style(s.Shrink(0))
-	hostSentinel := paintutil.DisabledProbe(host)
 
 	internalDis := ui.NewMemo(func() bool {
 		return readState() == nil || readOwnDis() || readStyleDis()
@@ -182,129 +176,64 @@ func Trigger[S ui.StringValue](state *State, label S, o TriggerOptions) ui.Eleme
 		}
 		return nil
 	}
-	targetMemo := ui.NewMemo(func() triggerTarget {
+	targetMemo := ui.NewMemoFunc(func() *triggerTarget {
 		st := readState()
 		a := resolveAnchor(st, readAnchor())
 		var gen uint64
 		if st != nil {
 			gen = st.snapSignal().Get().gen
 		}
-		return triggerTarget{st: st, anchor: a, generation: gen}
-	})
+		return &triggerTarget{st: st, anchor: a, generation: gen}
+	}, func(a, b *triggerTarget) bool { return *a == *b })
 
 	// Maintain live anchor attachment on the stable mounted button without
 	// remounting across StateFunc/AnchorFunc swaps.
-	initTarget := ui.Untrack(targetMemo.Get)
+	probe := paintutil.ObserveHost(btn)
 	var curBound *Anchor
-	if initTarget.anchor != nil {
-		curBound = initTarget.anchor
-		curBound.attach(c, btn, true)
-	}
-	alive := true
-	ui.OnCleanup(func() {
-		alive = false
-		if curBound != nil {
-			curBound.detach(btn)
-			curBound = nil
-		}
-	})
-
-	var (
-		binding         floatingpanelcore.TriggerBinding[triggerTarget]
-		pressed         bool
-		secondaryStolen bool
-		hasPressBindGen bool
-		pressBindGen    uint64
-	)
-	binding.Sync(initTarget, false, ui.Untrack(internalDis.Get))
-
-	readers.WatchSnapshot(targetMemo.Get, func(next, _ triggerTarget) {
-		if !alive {
-			return
-		}
+	var revision uint64
+	first := true
+	readers.WatchSnapshot(targetMemo.Get, func(next, _ *triggerTarget) {
+		revision++
 		if next.anchor != curBound {
 			if curBound != nil {
 				curBound.detach(btn)
 			}
 			curBound = next.anchor
 			if curBound != nil {
-				curBound.attach(c, btn, false)
+				curBound.attach(c, btn, probe, first)
 			}
 		}
-		binding.Sync(next, pressed, internalDis.Peek())
+		first = false
 	})
-	ui.Watch(internalDis.Get, func(dis, _ bool) {
-		if !alive {
-			return
+	ui.OnCleanup(func() {
+		if curBound != nil {
+			curBound.detach(btn)
 		}
-		binding.Sync(targetMemo.Peek(), pressed, dis)
 	})
+	ui.Watch(internalDis.Get, func(_, _ bool) { revision++ })
 
-	btn.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				secondaryStolen = false
-				pressed = true
-				cur := targetMemo.Peek()
-				if cur.anchor != nil {
-					pressBindGen = cur.anchor.bindGen
-					hasPressBindGen = true
-				} else {
-					hasPressBindGen = false
-				}
-				binding.Sync(cur, false, internalDis.Peek())
-			} else {
-				secondaryStolen = true
-				pressed = false
-				hasPressBindGen = false
-			}
-		case ui.InputPointerUp:
-			if ev.Canceled {
-				secondaryStolen = false
-				pressed = false
-				hasPressBindGen = false
-				binding.Sync(targetMemo.Peek(), false, internalDis.Peek())
-			}
-		case ui.InputKeyDown:
-			if ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace {
-				secondaryStolen = false
-				pressed = true
-				cur := targetMemo.Peek()
-				if cur.anchor != nil {
-					pressBindGen = cur.anchor.bindGen
-					hasPressBindGen = true
-				} else {
-					hasPressBindGen = false
-				}
-				binding.Sync(cur, false, internalDis.Peek())
-			}
+	// Rebinding the same anchor to another element invalidates a held press.
+	var lastBind uint64
+	guard := mount.GuardPress(btn, probe, func() uint64 {
+		if curBound != nil && curBound.bindGen != lastBind {
+			lastBind = curBound.bindGen
+			revision++
 		}
-	})
+		return revision
+	}, internalDis.Peek)
 
 	btn.OnClick(func() {
-		stolen := secondaryStolen
-		hadGen := hasPressBindGen
-		wantGen := pressBindGen
-		secondaryStolen = false
-		hasPressBindGen = false
+		if !guard.AllowClick() {
+			return
+		}
 		cur := targetMemo.Peek()
-		dis := internalDis.Peek()
-		accept := binding.Sync(cur, false, dis)
-		pressed = false
-		if stolen || !accept || cur.st == nil {
+		if cur == nil || cur.st == nil || !cur.st.core.MatchesGeneration(cur.generation) {
 			return
 		}
-		if cur.anchor != nil && (cur.anchor.Element() != btn || (hadGen && cur.anchor.bindGen != wantGen)) {
+		if cur.anchor != nil && (cur.anchor.Element() != btn || cur.anchor.disabledNow()) {
 			return
 		}
-		if paintutil.DisabledNow(host, hostSentinel) || (cur.anchor != nil && cur.anchor.disabledNow()) {
-			return
-		}
-		if !cur.st.core.MatchesGeneration(cur.generation) {
-			return
-		}
-		if fn := ui.Untrack(readOnOpen); fn != nil {
+		if fn := peekAction(readOnOpen); fn != nil {
 			fn()
 			return
 		}
@@ -347,9 +276,8 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 		AccessHidden(true).
 		DimDisabled(false)
 
-	ownerSentinel := paintutil.DisabledProbe(owner)
-	probe := attachHostProbe(c, owner)
-	tokens := probe.palette.WithPreferences(c)
+	probe := paintutil.ObserveHost(owner)
+	tokens := probe.Tokens().WithPreferences(c)
 	ownerInView := owner.InView(ui.InViewOptions{})
 	ownerInViewMargin := owner.InView(ui.InViewOptions{
 		Margin: s.Edges{Right: shrinkGraceMargin, Bottom: shrinkGraceMargin},
@@ -359,36 +287,19 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 	readSubtitle := readers.Value(o.Subtitle, o.SubtitleFunc)
 	readIcon := readers.Value(o.Icon, o.IconFunc)
 	readWidth := readers.Value(o.Width, o.WidthFunc)
-	readPlacement := func() Placement { return o.Placement }
-	if o.PlacementFunc != nil {
-		m := ui.NewMemo(o.PlacementFunc)
-		readPlacement = m.Get
-	}
-	readBackdrop := func() BackdropStyle { return o.Backdrop }
-	if o.BackdropFunc != nil {
-		m := ui.NewMemo(o.BackdropFunc)
-		readBackdrop = m.Get
-	}
+	readPlacement := readers.Live(o.Placement, o.PlacementFunc)
+	readBackdrop := readers.Live(o.Backdrop, o.BackdropFunc)
 	readShowClose := readers.Value(o.ShowCloseButton, o.ShowCloseButtonFunc)
 	readOwnReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readFallback := readers.Value(o.FallbackFocus, o.FallbackFocusFunc)
-	readOnClose := func() func() {
-		if o.OnCloseFunc != nil {
-			return o.OnCloseFunc()
-		}
-		return o.OnClose
-	}
-
-	reducedReader := motion.Reduced(readOwnReduce)
-	reducedMemo := ui.NewMemo(func() bool {
-		return reducedReader.Get()
-	})
+	fallback := ui.NewMemo(readers.Live(o.FallbackFocus, o.FallbackFocusFunc))
+	readOnClose := readers.Live(o.OnClose, o.OnCloseFunc)
+	reducedMemo := motion.Reduced(readOwnReduce)
 	effectiveDis := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.disSig.Get()
+		return readOwnDis() || probe.Get()
 	})
 	ownerDisabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.disSig.Peek() || paintutil.DisabledNow(owner, ownerSentinel)
+		return ui.Untrack(readOwnDis) || probe.Peek() || probe.IsDisabledSync()
 	}
 
 	mountForState := func(st *State) {
@@ -412,7 +323,7 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 			readPlacement:     readPlacement,
 			readBackdrop:      readBackdrop,
 			readShowClose:     readShowClose,
-			readFallback:      readFallback,
+			fallback:          fallback,
 			readOnClose:       readOnClose,
 			configure:         o.Configure,
 			body:              body,
@@ -440,7 +351,7 @@ type panelStateDeps struct {
 	ownerDisabledNow  func() bool
 	effectiveDis      *ui.Memo[bool]
 	tokens            ui.Reader[*theme.Tokens]
-	reducedMemo       *ui.Memo[bool]
+	reducedMemo       ui.Reader[bool]
 	st                *State
 
 	readTitle     func() string
@@ -450,7 +361,7 @@ type panelStateDeps struct {
 	readPlacement func() Placement
 	readBackdrop  func() BackdropStyle
 	readShowClose func() bool
-	readFallback  func() *Anchor
+	fallback      *ui.Memo[*Anchor]
 	readOnClose   func() func()
 	configure     func(ui.Element)
 
@@ -469,13 +380,18 @@ func (k overlaySessionKey) String() string {
 	return "fp-session-" + strconv.FormatUint(k.keyToken, 10) + "-" + strconv.FormatUint(k.openGen, 10)
 }
 
+func peekAction(read func() func()) (fn func()) {
+	readers.Untrack(func() { fn = read() })
+	return fn
+}
+
 func deliverCloses(st *State, readOnClose func() func()) {
 	if st == nil {
 		return
 	}
 	n := st.core.DrainPendingCloses()
 	for range n {
-		if fn := ui.Untrack(readOnClose); fn != nil {
+		if fn := peekAction(readOnClose); fn != nil {
 			fn()
 		}
 	}
@@ -527,7 +443,7 @@ func mountPanelState(d panelStateDeps) {
 	// off-window read, the source Watch below flushes snapSig synchronously in
 	// its unowned apply pass with zero OwnedWrites.
 	if d.text != nil {
-		initSrc := ui.Untrack(d.text.readSource)
+		initSrc := *d.text.source.Peek()
 		st.core.SyncSource(toCoreSource(initSrc))
 	}
 
@@ -543,15 +459,7 @@ func mountPanelState(d panelStateDeps) {
 	bodyScroll := st.scrollState()
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
-	dirReader := ui.NewMemo(func() ui.Direction {
-		dir := c.Direction()
-		if d.owner.Valid() {
-			d.owner.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
-		return dir
-	})
+	dirReader := mount.WatchDirection(c, d.owner)
 
 	keyToken := st.core.EnsureKeyToken()
 
@@ -577,10 +485,7 @@ func mountPanelState(d panelStateDeps) {
 	// Reactive source sync for TextPanel.
 	if d.text != nil {
 		srcInit := false
-		srcMemo := ui.NewMemo(func() Source {
-			return d.text.readSource()
-		})
-		readers.WatchSnapshot(srcMemo.Get, func(next, _ Source) {
+		readers.WatchSnapshot(d.text.source.Get, func(next, _ *Source) {
 			if !alive {
 				return
 			}
@@ -589,7 +494,7 @@ func mountPanelState(d panelStateDeps) {
 				st.syncSignals()
 				return
 			}
-			st.syncSource(next)
+			st.syncSource(*next)
 		})
 	}
 
@@ -680,7 +585,7 @@ func mountPanelState(d panelStateDeps) {
 		anchorSz  ui.Size
 	}
 
-	lifeMemo := ui.NewMemo(func() lifeEnv {
+	lifeMemo := ui.NewMemoFunc(func() *lifeEnv {
 		snap := snapSig.Get()
 		a := snap.activeAnchor
 		var aEl ui.Element
@@ -699,7 +604,7 @@ func mountPanelState(d panelStateDeps) {
 				aSz = aEl.Size().Get()
 			}
 		}
-		return lifeEnv{
+		return &lifeEnv{
 			open:      snap.open,
 			gen:       snap.gen,
 			reduced:   d.reducedMemo.Get(),
@@ -714,7 +619,7 @@ func mountPanelState(d panelStateDeps) {
 			anchorIVM: aIVM,
 			anchorSz:  aSz,
 		}
-	})
+	}, func(a, b *lifeEnv) bool { return *a == *b })
 
 	lastGen := initSnap.gen
 	var (
@@ -729,7 +634,7 @@ func mountPanelState(d panelStateDeps) {
 	}
 	ui.OnCleanup(cancelFirstCheck)
 
-	checkAvailability := func(env lifeEnv, enforceInitial bool) bool {
+	checkAvailability := func(env *lifeEnv, enforceInitial bool) bool {
 		if !st.core.IsOpen() {
 			return false
 		}
@@ -784,7 +689,7 @@ func mountPanelState(d panelStateDeps) {
 	// Keep snapshots monotonic on viewport growth without overwriting pre-shrink
 	// dimensions before layout and InView commit a shrink frame.
 	resizeInit := false
-	ui.Watch(winSize.Get, func(next, prev ui.Size) {
+	readers.WatchSnapshot(winSize.Get, func(next, prev ui.Size) {
 		if !alive {
 			return
 		}
@@ -835,7 +740,7 @@ func mountPanelState(d panelStateDeps) {
 	}
 
 	lifeWatchInit := false
-	readers.WatchSnapshot(lifeMemo.Get, func(next, prev lifeEnv) {
+	readers.WatchSnapshot(lifeMemo.Get, func(next, prev *lifeEnv) {
 		if !alive {
 			return
 		}
@@ -877,7 +782,7 @@ func mountPanelState(d panelStateDeps) {
 			anchorSeenValid = next.anchorEl.Valid()
 			anchorSeenInView = next.anchorIV
 			if next.open && d.text != nil {
-				st.syncSource(ui.Untrack(d.text.readSource))
+				st.syncSource(*d.text.source.Peek())
 			}
 			if next.anchorEl.Valid() {
 				anchorRectSig.Set(next.anchorEl.Bounds())
@@ -920,7 +825,7 @@ func mountPanelState(d panelStateDeps) {
 			})
 			if needFocus {
 				ui.Flush()
-				requestCloseFocus(st, ui.Untrack(d.readFallback), firstFocus)
+				requestCloseFocus(st, d.fallback.Peek(), firstFocus)
 			}
 			return
 		}
@@ -930,31 +835,27 @@ func mountPanelState(d panelStateDeps) {
 			ui.Flush()
 		}
 		if needFocus {
-			requestCloseFocus(st, ui.Untrack(d.readFallback), firstFocus)
+			requestCloseFocus(st, d.fallback.Peek(), firstFocus)
 		}
 	})
 
 	// Track active anchor movement (including pure vertical Y movement and scroll
 	// containers) via an inert anchored tracker layer while open.
-	type anchorTrackKey struct {
-		el ui.Element
+	type anchorTrack struct {
+		el   ui.Element
+		keys []string
 	}
-	trackList := ui.NewMemoFunc(func() []anchorTrackKey {
-		if !openMemo.Get() || winHidden.Get() {
-			return nil
+	tracked := ui.NewMemoFunc(func() *anchorTrack {
+		if openMemo.Get() && !winHidden.Get() {
+			if el := anchorMemo.Get().elementGet(); el.Valid() {
+				return &anchorTrack{el: el, keys: []string{strconv.FormatUint(el.ID(), 10)}}
+			}
 		}
-		a := anchorMemo.Get()
-		if a == nil {
-			return nil
-		}
-		el := a.elementGet()
-		if !el.Valid() {
-			return nil
-		}
-		return []anchorTrackKey{{el: el}}
-	}, slices.Equal)
+		return &anchorTrack{}
+	}, func(a, b *anchorTrack) bool { return a.el == b.el })
 
-	ui.For(trackList, func(k anchorTrackKey) uint64 { return k.el.ID() }, func(k anchorTrackKey) {
+	ui.For(func() []string { return tracked.Get().keys }, func(k string) string { return k }, func(string) {
+		k := tracked.Peek()
 		var postGen uint64
 		var pending bool
 		var pendingRect ui.Rect
@@ -1055,12 +956,12 @@ func mountPanelOverlay(
 		return !openForSession.Get()
 	})
 
-	layoutMemo := ui.NewMemo(func() floatingpanelcore.PanelLayout {
+	layoutMemo := ui.NewMemoFunc(func() *floatingpanelcore.PanelLayout {
 		sz := winSize.Get()
 		measuredAnchor := anchorRectSig.Get()
 		anchorRect := st.core.EffectiveAnchor(toCoreRect(measuredAnchor))
 		rtl := dirReader.Get() == ui.RightToLeft
-		return floatingpanelcore.ResolveLayout(floatingpanelcore.LayoutInput{
+		return new(floatingpanelcore.ResolveLayout(floatingpanelcore.LayoutInput{
 			WindowW:        sz.Width,
 			WindowH:        sz.Height,
 			RequestedWidth: d.readWidth(),
@@ -1068,21 +969,21 @@ func mountPanelOverlay(
 			Anchor:         anchorRect,
 			Placement:      toCorePlacement(d.readPlacement()),
 			RTL:            rtl,
-		})
-	})
+		}))
+	}, func(a, b *floatingpanelcore.PanelLayout) bool { return *a == *b })
 
-	initLayout := ui.Untrack(layoutMemo.Get)
+	initLayout := layoutMemo.Peek()
 	firstOpenFrame := st.core.MarkEntered()
 	st.core.RecordMorphOffset(initLayout.MorphDX, initLayout.MorphDY)
 	initReduced := d.reducedMemo.Peek()
 
 	initProgress := float32(1)
-	if firstOpenFrame && !initReduced && ui.Untrack(openForSession.Get) {
+	if firstOpenFrame && !initReduced && openForSession.Peek() {
 		initProgress = 0
 	}
 	backAnim := ui.NewAnimated(initProgress, backdropEnterAnim)
 	cardAnim := ui.NewAnimated(initProgress, cardEnterAnim)
-	exitingSig := ui.NewSignal(!ui.Untrack(openForSession.Get))
+	exitingSig := ui.NewSignal(!openForSession.Peek())
 
 	if initProgress == 0 {
 		backAnim.Animate(1, backdropEnterAnim)
@@ -1097,7 +998,7 @@ func mountPanelOverlay(
 
 	// Keep morph offsets updated while open so exit glides cleanly back toward
 	// the latest anchor position.
-	readers.WatchSnapshot(layoutMemo.Get, func(l, _ floatingpanelcore.PanelLayout) {
+	readers.WatchSnapshot(layoutMemo.Get, func(l, _ *floatingpanelcore.PanelLayout) {
 		if alive && st.core.IsOpen() && st.core.MatchesGeneration(session.openGen) {
 			st.core.RecordMorphOffset(l.MorphDX, l.MorphDY)
 		}
@@ -1384,7 +1285,7 @@ func mountPanelOverlay(
 					// Observe committed dialog height reactively so body height changes
 					// flip placement without extra user input.
 					dlgSize := dlg.Size()
-					ui.Watch(dlgSize.Get, func(sz ui.Size, _ ui.Size) {
+					readers.WatchSnapshot(dlgSize.Get, func(sz ui.Size, _ ui.Size) {
 						if !alive || !st.core.IsOpen() || !st.core.MatchesGeneration(session.openGen) {
 							return
 						}
@@ -1454,16 +1355,16 @@ func mountPanelOverlay(
 				return
 			}
 
-			chromeMemo := ui.NewMemo(func() floatingpanelcore.ChromeLayout {
-				return floatingpanelcore.ResolveChromeLayout(floatingpanelcore.ChromeInput{
+			chromeMemo := ui.NewMemoFunc(func() *floatingpanelcore.ChromeLayout {
+				return new(floatingpanelcore.ResolveChromeLayout(floatingpanelcore.ChromeInput{
 					HasTitle:        d.readTitle() != "",
 					HasSubtitle:     d.readSubtitle() != "",
 					HasIcon:         d.readIcon() != nil,
 					ShowCloseButton: d.readShowClose(),
 					HasFooter:       d.footer != nil || d.text != nil,
 					PanelWidth:      layoutMemo.Get().PanelW,
-				})
-			})
+				}))
+			}, func(a, b *floatingpanelcore.ChromeLayout) bool { return *a == *b })
 			hasHeaderMemo := ui.NewMemo(func() bool { return chromeMemo.Get().HasHeader })
 
 			dlg.Children(func() {
@@ -1571,7 +1472,7 @@ func mountPanelOverlay(
 
 func renderPanelHeader(
 	d panelStateDeps,
-	chromeMemo *ui.Memo[floatingpanelcore.ChromeLayout],
+	chromeMemo *ui.Memo[*floatingpanelcore.ChromeLayout],
 	bodyScroll *ui.ScrollState,
 	isUnavailableNow func() bool,
 	currentSession func() (uint64, uint64, bool),
