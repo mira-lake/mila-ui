@@ -13,7 +13,6 @@ type thumbMotion struct {
 	group        ui.Element
 	canvas       ui.Element
 	slots        map[string]ui.Element
-	probe        *hostProbe
 	animX        *ui.Animated
 	animY        *ui.Animated
 	animW        *ui.Animated
@@ -107,11 +106,7 @@ func (m *thumbMotion) paintThumb(
 	stillNow bool,
 	dimmed bool,
 ) {
-	painterDisabled := p.Disabled()
-	if m.probe != nil {
-		m.probe.setDisabled(painterDisabled)
-	}
-	stillNow = stillNow || painterDisabled
+	stillNow = stillNow || p.Disabled()
 	m.pendingPaint = false
 
 	target, hasTarget := m.targetRect(curID)

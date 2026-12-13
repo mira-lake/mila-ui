@@ -357,7 +357,11 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		effStyle.BusyFunc = nil
 	}
 
+	probe := observeButton(b, false, peekEffectiveDis, nil)
+	inherited := disabledAfterLayout(b)
+	tokens := probe.Tokens()
 	styleButtonInternal(b, effStyle, styleInternalOpts{
+		probe:            probe,
 		applySize:        true,
 		skipReleaseGuard: true,
 		overrideFace: func(tok *theme.Tokens, variant Variant, selected, busy, reduced bool) (s.Attr, bool) {
@@ -417,20 +421,14 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		}
 	}
 
-	probe := attachDisabledProbe(b, true, peekEffectiveDis, func(dis bool) {
-		if !dis {
-			return
-		}
-		if st := peekState(); st != nil && st.phasePeek() == UndoPending {
-			m.stopTimers()
-			sched.CancelAll()
-			m.drain.Clear()
-			st.Reset()
-			repaintCanvas()
-		}
-	})
-	tokens := probe.Tokens()
-	releaseBlocked := attachSelfReleaseGuard(b, probe)
+	var pressEpoch uint64
+	var allow func() bool
+	if o.StateFunc != nil {
+		allow = mount.GuardPress(b, probe, func() uint64 { return pressEpoch }, nil).AllowClick
+	} else {
+		guard := mount.GuardRelease(b, probe.IsDisabledSync)
+		allow = func() bool { return !guard.ConsumeBlocked() && !probe.IsDisabledSync() }
+	}
 
 	ui.OnCleanup(func() {
 		alive = false
@@ -438,7 +436,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		m.detach()
 	})
 
-	labelsMemo := ui.NewMemo(func() [5]string {
+	labelsMemo := readers.Memo(func() [5]string {
 		loc := i18n.ResolveLocaleIn(c)
 		lbl := readLabel()
 		undoLbl := o.UndoLabel
@@ -565,12 +563,12 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 
 	b.OnClick(func() {
 		st := peekState()
-		if st == nil || peekBusy() || peekEffectiveDis() || probe.Peek() || releaseBlocked() {
+		if st == nil || peekBusy() || peekEffectiveDis() || !allow() {
 			return
 		}
 		switch st.phasePeek() {
 		case UndoIdle, UndoFailed:
-			dur := ui.Untrack(readDuration)
+			dur := readers.UntrackValue(readDuration)
 			m.stopTimers()
 			sched.CancelAll()
 			st.Reset()
@@ -598,7 +596,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 				return
 			}
 			visOK := (!seenInView || inView.Peek()) && !winHidden.Peek()
-			if peekExplicitDis() || ui.Untrack(sr.busy) || probe.Peek() || !visOK || st.duration != ui.Untrack(readDuration) {
+			if peekExplicitDis() || ui.Untrack(sr.busy) || probe.IsDisabledSync() || !visOK || st.duration != readers.UntrackValue(readDuration) {
 				cancelPending(st, true)
 				return
 			}
@@ -692,7 +690,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 			feedback:  readFeedback(),
 			expDis:    readExplicitDis(),
 			busy:      sr.busy(),
-			probeDis:  probe.Get(),
+			probeDis:  inherited() && !readEffectiveDis(),
 			inView:    inView.Get(),
 			winHidden: winHidden.Get(),
 			winActive: winActive.Get(),
@@ -712,7 +710,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 			seenInView = true
 		}
 		if m.state != next.st {
-			probe.pressEpoch++
+			pressEpoch++
 			m.detach()
 			sched.CancelAll()
 			if next.st != nil {
@@ -788,7 +786,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		vStyle := o.Style
-		vStyle.Variant = ui.Untrack(sr.variant)
+		vStyle.Variant = readers.UntrackValue(sr.variant)
 		radius := buttonRadius(*tok, vStyle)
 		phase := peekPhase()
 		st := peekState()

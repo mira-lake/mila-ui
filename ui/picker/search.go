@@ -84,13 +84,17 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 	options V,
 	o SearchOptions,
 ) *ui.TextInputElement {
+	read, _, _ := readers.MemoString(selectedID)
+	return mountSearchSelect(query, read, readers.ListOf[SearchOption](options), o)
+}
+
+func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, options readers.List[SearchOption], o SearchOptions) *ui.TextInputElement {
 	c := ui.Current()
 	winSize := c.Size()
 	alive := true
 
 	readQuerySig, _, _ := readers.Initial(query, o.QueryFunc)
-	readSelectedID, _, _ := readers.MemoString(selectedID)
-	snapMemo, readRaw := newOptionSnapshot(readers.ListOf[SearchOption](options), func(items []SearchOption) pickercore.OptionCatalog { return searchOptionCatalog{options: items} })
+	snapMemo, readRaw := newOptionSnapshot(options, func(items []SearchOption) pickercore.OptionCatalog { return searchOptionCatalog{options: items} })
 
 	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
 	readDisabled, disDyn, initDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
@@ -209,21 +213,15 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 
 	var available func() bool
 
-	type searchFilteredSnap struct {
-		rows       []popupDisplayRow
-		enabledIDs []string
-		query      pickercore.Query
-		suppressed bool
-	}
-	filteredMemo := ui.NewMemoFunc(func() searchFilteredSnap {
+	filteredMemo := ui.NewMemoFunc(func() *popupSnapshot {
 		if !openSig.Get() {
-			return searchFilteredSnap{}
+			return &popupSnapshot{}
 		}
 		loading := readLoading()
 		errText := readError()
 		retain := readRetain()
 		if (loading || errText != "") && !retain {
-			return searchFilteredSnap{suppressed: true}
+			return &popupSnapshot{suppressed: true}
 		}
 		snap := snapMemo.Get()
 		detail := readDetail()
@@ -237,40 +235,8 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 			ss.queryCache.Clear()
 		}
 		filtered := pickercore.FilterOptions(&cat, unique, q, &ss.scratch)
-
-		rows := make([]popupDisplayRow, 0, len(filtered)+4)
-		enabled := make([]string, 0, len(filtered))
-		var groups pickercore.GroupTracker
-		headingSeq := 0
-		for _, optIdx := range filtered {
-			opt := &snap.list[optIdx]
-			if heading, ok := groups.Heading(opt.Group); ok {
-				headingSeq++
-				rows = append(rows, popupDisplayRow{
-					key:       pickerSafeKey("h:"+string(rune('0'+headingSeq%10))+":", heading),
-					isHeading: true,
-					heading:   heading,
-				})
-			}
-			rows = append(rows, popupDisplayRow{
-				key: pickerSafeKey("o:", opt.ID),
-				id:  opt.ID,
-			})
-			if blocked[opt.ID] == "" {
-				enabled = append(enabled, opt.ID)
-			}
-		}
-		return searchFilteredSnap{
-			rows:       rows,
-			enabledIDs: enabled,
-			query:      q,
-		}
-	}, func(a, b searchFilteredSnap) bool {
-		return a.suppressed == b.suppressed &&
-			a.query.Equal(b.query) &&
-			slices.Equal(a.enabledIDs, b.enabledIDs) &&
-			popupDisplayRowsEqual(a.rows, b.rows)
-	})
+		return buildPopupSnapshot(&cat, filtered, q)
+	}, samePopupSnapshot)
 
 	openWith := func(filtering bool, dir int) {
 		if !alive || !isWritablePeek() || disReader.Peek() || c.WindowHidden().Peek() {
@@ -356,11 +322,11 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 		if (loading || errText != "") && !retain {
 			return
 		}
-		live := ui.Untrack(readRaw)
+		live := readers.UntrackValue(readRaw)
 		cat := searchOptionCatalog{
 			options: live,
-			detail:  ui.Untrack(readDetail),
-			blocked: ui.Untrack(readBlocked),
+			detail:  readers.UntrackValue(readDetail),
+			blocked: readers.UntrackValue(readBlocked),
 		}
 		if _, ok := pickercore.ValidateEnabledChoice(&cat, id); !ok {
 			return
@@ -372,7 +338,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 	}
 
 	// Keep highlight synchronized whenever filtered results update while open.
-	ui.WatchFunc(func() []string {
+	readers.WatchFunc(func() []string {
 		if !openSig.Get() {
 			return nil
 		}
@@ -514,7 +480,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 				panel.Label(initLabel)
 			}
 			panel.Direction(dirReader.Peek())
-			ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+			readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
 				if panel.Valid() {
 					panel.Direction(next)
 				}
@@ -583,17 +549,10 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 					}))
 				})
 
-				showRows := ui.NewMemo(func() bool {
-					return !filteredMemo.Get().suppressed
-				})
-				ui.Show(showRows, func() {
-					rowsReader := ui.NewMemoFunc(func() []popupDisplayRow {
-						return filteredMemo.Get().rows
-					}, popupDisplayRowsEqual)
-
+				ui.Show(func() bool { return !filteredMemo.Get().suppressed }, func() {
 					selected := ui.NewSelector(ui.NewMemo(readSelectedID))
-					ui.For(rowsReader, func(r popupDisplayRow) string { return r.key }, func(r popupDisplayRow) {
-						if r.isHeading {
+					forPopupRows(filteredMemo.Get, func(r popupDisplayRow) {
+						if r.heading != "" {
 							ui.Text(r.heading).Style(s.Dynamic(func() s.Attr {
 								tok := *tokens.Get()
 								return s.Of(s.Padding(6, 12), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
@@ -667,11 +626,6 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 								}
 							})
 
-							rowFillMemo := ui.NewMemo(func() s.Color {
-								tok := *tokens.Get()
-								return tok.InteractiveSurface(readSelected(), readHighlighted(), false)
-							})
-
 							item.Style(s.Dynamic(func() s.Attr {
 								tok := *tokens.Get()
 								sel := readSelected()
@@ -698,9 +652,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 								func() float32 { return tokens.Get().Radius.Control },
 							)
 
-							rowGuard := attachOptionPressGuard(item, probe, func() bool {
-								return disReader.Peek()
-							}, nil)
+							rowGuard := guardPickerPress(item, probe, disReader.Peek)
 
 							item.OnHover(func(in bool) {
 								if !in || !alive || !ptrMoved {
@@ -726,7 +678,8 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 
 							weightOnly := func() bool { return readSelected() || readHighlighted() }
 							supporting := func(tok theme.Tokens) s.Color {
-								return selectRowSupportingInk(tok, rowFillMemo.Get())
+								fill := tok.InteractiveSurface(readSelected(), readHighlighted(), false)
+								return selectRowSupportingInk(tok, fill)
 							}
 							primary := func(tok theme.Tokens) s.Color { return tok.Text.Primary }
 
@@ -767,10 +720,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 						})
 					})
 
-					isEmpty := ui.NewMemo(func() bool {
-						return len(filteredMemo.Get().rows) == 0
-					})
-					ui.Show(isEmpty, func() {
+					ui.Show(func() bool { return len(filteredMemo.Get().keys) == 0 }, func() {
 						ui.Text(func() string {
 							return copyOr(readEmptyText, "searchSelectEmpty")
 						}).Style(s.Dynamic(func() s.Attr {

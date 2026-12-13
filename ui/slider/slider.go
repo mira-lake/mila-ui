@@ -1,7 +1,6 @@
 package slider
 
 import (
-	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -91,7 +90,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	initMin, initMax, initStep := ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
-	initMarks := ui.Untrack(readMarks)
+	initMarks := readers.UntrackValue(readMarks)
 	checkSliderBoundsValues(initMin, initMax, initStep, initMarks)
 
 	readValSig, valSigDyn, valFallback := resolveFloatSignal(value, o.ValueFunc, initMin)
@@ -104,7 +103,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 	}
 
 	var control ui.Element
-	sliderLayout(c, readMin, readMax, minDyn || maxDyn, readMarks, marksDyn, o, func(track ui.Element) {
+	sliderLayout(readMin, readMax, readMarks, marksDyn, o, func(track ui.Element) {
 		// Apply component-managed Disabled on the enclosing track wrapper so
 		// dynamic DisabledFunc updates never clear caller-chained control.Disabled(true).
 		applyConditionalDisabled(track, o.Disabled, o.DisabledFunc)
@@ -121,7 +120,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			control.OnChange(o.OnChange)
 		}
 
-		probe := attachPaintStateProbe(c, control, readDis, nil)
+		probe := observeSlider(control, readDis)
 		rtlReader := mount.WatchRTL(c, control, func(bool) {
 			control.Repaint()
 		})
@@ -134,7 +133,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 
 		hoverAnim := ui.NewAnimated(0, precisionThumbAnim)
 		activeAnim := ui.NewAnimated(0, precisionThumbAnim)
-		ui.Watch(func() [2]float32 {
+		readers.WatchSnapshot(func() [2]float32 {
 			return [2]float32{hoverAnim.Get(), activeAnim.Get()}
 		}, func(_, _ [2]float32) {
 			control.Repaint()
@@ -161,7 +160,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 		)
 
 		isDisabled := func() bool {
-			return ui.Untrack(readDis) || probe.PeekPaintDisabled()
+			return ui.Untrack(readDis) || probe.IsDisabledSync()
 		}
 
 		curScale := func() (float64, float64, float64) {
@@ -169,7 +168,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 		}
 
 		curInset := func() float32 {
-			return paintutil.NativeSpace(probe.PeekTokens(), 2.5)
+			return paintutil.NativeSpace(probe.Tokens().Peek(), 2.5)
 		}
 
 		retireDrag := func() {
@@ -200,7 +199,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			s.MinWidth(0),
 			s.Shrink(1),
 			s.Dynamic(func() s.Attr {
-				tok := probe.Tokens()
+				tok := probe.Tokens().Get()
 				lo, hi, st := readMin(), readMax(), readStep()
 				ticks := slidercore.TickCount(lo, hi, st)
 				height := paintutil.NativeSpace(tok, 5)
@@ -320,7 +319,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			maxVal float64
 			step   float64
 		}
-		ui.WatchFunc(func() accessSnap {
+		readers.WatchFunc(func() accessSnap {
 			sig := readValSig()
 			lo, hi, st := readMin(), readMax(), readStep()
 			if minDyn || maxDyn || stepDyn || marksDyn {
@@ -368,8 +367,8 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 
 		// Watch interruptions (disable, hidden, offscreen) to retire active drag.
 		interruptInit := false
-		ui.Watch(func() [3]bool {
-			dis := readDis() || probe.PaintDisabled()
+		readers.WatchSnapshot(func() [3]bool {
+			dis := readDis() || probe.Get()
 			iv := inView.Get()
 			wh := winHidden.Get()
 			return [3]bool{dis, iv, wh}
@@ -416,11 +415,11 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			rebindRev    uint64
 		}
 		visualInit := false
-		ui.WatchFunc(func() visualSnap {
+		readers.WatchFunc(func() visualSnap {
 			sig := readValSig()
 			val := sig.Get()
 			lo, hi, st := readMin(), readMax(), readStep()
-			dis := readDis() || probe.PaintDisabled()
+			dis := readDis() || probe.Get()
 			iv := inView.Get()
 			wh := winHidden.Get()
 			wa := winActive.Get()
@@ -433,7 +432,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			rtl := rtlReader.Get()
 			sz := ctrlSize.Get()
 			ws := winSize.Get()
-			tok := probe.Tokens()
+			tok := probe.Tokens().Get()
 			ksRev := keyStepRevSig.Get()
 			ksTick := bubble.keyStepTickSig.Get()
 			rbRev := rebindRevSig.Get()
@@ -552,7 +551,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 				return
 			}
 			drawDis := ui.Untrack(readDis) || p.Disabled()
-			tok := probe.ForPainter(p)
+			tok := paintutil.PaintTokens(probe.Tokens().Base.Peek(), p.Theme())
 			pal := resolvePrecisionPalette(tok, p.Theme(), drawDis)
 			lo, hi, st := curScale()
 			val := ui.Untrack(readValSig).Peek()
@@ -578,9 +577,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 }
 
 func sliderLayout(
-	c *ui.Context,
 	readMin, readMax func() float64,
-	boundsDyn bool,
 	readMarks func() []SliderMark,
 	marksDyn bool,
 	o Options,
@@ -591,40 +588,23 @@ func sliderLayout(
 	readEnd, endDyn := readers.Option(o.EndIcon, o.EndIconFunc)
 
 	endpoint := func(read func() *ui.SVG, dyn bool) {
-		if !dyn {
-			icon := ui.Untrack(read)
-			if icon == nil {
-				return
-			}
-			ui.Box().Style(
-				s.Width(theme.IconLarge),
-				s.Height(36),
-				s.Justify(s.Center),
-				s.Align(s.Center),
-			).Children(func() {
-				ui.Icon(icon).AccessHidden(true).Style(
-					s.Width(theme.IconLarge),
-					s.Height(theme.IconLarge),
-					paintutil.MutedText(tokens),
-				)
+		buildIcon := func() {
+			ui.Box().Style(s.Width(theme.IconLarge), s.Height(36), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
+				var icon ui.Element
+				if dyn {
+					icon = ui.Icon(read)
+				} else {
+					icon = ui.Icon(ui.Untrack(read))
+				}
+				icon.AccessHidden(true).Style(s.Width(theme.IconLarge), s.Height(theme.IconLarge), paintutil.MutedText(tokens))
 			})
-			return
 		}
-		hasIcon := ui.NewMemo(func() bool { return read() != nil })
-		ui.Show(hasIcon, func() {
-			ui.Box().Style(
-				s.Width(theme.IconLarge),
-				s.Height(36),
-				s.Justify(s.Center),
-				s.Align(s.Center),
-			).Children(func() {
-				ui.Icon(read).AccessHidden(true).Style(
-					s.Width(theme.IconLarge),
-					s.Height(theme.IconLarge),
-					paintutil.MutedText(tokens),
-				)
-			})
-		})
+		if dyn {
+			ui.Show(func() bool { return read() != nil }, buildIcon)
+		} else if ui.Untrack(read) != nil {
+			buildIcon()
+		}
+
 	}
 
 	ui.Row().Style(
@@ -642,23 +622,32 @@ func sliderLayout(
 				s.Align(s.Center),
 			)
 			track.Children(func() { build(track) })
+			buildMarks := func() { sliderMarks(readMin, readMax, readMarks, marksDyn, tokens) }
 			if marksDyn {
-				hasMarks := ui.NewMemo(func() bool { return len(readMarks()) > 0 })
-				ui.Show(hasMarks, func() {
-					sliderMarks(c, readMin, readMax, boundsDyn, readMarks, true, tokens)
-				})
-			} else if len(ui.Untrack(readMarks)) > 0 {
-				sliderMarks(c, readMin, readMax, boundsDyn, readMarks, false, tokens)
+				ui.Show(func() bool { return len(readMarks()) > 0 }, buildMarks)
+			} else if len(readers.UntrackValue(readMarks)) > 0 {
+				buildMarks()
 			}
 		})
 		endpoint(readEnd, endDyn)
 	})
 }
 
+// Keep row positions stable while the number of items stays the same.
+// The row owns the bindings to its current snapshot.
+func forPositions(count func() int, build func(int)) {
+	n := ui.NewMemo(count)
+	ui.For(func() []int {
+		keys := make([]int, n.Get())
+		for i := range keys {
+			keys[i] = i
+		}
+		return keys
+	}, func(i int) int { return i }, build)
+}
+
 func sliderMarks(
-	_ *ui.Context,
 	readMin, readMax func() float64,
-	boundsDyn bool,
 	readMarks func() []SliderMark,
 	marksDyn bool,
 	tokens ui.Reader[*theme.Tokens],
@@ -693,29 +682,21 @@ func sliderMarks(
 				)
 			}
 			if !marksDyn {
-				for _, mark := range ui.Untrack(readMarks) {
+				for _, mark := range readers.UntrackValue(readMarks) {
 					renderMark(mark)
 				}
 				return
 			}
-			type indexedMark struct {
-				idx  int
-				mark SliderMark
-			}
-			indexed := ui.NewMemoFunc(func() []indexedMark {
-				ms := readMarks()
-				out := make([]indexedMark, len(ms))
-				for i, m := range ms {
-					out[i] = indexedMark{idx: i, mark: m}
-				}
-				return out
-			}, slices.Equal)
-			ui.For(indexed, func(item indexedMark) int { return item.idx }, func(item indexedMark) {
-				renderMark(item.mark)
+			forPositions(func() int { return len(readMarks()) }, func(i int) {
+				mount.Keyed(func() SliderMark {
+					if marks := readMarks(); i < len(marks) {
+						return marks[i]
+					}
+					return SliderMark{}
+				}, renderMark)
 			})
 		})
 	})
-	_ = boundsDyn
 }
 
 func toCoreRect(r ui.Rect) slidercore.Rect {

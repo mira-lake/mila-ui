@@ -94,27 +94,34 @@ type itemStructureKey struct {
 // rendering nor reordering invents a replacement selection.
 // Long labels wrap within items; natural-width horizontal tracks can wrap.
 func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], options V, o Options) ui.Element {
-	c := ui.Current()
-	list := readers.ListOf[SegmentOption](options)
-	readOptions := list.Getter()
-	if list.Live != nil {
-		readOptions = func() []SegmentOption { return slices.Clone(list.Live()) }
-	}
-	return mountSegmented(c, selected, readOptions, o)
+	return mountSegmented(segmentBinding(selected), readers.ListOf[SegmentOption](options), o)
 }
 
-// Share the mount across list sources while keeping the original typed
-// selection for native radios. Only the option table subscribes to the list.
-func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions func() []SegmentOption, o Options) ui.Element {
-	selectedSig, _ := selected.(*ui.Signal[T])
-	writable := selectedSig != nil
+// Native radios must share the caller's signal for keyboard navigation.
+type segmentSelection struct {
+	read, peek func() string
+	set        func(string)
+	radio      func(string, ui.Reader[bool]) ui.Element
+}
 
-	readSelectedID, peekSelectedID := readers.Empty, readers.Empty
+func segmentBinding[T ~string](selected ui.Reader[T]) segmentSelection {
+	b := segmentSelection{read: readers.Empty, peek: readers.Empty}
 	if !readers.IsNil(selected) {
-		readSelectedID = func() string { return string(selected.Get()) }
-		peekSelectedID = func() string { return string(selected.Peek()) }
+		b.read = func() string { return string(selected.Get()) }
+		b.peek = func() string { return string(selected.Peek()) }
 	}
+	if sig, ok := selected.(*ui.Signal[T]); ok && sig != nil {
+		b.set = func(id string) { sig.Set(T(id)) }
+	}
+	b.radio = func(id string, unavailable ui.Reader[bool]) ui.Element {
+		return choiceinput.Radio(selected, T(id), unavailable)
+	}
+	return b
+}
 
+func mountSegmented(selection segmentSelection, options readers.List[SegmentOption], o Options) ui.Element {
+	c := ui.Current()
+	writable := selection.set != nil
 	readLabel, labelDyn, initLabel := readers.Initial(o.Label, o.LabelFunc)
 	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
 	readBlock, _, _ := readers.InitialBool(o.Block, o.BlockFunc)
@@ -125,11 +132,14 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	var optGen uint64
-	optTable := ui.NewMemoFunc(func() optionLookup {
-		list := readOptions()
+	optTable := ui.NewMemoFunc(func() *optionLookup {
+		list := options.Static
+		if options.Live != nil {
+			list = slices.Clone(options.Live())
+		}
 		optGen++
 		if len(list) == 0 {
-			return optionLookup{gen: optGen}
+			return &optionLookup{gen: optGen}
 		}
 
 		byID := make(map[string]int, len(list))
@@ -141,14 +151,12 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 			byID[opt.ID] = i
 			order = append(order, opt.ID)
 		}
-		return optionLookup{list: list, byID: byID, order: order, gen: optGen}
-	}, func(a, b optionLookup) bool {
+		return &optionLookup{list: list, byID: byID, order: order, gen: optGen}
+	}, func(a, b *optionLookup) bool {
 		return segmentOptionsEqual(a.list, b.list)
 	})
 
-	optionOrder := ui.NewMemoFunc(func() []string {
-		return optTable.Get().order
-	}, slices.Equal)
+	optionOrder := readers.MemoFunc(func() []string { return optTable.Get().order }, slices.Equal)
 
 	group := ui.Column().
 		Role(ui.RoleRadioGroup).
@@ -188,7 +196,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 		if !tok.Traits.StrongBorders {
 			return
 		}
-		sz := ui.Untrack(readSize)
+		sz := readers.UntrackValue(readSize)
 		round := ui.Untrack(readRound)
 		outerRadius := theme.OuterRadius(innerRadiusFor(tok, sz, round), theme.SpaceMicro)
 		border := p.Theme().Resolve(tok.Border.Control)
@@ -257,7 +265,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 		group.FocusGroup(ori).Orientation(ori)
 	}
 
-	measureStyleMemo := ui.NewMemo(func() segmentedMeasureStyle {
+	measureStyleMemo := readers.Memo(func() segmentedMeasureStyle {
 		tok := tokens.Get()
 		sz := readSize()
 		padding, fontSize := segmentedItemMetrics(*tok, sz)
@@ -283,14 +291,13 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 		}
 	})
 
-	metricsMemo := ui.NewMemoFunc(func() segmentedMetrics {
-		return computeSegmentedMetrics(c, measureStyleMemo.Get(), optTable.Get().list)
-	}, func(_, _ segmentedMetrics) bool {
-		return false
+	metricsMemo := ui.NewMemo(func() *segmentedMetrics {
+		metrics := computeSegmentedMetrics(c, measureStyleMemo.Get(), optTable.Get().list)
+		return &metrics
 	})
 
 	groupSize := group.Size()
-	layoutPlanMemo := ui.NewMemoFunc(func() segmentedLayoutPlan {
+	layoutPlanMemo := readers.MemoFunc(func() segmentedLayoutPlan {
 		gw := groupSize.Get().Width
 		availW := float32(0)
 		if gw > 0 {
@@ -310,7 +317,6 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 	radios := make(map[string]ui.Element)
 
 	motionState := newThumbMotion(group, slots)
-	motionState.probe = probe
 
 	stillReader := ui.NewMemo(func() bool {
 		return reducedReader.Get() ||
@@ -407,8 +413,8 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 			if !ui.Untrack(radioEl.Focused) {
 				continue
 			}
-			if selectedSig.Peek() != T(opt.ID) {
-				selectedSig.Set(T(opt.ID))
+			if selection.peek() != opt.ID {
+				selection.set(opt.ID)
 				if o.OnChange != nil {
 					o.OnChange(opt.ID)
 				}
@@ -422,7 +428,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 		if !writable || readDisabled() {
 			return true
 		}
-		id := readSelectedID()
+		id := selection.read()
 		if opt, _, ok := optTable.Get().lookup(id); ok && opt.Disabled {
 			return true
 		}
@@ -440,11 +446,11 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 
 		thumbCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			sz := ui.Untrack(readSize)
+			sz := readers.UntrackValue(readSize)
 			round := ui.Untrack(readRound)
 			radius := innerRadiusFor(tok, sz, round)
 			stillNow := stillReader.Peek()
-			motionState.paintThumb(p, r, tok, peekSelectedID(), radius, stillNow, thumbDimmed.Peek())
+			motionState.paintThumb(p, r, tok, selection.peek(), radius, stillNow, thumbDimmed.Peek())
 		})
 
 		choices := ui.Row()
@@ -468,7 +474,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 		}))
 
 		choices.Children(func() {
-			ui.For(optionOrder, func(id string) string { return id }, func(id string) {
+			ui.For(optionOrder.Get, func(id string) string { return id }, func(id string) {
 				mount.Keyed(func() itemStructureKey {
 					opt, _, ok := optTable.Get().lookup(id)
 					if !ok {
@@ -496,19 +502,12 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 					}
 
 					if sk.hasMenu {
-						peekOpt := func() SegmentOption {
-							opt, _, _ := optTable.Peek().lookup(id)
-							return opt
-						}
 						slotEl, radioEl := renderSegmentedMenuOption(
 							c,
 							id,
-							selected,
-							selectedSig,
-							writable,
-							readSelectedID,
+							selection,
 							readOpt,
-							peekOpt,
+							optTable,
 							sk.menuOpen,
 							readMinWidth,
 							readSize,
@@ -538,10 +537,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 
 					itemEl := renderSegmentedPlainOption(
 						id,
-						selected,
-						selectedSig,
-						writable,
-						readSelectedID,
+						selection,
 						readOpt,
 						readMinWidth,
 						readSize,
@@ -615,7 +611,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 	watchInit := false
 	readers.WatchSnapshot(func() thumbWatchKey {
 		return thumbWatchKey{
-			selID:  readSelectedID(),
+			selID:  selection.read(),
 			still:  stillReader.Get(),
 			tok:    tokens.Get(),
 			size:   readSize(),
@@ -629,7 +625,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 			motionState.lastID = cur.selID
 			return
 		}
-		effectiveStill := cur.still || probe.DisabledPeek()
+		effectiveStill := cur.still || probe.IsDisabledSync()
 		target, hasTarget := motionState.targetRect(cur.selID)
 
 		if effectiveStill {
@@ -715,12 +711,9 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 	return group
 }
 
-func renderSegmentedPlainOption[T ~string](
+func renderSegmentedPlainOption(
 	id string,
-	selected ui.Reader[T],
-	selectedSig *ui.Signal[T],
-	writable bool,
-	readSelectedID func() string,
+	selection segmentSelection,
 	readOpt func() SegmentOption,
 	readMinWidth func() float32,
 	readSize func() theme.ControlSize,
@@ -729,12 +722,13 @@ func renderSegmentedPlainOption[T ~string](
 	readRound func() bool,
 	readIconOnly func() bool,
 	readDisabled func() bool,
-	measureStyle *ui.Memo[segmentedMeasureStyle],
+	measureStyle ui.Reader[segmentedMeasureStyle],
 	tokens ui.Reader[*theme.Tokens],
-	groupProbe *hostProbe,
+	groupProbe *paintutil.HostProbe,
 	innerRadiusFor func(*theme.Tokens, theme.ControlSize, bool) float32,
 	onChange func(string),
 ) ui.Element {
+	writable := selection.set != nil
 	var guard *mount.ReleaseGuard
 	unavailable := readers.Func[bool](func() bool {
 		if !writable || readDisabled() || readOpt().Disabled {
@@ -746,9 +740,9 @@ func renderSegmentedPlainOption[T ~string](
 		return false
 	})
 
-	item := choiceinput.Radio(selected, T(id), unavailable)
+	item := selection.radio(id, unavailable)
 	guard = mount.GuardRelease(item, func() bool {
-		return !writable || ui.Untrack(readDisabled) || ui.Untrack(readOpt).Disabled || groupProbe.DisabledPeek()
+		return !writable || ui.Untrack(readDisabled) || readers.UntrackValue(readOpt).Disabled || groupProbe.IsDisabledSync()
 	})
 
 	item.Disabled(func() bool {
@@ -767,7 +761,7 @@ func renderSegmentedPlainOption[T ~string](
 
 	if writable && onChange != nil {
 		item.OnChange(func() {
-			onChange(string(selectedSig.Peek()))
+			onChange(selection.peek())
 		})
 	}
 
@@ -826,7 +820,7 @@ func renderSegmentedPlainOption[T ~string](
 		pinnedW := segmentedPinnedWidth(opt, vertical, block)
 		innerRadius := innerRadiusFor(tok, sz, round)
 		padY := segmentedItemPadY(sz)
-		isSelected := readSelectedID() == id
+		isSelected := selection.read() == id
 		optDisabled := !writable || readDisabled() || opt.Disabled
 
 		geom := segmentedSlotStyle(sz, st, innerRadius, minW, pinnedW, block, vertical)
@@ -876,15 +870,12 @@ func renderSegmentedPlainOption[T ~string](
 	return item
 }
 
-func renderSegmentedMenuOption[T ~string](
+func renderSegmentedMenuOption(
 	c *ui.Context,
 	id string,
-	selected ui.Reader[T],
-	selectedSig *ui.Signal[T],
-	writable bool,
-	readSelectedID func() string,
+	selection segmentSelection,
 	readOpt func() SegmentOption,
-	peekOpt func() SegmentOption,
+	optTable *ui.Memo[*optionLookup],
 	menuOpen *ui.Signal[bool],
 	readMinWidth func() float32,
 	readSize func() theme.ControlSize,
@@ -893,21 +884,20 @@ func renderSegmentedMenuOption[T ~string](
 	readRound func() bool,
 	readIconOnly func() bool,
 	readDisabled func() bool,
-	measureStyle *ui.Memo[segmentedMeasureStyle],
+	measureStyle ui.Reader[segmentedMeasureStyle],
 	tokens ui.Reader[*theme.Tokens],
-	groupProbe *hostProbe,
+	groupProbe *paintutil.HostProbe,
 	innerRadiusFor func(*theme.Tokens, theme.ControlSize, bool) float32,
 	onChange func(string),
 ) (slot ui.Element, radio ui.Element) {
+	writable := selection.set != nil
 	optDisabledReader := ui.NewMemo(func() bool {
 		return !writable || readDisabled() || readOpt().Disabled
 	})
 
 	// Close menu when option becomes disabled or window hides.
-	ui.Watch(func() [3]bool {
-		return [3]bool{menuOpen.Get(), optDisabledReader.Get(), c.WindowHidden().Get()}
-	}, func(cur, _ [3]bool) {
-		if cur[0] && (cur[1] || cur[2]) {
+	ui.Watch(func() bool { return menuOpen.Get() && (optDisabledReader.Get() || c.WindowHidden().Get()) }, func(closeMenu, _ bool) {
+		if closeMenu {
 			menuOpen.Set(false)
 		}
 	})
@@ -949,9 +939,9 @@ func renderSegmentedMenuOption[T ~string](
 			return false
 		})
 
-		radio = choiceinput.Radio(selected, T(id), unavailable)
+		radio = selection.radio(id, unavailable)
 		guard = mount.GuardRelease(radio, func() bool {
-			return !writable || optDisabledReader.Peek() || groupProbe.DisabledPeek()
+			return !writable || optDisabledReader.Peek() || groupProbe.IsDisabledSync()
 		})
 
 		radio.Disabled(optDisabledReader).DimDisabled(false)
@@ -997,7 +987,7 @@ func renderSegmentedMenuOption[T ~string](
 		if writable {
 			if onChange != nil {
 				radio.OnChange(func() {
-					onChange(string(selectedSig.Peek()))
+					onChange(selection.peek())
 				})
 			}
 			radio.OnClick(func() {
@@ -1009,13 +999,13 @@ func renderSegmentedMenuOption[T ~string](
 					suppressNextRadioOpen = false
 					return
 				}
-				if selectedSig.Peek() == T(id) {
+				if selection.peek() == id {
 					if !c.WindowHidden().Peek() && !menuOpen.Peek() {
 						menuOpen.Set(true)
 					}
 					return
 				}
-				selectedSig.Set(T(id))
+				selection.set(id)
 				radio.SetChanged()
 			})
 		}
@@ -1035,7 +1025,7 @@ func renderSegmentedMenuOption[T ~string](
 			leadPad := segmentedMenuLeadPad(iconOnly, st.padding, padY)
 			innerRadius := innerRadiusFor(tok, sz, round)
 			optDis := optDisabledReader.Get()
-			isSelected := readSelectedID() == id
+			isSelected := selection.read() == id
 			openNow := menuOpen.Get()
 			ink := tok.Text.Muted
 			if isSelected || (!optDis && openNow) {
@@ -1086,7 +1076,7 @@ func renderSegmentedMenuOption[T ~string](
 		parts := button.MenuButton(menuOpen, menuLabelFn, button.Options{
 			Style: button.Style{
 				Variant:      button.Quiet,
-				Size:         ui.Untrack(readSize),
+				Size:         readers.UntrackValue(readSize),
 				IconOnly:     true,
 				DisabledFunc: optDisabledReader.Get,
 				ReduceMotion: true,
@@ -1109,7 +1099,7 @@ func renderSegmentedMenuOption[T ~string](
 			trigW := segmentedMenuTriggerWidth(sz)
 			trigPadEnd := max(float32(2), st.padding-2)
 			optDis := optDisabledReader.Get()
-			isSelected := readSelectedID() == id
+			isSelected := selection.read() == id
 			openNow := menuOpen.Get()
 			ink := tok.Text.Muted
 			if isSelected || (!optDis && openNow) {
@@ -1140,15 +1130,10 @@ func renderSegmentedMenuOption[T ~string](
 			)
 		}))
 
-		var menuGen uint64
-		menuRev := ui.NewMemo(func() uint64 {
-			_ = readOpt()
-			menuGen++
-			return menuGen
-		})
-		ui.Watch(menuRev.Get, func(_, _ uint64) {
-			if renderMenu := peekOpt().RenderMenu; renderMenu != nil {
-				renderMenu(parts)
+		ui.Watch(optTable.Get, func(options, _ *optionLookup) {
+			opt, _, _ := options.lookup(id)
+			if opt.RenderMenu != nil {
+				opt.RenderMenu(parts)
 			}
 		})
 	})
@@ -1183,7 +1168,7 @@ func renderSegmentedMenuOption[T ~string](
 		minW := readMinWidth()
 		pinnedW := segmentedPinnedWidth(opt, vertical, block)
 		innerRadius := innerRadiusFor(tok, sz, round)
-		isSelected := readSelectedID() == id
+		isSelected := selection.read() == id
 		optDis := optDisabledReader.Get()
 
 		geom := segmentedSlotStyle(sz, st, innerRadius, minW, pinnedW, block, vertical)
@@ -1242,12 +1227,9 @@ func segmentedContent(
 	readIconOnly func() bool,
 	readVertical func() bool,
 	readBlock func() bool,
-	measureStyle *ui.Memo[segmentedMeasureStyle],
+	measureStyle ui.Reader[segmentedMeasureStyle],
 ) {
 	iconMemo := ui.NewMemo(func() *ui.SVG { return readOpt().Icon })
-	showTextMemo := ui.NewMemo(func() bool {
-		return !readIconOnly() || iconMemo.Get() == nil
-	})
 	ui.Row().
 		AccessHidden(true).
 		Style(s.Of(
@@ -1267,7 +1249,7 @@ func segmentedContent(
 					return s.Of(s.Size(s.Px(sz), s.Px(sz)), s.NoShrink(true))
 				}))
 			})
-			ui.Show(showTextMemo, func() {
+			ui.Show(func() bool { return iconMemo.Get() == nil || !readIconOnly() }, func() {
 				ui.Text(func() string { return readOpt().Label }).Style(s.Dynamic(func() s.Attr {
 					st := measureStyle.Get()
 					opt := readOpt()

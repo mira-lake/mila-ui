@@ -147,8 +147,12 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 // keeps full semantic token contrast throughout. Caller Draw and DrawOver slots
 // on the returned root element are never overwritten.
 func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
-	c := ui.Current()
 	readOpts, optsDyn, initOpts := readers.Source[ValueBarOptions](o)
+	return mountValueBarCell(readOpts, optsDyn, initOpts)
+}
+
+func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts ValueBarOptions) ui.Element {
+	c := ui.Current()
 
 	clock, shared := activeTableEntranceClock(c)
 	if clock == nil {
@@ -448,11 +452,10 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 		})
 
 		// Text slot + optional pure-paint count-up overlay.
-		unknownMemo := ui.NewMemo(func() bool {
+		ui.Show(func() bool {
 			opts := readOpts()
 			return resolvePlan(opts, rtlReader.Get()).IsUnknown
-		})
-		ui.Show(unknownMemo, func() {
+		}, func() {
 			ui.Text(func() string {
 				opts := readOpts()
 				return resolvePlan(opts, rtlReader.Get()).UnknownText
@@ -466,10 +469,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 					s.SingleLine(true),
 				)
 			}))
-		})
-
-		knownMemo := ui.NewMemo(func() bool { return !unknownMemo.Get() })
-		ui.Show(knownMemo, func() {
+		}, func() {
 			textSlot = ui.Box().Style(
 				s.MinWidth(0),
 				s.Shrink(1),
@@ -651,7 +651,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 
 	prevKey := initOpts.EntranceKey
 	firstWatch := true
-	ui.WatchFunc(func() cellSnap {
+	readers.WatchFunc(func() cellSnap {
 		opts := readOpts()
 		iv := false
 		if inView != nil {

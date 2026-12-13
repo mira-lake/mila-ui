@@ -97,7 +97,7 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 			return false
 		}
 		color := tok.Action.InlineText
-		switch ui.Untrack(sr.variant) {
+		switch readers.UntrackValue(sr.variant) {
 		case Primary:
 			color = tok.Action.OnPrimary
 		case Danger:

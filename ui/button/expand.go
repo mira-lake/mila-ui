@@ -14,19 +14,22 @@ import (
 // touch, and keeps a meaningful accessible name while collapsed.
 // Text is capped at 200 DIPs; the tooltip retains the complete label.
 func ExpandingIconButton[S ui.StringValue](label S, icon *ui.SVG, style Style) ui.Element {
+	return mountExpandingIconButton(buttonLabel(label), icon, style)
+}
+
+func mountExpandingIconButton(label textLabel, icon *ui.SVG, style Style) ui.Element {
 	c := ui.Current()
-	tokens := theme.TokensOf()
-	readLabel, labelDyn, initLabel := readers.String(label)
+	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
 	style.IconOnly = true
 	sr := resolveStyleReaders(style)
 
 	b := motionButtonBase(ui.RoleButton, sr.busyStatic)
-	styleButtonInternal(b, style, styleInternalOpts{applySize: true})
+	probe := observeButton(b, true, sr.disabled, nil)
+	styleButtonInternal(b, style, styleInternalOpts{applySize: true, probe: probe})
 	b.Style(s.AlignSelf(s.Start))
 	bindTextLabel(b, readLabel, labelDyn, initLabel)
 
-	probe := attachDisabledProbe(b, true, sr.disabled, nil)
-	tokens = probe.Tokens()
+	tokens := probe.Tokens()
 	labelWidthMemo := ui.NewMemo(func() float32 {
 		tok := tokens.Get()
 		return measureButtonLabelWidth(c, tok, readLabel(), buttonFontSize(*tok, style))
@@ -82,7 +85,7 @@ func mountExpandingButton(
 	}
 	amount := ui.NewAnimated(initAmount, ui.Animation{Duration: theme.DurationNormal})
 
-	ui.Watch(func() [2]bool {
+	readers.WatchSnapshot(func() [2]bool {
 		return [2]bool{expandedMemo.Get(), sr.reduced.Get() || winHidden.Get()}
 	}, func(next, _ [2]bool) {
 		target := float32(0)
@@ -97,7 +100,7 @@ func mountExpandingButton(
 	})
 
 	h := style.Size.Height()
-	extraMemo := ui.NewMemo(func() [2]float32 {
+	extraMemo := readers.Memo(func() [2]float32 {
 		tok := tokens.Get()
 		textW := min(readReserveWidth(), 200)
 		extra := textW + paintutil.NativeSpace(tok, 3)

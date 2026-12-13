@@ -47,8 +47,7 @@ func selectTrigger(ro *resolvedSelectOpts, open *ui.Signal[bool], popup ui.Popup
 func selectValueTrigger(ro *resolvedSelectOpts, open *ui.Signal[bool], tokens ui.Reader[*theme.Tokens], hasSelection ui.Reader[bool], value func() selectValueLabel) ui.Element {
 	c := ui.Current()
 	trigger := selectTrigger(ro, open, ui.PopupListBox, tokens, func() {
-		hasGlyph := ui.NewMemo(func() bool { return value().icon != nil })
-		ui.Show(hasGlyph, func() {
+		ui.Show(func() bool { return value().icon != nil }, func() {
 			ui.Icon(func() *ui.SVG { return value().icon }).
 				Style(s.Dynamic(func() s.Attr {
 					sz := float32(16)
@@ -97,7 +96,7 @@ func selectValueTrigger(ro *resolvedSelectOpts, open *ui.Signal[bool], tokens ui
 	}))
 }
 
-func selectLabel(s selectSnapshot, id string, missing map[string]string, popup bool) selectValueLabel {
+func selectLabel(s *selectSnapshot, id string, missing map[string]string, popup bool) selectValueLabel {
 	text, i := s.index.Label(id, missing, popup)
 	v := selectValueLabel{text: text}
 	if i >= 0 {
@@ -114,7 +113,7 @@ func (s optionSnapshot[T]) option(id string) (T, bool) {
 	return none, false
 }
 
-func selectRowChoice(choices *ui.Memo[selectSnapshot], id string) func() SelectOption {
+func selectRowChoice(choices *ui.Memo[*selectSnapshot], id string) func() SelectOption {
 	return func() SelectOption {
 		if choice, ok := choices.Get().option(id); ok {
 			return choice
@@ -153,15 +152,15 @@ type selectSummary struct {
 func newSelectSummary(
 	single *ui.Signal[string],
 	multiple *ui.Signal[[]string],
-	snapMemo *ui.Memo[selectSnapshot],
+	snapMemo *ui.Memo[*selectSnapshot],
 	ro *resolvedSelectOpts,
 	readRemovable func() bool,
 	popupOpen *ui.Signal[bool],
-) (*ui.Memo[selectSummary], *ui.Memo[bool]) {
+) (ui.Reader[selectSummary], *ui.Memo[bool]) {
 	hasSelection := ui.NewMemo(func() bool {
 		return single != nil && single.Get() != "" || multiple != nil && len(multiple.Get()) > 0
 	})
-	summary := ui.NewMemoFunc(func() selectSummary {
+	summary := readers.MemoFunc(func() selectSummary {
 		if !hasSelection.Get() {
 			// Only the closed single-choice popup can show an empty-ID icon.
 			if single != nil && popupOpen != nil && !popupOpen.Get() {
@@ -184,9 +183,9 @@ func newSelectSummary(
 	return summary, hasSelection
 }
 
-func mountSelectedChips(summary *ui.Memo[selectSummary], choices *ui.Memo[selectSnapshot], ro *resolvedSelectOpts, tokens ui.Reader[*theme.Tokens], popup *popupSearchCtrl) {
-	ids := ui.NewMemoFunc(func() []string { return summary.Get().tagIDs }, slices.Equal)
-	ui.For(ids, func(id string) string { return id }, func(id string) {
+func mountSelectedChips(summary ui.Reader[selectSummary], choices *ui.Memo[*selectSnapshot], ro *resolvedSelectOpts, tokens ui.Reader[*theme.Tokens], popup *popupSearchCtrl) {
+	ids := readers.MemoFunc(func() []string { return summary.Get().tagIDs }, slices.Equal)
+	ui.For(ids.Get, func(id string) string { return id }, func(id string) {
 		read := func() selectValueLabel {
 			open := id == "" && popup != nil && popup.openSig.Get()
 			return selectLabel(choices.Get(), id, ro.readMissing(), open)
@@ -203,7 +202,7 @@ func mountSelectedChips(summary *ui.Memo[selectSummary], choices *ui.Memo[select
 			return s.Of(s.MinHeight(h), s.Padding(0, 8))
 		}))
 		if popup != nil {
-			guard := attachPressReleaseGuardNoPointer(chip, popup.probe, popup.disReader.Peek)
+			guard := guardPickerPress(chip, popup.probe, popup.disReader.Peek)
 			chip.OnClick(func() {
 				if guard.AllowClick() {
 					popup.togglePopup()

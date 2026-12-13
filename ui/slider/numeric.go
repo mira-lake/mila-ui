@@ -1,8 +1,6 @@
 package slider
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
@@ -53,8 +51,7 @@ func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInpu
 	// swapping ValueFunc or discarding active IME composition cleanly retires the
 	// old edit session and undo stack.
 	draftSig := ui.NewSignal(slidercore.FormatNumber(initVal)).OwnedWrite()
-	ownerGen := uint64(1)
-	ownerGensSig := ui.NewSignalFunc([]uint64{ownerGen}, slices.Equal).OwnedWrite()
+	ownerGen := ui.NewSignal(1).OwnedWrite()
 	badSig := ui.NewSignal(false).OwnedWrite()
 
 	var (
@@ -71,7 +68,6 @@ func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInpu
 		editor            *ui.TextInputElement
 		sliderEl          ui.Element
 		preedit           *overlay.PreeditTracker
-		probe             *paintStateProbe
 		commit            func()
 	)
 	ui.OnCleanup(func() {
@@ -79,31 +75,30 @@ func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInpu
 		blurPostGen++
 	})
 
+	probe := observeSlider(root, readDis)
 	isDisabled := func() bool {
-		return ui.Untrack(readDis) || (probe != nil && probe.PeekPaintDisabled())
+		return ui.Untrack(readDis) || probe.IsDisabledSync()
 	}
 
-	probe = attachPaintStateProbeWith(c, root, readDis, paintProbeOptions{
-		onDrawSample: func(_ *ui.Painter, dis bool) {
-			if !pendingBlurCommit {
-				return
-			}
-			pendingBlurCommit = false
-			if dis || ui.Untrack(readDis) || c.WindowHidden().Peek() || !c.WindowActive().Peek() ||
+	probe.BeforePaint = func() {
+		if !pendingBlurCommit {
+			return
+		}
+		pendingBlurCommit = false
+		if isDisabled() || c.WindowHidden().Peek() || !c.WindowActive().Peek() ||
+			editor == nil || !editor.Valid() || editor.LayoutBounds().W <= 0 || ui.Untrack(editor.Focused) {
+			return
+		}
+		blurPostGen++
+		gen := blurPostGen
+		c.Post(func() {
+			if !alive || gen != blurPostGen || isDisabled() || c.WindowHidden().Peek() || !c.WindowActive().Peek() ||
 				editor == nil || !editor.Valid() || editor.LayoutBounds().W <= 0 || ui.Untrack(editor.Focused) {
 				return
 			}
-			blurPostGen++
-			gen := blurPostGen
-			c.Post(func() {
-				if !alive || gen != blurPostGen || isDisabled() || c.WindowHidden().Peek() || !c.WindowActive().Peek() ||
-					editor == nil || !editor.Valid() || editor.LayoutBounds().W <= 0 || ui.Untrack(editor.Focused) {
-					return
-				}
-				commit()
-			})
-		},
-	})
+			commit()
+		})
+	}
 
 	replaceDraft := func(v float64, rotateOwner bool) {
 		formatted := slidercore.FormatNumber(v)
@@ -114,8 +109,7 @@ func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInpu
 		if rotateOwner {
 			nextSig := ui.NewSignal(formatted).OwnedWrite()
 			draftSig = nextSig
-			ownerGen++
-			ownerGensSig.Set([]uint64{ownerGen})
+			ownerGen.Set(ownerGen.Peek() + 1)
 		} else {
 			draftSig.Set(formatted)
 		}
@@ -205,7 +199,7 @@ func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInpu
 				}
 			})
 			inputBox.Children(func() {
-				ui.For(ownerGensSig, func(gen uint64) uint64 { return gen }, func(_ uint64) {
+				ui.For(func() []int { return []int{ownerGen.Get()} }, func(gen int) int { return gen }, func(_ int) {
 					sig := draftSig
 					edOpts := inputpkg.Options{
 						Label:        o.InputLabel,
@@ -345,7 +339,7 @@ func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInpu
 			}).Style(
 				s.LineHeight(1.5),
 				s.Dynamic(func() s.Attr {
-					tok := probe.Tokens()
+					tok := probe.Tokens().Get()
 					return s.Of(
 						s.FontSize(tok.Typography.Caption),
 						s.TextColor(tok.Status.Danger.Text),
@@ -364,7 +358,7 @@ func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInpu
 		val    float64
 		minVal float64
 	}
-	ui.WatchFunc(func() inputHostSnap {
+	readers.WatchFunc(func() inputHostSnap {
 		sig := readValSig()
 		return inputHostSnap{sig: sig, val: sig.Get(), minVal: readMin()}
 	}, func(next, _ inputHostSnap) {

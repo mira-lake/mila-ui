@@ -52,9 +52,30 @@ func mountCopyButton(
 	sr := resolveStyleReaders(style)
 
 	b := ui.ButtonBase()
-	probe := attachDisabledProbe(b, o.ExpandLabel, nil, nil)
+	probe := observeButton(b, o.ExpandLabel, nil, nil)
 	tokens := probe.Tokens()
-	releaseBlocked := attachSelfReleaseGuard(b, probe)
+	var pressEpoch uint64
+	guard := mount.GuardPress(b, probe, func() uint64 { return pressEpoch }, nil)
+
+	// Native disable clears the pressed state synchronously, even when
+	// the ancestor re-enables before the next paint.
+	awaitingRelease := false
+	mount.ObserveRelease(b, func(ev ui.InputEvent) {
+		if ev.Button == 0 {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				awaitingRelease = true
+			case ui.InputPointerUp:
+				awaitingRelease = false
+			}
+		}
+	})
+	b.OnPress(func(down bool) {
+		if !down && awaitingRelease {
+			pressEpoch++
+			awaitingRelease = false
+		}
+	})
 
 	duration := o.FeedbackDuration
 	if duration <= 0 {
@@ -70,7 +91,7 @@ func mountCopyButton(
 	// Invalidate on dependency changes even when a handler restores
 	// the original value before reactive effects run.
 	if srcReader != nil {
-		ui.WatchFunc(srcReader.Get, func(_, _ string) { probe.pressEpoch++ }, nil)
+		ui.WatchFunc(srcReader.Get, func(_, _ string) { pressEpoch++ }, nil)
 	}
 
 	var disReader ui.Reader[bool]
@@ -83,7 +104,7 @@ func mountCopyButton(
 	}
 	locked := func() bool { return sr.disabled() || sr.busy() }
 	if sr.disDyn || sr.busyDyn {
-		ui.WatchFunc(locked, func(_, _ bool) { probe.pressEpoch++ }, nil)
+		ui.WatchFunc(locked, func(_, _ bool) { pressEpoch++ }, nil)
 	}
 
 	status := clipboard.Bind(b, func() string { return ui.Untrack(readContent) }, clipboard.Options[string]{
@@ -91,15 +112,13 @@ func mountCopyButton(
 		Duration: duration,
 		Disabled: disReader,
 		Busy:     sr.busy,
-		Allow: func() bool {
-			return !releaseBlocked()
-		},
+		Allow:    guard.AllowClick,
 		OnCopied: o.OnCopied,
 	})
 	// Dismiss transient pointer focus unless the host keeps it for a retry.
 	readers.WatchSnapshot(status.Get, func(next, _ clipboard.Status) {
 		if next == clipboard.Pending {
-			probe.pressEpoch++
+			pressEpoch++
 			if !o.RetainFocus && b.Focused() && !b.FocusVisible() {
 				mount.Blur(b)
 			}
@@ -108,6 +127,7 @@ func mountCopyButton(
 
 	unavailable := ui.NewMemo(func() bool { return status.Get() == clipboard.Pending || locked() })
 	styleButtonInternal(b, style, styleInternalOpts{
+		probe:            probe,
 		applySize:        true,
 		skipDisabled:     true,
 		skipBusyControl:  true,
@@ -138,7 +158,7 @@ func mountCopyButton(
 	})
 	b.Description(shownMemo.Get)
 
-	widthsMemo := ui.NewMemo(func() [4]float32 {
+	widthsMemo := readers.Memo(func() [4]float32 {
 		tok := tokens.Get()
 		loc := i18n.ResolveLocaleIn(c)
 		fontSize := buttonFontSize(*tok, style)
@@ -198,7 +218,7 @@ func copyButtonIcon(status ui.Reader[clipboard.Status], style Style, reduced ui.
 	}
 	anim := ui.NewAnimated(targetFor(status.Peek()), ui.Animation{Duration: 150 * time.Millisecond})
 
-	ui.Watch(func() [2]int {
+	readers.WatchSnapshot(func() [2]int {
 		r := 0
 		if reduced.Get() || winHidden.Get() {
 			r = 1

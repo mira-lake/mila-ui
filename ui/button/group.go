@@ -142,19 +142,16 @@ func peekToggleReader(r ui.Reader[bool]) bool {
 // in RTL) and Home/End move focus without toggling; Space, Enter, or Click
 // toggles.
 func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.Element {
+	read, live, initial := readers.LiveList[ToggleItem](items)
+	return mountToggleGroup(read, live, initial, o)
+}
+
+func mountToggleGroup(readItems func() []ToggleItem, itemsDyn bool, initItems []ToggleItem, o ToggleGroupOptions) ui.Element {
 	c := ui.Current()
-	tokens := theme.TokensOf()
 	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := motion.PaceOf(motion.CadenceInteractive)
-	readItems, itemsDyn, initItems := readers.LiveList[ToggleItem](items)
 
-	readGroupDis := readers.False
-	if o.DisabledFunc != nil {
-		readGroupDis = o.DisabledFunc
-	} else if o.Disabled {
-		readGroupDis = readers.True
-	}
-
+	readGroupDis := readers.Live(o.Disabled, o.DisabledFunc)
 	group := ui.Row().
 		Role(ui.RoleGroup).
 		Orientation(ui.Horizontal).
@@ -172,8 +169,8 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 		group.Disabled(true)
 	}
 
-	groupProbe := attachDisabledProbe(group, true, readGroupDis, nil)
-	tokens = groupProbe.Tokens()
+	groupProbe := observeButton(group, true, readGroupDis, nil)
+	tokens := groupProbe.Tokens()
 	rtlReader := mount.WatchRTL(c, group)
 
 	group.Style(s.Dynamic(func() s.Attr {
@@ -265,13 +262,13 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 			}
 		}
 
-		itemProbe := attachDisabledProbe(btn, true, func() bool {
+		itemProbe := observeButton(btn, true, func() bool {
 			return peekItemDisabled() || groupProbe.Peek()
 		}, nil)
-		releaseBlocked := attachSelfReleaseGuard(btn, itemProbe)
+		guard := mount.GuardPress(btn, itemProbe, nil, peekItemDisabled)
 
 		btn.OnClick(func() {
-			if peekItemDisabled() || itemProbe.Peek() || groupProbe.Peek() || releaseBlocked() {
+			if !guard.AllowClick() {
 				return
 			}
 			it := peekEntry(key).item
@@ -601,9 +598,7 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 
 	group.Children(func() {
 		if itemsDyn {
-			ui.For(func() []string { return indexMemo.Get().keys }, func(key string) string { return key }, func(key string) {
-				renderItem(key)
-			})
+			ui.For(func() []string { return indexMemo.Get().keys }, func(key string) string { return key }, renderItem)
 		} else {
 			for _, key := range staticIndex.keys {
 				renderItem(key)

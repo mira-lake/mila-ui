@@ -25,9 +25,8 @@ var ambientMotionDefaults = map[string]int{
 	// Window state is shared across independently sampled options or cells.
 	"ui/badge/badge.go buildIndicatorNode":                   1,
 	"ui/pathpicker/interaction.go bind":                      1,
-	"ui/table/table.go Table":                                1,
-	"ui/table/valuebar.go ValueBarCell":                      1,
-	"ui/table/valuebar_entrance.go ValueBarEntranceProgress": 1,
+	"ui/table/valuebar.go mountValueBarCell":                      1,
+	"ui/table/valuebar_entrance.go mountValueBarEntranceProgress": 1,
 	"ui/tableofcontents/navigation.go Navigation":            1,
 	"ui/working/motion.go bindPaint":                         1, // The draw callback applies the local veto.
 }

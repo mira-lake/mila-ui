@@ -97,48 +97,25 @@ func textFocusProgress(variant Variant, amount float32) float32 {
 // copying is caller-owned. A nil State or empty value produces a disabled,
 // concealed control.
 func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
-	c := ui.Current()
-	readValue, valueDyn, initValue := readers.String(value)
+	read, _, initial := readers.MemoString(value)
+	return mountText(state, read, initial, o)
+}
 
-	readLabel := func() string {
-		if o.LabelFunc != nil {
-			return o.LabelFunc()
-		}
-		return o.Label
-	}
-	readVariant := func() Variant {
-		if o.VariantFunc != nil {
-			return normalizeVariant(o.VariantFunc())
-		}
-		return normalizeVariant(o.Variant)
-	}
-	readExplicitDisabled := func() bool {
-		if o.DisabledFunc != nil {
-			return o.DisabledFunc()
-		}
-		return o.Disabled
-	}
+func mountText(state *State, readValue func() string, initValue string, o Options) ui.Element {
+	c := ui.Current()
+
+	readLabel := readers.Live(o.Label, o.LabelFunc)
+	readVariant := func() Variant { return normalizeVariant(readers.Resolve(o.Variant, o.VariantFunc)) }
+	readExplicitDisabled := readers.Live(o.Disabled, o.DisabledFunc)
 
 	width := o.Width
 	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
 		width = 240
 	}
 
-	tokens := theme.TokensOf()
-	nativeOverrideSig := ui.NewSignal[*ui.Theme](nil)
-	effectiveTokens := ui.NewMemo(func() *theme.Tokens {
-		base := tokens.Get()
-		prefs := c.Preferences()
-		if ov := nativeOverrideSig.Get(); ov != nil {
-			if base == nil || !paintutil.SameNativeTheme(base.Native, ov, true) {
-				return paintutil.NativeTokens(ov, prefs)
-			}
-		}
-		if base != nil {
-			return base
-		}
-		return paintutil.NativeTokens(nil, prefs)
-	})
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	scoped := probe.Tokens()
+	effectiveTokens := scoped.WithPreferences(c)
 	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	idlePace := motion.PaceOf(motion.CadenceAmbient)
 	winActive := c.WindowActive()
@@ -168,28 +145,22 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 	pres := &presentation{
 		epoch: c.Now(),
 		shown: initShown,
-		rtl:   ui.Untrack(c.Direction) == ui.RightToLeft,
+		rtl:   readers.UntrackValue(c.Direction) == ui.RightToLeft,
 	}
 	animating := false
 	ui.Watch(reveal.Settled, func(settled, _ bool) {
 		animating = !settled
 	})
 
-	valueMemo := ui.NewMemo(func() string {
-		if valueDyn {
-			return readValue()
-		}
-		return initValue
-	})
-	variantMemo := ui.NewMemo(readVariant)
+	variantMemo := readers.Memo(readVariant)
 	shownMemo := ui.NewMemo(func() bool {
-		if state == nil || valueMemo.Get() == "" {
+		if state == nil || readValue() == "" {
 			return false
 		}
 		return state.Revealed()
 	})
 	explicitDisabledMemo := ui.NewMemo(func() bool {
-		return state == nil || valueMemo.Get() == "" || readExplicitDisabled()
+		return state == nil || readValue() == "" || readExplicitDisabled()
 	})
 	actionLabelMemo := ui.NewMemo(func() string {
 		locale := i18n.ResolveLocaleIn(c)
@@ -227,7 +198,7 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 		Disabled(explicitDisabledMemo).
 		Description(func() string {
 			if shownMemo.Get() {
-				return valueMemo.Get()
+				return readValue()
 			}
 			return ""
 		}).
@@ -246,37 +217,16 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 
 	var body, frost ui.Element
 
-	themeSyncPending := false
-	syncScopedTheme := func() {
-		themeSyncPending = false
-		if !alive || !b.Valid() {
-			return
+	probe.Attach(b)
+	var valueGeneration uint64
+	generation := func() uint64 {
+		if state == nil {
+			return 0
 		}
-		var scoped *ui.Theme
-		b.Children(func() {
-			scoped = ui.Untrack(c.Theme)
-		})
-		base := tokens.Peek()
-		if scoped == nil || (base != nil && paintutil.SameNativeTheme(base.Native, scoped, true)) {
-			if nativeOverrideSig.Peek() != nil {
-				nativeOverrideSig.Set(nil)
-			}
-			return
-		}
-		if cur := nativeOverrideSig.Peek(); cur != nil && paintutil.SameNativeTheme(cur, scoped, true) {
-			return
-		}
-		cp := *scoped
-		nativeOverrideSig.Set(&cp)
+		return state.resetGen + valueGeneration
 	}
-	observePaintTheme := func(p *ui.Painter) *theme.Tokens {
-		tok, diverged := paintutil.LiveTokens(p, effectiveTokens.Peek(), nativeOverrideSig.Peek(), winActive.Peek())
-		if diverged && !themeSyncPending && alive {
-			themeSyncPending = true
-			c.Post(syncScopedTheme)
-		}
-		return tok
-	}
+	var pressed uint64
+	guard := mount.GuardRelease(b, probe.IsDisabledSync)
 
 	frostVisible := ui.NewMemo(func() bool {
 		return variantMemo.Get() == Veil && reveal.Get() < 1
@@ -288,8 +238,8 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 			return coverFrame{}, false
 		}
 		disabledNow := p.Disabled()
-		pres.paintDisabled = disabledNow
-		tok := observePaintTheme(p)
+
+		tok, _ := paintutil.LiveTokens(p, effectiveTokens.Peek(), scoped.Override.Peek(), winActive.Peek())
 		t := p.Theme()
 		ink := paintutil.Color(t, tok.Text.Primary)
 		if disabledNow {
@@ -354,7 +304,7 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 		paintutil.RepaintOnWindowState(body)
 
 		body.Children(func() {
-			ui.Text(valueMemo).Key("text").Style(
+			ui.Text(readValue).Key("text").Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				paintutil.BodySize(effectiveTokens),
@@ -408,7 +358,7 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 					}
 					amount := reveal.Peek()
 					isAnim := animating
-					if isAnim && !frame.animate && (pres.paintDisabled || reduced.Peek() || p.ReduceMotion() || c.Instant() || !paintutil.PaintActive(c, r, p.Visible())) {
+					if isAnim && !frame.animate && (p.Disabled() || reduced.Peek() || p.ReduceMotion() || c.Instant() || !paintutil.PaintActive(c, r, p.Visible())) {
 						amount = revealTarget(pres.shown)
 						isAnim = false
 					}
@@ -421,18 +371,13 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 			amount := reveal.Peek()
 			isAnim := animating
 			if amount >= 1 && !isAnim {
-				// Still observe p.Disabled() and live subtree theme when
-				// revealed at rest so late disabled or dynamic ui.Themed
-				// changes stay tracked.
-				pres.paintDisabled = p.Disabled()
-				observePaintTheme(p)
 				return
 			}
 			frame, ok := buildCoverFrame(p, r)
 			if !ok {
 				return
 			}
-			if isAnim && !frame.animate && (pres.paintDisabled || reduced.Peek() || p.ReduceMotion() || c.Instant() || !paintutil.PaintActive(c, r, p.Visible())) {
+			if isAnim && !frame.animate && (p.Disabled() || reduced.Peek() || p.ReduceMotion() || c.Instant() || !paintutil.PaintActive(c, r, p.Visible())) {
 				amount = revealTarget(pres.shown)
 				isAnim = false
 			}
@@ -481,16 +426,8 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 
 	// Track effective subtree direction while keeping explicit ancestor
 	// Direction overrides honored across window SetDirection changes.
-	ui.Watch(func() ui.Direction {
-		dir := c.Direction()
-		if b.Valid() {
-			b.Children(func() {
-				dir = ui.Untrack(c.Direction)
-			})
-		}
-		return dir
-	}, func(next, _ ui.Direction) {
-		nextRTL := next == ui.RightToLeft
+	ui.Watch(func() bool { return mount.Direction(c, b) == ui.RightToLeft }, func(nextRTL, _ bool) {
+
 		if nextRTL != pres.rtl {
 			pres.rtl = nextRTL
 			if body.Valid() {
@@ -534,7 +471,7 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 			rev = state.Revealed()
 		}
 		return spoilerSnap{
-			value:            valueMemo.Get(),
+			value:            readValue(),
 			variant:          variantMemo.Get(),
 			revealed:         rev,
 			explicitDisabled: explicitDisabledMemo.Get(),
@@ -580,8 +517,8 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 			valReplaced := state.seen && next.value != state.value
 			state.value, state.seen = next.value, true
 			if valReplaced || (next.value == "" && (next.revealed || pres.shown)) {
-				if valReplaced && pres.pressHeld {
-					pres.stalePress = true
+				if valReplaced {
+					valueGeneration++
 				}
 				if state.PeekRevealed() {
 					state.SetRevealed(false)
@@ -679,35 +616,20 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 	})
 
 	b.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				pres.pressHeld = true
-				pres.stalePress = false
-				if state != nil {
-					pres.pressResetGen = state.resetGen
-				}
-				pres.release = activation{}
+		if ev.Button != 0 && ev.Kind != ui.PointerCancel {
+			return
+		}
+		pres.release = activation{}
+		if ev.Kind == ui.PointerPress {
+			pressed = generation()
+		}
+		if ev.Kind == ui.PointerRelease {
+			pres.release.stale = pressed != generation()
+		}
+		if ev.Kind == ui.PointerRelease && body.Valid() {
+			if x, y, ok := body.WindowToLocal(ev.Window.X, ev.Window.Y); ok && finite32(x) && finite32(y) {
+				pres.release.point, pres.release.pointer = ui.Point{X: x, Y: y}, true
 			}
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				pres.pressHeld = false
-				stale := pres.stalePress || (state != nil && state.resetGen != pres.pressResetGen)
-				pres.stalePress = false
-				if body.Valid() {
-					if lx, ly, ok := body.WindowToLocal(ev.Window.X, ev.Window.Y); ok && finite32(lx) && finite32(ly) {
-						pres.release = activation{point: ui.Point{X: lx, Y: ly}, pointer: true, stale: stale}
-					} else {
-						pres.release = activation{pointer: false, stale: stale}
-					}
-				} else {
-					pres.release = activation{pointer: false, stale: stale}
-				}
-			}
-		case ui.PointerCancel:
-			pres.pressHeld = false
-			pres.stalePress = false
-			pres.release = activation{}
 		}
 	})
 
@@ -720,7 +642,7 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 			pres.release = activation{}
 			return false
 		case ui.KeyEscape:
-			if state == nil || explicitDisabledMemo.Peek() || pres.paintDisabled || !pres.shown {
+			if state == nil || explicitDisabledMemo.Peek() || probe.IsDisabledSync() || !pres.shown {
 				return false
 			}
 			pres.release = activation{}
@@ -734,7 +656,7 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 	b.OnClick(func() {
 		release := pres.release
 		pres.release = activation{}
-		if state == nil || explicitDisabledMemo.Peek() || pres.paintDisabled || release.stale || valueMemo.Peek() == "" {
+		if guard.ConsumeBlocked() || release.stale || state == nil || explicitDisabledMemo.Peek() || probe.IsDisabledSync() {
 			return
 		}
 		nextShown := !state.PeekRevealed()

@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -22,7 +23,7 @@ var (
 
 func mapOpt(static map[string]string, fn func() map[string]string) (read func() map[string]string, dyn bool) {
 	if fn != nil {
-		m := ui.NewMemoFunc(func() map[string]string {
+		m := readers.MemoFunc(func() map[string]string {
 			raw := fn()
 			if len(raw) == 0 {
 				return nil
@@ -144,26 +145,28 @@ type optionSnapshot[T comparable] struct {
 
 type selectSnapshot = optionSnapshot[SelectOption]
 
-func newSelectSnapshotMemo[V ui.ListValue[SelectOption]](choices V) (*ui.Memo[selectSnapshot], func() []SelectOption) {
-	return newOptionSnapshot(readers.ListOf[SelectOption](choices), func(items []SelectOption) pickercore.OptionCatalog { return selectOptionCatalog(items) })
+func newSelectSnapshotMemo(choices readers.List[SelectOption]) (*ui.Memo[*selectSnapshot], func() []SelectOption) {
+	return newOptionSnapshot(choices, func(items []SelectOption) pickercore.OptionCatalog { return selectOptionCatalog(items) })
 }
 
 // Keep one immutable list and index across filtering, labels and rows.
 // Activation still validates against the host at the time of the event.
-func newOptionSnapshot[T comparable](source readers.List[T], catalog func([]T) pickercore.OptionCatalog) (*ui.Memo[optionSnapshot[T]], func() []T) {
+func newOptionSnapshot[T comparable](source readers.List[T], catalog func([]T) pickercore.OptionCatalog) (*ui.Memo[*optionSnapshot[T]], func() []T) {
 	read := source.Getter()
-	var current optionSnapshot[T]
-	m := ui.NewMemoFunc(func() optionSnapshot[T] {
+	var current *optionSnapshot[T]
+	var gen uint64
+	m := ui.NewMemo(func() *optionSnapshot[T] {
 		items := read()
-		if current.gen != 0 && slices.Equal(current.list, items) {
+		if current != nil && slices.Equal(current.list, items) {
 			return current
 		}
 		if source.Live != nil {
 			items = slices.Clone(items)
 		}
-		current = optionSnapshot[T]{list: items, index: pickercore.IndexOptions(catalog(items)), gen: current.gen + 1}
+		gen++
+		current = &optionSnapshot[T]{list: items, index: pickercore.IndexOptions(catalog(items)), gen: gen}
 		return current
-	}, func(a, b optionSnapshot[T]) bool { return a.gen == b.gen })
+	})
 	return m, read
 }
 
@@ -172,276 +175,28 @@ type treeSnapshot struct {
 	gen   uint64
 }
 
-func newTreeSnapshotMemo[V ui.ListValue[TreeSelectNode]](nodes V) (*ui.Memo[treeSnapshot], func() []TreeSelectNode) {
+func newTreeSnapshotMemo[V ui.ListValue[TreeSelectNode]](nodes V) (*ui.Memo[*treeSnapshot], func() []TreeSelectNode) {
 	readRaw := readers.ListOf[TreeSelectNode](nodes).Getter()
 	var gen uint64
-	m := ui.NewMemoFunc(func() treeSnapshot {
+	m := ui.NewMemoFunc(func() *treeSnapshot {
 		raw := readRaw()
 		gen++
 		if len(raw) == 0 {
-			return treeSnapshot{gen: gen}
+			return &treeSnapshot{gen: gen}
 		}
-		return treeSnapshot{nodes: cloneTreeNodes(raw), gen: gen}
-	}, func(a, b treeSnapshot) bool {
+		return &treeSnapshot{nodes: cloneTreeNodes(raw), gen: gen}
+	}, func(a, b *treeSnapshot) bool {
 		return treeNodesEqual(a.nodes, b.nodes)
 	})
 	return m, readRaw
 }
 
-// pressReleaseGuard defends an internal component-owned action button or option
-// row against same-turn ancestor Disabled(true) between press and release,
-// same-release outer-observer disabling, transient ancestor disable/re-enable
-// cycles, secondary-button capture transfer onto an unpressed sibling while
-// secondary stays held, and focus loss while pressed, without poisoning
-// keyboard, accessibility, or rapid touch activations.
-type pressReleaseGuard struct {
-	c            *ui.Context
-	btn          ui.Element
-	probe        *paintutil.ControlProbe
-	alive        bool
-	primaryDown  bool
-	pressed      bool
-	pressSeq     uint64
-	activeTicket uint64
-	fromPointer  bool
-	observedUp   bool
-	hadFocus     bool
-	blocked      bool
-	pressedEdges uint64
-	isDisabled   func() bool
-}
-
-func attachPressReleaseGuard(btn ui.Element, probe *paintutil.ControlProbe, isDisabled func() bool) *pressReleaseGuard {
-	return attachOptionPressGuard(btn, probe, isDisabled, nil)
-}
-
-func attachOptionPressGuard(btn ui.Element, probe *paintutil.ControlProbe, isDisabled func() bool, onPressVisual func(bool)) *pressReleaseGuard {
-	c := ui.Current()
-	g := &pressReleaseGuard{
-		c:          c,
-		btn:        btn,
-		probe:      probe,
-		alive:      true,
-		isDisabled: isDisabled,
-	}
-	if !btn.Valid() {
-		return g
-	}
-	ui.OnCleanup(func() { g.alive = false })
-
-	btn.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				g.primaryDown = true
-				g.observedUp = false
-				g.blocked = false
-			} else {
-				g.primaryDown = false
-				g.pressed = false
-				g.activeTicket = 0
-				g.observedUp = false
-				g.hadFocus = false
-			}
-		case ui.InputPointerUp:
-			if ev.Button != 0 {
-				return
-			}
-			if !ev.Canceled {
-				if !g.primaryDown {
-					g.blocked = true
-					c.Post(func() {
-						if g.alive {
-							g.blocked = false
-						}
-					})
-				} else {
-					g.observedUp = true
-				}
-			}
-		}
+// The host tracks inherited edges. Its interactive child may also be
+// disabled independently between the last paint and this activation.
+func guardPickerPress(btn ui.Element, probe *paintutil.ControlProbe, disabled func() bool) *mount.PressGuard {
+	return mount.GuardPress(btn, probe.HostProbe, nil, func() bool {
+		return probe.IsDisabledSync() || disabled != nil && disabled()
 	})
-
-	btn.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				g.pressSeq++
-				g.activeTicket = g.pressSeq
-				g.primaryDown = true
-				g.pressed = true
-				g.observedUp = false
-				g.hadFocus = ui.Untrack(btn.Focused)
-				g.blocked = false
-				if g.probe != nil {
-					g.pressedEdges = g.probe.DisabledEdges()
-				}
-				if onPressVisual != nil && (g.isDisabled == nil || !g.isDisabled()) {
-					onPressVisual(true)
-				}
-			} else {
-				g.primaryDown = false
-				g.pressed = false
-				g.activeTicket = 0
-				g.observedUp = false
-				g.hadFocus = false
-				if onPressVisual != nil {
-					onPressVisual(false)
-				}
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			if onPressVisual != nil {
-				onPressVisual(false)
-			}
-			edgesOK := g.probe == nil || g.pressedEdges == g.probe.DisabledEdges()
-			focusOK := !g.hadFocus || ui.Untrack(btn.Focused)
-			disNow := (g.probe != nil && g.probe.IsDisabledSync()) || (g.isDisabled != nil && g.isDisabled())
-			if !g.primaryDown || !g.pressed || g.activeTicket == 0 || !g.observedUp || !edgesOK || !focusOK || disNow {
-				g.blocked = true
-				c.Post(func() {
-					if g.alive {
-						g.blocked = false
-					}
-				})
-			}
-			g.primaryDown = false
-			g.pressed = false
-			g.activeTicket = 0
-			g.observedUp = false
-			g.hadFocus = false
-		case ui.PointerCancel:
-			if onPressVisual != nil {
-				onPressVisual(false)
-			}
-			g.primaryDown = false
-			g.pressed = false
-			g.activeTicket = 0
-			g.observedUp = false
-			g.hadFocus = false
-			g.blocked = false
-		}
-	})
-
-	btn.OnKey(func(ui.KeyEvent) bool {
-		g.blocked = false
-		return false
-	})
-
-	return g
-}
-
-// attachPressReleaseGuardNoPointer defends a clickable composed control without
-// overwriting its internal OnPointer handler.
-func attachPressReleaseGuardNoPointer(btn ui.Element, probe *paintutil.ControlProbe, isDisabled func() bool) *pressReleaseGuard {
-	c := ui.Current()
-	g := &pressReleaseGuard{
-		c:          c,
-		btn:        btn,
-		probe:      probe,
-		alive:      true,
-		isDisabled: isDisabled,
-	}
-	if !btn.Valid() {
-		return g
-	}
-	ui.OnCleanup(func() { g.alive = false })
-
-	btn.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				g.primaryDown = true
-				g.fromPointer = true
-				g.observedUp = false
-				g.blocked = false
-			} else {
-				g.primaryDown = false
-				g.fromPointer = false
-				g.pressed = false
-				g.activeTicket = 0
-				g.observedUp = false
-				g.hadFocus = false
-			}
-		case ui.InputPointerUp:
-			if ev.Button != 0 {
-				return
-			}
-			if !ev.Canceled {
-				if !g.primaryDown {
-					g.blocked = true
-					c.Post(func() {
-						if g.alive {
-							g.blocked = false
-						}
-					})
-				} else {
-					g.observedUp = true
-				}
-			}
-		}
-	})
-
-	btn.OnPress(func(down bool) {
-		if down {
-			g.pressSeq++
-			g.activeTicket = g.pressSeq
-			g.pressed = true
-			g.hadFocus = ui.Untrack(btn.Focused)
-			g.blocked = false
-			if g.probe != nil {
-				g.pressedEdges = g.probe.DisabledEdges()
-			}
-			return
-		}
-		edgesOK := g.probe == nil || g.pressedEdges == g.probe.DisabledEdges()
-		focusOK := !g.hadFocus || ui.Untrack(btn.Focused)
-		disNow := (g.probe != nil && g.probe.IsDisabledSync()) || (g.isDisabled != nil && g.isDisabled())
-		obsOK := !g.fromPointer || (g.primaryDown && g.observedUp)
-		if !g.pressed || g.activeTicket == 0 || !obsOK || !edgesOK || !focusOK || disNow {
-			g.blocked = true
-			c.Post(func() {
-				if g.alive {
-					g.blocked = false
-				}
-			})
-		}
-		g.primaryDown = false
-		g.pressed = false
-		g.activeTicket = 0
-		g.fromPointer = false
-		g.observedUp = false
-		g.hadFocus = false
-	})
-
-	btn.OnKey(func(ui.KeyEvent) bool {
-		g.blocked = false
-		g.fromPointer = false
-		return false
-	})
-
-	return g
-}
-
-// AllowClick checks whether the current activation can still reach the action.
-func (g *pressReleaseGuard) AllowClick() bool {
-	if g == nil || !g.alive {
-		return false
-	}
-	ui.Flush()
-	if g.blocked {
-		g.blocked = false
-		return false
-	}
-	if g.probe != nil && g.probe.IsDisabledSync() {
-		return false
-	}
-	if g.isDisabled != nil && g.isDisabled() {
-		return false
-	}
-	return true
 }
 
 func attachMinimalOutline(
@@ -457,7 +212,7 @@ func attachMinimalOutline(
 		return
 	}
 	canvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if ui.Untrack(readVariant) != SelectMinimal {
+		if readers.UntrackValue(readVariant) != SelectMinimal {
 			return
 		}
 		dis := p.Disabled() || ui.Untrack(readDisabled)

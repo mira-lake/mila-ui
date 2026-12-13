@@ -98,8 +98,12 @@ type SlideConfirmOptions struct {
 // cancel, or changing the bound target cancels an active gesture.
 // Passing a nil confirmed signal renders disabled safely.
 func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o SlideConfirmOptions) ui.Element {
-	c := ui.Current()
 	readLabel, _, _ := readers.String(label)
+	return mountSlideConfirm(confirmed, readLabel, o)
+}
+
+func mountSlideConfirm(confirmed *ui.Signal[bool], readLabel func() string, o SlideConfirmOptions) ui.Element {
+	c := ui.Current()
 	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	busyPace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
@@ -156,8 +160,9 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 		s.Width(slideDefaultWidth), s.MinWidth(0), s.MaxWidth(s.Percent(100)),
 		s.Height(h), s.NoShrink(true), s.Radius(h/2),
 	)
-	probe := attachDisabledProbe(track, true, nil, nil)
-	readDisabled := func() bool { return readExplicitDis() || probe.Get() }
+	tokens := paintutil.ObserveTheme(track)
+	inherited := disabledAfterLayout(track)
+	readDisabled := func() bool { return readExplicitDis() || inherited() }
 	readUnavailable := func() bool { return readDisabled() || readBusy() || readDone() }
 	locked := ui.NewMemo(readUnavailable)
 	track.Busy(readBusy).AccessDisabled(locked).IgnoreInput(locked)
@@ -177,7 +182,7 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 	st := newSlideState(initSig, ui.Untrack(readTargetKey), initPos)
 	ctrl := &slideController{
 		c: c, track: track, st: st, o: o, h: h,
-		tokens: probe.Tokens(), reduced: reduced, rtlReader: rtlReader,
+		tokens: tokens, reduced: reduced, rtlReader: rtlReader,
 		inView: inView, winHidden: winHidden, winActive: winActive,
 		busyPace: busyPace,
 		readSig:  readSig, readVariant: readVariant, readThreshold: readThreshold,
@@ -185,7 +190,7 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 		readDisabled: readDisabled, readBusy: readBusy, readDone: readDone,
 		readUnavailable: readUnavailable,
 	}
-	ctrl.palette = ui.NewMemo(func() slidePalette {
+	ctrl.palette = readers.Memo(func() slidePalette {
 		tok := ctrl.tokens.Get()
 		return resolveSlidePalette(tok, tok.Native, readVariant(), readDisabled(), readDone() && !readBusy())
 	})

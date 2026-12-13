@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -65,7 +66,7 @@ func resolveSlidePalette(tok *theme.Tokens, native *ui.Theme, variant SlideVaria
 func (ctrl *slideController) face(p *ui.Painter) slideFace {
 	base := ctrl.tokens.Peek()
 	tok := paintutil.PaintTokens(base, p.Theme())
-	variant := ui.Untrack(ctrl.readVariant)
+	variant := readers.UntrackValue(ctrl.readVariant)
 	busy := ui.Untrack(ctrl.readBusy)
 	done := !busy && ui.Untrack(ctrl.readDone)
 	disabled := ui.Untrack(ctrl.readExplicitDis) || p.Disabled()

@@ -39,90 +39,18 @@ func segmentOptionsEqual(a, b []SegmentOption) bool {
 	return true
 }
 
-type hostProbe struct {
-	disabled      bool
-	baseTokens    ui.Reader[*theme.Tokens]
-	overrideTheme *ui.Signal[*ui.Theme]
-	alive         bool
-}
-
-// attachOverlayProbe mounts a passive overlay child on host that probes dynamic
-// ui.Themed(signal) overrides and painter disabled inheritance without calling
-// c.Post on steady frames or clobbering host's Draw/DrawOver slots.
-func attachOverlayProbe(
-	host ui.Element,
-	draw func(p *ui.Painter, r ui.Rect, tok *theme.Tokens),
-) (*hostProbe, ui.Element) {
-	c := ui.Current()
-	p := &hostProbe{
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		alive:         true,
-	}
-	if !host.Valid() {
-		return p, ui.Element{}
-	}
-	ui.OnCleanup(func() { p.alive = false })
+func attachOverlayProbe(host ui.Element, draw func(*ui.Painter, ui.Rect, *theme.Tokens)) (*paintutil.HostProbe, ui.Element) {
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(host)
+	tokens := probe.Tokens()
+	active := ui.Current().WindowActive()
 	canvas, ok := paintutil.PassiveCanvas(host, passiveOverlayStyle)
-	if !ok {
-		return p, ui.Element{}
+	if ok {
+		canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+			draw(p, r, paintutil.WindowTokens(p, tokens.Peek(), active.Peek()))
+		})
 	}
-	canvas.Draw(func(painter *ui.Painter, r ui.Rect) {
-		if !p.alive {
-			return
-		}
-		var nt *ui.Theme
-		if canvas.Valid() {
-			canvas.Children(func() {
-				nt = ui.Untrack(c.Theme)
-			})
-		}
-		baseTok := p.baseTokens.Peek()
-		if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				c.Post(func() {
-					if p.alive {
-						p.overrideTheme.Set(&cp)
-					}
-				})
-			}
-		} else if p.overrideTheme.Peek() != nil {
-			c.Post(func() {
-				if p.alive {
-					p.overrideTheme.Set(nil)
-				}
-			})
-		}
-		p.disabled = painter.Disabled()
-		tok := paintutil.PaintTokens(baseTok, nt)
-		if draw != nil {
-			draw(painter, r, tok)
-		}
-	})
-	return p, canvas
-}
-
-// Tokens returns the token reader for this subtree.
-func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
-	if p == nil || p.baseTokens == nil {
-		return theme.TokensOf()
-	}
-	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
-}
-
-// DisabledPeek reads the disabled flag without subscribing.
-func (p *hostProbe) DisabledPeek() bool {
-	if p == nil {
-		return false
-	}
-	return p.disabled
-}
-
-func (p *hostProbe) setDisabled(d bool) {
-	if p != nil {
-		p.disabled = d
-	}
+	return probe, canvas
 }
 
 func snapAnimated(a *ui.Animated, v float32) {

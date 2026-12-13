@@ -31,6 +31,10 @@ const (
 // Escape dismisses. Empty ID means no choice. Passing a nil selected signal
 // renders safely disabled without mutating host state.
 func Select[V ui.ListValue[SelectOption]](selected *ui.Signal[string], choices V, o SelectOptions) ui.Element {
+	return mountSelect(selected, readers.ListOf[SelectOption](choices), o)
+}
+
+func mountSelect(selected *ui.Signal[string], choices readers.List[SelectOption], o SelectOptions) ui.Element {
 	ro := resolveSelectOpts(o)
 	snapMemo, readRaw := newSelectSnapshotMemo(choices)
 	writable := selected != nil
@@ -45,8 +49,8 @@ func Select[V ui.ListValue[SelectOption]](selected *ui.Signal[string], choices V
 		return selectModeInlineCombo
 	}
 
-	if o.QueryFunc == nil && o.PopupSearchFunc == nil {
-		switch modeOf() {
+	build := func(m selectMode) ui.Element {
+		switch m {
 		case selectModePopupSearch:
 			return selectPopupSearch(selected, nil, snapMemo, readRaw, &ro, readers.False, writable)
 		case selectModeInlineCombo:
@@ -55,27 +59,17 @@ func Select[V ui.ListValue[SelectOption]](selected *ui.Signal[string], choices V
 			return selectNative(selected, snapMemo, readRaw, &ro, writable)
 		}
 	}
-
+	if o.QueryFunc == nil && o.PopupSearchFunc == nil {
+		return build(modeOf())
+	}
 	host := ui.Box().Style(s.MinWidth(0), s.Width(s.Fill))
-	modeMemo := ui.NewMemo(modeOf)
-	host.Children(func() {
-		mount.Keyed(modeMemo.Get, func(m selectMode) {
-			switch m {
-			case selectModePopupSearch:
-				selectPopupSearch(selected, nil, snapMemo, readRaw, &ro, readers.False, writable)
-			case selectModeInlineCombo:
-				selectCombo(selected, nil, snapMemo, readRaw, &ro, readers.False, writable)
-			default:
-				selectNative(selected, snapMemo, readRaw, &ro, writable)
-			}
-		})
-	})
+	host.Children(func() { mount.Keyed(modeOf, func(m selectMode) { build(m) }) })
 	return host
 }
 
 func selectNative(
 	selected *ui.Signal[string],
-	snapMemo *ui.Memo[selectSnapshot],
+	snapMemo *ui.Memo[*selectSnapshot],
 	readRaw func() []SelectOption,
 	ro *resolvedSelectOpts,
 	writable bool,
@@ -192,7 +186,7 @@ func selectNative(
 				closePopup(false)
 				return
 			}
-			live := ui.Untrack(readRaw)
+			live := readers.UntrackValue(readRaw)
 			cat := selectOptionCatalog(live)
 			cur := peekSelected()
 			next, changed := pickercore.ValidateSingleChoice(cat, cur, optID)
@@ -203,7 +197,7 @@ func selectNative(
 			}
 		}
 
-		valueMemo := ui.NewMemo(func() selectValueLabel {
+		valueMemo := readers.Memo(func() selectValueLabel {
 			return selectLabel(snapMemo.Get(), readSelected(), ro.readMissing(), false)
 		})
 
@@ -213,7 +207,7 @@ func selectNative(
 
 		frame.Children(func() {
 			trigger = selectValueTrigger(ro, openSig, tokens, hasSelection, valueMemo.Get)
-			triggerGuard := attachPressReleaseGuard(trigger, probe, func() bool { return disReader.Peek() })
+			triggerGuard := guardPickerPress(trigger, probe, disReader.Peek)
 			togglePopup := func() {
 				if !alive || disReader.Peek() {
 					return
@@ -284,32 +278,13 @@ func selectNative(
 					}
 					styleSelectPopupPanel(panel, frame, ro, tokens, dirReader, anchorLayout, winSize)
 
-					type nativeRowsSnap struct {
-						rows       []popupDisplayRow
-						enabledIDs []string
-					}
-					rowsSnapMemo := ui.NewMemoFunc(func() nativeRowsSnap {
+					rowsSnapMemo := ui.NewMemoFunc(func() *popupSnapshot {
 						if ro.readLoading() || ro.readError() != "" {
-							return nativeRowsSnap{}
+							return &popupSnapshot{}
 						}
 						snap := snapMemo.Get()
-
-						unique := snap.popupIndices(ps)
-						rows := buildPopupDisplayRows(snap.list, unique)
-						enabled := make([]string, 0, len(unique))
-						for _, idx := range unique {
-							if !snap.list[idx].Disabled {
-								enabled = append(enabled, snap.list[idx].ID)
-							}
-						}
-						return nativeRowsSnap{
-							rows:       rows,
-							enabledIDs: enabled,
-						}
-					}, func(a, b nativeRowsSnap) bool {
-						return slices.Equal(a.enabledIDs, b.enabledIDs) &&
-							popupDisplayRowsEqual(a.rows, b.rows)
-					})
+						return buildPopupSnapshot(snap.index.Catalog, snap.popupIndices(ps), pickercore.Query{})
+					}, samePopupSnapshot)
 
 					focusRow := func(id string) {
 						if id == "" || rowEls == nil {
@@ -445,10 +420,6 @@ func selectNative(
 						return false
 					})
 
-					rowsOnlyMemo := ui.NewMemoFunc(func() []popupDisplayRow {
-						return rowsSnapMemo.Get().rows
-					}, popupDisplayRowsEqual)
-
 					panel.Children(func() {
 						ui.ScrollView().Style(s.Dynamic(func() s.Attr {
 							return s.Of(s.Width(s.Fill), s.MaxHeight(maxHeightMemo.Get()))
@@ -464,8 +435,8 @@ func selectNative(
 									return
 								}
 								selectedRow := selectionReader(selected, nil)
-								ui.For(rowsOnlyMemo, func(r popupDisplayRow) string { return r.key }, func(r popupDisplayRow) {
-									if r.isHeading {
+								forPopupRows(rowsSnapMemo.Get, func(r popupDisplayRow) {
+									if r.heading != "" {
 										mountSelectHeading(r.heading, tokens)
 										return
 									}
@@ -541,8 +512,7 @@ func selectNative(
 									})
 								})
 
-								isEmpty := ui.NewMemo(func() bool { return len(rowsOnlyMemo.Get()) == 0 })
-								ui.Show(isEmpty, func() {
+								ui.Show(func() bool { return len(rowsSnapMemo.Get().keys) == 0 }, func() {
 									ui.Text(func() string {
 										return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
 									}).Style(s.Dynamic(func() s.Attr {
@@ -573,7 +543,7 @@ func selectNative(
 		if ro.placeDyn {
 			ui.DynamicOn(ro.readPlacement, mountPopup)
 		} else {
-			mountPopup(ui.Untrack(ro.readPlacement))
+			mountPopup(readers.UntrackValue(ro.readPlacement))
 		}
 	})
 }

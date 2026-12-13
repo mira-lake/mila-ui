@@ -83,7 +83,7 @@ func mountTreeMultiPopupBody(
 		maxTagHeight float32
 		fitsBoth     bool
 	}
-	budgetMemo := ui.NewMemo(func() budgetSnap {
+	budgetMemo := readers.Memo(func() budgetSnap {
 		ids := selected.Get()
 		room := roomMemo.Get()
 		maxTagH, fitsBoth := pickercore.TreeMultiPopupBudget(
@@ -108,8 +108,7 @@ func mountTreeMultiPopupBody(
 	}))
 
 	col.Children(func() {
-		hasSelected := ui.NewMemo(func() bool { return len(selected.Get()) > 0 })
-		ui.Show(hasSelected, func() {
+		ui.Show(func() bool { return len(selected.Get()) > 0 }, func() {
 			mountTreeMultiTags(
 				c,
 				selected,
@@ -152,7 +151,7 @@ func mountTreeMultiTags(
 	available func() bool,
 	onRemoved func(),
 ) {
-	idsMemo := ui.NewMemoFunc(func() []string {
+	idsMemo := readers.MemoFunc(func() []string {
 		return slices.Clone(selected.Get())
 	}, slices.Equal)
 
@@ -164,7 +163,7 @@ func mountTreeMultiTags(
 		ui.Row().
 			Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(treeMultiTagGap), s.Padding(treeMultiTagPad), s.Align(s.Center)).
 			Children(func() {
-				ui.For(idsMemo, func(id string) string { return id }, func(tagID string) {
+				ui.For(idsMemo.Get, func(id string) string { return id }, func(tagID string) {
 					readLabel := func() string {
 						missing := ro.readMissing()
 						if sn := popupSnapMemo.Get(); sn != nil {
@@ -219,7 +218,7 @@ func mountMultiTreeRow(
 	nodeID string,
 	state *TreeSelectState,
 	popupSnapMemo *ui.Memo[*treePopupSnap],
-	countsMemo *ui.Memo[[]pickercore.TreeCounts],
+	countsMemo ui.Reader[[]pickercore.TreeCounts],
 	branchCheckboxMemo *ui.Memo[bool],
 	reduced ui.Reader[bool],
 	readRaw func() []TreeSelectNode,
@@ -320,7 +319,7 @@ func mountMultiTreeRow(
 			return treeCheckStateToUI(cnt.EffectiveState(nd.Blocked))
 		}
 		checkSig := ui.NewSignal(treeCheckStateToUI(cntInit.EffectiveState(ndInit.Blocked))).OwnedWrite()
-		ui.Watch(readCheck, func(next, _ ui.CheckState) {
+		readers.WatchSnapshot(readCheck, func(next, _ ui.CheckState) {
 			if checkSig.Peek() != next {
 				checkSig.Set(next)
 			}
@@ -370,11 +369,10 @@ func mountMultiTreeRow(
 					nd, _, cnt, _ := readNode()
 					return cnt.Total > 0 || nd.Blocked
 				})
-				showArrowSlot := ui.NewMemo(func() bool {
+				ui.Show(func() bool {
 					nd, _, _, _ := readNode()
 					return nd.HasChildren || branchCheckboxMemo.Get() || !showCheck.Get()
-				})
-				ui.Show(showArrowSlot, func() {
+				}, func() {
 					arrowHovered := ui.NewSignal(false).OwnedWrite()
 					arrow := ui.Box().AccessHidden(true)
 					arrow.Style(s.Dynamic(func() s.Attr {
@@ -392,15 +390,14 @@ func mountMultiTreeRow(
 							s.Background(bg),
 						)
 					}))
-					hasKids := ui.NewMemo(func() bool {
-						nd, _, _, _ := readNode()
-						return nd.HasChildren
-					})
 					arrow.Children(func() {
-						ui.Show(hasKids, func() {
+						ui.Show(func() bool {
+							nd, _, _, _ := readNode()
+							return nd.HasChildren
+						}, func() {
 							if !blocked {
 								arrow.OnHover(func(in bool) { arrowHovered.Set(in) })
-								arrowGuard := attachOptionPressGuard(arrow, probe, nil, nil)
+								arrowGuard := guardPickerPress(arrow, probe, nil)
 								arrow.OnClick(func() {
 									if !arrowGuard.AllowClick() {
 										return
@@ -441,21 +438,21 @@ func mountMultiTreeRow(
 						})
 						cb.Style(s.Width(20), s.Height(s.Px(selectRowMinHeight))).TabStop(false)
 						if !blocked {
-							cbGuard := attachOptionPressGuard(cb, probe, nil, nil)
+							cbGuard := guardPickerPress(cb, probe, nil)
 							cb.OnClick(func() {
 								if !cbGuard.AllowClick() || (available != nil && !available()) {
-									checkSig.Set(ui.Untrack(readCheck))
+									checkSig.Set(readers.UntrackValue(readCheck))
 									return
 								}
-								nodes := ui.Untrack(readRaw)
+								nodes := readers.UntrackValue(readRaw)
 								info := pickercore.LookupLiveTreeNode(nodes, nodeID, inspectTreeSelectNode)
 								if !info.Found || info.Blocked {
-									checkSig.Set(ui.Untrack(readCheck))
+									checkSig.Set(readers.UntrackValue(readCheck))
 									return
 								}
 								focusRow(nodeID)
 								confirmID(nodeID)
-								checkSig.Set(ui.Untrack(readCheck))
+								checkSig.Set(readers.UntrackValue(readCheck))
 							})
 						}
 					case 2:
@@ -464,8 +461,7 @@ func mountMultiTreeRow(
 				})
 			},
 			func() {
-				hasFolded := ui.NewMemo(func() bool { return readFoldedCount() > 0 })
-				ui.Show(hasFolded, func() {
+				ui.Show(func() bool { return readFoldedCount() > 0 }, func() {
 					badge := ui.Row().AccessHidden(true)
 					badge.Style(s.Dynamic(func() s.Attr {
 						tok := *tokens.Get()
@@ -544,7 +540,7 @@ func mountMultiTreeRow(
 				if !rowGuard.AllowClick() || (available != nil && !available()) {
 					return
 				}
-				nodes := ui.Untrack(readRaw)
+				nodes := readers.UntrackValue(readRaw)
 				info := pickercore.LookupLiveTreeNode(nodes, nodeID, inspectTreeSelectNode)
 				if !info.Found || info.Blocked {
 					return

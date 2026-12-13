@@ -45,15 +45,15 @@ type PixelButtonOptions struct {
 // only. Busy blocks activation and never claims progress or success. Reduced
 // motion keeps a static texture and outline.
 func PixelButton[S ui.StringValue](label S, o PixelButtonOptions) ui.Element {
+	return mountPixelButton(buttonLabel(label), o)
+}
+
+func mountPixelButton(label textLabel, o PixelButtonOptions) ui.Element {
 	sr := resolveStyleReaders(o.Style)
-	readLabel, labelDyn, initLabel := readers.String(label)
+	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
 
 	b := motionButtonBase(ui.RoleButton, sr.busyStatic)
-	if sr.busyDyn {
-		styleButtonInternal(b, o.Style, styleInternalOpts{applySize: true})
-	} else {
-		styleButtonInternal(b, o.Style, styleInternalOpts{applySize: true, skipReleaseGuard: true})
-	}
+	styleButtonInternal(b, o.Style, styleInternalOpts{applySize: true})
 	bindTextLabel(b, readLabel, labelDyn, initLabel)
 
 	if o.SummaryGlyph {
@@ -61,7 +61,6 @@ func PixelButton[S ui.StringValue](label S, o PixelButtonOptions) ui.Element {
 			if sr.busyStatic {
 				summaryGlyph(o.Style, sr)
 			} else if sr.busyDyn {
-				slotSize := o.Style.Size.IconSize()
 				hasIcon := o.Icon != nil || o.IconFunc != nil || o.Style.IconOnly
 				ui.Show(sr.busy, func() {
 					summaryGlyph(o.Style, sr)
@@ -70,7 +69,6 @@ func PixelButton[S ui.StringValue](label S, o PixelButtonOptions) ui.Element {
 						buttonIcon(Options{Style: o.Style, Icon: o.Icon, IconFunc: o.IconFunc})
 					}
 				})
-				_ = slotSize
 			} else if o.Icon != nil || o.IconFunc != nil || o.Style.IconOnly {
 				buttonIcon(Options{Style: o.Style, Icon: o.Icon, IconFunc: o.IconFunc})
 			}
@@ -131,24 +129,31 @@ func SummaryField[B ui.BoolValue](target ui.Element, running B) {
 	SummaryFieldWithMotion(target, running, false)
 }
 
+type fieldFlag struct {
+	value bool
+	read  func() bool
+}
+
+func pixelFlag[V ui.BoolValue](v V) fieldFlag {
+	read, live, value := readers.Bool(v)
+	if live {
+		return fieldFlag{read: read}
+	}
+	return fieldFlag{value: value}
+}
+
 // SummaryFieldWithMotion paints the same field as SummaryField and also honors
 // an instance-level reduced-motion preference.
 func SummaryFieldWithMotion[B, R ui.BoolValue](target ui.Element, running B, reduceMotion R) {
-	if !target.Valid() {
-		return
+	if target.Valid() {
+		mountSummaryFieldWithMotion(target, pixelFlag(running), pixelFlag(reduceMotion))
 	}
-	readRunning, runDyn, initRun := readers.Bool(running)
-	readReduce, redDyn, initRed := readers.Bool(reduceMotion)
-	style := Style{}
-	if runDyn {
-		style.BusyFunc = readRunning
-	} else {
-		style.Busy = initRun
-	}
-	if redDyn {
-		style.ReduceMotionFunc = readReduce
-	} else {
-		style.ReduceMotion = initRed
+}
+
+func mountSummaryFieldWithMotion(target ui.Element, running, reduced fieldFlag) {
+	style := Style{
+		Busy: running.value, BusyFunc: running.read,
+		ReduceMotion: reduced.value, ReduceMotionFunc: reduced.read,
 	}
 	sr := resolveStyleReaders(style)
 	mountPixelField(target, style, sr, true, PixelRipple, false)
@@ -322,7 +327,7 @@ func mountPixelField(b ui.Element, style Style, sr styleReaders, summary bool, m
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		effStyle := style
-		effStyle.Variant = ui.Untrack(sr.variant)
+		effStyle.Variant = readers.UntrackValue(sr.variant)
 		baseCol, litCol := pixelFieldInk(*tok, effStyle)
 		f.base = paintutil.Color(p.Theme(), baseCol)
 		f.lit = paintutil.Color(p.Theme(), litCol)
@@ -366,7 +371,7 @@ func summaryGlyph(style Style, sr styleReaders) {
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		effStyle := style
-		effStyle.Variant = ui.Untrack(sr.variant)
+		effStyle.Variant = readers.UntrackValue(sr.variant)
 		ink, lit := pixelFieldInk(*tok, effStyle)
 		moving := !sr.reduced.Peek() && !ui.Untrack(sr.disabled) && !p.Disabled() && !winHidden.Peek() && winActive.Peek()
 		const beat = 700 * time.Millisecond

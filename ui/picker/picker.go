@@ -2,6 +2,7 @@ package picker
 
 import (
 	"math"
+	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -438,7 +439,7 @@ func selectAction(
 		},
 	}).KeepFocus()
 
-	guard := attachPressReleaseGuard(btn, probe, func() bool { return ui.Untrack(disabled) })
+	guard := guardPickerPress(btn, probe, func() bool { return ui.Untrack(disabled) })
 
 	btn.Style(s.Dynamic(func() s.Attr {
 		tok := *tokens.Get()
@@ -492,10 +493,7 @@ func mountSelectClear(
 	clearFn func(),
 ) func() ui.Element {
 	var clearEl ui.Element
-	showClear := ui.NewMemo(func() bool {
-		return ro.readClearable() && hasSelection.Get()
-	})
-	ui.Show(showClear, func() {
+	ui.Show(func() bool { return hasSelection.Get() && ro.readClearable() }, func() {
 		action := selectAction(
 			func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClear", nil) },
 			func() ui.Element {
@@ -561,7 +559,7 @@ func styleSelectPopupPanel(
 	winSize ui.Reader[ui.Size],
 ) {
 	panel.Direction(dirReader.Peek())
-	ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+	readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
 		if panel.Valid() {
 			panel.Direction(next)
 		}
@@ -785,7 +783,7 @@ func styleSelectOptionRow(
 	visuals optionVisuals,
 	probe *paintutil.ControlProbe,
 	prefix, suffix func(),
-) *pressReleaseGuard {
+) *mount.PressGuard {
 	tokens := visuals.Reader
 	item.Label(func() string { return readChoice().Label }).
 		Description(func() string {
@@ -796,21 +794,18 @@ func styleSelectOptionRow(
 		DimDisabled(false)
 
 	pressedSig := ui.NewSignal(false).OwnedWrite()
-	rowGuard := attachOptionPressGuard(item, probe, func() bool {
-		return ui.Untrack(readChoice).Disabled
-	}, func(down bool) {
-		if pressedSig.Peek() != down {
-			pressedSig.Set(down)
+	rowGuard := guardPickerPress(item, probe, func() bool { return readers.UntrackValue(readChoice).Disabled })
+	item.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			pressedSig.Set(ev.Button == 0 && !readers.UntrackValue(readChoice).Disabled)
+		case ui.PointerRelease:
+			if ev.Button == 0 {
+				pressedSig.Set(false)
+			}
+		case ui.PointerCancel:
+			pressedSig.Set(false)
 		}
-	})
-
-	rowFillMemo := ui.NewMemo(func() s.Color {
-		tok := *tokens.Get()
-		ch := readChoice()
-		sel := readSelected()
-		hl := readHighlighted() && !ch.Disabled
-		pr := pressedSig.Get() && !ch.Disabled
-		return tok.InteractiveSurface(sel, hl, pr)
 	})
 
 	item.Style(s.Dynamic(func() s.Attr {
@@ -890,7 +885,8 @@ func styleSelectOptionRow(
 			if readChoice().Disabled {
 				return tok.Disabled.Text
 			}
-			return selectRowSupportingInk(tok, rowFillMemo.Get())
+			fill := tok.InteractiveSurface(readSelected(), readHighlighted(), pressedSig.Get())
+			return selectRowSupportingInk(tok, fill)
 		}
 		primaryColor := func(tok theme.Tokens) s.Color {
 			if readChoice().Disabled {
@@ -912,8 +908,7 @@ func styleSelectOptionRow(
 				1.5,
 			).AccessHidden(true)
 
-			hasDesc := ui.NewMemo(func() bool { return readChoice().Description != "" })
-			ui.Show(hasDesc, func() {
+			ui.Show(func() bool { return readChoice().Description != "" }, func() {
 				mountMatchText(
 					tokens,
 					func() string { return readChoice().Description },
@@ -928,8 +923,7 @@ func styleSelectOptionRow(
 			})
 		})
 
-		hasMeta := ui.NewMemo(func() bool { return readChoice().Meta != "" })
-		ui.Show(hasMeta, func() {
+		ui.Show(func() bool { return readChoice().Meta != "" }, func() {
 			mountMatchText(
 				tokens,
 				func() string { return readChoice().Meta },
@@ -961,50 +955,57 @@ func styleSelectOptionRow(
 }
 
 type popupDisplayRow struct {
-	key       string
-	isHeading bool
-	heading   string
-	id        string
+	heading string
+	id      string
 }
 
-func buildPopupDisplayRows(choices []SelectOption, indices []int) []popupDisplayRow {
+type popupSnapshot struct {
+	keys       []string
+	byKey      map[string]popupDisplayRow
+	enabledIDs []string
+	query      pickercore.Query
+	suppressed bool
+}
+
+// Publish the ordered keys and their payloads together. Retained options
+// read labels and availability from the live catalog.
+func buildPopupSnapshot(cat pickercore.OptionCatalog, indices []int, q pickercore.Query) *popupSnapshot {
+	out := &popupSnapshot{query: q}
 	if len(indices) == 0 {
-		return nil
+		return out
 	}
-	rows := make([]popupDisplayRow, 0, len(indices)+4)
+	out.keys = make([]string, 0, len(indices)+4)
+	out.byKey = make(map[string]popupDisplayRow, len(indices))
+	out.enabledIDs = make([]string, 0, len(indices))
 	var groups pickercore.GroupTracker
 	headingSeq := 0
-	for _, optIdx := range indices {
-		if optIdx < 0 || optIdx >= len(choices) {
-			continue
-		}
-		ch := &choices[optIdx]
-		if heading, ok := groups.Heading(ch.Group); ok {
+	for _, i := range indices {
+		opt := cat.OptionAt(i)
+		if heading, ok := groups.Heading(opt.Group); ok {
 			headingSeq++
-			rows = append(rows, popupDisplayRow{
-				key:       pickerSafeKey("h:"+strconv.Itoa(headingSeq)+":", heading),
-				isHeading: true,
-				heading:   heading,
-			})
+			key := pickerSafeKey("h:"+strconv.Itoa(headingSeq)+":", heading)
+			out.keys = append(out.keys, key)
+			out.byKey[key] = popupDisplayRow{heading: heading}
 		}
-		rows = append(rows, popupDisplayRow{
-			key: pickerSafeKey("o:", ch.ID),
-			id:  ch.ID,
-		})
+		key := pickerSafeKey("o:", opt.ID)
+		out.keys = append(out.keys, key)
+		out.byKey[key] = popupDisplayRow{id: opt.ID}
+		if !opt.Disabled {
+			out.enabledIDs = append(out.enabledIDs, opt.ID)
+		}
 	}
-	return rows
+	return out
 }
 
-func popupDisplayRowsEqual(a, b []popupDisplayRow) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
+func samePopupSnapshot(a, b *popupSnapshot) bool {
+	return a.suppressed == b.suppressed && a.query.Equal(b.query) &&
+		slices.Equal(a.enabledIDs, b.enabledIDs) && slices.Equal(a.keys, b.keys)
+}
+
+func forPopupRows(read func() *popupSnapshot, build func(popupDisplayRow)) {
+	ui.For(func() []string { return read().keys }, func(key string) string { return key }, func(key string) {
+		build(ui.Untrack(read).byKey[key])
+	})
 }
 
 func styleSelectChip(chip ui.Element, tokens ui.Reader[*theme.Tokens]) ui.Element {

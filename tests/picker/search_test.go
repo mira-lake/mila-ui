@@ -1,6 +1,7 @@
 package picker_test
 
 import (
+	"strconv"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -88,6 +89,46 @@ func TestSearchSelectionConfirmationAndCancellation(t *testing.T) {
 	h.Key(0, ui.KeyEnter)
 	if selected.Peek() != "b" || count != 2 {
 		t.Fatal("disabled search committed")
+	}
+}
+
+func TestSearchSelectRetainsRowsAcrossGroupAndAvailabilityChanges(t *testing.T) {
+	items := make([]picker.SearchOption, 12)
+	for i := range items {
+		id := strconv.Itoa(i)
+		items[i] = picker.SearchOption{ID: id, Label: "Item " + id, Group: []string{"Near", "Far"}[i%2]}
+	}
+	options := ui.NewSignalFunc(items, nil)
+	blocked := ui.NewSignalFunc(map[string]string{}, nil)
+	var selected string
+	h := testkit.New(t, func() {
+		picker.SearchSelect(ui.NewSignal(""), "", options, picker.SearchOptions{
+			Label: "Directory", BlockedReasonFunc: blocked.Get,
+			OnSelect: func(id string) { selected = id },
+		})
+	}, testkit.WithSize(480, 640))
+	h.MustClick("Directory")
+	near := 0
+	for _, text := range h.Texts() {
+		if text == "Near" {
+			near++
+		}
+	}
+	if near != 6 {
+		t.Fatalf("repeated group headings = %d, want 6", near)
+	}
+	items[1].Label = "Renamed"
+	items[2].Group = "Far"
+	options.Notify()
+	blocked.Set(map[string]string{"0": "Unavailable"})
+	h.Frame()
+	if !h.HasExactText("Renamed") || h.HasExactText("Item 1") {
+		t.Fatalf("row label did not follow the catalog: %v", h.Texts())
+	}
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if selected != "1" {
+		t.Fatalf("first enabled choice = %q, want 1", selected)
 	}
 }
 

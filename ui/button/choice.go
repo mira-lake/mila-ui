@@ -5,24 +5,18 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func buildToggleControl(on ui.Reader[bool], style Style) (ui.Element, func() bool, func() bool, ui.Reader[*theme.Tokens]) {
+func buildToggleControl(on ui.Reader[bool], style Style) (ui.Element, func() bool, *paintutil.HostProbe) {
 	sr := resolveStyleReaders(style)
 	nilOn := isNilReader(on)
-	readOn := func() bool {
-		if nilOn {
-			return false
-		}
-		return on.Get()
-	}
-	peekOn := func() bool {
-		if nilOn {
-			return false
-		}
-		return on.Peek()
+	readOn := readers.False
+	if !nilOn {
+		readOn = on.Get
 	}
 
 	if sr.busyStatic {
@@ -32,24 +26,24 @@ func buildToggleControl(on ui.Reader[bool], style Style) (ui.Element, func() boo
 		} else {
 			b.Checked(on.Get)
 		}
-		probe := attachDisabledProbe(b, false, sr.disabled, nil)
-		return b, readOn, peekOn, probe.Tokens()
+		probe := observeButton(b, false, sr.disabled, nil)
+		return b, readOn, probe
 	}
 
-	var probe *disabledProbe
-	releaseBlocked := readers.False
+	var probe *paintutil.HostProbe
+	var guard *mount.PressGuard
 	unavailable := readers.Pair[bool]{
 		Read: func() bool {
 			return sr.disabled() || sr.busy() || probe.Get()
 		},
 		Sample: func() bool {
-			return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) || probe.Peek() || releaseBlocked()
+			return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) || !guard.AllowClick()
 		},
 	}
 	b := choiceinput.Toggle(on, unavailable)
-	probe = attachDisabledProbe(b, false, sr.disabled, nil)
-	releaseBlocked = attachSelfReleaseGuard(b, probe)
-	return b, readOn, peekOn, probe.Tokens()
+	probe = observeButton(b, false, sr.disabled, nil)
+	guard = mount.GuardPress(b, probe, nil, nil)
+	return b, readOn, probe
 }
 
 // ToggleButton is a persistent on/off button using native toggle semantics.
@@ -57,12 +51,17 @@ func buildToggleControl(on ui.Reader[bool], style Style) (ui.Element, func() boo
 // ui.Reader[bool] (or nil) for a read-only display. Observe OnChange; do not
 // invert the signal again in OnClick.
 func ToggleButton[S ui.StringValue](on ui.Reader[bool], label S, o Options) ui.Element {
+	return mountToggleButton(buttonLabel(label), on, o)
+}
+
+func mountToggleButton(label textLabel, on ui.Reader[bool], o Options) ui.Element {
 	o.Style.Selected = false
 	o.Style.SelectedFunc = nil
-	readLabel, labelDyn, initLabel := readers.String(label)
-	b, readOn, _, _ := buildToggleControl(on, o.Style)
+	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
+	b, readOn, probe := buildToggleControl(on, o.Style)
 
 	styleButtonInternal(b, o.Style, styleInternalOpts{
+		probe:            probe,
 		applySize:        true,
 		skipReleaseGuard: true,
 		overrideFace: func(tok *theme.Tokens, variant Variant, _, busy, reduced bool) (s.Attr, bool) {
@@ -167,7 +166,8 @@ func ModeButton(second ui.Reader[bool], first, alternate ButtonMode, style Style
 	style.Selected = false
 	style.SelectedFunc = nil
 
-	b, readSecond, _, tokens := buildToggleControl(second, style)
+	b, readSecond, probe := buildToggleControl(second, style)
+	tokens := probe.Tokens()
 	hasIcon := first.Icon != nil || alternate.Icon != nil
 
 	style.VariantFunc = func() Variant {
@@ -191,6 +191,7 @@ func ModeButton(second ui.Reader[bool], first, alternate ButtonMode, style Style
 	}
 
 	styleButtonInternal(b, style, styleInternalOpts{
+		probe:            probe,
 		applySize:        true,
 		skipReleaseGuard: true,
 	})

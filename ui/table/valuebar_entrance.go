@@ -190,8 +190,12 @@ var (
 // and zero timers. Wait delays use cancelable window timers cleaned up on
 // unmount or interruption.
 func ValueBarEntranceProgress[V ValueBarEntranceOptionsValue](host ui.Element, o V) ui.Reader[float32] {
-	c := ui.Current()
 	readOpts, optsDyn, initOpts := readers.ComparableSource[ValueBarEntranceOptions](o)
+	return mountValueBarEntranceProgress(host, readOpts, optsDyn, initOpts)
+}
+
+func mountValueBarEntranceProgress(host ui.Element, readOpts func() ValueBarEntranceOptions, optsDyn bool, initOpts ValueBarEntranceOptions) ui.Reader[float32] {
+	c := ui.Current()
 
 	if !optsDyn && host.Valid() {
 		key := entranceHostKey{c: c, host: host}

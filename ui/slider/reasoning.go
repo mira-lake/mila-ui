@@ -83,10 +83,13 @@ var (
 // without disturbing sibling identity or focus. Unknown or empty selections
 // render unfilled until the user picks a stop.
 func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string], levels V, o ReasoningSliderOptions) ui.Element {
+	return mountReasoningSlider(selected, readers.ListOf[ReasoningLevel](levels), o)
+}
+
+func mountReasoningSlider(selected *ui.Signal[string], source readers.List[ReasoningLevel], o ReasoningSliderOptions) ui.Element {
 	c := ui.Current()
-	source := readers.ListOf[ReasoningLevel](levels)
 	readLevels := source.Snapshot()
-	levelsDyn, initLevels := source.Live != nil, ui.Untrack(readLevels)
+	levelsDyn, initLevels := source.Live != nil, readers.UntrackValue(readLevels)
 	if !levelsDyn && len(initLevels) == 0 {
 		return ui.Element{}
 	}
@@ -104,7 +107,7 @@ func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string]
 		}
 		return ReasoningSpeed(slidercore.EffectiveReasoningSpeed(int(sp), readFast()))
 	}
-	speedMemo := ui.NewMemo(readSpeed)
+	speedMemo := readers.Memo(readSpeed)
 
 	root := ui.Column().Style(
 		s.Width(s.Fill),
@@ -123,7 +126,7 @@ func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string]
 		initIdx := findReasoningIndex(initLevels, initSel)
 		initHasSel := initIdx >= 0
 		initUltra := initHasSel && initLevels[initIdx].Ultra
-		initSpeed := ui.Untrack(speedMemo.Get)
+		initSpeed := speedMemo.Peek()
 		initHasSpeed := initSpeed != ReasoningSpeedStandard
 		initUltrafast := initSpeed == ReasoningSpeedUltrafast
 
@@ -155,15 +158,7 @@ func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string]
 		e, probe, rtlReader, draggingSig, selectID := mountReasoningTrack(
 			c, readSelSig, selSigDyn, selFallback, readLevels, levelsDyn,
 			o.Label, o.LabelFunc, o.Disabled, o.DisabledFunc, readDis,
-			slidercore.ReasoningInset, o.OnChange, reasoningTrackHooks{
-				shouldPostDisabled: func(bool) bool {
-					return !ui.Untrack(fracAnim.Settled) ||
-						!ui.Untrack(thumbAnim.Settled) ||
-						!ui.Untrack(ultraAnim.Settled) ||
-						!ui.Untrack(ultrafastAnim.Settled) ||
-						!ui.Untrack(particleAnim.Settled)
-				},
-			},
+			slidercore.ReasoningInset, o.OnChange, reasoningTrackHooks{transitions: []*ui.Animated{fracAnim, thumbAnim, ultraAnim, ultrafastAnim, particleAnim}},
 		)
 		control = e
 
@@ -174,7 +169,7 @@ func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string]
 		paintutil.RepaintOnWindowState(e)
 
 		// Pure-paint repaint trigger for animated visual channels.
-		ui.Watch(func() [5]float32 {
+		readers.WatchSnapshot(func() [5]float32 {
 			return [5]float32{
 				fracAnim.Get(),
 				thumbAnim.Get(),
@@ -208,7 +203,7 @@ func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string]
 			hasSel := idx >= 0
 			isUltra := hasSel && idx < len(curLevels) && curLevels[idx].Ultra
 			sp := speedMemo.Get()
-			dis := readDis() || probe.PaintDisabled() || probe.DisabledNow()
+			dis := readDis() || probe.IsDisabledSync()
 			return visualSnap{
 				count:        len(curLevels),
 				hasSel:       hasSel,
@@ -222,7 +217,7 @@ func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string]
 				windowHidden: winHidden.Get(),
 				windowActive: winActive.Get(),
 				focusVis:     e.FocusVisible(),
-				tok:          probe.Tokens(),
+				tok:          probe.Tokens().Get(),
 			}
 		}, func(vs, _ visualSnap) {
 			paintCount = vs.count
@@ -296,7 +291,7 @@ func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string]
 
 			paintDisabled := ui.Untrack(readDis) || p.Disabled()
 			reduceMotion := reduced.Peek()
-			tok := probe.ForPainter(p)
+			tok := paintutil.PaintTokens(probe.Tokens().Base.Peek(), p.Theme())
 			style := resolveReasoningTrackStyle(tok, p.Theme())
 			rtl := rtlReader.Peek()
 

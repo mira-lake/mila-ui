@@ -20,7 +20,7 @@ type popupSearchCtrl struct {
 	multiple     *ui.Signal[[]string]
 	multi        bool
 	writable     bool
-	snapMemo     *ui.Memo[selectSnapshot]
+	snapMemo     *ui.Memo[*selectSnapshot]
 	readRaw      func() []SelectOption
 	ro           *resolvedSelectOpts
 	probe        *paintutil.ControlProbe
@@ -149,7 +149,7 @@ func (st *popupSearchCtrl) confirmID(id string) {
 	if st.frame.Valid() && !st.frame.InView(ui.InViewOptions{}).Peek() {
 		return
 	}
-	live := ui.Untrack(st.readRaw)
+	live := readers.UntrackValue(st.readRaw)
 	cat := selectOptionCatalog(live)
 	if _, ok := pickercore.ValidateEnabledChoice(cat, id); !ok {
 		return
@@ -178,7 +178,7 @@ func (st *popupSearchCtrl) confirmID(id string) {
 func selectPopupSearch(
 	single *ui.Signal[string],
 	multiple *ui.Signal[[]string],
-	snapMemo *ui.Memo[selectSnapshot],
+	snapMemo *ui.Memo[*selectSnapshot],
 	readRaw func() []SelectOption,
 	ro *resolvedSelectOpts,
 	readRemovable func() bool,
@@ -256,7 +256,7 @@ func selectPopupSearch(
 					trigger.TabStop(!open)
 				}
 			})
-			trigGuard := attachPressReleaseGuard(trigger, probe, func() bool { return st.disReader.Peek() })
+			trigGuard := guardPickerPress(trigger, probe, st.disReader.Peek)
 			trigger.OnClick(func() {
 				if !trigGuard.AllowClick() {
 					return
@@ -298,8 +298,7 @@ func selectPopupSearch(
 						mountSelectedChips(summaryMemo, snapMemo, ro, tokens, st)
 
 						trigger := selectTrigger(ro, st.openSig, ui.PopupListBox, tokens, func() {
-							noSel := ui.NewMemo(func() bool { return !hasSelection.Get() })
-							ui.Show(noSel, func() {
+							ui.Show(func() bool { return !hasSelection.Get() }, func() {
 								ui.Text(func() string { return ro.placeholder(c) }).
 									Style(s.Dynamic(func() s.Attr {
 										return s.Of(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(tokens.Get().Text.Muted))
@@ -354,7 +353,7 @@ func selectPopupSearch(
 				mountPopupSearchOverlay(st, pl)
 			})
 		} else {
-			mountPopupSearchOverlay(st, ui.Untrack(ro.readPlacement))
+			mountPopupSearchOverlay(st, readers.UntrackValue(ro.readPlacement))
 		}
 	})
 }

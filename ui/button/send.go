@@ -104,33 +104,12 @@ const (
 // the arc.
 func SendButton(o SendButtonOptions) ui.Element {
 	c := ui.Current()
-	tokens := theme.TokensOf()
 	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	readStatus := func() SendStatus {
-		if o.StatusFunc != nil {
-			return normalizeSendStatus(o.StatusFunc())
-		}
-		return normalizeSendStatus(o.Status)
-	}
-	readEmpty := func() bool {
-		if o.EmptyFunc != nil {
-			return o.EmptyFunc()
-		}
-		return o.Empty
-	}
-	readDisabled := readers.False
-	if o.DisabledFunc != nil {
-		readDisabled = o.DisabledFunc
-	} else if o.Disabled {
-		readDisabled = readers.True
-	}
-	readLabels := func() SendButtonLabels {
-		if o.LabelsFunc != nil {
-			return o.LabelsFunc()
-		}
-		return o.Labels
-	}
+	readStatus := func() SendStatus { return normalizeSendStatus(readers.Resolve(o.Status, o.StatusFunc)) }
+	readEmpty := readers.Live(o.Empty, o.EmptyFunc)
+	readDisabled := readers.Live(o.Disabled, o.DisabledFunc)
+	readLabels := readers.Live(o.Labels, o.LabelsFunc)
 
 	readAction := func() sendAction {
 		if readDisabled() {
@@ -148,13 +127,13 @@ func SendButton(o SendButtonOptions) ui.Element {
 		}
 		return sendNoAction
 	}
-	peekAction := func() sendAction { return ui.Untrack(readAction) }
+	peekAction := func() sendAction { return readers.UntrackValue(readAction) }
 
 	readActive := func() bool { return readAction() != sendNoAction }
 
 	b := ui.ButtonBase()
-	probe := attachDisabledProbe(b, true, readDisabled, nil)
-	tokens = probe.Tokens()
+	probe := observeButton(b, true, readDisabled, nil)
+	tokens := probe.Tokens()
 
 	style := Style{
 		Variant:          Primary,
@@ -167,6 +146,7 @@ func SendButton(o SendButtonOptions) ui.Element {
 	}
 
 	styleButtonInternal(b, style, styleInternalOpts{
+		probe:            probe,
 		applySize:        true,
 		skipBusyControl:  true,
 		skipReleaseGuard: true,
@@ -231,23 +211,14 @@ func SendButton(o SendButtonOptions) ui.Element {
 
 	sendButtonFace(c, b, tokens, o, readStatus, readActive, readDisabled, probe, reduced)
 
-	// Guard against press-across-action-change, press-then-ancestor-disable, and
-	// keyboard auto-repeat without touching b.Disabled.
-	var pressedAction sendAction
-	var hadFocusOnPress, rejectRelease bool
-	ui.Watch(func() [2]int {
-		d := 0
-		if probe.Get() {
-			d = 1
-		}
-		return [2]int{int(readAction()), d}
-	}, func(next, _ [2]int) {
-		if pressedAction != sendNoAction && (sendAction(next[0]) != pressedAction || next[1] != 0) {
-			pressedAction = sendNoAction
-		}
-	})
+	// Invalidate a held pointer even if the action changes back before release.
+	var actionEpoch uint64
+	if o.DisabledFunc != nil || o.EmptyFunc != nil || o.StatusFunc != nil {
+		readers.WatchSnapshot(func() sendAction { _ = probe.Get(); return readAction() }, func(_, _ sendAction) { actionEpoch++ })
+	}
+	guard := mount.GuardPress(b, probe, func() uint64 { return actionEpoch }, func() bool { return peekAction() == sendNoAction })
 	dispatchCurrentAction := func() {
-		if probe.Peek() {
+		if probe.IsDisabledSync() {
 			return
 		}
 		switch peekAction() {
@@ -270,35 +241,10 @@ func SendButton(o SendButtonOptions) ui.Element {
 		}
 		return false
 	})
-	b.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerCancel {
-			pressedAction = sendNoAction
-			hadFocusOnPress = false
-			rejectRelease = false
-			return
-		}
-		if ev.Button != 0 {
-			return
-		}
-		switch ev.Kind {
-		case ui.PointerPress:
-			pressedAction = peekAction()
-			hadFocusOnPress = ui.Untrack(b.Focused)
-			rejectRelease = false
-		case ui.PointerRelease:
-			cur := peekAction()
-			lostFocus := hadFocusOnPress && !ui.Untrack(b.Focused)
-			rejectRelease = pressedAction == sendNoAction || pressedAction != cur || lostFocus || probe.Peek()
-			pressedAction = sendNoAction
-			hadFocusOnPress = false
-		}
-	})
 	b.OnClick(func() {
-		if rejectRelease {
-			rejectRelease = false
-			return
+		if guard.AllowClick() {
+			dispatchCurrentAction()
 		}
-		dispatchCurrentAction()
 	})
 
 	return b
@@ -333,12 +279,12 @@ func sendButtonFace(
 	readStatus func() SendStatus,
 	readActive func() bool,
 	readDisabled func() bool,
-	probe *disabledProbe,
+	probe *paintutil.HostProbe,
 	reduced ui.Reader[bool],
 ) {
 	size := sendGlyphSize(o.Size)
 	anim := ui.Animation{Duration: sendButtonTransition, NonMotion: true}
-	initA, initSub, initStop := sendLayerTargets(ui.Untrack(readStatus))
+	initA, initSub, initStop := sendLayerTargets(readers.UntrackValue(readStatus))
 
 	arrowAnim := ui.NewAnimated(initA, anim)
 	submitAnim := ui.NewAnimated(initSub, anim)
@@ -376,7 +322,7 @@ func sendButtonFace(
 
 	// Mirror Settled() into mount visibility signals via ui.Watch so settled
 	// zero layers unmount cleanly without reading Settled() inside Draw.
-	ui.Watch(func() [4]bool {
+	readers.WatchSnapshot(func() [4]bool {
 		st := readStatus()
 		return [4]bool{
 			st == SendIdle || !arrowAnim.Settled() || arrowAnim.Peek() > 0.01,
@@ -394,7 +340,7 @@ func sendButtonFace(
 		if native == nil {
 			native = tok.Native
 		}
-		if dis || (!ui.Untrack(readActive) && ui.Untrack(readStatus) == SendIdle) {
+		if dis || (!ui.Untrack(readActive) && readers.UntrackValue(readStatus) == SendIdle) {
 			return paintutil.Color(native, tok.Disabled.Icon), paintutil.Color(native, tok.Disabled.Border)
 		}
 		onPrimary := paintutil.Color(native, tok.Action.OnPrimary)

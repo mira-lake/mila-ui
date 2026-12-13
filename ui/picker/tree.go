@@ -237,7 +237,7 @@ func mountTreeSelect(
 	single *ui.Signal[string],
 	multiple *ui.Signal[[]string],
 	state *TreeSelectState,
-	snapMemo *ui.Memo[treeSnapshot],
+	snapMemo *ui.Memo[*treeSnapshot],
 	readRaw func() []TreeSelectNode,
 	ro *resolvedSelectOpts,
 	readCascade func() bool,
@@ -338,7 +338,7 @@ func mountTreeSelect(
 			glyph         *ui.SVG
 			hasSelection  bool
 		}
-		summaryMemo := ui.NewMemo(func() treeSummarySnap {
+		summaryMemo := readers.Memo(func() treeSummarySnap {
 			ts := snapMemo.Get()
 			missing := ro.readMissing()
 			first := readFirstSelected()
@@ -411,7 +411,7 @@ func mountTreeSelect(
 			if available != nil && !available() {
 				return
 			}
-			nodes := ui.Untrack(readRaw)
+			nodes := readers.UntrackValue(readRaw)
 			if multi {
 				if updated, changed := pickercore.ToggleLiveTree(nodes, multiple.Peek(), id, ui.Untrack(readCascade), inspectTreeSelectNode); changed {
 					multiple.Set(updated)
@@ -448,7 +448,7 @@ func mountTreeSelect(
 				}
 				return
 			}
-			nodes := ui.Untrack(readRaw)
+			nodes := readers.UntrackValue(readRaw)
 			info := pickercore.LookupLiveTreeNode(nodes, id, inspectTreeSelectNode)
 			if !info.Found || info.Blocked || !info.HasChildren {
 				return
@@ -485,8 +485,7 @@ func mountTreeSelect(
 		var getClearEl func() ui.Element
 		frame.Children(func() {
 			renderValueContent := func() {
-				hasGlyph := ui.NewMemo(func() bool { return summaryMemo.Get().glyph != nil })
-				ui.Show(hasGlyph, func() {
+				ui.Show(func() bool { return summaryMemo.Get().glyph != nil }, func() {
 					ui.Icon(func() *ui.SVG { return summaryMemo.Get().glyph }).
 						Style(s.Size(16, 16), s.NoShrink(true)).
 						AccessHidden(true)
@@ -516,8 +515,7 @@ func mountTreeSelect(
 					)
 				})).AccessHidden(true)
 
-				hasBadge := ui.NewMemo(func() bool { return summaryMemo.Get().overflowBadge != "" })
-				ui.Show(hasBadge, func() {
+				ui.Show(func() bool { return summaryMemo.Get().overflowBadge != "" }, func() {
 					ui.Text(func() string { return summaryMemo.Get().overflowBadge }).
 						Style(s.Dynamic(func() s.Attr {
 							return s.Of(s.FontFeatures("tnum"), s.TextColor(tokens.Get().Text.Secondary), s.NoShrink(true))
@@ -568,7 +566,7 @@ func mountTreeSelect(
 				return s.Of(base, s.Padding(0, 12), s.Gap(8))
 			}))
 
-			trigGuard := attachPressReleaseGuard(trigger, probe, func() bool { return disReader.Peek() })
+			trigGuard := guardPickerPress(trigger, probe, disReader.Peek)
 			trigger.OnClick(func() {
 				if !trigGuard.AllowClick() {
 					return
@@ -630,7 +628,7 @@ func mountTreeSelect(
 
 				panel.Role(ui.RolePopup).KeepFocus()
 				panel.Direction(dirReader.Peek())
-				ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+				readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
 					if panel.Valid() {
 						panel.Direction(next)
 					}
@@ -874,7 +872,7 @@ func mountTreeSelect(
 								confirmID(curID)
 								return true
 							}
-							nodes := ui.Untrack(readRaw)
+							nodes := readers.UntrackValue(readRaw)
 							info := pickercore.LookupLiveTreeNode(nodes, curID, inspectTreeSelectNode)
 							if !info.Found || info.Blocked {
 								return true
@@ -889,7 +887,7 @@ func mountTreeSelect(
 						return false
 					})
 
-					visibleIDsMemo := ui.NewMemoFunc(func() []string {
+					visibleIDsMemo := readers.MemoFunc(func() []string {
 						sn := popupSnapMemo.Get()
 						if sn == nil {
 							return nil
@@ -897,12 +895,12 @@ func mountTreeSelect(
 						return sn.visibleIDs
 					}, slices.Equal)
 
-					var countsMemo *ui.Memo[[]pickercore.TreeCounts]
+					var countsMemo ui.Reader[[]pickercore.TreeCounts]
 					var branchCheckboxMemo *ui.Memo[bool]
 					var reduceChecks ui.Reader[bool]
 					if multi {
 						reduceChecks = treeCheckReduced(ro.reduced, snapMemo, readCascade)
-						countsMemo = ui.NewMemoFunc(func() []pickercore.TreeCounts {
+						countsMemo = readers.MemoFunc(func() []pickercore.TreeCounts {
 							sn := popupSnapMemo.Get()
 							if sn == nil {
 								return nil
@@ -919,7 +917,7 @@ func mountTreeSelect(
 					}
 
 					treeRoot.Children(func() {
-						ui.For(visibleIDsMemo, func(id string) string { return id }, func(nodeID string) {
+						ui.For(visibleIDsMemo.Get, func(id string) string { return id }, func(nodeID string) {
 							if !multi {
 								mountSingleTreeRow(
 									nodeID,
@@ -961,11 +959,10 @@ func mountTreeSelect(
 							)
 						})
 
-						isEmpty := ui.NewMemo(func() bool {
+						ui.Show(func() bool {
 							sn := popupSnapMemo.Get()
 							return sn == nil || len(sn.index.Nodes) == 0
-						})
-						ui.Show(isEmpty, func() {
+						}, func() {
 							ui.Text(func() string {
 								return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
 							}).Style(s.Dynamic(func() s.Attr {
@@ -1161,7 +1158,7 @@ func mountSingleTreeRow(
 				arrow.Children(func() {
 					ui.Show(hasKids, func() {
 						if !blocked {
-							arrowGuard := attachOptionPressGuard(arrow, probe, nil, nil)
+							arrowGuard := guardPickerPress(arrow, probe, nil)
 							arrow.OnClick(func() {
 								if !arrowGuard.AllowClick() {
 									return
@@ -1200,7 +1197,7 @@ func mountSingleTreeRow(
 				if available != nil && !available() {
 					return
 				}
-				nodes := ui.Untrack(readRaw)
+				nodes := readers.UntrackValue(readRaw)
 				info := pickercore.LookupLiveTreeNode(nodes, nodeID, inspectTreeSelectNode)
 				if !info.Found || info.Blocked {
 					return

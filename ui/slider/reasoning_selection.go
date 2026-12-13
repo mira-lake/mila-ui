@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 func reasoningLevelSignature(levels []ReasoningLevel) string {
@@ -17,9 +19,9 @@ func findReasoningIndex(levels []ReasoningLevel, selected string) int {
 }
 
 type reasoningTrackHooks struct {
-	onDragChange       func(dragging bool, localX float32, width float32)
-	onHoverMove        func(over bool, x, y float32)
-	shouldPostDisabled func(dis bool) bool
+	transitions  []*ui.Animated
+	onDragChange func(dragging bool, localX float32, width float32)
+	onHoverMove  func(over bool, x, y float32)
 }
 
 // mountReasoningTrack builds the focusable RoleSlider track shared by
@@ -41,7 +43,7 @@ func mountReasoningTrack(
 	inset float32,
 	onChange func(string),
 	hooks reasoningTrackHooks,
-) (track ui.Element, probe *paintStateProbe, rtlReader ui.Reader[bool], draggingSig *ui.Signal[bool], selectID func(string)) {
+) (track ui.Element, probe *paintutil.HostProbe, rtlReader ui.Reader[bool], draggingSig *ui.Signal[bool], selectID func(string)) {
 	draggingSig = ui.NewSignal(false).OwnedWrite()
 
 	// Interactive when not disabled AND either multi-stop or currently unselected
@@ -67,7 +69,7 @@ func mountReasoningTrack(
 	// uninteractive state) on an enclosing wrapper so reactive Disabled updates
 	// never clear caller-chained track.Disabled(true).
 	trackHost := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
-	initLevels := ui.Untrack(readLevels)
+	initLevels := readers.UntrackValue(readLevels)
 	if levelsDyn || disabledFn != nil || len(initLevels) == 1 {
 		trackHost.Disabled(ui.NewMemo(isUninteractive))
 	} else if disabledStatic || len(initLevels) == 0 {
@@ -97,11 +99,8 @@ func mountReasoningTrack(
 		hovered       bool
 	)
 
-	probe = attachPaintStateProbeWith(c, track, readDis, paintProbeOptions{
-		shouldPostDisabled: func(dis bool) bool {
-			return activeDrag || (hooks.shouldPostDisabled != nil && hooks.shouldPostDisabled(dis))
-		},
-	})
+	probe = paintutil.NewHostProbe(false, readDis, nil)
+	probe.Attach(track)
 	rtlReader = mount.WatchRTL(c, track, func(bool) {
 		track.Repaint()
 	})
@@ -114,7 +113,7 @@ func mountReasoningTrack(
 		s.Height(ReasoningBarControlHeight),
 		s.PaddingX(inset),
 		s.Dynamic(func() s.Attr {
-			if isUninteractive() || probe.PaintDisabled() {
+			if isUninteractive() || probe.Get() {
 				return s.Attr{}
 			}
 			return s.Cursor(s.CursorPointer)
@@ -122,7 +121,7 @@ func mountReasoningTrack(
 	)
 
 	isDisabled := func() bool {
-		return ui.Untrack(readDis) || probe.DisabledNow()
+		return ui.Untrack(readDis) || probe.IsDisabledSync()
 	}
 
 	isTrackInteractive := func(levels []ReasoningLevel, sel string) bool {
@@ -140,6 +139,28 @@ func mountReasoningTrack(
 			draggingSig.Set(false)
 			if hooks.onDragChange != nil {
 				hooks.onDragChange(false, 0, track.LayoutBounds().W)
+			}
+		}
+	}
+
+	// Ambient animation stops directly in Draw. Only an active drag or a
+	// finite transition needs a follow-up after an inherited disable.
+	probe.IsOpen = func() bool {
+		if activeDrag {
+			return true
+		}
+		for _, a := range hooks.transitions {
+			if !ui.Untrack(a.Settled) {
+				return true
+			}
+		}
+		return false
+	}
+	probe.Close = func() {
+		retireDrag()
+		for _, a := range hooks.transitions {
+			if !ui.Untrack(a.Settled) {
+				a.Jump(a.Target())
 			}
 		}
 	}
@@ -209,7 +230,7 @@ func mountReasoningTrack(
 				}
 				return
 			}
-			levels := ui.Untrack(readLevels)
+			levels := readers.UntrackValue(readLevels)
 			sig := ui.Untrack(readSelSig)
 			if !isTrackInteractive(levels, sig.Peek()) {
 				return
@@ -230,7 +251,7 @@ func mountReasoningTrack(
 			idx := pickIndexAt(levels, lx, w)
 			selectID(levels[idx].ID)
 			// OnChange may have mutated the stop catalog or selected signal in place.
-			afterLevels := ui.Untrack(readLevels)
+			afterLevels := readers.UntrackValue(readLevels)
 			if ui.Untrack(readSelSig) != dragOwner || reasoningLevelSignature(afterLevels) != dragLevelSig {
 				retireDrag()
 			}
@@ -242,7 +263,7 @@ func mountReasoningTrack(
 				retireDrag()
 				return
 			}
-			levels := ui.Untrack(readLevels)
+			levels := readers.UntrackValue(readLevels)
 			sig := ui.Untrack(readSelSig)
 			if sig != dragOwner || len(levels) == 0 || reasoningLevelSignature(levels) != dragLevelSig {
 				retireDrag()
@@ -255,7 +276,7 @@ func mountReasoningTrack(
 			}
 			idx := pickIndexAt(levels, lx, w)
 			selectID(levels[idx].ID)
-			afterLevels := ui.Untrack(readLevels)
+			afterLevels := readers.UntrackValue(readLevels)
 			if ui.Untrack(readSelSig) != dragOwner || reasoningLevelSignature(afterLevels) != dragLevelSig {
 				retireDrag()
 			}
@@ -268,7 +289,7 @@ func mountReasoningTrack(
 				retireDrag()
 				return
 			}
-			levels := ui.Untrack(readLevels)
+			levels := readers.UntrackValue(readLevels)
 			sig := ui.Untrack(readSelSig)
 			if sig == dragOwner && len(levels) > 0 && reasoningLevelSignature(levels) == dragLevelSig {
 				lx, _, _ := pointerLocalPos(track, ev)
@@ -290,7 +311,7 @@ func mountReasoningTrack(
 		if !ok {
 			return false
 		}
-		levels := ui.Untrack(readLevels)
+		levels := readers.UntrackValue(readLevels)
 		sig := ui.Untrack(readSelSig)
 		if !isTrackInteractive(levels, sig.Peek()) {
 			return false
@@ -336,7 +357,7 @@ func mountReasoningTrack(
 		count    int
 		index    int
 	}
-	ui.WatchFunc(func() trackAccessSnap {
+	readers.WatchFunc(func() trackAccessSnap {
 		sig := readSelSig()
 		sel := sig.Get()
 		levels := readLevels()
@@ -357,7 +378,7 @@ func mountReasoningTrack(
 			if next.sig == selFallback && selFallback.Peek() != "" {
 				selFallback.Set("")
 				next.selected = ""
-				next.index = findReasoningIndex(ui.Untrack(readLevels), "")
+				next.index = findReasoningIndex(readers.UntrackValue(readLevels), "")
 			}
 			retireDrag()
 		} else if levelsChanged {
@@ -380,8 +401,8 @@ func mountReasoningTrack(
 	})
 
 	// Watch interruptions (disable, hidden, offscreen) to retire active drag.
-	ui.Watch(func() [3]bool {
-		dis := readDis() || probe.PaintDisabled()
+	readers.WatchSnapshot(func() [3]bool {
+		dis := readDis() || probe.Get()
 		iv := inView.Get()
 		wh := winHidden.Get()
 		return [3]bool{dis, iv, wh}

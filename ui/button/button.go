@@ -152,6 +152,7 @@ func resolveStyleReaders(o Style) styleReaders {
 }
 
 type styleInternalOpts struct {
+	probe            *paintutil.HostProbe
 	applySize        bool
 	noPressScale     bool
 	skipDisabled     bool
@@ -215,10 +216,10 @@ func styleButtonInternal(b ui.Element, o Style, cfg styleInternalOpts) ui.Elemen
 		b.Checked(sr.selected)
 	}
 
-	ownDis := func() bool {
-		return sr.disabled() || (suppressSig != nil && suppressSig.Peek())
+	probe := cfg.probe
+	if probe == nil {
+		probe = observeButton(b, false, func() bool { return sr.disabled() || suppressSig != nil && suppressSig.Peek() }, nil)
 	}
-	probe := attachDisabledProbe(b, false, ownDis, nil)
 	tokens := probe.Tokens()
 
 	if !cfg.skipFocusRing {

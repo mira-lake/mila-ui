@@ -49,10 +49,13 @@ type basicReasoningPaintScratch struct {
 // the filled track. When levels is statically empty it renders nothing and
 // returns a zero ui.Element; dynamic catalogs hide cleanly when empty.
 func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string], levels V, o BasicReasoningSliderOptions) ui.Element {
+	return mountBasicReasoningSlider(selected, readers.ListOf[ReasoningLevel](levels), o)
+}
+
+func mountBasicReasoningSlider(selected *ui.Signal[string], source readers.List[ReasoningLevel], o BasicReasoningSliderOptions) ui.Element {
 	c := ui.Current()
-	source := readers.ListOf[ReasoningLevel](levels)
 	readLevels := source.Snapshot()
-	levelsDyn, initLevels := source.Live != nil, ui.Untrack(readLevels)
+	levelsDyn, initLevels := source.Live != nil, readers.UntrackValue(readLevels)
 	if !levelsDyn && len(initLevels) == 0 {
 		return ui.Element{}
 	}
@@ -94,7 +97,7 @@ func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[st
 		handleAnim := ui.NewAnimated(slidercore.BasicReasoningHandleRest, basicReasoningHandleAnim)
 
 		var e ui.Element
-		var probe *paintStateProbe
+		var probe *paintutil.HostProbe
 		var rtlReader ui.Reader[bool]
 		var draggingSig *ui.Signal[bool]
 		var selectID func(string)
@@ -103,7 +106,7 @@ func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[st
 			c, readSelSig, selSigDyn, selFallback, readLevels, levelsDyn,
 			o.Label, o.LabelFunc, o.Disabled, o.DisabledFunc, readDis,
 			slidercore.BasicReasoningTrackInset, o.OnChange,
-			reasoningTrackHooks{
+			reasoningTrackHooks{transitions: []*ui.Animated{fracAnim, handleAnim},
 				onDragChange: func(dragging bool, localX, width float32) {
 					if dragging && paintCount > 1 && width > 2*slidercore.BasicReasoningTrackInset {
 						dragFracActive = true
@@ -119,14 +122,11 @@ func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[st
 				onHoverMove: func(over bool, x, y float32) {
 					hoverOver, hoverX, hoverY = over, x, y
 					if pixels.shouldPaint() && e.Valid() {
-						dis := ui.Untrack(readDis) || probe.DisabledNow()
+						dis := ui.Untrack(readDis) || probe.IsDisabledSync()
 						still := reduced.Peek() || dis || c.WindowHidden().Peek() || !c.WindowActive().Peek()
 						pixels.prepare(c.Now(), paintHasSel, paintAtMax, still, rtlReader.Peek(), hoverOver, hoverX, hoverY)
 						e.Repaint()
 					}
-				},
-				shouldPostDisabled: func(bool) bool {
-					return !ui.Untrack(fracAnim.Settled) || !ui.Untrack(handleAnim.Settled)
 				},
 			},
 		)
@@ -139,7 +139,7 @@ func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[st
 		paintutil.RepaintOnWindowState(e)
 
 		// Pure-paint repaint trigger for glide and handle height animations.
-		ui.Watch(func() [2]float32 {
+		readers.WatchSnapshot(func() [2]float32 {
 			return [2]float32{fracAnim.Get(), handleAnim.Get()}
 		}, func(_, _ [2]float32) {
 			e.Repaint()
@@ -166,7 +166,7 @@ func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[st
 			idx := findReasoningIndex(curLevels, curSel)
 			hasSel := idx >= 0
 			atMax := hasSel && len(curLevels) > 1 && idx == len(curLevels)-1
-			dis := readDis() || probe.PaintDisabled() || probe.DisabledNow()
+			dis := readDis() || probe.IsDisabledSync()
 			return basicSnap{
 				count:        len(curLevels),
 				hasSel:       hasSel,
@@ -180,7 +180,7 @@ func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[st
 				windowActive: winActive.Get(),
 				rtl:          rtlReader.Get(),
 				focusVis:     e.FocusVisible(),
-				tok:          probe.Tokens(),
+				tok:          probe.Tokens().Get(),
 			}
 		}, func(vs, _ basicSnap) {
 			paintCount = vs.count
@@ -235,7 +235,7 @@ func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[st
 			}
 			hasSelection := paintHasSel
 			paintDisabled := ui.Untrack(readDis) || p.Disabled()
-			tok := probe.ForPainter(p)
+			tok := paintutil.PaintTokens(probe.Tokens().Base.Peek(), p.Theme())
 			style := resolveBasicReasoningStyle(tok, p.Theme(), paintDisabled)
 			trackRadius := min(tok.Radius.Panel, ReasoningBarTrackHeight/2)
 			rtl := rtlReader.Peek()

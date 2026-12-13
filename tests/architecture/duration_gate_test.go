@@ -276,7 +276,7 @@ var rawMillisBudgets = map[string]millisBudget{
 	"ui/slider/reasoning.go reasoningFadeAnim":                         {1, transitionTiming},
 	"ui/slider/reasoning_basic.go basicReasoningHandleAnim":            {1, transitionTiming},
 	"ui/speechbubble/attachment.go Attachment":                         {1, transitionTiming},
-	"ui/spoiler/text.go Text":                                          {4, transitionTiming},
+	"ui/spoiler/text.go mountText":                                     {4, transitionTiming},
 	"ui/status/indicator.go symbolRevealDuration":                      {1, ambientPeriod},
 	"ui/status/session.go sessionPulsePeriod":                          {1, ambientPeriod},
 	"ui/surface/drawer.go drawerSpring":                                {1, transitionTiming},

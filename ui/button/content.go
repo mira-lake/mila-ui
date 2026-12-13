@@ -36,14 +36,25 @@ type Options struct {
 // OnClick runs the caller's action; the library never changes Busy or claims
 // completion.
 func Button[S ui.StringValue](label S, o Options) ui.Element {
-	return buildButton(label, o, styleInternalOpts{applySize: true}, nil)
+	return buildButton(buttonLabel(label), o, styleInternalOpts{applySize: true}, nil)
 }
 
-func buildButton[S ui.StringValue](label S, o Options, cfg styleInternalOpts, radiiFn func(*theme.Tokens) [4]float32) ui.Element {
+type textLabel struct {
+	read    func() string
+	live    bool
+	initial string
+}
+
+func buttonLabel[S ui.StringValue](label S) textLabel {
+	read, live, initial := readers.String(label)
+	return textLabel{read, live, initial}
+}
+
+func buildButton(label textLabel, o Options, cfg styleInternalOpts, radiiFn func(*theme.Tokens) [4]float32) ui.Element {
 	sr := resolveStyleReaders(o.Style)
 	b := motionButtonBase(ui.RoleButton, sr.busyStatic)
 	styleButtonInternal(b, o.Style, cfg)
-	readLabel, labelDyn, initLabel := readers.String(label)
+	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
 	bindTextLabel(b, readLabel, labelDyn, initLabel)
 	renderContentInternal(b, readLabel, labelDyn, initLabel, o, radiiFn)
 	if o.Style.IconOnly {
@@ -144,7 +155,7 @@ func buttonIcon(o Options) {
 			anim := ui.NewAnimated(initAngle, ui.Animation{Duration: 200 * time.Millisecond})
 			c := ui.Current()
 			hidden := c.WindowHidden()
-			ui.Watch(func() [2]float32 {
+			readers.WatchSnapshot(func() [2]float32 {
 				r := float32(0)
 				if reduced.Get() || hidden.Get() {
 					r = 1

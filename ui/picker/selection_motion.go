@@ -12,7 +12,7 @@ import (
 
 type optionVisuals struct {
 	ui.Reader[*theme.Tokens]
-	checks *ui.Memo[checkEnvironment]
+	checks ui.Reader[checkEnvironment]
 }
 
 type checkEnvironment struct {
@@ -20,11 +20,11 @@ type checkEnvironment struct {
 	enabled    bool
 }
 
-func newOptionVisuals(tokens ui.Reader[*theme.Tokens], ro *resolvedSelectOpts, disabled ui.Reader[bool], choices *ui.Memo[selectSnapshot], multi bool) optionVisuals {
+func newOptionVisuals(tokens ui.Reader[*theme.Tokens], ro *resolvedSelectOpts, disabled ui.Reader[bool], choices *ui.Memo[*selectSnapshot], multi bool) optionVisuals {
 	v := optionVisuals{Reader: tokens}
 	if multi {
 		c := ui.Current()
-		v.checks = ui.NewMemo(func() checkEnvironment {
+		v.checks = readers.Memo(func() checkEnvironment {
 			return checkEnvironment{
 				generation: choices.Get().gen,
 				enabled:    c.WindowActive().Get() && !c.WindowHidden().Get() && !disabled.Get() && !ro.reduced.Get(),
@@ -117,12 +117,12 @@ func mountSelectionMark(v optionVisuals, selected, highlighted, disabled func() 
 
 // A replacement subtree can change a parent's derived check without a
 // toggle. All rows share one gate until the new counts have propagated.
-func treeCheckReduced(reduced ui.Reader[bool], nodes *ui.Memo[treeSnapshot], cascade func() bool) ui.Reader[bool] {
+func treeCheckReduced(reduced ui.Reader[bool], nodes *ui.Memo[*treeSnapshot], cascade func() bool) ui.Reader[bool] {
 	type source struct {
 		generation uint64
 		cascade    bool
 	}
-	current := ui.NewMemo(func() source { return source{nodes.Get().gen, cascade()} })
+	current := readers.Memo(func() source { return source{nodes.Get().gen, cascade()} })
 	stable := ui.NewSignal(current.Peek()).OwnedWrite()
 	c := ui.Current()
 	alive, queued := true, false

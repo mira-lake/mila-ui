@@ -705,6 +705,25 @@ func TestSliderRejectsMisleadingScale(t *testing.T) {
 	}
 }
 
+func TestSliderMarksUpdateAtRetainedPositions(t *testing.T) {
+	marks := ui.NewSignalFunc([]slider.SliderMark{{Value: 0, Label: "Low"}, {Value: 100, Label: "High"}}, nil)
+	h := testkit.New(t, func() {
+		slider.Slider(ui.NewSignal(50.0), 0, 100, slider.Options{Label: "Level", MarksFunc: marks.Get})
+	}, testkit.WithSize(280, 120))
+	before := h.MustFind("Low")
+	marks.Peek()[0] = slider.SliderMark{Value: 50, Label: "Middle"}
+	marks.Notify()
+	h.Frame()
+	if h.HasText("Low") || h.MustFind("Middle").X <= before.X {
+		t.Fatalf("updated mark did not move and relabel: %v", h.Texts())
+	}
+	marks.Set(marks.Peek()[:1])
+	h.Frame()
+	if h.HasText("High") || !h.HasText("Middle") {
+		t.Fatalf("unexpected marks after truncation: %v", h.Texts())
+	}
+}
+
 func TestSliderMarksAlignWithNativeThumbInset(t *testing.T) {
 	v := ui.NewSignal(50.0)
 	h := testkit.New(t, func() {

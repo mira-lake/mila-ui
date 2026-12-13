@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -77,29 +78,27 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 			}
 
 			type popupFilteredSnap struct {
-				rows      []popupDisplayRow
+				*popupSnapshot
 				filtered  []int
-				query     pickercore.Query
 				queryText string
 			}
-			filteredMemo := ui.NewMemoFunc(func() popupFilteredSnap {
+			filteredMemo := ui.NewMemo(func() *popupFilteredSnap {
 				snap := st.snapMemo.Get()
 				cat := snap.index.Catalog
 				unique := snap.popupIndices(&st.ps)
 				qt := readQueryText()
 				q := st.ps.queryCache.Compile(qt)
 				filtered := pickercore.FilterOptions(cat, unique, q, &st.ps.scratch)
-				return popupFilteredSnap{
-					rows:      buildPopupDisplayRows(snap.list, filtered),
-					filtered:  filtered,
-					query:     q,
-					queryText: qt,
+				return &popupFilteredSnap{
+					popupSnapshot: buildPopupSnapshot(cat, filtered, q),
+					filtered:      filtered,
+					queryText:     qt,
 				}
-			}, nil)
+			})
 
 			// The filter borrows popup scratch. Publish every catalog or query
 			// change, including disabled-state changes at unchanged positions.
-			ui.WatchFunc(filteredMemo.Get, func(fs, _ popupFilteredSnap) {
+			ui.Watch(filteredMemo.Get, func(fs, _ *popupFilteredSnap) {
 				if !st.alive || !st.openSig.Peek() {
 					return
 				}
@@ -110,7 +109,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				if st.activeID.Peek() != nextID {
 					st.activeID.Set(nextID)
 				}
-			}, nil)
+			})
 
 			var keys *overlay.PreeditTracker
 
@@ -220,7 +219,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 								ReduceMotionFunc: st.ro.reduced.Get,
 							},
 						).TabStop(false).KeepFocus()
-						clearGuard := attachPressReleaseGuard(clearBtn, st.probe, func() bool { return st.disReader.Peek() })
+						clearGuard := guardPickerPress(clearBtn, st.probe, st.disReader.Peek)
 						clearBtn.OnClick(func() {
 							if st.probe.IsDisabledSync() {
 								st.closePopupKeepQuery()
@@ -313,13 +312,9 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							)
 						}
 
-						rowsReader := ui.NewMemoFunc(func() []popupDisplayRow {
-							return filteredMemo.Get().rows
-						}, popupDisplayRowsEqual)
-
 						isSelected := selectionReader(st.single, st.multiple)
-						ui.For(rowsReader, func(r popupDisplayRow) string { return r.key }, func(r popupDisplayRow) {
-							if r.isHeading {
+						forPopupRows(func() *popupSnapshot { return filteredMemo.Get().popupSnapshot }, func(r popupDisplayRow) {
+							if r.heading != "" {
 								mountSelectHeading(r.heading, st.tokens)
 								return
 							}
@@ -368,13 +363,13 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 								if !in || !st.alive || !st.ptrMoved {
 									return
 								}
-								if !ui.Untrack(readChoice).Disabled && st.core.Hover(optID) {
+								if !readers.UntrackValue(readChoice).Disabled && st.core.Hover(optID) {
 									st.activeID.Set(optID)
 								}
 							})
 
 							item.OnClick(func() {
-								if !st.alive || ui.Untrack(readChoice).Disabled {
+								if !st.alive || readers.UntrackValue(readChoice).Disabled {
 									return
 								}
 								if st.probe.IsDisabledSync() {
@@ -388,10 +383,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							})
 						})
 
-						isEmpty := ui.NewMemo(func() bool {
-							return len(filteredMemo.Get().rows) == 0
-						})
-						ui.Show(isEmpty, func() {
+						ui.Show(func() bool { return len(filteredMemo.Get().keys) == 0 }, func() {
 							ui.Text(func() string {
 								return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
 							}).Style(s.Dynamic(func() s.Attr {

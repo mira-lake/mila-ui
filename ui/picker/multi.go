@@ -25,6 +25,10 @@ import (
 // choices. Passing a nil selected signal renders safely disabled without
 // mutating host state.
 func MultiSelect[V ui.ListValue[SelectOption]](selected *ui.Signal[[]string], choices V, o MultiSelectOptions) ui.Element {
+	return mountMultiSelect(selected, readers.ListOf[SelectOption](choices), o)
+}
+
+func mountMultiSelect(selected *ui.Signal[[]string], choices readers.List[SelectOption], o MultiSelectOptions) ui.Element {
 	ro := resolveSelectOpts(o.SelectOptions)
 	readRemovable, _, _ := readers.InitialBool(o.Removable, o.RemovableFunc)
 	snapMemo, readRaw := newSelectSnapshotMemo(choices)
@@ -34,31 +38,24 @@ func MultiSelect[V ui.ListValue[SelectOption]](selected *ui.Signal[[]string], ch
 		return ro.readQuery() != nil && ro.readPopupSearch()
 	}
 
-	if o.QueryFunc == nil && o.PopupSearchFunc == nil {
-		if usePopupSearch() {
+	build := func(popup bool) ui.Element {
+		if popup {
 			return selectPopupSearch(nil, selected, snapMemo, readRaw, &ro, readRemovable, writable)
 		}
 		return selectCombo(nil, selected, snapMemo, readRaw, &ro, readRemovable, writable)
 	}
-
+	if o.QueryFunc == nil && o.PopupSearchFunc == nil {
+		return build(usePopupSearch())
+	}
 	host := ui.Box().Style(s.MinWidth(0), s.Width(s.Fill))
-	popupMode := ui.NewMemo(usePopupSearch)
-	host.Children(func() {
-		ui.DynamicOn(popupMode.Get, func(popup bool) {
-			if popup {
-				selectPopupSearch(nil, selected, snapMemo, readRaw, &ro, readRemovable, writable)
-				return
-			}
-			selectCombo(nil, selected, snapMemo, readRaw, &ro, readRemovable, writable)
-		})
-	})
+	host.Children(func() { ui.DynamicOn(usePopupSearch, func(popup bool) { build(popup) }) })
 	return host
 }
 
 func selectCombo(
 	single *ui.Signal[string],
 	multiple *ui.Signal[[]string],
-	snapMemo *ui.Memo[selectSnapshot],
+	snapMemo *ui.Memo[*selectSnapshot],
 	readRaw func() []SelectOption,
 	ro *resolvedSelectOpts,
 	readRemovable func() bool,
@@ -120,14 +117,9 @@ func selectCombo(
 
 		summaryMemo, hasSelection := newSelectSummary(single, multiple, snapMemo, ro, readRemovable, nil)
 
-		type filteredSnap struct {
-			rows       []popupDisplayRow
-			enabledIDs []string
-			query      pickercore.Query
-		}
-		filteredMemo := ui.NewMemoFunc(func() filteredSnap {
+		filteredMemo := ui.NewMemoFunc(func() *popupSnapshot {
 			if !openSig.Get() || ro.readLoading() || ro.readError() != "" {
-				return filteredSnap{}
+				return &popupSnapshot{}
 			}
 			snap := snapMemo.Get()
 			cat := snap.index.Catalog
@@ -139,22 +131,8 @@ func selectCombo(
 				ps.queryCache.Clear()
 			}
 			filtered := pickercore.FilterOptions(cat, unique, q, &ps.scratch)
-			enabled := make([]string, 0, len(filtered))
-			for _, idx := range filtered {
-				if !snap.list[idx].Disabled {
-					enabled = append(enabled, snap.list[idx].ID)
-				}
-			}
-			return filteredSnap{
-				rows:       buildPopupDisplayRows(snap.list, filtered),
-				enabledIDs: enabled,
-				query:      q,
-			}
-		}, func(a, b filteredSnap) bool {
-			return a.query.Equal(b.query) &&
-				slices.Equal(a.enabledIDs, b.enabledIDs) &&
-				popupDisplayRowsEqual(a.rows, b.rows)
-		})
+			return buildPopupSnapshot(cat, filtered, q)
+		}, samePopupSnapshot)
 
 		pickInitialHighlight := func(dir int) string {
 			fs := filteredMemo.Peek()
@@ -241,7 +219,7 @@ func selectCombo(
 				closeAndDiscard()
 				return
 			}
-			live := ui.Untrack(readRaw)
+			live := readers.UntrackValue(readRaw)
 			cat := selectOptionCatalog(live)
 			if _, ok := pickercore.ValidateEnabledChoice(cat, id); !ok {
 				return
@@ -274,7 +252,7 @@ func selectCombo(
 		}
 
 		// Reconcile active highlight whenever filtered options change while open.
-		ui.WatchFunc(func() []string {
+		readers.WatchFunc(func() []string {
 			if !openSig.Get() {
 				return nil
 			}
@@ -360,7 +338,7 @@ func selectCombo(
 						return
 					}
 
-					showSummary := ui.NewMemo(func() bool {
+					ui.Show(func() bool {
 						if !hasSelection.Get() {
 							return false
 						}
@@ -371,11 +349,9 @@ func selectCombo(
 							return false
 						}
 						return true
-					})
-					ui.Show(showSummary, func() {
+					}, func() {
 						if !multi {
-							hasIcon := ui.NewMemo(func() bool { return summaryMemo.Get().value.icon != nil })
-							ui.Show(hasIcon, func() {
+							ui.Show(func() bool { return summaryMemo.Get().value.icon != nil }, func() {
 								ui.Icon(func() *ui.SVG { return summaryMemo.Get().value.icon }).
 									Style(s.Dynamic(func() s.Attr {
 										sz := float32(16)
@@ -790,13 +766,9 @@ func selectCombo(
 								)
 							}
 
-							rowsReader := ui.NewMemoFunc(func() []popupDisplayRow {
-								return filteredMemo.Get().rows
-							}, popupDisplayRowsEqual)
-
 							isSelected := selectionReader(single, multiple)
-							ui.For(rowsReader, func(r popupDisplayRow) string { return r.key }, func(r popupDisplayRow) {
-								if r.isHeading {
+							forPopupRows(filteredMemo.Get, func(r popupDisplayRow) {
+								if r.heading != "" {
 									mountSelectHeading(r.heading, tokens)
 									return
 								}
@@ -840,13 +812,13 @@ func selectCombo(
 									if !in || !alive || !ptrMoved {
 										return
 									}
-									if !ui.Untrack(readChoice).Disabled && activeIDSig.Peek() != optID {
+									if !readers.UntrackValue(readChoice).Disabled && activeIDSig.Peek() != optID {
 										activeIDSig.Set(optID)
 									}
 								})
 
 								item.OnClick(func() {
-									if !alive || ui.Untrack(readChoice).Disabled {
+									if !alive || readers.UntrackValue(readChoice).Disabled {
 										return
 									}
 									if !rowGuard.AllowClick() {
@@ -862,10 +834,7 @@ func selectCombo(
 								})
 							})
 
-							isEmpty := ui.NewMemo(func() bool {
-								return len(filteredMemo.Get().rows) == 0
-							})
-							ui.Show(isEmpty, func() {
+							ui.Show(func() bool { return len(filteredMemo.Get().keys) == 0 }, func() {
 								ui.Text(func() string {
 									return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
 								}).Style(s.Dynamic(func() s.Attr {
@@ -881,7 +850,7 @@ func selectCombo(
 		if ro.placeDyn {
 			ui.DynamicOn(ro.readPlacement, mountComboPopup)
 		} else {
-			mountComboPopup(ui.Untrack(ro.readPlacement))
+			mountComboPopup(readers.UntrackValue(ro.readPlacement))
 		}
 	})
 }
@@ -889,7 +858,7 @@ func selectCombo(
 func mountUnavailableSelectedChips(
 	c *ui.Context,
 	multiple *ui.Signal[[]string],
-	snapMemo *ui.Memo[selectSnapshot],
+	snapMemo *ui.Memo[*selectSnapshot],
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
 	probe *paintutil.ControlProbe,
@@ -900,18 +869,18 @@ func mountUnavailableSelectedChips(
 		return
 	}
 	var scratch pickercore.IndexScratch
-	unavailMemo := ui.NewMemoFunc(func() []string {
+	unavailMemo := ui.NewMemo(func() *[]string {
 		snap := snapMemo.Get()
-		return snap.index.UnavailableSelected(multiple.Get(), &scratch)
-	}, nil)
+		ids := snap.index.UnavailableSelected(multiple.Get(), &scratch)
+		return &ids
+	})
 
-	hasUnavail := ui.NewMemo(func() bool { return len(unavailMemo.Get()) > 0 })
-	ui.Show(hasUnavail, func() {
+	ui.Show(func() bool { return len(*unavailMemo.Get()) > 0 }, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 			ui.Row().
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(4), s.Padding(4, 8), s.Align(s.Center)).
 				Children(func() {
-					ui.For(unavailMemo, func(id string) string { return id }, func(id string) {
+					ui.For(func() []string { return *unavailMemo.Get() }, func(id string) string { return id }, func(id string) {
 						readLabel := func() string {
 							return selectLabel(snapMemo.Get(), id, ro.readMissing(), true).text
 						}

@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var (
@@ -39,144 +38,22 @@ func motionButtonBase(role ui.AccessRole, staticBusy bool) ui.Element {
 	return b
 }
 
-// disabledProbe tracks inherited or caller-chained native Disabled state and
-// dynamic native ui.Themed(signal) overrides on a host element through one
-// passive child canvas without touching host Draw or DrawOver slots.
-type disabledProbe struct {
-	disabled      bool
-	pressEpoch    uint64
-	sentinel      ui.Element
-	disSig        *ui.Signal[bool]
-	baseTokens    ui.Reader[*theme.Tokens]
-	overrideTheme *ui.Signal[*ui.Theme]
-	alive         bool
-}
-
-func attachDisabledProbe(host ui.Element, withSignal bool, ownDisabled func() bool, onChange func(bool)) *disabledProbe {
-	c := ui.Current()
-	p := &disabledProbe{
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		alive:         true,
-	}
-	if withSignal {
-		p.disSig = ui.NewSignal(false).OwnedWrite()
-	}
-	if !host.Valid() {
-		return p
-	}
-	ui.OnCleanup(func() { p.alive = false })
-	probeBox, ok := paintutil.PassiveLeaf(host, paintutil.ProbeStyle)
-	if !ok {
-		return p
-	}
-	var notified bool
-	notify := func() {
-		if p.disSig != nil {
-			p.disSig.Set(p.disabled)
-		}
-		if onChange != nil && notified != p.disabled {
-			notified = p.disabled
-			onChange(notified)
-		}
-	}
-	inherited := func(dis bool) bool {
-		return dis && (ownDisabled == nil || !ui.Untrack(ownDisabled))
-	}
-	if withSignal || onChange != nil {
-		// Size changes notify after layout and paint but before the next
-		// input event. Retire pending actions and menus in this frame.
-		size := p.mountSentinel(host).Size()
-		ui.Watch(size.Get, func(sz, _ ui.Size) {
-			if p.alive {
-				p.disabled = inherited(sz.Width > 0)
-				notify()
-			}
-		})
-	}
-
-	var queued bool
-	var latestTheme *ui.Theme
-	// Repeated paints before the post runs, including a change back to
-	// the original state, replace the pending sample.
-	publish := func() {
-		queued = false
-		if p.alive {
-			p.overrideTheme.Set(latestTheme)
-			notify()
-		}
-	}
-	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
-		if !p.alive {
-			return
-		}
-		// Read the active subtree theme via probeBox's Children scope rather
-		// than painter.Theme() so window-inactive accent dimming (e.dim) is
-		// never mistaken for a dynamic ui.Themed(signal) subtree switch.
-		var nt *ui.Theme
-		if probeBox.Valid() {
-			probeBox.Children(func() {
-				nt = ui.Untrack(c.Theme)
-			})
-		}
-		baseTok := p.baseTokens.Peek()
-		if nt == nil || (baseTok != nil && baseTok.Native != nil && *nt == *baseTok.Native) {
-			latestTheme = nil
-		} else if old := p.overrideTheme.Peek(); old != nil && *old == *nt {
-			latestTheme = old
-		} else if latestTheme == nil || *latestTheme != *nt {
-			cp := *nt
-			latestTheme = &cp
-		}
-
-		d := inherited(painter.Disabled())
-		if d && !p.disabled {
-			p.pressEpoch++
-		}
-		p.disabled = d
-		if !queued && (latestTheme != p.overrideTheme.Peek() ||
-			(p.disSig != nil && p.disSig.Peek() != d) || (onChange != nil && notified != d)) {
-			queued = true
-			c.Post(publish)
-		}
-	})
+// AttachLeaf avoids recomputing hover while a button is being built.
+func observeButton(host ui.Element, track bool, ownDisabled func() bool, changed func(bool)) *paintutil.HostProbe {
+	p := paintutil.NewHostProbe(track, ownDisabled, changed)
+	p.AttachLeaf(host)
 	return p
 }
 
-// The disabled pose is singular even before the next layout. The width
-// change also wakes after-frame observers without affecting host geometry.
-func (p *disabledProbe) mountSentinel(host ui.Element) ui.Element {
-	if !p.sentinel.Valid() {
-		p.sentinel, _ = paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
+// Some controls must retire actions after layout, before the next input
+// event can reach them. Paint posts alone run a frame later.
+func disabledAfterLayout(host ui.Element) func() bool {
+	leaf, ok := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
+	if !ok {
+		return readers.False
 	}
-	return p.sentinel
-}
-
-// Tokens returns the token reader for this subtree.
-func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
-	if p == nil || p.baseTokens == nil {
-		return theme.TokensOf()
-	}
-	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
-}
-
-// Get reads the disabled state and tracks dependencies.
-func (p *disabledProbe) Get() bool {
-	if p == nil {
-		return false
-	}
-	if p.disSig != nil {
-		return p.disSig.Get()
-	}
-	return p.disabled
-}
-
-// Peek reads the disabled state without subscribing.
-func (p *disabledProbe) Peek() bool {
-	if p == nil {
-		return false
-	}
-	return p.disabled
+	size := leaf.Size()
+	return func() bool { return size.Get().Width > 0 }
 }
 
 // attachHoverProbe mounts an internal full-bleed background child that reports
@@ -269,7 +146,7 @@ func attachBusyControl(b ui.Element, readBusy func() bool, busyDyn, staticBusy, 
 // dynamic BusyFunc becomes true between PointerPress and PointerRelease on a
 // button that is not already disabled, without ever unlocking a caller-disabled
 // element.
-func attachBusyReleaseGuard(b ui.Element, disOwned bool, suppressSig *ui.Signal[bool], readBusy func() bool, probe *disabledProbe) {
+func attachBusyReleaseGuard(b ui.Element, disOwned bool, suppressSig *ui.Signal[bool], readBusy func() bool, probe *paintutil.HostProbe) {
 	if !b.Valid() || readBusy == nil {
 		return
 	}
@@ -288,7 +165,7 @@ func attachBusyReleaseGuard(b ui.Element, disOwned bool, suppressSig *ui.Signal[
 				return
 			}
 			becameBusy := ui.Untrack(readBusy)
-			alreadyDis := probe != nil && probe.disabled
+			alreadyDis := probe.Peek()
 			if pointerPressed && becameBusy && !alreadyDis {
 				if disOwned && suppressSig != nil {
 					suppressSig.Set(true)
@@ -300,7 +177,7 @@ func attachBusyReleaseGuard(b ui.Element, disOwned bool, suppressSig *ui.Signal[
 				} else if !disOwned {
 					b.Disabled(true)
 					c.Post(func() {
-						if alive && b.Valid() && (probe == nil || !probe.disabled) {
+						if alive && b.Valid() && !probe.Peek() {
 							b.Disabled(false)
 						}
 					})
@@ -311,76 +188,4 @@ func attachBusyReleaseGuard(b ui.Element, disOwned bool, suppressSig *ui.Signal[
 			pointerPressed = false
 		}
 	})
-}
-
-// attachSelfReleaseGuard rejects a primary release without a matching
-// press on this control. A secondary press can transfer capture before
-// the primary button comes up, including between sibling controls.
-func attachSelfReleaseGuard(el ui.Element, probe *disabledProbe) func() bool {
-	if !el.Valid() {
-		return readers.False
-	}
-	c := ui.Current()
-	sentinel := probe.mountSentinel(el)
-	var pressed, awaitingUp, hadFocus, blocked bool
-	var epoch, spaceEpoch uint64
-	reject := func() {
-		blocked = true
-		// A release outside the target may have no corresponding click.
-		c.Post(func() { blocked = false })
-	}
-	el.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			awaitingUp = ev.Button == 0
-		case ui.InputPointerUp:
-			if ev.Button == 0 {
-				awaitingUp = false
-			}
-		case ui.InputKeyDown:
-			blocked = false
-			if ev.Key == ui.KeySpace && !ev.Repeat {
-				spaceEpoch = probe.pressEpoch
-			}
-		case ui.InputKeyUp:
-			if ev.Key == ui.KeySpace && spaceEpoch != probe.pressEpoch {
-				reject()
-			}
-		}
-	})
-	// Native disable clears the pressed state immediately. A normal
-	// release has already passed through the capture phase at this point.
-	el.OnPress(func(down bool) {
-		if !down && awaitingUp {
-			pressed = false
-		}
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			pressed = ev.Button == 0
-			hadFocus = pressed && ui.Untrack(el.Focused)
-			epoch = probe.pressEpoch
-			blocked = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			ui.Flush()
-			if !pressed || epoch != probe.pressEpoch || (hadFocus && !ui.Untrack(el.Focused)) {
-				reject()
-			}
-			pressed, awaitingUp = false, false
-		case ui.PointerCancel:
-			pressed, awaitingUp, blocked = false, false, false
-		}
-	})
-	return func() bool {
-		if blocked {
-			blocked = false
-			return true
-		}
-		_, _, ok := sentinel.WindowToLocal(0, 0)
-		return !probe.alive || !ok
-	}
 }

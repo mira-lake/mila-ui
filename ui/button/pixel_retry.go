@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -24,19 +25,16 @@ func RetryField(target ui.Element) {
 // RetryFieldWithMotion paints the same field as RetryField and also honors an
 // instance-level reduced-motion preference.
 func RetryFieldWithMotion[R ui.BoolValue](target ui.Element, reduceMotion R) {
-	if !target.Valid() {
-		return
+	if target.Valid() {
+		mountRetryFieldWithMotion(target, pixelFlag(reduceMotion))
 	}
+}
+
+func mountRetryFieldWithMotion(target ui.Element, reduceMotion fieldFlag) {
 	const lap = 4 * time.Second
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	readRed, redDyn, initRed := readers.Bool(reduceMotion)
-	var reduced ui.Reader[bool]
-	if redDyn {
-		reduced = motion.Reduced(readRed)
-	} else {
-		reduced = motion.Reduced(initRed)
-	}
+	reduced := mount.LiveReduced(reduceMotion.value, reduceMotion.read)
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()

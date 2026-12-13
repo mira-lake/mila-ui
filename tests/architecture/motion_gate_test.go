@@ -126,7 +126,7 @@ var motionOwners = map[string]int{
 	"ui/scrollprogress/ring.go Ring Painter.ReduceMotion":                      1,
 	"ui/skeleton/appearance.go (*placeholderPaint).frame Painter.ReduceMotion": 1,
 	"ui/spinner/spinner.go Spinner Painter.ReduceMotion":                       1,
-	"ui/spoiler/text.go Text Painter.ReduceMotion":                             3,
+	"ui/spoiler/text.go mountText Painter.ReduceMotion":                        3,
 	"ui/status/bar.go Bar Painter.ReduceMotion":                                1,
 	"ui/status/indicator.go SymbolWith Painter.ReduceMotion":                   1,
 	"ui/status/marker.go TaskMarker Painter.ReduceMotion":                      1,
@@ -148,7 +148,7 @@ var motionOwners = map[string]int{
 	"ui/recorder/reactive.go (*paintPacer).request AnimationFrame":                                1,
 	"ui/slider/reactive.go (*ambientPacer).request AnimationFrame":                                1,
 	"ui/spinner/spinner.go Spinner AnimationFrame":                                                1,
-	"ui/table/valuebar.go ValueBarCell AnimationFrame":                                            1,
+	"ui/table/valuebar.go mountValueBarCell AnimationFrame":                                       1,
 	"ui/working/motion.go bindPaint AnimationFrame at zero delay":                                 1,
 
 	// Layout confirmation, anchor retirement and pending input feedback.
@@ -176,7 +176,7 @@ var motionOwners = map[string]int{
 	"ui/sidebar/workspace_reorder.go (*workspaceView).bindDrag OnFrame":  1,
 	"ui/sidebar/workspace_virtual.go (*workspaceView).bindModel OnFrame": 1,
 	"ui/slider/bubble.go (*sliderBubbleController).startVelLoop OnFrame": 1,
-	"ui/table/valuebar_entrance.go ValueBarEntranceProgress OnFrame":     1,
+	"ui/table/valuebar_entrance.go mountValueBarEntranceProgress OnFrame": 1,
 	"ui/tableofcontents/navigation.go Navigation OnFrame":                1,
 	"ui/terrain/stage.go (*terrainMotion).stage OnFrame":                 1,
 	"ui/threadpanel/launch_canvas.go LaunchCanvas OnFrame":               1,

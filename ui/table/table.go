@@ -136,42 +136,54 @@ func tableHeaderHoverable(hasSort, cellSelect bool, col *ui.TableColumn) bool {
 // available on the returned *ui.TableElement. Set a bounded Height or Grow on
 // the returned table in its host layout.
 func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, columns []ui.TableColumn, cell func(item T, col int), o Options) *ui.TableElement[T, K] {
-	c := ui.Current()
-	readItems, itemsDyn, initItems := readers.InitialList[T](items)
-	p := prepareTable(columns, o)
-	readSubtle, _, initSubtle := readers.InitialBool(o.SubtleSelection, o.SubtleSelectionFunc)
-	readReduce, _, _ := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
+	read, live, initial := readers.InitialList[T](items)
+	source := tableSource[T, K]{read: read, live: live, initial: initial, key: key, cell: cell}
+	mountTable(columns, o, source.build)
+	return source.table
+}
 
-	// Per-table shared entrance clock for ValueBarCell and ValueBarEntranceProgress.
-	tableClock := &tableEntranceClock{createdAt: c.Now()}
+// Only the native row and cell operations depend on item and key types.
+type tableSource[T any, K comparable] struct {
+	read    func() []T
+	live    bool
+	initial []T
+	key     func(T) K
+	cell    func(T, int)
+	table   *ui.TableElement[T, K]
+}
 
-	var tbl *ui.TableElement[T, K]
-	p.tokens = theme.TokensOf()
+func (src *tableSource[T, K]) build(p *tablePresentation) tableView {
+	render := func(item T, col int) { src.render(p, item, col) }
+	var empty func() bool
+	if src.live {
+		src.initial = nil // The live reader owns subsequent snapshots.
+		src.table = ui.Table(src.read, src.key, p.columns, render)
+		empty = func() bool { return len(src.read()) == 0 }
+	} else {
+		src.table = ui.Table(src.initial, src.key, p.columns, render)
+	}
+	return tableView{
+		table: src.table.Element, rows: src.table.Rows.Element,
+		empty: empty, initiallyEmpty: len(src.initial) == 0,
+		configure: src.configure,
+		selection: func(v bool) { ApplySelectionStyle(src.table.Rows, *p.tokens.Peek(), v) },
+	}
+}
 
-	wrappedCell := func(item T, col int) {
-		if p.tint != nil && col >= 0 && col < len(p.columns) {
-			id := tableColumnID(&p.columns[col])
-			rowKey := key(item)
-			p.cellSurface(id, func() bool {
-				return tbl != nil && tbl.CellSelected(rowKey, col)
-			})
-		}
-		if cell == nil {
-			return
-		}
-		withActiveTableEntranceClock(c, tableClock, func() {
-			cell(item, col)
+func (src *tableSource[T, K]) render(p *tablePresentation, item T, col int) {
+	if p.tint != nil && col >= 0 && col < len(p.columns) {
+		rowKey := src.key(item)
+		p.cellSurface(tableColumnID(&p.columns[col]), func() bool {
+			return src.table != nil && src.table.CellSelected(rowKey, col)
 		})
 	}
-
-	if itemsDyn {
-		tbl = ui.Table(readItems, key, p.columns, wrappedCell)
-	} else {
-		tbl = ui.Table(initItems, key, p.columns, wrappedCell)
+	if src.cell != nil {
+		withActiveTableEntranceClock(p.context, &p.clock, func() { src.cell(item, col) })
 	}
+}
 
-	p.tokens = paintutil.ObserveTheme(tbl.Element)
-
+func (src *tableSource[T, K]) configure(o Options, p *tablePresentation, reduce func() bool) {
+	tbl := src.table
 	if o.Sort != nil {
 		tbl.Sort(o.Sort)
 	}
@@ -180,39 +192,51 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 	}
 	if p.layout != nil {
 		tbl.Columns(p.layout)
+	}
+	if reduce != nil {
+		motion.ApplyTableRowMotion(tbl, reduce)
+	} else {
+		motion.ApplyTableRowMotion(tbl, o.ReduceMotion)
+	}
+	tbl.HeaderCell(p.headerCell(p.context, tbl.Element, o))
+}
+
+type tableView struct {
+	table, rows    ui.Element
+	empty          func() bool
+	initiallyEmpty bool
+	configure      func(Options, *tablePresentation, func() bool)
+	selection      func(bool)
+}
+
+func mountTable(columns []ui.TableColumn, o Options, build func(*tablePresentation) tableView) {
+	p := prepareTable(columns, o)
+	p.context = ui.Current()
+	p.clock.createdAt = p.context.Now()
+	p.tokens = theme.TokensOf()
+	readSubtle, _, initSubtle := readers.InitialBool(o.SubtleSelection, o.SubtleSelectionFunc)
+	var reduce func() bool
+	if o.ReduceMotionFunc != nil {
+		reduce = mount.Reduced(false, o.ReduceMotionFunc).Get
+	}
+	v := build(p)
+	p.tokens = paintutil.ObserveTheme(v.table)
+	v.configure(o, p, reduce)
+	if p.layout != nil {
 		p.syncLayout(o.Layout)
 	}
-
-	if o.ReduceMotionFunc == nil {
-		motion.ApplyTableRowMotion(tbl, o.ReduceMotion)
-	} else {
-		sysReduced := motion.Reduced(false)
-		motion.ApplyTableRowMotion(tbl, func() bool {
-			// Read system preference first so constant ReduceMotionFunc
-			// closures never register a static watch inside ApplyRowMotion.
-			sys := sysReduced.Get()
-			return readReduce() || sys
-		})
-	}
-	motion.ApplyTableRowSurface(tbl, func() s.Color { return p.tokens.Get().Surface.Canvas })
-
+	v.rows.Style(s.Background(func() s.Color { return p.tokens.Get().Surface.Canvas }))
 	if !o.CellSelect {
-		watchSelectionStyle(p.tokens, readSubtle, initSubtle, func(subtle bool) {
-			ApplySelectionStyle(tbl.Rows, *p.tokens.Peek(), subtle)
-		})
+		watchSelectionStyle(p.tokens, readSubtle, initSubtle, v.selection)
 	}
-	tbl.HeaderCell(p.headerCell(c, tbl.Element, o))
-	var isEmpty func() bool
-	if itemsDyn {
-		isEmpty = func() bool { return len(readItems()) == 0 }
-	}
-	p.style(tbl.Element, tbl.Rows.Element, o, isEmpty, len(initItems) == 0)
-	return tbl
+	p.style(v.table, v.rows, o, v.empty, v.initiallyEmpty)
 }
 
 // tablePresentation shares column state and theme reads between headers and
 // virtualized cells. Only the native table needs the row and key types.
 type tablePresentation struct {
+	context *ui.Context
+	clock   tableEntranceClock
 	columns []ui.TableColumn
 	layout  *ui.Signal[ui.TableLayout]
 	tint    func(string) bool
@@ -259,7 +283,7 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout]) {
 	// Keep independent snapshots so edits to Widths or Order followed by
 	// Notify are visible even when the caller reuses the map or slice.
 	syncing := false
-	ui.WatchFunc(source.Get, func(next, _ ui.TableLayout) {
+	readers.WatchFunc(source.Get, func(next, _ ui.TableLayout) {
 		if syncing {
 			return
 		}
@@ -272,7 +296,7 @@ func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout]) {
 			syncing = false
 		}
 	}, nil)
-	ui.WatchFunc(p.layout.Get, func(next, _ ui.TableLayout) {
+	readers.WatchFunc(p.layout.Get, func(next, _ ui.TableLayout) {
 		if syncing || next.Equal(lastSanitized) {
 			return
 		}
@@ -338,7 +362,7 @@ func (p *tablePresentation) headerCell(c *ui.Context, table ui.Element, o Option
 	staticLastCol := lastDisplayedColumn(nil, p.columns, firstByID)
 	var lastColMemo *ui.Memo[int]
 	if p.layout != nil {
-		orderMemo := ui.NewMemoFunc(func() []string {
+		orderMemo := readers.MemoFunc(func() []string {
 			return p.layout.Get().Order
 		}, slices.Equal)
 		lastColMemo = ui.NewMemo(func() int {
@@ -487,11 +511,9 @@ func (p *tablePresentation) style(table, rows ui.Element, o Options, isEmpty fun
 		applyStyleWithTokens(table, rows, p.tokens, readLabel, labelDyn, initLabel)
 	}
 
-	readEmpty, emptyDyn, initEmpty := readers.InitialString(o.EmptyMessage, o.EmptyMessageFunc)
-	if isEmpty != nil {
-		emptyStateWithTokens(table, p.tokens, ui.NewMemo(isEmpty), readEmpty, emptyDyn, initEmpty)
-	} else if initiallyEmpty {
-		emptyStateWithTokens(table, p.tokens, true, readEmpty, emptyDyn, initEmpty)
+	readEmpty, _, _ := readers.InitialString(o.EmptyMessage, o.EmptyMessageFunc)
+	if isEmpty != nil || initiallyEmpty {
+		mountEmptyState(table, p.tokens, isEmpty, readEmpty)
 	}
 }
 
@@ -528,45 +550,47 @@ func EmptyState[B ui.BoolValue, S ui.StringValue](table ui.Element, show B, mess
 		return ui.Element{}
 	}
 	readShow, showDyn, initShow := readers.MemoBool(show)
-	readMsg, msgDyn, initMsg := readers.MemoString(message)
-	tokens := paintutil.ObserveTheme(table)
-	if showDyn {
-		emptyStateWithTokens(table, tokens, readShow, readMsg, msgDyn, initMsg)
-	} else if initShow {
-		emptyStateWithTokens(table, tokens, true, readMsg, msgDyn, initMsg)
+	readMsg, _, _ := readers.MemoString(message)
+	if showDyn || initShow {
+		if !showDyn {
+			readShow = nil
+		}
+		mountEmptyState(table, paintutil.ObserveTheme(table), readShow, readMsg)
 	}
 	return table
 }
 
-func emptyStateWithTokens[B ui.BoolValue](table ui.Element, tokens ui.Reader[*theme.Tokens], show B, readMsg func() string, msgDyn bool, initMsg string) {
+func mountEmptyState(table ui.Element, tokens ui.Reader[*theme.Tokens], show func() bool, readMsg func() string) {
 	c := ui.Current()
-	table.Children(func() {
-		ui.Show(show, func() {
-			ui.Column().Style(
-				s.Position(s.Absolute),
-				s.Top(func() float32 { return paintutil.NativeSpace(tokens.Get(), 8) }),
-				s.Left(0), s.Right(0), s.Bottom(0),
-				s.Padding(theme.SpaceControl),
-				s.Align(s.Center),
-				s.Justify(s.Center),
-			).PassThrough(true).Children(func() {
-				msgFn := func() string {
-					_ = c.Locale()
-					msg := initMsg
-					if msgDyn {
-						msg = readMsg()
-					}
-					if msg == "" {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "tableEmpty", nil)
-					}
-					return msg
+	build := func() {
+		ui.Column().Style(
+			s.Position(s.Absolute),
+			s.Top(func() float32 { return paintutil.NativeSpace(tokens.Get(), 8) }),
+			s.Left(0), s.Right(0), s.Bottom(0),
+			s.Padding(theme.SpaceControl),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+		).PassThrough(true).Children(func() {
+			msgFn := func() string {
+				_ = c.Locale()
+				msg := readMsg()
+				if msg == "" {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "tableEmpty", nil)
 				}
-				ui.Text(msgFn).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Muted))
-				})).Role(ui.RoleStatus)
-			})
+				return msg
+			}
+			ui.Text(msgFn).Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Muted))
+			})).Role(ui.RoleStatus)
 		})
+	}
+	table.Children(func() {
+		if show == nil {
+			build()
+		} else {
+			ui.Show(show, build)
+		}
 	})
 }
 
@@ -583,7 +607,7 @@ func ApplyStyle[S ui.StringValue](table ui.Element, label S) ui.Element {
 }
 
 func applyStyleWithTokens(table, focusTarget ui.Element, tokens ui.Reader[*theme.Tokens], readLabel func() string, labelDyn bool, initLabel string) ui.Element {
-	ui.Watch(func() s.Color { return tokens.Get().Focus.Ring }, func(ring, _ s.Color) {
+	readers.WatchSnapshot(func() s.Color { return tokens.Get().Focus.Ring }, func(ring, _ s.Color) {
 		if table.Valid() {
 			table.FocusRingColor(ring)
 		}
@@ -632,7 +656,7 @@ func ApplyBorderlessStyle[S ui.StringValue](table ui.Element, label S) ui.Elemen
 }
 
 func applyBorderlessStyleWithTokens(table ui.Element, tokens ui.Reader[*theme.Tokens], readLabel func() string, labelDyn bool, initLabel string) ui.Element {
-	ui.Watch(func() s.Color { return tokens.Get().Focus.Ring }, func(ring, _ s.Color) {
+	readers.WatchSnapshot(func() s.Color { return tokens.Get().Focus.Ring }, func(ring, _ s.Color) {
 		if table.Valid() {
 			table.FocusRingColor(ring)
 		}

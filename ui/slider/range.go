@@ -30,7 +30,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	initMin, initMax, initStep := ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
-	initMarks := ui.Untrack(readMarks)
+	initMarks := readers.UntrackValue(readMarks)
 	checkSliderBoundsValues(initMin, initMax, initStep, initMarks)
 
 	readLowSig, lowSigDyn, lowFallback := resolveFloatSignal(low, o.LowFunc, initMin)
@@ -44,7 +44,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 	}
 
 	var group ui.Element
-	sliderLayout(c, readMin, readMax, minDyn || maxDyn, readMarks, marksDyn, o, func(track ui.Element) {
+	sliderLayout(readMin, readMax, readMarks, marksDyn, o, func(track ui.Element) {
 		// Apply component-managed Disabled on the enclosing track wrapper so
 		// dynamic DisabledFunc updates never clear caller-chained group.Disabled(true).
 		applyConditionalDisabled(track, o.Disabled, o.DisabledFunc)
@@ -58,7 +58,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			group.OnChange(o.OnChange)
 		}
 
-		probe := attachPaintStateProbe(c, group, readDis, nil)
+		probe := observeSlider(group, readDis)
 		rtlReader := mount.WatchRTL(c, group, func(bool) {
 			group.Repaint()
 		})
@@ -74,7 +74,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			hoverAnim[k] = ui.NewAnimated(0, precisionThumbAnim)
 			activeAnim[k] = ui.NewAnimated(0, precisionThumbAnim)
 		}
-		ui.Watch(func() [4]float32 {
+		readers.WatchSnapshot(func() [4]float32 {
 			return [4]float32{
 				hoverAnim[0].Get(), activeAnim[0].Get(),
 				hoverAnim[1].Get(), activeAnim[1].Get(),
@@ -123,7 +123,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 		})
 
 		isDisabled := func() bool {
-			return ui.Untrack(readDis) || probe.PeekPaintDisabled()
+			return ui.Untrack(readDis) || probe.IsDisabledSync()
 		}
 
 		curScale := func() (float64, float64, float64) {
@@ -131,7 +131,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 		}
 
 		curInset := func() float32 {
-			return paintutil.NativeSpace(probe.PeekTokens(), 2.5)
+			return paintutil.NativeSpace(probe.Tokens().Peek(), 2.5)
 		}
 
 		retireDrag := func() {
@@ -312,7 +312,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			s.MinWidth(0),
 			s.Shrink(1),
 			s.Dynamic(func() s.Attr {
-				tok := probe.Tokens()
+				tok := probe.Tokens().Get()
 				lo, hi, st := readMin(), readMax(), readStep()
 				ticks := slidercore.TickCount(lo, hi, st)
 				height := paintutil.NativeSpace(tok, 5)
@@ -349,7 +349,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 					s.InsetStart(0),
 					s.Top(0),
 					s.Dynamic(func() s.Attr {
-						tok := probe.Tokens()
+						tok := probe.Tokens().Get()
 						knobW := paintutil.NativeSpace(tok, 5)
 						return s.Of(s.InsetEnd(knobW), s.Height(knobW))
 					}),
@@ -372,7 +372,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 						s.Position(s.Absolute),
 						s.Top(0),
 						s.Dynamic(func() s.Attr {
-							tok := probe.Tokens()
+							tok := probe.Tokens().Get()
 							knobW := paintutil.NativeSpace(tok, 5)
 							lo, hi := readMin(), readMax()
 							var val float64
@@ -461,7 +461,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			maxVal float64
 			step   float64
 		}
-		ui.WatchFunc(func() rangeAccessSnap {
+		readers.WatchFunc(func() rangeAccessSnap {
 			loSig := readLowSig()
 			hiSig := readHighSig()
 			lo, hi, st := readMin(), readMax(), readStep()
@@ -572,8 +572,8 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 
 		// Watch interruptions (disable, hidden, offscreen) to retire active drag.
 		interruptInit := false
-		ui.Watch(func() [3]bool {
-			dis := readDis() || probe.PaintDisabled()
+		readers.WatchSnapshot(func() [3]bool {
+			dis := readDis() || probe.Get()
 			iv := inView.Get()
 			wh := winHidden.Get()
 			return [3]bool{dis, iv, wh}
@@ -624,12 +624,12 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			rebindRev    uint64
 		}
 		visualInit := false
-		ui.WatchFunc(func() rangeVisualSnap {
+		readers.WatchFunc(func() rangeVisualSnap {
 			loSig := readLowSig()
 			hiSig := readHighSig()
 			lowVal, highVal := loSig.Get(), hiSig.Get()
 			lo, hi, st := readMin(), readMax(), readStep()
-			dis := readDis() || probe.PaintDisabled()
+			dis := readDis() || probe.Get()
 			iv := inView.Get()
 			wh := winHidden.Get()
 			wa := winActive.Get()
@@ -653,7 +653,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 			rtl := rtlReader.Get()
 			sz := groupSize.Get()
 			ws := winSize.Get()
-			tok := probe.Tokens()
+			tok := probe.Tokens().Get()
 			ksRev := keyStepRevSig.Get()
 			ksTick := bubble.keyStepTickSig.Get()
 			rbRev := rebindRevSig.Get()
@@ -795,7 +795,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 				return
 			}
 			drawDis := ui.Untrack(readDis) || p.Disabled()
-			tok := probe.ForPainter(p)
+			tok := paintutil.PaintTokens(probe.Tokens().Base.Peek(), p.Theme())
 			pal := resolvePrecisionPalette(tok, p.Theme(), drawDis)
 			lo, hi, st := curScale()
 			loVal := ui.Untrack(readLowSig).Peek()

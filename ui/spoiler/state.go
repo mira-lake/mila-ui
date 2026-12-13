@@ -80,20 +80,18 @@ type activation struct {
 // presentation belongs to one mounted Text instance. The caller retains State
 // visibility across remounts while each mount owns fresh input and motion.
 type presentation struct {
-	epoch          time.Time
-	origin         activation
-	release        activation
-	pointer        ui.Point
-	pointerOver    bool
-	eyeHovered     bool
-	pressHeld      bool
-	stalePress     bool
-	pressResetGen  uint64
+	epoch       time.Time
+	origin      activation
+	release     activation
+	pointer     ui.Point
+	pointerOver bool
+	eyeHovered  bool
+
 	lastResetGen   uint64
 	clickTriggered bool
 	shown          bool
-	paintDisabled  bool
-	rtl            bool
+
+	rtl bool
 }
 
 func (p *presentation) hovered() bool {

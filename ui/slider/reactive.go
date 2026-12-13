@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func optFloat64(static float64, fn func() float64) (read func() float64, dynamic bool) {
@@ -18,18 +18,18 @@ func optFloat64(static float64, fn func() float64) (read func() float64, dynamic
 		m := ui.NewMemoFunc(fn, slidercore.SameFloat)
 		return m.Get, true
 	}
-	return func() float64 { return static }, false
+	return readers.Fixed(static), false
 }
 
 func optMarks(static []SliderMark, fn func() []SliderMark) (read func() []SliderMark, dynamic bool) {
 	if fn != nil {
-		m := ui.NewMemoFunc(func() []SliderMark {
-			return slices.Clone(fn())
-		}, slices.Equal)
-		return m.Get, true
+		m := ui.NewMemoFunc(func() *[]SliderMark {
+			marks := slices.Clone(fn())
+			return &marks
+		}, func(a, b *[]SliderMark) bool { return slices.Equal(*a, *b) })
+		return func() []SliderMark { return *m.Get() }, true
 	}
-	cp := slices.Clone(static)
-	return func() []SliderMark { return cp }, false
+	return readers.Fixed(slices.Clone(static)), false
 }
 
 func resolveFloatSignal(static *ui.Signal[float64], fn func() *ui.Signal[float64], fallbackVal float64) (read func() *ui.Signal[float64], dynamic bool, fallback *ui.Signal[float64]) {
@@ -38,9 +38,8 @@ func resolveFloatSignal(static *ui.Signal[float64], fn func() *ui.Signal[float64
 		// Dynamic source: nil maps to an isolated local fallback signal, never
 		// back to static, so A -> nil -> A cleanly retires active gestures and
 		// bubbles without mutating A.
-		origMemo := ui.NewMemo(fn)
 		m := ui.NewMemo(func() *ui.Signal[float64] {
-			if sig := origMemo.Get(); sig != nil {
+			if sig := fn(); sig != nil {
 				return sig
 			}
 			return fallback
@@ -56,9 +55,8 @@ func resolveFloatSignal(static *ui.Signal[float64], fn func() *ui.Signal[float64
 func resolveStringSignal(static *ui.Signal[string], fn func() *ui.Signal[string]) (read func() *ui.Signal[string], dynamic bool, fallback *ui.Signal[string]) {
 	fallback = ui.NewSignal("").OwnedWrite()
 	if fn != nil {
-		origMemo := ui.NewMemo(fn)
 		m := ui.NewMemo(func() *ui.Signal[string] {
-			if sig := origMemo.Get(); sig != nil {
+			if sig := fn(); sig != nil {
 				return sig
 			}
 			return fallback
@@ -96,189 +94,10 @@ func bindLabel(el ui.Element, static string, fn func() string) {
 	}
 }
 
-// paintStateProbe observes effective ancestor/caller disabled state and dynamic
-// ui.Themed(signal) subtree themes from passive child nodes without writing
-// signals synchronously inside Draw or clobbering caller Draw handlers.
-type paintStateProbe struct {
-	host        ui.Element
-	sentinel    ui.Element
-	disabledSig *ui.Signal[bool]
-	themeSig    *ui.Signal[*ui.Theme]
-	baseTokens  ui.Reader[*theme.Tokens]
-	sampledDis  bool
-	alive       bool
-
-	pending       bool
-	postGen       uint64
-	pendingExtDis bool
-	pendingTheme  *ui.Theme
-	postFn        func(func())
-}
-
-type paintProbeOptions struct {
-	onDisabled         func(bool)
-	shouldPostDisabled func(dis bool) bool
-	onDrawSample       func(painter *ui.Painter, disabled bool)
-}
-
-func (p *paintStateProbe) sample(painter *ui.Painter, dis bool, nt *ui.Theme, optDisabled func() bool, o paintProbeOptions) {
-	if p == nil || !p.alive {
-		return
-	}
-	p.sampledDis = dis
-	if o.onDrawSample != nil {
-		o.onDrawSample(painter, dis)
-	}
-	// Track only external (ancestor or caller-chained) disabled state in
-	// disabledSig so option-level DisabledFunc never suffers a 1-frame
-	// post lag when toggling off.
-	optDis := optDisabled != nil && ui.Untrack(optDisabled)
-	extDis := dis && !optDis
-	disChanged := extDis != p.disabledSig.Peek()
-	if disChanged && o.shouldPostDisabled != nil && !o.shouldPostDisabled(dis) {
-		disChanged = false
-	}
-
-	base := p.baseTokens.Peek()
-	var desiredTheme *ui.Theme
-	if nt != nil && (base == nil || base.Native == nil || *nt != *base.Native) {
-		cp := *nt
-		desiredTheme = &cp
-	}
-	themeChanged := !paintutil.SameTheme(desiredTheme, p.themeSig.Peek())
-
-	if !disChanged && !themeChanged {
-		// Sample matches already-committed state: cancel any stale in-flight
-		// Post queued by an intermediate sample (A -> B -> A).
-		if p.pending {
-			p.pending = false
-			p.postGen++
-		}
-		return
-	}
-	nextExtDis := p.disabledSig.Peek()
-	if disChanged {
-		nextExtDis = extDis
-	}
-	nextTheme := p.themeSig.Peek()
-	if themeChanged {
-		nextTheme = desiredTheme
-	}
-	if p.pending && p.pendingExtDis == nextExtDis && paintutil.SameTheme(p.pendingTheme, nextTheme) {
-		return
-	}
-	p.postGen++
-	gen := p.postGen
-	p.pending = true
-	p.pendingExtDis = nextExtDis
-	p.pendingTheme = nextTheme
-	post := p.postFn
-	if post == nil {
-		return
-	}
-	post(func() {
-		if !p.alive || gen != p.postGen {
-			return
-		}
-		p.pending = false
-		if disChanged && nextExtDis != p.disabledSig.Peek() {
-			p.disabledSig.Set(nextExtDis)
-			if o.onDisabled != nil {
-				o.onDisabled(nextExtDis)
-			}
-		}
-		if themeChanged && !paintutil.SameTheme(nextTheme, p.themeSig.Peek()) {
-			p.themeSig.Set(nextTheme)
-		}
-	})
-}
-
-func attachPaintStateProbe(c *ui.Context, host ui.Element, optDisabled func() bool, onDisabled func(bool)) *paintStateProbe {
-	return attachPaintStateProbeWith(c, host, optDisabled, paintProbeOptions{onDisabled: onDisabled})
-}
-
-func attachPaintStateProbeWith(c *ui.Context, host ui.Element, optDisabled func() bool, o paintProbeOptions) *paintStateProbe {
-	initDis := false
-	if optDisabled != nil {
-		initDis = ui.Untrack(optDisabled)
-	}
-	p := &paintStateProbe{
-		host:        host,
-		disabledSig: ui.NewSignal(false).OwnedWrite(),
-		themeSig:    ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme).OwnedWrite(),
-		baseTokens:  theme.TokensOf(),
-		sampledDis:  initDis,
-		alive:       true,
-		postFn:      c.Post,
-	}
-	if !host.Valid() {
-		return p
-	}
-	p.sentinel = paintutil.DisabledProbe(host)
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.pending = false
-		p.postGen++
-	})
-
-	host.Children(func() {
-		ui.Box().Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
-			Draw(func(painter *ui.Painter, _ ui.Rect) {
-				p.sample(painter, painter.Disabled(), painter.Theme(), optDisabled, o)
-			})
-	})
-
-	return p
-}
-
-// PaintDisabled returns the disabled flag observed during painting.
-func (p *paintStateProbe) PaintDisabled() bool {
-	return p.disabledSig.Get()
-}
-
-// DisabledNow reports live synchronous inherited disabled state (zero-frame,
-// without moving focus) so event handlers reject input immediately after an
-// ancestor disables the control before the next paint.
-func (p *paintStateProbe) DisabledNow() bool {
-	if p == nil {
-		return false
-	}
-	if p.host.Valid() && p.sentinel.Valid() {
-		return paintutil.DisabledNow(p.host, p.sentinel)
-	}
-	return p.sampledDis
-}
-
-// PeekPaintDisabled reads the painted disabled flag without subscribing.
-func (p *paintStateProbe) PeekPaintDisabled() bool {
-	return p.DisabledNow()
-}
-
-// Tokens returns the effective tokens for this subtree.
-func (p *paintStateProbe) Tokens() *theme.Tokens {
-	base := p.baseTokens.Get()
-	if nt := p.themeSig.Get(); nt != nil {
-		return paintutil.PaintTokens(base, nt)
-	}
-	return base
-}
-
-// PeekTokens reads the effective tokens without subscribing.
-func (p *paintStateProbe) PeekTokens() *theme.Tokens {
-	base := p.baseTokens.Peek()
-	if nt := p.themeSig.Peek(); nt != nil {
-		return paintutil.PaintTokens(base, nt)
-	}
-	return base
-}
-
-// ForPainter resolves the tokens for this paint pass.
-func (p *paintStateProbe) ForPainter(painter *ui.Painter) *theme.Tokens {
-	base := p.baseTokens.Peek()
-	if painter != nil {
-		return paintutil.PaintTokens(base, painter.Theme())
-	}
-	return base
+func observeSlider(host ui.Element, disabled func() bool) *paintutil.HostProbe {
+	probe := paintutil.NewHostProbe(true, disabled, nil)
+	probe.Attach(host)
+	return probe
 }
 
 // ambientPacer schedules cancelable paint-only repaints matching a resolved

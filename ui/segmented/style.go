@@ -17,8 +17,12 @@ func StyleChoice[S ui.BoolValue](item ui.Element, selected S) ui.Element {
 	if !item.Valid() {
 		return item
 	}
-	c := ui.Current()
 	readSel, _, _ := readers.MemoBool(selected)
+	return mountStyleChoice(item, readSel)
+}
+
+func mountStyleChoice(item ui.Element, readSel func() bool) ui.Element {
+	c := ui.Current()
 	dirReader := mount.WatchDirection(c, item)
 
 	probe, overlay := attachOverlayProbe(item, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {

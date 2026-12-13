@@ -102,7 +102,7 @@ type bubbleVisualStyle struct {
 	captionSize float32
 }
 
-func newSliderBubbleController(c *ui.Context, control ui.Element, probe *paintStateProbe) *sliderBubbleController {
+func newSliderBubbleController(c *ui.Context, control ui.Element, probe *paintutil.HostProbe) *sliderBubbleController {
 	bc := &sliderBubbleController{
 		c:              c,
 		control:        control,
@@ -191,7 +191,7 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, probe *paintSt
 				vis := bc.styleSig.Peek()
 				bg := paintutil.Color(painter.Theme(), vis.bg)
 				if bg.A == 0 && probe != nil {
-					tok := probe.ForPainter(painter)
+					tok := paintutil.PaintTokens(probe.Tokens().Base.Peek(), painter.Theme())
 					bg = paintutil.Color(painter.Theme(), tok.Text.Primary)
 				}
 				pl := bc.computePlacement(bc.openAnim.Peek(), bc.tiltAnim.Peek())

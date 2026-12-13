@@ -49,8 +49,12 @@ type CollectionStatusValue interface {
 
 // CollectionNotice renders availability without hiding or clearing caller rows.
 func CollectionNotice[V CollectionStatusValue](status V) ui.Element {
-	c := ui.Current()
 	readStatus, statusDyn, initStatus := readers.ComparableSource[CollectionStatus](status)
+	return mountCollectionNotice(readStatus, statusDyn, initStatus)
+}
+
+func mountCollectionNotice(readStatus func() CollectionStatus, statusDyn bool, initStatus CollectionStatus) ui.Element {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 
 	resolveKind := func(st CollectionStatus) tablecore.NoticeKind {
@@ -92,9 +96,8 @@ func CollectionNotice[V CollectionStatusValue](status V) ui.Element {
 		return el
 	}
 
-	hasNotice := ui.NewMemo(func() bool { return resolveKind(readStatus()) != tablecore.NoticeNone })
 	var out ui.Element
-	ui.Show(hasNotice, func() {
+	ui.Show(func() bool { return resolveKind(readStatus()) != tablecore.NoticeNone }, func() {
 		out = ui.Text(func() string {
 			st := readStatus()
 			return noticeText(st, resolveKind(st))
@@ -137,8 +140,12 @@ type PageOptionsValue interface {
 // infers network page size from the viewport or mutates selection, query, or
 // scroll state.
 func Pagination[V PageOptionsValue](o V) ui.Element {
-	c := ui.Current()
 	readOpts, optsDyn, initOpts := readers.Source[PageOptions](o)
+	return mountPagination(readOpts, optsDyn, initOpts)
+}
+
+func mountPagination(readOpts func() PageOptions, optsDyn bool, initOpts PageOptions) ui.Element {
+	c := ui.Current()
 
 	root := button.ActionGroup().Style(
 		s.Width(s.Fill),
@@ -173,7 +180,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 		})
 	}
 
-	planMemo := ui.NewMemo(func() tablecore.PaginationPlan {
+	planMemo := readers.Memo(func() tablecore.PaginationPlan {
 		return planFor(readOpts(), probe.Get())
 	})
 
@@ -209,8 +216,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 		})
 
 		button.ActionGroup().Style(s.NoShrink(true)).Children(func() {
-			showPrev := ui.NewMemo(func() bool { return planMemo.Get().ShowPrevious })
-			ui.Show(showPrev, func() {
+			ui.Show(func() bool { return planMemo.Get().ShowPrevious }, func() {
 				prev := button.Button(
 					func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "paginationPrevious", nil) },
 					button.Options{
@@ -225,7 +231,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 					if prevBlocked() {
 						return
 					}
-					opts := ui.Untrack(readOpts)
+					opts := readers.UntrackValue(readOpts)
 					plan := planFor(opts, probe.Peek())
 					if plan.CanPrevious && opts.OnPrevious != nil {
 						opts.OnPrevious()
@@ -253,7 +259,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 				if nextBlocked() {
 					return
 				}
-				opts := ui.Untrack(readOpts)
+				opts := readers.UntrackValue(readOpts)
 				plan := planFor(opts, probe.Peek())
 				if plan.CanNext && opts.OnNext != nil {
 					opts.OnNext()
@@ -299,8 +305,12 @@ var (
 // For collections whose total count is unknown, use Pagination with Total < 0
 // or More instead of inventing a synthetic PageCount.
 func PageNav[V PageNavOptionsValue](o V) ui.Element {
-	c := ui.Current()
 	readOpts, optsDyn, initOpts := readers.Source[PageNavOptions](o)
+	return mountPageNav(readOpts, optsDyn, initOpts)
+}
+
+func mountPageNav(readOpts func() PageNavOptions, optsDyn bool, initOpts PageNavOptions) ui.Element {
+	c := ui.Current()
 
 	root := ui.Row().
 		Style(s.NoShrink(true), s.Align(s.Center), s.Gap(tablecore.PageNavSlotGap)).
@@ -352,7 +362,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 		})
 	}
 
-	planMemo := ui.NewMemo(func() tablecore.PageNavPlan {
+	planMemo := readers.Memo(func() tablecore.PageNavPlan {
 		return planFor(readOpts(), probe.Get())
 	})
 
@@ -463,26 +473,26 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 
 	// Precompute slot layouts reactively from (plan, beltX, disabled).
 	type layoutSnap struct {
-		plan     tablecore.PageNavPlan
-		beltX    float32
-		disabled bool
-		transitN int
-		windowN  int
-		transit  [tablecore.PageNavMaxTransit]tablecore.PageNavTransitSlot
-		window   [tablecore.PageNavMaxWindow]tablecore.PageNavWindowSlot
+		transitN    int
+		windowN     int
+		transit     [tablecore.PageNavMaxTransit]tablecore.PageNavTransitSlot
+		window      [tablecore.PageNavMaxWindow]tablecore.PageNavWindowSlot
+		transitKeys [tablecore.PageNavMaxTransit]int
 	}
-	layoutMemo := ui.NewMemo(func() layoutSnap {
+	layoutMemo := ui.NewMemoFunc(func() *layoutSnap {
 		plan := planMemo.Get()
-		bx := beltAnim.Get()
-		dis := readOpts().Disabled || probe.Get()
-		out := layoutSnap{plan: plan, beltX: bx, disabled: dis}
+		out := &layoutSnap{}
 		if !plan.Empty {
-			out.transitN, out.windowN = tablecore.LayoutPageNavSlots(plan, bx, dis, &out.transit, &out.window)
+			dis := readOpts().Disabled || probe.Get()
+			out.transitN, out.windowN = tablecore.LayoutPageNavSlots(plan, beltAnim.Get(), dis, &out.transit, &out.window)
+			for i := range out.transitN {
+				out.transitKeys[i] = out.transit[i].Page
+			}
 		}
 		return out
-	})
+	}, func(a, b *layoutSnap) bool { return *a == *b })
 
-	windowPages := ui.NewMemoFunc(func() []int {
+	windowPages := readers.MemoFunc(func() []int {
 		plan := planMemo.Get()
 		if plan.Empty || plan.Visible <= 0 {
 			return nil
@@ -494,30 +504,21 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 		return pages
 	}, slices.Equal)
 
-	transitPages := ui.NewMemoFunc(func() []int {
+	transitPages := readers.MemoFunc(func() []int {
 		l := layoutMemo.Get()
-		if l.transitN == 0 {
-			return nil
-		}
-		pages := make([]int, l.transitN)
-		for i := range l.transitN {
-			pages[i] = l.transit[i].Page
-		}
-		return pages
+		return l.transitKeys[:l.transitN]
 	}, slices.Equal)
 
 	dispatchAction := func(kind tablecore.PageNavActionKind, target int) {
-		opts := ui.Untrack(readOpts)
+		opts := readers.UntrackValue(readOpts)
 		plan := planFor(opts, probe.Peek())
 		if next, ok := tablecore.ResolvePageNavAction(plan, kind, target); ok && opts.OnPageChange != nil {
 			opts.OnPageChange(next)
 		}
 	}
 
-	notEmpty := ui.NewMemo(func() bool { return !planMemo.Get().Empty })
-
 	root.Children(func() {
-		ui.Show(notEmpty, func() {
+		ui.Show(func() bool { return !planMemo.Get().Empty }, func() {
 			// Previous arrow button.
 			prevBtn := pageNavArrowButton(
 				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "paginationPrevious", nil) },
@@ -576,8 +577,8 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 					s.Height(func() float32 { return planMemo.Get().ClipH }),
 					s.Overflow(s.Clip),
 				).HitTest(pageNavNoHitTest).Children(func() {
-					ui.For(transitPages, func(p int) int { return p }, func(page int) {
-						slotMemo := ui.NewMemo(func() tablecore.PageNavTransitSlot {
+					ui.For(transitPages.Get, func(p int) int { return p }, func(page int) {
+						slotMemo := readers.Memo(func() tablecore.PageNavTransitSlot {
 							l := layoutMemo.Get()
 							for i := range l.transitN {
 								if l.transit[i].Page == page {
@@ -632,8 +633,8 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 						})
 					})
 
-					ui.For(windowPages, func(p int) int { return p }, func(page int) {
-						slotMemo := ui.NewMemo(func() tablecore.PageNavWindowSlot {
+					ui.For(windowPages.Get, func(p int) int { return p }, func(page int) {
+						slotMemo := readers.Memo(func() tablecore.PageNavWindowSlot {
 							l := layoutMemo.Get()
 							for i := range l.windowN {
 								if l.window[i].Page == page {
@@ -844,6 +845,10 @@ func StyleTreeRow[B ui.BoolValue](row ui.Element, depth int, selected B) ui.Elem
 		return row
 	}
 	readSel, selDyn, initSel := readers.MemoBool(selected)
+	return mountStyleTreeRow(row, depth, readSel, selDyn, initSel)
+}
+
+func mountStyleTreeRow(row ui.Element, depth int, readSel func() bool, selDyn, initSel bool) ui.Element {
 	tokens := paintutil.ObserveTheme(row)
 
 	if selDyn {

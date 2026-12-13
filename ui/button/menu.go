@@ -14,6 +14,10 @@ import (
 // menu items. Native MyGo owns opening, keys, positioning, dismissal, and
 // focus return. Passing a nil open signal renders a safely disabled trigger.
 func MenuButton[S ui.StringValue](open *ui.Signal[bool], label S, o Options) *ui.MenuParts {
+	return mountMenuButton(open, buttonLabel(label), o)
+}
+
+func mountMenuButton(open *ui.Signal[bool], label textLabel, o Options) *ui.MenuParts {
 	if open == nil {
 		open = ui.NewSignal(false)
 		o.Style.DisabledFunc = nil
@@ -33,10 +37,10 @@ func MenuButton[S ui.StringValue](open *ui.Signal[bool], label S, o Options) *ui
 	})
 }
 
-func styleMenuButton[S ui.StringValue](
+func styleMenuButton(
 	p *ui.MenuParts,
 	open *ui.Signal[bool],
-	label S,
+	label textLabel,
 	o Options,
 	face Style,
 	cfg styleInternalOpts,
@@ -46,15 +50,13 @@ func styleMenuButton[S ui.StringValue](
 		Read:   func() bool { return sr.disabled() || sr.busy() },
 		Sample: func() bool { return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) },
 	}
-	probe := attachDisabledProbe(p.Trigger, false, sr.disabled, func(dis bool) {
-		if dis && open.Peek() {
-			open.Set(false)
-		}
-	})
-	releaseBlocked := attachSelfReleaseGuard(p.Trigger, probe)
+	probe := observeButton(p.Trigger, false, sr.disabled, nil)
+	cfg.probe = probe
+	inherited := disabledAfterLayout(p.Trigger)
+	guard := mount.GuardPress(p.Trigger, probe, nil, unavailable.Peek)
 	p.Trigger.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerRelease && ev.Button == 0 && open.Peek() {
-			if unavailable.Peek() || probe.Peek() || releaseBlocked() {
+			if !guard.AllowClick() {
 				open.Set(false)
 			}
 		}
@@ -65,10 +67,8 @@ func styleMenuButton[S ui.StringValue](
 			Disabled: unavailable,
 		})
 	})
-	ui.Watch(func() [2]bool {
-		return [2]bool{open.Get(), unavailable.Get()}
-	}, func(next, _ [2]bool) {
-		if next[0] && next[1] {
+	ui.Watch(func() bool { return open.Get() && (unavailable.Get() || inherited()) }, func(closeMenu, _ bool) {
+		if closeMenu {
 			open.Set(false)
 		}
 	})
@@ -105,7 +105,7 @@ func styleMenuButton[S ui.StringValue](
 		}
 	}
 
-	readLabel, labelDyn, initLabel := readers.String(label)
+	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
 	bindTextLabel(p.Trigger, readLabel, labelDyn, initLabel)
 	renderContentInternal(p.Trigger, readLabel, labelDyn, initLabel, o, nil)
 	if o.Style.IconOnly {
@@ -119,6 +119,10 @@ func styleMenuButton[S ui.StringValue](
 // When the split becomes disabled or busy (directly or through an ancestor),
 // its menu closes automatically. The caller owns actions and menu outcomes.
 func SplitButton[S1, S2 ui.StringValue](open *ui.Signal[bool], label S1, menuLabel S2, o Options) (ui.Element, *ui.MenuParts) {
+	return mountSplitButton(open, buttonLabel(label), buttonLabel(menuLabel), o)
+}
+
+func mountSplitButton(open *ui.Signal[bool], label, menuLabel textLabel, o Options) (ui.Element, *ui.MenuParts) {
 	if open == nil {
 		open = ui.NewSignal(false)
 		o.Style.DisabledFunc = nil

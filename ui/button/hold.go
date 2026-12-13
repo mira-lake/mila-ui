@@ -134,7 +134,43 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	holdStyle.Disabled = false
 	holdStyle.DisabledFunc = readEffectiveDis
 
+	schedDis := readers.Pair[bool]{
+		Read:   func() bool { return readEffectiveDis() || sr.busy() },
+		Sample: func() bool { return peekEffectiveDis() || ui.Untrack(sr.busy) },
+	}
+	sched := mount.NewScheduler(b, mount.SchedulerOptions{Disabled: schedDis})
+
+	var canvas ui.Element
+	repaintCanvas := func() {
+		if canvas.Valid() {
+			canvas.Repaint()
+		}
+	}
+
+	var binding *hold.Binding
+	probe := observeButton(b, true, peekEffectiveDis, func(dis bool) {
+		if !dis || peekDone() {
+			return
+		}
+		wasActive := !binding.Start().Peek().IsZero()
+		rs, _, _ := m.retract.RetractTiming()
+		wasVisual := wasActive || !rs.IsZero() || !m.confirmStart.IsZero() || visualModeSig.Peek() != holdVisualIdle
+		binding.Cancel()
+		sched.CancelAll()
+		m.retract.Clear()
+		m.confirmStart = time.Time{}
+		retractCrossfadeSig.Set(false)
+		if visualModeSig.Peek() != holdVisualIdle {
+			visualModeSig.Set(holdVisualIdle)
+		}
+		if wasVisual {
+			repaintCanvas()
+		}
+	})
+	tokens := probe.Tokens()
+
 	styleButtonInternal(b, holdStyle, styleInternalOpts{
+		probe:            probe,
 		applySize:        true,
 		skipReleaseGuard: true,
 		overrideFace: func(tok *theme.Tokens, variant Variant, selected, busy, reduced bool) (s.Attr, bool) {
@@ -223,20 +259,6 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		},
 	})
 
-	schedDis := readers.Pair[bool]{
-		Read:   func() bool { return readEffectiveDis() || sr.busy() },
-		Sample: func() bool { return peekEffectiveDis() || ui.Untrack(sr.busy) },
-	}
-	sched := mount.NewScheduler(b, mount.SchedulerOptions{Disabled: schedDis})
-
-	var canvas ui.Element
-	repaintCanvas := func() {
-		if canvas.Valid() {
-			canvas.Repaint()
-		}
-	}
-
-	var binding *hold.Binding
 	var firedThisTurn bool
 	binding = hold.Bind(b, hold.Options{
 		Duration: readDuration,
@@ -327,27 +349,6 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 	})
 
 	paintutil.RepaintOnWindowState(canvas)
-
-	probe := attachDisabledProbe(b, true, peekEffectiveDis, func(dis bool) {
-		if !dis || peekDone() {
-			return
-		}
-		wasActive := !binding.Start().Peek().IsZero()
-		rs, _, _ := m.retract.RetractTiming()
-		wasVisual := wasActive || !rs.IsZero() || !m.confirmStart.IsZero() || visualModeSig.Peek() != holdVisualIdle
-		binding.Cancel()
-		sched.CancelAll()
-		m.retract.Clear()
-		m.confirmStart = time.Time{}
-		retractCrossfadeSig.Set(false)
-		if visualModeSig.Peek() != holdVisualIdle {
-			visualModeSig.Set(holdVisualIdle)
-		}
-		if wasVisual {
-			repaintCanvas()
-		}
-	})
-	tokens := probe.Tokens()
 
 	resolveHoldColors := func(tok *theme.Tokens, native *ui.Theme, style Style, hovered bool) (base, fill, edge, strokeBorder s.Color) {
 		if native == nil {
@@ -487,7 +488,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		}
 		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		effStyle := o.Style
-		effStyle.Variant = ui.Untrack(sr.variant)
+		effStyle.Variant = readers.UntrackValue(sr.variant)
 		effStyle.Selected = ui.Untrack(sr.selected)
 		radius := buttonRadius(*tok, effStyle)
 
