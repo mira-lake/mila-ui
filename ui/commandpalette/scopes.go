@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,47 +21,46 @@ type Scope struct {
 	Disabled bool
 }
 
-func resolveScopes(raw []Scope) []Scope {
-	seen := make(map[string]bool, len(raw))
-	var result []Scope
+type scopeSnapshot struct {
+	ids          []string
+	byID         map[string]Scope
+	firstEnabled string
+}
+
+func resolveScopes(raw []Scope) *scopeSnapshot {
+	result := &scopeSnapshot{byID: make(map[string]Scope, len(raw))}
+	found := false
 	for _, sc := range raw {
 		sc.Label = strings.TrimSpace(sc.Label)
-		if sc.Label == "" || seen[sc.ID] {
+		if _, seen := result.byID[sc.ID]; sc.Label == "" || seen {
 			continue
 		}
-		seen[sc.ID] = true
-		result = append(result, sc)
+		result.ids = append(result.ids, sc.ID)
+		result.byID[sc.ID] = sc
+		if !found && !sc.Disabled {
+			result.firstEnabled, found = sc.ID, true
+		}
 	}
 	return result
 }
 
-func (d *paletteDialog) renderFooter(p *State, scopes ui.Reader[[]Scope], scope ui.Reader[string], o Options, live func() bool) {
+func (d *paletteDialog) renderFooter(p *State, scopes ui.Reader[*scopeSnapshot], scope ui.Reader[string], o Options, live func() bool) {
 	c := ui.Current()
 	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Wrap(true), s.BorderWidth(1, 0, 0, 0),
 		theme.Style(func(t *theme.Tokens) s.Attr { return s.BorderColor(t.Border.Base) }),
 		s.Dynamic(func() s.Attr {
-			if len(scopes.Get()) > 0 {
+			if len(scopes.Get().ids) > 0 {
 				return s.Of(s.MinHeight(44), s.Padding(8, 12), s.Gap(8), s.Justify(s.SpaceBetween))
 			}
 			return s.Of(s.MinHeight(40), s.Padding(8, 14), s.Gap(6))
 		})).Children(func() {
-		ui.Show(func() bool { return len(scopes.Get()) > 0 }, func() {
+		ui.Show(func() bool { return len(scopes.Get().ids) > 0 }, func() {
 			ui.Row().Style(s.Shrink(1), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Wrap(true), s.Align(s.Center)).
 				Role(ui.RoleTabList).Label(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "paletteScopesLabel", nil) }).FocusGroup(ui.Horizontal).Children(func() {
-				ids := func() []string {
-					all := scopes.Get()
-					result := make([]string, len(all))
-					for i, sc := range all {
-						result[i] = sc.ID
-					}
-					return result
-				}
-				ui.For(ids, func(id string) string { return id }, func(id string) {
-					current := ui.NewMemo(func() Scope {
-						for _, sc := range scopes.Get() {
-							if sc.ID == id {
-								return sc
-							}
+				ui.For(func() []string { return scopes.Get().ids }, func(id string) string { return id }, func(id string) {
+					current := readers.Memo(func() Scope {
+						if sc, ok := scopes.Get().byID[id]; ok {
+							return sc
 						}
 						return Scope{Disabled: true}
 					})

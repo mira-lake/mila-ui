@@ -1,6 +1,9 @@
 package working
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+)
 
 // BarValue supplies an observation and its presentation, once or reactively.
 type BarValue interface {
@@ -30,22 +33,13 @@ type ParticleValue interface {
 // Share one computation among the layout, paint and event bindings. A nil
 // source uses the zero options just like an omitted observation.
 func source[T any](v any) ui.Reader[T] {
-	switch x := v.(type) {
-	case *ui.Signal[T]:
-		if x != nil {
-			return x
-		}
-	case *ui.Memo[T]:
-		if x != nil {
-			return x
-		}
-	case func() T:
-		if x != nil {
-			return ui.NewMemoFunc(x, nil)
-		}
-	case T:
-		return ui.NewSignalFunc(x, nil)
+	if r, ok := v.(ui.Reader[T]); ok && !readers.IsNil(r) {
+		return r
 	}
-	var zero T
-	return ui.NewSignalFunc(zero, nil)
+	if fn, ok := v.(func() T); ok && fn != nil {
+		return readers.MemoFunc(fn, nil)
+	}
+	static, _ := v.(T)
+	read := readers.Fixed(static)
+	return readers.Pair[T]{Read: read, Sample: read}
 }

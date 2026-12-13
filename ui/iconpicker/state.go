@@ -52,24 +52,16 @@ type iconRow struct {
 
 func (r iconRow) header() bool { return r.heading != "" }
 
-type rowKey struct {
-	headerGroup int
-	first       string
-}
-
-// String encodes the group and first icon as a compact automation key.
-func (k rowKey) String() string {
-	return keyutil.HashKey("icon-row-", strconv.Itoa(k.headerGroup), k.first)
-}
-
-func (r iconRow) key() rowKey {
-	return rowKey{r.group, r.names[0]}
+func (r iconRow) key() string {
+	return keyutil.HashKey("icon-row-", strconv.Itoa(r.group), r.names[0])
 }
 
 type gridData struct {
 	catalog   *Catalog
 	positions []int // One-based filtered positions by catalog index. Zero means absent.
 	rows      []iconRow
+	rowKeys   []string
+	byKey     map[string]int
 	names     []string
 	itemRows  []int
 	rowStart  []int
@@ -116,6 +108,12 @@ func project(cat *Catalog, query, category string, columns int) *gridData {
 			g.itemRows = append(g.itemRows, row)
 			count++
 		}
+	}
+	g.rowKeys = make([]string, len(g.rows))
+	g.byKey = make(map[string]int, len(g.rows))
+	for i, row := range g.rows {
+		k := row.key()
+		g.rowKeys[i], g.byKey[k] = k, i
 	}
 	return g
 }

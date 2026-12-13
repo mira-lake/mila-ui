@@ -1,11 +1,13 @@
 package working
 
 import (
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -73,7 +75,7 @@ func detailValue(read func() Metric, indent, grouped bool) {
 }
 
 func detailRow(read func() Metric, indent bool) {
-	hit := ui.Untrack(read).ID == MetricIDHit
+	hit := readers.UntrackValue(read).ID == MetricIDHit
 	col := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro))
 	if hit {
 		col.Style(detailDivider(), s.Gap(theme.SpaceInline))
@@ -153,26 +155,30 @@ func heroMetric(read func() Metric) {
 
 type detailSections struct {
 	subtitle                  string
-	heroes, tokens, hit, rest []Metric
+	heroes, tokens, hit, rest []string
+	metrics                   []Metric
+	byID                      map[string]int
 }
 
-func splitDetails(metrics []Metric) detailSections {
-	var result detailSections
-	lookup := metricLookup{metrics: metrics}
-	used := make(map[string]bool, len(metrics))
+func splitDetails(metrics []Metric) *detailSections {
+	result := &detailSections{metrics: slices.Clone(metrics), byID: make(map[string]int, len(metrics))}
+	for i, m := range metrics {
+		result.byID[m.ID] = i
+	}
+	used := make(map[string]bool)
 	var subtitle []string
 	for _, id := range []string{MetricIDModel, MetricIDThinking} {
-		if m := lookup.find(id); m != nil && m.Known && m.Value != "" {
-			subtitle = append(subtitle, m.Value)
+		if i, ok := result.byID[id]; ok && metrics[i].Known && metrics[i].Value != "" {
+			subtitle = append(subtitle, metrics[i].Value)
 			used[id] = true
 		}
 	}
 	result.subtitle = strings.Join(subtitle, " · ")
-	take := func(ids ...string) []Metric {
-		var out []Metric
+	take := func(ids ...string) []string {
+		var out []string
 		for _, id := range ids {
-			if m := lookup.find(id); m != nil {
-				out = append(out, *m)
+			if _, ok := result.byID[id]; ok {
+				out = append(out, id)
 				used[id] = true
 			}
 		}
@@ -183,14 +189,14 @@ func splitDetails(metrics []Metric) detailSections {
 	result.hit = take(MetricIDHit)
 	for _, m := range metrics {
 		if !used[m.ID] {
-			result.rest = append(result.rest, m)
+			result.rest = append(result.rest, m.ID)
 		}
 	}
 	return result
 }
 
 func structuredDetails(opts ui.Reader[MetricsOptions], locale string, open, basisOpen *ui.Signal[bool]) {
-	sections := ui.NewMemoFunc(func() detailSections { return splitDetails(opts.Get().Snapshot.Metrics) }, nil)
+	sections := ui.NewMemo(func() *detailSections { return splitDetails(opts.Get().Snapshot.Metrics) })
 	muted := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) })
 	micro := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted)) })
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.SpaceBetween), s.Align(s.Start), s.Gap(theme.SpaceControl)).Children(func() {
@@ -211,33 +217,44 @@ func structuredDetails(opts ui.Reader[MetricsOptions], locale string, open, basi
 			detailAction(closeButton, func() { open.Set(false) })
 		})
 	})
-	key := func(m Metric) string { return m.ID }
-	heroes := func() []Metric { return sections.Get().heroes }
+	forMetrics := func(ids func() []string, render func(func() Metric)) {
+		ui.For(ids, func(id string) string { return id }, func(id string) {
+			item := readers.Memo(func() Metric {
+				s := sections.Get()
+				if i, ok := s.byID[id]; ok {
+					return s.metrics[i]
+				}
+				return Metric{}
+			})
+			render(item.Get)
+		})
+	}
+	heroes := func() []string { return sections.Get().heroes }
 	ui.Show(func() bool { return len(heroes()) != 0 }, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 0), s.BorderWidth(1, 0, 1, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline })), s.Gap(theme.SpaceInline)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl), s.Align(s.Start)).Children(func() {
-				ui.ForStore(heroes, key, func(m *ui.Store[Metric]) { heroMetric(m.Get) })
+				forMetrics(heroes, heroMetric)
 			})
-			ui.ForStore(heroes, key, func(m *ui.Store[Metric]) { metricCallout(m.Get) })
+			forMetrics(heroes, metricCallout)
 		})
 	})
 	ui.Show(func() bool { return len(sections.Get().tokens) != 0 }, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
 			ui.Text(i18n.TextFor(locale, "metricsTokenBreakdown", nil)).Style(micro, s.FontWeight(500))
-			ui.ForStore(func() []Metric { return sections.Get().tokens }, key, func(m *ui.Store[Metric]) {
-				id := m.Peek().ID
-				detailRow(m.Get, id == MetricIDRead || id == MetricIDWrite || id == MetricIDReasoning)
+			forMetrics(func() []string { return sections.Get().tokens }, func(read func() Metric) {
+				id := readers.UntrackValue(read).ID
+				detailRow(read, id == MetricIDRead || id == MetricIDWrite || id == MetricIDReasoning)
 			})
 		})
 	})
-	render := func(m *ui.Store[Metric]) { detailRow(m.Get, false) }
-	ui.ForStore(func() []Metric { return sections.Get().hit }, key, render)
+	render := func(read func() Metric) { detailRow(read, false) }
+	forMetrics(func() []string { return sections.Get().hit }, render)
 	ui.Show(func() bool {
 		snap := opts.Get().Snapshot
 		return len(sections.Get().rest) > 0 || snap.RequestCount != "" || snap.SpeedBasis != ""
 	}, func() {
 		ui.Column().Style(detailDivider(), s.Gap(theme.SpaceInline)).Children(func() {
-			ui.ForStore(func() []Metric { return sections.Get().rest }, key, render)
+			forMetrics(func() []string { return sections.Get().rest }, render)
 			basisMetadata(opts, locale, basisOpen)
 		})
 	})

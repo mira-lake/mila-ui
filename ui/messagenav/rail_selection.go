@@ -30,7 +30,7 @@ func newRailSelection(core *messagenavcore.State, source entrySource, rows *ui.S
 		navigate: func(id string) {
 			fn := o.OnNavigate
 			if o.OnNavigateFunc != nil {
-				fn = ui.Untrack(o.OnNavigateFunc)
+				fn = readers.UntrackValue(o.OnNavigateFunc)
 			}
 			if fn != nil {
 				fn(id)
@@ -68,7 +68,7 @@ func (r *railSelection) inspect(activeID string) messagenavcore.ScrollCommand {
 	idx, cmd := r.entrySelection.inspect(activeID)
 	r.active.Set(idx)
 	r.cursor.Set(r.core.Cursor)
-	if !r.lastSynced.valid {
+	if r.lastSynced == "" {
 		r.core.Preview = false
 		r.keyboard.Set(false)
 	}
@@ -76,7 +76,7 @@ func (r *railSelection) inspect(activeID string) messagenavcore.ScrollCommand {
 }
 
 func (r *railSelection) chooseCursor() {
-	live := ui.Untrack(r.source.readView)
+	live := readers.UntrackValue(r.source.readView)
 	full := entryCatalog(live.entries)
 	if id, ok := r.core.ChooseCursor(&r.rows.Peek().items, &full, "", false, false, live.excludeReverted); ok {
 		r.syncDisplayedCursor(id)
@@ -86,7 +86,7 @@ func (r *railSelection) chooseCursor() {
 }
 
 func (r *railSelection) click(list *entryList, id string, stepPreview func()) {
-	live := ui.Untrack(r.source.readView)
+	live := readers.UntrackValue(r.source.readView)
 	full := entryCatalog(live.entries)
 	navID, ok := r.core.HandleRailClick(&full, id, live.excludeReverted)
 	r.core.DismissedHover = encodePreviewID(id)
@@ -148,7 +148,7 @@ func (r *railSelection) bindFocus(list *entryList, tokens ui.Reader[*theme.Token
 	})
 }
 
-func (r *railSelection) bindKeys(list *entryList, probe *disabledProbe, pointer *railPointer, stepPreview, dismiss func()) {
+func (r *railSelection) bindKeys(list *entryList, probe *paintutil.HostProbe, pointer *railPointer, stepPreview, dismiss func()) {
 	restoreKeyboardFocus := func() {
 		if r.core.RestoreKeyboardFocus() {
 			r.focusVer.Set(r.focusVer.Peek() + 1)
@@ -157,7 +157,7 @@ func (r *railSelection) bindKeys(list *entryList, probe *disabledProbe, pointer 
 	}
 
 	list.ObserveInput(func(ev ui.InputEvent) {
-		if !list.Valid() || probe.DisabledNow() {
+		if !list.Valid() || probe.IsDisabledSync() {
 			return
 		}
 		if ev.Kind == ui.InputKeyDown {
@@ -169,7 +169,7 @@ func (r *railSelection) bindKeys(list *entryList, probe *disabledProbe, pointer 
 	})
 
 	list.OnKey(func(ev ui.KeyEvent) bool {
-		if !list.Valid() || probe.DisabledNow() {
+		if !list.Valid() || probe.IsDisabledSync() {
 			return false
 		}
 		if ev.Mods == 0 && ev.Key == ui.KeyEscape {
@@ -188,8 +188,8 @@ func (r *railSelection) bindKeys(list *entryList, probe *disabledProbe, pointer 
 		return false
 	})
 
-	list.OnActivate(func(_ Entry) {
-		if !list.Valid() || probe.DisabledNow() || !ui.Untrack(list.Focused) {
+	list.OnActivate(func(_ string) {
+		if !list.Valid() || probe.IsDisabledSync() || !ui.Untrack(list.Focused) {
 			return
 		}
 		restoreKeyboardFocus()
@@ -201,7 +201,7 @@ func (r *railSelection) bindKeys(list *entryList, probe *disabledProbe, pointer 
 		restoreKeyboardFocus()
 		r.core.Preview = true
 		r.keyboard.Set(true)
-		if !probe.DisabledNow() {
+		if !probe.IsDisabledSync() {
 			r.chooseCursor()
 		}
 		stepPreview()

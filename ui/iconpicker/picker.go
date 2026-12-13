@@ -96,7 +96,7 @@ type field struct {
 	tokens   ui.Reader[*theme.Tokens]
 	title    func() string
 	disabled *ui.Memo[bool]
-	guard    ui.Element
+	probe    *paintutil.HostProbe
 	pressing bool
 	revision uint64
 	visible  ui.Reader[bool]
@@ -119,16 +119,11 @@ func mountPicker(src owner, o Options) {
 	f.disabled = ui.NewMemo(func() bool {
 		return !writable || readers.Resolve(o.Disabled, o.DisabledFunc) || !c.WindowActive().Get()
 	})
-	base := theme.TokensOf()
-	override := ui.NewSignal[*ui.Theme](nil)
-	f.tokens = ui.NewMemo(func() *theme.Tokens {
-		if nt := override.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-		return base.Get()
-	})
+	f.probe = paintutil.NewHostProbe(false, nil, nil)
+	f.tokens = f.probe.Tokens()
 	f.trigger = f.mountTrigger()
-	bounds := f.observeAnchor(base, override)
+	f.probe.Attach(f.trigger)
+	bounds := f.observeAnchor()
 	ui.PopoverBase(f.trigger, st.Open, func(panel ui.Element) {
 		f.panel = panel
 		ui.OnCleanup(func() { f.panel = ui.Element{} })
@@ -138,56 +133,43 @@ func mountPicker(src owner, o Options) {
 
 // observeAnchor keeps the popup aligned with the painted trigger, including
 // transforms and local themes. Only an open popup needs position updates.
-func (f *field) observeAnchor(base ui.Reader[*theme.Tokens], override *ui.Signal[*ui.Theme]) ui.Reader[ui.Rect] {
+func (f *field) observeAnchor() ui.Reader[ui.Rect] {
 	c := ui.Current()
 	bounds := ui.NewSignal(ui.Rect{})
-	var probe ui.Element
 	var latest ui.Rect
-	var native *ui.Theme
 	var queued bool
-	f.trigger.Children(func() {
-		// The disabled pose is singular so input can check inherited
-		// disablement synchronously. Size reports changes after layout.
-		f.guard = ui.Box().Style(paintutil.WatchDisabledStyle).
-			PassThrough(true).IgnoreInput(true).AccessHidden(true)
-		probe = ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).
-			Draw(func(p *ui.Painter, _ ui.Rect) {
-				latest = ui.Rect{}
-				if f.state.Open.Peek() && f.trigger.Valid() {
-					latest = f.trigger.Bounds()
-				}
-				native = p.Theme()
-				if t := base.Peek().Native; t == native || (t != nil && native != nil && *t == *native) {
-					native = nil
-				}
-				if queued || (latest == bounds.Peek() && native == override.Peek()) {
-					return
-				}
-				queued = true
-				c.Post(func() {
-					queued = false
-					if f.trigger.Valid() {
-						if f.state.Open.Peek() {
-							bounds.Set(latest)
-						}
-						override.Set(native)
-					}
-				})
-			})
-	})
+	f.probe.BeforePaint = func() {
+		if !f.state.Open.Peek() || !f.trigger.Valid() {
+			return
+		}
+		latest = f.trigger.Bounds()
+		if queued || latest == bounds.Peek() {
+			return
+		}
+		queued = true
+		c.Post(func() {
+			queued = false
+			if f.trigger.Valid() && f.state.Open.Peek() {
+				bounds.Set(latest)
+			}
+		})
+	}
 	f.visible = f.trigger.InView(ui.InViewOptions{})
-	f.trigger.ObserveInput(func(e ui.InputEvent) {
+	mount.ObserveRelease(f.trigger, func(e ui.InputEvent) {
 		if e.Kind == ui.InputPointerDown && e.Button == 0 {
 			f.pressing = true
 			c.Post(func() { f.pressing = false })
 		}
 	})
-	size := f.guard.Size()
+
+	// Retire the popup during layout, before the next paint.
+	watch, _ := paintutil.PassiveCanvas(f.trigger, paintutil.WatchDisabledStyle)
+	size := watch.Size()
 	type availability struct{ open, blocked bool }
 	readers.WatchSnapshot(func() availability {
 		_ = size.Get()
 		_ = bounds.Get()
-		blocked := c.WindowHidden().Get() || f.disabled.Get() || !f.guardEnabled() ||
+		blocked := c.WindowHidden().Get() || f.disabled.Get() || f.probe.IsDisabledSync() ||
 			(!f.visible.Get() && f.trigger.LayoutBounds().H > 0)
 		return availability{f.state.Open.Get(), blocked}
 	}, func(next, prev availability) {
@@ -198,7 +180,7 @@ func (f *field) observeAnchor(base ui.Reader[*theme.Tokens], override *ui.Signal
 				f.state.dismiss()
 			}
 		} else if next.open && !prev.open {
-			probe.Repaint()
+			f.probe.Repaint()
 		}
 		if !next.open && prev.open {
 			bounds.Set(ui.Rect{})
@@ -260,7 +242,7 @@ func (f *field) mountTrigger() ui.Element {
 	})
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if compact.Peek() && display.Peek() == "" {
-			t := paintTokens(p, f.tokens.Peek())
+			t := paintutil.PaintTokens(f.tokens.Peek(), p.Theme())
 			edge := t.Border.Control
 			if p.Disabled() {
 				edge = t.Disabled.Border
@@ -268,7 +250,7 @@ func (f *field) mountTrigger() ui.Element {
 			p.StrokeDashed(r, edge, t.Radius.Control, theme.BorderWidthBase)
 		}
 	})
-	bindClick(b, &f.revision, func() {
+	f.bindClick(b, &f.revision, func() {
 		if f.enabled() {
 			f.state.Open.Set(!f.state.Open.Peek())
 		}
@@ -281,14 +263,9 @@ func (f *field) mountTrigger() ui.Element {
 	return b
 }
 
-func (f *field) guardEnabled() bool {
-	_, _, ok := f.guard.WindowToLocal(0, 0)
-	return ok
-}
-
 func (f *field) enabled() bool {
 	ui.Flush()
-	return f.guard.Valid() && !f.disabled.Peek() && !ui.Current().WindowHidden().Peek() && f.guardEnabled()
+	return f.trigger.Valid() && !f.disabled.Peek() && !ui.Current().WindowHidden().Peek() && !f.probe.IsDisabledSync()
 }
 
 func (f *field) releaseFocus() {
@@ -297,34 +274,10 @@ func (f *field) releaseFocus() {
 	}
 }
 
-// A secondary press can take capture from a primary press. The native
-// release still calls OnClick when button zero comes up over the new target.
-func bindClick(el ui.Element, revision *uint64, action func()) {
-	c := ui.Current()
-	var primary, hadFocus, blocked bool
-	var pressed uint64
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			primary = ev.Button == 0
-			hadFocus = ui.Untrack(el.Focused)
-			blocked = false
-			pressed = *revision
-		case ui.PointerCancel:
-			primary = false
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			ui.Flush()
-			if !primary || pressed != *revision || (hadFocus && !ui.Untrack(el.Focused)) {
-				blocked = true
-				c.Post(func() { blocked = false })
-			}
-			primary = false
-		}
-	}).OnClick(func() {
-		if !blocked && el.Valid() {
+func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
+	guard := mount.GuardPress(el, f.probe, func() uint64 { return *revision }, nil)
+	el.OnClick(func() {
+		if guard.AllowClick() && el.Valid() {
 			action()
 		}
 	})

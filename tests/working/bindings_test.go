@@ -348,3 +348,56 @@ func TestWorkingSubtreeTypography(t *testing.T) {
 	check(render(ui.NewSignal(&small)))
 	assertStopped(t, mounted)
 }
+
+func TestMetricUpdatesKeepMountedRows(t *testing.T) {
+	for _, view := range []string{"strip", "structured", "grouped"} {
+		t.Run(view, func(t *testing.T) {
+			metrics := []working.Metric{
+				{ID: "total", Label: "Total", Value: "123", Known: true, Group: "Usage", Tone: working.MetricToneWarning, AlertNote: "Early"},
+				{ID: "input", Label: "Input", Value: "101", Known: true, Group: "Usage"},
+				{ID: "hit", Label: "Hit", Value: "40%", Known: true, Group: "Cache"},
+				{ID: "custom", Label: "Custom", Value: "789", Known: true, Group: "Cache"},
+			}
+			ids := []string{"total", "input", "hit", "custom"}
+			rev := ui.NewSignal(0)
+			tt := newWindow(t, func() {
+				if view == "strip" {
+					ui.Row().Style(st.Width(st.Fill)).Children(func() {
+						working.MetricStrip(func() working.MetricStripOptions {
+							rev.Get()
+							return working.MetricStripOptions{IDs: ids, Metrics: metrics}
+						})
+					})
+					return
+				}
+				working.RoundMetrics(func() working.MetricsOptions {
+					rev.Get()
+					o := working.MetricsOptions{Snapshot: working.MetricsSnapshot{Terminal: true, Metrics: metrics}, IDs: []string{}}
+					if view == "grouped" {
+						o.DetailIDs = ids
+					}
+					return o
+				})
+			}, 780, 520, testkit.WithReduceMotion(true))
+			tt.SetLocale("en")
+			if view != "strip" {
+				tt.MustClick("Details")
+			}
+			tt.Frame()
+			tt.AssertBudget("update values", testkit.Budget{Made: testkit.Zero}, func() {
+				metrics[0].Value, metrics[0].AlertNote = "124", "Late"
+				metrics[1].Value, metrics[2].Value, metrics[3].Value = "102", "42%", "790"
+				rev.Set(1)
+				tt.Frame()
+			})
+			for _, want := range []string{"124", "102", "42%", "790"} {
+				if !tt.HasText(want) {
+					t.Errorf("missing updated reading %q in %v", want, tt.Texts())
+				}
+			}
+			if view != "strip" && (!tt.HasText("Late") || tt.HasText("Early")) {
+				t.Errorf("stale diagnostic in %v", tt.Texts())
+			}
+		})
+	}
+}

@@ -187,9 +187,10 @@ func (k previewKey) String() string {
 // between hits, evicting snapshots when a new batch drops or replaces them.
 func (v *panelView) previews() {
 	var transfer *Document
-	visited := make(map[*Document]bool)
-	var order []*Document
-	docs := ui.NewSignalFunc([]*Document(nil), slices.Equal[[]*Document])
+	visited := make(map[string]*Document)
+	var order []string
+	// Publish even when the order stays the same but a snapshot is replaced.
+	docs := ui.NewSignalFunc([]string(nil), nil)
 	type location struct {
 		batch uint64
 		doc   *Document
@@ -203,57 +204,70 @@ func (v *panelView) previews() {
 		}
 		if now.batch != prev.batch {
 			// Only a new result batch can invalidate existing readers.
-			clear(visited)
 			old := order
 			order = nil
-			for _, d := range old {
+			for _, key := range old {
+				d := visited[key]
 				if i, ok := v.state.byDocument[d.id]; ok && v.state.results[i].document == d {
-					order = append(order, d)
-					visited[d] = true
+					order = append(order, key)
+				} else {
+					delete(visited, key)
 				}
 			}
-		} else if now.doc == nil || visited[now.doc] {
+		} else if _, mounted := v.readers[now.doc]; now.doc == nil || mounted {
 			return
 		}
-		if now.doc != nil && !visited[now.doc] {
-			order = append(order, now.doc)
-			visited[now.doc] = true
+		if now.doc != nil {
+			key := previewKey{now.doc}.String()
+			if visited[key] == nil {
+				order = append(order, key)
+				visited[key] = now.doc
+			}
 		}
 		// Within a batch only append past the end of the published prefix.
 		docs.Set(slices.Clip(order))
 	})
-	ui.For(docs, func(d *Document) previewKey { return previewKey{d} }, func(d *Document) {
-		selected := func() bool { return v.selected.Get().hit.document == d }
-		active := func() bool {
-			return selected() && (!v.narrow() || v.preview.Get()) && !v.hidden.Get() && v.visible.Get()
-		}
-		reveal := func() uint64 {
-			if !active() {
-				return 0
+	ui.For(func() []string { return docs.Get() }, func(k string) string { return k }, func(k string) {
+		// Distinct snapshots can have the same public ID and version.
+		ui.DynamicOn(func() *Document {
+			docs.Get()
+			return visited[k]
+		}, func(d *Document) {
+			if d == nil {
+				return
 			}
-			return v.selected.Get().serial
-		}
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Hidden(func() bool { return !selected() }).Children(func() {
-			reader := v.options.Preview(Preview{Document: d, Height: func() float32 { return v.geo.Get().content }, Active: active, Reveal: reveal, state: v.state})
-			v.readers[d] = reader
-			if reader.Valid() {
-				ui.Watch(selected, func(on, _ bool) {
-					if on && transfer == d && active() && v.available() {
-						transfer = nil
-						reader.Focus()
-					}
-				})
-				// The native editor otherwise collapses the highlighted range
-				// before Escape reaches the panel. Leave nested controls alone.
-				reader.OnKey(func(k ui.KeyEvent) bool {
-					if k.Key == ui.KeyEscape && k.Mods == 0 && reader.Focused() {
-						v.back()
-						return true
-					}
-					return false
-				})
+			selected := func() bool { return v.selected.Get().hit.document == d }
+			active := func() bool {
+				return selected() && (!v.narrow() || v.preview.Get()) && !v.hidden.Get() && v.visible.Get()
 			}
-			ui.OnCleanup(func() { delete(v.readers, d) })
+			reveal := func() uint64 {
+				if !active() {
+					return 0
+				}
+				return v.selected.Get().serial
+			}
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Hidden(func() bool { return !selected() }).Children(func() {
+				reader := v.options.Preview(Preview{Document: d, Height: func() float32 { return v.geo.Get().content }, Active: active, Reveal: reveal, state: v.state})
+				v.readers[d] = reader
+				if reader.Valid() {
+					ui.Watch(selected, func(on, _ bool) {
+						if on && transfer == d && active() && v.available() {
+							transfer = nil
+							reader.Focus()
+						}
+					})
+					// The native editor otherwise collapses the highlighted range
+					// before Escape reaches the panel. Leave nested controls alone.
+					reader.OnKey(func(k ui.KeyEvent) bool {
+						if k.Key == ui.KeyEscape && k.Mods == 0 && reader.Focused() {
+							v.back()
+							return true
+						}
+						return false
+					})
+				}
+				ui.OnCleanup(func() { delete(v.readers, d) })
+			})
 		})
 	})
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -20,8 +21,9 @@ var chipTransition = &ui.Transition{
 	Pose:      true,
 }
 
-type chipRowItem struct {
-	key filtercore.ConditionKey
+type chipSnapshot struct {
+	keys  []string
+	byKey map[string]filtercore.Chip
 }
 
 func renderFilterChips(env *filterEnv) {
@@ -38,44 +40,24 @@ func renderFilterChips(env *filterEnv) {
 		}),
 	)
 
-	projectedMemo := ui.NewMemoFunc(func() []filtercore.Chip {
+	projected := ui.NewMemo(func() *chipSnapshot {
 		_ = env.dataVer.Get()
 		loc := env.locale()
 		unavailableText := localizedIssue(loc, filtercore.IssueUnavailableValue)
 		fc := fieldCatalog(env.fieldsSnap)
 		cc := conditionCatalog(env.condsSnap)
 		var scratch filtercore.Scratch
-		return filtercore.ProjectChips(&fc, &cc, unavailableText, &scratch)
-	}, nil)
-
-	chipItemsMemo := ui.NewMemoFunc(func() []chipRowItem {
-		proj := projectedMemo.Get()
-		if len(proj) == 0 {
-			return nil
+		items := filtercore.ProjectChips(&fc, &cc, unavailableText, &scratch)
+		snap := &chipSnapshot{keys: make([]string, len(items)), byKey: make(map[string]filtercore.Chip, len(items))}
+		for i, chip := range items {
+			k := "cond:" + chip.Key.ID + ":" + strconv.Itoa(chip.Key.Occurrence)
+			snap.keys[i], snap.byKey[k] = k, chip
 		}
-		out := make([]chipRowItem, len(proj))
-		for i := range proj {
-			out[i] = chipRowItem{key: proj[i].Key}
-		}
-		return out
-	}, func(a, b []chipRowItem) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i] != b[i] {
-				return false
-			}
-		}
-		return true
+		return snap
 	})
-
-	isEmptyMemo := ui.NewMemo(func() bool {
-		return len(chipItemsMemo.Get()) == 0
-	})
-
+	keys := func() []string { return projected.Get().keys }
 	chips.Children(func() {
-		ui.Show(isEmptyMemo, func() {
+		ui.Show(func() bool { return len(keys()) == 0 }, func() {
 			ui.Row().Style(
 				s.MinHeight(filterControlHeight),
 				s.Align(s.Center),
@@ -96,23 +78,15 @@ func renderFilterChips(env *filterEnv) {
 			})
 		})
 
-		ui.For(chipItemsMemo, func(it chipRowItem) string {
-			return "cond:" + it.key.ID + ":" + strconv.Itoa(it.key.Occurrence)
-		}, func(it chipRowItem) {
-			key := it.key
-
+		ui.For(keys, func(k string) string { return k }, func(k string) {
+			key := projected.Peek().byKey[k].Key
 			readChip := func() (filtercore.Chip, *ui.SVG, bool) {
-				proj := projectedMemo.Get()
-				for i := range proj {
-					if proj[i].Key == key {
-						var icon *ui.SVG
-						if proj[i].FieldIndex >= 0 && proj[i].FieldIndex < len(env.fieldsSnap) {
-							icon = env.fieldsSnap[proj[i].FieldIndex].Icon
-						}
-						return proj[i], icon, true
-					}
+				chip, ok := projected.Get().byKey[k]
+				var icon *ui.SVG
+				if i := chip.FieldIndex; ok && i >= 0 && i < len(env.fieldsSnap) {
+					icon = env.fieldsSnap[i].Icon
 				}
-				return filtercore.Chip{}, nil, false
+				return chip, icon, ok
 			}
 
 			chipDescription := func() string {
@@ -246,14 +220,14 @@ func renderFilterChips(env *filterEnv) {
 
 				releaseBlocked := mount.GuardTargetRelease(removeBtn, env.probe, func() func() bool {
 					stamp := env.captureSource()
-					want, found := conditionByKey(ui.Untrack(env.readConditions), key)
+					want, found := conditionByKey(readers.UntrackValue(env.readConditions), key)
 					// Reordering or editing the value preserves the same chip.
 					field := want.Field
 					return func() bool {
 						if !found || !env.sourceMatches(stamp) {
 							return false
 						}
-						live, ok := conditionByKey(ui.Untrack(env.readConditions), key)
+						live, ok := conditionByKey(readers.UntrackValue(env.readConditions), key)
 						return ok && live.Field == field
 					}
 				})
@@ -262,10 +236,7 @@ func renderFilterChips(env *filterEnv) {
 						return
 					}
 					stamp := env.captureSource()
-					cd := ui.Untrack(func() filtercore.Chip {
-						c, _, _ := readChip()
-						return c
-					})
+					cd := projected.Peek().byKey[k]
 					env.removeCondition(key, cd.FieldLabel, stamp)
 				})
 			})

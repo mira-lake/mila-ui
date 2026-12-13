@@ -8,6 +8,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -217,15 +219,11 @@ func workingStatusText(host ui.Element, state ui.Reader[barState], clock *workin
 	}
 	// Use one font for measurement and painting, including the frame before
 	// a queued subtree palette update is applied.
-	font := ui.NewMemo(func() wordStyle {
-		typography := tokens.Get().Typography
-		var rtl bool
-		// Follow the window and resolve any local override in the row's scope.
-		_ = c.Direction()
-		host.Children(func() { rtl = ui.Untrack(c.Direction) == ui.RightToLeft })
-		return wordStyle{typography.UIFont, c.Locale(), typography.Body, rtl}
+	font := readers.Memo(func() wordStyle {
+		t := tokens.Get().Typography
+		return wordStyle{t.UIFont, c.Locale(), t.Body, mount.Direction(c, host) == ui.RightToLeft}
 	})
-	snap := ui.NewMemo(func() statusState {
+	snap := readers.Memo(func() statusState {
 		return statusState{state.Get(), font.Get()}
 	})
 	preferred := ui.NewMemo(func() float32 {
@@ -249,7 +247,7 @@ func workingStatusText(host ui.Element, state ui.Reader[barState], clock *workin
 		return s.Of(b.font.attrs(), s.Grow(1))
 	}))
 	var m workingStatusMotion
-	bindPaint(leaf, snap, m.pause, func(p *ui.Painter, r ui.Rect, t *theme.Tokens, b statusState, allowed bool) paintRate {
+	bindStatePaint(leaf, snap, m.pause, func(p *ui.Painter, r ui.Rect, t *theme.Tokens, b statusState, allowed bool) paintRate {
 		animate := allowed && !b.reduced && b.animate
 		now := p.Now()
 		sameStyle := m.current != nil && m.current.font == b.font

@@ -30,7 +30,7 @@ type popup struct {
 	root     ui.Element
 	search   *ui.TextInputElement
 	data     *ui.Memo[*gridData]
-	list     *ui.ListElement[iconRow, rowKey]
+	list     *ui.ListElement[string, string]
 	cursor   *ui.Signal[int]
 	revision uint64
 	rtl      *ui.Memo[bool]
@@ -69,7 +69,7 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 		return v != "" && !ok
 	})
 	notice := label(o.UnavailableText, o.UnavailableTextFunc, "iconPickerUnavailable")
-	metrics := ui.NewMemo(func() panelMetrics {
+	metrics := readers.Memo(func() panelMetrics {
 		tok := f.tokens.Get()
 		var h float32
 		if missing.Get() {
@@ -80,7 +80,7 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 	})
 	p.rtl = ui.NewMemo(func() bool {
 		dir := c.Direction()
-		f.trigger.Children(func() { dir = ui.Untrack(c.Direction) })
+		f.trigger.Children(func() { dir = readers.UntrackValue(c.Direction) })
 		return dir == ui.RightToLeft
 	})
 	ui.Watch(p.rtl.Get, func(right, _ bool) {
@@ -213,7 +213,7 @@ func (p *popup) mountSearch() {
 		ui.Show(func() bool { return query.Get() != "" }, func() {
 			clear := label(o.ClearSearchLabel, o.ClearSearchLabelFunc, "iconPickerClearSearch")
 			b := button.IconButton(clear, icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).KeepFocus()
-			bindClick(b, &p.revision, func() {
+			p.bindClick(b, &p.revision, func() {
 				if p.act() {
 					query.Set("")
 					p.search.Focus()
@@ -241,7 +241,7 @@ func (p *popup) mountFooter() {
 		ui.Show(func() bool { return readers.Resolve(o.Clearable, o.ClearableFunc) && p.value.Get() != "" }, func() {
 			clear := label(o.ClearLabel, o.ClearLabelFunc, "iconPickerClear")
 			b := button.Button(clear, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
-			bindClick(b, &p.revision, func() { p.confirm("") })
+			p.bindClick(b, &p.revision, func() { p.confirm("") })
 		})
 	})
 }

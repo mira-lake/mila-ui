@@ -149,7 +149,7 @@ func (w railWave) drive(idx int, kind Kind, id string, pressed bool) tickDrive {
 
 // Keep the animation tracks and repaint subscriptions local to the virtual row.
 func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool], dims ui.Reader[railDimensions], read func() tickDrive) {
-	initial := ui.Untrack(read)
+	initial := readers.UntrackValue(read)
 	initM, initRest := initial.m, initial.restInk
 	waveW := ui.NewAnimated(initM.BaseW, waveRest)
 	waveH := ui.NewAnimated(initM.BaseH, thickRest)

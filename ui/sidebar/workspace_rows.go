@@ -19,7 +19,8 @@ type workspaceRow struct {
 	v            *workspaceView
 	el           ui.Element
 	id           sidebarcore.NodeID
-	slot         *ui.Store[workspaceSlot]
+	key          string
+	slot         ui.Reader[workspaceSlot]
 	data         *ui.Memo[*workspaceData]
 	hover, press *ui.Signal[bool]
 	offset       *ui.Animated
@@ -95,10 +96,10 @@ func (r *workspaceRow) read() *workspaceData {
 	return d
 }
 
-func (v *workspaceView) mount(slot *ui.Store[workspaceSlot]) {
+func (v *workspaceView) mount(key string, slot ui.Reader[workspaceSlot]) {
 	id := slot.Peek().id
-	el := ui.ButtonBase().Key(id.RowKey()).Role(ui.RoleTreeItem).DimDisabled(false).FocusRing(false)
-	r := &workspaceRow{v: v, id: id, el: el, slot: slot, hover: ui.NewSignal(false), press: ui.NewSignal(false), lifted: ui.NewSignal(false).OwnedWrite(), offset: ui.NewAnimated(0, workspaceNeighborSpring)}
+	el := ui.ButtonBase().Key(key).Role(ui.RoleTreeItem).DimDisabled(false).FocusRing(false)
+	r := &workspaceRow{v: v, id: id, key: key, el: el, slot: slot, hover: ui.NewSignal(false), press: ui.NewSignal(false), lifted: ui.NewSignal(false).OwnedWrite(), offset: ui.NewAnimated(0, workspaceNeighborSpring)}
 	r.data = ui.NewMemo(r.read)
 	v.rows[id] = r
 	ui.OnCleanup(func() {
@@ -110,7 +111,7 @@ func (v *workspaceView) mount(slot *ui.Store[workspaceSlot]) {
 	if id.Kind == sidebarcore.NodeProject || id.Kind == sidebarcore.NodeWorktree && len(r.data.Peek().wt.Sessions) > 0 {
 		el.Expanded(func() bool { return r.data.Get().open })
 	}
-	ui.Watch(func() [3]int {
+	readers.WatchSnapshot(func() [3]int {
 		slot := slot.Get()
 		return [3]int{slot.ref.Level, slot.ref.NavPos, slot.model.plan.TotalNavigable}
 	}, func(pos, _ [3]int) {

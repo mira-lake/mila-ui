@@ -3,6 +3,7 @@ package searchresults
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -11,11 +12,7 @@ import (
 )
 
 func (v *panelView) available() bool {
-	if !v.sentinel.Valid() || v.hidden.Peek() {
-		return false
-	}
-	_, _, ok := v.sentinel.WindowToLocal(0, 0)
-	return ok
+	return v.root.Valid() && !v.hidden.Peek() && !v.probe.IsDisabledSync()
 }
 
 func (v *panelView) searchDisabled() bool {
@@ -98,46 +95,17 @@ type activation struct {
 // Space likewise belongs to the target visible when the key went down.
 func (v *panelView) action(el ui.Element, target func() activation, run func(int)) {
 	c := ui.Current()
-	var pointer, space activation
-	var held, hit, rejected bool
+	guard := mount.GuardPress(el, v.probe, func() uint64 { return target().serial }, func() bool { return target().blocked })
 	var clicks int
-	el.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerUp:
-			hit = ev.Button == 0 && !ev.Canceled
-		case ui.InputKeyDown:
-			rejected = false
-			clicks = 0
-			if ev.Key == ui.KeySpace && !ev.Repeat {
-				space = target()
-			}
-		case ui.InputKeyUp:
-			if ev.Key == ui.KeySpace {
-				rejected = space != target()
-				space = activation{}
-			}
-		}
-	}).OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			held, hit, rejected = ev.Button == 0, false, false
-			pointer = target()
-		case ui.PointerCancel:
-			pointer = activation{}
-			held, hit, rejected = false, false, false
-		case ui.PointerRelease:
-			rejected = ev.Button == 0 && (!held || !hit || pointer != target())
-			pointer = activation{}
-			held, hit = false, false
+	el.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerRelease && ev.Button == 0 {
 			clicks = ev.Clicks
-			if rejected {
-				c.Post(func() { rejected = false; clicks = 0 })
-			}
+			c.Post(func() { clicks = 0 })
 		}
 	}).OnClick(func() {
-		blocked, count := rejected, clicks
-		rejected, clicks = false, 0
-		if !blocked && v.available() && !target().blocked {
+		count := clicks
+		clicks = 0
+		if guard.AllowClick() && v.available() {
 			run(count)
 		}
 	})

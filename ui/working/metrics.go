@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -286,18 +287,53 @@ type reading struct {
 	separator, outcome bool
 }
 
-type readingKey struct {
-	id      string
-	index   int
-	outcome bool
+type readingSnapshot struct {
+	keys  []string
+	byKey map[string]int
+	items []reading
 }
 
-// String keeps host metric IDs out of inspection output.
-func (k readingKey) String() string {
-	return keyutil.HashKey("reading-", k.id, strconv.Itoa(k.index), strconv.FormatBool(k.outcome))
+// Live values change more often than the set of readings. Reuse the
+// immutable index while the same IDs occupy the same selected positions.
+func (s *readingSnapshot) sameKeys(items []reading) bool {
+	if s == nil || len(s.items) != len(items) {
+		return false
+	}
+	for i, r := range items {
+		old := &s.items[i]
+		if r.metric.ID != old.metric.ID || r.index != old.index || r.outcome != old.outcome {
+			return false
+		}
+	}
+	return true
 }
 
-func (r reading) key() readingKey { return readingKey{r.metric.ID, r.index, r.outcome} }
+func observeReadings(read func() []reading) ui.Reader[*readingSnapshot] {
+	var last *readingSnapshot
+	return ui.NewMemo(func() *readingSnapshot {
+		items := read()
+		snap := &readingSnapshot{items: items}
+		if last.sameKeys(items) {
+			snap.keys, snap.byKey = last.keys, last.byKey
+		} else {
+			snap.keys = make([]string, len(items))
+			snap.byKey = make(map[string]int, len(items))
+			for i, r := range items {
+				k := keyutil.HashKey("reading-", r.metric.ID, strconv.Itoa(r.index), strconv.FormatBool(r.outcome))
+				snap.keys[i], snap.byKey[k] = k, i
+			}
+		}
+		last = snap
+		return snap
+	})
+}
+
+func (s *readingSnapshot) lookup(key string) reading {
+	if i, ok := s.byKey[key]; ok {
+		return s.items[i]
+	}
+	return reading{}
+}
 
 func measureText(c *ui.Context, text string, size float32, weight s.Weight) float32 {
 	if text == "" {
@@ -345,7 +381,7 @@ func metricText[V ui.StringValue](text V) ui.Element {
 func renderWorkingReadings(opts ui.Reader[MetricsOptions], state ui.Reader[barState], fit ui.Reader[barFit]) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	items := ui.NewMemoFunc(func() []reading {
+	items := observeReadings(func() []reading {
 		f := fit.Get()
 		if f.compact || f.budget <= 0 {
 			return nil
@@ -373,8 +409,8 @@ func renderWorkingReadings(opts ui.Reader[MetricsOptions], state ui.Reader[barSt
 			room -= w + metricGroupGap
 		}
 		return items
-	}, nil)
-	ui.Show(func() bool { return len(items.Get()) > 0 }, func() {
+	})
+	ui.Show(func() bool { return len(items.Get().keys) > 0 }, func() {
 		ui.Row().Style(s.Basis(0), s.Grow(1), s.Height(30), s.MinWidth(0), s.Gap(metricGroupGap), s.Align(s.Center), s.Justify(s.End), s.Overflow(s.Clip)).Children(func() {
 			renderReadings(items, false, func() bool { return state.Get().kind == workingFaceDisconnected })
 		})
@@ -384,9 +420,10 @@ func renderWorkingReadings(opts ui.Reader[MetricsOptions], state ui.Reader[barSt
 	})
 }
 
-func renderReadings(items *ui.Memo[[]reading], round bool, stale func() bool) {
+func renderReadings(items ui.Reader[*readingSnapshot], round bool, stale func() bool) {
 	tokens := theme.TokensOf()
-	ui.ForStore(items, reading.key, func(item *ui.Store[reading]) {
+	ui.For(func() []string { return items.Get().keys }, func(k string) string { return k }, func(k string) {
+		item := readers.Memo(func() reading { return items.Get().lookup(k) })
 		if item.Peek().outcome {
 			metricText(func() string { return item.Get().metric.Value }).Style(s.FontWeight(500), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Secondary })))
 			return
@@ -456,13 +493,17 @@ func renderReadings(items *ui.Memo[[]reading], round bool, stale func() bool) {
 // MetricStrip draws one horizontally scrolling row of selected readings.
 // Changing the scroll owner mounts a new scroll container.
 func MetricStrip[V StripValue](v V) ui.Element {
-	opts := source[MetricStripOptions](v)
+	return mountMetricStrip(source[MetricStripOptions](v))
+}
+
+func mountMetricStrip(opts ui.Reader[MetricStripOptions]) ui.Element {
 	c := ui.Current()
-	return ui.Box().Style(s.Height(30), s.Grow(1), s.MinWidth(0)).Children(func() {
-		tokens := metricPalette()
+	root := ui.Box().Style(s.Height(30), s.Grow(1), s.MinWidth(0))
+	tokens := paintutil.ObserveTheme(root)
+	return root.Children(func() {
 		ui.DynamicOn(func() *ui.ScrollState { return opts.Get().Scroll }, func(scroll *ui.ScrollState) {
 			row := theme.WithTokens(tokens, func() {
-				items := ui.NewMemoFunc(func() []reading {
+				items := observeReadings(func() []reading {
 					o := opts.Get()
 					t := tokens.Get().Typography
 					_ = c.Locale()
@@ -472,7 +513,7 @@ func MetricStrip[V StripValue](v V) ui.Element {
 						out[i] = reading{metric: m, index: i, width: metricWidth(c, t, m, false)}
 					}
 					return out
-				}, nil)
+				})
 				renderReadings(items, false, func() bool { return false })
 			}).Style(s.Background(s.Transparent), s.Direction(s.Horizontal), s.Size(s.Fill), s.Overflow(s.ScrollX), s.Gap(metricGroupGap), s.Align(s.Center))
 			if scroll != nil {

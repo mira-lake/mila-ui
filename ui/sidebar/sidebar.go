@@ -314,11 +314,13 @@ func SidebarFunc(source func() ([]SidebarNode, Options)) ui.Element {
 	root.Children(func() {
 		mount.Keyed(func() paneKey { o := src.Get().o; return paneKey{o.SourceID, o.Scroll} }, func(key paneKey) {
 			changed := ui.NewSignal(struct{}{}).OwnedWrite()
-			v := &navView{source: src, changed: changed, rows: make(map[string]*navRow), tokens: theme.TokensOf()}
+			v := &navView{source: src, changed: changed, rows: make(map[string]*navRow)}
 			v.model = ui.NewMemo(func() *navProjection { changed.Get(); return projectNavigation(*src.Get()) })
 			v.reduced = motion.Reduced(func() bool { return src.Get().o.ReduceMotion })
 			inner := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0)).Disabled(func() bool { return src.Get().o.Disabled })
-			v.disabled = disabledProbe(inner)
+			probe := paintutil.NewHostProbe(false, nil, nil)
+			probe.Attach(inner)
+			v.disabled, v.tokens = probe.IsDisabledSync, probe.Tokens()
 			inner.Children(func() {
 				ui.Show(func() bool { return src.Get().o.Header != nil }, func() { paneSlot(src.Peek().o.Header) })
 				scroll := key.scroll

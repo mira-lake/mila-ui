@@ -3,7 +3,7 @@ package commandpalette
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
@@ -11,48 +11,21 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// One dialog owns a single primary press. A secondary button can steal
-// capture, and a host can reopen the dialog from a keyboard callback
-// before a previous press is released.
 type paletteDialog struct {
-	held, editor ui.Element
-	results      ui.Reader[*projection]
-	active       ui.Reader[string]
+	editor     ui.Element
+	results    ui.Reader[*projection]
+	active     ui.Reader[string]
+	generation uint64 // A callback can reopen the dialog before a held press ends.
 }
 
-func (p *paletteDialog) bind(el ui.Element, action func()) {
+func (d *paletteDialog) bind(el ui.Element, action func()) {
 	visible := el.InView(ui.InViewOptions{})
-	clear := func() {
-		if p.held == el {
-			p.held = ui.Element{}
-		}
-	}
-	ui.OnCleanup(clear)
-	var blocked bool
-	el.OnPointer(func(e ui.PointerEvent) {
-		switch e.Kind {
-		case ui.PointerPress:
-			p.held = ui.Element{}
-			if e.Button == 0 {
-				p.held = el
-			}
-			blocked = true
-		case ui.PointerCancel, ui.PointerRelease:
-			blocked = e.Kind == ui.PointerCancel || e.Button != 0 || p.held != el
-			p.held = ui.Element{}
-		}
-	}).OnKey(func(ui.KeyEvent) bool { blocked = false; return false }).OnClick(func() {
-		if !blocked && visible.Peek() {
-			clear()
+	guard := mount.GuardPress(el, nil, func() uint64 { return d.generation }, nil)
+	el.OnClick(func() {
+		if guard.AllowClick() && visible.Peek() {
 			action()
 		}
-		blocked = false
 	})
-}
-
-// String returns the compact key shown in the automation tree.
-func (r row) String() string {
-	return keyutil.HashKey("palette-row-", r.id, r.heading)
 }
 
 func (d *paletteDialog) renderResults(geo ui.Reader[geometry], title func() string, choose func(string)) {
@@ -61,7 +34,13 @@ func (d *paletteDialog) renderResults(geo ui.Reader[geometry], title func() stri
 	tok := theme.TokensOf()
 	heights := make(map[string]float32)
 	revision := ui.NewSignal(0).OwnedWrite()
-	list := ui.List(func() []row { return results.Get().rows }, func(r row) row { return r }, func(r row, lr ui.ListRow) {
+	list := ui.List[string, string](func() []string { return results.Get().rowKeys }, func(k string) string { return k }, func(k string, lr ui.ListRow) {
+		p := results.Peek()
+		i, ok := p.byKey[k]
+		if !ok {
+			return
+		}
+		r := p.rows[i]
 		lr.Element().Role(ui.RoleNone)
 		if r.heading != "" {
 			ui.Text(r.heading).Style(s.Height(30), s.Padding(8, 10, 4, 10), s.FontWeight(500),
@@ -71,7 +50,7 @@ func (d *paletteDialog) renderResults(geo ui.Reader[geometry], title func() stri
 			return
 		}
 		d.renderOption(r.id, choose)
-		ui.Watch(lr.Element().Size().Get, func(size, _ ui.Size) {
+		readers.WatchSnapshot(lr.Element().Size().Get, func(size, _ ui.Size) {
 			if size.Height > 0 && heights[r.id] != size.Height {
 				heights[r.id] = size.Height
 				revision.Set(revision.Peek() + 1)
@@ -167,7 +146,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 			editor.ActiveDescendant(row)
 		}
 	})
-	fill := ui.NewMemo(func() s.Color {
+	fill := readers.Memo(func() s.Color {
 		t := tok.Get()
 		if selected.Get() {
 			if press.Get() {
@@ -189,7 +168,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		}
 		return s.Transparent
 	})
-	muted := ui.NewMemo(func() s.Color {
+	muted := readers.Memo(func() s.Color {
 		t := tok.Get()
 		if !selected.Get() && !hover.Get() && !press.Get() {
 			return t.Text.Muted
@@ -197,7 +176,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 		host := theme.Composite(t.Surface.Overlay, theme.ContrastPole(t.Surface.Canvas))
 		return paintutil.FitInk(t.Text.Muted, theme.Composite(fill.Get(), host), theme.ContrastNormalText, t.Selection.Text)
 	})
-	row.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.MinHeight(40), s.Padding(8, 10), s.Gap(12), s.Align(s.Center), s.Background(fill), s.BorderWidth(1), s.Dynamic(func() s.Attr {
+	row.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.MinHeight(40), s.Padding(8, 10), s.Gap(12), s.Align(s.Center), s.Background(fill.Get), s.BorderWidth(1), s.Dynamic(func() s.Attr {
 		t := tok.Get()
 		edge := s.Transparent
 		if selected.Get() {
@@ -209,10 +188,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 	}))
 	rtl := ui.NewMemo(func() bool { return c.Direction() == ui.RightToLeft })
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
-		t := tok.Peek()
-		if native := p.Theme(); native != nil && (t.Native == nil || *native != *t.Native) {
-			t = theme.TokensPtrFor(native)
-		}
+		t := paintutil.PaintTokens(tok.Peek(), p.Theme())
 		if !selected.Peek() || !t.Traits.StrokeElevation {
 			return
 		}

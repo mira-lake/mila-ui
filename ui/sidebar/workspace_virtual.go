@@ -14,6 +14,12 @@ type workspaceModel struct {
 	virtual bool
 }
 
+type windowSnap struct {
+	keys  []string
+	byKey map[string]int
+	slots []workspaceSlot
+}
+
 type workspaceSlot struct {
 	id            sidebarcore.NodeID
 	ref           sidebarcore.VirtualRowRef
@@ -141,10 +147,10 @@ func workspaceID(projects workspaceTreeAdapter, r sidebarcore.VirtualRowRef) sid
 
 // The analytical plan changes with the host data. Scrolling reads only
 // viewport geometry and the pinned focus and drag ranges.
-func (v *workspaceView) window() []workspaceSlot {
+func (v *workspaceView) window() *windowSnap {
 	model := v.model.Get()
 	if model == nil {
-		return nil
+		return &windowSnap{}
 	}
 	tree, o, plan := model.src.projects, model.src.o, &model.plan
 	var buf [16]sidebarcore.RowRange
@@ -173,14 +179,22 @@ func (v *workspaceView) window() []workspaceSlot {
 	}
 	var scratch [64]sidebarcore.VirtualRowRef
 	refs := sidebarcore.CollectVirtualRows(scratch[:0], tree, o.Disabled, o.ShowWorktrees, o.HideWorktreeNodes, o.HideWorktreeGuides, workspaceLayoutMetrics, plan, ranges)
-	slots := make([]workspaceSlot, len(refs))
+	snap := &windowSnap{keys: make([]string, len(refs)), byKey: make(map[string]int, len(refs)), slots: make([]workspaceSlot, len(refs))}
+	slots := snap.slots
 	var y float32
 	for i, r := range refs {
 		slots[i] = workspaceSlot{id: workspaceID(tree, r), ref: r, before: r.Y - y, model: model}
+		var key string
+		if row := v.rows[slots[i].id]; row != nil {
+			key = row.key
+		} else {
+			key = slots[i].id.RowKey()
+		}
+		snap.keys[i], snap.byKey[key] = key, i
 		y = r.Bottom
 	}
 	if len(slots) > 0 {
 		slots[len(slots)-1].after = max(0, plan.TotalH-y)
 	}
-	return slots
+	return snap
 }

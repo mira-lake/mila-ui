@@ -1,73 +1,21 @@
 package messagenav
 
-import (
-	"testing"
+import "testing"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-func TestThemeProbeCoalescesPendingBounceBeforePostDrain(t *testing.T) {
-	lightApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	darkApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	oledApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, DarkPreset: theme.PresetQuietNoir})
-	themeA := *lightApp.Theme
-	themeB := *darkApp.Theme
-	themeC := *oledApp.Theme
-
-	p := &disabledProbe{
-		overrideTheme: ui.NewSignal[*ui.Theme](&themeA).OwnedWrite(),
-		alive:         true,
+func TestEntrySnapshotTracksKeysAcrossEdits(t *testing.T) {
+	entries := []Entry{{ID: "", Label: "first"}, {ID: "two", Label: "second"}}
+	at := func(i int) Entry { return entries[i] }
+	before := snapshotEntries(nil, len(entries), at)
+	entries[0], entries[1] = entries[1], entries[0]
+	entries[1].Label = "changed"
+	after := snapshotEntries(before, len(entries), at)
+	for i, e := range entries {
+		key := before.keys[1-i]
+		if idx, ok := after.byKey[key]; !ok || idx != i || after.keys[i] != key || after.items[idx] != e {
+			t.Fatalf("wrong entry for key %q after reorder", key)
+		}
 	}
-
-	var queue []func()
-	enqueue := func(fn func()) { queue = append(queue, fn) }
-
-	emits := 0
-	var got *ui.Theme
-	tt := ui.NewTester(func() {
-		ui.Watch(p.overrideTheme.Get, func(next, prev *ui.Theme) {
-			if prev != nil || next != &themeA {
-				emits++
-			}
-			got = next
-		})
-	}, 100, 100)
-	_ = tt
-
-	// Sample B then bounce back to A before draining the queued post.
-	p.sampleTheme(&themeB, enqueue)
-	if len(queue) != 1 {
-		t.Fatalf("post count after B = %d, want 1", len(queue))
-	}
-	p.sampleTheme(&themeA, enqueue)
-	if len(queue) != 1 {
-		t.Fatalf("post count after B->A = %d, want 1", len(queue))
-	}
-	for _, fn := range queue {
-		fn()
-	}
-	queue = nil
-	if emits != 0 {
-		t.Fatalf("B->A bounce emitted %d updates, want 0", emits)
-	}
-	if got == nil || *got != themeA {
-		t.Fatalf("final theme after B->A = %+v, want A", got)
-	}
-
-	// Sample B then C before draining: must emit once with C.
-	p.sampleTheme(&themeB, enqueue)
-	p.sampleTheme(&themeC, enqueue)
-	if len(queue) != 1 {
-		t.Fatalf("post count after B->C = %d, want 1", len(queue))
-	}
-	for _, fn := range queue {
-		fn()
-	}
-	if emits != 1 {
-		t.Fatalf("B->C coalesced emitted %d updates, want 1", emits)
-	}
-	if got == nil || *got != themeC {
-		t.Fatalf("final theme after B->C = %+v, want C", got)
+	if before.items[0].Label != "first" || snapshotEntries(after, len(entries), at) != after {
+		t.Fatal("published snapshots must be immutable and reusable")
 	}
 }

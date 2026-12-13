@@ -79,7 +79,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 
 		facetMenuHeader(env.tokens, func() string { return env.resolvedLabels().Add })
 
-		fieldIDs := ui.NewMemoFunc(func() []string {
+		fieldIDs := func() []string {
 			_ = env.dataVer.Get()
 			if len(env.fieldsSnap) == 0 {
 				return nil
@@ -89,7 +89,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 				out[i] = env.fieldsSnap[i].ID
 			}
 			return out
-		}, slices.Equal)
+		}
 
 		ui.For(fieldIDs, func(fieldID string) string {
 			return "field:" + fieldID
@@ -175,7 +175,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					return lbl
 				})
 
-				optionIDs := ui.NewMemoFunc(func() []string {
+				optionIDs := readers.MemoFunc(func() []string {
 					_ = env.dataVer.Get()
 					fc := fieldCatalog(env.fieldsSnap)
 					fi := filtercore.FindFieldIndex(&fc, fieldID)
@@ -202,7 +202,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					)
 				})
 
-				ui.For(optionIDs, func(optionID string) string {
+				ui.For(optionIDs.Get, func(optionID string) string {
 					return "choice:" + fieldID + ":" + optionID
 				}, func(optionID string) {
 

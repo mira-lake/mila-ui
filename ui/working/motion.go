@@ -41,9 +41,15 @@ func glowRate(active bool, glow float32) paintRate {
 	return quiet
 }
 
+func bindStatePaint[T comparable](el ui.Element, state ui.Reader[T], pause func(), draw func(*ui.Painter, ui.Rect, *theme.Tokens, T, bool) paintRate) {
+	bindPaint(el, func() { state.Get() }, pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, allowed bool) paintRate {
+		return draw(p, r, tok, state.Peek(), allowed)
+	})
+}
+
 // bindPaint owns one cancellable deadline per drawing. A clipped drawing may
 // vanish without another Draw, so visibility and teardown also cancel it.
-func bindPaint[T comparable](el ui.Element, state ui.Reader[T], pause func(), draw func(*ui.Painter, ui.Rect, *theme.Tokens, T, bool) paintRate) {
+func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rect, *theme.Tokens, bool) paintRate) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	reduced := motion.Reduced(false)
@@ -86,7 +92,7 @@ func bindPaint[T comparable](el ui.Element, state ui.Reader[T], pause func(), dr
 		}
 	})
 	ui.Effect(func() {
-		_ = state.Get()
+		track()
 		_ = tokens.Get()
 		_ = ambientPace.Get()
 		_ = enterPace.Get()
@@ -115,12 +121,9 @@ func bindPaint[T comparable](el ui.Element, state ui.Reader[T], pause func(), dr
 			pause()
 			return
 		}
-		tok := tokens.Peek()
-		if native := p.Theme(); native != nil && native != tok.Native && (tok.Native == nil || *native != *tok.Native) {
-			tok = theme.TokensPtrFor(native)
-		}
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		allowed := !disabled && c.WindowActive().Peek() && !p.ReduceMotion() && !reduced.Peek()
-		rate := draw(p, r, tok, state.Peek(), allowed)
+		rate := draw(p, r, tok, allowed)
 		pace := ambientPace.Peek()
 		switch rate {
 		case quiet:

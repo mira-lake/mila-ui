@@ -145,9 +145,9 @@ func (env *filterEnv) captureSource() sourceStamp {
 
 func (env *filterEnv) captureConditions() func() bool {
 	stamp := env.captureSource()
-	conditions := cloneConditions(ui.Untrack(env.readConditions))
+	conditions := cloneConditions(readers.UntrackValue(env.readConditions))
 	return func() bool {
-		return env.sourceMatches(stamp) && conditionsEqual(ui.Untrack(env.readConditions), conditions)
+		return env.sourceMatches(stamp) && conditionsEqual(readers.UntrackValue(env.readConditions), conditions)
 	}
 }
 
@@ -273,7 +273,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 	if !env.sourceMatches(stamp) {
 		return
 	}
-	onChange := ui.Untrack(env.readOnChange)
+	onChange := readers.UntrackValue(env.readOnChange)
 	if onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), env.c.WindowHidden().Peek()) {
 		return
 	}
@@ -316,8 +316,8 @@ func (env *filterEnv) chooseValueByID(fieldID, optionID string, stamp sourceStam
 	if !env.sourceMatches(stamp) {
 		return
 	}
-	liveConds := conditionCatalog(ui.Untrack(env.readConditions))
-	liveFields := fieldCatalog(ui.Untrack(env.readFields))
+	liveConds := conditionCatalog(readers.UntrackValue(env.readConditions))
+	liveFields := fieldCatalog(readers.UntrackValue(env.readFields))
 	next, fieldLabel, optLabel, ok := env.s.core.SelectValueByID(&liveConds, &liveFields, fieldID, optionID)
 	if !ok {
 		return
@@ -329,7 +329,7 @@ func (env *filterEnv) removeCondition(key filtercore.ConditionKey, fieldLabel st
 	if !env.sourceMatches(stamp) {
 		return
 	}
-	liveConds := conditionCatalog(ui.Untrack(env.readConditions))
+	liveConds := conditionCatalog(readers.UntrackValue(env.readConditions))
 	next, neighbor, ok := filtercore.RemoveCondition(&liveConds, key)
 	if !ok {
 		return
@@ -353,15 +353,12 @@ func Editor[C ui.ListValue[Condition], F ui.ListValue[Field]](st *State, conditi
 	if st == nil && o.StateFunc == nil {
 		panic("filter: Editor requires a non-nil *State")
 	}
-	readConds, condsDyn, initConds := readers.InitialList[Condition](conditions)
-	readFields, fieldsDyn, initFields := readers.InitialList[Field](fields)
-	if !condsDyn {
-		readConds = func() []Condition { return initConds }
-	}
-	if !fieldsDyn {
-		readFields = func() []Field { return initFields }
-	}
+	readConds, condsDyn, _ := readers.InitialList[Condition](conditions)
+	readFields, fieldsDyn, _ := readers.InitialList[Field](fields)
+	return mountEditor(st, readConds, condsDyn, readFields, fieldsDyn, o)
+}
 
+func mountEditor(st *State, readConds func() []Condition, condsDyn bool, readFields func() []Field, fieldsDyn bool, o Options) ui.Element {
 	// Keep the publicly returned outer shell free of internal Disabled bindings
 	// so a caller chaining outer.Disabled(true) is never cleared when internal
 	// DisabledFunc toggles back to false.
@@ -411,11 +408,11 @@ func buildEditor(
 	readOnChange, _ := onChangeOverride(o.OnChange, o.OnChangeFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	initConds := ui.Untrack(readConds)
-	initFields := ui.Untrack(readFields)
+	initConds := readers.UntrackValue(readConds)
+	initFields := readers.UntrackValue(readFields)
 	initCC := conditionCatalog(initConds)
 	st.core.Sync(initScope, initRev, &initCC)
-	st.core.SyncMenuStyle(filtercore.MenuStyle(ui.Untrack(readMenuStyle)), winSize.Peek().Width, false)
+	st.core.SyncMenuStyle(filtercore.MenuStyle(readers.UntrackValue(readMenuStyle)), winSize.Peek().Width, false)
 
 	env := &filterEnv{
 		c:               c,
@@ -537,7 +534,7 @@ func buildEditor(
 			return
 		}
 		wasOpen := env.openSig.Peek()
-		req := filtercore.MenuStyle(ui.Untrack(readMenuStyle))
+		req := filtercore.MenuStyle(readers.UntrackValue(readMenuStyle))
 		w := winSize.Peek().Width
 		env.s.core.SyncMenuStyle(req, w, wasOpen)
 		if wasOpen {
@@ -606,7 +603,7 @@ func buildEditor(
 			fields   []Field
 		}
 		firstSync := true
-		ui.WatchFunc(func() syncSnap {
+		readers.WatchFunc(func() syncSnap {
 			return syncSnap{
 				scope:    readScope(),
 				revision: readRevision(),

@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -259,12 +260,6 @@ func WorkspaceTree(projects []WorkspaceProject, o WorkspaceTreeOptions) ui.Eleme
 	return WorkspaceTreeFunc(func() ([]WorkspaceProject, WorkspaceTreeOptions) { return projects, o })
 }
 
-// Keep the full node identity for reconciliation, including its parent path.
-type workspaceKey sidebarcore.NodeID
-
-// String returns the compact key shown in the automation tree.
-func (k workspaceKey) String() string { return sidebarcore.NodeID(k).RowKey() }
-
 type workspaceSource struct {
 	projects workspaceTreeAdapter
 	o        WorkspaceTreeOptions
@@ -285,7 +280,7 @@ type workspaceView struct {
 	disabled         func() bool
 	focused          *ui.Signal[sidebarcore.NodeID]
 	pendingFocus     sidebarcore.NodeID
-	focusLocation    *ui.Memo[sidebarcore.VirtualPlan]
+	focusLocation    ui.Reader[sidebarcore.VirtualPlan]
 	lastIndex        int
 	mode             *ui.Signal[workspaceSpotlightMode]
 	drag             workspaceDrag
@@ -307,7 +302,7 @@ func WorkspaceTreeFunc(source func() ([]WorkspaceProject, WorkspaceTreeOptions))
 	root.Children(func() {
 		mount.Keyed(func() paneKey { o := src.Get().o; return paneKey{o.SourceID, o.Scroll} }, func(key paneKey) {
 			v := &workspaceView{ctx: ui.Current(), source: src, sourceID: key.source, changed: changed, alive: true,
-				scroll: key.scroll, tokens: theme.TokensOf(), rows: make(map[sidebarcore.NodeID]*workspaceRow),
+				scroll: key.scroll, rows: make(map[sidebarcore.NodeID]*workspaceRow),
 				focused: ui.NewSignal(sidebarcore.NodeID{}).OwnedWrite(), mode: ui.NewSignal(workspaceSpotlightNone).OwnedWrite(),
 				model: ui.NewSignal[*workspaceModel](nil).OwnedWrite()}
 			ui.OnCleanup(func() { v.alive = false })
@@ -316,7 +311,9 @@ func WorkspaceTreeFunc(source func() ([]WorkspaceProject, WorkspaceTreeOptions))
 			}
 			v.reduced = motion.Reduced(func() bool { return src.Get().o.ReduceMotion })
 			inner := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0)).Disabled(func() bool { return src.Get().o.Disabled })
-			v.disabled = disabledProbe(inner)
+			probe := paintutil.NewHostProbe(false, nil, nil)
+			probe.Attach(inner)
+			v.disabled, v.tokens = probe.IsDisabledSync, probe.Tokens()
 			v.visible = inner.InView(ui.InViewOptions{})
 			o := src.Peek().o
 			inner.Children(func() {
@@ -336,7 +333,7 @@ func WorkspaceTreeFunc(source func() ([]WorkspaceProject, WorkspaceTreeOptions))
 					v.tree = ui.Column().Role(ui.RoleTree).Label(func() string { return src.Get().o.Label }).FocusGroup(ui.Vertical).Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0))
 					v.bindDrag()
 					v.bindSpotlight()
-					v.focusLocation = ui.NewMemo(func() sidebarcore.VirtualPlan {
+					v.focusLocation = readers.Memo(func() sidebarcore.VirtualPlan {
 						m := v.model.Get()
 						focus := v.focused.Get()
 						if !focus.Valid() || m == nil {
@@ -346,7 +343,19 @@ func WorkspaceTreeFunc(source func() ([]WorkspaceProject, WorkspaceTreeOptions))
 					})
 					v.bindModel()
 					v.tree.Children(func() {
-						ui.ForStore(v.window, func(slot workspaceSlot) workspaceKey { return workspaceKey(slot.id) }, v.mount)
+						window := ui.NewMemo(v.window)
+						ui.For(func() []string { return window.Get().keys }, func(k string) string { return k }, func(k string) {
+							// During an exit animation the row still reads its last published slot.
+							var last workspaceSlot
+							slot := readers.Memo(func() workspaceSlot {
+								snap := window.Get()
+								if i, ok := snap.byKey[k]; ok {
+									last = snap.slots[i]
+								}
+								return last
+							})
+							v.mount(k, slot)
+						})
 					})
 				})
 				paneSlot(o.Footer)

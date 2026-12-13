@@ -2,6 +2,7 @@ package commandpalette
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
 
@@ -43,9 +44,16 @@ type projection struct {
 	query, scope string
 	items        []Item
 	rows         []row
+	rowKeys      []string
+	byKey        map[string]int
 	byID         map[string]position
 	match        searchmatch.Query
 	hasIcons     bool
+}
+
+// String returns the compact key shown in the automation tree.
+func (r row) String() string {
+	return keyutil.HashKey("palette-row-", r.id, r.heading)
 }
 
 func project(items []Item, query, scope string, prepared bool) *projection {
@@ -79,6 +87,12 @@ func project(items []Item, query, scope string, prepared bool) *projection {
 		p.byID[id] = position{row: len(p.rows), item: i}
 		p.rows = append(p.rows, row{id: id})
 		p.hasIcons = p.hasIcons || item.Icon != nil
+	}
+	p.rowKeys = make([]string, len(p.rows))
+	p.byKey = make(map[string]int, len(p.rows))
+	for i, r := range p.rows {
+		key := r.String()
+		p.rowKeys[i], p.byKey[key] = key, i
 	}
 	return p
 }

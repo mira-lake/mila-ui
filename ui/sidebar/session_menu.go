@@ -164,7 +164,7 @@ func SessionActionMenu(state *menu.ActionMenuState, o SessionMenuOptions, contex
 
 // SessionActionMenuFunc updates a mounted menu from the host's reactive source.
 func SessionActionMenuFunc(state *menu.ActionMenuState, source func() SessionMenuOptions, contextTarget ui.Element) ui.Element {
-	read := ui.NewMemoFunc(source, nil)
+	read := ui.NewMemo(func() *SessionMenuOptions { o := source(); return &o })
 	detail := func() string {
 		o := read.Get()
 		if t := strings.TrimSpace(o.Detail); t != "" {
@@ -189,7 +189,7 @@ func SessionActionMenuFunc(state *menu.ActionMenuState, source func() SessionMen
 		ContextOnlyFunc:  func() bool { return read.Get().ContextOnly },
 		DisabledFunc:     func() bool { return read.Get().Disabled },
 		MaxHeightFunc:    func() float32 { return read.Get().MaxHeight },
-		ActionsFunc:      func() []menu.ActionItem { return SessionMenuItems(read.Get()) },
+		ActionsFunc:      func() []menu.ActionItem { return SessionMenuItems(*read.Get()) },
 		TitleFunc:        func() string { return read.Get().Title }, DetailFunc: detail, HeaderIconFunc: func() *ui.SVG { return read.Get().HeaderIcon }, TrailingIconModeFunc: func() menu.TrailingIconMode { return read.Get().TrailingIconMode },
 	}, contextTarget)
 }

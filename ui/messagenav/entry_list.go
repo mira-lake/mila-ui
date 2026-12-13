@@ -5,10 +5,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-type entryList = ui.ListElement[Entry, entryRowKey]
+type entryList = ui.ListElement[string, string]
 
 type entrySource struct {
 	readView func() entryView
@@ -35,6 +36,8 @@ func (k entryRowKey) String() string {
 // Both the host slice and the navigator's filter indices may be reused.
 type entrySnapshot struct {
 	items entryCatalog
+	keys  []string
+	byKey map[string]int
 	byID  map[string]int
 }
 
@@ -51,9 +54,22 @@ func snapshotEntries(current *entrySnapshot, n int, at func(int) Entry) *entrySn
 			return current
 		}
 	}
-	rows := &entrySnapshot{items: make(entryCatalog, n), byID: make(map[string]int, n)}
+	rows := &entrySnapshot{
+		items: make(entryCatalog, n), byID: make(map[string]int, n),
+		keys: make([]string, n), byKey: make(map[string]int, n),
+	}
 	for i := range n {
 		e := at(i)
+		var key string
+		if current != nil {
+			if j, ok := current.byID[e.ID]; ok {
+				key = current.keys[j]
+			}
+		}
+		if key == "" {
+			key = makeRowKey(e.ID).String()
+		}
+		rows.keys[i], rows.byKey[key] = key, i
 		rows.items[i] = e
 		rows.byID[e.ID] = i
 	}
@@ -71,24 +87,45 @@ func (r *entrySnapshot) lookup(id string) (int, Entry) {
 type entrySelection struct {
 	core       *messagenavcore.State
 	rows       *ui.Signal[*entrySnapshot]
-	key        *ui.Signal[entryRowKey]
-	lastSynced entryRowKey
+	key        *ui.Signal[string]
+	lastSynced string
 	pressedBy  uint64
 }
 
 func newEntrySelection(core *messagenavcore.State, rows *ui.Signal[*entrySnapshot]) entrySelection {
-	return entrySelection{core: core, rows: rows, key: ui.NewSignal(entryRowKey{}).OwnedWrite()}
+	return entrySelection{core: core, rows: rows, key: ui.NewSignal("").OwnedWrite()}
 }
 
-func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row func(string)) *entryList {
-	list := ui.List(func() []Entry { return r.rows.Get().items },
-		func(e Entry) entryRowKey { return makeRowKey(e.ID) },
-		func(e Entry, _ ui.ListRow) { row(e.ID) })
+func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row func(id, key string)) *entryList {
+	list := ui.List[string, string](func() []string { return r.rows.Get().keys },
+		func(k string) string { return k },
+		func(k string, _ ui.ListRow) {
+			// Replacing a pressed entry retires its gesture even if the ID stays.
+			mount.Keyed(func() Entry {
+				rows := r.rows.Get()
+				if i, ok := rows.byKey[k]; ok {
+					return rows.items[i]
+				}
+				return Entry{}
+			}, func(e Entry) {
+				if _, ok := r.rows.Peek().byKey[k]; ok {
+					row(e.ID, k)
+				}
+			})
+		})
 	list.Select(r.key).
 		SelectionColor(s.Transparent).
 		SelectionTextColor(s.Palette.Text).
 		RowStyle(s.Of(s.Hover(s.Background(s.Transparent)), s.Pressed(s.Background(s.Transparent)))).
-		RowLabel(func(e Entry) string { return messagenavcore.RowLabel(e.Meta, e.Label) }).
+		RowLabel(func(k string) string {
+			rows := r.rows.Peek()
+			i, ok := rows.byKey[k]
+			if !ok {
+				return ""
+			}
+			e := rows.items[i]
+			return messagenavcore.RowLabel(e.Meta, e.Label)
+		}).
 		TrackScroll(scroll).
 		Label(label).
 		Style(s.Width(s.Fill), s.MinHeight(0), s.Background(s.Transparent))
@@ -96,13 +133,21 @@ func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row f
 }
 
 func (r *entrySelection) syncKey() {
-	var key entryRowKey
-	items := r.rows.Peek().items
-	if i := r.core.Cursor; i >= 0 && i < len(items) {
-		key = makeRowKey(items[i].ID)
+	var key string
+	keys := r.rows.Peek().keys
+	if i := r.core.Cursor; i >= 0 && i < len(keys) {
+		key = keys[i]
 	}
 	r.lastSynced = key
 	r.key.Set(key)
+}
+
+func (r *entrySelection) previewKey() entryRowKey {
+	rows := r.rows.Peek()
+	if i, ok := rows.byKey[r.key.Peek()]; ok {
+		return makeRowKey(rows.items[i].ID)
+	}
+	return entryRowKey{}
 }
 
 // Live validation returns the host's current position. Keep keyboard navigation
@@ -172,17 +217,18 @@ func (r *entrySelection) bindPress(b ui.Element) {
 // Only keyboard and typeahead selection should navigate here. Clicks and
 // programmatic cursor changes already have their own activation semantics.
 func (r *entrySelection) watchKeys(list *entryList, choose func()) {
-	readers.WatchSnapshot(r.key.Get, func(next, _ entryRowKey) {
+	ui.Watch(r.key.Get, func(next, _ string) {
 		if !list.Valid() || next == r.lastSynced {
 			return
 		}
 		r.lastSynced = next
-		if r.pressedBy != 0 || !next.valid {
+		if r.pressedBy != 0 || next == "" {
 			return
 		}
-		if idx, ok := r.rows.Peek().byID[next.id]; ok {
+		rows := r.rows.Peek()
+		if idx, ok := rows.byKey[next]; ok {
 			r.core.Cursor = idx
-			r.core.Inspected = next.id
+			r.core.Inspected = rows.items[idx].ID
 			choose()
 		}
 	})

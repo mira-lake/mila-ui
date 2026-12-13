@@ -72,10 +72,7 @@ func Palette(state *State, items []Item, o Options) ui.Element {
 		return ui.Element{}
 	}
 	owner := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Size(1)).PassThrough(true).AccessHidden(true)
-	var probe ui.Element
-	owner.Children(func() {
-		probe = ui.Box().Style(s.Position(s.Absolute), s.Size(1), s.Disabled(s.Width(2), s.Skew(45, 45))).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-	})
+	probe, _ := paintutil.PassiveCanvas(owner, paintutil.WatchDisabledStyle)
 	mount := func(p *State) {
 		if p == nil {
 			return
@@ -90,7 +87,7 @@ func Palette(state *State, items []Item, o Options) ui.Element {
 			// singular for input arriving before the next layout.
 			laidOut := panel.Size()
 			ui.Watch(func() bool {
-				return hidden.Get() || size.Get().Width > 1 || (!shown.Get() && laidOut.Get().Width > 0)
+				return hidden.Get() || size.Get().Width > 0 || (!shown.Get() && laidOut.Get().Width > 0)
 			}, func(retire, _ bool) {
 				if retire {
 					p.Open.Set(false)
@@ -100,7 +97,7 @@ func Palette(state *State, items []Item, o Options) ui.Element {
 				if !panel.Valid() || !p.Open.Peek() || o.StateFunc != nil && ui.Untrack(o.StateFunc) != p {
 					return false
 				}
-				if _, _, ok := probe.WindowToLocal(0, 0); !ok || hidden.Peek() || !shown.Peek() {
+				if paintutil.DisabledNow(owner, probe) || hidden.Peek() || !shown.Peek() {
 					p.Open.Set(false)
 					return false
 				}
@@ -133,26 +130,17 @@ type geometry struct {
 func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live func() bool) {
 	c := ui.Current()
 	tok := theme.TokensOf()
-	scopes := ui.NewMemoFunc(func() []Scope {
+	scopes := ui.NewMemo(func() *scopeSnapshot {
 		return resolveScopes(readers.Resolve(o.Scopes, o.ScopesFunc))
-	}, nil)
-	scope := ui.NewMemo(func() string {
-		selected := p.Scope.Get()
-		first := ""
-		found := false
-		for _, sc := range scopes.Get() {
-			if !sc.Disabled {
-				if sc.ID == selected {
-					return selected
-				}
-				if !found {
-					first, found = sc.ID, true
-				}
-			}
-		}
-		return first
 	})
-	geo := ui.NewMemo(func() geometry {
+	scope := ui.NewMemo(func() string {
+		selected, all := p.Scope.Get(), scopes.Get()
+		if sc, ok := all.byID[selected]; ok && !sc.Disabled {
+			return selected
+		}
+		return all.firstEnabled
+	})
+	geo := readers.Memo(func() geometry {
 		size := c.Size().Get()
 		w, h := readers.Resolve(o.Width, o.WidthFunc), readers.Resolve(o.MaxHeight, o.MaxHeightFunc)
 		if !(w > 0) {
@@ -162,7 +150,7 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 			h = 600
 		}
 		top := min(float32(120), max(12, float32(math.Round(float64(size.Height)*.14))))
-		return geometry{top, min(w, max(0, size.Width-24)), min(h, max(0, size.Height-top-12)), len(scopes.Get()) > 0}
+		return geometry{top, min(w, max(0, size.Width-24)), min(h, max(0, size.Height-top-12)), len(scopes.Get().ids) > 0}
 	})
 	title := func() string { return message(c, readers.Resolve(o.Title, o.TitleFunc), "paletteTitle") }
 	back.Style(s.Direction(s.Vertical), s.Justify(s.Start), s.Align(s.Center), s.Dynamic(func() s.Attr {
@@ -220,7 +208,7 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 	dialog := paletteDialog{results: results, active: active, editor: editor.Element}
 	choose := func(id string) {
 		if live() && o.OnChoose != nil && results.Peek().selectable(id) {
-			dialog.held = ui.Element{}
+			dialog.generation++
 			active.Set("")
 			p.Open.Set(false)
 			o.OnChoose(id)
@@ -256,7 +244,7 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 				return false
 			}
 			query := p.Query.Peek()
-			dialog.held = ui.Element{}
+			dialog.generation++
 			p.Open.Set(false)
 			o.OnSearch(query)
 			if p.Open.Peek() {

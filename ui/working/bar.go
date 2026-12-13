@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -168,7 +170,10 @@ type roundSlot struct {
 // Details control at the trailing edge. Bind changing observations with a
 // signal, memo or function. The reserved slot survives hiding and round changes.
 func WorkingBar[V BarValue](v V) ui.Element {
-	opts := source[BarOptions](v)
+	return mountWorkingBar(source[BarOptions](v))
+}
+
+func mountWorkingBar(opts ui.Reader[BarOptions]) ui.Element {
 	slot := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Dynamic(func() s.Attr {
 		o := opts.Get()
 		h, inset := float32(36), float32(0)
@@ -197,7 +202,7 @@ func WorkingBar[V BarValue](v V) ui.Element {
 
 func renderWorkingBar(opts ui.Reader[BarOptions]) {
 	c := ui.Current()
-	state := ui.NewMemo(func() barState { return presentation(opts.Get(), i18n.ResolveLocaleIn(c)) })
+	state := readers.Memo(func() barState { return presentation(opts.Get(), i18n.ResolveLocaleIn(c)) })
 	root := ui.Row().Style(s.Size(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7), s.Dynamic(func() s.Attr {
 		b := state.Get()
 		switch {
@@ -213,11 +218,11 @@ func renderWorkingBar(opts ui.Reader[BarOptions]) {
 	}))
 	var clock workingBarClock
 	var face workingFaceTransition
-	bindPaint(root, state, func() { face.ready = false; clock.moving = false }, face.paint)
+	bindStatePaint(root, state, func() { face.ready = false; clock.moving = false }, face.paint)
+	tokens := paintutil.ObserveTheme(root)
 	root.Children(func() {
-		tokens := metricPalette()
 		ui.Show(func() bool { return !state.Get().hideActivity }, func() {
-			activity(ui.NewMemo(func() activityState {
+			activity(readers.Memo(func() activityState {
 				b := state.Get()
 				return activityState{ActivityOptions: ActivityOptions{Variant: b.variant, Active: b.active, OrbPhase: b.phase, ReduceMotion: b.reduced}, thinking: b.thinking, kind: b.kind, minimal: b.minimal}
 			}), &face, &clock)
@@ -243,7 +248,7 @@ func renderWorkingBar(opts ui.Reader[BarOptions]) {
 			}, func() { ui.Spacer().Style(s.MinWidth(4)) })
 			row := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(opts.Peek().Trailing)
 			size := row.Size()
-			ui.Watch(size.Get, func(v, _ ui.Size) { trailingWidth.Set(v.Width) })
+			ui.Watch(func() float32 { return size.Get().Width }, func(w, _ float32) { trailingWidth.Set(w) })
 		})
 	})
 }
@@ -256,14 +261,14 @@ type barFit struct {
 func renderBarMetrics(root ui.Element, opts ui.Reader[BarOptions], state ui.Reader[barState], preferred, trailingWidth ui.Reader[float32], tokens ui.Reader[*theme.Tokens]) {
 	c := ui.Current()
 	size := root.Size()
-	data := ui.NewMemoFunc(func() MetricsOptions { return opts.Get().MetricsOptions }, nil)
+	data := readers.Func[MetricsOptions](func() MetricsOptions { return opts.Get().MetricsOptions })
 	open := ui.NewSignal(false)
 	label := ui.NewMemo(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "metricsDetails", nil) })
 	fullWidth := ui.NewMemo(func() float32 {
 		font := tokens.Get().Typography
 		return metricsDetailButtonWidth(c, label.Get(), font)
 	})
-	fit := ui.NewMemo(func() barFit {
+	fit := readers.Memo(func() barFit {
 		b := state.Get()
 		// Compression depends only on fixed slots, so wording changes
 		// cannot move the Details button.

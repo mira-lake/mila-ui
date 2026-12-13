@@ -25,7 +25,7 @@ func chevron(open func() bool, reduced ui.Reader[bool], size float32, ink func()
 	c := ui.Current()
 	angle := ui.NewAnimated(0, motion.DisclosureTurn())
 	first := true
-	ui.Watch(func() [2]bool { return [2]bool{open(), reduced.Get()} }, func(state, _ [2]bool) {
+	readers.WatchSnapshot(func() [2]bool { return [2]bool{open(), reduced.Get()} }, func(state, _ [2]bool) {
 		target := float32(-90)
 		if state[0] {
 			target = 0

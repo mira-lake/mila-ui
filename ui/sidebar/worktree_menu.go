@@ -398,7 +398,7 @@ func WorktreeActionMenu(s *menu.ActionMenuState, o WorktreeMenuOptions, contextT
 
 // WorktreeActionMenuFunc updates a mounted menu from the host's reactive source.
 func WorktreeActionMenuFunc(state *menu.ActionMenuState, source func() WorktreeMenuOptions, contextTarget ui.Element) ui.Element {
-	read := ui.NewMemoFunc(source, nil)
+	read := ui.NewMemo(func() *WorktreeMenuOptions { o := source(); return &o })
 	branch := func() string {
 		if t := strings.TrimSpace(read.Get().Branch); t != "" {
 			return t
@@ -418,7 +418,7 @@ func WorktreeActionMenuFunc(state *menu.ActionMenuState, source func() WorktreeM
 		ContextOnlyFunc:  func() bool { return read.Get().ContextOnly },
 		DisabledFunc:     func() bool { return read.Get().Disabled },
 		MaxHeightFunc:    func() float32 { return read.Get().MaxHeight },
-		ActionsFunc:      func() []menu.ActionItem { return WorktreeMenuItems(read.Get()) },
-		TitleFunc:        branch, DetailFunc: func() string { return WorktreeMenuHeaderDetail(read.Get()) }, HeaderIcon: icons.GitBranch(),
+		ActionsFunc:      func() []menu.ActionItem { return WorktreeMenuItems(*read.Get()) },
+		TitleFunc:        branch, DetailFunc: func() string { return WorktreeMenuHeaderDetail(*read.Get()) }, HeaderIcon: icons.GitBranch(),
 	}, contextTarget)
 }

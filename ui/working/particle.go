@@ -55,7 +55,7 @@ func particleFigureView(opts ui.Reader[ParticleOrbOptions], figure particleFigur
 	size := func() s.Length { return s.Length(particleSize(opts.Get().Size)) }
 	root := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
 	var animation particleOrbMotion
-	bindPaint(root, opts, animation.pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, o ParticleOrbOptions, allowed bool) paintRate {
+	bindStatePaint(root, opts, animation.pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, o ParticleOrbOptions, allowed bool) paintRate {
 		return animation.paint(p, r, tok, o, figure, allowed)
 	})
 	return root

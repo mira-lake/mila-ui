@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
@@ -36,32 +37,49 @@ func (v *panelView) empty() bool {
 	return len(v.state.results) == 0
 }
 
+func (st *State) selectedKey() string {
+	if st.selection().hit.document == nil {
+		return ""
+	}
+	return st.keyStrs[st.selected]
+}
+
 func (v *panelView) matches() {
 	st := v.state
 	submitted := ui.NewMemo(st.RanQuery)
-	query := ui.NewMemoFunc(func() searchmatch.Query {
-		return searchmatch.Compile(submitted.Get(), searchmatch.ModeSubstring)
-	}, nil)
-	chosen := ui.NewSignal(v.selected.Peek().hit)
-	list := ui.List(func() []hitKey { v.batch.Get(); return st.keys }, func(k hitKey) hitKey { return k }, func(k hitKey, row ui.ListRow) {
-		if i, ok := st.byID[k.id]; ok && st.keys[i] == k {
-			v.row(st.results[i], k, row, query.Peek())
-		}
-	}).RowHeight(80).Select(chosen).SelectionColor(s.Transparent).RowLabel(func(k hitKey) string {
-		i, ok := st.byID[k.id]
-		if !ok || st.keys[i] != k {
+	query := ui.NewMemo(func() *searchmatch.Query {
+		q := searchmatch.Compile(submitted.Get(), searchmatch.ModeSubstring)
+		return &q
+	})
+	chosen := ui.NewSignal(st.selectedKey())
+	list := ui.List[string, string](func() []string { v.batch.Get(); return st.keyStrs }, func(k string) string { return k }, func(key string, row ui.ListRow) {
+		// A new receipt may reuse the automation key for a different hit.
+		mount.Keyed(func() hitKey {
+			v.batch.Get()
+			if i, ok := st.byKey[key]; ok {
+				return st.results[i].hitKey(st.searchID)
+			}
+			return hitKey{}
+		}, func(k hitKey) {
+			if k.document != nil {
+				v.row(st.results[st.byKey[key]], k, row, *query.Peek())
+			}
+		})
+	}).RowHeight(80).Select(chosen).SelectionColor(s.Transparent).RowLabel(func(k string) string {
+		i, ok := st.byKey[k]
+		if !ok {
 			return ""
 		}
 		r := st.results[i]
-		return fmt.Sprintf("%s · %s · %d:%d", k.document.title, k.document.path, r.line, r.column)
+		return fmt.Sprintf("%s · %s · %d:%d", r.document.title, r.document.path, r.line, r.column)
 	}).Role(ui.RoleListBox).Label(v.label("Matches"))
 	v.list = list.Element.Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(6)).Hidden(v.empty).Disabled(func() bool { return !v.hasHit() })
 	v.list.OnChange(func() {
 		key := chosen.Peek()
-		if i, ok := st.byID[key.id]; ok && st.keys[i] == key && v.current() {
+		if i, ok := st.byKey[key]; ok && v.current() {
 			st.selectIndex(i)
 		} else {
-			chosen.Set(st.selection().hit)
+			chosen.Set(st.selectedKey())
 		}
 	}).OnShortcut(0, ui.KeyEscape, func() {
 		if v.available() {
@@ -77,12 +95,12 @@ func (v *panelView) matches() {
 		index int
 	}
 	readers.WatchSnapshot(func() cursor { st.track(); return cursor{v.selected.Get().hit, st.selected} }, func(cur, _ cursor) {
-		chosen.Set(cur.hit)
+		chosen.Set(st.selectedKey())
 		if cur.hit.document != nil {
 			list.ScrollTo(cur.index, 0)
 		}
 	})
-	ui.Watch(func() s.Color { return v.tokens.Get().Focus.Ring }, func(color, _ s.Color) { v.list.FocusRingColor(color) })
+	readers.WatchSnapshot(func() s.Color { return v.tokens.Get().Focus.Ring }, func(color, _ s.Color) { v.list.FocusRingColor(color) })
 }
 
 func (v *panelView) row(r Result, k hitKey, row ui.ListRow, q searchmatch.Query) {
@@ -95,7 +113,7 @@ func (v *panelView) row(r Result, k hitKey, row ui.ListRow, q searchmatch.Query)
 	face := ui.Column().KeepFocus().AccessHidden(true).OnHover(hover.Set).OnPress(press.Set)
 	v.action(face, func() activation {
 		i, ok := st.byID[k.id]
-		return activation{blocked: !ok || st.keys[i] != k || st.query.Peek() != st.ran}
+		return activation{blocked: !ok || st.results[i].hitKey(st.searchID) != k || st.query.Peek() != st.ran}
 	}, func(clicks int) {
 		st.selectIndex(st.byID[k.id])
 		if v.narrow() || clicks == 2 {
@@ -129,10 +147,7 @@ func (v *panelView) row(r Result, k hitKey, row ui.ListRow, q searchmatch.Query)
 		if !selected.Peek() {
 			return
 		}
-		t := v.tokens.Peek()
-		if nt := p.Theme(); nt != nil && (t.Native == nil || *nt != *t.Native) {
-			t = theme.TokensPtrFor(nt)
-		}
+		t := paintutil.PaintTokens(v.tokens.Peek(), p.Theme())
 		inset, width := float32(3), float32(2.5)
 		if t.Traits.StrokeElevation {
 			inset, width = 4, 2

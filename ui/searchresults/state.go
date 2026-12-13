@@ -37,7 +37,8 @@ type State struct {
 	searchID                *byte
 	ran                     string
 	results                 []Result
-	keys                    []hitKey
+	keyStrs                 []string
+	byKey                   map[string]int
 	byID                    map[string]int
 	byDocument              map[string]int
 	selected                int
@@ -98,7 +99,7 @@ func (s *State) Begin(query string) Request {
 	s.inputEpoch++
 	request := Request{query: query, identity: new(byte)}
 	s.request, s.searchID, s.ran = request, request.identity, query
-	s.results, s.keys, s.byID = nil, nil, nil
+	s.results, s.keyStrs, s.byID, s.byKey = nil, nil, nil, nil
 	s.byDocument = nil
 	s.selected = -1
 	s.failure = ""
@@ -124,7 +125,8 @@ func (s *State) Apply(request Request, batch Batch) bool {
 		return false
 	}
 	var rows []Result
-	var keys []hitKey
+	var keys []string
+	var byKey map[string]int
 	var ids map[string]int
 	firstHit := map[string]int{}
 	if batch.Error == "" {
@@ -132,7 +134,8 @@ func (s *State) Apply(request Request, batch Batch) bool {
 			return false
 		}
 		rows = make([]Result, 0, len(batch.Results))
-		keys = make([]hitKey, 0, len(batch.Results))
+		keys = make([]string, 0, len(batch.Results))
+		byKey = make(map[string]int, len(batch.Results))
 		ids = make(map[string]int, len(batch.Results))
 		for _, r := range batch.Results {
 			_, duplicate := ids[r.id]
@@ -152,12 +155,19 @@ func (s *State) Apply(request Request, batch Batch) bool {
 				r.pathRanges = Find(r.document.path, request.query)
 			}
 			rows = append(rows, r)
-			keys = append(keys, r.hitKey(s.searchID))
+			var key string
+			if old, ok := s.byID[r.id]; ok {
+				key = s.keyStrs[old]
+			} else {
+				key = r.hitKey(s.searchID).String()
+			}
+			byKey[key] = len(keys)
+			keys = append(keys, key)
 		}
 	}
 	old := s.selection()
 	index := s.selected
-	s.results, s.keys, s.byID = rows, keys, ids
+	s.results, s.keyStrs, s.byID, s.byKey = rows, keys, ids, byKey
 	s.byDocument = firstHit
 	s.selected = -1
 	if i, ok := ids[old.hit.id]; ok {
@@ -221,10 +231,10 @@ type selectionKey struct {
 }
 
 func (s *State) selection() selectionKey {
-	if s.selected < 0 || s.selected >= len(s.keys) || s.query.Peek() != s.ran {
+	if s.selected < 0 || s.selected >= len(s.results) || s.query.Peek() != s.ran {
 		return selectionKey{}
 	}
-	return selectionKey{s.keys[s.selected], s.serial}
+	return selectionKey{s.results[s.selected].hitKey(s.searchID), s.serial}
 }
 
 // Select chooses a stable hit without opening its object. An explicit choice
@@ -250,7 +260,7 @@ func (s *State) Close() {
 	s.inputEpoch++
 	s.request = Request{}
 	s.searchID = nil
-	s.results, s.keys, s.byID = nil, nil, nil
+	s.results, s.keyStrs, s.byID, s.byKey = nil, nil, nil, nil
 	s.byDocument = nil
 	s.selected = -1
 	s.loading, s.complete, s.focusQuery = false, false, false

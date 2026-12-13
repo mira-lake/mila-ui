@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -51,8 +52,11 @@ type ActivityOptions struct {
 // and 20 for the other variants. Provide an adjacent truthful status label.
 // Enabled, visible markers request paint-only updates while animating.
 func WorkingActivity[V ActivityValue](o V) ui.Element {
-	opts := source[ActivityOptions](o)
-	return activity(ui.NewMemo(func() activityState {
+	return mountActivity(source[ActivityOptions](o))
+}
+
+func mountActivity(opts ui.Reader[ActivityOptions]) ui.Element {
+	return activity(readers.Memo(func() activityState {
 		return activityState{ActivityOptions: opts.Get()}
 	}), nil, nil)
 }
@@ -88,7 +92,7 @@ func activity(state ui.Reader[activityState], face *workingFaceTransition, clock
 			particles.pause()
 		}
 	}
-	bindPaint(root, state, pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, o activityState, allowed bool) paintRate {
+	bindStatePaint(root, state, pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, o activityState, allowed bool) paintRate {
 		if variant != o.Variant {
 			variant, dot, orb, particles = o.Variant, workingDotMotion{}, workingOrbMotion{}, nil
 		}

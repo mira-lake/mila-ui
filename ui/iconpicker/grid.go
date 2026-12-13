@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -32,11 +34,11 @@ func gridRowHeightFor(tok *theme.Tokens) float32 {
 	return gridCellSize + 2*gridRingExtent(tok)
 }
 
-func paintTokens(p *ui.Painter, base *theme.Tokens) *theme.Tokens {
-	if native := p.Theme(); native != nil && native != base.Native && (base.Native == nil || *native != *base.Native) {
-		return theme.TokensPtrFor(native)
+func (g *gridData) row(k string) iconRow {
+	if i, ok := g.byKey[k]; ok {
+		return g.rows[i]
 	}
-	return base
+	return iconRow{}
 }
 
 // groupedGrid mounts a single virtual list. Headers participate in scrolling
@@ -45,34 +47,40 @@ func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 	c := ui.Current()
 	selected := ui.NewSelector(p.value)
 	var current *ui.Selector[string]
-	p.list = ui.List(func() []iconRow { return p.data.Get().rows }, iconRow.key, func(row iconRow, _ ui.ListRow) {
-		if row.header() {
-			ui.Text(func() string {
-				if row.other {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "iconPickerOther", nil)
-				}
-				return row.heading
-			}).Role(ui.RoleHeading).Level(3).Style(s.Width(s.Fill), s.Height(gridHeaderHeight), s.FontWeight(600),
-				s.Dynamic(func() s.Attr {
-					t := p.tokens.Get()
-					return s.Of(s.Padding(5, gridRingExtent(t)), s.FontSize(t.Typography.Caption),
-						s.TextColor(t.Text.Muted), s.Background(t.Surface.Overlay))
-				}))
-			return
-		}
-		ui.Row().Style(s.Width(s.Fill), s.Gap(gridCellGap), s.Align(s.Center), s.Dynamic(func() s.Attr {
-			t := p.tokens.Get()
-			return s.Of(s.Height(gridRowHeightFor(t)), s.Padding(0, gridRingExtent(t)))
-		})).Children(func() {
-			for _, name := range row.names[:row.columns] {
-				if name == "" {
-					ui.Box().Style(cellSlot)
-					continue
-				}
-				p.tile(name, selected, current)
+	p.list = ui.List[string, string](func() []string { return p.data.Get().rowKeys }, func(k string) string { return k }, func(k string, _ ui.ListRow) {
+		// The first icon can survive a change in column count or neighbors.
+		mount.Keyed(func() iconRow { return p.data.Get().row(k) }, func(row iconRow) {
+			if row == (iconRow{}) {
+				return
 			}
+			if row.header() {
+				ui.Text(func() string {
+					if row.other {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "iconPickerOther", nil)
+					}
+					return row.heading
+				}).Role(ui.RoleHeading).Level(3).Style(s.Width(s.Fill), s.Height(gridHeaderHeight), s.FontWeight(600),
+					s.Dynamic(func() s.Attr {
+						t := p.tokens.Get()
+						return s.Of(s.Padding(5, gridRingExtent(t)), s.FontSize(t.Typography.Caption),
+							s.TextColor(t.Text.Muted), s.Background(t.Surface.Overlay))
+					}))
+				return
+			}
+			ui.Row().Style(s.Width(s.Fill), s.Gap(gridCellGap), s.Align(s.Center), s.Dynamic(func() s.Attr {
+				t := p.tokens.Get()
+				return s.Of(s.Height(gridRowHeightFor(t)), s.Padding(0, gridRingExtent(t)))
+			})).Children(func() {
+				for _, name := range row.names[:row.columns] {
+					if name == "" {
+						ui.Box().Style(cellSlot)
+						continue
+					}
+					p.tile(name, selected, current)
+				}
+			})
 		})
-	}).Header(iconRow.header).Overscan(2).Label(p.title).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+	}).Header(func(k string) bool { return p.data.Peek().row(k).header() }).Overscan(2).Label(p.title).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 	active := ui.NewMemo(func() string {
 		if p.list.Focused() {
 			g, i := p.data.Get(), p.cursor.Get()
@@ -121,7 +129,7 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 	// The virtual list places replacement rows at layout. Retire filtered
 	// buttons from input and accessibility as soon as the edit is bound.
 	tile.Hidden(func() bool { return p.data.Get().index(name) < 0 })
-	bindClick(tile, &p.revision, func() { p.confirm(name) })
+	p.bindClick(tile, &p.revision, func() { p.confirm(name) })
 	glyph, _ := icons.ByName(name)
 	check := icons.Check()
 	type tileState struct{ selected, focused bool }
@@ -136,7 +144,7 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 		tile.Repaint()
 	})
 	tile.Draw(func(pt *ui.Painter, r ui.Rect) {
-		t := paintTokens(pt, p.tokens.Peek())
+		t := paintutil.PaintTokens(p.tokens.Peek(), pt.Theme())
 		radius := t.Radius.Control
 		ink := t.Text.Primary
 		if state.selected {

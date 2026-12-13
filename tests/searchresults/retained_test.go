@@ -496,3 +496,25 @@ func TestManyPreviewDocumentsReuseReadersUntilBatchReplacement(t *testing.T) {
 		t.Fatalf("after eviction mounted %d, retained %d", mounts, active)
 	}
 }
+
+func TestReplacementUnderSameAutomationKeys(t *testing.T) {
+	var state searchresults.State
+	request := state.Begin("hit")
+	first := searchresults.NewDocument("a", "v1", "First", "a", "hit one")
+	second := searchresults.NewDocument("a", "v1", "Second", "a", "hit two")
+	state.Apply(request, searchresults.Batch{Results: hits(t, first, "hit")})
+	var mounted []*searchresults.Document
+	tt := testkit.New(t, func() {
+		searchresults.Panel(&state, searchresults.Options{Width: 840, ReduceMotion: true, Preview: func(p searchresults.Preview) ui.Element {
+			mounted = append(mounted, p.Document)
+			return ui.Text(p.Document.Text())
+		}})
+	}, testkit.WithSize(860, 500))
+	if !state.Apply(request, searchresults.Batch{Results: hits(t, second, "hit")}) {
+		t.Fatal("replacement rejected")
+	}
+	tt.Frame()
+	if len(mounted) != 2 || mounted[0] != first || mounted[1] != second || !tt.HasText("Second") || tt.HasText("First") || tt.HasText("hit one") {
+		t.Fatalf("stale hit or preview after replacement: mounts=%d text=%v", len(mounted), tt.Texts())
+	}
+}

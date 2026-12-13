@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -46,7 +47,10 @@ func Rail[V ui.ListValue[Entry]](s *State, entries V, o Options) ui.Element {
 	if s == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	src := listSource(entries)
+	return mountRailSource(s, listSource(entries), o)
+}
+
+func mountRailSource(s *State, src entrySource, o Options) ui.Element {
 	if o.StateFunc != nil {
 		stateMemo := ui.NewMemo(o.StateFunc)
 		host := ui.Column().Style(sAttrShrinkZero)
@@ -71,7 +75,7 @@ type railDimensions struct {
 
 type railViewport struct {
 	rows   *ui.Signal[*entrySnapshot]
-	dims   *ui.Memo[railDimensions]
+	dims   ui.Reader[railDimensions]
 	scroll *ui.ScrollState
 }
 
@@ -96,11 +100,11 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	reducedDyn := o.ReduceMotionFunc != nil || !o.ReduceMotion
 	// Available rows must be visible even when ActiveIDFunc awaits an Async.
-	initial := ui.Untrack(src.readView)
+	initial := readers.UntrackValue(src.readView)
 	rows := ui.NewSignal(snapshotEntries(nil, initial.EntryCount(), initial.entryAt)).OwnedWrite()
 	view := &railViewport{
 		rows: rows,
-		dims: ui.NewMemo(func() railDimensions {
+		dims: readers.Memo(func() railDimensions {
 			w, pitch, inset := messagenavcore.RailDimensions(c.Preferences().Pointer == ui.PointerCoarse)
 			h := messagenavcore.RailHeight(readHeight(), len(rows.Get().items), pitch)
 			return railDimensions{w, h, pitch, inset}
@@ -121,11 +125,11 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 		)
 
 	rootInView := root.InView(ui.InViewOptions{})
-	probe := attachDisabledProbe(root, true, nil, nil)
+	probe := paintutil.ObserveHost(root)
 	tokens := probe.Tokens()
-	rtlReader := watchElementRTL(c, root)
+	rtlReader := mount.WatchRTL(c, root)
 	winHidden, winActive := c.WindowHidden(), c.WindowActive()
-	visibility := ui.NewMemo(func() railVisibility {
+	visibility := readers.Memo(func() railVisibility {
 		return railVisibility{
 			hidden:   winHidden.Get(),
 			active:   winActive.Get(),
@@ -146,14 +150,14 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 	preview := newRailPreview(reduced, reducedDyn)
 	stepPreview := preview.bind(&st.core, view, func() railPreviewRequest {
 		vis := visibility.Peek()
-		if vis.paused() || probe.DisabledNow() {
+		if vis.paused() || probe.IsDisabledSync() {
 			return railPreviewRequest{unavailable: true}
 		}
 		if ui.Untrack(suppressed) {
 			return railPreviewRequest{suppressed: true}
 		}
 		if ui.Untrack(keyboardActive) {
-			return railPreviewRequest{keyboard: true, key: selection.key.Peek()}
+			return railPreviewRequest{keyboard: true, key: selection.previewKey()}
 		}
 		if vis.canHover() && pointer.over.Peek() {
 			return railPreviewRequest{key: pointer.hovered}
@@ -177,7 +181,7 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 		}
 	})
 
-	wave := ui.NewMemo(func() railWave {
+	wave := readers.Memo(func() railWave {
 		vis := visibility.Get()
 		w := railWave{
 			active:    selection.active.Get(),
@@ -197,7 +201,7 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 		return w
 	})
 	hover := func(key entryRowKey, y float32, move bool) {
-		if !visibility.Peek().canHover() || probe.DisabledNow() {
+		if !visibility.Peek().canHover() || probe.IsDisabledSync() {
 			return
 		}
 		previous := pointer.hovered
@@ -213,9 +217,9 @@ func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[
 	var anchor ui.Element
 	root.Children(func() {
 		anchor = preview.mountAnchor()
-		list = selection.list(view.scroll, readLabel, func(id string) {
+		list = selection.list(view.scroll, readLabel, func(id, _ string) {
 			b := mountRailButton(id, view, readActiveID, activeDyn, readPendingID)
-			rowBlocked := attachSelfReleaseGuard(b, probe)
+			rowBlocked := mount.GuardSelfRelease(b, probe)
 			selection.bindPress(b)
 			pressed := pointer.bindRow(b, makeRowKey(id), hover, stepPreview)
 			b.OnClick(func() {

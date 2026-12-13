@@ -8,7 +8,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -33,9 +36,9 @@ func metricProvenance(m Metric, includeDetail bool) string {
 	return strings.Join(parts, " · ")
 }
 
-type metricDetailGroup struct {
-	title   string
-	metrics []Metric
+type detailGroups struct {
+	titles  []string
+	byTitle map[string][]Metric
 }
 
 func parseMetricPercent(m Metric) (float32, bool) {
@@ -94,7 +97,7 @@ func metricsDetailButtonWidth(c *ui.Context, label string, font theme.Typography
 	return max(float32(52), float32(math.Ceil(float64(w)))+14)
 }
 
-func metricsDetailButton(open *ui.Signal[bool], label *ui.Memo[string], fit *ui.Memo[barFit], reduce func() bool) ui.Element {
+func metricsDetailButton(open *ui.Signal[bool], label *ui.Memo[string], fit ui.Reader[barFit], reduce func() bool) ui.Element {
 	return button.Button(label, button.Options{
 		Style: button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotionFunc: reduce},
 		Content: func() {
@@ -118,43 +121,22 @@ func metricsDetailButton(open *ui.Signal[bool], label *ui.Memo[string], fit *ui.
 // A secondary press can transfer capture to this button while the primary
 // button is still down elsewhere. Accept only a matching primary release.
 func detailAction(b ui.Element, action func()) {
-	var primary, blocked bool
-	b.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			primary, blocked = ev.Button == 0, false
-		case ui.InputPointerUp:
-			if ev.Button == 0 {
-				blocked = ev.Canceled || !primary
-			}
-			primary = false
-		case ui.InputKeyDown:
-			blocked = false
+	guard := mount.GuardPress(b, nil, nil, nil)
+	b.OnClick(func() {
+		if guard.AllowClick() {
+			action()
 		}
-	}).OnClick(func() {
-		if blocked {
-			blocked = false
-			return
-		}
-		action()
 	})
 }
 
 func metricDetails(anchor ui.Element, open *ui.Signal[bool], opts ui.Reader[MetricsOptions], location string) {
 	c := ui.Current()
-	// A disabled ancestor may change during dispatch, before another paint.
-	// Its zero-size child has a singular native pose only while disabled.
-	var probe ui.Element
-	anchor.Children(func() {
-		probe = ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(0),
-			s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-	})
-	enabled := func() bool { _, _, ok := probe.WindowToLocal(0, 0); return ok }
+	probe := paintutil.DisabledProbe(anchor)
 	available := overlay.WatchAnchor(anchor, open, nil)
 	ref := opts.Peek().Snapshot.Ref
 	current := func() bool {
 		o := opts.Peek()
-		return enabled() && o.Slot == ref && o.Snapshot.Ref == ref && (location != "round" || o.Snapshot.Terminal)
+		return probe.Valid() && !paintutil.DisabledNow(anchor, probe) && o.Slot == ref && o.Snapshot.Ref == ref && (location != "round" || o.Snapshot.Terminal)
 	}
 	detailAction(anchor, func() {
 		if current() {
@@ -222,29 +204,25 @@ func groupedDetails(opts ui.Reader[MetricsOptions], locale string, basisOpen *ui
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 0, 8, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline }))).Children(func() {
 		ui.Text(title).Style(s.FontWeight(600), theme.Style(func(t *theme.Tokens) s.Attr { return s.FontSize(t.Typography.Body) }))
 	})
-	groups := ui.NewMemoFunc(func() []metricDetailGroup {
+	groups := ui.NewMemo(func() *detailGroups {
 		o := opts.Get()
 		metrics := o.Snapshot.Metrics
 		if o.DetailIDs != nil {
 			metrics = selectedMetrics(metrics, o.DetailIDs)
 		}
-		var out []metricDetailGroup
-		index := make(map[string]int, len(metrics))
+		g := &detailGroups{byTitle: make(map[string][]Metric)}
 		for _, m := range metrics {
-			i, ok := index[m.Group]
-			if !ok {
-				i = len(out)
-				index[m.Group] = i
-				out = append(out, metricDetailGroup{title: m.Group})
+			if _, ok := g.byTitle[m.Group]; !ok {
+				g.titles = append(g.titles, m.Group)
 			}
-			out[i].metrics = append(out[i].metrics, m)
+			g.byTitle[m.Group] = append(g.byTitle[m.Group], m)
 		}
-		return out
-	}, nil)
-	ui.ForStore(groups, func(g metricDetailGroup) string { return g.title }, func(g *ui.Store[metricDetailGroup]) {
-		name := g.Peek().title
+		return g
+	})
+	titles := func() []string { return groups.Get().titles }
+	ui.For(titles, func(name string) string { return name }, func(name string) {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(2), theme.Style(func(t *theme.Tokens) s.Attr {
-			if all := groups.Get(); len(all) > 1 && all[0].title != name {
+			if all := titles(); len(all) > 1 && all[0] != name {
 				return s.Of(s.Padding(6, 0, 0, 0), s.BorderWidth(1, 0, 0, 0), s.BorderColor(t.Border.Hairline))
 			}
 			return s.Attr{}
@@ -252,8 +230,8 @@ func groupedDetails(opts ui.Reader[MetricsOptions], locale string, basisOpen *ui
 			if name != "" {
 				ui.Text(name).Style(s.FontWeight(500), s.Padding(2, 0), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted)) }))
 			}
-			items := ui.NewMemoFunc(func() []descriptions.DescriptionItem {
-				metrics := g.Get().metrics
+			items := readers.MemoFunc(func() []descriptions.DescriptionItem {
+				metrics := groups.Get().byTitle[name]
 				list := make([]descriptions.DescriptionItem, len(metrics))
 				for i, m := range metrics {
 					toned := m.effectiveTone() != MetricToneDefault
@@ -262,8 +240,8 @@ func groupedDetails(opts ui.Reader[MetricsOptions], locale string, basisOpen *ui
 					if toned {
 						id := m.ID
 						list[i].Content = func() {
-							item := ui.NewMemo(func() Metric {
-								lookup := metricLookup{metrics: g.Get().metrics}
+							item := readers.Memo(func() Metric {
+								lookup := metricLookup{metrics: groups.Get().byTitle[name]}
 								if it := lookup.find(id); it != nil {
 									return *it
 								}

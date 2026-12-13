@@ -127,7 +127,7 @@ func (s *ArchivedSessionsState) DismissTransient() {
 	}
 	s.pendingDeleteTargets = nil
 	for _, st := range s.restoreUndos {
-		if st != nil && ui.Untrack(st.Phase) == button.UndoPending {
+		if st != nil && readers.UntrackValue(st.Phase) == button.UndoPending {
 			st.Reset()
 		}
 	}
@@ -311,7 +311,7 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) {
 			delete(s.restoreTargets, rowID)
 			continue
 		}
-		if st != nil && ui.Untrack(st.Phase) == button.UndoPending {
+		if st != nil && readers.UntrackValue(st.Phase) == button.UndoPending {
 			if target, ok := s.restoreTargets[rowID]; !ok || !s.matchesRestoreTarget(rowID, target) {
 				st.Reset()
 				delete(s.restoreTargets, rowID)
@@ -370,7 +370,8 @@ func ArchivedSessionsViewFunc(s *ArchivedSessionsState, source func() ([]Archive
 	}
 	src := ui.NewMemo(func() *archiveSource { s.revision.Get(); entries, o := source(); return &archiveSource{entries, o} })
 	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0))
-	blocked := disabledProbe(root)
+	probe := paintutil.DisabledProbe(root)
+	blocked := func() bool { return !probe.Valid() || paintutil.DisabledNow(root, probe) }
 	root.Children(func() {
 		ui.DynamicOn(func() string { return src.Get().o.SourceID }, func(id string) {
 			v := &archiveView{state: s, src: src, sourceID: id, blocked: blocked, batch: ui.NewSignal(s.BatchMode).OwnedWrite(), query: ui.NewSignal(s.Query).OwnedWrite(), changed: ui.NewSignal(struct{}{}).OwnedWrite(), open: ui.NewSignal(false).OwnedWrite()}
@@ -458,7 +459,7 @@ func (v *archiveView) mount() {
 		}
 	}
 	reduce := func() bool { return v.src.Get().o.ReduceMotion }
-	treetable.CollectionView(s.tree, ui.Untrack(columns), v.cell, treetable.CollectionOptions{
+	treetable.CollectionView(s.tree, readers.UntrackValue(columns), v.cell, treetable.CollectionOptions{
 		TitleFunc: title, SubtitleFunc: func() string {
 			if n := live(); n > 0 {
 				return i18n.Text("archivedSessionsCount", map[string]any{"count": n})

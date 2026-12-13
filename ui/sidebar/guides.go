@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -62,7 +63,7 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 		if !row.Valid() {
 			return
 		}
-		it := ui.Untrack(item)
+		it := readers.UntrackValue(item)
 		n := it.node()
 		o := v.source.Peek().o
 		tok := theme.TokensPtrFor(p.Theme())
@@ -123,7 +124,7 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 		if !row.Valid() {
 			return
 		}
-		it := ui.Untrack(item)
+		it := readers.UntrackValue(item)
 		tok := theme.TokensPtrFor(p.Theme())
 		if v.source.Peek().o.TreeGuides {
 			rect = connectedRowPillRect(rect, it.depth, c.Direction() == ui.RightToLeft)

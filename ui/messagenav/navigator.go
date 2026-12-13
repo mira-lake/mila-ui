@@ -142,6 +142,10 @@ func Navigator[V ui.ListValue[Entry]](s *NavigatorState, entries V, o NavigatorO
 		return ui.Element{}
 	}
 	readEntries, entriesDyn, _ := readers.InitialList[Entry](entries)
+	return mountNavigatorSource(s, readEntries, entriesDyn, o)
+}
+
+func mountNavigatorSource(s *NavigatorState, readEntries func() []Entry, entriesDyn bool, o NavigatorOptions) ui.Element {
 	if o.StateFunc != nil {
 		readState := o.StateFunc
 		stateMemo := ui.NewMemo(readState)
@@ -239,7 +243,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 			st.core.FallbackPrefs = next
 			fallbackPrefsSig.Set(np)
 		}
-		if fn := ui.Untrack(readOnPrefsChange); fn != nil {
+		if fn := readers.UntrackValue(readOnPrefsChange); fn != nil {
 			fn(np)
 		}
 	}
@@ -283,10 +287,10 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 			}),
 		)
 
-	probe := attachDisabledProbe(root, true, nil, nil)
+	probe := paintutil.ObserveHost(root)
 	tokens := probe.Tokens()
-	rtlReader := watchElementRTL(c, root)
-	isDisabledNow := func() bool { return probe.DisabledNow() }
+	rtlReader := mount.WatchRTL(c, root)
+	isDisabledNow := probe.IsDisabledSync
 
 	var anchor ui.Element
 	var activePanel ui.Element
@@ -409,7 +413,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 				return s.Of(attrs...)
 			}))
 
-		triggerBlocked := attachSelfReleaseGuard(anchor, probe)
+		triggerBlocked := mount.GuardSelfRelease(anchor, probe)
 		anchor.OnClick(func() {
 			if triggerBlocked() || isDisabledNow() || winHidden.Peek() {
 				return
@@ -627,7 +631,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 								s.Size(s.Px(26), s.Px(26)),
 								paintutil.ControlRadius(tokens),
 							)
-						refreshBlocked := attachSelfReleaseGuard(refreshBtn, probe)
+						refreshBlocked := mount.GuardSelfRelease(refreshBtn, probe)
 						refreshBtn.OnClick(func() {
 							if !checkAvailable() {
 								return
@@ -635,7 +639,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 							if refreshBlocked() || ui.Untrack(readRefreshing) {
 								return
 							}
-							if fn := ui.Untrack(readOnRefresh); fn != nil {
+							if fn := readers.UntrackValue(readOnRefresh); fn != nil {
 								fn()
 							}
 						})
@@ -674,7 +678,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 							s.Size(s.Px(26), s.Px(26)),
 							paintutil.ControlRadius(tokens),
 						)
-					closeBlocked := attachSelfReleaseGuard(closeBtn, probe)
+					closeBlocked := mount.GuardSelfRelease(closeBtn, probe)
 					closeBtn.OnClick(func() {
 						if !checkAvailable() {
 							return
@@ -720,7 +724,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 						st.core.Dismiss(&open)
 						openSig.Set(open)
 					}
-					if fn := ui.Untrack(readOnNavigate); fn != nil {
+					if fn := readers.UntrackValue(readOnNavigate); fn != nil {
 						fn(id)
 					}
 					if shouldDismiss {
@@ -813,7 +817,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 						s.Gap(8),
 						paintutil.ControlRadius(tokens),
 					)
-					latestBlocked := attachSelfReleaseGuard(latest, probe)
+					latestBlocked := mount.GuardSelfRelease(latest, probe)
 					latest.OnClick(func() {
 						if !checkAvailable() {
 							return
@@ -827,7 +831,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 							st.core.Dismiss(&open)
 							openSig.Set(open)
 						}
-						if fn := ui.Untrack(readOnLatest); fn != nil {
+						if fn := readers.UntrackValue(readOnLatest); fn != nil {
 							fn()
 						}
 						if shouldDismiss {

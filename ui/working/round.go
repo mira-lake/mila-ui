@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -18,7 +19,7 @@ func metricsRoundDetailButton(open *ui.Signal[bool], opts ui.Reader[MetricsOptio
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "metricsDetails", nil) }
-	alert := ui.NewMemo(func() MetricTone { return snapshotAlertTone(opts.Get().Snapshot.Metrics) })
+	alert := readers.Memo(func() MetricTone { return snapshotAlertTone(opts.Get().Snapshot.Metrics) })
 	var b ui.Element
 	badge.BadgeBox(func() badge.Options {
 		palette, hasAlert := metricTonePalette(tokens.Get(), alert.Get())
@@ -204,15 +205,18 @@ func roundActions(opts ui.Reader[MetricsOptions]) ui.Reader[float32] {
 // slot. Readings stay on one line, with flagged readings prioritized when
 // space is limited. An observation for another round dismisses open details.
 func RoundMetrics[V MetricsValue](v V) ui.Element {
-	opts := source[MetricsOptions](v)
-	slot := ui.NewMemo(func() roundSlot {
+	return mountRoundMetrics(source[MetricsOptions](v))
+}
+
+func mountRoundMetrics(opts ui.Reader[MetricsOptions]) ui.Element {
+	slot := readers.Memo(func() roundSlot {
 		o := opts.Get()
 		return roundSlot{o.Snapshot.Ref, o.Snapshot.Terminal && o.Snapshot.Ref == o.Slot}
 	})
 	root := ui.Box().Style(s.Height(36), s.Width(s.Fill), s.MinWidth(0), s.BorderWidth(1, 0, 0, 0)).
 		Hidden(func() bool { return !slot.Get().show })
+	tokens := paintutil.ObserveTheme(root)
 	return root.Children(func() {
-		tokens := metricPalette()
 		root.Style(s.BorderColor(func() s.Color { return tokens.Get().Border.Hairline }))
 		mount.Keyed(slot.Get, func(k roundSlot) {
 			if !k.show {
@@ -234,14 +238,14 @@ func RoundMetrics[V MetricsValue](v V) ui.Element {
 					ui.Box().Style(s.Width(reserve), s.Height(1), s.NoShrink(true)).AccessHidden(true)
 				})
 				ui.Row().Style(s.Basis(0), s.Grow(1), s.MinWidth(0), s.Height(30), s.Gap(roundReadingSepGap), s.Align(s.Center), s.Justify(s.End), s.Overflow(s.Clip)).Children(func() {
-					items := ui.NewMemoFunc(func() []reading {
+					items := observeReadings(func() []reading {
 						budget := width.Get().Width - compactDetailButtonSize - theme.SpaceInline
 						if w := reserve.Get(); w > 0 {
 							budget -= w + theme.SpaceInline
 						}
 						_ = c.Locale()
 						return roundReadings(c, tokens.Get().Typography, opts.Get(), budget)
-					}, nil)
+					})
 					renderReadings(items, true, func() bool { return false })
 				})
 				anchor := metricsRoundDetailButton(open, opts)

@@ -112,25 +112,9 @@ func ActionRow(label string, icon *ui.SVG, o ActionRowOptions) ui.Element {
 			row.FocusRing(false)
 		}
 	}
-	ui.Watch(tok.Get, func(_, _ *theme.Tokens) { hideRing() })
+	observed := paintutil.ObserveTheme(content)
+	ui.Watch(observed.Get, func(_, _ *theme.Tokens) { hideRing() })
 
-	// A raw Themed subtree changes at paint time. Reapply the same
-	// policy after the button has consumed the native theme change.
-	c := ui.Current()
-	var lastTheme *ui.Theme
-	pending := false
-	content.Draw(func(p *ui.Painter, _ ui.Rect) {
-		prev := lastTheme
-		lastTheme = p.Theme()
-		if prev == nil || prev == lastTheme || pending {
-			return
-		}
-		pending = true
-		c.Post(func() {
-			pending = false
-			hideRing()
-		})
-	})
 	// Keep the caller's chained Disabled binding independent. IgnoreInput
 	// takes the row out of focus and hit testing, AccessDisabled also
 	// prevents assistive activation.

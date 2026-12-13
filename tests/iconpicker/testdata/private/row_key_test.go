@@ -8,7 +8,7 @@ import (
 )
 
 func TestRenderedRowKeys(t *testing.T) {
-	seen := make(map[string]rowKey)
+	seen := make(map[string]bool)
 	format := regexp.MustCompile(`^icon-row-h-[0-9a-f]{16}$`)
 	for _, row := range []iconRow{
 		{group: 1, heading: "Tools"},
@@ -26,6 +26,6 @@ func TestRenderedRowKeys(t *testing.T) {
 		if _, exists := seen[rendered]; exists {
 			t.Fatalf("different rows share %q", rendered)
 		}
-		seen[rendered] = key
+		seen[rendered] = true
 	}
 }
