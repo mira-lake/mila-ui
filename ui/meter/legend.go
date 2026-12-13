@@ -61,7 +61,7 @@ const (
 )
 
 type usageLegendView struct {
-	probe       *hostProbe
+	probe       *motionHost
 	ic          *inspectionController
 	active      ui.Reader[int]
 	tokens      ui.Reader[*theme.Tokens]
@@ -70,7 +70,7 @@ type usageLegendView struct {
 }
 
 func (v usageLegendView) mount(layout legendLayout, read func() legendRows) {
-	rows := ui.NewMemoFunc(read, nil)
+	rows := ui.NewMemoFunc(func() *legendRows { v := read(); return &v }, nil)
 
 	var group ui.Element
 	if layout == quantityLegend {
@@ -81,13 +81,13 @@ func (v usageLegendView) mount(layout legendLayout, read func() legendRows) {
 	group.Style(s.Width(s.Fill), s.MinWidth(0)).FocusGroup(ui.Horizontal | ui.Vertical).OnKey(v.ic.escape(v.unavailable))
 	group.Children(func() {
 		forMeterRows(func() []string { return rows.Get().keys }, func(k string) {
-			entry := ui.NewMemo(func() legendEntry { return rows.Get().byKey[k] })
+			entry := readers.Memo(func() legendEntry { return rows.Get().byKey[k] })
 			v.row(layout, entry)
 		})
 	})
 }
 
-func (v usageLegendView) row(layout legendLayout, entry *ui.Memo[legendEntry]) {
+func (v usageLegendView) row(layout legendLayout, entry ui.Reader[legendEntry]) {
 	initial := entry.Peek()
 	key := initial.key
 	interactive := initial.index >= 0
@@ -171,9 +171,9 @@ func legendMark(key metercore.ItemKey, color func() s.Color, tokens ui.Reader[*t
 	}
 	mark.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-		usageReservePaint(p, r, paintutil.PainterColor(p, tok, ui.Untrack(color)), paintutil.PainterColor(p, tok, tok.Surface.Subtle), 2)
+		usageReservePaint(p, r, paintutil.PainterColor(p, tok, readers.UntrackValue(color)), paintutil.PainterColor(p, tok, tok.Surface.Subtle), 2)
 	})
-	ui.Watch(func() [2]any { return [2]any{color(), tokens.Get()} }, func(_, _ [2]any) {
+	readers.WatchSnapshot(func() [2]any { return [2]any{color(), tokens.Get()} }, func(_, _ [2]any) {
 		if mark.Valid() {
 			mark.Repaint()
 		}
@@ -204,7 +204,7 @@ type rowFade struct {
 	progress   *ui.Animated
 }
 
-func watchRowFade(probe *hostProbe, alive *bool, read func() rowHighlight) *rowFade {
+func watchRowFade(probe *motionHost, alive *bool, read func() rowHighlight) *rowFade {
 	f := &rowFade{
 		transition: ui.NewSignal(rowTransition{}).OwnedWrite(),
 		progress:   ui.NewAnimated(1, ui.Animation{Duration: usageHoverDuration}),
@@ -234,7 +234,7 @@ func watchRowFade(probe *hostProbe, alive *bool, read func() rowHighlight) *rowF
 			paintutil.Snap(f.progress, 1)
 			watcher.Stop()
 		} else if target != f.transition.Peek().to {
-			from := ui.Untrack(f.current)
+			from := readers.UntrackValue(f.current)
 			f.transition.Set(rowTransition{from: from, to: target})
 			paintutil.Snap(f.progress, 0)
 			f.progress.Set(1)

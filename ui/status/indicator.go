@@ -1,6 +1,7 @@
 package status
 
 import (
+	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -76,8 +77,7 @@ func StatusIndicator(o StatusIndicatorOptions) ui.Element {
 		s.Gap(theme.SpaceControl),
 	).Role(ui.RoleStatus).Label(nameFn)
 
-	probe := attachHostProbe(row, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(row)
 
 	row.Children(func() {
 		// The 24-DIP marker keeps every phase aligned with ordinary body text.
@@ -104,35 +104,18 @@ func StatusIndicator(o StatusIndicatorOptions) ui.Element {
 			ReduceMotionFunc: o.ReduceMotionFunc,
 		})
 
-		if labelDyn {
-			ui.Text(func() string {
+		var text ui.Element
+		if !labelDyn && initLabel != "" {
+			text = ui.Text(initLabel)
+		} else {
+			text = ui.Text(func() string {
 				if lbl := readLabel(); lbl != "" {
 					return lbl
 				}
 				return readState().TextIn(c)
-			}).Style(
-				s.MinWidth(0),
-				s.Grow(1),
-				s.LineHeight(1.6),
-				paintutil.BodySize(tokens),
-			).AccessHidden(true)
-		} else if initLabel != "" {
-			ui.Text(initLabel).Style(
-				s.MinWidth(0),
-				s.Grow(1),
-				s.LineHeight(1.6),
-				paintutil.BodySize(tokens),
-			).AccessHidden(true)
-		} else {
-			ui.Text(func() string {
-				return readState().TextIn(c)
-			}).Style(
-				s.MinWidth(0),
-				s.Grow(1),
-				s.LineHeight(1.6),
-				paintutil.BodySize(tokens),
-			).AccessHidden(true)
+			})
 		}
+		text.Style(s.MinWidth(0), s.Grow(1), s.LineHeight(1.6), paintutil.BodySize(tokens)).AccessHidden(true)
 	})
 	return row
 }
@@ -225,30 +208,30 @@ type SymbolOptions struct {
 func Symbol[V StateSource, S ui.StringValue, C s.ColorValue, B ui.BoolValue](
 	marker ui.Element, state V, glyph *ui.SVG, text S, color C, size float32, reduced B,
 ) {
-	readState, stateDyn, initState := readers.ComparableSource[State](state)
 	readText, textDyn, initText := readers.MemoString(text)
-	readColor, colorDyn, initColor := readers.ComparableSource[s.Color](color)
 	readRed, redDyn, initRed := readers.MemoBool(reduced)
+	o := SymbolOptions{Glyph: glyph, Size: size, Text: initText, ReduceMotion: initRed}
+	mountSymbol(marker, o, state, color, readText, textDyn, readRed, redDyn)
+}
 
-	o := SymbolOptions{
-		State:        initState,
-		Glyph:        glyph,
-		Text:         initText,
-		Color:        initColor,
-		Size:         size,
-		ReduceMotion: initRed,
+func mountSymbol(marker ui.Element, o SymbolOptions, state, color any, text func() string, textDyn bool, reduce func() bool, redDyn bool) {
+	if !marker.Valid() {
+		return
 	}
+	readState, stateDyn, initState := readers.ComparableSource[State](state)
+	readColor, colorDyn, initColor := readers.ComparableSource[s.Color](color)
+	o.State, o.Color = initState, initColor
 	if stateDyn {
 		o.StateFunc = readState
-	}
-	if textDyn {
-		o.TextFunc = readText
 	}
 	if colorDyn {
 		o.ColorFunc = readColor
 	}
+	if textDyn {
+		o.TextFunc = text
+	}
 	if redDyn {
-		o.ReduceMotionFunc = readRed
+		o.ReduceMotionFunc = reduce
 	}
 	SymbolWith(marker, o)
 }
@@ -268,7 +251,7 @@ func markerMotion(state State, dynamic, local bool, fn func() bool) ui.Reader[bo
 	return mount.Reduced(local, fn)
 }
 
-func watchCompletion(marker ui.Element, probe *hostProbe, readState func() State, dynamic bool, reduced ui.Reader[bool]) *completionReveal {
+func watchCompletion(marker ui.Element, probe *paintutil.HostProbe, readState func() State, dynamic bool, reduced ui.Reader[bool]) *completionReveal {
 	if !dynamic {
 		return nil
 	}
@@ -319,18 +302,16 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 	if !marker.Valid() {
 		return
 	}
-	c := ui.Current()
 	readState, stateDyn, initState := readers.Initial(o.State, o.StateFunc)
-	readGlyph, _, _ := readers.Initial(o.Glyph, o.GlyphFunc)
-	readText, _, _ := readers.InitialString(o.Text, o.TextFunc)
-	readColor, _, _ := readers.Initial(o.Color, o.ColorFunc)
-	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
+	readGlyph := readers.Value(o.Glyph, o.GlyphFunc)
+	readText := readers.Value(o.Text, o.TextFunc)
+	readColor := readers.Value(o.Color, o.ColorFunc)
+	readSize := readers.Value(o.Size, o.SizeFunc)
 	reduced := markerMotion(initState, stateDyn, o.ReduceMotion, o.ReduceMotionFunc)
 
-	probe := attachHostProbe(marker, false, nil, nil)
-	if !probe.Mounted() {
-		return
-	}
+	c := ui.Current()
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(marker)
 	tokens := probe.Tokens()
 	completion := watchCompletion(marker, probe, readState, stateDyn, reduced)
 
@@ -355,16 +336,19 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 		return branchStatic
 	}
 
+	// Text and Link can be passed as markers but cannot contain a glyph.
+	defer func() {
+		if r := recover(); r != nil {
+			if msg, ok := r.(string); !ok || !strings.HasPrefix(msg, "ui: elements go inside a RichText, not a Text:") {
+				panic(r)
+			}
+		}
+	}()
 	marker.Children(func() {
 		mount.Keyed(readBranch, func(kind branchKind) {
 			switch kind {
-			case branchRunningTransparent:
-				ui.Box().Style(s.Dynamic(func() s.Attr {
-					sz := readSize()
-					return s.Of(s.Width(sz), s.Height(sz), s.NoShrink(true))
-				})).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 			case branchRunningSpinner:
-				orbit := spinner.Spinner(spinner.Options{
+				spinner.Spinner(spinner.Options{
 					ColorFunc: func() s.Color {
 						tok := tokens.Get()
 						col := paintutil.Color(tok.Native, readColor())
@@ -380,12 +364,14 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 					}
 					return s.Of(s.Width(sz), s.Height(sz), s.NoShrink(true), s.Opacity(alpha))
 				})).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-				_ = orbit
 			default:
 				canvas := ui.Box().Style(s.Dynamic(func() s.Attr {
 					sz := readSize()
 					return s.Of(s.Width(sz), s.Height(sz), s.NoShrink(true))
 				})).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+				if kind == branchRunningTransparent {
+					return
+				}
 				var timer *paintutil.RepaintTimer
 				if completion != nil {
 					timer = paintutil.NewRepaintTimer(canvas)
@@ -411,14 +397,14 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 				})
 
 				canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-					st := ui.Untrack(readState)
+					st := readers.UntrackValue(readState)
 					txt := ui.Untrack(readText)
-					gl := ui.Untrack(readGlyph)
+					gl := readers.UntrackValue(readGlyph)
 					if gl == nil && txt == "" {
 						gl = st.Glyph()
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					col := paintutil.Color(p.Theme(), ui.Untrack(readColor))
+					col := paintutil.Color(p.Theme(), readers.UntrackValue(readColor))
 					if !col.IsSet() || col.A == 0 {
 						if completion != nil {
 							completion.start = time.Time{}

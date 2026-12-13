@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ContextSnapshotSource accepts a static ContextSnapshot or a reactive source
@@ -22,198 +21,97 @@ func cloneContextSnapshot(v ContextSnapshot) ContextSnapshot {
 	return v
 }
 
-func snapshotSource[V ContextSnapshotSource](v V) (func() ContextSnapshot, bool) {
+// Untracked initial reads can precede the first asynchronous publication.
+// In a binding, Get still suspends the reader until that publication.
+func (v *ContextSnapshot) orZero() ContextSnapshot {
+	if v == nil {
+		return ContextSnapshot{}
+	}
+	return *v
+}
+
+func (v *ContextCompaction) orZero() ContextCompaction {
+	if v == nil {
+		return ContextCompaction{}
+	}
+	return *v
+}
+
+func snapshotSource(v any) (func() ContextSnapshot, bool) {
 	read, dynamic := readers.CloneSource(v, cloneContextSnapshot)
 	if !dynamic {
 		return read, false
 	}
-	return ui.NewMemoFunc(read, nil).Get, true
+	snap := ui.NewMemoFunc(func() *ContextSnapshot { v := read(); return &v }, nil)
+	return func() ContextSnapshot { return snap.Get().orZero() }, true
 }
 
-func optCompaction(static ContextCompaction, fn func() ContextCompaction) (read func() ContextCompaction, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemoFunc(func() ContextCompaction {
-			c := fn()
-			c.Targets = slices.Clone(c.Targets)
-			return c
-		}, nil)
-		return m.Get, true
+func optCompaction(static ContextCompaction, fn func() ContextCompaction) (func() ContextCompaction, bool) {
+	if fn == nil {
+		static.Targets = slices.Clone(static.Targets)
+		return readers.Fixed(static), false
 	}
-	snap := static
-	snap.Targets = slices.Clone(snap.Targets)
-	return func() ContextCompaction { return snap }, false
+	snap := ui.NewMemoFunc(func() *ContextCompaction {
+		c := fn()
+		c.Targets = slices.Clone(c.Targets)
+		return &c
+	}, nil)
+	return func() ContextCompaction { return snap.Get().orZero() }, true
 }
 
-type hostProbe struct {
+// A meter pauses before paint, while a disabled edge on an idle track must
+// not request a frame. Publish only to stop live motion or resume compaction.
+type motionHost struct {
+	*paintutil.HostProbe
+	pulse         *ui.Signal[uint64]
 	c             *ui.Context
-	palette       paintutil.ScopedTokens
-	disPulse      *ui.Signal[uint64]
-	ownDisabled   func() bool
-	syncDisProbe  ui.Element
-	disabled      bool
-	wasDisabled   bool
-	needsReenWake bool
-	alive         bool
-	postGen       uint64
-	pending       bool
-	pendingReen   bool
-	latestHasOv   bool
-	latestOv      ui.Theme
+	alive, resume bool
 }
 
-func attachHostProbe(el ui.Element, ownDisabled func() bool) *hostProbe {
-	c := ui.Current()
-	base := theme.TokensOf()
-	initOv := paintutil.InitialThemeOverride(base.Peek())
-	p := &hostProbe{
-		c:           c,
-		palette:     paintutil.ScopedTokens{Base: base, Override: ui.NewSignal[*ui.Theme](initOv).OwnedWrite()},
-		disPulse:    ui.NewSignal[uint64](0).OwnedWrite(),
-		ownDisabled: ownDisabled,
-		alive:       true,
-	}
-	if initOv != nil {
-		p.latestHasOv = true
-		p.latestOv = *initOv
-	}
-	var paintProbe ui.Element
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.postGen++
-		p.syncDisProbe.Remove()
-		paintProbe.Remove()
-	})
-	if !el.Valid() {
-		return p
-	}
-	el.Children(func() {
-		p.syncDisProbe = ui.Box().
-			Style(paintutil.DisabledStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-
-		paintProbe = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(pt *ui.Painter, _ ui.Rect) {
-				if !p.alive {
-					return
-				}
-				d := pt.Disabled() && (p.ownDisabled == nil || !ui.Untrack(p.ownDisabled))
-				var nt *ui.Theme
-				if paintProbe.Valid() {
-					paintProbe.Children(func() {
-						nt = ui.Untrack(c.Theme)
-					})
-				}
-				if nt == nil {
-					nt = pt.Theme()
-				}
-				hasOv := false
-				var ovVal ui.Theme
-				if nt != nil {
-					if curBase := p.palette.Base.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
-						hasOv = true
-						ovVal = *nt
-					}
-				}
-				p.recordSample(d, hasOv, ovVal)
-			})
-	})
+func observeMotion(el ui.Element) *motionHost {
+	p := &motionHost{alive: true, c: ui.Current(), HostProbe: paintutil.NewHostProbe(false, nil, nil), pulse: ui.NewSignal[uint64](0).OwnedWrite()}
+	ui.OnCleanup(func() { p.alive = false })
+	p.Attach(el)
 	return p
 }
 
-func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme) {
-	if !p.alive {
+func (p *motionHost) disabled() bool {
+	p.pulse.Get()
+	return p.IsDisabledSync()
+}
+
+func (p *motionHost) notifyDisabledSync() {
+	p.pulse.Set(p.pulse.Peek() + 1)
+	if !p.resume || p.BeforePaint != nil {
 		return
 	}
-	p.disabled = d
-	p.latestHasOv = hasOv
-	p.latestOv = ovVal
-
-	// Only notify via Post on true->false re-enable when a running animation
-	// needs to wake up after a disable transition (never on false->true or idle).
-	if !d && p.wasDisabled {
-		p.wasDisabled = false
-		if p.needsReenWake {
-			p.pendingReen = true
-		}
-	}
-
-	curOv := p.palette.Override.Peek()
-	ovDiff := (hasOv != (curOv != nil)) || (hasOv && *curOv != ovVal)
-	if (!ovDiff && !p.pendingReen) || p.pending {
-		return
-	}
-	p.pending = true
-	gen := p.postGen
-	p.c.Post(func() {
-		p.pending = false
-		if !p.alive || gen != p.postGen {
-			return
-		}
-		if p.pendingReen {
-			p.pendingReen = false
-			p.disPulse.Set(p.disPulse.Peek() + 1)
-		}
-		committedOv := p.palette.Override.Peek()
-		if p.latestHasOv {
-			if committedOv == nil || *committedOv != p.latestOv {
-				cp := p.latestOv
-				p.palette.Override.Set(&cp)
+	p.BeforePaint = func() {
+		if !p.IsDisabledSync() {
+			p.BeforePaint = nil
+			if p.resume {
+				p.c.Post(func() {
+					if p.alive && p.resume && !p.IsDisabledSync() {
+						p.pulse.Set(p.pulse.Peek() + 1)
+					}
+				})
 			}
-		} else if committedOv != nil {
-			p.palette.Override.Set(nil)
-		}
-	})
-}
-
-// SyncDisabled checks the current disabled state of the host and its ancestors.
-func (p *hostProbe) SyncDisabled() bool {
-	if p == nil {
-		return false
-	}
-	if p.syncDisProbe.Valid() {
-		_, _, ok := p.syncDisProbe.WindowToLocal(0, 0)
-		return !ok
-	}
-	return p.disabled
-}
-
-// SetNeedsReenableWake controls whether re-enabling the host wakes the drawing.
-func (p *hostProbe) SetNeedsReenableWake(on bool) {
-	if p != nil {
-		p.needsReenWake = on
-		if !on {
-			p.pendingReen = false
 		}
 	}
 }
 
-func (p *hostProbe) notifyDisabledSync() {
-	if p == nil || !p.alive {
-		return
+func bindAccess(root ui.Element, read func() bool, dynamic, initial bool) {
+	if dynamic {
+		root.AccessDisabled(read)
+	} else if initial {
+		root.AccessDisabled(true)
 	}
-	p.wasDisabled = true
-	p.pendingReen = false
-	p.disPulse.Set(p.disPulse.Peek() + 1)
 }
 
-// Disabled returns the disabled state observed by the host.
-func (p *hostProbe) Disabled() ui.Reader[bool] {
-	return readers.Pair[bool]{
-		Read: func() bool {
-			_ = p.disPulse.Get()
-			return p.SyncDisabled()
-		},
-		Sample: func() bool {
-			return p.SyncDisabled()
-		},
+func bindDisabled(inner ui.Element, read func() bool, dynamic, initial bool) {
+	if dynamic {
+		inner.Disabled(read)
+	} else if initial {
+		inner.Disabled(true)
 	}
 }
 
@@ -224,16 +122,16 @@ type meterAvailability struct {
 
 // Inactive or clipped meters stop moving but still accept inspection. Input
 // must sample the host synchronously even before its next paint.
-func (p *hostProbe) availability(root ui.Element, own func() bool, reduced ui.Reader[bool]) meterAvailability {
-	hidden, active := p.c.WindowHidden(), p.c.WindowActive()
+func (p *motionHost) availability(root ui.Element, own func() bool, reduced ui.Reader[bool]) meterAvailability {
+	c := ui.Current()
+	hidden, active := c.WindowHidden(), c.WindowActive()
 	inView := root.InView(ui.InViewOptions{})
-	ancestor := p.Disabled()
 	disabled := readers.Pair[bool]{
 		Read: func() bool {
-			local, inherited := own(), ancestor.Get()
+			local, inherited := own(), p.disabled()
 			return local || inherited
 		},
-		Sample: func() bool { return ui.Untrack(own) || p.SyncDisabled() },
+		Sample: func() bool { return ui.Untrack(own) || p.IsDisabledSync() },
 	}
 	paused := readers.Pair[bool]{
 		Read: func() bool {
@@ -259,14 +157,14 @@ func (p *hostProbe) availability(root ui.Element, own func() bool, reduced ui.Re
 // has active motion or timers, settling them synchronously inside e.loops
 // before e.motion.tick and e.paint when an ancestor becomes Disabled.
 type syncDisableWatcher struct {
-	probe      *hostProbe
+	probe      *motionHost
 	alive      *bool
 	stillAlive func() bool
 	onDisable  func()
 	loop       *ui.FrameLoop
 }
 
-func newSyncDisableWatcher(probe *hostProbe, alive *bool, stillAlive func() bool, onDisable func()) *syncDisableWatcher {
+func newSyncDisableWatcher(probe *motionHost, alive *bool, stillAlive func() bool, onDisable func()) *syncDisableWatcher {
 	w := &syncDisableWatcher{
 		probe:      probe,
 		alive:      alive,
@@ -287,7 +185,7 @@ func (w *syncDisableWatcher) Start() {
 	if w == nil || !*w.alive {
 		return
 	}
-	if w.probe != nil && w.probe.SyncDisabled() {
+	if w.probe != nil && w.probe.IsDisabledSync() {
 		w.probe.notifyDisabledSync()
 		if w.onDisable != nil {
 			w.onDisable()
@@ -306,7 +204,7 @@ func (w *syncDisableWatcher) Start() {
 		if !*w.alive {
 			return false
 		}
-		if w.probe != nil && w.probe.SyncDisabled() {
+		if w.probe != nil && w.probe.IsDisabledSync() {
 			w.probe.notifyDisabledSync()
 			if w.onDisable != nil {
 				w.onDisable()
@@ -433,7 +331,7 @@ func (ic *inspectionController) Reset() {
 
 // Follow the same ordered source for pin removal and the active index.
 func (ic *inspectionController) follow(alive *bool, read func() []metercore.TrackItem, disabled ui.Reader[bool]) *ui.Memo[int] {
-	ui.WatchFunc(read, func(items, _ []metercore.TrackItem) {
+	readers.WatchFunc(read, func(items, _ []metercore.TrackItem) {
 		if !*alive || !ic.core.HasPinned() {
 			return
 		}

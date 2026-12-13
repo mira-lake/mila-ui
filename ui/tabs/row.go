@@ -17,10 +17,10 @@ type tabRowRuntime struct {
 	id               string
 	shell            ui.Element
 	tab              ui.Element
-	item             *ui.Memo[Item]
+	item             ui.Reader[Item]
 	selected         *ui.Memo[bool]
 	disabled         *ui.Memo[bool]
-	layout           *ui.Memo[tabscore.TabItemLayout]
+	layout           ui.Reader[tabscore.TabItemLayout]
 	reorderable      *ui.Memo[bool]
 	animX            *ui.Animated
 	animY            *ui.Animated
@@ -33,27 +33,19 @@ type tabRowRuntime struct {
 	suppressFocusVis bool
 }
 
-func renderTabRow(st *tabsState, ref tabRowRef) {
-	row := &tabRowRuntime{id: ref.id}
-	row.item = ui.NewMemoFunc(func() Item {
+func renderTabRow(st *tabsState, key string) {
+	row := &tabRowRuntime{id: st.peekSnapshot().rowID(key)}
+	row.item = readers.MemoFunc(func() Item {
 		snap := st.snapMemo.Get()
-		if idx, ok := snap.byKey[ref.key]; ok && idx >= 0 && idx < len(snap.list) {
+		if idx, ok := snap.byKey[key]; ok && idx >= 0 && idx < len(snap.list) {
 			// The panel owns Content. A row with unchanged metadata
 			// must not retain an earlier version of its closure.
 			it := snap.list[idx]
 			it.Content = nil
 			return it
 		}
-		return Item{ID: ref.id}
-	}, func(a, b Item) bool {
-		return a.ID == b.ID &&
-			a.Label == b.Label &&
-			a.Subtitle == b.Subtitle &&
-			a.Icon == b.Icon &&
-			a.Disabled == b.Disabled &&
-			a.Closable == b.Closable &&
-			a.Attention == b.Attention
-	})
+		return Item{ID: row.id}
+	}, sameTabMetadata)
 
 	row.selected = ui.NewMemo(func() bool {
 		sel := st.selMemo.Get()
@@ -62,7 +54,7 @@ func renderTabRow(st *tabsState, ref tabRowRef) {
 	row.disabled = ui.NewMemo(func() bool {
 		return row.item.Get().Disabled || st.isDisabled()
 	})
-	row.layout = ui.NewMemo(func() tabscore.TabItemLayout {
+	row.layout = readers.Memo(func() tabscore.TabItemLayout {
 		it := row.item.Get()
 		on := row.selected.Get()
 		so := st.stripOptions()
@@ -125,7 +117,7 @@ func (row *tabRowRuntime) syncHover(st *tabsState) {
 	if row.hoveredSig.Peek() != comb {
 		row.hoveredSig.Set(comb)
 	}
-	if ui.Untrack(st.readVariant) == Deck && st.listEl.Valid() {
+	if readers.UntrackValue(st.readVariant) == Deck && st.listEl.Valid() {
 		st.listEl.Repaint()
 	}
 }
@@ -133,10 +125,10 @@ func (row *tabRowRuntime) syncHover(st *tabsState) {
 func (row *tabRowRuntime) attachDeckDivider(st *tabsState) {
 	// Paint Deck inactive divider on the visual left neighbor shell.
 	row.shell.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if !st.alive || ui.Untrack(st.readVariant) != Deck {
+		if !st.alive || readers.UntrackValue(st.readVariant) != Deck {
 			return
 		}
-		snap := st.snapMemo.Peek()
+		snap := st.peekSnapshot()
 		leftIdx, ok := snap.byID[row.id]
 		if !ok {
 			return
@@ -314,7 +306,7 @@ func (row *tabRowRuntime) bindFocusRing(st *tabsState) {
 			tab.FocusRingOffset(-tok.Focus.Width - 3)
 		}
 	}
-	applyTabFocusRing(st.tokens.Peek(), ui.Untrack(st.readVariant))
+	applyTabFocusRing(st.tokens.Peek(), readers.UntrackValue(st.readVariant))
 	type ring struct {
 		tok     *theme.Tokens
 		variant Variant
@@ -417,7 +409,7 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 		if !st.alive {
 			return
 		}
-		v := ui.Untrack(st.readVariant)
+		v := readers.UntrackValue(st.readVariant)
 		mark := st.markColor(p, p.Disabled() || row.disabled.Peek())
 		lay := row.layout.Peek()
 		on := row.selected.Peek()
@@ -445,12 +437,13 @@ func (row *tabRowRuntime) bindActivation(st *tabsState, dismissTip func()) {
 	rowDisPeek := func() bool {
 		return row.item.Peek().Disabled || st.isDisabledPeek()
 	}
-	var guard *pressReleaseGuard
+	var allow func() bool
 	if st.onReorder != nil {
-		guard = attachTabPressReleaseGuard(tab, st.probe, rowDisPeek, st.currentSelOwnerGen)
+		allow = st.guardButton(tab, st.currentSelOwnerGen, rowDisPeek).AllowClick
 		tab.OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
 			case ui.PointerPress:
+				dismissTip()
 				if ev.Button == 0 && !rowDisPeek() {
 					row.setPressed(st, true, false)
 				}
@@ -464,14 +457,10 @@ func (row *tabRowRuntime) bindActivation(st *tabsState, dismissTip func()) {
 			st.drag.onTabPointer(st, row.id, ev)
 		})
 	} else {
-		// Keep native touch panning when there is no drag gesture.
-		guard = attachPressReleaseGuardNoPointer(tab, st.probe, rowDisPeek, st.currentSelOwnerGen, func(down, canceled bool) {
-			row.setPressed(st, down && !rowDisPeek(), canceled)
-		})
+		allow = row.bindScrollPress(st, rowDisPeek, dismissTip)
 	}
-	guard.onPointerDown = dismissTip
 	tab.OnClick(func() {
-		if !guard.AllowClick() {
+		if !allow() {
 			return
 		}
 		if st.drag.consumeClickSuppressed(st, row.id) {
@@ -525,10 +514,9 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 		})
 
 		// Text-only fallback rune when compressed below label threshold without an icon.
-		showFallbackRune := ui.NewMemo(func() bool {
+		ui.Show(func() bool {
 			return !showLabelMemo.Get() && row.item.Get().Icon == nil
-		})
-		ui.Show(showFallbackRune, func() {
+		}, func() {
 			ui.Box().Style(
 				s.MinWidth(theme.IconSmall),
 				s.NoShrink(true),
@@ -623,8 +611,7 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 func (row *tabRowRuntime) mountClose(st *tabsState) {
 	// Sibling close button inside shell so RoleTab never prunes RoleButton
 	// from the accessibility tree, and toggling visibility never remounts tab.
-	showCloseMemo := ui.NewMemo(func() bool { return row.layout.Get().ShowClose })
-	ui.Show(showCloseMemo, func() {
+	ui.Show(func() bool { return row.layout.Get().ShowClose }, func() {
 		mount.Keyed(func() button.Size {
 			return toButtonSize(row.layout.Get().CloseSize)
 		}, func(ctrlSize button.Size) {
@@ -650,7 +637,7 @@ func (row *tabRowRuntime) mountClose(st *tabsState) {
 					return s.Of(s.Top(topOff), s.InsetEnd(lay.ClosePad))
 				}),
 			)
-			closeGuard := attachPressReleaseGuard(closeBtn, st.probe, func() bool {
+			closeGuard := st.guardButton(closeBtn, nil, func() bool {
 				return ui.Untrack(closeDisFn)
 			})
 			closeBtn.OnClick(func() {

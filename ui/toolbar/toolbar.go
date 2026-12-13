@@ -328,7 +328,12 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 	}
 
 	if dynamic {
-		readGroups = ui.NewMemoFunc(readGroups, nil).Get
+		source := readGroups
+		groups := ui.NewMemoFunc(func() *[]Group {
+			v := source()
+			return &v
+		}, nil)
+		readGroups = func() []Group { return *groups.Get() }
 	}
 	readFontSizeOpt, _ := readers.Option(o.FontSize, o.FontSizeFunc)
 	readLabelRaw, _ := readers.Option(o.Label, o.LabelFunc)
@@ -346,18 +351,21 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 	readMenuMaxHeight, _ := readers.Option(o.MenuMaxHeight, o.MenuMaxHeightFunc)
 	readOnAction := readers.Replacement(o.OnAction, o.OnActionFunc)
 
-	readBarLabel := ui.NewMemo(func() string {
-		if l := readLabelRaw(); l != "" {
-			return l
-		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(c), "toolbarLabel", nil)
-	})
-
 	root := ui.Row().Style(
 		s.MinWidth(0),
 		s.Align(s.Center),
 		s.Gap(toolbarcore.ItemGap),
-	).Role(ui.RoleToolbar).Label(readBarLabel.Get).FocusGroup(ui.Horizontal)
+	).Role(ui.RoleToolbar).FocusGroup(ui.Horizontal)
+	if o.LabelFunc == nil && o.Label != "" {
+		root.Label(o.Label)
+	} else {
+		root.Label(func() string {
+			if label := readLabelRaw(); label != "" {
+				return label
+			}
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "toolbarLabel", nil)
+		})
+	}
 	if disOptDyn {
 		root.AccessDisabled(readDisOpt)
 	} else if o.Disabled {
@@ -375,7 +383,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 	var (
 		core           toolbarcore.State
 		measureTable   textmeasure.Table
-		curHost        = ui.Untrack(stateReader.Get)
+		curHost        = stateReader.Peek()
 		localMoreOpen  = ui.NewSignal(false).OwnedWrite()
 		hostGenSig     = ui.NewSignal[uint64](0).OwnedWrite()
 		moreGenSig     = ui.NewSignal[uint64](0).OwnedWrite()
@@ -423,7 +431,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 		})
 	})
 
-	ui.Watch(rootSize.Get, func(sz, _ ui.Size) {
+	readers.WatchSnapshot(rootSize.Get, func(sz, _ ui.Size) {
 		if !alive {
 			return
 		}
@@ -448,10 +456,10 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 		return nativeBarDisabled.Get() || rootProbe.Get()
 	})
 	syncUnavailable := func() bool {
-		return ui.Untrack(readDisOpt) || winHidden.Peek() || ui.Untrack(layoutHiddenMemo.Get) || rootProbe.IsDisabledSync()
+		return ui.Untrack(readDisOpt) || winHidden.Peek() || layoutHiddenMemo.Peek() || rootProbe.IsDisabledSync()
 	}
 	hostMatches := func(host *State, gen uint64) bool {
-		return alive && core.HostGen == gen && ui.Untrack(stateReader.Get) == host
+		return alive && core.HostGen == gen && stateReader.Peek() == host
 	}
 
 	readFontSize := ui.NewMemo(func() float32 {
@@ -483,7 +491,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 	}
 
 	// Reconcile StateFunc swaps and State.Close() generation bumps.
-	ui.Watch(func() [2]any {
+	readers.WatchSnapshot(func() [2]any {
 		st := stateReader.Get()
 		var cg uint64
 		if st != nil {
@@ -526,7 +534,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 	})
 
 	// Compute partition layout snapshot reactively via toolbarcore.Layout.
-	layoutMemo := ui.NewMemoFunc(func() layoutSnapshot {
+	layoutMemo := ui.NewMemoFunc(func() *layoutSnapshot {
 		tok := tokens.Get()
 		grps := readGroups()
 		hGen := hostGenSig.Get()
@@ -668,7 +676,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 			}
 		}
 
-		return layoutSnapshot{
+		return &layoutSnapshot{
 			budget:           budgetRes.Budget,
 			moreW:            budgetRes.MoreW,
 			collapseChrome:   budgetRes.CollapseChrome,
@@ -796,7 +804,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 		})
 	})
 
-	nodeKeysMemo := ui.NewMemoFunc(func() []string {
+	nodeKeysMemo := readers.MemoFunc(func() []string {
 		return layoutMemo.Get().nodeKeys
 	}, equalStringSlices)
 
@@ -809,11 +817,9 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 	})
 
 	root.Children(func() {
-		ui.For(nodeKeysMemo, func(k string) string { return k }, func(nodeKey string) {
-			readNode := ui.NewMemoFunc(func() inlineNodeSnap {
-				return layoutMemo.Get().nodeByKey[nodeKey]
-			}, nil)
-			if ui.Untrack(readNode.Get).kind == inlineNodeDivider {
+		ui.For(nodeKeysMemo.Get, func(k string) string { return k }, func(nodeKey string) {
+			readNode := func() inlineNodeSnap { return layoutMemo.Get().nodeByKey[nodeKey] }
+			if layoutMemo.Peek().nodeByKey[nodeKey].kind == inlineNodeDivider {
 				ui.DynamicOn(readSize, func(sz theme.ControlSize) {
 					divider.Divider(divider.Options{
 						Orientation: ui.Vertical,
@@ -825,22 +831,20 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 				return
 			}
 
-			readItem := ui.NewMemoFunc(func() Item { return readNode.Get().item }, nil)
-			readItemW := func() float32 { return readNode.Get().width }
+			readItem := func() Item { return readNode().item }
+			readItemW := func() float32 { return readNode().width }
 			readItemNativeDis := ui.NewMemo(func() bool {
-				return nativeBarDisabled.Get() || itemMeta(readItem.Get()).Disabled
+				return nativeBarDisabled.Get() || itemMeta(readItem()).Disabled
 			})
 			readItemVisualDis := ui.NewMemo(func() bool {
-				return effDisabled.Get() || itemMeta(readItem.Get()).Disabled
+				return effDisabled.Get() || itemMeta(readItem()).Disabled
 			})
-			readItemBusy := ui.NewMemo(func() bool {
-				return readItem.Get().Busy
-			})
+			readItemBusy := func() bool { return readItem().Busy }
 			mount.Keyed(func() toolbarcore.InlineItemKind {
-				return readNode.Get().inlineKind
+				return readNode().inlineKind
 			}, func(ik toolbarcore.InlineItemKind) {
 				builtHostGen := core.HostGen
-				builtHost := ui.Untrack(stateReader.Get)
+				builtHost := stateReader.Peek()
 				itemHostValid := func() bool {
 					return hostMatches(builtHost, builtHostGen) && !winHidden.Peek() && !syncUnavailable()
 				}
@@ -861,7 +865,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 				case toolbarcore.InlineSubmenu:
 					epoch := popupEpoch{host: builtHost, closeGen: core.CloseGen}
 					canOpenInline := func() bool {
-						return hostMatches(builtHost, builtHostGen) && !syncUnavailable() && !itemMeta(ui.Untrack(readItem.Get)).Unavailable()
+						return hostMatches(builtHost, builtHostGen) && !syncUnavailable() && !itemMeta(layoutMemo.Peek().nodeByKey[nodeKey].item).Unavailable()
 					}
 					openSig := ui.NewSignal(false).OwnedWrite()
 					handle.openSig = openSig
@@ -870,11 +874,11 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 						c,
 						&alive,
 						openSig,
-						readItem.Get,
+						readItem,
 						readItemW,
 						readItemNativeDis.Get,
 						readItemVisualDis.Get,
-						readItemBusy.Get,
+						readItemBusy,
 						readChrome,
 						readSize,
 						readFontSize.Get,
@@ -887,7 +891,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 
 					// Track trigger visibility & dismiss inline popup if scrolled out of view.
 					trigInView := elem.InView(ui.InViewOptions{})
-					seenTrigInView := ui.Untrack(trigInView.Get)
+					seenTrigInView := trigInView.Peek()
 					ui.Watch(trigInView.Get, func(iv, _ bool) {
 						if iv {
 							seenTrigInView = true
@@ -909,20 +913,20 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 								syncingPopups = false
 								return
 							}
-							epoch.capture(ui.Untrack(stateReader.Get))
+							epoch.capture(stateReader.Peek())
 							syncingPopups = true
 							closeInlineMenusExcept(nodeKey)
 							if ms := activeMoreSig.Peek(); ms.Peek() {
 								ms.Set(false)
 							}
-							key := ui.Untrack(readNode.Get).itemKey
+							key := layoutMemo.Peek().nodeByKey[nodeKey].itemKey
 							activeInline.Set(key)
 							core.InlineKey = key
 							hadFocusWithin = true
 							syncingPopups = false
 							return
 						}
-						if activeInline.Peek() == ui.Untrack(readNode.Get).itemKey {
+						if activeInline.Peek() == layoutMemo.Peek().nodeByKey[nodeKey].itemKey {
 							syncingPopups = true
 							activeInline.Set(toolbarcore.ItemKey{})
 							core.InlineKey = toolbarcore.ItemKey{}
@@ -935,32 +939,32 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 						&measureTable,
 						parts,
 						openSig,
-						readItem.Get,
+						readItem,
 						readMenuWidth,
 						readMenuMaxHeight,
 						readOnAction,
 						reduced,
 						tokens,
 						func() bool {
-							st := ui.Untrack(stateReader.Get)
+							st := stateReader.Peek()
 							if !alive || st != epoch.host || !epoch.generationsMatch(&core, builtHostGen) || syncUnavailable() {
 								return false
 							}
 							if !elem.Valid() || (seenTrigInView && !trigInView.Peek()) {
 								return false
 							}
-							return !itemMeta(ui.Untrack(readItem.Get)).Unavailable()
+							return !itemMeta(layoutMemo.Peek().nodeByKey[nodeKey].item).Unavailable()
 						},
 					)
 				case toolbarcore.InlineSwitch:
 					elem = renderInlineSwitch(
 						c,
 						&alive,
-						readItem.Get,
+						readItem,
 						readItemW,
 						readItemNativeDis.Get,
 						readItemVisualDis.Get,
-						readItemBusy.Get,
+						readItemBusy,
 						readChrome,
 						readSize,
 						readFontSize.Get,
@@ -973,11 +977,11 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 					elem = renderInlineActionOrToggle(
 						c,
 						&alive,
-						readItem.Get,
+						readItem,
 						readItemW,
 						readItemNativeDis.Get,
 						readItemVisualDis.Get,
-						readItemBusy.Get,
+						readItemBusy,
 						readChrome,
 						readSize,
 						readFontSize.Get,
@@ -994,7 +998,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 					if !alive || !in {
 						return
 					}
-					sn := ui.Untrack(readNode.Get)
+					sn := layoutMemo.Peek().nodeByKey[nodeKey]
 					core.FocusIndex = sn.flatIdx
 					core.FocusKey = sn.itemKey
 					core.MoreFocused = false
@@ -1011,22 +1015,22 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 				return
 			}
 			builtHostGen := core.HostGen
-			builtHost := ui.Untrack(stateReader.Get)
+			builtHost := stateReader.Peek()
 			epoch := popupEpoch{host: builtHost, closeGen: core.CloseGen}
 			moreOpenSig := ui.NewSignal(false).OwnedWrite()
 
-			ui.Watch(func() [3]bool {
+			readers.WatchSnapshot(func() [3]bool {
 				hostSig := activeMoreSig.Get()
 				return [3]bool{hostSig.Get(), effDisabled.Get(), layoutMemo.Get().hasMore}
 			}, func(_ [3]bool, _ [3]bool) {
 				if !alive || syncingPopups {
 					return
 				}
-				want := activeMoreSig.Peek().Peek() && !syncUnavailable() && ui.Untrack(layoutMemo.Get).hasMore
+				want := activeMoreSig.Peek().Peek() && !syncUnavailable() && layoutMemo.Peek().hasMore
 				if moreOpenSig.Peek() != want {
 					syncingPopups = true
 					if want {
-						epoch.capture(ui.Untrack(stateReader.Get))
+						epoch.capture(stateReader.Peek())
 						closeInlineMenusExcept("")
 						activeInline.Set(toolbarcore.ItemKey{})
 						core.InlineKey = toolbarcore.ItemKey{}
@@ -1039,7 +1043,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 
 			var trigBlock bool
 			canOpenMore := func() bool {
-				return hostMatches(builtHost, builtHostGen) && !syncUnavailable() && ui.Untrack(layoutMemo.Get).hasMore
+				return hostMatches(builtHost, builtHostGen) && !syncUnavailable() && layoutMemo.Peek().hasMore
 			}
 
 			parts := renderMoreTrigger(
@@ -1080,7 +1084,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 			})
 
 			moreInView := parts.Trigger.InView(ui.InViewOptions{})
-			seenMoreInView := ui.Untrack(moreInView.Get)
+			seenMoreInView := moreInView.Peek()
 			ui.Watch(moreInView.Get, func(iv, _ bool) {
 				if iv {
 					seenMoreInView = true
@@ -1103,7 +1107,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 						syncingPopups = false
 						return
 					}
-					epoch.capture(ui.Untrack(stateReader.Get))
+					epoch.capture(stateReader.Peek())
 					syncingPopups = true
 					closeInlineMenusExcept("")
 					activeInline.Set(toolbarcore.ItemKey{})
@@ -1132,8 +1136,8 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 				readOnAction:      readOnAction,
 				reduced:           reduced,
 				available: func() bool {
-					st := ui.Untrack(stateReader.Get)
-					if !alive || st != epoch.host || syncUnavailable() || !ui.Untrack(layoutMemo.Get).hasMore {
+					st := stateReader.Peek()
+					if !alive || st != epoch.host || syncUnavailable() || !layoutMemo.Peek().hasMore {
 						return false
 					}
 					return epoch.generationsMatch(&core, builtHostGen) && parts.Trigger.Valid() && (!seenMoreInView || moreInView.Peek())
@@ -1170,8 +1174,8 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 			if !alive {
 				return
 			}
-			sn := ui.Untrack(layoutMemo.Get)
-			dis := ui.Untrack(nativeBarDisabled.Get) || rootProbe.IsDisabledSync()
+			sn := layoutMemo.Peek()
+			dis := nativeBarDisabled.Peek() || rootProbe.IsDisabledSync()
 			moreOpen := activeMoreSig.Peek().Peek() && sn.hasMore && !dis
 			curInline := activeInline.Peek()
 

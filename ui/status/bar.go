@@ -155,41 +155,14 @@ func Bar(o BarOptions) ui.Element {
 			return s.Gap(theme.SpaceInline)
 		}),
 	)
-	if disabledDyn {
-		root.Disabled(readDisabled)
-	} else if initDisabled {
-		root.Disabled(true)
-	}
-
-	// Observe ancestor disabled transitions and dynamic ui.Themed on root so both
-	// empty and populated branches recover cleanly when an ancestor re-enables.
-	rootProbe := attachHostProbe(root, true, readDisabled, nil)
+	rootProbe, effDisabled, availableMemo, reducedMemo := observeBar(c, root, readDisabled, disabledDyn, initDisabled, reducedReader)
 	tokens := rootProbe.Tokens()
 	rtlReader := mount.WatchRTL(c, root)
-	inView := root.InView(ui.InViewOptions{})
 	ownerID := root.ID()
 	winTip := barWindowTooltipFor(c)
 
-	effDisabled := ui.NewMemo(func() bool {
-		own := readDisabled()
-		anc := rootProbe.Get()
-		return own || anc
-	})
-	availableMemo := ui.NewMemo(func() bool {
-		dis := effDisabled.Get()
-		wh := c.WindowHidden().Get()
-		wa := c.WindowActive().Get()
-		iv := inView.Get()
-		return !dis && !wh && wa && iv
-	})
-	reducedMemo := ui.NewMemo(func() bool {
-		red := reducedReader.Get()
-		avail := availableMemo.Get()
-		return red || !avail
-	})
-
 	var statusCache barStatusCache
-	preparedMemo := ui.NewMemoFunc(func() barPrepared {
+	preparedMemo := ui.NewMemoFunc(func() *barPrepared {
 		tok := *tokens.Get()
 		table := statusCache.get(c, tok, readStatuses())
 		if usesLocalInsp() {
@@ -205,7 +178,7 @@ func Bar(o BarOptions) ui.Element {
 			targets[i] = resolved.tone.Mark
 			statuses[i] = resolved.status.ID
 		}
-		return barPrepared{
+		return &barPrepared{
 			segments: segs,
 			table:    table,
 			targets:  targets,
@@ -267,7 +240,7 @@ func Bar(o BarOptions) ui.Element {
 
 	// Keep bound inspection owner clean on Inspection swaps.
 	if inspDyn {
-		ui.Watch(curInsp, func(next, _ *BarInspection) {
+		readers.WatchSnapshot(curInsp, func(next, _ *BarInspection) {
 			if boundInsp != nil && boundInsp != next {
 				boundInsp.releaseOwner(ownerID)
 			}
@@ -289,7 +262,7 @@ func Bar(o BarOptions) ui.Element {
 		return ""
 	})
 
-	geomMemo := ui.NewMemoFunc(func() barGeometry {
+	geomMemo := ui.NewMemoFunc(func() *barGeometry {
 		prep := preparedMemo.Get()
 		rect := plotRectSig.Get()
 		scale := scaleSig.Get()
@@ -299,7 +272,8 @@ func Bar(o BarOptions) ui.Element {
 		vh := visualHMemo.Get()
 		rad := tokens.Get().Radius.Micro
 		rtl := rtlReader.Get()
-		return barLayout(scale, len(prep.segments), vh, rad, rtl).Geometry(statuscore.Rect(rect))
+		snapshot := barLayout(scale, len(prep.segments), vh, rad, rtl).Geometry(statuscore.Rect(rect))
+		return &snapshot
 	}, nil)
 
 	// Reconcile color/filter motion whenever segments, theme, filter, or reduced state changes.
@@ -585,7 +559,7 @@ func Bar(o BarOptions) ui.Element {
 					plot.TabStop(!dis)
 				}
 			})
-			ui.Watch(func() *theme.Tokens { return tokens.Get() }, func(tok, _ *theme.Tokens) {
+			readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
 				if plot.Valid() && tok != nil {
 					tok.ConfigureFocusRing(plot, false)
 				}
@@ -598,7 +572,7 @@ func Bar(o BarOptions) ui.Element {
 			})
 
 			// Sync plot size changes into plotRectSig so resize updates geometry immediately.
-			ui.Watch(plot.Size().Get, func(sz, _ ui.Size) {
+			readers.WatchSnapshot(plot.Size().Get, func(sz, _ ui.Size) {
 				if sz.Width <= 0 || sz.Height <= 0 || !plot.Valid() {
 					return
 				}
@@ -730,7 +704,7 @@ func Bar(o BarOptions) ui.Element {
 						tooltip.resetImmediate()
 						return true
 					}
-					insp := ui.Untrack(curInsp)
+					insp := readers.UntrackValue(curInsp)
 					if insp.dismissiblePeek() {
 						return insp.dismiss()
 					}
@@ -835,7 +809,7 @@ func Bar(o BarOptions) ui.Element {
 				filterAmt := filter.value(paintNow, effReduced)
 				animating := !effReduced && (colorProg < 1 || filter.animating(paintNow, effReduced))
 
-				activeFilterID := ui.Untrack(curInsp).activePeek()
+				activeFilterID := readers.UntrackValue(curInsp).activePeek()
 				if activeFilterID == "" {
 					activeFilterID = filter.lastFilterID
 				}
@@ -895,10 +869,9 @@ func Bar(o BarOptions) ui.Element {
 		})
 
 		// Optional endpoint labels (shown only when populated and either endpoint is non-empty).
-		hasEndpointsMemo := ui.NewMemo(func() bool {
+		ui.Show(func() bool {
 			return !isEmptyMemo.Get() && (readStart() != "" || readEnd() != "")
-		})
-		ui.Show(hasEndpointsMemo, func() {
+		}, func() {
 			ui.Row().Key("endpoints").Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
@@ -912,22 +885,13 @@ func Bar(o BarOptions) ui.Element {
 					s.Ellipsis("…"),
 					paintutil.MicroCaption(tokens),
 				)
-				if startDyn {
-					ui.Text(readStart).Style(endpointStyle)
-				} else {
-					ui.Text(initStart).Style(endpointStyle)
-				}
-				if endDyn {
-					ui.Text(readEnd).Style(endpointStyle)
-				} else {
-					ui.Text(initEnd).Style(endpointStyle)
-				}
+				statusText(readStart, startDyn, initStart).Style(endpointStyle)
+				statusText(readEnd, endDyn, initEnd).Style(endpointStyle)
 			})
 		})
 
 		// Optional built-in coordinated legend.
-		showLegendMemo := ui.NewMemo(readShowLegend)
-		ui.Show(showLegendMemo, func() {
+		legend := func() {
 			legendOpts := BarLegendOptions{
 				Statuses:         o.Statuses,
 				StatusesFunc:     o.StatusesFunc,
@@ -952,8 +916,46 @@ func Bar(o BarOptions) ui.Element {
 				return counts
 			}
 			BarLegend(legendOpts).Key("legend")
-		})
+		}
+		if o.ShowLegendFunc != nil {
+			ui.Show(readShowLegend, legend)
+		} else if o.ShowLegend {
+			legend()
+		}
 	})
 
 	return root
+}
+
+// Bar and BarLegend share the host's disabled, visibility and motion rules.
+func observeBar(c *ui.Context, root ui.Element, readDisabled func() bool, disabledDyn, initDisabled bool, reducedReader ui.Reader[bool]) (*paintutil.HostProbe, ui.Reader[bool], ui.Reader[bool], ui.Reader[bool]) {
+	if disabledDyn {
+		root.Disabled(readDisabled)
+	} else if initDisabled {
+		root.Disabled(true)
+	}
+
+	probe := paintutil.NewHostProbe(true, readDisabled, nil)
+	probe.Attach(root)
+	inView := root.InView(ui.InViewOptions{})
+
+	effDisabled := ui.NewMemo(func() bool {
+		own := readDisabled()
+		anc := probe.Get()
+		return own || anc
+	})
+	availableMemo := ui.NewMemo(func() bool {
+		dis := effDisabled.Get()
+		wh := c.WindowHidden().Get()
+		wa := c.WindowActive().Get()
+		iv := inView.Get()
+		return !dis && !wh && wa && iv
+	})
+	reducedMemo := ui.NewMemo(func() bool {
+		red := reducedReader.Get()
+		avail := availableMemo.Get()
+		return red || !avail
+	})
+
+	return probe, effDisabled, availableMemo, reducedMemo
 }

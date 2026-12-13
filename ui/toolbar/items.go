@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -68,110 +69,59 @@ func itemTooltipText(item Item, iconOnly bool) string {
 	return toolbarcore.TooltipText(item.Tooltip, item.Label, hint, iconOnly)
 }
 
-// attachPrimaryPressGuard ensures only a genuine primary-button press (or
-// keyboard activation) on el can authorize a click/change, isolating el from
-// secondary-button press capture on siblings and zero-frame disables.
-func attachPrimaryPressGuard(
-	c *ui.Context,
-	el ui.Element,
-	alive *bool,
-	canActivate func() bool,
-	pressedSig *ui.Signal[bool],
-) (allowClick func() bool, resetOnKey func()) {
-	return attachPrimaryPressGuardWithSuppress(c, el, alive, canActivate, pressedSig, nil)
+func localChecked(readItem func() Item) *ui.Signal[bool] {
+	read := func() bool { return readers.Flag(readItem().Checked) }
+	checked := ui.NewSignal(ui.Untrack(read)).OwnedWrite()
+	ui.Watch(read, func(next, _ bool) { checked.Set(next) })
+	return checked
 }
 
-func attachPrimaryPressGuardWithSuppress(
-	c *ui.Context,
-	el ui.Element,
-	alive *bool,
-	canActivate func() bool,
-	pressedSig *ui.Signal[bool],
-	suppressRelease *ui.Signal[bool],
-) (allowClick func() bool, resetOnKey func()) {
-	var primDown, blocked bool
-	if pressedSig != nil {
-		el.OnHover(func(in bool) {
-			if !in && pressedSig.Peek() {
-				pressedSig.Set(false)
-			}
-		})
-	}
-	el.OnKey(func(k ui.KeyEvent) bool {
-		if k.Mods == 0 && (k.Key == ui.KeySpace || k.Key == ui.KeyEnter || k.Key == ui.KeyDown || k.Key == ui.KeyUp) {
-			blocked = false
-		}
-		return false
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
+func bindItemClick(elem ui.Element, readItem func() Item, readOnAction func() func(string), disabled func() bool, pressed, checked *ui.Signal[bool]) {
+	guard := mount.GuardPress(elem, nil, nil, disabled)
+	elem.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			if ev.Button == 0 {
-				if canActivate != nil && !canActivate() {
-					primDown = false
-					blocked = true
-					if pressedSig != nil {
-						pressedSig.Set(false)
-					}
-					c.Post(func() {
-						if *alive {
-							blocked = false
-						}
-					})
-					return
-				}
-				primDown = true
-				blocked = false
-				if pressedSig != nil {
-					pressedSig.Set(true)
-				}
-			} else {
-				primDown = false
-				if pressedSig != nil {
-					pressedSig.Set(false)
-				}
-			}
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				if pressedSig != nil {
-					pressedSig.Set(false)
-				}
-				if !primDown || (canActivate != nil && !canActivate()) {
-					blocked = true
-					if suppressRelease != nil {
-						suppressRelease.Set(true)
-					}
-					c.Post(func() {
-						if *alive {
-							blocked = false
-							if suppressRelease != nil && suppressRelease.Peek() {
-								suppressRelease.Set(false)
-							}
-						}
-					})
-				}
-				primDown = false
-			}
-		case ui.PointerCancel:
-			primDown = false
-			blocked = false
-			if pressedSig != nil {
-				pressedSig.Set(false)
-			}
+			pressed.Set(ev.Button == 0 && !disabled())
+		case ui.PointerRelease, ui.PointerCancel:
+			pressed.Set(false)
 		}
 	})
-	allowClick = func() bool {
-		if blocked {
-			blocked = false
-			return false
+	elem.OnClick(func() {
+		if !guard.AllowClick() {
+			return
 		}
-		if canActivate != nil && !canActivate() {
-			return false
+		it := readers.UntrackValue(readItem)
+		if itemMeta(it).Unavailable() || len(it.Children) > 0 {
+			return
 		}
-		return true
-	}
-	resetOnKey = func() { blocked = false }
-	return allowClick, resetOnKey
+		if checked != nil {
+			sig, ok := it.Checked.(*ui.Signal[bool])
+			if !ok || sig == nil {
+				return
+			}
+			next := !sig.Peek()
+			sig.Set(next)
+			checked.Set(next)
+			elem.SetChanged()
+		}
+		invokeItemCallbacks(it.ID, it.OnClick, readers.UntrackValue(readOnAction))
+	})
+}
+
+// A menu trigger opens in the SDK. Veto the gesture before the popup's
+// open signal is consumed, including a release captured from another trigger.
+func guardMenuTrigger(trig ui.Element, canOpen func() bool, block func()) {
+	trig.OnKey(func(k ui.KeyEvent) bool {
+		return k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace || k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !canOpen()
+	})
+	var guard *mount.PressGuard
+	trig.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Button == 0 && (ev.Kind == ui.PointerPress && !canOpen() || ev.Kind == ui.PointerRelease && !guard.AllowClick()) {
+			block()
+		}
+	})
+	// MyGo calls the most recently attached pointer handler first.
+	guard = mount.GuardPress(trig, nil, nil, func() bool { return !canOpen() })
 }
 
 func decorateAccessibility(c *ui.Context, elem ui.Element, readItem func() Item, readIconOnly func() bool) {
@@ -196,6 +146,21 @@ func decorateAccessibility(c *ui.Context, elem ui.Element, readItem func() Item,
 	})
 }
 
+func toolbarGlyph(icon func() *ui.SVG, size func() float32) {
+	dimensions := s.Dynamic(func() s.Attr {
+		sz := size()
+		return s.Of(s.Width(sz), s.Height(sz))
+	})
+	ui.Box().Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), dimensions).
+		AccessHidden(true).Children(func() {
+		ui.DynamicOn(icon, func(svg *ui.SVG) {
+			if svg != nil {
+				ui.Icon(svg).Style(dimensions).AccessHidden(true)
+			}
+		})
+	})
+}
+
 func renderInlineItemBody(
 	elem ui.Element,
 	readItem func() Item,
@@ -206,62 +171,36 @@ func renderInlineItemBody(
 	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	readIcon := ui.NewMemo(func() *ui.SVG { return readItem().Icon })
-	hasIcon := ui.NewMemo(func() bool { return readIcon.Get() != nil })
-	hasCorner := ui.NewMemo(func() bool {
+	readIcon := func() *ui.SVG { return readItem().Icon }
+	iconMode := func() uint8 {
 		it := readItem()
+		if it.Icon == nil {
+			return 0
+		}
 		corner, _, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
-		return corner != nil
-	})
-	hasIconCorner := ui.NewMemo(func() bool { return hasIcon.Get() && hasCorner.Get() })
-	hasIconPlain := ui.NewMemo(func() bool { return hasIcon.Get() && !hasCorner.Get() })
+		if corner != nil {
+			return 2
+		}
+		return 1
+	}
 
-	showText := ui.NewMemo(func() bool {
-		it := readItem()
-		return (it.ShowLabel || it.Icon == nil) && it.Label != ""
-	})
 	isSwitchMemo := ui.NewMemo(func() bool { return itemMeta(readItem()).IsSwitch() })
-	hasFallback := ui.NewMemo(func() bool {
-		it := readItem()
-		_, fb, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
-		return fb != nil
-	})
 	filterValMemo := ui.NewMemo(func() string { return readItem().filterValue() })
 	hasFilterVal := ui.NewMemo(func() bool { return filterValMemo.Get() != "" })
-	hasTrailingBadge := ui.NewMemo(func() bool {
-		if hasFilterVal.Get() {
-			return false
-		}
-		it := readItem()
-		_, _, tr := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
-		return tr != nil
-	})
-	hasSubmenu := ui.NewMemo(func() bool { return itemMeta(readItem()).HasSubmenu() })
 
 	renderGlyph := func() {
-		ui.Box().Style(
-			s.NoShrink(true),
-			s.Align(s.Center),
-			s.Justify(s.Center),
-			s.Dynamic(func() s.Attr {
-				sz := readSize().IconSize()
-				return s.Of(s.Width(sz), s.Height(sz))
-			}),
-		).AccessHidden(true).Children(func() {
-			ui.DynamicOn(readIcon.Get, func(svg *ui.SVG) {
-				if svg == nil {
-					return
-				}
-				ui.Icon(svg).Style(s.Dynamic(func() s.Attr {
-					sz := readSize().IconSize()
-					return s.Of(s.Width(sz), s.Height(sz))
-				})).AccessHidden(true)
-			})
-		})
+		toolbarGlyph(readIcon, func() float32 { return readSize().IconSize() })
 	}
 
 	elem.Children(func() {
-		ui.Show(hasIconCorner, func() {
+		mount.Keyed(iconMode, func(mode uint8) {
+			if mode == 0 {
+				return
+			}
+			if mode == 1 {
+				renderGlyph()
+				return
+			}
 			badge.BadgeBox(func() badge.Options {
 				it := readItem()
 				corner, _, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
@@ -272,15 +211,20 @@ func renderInlineItemBody(
 				return compactBadge(*corner, readDisabled(), reduced.Get(), &co)
 			}, renderGlyph)
 		})
-		ui.Show(hasIconPlain, func() {
-			renderGlyph()
-		})
-		ui.Show(showText, func() {
+
+		ui.Show(func() bool {
+			it := readItem()
+			return (it.ShowLabel || it.Icon == nil) && it.Label != ""
+		}, func() {
 			ui.Text(func() string { return readItem().Label }).
 				Style(s.MaxLines(1), s.NoShrink(true)).
 				AccessHidden(isSwitchMemo.Get)
 		})
-		ui.Show(hasFallback, func() {
+		ui.Show(func() bool {
+			it := readItem()
+			_, fb, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
+			return fb != nil
+		}, func() {
 			badge.Badge(func() badge.Options {
 				it := readItem()
 				_, fb, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
@@ -293,7 +237,14 @@ func renderInlineItemBody(
 		ui.Show(hasFilterVal, func() {
 			filterCounter(filterValMemo.Get, readDisabled, tokens)
 		})
-		ui.Show(hasTrailingBadge, func() {
+		ui.Show(func() bool {
+			if hasFilterVal.Get() {
+				return false
+			}
+			it := readItem()
+			_, _, tr := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
+			return tr != nil
+		}, func() {
 			badge.Badge(func() badge.Options {
 				it := readItem()
 				_, _, tr := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
@@ -303,7 +254,7 @@ func renderInlineItemBody(
 				return compactBadge(*tr, readDisabled(), reduced.Get(), nil)
 			})
 		})
-		ui.Show(hasSubmenu, func() {
+		ui.Show(func() bool { return itemMeta(readItem()).HasSubmenu() }, func() {
 			ui.Icon(icons.ChevronDown()).Style(
 				s.Width(theme.IconSmall),
 				s.Height(theme.IconSmall),
@@ -311,9 +262,9 @@ func renderInlineItemBody(
 			).AccessHidden(true)
 		})
 		ui.Show(isSwitchMemo, func() {
-			checkedReader := ui.NewMemo(func() bool { return readers.Flag(readItem().Checked) })
-			pressedReader := ui.NewMemo(readPressed)
-			disReader := ui.NewMemo(readDisabled)
+			checkedReader := readers.Func[bool](func() bool { return readers.Flag(readItem().Checked) })
+			pressedReader := readers.Func[bool](readPressed)
+			disReader := readers.Func[bool](readDisabled)
 			ui.DynamicOn(readSize, func(sz theme.ControlSize) {
 				renderCompactSwitchTrack(elem, cutout, checkedReader, pressedReader, sz, disReader, reduced, tokens)
 			})
@@ -342,71 +293,30 @@ func renderInlineActionOrToggle(
 	pressedSig := ui.NewSignal(false).OwnedWrite()
 
 	var elem ui.Element
+	var checked *ui.Signal[bool]
+	toggled := readers.False
+	unavailable := func() bool {
+		return readNativeDisabled() || readBusy() || isToggle && !readers.Writable(readItem().Checked)
+	}
 	if isToggle {
-		initChecked := ui.Untrack(func() bool { return readers.Flag(readItem().Checked) })
-		localSig := ui.NewSignal(initChecked).OwnedWrite()
-		ui.Watch(func() bool { return readers.Flag(readItem().Checked) }, func(next, _ bool) {
-			if localSig.Peek() != next {
-				localSig.Set(next)
-			}
-		})
-		unavail := ui.NewMemo(func() bool {
-			return readNativeDisabled() || readBusy() || !readers.Writable(readItem().Checked)
-		})
-		elem = choiceinput.Toggle(localSig, unavail)
-		allowClick, _ := attachPrimaryPressGuard(c, elem, alive, func() bool {
-			return canActivate() && !unavail.Peek()
-		}, pressedSig)
-		elem.OnClick(func() {
-			if !allowClick() {
-				return
-			}
-			it := ui.Untrack(readItem)
-			if itemMeta(it).Unavailable() || len(it.Children) > 0 {
-				return
-			}
-			sig, ok := it.Checked.(*ui.Signal[bool])
-			if !ok || sig == nil {
-				return
-			}
-			next := !sig.Peek()
-			sig.Set(next)
-			localSig.Set(next)
-			elem.SetChanged()
-			invokeItemCallbacks(it.ID, it.OnClick, ui.Untrack(readOnAction))
-		})
+		checked = localChecked(readItem)
+		toggled = checked.Get
+		elem = choiceinput.Toggle(checked, nil)
 	} else {
 		elem = ui.ButtonBase()
-		allowClick, _ := attachPrimaryPressGuard(c, elem, alive, func() bool {
-			return canActivate() && !ui.Untrack(readNativeDisabled) && !ui.Untrack(readBusy)
-		}, pressedSig)
-		elem.OnClick(func() {
-			if !allowClick() {
-				return
-			}
-			it := ui.Untrack(readItem)
-			if itemMeta(it).Unavailable() || len(it.Children) > 0 {
-				return
-			}
-			invokeItemCallbacks(it.ID, it.OnClick, ui.Untrack(readOnAction))
-		})
 	}
-
+	bindItemClick(elem, readItem, readOnAction, func() bool {
+		return !*alive || !canActivate() || ui.Untrack(unavailable)
+	}, pressedSig, checked)
 	elem.OnHover(hoveredSig.Set)
 	iconOnlyMemo := ui.NewMemo(func() bool { return itemMeta(readItem()).IsInlineIconOnly() })
-	toggledMemo := ui.NewMemo(func() bool {
-		if !isToggle {
-			return false
-		}
-		return readers.Flag(readItem().Checked)
-	})
 	cutout := applyInlineToolbarFace(
 		elem,
 		readItem,
 		readWidth,
 		iconOnlyMemo.Get,
-		toggledMemo.Get,
-		func() bool { return false },
+		toggled,
+		readers.False,
 		hoveredSig.Get,
 		pressedSig.Get,
 		readNativeDisabled,
@@ -444,43 +354,7 @@ func renderInlineMenuTrigger(
 	trig := parts.Trigger
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
 
-	var primDown bool
-	trig.OnKey(func(k ui.KeyEvent) bool {
-		if k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace || k.Key == ui.KeyDown || k.Key == ui.KeyUp) {
-			if canOpen != nil && !canOpen() {
-				return true
-			}
-		}
-		return false
-	})
-	trig.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				if canOpen != nil && !canOpen() {
-					primDown = false
-					if onBlock != nil {
-						onBlock()
-					}
-					return
-				}
-				primDown = true
-			} else {
-				primDown = false
-			}
-		case ui.PointerRelease:
-			if ev.Button == 0 {
-				if !primDown || (canOpen != nil && !canOpen()) {
-					if onBlock != nil {
-						onBlock()
-					}
-				}
-				primDown = false
-			}
-		case ui.PointerCancel:
-			primDown = false
-		}
-	})
+	guardMenuTrigger(trig, canOpen, onBlock)
 	trig.OnHover(hoveredSig.Set)
 
 	iconOnlyMemo := ui.NewMemo(func() bool { return itemMeta(readItem()).IsInlineIconOnly() })
@@ -489,10 +363,10 @@ func renderInlineMenuTrigger(
 		readItem,
 		readWidth,
 		iconOnlyMemo.Get,
-		func() bool { return false },
+		readers.False,
 		openSig.Get,
 		hoveredSig.Get,
-		func() bool { return false },
+		readers.False,
 		readNativeDisabled,
 		readVisualDisabled,
 		readBusy,
@@ -503,7 +377,7 @@ func renderInlineMenuTrigger(
 		tokens,
 	)
 	decorateAccessibility(c, trig, readItem, iconOnlyMemo.Get)
-	renderInlineItemBody(trig, readItem, cutout, readSize, func() bool { return readVisualDisabled() || readBusy() }, func() bool { return false }, reduced, tokens)
+	renderInlineItemBody(trig, readItem, cutout, readSize, func() bool { return readVisualDisabled() || readBusy() }, readers.False, reduced, tokens)
 	return parts
 }
 
@@ -526,41 +400,17 @@ func renderInlineSwitch(
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
 	pressedSig := ui.NewSignal(false).OwnedWrite()
 
-	initChecked := ui.Untrack(func() bool { return readers.Flag(readItem().Checked) })
-	localSig := ui.NewSignal(initChecked).OwnedWrite()
-	ui.Watch(func() bool { return readers.Flag(readItem().Checked) }, func(next, _ bool) {
-		if localSig.Peek() != next {
-			localSig.Set(next)
-		}
-	})
+	localSig := localChecked(readItem)
 	nativeUnavail := ui.NewMemo(func() bool {
 		return readNativeDisabled() || readBusy() || !readers.Writable(readItem().Checked)
 	})
 	visualUnavail := ui.NewMemo(func() bool {
 		return readVisualDisabled() || readBusy() || !readers.Writable(readItem().Checked)
 	})
-	elem := choiceinput.Switch(localSig, nativeUnavail)
-	allowClick, _ := attachPrimaryPressGuard(c, elem, alive, func() bool {
-		return canActivate() && !nativeUnavail.Peek()
-	}, pressedSig)
-	elem.OnClick(func() {
-		if !allowClick() {
-			return
-		}
-		it := ui.Untrack(readItem)
-		if itemMeta(it).Unavailable() || len(it.Children) > 0 {
-			return
-		}
-		sig, ok := it.Checked.(*ui.Signal[bool])
-		if !ok || sig == nil {
-			return
-		}
-		next := !sig.Peek()
-		sig.Set(next)
-		localSig.Set(next)
-		elem.SetChanged()
-		invokeItemCallbacks(it.ID, it.OnClick, ui.Untrack(readOnAction))
-	})
+	elem := choiceinput.Switch(localSig, nil)
+	bindItemClick(elem, readItem, readOnAction, func() bool {
+		return !*alive || !canActivate() || nativeUnavail.Peek()
+	}, pressedSig, localSig)
 	elem.OnHover(hoveredSig.Set)
 	elem.DimDisabled(false).Disabled(nativeUnavail.Get).Busy(readBusy)
 
@@ -571,10 +421,10 @@ func renderInlineSwitch(
 		tokens.Get().ConfigureFocusRing(elem, false).FocusRingOffset(1)
 	})
 
-	faceMemo := ui.NewMemoFunc(func() toolbarcore.InlineFaceResult[s.Color] {
+	faceMemo := ui.NewMemoFunc(func() *toolbarcore.InlineFaceResult[s.Color] {
 		tok := tokens.Get()
 		it := readItem()
-		return toolbarcore.ResolveSwitchFace(uiColorOps(tok), inlineFacePalette(tok), toolbarcore.SwitchFaceInput{
+		snapshot := toolbarcore.ResolveSwitchFace(uiColorOps(tok), inlineFacePalette(tok), toolbarcore.SwitchFaceInput{
 			Subtle:      it.Variant == VariantSubtle,
 			Unavailable: visualUnavail.Get(),
 			Hovered:     hoveredSig.Get(),
@@ -582,6 +432,7 @@ func renderInlineSwitch(
 			Chrome:      readChrome(),
 			DarkMode:    tok.Mode == theme.AppearanceDark,
 		})
+		return &snapshot
 	}, nil)
 
 	elem.Style(s.Dynamic(func() s.Attr {
@@ -613,8 +464,8 @@ func renderInlineSwitch(
 		return s.Of(attrs...)
 	}))
 
-	cutout := ui.NewMemo(func() s.Color { return faceMemo.Get().Cutout })
-	decorateAccessibility(c, elem, readItem, func() bool { return false })
+	cutout := readers.Func[s.Color](func() s.Color { return faceMemo.Get().Cutout })
+	decorateAccessibility(c, elem, readItem, readers.False)
 	renderInlineItemBody(elem, readItem, cutout, readSize, visualUnavail.Get, pressedSig.Get, reduced, tokens)
 	return elem
 }

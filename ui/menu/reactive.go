@@ -91,158 +91,12 @@ func tryMountDisposableCatcher(target ui.Element, passThrough ui.Reader[bool]) (
 	return catcher, true
 }
 
-type hostProbe struct {
-	c            *ui.Context
-	palette      paintutil.ScopedTokens
-	disSig       *ui.Signal[bool]
-	syncDisProbe ui.Element
-	mounted      bool
-	disabled     bool
-	lastNotified bool
-	alive        bool
-	postGen      uint64
-	pending      bool
-	latestDis    bool
-	latestHasOv  bool
-	latestOv     ui.Theme
-	onDisabled   func(bool)
-}
-
-func attachHostProbe(el ui.Element, withDisabledSig bool, onDisabled func(bool)) *hostProbe {
-	c := ui.Current()
-	base := theme.TokensOf()
-	p := &hostProbe{
-		c:          c,
-		palette:    paintutil.ScopedTokens{Base: base, Override: ui.NewSignal[*ui.Theme](nil).OwnedWrite()},
-		alive:      true,
-		onDisabled: onDisabled,
-	}
-	if withDisabledSig {
-		p.disSig = ui.NewSignal(false).OwnedWrite()
-	}
-	var paintProbe ui.Element
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.postGen++
-		p.syncDisProbe.Remove()
-		paintProbe.Remove()
-	})
-	if !el.Valid() {
-		return p
-	}
-	p.mounted = tryMountChild(el, func() {
-		// A hit predicate keeps both probes inert without refreshing hover
-		// during a dynamic replacement under a stationary pointer.
-		// Zero-focus singular-transform disabled probe allows synchronous
-		// own-or-ancestor disabled checks with zero frames via WindowToLocal.
-		p.syncDisProbe = ui.Box().
-			Style(paintutil.DisabledStyle).
-			HitTest(func(float32, float32, ui.Rect) bool { return false }).
-			AccessHidden(true).
-			DimDisabled(false)
-
-		paintProbe = ui.Box().
-			Style(paintutil.ProbeStyle).
-			HitTest(func(float32, float32, ui.Rect) bool { return false }).
-			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(pt *ui.Painter, _ ui.Rect) {
-				if !p.alive {
-					return
-				}
-				d := pt.Disabled()
-				hasOv := false
-				var ovVal ui.Theme
-				if native := pt.Theme(); native != nil {
-					if curBase := p.palette.Base.Peek(); !paintutil.MatchesNativeTheme(native, curBase) {
-						hasOv = true
-						ovVal = *native
-					}
-				}
-				p.recordSample(d, hasOv, ovVal, c.Post)
-			})
-	})
-	return p
-}
-
-// recordSample stores the latest painted disabled/theme sample and ensures at
-// most one queued post is in flight so A->B->B->A sequences coalesce cleanly
-// without publishing stale intermediate state and cancel cleanly on unmount.
-func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme, enqueue func(func())) {
-	if !p.alive {
-		return
-	}
-	p.disabled = d
-	p.latestDis = d
-	p.latestHasOv = hasOv
-	p.latestOv = ovVal
-
-	curOv := p.palette.Override.Peek()
-	ovDiff := (hasOv != (curOv != nil)) || (hasOv && *curOv != ovVal)
-	disDiff := (p.disSig != nil && d != p.disSig.Peek()) || (p.onDisabled != nil && d != p.lastNotified)
-	if (!disDiff && !ovDiff) || p.pending {
-		return
-	}
-	p.pending = true
-	gen := p.postGen
-	enqueue(func() {
-		p.pending = false
-		if !p.alive || gen != p.postGen {
-			return
-		}
-		if p.disSig != nil && p.disSig.Peek() != p.latestDis {
-			p.disSig.Set(p.latestDis)
-		}
-		committedOv := p.palette.Override.Peek()
-		if p.latestHasOv {
-			if committedOv == nil || *committedOv != p.latestOv {
-				cp := p.latestOv
-				p.palette.Override.Set(&cp)
-			}
-		} else if committedOv != nil {
-			p.palette.Override.Set(nil)
-		}
-		if p.latestDis != p.lastNotified {
-			p.lastNotified = p.latestDis
-			if p.onDisabled != nil {
-				p.onDisabled(p.latestDis)
-			}
-		}
-	})
-}
-
-// Mounted reports whether the host probe is still mounted.
-func (p *hostProbe) Mounted() bool {
-	return p != nil && p.mounted
-}
-
-// SyncDisabled synchronously reports whether the probed element or any ancestor
-// is currently disabled without requiring a frame or moving focus.
-func (p *hostProbe) SyncDisabled() bool {
-	if p == nil {
-		return false
-	}
-	if p.syncDisProbe.Valid() {
-		_, _, ok := p.syncDisProbe.WindowToLocal(0, 0)
-		return !ok
-	}
-	return p.disabled
-}
-
-// Disabled returns the disabled state observed by the host.
-func (p *hostProbe) Disabled() ui.Reader[bool] {
-	if p.disSig != nil {
-		return p.disSig
-	}
-	return readers.Pair[bool]{
-		Read:   func() bool { return p.disabled },
-		Sample: func() bool { return p.disabled },
-	}
-}
-
-// PeekDisabled reads the disabled flag without subscribing.
-func (p *hostProbe) PeekDisabled() bool {
-	return p.disabled
+// Changing pointer flags while replacing menu siblings can immediately
+// retarget hover. Attach an inert leaf without modifying those flags.
+func observeMenuHost(el ui.Element, track bool) *paintutil.HostProbe {
+	probe := paintutil.NewHostProbe(track, nil, nil)
+	probe.AttachLeaf(el)
+	return probe
 }
 
 func measureTextIn(c *ui.Context, text, font string, size float32, weight s.Weight, features string) float32 {
@@ -277,54 +131,44 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 	var pendingDX float32
 	ui.OnCleanup(func() { alive = false })
 
-	panel.Children(func() {
-		ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(_ *ui.Painter, _ ui.Rect) {
-				if !alive || !panel.Valid() {
-					return
-				}
-				vw := c.Size().Peek().Width
-				if vw <= 0 {
-					return
-				}
-				lb := panel.LayoutBounds()
-				if lb.W <= 0 {
-					return
-				}
-				margin := edgeMargin
-				if margin <= 0 {
-					margin = 12
-				}
-				if 2*margin+lb.W > vw {
-					margin = max(float32(0), (vw-lb.W)/2)
-				}
-				var dx float32
-				if lb.X+lb.W > vw-margin {
-					dx = (vw - margin) - (lb.X + lb.W)
-				}
-				if lb.X+dx < margin {
-					dx = margin - lb.X
-				}
-				if dx == dxSig.Peek() {
-					return
-				}
-				pendingDX = dx
-				if pending {
-					return
-				}
-				pending = true
-				c.Post(func() {
-					pending = false
-					if alive && dxSig.Peek() != pendingDX {
-						dxSig.Set(pendingDX)
-					}
-				})
-			})
+	canvas, _ := paintutil.PassiveCanvas(panel, paintutil.ProbeStyle)
+	canvas.Draw(func(_ *ui.Painter, _ ui.Rect) {
+		if !alive || !panel.Valid() {
+			return
+		}
+		vw := c.Size().Peek().Width
+		if vw <= 0 {
+			return
+		}
+		lb := panel.LayoutBounds()
+		if lb.W <= 0 {
+			return
+		}
+		margin := edgeMargin
+		if margin <= 0 {
+			margin = 12
+		}
+		if 2*margin+lb.W > vw {
+			margin = max(float32(0), (vw-lb.W)/2)
+		}
+		var dx float32
+		if lb.X+lb.W > vw-margin {
+			dx = (vw - margin) - (lb.X + lb.W)
+		}
+		if lb.X+dx < margin {
+			dx = margin - lb.X
+		}
+		pendingDX = dx
+		if pending || dx == dxSig.Peek() {
+			return
+		}
+		pending = true
+		c.Post(func() {
+			pending = false
+			if alive && dxSig.Peek() != pendingDX {
+				dxSig.Set(pendingDX)
+			}
+		})
 	})
 	return dxSig
 }
@@ -390,7 +234,7 @@ func (g *kbRevealGuard) watchItem(item ui.Element) {
 			g.kbTarget = ui.Element{}
 		}
 	})
-	ui.Watch(func() [2]bool {
+	readers.WatchSnapshot(func() [2]bool {
 		return [2]bool{item.Focused(), item.FocusVisible()}
 	}, func(cur, prev [2]bool) {
 		if !alive {

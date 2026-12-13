@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -64,15 +65,15 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, tokens ui.Reader
 		}
 
 		pressed := trackItemPressed(item)
-		render := ui.NewMemoFunc(func() entryRenderSnap {
+		render := ui.NewMemoFunc(func() *entryRenderSnap {
 			return p.entry(action(), sl, layout.Get(), disabled.Get())
 		}, nil)
 		var beforeChildren func()
 		if sl.hold {
 			path := menucore.AppendActionPath(prefix, step)
-			spec := ui.NewMemoFunc(func() holdItemSpec {
+			spec := ui.NewMemoFunc(func() *holdItemSpec {
 				a := action()
-				return holdItemSpec{
+				return &holdItemSpec{
 					duration:  a.HoldDuration,
 					danger:    a.Danger,
 					disabled:  disabled.Get(),
@@ -102,12 +103,12 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, tokens ui.Reader
 	})
 }
 
-func (p *actionPopup) entry(a ActionItem, sl rowSlot, layout actionLevelLayout, disabled bool) entryRenderSnap {
+func (p *actionPopup) entry(a ActionItem, sl rowSlot, layout actionLevelLayout, disabled bool) *entryRenderSnap {
 	label := a.Label
 	if st := p.session.state(); st != nil && a.HoldDuration <= 0 && st.ArmedID() == a.ID {
 		label = a.ConfirmLabel
 	}
-	return entryRenderSnap{
+	return &entryRenderSnap{
 		entry: Entry{
 			ID:           a.ID,
 			Label:        label,
@@ -144,7 +145,7 @@ func (o *actionOpening) completeHold(path menucore.ActionPath) {
 	}
 	session := o.popup.session
 
-	live := resolveLiveAction(ui.Untrack(session.actions), path)
+	live := resolveLiveAction(readers.UntrackValue(session.actions), path)
 	if live == nil || !menucore.ActionItemCanHold(actionItemMeta(live), st.core.DispatchedID()) {
 		return
 	}
@@ -195,7 +196,7 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 		if keepOpen && repeat.ConsumeRepeat(repeat.BeginBuild()) {
 			return
 		}
-		live := resolveLiveAction(ui.Untrack(session.actions), path)
+		live := resolveLiveAction(readers.UntrackValue(session.actions), path)
 		if live == nil {
 			return
 		}

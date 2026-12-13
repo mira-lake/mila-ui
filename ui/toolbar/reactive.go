@@ -84,41 +84,34 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 	}
 	ui.OnCleanup(func() { st.alive = false })
 
-	panel.Children(func() {
-		ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(_ *ui.Painter, _ ui.Rect) {
-				if !st.alive || !panel.Valid() {
-					return
-				}
-				vw := c.Size().Peek().Width
-				if vw <= 0 {
-					return
-				}
-				lb := panel.LayoutBounds()
-				if lb.W <= 0 {
-					return
-				}
-				margin := edgeMargin
-				if margin <= 0 {
-					margin = 12
-				}
-				if 2*margin+lb.W > vw {
-					margin = max(float32(0), (vw-lb.W)/2)
-				}
-				var dx float32
-				if lb.X+lb.W > vw-margin {
-					dx = (vw - margin) - (lb.X + lb.W)
-				}
-				if lb.X+dx < margin {
-					dx = margin - lb.X
-				}
-				st.record(dx, c.Post)
-			})
+	canvas, _ := paintutil.PassiveCanvas(panel, paintutil.ProbeStyle)
+	canvas.Draw(func(_ *ui.Painter, _ ui.Rect) {
+		if !st.alive || !panel.Valid() {
+			return
+		}
+		vw := c.Size().Peek().Width
+		if vw <= 0 {
+			return
+		}
+		lb := panel.LayoutBounds()
+		if lb.W <= 0 {
+			return
+		}
+		margin := edgeMargin
+		if margin <= 0 {
+			margin = 12
+		}
+		if 2*margin+lb.W > vw {
+			margin = max(float32(0), (vw-lb.W)/2)
+		}
+		var dx float32
+		if lb.X+lb.W > vw-margin {
+			dx = (vw - margin) - (lb.X + lb.W)
+		}
+		if lb.X+dx < margin {
+			dx = margin - lb.X
+		}
+		st.record(dx, c.Post)
 	})
 	return st.dxSig
 }

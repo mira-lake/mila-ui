@@ -54,29 +54,29 @@ type menuHoldEnv struct {
 }
 
 type menuHoldBinding struct {
-	startSig      *ui.Signal[time.Time]
-	c             *ui.Context
-	item          ui.Element
-	panel         ui.Element
-	activeFn      func() bool
-	durationFn    func() time.Duration
-	disabledSrc   ui.Reader[bool]
-	inViewSrc     ui.Reader[bool]
-	hiddenSrc     ui.Reader[bool]
-	anchorAvail   func() bool
-	onConfirm     func()
-	duration      time.Duration
-	key           ui.Key
-	pointer       bool
-	pointerDown   bool
-	blocked       bool
-	interrupted   bool
-	paintDisabled bool
-	unmounted     bool
-	seenInView    bool
-	env           menuHoldEnv
-	cancelTimer   func()
-	attempt       uint64
+	startSig    *ui.Signal[time.Time]
+	c           *ui.Context
+	item        ui.Element
+	panel       ui.Element
+	activeFn    func() bool
+	durationFn  func() time.Duration
+	disabledSrc ui.Reader[bool]
+	inViewSrc   ui.Reader[bool]
+	hiddenSrc   ui.Reader[bool]
+	anchorAvail func() bool
+	onConfirm   func()
+	duration    time.Duration
+	key         ui.Key
+	pointer     bool
+	pointerDown bool
+	blocked     bool
+	interrupted bool
+	probe       *paintutil.HostProbe
+	unmounted   bool
+	seenInView  bool
+	env         menuHoldEnv
+	cancelTimer func()
+	attempt     uint64
 }
 
 func (h *menuHoldBinding) stopTimer() {
@@ -146,7 +146,7 @@ func (h *menuHoldBinding) rearmIfReleased() {
 }
 
 func (h *menuHoldBinding) isDisabledNow() bool {
-	if h.paintDisabled {
+	if h.probe.IsDisabledSync() {
 		return true
 	}
 	if h.disabledSrc != nil && h.disabledSrc.Peek() {
@@ -356,7 +356,7 @@ func unregisterMenuHoldHub(c *ui.Context, panel ui.Element, h *menuHoldBinding) 
 func bindHoldMenuItem(
 	c *ui.Context,
 	item, panel ui.Element,
-	spec ui.Reader[holdItemSpec],
+	spec ui.Reader[*holdItemSpec],
 	pressed ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 	reduced ui.Reader[bool],
@@ -374,7 +374,7 @@ func bindHoldMenuItem(
 		return hint
 	})
 
-	disabledReader := ui.NewMemo(func() bool { return spec.Get().disabled })
+	disabledReader := readers.Func[bool](func() bool { return spec.Get().disabled })
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
 	inView := item.InView(ui.InViewOptions{})
@@ -427,6 +427,12 @@ func bindHoldMenuItem(
 		binding.cancelHold()
 		unregisterMenuHoldHub(c, panel, binding)
 	})
+	binding.probe = paintutil.NewHostProbe(false, nil, func(disabled bool) {
+		if disabled && !binding.startSig.Peek().IsZero() {
+			binding.interrupt()
+		}
+	})
+	binding.probe.AttachLeaf(item)
 
 	readers.WatchSnapshot(func() menuHoldEnv {
 		keys := c.KeysDown()
@@ -451,40 +457,13 @@ func bindHoldMenuItem(
 				binding.rearmIfReleased()
 				return
 			}
-			if next.disabled || binding.paintDisabled || !binding.isAnchorAvailNow() || (binding.seenInView && !next.inView) || !next.active || next.hidden || next.duration <= 0 || next.duration != binding.duration {
+			if next.disabled || binding.probe.IsDisabledSync() || !binding.isAnchorAvailNow() || (binding.seenInView && !next.inView) || !next.active || next.hidden || next.duration <= 0 || next.duration != binding.duration {
 				binding.interrupt()
 				return
 			}
 			return
 		}
 		binding.rearmIfReleased()
-	})
-
-	// Detect ancestor Disabled transitions on the item without touching Draw.
-	item.Children(func() {
-		ui.Box().
-			Style(paintutil.ProbeStyle).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(p *ui.Painter, _ ui.Rect) {
-				if binding.unmounted {
-					return
-				}
-				d := p.Disabled()
-				if d == binding.paintDisabled {
-					return
-				}
-				binding.paintDisabled = d
-				if d && !binding.startSig.Peek().IsZero() {
-					binding.stopTimer()
-					c.Post(func() {
-						if !binding.unmounted && binding.paintDisabled {
-							binding.interrupt()
-						}
-					})
-				}
-			})
 	})
 
 	registerMenuHoldHub(c, panel, binding)
@@ -557,7 +536,7 @@ func bindHoldMenuItem(
 		}
 	})
 
-	ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+	readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
 		if paintLayer.Valid() {
 			if !binding.startSig.Peek().IsZero() {
 				paintLayer.Repaint()
@@ -617,7 +596,7 @@ func bindHoldMenuItem(
 	})
 }
 
-func resolveHoldPaintColors(pt *ui.Theme, tok *theme.Tokens, sp holdItemSpec, pressed bool) menucore.HoldColors[s.Color] {
+func resolveHoldPaintColors(pt *ui.Theme, tok *theme.Tokens, sp *holdItemSpec, pressed bool) menucore.HoldColors[s.Color] {
 	hSpec := menucore.HoldColorSpec[s.Color]{
 		Danger:  sp.danger,
 		Pressed: pressed,

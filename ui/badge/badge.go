@@ -400,25 +400,22 @@ type indicatorEnv struct {
 
 func renderIndicator(
 	c *ui.Context,
-	tokens ui.Reader[*theme.Tokens],
+	probe *paintutil.HostProbe,
 	readEnv func() indicatorEnv,
 	envDyn bool,
 	cutoutScope func() s.Color,
-	ancestorDisabled ui.Reader[bool],
 	corner bool,
 ) ui.Element {
-	initEnv := ui.Untrack(readEnv)
-	initKey := classifyIndicator(initEnv.opts, initEnv.text)
-
 	if !envDyn {
+		initEnv := readers.UntrackValue(readEnv)
+		initKey := classifyIndicator(initEnv.opts, initEnv.text)
 		if !initKey.visible {
 			return ui.Box().Style(s.Width(0), s.Height(0), s.NoShrink(true)).AccessHidden(true)
 		}
-		return buildIndicatorNode(c, tokens, readEnv, false, initKey, cutoutScope, ancestorDisabled, corner)
+		return buildIndicatorNode(c, probe, readEnv, false, initKey, cutoutScope, corner)
 	}
 
-	var host ui.Element
-	host = ui.Row().Style(s.Direction(s.Horizontal), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+	return ui.Row().Style(s.Direction(s.Horizontal), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		mount.Keyed(func() indicatorShapeKey {
 			env := readEnv()
 			return classifyIndicator(env.opts, env.text)
@@ -427,58 +424,45 @@ func renderIndicator(
 				ui.Box().Style(s.Width(0), s.Height(0), s.NoShrink(true)).AccessHidden(true)
 				return
 			}
-			buildIndicatorNode(c, tokens, readEnv, true, k, cutoutScope, ancestorDisabled, corner)
+			buildIndicatorNode(c, probe, readEnv, true, k, cutoutScope, corner)
 		})
 	})
-	return host
 }
 
-// Drawing probes are leaves. A hit test excludes them without asking the
-// window to retarget a visible tooltip while sibling views are mounting.
-func outsideProbe(float32, float32, ui.Rect) bool { return false }
+func outsideRing(float32, float32, ui.Rect) bool { return false }
+
+func indicatorInk(tok *theme.Tokens, o Options) s.Color {
+	if o.Disabled {
+		return tok.Text.Muted
+	}
+	tone := badgeTone(tok, tok.AccentSeed(), o)
+	if o.Subtle {
+		return tone.Text
+	}
+	return tone.OnFill
+}
 
 func buildIndicatorNode(
 	c *ui.Context,
-	tokens ui.Reader[*theme.Tokens],
+	probe *paintutil.HostProbe,
 	readEnv func() indicatorEnv,
 	envDyn bool,
 	key indicatorShapeKey,
 	cutoutScope func() s.Color,
-	ancestorDisabled ui.Reader[bool],
 	corner bool,
 ) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	winHidden := c.WindowHidden()
-	localAncestorDis := ui.NewSignal(false).OwnedWrite()
-	effectiveDisabled := func(o Options) bool {
-		if o.Disabled {
-			return true
-		}
-		if ancestorDisabled != nil && ancestorDisabled.Get() {
-			return true
-		}
-		return localAncestorDis.Get()
-	}
+	tokens := probe.Tokens()
 
 	var innerRingColor s.Color
 	var innerRingInset float32
 	var ringOverlay ui.Element
 
-	mountProbe := func(paintRing bool) {
-		ui.Box().Style(paintutil.CanvasStyle).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Ref(&ringOverlay).DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if alive {
-				ownDis := ui.Untrack(func() bool { return readEnv().opts.Disabled })
-				if d := p.Disabled() && !ownDis; d != localAncestorDis.Peek() {
-					c.Post(func() {
-						if alive {
-							localAncestorDis.Set(d)
-						}
-					})
-				}
-			}
-			if !paintRing || innerRingColor.A == 0 {
+	mountRing := func() {
+		ui.Box().Style(paintutil.CanvasStyle).HitTest(outsideRing).AccessHidden(true).DimDisabled(false).Ref(&ringOverlay).DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if innerRingColor.A == 0 {
 				return
 			}
 			inset := innerRingInset
@@ -549,7 +533,7 @@ func buildIndicatorNode(
 				return s.Of(attrs...)
 			}),
 		)
-		dot.Children(func() { mountProbe(true) })
+		dot.Children(mountRing)
 
 		if key.decor {
 			dot.AccessHidden(true)
@@ -558,7 +542,7 @@ func buildIndicatorNode(
 				return AccessibleSummaryIn(c, readEnv().opts)
 			})
 		} else {
-			initO := ui.Untrack(readEnv).opts
+			initO := readers.UntrackValue(readEnv).opts
 			if initO.Label != "" {
 				dot.Role(ui.RoleStatus).Label(initO.Label)
 			} else if summary := ui.Untrack(func() string { return AccessibleSummaryIn(c, initO) }); summary != "" {
@@ -576,23 +560,10 @@ func buildIndicatorNode(
 	pill := ui.Row()
 	inView := pill.InView(ui.InViewOptions{})
 	baseReduced := motion.Reduced(false)
-
-	stillMemo := ui.NewMemo(func() bool {
-		o := readEnv().opts
-		sysRed := baseReduced.Get()
-		dis := effectiveDisabled(o)
-		hid := winHidden.Get()
-		vis := inView.Get()
-		return o.ReduceMotion || sysRed || dis || hid || !vis
-	})
-	widthStill := func(o Options) bool {
-		sysRed := baseReduced.Get()
-		dis := effectiveDisabled(o)
-		hid := winHidden.Get()
-		// Peek inView inside Style so first-frame InView settlement does not
-		// schedule an extra layout frame when width did not change.
-		vis := inView.Peek()
-		return o.ReduceMotion || sysRed || dis || hid || !vis
+	winHidden := c.WindowHidden()
+	still := func(o Options) bool {
+		red, disabled, hidden := baseReduced.Get(), probe.Get(), winHidden.Get()
+		return o.ReduceMotion || red || o.Disabled || disabled || hidden
 	}
 
 	widthTrans := &ui.Transition{
@@ -681,7 +652,8 @@ func buildIndicatorNode(
 			}
 			if key.isCount {
 				attrs = append(attrs, s.Overflow(s.Clip))
-				if !widthStill(o) {
+				// Initial visibility settlement alone must not trigger layout.
+				if !still(o) && inView.Peek() {
 					attrs = append(attrs, ui.Animate(widthTrans))
 				}
 			}
@@ -707,12 +679,13 @@ func buildIndicatorNode(
 		pill.AccessHidden(true)
 	} else if key.hasLabel {
 		if envDyn {
-			pill.Label(func() string { return readEnv().opts.Label })
+			label := func() string { return readEnv().opts.Label }
+			pill.Label(label)
 			if key.iconOnly {
-				pill.Tooltip(func() string { return readEnv().opts.Label })
+				pill.Tooltip(label)
 			}
 		} else {
-			lbl := ui.Untrack(readEnv).opts.Label
+			lbl := readers.UntrackValue(readEnv).opts.Label
 			pill.Label(lbl)
 			if key.iconOnly {
 				pill.Tooltip(lbl)
@@ -721,28 +694,21 @@ func buildIndicatorNode(
 	}
 
 	pill.Children(func() {
-		mountProbe(true)
+		mountRing()
 
 		if key.hasIcon {
 			var ic ui.Element
 			if envDyn {
 				ic = ui.Icon(func() *ui.SVG { return readEnv().opts.Icon })
 			} else {
-				ic = ui.Icon(ui.Untrack(readEnv).opts.Icon)
+				ic = ui.Icon(readers.UntrackValue(readEnv).opts.Icon)
 			}
 			ic.AccessHidden(true).Style(
 				s.NoShrink(true),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					o := readEnv().opts
-					tone := badgeTone(tok, tok.AccentSeed(), o)
-					fg := tone.OnFill
-					if o.Subtle {
-						fg = tone.Text
-					}
-					if o.Disabled {
-						fg = tok.Text.Muted
-					}
+					fg := indicatorInk(tok, o)
 					iconSize := float32(11)
 					if o.Size == BadgeSmall {
 						iconSize = 9
@@ -754,24 +720,21 @@ func buildIndicatorNode(
 
 		if key.hasText {
 			var lbl ui.Element
-			if key.isCount {
-				if envDyn {
-					lbl = motion.NumericText(
-						func() string { return readEnv().text },
-						func() float64 { return float64(readEnv().opts.Count) },
-						motion.NumericOptions{
-							Tempo:            motion.NumericCompact,
-							ReduceMotionFunc: stillMemo.Get,
-						},
-					)
-				} else {
-					init := ui.Untrack(readEnv)
-					lbl = ui.Text(init.text).Style(s.FontFeatures("tnum"))
+			if !envDyn {
+				lbl = ui.Text(readers.UntrackValue(readEnv).text)
+				if key.isCount {
+					lbl.Style(s.FontFeatures("tnum"))
 				}
-			} else if envDyn {
-				lbl = ui.Text(func() string { return readEnv().text })
 			} else {
-				lbl = ui.Text(ui.Untrack(readEnv).text)
+				text := func() string { return readEnv().text }
+				if key.isCount {
+					lbl = motion.NumericText(text, func() float64 { return float64(readEnv().opts.Count) }, motion.NumericOptions{
+						Tempo:            motion.NumericCompact,
+						ReduceMotionFunc: func() bool { return still(readEnv().opts) || !inView.Get() },
+					})
+				} else {
+					lbl = ui.Text(text)
+				}
 			}
 			lbl.Style(
 				s.FontWeight(s.Semibold),
@@ -781,14 +744,7 @@ func buildIndicatorNode(
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					o := readEnv().opts
-					tone := badgeTone(tok, tok.AccentSeed(), o)
-					fg := tone.OnFill
-					if o.Subtle {
-						fg = tone.Text
-					}
-					if o.Disabled {
-						fg = tok.Text.Muted
-					}
+					fg := indicatorInk(tok, o)
 					fontSize := tok.Typography.Micro
 					if o.Size == BadgeSmall {
 						fontSize = max(9, tok.Typography.Micro-1)
@@ -809,21 +765,13 @@ func buildIndicatorNode(
 // When BadgeVisible(o) is false, an empty hidden placeholder is returned so
 // callers can render Badge unconditionally inside dynamic rows.
 func Badge[V OptionsValue](o V) ui.Element {
+	return mountBadge(o)
+}
+
+func mountBadge(o any) ui.Element {
 	c := ui.Current()
-	baseTokens := theme.TokensOf()
 	readOpts, optsDyn, _ := readers.LiveSource[Options](o)
-	cutoutScope := captureCutoutColor(c)
-
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	tokens := ui.NewMemo(func() *theme.Tokens {
-		if nt := overrideTheme.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-		return baseTokens.Get()
-	})
-
+	probe := paintutil.NewHostProbe(optsDyn, nil, nil)
 	readEnv := func() indicatorEnv {
 		opts := readOpts()
 		ring := float32(0)
@@ -839,12 +787,8 @@ func Badge[V OptionsValue](o V) ui.Element {
 		}
 	}
 
-	el := renderIndicator(c, tokens, readEnv, optsDyn, cutoutScope, nil, false)
-	// Attach theme override sync on an inert child when possible so dynamic
-	// raw ui.Themed(signal) subtrees repaint live without clobbering Draw.
-	if el.Valid() {
-		mountThemeProbe(c, el, baseTokens, overrideTheme, &alive)
-	}
+	el := renderIndicator(c, probe, readEnv, optsDyn, captureCutoutColor(c), false)
+	probe.AttachLeaf(el)
 	return el
 }
 
@@ -853,21 +797,16 @@ func Badge[V OptionsValue](o V) ui.Element {
 // and its inferred status, leaving the row label. Decorative hides the entire
 // row from assistive technology.
 func StatusBadge[S ui.StringValue, V OptionsValue](label S, o V) ui.Element {
-	c := ui.Current()
-	baseTokens := theme.TokensOf()
 	readLabel, labelDyn, initLabel := readers.String(label)
+	return mountStatusBadge(readLabel, labelDyn, initLabel, o)
+}
+
+func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, o any) ui.Element {
+	c := ui.Current()
 	readOpts, optsDyn, initOpts := readers.LiveSource[Options](o)
 	cutoutScope := captureCutoutColor(c)
-
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	tokens := ui.NewMemo(func() *theme.Tokens {
-		if nt := overrideTheme.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-		return baseTokens.Get()
-	})
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	tokens := probe.Tokens()
 
 	row := ui.Row().Style(
 		s.Direction(s.Horizontal),
@@ -912,8 +851,8 @@ func StatusBadge[S ui.StringValue, V OptionsValue](label S, o V) ui.Element {
 		row.Label(acc)
 	}
 
+	probe.AttachLeaf(row)
 	row.Children(func() {
-		mountThemeProbeDirect(c, baseTokens, overrideTheme, &alive)
 
 		dotReadEnv := func() indicatorEnv {
 			opts := readOpts()
@@ -923,10 +862,10 @@ func StatusBadge[S ui.StringValue, V OptionsValue](label S, o V) ui.Element {
 		}
 		if optsDyn {
 			ui.Show(func() bool { return !readOpts().Invisible }, func() {
-				renderIndicator(c, tokens, dotReadEnv, true, cutoutScope, nil, false)
+				renderIndicator(c, probe, dotReadEnv, true, cutoutScope, false)
 			})
 		} else if !initOpts.Invisible {
-			renderIndicator(c, tokens, dotReadEnv, false, cutoutScope, nil, false)
+			renderIndicator(c, probe, dotReadEnv, false, cutoutScope, false)
 		}
 
 		var txt ui.Element
@@ -950,37 +889,4 @@ func StatusBadge[S ui.StringValue, V OptionsValue](label S, o V) ui.Element {
 		)
 	})
 	return row
-}
-
-func mountThemeProbe(c *ui.Context, host ui.Element, baseTokens ui.Reader[*theme.Tokens], overrideTheme *ui.Signal[*ui.Theme], alive *bool) {
-	defer func() { _ = recover() }()
-	host.Children(func() {
-		mountThemeProbeDirect(c, baseTokens, overrideTheme, alive)
-	})
-}
-
-func mountThemeProbeDirect(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], overrideTheme *ui.Signal[*ui.Theme], alive *bool) {
-	ui.Box().Style(paintutil.AnchorStyle).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
-		if !*alive {
-			return
-		}
-		base := baseTokens.Peek()
-		nt := p.Theme()
-		if paintutil.PaintTokens(base, nt) != base && nt != nil {
-			if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				c.Post(func() {
-					if *alive {
-						overrideTheme.Set(&cp)
-					}
-				})
-			}
-		} else if overrideTheme.Peek() != nil {
-			c.Post(func() {
-				if *alive {
-					overrideTheme.Set(nil)
-				}
-			})
-		}
-	})
 }

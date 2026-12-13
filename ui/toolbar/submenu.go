@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -134,7 +135,7 @@ func buildInlinePopup(
 		return latestSource(group, row)
 	}
 
-	readProjectedGroups := ui.NewMemoFunc(func() []menu.MenuGroup {
+	readProjectedGroups := func() []menu.MenuGroup {
 		_ = openGen.Get()
 		proj.Reset()
 		item := readItem()
@@ -208,10 +209,10 @@ func buildInlinePopup(
 		projected, childrenSrc := level(rootChildren, toolbarcore.MenuPath{}, nil, false)
 		latestSource = childrenSrc
 		return projected
-	}, nil)
+	}
 
 	overlay.WithSubmenuSource[menu.MenuGroup](parts.Trigger, rootSourceProxy, func() {
-		menu.BuildPopupNavigation(parts, readProjectedGroups.Get, menu.Options{
+		menu.BuildPopupNavigation(parts, readProjectedGroups, menu.Options{
 			LabelFunc: func() string { return readItem().Label },
 			WidthFunc: func() float32 {
 				if w := toolbarcore.SanitizePositiveWidth(readMenuWidth()); w > 0 {
@@ -231,8 +232,8 @@ func buildInlinePopup(
 				if !available() {
 					return
 				}
-				liveRoot := ui.Untrack(readItem).Children
-				dispatch := ui.Untrack(readOnAction)
+				liveRoot := readers.UntrackValue(readItem).Children
+				dispatch := readers.UntrackValue(readOnAction)
 				var liveSig *ui.Signal[bool]
 				resolveAdapter := untrackSubmenuAdapter
 				resolveAdapter.EntryChecked = func(e *menu.Entry) *bool {

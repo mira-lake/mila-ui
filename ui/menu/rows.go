@@ -22,7 +22,7 @@ type rowSlot struct {
 	action, hold, keepOpen bool
 }
 
-// String is only the compact display name in the automation tree.
+// String keeps host IDs out of the automation tree.
 func (sl rowSlot) String() string {
 	prefix := "menu-item-"
 	if sl.action {
@@ -47,10 +47,41 @@ func (rows *menuRows[T]) add(sl rowSlot, value T) {
 	rows.data[sl] = value
 }
 
-// Compare only the order. Content bindings read the latest map independently.
+type rowOrder struct {
+	keys  []string
+	slots map[string]rowSlot
+}
+
+// Keep the compact automation key while comparing full identities. A hash
+// collision must never transfer a mounted action to another target.
 func mountRows(order func() []rowSlot, build func(rowSlot)) {
-	slots := ui.NewMemoFunc(order, slices.Equal[[]rowSlot])
-	ui.For(slots, func(sl rowSlot) rowSlot { return sl }, build)
+	var previous *rowOrder
+	rows := ui.NewMemoFunc(func() *rowOrder {
+		list := order()
+		next := &rowOrder{keys: make([]string, len(list)), slots: make(map[string]rowSlot, len(list))}
+		for i, sl := range list {
+			key := sl.String()
+			for {
+				_, used := next.slots[key]
+				if !used && (previous == nil || previous.matches(key, sl)) {
+					break
+				}
+				key += "-"
+			}
+			next.keys[i] = key
+			next.slots[key] = sl
+		}
+		previous = next
+		return next
+	}, func(a, b *rowOrder) bool { return slices.Equal(a.keys, b.keys) })
+	ui.For(func() []string { return rows.Get().keys }, func(key string) string { return key }, func(key string) {
+		build(rows.Peek().slots[key])
+	})
+}
+
+func (r *rowOrder) matches(key string, slot rowSlot) bool {
+	old, ok := r.slots[key]
+	return !ok || old == slot
 }
 
 func (sl rowSlot) item(parts *ui.MenuParts, disabled *ui.Memo[bool]) (ui.Element, *ui.MenuParts) {

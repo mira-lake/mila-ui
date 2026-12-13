@@ -101,9 +101,8 @@ func SessionRuntimeTag(o SessionRuntimeOptions) ui.Element {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionRuntimeAccessible", map[string]any{"kind": textMemo.Get()})
 	})
 
-	baseTokens := theme.TokensOf()
-	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	tokens := paintutil.ScopedTokens{Base: baseTokens, Override: overrideTheme}
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	tokens := probe.Tokens()
 	tagOpts := tag.Options{
 		Size: tag.TagMicro,
 		ColorFunc: func() s.Color {
@@ -119,7 +118,7 @@ func SessionRuntimeTag(o SessionRuntimeOptions) ui.Element {
 	} else {
 		el = tag.Tag(SessionRuntimeText(initKind, initProfile), tagOpts)
 	}
-	attachHostProbeWith(el, overrideTheme)
+	probe.Attach(el)
 
 	el.Style(
 		s.Height(18),
@@ -181,7 +180,7 @@ func renderSessionCountDot(tokens ui.Reader[*theme.Tokens], readColor func() s.C
 		initEff = true
 	})
 	dot.Draw(func(p *ui.Painter, r ui.Rect) {
-		col := paintutil.Color(p.Theme(), ui.Untrack(readColor))
+		col := paintutil.Color(p.Theme(), readers.UntrackValue(readColor))
 		box := ui.Rect{X: r.X + (r.W-5)/2, Y: r.Y + (r.H-5)/2, W: 5, H: 5}
 		p.Fill(box, col, 2.5)
 	})
@@ -262,7 +261,7 @@ func renderSessionCountBadge(
 	})
 
 	if glyph != nil {
-		badgeMemo := ui.NewMemoFunc(func() badge.Options {
+		readBadge := func() badge.Options {
 			limit := curMax()
 			if limit <= 0 {
 				limit = badge.BadgeDefaultMax
@@ -275,11 +274,10 @@ func renderSessionCountBadge(
 				Tone:   badge.BadgeNeutral,
 				Label:  labelMemo.Get(),
 			}
-		}, nil)
-		el := badge.Badge(badgeMemo).Role(ui.RoleGroup).Tooltip(labelMemo)
+		}
+		el := badge.Badge(readBadge).Role(ui.RoleGroup).Tooltip(labelMemo)
 
-		probe := attachHostProbe(el, false, nil, nil)
-		tokens := probe.Tokens()
+		tokens := paintutil.ObserveTheme(el)
 		el.Style(s.Dynamic(func() s.Attr {
 			tok := *tokens.Get()
 			return microBadgeAttr(tok, toneFn(tok))
@@ -299,8 +297,7 @@ func renderSessionCountBadge(
 		s.Justify(s.Center),
 	).Role(ui.RoleGroup).Label(labelMemo).Tooltip(labelMemo)
 
-	probe := attachHostProbe(el, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(el)
 
 	el.Style(s.Dynamic(func() s.Attr {
 		tok := *tokens.Get()
@@ -426,18 +423,17 @@ func SessionWorktreeBadge(o SessionWorktreeOptions) ui.Element {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionWorktree", nil)
 	})
 
-	badgeMemo := ui.NewMemoFunc(func() badge.Options {
+	readBadge := func() badge.Options {
 		return badge.Options{
 			Icon:   icons.GitBranch(),
 			Subtle: true,
 			Tone:   badge.BadgeNeutral,
 			Label:  labelMemo.Get(),
 		}
-	}, nil)
-	el := badge.Badge(badgeMemo).Role(ui.RoleGroup)
+	}
+	el := badge.Badge(readBadge).Role(ui.RoleGroup)
 
-	probe := attachHostProbe(el, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(el)
 
 	el.Style(s.Dynamic(func() s.Attr {
 		tok := *tokens.Get()

@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -61,9 +62,13 @@ func saveStateColor(tok *theme.Tokens, state SaveState) s.Color {
 // It does not disable other controls or clear drafts. Use Saving with
 // button.Style.Busy on the corresponding action to block duplicate activation.
 func SaveFeedback[V SaveStateSource, S ui.StringValue](state V, detail S) ui.Element {
+	readDetail, detailDyn, initDetail := readers.MemoString(detail)
+	return mountSaveFeedback(state, readDetail, detailDyn, initDetail)
+}
+
+func mountSaveFeedback(state any, readDetail func() string, detailDyn bool, initDetail string) ui.Element {
 	c := ui.Current()
 	readState, stateDyn, initState := readers.ComparableSource[SaveState](state)
-	readDetail, detailDyn, initDetail := readers.MemoString(detail)
 
 	labelFn := func() string {
 		st := readState()
@@ -76,8 +81,7 @@ func SaveFeedback[V SaveStateSource, S ui.StringValue](state V, detail S) ui.Ele
 	} else {
 		col.Busy(initState == Saving)
 	}
-	probe := attachHostProbe(col, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(col)
 
 	col.Children(func() {
 		ui.Text(labelFn).Style(s.Dynamic(func() s.Attr {
@@ -85,20 +89,7 @@ func SaveFeedback[V SaveStateSource, S ui.StringValue](state V, detail S) ui.Ele
 			st := readState()
 			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(saveStateColor(tok, st)))
 		}))
-		if detailDyn {
-			hasDetail := ui.NewMemo(func() bool { return readDetail() != "" })
-			ui.Show(hasDetail, func() {
-				ui.Text(readDetail).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.LineHeight(1.55), s.TextColor(tok.Text.Muted))
-				}))
-			})
-		} else if initDetail != "" {
-			ui.Text(initDetail).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.LineHeight(1.55), s.TextColor(tok.Text.Muted))
-			}))
-		}
+		optionalText(readDetail, detailDyn, initDetail, detailStyle(tokens, true), false)
 	})
 	return col
 }

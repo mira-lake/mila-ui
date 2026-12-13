@@ -167,7 +167,7 @@ func (h *tabSearchHost) open(st *tabsState) {
 	if st == nil || !st.alive || st.isDisabledPeek() || st.c.WindowHidden().Peek() {
 		return
 	}
-	if ui.Untrack(st.readSearch) == nil {
+	if readers.UntrackValue(st.readSearch) == nil {
 		return
 	}
 	h.core.OpenPopover()
@@ -275,12 +275,12 @@ func (h *tabSearchHost) restoreRecent(st *tabsState, id string) {
 		h.reset()
 		return
 	}
-	so := ui.Untrack(st.readSearch)
+	so := readers.UntrackValue(st.readSearch)
 	if so == nil {
 		return
 	}
-	recent := ui.Untrack(func() []TabSearchEntry { return resolveSearchRecent(so) })
-	restore := ui.Untrack(func() func(string) { return resolveSearchRestore(so) })
+	recent := readers.UntrackValue(func() []TabSearchEntry { return resolveSearchRecent(so) })
+	restore := readers.UntrackValue(func() func(string) { return resolveSearchRestore(so) })
 	h.syncCoreOpenQuery()
 	if !tabscore.CanRestoreSearchRecent(&h.core, recentEntryList(recent), id, st.isDisabledPeek(), restore != nil) {
 		return
@@ -297,12 +297,12 @@ func (h *tabSearchHost) submit(st *tabsState) {
 		h.reset()
 		return
 	}
-	so := ui.Untrack(st.readSearch)
+	so := readers.UntrackValue(st.readSearch)
 	var recent []TabSearchEntry
 	hasRestore := false
 	if so != nil {
-		recent = ui.Untrack(func() []TabSearchEntry { return resolveSearchRecent(so) })
-		hasRestore = ui.Untrack(func() func(string) { return resolveSearchRestore(so) }) != nil
+		recent = readers.UntrackValue(func() []TabSearchEntry { return resolveSearchRecent(so) })
+		hasRestore = readers.UntrackValue(func() func(string) { return resolveSearchRestore(so) }) != nil
 	}
 	h.syncCoreOpenQuery()
 	items := st.liveItemsPeek()
@@ -357,7 +357,7 @@ func renderTabSearchTrigger(st *tabsState) {
 				btn.FocusRingOffset(st.tokens.Peek().Focus.Offset)
 			}
 		}
-		applyFocusRing(ui.Untrack(st.readVariant))
+		applyFocusRing(readers.UntrackValue(st.readVariant))
 		if st.variantDyn {
 			readers.WatchSnapshot(st.readVariant, func(next, _ Variant) {
 				applyFocusRing(next)
@@ -368,7 +368,7 @@ func renderTabSearchTrigger(st *tabsState) {
 			btn.KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA)
 		}
 
-		guard := attachPressReleaseGuard(btn, st.probe, st.isDisabledPeek)
+		guard := st.guardButton(btn, nil, st.isDisabledPeek)
 		btn.OnClick(func() {
 			if !guard.AllowClick() {
 				return
@@ -388,7 +388,7 @@ func renderTabSearchTrigger(st *tabsState) {
 		})
 	}
 
-	soInit := ui.Untrack(st.readSearch)
+	soInit := readers.UntrackValue(st.readSearch)
 	shortcutDyn := st.searchDyn || (soInit != nil && soInit.EnableShortcutFunc != nil)
 	if st.compactDyn || shortcutDyn {
 		type triggerKey struct {
@@ -422,32 +422,10 @@ type searchRecentRow struct {
 	entry TabSearchEntry
 }
 
-func searchFilteredEqual(a, b searchFilteredSnap) bool {
-	if a.query != b.query ||
-		a.openHasIcon != b.openHasIcon ||
-		a.recentHasIcon != b.recentHasIcon ||
-		a.recentDisabled != b.recentDisabled ||
-		len(a.openRows) != len(b.openRows) ||
-		len(a.recentRows) != len(b.recentRows) {
-		return false
-	}
-	for i := range a.openRows {
-		if a.openRows[i].ID != b.openRows[i].ID ||
-			a.openRows[i].Label != b.openRows[i].Label ||
-			a.openRows[i].Subtitle != b.openRows[i].Subtitle ||
-			a.openRows[i].Icon != b.openRows[i].Icon ||
-			a.openRows[i].Disabled != b.openRows[i].Disabled ||
-			a.openRows[i].Closable != b.openRows[i].Closable ||
-			a.openRows[i].Attention != b.openRows[i].Attention {
-			return false
-		}
-	}
-	for i := range a.recentRows {
-		if a.recentRows[i] != b.recentRows[i] {
-			return false
-		}
-	}
-	return true
+func searchFilteredEqual(a, b *searchFilteredSnap) bool {
+	return a.query == b.query && a.openHasIcon == b.openHasIcon &&
+		a.recentHasIcon == b.recentHasIcon && a.recentDisabled == b.recentDisabled &&
+		slices.EqualFunc(a.openRows, b.openRows, sameTabMetadata) && slices.Equal(a.recentRows, b.recentRows)
 }
 
 func mountTabSearchPopover(st *tabsState) {
@@ -476,7 +454,7 @@ func mountTabSearchPopover(st *tabsState) {
 			st.search.close(st, false)
 		},
 	}, func() {
-		filteredMemo := ui.NewMemoFunc(func() searchFilteredSnap {
+		filteredMemo := ui.NewMemoFunc(func() *searchFilteredSnap {
 			so := st.readSearch()
 			snap := st.snapMemo.Get()
 			q := st.search.querySig.Get()
@@ -497,6 +475,7 @@ func mountTabSearchPopover(st *tabsState) {
 				openRows = make([]Item, len(openIdx))
 				for i, idx := range openIdx {
 					openRows[i] = snap.list[idx]
+					openRows[i].Content = nil
 				}
 			}
 			var recentRows []searchRecentRow
@@ -512,7 +491,7 @@ func mountTabSearchPopover(st *tabsState) {
 				}
 				st.search.core.FinishRecentKeys()
 			}
-			return searchFilteredSnap{
+			return &searchFilteredSnap{
 				openRows:       openRows,
 				openHasIcon:    openHasIcon,
 				recentRows:     recentRows,
@@ -523,11 +502,9 @@ func mountTabSearchPopover(st *tabsState) {
 		}, searchFilteredEqual)
 
 		if st.itemsDyn {
-			ui.WatchFunc(func() []Item {
-				return st.snapMemo.Get().list
-			}, func(_, _ []Item) {
+			readers.WatchSnapshot(st.snapMemo.Get, func(_, _ *tabSnapshot) {
 				st.search.reconcileCloseFocus(st)
-			}, tabItemsEqual)
+			})
 		}
 
 		var preedit *overlay.PreeditTracker
@@ -553,7 +530,7 @@ func mountTabSearchPopover(st *tabsState) {
 				if st.c.FocusTakesText() {
 					return false
 				}
-				so := ui.Untrack(st.readSearch)
+				so := readers.UntrackValue(st.readSearch)
 				if so != nil && ui.Untrack(func() bool { return resolveSearchEnableShortcut(so) }) {
 					st.search.close(st, true)
 					return true
@@ -628,11 +605,10 @@ func mountTabSearchPopover(st *tabsState) {
 			})
 
 			// Empty state when neither open tabs nor recently closed entries match.
-			isEmpty := ui.NewMemo(func() bool {
+			ui.Show(func() bool {
 				fs := filteredMemo.Get()
 				return len(fs.openRows) == 0 && len(fs.recentRows) == 0
-			})
-			ui.Show(isEmpty, func() {
+			}, func() {
 				ui.Box().Style(
 					s.Width(s.Fill),
 					s.Padding(theme.SpaceGroup, theme.SpaceTight),
@@ -646,10 +622,7 @@ func mountTabSearchPopover(st *tabsState) {
 			})
 
 			// Open tabs section.
-			hasOpen := ui.NewMemo(func() bool {
-				return len(filteredMemo.Get().openRows) > 0
-			})
-			openIDs := ui.NewMemoFunc(func() []string {
+			openIDs := readers.MemoFunc(func() []string {
 				rows := filteredMemo.Get().openRows
 				if len(rows) == 0 {
 					return nil
@@ -661,7 +634,9 @@ func mountTabSearchPopover(st *tabsState) {
 				return ids
 			}, slices.Equal)
 
-			ui.Show(hasOpen, func() {
+			ui.Show(func() bool {
+				return len(filteredMemo.Get().openRows) > 0
+			}, func() {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 					ui.Row().Style(
 						s.Width(s.Fill),
@@ -691,7 +666,7 @@ func mountTabSearchPopover(st *tabsState) {
 					})
 
 					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
-						ui.For(openIDs, func(id string) string { return id }, func(id string) {
+						ui.For(openIDs.Get, func(id string) string { return id }, func(id string) {
 							renderTabSearchOpenRow(st, filteredMemo, id)
 						})
 					})
@@ -699,19 +674,15 @@ func mountTabSearchPopover(st *tabsState) {
 			})
 
 			// Section divider between open tabs and recently closed.
-			bothSections := ui.NewMemo(func() bool {
+			ui.Show(func() bool {
 				fs := filteredMemo.Get()
 				return len(fs.openRows) > 0 && len(fs.recentRows) > 0
-			})
-			ui.Show(bothSections, func() {
+			}, func() {
 				divider.Divider(divider.Options{Hairline: true, Decorative: true})
 			})
 
 			// Recently closed section.
-			hasRecent := ui.NewMemo(func() bool {
-				return len(filteredMemo.Get().recentRows) > 0
-			})
-			recentKeys := ui.NewMemoFunc(func() []string {
+			recentKeys := readers.MemoFunc(func() []string {
 				rows := filteredMemo.Get().recentRows
 				if len(rows) == 0 {
 					return nil
@@ -723,7 +694,9 @@ func mountTabSearchPopover(st *tabsState) {
 				return keys
 			}, slices.Equal)
 
-			ui.Show(hasRecent, func() {
+			ui.Show(func() bool {
+				return len(filteredMemo.Get().recentRows) > 0
+			}, func() {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 					recentTitleFn := func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchRecentlyClosed", nil)
@@ -782,7 +755,7 @@ func mountTabSearchPopover(st *tabsState) {
 
 					ui.Show(st.search.recentExpSig, func() {
 						ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
-							ui.For(recentKeys, func(k string) string { return k }, func(rowKey string) {
+							ui.For(recentKeys.Get, func(k string) string { return k }, func(rowKey string) {
 								renderTabSearchRecentRow(st, filteredMemo, rowKey)
 							})
 						})
@@ -811,19 +784,11 @@ func findRecentSearchRow(rows []searchRecentRow, key string) (TabSearchEntry, bo
 	return TabSearchEntry{}, false
 }
 
-func renderTabSearchOpenRow(st *tabsState, filteredMemo *ui.Memo[searchFilteredSnap], id string) {
-	itemMemo := ui.NewMemoFunc(func() Item {
+func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFilteredSnap], id string) {
+	itemMemo := readers.MemoFunc(func() Item {
 		it, _ := findOpenSearchItem(filteredMemo.Get().openRows, id)
 		return it
-	}, func(a, b Item) bool {
-		return a.ID == b.ID &&
-			a.Label == b.Label &&
-			a.Subtitle == b.Subtitle &&
-			a.Icon == b.Icon &&
-			a.Disabled == b.Disabled &&
-			a.Closable == b.Closable &&
-			a.Attention == b.Attention
-	})
+	}, sameTabMetadata)
 
 	isActiveMemo := ui.NewMemo(func() bool {
 		it := itemMemo.Get()
@@ -833,9 +798,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo *ui.Memo[searchFilteredS
 	isDisMemo := ui.NewMemo(func() bool {
 		return itemMemo.Get().Disabled || st.isDisabled()
 	})
-	reserveIconMemo := ui.NewMemo(func() bool {
-		return filteredMemo.Get().openHasIcon
-	})
+	reserveIcon := func() bool { return filteredMemo.Get().openHasIcon }
 
 	var rowBtn ui.Element
 
@@ -850,7 +813,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo *ui.Memo[searchFilteredS
 				ReduceMotion: true,
 			},
 			Content: func() {
-				renderTabSearchLeadingIcon(st, func() *ui.SVG { return itemMemo.Get().Icon }, reserveIconMemo.Get, func() s.Color {
+				renderTabSearchLeadingIcon(st, func() *ui.SVG { return itemMemo.Get().Icon }, reserveIcon, func() s.Color {
 					tok := st.tokens.Get()
 					if isDisMemo.Get() {
 						return tok.Disabled.Icon
@@ -917,7 +880,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo *ui.Memo[searchFilteredS
 			return tabscore.RowDescription(it.Subtitle, it.Attention)
 		})
 
-		rowGuard := attachPressReleaseGuard(rowBtn, st.probe, isDisMemo.Peek)
+		rowGuard := st.guardButton(rowBtn, nil, isDisMemo.Peek)
 		rowBtn.OnClick(func() {
 			if !rowGuard.AllowClick() {
 				return
@@ -925,10 +888,9 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo *ui.Memo[searchFilteredS
 			st.search.selectOpen(st, id)
 		})
 
-		showClose := ui.NewMemo(func() bool {
+		ui.Show(func() bool {
 			return st.onClose != nil && itemMemo.Get().Closable
-		})
-		ui.Show(showClose, func() {
+		}, func() {
 			closeLabelFn := func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsClose", map[string]any{"label": itemMemo.Get().Label})
 			}
@@ -938,7 +900,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo *ui.Memo[searchFilteredS
 				DisabledFunc: isDisMemo.Get,
 				ReduceMotion: true,
 			}).KeepFocus()
-			closeGuard := attachPressReleaseGuard(closeBtn, st.probe, isDisMemo.Peek)
+			closeGuard := st.guardButton(closeBtn, nil, isDisMemo.Peek)
 			closeBtn.OnClick(func() {
 				if !closeGuard.AllowClick() {
 					return
@@ -951,17 +913,15 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo *ui.Memo[searchFilteredS
 	})
 }
 
-func renderTabSearchRecentRow(st *tabsState, filteredMemo *ui.Memo[searchFilteredSnap], rowKey string) {
-	entryMemo := ui.NewMemo(func() TabSearchEntry {
+func renderTabSearchRecentRow(st *tabsState, filteredMemo ui.Reader[*searchFilteredSnap], rowKey string) {
+	entryMemo := readers.Memo(func() TabSearchEntry {
 		e, _ := findRecentSearchRow(filteredMemo.Get().recentRows, rowKey)
 		return e
 	})
 	isDisMemo := ui.NewMemo(func() bool {
 		return filteredMemo.Get().recentDisabled
 	})
-	reserveIconMemo := ui.NewMemo(func() bool {
-		return filteredMemo.Get().recentHasIcon
-	})
+	reserveIcon := func() bool { return filteredMemo.Get().recentHasIcon }
 
 	labelFn := func() string { return entryMemo.Get().Label }
 	rowBtn := button.Button(labelFn, button.Options{
@@ -972,7 +932,7 @@ func renderTabSearchRecentRow(st *tabsState, filteredMemo *ui.Memo[searchFiltere
 			ReduceMotion: true,
 		},
 		Content: func() {
-			renderTabSearchLeadingIcon(st, func() *ui.SVG { return entryMemo.Get().Icon }, reserveIconMemo.Get, func() s.Color {
+			renderTabSearchLeadingIcon(st, func() *ui.SVG { return entryMemo.Get().Icon }, reserveIcon, func() s.Color {
 				tok := st.tokens.Get()
 				if isDisMemo.Get() {
 					return tok.Disabled.Icon
@@ -1017,7 +977,7 @@ func renderTabSearchRecentRow(st *tabsState, filteredMemo *ui.Memo[searchFiltere
 		return entryMemo.Get().Subtitle
 	})
 
-	rowGuard := attachPressReleaseGuard(rowBtn, st.probe, isDisMemo.Peek)
+	rowGuard := st.guardButton(rowBtn, nil, isDisMemo.Peek)
 	rowBtn.OnClick(func() {
 		if !rowGuard.AllowClick() {
 			return
@@ -1027,10 +987,9 @@ func renderTabSearchRecentRow(st *tabsState, filteredMemo *ui.Memo[searchFiltere
 }
 
 func renderTabSearchLeadingIcon(st *tabsState, readIcon func() *ui.SVG, readReserve func() bool, readInk func() s.Color) {
-	showSlot := ui.NewMemo(func() bool {
+	ui.Show(func() bool {
 		return readIcon() != nil || readReserve()
-	})
-	ui.Show(showSlot, func() {
+	}, func() {
 		ui.Box().Style(
 			s.Width(theme.IconSmall),
 			s.Height(theme.IconSmall),

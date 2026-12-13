@@ -23,10 +23,10 @@ var (
 func mountContextWindowCategories(
 	c *ui.Context,
 	alive *bool,
-	probe *hostProbe,
+	probe *motionHost,
 	readSnap func() ContextSnapshot,
 	readThreshold func() float64,
-	planMemo ui.Reader[contextUsagePlanResult],
+	planMemo ui.Reader[*contextUsagePlanResult],
 	catExpReader ui.Reader[*ui.Signal[bool]],
 	catExpVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]],
 	cardOpenMemo ui.Reader[bool],
@@ -40,9 +40,8 @@ func mountContextWindowCategories(
 	syncUnavailable func() bool,
 	instantMemo ui.Reader[bool],
 ) {
-	hasCatsMemo := ui.NewMemo(func() bool { return len(readSnap().Categories) > 0 })
 
-	ui.Show(hasCatsMemo, func() {
+	ui.Show(func() bool { return len(readSnap().Categories) > 0 }, func() {
 		group := ui.Column().Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
@@ -60,7 +59,7 @@ func mountContextWindowCategories(
 		})
 
 		initProg := float32(0)
-		if ui.Untrack(catOpenMemo.Get) {
+		if catOpenMemo.Peek() {
 			initProg = 1
 		}
 		progressAnim := ui.NewAnimated(initProg, windowCategoriesOpenAnim)
@@ -143,7 +142,7 @@ func mountContextWindowCategories(
 				}
 			})
 			ui.Watch(func() bool {
-				dis := probe != nil && probe.Disabled().Get()
+				dis := probe != nil && probe.disabled()
 				hid := winHidden.Get()
 				return dis || hid
 			}, func(unavail, _ bool) {
@@ -197,7 +196,7 @@ func mountContextWindowCategories(
 
 			// Return focus to the categories trigger when folded while focus is inside the list.
 			var hadFocusInList bool
-			ui.Watch(func() [2]bool {
+			readers.WatchSnapshot(func() [2]bool {
 				return [2]bool{!catOpenMemo.Get(), clip.FocusWithin()}
 			}, func(next, prev [2]bool) {
 				closed, inList := next[0], next[1]
@@ -208,7 +207,7 @@ func mountContextWindowCategories(
 				}
 				if !wasClosed && (inList || hadFocusInList) {
 					hadFocusInList = false
-					if *alive && trigger.Valid() && !syncUnavailable() && ui.Untrack(cardOpenMemo.Get) {
+					if *alive && trigger.Valid() && !syncUnavailable() && cardOpenMemo.Peek() {
 						trigger.Focus()
 					}
 				}
@@ -258,7 +257,7 @@ func mountContextWindowCategoryCaption(
 	c *ui.Context,
 	readSnap func() ContextSnapshot,
 	readThreshold func() float64,
-	planMemo ui.Reader[contextUsagePlanResult],
+	planMemo ui.Reader[*contextUsagePlanResult],
 	activeKeyMemo ui.Reader[struct {
 		key metercore.ItemKey
 		ok  bool

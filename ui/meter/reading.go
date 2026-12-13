@@ -94,18 +94,14 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 		s.Width(s.Fill),
 		s.MinWidth(0),
 	)
-	if disOptDyn {
-		root.AccessDisabled(readOwnDisabled)
-	} else if o.Disabled {
-		root.AccessDisabled(true)
-	}
+	bindAccess(root, readOwnDisabled, disOptDyn, o.Disabled)
 
-	probe := attachHostProbe(root, nil)
-	tokens := probe.palette
+	probe := observeMotion(root)
+	tokens := probe.Tokens()
 	inView := root.InView(ui.InViewOptions{})
 
 	effectiveDisabled := func() bool {
-		if readOwnDisabled() || probe.Disabled().Get() {
+		if readOwnDisabled() || probe.disabled() {
 			return true
 		}
 		return extDisabled != nil && extDisabled.Get()
@@ -114,7 +110,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 		return reduced.Get() || effectiveDisabled() || winHidden.Get() || !winActive.Get() || !inView.Get()
 	}
 
-	geomMemo := ui.NewMemo(func() metercore.CapacityBarGeometry {
+	geomMemo := readers.Memo(func() metercore.CapacityBarGeometry {
 		return capacityGeometry(readSize())
 	})
 	root.Style(s.Height(func() s.Length { return s.Px(geomMemo.Get().Lane) }))
@@ -126,7 +122,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 		hi    float64
 		val   float64
 	}
-	stateMemo := ui.NewMemo(func() barState {
+	stateMemo := readers.Memo(func() barState {
 		v := readValue()
 		capVal := readCapacity()
 		r, k := metercore.CapacityRatio(v, capVal, readUnknown())
@@ -166,7 +162,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 	ui.OnCleanup(shareAnim.Stop)
 
 	initFade := float32(1)
-	if ui.Untrack(highlightedMemo.Get) {
+	if highlightedMemo.Peek() {
 		initFade = 0
 	}
 	fadeAnim := ui.NewAnimated(initFade, capacityFadeAnim)
@@ -195,7 +191,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 			return
 		}
 		curShareTarget = in.share
-		instant := in.instant || probe.SyncDisabled()
+		instant := in.instant || probe.IsDisabledSync()
 		if !shareInit || instant || !in.known {
 			shareInit = true
 			paintutil.Snap(shareAnim, in.share)
@@ -223,7 +219,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 			target = 0
 		}
 		curFadeTarget = target
-		instant := in.instant || probe.SyncDisabled()
+		instant := in.instant || probe.IsDisabledSync()
 		if !fadeInit || instant {
 			fadeInit = true
 			paintutil.Snap(fadeAnim, target)
@@ -236,7 +232,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 	})
 	_ = curFadeTarget
 
-	inkMemo := ui.NewMemo(func() s.Color {
+	inkMemo := readers.Memo(func() s.Color {
 		col := readColor()
 		if col.Themed() {
 			return col
@@ -247,7 +243,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 		return tokens.Get().Accent.Blue.Mark
 	})
 
-	refMemo := ui.NewMemo(func() struct {
+	refMemo := readers.Memo(func() struct {
 		share float64
 		ok    bool
 	} {
@@ -276,11 +272,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 
 	root.Children(func() {
 		inner := ui.Box().Style(paintutil.CanvasStyle)
-		if disOptDyn {
-			inner.Disabled(readOwnDisabled)
-		} else if o.Disabled {
-			inner.Disabled(true)
-		}
+		bindDisabled(inner, readOwnDisabled, disOptDyn, o.Disabled)
 
 		inner.Children(func() {
 			// Dynamic semantic overlay switches between RoleMeter+Range and RoleGroup
@@ -319,7 +311,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 				dashed := paintutil.PainterColor(p, tok, tok.Border.Control)
 				paintUnknownTrack(p, r, dashed, tok.Radius.Control)
 			})
-			ui.Watch(func() [2]any { return [2]any{stateMemo.Get().known, tokens.Get()} }, func(_, _ [2]any) {
+			readers.WatchSnapshot(func() [2]any { return [2]any{stateMemo.Get().known, tokens.Get()} }, func(_, _ [2]any) {
 				if alive && track.Valid() {
 					track.Repaint()
 				}
@@ -342,7 +334,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 						return
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					raw := ui.Untrack(readColor)
+					raw := readers.UntrackValue(readColor)
 					col := paintutil.PainterColor(p, tok, raw)
 					if col == s.Transparent || !col.IsSet() {
 						col = tok.Accent.Blue.Mark
@@ -351,7 +343,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 					p.Fill(r, col, rad)
 				})
 				initFillWatch := false
-				ui.Watch(func() [3]any { return [3]any{inkMemo.Get(), geomMemo.Get(), tokens.Get()} }, func(_, _ [3]any) {
+				readers.WatchSnapshot(func() [3]any { return [3]any{inkMemo.Get(), geomMemo.Get(), tokens.Get()} }, func(_, _ [3]any) {
 					if initFillWatch && alive && fill.Valid() {
 						fill.Repaint()
 					}
@@ -371,7 +363,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 							return
 						}
 						tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-						raw := ui.Untrack(readColor)
+						raw := readers.UntrackValue(readColor)
 						col := paintutil.PainterColor(p, tok, raw)
 						if col == s.Transparent || !col.IsSet() {
 							col = tok.Accent.Blue.Mark
@@ -380,7 +372,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 						p.Fill(r, col.Mix(tok.Text.Primary, .12), rad)
 					})
 					initGlossWatch := false
-					ui.Watch(func() [3]any { return [3]any{inkMemo.Get(), geomMemo.Get(), tokens.Get()} }, func(_, _ [3]any) {
+					readers.WatchSnapshot(func() [3]any { return [3]any{inkMemo.Get(), geomMemo.Get(), tokens.Get()} }, func(_, _ [3]any) {
 						if initGlossWatch && alive && gloss.Valid() {
 							gloss.Repaint()
 						}
@@ -404,7 +396,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 				ink := paintutil.PainterColor(p, tok, tok.Text.Primary)
 				capacityReference(p, ui.Rect{X: r.X, Y: r.Y + trackTop, W: r.W, H: g.Track}, rf.share, g.Mark, bg, ink)
 			})
-			ui.Watch(func() [3]any { return [3]any{refMemo.Get(), geomMemo.Get(), tokens.Get()} }, func(_, _ [3]any) {
+			readers.WatchSnapshot(func() [3]any { return [3]any{refMemo.Get(), geomMemo.Get(), tokens.Get()} }, func(_, _ [3]any) {
 				if alive && refCanvas.Valid() {
 					refCanvas.Repaint()
 				}
@@ -474,18 +466,14 @@ func ReadingRow(o ReadingRowOptions) ui.Element {
 		s.Gap(theme.SpaceInline),
 		s.PaddingY(theme.SpaceMicro),
 	)
-	if disOptDyn {
-		root.AccessDisabled(readOwnDisabled)
-	} else if staticDisabled {
-		root.AccessDisabled(true)
-	}
+	bindAccess(root, readOwnDisabled, disOptDyn, staticDisabled)
 
-	probe := attachHostProbe(root, nil)
-	tokens := probe.palette
+	probe := observeMotion(root)
+	tokens := probe.Tokens()
 	inView := root.InView(ui.InViewOptions{})
 	effectiveDisabled := readers.Pair[bool]{
-		Read:   func() bool { return readOwnDisabled() || probe.Disabled().Get() },
-		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
+		Read:   func() bool { return readOwnDisabled() || probe.disabled() },
+		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync() },
 	}
 	instantFn := func() bool {
 		return reduced.Get() || effectiveDisabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
@@ -525,7 +513,7 @@ func ReadingRow(o ReadingRowOptions) ui.Element {
 		if in.hovered {
 			target = 0
 		}
-		instant := in.instant || probe.SyncDisabled()
+		instant := in.instant || probe.IsDisabledSync()
 		if !fadeInit || instant {
 			fadeInit = true
 			paintutil.Snap(fadeAnim, target)
@@ -537,7 +525,7 @@ func ReadingRow(o ReadingRowOptions) ui.Element {
 		}
 	})
 
-	widthsMemo := ui.NewMemo(func() [2]float32 {
+	widthsMemo := readers.Memo(func() [2]float32 {
 		lw, vw := metercore.ResolveReadingWidths(readLabelW(), readValueW(), readBarSize() == CapacityBarCompact)
 		return [2]float32{lw, vw}
 	})
@@ -548,7 +536,7 @@ func ReadingRow(o ReadingRowOptions) ui.Element {
 		}
 		return tok.Typography.Body
 	})
-	formattedMemo := ui.NewMemo(func() [2]string {
+	formattedMemo := readers.Memo(func() [2]string {
 		_, known := metercore.CapacityRatio(readBarVal(), readBarCap(), readBarUnk())
 		text, reading := metercore.FormatReadingValue(readValueText(), readValueLabel(), known)
 		return [2]string{text, reading}
@@ -573,11 +561,7 @@ func ReadingRow(o ReadingRowOptions) ui.Element {
 			s.Align(s.Center),
 			s.Gap(theme.SpaceInline),
 		)
-		if disOptDyn {
-			inner.Disabled(readOwnDisabled)
-		} else if staticDisabled {
-			inner.Disabled(true)
-		}
+		bindDisabled(inner, readOwnDisabled, disOptDyn, staticDisabled)
 
 		inner.Children(func() {
 			ui.Box().Style(

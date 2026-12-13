@@ -265,7 +265,7 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 	}
 
 	// Reconcile on every source notification, including in-place edits.
-	ui.WatchFunc(func() struct{} {
+	readers.WatchFunc(func() struct{} {
 		if st := s.state(); st != nil {
 			_ = st.Open.Get()
 			_ = st.ContextOpen.Get()
@@ -319,7 +319,7 @@ func (s *actionSession) bindOwner(target func() ui.Element) func() {
 			s.closePopups()
 		}
 		prevState = st
-		id, targetID := ui.Untrack(s.objectID), ui.Untrack(target).ID()
+		id, targetID := ui.Untrack(s.objectID), readers.UntrackValue(target).ID()
 		objectChanged := hadObject && prevObject != id
 		targetChanged := prevTarget != 0 && prevTarget != targetID
 		prevObject, hadObject, prevTarget = id, true, targetID
@@ -340,7 +340,7 @@ func (s *actionSession) bindOwner(target func() ui.Element) func() {
 				st.bump()
 			}
 		}
-		if st.Open.Peek() && (!s.button.shown() || ui.Untrack(s.button.unavailable.Get)) {
+		if st.Open.Peek() && (!s.button.shown() || s.button.unavailable.Peek()) {
 			st.Open.Set(false)
 		}
 		if !s.contextEnabled() && st.ContextOpen.Peek() {
@@ -363,11 +363,11 @@ func (s *actionSession) state() *ActionMenuState {
 }
 
 func (s *actionSession) peekState() *ActionMenuState {
-	return ui.Untrack(s.state)
+	return readers.UntrackValue(s.state)
 }
 
 func (s *actionSession) contextEnabled() bool {
-	return s.context != nil && !ui.Untrack(s.context.unavailable.Get)
+	return s.context != nil && !s.context.unavailable.Peek()
 }
 
 func (s *actionSession) closePopups() {
@@ -396,7 +396,7 @@ func (s *actionSession) syncIntent() {
 		return
 	}
 	op, cop := st.Open.Peek(), st.ContextOpen.Peek()
-	hasArmed := hasArmedAction(&st.core, ui.Untrack(s.actions))
+	hasArmed := hasArmedAction(&st.core, readers.UntrackValue(s.actions))
 	plan := menucore.ActionFramePlan{
 		ShowTrigger:    s.button.shown(),
 		ContextEnabled: s.contextEnabled(),
@@ -414,7 +414,7 @@ func (s *actionSession) syncIntent() {
 		if focusButton {
 			s.button.focus()
 		}
-		s.button.set(op && plan.ShowTrigger && !ui.Untrack(s.button.unavailable.Get))
+		s.button.set(op && plan.ShowTrigger && !s.button.unavailable.Peek())
 	}
 	if s.context != nil {
 		s.context.set(cop && plan.ContextEnabled)

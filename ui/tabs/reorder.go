@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -504,7 +505,7 @@ func (d *tabDragHost) applyActiveDragPoses(st *tabsState, items []Item, cur int,
 		return
 	}
 	liftY := float32(0)
-	if ui.Untrack(st.readVariant) == Deck {
+	if readers.UntrackValue(st.readVariant) == Deck {
 		liftY = -1.5
 	}
 	activeRow := st.rowByID(items[activeIdx].ID)
@@ -704,14 +705,14 @@ func attachDragWellPaint(st *tabsState, list ui.Element) {
 			return
 		}
 		rtl := st.dirReader.Peek() == ui.RightToLeft
-		variant := ui.Untrack(st.readVariant)
+		variant := readers.UntrackValue(st.readVariant)
 		isDeck := variant == Deck
 		spec := tabscore.DragWellGeometry(toCoreRect(r), d.activeSlots, d.activeIdx, d.targetIdx, rtl, isDeck)
 		if !spec.Show {
 			return
 		}
 		tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
-		accent := paintutil.Color(p.Theme(), ui.Untrack(st.readAccent))
+		accent := paintutil.Color(p.Theme(), readers.UntrackValue(st.readAccent))
 		mark := paintutil.Color(p.Theme(), tabMark(*tok, accent))
 		fill := paintutil.Color(p.Theme(), tok.Surface.Inset)
 		rim := paintutil.Color(p.Theme(), tok.Border.Subtle)

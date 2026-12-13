@@ -54,7 +54,7 @@ func menuIdentityContent(
 	size float32,
 	disabled ui.Reader[bool],
 ) {
-	cutout := ui.NewMemo(func() s.Color { return tokens.Get().Surface.Overlay })
+	cutout := readers.Func[s.Color](func() s.Color { return tokens.Get().Surface.Overlay })
 	menuAvatar(func() badge.PresenceAvatarOptions {
 		id := readIdentity()
 		av := id.Avatar
@@ -151,12 +151,12 @@ func menuFooter(
 			menuSeparator()
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Padding(4), s.Gap(8)).Children(func() {
 				mountRows(func() []rowSlot { return footer.Get().order }, func(sl rowSlot) {
-					action := ui.NewMemo(func() MenuFooterAction { return footer.Get().data[sl] })
+					action := func() MenuFooterAction { return footer.Get().data[sl] }
 					disMemo := ui.NewMemo(func() bool {
 						a, ok := footer.Get().data[sl]
 						return !ok || !menucore.CanDispatchFooterAction(a.Disabled, onAction != nil)
 					})
-					label := func() string { return action.Get().Label }
+					label := func() string { return action().Label }
 					item := parts.Item().Label(label).Disabled(disMemo)
 					pressedSig := trackItemPressed(item)
 					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, func(tok *theme.Tokens, _ menucore.ItemStyleResult[s.Color]) s.Attr {
@@ -173,12 +173,12 @@ func menuFooter(
 					})
 
 					item.Children(func() {
-						ui.Show(func() bool { return action.Get().Icon != nil }, func() {
-							iconReader := ui.NewMemo(func() *ui.SVG { return action.Get().Icon })
+						ui.Show(func() bool { return action().Icon != nil }, func() {
+							iconReader := readers.Func[*ui.SVG](func() *ui.SVG { return action().Icon })
 							hiReader := ui.NewMemo(func() bool {
 								return item.Focused() && !disMemo.Get()
 							})
-							inkReader := ui.NewMemo(func() s.Color {
+							inkReader := readers.Memo(func() s.Color {
 								tok := tokens.Get()
 								pal := itemStylePalette(tok)
 								dis := disMemo.Get()
@@ -203,7 +203,7 @@ func menuFooter(
 							}
 							return
 						}
-						actions := ui.Untrack(readFooter)
+						actions := readers.UntrackValue(readFooter)
 						idx := menucore.FindOccurrenceIndex(len(actions), sl.key, func(i int) string { return actions[i].ID })
 						if idx < 0 {
 							return

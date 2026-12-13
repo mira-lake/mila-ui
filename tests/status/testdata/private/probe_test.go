@@ -1,81 +1,63 @@
 package status
 
 import (
+	"slices"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
-func TestHostProbeCoalescesSeparatedSamplesAndCancelsOnUnmount(t *testing.T) {
-	themeA := ui.Theme{AccentText: s.RGB(10, 20, 30)}
-	themeB := ui.Theme{AccentText: s.RGB(220, 40, 60)}
-	themeC := ui.Theme{AccentText: s.RGB(20, 180, 90)}
+func TestBarHostCoalescesInheritedStateAndCancelsOnUnmount(t *testing.T) {
+	ui.TakeTurn(t)
+	parent, own := ui.NewSignal(false), ui.NewSignal(false)
+	visible := ui.NewSignal(true)
+	var host *paintutil.HostProbe
+	var changes []bool
+	tt := ui.NewTester(func() {
+		ui.Column().Disabled(parent).Children(func() {
+			ui.Show(visible, func() {
+				bar := ui.Row().Style(s.Size(32))
+				var disabled ui.Reader[bool]
+				host, disabled, _, _ = observeBar(ui.Current(), bar, own.Get, true, false, ui.NewSignal(false))
+				ui.Watch(disabled.Get, func(d, _ bool) { changes = append(changes, d) })
+			})
+		})
+	}, 80, 80)
+	defer tt.Close()
+	tt.Frame()
+	tt.Frame()
+	changes = nil
 
-	ovSig := ui.NewSignal[*ui.Theme](&themeA)
-	disSig := ui.NewSignal(false)
-	p := &hostProbe{
-		disSig:        disSig,
-		overrideTheme: ovSig,
-		alive:         true,
+	parent.Set(true)
+	tt.Frame()
+	parent.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if len(changes) != 0 || host.DisabledEdges() != 1 {
+		t.Fatalf("reversed inherited edge: changes=%v edges=%d", changes, host.DisabledEdges())
 	}
-
-	var queue []func()
-	enqueue := func(fn func()) { queue = append(queue, fn) }
-	var disNotifies []bool
-	onChange := func(d bool) { disNotifies = append(disNotifies, d) }
-
-	// Separate sampling from queued execution across A -> B -> B -> A:
-	// only ONE post must be queued, and draining it must commit zero stale B values.
-	p.recordSample(true, true, themeB, onChange, enqueue)
-	p.recordSample(true, true, themeB, onChange, enqueue)
-	p.recordSample(false, true, themeA, onChange, enqueue)
-
-	if len(queue) != 1 {
-		t.Fatalf("queued posts across A->B->B->A = %d, want 1", len(queue))
+	own.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if host.Peek() || host.DisabledEdges() != 1 {
+		t.Fatal("bar's own state was counted as an inherited transition")
 	}
-	queue[0]()
-	queue = nil
-
-	if got := ovSig.Peek(); got == nil || *got != themeA {
-		t.Fatalf("override theme after A->B->B->A drain = %+v, want themeA", got)
-	}
-	if disSig.Peek() {
-		t.Fatal("disabled signal committed stale true after A->B->B->A")
-	}
-	if len(disNotifies) != 0 {
-		t.Fatalf("disabled callback fired for canceled A->B->B->A transition: %v", disNotifies)
-	}
-
-	// Next sequence A -> B -> C must queue once and commit only final C + disabled=true.
-	p.recordSample(true, true, themeB, onChange, enqueue)
-	p.recordSample(true, true, themeC, onChange, enqueue)
-	if len(queue) != 1 {
-		t.Fatalf("queued posts across A->B->C = %d, want 1", len(queue))
-	}
-	queue[0]()
-	queue = nil
-
-	if got := ovSig.Peek(); got == nil || *got != themeC {
-		t.Fatalf("override theme after A->B->C drain = %+v, want themeC", got)
-	}
-	if !disSig.Peek() || len(disNotifies) != 1 || !disNotifies[0] {
-		t.Fatalf("disabled state after A->B->C = sig:%v notifies:%v, want true/[true]", disSig.Peek(), disNotifies)
+	own.Set(false)
+	parent.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if !slices.Equal(changes, []bool{true, false, true}) || !ui.Untrack(host.Get) {
+		t.Fatalf("unexpected local and inherited changes: %v", changes)
 	}
 
-	// Unmounting while a post is queued must cancel the pending commit cleanly.
-	p.recordSample(false, false, ui.Theme{}, onChange, enqueue)
-	if len(queue) != 1 {
-		t.Fatalf("expected 1 queued post before unmount, got %d", len(queue))
-	}
-	p.alive = false
-	queue[0]()
-	queue = nil
-
-	if got := ovSig.Peek(); got == nil || *got != themeC {
-		t.Fatalf("unmounted post mutated override theme: %+v", got)
-	}
-	if !disSig.Peek() || len(disNotifies) != 1 {
-		t.Fatalf("unmounted post mutated disabled state: sig=%v notifies=%v", disSig.Peek(), disNotifies)
+	parent.Set(false)
+	tt.Frame()
+	visible.Set(false)
+	ui.Flush()
+	tt.Frame()
+	if !ui.Untrack(host.Get) || len(changes) != 3 {
+		t.Fatal("a pending bar update committed after unmount")
 	}
 }

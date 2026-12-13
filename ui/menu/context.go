@@ -50,12 +50,15 @@ type ContextMenuOptions struct {
 // entry. The host retains open and any check signals; it owns commands and
 // execution.
 func ContextMenu[V ui.ListValue[MenuGroup]](target ui.Element, open *ui.Signal[bool], groups V, o ContextMenuOptions) {
+	mountContextMenu(target, open, readers.SplitList[MenuGroup](groups), o)
+}
+
+func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.List[MenuGroup], o ContextMenuOptions) {
 	if open == nil && o.OpenFunc == nil {
 		return
 	}
 	readOpen, openDyn := readers.Option(open, o.OpenFunc)
 	readTarget, targetDyn := readers.Option(target, o.TargetFunc)
-	source := readers.SplitList[MenuGroup](groups)
 	readGroups := readers.Replacement(source.Static, source.Live)
 
 	if !openDyn && !targetDyn {
@@ -121,11 +124,11 @@ func mountContextMenuInstance(
 		return
 	}
 
-	targetProbe := attachHostProbe(target, true, nil)
+	targetProbe := observeMenuHost(target, true)
 	dirReader := mount.WatchDirection(c, target)
 
 	unavailMemo := ui.NewMemo(func() bool {
-		return !target.Valid() || readDis() || winHidden.Get() || targetProbe.Disabled().Get()
+		return !target.Valid() || readDis() || winHidden.Get() || targetProbe.Get()
 	})
 
 	popupOpen := ui.NewSignal(false).OwnedWrite()
@@ -147,7 +150,7 @@ func mountContextMenuInstance(
 		if winHidden.Peek() || ui.Untrack(readDis) {
 			return false
 		}
-		if targetProbe.SyncDisabled() || ui.Untrack(unavailMemo.Get) {
+		if targetProbe.IsDisabledSync() || unavailMemo.Peek() {
 			return false
 		}
 		return true
@@ -205,10 +208,9 @@ func mountContextMenuInstance(
 		closedByAction = true
 	}, anchorAvail, retireAnchor)
 
-	canKeyOpen := ui.NewMemo(func() bool {
+	ui.Show(func() bool {
 		return alive && target.Valid() && target.FocusWithin() && !unavailMemo.Get()
-	})
-	ui.Show(canKeyOpen, func() {
+	}, func() {
 		openByKey := func() {
 			if !anchorAvail() {
 				return
@@ -237,7 +239,7 @@ func mountContextMenuInstance(
 		})
 	})
 
-	ui.Watch(func() [2]bool {
+	readers.WatchSnapshot(func() [2]bool {
 		return [2]bool{open.Get(), unavailMemo.Get()}
 	}, func(next, _ [2]bool) {
 		if !alive {

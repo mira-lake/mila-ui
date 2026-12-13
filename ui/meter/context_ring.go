@@ -25,7 +25,7 @@ var (
 // DrawOver on the returned element without replacing the graphic.
 func ContextRing[V ContextSnapshotSource](v V) ui.Element {
 	readSnap, _ := snapshotSource(v)
-	return buildContextRing(readSnap, func() bool { return false }, motion.Reduced(false), nil)
+	return buildContextRing(readSnap, readers.False, motion.Reduced(false), nil)
 }
 
 func buildContextRing(
@@ -43,8 +43,8 @@ func buildContextRing(
 		s.Height(theme.IconSmall),
 		s.NoShrink(true),
 	)
-	probe := attachHostProbe(host, nil)
-	tokens := probe.palette
+	probe := observeMotion(host)
+	tokens := probe.Tokens()
 	inView := host.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -52,7 +52,7 @@ func buildContextRing(
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
 
 	effectiveDisabled := func() bool {
-		dis := probe.Disabled().Get()
+		dis := probe.disabled()
 		ext := extDisabled != nil && extDisabled.Get()
 		return dis || ext
 	}
@@ -81,7 +81,7 @@ func buildContextRing(
 		curSeverity metercore.OccupancySeverity
 	)
 
-	initSnap := ui.Untrack(readSnap)
+	initSnap := readers.UntrackValue(readSnap)
 	initRatio, initKnown := contextPercentRatio(initSnap)
 	initClamped := float32(0)
 	if initKnown {
@@ -126,7 +126,7 @@ func buildContextRing(
 		if !alive {
 			return
 		}
-		instant := in.instant || probe.SyncDisabled()
+		instant := in.instant || probe.IsDisabledSync()
 		severity := metercore.ClassifyOccupancy(in.ratio, in.known)
 		accent := occupancyTone(*in.tok, severity).Mark
 		wasInit := core.Initialized
@@ -219,7 +219,7 @@ func buildContextRing(
 		// appearance, while the ring itself dims underneath.
 		sweepColor := paintutil.PainterColor(p, tok, tok.Accent.Blue.Text)
 		displayRatio := ratioAnim.Peek()
-		still := ui.Untrack(instantFn) || p.Disabled() || probe.SyncDisabled() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible())
+		still := ui.Untrack(instantFn) || p.Disabled() || probe.IsDisabledSync() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible())
 
 		const k float32 = .55228475
 		x, y, rad := metercore.RingGeometry(toCoreRect(r))

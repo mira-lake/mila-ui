@@ -5,54 +5,48 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestHostProbeCoalescesReverseSampleInFlight(t *testing.T) {
+func TestMotionHostReversesThemeWithoutStartingIdleMotion(t *testing.T) {
 	ui.TakeTurn(t)
-	var (
-		probe       *hostProbe
-		ovChanges   int
-		darkNative  = *theme.Theme(true)
-		lightNative = *theme.Theme(false)
-	)
+	light, dark := theme.Theme(false), theme.Theme(true)
+	scope := ui.NewSignal(light)
+	disabled := ui.NewSignal(false)
+	var probe *motionHost
+	var writes int
 	tt := ui.NewTester(func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
-		root := ui.Box()
-		probe = attachHostProbe(root, nil)
-		ui.Watch(probe.palette.Override.Get, func(_, _ *ui.Theme) {
-			ovChanges++
+		ui.Themed(scope).Children(func() {
+			root := ui.Box().Style(s.Size(40)).Disabled(disabled)
+			probe = observeMotion(root)
+			ui.Watch(probe.Tokens().Override.Get, func(_, _ *ui.Theme) { writes++ })
 		})
 	}, 200, 100)
 	defer tt.Close()
-
-	ovChanges = 0
-	// Becoming disabled without an override must not arm a Post callback.
-	probe.recordSample(true, false, lightNative)
-	if probe.pending {
-		t.Fatal("disabled sample without theme override must not arm pending post")
-	}
-
-	// Theme override A->B->A in-flight coalescing must commit zero spurious writes.
-	probe.recordSample(false, true, darkNative)
-	if !probe.pending {
-		t.Fatal("expected diverging theme override sample to arm pending post")
-	}
-	probe.recordSample(false, false, lightNative)
-	if probe.latestHasOv {
-		t.Fatalf("reverse sample did not update latest snapshot: latestHasOv=%v", probe.latestHasOv)
-	}
 	tt.Frame()
-	if probe.pending {
-		t.Fatal("pending flag did not clear after frame")
+	tt.Frame()
+	writes = 0
+
+	disabled.Set(true)
+	tt.Frame()
+	if !probe.disabled() || probe.pulse.Peek() != 0 || tt.FrameRequested() {
+		t.Fatal("disabling an idle meter scheduled a frame or missed its host state")
 	}
-	if probe.palette.Override.Peek() != nil {
-		t.Fatalf("A->B->A coalescing committed stale intermediate B: ov=%v", probe.palette.Override.Peek())
+	disabled.Set(false)
+	scope.Set(dark)
+	tt.Frame()
+	if !tt.FrameRequested() {
+		t.Fatal("diverging theme did not queue publication")
 	}
-	if ovChanges != 0 {
-		t.Fatalf("A->B->A coalescing triggered spurious commits: ovChanges=%d", ovChanges)
+	scope.Set(light)
+	tt.Frame()
+	tt.Frame()
+	if writes != 0 || probe.Tokens().Override.Peek() != nil || probe.pulse.Peek() != 0 {
+		t.Fatalf("theme reversal caused stale writes=%d or motion pulses=%d", writes, probe.pulse.Peek())
 	}
 }
 
@@ -141,7 +135,7 @@ func TestClippedThresholdDashesBoundedAndExact(t *testing.T) {
 }
 
 func TestTrackGeomCacheLinearScalingAndReorder(t *testing.T) {
-	makeProj := func(gen uint64, n int, reverse bool) usageTrackProj {
+	makeProj := func(gen uint64, n int, reverse bool) *usageTrackProj {
 		items := make([]metercore.TrackItem, n)
 		for i := range n {
 			idx := i
@@ -165,9 +159,9 @@ func TestTrackGeomCacheLinearScalingAndReorder(t *testing.T) {
 			prefixPct[i] = acc
 			acc += layouts[i].WidthPercent
 		}
-		return usageTrackProj{
+		return &usageTrackProj{
 			geomGen:   gen,
-			data:      usageTrackData{items: items, denominator: sum},
+			data:      &usageTrackData{items: items, denominator: sum},
 			layouts:   layouts,
 			prefixPct: prefixPct,
 		}

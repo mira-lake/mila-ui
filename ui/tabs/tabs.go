@@ -235,16 +235,16 @@ type tabsState struct {
 	onReorder func(id string, toIndex int)
 
 	fallbackSel *ui.Signal[string]
-	snapMemo    *ui.Memo[tabSnapshot]
+	snapMemo    ui.Reader[*tabSnapshot]
 	readRaw     func() []Item
 	itemsDyn    bool
-	selMemo     *ui.Memo[tabSelection]
+	selMemo     ui.Reader[tabSelection]
 	scrollState *ui.ScrollState
 
 	overflow          tabscore.OverflowState
 	overflowSig       *ui.Signal[tabscore.OverflowState]
 	measurePostQueued bool
-	compressMemo      *ui.Memo[compressGeom]
+	compressMemo      ui.Reader[compressGeom]
 	showNavMemo       *ui.Memo[bool]
 
 	stripState         tabscore.StripState
@@ -281,7 +281,7 @@ func (st *tabsState) activeSelSig() *ui.Signal[string] {
 }
 
 func (st *tabsState) activeSelSigPeek() *ui.Signal[string] {
-	if sig := ui.Untrack(st.readSelSig); sig != nil {
+	if sig := readers.UntrackValue(st.readSelSig); sig != nil {
 		return sig
 	}
 	return st.fallbackSel
@@ -313,14 +313,14 @@ func (st *tabsState) isDisabledPeek() bool {
 
 func (st *tabsState) liveItemsPeek() []Item {
 	if st.readRaw != nil {
-		if raw := ui.Untrack(st.readRaw); len(raw) > 0 {
+		if raw := readers.UntrackValue(st.readRaw); len(raw) > 0 {
 			return raw
 		}
 		if st.itemsDyn {
 			return nil
 		}
 	}
-	return st.snapMemo.Peek().list
+	return st.peekSnapshot().list
 }
 
 func (st *tabsState) activeIDPeek() string {
@@ -353,7 +353,7 @@ func (st *tabsState) stripOptions() tabscore.StripOptions {
 }
 
 func (st *tabsState) peekStripOptions() tabscore.StripOptions {
-	return ui.Untrack(st.stripOptions)
+	return readers.UntrackValue(st.stripOptions)
 }
 
 func (st *tabsState) currentSelOwnerGen() uint64 {
@@ -648,10 +648,11 @@ func (st *tabsState) recoverFocus(target tabscore.FocusTarget, selectedID string
 // emit reorder intents without replacing page state or accidentally switching
 // selection.
 func Tabs[V ui.ListValue[Item]](selectedID *ui.Signal[string], items V, o Options) ui.Element {
+	return mountTabs(selectedID, readers.SplitList[Item](items), o)
+}
+
+func mountTabs(selectedID *ui.Signal[string], source readers.List[Item], o Options) ui.Element {
 	st := &tabsState{c: ui.Current(), alive: true}
-	// Adapt the source without reading it. Only the original source can tell
-	// a static slice from a live list that has become empty.
-	source := readers.SplitList[Item](items)
 	st.readRaw, st.itemsDyn = source.Getter(), source.Live != nil
 	st.bindInputs(selectedID, &o)
 	return st.mount()
@@ -755,7 +756,7 @@ func (st *tabsState) mount() ui.Element {
 		if st.c.FocusTakesText() || st.isDisabledPeek() || st.probe.IsDisabledSync() || st.c.WindowHidden().Peek() {
 			return false
 		}
-		so := ui.Untrack(st.readSearch)
+		so := readers.UntrackValue(st.readSearch)
 		if so == nil || !ui.Untrack(func() bool { return resolveSearchEnableShortcut(so) }) {
 			return false
 		}
@@ -777,7 +778,7 @@ func (st *tabsState) mount() ui.Element {
 			ui.Show(func() bool { return st.readSearch() != nil }, func() {
 				mountTabSearchPopover(st)
 			})
-		} else if ui.Untrack(st.readSearch) != nil {
+		} else if readers.UntrackValue(st.readSearch) != nil {
 			mountTabSearchPopover(st)
 		}
 		renderTabPanels(st)
@@ -790,7 +791,7 @@ func (st *tabsState) mount() ui.Element {
 
 func (st *tabsState) bindStripMemos() {
 	// Reactive selection resolution against live items.
-	st.selMemo = ui.NewMemo(func() tabSelection {
+	st.selMemo = readers.Memo(func() tabSelection {
 		snap := st.snapMemo.Get()
 		rawSel := st.activeSelSig().Get()
 		idx, sel, _ := tabscore.ResolveInitialSelection(&st.stripState, tabItemList(snap.list), rawSel)
@@ -813,7 +814,7 @@ func (st *tabsState) bindStripMemos() {
 		ov := st.overflowSig.Get()
 		return ov.NeedsNavigation(st.stripOptions(), tabStripMetrics, st.hasAdd())
 	})
-	st.compressMemo = ui.NewMemo(func() compressGeom {
+	st.compressMemo = readers.Memo(func() compressGeom {
 		if st.readOverflow() != TabOverflowCompress {
 			return compressGeom{}
 		}
@@ -839,7 +840,7 @@ func (st *tabsState) watchSelection() {
 	// a resolved empty list from an Async still waiting for its first value.
 	initSelSig := st.activeSelSigPeek()
 	st.lastObservedSelSig = initSelSig
-	initSnap := st.snapMemo.Peek()
+	initSnap := st.peekSnapshot()
 	initResolved := st.selMemo.Peek()
 	if initResolved.selected >= 0 {
 		st.stripState.Index = initResolved.selected
@@ -882,13 +883,13 @@ func (st *tabsState) watchSelection() {
 			}
 			st.drag.cancelByHostOrBlur(st, false)
 		}
-		snap := st.snapMemo.Peek()
+		snap := st.peekSnapshot()
 		if len(snap.list) == 0 {
 			// Compression unmounts the canvas before it can paint an empty list.
 			st.plucked.dispose()
 			st.overflow.ListWidth = 0
 			st.scrollState.ScrollTo(0, 0)
-			if ui.Untrack(st.readOverflow) == TabOverflowCompress {
+			if readers.UntrackValue(st.readOverflow) == TabOverflowCompress {
 				st.drag.dispose(st)
 			}
 		} else {
@@ -987,7 +988,7 @@ func (st *tabsState) watchEnvironment() {
 	})
 
 	// Repaint strip & plucked when tokens or direction change.
-	ui.Watch(func() [2]any {
+	readers.WatchSnapshot(func() [2]any {
 		return [2]any{st.tokens.Get(), st.dirReader.Get()}
 	}, func(next, prev [2]any) {
 		if !st.alive {
@@ -1031,7 +1032,7 @@ func renderTabPanels(st *tabsState) {
 		}),
 	)
 
-	mountedRows := ui.NewMemoFunc(func() []tabRowRef {
+	mountedRows := readers.MemoFunc(func() []string {
 		snap := st.snapMemo.Get()
 		if len(snap.rows) == 0 {
 			return nil
@@ -1041,22 +1042,21 @@ func renderTabPanels(st *tabsState) {
 			if sel.selected < 0 || sel.selected >= len(snap.rows) {
 				return nil
 			}
-			return []tabRowRef{snap.rows[sel.selected]}
+			return []string{snap.rows[sel.selected]}
 		}
 		return snap.rows
 	}, slices.Equal)
 
 	panels.Children(func() {
-		ui.For(mountedRows, func(r tabRowRef) string { return r.key }, func(ref tabRowRef) {
-			renderSinglePanel(st, ref)
+		ui.For(mountedRows.Get, func(key string) string { return key }, func(key string) {
+			renderSinglePanel(st, key)
 		})
 	})
 }
 
-func renderSinglePanel(st *tabsState, ref tabRowRef) {
-	id := ref.id
-	key := ref.key
-	itemMemo := ui.NewMemoFunc(func() panelItemSnap {
+func renderSinglePanel(st *tabsState, key string) {
+	id := st.peekSnapshot().rowID(key)
+	itemMemo := readers.MemoFunc(func() panelItemSnap {
 		snap := st.snapMemo.Get()
 		if idx, ok := snap.byKey[key]; ok && idx >= 0 && idx < len(snap.list) {
 			return panelItemSnap{
@@ -1095,7 +1095,7 @@ func renderSinglePanel(st *tabsState, ref tabRowRef) {
 		if sel.selected >= len(snap.rows) {
 			return true
 		}
-		return snap.rows[sel.selected].key != key
+		return snap.rows[sel.selected] != key
 	})
 
 	primaryForID := id != "" && key == "tab:"+id

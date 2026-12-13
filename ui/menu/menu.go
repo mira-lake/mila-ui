@@ -163,11 +163,14 @@ type Options struct {
 // Opening, highlighting, and hovering never invoke an action. Disabled actions
 // remain readable and are skipped by native keyboard/typeahead navigation.
 func DropdownMenu[V ui.ListValue[MenuGroup]](open *ui.Signal[bool], groups V, o Options) ui.Element {
+	return mountDropdown(open, readers.SplitList[MenuGroup](groups), o)
+}
+
+func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Options) ui.Element {
 	if open == nil && o.OpenFunc == nil {
 		return ui.Element{}
 	}
 	readOpen, openDyn := readers.Option(open, o.OpenFunc)
-	source := readers.SplitList[MenuGroup](groups)
 	readGroups := readers.Replacement(source.Static, source.Live)
 	return mountDropdownInstance(readOpen, openDyn, readGroups, o)
 }
@@ -203,12 +206,12 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 	if openDyn {
 		root.Hidden(func() bool { return readOpen() == nil })
 	}
-	probe := attachHostProbe(root, true, nil)
-	tokens := probe.palette
+	probe := observeMenuHost(root, true)
+	tokens := probe.Tokens()
 	dirReader := mount.WatchDirection(c, root)
 
 	unavailMemo := ui.NewMemo(func() bool {
-		return readOpen() == nil || trigDisFn() || trigBusyFn() || winHidden.Get() || probe.Disabled().Get()
+		return readOpen() == nil || trigDisFn() || trigBusyFn() || winHidden.Get() || probe.Get()
 	})
 
 	popupOpen := ui.NewSignal(false).OwnedWrite()
@@ -224,7 +227,7 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 	}
 
 	peekOpen := func() *ui.Signal[bool] {
-		return ui.Untrack(readOpen)
+		return readers.UntrackValue(readOpen)
 	}
 
 	ui.OnCleanup(func() {
@@ -240,7 +243,7 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 	hover := newMenuHoverState(c)
 	var trigger ui.Element
 	var anchor ui.Element
-	var trigProbe *hostProbe
+	var trigProbe *paintutil.HostProbe
 
 	anchorAvail := func() bool {
 		if !alive || !trigger.Valid() || !anchor.Valid() || peekOpen() == nil {
@@ -249,7 +252,7 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 		if winHidden.Peek() || ui.Untrack(trigDisFn) || ui.Untrack(trigBusyFn) {
 			return false
 		}
-		if probe.SyncDisabled() || trigProbe.SyncDisabled() || ui.Untrack(unavailMemo.Get) {
+		if probe.IsDisabledSync() || trigProbe.IsDisabledSync() || unavailMemo.Peek() {
 			return false
 		}
 		return true
@@ -305,7 +308,7 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 				}, readLabel, labelDyn, trigOpts.Style, popupOpen, unavailMemo)
 			}
 			trigger = m.Trigger
-			trigProbe = attachHostProbe(trigger, false, nil)
+			trigProbe = observeMenuHost(trigger, false)
 			buildPopupInternal(c, m, readGroups, o, true, nil, hover, dirReader, func() {
 				closedByAction = true
 			}, anchorAvail, retireAnchor)
@@ -446,27 +449,30 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 // When isButton is true, it places the popup relative to m.Trigger using the
 // configured placement with a 4 DIP offset and 12 DIP edge margin.
 func BuildPopup[V ui.ListValue[MenuGroup]](m *ui.MenuParts, groups V, o Options, isButton bool) {
-	BuildPopupNavigation(m, groups, o, isButton, nil)
+	mountPopup(m, readers.SplitList[MenuGroup](groups), o, isButton, nil)
 }
 
 // BuildPopupNavigation builds the popup as BuildPopup does, invoking navigate
 // once when the root panel mounts. The callback receives the panel and whether
 // the highlighted root entry opens a submenu.
 func BuildPopupNavigation[V ui.ListValue[MenuGroup]](m *ui.MenuParts, groups V, o Options, isButton bool, navigate func(ui.Element, bool)) {
+	mountPopup(m, readers.SplitList[MenuGroup](groups), o, isButton, navigate)
+}
+
+func mountPopup(m *ui.MenuParts, source readers.List[MenuGroup], o Options, isButton bool, navigate func(ui.Element, bool)) {
 	if m == nil {
 		return
 	}
 	c := ui.Current()
-	source := readers.SplitList[MenuGroup](groups)
 	readGroups := readers.Replacement(source.Static, source.Live)
 	dirReader := mount.WatchDirection(c, m.Trigger)
-	trigProbe := attachHostProbe(m.Trigger, false, nil)
+	trigProbe := observeMenuHost(m.Trigger, false)
 	winHidden := c.WindowHidden()
 	anchorAvail := func() bool {
 		if winHidden.Peek() {
 			return false
 		}
-		if m.Trigger.Valid() && trigProbe.SyncDisabled() {
+		if m.Trigger.Valid() && trigProbe.IsDisabledSync() {
 			return false
 		}
 		return true
@@ -527,7 +533,7 @@ func (e *popupLevelEnv) resolveLiveLevel(tracked bool) ([]MenuGroup, overlay.Sub
 	if tracked {
 		curGroups = e.rootReadGroups()
 	} else {
-		curGroups = ui.Untrack(e.rootReadGroups)
+		curGroups = readers.UntrackValue(e.rootReadGroups)
 	}
 	curSrc := e.rootSource
 	for _, step := range e.prefixSteps {
@@ -599,7 +605,7 @@ func (e *popupLevelEnv) dispatchEntry(path menucore.EntryPath) {
 		return
 	}
 	fullPath := menucore.PrependEntryPath(e.prefixSteps, path)
-	cur, ancestorDisabled := resolveMenuPathLive(ui.Untrack(e.rootReadGroups), e.rootSource, fullPath)
+	cur, ancestorDisabled := resolveMenuPathLive(readers.UntrackValue(e.rootReadGroups), e.rootSource, fullPath)
 	if cur == nil {
 		return
 	}
@@ -672,14 +678,14 @@ func buildPopupInternal(
 		m.Popup(func(panel ui.Element) {
 			panel.FocusRing(false)
 			panel.Direction(dirReader.Peek())
-			ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+			readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
 				if panel.Valid() {
 					panel.Direction(next)
 				}
 			})
 
-			panelProbe := attachHostProbe(panel, false, nil)
-			panelTokens := panelProbe.palette
+			panelProbe := observeMenuHost(panel, false)
+			panelTokens := panelProbe.Tokens()
 			sizeReader := c.Size()
 			sideClampDX := attachSideClamp(c, panel, 12)
 			var anchorLayout *overlay.AnchorLayout
@@ -689,10 +695,6 @@ func buildPopupInternal(
 
 			panel.MaterialFunc(func() ui.Material {
 				return panelTokens.Get().FloatingMaterial()
-			})
-
-			hasHeader := ui.NewMemo(func() bool {
-				return readHeaderID() != nil || readTitle() != "" || readDetail() != ""
 			})
 
 			panel.Style(s.Dynamic(func() s.Attr {
@@ -729,7 +731,7 @@ func buildPopupInternal(
 				defMinW, defMaxW := menucore.StylePanelWidthLimits(sz.Width)
 
 				pad := s.Padding(6)
-				if hasHeader.Get() {
+				if readHeaderID() != nil || readTitle() != "" || readDetail() != "" {
 					pad = s.Padding(0, 6, 6, 6)
 				}
 				attrs := []s.Attr{
@@ -762,8 +764,7 @@ func buildPopupInternal(
 			var press entryPress
 
 			// Sticky header identity or title/detail header.
-			hasHeaderIdentity := ui.NewMemo(func() bool { return readHeaderID() != nil })
-			ui.Show(hasHeaderIdentity, func() {
+			ui.Show(func() bool { return readHeaderID() != nil }, func() {
 				ui.Column().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -787,8 +788,7 @@ func buildPopupInternal(
 					})
 					menuSeparator()
 				})
-			})
-			ui.Show(func() bool { return !hasHeaderIdentity.Get() }, func() {
+			}, func() {
 				menuHeader(panelTokens, readTitle, readDetail, readHeaderIcon)
 			})
 
@@ -867,7 +867,7 @@ func buildPopupInternal(
 				mountRows(func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) {
 					group := func() menuGroupData { return level.Get().groups.data[gs] }
 					groupBox := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2))
-					headerReader := ui.NewMemo(func() groupHeaderSnap { return group().header })
+					headerReader := readers.Func[groupHeaderSnap](func() groupHeaderSnap { return group().header })
 					ui.Watch(func() string { return headerReader.Get().label }, func(lbl, _ string) {
 						if !groupBox.Valid() {
 							return
@@ -908,10 +908,10 @@ func buildPopupInternal(
 							kbGuard.watchItem(item)
 							pressedSig := ui.NewSignal(false).OwnedWrite()
 
-							renderSnap := ui.NewMemoFunc(func() entryRenderSnap {
+							renderSnap := ui.NewMemoFunc(func() *entryRenderSnap {
 								snapshot := level.Get()
 								d := snapshot.groups.data[gs].items.data[sl]
-								return entryRenderSnap{
+								return &entryRenderSnap{
 									entry:          d.entry,
 									submenu:        sl.kind == menucore.KindSubmenu,
 									leadingSlot:    snapshot.leadingSlot,
@@ -936,20 +936,20 @@ func buildPopupInternal(
 								placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12}
 								mountSubmenu(subParts, levelPanel, isDisabled, placement, func(subPanel ui.Element) {
 									subPanel.Direction(dirReader.Peek())
-									ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+									readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
 										if subPanel.Valid() {
 											subPanel.Direction(next)
 										}
 									})
 
-									subProbe := attachHostProbe(subPanel, false, nil)
-									subTokens := subProbe.palette
+									subProbe := observeMenuHost(subPanel, false)
+									subTokens := subProbe.Tokens()
 									subClampDX := attachSideClamp(c, subPanel, 12)
 									subPlaceholderFn := func() string { return data().entry.SearchPlaceholder }
 
 									// Resolve live child groups from root by identity and CURRENT
 									// indices at every level so parent reorders never route to siblings.
-									initD := ui.Untrack(data)
+									initD := readers.UntrackValue(data)
 									nextPrefix := append(prefixSteps[:len(prefixSteps):len(prefixSteps)], initD.path.Root)
 									subStyleEnv := &popupLevelEnv{
 										rootReadGroups: readGroups,
@@ -1036,7 +1036,7 @@ func buildPopupInternal(
 									if !sl.keepOpen && env.onItemClose != nil {
 										env.onItemClose()
 									}
-									d := ui.Untrack(data)
+									d := readers.UntrackValue(data)
 									env.dispatchEntry(d.path)
 								}
 							}
@@ -1069,15 +1069,15 @@ func buildPopupInternal(
 		}, place)
 	}
 
-	initPl := ui.Untrack(readPlacement)
+	initPl := readers.UntrackValue(readPlacement)
 	if !placementDyn && initPl != MenuAfter && initPl != MenuBefore {
 		mountPopup(toUIPlacement(initPl, dirReader.Peek() == ui.RightToLeft, offset, 12))
 		return
 	}
-	placeMemo := ui.NewMemo(func() ui.Placement {
+	placeMemo := readers.Memo(func() ui.Placement {
 		return toUIPlacement(readPlacement(), dirReader.Get() == ui.RightToLeft, offset, 12)
 	})
-	ui.Watch(placeMemo.Get, func(pl, _ ui.Placement) {
+	readers.WatchSnapshot(placeMemo.Get, func(pl, _ ui.Placement) {
 		mountPopup(pl)
 	})
 }
@@ -1149,10 +1149,9 @@ func menuHeader(
 	readDetail func() string,
 	readIcon func() *ui.SVG,
 ) {
-	show := ui.NewMemo(func() bool {
+	ui.Show(func() bool {
 		return readTitle() != "" || readDetail() != ""
-	})
-	ui.Show(show, func() {
+	}, func() {
 		ui.Column().Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
@@ -1173,8 +1172,7 @@ func menuHeader(
 				s.Align(s.Center),
 				s.Gap(menucore.ItemGap),
 			).Children(func() {
-				hasIcon := ui.NewMemo(func() bool { return readIcon() != nil })
-				ui.Show(hasIcon, func() {
+				ui.Show(func() bool { return readIcon() != nil }, func() {
 					ui.Dynamic(func() {
 						svg := readIcon()
 						if svg == nil {
@@ -1184,8 +1182,7 @@ func menuHeader(
 					})
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
-					hasTitle := ui.NewMemo(func() bool { return readTitle() != "" })
-					ui.Show(hasTitle, func() {
+					ui.Show(func() bool { return readTitle() != "" }, func() {
 						ui.Text(readTitle).Style(
 							s.FontWeight(s.Semibold),
 							s.SingleLine(true),

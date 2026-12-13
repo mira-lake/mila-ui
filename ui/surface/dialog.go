@@ -123,8 +123,8 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 	c := ui.Current()
 	winSize := c.Size()
 
-	readTitle, titleDyn, initTitle := readers.InitialString(o.Title, o.TitleFunc)
-	readDesc, descDyn, initDesc := readers.InitialString(o.Description, o.DescriptionFunc)
+	title := textSource(o.Title, o.TitleFunc)
+	desc := textSource(o.Description, o.DescriptionFunc)
 	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
 	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
 	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
@@ -145,21 +145,12 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 			return s.Of(s.Background(tokens.Get().Surface.Scrim), s.Align(s.Center), s.Justify(s.Center))
 		}))
 
-		geom := ui.NewMemo(func() dialogGeom {
+		geom := readers.Memo(func() dialogGeom {
 			sz := winSize.Get()
 			return computeDialogGeom(sz.Width, sz.Height, readWidth(), readIcon() != nil, body != nil, actions != nil, alert)
 		})
 
-		if titleDyn {
-			panel.Label(readTitle)
-		} else {
-			panel.Label(initTitle)
-		}
-		if descDyn {
-			panel.Description(readDesc)
-		} else if initDesc != "" {
-			panel.Description(initDesc)
-		}
+		namePanel(panel, title, desc)
 
 		panel.MaterialFunc(func() ui.Material {
 			tok := tokens.Get()
@@ -211,7 +202,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 				p.Line(r.X+radius, r.Y+1.5, r.X+r.W-radius, r.Y+1.5, 1, tok.Border.Hairline)
 			}
 		})
-		ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+		readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
 			if highlightCanvas.Valid() {
 				highlightCanvas.Repaint()
 			}
@@ -238,7 +229,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 			ui.Row().Style(s.Dynamic(func() s.Attr {
 				g := geom.Get()
 				align := s.Start
-				if readDesc() == "" {
+				if desc.read() == "" {
 					align = s.Center
 				}
 				return s.Of(
@@ -247,7 +238,6 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 					s.Align(align),
 				)
 			})).Children(func() {
-				showIconMemo := ui.NewMemo(func() bool { return geom.Get().showIcon })
 				renderIconTile := func() {
 					tile := ui.Box().
 						Style(s.Size(36, 36), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
@@ -256,7 +246,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 						tok := tokens.Get()
 						highContrast := tok.HighContrast || c.Preferences().HighContrast
 						var marginAttr s.Attr
-						if readDesc() != "" {
+						if desc.read() != "" {
 							marginAttr = s.Margin(1, 0, 0, 0)
 						}
 						if alert {
@@ -302,11 +292,10 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 					})
 				}
 				if iconDyn || initIcon != nil {
-					ui.Show(showIconMemo, renderIconTile)
+					ui.Show(func() bool { return geom.Get().showIcon }, renderIconTile)
 				}
 
-				hasFreeMemo := ui.NewMemo(func() bool { return geom.Get().free > 0 })
-				ui.Show(hasFreeMemo, func() {
+				ui.Show(func() bool { return geom.Get().free > 0 }, func() {
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
 						titleStyle := s.Dynamic(func() s.Attr {
 							return s.Of(
@@ -315,11 +304,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 								s.LineHeight(1.35),
 							)
 						})
-						if titleDyn {
-							ui.Text(readTitle).Style(titleStyle)
-						} else {
-							ui.Text(initTitle).Style(titleStyle)
-						}
+						title.text().Style(titleStyle)
 
 						descStyle := s.Dynamic(func() s.Attr {
 							tok := tokens.Get()
@@ -329,14 +314,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 								s.LineHeight(1.5),
 							)
 						})
-						if descDyn {
-							hasDesc := ui.NewMemo(func() bool { return readDesc() != "" })
-							ui.Show(hasDesc, func() {
-								ui.Text(readDesc).Style(descStyle)
-							})
-						} else if initDesc != "" {
-							ui.Text(initDesc).Style(descStyle)
-						}
+						desc.optional(descStyle)
 					})
 				})
 
@@ -354,13 +332,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 								s.Radius(tokens.Get().Radius.Control),
 							)
 						}))
-					closeGuard := attachReleaseGuard(closeBtn, nil)
-					closeBtn.OnClick(func() {
-						if closeGuard.consumeBlocked() {
-							return
-						}
-						requestDismiss()
-					})
+					bindAction(closeBtn, requestDismiss)
 				}
 			})
 			// Paint the scrolled header hairline as a passive overlay child.

@@ -84,35 +84,20 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	c := ui.Current()
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
-	probe := attachHostProbe(owner, true)
+	probe := paintutil.ObserveHost(owner)
 	tokens := probe.Tokens()
 	dirReader := mount.WatchDirection(c, owner)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	readTitle, titleDyn, initTitle := readers.InitialString(o.Title, o.TitleFunc)
-	readDesc, descDyn, initDesc := readers.InitialString(o.Description, o.DescriptionFunc)
+	title := textSource(o.Title, o.TitleFunc)
+	desc := textSource(o.Description, o.DescriptionFunc)
 	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
 	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	disReader := combinedDisabledReader{readSync: readDisabled, probe: probe}
 
-	readSide := func() DrawerSide { return o.Side }
-	if o.SideFunc != nil {
-		m := ui.NewMemo(o.SideFunc)
-		readSide = m.Get
-	}
-	readScrim := func() DrawerScrim { return o.Scrim }
-	if o.ScrimFunc != nil {
-		m := ui.NewMemo(o.ScrimFunc)
-		readScrim = m.Get
-	}
-
-	readOpenSig := func() *ui.Signal[bool] { return open }
-	if o.OpenFunc != nil {
-		m := ui.NewMemo(o.OpenFunc)
-		readOpenSig = m.Get
-	}
-
-	initSig := ui.Untrack(readOpenSig)
+	readSide := readers.Value(o.Side, o.SideFunc)
+	readScrim := readers.Value(o.Scrim, o.ScrimFunc)
+	readOpenSig, _, initSig := readers.Initial(open, o.OpenFunc)
 	initOpen := initSig != nil && initSig.Peek() && !disReader.Peek()
 	initImmediate := reduced.Peek() || winHidden.Peek() || disReader.Peek()
 	initProgress := float32(0)
@@ -233,7 +218,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		if !alive || !settled {
 			return
 		}
-		sig := ui.Untrack(readOpenSig)
+		sig := readers.UntrackValue(readOpenSig)
 		wantOpen := sig != nil && sig.Peek() && !disReader.Peek()
 		if !wantOpen && anim.Peek() == 0 && present.Peek() {
 			setPresent(false)
@@ -251,7 +236,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 			setPresent(false)
 			return
 		}
-		sig := ui.Untrack(readOpenSig)
+		sig := readers.UntrackValue(readOpenSig)
 		wasOpen := sig != nil && sig.Peek()
 		if wasOpen {
 			desiredPresent = false
@@ -263,7 +248,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		// Re-read current open signal (which OnDismiss may have reopened or
 		// swapped via OpenFunc), availability, and motion state before deciding
 		// whether to stay open or animate out.
-		curSig := ui.Untrack(readOpenSig)
+		curSig := readers.UntrackValue(readOpenSig)
 		curDis := disReader.Peek()
 		curImm := reduced.Peek() || winHidden.Peek() || curDis
 		wantOpen := curSig != nil && curSig.Peek() && !curDis
@@ -315,7 +300,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 
 	ui.DialogBase(present, func(back, panel ui.Element) {
 		back.Direction(dirReader.Peek())
-		ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+		readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
 			if back.Valid() {
 				back.Direction(next)
 			}
@@ -347,23 +332,14 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 				AccessHidden(true)
 		})
 
-		if titleDyn {
-			panel.Label(readTitle)
-		} else {
-			panel.Label(initTitle)
-		}
-		if descDyn {
-			panel.Description(readDesc)
-		} else if initDesc != "" {
-			panel.Description(initDesc)
-		}
+		namePanel(panel, title, desc)
 
 		panel.MaterialFunc(func() ui.Material {
 			tok := tokens.Get()
 			return tok.FloatingMaterialFor(tok.Surface.Overlay)
 		})
 
-		geom := ui.NewMemo(func() drawerGeom {
+		geom := readers.Memo(func() drawerGeom {
 			sz := winSize.Get()
 			w, h := sz.Width, sz.Height
 			width := readWidth()
@@ -446,23 +422,12 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 					titleStyle := s.Dynamic(func() s.Attr {
 						return s.Of(s.FontSize(tokens.Get().Typography.Section), s.FontWeight(s.Semibold))
 					})
-					if titleDyn {
-						ui.Text(readTitle).Style(titleStyle)
-					} else {
-						ui.Text(initTitle).Style(titleStyle)
-					}
+					title.text().Style(titleStyle)
 					descStyle := s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
 						return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Muted))
 					})
-					if descDyn {
-						hasDesc := ui.NewMemo(func() bool { return readDesc() != "" })
-						ui.Show(hasDesc, func() {
-							ui.Text(readDesc).Style(descStyle)
-						})
-					} else if initDesc != "" {
-						ui.Text(initDesc).Style(descStyle)
-					}
+					desc.optional(descStyle)
 				})
 
 				closeLabel := func() string {
@@ -472,13 +437,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 					Style(s.Dynamic(func() s.Attr {
 						return s.Width(geom.Get().closeWidth)
 					}))
-				closeGuard := attachReleaseGuard(closeBtn, nil)
-				closeBtn.OnClick(func() {
-					if closeGuard.consumeBlocked() {
-						return
-					}
-					requestDismiss()
-				})
+				bindAction(closeBtn, requestDismiss)
 			})
 		})
 

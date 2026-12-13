@@ -29,7 +29,7 @@ type entryRenderSnap struct {
 func menuEntryContent(
 	c *ui.Context,
 	item ui.Element,
-	snap ui.Reader[entryRenderSnap],
+	snap ui.Reader[*entryRenderSnap],
 	tokens ui.Reader[*theme.Tokens],
 	dirReader ui.Reader[ui.Direction],
 	pressed ui.Reader[bool],
@@ -41,7 +41,7 @@ func menuEntryContent(
 		sn := snap.Get()
 		return readers.Flag(sn.entry.Checked)
 	})
-	selectedReader := ui.NewMemo(func() bool {
+	selectedReader := readers.Func[bool](func() bool {
 		sn := snap.Get()
 		if sn.disabled || !readers.IsNil(sn.entry.Checked) {
 			return false
@@ -52,7 +52,7 @@ func menuEntryContent(
 		return !disabledReader.Get() && item.Focused()
 	})
 
-	visReader := ui.NewMemoFunc(func() menucore.EntryVisuals[s.Color] {
+	visReader := ui.NewMemoFunc(func() *menucore.EntryVisuals[s.Color] {
 		tok := tokens.Get()
 		pal := entryVisualPalette(tok)
 		sn := snap.Get()
@@ -78,7 +78,8 @@ func menuEntryContent(
 			visIn.HighlightText = resolveColor(tok, sn.entry.Highlight.Text)
 			pureBlackFn = func() s.Color { return menuPureBlack(tok) }
 		}
-		return menucore.ResolveEntryVisuals(&uiColorOps, &pal, st, visIn, pureBlackFn)
+		snapshot := menucore.ResolveEntryVisuals(&uiColorOps, &pal, st, visIn, pureBlackFn)
+		return &snapshot
 	}, nil)
 
 	styleMenuItemReactive(item, tokens, disabledReader, pressed, selectedReader, func(tok *theme.Tokens, _ menucore.ItemStyleResult[s.Color]) s.Attr {
@@ -113,7 +114,7 @@ func menuEntryContent(
 		}
 	})
 
-	descInfo := ui.NewMemo(func() struct {
+	descInfo := readers.Memo(func() struct {
 		itemDesc       string
 		useDescribedBy bool
 	} {
@@ -150,14 +151,14 @@ func menuEntryContent(
 		item.Description(func() string { return descInfo.Get().itemDesc })
 	}
 
-	cutoutReader := ui.NewMemo(func() s.Color { return visReader.Get().Cutout })
-	backdropReader := ui.NewMemo(func() s.Color { return visReader.Get().Backdrop })
-	fitSupportingReader := ui.NewMemo(func() bool { return visReader.Get().FitSupporting })
-	iconColorReader := ui.NewMemo(func() s.Color { return visReader.Get().IconColor })
-	checkInkReader := ui.NewMemo(func() s.Color { return visReader.Get().CheckInk })
-	secondaryReader := ui.NewMemo(func() s.Color { return visReader.Get().Secondary })
+	cutoutReader := readers.Func[s.Color](func() s.Color { return visReader.Get().Cutout })
+	backdropReader := readers.Func[s.Color](func() s.Color { return visReader.Get().Backdrop })
+	fitSupportingReader := readers.Func[bool](func() bool { return visReader.Get().FitSupporting })
+	iconColorReader := readers.Func[s.Color](func() s.Color { return visReader.Get().IconColor })
+	checkInkReader := readers.Func[s.Color](func() s.Color { return visReader.Get().CheckInk })
+	secondaryReader := readers.Func[s.Color](func() s.Color { return visReader.Get().Secondary })
 
-	iconBadgePlaceReader := ui.NewMemo(func() menucore.IconBadgePlacement {
+	iconBadgePlaceReader := readers.Memo(func() menucore.IconBadgePlacement {
 		sn := snap.Get()
 		e := sn.entry
 		return menucore.ResolveIconBadgePlacement(
@@ -176,7 +177,10 @@ func menuEntryContent(
 		}
 
 		// Leading slot: either wrapped in BadgeBox or rendered directly.
-		leadingMode := ui.NewMemo(func() uint8 {
+		leading := func() {
+			renderEntryLeadingSlot(item, snap, tokens, iconColorReader, checkInkReader, cutoutReader, checkedValReader, pressed, highlightedReader, disabledReader, reduced)
+		}
+		mount.Keyed(func() uint8 {
 			if iconBadgePlaceReader.Get() == menucore.IconBadgeLeading {
 				return 2
 			}
@@ -184,8 +188,14 @@ func menuEntryContent(
 				return 1
 			}
 			return 0
-		})
-		ui.Show(func() bool { return leadingMode.Get() == 2 }, func() {
+		}, func(mode uint8) {
+			if mode == 0 {
+				return
+			}
+			if mode == 1 {
+				leading()
+				return
+			}
 			badge.BadgeBox(func() badge.Options {
 				sn := snap.Get()
 				if sn.entry.IconBadge == nil {
@@ -202,12 +212,7 @@ func menuEntryContent(
 					bo.CutoutColor = cutoutReader.Get()
 				}
 				return bo
-			}, func() {
-				renderEntryLeadingSlot(item, snap, tokens, iconColorReader, checkInkReader, cutoutReader, checkedValReader, pressed, highlightedReader, disabledReader, reduced)
-			})
-		})
-		ui.Show(func() bool { return leadingMode.Get() == 1 }, func() {
-			renderEntryLeadingSlot(item, snap, tokens, iconColorReader, checkInkReader, cutoutReader, checkedValReader, pressed, highlightedReader, disabledReader, reduced)
+			}, leading)
 		})
 
 		// Primary label & optional prefix / inline or stacked description.
@@ -223,8 +228,7 @@ func menuEntryContent(
 					return s.Gap(theme.SpaceInline)
 				}),
 			).Children(func() {
-				hasPrefix := ui.NewMemo(func() bool { return snap.Get().entry.Prefix != "" })
-				ui.Show(hasPrefix, func() {
+				ui.Show(func() bool { return snap.Get().entry.Prefix != "" }, func() {
 					ui.Row().Style(
 						s.NoShrink(true),
 						s.Align(s.Center),
@@ -247,11 +251,11 @@ func menuEntryContent(
 					})
 				})
 
-				hasInlineDesc := ui.NewMemo(func() bool {
+				inlineDescription := func() bool {
 					e := snap.Get().entry
 					return e.InlineDescription && e.Description != ""
-				})
-				ui.Show(hasInlineDesc, func() {
+				}
+				ui.Show(inlineDescription, func() {
 					ui.Spans(func() []ui.Span {
 						e := snap.Get().entry
 						return []ui.Span{
@@ -259,8 +263,7 @@ func menuEntryContent(
 							{Text: "  " + e.Description, Style: s.Of(s.FontWeight(s.Regular), s.TextColor(secondaryReader.Get()))},
 						}
 					}).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).AccessHidden(true)
-				})
-				ui.Show(func() bool { return !hasInlineDesc.Get() }, func() {
+				}, func() {
 					ui.Text(func() string { return snap.Get().entry.Label }).Style(
 						s.MinWidth(0),
 						s.Shrink(1),
@@ -271,11 +274,10 @@ func menuEntryContent(
 				})
 			})
 
-			hasStackedDesc := ui.NewMemo(func() bool {
+			ui.Show(func() bool {
 				e := snap.Get().entry
 				return e.Description != "" && !e.InlineDescription
-			})
-			ui.Show(hasStackedDesc, func() {
+			}, func() {
 				descNode := ui.Text(func() string { return snap.Get().entry.Description }).Style(
 					s.FontWeight(s.Regular),
 					s.LineHeight(1.5),
@@ -310,8 +312,7 @@ func menuEntryContent(
 		})
 
 		// Promoted search category pill.
-		hasSearchCat := ui.NewMemo(func() bool { return snap.Get().searchCategory != "" })
-		ui.Show(hasSearchCat, func() {
+		ui.Show(func() bool { return snap.Get().searchCategory != "" }, func() {
 			badge.Badge(func() badge.Options {
 				sn := snap.Get()
 				return badge.Options{
@@ -326,8 +327,7 @@ func menuEntryContent(
 		})
 
 		// Trailing Badge.
-		hasBadge := ui.NewMemo(func() bool { return snap.Get().entry.Badge != nil })
-		ui.Show(hasBadge, func() {
+		ui.Show(func() bool { return snap.Get().entry.Badge != nil }, func() {
 			badge.Badge(func() badge.Options {
 				sn := snap.Get()
 				if sn.entry.Badge == nil {
@@ -343,8 +343,7 @@ func menuEntryContent(
 		})
 
 		// Value readout.
-		hasValue := ui.NewMemo(func() bool { return snap.Get().entry.Value != "" })
-		ui.Show(hasValue, func() {
+		ui.Show(func() bool { return snap.Get().entry.Value != "" }, func() {
 			ui.Text(func() string { return snap.Get().entry.Value }).Style(
 				s.FontFeatures("tnum"),
 				s.NoShrink(true),
@@ -357,11 +356,10 @@ func menuEntryContent(
 		})
 
 		// Shortcut hint.
-		hasShortcutHint := ui.NewMemo(func() bool {
+		ui.Show(func() bool {
 			sc := snap.Get().entry.Shortcut
 			return sc != nil && sc.Hint != ""
-		})
-		ui.Show(hasShortcutHint, func() {
+		}, func() {
 			ui.Text(func() string {
 				if sc := snap.Get().entry.Shortcut; sc != nil {
 					return sc.Hint
@@ -378,7 +376,7 @@ func menuEntryContent(
 		})
 
 		// Trailing inline control: Switch, Visibility, or Radio/Avatar Checkmark.
-		trailingCtrlMode := ui.NewMemo(func() uint8 {
+		mount.Keyed(func() uint8 {
 			e := snap.Get().entry
 			hasChk := !readers.IsNil(e.Checked)
 			hasSel := !readers.IsNil(e.Selected)
@@ -392,40 +390,39 @@ func menuEntryContent(
 				return 3
 			}
 			return 0
-		})
-		ui.Show(func() bool { return trailingCtrlMode.Get() == 1 }, func() {
-			renderMenuInlineSwitch(item, tokens, cutoutReader, checkedValReader, pressed, disabledReader, reduced)
-		})
-		ui.Show(func() bool { return trailingCtrlMode.Get() == 2 }, func() {
-			activeReader := ui.NewMemo(func() bool { return snap.Get().entry.Active })
-			renderMenuVisibilityIcon(tokens, backdropReader, fitSupportingReader, checkedValReader, activeReader, highlightedReader, disabledReader)
-		})
-		ui.Show(func() bool { return trailingCtrlMode.Get() == 3 }, func() {
-			showCheck := ui.NewMemo(func() bool {
-				e := snap.Get().entry
-				if !readers.IsNil(e.Checked) {
-					return e.Checked.Get()
-				}
-				return readers.Flag(e.Selected)
-			})
-			ui.Box().Style(
-				s.Width(menucore.RadioCheckSlotSize),
-				s.Height(menucore.RadioCheckSlotSize),
-				s.NoShrink(true),
-				s.Align(s.Center), s.Justify(s.Center),
-			).AccessHidden(true).Children(func() {
-				ui.Show(showCheck, func() {
-					ui.Icon(icons.Check()).Style(
-						s.Width(14),
-						s.Height(14),
-						s.Dynamic(func() s.Attr { return s.TextColor(checkInkReader.Get()) }),
-					)
+		}, func(kind uint8) {
+			switch kind {
+			case 1:
+				renderMenuInlineSwitch(item, tokens, cutoutReader, checkedValReader, pressed, disabledReader, reduced)
+			case 2:
+				activeReader := readers.Func[bool](func() bool { return snap.Get().entry.Active })
+				renderMenuVisibilityIcon(tokens, backdropReader, fitSupportingReader, checkedValReader, activeReader, highlightedReader, disabledReader)
+			case 3:
+				ui.Box().Style(
+					s.Width(menucore.RadioCheckSlotSize),
+					s.Height(menucore.RadioCheckSlotSize),
+					s.NoShrink(true),
+					s.Align(s.Center), s.Justify(s.Center),
+				).AccessHidden(true).Children(func() {
+					ui.Show(func() bool {
+						e := snap.Get().entry
+						if !readers.IsNil(e.Checked) {
+							return e.Checked.Get()
+						}
+						return readers.Flag(e.Selected)
+					}, func() {
+						ui.Icon(icons.Check()).Style(
+							s.Width(14),
+							s.Height(14),
+							s.Dynamic(func() s.Attr { return s.TextColor(checkInkReader.Get()) }),
+						)
+					})
 				})
-			})
+			}
 		})
 
 		// Trailing submenu chevron or decorative TrailingIcon.
-		trailPres := ui.NewMemo(func() menucore.TrailingPresentation {
+		mount.Keyed(func() menucore.TrailingPresentation {
 			sn := snap.Get()
 			return menucore.ResolveTrailingPresentation(
 				toCoreTrailingMode(sn.trailingMode),
@@ -434,54 +431,54 @@ func menuEntryContent(
 				highlightedReader.Get(),
 				sn.disabled,
 			)
-		})
-		ui.Show(func() bool { return trailPres.Get() == menucore.TrailingSubmenuChevron }, func() {
-			ui.Dynamic(func() {
-				chevron := icons.ChevronRight()
-				if dirReader.Get() == ui.RightToLeft {
-					chevron = icons.ChevronLeft()
-				}
-				ui.Icon(chevron).Style(
-					s.Width(theme.IconSmall),
-					s.Height(theme.IconSmall),
-					s.NoShrink(true),
-					s.Dynamic(func() s.Attr { return s.TextColor(iconColorReader.Get()) }),
-				).AccessHidden(true)
-			})
-		})
-		ui.Show(func() bool { return trailPres.Get() == menucore.TrailingReserveOnly }, func() {
-			ui.Box().Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
-		})
-		ui.Show(func() bool { return trailPres.Get() == menucore.TrailingGlyph }, func() {
-			trailIconReader := ui.NewMemo(func() *ui.SVG { return snap.Get().entry.TrailingIcon })
-			trailInkReader := ui.NewMemo(func() s.Color {
-				tok := tokens.Get()
-				pal := entryVisualPalette(tok)
-				sn := snap.Get()
-				vis := visReader.Get()
-				return menucore.ResolveTrailingIconInk(
-					&uiColorOps,
-					toCoreTrailingMode(sn.trailingMode),
-					pal.SurfaceOverlay,
-					pal.DisabledIcon,
-					pal.TextMuted,
-					vis.Foreground,
-					vis.Backdrop,
-					pal.SelectionText,
-					vis.FitSupporting,
-					highlightedReader.Get(),
-					sn.disabled,
-				)
-			})
-			trailHiReader := ui.NewMemo(func() bool {
-				if snap.Get().trailingMode == TrailingIconHoverOnly {
-					return true
-				}
-				return highlightedReader.Get()
-			})
-			ui.Box().Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
-				menuGlyph(trailIconReader, theme.IconSmall, trailInkReader, trailHiReader, tokens)
-			})
+		}, func(kind menucore.TrailingPresentation) {
+			switch kind {
+			case menucore.TrailingSubmenuChevron:
+				ui.Dynamic(func() {
+					chevron := icons.ChevronRight()
+					if dirReader.Get() == ui.RightToLeft {
+						chevron = icons.ChevronLeft()
+					}
+					ui.Icon(chevron).Style(
+						s.Width(theme.IconSmall),
+						s.Height(theme.IconSmall),
+						s.NoShrink(true),
+						s.Dynamic(func() s.Attr { return s.TextColor(iconColorReader.Get()) }),
+					).AccessHidden(true)
+				})
+			case menucore.TrailingReserveOnly:
+				ui.Box().Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
+			case menucore.TrailingGlyph:
+				trailIconReader := readers.Func[*ui.SVG](func() *ui.SVG { return snap.Get().entry.TrailingIcon })
+				trailInkReader := readers.Memo(func() s.Color {
+					tok := tokens.Get()
+					pal := entryVisualPalette(tok)
+					sn := snap.Get()
+					vis := visReader.Get()
+					return menucore.ResolveTrailingIconInk(
+						&uiColorOps,
+						toCoreTrailingMode(sn.trailingMode),
+						pal.SurfaceOverlay,
+						pal.DisabledIcon,
+						pal.TextMuted,
+						vis.Foreground,
+						vis.Backdrop,
+						pal.SelectionText,
+						vis.FitSupporting,
+						highlightedReader.Get(),
+						sn.disabled,
+					)
+				})
+				trailHiReader := readers.Func[bool](func() bool {
+					if snap.Get().trailingMode == TrailingIconHoverOnly {
+						return true
+					}
+					return highlightedReader.Get()
+				})
+				ui.Box().Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
+					menuGlyph(trailIconReader, theme.IconSmall, trailInkReader, trailHiReader, tokens)
+				})
+			}
 		})
 		mount.KeepFocusWhileDisabled(disabledReader)
 	})
@@ -489,7 +486,7 @@ func menuEntryContent(
 
 func renderEntryLeadingSlot(
 	item ui.Element,
-	snap ui.Reader[entryRenderSnap],
+	snap ui.Reader[*entryRenderSnap],
 	tokens ui.Reader[*theme.Tokens],
 	iconColor ui.Reader[s.Color],
 	checkInk ui.Reader[s.Color],
@@ -500,16 +497,14 @@ func renderEntryLeadingSlot(
 	disabled ui.Reader[bool],
 	reduced ui.Reader[bool],
 ) {
-	hasAvatar := ui.NewMemo(func() bool { return snap.Get().entry.Avatar != nil })
-	ui.Show(hasAvatar, func() {
+	ui.Show(func() bool { return snap.Get().entry.Avatar != nil }, func() {
 		menuAvatar(func() badge.PresenceAvatarOptions {
 			if av := snap.Get().entry.Avatar; av != nil {
 				return *av
 			}
 			return badge.PresenceAvatarOptions{}
 		}, menucore.AvatarSlotWidth, disabled, cutout)
-	})
-	ui.Show(func() bool { return !hasAvatar.Get() }, func() {
+	}, func() {
 		ui.Box().Style(
 			s.Width(theme.IconDefault),
 			s.Height(theme.IconDefault),
@@ -519,7 +514,7 @@ func renderEntryLeadingSlot(
 		).AccessHidden(true).Children(func() {
 			// Classify leading slot kind so inline CheckboxBox stays mounted
 			// across checked toggles and animates smoothly without remounting.
-			slotKind := ui.NewMemo(func() uint8 {
+			mount.Keyed(func() uint8 {
 				sn := snap.Get()
 				e := sn.entry
 				hasChk := !readers.IsNil(e.Checked)
@@ -537,27 +532,24 @@ func renderEntryLeadingSlot(
 				default:
 					return 0
 				}
-			})
-
-			ui.Show(func() bool { return slotKind.Get() == 1 }, func() {
-				renderMenuInlineCheckbox(item, tokens, checkedVal, pressed, highlighted, disabled, reduced)
-			})
-			ui.Show(func() bool { return slotKind.Get() == 2 }, func() {
-				menuGlyph(ui.NewSignal(icons.Check()), theme.IconDefault, checkInk, highlighted, tokens)
-			})
-			ui.Show(func() bool { return slotKind.Get() == 3 }, func() {
-				menuGlyph(ui.NewSignal(icons.Square()), theme.IconDefault, iconColor, highlighted, tokens)
-			})
-			ui.Show(func() bool { return slotKind.Get() == 4 }, func() {
-				svgReader := ui.NewMemo(func() *ui.SVG { return snap.Get().entry.Icon })
-				menuGlyph(svgReader, theme.IconDefault, iconColor, highlighted, tokens)
-			})
-			ui.Show(func() bool { return slotKind.Get() == 5 }, func() {
-				ui.Dynamic(func() {
-					if fn := snap.Get().legacyIcon; fn != nil {
-						fn()
-					}
-				})
+			}, func(kind uint8) {
+				switch kind {
+				case 1:
+					renderMenuInlineCheckbox(item, tokens, checkedVal, pressed, highlighted, disabled, reduced)
+				case 2:
+					menuGlyph(ui.NewSignal(icons.Check()), theme.IconDefault, checkInk, highlighted, tokens)
+				case 3:
+					menuGlyph(ui.NewSignal(icons.Square()), theme.IconDefault, iconColor, highlighted, tokens)
+				case 4:
+					svgReader := readers.Func[*ui.SVG](func() *ui.SVG { return snap.Get().entry.Icon })
+					menuGlyph(svgReader, theme.IconDefault, iconColor, highlighted, tokens)
+				case 5:
+					ui.Dynamic(func() {
+						if fn := snap.Get().legacyIcon; fn != nil {
+							fn()
+						}
+					})
+				}
 			})
 		})
 	})

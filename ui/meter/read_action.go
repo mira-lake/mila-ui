@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -68,13 +69,13 @@ func mountContextCategoryReadButton(
 	})
 	mount.BindOwnerClick(btn, alive, stateVersioned,
 		func(cur *ContextCapacityState) bool {
-			return cur != nil && cur == expectedOwner && cur.canRead(target) && ui.Untrack(readCb) != nil
+			return cur != nil && cur == expectedOwner && cur.canRead(target) && readers.UntrackValue(readCb) != nil
 		},
 		func(cur *ContextCapacityState) {
 			if cur != expectedOwner || !cur.canRead(target) {
 				return
 			}
-			if fn := ui.Untrack(readCb); fn != nil {
+			if fn := readers.UntrackValue(readCb); fn != nil {
 				fn(target)
 			}
 		},
@@ -179,13 +180,13 @@ func mountContextFullReadButton(
 
 	mount.BindOwnerClick(b, alive, stateVersioned,
 		func(cur *ContextCapacityState) bool {
-			return cur != nil && cur == expectedOwner && cur.canRead(target) && ui.Untrack(readCb) != nil
+			return cur != nil && cur == expectedOwner && cur.canRead(target) && readers.UntrackValue(readCb) != nil
 		},
 		func(cur *ContextCapacityState) {
 			if cur != expectedOwner || !cur.canRead(target) {
 				return
 			}
-			if fn := ui.Untrack(readCb); fn != nil {
+			if fn := readers.UntrackValue(readCb); fn != nil {
 				fn(target)
 			}
 		},

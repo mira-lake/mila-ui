@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -13,7 +14,7 @@ import (
 // NumericText animates a private value from zero to one, so its host's
 // Transitioning reader cannot see the roll. Use the same unit spring's
 // settling time, computed only on the first roll of this mounted metric.
-func watchMetricRoll(probe *hostProbe, alive *bool, text func() string, value func() float64, instant func() bool) {
+func watchMetricRoll(probe *motionHost, alive *bool, text func() string, value func() float64, instant func() bool) {
 	c := ui.Current()
 	anim := motion.SpringNumericMetric
 	if anim.Duration < 0 {
@@ -69,13 +70,9 @@ type trackSprings struct {
 	direction ui.Reader[ui.Direction]
 }
 
-func newTrackSprings(rail ui.Element, probe *hostProbe, alive *bool, duration time.Duration) *trackSprings {
+func newTrackSprings(rail ui.Element, probe *motionHost, alive *bool, duration time.Duration) *trackSprings {
 	c := ui.Current()
-	dir := ui.NewMemo(func() ui.Direction {
-		d := c.Direction()
-		rail.Children(func() { d = ui.Untrack(c.Direction) })
-		return d
-	})
+	dir := mount.WatchDirection(c, rail)
 	moving := ui.NewSignal(0).OwnedWrite()
 	watcher := newSyncDisableWatcher(probe, alive, nil, nil)
 	ui.Watch(func() bool { return moving.Get() > 0 }, func(active, _ bool) {
@@ -92,12 +89,12 @@ func newTrackSprings(rail ui.Element, probe *hostProbe, alive *bool, duration ti
 	}
 }
 
-func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[usageTrackProj], size ui.Reader[ui.Size], instant ui.Reader[bool]) ui.Reader[s.Transform] {
+func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTrackProj], size ui.Reader[ui.Size], instant ui.Reader[bool]) ui.Reader[s.Transform] {
 	type span struct {
 		start, width, rail float32
 		instant            bool
 	}
-	target := ui.NewMemo(func() span {
+	target := readers.Memo(func() span {
 		p := proj.Get()
 		e, ok := p.byKey[key]
 		if !ok {
@@ -138,7 +135,7 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[usageTra
 
 	// Lay out the final spans once. Hit testing and accessibility follow
 	// the painted spans as their centers and widths move in DIPs.
-	pose := ui.NewMemo(func() s.Transform {
+	pose := readers.Memo(func() s.Transform {
 		to := target.Get()
 		x, w := start.Get(), width.Get()
 		if to.width <= 0 || (x == to.start && w == to.width) {
@@ -156,7 +153,7 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[usageTra
 		}
 		return s.Transform{X: dx, ScaleX: scale}
 	})
-	cell.Style(ui.LivePose(pose))
+	cell.Style(ui.LivePose(pose.Get))
 	return pose
 }
 

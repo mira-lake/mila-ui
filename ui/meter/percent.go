@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -62,27 +63,30 @@ func contextPercentText(c *ui.Context, v ContextSnapshot, ratio float64, known b
 // neutral dash and overflow remains above 100%. FontSize and FontWeight can be
 // adjusted on the returned native element to express local visual hierarchy.
 func ContextPercent[V ContextSnapshotSource](v V) ui.Element {
+	read, dynamic := snapshotSource(v)
+	return mountContextPercent(read, dynamic, motion.Reduced(false))
+}
+
+func mountContextPercent(readSnap func() ContextSnapshot, snapDyn bool, reduced ui.Reader[bool]) ui.Element {
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readSnap, snapDyn := snapshotSource(v)
-	reduced := motion.Reduced(false)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
 	root := ui.Box().Style(
 		s.FontWeight(s.Medium),
 	)
-	probe := attachHostProbe(root, nil)
-	tokens := probe.palette
+	probe := observeMotion(root)
+	tokens := probe.Tokens()
 	inView := root.InView(ui.InViewOptions{})
 
 	reading := newPercentReading(c, readSnap)
 
 	reduceFn := func() bool {
 		red := reduced.Get()
-		dis := probe.Disabled().Get()
+		dis := probe.disabled()
 		wh := winHidden.Get()
 		wa := winActive.Get()
 		iv := inView.Get()
@@ -116,11 +120,11 @@ type percentReading struct {
 }
 
 type percentMemo struct {
-	*ui.Memo[percentReading]
+	ui.Reader[percentReading]
 }
 
 func newPercentReading(c *ui.Context, readSnap func() ContextSnapshot) percentMemo {
-	return percentMemo{ui.NewMemo(func() percentReading {
+	return percentMemo{readers.Memo(func() percentReading {
 		snap := readSnap()
 		r, known := contextPercentRatio(snap)
 		return percentReading{r, known, contextPercentText(c, snap, r, known)}

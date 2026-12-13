@@ -6,78 +6,67 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestHostProbeCoalescesSeparatedSamplesAndCancelsOnUnmount(t *testing.T) {
-	themeA := ui.Theme{AccentText: s.RGB(10, 20, 30)}
-	themeB := ui.Theme{AccentText: s.RGB(220, 40, 60)}
-	themeC := ui.Theme{AccentText: s.RGB(20, 180, 90)}
+func TestMenuHostPublishesOnlyLatestScopeAndStopsOnUnmount(t *testing.T) {
+	ui.TakeTurn(t)
+	light, dark := theme.Theme(false), theme.Theme(true)
+	black := theme.Resolve(theme.AppearanceBlack, false).Native
+	scope := ui.NewSignal(light)
+	disabled, visible := ui.NewSignal(false), ui.NewSignal(true)
+	var host *paintutil.HostProbe
+	var themeWrites, disabledWrites int
+	tt := ui.NewTester(func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		ui.Themed(scope).Children(func() {
+			ui.Column().Disabled(disabled).Children(func() {
+				ui.Show(visible, func() {
+					host = observeMenuHost(ui.Box().Style(s.Size(32)), true)
+					ui.Watch(host.Tokens().Override.Get, func(_, _ *ui.Theme) { themeWrites++ })
+					ui.Watch(host.Get, func(_, _ bool) { disabledWrites++ })
+				})
+			})
+		})
+	}, 80, 80)
+	defer tt.Close()
+	tt.Frame()
+	tt.Frame()
+	themeWrites, disabledWrites = 0, 0
 
-	ovSig := ui.NewSignal[*ui.Theme](&themeA)
-	disSig := ui.NewSignal(false)
-	var disNotifies []bool
-	p := &hostProbe{
-		disSig:     disSig,
-		palette:    paintutil.ScopedTokens{Override: ovSig},
-		alive:      true,
-		onDisabled: func(d bool) { disNotifies = append(disNotifies, d) },
+	// Reverse a painted change before the next frame drains the pending writes.
+	scope.Set(dark)
+	disabled.Set(true)
+	tt.Frame()
+	if !host.Peek() {
+		t.Fatal("disabled state was not sampled during paint")
 	}
-
-	var queue []func()
-	enqueue := func(fn func()) { queue = append(queue, fn) }
-
-	// Separate sampling from queued execution across A -> B -> B -> A:
-	// only ONE post must be queued, and draining it must commit zero stale B values.
-	p.recordSample(true, true, themeB, enqueue)
-	p.recordSample(true, true, themeB, enqueue)
-	p.recordSample(false, true, themeA, enqueue)
-
-	if len(queue) != 1 {
-		t.Fatalf("queued posts across A->B->B->A = %d, want 1", len(queue))
-	}
-	queue[0]()
-	queue = nil
-
-	if got := ovSig.Peek(); got == nil || *got != themeA {
-		t.Fatalf("override theme after A->B->B->A drain = %+v, want themeA", got)
-	}
-	if disSig.Peek() {
-		t.Fatal("disabled signal committed stale true after A->B->B->A")
-	}
-	if len(disNotifies) != 0 {
-		t.Fatalf("disabled callback fired for canceled A->B->B->A transition: %v", disNotifies)
-	}
-
-	// Next sequence A -> B -> C must queue once and commit only final C + disabled=true.
-	p.recordSample(true, true, themeB, enqueue)
-	p.recordSample(true, true, themeC, enqueue)
-	if len(queue) != 1 {
-		t.Fatalf("queued posts across A->B->C = %d, want 1", len(queue))
-	}
-	queue[0]()
-	queue = nil
-
-	if got := ovSig.Peek(); got == nil || *got != themeC {
-		t.Fatalf("override theme after A->B->C drain = %+v, want themeC", got)
-	}
-	if !disSig.Peek() || len(disNotifies) != 1 || !disNotifies[0] {
-		t.Fatalf("disabled state after A->B->C = sig:%v notifies:%v, want true/[true]", disSig.Peek(), disNotifies)
+	scope.Set(light)
+	disabled.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if host.Peek() || themeWrites != 0 || disabledWrites != 0 {
+		t.Fatalf("stale updates after reversal: theme=%d disabled=%d", themeWrites, disabledWrites)
 	}
 
-	// Unmounting while a post is queued must cancel the pending commit cleanly.
-	p.recordSample(false, false, ui.Theme{}, enqueue)
-	if len(queue) != 1 {
-		t.Fatalf("expected 1 queued post before unmount, got %d", len(queue))
+	scope.Set(dark)
+	disabled.Set(true)
+	tt.Frame()
+	scope.Set(black)
+	tt.Frame()
+	tt.Frame()
+	override := host.Tokens().Override
+	if !paintutil.SameTheme(override.Peek(), black) || !host.Peek() || themeWrites != 1 || disabledWrites != 1 {
+		t.Fatalf("final scope not published once: theme=%d disabled=%d", themeWrites, disabledWrites)
 	}
-	p.alive = false
-	p.postGen++
-	queue[0]()
-	queue = nil
 
-	if got := ovSig.Peek(); got == nil || *got != themeC {
-		t.Fatalf("unmounted post mutated override theme: %+v", got)
-	}
-	if !disSig.Peek() || len(disNotifies) != 1 {
-		t.Fatalf("unmounted post mutated disabled state: sig=%v notifies=%v", disSig.Peek(), disNotifies)
+	scope.Set(light)
+	disabled.Set(false)
+	tt.Frame()
+	visible.Set(false)
+	ui.Flush()
+	tt.Frame()
+	if !paintutil.SameTheme(override.Peek(), black) || !ui.Untrack(host.Get) {
+		t.Fatal("a pending menu update committed after unmount")
 	}
 }

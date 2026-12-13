@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 )
 
@@ -32,7 +33,7 @@ func (a *actionAnchor) set(open bool) {
 // even if a close and synchronous reopen leave Show seeing the same true.
 func (a *actionAnchor) showPopup(mount func()) {
 	ui.Show(a.open, func() {
-		ui.WatchFunc(a.open.Get, func(open, _ bool) {
+		readers.WatchFunc(a.open.Get, func(open, _ bool) {
 			if open {
 				mount()
 			}
@@ -91,7 +92,7 @@ type actionButton struct {
 }
 
 func (b *actionButton) shown() bool {
-	return b != nil && ui.Untrack(b.show.Get)
+	return b != nil && b.show.Peek()
 }
 
 func (s *actionSession) mountButton(popup *actionPopup, show ui.Reader[bool], dynamic bool) ui.Element {
@@ -110,13 +111,13 @@ func (s *actionSession) mountButton(popup *actionPopup, show ui.Reader[bool], dy
 			trigger.Focus()
 		}
 	}
-	probe := attachHostProbe(trigger, true, nil)
+	probe := observeMenuHost(trigger, true)
 	dir := mount.WatchDirection(ui.Current(), trigger)
 	a.unavailable = ui.NewMemo(func() bool {
-		return s.unavailable() || probe.Disabled().Get()
+		return s.unavailable() || probe.Get()
 	})
 	a.available = func() bool {
-		return s.alive && trigger.Valid() && s.button.shown() && !probe.SyncDisabled() && !ui.Untrack(a.unavailable.Get)
+		return s.alive && trigger.Valid() && s.button.shown() && !probe.IsDisabledSync() && !a.unavailable.Peek()
 	}
 	a.retire = func() {
 		if !s.alive {
@@ -136,7 +137,7 @@ func (s *actionSession) mountButton(popup *actionPopup, show ui.Reader[bool], dy
 		ReduceMotionFunc: popup.reduced.Get,
 	})
 	bindLabelOpt(trigger, popup.label, popup.dynamicLabel)
-	styleBlackMenuTrigger(trigger, probe.palette, func() button.Variant { return button.Quiet }, a.open, a.unavailable)
+	styleBlackMenuTrigger(trigger, probe.Tokens(), func() button.Variant { return button.Quiet }, a.open, a.unavailable)
 	trigger.Children(func() { ui.Text("⋯") })
 
 	a.showPopup(func() {
@@ -158,13 +159,13 @@ func (s *actionSession) mountContext(target ui.Element, popup *actionPopup, reco
 	gen := &actionAnchor{open: ui.NewSignal(false).OwnedWrite()}
 	alive := true
 	current := func() bool { return s.alive && alive && s.context == gen }
-	probe := attachHostProbe(target, true, nil)
+	probe := observeMenuHost(target, true)
 	dir := mount.WatchDirection(ui.Current(), target)
 	gen.unavailable = ui.NewMemo(func() bool {
-		return !s.alive || !alive || !target.Valid() || s.unavailable() || probe.Disabled().Get()
+		return !s.alive || !alive || !target.Valid() || s.unavailable() || probe.Get()
 	})
 	gen.available = func() bool {
-		return current() && target.Valid() && !probe.SyncDisabled() && !ui.Untrack(gen.unavailable.Get)
+		return current() && target.Valid() && !probe.IsDisabledSync() && !gen.unavailable.Peek()
 	}
 	s.context = gen
 	ui.OnCleanup(func() {
@@ -194,10 +195,9 @@ func (s *actionSession) mountContext(target ui.Element, popup *actionPopup, reco
 		gen.showPopup(func() {
 			popup.mountContext(m, gen, dir)
 		})
-		canKeyOpen := ui.NewMemo(func() bool {
+		ui.Show(func() bool {
 			return alive && target.Valid() && target.FocusWithin() && !gen.unavailable.Get()
-		})
-		ui.Show(canKeyOpen, func() {
+		}, func() {
 			openByKey := func() {
 				if gen.available() && !gen.open.Peek() {
 					gen.open.Set(true)

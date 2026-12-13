@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -86,7 +87,7 @@ func (p *tabsPluckedHost) markDirty(st *tabsState) {
 	if st == nil || !st.alive {
 		return
 	}
-	if ui.Untrack(st.readVariant) != Plucked {
+	if readers.UntrackValue(st.readVariant) != Plucked {
 		if p.core.HasState() {
 			p.cancelStep()
 			p.core.Reset()
@@ -111,7 +112,7 @@ func (p *tabsPluckedHost) handleCutoff(st *tabsState, hide bool) {
 	if st == nil || !st.alive {
 		return
 	}
-	if ui.Untrack(st.readVariant) != Plucked {
+	if readers.UntrackValue(st.readVariant) != Plucked {
 		if p.core.HasState() {
 			p.core.Reset()
 		}
@@ -166,7 +167,7 @@ func (p *tabsPluckedHost) onStripPointerMove(st *tabsState, x, y float32) {
 	if !st.c.Now().Equal(p.lastUpAt) {
 		p.upPendingTouchCheck = false
 	}
-	if ui.Untrack(st.readVariant) != Plucked || st.reduced.Peek() || st.isDisabledPeek() || st.c.WindowHidden().Peek() {
+	if readers.UntrackValue(st.readVariant) != Plucked || st.reduced.Peek() || st.isDisabledPeek() || st.c.WindowHidden().Peek() {
 		return
 	}
 	p.pendingReEnableRehover = false
@@ -204,7 +205,7 @@ func (p *tabsPluckedHost) onStripObserveInput(st *tabsState, ev ui.InputEvent) {
 	if st == nil || !st.alive {
 		return
 	}
-	if ui.Untrack(st.readVariant) != Plucked {
+	if readers.UntrackValue(st.readVariant) != Plucked {
 		return
 	}
 	switch ev.Kind {
@@ -279,7 +280,7 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 			p.cancelStep()
 			return
 		}
-		if ui.Untrack(st.readVariant) != Plucked {
+		if readers.UntrackValue(st.readVariant) != Plucked {
 			p.cancelStep()
 			if p.core.HasState() {
 				p.core.Reset()
@@ -307,7 +308,7 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		rtl := st.dirReader.Peek() == ui.RightToLeft
 		selIdx := st.selectedIndexPeek()
 		tok := paintutil.PaintTokens(st.tokens.Peek(), painter.Theme())
-		accent := ui.Untrack(st.readAccent)
+		accent := readers.UntrackValue(st.readAccent)
 		mark := tabMark(*tok, paintutil.Color(painter.Theme(), accent))
 		colors := resolvePluckedColors(painter.Theme(), accent, *tok, mark)
 

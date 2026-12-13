@@ -155,9 +155,13 @@ func SessionStatusTextIn(c *ui.Context, tone SessionTone) string {
 // SessionProgramTag identifies the actual program, independently of its status.
 // Green means unread replies; only a host-confirmed read clears unread.
 func SessionProgramTag[S ui.StringValue, B ui.BoolValue](program S, unread B) ui.Element {
-	c := ui.Current()
 	readProg, progDyn, initProg := readers.MemoString(program)
 	readUnread, _, _ := readers.MemoBool(unread)
+	return mountProgramTag(readProg, progDyn, initProg, readUnread)
+}
+
+func mountProgramTag(readProg func() string, progDyn bool, initProg string, readUnread func() bool) ui.Element {
+	c := ui.Current()
 
 	labelMemo := ui.NewMemo(func() string {
 		p := readProg()
@@ -176,8 +180,7 @@ func SessionProgramTag[S ui.StringValue, B ui.BoolValue](program S, unread B) ui
 		s.Justify(s.Center),
 	).Role(ui.RoleGroup).Label(labelMemo).Tooltip(labelMemo)
 
-	probe := attachHostProbe(row, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(row)
 
 	toneFor := func(tok *theme.Tokens) theme.Tone {
 		if readUnread() {
@@ -203,11 +206,7 @@ func SessionProgramTag[S ui.StringValue, B ui.BoolValue](program S, unread B) ui
 				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tone.Text))
 			}),
 		)
-		if progDyn {
-			ui.Text(readProg).Style(txtStyle).AccessHidden(true)
-		} else {
-			ui.Text(initProg).Style(txtStyle).AccessHidden(true)
-		}
+		statusText(readProg, progDyn, initProg).Style(txtStyle).AccessHidden(true)
 	})
 	return row
 }
@@ -271,8 +270,7 @@ func SessionStatusDot(o SessionStatusOptions) ui.Element {
 		dot.Style(s.Width(w), s.Height(14))
 	}
 
-	probe := attachHostProbe(dot, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(dot)
 	rtlReader := mount.WatchRTL(c, dot)
 
 	var canvas ui.Element
@@ -299,11 +297,11 @@ func SessionStatusDot(o SessionStatusOptions) ui.Element {
 	})
 
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		rawTone := ui.Untrack(readTone)
+		rawTone := readers.UntrackValue(readTone)
 		unread := ui.Untrack(readUnread)
 		paused := ui.Untrack(readPaused)
-		sem := ui.Untrack(readSem)
-		sat := ui.Untrack(readSat)
+		sem := readers.UntrackValue(readSem)
+		sat := readers.UntrackValue(readSat)
 		rtl := rtlReader.Peek()
 		tok := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
 

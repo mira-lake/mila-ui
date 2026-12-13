@@ -83,12 +83,12 @@ type actionLevelLayout struct {
 
 func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() []ActionItem, prefix []menucore.ActionStep, side ui.Side) {
 	panel.Direction(o.dir.Peek())
-	ui.Watch(o.dir.Get, func(next, _ ui.Direction) {
+	readers.WatchSnapshot(o.dir.Get, func(next, _ ui.Direction) {
 		if panel.Valid() {
 			panel.Direction(next)
 		}
 	})
-	tokens := attachHostProbe(panel, false, nil).palette
+	tokens := observeMenuHost(panel, false).Tokens()
 	panel.MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
 
 	p := o.popup
@@ -96,11 +96,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	c := ui.Current()
 	viewport := c.Size()
 	clampDX := attachSideClamp(c, panel, 12)
-	var hasHeader ui.Reader[bool]
-	if root {
-		hasHeader = ui.NewMemo(func() bool { return p.title() != "" || p.detail() != "" })
-	}
-	layout := ui.NewMemo(func() actionLevelLayout {
+	layout := readers.Memo(func() actionLevelLayout {
 		list := actions()
 		sum := summarizeActionList(list)
 		pw, cw := objectMenuCommandLayout(c, tokens.Get(), list, sum.LeadingSlot, p.trailing())
@@ -115,7 +111,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		h := menucore.ActionMenuMaxHeight(sz.Height, p.maxHeight())
 		clampedW, minW, maxH := menucore.ClampPopupBounds(sz.Width, sz.Height, w, h)
 		pad := s.Padding(6)
-		if root && hasHeader.Get() {
+		if root && (p.title() != "" || p.detail() != "") {
 			pad = s.Padding(0, 6, 6, 6)
 		}
 		attrs := []s.Attr{tok.FloatingStyle(), pad, s.Overflow(s.Scroll), s.MaxHeight(maxH)}
@@ -153,18 +149,17 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 
 func (o *actionOpening) footer(m *ui.MenuParts, tokens ui.Reader[*theme.Tokens], layout ui.Reader[actionLevelLayout]) {
 	p := o.popup
-	isArmed := ui.NewMemo(func() bool {
+	ui.Show(func() bool {
 		st := p.session.state()
 		return st != nil && st.ArmedID() != ""
-	})
-	ui.Show(isArmed, func() {
+	}, func() {
 		item := m.Item().KeepOpen()
 		if o.placement != nil {
 			o.placement.track(item, rowSlot{action: true, section: -1})
 		}
 		pressed := trackItemPressed(item)
-		snap := ui.NewMemoFunc(func() entryRenderSnap {
-			return entryRenderSnap{
+		snap := ui.NewMemoFunc(func() *entryRenderSnap {
+			return &entryRenderSnap{
 				entry:        Entry{Label: p.cancelLabel()},
 				leadingSlot:  layout.Get().summary.LeadingSlot,
 				trailingMode: p.trailing(),
@@ -179,8 +174,7 @@ func (o *actionOpening) footer(m *ui.MenuParts, tokens ui.Reader[*theme.Tokens],
 		})
 	})
 
-	hasOutcome := ui.NewMemo(func() bool { return p.outcome() != "" })
-	ui.Show(hasOutcome, func() {
+	ui.Show(func() bool { return p.outcome() != "" }, func() {
 		ui.Text(p.outcome).Role(ui.RoleStatus).Style(s.Padding(8, 10))
 	})
 }

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -130,7 +131,7 @@ func configureFilterFocusRing(tok *theme.Tokens, elem ui.Element, disabled bool)
 
 func attachFilterPainters(
 	elem ui.Element,
-	faceMemo *ui.Memo[toolbarcore.InlineFaceResult[s.Color]],
+	faceMemo ui.Reader[*toolbarcore.InlineFaceResult[s.Color]],
 	readToggled func() bool,
 	readOpen func() bool,
 	readHovered func() bool,
@@ -156,6 +157,11 @@ func attachFilterPainters(
 		}
 	})
 
+	face := func(tok *theme.Tokens, dis bool) toolbarcore.FilterFaceResult {
+		return readers.UntrackValue(func() toolbarcore.FilterFaceResult {
+			return resolveFilterResult(tok, elem, readToggled(), readOpen(), readHovered(), readPressed(), dis)
+		})
+	}
 	elem.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !faceMemo.Peek().IsFilter {
 			return
@@ -165,9 +171,7 @@ func attachFilterPainters(
 			return
 		}
 		dis := p.Disabled() || ui.Untrack(readDisabled)
-		res := ui.Untrack(func() toolbarcore.FilterFaceResult {
-			return resolveFilterResult(tok, elem, readToggled(), readOpen(), readHovered(), readPressed(), dis)
-		})
+		res := face(tok, dis)
 		if res.Wash == toolbarcore.FilterWashNone {
 			return
 		}
@@ -181,9 +185,7 @@ func attachFilterPainters(
 		}
 		tok := tokens.Peek()
 		dis := p.Disabled() || ui.Untrack(readDisabled)
-		res := ui.Untrack(func() toolbarcore.FilterFaceResult {
-			return resolveFilterResult(tok, elem, readToggled(), readOpen(), readHovered(), readPressed(), dis)
-		})
+		res := face(tok, dis)
 		if res.ShowUnderline {
 			mark := tok.Selection.Mark
 			if res.DisabledMark {

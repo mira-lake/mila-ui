@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -45,18 +46,11 @@ func StableValue(o ValueOptions) ui.Element {
 	readMinW, _, _ := readers.Initial(o.MinWidth, o.MinWidthFunc)
 
 	col := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceMicro))
-	probe := attachHostProbe(col, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(col)
 
 	displayDyn := knownDyn || valueDyn || missingDyn
 	col.Children(func() {
-		labelStyle := paintutil.Caption(tokens)
-		if labelDyn {
-			ui.Text(readLabel).Style(labelStyle)
-		} else {
-			ui.Text(initLabel).Style(labelStyle)
-		}
-
+		statusText(readLabel, labelDyn, initLabel).Style(paintutil.Caption(tokens))
 		valStyle := s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			minW := readMinW()
@@ -82,29 +76,8 @@ func StableValue(o ValueOptions) ui.Element {
 			ui.Text(val).Style(valStyle).Selectable()
 		}
 
-		if qualityDyn {
-			hasQuality := ui.NewMemo(func() bool { return readQuality() != "" })
-			ui.Show(hasQuality, func() {
-				ui.Text(readQuality).Style(paintutil.Caption(tokens))
-			})
-		} else if initQuality != "" {
-			ui.Text(initQuality).Style(paintutil.Caption(tokens))
-		}
-
-		if detailDyn {
-			hasDetail := ui.NewMemo(func() bool { return readDetail() != "" })
-			ui.Show(hasDetail, func() {
-				ui.Text(readDetail).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.LineHeight(1.55))
-				})).Selectable()
-			})
-		} else if initDetail != "" {
-			ui.Text(initDetail).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.LineHeight(1.55))
-			})).Selectable()
-		}
+		optionalText(readQuality, qualityDyn, initQuality, paintutil.Caption(tokens), false)
+		optionalText(readDetail, detailDyn, initDetail, detailStyle(tokens, false), true)
 	})
 	return col
 }
@@ -121,30 +94,37 @@ type CompositionPart struct {
 // unused space. Invalid, unknown or over-total input renders only fallback and
 // legends, never a fabricated ratio. It is a composition, not task progress.
 func CompositionBar[F ui.FloatValue, V ui.ListValue[CompositionPart], S ui.StringValue](total F, parts V, fallback S) ui.Element {
-	readTotal, totalDyn, initTotal := floatSource(total)
-	readParts, partsDyn, initParts := readPartsSource(parts)
-	readFallback, fallbackDyn, initFallback := readers.MemoString(fallback)
+	read, dynamic, initial := readers.MemoString(fallback)
+	return mountComposition(total, readers.SplitList[CompositionPart](parts), read, dynamic, initial, true)
+}
 
-	col := ui.Column().Style(s.Gap(theme.SpaceInline))
-	col.Children(func() {
-		if totalDyn || partsDyn || fallbackDyn {
-			CompositionTrack(readTotal, readParts, readFallback)
-		} else {
-			CompositionTrack(initTotal, initParts, initFallback)
+func mountComposition(total any, source readers.List[CompositionPart], fallback func() string, fallbackDyn bool, initial string, legend bool) ui.Element {
+	readTotal, totalDyn := floatSource(total)
+	readParts, partsDyn, initialParts := readers.InitialSlice(source.Static, source.Live)
+	track := func() ui.Element {
+		if !partsDyn && !totalDyn && !fallbackDyn {
+			return compositionTrack(readTotal(), initialParts, fallback, false, initial)
 		}
-		if partsDyn {
-			ui.Dynamic(func() {
-				for _, p := range readParts() {
-					renderCompositionLegendRow(p)
-				}
-			})
-		} else {
-			for _, p := range initParts {
+		return ui.Box().Style(s.Width(s.Fill)).Children(func() {
+			ui.Dynamic(func() { compositionTrack(readTotal(), readParts(), fallback, fallbackDyn, initial) })
+		})
+	}
+	if !legend {
+		return track()
+	}
+	return ui.Column().Style(s.Gap(theme.SpaceInline)).Children(func() {
+		track()
+		rows := func() {
+			for _, p := range readParts() {
 				renderCompositionLegendRow(p)
 			}
 		}
+		if partsDyn {
+			ui.Dynamic(rows)
+		} else {
+			rows()
+		}
 	})
-	return col
 }
 
 func renderCompositionLegendRow(p CompositionPart) {
@@ -158,64 +138,16 @@ func renderCompositionLegendRow(p CompositionPart) {
 // geometry as CompositionBar. Caller supplies adjacent values and text legends.
 // Invalid values render fallback; parts are never normalized to fit the total.
 func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart], S ui.StringValue](total F, parts V, fallback S) ui.Element {
-	readTotal, totalDyn, initTotal := floatSource(total)
-	readParts, partsDyn, initParts := readPartsSource(parts)
-	readFallback, fallbackDyn, initFallback := readers.MemoString(fallback)
-
-	if !totalDyn && !partsDyn && !fallbackDyn {
-		return renderStaticCompositionTrack(initTotal, initParts, initFallback)
-	}
-
-	host := ui.Box().Style(s.Width(s.Fill))
-	probe := attachHostProbe(host, false, nil, nil)
-	tokens := probe.Tokens()
-
-	host.Children(func() {
-		ui.Dynamic(func() {
-			t := readTotal()
-			ps := readParts()
-			if !statuscore.ValidComposition(t, ps, func(p CompositionPart) float64 { return p.Amount }) {
-				if fallbackDyn {
-					ui.Text(readFallback).Role(ui.RoleStatus)
-				} else {
-					ui.Text(initFallback).Role(ui.RoleStatus)
-				}
-				return
-			}
-			ui.Row().Style(
-				s.Width(s.Fill),
-				s.Height(8),
-				s.Overflow(s.Clip),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.Radius(min(tok.Radius.Control, 8.0/2)),
-						s.Background(tok.Border.Subtle),
-					)
-				}),
-			).Children(func() {
-				for _, p := range ps {
-					if p.Amount > 0 {
-						ui.Box().Style(
-							s.Width(s.Percent(statuscore.Percent(p.Amount, t))),
-							s.Height(8),
-							s.Background(p.Color),
-						)
-					}
-				}
-			})
-		})
-	})
-	return host
+	read, dynamic, initial := readers.MemoString(fallback)
+	return mountComposition(total, readers.SplitList[CompositionPart](parts), read, dynamic, initial, false)
 }
 
-func renderStaticCompositionTrack(total float64, parts []CompositionPart, fallback string) ui.Element {
+func compositionTrack(total float64, parts []CompositionPart, fallback func() string, dynamic bool, initial string) ui.Element {
 	if !statuscore.ValidComposition(total, parts, func(p CompositionPart) float64 { return p.Amount }) {
-		return ui.Text(fallback).Role(ui.RoleStatus)
+		return statusText(fallback, dynamic, initial).Role(ui.RoleStatus)
 	}
 	row := ui.Row().Style(s.Width(s.Fill), s.Height(8), s.Overflow(s.Clip))
-	probe := attachHostProbe(row, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(row)
 	row.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		return s.Of(
@@ -256,41 +188,13 @@ func LocalFeedback(o LocalFeedbackOptions) ui.Element {
 	readDetail, detailDyn, initDetail := readers.InitialString(o.Detail, o.DetailFunc)
 	readActionLabel, labelDyn, initActionLabel := readers.InitialString(o.ActionLabel, o.ActionLabelFunc)
 
-	var readAction func() func()
-	actionDyn := o.OnActionFunc != nil
-	if actionDyn {
-		m := ui.NewMemoFunc(o.OnActionFunc, nil)
-		readAction = m.Get
-	} else {
-		fn := o.OnAction
-		readAction = func() func() { return fn }
-	}
-
+	readAction, actionDyn := readers.Replace(o.OnAction, o.OnActionFunc)
 	col := ui.Column().Style(s.Gap(theme.SpaceInline)).Role(ui.RoleStatus)
-	probe := attachHostProbe(col, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(col)
 
 	col.Children(func() {
-		if msgDyn {
-			ui.Text(readMessage)
-		} else {
-			ui.Text(initMessage)
-		}
-		if detailDyn {
-			hasDetail := ui.NewMemo(func() bool { return readDetail() != "" })
-			ui.Show(hasDetail, func() {
-				ui.Text(readDetail).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.LineHeight(1.55), s.TextColor(tok.Text.Muted))
-				}))
-			})
-		} else if initDetail != "" {
-			ui.Text(initDetail).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.LineHeight(1.55), s.TextColor(tok.Text.Muted))
-			}))
-		}
-
+		statusText(readMessage, msgDyn, initMessage)
+		optionalText(readDetail, detailDyn, initDetail, detailStyle(tokens, true), false)
 		renderRecovery := func() {
 			btnOpts := button.Options{}
 			if actionDyn {
@@ -304,55 +208,21 @@ func LocalFeedback(o LocalFeedbackOptions) ui.Element {
 			} else {
 				btn = button.Button(initActionLabel, btnOpts)
 			}
-			btnProbe := attachHostProbe(btn, false, nil, nil)
-			var (
-				activePrimaryPress bool
-				releaseBlocked     bool
-			)
-			ui.Watch(btn.Focused, func(foc, _ bool) {
-				if !foc {
-					activePrimaryPress = false
-				}
-			})
-			btn.ObserveInput(func(ev ui.InputEvent) {
-				switch ev.Kind {
-				case ui.InputPointerDown:
-					releaseBlocked = false
-					if ev.Button == 0 {
-						activePrimaryPress = !btnProbe.SyncDisabled() && ui.Untrack(readAction) != nil
-					} else {
-						activePrimaryPress = false
-					}
-				case ui.InputPointerUp:
-					if ev.Canceled || ev.Button != 0 {
-						if ev.Canceled && ev.Button == 0 {
-							releaseBlocked = true
-						}
-						activePrimaryPress = false
-						return
-					}
-					valid := activePrimaryPress && !btnProbe.SyncDisabled() && ui.Untrack(readAction) != nil
-					activePrimaryPress = false
-					releaseBlocked = !valid
-				case ui.InputKeyDown:
-					releaseBlocked = false
-				}
-			})
+			probe := paintutil.NewHostProbe(false, nil, nil)
+			probe.Attach(btn)
+			guard := mount.GuardPress(btn, probe, nil, nil)
 			btn.Key("recovery").OnClick(func() {
-				blocked := releaseBlocked
-				releaseBlocked = false
-				if blocked || btnProbe.SyncDisabled() {
+				if !guard.AllowClick() {
 					return
 				}
-				if fn := ui.Untrack(readAction); fn != nil {
+				if fn := readers.UntrackValue(readAction); fn != nil {
 					fn()
 				}
 			})
 		}
 
 		if labelDyn {
-			hasAction := ui.NewMemo(func() bool { return readActionLabel() != "" })
-			ui.Show(hasAction, renderRecovery)
+			ui.Show(func() bool { return readActionLabel() != "" }, renderRecovery)
 		} else if initActionLabel != "" {
 			renderRecovery()
 		}

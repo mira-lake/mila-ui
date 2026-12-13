@@ -36,8 +36,8 @@ type PanelHeaderOptions struct {
 // Actions precede expand/close.
 func PanelHeader(o PanelHeaderOptions) ui.Element {
 	c := ui.Current()
-	readTitle, titleDyn, initTitle := readers.InitialString(o.Title, o.TitleFunc)
-	readStatus, statusDyn, initStatus := readers.InitialString(o.Status, o.StatusFunc)
+	title := textSource(o.Title, o.TitleFunc)
+	status := textSource(o.Status, o.StatusFunc)
 	readNarrow, narrowDyn, initNarrow := readers.InitialBool(o.Narrow, o.NarrowFunc)
 	readExpanded, expandedDyn, initExpanded := readers.InitialBool(o.Expanded, o.ExpandedFunc)
 
@@ -49,8 +49,7 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 		s.Align(s.Center),
 		s.BorderWidth(0, 0, 1, 0),
 	)
-	probe := attachHostProbe(row, false)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(row)
 	row.Style(s.Dynamic(func() s.Attr {
 		return s.BorderColor(tokens.Get().Border.Base)
 	}))
@@ -58,40 +57,21 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 	row.Children(func() {
 		show := ui.NewSignal(false)
 		fullTitleLabel := func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "panelFullTitle", map[string]any{"title": readTitle()})
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "panelFullTitle", map[string]any{"title": title.read()})
 		}
 		titleBtn := button.Button(fullTitleLabel, button.Options{
 			Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			Content: func() {
-				if titleDyn {
-					ui.Text(readTitle).Style(s.SingleLine(true), s.MinWidth(0), s.FontWeight(s.Semibold))
-				} else {
-					ui.Text(initTitle).Style(s.SingleLine(true), s.MinWidth(0), s.FontWeight(s.Semibold))
-				}
+				title.text().Style(s.SingleLine(true), s.MinWidth(0), s.FontWeight(s.Semibold))
 			},
 		}).Style(s.Grow(1), s.MinWidth(0), s.Height(32), s.Padding(0), s.Justify(s.Start)).
 			HasPopup(ui.PopupDialog).Expanded(show)
-		titleGuard := attachReleaseGuard(titleBtn, probe.DisabledPeek)
-		titleBtn.OnClick(func() {
-			if titleGuard.consumeBlocked() {
-				return
-			}
-			show.Set(!show.Peek())
-		})
-
-		popOpts := PopoverOptions{Role: ui.RoleDialog}
-		if titleDyn {
-			popOpts.LabelFunc = readTitle
-		} else {
-			popOpts.Label = initTitle
+		bindAction(titleBtn, func() { show.Set(!show.Peek()) })
+		popOpts := PopoverOptions{Role: ui.RoleDialog, Label: title.initial}
+		if title.dynamic {
+			popOpts.LabelFunc = title.read
 		}
-		PopoverWith(titleBtn, show, popOpts, func() {
-			if titleDyn {
-				ui.Text(readTitle).Selectable()
-			} else {
-				ui.Text(initTitle).Selectable()
-			}
-		})
+		PopoverWith(titleBtn, show, popOpts, func() { title.text().Selectable() })
 
 		statusStyle := s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
@@ -102,14 +82,7 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 				s.MaxWidth(90),
 			)
 		})
-		if statusDyn {
-			hasStatus := ui.NewMemo(func() bool { return readStatus() != "" })
-			ui.Show(hasStatus, func() {
-				ui.Text(readStatus).Style(statusStyle)
-			})
-		} else if initStatus != "" {
-			ui.Text(initStatus).Style(statusStyle)
-		}
+		status.optional(statusStyle)
 
 		if o.Actions != nil {
 			o.Actions()
@@ -154,14 +127,7 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 				}
 				b = button.IconButton(expandLabel, ic, button.Style{Variant: button.Quiet, Size: button.Small})
 			}
-			expandGuard := attachReleaseGuard(b, probe.DisabledPeek)
-			onExpand := o.OnExpand
-			b.Description(expandLabel).OnClick(func() {
-				if expandGuard.consumeBlocked() {
-					return
-				}
-				onExpand()
-			})
+			bindAction(b.Description(expandLabel), o.OnExpand)
 			narrowStyle(b)
 		}
 		if o.OnClose != nil {
@@ -170,14 +136,7 @@ func PanelHeader(o PanelHeaderOptions) ui.Element {
 			}
 			b := button.IconButton(closeLabel, icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).
 				Description(closeLabel)
-			closeGuard := attachReleaseGuard(b, probe.DisabledPeek)
-			onClose := o.OnClose
-			b.OnClick(func() {
-				if closeGuard.consumeBlocked() {
-					return
-				}
-				onClose()
-			})
+			bindAction(b, o.OnClose)
 			narrowStyle(b)
 		}
 	})
@@ -201,8 +160,7 @@ func StylePopover(panel ui.Element) ui.Element {
 	}
 	c := ui.Current()
 	winSize := c.Size()
-	probe := attachHostProbe(panel, false)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(panel)
 	panel.MaterialFunc(func() ui.Material {
 		return tokens.Get().FloatingMaterial()
 	})
@@ -274,7 +232,7 @@ func ownedDialog(
 		return
 	}
 	c := ui.Current()
-	probe := attachHostProbe(owner, true)
+	probe := paintutil.ObserveHost(owner)
 	tokens := probe.Tokens()
 	dirReader := mount.WatchDirection(c, owner)
 	disReader := combinedDisabledReader{readSync: readDisabled, probe: probe}
@@ -300,9 +258,13 @@ func ownedDialog(
 		if disabled := disReader.Peek(); disabled || disabledAtInput {
 			// A descendant may have re-enabled the owner during this event.
 			// Refuse that dismissal and reconcile with the live owner.
-			if disabled && probe.SyncDisabled() {
-				// Publish the suspension even if the owner recovers before paint.
-				probe.disSig.Set(true)
+			if disabled && probe.IsDisabledSync() {
+				// A transient disable can clear before the probe publishes.
+				c.Post(func() {
+					if alive {
+						setPresent(open.Peek() && !disReader.Peek())
+					}
+				})
 			}
 			setPresent(open.Peek() && !disabled)
 			return
@@ -322,7 +284,7 @@ func ownedDialog(
 		setPresent(wantNow)
 	}
 
-	ui.Watch(func() [2]bool {
+	readers.WatchSnapshot(func() [2]bool {
 		return [2]bool{open.Get(), disReader.Get()}
 	}, func(next, _ [2]bool) {
 		if !alive {
@@ -352,7 +314,7 @@ func ownedDialog(
 			}
 		})
 		back.Direction(dirReader.Peek())
-		ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+		readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
 			if back.Valid() {
 				back.Direction(next)
 			}
@@ -371,7 +333,7 @@ func Surface(open *ui.Signal[bool], o Options, header, body, footer func(), scro
 	}
 	c := ui.Current()
 	winSize := c.Size()
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	label := textSource(o.Label, o.LabelFunc)
 	readDrawer, _, _ := readers.InitialBool(o.Drawer, o.DrawerFunc)
 	readExpanded, _, _ := readers.InitialBool(o.Expanded, o.ExpandedFunc)
 	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
@@ -386,11 +348,7 @@ func Surface(open *ui.Signal[bool], o Options, header, body, footer func(), scro
 			return s.Of(s.Background(tok.Surface.Scrim), s.Align(s.Center), s.Justify(s.Center))
 		}))
 
-		if labelDyn {
-			panel.Label(readLabel)
-		} else {
-			panel.Label(initLabel)
-		}
+		label.label(panel)
 		panel.MaterialFunc(func() ui.Material {
 			tok := tokens.Get()
 			return tok.FloatingMaterialFor(tok.Surface.Overlay)
@@ -490,8 +448,7 @@ func Card(kind CardKind) ui.Element {
 		padding = 20
 	}
 	e := ui.Column().Style(s.Gap(theme.SpaceControl), s.Padding(padding))
-	probe := attachHostProbe(e, false)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(e)
 	e.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		if kind == CardQuestion {
@@ -590,18 +547,12 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 
 	c := ui.Current()
 	winSize := c.Size()
-	readPlace := func() Placement { return o.Placement }
-	placeDyn := false
-	if o.PlacementFunc != nil {
-		m := ui.NewMemo(o.PlacementFunc)
-		readPlace = m.Get
-		placeDyn = true
-	}
+	readPlace, placeDyn := readers.Option(o.Placement, o.PlacementFunc)
 	readMatchAnchor, _, _ := readers.InitialBool(o.MatchAnchorWidth, o.MatchAnchorWidthFunc)
 	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
 	readMaxWidth, _, _ := readers.Initial(o.MaxWidth, o.MaxWidthFunc)
 	readMaxHeight, _, _ := readers.Initial(o.MaxHeight, o.MaxHeightFunc)
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	label := textSource(o.Label, o.LabelFunc)
 	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
 
 	var anchorSrc ui.Reader[ui.Element]
@@ -612,7 +563,7 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	}
 
 	owner := modalOwner()
-	ownerProbe := attachHostProbe(owner, true)
+	ownerProbe := paintutil.ObserveHost(owner)
 	tokens := ownerProbe.Tokens()
 	dirReader := mount.WatchDirection(c, owner)
 	disReader := combinedDisabledReader{readSync: readDisabled, probe: ownerProbe}
@@ -695,7 +646,7 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 		startFirstCheck()
 	}
 
-	ui.Watch(func() [4]bool {
+	readers.WatchSnapshot(func() [4]bool {
 		el := anchorSrc.Get()
 		rdy := anchorReady.Get()
 		dis := disReader.Get()
@@ -746,7 +697,7 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 		}
 		ui.PopoverBase(el, present, func(panel ui.Element) {
 			panel.Direction(dirReader.Peek())
-			ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+			readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
 				if panel.Valid() {
 					panel.Direction(next)
 				}
@@ -754,17 +705,15 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 			if o.Role != 0 {
 				panel.Role(o.Role)
 			}
-			if labelDyn {
-				panel.Label(readLabel)
-			} else if initLabel != "" {
-				panel.Label(initLabel)
+			if label.dynamic || label.initial != "" {
+				label.label(panel)
 			}
 
 			panel.MaterialFunc(func() ui.Material {
 				return tokens.Get().FloatingMaterial()
 			})
 
-			geom := ui.NewMemo(func() popoverGeom {
+			geom := readers.Memo(func() popoverGeom {
 				sz := winSize.Get()
 				w, h := sz.Width, sz.Height
 				r := layout.Bounds().Get()

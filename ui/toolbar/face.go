@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -72,7 +73,7 @@ func applyInlineToolbarFace(
 	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) ui.Reader[s.Color] {
-	initSize := ui.Untrack(readSize)
+	initSize := readers.UntrackValue(readSize)
 	initIconOnly := ui.Untrack(readIconOnly)
 	button.StyleButton(elem, button.Style{
 		VariantFunc: func() button.Variant {
@@ -86,13 +87,13 @@ func applyInlineToolbarFace(
 		ReduceMotionFunc: reduced.Get,
 	}).FocusRingOffset(1)
 
-	faceMemo := ui.NewMemoFunc(func() toolbarcore.InlineFaceResult[s.Color] {
+	faceMemo := ui.NewMemoFunc(func() *toolbarcore.InlineFaceResult[s.Color] {
 		tok := tokens.Get()
 		item := readItem()
 		meta := itemMeta(item)
 		dis := readVisualDisabled()
 		busy := readBusy()
-		return toolbarcore.ResolveInlineFace(uiColorOps(tok), inlineFacePalette(tok), toolbarcore.InlineFaceInput{
+		snapshot := toolbarcore.ResolveInlineFace(uiColorOps(tok), inlineFacePalette(tok), toolbarcore.InlineFaceInput{
 			Variant:         meta.Variant,
 			ButtonVariant:   meta.ButtonVariant(),
 			Danger:          item.Danger,
@@ -107,6 +108,7 @@ func applyInlineToolbarFace(
 			DarkMode:        tok.Mode == theme.AppearanceDark,
 			StrokeElevation: tok.Traits.StrokeElevation,
 		})
+		return &snapshot
 	}, nil)
 
 	// Filter items paint wash, underline, and OLED focus rings in pure paint passes.
@@ -172,7 +174,7 @@ func applyInlineToolbarFace(
 		}
 	})
 
-	return ui.NewMemo(func() s.Color {
+	return readers.Memo(func() s.Color {
 		return faceMemo.Get().Cutout
 	})
 }

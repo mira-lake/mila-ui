@@ -47,11 +47,10 @@ func renderMenuGroupHeader(
 	header ui.Reader[groupHeaderSnap],
 	onAction func(),
 ) {
-	showHeader := ui.NewMemo(func() bool {
+	ui.Show(func() bool {
 		h := header.Get()
 		return h.label != "" || h.actionLabel != ""
-	})
-	ui.Show(showHeader, func() {
+	}, func() {
 		// Reserve the 20-DIP inline action height so showing or hiding Reset / Show all
 		// never shifts sibling items or attached submenus vertically.
 		ui.Row().Style(
@@ -63,8 +62,7 @@ func renderMenuGroupHeader(
 			s.Align(s.Center),
 			s.Justify(s.SpaceBetween),
 		).Children(func() {
-			hasLabel := ui.NewMemo(func() bool { return header.Get().label != "" })
-			ui.Show(hasLabel, func() {
+			ui.Show(func() bool { return header.Get().label != "" }, func() {
 				ui.Text(func() string { return header.Get().label }).Style(
 					s.Grow(1),
 					s.MinWidth(0),
@@ -73,15 +71,13 @@ func renderMenuGroupHeader(
 					s.FontWeight(s.Regular),
 					paintutil.Caption(tokens),
 				)
-			})
-			ui.Show(func() bool { return !hasLabel.Get() }, func() {
+			}, func() {
 				ui.Box().Style(s.Grow(1))
 			})
-			showAction := ui.NewMemo(func() bool {
+			ui.Show(func() bool {
 				h := header.Get()
 				return menucore.CanDispatchGroupAction(h.actionLabel != "", h.hasAction)
-			})
-			ui.Show(showAction, func() {
+			}, func() {
 				btn := m.Item().KeepOpen().Label(func() string { return header.Get().actionLabel })
 				pressedSig := trackItemPressed(btn)
 				btn.Style(
@@ -138,7 +134,7 @@ func renderMenuInlineCheckbox(
 	disabled ui.Reader[bool],
 	reduced ui.Reader[bool],
 ) {
-	stateReader := ui.NewMemo(func() ui.CheckState {
+	stateReader := readers.Memo(func() ui.CheckState {
 		if readers.Flag(checked) {
 			return ui.CheckOn
 		}
@@ -356,8 +352,7 @@ func renderSubmenuSearchBar(
 					cancelEmptyEsc = nil
 				}
 			})
-			emptyQuery := ui.NewMemo(func() bool { return querySig.Get() == "" })
-			ui.Watch(emptyQuery.Get, func(isEmpty, _ bool) {
+			ui.Watch(func() bool { return querySig.Get() == "" }, func(isEmpty, _ bool) {
 				if cancelEmptyEsc != nil {
 					cancelEmptyEsc()
 					cancelEmptyEsc = nil
@@ -410,7 +405,7 @@ func renderSubmenuSearchBar(
 				otherTakesText.Set(v)
 			}
 		}
-		ui.Watch(func() [2]bool {
+		readers.WatchSnapshot(func() [2]bool {
 			return [2]bool{panel.FocusWithin(), searchIn.Focused()}
 		}, func(_, _ [2]bool) {
 			syncTakesText()
@@ -423,10 +418,9 @@ func renderSubmenuSearchBar(
 				c.Post(syncTakesText)
 			}
 		})
-		canFocusSearch := ui.NewMemo(func() bool {
+		ui.Show(func() bool {
 			return panel.Valid() && panel.FocusWithin() && searchIn.Valid() && !searchIn.Focused() && !otherTakesText.Get()
-		})
-		ui.Show(canFocusSearch, func() {
+		}, func() {
 			focusSearch := func() {
 				if alive && searchIn != nil && searchIn.Valid() && !ui.Untrack(searchIn.Focused) && !c.FocusTakesText() {
 					st.OnFocusShortcut()

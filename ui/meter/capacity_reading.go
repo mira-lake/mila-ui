@@ -61,17 +61,13 @@ func CapacityReading(o CapacityReadingOptions) ui.Element {
 		s.Width(s.Fill),
 		s.MinWidth(0),
 	)
-	if disOptDyn {
-		root.AccessDisabled(readOwnDisabled)
-	} else if staticDisabled {
-		root.AccessDisabled(true)
-	}
+	bindAccess(root, readOwnDisabled, disOptDyn, staticDisabled)
 
-	probe := attachHostProbe(root, nil)
-	tokens := probe.palette
+	probe := observeMotion(root)
+	tokens := probe.Tokens()
 	effectiveDisabled := readers.Pair[bool]{
-		Read:   func() bool { return readOwnDisabled() || probe.Disabled().Get() },
-		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
+		Read:   func() bool { return readOwnDisabled() || probe.disabled() },
+		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync() },
 	}
 
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
@@ -92,7 +88,7 @@ func CapacityReading(o CapacityReadingOptions) ui.Element {
 		}
 		return tok.Typography.Body
 	})
-	formattedMemo := ui.NewMemo(func() [2]string {
+	formattedMemo := readers.Memo(func() [2]string {
 		_, known := metercore.CapacityRatio(readBarVal(), readBarCap(), readBarUnk())
 		val, reading := metercore.FormatReadingValue(readValueText(), readValueLabel(), known)
 		return [2]string{val, reading}
@@ -120,11 +116,7 @@ func CapacityReading(o CapacityReadingOptions) ui.Element {
 				return theme.SpaceMicro * 2
 			}),
 		)
-		if disOptDyn {
-			inner.Disabled(readOwnDisabled)
-		} else if staticDisabled {
-			inner.Disabled(true)
-		}
+		bindDisabled(inner, readOwnDisabled, disOptDyn, staticDisabled)
 
 		inner.Children(func() {
 			ui.Row().Style(

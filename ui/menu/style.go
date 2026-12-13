@@ -156,8 +156,8 @@ func StyleMenuPanel(panel ui.Element) ui.Element {
 		return panel
 	}
 	c := ui.Current()
-	probe := attachHostProbe(panel, false, nil)
-	tokens := probe.palette
+	probe := observeMenuHost(panel, false)
+	tokens := probe.Tokens()
 	return stylePanel(c, panel, tokens)
 }
 
@@ -188,10 +188,10 @@ func StyleMenuItem(item ui.Element) ui.Element {
 	if !item.Valid() {
 		return item
 	}
-	probe := attachHostProbe(item, true, nil)
-	tokens := probe.palette
+	probe := observeMenuHost(item, true)
+	tokens := probe.Tokens()
 	pressedSig := trackItemPressed(item)
-	styleMenuItemReactive(item, tokens, probe.Disabled(), pressedSig, nil, nil)
+	styleMenuItemReactive(item, tokens, probe, pressedSig, nil, nil)
 	return item
 }
 
@@ -230,15 +230,7 @@ func styleMenuItemReactive(
 ) {
 	item.DimDisabled(false)
 	item.FocusRing(false)
-	var strokeOverlay ui.Element
-	_ = tryMountChild(item, func() {
-		strokeOverlay = ui.Box().
-			Style(paintutil.CanvasStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
+	strokeOverlay, _ := paintutil.PassiveCanvas(item, paintutil.CanvasStyle)
 
 	type itemDrawSnap struct {
 		drawStroke bool

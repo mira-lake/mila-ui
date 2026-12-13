@@ -36,7 +36,7 @@ func (st *tabsState) markColor(p *ui.Painter, disabled bool) s.Color {
 	if disabled {
 		return paintutil.Color(p.Theme(), tok.Disabled.Icon)
 	}
-	accent := paintutil.Color(p.Theme(), ui.Untrack(st.readAccent))
+	accent := paintutil.Color(p.Theme(), readers.UntrackValue(st.readAccent))
 	return paintutil.Color(p.Theme(), tabMark(*tok, accent))
 }
 
@@ -55,7 +55,7 @@ func (st *tabsState) indicatorBounds(id string, vp ui.Rect) (ui.Rect, bool) {
 
 func (st *tabsState) startIndicator(id string) {
 	m := &st.indicator
-	v := ui.Untrack(st.readVariant)
+	v := readers.UntrackValue(st.readVariant)
 	if m.progress == nil || (v != Line && v != Card) || !m.inView.Peek() ||
 		!st.drag.isMotionAllowed(st) || st.drag.hasActiveWork() {
 		return

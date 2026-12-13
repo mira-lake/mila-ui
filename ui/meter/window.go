@@ -179,14 +179,10 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 		s.MinWidth(0),
 		s.Gap(theme.SpaceInline),
 	)
-	if disOptDyn {
-		root.AccessDisabled(readOwnDisabled)
-	} else if staticDisabled {
-		root.AccessDisabled(true)
-	}
+	bindAccess(root, readOwnDisabled, disOptDyn, staticDisabled)
 
-	probe := attachHostProbe(root, nil)
-	tokens := probe.palette
+	probe := observeMotion(root)
+	tokens := probe.Tokens()
 	availability := probe.availability(root, readOwnDisabled, reduced)
 
 	openMemo := ui.NewMemo(func() bool {
@@ -198,16 +194,18 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 	btnVisibleSig := ui.NewSignal(false).OwnedWrite()
 	compCtrl := newCompactionController(c, readComp, availability.instant, btnVisibleSig)
 
-	planMemo := ui.NewMemoFunc(func() contextUsagePlanResult {
-		return computeContextUsagePlan(c, *tokens.Get(), readSnap(), readBuffer(), readReserveLabel(), "windowMismatch", "windowOver")
+	planMemo := ui.NewMemoFunc(func() *contextUsagePlanResult {
+		snapshot := computeContextUsagePlan(c, *tokens.Get(), readSnap(), readBuffer(), readReserveLabel(), "windowMismatch", "windowOver")
+		return &snapshot
 	}, nil)
-	targetIdxMemo := ui.NewMemoFunc(func() compactionTargetIndex {
-		return buildCompactionTargetIndex(planMemo.Get().plan.Items, readComp().Targets)
+	targetIdxMemo := ui.NewMemoFunc(func() *compactionTargetIndex {
+		snapshot := buildCompactionTargetIndex(planMemo.Get().plan.Items, readComp().Targets)
+		return &snapshot
 	}, nil)
 
 	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, availability.disabled)
 
-	activeKeyMemo := ui.NewMemo(func() struct {
+	activeKeyMemo := readers.Memo(func() struct {
 		key metercore.ItemKey
 		ok  bool
 	} {
@@ -236,7 +234,7 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 		if compCtrl.hasActiveDoneTimer() {
 			return true
 		}
-		return ui.Untrack(readComp).Phase == ContextCompactionRunning && btnVisibleSig.Peek() && !availability.instant.Peek()
+		return readers.UntrackValue(readComp).Phase == ContextCompactionRunning && btnVisibleSig.Peek() && !availability.instant.Peek()
 	}, func() {
 		paintutil.Snap(tr.progressAnim, 1)
 		compCtrl.cancelDoneTimer()
@@ -248,7 +246,7 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 	// Start pre-paint disable watcher whenever the busy PixelButton or finite
 	// Done receipt timer is actively running, and stop immediately once folded,
 	// clipped, or paused.
-	ui.Watch(func() [4]bool {
+	readers.WatchSnapshot(func() [4]bool {
 		return [4]bool{
 			readComp().Phase == ContextCompactionRunning,
 			btnVisibleSig.Get(),
@@ -260,8 +258,8 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 			return
 		}
 		running, btnVis, inst, doneActive := in[0], in[1], in[2], in[3]
-		probe.SetNeedsReenableWake(running && btnVis)
-		if ((running && btnVis && !inst) || doneActive) && !probe.SyncDisabled() {
+		probe.resume = running && btnVis
+		if ((running && btnVis && !inst) || doneActive) && !probe.IsDisabledSync() {
 			winDisWatcher.Start()
 		} else if ui.Untrack(tr.progressAnim.Settled) {
 			winDisWatcher.Stop()
@@ -273,7 +271,7 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 		cells   [metercore.WindowCells]contextWindowCell
 		instant bool
 	}
-	ui.WatchFunc(func() snapTransIn {
+	readers.WatchFunc(func() snapTransIn {
 		snap := readSnap()
 		res := planMemo.Get()
 		tok := tokens.Get()
@@ -289,7 +287,7 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 		if !alive {
 			return
 		}
-		instant := in.instant || probe.SyncDisabled()
+		instant := in.instant || probe.IsDisabledSync()
 		if !tr.initialized {
 			tr.initialized = true
 			tr.from = in.metrics
@@ -330,11 +328,11 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 	// Mark receiptReveal when a compaction transitions into Done.
 	ui.Watch(compCtrl.phaseChangeGen.Get, func(gen, prev uint64) {
 		if alive && gen != prev && gen > 0 {
-			tr.receiptReveal = ui.Untrack(readComp).Phase == ContextCompactionDone
+			tr.receiptReveal = readers.UntrackValue(readComp).Phase == ContextCompactionDone
 		}
 	})
 
-	displayMetricsMemo := ui.NewMemo(func() struct {
+	displayMetricsMemo := readers.Memo(func() struct {
 		m metercore.WindowMetrics
 		p float32
 	} {
@@ -355,8 +353,7 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 	var summarySlot func()
 	if o.Model != "" || o.ModelFunc != nil {
 		summarySlot = func() {
-			hasModel := ui.NewMemo(func() bool { return readModel() != "" })
-			ui.Show(hasModel, func() {
+			ui.Show(func() bool { return readModel() != "" }, func() {
 				tipFn := func() string {
 					lbl := readModel()
 					if r := readReasoning(); r != "" {
@@ -386,9 +383,9 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 		}
 	}
 
-	foldedTrackDataMemo := ui.NewMemoFunc(func() usageTrackData {
+	foldedTrackDataMemo := ui.NewMemoFunc(func() *usageTrackData {
 		res := planMemo.Get()
-		return usageTrackData{
+		return &usageTrackData{
 			items:       res.plan.Items,
 			colors:      res.itemCols,
 			denominator: res.plan.Limit,
@@ -411,10 +408,9 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 				mountContextUsageEstimateCaption(c, tokens)
 			})
 
-			showFoldedTrack := ui.NewMemo(func() bool {
+			ui.Show(func() bool {
 				return !openMemo.Get() && planMemo.Get().plan.Known
-			})
-			ui.Show(showFoldedTrack, func() {
+			}, func() {
 				runningMemo := ui.NewMemo(func() bool {
 					comp := readComp()
 					win := toCoreAmount(readSnap().Window)
@@ -481,11 +477,7 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 			s.MinWidth(0),
 			s.Gap(theme.SpaceInline),
 		)
-		if disOptDyn {
-			inner.Disabled(readOwnDisabled)
-		} else if staticDisabled {
-			inner.Disabled(true)
-		}
+		bindDisabled(inner, readOwnDisabled, disOptDyn, staticDisabled)
 
 		inner.Children(func() {
 			card.ExpandableCard(o.Usage.Expanded, cardOpts, func() {
@@ -502,8 +494,7 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 					tokens, availability.unavailable, availability.instant,
 				)
 
-				notEstMemo := ui.NewMemo(func() bool { return !readSnap().CategoriesEstimated })
-				ui.Show(notEstMemo, func() {
+				ui.Show(func() bool { return !readSnap().CategoriesEstimated }, func() {
 					mountContextUsageNotices(func() contextUsageNotices { return planMemo.Get().notices }, tokens)
 				})
 
@@ -558,8 +549,7 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 							compID: comp.ID,
 						}
 					})
-					hasCompact := ui.NewMemo(func() bool { return readOnCompact() != nil })
-					ui.Show(hasCompact, func() {
+					ui.Show(func() bool { return readOnCompact() != nil }, func() {
 						btnPaused := func() bool {
 							pau := availability.paused.Get()
 							op := openMemo.Get()
@@ -584,15 +574,15 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 						})
 						mount.BindOwnerClick(cb, &alive, compactOwnerVer,
 							func(windowCompactKey) bool {
-								return ui.Untrack(readComp).Phase != ContextCompactionRunning &&
+								return readers.UntrackValue(readComp).Phase != ContextCompactionRunning &&
 									!ui.Untrack(readCompactDisabled) &&
-									ui.Untrack(readOnCompact) != nil
+									readers.UntrackValue(readOnCompact) != nil
 							},
 							func(windowCompactKey) {
-								if ui.Untrack(readComp).Phase == ContextCompactionRunning || ui.Untrack(readCompactDisabled) {
+								if readers.UntrackValue(readComp).Phase == ContextCompactionRunning || ui.Untrack(readCompactDisabled) {
 									return
 								}
-								if fn := ui.Untrack(readOnCompact); fn != nil {
+								if fn := readers.UntrackValue(readOnCompact); fn != nil {
 									fn()
 								}
 							},
@@ -602,11 +592,10 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 				})
 			})
 
-			showStatus := ui.NewMemo(func() bool {
+			ui.Show(func() bool {
 				comp := readComp()
 				return comp.Phase != ContextCompactionIdle || comp.Detail != ""
-			})
-			ui.Show(showStatus, func() {
+			}, func() {
 				mountContextWindowStatus(c, readComp)
 			})
 
@@ -633,11 +622,11 @@ func mountContextWindowSummary(
 	openMemo ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	interpMemo := ui.NewMemoFunc(func() struct {
-		usedCore metercore.Amount
-		winCore  metercore.Amount
-		reading  ContextSnapshot
-	} {
+	type interpolatedReading struct {
+		usedCore, winCore metercore.Amount
+		reading           ContextSnapshot
+	}
+	interpMemo := ui.NewMemoFunc(func() *interpolatedReading {
 		snap := readSnap()
 		dm := displayMetrics.Get()
 		usedCore, winCore, clearPct := metercore.InterpolatedSnapshotReading(toCoreAmount(snap.Used), toCoreAmount(snap.Window), dm.m)
@@ -646,11 +635,7 @@ func mountContextWindowSummary(
 		if clearPct {
 			reading.Percent = ""
 		}
-		return struct {
-			usedCore metercore.Amount
-			winCore  metercore.Amount
-			reading  ContextSnapshot
-		}{usedCore: usedCore, winCore: winCore, reading: reading}
+		return &interpolatedReading{usedCore: usedCore, winCore: winCore, reading: reading}
 	}, nil)
 
 	ui.Row().Style(
@@ -693,7 +678,7 @@ func mountContextWindowSummary(
 }
 
 func mountContextWindowPercent(c *ui.Context, readReading func() ContextSnapshot, tokens ui.Reader[*theme.Tokens], large bool) {
-	ratioMemo := ui.NewMemo(func() struct {
+	ratioMemo := readers.Memo(func() struct {
 		ratio float64
 		known bool
 	} {
@@ -929,7 +914,7 @@ func newCompactionController(
 		instant    bool
 		btnVisible bool
 	}
-	ui.WatchFunc(func() obsIn {
+	readers.WatchFunc(func() obsIn {
 		return obsIn{
 			hostGen:    cc.hostGenSig.Get(),
 			comp:       readComp(),

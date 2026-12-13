@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -67,7 +68,7 @@ func renderTabScrollButton(st *tabsState, forward bool) {
 				ReduceMotion: true,
 			},
 		}).TabStop(false)
-		guard := attachPressReleaseGuard(btn, st.probe, func() bool {
+		guard := st.guardButton(btn, nil, func() bool {
 			return ui.Untrack(disFn)
 		})
 		btn.OnClick(func() {
@@ -94,15 +95,15 @@ func attachTabOverflowPaint(st *tabsState, viewport ui.Element) {
 		if !st.alive || !st.listEl.Valid() {
 			return
 		}
-		variant := ui.Untrack(st.readVariant)
+		variant := readers.UntrackValue(st.readVariant)
 		compact := ui.Untrack(st.readCompact)
 		tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
 		listBounds := st.listEl.LayoutBounds()
 
 		if variant == Deck {
-			hasLeading := ui.Untrack(st.readSearch) != nil
+			hasLeading := readers.UntrackValue(st.readSearch) != nil
 			hasAdd := ui.Untrack(st.hasAdd)
-			hasTrailing := ui.Untrack(st.readTrailing).fn != nil
+			hasTrailing := readers.UntrackValue(st.readTrailing).fn != nil
 			rtl := st.dirReader.Peek() == ui.RightToLeft
 			baseRadius := theme.OuterRadius(tok.Radius.Control, 2)
 			leftRadius, rightRadius := tabscore.DeckOverflowRadii(baseRadius, compact, hasLeading, hasAdd, hasTrailing, rtl)

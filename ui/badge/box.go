@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -27,28 +28,20 @@ var (
 	cutoutStack []cutoutEntry
 )
 
-func colorSource[C s.ColorValue](v C) func() s.Color {
-	switch x := any(v).(type) {
+func colorSource(value any) func() s.Color {
+	switch v := value.(type) {
 	case s.Color:
-		return func() s.Color { return x }
+		return readers.Fixed(v)
 	case func() s.Color:
-		if x == nil {
-			return func() s.Color { return s.Color{} }
+		if v != nil {
+			return v
 		}
-		return x
-	case *ui.Signal[s.Color]:
-		if x == nil {
-			return func() s.Color { return s.Color{} }
+	case ui.Reader[s.Color]:
+		if !readers.IsNil(v) {
+			return v.Get
 		}
-		return x.Get
-	case *ui.Memo[s.Color]:
-		if x == nil {
-			return func() s.Color { return s.Color{} }
-		}
-		return x.Get
-	default:
-		return func() s.Color { return s.Color{} }
 	}
+	return readers.Fixed(s.Color{})
 }
 
 func captureCutoutColor(c *ui.Context) func() s.Color {
@@ -67,6 +60,10 @@ func captureCutoutColor(c *ui.Context) func() s.Color {
 // A nested scope can supply a different backdrop. A zero color restores the
 // theme canvas fallback. Explicit badge colors and NoCutout still take precedence.
 func WithCutoutColor[C s.ColorValue](color C, build func()) {
+	mountCutout(color, build)
+}
+
+func mountCutout(color any, build func()) {
 	if build == nil {
 		return
 	}
@@ -115,22 +112,15 @@ var (
 // corner anchor and omits the overlay node once settled at zero. The overlay
 // leaves pointer input to the target.
 func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
-	c := ui.Current()
-	baseTokens := theme.TokensOf()
-	readOpts, optsDyn, initOpts := readers.LiveSource[Options](o)
-	cutoutScope := captureCutoutColor(c)
+	read, dynamic, initial := readers.LiveSource[Options](o)
+	return mountBadgeBox(read, dynamic, initial, target)
+}
 
+func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, target func()) ui.Element {
+	c := ui.Current()
+	cutoutScope := captureCutoutColor(c)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
-
-	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	tokens := ui.NewMemo(func() *theme.Tokens {
-		if nt := overrideTheme.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-		return baseTokens.Get()
-	})
-	ancestorDisabled := ui.NewSignal(false).OwnedWrite()
 
 	wrap := ui.Row().Style(
 		s.Direction(s.Horizontal),
@@ -144,14 +134,10 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 		wrap.Disabled(true)
 	}
 
-	dirSig := ui.NewSignal(ui.Untrack(c.Direction)).OwnedWrite()
-	ui.Effect(func() {
-		dir := c.Direction()
-		if alive && wrap.Valid() {
-			wrap.Children(func() { dir = ui.Untrack(c.Direction) })
-		}
-		dirSig.Set(dir)
-	})
+	probe := paintutil.NewHostProbe(true, func() bool { return readOpts().Disabled }, nil)
+	probe.AttachLeaf(wrap)
+	tokens := probe.Tokens()
+	dirSig := mount.WatchDirection(c, wrap)
 
 	initVisible := BadgeVisible(initOpts)
 	initSnap := badgeExitSnapshot{}
@@ -182,7 +168,7 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 			opts:      opts,
 			visible:   BadgeVisible(opts),
 			reduced:   reduced.Get(),
-			disabled:  opts.Disabled || ancestorDisabled.Get(),
+			disabled:  opts.Disabled || probe.Get(),
 			winHidden: winHidden.Get(),
 			inView:    inView.Get(),
 		}
@@ -193,15 +179,8 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 			lastSnap.Set(badgeExitSnapshot{opts: next.opts, text: BadgeDisplayText(next.opts)})
 		}
 		instant := next.reduced || next.disabled || next.winHidden || !next.inView
-		if !initialized {
+		if !initialized || instant {
 			initialized = true
-			paintutil.Snap(scaleAnim, targetScale)
-			if !next.visible {
-				lastSnap.Set(badgeExitSnapshot{})
-			}
-			return
-		}
-		if instant {
 			paintutil.Snap(scaleAnim, targetScale)
 			if !next.visible {
 				lastSnap.Set(badgeExitSnapshot{})
@@ -221,55 +200,17 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 		if !alive || !settled {
 			return
 		}
-		if scaleAnim.Peek() <= 0.01 && !BadgeVisible(ui.Untrack(readOpts)) {
+		if scaleAnim.Peek() <= 0.01 && !BadgeVisible(readers.UntrackValue(readOpts)) {
 			lastSnap.Set(badgeExitSnapshot{})
 		}
 	})
 
-	showIndicator := ui.NewMemo(func() bool {
-		return scaleAnim.Get() > 0.01
-	})
-
 	wrap.Children(func() {
-		// Invisible 1x1 probe tracks ancestor Disabled and dynamic raw
-		// ui.Themed(signal) updates without clobbering caller Draw/DrawOver.
-		ui.Box().Style(paintutil.AnchorStyle).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
-			if !alive {
-				return
-			}
-			ownDis := ui.Untrack(func() bool { return readOpts().Disabled })
-			if d := p.Disabled() && !ownDis; d != ancestorDisabled.Peek() {
-				c.Post(func() {
-					if alive {
-						ancestorDisabled.Set(d)
-					}
-				})
-			}
-			base := baseTokens.Peek()
-			nt := p.Theme()
-			if paintutil.PaintTokens(base, nt) != base && nt != nil {
-				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
-					cp := *nt
-					c.Post(func() {
-						if alive {
-							overrideTheme.Set(&cp)
-						}
-					})
-				}
-			} else if overrideTheme.Peek() != nil {
-				c.Post(func() {
-					if alive {
-						overrideTheme.Set(nil)
-					}
-				})
-			}
-		})
-
 		if target != nil {
 			target()
 		}
 
-		ui.Show(showIndicator, func() {
+		ui.Show(func() bool { return scaleAnim.Get() > 0.01 }, func() {
 			readOverlayEnv := func() indicatorEnv {
 				snap := lastSnap.Get()
 				renderOpts := snap.opts
@@ -307,14 +248,7 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 				s.Dynamic(func() s.Attr {
 					snap := lastSnap.Get()
 					renderOpts := snap.opts
-					anchor := renderOpts.Anchor
-					if anchor == BadgeAnchorAuto {
-						if renderOpts.Presence != PresenceNone {
-							anchor = BadgeBottomEnd
-						} else {
-							anchor = BadgeTopEnd
-						}
-					}
+					anchor := cornerAnchor(renderOpts)
 					insetPct := float32(0)
 					if renderOpts.Overlap == BadgeCircular {
 						insetPct = badgeCircularInsetPct
@@ -332,14 +266,7 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 				ui.LivePose(func() s.Transform {
 					snap := lastSnap.Get()
 					renderOpts := snap.opts
-					anchor := renderOpts.Anchor
-					if anchor == BadgeAnchorAuto {
-						if renderOpts.Presence != PresenceNone {
-							anchor = BadgeBottomEnd
-						} else {
-							anchor = BadgeTopEnd
-						}
-					}
+					anchor := cornerAnchor(renderOpts)
 					rtl := dirSig.Get() == ui.RightToLeft
 					onRight := (anchor == BadgeTopEnd || anchor == BadgeBottomEnd) != rtl
 					onBottom := anchor == BadgeBottomEnd || anchor == BadgeBottomStart
@@ -369,7 +296,7 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 				}),
 			)
 			overlayWrap.Children(func() {
-				renderIndicator(c, tokens, readOverlayEnv, true, cutoutScope, ancestorDisabled, true)
+				renderIndicator(c, probe, readOverlayEnv, true, cutoutScope, true)
 			})
 		})
 	})
@@ -382,4 +309,14 @@ func badgeOffset(v float32) float32 {
 		return v
 	}
 	return 0
+}
+
+func cornerAnchor(o Options) BadgeAnchor {
+	if o.Anchor != BadgeAnchorAuto {
+		return o.Anchor
+	}
+	if o.Presence != PresenceNone {
+		return BadgeBottomEnd
+	}
+	return BadgeTopEnd
 }

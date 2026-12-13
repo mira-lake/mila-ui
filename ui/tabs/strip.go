@@ -43,18 +43,9 @@ func (st *tabsState) mountStrip() {
 		).Children(fn)
 	}
 
-	hasLeadingMemo := ui.NewMemo(func() bool { return st.readSearch() != nil })
-	hasScrollMemo := ui.NewMemo(func() bool {
-		if st.readOverflow() != TabOverflowCompress {
-			return true
-		}
-		return len(st.snapMemo.Get().list) > 0
-	})
-	isCompressMemo := ui.NewMemo(func() bool { return st.readOverflow() == TabOverflowCompress })
-
 	stripRow.Children(func() {
 		// Leading tab search trigger.
-		ui.Show(hasLeadingMemo, func() {
+		ui.Show(func() bool { return st.readSearch() != nil }, func() {
 			wrapPluckedSlot(func() {
 				renderTabSearchTrigger(st)
 			})
@@ -67,7 +58,12 @@ func (st *tabsState) mountStrip() {
 			})
 		})
 
-		ui.Show(hasScrollMemo, st.mountViewport)
+		ui.Show(func() bool {
+			if st.readOverflow() != TabOverflowCompress {
+				return true
+			}
+			return len(st.snapMemo.Get().list) > 0
+		}, st.mountViewport)
 
 		// Forward scroll arrow (non-deck scroll overflow).
 		ui.Show(st.showNavMemo, func() {
@@ -83,7 +79,7 @@ func (st *tabsState) mountStrip() {
 		}
 
 		// Flexible spacer in compress mode so trailing slot docks at far end.
-		ui.Show(isCompressMemo, func() {
+		ui.Show(func() bool { return st.readOverflow() == TabOverflowCompress }, func() {
 			ui.Box().Style(s.Grow(1), s.MinWidth(0))
 		})
 
@@ -193,9 +189,9 @@ func (st *tabsState) mountViewport() {
 		show := ov != TabOverflowCompress && v == Deck
 		scrollView.Scrollbars(show)
 	}
-	applyScrollbars(ui.Untrack(st.readOverflow), ui.Untrack(st.readVariant))
+	applyScrollbars(readers.UntrackValue(st.readOverflow), readers.UntrackValue(st.readVariant))
 	if st.overflowDyn || st.variantDyn {
-		ui.Watch(func() [2]uint8 {
+		readers.WatchSnapshot(func() [2]uint8 {
 			return [2]uint8{uint8(st.readOverflow()), uint8(st.readVariant())}
 		}, func(next, _ [2]uint8) {
 			applyScrollbars(TabOverflowMode(next[0]), Variant(next[1]))
@@ -257,13 +253,13 @@ func (st *tabsState) mountList() {
 
 	list.OnKey(st.onListKey)
 
-	rowRefs := ui.NewMemoFunc(func() []tabRowRef {
+	rowRefs := readers.MemoFunc(func() []string {
 		return st.snapMemo.Get().rows
 	}, slices.Equal)
 
 	list.Children(func() {
-		ui.For(rowRefs, func(r tabRowRef) string { return r.key }, func(ref tabRowRef) {
-			renderTabRow(st, ref)
+		ui.For(rowRefs.Get, func(key string) string { return key }, func(key string) {
+			renderTabRow(st, key)
 		})
 	})
 
@@ -381,10 +377,10 @@ func (st *tabsState) mountTrailing() {
 		ui.DynamicOn(func() uint64 {
 			return st.readTrailing().gen
 		}, func(_ uint64) {
-			renderTrailing(ui.Untrack(st.readTrailing))
+			renderTrailing(readers.UntrackValue(st.readTrailing))
 		})
 	} else {
-		renderTrailing(ui.Untrack(st.readTrailing))
+		renderTrailing(readers.UntrackValue(st.readTrailing))
 	}
 }
 
@@ -414,7 +410,7 @@ func (st *tabsState) measureStrip(width float32, so tabscore.StripOptions) {
 	if st.listEl.Valid() {
 		m.ListWidth = st.listEl.LayoutBounds().W
 	}
-	if ui.Untrack(st.readSearch) != nil && st.searchTriggerEl.Valid() {
+	if readers.UntrackValue(st.readSearch) != nil && st.searchTriggerEl.Valid() {
 		if lw := st.searchTriggerEl.LayoutBounds().W; lw > 0 {
 			m.LeadingWidth = lw + tabscore.LeadingMarginH(so.Compact)
 		}
@@ -424,7 +420,7 @@ func (st *tabsState) measureStrip(width float32, so tabscore.StripOptions) {
 			m.AddWidth = aw + tabscore.AddMarginH(so.Variant)
 		}
 	}
-	if ui.Untrack(st.readTrailing).fn != nil && st.trailingEl.Valid() {
+	if readers.UntrackValue(st.readTrailing).fn != nil && st.trailingEl.Valid() {
 		if tw := st.trailingEl.LayoutBounds().W; tw > 0 {
 			m.TrailingWidth = tw
 		}
@@ -495,7 +491,7 @@ func renderTabAddButton(st *tabsState) {
 				btn.FocusRingOffset(st.tokens.Peek().Focus.Offset)
 			}
 		}
-		applyFocusRing(ui.Untrack(st.readVariant))
+		applyFocusRing(readers.UntrackValue(st.readVariant))
 		if st.variantDyn {
 			readers.WatchSnapshot(st.readVariant, func(next, _ Variant) {
 				applyFocusRing(next)
@@ -503,10 +499,10 @@ func renderTabAddButton(st *tabsState) {
 		}
 
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !st.alive || ui.Untrack(st.readVariant) != Deck {
+			if !st.alive || readers.UntrackValue(st.readVariant) != Deck {
 				return
 			}
-			if len(st.snapMemo.Peek().list) == 0 && ui.Untrack(st.readSearch) == nil {
+			if len(st.peekSnapshot().list) == 0 && readers.UntrackValue(st.readSearch) == nil {
 				return
 			}
 			rtl := st.dirReader.Peek() == ui.RightToLeft
@@ -517,7 +513,7 @@ func renderTabAddButton(st *tabsState) {
 			}
 		})
 
-		guard := attachPressReleaseGuard(btn, st.probe, st.isDisabledPeek)
+		guard := st.guardButton(btn, nil, st.isDisabledPeek)
 		btn.OnClick(func() {
 			if !guard.AllowClick() {
 				return

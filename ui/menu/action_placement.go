@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type actionPlacement struct {
@@ -58,7 +59,7 @@ func watchActionPlacement(
 		room := probe.Size()
 		size := trigger.Size()
 		p := &actionPlacement{submenu: ui.NewSignal(ui.Element{}).OwnedWrite()}
-		p.next = ui.NewMemo(func() ui.Placement {
+		p.next = readers.Memo(func() ui.Placement {
 			// Replacing the root while a submenu owns focus would tear down
 			// its native keyboard path. Apply the latest side on return.
 			if p.submenu.Get().Valid() {
@@ -75,7 +76,7 @@ func watchActionPlacement(
 			}
 			return below
 		})
-		ui.Watch(p.next.Get, func(pl, _ ui.Placement) {
+		readers.WatchSnapshot(p.next.Get, func(pl, _ ui.Placement) {
 			p.current = pl
 			if pl.Side == 0 {
 				return

@@ -52,9 +52,9 @@ func (m *overflowMenu) row(
 	submenuPath toolbarcore.MenuPath,
 	ancestors *toolbarcore.AncestorChain[menu.MenuGroup],
 ) {
-	specMemo := ui.NewMemoFunc(func() toolbarcore.OverflowRowSpec {
+	specMemo := ui.NewMemoFunc(func() *toolbarcore.OverflowRowSpec {
 		entry := readEntry()
-		return toolbarcore.ClassifyOverflowRow(toolbarcore.OverflowRowInput{
+		snapshot := toolbarcore.ClassifyOverflowRow(toolbarcore.OverflowRowInput{
 			HasChildren:      len(entry.Children) != 0,
 			HasChecked:       !readers.IsNil(entry.Checked),
 			CheckedValue:     readers.Flag(entry.Checked),
@@ -74,6 +74,7 @@ func (m *overflowMenu) row(
 			EntryDisabled:    entry.Disabled,
 			LeadSlot:         readLeadSlot(),
 		})
+		return &snapshot
 	}, nil)
 
 	mount.Keyed(func() overflowRowShape {
@@ -114,10 +115,6 @@ func (m *overflowMenu) row(
 			}
 		})
 
-		highlightedMemo := ui.NewMemo(func() bool {
-			return row.Valid() && (row.Focused() || hoveredSig.Get())
-		})
-
 		menu.StyleMenuItem(row).
 			Label(func() string {
 				e := readEntry()
@@ -140,14 +137,14 @@ func (m *overflowMenu) row(
 			}
 		})
 
-		faceMemo := ui.NewMemoFunc(func() toolbarcore.OverflowFaceResult[s.Color] {
+		faceMemo := ui.NewMemoFunc(func() *toolbarcore.OverflowFaceResult[s.Color] {
 			tok := panelTokens.Get()
 			e := readEntry()
 			var hBg, hText s.Color
 			if e.Highlight != nil {
 				hBg, hText = e.Highlight.Background, e.Highlight.Text
 			}
-			return toolbarcore.ResolveOverflowFace(uiColorOps(tok), toolbarcore.OverflowFacePalette[s.Color]{
+			snapshot := toolbarcore.ResolveOverflowFace(uiColorOps(tok), toolbarcore.OverflowFacePalette[s.Color]{
 				TextPrimary:    tok.Text.Primary,
 				TextMuted:      tok.Text.Muted,
 				SurfaceOverlay: tok.Surface.Overlay,
@@ -166,7 +163,7 @@ func (m *overflowMenu) row(
 				Danger:             e.Danger,
 				IsSwitch:           e.isSwitch,
 				Disabled:           isDis.Get(),
-				Highlighted:        highlightedMemo.Get(),
+				Highlighted:        row.Valid() && (row.Focused() || hoveredSig.Get()),
 				Pressed:            pressedSig.Get(),
 				FlatResting:        tok.Traits.FlatRestingSurfaces,
 				HasHighlight:       e.Highlight != nil,
@@ -174,6 +171,7 @@ func (m *overflowMenu) row(
 				HighlightText:      hText,
 				ContrastNormalText: theme.ContrastNormalText,
 			})
+			return &snapshot
 		}, nil)
 
 		row.Style(
@@ -194,29 +192,20 @@ func (m *overflowMenu) row(
 			}),
 		)
 
-		secondaryMemo := ui.NewMemo(func() s.Color { return faceMemo.Get().Secondary })
-		markMemo := ui.NewMemo(func() s.Color { return faceMemo.Get().Mark })
-		cutoutMemo := ui.NewMemo(func() s.Color { return faceMemo.Get().Cutout })
+		secondaryMemo := readers.Func[s.Color](func() s.Color { return faceMemo.Get().Secondary })
+		markMemo := readers.Func[s.Color](func() s.Color { return faceMemo.Get().Mark })
+		cutoutMemo := readers.Func[s.Color](func() s.Color { return faceMemo.Get().Cutout })
 
-		showLeading := ui.NewMemo(func() bool { return specMemo.Get().ShowLeading })
-		showFallback := ui.NewMemo(func() bool { return specMemo.Get().ShowFallbackIconBadge })
 		hasFilterVal := ui.NewMemo(func() bool { return readEntry().filterValue != "" })
-		showTrailingBadge := ui.NewMemo(func() bool { return !hasFilterVal.Get() && specMemo.Get().ShowTrailingBadge })
-		showToggleCheck := ui.NewMemo(func() bool { return specMemo.Get().ShowToggleCheck })
-		showRadioCheck := ui.NewMemo(func() bool { return specMemo.Get().ShowRadioCheck })
-		hasShortcutHint := ui.NewMemo(func() bool {
-			e := readEntry()
-			return e.Shortcut != nil && e.Shortcut.Hint != ""
-		})
 		trailingKind := func() toolbarcore.OverflowTrailingKind { return specMemo.Get().Trailing }
 
 		row.Children(func() {
 			mount.KeepFocusWhileDisabled(isDis)
-			ui.Show(showLeading, func() {
+			ui.Show(func() bool { return specMemo.Get().ShowLeading }, func() {
 				renderOverflowLeading(readEntry, specMemo, isDis, m.reduced, markMemo, cutoutMemo)
 			})
 			renderOverflowLabel(readEntry, panelTokens, secondaryMemo, readPrefixWidth)
-			ui.Show(showFallback, func() {
+			ui.Show(func() bool { return specMemo.Get().ShowFallbackIconBadge }, func() {
 				badge.Badge(func() badge.Options {
 					e := readEntry()
 					if e.IconBadge == nil {
@@ -228,7 +217,7 @@ func (m *overflowMenu) row(
 			ui.Show(hasFilterVal, func() {
 				filterCounter(func() string { return readEntry().filterValue }, isDis.Get, panelTokens)
 			})
-			ui.Show(showTrailingBadge, func() {
+			ui.Show(func() bool { return !hasFilterVal.Get() && specMemo.Get().ShowTrailingBadge }, func() {
 				badge.Badge(func() badge.Options {
 					e := readEntry()
 					if e.Badge == nil {
@@ -237,7 +226,7 @@ func (m *overflowMenu) row(
 					return compactBadge(*e.Badge, isDis.Get(), m.reduced.Get(), nil)
 				})
 			})
-			ui.Show(showToggleCheck, func() {
+			ui.Show(func() bool { sp := specMemo.Get(); return sp.ShowToggleCheck || sp.ShowRadioCheck }, func() {
 				ui.Icon(icons.Check()).Style(
 					s.Width(theme.IconSmall),
 					s.Height(theme.IconSmall),
@@ -245,15 +234,10 @@ func (m *overflowMenu) row(
 					s.Dynamic(func() s.Attr { return s.TextColor(markMemo.Get()) }),
 				).AccessHidden(true)
 			})
-			ui.Show(showRadioCheck, func() {
-				ui.Icon(icons.Check()).Style(
-					s.Width(theme.IconSmall),
-					s.Height(theme.IconSmall),
-					s.NoShrink(true),
-					s.Dynamic(func() s.Attr { return s.TextColor(markMemo.Get()) }),
-				).AccessHidden(true)
-			})
-			ui.Show(hasShortcutHint, func() {
+			ui.Show(func() bool {
+				e := readEntry()
+				return e.Shortcut != nil && e.Shortcut.Hint != ""
+			}, func() {
 				ui.Text(func() string {
 					if sc := readEntry().Shortcut; sc != nil {
 						return sc.Hint
@@ -271,7 +255,7 @@ func (m *overflowMenu) row(
 			mount.Keyed(trailingKind, func(tk toolbarcore.OverflowTrailingKind) {
 				switch tk {
 				case toolbarcore.TrailingSwitchTrack:
-					checkedReader := ui.NewMemo(func() bool { return readers.Flag(readEntry().Checked) })
+					checkedReader := readers.Func[bool](func() bool { return readers.Flag(readEntry().Checked) })
 					renderCompactSwitchTrack(row, cutoutMemo, checkedReader, pressedSig, button.Small, isDis, m.reduced, panelTokens)
 				case toolbarcore.TrailingSubmenuChevron:
 					ui.DynamicOn(m.dirReader.Get, func(dir ui.Direction) {
@@ -301,17 +285,38 @@ func (m *overflowMenu) row(
 			})
 		})
 
-		// Guard both submenu branches and leaf rows before SDK choose() so a
-		// secondary/middle-button capture on a sibling never closes the menu,
-		// opens a submenu, or dispatches a command.
-		allowClick, _ := attachPrimaryPressGuardWithSuppress(m.c, row, m.alive, func() bool {
-			return m.available() && !isDis.Peek()
-		}, pressedSig, suppressRelease)
+		// The menu item owns ObserveInput for its pressed appearance. Check
+		// the release on a child before the SDK can choose or close the row.
+		canChoose := func() bool { return *m.alive && m.available() && !isDis.Peek() }
+		var release *mount.ReleaseGuard
+		primary := false
+		row.OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				primary = ev.Button == 0 && canChoose()
+				pressedSig.Set(primary)
+			case ui.PointerRelease:
+				if ev.Button == 0 && (release.ConsumeBlocked() || !primary || !canChoose()) {
+					suppressRelease.Set(true)
+					m.c.Post(func() {
+						if *m.alive && row.Valid() {
+							suppressRelease.Set(false)
+						}
+					})
+				}
+				primary = false
+				pressedSig.Set(false)
+			case ui.PointerCancel:
+				primary = false
+				pressedSig.Set(false)
+			}
+		})
+		release = mount.GuardRelease(row, nil)
 
 		if shape.kind == toolbarcore.RowSubmenu && subParts != nil {
 			subParts.Popup(func(subPanel ui.Element) {
 				subPanel.Direction(m.dirReader.Peek())
-				ui.Watch(m.dirReader.Get, func(next, _ ui.Direction) {
+				readers.WatchSnapshot(m.dirReader.Get, func(next, _ ui.Direction) {
 					if subPanel.Valid() {
 						subPanel.Direction(next)
 					}
@@ -322,29 +327,29 @@ func (m *overflowMenu) row(
 				winSize := m.c.Size()
 				subClampDX := attachSideClamp(m.c, subPanel, 12)
 
-				readChildGroups := ui.NewMemoFunc(func() []menu.MenuGroup {
+				readChildGroups := func() []menu.MenuGroup {
 					entry := readEntry()
 					if (readSubmenuRoot == nil && entry.Disabled) || toolbarcore.HasAncestor(ancestors, entry.Children) {
 						return nil
 					}
 					return entry.Children
-				}, nil)
+				}
 				// A folded command sits above the menu path. Its availability
 				// must guard both the displayed rows and live leaf dispatch.
 				childRootFn := readSubmenuRoot
 				if childRootFn == nil {
-					childRootFn = readChildGroups.Get
-					ui.Watch(func() bool { return len(readChildGroups.Get()) == 0 }, func(empty, _ bool) {
+					childRootFn = readChildGroups
+					ui.Watch(func() bool { return len(readChildGroups()) == 0 }, func(empty, _ bool) {
 						if empty {
 							subParts.Close()
 						}
 					})
 				}
-				dimsMemo := ui.NewMemoFunc(func() [2]float32 {
+				dimsMemo := readers.Memo(func() [2]float32 {
 					tok := subTokens.Get()
-					w, pw := childMenuDimensions(m.c, m.mt, tok, readChildGroups.Get(), m.readMenuWidth(), m.readFontSize())
+					w, pw := childMenuDimensions(m.c, m.mt, tok, readChildGroups(), m.readMenuWidth(), m.readFontSize())
 					return [2]float32{w, pw}
-				}, nil)
+				})
 
 				menu.StyleMenuPanel(subPanel)
 				subPanel.Style(s.Dynamic(func() s.Attr {
@@ -375,12 +380,12 @@ func (m *overflowMenu) row(
 					return s.Of(attrs...)
 				}))
 
-				curAnc := toolbarcore.PushAncestor(ancestors, ui.Untrack(readChildGroups.Get))
+				curAnc := toolbarcore.PushAncestor(ancestors, readers.UntrackValue(readChildGroups))
 				m.groups(
 					subParts,
 					subTokens,
 					childRootFn,
-					readChildGroups.Get,
+					readChildGroups,
 					submenuPath,
 					func() float32 { return dimsMemo.Get()[1] },
 					curAnc,
@@ -392,18 +397,18 @@ func (m *overflowMenu) row(
 		if readSubmenuRoot != nil {
 			livePath := submenuPath
 			row.OnClick(func() {
-				if !allowClick() {
+				if suppressRelease.Peek() || !canChoose() {
 					return
 				}
-				if ui.Untrack(m.readDisabled) || !m.available() {
+				if ui.Untrack(m.readDisabled) {
 					return
 				}
-				liveRoot := ui.Untrack(readSubmenuRoot)
+				liveRoot := readers.UntrackValue(readSubmenuRoot)
 				live, ancestorDisabled := toolbarcore.ResolveMenuPath(liveRoot, livePath, &untrackSubmenuAdapter)
 				if live == nil {
 					return
 				}
-				onAction := ui.Untrack(m.readOnAction)
+				onAction := readers.UntrackValue(m.readOnAction)
 				sig, writable := live.Checked.(*ui.Signal[bool])
 				writable = writable && sig != nil
 				toggle, invoke := toolbarcore.CanDispatchMenuEntry(ancestorDisabled, live.Disabled, len(live.Children) > 0, writable, onAction != nil)
@@ -418,13 +423,10 @@ func (m *overflowMenu) row(
 		}
 
 		row.OnClick(func() {
-			if !allowClick() {
+			if suppressRelease.Peek() || !canChoose() {
 				return
 			}
-			if !m.available() {
-				return
-			}
-			e := ui.Untrack(readEntry)
+			e := readers.UntrackValue(readEntry)
 			toolbarDisabled := ui.Untrack(m.readDisabled)
 			sig, writable := e.Checked.(*ui.Signal[bool])
 			writable = writable && sig != nil
@@ -435,25 +437,23 @@ func (m *overflowMenu) row(
 			if toggle && writable {
 				sig.Set(!sig.Peek())
 			}
-			invokeItemCallbacks(e.ID, e.onClick, ui.Untrack(m.readOnAction))
+			invokeItemCallbacks(e.ID, e.onClick, readers.UntrackValue(m.readOnAction))
 		})
 	})
 }
 
 func renderOverflowLeading(
 	readEntry func() overflowEntry,
-	specMemo *ui.Memo[toolbarcore.OverflowRowSpec],
+	specMemo ui.Reader[*toolbarcore.OverflowRowSpec],
 	isDis ui.Reader[bool],
 	reduced ui.Reader[bool],
 	markMemo ui.Reader[s.Color],
 	cutoutMemo ui.Reader[s.Color],
 ) {
-	hasAvatar := ui.NewMemo(func() bool { return readEntry().Avatar != nil })
 	readIcon := ui.NewMemo(func() *ui.SVG { return readEntry().Icon })
-	overlayBadge := ui.NewMemo(func() bool { return specMemo.Get().OverlayLeadingIconBadge })
 
 	renderSlot := func() {
-		ui.Show(hasAvatar, func() {
+		ui.Show(func() bool { return readEntry().Avatar != nil }, func() {
 			badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
 				e := readEntry()
 				if e.Avatar == nil {
@@ -467,8 +467,7 @@ func renderOverflowLeading(
 				av.CutoutColor = cutoutMemo.Get()
 				return av
 			})
-		})
-		ui.Show(func() bool { return !hasAvatar.Get() }, func() {
+		}, func() {
 			ui.Box().Style(
 				s.Width(theme.IconDefault),
 				s.Height(theme.IconDefault),
@@ -476,10 +475,6 @@ func renderOverflowLeading(
 				s.Align(s.Center),
 				s.Justify(s.Center),
 			).AccessHidden(true).Children(func() {
-				showCheck := ui.NewMemo(func() bool {
-					sp := specMemo.Get()
-					return readIcon.Get() == nil && sp.IsToggle && readers.Flag(readEntry().Checked)
-				})
 				ui.DynamicOn(readIcon.Get, func(svg *ui.SVG) {
 					if svg == nil {
 						return
@@ -496,7 +491,10 @@ func renderOverflowLeading(
 						}),
 					)
 				})
-				ui.Show(showCheck, func() {
+				ui.Show(func() bool {
+					sp := specMemo.Get()
+					return readIcon.Get() == nil && sp.IsToggle && readers.Flag(readEntry().Checked)
+				}, func() {
 					ui.Icon(icons.Check()).Style(
 						s.Width(theme.IconDefault),
 						s.Height(theme.IconDefault),
@@ -507,7 +505,7 @@ func renderOverflowLeading(
 		})
 	}
 
-	ui.Show(overlayBadge, func() {
+	ui.Show(func() bool { return specMemo.Get().OverlayLeadingIconBadge }, func() {
 		badge.BadgeBox(func() badge.Options {
 			e := readEntry()
 			if e.IconBadge == nil {
@@ -520,10 +518,7 @@ func renderOverflowLeading(
 			}
 			return bo
 		}, renderSlot)
-	})
-	ui.Show(func() bool { return !overlayBadge.Get() }, func() {
-		renderSlot()
-	})
+	}, renderSlot)
 }
 
 func renderOverflowLabel(
@@ -532,19 +527,14 @@ func renderOverflowLabel(
 	secondaryMemo ui.Reader[s.Color],
 	readPrefixWidth func() float32,
 ) {
-	hasPrefix := ui.NewMemo(func() bool { return readEntry().Prefix != "" })
-	isInlineDesc := ui.NewMemo(func() bool {
+	inlineDescription := func() bool {
 		e := readEntry()
 		return e.InlineDescription && e.Description != ""
-	})
-	isStackedDesc := ui.NewMemo(func() bool {
-		e := readEntry()
-		return !e.InlineDescription && e.Description != ""
-	})
+	}
 
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
-			ui.Show(hasPrefix, func() {
+			ui.Show(func() bool { return readEntry().Prefix != "" }, func() {
 				ui.Text(func() string { return readEntry().Prefix }).Style(
 					s.NoShrink(true),
 					s.MaxLines(1),
@@ -559,7 +549,7 @@ func renderOverflowLabel(
 					}),
 				).AccessHidden(true)
 			})
-			ui.Show(isInlineDesc, func() {
+			ui.Show(inlineDescription, func() {
 				ui.Spans(func() []ui.Span {
 					e := readEntry()
 					return []ui.Span{
@@ -567,8 +557,7 @@ func renderOverflowLabel(
 						{Text: "  " + e.Description, Style: s.Of(s.FontWeight(s.Regular), s.TextColor(secondaryMemo.Get()))},
 					}
 				}).Style(s.MinWidth(0), s.Shrink(1), s.MaxLines(1)).AccessHidden(true)
-			})
-			ui.Show(func() bool { return !isInlineDesc.Get() }, func() {
+			}, func() {
 				ui.Text(func() string { return readEntry().Label }).Style(
 					s.MinWidth(0),
 					s.Shrink(1),
@@ -582,7 +571,10 @@ func renderOverflowLabel(
 				)
 			})
 		})
-		ui.Show(isStackedDesc, func() {
+		ui.Show(func() bool {
+			e := readEntry()
+			return !e.InlineDescription && e.Description != ""
+		}, func() {
 			ui.Text(func() string { return readEntry().Description }).Style(
 				s.LineHeight(1.35),
 				s.Dynamic(func() s.Attr {

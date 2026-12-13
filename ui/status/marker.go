@@ -52,7 +52,8 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 		s.Justify(s.Center),
 	).AccessHidden(true)
 
-	probe := attachHostProbe(marker, false, nil, nil)
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(marker)
 	tokens := probe.Tokens()
 	completion := watchCompletion(marker, probe, readState, stateDyn, reduced)
 
@@ -115,19 +116,20 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 	marker.Children(func() {
 		mount.Keyed(readKind, func(kind markerKind) {
 			switch kind {
-			case markerDoneIcon:
+			case markerDoneIcon, markerIdleIcon:
+				ink := paintutil.MutedText(tokens)
+				if kind == markerDoneIcon {
+					ink = s.Dynamic(func() s.Attr { return s.TextColor(tokens.Get().Surface.Overlay) })
+				}
+				render := func(svg *ui.SVG) {
+					if svg != nil {
+						ui.Icon(svg).Style(s.Size(12, 12), ink)
+					}
+				}
 				if iconDyn {
-					ui.DynamicOn(readIcon, func(svg *ui.SVG) {
-						if svg != nil {
-							ui.Icon(svg).Style(s.Size(12, 12), s.Dynamic(func() s.Attr {
-								return s.TextColor(tokens.Get().Surface.Overlay)
-							}))
-						}
-					})
-				} else if initIcon != nil {
-					ui.Icon(initIcon).Style(s.Size(12, 12), s.Dynamic(func() s.Attr {
-						return s.TextColor(tokens.Get().Surface.Overlay)
-					}))
+					ui.DynamicOn(readIcon, render)
+				} else {
+					render(initIcon)
 				}
 			case markerDoneCheck:
 				checkCanvas := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
@@ -183,16 +185,6 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 				ui.Icon(icons.X()).Style(s.Size(12, 12), s.Dynamic(func() s.Attr {
 					return s.TextColor(tokens.Get().Status.Danger.Mark)
 				}))
-			case markerIdleIcon:
-				if iconDyn {
-					ui.DynamicOn(readIcon, func(svg *ui.SVG) {
-						if svg != nil {
-							ui.Icon(svg).Style(s.Size(12, 12), paintutil.MutedText(tokens))
-						}
-					})
-				} else if initIcon != nil {
-					ui.Icon(initIcon).Style(s.Size(12, 12), paintutil.MutedText(tokens))
-				}
 			case markerIdleText:
 				txtStyle := s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
@@ -203,11 +195,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 						s.TextColor(tok.Text.Muted),
 					)
 				})
-				if textDyn {
-					ui.Text(readText).Style(txtStyle)
-				} else {
-					ui.Text(initText).Style(txtStyle)
-				}
+				statusText(readText, textDyn, initText).Style(txtStyle)
 			case markerIdleMinus:
 				ui.Icon(icons.Minus()).Style(s.Size(10, 10), paintutil.MutedText(tokens))
 			case markerIdleEmpty:

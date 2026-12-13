@@ -2,8 +2,10 @@ package meter_test
 
 import (
 	"bytes"
+	"context"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -13,6 +15,44 @@ import (
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestContextMetersWaitForFirstSnapshot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ready := make(chan struct{})
+		h := testkit.New(t, func() {
+			v := ui.NewAsync(nil, func(ctx context.Context, _ int) (meter.ContextSnapshot, error) {
+				select {
+				case <-ready:
+					return meter.ContextSnapshot{
+						Used:    meter.ContextAmount{Amount: 42, Known: true},
+						Window:  meter.ContextAmount{Amount: 100, Known: true},
+						Percent: "42%",
+					}, nil
+				case <-ctx.Done():
+					return meter.ContextSnapshot{}, ctx.Err()
+				}
+			})
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				meter.ContextRing(v)
+				meter.ContextPercent(v)
+				meter.ContextUsage(v, nil)
+				meter.ContextWindow(v, meter.ContextWindowOptions{ReduceMotion: true})
+				meter.ContextCapacityTrack(v)
+			})
+		}, testkit.WithSize(500, 840))
+		synctest.Wait()
+		h.SettleFrames(3)
+		if h.Tester.HasText("42%") {
+			t.Fatal("occupancy appeared before the snapshot")
+		}
+		close(ready)
+		synctest.Wait()
+		h.SettleFrames(4)
+		if !h.Tester.HasText("42%") {
+			t.Fatalf("missing first occupancy after publication: %v", h.Tester.Texts())
+		}
+	})
+}
 
 func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 	// Window-free calls must never panic.

@@ -34,7 +34,8 @@ type ContextUsageOptions struct {
 // supply reserved capacity. A nil expanded keeps details visible; a non-nil
 // signal belongs to the original object/window.
 func ContextUsage[V ContextSnapshotSource](v V, expanded *ui.Signal[bool]) ui.Element {
-	return ContextUsagePanel(v, ContextUsageOptions{Expanded: expanded})
+	read, dynamic := snapshotSource(v)
+	return mountContextUsagePanel(read, dynamic, ContextUsageOptions{Expanded: expanded})
 }
 
 // ContextUsagePanel builds a compact capacity panel with aligned category,
@@ -61,25 +62,22 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 		s.MinWidth(0),
 		s.Gap(theme.SpaceInline),
 	)
-	if disOptDyn {
-		panel.AccessDisabled(readOwnDisabled)
-	} else if o.Disabled {
-		panel.AccessDisabled(true)
-	}
+	bindAccess(panel, readOwnDisabled, disOptDyn, o.Disabled)
 
-	probe := attachHostProbe(panel, nil)
-	tokens := probe.palette
+	probe := observeMotion(panel)
+	tokens := probe.Tokens()
 	availability := probe.availability(panel, readOwnDisabled, reduced)
 
 	ic := newInspectionController()
 
-	planMemo := ui.NewMemoFunc(func() contextUsagePlanResult {
-		return computeContextUsagePlan(c, *tokens.Get(), readSnap(), readBuffer(), "", "usageContextMismatch", "usageContextOver")
+	planMemo := ui.NewMemoFunc(func() *contextUsagePlanResult {
+		snapshot := computeContextUsagePlan(c, *tokens.Get(), readSnap(), readBuffer(), "", "usageContextMismatch", "usageContextOver")
+		return &snapshot
 	}, nil)
 
 	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, availability.disabled)
 
-	trackDataMemo := ui.NewMemoFunc(func() usageTrackData {
+	trackDataMemo := ui.NewMemoFunc(func() *usageTrackData {
 		res := planMemo.Get()
 		snap := readSnap()
 		loc := i18n.ResolveLocaleIn(c)
@@ -88,7 +86,7 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 		if snap.CategoriesEstimated {
 			label = i18n.TextFor(loc, "usageReadableComposition", nil) + " · " + metercore.FormatContextUsageAmount(metercore.Amount{Known: true, Amount: res.plan.Used, Quality: "≈"}) + " / " + metercore.FormatContextUsageAmount(toCoreAmount(snap.Window))
 		}
-		return usageTrackData{
+		return &usageTrackData{
 			items:       res.plan.Items,
 			colors:      res.itemCols,
 			denominator: res.plan.Limit,
@@ -112,7 +110,7 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 		Overview: func() {
 			mountContextUsageSummary(c, &alive, probe, readSnap, snapDyn, tokens, availability.instant.Get)
 
-			estCaption := ui.NewMemo(func() [2]string {
+			estCaption := readers.Memo(func() [2]string {
 				snap := readSnap()
 				if !snap.CategoriesEstimated {
 					return [2]string{}
@@ -152,8 +150,7 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 				)
 			})
 
-			knownMemo := ui.NewMemo(func() bool { return planMemo.Get().plan.Known })
-			ui.Show(knownMemo, func() {
+			ui.Show(func() bool { return planMemo.Get().plan.Known }, func() {
 				track := mountUsageTrack(c, &alive, trackDataMemo, ic, activeIdxMemo, tokens, availability.disabled, availability.unavailable, availability.instant, usageTrackConfig{
 					height:  theme.CapacityTrackCompactHeight,
 					gap:     1,
@@ -190,11 +187,7 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 			s.MinWidth(0),
 			s.Gap(theme.SpaceInline),
 		)
-		if disOptDyn {
-			inner.Disabled(readOwnDisabled)
-		} else if o.Disabled {
-			inner.Disabled(true)
-		}
+		bindDisabled(inner, readOwnDisabled, disOptDyn, o.Disabled)
 
 		inner.Children(func() {
 			card.ExpandableCard(o.Expanded, cardOpts, func() {
@@ -271,7 +264,7 @@ func mountContextUsageEstimateCaption(c *ui.Context, tokens ui.Reader[*theme.Tok
 	})
 }
 
-func mountContextUsageSummary(c *ui.Context, alive *bool, probe *hostProbe, readSnap func() ContextSnapshot, snapDyn bool, tokens ui.Reader[*theme.Tokens], reduceFunc func() bool) {
+func mountContextUsageSummary(c *ui.Context, alive *bool, probe *motionHost, readSnap func() ContextSnapshot, snapDyn bool, tokens ui.Reader[*theme.Tokens], reduceFunc func() bool) {
 	reading := newPercentReading(c, readSnap)
 	if snapDyn {
 		watchMetricRoll(probe, alive, reading.text, reading.value, reduceFunc)

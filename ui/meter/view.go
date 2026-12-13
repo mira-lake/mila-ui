@@ -40,7 +40,7 @@ type usageTrackConfig struct {
 	watchWidth         bool
 	transitionDuration time.Duration
 	dimFade            float32 // 0.72 for UsageMeter, 0.45 for ContextUsage/ContextCapacity
-	probe              *hostProbe
+	probe              *motionHost
 	prefixShare        func(metercore.TrackItem) float32
 	decorate           func(p *ui.Painter, fp *mount.FramePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool)
 	decorateActive     ui.Reader[bool]
@@ -58,7 +58,7 @@ type usageCellEntry struct {
 
 type usageTrackProj struct {
 	geomGen   uint64
-	data      usageTrackData
+	data      *usageTrackData
 	layouts   []metercore.TrackSegmentLayout
 	prefixPct []float32
 	keys      []string
@@ -81,7 +81,7 @@ type trackGeomCache struct {
 }
 
 func (g *trackGeomCache) resolve(
-	proj usageTrackProj,
+	proj *usageTrackProj,
 	index int,
 	selfRect metercore.Rect,
 	trackW, gap, scale float32,
@@ -161,7 +161,7 @@ func (g *trackGeomCache) resolve(
 func mountUsageTrack(
 	c *ui.Context,
 	alive *bool,
-	dataReader ui.Reader[usageTrackData],
+	dataReader ui.Reader[*usageTrackData],
 	ic *inspectionController,
 	activeIdx ui.Reader[int],
 	tokens ui.Reader[*theme.Tokens],
@@ -190,7 +190,7 @@ func mountUsageTrack(
 	rootInView := root.InView(ui.InViewOptions{})
 	var geomCache trackGeomCache
 	var nextGeomGen uint64
-	projMemo := ui.NewMemoFunc(func() usageTrackProj {
+	projMemo := ui.NewMemoFunc(func() *usageTrackProj {
 		nextGeomGen++
 		d := dataReader.Get()
 		railHasW := !cfg.watchWidth || rootSize.Get().Width > 0
@@ -218,7 +218,7 @@ func mountUsageTrack(
 				kb:     d.keyboard,
 			}
 		}
-		return usageTrackProj{
+		return &usageTrackProj{
 			geomGen:   nextGeomGen,
 			data:      d,
 			layouts:   layouts,
@@ -245,7 +245,7 @@ func mountUsageTrack(
 		springs := newTrackSprings(rail, cfg.probe, alive, trackDur)
 		rail.Children(func() {
 			forMeterRows(func() []string { return projMemo.Get().keys }, func(k string) {
-				entryMemo := ui.NewMemo(func() usageCellEntry {
+				entryMemo := readers.Memo(func() usageCellEntry {
 					return projMemo.Get().byKey[k]
 				})
 
@@ -372,7 +372,7 @@ func mountUsageTrack(
 					})
 				}
 				cellWatchInit := false
-				ui.Watch(func() [6]any {
+				readers.WatchSnapshot(func() [6]any {
 					var decAct bool
 					var decEp time.Time
 					var prefVis bool
@@ -492,7 +492,7 @@ func mountUsageTrack(
 			bg := paintutil.PainterColor(p, tok, tok.Surface.Canvas)
 			capacityReference(p, r, d.limit/d.denominator, metercore.MarkHeight(cfg.height), bg, ink)
 		})
-		ui.Watch(func() [2]any { return [2]any{dataReader.Get().used, tokens.Get()} }, func(_, _ [2]any) {
+		readers.WatchSnapshot(func() [2]any { return [2]any{dataReader.Get().used, tokens.Get()} }, func(_, _ [2]any) {
 			if *alive && overMark.Valid() {
 				overMark.Repaint()
 			}
@@ -643,16 +643,16 @@ func usageReservePaint(p *ui.Painter, r ui.Rect, ink, surface s.Color, radius fl
 func mountUsageInspectionHeadline(
 	c *ui.Context,
 	alive *bool,
-	probe *hostProbe,
+	probe *motionHost,
 	readUsed func() float64,
 	readLimit func() float64,
 	readUnit func() string,
-	dataReader ui.Reader[usageTrackData],
+	dataReader ui.Reader[*usageTrackData],
 	activeIdx ui.Reader[int],
 	tokens ui.Reader[*theme.Tokens],
 	instantMemo ui.Reader[bool],
 ) {
-	headlineMemo := ui.NewMemo(func() struct {
+	headlineMemo := readers.Memo(func() struct {
 		val     float64
 		numText string
 		caption string

@@ -7,7 +7,8 @@ import (
 	"unsafe"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 func closureInstanceID(fn func()) uintptr {
@@ -27,7 +28,7 @@ func funcOpt(static func(), fn func() func()) (read func() funcSlot, dyn bool) {
 		var prevFn func()
 		var gen uint64
 		hasPrev := false
-		m := ui.NewMemoFunc(func() funcSlot {
+		m := readers.MemoFunc(func() funcSlot {
 			f := fn()
 			if !hasPrev || closureInstanceID(f) != closureInstanceID(prevFn) {
 				gen++
@@ -46,55 +47,42 @@ func funcOpt(static func(), fn func() func()) (read func() funcSlot, dyn bool) {
 	return func() funcSlot { return funcSlot{fn: static, gen: 1} }, false
 }
 
-func tabItemsEqual(a, b []Item) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i].ID != b[i].ID ||
-			a[i].Label != b[i].Label ||
-			a[i].Subtitle != b[i].Subtitle ||
-			a[i].Icon != b[i].Icon ||
-			a[i].Disabled != b[i].Disabled ||
-			a[i].Closable != b[i].Closable ||
-			a[i].Attention != b[i].Attention ||
-			(a[i].Content == nil) != (b[i].Content == nil) ||
-			closureInstanceID(a[i].Content) != closureInstanceID(b[i].Content) {
-			return false
-		}
-	}
-	return true
+func sameTabMetadata(a, b Item) bool {
+	return a.ID == b.ID && a.Label == b.Label && a.Subtitle == b.Subtitle &&
+		a.Icon == b.Icon && a.Disabled == b.Disabled && a.Closable == b.Closable &&
+		a.Attention == b.Attention
 }
 
-type tabRowRef struct {
-	key string
-	id  string
+func tabItemsEqual(a, b []Item) bool {
+	return slices.EqualFunc(a, b, func(a, b Item) bool {
+		return sameTabMetadata(a, b) && closureInstanceID(a.Content) == closureInstanceID(b.Content)
+	})
 }
 
 type tabSnapshot struct {
 	list       []Item
-	rows       []tabRowRef
+	rows       []string
 	byKey      map[string]int
 	byID       map[string]int
 	contentVer map[string]uint64
 	gen        uint64
 }
 
-func newTabSnapshotMemo(readRaw func() []Item) *ui.Memo[tabSnapshot] {
+func newTabSnapshotMemo(readRaw func() []Item) ui.Reader[*tabSnapshot] {
 	var gen uint64
 	var verSeq uint64
 	var prevContent map[string]func()
 	var prevVer map[string]uint64
-	return ui.NewMemoFunc(func() tabSnapshot {
+	return ui.NewMemoFunc(func() *tabSnapshot {
 		raw := readRaw()
 		gen++
 		if len(raw) == 0 {
 			prevContent = nil
 			prevVer = nil
-			return tabSnapshot{gen: gen}
+			return &tabSnapshot{gen: gen}
 		}
 		cp := slices.Clone(raw)
-		rows := make([]tabRowRef, len(cp))
+		rows := make([]string, len(cp))
 		byKey := make(map[string]int, len(cp))
 		byID := make(map[string]int, len(cp))
 		nextContent := make(map[string]func(), len(cp))
@@ -111,7 +99,7 @@ func newTabSnapshotMemo(readRaw func() []Item) *ui.Memo[tabSnapshot] {
 			} else {
 				key = "tabempty:" + strconv.Itoa(i)
 			}
-			rows[i] = tabRowRef{key: key, id: it.ID}
+			rows[i] = key
 			byKey[key] = i
 			nextContent[key] = it.Content
 			if it.Content == nil {
@@ -126,7 +114,7 @@ func newTabSnapshotMemo(readRaw func() []Item) *ui.Memo[tabSnapshot] {
 		runtime.KeepAlive(prevContent)
 		prevContent = nextContent
 		prevVer = nextVer
-		return tabSnapshot{
+		return &tabSnapshot{
 			list:       cp,
 			rows:       rows,
 			byKey:      byKey,
@@ -134,283 +122,94 @@ func newTabSnapshotMemo(readRaw func() []Item) *ui.Memo[tabSnapshot] {
 			contentVer: nextVer,
 			gen:        gen,
 		}
-	}, func(a, b tabSnapshot) bool {
+	}, func(a, b *tabSnapshot) bool {
 		return tabItemsEqual(a.list, b.list)
 	})
 }
 
-// pressReleaseGuard defends an internal component-owned action button against
-// same-turn ancestor Disabled(true) between press and release, transient
-// ancestor disable/re-enable cycles, secondary-button capture transfer onto an
-// unpressed sibling button, SelectedID owner swaps while held, and focus loss
-// while pressed, without poisoning keyboard, accessibility, or rapid touch
-// activations.
-type pressReleaseGuard struct {
-	c               *ui.Context
-	btn             ui.Element
-	probe           *paintutil.ControlProbe
-	alive           bool
-	primaryDown     bool
-	pressed         bool
-	pressSeq        uint64
-	activeTicket    uint64
-	fromPointer     bool
-	observedUp      bool
-	canceled        bool
-	hadFocus        bool
-	blocked         bool
-	pressedEdges    uint64
-	readOwnerGen    func() uint64
-	pressedOwnerGen uint64
-	spaceDown       bool
-	spaceOwnerGen   uint64
-	isDisabled      func() bool
-	onPointerDown   func()
+func (s *tabSnapshot) rowID(key string) string {
+	if i, ok := s.byKey[key]; ok {
+		return s.list[i].ID
+	}
+	return ""
 }
 
-func (g *pressReleaseGuard) blockNextClick() {
-	g.blocked = true
-	g.c.Post(func() {
-		if g.alive {
-			g.blocked = false
-		}
+func (st *tabsState) peekSnapshot() *tabSnapshot {
+	if snap := st.snapMemo.Peek(); snap != nil {
+		return snap
+	}
+	// An async source can still be pending on the first layout.
+	return &tabSnapshot{}
+}
+
+func (st *tabsState) guardButton(btn ui.Element, generation func() uint64, disabled func() bool) *mount.PressGuard {
+	return mount.GuardPress(btn, st.probe.HostProbe, generation, func() bool {
+		return st.probe.IsDisabledSync() || disabled()
 	})
 }
 
-// Each element has one capture observer. Dispatch the tab's pointer-down
-// action here so both kinds of guard see the same input as the tooltip.
-func (g *pressReleaseGuard) observe() {
-	btn := g.btn
-	ui.OnCleanup(func() { g.alive = false })
-
-	btn.ObserveInput(func(ev ui.InputEvent) {
+// An OnPointer handler claims touch gestures before the scroll view. For a
+// non-draggable tab use native press changes and observe the matching release
+// without capturing the pointer. Space retains its own selection owner.
+func (row *tabRowRuntime) bindScrollPress(st *tabsState, disabled func() bool, dismissTip func()) func() bool {
+	tab := row.tab
+	var pointer, primary, released, canceled, focused, blocked bool
+	var owner, edges, spaceOwner uint64
+	var space bool
+	reject := func() {
+		blocked = true
+		st.c.Post(func() { blocked = false })
+	}
+	tab.ObserveInput(func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			if g.onPointerDown != nil {
-				g.onPointerDown()
-			}
-			if ev.Button == 0 {
-				g.primaryDown = true
-				g.fromPointer = true
-				g.observedUp = false
-				g.canceled = false
-				g.blocked = false
-				if g.readOwnerGen != nil {
-					g.pressedOwnerGen = g.readOwnerGen()
-				}
-			} else {
-				g.primaryDown = false
-				g.pressed = false
-				g.activeTicket = 0
-				g.fromPointer = false
-				g.observedUp = false
-				g.canceled = false
-				g.hadFocus = false
-			}
+			dismissTip()
+			primary = ev.Button == 0
+			pointer, released, canceled, blocked = primary, false, false, false
+			owner = st.currentSelOwnerGen()
 		case ui.InputPointerUp:
-			if ev.Button != 0 {
-				return
-			}
-			if ev.Canceled {
-				g.canceled = true
-			} else {
-				ownerOK := g.readOwnerGen == nil || g.pressedOwnerGen == g.readOwnerGen()
-				if !g.primaryDown || !ownerOK {
-					g.blockNextClick()
-				} else {
-					g.observedUp = true
+			if ev.Button == 0 {
+				canceled = ev.Canceled
+				released = primary && !canceled && owner == st.currentSelOwnerGen()
+				if !released {
+					reject()
 				}
 			}
 		case ui.InputKeyDown:
-			if ev.Key == ui.KeySpace && ev.Mods == 0 && !ev.Repeat {
-				g.spaceDown = true
-				if g.readOwnerGen != nil {
-					g.spaceOwnerGen = g.readOwnerGen()
-				}
+			blocked = false
+			if ev.Key == ui.KeySpace && !ev.Repeat && ui.Untrack(tab.Focused) {
+				space, spaceOwner = true, st.currentSelOwnerGen()
 			}
 		case ui.InputKeyUp:
-			if ev.Key == ui.KeySpace && g.spaceDown {
-				if g.readOwnerGen != nil && g.spaceOwnerGen != g.readOwnerGen() {
-					g.blockNextClick()
+			if ev.Key == ui.KeySpace && space {
+				space = false
+				if spaceOwner != st.currentSelOwnerGen() {
+					reject()
 				}
-				g.spaceDown = false
 			}
 		}
 	})
-
-	if g.readOwnerGen != nil {
-		ui.Watch(btn.Focused, func(on, _ bool) {
-			if !on {
-				g.spaceDown = false
-			}
-		})
-	}
-}
-
-func attachPressReleaseGuard(btn ui.Element, probe *paintutil.ControlProbe, isDisabled func() bool) *pressReleaseGuard {
-	return attachTabPressReleaseGuard(btn, probe, isDisabled, nil)
-}
-
-func attachTabPressReleaseGuard(btn ui.Element, probe *paintutil.ControlProbe, isDisabled func() bool, readOwnerGen func() uint64) *pressReleaseGuard {
-	c := ui.Current()
-	g := &pressReleaseGuard{
-		c:            c,
-		btn:          btn,
-		probe:        probe,
-		alive:        true,
-		readOwnerGen: readOwnerGen,
-		isDisabled:   isDisabled,
-	}
-	if !btn.Valid() {
-		return g
-	}
-	g.observe()
-
-	btn.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button == 0 {
-				g.pressSeq++
-				g.activeTicket = g.pressSeq
-				g.primaryDown = true
-				g.pressed = true
-				g.observedUp = false
-				g.hadFocus = ui.Untrack(btn.Focused)
-				g.blocked = false
-				if g.readOwnerGen != nil {
-					g.pressedOwnerGen = g.readOwnerGen()
-				}
-				if g.probe != nil {
-					g.pressedEdges = g.probe.DisabledEdges()
-				}
-			} else {
-				g.primaryDown = false
-				g.pressed = false
-				g.activeTicket = 0
-				g.observedUp = false
-				g.hadFocus = false
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
-			}
-			edgesOK := g.probe == nil || g.pressedEdges == g.probe.DisabledEdges()
-			focusOK := !g.hadFocus || ui.Untrack(btn.Focused)
-			ownerOK := g.readOwnerGen == nil || g.pressedOwnerGen == g.readOwnerGen()
-			disNow := (g.probe != nil && g.probe.IsDisabledSync()) || (g.isDisabled != nil && g.isDisabled())
-			if !g.primaryDown || !g.pressed || g.activeTicket == 0 || !g.observedUp || !edgesOK || !focusOK || !ownerOK || disNow {
-				g.blockNextClick()
-			}
-			g.primaryDown = false
-			g.pressed = false
-			g.activeTicket = 0
-			g.observedUp = false
-			g.hadFocus = false
-		case ui.PointerCancel:
-			g.primaryDown = false
-			g.pressed = false
-			g.activeTicket = 0
-			g.observedUp = false
-			g.hadFocus = false
-			g.blocked = false
-		}
-	})
-
-	btn.OnKey(func(ui.KeyEvent) bool {
-		g.blocked = false
-		return false
-	})
-
-	return g
-}
-
-// attachPressReleaseGuardNoPointer protects a clickable element without
-// attaching Element.OnPointer, allowing enclosing scroll containers to pan
-// natively under touch gestures (both quick swipes and held pans).
-func attachPressReleaseGuardNoPointer(
-	btn ui.Element,
-	probe *paintutil.ControlProbe,
-	isDisabled func() bool,
-	readOwnerGen func() uint64,
-	onPressState func(down, canceled bool),
-) *pressReleaseGuard {
-	c := ui.Current()
-	g := &pressReleaseGuard{
-		c:            c,
-		btn:          btn,
-		probe:        probe,
-		alive:        true,
-		readOwnerGen: readOwnerGen,
-		isDisabled:   isDisabled,
-	}
-	if !btn.Valid() {
-		return g
-	}
-	g.observe()
-
-	btn.OnPress(func(down bool) {
+	tab.OnPress(func(down bool) {
 		if down {
-			g.pressSeq++
-			g.activeTicket = g.pressSeq
-			g.pressed = true
-			g.hadFocus = ui.Untrack(btn.Focused)
-			g.blocked = false
-			if !g.fromPointer && g.readOwnerGen != nil {
-				g.pressedOwnerGen = g.readOwnerGen()
+			blocked = false
+			if !pointer {
+				owner = st.currentSelOwnerGen()
 			}
-			if g.probe != nil {
-				g.pressedEdges = g.probe.DisabledEdges()
+			edges, focused = st.probe.DisabledEdges(), ui.Untrack(tab.Focused)
+		} else {
+			if pointer && !released || edges != st.probe.DisabledEdges() || owner != st.currentSelOwnerGen() ||
+				focused && !ui.Untrack(tab.Focused) || st.probe.IsDisabledSync() || disabled() {
+				reject()
 			}
-			if onPressState != nil {
-				onPressState(true, false)
-			}
-			return
+			pointer, primary, released = false, false, false
 		}
-		edgesOK := g.probe == nil || g.pressedEdges == g.probe.DisabledEdges()
-		focusOK := !g.hadFocus || ui.Untrack(btn.Focused)
-		ownerOK := g.readOwnerGen == nil || g.pressedOwnerGen == g.readOwnerGen()
-		disNow := (g.probe != nil && g.probe.IsDisabledSync()) || (g.isDisabled != nil && g.isDisabled())
-		obsOK := !g.fromPointer || (g.primaryDown && g.observedUp)
-		canceled := g.canceled
-		if !g.pressed || g.activeTicket == 0 || !obsOK || !edgesOK || !focusOK || !ownerOK || disNow {
-			g.blockNextClick()
-		}
-		g.primaryDown = false
-		g.pressed = false
-		g.activeTicket = 0
-		g.fromPointer = false
-		g.observedUp = false
-		g.canceled = false
-		g.hadFocus = false
-		if onPressState != nil {
-			onPressState(false, canceled)
-		}
+		row.setPressed(st, down && !disabled(), canceled)
+		canceled = false
 	})
-
-	btn.OnKey(func(ui.KeyEvent) bool {
-		g.blocked = false
-		g.fromPointer = false
-		return false
-	})
-
-	return g
-}
-
-// AllowClick checks whether the current activation can still reach the action.
-func (g *pressReleaseGuard) AllowClick() bool {
-	if g == nil || !g.alive {
-		return false
+	return func() bool {
+		ui.Flush()
+		veto := blocked
+		blocked = false
+		return !veto && st.alive && tab.Valid() && !st.probe.IsDisabledSync() && !disabled()
 	}
-	ui.Flush()
-	if g.blocked {
-		g.blocked = false
-		return false
-	}
-	if g.probe != nil && g.probe.IsDisabledSync() {
-		return false
-	}
-	if g.isDisabled != nil && g.isDisabled() {
-		return false
-	}
-	return true
 }

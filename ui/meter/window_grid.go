@@ -57,12 +57,12 @@ func paintCompactionStrip(p *ui.Painter, fp *mount.FramePacer, pace motion.Frame
 func mountContextWindowGrid(
 	c *ui.Context,
 	alive *bool,
-	probe *hostProbe,
+	probe *motionHost,
 	readSnap func() ContextSnapshot,
 	readComp func() ContextCompaction,
 	readThreshold func() float64,
-	planMemo ui.Reader[contextUsagePlanResult],
-	targetIdxMemo ui.Reader[compactionTargetIndex],
+	planMemo ui.Reader[*contextUsagePlanResult],
+	targetIdxMemo ui.Reader[*compactionTargetIndex],
 	tr *contextWindowTransition,
 	ic *inspectionController,
 	activeKeyMemo ui.Reader[struct {
@@ -77,7 +77,7 @@ func mountContextWindowGrid(
 	metricsRevSig ui.Reader[uint64],
 	ambientPace ui.Reader[motion.FramePace],
 ) {
-	labelMemo := ui.NewMemo(func() string {
+	label := func() string {
 		snap := readSnap()
 		res := planMemo.Get()
 		loc := i18n.ResolveLocaleIn(c)
@@ -89,13 +89,13 @@ func mountContextWindowGrid(
 		return i18n.TextFor(loc, "usageContext", nil) + " · " +
 			metercore.FormatContextUsageAmount(toCoreAmount(snap.Used)) +
 			" / " + metercore.FormatContextUsageAmount(toCoreAmount(snap.Window))
-	})
+	}
 
-	affectedMemo := ui.NewMemo(func() [metercore.WindowCells]bool {
+	affectedMemo := readers.Memo(func() [metercore.WindowCells]bool {
 		var affected [metercore.WindowCells]bool
 		snap := readSnap()
 		res := planMemo.Get()
-		projectCompactionAffectedLinear(toCoreAmount(snap.Window), res.plan.Items, targetIdxMemo.Get(), &affected)
+		projectCompactionAffectedLinear(toCoreAmount(snap.Window), res.plan.Items, *targetIdxMemo.Get(), &affected)
 		return affected
 	})
 
@@ -136,8 +136,8 @@ func mountContextWindowGrid(
 			}
 			return
 		}
-		items := planMemo.Peek().plan.Items
-		if len(items) == 0 || tr.grid.Side <= 0 {
+		plan := planMemo.Peek()
+		if plan == nil || len(plan.plan.Items) == 0 || tr.grid.Side <= 0 {
 			if hasHoveredCell.Peek() {
 				hasHoveredCell.Set(false)
 				ic.ClearHover()
@@ -147,7 +147,7 @@ func mountContextWindowGrid(
 		idx := tr.grid.CellAt(localX+tr.gridOriginX, localY+tr.gridOriginY)
 		if idx >= 0 && idx < len(tr.cells) {
 			cellKey := tr.cells[idx].key
-			for _, it := range items {
+			for _, it := range plan.plan.Items {
 				if it.Key == cellKey {
 					hoveredCellKey.Set(cellKey)
 					hasHoveredCell.Set(true)
@@ -207,7 +207,7 @@ func mountContextWindowGrid(
 		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
 		mount.Keyed(readRole, func(rk gridRoleKey) {
 			sem := ui.Box().Style(paintutil.CanvasStyle).
-				PassThrough(true).IgnoreInput(true).Label(labelMemo.Get)
+				PassThrough(true).IgnoreInput(true).Label(label)
 			if rk.known {
 				sem.Role(ui.RoleMeter).Range(0, rk.limit, func() float64 { return planMemo.Get().plan.Used })
 			} else {
@@ -227,7 +227,7 @@ func mountContextWindowGrid(
 		szDis := disSize.Get().Width > 1.5
 		return dis || szDis
 	})
-	ui.Watch(disSize.Get, func(sz, _ ui.Size) {
+	readers.WatchSnapshot(disSize.Get, func(sz, _ ui.Size) {
 		if !*alive {
 			return
 		}
@@ -246,7 +246,7 @@ func mountContextWindowGrid(
 
 	// Cancel animation timer immediately on stop conditions and repaint on visual changes.
 	watchGridInit := false
-	ui.WatchFunc(func() [7]any {
+	readers.WatchFunc(func() [7]any {
 		return [7]any{
 			metricsRevSig.Get(),
 			activeKeyMemo.Get(),
@@ -260,7 +260,7 @@ func mountContextWindowGrid(
 		if !*alive {
 			return
 		}
-		isRunning := ui.Untrack(readComp).Phase == ContextCompactionRunning
+		isRunning := readers.UntrackValue(readComp).Phase == ContextCompactionRunning
 		still := gridStillMemo.Peek()
 		if still || !isRunning {
 			fp.Cancel()
@@ -296,10 +296,10 @@ func mountContextWindowGrid(
 		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 		surfaceCol := paintutil.PainterColor(p, tok, tok.Surface.Subtle)
 		borderCol := paintutil.PainterColor(p, tok, tok.Border.Control)
-		comp := ui.Untrack(readComp)
+		comp := readers.UntrackValue(readComp)
 		phase, summary := comp.Phase, comp.SummaryCategoryID
 		epoch := compCtrl.phaseAtSig.Peek()
-		threshold := ui.Untrack(readThreshold)
+		threshold := readers.UntrackValue(readThreshold)
 		affected := affectedMemo.Peek()
 		act := activeKeyMemo.Peek()
 		curP := tr.progressAnim.Peek()

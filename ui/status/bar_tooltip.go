@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -366,7 +367,7 @@ func (ctrl *barTooltipController) mountOverlay(
 				}),
 			)
 
-			ui.Watch(panel.Size().Get, func(sz, _ ui.Size) {
+			readers.WatchSnapshot(panel.Size().Get, func(sz, _ ui.Size) {
 				if sz.Width > 0 && sz.Height > 0 {
 					if panelSizeSig.Peek() != sz {
 						panelSizeSig.Set(sz)
@@ -421,8 +422,7 @@ func (ctrl *barTooltipController) mountOverlay(
 					)
 				})
 
-				hasDesc := ui.NewMemo(func() bool { return ctrl.lastSnapSig.Get().seg.Description != "" })
-				ui.Show(hasDesc, func() {
+				ui.Show(func() bool { return ctrl.lastSnapSig.Get().seg.Description != "" }, func() {
 					ui.Text(func() string { return ctrl.lastSnapSig.Get().seg.Description }).Style(
 						s.Width(s.Fill),
 						s.MinWidth(0),

@@ -18,21 +18,20 @@ func menuGlyph(
 	highlighted ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	showHalo := ui.NewMemo(func() bool {
-		if icon.Get() == nil {
-			return false
-		}
-		tok := tokens.Get()
-		_, draw := menucore.ResolveGlyphHaloOpacity(
-			readers.Flag(highlighted),
-			tok.Traits.SuppressShadows,
-			tok.Mode == theme.AppearanceDark,
-		)
-		return draw
-	})
 
 	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true).Children(func() {
-		ui.Show(showHalo, func() {
+		ui.Show(func() bool {
+			if icon.Get() == nil {
+				return false
+			}
+			tok := tokens.Get()
+			_, draw := menucore.ResolveGlyphHaloOpacity(
+				readers.Flag(highlighted),
+				tok.Traits.SuppressShadows,
+				tok.Mode == theme.AppearanceDark,
+			)
+			return draw
+		}, func() {
 			ui.Dynamic(func() {
 				svg := icon.Get()
 				if svg == nil {

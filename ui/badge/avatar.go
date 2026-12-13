@@ -90,22 +90,16 @@ const (
 // Invisible hides the presence indicator and its status from the accessible
 // name while keeping the avatar visible.
 func PresenceAvatar[V PresenceAvatarOptionsValue](o V) ui.Element {
+	return mountPresenceAvatar(o)
+}
+
+func mountPresenceAvatar(o any) ui.Element {
 	c := ui.Current()
-	baseTokens := theme.TokensOf()
 	readOpts, optsDyn, initOpts := readers.LiveSource[PresenceAvatarOptions](o)
-
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	tokens := ui.NewMemo(func() *theme.Tokens {
-		if nt := overrideTheme.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-		return baseTokens.Get()
-	})
-
 	renderTarget := func() {
-		host := ui.Box().AccessHidden(true).Style(
+		host := ui.Box().AccessHidden(true)
+		tokens := paintutil.ObserveTheme(host)
+		host.Style(
 			s.NoShrink(true),
 			s.Overflow(s.Clip),
 			s.Align(s.Center),
@@ -174,19 +168,9 @@ func PresenceAvatar[V PresenceAvatarOptionsValue](o V) ui.Element {
 			default:
 				var txt ui.Element
 				if optsDyn {
-					txt = ui.Text(func() string {
-						opts := readOpts()
-						if opts.Monogram != "" {
-							return opts.Monogram
-						}
-						return avatarInitials(opts.Name)
-					})
+					txt = ui.Text(func() string { return avatarText(readOpts()) })
 				} else {
-					mono := initOpts.Monogram
-					if mono == "" {
-						mono = avatarInitials(initOpts.Name)
-					}
-					txt = ui.Text(mono)
+					txt = ui.Text(avatarText(initOpts))
 				}
 				txt.AccessHidden(true).Style(
 					s.FontWeight(s.Semibold),
@@ -203,38 +187,15 @@ func PresenceAvatar[V PresenceAvatarOptionsValue](o V) ui.Element {
 		}
 
 		host.Children(func() {
-			mountThemeProbeDirect(c, baseTokens, overrideTheme, &alive)
 			if optsDyn {
-				mount.Keyed(func() avatarContentKind {
-					opts := readOpts()
-					switch {
-					case opts.Image != nil:
-						return avatarContentImage
-					case opts.Icon != nil:
-						return avatarContentIcon
-					default:
-						return avatarContentText
-					}
-				}, renderContent)
+				mount.Keyed(func() avatarContentKind { return avatarKind(readOpts()) }, renderContent)
 			} else {
-				switch {
-				case initOpts.Image != nil:
-					renderContent(avatarContentImage)
-				case initOpts.Icon != nil:
-					renderContent(avatarContentIcon)
-				default:
-					renderContent(avatarContentText)
-				}
+				renderContent(avatarKind(initOpts))
 			}
 		})
 	}
 
-	var box ui.Element
-	if optsDyn {
-		box = BadgeBox(func() Options { return avatarBadgeOptions(readOpts()) }, renderTarget)
-	} else {
-		box = BadgeBox(avatarBadgeOptions(initOpts), renderTarget)
-	}
+	box := mountBadgeBox(func() Options { return avatarBadgeOptions(readOpts()) }, optsDyn, avatarBadgeOptions(initOpts), renderTarget)
 
 	computeAccLabel := func() string {
 		opts := readOpts()
@@ -271,4 +232,21 @@ func PresenceAvatar[V PresenceAvatarOptionsValue](o V) ui.Element {
 		}
 	}
 	return box
+}
+
+func avatarKind(o PresenceAvatarOptions) avatarContentKind {
+	if o.Image != nil {
+		return avatarContentImage
+	}
+	if o.Icon != nil {
+		return avatarContentIcon
+	}
+	return avatarContentText
+}
+
+func avatarText(o PresenceAvatarOptions) string {
+	if o.Monogram != "" {
+		return o.Monogram
+	}
+	return avatarInitials(o.Name)
 }

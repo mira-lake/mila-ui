@@ -109,14 +109,10 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 		s.MinWidth(0),
 		s.Gap(theme.SpaceControl),
 	)
-	if disOptDyn {
-		root.AccessDisabled(readOwnDisabled)
-	} else if o.Disabled {
-		root.AccessDisabled(true)
-	}
+	bindAccess(root, readOwnDisabled, disOptDyn, o.Disabled)
 
-	probe := attachHostProbe(root, nil)
-	tokens := probe.palette
+	probe := observeMotion(root)
+	tokens := probe.Tokens()
 	availability := probe.availability(root, readOwnDisabled, reduced)
 
 	ic := newInspectionController()
@@ -128,7 +124,7 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 		tone     s.Color
 		segments []UsageSegment
 	}
-	planMemo := ui.NewMemoFunc(func() usagePlanSnap {
+	planMemo := ui.NewMemoFunc(func() *usagePlanSnap {
 		tok := tokens.Get()
 		loc := i18n.ResolveLocaleIn(c)
 		segs := readSegments()
@@ -142,7 +138,7 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 			segIn, i18n.TextFor(loc, "usageUsed", nil), i18n.TextFor(loc, "usageFree", nil),
 		)
 		if !plan.Classification.Valid {
-			return usagePlanSnap{plan: plan, segments: segs}
+			return &usagePlanSnap{plan: plan, segments: segs}
 		}
 		cls := plan.Classification
 		unit := readUnit()
@@ -157,7 +153,7 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 			tone = tok.Status.Warning.Text
 		}
 		cols := resolveUsageTrackColors(nil, *tok, segs, plan.Items)
-		return usagePlanSnap{
+		return &usagePlanSnap{
 			plan:     plan,
 			colors:   cols,
 			status:   statusStr,
@@ -168,15 +164,15 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 
 	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, availability.disabled)
 
-	trackDataMemo := ui.NewMemoFunc(func() usageTrackData {
+	trackDataMemo := ui.NewMemoFunc(func() *usageTrackData {
 		ps := planMemo.Get()
 		if !ps.plan.Classification.Valid {
-			return usageTrackData{}
+			return &usageTrackData{}
 		}
 		lbl := readLabel()
 		cls := ps.plan.Classification
 		comparable := ps.plan.Validation.Comparable
-		return usageTrackData{
+		return &usageTrackData{
 			items:       ps.plan.Items,
 			colors:      ps.colors,
 			denominator: ps.plan.Denominator,
@@ -189,8 +185,6 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 		}
 	}, nil)
 
-	validMemo := ui.NewMemo(func() bool { return planMemo.Get().plan.Classification.Valid })
-
 	// Escape clears pinned inspection; bubble cleanly when nothing is pinned.
 	root.OnKey(ic.escape(availability.unavailable))
 
@@ -199,7 +193,7 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 	}
 
 	overview := func() {
-		ui.Show(validMemo, func() {
+		ui.Show(func() bool { return planMemo.Get().plan.Classification.Valid }, func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 				renderLabel()
 				mountUsageInspectionHeadline(c, &alive, probe, readUsed, readLimit, readUnit, trackDataMemo, activeIdxMemo, tokens, availability.instant)
@@ -249,7 +243,7 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 				paintUnknownTrack(p, r, paintutil.PainterColor(p, tok, tok.Border.Control), tok.Radius.Control)
 			})
-			ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+			readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
 				if alive && unkTrack.Valid() {
 					unkTrack.Repaint()
 				}
@@ -258,13 +252,11 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 	}
 
 	breakdown := func() {
-		showBreakdown := ui.NewMemo(func() bool {
+		ui.Show(func() bool {
 			ps := planMemo.Get()
 			return ps.plan.Classification.Valid && !readCompact() && len(ps.segments) > 0
-		})
-		ui.Show(showBreakdown, func() {
-			isComp := ui.NewMemo(func() bool { return planMemo.Get().plan.Validation.Comparable })
-			ui.Show(isComp, func() {
+		}, func() {
+			ui.Show(func() bool { return planMemo.Get().plan.Validation.Comparable }, func() {
 				legend := usageLegendView{probe, ic, activeIdxMemo, tokens, availability.unavailable, availability.instant}
 				legend.mount(quantityLegend, func() legendRows {
 					d := trackDataMemo.Get()
@@ -304,11 +296,7 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 			s.MinWidth(0),
 			s.Gap(theme.SpaceControl),
 		)
-		if disOptDyn {
-			inner.Disabled(readOwnDisabled)
-		} else if o.Disabled {
-			inner.Disabled(true)
-		}
+		bindDisabled(inner, readOwnDisabled, disOptDyn, o.Disabled)
 		inner.Children(func() {
 			if o.Layout == nil {
 				overview()
