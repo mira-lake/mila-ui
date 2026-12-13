@@ -1,6 +1,7 @@
 package readers
 
 import (
+	"context"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -17,11 +18,11 @@ func TestSameReaderValues(t *testing.T) {
 	if !Same(first, first) || Same(first, second) || Same(first, (*ui.Signal[bool])(nil)) {
 		t.Fatal("expected reader identity to be independent of the current value")
 	}
-	if !Same[bool](nil, mapReader(nil)) || !Same[bool](sliceReader(nil), (*ui.Signal[bool])(nil)) {
+	if !Same(nil, mapReader(nil)) || !Same(sliceReader(nil), (*ui.Signal[bool])(nil)) {
 		t.Fatal("absent readers should be equivalent")
 	}
 	opaque := valueReader{mapReader{}}
-	if Same[bool](opaque, opaque) || !Same[bool](&opaque, &opaque) {
+	if Same(opaque, opaque) || !Same(&opaque, &opaque) {
 		t.Fatal("only the pointer to the wrapper supports equality")
 	}
 }
@@ -81,5 +82,70 @@ func TestIsNilWithoutSampling(t *testing.T) {
 		if IsNil(r) {
 			t.Errorf("treated present %T as nil", r)
 		}
+	}
+}
+
+func TestMemoUntrackAndWatchFunc(t *testing.T) {
+	ui.TakeTurn(t)
+	type pair struct{ a, b int }
+	src := ui.NewSignal(0)
+	ready := make(chan int, 1)
+	var runs, watchRuns int
+	var lastPair pair
+	tt := ui.NewTester(func() {
+		asyncSrc := ui.NewAsync(func() int { return 1 }, func(ctx context.Context, _ int) (int, error) {
+			select {
+			case v := <-ready:
+				return v, nil
+			case <-ctx.Done():
+				return 0, ctx.Err()
+			}
+		})
+		m := Memo(func() pair {
+			runs++
+			v := src.Get()
+			return pair{v / 2, v % 2}
+		})
+		WatchFunc(m.Get, func(cur, _ pair) {
+			watchRuns++
+			lastPair = cur
+		}, func(a, b pair) bool { return a.a == b.a })
+
+		if got := UntrackValue(func() int { return src.Get() }); got != 0 {
+			t.Fatalf("UntrackValue = %d, want 0", got)
+		}
+		var untracked int
+		Untrack(func() { untracked = src.Get() })
+		if untracked != 0 {
+			t.Fatalf("Untrack = %d, want 0", untracked)
+		}
+
+		am := Memo(func() int { return asyncSrc.Get() })
+		ui.Text(func() string {
+			if am.Get() > 0 {
+				return "ready"
+			}
+			return "zero"
+		})
+	}, 40, 40)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if watchRuns != 1 || lastPair != (pair{0, 0}) {
+		t.Fatalf("initial watchRuns=%d lastPair=%+v", watchRuns, lastPair)
+	}
+	src.Set(1) // same a=0, different b=1 -> watch equality skips
+	tt.Frame()
+	if watchRuns != 1 {
+		t.Fatalf("equal WatchFunc triggered: watchRuns=%d", watchRuns)
+	}
+	src.Set(2) // a=1 -> watch runs
+	tt.Frame()
+	if watchRuns != 2 || lastPair != (pair{1, 0}) {
+		t.Fatalf("after change watchRuns=%d lastPair=%+v", watchRuns, lastPair)
+	}
+	ready <- 5
+	tt.Frame()
+	if runs < 3 {
+		t.Fatalf("unexpected memo runs=%d", runs)
 	}
 }

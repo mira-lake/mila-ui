@@ -42,7 +42,7 @@ func (l List[T]) Snapshot() func() []T {
 // InitialList caches a function input. Direct slices remain borrowed.
 func InitialList[T any, V ui.ListValue[T]](v V) (func() []T, bool, []T) {
 	if fn, ok := any(v).(func() []T); ok && fn != nil {
-		m := ui.NewMemoFunc(fn, nil)
+		m := MemoFunc(fn, nil)
 		return m.Get, true, m.Peek()
 	}
 	return firstSample[T](v, SplitList[T](v))
@@ -61,5 +61,5 @@ func firstSample[T any, V ui.ListValue[T]](v V, l List[T]) (func() []T, bool, []
 	if r, ok := any(v).(ui.Reader[[]T]); ok {
 		return l.Live, true, r.Peek()
 	}
-	return l.Live, true, ui.Untrack(l.Live)
+	return l.Live, true, UntrackValue(l.Live)
 }

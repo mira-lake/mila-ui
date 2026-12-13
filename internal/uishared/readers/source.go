@@ -32,14 +32,14 @@ func CloneSource[T any](value any, clone func(T) T) (func() T, bool) {
 // Source reads an option struct accepted by a component's public type
 // constraint. A function is sampled on demand and shared across consumers.
 func Source[T any](value any) (func() T, bool, T) {
-	return source(value, func(read func() T) *ui.Memo[T] {
-		return ui.NewMemoFunc(read, nil)
+	return source(value, func(read func() T) ui.Reader[T] {
+		return MemoFunc(read, nil)
 	})
 }
 
 // ComparableSource skips equal publications from a function input.
 func ComparableSource[T comparable](value any) (func() T, bool, T) {
-	return source(value, ui.NewMemo[T])
+	return source(value, Memo[T])
 }
 
 // LiveSource samples a function at each read, including at event time.
@@ -47,7 +47,7 @@ func LiveSource[T any](value any) (func() T, bool, T) {
 	return source[T](value, nil)
 }
 
-func source[T any](value any, cache func(func() T) *ui.Memo[T]) (func() T, bool, T) {
+func source[T any](value any, cache func(func() T) ui.Reader[T]) (func() T, bool, T) {
 	static, live := split[T](value)
 	if live == nil {
 		return Fixed(static), false, static
@@ -56,7 +56,7 @@ func source[T any](value any, cache func(func() T) *ui.Memo[T]) (func() T, bool,
 		return live, true, r.Peek()
 	}
 	if cache == nil {
-		return live, true, ui.Untrack(live)
+		return live, true, UntrackValue(live)
 	}
 	m := cache(live)
 	return m.Get, true, m.Peek()
@@ -74,7 +74,7 @@ func Resolve[T any](value T, override func() T) T {
 // one per subsequent notification.
 func InitialSlice[T any](value []T, override func() []T) (func() []T, bool, []T) {
 	read, dynamic := Slice(value, override)
-	return read, dynamic, ui.Untrack(read)
+	return read, dynamic, UntrackValue(read)
 }
 
 // Pointer snapshots the pointed-to options, including callback fields.
@@ -94,24 +94,33 @@ func Pointer[T any](value *T, override func() *T) (func() *T, bool) {
 
 // Optional compares both presence and value for nullable data.
 func Optional[T comparable](value *T, override func() *T) (func() (T, bool), bool) {
-	type sample struct {
-		value T
-		ok    bool
-	}
-	take := func(p *T) sample {
-		if p == nil {
-			return sample{}
-		}
-		return sample{*p, true}
-	}
 	if override == nil {
-		v := take(value)
-		return func() (T, bool) { return v.value, v.ok }, false
+		if value == nil {
+			var zero T
+			return func() (T, bool) { return zero, false }, false
+		}
+		v := *value
+		return func() (T, bool) { return v, true }, false
 	}
-	m := ui.NewMemo(func() sample { return take(override()) })
+	var cur T
+	var curOK, has bool
+	var ver uint64
+	m := ui.NewMemo(func() uint64 {
+		p := override()
+		var next T
+		nextOK := p != nil
+		if nextOK {
+			next = *p
+		}
+		if !has || nextOK != curOK || next != cur {
+			cur, curOK, has = next, nextOK, true
+			ver++
+		}
+		return ver
+	})
 	return func() (T, bool) {
-		v := m.Get()
-		return v.value, v.ok
+		m.Get()
+		return cur, curOK
 	}, true
 }
 
@@ -135,7 +144,7 @@ func SlotSource(value func(), override func() func()) (func() Slot, bool) {
 	if override == nil {
 		return Fixed(sample(value)), false
 	}
-	m := ui.NewMemoFunc(func() Slot { return sample(override()) }, func(a, b Slot) bool {
+	m := MemoFunc(func() Slot { return sample(override()) }, func(a, b Slot) bool {
 		return a.Build == nil && b.Build == nil
 	})
 	return m.Get, true

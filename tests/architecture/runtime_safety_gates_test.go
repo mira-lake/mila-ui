@@ -327,7 +327,8 @@ func (f *runtimeFlow) value(expr ast.Expr) flowValue {
 				return f.value(e.Args[0])
 			}
 		}
-		if packageFunction(calledObject(e.Fun, f.info), mygoUIImportPath, "Untrack") && len(e.Args) == 1 {
+		if (packageFunction(calledObject(e.Fun, f.info), mygoUIImportPath, "Untrack") ||
+			packageFunction(calledObject(e.Fun, f.info), modulePath+"/internal/uishared/readers", "UntrackValue")) && len(e.Args) == 1 {
 			return f.callValue(e.Args[0], f.info.TypeOf(e))
 		}
 		return f.callValue(e.Fun, f.info.TypeOf(e))

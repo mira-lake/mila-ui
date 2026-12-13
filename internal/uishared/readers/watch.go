@@ -18,3 +18,18 @@ func WatchSnapshot[T comparable](read func() T, apply func(T, T)) {
 		return previous == next
 	})
 }
+
+// WatchFunc shares MyGo's watcher across component-specific types with custom
+// equality (or nil equal to apply on every publication).
+func WatchFunc[T any](read func() T, apply func(T, T), equal func(a, b T) bool) {
+	var next, previous T
+	ui.WatchFunc(func() struct{} {
+		next = read()
+		return struct{}{}
+	}, func(_, _ struct{}) {
+		apply(next, previous)
+		previous = next
+	}, func(_, _ struct{}) bool {
+		return equal != nil && equal(previous, next)
+	})
+}

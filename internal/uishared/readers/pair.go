@@ -32,4 +32,4 @@ type Func[T any] func() T
 func (f Func[T]) Get() T { return f() }
 
 // Peek samples the getter without subscribing.
-func (f Func[T]) Peek() T { return ui.Untrack(f) }
+func (f Func[T]) Peek() T { return UntrackValue(f) }

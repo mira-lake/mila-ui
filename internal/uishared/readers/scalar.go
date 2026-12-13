@@ -20,7 +20,7 @@ func boolSource(value any, memo bool) (func() bool, bool, bool) {
 	switch v := value.(type) {
 	case func() bool:
 		if v != nil && !memo {
-			return v, true, ui.Untrack(v)
+			return v, true, UntrackValue(v)
 		}
 		return InitialBool(false, v)
 	case *ui.Signal[bool], *ui.Memo[bool], *ui.Async[bool]:
@@ -67,7 +67,7 @@ func stringSource(value any, mode stringSampling) (func() string, bool, string) 
 		if mode == deferredString {
 			return v, true, ""
 		}
-		return v, true, ui.Untrack(v)
+		return v, true, UntrackValue(v)
 	case *ui.Signal[string], *ui.Memo[string], *ui.Async[string]:
 		r := v.(ui.Reader[string])
 		if IsNil(r) {

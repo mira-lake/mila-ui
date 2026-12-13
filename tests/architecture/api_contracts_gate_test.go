@@ -281,8 +281,17 @@ func stateSDKMember(f productionFile, expr ast.Expr) string {
 		// A live source and a deferred row builder, as in a reactive For.
 		return "For"
 	}
-	if gateMember(f, expr, modulePath+"/internal/uishared/readers") == "WatchSnapshot" {
+	switch gateMember(f, expr, modulePath+"/internal/uishared/readers") {
+	case "WatchSnapshot":
 		return "Watch"
+	case "WatchFunc":
+		return "WatchFunc"
+	case "Memo":
+		return "NewMemo"
+	case "MemoFunc":
+		return "NewMemoFunc"
+	case "Untrack", "UntrackValue":
+		return "Untrack"
 	}
 	return gateMember(f, expr, mygoUIImportPath)
 }

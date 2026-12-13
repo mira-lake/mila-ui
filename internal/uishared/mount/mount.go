@@ -149,7 +149,7 @@ func BindReader[T comparable](owner ui.Reader[T], retire func(T)) *Binding[T] {
 	if readers.IsNil(owner) {
 		return b
 	}
-	ui.Watch(owner.Get, func(next, _ T) {
+	readers.WatchSnapshot(owner.Get, func(next, _ T) {
 		b.Set(next, retire)
 	})
 	return b
@@ -164,7 +164,7 @@ func BindFunc[T comparable](owner func() T, retire func(T)) *Binding[T] {
 	if owner == nil {
 		return b
 	}
-	ui.Watch(owner, func(next, _ T) {
+	readers.WatchSnapshot(owner, func(next, _ T) {
 		b.Set(next, retire)
 	})
 	return b

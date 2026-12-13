@@ -9,7 +9,7 @@ import (
 
 // IsNil reports whether r is absent, including a typed nil inside an interface.
 // It does not read the value or subscribe the caller to changes.
-func IsNil[T any](r ui.Reader[T]) bool {
+func IsNil(r any) bool {
 	return r == nil || nilValue(r)
 }
 
@@ -25,10 +25,75 @@ func nilValue(r any) bool {
 
 // Same treats absent readers as equivalent. For live readers it uses Go
 // equality only when the values, including nested interfaces, support it.
-func Same[T any](a, b ui.Reader[T]) bool {
+func Same(a, b any) bool {
 	missingA, missingB := IsNil(a), IsNil(b)
 	if missingA || missingB {
 		return missingA && missingB
 	}
 	return reflect.ValueOf(a).Comparable() && reflect.ValueOf(b).Comparable() && a == b
+}
+
+// Untrack runs fn without subscribing to reactive reads, sharing one MyGo
+// Untrack instantiation across callers.
+func Untrack(fn func()) {
+	ui.Untrack(func() struct{} {
+		fn()
+		return struct{}{}
+	})
+}
+
+// UntrackValue samples fn without subscribing using the shared Untrack call.
+func UntrackValue[T any](fn func() T) T {
+	var out T
+	Untrack(func() { out = fn() })
+	return out
+}
+
+type memoCell[T any] struct {
+	m   *ui.Memo[uint64]
+	cur T
+	ver uint64
+	has bool
+}
+
+func (c *memoCell[T]) Get() T {
+	c.m.Get()
+	return c.cur
+}
+
+func (c *memoCell[T]) Peek() T {
+	c.m.Peek()
+	return c.cur
+}
+
+// Memo caches a comparable computed value on a single shared ui.Memo[uint64]
+// so distinct struct or slice types do not stencil reactive.Memo[T].
+func Memo[T comparable](fn func() T) ui.Reader[T] {
+	c := &memoCell[T]{}
+	c.m = ui.NewMemo(func() uint64 {
+		next := fn()
+		if !c.has || next != c.cur {
+			c.cur = next
+			c.has = true
+			c.ver++
+		}
+		return c.ver
+	})
+	return c
+}
+
+// MemoFunc caches a computed value with an optional equality predicate on a
+// single shared ui.Memo[uint64]. A nil equal notifies on every recomputation.
+func MemoFunc[T any](fn func() T, equal func(a, b T) bool) ui.Reader[T] {
+	c := &memoCell[T]{}
+	c.m = ui.NewMemo(func() uint64 {
+		next := fn()
+		if !c.has || equal == nil || !equal(c.cur, next) {
+			c.cur = next
+			c.has = true
+			c.ver++
+		}
+		return c.ver
+	})
+	return c
 }
