@@ -99,13 +99,13 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 	readMin, _ := readers.Option(o.Min, o.MinFunc)
 	readMax, _ := readers.Option(o.Max, o.MaxFunc)
 	readStep, _ := readers.Option(o.Step, o.StepFunc)
-	readPrefix, prefixDyn := readers.Option(o.Prefix, o.PrefixFunc)
-	readSuffix, suffixDyn := readers.Option(o.Suffix, o.SuffixFunc)
-	readSize, _ := readers.Option(o.Size, o.SizeFunc)
-	readApp, _ := readers.Option(o.Appearance, o.AppearanceFunc)
+	prefix := fieldTextFor(o.Prefix, o.PrefixFunc)
+	suffix := fieldTextFor(o.Suffix, o.SuffixFunc)
+	readSize := readers.Value(o.Size, o.SizeFunc)
+	readApp := readers.Value(o.Appearance, o.AppearanceFunc)
 	readScrub, _ := readers.Option(o.Scrub, o.ScrubFunc)
 	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readRO, _ := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
+	readRO := readers.Live(o.ReadOnly, o.ReadOnlyFunc)
 	reduceReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	readLimits := func() numberLimits {
@@ -294,10 +294,12 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 
 	actions.watchBlur(c)
 
-	style := &numberStyle{
-		tokens: tokens, size: readSize, appearance: readApp,
-		disabled: disabledMemo, prefix: readPrefix, suffix: readSuffix,
+	state := fieldState{
+		size: readSize, appearance: readApp,
+		tokens: tokens, disabled: disabledMemo,
+		readOnly: readOnlyMemo, invalid: invalidMemo,
 	}
+	style := &numberStyle{fieldState: state, prefix: prefix, suffix: suffix}
 	setLabel := func(el ui.Element) {
 		if labelDyn {
 			el.Label(readLabel)
@@ -313,8 +315,10 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 	}
 
 	root.Children(func() {
-		frame = ui.Row().BaseStyle(inputFrameBase).DimDisabled(false)
-		style.frame(frame, readOnlyMemo, invalidMemo)
+		frame = newFieldFrame()
+		bindFrame(frame, readSize, func() fieldFrame {
+			return state.frame(frame, false, s.Color{})
+		})
 
 		renderEditor := func() {
 			ui.DynamicOn(b.editorGen.Get, func(gen uint64) {
@@ -355,7 +359,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 				ReadOnly(readOnlyMemo).
 				Value(canonicalMemo)
 			setLabel(slot)
-			style.display(slot, readOnlyMemo, readScrub)
+			style.display(slot, readScrub)
 
 			// Update accessible Range whenever limits/value change.
 			hadRange := false
@@ -394,7 +398,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 						},
 					}).AccessHidden(true).Style(
 						s.SingleLine(true),
-						s.Dynamic(func() s.Attr { return style.text(false) }),
+						s.Dynamic(func() s.Attr { return style.textStyle(false) }),
 					)
 				})
 			})
@@ -456,10 +460,10 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 		}
 
 		frame.Children(func() {
-			style.affix(readPrefix, prefixDyn, s.Padding(s.Pad(0, 4, 0, 12).Logical()))
+			style.affixText(prefix, numberPrefixStyle)
 			renderDisplay()
 			ui.Show(showEditorMemo, renderEditor)
-			style.affix(readSuffix, suffixDyn, s.Padding(s.Pad(0, 6, 0, 0).Logical()))
+			style.affixText(suffix, numberSuffixStyle)
 
 			ui.Row().Style(
 				s.NoShrink(true),

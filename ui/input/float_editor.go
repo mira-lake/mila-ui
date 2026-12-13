@@ -22,7 +22,7 @@ func floatMountEditor(readValue func() *ui.Signal[string], source *ui.Memo[*edit
 	return ed
 }
 
-func floatConfigureEditor(ed *ui.TextInputElement, o *FloatOptions, label floatText, password floatPassword, state floatState) {
+func floatConfigureEditor(ed *ui.TextInputElement, o *FloatOptions, label fieldText, password floatPassword, state fieldState) {
 	if label.dynamic {
 		ed.Element.Label(label.read)
 	} else if o.Label != "" {
@@ -55,7 +55,7 @@ func floatConfigureEditor(ed *ui.TextInputElement, o *FloatOptions, label floatT
 	}
 }
 
-func floatStyleEditor(ed *ui.TextInputElement, metrics *ui.Memo[floatMetrics], state floatState, lift *ui.Animated, hasLabel *ui.Memo[bool], placeholder func() string) {
+func floatStyleEditor(ed *ui.TextInputElement, metrics *ui.Memo[floatMetrics], state fieldState, lift *ui.Animated, hasLabel *ui.Memo[bool], placeholder func() string) {
 	ed.Placeholder(func() string {
 		ph := placeholder()
 		if ph == "" {
@@ -112,24 +112,7 @@ func floatStyleEditor(ed *ui.TextInputElement, metrics *ui.Memo[floatMetrics], s
 	)
 }
 
-type floatText struct {
-	read    func() string
-	dynamic bool
-}
-
-func floatTextFor(value string, fn func() string) floatText {
-	read, dynamic := readers.Option(value, fn)
-	return floatText{read: read, dynamic: dynamic}
-}
-
-func (t floatText) element() ui.Element {
-	if t.dynamic {
-		return ui.Text(t.read)
-	}
-	return ui.Text(t.read())
-}
-
-func (t floatText) caption(color func() s.Attr, link func(ui.Element) ui.Element) {
+func (t fieldText) caption(color func() s.Attr, link func(ui.Element) ui.Element) {
 	if !t.dynamic && t.read() == "" {
 		return
 	}
@@ -146,7 +129,7 @@ func (t floatText) caption(color func() s.Attr, link func(ui.Element) ui.Element
 	link(text)
 }
 
-func floatCaptions(editor ui.Element, state floatState, message, help floatText) {
+func floatCaptions(editor ui.Element, state fieldState, message, help fieldText) {
 	message.caption(func() s.Attr {
 		tok := state.tokens.Get()
 		return s.Of(

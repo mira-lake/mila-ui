@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -103,81 +102,11 @@ func PasswordInput(value *ui.Signal[string], o Options) *ui.TextInputElement {
 	return Input(value, o)
 }
 
-func filledInputSurface(tok theme.Tokens) s.Color {
-	switch {
-	case tok.Traits.FlatRestingSurfaces:
-		return tok.Surface.Canvas.Mix(tok.Text.Primary, .085)
-	case tok.Mode == theme.AppearanceDark:
-		return tok.Surface.Raised.Mix(tok.Text.Primary, .045)
-	default:
-		return tok.Surface.Base.Mix(tok.Text.Primary, .06)
-	}
-}
-
-func resolveFilledBorder(tok theme.Tokens, edge s.Color, invalid, focusWithin, hasCustomBorder, readOnly bool) (s.Color, bool) {
-	if !invalid && !focusWithin && !tok.HighContrast && !hasCustomBorder && !readOnly {
-		return s.Transparent, true
-	}
-	if !invalid && !hasCustomBorder && (focusWithin || tok.HighContrast) {
-		return tok.Border.Strong, false
-	}
-	return edge, false
-}
-
-func drawFilledBottomRule(p *ui.Painter, r ui.Rect, color s.Color, radius float32) {
-	if r.W <= 0 || r.H <= 0 {
-		return
-	}
-	col := paintutil.Color(p.Theme(), color)
-	if col.A == 0 {
-		return
-	}
-	inset := min(radius*0.5, r.W*0.25)
-	y := r.Y + r.H - theme.BorderWidthBase*0.5
-	p.Line(r.X+inset, y, r.X+r.W-inset, y, theme.BorderWidthBase, col)
-}
-
-func paintUnderlinedFocusBar(p *ui.Painter, r ui.Rect, tok *theme.Tokens, invalid bool) {
-	if r.W <= 0 || r.H <= 0 || tok == nil {
-		return
-	}
-	ring := tok.Focus.Ring
-	if invalid {
-		ring = tok.Focus.InvalidRing
-	}
-	ring = paintutil.Color(p.Theme(), ring)
-	width := tok.Focus.Width
-	if width <= 0 {
-		width = theme.BorderWidthStrong
-	}
-	bar := ui.Rect{X: r.X, Y: r.Y + r.H - width, W: r.W, H: width}
-	p.Fill(bar, ring, 0)
-}
-
-func effectiveControlRadius(tok *theme.Tokens, sz theme.ControlSize, app Appearance, pill bool) float32 {
-	if app == Underlined || app == Borderless {
-		return 0
-	}
-	if pill {
-		return tok.Radius.Pill
-	}
-	if sz == button.Compact || sz == button.Mini {
-		return tok.Radius.Small
-	}
-	return tok.Radius.Control
-}
-
 type inputSlotCtx struct {
-	c           *ui.Context
-	frame       ui.Element
-	tokens      ui.Reader[*theme.Tokens]
+	fieldState
 	rtl         ui.Reader[bool]
 	probe       *disabledProbe
 	ownDisabled func() bool
-	disabled    *ui.Memo[bool]
-	readOnly    *ui.Memo[bool]
-	size        func() theme.ControlSize
-	appearance  func() Appearance
 	readValue   func() *ui.Signal[string]
 	ownerGen    *ui.Signal[uint64]
 	editorRef   func() *ui.TextInputElement
@@ -191,24 +120,6 @@ type inputControlCfg struct {
 	after        func(*inputSlotCtx)
 	onEditor     func(ed *ui.TextInputElement)
 }
-
-type inputChromeSnap struct {
-	tok         *theme.Tokens
-	app         Appearance
-	radius      float32
-	focusWithin bool
-	disabled    bool
-	invalid     bool
-	filledQuiet bool
-}
-
-var inputFrameBase = s.Of(
-	s.Direction(s.Horizontal),
-	s.Width(s.Fill),
-	s.MinWidth(0),
-	s.Align(s.Center),
-	s.Gap(0),
-)
 
 func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.Element, *ui.TextInputElement) {
 	c := ui.Current()
@@ -227,24 +138,21 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
 	readPlaceholder, placeholderDyn := readers.Option(o.Placeholder, o.PlaceholderFunc)
-	readPrefix, prefixDyn := readers.Option(o.Prefix, o.PrefixFunc)
-	readSuffix, suffixDyn := readers.Option(o.Suffix, o.SuffixFunc)
-	readIcon, iconDyn := readers.Option(o.Icon, o.IconFunc)
-	readEndIcon, endIconDyn := readers.Option(o.EndIcon, o.EndIconFunc)
-	readSize, _ := readers.Option(o.Size, o.SizeFunc)
-	readApp, _ := readers.Option(o.Appearance, o.AppearanceFunc)
-	readBorderCol, _ := readers.Option(o.BorderColor, o.BorderColorFunc)
+	prefix := fieldTextFor(o.Prefix, o.PrefixFunc)
+	suffix := fieldTextFor(o.Suffix, o.SuffixFunc)
+	icon := fieldIconFor(o.Icon, o.IconFunc)
+	endIcon := fieldIconFor(o.EndIcon, o.EndIconFunc)
+	readSize := readers.Value(o.Size, o.SizeFunc)
+	readApp := readers.Value(o.Appearance, o.AppearanceFunc)
+	readBorderCol := readers.Value(o.BorderColor, o.BorderColorFunc)
 	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readRO, roDyn := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
-	readInv, invDyn := readers.Option(o.Invalid, o.InvalidFunc)
+	readRO := readers.Live(o.ReadOnly, o.ReadOnlyFunc)
+	readInv := readers.Live(o.Invalid, o.InvalidFunc)
 	readPass, passDyn := readers.Option(o.Password, o.PasswordFunc)
 	readMaxLen, maxLenDyn := readers.Option(o.MaxLength, o.MaxLengthFunc)
 
-	var readPill func() bool
-	if cfg.pill != nil {
-		m := ui.NewMemo(cfg.pill)
-		readPill = m.Get
-	} else {
+	readPill := cfg.pill
+	if readPill == nil {
 		readPill = readers.False
 	}
 
@@ -273,7 +181,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		})
 	}
 
-	frame := ui.Row().BaseStyle(inputFrameBase).DimDisabled(false)
+	frame := newFieldFrame()
 	if ownDisDyn {
 		frame.Disabled(readOwnDis)
 	} else if o.Disabled {
@@ -282,7 +190,11 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 	probe := attachDisabledProbe(frame, true, readOwnDis, nil)
 	tokens := probe.Tokens()
-	rtlReader := mount.WatchRTL(c, frame)
+	hasSlots := cfg.before != nil || cfg.after != nil
+	var rtlReader ui.Reader[bool]
+	if cfg.groupCorners != nil || hasSlots {
+		rtlReader = mount.WatchRTL(c, frame)
+	}
 
 	disabledMemo := ui.NewMemo(func() bool {
 		return readOwnDis() || probe.Get()
@@ -290,211 +202,46 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	readOnlyMemo := ui.NewMemo(readRO)
 	invalidMemo := ui.NewMemo(readInv)
 
-	focusWithinMemo := ui.NewMemo(func() bool {
-		return !disabledMemo.Get() && frame.FocusWithin()
-	})
-
-	computeFrameState := func() (tok *theme.Tokens, sz theme.ControlSize, app Appearance, radius float32, bg, edge s.Color, filledQuiet, borderless, dis, ro, inv, foc bool) {
-		tok = tokens.Get()
-		sz = readSize()
-		app = readApp()
-		dis = disabledMemo.Get()
-		ro = readOnlyMemo.Get()
-		inv = invalidMemo.Get()
-		foc = focusWithinMemo.Get()
-		borderless = app == Borderless
-		radius = effectiveControlRadius(tok, sz, app, readPill())
-
-		bg = tok.Surface.Inset
-		edge = tok.Border.Control
-		customBorder := readBorderCol()
-		hasCustomBorder := customBorder.IsSet()
-		if hasCustomBorder {
-			edge = resolveTokensColor(tok, customBorder)
-		}
-		switch app {
-		case Filled:
-			bg = filledInputSurface(*tok)
-			edge, filledQuiet = resolveFilledBorder(*tok, edge, inv, foc, hasCustomBorder, ro)
-		case Underlined:
-			bg = s.Transparent
-			radius = 0
-		case Borderless:
-			bg = s.Transparent
-			edge = s.Transparent
-			radius = 0
-		}
-		if ro && !borderless {
-			filledQuiet = false
-			edge = tok.Disabled.Border
-			if app != Underlined {
-				bg = tok.Disabled.Surface
-			} else {
-				bg = s.Transparent
-			}
-		}
-		if inv && !borderless {
-			edge = tok.Status.Danger.Mark
-		}
-		if dis {
-			filledQuiet = false
-			if !borderless {
-				edge = tok.Disabled.Border
-				if app != Underlined {
-					bg = tok.Disabled.Surface
-				}
-			}
-		}
-		if foc && !dis && !borderless && app == Underlined {
-			if inv {
-				edge = tok.Focus.InvalidRing
-			} else {
-				edge = tok.Focus.Ring
-			}
-		}
-		return
+	state := fieldState{
+		size: readSize, appearance: readApp,
+		tokens: tokens, disabled: disabledMemo,
+		readOnly: readOnlyMemo, invalid: invalidMemo,
 	}
-
-	frame.Style(s.Dynamic(func() s.Attr {
-		tok, sz, app, radius, bg, edge, _, borderless, dis, _, _, foc := computeFrameState()
-		var bwAttr s.Attr
-		switch app {
-		case Underlined:
-			bwAttr = s.BorderWidth(0, 0, theme.BorderWidthBase, 0)
-		case Borderless:
-			bwAttr = s.BorderWidth(0)
-		default:
-			bwAttr = s.BorderWidth(theme.BorderWidthBase)
-		}
-
-		radAttr := s.Radius(radius)
-		if cfg.groupCorners != nil && !borderless && app != Underlined {
-			first, last, trail := cfg.groupCorners()
+	groupCorners := cfg.groupCorners
+	bindFrame(frame, readSize, func() fieldFrame {
+		f := state.frame(frame, false, readBorderCol())
+		f.radius = effectiveControlRadius(f.tok, readSize(), f.app, readPill())
+		if groupCorners != nil && f.app != Underlined && f.app != Borderless {
+			f.grouped = true
+			f.left, f.right, f.trail = groupCorners()
 			if rtlReader.Get() {
-				first, last = last, first
-			}
-			r := tok.Radius.Control
-			var a, b, d, e float32
-			if first {
-				a, e = r, r
-			}
-			if last {
-				b, d = r, r
-			}
-			radAttr = s.Radius(a, b, d, e)
-			if trail {
-				bw := theme.BorderWidthBase
-				bwAttr = s.BorderWidth(s.Pad(bw, bw, bw, 0).Logical())
+				f.left, f.right = f.right, f.left
 			}
 		}
-
-		z := 0
-		if foc && !dis && !borderless {
-			z = 1
-		}
-
-		var disAttr s.Attr
-		if !borderless {
-			disBg := tok.Disabled.Surface
-			if app == Underlined {
-				disBg = s.Transparent
-			}
-			disAttr = s.Disabled(
-				s.Background(disBg),
-				s.BorderColor(tok.Disabled.Border),
-			)
-		}
-
-		return s.Of(
-			s.Height(sz.Height()),
-			s.Background(bg),
-			bwAttr,
-			s.BorderColor(edge),
-			radAttr,
-			s.ZIndex(z),
-			disAttr,
-		)
-	}))
-
-	// Mount passive chrome canvases for filled bottom rule and outer/underlined focus rings
-	// so caller Draw/DrawOver on returned elements are never clobbered.
-	bgCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
-	focusCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
-	readChrome := paintutil.Bind(func() inputChromeSnap {
-		tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
-		return inputChromeSnap{
-			tok:         tok,
-			app:         app,
-			radius:      radius,
-			focusWithin: foc,
-			disabled:    dis,
-			invalid:     inv,
-			filledQuiet: filledQuiet,
-		}
-	}, bgCanvas, focusCanvas)
-	if bgCanvas.Valid() {
-		bgCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-			chromeSnap := readChrome()
-			if p.Disabled() || chromeSnap.disabled || !chromeSnap.filledQuiet {
-				return
-			}
-			tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
-			if tok.Traits.StrokeElevation {
-				drawFilledBottomRule(p, r, tok.Border.Control, chromeSnap.radius)
-			}
-		})
-	}
-	if focusCanvas.Valid() {
-		focusCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			chromeSnap := readChrome()
-			if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin || chromeSnap.app == Borderless {
-				return
-			}
-			tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
-			if chromeSnap.app == Underlined {
-				paintUnderlinedFocusBar(p, r, tok, chromeSnap.invalid)
-				return
-			}
-			if !frame.Valid() || !focusCanvas.Valid() {
-				return
-			}
-			// The canvas sits inside the border. Measure the ring from the
-			// frame's outer edge, including when grouped edges differ.
-			outer, inner := frame.LayoutBounds(), focusCanvas.LayoutBounds()
-			r.X += outer.X - inner.X
-			r.Y += outer.Y - inner.Y
-			r.W, r.H = outer.W, outer.H
-			tok.PaintFocusRing(p, r, chromeSnap.radius, chromeSnap.invalid)
-		})
-	}
-
-	hasLeadingStatic := o.Icon != nil || o.Prefix != ""
-	leadingDyn := iconDyn || prefixDyn
-	hasLeadingMemo := ui.NewMemo(func() bool {
-		return readIcon() != nil || readPrefix() != ""
+		return f
 	})
 
-	hasTrailingStatic := o.Suffix != "" || o.EndIcon != nil
-	trailingDyn := suffixDyn || endIconDyn
-	hasTrailingMemo := ui.NewMemo(func() bool {
-		return readSuffix() != "" || readEndIcon() != nil
-	})
+	hasLeading := func() bool { return icon.present() || prefix.present() }
+	if icon.dynamic || prefix.dynamic {
+		hasLeading = ui.NewMemo(hasLeading).Get
+	}
+	hasTrailing := func() bool { return suffix.present() || endIcon.present() }
+	if suffix.dynamic || endIcon.dynamic {
+		hasTrailing = ui.NewMemo(hasTrailing).Get
+	}
 
 	var activeEditor *ui.TextInputElement
-	slotCtx := &inputSlotCtx{
-		c:           c,
-		frame:       frame,
-		tokens:      tokens,
-		rtl:         rtlReader,
-		probe:       probe,
-		ownDisabled: readOwnDis,
-		disabled:    disabledMemo,
-		readOnly:    readOnlyMemo,
-		size:        readSize,
-		appearance:  readApp,
-		readValue:   readValue,
-		ownerGen:    ownerGenSig,
-		editorRef:   func() *ui.TextInputElement { return activeEditor },
+	var slotCtx *inputSlotCtx
+	if hasSlots {
+		slotCtx = &inputSlotCtx{
+			fieldState:  state,
+			rtl:         rtlReader,
+			probe:       probe,
+			ownDisabled: readOwnDis,
+			readValue:   readValue,
+			ownerGen:    ownerGenSig,
+			editorRef:   func() *ui.TextInputElement { return activeEditor },
+		}
 	}
 
 	buildEditor := func() *ui.TextInputElement {
@@ -519,12 +266,12 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			} else if o.Placeholder != "" {
 				ed.Placeholder(o.Placeholder)
 			}
-			if roDyn {
+			if o.ReadOnlyFunc != nil {
 				ed.ReadOnly(readOnlyMemo)
 			} else if o.ReadOnly {
 				ed.ReadOnly(true)
 			}
-			if invDyn {
+			if o.InvalidFunc != nil {
 				ed.Element.Invalid(invalidMemo)
 			} else if o.Invalid {
 				ed.Element.Invalid(true)
@@ -558,49 +305,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 				s.Grow(1),
 				s.MinWidth(0),
 				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					sz := readSize()
-					app := readApp()
-					dis := disabledMemo.Get()
-					compact := sz == button.Compact || sz == button.Mini
-					borderless := app == Borderless
-					fontSize := tok.Typography.Body
-					padX := float32(12)
-					if compact {
-						fontSize = tok.Typography.Caption
-						padX = 8
-					}
-					editorH := sz.Height() - 2
-					if borderless {
-						editorH = sz.Height()
-					}
-					startPad, endPad := padX, padX
-					if borderless {
-						startPad, endPad = 0, 0
-					}
-					if hasLeadingMemo.Get() {
-						startPad = 0
-					}
-					if hasTrailingMemo.Get() {
-						endPad = 0
-					}
-					ink, hint := tok.Text.Primary, tok.Text.Muted
-					if dis {
-						ink, hint = tok.Disabled.Text, tok.Disabled.Text
-					}
-					return s.Of(
-						s.Height(editorH),
-						s.Padding(s.Pad(0, endPad, 0, startPad).Logical()),
-						s.FontSize(fontSize),
-						s.TextColor(ink),
-						s.PlaceholderColor(hint),
-						s.CaretColor(ink),
-						s.SelectionColor(tok.Selection.TextSurface),
-						s.Disabled(
-							s.TextColor(tok.Disabled.Text),
-							s.PlaceholderColor(tok.Disabled.Text),
-						),
-					)
+					return state.editorStyle(hasLeading(), hasTrailing(), nil)
 				}),
 			)
 			if cfg.onEditor != nil {
@@ -615,168 +320,6 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		}
 		activeEditor = ed
 		return ed
-	}
-
-	renderLeading := func() {
-		ui.Row().Style(
-			s.NoShrink(true),
-			s.Align(s.Center),
-			s.Dynamic(func() s.Attr {
-				sz := readSize()
-				app := readApp()
-				compact := sz == button.Compact || sz == button.Mini
-				padX, gap, inner := float32(12), float32(8), float32(8)
-				if compact {
-					padX, gap, inner = 8, 6, 6
-				}
-				leadStart := padX
-				if app == Borderless {
-					leadStart = 0
-				}
-				return s.Of(
-					s.Gap(gap),
-					s.Padding(s.Pad(0, inner, 0, leadStart).Logical()),
-				)
-			}),
-		).Children(func() {
-			if iconDyn {
-				ui.Show(func() bool { return readIcon() != nil }, func() {
-					ui.Icon(readIcon).AccessHidden(true).Style(s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						sz := readSize()
-						hint := tok.Text.Muted
-						if disabledMemo.Get() {
-							hint = tok.Disabled.Text
-						}
-						side := sz.IconSize()
-						return s.Of(s.Width(side), s.Height(side), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-					}))
-				})
-			} else if o.Icon != nil {
-				ui.Icon(o.Icon).AccessHidden(true).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					sz := readSize()
-					hint := tok.Text.Muted
-					if disabledMemo.Get() {
-						hint = tok.Disabled.Text
-					}
-					side := sz.IconSize()
-					return s.Of(s.Width(side), s.Height(side), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-				}))
-			}
-			if prefixDyn {
-				ui.Show(func() bool { return readPrefix() != "" }, func() {
-					ui.Text(readPrefix).AccessHidden(true).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						sz := readSize()
-						fontSize := tok.Typography.Body
-						if sz == button.Compact || sz == button.Mini {
-							fontSize = tok.Typography.Caption
-						}
-						hint := tok.Text.Muted
-						if disabledMemo.Get() {
-							hint = tok.Disabled.Text
-						}
-						return s.Of(s.FontSize(fontSize), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-					}))
-				})
-			} else if o.Prefix != "" {
-				ui.Text(o.Prefix).AccessHidden(true).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					sz := readSize()
-					fontSize := tok.Typography.Body
-					if sz == button.Compact || sz == button.Mini {
-						fontSize = tok.Typography.Caption
-					}
-					hint := tok.Text.Muted
-					if disabledMemo.Get() {
-						hint = tok.Disabled.Text
-					}
-					return s.Of(s.FontSize(fontSize), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-				}))
-			}
-		})
-	}
-
-	renderTrailing := func() {
-		ui.Row().Style(
-			s.NoShrink(true),
-			s.Align(s.Center),
-			s.Dynamic(func() s.Attr {
-				sz := readSize()
-				app := readApp()
-				compact := sz == button.Compact || sz == button.Mini
-				padX, gap, inner := float32(12), float32(8), float32(8)
-				if compact {
-					padX, gap, inner = 8, 6, 6
-				}
-				trailEnd := padX
-				if app == Borderless {
-					trailEnd = 0
-				}
-				return s.Of(
-					s.Gap(gap),
-					s.Padding(s.Pad(0, trailEnd, 0, inner).Logical()),
-				)
-			}),
-		).Children(func() {
-			if suffixDyn {
-				ui.Show(func() bool { return readSuffix() != "" }, func() {
-					ui.Text(readSuffix).AccessHidden(true).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						sz := readSize()
-						fontSize := tok.Typography.Body
-						if sz == button.Compact || sz == button.Mini {
-							fontSize = tok.Typography.Caption
-						}
-						hint := tok.Text.Muted
-						if disabledMemo.Get() {
-							hint = tok.Disabled.Text
-						}
-						return s.Of(s.FontSize(fontSize), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-					}))
-				})
-			} else if o.Suffix != "" {
-				ui.Text(o.Suffix).AccessHidden(true).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					sz := readSize()
-					fontSize := tok.Typography.Body
-					if sz == button.Compact || sz == button.Mini {
-						fontSize = tok.Typography.Caption
-					}
-					hint := tok.Text.Muted
-					if disabledMemo.Get() {
-						hint = tok.Disabled.Text
-					}
-					return s.Of(s.FontSize(fontSize), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-				}))
-			}
-			if endIconDyn {
-				ui.Show(func() bool { return readEndIcon() != nil }, func() {
-					ui.Icon(readEndIcon).AccessHidden(true).Style(s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						sz := readSize()
-						hint := tok.Text.Muted
-						if disabledMemo.Get() {
-							hint = tok.Disabled.Text
-						}
-						side := sz.IconSize()
-						return s.Of(s.Width(side), s.Height(side), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-					}))
-				})
-			} else if o.EndIcon != nil {
-				ui.Icon(o.EndIcon).AccessHidden(true).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					sz := readSize()
-					hint := tok.Text.Muted
-					if disabledMemo.Get() {
-						hint = tok.Disabled.Text
-					}
-					side := sz.IconSize()
-					return s.Of(s.Width(side), s.Height(side), s.TextColor(hint), s.Disabled(s.TextColor(tok.Disabled.Text)))
-				}))
-			}
-		})
 	}
 
 	renderReveal := func() {
@@ -809,20 +352,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			sz := readSize()
 			app := readApp()
 			radius := effectiveControlRadius(tok, sz, app, readPill())
-			revealSize := max(float32(16), sz.Height()-8)
-			revealMargin := float32(3)
-			if sz.Height() < theme.ControlHeightSmall {
-				revealSize = max(float32(16), sz.Height()-4)
-				revealMargin = 1
-			}
-			return s.Of(
-				s.Width(revealSize),
-				s.Height(revealSize),
-				s.Margin(revealMargin),
-				s.Radius(theme.NestedRadius(radius, 2)),
-				s.BorderWidth(0),
-				s.BorderColor(s.Transparent),
-			)
+			return fieldActionStyle(sz, radius)
 		}))
 		guard := attachPressReleaseGuard(btn, revealGenSig.Peek, probe, func() bool {
 			return ui.Untrack(readOwnDis) || probe.Peek() || ui.Untrack(readReveal) == nil
@@ -847,17 +377,19 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		if cfg.before != nil {
 			cfg.before(slotCtx)
 		}
-		if leadingDyn {
-			ui.Show(hasLeadingMemo, renderLeading)
-		} else if hasLeadingStatic {
-			renderLeading()
-		}
+		showSlot(icon.dynamic || prefix.dynamic, hasLeading, func() {
+			state.affixRow(true, func() {
+				showSlot(icon.dynamic, icon.present, func() { state.affixIcon(icon) })
+				state.affixText(prefix, s.Attr{})
+			})
+		})
 		editor = buildEditor()
-		if trailingDyn {
-			ui.Show(hasTrailingMemo, renderTrailing)
-		} else if hasTrailingStatic {
-			renderTrailing()
-		}
+		showSlot(suffix.dynamic || endIcon.dynamic, hasTrailing, func() {
+			state.affixRow(false, func() {
+				state.affixText(suffix, s.Attr{})
+				showSlot(endIcon.dynamic, endIcon.present, func() { state.affixIcon(endIcon) })
+			})
+		})
 		if passDyn || o.RevealFunc != nil {
 			showRevealMemo := ui.NewMemo(func() bool {
 				return readPass() && readReveal() != nil

@@ -11,25 +11,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type floatIcon struct {
-	read    func() *ui.SVG
-	dynamic bool
-}
-
-func floatIconFor(icon *ui.SVG, fn func() *ui.SVG) floatIcon {
-	read, dynamic := readers.Option(icon, fn)
-	return floatIcon{read: read, dynamic: dynamic}
-}
-
-func (icon floatIcon) element() ui.Element {
-	if icon.dynamic {
-		return ui.Icon(icon.read).AccessHidden(true)
-	}
-	return ui.Icon(icon.read()).AccessHidden(true)
-}
-
-func floatLeading(icon floatIcon, size func() theme.ControlSize, state floatState, focus *ui.Animated) {
-	floatShow(icon.dynamic, func() bool { return icon.read() != nil }, func() {
+func floatLeading(icon fieldIcon, size func() theme.ControlSize, state fieldState, focus *ui.Animated) {
+	showSlot(icon.dynamic, icon.present, func() {
 		ui.Row().Style(
 			s.NoShrink(true),
 			s.Align(s.Center),
@@ -49,8 +32,8 @@ func floatLeading(icon floatIcon, size func() theme.ControlSize, state floatStat
 	})
 }
 
-func (icon floatIcon) trailing(size func() theme.ControlSize, state floatState) {
-	floatShow(icon.dynamic, func() bool { return icon.read() != nil }, func() {
+func (icon fieldIcon) trailing(size func() theme.ControlSize, state fieldState) {
+	showSlot(icon.dynamic, icon.present, func() {
 		icon.element().Style(s.Dynamic(func() s.Attr {
 			tok := state.tokens.Get()
 			side := size().IconSize()
@@ -70,8 +53,8 @@ func (icon floatIcon) trailing(size func() theme.ControlSize, state floatState) 
 	})
 }
 
-func floatTrailing(end floatIcon, password floatPassword, size func() theme.ControlSize, metrics *ui.Memo[floatMetrics], state floatState, probe *disabledProbe, ownDisabled func() bool) {
-	floatShow(end.dynamic || password.dynamic, func() bool {
+func floatTrailing(end fieldIcon, password floatPassword, size func() theme.ControlSize, metrics *ui.Memo[floatMetrics], state fieldState, probe *disabledProbe, ownDisabled func() bool) {
+	showSlot(end.dynamic || password.dynamic, func() bool {
 		return end.read() != nil || password.hasReveal()
 	}, func() {
 		ui.Row().Style(
@@ -86,7 +69,7 @@ func floatTrailing(end floatIcon, password floatPassword, size func() theme.Cont
 			}),
 		).Children(func() {
 			end.trailing(size, state)
-			floatShow(password.dynamic, password.hasReveal, func() {
+			showSlot(password.dynamic, password.hasReveal, func() {
 				password.button(size, metrics, state.tokens, probe, ownDisabled)
 			})
 		})

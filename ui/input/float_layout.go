@@ -70,10 +70,10 @@ func floatMeasure(size theme.ControlSize, app Appearance, notched bool, leading,
 }
 
 type floatLabel struct {
-	text    floatText
+	text    fieldText
 	metrics *ui.Memo[floatMetrics]
 	rtl     ui.Reader[bool]
-	state   floatState
+	state   fieldState
 	motion  floatMotion
 }
 
@@ -143,7 +143,7 @@ func (l floatLabel) color() s.Attr {
 
 // accent is shared by the label and leading icon. The trailing icon
 // keeps its resting tint on focus.
-func (state floatState) accent(tok *theme.Tokens, rest, disabled s.Color, focus float32) s.Attr {
+func (state fieldState) accent(tok *theme.Tokens, rest, disabled s.Color, focus float32) s.Attr {
 	active := tok.Action.InlineText
 	if state.invalid.Get() {
 		rest, active = tok.Status.Danger.Text, tok.Status.Danger.Text

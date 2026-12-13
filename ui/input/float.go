@@ -111,18 +111,18 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 	readValue, source := editorValueReaders(value, o.ValueFunc)
 	ownerGen := ui.NewSignal(uint64(1)).OwnedWrite()
 	password := floatPasswordFor(&o, ownerGen, &alive)
-	label := floatTextFor(o.Label, o.LabelFunc)
+	label := fieldTextFor(o.Label, o.LabelFunc)
 	placeholder, _ := readers.Option(o.Placeholder, o.PlaceholderFunc)
-	help := floatTextFor(o.Help, o.HelpFunc)
-	message := floatTextFor(o.Error, o.ErrorFunc)
-	leading := floatIconFor(o.Icon, o.IconFunc)
-	end := floatIconFor(o.EndIcon, o.EndIconFunc)
-	size, _ := readers.Option(o.Size, o.SizeFunc)
-	appearance, _ := readers.Option(o.Appearance, o.AppearanceFunc)
+	help := fieldTextFor(o.Help, o.HelpFunc)
+	message := fieldTextFor(o.Error, o.ErrorFunc)
+	leading := fieldIconFor(o.Icon, o.IconFunc)
+	end := fieldIconFor(o.EndIcon, o.EndIconFunc)
+	size := readers.Value(o.Size, o.SizeFunc)
+	appearance := readers.Value(o.Appearance, o.AppearanceFunc)
 	style, styleDyn := readers.Option(o.Style, o.StyleFunc)
-	border, _ := readers.Option(o.BorderColor, o.BorderColorFunc)
+	border := readers.Value(o.BorderColor, o.BorderColorFunc)
 	ownDisabled, disabledDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readOnly, _ := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
+	readOnly := readers.Live(o.ReadOnly, o.ReadOnlyFunc)
 	invalid, _ := readers.Option(o.Invalid, o.InvalidFunc)
 	reduce := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	hidden, active := c.WindowHidden(), c.WindowActive()
@@ -134,7 +134,8 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 		root.Disabled(true)
 	}
 	probe := attachDisabledProbe(root, true, ownDisabled, nil)
-	state := floatState{
+	state := fieldState{
+		size: size, appearance: appearance,
 		tokens:   probe.Tokens(),
 		disabled: ui.NewMemo(func() bool { return ownDisabled() || probe.Get() }),
 		readOnly: ui.NewMemo(readOnly),
@@ -152,10 +153,10 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 
 	var firstEditor *ui.TextInputElement
 	root.Children(func() {
-		frame := ui.Row().BaseStyle(inputFrameBase).DimDisabled(false)
+		frame := newFieldFrame()
 		inView := frame.InView(ui.InViewOptions{})
-		chrome := ui.NewMemo(func() floatFrame {
-			return state.frame(frame, appearance(), notched.Get(), border())
+		chrome := ui.NewMemo(func() fieldFrame {
+			return state.frame(frame, notched.Get(), border())
 		})
 		var notchLabel ui.Element
 		floatBindPaint(frame, chrome, metrics, motion.lift, rtl, label.read, &notchLabel)
@@ -170,7 +171,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 				firstEditor = floatMountEditor(readValue, source, ownerGen, &alive)
 				floatConfigureEditor(firstEditor, &o, label, password, state)
 				floatStyleEditor(firstEditor, metrics, state, motion.lift, hasLabel, placeholder)
-				floatShow(dynamicLabel, func() bool {
+				showSlot(dynamicLabel, func() bool {
 					return !notched.Get() && hasLabel.Get()
 				}, overlay.inside)
 			})
@@ -185,7 +186,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 				(!state.disabled.Get() && !state.readOnly.Get() && firstEditor.Valid() && firstEditor.Composing())
 		})
 		frame.Children(func() {
-			floatShow(dynamicLabel, func() bool {
+			showSlot(dynamicLabel, func() bool {
 				return notched.Get() && hasLabel.Get()
 			}, func() { overlay.notch(floating, &notchLabel) })
 		})
@@ -208,23 +209,6 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 		floatCaptions(firstEditor.Element, state, message, help)
 	})
 	return firstEditor
-}
-
-// Static slots need no group. A dynamic slot owns its children and their
-// subscriptions only while its condition holds.
-func floatShow(dynamic bool, visible func() bool, build func()) {
-	if dynamic {
-		ui.Show(visible, build)
-	} else if ui.Untrack(visible) {
-		build()
-	}
-}
-
-type floatState struct {
-	tokens   ui.Reader[*theme.Tokens]
-	disabled *ui.Memo[bool]
-	readOnly *ui.Memo[bool]
-	invalid  *ui.Memo[bool]
 }
 
 type floatMotion struct {

@@ -7,7 +7,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -98,14 +97,14 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	readSeed, _ := readers.Option(o.SeedText, o.SeedTextFunc)
 	readPlaceholder, _ := readers.Option(o.Placeholder, o.PlaceholderFunc)
 	readResetLabel, _ := readers.Option(o.ResetLabel, o.ResetLabelFunc)
-	readIcon, iconDyn := readers.Option(o.Icon, o.IconFunc)
-	readSize, _ := readers.Option(o.Size, o.SizeFunc)
-	readApp, _ := readers.Option(o.Appearance, o.AppearanceFunc)
+	icon := fieldIconFor(o.Icon, o.IconFunc)
+	readSize := readers.Value(o.Size, o.SizeFunc)
+	readApp := readers.Value(o.Appearance, o.AppearanceFunc)
 	readMono, _ := readers.Option(o.Monospace, o.MonospaceFunc)
 	readMaxLen, maxLenDyn := readers.Option(o.MaxLength, o.MaxLengthFunc)
 	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readRO, _ := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
-	readInv, _ := readers.Option(o.Invalid, o.InvalidFunc)
+	readRO := readers.Live(o.ReadOnly, o.ReadOnlyFunc)
+	readInv := readers.Live(o.Invalid, o.InvalidFunc)
 	reduceReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	var core inputcore.AutoValueState
@@ -325,203 +324,27 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	})
 
 	root.Children(func() {
-		frame = ui.Row().BaseStyle(inputFrameBase).DimDisabled(false)
+		frame = newFieldFrame()
 		attachHoverProbe(frame, func(h bool) {
 			if alive {
 				hoveredSig.Set(h)
 			}
 		})
 
-		focusWithinMemo := ui.NewMemo(func() bool {
-			return !disabledMemo.Get() && frame.FocusWithin()
+		state := fieldState{
+			size: readSize, appearance: readApp,
+			tokens: tokens, disabled: disabledMemo,
+			readOnly: readOnlyMemo, invalid: invalidMemo,
+		}
+		bindFrame(frame, readSize, func() fieldFrame {
+			f := state.frame(frame, false, s.Color{})
+			f.radius = effectiveControlRadius(f.tok, readSize(), f.app, false)
+			if f.app != Borderless && !f.invalid && !f.focusWithin && !f.filledQuiet &&
+				!unavailableMemo.Get() && !showEditorMemo.Get() && hoveredSig.Get() {
+				f.edge = f.tok.Border.Strong
+			}
+			return f
 		})
-
-		computeFrameState := func() (tok *theme.Tokens, sz theme.ControlSize, app Appearance, radius float32, bg, edge s.Color, filledQuiet, borderless, dis, ro, inv, foc bool) {
-			tok = tokens.Get()
-			sz = readSize()
-			app = readApp()
-			dis = disabledMemo.Get()
-			ro = readOnlyMemo.Get()
-			inv = invalidMemo.Get()
-			foc = focusWithinMemo.Get()
-			borderless = app == Borderless
-			compact := sz == button.Compact || sz == button.Mini
-			radius = tok.Radius.Control
-			if compact {
-				radius = tok.Radius.Small
-			}
-			if borderless || app == Underlined {
-				radius = 0
-			}
-
-			bg = tok.Surface.Inset
-			edge = tok.Border.Control
-			switch app {
-			case Filled:
-				bg = filledInputSurface(*tok)
-				edge, filledQuiet = resolveFilledBorder(*tok, edge, inv, foc, false, ro)
-			case Underlined:
-				bg = s.Transparent
-			case Borderless:
-				bg = s.Transparent
-				edge = s.Transparent
-			}
-			hovered := !unavailableMemo.Get() && !showEditorMemo.Get() && hoveredSig.Get()
-			if hovered && !inv && !foc && !borderless && !filledQuiet {
-				edge = tok.Border.Strong
-			}
-			if ro && !borderless {
-				filledQuiet = false
-				edge = tok.Disabled.Border
-				if app != Underlined {
-					bg = tok.Disabled.Surface
-				} else {
-					bg = s.Transparent
-				}
-			}
-			if inv && !borderless {
-				edge = tok.Status.Danger.Mark
-			}
-			if dis {
-				filledQuiet = false
-				if !borderless {
-					edge = tok.Disabled.Border
-					if app != Underlined {
-						bg = tok.Disabled.Surface
-					}
-				}
-			}
-			if foc && !dis && !borderless && app == Underlined {
-				if inv {
-					edge = tok.Focus.InvalidRing
-				} else {
-					edge = tok.Focus.Ring
-				}
-			}
-			return
-		}
-
-		frame.Style(s.Dynamic(func() s.Attr {
-			tok, sz, app, radius, bg, edge, _, borderless, dis, _, _, foc := computeFrameState()
-			var bwAttr s.Attr
-			switch app {
-			case Underlined:
-				bwAttr = s.BorderWidth(0, 0, theme.BorderWidthBase, 0)
-			case Borderless:
-				bwAttr = s.BorderWidth(0)
-			default:
-				bwAttr = s.BorderWidth(theme.BorderWidthBase)
-			}
-			z := 0
-			if foc && !dis && !borderless {
-				z = 1
-			}
-			var disAttr s.Attr
-			if !borderless {
-				disBg := tok.Disabled.Surface
-				if app == Underlined {
-					disBg = s.Transparent
-				}
-				disAttr = s.Disabled(
-					s.Background(disBg),
-					s.BorderColor(tok.Disabled.Border),
-				)
-			}
-			return s.Of(
-				s.Height(sz.Height()),
-				s.Background(bg),
-				bwAttr,
-				s.BorderColor(edge),
-				s.Radius(radius),
-				s.ZIndex(z),
-				disAttr,
-			)
-		}))
-
-		bgCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
-		focusCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
-		readChrome := paintutil.Bind(func() inputChromeSnap {
-			tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
-			return inputChromeSnap{
-				tok:         tok,
-				app:         app,
-				radius:      radius,
-				focusWithin: foc,
-				disabled:    dis,
-				invalid:     inv,
-				filledQuiet: filledQuiet,
-			}
-		}, bgCanvas, focusCanvas)
-		if bgCanvas.Valid() {
-			bgCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-				chromeSnap := readChrome()
-				if p.Disabled() || chromeSnap.disabled || !chromeSnap.filledQuiet {
-					return
-				}
-				tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
-				if tok.Traits.StrokeElevation {
-					drawFilledBottomRule(p, r, tok.Border.Control, chromeSnap.radius)
-				}
-			})
-		}
-		if focusCanvas.Valid() {
-			focusCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				chromeSnap := readChrome()
-				if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin || chromeSnap.app == Borderless {
-					return
-				}
-				tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
-				if chromeSnap.app == Underlined {
-					paintUnderlinedFocusBar(p, r, tok, chromeSnap.invalid)
-					return
-				}
-				if outer, ok := outerFocusRect(frame, focusCanvas, r); ok {
-					tok.PaintFocusRing(p, outer, chromeSnap.radius, chromeSnap.invalid)
-				}
-			})
-		}
-
-		renderLeading := func() {
-			ui.Row().Style(
-				s.NoShrink(true),
-				s.Align(s.Center),
-				s.Dynamic(func() s.Attr {
-					sz := readSize()
-					app := readApp()
-					compact := sz == button.Compact || sz == button.Mini
-					padX, affixInner := float32(12), float32(8)
-					if compact {
-						padX, affixInner = 8, 6
-					}
-					leadStart := padX
-					if app == Borderless {
-						leadStart = 0
-					}
-					return s.Padding(s.Pad(0, affixInner, 0, leadStart).Logical())
-				}),
-			).Children(func() {
-				var iconEl ui.Element
-				if iconDyn {
-					iconEl = ui.Icon(readIcon)
-				} else {
-					iconEl = ui.Icon(o.Icon)
-				}
-				iconEl.AccessHidden(true).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					side := readSize().IconSize()
-					hint := tok.Text.Muted
-					if disabledMemo.Get() {
-						hint = tok.Disabled.Text
-					}
-					return s.Of(
-						s.Width(side),
-						s.Height(side),
-						s.TextColor(hint),
-						s.Disabled(s.TextColor(tok.Disabled.Text)),
-					)
-				}))
-			})
-		}
 
 		renderEditor := func() {
 			ui.DynamicOn(editGenSig.Get, func(gen uint64) {
@@ -560,48 +383,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 						s.Grow(1),
 						s.MinWidth(0),
 						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							sz := readSize()
-							app := readApp()
-							dis := disabledMemo.Get()
-							compact := sz == button.Compact || sz == button.Mini
-							borderless := app == Borderless
-							fontSize := tok.Typography.Body
-							padX := float32(12)
-							if compact {
-								fontSize = tok.Typography.Caption
-								padX = 8
-							}
-							editorH := sz.Height() - 2
-							if borderless {
-								editorH = sz.Height()
-							}
-							innerPadX := padX
-							if borderless {
-								innerPadX = 0
-							}
-							padStart := innerPadX
-							if readIcon() != nil {
-								padStart = 0
-							}
-							ink, hint := tok.Text.Primary, tok.Text.Muted
-							if dis {
-								ink, hint = tok.Disabled.Text, tok.Disabled.Text
-							}
-							return s.Of(
-								s.Height(editorH),
-								s.Padding(s.Pad(0, innerPadX, 0, padStart).Logical()),
-								s.Font(resolveFontFamily(tok, readMono())),
-								s.FontSize(fontSize),
-								s.TextColor(ink),
-								s.PlaceholderColor(hint),
-								s.CaretColor(ink),
-								s.SelectionColor(tok.Selection.TextSurface),
-								s.Disabled(
-									s.TextColor(tok.Disabled.Text),
-									s.PlaceholderColor(tok.Disabled.Text),
-								),
-							)
+							return state.editorStyle(icon.present(), false, readMono)
 						}),
 					)
 
@@ -773,10 +555,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 						s.Align(s.Center),
 						s.Dynamic(func() s.Attr {
 							sz := readSize()
-							gap := float32(8)
-							if sz == button.Compact || sz == button.Mini {
-								gap = 6
-							}
+							_, gap := fieldPadding(sz, Outlined)
 							return s.Gap(gap)
 						}),
 					).AccessHidden(true).Children(func() {
@@ -789,10 +568,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 							s.Dynamic(func() s.Attr {
 								tok := tokens.Get()
 								sz := readSize()
-								fontSize := tok.Typography.Body
-								if sz == button.Compact || sz == button.Mini {
-									fontSize = tok.Typography.Caption
-								}
+								fontSize := fieldFontSize(tok, sz)
 								kind := dispMemo.Get().kind
 								ink := tok.Text.Primary
 								switch kind {
@@ -825,11 +601,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 								s.Dynamic(func() s.Attr {
 									tok := tokens.Get()
 									sz := readSize()
-									compact := sz == button.Compact || sz == button.Mini
-									radius := tok.Radius.Control
-									if compact {
-										radius = tok.Radius.Small
-									}
+									radius := fieldRadius(tok, sz)
 									badgeH := float32(18)
 									if sz == button.Compact {
 										badgeH = 16
@@ -857,10 +629,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 									s.Dynamic(func() s.Attr {
 										tok := tokens.Get()
 										sz := readSize()
-										fontSize := tok.Typography.Body
-										if sz == button.Compact || sz == button.Mini {
-											fontSize = tok.Typography.Caption
-										}
+										fontSize := fieldFontSize(tok, sz)
 										badgeFont := max(float32(10), fontSize-1.5)
 										hint := tok.Text.Muted
 										if disabledMemo.Get() {
@@ -895,22 +664,10 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 						tok := tokens.Get()
 						sz := readSize()
 						app := readApp()
-						compact := sz == button.Compact || sz == button.Mini
-						borderless := app == Borderless
-						padX := float32(12)
-						radius := tok.Radius.Control
-						if compact {
-							padX = 8
-							radius = tok.Radius.Small
-						}
-						editorH := sz.Height() - 2
-						innerPadX := padX
-						if borderless {
-							editorH = sz.Height()
-							innerPadX = 0
-						}
+						innerPadX, _ := fieldPadding(sz, app)
+						radius := fieldRadius(tok, sz)
 						displayPadStart := innerPadX
-						if readIcon() != nil {
+						if icon.present() {
 							displayPadStart = 0
 						}
 						displayPadEnd := innerPadX
@@ -926,7 +683,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 							curAttr = s.Cursor(s.CursorText)
 						}
 						return s.Of(
-							s.Height(editorH),
+							s.Height(fieldEditorHeight(sz, app)),
 							s.Padding(s.Pad(0, displayPadEnd, 0, displayPadStart).Logical()),
 							s.Radius(theme.NestedRadius(radius, 1)),
 							curAttr,
@@ -988,25 +745,8 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
 						sz := readSize()
-						compact := sz == button.Compact || sz == button.Mini
-						radius := tok.Radius.Control
-						if compact {
-							radius = tok.Radius.Small
-						}
-						resetSize := max(float32(16), sz.Height()-8)
-						resetMargin := float32(3)
-						if sz.Height() < theme.ControlHeightSmall {
-							resetSize = max(float32(16), sz.Height()-4)
-							resetMargin = 1
-						}
-						return s.Of(
-							s.Width(resetSize),
-							s.Height(resetSize),
-							s.Margin(resetMargin),
-							s.Radius(theme.NestedRadius(radius, 2)),
-							s.BorderWidth(0),
-							s.BorderColor(s.Transparent),
-						)
+						radius := fieldRadius(tok, sz)
+						return fieldActionStyle(sz, radius)
 					}),
 				)
 				rGuard := attachPressReleaseGuard(btn, availGenSig.Peek, probe, func() bool {
@@ -1033,11 +773,9 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		}
 
 		frame.Children(func() {
-			if iconDyn {
-				ui.Show(func() bool { return readIcon() != nil }, renderLeading)
-			} else if o.Icon != nil {
-				renderLeading()
-			}
+			showSlot(icon.dynamic, icon.present, func() {
+				state.affixRow(true, func() { state.affixIcon(icon) })
+			})
 			ui.Show(showEditorMemo, renderEditor, renderDisplay)
 		})
 	})

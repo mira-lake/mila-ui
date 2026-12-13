@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -349,4 +350,40 @@ func TestAutoValueRTLPaddingAndResetBounds(t *testing.T) {
 	if reset.Bounds.X >= field.Bounds.X {
 		t.Fatalf("expected RTL reset button on leading/left side of display field: reset=%+v field=%+v", reset.Bounds, field.Bounds)
 	}
+}
+
+func TestAutoValueHoverTracksFrameState(t *testing.T) {
+	face := ui.NewSignal(input.Outlined)
+	invalid := ui.NewSignal(false)
+	var field ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			field = input.AutoValue(nil, input.AutoValueOptions{
+				Label: "Draft", AutoValue: "Default", Icon: icons.Search(),
+				AppearanceFunc: face.Get, InvalidFunc: invalid.Get,
+			})
+		})
+	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	tok := h.Tokens().Peek()
+	edge := func(want s.Color) {
+		t.Helper()
+		h.Frame()
+		r := field.Bounds()
+		if got := h.Image().RGBAAt(int(r.X+r.W/2), int(r.Y)); got != inputColor(want) {
+			t.Fatalf("top border = %v, want %v", got, want)
+		}
+	}
+	edge(tok.Border.Control)
+	// Hover the icon gutter outside the editable trigger.
+	p := field.Bounds().Center()
+	p.X = field.Bounds().X + 5
+	h.MoveTo(p)
+	edge(tok.Border.Strong)
+	invalid.Set(true)
+	edge(tok.Status.Danger.Mark)
+	invalid.Set(false)
+	face.Set(input.Filled)
+	edge(tok.Surface.Canvas.Mix(tok.Text.Primary, .085))
+	face.Set(input.Outlined)
+	edge(tok.Border.Strong)
 }
