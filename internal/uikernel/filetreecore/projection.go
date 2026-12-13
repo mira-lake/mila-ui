@@ -1,7 +1,7 @@
 package filetreecore
 
 import (
-	"slices"
+	"sort"
 	"strings"
 )
 
@@ -103,16 +103,19 @@ func (t *Tree[K, N]) Project(roots []*N, o Options, match func(string) bool, cho
 			out = append(out, key)
 		}
 		if o.SortByName {
-			slices.SortStableFunc(out, func(a, b K) int {
-				left, right := t.Rows[a], t.Rows[b]
-				if left.directory != right.directory {
-					if left.directory {
-						return -1
+			sort.SliceStable(out, func(_i, _j int) bool {
+				return func(a, b K) int {
+					left, right := t.Rows[a], t.Rows[b]
+					if left.directory != right.directory {
+						if left.directory {
+							return -1
+						}
+						return 1
 					}
-					return 1
-				}
-				return NaturalCompare(left.sortName, right.sortName)
-			})
+					return NaturalCompare(left.sortName, right.sortName)
+				}(out[_i], out[_j]) < 0
+			},
+			)
 		}
 		return out
 	}

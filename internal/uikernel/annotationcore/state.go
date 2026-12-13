@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -265,19 +266,22 @@ func (s *State) add(r Range, comment string) (Note, error) {
 		Note:    note,
 		Preview: strings.Join(strings.Fields(quote), " "),
 	})
-	slices.SortStableFunc(s.notes, func(a, b *NoteRecord) int {
-		for _, pair := range [][2]int{
-			{s.document.index[a.Range.Start.Paragraph], s.document.index[b.Range.Start.Paragraph]},
-			{a.Range.Start.Offset, b.Range.Start.Offset},
-			{s.document.index[a.Range.End.Paragraph], s.document.index[b.Range.End.Paragraph]},
-			{a.Range.End.Offset, b.Range.End.Offset},
-		} {
-			if order := cmp.Compare(pair[0], pair[1]); order != 0 {
-				return order
+	sort.SliceStable(s.notes, func(_i, _j int) bool {
+		return func(a, b *NoteRecord) int {
+			for _, pair := range [][2]int{
+				{s.document.index[a.Range.Start.Paragraph], s.document.index[b.Range.Start.Paragraph]},
+				{a.Range.Start.Offset, b.Range.Start.Offset},
+				{s.document.index[a.Range.End.Paragraph], s.document.index[b.Range.End.Paragraph]},
+				{a.Range.End.Offset, b.Range.End.Offset},
+			} {
+				if order := cmp.Compare(pair[0], pair[1]); order != 0 {
+					return order
+				}
 			}
-		}
-		return 0
-	})
+			return 0
+		}(s.notes[_i], s.notes[_j]) < 0
+	},
+	)
 	s.selected = note.ID
 	return note, nil
 }

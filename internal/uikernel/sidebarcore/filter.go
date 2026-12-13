@@ -2,7 +2,8 @@ package sidebarcore
 
 import (
 	"cmp"
-	"slices"
+
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -468,9 +469,12 @@ func sortSessionIndices[T Tree](tree T, pi, wi int, indices []int, mode string) 
 	if mode == "" || mode == SortRecent || mode == SortManual || len(indices) <= 1 {
 		return
 	}
-	slices.SortStableFunc(indices, func(a, b int) int {
-		return CompareSessions(tree.SessionMeta(pi, wi, a), tree.SessionMeta(pi, wi, b), mode)
-	})
+	sort.SliceStable(indices, func(_i, _j int) bool {
+		return func(a, b int) int {
+			return CompareSessions(tree.SessionMeta(pi, wi, a), tree.SessionMeta(pi, wi, b), mode)
+		}(indices[_i], indices[_j]) < 0
+	},
+	)
 }
 
 // FilterTree projects tree through active search, attention mode, facet

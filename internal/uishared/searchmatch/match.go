@@ -6,6 +6,7 @@ package searchmatch
 import (
 	"cmp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -331,12 +332,15 @@ func kmpCollectIntervals(haystack []rune, tok *compiledToken, dst []runeInterval
 }
 
 func mergeIntervals(intervals []runeInterval) []runeInterval {
-	slices.SortFunc(intervals, func(a, b runeInterval) int {
-		if d := cmp.Compare(a.start, b.start); d != 0 {
-			return d
-		}
-		return cmp.Compare(a.end, b.end)
-	})
+	sort.Slice(intervals, func(_i, _j int) bool {
+		return func(a, b runeInterval) int {
+			if d := cmp.Compare(a.start, b.start); d != 0 {
+				return d
+			}
+			return cmp.Compare(a.end, b.end)
+		}(intervals[_i], intervals[_j]) < 0
+	},
+	)
 	out := intervals[:1]
 	for _, iv := range intervals[1:] {
 		last := &out[len(out)-1]

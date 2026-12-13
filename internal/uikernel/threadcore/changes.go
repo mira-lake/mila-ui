@@ -2,7 +2,8 @@ package threadcore
 
 import (
 	"cmp"
-	"slices"
+
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -535,9 +536,12 @@ func EvictCollapsedPool[K comparable](collapsed []DiffPoolEntryMeta[K], maxCap i
 		}
 		return
 	}
-	slices.SortFunc(collapsed, func(a, b DiffPoolEntryMeta[K]) int {
-		return cmp.Compare(a.LastUsed, b.LastUsed)
-	})
+	sort.Slice(collapsed, func(_i, _j int) bool {
+		return func(a, b DiffPoolEntryMeta[K]) int {
+			return cmp.Compare(a.LastUsed, b.LastUsed)
+		}(collapsed[_i], collapsed[_j]) < 0
+	},
+	)
 	if evict != nil {
 		for i := range n - maxCap {
 			evict(collapsed[i].Key)

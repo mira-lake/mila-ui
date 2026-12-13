@@ -8,6 +8,7 @@ import (
 	"weak"
 
 	"github.com/egoist/mygo/ui"
+	"sort"
 )
 
 // A focus group normally consumes a single Tab stop. Inside it the row
@@ -96,13 +97,16 @@ func (g *rowActions) key(k ui.KeyEvent) bool {
 	}
 	if len(g.items) > 1 {
 		rtl := ui.Current().Direction() == ui.RightToLeft
-		slices.SortStableFunc(g.items, func(a, b *rowAction) int {
-			d := cmp.Compare(a.el.LayoutBounds().X, b.el.LayoutBounds().X)
-			if rtl {
-				return -d
-			}
-			return d
-		})
+		sort.SliceStable(g.items, func(_i, _j int) bool {
+			return func(a, b *rowAction) int {
+				d := cmp.Compare(a.el.LayoutBounds().X, b.el.LayoutBounds().X)
+				if rtl {
+					return -d
+				}
+				return d
+			}(g.items[_i], g.items[_j]) < 0
+		},
+		)
 	}
 	origin := g.row
 	index := -1

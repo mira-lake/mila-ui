@@ -3,6 +3,7 @@ package composercore
 import (
 	"cmp"
 	"slices"
+	"sort"
 )
 
 type refSpan struct {
@@ -30,11 +31,14 @@ func recordedRefSpans(text string, refs []TrackedRef) []refSpan {
 			runeOffsets = append(runeOffsets, &span.start, &span.end)
 		}
 	}
+	sort.
 
-	// Resolve the requested positions in ascending order, writing the byte
-	// offsets back into their original spans. The scan stops at the last
-	// requested rune or the end of the text, whichever comes first.
-	slices.SortFunc(runeOffsets, func(a, b *int) int { return cmp.Compare(*a, *b) })
+		// Resolve the requested positions in ascending order, writing the byte
+		// offsets back into their original spans. The scan stops at the last
+		// requested rune or the end of the text, whichever comes first.
+		Slice(runeOffsets, func(_i, _j int) bool {
+			return func(a, b *int) int { return cmp.Compare(*a, *b) }(runeOffsets[_i], runeOffsets[_j]) < 0
+		})
 	bytePos, runePos := 0, 0
 	for _, offset := range runeOffsets {
 		bytes, runes := runeToByteOffset(text[bytePos:], *offset-runePos)

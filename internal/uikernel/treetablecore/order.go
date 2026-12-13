@@ -3,6 +3,7 @@ package treetablecore
 import (
 	"maps"
 	"slices"
+	"sort"
 	"strings"
 )
 
@@ -74,24 +75,27 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 				keys[i] = Key{Row: nodes[id]}
 			}
 			if useCompare && len(keys) > 1 {
-				slices.SortStableFunc(keys, func(a, b Key) int {
-					if stale() {
-						return 0
-					}
-					n := compare(activeSort.Column, a.Row.ID, b.Row.ID)
-					if stale() {
-						return 0
-					}
-					if activeSort.Descending {
-						if n < 0 {
-							return 1
+				sort.SliceStable(keys, func(_i, _j int) bool {
+					return func(a, b Key) int {
+						if stale() {
+							return 0
 						}
-						if n > 0 {
-							return -1
+						n := compare(activeSort.Column, a.Row.ID, b.Row.ID)
+						if stale() {
+							return 0
 						}
-					}
-					return n
-				})
+						if activeSort.Descending {
+							if n < 0 {
+								return 1
+							}
+							if n > 0 {
+								return -1
+							}
+						}
+						return n
+					}(keys[_i], keys[_j]) < 0
+				},
+				)
 			}
 			return keys, !allowCompare || !stale()
 		}

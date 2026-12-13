@@ -2,6 +2,7 @@ package calendarcore
 
 import (
 	"slices"
+	"sort"
 	"time"
 )
 
@@ -94,7 +95,9 @@ func NextValue(v Value, d time.Time, mode Mode, first time.Weekday) Value {
 		} else {
 			v.Days = append(v.Days, d)
 		}
-		slices.SortFunc(v.Days, func(a, b time.Time) int { return DateNumber(a) - DateNumber(b) })
+		sort.Slice(v.Days, func(_i, _j int) bool {
+			return func(a, b time.Time) int { return DateNumber(a) - DateNumber(b) }(v.Days[_i], v.Days[_j]) < 0
+		})
 	case ModeRange:
 		if v.Start.IsZero() || !v.End.IsZero() {
 			v.DateRange = DateRange{Start: d}

@@ -2,7 +2,8 @@ package composercore
 
 import (
 	"cmp"
-	"slices"
+
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -119,19 +120,21 @@ func RankCandidates[T any](items []T, candidate func(T) Candidate, query string,
 			recentRank:      cand.RecentRank,
 		})
 	}
-
-	slices.SortStableFunc(matched, func(a, b Match) int {
-		if a.Score != b.Score {
-			return cmp.Compare(b.Score, a.Score)
-		}
-		if a.pinned != b.pinned {
-			if a.pinned {
-				return -1
+	sort.SliceStable(matched, func(_i, _j int) bool {
+		return func(a, b Match) int {
+			if a.Score != b.Score {
+				return cmp.Compare(b.Score, a.Score)
 			}
-			return 1
-		}
-		return cmp.Compare(b.recentRank, a.recentRank)
-	})
+			if a.pinned != b.pinned {
+				if a.pinned {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Compare(b.recentRank, a.recentRank)
+		}(matched[_i], matched[_j]) < 0
+	},
+	)
 
 	if opts.Limit > 0 && len(matched) > opts.Limit {
 		matched = matched[:opts.Limit]

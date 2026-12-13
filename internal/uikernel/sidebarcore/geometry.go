@@ -589,9 +589,12 @@ func CalibrateSlotModel(
 			}
 		}
 		if len(overrides) > 1 && !strictlyIncreasing {
-			slices.SortStableFunc(overrides, func(a, b SlotOverride) int {
-				return cmp.Compare(a.Index, b.Index)
-			})
+			sort.SliceStable(overrides, func(_i, _j int) bool {
+				return func(a, b SlotOverride) int {
+					return cmp.Compare(a.Index, b.Index)
+				}(overrides[_i], overrides[_j]) < 0
+			},
+			)
 			// Keep the first override per index to preserve scan order semantics.
 			n := 1
 			for i := 1; i < len(overrides); i++ {

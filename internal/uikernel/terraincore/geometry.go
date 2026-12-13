@@ -2,7 +2,7 @@ package terraincore
 
 import (
 	"math"
-	"slices"
+	"sort"
 )
 
 // Vec is a world-space position in the fixed seven-by-24 grid.
@@ -117,15 +117,18 @@ func Scene(dst []Face, projection Projection, heights *[168]float32) []Face {
 		x, z := float64(i%24)-11.5, float64(i/24)-3
 		order[i] = column{i, x*projection.SinY + z*projection.CosY}
 	}
-	slices.SortStableFunc(order[:], func(a, b column) int {
-		if a.depth < b.depth {
-			return -1
-		}
-		if a.depth > b.depth {
-			return 1
-		}
-		return 0
-	})
+	sort.SliceStable(order[:], func(_i, _j int) bool {
+		return func(a, b column) int {
+			if a.depth < b.depth {
+				return -1
+			}
+			if a.depth > b.depth {
+				return 1
+			}
+			return 0
+		}(order[:][_i], order[:][_j]) < 0
+	},
+	)
 	dst = dst[:0]
 	for _, item := range order {
 		i := item.Cell

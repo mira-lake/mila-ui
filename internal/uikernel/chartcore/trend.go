@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sort"
 	"strings"
 )
 
@@ -674,9 +675,12 @@ func FilterThresholds(dst []VisibleThreshold, values []float64, labels []string,
 			Label: labels[i] + " · " + format(v),
 		})
 	}
-	slices.SortStableFunc(dst, func(a, b VisibleThreshold) int {
-		return cmp.Compare(b.Value, a.Value)
-	})
+	sort.SliceStable(dst, func(_i, _j int) bool {
+		return func(a, b VisibleThreshold) int {
+			return cmp.Compare(b.Value, a.Value)
+		}(dst[_i], dst[_j]) < 0
+	},
+	)
 	return dst
 }
 

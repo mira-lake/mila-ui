@@ -3,6 +3,7 @@ package pathcore
 import (
 	"cmp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -579,36 +580,38 @@ func FilterAndSort(entries []EntryCandidate, opts FilterOptions) (results []Rank
 			lowerName: lower,
 		})
 	}
-
-	slices.SortStableFunc(rows, func(a, b sortRow) int {
-		// Context-only files in directory mode always sit below selectable folders.
-		if a.ranked.ContextRow != b.ranked.ContextRow {
-			if a.ranked.ContextRow {
+	sort.SliceStable(rows, func(_i, _j int) bool {
+		return func(a, b sortRow) int {
+			// Context-only files in directory mode always sit below selectable folders.
+			if a.ranked.ContextRow != b.ranked.ContextRow {
+				if a.ranked.ContextRow {
+					return 1
+				}
+				return -1
+			}
+			// Directories precede files at equal tier.
+			if a.isDir != b.isDir {
+				if a.isDir {
+					return -1
+				}
 				return 1
 			}
-			return -1
-		}
-		// Directories precede files at equal tier.
-		if a.isDir != b.isDir {
-			if a.isDir {
-				return -1
+			if hasQuery && a.ranked.Score != b.ranked.Score {
+				return cmp.Compare(b.ranked.Score, a.ranked.Score)
 			}
-			return 1
-		}
-		if hasQuery && a.ranked.Score != b.ranked.Score {
-			return cmp.Compare(b.ranked.Score, a.ranked.Score)
-		}
-		if !hasQuery && a.favorite != b.favorite {
-			if a.favorite {
-				return -1
+			if !hasQuery && a.favorite != b.favorite {
+				if a.favorite {
+					return -1
+				}
+				return 1
 			}
-			return 1
-		}
-		if c := cmp.Compare(a.lowerName, b.lowerName); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.name, b.name)
-	})
+			if c := cmp.Compare(a.lowerName, b.lowerName); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.name, b.name)
+		}(rows[_i], rows[_j]) < 0
+	},
+	)
 
 	results = make([]RankedEntry, len(rows))
 	for i := range rows {

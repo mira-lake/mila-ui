@@ -75,9 +75,12 @@ func ValidateRefs(text string, refs []TrackedRef) []TrackedRef {
 		return !isUTF8Boundary(text, span.start) || !isUTF8Boundary(text, span.end) ||
 			text[span.start:span.end] != ref.Token || !validRefBoundaries(text, span.start, span.end, ref.Trigger)
 	})
-	slices.SortFunc(candidates, func(a, b refSpan) int {
-		return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.index, b.index))
-	})
+	sort.Slice(candidates, func(_i, _j int) bool {
+		return func(a, b refSpan) int {
+			return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.index, b.index))
+		}(candidates[_i], candidates[_j]) < 0
+	},
+	)
 	out := make([]TrackedRef, 0, len(candidates))
 	lastByte, lastRune := 0, 0
 	for _, span := range candidates {
@@ -396,7 +399,9 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string)
 	}
 
 	byStart := func(a, b HighlightSpan) int { return cmp.Compare(a.ByteStart, b.ByteStart) }
-	slices.SortFunc(spans, byStart)
+	sort.Slice(spans, func(_i, _j int) bool {
+		return byStart(spans[_i], spans[_j]) < 0
+	})
 	lastByte, lastRune := 0, 0
 	for i := range spans {
 		s := &spans[i]
@@ -456,7 +461,9 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string)
 	}
 
 	if nClaimed > 0 && len(spans) > nClaimed {
-		slices.SortFunc(spans, byStart)
+		sort.Slice(spans, func(_i, _j int) bool {
+			return byStart(spans[_i], spans[_j]) < 0
+		})
 	}
 	return spans
 }

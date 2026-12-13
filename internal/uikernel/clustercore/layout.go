@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"container/heap"
 	"math"
-	"slices"
+	"sort"
 )
 
 // Layout describes how secondary action circles arrange around the trigger.
@@ -357,9 +357,12 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 			}
 		}
 	}
+	sort.
 
-	// The tolerance used for reading order makes its input order significant.
-	slices.SortFunc(selected, compareGridSlots)
+		// The tolerance used for reading order makes its input order significant.
+		Slice(selected, func(_i, _j int) bool {
+			return compareGridSlots(selected[_i], selected[_j]) < 0
+		})
 	for _, s := range selected {
 		out = append(out, s.pt)
 	}

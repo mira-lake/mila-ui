@@ -3,6 +3,7 @@ package annotationcore
 import (
 	"cmp"
 	"slices"
+	"sort"
 )
 
 // RunEmphasis classifies the highest-priority highlight layer for a text run.
@@ -204,7 +205,9 @@ func (s *State) rebuild() {
 			}
 		}
 		if len(starts) > 1 {
-			slices.SortFunc(starts, compareCoverageStart)
+			sort.Slice(starts, func(_i, _j int) bool {
+				return compareCoverageStart(starts[_i], starts[_j]) < 0
+			})
 			slices.Sort(endPoints)
 		}
 		slices.Sort(points)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sort"
 	"time"
 )
 
@@ -500,26 +501,29 @@ func (cache *BarReadoutOrderCache) SeriesIndices(
 			}
 			out = append(out, k)
 		}
-		slices.SortStableFunc(out, func(a, b int) int {
-			va, vb := seriesList[a].Values[index], seriesList[b].Values[index]
-			aNaN, bNaN := math.IsNaN(va), math.IsNaN(vb)
-			if aNaN != bNaN {
+		sort.SliceStable(out, func(_i, _j int) bool {
+			return func(a, b int) int {
+				va, vb := seriesList[a].Values[index], seriesList[b].Values[index]
+				aNaN, bNaN := math.IsNaN(va), math.IsNaN(vb)
+				if aNaN != bNaN {
+					if aNaN {
+						return 1
+					}
+					return -1
+				}
 				if aNaN {
+					return 0
+				}
+				if va > vb {
+					return -1
+				}
+				if va < vb {
 					return 1
 				}
-				return -1
-			}
-			if aNaN {
 				return 0
-			}
-			if va > vb {
-				return -1
-			}
-			if va < vb {
-				return 1
-			}
-			return 0
-		})
+			}(out[_i], out[_j]) < 0
+		},
+		)
 	} else {
 		out = s.AppendOrderedSeriesIndices(out, index, reverseStack)
 	}

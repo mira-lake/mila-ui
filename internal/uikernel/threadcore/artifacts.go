@@ -1,7 +1,7 @@
 package threadcore
 
 import (
-	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -137,23 +137,26 @@ func PrepareArtifacts[A any](items []A, idOf func(A) string, updatedAtOf func(A)
 		indexByID[id] = len(ordered)
 		ordered = append(ordered, item)
 	}
-	slices.SortStableFunc(ordered, func(a, b A) int {
-		ta, tb := updatedAtOf(a), updatedAtOf(b)
-		switch {
-		case ta.IsZero() && tb.IsZero():
-			return 0
-		case ta.IsZero():
-			return 1
-		case tb.IsZero():
-			return -1
-		case ta.After(tb):
-			return -1
-		case tb.After(ta):
-			return 1
-		default:
-			return 0
-		}
-	})
+	sort.SliceStable(ordered, func(_i, _j int) bool {
+		return func(a, b A) int {
+			ta, tb := updatedAtOf(a), updatedAtOf(b)
+			switch {
+			case ta.IsZero() && tb.IsZero():
+				return 0
+			case ta.IsZero():
+				return 1
+			case tb.IsZero():
+				return -1
+			case ta.After(tb):
+				return -1
+			case tb.After(ta):
+				return 1
+			default:
+				return 0
+			}
+		}(ordered[_i], ordered[_j]) < 0
+	},
+	)
 	byID := make(map[string]A, len(ordered))
 	for i := range ordered {
 		if id := idOf(ordered[i]); id != "" {
