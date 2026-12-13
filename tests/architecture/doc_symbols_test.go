@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"path"
@@ -72,6 +73,14 @@ func TestDocumentSymbolExceptionSpans(t *testing.T) {
 }
 
 func unknownDocumentSymbols(filename, text string, exports map[string]map[string]bool) []string {
+	idx, err := cachedPublicUITypeIndex()
+	if err != nil {
+		return []string{err.Error()}
+	}
+	return unknownDocumentSymbolsWithIndex(filename, text, exports, idx)
+}
+
+func unknownDocumentSymbolsWithIndex(filename, text string, exports map[string]map[string]bool, idx *publicUITypeIndex) []string {
 	prose, blocks := documentExamples(text)
 	for _, span := range otherDocumentAPIs[filename] {
 		prose = strings.ReplaceAll(prose, span, "")
@@ -123,9 +132,8 @@ func unknownDocumentSymbols(filename, text string, exports map[string]map[string
 		if m[3] != "" || !exports[name][chain[0]] {
 			continue
 		}
-		idx, err := cachedPublicUITypeIndex()
-		if err != nil {
-			return append(errs, err.Error())
+		if idx == nil {
+			continue
 		}
 		pkg := idx.byPath["ui/"+name]
 		if pkg == nil {
@@ -135,7 +143,7 @@ func unknownDocumentSymbols(filename, text string, exports map[string]map[string
 		if obj == nil {
 			continue
 		}
-		_, problem := walkTypeMemberChain(name+"."+chain[0], obj.Type(), chain[1:])
+		_, problem := walkTypeMemberChain(name+"."+chain[0], unwrapExportedType(obj.Type()), chain[1:])
 		if problem != "" && !seen[problem] {
 			seen[problem] = true
 			errs = append(errs, filename+": "+problem)
@@ -448,5 +456,41 @@ _ = pace.FramePace.EffectiveFPS
 				t.Fatalf("expected one missing method, got %v", got)
 			}
 		})
+	}
+}
+
+func TestDocumentSymbolTypesAliasHandling(t *testing.T) {
+	fset := token.NewFileSet()
+	src := `package prop
+type Text = func() string
+type Bool = func() bool
+type Options struct { Label Text; Active Bool }
+type OptionsAlias = Options
+type OptionsPtr = *Options
+`
+	file, err := parser.ParseFile(fset, "prop.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := (&types.Config{}).Check(modulePath+"/ui/prop", fset, []*ast.File{file}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exports := map[string]map[string]bool{
+		"prop": {"Text": true, "Bool": true, "Options": true, "OptionsAlias": true, "OptionsPtr": true},
+	}
+	idx := &publicUITypeIndex{
+		byPath: map[string]*types.Package{"ui/prop": pkg},
+		byName: map[string][]string{"prop": {"ui/prop"}},
+	}
+
+	valid := "Use `prop.Text`, `prop.Bool`, `prop.OptionsAlias.Label`, and `prop.OptionsPtr.Active`."
+	if got := unknownDocumentSymbolsWithIndex("sample.md", valid, exports, idx); len(got) != 0 {
+		t.Fatalf("valid alias doc symbols rejected: %v", got)
+	}
+	bad := "Use `prop.OptionsAlias.Missing` and `prop.Text.NoField`."
+	got := unknownDocumentSymbolsWithIndex("sample.md", bad, exports, idx)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 bad alias member errors, got %d: %v", len(got), got)
 	}
 }

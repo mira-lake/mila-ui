@@ -25,6 +25,11 @@ type Face struct {
 
 const Half = .445
 
+var (
+	sideShades = [5]float32{.76, .61, .65, .83, 1}
+	boxFaces   = [5][4]int{{0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}, {4, 5, 6, 7}}
+)
+
 // Projection maps world coordinates into one fixed viewport and camera.
 type Projection struct {
 	Camera             Camera
@@ -51,9 +56,9 @@ func (p *Projection) FitHeights(heights *[168]float32) {
 	unit.Fit, unit.CenterX, unit.CenterY = 1, 0, 0
 	left, right, Top, bottom := float32(math.Inf(1)), float32(math.Inf(-1)), float32(math.Inf(1)), float32(math.Inf(-1))
 	for i, h := range heights {
-		for _, y := range []float64{0, float64(h)} {
-			for _, dx := range []float64{-.5, .5} {
-				for _, dz := range []float64{-.5, .5} {
+		for _, y := range [2]float64{0, float64(h)} {
+			for _, dx := range [2]float64{-.5, .5} {
+				for _, dz := range [2]float64{-.5, .5} {
 					point := unit.Point(Vec{float64(i%24) - 11.5 + dx, y, float64(i/24) - 3 + dz})
 					left, right = min(left, point.X), max(right, point.X)
 					Top, bottom = min(Top, point.Y), max(bottom, point.Y)
@@ -117,18 +122,9 @@ func Scene(dst []Face, projection Projection, heights *[168]float32) []Face {
 		x, z := float64(i%24)-11.5, float64(i/24)-3
 		order[i] = column{i, x*projection.SinY + z*projection.CosY}
 	}
-	sort.SliceStable(order[:], func(_i, _j int) bool {
-		return func(a, b column) int {
-			if a.depth < b.depth {
-				return -1
-			}
-			if a.depth > b.depth {
-				return 1
-			}
-			return 0
-		}(order[:][_i], order[:][_j]) < 0
-	},
-	)
+	sort.SliceStable(order[:], func(i, j int) bool {
+		return order[i].depth < order[j].depth
+	})
 	dst = dst[:0]
 	for _, item := range order {
 		i := item.Cell
@@ -140,15 +136,14 @@ func Scene(dst []Face, projection Projection, heights *[168]float32) []Face {
 			{x - half, 0, z - half}, {x + half, 0, z - half}, {x + half, 0, z + half}, {x - half, 0, z + half},
 			{x - half, h, z - half}, {x + half, h, z - half}, {x + half, h, z + half}, {x - half, h, z + half},
 		}
-		// Independent front/rear/left/right/top box faces. The floor
+		// Independent front/rear/left/right/top box face ordering. The floor
 		// is not drawn: it cannot be seen from an above-ground terrain camera.
-		faces := [5][4]int{{0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}, {4, 5, 6, 7}}
 		var projected [8]Point
 		for j, v := range vertices {
 			projected[j] = projection.Point(v)
 		}
-		for side, indices := range faces {
-			f := Face{Cell: i, Top: side == 4, Side: side, Shade: []float32{.76, .61, .65, .83, 1}[side]}
+		for side, indices := range boxFaces {
+			f := Face{Cell: i, Top: side == 4, Side: side, Shade: sideShades[side]}
 			for j, v := range indices {
 				f.Points[j] = projected[v]
 			}

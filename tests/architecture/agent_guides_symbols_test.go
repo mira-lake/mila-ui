@@ -94,14 +94,27 @@ func collectPackageCloseTypes(pkg *types.Package) []string {
 	return out
 }
 
+// unwrapExportedType peels Go 1.27 *types.Alias layers and pointer indirections
+// so member lookup treats type aliases uniformly alongside *types.Named.
+func unwrapExportedType(t types.Type) types.Type {
+	for t != nil {
+		switch u := t.(type) {
+		case *types.Alias:
+			t = u.Rhs()
+		case *types.Pointer:
+			t = u.Elem()
+		default:
+			return t
+		}
+	}
+	return nil
+}
+
 func lookupExportedMember(t types.Type, member string) (types.Object, bool) {
 	if t == nil || !ast.IsExported(member) {
 		return nil, false
 	}
-	base := types.Unalias(t)
-	if ptr, ok := base.(*types.Pointer); ok {
-		base = types.Unalias(ptr.Elem())
-	}
+	base := unwrapExportedType(t)
 	obj, _, _ := types.LookupFieldOrMethod(base, true, nil, member)
 	if obj == nil || !obj.Exported() {
 		return nil, false
@@ -324,7 +337,7 @@ func (sc *symbolChecker) validateExpr(span string, expr ast.Expr) {
 		litType := sc.resolveTypeExpr(span, e.Type)
 		isStruct := false
 		if litType != nil {
-			_, isStruct = types.Unalias(litType).Underlying().(*types.Struct)
+			_, isStruct = unwrapExportedType(litType).Underlying().(*types.Struct)
 		}
 		for _, elt := range e.Elts {
 			if kv, ok := elt.(*ast.KeyValueExpr); ok && isStruct {
@@ -719,5 +732,44 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 				t.Errorf("got errors %v, want substring %q", errs, tc.wantError)
 			}
 		})
+	}
+}
+
+func TestAgentGuidesTypesAliasHandling(t *testing.T) {
+	fset := token.NewFileSet()
+	src := `package prop
+type Text = func() string
+type Bool = func() bool
+type Target struct { Label Text; Enabled Bool }
+func (Target) Reset() {}
+type AliasTarget = Target
+type AliasPtr = *Target
+`
+	file, err := parser.ParseFile(fset, "prop.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf := types.Config{}
+	pkg, err := conf.Check(modulePath+"/ui/prop", fset, []*ast.File{file}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := &publicUITypeIndex{
+		byPath: map[string]*types.Package{"ui/prop": pkg},
+		byName: map[string][]string{"prop": {"ui/prop"}},
+	}
+
+	if errs := checkAgentGuideSymbols(
+		"Use `prop.Text`, `prop.Bool`, `prop.AliasTarget.Label`, `prop.AliasPtr.Reset`, and `prop.AliasTarget{Label: fn, Enabled: ok}`.",
+		[]string{"ui/prop"}, idx,
+	); len(errs) != 0 {
+		t.Fatalf("valid *types.Alias references rejected: %v", errs)
+	}
+	errs := checkAgentGuideSymbols(
+		"Bad `prop.Text.Missing`, `prop.AliasTarget{Nope: true}`, and `prop.AliasPtr.Missing`.",
+		[]string{"ui/prop"}, idx,
+	)
+	if len(errs) != 3 {
+		t.Fatalf("expected 3 alias symbol errors, got %d: %v", len(errs), errs)
 	}
 }

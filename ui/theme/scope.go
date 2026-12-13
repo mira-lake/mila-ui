@@ -112,6 +112,12 @@ func ActiveScopeCount() int {
 	return n
 }
 
+// HasScope reports whether the current window holds an active theme scope
+// registration (from Adopt or WithTokens).
+func HasScope() bool {
+	return lookupScope(ui.Current()) != nil
+}
+
 func lookupScope(c *ui.Context) *windowScope {
 	scopesMu.Lock()
 	sc := scopes[c]
@@ -471,6 +477,31 @@ func WithOptions(opts ui.Reader[AppearanceOptions], build func()) ui.Element {
 		return ResolveOptions(o, prefs.ReduceTransparency)
 	})
 	return WithTokens(memo, build)
+}
+
+// WithReducedMotion mounts a scoped subtree that enables reduced motion when
+// local reports true or the enclosing theme scope already sets ReduceMotion.
+// When the enclosing scope already has ReduceMotion enabled or local reports
+// false, the parent *Tokens pointer is reused without copying. A nil (or
+// typed-nil) local reader inherits the enclosing scope cleanly.
+func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
+	if readers.IsNil(local) {
+		return WithTokens(nil, build)
+	}
+	parent := TokensOf()
+	derived := ui.NewMemo(func() *Tokens {
+		t := parent.Get()
+		if t == nil {
+			t = fallbackTokensPtr
+		}
+		if t.ReduceMotion || !local.Get() {
+			return t
+		}
+		next := *t
+		next.ReduceMotion = true
+		return &next
+	})
+	return WithTokens(derived, build).Style(s.Background(s.Transparent))
 }
 
 // A native theme different from the last adoption can be a window

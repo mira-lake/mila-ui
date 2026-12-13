@@ -107,6 +107,8 @@ type AppearanceOptions struct {
 	Typography       TypographyOptions
 	HighContrast     bool
 	HighContrastDiff bool
+	// ReduceMotion requests reduced motion for scopes adopting this appearance.
+	ReduceMotion bool
 }
 
 // Appearance owns one coherent native UI, overlay face and native editor theme.
@@ -117,6 +119,10 @@ type Appearance struct {
 	Theme   *ui.Theme
 	Overlay s.Color
 	Editor  *editor.Theme
+	// ReduceMotion requests reduced motion for scopes adopting this appearance.
+	// It is seeded from Options.ReduceMotion by NewAppearance and is authoritative
+	// when resolving tokens from this Appearance.
+	ReduceMotion bool
 }
 
 // NewAppearance constructs an initialized Appearance, resolving an empty Mode to AppearanceLight.
@@ -166,7 +172,7 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 	opts := o
 	opts.Mode = ModeOf(t)
 
-	return &Appearance{Options: opts, Theme: t, Overlay: overlay, Editor: ed}
+	return &Appearance{Options: opts, Theme: t, Overlay: overlay, Editor: ed, ReduceMotion: opts.ReduceMotion}
 }
 
 // overlaySurfaceColor returns the adopted theme's opaque floating surface.

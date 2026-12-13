@@ -1,0 +1,337 @@
+package kernelbase
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func TestFoldQueryTurkishKelvinRTLAndHighlights(t *testing.T) {
+	// Empty / whitespace queries.
+	empty := CompileFoldQuery("   \t\n ")
+	if !empty.Empty() || !empty.Match("anything") || !empty.Match("") {
+		t.Fatal("empty FoldQuery should match all inputs")
+	}
+	if state, ok := empty.FeedRune(0, 'x'); state != 0 || !ok {
+		t.Fatalf("empty FeedRune = (%d, %v)", state, ok)
+	}
+	if spans := empty.HighlightSpans("", nil); spans != nil {
+		t.Fatalf("HighlightSpans empty text = %+v, want nil", spans)
+	}
+	if spans := empty.HighlightSpans("hello", nil); len(spans) != 1 || spans[0] != (HighlightSpan{Start: 0, End: 5, Matched: false}) {
+		t.Fatalf("HighlightSpans empty query = %+v", spans)
+	}
+
+	// Turkish dotted capital I (U+0130, 2 UTF-8 bytes) matches ASCII i/I with exact byte spans.
+	qI := CompileFoldQuery("ist")
+	istanbul := "İstanbul"
+	if !qI.Match(istanbul) {
+		t.Fatal("FoldQuery('ist') failed to match 'İstanbul'")
+	}
+	spans := qI.HighlightSpans(istanbul, nil)
+	if len(spans) != 2 || !spans[0].Matched || istanbul[spans[0].Start:spans[0].End] != "İst" ||
+		spans[1].Matched || istanbul[spans[1].Start:spans[1].End] != "anbul" {
+		t.Fatalf("Turkish İ HighlightSpans = %+v", spans)
+	}
+
+	// Kelvin sign (U+212A, 3 UTF-8 bytes) folds to ASCII K/k via SimpleFold.
+	qK := CompileFoldQuery("kelvin")
+	kelvin := "\u212aelvin"
+	if CanonicalFoldRune('\u212a') != 'K' || CanonicalFoldRune('k') != 'K' || !qK.Match(kelvin) {
+		t.Fatal("Kelvin sign folding failed")
+	}
+	kSpans := qK.HighlightSpans("temp "+kelvin+"!", nil)
+	if len(kSpans) != 3 || kSpans[1].Matched != true || ("temp " + kelvin + "!")[kSpans[1].Start:kSpans[1].End] != kelvin {
+		t.Fatalf("Kelvin HighlightSpans = %+v", kSpans)
+	}
+
+	// RTL (Hebrew / Arabic) matching and byte-accurate highlighting.
+	rtlText := "שלום עולם"
+	qRTL := CompileFoldQuery("עולם")
+	if !qRTL.Match(rtlText) {
+		t.Fatal("RTL query failed to match")
+	}
+	rtlSpans := qRTL.HighlightSpans(rtlText, nil)
+	if len(rtlSpans) != 2 || rtlSpans[1].Matched != true || rtlText[rtlSpans[1].Start:rtlSpans[1].End] != "עולם" {
+		t.Fatalf("RTL HighlightSpans = %+v", rtlSpans)
+	}
+
+	// Overlapping matches coalesce cleanly ("aa" in "aaa" -> single span [0, 3)).
+	qAA := CompileFoldQuery("aa")
+	aaSpans := qAA.HighlightSpans("aaa", nil)
+	if len(aaSpans) != 1 || aaSpans[0] != (HighlightSpan{Start: 0, End: 3, Matched: true}) {
+		t.Fatalf("overlapping HighlightSpans = %+v", aaSpans)
+	}
+
+	// Multi-field streaming with FeedString + FeedRune without concatenation.
+	qCross := CompileFoldQuery("foo bar")
+	st, ok := qCross.FeedString(0, "prefix foo")
+	if ok {
+		t.Fatal("should not match before separator and second word")
+	}
+	st, ok = qCross.FeedRune(st, ' ')
+	if ok {
+		t.Fatal("should not match on space alone")
+	}
+	_, ok = qCross.FeedString(st, "BAR suffix")
+	if !ok {
+		t.Fatal("streaming cross-field match failed")
+	}
+
+	// Out-of-range caller state never panics.
+	if _, ok := qCross.FeedRune(-5, 'f'); ok {
+		t.Fatal("unexpected match on single rune")
+	}
+	if _, ok := qCross.FeedString(999, "foo bar"); !ok {
+		t.Fatal("clamped bad state should still match")
+	}
+
+	// Short label highlighting stays allocation-free when reusing dst.
+	qShort := CompileFoldQuery("ab")
+	var scratch [8]HighlightSpan
+	if allocs := testing.AllocsPerRun(50, func() {
+		_ = qShort.HighlightSpans("xxAByyAbzz", scratch[:0])
+	}); allocs != 0 {
+		t.Fatalf("HighlightSpans allocated %.1f times, want 0", allocs)
+	}
+}
+
+func TestContainsCompareNormalizeAndCJK(t *testing.T) {
+	if got := NormalizeQuery("  Hello World "); got != "hello world" {
+		t.Fatalf("NormalizeQuery = %q", got)
+	}
+	if allocs := testing.AllocsPerRun(50, func() {
+		if NormalizeQuery("already-lower") != "already-lower" {
+			t.Fatal("unexpected normalize result")
+		}
+	}); allocs != 0 {
+		t.Fatalf("NormalizeQuery already-lower ASCII allocated %.1f times", allocs)
+	}
+
+	// Short ASCII path, long repetitive anti-quadratic path (>16 bytes), and Unicode path.
+	if !ContainsFold("Hello World", "world") || ContainsFold("Hello", "world") || !ContainsFold("anything", "") {
+		t.Fatal("ContainsFold short ASCII mismatch")
+	}
+	longNeedle := strings.Repeat("a", 24) + "b"
+	longHay := strings.Repeat("A", 128) + "B"
+	if !ContainsFold(longHay, longNeedle) || ContainsFold(strings.Repeat("A", 128), longNeedle) {
+		t.Fatal("ContainsFold long ASCII mismatch")
+	}
+	if !ContainsFold("Café Menu", "café") {
+		t.Fatal("ContainsFold Unicode mismatch")
+	}
+	if allocs := testing.AllocsPerRun(50, func() {
+		_ = ContainsFold("Hello World", "world")
+	}); allocs != 0 {
+		t.Fatalf("ContainsFold short ASCII allocated %.1f times", allocs)
+	}
+
+	if CompareFold("abc", "ABC") != 0 || CompareFold("abc", "abd") >= 0 || CompareFold("abd", "ABC") <= 0 || CompareFold("ab", "abc") >= 0 {
+		t.Fatal("CompareFold ASCII mismatch")
+	}
+	if CompareFold("Ä", "ä") != 0 {
+		t.Fatal("CompareFold Unicode mismatch")
+	}
+	// SimpleFold parity with FoldQuery (long s U+017F vs 's', final sigma U+03C2 vs U+03C3).
+	if !ContainsFold("ſample", "s") || !ContainsFold("λόγος", "σ") {
+		t.Fatal("ContainsFold failed SimpleFold parity for ſ/s or ς/σ")
+	}
+	if CompareFold("ſ", "s") != 0 || CompareFold("ς", "σ") != 0 {
+		t.Fatal("CompareFold failed SimpleFold parity for ſ/s or ς/σ")
+	}
+	if ContainsFold("foo", "   ") {
+		t.Fatal("ContainsFold must not trim literal whitespace needle")
+	}
+
+	if !IsASCII("abc123!~") || IsASCII("café") || ToLowerASCII('Z') != 'z' || ToLowerASCII('a') != 'a' || ToLowerASCII('9') != '9' {
+		t.Fatal("IsASCII / ToLowerASCII mismatch")
+	}
+
+	for _, r := range []rune{'中', 'あ', 'カ', '한'} {
+		if !IsCJKWordRune(r) {
+			t.Fatalf("IsCJKWordRune(%q) = false, want true", r)
+		}
+	}
+	for _, r := range []rune{'a', '1', ' ', '。', 'é'} {
+		if IsCJKWordRune(r) {
+			t.Fatalf("IsCJKWordRune(%q) = true, want false", r)
+		}
+	}
+}
+
+func TestIdentityTrackerSetAndKeyEncoding(t *testing.T) {
+	// OccurrenceTracker small inline path (zero allocs) + overflow promotion + shrink on Reset.
+	var tr OccurrenceTracker
+	k1 := tr.Next("a")
+	k2 := tr.Next("a")
+	if k1 != (IdentityKey{ID: "a", Occurrence: 1}) || k2 != (IdentityKey{ID: "a", Occurrence: 2}) || !k1.Valid() {
+		t.Fatalf("OccurrenceTracker duplicate keys = %+v, %+v", k1, k2)
+	}
+	tr.Reset()
+	if allocs := testing.AllocsPerRun(20, func() {
+		tr.Reset()
+		for i := range 16 {
+			tr.Next(FormatTwoDigits(i))
+		}
+	}); allocs != 0 {
+		t.Fatalf("OccurrenceTracker small path allocated %.1f times, want 0", allocs)
+	}
+	// Promote past 16 and past 256 then verify Reset shrinks overflow map.
+	tr.Reset()
+	for i := range 300 {
+		k := tr.Next("id-" + strconv.Itoa(i))
+		if k.Occurrence != 1 {
+			t.Fatalf("unexpected duplicate occurrence for %d: %+v", i, k)
+		}
+	}
+	if tr.overflow == nil {
+		t.Fatal("expected overflow map after 300 distinct IDs")
+	}
+	tr.Reset()
+	if tr.overflow != nil {
+		t.Fatal("expected overflow map to drop after peak > 256")
+	}
+
+	// SmallStringSet small path, caller slice isolation, overflow, and shrink.
+	var set SmallStringSet
+	src := []string{"alpha", "beta"}
+	set.Reset(src)
+	src[0] = "mutated"
+	if !set.Contains("alpha") || set.Contains("mutated") || !set.Contains("beta") {
+		t.Fatal("SmallStringSet small path failed or aliased caller slice")
+	}
+	big := make([]string, 300)
+	for i := range big {
+		big[i] = "item-" + strconv.Itoa(i)
+	}
+	set.Reset(big)
+	if !set.Contains("item-0") || !set.Contains("item-299") || set.Contains("missing") {
+		t.Fatal("SmallStringSet large set lookup failed")
+	}
+	set.Reset(nil)
+	if set.set != nil || set.Contains("item-0") {
+		t.Fatal("SmallStringSet did not shrink/clear after peak > 256")
+	}
+
+	// CleanKeyPart matches keyutil.KeyPart contract.
+	if CleanKeyPart("item-123") != "item-123" || CleanKeyPart("") != "" || CleanKeyPart("界面") != "界面" {
+		t.Fatal("CleanKeyPart clean inputs altered")
+	}
+	for _, dirty := range []string{"~", "|", "a\x00b", "a\nb", "\xff", strings.Repeat("a", 41)} {
+		got := CleanKeyPart(dirty)
+		if !strings.HasPrefix(got, "~") || strings.ContainsRune(got, '|') {
+			t.Fatalf("CleanKeyPart(%q) = %q, want hashed '~...' without '|'", dirty, got)
+		}
+	}
+
+	// HashKeyParts length framing prevents concatenation collisions.
+	if HashKeyParts("a", "bc") == HashKeyParts("ab", "c") {
+		t.Fatal("HashKeyParts collided across length boundary")
+	}
+	if got := HashKeyParts("a", "bc"); got != "39c6949a7c839820" {
+		t.Fatalf("HashKeyParts('a','bc') = %q, want 39c6949a7c839820", got)
+	}
+
+	// EncodeScopedKey & EncodeOccurrence injectivity across NUL bytes, delimiters, and explicit flags.
+	scoped := []IdentityKey{
+		{ID: "", Occurrence: 1},
+		{ID: "a", Occurrence: 1},
+		{ID: "a", Occurrence: 2},
+		{ID: "a|1", Occurrence: 1},
+		{ID: "a\x001", Occurrence: 1},
+		{ID: "a\x002", Occurrence: 1},
+		{ID: "~3-abc", Occurrence: 1},
+		{ID: "e|a", Occurrence: 1},
+	}
+	seen := make(map[string]IdentityKey, len(scoped))
+	for _, k := range scoped {
+		enc := EncodeScopedKey("k:", k)
+		if prev, dup := seen[enc]; dup {
+			t.Fatalf("EncodeScopedKey collision: %+v vs %+v -> %q", prev, k, enc)
+		}
+		seen[enc] = k
+	}
+
+	if EncodeScopedKey("a", IdentityKey{ID: "bc", Occurrence: 1}) == EncodeScopedKey("ab", IdentityKey{ID: "c", Occurrence: 1}) {
+		t.Fatal("EncodeScopedKey collided across prefix/ID boundary")
+	}
+	if EncodeOccurrence("a", "bc", true, 1) == EncodeOccurrence("ab", "c", true, 1) {
+		t.Fatal("EncodeOccurrence collided across prefix/ID boundary")
+	}
+	occSeen := make(map[string]string)
+	for _, explicit := range []bool{false, true} {
+		for _, id := range []string{"", "a", "a|0", "a\x00b", "e|a", "a|e"} {
+			for _, occ := range []int{0, 1} {
+				enc := EncodeOccurrence("p:", id, explicit, occ)
+				desc := strconv.FormatBool(explicit) + ":" + id + ":" + strconv.Itoa(occ)
+				if prev, dup := occSeen[enc]; dup {
+					t.Fatalf("EncodeOccurrence collision: %s vs %s -> %q", prev, desc, enc)
+				}
+				occSeen[enc] = desc
+			}
+		}
+	}
+}
+
+func TestFormatAndScratchHelpers(t *testing.T) {
+	if JoinPairMiddleDot("a", "b") != "a · b" || JoinPairMiddleDot("a", "") != "a" || JoinPairMiddleDot("", "b") != "b" || JoinPairMiddleDot("", "") != "" {
+		t.Fatal("JoinPairMiddleDot mismatch")
+	}
+	// Preserves caller whitespace without trimming.
+	if got := JoinPairMiddleDot("  a ", " b  "); got != "  a  ·  b  " {
+		t.Fatalf("JoinPairMiddleDot trimmed content: %q", got)
+	}
+	if JoinMiddleDot() != "" || JoinMiddleDot("", "") != "" || JoinMiddleDot("", "only", "") != "only" || JoinMiddleDot("a", "", "b", "c") != "a · b · c" {
+		t.Fatal("JoinMiddleDot mismatch")
+	}
+	if FormatTwoDigits(0) != "00" || FormatTwoDigits(7) != "07" || FormatTwoDigits(99) != "99" || FormatTwoDigits(100) != "100" || FormatTwoDigits(-5) != "-5" {
+		t.Fatal("FormatTwoDigits mismatch")
+	}
+	if allocs := testing.AllocsPerRun(50, func() {
+		_ = FormatTwoDigits(42)
+	}); allocs != 0 {
+		t.Fatalf("FormatTwoDigits(42) allocated %.1f times, want 0", allocs)
+	}
+
+	// Scratch slice helpers.
+	buf := make([]string, 2, 8)
+	buf[0], buf[1] = "keep", "secret"
+	reused := ResetStringSlice(buf, 8)
+	if len(reused) != 0 || cap(reused) != 8 {
+		t.Fatalf("ResetStringSlice reuse = len %d cap %d", len(reused), cap(reused))
+	}
+	if reused[:2][0] != "" || reused[:2][1] != "" {
+		t.Fatal("ResetStringSlice did not zero elements")
+	}
+	if ResetStringSlice(buf, 4) != nil || ResetStringSlice(buf, 0) != nil {
+		t.Fatal("ResetStringSlice should drop slice exceeding maxRetain")
+	}
+
+	ibuf := make([]int, 3, 8)
+	if r := ResetIntSlice(ibuf, 8); len(r) != 0 || cap(r) != 8 {
+		t.Fatalf("ResetIntSlice reuse = len %d cap %d", len(r), cap(r))
+	}
+	if ResetIntSlice(ibuf, 4) != nil || ResetIntSlice(nil, 8) != nil {
+		t.Fatal("ResetIntSlice drop mismatch")
+	}
+
+	if !StringsEqual(nil, []string{}) || !StringsEqual([]string{"a", "b"}, []string{"a", "b"}) || StringsEqual([]string{"a"}, []string{"b"}) {
+		t.Fatal("StringsEqual mismatch")
+	}
+	if !StringsContains([]string{"x", "y"}, "y") || StringsContains([]string{"x", "y"}, "z") || StringsIndex([]string{"x", "y"}, "y") != 1 || StringsIndex(nil, "a") != -1 {
+		t.Fatal("StringsContains / StringsIndex mismatch")
+	}
+	if StringsClone(nil) != nil {
+		t.Fatal("StringsClone(nil) should be nil")
+	}
+	emptyClone := StringsClone([]string{})
+	if emptyClone == nil || len(emptyClone) != 0 {
+		t.Fatal("StringsClone([]string{}) should preserve non-nil empty")
+	}
+	orig := []string{"one", "two"}
+	cloned := StringsClone(orig)
+	cloned[0] = "changed"
+	if orig[0] != "one" {
+		t.Fatal("StringsClone aliased input slice")
+	}
+}

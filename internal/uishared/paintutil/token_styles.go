@@ -6,6 +6,150 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type styleRole uint8
+
+const (
+	roleCaption styleRole = iota
+	roleMicroCaption
+	rolePrimaryLabel
+	roleDangerCaption
+	roleSecondaryCaption
+	roleMutedCaption
+	roleSecondaryLabel
+	roleTertiaryLabel
+	rolePrimaryBody
+	roleSecondaryBody
+	roleMutedBody
+	roleEditorInk
+	roleLabelTip
+	rolePanel
+	roleInset
+	rolePopupPanel
+	roleSurfaceBase
+	roleSurfaceSubtle
+	roleCardSurface
+	roleSubtleCardSurface
+	roleHeaderDivider
+)
+
+func roleStyle(r ui.Reader[*theme.Tokens], role styleRole) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		tok := r.Get()
+		if tok == nil {
+			return s.Attr{}
+		}
+		valid := tok.Recipes.ValidFor(tok)
+		switch role {
+		case roleCaption:
+			if valid {
+				return tok.Recipes.Caption
+			}
+			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
+		case roleMicroCaption:
+			if valid {
+				return tok.Recipes.MicroCaption
+			}
+			return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary))
+		case rolePrimaryLabel:
+			if valid {
+				return tok.Recipes.PrimaryLabel
+			}
+			return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
+		case roleDangerCaption:
+			if valid {
+				return tok.Recipes.DangerCaption
+			}
+			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text))
+		case roleSecondaryCaption:
+			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary))
+		case roleMutedCaption:
+			if valid {
+				return tok.Recipes.MutedCaption
+			}
+			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+		case roleSecondaryLabel:
+			return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Secondary))
+		case roleTertiaryLabel:
+			return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Tertiary))
+		case rolePrimaryBody:
+			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
+		case roleSecondaryBody:
+			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Secondary))
+		case roleMutedBody:
+			if valid {
+				return tok.Recipes.MutedBody
+			}
+			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Muted))
+		case roleEditorInk:
+			if valid {
+				return tok.Recipes.EditorInk
+			}
+			return s.Of(
+				s.TextColor(tok.Text.Primary),
+				s.PlaceholderColor(tok.Text.Muted),
+				s.CaretColor(tok.Text.Primary),
+				s.SelectionColor(tok.Selection.TextSurface),
+				s.Disabled(s.TextColor(tok.Disabled.Text), s.PlaceholderColor(tok.Disabled.Text)),
+			)
+		case roleLabelTip:
+			if valid {
+				return tok.Recipes.LabelTip
+			}
+			return s.Of(InverseFloatingStyle(*tok), s.MaxWidth(320), s.PaddingY(5), s.PaddingX(8),
+				s.Radius(tok.Radius.Control), s.FontSize(tok.Typography.Label))
+		case rolePanel:
+			if valid {
+				return tok.Recipes.Panel
+			}
+			return tok.PanelStyle()
+		case roleInset:
+			if valid {
+				return tok.Recipes.Inset
+			}
+			return tok.InsetStyle()
+		case rolePopupPanel:
+			if valid {
+				return tok.Recipes.PopupPanel
+			}
+			if tok.HighContrast && !tok.Traits.StrokeElevation {
+				return s.Of(tok.FloatingStyle(), s.BorderColor(tok.Border.Control))
+			}
+			return tok.FloatingStyle()
+		case roleSurfaceBase:
+			if valid {
+				return tok.Recipes.SurfaceBase
+			}
+			return s.Background(tok.Surface.Base)
+		case roleSurfaceSubtle:
+			if valid {
+				return tok.Recipes.SurfaceSubtle
+			}
+			return s.Background(tok.Surface.Subtle)
+		case roleCardSurface:
+			return s.Of(
+				s.Background(tok.Surface.Raised),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(tok.Border.Base),
+				s.Radius(tok.Radius.Card),
+			)
+		case roleSubtleCardSurface:
+			return s.Of(
+				s.Background(tok.Surface.Subtle),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(tok.Border.Subtle),
+				s.Radius(tok.Radius.Control),
+			)
+		case roleHeaderDivider:
+			return s.Of(
+				s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+				s.BorderColor(tok.SeparatorInk(tok.HighContrast)),
+			)
+		default:
+			return s.Attr{}
+		}
+	})
+}
+
 func CaptionSize(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return s.FontSize(func() float32 { return tokens.Get().Typography.Caption })
 }
@@ -52,43 +196,104 @@ func MicroRadius(tokens ui.Reader[*theme.Tokens]) s.Attr {
 
 // Caption uses the supporting tone that also covers interactive surfaces.
 func Caption(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(CaptionSize(tokens), TertiaryText(tokens))
+	return roleStyle(tokens, roleCaption)
 }
 
 func MicroCaption(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(MicroSize(tokens), TertiaryText(tokens))
+	return roleStyle(tokens, roleMicroCaption)
 }
 
 func PrimaryLabel(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(LabelSize(tokens), PrimaryText(tokens))
+	return roleStyle(tokens, rolePrimaryLabel)
 }
 
 func DangerCaption(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(CaptionSize(tokens), DangerText(tokens))
+	return roleStyle(tokens, roleDangerCaption)
 }
 
 func SecondaryCaption(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(CaptionSize(tokens), SecondaryText(tokens))
+	return roleStyle(tokens, roleSecondaryCaption)
 }
 
 func MutedCaption(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(CaptionSize(tokens), MutedText(tokens))
+	return roleStyle(tokens, roleMutedCaption)
 }
 
 func SecondaryLabel(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(LabelSize(tokens), SecondaryText(tokens))
+	return roleStyle(tokens, roleSecondaryLabel)
 }
 
 func TertiaryLabel(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(LabelSize(tokens), TertiaryText(tokens))
+	return roleStyle(tokens, roleTertiaryLabel)
 }
 
 func PrimaryBody(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(BodySize(tokens), PrimaryText(tokens))
+	return roleStyle(tokens, rolePrimaryBody)
 }
 
 func SecondaryBody(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Of(BodySize(tokens), SecondaryText(tokens))
+	return roleStyle(tokens, roleSecondaryBody)
+}
+
+// MutedBody styles body-sized supporting prose with Text.Muted.
+func MutedBody(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return roleStyle(tokens, roleMutedBody)
+}
+
+// EditorInk applies theme text, placeholder, caret, selection, and disabled
+// ink roles for native text input and editor surfaces.
+func EditorInk(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return roleStyle(tokens, roleEditorInk)
+}
+
+// Panel applies the theme's precompiled Panel surface recipe.
+func Panel(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return roleStyle(tokens, rolePanel)
+}
+
+// Inset applies the theme's precompiled Inset surface recipe.
+func Inset(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return roleStyle(tokens, roleInset)
+}
+
+// FloatingSurface styles el as a floating popup surface using the theme's
+// PopupPanel recipe and binds its ReduceTransparency-aware FloatingMaterial.
+func FloatingSurface(el ui.Element, tokens ui.Reader[*theme.Tokens]) ui.Element {
+	if !el.Valid() {
+		return el
+	}
+	return el.Style(roleStyle(tokens, rolePopupPanel)).MaterialFunc(func() ui.Material {
+		return tokens.Get().FloatingMaterial()
+	})
+}
+
+// CodeFrame returns the bordered/rounded frame style for code blocks, code
+// editors, and diff viewers, returning an empty attribute when frameless.
+func CodeFrame(tokens ui.Reader[*theme.Tokens], frameless, compact bool) s.Attr {
+	if frameless {
+		return s.Attr{}
+	}
+	return s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		if tok == nil {
+			return s.Attr{}
+		}
+		edge := tok.Border.Base
+		if compact {
+			edge = tok.Border.Subtle
+		}
+		return s.Of(
+			s.BorderWidth(theme.BorderWidthBase),
+			s.BorderColor(edge),
+			s.Radius(tok.Radius.Card),
+		)
+	})
+}
+
+// HeaderDivider returns a 1-DIP bottom hairline divider styled from the active
+// theme's SeparatorInk.
+func HeaderDivider(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return roleStyle(tokens, roleHeaderDivider)
 }
 
 func AccentText(tokens ui.Reader[*theme.Tokens]) s.Attr {
@@ -100,7 +305,7 @@ func DisabledText(tokens ui.Reader[*theme.Tokens]) s.Attr {
 }
 
 func SurfaceBase(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Background(func() s.Color { return tokens.Get().Surface.Base })
+	return roleStyle(tokens, roleSurfaceBase)
 }
 
 func SurfaceRaised(tokens ui.Reader[*theme.Tokens]) s.Attr {
@@ -108,7 +313,7 @@ func SurfaceRaised(tokens ui.Reader[*theme.Tokens]) s.Attr {
 }
 
 func SurfaceSubtle(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Background(func() s.Color { return tokens.Get().Surface.Subtle })
+	return roleStyle(tokens, roleSurfaceSubtle)
 }
 
 func SurfaceInset(tokens ui.Reader[*theme.Tokens]) s.Attr {
@@ -144,33 +349,13 @@ func SubtleBorder(tokens ui.Reader[*theme.Tokens]) s.Attr {
 }
 
 func CardSurface(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		return s.Of(
-			s.Background(tok.Surface.Raised),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(tok.Border.Base),
-			s.Radius(tok.Radius.Card),
-		)
-	})
+	return roleStyle(tokens, roleCardSurface)
 }
 
 func SubtleCardSurface(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		return s.Of(
-			s.Background(tok.Surface.Subtle),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(tok.Border.Subtle),
-			s.Radius(tok.Radius.Control),
-		)
-	})
+	return roleStyle(tokens, roleSubtleCardSurface)
 }
 
 func LabelTipStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		return s.Of(InverseFloatingStyle(*tok), s.MaxWidth(320), s.PaddingY(5), s.PaddingX(8),
-			s.Radius(tok.Radius.Control), s.FontSize(tok.Typography.Label))
-	})
+	return roleStyle(tokens, roleLabelTip)
 }

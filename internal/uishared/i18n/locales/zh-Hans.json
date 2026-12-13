@@ -57,6 +57,12 @@
       }
     }
   },
+  "@copy": {
+    "description": "Generic copy action label shared by code and content tools."
+  },
+  "@copyCode": {
+    "description": "Action label for copying a fenced or inline code block."
+  },
   "@copyCopied": {
     "description": "Clipboard write receipt shown by CopyButton."
   },
@@ -615,6 +621,8 @@
   "colorPickerSwatchRemove": "移除色板",
   "colorPickerSwatchSelect": "选择色板 {color}",
   "colorPickerSwatchesLabel": "已保存色板",
+  "copy": "复制",
+  "copyCode": "复制代码",
   "copyCopied": "已复制",
   "copyFailed": "复制失败",
   "dialogClose": "关闭对话框",

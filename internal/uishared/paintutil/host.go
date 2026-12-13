@@ -46,6 +46,78 @@ func ObserveTheme(host ui.Element) ui.Reader[*theme.Tokens] {
 	return p.Tokens()
 }
 
+// ObserveThemeOn installs a theme-sampling Draw handler directly on an already
+// owned dedicated internal canvas without mounting an extra child box. It
+// snapshots native subtree overrides before window dimming, coalesces pending
+// updates outside Draw, and passes current-paint tokens to paint.
+func ObserveThemeOn(canvas ui.Element, paint func(*ui.Painter, ui.Rect, *theme.Tokens)) ui.Reader[*theme.Tokens] {
+	base := theme.TokensOf()
+	if !canvas.Valid() {
+		return base
+	}
+	c := ui.Current()
+	override := ui.NewSignal(InitialThemeOverride(base.Peek())).OwnedWrite()
+	alive := true
+	var (
+		pendingTheme *ui.Theme
+		themeQueued  bool
+	)
+	ui.OnCleanup(func() { alive = false })
+
+	nativeOfCanvas := func() *ui.Theme {
+		var native *ui.Theme
+		if canvas.Valid() {
+			canvas.Children(func() { native = subtreeTheme() })
+		}
+		return native
+	}
+	capture := func(native *ui.Theme) bool {
+		if b := base.Peek(); MatchesNativeTheme(native, b) {
+			native = nil
+		}
+		prev := pendingTheme
+		if !themeQueued {
+			prev = override.Peek()
+		}
+		if SameTheme(native, prev) {
+			return false
+		}
+		if native != nil {
+			snap := *native
+			native = &snap
+		}
+		pendingTheme = native
+		return true
+	}
+	publish := func() {
+		if alive && canvas.Valid() {
+			capture(nativeOfCanvas())
+		}
+		next := pendingTheme
+		themeQueued, pendingTheme = false, nil
+		if alive && !SameTheme(next, override.Peek()) {
+			override.Set(next)
+		}
+	}
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !alive {
+			return
+		}
+		native := nativeOfCanvas()
+		if native == nil {
+			native = p.Theme()
+		}
+		if capture(native) && !themeQueued {
+			themeQueued = true
+			c.Post(publish)
+		}
+		if paint != nil {
+			paint(p, r, PaintTokens(base.Peek(), p.Theme()))
+		}
+	})
+	return ScopedTokens{Base: base, Override: override}
+}
+
 // NewHostProbe captures the local scope. Enable tracking for readers used in
 // bindings. Event-only consumers can sample Peek without allocating a signal.
 func NewHostProbe(track bool, ownDisabled func() bool, onChange func(bool)) *HostProbe {

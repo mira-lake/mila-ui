@@ -3,6 +3,7 @@ package mount
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Alive returns a pointer to a bool that stays true until the current reactive
@@ -13,13 +14,14 @@ func Alive() *bool {
 	return &alive
 }
 
-// Text mounts a static or reactive ui.Text element with optional style attrs.
-func Text(static string, dynamic func() string, attrs ...s.Attr) ui.Element {
+// Text mounts a ui.Text element from an optional prop.Text with optional style
+// attributes. A nil t mounts an empty static text node without panicking.
+func Text(t prop.Text, attrs ...s.Attr) ui.Element {
 	var el ui.Element
-	if dynamic != nil {
-		el = ui.Text(dynamic)
+	if t != nil {
+		el = ui.Text(t)
 	} else {
-		el = ui.Text(static)
+		el = ui.Text("")
 	}
 	if len(attrs) > 0 {
 		el.Style(attrs...)
@@ -27,60 +29,54 @@ func Text(static string, dynamic func() string, attrs ...s.Attr) ui.Element {
 	return el
 }
 
-// OptionalText mounts ui.Text only when non-empty, avoiding per-callsite
-// ui.Show and empty-check closures.
-func OptionalText(static string, dynamic func() string, attrs ...s.Attr) {
-	if dynamic != nil {
-		has := ui.NewMemo(func() bool { return dynamic() != "" })
-		ui.Show(has, func() {
-			el := ui.Text(dynamic)
-			if len(attrs) > 0 {
-				el.Style(attrs...)
-			}
-		})
+// OptionalText mounts ui.Text only when t is non-nil and evaluates to a
+// non-empty string, avoiding per-callsite ui.Show and empty-check closures.
+func OptionalText(t prop.Text, attrs ...s.Attr) {
+	if t == nil {
 		return
 	}
-	if static != "" {
-		el := ui.Text(static)
+	has := ui.NewMemo(func() bool { return t() != "" })
+	ui.Show(has, func() {
+		el := ui.Text(t)
 		if len(attrs) > 0 {
 			el.Style(attrs...)
 		}
+	})
+}
+
+// BindDisabled binds an internal child element's disabled state when b is
+// non-nil. Never call BindDisabled on a widget's returned root element.
+func BindDisabled(el ui.Element, b prop.Bool) {
+	if b != nil {
+		el.Disabled(b)
 	}
 }
 
-// BindDisabled binds static or reactive Disabled without duplicating branches.
-func BindDisabled(el ui.Element, static bool, dynamic func() bool) {
-	if dynamic != nil {
-		el.Disabled(dynamic)
-	} else if static {
-		el.Disabled(true)
+// BindHidden binds el's hidden state when b is non-nil.
+func BindHidden(el ui.Element, b prop.Bool) {
+	if b != nil {
+		el.Hidden(b)
 	}
 }
 
-// BindHidden binds static or reactive Hidden without duplicating branches.
-func BindHidden(el ui.Element, static bool, dynamic func() bool) {
-	if dynamic != nil {
-		el.Hidden(dynamic)
-	} else if static {
-		el.Hidden(true)
+// BindLabel binds el's accessible label when t is non-nil.
+func BindLabel(el ui.Element, t prop.Text) {
+	if t != nil {
+		el.Label(t)
 	}
 }
 
-// BindLabel binds static or reactive Label without duplicating branches.
-func BindLabel(el ui.Element, static string, dynamic func() string) {
-	if dynamic != nil {
-		el.Label(dynamic)
-	} else if static != "" {
-		el.Label(static)
+// BindDescription binds el's accessible description when t is non-nil.
+func BindDescription(el ui.Element, t prop.Text) {
+	if t != nil {
+		el.Description(t)
 	}
 }
 
-// BindDescription binds static or reactive Description without duplicating branches.
-func BindDescription(el ui.Element, static string, dynamic func() string) {
-	if dynamic != nil {
-		el.Description(dynamic)
-	} else if static != "" {
-		el.Description(static)
+// BindTooltip binds el's tooltip text when t is non-nil.
+func BindTooltip(el ui.Element, t prop.Text) {
+	if t != nil {
+		el.Tooltip(t)
 	}
 }
 

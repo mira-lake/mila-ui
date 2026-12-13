@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -221,6 +222,29 @@ func (r *windowReducedReader) Peek() bool {
 	return ui.Untrack(func() bool { return r.c.Preferences().ReduceMotion })
 }
 
+type scopedReducedReader struct {
+	window ui.Reader[bool]
+	tokens ui.Reader[*theme.Tokens]
+}
+
+// Get reads the combined window and scoped-theme motion preference and tracks dependencies.
+func (r *scopedReducedReader) Get() bool {
+	if r.window.Get() {
+		return true
+	}
+	tok := r.tokens.Get()
+	return tok != nil && tok.ReduceMotion
+}
+
+// Peek reads the combined window and scoped-theme motion preference without subscribing.
+func (r *scopedReducedReader) Peek() bool {
+	if r.window.Peek() {
+		return true
+	}
+	tok := r.tokens.Peek()
+	return tok != nil && tok.ReduceMotion
+}
+
 type localReducedReader struct {
 	base ui.Reader[bool]
 	read func() bool
@@ -405,9 +429,10 @@ func PolicyOf() ui.Reader[Policy] {
 	return retainReaderScope(ui.Current()).sig
 }
 
-// Reduced returns a reactive reader combining local, window policy, and system
-// reduced-motion preferences. Call it once in a component body, read Get inside
-// reactive bindings or effects, and Peek inside Draw callbacks or handlers.
+// Reduced returns a reactive reader combining local, scoped theme, window
+// policy, and system reduced-motion preferences. Call it once in a component
+// body, read Get inside reactive bindings or effects, and Peek inside Draw
+// callbacks or handlers.
 func Reduced[V ui.BoolValue](local V) ui.Reader[bool] {
 	return reducedReader(readers.Bool(local))
 }
@@ -416,7 +441,13 @@ func reducedReader(read func() bool, dynamic, initial bool) ui.Reader[bool] {
 	if !dynamic && initial {
 		return &alwaysReduced
 	}
-	base := &retainReaderScope(ui.Current()).reduced
+	var base ui.Reader[bool] = &retainReaderScope(ui.Current()).reduced
+	if theme.HasScope() {
+		base = &scopedReducedReader{
+			window: base,
+			tokens: theme.TokensOf(),
+		}
+	}
 	if !dynamic {
 		return base
 	}

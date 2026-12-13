@@ -23,14 +23,17 @@ type Conflict struct {
 func ScopesCollide(scopeA, scopeB string) bool {
 	a := strings.TrimSpace(scopeA)
 	b := strings.TrimSpace(scopeB)
-	if isGlobalScope(a) || isGlobalScope(b) {
+	if IsGlobalScope(a) || IsGlobalScope(b) {
 		return true
 	}
 	return strings.EqualFold(a, b)
 }
 
-func isGlobalScope(scope string) bool {
-	return scope == "" || scope == "*" || strings.EqualFold(scope, "always") || strings.EqualFold(scope, "global")
+// IsGlobalScope reports whether scope applies globally ("", "*", "Always",
+// "global"), ignoring surrounding whitespace and letter case.
+func IsGlobalScope(scope string) bool {
+	s := strings.TrimSpace(scope)
+	return s == "" || s == "*" || strings.EqualFold(s, "always") || strings.EqualFold(s, "global")
 }
 
 // BindingIndex pre-indexes a binding snapshot by normalized chord so lists of
@@ -136,7 +139,7 @@ func ConflictLabel(conf Conflict) (action, scope string) {
 		action = conf.ID
 	}
 	scope = strings.TrimSpace(conf.Scope)
-	if isGlobalScope(scope) {
+	if IsGlobalScope(scope) {
 		scope = ""
 	}
 	return action, scope

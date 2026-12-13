@@ -422,3 +422,96 @@ func Contrast(foreground RGBA8, background RGBA8, hasBackground bool) (ratio flo
 	}
 	return ratio, grade, comp
 }
+
+// ResolveCustomHighlight resolves caller-supplied highlight colors (hBg, hText)
+// against fallbackBg and fallbackFg on a panel whose opaque composited backdrop
+// is panelBg and whose panel surface is overlay. Zero-alpha fields never paint
+// transparent text: when hBg is supplied without hText, an ink meeting at least
+// minContrast (defaulting to 4.5 when non-positive or NaN) is chosen from
+// whitePole, darkPole, and the extreme contrast pole. When both hBg and overlay
+// are translucent, it checks whether a single ink clears minContrast across the
+// full [black..white] host backdrop interval and promotes bg to an opaque
+// composite over panelBg otherwise.
+func ResolveCustomHighlight(panelBg, overlay, hBg, hText, fallbackBg, fallbackFg, whitePole, darkPole RGBA8, minContrast float64) (bg, fg RGBA8) {
+	bg, fg = fallbackBg, fallbackFg
+	if hBg.A > 0 {
+		bg = hBg
+	}
+	if hText.A > 0 {
+		return bg, hText
+	}
+	if hBg.A == 0 {
+		return bg, fg
+	}
+	if math.IsNaN(minContrast) || minContrast <= 0 {
+		minContrast = 4.5
+	}
+	extremePole := contrastPole8(whitePole)
+	if bg.A < 255 && overlay.A < 255 {
+		surfaceDark := compositeRGBA8(bg, compositeRGBA8(overlay, extremePole))
+		surfaceLight := compositeRGBA8(bg, compositeRGBA8(overlay, whitePole))
+		lMin := RelativeLuminance(surfaceDark)
+		lMax := RelativeLuminance(surfaceLight)
+		if lMin > lMax {
+			lMin, lMax = lMax, lMin
+		}
+		for _, cand := range [3]RGBA8{darkPole, whitePole, extremePole} {
+			lc := RelativeLuminance(cand)
+			if (lc <= lMin || lc >= lMax) &&
+				contrastRatio8(cand, surfaceDark) >= minContrast &&
+				contrastRatio8(cand, surfaceLight) >= minContrast {
+				return bg, cand
+			}
+		}
+		bg = compositeRGBA8(bg, panelBg)
+	}
+	surface := compositeRGBA8(bg, panelBg)
+	fg = contrastInk8(surface, whitePole, darkPole)
+	if contrastRatio8(fg, surface) < minContrast {
+		fg = contrastInk8(surface, whitePole, extremePole)
+	}
+	return bg, fg
+}
+
+func compositeRGBA8(fg, bg RGBA8) RGBA8 {
+	if fg.A == 255 {
+		return fg
+	}
+	if fg.A == 0 {
+		bg.A = 255
+		return bg
+	}
+	alpha := float64(fg.A) / 255
+	inv := 1 - alpha
+	return RGBA8{
+		R: uint8(math.Round(float64(fg.R)*alpha + float64(bg.R)*inv)),
+		G: uint8(math.Round(float64(fg.G)*alpha + float64(bg.G)*inv)),
+		B: uint8(math.Round(float64(fg.B)*alpha + float64(bg.B)*inv)),
+		A: 255,
+	}
+}
+
+func contrastRatio8(fg, bg RGBA8) float64 {
+	l1 := RelativeLuminance(compositeRGBA8(fg, bg))
+	l2 := RelativeLuminance(bg)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05)
+}
+
+func contrastPole8(bg RGBA8) RGBA8 {
+	white := RGBA8{R: 255, G: 255, B: 255, A: 255}
+	black := RGBA8{A: 255}
+	if contrastRatio8(white, bg) >= contrastRatio8(black, bg) {
+		return white
+	}
+	return black
+}
+
+func contrastInk8(bg, light, dark RGBA8) RGBA8 {
+	if contrastRatio8(light, bg) >= contrastRatio8(dark, bg) {
+		return light
+	}
+	return dark
+}

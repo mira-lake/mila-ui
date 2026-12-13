@@ -247,3 +247,65 @@ func TestContrastCompositingAndUnknownBackground(t *testing.T) {
 		t.Fatalf("black on white = (%.2f, %v), want (21.00, GradeAAA)", ratio, grade)
 	}
 }
+
+func TestResolveCustomHighlight(t *testing.T) {
+	white := RGBA8{255, 255, 255, 255}
+	black := RGBA8{0, 0, 0, 255}
+	darkPole := RGBA8{24, 28, 36, 255}
+	panelBg := RGBA8{245, 246, 248, 255}
+	opaqueOverlay := panelBg
+	translucentOverlay := RGBA8{245, 246, 248, 220}
+	veryTranslucentOverlay := RGBA8{245, 246, 248, 80}
+	fallbackBg := RGBA8{230, 232, 236, 255}
+	fallbackFg := darkPole
+
+	// Both highlight colors zero-alpha -> preserves fallback pair.
+	bg, fg := ResolveCustomHighlight(panelBg, opaqueOverlay, RGBA8{}, RGBA8{}, fallbackBg, fallbackFg, white, darkPole, 4.5)
+	if bg != fallbackBg || fg != fallbackFg {
+		t.Fatalf("zero highlight = (%+v, %+v), want fallback", bg, fg)
+	}
+
+	// Explicit text without background keeps fallbackBg and uses hText.
+	customText := RGBA8{10, 90, 200, 255}
+	bg, fg = ResolveCustomHighlight(panelBg, opaqueOverlay, RGBA8{}, customText, fallbackBg, fallbackFg, white, darkPole, 4.5)
+	if bg != fallbackBg || fg != customText {
+		t.Fatalf("text-only highlight = (%+v, %+v)", bg, fg)
+	}
+
+	// Explicit opaque bg + explicit text returned verbatim.
+	customBg := RGBA8{20, 40, 120, 255}
+	bg, fg = ResolveCustomHighlight(panelBg, opaqueOverlay, customBg, customText, fallbackBg, fallbackFg, white, darkPole, 4.5)
+	if bg != customBg || fg != customText {
+		t.Fatalf("explicit bg+text = (%+v, %+v)", bg, fg)
+	}
+
+	// Opaque dark bg without hText selects whitePole (>= 4.5:1).
+	bg, fg = ResolveCustomHighlight(panelBg, opaqueOverlay, customBg, RGBA8{}, fallbackBg, fallbackFg, white, darkPole, 4.5)
+	if bg != customBg || fg != white || contrastRatio8(fg, bg) < 4.5 {
+		t.Fatalf("opaque dark auto-ink = (%+v, %+v) ratio=%.2f", bg, fg, contrastRatio8(fg, bg))
+	}
+
+	// Opaque mid-tone bg where soft darkPole falls below 4.5:1 escalates to pure black.
+	midLight := RGBA8{125, 125, 125, 255}
+	softDark := RGBA8{70, 70, 70, 255}
+	bg, fg = ResolveCustomHighlight(panelBg, opaqueOverlay, midLight, RGBA8{}, fallbackBg, fallbackFg, white, softDark, 4.5)
+	if bg != midLight || fg != black || contrastRatio8(fg, bg) < 4.5 {
+		t.Fatalf("opaque mid-tone escalation = (%+v, %+v) ratio=%.2f", bg, fg, contrastRatio8(fg, bg))
+	}
+
+	// Translucent bg over mostly-opaque translucent panel where darkPole clears >= 4.5:1
+	// across the entire [black..white] host backdrop interval keeps bg translucent.
+	lightWash := RGBA8{255, 255, 200, 200}
+	bg, fg = ResolveCustomHighlight(panelBg, translucentOverlay, lightWash, RGBA8{}, fallbackBg, fallbackFg, white, darkPole, 4.5)
+	if bg != lightWash || bg.A != 200 || fg != darkPole {
+		t.Fatalf("safe translucent highlight = (%+v, %+v), want translucent bg + darkPole", bg, fg)
+	}
+
+	// Translucent bg over very translucent panel where no single ink clears >= 4.5:1
+	// across both black and white host backdrops promotes bg to opaque composite over panelBg.
+	subtleWash := RGBA8{128, 128, 128, 90}
+	bg, fg = ResolveCustomHighlight(panelBg, veryTranslucentOverlay, subtleWash, RGBA8{}, fallbackBg, fallbackFg, white, darkPole, 4.5)
+	if bg.A != 255 || bg != compositeRGBA8(subtleWash, panelBg) || contrastRatio8(fg, bg) < 4.5 {
+		t.Fatalf("unsafe translucent promotion = (%+v, %+v) ratio=%.2f", bg, fg, contrastRatio8(fg, bg))
+	}
+}

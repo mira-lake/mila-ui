@@ -2,7 +2,6 @@ package colorcore
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -51,25 +50,45 @@ type ParsedColor struct {
 	GamutMapped bool
 }
 
-func formatTrimmedFloat(v float64, decimals int) string {
+const upperHexDigits = "0123456789ABCDEF"
+
+func appendTrimmedFloat(dst []byte, v float64, decimals int) []byte {
 	pow := math.Pow(10, float64(decimals))
 	rounded := math.Round(v*pow) / pow
 	if math.Abs(rounded) < 0.5/pow {
 		rounded = 0
 	}
-	s := strconv.FormatFloat(rounded, 'f', decimals, 64)
-	if decimals > 0 && strings.IndexByte(s, '.') >= 0 {
-		s = strings.TrimRight(s, "0")
-		s = strings.TrimRight(s, ".")
+	start := len(dst)
+	dst = strconv.AppendFloat(dst, rounded, 'f', decimals, 64)
+	if decimals > 0 {
+		dot := -1
+		for i := start; i < len(dst); i++ {
+			if dst[i] == '.' {
+				dot = i
+				break
+			}
+		}
+		if dot >= 0 {
+			end := len(dst)
+			for end > dot && dst[end-1] == '0' {
+				end--
+			}
+			if end == dot+1 {
+				end = dot
+			}
+			dst = dst[:end]
+		}
 	}
-	return s
+	return dst
 }
 
-func formatAlphaSuffix(a uint8) string {
+func appendAlphaSuffix(dst []byte, a uint8) []byte {
 	if a == 255 {
-		return ""
+		return dst
 	}
-	return fmt.Sprintf(" / %s%%", formatTrimmedFloat(float64(a)/255*100, 1))
+	dst = append(dst, " / "...)
+	dst = appendTrimmedFloat(dst, float64(a)/255*100, 1)
+	return append(dst, '%')
 }
 
 // FormatRGBA8 formats c in the requested representation. For achromatic colors,
@@ -78,27 +97,63 @@ func formatAlphaSuffix(a uint8) string {
 func FormatRGBA8(c RGBA8, format Format) string {
 	switch format {
 	case FormatRGB:
-		return fmt.Sprintf("rgb(%d %d %d%s)", c.R, c.G, c.B, formatAlphaSuffix(c.A))
+		var buf [32]byte
+		b := append(buf[:0], "rgb("...)
+		b = strconv.AppendUint(b, uint64(c.R), 10)
+		b = append(b, ' ')
+		b = strconv.AppendUint(b, uint64(c.G), 10)
+		b = append(b, ' ')
+		b = strconv.AppendUint(b, uint64(c.B), 10)
+		b = appendAlphaSuffix(b, c.A)
+		b = append(b, ')')
+		return string(b)
 	case FormatHSL:
 		hsl := RGBA8ToHSLA(c, 0)
 		h := int(math.Round(hsl.H)) % 360
 		s := int(math.Round(hsl.S * 100))
 		l := int(math.Round(hsl.L * 100))
-		return fmt.Sprintf("hsl(%d %d%% %d%%%s)", h, s, l, formatAlphaSuffix(c.A))
+		var buf [36]byte
+		b := append(buf[:0], "hsl("...)
+		b = strconv.AppendInt(b, int64(h), 10)
+		b = append(b, ' ')
+		b = strconv.AppendInt(b, int64(s), 10)
+		b = append(b, "% "...)
+		b = strconv.AppendInt(b, int64(l), 10)
+		b = append(b, '%')
+		b = appendAlphaSuffix(b, c.A)
+		b = append(b, ')')
+		return string(b)
 	case FormatOKLCH:
 		lch := RGBA8ToOKLCH(c, 0)
-		lStr := formatTrimmedFloat(lch.L*100, 1)
-		cStr := formatTrimmedFloat(lch.C, 3)
-		hStr := formatTrimmedFloat(lch.H, 1)
+		var buf [48]byte
+		b := append(buf[:0], "oklch("...)
+		b = appendTrimmedFloat(b, lch.L*100, 1)
+		b = append(b, "% "...)
 		if lch.C <= 1e-5 {
-			cStr, hStr = "0", "0"
+			b = append(b, "0 0"...)
+		} else {
+			b = appendTrimmedFloat(b, lch.C, 3)
+			b = append(b, ' ')
+			b = appendTrimmedFloat(b, lch.H, 1)
 		}
-		return fmt.Sprintf("oklch(%s%% %s %s%s)", lStr, cStr, hStr, formatAlphaSuffix(c.A))
+		b = appendAlphaSuffix(b, c.A)
+		b = append(b, ')')
+		return string(b)
 	default:
+		var buf [9]byte
+		buf[0] = '#'
+		buf[1] = upperHexDigits[c.R>>4]
+		buf[2] = upperHexDigits[c.R&0x0f]
+		buf[3] = upperHexDigits[c.G>>4]
+		buf[4] = upperHexDigits[c.G&0x0f]
+		buf[5] = upperHexDigits[c.B>>4]
+		buf[6] = upperHexDigits[c.B&0x0f]
 		if c.A == 255 {
-			return fmt.Sprintf("#%02X%02X%02X", c.R, c.G, c.B)
+			return string(buf[:7])
 		}
-		return fmt.Sprintf("#%02X%02X%02X%02X", c.R, c.G, c.B, c.A)
+		buf[7] = upperHexDigits[c.A>>4]
+		buf[8] = upperHexDigits[c.A&0x0f]
+		return string(buf[:9])
 	}
 }
 

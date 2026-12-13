@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Library messages never register or change an application's supported languages.
@@ -69,4 +70,12 @@ func Text(key string, args map[string]any) string {
 // MyGo window.
 func TextFor(locale, key string, args map[string]any) string {
 	return Catalog.Format(NormalizeLocale(locale), key, args)
+}
+
+// Live returns a localized reactive text getter bound to c and key so
+// components keep live locale switching without per-callsite closures.
+func Live(c *ui.Context, key string) prop.Text {
+	return func() string {
+		return TextFor(ResolveLocaleIn(c), key, nil)
+	}
 }

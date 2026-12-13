@@ -17,6 +17,12 @@
       }
     }
   },
+  "@copy": {
+    "description": "Generic copy action label shared by code and content tools."
+  },
+  "@copyCode": {
+    "description": "Action label for copying a fenced or inline code block."
+  },
   "@copyCopied": {
     "description": "Clipboard write receipt shown by CopyButton."
   },
@@ -452,6 +458,8 @@
   "colorPickerSwatchRemove": "Remove swatch",
   "colorPickerSwatchSelect": "Select swatch {color}",
   "colorPickerSwatchesLabel": "Saved colors",
+  "copy": "Copy",
+  "copyCode": "Copy code",
   "copyCopied": "Copied",
   "copyFailed": "Copy failed",
   "dialogClose": "Close dialog",

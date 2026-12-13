@@ -100,3 +100,38 @@ func TestEmbeddedComponentCatalogsParseEveryMessage(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveTracksLocaleAndFenceCopyKeys(t *testing.T) {
+	ui.TakeTurn(t)
+	if got := i18nui.Live(nil, "copyCode")(); got != "复制代码" {
+		t.Fatalf("Live(nil, copyCode) = %q, want 复制代码", got)
+	}
+	var gotCopy, gotCode string
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		copyLive := i18nui.Live(c, "copy")
+		codeLive := i18nui.Live(c, "copyCode")
+		ui.Text(func() string {
+			gotCopy = copyLive()
+			gotCode = codeLive()
+			return gotCode
+		})
+	}, 60, 24)
+	t.Cleanup(tt.Close)
+
+	tt.SetLocale("en")
+	tt.Frame()
+	if gotCopy != "Copy" || gotCode != "Copy code" {
+		t.Fatalf("en live copy = (%q, %q), want (Copy, Copy code)", gotCopy, gotCode)
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if gotCopy != "复制" || gotCode != "复制代码" {
+		t.Fatalf("zh-Hans live copy = (%q, %q), want (复制, 复制代码)", gotCopy, gotCode)
+	}
+	if len(tt.Untracked()) != 0 || len(tt.OwnedWrites()) != 0 || len(tt.StaticEffects()) != 0 {
+		t.Fatalf("reactivity issues: untracked=%v ownedWrites=%v static=%v",
+			tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects())
+	}
+}

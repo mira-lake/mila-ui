@@ -26,6 +26,7 @@ type Config struct {
 	NoTheme           bool
 	Preferences       ui.Preferences
 	ReduceMotion      bool
+	reduceMotionSet   bool
 	HighContrast      bool
 	Now               time.Time
 	AllowIssues       bool
@@ -79,6 +80,7 @@ func WithPreferences(prefs ui.Preferences) Option {
 func WithReduceMotion(on bool) Option {
 	return func(c *Config) {
 		c.ReduceMotion = on
+		c.reduceMotionSet = true
 	}
 }
 
@@ -169,7 +171,9 @@ func New(t testing.TB, view func(), opts ...Option) *Harness {
 	if cfg.HighContrast {
 		prefs.HighContrast = true
 	}
-	if cfg.ReduceMotion {
+	if cfg.reduceMotionSet {
+		prefs.ReduceMotion = cfg.ReduceMotion
+	} else if cfg.ReduceMotion {
 		prefs.ReduceMotion = true
 	}
 

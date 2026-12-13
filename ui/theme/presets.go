@@ -36,6 +36,19 @@ type PresetInfo struct {
 	Name string
 }
 
+// SyntaxScheme classifies the semantic syntax highlighting palette paired with
+// a resolved appearance.
+type SyntaxScheme uint8
+
+const (
+	// SyntaxDefault pairs with the default neutral syntax palette.
+	SyntaxDefault SyntaxScheme = iota
+	// SyntaxCoolLight pairs with a crisp cool-toned light syntax palette.
+	SyntaxCoolLight
+	// SyntaxCoolDark pairs with a deep cool-toned dark syntax palette.
+	SyntaxCoolDark
+)
+
 // PanelMaterial selects the floating surface finish.
 type PanelMaterial uint8
 
@@ -98,6 +111,7 @@ type paletteSpec struct {
 	invalidRing, scrim, scrimSubtle, inlineText, inlineHover        s.Color
 	translucentAlpha                                                float32
 	shadow                                                          ShadowTokens
+	syntaxScheme                                                    SyntaxScheme
 	roles                                                           [2]paletteRoles
 }
 
@@ -131,7 +145,7 @@ var builtinSpecs = func() [8]paletteSpec {
 			muted: s.Hex("#5F6974"), control: s.Hex("#778392"),
 			action: s.Hex("#242F3D"), onAction: s.Hex("#FFFFFF"),
 			brand: s.Hex("#BC5215"), focus: s.Hex("#2867A8"),
-			accents: &inkAccents},
+			accents: &inkAccents, syntaxScheme: SyntaxCoolLight},
 		{PresetInfo: PresetInfo{ID: PresetPaperInk, Mode: AppearanceLight, Name: "Paper Ink"},
 			canvas: s.Hex("#FFFCF0"), subtle: s.Hex("#F7F5EB"),
 			base: s.Hex("#F2F0E5"), inset: s.Hex("#E6E4D9"),
@@ -178,7 +192,7 @@ var builtinSpecs = func() [8]paletteSpec {
 			muted: s.Hex("#98A5B2"), control: s.Hex("#788590"),
 			action: s.Hex("#71C1F7"), onAction: s.Hex("#071727"),
 			brand: s.Hex("#DA702C"), focus: s.Hex("#9BD5F7"),
-			accents: &inkAccents},
+			accents: &inkAccents, syntaxScheme: SyntaxCoolDark},
 	}
 
 	for i := range specs {
@@ -213,6 +227,17 @@ func PresetsFor(mode AppearanceMode) []PresetInfo {
 // Unknown modes and presets use the same fallbacks as NewAppearance.
 func DefaultAccent(mode AppearanceMode, preset PresetID, highContrast bool) s.Color {
 	return resolveSpec(mode.normalized(), preset).primaryStates(highContrast).Fill
+}
+
+// SyntaxSchemeFor returns the semantic syntax highlighting scheme paired with a
+// built-in preset ID. Unknown presets return SyntaxDefault.
+func SyntaxSchemeFor(preset PresetID) SyntaxScheme {
+	for i := range builtinSpecs {
+		if builtinSpecs[i].ID == preset {
+			return builtinSpecs[i].syntaxScheme
+		}
+	}
+	return SyntaxDefault
 }
 
 func resolveSpec(mode AppearanceMode, id PresetID) *paletteSpec {

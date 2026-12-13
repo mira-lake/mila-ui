@@ -78,6 +78,71 @@ func (f Fitter[C]) FitInk(ink C, backdrops []Backdrop, lightInk bool, floor floa
 	return f.FromRGBA(bestGrayInk(c, backdrops, floor))
 }
 
+// FitInkRGBA is the concrete eight-bit sRGB form of Fitter.FitInk. It keeps a
+// passing ink or increases its opacity before blending its hue toward a pole.
+// On mixed-polarity surfaces it maximizes the worst pairing.
+func FitInkRGBA(ink RGBA, backdrops []Backdrop, lightInk bool, floor float64) RGBA {
+	if MeetsContrast(ink, backdrops, floor) {
+		return ink
+	}
+	if ink.A != 255 {
+		lo, hi := int(ink.A), 255
+		opaque := ink
+		opaque.A = 255
+		if MeetsContrast(opaque, backdrops, floor) {
+			for hi-lo > 1 {
+				mid := (lo + hi) / 2
+				opaque.A = uint8(mid)
+				if MeetsContrast(opaque, backdrops, floor) {
+					hi = mid
+				} else {
+					lo = mid
+				}
+			}
+			ink.A = uint8(hi)
+			return ink
+		}
+		ink.A = 255
+	}
+	for _, lighten := range [...]bool{lightInk, !lightInk} {
+		if limit, ok := LuminanceLimit(backdrops, lighten, floor); ok {
+			end := gray(0)
+			if lighten {
+				end = gray(255)
+			}
+			return ink.Mix(end, blendAmountRGBA(ink, limit, lighten))
+		}
+	}
+	return bestGrayInk(ink, backdrops, floor)
+}
+
+func blendAmountRGBA(ink RGBA, limit float64, lightInk bool) float32 {
+	passes := func(c RGBA) bool {
+		luminance := Luminance(c)
+		if lightInk {
+			return luminance >= limit
+		}
+		return luminance <= limit
+	}
+	if passes(ink) {
+		return 0
+	}
+	end := gray(0)
+	if lightInk {
+		end = gray(255)
+	}
+	lo, hi := float32(0), float32(1)
+	for range 12 {
+		mid := (lo + hi) * .5
+		if passes(ink.Mix(end, mid)) {
+			hi = mid
+		} else {
+			lo = mid
+		}
+	}
+	return hi
+}
+
 // LuminanceLimit solves the WCAG ratio for the most restrictive backdrop
 // and reports whether an ink of the requested polarity can reach it.
 func LuminanceLimit(backdrops []Backdrop, lightInk bool, floor float64) (float64, bool) {

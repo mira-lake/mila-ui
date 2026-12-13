@@ -21,6 +21,7 @@ type AppearancePrefs struct {
 	Typography       TypographyOptions `json:"typography,omitzero"`
 	HighContrast     bool              `json:"high_contrast,omitempty"`
 	HighContrastDiff bool              `json:"high_contrast_diff,omitempty"`
+	ReduceMotion     bool              `json:"reduce_motion,omitempty"`
 }
 
 // ToOptions converts persistent AppearancePrefs into runtime AppearanceOptions.
@@ -38,6 +39,7 @@ func (p AppearancePrefs) ToOptions() AppearanceOptions {
 		Typography:       p.Typography,
 		HighContrast:     p.HighContrast,
 		HighContrastDiff: p.HighContrastDiff,
+		ReduceMotion:     p.ReduceMotion,
 	}
 }
 
@@ -60,6 +62,7 @@ func AppearancePrefsFrom(o AppearanceOptions) AppearancePrefs {
 		Typography:       o.Typography,
 		HighContrast:     o.HighContrast,
 		HighContrastDiff: o.HighContrastDiff,
+		ReduceMotion:     o.ReduceMotion,
 	}
 }
 

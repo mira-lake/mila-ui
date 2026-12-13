@@ -129,3 +129,65 @@ func TestSolidStatesAndBorders(t *testing.T) {
 		}
 	}
 }
+
+func TestConcreteRGBAHelpersParity(t *testing.T) {
+	white, black := gray(255), gray(0)
+	// ContrastInk matches Pole on black/white poles and breaks equal contrast in favor of light.
+	for v := range 256 {
+		bg := gray(uint8(v))
+		if got, want := ContrastInk(bg, white, black), Pole(bg); got != want {
+			t.Fatalf("ContrastInk(gray(%d), white, black) = %v, want %v", v, got, want)
+		}
+	}
+	if got := ContrastInk(gray(128), gray(200), gray(200)); got != gray(200) {
+		t.Fatalf("ContrastInk equal candidates = %v", got)
+	}
+	lightChoice, darkChoice := RGBA{240, 244, 248, 255}, RGBA{18, 24, 34, 255}
+	if ContrastInk(gray(12), lightChoice, darkChoice) != lightChoice {
+		t.Fatal("ContrastInk on dark surface should choose lightChoice")
+	}
+	if ContrastInk(gray(245), lightChoice, darkChoice) != darkChoice {
+		t.Fatal("ContrastInk on light surface should choose darkChoice")
+	}
+
+	// FitInkRGBA must match SRGB.FitInk bit-for-bit across single, multi, and mixed-polarity backdrops.
+	backdropSets := [][]Backdrop{
+		AppendBackdrop(nil, RGBA{}, black),
+		AppendBackdrop(nil, RGBA{}, white),
+		AppendBackdrop(nil, RGBA{}, RGBA{24, 28, 36, 255}),
+		AppendBackdrop(AppendBackdrop(nil, RGBA{}, RGBA{24, 28, 36, 255}), RGBA{}, RGBA{40, 48, 60, 255}),
+		AppendBackdrop(AppendBackdrop(nil, RGBA{}, black), RGBA{}, white),
+		AppendBackdrop(nil, RGBA{}, gray(118)),
+	}
+	inks := []RGBA{
+		white.ScaleAlpha(.1),
+		white.ScaleAlpha(.5),
+		black.ScaleAlpha(.2),
+		{R: 120, G: 130, B: 140, A: 180},
+		{R: 220, G: 70, B: 60, A: 255},
+		{R: 47, G: 107, B: 255, A: 255},
+		white,
+		black,
+		{R: 90, G: 95, B: 100, A: 255},
+	}
+	floors := []float64{3.0, ContrastNormalText, 4.95, 7.0, 25.0, math.NaN()}
+	for _, bgs := range backdropSets {
+		for _, ink := range inks {
+			for _, lightInk := range []bool{false, true} {
+				for _, floor := range floors {
+					got := FitInkRGBA(ink, bgs, lightInk, floor)
+					want := SRGB.FitInk(ink, bgs, lightInk, floor)
+					if got != want {
+						t.Fatalf("FitInkRGBA(%v, len=%d, light=%v, floor=%v) = %v, want %v", ink, len(bgs), lightInk, floor, got, want)
+					}
+					// For reachable single-backdrop WCAG floors, verify contrast holds.
+					if len(bgs) == 1 && !math.IsNaN(floor) && floor <= 4.95 {
+						if ContrastRatio(Pole(bgs[0].color), bgs[0].color) >= floor && !MeetsContrast(got, bgs, floor) {
+							t.Fatalf("FitInkRGBA(%v, %v, floor=%v) = %v failed contrast %.2f", ink, bgs[0].color, floor, got, ContrastRatio(got, bgs[0].color))
+						}
+					}
+				}
+			}
+		}
+	}
+}

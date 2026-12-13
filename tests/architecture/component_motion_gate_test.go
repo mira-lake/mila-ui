@@ -21,14 +21,15 @@ var ambientMotionDefaults = map[string]int{
 
 	// The paint adapter combines static and reactive overrides.
 	"ui/motion/paint.go combineReduceSource": 1,
+	"ui/motion/tracked.go TrackedAnimated":   1,
 
 	// Window state is shared across independently sampled options or cells.
-	"ui/badge/badge.go buildIndicatorNode":                   1,
-	"ui/pathpicker/interaction.go bind":                      1,
+	"ui/badge/badge.go buildIndicatorNode":                        1,
+	"ui/pathpicker/interaction.go bind":                           1,
 	"ui/table/valuebar.go mountValueBarCell":                      1,
 	"ui/table/valuebar_entrance.go mountValueBarEntranceProgress": 1,
-	"ui/tableofcontents/navigation.go Navigation":            1,
-	"ui/working/motion.go bindPaint":                         1, // The draw callback applies the local veto.
+	"ui/tableofcontents/navigation.go Navigation":                 1,
+	"ui/working/motion.go bindPaint":                              1, // The draw callback applies the local veto.
 }
 
 func reducedFunction(f productionFile, expr ast.Expr) bool {

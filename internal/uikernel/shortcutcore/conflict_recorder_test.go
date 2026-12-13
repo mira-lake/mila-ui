@@ -7,6 +7,26 @@ import (
 
 func TestScopesBindingIndexAndConflictLabels(t *testing.T) {
 	for _, tc := range []struct {
+		scope string
+		want  bool
+	}{
+		{"", true},
+		{"   ", true},
+		{"*", true},
+		{" * ", true},
+		{"Always", true},
+		{"  always\t", true},
+		{"GLOBAL", true},
+		{"  global ", true},
+		{"editorFocus", false},
+		{"terminal", false},
+	} {
+		if got := IsGlobalScope(tc.scope); got != tc.want {
+			t.Fatalf("IsGlobalScope(%q) = %v, want %v", tc.scope, got, tc.want)
+		}
+	}
+
+	for _, tc := range []struct {
 		a, b string
 		want bool
 	}{

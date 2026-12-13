@@ -81,6 +81,15 @@ func Pole(bg RGBA) RGBA {
 	return gray(0)
 }
 
+// ContrastInk selects whichever of light or dark achieves higher WCAG contrast
+// over opaque backdrop bg, breaking ties in favor of light.
+func ContrastInk(bg, light, dark RGBA) RGBA {
+	if ContrastRatio(light, bg) >= ContrastRatio(dark, bg) {
+		return light
+	}
+	return dark
+}
+
 // Mixable preserves the backend's color representation during interpolation.
 type Mixable[C any] interface {
 	comparable

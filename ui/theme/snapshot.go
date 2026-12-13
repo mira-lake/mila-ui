@@ -92,9 +92,11 @@ func (a *Appearance) snapshotKey(reduceTransparency bool) appearanceKey {
 		}
 		overlay = WithAlpha8(overlay, 255)
 	}
+	o := a.Options
+	o.ReduceMotion = a.ReduceMotion
 	return appearanceKey{
 		theme:              *a.Theme,
-		options:            a.Options,
+		options:            o,
 		overlay:            overlay,
 		editor:             editorDiffPalette(a.Editor),
 		reduceTransparency: reduceTransparency,

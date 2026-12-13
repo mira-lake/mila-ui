@@ -1,6 +1,9 @@
 package mount
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+)
 
 // Direction tracks the window direction and resolves a local override on el.
 // Children enters an untracked construction scope, so read the window first.
@@ -39,4 +42,20 @@ func WatchRTL(c *ui.Context, el ui.Element, changed ...func(bool)) *ui.Signal[bo
 		ready = true
 	})
 	return rtl
+}
+
+// MirrorDirection mirrors dir onto el using a non-generic scalar watch,
+// seeding el synchronously from dir.Peek() on mount.
+func MirrorDirection(el ui.Element, dir ui.Reader[ui.Direction]) {
+	if !el.Valid() || readers.IsNil(dir) {
+		return
+	}
+	el.Direction(dir.Peek())
+	readers.WatchInt(func() int {
+		return int(dir.Get())
+	}, func(next, _ int) {
+		if el.Valid() {
+			el.Direction(ui.Direction(next))
+		}
+	})
 }

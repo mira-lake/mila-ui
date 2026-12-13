@@ -8,12 +8,14 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"unicode"
 )
@@ -55,7 +57,8 @@ func mirrorImportProblems(f *ast.File, component string) []string {
 // These are responsibilities, not compilation ranks. In particular, popover
 // pickers own surfaces (L2), and meter owns ContextWindow composition (L3).
 var responsibilityLayer = map[string]int{
-	"ui/theme": 0, "ui/icons": 0, "ui/icons/brands": 0, "ui/motion": 0,
+	"ui/prop": 0, "ui/theme": 0, "ui/icons": 0, "ui/icons/brands": 0, "ui/motion": 0,
+	"internal/uikernel/kernelbase": -1,
 	"internal/uishared/choiceface": 0, "internal/uishared/choiceinput": 0, "internal/uishared/clipboard": 0, "internal/uishared/dashpath": 0, "internal/uishared/filedrag": 0, "internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/handlepool": 0, "internal/uishared/mount": 0, "internal/uishared/overlay": 0,
 	"internal/uishared/draggeom": 0, "internal/uishared/dragmotion": 0, "internal/uishared/keyutil": 0, "internal/uishared/uimath": 0,
@@ -138,15 +141,17 @@ var peerComposition = map[string]map[string]bool{
 	"ui/quotapool":                     {"ui/meter": true},
 	"internal/uishared/choiceface":     {"internal/uishared/keyutil": true, "internal/uishared/mount": true, "internal/uishared/paintutil": true, "internal/uishared/readers": true, "internal/uishared/uimath": true, "ui/icons": true, "ui/motion": true, "ui/theme": true},
 	"internal/uishared/choiceinput":    {"internal/uishared/readers": true},
-	"internal/uishared/mount":          {"internal/uishared/paintutil": true, "ui/motion": true, "internal/uishared/readers": true},
+	"internal/uishared/i18n":           {"ui/prop": true},
+	"internal/uishared/mount":          {"internal/uishared/paintutil": true, "ui/motion": true, "internal/uishared/readers": true, "ui/prop": true},
 	"internal/uishared/hold":           {"ui/theme": true},
 	"internal/uishared/overlay":        {"internal/uishared/readers": true, "ui/motion": true, "ui/theme": true},
-	"internal/uishared/paintutil":      {"ui/theme": true},
+	"internal/uishared/paintutil":      {"internal/uishared/readers": true, "ui/prop": true, "ui/theme": true},
+	"internal/uishared/readers":        {"ui/prop": true},
 	"internal/uishared/seamdivider":    {"ui/theme": true},
 	"internal/uishared/searchmatch":    {"ui/theme": true},
 	"internal/uishared/spinnerpaint":   {"internal/uishared/paintutil": true},
 	"ui/icons":                         {"internal/uishared/readers": true, "ui/motion": true, "internal/uishared/paintutil": true, "ui/theme": true},
-	"ui/motion":                        {"internal/uishared/readers": true, "internal/uishared/paintutil": true, "internal/uishared/uimath": true},
+	"ui/motion":                        {"internal/uishared/readers": true, "internal/uishared/paintutil": true, "internal/uishared/uimath": true, "ui/theme": true},
 	"ui/theme":                         {"internal/uishared/readers": true, "internal/uishared/uimath": true, "internal/uikernel/designcore": true},
 	"internal/uishared/terrainnative":  {"internal/uikernel/terraincore": true},
 	"ui/editabletext":                  {"ui/button": true},
@@ -181,8 +186,47 @@ var peerComposition = map[string]map[string]bool{
 	"ui/treetable":                     {"ui/table": true},
 }
 
+var (
+	stdlibOnce sync.Once
+	stdlibSet  map[string]bool
+)
+
+func isStdlibImportPath(dependency string) bool {
+	if dependency == "" || dependency == "C" || strings.HasPrefix(dependency, "vendor/") || strings.HasPrefix(dependency, ".") {
+		return false
+	}
+	stdlibOnce.Do(func() {
+		out, err := exec.Command("go", "list", "std").Output()
+		if err != nil {
+			return
+		}
+		set := make(map[string]bool, 320)
+		for _, pkg := range strings.Fields(string(out)) {
+			if !strings.HasPrefix(pkg, "vendor/") {
+				set[pkg] = true
+			}
+		}
+		stdlibSet = set
+	})
+	return stdlibSet[dependency]
+}
+
 func libraryImportProblem(source, dependency string) string {
+	return libraryImportProblemWith(source, dependency, responsibilityLayer, peerComposition)
+}
+
+func libraryImportProblemWith(source, dependency string, layers map[string]int, peers map[string]map[string]bool) string {
 	kernel := strings.HasPrefix(source, "internal/uikernel/")
+	srcLayer, srcKnown := layers[source]
+	if srcKnown && srcLayer < 0 {
+		if !kernel {
+			return fmt.Sprintf("only internal/uikernel packages may occupy layer %d: %s", srcLayer, source)
+		}
+		if !isStdlibImportPath(dependency) {
+			return fmt.Sprintf("layer %d kernel foundation must use Go standard library imports only: %s -> %s", srcLayer, source, dependency)
+		}
+		return ""
+	}
 	if kernel && (dependency == "github.com/egoist/mygo" || strings.HasPrefix(dependency, "github.com/egoist/mygo/")) {
 		return "numeric kernels must have zero MyGo dependencies: " + dependency
 	}
@@ -193,15 +237,53 @@ func libraryImportProblem(source, dependency string) string {
 	if kernel && !strings.HasPrefix(dep, "internal/uikernel/") {
 		return "numeric kernels cannot depend on UI or shared chrome: " + dep
 	}
-	srcLayer, srcKnown := responsibilityLayer[source]
-	depLayer, depKnown := responsibilityLayer[dep]
+	depLayer, depKnown := layers[dep]
 	if !srcKnown || !depKnown {
 		return "unregistered library dependency: " + source + " -> " + dep
 	}
-	if depLayer < srcLayer || (depLayer == srcLayer && peerComposition[source][dep]) {
+	if depLayer < srcLayer || (depLayer == srcLayer && peers[source][dep]) {
 		return ""
 	}
 	return fmt.Sprintf("responsibility violation: %s (L%d) -> %s (L%d)", source, srcLayer, dep, depLayer)
+}
+
+func TestLayerMinusOneKernelFoundationRules(t *testing.T) {
+	layers := maps.Clone(responsibilityLayer)
+	layers["internal/uikernel/kernelbase"] = -1
+	layers["internal/uishared/badbase"] = -1
+
+	allowed := [][2]string{
+		{"internal/uikernel/kernelbase", "math"},
+		{"internal/uikernel/kernelbase", "math/bits"},
+		{"internal/uikernel/kernelbase", "strings"},
+		{"internal/uikernel/kernelbase", "unicode/utf8"},
+		{"internal/uikernel/tablecore", modulePath + "/internal/uikernel/kernelbase"},
+		{"internal/uikernel/pathcore", modulePath + "/internal/uikernel/kernelbase"},
+		{"internal/uishared/uimath", modulePath + "/internal/uikernel/kernelbase"},
+		{"internal/uishared/navrow", modulePath + "/internal/uikernel/kernelbase"},
+	}
+	for _, edge := range allowed {
+		if problem := libraryImportProblemWith(edge[0], edge[1], layers, peerComposition); problem != "" {
+			t.Errorf("expected %s -> %s to be allowed, got: %s", edge[0], edge[1], problem)
+		}
+	}
+
+	rejected := [][2]string{
+		{"internal/uikernel/kernelbase", "github.com/egoist/mygo/ui"},
+		{"internal/uikernel/kernelbase", "github.com/sergi/go-diff/diffmatchpatch"},
+		{"internal/uikernel/kernelbase", modulePath + "/internal/uikernel/pathcore"},
+		{"internal/uikernel/kernelbase", modulePath + "/internal/uishared/uimath"},
+		{"internal/uikernel/kernelbase", modulePath + "/ui/theme"},
+		{"internal/uikernel/kernelbase", "vendor/example"},
+		{"internal/uikernel/kernelbase", "C"},
+		{"internal/uikernel/kernelbase", "localreplace/pkg"},
+		{"internal/uishared/badbase", "math"},
+	}
+	for _, edge := range rejected {
+		if problem := libraryImportProblemWith(edge[0], edge[1], layers, peerComposition); problem == "" {
+			t.Errorf("expected %s -> %s to be rejected", edge[0], edge[1])
+		}
+	}
 }
 
 func dependencyCycle(graph map[string][]string) string {

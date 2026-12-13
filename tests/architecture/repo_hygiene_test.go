@@ -335,13 +335,13 @@ func checkTestkit(t *testing.T, root string) {
 	}
 }
 
-// The harness installs the public theme before the first frame. Only its
-// external tests need the harness import and native style primitives.
+// The harness installs the public theme and provides shared contrast, pixel,
+// and interaction helpers. Only its external tests import testkit itself.
 func allowedTestkitImport(dep string, externalTest bool, std []string) bool {
 	switch dep {
-	case "github.com/egoist/mygo/ui", modulePath + "/ui/theme":
+	case "github.com/egoist/mygo/ui", "github.com/egoist/mygo/style", modulePath + "/ui/theme":
 		return true
-	case "github.com/egoist/mygo/style", modulePath + "/" + testkitDir:
+	case modulePath + "/" + testkitDir:
 		return externalTest
 	}
 	return !strings.HasPrefix(dep, "vendor/") && slices.Contains(std, dep)
@@ -352,7 +352,7 @@ func TestTestkitImportBoundaries(t *testing.T) {
 		"testing":                                   {true, true},
 		"vendor/extra":                              {},
 		"github.com/egoist/mygo/ui":                 {true, true},
-		"github.com/egoist/mygo/style":              {false, true},
+		"github.com/egoist/mygo/style":              {true, true},
 		modulePath + "/ui/theme":                    {true, true},
 		modulePath + "/" + testkitDir:               {false, true},
 		modulePath + "/ui/button":                   {},

@@ -44,8 +44,8 @@ func capBox(p Projection, cell int, height float32) Rect {
 	x, z := float64(cell%24)-11.5, float64(cell/24)-3
 	left, top := float32(math.Inf(1)), float32(math.Inf(1))
 	right, bottom := float32(math.Inf(-1)), float32(math.Inf(-1))
-	for _, dx := range []float64{-Half, Half} {
-		for _, dz := range []float64{-Half, Half} {
+	for _, dx := range [2]float64{-Half, Half} {
+		for _, dz := range [2]float64{-Half, Half} {
 			v := p.Point(Vec{X: x + dx, Y: float64(height), Z: z + dz})
 			left, right = min(left, v.X), max(right, v.X)
 			top, bottom = min(top, v.Y), max(bottom, v.Y)

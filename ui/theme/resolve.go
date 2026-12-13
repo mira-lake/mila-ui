@@ -91,6 +91,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	typ.UIFont, typ.BaseSize = t.Font, t.FontSize
 	tokens := Tokens{
 		Preset:             spec.ID,
+		SyntaxScheme:       spec.syntaxScheme,
 		Radius:             radiusFromControl(t.Radius),
 		Typography:         typ.tokens(),
 		PanelMaterial:      o.PanelMaterial,
@@ -101,6 +102,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		traitsHighContrast: highContrast,
 		HighContrast:       highContrast,
 		ReduceTransparency: reduceTransparency,
+		ReduceMotion:       o.ReduceMotion,
 		hasAccentSeed:      true,
 		accentSeed:         t.Accent,
 		Surface:            surface,

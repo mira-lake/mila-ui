@@ -7,10 +7,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
-// FramePacer keeps the earliest requested repaint deadline for one element.
+// FramePacer keeps the earliest requested repaint deadline for one element or
+// custom wake callback.
 type FramePacer struct {
 	c      *ui.Context
 	target ui.Element
+	wake   func()
 	alive  bool
 	cancel func()
 	dueAt  time.Time
@@ -18,10 +20,31 @@ type FramePacer struct {
 
 // NewFramePacer cancels pending work when the element is unmounted.
 func NewFramePacer(c *ui.Context, target ui.Element) *FramePacer {
+	if c == nil {
+		c = ui.Current()
+	}
 	fp := &FramePacer{
 		c:      c,
 		target: target,
 		alive:  true,
+	}
+	ui.OnCleanup(func() {
+		fp.alive = false
+		fp.Cancel()
+	})
+	return fp
+}
+
+// NewFrameWake creates a FramePacer that invokes wake when its timer expires
+// instead of repainting a single target element.
+func NewFrameWake(c *ui.Context, wake func()) *FramePacer {
+	if c == nil {
+		c = ui.Current()
+	}
+	fp := &FramePacer{
+		c:     c,
+		wake:  wake,
+		alive: true,
 	}
 	ui.OnCleanup(func() {
 		fp.alive = false
@@ -56,7 +79,12 @@ func (fp *FramePacer) scheduleAfter(now time.Time, delay time.Duration) {
 	fp.cancel = fp.c.After(delay, func() {
 		fp.cancel = nil
 		fp.dueAt = time.Time{}
-		if fp.alive && fp.target.Valid() {
+		if !fp.alive {
+			return
+		}
+		if fp.wake != nil {
+			fp.wake()
+		} else if fp.target.Valid() {
 			fp.target.Repaint()
 		}
 	})
@@ -81,7 +109,7 @@ func (fp *FramePacer) Pending() bool { return fp != nil && fp.cancel != nil }
 
 // Schedule limits the delay to the time left in a finite animation.
 func (fp *FramePacer) Schedule(pace motion.FramePace, accelerated bool, remaining time.Duration) {
-	if fp == nil || !fp.alive || !fp.target.Valid() {
+	if fp == nil || !fp.alive || (fp.wake == nil && !fp.target.Valid()) {
 		return
 	}
 	fps := pace.EffectiveFPS(accelerated)

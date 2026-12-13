@@ -252,12 +252,14 @@ type Tokens struct {
 	// Traits holds the visual treatments resolved from Mode and HighContrast.
 	Traits             AppearanceTraits
 	Preset             PresetID
+	SyntaxScheme       SyntaxScheme
 	Radius             RadiusTokens
 	Typography         TypographyTokens
 	DefaultTint        Tint
 	PanelMaterial      PanelMaterial
 	HighContrast       bool
 	ReduceTransparency bool
+	ReduceMotion       bool
 	traitsMode         AppearanceMode
 	traitsHighContrast bool
 	hasAccentSeed      bool

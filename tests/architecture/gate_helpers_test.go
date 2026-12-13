@@ -208,3 +208,229 @@ func packageFixture(t *testing.T, sources ...string) []productionFile {
 	}
 	return out
 }
+
+const milaPropImportPath = milaUIPrefix + "prop"
+
+// isPropAlias reports whether expr denotes ui/prop.Text or ui/prop.Bool on
+// either the typed or syntax-only track.
+func isPropAlias(f productionFile, expr ast.Expr) bool {
+	return propAliasKind(f, expr) != ""
+}
+
+func propAliasKind(f productionFile, expr ast.Expr) string {
+	if expr == nil {
+		return ""
+	}
+	expr = ast.Unparen(expr)
+	if f.info != nil {
+		if typ := f.info.TypeOf(expr); typ != nil {
+			for a, ok := typ.(*types.Alias); ok; a, ok = a.Rhs().(*types.Alias) {
+				if obj := a.Obj(); obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == milaPropImportPath {
+					if obj.Name() == "Text" || obj.Name() == "Bool" {
+						return obj.Name()
+					}
+				}
+			}
+		}
+		if name := gateMember(f, expr, milaPropImportPath); name == "Text" || name == "Bool" {
+			return name
+		}
+		return ""
+	}
+	resolved := syntaxDeclType(expr)
+	if name := gateMember(f, resolved, milaPropImportPath); name == "Text" || name == "Bool" {
+		return name
+	}
+	return ""
+}
+
+// returnsUIElement reports whether call returns github.com/egoist/mygo/ui.Element
+// (either as its sole result or as the first element of a tuple result).
+func returnsUIElement(f productionFile, call *ast.CallExpr) bool {
+	if call == nil {
+		return false
+	}
+	if f.info != nil {
+		typ := f.info.TypeOf(call)
+		if typ == nil {
+			return false
+		}
+		if tup, ok := typ.(*types.Tuple); ok {
+			if tup.Len() == 0 {
+				return false
+			}
+			typ = tup.At(0).Type()
+		}
+		return sdkType(typ, "Element")
+	}
+	return syntaxReturnsUIElement(f, call, 0)
+}
+
+func funcDeclReturnsUIElement(f productionFile, decl *ast.FuncDecl) bool {
+	if decl == nil || decl.Type == nil || decl.Type.Results == nil || len(decl.Type.Results.List) == 0 {
+		return false
+	}
+	if f.info != nil {
+		if fn, ok := f.info.Defs[decl.Name].(*types.Func); ok {
+			sig := fn.Signature()
+			for i := range sig.Results().Len() {
+				if sdkType(sig.Results().At(i).Type(), "Element") {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	for _, res := range decl.Type.Results.List {
+		if isSyntaxUIElementType(f, res.Type) {
+			return true
+		}
+	}
+	return false
+}
+
+func isSyntaxUIElementType(f productionFile, expr ast.Expr) bool {
+	expr = ast.Unparen(expr)
+	if star, ok := expr.(*ast.StarExpr); ok {
+		expr = ast.Unparen(star.X)
+	}
+	return gateMember(f, syntaxDeclType(expr), mygoUIImportPath) == "Element"
+}
+
+func syntaxReturnsUIElement(f productionFile, call *ast.CallExpr, depth int) bool {
+	if call == nil || depth > 16 {
+		return false
+	}
+	fun := ast.Unparen(call.Fun)
+	switch idx := fun.(type) {
+	case *ast.IndexExpr:
+		fun = ast.Unparen(idx.X)
+	case *ast.IndexListExpr:
+		fun = ast.Unparen(idx.X)
+	}
+	switch gateMember(f, fun, mygoUIImportPath) {
+	case "Box", "Row", "Column", "Stack", "Text", "Button", "ButtonBase", "ScrollView",
+		"Spacer", "Canvas", "Image", "Icon", "Themed", "Overlay", "Popup", "Tooltip",
+		"TextField", "TextArea", "CheckBox", "Switch", "Slider", "Progress", "Divider",
+		"Spinner", "Menu", "Popover":
+		return true
+	}
+	if id, ok := fun.(*ast.Ident); ok && id.Obj != nil {
+		if decl, ok := id.Obj.Decl.(*ast.FuncDecl); ok {
+			return funcDeclReturnsUIElement(f, decl)
+		}
+	}
+	sel, ok := fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	switch sel.Sel.Name {
+	case "Style", "Children", "Disabled", "Hidden", "Label", "Description", "Tooltip",
+		"Role", "Key", "OnClick", "OnHover", "OnPress", "OnKey", "OnFocus", "OnBlur",
+		"PassThrough", "DimDisabled", "Checked", "Selected", "Focusable", "Cursor",
+		"HitTest", "Draw", "DrawOver", "Ref", "ID":
+		if inner, ok := ast.Unparen(sel.X).(*ast.CallExpr); ok {
+			return syntaxReturnsUIElement(f, inner, depth+1)
+		}
+		if recv := syntaxReceiverType(sel.X, 0); recv != nil {
+			return isSyntaxUIElementType(f, recv)
+		}
+	}
+	return false
+}
+
+func TestGateHelpersPropAliasAndReturnsUIElement(t *testing.T) {
+	// Test isPropAlias on both typed (with Go 1.27 *types.Alias) and syntax tracks.
+	fset := token.NewFileSet()
+	propFile, err := parser.ParseFile(fset, "prop.go", `package prop
+type Text = func() string
+type Bool = func() bool
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	propPkg, err := (&types.Config{}).Check(milaPropImportPath, fset, []*ast.File{propFile}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	useFile, err := parser.ParseFile(fset, "use.go", `package use
+import p "github.com/mira-lake/mila-ui/ui/prop"
+type LocalText = p.Text
+type Opts struct {
+	Label p.Text
+	Busy  p.Bool
+	Alias LocalText
+	Plain func() string
+}
+`, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := newTypeInfo()
+	if _, err := (&types.Config{Importer: mapPackageImporter{milaPropImportPath: propPkg}}).Check("use", fset, []*ast.File{useFile}, info); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		pf   productionFile
+	}{
+		{"typed", newProductionFile(useFile, info)},
+		{"syntax", newProductionFile(useFile, nil)},
+	} {
+		t.Run("isPropAlias/"+tc.name, func(t *testing.T) {
+			got := map[string]bool{}
+			ast.Inspect(useFile, func(n ast.Node) bool {
+				st, ok := n.(*ast.StructType)
+				if !ok {
+					return true
+				}
+				for _, field := range st.Fields.List {
+					for _, id := range field.Names {
+						got[id.Name] = isPropAlias(tc.pf, field.Type)
+					}
+				}
+				return false
+			})
+			want := map[string]bool{"Label": true, "Busy": true, "Alias": true, "Plain": false}
+			for field, w := range want {
+				if got[field] != w {
+					t.Errorf("%s: isPropAlias(%s) = %t, want %t", tc.name, field, got[field], w)
+				}
+			}
+		})
+	}
+
+	// Test returnsUIElement on both typed and syntax tracks.
+	fixtureTracks(t, `import "github.com/egoist/mygo/ui"
+func makeBox() ui.Element { return ui.Box() }
+func makeInt() int { return 42 }
+func sample() {
+	_ = ui.Button("ok").Label("ok")
+	_ = makeBox()
+	_ = makeInt()
+}
+`, func(t *testing.T, f productionFile) {
+		hits := 0
+		ast.Inspect(f.file, func(n ast.Node) bool {
+			fn, ok := n.(*ast.FuncDecl)
+			if !ok || fn.Name.Name != "sample" {
+				return true
+			}
+			for _, stmt := range fn.Body.List {
+				assign, ok := stmt.(*ast.AssignStmt)
+				if !ok || len(assign.Rhs) != 1 {
+					continue
+				}
+				call, ok := assign.Rhs[0].(*ast.CallExpr)
+				if ok && returnsUIElement(f, call) {
+					hits++
+				}
+			}
+			return false
+		})
+		if hits != 2 {
+			t.Fatalf("returnsUIElement matched %d calls in sample(), want 2", hits)
+		}
+	})
+}
