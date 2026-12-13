@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -135,92 +136,35 @@ func treeNodesEqual(a, b []TreeSelectNode) bool {
 	return true
 }
 
-func selectOptionsEqual(a, b []SelectOption) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
+type optionSnapshot[T comparable] struct {
+	list  []T
+	index pickercore.OptionIndex
+	gen   uint64
 }
 
-func searchOptionsEqual(a, b []SearchOption) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-type selectSnapshot struct {
-	list []SelectOption
-	byID map[string]int
-	gen  uint64
-}
+type selectSnapshot = optionSnapshot[SelectOption]
 
 func newSelectSnapshotMemo[V ui.ListValue[SelectOption]](choices V) (*ui.Memo[selectSnapshot], func() []SelectOption) {
-	readRaw := readers.ListOf[SelectOption](choices).Getter()
-	var gen uint64
-	m := ui.NewMemoFunc(func() selectSnapshot {
-		raw := readRaw()
-		gen++
-		if len(raw) == 0 {
-			return selectSnapshot{gen: gen}
-		}
-		cp := slices.Clone(raw)
-		byID := make(map[string]int, len(cp))
-		for i, ch := range cp {
-			if ch.ID == "" {
-				continue
-			}
-			if _, exists := byID[ch.ID]; !exists {
-				byID[ch.ID] = i
-			}
-		}
-		return selectSnapshot{list: cp, byID: byID, gen: gen}
-	}, func(a, b selectSnapshot) bool {
-		return selectOptionsEqual(a.list, b.list)
-	})
-	return m, readRaw
+	return newOptionSnapshot(readers.ListOf[SelectOption](choices), func(items []SelectOption) pickercore.OptionCatalog { return selectOptionCatalog(items) })
 }
 
-type searchSnapshot struct {
-	list []SearchOption
-	byID map[string]int
-	gen  uint64
-}
-
-func newSearchSnapshotMemo[V ui.ListValue[SearchOption]](options V) (*ui.Memo[searchSnapshot], func() []SearchOption) {
-	readRaw := readers.ListOf[SearchOption](options).Getter()
-	var gen uint64
-	m := ui.NewMemoFunc(func() searchSnapshot {
-		raw := readRaw()
-		gen++
-		if len(raw) == 0 {
-			return searchSnapshot{gen: gen}
+// Keep one immutable list and index across filtering, labels and rows.
+// Activation still validates against the host at the time of the event.
+func newOptionSnapshot[T comparable](source readers.List[T], catalog func([]T) pickercore.OptionCatalog) (*ui.Memo[optionSnapshot[T]], func() []T) {
+	read := source.Getter()
+	var current optionSnapshot[T]
+	m := ui.NewMemoFunc(func() optionSnapshot[T] {
+		items := read()
+		if current.gen != 0 && slices.Equal(current.list, items) {
+			return current
 		}
-		cp := slices.Clone(raw)
-		byID := make(map[string]int, len(cp))
-		for i, opt := range cp {
-			if opt.ID == "" {
-				continue
-			}
-			if _, exists := byID[opt.ID]; !exists {
-				byID[opt.ID] = i
-			}
+		if source.Live != nil {
+			items = slices.Clone(items)
 		}
-		return searchSnapshot{list: cp, byID: byID, gen: gen}
-	}, func(a, b searchSnapshot) bool {
-		return searchOptionsEqual(a.list, b.list)
-	})
-	return m, readRaw
+		current = optionSnapshot[T]{list: items, index: pickercore.IndexOptions(catalog(items)), gen: current.gen + 1}
+		return current
+	}, func(a, b optionSnapshot[T]) bool { return a.gen == b.gen })
+	return m, read
 }
 
 type treeSnapshot struct {

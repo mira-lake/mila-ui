@@ -1,8 +1,6 @@
 package picker
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
@@ -11,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -72,8 +69,8 @@ func (st *popupSearchCtrl) openPopup() {
 		return
 	}
 	snap := st.snapMemo.Peek()
-	cat := st.ps.bind(snap.list)
-	u := pickercore.UniqueIndices(cat, &st.ps.scratch)
+	cat := snap.index.Catalog
+	u := snap.popupIndices(&st.ps)
 	singleID := ""
 	if st.single != nil {
 		singleID = st.single.Peek()
@@ -209,7 +206,7 @@ func selectPopupSearch(
 		if st.core.Close() {
 			st.clearQuery(st.lastQuery)
 		}
-		st.ps.close()
+		st.ps.releasePopup()
 		st.rowEls = nil
 	})
 
@@ -227,18 +224,6 @@ func selectPopupSearch(
 				st.ps.releasePopup()
 			}
 		})
-	}
-
-	readIDs := func() []string {
-		if multiple != nil {
-			return multiple.Get()
-		}
-		if single != nil {
-			if id := single.Get(); id != "" {
-				return []string{id}
-			}
-		}
-		return nil
 	}
 
 	return selectFieldMount(ro, writable, st.openSig, func(outer, frame ui.Element, probe *paintutil.ControlProbe, tokens ui.Reader[*theme.Tokens]) {
@@ -261,42 +246,7 @@ func selectPopupSearch(
 		st.anchorLay = overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), st.disReader)
 		st.maxHeight = selectPopupMaxHeightMemo(frame, ro, st.anchorLay, st.winSize)
 
-		type summarySnap struct {
-			summary selectValueLabel
-			tags    []pickercore.SummaryItem
-			ids     []string
-		}
-		summaryMemo := ui.NewMemoFunc(func() summarySnap {
-			snap := snapMemo.Get()
-			ids := readIDs()
-			var scratch pickercore.IndexScratch
-			rawCat := selectOptionCatalog(snap.list)
-			var activeCat pickercore.OptionCatalog = rawCat
-			var idxMap []int
-			if st.openSig.Get() {
-				u := pickercore.UniqueIndices(rawCat, &scratch)
-				activeCat = &pickercore.IndexedCatalog{Catalog: rawCat, Indices: u}
-				idxMap = u
-			}
-			sum, tags := selectSummary(ids, snap.list, activeCat, idxMap, ro.readMissing(), readRemovable(), &scratch)
-			if !st.multi && len(ids) == 0 && single != nil {
-				_, glyph := selectLabel(single.Get(), snap.list, activeCat, idxMap, ro.readMissing())
-				sum.icon = glyph
-			}
-			return summarySnap{
-				summary: sum,
-				tags:    slices.Clone(tags),
-				ids:     slices.Clone(ids),
-			}
-		}, func(a, b summarySnap) bool {
-			return a.summary == b.summary &&
-				slices.Equal(a.ids, b.ids) &&
-				slices.Equal(a.tags, b.tags)
-		})
-
-		hasSelection := ui.NewMemo(func() bool {
-			return len(summaryMemo.Get().ids) > 0
-		})
+		summaryMemo, hasSelection := newSelectSummary(single, multiple, snapMemo, ro, readRemovable, st.openSig)
 
 		bindTrigger := func(trigger ui.Element) {
 			st.trigger = trigger
@@ -345,57 +295,7 @@ func selectPopupSearch(
 							s.Align(s.Center),
 						)
 					})).Children(func() {
-						tagIDs := ui.NewMemoFunc(func() []string {
-							tags := summaryMemo.Get().tags
-							out := make([]string, 0, len(tags))
-							for i := range tags {
-								if tags[i].Label != "" {
-									out = append(out, tags[i].ID)
-								}
-							}
-							return out
-						}, slices.Equal)
-						ui.For(tagIDs, func(id string) string { return id }, func(id string) {
-							readItem := func() (pickercore.SummaryItem, *ui.SVG) {
-								ss := summaryMemo.Get()
-								snap := snapMemo.Get()
-								for i := range ss.tags {
-									if ss.tags[i].ID == id {
-										var glyph *ui.SVG
-										if idx := ss.tags[i].Index; idx >= 0 && idx < len(snap.list) {
-											glyph = snap.list[idx].Icon
-										}
-										return ss.tags[i], glyph
-									}
-								}
-								return pickercore.SummaryItem{ID: id}, nil
-							}
-							chip := tag.Tag(func() string {
-								it, _ := readItem()
-								return it.Label
-							}, tag.Options{
-								IconFunc: func() *ui.SVG {
-									_, g := readItem()
-									return g
-								},
-								Borderless: true,
-							})
-							chip.Style(s.Dynamic(func() s.Attr {
-								h := float32(28)
-								if ro.readVariant() == SelectMinimal {
-									h = 24
-								}
-								return s.Of(s.MinHeight(h), s.Padding(0, 8))
-							}))
-							chipGuard := attachPressReleaseGuardNoPointer(chip, probe, func() bool { return st.disReader.Peek() })
-							chip.OnClick(func() {
-								if !chipGuard.AllowClick() {
-									return
-								}
-								st.togglePopup()
-							})
-							styleSelectChip(chip, tokens)
-						})
+						mountSelectedChips(summaryMemo, snapMemo, ro, tokens, st)
 
 						trigger := selectTrigger(ro, st.openSig, ui.PopupListBox, tokens, func() {
 							noSel := ui.NewMemo(func() bool { return !hasSelection.Get() })
@@ -407,7 +307,7 @@ func selectPopupSearch(
 									AccessHidden(true)
 							})
 						})
-						trigger.Value(func() string { return summaryMemo.Get().summary.text })
+						trigger.Value(func() string { return summaryMemo.Get().value.text })
 						trigger.Style(s.Dynamic(func() s.Attr {
 							tok := *tokens.Get()
 							h := button.Medium.Height() - 2
@@ -431,11 +331,7 @@ func selectPopupSearch(
 				}
 
 				trigger := selectValueTrigger(ro, st.openSig, tokens, hasSelection, func() selectValueLabel {
-					value := summaryMemo.Get().summary
-					if st.multi {
-						value.icon = nil
-					}
-					return value
+					return summaryMemo.Get().value
 				})
 				bindTrigger(trigger)
 			})

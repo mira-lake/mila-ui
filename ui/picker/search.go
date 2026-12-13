@@ -74,23 +74,6 @@ func (c searchOptionCatalog) OptionAt(i int) pickercore.Option {
 	}
 }
 
-type searchScratch struct {
-	scratch    pickercore.IndexScratch
-	catalog    searchOptionCatalog
-	queryCache pickercore.QueryCache
-}
-
-func (ss *searchScratch) releasePopup() {
-	ss.scratch.ReleasePopup()
-	ss.queryCache.Clear()
-}
-
-func (ss *searchScratch) close() {
-	ss.scratch.Reset()
-	ss.queryCache.Clear()
-	ss.catalog = searchOptionCatalog{}
-}
-
 // SearchSelect builds a combobox editing query and invoking SearchOptions.OnSelect
 // only on explicit confirmation of an enabled option. The caller owns selectedID
 // and query: Escape or blur dismisses candidates without committing or clearing
@@ -107,7 +90,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 
 	readQuerySig, _, _ := readers.Initial(query, o.QueryFunc)
 	readSelectedID, _, _ := readers.MemoString(selectedID)
-	snapMemo, readRaw := newSearchSnapshotMemo(options)
+	snapMemo, readRaw := newOptionSnapshot(readers.ListOf[SearchOption](options), func(items []SearchOption) pickercore.OptionCatalog { return searchOptionCatalog{options: items} })
 
 	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
 	readDisabled, disDyn, initDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
@@ -131,7 +114,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 	openSig := ui.NewSignal(false).OwnedWrite()
 	filterActiveSig := ui.NewSignal(false).OwnedWrite()
 	activeIDSig := ui.NewSignal("").OwnedWrite()
-	ss := &searchScratch{}
+	ss := &pickerScratch{}
 
 	var editor *swappableQueryEditor
 	var rowEls map[string]ui.Element
@@ -148,7 +131,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 
 	ui.OnCleanup(func() {
 		alive = false
-		ss.close()
+		ss.releasePopup()
 		rowEls = nil
 	})
 
@@ -245,16 +228,15 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 		snap := snapMemo.Get()
 		detail := readDetail()
 		blocked := readBlocked()
-		ss.catalog = searchOptionCatalog{options: snap.list, detail: detail, blocked: blocked}
-		var cat pickercore.OptionCatalog = &ss.catalog
-		unique := pickercore.UniqueIndices(cat, &ss.scratch)
+		cat := searchOptionCatalog{options: snap.list, detail: detail, blocked: blocked}
+		unique := snap.popupIndices(ss)
 		var q pickercore.Query
 		if filterActiveSig.Get() {
 			q = ss.queryCache.Compile(editor.Text())
 		} else {
 			ss.queryCache.Clear()
 		}
-		filtered := pickercore.FilterOptions(cat, unique, q, &ss.scratch)
+		filtered := pickercore.FilterOptions(&cat, unique, q, &ss.scratch)
 
 		rows := make([]popupDisplayRow, 0, len(filtered)+4)
 		enabled := make([]string, 0, len(filtered))
@@ -285,7 +267,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 		}
 	}, func(a, b searchFilteredSnap) bool {
 		return a.suppressed == b.suppressed &&
-			a.query.Empty() == b.query.Empty() &&
+			a.query.Equal(b.query) &&
 			slices.Equal(a.enabledIDs, b.enabledIDs) &&
 			popupDisplayRowsEqual(a.rows, b.rows)
 	})
@@ -609,6 +591,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 						return filteredMemo.Get().rows
 					}, popupDisplayRowsEqual)
 
+					selected := ui.NewSelector(ui.NewMemo(readSelectedID))
 					ui.For(rowsReader, func(r popupDisplayRow) string { return r.key }, func(r popupDisplayRow) {
 						if r.isHeading {
 							ui.Text(r.heading).Style(s.Dynamic(func() s.Attr {
@@ -619,9 +602,8 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 						}
 						optID := r.id
 						readOpt := func() SearchOption {
-							snap := snapMemo.Get()
-							if idx, ok := snap.byID[optID]; ok && idx >= 0 && idx < len(snap.list) {
-								return snap.list[idx]
+							if option, ok := snapMemo.Get().option(optID); ok {
+								return option
 							}
 							return SearchOption{ID: optID}
 						}
@@ -668,7 +650,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 								return
 							}
 
-							readSelected := func() bool { return readSelectedID() == optID }
+							readSelected := func() bool { return selected.Is(optID) }
 							readHighlighted := func() bool { return activeIDSig.Get() == optID }
 
 							item := ui.Row().

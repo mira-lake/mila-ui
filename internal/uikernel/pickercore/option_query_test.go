@@ -8,45 +8,36 @@ import (
 	"unicode/utf8"
 )
 
-func TestOptionIndexingUniqueGroupStreamingAndIndexedCatalog(t *testing.T) {
+func TestOptionIndexingUniqueGroupStreaming(t *testing.T) {
 	if FirstOptionIndex(nil, "a") != -1 {
 		t.Fatal("nil catalog should return -1")
 	}
-	if UniqueIndices(nil, nil) != nil {
+	if IndexOptions(nil).UniqueIndices(nil) != nil {
 		t.Fatal("nil catalog unique should return nil")
 	}
-	if UniqueIndices(OptionSlice(nil), nil) != nil {
+	if IndexOptions(OptionSlice(nil)).UniqueIndices(nil) != nil {
 		t.Fatal("empty catalog unique should return nil")
 	}
-	if ((*IndexedCatalog)(nil)).OptionCount() != 0 || (&IndexedCatalog{}).OptionCount() != 0 {
-		t.Fatal("empty IndexedCatalog should report 0 options")
-	}
-
 	opts := OptionSlice{
-		{ID: "", Label: "Empty"},
+		{ID: "", Label: "Empty", HasIcon: true},
 		{ID: "a", Label: "First A", Group: "G1"},
-		{ID: "a", Label: "Duplicate A", Group: "G1", Disabled: true},
+		{ID: "a", Label: "Duplicate A", Group: "G1", Disabled: true, HasIcon: true},
 		{ID: "b", Label: "Beta", Group: "G1", Disabled: true},
 		{ID: "c", Label: "Gamma", Group: ""},
 		{ID: "d", Label: "Delta", Group: "G1"},
 	}
 
 	var scratch IndexScratch
-	unique := UniqueIndices(opts, &scratch)
+	indexed := IndexOptions(opts)
+	if indexed.ReserveIcon {
+		t.Fatal("unaddressable icons reserved a column")
+	}
+	unique := indexed.UniqueIndices(&scratch)
 	if !slices.Equal(unique, []int{1, 3, 4, 5}) {
 		t.Fatalf("UniqueIndices(small) = %v, want [1 3 4 5]", unique)
 	}
-	if got := UniqueIndices(opts, nil); !slices.Equal(got, []int{1, 3, 4, 5}) {
+	if got := IndexOptions(opts).UniqueIndices(nil); !slices.Equal(got, []int{1, 3, 4, 5}) {
 		t.Fatalf("UniqueIndices(no scratch) = %v, want [1 3 4 5]", got)
-	}
-
-	// IndexedCatalog exposes only the projected unique options without copying.
-	ic := IndexedCatalog{Catalog: opts, Indices: unique}
-	if ic.OptionCount() != 4 || ic.OptionAt(0).ID != "a" || ic.OptionAt(3).ID != "d" {
-		t.Fatalf("IndexedCatalog mismatch: count=%d first=%q last=%q", ic.OptionCount(), ic.OptionAt(0).ID, ic.OptionAt(3).ID)
-	}
-	if FirstOptionIndex(&ic, "") != -1 {
-		t.Fatal("IndexedCatalog over unique indices should not expose empty ID")
 	}
 
 	// GroupTracker re-emits a group heading after an ungrouped option break.
@@ -70,7 +61,7 @@ func TestOptionIndexingUniqueGroupStreamingAndIndexedCatalog(t *testing.T) {
 			large = append(large, Option{ID: id, Label: "Item " + id, Group: "Group"})
 		}
 		large = append(large, Option{ID: "id-0", Label: "Dup 0"})
-		u := UniqueIndices(large, &scratch)
+		u := IndexOptions(large).UniqueIndices(&scratch)
 		if len(u) != size {
 			t.Fatalf("size=%d: len(UniqueIndices) = %d, want %d", size, len(u), size)
 		}
@@ -79,14 +70,12 @@ func TestOptionIndexingUniqueGroupStreamingAndIndexedCatalog(t *testing.T) {
 		}
 	}
 
-	// ReleasePopup drops popup-only storage while Reset clears everything cleanly.
+	_ = indexed.UnavailableSelected([]string{"absent"}, &scratch)
 	scratch.ReleasePopup()
-	if scratch.unique != nil || scratch.filtered != nil || scratch.seen != nil || scratch.selectedSet != nil || scratch.unavailable != nil {
+	if scratch.unique != nil || scratch.filtered != nil || scratch.seen != nil || scratch.unavailable != nil {
 		t.Fatal("ReleasePopup did not drop popup-only buffers")
 	}
 	(*IndexScratch)(nil).ReleasePopup()
-	scratch.Reset()
-	(*IndexScratch)(nil).Reset()
 }
 
 func TestResolveLabelAndFormatDescription(t *testing.T) {
@@ -129,26 +118,33 @@ func TestResolveSummaryAndUnavailableAcrossThresholds(t *testing.T) {
 	missing := map[string]string{"m1": "Archived 1", "blank": "Must Not Use"}
 
 	var scratch IndexScratch
-	// Empty selection.
-	if text, idx, items := ResolveSummary(opts, nil, missing, true, &scratch); text != "" || idx != -1 || items != nil {
-		t.Fatalf("empty summary = %q %d %v", text, idx, items)
+	index := IndexOptions(opts)
+	if text, chips := index.Summary(nil, missing, false, true); text != "" || chips != nil {
+		t.Fatalf("empty summary %q %v", text, chips)
 	}
-	if got := UnavailableSelected(opts, nil, missing, &scratch); got != nil {
+	if got := index.UnavailableSelected(nil, &scratch); got != nil {
 		t.Fatalf("empty unavailable = %v", got)
 	}
+	for _, tc := range []struct {
+		id, label string
+		first     int
+	}{{"a", "First A", 0}, {"m1", "Archived 1", -1}, {"blank", "", 2}} {
+		if label, i := index.Label(tc.id, missing, false); label != tc.label || i != tc.first {
+			t.Fatalf("%q resolves to %q at %d", tc.id, label, i)
+		}
+		for _, chips := range []bool{false, true} {
+			text, visible := index.Summary([]string{tc.id}, missing, false, chips)
+			var want []string
+			if chips && tc.label != "" {
+				want = []string{tc.id}
+			}
+			if text != tc.label || !slices.Equal(visible, want) {
+				t.Fatalf("single summary = %q %q", text, visible)
+			}
+		}
+	}
 
-	// Single selection fast path (non-collect) and collect path.
-	if text, idx, items := ResolveSummary(opts, []string{"a"}, missing, false, &scratch); text != "First A" || idx != 0 || items != nil {
-		t.Fatalf("single non-collect = %q %d %v", text, idx, items)
-	}
-	if text, idx, items := ResolveSummary(opts, []string{"m1"}, missing, false, &scratch); text != "Archived 1" || idx != -1 || items != nil {
-		t.Fatalf("single missing = %q %d %v", text, idx, items)
-	}
-	if text, idx, items := ResolveSummary(opts, []string{"a"}, missing, true, &scratch); text != "First A" || idx != 0 || len(items) != 1 || items[0].Index != 0 {
-		t.Fatalf("single collect = %q %d %+v", text, idx, items)
-	}
-
-	// Test across linear (<=8), reusable map (9..256), and overflow (>256), plus shrink-back.
+	var lookup SelectedLookup
 	for _, count := range []int{6, 12, 256, 265, 10, 5} {
 		ids := make([]string, 0, count)
 		ids = append(ids, "m1", "a", "locked", "m1", "blank", "ghost")
@@ -156,7 +152,8 @@ func TestResolveSummaryAndUnavailableAcrossThresholds(t *testing.T) {
 			ids = append(ids, "opt-"+strconv.Itoa(len(ids)))
 		}
 		ids = ids[:count]
-		text, _, items := ResolveSummary(opts, ids, missing, true, &scratch)
+		text, visible := index.Summary(ids, missing, false, true)
+		var wantVisible []string
 		wantParts := make([]string, len(ids))
 		for i, id := range ids {
 			idx := FirstOptionIndex(opts, id)
@@ -165,13 +162,16 @@ func TestResolveSummaryAndUnavailableAcrossThresholds(t *testing.T) {
 				lbl = opts[idx].Label
 			}
 			wantParts[i] = ResolveLabel(id, idx >= 0, lbl, missing)
+			if wantParts[i] != "" {
+				wantVisible = append(wantVisible, id)
+			}
 		}
-		if text != strings.Join(wantParts, ", ") || len(items) != len(ids) {
+		if text != strings.Join(wantParts, ", ") || !slices.Equal(visible, wantVisible) {
 			t.Fatalf("count=%d: summary mismatch got=%q", count, text)
 		}
 
-		unavail := UnavailableSelected(opts, ids, missing, &scratch)
-		var wantUnavail []UnavailableItem
+		unavail := index.UnavailableSelected(ids, &scratch)
+		var wantUnavail []string
 		var seen []string
 		for _, id := range ids {
 			if slices.Contains(seen, id) {
@@ -186,13 +186,16 @@ func TestResolveSummaryAndUnavailableAcrossThresholds(t *testing.T) {
 			if idx >= 0 {
 				lbl = opts[idx].Label
 			}
-			wantUnavail = append(wantUnavail, UnavailableItem{ID: id, Label: ResolveLabel(id, idx >= 0, lbl, missing)})
+			if got, _ := index.Label(id, missing, true); got != ResolveLabel(id, idx >= 0, lbl, missing) {
+				t.Fatalf("unavailable %q resolves to %q", id, got)
+			}
+			wantUnavail = append(wantUnavail, id)
 		}
 		if !slices.Equal(unavail, wantUnavail) {
 			t.Fatalf("count=%d: unavailable=%+v, want=%+v", count, unavail, wantUnavail)
 		}
 
-		lookup := NewSelectedLookup(ids, &scratch)
+		lookup.Reset(ids)
 		for _, id := range ids {
 			if !lookup.Contains(id) {
 				t.Fatalf("count=%d: lookup missing %q", count, id)
@@ -201,7 +204,6 @@ func TestResolveSummaryAndUnavailableAcrossThresholds(t *testing.T) {
 		if lookup.Contains("never-selected") {
 			t.Fatalf("count=%d: lookup reported absent ID", count)
 		}
-		lookup.Release()
 	}
 
 	// Small catalog (<=8) with large selection (>8 and >256) exercises the seen-map branch of UnavailableSelected.
@@ -212,9 +214,35 @@ func TestResolveSummaryAndUnavailableAcrossThresholds(t *testing.T) {
 		for len(ids) < n {
 			ids = append(ids, "m-"+strconv.Itoa(len(ids)))
 		}
-		got := UnavailableSelected(smallOpts, ids, missing, &scratch)
-		if len(got) != n-3 || got[0].ID != "y" || got[1].ID != "ghost" {
+		got := IndexOptions(smallOpts).UnavailableSelected(ids, &scratch)
+		if len(got) != n-3 || got[0] != "y" || got[1] != "ghost" {
 			t.Fatalf("small-catalog n=%d: unexpected unavailable len=%d first=%+v", n, len(got), got[:min(2, len(got))])
+		}
+	}
+}
+
+func TestUnavailableScratchRetiresIDs(t *testing.T) {
+	idx := IndexOptions(OptionSlice{{ID: "ok"}})
+	available := slices.Repeat([]string{"ok"}, 512)
+	if n := testing.AllocsPerRun(100, func() { idx.UnavailableSelected(available, nil) }); n != 0 {
+		t.Errorf("available IDs allocated %v times", n)
+	}
+	var scratch IndexScratch
+	eight := []string{"1", "2", "3", "4", "5", "6", "7", "8", "1", "ok"}
+	idx.UnavailableSelected(eight, &scratch)
+	if scratch.seen != nil {
+		t.Fatal("eight distinct unavailable IDs needed a map")
+	}
+	for _, next := range [][]string{nil, available} {
+		previous := idx.UnavailableSelected(append(eight, "9"), &scratch)
+		if len(previous) != 9 || len(scratch.seen) != 0 {
+			t.Fatalf("unexpected unavailable IDs or retained lookup: %v", previous)
+		}
+		idx.UnavailableSelected(next, &scratch)
+		for _, id := range previous {
+			if id != "" {
+				t.Errorf("retained %q after %d IDs", id, len(next))
+			}
 		}
 	}
 }
@@ -332,7 +360,7 @@ func TestQueryMatchingCacheAndHighlightSpans(t *testing.T) {
 		{ID: "b", Label: "Beta", Group: "Secondary"},
 	}
 	var scratch IndexScratch
-	unique := UniqueIndices(catalog, &scratch)
+	unique := IndexOptions(catalog).UniqueIndices(&scratch)
 	if FilterOptions(nil, unique, q1, &scratch) != nil {
 		t.Fatal("FilterOptions(nil) should return nil")
 	}
@@ -397,7 +425,6 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		}
 	}
 	ids := []string{"opt-1", "opt-2", "opt-7", "missing", "opt-10", "opt-12", "opt-14", "opt-15", "opt-16", "opt-17"}
-	missing := map[string]string{"missing": "Archived"}
 	emptyQ := CompileQuery("")
 	var qCache QueryCache
 	nonEmptyQ := qCache.Compile("entry")
@@ -405,12 +432,13 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 	var cat OptionCatalog = &opts
 	var scratch IndexScratch
 	// Warm up scratch buffers once.
-	u := UniqueIndices(cat, &scratch)
+	idx := IndexOptions(cat)
+	u := idx.UniqueIndices(&scratch)
 	_ = FilterOptions(cat, u, nonEmptyQ, &scratch)
-	_ = UnavailableSelected(cat, ids, missing, &scratch)
-	lk := NewSelectedLookup(ids, &scratch)
+	_ = idx.UnavailableSelected(ids, &scratch)
+	var lk SelectedLookup
+	lk.Reset(ids)
 	_ = lk.Contains("opt-1")
-	lk.Release()
 	spanBuf := make([]HighlightSpan, 0, 8)
 	spanBuf = nonEmptyQ.HighlightSpans("Entry opt-1", spanBuf)
 
@@ -437,7 +465,7 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		spanBuf = nonEmptyQ.HighlightSpans("Entry opt-1", spanBuf)
 	})
 	checkZero("unique-indices-steady-state", func() {
-		_ = UniqueIndices(cat, &scratch)
+		_ = idx.UniqueIndices(&scratch)
 	})
 	checkZero("filter-options-empty", func() {
 		_ = FilterOptions(cat, u, emptyQ, &scratch)
@@ -446,12 +474,11 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		_ = FilterOptions(cat, u, nonEmptyQ, &scratch)
 	})
 	checkZero("selected-lookup-steady-state", func() {
-		l := NewSelectedLookup(ids, &scratch)
-		_ = l.Contains("opt-10")
-		l.Release()
+		lk.Reset(ids)
+		_ = lk.Contains("opt-10")
 	})
 	checkZero("unavailable-selected-steady-state", func() {
-		_ = UnavailableSelected(cat, ids, missing, &scratch)
+		_ = idx.UnavailableSelected(ids, &scratch)
 	})
 }
 
@@ -473,7 +500,7 @@ func TestLargeAlternatingGroupStreamingZeroAlloc(t *testing.T) {
 	var cat OptionCatalog = &opts
 	var scratch IndexScratch
 	var qCache QueryCache
-	unique := UniqueIndices(cat, &scratch)
+	unique := IndexOptions(cat).UniqueIndices(&scratch)
 	// Warm up cached query and filtered slice once before measuring 100 redraws.
 	q := qCache.Compile("entry")
 	_ = FilterOptions(cat, unique, q, &scratch)

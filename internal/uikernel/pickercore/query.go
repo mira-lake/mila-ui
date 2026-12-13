@@ -1,6 +1,7 @@
 package pickercore
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -105,6 +106,11 @@ func CompileQuery(raw string) Query {
 // Empty reports whether q contains no searchable runes.
 func (q Query) Empty() bool {
 	return len(q.runes) == 0
+}
+
+// Equal reports whether both queries match and highlight the same text.
+func (q Query) Equal(other Query) bool {
+	return slices.Equal(q.runes, other.runes)
 }
 
 func (q Query) matchText(text string) bool {

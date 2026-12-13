@@ -43,16 +43,8 @@ func selectOptionToCore(choice *SelectOption) pickercore.Option {
 		Description: choice.Description,
 		Meta:        choice.Meta,
 		Disabled:    choice.Disabled,
+		HasIcon:     choice.Icon != nil,
 	}
-}
-
-func hasAnySelectIcon(choices []SelectOption, indices []int) bool {
-	for _, idx := range indices {
-		if idx >= 0 && idx < len(choices) && choices[idx].Icon != nil {
-			return true
-		}
-	}
-	return false
 }
 
 const (
@@ -269,69 +261,27 @@ type selectValueLabel struct {
 	icon *ui.SVG
 }
 
-// pickerScratch owns bounded per-instance scratch storage and query cache for
-// flat pickers. Popup-only buffers and query tables are released via
-// releasePopup when the popup closes, and all storage is released on unmount.
 type pickerScratch struct {
 	scratch    pickercore.IndexScratch
-	catalog    selectOptionCatalog
-	indexed    pickercore.IndexedCatalog
 	queryCache pickercore.QueryCache
+	generation uint64
+	unique     []int
 }
 
-func (ps *pickerScratch) bind(choices []SelectOption) pickercore.OptionCatalog {
-	ps.catalog = choices
-	return &ps.catalog
-}
-
-func (ps *pickerScratch) bindIndexed(raw pickercore.OptionCatalog, indices []int) pickercore.OptionCatalog {
-	ps.indexed = pickercore.IndexedCatalog{Catalog: raw, Indices: indices}
-	return &ps.indexed
+// Only the popup retains the projection. Query edits reuse it until
+// the underlying catalog changes or the popup closes.
+func (s optionSnapshot[T]) popupIndices(ps *pickerScratch) []int {
+	if ps.generation != s.gen {
+		ps.generation = s.gen
+		ps.unique = s.index.UniqueIndices(&ps.scratch)
+	}
+	return ps.unique
 }
 
 func (ps *pickerScratch) releasePopup() {
+	ps.generation, ps.unique = 0, nil
 	ps.scratch.ReleasePopup()
 	ps.queryCache.Clear()
-	ps.indexed = pickercore.IndexedCatalog{}
-}
-
-func (ps *pickerScratch) close() {
-	ps.scratch.Reset()
-	ps.queryCache.Clear()
-	ps.catalog = nil
-	ps.indexed = pickercore.IndexedCatalog{}
-}
-
-func selectLabel(id string, choices []SelectOption, catalog pickercore.OptionCatalog, indexMap []int, missing map[string]string) (string, *ui.SVG) {
-	idx := pickercore.FirstOptionIndex(catalog, id)
-	if idx >= 0 {
-		if indexMap != nil {
-			idx = indexMap[idx]
-		}
-		if idx >= 0 && idx < len(choices) {
-			return choices[idx].Label, choices[idx].Icon
-		}
-	}
-	return pickercore.ResolveLabel(id, false, "", missing), nil
-}
-
-func selectSummary(ids []string, choices []SelectOption, catalog pickercore.OptionCatalog, indexMap []int, missing map[string]string, removable bool, scratch *pickercore.IndexScratch) (selectValueLabel, []pickercore.SummaryItem) {
-	text, singleIdx, items := pickercore.ResolveSummary(catalog, ids, missing, removable, scratch)
-	if indexMap != nil {
-		if singleIdx >= 0 && singleIdx < len(indexMap) {
-			singleIdx = indexMap[singleIdx]
-		}
-		for i := range items {
-			if items[i].Index >= 0 && items[i].Index < len(indexMap) {
-				items[i].Index = indexMap[items[i].Index]
-			}
-		}
-	}
-	var icon *ui.SVG
-	if singleIdx >= 0 && singleIdx < len(choices) {
-		icon = choices[singleIdx].Icon
-	}
-	return selectValueLabel{text: text, icon: icon}, items
 }
 
 // selectFieldMount creates the outer flex-safe row and inner frame without

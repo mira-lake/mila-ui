@@ -43,7 +43,8 @@ func FuzzOptionIndexingAndSummary(f *testing.F) {
 
 		missing := map[string]string{"id-0": "Missing Zero", "absent": "Archived", "": "Empty Selection"}
 		var scratch IndexScratch
-		unique := UniqueIndices(opts, &scratch)
+		index := IndexOptions(opts)
+		unique := index.UniqueIndices(&scratch)
 
 		// Verify uniqueness, non-empty IDs, and first-occurrence order.
 		seen := make(map[string]bool, len(unique))
@@ -82,31 +83,36 @@ func FuzzOptionIndexingAndSummary(f *testing.F) {
 			}
 		}
 
-		// Verify summary & unavailable against IndexedCatalog over unique addressable choices.
-		ic := IndexedCatalog{Catalog: opts, Indices: unique}
-		text, _, items := ResolveSummary(&ic, ids, missing, true, &scratch)
+		// Search the original options independently of the index under test.
+		text, items := index.Summary(ids, missing, true, true)
+		var wantVisible []string
 		wantParts := make([]string, len(ids))
 		for i, id := range ids {
-			fi := FirstOptionIndex(&ic, id)
+			fi := FirstOptionIndex(opts, id)
 			lbl := ""
-			if fi >= 0 {
-				lbl = ic.OptionAt(fi).Label
+			if id == "" {
+				fi = -1
+			} else if fi >= 0 {
+				lbl = opts[fi].Label
 			}
 			wantParts[i] = ResolveLabel(id, fi >= 0, lbl, missing)
+			if wantParts[i] != "" {
+				wantVisible = append(wantVisible, id)
+			}
 		}
-		if text != strings.Join(wantParts, ", ") || len(items) != len(ids) {
+		if text != strings.Join(wantParts, ", ") || !slices.Equal(items, wantVisible) {
 			t.Fatalf("summary mismatch: got %q (%d), want %q", text, len(items), strings.Join(wantParts, ", "))
 		}
 
-		unavail := UnavailableSelected(&ic, ids, missing, &scratch)
+		unavail := index.UnavailableSelected(ids, &scratch)
 		unavailSeen := make(map[string]bool, len(unavail))
 		for _, u := range unavail {
-			if unavailSeen[u.ID] {
-				t.Fatalf("duplicate unavailable ID %q", u.ID)
+			if unavailSeen[u] {
+				t.Fatalf("duplicate unavailable ID %q", u)
 			}
-			unavailSeen[u.ID] = true
-			if fi := FirstOptionIndex(&ic, u.ID); fi >= 0 && !ic.OptionAt(fi).Disabled {
-				t.Fatalf("enabled addressable option %q emitted in unavailable list", u.ID)
+			unavailSeen[u] = true
+			if fi := FirstOptionIndex(opts, u); u != "" && fi >= 0 && !opts[fi].Disabled {
+				t.Fatalf("enabled addressable option %q emitted in unavailable list", u)
 			}
 		}
 
@@ -421,7 +427,8 @@ func FuzzPopupSearchSyncAndNavigation(f *testing.F) {
 			{ID: "c", Label: "Gamma", Group: "G2"},
 		}
 		var scratch IndexScratch
-		unique := UniqueIndices(opts, &scratch)
+		index := IndexOptions(opts)
+		unique := index.UniqueIndices(&scratch)
 		var st PopupSearchState
 		query := ""
 		hadFocus := false

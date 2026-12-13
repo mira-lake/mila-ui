@@ -96,7 +96,7 @@ func selectNative(
 	ps := &pickerScratch{}
 	ui.OnCleanup(func() {
 		alive = false
-		ps.close()
+		ps.releasePopup()
 	})
 
 	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *paintutil.ControlProbe, tokens ui.Reader[*theme.Tokens]) {
@@ -157,8 +157,8 @@ func selectNative(
 			typeahead = motion.Typeahead{}
 			if !ui.Untrack(ro.readLoading) && ui.Untrack(ro.readError) == "" {
 				snap := snapMemo.Peek()
-				cat := ps.bind(snap.list)
-				unique := pickercore.UniqueIndices(cat, &ps.scratch)
+
+				unique := snap.popupIndices(ps)
 				cur := peekSelected()
 				initID := ""
 				for _, idx := range unique {
@@ -204,10 +204,7 @@ func selectNative(
 		}
 
 		valueMemo := ui.NewMemo(func() selectValueLabel {
-			snap := snapMemo.Get()
-			cat := selectOptionCatalog(snap.list)
-			txt, glyph := selectLabel(readSelected(), snap.list, cat, nil, ro.readMissing())
-			return selectValueLabel{text: txt, icon: glyph}
+			return selectLabel(snapMemo.Get(), readSelected(), ro.readMissing(), false)
 		})
 
 		hasSelection := ui.NewMemo(func() bool {
@@ -288,17 +285,16 @@ func selectNative(
 					styleSelectPopupPanel(panel, frame, ro, tokens, dirReader, anchorLayout, winSize)
 
 					type nativeRowsSnap struct {
-						rows        []popupDisplayRow
-						enabledIDs  []string
-						reserveIcon bool
+						rows       []popupDisplayRow
+						enabledIDs []string
 					}
 					rowsSnapMemo := ui.NewMemoFunc(func() nativeRowsSnap {
 						if ro.readLoading() || ro.readError() != "" {
 							return nativeRowsSnap{}
 						}
 						snap := snapMemo.Get()
-						cat := ps.bind(snap.list)
-						unique := pickercore.UniqueIndices(cat, &ps.scratch)
+
+						unique := snap.popupIndices(ps)
 						rows := buildPopupDisplayRows(snap.list, unique)
 						enabled := make([]string, 0, len(unique))
 						for _, idx := range unique {
@@ -307,13 +303,11 @@ func selectNative(
 							}
 						}
 						return nativeRowsSnap{
-							rows:        rows,
-							enabledIDs:  enabled,
-							reserveIcon: hasAnySelectIcon(snap.list, unique),
+							rows:       rows,
+							enabledIDs: enabled,
 						}
 					}, func(a, b nativeRowsSnap) bool {
-						return a.reserveIcon == b.reserveIcon &&
-							slices.Equal(a.enabledIDs, b.enabledIDs) &&
+						return slices.Equal(a.enabledIDs, b.enabledIDs) &&
 							popupDisplayRowsEqual(a.rows, b.rows)
 					})
 
@@ -343,7 +337,7 @@ func selectNative(
 							ptrMoved = true
 							if id := hoveredOptID; id != "" && alive {
 								snap := snapMemo.Peek()
-								if idx, ok := snap.byID[id]; ok && idx >= 0 && idx < len(snap.list) && !snap.list[idx].Disabled {
+								if idx, ok := snap.index.Position(id, true); ok && !snap.list[idx].Disabled {
 									if activeIDSig.Peek() != id {
 										moveActive(id)
 									}
@@ -440,7 +434,7 @@ func selectNative(
 								}
 								for off := range rs.enabledIDs {
 									id := rs.enabledIDs[(start+off)%len(rs.enabledIDs)]
-									if idx, ok := snap.byID[id]; ok && strings.HasPrefix(strings.ToLower(snap.list[idx].Label), typePrefix) {
+									if idx, ok := snap.index.Position(id, true); ok && strings.HasPrefix(strings.ToLower(snap.list[idx].Label), typePrefix) {
 										ptrMoved = false
 										moveActive(id)
 										return true
@@ -469,19 +463,14 @@ func selectNative(
 									}
 									return
 								}
+								selectedRow := selectionReader(selected, nil)
 								ui.For(rowsOnlyMemo, func(r popupDisplayRow) string { return r.key }, func(r popupDisplayRow) {
 									if r.isHeading {
 										mountSelectHeading(r.heading, tokens)
 										return
 									}
 									optID := r.id
-									readChoice := func() SelectOption {
-										snap := snapMemo.Get()
-										if idx, ok := snap.byID[optID]; ok && idx >= 0 && idx < len(snap.list) {
-											return snap.list[idx]
-										}
-										return SelectOption{ID: optID, Disabled: true}
-									}
+									readChoice := selectRowChoice(snapMemo, optID)
 									ui.DynamicOn(func() bool { return readChoice().Disabled }, func(dis bool) {
 										var item ui.Element
 										if dis {
@@ -489,7 +478,7 @@ func selectNative(
 										} else {
 											item = ui.ButtonBase().Role(ui.RoleOption)
 										}
-										isSelected := func() bool { return readSelected() == optID }
+										isSelected := selectedRow(optID)
 										isHighlighted := func() bool { return !dis && activeIDSig.Get() == optID }
 										item.Checked(isSelected).AccessSelected(isSelected)
 
@@ -500,7 +489,7 @@ func selectNative(
 											false,
 											func() bool { return ro.readVariant() == SelectMinimal },
 											isHighlighted,
-											func() bool { return rowsSnapMemo.Get().reserveIcon },
+											func() bool { return snapMemo.Get().index.ReserveIcon },
 											func() pickercore.Query { return pickercore.Query{} },
 											optionVisuals{Reader: tokens},
 											probe,

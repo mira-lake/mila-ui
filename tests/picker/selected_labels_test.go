@@ -2,11 +2,13 @@ package picker_test
 
 import (
 	"bytes"
+	"context"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,6 +16,36 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
 )
+
+func TestEmptySelectionWhileChoicesPending(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ready := make(chan struct{})
+		ids := ui.NewSignalFunc([]string(nil), slices.Equal)
+		h := testkit.New(t, func() {
+			options := ui.NewAsync(nil, func(ctx context.Context, _ int) ([]picker.SelectOption, error) {
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-ready:
+					return []picker.SelectOption{{ID: "a", Label: "Alpha"}}, nil
+				}
+			})
+			picker.MultiSelect(ids, options, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{
+				Label: "Choices", Placeholder: "Choose",
+			}})
+		})
+		if got := h.MustAccessByRole(ui.RoleComboBox, "Choices").Placeholder; got != "Choose" {
+			t.Errorf("empty picker placeholder while loading = %q", got)
+		}
+		ids.Set([]string{"a"})
+		close(ready)
+		synctest.Wait()
+		h.Frame()
+		if got := h.MustAccessByRole(ui.RoleComboBox, "Choices").Description; got != "Alpha" {
+			t.Errorf("selection after loading = %q", got)
+		}
+	})
+}
 
 func TestMultiSelectLabelsFollowHostEdits(t *testing.T) {
 	for _, tc := range []struct {
@@ -246,6 +278,35 @@ func TestMultiSelectPopupSearchKeepsFullSelectionDuringFiltering(t *testing.T) {
 	if query.Peek() != "" || !slices.Equal(ids.Peek(), []string{"y", "x", "absent"}) {
 		t.Fatalf("dismissal returned query=%q, ids=%q", query.Peek(), ids.Peek())
 	}
+}
+
+func TestPopupSearchChipTracksEmptyIDWhileOpen(t *testing.T) {
+	choices := []picker.SelectOption{{ID: "", Label: "Raw"}, {ID: "a", Label: "Alpha"}}
+	ids := ui.NewSignalFunc([]string{"", "a"}, slices.Equal)
+	missing := ui.NewSignalFunc(map[string]string{"": "Saved"}, maps.Equal)
+	query := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
+			SelectOptions: picker.SelectOptions{
+				Label: "Choices", Query: query, PopupSearch: true, MissingLabelsFunc: missing.Get,
+			},
+			Removable: true,
+		})
+	}, testkit.WithSize(400, 360))
+	h.SetLocale("en")
+	h.Frame()
+	pickerClickRole(t, h.Tester, ui.RoleText, "Raw")
+	if node := h.MustAccessByRole(ui.RolePopUpButton, "Choices"); !node.Expanded || node.Value != "Saved, Alpha" || h.HasText("Raw") {
+		t.Fatalf("opening via chip left stale selection: %+v", node)
+	}
+	missing.Set(map[string]string{"": "Renamed"})
+	h.Frame()
+	h.MustAccessByRole(ui.RoleButton, "Remove Renamed")
+	if h.HasText("Saved") {
+		t.Fatal("chip kept the previous fallback label")
+	}
+	h.Key(0, ui.KeyEscape)
+	h.MustAccessByRole(ui.RoleText, "Raw")
 }
 
 func TestMultiSelectPopupRemovesUnavailableAndDisabledSelections(t *testing.T) {

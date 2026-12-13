@@ -1,9 +1,14 @@
 package picker
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -90,4 +95,121 @@ func selectValueTrigger(ro *resolvedSelectOpts, open *ui.Signal[bool], tokens ui
 			s.Disabled(s.TextColor(tok.Disabled.Text)),
 		)
 	}))
+}
+
+func selectLabel(s selectSnapshot, id string, missing map[string]string, popup bool) selectValueLabel {
+	text, i := s.index.Label(id, missing, popup)
+	v := selectValueLabel{text: text}
+	if i >= 0 {
+		v.icon = s.list[i].Icon
+	}
+	return v
+}
+
+func (s optionSnapshot[T]) option(id string) (T, bool) {
+	if i, ok := s.index.Position(id, true); ok {
+		return s.list[i], true
+	}
+	var none T
+	return none, false
+}
+
+func selectRowChoice(choices *ui.Memo[selectSnapshot], id string) func() SelectOption {
+	return func() SelectOption {
+		if choice, ok := choices.Get().option(id); ok {
+			return choice
+		}
+		return SelectOption{ID: id, Disabled: true}
+	}
+}
+
+// Each row subscribes only to its own membership, even when the host
+// reorders a multi-selection without changing any checked state.
+func selectionReader(single *ui.Signal[string], multiple *ui.Signal[[]string]) func(string) func() bool {
+	if multiple != nil {
+		var lookup pickercore.SelectedLookup
+		selected := ui.NewMemoFunc(func() *pickercore.SelectedLookup {
+			lookup.Reset(multiple.Get())
+			return &lookup
+		}, nil)
+		return func(id string) func() bool {
+			return ui.NewMemo(func() bool { return selected.Get().Contains(id) }).Get
+		}
+	}
+	if single == nil {
+		return func(string) func() bool { return readers.False }
+	}
+	selected := ui.NewSelector(single)
+	return func(id string) func() bool {
+		return func() bool { return selected.Is(id) }
+	}
+}
+
+type selectSummary struct {
+	value  selectValueLabel
+	tagIDs []string
+}
+
+func newSelectSummary(
+	single *ui.Signal[string],
+	multiple *ui.Signal[[]string],
+	snapMemo *ui.Memo[selectSnapshot],
+	ro *resolvedSelectOpts,
+	readRemovable func() bool,
+	popupOpen *ui.Signal[bool],
+) (*ui.Memo[selectSummary], *ui.Memo[bool]) {
+	hasSelection := ui.NewMemo(func() bool {
+		return single != nil && single.Get() != "" || multiple != nil && len(multiple.Get()) > 0
+	})
+	summary := ui.NewMemoFunc(func() selectSummary {
+		if !hasSelection.Get() {
+			// Only the closed single-choice popup can show an empty-ID icon.
+			if single != nil && popupOpen != nil && !popupOpen.Get() {
+				return selectSummary{value: selectValueLabel{icon: selectLabel(snapMemo.Get(), "", nil, false).icon}}
+			}
+			return selectSummary{}
+		}
+		snap := snapMemo.Get()
+		missing := ro.readMissing()
+		if single != nil {
+			return selectSummary{value: selectLabel(snap, single.Get(), missing, false)}
+		}
+		ids := multiple.Get()
+		popup := popupOpen != nil && slices.Contains(ids, "") && popupOpen.Get()
+		text, visible := snap.index.Summary(ids, missing, popup, readRemovable())
+		return selectSummary{value: selectValueLabel{text: text}, tagIDs: visible}
+	}, func(a, b selectSummary) bool {
+		return a.value == b.value && slices.Equal(a.tagIDs, b.tagIDs)
+	})
+	return summary, hasSelection
+}
+
+func mountSelectedChips(summary *ui.Memo[selectSummary], choices *ui.Memo[selectSnapshot], ro *resolvedSelectOpts, tokens ui.Reader[*theme.Tokens], popup *popupSearchCtrl) {
+	ids := ui.NewMemoFunc(func() []string { return summary.Get().tagIDs }, slices.Equal)
+	ui.For(ids, func(id string) string { return id }, func(id string) {
+		read := func() selectValueLabel {
+			open := id == "" && popup != nil && popup.openSig.Get()
+			return selectLabel(choices.Get(), id, ro.readMissing(), open)
+		}
+		chip := tag.Tag(func() string { return read().text }, tag.Options{
+			IconFunc:   func() *ui.SVG { return read().icon },
+			Borderless: true,
+		})
+		chip.Style(s.Dynamic(func() s.Attr {
+			h := float32(28)
+			if ro.readVariant() == SelectMinimal {
+				h = 24
+			}
+			return s.Of(s.MinHeight(h), s.Padding(0, 8))
+		}))
+		if popup != nil {
+			guard := attachPressReleaseGuardNoPointer(chip, popup.probe, popup.disReader.Peek)
+			chip.OnClick(func() {
+				if guard.AllowClick() {
+					popup.togglePopup()
+				}
+			})
+		}
+		styleSelectChip(chip, tokens)
+	})
 }

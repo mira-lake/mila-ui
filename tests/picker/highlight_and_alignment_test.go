@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -238,5 +239,33 @@ func TestPickerAdversarialOptionKeys(t *testing.T) {
 	kit.MustClick("Hash Lookalike")
 	if selected.Peek() != hashLookalike {
 		t.Fatalf("selected = %q, want %q", selected.Peek(), hashLookalike)
+	}
+}
+
+func TestInlineHighlightTracksQueryWithinSameRows(t *testing.T) {
+	for _, kind := range []string{"Select", "MultiSelect", "SearchSelect"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newComboSubmitTest(t, kind)
+			rowInk := func() uint64 {
+				f.SettleMotion(time.Second)
+				r := f.MustAccessByRole(ui.RoleListItem, "Beta").Bounds
+				img := f.Image()
+				h := fnv.New64a()
+				for y := int(r.Y) + 4; y < int(r.Y+r.H)-4; y++ {
+					start := img.PixOffset(int(r.X)+4, y)
+					end := img.PixOffset(int(r.X+r.W)-4, y)
+					h.Write(img.Pix[start:end])
+				}
+				return h.Sum64()
+			}
+			f.Type("B")
+			before := rowInk()
+			f.Type("e")
+			after := rowInk()
+			f.Key(0, ui.KeyBackspace)
+			if restored := rowInk(); after == before || restored != before {
+				t.Fatalf("highlight for B, Be and B: %x, %x, %x", before, after, restored)
+			}
+		})
 	}
 }

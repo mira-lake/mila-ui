@@ -69,18 +69,6 @@ func selectCombo(
 	multi := multiple != nil
 	alive := true
 
-	readIDs := func() []string {
-		if multiple != nil {
-			return multiple.Get()
-		}
-		if single != nil {
-			if id := single.Get(); id != "" {
-				return []string{id}
-			}
-		}
-		return nil
-	}
-
 	openSig := ui.NewSignal(false).OwnedWrite()
 	filterActiveSig := ui.NewSignal(false).OwnedWrite()
 	activeIDSig := ui.NewSignal("").OwnedWrite()
@@ -109,7 +97,7 @@ func selectCombo(
 		if openSig.Peek() && editor != nil {
 			editor.ClearBoundOwner()
 		}
-		ps.close()
+		ps.releasePopup()
 		rowEls = nil
 	})
 
@@ -130,45 +118,20 @@ func selectCombo(
 			return ""
 		}
 
-		type summarySnap struct {
-			summary selectValueLabel
-			tags    []pickercore.SummaryItem
-			ids     []string
-		}
-		summaryMemo := ui.NewMemoFunc(func() summarySnap {
-			snap := snapMemo.Get()
-			ids := readIDs()
-			var scratch pickercore.IndexScratch
-			cat := selectOptionCatalog(snap.list)
-			sum, tags := selectSummary(ids, snap.list, cat, nil, ro.readMissing(), readRemovable(), &scratch)
-			return summarySnap{
-				summary: sum,
-				tags:    slices.Clone(tags),
-				ids:     slices.Clone(ids),
-			}
-		}, func(a, b summarySnap) bool {
-			return a.summary == b.summary &&
-				slices.Equal(a.ids, b.ids) &&
-				slices.Equal(a.tags, b.tags)
-		})
-
-		hasSelection := ui.NewMemo(func() bool {
-			return len(summaryMemo.Get().ids) > 0
-		})
+		summaryMemo, hasSelection := newSelectSummary(single, multiple, snapMemo, ro, readRemovable, nil)
 
 		type filteredSnap struct {
-			rows        []popupDisplayRow
-			enabledIDs  []string
-			reserveIcon bool
-			query       pickercore.Query
+			rows       []popupDisplayRow
+			enabledIDs []string
+			query      pickercore.Query
 		}
 		filteredMemo := ui.NewMemoFunc(func() filteredSnap {
 			if !openSig.Get() || ro.readLoading() || ro.readError() != "" {
 				return filteredSnap{}
 			}
 			snap := snapMemo.Get()
-			cat := ps.bind(snap.list)
-			unique := pickercore.UniqueIndices(cat, &ps.scratch)
+			cat := snap.index.Catalog
+			unique := snap.popupIndices(ps)
 			var q pickercore.Query
 			if filterActiveSig.Get() && editor != nil {
 				q = ps.queryCache.Compile(editor.Text())
@@ -183,14 +146,12 @@ func selectCombo(
 				}
 			}
 			return filteredSnap{
-				rows:        buildPopupDisplayRows(snap.list, filtered),
-				enabledIDs:  enabled,
-				reserveIcon: hasAnySelectIcon(snap.list, unique),
-				query:       q,
+				rows:       buildPopupDisplayRows(snap.list, filtered),
+				enabledIDs: enabled,
+				query:      q,
 			}
 		}, func(a, b filteredSnap) bool {
-			return a.reserveIcon == b.reserveIcon &&
-				a.query.Empty() == b.query.Empty() &&
+			return a.query.Equal(b.query) &&
 				slices.Equal(a.enabledIDs, b.enabledIDs) &&
 				popupDisplayRowsEqual(a.rows, b.rows)
 		})
@@ -386,64 +347,16 @@ func selectCombo(
 			}))
 			values.Tooltip(func() string {
 				if ro.readVariant() == SelectMinimal && !multi && readQueryText() == "" && !composingSig.Get() {
-					return summaryMemo.Get().summary.text
+					return summaryMemo.Get().value.text
 				}
 				return ""
 			})
 
 			values.Children(func() {
 				// Selected chips (when Removable) or inline summary text.
-				ui.DynamicOn(func() int {
-					if readRemovable() {
-						return 1
-					}
-					return 2
-				}, func(mode int) {
-					if mode == 1 {
-						tagIDs := ui.NewMemoFunc(func() []string {
-							tags := summaryMemo.Get().tags
-							out := make([]string, 0, len(tags))
-							for i := range tags {
-								if tags[i].Label != "" {
-									out = append(out, tags[i].ID)
-								}
-							}
-							return out
-						}, slices.Equal)
-						ui.For(tagIDs, func(id string) string { return id }, func(id string) {
-							readItem := func() (pickercore.SummaryItem, *ui.SVG) {
-								ss := summaryMemo.Get()
-								snap := snapMemo.Get()
-								for i := range ss.tags {
-									if ss.tags[i].ID == id {
-										var glyph *ui.SVG
-										if idx := ss.tags[i].Index; idx >= 0 && idx < len(snap.list) {
-											glyph = snap.list[idx].Icon
-										}
-										return ss.tags[i], glyph
-									}
-								}
-								return pickercore.SummaryItem{ID: id}, nil
-							}
-							chip := tag.Tag(func() string {
-								it, _ := readItem()
-								return it.Label
-							}, tag.Options{
-								IconFunc: func() *ui.SVG {
-									_, g := readItem()
-									return g
-								},
-								Borderless: true,
-							})
-							chip.Style(s.Dynamic(func() s.Attr {
-								h := float32(28)
-								if ro.readVariant() == SelectMinimal {
-									h = 24
-								}
-								return s.Of(s.MinHeight(h), s.Padding(0, 8))
-							}))
-							styleSelectChip(chip, tokens)
-						})
+				ui.DynamicOn(readRemovable, func(removable bool) {
+					if removable {
+						mountSelectedChips(summaryMemo, snapMemo, ro, tokens, nil)
 						return
 					}
 
@@ -461,9 +374,9 @@ func selectCombo(
 					})
 					ui.Show(showSummary, func() {
 						if !multi {
-							hasIcon := ui.NewMemo(func() bool { return summaryMemo.Get().summary.icon != nil })
+							hasIcon := ui.NewMemo(func() bool { return summaryMemo.Get().value.icon != nil })
 							ui.Show(hasIcon, func() {
-								ui.Icon(func() *ui.SVG { return summaryMemo.Get().summary.icon }).
+								ui.Icon(func() *ui.SVG { return summaryMemo.Get().value.icon }).
 									Style(s.Dynamic(func() s.Attr {
 										sz := float32(16)
 										if ro.readVariant() == SelectMinimal {
@@ -474,7 +387,7 @@ func selectCombo(
 									AccessHidden(true)
 							})
 						}
-						ui.Text(func() string { return summaryMemo.Get().summary.text }).
+						ui.Text(func() string { return summaryMemo.Get().value.text }).
 							Style(s.Dynamic(func() s.Attr {
 								tok := *tokens.Get()
 								fontSize := tok.Typography.Body
@@ -546,7 +459,7 @@ func selectCombo(
 				} else if ro.initLabel != "" {
 					in.Label(ro.initLabel)
 				}
-				in.Description(func() string { return summaryMemo.Get().summary.text }).
+				in.Description(func() string { return summaryMemo.Get().value.text }).
 					Busy(ro.readLoading).
 					Invalid(ro.effectiveInvalid)
 
@@ -881,25 +794,15 @@ func selectCombo(
 								return filteredMemo.Get().rows
 							}, popupDisplayRowsEqual)
 
+							isSelected := selectionReader(single, multiple)
 							ui.For(rowsReader, func(r popupDisplayRow) string { return r.key }, func(r popupDisplayRow) {
 								if r.isHeading {
 									mountSelectHeading(r.heading, tokens)
 									return
 								}
 								optID := r.id
-								readChoice := func() SelectOption {
-									snap := snapMemo.Get()
-									if idx, ok := snap.byID[optID]; ok && idx >= 0 && idx < len(snap.list) {
-										return snap.list[idx]
-									}
-									return SelectOption{ID: optID, Disabled: true}
-								}
-								readSelected := func() bool {
-									if multi {
-										return slices.Contains(multiple.Get(), optID)
-									}
-									return single != nil && single.Get() == optID
-								}
+								readChoice := selectRowChoice(snapMemo, optID)
+								readSelected := isSelected(optID)
 								readHighlighted := func() bool {
 									return !readChoice().Disabled && activeIDSig.Get() == optID
 								}
@@ -925,7 +828,7 @@ func selectCombo(
 									multi,
 									func() bool { return ro.readVariant() == SelectMinimal },
 									readHighlighted,
-									func() bool { return filteredMemo.Get().reserveIcon },
+									func() bool { return snapMemo.Get().index.ReserveIcon },
 									func() pickercore.Query { return filteredMemo.Get().query },
 									visuals,
 									probe,
@@ -996,14 +899,11 @@ func mountUnavailableSelectedChips(
 	if multiple == nil {
 		return
 	}
-	unavailMemo := ui.NewMemoFunc(func() []pickercore.UnavailableItem {
+	var scratch pickercore.IndexScratch
+	unavailMemo := ui.NewMemoFunc(func() []string {
 		snap := snapMemo.Get()
-		var scratch pickercore.IndexScratch
-		cat := selectOptionCatalog(snap.list)
-		unique := pickercore.UniqueIndices(cat, &scratch)
-		indexed := &pickercore.IndexedCatalog{Catalog: cat, Indices: unique}
-		return slices.Clone(pickercore.UnavailableSelected(indexed, multiple.Get(), ro.readMissing(), &scratch))
-	}, slices.Equal)
+		return snap.index.UnavailableSelected(multiple.Get(), &scratch)
+	}, nil)
 
 	hasUnavail := ui.NewMemo(func() bool { return len(unavailMemo.Get()) > 0 })
 	ui.Show(hasUnavail, func() {
@@ -1011,22 +911,9 @@ func mountUnavailableSelectedChips(
 			ui.Row().
 				Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(4), s.Padding(4, 8), s.Align(s.Center)).
 				Children(func() {
-					tagIDs := ui.NewMemoFunc(func() []string {
-						tags := unavailMemo.Get()
-						out := make([]string, len(tags))
-						for i := range tags {
-							out[i] = tags[i].ID
-						}
-						return out
-					}, slices.Equal)
-					ui.For(tagIDs, func(id string) string { return id }, func(id string) {
+					ui.For(unavailMemo, func(id string) string { return id }, func(id string) {
 						readLabel := func() string {
-							for _, item := range unavailMemo.Get() {
-								if item.ID == id {
-									return item.Label
-								}
-							}
-							return id
+							return selectLabel(snapMemo.Get(), id, ro.readMissing(), true).text
 						}
 						chip := tag.Tag(readLabel, tag.Options{
 							Borderless:   true,

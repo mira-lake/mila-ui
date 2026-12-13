@@ -1,8 +1,6 @@
 package picker
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
@@ -49,7 +47,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 					st.ptrMoved = true
 					if id := st.hoveredOptID; id != "" && st.alive {
 						snap := st.snapMemo.Peek()
-						if idx, ok := snap.byID[id]; ok && idx >= 0 && idx < len(snap.list) && !snap.list[idx].Disabled {
+						if idx, ok := snap.index.Position(id, true); ok && !snap.list[idx].Disabled {
 							if st.core.Hover(id) {
 								st.activeID.Set(id)
 							}
@@ -79,39 +77,29 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 			}
 
 			type popupFilteredSnap struct {
-				rows        []popupDisplayRow
-				filtered    []int
-				unique      []int
-				reserveIcon bool
-				query       pickercore.Query
-				queryText   string
+				rows      []popupDisplayRow
+				filtered  []int
+				query     pickercore.Query
+				queryText string
 			}
 			filteredMemo := ui.NewMemoFunc(func() popupFilteredSnap {
 				snap := st.snapMemo.Get()
-				cat := st.ps.bind(snap.list)
-				unique := pickercore.UniqueIndices(cat, &st.ps.scratch)
+				cat := snap.index.Catalog
+				unique := snap.popupIndices(&st.ps)
 				qt := readQueryText()
 				q := st.ps.queryCache.Compile(qt)
 				filtered := pickercore.FilterOptions(cat, unique, q, &st.ps.scratch)
 				return popupFilteredSnap{
-					rows:        buildPopupDisplayRows(snap.list, filtered),
-					filtered:    slices.Clone(filtered),
-					unique:      slices.Clone(unique),
-					reserveIcon: hasAnySelectIcon(snap.list, unique),
-					query:       q,
-					queryText:   qt,
+					rows:      buildPopupDisplayRows(snap.list, filtered),
+					filtered:  filtered,
+					query:     q,
+					queryText: qt,
 				}
-			}, func(a, b popupFilteredSnap) bool {
-				return a.queryText == b.queryText &&
-					a.reserveIcon == b.reserveIcon &&
-					slices.Equal(a.filtered, b.filtered) &&
-					popupDisplayRowsEqual(a.rows, b.rows)
-			})
+			}, nil)
 
-			// Sync PopupSearchState highlight whenever filter or catalog changes.
-			ui.WatchFunc(func() popupFilteredSnap {
-				return filteredMemo.Get()
-			}, func(fs, _ popupFilteredSnap) {
+			// The filter borrows popup scratch. Publish every catalog or query
+			// change, including disabled-state changes at unchanged positions.
+			ui.WatchFunc(filteredMemo.Get, func(fs, _ popupFilteredSnap) {
 				if !st.alive || !st.openSig.Peek() {
 					return
 				}
@@ -122,9 +110,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				if st.activeID.Peek() != nextID {
 					st.activeID.Set(nextID)
 				}
-			}, func(a, b popupFilteredSnap) bool {
-				return a.queryText == b.queryText && slices.Equal(a.filtered, b.filtered)
-			})
+			}, nil)
 
 			var keys *overlay.PreeditTracker
 
@@ -250,8 +236,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							st.ps.queryCache.Clear()
 							snap := st.snapMemo.Peek()
 							cat := selectOptionCatalog(snap.list)
-							fs := filteredMemo.Peek()
-							st.core.ResetAfterClearQuery(cat, fs.unique)
+							st.core.ResetAfterClearQuery(cat, snap.popupIndices(&st.ps))
 							st.activeID.Set(st.core.ActiveID())
 						})
 					})
@@ -332,25 +317,15 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							return filteredMemo.Get().rows
 						}, popupDisplayRowsEqual)
 
+						isSelected := selectionReader(st.single, st.multiple)
 						ui.For(rowsReader, func(r popupDisplayRow) string { return r.key }, func(r popupDisplayRow) {
 							if r.isHeading {
 								mountSelectHeading(r.heading, st.tokens)
 								return
 							}
 							optID := r.id
-							readChoice := func() SelectOption {
-								snap := st.snapMemo.Get()
-								if idx, ok := snap.byID[optID]; ok && idx >= 0 && idx < len(snap.list) {
-									return snap.list[idx]
-								}
-								return SelectOption{ID: optID, Disabled: true}
-							}
-							readSelected := func() bool {
-								if st.multi {
-									return slices.Contains(st.multiple.Get(), optID)
-								}
-								return st.single != nil && st.single.Get() == optID
-							}
+							readChoice := selectRowChoice(st.snapMemo, optID)
+							readSelected := isSelected(optID)
 							readHighlighted := func() bool {
 								return !readChoice().Disabled && st.activeID.Get() == optID
 							}
@@ -376,7 +351,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 								st.multi,
 								func() bool { return st.ro.readVariant() == SelectMinimal },
 								readHighlighted,
-								func() bool { return filteredMemo.Get().reserveIcon },
+								func() bool { return st.snapMemo.Get().index.ReserveIcon },
 								func() pickercore.Query { return filteredMemo.Get().query },
 								st.tokens,
 								st.probe,
