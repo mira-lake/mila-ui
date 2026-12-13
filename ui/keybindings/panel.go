@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -241,16 +242,22 @@ func mountStatePanel(env *panelEnv, st *State) {
 		plat := env.readPlatform()
 
 		var grouped keybindingscore.GroupIndex
-		groupOrder, groupMap, matchedTotal := keybindingscore.GroupFilteredFunc(
-			&grouped,
-			d.Groups,
-			func(g Group) (string, string, []string) { return g.ID, g.Title, g.SearchTerms },
+		groupOrder, groupIndex, matchedTotal := grouped.GroupFiltered(
+			len(d.Groups),
+			func(i int) (string, string, []string) {
+				g := d.Groups[i]
+				return g.ID, g.Title, g.SearchTerms
+			},
 			len(d.Items),
 			func(i int) string { return d.Items[i].Group },
 			func(i int, groupTitle string, groupTerms []string) bool {
 				return matchesQueryNormalized(d.Items[i], groupTitle, groupTerms, plat, q, compactQ)
 			},
 		)
+		groupMap := make(map[string]Group, len(groupIndex))
+		for id, idx := range groupIndex {
+			groupMap[id] = d.Groups[idx]
+		}
 
 		groupRowKeys := make(map[string][]string, len(groupOrder))
 		byRowKey := make(map[string]rowEntry, matchedTotal)
@@ -800,7 +807,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			return
 		}
 		items := env.data.Peek().Items
-		if idx := keybindingscore.FindNewScopeConflict(len(items), curItem.ID, curItem.Scope, nextScope, toCoreChord(curItem.Chord), env.o.ScopesOverlap, func(i int) (string, string, keybindingscore.Chord) {
+		if idx := keybindingscore.FindNewScopeConflict(len(items), curItem.ID, curItem.Scope, nextScope, toCoreChord(curItem.Chord), env.o.ScopesOverlap, func(i int) (string, string, shortcutcore.Chord) {
 			other := items[i]
 			return other.ID, other.Scope, toCoreChord(other.Chord)
 		}); idx >= 0 {

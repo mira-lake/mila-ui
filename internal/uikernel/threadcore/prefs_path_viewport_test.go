@@ -14,8 +14,13 @@ type testCompanionCard struct {
 	defaultHidden bool
 }
 
-func testCardID(c testCompanionCard) string          { return c.id }
-func testCardDefaultHidden(c testCompanionCard) bool { return c.defaultHidden }
+func testCardsIDAt(cards []testCompanionCard) func(int) string {
+	return func(i int) string { return cards[i].id }
+}
+
+func testCardsHiddenAt(cards []testCompanionCard) func(int) bool {
+	return func(i int) bool { return cards[i].defaultHidden }
+}
 
 func TestPreferencesNormalizationAndHelpers(t *testing.T) {
 	if got := threadcore.NormalizeFilesTreePosition(""); got != threadcore.FilesTreeRight {
@@ -105,8 +110,10 @@ func TestCompanionPrefsLifecycleAndZeroAllocFastPath(t *testing.T) {
 	if cl := nilPrefs.Clone(); cl.UserClosed || cl.GlobalDisabled || cl.Order != nil || cl.Hidden != nil {
 		t.Fatalf("nil Clone = %+v", cl)
 	}
-	threadcore.NormalizeCompanionPrefs(nilPrefs, []testCompanionCard{{id: "a"}}, testCardID, testCardDefaultHidden)
-	threadcore.ApplyCompanionSubsetMove(nilPrefs, []testCompanionCard{{id: "a"}, {id: "b"}}, testCardID, 0, 1)
+	single := []testCompanionCard{{id: "a"}}
+	pair := []testCompanionCard{{id: "a"}, {id: "b"}}
+	threadcore.NormalizeCompanionPrefs(nilPrefs, len(single), testCardsIDAt(single), testCardsHiddenAt(single))
+	threadcore.ApplyCompanionSubsetMove(nilPrefs, len(pair), testCardsIDAt(pair), 0, 1)
 
 	cards := []testCompanionCard{
 		{id: "env"},
@@ -123,7 +130,7 @@ func TestCompanionPrefsLifecycleAndZeroAllocFastPath(t *testing.T) {
 		t.Fatal("empty ID must not be inserted into Hidden")
 	}
 
-	threadcore.NormalizeCompanionPrefs(&p, cards, testCardID, testCardDefaultHidden)
+	threadcore.NormalizeCompanionPrefs(&p, len(cards), testCardsIDAt(cards), testCardsHiddenAt(cards))
 	if !slices.Equal(p.Order, []string{"env", "collab", "plan"}) {
 		t.Fatalf("Order = %v", p.Order)
 	}
@@ -133,7 +140,7 @@ func TestCompanionPrefsLifecycleAndZeroAllocFastPath(t *testing.T) {
 
 	// Explicit Hidden[collab]=false must survive subsequent Normalize calls.
 	p.SetVisible("collab", true)
-	threadcore.NormalizeCompanionPrefs(&p, cards, testCardID, testCardDefaultHidden)
+	threadcore.NormalizeCompanionPrefs(&p, len(cards), testCardsIDAt(cards), testCardsHiddenAt(cards))
 	if !p.IsVisible("collab") {
 		t.Fatal("Normalize overwrote explicit visibility")
 	}
@@ -149,18 +156,19 @@ func TestCompanionPrefsLifecycleAndZeroAllocFastPath(t *testing.T) {
 	// Subset reorder must preserve unseen card slots in p.Order.
 	p.Order = []string{"env", "hidden-only", "collab", "plan"}
 	visibleSubset := []testCompanionCard{{id: "env"}, {id: "collab"}, {id: "plan"}}
-	threadcore.ApplyCompanionSubsetMove(&p, visibleSubset, testCardID, 2, 0)
+	threadcore.ApplyCompanionSubsetMove(&p, len(visibleSubset), testCardsIDAt(visibleSubset), 2, 0)
 	if !slices.Equal(p.Order, []string{"plan", "hidden-only", "env", "collab"}) {
 		t.Fatalf("after subset move up: Order = %v", p.Order)
 	}
-	threadcore.ApplyCompanionSubsetMove(&p, []testCompanionCard{{id: "plan"}, {id: "env"}, {id: "collab"}}, testCardID, 0, 2)
+	movedSubset := []testCompanionCard{{id: "plan"}, {id: "env"}, {id: "collab"}}
+	threadcore.ApplyCompanionSubsetMove(&p, len(movedSubset), testCardsIDAt(movedSubset), 0, 2)
 	if !slices.Equal(p.Order, []string{"env", "hidden-only", "collab", "plan"}) {
 		t.Fatalf("after subset move down: Order = %v", p.Order)
 	}
 	// Out-of-bounds or no-op moves must not change Order.
-	threadcore.ApplyCompanionSubsetMove(&p, visibleSubset, testCardID, -1, 1)
-	threadcore.ApplyCompanionSubsetMove(&p, visibleSubset, testCardID, 1, 1)
-	threadcore.ApplyCompanionSubsetMove(&p, visibleSubset, testCardID, 0, 9)
+	threadcore.ApplyCompanionSubsetMove(&p, len(visibleSubset), testCardsIDAt(visibleSubset), -1, 1)
+	threadcore.ApplyCompanionSubsetMove(&p, len(visibleSubset), testCardsIDAt(visibleSubset), 1, 1)
+	threadcore.ApplyCompanionSubsetMove(&p, len(visibleSubset), testCardsIDAt(visibleSubset), 0, 9)
 	if !slices.Equal(p.Order, []string{"env", "hidden-only", "collab", "plan"}) {
 		t.Fatalf("invalid move mutated Order = %v", p.Order)
 	}
@@ -168,44 +176,47 @@ func TestCompanionPrefsLifecycleAndZeroAllocFastPath(t *testing.T) {
 	// Duplicate and empty IDs must be compacted/deduplicated.
 	dirtyCards := []testCompanionCard{{id: ""}, {id: "b"}, {id: "a"}, {id: "b"}}
 	dirtyPrefs := threadcore.CompanionPrefs{Order: []string{"", "a", "a", "stale"}}
-	threadcore.NormalizeCompanionPrefs(&dirtyPrefs, dirtyCards, testCardID, testCardDefaultHidden)
+	threadcore.NormalizeCompanionPrefs(&dirtyPrefs, len(dirtyCards), testCardsIDAt(dirtyCards), testCardsHiddenAt(dirtyCards))
 	if !slices.Equal(dirtyPrefs.Order, []string{"a", "stale", "b"}) {
 		t.Fatalf("compacted Order = %v", dirtyPrefs.Order)
 	}
-	ordered := threadcore.OrderCompanionItems(&dirtyPrefs, dirtyCards, testCardID)
-	if len(ordered) != 2 || ordered[0].id != "a" || ordered[1].id != "b" {
-		t.Fatalf("OrderCompanionItems = %+v", ordered)
+	orderedIdx, inOrder := threadcore.OrderCompanionItemIndices(&dirtyPrefs, len(dirtyCards), testCardsIDAt(dirtyCards))
+	if inOrder || len(orderedIdx) != 2 || dirtyCards[orderedIdx[0]].id != "a" || dirtyCards[orderedIdx[1]].id != "b" {
+		t.Fatalf("OrderCompanionItemIndices = (%+v, %v)", orderedIdx, inOrder)
 	}
 	// Nil prefs with duplicate IDs still deduplicates without fast-path aliasing.
-	if dedupNil := threadcore.OrderCompanionItems(nil, []testCompanionCard{{id: "x"}, {id: "y"}, {id: "x"}}, testCardID); len(dedupNil) != 2 {
-		t.Fatalf("OrderCompanionItems nil prefs duplicate = %+v", dedupNil)
+	dupCards := []testCompanionCard{{id: "x"}, {id: "y"}, {id: "x"}}
+	if dedupNil, dupInOrder := threadcore.OrderCompanionItemIndices(nil, len(dupCards), testCardsIDAt(dupCards)); dupInOrder || len(dedupNil) != 2 {
+		t.Fatalf("OrderCompanionItemIndices nil prefs duplicate = (%+v, %v)", dedupNil, dupInOrder)
 	}
 	// Small already-normalized prefs with unseen item in Order triggers fast path.
 	smallPrefs := threadcore.CompanionPrefs{Order: []string{"b", "extra", "a"}}
-	threadcore.NormalizeCompanionPrefs(&smallPrefs, []testCompanionCard{{id: "a"}, {id: ""}, {id: "b"}}, testCardID, testCardDefaultHidden)
+	smallCards := []testCompanionCard{{id: "a"}, {id: ""}, {id: "b"}}
+	threadcore.NormalizeCompanionPrefs(&smallPrefs, len(smallCards), testCardsIDAt(smallCards), testCardsHiddenAt(smallCards))
 	if !slices.Equal(smallPrefs.Order, []string{"b", "extra", "a"}) {
 		t.Fatalf("small normalized prefs unexpectedly changed: %v", smallPrefs.Order)
 	}
 	// Small order with duplicates must NOT take fast path.
 	dupSmall := threadcore.CompanionPrefs{Order: []string{"a", "a"}}
-	threadcore.NormalizeCompanionPrefs(&dupSmall, []testCompanionCard{{id: "a"}}, testCardID, testCardDefaultHidden)
+	threadcore.NormalizeCompanionPrefs(&dupSmall, len(single), testCardsIDAt(single), testCardsHiddenAt(single))
 	if !slices.Equal(dupSmall.Order, []string{"a"}) {
 		t.Fatalf("duplicate small order not compacted: %v", dupSmall.Order)
 	}
-	// OrderCompanionItems appends items missing from Order.
+	// OrderCompanionItemIndices appends items missing from Order.
 	partialPrefs := threadcore.CompanionPrefs{Order: []string{"b"}}
-	if ordPartial := threadcore.OrderCompanionItems(&partialPrefs, []testCompanionCard{{id: "a"}, {id: "b"}, {id: "c"}}, testCardID); len(ordPartial) != 3 || ordPartial[0].id != "b" || ordPartial[1].id != "a" || ordPartial[2].id != "c" {
-		t.Fatalf("OrderCompanionItems partial = %+v", ordPartial)
+	partialCards := []testCompanionCard{{id: "a"}, {id: "b"}, {id: "c"}}
+	if ordPartial, ordInOrder := threadcore.OrderCompanionItemIndices(&partialPrefs, len(partialCards), testCardsIDAt(partialCards)); ordInOrder || len(ordPartial) != 3 || partialCards[ordPartial[0]].id != "b" || partialCards[ordPartial[1]].id != "a" || partialCards[ordPartial[2]].id != "c" {
+		t.Fatalf("OrderCompanionItemIndices partial = (%+v, %v)", ordPartial, ordInOrder)
 	}
-	if got := threadcore.OrderCompanionItems(&dirtyPrefs, []testCompanionCard(nil), testCardID); got != nil {
-		t.Fatalf("empty OrderCompanionItems = %v, want nil", got)
+	if got, emptyInOrder := threadcore.OrderCompanionItemIndices(&dirtyPrefs, 0, testCardsIDAt(nil)); got != nil || emptyInOrder {
+		t.Fatalf("empty OrderCompanionItemIndices = (%v, %v), want (nil, false)", got, emptyInOrder)
 	}
-	if !threadcore.AnyCompanionVisible(&dirtyPrefs, dirtyCards, testCardID) {
+	if !threadcore.AnyCompanionVisible(&dirtyPrefs, len(dirtyCards), testCardsIDAt(dirtyCards)) {
 		t.Fatal("expected visible card")
 	}
 	dirtyPrefs.SetVisible("a", false)
 	dirtyPrefs.SetVisible("b", false)
-	if threadcore.AnyCompanionVisible(&dirtyPrefs, dirtyCards, testCardID) {
+	if threadcore.AnyCompanionVisible(&dirtyPrefs, len(dirtyCards), testCardsIDAt(dirtyCards)) {
 		t.Fatal("expected no visible cards")
 	}
 
@@ -214,21 +225,23 @@ func TestCompanionPrefsLifecycleAndZeroAllocFastPath(t *testing.T) {
 	for i := range large {
 		large[i] = testCompanionCard{id: fmt.Sprintf("card-%02d", i), defaultHidden: i%5 == 0}
 	}
+	largeIDAt := testCardsIDAt(large)
+	largeHiddenAt := testCardsHiddenAt(large)
 	var lp threadcore.CompanionPrefs
-	threadcore.NormalizeCompanionPrefs(&lp, large, testCardID, testCardDefaultHidden)
+	threadcore.NormalizeCompanionPrefs(&lp, len(large), largeIDAt, largeHiddenAt)
 
 	if allocs := testing.AllocsPerRun(50, func() {
-		threadcore.NormalizeCompanionPrefs(&lp, large, testCardID, testCardDefaultHidden)
+		threadcore.NormalizeCompanionPrefs(&lp, len(large), largeIDAt, largeHiddenAt)
 	}); allocs != 0 {
 		t.Fatalf("steady-state NormalizeCompanionPrefs allocs = %v, want 0", allocs)
 	}
 	if allocs := testing.AllocsPerRun(50, func() {
-		_ = threadcore.OrderCompanionItems(&lp, large, testCardID)
+		_, _ = threadcore.OrderCompanionItemIndices(&lp, len(large), largeIDAt)
 	}); allocs != 0 {
-		t.Fatalf("steady-state OrderCompanionItems allocs = %v, want 0", allocs)
+		t.Fatalf("steady-state OrderCompanionItemIndices allocs = %v, want 0", allocs)
 	}
 	if allocs := testing.AllocsPerRun(50, func() {
-		_ = threadcore.AnyCompanionVisible(&lp, large, testCardID)
+		_ = threadcore.AnyCompanionVisible(&lp, len(large), largeIDAt)
 	}); allocs != 0 {
 		t.Fatalf("steady-state AnyCompanionVisible allocs = %v, want 0", allocs)
 	}
@@ -238,15 +251,16 @@ func TestCompanionPrefsLifecycleAndZeroAllocFastPath(t *testing.T) {
 	for i := range huge {
 		huge[i] = testCompanionCard{id: fmt.Sprintf("huge-%03d", i)}
 	}
+	hugeIDAt := testCardsIDAt(huge)
+	hugeHiddenAt := testCardsHiddenAt(huge)
 	var hp threadcore.CompanionPrefs
-	threadcore.NormalizeCompanionPrefs(&hp, huge, testCardID, testCardDefaultHidden)
+	threadcore.NormalizeCompanionPrefs(&hp, len(huge), hugeIDAt, hugeHiddenAt)
 	if len(hp.Order) != 256 {
 		t.Fatalf("huge Order len = %d, want 256", len(hp.Order))
 	}
-	threadcore.NormalizeCompanionPrefs(&hp, huge, testCardID, testCardDefaultHidden)
-	orderedHuge := threadcore.OrderCompanionItems(&hp, huge, testCardID)
-	if len(orderedHuge) != 256 || &orderedHuge[0] != &huge[0] {
-		t.Fatal("huge matching Order did not return input slice without cloning")
+	threadcore.NormalizeCompanionPrefs(&hp, len(huge), hugeIDAt, hugeHiddenAt)
+	if orderedHuge, hugeInOrder := threadcore.OrderCompanionItemIndices(&hp, len(huge), hugeIDAt); !hugeInOrder || orderedHuge != nil {
+		t.Fatalf("huge matching Order did not signal inOrder fast path: (%v, %v)", orderedHuge, hugeInOrder)
 	}
 }
 
@@ -483,7 +497,7 @@ func TestViewportFitFiniteGuardsAndZeroAlloc(t *testing.T) {
 		t.Fatalf("OverviewMetadataRowCount = %d, want 10", rows)
 	}
 	treePaths := []string{"pkg/a/x.go", "pkg/a/y.go", "pkg/a/x.go", "", "README.md"}
-	if treeRows := threadcore.OverviewVisibleTreeRows(treePaths, func(s string) string { return s }); treeRows != 5 {
+	if treeRows := threadcore.OverviewVisibleTreeRows(len(treePaths), func(i int) string { return treePaths[i] }); treeRows != 5 {
 		t.Fatalf("OverviewVisibleTreeRows = %d, want 5 (pkg, pkg/a, x.go, y.go, README.md)", treeRows)
 	}
 

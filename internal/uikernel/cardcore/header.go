@@ -1,6 +1,10 @@
 package cardcore
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // CallStyle mirrors the resting framing styles for settled ToolCall rows.
 type CallStyle uint8
@@ -249,14 +253,7 @@ func ResolveHeaderState(in HeaderStateInput) HeaderState {
 	if !disclose && summary != "" {
 		accessibleSummary = summary
 	}
-	fullSummary := accessibleSummary
-	if in.FailureText != "" {
-		if fullSummary != "" {
-			fullSummary += " · " + in.FailureText
-		} else {
-			fullSummary = in.FailureText
-		}
-	}
+	fullSummary := kernelbase.JoinPairMiddleDot(accessibleSummary, in.FailureText)
 	success := in.Succeeded && !in.Busy && !in.Attention && !in.SoftAttention && !in.Failed
 	showStatusPill := !success && !in.HideStatusText && in.Status != ""
 	showFailure := in.FailureText != "" && (!expandedView || in.ExpandedSummary == "")
@@ -489,7 +486,7 @@ func (s *ChevronMotionState) Step(expanded, instant bool) (target float32, jump 
 // DisclosureChevron selects the ToolCall header chevron glyph and rotation
 // angle from disclosure openness in [0, 1].
 func DisclosureChevron(openness float32) (useDownGlyph bool, angle float32) {
-	p := clamp01(openness)
+	p := kernelbase.Clamp01(openness)
 	if p == 1 {
 		return true, 0
 	}
@@ -518,57 +515,6 @@ func (s *TrailingRevealState) Step(wantReveal, instant, reduceMotion bool) (targ
 // MarkLayerTransform computes the status-dot layer opacity and scale when an
 // in-place trailing action reveals over it.
 func MarkLayerTransform(reveal float32) (opacity, scale float32) {
-	r := clamp01(reveal)
+	r := kernelbase.Clamp01(reveal)
 	return 1 - r, 1 - .15*r
-}
-
-// HeaderActionAvailability captures the latest build pass's eligibility flags
-// for ToolCallHeader deferred click actions.
-type HeaderActionAvailability struct {
-	Unavailable        bool
-	InteractiveSummary bool
-	HasTrailing        bool
-}
-
-// HeaderActionSlots stores the latest live summary-link and trailing-action
-// callbacks and clears retired closures immediately when ineligible.
-type HeaderActionSlots struct {
-	avail      HeaderActionAvailability
-	onSummary  func()
-	onTrailing func()
-}
-
-// Refresh updates live availability and callbacks for the current build pass,
-// clearing any handler that is no longer eligible so retired closures are not
-// retained.
-func (a *HeaderActionSlots) Refresh(avail HeaderActionAvailability, onSummary, onTrailing func()) {
-	a.avail = avail
-	if !avail.Unavailable && avail.InteractiveSummary && onSummary != nil {
-		a.onSummary = onSummary
-	} else {
-		a.onSummary = nil
-	}
-	if !avail.Unavailable && avail.HasTrailing && onTrailing != nil {
-		a.onTrailing = onTrailing
-	} else {
-		a.onTrailing = nil
-	}
-}
-
-// TriggerSummary invokes the latest summary-open handler if still eligible.
-func (a *HeaderActionSlots) TriggerSummary() bool {
-	if a == nil || a.avail.Unavailable || !a.avail.InteractiveSummary || a.onSummary == nil {
-		return false
-	}
-	a.onSummary()
-	return true
-}
-
-// TriggerTrailing invokes the latest trailing-action handler if still eligible.
-func (a *HeaderActionSlots) TriggerTrailing() bool {
-	if a == nil || a.avail.Unavailable || !a.avail.HasTrailing || a.onTrailing == nil {
-		return false
-	}
-	a.onTrailing()
-	return true
 }

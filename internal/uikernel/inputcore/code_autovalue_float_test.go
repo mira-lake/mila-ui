@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Concrete package-level sinks prevent elision inside AllocsPerRun closures
@@ -162,7 +164,7 @@ func TestCodeNormalizationDistributionAndIME(t *testing.T) {
 		}
 	})
 
-	t.Run("EvaluateCodeTextKey and DeferredCodeEdit", func(t *testing.T) {
+	t.Run("EvaluateCodeTextKey", func(t *testing.T) {
 		cells := []string{"1", "", "3"}
 		// Composing consumes navigation/backspace without mutating.
 		if res := EvaluateCodeTextKey(cells, 1, CodeKeyBackspace, false, true, true); !res.Consumed || res.FocusTarget != -1 || cells[0] != "1" {
@@ -185,24 +187,6 @@ func TestCodeNormalizationDistributionAndIME(t *testing.T) {
 		}
 		if res := EvaluateCodeTextKey(cells, 9, CodeKeyNext, false, false, false); res.Consumed || res.FocusTarget != -1 {
 			t.Fatalf("out-of-bounds key = %+v", res)
-		}
-
-		// DeferredCodeEdit
-		a, b := "2", "2"
-		var def DeferredCodeEdit
-		def.RecordSameCharCommit(&a, true, "2")
-		if def.Resolve(&a, true) {
-			t.Fatal("marked cell must not replay yet")
-		}
-		if !def.Resolve(&a, false) {
-			t.Fatal("unmarked same cell/value must replay")
-		}
-		if def.Resolve(&a, false) {
-			t.Fatal("already resolved deferred edit must not replay twice")
-		}
-		def.DeferComposing(&a)
-		if def.Resolve(&b, false) {
-			t.Fatal("different binding must not replay")
 		}
 	})
 }
@@ -330,7 +314,7 @@ func TestFloatGeometryAndNotchPath(t *testing.T) {
 	}
 	for _, tc := range []struct{ end, rev bool }{{true, true}, {true, false}, {false, true}} {
 		ov := ComputeFloatTrailingLayout(math.MaxFloat32, math.MaxFloat32, math.MaxFloat32, tc.end, tc.rev)
-		if !isFinite32(ov.TotalEndInset) {
+		if !kernelbase.IsFinite32(ov.TotalEndInset) {
 			t.Fatalf("overflow trailing (%v,%v) not finite: %+v", tc.end, tc.rev, ov)
 		}
 	}

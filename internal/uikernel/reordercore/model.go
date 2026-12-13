@@ -1,11 +1,10 @@
 package reordercore
 
 import (
-	"fmt"
 	"math"
-	"slices"
-	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Layout and interaction defaults shared by vertical reorderable lists.
@@ -63,12 +62,7 @@ const (
 )
 
 // Rect is a plain scalar rectangle in logical DIP coordinates.
-type Rect struct {
-	X float32
-	Y float32
-	W float32
-	H float32
-}
+type Rect = kernelbase.Rect
 
 // ItemMeta describes the engine-independent identity and lock state of one row.
 type ItemMeta struct {
@@ -183,9 +177,9 @@ func (n *NarrowLayout) Update(layoutWidth, fallbackWidth float32) (narrow, needL
 		return false, false
 	}
 	availW := layoutWidth
-	if !isFinite32(availW) || availW <= 0 {
+	if !kernelbase.PosFinite32(availW) {
 		availW = 0
-		if isFinite32(fallbackWidth) && fallbackWidth > 32 {
+		if kernelbase.IsFinite32(fallbackWidth) && fallbackWidth > 32 {
 			availW = fallbackWidth - 32
 		}
 		if !n.Measured {
@@ -211,7 +205,11 @@ func (n *NarrowLayout) Update(layoutWidth, fallbackWidth float32) (narrow, needL
 // and inserted at to. Out-of-range or equal indices return a shallow copy
 // unchanged.
 func MoveSlice[T any](items []T, from, to int) []T {
-	out := slices.Clone(items)
+	if items == nil {
+		return nil
+	}
+	out := make([]T, len(items))
+	copy(out, items)
 	if from < 0 || from >= len(out) || to < 0 || to >= len(out) || from == to {
 		return out
 	}
@@ -263,21 +261,11 @@ func RowSizing(compact, narrow bool) (minRowHeight, gripSize float32) {
 	return minRowHeight, gripSize
 }
 
-var ordinals = func() (table [100]string) {
-	for i := 1; i < len(table); i++ {
-		table[i] = fmt.Sprintf("%02d", i)
-	}
-	return table
-}()
-
 // FormatOrdinal formats a 1-based row position as a zero-padded two-digit
 // label up to 99 and a decimal integer thereafter. Non-positive positions clamp
 // to "01".
 func FormatOrdinal(pos int) string {
-	if pos < 100 {
-		return ordinals[max(1, pos)]
-	}
-	return strconv.Itoa(pos)
+	return kernelbase.FormatTwoDigits(max(1, pos))
 }
 
 // SanitizeRowKey escapes percent and NUL bytes in s so arbitrary host IDs can
@@ -308,28 +296,5 @@ func ClampVelocity(v, maxAbs float32) float32 {
 
 // FinitePositive reports whether v is finite and strictly greater than zero.
 func FinitePositive(v float32) bool {
-	return v > 0 && isFinite32(v)
-}
-
-func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
-}
-
-func isFinite32(v float32) bool {
-	f := float64(v)
-	return !math.IsNaN(f) && !math.IsInf(f, 0)
-}
-
-func isFiniteRect(r Rect) bool {
-	return isFinite32(r.X) && isFinite32(r.Y) && isFinite32(r.W) && isFinite32(r.H)
-}
-
-func finiteOrZero(v float32) float32 {
-	if !isFinite32(v) {
-		return 0
-	}
-	return v
+	return kernelbase.PosFinite32(v)
 }

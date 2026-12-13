@@ -12,18 +12,19 @@ func TestFiniteAndClamping(t *testing.T) {
 	posInf := math.Inf(1)
 	negInf := math.Inf(-1)
 
-	if !metercore.IsFinite(0.0) || !metercore.IsFinite(float32(-42.5)) {
+	if !metercore.IsFinite(0.0) || !metercore.IsFinite32(float32(-42.5)) {
 		t.Fatal("finite numbers reported non-finite")
 	}
 	for _, bad := range []float64{nan, posInf, negInf} {
-		if metercore.IsFinite(bad) || metercore.IsFinite(float32(bad)) {
+		if metercore.IsFinite(bad) || metercore.IsFinite32(float32(bad)) {
 			t.Fatalf("non-finite %v reported finite", bad)
 		}
-		if metercore.FinitePositive(bad) || metercore.FinitePositive(float32(bad)) {
+		if metercore.FinitePositive(bad) || metercore.FinitePositive32(float32(bad)) {
 			t.Fatalf("non-finite %v reported FinitePositive", bad)
 		}
 	}
-	if metercore.FinitePositive(0.0) || metercore.FinitePositive(-1.0) || !metercore.FinitePositive(0.5) {
+	if metercore.FinitePositive(0.0) || metercore.FinitePositive(-1.0) || !metercore.FinitePositive(0.5) ||
+		metercore.FinitePositive32(0) || metercore.FinitePositive32(-1) || !metercore.FinitePositive32(0.5) {
 		t.Fatal("FinitePositive sign check failed")
 	}
 

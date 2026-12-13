@@ -267,47 +267,8 @@ func TestHunkBarStateAndGeometry(t *testing.T) {
 	}
 }
 
-func TestSeparatorStateAndScopeHints(t *testing.T) {
-	var sep diffviewercore.SeparatorState
-	if sep.BeginFrame(diffviewercore.LayoutSplit, false, 3) {
-		t.Fatal("initial frame should not trigger transition")
-	}
-	if hide, req := sep.ShouldHide(false, 10); hide || req {
-		t.Fatalf("steady collapsed should not hide: (%v, %v)", hide, req)
-	}
-	// Changing layout triggers transition
-	if !sep.BeginFrame(diffviewercore.LayoutUnified, false, 3) {
-		t.Fatal("layout change must request layout frame")
-	}
-	if hide, req := sep.ShouldHide(false, 10); !hide || !req {
-		t.Fatalf("transition frame must hide and request frame: (%v, %v)", hide, req)
-	}
-	// Next frame settles
-	if sep.BeginFrame(diffviewercore.LayoutUnified, false, 3) {
-		t.Fatal("steady frame after transition should not request frame")
-	}
-	// ExpandAll steady sync requests layout frame only once
-	sep.BeginFrame(diffviewercore.LayoutUnified, true, 3)
-	sep.BeginFrame(diffviewercore.LayoutUnified, true, 3)
-	if hide, req := sep.ShouldHide(true, 5); !hide || !req {
-		t.Fatalf("first expandAll sync should hide and request frame: (%v, %v)", hide, req)
-	}
-	if hide, req := sep.ShouldHide(true, 5); !hide || req {
-		t.Fatalf("second expandAll sync should hide without re-requesting: (%v, %v)", hide, req)
-	}
-	// Manual MarkTransition & MarkExpandedThisBuild & Reset
-	sep.Reset()
-	sep.MarkExpandedThisBuild()
-	if hide, req := sep.ShouldHide(false, 5); !hide || !req {
-		t.Fatalf("ExpandedThisBuild must hide and request frame: (%v, %v)", hide, req)
-	}
-	sep.Reset()
-	sep.MarkTransition()
-	if hide, req := sep.ShouldHide(false, 0); !hide || !req {
-		t.Fatalf("MarkTransition must hide: (%v, %v)", hide, req)
-	}
-
-	// Chevrons, actions, and reserve
+func TestSeparatorChevronsActionsAndScopeHints(t *testing.T) {
+	// Chevrons and actions
 	if got := diffviewercore.ClassifySeparatorChevrons(true, false, 20, 10); got != diffviewercore.SeparatorChevronUp {
 		t.Fatalf("first chevron = %v", got)
 	}
@@ -325,26 +286,6 @@ func TestSeparatorStateAndScopeHints(t *testing.T) {
 	}
 	if diffviewercore.ResolveSeparatorAction(diffviewercore.SeparatorExpandUp, true) != diffviewercore.SeparatorExpandAll {
 		t.Fatal("shift should upgrade to expand all")
-	}
-	l1, r1 := diffviewercore.ScopeHintReserve(4, 2, 4, 6, 80, true, false, 20, 10)
-	l2, r2 := diffviewercore.ScopeHintReserve(4, 2, 4, 6, 80, false, false, 20, 10)
-	if r1 != 10 || r2 != 10 || l2 <= l1 {
-		t.Fatalf("unexpected scope hint reserve: single=(%v,%v) dual=(%v,%v)", l1, r1, l2, r2)
-	}
-
-	// ScopeGapTracker
-	var tracker diffviewercore.ScopeGapTracker
-	if tracker.Observe(1, 1, 3, 15) {
-		t.Fatal("initial observe should not report expanded")
-	}
-	if tracker.Observe(1, 1, 3, 15) {
-		t.Fatal("same line count should not report expanded")
-	}
-	if !tracker.Observe(1, 1, 3, 10) {
-		t.Fatal("changed line count must report expanded")
-	}
-	if tracker.Observe(1, 2, 3, 10) {
-		t.Fatal("new version must reset baseline")
 	}
 
 	// ScopeHintCache: unique gap, duplicate gap ambiguity, partial expansion

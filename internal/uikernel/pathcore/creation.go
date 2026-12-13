@@ -258,21 +258,18 @@ func (c *CreateTracker) ApplyResult(
 	}
 }
 
-// UpsertDirectoryEntry returns a new slice with entry replacing an existing
-// equal-path item or appended at the end, without mutating entries in place.
-func UpsertDirectoryEntry[T any](entries []T, entry T, style Style, pathOf func(T) string) []T {
-	updated := make([]T, len(entries), len(entries)+1)
-	copy(updated, entries)
-	if pathOf != nil {
-		targetPath := pathOf(entry)
-		for i := range updated {
-			if EqualPath(pathOf(updated[i]), targetPath, style) {
-				updated[i] = entry
-				return updated
-			}
+// FindEqualPathIndex returns the index of the first item in [0, count) whose
+// path matches target under style, or -1 when absent.
+func FindEqualPathIndex(count int, pathAt func(int) string, target string, style Style) int {
+	if count <= 0 || pathAt == nil {
+		return -1
+	}
+	for i := range count {
+		if EqualPath(pathAt(i), target, style) {
+			return i
 		}
 	}
-	return append(updated, entry)
+	return -1
 }
 
 // TargetInput supplies pure session inputs for ResolveTarget.

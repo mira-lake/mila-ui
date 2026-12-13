@@ -1,41 +1,66 @@
 package toolbarcore
 
-// ColorOps supplies color composition and contrast primitives from the UI
-// shell while keeping toolbarcore strictly standard-library-only.
-type ColorOps[C any] struct {
-	Transparent   C
-	Alpha         func(C) uint8
-	Composite     func(fg, bg C) C
-	ContrastInk   func(bg, light, dark C) C
-	ContrastRatio func(fg, bg C) float64
-	OnFillFor     func(seed C) C
+import (
+	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
+
+func rgbaComposite(fg, bg colorcore.RGBA8) colorcore.RGBA8 {
+	if fg.A == 255 {
+		return fg
+	}
+	if fg.A == 0 {
+		bg.A = 255
+		return bg
+	}
+	comp, _, _, _ := colorcore.CompositeOver(fg, bg)
+	return comp
+}
+
+func rgbaContrastRatio(fg, bg colorcore.RGBA8) float64 {
+	if fg.A < 255 {
+		fg = rgbaComposite(fg, bg)
+	}
+	l1 := colorcore.RelativeLuminance(fg)
+	l2 := colorcore.RelativeLuminance(bg)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05)
+}
+
+func contrastInk(bg, light, dark colorcore.RGBA8) colorcore.RGBA8 {
+	if rgbaContrastRatio(light, bg) >= rgbaContrastRatio(dark, bg) {
+		return light
+	}
+	return dark
 }
 
 // InlineFacePalette carries the resolved theme color slots consumed by inline
 // toolbar actions, toggles, and compact switches.
-type InlineFacePalette[C any] struct {
-	SurfaceCanvas           C
-	SurfaceBase             C
-	SurfaceRaised           C
-	SurfaceHover            C
-	SurfacePressed          C
-	BorderSubtle            C
-	TextPrimary             C
-	DisabledSurface         C
-	DisabledBorder          C
-	DisabledText            C
-	DangerText              C
-	DangerSurfaceHover      C
-	DangerSurfacePressed    C
-	SelectionSurface        C
-	SelectionSurfaceHover   C
-	SelectionSurfacePressed C
-	SelectionBorder         C
-	SelectionMark           C
-	SelectionText           C
-	Primary                 C
-	PrimaryHover            C
-	PrimaryPressed          C
+type InlineFacePalette struct {
+	SurfaceCanvas           colorcore.RGBA8
+	SurfaceBase             colorcore.RGBA8
+	SurfaceRaised           colorcore.RGBA8
+	SurfaceHover            colorcore.RGBA8
+	SurfacePressed          colorcore.RGBA8
+	BorderSubtle            colorcore.RGBA8
+	TextPrimary             colorcore.RGBA8
+	DisabledSurface         colorcore.RGBA8
+	DisabledBorder          colorcore.RGBA8
+	DisabledText            colorcore.RGBA8
+	DangerText              colorcore.RGBA8
+	DangerSurfaceHover      colorcore.RGBA8
+	DangerSurfacePressed    colorcore.RGBA8
+	SelectionSurface        colorcore.RGBA8
+	SelectionSurfaceHover   colorcore.RGBA8
+	SelectionSurfacePressed colorcore.RGBA8
+	SelectionBorder         colorcore.RGBA8
+	SelectionMark           colorcore.RGBA8
+	SelectionText           colorcore.RGBA8
+	Primary                 colorcore.RGBA8
+	PrimaryHover            colorcore.RGBA8
+	PrimaryPressed          colorcore.RGBA8
 }
 
 // InlineFaceInput holds the per-frame visual state flags for one inline item.
@@ -57,19 +82,19 @@ type InlineFaceInput struct {
 
 // InlineFaceResult describes the style overrides and badge cutout color for
 // one inline toolbar item.
-type InlineFaceResult[C any] struct {
+type InlineFaceResult struct {
 	IsFilter    bool
 	ApplyBg     bool
 	ApplyBorder bool
 	ApplyText   bool
-	Background  C
-	Border      C
-	Text        C
-	Cutout      C
+	Background  colorcore.RGBA8
+	Border      colorcore.RGBA8
+	Text        colorcore.RGBA8
+	Cutout      colorcore.RGBA8
 }
 
 // subtleToolbarFill selects the resting surface for VariantSubtle toolbar items.
-func subtleToolbarFill[C any](surfaceBase, surfaceRaised, surfaceCanvas C, chrome, darkMode bool) C {
+func subtleToolbarFill(surfaceBase, surfaceRaised, surfaceCanvas colorcore.RGBA8, chrome, darkMode bool) colorcore.RGBA8 {
 	if !chrome {
 		return surfaceBase
 	}
@@ -81,31 +106,31 @@ func subtleToolbarFill[C any](surfaceBase, surfaceRaised, surfaceCanvas C, chrom
 
 // ResolveInlineFace resolves background, border, ink, and corner-badge cutout
 // colors for an inline toolbar button, toggle, or submenu trigger.
-func ResolveInlineFace[C any](ops ColorOps[C], pal InlineFacePalette[C], in InlineFaceInput) InlineFaceResult[C] {
+func ResolveInlineFace(pal InlineFacePalette, in InlineFaceInput) InlineFaceResult {
 	restingCutout := pal.SurfaceCanvas
 	if in.Chrome {
 		restingCutout = pal.SurfaceBase
 	}
 
 	if in.Variant == VariantFilter && !in.Danger {
-		return InlineFaceResult[C]{IsFilter: true, Cutout: restingCutout}
+		return InlineFaceResult{IsFilter: true, Cutout: restingCutout}
 	}
 
 	// Keep the shared disabled face and its cutout underneath corner badges.
 	if in.Disabled {
 		if in.Toggled {
-			return InlineFaceResult[C]{
+			return InlineFaceResult{
 				ApplyBg:     true,
 				ApplyBorder: true,
 				Background:  pal.DisabledSurface,
 				Border:      pal.DisabledBorder,
-				Cutout:      ops.Composite(pal.DisabledSurface, restingCutout),
+				Cutout:      rgbaComposite(pal.DisabledSurface, restingCutout),
 			}
 		}
 		if in.ButtonVariant == ButtonQuiet || (in.IconOnly && in.ButtonVariant != ButtonPrimary) {
-			return InlineFaceResult[C]{Cutout: restingCutout}
+			return InlineFaceResult{Cutout: restingCutout}
 		}
-		return InlineFaceResult[C]{Cutout: ops.Composite(pal.DisabledSurface, restingCutout)}
+		return InlineFaceResult{Cutout: rgbaComposite(pal.DisabledSurface, restingCutout)}
 	}
 
 	// Preserve subtle surface & hairline border even for icon-only VariantSubtle items.
@@ -116,13 +141,13 @@ func ResolveInlineFace[C any](ops ColorOps[C], pal InlineFacePalette[C], in Inli
 		if !in.Unavailable {
 			if in.Open || in.Pressed {
 				bg = pal.SurfacePressed
-				cutout = ops.Composite(pal.SurfacePressed, base)
+				cutout = rgbaComposite(pal.SurfacePressed, base)
 			} else if in.Hovered {
 				bg = pal.SurfaceHover
-				cutout = ops.Composite(pal.SurfaceHover, base)
+				cutout = rgbaComposite(pal.SurfaceHover, base)
 			}
 		}
-		return InlineFaceResult[C]{
+		return InlineFaceResult{
 			ApplyBg:     true,
 			ApplyBorder: true,
 			ApplyText:   true,
@@ -134,7 +159,7 @@ func ResolveInlineFace[C any](ops ColorOps[C], pal InlineFacePalette[C], in Inli
 	}
 
 	if (in.Danger || in.Variant == VariantDanger) && in.IconOnly && !in.Toggled {
-		bg := ops.Transparent
+		bg := colorcore.RGBA8{}
 		if !in.Unavailable {
 			if in.Open || in.Pressed {
 				bg = pal.DangerSurfacePressed
@@ -142,14 +167,14 @@ func ResolveInlineFace[C any](ops ColorOps[C], pal InlineFacePalette[C], in Inli
 				bg = pal.DangerSurfaceHover
 			}
 		}
-		return InlineFaceResult[C]{
+		return InlineFaceResult{
 			ApplyBg:     true,
 			ApplyBorder: true,
 			ApplyText:   true,
 			Background:  bg,
-			Border:      ops.Transparent,
+			Border:      colorcore.RGBA8{},
 			Text:        pal.DangerText,
-			Cutout:      ops.Composite(bg, restingCutout),
+			Cutout:      rgbaComposite(bg, restingCutout),
 		}
 	}
 
@@ -173,14 +198,14 @@ func ResolveInlineFace[C any](ops ColorOps[C], pal InlineFacePalette[C], in Inli
 		if in.Unavailable {
 			ink, rim = pal.DisabledText, pal.DisabledBorder
 		}
-		return InlineFaceResult[C]{
+		return InlineFaceResult{
 			ApplyBg:     true,
 			ApplyBorder: true,
 			ApplyText:   true,
 			Background:  fill,
 			Border:      rim,
 			Text:        ink,
-			Cutout:      ops.Composite(fill, restingCutout),
+			Cutout:      rgbaComposite(fill, restingCutout),
 		}
 	}
 
@@ -189,32 +214,32 @@ func ResolveInlineFace[C any](ops ColorOps[C], pal InlineFacePalette[C], in Inli
 		if in.ButtonVariant == ButtonPrimary {
 			bg = pal.PrimaryPressed
 		}
-		return InlineFaceResult[C]{
+		return InlineFaceResult{
 			ApplyBg:    true,
 			Background: bg,
-			Cutout:     ops.Composite(bg, restingCutout),
+			Cutout:     rgbaComposite(bg, restingCutout),
 		}
 	}
 
 	if in.ButtonVariant == ButtonPrimary {
 		if !in.Unavailable && in.Pressed {
-			return InlineFaceResult[C]{Cutout: pal.PrimaryPressed}
+			return InlineFaceResult{Cutout: pal.PrimaryPressed}
 		}
 		if !in.Unavailable && in.Hovered {
-			return InlineFaceResult[C]{Cutout: pal.PrimaryHover}
+			return InlineFaceResult{Cutout: pal.PrimaryHover}
 		}
-		return InlineFaceResult[C]{Cutout: pal.Primary}
+		return InlineFaceResult{Cutout: pal.Primary}
 	}
 
 	if !in.Unavailable {
 		if in.Pressed {
-			return InlineFaceResult[C]{Cutout: ops.Composite(pal.SurfacePressed, restingCutout)}
+			return InlineFaceResult{Cutout: rgbaComposite(pal.SurfacePressed, restingCutout)}
 		}
 		if in.Hovered {
-			return InlineFaceResult[C]{Cutout: ops.Composite(pal.SurfaceHover, restingCutout)}
+			return InlineFaceResult{Cutout: rgbaComposite(pal.SurfaceHover, restingCutout)}
 		}
 	}
-	return InlineFaceResult[C]{Cutout: restingCutout}
+	return InlineFaceResult{Cutout: restingCutout}
 }
 
 // SwitchFaceInput holds the visual state flags for an inline switch button.
@@ -229,28 +254,28 @@ type SwitchFaceInput struct {
 
 // ResolveSwitchFace resolves background, optional border, ink, and cutout
 // colors for an inline toolbar switch control.
-func ResolveSwitchFace[C any](ops ColorOps[C], pal InlineFacePalette[C], in SwitchFaceInput) InlineFaceResult[C] {
-	bg := ops.Transparent
+func ResolveSwitchFace(pal InlineFacePalette, in SwitchFaceInput) InlineFaceResult {
+	bg := colorcore.RGBA8{}
 	cutout := pal.SurfaceCanvas
 	if in.Chrome {
 		cutout = pal.SurfaceBase
 	}
 	base := cutout
-	var border C
+	var border colorcore.RGBA8
 	applyBorder := false
 	if in.Subtle {
 		bg = subtleToolbarFill(pal.SurfaceBase, pal.SurfaceRaised, pal.SurfaceCanvas, in.Chrome, in.DarkMode)
-		cutout = ops.Composite(bg, base)
+		cutout = rgbaComposite(bg, base)
 		border = pal.BorderSubtle
 		applyBorder = true
 	}
 	if !in.Unavailable {
 		if in.Pressed {
 			bg = pal.SurfacePressed
-			cutout = ops.Composite(pal.SurfacePressed, base)
+			cutout = rgbaComposite(pal.SurfacePressed, base)
 		} else if in.Hovered {
 			bg = pal.SurfaceHover
-			cutout = ops.Composite(pal.SurfaceHover, base)
+			cutout = rgbaComposite(pal.SurfaceHover, base)
 		}
 	}
 	ink := pal.TextPrimary
@@ -258,12 +283,12 @@ func ResolveSwitchFace[C any](ops ColorOps[C], pal InlineFacePalette[C], in Swit
 		ink = pal.DisabledText
 		if in.Subtle {
 			bg = pal.DisabledSurface
-			cutout = ops.Composite(bg, base)
+			cutout = rgbaComposite(bg, base)
 			border = pal.DisabledBorder
 			applyBorder = true
 		}
 	}
-	return InlineFaceResult[C]{
+	return InlineFaceResult{
 		ApplyBg:     true,
 		ApplyBorder: applyBorder,
 		ApplyText:   true,
@@ -276,26 +301,26 @@ func ResolveSwitchFace[C any](ops ColorOps[C], pal InlineFacePalette[C], in Swit
 
 // OverflowFacePalette carries the theme color slots for overflow and cascaded
 // submenu rows.
-type OverflowFacePalette[C any] struct {
-	TextPrimary    C
-	TextMuted      C
-	SurfaceOverlay C
-	SurfaceCanvas  C
-	SurfaceHover   C
-	SurfacePressed C
-	SurfaceInset   C
-	DangerText     C
-	DangerFill     C
-	OnDangerFill   C
-	DangerOnFill   C
-	SelectionMark  C
-	DisabledText   C
-	DisabledIcon   C
+type OverflowFacePalette struct {
+	TextPrimary    colorcore.RGBA8
+	TextMuted      colorcore.RGBA8
+	SurfaceOverlay colorcore.RGBA8
+	SurfaceCanvas  colorcore.RGBA8
+	SurfaceHover   colorcore.RGBA8
+	SurfacePressed colorcore.RGBA8
+	SurfaceInset   colorcore.RGBA8
+	DangerText     colorcore.RGBA8
+	DangerFill     colorcore.RGBA8
+	OnDangerFill   colorcore.RGBA8
+	DangerOnFill   colorcore.RGBA8
+	SelectionMark  colorcore.RGBA8
+	DisabledText   colorcore.RGBA8
+	DisabledIcon   colorcore.RGBA8
 }
 
 // OverflowFaceInput carries the state and optional custom highlight for one
 // overflow or submenu row.
-type OverflowFaceInput[C any] struct {
+type OverflowFaceInput struct {
 	Danger             bool
 	IsSwitch           bool
 	Disabled           bool
@@ -303,39 +328,43 @@ type OverflowFaceInput[C any] struct {
 	Pressed            bool
 	FlatResting        bool
 	HasHighlight       bool
-	HighlightBg        C
-	HighlightText      C
+	HighlightBg        colorcore.RGBA8
+	HighlightText      colorcore.RGBA8
 	ContrastNormalText float64
 }
 
 // OverflowFaceResult holds the resolved foreground, secondary ink, checkmark,
 // cutout, and optional row background for one overflow or submenu row.
-type OverflowFaceResult[C any] struct {
-	ApplyBackground bool
-	Background      C
-	Foreground      C
-	Secondary       C
-	Mark            C
-	Cutout          C
+type OverflowFaceResult struct {
+	ApplyBackground     bool
+	Background          colorcore.RGBA8
+	Foreground          colorcore.RGBA8
+	Secondary           colorcore.RGBA8
+	Mark                colorcore.RGBA8
+	Cutout              colorcore.RGBA8
+	UseRawHighlightBg   bool
+	UseRawHighlightText bool
 }
 
 // ResolveOverflowFace resolves row surface, ink, and WCAG automatic contrast
 // ink fallback for an overflow or cascaded submenu entry.
-func ResolveOverflowFace[C any](ops ColorOps[C], pal OverflowFacePalette[C], in OverflowFaceInput[C]) OverflowFaceResult[C] {
+func ResolveOverflowFace(pal OverflowFacePalette, in OverflowFaceInput) OverflowFaceResult {
 	fg, secondary := pal.TextPrimary, pal.TextMuted
 	cutout := pal.SurfaceOverlay
 	danger := in.Danger && !in.IsSwitch
-	customHighlight := in.HasHighlight && (ops.Alpha(in.HighlightBg) != 0 || ops.Alpha(in.HighlightText) != 0)
+	customHighlight := in.HasHighlight && (in.HighlightBg.A != 0 || in.HighlightText.A != 0)
 	if danger {
 		fg = pal.DangerText
 	}
 
-	var bg C
+	var bg colorcore.RGBA8
 	applyBg := false
+	useRawHighlightBg := false
+	useRawHighlightText := false
 	if in.Highlighted && !in.Disabled && !in.FlatResting {
-		cutout = ops.Composite(pal.SurfaceHover, pal.SurfaceOverlay)
+		cutout = rgbaComposite(pal.SurfaceHover, pal.SurfaceOverlay)
 		if in.Pressed {
-			cutout = ops.Composite(pal.SurfacePressed, pal.SurfaceOverlay)
+			cutout = rgbaComposite(pal.SurfacePressed, pal.SurfaceOverlay)
 		}
 		if danger {
 			cutout = pal.DangerFill
@@ -344,24 +373,34 @@ func ResolveOverflowFace[C any](ops ColorOps[C], pal OverflowFacePalette[C], in 
 			applyBg = true
 		}
 		if customHighlight {
-			if ops.Alpha(in.HighlightBg) != 0 {
-				fill := in.HighlightBg
-				cutout = ops.Composite(fill, ops.Composite(pal.SurfaceOverlay, pal.SurfaceCanvas))
+			if in.HighlightBg.A != 0 {
+				panelBg := rgbaComposite(pal.SurfaceOverlay, pal.SurfaceCanvas)
+				whitePole := pal.DangerOnFill
+				darkPole := contrastInk(whitePole, pal.TextPrimary, pal.SurfaceInset)
+				resolvedBg, resolvedFg := colorcore.ResolveCustomHighlight(
+					panelBg,
+					panelBg,
+					in.HighlightBg,
+					in.HighlightText,
+					bg,
+					fg,
+					whitePole,
+					darkPole,
+					in.ContrastNormalText,
+				)
+				cutout = rgbaComposite(resolvedBg, panelBg)
 				// Give automatic ink a known background even on a translucent panel.
-				if ops.Alpha(in.HighlightText) == 0 {
-					fill = cutout
-					light := pal.DangerOnFill
-					dark := ops.ContrastInk(light, pal.TextPrimary, pal.SurfaceInset)
-					fg = ops.ContrastInk(cutout, light, dark)
-					if ops.ContrastRatio(fg, cutout) < in.ContrastNormalText {
-						fg = ops.ContrastInk(cutout, light, ops.OnFillFor(light))
-					}
+				if in.HighlightText.A == 0 {
+					resolvedBg = cutout
 				}
-				bg = fill
+				bg = resolvedBg
+				fg = resolvedFg
 				applyBg = true
-			}
-			if ops.Alpha(in.HighlightText) != 0 {
+				useRawHighlightBg = in.HighlightText.A != 0 && resolvedBg == in.HighlightBg
+				useRawHighlightText = in.HighlightText.A != 0 && resolvedFg == in.HighlightText
+			} else if in.HighlightText.A != 0 {
 				fg = in.HighlightText
+				useRawHighlightText = true
 			}
 			secondary = fg
 		}
@@ -370,16 +409,20 @@ func ResolveOverflowFace[C any](ops ColorOps[C], pal OverflowFacePalette[C], in 
 	mark := pal.SelectionMark
 	if in.Disabled {
 		fg, secondary, mark = pal.DisabledText, pal.DisabledText, pal.DisabledIcon
+		useRawHighlightBg = false
+		useRawHighlightText = false
 	} else if (danger || customHighlight) && in.Highlighted && !in.FlatResting {
 		mark = fg
 	}
-	return OverflowFaceResult[C]{
-		ApplyBackground: applyBg,
-		Background:      bg,
-		Foreground:      fg,
-		Secondary:       secondary,
-		Mark:            mark,
-		Cutout:          cutout,
+	return OverflowFaceResult{
+		ApplyBackground:     applyBg,
+		Background:          bg,
+		Foreground:          fg,
+		Secondary:           secondary,
+		Mark:                mark,
+		Cutout:              cutout,
+		UseRawHighlightBg:   useRawHighlightBg,
+		UseRawHighlightText: useRawHighlightText,
 	}
 }
 
@@ -458,21 +501,18 @@ func ResolveFilterFace(in FilterFaceInput) FilterFaceResult {
 		}
 	}
 	if res.ShowUnderline && in.StrokeElevation && !in.Disabled && in.FocusVisible {
-		w := nonNegFinite32(in.FocusWidth)
+		w := kernelbase.ClampNonNeg32(in.FocusWidth)
 		if w <= 0 {
-			w = nonNegFinite32(in.StrongBorderW)
+			w = kernelbase.ClampNonNeg32(in.StrongBorderW)
 		}
-		offset := in.FocusOffset
-		if !isFinite32(offset) {
-			offset = 0
-		}
+		offset := kernelbase.FiniteOrZero32(in.FocusOffset)
 		expand := offset + w
-		if !isFinite32(expand) {
+		if !kernelbase.IsFinite32(expand) {
 			expand = w
 		}
-		radius := nonNegFinite32(in.ControlRadius)
+		radius := kernelbase.ClampNonNeg32(in.ControlRadius)
 		ringRadius := radius + expand
-		if !isFinite32(ringRadius) || ringRadius < 0 {
+		if !kernelbase.IsFinite32(ringRadius) || ringRadius < 0 {
 			ringRadius = 0
 		}
 		res.PaintOLEDFocus = true
@@ -487,16 +527,16 @@ func ResolveFilterFace(in FilterFaceInput) FilterFaceResult {
 // inside a filter button's bounds, or ok=false when the button is too narrow
 // or has non-finite/overflowing coordinates.
 func FilterUnderlineGeometry(x, y, w, h float32) (ux, uy, uw, uh, radius float32, ok bool) {
-	if !isFinite32(x) || !isFinite32(y) || !isFinite32(w) || !isFinite32(h) {
+	if !kernelbase.IsFinite32(x) || !kernelbase.IsFinite32(y) || !kernelbase.IsFinite32(w) || !kernelbase.IsFinite32(h) {
 		return 0, 0, 0, 0, 0, false
 	}
 	uw = min(float32(24), w-10)
-	if !isFinite32(uw) || uw <= 0 {
+	if !kernelbase.PosFinite32(uw) {
 		return 0, 0, 0, 0, 0, false
 	}
 	ux = x + (w-uw)/2
 	uy = y + h - 4
-	if !isFinite32(ux) || !isFinite32(uy) {
+	if !kernelbase.IsFinite32(ux) || !kernelbase.IsFinite32(uy) {
 		return 0, 0, 0, 0, 0, false
 	}
 	return ux, uy, uw, 1.75, 0.875, true

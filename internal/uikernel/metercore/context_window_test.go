@@ -292,7 +292,7 @@ func TestWindowGridInterpolationAndRing(t *testing.T) {
 	if p := metercore.CompactionPulse(0.3125); p < 0.69 || p > 0.71 {
 		t.Fatalf("CompactionPulse peak = %v, want ~0.7", p)
 	}
-	if p := metercore.CompactionCellPulse(0.5, 50); !metercore.IsFinite(p) {
+	if p := metercore.CompactionCellPulse(0.5, 50); !metercore.IsFinite32(p) {
 		t.Fatalf("CompactionCellPulse non-finite: %v", p)
 	}
 	if p := metercore.WindowCellProgress(100, 0.5); p <= 0 || p >= 1 {
@@ -328,7 +328,7 @@ func TestWindowGridInterpolationAndRing(t *testing.T) {
 	}
 	var verts [metercore.RingSweepPieces + 1][2]float32
 	metercore.RingSweepVertices(cx, cy, rad, head, metercore.RingSweepArcRadians, &verts)
-	if !metercore.IsFinite(verts[0][0]) || !metercore.IsFinite(verts[metercore.RingSweepPieces][1]) {
+	if !metercore.IsFinite32(verts[0][0]) || !metercore.IsFinite32(verts[metercore.RingSweepPieces][1]) {
 		t.Fatal("non-finite ring sweep vertices")
 	}
 	if hr, alpha, sw, active := metercore.RingSettleRipple(0.5, 1.35, 7); !active || hr <= 7 || alpha <= 0 || sw <= 0 {
@@ -336,5 +336,26 @@ func TestWindowGridInterpolationAndRing(t *testing.T) {
 	}
 	if _, _, _, active := metercore.RingSettleRipple(2.0, 1.35, 7); active {
 		t.Fatal("expired RingSettleRipple reported active")
+	}
+}
+
+func TestCyclePhaseExtremeYearsNoOverflow(t *testing.T) {
+	if got := metercore.CyclePhase(time.Unix(10, 0), 0); got != 0 {
+		t.Fatalf("zero period = %v, want 0", got)
+	}
+	period := 4 * time.Second
+	// Timestamps outside time.UnixNano's [1677, 2262] int64 range must remain exact.
+	farFuture := time.Date(2500, time.January, 1, 0, 0, 1, 0, time.UTC)
+	if got := metercore.CyclePhase(farFuture, period); math.Abs(got-0.25) > 1e-9 {
+		t.Fatalf("year 2500 CyclePhase = %v, want 0.25", got)
+	}
+	farPast := time.Date(1500, time.January, 1, 0, 0, 3, 0, time.UTC)
+	if got := metercore.CyclePhase(farPast, period); math.Abs(got-0.75) > 1e-9 {
+		t.Fatalf("year 1500 CyclePhase = %v, want 0.75", got)
+	}
+	// Very long period (> 2^53 ns) stays strictly in [0, 1).
+	longPeriod := time.Duration(1<<62 - 1)
+	if got := metercore.CyclePhase(farFuture, longPeriod); !metercore.IsFinite(got) || got < 0 || got >= 1 {
+		t.Fatalf("long-period CyclePhase = %v, want [0, 1)", got)
 	}
 }

@@ -125,11 +125,7 @@ type TrendMotionState struct {
 
 // Progress returns cubic ease-out transition progress in [0, 1].
 func (m *TrendMotionState) Progress(now time.Time, duration time.Duration) float32 {
-	if m.Started.IsZero() || duration <= 0 {
-		return 1
-	}
-	p := min(1, max(0, float32(now.Sub(m.Started))/float32(duration)))
-	return 1 - (1-p)*(1-p)*(1-p)
+	return EaseOutCubic(m.Started, now, duration)
 }
 
 // StopMotion settles any in-flight transition immediately.

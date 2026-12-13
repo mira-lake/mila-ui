@@ -5,9 +5,8 @@ package treetablecore
 
 import (
 	"errors"
-	"fmt"
 	"iter"
-	"maps"
+	"strconv"
 	"strings"
 )
 
@@ -219,7 +218,6 @@ type Tree struct {
 	eligibleTotal   int
 	leafIDs         []string
 	pendingIDs      []string
-	hasDisabled     bool
 	closed          bool
 }
 
@@ -273,7 +271,7 @@ func indexRows[R any](t *Tree, rows []R, parent *Node, inheritCheck bool, nodes 
 			return nil, errors.New("tree table: empty row ID")
 		}
 		if nodes[row.ID] != nil || (reserved != nil && reserved(row.ID)) {
-			return nil, fmt.Errorf("tree table: duplicate row ID %q", row.ID)
+			return nil, errors.New("tree table: duplicate row ID " + strconv.Quote(row.ID))
 		}
 		n := &Node{ID: row.ID, Label: row.Label, Disabled: row.Disabled}
 		if parent != nil {
@@ -309,14 +307,6 @@ func indexRows[R any](t *Tree, rows []R, parent *Node, inheritCheck bool, nodes 
 	return ids, nil
 }
 
-// Nodes returns the active live node index keyed by row ID.
-func (t *Tree) Nodes() map[string]*Node {
-	if t == nil {
-		return nil
-	}
-	return t.nodes
-}
-
 // Node returns the indexed node for id, or nil if absent.
 func (t *Tree) Node(id string) *Node {
 	if t == nil {
@@ -325,30 +315,9 @@ func (t *Tree) Node(id string) *Node {
 	return t.nodes[id]
 }
 
-// Roots returns the active top-level row IDs in snapshot order.
-func (t *Tree) Roots() []string {
-	if t == nil {
-		return nil
-	}
-	return t.roots
-}
-
-// HasDisabled reports whether any indexed row is disabled.
-func (t *Tree) HasDisabled() bool {
-	return t != nil && t.hasDisabled
-}
-
 // Closed reports whether Close has permanently disabled mutations.
 func (t *Tree) Closed() bool {
 	return t == nil || t.closed
-}
-
-// Revision returns the monotonic snapshot/status revision counter.
-func (t *Tree) Revision() uint64 {
-	if t == nil {
-		return 0
-	}
-	return t.revision
 }
 
 // Generation returns the monotonic sibling-order generation counter (starting at 1).
@@ -462,13 +431,6 @@ func (t *Tree) BindRequest(id string, token uint64) Request {
 	return Request{ID: id, Token: token, owner: t}
 }
 
-// ReceiveChildren adopts a child-load reply for req. Failed reads retain existing
-// children. Invalid child snapshots fail visibly without mutating the live tree.
-func (t *Tree) ReceiveChildren(req Request, rows []Row, loadErr error) error {
-	_, err := ReceiveChildrenFunc(t, req, rows, loadErr, readRow)
-	return err
-}
-
 // ReceiveChildrenFunc adopts a caller-typed child-load reply and reports whether
 // the live hierarchy snapshot was updated (true on successful adoption, false on
 // stale request, load error, or validation failure).
@@ -545,7 +507,9 @@ func replaceChildIndex[R any](t *Tree, parent *Node, rows []R, inheritCheck bool
 			delete(t.nodes, id)
 		}
 		reuseNodes(oldSubtree, next)
-		maps.Copy(t.nodes, next)
+		for id, n := range next {
+			t.nodes[id] = n
+		}
 		t.nodesPeak = max(t.nodesPeak, len(t.nodes))
 	}
 	return ids, nil

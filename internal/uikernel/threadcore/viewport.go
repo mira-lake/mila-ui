@@ -3,24 +3,19 @@ package threadcore
 import (
 	"math"
 	"path"
-)
 
-func isFiniteFloat32(v float32) bool {
-	f := float64(v)
-	return !math.IsNaN(f) && !math.IsInf(f, 0)
-}
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // IsFinitePositive reports whether v is finite and strictly greater than zero.
 func IsFinitePositive(v float32) bool {
-	return isFiniteFloat32(v) && v > 0
+	return kernelbase.PosFinite32(v)
 }
 
 // SaturatingAddUint64 returns a + b, clamping at math.MaxUint64 on overflow.
 func SaturatingAddUint64(a, b uint64) uint64 {
-	if math.MaxUint64-a < b {
-		return math.MaxUint64
-	}
-	return a + b
+	sum, _ := kernelbase.SaturatingAddUint64(a, b)
+	return sum
 }
 
 // UintDigits returns the base-10 digit count of v (1 for zero).
@@ -68,20 +63,16 @@ func ResolvePanelWidth(explicitW, boundsW, lastW, fallbackW float32) float32 {
 // minSiblingWidth. Non-finite or non-positive preferences fall back to defaultW,
 // and NaN/non-finite panelWidth degrades safely to minBound.
 func ClampPaneWidth(pref, defaultW, minBound, maxBound, panelWidth, minSiblingWidth float32) (shown, minW, maxW float32) {
-	if !isFiniteFloat32(minBound) || minBound < 0 {
-		minBound = 0
-	}
-	if !isFiniteFloat32(maxBound) || maxBound < minBound {
+	minBound = kernelbase.ClampNonNeg32(minBound)
+	if !kernelbase.IsFinite32(maxBound) || maxBound < minBound {
 		maxBound = minBound
 	}
-	if !isFiniteFloat32(minSiblingWidth) || minSiblingWidth < 0 {
-		minSiblingWidth = 0
-	}
+	minSiblingWidth = kernelbase.ClampNonNeg32(minSiblingWidth)
 	minW = minBound
 	switch {
 	case math.IsInf(float64(panelWidth), 1):
 		maxW = maxBound
-	case !isFiniteFloat32(panelWidth):
+	case !kernelbase.IsFinite32(panelWidth):
 		maxW = minW
 	default:
 		maxW = min(maxBound, panelWidth-minSiblingWidth)
@@ -92,7 +83,7 @@ func ClampPaneWidth(pref, defaultW, minBound, maxBound, panelWidth, minSiblingWi
 	if !IsFinitePositive(pref) {
 		pref = defaultW
 	}
-	if !isFiniteFloat32(pref) {
+	if !kernelbase.IsFinite32(pref) {
 		pref = minW
 	}
 	shown = min(maxW, max(minW, pref))
@@ -138,7 +129,7 @@ func FitViewportSections(sections []ViewportFitSection, cfg ViewportFitConfig) {
 			return 0, true
 		}
 		c := sec.Cost(quota)
-		if !isFiniteFloat32(c) {
+		if !kernelbase.IsFinite32(c) {
 			return 0, false
 		}
 		return c, true
@@ -154,7 +145,7 @@ func FitViewportSections(sections []ViewportFitSection, cfg ViewportFitConfig) {
 		}
 		fullTotal += c
 	}
-	if fullValid && isFiniteFloat32(fullTotal) && cfg.Remaining >= fullTotal {
+	if fullValid && kernelbase.IsFinite32(fullTotal) && cfg.Remaining >= fullTotal {
 		for _, sec := range sections {
 			if sec.Open != nil {
 				*sec.Open = true
@@ -175,7 +166,7 @@ func FitViewportSections(sections []ViewportFitSection, cfg ViewportFitConfig) {
 			}
 			sum += c
 		}
-		if valid && isFiniteFloat32(sum) && sum <= cfg.Remaining {
+		if valid && kernelbase.IsFinite32(sum) && sum <= cfg.Remaining {
 			for _, sec := range sections {
 				if sec.Open != nil {
 					*sec.Open = true
@@ -241,21 +232,12 @@ func ComputeGitAutoCommitLimit(in GitViewportFitInput) int {
 		rowH     float32 = 28
 		moreRowH float32 = 28
 	)
-	bottomPadH := in.BottomPadH
-	if !isFiniteFloat32(bottomPadH) {
-		bottomPadH = 0
-	}
-	sectionPadTop := in.SectionPadTop
-	if !isFiniteFloat32(sectionPadTop) {
-		sectionPadTop = 0
-	}
+	bottomPadH := kernelbase.FiniteOrZero32(in.BottomPadH)
+	sectionPadTop := kernelbase.FiniteOrZero32(in.SectionPadTop)
 
 	var remaining float32
-	if IsFinitePositive(in.ViewportH) && IsFinitePositive(in.ListH) && isFiniteFloat32(in.ViewportY) && isFiniteFloat32(in.ListY) {
-		scrollY := in.ScrollY
-		if !isFiniteFloat32(scrollY) {
-			scrollY = 0
-		}
+	if IsFinitePositive(in.ViewportH) && IsFinitePositive(in.ListH) && kernelbase.IsFinite32(in.ViewportY) && kernelbase.IsFinite32(in.ListY) {
+		scrollY := kernelbase.FiniteOrZero32(in.ScrollY)
 		unscrolledTop := in.ListY + scrollY
 		remaining = (in.ViewportY + in.ViewportH) - unscrolledTop - bottomPadH
 	} else {
@@ -279,7 +261,7 @@ func ComputeGitAutoCommitLimit(in GitViewportFitInput) int {
 		}
 		remaining = availH - used
 	}
-	if !isFiniteFloat32(remaining) {
+	if !kernelbase.IsFinite32(remaining) {
 		return 0
 	}
 
@@ -416,7 +398,7 @@ func ComputeCollabAutoLimits(in CollabViewportFitInput) CollabAutoLimits {
 		used += float32(n-1) * in.SectionGapH
 	}
 	remaining := in.AvailH - used
-	if !isFiniteFloat32(remaining) {
+	if !kernelbase.IsFinite32(remaining) {
 		return out
 	}
 
@@ -499,15 +481,15 @@ func OverviewMetadataRowCount(m OverviewMetadataCounts) int {
 
 // OverviewVisibleTreeRows counts the total number of directory and unique file
 // rows that would render for the supplied Git paths.
-func OverviewVisibleTreeRows[T any](files []T, pathOf func(T) string) int {
-	if len(files) == 0 {
+func OverviewVisibleTreeRows(count int, pathAt func(int) string) int {
+	if count <= 0 || pathAt == nil {
 		return 0
 	}
-	dirs := make(map[string]struct{}, len(files))
-	seen := make(map[string]bool, len(files))
+	dirs := make(map[string]struct{}, count)
+	seen := make(map[string]bool, count)
 	fileCount := 0
-	for i := range files {
-		p := pathOf(files[i])
+	for i := range count {
+		p := pathAt(i)
 		if p == "" || seen[p] {
 			continue
 		}
@@ -634,7 +616,7 @@ func ComputeOverviewViewportFit(in OverviewViewportFitInput) OverviewAutoLimits 
 	}
 
 	remaining := in.AvailH - used
-	if !isFiniteFloat32(remaining) {
+	if !kernelbase.IsFinite32(remaining) {
 		return out
 	}
 

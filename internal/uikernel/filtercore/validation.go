@@ -1,9 +1,6 @@
 package filtercore
 
-import (
-	"strings"
-	"time"
-)
+import "strings"
 
 // Issue describes a localized condition validation failure with its canonical
 // English fallback text and fixed i18n catalog key.
@@ -138,7 +135,7 @@ func predicateIssueForField(fields FieldCatalog, fieldIndex int, v Condition, sc
 			return IssueMissingText
 		}
 	case KindDate:
-		if _, err := time.Parse("2006-01-02", v.Text); err != nil || len(v.Values) > 0 {
+		if !isISODate(v.Text) || len(v.Values) > 0 {
 			return IssueInvalidDate
 		}
 	case KindChoice, KindMultiple:
@@ -192,4 +189,36 @@ func predicateIssueForField(fields FieldCatalog, fieldIndex int, v Condition, sc
 		return IssueUnsupportedKind
 	}
 	return nil
+}
+
+// isISODate reports whether s is a valid proleptic Gregorian YYYY-MM-DD date.
+func isISODate(s string) bool {
+	if len(s) != 10 || s[4] != '-' || s[7] != '-' {
+		return false
+	}
+	for _, idx := range [8]int{0, 1, 2, 3, 5, 6, 8, 9} {
+		if s[idx] < '0' || s[idx] > '9' {
+			return false
+		}
+	}
+	year := int(s[0]-'0')*1000 + int(s[1]-'0')*100 + int(s[2]-'0')*10 + int(s[3]-'0')
+	month := int(s[5]-'0')*10 + int(s[6]-'0')
+	day := int(s[8]-'0')*10 + int(s[9]-'0')
+	if month < 1 || month > 12 || day < 1 {
+		return false
+	}
+	var maxDay int
+	switch month {
+	case 2:
+		if (year%4 == 0 && year%100 != 0) || year%400 == 0 {
+			maxDay = 29
+		} else {
+			maxDay = 28
+		}
+	case 4, 6, 9, 11:
+		maxDay = 30
+	default:
+		maxDay = 31
+	}
+	return day <= maxDay
 }

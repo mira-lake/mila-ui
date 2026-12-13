@@ -12,9 +12,6 @@ func TestPreparationBudgetLimitsAndIdempotentRelease(t *testing.T) {
 	if nilBudget.Admit(10) != nil {
 		t.Fatal("nil budget admitted lease")
 	}
-	if jobs, bytes := nilBudget.Stats(); jobs != 0 || bytes != 0 {
-		t.Fatalf("nil budget stats = %d, %d", jobs, bytes)
-	}
 
 	var nilLease *dropzonecore.PreparationLease
 	if !nilLease.Reserve(100) || nilLease.Canceled() || nilLease.CancelChannel() != nil {
@@ -38,9 +35,6 @@ func TestPreparationBudgetLimitsAndIdempotentRelease(t *testing.T) {
 	if l1.Reserve(-1) || l1.Reserve(21) || !l1.Reserve(20) {
 		t.Fatal("unexpected Reserve behavior at byte cap")
 	}
-	if jobs, bytes := b.Stats(); jobs != 2 || bytes != 100 {
-		t.Fatalf("stats = %d, %d; want 2, 100", jobs, bytes)
-	}
 
 	ch := make(chan struct{})
 	l1.SetCancel(ch)
@@ -58,13 +52,15 @@ func TestPreparationBudgetLimitsAndIdempotentRelease(t *testing.T) {
 	if l1.Reserve(1) {
 		t.Fatal("released lease accepted reserve")
 	}
-	if jobs, bytes := b.Stats(); jobs != 1 || bytes != 40 {
-		t.Fatalf("stats after l1 release = %d, %d; want 1, 40", jobs, bytes)
+	if extra := b.Admit(61); extra != nil {
+		t.Fatal("budget exceeded remaining 60-byte capacity after l1 release")
 	}
 	l2.Release()
-	if jobs, bytes := b.Stats(); jobs != 0 || bytes != 0 {
-		t.Fatalf("stats after all released = %d, %d; want 0, 0", jobs, bytes)
+	full := b.Admit(100)
+	if full == nil {
+		t.Fatal("budget failed to reclaim full capacity after all releases")
 	}
+	full.Release()
 }
 
 func TestPreparationBudgetConcurrentRace(t *testing.T) {
@@ -80,13 +76,14 @@ func TestPreparationBudgetConcurrentRace(t *testing.T) {
 					continue
 				}
 				_ = lease.Reserve(32)
-				_, _ = b.Stats()
 				lease.Release()
 			}
 		}()
 	}
 	wg.Wait()
-	if jobs, bytes := b.Stats(); jobs != 0 || bytes != 0 {
-		t.Fatalf("leaked budget after concurrent stress: jobs=%d bytes=%d", jobs, bytes)
+	full := b.Admit(1024)
+	if full == nil {
+		t.Fatal("leaked budget after concurrent stress")
 	}
+	full.Release()
 }

@@ -218,7 +218,7 @@ func TestBridgePairsLineChainVsFan(t *testing.T) {
 		{CX: 0, CY: 72, R: 18},
 		{CX: 0, CY: 108, R: 18},
 	}
-	bridges := BridgePairs(trigger, lineItems, true, 56)
+	bridges := BridgePairsInto(nil, trigger, lineItems, true, 56)
 	if len(bridges) != 3 {
 		t.Fatalf("line chain bridges = %d, want 3 (trigger->0->1->2)", len(bridges))
 	}
@@ -228,7 +228,7 @@ func TestBridgePairsLineChainVsFan(t *testing.T) {
 		{CX: 0, CY: -42, R: 18},
 		{CX: 32, CY: -28, R: 18},
 	}
-	fanBridges := BridgePairs(trigger, fanItems, false, 56)
+	fanBridges := BridgePairsInto(nil, trigger, fanItems, false, 56)
 	if len(fanBridges) < 3 {
 		t.Fatalf("fan bridges = %d, want >= 3", len(fanBridges))
 	}
@@ -236,13 +236,14 @@ func TestBridgePairsLineChainVsFan(t *testing.T) {
 
 func TestClusterMotionStaggerReversalAndExactSettle(t *testing.T) {
 	var m ClusterMotion
-	m.Sync(false, 3, false)
+	ids := []string{"a", "b", "c"}
+	m.SyncIDs(false, ids, false)
 	if m.Active() || m.Animating() {
 		t.Fatal("initial closed state should be settled and inactive")
 	}
 
 	// Open with stagger: item 0 should lead item 2 early in flight.
-	m.Sync(true, 3, false)
+	m.SyncIDs(true, ids, false)
 	for range 4 {
 		m.Step(1.0 / 60.0)
 	}
@@ -253,7 +254,7 @@ func TestClusterMotionStaggerReversalAndExactSettle(t *testing.T) {
 
 	// Mid-flight reversal preserves continuous motion without snapping.
 	before := m.Items[0].Value
-	m.Sync(false, 3, false)
+	m.SyncIDs(false, ids, false)
 	if math.Abs(m.Items[0].Value-before) > 1e-9 {
 		t.Errorf("mid-flight reversal jumped value from %.3f to %.3f", before, m.Items[0].Value)
 	}
@@ -276,7 +277,7 @@ func TestClusterMotionStaggerReversalAndExactSettle(t *testing.T) {
 	}
 
 	// Instant snap settles immediately for ReduceMotion.
-	m.Sync(true, 3, true)
+	m.SyncIDs(true, ids, true)
 	if m.Animating() || m.Trigger.Value != 1 || m.Items[2].Value != 1 {
 		t.Fatalf("instant snap failed: anim=%v trig=%g item2=%g", m.Animating(), m.Trigger.Value, m.Items[2].Value)
 	}

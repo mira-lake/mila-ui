@@ -3,6 +3,8 @@ package cardcore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // IconPhase identifies the current animation state of a leading tool-call icon.
@@ -29,27 +31,6 @@ type IconMotion struct {
 	settleDur   time.Duration
 }
 
-func iconLoopPhase(now, startAt time.Time, period time.Duration) float32 {
-	if period <= 0 {
-		return 0
-	}
-	elapsed := now.Sub(startAt)
-	if elapsed <= 0 {
-		return 0
-	}
-	// Use integer remainder first so huge elapsed durations never lose precision
-	// or overflow float64 division.
-	rem := elapsed % period
-	p := float32(float64(rem) / float64(period))
-	if math.IsNaN(float64(p)) || math.IsInf(float64(p), 0) || p < 0 {
-		return 0
-	}
-	if p >= 1 {
-		return 0
-	}
-	return p
-}
-
 // PrepareSettle reports whether the upcoming Step call will transition from
 // IconRunning into IconSettling, and if so returns the current loop phase in
 // [0, 1) so the caller can query its recipe's settle duration without
@@ -64,7 +45,7 @@ func (m *IconMotion) PrepareSettle(hasIcon, hasMotion, instant, iconChanged, run
 	if m.phase != IconRunning {
 		return 0, false
 	}
-	return iconLoopPhase(now, m.startAt, loopPeriod), true
+	return kernelbase.ElapsedLoopPhase(now, m.startAt, loopPeriod), true
 }
 
 // Step updates the icon animation state machine for one build pass and returns
@@ -105,7 +86,7 @@ func (m *IconMotion) Step(hasIcon, hasMotion, instant, iconChanged, running, hov
 		}
 	} else {
 		if m.phase == IconRunning {
-			phase := iconLoopPhase(now, m.startAt, loopPeriod)
+			phase := kernelbase.ElapsedLoopPhase(now, m.startAt, loopPeriod)
 			if settleDur > 0 {
 				m.phase = IconSettling
 				m.settleFrom = phase
@@ -158,7 +139,7 @@ func (m *IconMotion) Sample(pNow time.Time, loopPeriod, hoverDur time.Duration) 
 	case IconRunning:
 		return IconSample{
 			Phase:          IconRunning,
-			PhaseVal:       iconLoopPhase(pNow, m.startAt, loopPeriod),
+			PhaseVal:       kernelbase.ElapsedLoopPhase(pNow, m.startAt, loopPeriod),
 			RequestAmbient: true,
 		}
 	case IconSettling:
@@ -172,7 +153,7 @@ func (m *IconMotion) Sample(pNow time.Time, loopPeriod, hoverDur time.Duration) 
 		if elapsed < 0 {
 			elapsed = 0
 		}
-		progress := clamp01(float32(elapsed) / float32(m.settleDur))
+		progress := kernelbase.Clamp01(float32(elapsed) / float32(m.settleDur))
 		return IconSample{
 			Phase:              IconSettling,
 			SettleFrom:         m.settleFrom,
@@ -188,7 +169,7 @@ func (m *IconMotion) Sample(pNow time.Time, loopPeriod, hoverDur time.Duration) 
 		if elapsed < 0 {
 			elapsed = 0
 		}
-		phase := clamp01(float32(elapsed) / float32(hoverDur))
+		phase := kernelbase.Clamp01(float32(elapsed) / float32(hoverDur))
 		return IconSample{
 			Phase:              IconHovering,
 			PhaseVal:           phase,
@@ -242,15 +223,11 @@ func wrapUnitPhase(phase float32) float32 {
 // SampleActivityOutline computes the rounded perimeter geometry, base breath
 // opacity, and 10 disjoint tapered comet segments for a running ToolCall border.
 func SampleActivityOutline(rectX, rectY, rectW, rectH float32, expandedHeader bool, wave, head float32) ActivityOutlineFrame {
-	rx, okX := sanitizeFinite(rectX)
-	ry, okY := sanitizeFinite(rectY)
-	rw, okW := sanitizeFinite(rectW)
-	rh, okH := sanitizeFinite(rectH)
-	if !okX || !okY || !okW || !okH || rw <= 2 || rh <= 2 {
+	if !kernelbase.IsFinite32(rectX) || !kernelbase.IsFinite32(rectY) || !kernelbase.IsFinite32(rectW) || !kernelbase.IsFinite32(rectH) || rectW <= 2 || rectH <= 2 {
 		return ActivityOutlineFrame{}
 	}
-	x, y := rx+.5, ry+.5
-	right, bottom := rx+rw-.5, ry+rh-.5
+	x, y := rectX+.5, rectY+.5
+	right, bottom := rectX+rectW-.5, rectY+rectH-.5
 	boxW, boxH := right-x, bottom-y
 	if !IsValidWidth(boxW) || !IsValidWidth(boxH) {
 		return ActivityOutlineFrame{}
@@ -265,7 +242,7 @@ func SampleActivityOutline(rectX, rectY, rectW, rectH float32, expandedHeader bo
 	if !IsValidWidth(perimeter) {
 		return ActivityOutlineFrame{}
 	}
-	w := clamp01(wave)
+	w := kernelbase.Clamp01(wave)
 	h := wrapUnitPhase(head)
 	tail := min(float32(112)/perimeter, .22)
 	frame := ActivityOutlineFrame{
@@ -293,17 +270,17 @@ func SampleActivityOutline(rectX, rectY, rectW, rectH float32, expandedHeader bo
 			IsTip: i == steps-1,
 		}
 		if segStart < 0 && segEnd <= 0 {
-			seg.A1 = clamp01(1 + segStart)
-			seg.B1 = clamp01(1 + segEnd)
+			seg.A1 = kernelbase.Clamp01(1 + segStart)
+			seg.B1 = kernelbase.Clamp01(1 + segEnd)
 		} else if segStart < 0 {
-			seg.A1 = clamp01(1 + segStart)
+			seg.A1 = kernelbase.Clamp01(1 + segStart)
 			seg.B1 = 1
 			seg.A2 = 0
-			seg.B2 = clamp01(segEnd)
+			seg.B2 = kernelbase.Clamp01(segEnd)
 			seg.Split = true
 		} else {
-			seg.A1 = clamp01(segStart)
-			seg.B1 = clamp01(segEnd)
+			seg.A1 = kernelbase.Clamp01(segStart)
+			seg.B1 = kernelbase.Clamp01(segEnd)
 		}
 		frame.Segments[i] = seg
 	}
@@ -322,22 +299,19 @@ type RecapBeamFrame struct {
 // SampleRecapBeam computes the beam's X position, width, and sine envelope at
 // normalized cycle phase in [0, 1).
 func SampleRecapBeam(rectX, rectW, rectH, phase float32) RecapBeamFrame {
-	rx, okX := sanitizeFinite(rectX)
-	rw, okW := sanitizeFinite(rectW)
-	rh, okH := sanitizeFinite(rectH)
-	if !okX || !okW || !okH || rw <= 2 || rh <= 2 {
+	if !kernelbase.IsFinite32(rectX) || !kernelbase.IsFinite32(rectW) || !kernelbase.IsFinite32(rectH) || rectW <= 2 || rectH <= 2 {
 		return RecapBeamFrame{}
 	}
 	p := wrapUnitPhase(phase)
 	// Soft sine envelope fades the beam gently at entry and exit.
 	envelope := float32(math.Sin(math.Pi * float64(p)))
 	envelope = .35 + .65*envelope
-	w := min(float32(156), rw*.38)
+	w := min(float32(156), rectW*.38)
 	if !IsValidWidth(w) {
 		return RecapBeamFrame{}
 	}
-	x := rx - w + p*(rw+w)
-	if _, ok := sanitizeFinite(x); !ok {
+	x := rectX - w + p*(rectW+w)
+	if !kernelbase.IsFinite32(x) {
 		return RecapBeamFrame{}
 	}
 	return RecapBeamFrame{

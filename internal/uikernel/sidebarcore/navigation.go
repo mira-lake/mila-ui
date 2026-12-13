@@ -20,8 +20,8 @@ const (
 // expands any collapsed ancestor containers via tree.SetProjectOpen /
 // SetWorktreeOpen, and reports whether the target was found and whether it is
 // enabled for a reveal highlight sweep.
-func RevealTarget[T MutableTree](tree T, showWorktrees bool, revealID string) (found, canSweep bool) {
-	if revealID == "" {
+func RevealTarget(tree MutableTree, showWorktrees bool, revealID string) (found, canSweep bool) {
+	if tree == nil || revealID == "" {
 		return false, false
 	}
 	pCount := tree.ProjectCount()
@@ -78,31 +78,10 @@ func RevealTarget[T MutableTree](tree T, showWorktrees bool, revealID string) (f
 	return false, false
 }
 
-// SummarizeSessions counts non-exiting running/interrupting sessions and total
-// active background workers across count sessions supplied by sessionAt.
-func SummarizeSessions(count int, sessionAt func(int) SessionMeta) (running, workers int) {
-	if count <= 0 || sessionAt == nil {
-		return 0, 0
-	}
-	for i := range count {
-		s := sessionAt(i)
-		if s.Exiting {
-			continue
-		}
-		if s.Tone == ToneRunning || s.Tone == ToneInterrupting {
-			running++
-		}
-		if s.ActiveWorkers > 0 {
-			workers += s.ActiveWorkers
-		}
-	}
-	return running, workers
-}
-
 // WorktreeSummary counts non-exiting running/interrupting sessions and total
 // active background workers for worktree wi under project pi.
-func WorktreeSummary[T Tree](tree T, pi, wi int) (running, workers int) {
-	if pi < 0 || pi >= tree.ProjectCount() || wi < 0 || wi >= tree.WorktreeCount(pi) {
+func WorktreeSummary(tree Tree, pi, wi int) (running, workers int) {
+	if tree == nil || pi < 0 || pi >= tree.ProjectCount() || wi < 0 || wi >= tree.WorktreeCount(pi) {
 		return 0, 0
 	}
 	sCount := tree.SessionCount(pi, wi)
@@ -121,27 +100,11 @@ func WorktreeSummary[T Tree](tree T, pi, wi int) (running, workers int) {
 	return running, workers
 }
 
-// SessionsContainSelected reports whether any non-exiting session supplied by
-// sessionAt matches selectedID (returning false when selectedID is empty or
-// equals worktreeID).
-func SessionsContainSelected(count int, sessionAt func(int) SessionMeta, worktreeID, selectedID string) bool {
-	if selectedID == "" || worktreeID == selectedID || count <= 0 || sessionAt == nil {
-		return false
-	}
-	for i := range count {
-		s := sessionAt(i)
-		if s.ID == selectedID && !s.Exiting {
-			return true
-		}
-	}
-	return false
-}
-
 // WorktreeContainsSelected reports whether worktree wi under project pi holds
 // a non-exiting session matching selectedID (returning false when selectedID
 // is empty or matches the worktree itself).
-func WorktreeContainsSelected[T Tree](tree T, pi, wi int, selectedID string) bool {
-	if selectedID == "" || pi < 0 || pi >= tree.ProjectCount() || wi < 0 || wi >= tree.WorktreeCount(pi) {
+func WorktreeContainsSelected(tree Tree, pi, wi int, selectedID string) bool {
+	if tree == nil || selectedID == "" || pi < 0 || pi >= tree.ProjectCount() || wi < 0 || wi >= tree.WorktreeCount(pi) {
 		return false
 	}
 	wt := tree.WorktreeMeta(pi, wi)
@@ -159,8 +122,8 @@ func WorktreeContainsSelected[T Tree](tree T, pi, wi int, selectedID string) boo
 
 // ProjectHasWorktreeNodes reports whether any worktree under project pi
 // provides a non-blank host/node label while worktree node columns are enabled.
-func ProjectHasWorktreeNodes[T Tree](tree T, pi int, showWorktrees, hideWorktreeNodes bool) bool {
-	if !showWorktrees || hideWorktreeNodes || pi < 0 || pi >= tree.ProjectCount() {
+func ProjectHasWorktreeNodes(tree Tree, pi int, showWorktrees, hideWorktreeNodes bool) bool {
+	if tree == nil || !showWorktrees || hideWorktreeNodes || pi < 0 || pi >= tree.ProjectCount() {
 		return false
 	}
 	wCount := tree.WorktreeCount(pi)
@@ -174,8 +137,8 @@ func ProjectHasWorktreeNodes[T Tree](tree T, pi int, showWorktrees, hideWorktree
 
 // FirstNavigableSession returns the first interactive session NodeID under
 // (pi, wi), or (zero, false) when parentDisabled or none is interactive.
-func FirstNavigableSession[T Tree](tree T, pi, wi int, projectID, worktreeID string, hasWorktree, parentDisabled bool) (NodeID, bool) {
-	if parentDisabled {
+func FirstNavigableSession(tree Tree, pi, wi int, projectID, worktreeID string, hasWorktree, parentDisabled bool) (NodeID, bool) {
+	if tree == nil || parentDisabled {
 		return NodeID{}, false
 	}
 	n := tree.SessionCount(pi, wi)
@@ -190,8 +153,8 @@ func FirstNavigableSession[T Tree](tree T, pi, wi int, projectID, worktreeID str
 
 // LastNavigableSession returns the last interactive session NodeID under
 // (pi, wi), or (zero, false) when parentDisabled or none is interactive.
-func LastNavigableSession[T Tree](tree T, pi, wi int, projectID, worktreeID string, hasWorktree, parentDisabled bool) (NodeID, bool) {
-	if parentDisabled {
+func LastNavigableSession(tree Tree, pi, wi int, projectID, worktreeID string, hasWorktree, parentDisabled bool) (NodeID, bool) {
+	if tree == nil || parentDisabled {
 		return NodeID{}, false
 	}
 	n := tree.SessionCount(pi, wi)
@@ -205,8 +168,8 @@ func LastNavigableSession[T Tree](tree T, pi, wi int, projectID, worktreeID stri
 }
 
 // FirstNavigableKey returns the first enabled project row in tree.
-func FirstNavigableKey[T Tree](tree T, treeDisabled bool) (NodeID, bool) {
-	if treeDisabled {
+func FirstNavigableKey(tree Tree, treeDisabled bool) (NodeID, bool) {
+	if tree == nil || treeDisabled {
 		return NodeID{}, false
 	}
 	pCount := tree.ProjectCount()
@@ -220,8 +183,8 @@ func FirstNavigableKey[T Tree](tree T, treeDisabled bool) (NodeID, bool) {
 }
 
 // LastNavigableKey returns the last visible enabled row in tree.
-func LastNavigableKey[T Tree](tree T, treeDisabled, showWorktrees bool) (NodeID, bool) {
-	if treeDisabled {
+func LastNavigableKey(tree Tree, treeDisabled, showWorktrees bool) (NodeID, bool) {
+	if tree == nil || treeDisabled {
 		return NodeID{}, false
 	}
 	for pi := tree.ProjectCount() - 1; pi >= 0; pi-- {
@@ -262,13 +225,13 @@ func LastNavigableKey[T Tree](tree T, treeDisabled, showWorktrees bool) (NodeID,
 // ApplyVirtualNavMove applies one keyboard navigation move (Next, Prev, First,
 // Last, Forth, or Back) against tree, updating disclosure flags via
 // MutableTree when Forth expands or Back collapses a branch.
-func ApplyVirtualNavMove[T MutableTree](
-	tree T,
+func ApplyVirtualNavMove(
+	tree MutableTree,
 	treeDisabled, showWorktrees bool,
 	currentKey NodeID,
 	move NavMove,
 ) (targetKey NodeID, moved, toggled bool) {
-	if treeDisabled || move == NavNone {
+	if tree == nil || treeDisabled || move == NavNone {
 		return currentKey, false, false
 	}
 	pCount := tree.ProjectCount()
@@ -513,8 +476,8 @@ func ApplyVirtualNavMove[T MutableTree](
 }
 
 // ProjectContainsNode reports whether project pi contains descendant node id.
-func ProjectContainsNode[T Tree](tree T, pi int, id NodeID) bool {
-	if pi < 0 || pi >= tree.ProjectCount() {
+func ProjectContainsNode(tree Tree, pi int, id NodeID) bool {
+	if tree == nil || pi < 0 || pi >= tree.ProjectCount() {
 		return false
 	}
 	proj := tree.ProjectMeta(pi)
@@ -555,8 +518,8 @@ func ProjectContainsNode[T Tree](tree T, pi int, id NodeID) bool {
 
 // WorktreeContainsSessionNode reports whether worktree wi under project pi
 // contains session node id.
-func WorktreeContainsSessionNode[T Tree](tree T, pi, wi int, projID string, id NodeID) bool {
-	if id.Kind != NodeSession || !id.HasWorktree || id.ProjectID != projID {
+func WorktreeContainsSessionNode(tree Tree, pi, wi int, projID string, id NodeID) bool {
+	if tree == nil || id.Kind != NodeSession || !id.HasWorktree || id.ProjectID != projID {
 		return false
 	}
 	if pi < 0 || pi >= tree.ProjectCount() || wi < 0 || wi >= tree.WorktreeCount(pi) {
@@ -580,13 +543,13 @@ func WorktreeContainsSessionNode[T Tree](tree T, pi, wi int, projID string, id N
 // fallback: the collapsed ancestor first, then an exposed worktree's first
 // session, then the nearest navigable row at or after lastRowIdx, else before
 // lastRowIdx.
-func ResolveFocusKey[T Tree](
-	tree T,
+func ResolveFocusKey(
+	tree Tree,
 	treeDisabled, showWorktrees bool,
 	focusKey NodeID,
 	lastRowIdx int,
 ) (resolvedKey NodeID, ok bool) {
-	if treeDisabled || !focusKey.Valid() {
+	if tree == nil || treeDisabled || !focusKey.Valid() {
 		return NodeID{}, false
 	}
 	rowIdx := 0

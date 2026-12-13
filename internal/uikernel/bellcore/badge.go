@@ -1,6 +1,10 @@
 package bellcore
 
-import "time"
+import (
+	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const (
 	// BadgeEnterStartScale is the initial scale when a badge transitions from 0 to >0.
@@ -123,27 +127,17 @@ func twoPhasePeak(from, peak, to, peakAt, u float32) float32 {
 }
 
 func easeOutCubic(t float32) float32 {
-	inv := 1 - t
-	return 1 - inv*inv*inv
+	return kernelbase.EaseOutCubic(t)
 }
 
 func easeInOutCubic(t float32) float32 {
-	if t < 0.5 {
-		return 4 * t * t * t
-	}
-	inv := -2*t + 2
-	return 1 - inv*inv*inv/2
+	return float32(kernelbase.EaseInOutCubic64(float64(t)))
 }
 
 func easeOutQuad(t float32) float32 {
-	inv := 1 - t
-	return 1 - inv*inv
+	return float32(kernelbase.EaseOutQuad(float64(t)))
 }
 
 func easeInOutQuad(t float32) float32 {
-	if t < 0.5 {
-		return 2 * t * t
-	}
-	inv := -2*t + 2
-	return 1 - inv*inv/2
+	return float32(kernelbase.EaseInOutQuad(float64(t)))
 }

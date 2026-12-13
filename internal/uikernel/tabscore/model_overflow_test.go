@@ -3,6 +3,8 @@ package tabscore
 import (
 	"math"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 type testTabList []TabMeta
@@ -82,50 +84,6 @@ func TestIndexAndSelectionResolution(t *testing.T) {
 	idx, sel, prev = ResolveInitialSelection(nil, testTabList(nil), "a")
 	if idx != 0 || sel != -1 || prev != 0 {
 		t.Fatalf("empty/nil = (%d,%d,%d), want (0,-1,0)", idx, sel, prev)
-	}
-}
-
-func TestFinalizeSelection(t *testing.T) {
-	items := testTabList{
-		{ID: "a", Label: "Alpha"},
-		{ID: "b", Label: "Beta", Disabled: true},
-		{ID: "c", Label: "Gamma"},
-	}
-	var st StripState
-
-	// Index changed fires OnSelect.
-	sel, id, fire := FinalizeSelection(&st, items, 2, 0, "", false, false)
-	if sel != 2 || id != "c" || !fire || st.Index != 2 {
-		t.Fatalf("switch = (%d,%q,%v,idx=%d)", sel, id, fire, st.Index)
-	}
-	// Re-click same index fires OnSelect.
-	sel, id, fire = FinalizeSelection(&st, items, 2, 2, "", true, false)
-	if sel != 2 || id != "c" || !fire {
-		t.Fatalf("re-click = (%d,%q,%v)", sel, id, fire)
-	}
-	// Unchanged without click does not fire OnSelect.
-	sel, id, fire = FinalizeSelection(&st, items, 2, 2, "", false, false)
-	if sel != 2 || id != "c" || fire {
-		t.Fatalf("idle = (%d,%q,%v)", sel, id, fire)
-	}
-	// Suppressed drag ID does not fire OnSelect.
-	_, _, fire = FinalizeSelection(&st, items, 2, 0, "c", true, false)
-	if fire {
-		t.Fatal("suppressed ID fired OnSelect")
-	}
-	// Disabled strip does not fire OnSelect.
-	_, _, fire = FinalizeSelection(&st, items, 2, 0, "", true, true)
-	if fire {
-		t.Fatal("disabled strip fired OnSelect")
-	}
-	// Disabled tab or out-of-range clears selection.
-	sel, id, fire = FinalizeSelection(&st, items, 1, 0, "", true, false)
-	if sel != -1 || id != "" || fire {
-		t.Fatalf("disabled tab = (%d,%q,%v)", sel, id, fire)
-	}
-	sel, id, fire = FinalizeSelection(&st, items, 99, 0, "", true, false)
-	if sel != -1 || id != "" || fire {
-		t.Fatalf("out-of-range = (%d,%q,%v)", sel, id, fire)
 	}
 }
 
@@ -544,13 +502,10 @@ func TestZeroAllocHotPathsModelAndOverflow(t *testing.T) {
 	opts := StripOptions{Variant: VariantDeck, Overflow: OverflowCompress, Compact: true}
 
 	assertZeroAllocs(t, "ResolveInitialSelection", func() {
-		_, _, _ = ResolveInitialSelection(&st, items, "mid")
-	})
-	assertZeroAllocs(t, "FinalizeSelection", func() {
-		_, _, _ = FinalizeSelection(&st, items, 32, 32, "", false, false)
+		_, _, _ = ResolveInitialSelection(&st, &items, "mid")
 	})
 	assertZeroAllocs(t, "ReconcileRevealAndFocus", func() {
-		_ = ReconcileRevealAndFocus(&st, items, ReconcileInput{Selected: 32, SelectedID: "mid", PreviousIndex: 32})
+		_ = ReconcileRevealAndFocus(&st, &items, ReconcileInput{Selected: 32, SelectedID: "mid", PreviousIndex: 32})
 	})
 	assertZeroAllocs(t, "CompressBudget+Width+Layout", func() {
 		_, avail, ok := ov.CompressBudget(opts, defaultTestMetrics, true, true, false)
@@ -650,10 +605,10 @@ func TestOverflowAndModelEdgeBranches(t *testing.T) {
 		t.Fatalf("drag 2->0 slot 2 = (%d,%d,%v), want (1,3,true)", l, r, ok)
 	}
 	// Clamp and range guards.
-	if clampRange32(float32(math.NaN()), 0.15, 0.85) != 0.15 || clampRange32(5, 0.15, 0.85) != 0.85 {
-		t.Fatal("clampRange32 bounds failed")
+	if kernelbase.Clamp32(float32(math.NaN()), 0.15, 0.85) != 0.15 || kernelbase.Clamp32(5, 0.15, 0.85) != 0.85 {
+		t.Fatal("Clamp32 bounds failed")
 	}
-	if clamp01(float32(math.NaN())) != 0 || clamp01(2) != 1 {
-		t.Fatal("clamp01 bounds failed")
+	if kernelbase.Clamp01(float32(math.NaN())) != 0 || kernelbase.Clamp01(2) != 1 {
+		t.Fatal("Clamp01 bounds failed")
 	}
 }

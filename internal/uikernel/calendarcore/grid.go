@@ -1,6 +1,10 @@
 package calendarcore
 
-import "time"
+import (
+	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const (
 	// DayRows is the fixed number of week rows in a calendar month grid.
@@ -194,11 +198,8 @@ func ClampUnitCursor(cursor, count int, enabled *[MaxUnitCells]bool) (next int, 
 	if enabled[norm] {
 		return norm, false
 	}
-	for offset := 1; offset <= count; offset++ {
-		at := (norm + offset) % count
-		if enabled[at] {
-			return at, true
-		}
+	if at := kernelbase.StepCyclicEnabled(count, norm, 1, func(i int) bool { return enabled[i] }); at >= 0 {
+		return at, true
 	}
 	return norm, false
 }

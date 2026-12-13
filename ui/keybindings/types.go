@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
@@ -53,19 +54,108 @@ type Item struct {
 	SearchTerms []string
 }
 
-func toCoreChord(c shortcut.Chord) keybindingscore.Chord {
-	if c.Key == ui.KeyUnknown {
-		return keybindingscore.Chord{}
+var swapCtrlSuper = shortcut.PrimaryModifier(shortcut.PlatformMac) == ui.Ctrl
+
+func toCoreKey(key ui.Key) shortcutcore.Key {
+	switch {
+	case key >= ui.KeyA && key <= ui.KeyZ:
+		return shortcutcore.KeyA + shortcutcore.Key(key-ui.KeyA)
+	case key >= ui.Key0 && key <= ui.Key9:
+		return shortcutcore.Key0 + shortcutcore.Key(key-ui.Key0)
+	case key >= ui.KeyF1 && key <= ui.KeyF12:
+		return shortcutcore.KeyF1 + shortcutcore.Key(key-ui.KeyF1)
 	}
-	text := c.String()
-	if text == "" {
-		return keybindingscore.Chord{}
+	switch key {
+	case ui.KeyEnter:
+		return shortcutcore.KeyEnter
+	case ui.KeyEscape:
+		return shortcutcore.KeyEscape
+	case ui.KeyBackspace:
+		return shortcutcore.KeyBackspace
+	case ui.KeyTab:
+		return shortcutcore.KeyTab
+	case ui.KeySpace:
+		return shortcutcore.KeySpace
+	case ui.KeyDelete:
+		return shortcutcore.KeyDelete
+	case ui.KeyInsert:
+		return shortcutcore.KeyInsert
+	case ui.KeyHome:
+		return shortcutcore.KeyHome
+	case ui.KeyEnd:
+		return shortcutcore.KeyEnd
+	case ui.KeyPageUp:
+		return shortcutcore.KeyPageUp
+	case ui.KeyPageDown:
+		return shortcutcore.KeyPageDown
+	case ui.KeyLeft:
+		return shortcutcore.KeyLeft
+	case ui.KeyRight:
+		return shortcutcore.KeyRight
+	case ui.KeyUp:
+		return shortcutcore.KeyUp
+	case ui.KeyDown:
+		return shortcutcore.KeyDown
+	case ui.KeyMinus:
+		return shortcutcore.KeyMinus
+	case ui.KeyEqual:
+		return shortcutcore.KeyEqual
+	case ui.KeyComma:
+		return shortcutcore.KeyComma
+	case ui.KeyPeriod:
+		return shortcutcore.KeyPeriod
+	case ui.KeySlash:
+		return shortcutcore.KeySlash
+	case ui.KeySemicolon:
+		return shortcutcore.KeySemicolon
+	case ui.KeyQuote:
+		return shortcutcore.KeyQuote
+	case ui.KeyBracketLeft:
+		return shortcutcore.KeyBracketLeft
+	case ui.KeyBracketRight:
+		return shortcutcore.KeyBracketRight
+	case ui.KeyBackslash:
+		return shortcutcore.KeyBackslash
+	case ui.KeyBackquote:
+		return shortcutcore.KeyBackquote
+	case ui.KeyContextMenu:
+		return shortcutcore.KeyContextMenu
+	case ui.KeyBack:
+		return shortcutcore.KeyBack
+	case ui.KeyForward:
+		return shortcutcore.KeyForward
+	default:
+		return shortcutcore.KeyUnknown
 	}
-	parsed, ok := keybindingscore.ParseChord(text)
-	if !ok {
-		return keybindingscore.Chord{}
+}
+
+func toCoreChord(c shortcut.Chord) shortcutcore.Chord {
+	key := toCoreKey(c.Key)
+	if key == shortcutcore.KeyUnknown {
+		return shortcutcore.Chord{}
 	}
-	return parsed
+	var mods shortcutcore.Modifiers
+	if c.Modifiers&ui.Shift != 0 {
+		mods |= shortcutcore.ModShift
+	}
+	if c.Modifiers&ui.Ctrl != 0 {
+		if swapCtrlSuper {
+			mods |= shortcutcore.ModSuper
+		} else {
+			mods |= shortcutcore.ModCtrl
+		}
+	}
+	if c.Modifiers&ui.Alt != 0 {
+		mods |= shortcutcore.ModAlt
+	}
+	if c.Modifiers&ui.Super != 0 {
+		if swapCtrlSuper {
+			mods |= shortcutcore.ModCtrl
+		} else {
+			mods |= shortcutcore.ModSuper
+		}
+	}
+	return shortcutcore.NewChord(mods, key)
 }
 
 // IsModified reports whether the binding is custom or differs from its default chord or scope.
@@ -736,7 +826,7 @@ func MatchesQuery(item Item, groupTitle string, groupSearchTerms []string, platf
 // and whose Scope overlaps scope under scopesOverlap (defaulting to
 // shortcut.ScopesCollide when nil).
 func FindConflicts(items []Item, excludeID, scope string, chord shortcut.Chord, scopesOverlap func(a, b string) bool) []Item {
-	indices := keybindingscore.FindConflictIndices(len(items), excludeID, scope, toCoreChord(chord), scopesOverlap, func(i int) (string, string, keybindingscore.Chord) {
+	indices := keybindingscore.FindConflictIndices(len(items), excludeID, scope, toCoreChord(chord), scopesOverlap, func(i int) (string, string, shortcutcore.Chord) {
 		it := items[i]
 		return it.ID, it.Scope, toCoreChord(it.Chord)
 	})
@@ -753,7 +843,7 @@ func FindConflicts(items []Item, excludeID, scope string, chord shortcut.Chord, 
 // FormatOverridesJSON formats modified and custom items as an indented JSON array
 // of JSONEntry unbind and bind records.
 func FormatOverridesJSON(items []Item) string {
-	return keybindingscore.FormatOverridesJSONFunc(len(items), func(i int) (string, bool, keybindingscore.Chord, keybindingscore.Chord, string, string) {
+	return keybindingscore.FormatOverridesJSONFunc(len(items), func(i int) (string, bool, shortcutcore.Chord, shortcutcore.Chord, string, string) {
 		it := items[i]
 		return it.ID, it.Custom, toCoreChord(it.Default), toCoreChord(it.Chord), it.DefaultScope, it.Scope
 	})

@@ -135,26 +135,6 @@ func TestExpansionSetVisibilityAndPruning(t *testing.T) {
 		t.Fatalf("VisibleIndex(prod) = %d, want 2", got)
 	}
 
-	// FirstNewlyExpanded returns shallowest newly opened enabled branch.
-	known := treetablecore.SyncKnownOpen(nil, nil)
-	if found := tr.FirstNewlyExpanded(&open, known); found != platformKey {
-		t.Fatalf("FirstNewlyExpanded = %+v, want platform", found)
-	}
-	known = treetablecore.SyncKnownOpen(&open, known)
-	if found := tr.FirstNewlyExpanded(&open, known); found != (treetablecore.Key{}) {
-		t.Fatalf("expected no newly expanded branch after sync, got %+v", found)
-	}
-	open.Add(legacyKey)
-	if found := tr.FirstNewlyExpanded(&open, known); found != legacyKey {
-		t.Fatalf("FirstNewlyExpanded after opening legacy = %+v", found)
-	}
-	known = treetablecore.SyncKnownOpen(&open, known)
-	open.Remove(legacyKey)
-	known = treetablecore.SyncKnownOpen(&open, known)
-	if _, still := known[legacyKey]; still {
-		t.Fatal("SyncKnownOpen did not prune removed key")
-	}
-
 	// ForEachLoadedBranch visits only branches with known children.
 	var loaded []string
 	tr.ForEachLoadedBranch(func(id string) { loaded = append(loaded, id) })
@@ -193,81 +173,5 @@ func TestExpansionSetVisibilityAndPruning(t *testing.T) {
 	open.Clear()
 	if open.Len() != 0 {
 		t.Fatal("Clear did not empty KeySet")
-	}
-	known = treetablecore.SyncKnownOpen(&open, known)
-	if len(known) != 0 {
-		t.Fatal("SyncKnownOpen on empty set did not clear known")
-	}
-}
-
-func TestFilterProjection(t *testing.T) {
-	tr, err := treetablecore.New(sampleRows())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Blank query returns full tree snapshot.
-	all := tr.Filter("   ")
-	if len(all) != 2 || len(all[0].Children) != 2 || !all[1].HasChildren || all[1].Children != nil {
-		t.Fatalf("blank filter did not return full snapshot: %+v", all)
-	}
-
-	// Deep leaf match retains ancestor chain and prunes unrelated siblings.
-	prodOnly := tr.Filter("production")
-	if len(prodOnly) != 1 || prodOnly[0].ID != "platform" ||
-		len(prodOnly[0].Children) != 1 || prodOnly[0].Children[0].ID != "api" ||
-		len(prodOnly[0].Children[0].Children) != 1 || prodOnly[0].Children[0].Children[0].ID != "prod" {
-		t.Fatalf("deep leaf filter = %+v", prodOnly)
-	}
-
-	// Branch match with no matching children preserves known-children slice.
-	apiOnly := tr.Filter("API")
-	if len(apiOnly) != 1 || len(apiOnly[0].Children) != 1 ||
-		apiOnly[0].Children[0].ID != "api" || apiOnly[0].Children[0].Children == nil || len(apiOnly[0].Children[0].Children) != 0 {
-		t.Fatalf("branch-only filter = %+v", apiOnly)
-	}
-
-	// Unloaded branch match preserves HasChildren with nil Children.
-	legacyOnly := tr.Filter("leg")
-	if len(legacyOnly) != 1 || legacyOnly[0].ID != "legacy" || !legacyOnly[0].HasChildren || legacyOnly[0].Children != nil {
-		t.Fatalf("unloaded branch filter = %+v", legacyOnly)
-	}
-
-	// No match returns nil.
-	if none := tr.Filter("nonexistent"); len(none) != 0 {
-		t.Fatalf("no-match filter = %+v", none)
-	}
-}
-
-func TestFilterPreservesKnownEmptyChildren(t *testing.T) {
-	tr, err := treetablecore.New([]treetablecore.Row{
-		{ID: "explicit-empty", Label: "Explicit Empty", HasChildren: true, Children: []treetablecore.Row{}},
-		{ID: "lazy-empty", Label: "Lazy Empty", HasChildren: true},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	all := tr.Filter("")
-	if len(all) != 2 {
-		t.Fatalf("Filter empty count = %d, want 2", len(all))
-	}
-	if !all[0].HasChildren || all[0].Children == nil || len(all[0].Children) != 0 {
-		t.Fatalf("explicit empty branch lost snapshot: %+v", all[0])
-	}
-	if !all[1].HasChildren || all[1].Children != nil {
-		t.Fatalf("unloaded branch lost unloaded status: %+v", all[1])
-	}
-
-	req, ok := tr.RequestChildren("lazy-empty")
-	if !ok {
-		t.Fatal("RequestChildren(lazy-empty) failed")
-	}
-	if err := tr.ReceiveChildren(req, []treetablecore.Row{}, nil); err != nil {
-		t.Fatal(err)
-	}
-	afterLoad := tr.Filter("")
-	if len(afterLoad) != 2 || afterLoad[1].HasChildren || afterLoad[1].Children == nil || len(afterLoad[1].Children) != 0 {
-		t.Fatalf("loaded empty branch lost known-empty Children slice: %+v", afterLoad[1])
 	}
 }

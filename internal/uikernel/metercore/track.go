@@ -1,11 +1,13 @@
 package metercore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // Rect is a rectangle in display-independent units.
-type Rect struct {
-	X, Y, W, H float32
-}
+type Rect = kernelbase.Rect
 
 // ItemKind identifies the semantic role of a segment or row within a meter track.
 type ItemKind uint8
@@ -149,10 +151,10 @@ type CapacityBarGeometry struct {
 
 // TrackRadius clamps the corner radius so it never exceeds half the track height.
 func TrackRadius(height, controlRadius float32) float32 {
-	if !IsFinite(height) || height <= 0 {
+	if !FinitePositive32(height) {
 		return 0
 	}
-	if !IsFinite(controlRadius) || controlRadius <= 0 {
+	if !FinitePositive32(controlRadius) {
 		return 0
 	}
 	return min(controlRadius, height/2)
@@ -160,7 +162,7 @@ func TrackRadius(height, controlRadius float32) float32 {
 
 // MarkHeight computes the projecting reference mark height for a track height.
 func MarkHeight(height float32) float32 {
-	if !IsFinite(height) || height <= 0 {
+	if !FinitePositive32(height) {
 		return 0
 	}
 	const overhang float32 = 4
@@ -187,10 +189,10 @@ func BarGeometry(compact bool, compactTrack, regularTrack float32) CapacityBarGe
 // ComputeReferenceMark calculates pixel-snapped cutout and indicator rectangles
 // for a reference marker along rail at normalized share in [0, 1].
 func ComputeReferenceMark(rail Rect, share float64, markHeight, scale float32) (cutout, mark Rect, ok bool) {
-	if !FinitePositive(rail.W) || !IsFinite(rail.X) || !IsFinite(rail.Y) || !IsFinite(rail.H) || !IsFinite(share) || !FinitePositive(markHeight) {
+	if !FinitePositive32(rail.W) || !IsFinite32(rail.X) || !IsFinite32(rail.Y) || !IsFinite32(rail.H) || !IsFinite(share) || !FinitePositive32(markHeight) {
 		return Rect{}, Rect{}, false
 	}
-	if !FinitePositive(scale) {
+	if !FinitePositive32(scale) {
 		scale = 1
 	}
 	clampedShare := Clamp01(share)
@@ -266,13 +268,13 @@ func ProjectTrackLayout(dst []TrackSegmentLayout, items []TrackItem, denominator
 // box, whether the following neighbor must supply a leading gutter, and whether
 // the box has positive width.
 func ResolveSegmentBox(rail, span Rect, amount, rest float64, gapDIP, scale float32, needsLeadingGap bool) (box Rect, nextLeadingGap bool, visible bool) {
-	if !FinitePositive(amount) || !FinitePositive(span.W) || !IsFinite(span.X) || !IsFinite(rail.Y) || !IsFinite(rail.H) {
+	if !FinitePositive(amount) || !FinitePositive32(span.W) || !IsFinite32(span.X) || !IsFinite32(rail.Y) || !IsFinite32(rail.H) {
 		return Rect{}, needsLeadingGap, false
 	}
-	if !FinitePositive(scale) {
+	if !FinitePositive32(scale) {
 		scale = 1
 	}
-	if !IsFinite(gapDIP) || gapDIP < 0 {
+	if !IsFinite32(gapDIP) || gapDIP < 0 {
 		gapDIP = 0
 	}
 	x0 := float32(math.Round(float64(span.X * scale)))
@@ -306,7 +308,7 @@ func ResolveSegmentBox(rail, span Rect, amount, rest float64, gapDIP, scale floa
 // ReserveHatchLines computes diagonal hatch segments inside r, reusing dst.
 func ReserveHatchLines(dst [][2][2]float32, r Rect) [][2][2]float32 {
 	dst = dst[:0]
-	if !IsFinite(r.X) || !IsFinite(r.Y) || !FinitePositive(r.W) || !FinitePositive(r.H) {
+	if !IsFinite32(r.X) || !IsFinite32(r.Y) || !FinitePositive32(r.W) || !FinitePositive32(r.H) {
 		return dst
 	}
 	left, right, top, bottom := r.X+1, r.X+r.W-1, r.Y+1, r.Y+r.H-1

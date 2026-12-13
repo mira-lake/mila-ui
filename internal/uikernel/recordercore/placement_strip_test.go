@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func TestMetricsWidthSpanLayoutAndAnchor(t *testing.T) {
@@ -54,7 +56,7 @@ func TestMetricsWidthSpanLayoutAndAnchor(t *testing.T) {
 	if got := StripSpan(40, 320, 0.5); got != 180 {
 		t.Fatalf("StripSpan(40, 320, 0.5) = %v, want 180", got)
 	}
-	if got := StripSpan(math.MaxFloat32, math.MaxFloat32, 0.5); !isFinite(got) {
+	if got := StripSpan(math.MaxFloat32, math.MaxFloat32, 0.5); !kernelbase.IsFinite32(got) {
 		t.Fatalf("StripSpan overflow = %v, want finite", got)
 	}
 
@@ -89,7 +91,7 @@ func TestMetricsWidthSpanLayoutAndAnchor(t *testing.T) {
 	if sq := CenteredSquare(Rect{X: float32(math.NaN()), W: 38, H: 38}, 32); sq != (Rect{}) {
 		t.Fatalf("NaN CenteredSquare = %+v, want zero", sq)
 	}
-	if sq := CenteredSquare(Rect{X: math.MaxFloat32, Y: -math.MaxFloat32, W: math.MaxFloat32, H: math.MaxFloat32}, 10); !sq.allFinite() {
+	if sq := CenteredSquare(Rect{X: math.MaxFloat32, Y: -math.MaxFloat32, W: math.MaxFloat32, H: math.MaxFloat32}, 10); !kernelbase.IsFiniteRect(sq) {
 		t.Fatalf("extreme CenteredSquare = %+v, want finite", sq)
 	}
 
@@ -242,7 +244,7 @@ func TestResolveSlidePlacementAndTwoActionReversal(t *testing.T) {
 		Width:        320,
 		Metrics:      m,
 	})
-	if !isFinite(rExt.Extent) || rExt.Extent <= 0 {
+	if !kernelbase.IsFinite32(rExt.Extent) || rExt.Extent <= 0 {
 		t.Fatalf("extreme slide placement produced invalid extent: %+v", rExt)
 	}
 }
@@ -250,11 +252,6 @@ func TestResolveSlidePlacementAndTwoActionReversal(t *testing.T) {
 func TestStripStateActionsFocusAndExitCleanup(t *testing.T) {
 	t0 := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
 	var s StripState
-
-	if s.CommittedDisabled() || !s.SetCommittedDisabled(true) || s.SetCommittedDisabled(true) || !s.CommittedDisabled() {
-		t.Fatal("CommittedDisabled change tracking failed")
-	}
-	s.SetCommittedDisabled(false)
 
 	// Action availability & ActionSlots latest-build refresh/dispatch rules.
 	if canDispatch(ActionAvailability{Phase: PhaseIdle, Unavailable: true, HasStart: true}, ActionStart) {
@@ -293,7 +290,7 @@ func TestStripStateActionsFocusAndExitCleanup(t *testing.T) {
 		t.Fatalf("retired StartAction fired or retained handler: starts=%d", starts)
 	}
 	slots.ConfirmAction()()
-	slots.CancelAction()()
+	slots.TriggerCancel()
 	if confirms != 1 || cancels != 1 {
 		t.Fatalf("Confirm/Cancel calls = (%d, %d), want (1, 1)", confirms, cancels)
 	}

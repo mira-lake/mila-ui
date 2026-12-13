@@ -34,7 +34,8 @@ type Rules struct {
 // EnqueuePaths/EnqueuePNGBytes preparation queue, which posts ready batches back
 // to the UI thread via c.Post. Call Close when disposed.
 type State struct {
-	core     dropzonecore.Store[*ui.Bitmap, thumbnailSelection]
+	core     dropzonecore.Store
+	thumbs   thumbnailSelection
 	rules    Rules
 	inputGen uint64 // Explicit replacements supersede both queued input and preparation.
 	rev      uint64
@@ -240,9 +241,11 @@ func (s *State) OwnedThumbnailCount() int {
 		return 0
 	}
 	s.observe()
-	total := s.core.Aux().owned
-	s.core.ForEachStashedAux(func(aux *thumbnailSelection) {
-		total += aux.owned
+	total := s.thumbs.owned
+	s.core.ForEachStashedAux(func(aux any) {
+		if t, ok := aux.(*thumbnailSelection); ok && t != nil {
+			total += t.owned
+		}
 	})
 	return total
 }
@@ -259,7 +262,7 @@ func (s *State) Remove(id string) bool {
 	if !ok {
 		return false
 	}
-	s.removeThumbnail(removed.Preview)
+	s.removeThumbnail(entryPreview(removed.Preview))
 	s.setAnnouncement(s.msg("dropzoneAnnounceRemoved", map[string]any{"name": removed.Name}))
 
 	// A cancellation callback can deliver a receipt synchronously. Detach the
@@ -306,8 +309,7 @@ func (s *State) Close() {
 		return
 	}
 	s.cancelPreparation()
-	liveThumbs := s.core.TakeAux()
-	liveThumbs.retire(nil)
+	s.thumbs.retire(nil)
 	s.core.ClearItems()
 	s.rules = Rules{}
 	dropzonecore.CancelUploads(s.core.DetachUploads())

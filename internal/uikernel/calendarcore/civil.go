@@ -1,6 +1,10 @@
 package calendarcore
 
-import "time"
+import (
+	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // Mode identifies the unit or collection selected in a calendar.
 type Mode uint8
@@ -34,9 +38,7 @@ type Value struct {
 }
 
 // Rect describes an axis-aligned rectangle in layout coordinates.
-type Rect struct {
-	X, Y, W, H float32
-}
+type Rect = kernelbase.Rect
 
 // Civil normalizes d to the start of its local civil day, preserving zero time.
 func Civil(d time.Time) time.Time {

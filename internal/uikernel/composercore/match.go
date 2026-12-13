@@ -1,12 +1,12 @@
 package composercore
 
 import (
-	"cmp"
-
 	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Candidate describes one selectable completion entry for a trigger popup.
@@ -33,10 +33,7 @@ type Candidate struct {
 
 // ItemKey identifies an occurrence in a host-provided catalog. Occurrences
 // start at one so the zero key means no item, even when the host ID is empty.
-type ItemKey struct {
-	ID         string
-	Occurrence int
-}
+type ItemKey = kernelbase.IdentityKey
 
 // ItemOccurrences counts equal IDs in source order, before filtering or sorting.
 type ItemOccurrences map[string]int
@@ -67,7 +64,7 @@ type Match struct {
 	recentRank      int
 }
 
-// RankCandidates reads each item through candidate in source order and
+// RankCandidates reads each item through candidateAt in source order and
 // returns the matches against query after category and variant filtering.
 //
 // Each query token contributes its best weighted score across Label, ShortToken,
@@ -75,8 +72,8 @@ type Match struct {
 // segment prefix, substring, or ordered subsequence. A matching variant hint
 // adds to the score. Ties prefer pinned items, higher RecentRank, then source
 // order. A positive Limit truncates the sorted matches.
-func RankCandidates[T any](items []T, candidate func(T) Candidate, query string, opts MatchOptions) []Match {
-	if len(items) == 0 {
+func RankCandidates(count int, candidateAt func(int) Candidate, query string, opts MatchOptions) []Match {
+	if count <= 0 || candidateAt == nil {
 		return nil
 	}
 	categoryFilter := strings.ToLower(strings.TrimSpace(opts.CategoryFilter))
@@ -86,10 +83,11 @@ func RankCandidates[T any](items []T, candidate func(T) Candidate, query string,
 		tokens = append(tokens, matchToken{text: text, runes: []rune(text)})
 	}
 
-	seen := make(ItemOccurrences, len(items))
+	var seen kernelbase.OccurrenceTracker
+	defer seen.Reset()
 	matched := []Match{}
-	for i := range items {
-		cand := candidate(items[i])
+	for i := range count {
+		cand := candidateAt(i)
 		key := seen.Next(cand.ID)
 		if opts.Trigger != TriggerNone && cand.Trigger != TriggerNone && cand.Trigger != opts.Trigger {
 			continue
@@ -120,21 +118,16 @@ func RankCandidates[T any](items []T, candidate func(T) Candidate, query string,
 			recentRank:      cand.RecentRank,
 		})
 	}
-	sort.SliceStable(matched, func(_i, _j int) bool {
-		return func(a, b Match) int {
-			if a.Score != b.Score {
-				return cmp.Compare(b.Score, a.Score)
-			}
-			if a.pinned != b.pinned {
-				if a.pinned {
-					return -1
-				}
-				return 1
-			}
-			return cmp.Compare(b.recentRank, a.recentRank)
-		}(matched[_i], matched[_j]) < 0
-	},
-	)
+	sort.SliceStable(matched, func(i, j int) bool {
+		a, b := matched[i], matched[j]
+		if a.Score != b.Score {
+			return a.Score > b.Score
+		}
+		if a.pinned != b.pinned {
+			return a.pinned
+		}
+		return a.recentRank > b.recentRank
+	})
 
 	if opts.Limit > 0 && len(matched) > opts.Limit {
 		matched = matched[:opts.Limit]
@@ -338,19 +331,10 @@ func scoreField(rawField, lowTok string, tokRunes []rune) int {
 	if rawField == "" || len(tokRunes) == 0 {
 		return 0
 	}
-	if isASCII(rawField) && isASCII(lowTok) {
+	if kernelbase.IsASCII(rawField) && kernelbase.IsASCII(lowTok) {
 		return scoreASCII(rawField, lowTok)
 	}
 	return scoreRunes(rawField, lowTok, tokRunes)
-}
-
-func isASCII(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] >= utf8.RuneSelf {
-			return false
-		}
-	}
-	return true
 }
 
 // scoreASCII uses byte positions throughout because both inputs are ASCII.
@@ -358,10 +342,7 @@ func scoreASCII(field, token string) int {
 	first, last, next := -1, -1, 0
 	consecutive, boundaries := 0, 0
 	for i := 0; i < len(field) && next < len(token); i++ {
-		ch := field[i]
-		if 'A' <= ch && ch <= 'Z' {
-			ch += 'a' - 'A'
-		}
+		ch := kernelbase.ToLowerASCII(field[i])
 		if ch != token[next] {
 			continue
 		}

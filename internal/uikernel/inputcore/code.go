@@ -180,44 +180,6 @@ func DistributeCode(cells []string, text string, at, focused int) (target int, r
 	return target, target == focused
 }
 
-// DeferredCodeEdit tracks an IME commit on a specific cell binding that either
-// coalesced to an unchanged string or raced ahead of a new candidate mark.
-type DeferredCodeEdit struct {
-	cell  *string
-	value string
-}
-
-// Resolve checks whether a deferred commit should be replayed on cell once
-// composition ends (or the binding changes), clearing stored state either way.
-func (d *DeferredCodeEdit) Resolve(cell *string, marked bool) bool {
-	if d.cell == nil || (marked && d.cell == cell) {
-		return false
-	}
-	// Replay only the same committed value in the same caller binding.
-	replay := d.cell == cell && d.value != "" && cell != nil && d.value == *cell
-	*d = DeferredCodeEdit{}
-	return replay
-}
-
-// RecordSameCharCommit records a 1-byte text commit that replaced an identical
-// cell value after preedit so the next build still advances focus.
-func (d *DeferredCodeEdit) RecordSameCharCommit(cell *string, hadPreedit bool, text string) {
-	// Replacing a selection with the same character can coalesce to
-	// no native change, even when preedit was cleared before commit.
-	if hadPreedit && len(text) == 1 && cell != nil && text == *cell {
-		*d = DeferredCodeEdit{cell: cell, value: asciiByteString(text[0])}
-	}
-}
-
-// DeferComposing records the current cell value when a change notice arrives
-// while a new IME candidate is already active.
-func (d *DeferredCodeEdit) DeferComposing(cell *string) {
-	// A new candidate can precede the notice for a committed cell.
-	if cell != nil {
-		*d = DeferredCodeEdit{cell: cell, value: *cell}
-	}
-}
-
 // EvaluateCodeTextKey resolves Backspace and logical Previous/Next keys on
 // slot index, preserving IME preedit ownership during composition.
 func EvaluateCodeTextKey(cells []string, index int, key CodeKeyKind, hasMods, composing, emptyText bool) CodeKeyResult {

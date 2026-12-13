@@ -306,26 +306,7 @@ func TestTreeFocusCountsAndLiveLookupToggle(t *testing.T) {
 	}
 }
 
-func TestTreeDismissalAndFormatting(t *testing.T) {
-	d := EvaluateTreeDismissal(TreeDismissalInput{
-		Open: true, WasOpen: true, Target: "a", HadTreeFocus: true, PanelFocused: false,
-	})
-	if d.NextOpen || d.FocusTrigger {
-		t.Fatalf("blur dismissal = %+v", d)
-	}
-	d = EvaluateTreeDismissal(TreeDismissalInput{
-		Open: true, WasOpen: true, ShowStatus: true, FrameFocused: true, PanelFocused: true, RowFocused: true, HadTreeFocus: true,
-	})
-	if !d.NextOpen || !d.FocusTrigger {
-		t.Fatalf("status refocus = %+v", d)
-	}
-	if !ShouldFocusTreeTarget(true, false, "a", false, false, false, false) {
-		t.Fatal("freshly opened tree should focus target")
-	}
-	if ShouldFocusTreeTarget(true, true, "a", false, false, false, false) {
-		t.Fatal("status tree should not focus row")
-	}
-
+func TestTreeFormatting(t *testing.T) {
 	if acc, badge := TreeSummaryLabel("Alpha", 1); acc != "Alpha" || badge != "" {
 		t.Fatalf("single summary = %q %q", acc, badge)
 	}

@@ -34,7 +34,10 @@ type State struct {
 
 	dir           pathcore.DirectoryTracker
 	refreshLoader func(LoadRequest)
-	cache         pathcore.FilterCache[Entry]
+	entries       []Entry
+	cache         pathcore.FilterCache
+	ranked        []rankedItem
+	rankedVer     uint64
 
 	activeRowPath     string
 	activeRowManual   bool
@@ -130,6 +133,9 @@ func (s *State) Close() {
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.dir.Reset()
 	s.refreshLoader = nil
+	s.entries = nil
+	s.ranked = nil
+	s.rankedVer = 0
 	s.cache.Reset()
 }
 

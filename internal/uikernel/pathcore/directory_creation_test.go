@@ -1,7 +1,6 @@
 package pathcore_test
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -90,14 +89,15 @@ func TestDirectoryTrackerLifecycleAndGuards(t *testing.T) {
 		t.Fatal("SeedFrom should reset on mismatched dir")
 	}
 
-	// NormalizeDirectoryEntries clones and fills missing paths.
-	raw := []testEntry{{name: "a"}, {name: "b", path: "/work//b/"}}
-	normEntries := pathcore.NormalizeDirectoryEntries(raw, "/work", pathcore.StylePOSIX, func(e testEntry) (string, string) { return e.name, e.path }, setTestEntryPath)
-	if len(normEntries) != 2 || normEntries[0].path != "/work/a" || normEntries[1].path != "/work/b" || raw[0].path != "" {
-		t.Fatalf("NormalizeDirectoryEntries = %+v, raw=%+v", normEntries, raw)
+	// NormalizeEntryPath fills missing paths and normalizes explicit paths.
+	if got := pathcore.NormalizeEntryPath("/work", "a", "", pathcore.StylePOSIX); got != "/work/a" {
+		t.Fatalf("NormalizeEntryPath(missing) = %q, want /work/a", got)
 	}
-	if pathcore.NormalizeDirectoryEntries[testEntry](nil, "/work", pathcore.StylePOSIX, nil, nil) != nil {
-		t.Fatal("empty NormalizeDirectoryEntries returned non-nil")
+	if got := pathcore.NormalizeEntryPath("/work", "b", "/work//b/", pathcore.StylePOSIX); got != "/work/b" {
+		t.Fatalf("NormalizeEntryPath(explicit) = %q, want /work/b", got)
+	}
+	if got := pathcore.NormalizeEntryPath("", "", "", pathcore.StylePOSIX); got != "" {
+		t.Fatalf("NormalizeEntryPath(empty) = %q", got)
 	}
 }
 
@@ -178,15 +178,16 @@ func TestCreateTrackerAndUpsertEntry(t *testing.T) {
 		t.Fatalf("outside loaded dir got %+v", out)
 	}
 
-	// UpsertDirectoryEntry replaces equal-path without mutating source slice.
+	// FindEqualPathIndex locates equal-path entries case-insensitively on Windows.
 	orig := []testEntry{{name: "Alpha", path: `C:\work\Alpha`, isDir: true}}
-	replaced := pathcore.UpsertDirectoryEntry(orig, testEntry{name: "alpha", path: `C:\work\alpha`, isDir: true}, pathcore.StyleWindows, testEntryPath)
-	if len(replaced) != 1 || replaced[0].name != "alpha" || orig[0].name != "Alpha" {
-		t.Fatalf("replace upsert = %+v, orig=%+v", replaced, orig)
+	if idx := pathcore.FindEqualPathIndex(len(orig), func(i int) string { return orig[i].path }, `C:\work\alpha`, pathcore.StyleWindows); idx != 0 {
+		t.Fatalf("FindEqualPathIndex(match) = %d, want 0", idx)
 	}
-	appended := pathcore.UpsertDirectoryEntry(orig, testEntry{name: "beta", path: `C:\work\beta`, isDir: true}, pathcore.StyleWindows, testEntryPath)
-	if len(appended) != 2 || !slices.Equal([]string{appended[0].name, appended[1].name}, []string{"Alpha", "beta"}) {
-		t.Fatalf("append upsert = %+v", appended)
+	if idx := pathcore.FindEqualPathIndex(len(orig), func(i int) string { return orig[i].path }, `C:\work\beta`, pathcore.StyleWindows); idx != -1 {
+		t.Fatalf("FindEqualPathIndex(miss) = %d, want -1", idx)
+	}
+	if idx := pathcore.FindEqualPathIndex(0, nil, `C:\work\alpha`, pathcore.StyleWindows); idx != -1 {
+		t.Fatalf("FindEqualPathIndex(empty) = %d, want -1", idx)
 	}
 }
 

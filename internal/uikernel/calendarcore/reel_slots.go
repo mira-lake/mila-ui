@@ -1,10 +1,11 @@
 package calendarcore
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // ReelColKind identifies the semantic unit represented by a single reel drum.
@@ -154,7 +155,7 @@ func NearestReelSlot(target float32, want int, spec ReelColSpec) int {
 	if !spec.Cyclic || spec.Count <= 0 {
 		return want
 	}
-	if !isFinite32(target) {
+	if !kernelbase.IsFinite32(target) {
 		return ModFloor(want, spec.Count)
 	}
 	current := int(math.Round(float64(target)))
@@ -186,7 +187,7 @@ func HomeEndSlot(sp ReelColSpec, draft time.Time, anchor float32, toEnd bool) in
 	if toEnd {
 		slot = hi
 	}
-	if sp.Cyclic && sp.Count > 0 && isFinite32(anchor) {
+	if sp.Cyclic && sp.Count > 0 && kernelbase.IsFinite32(anchor) {
 		turn := int(math.Round(float64(anchor)))
 		slot += turn - ModFloor(turn, sp.Count)
 	}
@@ -336,7 +337,7 @@ func (p ReelDomain) CalendarDayEntry(draft time.Time, idx int) (text string, dim
 // HourText formats hour drum slot idx for 24-hour or 12-hour display.
 func (p ReelDomain) HourText(idx int) string {
 	if p.TwentyFour {
-		return fmt.Sprintf("%02d", idx)
+		return kernelbase.FormatTwoDigits(idx)
 	}
 	if idx == 0 {
 		return "12"
@@ -346,7 +347,7 @@ func (p ReelDomain) HourText(idx int) string {
 
 // MinuteText formats minute drum slot idx for two-digit display.
 func (p ReelDomain) MinuteText(idx int) string {
-	return fmt.Sprintf("%02d", idx*NormalizeMinuteStep(p.MinuteStep))
+	return kernelbase.FormatTwoDigits(idx * NormalizeMinuteStep(p.MinuteStep))
 }
 
 // StepFocusColumn computes the adjacent focused drum index for Left/Right keys

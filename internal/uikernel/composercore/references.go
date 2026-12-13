@@ -1,8 +1,6 @@
 package composercore
 
 import (
-	"cmp"
-	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -69,18 +67,25 @@ func ValidateRefs(text string, refs []TrackedRef) []TrackedRef {
 	if text == "" || len(refs) == 0 {
 		return nil
 	}
-	candidates := recordedRefSpans(text, refs)
-	candidates = slices.DeleteFunc(candidates, func(span refSpan) bool {
+	rawCandidates := recordedRefSpans(text, refs)
+	candidates := rawCandidates[:0]
+	for _, span := range rawCandidates {
 		ref := &refs[span.index]
-		return !isUTF8Boundary(text, span.start) || !isUTF8Boundary(text, span.end) ||
-			text[span.start:span.end] != ref.Token || !validRefBoundaries(text, span.start, span.end, ref.Trigger)
+		if isUTF8Boundary(text, span.start) && isUTF8Boundary(text, span.end) &&
+			text[span.start:span.end] == ref.Token && validRefBoundaries(text, span.start, span.end, ref.Trigger) {
+			candidates = append(candidates, span)
+		}
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		a, b := candidates[i], candidates[j]
+		if a.start != b.start {
+			return a.start < b.start
+		}
+		if a.end != b.end {
+			return a.end < b.end
+		}
+		return a.index < b.index
 	})
-	sort.Slice(candidates, func(_i, _j int) bool {
-		return func(a, b refSpan) int {
-			return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end), cmp.Compare(a.index, b.index))
-		}(candidates[_i], candidates[_j]) < 0
-	},
-	)
 	out := make([]TrackedRef, 0, len(candidates))
 	lastByte, lastRune := 0, 0
 	for _, span := range candidates {
@@ -398,9 +403,8 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string)
 		}
 	}
 
-	byStart := func(a, b HighlightSpan) int { return cmp.Compare(a.ByteStart, b.ByteStart) }
-	sort.Slice(spans, func(_i, _j int) bool {
-		return byStart(spans[_i], spans[_j]) < 0
+	sort.Slice(spans, func(i, j int) bool {
+		return spans[i].ByteStart < spans[j].ByteStart
 	})
 	lastByte, lastRune := 0, 0
 	for i := range spans {
@@ -461,8 +465,8 @@ func ComputeHighlights(text string, refs []TrackedRef, knownCommand func(string)
 	}
 
 	if nClaimed > 0 && len(spans) > nClaimed {
-		sort.Slice(spans, func(_i, _j int) bool {
-			return byStart(spans[_i], spans[_j]) < 0
+		sort.Slice(spans, func(i, j int) bool {
+			return spans[i].ByteStart < spans[j].ByteStart
 		})
 	}
 	return spans

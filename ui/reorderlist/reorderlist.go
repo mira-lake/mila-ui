@@ -269,8 +269,9 @@ type listController struct {
 	grouped bool
 	alive   bool
 
-	curState *State
-	stateGen uint64
+	curState  *State
+	stateGen  uint64
+	itemsView itemSlice
 
 	rootEl         ui.Element
 	deliveryProbes [2]ui.Element

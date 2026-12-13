@@ -1,8 +1,9 @@
 package calendarcore
 
 import (
-	"math"
 	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // CalendarMetrics supplies layout dimensions used to compute calendar content
@@ -56,7 +57,7 @@ func EstimateDatePresetsHeight(count int, labelAt func(int) string, innerW float
 	if count <= 0 || labelAt == nil {
 		return 0
 	}
-	if math.IsNaN(float64(innerW)) || math.IsInf(float64(innerW), 0) {
+	if !kernelbase.IsFinite32(innerW) {
 		innerW = 1
 	}
 	rows := 1
@@ -90,18 +91,14 @@ func DatePopoverNaturalHeight(confirm bool, mode Mode, presetsH float32, wideFoo
 // DatePopoverPanelMetrics computes popover width, edge margin, horizontal
 // padding, inner content width, and wide-footer flag.
 func DatePopoverPanelMetrics(vw, vh float32, months int, mode Mode, zoom, confirm bool, m CalendarMetrics) (edge, panelW, padH, innerW float32, wideFooter bool) {
-	if !isFinite32(vw) || vw < 0 {
-		vw = 0
-	}
-	if !isFinite32(vh) || vh < 0 {
-		vh = 0
-	}
+	vw = kernelbase.NonNegFinite32(vw)
+	vh = kernelbase.NonNegFinite32(vh)
 	edge = min(float32(12), max(0, min(vw, vh)/4))
 	width := m.MonthWidth + 2*m.SpaceGroup + 8
 	if months == 2 && vw >= TwoMonthMinWidth && !zoom && mode < ModeMonth {
 		width = 2*m.MonthWidth + m.SpaceSection + 2*m.SpaceGroup + 8
 	}
-	panelW = min(width, max(0, vw-2*edge))
+	panelW = kernelbase.ClampPopupWidth(width, vw, 2*edge)
 	wideFooter = confirm && panelW >= 420
 	padH = min(m.SpaceGroup, max(0, (panelW-2-32)/2))
 	innerW = max(1, panelW-2-2*padH)
@@ -110,7 +107,7 @@ func DatePopoverPanelMetrics(vw, vh float32, months int, mode Mode, zoom, confir
 
 // DatePopoverVerticalPadding computes vertical popover padding clamped to room.
 func DatePopoverVerticalPadding(room float32, m CalendarMetrics) float32 {
-	if !isFinite32(room) {
+	if !kernelbase.IsFinite32(room) {
 		return 0
 	}
 	return min(m.SpaceControl, max(0, (room-2-32)/2))
@@ -134,9 +131,4 @@ func ChooseDatePopoverPlacement(vh float32, anchor Rect, above, below, edge, nat
 		return false, min(fallback, below)
 	}
 	return true, min(fallback, above)
-}
-
-func isFinite32(v float32) bool {
-	f := float64(v)
-	return !math.IsNaN(f) && !math.IsInf(f, 0)
 }

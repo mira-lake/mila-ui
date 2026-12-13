@@ -112,12 +112,11 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		availIdle := ActionAvailability{Phase: PhaseIdle, HasStart: true, HasConfirm: true, HasCancel: true}
 		availRec := ActionAvailability{Phase: PhaseRecording, HasStart: true, HasConfirm: true, HasCancel: true}
 
-		// Warm the cached bound closures once.
+		// Warm the cached closures once.
 		slots.Refresh(availIdle, onStart, onConfirm, onCancel)
 		allocSinkFunc = slots.StartAction()
 		slots.Refresh(availRec, onStart, onConfirm, onCancel)
 		allocSinkFunc = slots.ConfirmAction()
-		allocSinkFunc = slots.CancelAction()
 
 		step := 0
 		allocs := testing.AllocsPerRun(100, func() {
@@ -130,7 +129,6 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 				slots.Refresh(availRec, onStart, onConfirm, onCancel)
 				allocSinkBool = slots.CanDispatch(ActionConfirm) && slots.CanDispatch(ActionCancel)
 				allocSinkFunc = slots.ConfirmAction()
-				allocSinkFunc = slots.CancelAction()
 			}
 		})
 		if allocs != 0 {

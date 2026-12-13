@@ -1,7 +1,6 @@
 package calendarcore
 
 import (
-	"slices"
 	"sort"
 	"time"
 )
@@ -78,7 +77,12 @@ func AllowsDay(mode Mode, val Value, cons Constraints, first time.Weekday, day t
 // ChosenDate reports whether d is selected by v in mode.
 func ChosenDate(v Value, d time.Time, mode Mode) bool {
 	if mode == ModeMultiple {
-		return slices.ContainsFunc(v.Days, func(x time.Time) bool { return SameDate(x, d) })
+		for _, x := range v.Days {
+			if SameDate(x, d) {
+				return true
+			}
+		}
+		return false
 	}
 	return SameDate(v.Start, d) || SameDate(v.End, d)
 }
@@ -88,16 +92,29 @@ func NextValue(v Value, d time.Time, mode Mode, first time.Weekday) Value {
 	d = Civil(d)
 	switch mode {
 	case ModeMultiple:
-		v.Days = slices.Clone(v.Days)
-		i := slices.IndexFunc(v.Days, func(x time.Time) bool { return SameDate(x, d) })
-		if i >= 0 {
-			v.Days = slices.Delete(v.Days, i, i+1)
-		} else {
-			v.Days = append(v.Days, d)
+		var days []time.Time
+		if v.Days != nil {
+			days = make([]time.Time, len(v.Days))
+			copy(days, v.Days)
 		}
-		sort.Slice(v.Days, func(_i, _j int) bool {
-			return func(a, b time.Time) int { return DateNumber(a) - DateNumber(b) }(v.Days[_i], v.Days[_j]) < 0
+		found := -1
+		for i, x := range days {
+			if SameDate(x, d) {
+				found = i
+				break
+			}
+		}
+		if found >= 0 {
+			copy(days[found:], days[found+1:])
+			days[len(days)-1] = time.Time{}
+			days = days[:len(days)-1]
+		} else {
+			days = append(days, d)
+		}
+		sort.Slice(days, func(i, j int) bool {
+			return DateNumber(days[i]) < DateNumber(days[j])
 		})
+		v.Days = days
 	case ModeRange:
 		if v.Start.IsZero() || !v.End.IsZero() {
 			v.DateRange = DateRange{Start: d}

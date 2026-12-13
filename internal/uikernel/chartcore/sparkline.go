@@ -3,7 +3,6 @@ package chartcore
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 )
 
@@ -119,15 +118,23 @@ func (s *SparklineState) Replace(points []SparklinePoint) (bool, error) {
 		}
 	}
 	selected := s.SelectedID()
-	s.points = slices.Replace(s.points, 0, len(s.points), points...)
+	s.points = ResizeSlice(s.points, len(points))
+	copy(s.points, points)
 	s.selected, s.ready = -1, true
 	if selected != "" {
-		s.selected = slices.IndexFunc(s.points, func(p SparklinePoint) bool {
-			return p.ID == selected
-		})
+		s.selected = indexSparklinePoint(s.points, selected)
 	}
 	s.revision++
 	return true, nil
+}
+
+func indexSparklinePoint(points []SparklinePoint, id string) int {
+	for i, p := range points {
+		if p.ID == id {
+			return i
+		}
+	}
+	return -1
 }
 
 // Points returns the retained detached points slice. Callers must treat it as read-only.
@@ -174,7 +181,7 @@ func (s *SparklineState) Inspect(id string) bool {
 		s.selected, s.ready = -1, true
 		return true
 	}
-	if i := slices.IndexFunc(s.points, func(p SparklinePoint) bool { return p.ID == id }); i >= 0 {
+	if i := indexSparklinePoint(s.points, id); i >= 0 {
 		s.selected, s.ready = i, true
 		return true
 	}
@@ -266,7 +273,7 @@ func (g *SparklineGeomCache) Compute(s *SparklineState, kind SparklineKind, incl
 	}
 
 	n := len(points)
-	xs := slices.Grow(g.Xs[:0], n)[:n]
+	xs := ResizeSlice(g.Xs, n)
 	if n == 1 {
 		xs[0] = 0.5
 	} else if kind == SparklineBar {

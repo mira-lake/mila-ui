@@ -1,9 +1,6 @@
 package chartcore
 
-import (
-	"math"
-	"slices"
-)
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 // KeyAction encodes discrete keyboard navigation actions translated by the UI shell.
 type KeyAction uint8
@@ -29,10 +26,44 @@ const (
 
 // PointerMoved compares two window-space pointer samples with a per-axis tolerance.
 func PointerMoved(x, y, previousX, previousY float32, tolerance float64) bool {
-	if tolerance == 0 {
-		return x != previousX || y != previousY
+	return kernelbase.PointerMoved(x, y, previousX, previousY, tolerance)
+}
+
+func stepIndexKey(n, selected int, key KeyAction, pageStep int) (int, bool) {
+	if n <= 0 {
+		return selected, false
 	}
-	return math.Abs(float64(x-previousX)) > tolerance || math.Abs(float64(y-previousY)) > tolerance
+	switch key {
+	case KeyNext:
+		if selected < 0 {
+			return 0, true
+		}
+		return min(n-1, selected+1), true
+	case KeyPrev:
+		if selected < 0 {
+			return n - 1, true
+		}
+		return max(0, selected-1), true
+	case KeyHome:
+		return 0, true
+	case KeyEnd:
+		return n - 1, true
+	case KeyPageUp:
+		if pageStep > 0 {
+			if selected < 0 {
+				return min(n-1, pageStep), true
+			}
+			return min(n-1, selected+pageStep), true
+		}
+	case KeyPageDown:
+		if pageStep > 0 {
+			if selected < 0 {
+				return max(0, n-1-pageStep), true
+			}
+			return max(0, selected-pageStep), true
+		}
+	}
+	return selected, false
 }
 
 // PlotPointer tracks pointer ownership, window-space movement, and capture
@@ -159,35 +190,16 @@ func StepTrendSelection(
 	if selected >= n {
 		selected = -1
 	}
-	keyboard := true
+	keyboard := false
 	switch in.Key {
-	case KeyNext:
-		if n > 0 {
-			selected = min(n-1, selected+1)
-		}
-	case KeyPrev:
-		if n > 0 {
-			if selected < 0 {
-				selected = n
-			}
-			selected = max(0, selected-1)
-		}
-	case KeyHome:
-		if n > 0 {
-			selected = 0
-		}
-	case KeyEnd:
-		if n > 0 {
-			selected = n - 1
-		}
+	case KeyNext, KeyPrev, KeyHome, KeyEnd:
+		selected, _ = stepIndexKey(n, selected, in.Key, 0)
+		keyboard = true
 	case KeyEscape:
 		if selected >= 0 {
 			selected = -1
-		} else {
-			keyboard = false
+			keyboard = true
 		}
-	default:
-		keyboard = false
 	}
 
 	clicked := in.Clicked && allowPress
@@ -287,31 +299,13 @@ func StepBarSelection(
 	n := len(positions)
 	old := selected
 	keyboard := false
-	move := func(i int) {
+	switch in.Key {
+	case KeyNext, KeyPrev, KeyHome, KeyEnd:
 		if n == 0 {
 			selected = -1
-			return
-		}
-		selected = max(0, min(n-1, i))
-		keyboard = true
-	}
-	switch in.Key {
-	case KeyNext:
-		if selected < 0 {
-			move(0)
 		} else {
-			move(selected + 1)
+			selected, keyboard = stepIndexKey(n, selected, in.Key, 0)
 		}
-	case KeyPrev:
-		if selected < 0 {
-			move(n - 1)
-		} else {
-			move(selected - 1)
-		}
-	case KeyHome:
-		move(0)
-	case KeyEnd:
-		move(n - 1)
 	case KeyEscape:
 		if selected >= 0 {
 			selected = -1
@@ -400,25 +394,12 @@ func StepPieSelection(
 	clicked := in.Clicked && allowPress
 	keyboard := in.Enter
 	announce := false
-	move := func(i int) {
-		inspected = visible[max(0, min(len(visible)-1, i))]
-		keyboard, announce = true, true
-	}
 	if len(visible) > 0 {
-		index := slices.Index(visible, inspected)
-		switch in.Key {
-		case KeyNext:
-			move(index + 1)
-		case KeyPrev:
-			if index < 0 {
-				index = len(visible)
-			}
-			move(index - 1)
-		case KeyHome:
-			move(0)
-		case KeyEnd:
-			move(len(visible) - 1)
-		case KeyEscape:
+		index := kernelbase.StringsIndex(visible, inspected)
+		if next, moved := stepIndexKey(len(visible), index, in.Key, 0); moved {
+			inspected = visible[next]
+			keyboard, announce = true, true
+		} else if in.Key == KeyEscape {
 			inspected = ""
 			keyboard = true
 		}
@@ -545,52 +526,16 @@ func StepSparklineSelection(
 	}
 
 	keyboardActed := false
-	move := func(i int) {
-		if n == 0 {
-			selected = -1
-			return
-		}
-		selected = max(0, min(n-1, i))
-		keyboardActed = true
-		st.Keyboard = true
-	}
 	step := max(1, (n+5)/6)
 	if n > 0 {
-		switch in.Key {
-		case KeyNext:
-			if selected < 0 {
-				move(0)
-			} else {
-				move(selected + 1)
-			}
-		case KeyPrev:
-			if selected < 0 {
-				move(n - 1)
-			} else {
-				move(selected - 1)
-			}
-		case KeyPageUp:
-			if selected < 0 {
-				move(min(n-1, step))
-			} else {
-				move(selected + step)
-			}
-		case KeyPageDown:
-			if selected < 0 {
-				move(max(0, n-1-step))
-			} else {
-				move(selected - step)
-			}
-		case KeyHome:
-			move(0)
-		case KeyEnd:
-			move(n - 1)
-		case KeyEscape:
-			if selected >= 0 {
-				selected = -1
-				st.Keyboard = false
-				keyboardActed = true
-			}
+		if next, moved := stepIndexKey(n, selected, in.Key, step); moved {
+			selected = next
+			keyboardActed = true
+			st.Keyboard = true
+		} else if in.Key == KeyEscape && selected >= 0 {
+			selected = -1
+			st.Keyboard = false
+			keyboardActed = true
 		}
 	}
 	if keyboardActed {

@@ -146,17 +146,6 @@ func TestBatchAdmitterRulesDuplicatesAndOverflow(t *testing.T) {
 	if got := dropzonecore.EffectiveMaxFiles(false, 0); got != dropzonecore.DefaultMaxFiles {
 		t.Fatalf("default max = %d, want %d", got, dropzonecore.DefaultMaxFiles)
 	}
-	if got := dropzonecore.NormalizeCandidateName("  ", "/tmp/report.pdf"); got != "report.pdf" {
-		t.Fatalf("NormalizeCandidateName fallback = %q", got)
-	}
-	if got := dropzonecore.NormalizeCandidateName("", ""); got != "attachment" {
-		t.Fatalf("NormalizeCandidateName blank = %q", got)
-	}
-	if dropzonecore.ResolveSource(dropzonecore.SourceInitial, "/a") != dropzonecore.SourcePath ||
-		dropzonecore.ResolveSource(dropzonecore.SourceInitial, "") != dropzonecore.SourceMemory ||
-		dropzonecore.ResolveSource(dropzonecore.SourceClipboardImage, "") != dropzonecore.SourceClipboardImage {
-		t.Fatal("unexpected ResolveSource result")
-	}
 
 	// Nil receiver guards.
 	var nilAdmitter *dropzonecore.BatchAdmitter

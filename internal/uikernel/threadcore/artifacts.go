@@ -109,96 +109,84 @@ func ResolveSelectedVersionID(artifactID string, revCount int, idAt func(int) st
 	return idAt(revCount - 1)
 }
 
-// PrepareArtifacts deduplicates items by non-empty ID (newest latestUpdatedAt
-// wins; later item breaks ties), stably sorts newest-first with zero timestamps
-// last, and returns both the ordered slice and ID lookup map. Empty-ID items
-// are preserved in the ordered slice and never inserted into byID.
-func PrepareArtifacts[A any](items []A, idOf func(A) string, updatedAtOf func(A) time.Time) ([]A, map[string]A) {
-	if len(items) == 0 {
+// PrepareArtifacts deduplicates items in [0, count) by non-empty ID (newest
+// updatedAt wins; later item breaks ties), stably sorts indices newest-first
+// with zero timestamps last, and returns both the ordered index slice and ID
+// lookup map. Empty-ID items are preserved in order and omitted from byID.
+func PrepareArtifacts(count int, idAt func(int) string, updatedAt func(int) time.Time) ([]int, map[string]int) {
+	if count <= 0 || idAt == nil || updatedAt == nil {
 		return nil, nil
 	}
-	ordered := make([]A, 0, len(items))
-	indexByID := make(map[string]int, len(items))
-	for i := range items {
-		item := items[i]
-		id := idOf(item)
+	ordered := make([]int, 0, count)
+	indexByID := make(map[string]int, count)
+	for i := range count {
+		id := idAt(i)
 		if id == "" {
-			ordered = append(ordered, item)
+			ordered = append(ordered, i)
 			continue
 		}
-		if prevIdx, exists := indexByID[id]; exists {
-			prevTime := updatedAtOf(ordered[prevIdx])
-			currTime := updatedAtOf(item)
+		if prevPos, exists := indexByID[id]; exists {
+			prevTime := updatedAt(ordered[prevPos])
+			currTime := updatedAt(i)
 			if !currTime.Before(prevTime) {
-				ordered[prevIdx] = item
+				ordered[prevPos] = i
 			}
 			continue
 		}
 		indexByID[id] = len(ordered)
-		ordered = append(ordered, item)
+		ordered = append(ordered, i)
 	}
-	sort.SliceStable(ordered, func(_i, _j int) bool {
-		return func(a, b A) int {
-			ta, tb := updatedAtOf(a), updatedAtOf(b)
-			switch {
-			case ta.IsZero() && tb.IsZero():
-				return 0
-			case ta.IsZero():
-				return 1
-			case tb.IsZero():
-				return -1
-			case ta.After(tb):
-				return -1
-			case tb.After(ta):
-				return 1
-			default:
-				return 0
-			}
-		}(ordered[_i], ordered[_j]) < 0
-	},
-	)
-	byID := make(map[string]A, len(ordered))
-	for i := range ordered {
-		if id := idOf(ordered[i]); id != "" {
-			byID[id] = ordered[i]
+	sort.SliceStable(ordered, func(i, j int) bool {
+		ta, tb := updatedAt(ordered[i]), updatedAt(ordered[j])
+		if ta.IsZero() {
+			return false
+		}
+		if tb.IsZero() {
+			return true
+		}
+		return ta.After(tb)
+	})
+	byID := make(map[string]int, len(ordered))
+	for _, idx := range ordered {
+		if id := idAt(idx); id != "" {
+			byID[id] = idx
 		}
 	}
 	return ordered, byID
 }
 
-// ResolveArtifactWithSiblings resolves targetID and its referenced siblings
-// using the exact deduplication precedence of PrepareArtifacts without sorting
-// or indexing the full slice.
-func ResolveArtifactWithSiblings[A any](
-	items []A,
+// ResolveArtifactWithSiblings resolves targetID and its referenced sibling
+// indices using the exact deduplication precedence of PrepareArtifacts without
+// sorting or indexing the full slice.
+func ResolveArtifactWithSiblings(
+	count int,
 	targetID string,
-	idOf func(A) string,
-	siblingsOf func(A) []string,
-	updatedAtOf func(A) time.Time,
-) (A, map[string]A, bool) {
-	var zero A
-	if targetID == "" {
-		return zero, nil, false
+	idAt func(int) string,
+	siblingsAt func(int) []string,
+	updatedAt func(int) time.Time,
+) (selectedIdx int, byID map[string]int, ok bool) {
+	if targetID == "" || count <= 0 || idAt == nil || updatedAt == nil {
+		return -1, nil, false
 	}
-	var selected A
-	hasSelected := false
-	for i := range items {
-		item := items[i]
-		if idOf(item) != targetID {
+	selectedIdx = -1
+	for i := range count {
+		if idAt(i) != targetID {
 			continue
 		}
-		if !hasSelected || !updatedAtOf(item).Before(updatedAtOf(selected)) {
-			selected = item
-			hasSelected = true
+		if selectedIdx < 0 || !updatedAt(i).Before(updatedAt(selectedIdx)) {
+			selectedIdx = i
 		}
 	}
-	if !hasSelected {
-		return zero, nil, false
+	if selectedIdx < 0 {
+		return -1, nil, false
 	}
-	byID := map[string]A{targetID: selected}
-	sibIDs := siblingsOf(selected)
+	byID = map[string]int{targetID: selectedIdx}
+	var sibIDs []string
+	if siblingsAt != nil {
+		sibIDs = siblingsAt(selectedIdx)
+	}
 	if len(sibIDs) == 0 {
-		return selected, byID, true
+		return selectedIdx, byID, true
 	}
 	want := make(map[string]struct{}, len(sibIDs))
 	for _, sibID := range sibIDs {
@@ -206,45 +194,46 @@ func ResolveArtifactWithSiblings[A any](
 			want[sibID] = struct{}{}
 		}
 	}
-	for i := range items {
-		item := items[i]
-		id := idOf(item)
-		if _, ok := want[id]; !ok {
+	for i := range count {
+		id := idAt(i)
+		if _, wanted := want[id]; !wanted {
 			continue
 		}
-		if prev, exists := byID[id]; !exists || !updatedAtOf(item).Before(updatedAtOf(prev)) {
-			byID[id] = item
+		if prevIdx, exists := byID[id]; !exists || !updatedAt(i).Before(updatedAt(prevIdx)) {
+			byID[id] = i
 		}
 	}
-	return selected, byID, true
+	return selectedIdx, byID, true
 }
 
-// FilterArtifacts filters items by ArtifactKind and case-insensitive substring
-// query. When both kind and query are empty, items is returned directly without
-// allocation.
-func FilterArtifacts[A any](
-	items []A,
+// FilterArtifactIndices filters items in [0, count) by ArtifactKind and
+// case-insensitive substring query. When both kind and query are empty, it
+// returns (nil, true) without allocating so callers can reuse their input slice.
+func FilterArtifactIndices(
+	count int,
 	kind ArtifactKind,
 	query string,
-	kindOf func(A) ArtifactKind,
-	matchesQuery func(A, string) bool,
-) []A {
+	kindAt func(int) ArtifactKind,
+	matchesQuery func(int, string) bool,
+) (indices []int, allMatched bool) {
 	needle := NormalizeQuery(query)
 	if kind == "" && needle == "" {
-		return items
+		return nil, true
 	}
-	filtered := make([]A, 0, len(items))
-	for i := range items {
-		item := items[i]
-		if kind != "" && NormalizeArtifactKind(kindOf(item)) != kind {
+	if count <= 0 {
+		return nil, false
+	}
+	filtered := make([]int, 0, count)
+	for i := range count {
+		if kind != "" && (kindAt == nil || NormalizeArtifactKind(kindAt(i)) != kind) {
 			continue
 		}
-		if needle != "" && !matchesQuery(item, needle) {
+		if needle != "" && (matchesQuery == nil || !matchesQuery(i, needle)) {
 			continue
 		}
-		filtered = append(filtered, item)
+		filtered = append(filtered, i)
 	}
-	return filtered
+	return filtered, false
 }
 
 // ArtifactMatchesQuery reports whether an artifact's metadata or revisions
@@ -276,24 +265,20 @@ func ArtifactMatchesQuery(
 	return false
 }
 
-// ResolveSiblings returns the unique, non-self sibling artifacts present in byID
-// preserving the order in siblingIDs.
-func ResolveSiblings[A any](selfID string, siblingIDs []string, byID map[string]A) []A {
-	if len(siblingIDs) == 0 || len(byID) == 0 {
+// ResolveSiblingIDs returns the unique, non-self sibling IDs present according
+// to hasID, preserving the order in siblingIDs.
+func ResolveSiblingIDs(selfID string, siblingIDs []string, hasID func(string) bool) []string {
+	if len(siblingIDs) == 0 || hasID == nil {
 		return nil
 	}
 	seen := make(map[string]bool, len(siblingIDs))
-	siblings := make([]A, 0, len(siblingIDs))
+	siblings := make([]string, 0, len(siblingIDs))
 	for _, id := range siblingIDs {
-		if id == "" || id == selfID || seen[id] {
-			continue
-		}
-		sib, ok := byID[id]
-		if !ok {
+		if id == "" || id == selfID || seen[id] || !hasID(id) {
 			continue
 		}
 		seen[id] = true
-		siblings = append(siblings, sib)
+		siblings = append(siblings, id)
 	}
 	return siblings
 }

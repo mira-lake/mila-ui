@@ -1,7 +1,5 @@
 package annotationcore
 
-import "slices"
-
 const (
 	// DiffViewDocument displays the replacement revision without inline deletions.
 	DiffViewDocument = "document"
@@ -45,7 +43,10 @@ func AlignRevision(old, next *Document, dst []DiffRow) []DiffRow {
 	if old == nil || next == nil {
 		return rows
 	}
-	rows = slices.Grow(rows, max(len(old.paragraphs), len(next.paragraphs)))
+	need := max(len(old.paragraphs), len(next.paragraphs))
+	if cap(rows) < need {
+		rows = make([]DiffRow, 0, need)
+	}
 	var emittedBuf [maxParagraphs]bool
 	emitted := emittedBuf[:len(old.paragraphs)]
 	oldCursor := 0

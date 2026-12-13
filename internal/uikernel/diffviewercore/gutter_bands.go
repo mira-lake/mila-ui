@@ -1,5 +1,7 @@
 package diffviewercore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 // GutterBand represents one clipped gutter background tint rectangle to paint
 // for a changed line on SideOld or SideNew.
 type GutterBand struct {
@@ -42,21 +44,21 @@ func ProjectGutterBands(
 	if len(hunks) == 0 || lineTop == nil || (!p.WantOld && !p.WantNew) {
 		return dst
 	}
-	if !isFinite64(p.ScrollY) || !(p.LineHeight > 0) || !isFinite32(p.LineHeight) ||
-		!(p.GutterW > 0) || !isFinite32(p.GutterW) ||
-		!isFinite32(p.StageRect.Y) || !isFinite32(p.LocalTop) || !isFinite32(p.LocalBottom) ||
+	if !kernelbase.IsFinite64(p.ScrollY) || !kernelbase.PosFinite32(p.LineHeight) ||
+		!kernelbase.PosFinite32(p.GutterW) ||
+		!kernelbase.IsFinite32(p.StageRect.Y) || !kernelbase.IsFinite32(p.LocalTop) || !kernelbase.IsFinite32(p.LocalBottom) ||
 		p.LocalBottom <= p.LocalTop {
 		return dst
 	}
 	visTop := p.ScrollY + float64(p.LocalTop)
 	visBottom := p.ScrollY + float64(p.LocalBottom)
-	if !isFinite64(visTop) || !isFinite64(visBottom) {
+	if !kernelbase.IsFinite64(visTop) || !kernelbase.IsFinite64(visBottom) {
 		return dst
 	}
 	unified := p.Layout == LayoutUnified
 
 	projectLines := func(side Side, paneX, paneW float32, start, end int, stopY float64) {
-		if start < 0 || end <= start || !(paneW > 0) || !isFinite32(paneX) || !isFinite32(paneW) {
+		if start < 0 || end <= start || !kernelbase.PosFinite32(paneW) || !kernelbase.IsFinite32(paneX) {
 			return
 		}
 		clipW := min(p.GutterW, paneW)
@@ -69,7 +71,7 @@ func ProjectGutterBands(
 		})
 		for line := firstLine; line < end; line++ {
 			top := lineTop(side, line)
-			if !isFinite64(top) {
+			if !kernelbase.IsFinite64(top) {
 				continue
 			}
 			if top >= visBottom {
@@ -84,7 +86,7 @@ func ProjectGutterBands(
 				if line+1 < end {
 					nextTop = lineTop(side, line+1)
 				}
-				if !isFinite64(nextTop) {
+				if !kernelbase.IsFinite64(nextTop) {
 					continue
 				}
 				if nextTop <= visTop {
@@ -104,7 +106,7 @@ func ProjectGutterBands(
 			}
 			cy0 := max(p.LocalTop, float32(top-p.ScrollY))
 			cy1 := min(p.LocalBottom, float32(bottom-p.ScrollY))
-			if !isFinite32(cy0) || !isFinite32(cy1) || cy1 <= cy0 {
+			if !kernelbase.IsFinite32(cy0) || !kernelbase.IsFinite32(cy1) || cy1 <= cy0 {
 				continue
 			}
 			dst = append(dst, GutterBand{

@@ -177,15 +177,24 @@ type ActionSummary struct {
 	ReasonCount int
 }
 
-// SummarizeActions scans an action list once, ignoring items outside valid
-// sections 0..3.
-func SummarizeActions[A any](actions []A, inspect func(*A) (section int, hasChildren, hasLeadingIcon, hasReason bool)) ActionSummary {
+// ActionList provides read-only indexed access to a level of action items and
+// their nested children without copying host slices.
+type ActionList interface {
+	Len() int
+	ActionMetaAt(i int) ActionItemMeta
+	ActionChildrenAt(i int) ActionList
+	SliceKey() any
+}
+
+// SummarizeActions scans count action items once using inspect, ignoring items
+// outside valid sections 0..3.
+func SummarizeActions(count int, inspect func(i int) (section int, hasChildren, hasLeadingIcon, hasReason bool)) ActionSummary {
 	var sum ActionSummary
-	if inspect == nil {
+	if count <= 0 || inspect == nil {
 		return sum
 	}
-	for i := range actions {
-		sec, hasChildren, hasLeading, hasReason := inspect(&actions[i])
+	for i := range count {
+		sec, hasChildren, hasLeading, hasReason := inspect(i)
 		if !ValidActionSection(sec) {
 			continue
 		}
@@ -208,21 +217,23 @@ func SummarizeActions[A any](actions []A, inspect func(*A) (section int, hasChil
 // in valid sections (0..3) matches id and can remain armed for confirmation.
 // Active-path slice-head cycle detection permits arbitrary finite acyclic
 // depths and shared DAG subtrees while terminating cleanly on true cycles.
-func HasConfirmableAction[A any](actions []A, id string, inspect func(*A) (ActionItemMeta, []A)) bool {
-	if id == "" || len(actions) == 0 || inspect == nil {
+func HasConfirmableAction(actions ActionList, id string) bool {
+	if id == "" || actions == nil || actions.Len() == 0 {
 		return false
 	}
 	type frame struct {
-		list   []A
+		list   ActionList
 		cursor int
-		key    *A
+		key    any
 	}
 	var stackBuf [16]frame
-	rootKey := &actions[0]
-	stack := append(stackBuf[:0], frame{list: actions, key: rootKey})
-	var activeSet map[*A]struct{}
+	stack := append(stackBuf[:0], frame{list: actions, key: actions.SliceKey()})
+	var activeSet map[any]struct{}
 
-	isActive := func(k *A) bool {
+	isActive := func(k any) bool {
+		if k == nil {
+			return false
+		}
 		if activeSet != nil {
 			_, ok := activeSet[k]
 			return ok
@@ -234,15 +245,17 @@ func HasConfirmableAction[A any](actions []A, id string, inspect func(*A) (Actio
 		}
 		return false
 	}
-	pushFrame := func(list []A) {
-		k := &list[0]
+	pushFrame := func(list ActionList) {
+		k := list.SliceKey()
 		if activeSet == nil && len(stack) >= 16 {
-			activeSet = make(map[*A]struct{}, len(stack)*2)
+			activeSet = make(map[any]struct{}, len(stack)*2)
 			for i := range stack {
-				activeSet[stack[i].key] = struct{}{}
+				if stack[i].key != nil {
+					activeSet[stack[i].key] = struct{}{}
+				}
 			}
 		}
-		if activeSet != nil {
+		if activeSet != nil && k != nil {
 			activeSet[k] = struct{}{}
 		}
 		stack = append(stack, frame{list: list, key: k})
@@ -250,27 +263,25 @@ func HasConfirmableAction[A any](actions []A, id string, inspect func(*A) (Actio
 
 	for len(stack) > 0 {
 		top := &stack[len(stack)-1]
-		if top.cursor >= len(top.list) {
+		if top.cursor >= top.list.Len() {
 			poppedKey := top.key
 			*top = frame{}
 			stack = stack[:len(stack)-1]
-			if activeSet != nil {
+			if activeSet != nil && poppedKey != nil {
 				delete(activeSet, poppedKey)
 			}
 			continue
 		}
-		a := &top.list[top.cursor]
+		idx := top.cursor
 		top.cursor++
-		meta, children := inspect(a)
+		meta := top.list.ActionMetaAt(idx)
 		if meta.Disabled || !ValidActionSection(meta.Section) {
 			continue
 		}
 		if meta.HasChildren {
-			if len(children) > 0 {
-				ck := &children[0]
-				if !isActive(ck) {
-					pushFrame(children)
-				}
+			children := top.list.ActionChildrenAt(idx)
+			if children != nil && children.Len() > 0 && !isActive(children.SliceKey()) {
+				pushFrame(children)
 			}
 			continue
 		}

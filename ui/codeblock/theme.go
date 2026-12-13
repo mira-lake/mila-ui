@@ -54,7 +54,7 @@ func CodeThemeFor(t *ui.Theme, style CodeStyle) *editor.Theme {
 	if t == nil {
 		t = theme.Theme(false)
 	}
-	style = ResolveStyleFor(style, theme.TokensFor(t).Preset)
+	style = resolveStyleForScheme(style, theme.TokensFor(t).SyntaxScheme)
 	return codeThemeFromFace(ApplyFace(t, style, t.Dark), style)
 }
 
@@ -65,7 +65,11 @@ func ResolveStyle(style CodeStyle) CodeStyle {
 
 // ResolveStyleFor selects the preset's paired syntax palette for the automatic style.
 func ResolveStyleFor(style CodeStyle, preset theme.PresetID) CodeStyle {
-	return CodeStyle(codeblockcore.ResolveStyleForPreset(codeblockcore.Style(style), string(preset)))
+	return resolveStyleForScheme(style, theme.SyntaxSchemeFor(preset))
+}
+
+func resolveStyleForScheme(style CodeStyle, scheme theme.SyntaxScheme) CodeStyle {
+	return CodeStyle(codeblockcore.ResolveStyleForScheme(codeblockcore.Style(style), codeblockcore.SyntaxScheme(scheme)))
 }
 
 // ApplyFace returns a copy of parent with the selected code palette and mode.
@@ -321,14 +325,15 @@ func (st *AppearanceState) resolveWith(
 		} else {
 			st.local.Overlay = parentOverlay
 		}
-		preset := options.LightPreset
-		if dark {
-			preset = options.DarkPreset
+		var scheme theme.SyntaxScheme
+		if theme.ModeOf(base) != theme.AppearanceBlack {
+			preset := options.LightPreset
+			if dark {
+				preset = options.DarkPreset
+			}
+			scheme = theme.SyntaxSchemeFor(preset)
 		}
-		if theme.ModeOf(base) == theme.AppearanceBlack {
-			preset = theme.PresetMoon
-		}
-		effective := ResolveStyleFor(style, preset)
+		effective := resolveStyleForScheme(style, scheme)
 		face := ApplyFace(base, effective, dark)
 		// An explicit dark preset keeps its own surface on an OLED window.
 		if mode == CodeColorDark && theme.TraitsFor(theme.ModeOf(parent), false).FlatRestingSurfaces && effective == CodeStyleMila {

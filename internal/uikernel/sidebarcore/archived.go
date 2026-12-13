@@ -83,26 +83,6 @@ func ArchivedRecordEqual(a, b ArchivedRecord) bool {
 	return a == b
 }
 
-// ArchivedRecordsEqual reports whether the count records supplied by recordAt
-// match cached element-for-element with zero allocations.
-func ArchivedRecordsEqual(count int, recordAt func(int) ArchivedRecord, cached []ArchivedRecord) bool {
-	if count != len(cached) {
-		return false
-	}
-	if count == 0 {
-		return true
-	}
-	if recordAt == nil {
-		return false
-	}
-	for i := range count {
-		if recordAt(i) != cached[i] {
-			return false
-		}
-	}
-	return true
-}
-
 // ArchivedMatchesQuery reports whether rec matches lowerQuery (assumed trimmed
 // and lowercased via NormalizeQuery) across Title, ProjectLabel, Worktree, or
 // Node with zero allocations for ASCII inputs.
@@ -208,6 +188,35 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 	rowsMeta := make(map[string]ArchivedRowMeta, matchedCount+len(projOrder)*2)
 	treeNodes := make([]ArchivedTreeNode, 0, len(projOrder))
 
+	appendSessions := func(dst []ArchivedTreeNode, parent *ArchivedRowMeta, sessions []indexedRecord) []ArchivedTreeNode {
+		for _, ir := range sessions {
+			sess := ir.rec
+			sessRowID := ArchivedSessionRowID(sess.ID)
+			rowsMeta[sessRowID] = ArchivedRowMeta{
+				Kind:       ArchivedRowSession,
+				Label:      sess.Title,
+				TimeLabel:  sess.ArchivedAtLabel,
+				Order:      sess.ArchivedAtOrder,
+				Count:      1,
+				SessionIDs: []string{sess.ID},
+				EntryIndex: ir.idx,
+				Record:     sess,
+			}
+			dst = append(dst, ArchivedTreeNode{
+				ID:       sessRowID,
+				Label:    sess.Title,
+				Children: []ArchivedTreeNode{},
+			})
+			parent.Count++
+			parent.SessionIDs = append(parent.SessionIDs, sess.ID)
+			if parent.TimeLabel == "" || sess.ArchivedAtOrder > parent.Order {
+				parent.Order = sess.ArchivedAtOrder
+				parent.TimeLabel = sess.ArchivedAtLabel
+			}
+		}
+		return dst
+	}
+
 	for _, pid := range projOrder {
 		pg := projByID[pid]
 		projRowID := ArchivedProjectRowID(pid)
@@ -228,32 +237,7 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 				Branch:     wg.branch,
 				EntryIndex: -1,
 			}
-			wtChildren := make([]ArchivedTreeNode, 0, len(wg.sessions))
-			for _, ir := range wg.sessions {
-				sess := ir.rec
-				sessRowID := ArchivedSessionRowID(sess.ID)
-				rowsMeta[sessRowID] = ArchivedRowMeta{
-					Kind:       ArchivedRowSession,
-					Label:      sess.Title,
-					TimeLabel:  sess.ArchivedAtLabel,
-					Order:      sess.ArchivedAtOrder,
-					Count:      1,
-					SessionIDs: []string{sess.ID},
-					EntryIndex: ir.idx,
-					Record:     sess,
-				}
-				wtChildren = append(wtChildren, ArchivedTreeNode{
-					ID:       sessRowID,
-					Label:    sess.Title,
-					Children: []ArchivedTreeNode{},
-				})
-				wtMeta.Count++
-				wtMeta.SessionIDs = append(wtMeta.SessionIDs, sess.ID)
-				if wtMeta.TimeLabel == "" || sess.ArchivedAtOrder > wtMeta.Order {
-					wtMeta.Order = sess.ArchivedAtOrder
-					wtMeta.TimeLabel = sess.ArchivedAtLabel
-				}
-			}
+			wtChildren := appendSessions(make([]ArchivedTreeNode, 0, len(wg.sessions)), &wtMeta, wg.sessions)
 			rowsMeta[wtRowID] = wtMeta
 			projChildren = append(projChildren, ArchivedTreeNode{
 				ID:       wtRowID,
@@ -268,31 +252,7 @@ func BuildArchivedProjection(count int, recordAt func(int) ArchivedRecord, rawQu
 			}
 		}
 
-		for _, ir := range pg.sessions {
-			sess := ir.rec
-			sessRowID := ArchivedSessionRowID(sess.ID)
-			rowsMeta[sessRowID] = ArchivedRowMeta{
-				Kind:       ArchivedRowSession,
-				Label:      sess.Title,
-				TimeLabel:  sess.ArchivedAtLabel,
-				Order:      sess.ArchivedAtOrder,
-				Count:      1,
-				SessionIDs: []string{sess.ID},
-				EntryIndex: ir.idx,
-				Record:     sess,
-			}
-			projChildren = append(projChildren, ArchivedTreeNode{
-				ID:       sessRowID,
-				Label:    sess.Title,
-				Children: []ArchivedTreeNode{},
-			})
-			projMeta.Count++
-			projMeta.SessionIDs = append(projMeta.SessionIDs, sess.ID)
-			if projMeta.TimeLabel == "" || sess.ArchivedAtOrder > projMeta.Order {
-				projMeta.Order = sess.ArchivedAtOrder
-				projMeta.TimeLabel = sess.ArchivedAtLabel
-			}
-		}
+		projChildren = appendSessions(projChildren, &projMeta, pg.sessions)
 
 		rowsMeta[projRowID] = projMeta
 		treeNodes = append(treeNodes, ArchivedTreeNode{

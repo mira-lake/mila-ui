@@ -2,7 +2,12 @@
 // color parsing/formatting, alpha compositing, and WCAG 2.1 contrast math.
 package colorcore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // RGBA8 is an 8-bit straight-alpha sRGB color.
 type RGBA8 struct {
@@ -46,7 +51,7 @@ const (
 
 // NormalizeHue wraps any finite hue angle into [0, 360).
 func NormalizeHue(deg float64) float64 {
-	if math.IsNaN(deg) || math.IsInf(deg, 0) {
+	if !kernelbase.IsFinite64(deg) {
 		return 0
 	}
 	h := math.Mod(deg, 360)
@@ -61,13 +66,10 @@ func NormalizeHue(deg float64) float64 {
 
 // Clamp01 restricts v to [0, 1], treating NaN as 0.
 func Clamp01(v float64) float64 {
-	if math.IsNaN(v) || v <= 0 {
+	if v <= 0 {
 		return 0
 	}
-	if v >= 1 {
-		return 1
-	}
-	return v
+	return kernelbase.Clamp64(v, 0, 1)
 }
 
 func byteFromUnit(v float64) uint8 {
@@ -366,6 +368,14 @@ func OKLCHToRGBA8(c OKLCH) (out RGBA8, gamutMapped bool) {
 	}, gamutMapped
 }
 
+func toDesignRGBA(c RGBA8) designcore.RGBA {
+	return designcore.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
+func fromDesignRGBA(c designcore.RGBA) RGBA8 {
+	return RGBA8{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
 // CompositeOver composites foreground (straight alpha) over an opaque background
 // in sRGB and returns both the exact floating-point sRGB channels in [0, 1] and
 // the rounded 8-bit RGBA8 color.
@@ -376,12 +386,7 @@ func CompositeOver(fg, bg RGBA8) (comp RGBA8, r, g, b float64) {
 	r = fr*alpha + br*(1-alpha)
 	g = fgC*alpha + bgC*(1-alpha)
 	b = fb*alpha + bb*(1-alpha)
-	return RGBA8{
-		R: byteFromUnit(r),
-		G: byteFromUnit(g),
-		B: byteFromUnit(b),
-		A: 255,
-	}, r, g, b
+	return fromDesignRGBA(designcore.Composite(toDesignRGBA(fg), toDesignRGBA(bg))), r, g, b
 }
 
 // RelativeLuminanceFloat computes WCAG 2.1 linearized sRGB luminance for
@@ -395,7 +400,7 @@ func RelativeLuminanceFloat(r, g, b float64) float64 {
 // RelativeLuminance computes WCAG 2.1 linearized sRGB luminance for an opaque
 // 8-bit color.
 func RelativeLuminance(c RGBA8) float64 {
-	return RelativeLuminanceFloat(float64(c.R)/255, float64(c.G)/255, float64(c.B)/255)
+	return designcore.Luminance(toDesignRGBA(c))
 }
 
 // Contrast evaluates WCAG 2.1 contrast of foreground composited over background.
@@ -474,44 +479,17 @@ func ResolveCustomHighlight(panelBg, overlay, hBg, hText, fallbackBg, fallbackFg
 }
 
 func compositeRGBA8(fg, bg RGBA8) RGBA8 {
-	if fg.A == 255 {
-		return fg
-	}
-	if fg.A == 0 {
-		bg.A = 255
-		return bg
-	}
-	alpha := float64(fg.A) / 255
-	inv := 1 - alpha
-	return RGBA8{
-		R: uint8(math.Round(float64(fg.R)*alpha + float64(bg.R)*inv)),
-		G: uint8(math.Round(float64(fg.G)*alpha + float64(bg.G)*inv)),
-		B: uint8(math.Round(float64(fg.B)*alpha + float64(bg.B)*inv)),
-		A: 255,
-	}
+	return fromDesignRGBA(designcore.Composite(toDesignRGBA(fg), toDesignRGBA(bg)))
 }
 
 func contrastRatio8(fg, bg RGBA8) float64 {
-	l1 := RelativeLuminance(compositeRGBA8(fg, bg))
-	l2 := RelativeLuminance(bg)
-	if l1 < l2 {
-		l1, l2 = l2, l1
-	}
-	return (l1 + 0.05) / (l2 + 0.05)
+	return designcore.ContrastRatio(toDesignRGBA(fg), toDesignRGBA(bg))
 }
 
 func contrastPole8(bg RGBA8) RGBA8 {
-	white := RGBA8{R: 255, G: 255, B: 255, A: 255}
-	black := RGBA8{A: 255}
-	if contrastRatio8(white, bg) >= contrastRatio8(black, bg) {
-		return white
-	}
-	return black
+	return fromDesignRGBA(designcore.Pole(toDesignRGBA(bg)))
 }
 
 func contrastInk8(bg, light, dark RGBA8) RGBA8 {
-	if contrastRatio8(light, bg) >= contrastRatio8(dark, bg) {
-		return light
-	}
-	return dark
+	return fromDesignRGBA(designcore.ContrastInk(toDesignRGBA(bg), toDesignRGBA(light), toDesignRGBA(dark)))
 }

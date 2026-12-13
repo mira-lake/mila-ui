@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // StatsStatus mirrors the completeness and countability status of diff
@@ -94,20 +96,22 @@ func CompactStatusShort(status StatsStatus, fallback string) (i18nKey, literal s
 	}
 }
 
+var compactCountUnits = [6]struct {
+	div    uint64
+	suffix string
+}{
+	{1_000_000_000_000_000_000, "E"},
+	{1_000_000_000_000_000, "P"},
+	{1_000_000_000_000, "T"},
+	{1_000_000_000, "G"},
+	{1_000_000, "M"},
+	{1_000, "k"},
+}
+
 // CompactCount abbreviates large line counts with decimal SI suffixes
 // (k, M, G, T, P, E) using integer floor division.
 func CompactCount(n uint64) string {
-	for _, unit := range []struct {
-		div    uint64
-		suffix string
-	}{
-		{1_000_000_000_000_000_000, "E"},
-		{1_000_000_000_000_000, "P"},
-		{1_000_000_000_000, "T"},
-		{1_000_000_000, "G"},
-		{1_000_000, "M"},
-		{1_000, "k"},
-	} {
+	for _, unit := range compactCountUnits {
 		if n >= unit.div {
 			return strconv.FormatUint(n/unit.div, 10) + unit.suffix
 		}
@@ -232,10 +236,7 @@ func FormatStatsValue(added, deleted uint64, status StatsStatus, statusText stri
 // SaturatingAddUint64 adds a and b, saturating at math.MaxUint64 and reporting
 // whether unsigned overflow occurred.
 func SaturatingAddUint64(a, b uint64) (sum uint64, overflow bool) {
-	if a > math.MaxUint64-b {
-		return math.MaxUint64, true
-	}
-	return a + b, false
+	return kernelbase.SaturatingAddUint64(a, b)
 }
 
 // StatsAggregator accumulates per-file change statistics into one turn-level

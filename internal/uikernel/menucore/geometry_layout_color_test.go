@@ -4,10 +4,14 @@ import (
 	"math"
 	"strconv"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 )
 
-type testRGBA struct {
-	R, G, B, A uint8
+type testRGBA = colorcore.RGBA8
+
+func testRGB(r, g, b, a uint8) testRGBA {
+	return testRGBA{R: r, G: g, B: b, A: a}
 }
 
 // Independent W3C WCAG 2.1 relative luminance and contrast ratio verifier
@@ -35,7 +39,7 @@ func wcag21Composite(fg, bg testRGBA) testRGBA {
 	}
 	alpha := float64(fg.A) / 255.0
 	blend := func(f, b uint8) uint8 { return uint8(math.Round(float64(f)*alpha + float64(b)*(1.0-alpha))) }
-	return testRGBA{blend(fg.R, bg.R), blend(fg.G, bg.G), blend(fg.B, bg.B), 255}
+	return testRGB(blend(fg.R, bg.R), blend(fg.G, bg.G), blend(fg.B, bg.B), 255)
 }
 
 func wcag21ContrastRatio(fg, bg testRGBA) float64 {
@@ -50,182 +54,127 @@ func wcag21ContrastRatio(fg, bg testRGBA) float64 {
 	return (l1 + 0.05) / (l2 + 0.05)
 }
 
-func testColorOps() *ColorOps[testRGBA] {
-	mix := func(a, b testRGBA, t float32) testRGBA {
-		t = max(0, min(t, 1))
-		blend := func(x, y uint8) uint8 { return uint8(float32(x)*(1-t) + float32(y)*t + 0.5) }
-		return testRGBA{blend(a.R, b.R), blend(a.G, b.G), blend(a.B, b.B), blend(a.A, b.A)}
-	}
-	pole := func(bg testRGBA) testRGBA {
-		w := testRGBA{255, 255, 255, 255}
-		b := testRGBA{0, 0, 0, 255}
-		if wcag21ContrastRatio(w, bg) >= wcag21ContrastRatio(b, bg) {
-			return w
-		}
-		return b
-	}
-	return &ColorOps[testRGBA]{
-		Alpha:         func(c testRGBA) uint8 { return c.A },
-		Mix:           mix,
-		Composite:     wcag21Composite,
-		Luminance:     wcag21Luminance,
-		ContrastRatio: wcag21ContrastRatio,
-		ContrastPole:  pole,
-		FitInk: func(preferred, backdrop testRGBA, minContrast float64, fallback testRGBA) testRGBA {
-			if wcag21ContrastRatio(preferred, backdrop) >= minContrast {
-				return preferred
-			}
-			p := pole(backdrop)
-			if wcag21ContrastRatio(p, backdrop) < minContrast {
-				return p
-			}
-			preferred.A = 255
-			if wcag21ContrastRatio(preferred, backdrop) >= minContrast {
-				return preferred
-			}
-			end := p
-			lum := wcag21Luminance(backdrop)
-			if fallback.A == 255 && wcag21ContrastRatio(fallback, backdrop) >= minContrast &&
-				(wcag21Luminance(p) > lum) == (wcag21Luminance(fallback) > lum) {
-				end = fallback
-			}
-			lo, hi := float32(0), float32(1)
-			best := end
-			for range 12 {
-				mid := (lo + hi) * 0.5
-				if cand := mix(preferred, end, mid); wcag21ContrastRatio(cand, backdrop) >= minContrast {
-					best, hi = cand, mid
-				} else {
-					lo = mid
-				}
-			}
-			return best
-		},
-		Transparent: testRGBA{},
-	}
-}
-
-func sampleHoldPalette(dark, oled, translucent bool) HoldPalette[testRGBA] {
+func sampleHoldPalette(dark, oled, translucent bool) HoldPalette {
 	overlayA := uint8(255)
 	if translucent {
 		overlayA = 215
 	}
 	if oled {
-		return HoldPalette[testRGBA]{
-			EntryVisualPalette: EntryVisualPalette[testRGBA]{
-				ItemStylePalette: ItemStylePalette[testRGBA]{
-					SurfaceCanvas:      testRGBA{0, 0, 0, 255},
-					SurfaceOverlay:     testRGBA{0, 0, 0, 255},
-					SurfaceHover:       testRGBA{28, 28, 30, 255},
-					SurfacePressed:     testRGBA{40, 40, 44, 255},
-					SelectionSurface:   testRGBA{30, 30, 34, 255},
-					SelectionHover:     testRGBA{40, 40, 46, 255},
-					SelectionPressed:   testRGBA{52, 52, 58, 255},
-					SelectionBorder:    testRGBA{255, 255, 255, 255},
-					BorderStrong:       testRGBA{160, 160, 168, 255},
-					TextPrimary:        testRGBA{255, 255, 255, 255},
-					TextMuted:          testRGBA{152, 152, 160, 255},
-					DisabledText:       testRGBA{110, 110, 118, 255},
-					DisabledIcon:       testRGBA{110, 110, 118, 255},
+		return HoldPalette{
+			EntryVisualPalette: EntryVisualPalette{
+				ItemStylePalette: ItemStylePalette{
+					SurfaceCanvas:      testRGB(0, 0, 0, 255),
+					SurfaceOverlay:     testRGB(0, 0, 0, 255),
+					SurfaceHover:       testRGB(28, 28, 30, 255),
+					SurfacePressed:     testRGB(40, 40, 44, 255),
+					SelectionSurface:   testRGB(30, 30, 34, 255),
+					SelectionHover:     testRGB(40, 40, 46, 255),
+					SelectionPressed:   testRGB(52, 52, 58, 255),
+					SelectionBorder:    testRGB(255, 255, 255, 255),
+					BorderStrong:       testRGB(160, 160, 168, 255),
+					TextPrimary:        testRGB(255, 255, 255, 255),
+					TextMuted:          testRGB(152, 152, 160, 255),
+					DisabledText:       testRGB(110, 110, 118, 255),
+					DisabledIcon:       testRGB(110, 110, 118, 255),
 					StrokeElevation:    true,
 					FlatRestingSurface: true,
 				},
-				TextSecondary:            testRGBA{200, 200, 208, 255},
-				ActionDangerText:         testRGBA{255, 110, 110, 255},
-				ActionDangerSurfaceHover: testRGBA{90, 20, 28, 255},
-				StatusDangerSurfaceHover: testRGBA{110, 28, 36, 180},
-				StatusDangerMark:         testRGBA{255, 90, 95, 255},
-				StatusDangerOnFill:       testRGBA{255, 255, 255, 255},
-				StatusNeutralOnFill:      testRGBA{255, 255, 255, 255},
-				StatusInfoText:           testRGBA{110, 175, 255, 255},
-				SelectionText:            testRGBA{255, 255, 255, 255},
-				SelectionMark:            testRGBA{255, 255, 255, 255},
-				SurfaceInset:             testRGBA{18, 18, 20, 255},
+				TextSecondary:            testRGB(200, 200, 208, 255),
+				ActionDangerText:         testRGB(255, 110, 110, 255),
+				ActionDangerSurfaceHover: testRGB(90, 20, 28, 255),
+				StatusDangerSurfaceHover: testRGB(110, 28, 36, 180),
+				StatusDangerMark:         testRGB(255, 90, 95, 255),
+				StatusDangerOnFill:       testRGB(255, 255, 255, 255),
+				StatusNeutralOnFill:      testRGB(255, 255, 255, 255),
+				StatusInfoText:           testRGB(110, 175, 255, 255),
+				SelectionText:            testRGB(255, 255, 255, 255),
+				SelectionMark:            testRGB(255, 255, 255, 255),
+				SurfaceInset:             testRGB(18, 18, 20, 255),
 			},
-			StatusDangerSurfacePressed: testRGBA{72, 16, 22, 255},
-			FocusRing:                  testRGBA{110, 175, 255, 255},
-			ActionInlineHover:          testRGBA{140, 195, 255, 255},
-			BorderHairline:             testRGBA{48, 48, 52, 255},
-			SelectionSurfacePressed:    testRGBA{52, 52, 58, 255},
-			StatusInfoFill:             testRGBA{60, 130, 246, 255},
-			StatusDangerFill:           testRGBA{220, 48, 60, 255},
+			StatusDangerSurfacePressed: testRGB(72, 16, 22, 255),
+			FocusRing:                  testRGB(110, 175, 255, 255),
+			ActionInlineHover:          testRGB(140, 195, 255, 255),
+			BorderHairline:             testRGB(48, 48, 52, 255),
+			SelectionSurfacePressed:    testRGB(52, 52, 58, 255),
+			StatusInfoFill:             testRGB(60, 130, 246, 255),
+			StatusDangerFill:           testRGB(220, 48, 60, 255),
 		}
 	}
 	if dark {
-		return HoldPalette[testRGBA]{
-			EntryVisualPalette: EntryVisualPalette[testRGBA]{
-				ItemStylePalette: ItemStylePalette[testRGBA]{
-					SurfaceCanvas:    testRGBA{20, 22, 26, 255},
-					SurfaceOverlay:   testRGBA{30, 33, 39, overlayA},
-					SurfaceHover:     testRGBA{255, 255, 255, 22},
-					SurfacePressed:   testRGBA{255, 255, 255, 36},
-					SelectionSurface: testRGBA{59, 130, 246, 48},
-					SelectionHover:   testRGBA{59, 130, 246, 68},
-					SelectionPressed: testRGBA{59, 130, 246, 88},
-					SelectionBorder:  testRGBA{96, 165, 250, 255},
-					BorderStrong:     testRGBA{120, 128, 140, 255},
-					TextPrimary:      testRGBA{242, 244, 248, 255},
-					TextMuted:        testRGBA{154, 162, 174, 255},
-					DisabledText:     testRGBA{110, 118, 130, 255},
-					DisabledIcon:     testRGBA{110, 118, 130, 255},
+		return HoldPalette{
+			EntryVisualPalette: EntryVisualPalette{
+				ItemStylePalette: ItemStylePalette{
+					SurfaceCanvas:    testRGB(20, 22, 26, 255),
+					SurfaceOverlay:   testRGB(30, 33, 39, overlayA),
+					SurfaceHover:     testRGB(255, 255, 255, 22),
+					SurfacePressed:   testRGB(255, 255, 255, 36),
+					SelectionSurface: testRGB(59, 130, 246, 48),
+					SelectionHover:   testRGB(59, 130, 246, 68),
+					SelectionPressed: testRGB(59, 130, 246, 88),
+					SelectionBorder:  testRGB(96, 165, 250, 255),
+					BorderStrong:     testRGB(120, 128, 140, 255),
+					TextPrimary:      testRGB(242, 244, 248, 255),
+					TextMuted:        testRGB(154, 162, 174, 255),
+					DisabledText:     testRGB(110, 118, 130, 255),
+					DisabledIcon:     testRGB(110, 118, 130, 255),
 				},
-				TextSecondary:            testRGBA{196, 202, 212, 255},
-				ActionDangerText:         testRGBA{255, 115, 115, 255},
-				ActionDangerSurfaceHover: testRGBA{220, 50, 60, 48},
-				StatusDangerSurfaceHover: testRGBA{220, 50, 60, 64},
-				StatusDangerMark:         testRGBA{248, 113, 113, 255},
-				StatusDangerOnFill:       testRGBA{255, 255, 255, 255},
-				StatusNeutralOnFill:      testRGBA{255, 255, 255, 255},
-				StatusInfoText:           testRGBA{125, 185, 255, 255},
-				SelectionText:            testRGBA{242, 244, 248, 255},
-				SelectionMark:            testRGBA{125, 185, 255, 255},
-				SurfaceInset:             testRGBA{14, 16, 20, 255},
+				TextSecondary:            testRGB(196, 202, 212, 255),
+				ActionDangerText:         testRGB(255, 115, 115, 255),
+				ActionDangerSurfaceHover: testRGB(220, 50, 60, 48),
+				StatusDangerSurfaceHover: testRGB(220, 50, 60, 64),
+				StatusDangerMark:         testRGB(248, 113, 113, 255),
+				StatusDangerOnFill:       testRGB(255, 255, 255, 255),
+				StatusNeutralOnFill:      testRGB(255, 255, 255, 255),
+				StatusInfoText:           testRGB(125, 185, 255, 255),
+				SelectionText:            testRGB(242, 244, 248, 255),
+				SelectionMark:            testRGB(125, 185, 255, 255),
+				SurfaceInset:             testRGB(14, 16, 20, 255),
 			},
-			StatusDangerSurfacePressed: testRGBA{185, 28, 38, 120},
-			FocusRing:                  testRGBA{96, 165, 250, 255},
-			ActionInlineHover:          testRGBA{147, 197, 253, 255},
-			BorderHairline:             testRGBA{60, 66, 76, 255},
-			SelectionSurfacePressed:    testRGBA{59, 130, 246, 92},
-			StatusInfoFill:             testRGBA{59, 130, 246, 255},
-			StatusDangerFill:           testRGBA{220, 38, 38, 255},
+			StatusDangerSurfacePressed: testRGB(185, 28, 38, 120),
+			FocusRing:                  testRGB(96, 165, 250, 255),
+			ActionInlineHover:          testRGB(147, 197, 253, 255),
+			BorderHairline:             testRGB(60, 66, 76, 255),
+			SelectionSurfacePressed:    testRGB(59, 130, 246, 92),
+			StatusInfoFill:             testRGB(59, 130, 246, 255),
+			StatusDangerFill:           testRGB(220, 38, 38, 255),
 		}
 	}
-	return HoldPalette[testRGBA]{
-		EntryVisualPalette: EntryVisualPalette[testRGBA]{
-			ItemStylePalette: ItemStylePalette[testRGBA]{
-				SurfaceCanvas:    testRGBA{248, 249, 251, 255},
-				SurfaceOverlay:   testRGBA{255, 255, 255, overlayA},
-				SurfaceHover:     testRGBA{15, 23, 42, 16},
-				SurfacePressed:   testRGBA{15, 23, 42, 28},
-				SelectionSurface: testRGBA{37, 99, 235, 28},
-				SelectionHover:   testRGBA{37, 99, 235, 42},
-				SelectionPressed: testRGBA{37, 99, 235, 58},
-				SelectionBorder:  testRGBA{37, 99, 235, 255},
-				BorderStrong:     testRGBA{100, 116, 139, 255},
-				TextPrimary:      testRGBA{15, 23, 42, 255},
-				TextMuted:        testRGBA{100, 116, 139, 255},
-				DisabledText:     testRGBA{148, 163, 184, 255},
-				DisabledIcon:     testRGBA{148, 163, 184, 255},
+	return HoldPalette{
+		EntryVisualPalette: EntryVisualPalette{
+			ItemStylePalette: ItemStylePalette{
+				SurfaceCanvas:    testRGB(248, 249, 251, 255),
+				SurfaceOverlay:   testRGB(255, 255, 255, overlayA),
+				SurfaceHover:     testRGB(15, 23, 42, 16),
+				SurfacePressed:   testRGB(15, 23, 42, 28),
+				SelectionSurface: testRGB(37, 99, 235, 28),
+				SelectionHover:   testRGB(37, 99, 235, 42),
+				SelectionPressed: testRGB(37, 99, 235, 58),
+				SelectionBorder:  testRGB(37, 99, 235, 255),
+				BorderStrong:     testRGB(100, 116, 139, 255),
+				TextPrimary:      testRGB(15, 23, 42, 255),
+				TextMuted:        testRGB(100, 116, 139, 255),
+				DisabledText:     testRGB(148, 163, 184, 255),
+				DisabledIcon:     testRGB(148, 163, 184, 255),
 			},
-			TextSecondary:            testRGBA{71, 85, 105, 255},
-			ActionDangerText:         testRGBA{185, 28, 28, 255},
-			ActionDangerSurfaceHover: testRGBA{220, 38, 38, 26},
-			StatusDangerSurfaceHover: testRGBA{220, 38, 38, 42},
-			StatusDangerMark:         testRGBA{220, 38, 38, 255},
-			StatusDangerOnFill:       testRGBA{255, 255, 255, 255},
-			StatusNeutralOnFill:      testRGBA{255, 255, 255, 255},
-			StatusInfoText:           testRGBA{29, 78, 216, 255},
-			SelectionText:            testRGBA{15, 23, 42, 255},
-			SelectionMark:            testRGBA{37, 99, 235, 255},
-			SurfaceInset:             testRGBA{241, 245, 249, 255},
+			TextSecondary:            testRGB(71, 85, 105, 255),
+			ActionDangerText:         testRGB(185, 28, 28, 255),
+			ActionDangerSurfaceHover: testRGB(220, 38, 38, 26),
+			StatusDangerSurfaceHover: testRGB(220, 38, 38, 42),
+			StatusDangerMark:         testRGB(220, 38, 38, 255),
+			StatusDangerOnFill:       testRGB(255, 255, 255, 255),
+			StatusNeutralOnFill:      testRGB(255, 255, 255, 255),
+			StatusInfoText:           testRGB(29, 78, 216, 255),
+			SelectionText:            testRGB(15, 23, 42, 255),
+			SelectionMark:            testRGB(37, 99, 235, 255),
+			SurfaceInset:             testRGB(241, 245, 249, 255),
 		},
-		StatusDangerSurfacePressed: testRGBA{220, 38, 38, 64},
-		FocusRing:                  testRGBA{37, 99, 235, 255},
-		ActionInlineHover:          testRGBA{29, 78, 216, 255},
-		BorderHairline:             testRGBA{203, 213, 225, 255},
-		SelectionSurfacePressed:    testRGBA{37, 99, 235, 64},
-		StatusInfoFill:             testRGBA{37, 99, 235, 255},
-		StatusDangerFill:           testRGBA{220, 38, 38, 255},
+		StatusDangerSurfacePressed: testRGB(220, 38, 38, 64),
+		FocusRing:                  testRGB(37, 99, 235, 255),
+		ActionInlineHover:          testRGB(29, 78, 216, 255),
+		BorderHairline:             testRGB(203, 213, 225, 255),
+		SelectionSurfacePressed:    testRGB(37, 99, 235, 64),
+		StatusInfoFill:             testRGB(37, 99, 235, 255),
+		StatusDangerFill:           testRGB(220, 38, 38, 255),
 	}
 }
 
@@ -235,11 +184,11 @@ func TestIndependentWCAGReferenceVectors(t *testing.T) {
 		fg, bg    testRGBA
 		min, maxV float64
 	}{
-		{"black-on-white", testRGBA{0, 0, 0, 255}, testRGBA{255, 255, 255, 255}, 20.99, 21.01},
-		{"same-color", testRGBA{128, 64, 32, 255}, testRGBA{128, 64, 32, 255}, 0.99, 1.01},
-		{"aa-gray-on-white", testRGBA{118, 118, 118, 255}, testRGBA{255, 255, 255, 255}, 4.53, 4.56},
-		{"blue-on-white", testRGBA{0, 0, 255, 255}, testRGBA{255, 255, 255, 255}, 8.58, 8.61},
-		{"red-on-black", testRGBA{255, 0, 0, 255}, testRGBA{0, 0, 0, 255}, 5.24, 5.27},
+		{"black-on-white", testRGB(0, 0, 0, 255), testRGB(255, 255, 255, 255), 20.99, 21.01},
+		{"same-color", testRGB(128, 64, 32, 255), testRGB(128, 64, 32, 255), 0.99, 1.01},
+		{"aa-gray-on-white", testRGB(118, 118, 118, 255), testRGB(255, 255, 255, 255), 4.53, 4.56},
+		{"blue-on-white", testRGB(0, 0, 255, 255), testRGB(255, 255, 255, 255), 8.58, 8.61},
+		{"red-on-black", testRGB(255, 0, 0, 255), testRGB(0, 0, 0, 255), 5.24, 5.27},
 	}
 	for _, v := range vectors {
 		got := wcag21ContrastRatio(v.fg, v.bg)
@@ -249,104 +198,33 @@ func TestIndependentWCAGReferenceVectors(t *testing.T) {
 	}
 }
 
-func TestGeometryPlacementAnchorMemoryAndClamping(t *testing.T) {
-	// AnchorMemory preserves asked gap across native flip while updating immediately
-	// on explicit same-axis or cross-axis changes.
-	var mem AnchorMemory
-	at, self := mem.Resolve(AnchorBottomStart, AnchorTopStart)
-	if at != AnchorBottomStart || self != AnchorTopStart {
-		t.Fatalf("initial Resolve = (%v, %v)", at, self)
-	}
-	// Native layout flips below -> above.
-	mem.RecordPlaced(AnchorTopStart, AnchorBottomStart)
-	// Next build reads back flipped anchors -> keeps asked below gap!
-	at, self = mem.Resolve(AnchorTopStart, AnchorBottomStart)
-	if at != AnchorBottomStart || self != AnchorTopStart {
-		t.Fatalf("flipped readback Resolve = (%v, %v), want asked below", at, self)
-	}
-	// Explicit caller change on same vertical axis (TopEnd/BottomEnd != placed TopStart/BottomStart) updates immediately.
-	at, self = mem.Resolve(AnchorTopEnd, AnchorBottomEnd)
-	if at != AnchorTopEnd || self != AnchorBottomEnd {
-		t.Fatalf("explicit change Resolve = (%v, %v), want TopEnd/BottomEnd", at, self)
-	}
-	// Horizontal axis & AnchorNone.
-	at, self = mem.Resolve(AnchorTopEnd, AnchorTopStart)
-	if PanelGap(at, self).Start != 4 {
-		t.Fatalf("horizontal start gap = %+v", PanelGap(at, self))
-	}
-	if PanelGap(AnchorTopStart, AnchorTopEnd).End != 4 {
-		t.Fatalf("horizontal end gap = %+v", PanelGap(AnchorTopStart, AnchorTopEnd))
-	}
-	if PanelGap(AnchorTopStart, AnchorBottomStart).Bottom != 4 {
-		t.Fatalf("above gap = %+v", PanelGap(AnchorTopStart, AnchorBottomStart))
-	}
-	if PanelGap(AnchorNone, AnchorNone) != (Margins{}) {
-		t.Fatal("AnchorNone must produce zero margins")
-	}
-
-	// MenuAttachment for all 6 placements + SubmenuAttachment.
-	for _, tc := range []struct {
-		p      Placement
-		at     Anchor
-		self   Anchor
-		margin Margins
-	}{
-		{PlacementBelowStart, AnchorBottomStart, AnchorTopStart, Margins{Top: 4}},
-		{PlacementBelowEnd, AnchorBottomEnd, AnchorTopEnd, Margins{Top: 4}},
-		{PlacementAboveStart, AnchorTopStart, AnchorBottomStart, Margins{Bottom: 4}},
-		{PlacementAboveEnd, AnchorTopEnd, AnchorBottomEnd, Margins{Bottom: 4}},
-		{PlacementAfter, AnchorEnd, AnchorEnd, Margins{Start: 244}},
-		{PlacementBefore, AnchorStart, AnchorStart, Margins{End: 244}},
-	} {
-		spec := MenuAttachment(tc.p, 240)
-		if spec.At != tc.at || spec.Self != tc.self || spec.Margins != tc.margin {
-			t.Fatalf("MenuAttachment(%v) = %+v, want (%v,%v,%+v)", tc.p, spec, tc.at, tc.self, tc.margin)
-		}
-	}
-	if sub := SubmenuAttachment(200, 4); sub.At != AnchorTopEnd || sub.Self != AnchorTopEnd || sub.Margins.Start != 204 {
-		t.Fatalf("SubmenuAttachment = %+v", sub)
-	}
-
-	// PopupTrack sanitizes NaN so repeated NaN builds never loop invalidation.
-	var track PopupTrack
+func TestGeometryPlacementAndClamping(t *testing.T) {
 	nan := float32(math.NaN())
-	if !track.Update(500, 400, Rect{10, 20, 80, 32}) {
-		t.Fatal("first Update must report changed")
-	}
-	if track.Update(500, 400, Rect{10, 20, 80, 32}) {
-		t.Fatal("identical Update must not report changed")
-	}
-	if !track.Update(nan, nan, Rect{nan, nan, nan, nan}) {
-		t.Fatal("switch to NaN must report changed once")
-	}
-	if track.Update(nan, nan, Rect{nan, nan, nan, nan}) {
-		t.Fatal("repeated NaN Update must NOT keep invalidating")
-	}
 
 	// PopupMaxHeight flip thresholds & non-finite sanitization.
-	if h := PopupMaxHeight(400, Rect{0, 20, 80, 32}, true, PlacementBelowStart, 0); h != 332 {
+	if h := PopupMaxHeight(400, Rect{X: 0, Y: 20, W: 80, H: 32}, true, PlacementBelowStart, 0); h != 332 {
 		t.Fatalf("below height = %v, want 332", h)
 	}
 	// Trigger near bottom (<96 below) flips above.
-	if h := PopupMaxHeight(400, Rect{0, 330, 80, 32}, true, PlacementBelowStart, 360); h != 314 {
+	if h := PopupMaxHeight(400, Rect{X: 0, Y: 330, W: 80, H: 32}, true, PlacementBelowStart, 360); h != 314 {
 		t.Fatalf("below flipped above = %v, want 314", h)
 	}
 	// Trigger near top (<96 above) requesting above flips below.
-	if h := PopupMaxHeight(400, Rect{0, 30, 80, 32}, true, PlacementAboveStart, 360); h != 322 {
+	if h := PopupMaxHeight(400, Rect{X: 0, Y: 30, W: 80, H: 32}, true, PlacementAboveStart, 360); h != 322 {
 		t.Fatalf("above flipped below = %v, want 322", h)
 	}
 	// Above with >= 96 room stays above.
-	if h := PopupMaxHeight(400, Rect{0, 200, 80, 32}, true, PlacementAboveEnd, 360); h != 184 {
+	if h := PopupMaxHeight(400, Rect{X: 0, Y: 200, W: 80, H: 32}, true, PlacementAboveEnd, 360); h != 184 {
 		t.Fatalf("above kept = %v, want 184", h)
 	}
 	// Non-button, side placement, zero trigger, or NaN.
 	if h := PopupMaxHeight(400, Rect{}, true, PlacementBelowStart, nan); h != 360 {
 		t.Fatalf("zero trigger NaN requested = %v, want 360", h)
 	}
-	if h := PopupMaxHeight(200, Rect{0, 50, 80, 32}, false, PlacementBelowStart, 360); h != 176 {
+	if h := PopupMaxHeight(200, Rect{X: 0, Y: 50, W: 80, H: 32}, false, PlacementBelowStart, 360); h != 176 {
 		t.Fatalf("context menu height = %v, want 176", h)
 	}
-	if h := PopupMaxHeight(200, Rect{0, 50, 80, 32}, true, PlacementAfter, 360); h != 176 {
+	if h := PopupMaxHeight(200, Rect{X: 0, Y: 50, W: 80, H: 32}, true, PlacementAfter, 360); h != 176 {
 		t.Fatalf("after height = %v, want 176", h)
 	}
 
@@ -384,7 +262,7 @@ func TestGeometryPlacementAnchorMemoryAndClamping(t *testing.T) {
 	if estTitleOnly := ActionMenuEstimatedHeight(true, false, false, false, 0b0001, 1, 0); estTitleOnly != 14+56+36 {
 		t.Fatalf("ActionMenuEstimatedHeight title-only = %v", estTitleOnly)
 	}
-	if !ShouldAttachActionMenuAfter(300, Rect{0, 130, 40, 32}, 0, 250) {
+	if !ShouldAttachActionMenuAfter(300, Rect{X: 0, Y: 130, W: 40, H: 32}, 0, 250) {
 		t.Fatal("tight vertical trigger should attach after")
 	}
 	if ShouldAttachActionMenuAfter(300, Rect{}, 0, 250) {
@@ -422,23 +300,14 @@ func TestGeometryAndLayoutMaxFloat32Saturation(t *testing.T) {
 	if rowW != maxF {
 		t.Fatalf("CommandRowWidth(MaxFloat32) = %v, want MaxFloat32", rowW)
 	}
-	if after := MenuAttachment(PlacementAfter, maxF).Margins.Start; after != maxF {
-		t.Fatalf("MenuAttachment(After, MaxFloat32).Start = %v, want MaxFloat32", after)
-	}
-	if before := MenuAttachment(PlacementBefore, maxF).Margins.End; before != maxF {
-		t.Fatalf("MenuAttachment(Before, MaxFloat32).End = %v, want MaxFloat32", before)
-	}
-	if sub := SubmenuAttachment(maxF, maxF).Margins.Start; sub != maxF {
-		t.Fatalf("SubmenuAttachment(MaxFloat32, MaxFloat32).Start = %v, want MaxFloat32", sub)
-	}
 	checkSaturated("CommandPrefixWidth", CommandPrefixWidth(maxF))
 	checkSaturated("CommandMinPanelWidth", CommandMinPanelWidth(maxF, true))
 	checkSaturated("BadgeWidth", BadgeWidth(BadgeMetrics{Visible: true, HasIcon: true, Subtle: true, Text: "PRO", MeasuredTextW: maxF}))
 	checkSaturated("CategoryBadgeWidth", CategoryBadgeWidth(maxF))
 	checkSaturated("GroupHeaderWidth", GroupHeaderWidth(true, maxF, true, maxF))
-	checkSaturated("PopupMaxHeight", PopupMaxHeight(maxF, Rect{0, -maxF, 10, 10}, true, PlacementBelowStart, maxF))
-	if got := saturateFloat32(math.NaN()); got != 0 {
-		t.Fatalf("saturateFloat32(NaN) = %v, want 0", got)
+	checkSaturated("PopupMaxHeight", PopupMaxHeight(maxF, Rect{X: 0, Y: -maxF, W: 10, H: 10}, true, PlacementBelowStart, maxF))
+	if got := saturateNonNeg32(math.NaN()); got != 0 {
+		t.Fatalf("saturateNonNeg32(NaN) = %v, want 0", got)
 	}
 }
 
@@ -515,35 +384,24 @@ func TestLayoutTrailingAndAccessibleSummary(t *testing.T) {
 	}
 
 	// ControlSubmenuWidth with category caching, early maxWidth cap, and nil safety.
-	type wEntry struct {
-		label    string
-		w        float32
-		children []struct {
-			hw    float32
-			items []wEntry
-		}
-	}
-	type wGroup = struct {
-		hw    float32
-		items []wEntry
-	}
 	catCalls := 0
-	wGroups := []wGroup{{
+	wGroups := wGroupList{{
 		hw: 180,
-		items: []wEntry{
+		items: []wTestEntry{
 			{
 				label: "Workspace", w: 120,
-				children: []wGroup{{
-					items: []wEntry{
-						{label: "", children: []wGroup{{items: []wEntry{{label: "a", w: 200}, {label: "b", w: 210}}}}},
+				children: wGroupList{{
+					items: []wTestEntry{
+						{label: "", children: wGroupList{{items: []wTestEntry{{label: "a", w: 200}, {label: "b", w: 210}}}}},
 					},
 				}},
 			},
 		},
 	}}
-	gHeader := func(g *wGroup) (float32, []wEntry) { return g.hw, g.items }
-	eInfo := func(e *wEntry) (string, bool, []wGroup) { return e.label, false, e.children }
-	rWidth := func(e *wEntry, _ bool) float32 { return e.w }
+	gHeader := func(gl GroupList, gi int) float32 { return gl.(wGroupList)[gi].hw }
+	gZeroHeader := func(GroupList, int) float32 { return 0 }
+	eInfo := func(gl GroupList, gi, ii int) (string, bool) { return gl.(wGroupList)[gi].items[ii].label, false }
+	rWidth := func(gl GroupList, gi, ii int, _ bool) float32 { return gl.(wGroupList)[gi].items[ii].w }
 
 	gotW := ControlSubmenuWidth(
 		wGroups, true, false, 400, gHeader, eInfo, rWidth,
@@ -556,24 +414,24 @@ func TestLayoutTrailingAndAccessibleSummary(t *testing.T) {
 	if capped := ControlSubmenuWidth(wGroups, true, false, 240, gHeader, eInfo, rWidth, func(string) float32 { return 50 }); capped != 240 {
 		t.Fatalf("capped ControlSubmenuWidth = %v, want 240", capped)
 	}
-	if cappedDirect := ControlSubmenuWidth(wGroups, false, false, 100, func(g *wGroup) (float32, []wEntry) { return 0, g.items }, eInfo, rWidth, nil); cappedDirect != 100 {
+	if cappedDirect := ControlSubmenuWidth(wGroups, false, false, 100, gZeroHeader, eInfo, rWidth, nil); cappedDirect != 100 {
 		t.Fatalf("direct capped ControlSubmenuWidth = %v, want 100", cappedDirect)
 	}
-	if noSearch := ControlSubmenuWidth(wGroups, false, false, 400, func(g *wGroup) (float32, []wEntry) { return 0, g.items }, eInfo, rWidth, nil); noSearch != 160 {
+	if noSearch := ControlSubmenuWidth(wGroups, false, false, 400, gZeroHeader, eInfo, rWidth, nil); noSearch != 160 {
 		t.Fatalf("non-search ControlSubmenuWidth = %v, want 160", noSearch)
 	}
-	if nilW := ControlSubmenuWidth[wGroup, wEntry](nil, false, false, 100, nil, nil, nil, nil); nilW != 100 {
+	if nilW := ControlSubmenuWidth(nil, false, false, 100, nil, nil, nil, nil); nilW != 100 {
 		t.Fatalf("nil callback capped width = %v, want 100", nilW)
 	}
-	if nilW2 := ControlSubmenuWidth[wGroup, wEntry](nil, false, false, 0, nil, nil, nil, nil); nilW2 != 160 {
+	if nilW2 := ControlSubmenuWidth(nil, false, false, 0, nil, nil, nil, nil); nilW2 != 160 {
 		t.Fatalf("nil callback min width = %v, want 160", nilW2)
 	}
 
 	// Deep acyclic depths 31, 32, and 33 must all measure descendant leaves.
 	for _, depth := range []int{31, 32, 33} {
-		cur := []wGroup{{items: []wEntry{{label: "Leaf", w: 300}}}}
+		cur := wGroupList{{items: []wTestEntry{{label: "Leaf", w: 300}}}}
 		for lvl := depth - 1; lvl >= 0; lvl-- {
-			cur = []wGroup{{items: []wEntry{{label: "Cat-" + strconv.Itoa(lvl), w: 100, children: cur}}}}
+			cur = wGroupList{{items: []wTestEntry{{label: "Cat-" + strconv.Itoa(lvl), w: 100, children: cur}}}}
 		}
 		got := ControlSubmenuWidth(cur, true, false, 0, gHeader, eInfo, rWidth, func(string) float32 { return 40 })
 		if want := float32(300 + 40 + ItemGap); got != want {
@@ -582,8 +440,8 @@ func TestLayoutTrailingAndAccessibleSummary(t *testing.T) {
 	}
 
 	// Shared DAG subtree must be measured under both sibling categories.
-	shared := []wGroup{{items: []wEntry{{label: "Leaf", w: 220}}}}
-	dag := []wGroup{{items: []wEntry{
+	shared := wGroupList{{items: []wTestEntry{{label: "Leaf", w: 220}}}}
+	dag := wGroupList{{items: []wTestEntry{
 		{label: "Short", w: 100, children: shared},
 		{label: "LongCategory", w: 100, children: shared},
 	}}}
@@ -598,20 +456,20 @@ func TestLayoutTrailingAndAccessibleSummary(t *testing.T) {
 	}
 
 	// True cycles (self-cycle and deep >16-level cycle) must terminate and keep wider siblings.
-	cyclicW := []wGroup{{items: []wEntry{{label: "Loop", w: 50}}}}
+	cyclicW := wGroupList{{items: []wTestEntry{{label: "Loop", w: 50}}}}
 	cyclicW[0].items[0].children = cyclicW
 	if got := ControlSubmenuWidth(cyclicW, true, false, 0, gHeader, eInfo, rWidth, func(string) float32 { return 20 }); got != 228 {
 		t.Fatalf("self-cycle ControlSubmenuWidth = %v, want 228", got)
 	}
-	chain := make([][]wGroup, 20)
+	chain := make([]wGroupList, 20)
 	for i := range chain {
-		chain[i] = []wGroup{{items: []wEntry{{label: "C", w: 80}}}}
+		chain[i] = wGroupList{{items: []wTestEntry{{label: "C", w: 80}}}}
 	}
 	for i := range len(chain) - 1 {
 		chain[i][0].items[0].children = chain[i+1]
 	}
 	chain[len(chain)-1][0].items[0].children = chain[2]
-	withWideSibling := []wGroup{{items: []wEntry{
+	withWideSibling := wGroupList{{items: []wTestEntry{
 		chain[0][0].items[0],
 		{label: "Wide", w: 315},
 	}}}
@@ -646,35 +504,64 @@ func TestLayoutTrailingAndAccessibleSummary(t *testing.T) {
 	}
 }
 
+type wTestEntry struct {
+	label    string
+	w        float32
+	children wGroupList
+}
+
+type wTestGroup struct {
+	hw    float32
+	items []wTestEntry
+}
+
+type wGroupList []wTestGroup
+
+func (g wGroupList) GroupCount() int               { return len(g) }
+func (g wGroupList) GroupID(gi int) string         { return "" }
+func (g wGroupList) EntryCount(gi int) int         { return len(g[gi].items) }
+func (g wGroupList) EntryID(gi, ii int) string     { return g[gi].items[ii].label }
+func (g wGroupList) EntryDisabled(gi, ii int) bool { return false }
+func (g wGroupList) EntryChildren(gi, ii int) GroupList {
+	if len(g[gi].items[ii].children) == 0 {
+		return nil
+	}
+	return g[gi].items[ii].children
+}
+func (g wGroupList) SliceKey() any {
+	if len(g) == 0 {
+		return nil
+	}
+	return &g[0]
+}
+
 func TestColorResolutionAndHoldContrast(t *testing.T) {
-	ops := testColorOps()
-	black := testRGBA{0, 0, 0, 255}
-	white := testRGBA{255, 255, 255, 255}
+	black := testRGB(0, 0, 0, 255)
+	white := testRGB(255, 255, 255, 255)
 
 	// Plain OLED hold and OLED danger hold (when StatusDangerMark passes contrast)
-	// must NOT call pureBlackFn or seedFillPressed on hold/retract repaints.
+	// must NOT call seedFillPressed on hold/retract repaints.
 	oledPal := sampleHoldPalette(false, true, false)
 	for _, tc := range []struct {
 		name string
-		spec HoldColorSpec[testRGBA]
+		spec HoldColorSpec
 		hc   bool
 	}{
-		{"oled-plain", HoldColorSpec[testRGBA]{}, false},
-		{"oled-plain-pressed", HoldColorSpec[testRGBA]{Pressed: true}, false},
-		{"oled-hc", HoldColorSpec[testRGBA]{}, true},
-		{"oled-danger", HoldColorSpec[testRGBA]{Danger: true}, false},
+		{"oled-plain", HoldColorSpec{}, false},
+		{"oled-plain-pressed", HoldColorSpec{Pressed: true}, false},
+		{"oled-hc", HoldColorSpec{}, true},
+		{"oled-danger", HoldColorSpec{Danger: true}, false},
 	} {
 		pal := oledPal
 		if tc.hc {
 			pal.FocusRing = pal.TextPrimary
 		}
-		pbCalls, seedCalls := 0, 0
-		res := ResolveHoldColors(ops, &pal, tc.spec,
-			func() testRGBA { pbCalls++; return black },
+		seedCalls := 0
+		res := ResolveHoldColors(&pal, tc.spec,
 			func(seed testRGBA) testRGBA { seedCalls++; return seed },
 		)
-		if pbCalls != 0 || seedCalls != 0 {
-			t.Fatalf("%s invoked lazy seed callbacks: pureBlackCalls=%d seedCalls=%d", tc.name, pbCalls, seedCalls)
+		if seedCalls != 0 {
+			t.Fatalf("%s invoked lazy seed callback: seedCalls=%d", tc.name, seedCalls)
 		}
 		if res.Edge == (testRGBA{}) {
 			t.Fatalf("%s returned empty edge", tc.name)
@@ -699,16 +586,16 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 			for _, hi := range []bool{false, true} {
 				for _, pr := range []bool{false, true} {
 					for _, dis := range []bool{false, true} {
-						st := ResolveItemStyle(ops, &pal.ItemStylePalette, sel, hi, pr, dis)
+						st := ResolveItemStyle(&pal.ItemStylePalette, sel, hi, pr, dis)
 						if cfg.oled && !dis && (hi || pr) && !st.DrawStroke {
 							t.Fatalf("%s: expected OLED stroke", cfg.name)
 						}
 						if cfg.oled && st.Fill != pal.SurfaceCanvas {
 							t.Fatalf("%s: OLED fill must stay pure canvas", cfg.name)
 						}
-						vis := ResolveEntryVisuals(ops, &pal.EntryVisualPalette, st, EntryVisualInput[testRGBA]{
+						vis := ResolveEntryVisuals(&pal.EntryVisualPalette, st, EntryVisualInput{
 							Selected: sel, Highlighted: hi, Pressed: pr, Disabled: dis,
-						}, nil)
+						})
 						if vis.Foreground.A == 0 {
 							t.Fatalf("%s: zero alpha foreground", cfg.name)
 						}
@@ -718,43 +605,38 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 		}
 
 		// Danger, Active, VisibilityHidden, and Custom Highlight entry visuals.
-		stHi := ResolveItemStyle(ops, &pal.ItemStylePalette, false, true, false, false)
-		for _, in := range []EntryVisualInput[testRGBA]{
+		stHi := ResolveItemStyle(&pal.ItemStylePalette, false, true, false, false)
+		for _, in := range []EntryVisualInput{
 			{Highlighted: true, Danger: true},
 			{Highlighted: true, Active: true},
 			{Highlighted: true, IsVisHidden: true},
 			{Highlighted: false, IsVisHidden: true},
 			{Highlighted: false, Active: true},
-			{Highlighted: true, Selected: true, HasHighlight: true, HighlightBg: testRGBA{120, 90, 150, 160}},
+			{Highlighted: true, Selected: true, HasHighlight: true, HighlightBg: testRGB(120, 90, 150, 160)},
 			{Highlighted: true, HasHighlight: true, HighlightBg: white, HighlightText: black},
 			{Highlighted: true, HasHighlight: true},
 		} {
-			v := ResolveEntryVisuals(ops, &pal.EntryVisualPalette, stHi, in, func() testRGBA { return black })
+			v := ResolveEntryVisuals(&pal.EntryVisualPalette, stHi, in)
 			if v.Foreground.A == 0 {
 				t.Fatalf("%s: empty foreground for %+v", cfg.name, in)
 			}
 		}
 
 		// Hold colors across default, danger, custom opaque, custom translucent, mid-gray, and degenerate.
-		for _, spec := range []HoldColorSpec[testRGBA]{
+		for _, spec := range []HoldColorSpec{
 			{Pressed: false},
 			{Pressed: true},
 			{Danger: true},
-			{HasHighlight: true, HighlightBg: testRGBA{117, 117, 117, 255}, HighlightText: black},
-			{HasHighlight: true, HighlightBg: white, HighlightText: testRGBA{117, 117, 117, 255}},
+			{HasHighlight: true, HighlightBg: testRGB(117, 117, 117, 255), HighlightText: black},
+			{HasHighlight: true, HighlightBg: white, HighlightText: testRGB(117, 117, 117, 255)},
 			{HasHighlight: true, HighlightBg: black, HighlightText: white},
-			{HasHighlight: true, HighlightBg: testRGBA{120, 120, 120, 255}, HighlightText: testRGBA{125, 125, 125, 255}},
-			{HasHighlight: true, HighlightBg: testRGBA{128, 96, 148, 140}, Danger: true, Pressed: true},
-			{HasHighlight: true, HighlightBg: testRGBA{128, 128, 128, 80}, HighlightText: white},
+			{HasHighlight: true, HighlightBg: testRGB(120, 120, 120, 255), HighlightText: testRGB(125, 125, 125, 255)},
+			{HasHighlight: true, HighlightBg: testRGB(128, 96, 148, 140), Danger: true, Pressed: true},
+			{HasHighlight: true, HighlightBg: testRGB(128, 128, 128, 80), HighlightText: white},
 		} {
-			pbCalls := 0
-			hc := ResolveHoldColors(ops, &pal, spec,
-				func() testRGBA { pbCalls++; return black },
-				func(seed testRGBA) testRGBA { return ops.Mix(seed, black, 0.22) },
+			hc := ResolveHoldColors(&pal, spec,
+				func(seed testRGBA) testRGBA { return rgbaMix(seed, black, 0.22) },
 			)
-			if pbCalls > 1 {
-				t.Fatalf("%s: pureBlackFn evaluated %d times (expected memoized <= 1)", cfg.name, pbCalls)
-			}
 			if hc.Edge == (testRGBA{}) {
 				t.Fatalf("%s: empty hold edge for %+v", cfg.name, spec)
 			}
@@ -764,36 +646,36 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 	// OLED danger where StatusDangerMark fails contrast triggers fallback edge search.
 	oledLowDanger := sampleHoldPalette(false, true, false)
 	oledLowDanger.StatusDangerMark = oledLowDanger.SurfaceCanvas
-	if hc := ResolveHoldColors(ops, &oledLowDanger, HoldColorSpec[testRGBA]{Danger: true}, nil, nil); hc.Edge == oledLowDanger.SurfaceCanvas {
+	if hc := ResolveHoldColors(&oledLowDanger, HoldColorSpec{Danger: true}, nil); hc.Edge == oledLowDanger.SurfaceCanvas {
 		t.Fatal("OLED danger low-contrast mark should fall back to holdEdgeColor")
 	}
 
 	// FlatRestingSurface without StrokeElevation uses SurfaceCanvas on resting item.
 	flatNoStroke := sampleHoldPalette(false, false, false)
 	flatNoStroke.FlatRestingSurface = true
-	if st := ResolveItemStyle(ops, &flatNoStroke.ItemStylePalette, false, false, false, false); st.Fill != flatNoStroke.SurfaceCanvas {
+	if st := ResolveItemStyle(&flatNoStroke.ItemStylePalette, false, false, false, false); st.Fill != flatNoStroke.SurfaceCanvas {
 		t.Fatalf("flat resting without stroke = %+v, want SurfaceCanvas", st.Fill)
 	}
 
 	// Very translucent overlay + translucent highlight forces dual-tone >= 9:1 edge
 	// and opaque highlight promotion when no single ink stays AA across [black..white].
 	veryTrans := sampleHoldPalette(false, false, true)
-	veryTrans.SurfaceOverlay = testRGBA{128, 128, 128, 40}
-	veryTrans.ActionDangerSurfaceHover = testRGBA{200, 40, 40, 40}
-	veryTrans.StatusDangerSurfaceHover = testRGBA{200, 40, 40, 60}
-	veryTrans.ActionDangerText = testRGBA{130, 30, 30, 255}
-	veryTrans.StatusDangerMark = testRGBA{130, 30, 30, 255}
-	stTrans := ResolveItemStyle(ops, &veryTrans.ItemStylePalette, false, true, false, false)
-	_ = ResolveEntryVisuals(ops, &veryTrans.EntryVisualPalette, stTrans, EntryVisualInput[testRGBA]{Highlighted: true, Danger: true}, nil)
-	visAuto := ResolveEntryVisuals(ops, &veryTrans.EntryVisualPalette, stTrans, EntryVisualInput[testRGBA]{
-		Highlighted: true, HasHighlight: true, HighlightBg: testRGBA{128, 128, 128, 40},
-	}, nil)
+	veryTrans.SurfaceOverlay = testRGB(128, 128, 128, 40)
+	veryTrans.ActionDangerSurfaceHover = testRGB(200, 40, 40, 40)
+	veryTrans.StatusDangerSurfaceHover = testRGB(200, 40, 40, 60)
+	veryTrans.ActionDangerText = testRGB(130, 30, 30, 255)
+	veryTrans.StatusDangerMark = testRGB(130, 30, 30, 255)
+	stTrans := ResolveItemStyle(&veryTrans.ItemStylePalette, false, true, false, false)
+	_ = ResolveEntryVisuals(&veryTrans.EntryVisualPalette, stTrans, EntryVisualInput{Highlighted: true, Danger: true})
+	visAuto := ResolveEntryVisuals(&veryTrans.EntryVisualPalette, stTrans, EntryVisualInput{
+		Highlighted: true, HasHighlight: true, HighlightBg: testRGB(128, 128, 128, 40),
+	})
 	if visAuto.Fill.A != 255 {
 		t.Fatalf("expected opaque promotion for ambiguous translucent highlight, got %+v", visAuto.Fill)
 	}
-	hcDual := ResolveHoldColors(ops, &veryTrans, HoldColorSpec[testRGBA]{
-		HasHighlight: true, HighlightBg: testRGBA{128, 128, 128, 40}, HighlightText: testRGBA{220, 40, 180, 255},
-	}, nil, nil)
+	hcDual := ResolveHoldColors(&veryTrans, HoldColorSpec{
+		HasHighlight: true, HighlightBg: testRGB(128, 128, 128, 40), HighlightText: testRGB(220, 40, 180, 255),
+	}, nil)
 	if hcDual.Edge == (testRGBA{}) || hcDual.EdgeBack == (testRGBA{}) {
 		t.Fatalf("expected dual-tone edge for very translucent backdrop, got %+v", hcDual)
 	}
@@ -802,13 +684,13 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 	}
 	// Dual-tone fallback when all light/dark candidates fail 1.30 label contrast threshold.
 	narrowDual := veryTrans
-	narrowDual.StatusInfoFill = testRGBA{128, 128, 128, 255}
-	narrowDual.StatusDangerOnFill = testRGBA{128, 128, 128, 255}
-	narrowDual.TextPrimary = testRGBA{128, 128, 128, 255}
-	narrowDual.SurfaceInset = testRGBA{128, 128, 128, 255}
-	_ = ResolveHoldColors(ops, &narrowDual, HoldColorSpec[testRGBA]{
-		HasHighlight: true, HighlightBg: testRGBA{128, 128, 128, 40}, HighlightText: testRGBA{124, 124, 124, 255},
-	}, func() testRGBA { return testRGBA{120, 120, 120, 255} }, nil)
+	narrowDual.StatusInfoFill = testRGB(128, 128, 128, 255)
+	narrowDual.StatusDangerOnFill = testRGB(128, 128, 128, 255)
+	narrowDual.TextPrimary = testRGB(128, 128, 128, 255)
+	narrowDual.SurfaceInset = testRGB(128, 128, 128, 255)
+	_ = ResolveHoldColors(&narrowDual, HoldColorSpec{
+		HasHighlight: true, HighlightBg: testRGB(128, 128, 128, 40), HighlightText: testRGB(124, 124, 124, 255),
+	}, nil)
 
 	// Exercise holdEdgeColor fallback tiers directly when strictHoldEdge cannot find a candidate.
 	tier2Pal := sampleHoldPalette(false, false, false)
@@ -816,26 +698,26 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 	tier2Pal.FocusRing = white
 	tier2Pal.StatusInfoFill = white
 	tier2Pal.StatusDangerFill = white
-	if e := holdEdgeColor(ops, &tier2Pal, black, black, testRGBA{240, 240, 240, 255}, white, white, white); e != white {
+	if e := holdEdgeColor(&tier2Pal, black, black, testRGB(240, 240, 240, 255), white, white, white); e != white {
 		t.Fatalf("holdEdgeColor tier2 = %+v, want white", e)
 	}
 	tier3Pal := sampleHoldPalette(false, false, false)
-	if e := holdEdgeColor(ops, &tier3Pal, black, white, testRGBA{128, 0, 128, 255}, white, black, black); e == (testRGBA{}) {
+	if e := holdEdgeColor(&tier3Pal, black, white, testRGB(128, 0, 128, 255), white, black, black); e == (testRGBA{}) {
 		t.Fatal("holdEdgeColor tier3 returned empty color")
 	}
 
 	// Trailing, visibility, switch, OLED trigger, footer icon, and halo helpers.
 	lightPal := sampleHoldPalette(false, false, false)
-	_ = ResolveTrailingIconInk(ops, TrailingHoverOnly, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, true, true, false)
-	_ = ResolveTrailingIconInk(ops, TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, false, false, true)
-	_ = ResolveTrailingIconInk(ops, TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, true, true, false)
-	_ = ResolveTrailingIconInk(ops, TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, false, false, false)
+	_ = ResolveTrailingIconInk(TrailingHoverOnly, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, true, true, false)
+	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, false, false, true)
+	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, true, true, false)
+	_ = ResolveTrailingIconInk(TrailingWatermark, lightPal.SurfaceOverlay, lightPal.DisabledIcon, lightPal.TextMuted, lightPal.TextPrimary, lightPal.SurfaceOverlay, lightPal.SelectionText, false, false, false)
 
 	for _, vis := range []bool{false, true} {
 		for _, act := range []bool{false, true} {
 			for _, hi := range []bool{false, true} {
 				for _, dis := range []bool{false, true} {
-					_ = ResolveVisibilityInk(ops, lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusInfoText, lightPal.DisabledIcon, lightPal.SurfaceOverlay, lightPal.SelectionText, vis, act, hi, dis, hi)
+					_ = ResolveVisibilityInk(lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusInfoText, lightPal.DisabledIcon, lightPal.SurfaceOverlay, lightPal.SelectionText, vis, act, hi, dis, hi)
 				}
 			}
 		}
@@ -843,7 +725,7 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 
 	for _, flat := range []bool{false, true} {
 		for _, pos := range []float32{0, 0.25, 0.5, 0.75, 1} {
-			track, thumb := ResolveSwitchColors(ops, lightPal.SurfaceInset, lightPal.SurfaceCanvas, lightPal.StatusInfoFill, lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusDangerOnFill, lightPal.SurfaceOverlay, flat, pos)
+			track, thumb := ResolveSwitchColors(lightPal.SurfaceInset, lightPal.SurfaceCanvas, lightPal.StatusInfoFill, lightPal.TextPrimary, lightPal.TextSecondary, lightPal.TextMuted, lightPal.StatusDangerOnFill, lightPal.SurfaceOverlay, flat, pos)
 			backdrop := wcag21Composite(track, lightPal.SurfaceOverlay)
 			if cr := wcag21ContrastRatio(thumb, backdrop); cr < contrastNonText-0.05 {
 				t.Fatalf("switch thumb WCAG contrast flat=%v pos=%.2f = %.2f < 3.0", flat, pos, cr)
@@ -867,13 +749,13 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 		t.Fatal("resting OLED trigger should clear face without overriding border")
 	}
 
-	if ink := ResolveFooterIconInk(ops, &lightPal.ItemStylePalette, lightPal.SurfaceOverlay, false, true); ink.A == 0 {
+	if ink := ResolveFooterIconInk(&lightPal.ItemStylePalette, lightPal.SurfaceOverlay, false, true); ink.A == 0 {
 		t.Fatal("disabled footer icon ink missing")
 	}
-	if ink := ResolveFooterIconInk(ops, &lightPal.ItemStylePalette, lightPal.SurfaceOverlay, true, false); ink != lightPal.TextPrimary {
+	if ink := ResolveFooterIconInk(&lightPal.ItemStylePalette, lightPal.SurfaceOverlay, true, false); ink != lightPal.TextPrimary {
 		t.Fatal("highlighted footer icon should use TextPrimary")
 	}
-	if ink := ResolveFooterIconInk(ops, &lightPal.ItemStylePalette, lightPal.SurfaceOverlay, false, false); ink != lightPal.TextMuted {
+	if ink := ResolveFooterIconInk(&lightPal.ItemStylePalette, lightPal.SurfaceOverlay, false, false); ink != lightPal.TextMuted {
 		t.Fatal("resting footer icon should use TextMuted")
 	}
 
@@ -889,25 +771,40 @@ func TestColorResolutionAndHoldContrast(t *testing.T) {
 }
 
 func TestHotGeometryLayoutAndColorZeroAllocs(t *testing.T) {
-	ops := testColorOps()
 	pal := sampleHoldPalette(false, false, false)
-	var mem AnchorMemory
-	var track PopupTrack
 
 	if allocs := testing.AllocsPerRun(200, func() {
-		at, self := mem.Resolve(AnchorBottomStart, AnchorTopStart)
-		_ = PanelGap(at, self)
-		_ = MenuAttachment(PlacementBelowStart, 280)
-		_ = PopupMaxHeight(600, Rect{10, 40, 100, 32}, true, PlacementBelowStart, 360)
+		_ = PopupMaxHeight(600, Rect{X: 10, Y: 40, W: 100, H: 32}, true, PlacementBelowStart, 360)
 		_ = PanelWidthWithFloor(800, 280, 0, true)
-		_ = track.Update(800, 600, Rect{10, 40, 100, 32})
 		_ = CommandRowWidth(RowWidthInput{MeasuredLabelW: 90, LeadingSlot: true, TrailingMode: TrailingWatermark})
 		_ = AccessibleMetaSummary("Created", "", "", "", "")
-		st := ResolveItemStyle(ops, &pal.ItemStylePalette, false, true, false, false)
-		_ = ResolveEntryVisuals(ops, &pal.EntryVisualPalette, st, EntryVisualInput[testRGBA]{Highlighted: true}, nil)
-		_ = ResolveHoldColors(ops, &pal, HoldColorSpec[testRGBA]{Danger: true}, nil, nil)
-		_, _ = ResolveSwitchColors(ops, pal.SurfaceInset, pal.SurfaceCanvas, pal.StatusInfoFill, pal.TextPrimary, pal.TextSecondary, pal.TextMuted, pal.StatusDangerOnFill, pal.SurfaceOverlay, false, 0.5)
+		st := ResolveItemStyle(&pal.ItemStylePalette, false, true, false, false)
+		_ = ResolveEntryVisuals(&pal.EntryVisualPalette, st, EntryVisualInput{Highlighted: true})
+		_ = ResolveHoldColors(&pal, HoldColorSpec{Danger: true}, nil)
+		_, _ = ResolveSwitchColors(pal.SurfaceInset, pal.SurfaceCanvas, pal.StatusInfoFill, pal.TextPrimary, pal.TextSecondary, pal.TextMuted, pal.StatusDangerOnFill, pal.SurfaceOverlay, false, 0.5)
 	}); allocs != 0 {
 		t.Fatalf("hot geometry/layout/color path allocs = %v, want 0", allocs)
+	}
+}
+
+func TestRGBAMixFloat32ParityAndRawHighlightPassthrough(t *testing.T) {
+	// Float32 rounding matches designcore.RGBA.Mix: 0..10 at 0.45f -> 5.
+	got := rgbaMix(testRGB(0, 0, 0, 255), testRGB(10, 10, 10, 255), 0.45)
+	if got.R != 5 || got.G != 5 || got.B != 5 {
+		t.Fatalf("rgbaMix(0, 10, 0.45) = %+v, want R/G/B=5", got)
+	}
+
+	pal := sampleHoldPalette(false, false, false)
+	st := ResolveItemStyle(&pal.ItemStylePalette, false, true, false, false)
+	customBg := testRGB(20, 40, 180, 255)
+	customFg := testRGB(250, 250, 255, 255)
+	vis := ResolveEntryVisuals(&pal.EntryVisualPalette, st, EntryVisualInput{
+		Highlighted:   true,
+		HasHighlight:  true,
+		HighlightBg:   customBg,
+		HighlightText: customFg,
+	})
+	if !vis.UseRawHighlightBg || !vis.UseRawHighlightText {
+		t.Fatalf("unmodified custom highlight must preserve raw color passthrough: bg=%v text=%v", vis.UseRawHighlightBg, vis.UseRawHighlightText)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
 )
 
@@ -135,7 +136,7 @@ func (m *linearTextMeasurer) advanceTo(offset int) float32 {
 	}
 	if m.measure != nil {
 		w := m.measure(m.disp[m.cursor:offset])
-		if isFinite32(w) && w > 0 {
+		if kernelbase.PosFinite32(w) {
 			m.x += w
 		}
 	}
@@ -282,11 +283,11 @@ func ClassicSplitWordLayout(
 	gutterW, charW, oldW, newW, trackW float32,
 	noLineNumbers, classicIndicators bool,
 ) (textOffset, oldAvail, newAvail float32) {
-	gw := sanitizeNonNeg32(gutterW)
-	cw := sanitizeNonNeg32(charW)
-	ow := sanitizeNonNeg32(oldW)
-	nw := sanitizeNonNeg32(newW)
-	tw := sanitizeNonNeg32(trackW)
+	gw := kernelbase.NonNegFinite32(gutterW)
+	cw := kernelbase.NonNegFinite32(charW)
+	ow := kernelbase.NonNegFinite32(oldW)
+	nw := kernelbase.NonNegFinite32(newW)
+	tw := kernelbase.NonNegFinite32(trackW)
 	pad := float32(4)
 	if noLineNumbers {
 		gw = 0
@@ -342,8 +343,8 @@ func ProjectSplitWordHighlights(
 		len(hunks) == 0 || (!p.WantOld && !p.WantNew) || p.CacheKey.Inline == InlineNone {
 		return dst
 	}
-	if !isFinite64(p.ScrollY) || !(p.LineHeight > 0) || !isFinite32(p.LineHeight) ||
-		!isFinite32(p.StageY) || !isFinite32(p.LocalTop) || !isFinite32(p.LocalBottom) ||
+	if !kernelbase.IsFinite64(p.ScrollY) || !kernelbase.PosFinite32(p.LineHeight) ||
+		!kernelbase.IsFinite32(p.StageY) || !kernelbase.IsFinite32(p.LocalTop) || !kernelbase.IsFinite32(p.LocalBottom) ||
 		p.LocalBottom <= p.LocalTop {
 		return dst
 	}
@@ -353,7 +354,7 @@ func ProjectSplitWordHighlights(
 	)
 	visTop := p.ScrollY + float64(p.LocalTop)
 	visBottom := p.ScrollY + float64(p.LocalBottom)
-	if !isFinite64(visTop) || !isFinite64(visBottom) {
+	if !kernelbase.IsFinite64(visTop) || !kernelbase.IsFinite64(visBottom) {
 		return dst
 	}
 	cache.SyncKey(p.CacheKey)
@@ -387,7 +388,7 @@ func ProjectSplitWordHighlights(
 			oldLine, newLine := h.OldStart+k, h.NewStart+k
 			oldTop := lineTop(SideOld, oldLine)
 			newTop := lineTop(SideNew, newLine)
-			if !isFinite64(oldTop) || !isFinite64(newTop) {
+			if !kernelbase.IsFinite64(oldTop) || !kernelbase.IsFinite64(newTop) {
 				continue
 			}
 			if oldTop >= visBottom && newTop >= visBottom {
@@ -409,7 +410,7 @@ func ProjectSplitWordHighlights(
 			)
 			if oldVisible && len(entry.OldSpans) > 0 && entry.OldFullW <= oldAvail {
 				y := p.StageY + float32(oldTop-p.ScrollY)
-				if isFinite32(y) {
+				if kernelbase.IsFinite32(y) {
 					for _, sp := range entry.OldSpans {
 						dst = append(dst, SplitWordHighlight{
 							Side: SideOld,
@@ -420,7 +421,7 @@ func ProjectSplitWordHighlights(
 			}
 			if newVisible && len(entry.NewSpans) > 0 && entry.NewFullW <= newAvail {
 				y := p.StageY + float32(newTop-p.ScrollY)
-				if isFinite32(y) {
+				if kernelbase.IsFinite32(y) {
 					for _, sp := range entry.NewSpans {
 						dst = append(dst, SplitWordHighlight{
 							Side: SideNew,

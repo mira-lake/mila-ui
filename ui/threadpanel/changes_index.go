@@ -472,7 +472,9 @@ func changeFileTreeSig(f ChangeFile) threadcore.ChangesTreeSig {
 }
 
 func changesFilesMatchSnapshot(snapshot []threadcore.ChangesTreeSig, files []ChangeFile) bool {
-	return threadcore.ChangesFilesMatchSnapshot(snapshot, files, changeFileTreeSig)
+	return threadcore.ChangesFilesMatchSnapshot(snapshot, len(files), func(i int) threadcore.ChangesTreeSig {
+		return changeFileTreeSig(files[i])
+	})
 }
 
 func buildChangesTreeNodes(files []ChangeFile) ([]*filetree.FileNode, map[string]int) {

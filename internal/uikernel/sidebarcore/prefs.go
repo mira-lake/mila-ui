@@ -1,8 +1,10 @@
 package sidebarcore
 
 import (
-	"slices"
+	"sort"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Sort modes accepted by Prefs.Sort. The empty string resolves to SortRecent;
@@ -72,12 +74,12 @@ type Prefs struct {
 func (p Prefs) Clone() Prefs {
 	out := p
 	if len(p.ExcludedStatuses) > 0 {
-		out.ExcludedStatuses = slices.Clone(p.ExcludedStatuses)
+		out.ExcludedStatuses = kernelbase.StringsClone(p.ExcludedStatuses)
 	} else {
 		out.ExcludedStatuses = nil
 	}
 	if len(p.ExcludedRuntimes) > 0 {
-		out.ExcludedRuntimes = slices.Clone(p.ExcludedRuntimes)
+		out.ExcludedRuntimes = kernelbase.StringsClone(p.ExcludedRuntimes)
 	} else {
 		out.ExcludedRuntimes = nil
 	}
@@ -167,7 +169,7 @@ func (p Prefs) RevealHighlight() bool { return !p.DisableReveal }
 
 // IsStatusIncluded reports whether status is currently included.
 func (p Prefs) IsStatusIncluded(status string) bool {
-	return !slices.Contains(p.ExcludedStatuses, status)
+	return !kernelbase.StringsContains(p.ExcludedStatuses, status)
 }
 
 // SetStatusIncluded includes or excludes status in ExcludedStatuses, keeping
@@ -181,7 +183,7 @@ func (p *Prefs) SetStatusIncluded(status string, included bool) {
 
 // IsRuntimeIncluded reports whether runtime is currently included.
 func (p Prefs) IsRuntimeIncluded(runtime string) bool {
-	return !slices.Contains(p.ExcludedRuntimes, runtime)
+	return !kernelbase.StringsContains(p.ExcludedRuntimes, runtime)
 }
 
 // SetRuntimeIncluded includes or excludes runtime in ExcludedRuntimes, keeping
@@ -196,18 +198,18 @@ func (p *Prefs) SetRuntimeIncluded(runtime string, included bool) {
 func setExcludedFacet(existing []string, value string, included bool) []string {
 	out := make([]string, 0, len(existing)+1)
 	for _, item := range existing {
-		if item == "" || (included && item == value) || slices.Contains(out, item) {
+		if item == "" || (included && item == value) || kernelbase.StringsContains(out, item) {
 			continue
 		}
 		out = append(out, item)
 	}
-	if !included && !slices.Contains(out, value) {
+	if !included && !kernelbase.StringsContains(out, value) {
 		out = append(out, value)
 	}
 	if len(out) == 0 {
 		return nil
 	}
-	slices.Sort(out)
+	sort.Strings(out)
 	return out
 }
 

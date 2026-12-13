@@ -180,7 +180,8 @@ func (o *actionOpening) footer(m *ui.MenuParts, tokens ui.Reader[*theme.Tokens],
 }
 
 func summarizeActionList(actions []ActionItem) menucore.ActionSummary {
-	return menucore.SummarizeActions(actions, func(a *ActionItem) (int, bool, bool, bool) {
+	return menucore.SummarizeActions(len(actions), func(i int) (int, bool, bool, bool) {
+		a := &actions[i]
 		return a.Section, len(a.Children) > 0, a.LeadingIcon != nil || a.Icon != nil, a.Reason != ""
 	})
 }

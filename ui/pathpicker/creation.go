@@ -127,7 +127,13 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 		}
 		entry.IsDir = true
 
-		updated := pathcore.UpsertDirectoryEntry(s.cache.Entries(), entry, outcome.Style, entryPath)
+		updated := make([]Entry, len(s.entries), len(s.entries)+1)
+		copy(updated, s.entries)
+		if idx := pathcore.FindEqualPathIndex(len(updated), func(i int) string { return updated[i].Path }, entry.Path, outcome.Style); idx >= 0 {
+			updated[idx] = entry
+		} else {
+			updated = append(updated, entry)
+		}
 		s.setEntries(updated, outcome.Style)
 
 		s.activeRowPath = entry.Path

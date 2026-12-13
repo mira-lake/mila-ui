@@ -66,7 +66,7 @@ func TestWindowsFoldedSuffixUsesTargetBoundaries(t *testing.T) {
 		{`C:\K\子\file`, `C:\K`, `子\file`}, {`C:\K\子\file`, `C:\K`, `子\file`},
 		{`C:\Key`, `C:\K`, ""},
 	} {
-		got, ok := MissingSuffix(tc.path, tc.parent, StyleWindows)
+		got, ok := trimPathPrefix(Normalize(tc.path, StyleWindows), Normalize(tc.parent, StyleWindows), StyleWindows)
 		if got != tc.tail || ok != (tc.tail != "") {
 			t.Errorf("suffix of %q below %q = %q, %t", tc.path, tc.parent, got, ok)
 		}
@@ -102,7 +102,7 @@ func FuzzPathContracts(f *testing.F) {
 			}
 			parent := Join(root, raw, style)
 			child := Join(parent, "leaf", style)
-			if tail, ok := MissingSuffix(child, parent, style); !ok || Join(parent, tail, style) != child {
+			if tail, ok := trimPathPrefix(child, parent, style); !ok || Join(parent, tail, style) != child {
 				t.Fatalf("style %d: suffix %q below %q did not restore %q", style, tail, parent, child)
 			}
 		}
@@ -275,16 +275,28 @@ func TestValidateEntryName(t *testing.T) {
 	}
 }
 
-func TestMissingSuffixAndCompactSize(t *testing.T) {
-	tail, ok := MissingSuffix("~/workspaces/new-app/sub", "~/workspaces", StylePOSIX)
+func TestTrimPathPrefixAndCompactSize(t *testing.T) {
+	tail, ok := trimPathPrefix(Normalize("~/workspaces/new-app/sub", StylePOSIX), Normalize("~/workspaces", StylePOSIX), StylePOSIX)
 	if !ok || tail != "new-app/sub" {
-		t.Fatalf("MissingSuffix = (%q, %v)", tail, ok)
+		t.Fatalf("trimPathPrefix = (%q, %v)", tail, ok)
 	}
 	if got := FormatCompactSize(512); got != "512 B" {
 		t.Errorf("FormatCompactSize(512) = %q", got)
 	}
 	if got := FormatCompactSize(14540); got != "14.2 KB" {
 		t.Errorf("FormatCompactSize(14540) = %q", got)
+	}
+	if got := FormatCompactSize(150 * 1024); got != "150 KB" {
+		t.Errorf("FormatCompactSize(150 KB) = %q", got)
+	}
+	if got := FormatCompactSize(5 * 1024 * 1024); got != "5.0 MB" {
+		t.Errorf("FormatCompactSize(5 MB) = %q", got)
+	}
+	if got := FormatCompactSize(200 * 1024 * 1024); got != "200 MB" {
+		t.Errorf("FormatCompactSize(200 MB) = %q", got)
+	}
+	if got := FormatCompactSize(3 * 1024 * 1024 * 1024); got != "3.0 GB" {
+		t.Errorf("FormatCompactSize(3 GB) = %q", got)
 	}
 }
 

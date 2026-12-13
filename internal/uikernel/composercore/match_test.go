@@ -3,7 +3,7 @@ package composercore
 import "testing"
 
 func rankCandidates(items []Candidate, query string, opts MatchOptions) []Match {
-	return RankCandidates(items, func(c Candidate) Candidate { return c }, query, opts)
+	return RankCandidates(len(items), func(i int) Candidate { return items[i] }, query, opts)
 }
 
 func TestRankCandidatesFieldScores(t *testing.T) {

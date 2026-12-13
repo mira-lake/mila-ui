@@ -228,15 +228,12 @@ func RelativeDayOffset(target, today time.Time) (int, bool) {
 
 // CapitalizeASCIIFirst uppercases a leading lowercase ASCII letter in word.
 func CapitalizeASCIIFirst(word string) string {
-	if word == "" {
-		return ""
+	if word == "" || word[0] < 'a' || word[0] > 'z' {
+		return word
 	}
-	r := []rune(word)
-	if r[0] >= 'a' && r[0] <= 'z' {
-		r[0] -= 'a' - 'A'
-		return string(r)
-	}
-	return word
+	buf := []byte(word)
+	buf[0] -= 'a' - 'A'
+	return string(buf)
 }
 
 // ReelRelativeDaySkeleton chooses the CLDR date skeleton for a relative-day

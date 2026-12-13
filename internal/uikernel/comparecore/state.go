@@ -264,13 +264,6 @@ func (s *State) BeginFrame(in FrameInput) FramePlan {
 	return plan
 }
 
-// RailHiddenBeforeInput reports whether HandleOnly+EdgeHide is already docked
-// and settled at an edge before pointer and shortcut handlers attach.
-func (s *State) RailHiddenBeforeInput(mode Interaction, edge EdgeBehavior, current float64, posSettled bool) bool {
-	return mode == HandleOnly && edge == EdgeHide && !s.pressActive &&
-		atEdge(float32(clampPosition(current))) && atEdge(s.lastShown) && posSettled
-}
-
 // HandlePointerEvent records raw primary pointer down/move/up events without
 // claiming click activation on keyboard Enter/Space.
 func (s *State) HandlePointerEvent(ev PointerEvent) bool {

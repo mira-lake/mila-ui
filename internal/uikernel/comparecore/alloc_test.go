@@ -87,7 +87,6 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		var hit bool
 		allocs := testing.AllocsPerRun(100, func() {
 			f = st.BeginFrame(comparecore.FrameInput{RawPos: pos, InView: true, Step: 0.05})
-			_ = st.RailHiddenBeforeInput(comparecore.HandleOnly, comparecore.EdgePeek, f.Current, true)
 			_ = st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerDown, X: 200})
 			_ = st.HandlePointerEvent(comparecore.PointerEvent{Kind: comparecore.PointerMove, X: 260})
 			ed := st.ResolvePointer(comparecore.PointerStepInput{

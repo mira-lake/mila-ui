@@ -1,5 +1,7 @@
 package sidebarcore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 // DragScope identifies the unique sibling container being reordered (all
 // projects, worktrees under one project, or sessions under one container).
 type DragScope struct {
@@ -96,8 +98,8 @@ type SiblingContainer struct {
 }
 
 // SiblingID returns the ID of sibling i within c, or "" if out of range.
-func SiblingID[T Tree](tree T, c SiblingContainer, i int) string {
-	if i < 0 || i >= c.Count {
+func SiblingID(tree Tree, c SiblingContainer, i int) string {
+	if tree == nil || i < 0 || i >= c.Count {
 		return ""
 	}
 	switch c.Kind {
@@ -114,8 +116,8 @@ func SiblingID[T Tree](tree T, c SiblingContainer, i int) string {
 
 // SiblingEligible reports whether sibling i within c is eligible for drag
 // interaction.
-func SiblingEligible[T Tree](tree T, c SiblingContainer, i int) bool {
-	if i < 0 || i >= c.Count {
+func SiblingEligible(tree Tree, c SiblingContainer, i int) bool {
+	if tree == nil || i < 0 || i >= c.Count {
 		return false
 	}
 	switch c.Kind {
@@ -133,12 +135,12 @@ func SiblingEligible[T Tree](tree T, c SiblingContainer, i int) bool {
 // ResolveSiblingContainer locates the exact unique, enabled, and open
 // container for scope. Ambiguous empty or duplicate container IDs fail cleanly
 // so drags never target an unaddressable callback.
-func ResolveSiblingContainer[T Tree](
-	tree T,
+func ResolveSiblingContainer(
+	tree Tree,
 	treeDisabled, showWorktrees bool,
 	scope DragScope,
 ) (SiblingContainer, bool) {
-	if treeDisabled {
+	if tree == nil || treeDisabled {
 		return SiblingContainer{}, false
 	}
 	pCount := tree.ProjectCount()
@@ -246,9 +248,9 @@ func ResolveSiblingContainer[T Tree](
 // CaptureSiblingSnapshot fills dst with the current sibling IDs for scope on
 // press-start, reusing dst's backing capacity when sufficient. It rejects empty
 // or duplicate itemIDs.
-func CaptureSiblingSnapshot[T Tree](
+func CaptureSiblingSnapshot(
 	dst []string,
-	tree T,
+	tree Tree,
 	treeDisabled, showWorktrees bool,
 	scope DragScope,
 	itemID string,
@@ -286,8 +288,8 @@ func CaptureSiblingSnapshot[T Tree](
 // VerifySiblings checks in place (zero allocations) that scope is still open
 // and unambiguous, sibling IDs match expected element-for-element, and itemID
 // remains uniquely present and eligible.
-func VerifySiblings[T Tree](
-	tree T,
+func VerifySiblings(
+	tree Tree,
 	treeDisabled, showWorktrees bool,
 	scope DragScope,
 	itemID string,
@@ -337,30 +339,13 @@ func ExpectedMovedID(snapshot []string, from, to, idx int) string {
 	if from < 0 || from >= n || to < 0 || to >= n || idx < 0 || idx >= n {
 		return ""
 	}
-	if from < to {
-		switch {
-		case idx < from || idx > to:
-			return snapshot[idx]
-		case idx == to:
-			return snapshot[from]
-		default:
-			return snapshot[idx+1]
-		}
-	}
-	switch {
-	case idx < to || idx > from:
-		return snapshot[idx]
-	case idx == to:
-		return snapshot[from]
-	default:
-		return snapshot[idx-1]
-	}
+	return snapshot[kernelbase.MovedSourceIndex(idx, from, to)]
 }
 
 // MatchPostCommitSiblings compares the current sibling IDs in tree against
 // snapshot and the expected moved order (zero allocations).
-func MatchPostCommitSiblings[T Tree](
-	tree T,
+func MatchPostCommitSiblings(
+	tree Tree,
 	treeDisabled, showWorktrees bool,
 	scope DragScope,
 	snapshot []string,

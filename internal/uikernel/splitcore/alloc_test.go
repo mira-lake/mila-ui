@@ -28,10 +28,8 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 
 	t.Run("DividerGeometryAndStateMachine", func(t *testing.T) {
 		var st splitcore.DividerState
-		st.Sync(true, true, false)
 		allocs := testing.AllocsPerRun(50, func() {
 			geom := splitcore.ComputeDividerGeometry(240, true, 240, 40, 800, 6, true)
-			_, _ = st.Sync(true, true, false)
 			_, _ = st.StepKey(splitcore.DividerKeyLeft, 240, 40, 10, geom)
 			_ = st.StepPointer(splitcore.DividerPointerInput{
 				Held: true, DX: -15, Current: 240, Geometry: geom, MinPane: 40,

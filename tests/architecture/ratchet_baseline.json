@@ -207,10 +207,6 @@
     },
     "no_generic_slices_hot_ops": {
       "packages": {
-        "internal/uikernel/cardcore": 1,
-        "internal/uikernel/chartcore": 1,
-        "internal/uikernel/composercore": 5,
-        "internal/uikernel/pickercore": 1,
         "internal/uishared/choiceface": 1,
         "internal/uishared/navrow": 2,
         "ui/composer": 4,
@@ -335,7 +331,7 @@
         "ui/compare": 2,
         "ui/composer": 20,
         "ui/diffviewer": 39,
-        "ui/dropzone": 3,
+        "ui/dropzone": 2,
         "ui/editabletext": 2,
         "ui/enveditor": 13,
         "ui/filetree": 11,

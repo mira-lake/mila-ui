@@ -20,78 +20,7 @@ var (
 	sinkNumDispSlice []DisplayEvent
 )
 
-func TestMountGuardBindingGuardAndSecretIntent(t *testing.T) {
-	a, b := "1", "2"
-	var g MountGuard
-
-	unavail, gen1 := g.Sync(&a, false, false, false, false, true)
-	if unavail || gen1 != 1 || !g.Active(gen1, false) {
-		t.Fatalf("initial sync = (%v, %d) active=%v", unavail, gen1, g.Active(gen1, false))
-	}
-	if g.Active(gen1, true) {
-		t.Fatal("lateDisabled must deactivate Active")
-	}
-	if g.Active(gen1-1, false) {
-		t.Fatal("stale generation must not be Active")
-	}
-
-	// Stable pass keeps generation unchanged.
-	unavail, genSame := g.Sync(&a, false, false, false, false, true)
-	if unavail || genSame != gen1 {
-		t.Fatalf("stable sync rotated: (%v, %d)", unavail, genSame)
-	}
-
-	// Once seen in view, leaving view marks unavailable and rotates generation.
-	unavail, genOut := g.Sync(&a, false, false, false, false, false)
-	if !unavail || genOut != gen1+1 || g.Active(genOut, false) {
-		t.Fatalf("left view sync = (%v, %d)", unavail, genOut)
-	}
-
-	// Returning to view with swapped pointer rotates again.
-	unavail, genB := g.Sync(&b, false, false, false, false, true)
-	if unavail || genB != genOut+1 || !g.Active(genB, false) {
-		t.Fatalf("owner swap sync = (%v, %d)", unavail, genB)
-	}
-
-	// Disabled, ReadOnly, WindowHidden, LateDisabled all mark unavailable.
-	for _, tc := range []struct {
-		name                             string
-		dis, late, ro, hidden, inViewVal bool
-	}{
-		{"disabled", true, false, false, false, true},
-		{"late", false, true, false, false, true},
-		{"readonly", false, false, true, false, true},
-		{"hidden", false, false, false, true, true},
-	} {
-		var m MountGuard
-		u, gen := m.Sync(&a, tc.dis, tc.late, tc.ro, tc.hidden, tc.inViewVal)
-		if !u || gen != 1 || m.Active(gen, false) {
-			t.Fatalf("%s: got (%v, %d)", tc.name, u, gen)
-		}
-	}
-
-	// BindingGuard isolates A -> B -> A and nil -> A transitions.
-	var bg BindingGuard
-	if ch, gen := bg.Sync(&a); ch || gen != 1 {
-		t.Fatalf("BindingGuard init = (%v, %d), want (false, 1)", ch, gen)
-	}
-	if ch, gen := bg.Sync(&a); ch || gen != 1 {
-		t.Fatalf("BindingGuard same = (%v, %d), want (false, 1)", ch, gen)
-	}
-	if ch, gen := bg.Sync(&b); !ch || gen != 2 {
-		t.Fatalf("BindingGuard A->B = (%v, %d), want (true, 2)", ch, gen)
-	}
-	if ch, gen := bg.Sync(&a); !ch || gen != 3 {
-		t.Fatalf("BindingGuard B->A = (%v, %d), want (true, 3)", ch, gen)
-	}
-	var bgNil BindingGuard
-	if ch, gen := bgNil.Sync(nil); ch || gen != 1 {
-		t.Fatalf("BindingGuard nil init = (%v, %d)", ch, gen)
-	}
-	if ch, gen := bgNil.Sync(&a); !ch || gen != 2 {
-		t.Fatalf("BindingGuard nil->A = (%v, %d)", ch, gen)
-	}
-
+func TestSecretIntent(t *testing.T) {
 	for _, tc := range []struct {
 		val   string
 		clear bool
@@ -778,6 +707,79 @@ func TestNumberHotPathsZeroAllocs(t *testing.T) {
 	})
 	if sinkNumStr != "100.00" {
 		t.Fatalf("Canonical updated sink = %q, want 100.00", sinkNumStr)
+	}
+}
+
+func TestNumberStateApplyAndStepAvoidDoubleParse(t *testing.T) {
+	var st NumberState
+	const maxBig = "12345678901234567890.25"
+	if _, err := st.SyncLimits("0.00", maxBig, "0.25"); err != nil {
+		t.Fatalf("SyncLimits failed: %v", err)
+	}
+	st.AdoptHost("12345678901234567890.00")
+
+	// ApplyDecimalDraft with unformatted user draft commits canonical value,
+	// preserves typed draft, advances EditorGeneration, and updates Range/Fault.
+	gen0 := st.EditorGeneration()
+	st.Draft = "12,345,678,901,234,567,890.25"
+	got, changed := st.ApplyDecimalDraft("12345678901234567890.00")
+	if !changed || got != maxBig || st.Canonical() != maxBig {
+		t.Fatalf("ApplyDecimalDraft = (%q, %v), canonical=%q", got, changed, st.Canonical())
+	}
+	if st.Draft != "12,345,678,901,234,567,890.25" {
+		t.Fatalf("ApplyDecimalDraft overwrote typed Draft: %q", st.Draft)
+	}
+	if st.EditorGeneration() != gen0+1 || st.Fault() != FaultNone {
+		t.Fatalf("gen=%d (want %d) fault=%v", st.EditorGeneration(), gen0+1, st.Fault())
+	}
+	if !st.NormalizeDecimalOnBlur() || st.Draft != maxBig {
+		t.Fatalf("NormalizeDecimalOnBlur draft = %q, want %q", st.Draft, maxBig)
+	}
+
+	// StepDecimal must not re-parse through parseExactDecimalInto (which would
+	// overwrite parseTmp). Verify with a sentinel in parseTmp.
+	const sentinel int64 = 987654321
+	st.parseTmp.SetInt64(sentinel)
+	gen1 := st.EditorGeneration()
+	gotStep, stepChanged := st.StepDecimal(maxBig, 1)
+	if gotStep != maxBig || stepChanged {
+		t.Fatalf("clamped StepDecimal = (%q, %v), want (%q, false)", gotStep, stepChanged, maxBig)
+	}
+	if st.EditorGeneration() != gen1+1 {
+		t.Fatalf("EditorGeneration = %d, want %d", st.EditorGeneration(), gen1+1)
+	}
+	if !st.parseTmp.IsInt64() || st.parseTmp.Int64() != sentinel {
+		t.Fatalf("StepDecimal unexpectedly re-parsed formatted string (parseTmp=%s)", st.parseTmp.String())
+	}
+
+	// Stepping down from maxBig moves by exactly one 0.25 step without precision loss.
+	down, changed := st.StepDecimal(maxBig, -1)
+	if !changed || down != "12345678901234567890.00" || st.Canonical() != "12345678901234567890.00" || st.Draft != "12345678901234567890.00" {
+		t.Fatalf("StepDecimal(-1) = (%q, %v), canonical=%q draft=%q", down, changed, st.Canonical(), st.Draft)
+	}
+	if !st.parseTmp.IsInt64() || st.parseTmp.Int64() != sentinel {
+		t.Fatalf("StepDecimal(-1) unexpectedly re-parsed formatted string (parseTmp=%s)", st.parseTmp.String())
+	}
+
+	// Steady-state StepDecimal and ApplyDecimalDraft on int64-range decimals
+	// stay strictly zero-allocation.
+	var small NumberState
+	if _, err := small.SyncLimits("0.00", "100.00", "0.25"); err != nil {
+		t.Fatalf("SyncLimits failed: %v", err)
+	}
+	small.AdoptHost("100.00")
+	allocsStep := testing.AllocsPerRun(100, func() {
+		sinkNumStr, sinkNumBool = small.StepDecimal("100.00", 1)
+	})
+	if allocsStep != 0 {
+		t.Fatalf("StepDecimal steady-state allocs = %v, want 0", allocsStep)
+	}
+	small.Draft = "100.00"
+	allocsApply := testing.AllocsPerRun(100, func() {
+		sinkNumStr, sinkNumBool = small.ApplyDecimalDraft("100.00")
+	})
+	if allocsApply != 0 {
+		t.Fatalf("ApplyDecimalDraft steady-state allocs = %v, want 0", allocsApply)
 	}
 }
 

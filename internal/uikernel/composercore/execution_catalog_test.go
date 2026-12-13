@@ -148,19 +148,19 @@ func TestExecutionCatalogProjectHighlightStepAndZeroAllocHotPath(t *testing.T) {
 		t.Fatalf("search rows = %d ambiguous=(%v,%v)", rows.Count(), rows.Ambiguous(0), rows.Ambiguous(1))
 	}
 	// Source badges: explicit provider badge, provider label when disambiguating, model fallback.
-	if b := composercore.ExecutionModelSourceBadge(models[0], len(providers), pAt, true); b != "EA" {
+	if b := nilCatalog.SourceBadge(models[0], len(providers), pAt, true); b != "EA" {
 		t.Fatalf("badge a = %q, want EA", b)
 	}
-	if b := composercore.ExecutionModelSourceBadge(models[1], len(providers), pAt, true); b != "West" {
+	if b := nilCatalog.SourceBadge(models[1], len(providers), pAt, true); b != "West" {
 		t.Fatalf("badge b disambiguated = %q, want West", b)
 	}
-	if b := composercore.ExecutionModelSourceBadge(models[1], len(providers), pAt, false); b != "" {
+	if b := nilCatalog.SourceBadge(models[1], len(providers), pAt, false); b != "" {
 		t.Fatalf("badge b non-disambiguated = %q, want empty", b)
 	}
-	if b := composercore.ExecutionModelSourceBadge(models[2], len(providers), pAt, true); b != "Direct" {
+	if b := nilCatalog.SourceBadge(models[2], len(providers), pAt, true); b != "Direct" {
 		t.Fatalf("badge c fallback = %q, want Direct", b)
 	}
-	if b := composercore.ExecutionModelSourceBadge(composercore.ExecutionModelView{ProviderID: "orphan"}, len(providers), pAt, true); b != "orphan" {
+	if b := nilCatalog.SourceBadge(composercore.ExecutionModelView{ProviderID: "orphan"}, len(providers), pAt, true); b != "orphan" {
 		t.Fatalf("orphan provider badge = %q, want orphan", b)
 	}
 
@@ -282,5 +282,36 @@ func TestExecutionCatalogSyncProvidersAndSourceBadge(t *testing.T) {
 	})
 	if allocs != 0 {
 		t.Fatalf("steady-state SyncProviders + SourceBadge allocs = %v, want 0", allocs)
+	}
+}
+
+func TestExecutionMultiStepDeltaWrapsByStride(t *testing.T) {
+	providers := []composercore.ExecutionProviderView{
+		{ID: "a", Label: "A"},
+		{ID: "b", Label: "B"},
+		{ID: "c", Label: "C"},
+	}
+	pAt := func(i int) composercore.ExecutionProviderView { return providers[i] }
+	scope := composercore.ExecutionScope{ProviderID: "a"}
+	if got := scope.StepProvider(len(providers), pAt, "a", 2); got != "c" {
+		t.Fatalf("StepProvider(a, +2) = %q, want c", got)
+	}
+	if got := scope.StepProvider(len(providers), pAt, "a", -2); got != "b" {
+		t.Fatalf("StepProvider(a, -2) = %q, want b", got)
+	}
+
+	models := []composercore.ExecutionModelView{
+		{ID: "m1", ProviderID: "a", Label: "M1"},
+		{ID: "m2", ProviderID: "a", Label: "M2"},
+		{ID: "m3", ProviderID: "a", Label: "M3"},
+	}
+	mAt := func(i int) composercore.ExecutionModelView { return models[i] }
+	var cat composercore.ExecutionCatalog
+	rows := cat.Project(len(models), mAt, scope)
+	if got, ok := rows.Step(mAt, "m1", 2); !ok || got != "m3" {
+		t.Fatalf("ExecutionRows.Step(m1, +2) = (%q, %v), want (m3, true)", got, ok)
+	}
+	if got, ok := rows.Step(mAt, "m1", -2); !ok || got != "m2" {
+		t.Fatalf("ExecutionRows.Step(m1, -2) = (%q, %v), want (m2, true)", got, ok)
 	}
 }

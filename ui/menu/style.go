@@ -110,40 +110,40 @@ func toUIPlacement(p Placement, rtl bool, offset, edgeMargin float32) ui.Placeme
 	}
 }
 
-func itemStylePalette(tok *theme.Tokens) menucore.ItemStylePalette[s.Color] {
-	return menucore.ItemStylePalette[s.Color]{
-		SurfaceCanvas:      tok.Surface.Canvas,
-		SurfaceOverlay:     tok.Surface.Overlay,
-		SurfaceHover:       tok.Surface.Hover,
-		SurfacePressed:     tok.Surface.Pressed,
-		SelectionSurface:   tok.Selection.Surface,
-		SelectionHover:     tok.Selection.SurfaceHover,
-		SelectionPressed:   tok.Selection.SurfacePressed,
-		SelectionBorder:    tok.Selection.Border,
-		BorderStrong:       tok.Border.Strong,
-		TextPrimary:        tok.Text.Primary,
-		TextMuted:          tok.Text.Muted,
-		DisabledText:       tok.Disabled.Text,
-		DisabledIcon:       tok.Disabled.Icon,
+func itemStylePalette(tok *theme.Tokens) menucore.ItemStylePalette {
+	return menucore.ItemStylePalette{
+		SurfaceCanvas:      toRGBA8(tok.Surface.Canvas),
+		SurfaceOverlay:     toRGBA8(tok.Surface.Overlay),
+		SurfaceHover:       toRGBA8(tok.Surface.Hover),
+		SurfacePressed:     toRGBA8(tok.Surface.Pressed),
+		SelectionSurface:   toRGBA8(tok.Selection.Surface),
+		SelectionHover:     toRGBA8(tok.Selection.SurfaceHover),
+		SelectionPressed:   toRGBA8(tok.Selection.SurfacePressed),
+		SelectionBorder:    toRGBA8(tok.Selection.Border),
+		BorderStrong:       toRGBA8(tok.Border.Strong),
+		TextPrimary:        toRGBA8(tok.Text.Primary),
+		TextMuted:          toRGBA8(tok.Text.Muted),
+		DisabledText:       toRGBA8(tok.Disabled.Text),
+		DisabledIcon:       toRGBA8(tok.Disabled.Icon),
 		StrokeElevation:    tok.Traits.StrokeElevation,
 		FlatRestingSurface: tok.Traits.FlatRestingSurfaces,
 	}
 }
 
-func entryVisualPalette(tok *theme.Tokens) menucore.EntryVisualPalette[s.Color] {
-	return menucore.EntryVisualPalette[s.Color]{
+func entryVisualPalette(tok *theme.Tokens) menucore.EntryVisualPalette {
+	return menucore.EntryVisualPalette{
 		ItemStylePalette:         itemStylePalette(tok),
-		TextSecondary:            tok.Text.Secondary,
-		ActionDangerText:         tok.Action.DangerText,
-		ActionDangerSurfaceHover: tok.Action.DangerSurfaceHover,
-		StatusDangerSurfaceHover: tok.Status.Danger.SurfaceHover,
-		StatusDangerMark:         tok.Status.Danger.Mark,
-		StatusDangerOnFill:       tok.Status.Danger.OnFill,
-		StatusNeutralOnFill:      tok.Status.Neutral.OnFill,
-		StatusInfoText:           tok.Status.Info.Text,
-		SelectionText:            tok.Selection.Text,
-		SelectionMark:            tok.Selection.Mark,
-		SurfaceInset:             tok.Surface.Inset,
+		TextSecondary:            toRGBA8(tok.Text.Secondary),
+		ActionDangerText:         toRGBA8(tok.Action.DangerText),
+		ActionDangerSurfaceHover: toRGBA8(tok.Action.DangerSurfaceHover),
+		StatusDangerSurfaceHover: toRGBA8(tok.Status.Danger.SurfaceHover),
+		StatusDangerMark:         toRGBA8(tok.Status.Danger.Mark),
+		StatusDangerOnFill:       toRGBA8(tok.Status.Danger.OnFill),
+		StatusNeutralOnFill:      toRGBA8(tok.Status.Neutral.OnFill),
+		StatusInfoText:           toRGBA8(tok.Status.Info.Text),
+		SelectionText:            toRGBA8(tok.Selection.Text),
+		SelectionMark:            toRGBA8(tok.Selection.Mark),
+		SurfaceInset:             toRGBA8(tok.Surface.Inset),
 	}
 }
 
@@ -226,7 +226,7 @@ func styleMenuItemReactive(
 	disabled ui.Reader[bool],
 	pressed ui.Reader[bool],
 	selected ui.Reader[bool],
-	extraStyle func(tok *theme.Tokens, res menucore.ItemStyleResult[s.Color]) s.Attr,
+	extraStyle func(tok *theme.Tokens, res menucore.ItemStyleResult) s.Attr,
 ) {
 	item.DimDisabled(false)
 	item.FocusRing(false)
@@ -256,9 +256,9 @@ func styleMenuItemReactive(
 		sel := readers.Flag(selected) && !dis
 		hi := item.Focused() && !dis
 		pr := readers.Flag(pressed) && !dis
-		res := menucore.ResolveItemStyle(&uiColorOps, &pal, sel, hi, pr, dis)
+		res := menucore.ResolveItemStyle(&pal, sel, hi, pr, dis)
 
-		nextSnap := itemDrawSnap{drawStroke: res.DrawStroke, edge: res.StrokeEdge, radius: tok.Radius.Control}
+		nextSnap := itemDrawSnap{drawStroke: res.DrawStroke, edge: fromRGBA8(res.StrokeEdge), radius: tok.Radius.Control}
 		if nextSnap != drawSnap {
 			drawSnap = nextSnap
 			if strokeOverlay.Valid() {
@@ -270,8 +270,8 @@ func styleMenuItemReactive(
 			s.Padding(8, 10),
 			s.Radius(tok.Radius.Control),
 			s.MinWidth(0),
-			s.Background(res.Fill),
-			s.TextColor(res.TextColor),
+			s.Background(fromRGBA8(res.Fill)),
+			s.TextColor(fromRGBA8(res.TextColor)),
 		}
 		if res.ClearBorder {
 			attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))
@@ -323,14 +323,14 @@ func styleBlackMenuTrigger(trigger ui.Element, tokens ui.Reader[*theme.Tokens], 
 			dis,
 			activeOrFocus,
 			hoveredSig.Get(),
-			tok.Focus.Ring,
-			tok.Border.Strong,
+			toRGBA8(tok.Focus.Ring),
+			toRGBA8(tok.Border.Strong),
 		)
 		if !clearFace {
 			return s.Attr{}
 		}
 		if applyBorder {
-			return s.Of(s.Background(s.Transparent), s.BorderColor(border))
+			return s.Of(s.Background(s.Transparent), s.BorderColor(fromRGBA8(border)))
 		}
 		return s.Background(s.Transparent)
 	}))

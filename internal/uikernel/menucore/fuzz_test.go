@@ -5,11 +5,43 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
-// FuzzIdentityDisambiguation tests OccurrenceTracker, EncodeWidgetKey,
-// ActionItemKey, and FindOccurrenceIndex against an independent counting map
-// oracle across arbitrary empty, duplicate, NUL-prefixed, and colon-heavy IDs.
+type fuzzEntry struct {
+	meta     SearchEntryMeta
+	children fuzzGroups
+}
+
+type fuzzGroup struct {
+	id    string
+	items []fuzzEntry
+}
+
+type fuzzGroups []fuzzGroup
+
+func (g fuzzGroups) GroupCount() int               { return len(g) }
+func (g fuzzGroups) GroupID(gi int) string         { return g[gi].id }
+func (g fuzzGroups) EntryCount(gi int) int         { return len(g[gi].items) }
+func (g fuzzGroups) EntryID(gi, ii int) string     { return g[gi].items[ii].meta.ID }
+func (g fuzzGroups) EntryDisabled(gi, ii int) bool { return g[gi].items[ii].meta.Disabled }
+func (g fuzzGroups) EntryChildren(gi, ii int) GroupList {
+	if len(g[gi].items[ii].children) == 0 {
+		return nil
+	}
+	return g[gi].items[ii].children
+}
+func (g fuzzGroups) SliceKey() any {
+	if len(g) == 0 {
+		return nil
+	}
+	return &g[0]
+}
+
+// FuzzIdentityDisambiguation tests OccurrenceTracker and FindOccurrenceIndex
+// against an independent counting map oracle across arbitrary empty, duplicate,
+// NUL-prefixed, and colon-heavy IDs.
 func FuzzIdentityDisambiguation(f *testing.F) {
 	f.Add([]byte{0, 1, 2, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17}, "obj:1")
 	f.Add([]byte{0, 0, 0, 0, 1, 1, 2, 2}, "")
@@ -17,7 +49,7 @@ func FuzzIdentityDisambiguation(f *testing.F) {
 
 	vocab := []string{"", "a", "b", "dup", "\x00", "\x001:a", "\x001:", "1:a", "a:1", "am-cancel", "cancel-confirmation", "x", "y", "z", "p", "q", "r", "s", "t", "u"}
 
-	f.Fuzz(func(t *testing.T, data []byte, objectID string) {
+	f.Fuzz(func(t *testing.T, data []byte, _ string) {
 		n := min(len(data), 300)
 		ids := make([]string, n)
 		for i := range n {
@@ -38,8 +70,6 @@ func FuzzIdentityDisambiguation(f *testing.F) {
 		}
 
 		var tracker OccurrenceTracker
-		widgetSeen := make(map[string]int, n)
-		actionSeen := make(map[string]int, n)
 		idAt := func(i int) string { return ids[i] }
 
 		for i, id := range ids {
@@ -47,21 +77,6 @@ func FuzzIdentityDisambiguation(f *testing.F) {
 			if got != wantKeys[i] || !got.Valid() {
 				t.Fatalf("idx %d: tracker.Next(%q) = %+v, want %+v", i, id, got, wantKeys[i])
 			}
-			wk := EncodeWidgetKey(got)
-			if prev, dup := widgetSeen[wk]; dup {
-				t.Fatalf("EncodeWidgetKey collision between %d (%+v) and %d (%+v): %q", prev, wantKeys[prev], i, got, wk)
-			}
-			widgetSeen[wk] = i
-
-			ak := ActionItemKey(objectID, got)
-			if ak == "am-cancel" {
-				t.Fatalf("ActionItemKey collided with am-cancel for (%q, %+v)", objectID, got)
-			}
-			if prev, dup := actionSeen[ak]; dup {
-				t.Fatalf("ActionItemKey collision between %d and %d: %q", prev, i, ak)
-			}
-			actionSeen[ak] = i
-
 			if resolved := FindOccurrenceIndex(len(ids), got, idAt); resolved != i {
 				t.Fatalf("FindOccurrenceIndex(%+v) = %d, want %d", got, resolved, i)
 			}
@@ -85,18 +100,6 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 	f.Add([]byte{0, 128, 64, 32, 16, 8, 4, 2, 1}, "É")
 	f.Add([]byte{255, 254, 253, 0, 1, 2}, "  ")
 
-	type fEntry struct {
-		meta     SearchEntryMeta
-		children []struct {
-			id    string
-			items []fEntry
-		}
-	}
-	type fGroup = struct {
-		id    string
-		items []fEntry
-	}
-
 	labels := []string{"", "Core", "Workspace", "Éclair", "Filter", "Status", "Agent", "Ask", "中文"}
 
 	f.Fuzz(func(t *testing.T, data []byte, query string) {
@@ -109,13 +112,13 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 			pos++
 			return b
 		}
-		var buildGroups func(depth int) []fGroup
-		buildGroups = func(depth int) []fGroup {
+		var buildGroups func(depth int) fuzzGroups
+		buildGroups = func(depth int) fuzzGroups {
 			if depth > 3 {
 				return nil
 			}
 			gc := int(nextByte()%3) + 1
-			gs := make([]fGroup, gc)
+			gs := make(fuzzGroups, gc)
 			for gi := range gc {
 				gb := nextByte()
 				gid := ""
@@ -123,7 +126,7 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 					gid = "g" + string('a'+gb%4)
 				}
 				ic := int(nextByte() % 4)
-				items := make([]fEntry, ic)
+				items := make([]fuzzEntry, ic)
 				for ii := range ic {
 					eb := nextByte()
 					id := ""
@@ -134,11 +137,11 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 					val := labels[int(nextByte())%len(labels)]
 					desc := labels[int(nextByte())%len(labels)]
 					dis := eb&0x40 != 0
-					var ch []fGroup
+					var ch fuzzGroups
 					if depth < 3 && eb&0x80 != 0 {
 						ch = buildGroups(depth + 1)
 					}
-					items[ii] = fEntry{
+					items[ii] = fuzzEntry{
 						meta: SearchEntryMeta{
 							ID: id, Label: lbl, Value: val, Description: desc,
 							Disabled: dis, HasChildren: len(ch) > 0,
@@ -146,17 +149,17 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 						children: ch,
 					}
 				}
-				gs[gi] = fGroup{id: gid, items: items}
+				gs[gi] = fuzzGroup{id: gid, items: items}
 			}
 			return gs
 		}
 
 		root := buildGroups(0)
-		q := strings.ToLower(strings.TrimSpace(query))
+		q := NormalizeQuery(query)
 
 		// Independent DFS reference oracle recording exact target item pointers.
 		type oracleHit struct {
-			target   *fEntry
+			target   *fuzzEntry
 			id       string
 			disabled bool
 			category string
@@ -168,8 +171,8 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 				strings.Contains(strings.ToLower(m.Value), q) ||
 				strings.Contains(strings.ToLower(m.Description), q)
 		}
-		var walkLeaves func(gs []fGroup, cat string, ancDis bool)
-		walkLeaves = func(gs []fGroup, cat string, ancDis bool) {
+		var walkLeaves func(gs fuzzGroups, cat string, ancDis bool)
+		walkLeaves = func(gs fuzzGroups, cat string, ancDis bool) {
 			for gi := range gs {
 				for ii := range gs[gi].items {
 					e := &gs[gi].items[ii]
@@ -204,7 +207,7 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 
 		var scratch SearchScratch
 		run := func(sc *SearchScratch) ([]oracleHit, []FilteredEntry) {
-			levels := [][]fGroup{root}
+			levels := []fuzzGroups{root}
 			fg := FilterGroups(
 				sc, query,
 				func(lvl int) int { return len(levels[lvl]) },
@@ -250,14 +253,11 @@ func FuzzSubmenuSearchAndFilter(f *testing.F) {
 		}
 		for idx, fe := range entries {
 			cloned := CloneEntryPath(fe.Path)
-			resolved, ancDis := ResolveEntryPath(
-				root, cloned,
-				func(g *fGroup) string { return g.id },
-				func(g *fGroup) []fEntry { return g.items },
-				func(e *fEntry) string { return e.meta.ID },
-				func(e *fEntry) bool { return e.meta.Disabled },
-				func(e *fEntry) []fGroup { return e.children },
-			)
+			gl, gi, ii, ancDis := ResolveEntryPath(root, cloned)
+			if gl == nil {
+				t.Fatalf("idx %d: ResolveEntryPath returned nil for path %+v", idx, cloned)
+			}
+			resolved := &gl.(fuzzGroups)[gi].items[ii]
 			if resolved != want[idx].target {
 				t.Fatalf("idx %d: ResolveEntryPath resolved %p, want exact target %p for path %+v", idx, resolved, want[idx].target, cloned)
 			}
@@ -292,8 +292,8 @@ func FuzzPopupPlacementAndGeometry(f *testing.F) {
 			}
 		}
 
-		maxVW := max(float32(0), nonNegFinite(vw)-24)
-		maxVH := max(float32(0), nonNegFinite(vh)-24)
+		maxVW := max(float32(0), kernelbase.ClampNonNeg32(vw)-24)
+		maxVH := max(float32(0), kernelbase.ClampNonNeg32(vh)-24)
 
 		pw := PanelWidthWithFloor(vw, width, minFloor, nested)
 		checkFiniteNonNeg("PanelWidthWithFloor", pw)
@@ -322,38 +322,6 @@ func FuzzPopupPlacementAndGeometry(f *testing.F) {
 			t.Fatalf("PopupMaxHeight=%v exceeded viewport budget %v", mh, maxVH)
 		}
 
-		spec := MenuAttachment(p, width)
-		checkFiniteNonNeg("MenuAttachment.Top", spec.Margins.Top)
-		checkFiniteNonNeg("MenuAttachment.Bottom", spec.Margins.Bottom)
-		checkFiniteNonNeg("MenuAttachment.Start", spec.Margins.Start)
-		checkFiniteNonNeg("MenuAttachment.End", spec.Margins.End)
-
-		sub := SubmenuAttachment(width, minFloor)
-		checkFiniteNonNeg("SubmenuAttachment.Start", sub.Margins.Start)
-
-		// PopupTrack must stabilize on identical repeated inputs (including NaN/Inf).
-		var track PopupTrack
-		_ = track.Update(vw, vh, r)
-		if track.Update(vw, vh, r) {
-			t.Fatalf("PopupTrack failed to stabilize on repeated input (%v,%v,%+v)", vw, vh, r)
-		}
-
-		// AnchorMemory must stay invariant across a vertical native flip.
-		var mem AnchorMemory
-		askedAt, askedSelf := AnchorBottomStart, AnchorTopStart
-		if pByte&1 != 0 {
-			askedAt, askedSelf = AnchorTopStart, AnchorBottomStart
-		}
-		a1, s1 := mem.Resolve(askedAt, askedSelf)
-		if a1 != askedAt || s1 != askedSelf {
-			t.Fatalf("initial AnchorMemory resolve altered anchors")
-		}
-		mem.RecordPlaced(askedSelf, askedAt)
-		a2, s2 := mem.Resolve(askedSelf, askedAt)
-		if a2 != askedAt || s2 != askedSelf {
-			t.Fatalf("AnchorMemory did not preserve asked anchors across flip")
-		}
-
 		// ActionMenu height & lateral attach-after oracle.
 		amH := ActionMenuMaxHeight(vh, reqH)
 		checkFiniteNonNeg("ActionMenuMaxHeight", amH)
@@ -362,13 +330,13 @@ func FuzzPopupPlacementAndGeometry(f *testing.F) {
 
 		gotAfter := ShouldAttachActionMenuAfter(vh, r, reqH, estH)
 		wantAfter := false
-		if isFiniteRect(r) && (r.W > 0 || r.H > 0) {
-			vhClean := nonNegFinite(vh)
+		if kernelbase.IsFiniteRect(r) && (r.W > 0 || r.H > 0) {
+			vhClean := kernelbase.ClampNonNeg32(vh)
 			maxPanel := max(float32(0), vhClean-24)
 			capH := min(amH, maxPanel)
-			up := saturateFloat32(float64(r.Y) - 12 - 4)
-			down := saturateFloat32(float64(vhClean) - float64(r.Y) - float64(r.H) - 12 - 4)
-			wantAfter = min(nonNegFinite(estH), capH) > max(up, down)
+			up := saturateNonNeg32(float64(r.Y) - 12 - 4)
+			down := saturateNonNeg32(float64(vhClean) - float64(r.Y) - float64(r.H) - 12 - 4)
+			wantAfter = min(kernelbase.ClampNonNeg32(estH), capH) > max(up, down)
 		}
 		if gotAfter != wantAfter {
 			t.Fatalf("ShouldAttachActionMenuAfter(%v, %+v, %v, %v) = %v, want %v", vh, r, reqH, estH, gotAfter, wantAfter)
@@ -590,28 +558,17 @@ func FuzzStateAndHoldColorLifecycle(f *testing.F) {
 		}
 
 		// Independent WCAG 2.1 contrast & non-panic invariants for arbitrary highlight & switch travel.
-		opsSRGB := testColorOps()
 		pal := sampleHoldPalette(a&1 != 0, a&2 != 0, a&4 != 0)
-		customBg := testRGBA{r, g, b, a}
-		customFg := testRGBA{255 - r, 255 - g, 255 - b, 255}
+		customBg := testRGBA{R: r, G: g, B: b, A: a}
+		customFg := testRGBA{R: 255 - r, G: 255 - g, B: 255 - b, A: 255}
 		danger := a&8 != 0
-		pbCalls := 0
-		hc := ResolveHoldColors(opsSRGB, &pal, HoldColorSpec[testRGBA]{
+		hc := ResolveHoldColors(&pal, HoldColorSpec{
 			Danger:        danger,
 			Pressed:       a&16 != 0,
 			HasHighlight:  true,
 			HighlightBg:   customBg,
 			HighlightText: customFg,
-		}, func() testRGBA {
-			pbCalls++
-			return testRGBA{0, 0, 0, 255}
 		}, nil)
-		if pal.FlatRestingSurface && !danger && pbCalls != 0 {
-			t.Fatalf("plain OLED hold evaluated pureBlackFn %d times, want 0", pbCalls)
-		}
-		if pbCalls > 1 {
-			t.Fatalf("ResolveHoldColors evaluated pureBlackFn %d times, want <= 1", pbCalls)
-		}
 		if hc.Edge == (testRGBA{}) {
 			t.Fatalf("ResolveHoldColors returned empty edge for bg=%+v fg=%+v", customBg, customFg)
 		}
@@ -622,7 +579,7 @@ func FuzzStateAndHoldColorLifecycle(f *testing.F) {
 		}
 
 		pos := float32(a) / 255
-		track, thumb := ResolveSwitchColors(opsSRGB, pal.SurfaceInset, pal.SurfaceCanvas, pal.StatusInfoFill, pal.TextPrimary, pal.TextSecondary, pal.TextMuted, pal.StatusDangerOnFill, pal.SurfaceOverlay, pal.FlatRestingSurface, pos)
+		track, thumb := ResolveSwitchColors(pal.SurfaceInset, pal.SurfaceCanvas, pal.StatusInfoFill, pal.TextPrimary, pal.TextSecondary, pal.TextMuted, pal.StatusDangerOnFill, pal.SurfaceOverlay, pal.FlatRestingSurface, pos)
 		backdrop := wcag21Composite(track, pal.SurfaceOverlay)
 		if cr := wcag21ContrastRatio(thumb, backdrop); cr < contrastNonText-0.05 {
 			t.Fatalf("ResolveSwitchColors independent WCAG contrast %.2f < 3.0 at pos=%.2f (flat=%v)", cr, pos, pal.FlatRestingSurface)

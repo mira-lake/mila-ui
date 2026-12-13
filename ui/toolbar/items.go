@@ -421,10 +421,10 @@ func renderInlineSwitch(
 		tokens.Get().ConfigureFocusRing(elem, false).FocusRingOffset(1)
 	})
 
-	faceMemo := ui.NewMemoFunc(func() *toolbarcore.InlineFaceResult[s.Color] {
+	faceMemo := ui.NewMemoFunc(func() *toolbarcore.InlineFaceResult {
 		tok := tokens.Get()
 		it := readItem()
-		snapshot := toolbarcore.ResolveSwitchFace(uiColorOps(tok), inlineFacePalette(tok), toolbarcore.SwitchFaceInput{
+		snapshot := toolbarcore.ResolveSwitchFace(inlineFacePalette(tok), toolbarcore.SwitchFaceInput{
 			Subtle:      it.Variant == VariantSubtle,
 			Unavailable: visualUnavail.Get(),
 			Hovered:     hoveredSig.Get(),
@@ -440,6 +440,8 @@ func renderInlineSwitch(
 		sz := readSize()
 		pad, gap := toolbarSizeSpacing(tok, sz)
 		face := faceMemo.Get()
+		bg := fromRGBA8(face.Background)
+		fg := fromRGBA8(face.Text)
 		attrs := []s.Attr{
 			s.Width(readWidth()),
 			s.Height(sz.Height()),
@@ -451,20 +453,21 @@ func renderInlineSwitch(
 			s.FontWeight(s.Medium),
 			s.Align(s.Center),
 			s.Justify(s.Center),
-			s.Background(face.Background),
-			s.TextColor(face.Text),
+			s.Background(bg),
+			s.TextColor(fg),
 		}
-		ov := []s.Attr{s.Background(face.Background), s.TextColor(face.Text)}
+		ov := []s.Attr{s.Background(bg), s.TextColor(fg)}
 		if face.ApplyBorder {
-			attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(face.Border))
-			ov = append(ov, s.BorderColor(face.Border))
+			border := fromRGBA8(face.Border)
+			attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(border))
+			ov = append(ov, s.BorderColor(border))
 		}
 		ovAttr := s.Of(ov...)
 		attrs = append(attrs, s.Hover(ovAttr), s.Pressed(ovAttr), s.Disabled(ovAttr))
 		return s.Of(attrs...)
 	}))
 
-	cutout := readers.Func[s.Color](func() s.Color { return faceMemo.Get().Cutout })
+	cutout := readers.Func[s.Color](func() s.Color { return fromRGBA8(faceMemo.Get().Cutout) })
 	decorateAccessibility(c, elem, readItem, readers.False)
 	renderInlineItemBody(elem, readItem, cutout, readSize, visualUnavail.Get, pressedSig.Get, reduced, tokens)
 	return elem

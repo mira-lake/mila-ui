@@ -122,7 +122,7 @@ func TestParseErrorsAndUnicodeLocations(t *testing.T) {
 	}
 }
 
-func TestValidateFormatAndDiagnose(t *testing.T) {
+func TestValidateAndFormat(t *testing.T) {
 	pairs := []envcore.Pair{
 		{Key: "API_SECRET", Value: "s3cr3t"},
 		{Key: "EMPTY_OK", Value: ""},
@@ -146,22 +146,5 @@ func TestValidateFormatAndDiagnose(t *testing.T) {
 
 	if out, err := envcore.Format(pairs); err == nil || out != "" {
 		t.Fatalf("Format succeeded on invalid pairs: %q %v", out, err)
-	}
-
-	diags := envcore.Diagnose(pairs)
-	wantDiags := []envcore.Diagnostic{
-		{Row: 1, Severity: envcore.SeverityWarning, Code: "sensitive", Key: "API_SECRET"},
-		{Row: 2, Severity: envcore.SeverityWarning, Code: "empty_value", Key: "EMPTY_OK"},
-		{Row: 3, Severity: envcore.SeverityError, Code: "name", Key: ""},
-		{Row: 4, Severity: envcore.SeverityError, Code: "duplicate", Key: "DUP"},
-		{Row: 5, Severity: envcore.SeverityError, Code: "duplicate", Key: "DUP"},
-		{Row: 6, Severity: envcore.SeverityError, Code: "text", Key: "BAD_VAL"},
-	}
-	if !slices.Equal(diags, wantDiags) {
-		t.Fatalf("Diagnose = %+v, want %+v", diags, wantDiags)
-	}
-
-	if envcore.IsSensitiveKey("") || envcore.IsSensitiveKey("APP_ENV") || !envcore.IsSensitiveKey("db_password") || !envcore.IsSensitiveKey("GITHUB_TOKEN") {
-		t.Fatal("IsSensitiveKey mismatch")
 	}
 }

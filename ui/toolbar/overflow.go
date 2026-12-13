@@ -494,7 +494,7 @@ func (m *overflowMenu) groups(
 	readGroups func() []menu.MenuGroup,
 	pathPrefix toolbarcore.MenuPath,
 	readPrefixWidth func() float32,
-	ancestors *toolbarcore.AncestorChain[menu.MenuGroup],
+	ancestors *toolbarcore.AncestorChain,
 ) {
 	snapMemo := ui.NewMemoFunc(func() *subLevelSnap {
 		snapshot := snapshotMenuGroups(readGroups())

@@ -97,7 +97,7 @@ func windowsBreadcrumbs(norm string) []Segment {
 	case strings.HasPrefix(norm, `\`):
 		cur, rest = `\`, norm[1:]
 		segs = append(segs, Segment{Label: cur, Path: cur, IsRoot: true})
-	case len(norm) >= 3 && norm[2] == '\\' && hasWindowsDrive(norm):
+	case len(norm) >= 3 && norm[2] == '\\' && HasWindowsDrive(norm):
 		root := norm[:3]
 		segs = append(segs, Segment{Label: root, Path: root, IsRoot: true})
 		cur = root

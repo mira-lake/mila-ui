@@ -5,6 +5,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Format identifies one of the four textual CSS color representations.
@@ -320,7 +322,7 @@ func parseFiniteFloat(s string) (float64, bool) {
 		return 0, false
 	}
 	v, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+	if err != nil || !kernelbase.IsFinite64(v) {
 		return 0, false
 	}
 	return v, true

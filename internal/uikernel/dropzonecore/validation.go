@@ -1,11 +1,11 @@
 package dropzonecore
 
 import (
-	"fmt"
-	"math"
 	"path/filepath"
-	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -227,7 +227,7 @@ func (a *BatchAdmitter) Evaluate(in CandidateInput) (AdmittedCandidate, Admissio
 	if a == nil {
 		return AdmittedCandidate{}, AdmitOverflow
 	}
-	name := NormalizeCandidateName(in.Name, in.Path)
+	name := normalizeCandidateName(in.Name, in.Path)
 	mimeType := in.MIMEType
 	if mimeType == "" {
 		mimeType = InferMIMEType(name)
@@ -263,15 +263,14 @@ func (a *BatchAdmitter) Evaluate(in CandidateInput) (AdmittedCandidate, Admissio
 		Name:       name,
 		MIMEType:   mimeType,
 		Size:       size,
-		Source:     ResolveSource(in.Source, in.Path),
+		Source:     resolveSource(in.Source, in.Path),
 		Category:   ClassifyFile(name, mimeType),
 		TooLarge:   a.policy.MaxSize > 0 && size > a.policy.MaxSize,
 		Unreadable: in.ReadError != "",
 	}, AdmitOK
 }
 
-// NormalizeCandidateName trims name, falling back to path's base name or "attachment".
-func NormalizeCandidateName(name, path string) string {
+func normalizeCandidateName(name, path string) string {
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" && path != "" {
 		trimmed = filepath.Base(path)
@@ -282,8 +281,7 @@ func NormalizeCandidateName(name, path string) string {
 	return trimmed
 }
 
-// ResolveSource maps SourceInitial to SourcePath when path is non-empty, or SourceMemory otherwise.
-func ResolveSource(source SourceKind, path string) SourceKind {
+func resolveSource(source SourceKind, path string) SourceKind {
 	if source != SourceInitial {
 		return source
 	}
@@ -295,13 +293,7 @@ func ResolveSource(source SourceKind, path string) SourceKind {
 
 // ClampPercent clamps v into [0, 100], mapping NaN and negative values to 0.
 func ClampPercent(v float32) float32 {
-	if math.IsNaN(float64(v)) || v <= 0 {
-		return 0
-	}
-	if v >= 100 {
-		return 100
-	}
-	return v
+	return kernelbase.Clamp32(v, 0, 100)
 }
 
 // ValidBitmapDimensions reports whether (w, h) fits within thumbnail decode limits.
@@ -315,22 +307,29 @@ func ValidBitmapDimensions(w, h int) bool {
 // FormatFileSize formats a byte count into a human-readable B, KB, or MB string.
 func FormatFileSize(bytes int64) string {
 	const kib, mib = 1 << 10, 1 << 20
+	var buf [32]byte
+	out := buf[:0]
 	switch {
 	case bytes < kib:
-		return fmt.Sprintf("%d B", max(bytes, 0))
+		out = strconv.AppendInt(out, max(bytes, 0), 10)
+		out = append(out, " B"...)
 	case bytes < mib:
-		return fmt.Sprintf("%d KB", (bytes+kib/2)/kib)
+		out = strconv.AppendInt(out, (bytes+kib/2)/kib, 10)
+		out = append(out, " KB"...)
 	case bytes < 10*mib:
 		tenths := (bytes*10 + mib/2) / mib
+		out = strconv.AppendInt(out, tenths/10, 10)
 		if fraction := tenths % 10; fraction != 0 {
-			return fmt.Sprintf("%d.%d MB", tenths/10, fraction)
+			out = append(out, '.', byte('0'+fraction))
 		}
-		return fmt.Sprintf("%d MB", tenths/10)
+		out = append(out, " MB"...)
 	default:
 		// Round the remainder so even the largest int64 file size stays exact.
 		whole, remainder := bytes/mib, bytes%mib
-		return fmt.Sprintf("%d MB", whole+(remainder+mib/2)/mib)
+		out = strconv.AppendInt(out, whole+(remainder+mib/2)/mib, 10)
+		out = append(out, " MB"...)
 	}
+	return string(out)
 }
 
 // ParseAccept parses a comma-separated accept rule such as ".pdf,image/*,video/mp4"
@@ -347,13 +346,13 @@ func ParseAccept(accept string) FilterSpec {
 		}
 		if strings.HasPrefix(token, ".") {
 			ext := strings.TrimPrefix(token, ".")
-			if ext != "" && !slices.Contains(spec.Extensions, ext) {
+			if ext != "" && !kernelbase.StringsContains(spec.Extensions, ext) {
 				spec.Extensions = append(spec.Extensions, ext)
 			}
 			continue
 		}
 		if strings.Contains(token, "/") {
-			if !slices.Contains(spec.MIMETypes, token) {
+			if !kernelbase.StringsContains(spec.MIMETypes, token) {
 				spec.MIMETypes = append(spec.MIMETypes, token)
 			}
 		}

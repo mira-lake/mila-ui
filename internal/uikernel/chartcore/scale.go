@@ -5,6 +5,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // MaxDrawableValue bounds observation magnitudes so sums, differences, and
@@ -18,9 +20,7 @@ const MinTickSpan = 4 * 0x1p-1022
 const maxGeneratedTicks = 4096
 
 // Rect is an axis-aligned rectangle in device-independent coordinates.
-type Rect struct {
-	X, Y, W, H float32
-}
+type Rect = kernelbase.Rect
 
 // Point2D is a two-dimensional coordinate in device-independent pixels.
 type Point2D struct {
@@ -125,23 +125,17 @@ func (e *ValueExtent) Include(v float64) {
 
 // IsFinite reports whether v is neither NaN nor infinite.
 func IsFinite(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
+	return kernelbase.IsFinite64(v)
 }
 
 // FinitePositive reports whether v is finite and strictly greater than zero.
 func FinitePositive(v float32) bool {
-	return v > 0 && !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
+	return kernelbase.PosFinite32(v)
 }
 
 // Clamp01 clamps v into [0, 1], mapping NaN to 0.
 func Clamp01(v float32) float32 {
-	if math.IsNaN(float64(v)) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
+	return kernelbase.Clamp01(v)
 }
 
 // SameValue compares two float64 samples bit-for-bit so signed zeros and NaN

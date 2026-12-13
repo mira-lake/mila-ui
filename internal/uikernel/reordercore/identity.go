@@ -1,6 +1,6 @@
 package reordercore
 
-import "slices"
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 // IdentityState tracks the active item ID snapshot, ID uniqueness validation,
 // and last resting order used to detect host-driven FLIP permutations.
@@ -13,7 +13,7 @@ type IdentityState struct {
 // SyncItems refreshes the item ID snapshot in s when items changes, validates
 // that all IDs are non-empty and unique, and invokes pruneStale with the
 // current ID membership set and validity flag whenever the snapshot changed.
-func SyncItems[L ItemList](s *IdentityState, items L, pruneStale func(present map[string]struct{}, idsValid bool)) bool {
+func SyncItems(s *IdentityState, items ItemList, pruneStale func(present map[string]struct{}, idsValid bool)) bool {
 	if s == nil {
 		return false
 	}
@@ -36,7 +36,7 @@ func SyncItems[L ItemList](s *IdentityState, items L, pruneStale func(present ma
 // RecordIdleOrder captures the current item ID snapshot as the resting order
 // once the list and every row have positive finite measured bounds.
 func (s *IdentityState) RecordIdleOrder(listBounds Rect, rowCount int, rowBounds func(int) Rect) {
-	if s == nil || slices.Equal(s.LastIDs, s.ItemIDs) || !isFiniteRect(listBounds) || listBounds.W <= 0 {
+	if s == nil || kernelbase.StringsEqual(s.LastIDs, s.ItemIDs) || !kernelbase.IsFiniteRect(listBounds) || listBounds.W <= 0 {
 		return
 	}
 	if rowCount != len(s.ItemIDs) || (rowCount > 0 && rowBounds == nil) {
@@ -44,7 +44,7 @@ func (s *IdentityState) RecordIdleOrder(listBounds Rect, rowCount int, rowBounds
 	}
 	for i := range rowCount {
 		b := rowBounds(i)
-		if !isFiniteRect(b) || b.H <= 0 {
+		if !kernelbase.IsFiniteRect(b) || b.H <= 0 {
 			return
 		}
 	}
@@ -62,7 +62,10 @@ func (s *IdentityState) ClearIdleGeometry() {
 }
 
 // SnapshotIDs returns a newly allocated slice of item IDs from items.
-func SnapshotIDs[L ItemList](items L) []string {
+func SnapshotIDs(items ItemList) []string {
+	if items == nil {
+		return make([]string, 0)
+	}
 	n := items.Len()
 	ids := make([]string, n)
 	for i := range n {
@@ -72,7 +75,10 @@ func SnapshotIDs[L ItemList](items L) []string {
 }
 
 // EqualIDs reports whether ids matches items' IDs element-for-element.
-func EqualIDs[L ItemList](ids []string, items L) bool {
+func EqualIDs(ids []string, items ItemList) bool {
+	if items == nil {
+		return len(ids) == 0
+	}
 	n := items.Len()
 	if len(ids) != n {
 		return false
@@ -88,25 +94,18 @@ func EqualIDs[L ItemList](ids []string, items L) bool {
 // SameIDSet reports whether ids and items contain the exact same non-empty set
 // of unique IDs in any order. Callers must ensure both sequences have unique
 // IDs (as guaranteed when IDsValid is true).
-func SameIDSet[L ItemList](ids []string, items L) bool {
+func SameIDSet(ids []string, items ItemList) bool {
+	if items == nil {
+		return false
+	}
 	n := items.Len()
 	if len(ids) != n || n == 0 {
 		return false
 	}
-	if n <= 24 {
-		for _, id := range ids {
-			if ItemIndexByID(items, id) < 0 {
-				return false
-			}
-		}
-		return true
-	}
-	have := make(map[string]struct{}, len(ids))
-	for _, id := range ids {
-		have[id] = struct{}{}
-	}
+	var set kernelbase.SmallStringSet
+	set.Reset(ids)
 	for i := range n {
-		if _, ok := have[items.ItemMeta(i).ID]; !ok {
+		if !set.Contains(items.ItemMeta(i).ID) {
 			return false
 		}
 	}
@@ -115,8 +114,8 @@ func SameIDSet[L ItemList](ids []string, items L) bool {
 
 // ItemIndexByID returns the first index in items whose ID equals id, or -1
 // when id is empty or absent.
-func ItemIndexByID[L ItemList](items L, id string) int {
-	if id == "" {
+func ItemIndexByID(items ItemList, id string) int {
+	if items == nil || id == "" {
 		return -1
 	}
 	n := items.Len()
@@ -133,9 +132,12 @@ func ItemIndexByID[L ItemList](items L, id string) int {
 // eligibility slice, and optional canStart policy predicate. When both
 // eligible and canStart are nil, it returns nil and true so callers skip
 // per-row lookups.
-func PrepareMovable[L ItemList](dst []bool, items L, eligible []bool, canStart func(int) bool) (movable []bool, anyMovable bool) {
+func PrepareMovable(dst []bool, items ItemList, eligible []bool, canStart func(int) bool) (movable []bool, anyMovable bool) {
 	if eligible == nil && canStart == nil {
 		return nil, true
+	}
+	if items == nil {
+		return nil, false
 	}
 	n := items.Len()
 	if n == 0 {
@@ -250,8 +252,8 @@ func (f *FocusState) RequestReveal(id string) {
 // ConsumePendingFocus resolves PendingFocusID in f against items when the item
 // is present, enabled, and movable. It returns the ID to focus and clears
 // PendingFocusID when satisfied.
-func ConsumePendingFocus[L ItemList](f *FocusState, items L, canReorder bool, movableAt func(int) bool) (string, bool) {
-	if f == nil || f.PendingFocusID == "" {
+func ConsumePendingFocus(f *FocusState, items ItemList, canReorder bool, movableAt func(int) bool) (string, bool) {
+	if f == nil || f.PendingFocusID == "" || items == nil {
 		return "", false
 	}
 	idx := ItemIndexByID(items, f.PendingFocusID)
@@ -284,7 +286,7 @@ func (f *FocusState) ReconcileKeyboardFocus(available, idsValid, canReorder bool
 
 // ConsumeReveal resolves and clears RevealID in f, returning the target row
 // index when a scroll target is active and the item is present.
-func ConsumeReveal[L ItemList](f *FocusState, items L, hasScroll bool) (int, bool) {
+func ConsumeReveal(f *FocusState, items ItemList, hasScroll bool) (int, bool) {
 	if f == nil || f.RevealID == "" {
 		return -1, false
 	}

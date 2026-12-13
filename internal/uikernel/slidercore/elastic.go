@@ -3,6 +3,8 @@ package slidercore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Elastic rubber-band stretch constants in DIP.
@@ -154,11 +156,11 @@ func ComputeElasticFrame(in ElasticFrameInput, wake *ElasticWake, dst []ElasticB
 	drawSegments := ElasticDrawSegments(segments, r.W, m.MinPitch)
 	count := float32(drawSegments)
 
-	at := clampUnit32(in.At)
-	pointer := clampUnit32(in.Pointer)
-	drawBloom := clampUnit32(in.Bloom)
-	drawHold := clampUnit32(in.Hold)
-	drawPull := sanitizeFinite32(in.Pull)
+	at := kernelbase.Clamp01(in.At)
+	pointer := kernelbase.Clamp01(in.Pointer)
+	drawBloom := kernelbase.Clamp01(in.Bloom)
+	drawHold := kernelbase.Clamp01(in.Hold)
+	drawPull := kernelbase.FiniteOrZero32(in.Pull)
 	maxPull := float32(ElasticMaxPullDIP)
 	drawPull = max(-maxPull, min(maxPull, drawPull))
 

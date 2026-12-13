@@ -1,11 +1,11 @@
 package threadcore
 
 import (
-	"cmp"
-
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // ChangeScope identifies the comparison range displayed by ChangesPanel.
@@ -486,14 +486,14 @@ func (t *ChangesReviewTracker) PruneStale(liveDisplayKeys, liveEntryKeys map[Cha
 
 // DiffPoolEntryMeta represents one collapsed diff pool candidate for LRU
 // eviction.
-type DiffPoolEntryMeta[K comparable] struct {
-	Key      K
+type DiffPoolEntryMeta struct {
+	Key      ChangeEntryKey
 	LastUsed uint64
 }
 
 // EvictCollapsedPool invokes evict for the oldest entries in collapsed until at
 // most maxCap remain. The slice may be reordered in place without allocating.
-func EvictCollapsedPool[K comparable](collapsed []DiffPoolEntryMeta[K], maxCap int, evict func(K)) {
+func EvictCollapsedPool(collapsed []DiffPoolEntryMeta, maxCap int, evict func(ChangeEntryKey)) {
 	if maxCap < 0 {
 		maxCap = 0
 	}
@@ -536,12 +536,9 @@ func EvictCollapsedPool[K comparable](collapsed []DiffPoolEntryMeta[K], maxCap i
 		}
 		return
 	}
-	sort.Slice(collapsed, func(_i, _j int) bool {
-		return func(a, b DiffPoolEntryMeta[K]) int {
-			return cmp.Compare(a.LastUsed, b.LastUsed)
-		}(collapsed[_i], collapsed[_j]) < 0
-	},
-	)
+	sort.Slice(collapsed, func(i, j int) bool {
+		return collapsed[i].LastUsed < collapsed[j].LastUsed
+	})
 	if evict != nil {
 		for i := range n - maxCap {
 			evict(collapsed[i].Key)
@@ -550,28 +547,27 @@ func EvictCollapsedPool[K comparable](collapsed []DiffPoolEntryMeta[K], maxCap i
 }
 
 // ActiveChangeScope resolves the effective scope when scope or options may be empty.
-func ActiveChangeScope[S ~string](scope S, options []S) S {
+func ActiveChangeScope(scope ChangeScope, options []ChangeScope) ChangeScope {
 	if scope != "" {
 		return scope
 	}
 	if len(options) > 0 {
 		return options[0]
 	}
-	return S(defaultChangeScopes[0])
+	return defaultChangeScopes[0]
 }
 
 // ResolveChangeScopes returns the deduplicated selectable scope list and active
 // scope, ensuring active is always included.
-func ResolveChangeScopes[S ~string](scope S, options []S) ([]S, S) {
+func ResolveChangeScopes(scope ChangeScope, options []ChangeScope) ([]ChangeScope, ChangeScope) {
 	if len(options) == 0 {
 		active := scope
 		if active == "" {
-			active = S(defaultChangeScopes[0])
+			active = defaultChangeScopes[0]
 		}
-		seen := make(map[S]bool, len(defaultChangeScopes)+1)
-		out := make([]S, 0, len(defaultChangeScopes)+1)
-		for _, raw := range defaultChangeScopes {
-			sc := S(raw)
+		seen := make(map[ChangeScope]bool, len(defaultChangeScopes)+1)
+		out := make([]ChangeScope, 0, len(defaultChangeScopes)+1)
+		for _, sc := range defaultChangeScopes {
 			seen[sc] = true
 			out = append(out, sc)
 		}
@@ -584,9 +580,9 @@ func ResolveChangeScopes[S ~string](scope S, options []S) ([]S, S) {
 	if active == "" {
 		active = options[0]
 	}
-	seen := make(map[S]bool, len(options)+1)
-	out := make([]S, 0, len(options)+1)
-	add := func(sc S) {
+	seen := make(map[ChangeScope]bool, len(options)+1)
+	out := make([]ChangeScope, 0, len(options)+1)
+	add := func(sc ChangeScope) {
 		if sc == "" || seen[sc] {
 			return
 		}
@@ -600,17 +596,18 @@ func ResolveChangeScopes[S ~string](scope S, options []S) ([]S, S) {
 	return out, active
 }
 
-// DedupeChangeFiles drops empty-path entries and later duplicate (Path, Staged)
-// entries (or Path-only duplicates when allowStaging is false). Clean slices
-// return unmodified without cloning.
-func DedupeChangeFiles[T any](files []T, allowStaging bool, keyOf func(T) (filePath string, staged bool)) []T {
-	if len(files) == 0 {
-		return files
+// DedupeChangeFileIndices identifies non-empty-path entries dropping later
+// duplicate (Path, Staged) entries (or Path-only duplicates when allowStaging
+// is false). When every input entry is already clean and unique, it returns
+// (nil, true) so callers can reuse their input slice without cloning.
+func DedupeChangeFileIndices(count int, allowStaging bool, keyAt func(int) (filePath string, staged bool)) (indices []int, clean bool) {
+	if count <= 0 || keyAt == nil {
+		return nil, true
 	}
-	seen := make(map[ChangeEntryKey]bool, len(files))
-	clean := true
-	for i := range files {
-		p, staged := keyOf(files[i])
+	seen := make(map[ChangeEntryKey]bool, count)
+	clean = true
+	for i := range count {
+		p, staged := keyAt(i)
 		if p == "" {
 			clean = false
 			break
@@ -623,12 +620,12 @@ func DedupeChangeFiles[T any](files []T, allowStaging bool, keyOf func(T) (fileP
 		seen[k] = true
 	}
 	if clean {
-		return files
+		return nil, true
 	}
 	clear(seen)
-	out := make([]T, 0, len(files))
-	for i := range files {
-		p, staged := keyOf(files[i])
+	out := make([]int, 0, count)
+	for i := range count {
+		p, staged := keyAt(i)
 		if p == "" {
 			continue
 		}
@@ -637,25 +634,25 @@ func DedupeChangeFiles[T any](files []T, allowStaging bool, keyOf func(T) (fileP
 			continue
 		}
 		seen[k] = true
-		out = append(out, files[i])
+		out = append(out, i)
 	}
-	return out
+	return out, false
 }
 
 // DuplicateStagedPaths returns the set of file paths that appear in both staged
 // and unstaged groups when allowStaging is true, or nil when none do.
-func DuplicateStagedPaths[T any](files []T, allowStaging bool, keyOf func(T) (filePath string, staged bool)) map[string]bool {
-	if !allowStaging || len(files) < 2 {
+func DuplicateStagedPaths(count int, allowStaging bool, keyAt func(int) (filePath string, staged bool)) map[string]bool {
+	if !allowStaging || count < 2 || keyAt == nil {
 		return nil
 	}
 	const (
 		seenUnstaged uint8 = 1 << iota
 		seenStaged
 	)
-	flags := make(map[string]uint8, len(files))
+	flags := make(map[string]uint8, count)
 	var dups map[string]bool
-	for i := range files {
-		p, staged := keyOf(files[i])
+	for i := range count {
+		p, staged := keyAt(i)
 		if p == "" {
 			continue
 		}
@@ -674,63 +671,71 @@ func DuplicateStagedPaths[T any](files []T, allowStaging bool, keyOf func(T) (fi
 	return dups
 }
 
-// FilterChangeFiles filters files by HideTests and case-insensitive substring
-// query on Path. When neither filter is active, files is returned directly
-// without allocation.
-func FilterChangeFiles[T any](files []T, hideTests bool, query string, infoOf func(T) (filePath string, isTest bool)) []T {
+// FilterChangeFileIndices filters count files by hideTests and case-insensitive
+// substring query on Path. When neither filter is active, it returns (nil, true)
+// without allocation so callers can reuse their input slice directly.
+func FilterChangeFileIndices(count int, hideTests bool, query string, infoAt func(int) (filePath string, isTest bool)) (indices []int, allMatched bool) {
 	needle := NormalizeQuery(query)
 	if !hideTests && needle == "" {
-		return files
+		return nil, true
 	}
-	out := make([]T, 0, len(files))
-	for i := range files {
-		p, isTest := infoOf(files[i])
+	if count <= 0 || infoAt == nil {
+		return nil, false
+	}
+	out := make([]int, 0, count)
+	for i := range count {
+		p, isTest := infoAt(i)
 		if hideTests && isTest {
 			continue
 		}
 		if needle != "" && !ContainsFold(p, needle) {
 			continue
 		}
-		out = append(out, files[i])
+		out = append(out, i)
 	}
-	return out
+	return out, false
 }
 
-// SplitNoiseChangeFiles separates generated/lock noise files from normal files
-// when separate is true. When separate is false, files is returned directly.
-// infoOf supplies the entry path, its display base name (from
-// pathcore.SplitDisplayPath), and its generated flag.
-func SplitNoiseChangeFiles[T any](files []T, separate bool, infoOf func(T) (filePath, baseName string, isGenerated bool)) (normal, noise []T) {
+// SplitNoiseChangeFileIndices separates generated/lock noise file indices from
+// normal file indices when separate is true. When separate is false, it returns
+// (nil, nil, true) without allocation.
+func SplitNoiseChangeFileIndices(count int, separate bool, infoAt func(int) (filePath, baseName string, isGenerated bool)) (normal, noise []int, unsplit bool) {
 	if !separate {
-		return files, nil
+		return nil, nil, true
 	}
-	normal = make([]T, 0, len(files))
-	for i := range files {
-		p, baseName, isGen := infoOf(files[i])
+	if count <= 0 || infoAt == nil {
+		return nil, nil, false
+	}
+	normal = make([]int, 0, count)
+	for i := range count {
+		p, baseName, isGen := infoAt(i)
 		if p == "" {
 			continue
 		}
 		if IsNoiseChangeName(baseName, isGen) {
-			noise = append(noise, files[i])
+			noise = append(noise, i)
 		} else {
-			normal = append(normal, files[i])
+			normal = append(normal, i)
 		}
 	}
-	return normal, noise
+	return normal, noise, false
 }
 
-// PartitionChangeFiles divides non-empty-path files into staged and unstaged
-// slices preserving input order.
-func PartitionChangeFiles[T any](files []T, keyOf func(T) (filePath string, staged bool)) (staged, unstaged []T) {
-	for i := range files {
-		p, isStaged := keyOf(files[i])
+// PartitionChangeFileIndices divides non-empty-path file indices into staged
+// and unstaged index slices preserving input order.
+func PartitionChangeFileIndices(count int, keyAt func(int) (filePath string, staged bool)) (staged, unstaged []int) {
+	if count <= 0 || keyAt == nil {
+		return nil, nil
+	}
+	for i := range count {
+		p, isStaged := keyAt(i)
 		if p == "" {
 			continue
 		}
 		if isStaged {
-			staged = append(staged, files[i])
+			staged = append(staged, i)
 		} else {
-			unstaged = append(unstaged, files[i])
+			unstaged = append(unstaged, i)
 		}
 	}
 	return staged, unstaged
@@ -739,13 +744,13 @@ func PartitionChangeFiles[T any](files []T, keyOf func(T) (filePath string, stag
 // FindChangeFileIndex locates targetPath, preferring entries whose Staged flag
 // matches preferStaged when hasPrefer is true, falling back to the first path
 // match otherwise. Returns -1 when absent.
-func FindChangeFileIndex[T any](files []T, targetPath string, preferStaged, hasPrefer bool, keyOf func(T) (filePath string, staged bool)) int {
-	if targetPath == "" {
+func FindChangeFileIndex(count int, targetPath string, preferStaged, hasPrefer bool, keyAt func(int) (filePath string, staged bool)) int {
+	if targetPath == "" || count <= 0 || keyAt == nil {
 		return -1
 	}
 	fallback := -1
-	for i := range files {
-		p, staged := keyOf(files[i])
+	for i := range count {
+		p, staged := keyAt(i)
 		if p != targetPath {
 			continue
 		}
@@ -759,6 +764,27 @@ func FindChangeFileIndex[T any](files []T, targetPath string, preferStaged, hasP
 	return fallback
 }
 
+var noiseExactNames = [...]string{
+	"go.sum",
+	"bun.lock",
+	"yarn.lock",
+	"bun.lockb",
+	"cargo.lock",
+	"poetry.lock",
+	"gemfile.lock",
+	"composer.lock",
+	"pnpm-lock.yaml",
+	"package-lock.json",
+}
+
+var noiseSuffixes = [...]string{
+	".pb.go",
+	"_gen.go",
+	".gen.go",
+	".min.js",
+	".min.css",
+}
+
 // IsNoiseChangeName reports whether baseName (the display basename of a file
 // path) represents a generated, lock, or minified noise file. Pure-ASCII names
 // match in place without allocating; non-ASCII names normalize via strings.ToLower
@@ -770,59 +796,16 @@ func IsNoiseChangeName(baseName string, isGenerated bool) bool {
 	if baseName == "" {
 		return false
 	}
-	if !isASCIIString(baseName) {
-		lower := strings.ToLower(baseName)
-		return isLowerNoiseName(lower) || hasLowerNoiseSuffix(lower)
+	name := baseName
+	if !kernelbase.IsASCII(baseName) {
+		name = strings.ToLower(baseName)
 	}
-	return equalFoldASCIINoiseName(baseName) || hasFoldASCIINoiseSuffix(baseName)
-}
-
-func isLowerNoiseName(lower string) bool {
-	switch lower {
-	case "go.sum", "bun.lock", "yarn.lock", "bun.lockb", "cargo.lock",
-		"poetry.lock", "gemfile.lock", "composer.lock", "pnpm-lock.yaml", "package-lock.json":
-		return true
-	default:
-		return false
-	}
-}
-
-func hasLowerNoiseSuffix(lower string) bool {
-	for _, suffix := range [...]string{".pb.go", "_gen.go", ".gen.go", ".min.js", ".min.css"} {
-		if strings.HasSuffix(lower, suffix) {
+	for _, exact := range noiseExactNames {
+		if len(name) == len(exact) && strings.EqualFold(name, exact) {
 			return true
 		}
 	}
-	return false
-}
-
-func equalFoldASCIINoiseName(name string) bool {
-	switch len(name) {
-	case 6:
-		return strings.EqualFold(name, "go.sum")
-	case 8:
-		return strings.EqualFold(name, "bun.lock")
-	case 9:
-		return strings.EqualFold(name, "yarn.lock") || strings.EqualFold(name, "bun.lockb")
-	case 10:
-		return strings.EqualFold(name, "cargo.lock")
-	case 11:
-		return strings.EqualFold(name, "poetry.lock")
-	case 12:
-		return strings.EqualFold(name, "gemfile.lock")
-	case 13:
-		return strings.EqualFold(name, "composer.lock")
-	case 14:
-		return strings.EqualFold(name, "pnpm-lock.yaml")
-	case 17:
-		return strings.EqualFold(name, "package-lock.json")
-	default:
-		return false
-	}
-}
-
-func hasFoldASCIINoiseSuffix(name string) bool {
-	for _, suffix := range [...]string{".pb.go", "_gen.go", ".gen.go", ".min.js", ".min.css"} {
+	for _, suffix := range noiseSuffixes {
 		if len(name) >= len(suffix) && strings.EqualFold(name[len(name)-len(suffix):], suffix) {
 			return true
 		}
@@ -851,13 +834,19 @@ type ChangesTreeSig struct {
 	Deleted uint64
 }
 
-// ChangesFilesMatchSnapshot reports whether files match snapshot entry-for-entry.
-func ChangesFilesMatchSnapshot[T any](snapshot []ChangesTreeSig, files []T, sigOf func(T) ChangesTreeSig) bool {
-	if len(snapshot) != len(files) {
+// ChangesFilesMatchSnapshot reports whether count files match snapshot entry-for-entry.
+func ChangesFilesMatchSnapshot(snapshot []ChangesTreeSig, count int, sigAt func(int) ChangesTreeSig) bool {
+	if len(snapshot) != count {
 		return false
 	}
-	for i := range files {
-		sig := sigOf(files[i])
+	if count == 0 {
+		return true
+	}
+	if sigAt == nil {
+		return false
+	}
+	for i := range count {
+		sig := sigAt(i)
 		if sig.Path == "" || snapshot[i] != sig {
 			return false
 		}
@@ -912,18 +901,18 @@ func FormatNoteLocation(filePath string, line, endLine int) string {
 	return b.String()
 }
 
-// FormatReviewNotes formats a slice of review notes as newline-delimited
+// FormatReviewNotes formats count review notes as newline-delimited
 // "location: body" lines for clipboard copy.
-func FormatReviewNotes[T any](notes []T, partsOf func(T) (filePath string, line, endLine int, body string)) string {
-	if len(notes) == 0 {
+func FormatReviewNotes(count int, partsAt func(int) (filePath string, line, endLine int, body string)) string {
+	if count <= 0 || partsAt == nil {
 		return ""
 	}
 	var b strings.Builder
-	for i := range notes {
+	for i := range count {
 		if i > 0 {
 			b.WriteByte('\n')
 		}
-		p, line, endLine, body := partsOf(notes[i])
+		p, line, endLine, body := partsAt(i)
 		loc := FormatNoteLocation(p, line, endLine)
 		switch {
 		case loc != "" && body != "":
@@ -939,33 +928,26 @@ func FormatReviewNotes[T any](notes []T, partsOf func(T) (filePath string, line,
 	return b.String()
 }
 
-// IndexedNote pairs a review note with its 0-based index in the snapshot.
-type IndexedNote[N any] struct {
-	Index int
-	Note  N
-}
-
-// IndexReviewNotesByKey maps each active file's ChangeEntryKey to the ordered
-// notes targeting that file (respecting optional Staged filtering when
-// allowStaging is enabled).
-func IndexReviewNotesByKey[F any, N any](
-	files []F,
-	notes []N,
+// IndexReviewNoteIndicesByKey maps each active file's ChangeEntryKey to the
+// ordered note indices targeting that file (respecting optional Staged
+// filtering when allowStaging is enabled).
+func IndexReviewNoteIndicesByKey(
+	fileCount, noteCount int,
 	allowStaging bool,
 	dupPaths map[string]bool,
-	fileKeyOf func(F) (filePath string, staged bool),
-	noteTargetOf func(N) (filePath string, staged *bool),
-) map[ChangeEntryKey][]IndexedNote[N] {
-	if len(notes) == 0 || len(files) == 0 {
+	fileKeyAt func(int) (filePath string, staged bool),
+	noteTargetAt func(int) (filePath string, staged *bool),
+) map[ChangeEntryKey][]int {
+	if noteCount <= 0 || fileCount <= 0 || fileKeyAt == nil || noteTargetAt == nil {
 		return nil
 	}
 	type fileTarget struct {
 		key    ChangeEntryKey
 		staged bool
 	}
-	byPath := make(map[string][]fileTarget, len(files))
-	for i := range files {
-		p, staged := fileKeyOf(files[i])
+	byPath := make(map[string][]fileTarget, fileCount)
+	for i := range fileCount {
+		p, staged := fileKeyAt(i)
 		if p == "" {
 			continue
 		}
@@ -974,9 +956,9 @@ func IndexReviewNotesByKey[F any, N any](
 			staged: staged,
 		})
 	}
-	var out map[ChangeEntryKey][]IndexedNote[N]
-	for i := range notes {
-		notePath, noteStaged := noteTargetOf(notes[i])
+	var out map[ChangeEntryKey][]int
+	for i := range noteCount {
+		notePath, noteStaged := noteTargetAt(i)
 		targets := byPath[notePath]
 		if len(targets) == 0 {
 			continue
@@ -986,9 +968,9 @@ func IndexReviewNotesByKey[F any, N any](
 				continue
 			}
 			if out == nil {
-				out = make(map[ChangeEntryKey][]IndexedNote[N])
+				out = make(map[ChangeEntryKey][]int)
 			}
-			out[tgt.key] = append(out[tgt.key], IndexedNote[N]{Index: i, Note: notes[i]})
+			out[tgt.key] = append(out[tgt.key], i)
 		}
 	}
 	return out
@@ -1008,13 +990,16 @@ type DiffStatsExtremes struct {
 	MaxOnlyD  uint64
 }
 
-// ComputeDiffStatsExtremes scans files and returns the widest representative
-// stat values with zero heap allocations.
-func ComputeDiffStatsExtremes[T any](files []T, infoOf func(T) (filePath string, kind ChangeFileKind, added, deleted uint64)) DiffStatsExtremes {
+// ComputeDiffStatsExtremes scans count files and returns the widest
+// representative stat values with zero heap allocations.
+func ComputeDiffStatsExtremes(count int, infoAt func(int) (filePath string, kind ChangeFileKind, added, deleted uint64)) DiffStatsExtremes {
 	var ext DiffStatsExtremes
+	if count <= 0 || infoAt == nil {
+		return ext
+	}
 	bestScore := 0
-	for i := range files {
-		p, kind, added, deleted := infoOf(files[i])
+	for i := range count {
+		p, kind, added, deleted := infoAt(i)
 		if p == "" {
 			continue
 		}

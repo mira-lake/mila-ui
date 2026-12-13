@@ -3,6 +3,8 @@ package tabscore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -109,7 +111,7 @@ func (d *DragState) ObservePointerUp(button int, canceled bool, x, y float32) {
 	if d == nil || button != 0 {
 		return
 	}
-	if !canceled && isFinite32(x) && isFinite32(y) {
+	if !canceled && kernelbase.IsFinite32(x) && kernelbase.IsFinite32(y) {
 		d.releasedInside = true
 		d.releaseX, d.releaseY = x, y
 	} else {
@@ -186,7 +188,7 @@ func (d *DragState) CancelByEscape(from int, reduced bool) {
 }
 
 func (d *DragState) settle(id string, residual float32, reduced bool) {
-	if !reduced && id != "" && isFinite32(residual) && abs32(residual) > 0.5 {
+	if !reduced && id != "" && kernelbase.IsFinite32(residual) && kernelbase.Abs32(residual) > 0.5 {
 		d.settleID = id
 		d.settleResidualX = residual
 		d.settleSeeded = false
@@ -196,7 +198,7 @@ func (d *DragState) settle(id string, residual float32, reduced bool) {
 // ResolvePostCommitDrag reconciles the previous frame's committed reorder
 // against the updated host items, seeding residual settle motion on the
 // landing slot and clearing stale commit snapshots.
-func ResolvePostCommitDrag[L TabList](d *DragState, items L, rtl, reduced bool) {
+func ResolvePostCommitDrag(d *DragState, items TabList, rtl, reduced bool) {
 	if d == nil {
 		return
 	}
@@ -207,18 +209,23 @@ func ResolvePostCommitDrag[L TabList](d *DragState, items L, rtl, reduced bool) 
 	id, from, visualX, slots := d.awaitCommitID, d.awaitCommitFrom, d.awaitVisualX, d.awaitSlots
 	d.awaitCommitID = ""
 	d.awaitSlots = nil
-	if to := IndexByID(items, id); to >= 0 && len(slots) == items.Len() {
-		d.skipNeighborPose = to != from
-		d.settle(id, visualX-slotLandingX(slots, from, to, rtl), reduced)
+	if items != nil {
+		if to := IndexByID(items, id); to >= 0 && len(slots) == items.Len() {
+			d.skipNeighborPose = to != from
+			d.settle(id, visualX-slotLandingX(slots, from, to, rtl), reduced)
+		}
 	}
 	clear(slots)
 }
 
 // BeginDragPress initializes press tracking and slot IDs when a pointer press
 // begins on enabled tab cur.
-func BeginDragPress[L TabList](d *DragState, items L, cur int, ptrX, dx, shellX, shellW, listX float32) {
+func BeginDragPress(d *DragState, items TabList, cur int, ptrX, dx, shellX, shellW, listX float32) {
+	if d == nil || items == nil {
+		return
+	}
 	n := items.Len()
-	if d == nil || cur < 0 || cur >= n {
+	if cur < 0 || cur >= n {
 		return
 	}
 	id := items.TabAt(cur).ID
@@ -237,11 +244,11 @@ func BeginDragPress[L TabList](d *DragState, items L, cur int, ptrX, dx, shellX,
 	for i := range n {
 		d.slots[i].ID = items.TabAt(i).ID
 	}
-	w := nonNegFinite(shellW)
-	if isFinite32(ptrX) && isFinite32(dx) && isFinite32(shellX) && isFinite32(listX) {
+	w := kernelbase.NonNegFinite32(shellW)
+	if kernelbase.IsFinite32(ptrX) && kernelbase.IsFinite32(dx) && kernelbase.IsFinite32(shellX) && kernelbase.IsFinite32(listX) {
 		start := shellX - listX
 		grab := ptrX - dx - start
-		if isFinite32(grab) {
+		if kernelbase.IsFinite32(grab) {
 			d.grabOffsetX = max(float32(0), min(grab, w))
 			return
 		}
@@ -252,18 +259,18 @@ func BeginDragPress[L TabList](d *DragState, items L, cur int, ptrX, dx, shellX,
 // BeginDragTrack validates the in-progress press snapshot, accumulates drag
 // travel, and reports whether shell layout bounds should be refreshed into
 // d.slots on this frame.
-func BeginDragTrack[L TabList](d *DragState, items L, from int, listBounds Rect, dx float32, held bool) bool {
+func BeginDragTrack(d *DragState, items TabList, from int, listBounds Rect, dx float32, held bool) bool {
 	if d == nil || d.canceled {
 		return false
 	}
-	if !isFiniteRect(listBounds) || listBounds.W <= 0 || !validTabDrag(d.slots, items, from) {
+	if !kernelbase.IsFiniteRect(listBounds) || listBounds.W <= 0 || !validTabDrag(d.slots, items, from) {
 		d.CancelPress()
 		return false
 	}
-	if isFinite32(dx) {
+	if kernelbase.IsFinite32(dx) {
 		d.rawDX += dx
 	}
-	if !d.lifted && (!held || abs32(d.rawDX) < tabDragThreshold) {
+	if !d.lifted && (!held || kernelbase.Abs32(d.rawDX) < tabDragThreshold) {
 		return false
 	}
 	return true
@@ -276,12 +283,12 @@ func (d *DragState) UpdateSlotBounds(i int, shellBounds, listBounds Rect) bool {
 	if d == nil || i < 0 || i >= len(d.slots) {
 		return false
 	}
-	if !isFiniteRect(shellBounds) || !isFiniteRect(listBounds) || shellBounds.W <= 0 {
+	if !kernelbase.IsFiniteRect(shellBounds) || !kernelbase.IsFiniteRect(listBounds) || shellBounds.W <= 0 {
 		return false
 	}
 	relX := shellBounds.X - listBounds.X
 	relY := shellBounds.Y - listBounds.Y
-	if !isFinite32(relX) || !isFinite32(relY) {
+	if !kernelbase.IsFinite32(relX) || !kernelbase.IsFinite32(relY) {
 		return false
 	}
 	slot := &d.slots[i]
@@ -319,28 +326,28 @@ func (d *DragState) UpdatePosition(ptrX float32, from int, rtl bool) {
 	if rtl {
 		left, right = right, left
 	}
-	w := nonNegFinite(d.slots[from].W)
-	lo := finiteOrZero(left.X) - 6
-	hi := finiteOrZero(right.X) + nonNegFinite(right.W) - w + 6
+	w := kernelbase.NonNegFinite32(d.slots[from].W)
+	lo := kernelbase.FiniteOrZero32(left.X) - 6
+	hi := kernelbase.FiniteOrZero32(right.X) + kernelbase.NonNegFinite32(right.W) - w + 6
 	if hi < lo {
 		hi = lo
 	}
 	var x float32
 	switch {
 	case math.IsNaN(float64(ptrX)):
-		x = finiteOrZero(d.slots[from].X)
+		x = kernelbase.FiniteOrZero32(d.slots[from].X)
 	case math.IsInf(float64(ptrX), -1):
 		x = lo
 	case math.IsInf(float64(ptrX), 1):
 		x = hi
 	default:
-		x = ptrX - min(nonNegFinite(d.grabOffsetX), w)
-		if !isFinite32(x) {
-			x = finiteOrZero(d.slots[from].X)
+		x = ptrX - min(kernelbase.NonNegFinite32(d.grabOffsetX), w)
+		if !kernelbase.IsFinite32(x) {
+			x = kernelbase.FiniteOrZero32(d.slots[from].X)
 		}
 	}
 	d.dragVisualX = max(lo, min(x, hi))
-	d.toIndex, _ = nearestSlotIndex(d.slots, from, d.dragVisualX, rtl)
+	d.toIndex = nearestSlotIndex(d.slots, from, d.dragVisualX, rtl)
 }
 
 // FinishRelease handles pointer release on tab from. When a lifted drag lands
@@ -378,11 +385,11 @@ func (d *DragState) FinishRelease(from int, ended, releasedInside, sysCanceled b
 // ValidateCommitDrag re-validates a staged drag commit against live items on
 // deferred callback delivery. Invalid or stale commits clear awaiting state
 // and return ok=false.
-func ValidateCommitDrag[L TabList](d *DragState, items L, commitID string, stripDisabled, hasOnReorder bool) (toIndex int, ok bool) {
+func ValidateCommitDrag(d *DragState, items TabList, commitID string, stripDisabled, hasOnReorder bool) (toIndex int, ok bool) {
 	if d == nil || commitID == "" || d.awaitCommitID != commitID {
 		return 0, false
 	}
-	if stripDisabled || !hasOnReorder ||
+	if items == nil || stripDisabled || !hasOnReorder ||
 		!validTabDrag(d.awaitSlots, items, d.awaitCommitFrom) ||
 		d.awaitCommitTo < 0 || d.awaitCommitTo >= items.Len() ||
 		d.awaitCommitTo == d.awaitCommitFrom {
@@ -394,13 +401,13 @@ func ValidateCommitDrag[L TabList](d *DragState, items L, commitID string, strip
 
 // ApplyDragSelectionSuppression prevents a lifted or canceled drag gesture from
 // switching tab selection on release.
-func ApplyDragSelectionSuppression[L TabList](d *DragState, items L, index, indexBeforeInput int) (nextIndex int, suppressedID string) {
+func ApplyDragSelectionSuppression(d *DragState, items TabList, index, indexBeforeInput int) (nextIndex int, suppressedID string) {
 	if d == nil || d.suppressID == "" {
 		return index, ""
 	}
 	suppressedID = d.suppressID
 	nextIndex = index
-	if index >= 0 && index < items.Len() && items.TabAt(index).ID == suppressedID {
+	if items != nil && index >= 0 && index < items.Len() && items.TabAt(index).ID == suppressedID {
 		nextIndex = indexBeforeInput
 	}
 	if !d.lifted && d.pressID == "" {
@@ -425,7 +432,7 @@ func (d *DragState) ActiveDragPose(cur int) (activeIdx, targetIdx int, dragOffse
 	default:
 		return -1, -1, 0, nil
 	}
-	dragOffsetX = finiteOrZero(visX - slots[activeIdx].X)
+	dragOffsetX = kernelbase.FiniteOrZero32(visX - slots[activeIdx].X)
 	return activeIdx, targetIdx, dragOffsetX, slots
 }
 
@@ -485,12 +492,12 @@ func (d *DragState) StepAutoScroll(
 	stepInterval time.Duration,
 ) (nextScrollX float32, scrolled, schedule bool) {
 	if d == nil || !inside ||
-		!isFinite32(ptrX) || !isFinite32(viewportW) || !isFinite32(scrollX) || !isFinite32(maxX) ||
-		maxX <= 0 || viewportW <= 0 {
-		return finiteOrZero(scrollX), false, false
+		!kernelbase.IsFinite32(ptrX) || !kernelbase.PosFinite32(viewportW) ||
+		!kernelbase.IsFinite32(scrollX) || !kernelbase.PosFinite32(maxX) {
+		return kernelbase.FiniteOrZero32(scrollX), false, false
 	}
 	zone := min(tabEdgeScrollZone, viewportW*0.24)
-	if !isFinite32(zone) || zone <= 0 {
+	if !kernelbase.PosFinite32(zone) {
 		return scrollX, false, false
 	}
 	var delta float32
@@ -502,14 +509,14 @@ func (d *DragState) StepAutoScroll(
 	default:
 		return scrollX, false, false
 	}
-	if !isFinite32(delta) {
+	if !kernelbase.IsFinite32(delta) {
 		return scrollX, false, false
 	}
 	if rtl {
 		delta = -delta
 	}
 	next := max(float32(0), min(maxX, scrollX+delta))
-	if !isFinite32(next) || next == scrollX {
+	if !kernelbase.IsFinite32(next) || next == scrollX {
 		return scrollX, false, false
 	}
 	if d.lastAutoScroll.IsZero() || now.Sub(d.lastAutoScroll) >= stepInterval {
@@ -524,31 +531,19 @@ func (d *DragState) StepAutoScroll(
 // NeighborShiftX returns the horizontal displacement in DIP for tab index i
 // when a tab moves from from to to with stride step, mirrored for RTL.
 func NeighborShiftX(i, from, to int, step float32, rtl bool) float32 {
-	if !isFinite32(step) {
-		return 0
-	}
-	if rtl {
-		step = -step
-	}
-	if to > from && i > from && i <= to {
-		return -step
-	}
-	if to < from && i >= to && i < from {
-		return step
-	}
-	return 0
+	return kernelbase.NeighborShift(i, from, to, step, rtl)
 }
 
 // DragWellGeometry computes the recessed cavity well and magnetic landing bar
 // rectangles in window coordinates for listRect during a drag reorder.
 func DragWellGeometry(listRect Rect, slots []Slot, activeIdx, targetIdx int, rtl, isDeck bool) DragWellSpec {
-	if !isFiniteRect(listRect) || activeIdx < 0 || activeIdx >= len(slots) || targetIdx < 0 || targetIdx >= len(slots) {
+	if !kernelbase.IsFiniteRect(listRect) || activeIdx < 0 || activeIdx >= len(slots) || targetIdx < 0 || targetIdx >= len(slots) {
 		return DragWellSpec{}
 	}
 	landX := slotLandingX(slots, activeIdx, targetIdx, rtl)
-	landY := finiteOrZero(slots[activeIdx].Y)
-	landW := nonNegFinite(slots[activeIdx].W)
-	landH := nonNegFinite(slots[activeIdx].H)
+	landY := kernelbase.FiniteOrZero32(slots[activeIdx].Y)
+	landW := kernelbase.NonNegFinite32(slots[activeIdx].W)
+	landH := kernelbase.NonNegFinite32(slots[activeIdx].H)
 	if landW <= 8 || landH <= 8 {
 		return DragWellSpec{}
 	}
@@ -570,66 +565,28 @@ func DragWellGeometry(listRect Rect, slots []Slot, activeIdx, targetIdx int, rtl
 		W: max(float32(8), landW-barInset*2),
 		H: 2,
 	}
-	if !isFiniteRect(well) || !isFiniteRect(bar) {
+	if !kernelbase.IsFiniteRect(well) || !kernelbase.IsFiniteRect(bar) {
 		return DragWellSpec{}
 	}
 	return DragWellSpec{Show: true, Well: well, Bar: bar}
 }
 
 func slotLandingX(slots []Slot, from, to int, rtl bool) float32 {
-	if from < 0 || from >= len(slots) || to < 0 || to >= len(slots) {
-		return 0
-	}
-	start := finiteOrZero(slots[to].X)
-	if (!rtl && to > from) || (rtl && to < from) {
-		extent := nonNegFinite(slots[to].W)
-		movingExtent := nonNegFinite(slots[from].W)
-		res := start + extent - movingExtent
-		if isFinite32(res) {
-			return res
-		}
-	}
-	return start
+	return kernelbase.SlotLanding(len(slots), func(i int) kernelbase.SlotSpan {
+		return kernelbase.SlotSpan{Start: slots[i].X, Extent: slots[i].W}
+	}, from, to, rtl)
 }
 
-func nearestSlotIndex(slots []Slot, from int, position float32, rtl bool) (index int, distance float32) {
-	if len(slots) == 0 || from < 0 || from >= len(slots) {
-		return from, 0
-	}
-	if math.IsNaN(float64(position)) {
-		return from, 0
-	}
-	if math.IsInf(float64(position), -1) {
-		best, bestX := from, slotLandingX(slots, from, from, rtl)
-		for cand := range slots {
-			if x := slotLandingX(slots, from, cand, rtl); x < bestX {
-				best, bestX = cand, x
-			}
-		}
-		return best, 0
-	}
-	if math.IsInf(float64(position), 1) {
-		best, bestX := from, slotLandingX(slots, from, from, rtl)
-		for cand := range slots {
-			if x := slotLandingX(slots, from, cand, rtl); x > bestX {
-				best, bestX = cand, x
-			}
-		}
-		return best, 0
-	}
-	distanceTo := func(to int) float32 {
-		return float32(math.Abs(float64(position) - float64(slotLandingX(slots, from, to, rtl))))
-	}
-	index, distance = from, distanceTo(from)
-	for candidate := range slots {
-		if d := distanceTo(candidate); d < distance {
-			index, distance = candidate, d
-		}
-	}
-	return index, distance
+func nearestSlotIndex(slots []Slot, from int, position float32, rtl bool) int {
+	return kernelbase.NearestSlot(len(slots), func(i int) kernelbase.SlotSpan {
+		return kernelbase.SlotSpan{Start: slots[i].X, Extent: slots[i].W}
+	}, from, -1, position, 0, 0, rtl)
 }
 
-func validTabDrag[L TabList](slots []Slot, items L, from int) bool {
+func validTabDrag(slots []Slot, items TabList, from int) bool {
+	if items == nil {
+		return false
+	}
 	n := items.Len()
 	if from < 0 || from >= n || len(slots) != n || items.TabAt(from).Disabled {
 		return false

@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Reasoning slider geometry, label spacing, and particle stream constants.
@@ -161,7 +163,7 @@ func ReasoningLabelFontSize(microSize float32, count int) float32 {
 // ReasoningStopSlotWidth returns the clickable label slot width (at least 28 DIP)
 // for a measured text width.
 func ReasoningStopSlotWidth(textW float32) float32 {
-	return max(float32(28), sanitizeNonNeg32(textW)+8)
+	return max(float32(28), kernelbase.NonNegFinite32(textW)+8)
 }
 
 // ReasoningLabelSlot describes the placement and alignment of one clickable
@@ -184,8 +186,8 @@ func ReasoningLabelsFit(widths []float32, trackW, trackInset, edgePull float32) 
 	if !IsFinite32(measureW) || measureW <= 0 {
 		measureW = ReasoningFallbackWidth
 	}
-	trackInset = sanitizeNonNeg32(trackInset)
-	edgePull = sanitizeFinite32(edgePull)
+	trackInset = kernelbase.NonNegFinite32(trackInset)
+	edgePull = kernelbase.FiniteOrZero32(edgePull)
 
 	inset := min(trackInset, measureW/2)
 	span := max(float32(0), measureW-2*inset)
@@ -227,7 +229,7 @@ func AppendReasoningLabelSlots(
 		return dst, false
 	}
 	n := len(widths)
-	edgePull = sanitizeFinite32(edgePull)
+	edgePull = kernelbase.FiniteOrZero32(edgePull)
 	for i := range n {
 		at := float32(0)
 		if n == 1 {
@@ -276,7 +278,7 @@ func BasicReasoningDragFraction(pointerX, layoutW, inset float32, rtl bool) floa
 		return 0
 	}
 	raw := (pointerX - inset) / (layoutW - 2*inset)
-	raw = clampUnit32(raw)
+	raw = kernelbase.Clamp01(raw)
 	if rtl {
 		return 1 - raw
 	}
@@ -309,10 +311,10 @@ func ComputeReasoningTrack(
 		!IsFinite32(r.X+r.W) || !IsFinite32(r.Y+r.H) {
 		return ReasoningTrackGeometry{}
 	}
-	trackHeight = sanitizeNonNeg32(trackHeight)
-	trackMargin = sanitizeNonNeg32(trackMargin)
-	inset = sanitizeNonNeg32(inset)
-	frac = clampUnit32(frac)
+	trackHeight = kernelbase.NonNegFinite32(trackHeight)
+	trackMargin = kernelbase.NonNegFinite32(trackMargin)
+	inset = kernelbase.NonNegFinite32(inset)
+	frac = kernelbase.Clamp01(frac)
 
 	trackY := r.Y + (r.H-trackHeight)/2
 	var trackRect Rect
@@ -418,8 +420,8 @@ func ComputeReasoningTrack(
 // BasicReasoningHandleRect computes the clamped vertical pill handle rectangle
 // centered on geom's thumb anchor.
 func BasicReasoningHandleRect(geom ReasoningTrackGeometry, handleWidth, handleHeight float32) Rect {
-	handleWidth = sanitizeNonNeg32(handleWidth)
-	handleHeight = sanitizeNonNeg32(handleHeight)
+	handleWidth = kernelbase.NonNegFinite32(handleWidth)
+	handleHeight = kernelbase.NonNegFinite32(handleHeight)
 	clampedH := min(handleHeight, max(float32(4), geom.TrackRect.H-4))
 	return Rect{
 		X: geom.ThumbCX - handleWidth/2,
@@ -450,9 +452,9 @@ func AppendReasoningTicks(
 	if count <= 0 {
 		return dst
 	}
-	tickSize = sanitizeNonNeg32(tickSize)
+	tickSize = kernelbase.NonNegFinite32(tickSize)
 	tickR := tickSize / 2
-	frac = clampUnit32(frac)
+	frac = kernelbase.Clamp01(frac)
 	for i := range count {
 		stopFrac := ReasoningStopFraction(i, count)
 		visFrac := stopFrac
@@ -568,7 +570,7 @@ func (s *ReasoningStream) Phase() float64 {
 
 // Advance updates the stream phase to now when streamSpeed is active.
 func (s *ReasoningStream) Advance(now time.Time, streamSpeed bool, ultrafastBlend float32) {
-	blend := clampUnit32(ultrafastBlend)
+	blend := kernelbase.Clamp01(ultrafastBlend)
 	if streamSpeed && s.ticking {
 		if dt := now.Sub(s.lastTick).Seconds(); dt > 0 && dt < 0.25 {
 			s.phase += dt * (1 + 0.85*float64(blend))
@@ -579,7 +581,7 @@ func (s *ReasoningStream) Advance(now time.Time, streamSpeed bool, ultrafastBlen
 
 // SampleUltraGlows computes the three ambient radial glows across trackRect.
 func (s *ReasoningStream) SampleUltraGlows(trackRect Rect, rtl, effects bool, ultraBlend float32) [3]ReasoningGlowSample {
-	blend := clampUnit32(ultraBlend)
+	blend := kernelbase.Clamp01(ultraBlend)
 	drift := float32(0)
 	if effects {
 		phase := CyclePhase(s.lastTick, 6*time.Second)
@@ -616,8 +618,8 @@ func (s *ReasoningStream) SampleParticles(
 	particleAlpha, ultrafastBlend float32,
 	dst []ReasoningParticleSample,
 ) []ReasoningParticleSample {
-	pAlpha := clampUnit32(particleAlpha)
-	uBlend := clampUnit32(ultrafastBlend)
+	pAlpha := kernelbase.Clamp01(particleAlpha)
+	uBlend := kernelbase.Clamp01(ultrafastBlend)
 	if pAlpha <= 0.01 ||
 		!IsFinite32(trackRect.X) || !IsFinite32(trackRect.Y) || !IsFinite32(trackRect.W) || !IsFinite32(trackRect.H) ||
 		!IsFinite32(fillRect.X) || !IsFinite32(fillRect.W) ||

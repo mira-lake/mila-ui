@@ -1,5 +1,7 @@
 package toolbarcore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 // BudgetInput provides the caller width, committed layout bounds, window width,
 // control height, and chrome flag needed to resolve the available toolbar budget.
 type BudgetInput struct {
@@ -137,7 +139,7 @@ func (s *State) ResetOverflowScratch() {
 // UpdateLayoutHidden tracks whether a previously laid-out toolbar has collapsed
 // to zero height (such as inside a Hidden ancestor route).
 func (s *State) UpdateLayoutHidden(boundsH float32) bool {
-	h := nonNegFinite32(boundsH)
+	h := kernelbase.ClampNonNeg32(boundsH)
 	layoutHidden := s.laidOut && h == 0
 	s.laidOut = s.laidOut || h > 0
 	return layoutHidden
@@ -148,10 +150,10 @@ func (s *State) UpdateLayoutHidden(boundsH float32) bool {
 // positive width), More trigger width, and whether a layout-settling frame is
 // needed after first mount or window resize.
 func (s *State) ResolveBudget(in BudgetInput) BudgetResult {
-	explicitW := nonNegFinite32(in.ExplicitWidth)
-	boundsW := nonNegFinite32(in.BoundsW)
-	winW := nonNegFinite32(in.WindowW)
-	controlH := nonNegFinite32(in.ControlHeight)
+	explicitW := kernelbase.ClampNonNeg32(in.ExplicitWidth)
+	boundsW := kernelbase.ClampNonNeg32(in.BoundsW)
+	winW := kernelbase.ClampNonNeg32(in.WindowW)
+	controlH := kernelbase.ClampNonNeg32(in.ControlHeight)
 
 	availW := explicitW
 	needFrame := false
@@ -291,64 +293,4 @@ func (p FocusPass) ResolveRecovery(
 	default:
 		return FocusRecovery{Kind: FocusNone}
 	}
-}
-
-// InlineSubmenuStep computes the initial open flag for one inline submenu
-// trigger before native MenuBase processes click/keyboard input.
-func InlineSubmenuStep(key, prevInline ItemKey, unavailable, moreOpen bool) (wasOpen, initialOpen bool) {
-	wasOpen = key == prevInline
-	initialOpen = wasOpen && !unavailable && !moreOpen
-	return wasOpen, initialOpen
-}
-
-// SelectActiveInline resolves contention when two inline submenus report open
-// in the same pass: a newly opened submenu supersedes the previously open one.
-func SelectActiveInline(hasActive, wasOpen bool) (takeOwnership, clearPrevious bool) {
-	if !hasActive {
-		return true, false
-	}
-	if !wasOpen {
-		return true, true
-	}
-	return false, false
-}
-
-// ArbitratePopups resolves precedence between an open inline submenu and the
-// overflow More menu. A newly opened More wins over the previous inline menu;
-// an inline menu newly opened from More takes over its popup.
-func ArbitratePopups(
-	prevInline ItemKey,
-	prevMoreOpen, hasActiveInline bool,
-	activeInlineKey ItemKey,
-	hasMore, moreOpenLocal bool,
-) PopupDecision {
-	if hasActiveInline {
-		if moreOpenLocal && !prevMoreOpen {
-			if hasMore {
-				return PopupDecision{
-					Mode:              PopupMore,
-					ClearActiveInline: true,
-					MoreOpen:          true,
-					FocusMoreTrigger:  prevInline != (ItemKey{}),
-				}
-			}
-			return PopupDecision{
-				Mode:              PopupNone,
-				ClearActiveInline: true,
-			}
-		}
-		return PopupDecision{
-			Mode:               PopupInline,
-			MoreOpen:           false,
-			FocusInlineTrigger: prevInline != activeInlineKey && prevMoreOpen,
-		}
-	}
-	if hasMore {
-		return PopupDecision{
-			Mode:             PopupMore,
-			MoreOpen:         moreOpenLocal,
-			FocusMoreTrigger: moreOpenLocal && !prevMoreOpen && prevInline != (ItemKey{}),
-		}
-	}
-	return PopupDecision{Mode: PopupNone}
 }

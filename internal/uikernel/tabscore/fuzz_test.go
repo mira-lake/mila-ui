@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func FuzzOverflowAndCompression(f *testing.F) {
@@ -37,7 +39,7 @@ func FuzzOverflowAndCompression(f *testing.F) {
 		ov.UpdateMeasurements(m)
 		// Independent oracle: all stored measurements are finite and non-negative.
 		for _, v := range []float32{ov.Width, ov.ViewportWidth, ov.ListWidth, ov.LeadingWidth, ov.AddWidth, ov.TrailingWidth} {
-			if !isFinite32(v) || v < 0 {
+			if !kernelbase.IsFinite32(v) || v < 0 {
 				t.Fatalf("non-finite or negative stored measurement: %+v", ov)
 			}
 		}
@@ -47,7 +49,7 @@ func FuzzOverflowAndCompression(f *testing.F) {
 		}
 
 		availVP, availTab, measured := ov.CompressBudget(o, defaultTestMetrics, hasLead, hasAdd, hasTrail)
-		if !isFinite32(availVP) || availVP < 0 || !isFinite32(availTab) || availTab < 0 {
+		if !kernelbase.IsFinite32(availVP) || availVP < 0 || !kernelbase.IsFinite32(availTab) || availTab < 0 {
 			t.Fatalf("invalid CompressBudget: (%v,%v,%v)", availVP, availTab, measured)
 		}
 		if availTab > availVP {
@@ -55,7 +57,7 @@ func FuzzOverflowAndCompression(f *testing.F) {
 		}
 
 		w := CompressTabWidth(availTab, count, o, defaultTestMetrics, measured)
-		if !isFinite32(w) || w <= 0 {
+		if !kernelbase.IsFinite32(w) || w <= 0 {
 			t.Fatalf("invalid CompressTabWidth: %v", w)
 		}
 		if measured && count > 0 {
@@ -70,7 +72,7 @@ func FuzzOverflowAndCompression(f *testing.F) {
 		}
 
 		capW := ov.CappedScrollMaxTabWidth(o, defaultTestMetrics, count, hasAdd)
-		if !isFinite32(capW) {
+		if !kernelbase.IsFinite32(capW) {
 			t.Fatalf("non-finite CappedScrollMaxTabWidth: %v", capW)
 		}
 
@@ -86,22 +88,22 @@ func FuzzOverflowAndCompression(f *testing.F) {
 				t.Fatalf("compress tabW=%v < 56 still showed label", w)
 			}
 		}
-		if !isFinite32(lay.Gap) || !isFinite32(lay.SidePad) || !isFinite32(lay.ClosePad) || !isFinite32(lay.UnderlineInset) || !isFinite32(lay.MaxWidth) {
+		if !kernelbase.IsFinite32(lay.Gap) || !kernelbase.IsFinite32(lay.SidePad) || !kernelbase.IsFinite32(lay.ClosePad) || !kernelbase.IsFinite32(lay.UnderlineInset) || !kernelbase.IsFinite32(lay.MaxWidth) {
 			t.Fatalf("non-finite TabItemLayout: %+v", lay)
 		}
 
 		nextScroll := StepScrollX(width, vpW, listW, hasLead)
-		maxScroll := nonNegFinite(vpW)
-		if !isFinite32(nextScroll) || nextScroll < 0 || nextScroll > maxScroll {
+		maxScroll := kernelbase.NonNegFinite32(vpW)
+		if !kernelbase.IsFinite32(nextScroll) || nextScroll < 0 || nextScroll > maxScroll {
 			t.Fatalf("StepScrollX out of bounds [0,%v]: got %v", maxScroll, nextScroll)
 		}
 
 		_, _, fadeW, inset := OverflowFadeGeometry(Rect{X: width, Y: 0, W: vpW, H: 36}, Rect{X: leadW, Y: 0, W: listW, H: 36}, o.Variant == VariantDeck)
-		if !isFinite32(fadeW) || fadeW < 0 || !isFinite32(inset) || inset < 0 {
+		if !kernelbase.IsFinite32(fadeW) || fadeW < 0 || !kernelbase.IsFinite32(inset) || inset < 0 {
 			t.Fatalf("invalid OverflowFadeGeometry: fadeW=%v inset=%v", fadeW, inset)
 		}
 		_, _, sy, sh := OverflowSeamGeometry(Rect{X: width, Y: 0, W: vpW, H: 42}, Rect{X: leadW, Y: 0, W: listW, H: 42}, RowHeight(o))
-		if !isFinite32(sy) || !isFinite32(sh) || sh < 0 {
+		if !kernelbase.IsFinite32(sy) || !kernelbase.IsFinite32(sh) || sh < 0 {
 			t.Fatalf("invalid OverflowSeamGeometry: y=%v h=%v", sy, sh)
 		}
 		_ = ov.NeedsNavigation(o, defaultTestMetrics, hasAdd)
@@ -139,7 +141,7 @@ func FuzzPluckedGeometryAndMotion(f *testing.F) {
 
 		// Independent geometric and termination invariants.
 		for _, v := range []float32{stroke.X0, stroke.X1, stroke.RestY, stroke.CtrlX, stroke.CtrlY, stroke.TrimFrom, stroke.TrimTo} {
-			if !isFinite32(v) {
+			if !kernelbase.IsFinite32(v) {
 				t.Fatalf("non-finite stroke field: %+v", stroke)
 			}
 		}
@@ -147,7 +149,7 @@ func FuzzPluckedGeometryAndMotion(f *testing.F) {
 			if stroke.X1-stroke.X0 <= 2 {
 				t.Fatalf("drawn span too narrow: %+v", stroke)
 			}
-			if isFiniteRect(tabRect) && (stroke.X0 < tabRect.X-1e-3 || stroke.X1 > tabRect.X+tabRect.W+1e-3) {
+			if kernelbase.IsFiniteRect(tabRect) && (stroke.X0 < tabRect.X-1e-3 || stroke.X1 > tabRect.X+tabRect.W+1e-3) {
 				t.Fatalf("drawn span [%v,%v] outside tab [%v,%v]", stroke.X0, stroke.X1, tabRect.X, tabRect.X+tabRect.W)
 			}
 		}
@@ -221,16 +223,16 @@ func FuzzDragReorderInvariants(f *testing.F) {
 		d.UpdatePosition(ptrX, from, rtl)
 
 		activeIdx, targetIdx, offsetX, slots := d.ActiveDragPose(from)
-		if activeIdx != from || targetIdx < 0 || targetIdx >= n || !isFinite32(offsetX) {
+		if activeIdx != from || targetIdx < 0 || targetIdx >= n || !kernelbase.IsFinite32(offsetX) {
 			t.Fatalf("invalid ActiveDragPose: active=%d target=%d offset=%v", activeIdx, targetIdx, offsetX)
 		}
 
 		// Independent visual-X oracle computed directly from shell geometry and
 		// pressPtrX/ptrX without reading d.dragVisualX or d.grabOffsetX.
 		wantGrab := shells[from].W * 0.5
-		if isFinite32(pressPtrX) {
+		if kernelbase.IsFinite32(pressPtrX) {
 			rawGrab := pressPtrX - homeStart
-			if isFinite32(rawGrab) {
+			if kernelbase.IsFinite32(rawGrab) {
 				wantGrab = max(float32(0), min(rawGrab, shells[from].W))
 			}
 		}
@@ -253,12 +255,12 @@ func FuzzDragReorderInvariants(f *testing.F) {
 			wantRawX = hi
 		default:
 			wantRawX = ptrX - min(wantGrab, shells[from].W)
-			if !isFinite32(wantRawX) {
+			if !kernelbase.IsFinite32(wantRawX) {
 				wantRawX = homeStart
 			}
 		}
 		wantVisX := max(lo, min(wantRawX, hi))
-		if abs32((homeStart+offsetX)-wantVisX) > 1e-3 {
+		if kernelbase.Abs32((homeStart+offsetX)-wantVisX) > 1e-3 {
 			t.Fatalf("drag visual X = %v, independent oracle = %v (pressPtrX=%v ptrX=%v rtl=%v)", homeStart+offsetX, wantVisX, pressPtrX, ptrX, rtl)
 		}
 
@@ -291,7 +293,7 @@ func FuzzDragReorderInvariants(f *testing.F) {
 				t.Fatalf("RTL shift %v != -LTR %v", sRTL, sLTR)
 			}
 			crossed := (targetIdx > from && i > from && i <= targetIdx) || (targetIdx < from && i >= targetIdx && i < from)
-			if crossed && abs32(sLTR) != step {
+			if crossed && kernelbase.Abs32(sLTR) != step {
 				t.Fatalf("crossed index %d shift=%v, want ±%v", i, sLTR, step)
 			}
 			if !crossed && sLTR != 0 {
@@ -309,13 +311,13 @@ func FuzzDragReorderInvariants(f *testing.F) {
 		}
 
 		well := DragWellGeometry(listBox, slots, activeIdx, targetIdx, rtl, isDeck)
-		if !well.Show || !isFiniteRect(well.Well) || !isFiniteRect(well.Bar) {
+		if !well.Show || !kernelbase.IsFiniteRect(well.Well) || !kernelbase.IsFiniteRect(well.Bar) {
 			t.Fatalf("invalid DragWellGeometry: %+v", well)
 		}
 
 		// AutoScroll safety oracle.
 		nextScroll, _, _ := d.StepAutoScroll(ptrX, true, vpW, scrollX, maxX, rtl, time.Unix(100, 0), 12*time.Millisecond)
-		if !isFinite32(nextScroll) {
+		if !kernelbase.IsFinite32(nextScroll) {
 			t.Fatalf("non-finite auto-scroll: %v", nextScroll)
 		}
 
@@ -330,12 +332,12 @@ func FuzzDragReorderInvariants(f *testing.F) {
 	})
 }
 
-func baselineMatchesSearch(normQuery, label, subtitle string) bool {
-	if normQuery == "" {
+func baselineMatchesSearch(lowerQuery, label, subtitle string) bool {
+	if lowerQuery == "" {
 		return true
 	}
-	return strings.Contains(strings.ToLower(label), normQuery) ||
-		strings.Contains(strings.ToLower(subtitle), normQuery)
+	return strings.Contains(strings.ToLower(label), lowerQuery) ||
+		strings.Contains(strings.ToLower(subtitle), lowerQuery)
 }
 
 func FuzzSearchUnicodeMatching(f *testing.F) {
@@ -387,7 +389,7 @@ func FuzzSearchUnicodeMatching(f *testing.F) {
 			s.FinishRecentKeys()
 		}
 
-		// Independent differential oracle against baseline strings.ToLower + strings.Contains
+		// Independent differential oracle against stdlib strings.ToLower + strings.Contains
 		// on valid UTF-8 inputs.
 		if utf8.ValidString(query) && utf8.ValidString(l1) && utf8.ValidString(s1) && utf8.ValidString(l2) && utf8.ValidString(s2) {
 			normQ := strings.ToLower(strings.TrimSpace(query))
@@ -528,7 +530,7 @@ func FuzzSelectionAndFocusRecovery(f *testing.F) {
 			HadListFocus:  true,
 			RTL:           rtl,
 		})
-		if !isFinite32(res.ScrollDelta) {
+		if !kernelbase.IsFinite32(res.ScrollDelta) {
 			t.Fatalf("non-finite ScrollDelta: %v", res.ScrollDelta)
 		}
 		if (stripDisabled || windowHidden) && res.FocusTarget != FocusNone {

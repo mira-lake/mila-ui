@@ -39,10 +39,11 @@ func (ctrl *listController) applyRowPoses(
 	canAnim := ctrl.canAnimateNow()
 	effectiveReduced := ctrl.curReduced || !canAnim
 
+	ctrl.itemsView = items
 	frame := reordercore.PlanRowPoses(
 		&st.drag,
 		st.poseScratch,
-		itemSlice(items),
+		&ctrl.itemsView,
 		visualActive,
 		activeIdx,
 		targetIdx,
@@ -51,6 +52,7 @@ func (ctrl *listController) applyRowPoses(
 		effectiveReduced,
 		ctrl.c.Now(),
 	)
+	ctrl.itemsView = nil
 	st.poseScratch = frame.Poses
 
 	prevWell := ctrl.landingWell

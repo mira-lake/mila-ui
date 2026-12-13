@@ -2,36 +2,23 @@
 package keyutil
 
 import (
-	"fmt"
 	"hash/fnv"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
-	maxKeyPart = 40
-	maxSafeRaw = 48
+	maxSafeRaw     = 48
+	lowerHexDigits = "0123456789abcdef"
 )
 
 // KeyPart returns id unchanged when it is at most 40 bytes of valid printable
 // UTF-8 without '~' or '|'. Other IDs become '~', their byte length, and an
 // FNV-64a digest in base 36.
 func KeyPart(id string) string {
-	if len(id) <= maxKeyPart && utf8.ValidString(id) {
-		clean := true
-		for _, r := range id {
-			if r == '~' || r == '|' || !unicode.IsPrint(r) {
-				clean = false
-				break
-			}
-		}
-		if clean {
-			return id
-		}
-	}
-	return "~" + strconv.Itoa(len(id)) + "-" + strconv.FormatUint(fnv64a(id), 36)
+	return kernelbase.CleanKeyPart(id)
 }
 
 // SafeKey encodes raw with prefix using the default 48-byte inline limit.
@@ -56,7 +43,7 @@ func SafeKeyMax(prefix, raw string, maxLen int) string {
 	if clean {
 		return prefix + "k-" + raw
 	}
-	return fmt.Sprintf("%sh-%016x", prefix, fnv64a(raw))
+	return prefix + "h-" + formatHex64(fnv64a(raw))
 }
 
 // HashKey returns a length-prefixed FNV-64a digest of parts with prefix.
@@ -64,20 +51,22 @@ func SafeKeyMax(prefix, raw string, maxLen int) string {
 // When mixing SafeKey and HashKey in one element key space, callers must use
 // distinct stable prefixes.
 func HashKey(prefix string, parts ...string) string {
-	h := fnv.New64a()
-	for _, part := range parts {
-		_, _ = h.Write([]byte(strconv.Itoa(len(part))))
-		_, _ = h.Write([]byte{':'})
-		_, _ = h.Write([]byte(part))
-		_, _ = h.Write([]byte{0})
-	}
-	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+	return prefix + "h-" + kernelbase.HashKeyParts(parts...)
 }
 
 func fnv64a(s string) uint64 {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(s))
 	return h.Sum64()
+}
+
+func formatHex64(v uint64) string {
+	var buf [16]byte
+	for i := 15; i >= 0; i-- {
+		buf[i] = lowerHexDigits[v&0x0f]
+		v >>= 4
+	}
+	return string(buf[:])
 }
 
 // Indexed pairs a host ID with its position or occurrence. Rows use the

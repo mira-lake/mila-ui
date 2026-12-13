@@ -124,46 +124,7 @@ func TestPlanExpandableDetailAndChevron(t *testing.T) {
 	}
 }
 
-func TestDisclosureActionsAndRecap(t *testing.T) {
-	var nilActs *DisclosureActions
-	if nilActs.Toggle() || nilActs.CloseEscape() {
-		t.Fatal("nil DisclosureActions should no-op")
-	}
-
-	openA, openB := false, true
-	var acts DisclosureActions
-	acts.Refresh(&openA, true, false)
-	if !acts.Toggle() || !openA {
-		t.Fatal("Toggle should flip eligible disclosure")
-	}
-	if !acts.CloseEscape() || openA {
-		t.Fatal("CloseEscape should close open disclosure")
-	}
-	if acts.CloseEscape() {
-		t.Fatal("CloseEscape should return false when already closed")
-	}
-
-	// Swapping pointer directs subsequent calls to the latest pointer.
-	acts.Refresh(&openB, true, false)
-	if !acts.CloseEscape() || openB || openA {
-		t.Fatalf("swapped CloseEscape failed: openA=%v openB=%v", openA, openB)
-	}
-
-	// Becoming unavailable or non-disclosable clears pointer and blocks calls.
-	openB = true
-	acts.Refresh(&openB, true, true)
-	if acts.Toggle() || acts.CloseEscape() || !openB {
-		t.Fatal("unavailable disclosure should reject Toggle and CloseEscape")
-	}
-	acts.Refresh(&openB, false, false)
-	if acts.Toggle() || acts.CloseEscape() || !openB {
-		t.Fatal("non-disclosable Refresh should reject Toggle and CloseEscape")
-	}
-	acts.Refresh(nil, true, false)
-	if acts.Toggle() || acts.CloseEscape() {
-		t.Fatal("nil expanded Refresh should reject Toggle and CloseEscape")
-	}
-
+func TestRecapShouldAutoOpen(t *testing.T) {
 	if !RecapShouldAutoOpen(false, true, false, false, true) {
 		t.Fatal("RecapShouldAutoOpen should open on first settled success with detail")
 	}
@@ -415,23 +376,5 @@ func TestSummaryExpandChevronTrailingAndHeaderActions(t *testing.T) {
 	opacity, scale := MarkLayerTransform(0.5)
 	if math.Abs(float64(opacity-0.5)) > 1e-5 || math.Abs(float64(scale-0.925)) > 1e-5 {
 		t.Fatalf("MarkLayerTransform(0.5) = (%v, %v)", opacity, scale)
-	}
-
-	var nilSlots *HeaderActionSlots
-	if nilSlots.TriggerSummary() || nilSlots.TriggerTrailing() {
-		t.Fatal("nil HeaderActionSlots must no-op")
-	}
-	var slots HeaderActionSlots
-	sCount, tCount := 0, 0
-	slots.Refresh(HeaderActionAvailability{InteractiveSummary: true, HasTrailing: true},
-		func() { sCount++ }, func() { tCount++ })
-	if !slots.TriggerSummary() || !slots.TriggerTrailing() || sCount != 1 || tCount != 1 {
-		t.Fatalf("HeaderActionSlots triggers failed: s=%d t=%d", sCount, tCount)
-	}
-	// Becoming unavailable blocks both and drops handlers.
-	slots.Refresh(HeaderActionAvailability{Unavailable: true, InteractiveSummary: true, HasTrailing: true},
-		func() { sCount++ }, func() { tCount++ })
-	if slots.TriggerSummary() || slots.TriggerTrailing() || sCount != 1 || tCount != 1 {
-		t.Fatalf("unavailable HeaderActionSlots fired: s=%d t=%d", sCount, tCount)
 	}
 }

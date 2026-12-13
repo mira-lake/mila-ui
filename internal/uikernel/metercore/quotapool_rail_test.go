@@ -250,9 +250,6 @@ func TestRailIdentitySelectionPopoverAndBottomAlign(t *testing.T) {
 	if above, below := metercore.RailScrollIndicators(10, 100); !above || !below {
 		t.Fatalf("RailScrollIndicators = (%v, %v)", above, below)
 	}
-	if !metercore.RailAnchorClipped(metercore.Rect{Y: 0, H: 100}, metercore.Rect{Y: 100, H: 36}) {
-		t.Fatal("clipped anchor not detected")
-	}
 	if metercore.RailItemTargetX(false, false, true, false, false) != 2.5 ||
 		metercore.RailItemTargetX(false, false, false, false, true) != 1.5 ||
 		metercore.RailItemTargetX(true, false, true, false, true) != 0 {

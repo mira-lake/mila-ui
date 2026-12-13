@@ -3,6 +3,8 @@ package terraincore
 import (
 	"math"
 	"sort"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Vec is a world-space position in the fixed seven-by-24 grid.
@@ -158,7 +160,7 @@ func Scene(dst []Face, projection Projection, heights *[168]float32) []Face {
 
 // Pick returns the nearest visible column in painter order, or -1 for a gap.
 func Pick(faces []Face, x, y float32) int {
-	if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) || math.IsNaN(float64(y)) || math.IsInf(float64(y), 0) {
+	if !kernelbase.IsFinite32(x) || !kernelbase.IsFinite32(y) {
 		return -1
 	}
 	for i := len(faces) - 1; i >= 0; i-- {

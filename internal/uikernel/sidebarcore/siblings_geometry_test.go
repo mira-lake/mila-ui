@@ -202,7 +202,6 @@ func TestDragScopeAndSiblingsVerification(t *testing.T) {
 func TestSlotGeometryCalibrationAndRanges(t *testing.T) {
 	tree := sampleTree()
 	var slotScratch []sidebarcore.DragSlot
-	var ovScratch []sidebarcore.SlotOverride
 
 	// Project analytical slots (use dedicated scratch so later wModel doesn't alias pModel.Slots).
 	var pScratch []sidebarcore.DragSlot
@@ -232,37 +231,29 @@ func TestSlotGeometryCalibrationAndRanges(t *testing.T) {
 		t.Fatalf("direct session SlotModel = %+v", directModel)
 	}
 
-	// Calibrate uniform model with an override deviation.
-	tb := sidebarcore.Rect{X: 10, Y: 20, W: 280, H: 400}
-	entries := []sidebarcore.SlotMeasureEntry{
-		{Kind: sidebarcore.NodeSession, ProjectID: "p-main", WorktreeID: "wt-main", HasWorktree: true, ItemID: "s-run", SessionIdx: 0, RowBounds: sidebarcore.Rect{X: 10, Y: 82, W: 280, H: 34}},
-		{Kind: sidebarcore.NodeSession, ProjectID: "p-main", WorktreeID: "wt-main", HasWorktree: true, ItemID: "s-unread", SessionIdx: 1, RowBounds: sidebarcore.Rect{X: 10, Y: 120, W: 280, H: 40}}, // deviates!
+	// Uniform session model Span, LandingY, NearestLanding, ClampDragVisualY, CloneForCommit.
+	sWithOv := sModel
+	sWithOv.Overrides = []sidebarcore.SlotOverride{{Index: 1, X: 0, Y: 100, W: 280, H: 40}}
+	if sWithOv.SlotAt(1).H != 40 {
+		t.Fatalf("override slot1=%+v", sWithOv.SlotAt(1))
 	}
-	cal := sidebarcore.CalibrateSlotModel(sModel, &ovScratch, tb, true, len(entries), func(i int) sidebarcore.SlotMeasureEntry { return entries[i] })
-	if len(cal.Overrides) != 1 || cal.SlotAt(1).H != 40 {
-		t.Fatalf("calibrated overrides = %+v slot1=%+v", cal.Overrides, cal.SlotAt(1))
-	}
-	minY, maxB := cal.Span()
-	if minY > cal.BaseY || maxB < cal.SlotAt(2).Y+cal.SlotAt(2).H {
+	minY, maxB := sWithOv.Span()
+	if minY > sWithOv.BaseY || maxB < sWithOv.SlotAt(2).Y+sWithOv.SlotAt(2).H {
 		t.Fatalf("Span = (%v, %v)", minY, maxB)
 	}
-	if landed := cal.LandingY(0, 2); landed <= cal.SlotAt(0).Y {
+	if landed := sWithOv.LandingY(0, 2); landed <= sWithOv.SlotAt(0).Y {
 		t.Fatalf("LandingY(0,2) = %v", landed)
 	}
-	// Hysteresis keeps currentTo near midpoint, flips when clearly closer to target.
-	midY := cal.LandingY(0, 1) + 2
-	if got := cal.NearestLanding(0, 0, cal.LandingY(0, 0)+2); got != 0 {
+	if got := sWithOv.NearestLanding(0, 0, sWithOv.LandingY(0, 0)+2); got != 0 {
 		t.Fatalf("NearestLanding near origin = %d, want 0", got)
 	}
-	if got := cal.NearestLanding(0, 0, cal.LandingY(0, 2)); got != 2 {
+	if got := sWithOv.NearestLanding(0, 0, sWithOv.LandingY(0, 2)); got != 2 {
 		t.Fatalf("NearestLanding at slot 2 = %d, want 2", got)
 	}
-	_ = midY
-	// ClampDragVisualY & CloneForCommit.
-	if clamped := cal.ClampDragVisualY(0, -500, 0); clamped != minY-4 {
+	if clamped := sWithOv.ClampDragVisualY(0, -500, 0); clamped != minY-4 {
 		t.Fatalf("ClampDragVisualY top = %v, want %v", clamped, minY-4)
 	}
-	clonedUniform := cal.CloneForCommit()
+	clonedUniform := sWithOv.CloneForCommit()
 	if clonedUniform.Slots != nil || len(clonedUniform.Overrides) != 1 {
 		t.Fatalf("CloneForCommit uniform = %+v", clonedUniform)
 	}
@@ -272,37 +263,19 @@ func TestSlotGeometryCalibrationAndRanges(t *testing.T) {
 		t.Fatal("CloneForCommit did not nil empty Overrides")
 	}
 
-	// Non-uniform calibration (virtual and non-virtual) + CloneForCommit + FindSlotIndex.
-	pEntries := []sidebarcore.SlotMeasureEntry{
-		{Kind: sidebarcore.NodeProject, ProjectID: "p-main", ItemID: "p-main", ProjectIdx: 0, RowBounds: sidebarcore.Rect{X: 10, Y: 20, W: 280, H: 30}, UnitBounds: sidebarcore.Rect{X: 10, Y: 20, W: 280, H: 250}},
-	}
-	calP := sidebarcore.CalibrateSlotModel(pModel, nil, tb, false, len(pEntries), func(i int) sidebarcore.SlotMeasureEntry { return pEntries[i] })
-	if calP.SlotAt(0).H != 250 {
-		t.Fatalf("non-virtual calibrated project H = %v, want 250", calP.SlotAt(0).H)
-	}
-	calPVirt := sidebarcore.CalibrateSlotModel(pModel, nil, tb, true, len(pEntries), func(i int) sidebarcore.SlotMeasureEntry { return pEntries[i] })
-	if calPVirt.SlotAt(0).HeadH != 30 {
-		t.Fatalf("virtual calibrated project HeadH = %v, want 30", calPVirt.SlotAt(0).HeadH)
-	}
-	if pMin, pMax := calP.Span(); pMin != 0 || pMax < 250 {
+	// Non-uniform Span, NearestLanding, CloneForCommit.
+	if pMin, pMax := pModel.Span(); pMin != 0 || pMax <= 0 {
 		t.Fatalf("non-uniform Span = (%v, %v)", pMin, pMax)
 	}
 	if sMin, sMax := sidebarcore.SlotsSpan(nil); sMin != 0 || sMax != 0 {
 		t.Fatalf("SlotsSpan(nil) = (%v, %v)", sMin, sMax)
 	}
-	if got := calP.NearestLanding(0, 0, calP.LandingY(0, 1)); got != 1 {
+	if got := pModel.NearestLanding(0, 0, pModel.LandingY(0, 1)); got != 1 {
 		t.Fatalf("non-uniform NearestLanding = %d, want 1", got)
 	}
-	clonedP := calP.CloneForCommit()
+	clonedP := pModel.CloneForCommit()
 	if clonedP.Overrides != nil || len(clonedP.Slots) != 2 {
 		t.Fatalf("CloneForCommit non-uniform = %+v", clonedP)
-	}
-	if sidebarcore.FindSlotIndex(tree, &cal, "s-hib") != 2 ||
-		sidebarcore.FindSlotIndex(tree, &cal, "") != -1 ||
-		sidebarcore.FindSlotIndex(tree, &calP, "p-notes") != 1 ||
-		sidebarcore.FindSlotIndex(tree, &calP, "missing") != -1 ||
-		sidebarcore.FindSlotIndex(tree, nil, "p-notes") != -1 {
-		t.Fatal("FindSlotIndex mismatch")
 	}
 
 	// Edge guards: nil SlotModel, zero Pitch, NaN dragTop.
@@ -314,45 +287,6 @@ func TestSlotGeometryCalibrationAndRanges(t *testing.T) {
 	zeroPitch := sidebarcore.SlotModel{Uniform: true, Count: 3, ItemH: 30, Pitch: 0}
 	if zeroPitch.NearestLanding(0, 0, float32(math.NaN())) != 0 {
 		t.Fatal("NaN/zero-pitch NearestLanding failed")
-	}
-
-	// Non-finite measured row bounds must not poison BaseY or ClampDragVisualY.
-	badFirst := []sidebarcore.SlotMeasureEntry{
-		{Kind: sidebarcore.NodeSession, ProjectID: "p-main", WorktreeID: "wt-main", HasWorktree: true, ItemID: "s-run", SessionIdx: 0, RowBounds: sidebarcore.Rect{X: 10, Y: float32(math.NaN()), W: 280, H: 34}},
-		{Kind: sidebarcore.NodeSession, ProjectID: "p-main", WorktreeID: "wt-main", HasWorktree: true, ItemID: "s-unread", SessionIdx: 1, RowBounds: sidebarcore.Rect{X: 10, Y: 117, W: 280, H: 34}},
-	}
-	calFinite := sidebarcore.CalibrateSlotModel(sModel, &ovScratch, tb, true, len(badFirst), func(i int) sidebarcore.SlotMeasureEntry { return badFirst[i] })
-	clampedFinite := calFinite.ClampDragVisualY(0, 100, 0)
-	if math.IsNaN(float64(calFinite.BaseY)) || math.IsNaN(float64(clampedFinite)) {
-		t.Fatalf("NaN first row poisoned calibration: BaseY=%v clamped=%v", calFinite.BaseY, clampedFinite)
-	}
-	if got := calFinite.NearestLanding(0, 0, calFinite.LandingY(0, 2)); got != 2 {
-		t.Fatalf("NearestLanding after skipping NaN first row = %d, want 2", got)
-	}
-	if got := sidebarcore.RectVisualTop(sidebarcore.Rect{W: 100, Y: float32(math.NaN())}, sidebarcore.Rect{H: 30, Y: 45}, 9); got != 9 {
-		t.Fatalf("RectVisualTop with NaN treeBounds = %v, want fallback 9", got)
-	}
-
-	// Dense out-of-order overrides calibrate into sorted order and resolve accurately.
-	denseTree := largeVirtualTree(200)
-	denseScope := sidebarcore.DragScope{Kind: sidebarcore.NodeSession, ProjectID: "p1", WorktreeID: "w1", HasWorktree: true}
-	denseModel := sidebarcore.ComputeAnalyticalSlots(&slotScratch, denseTree, true, denseScope, testMetrics, 280)
-	denseEntries := make([]sidebarcore.SlotMeasureEntry, 0, 120)
-	for i := 119; i >= 0; i-- { // deliberately reverse order
-		denseEntries = append(denseEntries, sidebarcore.SlotMeasureEntry{
-			Kind: sidebarcore.NodeSession, ProjectID: "p1", WorktreeID: "w1", HasWorktree: true,
-			SessionIdx: i,
-			RowBounds:  sidebarcore.Rect{X: 10, Y: 80 + float32(i)*37, W: 280, H: 36},
-		})
-	}
-	calDense := sidebarcore.CalibrateSlotModel(denseModel, &ovScratch, tb, true, len(denseEntries), func(i int) sidebarcore.SlotMeasureEntry { return denseEntries[i] })
-	for i := 1; i < len(calDense.Overrides); i++ {
-		if calDense.Overrides[i].Index <= calDense.Overrides[i-1].Index {
-			t.Fatalf("dense overrides not strictly sorted at %d: %+v", i, calDense.Overrides[i-1:i+1])
-		}
-	}
-	if got := calDense.NearestLanding(0, 0, calDense.LandingY(0, 75)); got != 75 {
-		t.Fatalf("dense override NearestLanding(75) = %d, want 75", got)
 	}
 
 	// Reusing slotScratch from a larger list to a smaller list clears truncated tail IDs.
@@ -370,15 +304,11 @@ func TestSlotGeometryCalibrationAndRanges(t *testing.T) {
 		t.Fatalf("truncated slotScratch tail retained old ID %q", backing[2].ID)
 	}
 
-	// NeighborShift and RectVisualTop.
+	// NeighborShift.
 	if sidebarcore.NeighborShift(1, 0, 2, 35) != -35 ||
 		sidebarcore.NeighborShift(1, 2, 0, 35) != 35 ||
 		sidebarcore.NeighborShift(0, 0, 2, 35) != 0 {
 		t.Fatal("NeighborShift mismatch")
-	}
-	if sidebarcore.RectVisualTop(sidebarcore.Rect{W: 100, Y: 10}, sidebarcore.Rect{H: 30, Y: 45}, 9) != 35 ||
-		sidebarcore.RectVisualTop(sidebarcore.Rect{}, sidebarcore.Rect{H: 30, Y: 45}, 9) != 9 {
-		t.Fatal("RectVisualTop mismatch")
 	}
 
 	// RowRange merging and membership.
@@ -408,7 +338,7 @@ func TestSlotGeometryCalibrationAndRanges(t *testing.T) {
 		t.Fatal("disjoint query should return (0,0)")
 	}
 
-	totalRows := sidebarcore.CountVisibleRows(tree, true)
+	totalRows := sidebarcore.InspectVirtualTree(tree, false, true, testMetrics, nil, "", sidebarcore.NodeID{}, sidebarcore.NodeID{}).TotalRows
 	dragRanges := sidebarcore.AppendActiveVirtualRanges(nil, tree, true, totalRows, &pModel, testMetrics, 0, 1, pModel.LandingY(0, 1), 0, 300)
 	if len(dragRanges) == 0 {
 		t.Fatal("AppendActiveVirtualRanges project returned empty")

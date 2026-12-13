@@ -294,23 +294,23 @@ func TestCalendarNavAndKeyboard(t *testing.T) {
 	}
 
 	// TrackPointer anchor, micro jitter, movement exit, origin entry exit.
-	nav.TrackPointer(10, 10, true, Rect{0, 0, 280, 280}) // ignored when !KeyNav
+	nav.TrackPointer(10, 10, true, Rect{X: 0, Y: 0, W: 280, H: 280}) // ignored when !KeyNav
 	nav.EnterKeyNav()
-	nav.TrackPointer(0, 0, false, Rect{0, 0, 280, 280})
+	nav.TrackPointer(0, 0, false, Rect{X: 0, Y: 0, W: 280, H: 280})
 	if !nav.PointerAnchorOK || !nav.KeyNav {
 		t.Fatal("TrackPointer should establish anchor")
 	}
-	nav.TrackPointer(0.1, 0.1, false, Rect{0, 0, 280, 280})
+	nav.TrackPointer(0.1, 0.1, false, Rect{X: 0, Y: 0, W: 280, H: 280})
 	if !nav.KeyNav {
 		t.Fatal("sub-threshold pointer jitter should keep KeyNav")
 	}
-	nav.TrackPointer(0, 0, true, Rect{0, 0, 280, 280})
+	nav.TrackPointer(0, 0, true, Rect{X: 0, Y: 0, W: 280, H: 280})
 	if nav.KeyNav {
 		t.Fatal("enteredAtOrigin should exit KeyNav")
 	}
 	nav.EnterKeyNav()
-	nav.TrackPointer(10, 10, true, Rect{0, 0, 280, 280})
-	nav.TrackPointer(15, 10, true, Rect{0, 0, 280, 280})
+	nav.TrackPointer(10, 10, true, Rect{X: 0, Y: 0, W: 280, H: 280})
+	nav.TrackPointer(15, 10, true, Rect{X: 0, Y: 0, W: 280, H: 280})
 	if nav.KeyNav {
 		t.Fatal("pointer movement > 0.25 should exit KeyNav")
 	}
@@ -511,10 +511,10 @@ func TestPopoverGeometry(t *testing.T) {
 	if above, room := ChooseDatePopoverPlacement(600, Rect{}, 100, 100, 12, 300); above || room != 576 {
 		t.Fatalf("zero anchor placement = %v %v", above, room)
 	}
-	if above, room := ChooseDatePopoverPlacement(600, Rect{0, 100, 200, 32}, 80, 400, 12, 350); above || room != 400 {
+	if above, room := ChooseDatePopoverPlacement(600, Rect{X: 0, Y: 100, W: 200, H: 32}, 80, 400, 12, 350); above || room != 400 {
 		t.Fatalf("below fits placement = %v %v", above, room)
 	}
-	if above, room := ChooseDatePopoverPlacement(600, Rect{0, 480, 200, 32}, 420, 80, 12, 350); !above || room != 420 {
+	if above, room := ChooseDatePopoverPlacement(600, Rect{X: 0, Y: 480, W: 200, H: 32}, 420, 80, 12, 350); !above || room != 420 {
 		t.Fatalf("open above placement = %v %v", above, room)
 	}
 }

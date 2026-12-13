@@ -46,6 +46,9 @@ func (s *State) ensureDialogDraft(currentValue string, style pathcore.Style) *St
 		s.dialogSeeded = true
 		d.retire()
 		d.dir.Reset()
+		d.entries = nil
+		d.ranked = nil
+		d.rankedVer = 0
 		d.cache.Reset()
 		d.closed = false
 		d.inlineMode = false
@@ -79,7 +82,7 @@ func (s *State) ensureDialogDraft(currentValue string, style pathcore.Style) *St
 		// Reuse ready directory snapshot immediately when it matches the dialog's
 		// starting directory so opening the dialog never flickers.
 		if d.dir.SeedFrom(s.dir, startDir, style, d.showHidden) {
-			d.useEntries(s.cache.Snapshot())
+			d.useEntries(s.entries, s.cache.Index())
 		} else {
 			d.setEntries(nil, style)
 		}

@@ -1,15 +1,18 @@
 package statuscore
 
-import "math"
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 // ValidComposition checks that nonnegative parts fit in a positive, finite capacity.
-func ValidComposition[T any](total float64, parts []T, amount func(T) float64) bool {
-	if !(total > 0) || math.IsInf(total, 0) {
+func ValidComposition(total float64, count int, amount func(int) float64) bool {
+	if !kernelbase.IsFinite64(total) || total <= 0 {
+		return false
+	}
+	if count > 0 && amount == nil {
 		return false
 	}
 	var sum float64
-	for _, part := range parts {
-		v := amount(part)
+	for i := range count {
+		v := amount(i)
 		if !(v >= 0) {
 			return false
 		}

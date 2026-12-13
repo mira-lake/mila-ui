@@ -156,7 +156,7 @@ func FuzzUnicodeQueryMatchingAndSpans(f *testing.F) {
 		var cache QueryCache
 		q := cache.Compile(rawQuery)
 		qDirect := CompileQuery(rawQuery)
-		if q.Empty() != qDirect.Empty() || !slices.Equal(q.runes, qDirect.runes) {
+		if q.Empty() != qDirect.Empty() || !q.Equal(qDirect) {
 			t.Fatalf("QueryCache diverged from CompileQuery for %q", rawQuery)
 		}
 		opt := Option{ID: id, Label: label, Group: group, Description: desc, Meta: meta}
@@ -330,86 +330,6 @@ func FuzzTreeCyclicDeepAndRollup(f *testing.F) {
 			ti, ok := idx.ByID[target]
 			if !ok || idx.Nodes[ti].Blocked {
 				t.Fatalf("ResolveFocus returned invalid or blocked target %q", target)
-			}
-		}
-	})
-}
-
-func FuzzComboSubmitAndClearSequences(f *testing.F) {
-	f.Add([]byte{0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9}, "alpha")
-	f.Add([]byte{3, 9, 1, 0, 5, 7, 2, 4, 6, 1, 7, 2, 8, 3}, "Be")
-
-	f.Fuzz(func(t *testing.T, ops []byte, seedQuery string) {
-		opts := OptionSlice{
-			{ID: "alpha", Label: "Alpha"},
-			{ID: "locked", Label: "Locked", Disabled: true},
-			{ID: "beta", Label: "Beta"},
-			{ID: "gamma", Label: "Gamma"},
-		}
-		unique := []int{0, 1, 2, 3}
-		var st ComboState
-		query := seedQuery
-		open := true
-
-		// Consume independent (op, flags) byte pairs so operation selection and
-		// boolean flag bits are decoupled.
-		for i := 0; i+1 < len(ops) && i < 256; i += 2 {
-			op := ops[i]
-			flags := ops[i+1]
-			keepOpen := flags&1 != 0
-			composing := flags&2 != 0
-			switch op % 9 {
-			case 0:
-				st.HandleEnterKey(composing, query+"x", query, keepOpen, open)
-			case 1:
-				st.HandleEnterKey(composing, query, query, keepOpen, open)
-			case 2:
-				delta := 1
-				if flags&4 != 0 {
-					delta = -1
-				}
-				st.RecordPinnedArrow(keepOpen, open, composing, delta)
-			case 3:
-				nativeChosen := flags&8 != 0
-				submitted := flags&16 != 0
-				dec := st.BeginFrame(query, open, query != "", nativeChosen, submitted)
-				if dec.Reopen {
-					open = true
-				}
-				steps := st.TakePinnedStep()
-				st.SyncPin(opts, unique, query != "", true, true, float32(i*5), 0, steps)
-				if pid := st.PinnedID(); pid != "" {
-					if IndexByEnabledID(opts, unique, pid) < 0 {
-						t.Fatalf("SyncPin left invalid pinned ID %q", pid)
-					}
-				}
-				res := ResolveComboSubmit(dec.Mode, st.PinnedID(), "alpha", "beta", nativeChosen, query != "", keepOpen)
-				if res.ShouldClose {
-					open = false
-				}
-			case 4:
-				st.PinAfterToggle(opts[int(flags)%len(opts)].ID, flags&4 != 0, float32(i), float32(i))
-			case 5:
-				query = ""
-				st.ClearPin()
-			case 6:
-				query = seedQuery
-			case 7:
-				id := opts[int(flags)%len(opts)].ID
-				st.SetConfirmed(id)
-				got, ok := st.TakeConfirmed()
-				if !ok || got != id {
-					t.Fatalf("SetConfirmed/TakeConfirmed mismatch: got %q %v, want %q true", got, ok, id)
-				}
-			case 8:
-				st.SetConfirmed("alpha")
-				st.Reset()
-				if got, ok := st.TakeConfirmed(); ok || got != "" {
-					t.Fatalf("confirmed %q survived Reset", got)
-				}
-				if st.PinnedID() != "" {
-					t.Fatalf("pinnedID %q survived Reset", st.PinnedID())
-				}
 			}
 		}
 	})

@@ -1,9 +1,9 @@
 package pickercore
 
 import (
-	"cmp"
-	"slices"
 	"strconv"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // CheckState represents the tri-state selection rollup of a tree node.
@@ -204,7 +204,7 @@ func BuildTreeIndex[T any](dst *TreeIndex, roots []T, inspect func(*T) (TreeNode
 // acyclic chains remain completely searchable.
 func FindRawTreeLabel[T any](roots []T, id string, missing map[string]string, inspect func(*T) (TreeNodeMeta, []T)) (string, *T) {
 	if id == "" || len(roots) == 0 || inspect == nil {
-		return cmp.Or(missing[id], id), nil
+		return ResolveLabel(id, false, "", missing), nil
 	}
 	type frame struct {
 		nodes  []T
@@ -241,7 +241,48 @@ func FindRawTreeLabel[T any](roots []T, id string, missing map[string]string, in
 		visited[raw] = struct{}{}
 		stack = append(stack, frame{nodes: children})
 	}
-	return cmp.Or(missing[id], id), nil
+	return ResolveLabel(id, false, "", missing), nil
+}
+
+func findDeduplicatedNode[T any](roots []T, id string, inspect func(*T) (TreeNodeMeta, []T)) (TreeNodeMeta, []T, bool, map[string]struct{}, bool) {
+	if id == "" || len(roots) == 0 || inspect == nil {
+		return TreeNodeMeta{}, nil, false, nil, false
+	}
+	type frame struct {
+		nodes    []T
+		cursor   int
+		disabled bool
+	}
+	var stackBuf [16]frame
+	stack := append(stackBuf[:0], frame{nodes: roots})
+	seen := make(map[string]struct{}, len(roots))
+
+	for len(stack) > 0 {
+		top := &stack[len(stack)-1]
+		if top.cursor >= len(top.nodes) {
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		raw := &top.nodes[top.cursor]
+		top.cursor++
+
+		meta, children := inspect(raw)
+		if meta.ID == "" {
+			continue
+		}
+		if _, dup := seen[meta.ID]; dup {
+			continue
+		}
+		seen[meta.ID] = struct{}{}
+		blocked := top.disabled || meta.Disabled
+		if meta.ID == id {
+			return meta, children, blocked, seen, true
+		}
+		if len(children) > 0 {
+			stack = append(stack, frame{nodes: children, disabled: blocked})
+		}
+	}
+	return TreeNodeMeta{}, nil, false, nil, false
 }
 
 // LookupLiveTreeNode resolves id against live host tree data using the same
@@ -249,59 +290,26 @@ func FindRawTreeLabel[T any](roots []T, id string, missing map[string]string, in
 // BuildTreeIndex. Callers use it inside deferred callbacks to reject stale,
 // deleted, or newly disabled targets.
 func LookupLiveTreeNode[T any](roots []T, id string, inspect func(*T) (TreeNodeMeta, []T)) LiveTreeNodeInfo {
-	if id == "" || len(roots) == 0 || inspect == nil {
+	meta, children, blocked, seen, found := findDeduplicatedNode(roots, id, inspect)
+	if !found {
 		return LiveTreeNodeInfo{}
 	}
-	type frame struct {
-		nodes    []T
-		cursor   int
-		disabled bool
-	}
-	var stackBuf [16]frame
-	stack := append(stackBuf[:0], frame{nodes: roots})
-	seen := make(map[string]struct{}, len(roots))
-
-	for len(stack) > 0 {
-		top := &stack[len(stack)-1]
-		if top.cursor >= len(top.nodes) {
-			stack = stack[:len(stack)-1]
-			continue
-		}
-		raw := &top.nodes[top.cursor]
-		top.cursor++
-
-		meta, children := inspect(raw)
-		if meta.ID == "" {
-			continue
-		}
-		if _, dup := seen[meta.ID]; dup {
-			continue
-		}
-		seen[meta.ID] = struct{}{}
-		blocked := top.disabled || meta.Disabled
-		if meta.ID == id {
-			hasKeptChild := false
-			for i := range children {
-				cMeta, _ := inspect(&children[i])
-				if cMeta.ID != "" {
-					if _, dup := seen[cMeta.ID]; !dup {
-						hasKeptChild = true
-						break
-					}
-				}
-			}
-			return LiveTreeNodeInfo{
-				Found:       true,
-				Blocked:     blocked,
-				Selectable:  meta.Selectable,
-				HasChildren: hasKeptChild,
+	hasKeptChild := false
+	for i := range children {
+		cMeta, _ := inspect(&children[i])
+		if cMeta.ID != "" {
+			if _, dup := seen[cMeta.ID]; !dup {
+				hasKeptChild = true
+				break
 			}
 		}
-		if len(children) > 0 {
-			stack = append(stack, frame{nodes: children, disabled: blocked})
-		}
 	}
-	return LiveTreeNodeInfo{}
+	return LiveTreeNodeInfo{
+		Found:       true,
+		Blocked:     blocked,
+		Selectable:  meta.Selectable,
+		HasChildren: hasKeptChild,
+	}
 }
 
 // ToggleLiveTree resolves id against live host tree data (applying preorder
@@ -309,53 +317,8 @@ func LookupLiveTreeNode[T any](roots []T, id string, inspect func(*T) (TreeNodeM
 // selectable targets against selected, preserving existing order and retaining
 // unknown, disabled, and unrelated IDs.
 func ToggleLiveTree[T any](roots []T, selected []string, id string, cascade bool, inspect func(*T) (TreeNodeMeta, []T)) ([]string, bool) {
-	if id == "" || len(roots) == 0 || inspect == nil {
-		return selected, false
-	}
-	type frame struct {
-		nodes    []T
-		cursor   int
-		disabled bool
-	}
-	var stackBuf [16]frame
-	stack := append(stackBuf[:0], frame{nodes: roots})
-	seen := make(map[string]struct{}, len(roots))
-
-	var targetMeta TreeNodeMeta
-	var targetChildren []T
-	found := false
-	for len(stack) > 0 {
-		top := &stack[len(stack)-1]
-		if top.cursor >= len(top.nodes) {
-			stack = stack[:len(stack)-1]
-			continue
-		}
-		raw := &top.nodes[top.cursor]
-		top.cursor++
-
-		meta, children := inspect(raw)
-		if meta.ID == "" {
-			continue
-		}
-		if _, dup := seen[meta.ID]; dup {
-			continue
-		}
-		seen[meta.ID] = struct{}{}
-		blocked := top.disabled || meta.Disabled
-		if meta.ID == id {
-			if blocked {
-				return selected, false
-			}
-			targetMeta = meta
-			targetChildren = children
-			found = true
-			break
-		}
-		if len(children) > 0 {
-			stack = append(stack, frame{nodes: children, disabled: blocked})
-		}
-	}
-	if !found {
+	targetMeta, targetChildren, blocked, seen, found := findDeduplicatedNode(roots, id, inspect)
+	if !found || blocked {
 		return selected, false
 	}
 
@@ -434,7 +397,7 @@ func (idx *TreeIndex) FindLabel(id string, missing map[string]string) (string, i
 			return idx.Nodes[flatIdx].Label, flatIdx
 		}
 	}
-	return cmp.Or(missing[id], id), -1
+	return ResolveLabel(id, false, "", missing), -1
 }
 
 // FillTagLabels populates dst with resolved labels for every ID in ids, using
@@ -552,7 +515,7 @@ func (idx *TreeIndex) ComputeCounts(selected []string, cascade bool) []TreeCount
 			if selSet != nil {
 				_, c.SelfSelected = selSet[node.ID]
 			} else {
-				c.SelfSelected = slices.Contains(selected, node.ID)
+				c.SelfSelected = kernelbase.StringsContains(selected, node.ID)
 			}
 		}
 		if !node.Blocked && node.Selectable && (!cascade || !node.HasChildren) {
@@ -621,51 +584,15 @@ func ToggleTargets(selected, targets []string) []string {
 	for _, target := range targets {
 		remove[target] = struct{}{}
 	}
-	return slices.DeleteFunc(selected, func(id string) bool { _, ok := remove[id]; return ok })
-}
-
-// TreeDismissalInput captures focus and status observations before rendering a
-// tree popup overlay.
-type TreeDismissalInput struct {
-	Open         bool
-	WasOpen      bool
-	ShowStatus   bool
-	Target       string
-	FrameFocused bool
-	FramePressed bool
-	PanelFocused bool
-	RowFocused   bool
-	HadTreeFocus bool
-	RefocusTree  bool
-}
-
-// TreeDismissalDecision describes the pre-overlay open state and whether focus
-// should return to the trigger when the tree shows status or no rows.
-type TreeDismissalDecision struct {
-	NextOpen     bool
-	FocusTrigger bool
-}
-
-// EvaluateTreeDismissal resolves Tab/blur dismissal and status focus handback
-// before constructing the tree overlay.
-func EvaluateTreeDismissal(in TreeDismissalInput) TreeDismissalDecision {
-	unavailable := in.Target == "" || in.ShowStatus
-	leavingTree := in.HadTreeFocus && !in.PanelFocused && !in.FramePressed && !in.RefocusTree
-	nextOpen := in.Open
-	if nextOpen && in.WasOpen && (leavingTree || unavailable && !in.FrameFocused && !in.PanelFocused && !in.RefocusTree) {
-		nextOpen = false
+	n := 0
+	for _, id := range selected {
+		if _, drop := remove[id]; !drop {
+			selected[n] = id
+			n++
+		}
 	}
-	focusTrigger := nextOpen && (unavailable && (in.RowFocused || in.RefocusTree) || in.ShowStatus && in.PanelFocused)
-	return TreeDismissalDecision{
-		NextOpen:     nextOpen,
-		FocusTrigger: focusTrigger,
-	}
-}
-
-// ShouldFocusTreeTarget reports whether the active tree row target should take
-// focus on the current frame.
-func ShouldFocusTreeTarget(open, showStatus bool, target string, wasOpen, visible, triggerFocused, refocusTree bool) bool {
-	return open && !showStatus && target != "" && (!wasOpen || !visible || triggerFocused || refocusTree)
+	clear(selected[n:])
+	return selected[:n]
 }
 
 // TreeSummaryLabel formats the accessible trigger label and overflow badge text

@@ -3,10 +3,12 @@ package messagenavcore
 import (
 	"bytes"
 	"math"
-	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -77,9 +79,9 @@ func (s *directorySource) update(entries EntryCatalog) bool {
 	}
 	changed := len(s.entries) != n
 	if changed {
-		s.entries = resizeSource(s.entries, n)
+		s.entries = resizeEntries(s.entries, n)
 		if s.folded != nil {
-			s.folded = resizeSource(s.folded, n)
+			s.folded = resizeStrings(s.folded, n)
 		}
 	}
 	for i := range n {
@@ -97,12 +99,54 @@ func (s *directorySource) update(entries EntryCatalog) bool {
 	return changed
 }
 
-func resizeSource[T any](rows []T, n int) []T {
+func resizeEntries(rows []Entry, n int) []Entry {
 	switch {
+	case n > cap(rows):
+		next := make([]Entry, n, max(n, cap(rows)*2))
+		copy(next, rows)
+		return next
 	case n > len(rows):
-		return slices.Grow(rows, n-len(rows))[:n]
+		return rows[:n]
 	case cap(rows)/2 > n:
-		return slices.Clone(rows[:n])
+		next := make([]Entry, n)
+		copy(next, rows[:n])
+		return next
+	default:
+		clear(rows[n:])
+		return rows[:n]
+	}
+}
+
+func resizeStrings(rows []string, n int) []string {
+	switch {
+	case n > cap(rows):
+		next := make([]string, n, max(n, cap(rows)*2))
+		copy(next, rows)
+		return next
+	case n > len(rows):
+		return rows[:n]
+	case cap(rows)/2 > n:
+		next := make([]string, n)
+		copy(next, rows[:n])
+		return next
+	default:
+		clear(rows[n:])
+		return rows[:n]
+	}
+}
+
+func resizeInts(rows []int, n int) []int {
+	switch {
+	case n > cap(rows):
+		next := make([]int, n, max(n, cap(rows)*2))
+		copy(next, rows)
+		return next
+	case n > len(rows):
+		return rows[:n]
+	case cap(rows)/2 > n:
+		next := make([]int, n)
+		copy(next, rows[:n])
+		return next
 	default:
 		clear(rows[n:])
 		return rows[:n]
@@ -217,11 +261,7 @@ func SourceText(label, detail, query string) string {
 
 // HighlightSpan locates one contiguous byte range [Start, End) in the displayed
 // text and indicates whether it matched the active query.
-type HighlightSpan struct {
-	Start   int
-	End     int
-	Matched bool
-}
+type HighlightSpan = kernelbase.HighlightSpan
 
 // TextScratch holds reusable per-frame buffers for linear-time Unicode-safe
 // excerpt and highlight span computation. Oversized inputs use temporary
@@ -343,10 +383,9 @@ func matchSpans(text, query string, excerpt bool, scratch *TextScratch) (string,
 		return text, spans
 	}
 
-	rStart, _ := slices.BinarySearch(foldedOffsets, fStart)
+	rStart := sort.SearchInts(foldedOffsets, fStart)
 	fEnd := fStart + len(needleBytes)
-	endOff, _ := slices.BinarySearch(foldedOffsets[rStart:], fEnd)
-	rEnd := rStart + endOff
+	rEnd := rStart + sort.SearchInts(foldedOffsets[rStart:], fEnd)
 
 	displayText := text
 	cutByte := 0
@@ -376,10 +415,8 @@ func matchSpans(text, query string, excerpt bool, scratch *TextScratch) (string,
 		}
 		nextFStart := fPos + rel
 		nextFEnd := nextFStart + len(needleBytes)
-		startOff, _ := slices.BinarySearch(foldedOffsets[rPos:], nextFStart)
-		nextRStart := rPos + startOff
-		nextEndOff, _ := slices.BinarySearch(foldedOffsets[nextRStart:], nextFEnd)
-		nextREnd := nextRStart + nextEndOff
+		nextRStart := rPos + sort.SearchInts(foldedOffsets[rPos:], nextFStart)
+		nextREnd := nextRStart + sort.SearchInts(foldedOffsets[nextRStart:], nextFEnd)
 
 		if nextRStart > rPos {
 			spans = append(spans, HighlightSpan{

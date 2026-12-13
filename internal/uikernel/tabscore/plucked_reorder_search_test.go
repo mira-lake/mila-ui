@@ -547,27 +547,27 @@ func TestSearchUnicodeMatchingLiveValidationAndBoundedScratch(t *testing.T) {
 		t.Fatal("0-item FilterRecentEntries did not release oversized scratch")
 	}
 
-	// Oversized query shrinks immediately when shortened to 1 rune or whitespace while open.
+	// Oversized query is replaced cleanly when shortened to 1 rune or whitespace while open.
 	longQ := make([]byte, 1000)
 	for i := range longQ {
 		longQ[i] = 'a'
 	}
 	s.Query = string(longQ)
 	_, _ = FilterOpenTabs(&s, items)
-	if cap(s.queryRunes) < 1000 || cap(s.queryLPS) < 1000 {
-		t.Fatalf("expected >=1000 query scratch, got runes=%d lps=%d", cap(s.queryRunes), cap(s.queryLPS))
+	if s.queryCompiled.Empty() {
+		t.Fatal("expected non-empty compiled query for 1000-byte input")
 	}
 	s.Query = "a"
 	_, _ = FilterOpenTabs(&s, items)
-	if cap(s.queryRunes) > maxReusableSearchScratch || s.queryLPS != nil {
-		t.Fatalf("1-rune query did not shrink huge scratch: runesCap=%d lps=%v", cap(s.queryRunes), s.queryLPS)
+	if s.queryCompiled.Empty() {
+		t.Fatal("expected non-empty compiled query for 1-rune input")
 	}
 	s.Query = string(longQ)
 	_, _ = FilterOpenTabs(&s, items)
 	s.Query = "   "
 	_, _ = FilterOpenTabs(&s, items)
-	if s.queryRunes != nil || s.queryLPS != nil {
-		t.Fatal("whitespace query did not release oversized query scratch")
+	if !s.queryCompiled.Empty() {
+		t.Fatal("whitespace query did not clear compiled query")
 	}
 
 	// Layered Escape: clears query first, closes second.
@@ -662,10 +662,10 @@ func TestZeroAllocHotPathsPluckedReorderSearch(t *testing.T) {
 	_, _ = FilterRecentEntries(&s, recent)
 
 	assertZeroAllocs(t, "SearchFilter128+Submit+Validate", func() {
-		_, _ = FilterOpenTabs(&s, items)
-		_, _ = FilterRecentEntries(&s, recent)
-		_, _ = ResolveSearchSubmit(&s, items, recent, false, true)
-		_ = CanSelectSearchOpen(&s, items, "t42", false)
+		_, _ = FilterOpenTabs(&s, &items)
+		_, _ = FilterRecentEntries(&s, &recent)
+		_, _ = ResolveSearchSubmit(&s, &items, &recent, false, true)
+		_ = CanSelectSearchOpen(&s, &items, "t42", false)
 	})
 }
 
@@ -862,16 +862,16 @@ func TestReorderAndSearchEdgeCases(t *testing.T) {
 
 	// nearestSlotIndex with NaN, -Inf, +Inf and ActiveDragPose awaiting commit.
 	slots := []Slot{{ID: "a", X: 0, W: 60, H: 36}, {ID: "b", X: 64, W: 80, H: 36}, {ID: "c", X: 148, W: 50, H: 36}}
-	if idx, _ := nearestSlotIndex(slots, 1, float32(math.NaN()), false); idx != 1 {
+	if idx := nearestSlotIndex(slots, 1, float32(math.NaN()), false); idx != 1 {
 		t.Fatalf("NaN nearest = %d, want 1", idx)
 	}
-	if idx, _ := nearestSlotIndex(slots, 1, float32(math.Inf(-1)), false); idx != 0 {
+	if idx := nearestSlotIndex(slots, 1, float32(math.Inf(-1)), false); idx != 0 {
 		t.Fatalf("-Inf nearest = %d, want 0", idx)
 	}
-	if idx, _ := nearestSlotIndex(slots, 1, float32(math.Inf(1)), false); idx != 2 {
+	if idx := nearestSlotIndex(slots, 1, float32(math.Inf(1)), false); idx != 2 {
 		t.Fatalf("+Inf nearest = %d, want 2", idx)
 	}
-	if idx, _ := nearestSlotIndex(nil, 0, 10, false); idx != 0 {
+	if idx := nearestSlotIndex(nil, 0, 10, false); idx != 0 {
 		t.Fatalf("empty nearest = %d", idx)
 	}
 	if slotLandingX(slots, -1, 0, false) != 0 || NeighborShiftX(0, 0, 1, float32(math.NaN()), false) != 0 {
@@ -982,7 +982,7 @@ func TestReorderAndSearchEdgeCases(t *testing.T) {
 	}
 	_, _ = FilterOpenTabs(&s, bigTabs)
 	s.Reset()
-	if s.Open || s.Query != "" || s.queryRunes != nil || s.queryLPS != nil || s.openIndices != nil {
+	if s.Open || s.Query != "" || !s.queryCompiled.Empty() || s.openIndices != nil {
 		t.Fatal("Reset did not release oversized search scratch")
 	}
 }

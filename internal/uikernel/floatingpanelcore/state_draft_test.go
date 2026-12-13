@@ -7,40 +7,6 @@ import (
 	"time"
 )
 
-func TestTriggerBindingRebindWhileHeld(t *testing.T) {
-	type target struct {
-		id  int
-		gen uint64
-	}
-	var b TriggerBinding[target]
-
-	if !b.Sync(target{1, 0}, false, false) {
-		t.Fatal("initial idle enabled trigger should accept")
-	}
-	if b.Sync(target{1, 0}, false, true) {
-		t.Fatal("disabled trigger must not accept")
-	}
-	// Press on target 1, then rebind to target 2 while held.
-	if !b.Sync(target{1, 0}, true, false) {
-		t.Fatal("same target while pressed should accept")
-	}
-	if b.Sync(target{2, 0}, true, false) {
-		t.Fatal("rebound target while pressed must be rejected")
-	}
-	// Switching back to target 1 before release stays canceled.
-	if b.Sync(target{1, 0}, true, false) {
-		t.Fatal("switching back before release must stay canceled")
-	}
-	// Release frame stays rejected and clears cancellation.
-	if b.Sync(target{1, 0}, false, false) {
-		t.Fatal("release frame after rebind must be rejected")
-	}
-	// Fresh click succeeds.
-	if !b.Sync(target{1, 0}, false, false) {
-		t.Fatal("fresh build after release should accept")
-	}
-}
-
 func TestStateLifecycleCloseFocusAndMotion(t *testing.T) {
 	var s State
 	tok1 := s.EnsureKeyToken()
@@ -48,7 +14,7 @@ func TestStateLifecycleCloseFocusAndMotion(t *testing.T) {
 		t.Fatalf("EnsureKeyToken not stable: %d", tok1)
 	}
 
-	if s.IsOpen() || s.DrainPendingCloses() != 0 || s.MarkEntered() || s.NeedsRelayout(10, 20, Rect{}, Rect{}) {
+	if s.IsOpen() || s.DrainPendingCloses() != 0 || s.MarkEntered() {
 		t.Fatal("closed zero State reported active behavior")
 	}
 
@@ -86,29 +52,6 @@ func TestStateLifecycleCloseFocusAndMotion(t *testing.T) {
 	measured := Rect{X: 50, Y: 60, W: 90, H: 25}
 	if got := s.EffectiveAnchor(measured); got != measured {
 		t.Fatalf("EffectiveAnchor(valid) = %+v, want %+v", got, measured)
-	}
-	if !s.NeedsRelayout(220, 210, measured, measured) || !s.NeedsRelayout(210, 210, measured, snap.Bounds) || s.NeedsRelayout(210, 210, measured, measured) {
-		t.Fatal("NeedsRelayout mismatch")
-	}
-	// Consecutive NaN heights or rects must NOT loop invalidation; recovery to a valid value MUST invalidate.
-	if s.NeedsRelayout(nan, nan, measured, measured) {
-		t.Fatal("consecutive NaN heights must not trigger relayout loop")
-	}
-	if s.NeedsRelayout(0, -10, measured, measured) {
-		t.Fatal("consecutive non-positive heights must not trigger relayout")
-	}
-	if !s.NeedsRelayout(180, nan, measured, measured) {
-		t.Fatal("recovery from NaN height to valid height must request relayout")
-	}
-	if !s.NeedsRelayout(nan, 180, measured, measured) {
-		t.Fatal("transition from valid height to NaN must request one relayout")
-	}
-	nanRect := Rect{X: nan, Y: 10, W: 80, H: 30}
-	if s.NeedsRelayout(210, 210, nanRect, nanRect) {
-		t.Fatal("consecutive NaN anchor rects must not trigger relayout loop")
-	}
-	if !s.NeedsRelayout(210, 210, measured, nanRect) {
-		t.Fatal("recovery from NaN anchor rect to valid rect must request relayout")
 	}
 
 	s.RecordMorphOffset(12, -8)
@@ -148,7 +91,7 @@ func TestStateLifecycleCloseFocusAndMotion(t *testing.T) {
 	s.BeginOpen()
 	s.MarkEntered()
 	s.MarkAnchorLost()
-	if s.IsOpen() || !s.AnchorLost() || s.DrainPendingCloses() != 1 {
+	if s.IsOpen() || !s.anchorLost || s.DrainPendingCloses() != 1 {
 		t.Fatal("MarkAnchorLost failed")
 	}
 	if first := s.BeginClose(false, base, 115*time.Millisecond); first != 1 {
@@ -313,7 +256,7 @@ func TestDraftSourceTokenAndSelection(t *testing.T) {
 	}
 }
 
-func TestTextSpecKeyRoutingPendingActionAndConfirm(t *testing.T) {
+func TestTextSpecKeyRoutingAndConfirm(t *testing.T) {
 	// TextSpec defaults & custom labels.
 	single := ResolveTextSpec(TextSpecInput{Title: "Rename", MinLines: 0, MaxLines: 2})
 	if single.Label != "Rename" || single.SubmitLocaleKey != "floatingPanelSave" ||
@@ -375,89 +318,6 @@ func TestTextSpecKeyRoutingPendingActionAndConfirm(t *testing.T) {
 		t.Fatalf("multiline busy Ctrl+Enter = %+v", got)
 	}
 
-	// PendingAction 3-stage pipeline + guards + nil safety.
-	var nilAct *PendingAction
-	if nilAct.Queue(ActionSubmit, 1, 1, true, false) ||
-		nilAct.QueueSubmitText("x", 1, 1, true, false) ||
-		nilAct.AdvanceQueuedPaint() ||
-		nilAct.AdvanceArmedPaint(true, true, true) {
-		t.Fatal("nil PendingAction accepted mutation")
-	}
-	if _, ok := nilAct.PrepareDispatch(false, 1, 1); ok {
-		t.Fatal("nil PendingAction reported active")
-	}
-	if _, _, _, ok := nilAct.TakeReady(1, 1, true, true, false, true, false); ok {
-		t.Fatal("nil PendingAction returned ready")
-	}
-
-	var p PendingAction
-	if p.Queue(ActionNone, 1, 1, true, false) || p.Queue(ActionSubmit, 1, 1, false, false) || p.Queue(ActionSubmit, 1, 1, true, true) {
-		t.Fatal("invalid Queue succeeded")
-	}
-	if p.QueueSubmitText("x", 1, 1, false, false) || p.QueueSubmitText("x", 1, 1, true, true) {
-		t.Fatal("invalid QueueSubmitText succeeded")
-	}
-	if !p.Queue(ActionSubmit, 1, 2, true, false) || p.Queue(ActionCancel, 1, 2, true, false) || p.QueueSubmitText("x", 1, 2, true, false) {
-		t.Fatal("Queue duplicate guard failed")
-	}
-	// Busy during PrepareDispatch clears queued submit.
-	if _, active := p.PrepareDispatch(true, 1, 2); active || p.kind != ActionNone {
-		t.Fatalf("PrepareDispatch(busy) did not clear submit: %+v", p)
-	}
-	// Stale generation/epoch during PrepareDispatch clears queued text and releases retained string.
-	if !p.QueueSubmitText("captured", 1, 2, true, false) {
-		t.Fatal("QueueSubmitText failed")
-	}
-	if _, active := p.PrepareDispatch(false, 1, 3); active || p.kind != ActionNone || p.value != "" || p.hasValue {
-		t.Fatalf("PrepareDispatch(stale epoch) did not clear value: %+v", p)
-	}
-	// Cancel survives busy.
-	if !p.Queue(ActionCancel, 1, 3, true, true) {
-		t.Fatal("Cancel must queue even while busy")
-	}
-	if stage, active := p.PrepareDispatch(true, 1, 3); !active || stage != StageQueued {
-		t.Fatalf("PrepareDispatch(busy cancel) = (%v, %v)", stage, active)
-	}
-	if !p.AdvanceQueuedPaint() || p.AdvanceQueuedPaint() {
-		t.Fatal("AdvanceQueuedPaint stage transition mismatch")
-	}
-	if !p.AdvanceArmedPaint(true, false, true) || p.kind != ActionNone {
-		t.Fatalf("AdvanceArmedPaint unavailable did not clear: %+v", p)
-	}
-
-	// Full submit pipeline through TakeReady with key-captured text.
-	p.QueueSubmitText("typed-enter", 2, 5, true, false)
-	p.AdvanceQueuedPaint()
-	p.AdvanceArmedPaint(true, true, true)
-	if p.AdvanceArmedPaint(true, true, true) {
-		t.Fatal("AdvanceArmedPaint succeeded outside StageArmed")
-	}
-	// TakeReady rejects when session mismatches and clears retained value.
-	if kind, val, hasVal, ok := p.TakeReady(2, 6, true, true, false, true, false); ok || kind != ActionNone || val != "" || hasVal || p.value != "" {
-		t.Fatalf("TakeReady(stale epoch) = (%v, %q, %v, %v, p=%+v)", kind, val, hasVal, ok, p)
-	}
-	// TakeReady rejects when busy becomes true at ready time.
-	p.QueueSubmitText("typed-enter", 2, 5, true, false)
-	p.AdvanceQueuedPaint()
-	p.AdvanceArmedPaint(true, true, true)
-	if kind, _, _, ok := p.TakeReady(2, 5, true, true, false, true, true); ok || kind != ActionNone || p.kind != ActionNone || p.value != "" {
-		t.Fatalf("TakeReady while busy = (%v, %v, %+v)", kind, ok, p)
-	}
-	// TakeReady rejects when anchorLost.
-	p.Queue(ActionSubmit, 2, 5, true, false)
-	p.AdvanceQueuedPaint()
-	p.AdvanceArmedPaint(true, true, true)
-	if kind, _, _, ok := p.TakeReady(2, 5, true, true, true, true, false); ok || kind != ActionNone {
-		t.Fatalf("TakeReady while anchorLost = (%v, %v)", kind, ok)
-	}
-	// TakeReady succeeds for key-captured text when all live guards hold and clears p.value.
-	p.QueueSubmitText("typed-enter", 2, 5, true, false)
-	p.AdvanceQueuedPaint()
-	p.AdvanceArmedPaint(true, true, true)
-	if kind, val, hasVal, ok := p.TakeReady(2, 5, true, true, false, true, false); !ok || kind != ActionSubmit || !hasVal || val != "typed-enter" || p.kind != ActionNone || p.value != "" {
-		t.Fatalf("TakeReady key-submit = (%v, %q, %v, %v, p=%+v)", kind, val, hasVal, ok, p)
-	}
-
 	// PrepareConfirm / FinishConfirm.
 	var st State
 	src := Source{ID: "id-1", Revision: 2, Value: "Alpha"}
@@ -503,26 +363,16 @@ func TestHotStateAndActionPathsZeroAllocs(t *testing.T) {
 		{Present: true, Resolved: true, Disabled: false},
 		{Present: true, Duplicate: true},
 	}
-	var pending PendingAction
-	var trig TriggerBinding[uint64]
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	anchor := Rect{X: 10, Y: 20, W: 80, H: 30}
 
 	if allocs := testing.AllocsPerRun(200, func() {
 		_ = s.MatchesSession(gen, ep)
 		_ = s.DraftToken()
-		_ = s.NeedsRelayout(196, 196, anchor, anchor)
 		_, _ = s.SelectFocusCandidate(candidates, 0)
-		_ = trig.Sync(gen, false, false)
 		_, _ = s.ClosingRemaining(false, now)
 		_ = EvaluateTextKey(TextKeyInput{
 			Kind: TextKeyEnter, SessionCurrent: true,
 		})
-		pending.QueueSubmitText(src.Value, gen, ep, true, false)
-		_, _ = pending.PrepareDispatch(false, gen, ep)
-		pending.AdvanceQueuedPaint()
-		pending.AdvanceArmedPaint(true, true, true)
-		_, _, _, _ = pending.TakeReady(gen, ep, true, true, false, true, false)
 	}); allocs != 0 {
 		t.Errorf("hot state/action loop allocated %.1f times/op, want 0", allocs)
 	}

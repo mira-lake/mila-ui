@@ -24,12 +24,10 @@ type rowState struct {
 	field             ui.Element
 }
 
-func toCoreVariable(v Variable) envcore.Variable {
-	return envcore.Variable(v)
-}
-
-func fromCoreVariable(v envcore.Variable) Variable {
-	return Variable(v)
+func coreVariablesAt(values []Variable) (int, func(int) envcore.Variable) {
+	return len(values), func(i int) envcore.Variable {
+		return envcore.Variable(values[i])
+	}
 }
 
 func fromCoreVariables(values []envcore.Variable) []Variable {

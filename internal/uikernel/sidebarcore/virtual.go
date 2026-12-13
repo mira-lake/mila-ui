@@ -12,39 +12,6 @@ const (
 	GuideLast
 )
 
-// CountVisibleRows returns the total number of currently visible rows across
-// tree (projects, visible worktrees, and expanded sessions) in O(projects +
-// worktrees) time with zero allocations.
-func CountVisibleRows[T Tree](tree T, showWorktrees bool) int {
-	count := 0
-	pCount := tree.ProjectCount()
-	for pi := range pCount {
-		proj := tree.ProjectMeta(pi)
-		count++
-		if !proj.Open {
-			continue
-		}
-		if showWorktrees && proj.WorktreeCount > 0 {
-			for wi := range proj.WorktreeCount {
-				wt := tree.WorktreeMeta(pi, wi)
-				count++
-				if wt.SessionCount > 0 && wt.Open {
-					count += wt.SessionCount
-				}
-			}
-			continue
-		}
-		if proj.WorktreeCount > 0 {
-			for wi := range proj.WorktreeCount {
-				count += tree.SessionCount(pi, wi)
-			}
-			continue
-		}
-		count += proj.SessionCount
-	}
-	return count
-}
-
 // JumpLoc identifies the tree position assigned to a 1..9 quick-jump slot.
 type JumpLoc struct {
 	PI   int
@@ -100,8 +67,8 @@ func (p *VirtualPlan) JumpSlotFor(pi, wi, si int) int {
 // navigable count, 1..9 quick-jump slots, open group membership (when
 // openGroups is non-nil), and the coordinates of reveal, focus, and active
 // drag targets without allocating.
-func InspectVirtualTree[T Tree](
-	tree T,
+func InspectVirtualTree(
+	tree Tree,
 	treeDisabled, showWorktrees bool,
 	metrics LayoutMetrics,
 	openGroups map[NodeID]bool,
@@ -109,6 +76,9 @@ func InspectVirtualTree[T Tree](
 	wantFocusKey, wantDragID NodeID,
 ) VirtualPlan {
 	var plan VirtualPlan
+	if tree == nil {
+		return plan
+	}
 	pitch := metrics.SessionPitch()
 	rowIdx := 0
 	y := float32(0)
@@ -295,14 +265,14 @@ func InspectVirtualTree[T Tree](
 // VirtualWindowRange returns the overscanned half-open flat row interval
 // [startRow, endRow) intersecting [viewTop, viewBottom] in O(projects +
 // worktrees) time with zero allocations.
-func VirtualWindowRange[T Tree](
-	tree T,
+func VirtualWindowRange(
+	tree Tree,
 	showWorktrees bool,
 	totalRows int,
 	metrics LayoutMetrics,
 	viewTop, viewBottom float32,
 ) (startRow, endRow int) {
-	if totalRows <= 0 {
+	if tree == nil || totalRows <= 0 {
 		return 0, 0
 	}
 	pitch := metrics.SessionPitch()
@@ -463,15 +433,15 @@ type VirtualRowRef struct {
 // CollectVirtualRows appends VirtualRowRefs for every flat row index covered
 // by sorted ranges into dst, reusing dst's backing array with zero allocations
 // when capacity suffices.
-func CollectVirtualRows[T Tree](
+func CollectVirtualRows(
 	dst []VirtualRowRef,
-	tree T,
+	tree Tree,
 	treeDisabled, showWorktrees, hideWorktreeNodes, hideWorktreeGuides bool,
 	metrics LayoutMetrics,
 	plan *VirtualPlan,
 	ranges []RowRange,
 ) []VirtualRowRef {
-	if len(ranges) == 0 {
+	if tree == nil || len(ranges) == 0 {
 		return dst
 	}
 	maxWanted := ranges[len(ranges)-1].End - 1

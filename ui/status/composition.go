@@ -143,7 +143,7 @@ func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart], S ui.Str
 }
 
 func compositionTrack(total float64, parts []CompositionPart, fallback func() string, dynamic bool, initial string) ui.Element {
-	if !statuscore.ValidComposition(total, parts, func(p CompositionPart) float64 { return p.Amount }) {
+	if !statuscore.ValidComposition(total, len(parts), func(i int) float64 { return parts[i].Amount }) {
 		return statusText(fallback, dynamic, initial).Role(ui.RoleStatus)
 	}
 	row := ui.Row().Style(s.Width(s.Fill), s.Height(8), s.Overflow(s.Clip))

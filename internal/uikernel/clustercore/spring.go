@@ -1,6 +1,10 @@
 package clustercore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // SpringParams defines the physical stiffness, damping, and rest precision of
 // a second-order damped harmonic oscillator with unit mass.
@@ -176,21 +180,6 @@ type ClusterMotion struct {
 	Items       []SpringTrack
 }
 
-// Sync updates target tracks by positional count when callers do not supply
-// stable item IDs.
-func (m *ClusterMotion) Sync(open bool, count int, instant bool) {
-	if count < 0 {
-		count = 0
-	}
-	ids := make([]string, count)
-	for i := range count {
-		if i < len(m.ItemIDs) {
-			ids[i] = m.ItemIDs[i]
-		}
-	}
-	m.SyncIDs(open, ids, instant)
-}
-
 // SyncIDs updates target tracks while preserving each item's motion state by
 // its stable ID across insertions, deletions, and reorders. When instant is
 // true (for example under ReduceMotion or initial mount), all tracks snap
@@ -208,7 +197,7 @@ func (m *ClusterMotion) SyncIDs(open bool, ids []string, instant bool) {
 		return
 	}
 
-	if !sameIDs(m.ItemIDs, ids) {
+	if !kernelbase.StringsEqual(m.ItemIDs, ids) {
 		prevByID := make(map[string]SpringTrack, len(m.Items))
 		for i, id := range m.ItemIDs {
 			if id != "" && i < len(m.Items) {
@@ -269,20 +258,6 @@ func (m *ClusterMotion) SyncIDs(open bool, ids []string, instant bool) {
 	}
 }
 
-// Snap immediately settles the trigger and count positional tracks onto open.
-func (m *ClusterMotion) Snap(open bool, count int) {
-	if count < 0 {
-		count = 0
-	}
-	ids := make([]string, count)
-	for i := range count {
-		if i < len(m.ItemIDs) {
-			ids[i] = m.ItemIDs[i]
-		}
-	}
-	m.SnapIDs(open, ids)
-}
-
 // SnapIDs immediately settles the trigger and every ID-keyed item onto open
 // without motion.
 func (m *ClusterMotion) SnapIDs(open bool, ids []string) {
@@ -308,18 +283,6 @@ func (m *ClusterMotion) SnapIDs(open bool, ids []string) {
 		m.ItemIDs[i] = ids[i]
 		m.Items[i].Snap(target)
 	}
-}
-
-func sameIDs(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // Step advances every active track by dt seconds and reports whether any track
@@ -367,6 +330,5 @@ func ItemReveal(progress float64) float64 {
 	if !isFinite(progress) {
 		return 0
 	}
-	u := clamp((progress-0.22)/0.56, 0, 1)
-	return u * u * (3 - 2*u)
+	return kernelbase.Smoothstep64(0.22, 0.78, progress)
 }

@@ -45,16 +45,6 @@ func (b *PreparationBudget) Admit(initialSize int64) *PreparationLease {
 	return &PreparationLease{budget: b, bytes: initialSize}
 }
 
-// Stats returns the currently active job count and reserved bytes.
-func (b *PreparationBudget) Stats() (jobs int, reservedBytes int64) {
-	if b == nil {
-		return 0, 0
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.jobs, b.bytes
-}
-
 // SetCancel attaches the cancellation channel observed by Canceled and CancelChannel.
 func (l *PreparationLease) SetCancel(ch <-chan struct{}) {
 	if l != nil {

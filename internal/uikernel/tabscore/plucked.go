@@ -3,6 +3,8 @@ package tabscore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -219,7 +221,7 @@ func (p *PluckedState) resetInputState() {
 // true only once when a genuine pointer move needs to wake an armed post-scroll
 // or post-enable hover tab.
 func (p *PluckedState) OnPointerMove(x, y float32, at time.Time, velWindow time.Duration) bool {
-	if p == nil || !isFinite32(x) || !isFinite32(y) {
+	if p == nil || !kernelbase.IsFinite32(x) || !kernelbase.IsFinite32(y) {
 		return false
 	}
 	prevHas := p.hasPointer && !p.leftStrip
@@ -238,7 +240,7 @@ func (p *PluckedState) OnPointerMove(x, y float32, at time.Time, velWindow time.
 		return false
 	}
 	dx, dy := x-prevX, y-prevY
-	if !isFinite32(dx) || !isFinite32(dy) || (abs32(dx) <= pluckedMoveEpsilonDIP && abs32(dy) <= pluckedMoveEpsilonDIP) {
+	if !kernelbase.IsFinite32(dx) || !kernelbase.IsFinite32(dy) || (kernelbase.Abs32(dx) <= pluckedMoveEpsilonDIP && kernelbase.Abs32(dy) <= pluckedMoveEpsilonDIP) {
 		return false
 	}
 	if p.lastMoveAt.IsZero() || at.Sub(p.lastMoveAt) > velWindow ||
@@ -262,7 +264,7 @@ func (p *PluckedState) OnPointerDown(x, y float32, device PointerDevice) {
 	if p == nil {
 		return
 	}
-	if isFinite32(x) && isFinite32(y) {
+	if kernelbase.IsFinite32(x) && kernelbase.IsFinite32(y) {
 		p.curStripX, p.curStripY = x, y
 		p.hasPointer = true
 	}
@@ -281,7 +283,7 @@ func (p *PluckedState) OnPointerUp(x, y float32, at time.Time) {
 		p.lastTouchUp = at
 	}
 	p.lastDownDevice = PointerMouse
-	if isFinite32(x) && isFinite32(y) {
+	if kernelbase.IsFinite32(x) && kernelbase.IsFinite32(y) {
 		p.curStripX, p.curStripY = x, y
 		p.hasPointer = true
 	}
@@ -373,8 +375,8 @@ func (p *PluckedState) BeginFrame(now time.Time, scrollX float32, rtl, reduced b
 	}
 	p.gen++
 	scrollChanged := false
-	if isFinite32(scrollX) {
-		scrollChanged = p.hasScroll && abs32(scrollX-p.lastScrollX) > 0.01
+	if kernelbase.IsFinite32(scrollX) {
+		scrollChanged = p.hasScroll && kernelbase.Abs32(scrollX-p.lastScrollX) > 0.01
 		p.hasScroll = true
 		p.lastScrollX = scrollX
 	}
@@ -464,21 +466,26 @@ func (p *PluckedState) sampleInput(box, stripBox Rect, hasBounds, closable, ente
 		origin: 0.5,
 		dir:    1,
 	}
-	if !hasBounds || !p.hasPointer || !isFiniteRect(box) || !isFiniteRect(stripBox) || box.W <= 0 || box.H <= 0 {
+	if !hasBounds || !p.hasPointer || !kernelbase.IsFiniteRect(box) || !kernelbase.IsFiniteRect(stripBox) || box.W <= 0 || box.H <= 0 {
 		return sample
 	}
 	lx := stripBox.X + p.curStripX - box.X
 	ly := stripBox.Y + p.curStripY - box.Y
-	if isFinite32(lx) && isFinite32(ly) && lx >= -1 && lx <= box.W+1 && ly >= -1 && ly <= box.H+1 {
+	if kernelbase.IsFinite32(lx) && kernelbase.IsFinite32(ly) && lx >= -1 && lx <= box.W+1 && ly >= -1 && ly <= box.H+1 {
 		sample.ptrInside = true
 		if x1 > x0 {
-			sample.origin = clampRange32((lx-(x0-box.X))/(x1-x0), pluckedOriginMin, pluckedOriginMax)
+			ratio := (lx - (x0 - box.X)) / (x1 - x0)
+			if kernelbase.IsFinite32(ratio) {
+				sample.origin = kernelbase.Clamp32(ratio, pluckedOriginMin, pluckedOriginMax)
+			} else {
+				sample.origin = pluckedOriginMin
+			}
 		}
 		if !fc.ScrollChanged && fc.PointerMoved {
 			sample.moved = true
 		}
 		recentVel := !p.lastMoveAt.IsZero() && fc.Now.Sub(p.lastMoveAt) <= fc.Timings.VelWindow
-		if recentVel && p.velY < -pluckedUpwardDeltaDIP && abs32(p.velY) > abs32(p.velX)*pluckedUpwardRatio {
+		if recentVel && p.velY < -pluckedUpwardDeltaDIP && kernelbase.Abs32(p.velY) > kernelbase.Abs32(p.velX)*pluckedUpwardRatio {
 			sample.dir = -1
 		} else if enteringHover && ly > box.H*pluckedBottomEntryFrac && (!recentVel || p.velY <= 0) {
 			sample.dir = -1
@@ -669,7 +676,7 @@ func (p *PluckedState) Prune(itemCount int) {
 // control point, reveal trim interval, and animation continuation flag for one
 // Plucked tab at paint timestamp now.
 func EvalPluckedStroke(r Rect, spaceControl float32, closable, rtl bool, st *PluckedString, now time.Time, on, reduced bool) PluckedStroke {
-	if st == nil || !isFiniteRect(r) || r.W <= 0 || r.H <= 0 {
+	if st == nil || !kernelbase.IsFiniteRect(r) || r.W <= 0 || r.H <= 0 {
 		return PluckedStroke{}
 	}
 	rev, rActive := st.evalReveal(now, on, reduced)
@@ -679,18 +686,18 @@ func EvalPluckedStroke(r Rect, spaceControl float32, closable, rtl bool, st *Plu
 		return PluckedStroke{NeedFrame: needFrame}
 	}
 	sx0, sx1 := pluckedStringSpan(r, spaceControl, closable, rtl)
-	if !isFinite32(sx0) || !isFinite32(sx1) || sx1-sx0 <= 2 {
+	if !kernelbase.IsFinite32(sx0) || !kernelbase.IsFinite32(sx1) || sx1-sx0 <= 2 {
 		return PluckedStroke{NeedFrame: needFrame}
 	}
 	restY := r.Y + r.H
-	if !isFinite32(restY) {
+	if !kernelbase.IsFinite32(restY) {
 		return PluckedStroke{NeedFrame: needFrame}
 	}
-	origin := clampRange32(st.origin, 0, 1)
+	origin := kernelbase.Clamp01(st.origin)
 	stroke := PluckedStroke{
 		Draw:      true,
 		NeedFrame: needFrame,
-		Flat:      !isFinite32(bend) || abs32(bend) < pluckedFlatEpsilonDIP,
+		Flat:      !kernelbase.IsFinite32(bend) || kernelbase.Abs32(bend) < pluckedFlatEpsilonDIP,
 		X0:        sx0,
 		X1:        sx1,
 		RestY:     restY,
@@ -698,15 +705,15 @@ func EvalPluckedStroke(r Rect, spaceControl float32, closable, rtl bool, st *Plu
 	if !stroke.Flat {
 		stroke.CtrlX = sx0 + origin*(sx1-sx0)
 		stroke.CtrlY = restY + 2*bend
-		if !isFinite32(stroke.CtrlX) || !isFinite32(stroke.CtrlY) {
+		if !kernelbase.IsFinite32(stroke.CtrlX) || !kernelbase.IsFinite32(stroke.CtrlY) {
 			stroke.Flat = true
 			stroke.CtrlX = 0
 			stroke.CtrlY = 0
 		}
 	}
 	if rev < 0.999 {
-		from := clamp01(origin * (1 - rev))
-		to := clamp01(origin + (1-origin)*rev)
+		from := kernelbase.Clamp01(origin * (1 - rev))
+		to := kernelbase.Clamp01(origin + (1-origin)*rev)
 		if to < from {
 			to = from
 		}
@@ -752,14 +759,14 @@ func (s *PluckedString) currentReveal(now time.Time) float32 {
 
 func (s *PluckedString) setRevealTarget(target float32, now time.Time, baseDur time.Duration) {
 	cur := s.currentReveal(now)
-	if abs32(target-cur) <= 0.001 || baseDur <= 0 {
+	if kernelbase.Abs32(target-cur) <= 0.001 || baseDur <= 0 {
 		s.setRevealImmediate(target)
 		return
 	}
 	if s.revealTarget == target && s.revealDur > 0 && !s.revealStart.IsZero() && now.Sub(s.revealStart) < s.revealDur {
 		return
 	}
-	scaled := time.Duration(float64(baseDur) * float64(abs32(target-cur)))
+	scaled := time.Duration(float64(baseDur) * float64(kernelbase.Abs32(target-cur)))
 	if scaled <= 0 {
 		s.setRevealImmediate(target)
 		return
@@ -772,8 +779,8 @@ func (s *PluckedString) setRevealTarget(target float32, now time.Time, baseDur t
 
 func (s *PluckedString) pluck(now time.Time, spanW, scale float32) {
 	dur := pluckedRingDuration(spanW)
-	amp := pluckedBendDepth(spanW) * finiteOrZero(scale)
-	if dur <= 0 || !isFinite32(amp) || abs32(amp) < pluckedFlatEpsilonDIP {
+	amp := pluckedBendDepth(spanW) * kernelbase.FiniteOrZero32(scale)
+	if dur <= 0 || !kernelbase.IsFinite32(amp) || kernelbase.Abs32(amp) < pluckedFlatEpsilonDIP {
 		return
 	}
 	s.ringStart = now
@@ -801,21 +808,21 @@ func (s *PluckedString) evalReveal(now time.Time, selected, reduced bool) (float
 		return 1, false
 	}
 	if reduced || s.revealDur <= 0 || s.revealStart.IsZero() {
-		return clamp01(s.revealTarget), false
+		return kernelbase.Clamp01(s.revealTarget), false
 	}
 	elapsed := now.Sub(s.revealStart)
 	if elapsed <= 0 {
-		return clamp01(s.revealFrom), true
+		return kernelbase.Clamp01(s.revealFrom), true
 	}
 	if elapsed >= s.revealDur {
-		return clamp01(s.revealTarget), false
+		return kernelbase.Clamp01(s.revealTarget), false
 	}
 	t := float32(float64(elapsed) / float64(s.revealDur))
-	return clamp01(s.revealFrom + (s.revealTarget-s.revealFrom)*easeOutCubic32(t)), true
+	return kernelbase.Clamp01(s.revealFrom + (s.revealTarget-s.revealFrom)*kernelbase.EaseOutCubic(t)), true
 }
 
 func (s *PluckedString) evalBend(now time.Time, reduced bool) (float32, bool) {
-	if reduced || s.ringStart.IsZero() || s.ringDuration <= 0 || !isFinite32(s.amplitude) || abs32(s.amplitude) < pluckedFlatEpsilonDIP {
+	if reduced || s.ringStart.IsZero() || s.ringDuration <= 0 || !kernelbase.IsFinite32(s.amplitude) || kernelbase.Abs32(s.amplitude) < pluckedFlatEpsilonDIP {
 		return 0, false
 	}
 	elapsed := now.Sub(s.ringStart)
@@ -843,7 +850,7 @@ func pluckedOscillation(progress float64) float32 {
 }
 
 func pluckedRingDuration(spanW float32) time.Duration {
-	span := max(pluckedMinSpanDIP, nonNegFinite(spanW))
+	span := max(pluckedMinSpanDIP, kernelbase.NonNegFinite32(spanW))
 	sec := float64(span) * pluckedSecPerDIP
 	if sec < pluckedMinRingSec {
 		sec = pluckedMinRingSec
@@ -854,7 +861,7 @@ func pluckedRingDuration(spanW float32) time.Duration {
 }
 
 func pluckedBendDepth(spanW float32) float32 {
-	span := max(pluckedMinSpanDIP, nonNegFinite(spanW))
+	span := max(pluckedMinSpanDIP, kernelbase.NonNegFinite32(spanW))
 	d := span / pluckedDepthDivisor
 	if d < pluckedMinDepthDIP {
 		return pluckedMinDepthDIP
@@ -866,13 +873,11 @@ func pluckedBendDepth(spanW float32) float32 {
 }
 
 func pluckedStringSpan(r Rect, spaceControl float32, closable, rtl bool) (float32, float32) {
-	if !isFiniteRect(r) || r.W <= 4 {
-		x := finiteOrZero(r.X)
+	if !kernelbase.IsFiniteRect(r) || r.W <= 4 {
+		x := kernelbase.FiniteOrZero32(r.X)
 		return x, x
 	}
-	if !isFinite32(spaceControl) || spaceControl <= 0 {
-		spaceControl = 12
-	}
+	spaceControl = kernelbase.PosFiniteOrDefault32(spaceControl, 12)
 	startInset := spaceControl
 	endInset := spaceControl
 	if closable {
@@ -888,13 +893,8 @@ func pluckedStringSpan(r Rect, spaceControl float32, closable, rtl bool) (float3
 	}
 	x0 := r.X + startInset
 	x1 := r.X + r.W - endInset
-	if !isFinite32(x0) || !isFinite32(x1) || x1 <= x0 {
+	if !kernelbase.IsFinite32(x0) || !kernelbase.IsFinite32(x1) || x1 <= x0 {
 		return r.X, r.X
 	}
 	return x0, x1
-}
-
-func easeOutCubic32(t float32) float32 {
-	u := 1 - clamp01(t)
-	return 1 - u*u*u
 }

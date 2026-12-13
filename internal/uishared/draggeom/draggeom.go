@@ -1,7 +1,11 @@
 // Package draggeom computes drag landing positions along one axis.
 package draggeom
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // Landing returns the moving item's leading coordinate in its new slot.
 // The axis function returns a physical minimum coordinate and extent.
@@ -41,13 +45,7 @@ func ClampVelocity(v, maxAbs float32) float32 {
 	if math.IsNaN(float64(v)) || math.IsNaN(float64(maxAbs)) || maxAbs <= 0 {
 		return 0
 	}
-	if v > maxAbs {
-		return maxAbs
-	}
-	if v < -maxAbs {
-		return -maxAbs
-	}
-	return v
+	return kernelbase.Clamp32(v, -maxAbs, maxAbs)
 }
 
 // NeighborShift returns the displacement of a slot crossed by a move.

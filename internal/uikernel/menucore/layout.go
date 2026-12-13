@@ -2,8 +2,9 @@ package menucore
 
 import (
 	"math"
-	"strings"
 	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Shared menu geometry constants in device-independent pixels.
@@ -103,13 +104,13 @@ func IsControlSubmenuEntry(control Control, hasValue, hasSearch bool) bool {
 // CommandPrefixWidth rounds a measured monospace prefix width up and adds its
 // column breathing room.
 func CommandPrefixWidth(measuredW float32) float32 {
-	return saturateFloat32(math.Ceil(float64(nonNegFinite(measuredW))) + 8)
+	return saturateNonNeg32(math.Ceil(float64(kernelbase.ClampNonNeg32(measuredW))) + 8)
 }
 
 // CommandMinPanelWidth computes the minimum width floor that keeps the leading
 // command prefix column untruncated alongside minimal label room.
 func CommandMinPanelWidth(prefixWidth float32, leadingSlot bool) float32 {
-	pw := nonNegFinite(prefixWidth)
+	pw := kernelbase.ClampNonNeg32(prefixWidth)
 	if pw <= 0 {
 		return 0
 	}
@@ -119,7 +120,7 @@ func CommandMinPanelWidth(prefixWidth float32, leadingSlot bool) float32 {
 	if leadingSlot {
 		w += float64(iconDefaultSize) + float64(ItemGap)
 	}
-	return saturateFloat32(w)
+	return saturateNonNeg32(w)
 }
 
 // BadgeMetrics carries the UI-independent dimensions needed to estimate a small
@@ -158,19 +159,19 @@ func BadgeWidth(m BadgeMetrics) float32 {
 	}
 	var contentW float64
 	if m.Text != "" {
-		contentW = math.Ceil(float64(nonNegFinite(m.MeasuredTextW)))
+		contentW = math.Ceil(float64(kernelbase.ClampNonNeg32(m.MeasuredTextW)))
 		if m.HasIcon {
 			contentW += float64(iconSize) + float64(iconGap)
 		}
 	} else if m.HasIcon {
 		contentW = float64(iconSize)
 	}
-	return saturateFloat32(max(float64(pillH), contentW+2*float64(padX)+float64(borderPad)))
+	return saturateNonNeg32(max(float64(pillH), contentW+2*float64(padX)+float64(borderPad)))
 }
 
 // CategoryBadgeWidth computes the pill width for a promoted search category tag.
 func CategoryBadgeWidth(measuredW float32) float32 {
-	return saturateFloat32(max(15.0, math.Ceil(float64(nonNegFinite(measuredW)))+8.0))
+	return saturateNonNeg32(max(15.0, math.Ceil(float64(kernelbase.ClampNonNeg32(measuredW)))+8.0))
 }
 
 // RowWidthInput carries the pre-measured text spans and column flags for one
@@ -202,7 +203,7 @@ type RowWidthInput struct {
 // radio/avatar check slot, and trailing chevron or trailing icon.
 func CommandRowWidth(in RowWidthInput) float32 {
 	// Row padding, optional leading slot, panel padding/border and scrollbar allowance.
-	w := 20.0 + math.Ceil(float64(nonNegFinite(in.MeasuredLabelW))) + 24.0
+	w := 20.0 + math.Ceil(float64(kernelbase.ClampNonNeg32(in.MeasuredLabelW))) + 24.0
 	if in.LeadingSlot || in.HasAvatar {
 		leading := float64(iconDefaultSize)
 		if in.HasAvatar {
@@ -211,19 +212,19 @@ func CommandRowWidth(in RowWidthInput) float32 {
 		w += leading + float64(ItemGap)
 	}
 	if in.HasPrefix {
-		w += float64(nonNegFinite(in.PrefixWidth)) + float64(CommandGap)
+		w += float64(kernelbase.ClampNonNeg32(in.PrefixWidth)) + float64(CommandGap)
 	}
 	if in.HasInlineDesc {
-		w += min(math.Ceil(float64(nonNegFinite(in.MeasuredInlineDescW))), 180.0)
+		w += min(math.Ceil(float64(kernelbase.ClampNonNeg32(in.MeasuredInlineDescW))), 180.0)
 	}
-	if bw := nonNegFinite(in.BadgeW); bw > 0 {
+	if bw := kernelbase.ClampNonNeg32(in.BadgeW); bw > 0 {
 		w += float64(bw) + float64(ItemGap)
 	}
 	if in.HasValue {
-		w += math.Ceil(float64(nonNegFinite(in.MeasuredValueW))) + float64(ItemGap)
+		w += math.Ceil(float64(kernelbase.ClampNonNeg32(in.MeasuredValueW))) + float64(ItemGap)
 	}
 	if in.HasShortcut {
-		w += math.Ceil(float64(nonNegFinite(in.MeasuredShortcutW))) + float64(ItemGap)
+		w += math.Ceil(float64(kernelbase.ClampNonNeg32(in.MeasuredShortcutW))) + float64(ItemGap)
 	}
 	if in.HasChecked && in.Control == ControlSwitch {
 		w += float64(SwitchTrackWidth) + float64(ItemGap)
@@ -236,7 +237,7 @@ func CommandRowWidth(in RowWidthInput) float32 {
 	if (in.HasSelected && !in.HasChecked) || (in.HasAvatar && in.HasChecked) {
 		w += float64(RadioCheckSlotSize) + float64(ItemGap)
 	}
-	return saturateFloat32(w)
+	return saturateNonNeg32(w)
 }
 
 // GroupHeaderWidth computes the horizontal width needed for a menu group header
@@ -247,12 +248,12 @@ func GroupHeaderWidth(hasLabel bool, measuredLabelW float32, hasAction bool, mea
 	}
 	hw := 28.0
 	if hasLabel {
-		hw += float64(nonNegFinite(measuredLabelW))
+		hw += float64(kernelbase.ClampNonNeg32(measuredLabelW))
 	}
 	if hasAction {
-		hw += float64(nonNegFinite(measuredActionW)) + 20.0
+		hw += float64(kernelbase.ClampNonNeg32(measuredActionW)) + 20.0
 	}
-	return saturateFloat32(hw)
+	return saturateNonNeg32(hw)
 }
 
 func controlSubmenuMinWidth(hasSearch bool) float32 {
@@ -267,51 +268,53 @@ func controlSubmenuMinWidth(hasSearch bool) float32 {
 // category badge measurements across promoted descendant leaves. Active-path
 // slice-head cycle detection allows arbitrary finite acyclic depths and shared
 // DAG subtrees while stopping cleanly on true cycles.
-func ControlSubmenuWidth[G, E any](
-	groups []G,
+func ControlSubmenuWidth(
+	groups GroupList,
 	hasSearch bool,
 	leadingSlot bool,
 	maxWidth float32,
-	groupHeader func(*G) (width float32, items []E),
-	entryInfo func(*E) (label string, hasLeadingSlot bool, children []G),
-	rowWidth func(e *E, leading bool) float32,
+	groupHeaderW func(g GroupList, gi int) float32,
+	entryInfo func(g GroupList, gi, ii int) (label string, hasLeadingSlot bool),
+	rowWidth func(g GroupList, gi, ii int, leading bool) float32,
 	categoryBadgeW func(category string) float32,
 ) float32 {
 	w := controlSubmenuMinWidth(hasSearch)
-	capW := nonNegFinite(maxWidth)
-	if groupHeader == nil || entryInfo == nil || rowWidth == nil {
+	capW := kernelbase.ClampNonNeg32(maxWidth)
+	if groups == nil || groupHeaderW == nil || entryInfo == nil || rowWidth == nil {
 		if capW > 0 && w >= capW {
 			return capW
 		}
 		return w
 	}
 	var catWidths map[string]float32
-	var activeBuf [16]*G
-	var active []*G
-	var activeSet map[*G]struct{}
-	if len(groups) > 0 {
-		active = append(activeBuf[:0], &groups[0])
+	var activeBuf [16]any
+	var active []any
+	var activeSet map[any]struct{}
+	if rootKey := groups.SliceKey(); rootKey != nil {
+		active = append(activeBuf[:0], rootKey)
 	}
-	for gi := range groups {
-		hw, items := groupHeader(&groups[gi])
-		w = max(w, nonNegFinite(hw))
-		for ii := range items {
-			e := &items[ii]
-			w = max(w, nonNegFinite(rowWidth(e, leadingSlot)))
+	gCount := groups.GroupCount()
+	for gi := range gCount {
+		hw := groupHeaderW(groups, gi)
+		w = max(w, kernelbase.ClampNonNeg32(hw))
+		eCount := groups.EntryCount(gi)
+		for ii := range eCount {
+			w = max(w, kernelbase.ClampNonNeg32(rowWidth(groups, gi, ii, leadingSlot)))
 			if capW > 0 && w >= capW {
 				return capW
 			}
 			if !hasSearch {
 				continue
 			}
-			label, _, children := entryInfo(e)
-			if len(children) == 0 {
+			children := groups.EntryChildren(gi, ii)
+			if children == nil || children.GroupCount() == 0 {
 				continue
 			}
+			label, _ := entryInfo(groups, gi, ii)
 			if catWidths == nil {
-				catWidths = make(map[string]float32, len(items))
+				catWidths = make(map[string]float32, eCount)
 			}
-			w = max(w, descendantSearchWidth(children, label, capW, groupHeader, entryInfo, rowWidth, categoryBadgeW, catWidths, &active, &activeSet))
+			w = max(w, descendantSearchWidth(children, label, capW, entryInfo, rowWidth, categoryBadgeW, catWidths, &active, &activeSet))
 			if capW > 0 && w >= capW {
 				return capW
 			}
@@ -320,7 +323,10 @@ func ControlSubmenuWidth[G, E any](
 	return w
 }
 
-func isActiveGroupPtr[G any](k *G, active []*G, activeSet map[*G]struct{}) bool {
+func isActiveGroupKey(k any, active []any, activeSet map[any]struct{}) bool {
+	if k == nil {
+		return false
+	}
 	if activeSet != nil {
 		_, ok := activeSet[k]
 		return ok
@@ -333,74 +339,76 @@ func isActiveGroupPtr[G any](k *G, active []*G, activeSet map[*G]struct{}) bool 
 	return false
 }
 
-func descendantSearchWidth[G, E any](
-	groups []G,
+func descendantSearchWidth(
+	groups GroupList,
 	category string,
 	capW float32,
-	groupHeader func(*G) (width float32, items []E),
-	entryInfo func(*E) (label string, hasLeadingSlot bool, children []G),
-	rowWidth func(e *E, leading bool) float32,
+	entryInfo func(g GroupList, gi, ii int) (label string, hasLeadingSlot bool),
+	rowWidth func(g GroupList, gi, ii int, leading bool) float32,
 	categoryBadgeW func(category string) float32,
 	catWidths map[string]float32,
-	active *[]*G,
-	activeSet *map[*G]struct{},
+	active *[]any,
+	activeSet *map[any]struct{},
 ) float32 {
-	if len(groups) == 0 {
+	if groups == nil || groups.GroupCount() == 0 {
 		return 0
 	}
-	key := &groups[0]
-	if isActiveGroupPtr(key, *active, *activeSet) {
+	key := groups.SliceKey()
+	if isActiveGroupKey(key, *active, *activeSet) {
 		return 0
 	}
-	if *activeSet == nil && len(*active) >= activeSetPromoteThreshold {
-		m := make(map[*G]struct{}, len(*active)*2)
-		for _, p := range *active {
-			m[p] = struct{}{}
+	if key != nil {
+		if *activeSet == nil && len(*active) >= activeSetPromoteThreshold {
+			m := make(map[any]struct{}, len(*active)*2)
+			for _, p := range *active {
+				m[p] = struct{}{}
+			}
+			*activeSet = m
 		}
-		*activeSet = m
-	}
-	if *activeSet != nil {
-		(*activeSet)[key] = struct{}{}
-	}
-	*active = append(*active, key)
-	defer func() {
-		last := len(*active) - 1
-		(*active)[last] = nil
-		*active = (*active)[:last]
 		if *activeSet != nil {
-			delete(*activeSet, key)
+			(*activeSet)[key] = struct{}{}
 		}
-	}()
+		*active = append(*active, key)
+		defer func() {
+			last := len(*active) - 1
+			(*active)[last] = nil
+			*active = (*active)[:last]
+			if *activeSet != nil {
+				delete(*activeSet, key)
+			}
+		}()
+	}
 
 	var w float32
 	var catW float64
 	if category != "" && categoryBadgeW != nil {
 		cached, ok := catWidths[category]
 		if !ok {
-			cached = nonNegFinite(categoryBadgeW(category))
+			cached = kernelbase.ClampNonNeg32(categoryBadgeW(category))
 			catWidths[category] = cached
 		}
 		if cached > 0 {
 			catW = float64(cached) + float64(ItemGap)
 		}
 	}
-	for gi := range groups {
-		_, items := groupHeader(&groups[gi])
-		for ii := range items {
-			child := &items[ii]
-			label, hasLead, children := entryInfo(child)
-			if len(children) > 0 {
+	gCount := groups.GroupCount()
+	for gi := range gCount {
+		eCount := groups.EntryCount(gi)
+		for ii := range eCount {
+			children := groups.EntryChildren(gi, ii)
+			label, hasLead := entryInfo(groups, gi, ii)
+			if children != nil && children.GroupCount() > 0 {
 				nextCat := category
 				if label != "" {
 					nextCat = label
 				}
-				w = max(w, descendantSearchWidth(children, nextCat, capW, groupHeader, entryInfo, rowWidth, categoryBadgeW, catWidths, active, activeSet))
+				w = max(w, descendantSearchWidth(children, nextCat, capW, entryInfo, rowWidth, categoryBadgeW, catWidths, active, activeSet))
 				if capW > 0 && w >= capW {
 					return capW
 				}
 				continue
 			}
-			rowW := saturateFloat32(float64(nonNegFinite(rowWidth(child, hasLead))) + catW)
+			rowW := saturateNonNeg32(float64(kernelbase.ClampNonNeg32(rowWidth(groups, gi, ii, hasLead))) + catW)
 			w = max(w, rowW)
 			if capW > 0 && w >= capW {
 				return capW
@@ -432,14 +440,7 @@ func AccessibleMetaSummary(value, presenceStatus, iconBadgeSummary, badgeSummary
 	add(iconBadgeSummary, false)
 	add(badgeSummary, true)
 	add(searchCategory, true)
-	switch n {
-	case 0:
-		return ""
-	case 1:
-		return parts[0]
-	default:
-		return strings.Join(parts[:n], " · ")
-	}
+	return kernelbase.JoinMiddleDot(parts[:n]...)
 }
 
 // ResolveAccessibleDescription decides the accessible item.Description string
@@ -449,14 +450,11 @@ func ResolveAccessibleDescription(entryDesc, metaSummary string, inlineDesc bool
 	if entryDesc == "" {
 		return metaSummary, false
 	}
-	if inlineDesc {
-		if metaSummary != "" {
-			return entryDesc + " · " + metaSummary, false
-		}
-		return entryDesc, false
-	}
 	if metaSummary != "" {
-		return entryDesc + " · " + metaSummary, false
+		return kernelbase.JoinPairMiddleDot(entryDesc, metaSummary), false
+	}
+	if inlineDesc {
+		return entryDesc, false
 	}
 	return "", true
 }

@@ -1,6 +1,6 @@
 package tablecore
 
-import "slices"
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 const (
 	columnShrinkThreshold    = 64
@@ -53,7 +53,7 @@ func (s *ColumnOrder) Reconcile(current []string, count int, colAt func(i int) (
 
 	// Native pointer/animation frames usually change neither catalog nor order.
 	// Compare contents: callers may edit either slice in place.
-	if s.sameCatalog(count, colAt) && slices.Equal(current, s.order) {
+	if s.sameCatalog(count, colAt) && kernelbase.StringsEqual(current, s.order) {
 		return nil, false
 	}
 
@@ -159,7 +159,7 @@ func (s *ColumnOrder) Reconcile(current []string, count int, colAt func(i int) (
 	}
 
 	// Keep separate storage: native input and host code may replace or edit Order.
-	return slices.Clone(s.order), true
+	return kernelbase.StringsClone(s.order), true
 }
 
 func (s *ColumnOrder) sameCatalog(count int, colAt func(i int) (id string, fixed bool)) bool {

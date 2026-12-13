@@ -1,8 +1,9 @@
 package pickercore
 
 import (
-	"slices"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -26,15 +27,6 @@ type OptionCatalog interface {
 	OptionCount() int
 	OptionAt(i int) Option
 }
-
-// OptionSlice adapts a slice of Option values to OptionCatalog.
-type OptionSlice []Option
-
-// OptionCount returns the number of options in s.
-func (s OptionSlice) OptionCount() int { return len(s) }
-
-// OptionAt returns the option at index i.
-func (s OptionSlice) OptionAt(i int) Option { return s[i] }
 
 // GroupTracker streams non-empty contiguous group headings during a linear
 // option pass without allocating an intermediate row slice.
@@ -74,36 +66,17 @@ func (s *IndexScratch) ReleasePopup() {
 
 // SelectedLookup indexes the current selection of an open picker.
 type SelectedLookup struct {
-	ids []string
-	set map[string]struct{}
+	set kernelbase.SmallStringSet
 }
 
 // Reset replaces the selection, keeping storage only for bounded sets.
 func (s *SelectedLookup) Reset(ids []string) {
-	if len(s.set) > maxReusableEntries {
-		s.set = nil
-	}
-	clear(s.set)
-	s.ids = nil
-	if len(ids) <= linearLookupThreshold {
-		s.ids = ids
-		return
-	}
-	if s.set == nil {
-		s.set = make(map[string]struct{}, min(len(ids), maxReusableEntries))
-	}
-	for _, id := range ids {
-		s.set[id] = struct{}{}
-	}
+	s.set.Reset(ids)
 }
 
 // Contains reports whether id is present in the current selection.
 func (s *SelectedLookup) Contains(id string) bool {
-	if len(s.set) != 0 {
-		_, ok := s.set[id]
-		return ok
-	}
-	return slices.Contains(s.ids, id)
+	return s.set.Contains(id)
 }
 
 // ResolveLabel returns the display text for id, preferring catalogLabel whenever
@@ -121,13 +94,7 @@ func ResolveLabel(id string, found bool, catalogLabel string, missing map[string
 // FormatDescription joins optional option description and trailing metadata
 // into one accessible description string.
 func FormatDescription(description, meta string) string {
-	if meta == "" {
-		return description
-	}
-	if description == "" {
-		return meta
-	}
-	return description + " · " + meta
+	return kernelbase.JoinPairMiddleDot(description, meta)
 }
 
 // FirstOptionIndex returns the index of the first option in catalog matching id,
@@ -230,7 +197,7 @@ func (idx OptionIndex) UnavailableSelected(ids []string, scratch *IndexScratch) 
 		if i, ok := idx.Position(id, true); ok && !idx.Catalog.OptionAt(i).Disabled {
 			continue
 		}
-		if seen == nil && slices.Contains(out, id) {
+		if seen == nil && kernelbase.StringsContains(out, id) {
 			continue
 		}
 		if len(out) == linearLookupThreshold {
@@ -290,8 +257,8 @@ func (idx OptionIndex) UniqueIndices(scratch *IndexScratch) []int {
 // ToggleID removes the first occurrence of id from ids when present, or appends
 // id otherwise, preserving order.
 func ToggleID(ids []string, id string) []string {
-	if i := slices.Index(ids, id); i >= 0 {
-		return slices.Delete(ids, i, i+1)
+	if i := kernelbase.StringsIndex(ids, id); i >= 0 {
+		return deleteStringAt(ids, i)
 	}
 	return append(ids, id)
 }
@@ -299,10 +266,16 @@ func ToggleID(ids []string, id string) []string {
 // RemoveID removes the first occurrence of id from ids and reports whether the
 // slice changed.
 func RemoveID(ids []string, id string) ([]string, bool) {
-	if i := slices.Index(ids, id); i >= 0 {
-		return slices.Delete(ids, i, i+1), true
+	if i := kernelbase.StringsIndex(ids, id); i >= 0 {
+		return deleteStringAt(ids, i), true
 	}
 	return ids, false
+}
+
+func deleteStringAt(ids []string, i int) []string {
+	copy(ids[i:], ids[i+1:])
+	ids[len(ids)-1] = ""
+	return ids[:len(ids)-1]
 }
 
 // ClearIDs clears a selection slice to nil and reports whether it was non-empty.

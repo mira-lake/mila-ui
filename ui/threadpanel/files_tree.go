@@ -183,21 +183,23 @@ func syncFilesTree(state *FilesState, prefs *FilesPrefs, data FilesData) {
 	filterChangedOnly := prefs != nil && prefs.FilterChangedOnly
 	if len(data.Tree) > 0 {
 		if state.syncedTreeVisited == nil {
-			state.syncedTreeVisited = make(map[*filetree.FileNode]struct{}, len(data.Tree))
+			state.syncedTreeVisited = make(map[any]struct{}, len(data.Tree))
 		}
 		defer clear(state.syncedTreeVisited)
 	}
+	state.treeView.roots = data.Tree
+	defer func() { state.treeView.roots = nil }()
 	if state.hasSyncedTree &&
 		state.syncedRootPath == data.RootPath &&
 		state.syncedTreeFilter == filterChangedOnly {
-		if matched, changedCount := matchFilesTreeSig(data.Tree, state.syncedTreeSig, state.syncedTreeVisited); matched {
+		if matched, changedCount := threadcore.MatchFileTreeSig(&state.treeView, state.syncedTreeSig, state.syncedTreeVisited); matched {
 			state.syncedChangedCount = changedCount
 			return
 		}
 		clear(state.syncedTreeVisited)
 	}
 	clear(state.syncedTreeSig)
-	sig, changedCount := buildFilesTreeSigInto(data.Tree, state.syncedTreeSig[:0], state.syncedTreeVisited)
+	sig, changedCount := threadcore.BuildFileTreeSigInto(&state.treeView, state.syncedTreeSig[:0], state.syncedTreeVisited)
 
 	var projected []*filetree.FileNode
 	if filterChangedOnly {
@@ -283,22 +285,50 @@ func restoreExpandedDirs(nodes []*filetree.FileNode, saved map[string]bool) {
 	}
 }
 
-var filesTreeSigAdapter = threadcore.FileTreeSigAdapter[*filetree.FileNode, filetree.FileRef, *ui.SVG]{
-	IsNil: func(n *filetree.FileNode) bool { return n == nil },
-	Sig:   nodeFilesTreeSig,
-	Children: func(n *filetree.FileNode) []*filetree.FileNode {
-		return n.Children
-	},
+type filesTreeView struct {
+	roots []*filetree.FileNode
 }
 
-func nodeFilesTreeSig(n *filetree.FileNode, parentIdx int) threadcore.FileTreeSig[filetree.FileRef, *ui.SVG] {
-	return threadcore.FileTreeSig[filetree.FileRef, *ui.SVG]{
+// RootCount returns the number of top-level nodes.
+func (v *filesTreeView) RootCount() int { return len(v.roots) }
+
+// RootAt returns top-level node i or nil.
+func (v *filesTreeView) RootAt(i int) any {
+	n := v.roots[i]
+	if n == nil {
+		return nil
+	}
+	return n
+}
+
+// ChildCount returns the number of children under node.
+func (v *filesTreeView) ChildCount(node any) int {
+	return len(node.(*filetree.FileNode).Children)
+}
+
+// ChildAt returns child i under node or nil.
+func (v *filesTreeView) ChildAt(node any, i int) any {
+	ch := node.(*filetree.FileNode).Children[i]
+	if ch == nil {
+		return nil
+	}
+	return ch
+}
+
+// Sig builds the content signature for node with parent index parentIdx.
+func (v *filesTreeView) Sig(node any, parentIdx int) threadcore.FileTreeSig {
+	n := node.(*filetree.FileNode)
+	var icon any
+	if n.Icon != nil {
+		icon = n.Icon
+	}
+	return threadcore.FileTreeSig{
 		ParentIdx:       parentIdx,
 		ID:              n.ID,
 		Name:            n.Name,
 		Path:            n.Path,
-		Ref:             n.Ref,
-		Icon:            n.Icon,
+		Ref:             threadcore.FileTreeRef(n.Ref),
+		Icon:            icon,
 		Directory:       n.Directory,
 		Loaded:          n.Loaded,
 		Loading:         n.Loading,
@@ -314,14 +344,6 @@ func nodeFilesTreeSig(n *filetree.FileNode, parentIdx int) threadcore.FileTreeSi
 		LinkTarget:      n.LinkTarget,
 		ChildCount:      len(n.Children),
 	}
-}
-
-func matchFilesTreeSig(nodes []*filetree.FileNode, prev []threadcore.FileTreeSig[filetree.FileRef, *ui.SVG], visited map[*filetree.FileNode]struct{}) (bool, int) {
-	return threadcore.MatchFileTreeSig(nodes, prev, visited, filesTreeSigAdapter)
-}
-
-func buildFilesTreeSigInto(nodes []*filetree.FileNode, buf []threadcore.FileTreeSig[filetree.FileRef, *ui.SVG], visited map[*filetree.FileNode]struct{}) ([]threadcore.FileTreeSig[filetree.FileRef, *ui.SVG], int) {
-	return threadcore.BuildFileTreeSigInto(nodes, buf, visited, filesTreeSigAdapter)
 }
 
 func buildFilesPathIndex(nodes []*filetree.FileNode) map[string]*filetree.FileNode {

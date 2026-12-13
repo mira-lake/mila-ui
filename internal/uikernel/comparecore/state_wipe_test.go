@@ -412,9 +412,6 @@ func TestStateHitTestAndRailHidden(t *testing.T) {
 
 	// HandleOnly + EdgeHide docked and settled hides rail and passes all pointer events through.
 	stHide := initStateAt(1.0, comparecore.HandleOnly, comparecore.EdgeHide, false)
-	if !stHide.RailHiddenBeforeInput(comparecore.HandleOnly, comparecore.EdgeHide, 1.0, true) {
-		t.Fatal("expected RailHiddenBeforeInput=true when settled at edge")
-	}
 	if stHide.HitTest(405, 120, r) {
 		t.Fatal("HandleOnly+EdgeHide settled at edge should pass pointer events through")
 	}

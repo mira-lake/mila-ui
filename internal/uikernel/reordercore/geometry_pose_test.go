@@ -388,7 +388,7 @@ func TestPlanRowPosesSettlingConvergenceAndZeroSteadyAllocs(t *testing.T) {
 	}
 	drag.ResetAll()
 	if allocsRed := testing.AllocsPerRun(200, func() {
-		fr := reordercore.PlanRowPoses(&drag, nil, items, false, -1, -1, nil, 8, true, now)
+		fr := reordercore.PlanRowPoses(&drag, nil, &items, false, -1, -1, nil, 8, true, now)
 		if !fr.ReducedShortCircuit || fr.PressedIdx != -1 || len(fr.Poses) != 0 {
 			t.Fatalf("unexpected reduced idle frame: %+v", fr)
 		}
@@ -409,7 +409,7 @@ func TestPlanRowPosesSettlingConvergenceAndZeroSteadyAllocs(t *testing.T) {
 	// 6. Steady-state zero allocations check for PlanRowPoses and CaptureRowSlots.
 	poseBuf := make([]reordercore.RowPose, len(items))
 	allocsPose := testing.AllocsPerRun(200, func() {
-		fr := reordercore.PlanRowPoses(&drag, poseBuf, items, true, 0, 2, slots, 8, false, now)
+		fr := reordercore.PlanRowPoses(&drag, poseBuf, &items, true, 0, 2, slots, 8, false, now)
 		poseBuf = fr.Poses
 	})
 	if allocsPose != 0 {

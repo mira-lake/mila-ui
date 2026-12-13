@@ -3,6 +3,8 @@ package metercore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -22,17 +24,11 @@ const (
 	RingSettleDurationSeconds = 1.35
 )
 
-// CyclePhase maps now onto a periodic [0, 1) phase modulo period.
+// CyclePhase maps now onto a periodic [0, 1) phase modulo period using exact
+// 128-bit reduction so timestamps outside time.UnixNano's range never overflow.
 // Non-positive periods return 0.
 func CyclePhase(now time.Time, period time.Duration) float64 {
-	if period <= 0 {
-		return 0
-	}
-	ns := now.UnixNano() % period.Nanoseconds()
-	if ns < 0 {
-		ns += period.Nanoseconds()
-	}
-	return float64(ns) / float64(period.Nanoseconds())
+	return kernelbase.CyclePhase64(now, period)
 }
 
 // WindowMetric tracks one numeric headline/budget metric and whether it is known.
@@ -182,10 +178,10 @@ type WindowGridGeometry struct {
 // ComputeWindowGridGeometry snaps the 20x10 occupancy grid cells and gaps to
 // integer device pixels centered within r.
 func ComputeWindowGridGeometry(r Rect, scale float32) WindowGridGeometry {
-	if !IsFinite(r.X) || !IsFinite(r.Y) || !FinitePositive(r.W) || !FinitePositive(r.H) {
+	if !IsFinite32(r.X) || !IsFinite32(r.Y) || !FinitePositive32(r.W) || !FinitePositive32(r.H) {
 		return WindowGridGeometry{}
 	}
-	if !FinitePositive(scale) {
+	if !FinitePositive32(scale) {
 		scale = 1
 	}
 	left := float32(math.Ceil(float64(r.X * scale)))
@@ -227,7 +223,7 @@ func (g WindowGridGeometry) CellRect(index int) Rect {
 // CellAt maps a point in the grid's coordinate space to the nearest cell index,
 // assigning inter-cell gaps to the nearest cell, or returns -1 outside the grid.
 func (g WindowGridGeometry) CellAt(x, y float32) int {
-	if !IsFinite(x) || !IsFinite(y) || !FinitePositive(g.Side) || !IsFinite(g.Gap) || g.Gap < 0 {
+	if !IsFinite32(x) || !IsFinite32(y) || !FinitePositive32(g.Side) || !IsFinite32(g.Gap) || g.Gap < 0 {
 		return -1
 	}
 	step := g.Side + g.Gap
@@ -268,7 +264,7 @@ type WindowThresholdMarker struct {
 
 // ThresholdMarker projects the threshold overlay geometry within bounds.
 func (g WindowGridGeometry) ThresholdMarker(bounds Rect, threshold float64) WindowThresholdMarker {
-	if !ThresholdValid(threshold) || !FinitePositive(g.Side) {
+	if !ThresholdValid(threshold) || !FinitePositive32(g.Side) {
 		return WindowThresholdMarker{}
 	}
 	at := threshold * WindowCells
@@ -304,7 +300,7 @@ func (g WindowGridGeometry) ThresholdMarker(bounds Rect, threshold float64) Wind
 
 // WindowCellProgress applies the cell-index stagger curve to overall transition progress.
 func WindowCellProgress(index int, progress float32) float32 {
-	if !IsFinite(progress) {
+	if !IsFinite32(progress) {
 		return 1
 	}
 	lag := float32(index) / WindowCells * 0.18

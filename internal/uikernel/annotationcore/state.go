@@ -1,10 +1,7 @@
 package annotationcore
 
 import (
-	"cmp"
 	"errors"
-	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -165,7 +162,7 @@ func (s *State) NoteByID(id uint64) (Note, bool) {
 // selection and draft runs. A different document returns ErrDocumentChanged.
 func (s *State) Select(d *Document, r Range) error {
 	if d == nil {
-		return fmt.Errorf("annotation: document is required")
+		return errors.New("annotation: document is required")
 	}
 	if s.document != nil && !s.document.Same(d) {
 		return ErrDocumentChanged
@@ -197,11 +194,6 @@ func (s *State) replaceSelection(has bool, r Range) {
 // HasOpenSelection reports whether an uncollected selection input is open.
 func (s *State) HasOpenSelection() bool {
 	return s.hasSelection && s.open
-}
-
-// OpenPtr returns a pointer to the popover-open flag for overlay bindings.
-func (s *State) OpenPtr() *bool {
-	return &s.open
 }
 
 // ConsumeFocusInput returns true once when a newly opened selection requests
@@ -249,7 +241,7 @@ func (s *State) add(r Range, comment string) (Note, error) {
 		return Note{}, err
 	}
 	if strings.TrimSpace(comment) == "" || !utf8.ValidString(comment) {
-		return Note{}, fmt.Errorf("annotation: comment must contain valid nonblank text")
+		return Note{}, errors.New("annotation: comment must contain valid nonblank text")
 	}
 	s.serial++
 	note := Note{
@@ -261,36 +253,41 @@ func (s *State) add(r Range, comment string) (Note, error) {
 		Comment:    comment,
 	}
 	// Native inputs and deferred actions keep the note's address through
-	// insertions, sorting and removal of other notes.
-	s.notes = append(s.notes, &NoteRecord{
+	// insertions, sorting and removal of other notes. s.notes is maintained in
+	// document-range order, so inserting at the upper bound preserves stability
+	// without allocating a reflection swapper.
+	rec := &NoteRecord{
 		Note:    note,
 		Preview: strings.Join(strings.Fields(quote), " "),
+	}
+	insertAt := sort.Search(len(s.notes), func(i int) bool {
+		return s.noteRangeLess(rec, s.notes[i])
 	})
-	sort.SliceStable(s.notes, func(_i, _j int) bool {
-		return func(a, b *NoteRecord) int {
-			for _, pair := range [][2]int{
-				{s.document.index[a.Range.Start.Paragraph], s.document.index[b.Range.Start.Paragraph]},
-				{a.Range.Start.Offset, b.Range.Start.Offset},
-				{s.document.index[a.Range.End.Paragraph], s.document.index[b.Range.End.Paragraph]},
-				{a.Range.End.Offset, b.Range.End.Offset},
-			} {
-				if order := cmp.Compare(pair[0], pair[1]); order != 0 {
-					return order
-				}
-			}
-			return 0
-		}(s.notes[_i], s.notes[_j]) < 0
-	},
-	)
+	s.notes = append(s.notes, nil)
+	copy(s.notes[insertAt+1:], s.notes[insertAt:])
+	s.notes[insertAt] = rec
 	s.selected = note.ID
 	return note, nil
+}
+
+func (s *State) noteRangeLess(a, b *NoteRecord) bool {
+	if sa, sb := s.document.index[a.Range.Start.Paragraph], s.document.index[b.Range.Start.Paragraph]; sa != sb {
+		return sa < sb
+	}
+	if a.Range.Start.Offset != b.Range.Start.Offset {
+		return a.Range.Start.Offset < b.Range.Start.Offset
+	}
+	if ea, eb := s.document.index[a.Range.End.Paragraph], s.document.index[b.Range.End.Paragraph]; ea != eb {
+		return ea < eb
+	}
+	return a.Range.End.Offset < b.Range.End.Offset
 }
 
 // Collect adds draft against the current selection and closes the selection
 // only on success.
 func (s *State) Collect(draft string) (Note, error) {
 	if !s.hasSelection {
-		return Note{}, fmt.Errorf("annotation: select text first")
+		return Note{}, errors.New("annotation: select text first")
 	}
 	note, err := s.add(s.selection, draft)
 	if err == nil {
@@ -318,7 +315,9 @@ func (s *State) Update(id uint64, comment string) bool {
 func (s *State) Remove(id uint64) bool {
 	for i, note := range s.notes {
 		if note.ID == id {
-			s.notes = slices.Delete(s.notes, i, i+1)
+			copy(s.notes[i:], s.notes[i+1:])
+			s.notes[len(s.notes)-1] = nil
+			s.notes = s.notes[:len(s.notes)-1]
 			if s.location.ID == id {
 				s.location = LocationRequest{}
 			}
@@ -522,18 +521,31 @@ func (s *State) Feedback(current *Document, message string) (Feedback, error) {
 		}
 	}
 	if len(f.Notes) == 0 && strings.TrimSpace(f.Message) == "" {
-		return Feedback{}, fmt.Errorf("annotation: add a comment or overall feedback")
+		return Feedback{}, errors.New("annotation: add a comment or overall feedback")
 	}
 	return f, nil
 }
 
-// DiffViewModePtr initializes the revision view mode to DiffViewDocument when
-// unset and returns a pointer suitable for segmented-control binding.
-func (s *State) DiffViewModePtr() *string {
+// DiffViewMode returns the current revision view mode, defaulting to
+// DiffViewDocument when unset.
+func (s *State) DiffViewMode() string {
 	if s.diffView == "" {
-		s.diffView = DiffViewDocument
+		return DiffViewDocument
 	}
-	return &s.diffView
+	return s.diffView
+}
+
+// SetDiffViewMode updates the revision view mode (defaulting empty strings to
+// DiffViewDocument) and reports whether the mode changed.
+func (s *State) SetDiffViewMode(mode string) bool {
+	if mode == "" {
+		mode = DiffViewDocument
+	}
+	if s.diffView == mode {
+		return false
+	}
+	s.diffView = mode
+	return true
 }
 
 // IsDiffView reports whether the reader is showing the revision diff view.

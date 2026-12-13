@@ -102,13 +102,14 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 	s.style = outcome.Style
 
 	if outcome.Status == pathcore.LoadReady {
-		normalized := pathcore.NormalizeDirectoryEntries(
-			res.Entries,
-			outcome.NormPath,
-			outcome.Style,
-			func(e Entry) (string, string) { return e.Name, e.Path },
-			setEntryPath,
-		)
+		var normalized []Entry
+		if len(res.Entries) > 0 {
+			normalized = make([]Entry, len(res.Entries))
+			for i, e := range res.Entries {
+				e.Path = pathcore.NormalizeEntryPath(outcome.NormPath, e.Name, e.Path, outcome.Style)
+				normalized[i] = e
+			}
+		}
 		s.setEntries(normalized, outcome.Style)
 	} else {
 		s.setEntries(nil, outcome.Style)

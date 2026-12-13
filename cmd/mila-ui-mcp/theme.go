@@ -43,11 +43,11 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Types: selectDeclarations(api.Types, func(name string) bool {
 					return strings.HasSuffix(name, "Tokens") ||
 						strings.HasPrefix(name, "OLEDFrame") ||
-						hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind", "TextRole", "TextStyle", "ControlSize", "Recipes")
+						hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind", "TextRole", "TextStyle", "ControlSize", "Recipes", "RowSurface")
 				}),
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
 					return strings.Contains(name, "Tokens") ||
-						hasName(name, "Color", "ColorRoleCount", "Style", "TextRoleStyle", "ActiveScopeCount",
+						hasName(name, "Color", "ColorRoleCount", "Style", "TextRoleStyle", "ActiveScopeCount", "HasScope",
 							"InsideStrokeStyle", "MutedDiffColor", "SRGBA8", "SymbolContrastInks") ||
 						strings.HasPrefix(name, "Apply") ||
 						strings.HasPrefix(name, "Paint") ||
@@ -55,7 +55,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 						hasName(name, "AccentOf", "Catalog", "ChartOf", "Composite", "DefaultAccent", "DiffOf", "FormatHex", "TintPercent", "TintAmount", "ScaleAlpha", "WithAlpha8", "RelativeLuminance", "NestedRadius", "OuterRadius", "ZoomLevels", "StepZoom")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
-					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens", "TextStyle", "ControlSize")
+					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens", "TextStyle", "ControlSize", "*Recipes")
 				}),
 				Constants: selectDeclarations(api.Constants, func(name string) bool {
 					return strings.HasPrefix(name, "DefaultTint") ||
@@ -76,6 +76,9 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 						strings.HasPrefix(name, "Text") ||
 						hasName(name, "RadiusPill", "ReadingSafePaddingX", "DefaultMonoFont")
 				}),
+				Variables: selectDeclarations(api.Variables, func(name string) bool {
+					return hasName(name, "ReadingHeadingRatios")
+				}),
 			}
 		}
 		if section == "all" || section == "appearances" {
@@ -84,12 +87,12 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Types: selectDeclarations(api.Types, func(name string) bool {
 					return strings.HasPrefix(name, "Appearance") ||
 						strings.HasPrefix(name, "Preset") ||
-						hasName(name, "PanelMaterial", "RadiusStyle", "TypographyOptions")
+						hasName(name, "PanelMaterial", "RadiusStyle", "SyntaxScheme", "TypographyOptions")
 				}),
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
 					return strings.Contains(name, "Appearance") ||
 						strings.HasPrefix(name, "Preset") ||
-						hasName(name, "Theme", "ModeOf", "Adopt", "AdoptOptions", "WithOptions", "Resolve", "ResolveOptions", "TraitsFor")
+						hasName(name, "Theme", "ModeOf", "Adopt", "AdoptOptions", "WithOptions", "WithReducedMotion", "Resolve", "ResolveOptions", "SyntaxSchemeFor", "TraitsFor")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
 					return !hasName(d.Receiver, "*Appearance", "AppearancePrefs", "PanelMaterial", "*PanelMaterial", "RadiusStyle", "*RadiusStyle")
@@ -98,6 +101,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 					return strings.HasPrefix(name, "Appearance") ||
 						strings.HasPrefix(name, "Preset") ||
 						strings.HasPrefix(name, "Panel") ||
+						strings.HasPrefix(name, "Syntax") ||
 						hasName(name, "RadiusCompact", "RadiusSharp", "RadiusSoft")
 				}),
 			}

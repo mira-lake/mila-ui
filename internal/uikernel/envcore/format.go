@@ -1,9 +1,9 @@
 // Package envcore provides a headless literal .env parser, formatter,
-// validator, advisory diagnostics, and draft row-synchronization store.
+// validator, and draft row-synchronization store.
 package envcore
 
 import (
-	"fmt"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -23,28 +23,9 @@ type Problem struct {
 // Error describes the location and reason without disclosing an assignment value.
 func (p *Problem) Error() string {
 	if p.Line > 0 {
-		return fmt.Sprintf("line %d, column %d: %s", p.Line, p.Column, p.Code)
+		return "line " + strconv.Itoa(p.Line) + ", column " + strconv.Itoa(p.Column) + ": " + p.Code
 	}
-	return fmt.Sprintf("row %d: %s", p.Row, p.Code)
-}
-
-// DiagnosticSeverity distinguishes blocking validation errors from advisory warnings.
-type DiagnosticSeverity uint8
-
-const (
-	// SeverityError marks a blocking syntax, name, duplicate, or text problem.
-	SeverityError DiagnosticSeverity = iota
-	// SeverityWarning marks a non-blocking advisory finding such as an empty value
-	// or a sensitive variable name.
-	SeverityWarning
-)
-
-// Diagnostic reports a one-based row finding from Diagnose.
-type Diagnostic struct {
-	Row      int
-	Severity DiagnosticSeverity
-	Code     string
-	Key      string
+	return "row " + strconv.Itoa(p.Row) + ": " + p.Code
 }
 
 // ValidName reports whether key matches [A-Za-z_][A-Za-z0-9_]*. It is a .env
@@ -82,64 +63,6 @@ func Validate(pairs []Pair) []Problem {
 		}
 		if code != "" {
 			out = append(out, Problem{Row: i + 1, Code: code, Key: p.Key})
-		}
-	}
-	return out
-}
-
-// IsSensitiveKey reports whether key matches common secret or credential naming
-// tokens (for example SECRET, TOKEN, PASSWORD, API_KEY, PRIVATE_KEY).
-func IsSensitiveKey(key string) bool {
-	if key == "" {
-		return false
-	}
-	upper := strings.ToUpper(key)
-	for _, token := range sensitiveKeyTokens {
-		if strings.Contains(upper, token) {
-			return true
-		}
-	}
-	return false
-}
-
-var sensitiveKeyTokens = [...]string{
-	"SECRET",
-	"TOKEN",
-	"PASSWORD",
-	"PASSWD",
-	"API_KEY",
-	"APIKEY",
-	"PRIVATE_KEY",
-	"ACCESS_KEY",
-	"CREDENTIAL",
-	"AUTH",
-	"SIGNING_KEY",
-	"BEARER",
-}
-
-// Diagnose combines blocking Validate problems with non-blocking warnings for
-// missing (empty) values and non-empty sensitive keys, in row order.
-func Diagnose(pairs []Pair) []Diagnostic {
-	var out []Diagnostic
-	counts := make(map[string]int, len(pairs))
-	for _, p := range pairs {
-		counts[p.Key]++
-	}
-	for i, p := range pairs {
-		row := i + 1
-		switch {
-		case !ValidName(p.Key):
-			out = append(out, Diagnostic{Row: row, Severity: SeverityError, Code: "name", Key: p.Key})
-		case counts[p.Key] > 1:
-			out = append(out, Diagnostic{Row: row, Severity: SeverityError, Code: "duplicate", Key: p.Key})
-		case !ValidText(p.Value):
-			out = append(out, Diagnostic{Row: row, Severity: SeverityError, Code: "text", Key: p.Key})
-		default:
-			if p.Value == "" {
-				out = append(out, Diagnostic{Row: row, Severity: SeverityWarning, Code: "empty_value", Key: p.Key})
-			} else if IsSensitiveKey(p.Key) {
-				out = append(out, Diagnostic{Row: row, Severity: SeverityWarning, Code: "sensitive", Key: p.Key})
-			}
 		}
 	}
 	return out

@@ -104,34 +104,7 @@ func parseExactDecimalInto(dst *big.Int, scratch []byte, raw string, scale int) 
 	// Count significant digits (excluding commas and leading zeros) to decide
 	// whether the scaled integer fits in int64 with zero heap allocations.
 	padZeros := scale - len(frac)
-	sigDigits := 0
-	seenNonZero := false
-	for i := 0; i < len(whole); i++ {
-		b := whole[i]
-		if b == ',' {
-			continue
-		}
-		if !seenNonZero {
-			if b == '0' {
-				continue
-			}
-			seenNonZero = true
-		}
-		sigDigits++
-	}
-	for i := 0; i < len(frac); i++ {
-		b := frac[i]
-		if !seenNonZero {
-			if b == '0' {
-				continue
-			}
-			seenNonZero = true
-		}
-		sigDigits++
-	}
-	if seenNonZero {
-		sigDigits += padZeros
-	}
+	sigDigits, seenNonZero := countSignificantDecimalDigits(whole, frac, padZeros)
 
 	if dst == nil {
 		dst = new(big.Int)
@@ -143,15 +116,14 @@ func parseExactDecimalInto(dst *big.Int, scratch []byte, raw string, scale int) 
 	}
 	if sigDigits <= 18 {
 		var n int64
-		for i := 0; i < len(whole); i++ {
-			b := whole[i]
-			if b == ',' {
-				continue
+		for _, part := range [2]string{whole, frac} {
+			for i := range len(part) {
+				b := part[i]
+				if b == ',' {
+					continue
+				}
+				n = n*10 + int64(b-'0')
 			}
-			n = n*10 + int64(b-'0')
-		}
-		for i := 0; i < len(frac); i++ {
-			n = n*10 + int64(frac[i]-'0')
 		}
 		for range padZeros {
 			n *= 10
@@ -164,37 +136,7 @@ func parseExactDecimalInto(dst *big.Int, scratch []byte, raw string, scale int) 
 	}
 
 	// Arbitrary-precision path (>18 significant digits).
-	scratch = scratch[:0]
-	if cap(scratch) < sigDigits {
-		scratch = make([]byte, 0, sigDigits)
-	}
-	started := false
-	for i := 0; i < len(whole); i++ {
-		b := whole[i]
-		if b == ',' {
-			continue
-		}
-		if !started {
-			if b == '0' {
-				continue
-			}
-			started = true
-		}
-		scratch = append(scratch, b)
-	}
-	for i := 0; i < len(frac); i++ {
-		b := frac[i]
-		if !started {
-			if b == '0' {
-				continue
-			}
-			started = true
-		}
-		scratch = append(scratch, b)
-	}
-	for range padZeros {
-		scratch = append(scratch, '0')
-	}
+	scratch = appendSignificantDecimalDigits(scratch[:0], whole, frac, sigDigits, padZeros)
 	if _, ok := dst.SetString(string(scratch), 10); !ok {
 		return nil, shrinkByteScratch(scratch), FaultInvalid
 	}
@@ -202,6 +144,54 @@ func parseExactDecimalInto(dst *big.Int, scratch []byte, raw string, scale int) 
 		dst.Neg(dst)
 	}
 	return dst, shrinkByteScratch(scratch), FaultNone
+}
+
+func countSignificantDecimalDigits(whole, frac string, padZeros int) (sigDigits int, seenNonZero bool) {
+	for _, part := range [2]string{whole, frac} {
+		for i := range len(part) {
+			b := part[i]
+			if b == ',' {
+				continue
+			}
+			if !seenNonZero {
+				if b == '0' {
+					continue
+				}
+				seenNonZero = true
+			}
+			sigDigits++
+		}
+	}
+	if seenNonZero {
+		sigDigits += padZeros
+	}
+	return sigDigits, seenNonZero
+}
+
+func appendSignificantDecimalDigits(dst []byte, whole, frac string, sigDigits, padZeros int) []byte {
+	if cap(dst) < sigDigits {
+		dst = make([]byte, 0, sigDigits)
+	}
+	started := false
+	for _, part := range [2]string{whole, frac} {
+		for i := range len(part) {
+			b := part[i]
+			if b == ',' {
+				continue
+			}
+			if !started {
+				if b == '0' {
+					continue
+				}
+				started = true
+			}
+			dst = append(dst, b)
+		}
+	}
+	for range padZeros {
+		dst = append(dst, '0')
+	}
+	return dst
 }
 
 // formatExactDecimalBytes appends the canonical decimal representation of
@@ -215,7 +205,12 @@ func formatExactDecimalBytes(dst []byte, v *big.Int, scale int) []byte {
 		scale = 0
 	}
 	var stackDigits [64]byte
-	raw := v.Append(stackDigits[:0], 10)
+	var raw []byte
+	if v.IsInt64() {
+		raw = strconv.AppendInt(stackDigits[:0], v.Int64(), 10)
+	} else {
+		raw = v.Append(stackDigits[:0], 10)
+	}
 	neg := len(raw) > 0 && raw[0] == '-'
 	if neg {
 		raw = raw[1:]

@@ -1,6 +1,10 @@
 package toolbarcore
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // ItemVariant selects the resting visual emphasis of an inline toolbar item.
 type ItemVariant uint8
@@ -259,14 +263,7 @@ func AccessibleDescription(description, presenceStatus, iconBadgeSummary, traili
 			n++
 		}
 	}
-	switch n {
-	case 0:
-		return ""
-	case 1:
-		return parts[0]
-	default:
-		return strings.Join(parts[:n], " \u00b7 ")
-	}
+	return kernelbase.JoinMiddleDot(parts[:n]...)
 }
 
 // Presence classifies a badge's semantic presence indicator.
@@ -337,44 +334,6 @@ func BadgeSeverityRank(visible bool, presence Presence, tone BadgeTone) int {
 	default:
 		return 15
 	}
-}
-
-// SelectOverflowSummaryBadge scans folded items in source order and selects
-// the first strictly highest-severity visible badge among available items
-// (checking IconBadge before Badge on each item).
-func SelectOverflowSummaryBadge(
-	layout *Layout,
-	summaryEnabled, toolbarDisabled bool,
-	itemRank func(groupIdx, itemIdx int) (iconRank, badgeRank int, available bool),
-) (groupIdx, itemIdx int, useIconBadge bool, ok bool) {
-	if layout == nil || !summaryEnabled || toolbarDisabled || !layout.HasOverflow() || itemRank == nil {
-		return 0, 0, false, false
-	}
-	bestRank := 0
-	for gi := range layout.GroupCount() {
-		g := layout.Group(gi)
-		if g.Folded == 0 {
-			continue
-		}
-		for ii := range g.Count {
-			if layout.Item(g.Start + ii).Kept {
-				continue
-			}
-			iconRank, badgeRank, available := itemRank(gi, ii)
-			if !available {
-				continue
-			}
-			if iconRank > bestRank {
-				bestRank = iconRank
-				groupIdx, itemIdx, useIconBadge, ok = gi, ii, true, true
-			}
-			if badgeRank > bestRank {
-				bestRank = badgeRank
-				groupIdx, itemIdx, useIconBadge, ok = gi, ii, false, true
-			}
-		}
-	}
-	return groupIdx, itemIdx, useIconBadge, ok
 }
 
 // GroupUsesLeadingSlot reports whether any folded item in groupIdx needs a

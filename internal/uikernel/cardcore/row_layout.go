@@ -414,14 +414,8 @@ func planNormalizedRowLayout(key RowPlanKey, measure func(TextSpan) float32) Row
 	// Stage 3: When even icon-only mode leaves no room for summary alongside the
 	// status badge, omit the zero-width summary slot to reclaim its inter-item gap
 	// before applying a last-resort safety bound.
-	if key.ShowStatusPill && pillW > budget {
-		if !key.HasDiffStats && !key.ShowFailure {
-			plan.HideSummary = true
-			budget += plan.Gap
-		}
-		if pillW > budget {
-			plan.StatusMaxWidth = max(40, budget)
-		}
+	if key.ShowStatusPill {
+		plan = applyStatusOverflow(plan, key, budget, pillW)
 	}
 	return plan
 }
@@ -435,6 +429,10 @@ func finishRowWithoutName(plan RowPlan, key RowPlanKey, budget, fullPillW, compa
 		plan.DisplayStatus = key.CompactStatus
 		pillW = compactPillW
 	}
+	return applyStatusOverflow(plan, key, budget, pillW)
+}
+
+func applyStatusOverflow(plan RowPlan, key RowPlanKey, budget, pillW float32) RowPlan {
 	if pillW > budget {
 		if !key.HasDiffStats && !key.ShowFailure {
 			plan.HideSummary = true

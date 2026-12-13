@@ -270,34 +270,6 @@ func (d *RangeDrag) Update(in RangeDragInput) RangeDragResult {
 	}
 }
 
-// ClickTrack handles a single-frame click on the range track without an
-// active drag, moving the nearest thumb toward the clicked position.
-func ClickTrack(localX, width, inset float32, rtl bool, low, high, minVal, maxVal, step float64) RangeDragResult {
-	low, high = NormalizeRange(low, high, minVal, maxVal)
-	if !IsFinite64(minVal) || !IsFinite64(maxVal) {
-		return RangeDragResult{Low: low, High: high}
-	}
-	if minVal > maxVal {
-		minVal, maxVal = maxVal, minVal
-	}
-	f := RangeRawFraction(localX, width, inset, rtl)
-	xVal := valueFromFraction(minVal, maxVal, float64(max(0, min(1, f))))
-	chosen := RangeSelectThumb(xVal, low, high)
-	var changed bool
-	if chosen == 0 {
-		low, changed = RangeEndpointStep(low, xVal, minVal, high, minVal, maxVal, step)
-	} else {
-		high, changed = RangeEndpointStep(high, xVal, low, maxVal, minVal, maxVal, step)
-	}
-	return RangeDragResult{
-		Low:        low,
-		High:       high,
-		ActiveKnob: chosen,
-		Changed:    changed,
-		Applied:    true,
-	}
-}
-
 // RangeKnobLabel returns the accessible label for thumb idx (0=minimum, 1=maximum).
 func RangeKnobLabel(groupLabel string, idx int) string {
 	suffix := "minimum"

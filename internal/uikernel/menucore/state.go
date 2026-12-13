@@ -1,48 +1,5 @@
 package menucore
 
-// AnchorAvailability tracks whether a menu's trigger or context target has
-// become unavailable. InView describes committed layout: allow a programmatic
-// opening before the trigger's first layout, and retire it if a mounted trigger
-// disappears.
-type AnchorAvailability struct {
-	wasVisible bool
-}
-
-// Update records committed visibility and reports whether the anchor is
-// currently unavailable.
-func (a *AnchorAvailability) Update(valid, disabled, inView bool) bool {
-	if !valid || disabled {
-		return true
-	}
-	a.wasVisible = a.wasVisible || inView
-	return a.wasVisible && !inView
-}
-
-// EpochTracker detects identity swaps of an external binding owner (such as an
-// *bool open binding) and increments an epoch so stale native popup state
-// detaches cleanly.
-type EpochTracker[T comparable] struct {
-	initialized bool
-	owner       T
-	epoch       uint64
-}
-
-// Sync updates the tracked owner and returns the current epoch and whether the
-// owner changed from a previously bound identity.
-func (e *EpochTracker[T]) Sync(owner T) (epoch uint64, changed bool) {
-	if !e.initialized {
-		e.initialized = true
-		e.owner = owner
-		return e.epoch, false
-	}
-	if e.owner != owner {
-		e.owner = owner
-		e.epoch++
-		return e.epoch, true
-	}
-	return e.epoch, false
-}
-
 // TargetTracker tracks a UI element ID for context-menu attachments so swapping
 // the target element closes any open popup belonging to the previous target.
 type TargetTracker struct {

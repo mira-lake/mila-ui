@@ -1,5 +1,10 @@
 package menucore
 
+import (
+	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
+
 const (
 	// contrastNormalText is the WCAG 2.1 AA minimum ratio for body/UI text.
 	contrastNormalText = 4.5
@@ -13,81 +18,146 @@ const (
 	dualEdgeMinContrast = 9.0
 )
 
-// ColorOps injects backend-native color, luminance, and WCAG contrast
-// operations so menucore evaluates contrast, cutout compositing, switch
-// travel, custom highlight, and hold-edge policies from one authoritative
-// color engine without depending on a UI toolkit.
-type ColorOps[C comparable] struct {
-	Alpha         func(C) uint8
-	Mix           func(a, b C, t float32) C
-	Composite     func(fg, bg C) C
-	Luminance     func(C) float64
-	ContrastRatio func(fg, bg C) float64
-	ContrastPole  func(bg C) C
-	FitInk        func(preferred, backdrop C, minContrast float64, fallback C) C
-	Transparent   C
+var (
+	rgbaWhite = colorcore.RGBA8{R: 255, G: 255, B: 255, A: 255}
+	rgbaBlack = colorcore.RGBA8{A: 255}
+)
+
+func rgbaMix(a, b colorcore.RGBA8, t float32) colorcore.RGBA8 {
+	ct := kernelbase.Clamp32(t, 0, 1)
+	ch := func(x, y uint8) uint8 {
+		return uint8(float32(x)*(1-ct) + float32(y)*ct + .5)
+	}
+	return colorcore.RGBA8{
+		R: ch(a.R, b.R),
+		G: ch(a.G, b.G),
+		B: ch(a.B, b.B),
+		A: ch(a.A, b.A),
+	}
 }
 
-func (o *ColorOps[C]) contrastInk(bg, light, dark C) C {
-	if o.ContrastRatio(light, bg) >= o.ContrastRatio(dark, bg) {
+func rgbaComposite(fg, bg colorcore.RGBA8) colorcore.RGBA8 {
+	if fg.A == 255 {
+		return fg
+	}
+	if fg.A == 0 {
+		bg.A = 255
+		return bg
+	}
+	comp, _, _, _ := colorcore.CompositeOver(fg, bg)
+	return comp
+}
+
+func rgbaContrastRatio(fg, bg colorcore.RGBA8) float64 {
+	if fg.A < 255 {
+		fg = rgbaComposite(fg, bg)
+	}
+	l1 := colorcore.RelativeLuminance(fg)
+	l2 := colorcore.RelativeLuminance(bg)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05)
+}
+
+func rgbaContrastPole(bg colorcore.RGBA8) colorcore.RGBA8 {
+	if rgbaContrastRatio(rgbaWhite, bg) >= rgbaContrastRatio(rgbaBlack, bg) {
+		return rgbaWhite
+	}
+	return rgbaBlack
+}
+
+func rgbaFitInk(preferred, backdrop colorcore.RGBA8, minContrast float64, fallback colorcore.RGBA8) colorcore.RGBA8 {
+	if rgbaContrastRatio(preferred, backdrop) >= minContrast {
+		return preferred
+	}
+	pole := rgbaContrastPole(backdrop)
+	if rgbaContrastRatio(pole, backdrop) < minContrast {
+		return pole
+	}
+	preferred.A = 255
+	if rgbaContrastRatio(preferred, backdrop) >= minContrast {
+		return preferred
+	}
+	end := pole
+	lum := colorcore.RelativeLuminance(backdrop)
+	if fallback.A == 255 && rgbaContrastRatio(fallback, backdrop) >= minContrast &&
+		(colorcore.RelativeLuminance(pole) > lum) == (colorcore.RelativeLuminance(fallback) > lum) {
+		end = fallback
+	}
+	lo, hi := float32(0), float32(1)
+	best := end
+	for range 12 {
+		mid := (lo + hi) * 0.5
+		if cand := rgbaMix(preferred, end, mid); rgbaContrastRatio(cand, backdrop) >= minContrast {
+			best, hi = cand, mid
+		} else {
+			lo = mid
+		}
+	}
+	return best
+}
+
+func contrastInk(bg, light, dark colorcore.RGBA8) colorcore.RGBA8 {
+	if rgbaContrastRatio(light, bg) >= rgbaContrastRatio(dark, bg) {
 		return light
 	}
 	return dark
 }
 
-func (o *ColorOps[C]) fitAnimatedInk(surface, offInk, onInk C, minContrast float64) C {
-	preferred := o.contrastInk(surface, offInk, onInk)
-	return o.FitInk(preferred, surface, minContrast, o.Transparent)
+func fitAnimatedInk(surface, offInk, onInk colorcore.RGBA8, minContrast float64) colorcore.RGBA8 {
+	preferred := contrastInk(surface, offInk, onInk)
+	return rgbaFitInk(preferred, surface, minContrast, colorcore.RGBA8{})
 }
 
-func (o *ColorOps[C]) fitSupportingInk(preferred, backdrop, selectionText C, fitSupporting bool) C {
+func fitSupportingInk(preferred, backdrop, selectionText colorcore.RGBA8, fitSupporting bool) colorcore.RGBA8 {
 	if fitSupporting {
-		return o.FitInk(preferred, backdrop, contrastNormalText, selectionText)
+		return rgbaFitInk(preferred, backdrop, contrastNormalText, selectionText)
 	}
 	return preferred
 }
 
-func (o *ColorOps[C]) resolveDisabledInks(disabledText, disabledIcon, textMuted, surfaceOverlay, surfaceCanvas, backdrop C) (text, icon C) {
-	if o.Alpha(surfaceOverlay) < 255 {
-		backdrop = o.Composite(surfaceOverlay, o.ContrastPole(surfaceCanvas))
+func resolveDisabledInks(disabledText, disabledIcon, textMuted, surfaceOverlay, surfaceCanvas, backdrop colorcore.RGBA8) (text, icon colorcore.RGBA8) {
+	if surfaceOverlay.A < 255 {
+		backdrop = rgbaComposite(surfaceOverlay, rgbaContrastPole(surfaceCanvas))
 	}
-	text = o.FitInk(disabledText, backdrop, contrastNonText, textMuted)
-	icon = o.FitInk(disabledIcon, backdrop, contrastNonText, textMuted)
+	text = rgbaFitInk(disabledText, backdrop, contrastNonText, textMuted)
+	icon = rgbaFitInk(disabledIcon, backdrop, contrastNonText, textMuted)
 	return text, icon
 }
 
 // ItemStylePalette carries the theme surface/text/border colors needed to style
 // a native menu item row and compute its cutout backdrop.
-type ItemStylePalette[C comparable] struct {
-	SurfaceCanvas      C
-	SurfaceOverlay     C
-	SurfaceHover       C
-	SurfacePressed     C
-	SelectionSurface   C
-	SelectionHover     C
-	SelectionPressed   C
-	SelectionBorder    C
-	BorderStrong       C
-	TextPrimary        C
-	TextMuted          C
-	DisabledText       C
-	DisabledIcon       C
+type ItemStylePalette struct {
+	SurfaceCanvas      colorcore.RGBA8
+	SurfaceOverlay     colorcore.RGBA8
+	SurfaceHover       colorcore.RGBA8
+	SurfacePressed     colorcore.RGBA8
+	SelectionSurface   colorcore.RGBA8
+	SelectionHover     colorcore.RGBA8
+	SelectionPressed   colorcore.RGBA8
+	SelectionBorder    colorcore.RGBA8
+	BorderStrong       colorcore.RGBA8
+	TextPrimary        colorcore.RGBA8
+	TextMuted          colorcore.RGBA8
+	DisabledText       colorcore.RGBA8
+	DisabledIcon       colorcore.RGBA8
 	StrokeElevation    bool
 	FlatRestingSurface bool
 }
 
 // ItemStyleResult holds the resolved surface fill, avatar/badge cutout surface,
 // base text color, and optional OLED highlight stroke for one menu item.
-type ItemStyleResult[C comparable] struct {
-	Fill        C
-	Cutout      C
-	TextColor   C
-	StrokeEdge  C
+type ItemStyleResult struct {
+	Fill        colorcore.RGBA8
+	Cutout      colorcore.RGBA8
+	TextColor   colorcore.RGBA8
+	StrokeEdge  colorcore.RGBA8
 	DrawStroke  bool
 	ClearBorder bool
 }
 
-func interactiveSurface[C comparable](ops *ColorOps[C], p *ItemStylePalette[C], selected, highlighted, pressed bool) C {
+func interactiveSurface(p *ItemStylePalette, selected, highlighted, pressed bool) colorcore.RGBA8 {
 	switch {
 	case selected && pressed:
 		return p.SelectionPressed
@@ -103,17 +173,17 @@ func interactiveSurface[C comparable](ops *ColorOps[C], p *ItemStylePalette[C], 
 		if p.FlatRestingSurface {
 			return p.SurfaceCanvas
 		}
-		return ops.Transparent
+		return colorcore.RGBA8{}
 	}
 }
 
 // ResolveItemStyle resolves a menu item's resting, selected, highlighted,
 // pressed, and disabled surface/cutout/text styling, preserving pure-black
 // OLED stroke elevation borders without tinting the row interior.
-func ResolveItemStyle[C comparable](ops *ColorOps[C], p *ItemStylePalette[C], selected, highlighted, pressed, disabled bool) ItemStyleResult[C] {
+func ResolveItemStyle(p *ItemStylePalette, selected, highlighted, pressed, disabled bool) ItemStyleResult {
 	effHighlighted := highlighted && !disabled
 	effPressed := pressed && !disabled
-	var res ItemStyleResult[C]
+	var res ItemStyleResult
 	if p.StrokeElevation {
 		res.Fill = p.SurfaceCanvas
 		res.Cutout = p.SurfaceCanvas
@@ -125,17 +195,17 @@ func ResolveItemStyle[C comparable](ops *ColorOps[C], p *ItemStylePalette[C], se
 			}
 		}
 	} else {
-		fill := interactiveSurface(ops, p, selected, effHighlighted, effPressed)
+		fill := interactiveSurface(p, selected, effHighlighted, effPressed)
 		res.Fill = fill
 		res.ClearBorder = !selected
 		if selected || effHighlighted || effPressed {
-			res.Cutout = ops.Composite(fill, p.SurfaceOverlay)
+			res.Cutout = rgbaComposite(fill, p.SurfaceOverlay)
 		} else {
 			res.Cutout = p.SurfaceOverlay
 		}
 	}
 	if disabled {
-		res.TextColor, _ = ops.resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, res.Cutout)
+		res.TextColor, _ = resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, res.Cutout)
 	} else {
 		res.TextColor = p.TextPrimary
 	}
@@ -144,24 +214,24 @@ func ResolveItemStyle[C comparable](ops *ColorOps[C], p *ItemStylePalette[C], se
 
 // EntryVisualPalette extends ItemStylePalette with semantic accents and danger
 // surfaces used by full menu entry rendering.
-type EntryVisualPalette[C comparable] struct {
-	ItemStylePalette[C]
-	TextSecondary            C
-	ActionDangerText         C
-	ActionDangerSurfaceHover C
-	StatusDangerSurfaceHover C
-	StatusDangerMark         C
-	StatusDangerOnFill       C
-	StatusNeutralOnFill      C
-	StatusInfoText           C
-	SelectionText            C
-	SelectionMark            C
-	SurfaceInset             C
+type EntryVisualPalette struct {
+	ItemStylePalette
+	TextSecondary            colorcore.RGBA8
+	ActionDangerText         colorcore.RGBA8
+	ActionDangerSurfaceHover colorcore.RGBA8
+	StatusDangerSurfaceHover colorcore.RGBA8
+	StatusDangerMark         colorcore.RGBA8
+	StatusDangerOnFill       colorcore.RGBA8
+	StatusNeutralOnFill      colorcore.RGBA8
+	StatusInfoText           colorcore.RGBA8
+	SelectionText            colorcore.RGBA8
+	SelectionMark            colorcore.RGBA8
+	SurfaceInset             colorcore.RGBA8
 }
 
 // EntryVisualInput describes the per-entry visual state flags and optional
 // caller highlight override.
-type EntryVisualInput[C comparable] struct {
+type EntryVisualInput struct {
 	Selected      bool
 	Highlighted   bool
 	Pressed       bool
@@ -170,128 +240,87 @@ type EntryVisualInput[C comparable] struct {
 	Active        bool
 	IsVisHidden   bool
 	HasHighlight  bool
-	HighlightBg   C
-	HighlightText C
+	HighlightBg   colorcore.RGBA8
+	HighlightText colorcore.RGBA8
 }
 
 // EntryVisuals holds every resolved surface, cutout, backdrop, and ink color
 // for rendering a menu entry.
-type EntryVisuals[C comparable] struct {
-	Fill          C
-	Cutout        C
-	Backdrop      C
-	Foreground    C
-	Secondary     C
-	IconColor     C
-	CheckInk      C
-	FitSupporting bool
-	SetBackground bool
+type EntryVisuals struct {
+	Fill                colorcore.RGBA8
+	Cutout              colorcore.RGBA8
+	Backdrop            colorcore.RGBA8
+	Foreground          colorcore.RGBA8
+	Secondary           colorcore.RGBA8
+	IconColor           colorcore.RGBA8
+	CheckInk            colorcore.RGBA8
+	FitSupporting       bool
+	SetBackground       bool
+	UseRawHighlightBg   bool
+	UseRawHighlightText bool
 }
 
-func dangerContrastAcross[C comparable](ops *ColorOps[C], ink, darkest, brightest C, floor float64) bool {
-	lum := ops.Luminance(ink)
-	return (lum <= ops.Luminance(darkest) || lum >= ops.Luminance(brightest)) &&
-		ops.ContrastRatio(ink, darkest) >= floor && ops.ContrastRatio(ink, brightest) >= floor
+func dangerContrastAcross(ink, darkest, brightest colorcore.RGBA8, floor float64) bool {
+	lum := colorcore.RelativeLuminance(ink)
+	return (lum <= colorcore.RelativeLuminance(darkest) || lum >= colorcore.RelativeLuminance(brightest)) &&
+		rgbaContrastRatio(ink, darkest) >= floor && rgbaContrastRatio(ink, brightest) >= floor
 }
 
 // resolveDangerRowSurface keeps the danger wash when the label and hold edge
 // stay legible across host backdrops, including under the hold progress wash.
-func resolveDangerRowSurface[C comparable](ops *ColorOps[C], p *EntryVisualPalette[C]) C {
+func resolveDangerRowSurface(p *EntryVisualPalette) colorcore.RGBA8 {
 	bg := p.ActionDangerSurfaceHover
-	if ops.Alpha(bg) == 255 || ops.Alpha(p.SurfaceOverlay) == 255 {
+	if bg.A == 255 || p.SurfaceOverlay.A == 255 {
 		return bg
 	}
 	white := p.StatusNeutralOnFill
-	black := ops.ContrastPole(white)
-	dark := ops.Composite(bg, ops.Composite(p.SurfaceOverlay, black))
-	light := ops.Composite(bg, ops.Composite(p.SurfaceOverlay, white))
+	black := rgbaContrastPole(white)
+	dark := rgbaComposite(bg, rgbaComposite(p.SurfaceOverlay, black))
+	light := rgbaComposite(bg, rgbaComposite(p.SurfaceOverlay, white))
 	wash := p.StatusDangerSurfaceHover
-	darkFilled, lightFilled := ops.Composite(wash, dark), ops.Composite(wash, light)
-	if ops.Luminance(darkFilled) < ops.Luminance(dark) {
+	darkFilled, lightFilled := rgbaComposite(wash, dark), rgbaComposite(wash, light)
+	if colorcore.RelativeLuminance(darkFilled) < colorcore.RelativeLuminance(dark) {
 		dark = darkFilled
 	}
-	if ops.Luminance(lightFilled) > ops.Luminance(light) {
+	if colorcore.RelativeLuminance(lightFilled) > colorcore.RelativeLuminance(light) {
 		light = lightFilled
 	}
 	fg, edge := p.ActionDangerText, p.StatusDangerMark
-	if dangerContrastAcross(ops, fg, dark, light, contrastNormalText) &&
-		dangerContrastAcross(ops, edge, dark, light, contrastNonText) &&
-		edgeLabelContrast(ops, fg, dark, light, edge) >= edgeLabelMinContrast {
+	if dangerContrastAcross(fg, dark, light, contrastNormalText) &&
+		dangerContrastAcross(edge, dark, light, contrastNonText) &&
+		edgeLabelContrast(fg, dark, light, edge) >= edgeLabelMinContrast {
 		return bg
 	}
-	panelBg := ops.Composite(p.SurfaceOverlay, p.SurfaceCanvas)
-	return ops.Composite(bg, panelBg)
+	panelBg := rgbaComposite(p.SurfaceOverlay, p.SurfaceCanvas)
+	return rgbaComposite(bg, panelBg)
 }
 
-// resolveMenuHighlight resolves host-supplied MenuHighlight colors against the
+// resolveMenuHighlight resolves host-supplied highlight colors against the
 // row's fallback face and foreground ink so zero-alpha fields never paint
 // transparent text, auto-selected text always meets WCAG AA (>= 4.5:1) across
 // any backdrop, and item rendering agrees with hold-progress rendering.
-func resolveMenuHighlight[C comparable](ops *ColorOps[C], p *EntryVisualPalette[C], hBg, hText, fallbackBg, fallbackFg C, pureBlackFn func() C) (bg, fg C) {
-	bg, fg = fallbackBg, fallbackFg
-	if ops.Alpha(hBg) > 0 {
-		bg = hBg
-	}
-	if ops.Alpha(hText) > 0 {
-		return bg, hText
-	}
-	if ops.Alpha(hBg) == 0 {
-		return bg, fg
-	}
-	panelBg := ops.Composite(p.SurfaceOverlay, p.SurfaceCanvas)
+func resolveMenuHighlight(p *EntryVisualPalette, hBg, hText, fallbackBg, fallbackFg colorcore.RGBA8) (bg, fg colorcore.RGBA8) {
+	panelBg := rgbaComposite(p.SurfaceOverlay, p.SurfaceCanvas)
 	whitePole := p.StatusDangerOnFill
-	darkPole := ops.contrastInk(whitePole, p.TextPrimary, p.SurfaceInset)
-	var pureBlack C
-	var hasPureBlack bool
-	getPureBlack := func() C {
-		if !hasPureBlack {
-			if pureBlackFn != nil {
-				pureBlack = pureBlackFn()
-			} else {
-				pureBlack = ops.ContrastPole(whitePole)
-			}
-			hasPureBlack = true
-		}
-		return pureBlack
-	}
-	if ops.Alpha(bg) < 255 && ops.Alpha(p.SurfaceOverlay) < 255 {
-		// Both the menu panel and the custom highlight are translucent while
-		// the caller omitted Text. Verify whether a single ink stays >= 4.5:1
-		// across the entire possible backdrop luminance interval [black..white].
-		pb := getPureBlack()
-		surfaceDark := ops.Composite(bg, ops.Composite(p.SurfaceOverlay, pb))
-		surfaceLight := ops.Composite(bg, ops.Composite(p.SurfaceOverlay, whitePole))
-		lMin := ops.Luminance(surfaceDark)
-		lMax := ops.Luminance(surfaceLight)
-		if lMin > lMax {
-			lMin, lMax = lMax, lMin
-		}
-		for _, cand := range [3]C{darkPole, whitePole, pb} {
-			lc := ops.Luminance(cand)
-			if (lc <= lMin || lc >= lMax) &&
-				ops.ContrastRatio(cand, surfaceDark) >= contrastNormalText &&
-				ops.ContrastRatio(cand, surfaceLight) >= contrastNormalText {
-				return bg, cand
-			}
-		}
-		// No single ink can guarantee >= 4.5:1 across all possible backdrops
-		// behind the translucent panel; promote bg to a deterministic opaque
-		// surface derived from the theme panel so auto text is always AA.
-		bg = ops.Composite(bg, panelBg)
-	}
-	surface := ops.Composite(bg, panelBg)
-	fg = ops.contrastInk(surface, whitePole, darkPole)
-	if ops.ContrastRatio(fg, surface) < contrastNormalText {
-		fg = ops.contrastInk(surface, whitePole, getPureBlack())
-	}
-	return bg, fg
+	darkPole := contrastInk(whitePole, p.TextPrimary, p.SurfaceInset)
+	return colorcore.ResolveCustomHighlight(
+		panelBg,
+		p.SurfaceOverlay,
+		hBg,
+		hText,
+		fallbackBg,
+		fallbackFg,
+		whitePole,
+		darkPole,
+		contrastNormalText,
+	)
 }
 
 // ResolveEntryVisuals computes all surface, cutout, backdrop, and ink colors
 // for a menu entry row, handling danger/active/visibility-hidden semantics,
-// host MenuHighlight overrides, translucent backdrop contrast fitting, and
+// host highlight overrides, translucent backdrop contrast fitting, and
 // disabled readability.
-func ResolveEntryVisuals[C comparable](ops *ColorOps[C], p *EntryVisualPalette[C], style ItemStyleResult[C], in EntryVisualInput[C], pureBlackFn func() C) EntryVisuals[C] {
+func ResolveEntryVisuals(p *EntryVisualPalette, style ItemStyleResult, in EntryVisualInput) EntryVisuals {
 	fill, cutout := style.Fill, style.Cutout
 	foreground, secondary := p.TextPrimary, p.TextMuted
 	iconColor := p.TextMuted
@@ -309,10 +338,12 @@ func ResolveEntryVisuals[C comparable](ops *ColorOps[C], p *EntryVisualPalette[C
 		iconColor = p.StatusInfoText
 	}
 	setBackground := false
+	useRawHighlightBg := false
+	useRawHighlightText := false
 	if highlighted && !p.FlatRestingSurface {
 		if in.Danger {
-			fill = resolveDangerRowSurface(ops, p)
-			cutout = ops.Composite(fill, p.SurfaceOverlay)
+			fill = resolveDangerRowSurface(p)
+			cutout = rgbaComposite(fill, p.SurfaceOverlay)
 			foreground = p.ActionDangerText
 			secondary = p.TextSecondary
 		}
@@ -321,9 +352,15 @@ func ResolveEntryVisuals[C comparable](ops *ColorOps[C], p *EntryVisualPalette[C
 			if in.Selected && !in.Danger {
 				base = cutout
 			}
-			fill, foreground = resolveMenuHighlight(ops, p, in.HighlightBg, in.HighlightText, base, foreground, pureBlackFn)
-			cutout = ops.Composite(fill, p.SurfaceOverlay)
-			if ops.Alpha(in.HighlightBg) > 0 || ops.Alpha(in.HighlightText) > 0 {
+			fill, foreground = resolveMenuHighlight(p, in.HighlightBg, in.HighlightText, base, foreground)
+			cutout = rgbaComposite(fill, p.SurfaceOverlay)
+			if in.HighlightBg.A > 0 && fill == in.HighlightBg {
+				useRawHighlightBg = true
+			}
+			if in.HighlightText.A > 0 && foreground == in.HighlightText {
+				useRawHighlightText = true
+			}
+			if in.HighlightBg.A > 0 || in.HighlightText.A > 0 {
 				secondary = foreground
 			}
 		}
@@ -338,55 +375,59 @@ func ResolveEntryVisuals[C comparable](ops *ColorOps[C], p *EntryVisualPalette[C
 		}
 	}
 	if in.Disabled {
-		disabledText, disabledIcon := ops.resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
+		disabledText, disabledIcon := resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
 		foreground, secondary, iconColor = disabledText, disabledText, disabledIcon
+		useRawHighlightBg = false
+		useRawHighlightText = false
 	}
 	fitSupporting := !in.Disabled && (in.Selected || highlighted || in.Pressed)
 	backdrop := cutout
-	if fitSupporting && ops.Alpha(p.SurfaceOverlay) < 255 {
-		ov := ops.Composite(p.SurfaceOverlay, ops.ContrastPole(p.SurfaceCanvas))
-		backdrop = ops.Composite(fill, ov)
+	if fitSupporting && p.SurfaceOverlay.A < 255 {
+		ov := rgbaComposite(p.SurfaceOverlay, rgbaContrastPole(p.SurfaceCanvas))
+		backdrop = rgbaComposite(fill, ov)
 	}
-	secondary = ops.fitSupportingInk(secondary, backdrop, p.SelectionText, fitSupporting)
-	iconColor = ops.fitSupportingInk(iconColor, backdrop, p.SelectionText, fitSupporting)
+	secondary = fitSupportingInk(secondary, backdrop, p.SelectionText, fitSupporting)
+	iconColor = fitSupportingInk(iconColor, backdrop, p.SelectionText, fitSupporting)
 	checkInk := p.SelectionMark
 	if in.Disabled || highlighted && (in.Danger || in.HasHighlight) {
 		checkInk = foreground
 	}
-	checkInk = ops.fitSupportingInk(checkInk, backdrop, p.SelectionText, fitSupporting)
-	return EntryVisuals[C]{
-		Fill:          fill,
-		Cutout:        cutout,
-		Backdrop:      backdrop,
-		Foreground:    foreground,
-		Secondary:     secondary,
-		IconColor:     iconColor,
-		CheckInk:      checkInk,
-		FitSupporting: fitSupporting,
-		SetBackground: setBackground,
+	checkInk = fitSupportingInk(checkInk, backdrop, p.SelectionText, fitSupporting)
+	return EntryVisuals{
+		Fill:                fill,
+		Cutout:              cutout,
+		Backdrop:            backdrop,
+		Foreground:          foreground,
+		Secondary:           secondary,
+		IconColor:           iconColor,
+		CheckInk:            checkInk,
+		FitSupporting:       fitSupporting,
+		SetBackground:       setBackground,
+		UseRawHighlightBg:   useRawHighlightBg,
+		UseRawHighlightText: useRawHighlightText,
 	}
 }
 
 // ResolveTrailingIconInk chooses the ink color for a visible trailing icon
 // under watermark or hover-only mode.
-func ResolveTrailingIconInk[C comparable](ops *ColorOps[C], mode TrailingIconMode, surfaceOverlay, disabledIcon, textMuted, foreground, backdrop, selectionText C, fitSupporting, highlighted, disabled bool) C {
+func ResolveTrailingIconInk(mode TrailingIconMode, surfaceOverlay, disabledIcon, textMuted, foreground, backdrop, selectionText colorcore.RGBA8, fitSupporting, highlighted, disabled bool) colorcore.RGBA8 {
 	if mode == TrailingHoverOnly {
-		return ops.fitSupportingInk(foreground, backdrop, selectionText, fitSupporting)
+		return fitSupportingInk(foreground, backdrop, selectionText, fitSupporting)
 	}
 	switch {
 	case disabled:
-		return ops.Mix(surfaceOverlay, disabledIcon, 0.45)
+		return rgbaMix(surfaceOverlay, disabledIcon, 0.45)
 	case highlighted:
-		return ops.fitSupportingInk(foreground, backdrop, selectionText, fitSupporting)
+		return fitSupportingInk(foreground, backdrop, selectionText, fitSupporting)
 	default:
 		// Hairline-subtle watermark at rest matching divider quietness.
-		return ops.Mix(surfaceOverlay, textMuted, 0.34)
+		return rgbaMix(surfaceOverlay, textMuted, 0.34)
 	}
 }
 
 // ResolveVisibilityInk computes the eye / eye-off glyph ink for a visibility
 // toggle entry.
-func ResolveVisibilityInk[C comparable](ops *ColorOps[C], textPrimary, textSecondary, textMuted, statusInfoText, disabledIcon, backdrop, selectionText C, visible, active, highlighted, disabled, fitSupporting bool) C {
+func ResolveVisibilityInk(textPrimary, textSecondary, textMuted, statusInfoText, disabledIcon, backdrop, selectionText colorcore.RGBA8, visible, active, highlighted, disabled, fitSupporting bool) colorcore.RGBA8 {
 	ink := textSecondary
 	if !visible {
 		ink = textMuted
@@ -401,387 +442,36 @@ func ResolveVisibilityInk[C comparable](ops *ColorOps[C], textPrimary, textSecon
 	if disabled {
 		ink = disabledIcon
 	}
-	return ops.fitSupportingInk(ink, backdrop, selectionText, fitSupporting)
+	return fitSupportingInk(ink, backdrop, selectionText, fitSupporting)
 }
 
 // ResolveSwitchColors interpolates the inline switch track and thumb colors at
 // spring travel position pos, ensuring the thumb keeps >= 3:1 non-text contrast
 // across the entire transition on Light, Dark, and pure-black OLED themes.
-func ResolveSwitchColors[C comparable](ops *ColorOps[C], surfaceInset, surfaceCanvas, actionPrimary, textPrimary, textSecondary, textMuted, actionOnPrimary, host C, flatResting bool, pos float32) (track, thumb C) {
+func ResolveSwitchColors(surfaceInset, surfaceCanvas, actionPrimary, textPrimary, textSecondary, textMuted, actionOnPrimary, host colorcore.RGBA8, flatResting bool, pos float32) (track, thumb colorcore.RGBA8) {
 	offTrack, onTrack := surfaceInset, actionPrimary
 	off, on := textSecondary, actionOnPrimary
 	if flatResting {
 		offTrack, onTrack = surfaceCanvas, textPrimary
 		off, on = textMuted, surfaceCanvas
 	}
-	track = ops.Mix(offTrack, onTrack, pos)
-	backdrop := ops.Composite(track, host)
-	thumb = ops.Mix(off, on, pos)
-	if ops.ContrastRatio(thumb, backdrop) < contrastNonText {
-		thumb = ops.fitAnimatedInk(backdrop, off, on, contrastNonText)
+	track = rgbaMix(offTrack, onTrack, pos)
+	backdrop := rgbaComposite(track, host)
+	thumb = rgbaMix(off, on, pos)
+	if rgbaContrastRatio(thumb, backdrop) < contrastNonText {
+		thumb = fitAnimatedInk(backdrop, off, on, contrastNonText)
 	}
 	return track, thumb
 }
 
-// HoldPalette extends EntryVisualPalette with the accent, border, and focus
-// colors required for hold-to-confirm progress washes and leading edges.
-type HoldPalette[C comparable] struct {
-	EntryVisualPalette[C]
-	StatusDangerSurfacePressed C
-	FocusRing                  C
-	ActionInlineHover          C
-	BorderHairline             C
-	SelectionSurfacePressed    C
-	StatusInfoFill             C
-	StatusDangerFill           C
-}
-
-// HoldColorSpec describes the hold-to-confirm row's tone and highlight input.
-type HoldColorSpec[C comparable] struct {
-	Danger        bool
-	Pressed       bool
-	HasHighlight  bool
-	HighlightBg   C
-	HighlightText C
-}
-
-// HoldColors holds the full-row hold fill, leading edge, and optional dual-tone
-// edge backing for translucent backdrops.
-type HoldColors[C comparable] struct {
-	Fill     C
-	Edge     C
-	EdgeBack C
-}
-
-// ResolveHoldColors selects the full-row hold fill, contrasting leading edge,
-// and optional dual-tone edge backing beneath the row's label across Light,
-// Dark, OLED Black, High Contrast, danger, default, and custom highlights.
-// pureBlackFn is evaluated lazily at most once only when candidate extreme
-// colors are actually needed (plain OLED hold/retract paths never call it).
-func ResolveHoldColors[C comparable](ops *ColorOps[C], p *HoldPalette[C], spec HoldColorSpec[C], pureBlackFn func() C, seedFillPressed func(C) C) HoldColors[C] {
-	var zero C
-	var cachedPureBlack C
-	var hasPureBlack bool
-	getPureBlack := func() C {
-		if !hasPureBlack {
-			if pureBlackFn != nil {
-				cachedPureBlack = pureBlackFn()
-			} else {
-				cachedPureBlack = ops.ContrastPole(p.StatusDangerOnFill)
-			}
-			hasPureBlack = true
-		}
-		return cachedPureBlack
-	}
-	if p.FlatRestingSurface {
-		if spec.Danger {
-			// Restrained dark-rose tint over pure black with Danger.Mark as the
-			// advancing edge, keeping >= 3:1 edge separation and >= 4.5:1 text.
-			fill := p.StatusDangerSurfacePressed
-			edge := p.StatusDangerMark
-			if ops.ContrastRatio(edge, p.SurfaceCanvas) < contrastNonText ||
-				ops.ContrastRatio(edge, fill) < contrastNonText ||
-				edgeMatchesLabel(ops, p.ActionDangerText, p.SurfaceCanvas, fill, edge) {
-				whitePole := p.StatusDangerOnFill
-				darkPole := ops.contrastInk(whitePole, p.TextPrimary, p.SurfaceInset)
-				edge = holdEdgeColor(ops, p, p.SurfaceCanvas, fill, p.ActionDangerText, whitePole, darkPole, getPureBlack())
-			}
-			return HoldColors[C]{Fill: fill, Edge: edge}
-		}
-		edge := p.FocusRing
-		if edge == p.TextPrimary {
-			// In High Contrast OLED both Focus.Ring and Text.Primary are #ffffff;
-			// use InlineHover so the edge stays >= 3:1 on both sides without
-			// matching the white label ink.
-			edge = p.ActionInlineHover
-		}
-		return HoldColors[C]{Fill: p.BorderHairline, Edge: edge}
-	}
-	panelBg := ops.Composite(p.SurfaceOverlay, p.SurfaceCanvas)
-	whitePole := p.StatusDangerOnFill
-	darkPole := ops.contrastInk(whitePole, p.TextPrimary, p.SurfaceInset)
-	if spec.HasHighlight && (ops.Alpha(spec.HighlightBg) > 0 || ops.Alpha(spec.HighlightText) > 0) {
-		fallbackBg := p.SurfaceHover
-		if spec.Pressed {
-			fallbackBg = p.SurfacePressed
-		}
-		fallbackFg := p.TextPrimary
-		if spec.Danger {
-			fallbackBg = resolveDangerRowSurface(ops, &p.EntryVisualPalette)
-			fallbackFg = p.ActionDangerText
-		}
-		bg, fg := resolveMenuHighlight(ops, &p.EntryVisualPalette, spec.HighlightBg, spec.HighlightText, fallbackBg, fallbackFg, getPureBlack)
-		if ops.Alpha(bg) < 255 && ops.Alpha(p.SurfaceOverlay) < 255 {
-			// Both the menu panel and the custom highlight are translucent, so
-			// pixels beneath the label depend on arbitrary host content behind
-			// the panel. Preserve those pixels so text legibility never drops
-			// and guarantee >= 3:1 edge visibility over EVERY possible backdrop
-			// in [black..white], upgrading to a dual-tone edge when no single
-			// color clears the entire backdrop luminance interval.
-			pb := getPureBlack()
-			unfilledDark := ops.Composite(bg, ops.Composite(p.SurfaceOverlay, pb))
-			unfilledLight := ops.Composite(bg, ops.Composite(p.SurfaceOverlay, whitePole))
-			edge, edgeBack := holdTranslucentEdge(ops, p, unfilledDark, unfilledLight, fg, whitePole, darkPole, pb)
-			return HoldColors[C]{Fill: ops.Transparent, Edge: edge, EdgeBack: edgeBack}
-		}
-		unfilled := ops.Composite(bg, panelBg)
-		pb := getPureBlack()
-		fill := customHoldFill(ops, p, unfilled, fg, whitePole, darkPole, pb, ops.Alpha(bg) == 255, seedFillPressed)
-		filledBg := ops.Composite(fill, unfilled)
-		edge := holdEdgeColor(ops, p, unfilled, filledBg, fg, whitePole, darkPole, pb)
-		return HoldColors[C]{Fill: fill, Edge: edge, EdgeBack: zero}
-	}
-	if spec.Danger {
-		// Use the same backdrop-safe resolved danger surface as item.go so
-		// translucent overlay panels stay >= 4.5:1 AA over arbitrary backdrops
-		// while opaque panels keep the airy translucent danger wash.
-		unfilled := ops.Composite(resolveDangerRowSurface(ops, &p.EntryVisualPalette), panelBg)
-		fill := p.StatusDangerSurfaceHover
-		filledBg := ops.Composite(fill, unfilled)
-		edge := p.StatusDangerMark
-		if ops.ContrastRatio(edge, unfilled) < contrastNonText ||
-			ops.ContrastRatio(edge, filledBg) < contrastNonText ||
-			edgeMatchesLabel(ops, p.ActionDangerText, unfilled, filledBg, edge) ||
-			edgeLabelContrast(ops, p.ActionDangerText, unfilled, filledBg, edge) < edgeLabelMinContrast {
-			edge = holdEdgeColor(ops, p, unfilled, filledBg, p.ActionDangerText, whitePole, darkPole, getPureBlack())
-		}
-		return HoldColors[C]{Fill: fill, Edge: edge}
-	}
-	unfilled := p.SurfaceHover
-	if spec.Pressed {
-		unfilled = p.SurfacePressed
-	}
-	unfilled = ops.Composite(unfilled, panelBg)
-	fill := p.SelectionSurfacePressed
-	filledBg := ops.Composite(fill, unfilled)
-	edge := holdEdgeColor(ops, p, unfilled, filledBg, p.TextPrimary, whitePole, darkPole, getPureBlack())
-	return HoldColors[C]{Fill: fill, Edge: edge}
-}
-
-// holdTranslucentEdge picks a single leading edge when one lies strictly outside
-// the translucent backdrop luminance interval [unfilledDark..unfilledLight] by
-// >= 3:1 (which mathematically guarantees >= 3:1 over every intermediate backdrop
-// including mid-gray). Otherwise it pairs a light and dark stripe with >= 9:1
-// mutual contrast so max(CR(edge, B), CR(edgeBack, B)) >= 3:1 for every possible
-// backdrop B while keeping both stripes distinct from the label ink.
-func holdTranslucentEdge[C comparable](ops *ColorOps[C], p *HoldPalette[C], unfilledDark, unfilledLight, fg, whitePole, darkPole, pureBlack C) (edge, edgeBack C) {
-	var zero C
-	lMin := ops.Luminance(unfilledDark)
-	lMax := ops.Luminance(unfilledLight)
-	if lMin > lMax {
-		lMin, lMax = lMax, lMin
-	}
-	for _, cand := range holdEdgeCandidates(ops, p, whitePole, darkPole, pureBlack) {
-		if edgeMatchesLabel(ops, fg, unfilledDark, unfilledLight, cand) {
-			continue
-		}
-		lc := ops.Luminance(cand)
-		if (lc <= lMin || lc >= lMax) &&
-			ops.ContrastRatio(cand, unfilledDark) >= contrastNonText &&
-			ops.ContrastRatio(cand, unfilledLight) >= contrastNonText &&
-			edgeLabelContrast(ops, fg, unfilledDark, unfilledLight, cand) >= edgeLabelMinContrast {
-			return cand, zero
-		}
-	}
-	lightCands := [4]C{
-		whitePole,
-		ops.Mix(whitePole, p.StatusInfoFill, 0.22),
-		ops.Mix(whitePole, p.StatusInfoFill, 0.35),
-		ops.Mix(whitePole, pureBlack, 0.32),
-	}
-	darkCands := [4]C{
-		pureBlack,
-		darkPole,
-		ops.Mix(darkPole, p.StatusInfoFill, 0.35),
-		ops.Mix(pureBlack, whitePole, 0.25),
-	}
-	bestLight, bestDark := whitePole, pureBlack
-	bestPairContrast := -1.0
-	for _, lc := range lightCands {
-		if ops.Composite(fg, lc) == lc || ops.ContrastRatio(fg, lc) < edgeLabelMinContrast {
-			continue
-		}
-		for _, dc := range darkCands {
-			if ops.Composite(fg, dc) == dc || ops.ContrastRatio(fg, dc) < edgeLabelMinContrast {
-				continue
-			}
-			if ratio := ops.ContrastRatio(lc, dc); ratio >= dualEdgeMinContrast && ratio > bestPairContrast {
-				bestLight, bestDark, bestPairContrast = lc, dc, ratio
-			}
-		}
-	}
-	if bestPairContrast < 0 {
-		for _, lc := range lightCands {
-			if ops.Composite(fg, lc) == lc {
-				continue
-			}
-			for _, dc := range darkCands {
-				if ops.Composite(fg, dc) == dc {
-					continue
-				}
-				if ratio := ops.ContrastRatio(lc, dc); ratio > bestPairContrast {
-					bestLight, bestDark, bestPairContrast = lc, dc, ratio
-				}
-			}
-		}
-	}
-	return bestLight, bestDark
-}
-
-// customHoldFill derives a filled-region color for host-supplied MenuHighlight
-// that stays visibly distinct from the composited unfilled surface, preserves
-// label legibility, and admits a >= 3:1 leading edge distinct from label ink.
-// When no fill shift can satisfy both constraints (e.g., #757575 on #ffffff),
-// it preserves unfilled so label readability never regresses and lets the
-// advancing edge carry progress.
-func customHoldFill[C comparable](ops *ColorOps[C], p *HoldPalette[C], unfilled, fg, whitePole, darkPole, pureBlack C, opaqueHighlight bool, seedFillPressed func(C) C) C {
-	orig := ops.ContrastRatio(fg, unfilled)
-	minText := min(orig, contrastNormalText)
-	acceptable := func(cand C) bool {
-		if ops.ContrastRatio(fg, cand) < minText || ops.ContrastRatio(cand, unfilled) < 1.15 {
-			return false
-		}
-		_, ok := strictHoldEdge(ops, p, unfilled, cand, fg, whitePole, darkPole, pureBlack)
-		return ok
-	}
-	if opaqueHighlight && seedFillPressed != nil {
-		if cand := seedFillPressed(unfilled); acceptable(cand) {
-			return cand
-		}
-	}
-	// Prefer subtle pressed darkening when it keeps label contrast and edge
-	// readability intact (e.g., translucent or light custom highlights).
-	for _, step := range [2]float32{0.18, 0.28} {
-		if cand := ops.Mix(unfilled, darkPole, step); acceptable(cand) {
-			return cand
-		}
-	}
-	// Shift away from fg to improve or preserve label contrast (e.g., mid-gray
-	// #757575 with black text lightens toward whitePole).
-	away := ops.contrastInk(ops.Composite(fg, unfilled), whitePole, darkPole)
-	for _, step := range [3]float32{0.20, 0.32, 0.50} {
-		if cand := ops.Mix(unfilled, away, step); acceptable(cand) {
-			return cand
-		}
-	}
-	// Try a gentle shift toward the opposite pole (e.g., pure black background
-	// with white text lightens gently while staying well above AA).
-	other := darkPole
-	if away == darkPole {
-		other = whitePole
-	}
-	for _, step := range [2]float32{0.18, 0.28} {
-		if cand := ops.Mix(unfilled, other, step); acceptable(cand) {
-			return cand
-		}
-	}
-	if orig < contrastNonText {
-		// Degenerate host highlight with already-unreadable fg/bg: produce a
-		// visible fill shift away from unfilled so progress remains observable.
-		awayBg := ops.contrastInk(unfilled, whitePole, darkPole)
-		return ops.Mix(unfilled, awayBg, 0.24)
-	}
-	return unfilled
-}
-
-func holdEdgeCandidates[C comparable](ops *ColorOps[C], p *HoldPalette[C], whitePole, darkPole, pureBlack C) [14]C {
-	return [14]C{
-		p.ActionInlineHover,
-		p.FocusRing,
-		whitePole,
-		darkPole,
-		pureBlack,
-		p.StatusInfoFill,
-		p.StatusDangerFill,
-		ops.Mix(whitePole, p.StatusInfoFill, 0.22),
-		ops.Mix(whitePole, p.StatusInfoFill, 0.35),
-		ops.Mix(whitePole, p.StatusInfoFill, 0.55),
-		ops.Mix(darkPole, p.StatusInfoFill, 0.35),
-		ops.Mix(darkPole, p.StatusInfoFill, 0.55),
-		ops.Mix(darkPole, p.ActionInlineHover, 0.35),
-		ops.Mix(darkPole, whitePole, 0.55),
-	}
-}
-
-func edgeLabelContrast[C comparable](ops *ColorOps[C], fg, unfilled, filled, cand C) float64 {
-	fgUnfilled := ops.Composite(fg, unfilled)
-	fgFilled := ops.Composite(fg, filled)
-	return min(
-		ops.ContrastRatio(fg, cand),
-		min(ops.ContrastRatio(cand, fgUnfilled), ops.ContrastRatio(cand, fgFilled)),
-	)
-}
-
-func edgeMatchesLabel[C comparable](ops *ColorOps[C], fg, unfilled, filled, cand C) bool {
-	return ops.Composite(fg, cand) == cand ||
-		cand == ops.Composite(fg, unfilled) ||
-		cand == ops.Composite(fg, filled)
-}
-
-func strictHoldEdge[C comparable](ops *ColorOps[C], p *HoldPalette[C], unfilled, filled, fg, whitePole, darkPole, pureBlack C) (C, bool) {
-	var zero C
-	for _, cand := range holdEdgeCandidates(ops, p, whitePole, darkPole, pureBlack) {
-		if edgeMatchesLabel(ops, fg, unfilled, filled, cand) {
-			continue
-		}
-		if ops.ContrastRatio(cand, unfilled) >= contrastNonText &&
-			ops.ContrastRatio(cand, filled) >= contrastNonText &&
-			edgeLabelContrast(ops, fg, unfilled, filled, cand) >= edgeLabelMinContrast {
-			return cand, true
-		}
-	}
-	return zero, false
-}
-
-// holdEdgeColor picks an advancing-edge color with >= 3:1 contrast against both
-// the unfilled and filled regions while staying distinct from the label ink
-// (including when a translucent label is painted directly over the edge).
-func holdEdgeColor[C comparable](ops *ColorOps[C], p *HoldPalette[C], unfilled, filled, fg, whitePole, darkPole, pureBlack C) C {
-	if cand, ok := strictHoldEdge(ops, p, unfilled, filled, fg, whitePole, darkPole, pureBlack); ok {
-		return cand
-	}
-	candidates := holdEdgeCandidates(ops, p, whitePole, darkPole, pureBlack)
-	var best C
-	bestFg := -1.0
-	for _, cand := range candidates {
-		if edgeMatchesLabel(ops, fg, unfilled, filled, cand) {
-			continue
-		}
-		if ops.ContrastRatio(cand, unfilled) >= contrastNonText &&
-			ops.ContrastRatio(cand, filled) >= contrastNonText {
-			score := edgeLabelContrast(ops, fg, unfilled, filled, cand)
-			if score > bestFg {
-				best, bestFg = cand, score
-			}
-		}
-	}
-	if bestFg >= 0 {
-		return best
-	}
-	bestScore := -1.0
-	bestDistinct := false
-	for _, cand := range candidates {
-		if edgeMatchesLabel(ops, fg, unfilled, filled, cand) {
-			continue
-		}
-		distinct := edgeLabelContrast(ops, fg, unfilled, filled, cand) >= edgeLabelMinContrast
-		score := min(ops.ContrastRatio(cand, unfilled), ops.ContrastRatio(cand, filled))
-		if (distinct && !bestDistinct) || (distinct == bestDistinct && score > bestScore) {
-			best, bestScore, bestDistinct = cand, score, distinct
-		}
-	}
-	return best
-}
-
 // ResolveOLEDTriggerBorder decides whether a Neutral/Quiet menu trigger in
 // stroke-elevation (OLED) mode clears its background and updates its border.
-func ResolveOLEDTriggerBorder[C comparable](strokeElevation, isNeutralOrQuiet, disabled, activeOrFocus, hovered bool, focusRing, borderStrong C) (border C, applyBorder, clearFace bool) {
-	var zero C
+func ResolveOLEDTriggerBorder(strokeElevation, isNeutralOrQuiet, disabled, activeOrFocus, hovered bool, focusRing, borderStrong colorcore.RGBA8) (border colorcore.RGBA8, applyBorder, clearFace bool) {
 	if !strokeElevation || !isNeutralOrQuiet {
-		return zero, false, false
+		return colorcore.RGBA8{}, false, false
 	}
 	if disabled {
-		return zero, false, true
+		return colorcore.RGBA8{}, false, true
 	}
 	switch {
 	case activeOrFocus:
@@ -789,14 +479,14 @@ func ResolveOLEDTriggerBorder[C comparable](strokeElevation, isNeutralOrQuiet, d
 	case hovered:
 		return borderStrong, true, true
 	default:
-		return zero, false, true
+		return colorcore.RGBA8{}, false, true
 	}
 }
 
 // ResolveFooterIconInk computes the icon ink for a footer menu action item.
-func ResolveFooterIconInk[C comparable](ops *ColorOps[C], p *ItemStylePalette[C], cutout C, highlighted, disabled bool) C {
+func ResolveFooterIconInk(p *ItemStylePalette, cutout colorcore.RGBA8, highlighted, disabled bool) colorcore.RGBA8 {
 	if disabled {
-		_, icon := ops.resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
+		_, icon := resolveDisabledInks(p.DisabledText, p.DisabledIcon, p.TextMuted, p.SurfaceOverlay, p.SurfaceCanvas, cutout)
 		return icon
 	}
 	if highlighted {

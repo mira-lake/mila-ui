@@ -445,11 +445,11 @@ func TestGroupsLayoutIdentitySnapshotsAndMoveRules(t *testing.T) {
 	}
 	// Verify zero-alloc steady-state BuildGroupLayout, snapshot matching, and live intent checks.
 	if allocs := testing.AllocsPerRun(200, func() {
-		layout = reordercore.BuildGroupLayout(&reusable, groups)
-		if !reordercore.GroupsMatchSnapshot(groups, layout.FullSnapshot) {
+		layout = reordercore.BuildGroupLayout(&reusable, &groups)
+		if !reordercore.GroupsMatchSnapshot(&groups, layout.FullSnapshot) {
 			t.Fatal("snapshot mismatch")
 		}
-		if _, ok := reordercore.GroupIntentLive(layout, groups, 4, 5, nil); !ok {
+		if _, ok := reordercore.GroupIntentLive(layout, &groups, 4, 5, nil); !ok {
 			t.Fatal("same-group intent failed")
 		}
 	}); allocs != 0 {

@@ -1,6 +1,6 @@
 package imagecore
 
-import "math"
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 const (
 	defaultThumbnailWidth  = float32(240)
@@ -203,58 +203,39 @@ func minFiniteRatio(numA, denA, numB, denB float32) float32 {
 }
 
 func isFinite(v float32) bool {
-	f := float64(v)
-	return !math.IsNaN(f) && !math.IsInf(f, 0)
+	return kernelbase.IsFinite32(v)
 }
 
 func isFinite64(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
+	return kernelbase.IsFinite64(v)
 }
 
 func finitePositive(v float32) bool {
-	return v > 0 && isFinite(v)
+	return kernelbase.PosFinite32(v)
 }
 
 func finitePositiveOr(v, fallback float32) float32 {
-	if finitePositive(v) {
-		return v
-	}
-	return fallback
+	return kernelbase.PosFiniteOrDefault32(v, fallback)
 }
 
 func finiteNonNegative(v float32) float32 {
-	if !isFinite(v) || v < 0 {
-		return 0
-	}
-	return v
+	return kernelbase.NonNegFinite32(v)
 }
 
 func finiteOrZero(v float32) float32 {
-	if !isFinite(v) {
-		return 0
-	}
-	return v
+	return kernelbase.FiniteOrZero32(v)
 }
 
 func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
+	return kernelbase.Abs32(v)
 }
 
 func clampFinite(v, lo, hi float32) float32 {
-	if !isFinite(lo) {
+	if !kernelbase.IsFinite32(lo) {
 		return 0
 	}
-	if !isFinite(hi) || hi < lo || math.IsNaN(float64(v)) {
+	if !kernelbase.IsFinite32(hi) {
 		return lo
 	}
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
+	return kernelbase.Clamp32(v, lo, hi)
 }

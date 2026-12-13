@@ -5,6 +5,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func float32FromBytes(b []byte, i int) float32 {
@@ -104,7 +106,7 @@ func FuzzWaveformSamplingAndBarGeometry(f *testing.F) {
 		if (reduced || paused) && frame.NeedsFrame {
 			t.Fatalf("NeedsFrame=true under reduced=%v paused=%v", reduced, paused)
 		}
-		validBounds := isFinite(bx) && isFinite(by) && isFinite(bw) && isFinite(bh) && bw > 0 && bh > 0
+		validBounds := kernelbase.IsFinite32(bx) && kernelbase.IsFinite32(by) && kernelbase.IsFinite32(bw) && kernelbase.IsFinite32(bh) && bw > 0 && bh > 0
 		if !validBounds {
 			if frame.RailCount != 0 || frame.BarCount != 0 || frame.NeedsFrame {
 				t.Fatalf("invalid bounds emitted frame: %+v", frame)
@@ -113,13 +115,13 @@ func FuzzWaveformSamplingAndBarGeometry(f *testing.F) {
 		}
 		for i := range frame.RailCount {
 			d := frame.Rail[i]
-			if !d.Rect.allFinite() || d.Rect.W != 2 || d.Rect.H != 2 || !isFinite(d.Alpha) || d.Alpha < 0 || d.Alpha > 1 {
+			if !kernelbase.IsFiniteRect(d.Rect) || d.Rect.W != 2 || d.Rect.H != 2 || !kernelbase.IsFinite32(d.Alpha) || d.Alpha < 0 || d.Alpha > 1 {
 				t.Fatalf("invalid rail dot[%d]: %+v", i, d)
 			}
 		}
 		for i := range frame.BarCount {
 			b := frame.Bars[i]
-			if !b.Rect.allFinite() || b.Rect.W != 2 || b.Rect.H <= 2 || !isFinite(b.Alpha) || b.Alpha < 0 || b.Alpha > 1 || !isFinite(b.InkMix) || b.InkMix < 0 || b.InkMix > 1 {
+			if !kernelbase.IsFiniteRect(b.Rect) || b.Rect.W != 2 || b.Rect.H <= 2 || !kernelbase.IsFinite32(b.Alpha) || b.Alpha < 0 || b.Alpha > 1 || !kernelbase.IsFinite32(b.InkMix) || b.InkMix < 0 || b.InkMix > 1 {
 				t.Fatalf("invalid bar[%d]: %+v", i, b)
 			}
 		}
@@ -201,14 +203,14 @@ func FuzzInPlaceEqualizerAndPulse(f *testing.F) {
 		// Check pulse ring oracle.
 		pf := SampleInPlacePulse(bounds, now, t0, period, sig, paused, strokeElev)
 		if pf.Visible {
-			if !pf.Ring.allFinite() || pf.Ring.W <= 0 || pf.Ring.H <= 0 {
+			if !kernelbase.IsFiniteRect(pf.Ring) || pf.Ring.W <= 0 || pf.Ring.H <= 0 {
 				t.Fatalf("invalid visible pulse ring: %+v", pf)
 			}
 			minA, maxA := float32(0.04), float32(0.22)
 			if strokeElev {
 				minA, maxA = 0.08, 0.32
 			}
-			if !isFinite(pf.Alpha) || pf.Alpha < minA-1e-5 || pf.Alpha > maxA+1e-5 {
+			if !kernelbase.IsFinite32(pf.Alpha) || pf.Alpha < minA-1e-5 || pf.Alpha > maxA+1e-5 {
 				t.Fatalf("pulse alpha %v outside [%v, %v]", pf.Alpha, minA, maxA)
 			}
 			if (paused || period <= 0) && pf.NeedsFrame {
@@ -218,7 +220,7 @@ func FuzzInPlaceEqualizerAndPulse(f *testing.F) {
 
 		// Check equalizer oracle.
 		eq := SampleInPlaceEqualizer(bounds, testInPlaceSpecs, sig, reveal, reduced, paused, now, t0, m)
-		validBounds := isFinite(bx) && isFinite(by) && isFinite(bw) && isFinite(bh) && bw > 0 && bh > 0
+		validBounds := kernelbase.IsFinite32(bx) && kernelbase.IsFinite32(by) && kernelbase.IsFinite32(bw) && kernelbase.IsFinite32(bh) && bw > 0 && bh > 0
 		if eq.Valid != validBounds {
 			t.Fatalf("eq.Valid = %v, want %v", eq.Valid, validBounds)
 		}
@@ -233,7 +235,7 @@ func FuzzInPlaceEqualizerAndPulse(f *testing.F) {
 			t.Fatal("supplied silence requested equalizer animation frame")
 		}
 		for i, bar := range eq.Bars {
-			if !bar.Rect.allFinite() || bar.Rect.W != m.EqBarWidth {
+			if !kernelbase.IsFiniteRect(bar.Rect) || bar.Rect.W != m.EqBarWidth {
 				t.Fatalf("bar[%d] invalid rect: %+v", i, bar)
 			}
 			if bar.Rect.H < m.EqMinHeight-1e-4 || bar.Rect.H > m.EqMaxHeight+1e-4 {
@@ -242,7 +244,7 @@ func FuzzInPlaceEqualizerAndPulse(f *testing.F) {
 			if allSilent && math.Abs(float64(bar.Rect.H-m.EqMinHeight)) > 1e-4 {
 				t.Fatalf("silent bar[%d].H = %v, want baseline %v", i, bar.Rect.H, m.EqMinHeight)
 			}
-			if !isFinite(bar.MixWeight) || bar.MixWeight < 0 || bar.MixWeight > 1 {
+			if !kernelbase.IsFinite32(bar.MixWeight) || bar.MixWeight < 0 || bar.MixWeight > 1 {
 				t.Fatalf("bar[%d].MixWeight = %v out of [0,1]", i, bar.MixWeight)
 			}
 			if i > 0 && math.Abs(float64(bx)) < 1e6 && math.Abs(float64(bw)) < 1e6 {
@@ -450,8 +452,6 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 		// Independent shadow model tracking strip phase and in-place press/release state.
 		var prevStripPhase Phase
 		var shRendered InPlaceAction
-		var shPressed InPlaceAction
-		var shRejectRelease bool
 		shInit := false
 
 		for step := 0; step+1 < len(script) && step < 128; step += 2 {
@@ -524,42 +524,12 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 			}
 			_ = inPlace.SyncPhase(phase, plan.Action, now, false, disabled || hidden)
 
-			// Optional intermediate build before pointer/key event.
+			// Optional intermediate build before key event.
 			if (ev>>7)&1 != 0 {
-				if shPressed != plan.Action {
-					shPressed = InPlaceNoAction
-				}
 				wantMid := plan.Action != InPlaceNoAction && plan.Action == shRendered
-				if shRejectRelease {
-					wantMid = false
-					shRejectRelease = false
-				}
 				shRendered = plan.Action
 				if gotMid := inPlace.AllowClick(plan.Action, false); gotMid != wantMid {
 					t.Fatalf("step %d intermediate AllowClick = %v, want %v", step, gotMid, wantMid)
-				}
-			}
-
-			// Independent pointer event: 0=none, 1=down, 2=up, 3=canceled up.
-			isPrimary := (ev>>2)&1 != 0
-			switch ev & 3 {
-			case 1:
-				inPlace.ObservePointer(isPrimary, true, false, false)
-				if isPrimary {
-					shPressed = shRendered
-					shRejectRelease = false
-				}
-			case 2:
-				inPlace.ObservePointer(isPrimary, false, true, false)
-				if isPrimary {
-					shRejectRelease = shPressed == InPlaceNoAction || shPressed != shRendered
-					shPressed = InPlaceNoAction
-				}
-			case 3:
-				inPlace.ObservePointer(isPrimary, false, true, true)
-				if isPrimary {
-					shRejectRelease = false
-					shPressed = InPlaceNoAction
 				}
 			}
 
@@ -572,20 +542,10 @@ func FuzzRecorderStateAndFeedbackTransitions(f *testing.F) {
 				if gotConsume != wantConsume {
 					t.Fatalf("step %d ObserveKeyDown(modsZero=%v, repeat=%v) = %v, want %v", step, modsZero, repeat, gotConsume, wantConsume)
 				}
-				if modsZero && !repeat {
-					shRejectRelease = false
-				}
 			}
 
 			buttonHeld := (ev>>6)&1 != 0
-			if shPressed != plan.Action {
-				shPressed = InPlaceNoAction
-			}
 			wantAllow := plan.Action != InPlaceNoAction && plan.Action == shRendered
-			if shRejectRelease && !buttonHeld {
-				wantAllow = false
-				shRejectRelease = false
-			}
 			shRendered = plan.Action
 			if gotAllow := inPlace.AllowClick(plan.Action, buttonHeld); gotAllow != wantAllow {
 				t.Fatalf("step %d AllowClick(action=%v, held=%v) = %v, want %v", step, plan.Action, buttonHeld, gotAllow, wantAllow)

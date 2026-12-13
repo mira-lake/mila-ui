@@ -45,13 +45,10 @@ type Block struct {
 // paragraph; blank lines separate paragraphs. Malformed or unclosed inline
 // delimiters fall back safely to literal text without error.
 func ParseBlocks(raw string) []Block {
-	normalized := strings.ReplaceAll(raw, "\r\n", "\n")
-	normalized = strings.ReplaceAll(normalized, "\r", "\n")
-	if strings.TrimSpace(normalized) == "" {
+	if strings.TrimSpace(raw) == "" {
 		return nil
 	}
 
-	lines := strings.Split(normalized, "\n")
 	var blocks []Block
 	var paraBuf strings.Builder
 
@@ -66,7 +63,20 @@ func ParseBlocks(raw string) []Block {
 		paraBuf.Reset()
 	}
 
-	for _, line := range lines {
+	for rem := raw; len(rem) > 0; {
+		end := strings.IndexAny(rem, "\r\n")
+		var line string
+		if end < 0 {
+			line = rem
+			rem = ""
+		} else {
+			line = rem[:end]
+			if rem[end] == '\r' && end+1 < len(rem) && rem[end+1] == '\n' {
+				rem = rem[end+2:]
+			} else {
+				rem = rem[end+1:]
+			}
+		}
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
 			flushPara()

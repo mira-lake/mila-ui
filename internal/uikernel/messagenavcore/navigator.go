@@ -1,5 +1,7 @@
 package messagenavcore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 // SummaryKind classifies which status summary Navigator displays in its
 // directory header.
 type SummaryKind uint8
@@ -112,7 +114,7 @@ func (s *NavigatorState) FilterSources(entries EntryCatalog, includeReverted boo
 		e := entries.EntryAt(i)
 		if e.Reverted {
 			if !includeReverted && out == nil {
-				out = resizeSource(s.historyIndices, n)[:i]
+				out = resizeInts(s.historyIndices, n)[:i]
 				for j := range i {
 					out[j] = j
 				}
@@ -135,10 +137,10 @@ func (s *NavigatorState) FilterSources(entries EntryCatalog, includeReverted boo
 
 // PanelSize resolves and clamps the Navigator popup dimensions inside (winW, winH).
 func PanelSize(optWidth, optHeight, winW, winH float32) (width, height float32) {
-	width = finiteOrZero(optWidth)
-	height = finiteOrZero(optHeight)
-	winW = finiteOrZero(winW)
-	winH = finiteOrZero(winH)
+	width = kernelbase.FiniteOrZero32(optWidth)
+	height = kernelbase.FiniteOrZero32(optHeight)
+	winW = kernelbase.FiniteOrZero32(winW)
+	winH = kernelbase.FiniteOrZero32(winH)
 	if width <= 0 {
 		width = 380
 	}
@@ -155,19 +157,19 @@ func PanelSize(optWidth, optHeight, winW, winH float32) (width, height float32) 
 // Native placement flips beside an anchor but only slides along it.
 // An aligned attachment allows narrow windows to slide fully inside.
 func PanelAlignStart(anchorX, anchorW, panelW, winW float32) bool {
-	anchorX = finiteOrZero(anchorX)
-	anchorW = finiteOrZero(anchorW)
-	panelW = finiteOrZero(panelW)
-	winW = finiteOrZero(winW)
+	anchorX = kernelbase.FiniteOrZero32(anchorX)
+	anchorW = kernelbase.FiniteOrZero32(anchorW)
+	panelW = kernelbase.FiniteOrZero32(panelW)
+	winW = kernelbase.FiniteOrZero32(winW)
 	return anchorX+anchorW+10+panelW > winW-12 && anchorX-10-panelW < 12
 }
 
 // ScrollEdgeStops computes top/bottom fade flags and the normalized gradient
 // edge stop for a numbered directory scroll viewport.
 func ScrollEdgeStops(viewportY, viewportMaxY, viewportH float32) (topFade, bottomFade bool, edgeStop float32, active bool) {
-	viewportY = finiteOrZero(viewportY)
-	viewportMaxY = finiteOrZero(viewportMaxY)
-	viewportH = finiteOrZero(viewportH)
+	viewportY = kernelbase.FiniteOrZero32(viewportY)
+	viewportMaxY = kernelbase.FiniteOrZero32(viewportMaxY)
+	viewportH = kernelbase.FiniteOrZero32(viewportH)
 	if viewportH <= 0 || viewportMaxY <= 0 {
 		return false, false, 0, false
 	}
@@ -186,10 +188,10 @@ func DirectoryMinRowHeight(coarsePointer bool) float32 {
 // ActiveMarkerRect computes the active-row indicator bar bounds inside a
 // directory row for the given reading direction.
 func ActiveMarkerRect(rowX, rowY, rowW, rowH float32, rtl bool) (x, y, w, h float32) {
-	rowX = finiteOrZero(rowX)
-	rowY = finiteOrZero(rowY)
-	rowW = finiteOrZero(rowW)
-	rowH = finiteOrZero(rowH)
+	rowX = kernelbase.FiniteOrZero32(rowX)
+	rowY = kernelbase.FiniteOrZero32(rowY)
+	rowW = kernelbase.FiniteOrZero32(rowW)
+	rowH = kernelbase.FiniteOrZero32(rowH)
 	h = min(float32(16), max(float32(12), rowH-20))
 	w = 2.5
 	x = rowX + 3

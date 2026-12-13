@@ -1,7 +1,6 @@
 package composercore
 
 import (
-	"slices"
 	"strings"
 )
 
@@ -284,12 +283,17 @@ func (c *ExecutionCatalog) SourceBadge(
 	providerAt func(int) ExecutionProviderView,
 	disambiguateSource bool,
 ) string {
-	if c == nil || c.providerIndex == nil || len(c.providerIDs) != providerCount || providerAt == nil {
-		return ExecutionModelSourceBadge(model, providerCount, providerAt, disambiguateSource)
-	}
 	var badge string
-	if model.ProviderID != "" {
-		if idx, ok := c.providerIndex[model.ProviderID]; ok && idx >= 0 && idx < providerCount {
+	if model.ProviderID != "" && providerCount > 0 && providerAt != nil {
+		idx := -1
+		if c != nil && c.providerIndex != nil && len(c.providerIDs) == providerCount {
+			if found, ok := c.providerIndex[model.ProviderID]; ok && found >= 0 && found < providerCount {
+				idx = found
+			}
+		} else {
+			idx = FindExecutionProvider(providerCount, providerAt, model.ProviderID)
+		}
+		if idx >= 0 {
 			p := providerAt(idx)
 			badge = strings.TrimSpace(p.Badge)
 			if badge == "" && disambiguateSource {
@@ -364,16 +368,42 @@ type executionRowSource struct {
 	ambiguous              bool
 }
 
-// resizeExecutionCache adjusts per-slot metadata as the host edits its catalog,
-// clearing retired strings and releasing oversized backing arrays when shrinking.
-func resizeExecutionCache[T any](buf []T, size int) []T {
+// resizeSearchCache adjusts per-slot search cache storage as the host edits its
+// catalog, clearing retired strings and releasing oversized backing arrays.
+func resizeSearchCache(buf []executionSearchEntry, size int) []executionSearchEntry {
 	if size < len(buf) {
 		if size < cap(buf)/2 {
-			return slices.Clone(buf[:size])
+			out := make([]executionSearchEntry, size)
+			copy(out, buf[:size])
+			return out
 		}
-		return slices.Delete(buf, size, len(buf))
+		clear(buf[size:])
+		return buf[:size]
 	}
-	return slices.Grow(buf, size-len(buf))[:size]
+	if cap(buf) >= size {
+		return buf[:size]
+	}
+	out := make([]executionSearchEntry, size, max(size, cap(buf)*2))
+	copy(out, buf)
+	return out
+}
+
+func resizeRowSources(buf []executionRowSource, size int) []executionRowSource {
+	if size < len(buf) {
+		if size < cap(buf)/2 {
+			out := make([]executionRowSource, size)
+			copy(out, buf[:size])
+			return out
+		}
+		clear(buf[size:])
+		return buf[:size]
+	}
+	if cap(buf) >= size {
+		return buf[:size]
+	}
+	out := make([]executionRowSource, size, max(size, cap(buf)*2))
+	copy(out, buf)
+	return out
 }
 
 // Project filters models according to scope using the index callback modelAt
@@ -395,7 +425,7 @@ func (c *ExecutionCatalog) Project(modelCount int, modelAt func(int) ExecutionMo
 	if scope.Query == "" {
 		c.search = nil
 	} else {
-		c.search = resizeExecutionCache(c.search, modelCount)
+		c.search = resizeSearchCache(c.search, modelCount)
 	}
 	if scope.Query == "" && scope.ProviderID == "" {
 		c.rows = ExecutionRows{count: modelCount}
@@ -436,7 +466,7 @@ func (rows *ExecutionRows) updateSources(modelAt func(int) ExecutionModelView, c
 		return
 	}
 	changed := len(rows.sources) != len(rows.indices)
-	rows.sources = resizeExecutionCache(rows.sources, len(rows.indices))
+	rows.sources = resizeRowSources(rows.sources, len(rows.indices))
 	for pos, i := range rows.indices {
 		m := modelAt(i)
 		provider := strings.TrimSpace(m.ProviderID)
@@ -537,33 +567,6 @@ func (rows ExecutionRows) Step(modelAt func(int) ExecutionModelView, from string
 		}
 	}
 	return "", false
-}
-
-// ExecutionModelSourceBadge resolves the provider badge or disambiguating label
-// shown alongside a model in cross-provider results.
-func ExecutionModelSourceBadge(
-	model ExecutionModelView,
-	providerCount int,
-	providerAt func(int) ExecutionProviderView,
-	disambiguateSource bool,
-) string {
-	var badge string
-	if model.ProviderID != "" {
-		if idx := FindExecutionProvider(providerCount, providerAt, model.ProviderID); idx >= 0 {
-			p := providerAt(idx)
-			badge = strings.TrimSpace(p.Badge)
-			if badge == "" && disambiguateSource {
-				badge = strings.TrimSpace(p.Label)
-			}
-		}
-	}
-	if badge == "" && disambiguateSource {
-		badge = strings.TrimSpace(model.Provider)
-		if badge == "" {
-			badge = strings.TrimSpace(model.ProviderID)
-		}
-	}
-	return badge
 }
 
 // FormatExecutionCompactMeta trims redundant " context" or " ctx" suffixes from

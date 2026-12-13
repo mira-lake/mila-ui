@@ -1,33 +1,16 @@
 package pathcore
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // StepSelectableIndex moves cyclically in the direction of delta, skipping
 // unavailable rows. A nil predicate makes every row selectable. It returns -1
 // when no step is possible.
 func StepSelectableIndex(count, current, delta int, selectable func(int) bool) int {
-	if count <= 0 || delta == 0 {
-		return -1
-	}
-	if current < 0 || current >= count {
-		current = count - 1
-		if delta < 0 {
-			current = 0
-		}
-	}
-	for range count {
-		if delta > 0 {
-			current = (current + 1) % count
-		} else if current == 0 {
-			current = count - 1
-		} else {
-			current--
-		}
-		if selectable == nil || selectable(current) {
-			return current
-		}
-	}
-	return -1
+	return kernelbase.StepCyclicEnabled(count, current, delta, selectable)
 }
 
 // DetectInsertedDrillChar reports a single drill character inserted immediately

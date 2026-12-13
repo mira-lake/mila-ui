@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 )
 
 type testMenuGroup struct {
@@ -20,20 +22,53 @@ type testMenuEntry struct {
 	children []testMenuGroup
 }
 
-var testAdapter = SubmenuAdapter[testMenuGroup, testMenuEntry]{
-	GroupID:          func(g *testMenuGroup) string { return g.id },
-	GroupItems:       func(g *testMenuGroup) []testMenuEntry { return g.items },
-	SetGroupItems:    func(g *testMenuGroup, items []testMenuEntry) { g.items = items },
-	GroupActionLabel: func(g *testMenuGroup) string { return g.actionLabel },
-	GroupOnAction:    func(g *testMenuGroup) func() { return g.onAction },
-	SetGroupOnAction: func(g *testMenuGroup, fn func()) { g.onAction = fn },
-	EntryID:          func(e *testMenuEntry) string { return e.id },
-	SetEntryID:       func(e *testMenuEntry, id string) { e.id = id },
-	EntryDisabled:    func(e *testMenuEntry) bool { return e.disabled },
-	SetDisabled:      func(e *testMenuEntry, d bool) { e.disabled = d },
-	EntryChecked:     func(e *testMenuEntry) *bool { return e.checked },
-	SetChecked:       func(e *testMenuEntry, b *bool) { e.checked = b },
-	EntryChildren:    func(e *testMenuEntry) []testMenuGroup { return e.children },
+type testMenuLevel struct {
+	groups []testMenuGroup
+}
+
+func testGroupKey(groups []testMenuGroup) any {
+	if len(groups) == 0 {
+		return nil
+	}
+	return &groups[0]
+}
+
+func (l *testMenuLevel) GroupCount() int                   { return len(l.groups) }
+func (l *testMenuLevel) GroupID(gi int) string             { return l.groups[gi].id }
+func (l *testMenuLevel) GroupActionLabel(gi int) string    { return l.groups[gi].actionLabel }
+func (l *testMenuLevel) GroupOnAction(gi int) func()       { return l.groups[gi].onAction }
+func (l *testMenuLevel) SetGroupOnAction(gi int, f func()) { l.groups[gi].onAction = f }
+func (l *testMenuLevel) EntryCount(gi int) int             { return len(l.groups[gi].items) }
+func (l *testMenuLevel) EntryID(gi, ei int) string         { return l.groups[gi].items[ei].id }
+func (l *testMenuLevel) SetEntryID(gi, ei int, id string)  { l.groups[gi].items[ei].id = id }
+func (l *testMenuLevel) EntryDisabled(gi, ei int) bool     { return l.groups[gi].items[ei].disabled }
+func (l *testMenuLevel) SetEntryDisabled(gi, ei int, d bool) {
+	l.groups[gi].items[ei].disabled = d
+}
+func (l *testMenuLevel) EntryChecked(gi, ei int) *bool { return l.groups[gi].items[ei].checked }
+func (l *testMenuLevel) SetEntryChecked(gi, ei int, b *bool) {
+	l.groups[gi].items[ei].checked = b
+}
+func (l *testMenuLevel) EntryHasChildren(gi, ei int) bool {
+	return len(l.groups[gi].items[ei].children) > 0
+}
+func (l *testMenuLevel) EntryChildren(gi, ei int) SubmenuLevel {
+	ch := l.groups[gi].items[ei].children
+	if len(ch) == 0 {
+		return nil
+	}
+	return &testMenuLevel{groups: ch}
+}
+func (l *testMenuLevel) CloneGroups() SubmenuLevel {
+	cp := make([]testMenuGroup, len(l.groups))
+	copy(cp, l.groups)
+	return &testMenuLevel{groups: cp}
+}
+func (l *testMenuLevel) CloneGroupItems(gi int) {
+	items := l.groups[gi].items
+	cp := make([]testMenuEntry, len(items))
+	copy(cp, items)
+	l.groups[gi].items = cp
 }
 
 func TestItemKeysAndScopedKeyInjectivity(t *testing.T) {
@@ -88,9 +123,6 @@ func TestItemKeysAndScopedKeyInjectivity(t *testing.T) {
 		seen[ek] = true
 	}
 	tr.Reset()
-	if tr.overflow != nil {
-		t.Fatal("OccurrenceTracker.Reset did not drop oversized map (>256)")
-	}
 	if k := tr.Next("a"); k != (IdentityKey{ID: "a", Occurrence: 1}) {
 		t.Fatalf("post-reset Next = %+v", k)
 	}
@@ -98,8 +130,8 @@ func TestItemKeysAndScopedKeyInjectivity(t *testing.T) {
 		t.Fatalf("duplicate Next = %+v", k)
 	}
 	tr.Reset()
-	if tr.smallLen != 0 || tr.small[0].id != "" {
-		t.Fatal("OccurrenceTracker.Reset retained inline string")
+	if k := tr.Next("a"); k != (IdentityKey{ID: "a", Occurrence: 1}) {
+		t.Fatalf("post-second-reset Next = %+v", k)
 	}
 }
 
@@ -110,24 +142,24 @@ func TestAncestorChainCycleAndSharedDAG(t *testing.T) {
 	root := []testMenuGroup{{id: "root", items: []testMenuEntry{{id: "a", children: branchA}, {id: "b", children: branchB}}}}
 
 	var empty []testMenuGroup
-	if PushAncestor(nil, empty) != nil || HasAncestor(nil, empty) {
+	if PushAncestor(nil, testGroupKey(empty)) != nil || HasAncestor(nil, testGroupKey(empty)) {
 		t.Fatal("empty slice should be a no-op for AncestorChain")
 	}
-	ancRoot := PushAncestor(nil, root)
-	if !HasAncestor(ancRoot, root) {
+	ancRoot := PushAncestor(nil, testGroupKey(root))
+	if !HasAncestor(ancRoot, testGroupKey(root)) {
 		t.Fatal("root must be detected as active ancestor")
 	}
-	ancA := PushAncestor(ancRoot, branchA)
-	if HasAncestor(ancA, shared) {
+	ancA := PushAncestor(ancRoot, testGroupKey(branchA))
+	if HasAncestor(ancA, testGroupKey(shared)) {
 		t.Fatal("shared acyclic child falsely flagged as cycle under branchA")
 	}
-	ancAShared := PushAncestor(ancA, shared)
-	if !HasAncestor(ancAShared, root) || !HasAncestor(ancAShared, branchA) || !HasAncestor(ancAShared, shared) {
+	ancAShared := PushAncestor(ancA, testGroupKey(shared))
+	if !HasAncestor(ancAShared, testGroupKey(root)) || !HasAncestor(ancAShared, testGroupKey(branchA)) || !HasAncestor(ancAShared, testGroupKey(shared)) {
 		t.Fatal("active cycle back-edges not detected")
 	}
 	// Sibling branchB builds off untouched ancRoot, preserving shared DAG entry.
-	ancB := PushAncestor(ancRoot, branchB)
-	if HasAncestor(ancB, shared) || HasAncestor(ancB, branchA) {
+	ancB := PushAncestor(ancRoot, testGroupKey(branchB))
+	if HasAncestor(ancB, testGroupKey(shared)) || HasAncestor(ancB, testGroupKey(branchA)) {
 		t.Fatal("sibling branch inherited unwound branchA ancestors")
 	}
 }
@@ -140,8 +172,9 @@ func TestBranchStepTableSequentialAndRandomLookup(t *testing.T) {
 		items[i] = testMenuEntry{id: "sub-" + strconv.Itoa(i%16), children: leaf}
 	}
 	root := []testMenuGroup{{id: "wide", items: items}}
+	rootLvl := &testMenuLevel{groups: root}
 	var proj SubmenuActionProjection
-	_, branches, _ := ProjectSubmenuLevel(&proj, root, root, MenuPath{}, false, true, nil, &testAdapter)
+	_, branches, _ := ProjectSubmenuLevel(&proj, rootLvl, rootLvl, MenuPath{}, false, true, nil)
 	if branches.Empty() {
 		t.Fatal("expected populated BranchStepTable")
 	}
@@ -250,18 +283,22 @@ func TestSubmenuProjectionSiblingClearingAndGroupHeaderValidation(t *testing.T) 
 	}
 
 	var proj SubmenuActionProjection
+	rootLvl := &testMenuLevel{groups: root}
 	// Fast path with no checkables / NUL IDs / group header actions / unbound leaves: zero clones!
 	fastRoot := []testMenuGroup{{id: "g", items: []testMenuEntry{{id: "a"}, {id: "b"}}}}
-	fastProj, fastBranches, fastCloned := ProjectSubmenuLevel(&proj, fastRoot, fastRoot, MenuPath{}, false, true, available, &testAdapter)
+	fastLvl := &testMenuLevel{groups: fastRoot}
+	fastProjLvl, fastBranches, fastCloned := ProjectSubmenuLevel(&proj, fastLvl, fastLvl, MenuPath{}, false, true, available)
+	fastProj := fastProjLvl.(*testMenuLevel).groups
 	if &fastProj[0] != &fastRoot[0] || !fastBranches.Empty() || fastCloned {
 		t.Fatal("fast path unexpectedly cloned unmodified groups")
 	}
-	if id, tog, ptr, inv := ResolveProjectedAction(&proj, fastRoot, "a", true, &testAdapter); id != "a" || tog || ptr != nil || !inv {
+	if id, tog, ptr, inv := ResolveProjectedAction(&proj, fastLvl, "a", true); id != "a" || tog || ptr != nil || !inv {
 		t.Fatalf("fast path resolve = (%q, %v, %v, %v)", id, tog, ptr, inv)
 	}
 
 	// Projected path with checkables, sibling plain group, group header actions, and nested submenu.
-	level0, branches0, cloned0 := ProjectSubmenuLevel(&proj, root, root, MenuPath{}, false, true, available, &testAdapter)
+	level0Lvl, branches0, cloned0 := ProjectSubmenuLevel(&proj, rootLvl, rootLvl, MenuPath{}, false, true, available)
+	level0 := level0Lvl.(*testMenuLevel).groups
 	if branches0.Empty() || !cloned0 {
 		t.Fatalf("expected cloned nested level0")
 	}
@@ -294,11 +331,11 @@ func TestSubmenuProjectionSiblingClearingAndGroupHeaderValidation(t *testing.T) 
 
 	// Sibling group plain leaf is projected so clearing root[1].items rejects stale dispatch.
 	sibKey := level0[1].items[0].id
-	if id, _, _, inv := ResolveProjectedAction(&proj, root, sibKey, true, &testAdapter); id != "sib-cmd" || !inv {
+	if id, _, _, inv := ResolveProjectedAction(&proj, rootLvl, sibKey, true); id != "sib-cmd" || !inv {
 		t.Fatalf("live sibling resolve = (%q, %v)", id, inv)
 	}
 	root[1].items = nil
-	if _, tog, _, inv := ResolveProjectedAction(&proj, root, sibKey, true, &testAdapter); tog || inv {
+	if _, tog, _, inv := ResolveProjectedAction(&proj, rootLvl, sibKey, true); tog || inv {
 		t.Fatal("clearing sibling group Items failed to block leaf dispatch")
 	}
 
@@ -308,7 +345,8 @@ func TestSubmenuProjectionSiblingClearingAndGroupHeaderValidation(t *testing.T) 
 		t.Fatal("missing branch step for sub")
 	}
 	childPrefix := AppendMenuPath(MenuPath{}, subStep)
-	level1, _, _ := ProjectSubmenuLevel(&proj, root, root[0].items[4].children, childPrefix, true, true, available, &testAdapter)
+	level1Lvl, _, _ := ProjectSubmenuLevel(&proj, rootLvl, &testMenuLevel{groups: root[0].items[4].children}, childPrefix, true, true, available)
+	level1 := level1Lvl.(*testMenuLevel).groups
 
 	// Nested group header action runs while ancestor is enabled, blocks when ancestor disabled.
 	level1[0].onAction()
@@ -323,32 +361,32 @@ func TestSubmenuProjectionSiblingClearingAndGroupHeaderValidation(t *testing.T) 
 
 	// Literal NUL-prefixed plain leaf resolves verbatim.
 	litKey := level0[0].items[1].id
-	if id, tog, _, inv := ResolveProjectedAction(&proj, root, litKey, true, &testAdapter); id != "\x00c0:plain" || tog || !inv {
+	if id, tog, _, inv := ResolveProjectedAction(&proj, rootLvl, litKey, true); id != "\x00c0:plain" || tog || !inv {
 		t.Fatalf("literal NUL leaf = (%q, %v, %v)", id, tog, inv)
 	}
 	// Second duplicate checkable hits live &flagB only.
 	dupBKey := level0[0].items[3].id
-	if id, tog, ptr, inv := ResolveProjectedAction(&proj, root, dupBKey, true, &testAdapter); id != "dup" || !tog || ptr != &flagB || !inv {
+	if id, tog, ptr, inv := ResolveProjectedAction(&proj, rootLvl, dupBKey, true); id != "dup" || !tog || ptr != &flagB || !inv {
 		t.Fatalf("dupB resolve = (%q, %v, %v, %v)", id, tog, ptr == &flagB, inv)
 	}
 	// Disabled ancestor blocks both nested leaves.
 	nestedPlainKey := level1[0].items[0].id
 	nestedCheckKey := level1[0].items[1].id
-	if _, tog, _, inv := ResolveProjectedAction(&proj, root, nestedPlainKey, true, &testAdapter); tog || inv {
+	if _, tog, _, inv := ResolveProjectedAction(&proj, rootLvl, nestedPlainKey, true); tog || inv {
 		t.Fatal("disabled ancestor failed to block nested plain leaf")
 	}
-	if _, tog, _, inv := ResolveProjectedAction(&proj, root, nestedCheckKey, true, &testAdapter); tog || inv {
+	if _, tog, _, inv := ResolveProjectedAction(&proj, rootLvl, nestedCheckKey, true); tog || inv {
 		t.Fatal("disabled ancestor failed to block nested checkable leaf")
 	}
 	// Re-enable ancestor, clear Checked on checkable leaf -> blocked.
 	root[0].items[4].disabled = false
 	root[0].items[4].children[0].items[1].checked = nil
-	if _, tog, _, inv := ResolveProjectedAction(&proj, root, nestedCheckKey, true, &testAdapter); tog || inv {
+	if _, tog, _, inv := ResolveProjectedAction(&proj, rootLvl, nestedCheckKey, true); tog || inv {
 		t.Fatal("cleared Checked pointer was not rejected on projected checkable leaf")
 	}
 	// Clear ancestor children -> blocked for both leaves and group header.
 	root[0].items[4].children = nil
-	if _, tog, _, inv := ResolveProjectedAction(&proj, root, nestedPlainKey, true, &testAdapter); tog || inv {
+	if _, tog, _, inv := ResolveProjectedAction(&proj, rootLvl, nestedPlainKey, true); tog || inv {
 		t.Fatal("cleared ancestor children did not block nested leaf")
 	}
 	level1[0].onAction()
@@ -366,24 +404,24 @@ func TestSubmenuProjectionSiblingClearingAndGroupHeaderValidation(t *testing.T) 
 		deepPath = AppendMenuPath(deepPath, step)
 	}
 	deepPath = AppendMenuPath(deepPath, MenuPathStep{Group: IdentityKey{ID: "g", Occurrence: 1}, Entry: IdentityKey{ID: "target", Occurrence: 1}})
-	if leaf, ancDis := ResolveMenuPath(cur, deepPath, &testAdapter); leaf == nil || leaf.id != "target" || ancDis {
-		t.Fatalf("deep >16 hop ResolveMenuPath failed: leaf=%v ancDis=%v", leaf, ancDis)
+	if lvl, gi, ei, ancDis := ResolveMenuPath(&testMenuLevel{groups: cur}, deepPath); lvl == nil || lvl.EntryID(gi, ei) != "target" || ancDis {
+		t.Fatalf("deep >16 hop ResolveMenuPath failed: lvl=%v gi=%d ei=%d ancDis=%v", lvl, gi, ei, ancDis)
 	}
 
 	// Invalid / nil guards and oversized Reset drop.
-	if leaf, _ := ResolveMenuPath(root, MenuPath{}, &testAdapter); leaf != nil {
+	if lvl, _, _, _ := ResolveMenuPath(rootLvl, MenuPath{}); lvl != nil {
 		t.Fatal("empty path should return nil")
 	}
-	if leaf, _ := ResolveMenuPath[testMenuGroup, testMenuEntry](root, childPrefix, nil); leaf != nil {
-		t.Fatal("nil adapter should return nil")
+	if lvl, _, _, _ := ResolveMenuPath(nil, childPrefix); lvl != nil {
+		t.Fatal("nil level should return nil")
 	}
-	if g, _, _ := ProjectSubmenuLevel(nil, root, root, MenuPath{}, false, true, available, &testAdapter); &g[0] != &root[0] {
+	if gLvl, _, _ := ProjectSubmenuLevel(nil, rootLvl, rootLvl, MenuPath{}, false, true, available); gLvl != rootLvl {
 		t.Fatal("nil proj should return input groups")
 	}
 	for i := range 300 {
 		p := MenuPath{root: MenuPathStep{Group: IdentityKey{ID: "g", Occurrence: 1}, Entry: IdentityKey{ID: strconv.Itoa(i), Occurrence: 1}}}
-		proj.encodeCheck("c"+strconv.Itoa(i), p)
-		proj.encodePlain("p"+strconv.Itoa(i), p)
+		proj.encode("c"+strconv.Itoa(i), p, true)
+		proj.encode("p"+strconv.Itoa(i), p, false)
 	}
 	proj.Reset()
 	if proj.bindings != nil || proj.checkOcc != nil || proj.plainOcc != nil {
@@ -463,35 +501,9 @@ func TestStateBudgetPopupsAndFocusRecovery(t *testing.T) {
 		t.Fatalf("normal chrome budget = %+v", res)
 	}
 
-	// Popup arbitration & inline submenu selection.
+	// Focus recovery paths.
 	kA := ItemKey{ID: "a"}
 	kB := ItemKey{ID: "b"}
-	if was, init := InlineSubmenuStep(kA, kA, false, false); !was || !init {
-		t.Fatal("InlineSubmenuStep open mismatch")
-	}
-	if take, clearPrev := SelectActiveInline(false, true); !take || clearPrev {
-		t.Fatal("first active inline should take without clearing")
-	}
-	if take, clearPrev := SelectActiveInline(true, false); !take || !clearPrev {
-		t.Fatal("newly opened inline should supersede previous")
-	}
-	if take, clearPrev := SelectActiveInline(true, true); take || clearPrev {
-		t.Fatal("previously open inline should yield to newly opened")
-	}
-	d := ArbitratePopups(kA, false, true, kA, true, true)
-	if d.Mode != PopupMore || !d.ClearActiveInline || !d.MoreOpen || !d.FocusMoreTrigger {
-		t.Fatalf("More takeover decision = %+v", d)
-	}
-	d = ArbitratePopups(ItemKey{}, true, true, kB, true, true)
-	if d.Mode != PopupInline || d.MoreOpen || !d.FocusInlineTrigger {
-		t.Fatalf("inline takeover decision = %+v", d)
-	}
-	d = ArbitratePopups(ItemKey{}, false, false, ItemKey{}, false, false)
-	if d.Mode != PopupNone {
-		t.Fatalf("idle decision = %+v", d)
-	}
-
-	// Focus recovery paths.
 	st.FocusIndex = 1
 	st.FocusKey = kB
 	fp := st.BeginFocusPass(ItemKey{})
@@ -530,105 +542,123 @@ func TestStateBudgetPopupsAndFocusRecovery(t *testing.T) {
 }
 
 func TestFaceResolutionAndFilterGeometry(t *testing.T) {
-	type col struct {
-		id uint8
-		a  uint8
-	}
-	ops := ColorOps[col]{
-		Transparent:   col{0, 0},
-		Alpha:         func(c col) uint8 { return c.a },
-		Composite:     func(fg, bg col) col { return col{fg.id ^ bg.id, 255} },
-		ContrastInk:   func(bg, light, dark col) col { return dark },
-		ContrastRatio: func(fg, bg col) float64 { return 2.0 },
-		OnFillFor:     func(seed col) col { return col{99, 255} },
-	}
-	pal := InlineFacePalette[col]{
-		SurfaceCanvas: col{1, 255}, SurfaceBase: col{2, 255}, SurfaceRaised: col{3, 255},
-		SurfaceHover: col{4, 255}, SurfacePressed: col{5, 255}, BorderSubtle: col{6, 255},
-		TextPrimary: col{7, 255}, DisabledSurface: col{8, 255}, DisabledBorder: col{9, 255},
-		DisabledText: col{10, 255}, DangerText: col{11, 255}, DangerSurfaceHover: col{12, 255},
-		DangerSurfacePressed: col{13, 255}, SelectionSurface: col{14, 255}, SelectionSurfaceHover: col{15, 255},
-		SelectionSurfacePressed: col{16, 255}, SelectionBorder: col{17, 255}, SelectionMark: col{18, 255},
-		SelectionText: col{19, 255}, Primary: col{20, 255}, PrimaryHover: col{21, 255}, PrimaryPressed: col{22, 255},
+	pal := InlineFacePalette{
+		SurfaceCanvas:           colorcore.RGBA8{R: 250, G: 250, B: 250, A: 255},
+		SurfaceBase:             colorcore.RGBA8{R: 240, G: 240, B: 242, A: 255},
+		SurfaceRaised:           colorcore.RGBA8{R: 42, G: 44, B: 48, A: 255},
+		SurfaceHover:            colorcore.RGBA8{R: 0, G: 0, B: 0, A: 20},
+		SurfacePressed:          colorcore.RGBA8{R: 0, G: 0, B: 0, A: 40},
+		BorderSubtle:            colorcore.RGBA8{R: 210, G: 210, B: 215, A: 255},
+		TextPrimary:             colorcore.RGBA8{R: 20, G: 20, B: 24, A: 255},
+		DisabledSurface:         colorcore.RGBA8{R: 180, G: 180, B: 185, A: 128},
+		DisabledBorder:          colorcore.RGBA8{R: 200, G: 200, B: 205, A: 255},
+		DisabledText:            colorcore.RGBA8{R: 150, G: 150, B: 156, A: 255},
+		DangerText:              colorcore.RGBA8{R: 200, G: 30, B: 30, A: 255},
+		DangerSurfaceHover:      colorcore.RGBA8{R: 220, G: 40, B: 40, A: 30},
+		DangerSurfacePressed:    colorcore.RGBA8{R: 220, G: 40, B: 40, A: 60},
+		SelectionSurface:        colorcore.RGBA8{R: 30, G: 100, B: 240, A: 30},
+		SelectionSurfaceHover:   colorcore.RGBA8{R: 30, G: 100, B: 240, A: 50},
+		SelectionSurfacePressed: colorcore.RGBA8{R: 30, G: 100, B: 240, A: 80},
+		SelectionBorder:         colorcore.RGBA8{R: 30, G: 100, B: 240, A: 120},
+		SelectionMark:           colorcore.RGBA8{R: 30, G: 100, B: 240, A: 255},
+		SelectionText:           colorcore.RGBA8{R: 20, G: 80, B: 200, A: 255},
+		Primary:                 colorcore.RGBA8{R: 30, G: 100, B: 240, A: 255},
+		PrimaryHover:            colorcore.RGBA8{R: 25, G: 90, B: 225, A: 255},
+		PrimaryPressed:          colorcore.RGBA8{R: 20, G: 80, B: 210, A: 255},
 	}
 
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Variant: VariantFilter}); !r.IsFilter {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Variant: VariantFilter}); !r.IsFilter {
 		t.Fatal("filter face not flagged")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Disabled: true, Toggled: true}); !r.ApplyBg || r.Background != pal.DisabledSurface {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Disabled: true, Toggled: true}); !r.ApplyBg || r.Background != pal.DisabledSurface {
 		t.Fatal("disabled toggled face mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Disabled: true, ButtonVariant: ButtonQuiet}); r.Cutout != pal.SurfaceCanvas {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Disabled: true, ButtonVariant: ButtonQuiet}); r.Cutout != pal.SurfaceCanvas {
 		t.Fatal("disabled quiet face mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Disabled: true, ButtonVariant: ButtonPrimary}); r.Cutout != ops.Composite(pal.DisabledSurface, pal.SurfaceCanvas) {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Disabled: true, ButtonVariant: ButtonPrimary}); r.Cutout != rgbaComposite(pal.DisabledSurface, pal.SurfaceCanvas) {
 		t.Fatal("disabled primary cutout mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Variant: VariantSubtle, Chrome: true, DarkMode: true}); r.Background != pal.SurfaceRaised {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Variant: VariantSubtle, Chrome: true, DarkMode: true}); r.Background != pal.SurfaceRaised {
 		t.Fatal("dark chrome subtle face mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Variant: VariantSubtle, Chrome: true, Hovered: true}); r.Background != pal.SurfaceHover {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Variant: VariantSubtle, Chrome: true, Hovered: true}); r.Background != pal.SurfaceHover {
 		t.Fatal("hovered subtle face mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Variant: VariantSubtle, Pressed: true}); r.Background != pal.SurfacePressed {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Variant: VariantSubtle, Pressed: true}); r.Background != pal.SurfacePressed {
 		t.Fatal("pressed subtle face mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Danger: true, IconOnly: true, Hovered: true}); r.Background != pal.DangerSurfaceHover {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Danger: true, IconOnly: true, Hovered: true}); r.Background != pal.DangerSurfaceHover {
 		t.Fatal("hovered danger icon face mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Danger: true, IconOnly: true, Open: true}); r.Background != pal.DangerSurfacePressed {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Danger: true, IconOnly: true, Open: true}); r.Background != pal.DangerSurfacePressed {
 		t.Fatal("open danger icon face mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Toggled: true, StrokeElevation: true, Hovered: true}); r.Background != pal.SelectionSurfacePressed || r.Border != pal.SelectionMark {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Toggled: true, StrokeElevation: true, Hovered: true}); r.Background != pal.SelectionSurfacePressed || r.Border != pal.SelectionMark {
 		t.Fatal("OLED hovered toggled face mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Toggled: true, Unavailable: true}); r.Text != pal.DisabledText || r.Border != pal.DisabledBorder {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Toggled: true, Unavailable: true}); r.Text != pal.DisabledText || r.Border != pal.DisabledBorder {
 		t.Fatal("busy toggled face mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Open: true, ButtonVariant: ButtonPrimary}); r.Background != pal.PrimaryPressed {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Open: true, ButtonVariant: ButtonPrimary}); r.Background != pal.PrimaryPressed {
 		t.Fatal("open primary face mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{ButtonVariant: ButtonPrimary, Hovered: true}); r.Cutout != pal.PrimaryHover {
+	if r := ResolveInlineFace(pal, InlineFaceInput{ButtonVariant: ButtonPrimary, Hovered: true}); r.Cutout != pal.PrimaryHover {
 		t.Fatal("hovered primary cutout mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{ButtonVariant: ButtonPrimary, Pressed: true}); r.Cutout != pal.PrimaryPressed {
+	if r := ResolveInlineFace(pal, InlineFaceInput{ButtonVariant: ButtonPrimary, Pressed: true}); r.Cutout != pal.PrimaryPressed {
 		t.Fatal("pressed primary cutout mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{ButtonVariant: ButtonPrimary}); r.Cutout != pal.Primary {
+	if r := ResolveInlineFace(pal, InlineFaceInput{ButtonVariant: ButtonPrimary}); r.Cutout != pal.Primary {
 		t.Fatal("resting primary cutout mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Hovered: true}); r.Cutout != ops.Composite(pal.SurfaceHover, pal.SurfaceCanvas) {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Hovered: true}); r.Cutout != rgbaComposite(pal.SurfaceHover, pal.SurfaceCanvas) {
 		t.Fatal("hovered default cutout mismatch")
 	}
-	if r := ResolveInlineFace(ops, pal, InlineFaceInput{Pressed: true}); r.Cutout != ops.Composite(pal.SurfacePressed, pal.SurfaceCanvas) {
+	if r := ResolveInlineFace(pal, InlineFaceInput{Pressed: true}); r.Cutout != rgbaComposite(pal.SurfacePressed, pal.SurfaceCanvas) {
 		t.Fatal("pressed default cutout mismatch")
 	}
 
-	if r := ResolveSwitchFace(ops, pal, SwitchFaceInput{Subtle: true, Chrome: true, Pressed: true}); r.Background != pal.SurfacePressed || !r.ApplyBorder {
+	if r := ResolveSwitchFace(pal, SwitchFaceInput{Subtle: true, Chrome: true, Pressed: true}); r.Background != pal.SurfacePressed || !r.ApplyBorder {
 		t.Fatal("pressed subtle switch face mismatch")
 	}
-	if r := ResolveSwitchFace(ops, pal, SwitchFaceInput{Subtle: true, Unavailable: true}); r.Background != pal.DisabledSurface || r.Text != pal.DisabledText {
+	if r := ResolveSwitchFace(pal, SwitchFaceInput{Subtle: true, Unavailable: true}); r.Background != pal.DisabledSurface || r.Text != pal.DisabledText {
 		t.Fatal("disabled subtle switch face mismatch")
 	}
 
-	ovfPal := OverflowFacePalette[col]{
-		TextPrimary: col{1, 255}, TextMuted: col{2, 255}, SurfaceOverlay: col{3, 255},
-		SurfaceCanvas: col{4, 255}, SurfaceHover: col{5, 255}, SurfacePressed: col{6, 255},
-		SurfaceInset: col{7, 255}, DangerText: col{8, 255}, DangerFill: col{9, 255},
-		OnDangerFill: col{10, 255}, DangerOnFill: col{11, 255}, SelectionMark: col{12, 255},
-		DisabledText: col{13, 255}, DisabledIcon: col{14, 255},
+	ovfPal := OverflowFacePalette{
+		TextPrimary:    colorcore.RGBA8{R: 18, G: 18, B: 22, A: 255},
+		TextMuted:      colorcore.RGBA8{R: 100, G: 100, B: 108, A: 255},
+		SurfaceOverlay: colorcore.RGBA8{R: 248, G: 248, B: 250, A: 255},
+		SurfaceCanvas:  colorcore.RGBA8{R: 255, G: 255, B: 255, A: 255},
+		SurfaceHover:   colorcore.RGBA8{R: 0, G: 0, B: 0, A: 18},
+		SurfacePressed: colorcore.RGBA8{R: 0, G: 0, B: 0, A: 36},
+		SurfaceInset:   colorcore.RGBA8{R: 235, G: 235, B: 240, A: 255},
+		DangerText:     colorcore.RGBA8{R: 200, G: 30, B: 30, A: 255},
+		DangerFill:     colorcore.RGBA8{R: 210, G: 36, B: 36, A: 255},
+		OnDangerFill:   colorcore.RGBA8{R: 255, G: 255, B: 255, A: 255},
+		DangerOnFill:   colorcore.RGBA8{R: 255, G: 255, B: 255, A: 255},
+		SelectionMark:  colorcore.RGBA8{R: 30, G: 100, B: 240, A: 255},
+		DisabledText:   colorcore.RGBA8{R: 150, G: 150, B: 156, A: 255},
+		DisabledIcon:   colorcore.RGBA8{R: 165, G: 165, B: 170, A: 255},
 	}
-	r := ResolveOverflowFace(ops, ovfPal, OverflowFaceInput[col]{
-		Highlighted: true, HasHighlight: true, HighlightBg: col{50, 200}, ContrastNormalText: 4.5,
+	r := ResolveOverflowFace(ovfPal, OverflowFaceInput{
+		Highlighted: true, HasHighlight: true, HighlightBg: colorcore.RGBA8{R: 20, G: 40, B: 140, A: 230}, ContrastNormalText: 4.5,
 	})
-	if !r.ApplyBackground || r.Foreground != (col{99, 255}) || r.Mark != r.Foreground {
-		t.Fatalf("custom highlight fallback mismatch: %+v", r)
+	if !r.ApplyBackground || r.Foreground != ovfPal.DangerOnFill || r.Mark != r.Foreground {
+		t.Fatalf("custom dark highlight auto-contrast mismatch: %+v", r)
 	}
-	r = ResolveOverflowFace(ops, ovfPal, OverflowFaceInput[col]{Danger: true, Highlighted: true, Pressed: true})
+	r = ResolveOverflowFace(ovfPal, OverflowFaceInput{
+		Highlighted: true, HasHighlight: true, HighlightBg: colorcore.RGBA8{R: 255, G: 230, B: 60, A: 255}, ContrastNormalText: 4.5,
+	})
+	if !r.ApplyBackground || r.Foreground != ovfPal.TextPrimary || r.Mark != r.Foreground {
+		t.Fatalf("custom bright highlight auto-contrast mismatch: %+v", r)
+	}
+	r = ResolveOverflowFace(ovfPal, OverflowFaceInput{Danger: true, Highlighted: true, Pressed: true})
 	if !r.ApplyBackground || r.Background != ovfPal.DangerFill || r.Foreground != ovfPal.OnDangerFill {
 		t.Fatalf("danger highlighted mismatch: %+v", r)
 	}
-	r = ResolveOverflowFace(ops, ovfPal, OverflowFaceInput[col]{Disabled: true})
+	r = ResolveOverflowFace(ovfPal, OverflowFaceInput{Disabled: true})
 	if r.Foreground != ovfPal.DisabledText || r.Mark != ovfPal.DisabledIcon {
 		t.Fatalf("disabled overflow face mismatch: %+v", r)
 	}
@@ -695,18 +725,20 @@ func TestIdentityAndStateHotPathsZeroAllocs(t *testing.T) {
 		{id: "g1", items: []testMenuEntry{{id: "a"}, {id: "b"}, {id: "c"}}},
 		{id: "g2", items: []testMenuEntry{{id: "d"}, {id: "e"}}},
 	}
+	plainLvl := &testMenuLevel{groups: plainGroups}
 	var proj SubmenuActionProjection
 	if allocs := testing.AllocsPerRun(200, func() {
-		_, _, _ = ProjectSubmenuLevel(&proj, plainGroups, plainGroups, MenuPath{}, false, true, nil, &testAdapter)
+		_, _, _ = ProjectSubmenuLevel(&proj, plainLvl, plainLvl, MenuPath{}, false, true, nil)
 	}); allocs != 0 {
 		t.Fatalf("ProjectSubmenuLevel plain fast-path allocated %.2f allocs/op, want 0", allocs)
 	}
 
 	root := []testMenuGroup{{id: "g", items: []testMenuEntry{{id: "leaf"}}}}
+	rootLvl := &testMenuLevel{groups: root}
 	step := MenuPathStep{Group: IdentityKey{ID: "g", Occurrence: 1}, Entry: IdentityKey{ID: "leaf", Occurrence: 1}}
 	if allocs := testing.AllocsPerRun(200, func() {
 		p := AppendMenuPath(MenuPath{}, step)
-		_, _ = ResolveMenuPath(root, p, &testAdapter)
+		_, _, _, _ = ResolveMenuPath(rootLvl, p)
 	}); allocs != 0 {
 		t.Fatalf("depth-1 AppendMenuPath + ResolveMenuPath allocated %.2f allocs/op, want 0", allocs)
 	}
@@ -717,7 +749,6 @@ func TestIdentityAndStateHotPathsZeroAllocs(t *testing.T) {
 		fp := st.BeginFocusPass(ItemKey{})
 		_, _ = fp.ObserveInline(0, ItemKey{ID: "a"}, false, true, &st)
 		_ = fp.ResolveRecovery(false, false, false, true, false, false, false, ItemKey{}, false)
-		_ = ArbitratePopups(ItemKey{}, false, false, ItemKey{}, false, false)
 	}); allocs != 0 {
 		t.Fatalf("State hot path allocated %.2f allocs/op, want 0", allocs)
 	}

@@ -519,14 +519,14 @@ func syncOverviewFileTreeRoot(state *OverviewState, data OverviewData) {
 	clear(state.fileTrees)
 }
 
-func gitCommitFilePath(f GitCommitFile) string { return f.Path }
-
 func overviewGitPathParts(raw string) (dir, base string) {
 	return threadcore.GitPathParts(raw)
 }
 
 func overviewVisibleTreeRows(files []GitCommitFile) int {
-	return threadcore.OverviewVisibleTreeRows(files, gitCommitFilePath)
+	return threadcore.OverviewVisibleTreeRows(len(files), func(i int) string {
+		return files[i].Path
+	})
 }
 
 func overviewCountVisibleCollaborators(state *OverviewState, idx threadcore.OverviewCollabIndex) int {

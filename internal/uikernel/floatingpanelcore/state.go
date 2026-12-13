@@ -4,6 +4,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 var nextKeyToken atomic.Uint64
@@ -64,30 +66,7 @@ func focusCandidateEligible(c FocusCandidate) bool {
 	if c.Resolved {
 		return !c.Disabled
 	}
-	return isFinitePos(c.Bounds.W) || isFinitePos(c.Bounds.H)
-}
-
-// TriggerBinding tracks whether a pointer-held trigger control has been rebound
-// to a different target before release. Once canceled during a press,
-// activation stays suppressed through release even if the target switches back
-// to its original value.
-type TriggerBinding[T comparable] struct {
-	target      T
-	initialized bool
-	canceled    bool
-}
-
-// Sync updates the binding for the current build target and pressed state,
-// returning whether activation is permitted when the control is enabled.
-func (b *TriggerBinding[T]) Sync(current T, pressed, disabled bool) bool {
-	if !b.initialized {
-		b.target = current
-		b.initialized = true
-	}
-	accept := b.target == current && !b.canceled
-	b.target = current
-	b.canceled = !accept && pressed
-	return accept && !disabled
+	return kernelbase.PosFinite32(c.Bounds.W) || kernelbase.PosFinite32(c.Bounds.H)
 }
 
 // State holds the UI-independent open/close lifecycle, anchor snapshots,
@@ -221,12 +200,6 @@ func (s *State) MarkAnchorLost() {
 	s.closingUntil = time.Time{}
 }
 
-// AnchorLost reports whether the active anchor became unavailable during the
-// current session.
-func (s *State) AnchorLost() bool {
-	return s.anchorLost
-}
-
 // LastAnchor returns the last committed anchor snapshot for the active session.
 func (s *State) LastAnchor() AnchorSnapshot {
 	return s.lastAnchor
@@ -250,7 +223,7 @@ func (s *State) SetLastOwner(snap AnchorSnapshot) {
 // EffectiveAnchor returns measured when it has finite positive dimensions, or
 // falls back to the last committed anchor bounds.
 func (s *State) EffectiveAnchor(measured Rect) Rect {
-	if measured.validPositive() {
+	if rectValidPositive(measured) {
 		return measured
 	}
 	return s.lastAnchor.Bounds
@@ -264,36 +237,9 @@ func (s *State) LastPanelHeight() float32 {
 // RecordPanelHeight stores a finite positive measured height while open so
 // subsequent frames can flip placement accurately against actual panel height.
 func (s *State) RecordPanelHeight(height float32) {
-	if s.open && isFinitePos(height) {
+	if s.open && kernelbase.PosFinite32(height) {
 		s.lastPanelH = height
 	}
-}
-
-func normalizeMeasuredHeight(h float32) float32 {
-	if !isFinitePos(h) {
-		return 0
-	}
-	return h
-}
-
-func normalizeRect(r Rect) Rect {
-	if !r.allFinite() {
-		return Rect{}
-	}
-	return r
-}
-
-// NeedsRelayout reports whether committed panel height or anchor bounds drifted
-// from the values used during the build pass while the panel remains open.
-// Non-finite or non-positive heights normalize identically so repeated invalid
-// measurements do not trigger an infinite invalidation loop, while recovering
-// to a valid measurement still requests relayout.
-func (s *State) NeedsRelayout(measuredHeight, buildHeight float32, measuredAnchor, buildAnchor Rect) bool {
-	if !s.open {
-		return false
-	}
-	return normalizeMeasuredHeight(measuredHeight) != normalizeMeasuredHeight(buildHeight) ||
-		normalizeRect(measuredAnchor) != normalizeRect(buildAnchor)
 }
 
 // DrainPendingCloses returns the number of undelivered OnClose notifications

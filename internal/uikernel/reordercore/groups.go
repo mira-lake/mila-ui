@@ -1,6 +1,10 @@
 package reordercore
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // FlatRow describes one visible slot in a flattened grouped list, either a
 // non-draggable group header or a visible item inside an expanded group.
@@ -58,11 +62,14 @@ func matchPrefixed(existing, prefix, id string) string {
 // its Groups, Rows, HeadAt, and FullSnapshot backing slices are reused across
 // frames and any shrunk tail elements are cleared; callers that persist a
 // gesture snapshot must clone FullSnapshot.
-func BuildGroupLayout[G GroupList](dst *GroupLayout, groups G) *GroupLayout {
+func BuildGroupLayout(dst *GroupLayout, groups GroupList) *GroupLayout {
 	if dst == nil {
 		dst = &GroupLayout{}
 	}
-	gCount := groups.GroupCount()
+	gCount := 0
+	if groups != nil {
+		gCount = groups.GroupCount()
+	}
 	capRows := gCount
 	capSnap := gCount
 	for gi := range gCount {
@@ -160,7 +167,10 @@ func BuildGroupLayout[G GroupList](dst *GroupLayout, groups G) *GroupLayout {
 // unique, and free of NUL bytes. Group IDs and item IDs use separate
 // namespaces. The caller may pass a reusable map for seen; ValidGroupIDs clears
 // it before returning.
-func ValidGroupIDs[G GroupList](groups G, seen map[string]bool) bool {
+func ValidGroupIDs(groups GroupList, seen map[string]bool) bool {
+	if groups == nil {
+		return true
+	}
 	gCount := groups.GroupCount()
 	if seen == nil {
 		count := gCount
@@ -205,7 +215,10 @@ func GroupSnapshotTag(collapsed bool) string {
 
 // GroupsMatchSnapshot checks in place (zero allocations) whether groups matches
 // snapshot element-for-element, including collapsed state and hidden items.
-func GroupsMatchSnapshot[G GroupList](groups G, snapshot []string) bool {
+func GroupsMatchSnapshot(groups GroupList, snapshot []string) bool {
+	if groups == nil {
+		return len(snapshot) == 0
+	}
 	gCount := groups.GroupCount()
 	for gi := range gCount {
 		gm := groups.GroupMeta(gi)
@@ -262,16 +275,7 @@ func GroupLandingEdge(from, to int) int {
 // MovedRowIndex maps visual slot i back to its source flat row index when a
 // preview moves from to to without copying row slices.
 func MovedRowIndex(i, from, to int) int {
-	if i == to {
-		return from
-	}
-	if from < to && i >= from && i < to {
-		return i + 1
-	}
-	if from > to && i > to && i <= from {
-		return i - 1
-	}
-	return i
+	return kernelbase.MovedSourceIndex(i, from, to)
 }
 
 // Location returns the visual slot index and the owning original header slot
@@ -358,10 +362,10 @@ func (l *GroupLayout) ActiveGroupHighlights(visActive bool, visFrom, visTo int, 
 }
 
 // GroupIntentLive translates a flat-row move (from -> to) into a validated
-// GroupMove, re-checking live group/item permissions from live without boxing
-// or allocating.
-func GroupIntentLive[G GroupList](l *GroupLayout, live G, from, to int, canMove func(GroupMove) bool) (GroupMove, bool) {
-	if l == nil || from <= 0 || from >= len(l.Rows) || to <= 0 || to >= len(l.Rows) || from == to || l.Rows[from].IsHeader {
+// GroupMove, re-checking live group/item permissions from live without copying
+// host slices.
+func GroupIntentLive(l *GroupLayout, live GroupList, from, to int, canMove func(GroupMove) bool) (GroupMove, bool) {
+	if l == nil || live == nil || from <= 0 || from >= len(l.Rows) || to <= 0 || to >= len(l.Rows) || from == to || l.Rows[from].IsHeader {
 		return GroupMove{}, false
 	}
 	edge := GroupLandingEdge(from, to)
@@ -455,8 +459,8 @@ type GroupMovePlan struct {
 
 // ResolveGroupMove validates group/item identity rules and move constraints
 // for m against groups, returning the concrete slice indices when legal.
-func ResolveGroupMove[G GroupList](groups G, m GroupMove, seen map[string]bool) (GroupMovePlan, bool) {
-	if !ValidGroupIDs(groups, seen) {
+func ResolveGroupMove(groups GroupList, m GroupMove, seen map[string]bool) (GroupMovePlan, bool) {
+	if groups == nil || !ValidGroupIDs(groups, seen) {
 		return GroupMovePlan{}, false
 	}
 	gCount := groups.GroupCount()
@@ -496,7 +500,10 @@ func ResolveGroupMove[G GroupList](groups G, m GroupMove, seen map[string]bool) 
 
 // ResolveMoveToGroup resolves a target-group convenience move (clamping
 // negative or past-end toIndex to append) into a validated GroupMovePlan.
-func ResolveMoveToGroup[G GroupList](groups G, id, targetGroupID string, toIndex int, seen map[string]bool) (GroupMovePlan, bool) {
+func ResolveMoveToGroup(groups GroupList, id, targetGroupID string, toIndex int, seen map[string]bool) (GroupMovePlan, bool) {
+	if groups == nil {
+		return GroupMovePlan{}, false
+	}
 	gCount := groups.GroupCount()
 	fromGroup, fromIdx := "", -1
 	targetLen := -1

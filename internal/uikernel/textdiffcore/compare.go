@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-text/typesetting/segmenter"
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/sergi/go-diff/diffmatchpatch"
 )
 
@@ -183,8 +184,7 @@ func tokenize(text string, words, attachSpace bool) []string {
 	for it.Next() {
 		g := it.Grapheme()
 		r := g.Text[0]
-		word := words && (unicode.IsLetter(r) || unicode.IsNumber(r)) &&
-			!unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
+		word := words && (unicode.IsLetter(r) || unicode.IsNumber(r)) && !kernelbase.IsCJKWordRune(r)
 		if word && inWord {
 			end = g.OffsetInBytes + g.LengthInBytes
 			continue

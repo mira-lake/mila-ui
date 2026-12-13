@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
@@ -126,18 +127,38 @@ type IdentityInput struct {
 	Kind         FileChangeKind
 }
 
+const maxRetainedIdentityEntries = 256
+
 // IdentityCache assigns and caches unified, collision-free row keys for both
 // UI element identity and TurnChangesState.ExpandedFile storage, reusing
-// internal slices and maps across updates.
+// internal slices and maps across updates while bounding peak retained memory.
 type IdentityCache struct {
 	sigs            []IdentityInput
 	keys            []string
 	valid           bool
+	peakEntries     int
 	explicitIDCount map[string]int
 	pathOnlyCount   map[string]int
 	keyTotal        map[string]int
 	seen            map[string]int
 	used            map[string]struct{}
+}
+
+func (c *IdentityCache) clearScratchMaps(drop bool) {
+	if drop {
+		c.explicitIDCount = nil
+		c.pathOnlyCount = nil
+		c.keyTotal = nil
+		c.seen = nil
+		c.used = nil
+		c.peakEntries = 0
+		return
+	}
+	clear(c.explicitIDCount)
+	clear(c.pathOnlyCount)
+	clear(c.keyTotal)
+	clear(c.seen)
+	clear(c.used)
 }
 
 // Sync resolves collision-free row keys for n entries read via at. Unique
@@ -148,15 +169,16 @@ type IdentityCache struct {
 // never collide with any other row's final key.
 func (c *IdentityCache) Sync(n int, at func(int) IdentityInput) []string {
 	if n <= 0 || at == nil {
-		clear(c.sigs)
-		c.sigs = c.sigs[:0]
-		clear(c.keys)
-		c.keys = c.keys[:0]
-		clear(c.explicitIDCount)
-		clear(c.pathOnlyCount)
-		clear(c.keyTotal)
-		clear(c.seen)
-		clear(c.used)
+		if cap(c.sigs) > 0 {
+			clear(c.sigs[:cap(c.sigs)])
+			if cap(c.sigs) > maxRetainedIdentityEntries {
+				c.sigs = nil
+			} else {
+				c.sigs = c.sigs[:0]
+			}
+		}
+		c.keys = kernelbase.ResetStringSlice(c.keys, maxRetainedIdentityEntries)
+		c.clearScratchMaps(c.peakEntries > maxRetainedIdentityEntries)
 		c.valid = true
 		return nil
 	}
@@ -172,7 +194,10 @@ func (c *IdentityCache) Sync(n int, at func(int) IdentityInput) []string {
 			return c.keys
 		}
 	}
-	if cap(c.sigs) < n {
+	if cap(c.sigs) < n || (cap(c.sigs) > maxRetainedIdentityEntries && n <= cap(c.sigs)/4) {
+		if cap(c.sigs) > 0 {
+			clear(c.sigs[:cap(c.sigs)])
+		}
 		c.sigs = make([]IdentityInput, n)
 	} else {
 		oldLen := len(c.sigs)
@@ -184,7 +209,10 @@ func (c *IdentityCache) Sync(n int, at func(int) IdentityInput) []string {
 	for i := range n {
 		c.sigs[i] = at(i)
 	}
-	if cap(c.keys) < n {
+	if cap(c.keys) < n || (cap(c.keys) > maxRetainedIdentityEntries && n <= cap(c.keys)/4) {
+		if cap(c.keys) > 0 {
+			clear(c.keys[:cap(c.keys)])
+		}
 		c.keys = make([]string, n)
 	} else {
 		oldLen := len(c.keys)
@@ -192,6 +220,9 @@ func (c *IdentityCache) Sync(n int, at func(int) IdentityInput) []string {
 			clear(c.keys[n:oldLen])
 		}
 		c.keys = c.keys[:n]
+	}
+	if c.peakEntries > maxRetainedIdentityEntries && n <= c.peakEntries/4 {
+		c.clearScratchMaps(true)
 	}
 	if c.explicitIDCount == nil {
 		c.explicitIDCount = make(map[string]int, n)
@@ -271,6 +302,8 @@ func (c *IdentityCache) Sync(n int, at func(int) IdentityInput) []string {
 			c.keys[i] = cand
 		}
 	}
+	c.peakEntries = max(c.peakEntries, n, len(c.explicitIDCount), len(c.pathOnlyCount), len(c.keyTotal), len(c.seen), len(c.used))
+	c.clearScratchMaps(false)
 	c.valid = true
 	return c.keys
 }
@@ -333,7 +366,7 @@ func ResolveTurnVisibility(
 	fileCount = max(0, fileCount)
 	disclosable := hasState && fileCount > 0
 	expanded := fileCount > 0 && (!hasState || stateExpanded)
-	prog := clamp01(progress)
+	prog := kernelbase.Clamp01(progress)
 	bodyVisible := fileCount > 0 && (expanded || prog > 0)
 	hasOverflow := hasState && visibleLimit > 0 && fileCount > visibleLimit
 	showingAll := !hasState || stateShowAll
@@ -349,7 +382,7 @@ func ResolveTurnVisibility(
 		ShowingAll:   showingAll,
 		VisibleCount: visibleCount,
 		HiddenCount:  fileCount - visibleCount,
-		BodyOpacity:  clamp01((prog - .2) / .8),
+		BodyOpacity:  kernelbase.Clamp01((prog - .2) / .8),
 	}
 }
 
@@ -459,8 +492,8 @@ func (c *CountWidthCache) Resolve(font FontKey, bounds CountBounds, measure func
 	}
 	var width float32
 	if bounds.HasNumeric && measure != nil {
-		width = sanitizeNonNeg32(measure("+" + strconv.FormatUint(bounds.MaxAdd, 10)))
-		if delW := sanitizeNonNeg32(measure("−" + strconv.FormatUint(bounds.MaxDel, 10))); delW > width {
+		width = kernelbase.NonNegFinite32(measure("+" + strconv.FormatUint(bounds.MaxAdd, 10)))
+		if delW := kernelbase.NonNegFinite32(measure("−" + strconv.FormatUint(bounds.MaxDel, 10))); delW > width {
 			width = delW
 		}
 	}
@@ -476,28 +509,7 @@ func (c *CountWidthCache) Resolve(font FontKey, bounds CountBounds, measure func
 // ResolvePreviewHeight clamps non-positive, NaN, or infinite preview heights
 // to DefaultPreviewHeight.
 func ResolvePreviewHeight(h float32) float32 {
-	if !(h > 0) || math.IsInf(float64(h), 0) || math.IsNaN(float64(h)) {
-		return DefaultPreviewHeight
-	}
-	return h
-}
-
-// PreviewDisclosureOpacity maps an inline preview disclosure progress value
-// onto its smooth fade opacity in [0, 1].
-func PreviewDisclosureOpacity(progress float32) float32 {
-	return clamp01((clamp01(progress) - .15) / .85)
-}
-
-// ListWidthChanged reports whether an observed list width differs from prev by
-// more than half a DIP and should trigger a layout invalidation.
-func ListWidthChanged(prev, next float32) bool {
-	if !isFinite32(next) || next <= 0 {
-		return false
-	}
-	if !isFinite32(prev) {
-		return true
-	}
-	return math.Abs(float64(next-prev)) > 0.5
+	return kernelbase.PosFiniteOrDefault32(h, DefaultPreviewHeight)
 }
 
 // SplitChangePath splits a repository-relative or platform path into its base
@@ -539,15 +551,15 @@ func DirectoryBudget(
 	trailingCount int,
 	hideFileIcons, hasKindColumn bool,
 ) float32 {
-	if !isFinite32(listWidth) || listWidth <= 0 {
+	if !kernelbase.PosFinite32(listWidth) {
 		return -1
 	}
 	if listWidth < NarrowDirCutoff {
 		return max(float32(56), listWidth*0.24)
 	}
-	nw := sanitizeNonNeg32(nameW)
-	cw := sanitizeNonNeg32(countWidth)
-	si := sanitizeNonNeg32(spaceInline)
+	nw := kernelbase.NonNegFinite32(nameW)
+	cw := kernelbase.NonNegFinite32(countWidth)
+	si := kernelbase.NonNegFinite32(spaceInline)
 	tc := max(0, trailingCount)
 	fixedW := float32(28) + nw + cw*2 + float32(tc)*28 + 48
 	if !hideFileIcons {
@@ -565,10 +577,10 @@ func DirectoryBudget(
 // whether the directory exceeds maxWidth (including single-segment directories
 // or zero-width budgets that rely on text ellipsis).
 func CompactDirectoryPath(dir string, fullWidth, maxWidth float32, measure func(string) float32) (display string, truncated bool) {
-	if dir == "" || math.IsInf(float64(maxWidth), 0) || math.IsNaN(float64(maxWidth)) {
+	if dir == "" || !kernelbase.IsFinite32(maxWidth) {
 		return dir, false
 	}
-	fw := sanitizeNonNeg32(fullWidth)
+	fw := kernelbase.NonNegFinite32(fullWidth)
 	if maxWidth <= 0 {
 		return dir, fw > 0
 	}
@@ -623,7 +635,7 @@ func (c *RowMeasureCache) Resolve(
 	if !c.nameValid || c.name != name {
 		c.name = name
 		if measureName != nil {
-			c.nameW = sanitizeNonNeg32(measureName(name))
+			c.nameW = kernelbase.NonNegFinite32(measureName(name))
 		} else {
 			c.nameW = 0
 		}
@@ -644,7 +656,7 @@ func (c *RowMeasureCache) Resolve(
 	if !c.dirValid || c.dir != dir {
 		c.dir = dir
 		if measureDir != nil {
-			c.dirW = sanitizeNonNeg32(measureDir(dir))
+			c.dirW = kernelbase.NonNegFinite32(measureDir(dir))
 		} else {
 			c.dirW = 0
 		}
@@ -680,7 +692,7 @@ func ShouldShowRowTooltip(
 	if tooltip == "" {
 		return false
 	}
-	nameCut := isFinite32(nameBoundW) && nameBoundW > 0 && isFinite32(nameW) && nameW > nameBoundW+0.5
-	dirLayoutCut := dir != "" && isFinite32(dirBoundW) && dirBoundW > 0 && isFinite32(dirW) && dirW > dirBoundW+0.5
+	nameCut := kernelbase.PosFinite32(nameBoundW) && kernelbase.IsFinite32(nameW) && nameW > nameBoundW+0.5
+	dirLayoutCut := dir != "" && kernelbase.PosFinite32(dirBoundW) && kernelbase.IsFinite32(dirW) && dirW > dirBoundW+0.5
 	return dirCut || dirLayoutCut || nameCut || (kind == FileRenamed && previousPath != "")
 }

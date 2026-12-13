@@ -1,6 +1,10 @@
 package chartcore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const (
 	// SegmentedGapDIP is the target pixel gap between adjacent segmented blocks.
@@ -66,10 +70,10 @@ type BarSegmentedLayout struct {
 // Observe records the measured value-axis extent in DIPs and reports whether
 // layout must rebuild because orientation or extent changed beyond 0.5 DIP.
 func (l *BarSegmentedLayout) Observe(extent float32, horiz bool) bool {
-	if extent <= 0 || math.IsNaN(float64(extent)) || math.IsInf(float64(extent), 0) {
+	if !kernelbase.PosFinite32(extent) {
 		return false
 	}
-	if l.Valid && l.Horiz == horiz && math.Abs(float64(extent-l.Extent)) <= 0.5 {
+	if l.Valid && l.Horiz == horiz && kernelbase.Abs32(extent-l.Extent) <= 0.5 {
 		return false
 	}
 	l.Valid = true
@@ -137,24 +141,6 @@ func (l *BarSegmentedLayout) Categories(
 	l.CacheKey = key
 	l.Cached = out
 	return out
-}
-
-// computeSegmentedCategory computes pixel-calibrated normalized spans along the
-// value axis for one complete stacked or normalized category. Segments are checked
-// against [value.Lo, value.Hi] before distributing gaps and minimum block thicknesses
-// so clipped segments never steal space, while preserving tiny nonzero segments whose
-// cumulative float64 bounds collapse onto an adjacent huge segment inside the domain.
-func computeSegmentedCategory(
-	g *AreaGeometry,
-	series []TrendSeries,
-	isHidden func(string) bool,
-	catIdx int,
-	mode BarMode,
-	value Linear,
-	extentPx float32,
-) SegmentedCategorySpans {
-	var scratch SegmentedScratch
-	return computeSegmentedCategoryWithScratch(&scratch, g, series, isHidden, catIdx, mode, value, extentPx)
 }
 
 func computeSegmentedCategoryWithScratch(
@@ -381,25 +367,15 @@ func allocateSegmentedSide(
 	}
 }
 
-// distributeSegmentedLengths allocates fillPx across parts via water-filling so
-// every part receives at least minSeg while remaining budget stays proportional
-// to normalized positive weights. Reuses dst when capacity permits.
-func distributeSegmentedLengths(dst []float32, parts []SegmentedPart, fillPx, minSeg float32) []float32 {
-	scratch := SegmentedScratch{lengths: dst}
-	return distributeSegmentedLengthsWithScratch(&scratch, parts, fillPx, minSeg)
-}
-
 func distributeSegmentedLengthsWithScratch(scratch *SegmentedScratch, parts []SegmentedPart, fillPx, minSeg float32) []float32 {
 	m := len(parts)
 	lengths := ResizeSlice(scratch.lengths, m)
 	clear(lengths)
 	scratch.lengths = lengths
-	if m == 0 || fillPx <= 0 || math.IsNaN(float64(fillPx)) || math.IsInf(float64(fillPx), 0) {
+	if m == 0 || !kernelbase.PosFinite32(fillPx) {
 		return lengths
 	}
-	if minSeg < 0 || math.IsNaN(float64(minSeg)) || math.IsInf(float64(minSeg), 0) {
-		minSeg = 0
-	}
+	minSeg = kernelbase.NonNegFinite32(minSeg)
 	if float32(m)*minSeg > fillPx {
 		minSeg = fillPx / float32(m)
 	}

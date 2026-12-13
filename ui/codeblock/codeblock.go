@@ -467,7 +467,7 @@ func mountBlockBody(d blockBodyDeps) {
 		custom := d.readTheme()
 		app, syntax := st.appearance.ResolveFor(parentTok, style, mode, custom)
 		localTok := app.Tokens()
-		effStyle := ResolveStyleFor(style, localTok.Preset)
+		effStyle := resolveStyleForScheme(style, localTok.SyntaxScheme)
 		if custom != nil || effStyle != CodeStyleMila {
 			localTok.Text.Muted = app.Theme.TextMuted
 		}

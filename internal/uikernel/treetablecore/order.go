@@ -1,11 +1,6 @@
 package treetablecore
 
-import (
-	"maps"
-	"slices"
-	"sort"
-	"strings"
-)
+import "sort"
 
 const maxPrepareOrderAttempts = 4
 
@@ -75,27 +70,19 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 				keys[i] = Key{Row: nodes[id]}
 			}
 			if useCompare && len(keys) > 1 {
-				sort.SliceStable(keys, func(_i, _j int) bool {
-					return func(a, b Key) int {
-						if stale() {
-							return 0
-						}
-						n := compare(activeSort.Column, a.Row.ID, b.Row.ID)
-						if stale() {
-							return 0
-						}
-						if activeSort.Descending {
-							if n < 0 {
-								return 1
-							}
-							if n > 0 {
-								return -1
-							}
-						}
-						return n
-					}(keys[_i], keys[_j]) < 0
-				},
-				)
+				sort.SliceStable(keys, func(i, j int) bool {
+					if stale() {
+						return false
+					}
+					n := compare(activeSort.Column, keys[i].Row.ID, keys[j].Row.ID)
+					if stale() {
+						return false
+					}
+					if activeSort.Descending {
+						return n > 0
+					}
+					return n < 0
+				})
 			}
 			return keys, !allowCompare || !stale()
 		}
@@ -138,9 +125,33 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 	return t.publishOrder(rootOrder, childOrder, activeSort, rev)
 }
 
+func keysEqual(a, b []Key) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func nodeOrderEqual(a, b nodeOrder) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, av := range a {
+		bv, ok := b[k]
+		if !ok || !keysEqual(av, bv) {
+			return false
+		}
+	}
+	return true
+}
+
 func (t *Tree) publishOrder(rootOrder []Key, childOrder nodeOrder, sortOrder SortOrder, rev uint64) bool {
-	changed := t.order != nil && (!slices.Equal(t.rootOrder, rootOrder) ||
-		!maps.EqualFunc(t.order, childOrder, slices.Equal[[]Key]))
+	changed := t.order != nil && (!keysEqual(t.rootOrder, rootOrder) || !nodeOrderEqual(t.order, childOrder))
 	if changed {
 		t.generation = max(1, t.Generation()+1)
 	} else if t.generation == 0 {
@@ -197,77 +208,6 @@ func (t *Tree) VisibleKeys(open Set) []Key {
 	return out
 }
 
-func sameOpenSet(open Set, known map[Key]struct{}) bool {
-	if open == nil {
-		return len(known) == 0
-	}
-	if len(known) != open.Len() {
-		return false
-	}
-	for key := range known {
-		if !open.Has(key) {
-			return false
-		}
-	}
-	return true
-}
-
-// FirstNewlyExpanded returns the shallowest/earliest enabled branch present in
-// open that is absent from known, or the zero Key if none exists.
-func (t *Tree) FirstNewlyExpanded(open Set, known map[Key]struct{}) Key {
-	if t == nil || open == nil || sameOpenSet(open, known) {
-		return Key{}
-	}
-	for key := range open.All() {
-		if _, ok := known[key]; !ok && key.Row != nil && !key.Notice && !key.Row.Disabled {
-			return t.findExpanded(t.rootOrder, open, known)
-		}
-	}
-	return Key{}
-}
-
-func (t *Tree) findExpanded(keys []Key, open Set, known map[Key]struct{}) Key {
-	for _, key := range keys {
-		if key.Row == nil || key.Notice || key.Row.Disabled || !open.Has(key) {
-			continue
-		}
-		if _, ok := known[key]; !ok {
-			return key
-		}
-		if found := t.findExpanded(t.order.children(key), open, known); found.Row != nil {
-			return found
-		}
-	}
-	return Key{}
-}
-
-// SyncKnownOpen updates known to match open without unnecessary reallocations.
-func SyncKnownOpen(open Set, known map[Key]struct{}) map[Key]struct{} {
-	if sameOpenSet(open, known) {
-		return known
-	}
-	if open == nil || open.Len() == 0 {
-		if len(known) > 0 {
-			clear(known)
-		}
-		return known
-	}
-	for key := range known {
-		if !open.Has(key) {
-			delete(known, key)
-		}
-	}
-	if known == nil {
-		known = make(map[Key]struct{}, open.Len())
-	}
-	for key := range open.All() {
-		if _, ok := known[key]; !ok {
-			known[key] = struct{}{}
-		}
-	}
-	return known
-}
-
 // PruneOpen copies surviving branch disclosures from oldOpen into nextOpen,
 // recording locked branches (all branches when lockAll is true, or disabled
 // branches otherwise) into lockedOpen.
@@ -283,59 +223,4 @@ func (t *Tree) PruneOpen(oldOpen, nextOpen, lockedOpen Set, lockAll bool) {
 			}
 		}
 	}
-}
-
-// Filter returns a detached Row projection containing nodes whose label or ID
-// matches query case-insensitively, along with their ancestor branches. An
-// empty or whitespace-only query returns a full snapshot of the tree.
-func (t *Tree) Filter(query string) []Row {
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
-		return t.FilterFunc(nil)
-	}
-	return t.FilterFunc(func(n Node) bool {
-		return strings.Contains(strings.ToLower(n.Label), q) ||
-			strings.Contains(strings.ToLower(n.ID), q)
-	})
-}
-
-// FilterFunc returns a detached Row projection keeping nodes where match
-// returns true together with their ancestor chain. When match is nil, all
-// indexed rows are returned in snapshot order.
-func (t *Tree) FilterFunc(match func(Node) bool) []Row {
-	if t == nil || len(t.roots) == 0 {
-		return nil
-	}
-	var project func([]string) []Row
-	project = func(ids []string) []Row {
-		var out []Row
-		for _, id := range ids {
-			n := t.nodes[id]
-			if n == nil {
-				continue
-			}
-			selfMatch := match == nil || match(*n)
-			var children []Row
-			if len(n.Children) > 0 {
-				children = project(n.Children)
-			}
-			if !selfMatch && len(children) == 0 {
-				continue
-			}
-			row := Row{
-				ID:          n.ID,
-				Label:       n.Label,
-				HasChildren: n.UnknownChildren || len(children) > 0 || (match == nil && n.ExplicitBranch),
-				Disabled:    n.Disabled,
-			}
-			if len(children) > 0 {
-				row.Children = children
-			} else if !n.UnknownChildren && (len(n.Children) > 0 || n.KnownEmptyChildren) {
-				row.Children = []Row{}
-			}
-			out = append(out, row)
-		}
-		return out
-	}
-	return project(t.roots)
 }

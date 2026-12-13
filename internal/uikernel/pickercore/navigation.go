@@ -1,6 +1,6 @@
 package pickercore
 
-import "math"
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 // NavAction identifies a keyboard navigation command across flat picker rows.
 type NavAction uint8
@@ -103,30 +103,15 @@ func InitialHighlightID(catalog OptionCatalog, unique []int, selectedID string, 
 // starts from the end. Returns from when no enabled option exists in that
 // direction, or -1 when indices is empty.
 func StepHighlight(catalog OptionCatalog, indices []int, from, delta int) int {
-	if catalog == nil || len(indices) == 0 || delta == 0 {
-		if len(indices) == 0 {
-			return -1
-		}
+	if len(indices) == 0 {
+		return -1
+	}
+	if catalog == nil || delta == 0 {
 		return from
 	}
-	step := 1
-	if delta < 0 {
-		step = -1
-	}
-	start := from + step
-	if from < 0 {
-		if step > 0 {
-			start = 0
-		} else {
-			start = len(indices) - 1
-		}
-	}
-	for i := start; i >= 0 && i < len(indices); i += step {
-		if !catalog.OptionAt(indices[i]).Disabled {
-			return i
-		}
-	}
-	return from
+	return kernelbase.StepLinearEnabled(len(indices), from, delta, func(i int) bool {
+		return !catalog.OptionAt(indices[i]).Disabled
+	})
 }
 
 // StepHighlightRepeat applies steps single-row highlight steps in sequence
@@ -205,17 +190,7 @@ func NavigateHighlight(catalog OptionCatalog, indices []int, from int, action Na
 // PointerMoved reports whether (x, y) differs from (prevX, prevY) by more than
 // tolerance on either axis.
 func PointerMoved(x, y, prevX, prevY float32, tolerance float64) bool {
-	if tolerance <= 0 {
-		return x != prevX || y != prevY
-	}
-	return math.Abs(float64(x-prevX)) > tolerance || math.Abs(float64(y-prevY)) > tolerance
-}
-
-func finiteOrZero(v float32) float32 {
-	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
-		return 0
-	}
-	return v
+	return kernelbase.PointerMoved(x, y, prevX, prevY, tolerance)
 }
 
 // PopupRoom computes the inner scrollable viewport height available for an
@@ -223,15 +198,15 @@ func finiteOrZero(v float32) float32 {
 // panel chrome, preferred placement side, and maxHeight.
 func PopupRoom(viewportH, anchorY, anchorW, anchorH, pad, border, edge, gap, maxHeight float32, placement Placement) float32 {
 	const verticalFlipThreshold float32 = 80
-	viewportH = finiteOrZero(viewportH)
-	anchorY = finiteOrZero(anchorY)
-	anchorW = finiteOrZero(anchorW)
-	anchorH = finiteOrZero(anchorH)
-	pad = finiteOrZero(pad)
-	border = finiteOrZero(border)
-	edge = finiteOrZero(edge)
-	gap = finiteOrZero(gap)
-	maxHeight = finiteOrZero(maxHeight)
+	viewportH = kernelbase.FiniteOrZero32(viewportH)
+	anchorY = kernelbase.FiniteOrZero32(anchorY)
+	anchorW = kernelbase.FiniteOrZero32(anchorW)
+	anchorH = kernelbase.FiniteOrZero32(anchorH)
+	pad = kernelbase.FiniteOrZero32(pad)
+	border = kernelbase.FiniteOrZero32(border)
+	edge = kernelbase.FiniteOrZero32(edge)
+	gap = kernelbase.FiniteOrZero32(gap)
+	maxHeight = kernelbase.FiniteOrZero32(maxHeight)
 
 	chrome := 2 * (pad + border)
 	maxPanel := max(float32(0), viewportH-2*edge)
@@ -264,11 +239,11 @@ func PopupRoom(viewportH, anchorY, anchorW, anchorH, pad, border, edge, gap, max
 
 // PopupWidth computes the clamped floating panel width for a picker popup.
 func PopupWidth(viewportW, anchorW, explicitWidth, minWidth, edge float32) float32 {
-	viewportW = finiteOrZero(viewportW)
-	anchorW = finiteOrZero(anchorW)
-	explicitWidth = finiteOrZero(explicitWidth)
-	minWidth = finiteOrZero(minWidth)
-	edge = finiteOrZero(edge)
+	viewportW = kernelbase.FiniteOrZero32(viewportW)
+	anchorW = kernelbase.FiniteOrZero32(anchorW)
+	explicitWidth = kernelbase.FiniteOrZero32(explicitWidth)
+	minWidth = kernelbase.FiniteOrZero32(minWidth)
+	edge = kernelbase.FiniteOrZero32(edge)
 
 	avail := max(float32(80), viewportW-2*edge)
 	if explicitWidth > 0 {
@@ -280,9 +255,9 @@ func PopupWidth(viewportW, anchorW, explicitWidth, minWidth, edge float32) float
 // TreePopupRoom computes the inner vertical height available for a tree picker
 // popup anchored at (anchorY, anchorH) inside viewportH.
 func TreePopupRoom(viewportH, anchorY, anchorH, edge, gap, pad, border, maxHeight float32) float32 {
-	viewportH = finiteOrZero(viewportH)
-	anchorY = finiteOrZero(anchorY)
-	anchorH = finiteOrZero(anchorH)
+	viewportH = kernelbase.FiniteOrZero32(viewportH)
+	anchorY = kernelbase.FiniteOrZero32(anchorY)
+	anchorH = kernelbase.FiniteOrZero32(anchorH)
 	inset := edge + gap + 2*(pad+border)
 	return max(float32(1), min(maxHeight, max(anchorY, viewportH-anchorY-anchorH)-inset))
 }

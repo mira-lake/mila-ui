@@ -70,14 +70,32 @@ func validateInlineDraft(state *ChangesState, data ChangesData, dupPaths map[str
 	clearInlineDraft(state)
 }
 
-func changeReviewNoteTarget(n ChangeReviewNote) (string, *bool) { return n.Path, n.Staged }
-
-func changeReviewNoteParts(n ChangeReviewNote) (string, int, int, string) {
-	return n.Path, n.Line, n.EndLine, n.Body
+type indexedReviewNote struct {
+	Index int
+	Note  ChangeReviewNote
 }
 
-func indexReviewNotesByFileKey(files []ChangeFile, notes []ChangeReviewNote, allowStaging bool, dupPaths map[string]bool) map[threadcore.ChangeEntryKey][]threadcore.IndexedNote[ChangeReviewNote] {
-	return threadcore.IndexReviewNotesByKey(files, notes, allowStaging, dupPaths, changeFilePathStaged, changeReviewNoteTarget)
+func indexReviewNotesByFileKey(files []ChangeFile, notes []ChangeReviewNote, allowStaging bool, dupPaths map[string]bool) map[threadcore.ChangeEntryKey][]indexedReviewNote {
+	raw := threadcore.IndexReviewNoteIndicesByKey(
+		len(files),
+		len(notes),
+		allowStaging,
+		dupPaths,
+		func(i int) (string, bool) { return files[i].Path, files[i].Staged },
+		func(i int) (string, *bool) { return notes[i].Path, notes[i].Staged },
+	)
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make(map[threadcore.ChangeEntryKey][]indexedReviewNote, len(raw))
+	for k, idxs := range raw {
+		list := make([]indexedReviewNote, len(idxs))
+		for i, idx := range idxs {
+			list[i] = indexedReviewNote{Index: idx, Note: notes[idx]}
+		}
+		out[k] = list
+	}
+	return out
 }
 
 func buildDraftNote(state *ChangesState, body string) ChangeReviewNote {
@@ -219,7 +237,7 @@ func configureDiffAnnotations(
 	file ChangeFile,
 	fileKey threadcore.ChangeEntryKey,
 	entry *changeDiffEntry,
-	fileNotes []threadcore.IndexedNote[ChangeReviewNote],
+	fileNotes []indexedReviewNote,
 	reduced bool,
 ) {
 	canComment := o.OnAddNote != nil || o.OnSendNoteNow != nil
@@ -682,5 +700,8 @@ func formatNoteLocation(note ChangeReviewNote) string {
 }
 
 func formatReviewNotes(notes []ChangeReviewNote) string {
-	return threadcore.FormatReviewNotes(notes, changeReviewNoteParts)
+	return threadcore.FormatReviewNotes(len(notes), func(i int) (string, int, int, string) {
+		n := notes[i]
+		return n.Path, n.Line, n.EndLine, n.Body
+	})
 }

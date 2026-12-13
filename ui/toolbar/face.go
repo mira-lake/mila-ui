@@ -3,6 +3,7 @@ package toolbar
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -10,35 +11,28 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func uiColorOps(tok *theme.Tokens) toolbarcore.ColorOps[s.Color] {
-	return toolbarcore.ColorOps[s.Color]{
-		Transparent: s.Transparent,
-		Alpha:       func(col s.Color) uint8 { return paintutil.TokenColor(tok, col).A },
-		Composite: func(fg, bg s.Color) s.Color {
-			return theme.Composite(paintutil.TokenColor(tok, fg), paintutil.TokenColor(tok, bg))
-		},
-		ContrastInk: func(bg, light, dark s.Color) s.Color {
-			return theme.ContrastInk(paintutil.TokenColor(tok, bg), paintutil.TokenColor(tok, light), paintutil.TokenColor(tok, dark))
-		},
-		ContrastRatio: func(fg, bg s.Color) float64 {
-			return theme.ContrastRatio(paintutil.TokenColor(tok, fg), paintutil.TokenColor(tok, bg))
-		},
-		OnFillFor: func(seed s.Color) s.Color {
-			return tok.ToneFromSeed(paintutil.TokenColor(tok, seed)).OnFill
-		},
-	}
+func toRGBA8(tok *theme.Tokens, c s.Color) colorcore.RGBA8 {
+	resolved := paintutil.TokenColor(tok, c)
+	return colorcore.RGBA8{R: resolved.R, G: resolved.G, B: resolved.B, A: resolved.A}
 }
 
-func inlineFacePalette(tok *theme.Tokens) toolbarcore.InlineFacePalette[s.Color] {
-	return toolbarcore.InlineFacePalette[s.Color]{
-		SurfaceCanvas: tok.Surface.Canvas, SurfaceBase: tok.Surface.Base, SurfaceRaised: tok.Surface.Raised,
-		SurfaceHover: tok.Surface.Hover, SurfacePressed: tok.Surface.Pressed,
-		BorderSubtle: tok.Border.Subtle, TextPrimary: tok.Text.Primary,
-		DisabledSurface: tok.Disabled.Surface, DisabledBorder: tok.Disabled.Border, DisabledText: tok.Disabled.Text,
-		DangerText: tok.Action.DangerText, DangerSurfaceHover: tok.Action.DangerSurfaceHover, DangerSurfacePressed: tok.Action.DangerSurfacePressed,
-		SelectionSurface: tok.Selection.Surface, SelectionSurfaceHover: tok.Selection.SurfaceHover, SelectionSurfacePressed: tok.Selection.SurfacePressed,
-		SelectionBorder: tok.Selection.Border, SelectionMark: tok.Selection.Mark, SelectionText: tok.Selection.Text,
-		Primary: tok.Action.Primary, PrimaryHover: tok.Action.PrimaryHover, PrimaryPressed: tok.Action.PrimaryPressed,
+func fromRGBA8(c colorcore.RGBA8) s.Color {
+	if c == (colorcore.RGBA8{}) {
+		return s.Transparent
+	}
+	return theme.SRGBA8(c.R, c.G, c.B, c.A)
+}
+
+func inlineFacePalette(tok *theme.Tokens) toolbarcore.InlineFacePalette {
+	return toolbarcore.InlineFacePalette{
+		SurfaceCanvas: toRGBA8(tok, tok.Surface.Canvas), SurfaceBase: toRGBA8(tok, tok.Surface.Base), SurfaceRaised: toRGBA8(tok, tok.Surface.Raised),
+		SurfaceHover: toRGBA8(tok, tok.Surface.Hover), SurfacePressed: toRGBA8(tok, tok.Surface.Pressed),
+		BorderSubtle: toRGBA8(tok, tok.Border.Subtle), TextPrimary: toRGBA8(tok, tok.Text.Primary),
+		DisabledSurface: toRGBA8(tok, tok.Disabled.Surface), DisabledBorder: toRGBA8(tok, tok.Disabled.Border), DisabledText: toRGBA8(tok, tok.Disabled.Text),
+		DangerText: toRGBA8(tok, tok.Action.DangerText), DangerSurfaceHover: toRGBA8(tok, tok.Action.DangerSurfaceHover), DangerSurfacePressed: toRGBA8(tok, tok.Action.DangerSurfacePressed),
+		SelectionSurface: toRGBA8(tok, tok.Selection.Surface), SelectionSurfaceHover: toRGBA8(tok, tok.Selection.SurfaceHover), SelectionSurfacePressed: toRGBA8(tok, tok.Selection.SurfacePressed),
+		SelectionBorder: toRGBA8(tok, tok.Selection.Border), SelectionMark: toRGBA8(tok, tok.Selection.Mark), SelectionText: toRGBA8(tok, tok.Selection.Text),
+		Primary: toRGBA8(tok, tok.Action.Primary), PrimaryHover: toRGBA8(tok, tok.Action.PrimaryHover), PrimaryPressed: toRGBA8(tok, tok.Action.PrimaryPressed),
 	}
 }
 
@@ -87,13 +81,13 @@ func applyInlineToolbarFace(
 		ReduceMotionFunc: reduced.Get,
 	}).FocusRingOffset(1)
 
-	faceMemo := ui.NewMemoFunc(func() *toolbarcore.InlineFaceResult[s.Color] {
+	faceMemo := ui.NewMemoFunc(func() *toolbarcore.InlineFaceResult {
 		tok := tokens.Get()
 		item := readItem()
 		meta := itemMeta(item)
 		dis := readVisualDisabled()
 		busy := readBusy()
-		snapshot := toolbarcore.ResolveInlineFace(uiColorOps(tok), inlineFacePalette(tok), toolbarcore.InlineFaceInput{
+		snapshot := toolbarcore.ResolveInlineFace(inlineFacePalette(tok), toolbarcore.InlineFaceInput{
 			Variant:         meta.Variant,
 			ButtonVariant:   meta.ButtonVariant(),
 			Danger:          item.Danger,
@@ -142,16 +136,19 @@ func applyInlineToolbarFace(
 		}
 		var stateOverrides []s.Attr
 		if res.ApplyBg {
-			attrs = append(attrs, s.Background(res.Background))
-			stateOverrides = append(stateOverrides, s.Background(res.Background))
+			bg := fromRGBA8(res.Background)
+			attrs = append(attrs, s.Background(bg))
+			stateOverrides = append(stateOverrides, s.Background(bg))
 		}
 		if res.ApplyBorder {
-			attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(res.Border))
-			stateOverrides = append(stateOverrides, s.BorderColor(res.Border))
+			border := fromRGBA8(res.Border)
+			attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(border))
+			stateOverrides = append(stateOverrides, s.BorderColor(border))
 		}
 		if res.ApplyText {
-			attrs = append(attrs, s.TextColor(res.Text))
-			stateOverrides = append(stateOverrides, s.TextColor(res.Text))
+			text := fromRGBA8(res.Text)
+			attrs = append(attrs, s.TextColor(text))
+			stateOverrides = append(stateOverrides, s.TextColor(text))
 		}
 		if len(stateOverrides) > 0 {
 			ov := s.Of(stateOverrides...)
@@ -175,6 +172,6 @@ func applyInlineToolbarFace(
 	})
 
 	return readers.Memo(func() s.Color {
-		return faceMemo.Get().Cutout
+		return fromRGBA8(faceMemo.Get().Cutout)
 	})
 }

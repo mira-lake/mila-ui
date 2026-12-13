@@ -1,9 +1,13 @@
 package statuscore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // Rect is a rectangle in display-independent units.
-type Rect struct{ X, Y, W, H float32 }
+type Rect = kernelbase.Rect
 
 // BarLayout specifies segment dimensions and ordering at a device scale.
 type BarLayout struct {
@@ -22,19 +26,13 @@ type BarGeometry struct {
 	minPaintW, Radius float32
 }
 
-// Matches reports whether the cached plot-local hit and anchor geometry can be
-// reused. Vertical movement only affects the paint rects computed during draw.
-func (g BarGeometry) Matches(r Rect, layout BarLayout) bool {
-	return g.layout == layout && g.raw.X == r.X && g.raw.W == r.W && g.raw.H == r.H
-}
-
 // Geometry aligns a segment strip to device pixels inside r.
 func (l BarLayout) Geometry(r Rect) BarGeometry {
 	count, scale := l.Count, l.Scale
 	if count <= 0 || r.W <= 0 || r.H <= 0 {
 		return BarGeometry{}
 	}
-	if scale <= 0 || math.IsNaN(float64(scale)) || math.IsInf(float64(scale), 0) {
+	if !kernelbase.PosFinite32(scale) {
 		scale = 1
 		l.Scale = 1
 	}
@@ -156,7 +154,7 @@ func (g BarGeometry) At(localX, localY float32) int {
 
 // BarHeight resolves the visual height of a strip or block strip in DIPs.
 func BarHeight(height float32, compact, block bool) float32 {
-	if math.IsNaN(float64(height)) || math.IsInf(float64(height), 0) || height <= 0 {
+	if !kernelbase.PosFinite32(height) {
 		if block {
 			if compact {
 				return 10

@@ -458,146 +458,37 @@ func FuzzSessionSourceTokenAndFocusMachine(f *testing.F) {
 				st.Epoch() != mEpoch ||
 				st.Draft != mDraft ||
 				st.Error() != mError ||
-				st.AnchorLost() != mAnchorLost ||
+				st.anchorLost != mAnchorLost ||
 				st.NeedsReturnFocus() != mReturnFocus ||
 				st.ActiveSource() != wantActiveSource {
 				t.Fatalf("op=%d state diverged from independent model:\ngot:  open=%v gen=%d epoch=%d draft=%q err=%q lost=%v retFocus=%v src=%+v\nwant: open=%v gen=%d epoch=%d draft=%q err=%q lost=%v retFocus=%v src=%+v",
 					op,
-					st.IsOpen(), st.OpenGeneration(), st.Epoch(), st.Draft, st.Error(), st.AnchorLost(), st.NeedsReturnFocus(), st.ActiveSource(),
+					st.IsOpen(), st.OpenGeneration(), st.Epoch(), st.Draft, st.Error(), st.anchorLost, st.NeedsReturnFocus(), st.ActiveSource(),
 					mOpen, mGen, mEpoch, mDraft, mError, mAnchorLost, mReturnFocus, wantActiveSource)
 			}
 		}
 	})
 }
 
-func FuzzPendingActionAndConfirmPipeline(f *testing.F) {
+func FuzzConfirmAndKeyRouting(f *testing.F) {
 	f.Add([]byte{0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7}, "doc", "Original", "Edited", "Invalid", false)
 	f.Add([]byte{0, 0xFF, 2, 0x01, 3, 0x07, 4, 0x00, 5, 0x0F, 7, 0x03}, "id", "Same", "Same", "", true)
 
 	f.Fuzz(func(t *testing.T, ops []byte, srcID, srcVal, editVal, errMsg string, confirmUnchanged bool) {
-		var p PendingAction
 		var st State
 		src := Source{ID: srcID, Revision: 1, Value: srcVal}
 		st.OpenDraft(src)
 
-		// Independent shadow model for PendingAction stage machine.
-		oracleKind := ActionNone
-		oracleStage := StageQueued
-		oracleGen := uint64(0)
-		oracleEpoch := uint64(0)
-		oracleVal := ""
-		oracleHasVal := false
-
-		clearOracle := func() {
-			oracleKind = ActionNone
-			oracleStage = StageQueued
-			oracleGen = 0
-			oracleEpoch = 0
-			oracleVal = ""
-			oracleHasVal = false
-		}
-
 		for i := 0; i+1 < len(ops) && i < 200; i += 2 {
-			op := ops[i] % 9
+			op := ops[i] % 2
 			flags := ops[i+1]
 			sessionCurrent := flags&1 != 0
 			busy := flags&2 != 0
-			hostAvail := flags&4 != 0
-			anchorAvail := flags&8 != 0
-			anchorLost := flags&16 != 0
 			composing := flags&32 != 0
 			multiline := flags&64 != 0
-			gen := uint64(1 + (flags & 1))
-			ep := uint64(1 + ((flags >> 1) & 1))
 
 			switch op {
-			case 0: // Queue
-				kind := ActionKind(flags % 3)
-				got := p.Queue(kind, gen, ep, sessionCurrent, busy)
-				want := oracleKind == ActionNone && sessionCurrent && kind != ActionNone && !(kind == ActionSubmit && busy)
-				if got != want {
-					t.Fatalf("Queue(%v, curr=%v, busy=%v) = %v, want %v", kind, sessionCurrent, busy, got, want)
-				}
-				if want {
-					oracleKind = kind
-					oracleStage = StageQueued
-					oracleGen = gen
-					oracleEpoch = ep
-					oracleVal = ""
-					oracleHasVal = false
-				}
-			case 1: // QueueSubmitText
-				got := p.QueueSubmitText(editVal, gen, ep, sessionCurrent, busy)
-				want := oracleKind == ActionNone && sessionCurrent && !busy
-				if got != want {
-					t.Fatalf("QueueSubmitText(curr=%v, busy=%v) = %v, want %v", sessionCurrent, busy, got, want)
-				}
-				if want {
-					oracleKind = ActionSubmit
-					oracleStage = StageQueued
-					oracleGen = gen
-					oracleEpoch = ep
-					oracleVal = editVal
-					oracleHasVal = true
-				}
-			case 2: // PrepareDispatch
-				stage, active := p.PrepareDispatch(busy, gen, ep)
-				if oracleKind == ActionNone {
-					if active {
-						t.Fatal("PrepareDispatch returned active=true when empty")
-					}
-				} else if oracleGen != gen || oracleEpoch != ep || (busy && oracleKind == ActionSubmit) {
-					clearOracle()
-					if active || p.value != "" || p.hasValue {
-						t.Fatalf("PrepareDispatch did not clear stale/busy action: active=%v p=%+v", active, p)
-					}
-				} else if !active || stage != oracleStage {
-					t.Fatalf("PrepareDispatch = (%v, %v), want (%v, true)", stage, active, oracleStage)
-				}
-			case 3: // AdvanceQueuedPaint
-				got := p.AdvanceQueuedPaint()
-				want := oracleKind != ActionNone && oracleStage == StageQueued
-				if got != want {
-					t.Fatalf("AdvanceQueuedPaint = %v, want %v", got, want)
-				}
-				if want {
-					oracleStage = StageArmed
-				}
-			case 4: // AdvanceArmedPaint
-				got := p.AdvanceArmedPaint(sessionCurrent, hostAvail, anchorAvail)
-				want := oracleKind != ActionNone && oracleStage == StageArmed
-				if got != want {
-					t.Fatalf("AdvanceArmedPaint = %v, want %v", got, want)
-				}
-				if want {
-					if !sessionCurrent || !hostAvail || !anchorAvail {
-						clearOracle()
-					} else {
-						oracleStage = StageReady
-					}
-				}
-			case 5: // TakeReady
-				kind, val, hasVal, ok := p.TakeReady(gen, ep, sessionCurrent, hostAvail, anchorLost, anchorAvail, busy)
-				wantOK := false
-				wantKind := ActionNone
-				wantVal := ""
-				wantHasVal := false
-				if oracleKind != ActionNone && oracleStage == StageReady {
-					savedKind, savedGen, savedEp, savedVal, savedHasVal := oracleKind, oracleGen, oracleEpoch, oracleVal, oracleHasVal
-					clearOracle()
-					if sessionCurrent && hostAvail && !anchorLost && anchorAvail &&
-						savedGen == gen && savedEp == ep &&
-						!(busy && savedKind == ActionSubmit) {
-						wantOK = true
-						wantKind = savedKind
-						wantVal = savedVal
-						wantHasVal = savedHasVal
-					}
-				}
-				if ok != wantOK || kind != wantKind || val != wantVal || hasVal != wantHasVal {
-					t.Fatalf("TakeReady = (%v, %q, %v, %v), want (%v, %q, %v, %v)", kind, val, hasVal, ok, wantKind, wantVal, wantHasVal, wantOK)
-				}
-			case 6: // EvaluateTextKey independent oracle
+			case 0: // EvaluateTextKey independent oracle
 				tk := TextKeyKind(flags % 3)
 				hasSubmitMod := flags&128 != 0
 				hasAnyMod := hasSubmitMod || (flags&4 != 0)
@@ -618,7 +509,7 @@ func FuzzPendingActionAndConfirmPipeline(f *testing.F) {
 				if sessionCurrent && !composing && tk == TextKeyEscape && (dec.Action != TextKeyClose || !dec.Consumed) {
 					t.Fatalf("active Escape did not close: %+v", dec)
 				}
-			case 7: // PrepareConfirm + FinishConfirm
+			case 1: // PrepareConfirm + FinishConfirm
 				st.OpenDraft(src)
 				sGen, sEp := st.OpenGeneration(), st.Epoch()
 				hasOnConfirm := flags&1 != 0
@@ -653,14 +544,6 @@ func FuzzPendingActionAndConfirmPipeline(f *testing.F) {
 							t.Fatal("FinishConfirm success contract violated")
 						}
 					}
-				}
-			case 8: // Assert PendingAction mirrors oracle and retains no stale string when empty.
-				if p.kind != oracleKind || p.stage != oracleStage || p.generation != oracleGen || p.epoch != oracleEpoch || p.value != oracleVal || p.hasValue != oracleHasVal {
-					t.Fatalf("PendingAction diverged: got %+v, want kind=%v stage=%v gen=%d ep=%d val=%q has=%v",
-						p, oracleKind, oracleStage, oracleGen, oracleEpoch, oracleVal, oracleHasVal)
-				}
-				if p.kind == ActionNone && (p.value != "" || p.hasValue) {
-					t.Fatalf("empty PendingAction retained string: %+v", p)
 				}
 			}
 		}

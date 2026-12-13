@@ -6,6 +6,8 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -212,6 +214,21 @@ func (s *NumberState) SyncLimits(minRaw, maxRaw, stepRaw string) (bool, error) {
 	return true, nil
 }
 
+// adoptParsed installs an already-parsed and canonically formatted exact value
+// directly without re-parsing or re-formatting formatted, retiring any active
+// edit or scrub session and advancing EditorGeneration identically to AdoptHost.
+func (s *NumberState) adoptParsed(formatted string, v *big.Int) {
+	s.retireSession()
+	s.editorGeneration++
+	s.shown = formatted
+	s.val.Set(v)
+	s.hasVal = true
+	s.canonicalStr = formatted
+	s.Draft = formatted
+	s.fault = s.rangeFault(&s.val)
+	s.nowF, s.nowFinite = exactDecimalFloat(&s.val, s.scale, formatted)
+}
+
 // AdoptHost synchronizes state with a new caller-owned string value, retiring
 // any active edit or scrub session and advancing EditorGeneration.
 func (s *NumberState) AdoptHost(raw string) {
@@ -304,7 +321,7 @@ func (s *NumberState) DisplaySlotWidth() float32 { return s.displaySlotW }
 
 // SetDisplaySlotWidth records a finite positive display slot width.
 func (s *NumberState) SetDisplaySlotWidth(w float32) {
-	if w > 0 && !math.IsNaN(float64(w)) && !math.IsInf(float64(w), 0) {
+	if kernelbase.PosFinite32(w) {
 		s.displaySlotW = w
 	}
 }
@@ -315,18 +332,9 @@ func (s *NumberState) EditWidth(measuredTextW float32) float32 {
 	if s.displaySlotW > 0 {
 		return s.displaySlotW
 	}
-	tw := float64(measuredTextW)
-	if math.IsNaN(tw) || math.IsInf(tw, 0) || tw < 0 {
-		tw = 0
-	}
+	tw := float64(kernelbase.NonNegFinite32(measuredTextW))
 	w := math.Ceil(tw) + numberEditWidthPad
-	if w < minNumberEditWidth {
-		return minNumberEditWidth
-	}
-	if w > maxNumberEditWidth {
-		return maxNumberEditWidth
-	}
-	return float32(w)
+	return float32(kernelbase.Clamp64(w, minNumberEditWidth, maxNumberEditWidth))
 }
 
 // Canonical returns the canonical formatted decimal for the current valid value,
@@ -672,7 +680,7 @@ func (s *NumberState) scrubTo(hostValue string, x float32, shift bool) (string, 
 	// Subtract in float32 before converting to float64 to preserve exact
 	// float32 deadzone rounding and opposite-sign MaxFloat32 overflow behavior.
 	dx := float64(x - s.scrubStartX)
-	if math.IsNaN(dx) || math.IsInf(dx, 0) || (!s.scrubMoved && math.Abs(dx) < scrubDeadzonePx) {
+	if !kernelbase.IsFinite64(dx) || (!s.scrubMoved && math.Abs(dx) < scrubDeadzonePx) {
 		return hostValue, false
 	}
 	s.scrubMoved = true
@@ -708,7 +716,7 @@ func (s *NumberState) ApplyDecimalDraft(hostValue string) (string, bool) {
 	formatted, fbuf := formatExactDecimalCached(s.fmtScratch, &s.calcTmp, s.scale, hostValue)
 	s.fmtScratch = fbuf
 	changed := formatted != hostValue
-	s.AdoptHost(formatted)
+	s.adoptParsed(formatted, &s.calcTmp)
 	if keepDraft != "" {
 		s.Draft = keepDraft
 	}
@@ -742,6 +750,6 @@ func (s *NumberState) StepDecimal(hostValue string, sign int64) (string, bool) {
 	formatted, fbuf := formatExactDecimalCached(s.fmtScratch, &s.calcTmp, s.scale, hostValue)
 	s.fmtScratch = fbuf
 	changed := formatted != hostValue
-	s.AdoptHost(formatted)
+	s.adoptParsed(formatted, &s.calcTmp)
 	return formatted, changed
 }

@@ -3,7 +3,9 @@ package dropzone
 import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 
 func (s *State) setNormalizedItems(incoming []Item) {
-	previousThumbs, gen := s.core.ResetLiveForReplace()
+	previousThumbs := s.thumbs
+	s.thumbs = thumbnailSelection{}
+	gen := s.core.ResetLiveForReplace()
 	plan := s.core.ReserveReplaceIDs(len(incoming), gen, func(i int) string {
 		return incoming[i].ID
 	})
@@ -19,8 +21,9 @@ func (s *State) setNormalizedItems(incoming []Item) {
 func (s *State) appendRestoredItem(item Item, previousThumbs thumbnailSelection, plan *dropzonecore.ReplaceIDPlan) {
 	entry := entryFromItem(item)
 	entry.NormalizeRestored()
-	owner := previousThumbs.uses[entry.Preview].owner
-	if entry.Preview == nil && dropzonecore.DecodableBitmapExtension(entry.Name, entry.MIMEType) {
+	preview := entryPreview(entry.Preview)
+	owner := previousThumbs.uses[preview].owner
+	if preview == nil && dropzonecore.DecodableBitmapExtension(entry.Name, entry.MIMEType) {
 		bmp := decodeCandidateBytes(entry.Path, entry.Data)
 		if s.core.Closed() {
 			if bmp != nil {
@@ -29,14 +32,15 @@ func (s *State) appendRestoredItem(item Item, previousThumbs thumbnailSelection,
 			return
 		}
 		if bmp != nil {
-			entry.Preview = bmp
+			preview = bmp
+			entry.Preview = previewValue(bmp)
 			owner = &candidatePreparation{}
 		}
 	}
 	entry.ID = s.core.ClaimReplaceID(plan, entry.ID)
-	s.core.Aux().retain(entry.Preview)
+	s.thumbs.retain(preview)
 	if owner != nil {
-		s.adoptThumbnail(entry.Preview, owner)
+		s.adoptThumbnail(preview, owner)
 	}
 	s.core.AppendLive(entry)
 }

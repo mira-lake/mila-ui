@@ -348,15 +348,7 @@ func computeBoundedAlloc(width, nativeMin float32, showA, showC bool, navSaved f
 func computeWorkbenchAlloc(width, minPane, gutter float32, showA, showC bool, navSaved float32, hasNav bool, toolSaved float32, hasTool bool) (alloc WorkbenchAlloc, toolRoom, left float32) {
 	width = sanitizePositive(width)
 	minPane = sanitizePositive(minPane)
-	gutter = sanitizePositive(gutter)
-	maxGutter := 2*float64(minPane) + 1
-	if float64(gutter) > maxGutter {
-		if maxGutter > math.MaxFloat32 {
-			gutter = math.MaxFloat32
-		} else {
-			gutter = float32(maxGutter)
-		}
-	}
+	gutter = clampGutter(float64(sanitizePositive(gutter)), minPane)
 
 	inset := (gutter - 1) / 2
 	panes := 1

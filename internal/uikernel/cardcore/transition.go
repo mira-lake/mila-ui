@@ -3,6 +3,8 @@ package cardcore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Outcome classifies the terminal execution status of a tool call for
@@ -50,11 +52,6 @@ func ClassifyOutcome(in OutcomeInput) Outcome {
 		return OutcomeStopped
 	}
 	return OutcomeNone
-}
-
-func easeOutCubic(t float32) float32 {
-	u := 1 - clamp01(t)
-	return 1 - u*u*u
 }
 
 // HandoffAction instructs the UI shell how to synchronize its native progress
@@ -260,7 +257,7 @@ func (st *StatusHandoff) Finish(progress float32, settled bool) (active bool, cl
 		st.withCheck = false
 		return false, 1
 	}
-	return true, clamp01(progress)
+	return true, kernelbase.Clamp01(progress)
 }
 
 // HandoffSlotFrame describes the visual layer opacities and scales inside the
@@ -287,7 +284,7 @@ func SampleHandoffSlot(active, withCheck, fromArc bool, progress float32) Handof
 	if !active {
 		return frame
 	}
-	p := clamp01(progress)
+	p := kernelbase.Clamp01(progress)
 	frame.ApplySettled = true
 	if withCheck {
 		const (
@@ -296,7 +293,7 @@ func SampleHandoffSlot(active, withCheck, fromArc bool, progress float32) Handof
 		)
 		switch {
 		case p < enterEnd:
-			u := easeOutCubic(p / enterEnd)
+			u := kernelbase.EaseOutCubic(p / enterEnd)
 			outAlpha := 1 - u
 			outScale := 1 - .18*u
 			if fromArc && outAlpha > .01 {
@@ -316,7 +313,7 @@ func SampleHandoffSlot(active, withCheck, fromArc bool, progress float32) Handof
 			frame.SettledAlpha = 0
 			frame.SettledScale = .78
 		default:
-			u := easeOutCubic((p - settleBeg) / (1 - settleBeg))
+			u := kernelbase.EaseOutCubic((p - settleBeg) / (1 - settleBeg))
 			checkAlpha := 1 - u
 			checkScale := 1 - .16*u
 			if checkAlpha > .01 {
@@ -329,7 +326,7 @@ func SampleHandoffSlot(active, withCheck, fromArc bool, progress float32) Handof
 		}
 		return frame
 	}
-	outT := easeOutCubic(clamp01(p / .68))
+	outT := kernelbase.EaseOutCubic(kernelbase.Clamp01(p / .68))
 	outAlpha := 1 - outT
 	outScale := 1 - .16*outT
 	if fromArc && outAlpha > .01 {
@@ -337,7 +334,7 @@ func SampleHandoffSlot(active, withCheck, fromArc bool, progress float32) Handof
 		frame.ArcAlpha = outAlpha
 		frame.ArcScale = outScale
 	}
-	inT := easeOutCubic(p)
+	inT := kernelbase.EaseOutCubic(p)
 	frame.SettledAlpha = inT
 	frame.SettledScale = .78 + .22*inT
 	return frame

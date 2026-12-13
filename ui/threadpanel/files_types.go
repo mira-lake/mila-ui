@@ -170,6 +170,7 @@ type FilesState struct {
 
 	fallbackPrefs     FilesPrefs
 	editorMenu        filesEditorMenuBools
+	treeView          filesTreeView
 	rootHandle        ui.Element
 	viewerHandle      ui.Element
 	dockedTreeHandle  ui.Element
@@ -209,8 +210,8 @@ type FilesState struct {
 	treeFilterMode     string
 	syncedRootPath     string
 	syncedTreeFilter   bool
-	syncedTreeSig      []threadcore.FileTreeSig[filetree.FileRef, *ui.SVG]
-	syncedTreeVisited  map[*filetree.FileNode]struct{}
+	syncedTreeSig      []threadcore.FileTreeSig
+	syncedTreeVisited  map[any]struct{}
 	syncedChangedCount int
 	syncedPathIndex    map[string]*filetree.FileNode
 	savedExpanded      map[string]bool
@@ -353,7 +354,20 @@ func (s *FilesState) tabMenuFlag(filePath string) *bool {
 }
 
 func (s *FilesState) pruneTabMenus(openFiles []string) {
-	threadcore.PruneStringMap(s.tabMenuOpen, openFiles)
+	if len(s.tabMenuOpen) == 0 {
+		return
+	}
+	threadcore.PruneStringKeys(openFiles, func(isLive func(string) bool) {
+		if isLive == nil {
+			clear(s.tabMenuOpen)
+			return
+		}
+		for k := range s.tabMenuOpen {
+			if !isLive(k) {
+				delete(s.tabMenuOpen, k)
+			}
+		}
+	})
 }
 
 func normalizeFilesTabSize(size int) int {

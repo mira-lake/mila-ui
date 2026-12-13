@@ -4,35 +4,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
-func TestAnchorAvailabilityEpochAndTargetTrackers(t *testing.T) {
-	var av AnchorAvailability
-	// Programmatic open before first committed layout (inView == false) stays available.
-	if av.Update(true, false, false) {
-		t.Fatal("initial pre-layout anchor should stay available")
-	}
-	if av.Update(true, false, true) {
-		t.Fatal("visible anchor should stay available")
-	}
-	if !av.Update(true, false, false) {
-		t.Fatal("mounted anchor disappearing from view must become unavailable")
-	}
-	if !av.Update(false, false, true) || !av.Update(true, true, true) {
-		t.Fatal("invalid or disabled anchor must be unavailable")
-	}
-
-	var ep EpochTracker[int]
-	if epoch, changed := ep.Sync(10); epoch != 0 || changed {
-		t.Fatalf("initial Sync = (%d, %v), want (0, false)", epoch, changed)
-	}
-	if epoch, changed := ep.Sync(10); epoch != 0 || changed {
-		t.Fatalf("same owner Sync = (%d, %v), want (0, false)", epoch, changed)
-	}
-	if epoch, changed := ep.Sync(20); epoch != 1 || !changed {
-		t.Fatalf("owner switch Sync = (%d, %v), want (1, true)", epoch, changed)
-	}
-
+func TestTargetTracker(t *testing.T) {
 	var tt TargetTracker
 	if tt.Sync(100) || tt.Sync(100) {
 		t.Fatal("initial or identical targetID must not report change")
@@ -232,6 +208,26 @@ type searchTestEntry struct {
 type searchTestGroup struct {
 	id    string
 	items []searchTestEntry
+}
+
+type searchTestGroupList []searchTestGroup
+
+func (g searchTestGroupList) GroupCount() int               { return len(g) }
+func (g searchTestGroupList) GroupID(gi int) string         { return g[gi].id }
+func (g searchTestGroupList) EntryCount(gi int) int         { return len(g[gi].items) }
+func (g searchTestGroupList) EntryID(gi, ii int) string     { return g[gi].items[ii].meta.ID }
+func (g searchTestGroupList) EntryDisabled(gi, ii int) bool { return g[gi].items[ii].meta.Disabled }
+func (g searchTestGroupList) EntryChildren(gi, ii int) GroupList {
+	if len(g[gi].items[ii].children) == 0 {
+		return nil
+	}
+	return searchTestGroupList(g[gi].items[ii].children)
+}
+func (g searchTestGroupList) SliceKey() any {
+	if len(g) == 0 {
+		return nil
+	}
+	return &g[0]
 }
 
 func filterSearchTestTree(scratch *SearchScratch, tree []searchTestGroup, query string) ([]FilteredGroup, [][]searchTestGroup) {
@@ -455,7 +451,7 @@ func TestSubmenuSearchStateAndFilterGroups(t *testing.T) {
 		t.Fatalf("FilterGroups steady-state allocs = %v, want 0", allocs)
 	}
 
-	// Verify containsFold edge cases against strings.ToLower oracle.
+	// Verify ContainsFold edge cases against strings.ToLower oracle.
 	for _, tc := range [][2]string{
 		{"", ""},
 		{"abc", ""},
@@ -466,8 +462,8 @@ func TestSubmenuSearchStateAndFilterGroups(t *testing.T) {
 		{"Über", "über"},
 	} {
 		want := strings.Contains(strings.ToLower(tc[0]), tc[1])
-		if got := containsFold(tc[0], tc[1]); got != want {
-			t.Fatalf("containsFold(%q, %q) = %v, want %v", tc[0], tc[1], got, want)
+		if got := kernelbase.ContainsFold(tc[0], tc[1]); got != want {
+			t.Fatalf("ContainsFold(%q, %q) = %v, want %v", tc[0], tc[1], got, want)
 		}
 	}
 }
@@ -499,16 +495,9 @@ func TestFilterGroupsDeepTreesDAGAndCycles(t *testing.T) {
 			if len(items) != 1 || !items[0].Promoted || len(items[0].Path.Deep) != depth {
 				t.Fatalf("depth %d: items = %+v", depth, items)
 			}
-			resolved, ancDis := ResolveEntryPath(
-				cur, CloneEntryPath(items[0].Path),
-				func(g *searchTestGroup) string { return g.id },
-				func(g *searchTestGroup) []searchTestEntry { return g.items },
-				func(e *searchTestEntry) string { return e.meta.ID },
-				func(e *searchTestEntry) bool { return e.meta.Disabled },
-				func(e *searchTestEntry) []searchTestGroup { return e.children },
-			)
-			if resolved != &leafGroup[0].items[0] || ancDis {
-				t.Fatalf("depth %d: ResolveEntryPath = (%p, %v), want (%p, false)", depth, resolved, ancDis, &leafGroup[0].items[0])
+			gl, gi, ii, ancDis := ResolveEntryPath(searchTestGroupList(cur), CloneEntryPath(items[0].Path))
+			if gl == nil || &gl.(searchTestGroupList)[gi].items[ii] != &leafGroup[0].items[0] || ancDis {
+				t.Fatalf("depth %d: ResolveEntryPath = (%v, %d, %d, %v), want (&leafGroup[0].items[0], false)", depth, gl, gi, ii, ancDis)
 			}
 			// Reset shrinks deep trackers > maxRetainedTrackerDepth while keeping normal depth reusable.
 			sc.Reset()
@@ -664,23 +653,23 @@ func TestContainsFoldLongRepetitiveASCII(t *testing.T) {
 	hitNeedle := strings.Repeat("a", 20000) + "b"
 	missNeedle := strings.Repeat("a", 20000) + "c"
 
-	if !containsFold(haystack, hitNeedle) {
+	if !kernelbase.ContainsFold(haystack, hitNeedle) {
 		t.Fatal("long repetitive ASCII match failed")
 	}
-	if !containsFold(upperHaystack, hitNeedle) {
+	if !kernelbase.ContainsFold(upperHaystack, hitNeedle) {
 		t.Fatal("long repetitive uppercase ASCII match failed")
 	}
-	if containsFold(haystack, missNeedle) {
+	if kernelbase.ContainsFold(haystack, missNeedle) {
 		t.Fatal("long repetitive ASCII mismatch unexpectedly matched")
 	}
-	// Boundary around shortASCIIQueryLimit.
-	exactShort := strings.Repeat("a", shortASCIIQueryLimit-1) + "b"
-	exactLong := strings.Repeat("a", shortASCIIQueryLimit) + "b"
+	// Boundary around short ASCII limit.
+	exactShort := strings.Repeat("a", 15) + "b"
+	exactLong := strings.Repeat("a", 16) + "b"
 	for _, needle := range []string{exactShort, exactLong} {
 		for _, hay := range []string{strings.Repeat("A", 64) + "B", strings.Repeat("A", 64) + "C"} {
 			want := strings.Contains(strings.ToLower(hay), needle)
-			if got := containsFold(hay, needle); got != want {
-				t.Fatalf("containsFold(len=%d, len=%d) = %v, want %v", len(hay), len(needle), got, want)
+			if got := kernelbase.ContainsFold(hay, needle); got != want {
+				t.Fatalf("ContainsFold(len=%d, len=%d) = %v, want %v", len(hay), len(needle), got, want)
 			}
 		}
 	}

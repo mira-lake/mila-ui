@@ -1,6 +1,10 @@
 package messagenavcore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const waveSigma2 = 2.2
 
@@ -64,7 +68,7 @@ func RailDimensions(coarsePointer bool) (width, pitch, inset float32) {
 // exceeding the requested or default height.
 func RailHeight(optHeight float32, entryCount int, pitch float32) float32 {
 	height := DefaultHeight(optHeight)
-	pitch = max(float32(0), finiteOrZero(pitch))
+	pitch = max(float32(0), kernelbase.FiniteOrZero32(pitch))
 	if entryCount < 0 {
 		entryCount = 0
 	}
@@ -74,8 +78,8 @@ func RailHeight(optHeight float32, entryCount int, pitch float32) float32 {
 // ComputeTickMetrics evaluates the resting staircase taper and Gaussian wave
 // response for one rail tick.
 func ComputeTickMetrics(rowIndex, activeIndex, cursor int, kind Kind, current, pending, over, keyboard, reduced bool, pointerY, pitch float32) TickMetrics {
-	pitch = finiteOrZero(pitch)
-	pointerY = finiteOrZero(pointerY)
+	pitch = kernelbase.FiniteOrZero32(pitch)
+	pointerY = kernelbase.FiniteOrZero32(pointerY)
 	distance := 0.0
 	activeWave := over
 	if keyboard {
@@ -162,14 +166,14 @@ func ComputeTickMetrics(rowIndex, activeIndex, cursor int, kind Kind, current, p
 // Snap 1 DIP resting hairlines onto an integer DIP row so thickness stays
 // uniform under fractional DPI and half-DIP parent offsets.
 func TickDrawRect(rectX, rectY, rectW, rectH, baseW, animW, animH, inset float32, rtl bool) (x, y, w, h float32) {
-	rectX = finiteOrZero(rectX)
-	rectY = finiteOrZero(rectY)
-	rectW = finiteOrZero(rectW)
-	rectH = finiteOrZero(rectH)
-	baseW = finiteOrZero(baseW)
-	animW = finiteOrZero(animW)
-	animH = finiteOrZero(animH)
-	inset = finiteOrZero(inset)
+	rectX = kernelbase.FiniteOrZero32(rectX)
+	rectY = kernelbase.FiniteOrZero32(rectY)
+	rectW = kernelbase.FiniteOrZero32(rectW)
+	rectH = kernelbase.FiniteOrZero32(rectH)
+	baseW = kernelbase.FiniteOrZero32(baseW)
+	animW = kernelbase.FiniteOrZero32(animW)
+	animH = kernelbase.FiniteOrZero32(animH)
+	inset = kernelbase.FiniteOrZero32(inset)
 
 	maxW := min(float32(28), max(baseW, rectW-inset-1))
 	drawW := min(maxW, max(float32(4), animW))
@@ -187,12 +191,12 @@ func TickDrawRect(rectX, rectY, rectW, rectH, baseW, animW, animH, inset float32
 // PreviewGeometry computes the rail preview tooltip width, maximum height, and
 // whether enough lateral space exists to attach beside the rail tick.
 func PreviewGeometry(winW, winH, anchorX, anchorW, edge, gap float32) (width, maxHeight float32, attachBeside bool) {
-	winW = finiteOrZero(winW)
-	winH = finiteOrZero(winH)
-	anchorX = finiteOrZero(anchorX)
-	anchorW = finiteOrZero(anchorW)
-	edge = finiteOrZero(edge)
-	gap = finiteOrZero(gap)
+	winW = kernelbase.FiniteOrZero32(winW)
+	winH = kernelbase.FiniteOrZero32(winH)
+	anchorX = kernelbase.FiniteOrZero32(anchorX)
+	anchorW = kernelbase.FiniteOrZero32(anchorW)
+	edge = kernelbase.FiniteOrZero32(edge)
+	gap = kernelbase.FiniteOrZero32(gap)
 
 	width = min(float32(288), max(float32(80), winW-80))
 	side := max(anchorX, winW-anchorX-anchorW) - edge - gap

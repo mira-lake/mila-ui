@@ -425,22 +425,6 @@ func DefaultKbdSpokenLabel(text string) string {
 	return ""
 }
 
-var parsedKeys = func() map[string]Key {
-	keys := make(map[string]Key)
-	for k := Key(1); k < Key(len(namedKeys)); k++ {
-		names := namedKeys[k]
-		for _, name := range []string{basicKeyName(k), names.token, names.cap, names.macCap} {
-			if name != "" {
-				keys[strings.ToLower(name)] = k
-			}
-		}
-		for _, alias := range strings.Fields(names.aliases) {
-			keys[alias] = k
-		}
-	}
-	return keys
-}()
-
 // parseKeyToken resolves a trimmed raw key token without allocating on ASCII or
 // known symbol inputs.
 func parseKeyToken(raw string) (Key, bool) {
@@ -461,15 +445,110 @@ func parseKeyToken(raw string) (Key, bool) {
 		buf[i] = b
 	}
 	if ascii {
-		key, ok := parsedKeys[string(buf[:len(raw)])]
-		return key, ok
+		return lookupKeyToken(string(buf[:len(raw)]))
 	}
 	// Known non-ASCII keycap symbols (↵, ⎋, ⌫, ⇥, ⌦, ←, →, ↑, ↓) are caseless.
-	if key, ok := parsedKeys[raw]; ok {
+	if key, ok := lookupKeyToken(raw); ok {
 		return key, true
 	}
-	key, ok := parsedKeys[strings.ToLower(raw)]
-	return key, ok
+	return lookupKeyToken(strings.ToLower(raw))
+}
+
+func lookupKeyToken(tok string) (Key, bool) {
+	if len(tok) == 1 {
+		b := tok[0]
+		if b >= 'a' && b <= 'z' {
+			return KeyA + Key(b-'a'), true
+		}
+		if b >= '0' && b <= '9' {
+			return Key0 + Key(b-'0'), true
+		}
+	}
+	switch tok {
+	case "f1":
+		return KeyF1, true
+	case "f2":
+		return KeyF2, true
+	case "f3":
+		return KeyF3, true
+	case "f4":
+		return KeyF4, true
+	case "f5":
+		return KeyF5, true
+	case "f6":
+		return KeyF6, true
+	case "f7":
+		return KeyF7, true
+	case "f8":
+		return KeyF8, true
+	case "f9":
+		return KeyF9, true
+	case "f10":
+		return KeyF10, true
+	case "f11":
+		return KeyF11, true
+	case "f12":
+		return KeyF12, true
+	case "enter", "↵", "return":
+		return KeyEnter, true
+	case "escape", "esc", "⎋":
+		return KeyEscape, true
+	case "backspace", "⌫":
+		return KeyBackspace, true
+	case "tab", "⇥":
+		return KeyTab, true
+	case "space", "spacebar":
+		return KeySpace, true
+	case "delete", "del", "⌦":
+		return KeyDelete, true
+	case "insert", "ins":
+		return KeyInsert, true
+	case "home":
+		return KeyHome, true
+	case "end":
+		return KeyEnd, true
+	case "pageup", "pgup":
+		return KeyPageUp, true
+	case "pagedown", "pgdn":
+		return KeyPageDown, true
+	case "arrowleft", "←", "left":
+		return KeyLeft, true
+	case "arrowright", "→", "right":
+		return KeyRight, true
+	case "arrowup", "↑", "up":
+		return KeyUp, true
+	case "arrowdown", "↓", "down":
+		return KeyDown, true
+	case "minus", "-", "_":
+		return KeyMinus, true
+	case "equal", "=", "+", "plus":
+		return KeyEqual, true
+	case "comma", ",":
+		return KeyComma, true
+	case "period", ".", "dot":
+		return KeyPeriod, true
+	case "slash", "/", "?":
+		return KeySlash, true
+	case "semicolon", ";", ":":
+		return KeySemicolon, true
+	case "quote", "'", `"`, "apostrophe":
+		return KeyQuote, true
+	case "bracketleft", "[", "lbracket":
+		return KeyBracketLeft, true
+	case "bracketright", "]", "rbracket":
+		return KeyBracketRight, true
+	case "backslash", `\`:
+		return KeyBackslash, true
+	case "backquote", "`", "~", "grave", "backtick":
+		return KeyBackquote, true
+	case "contextmenu", "menu":
+		return KeyContextMenu, true
+	case "browserback", "back":
+		return KeyBack, true
+	case "browserforward", "forward":
+		return KeyForward, true
+	}
+	return KeyUnknown, false
 }
 
 // PrimaryModifier returns the runtime primary shortcut modifier for platform

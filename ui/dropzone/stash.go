@@ -13,15 +13,21 @@ func (s *State) StashSelection() uint64 {
 	if s == nil || s.core.Closed() {
 		return 0
 	}
-	hasLiveAux := s.core.Aux().owned > 0
+	hasLiveAux := s.thumbs.owned > 0
 	if s.core.Len() == 0 && !hasLiveAux && !s.hasActiveCancels() {
 		return 0
 	}
 	s.cancelPreparation()
-	id, ok := s.core.Stash(hasLiveAux)
+	var stashedAux any
+	if len(s.thumbs.uses) > 0 || s.thumbs.owned > 0 {
+		copied := s.thumbs
+		stashedAux = &copied
+	}
+	id, ok := s.core.Stash(stashedAux, hasLiveAux)
 	if !ok {
 		return 0
 	}
+	s.thumbs = thumbnailSelection{}
 	s.notifyChange()
 	s.bump()
 	return id
@@ -43,9 +49,15 @@ func (s *State) RestoreSelection(id uint64) bool {
 		return false
 	}
 	s.cancelPreparation()
-	oldCancels, oldThumbnails, ok := s.core.Restore(id)
+	oldCancels, restoredAux, ok := s.core.Restore(id)
 	if !ok {
 		return false
+	}
+	oldThumbnails := s.thumbs
+	if restored, ok := restoredAux.(*thumbnailSelection); ok && restored != nil {
+		s.thumbs = *restored
+	} else {
+		s.thumbs = thumbnailSelection{}
 	}
 	oldThumbnails.retire(s)
 	dropzonecore.CancelUploads(oldCancels)
@@ -60,11 +72,13 @@ func (s *State) DiscardSelection(id uint64) {
 	if s == nil {
 		return
 	}
-	cancels, thumbnails, ok := s.core.Discard(id)
+	cancels, aux, ok := s.core.Discard(id)
 	if !ok {
 		return
 	}
-	thumbnails.retire(s)
+	if thumbnails, ok := aux.(*thumbnailSelection); ok && thumbnails != nil {
+		thumbnails.retire(s)
+	}
 	dropzonecore.CancelUploads(cancels)
 	s.bump()
 }
@@ -89,8 +103,10 @@ func (s *State) HasItem(itemID string) bool {
 }
 
 func (s *State) discardAllStashed() {
-	s.core.DiscardAllStashed(func(thumbnails thumbnailSelection, cancels map[string]func()) {
-		thumbnails.retire(nil)
+	s.core.DiscardAllStashed(func(aux any, cancels map[string]func()) {
+		if thumbnails, ok := aux.(*thumbnailSelection); ok && thumbnails != nil {
+			thumbnails.retire(nil)
+		}
 		dropzonecore.CancelUploads(cancels)
 	})
 }

@@ -300,42 +300,92 @@ func cloneArtifactsSnapshot(items []Artifact) []Artifact {
 	return out
 }
 
-func artifactID(a Artifact) string { return a.ID }
-
-func artifactKindCore(a Artifact) threadcore.ArtifactKind { return threadcore.ArtifactKind(a.Kind) }
-
-func artifactSiblingIDs(a Artifact) []string { return a.SiblingIDs }
-
 func prepareArtifacts(items []Artifact) ([]Artifact, map[string]Artifact) {
-	return threadcore.PrepareArtifacts(items, artifactID, latestUpdatedAt)
+	order, byIdx := threadcore.PrepareArtifacts(
+		len(items),
+		func(i int) string { return items[i].ID },
+		func(i int) time.Time { return latestUpdatedAt(items[i]) },
+	)
+	if len(order) == 0 {
+		return nil, nil
+	}
+	ordered := make([]Artifact, len(order))
+	for i, idx := range order {
+		ordered[i] = items[idx]
+	}
+	byID := make(map[string]Artifact, len(byIdx))
+	for id, idx := range byIdx {
+		byID[id] = items[idx]
+	}
+	return ordered, byID
 }
 
 // resolveArtifactWithSiblings resolves targetID and its referenced siblings using
 // the same deduplication precedence as prepareArtifacts without sorting or
 // filtering the full item slice during narrow detail-only repaints.
 func resolveArtifactWithSiblings(items []Artifact, targetID string) (Artifact, map[string]Artifact, bool) {
-	return threadcore.ResolveArtifactWithSiblings(items, targetID, artifactID, artifactSiblingIDs, latestUpdatedAt)
+	selIdx, byIdx, ok := threadcore.ResolveArtifactWithSiblings(
+		len(items),
+		targetID,
+		func(i int) string { return items[i].ID },
+		func(i int) []string { return items[i].SiblingIDs },
+		func(i int) time.Time { return latestUpdatedAt(items[i]) },
+	)
+	if !ok {
+		return Artifact{}, nil, false
+	}
+	byID := make(map[string]Artifact, len(byIdx))
+	for id, idx := range byIdx {
+		byID[id] = items[idx]
+	}
+	return items[selIdx], byID, true
 }
 
 func filterArtifacts(items []Artifact, kind ArtifactKind, query, currentSessionLabel string) []Artifact {
-	return threadcore.FilterArtifacts(items, threadcore.ArtifactKind(kind), query, artifactKindCore, func(item Artifact, needle string) bool {
-		return threadcore.ArtifactMatchesQuery(
-			item.Title,
-			item.SourceAgent,
-			item.TurnExcerpt,
-			currentSessionLabel,
-			needle,
-			len(item.Revisions),
-			func(i int) (string, string, string) {
-				r := item.Revisions[i]
-				return r.Path, r.Summary, r.Language
-			},
-		)
-	})
+	indices, all := threadcore.FilterArtifactIndices(
+		len(items),
+		threadcore.ArtifactKind(kind),
+		query,
+		func(i int) threadcore.ArtifactKind { return threadcore.ArtifactKind(items[i].Kind) },
+		func(i int, needle string) bool {
+			item := items[i]
+			return threadcore.ArtifactMatchesQuery(
+				item.Title,
+				item.SourceAgent,
+				item.TurnExcerpt,
+				currentSessionLabel,
+				needle,
+				len(item.Revisions),
+				func(rIdx int) (string, string, string) {
+					r := item.Revisions[rIdx]
+					return r.Path, r.Summary, r.Language
+				},
+			)
+		},
+	)
+	if all {
+		return items
+	}
+	filtered := make([]Artifact, len(indices))
+	for i, idx := range indices {
+		filtered[i] = items[idx]
+	}
+	return filtered
 }
 
 func resolveSiblings(item Artifact, byID map[string]Artifact) []Artifact {
-	return threadcore.ResolveSiblings(item.ID, item.SiblingIDs, byID)
+	ids := threadcore.ResolveSiblingIDs(item.ID, item.SiblingIDs, func(id string) bool {
+		_, ok := byID[id]
+		return ok
+	})
+	if len(ids) == 0 {
+		return nil
+	}
+	out := make([]Artifact, len(ids))
+	for i, id := range ids {
+		out[i] = byID[id]
+	}
+	return out
 }
 
 func truncatePreviewContent(content string) string {

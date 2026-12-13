@@ -1,6 +1,6 @@
 package diffviewercore
 
-import "math"
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 // Side identifies which side of a diff comparison a line or range belongs to.
 type Side uint8
@@ -65,12 +65,7 @@ func (r LineRange) Contains(side Side, line int) bool {
 }
 
 // Rect is a plain UI-independent rectangle in DIPs.
-type Rect struct {
-	X float32
-	Y float32
-	W float32
-	H float32
-}
+type Rect = kernelbase.Rect
 
 // AnnotationKey identifies the line where review annotations attach.
 type AnnotationKey struct {
@@ -82,13 +77,10 @@ type AnnotationKey struct {
 // provide a valid positive finite height for DiffViewer.
 const DefaultViewerHeight float32 = 340
 
-// ResolveViewerHeight clamps non-positive, NaN, or +Inf viewer heights to
+// ResolveViewerHeight clamps non-positive, NaN, or infinite viewer heights to
 // DefaultViewerHeight.
 func ResolveViewerHeight(h float32) float32 {
-	if !(h > 0) || math.IsInf(float64(h), 1) {
-		return DefaultViewerHeight
-	}
-	return h
+	return kernelbase.PosFiniteOrDefault32(h, DefaultViewerHeight)
 }
 
 // ContextLines normalizes the configured context-line count around hunks:
@@ -209,23 +201,4 @@ func (c *StatsCache) Commit(oldVer, newVer uint64, editable bool, hunks []Hunk, 
 // follow-up frame because attachment, hunk count, or comparison status changed.
 func (c *StatsCache) ShouldInvalidateToolbar(wasAttached bool, prevCount int, prevComparing bool) bool {
 	return (!wasAttached && (c.Count > 0 || c.Comparing)) || c.Count != prevCount || c.Comparing != prevComparing
-}
-
-func isFinite32(v float32) bool {
-	f := float64(v)
-	return !math.IsNaN(f) && !math.IsInf(f, 0)
-}
-
-func isFinite64(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
-
-func clamp01(v float32) float32 {
-	if !isFinite32(v) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
 }

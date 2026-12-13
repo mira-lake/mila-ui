@@ -159,7 +159,7 @@ func menuFooter(
 					label := func() string { return action().Label }
 					item := parts.Item().Label(label).Disabled(disMemo)
 					pressedSig := trackItemPressed(item)
-					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, func(tok *theme.Tokens, _ menucore.ItemStyleResult[s.Color]) s.Attr {
+					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
 						return s.Of(
 							s.Grow(1),
 							s.MinHeight(34),
@@ -184,8 +184,8 @@ func menuFooter(
 								dis := disMemo.Get()
 								hi := hiReader.Get()
 								pr := pressedSig.Get() && !dis
-								st := menucore.ResolveItemStyle(&uiColorOps, &pal, false, hi, pr, dis)
-								return menucore.ResolveFooterIconInk(&uiColorOps, &pal, st.Cutout, hi, dis)
+								st := menucore.ResolveItemStyle(&pal, false, hi, pr, dis)
+								return fromRGBA8(menucore.ResolveFooterIconInk(&pal, st.Cutout, hi, dis))
 							})
 							menuGlyph(iconReader, 14, inkReader, hiReader, tokens)
 						})

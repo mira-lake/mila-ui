@@ -1,6 +1,10 @@
 package keybindingscore
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
+)
 
 // Item describes a caller-owned keyboard shortcut binding row.
 type Item struct {
@@ -9,8 +13,8 @@ type Item struct {
 	Title        string
 	DefaultScope string
 	Scope        string
-	Default      Chord
-	Chord        Chord
+	Default      shortcutcore.Chord
+	Chord        shortcutcore.Chord
 	Custom       bool
 	SearchTerms  []string
 }
@@ -23,27 +27,21 @@ type ConflictIdentity struct {
 
 // IsGlobalScope reports whether scope applies globally ("", "*", "Always", "global").
 func IsGlobalScope(scope string) bool {
-	s := strings.TrimSpace(scope)
-	return s == "" || s == "*" || strings.EqualFold(s, "always") || strings.EqualFold(s, "global")
+	return shortcutcore.IsGlobalScope(scope)
 }
 
 // ScopesCollide reports whether two "When" scope expressions can be active at
 // the same time. Global scopes collide with all scopes; non-global scopes
 // collide when equal case-insensitively after trimming.
 func ScopesCollide(scopeA, scopeB string) bool {
-	a := strings.TrimSpace(scopeA)
-	b := strings.TrimSpace(scopeB)
-	if IsGlobalScope(a) || IsGlobalScope(b) {
-		return true
-	}
-	return strings.EqualFold(a, b)
+	return shortcutcore.ScopesCollide(scopeA, scopeB)
 }
 
 // NormalizeWhenJSON normalizes a scope expression for JSON export, returning an
 // empty string for global scopes so the "when" property is omitted.
 func NormalizeWhenJSON(scope string) string {
 	s := strings.TrimSpace(scope)
-	if IsGlobalScope(s) {
+	if shortcutcore.IsGlobalScope(s) {
 		return ""
 	}
 	return s
@@ -53,8 +51,8 @@ func NormalizeWhenJSON(scope string) string {
 // (or every item when excludeID is empty), whose non-zero Chord equals chord,
 // and whose Scope overlaps scope under scopesOverlap (defaulting to
 // ScopesCollide when nil).
-func FindConflicts(items []Item, excludeID, scope string, chord Chord, scopesOverlap func(a, b string) bool) []Item {
-	indices := FindConflictIndices(len(items), excludeID, scope, chord, scopesOverlap, func(i int) (string, string, Chord) {
+func FindConflicts(items []Item, excludeID, scope string, chord shortcutcore.Chord, scopesOverlap func(a, b string) bool) []Item {
+	indices := FindConflictIndices(len(items), excludeID, scope, chord, scopesOverlap, func(i int) (string, string, shortcutcore.Chord) {
 		it := items[i]
 		return it.ID, it.Scope, it.Chord
 	})
@@ -70,13 +68,13 @@ func FindConflicts(items []Item, excludeID, scope string, chord Chord, scopesOve
 
 // FindConflictIndices returns indices of overlapping bindings from an indexed
 // collection without requiring callers to copy items into []Item.
-func FindConflictIndices(n int, excludeID, scope string, chord Chord, scopesOverlap func(a, b string) bool, itemAt func(i int) (id, itemScope string, itemChord Chord)) []int {
+func FindConflictIndices(n int, excludeID, scope string, chord shortcutcore.Chord, scopesOverlap func(a, b string) bool, itemAt func(i int) (id, itemScope string, itemChord shortcutcore.Chord)) []int {
 	target := chord.Normalized()
 	if target.IsZero() {
 		return nil
 	}
 	if scopesOverlap == nil {
-		scopesOverlap = ScopesCollide
+		scopesOverlap = shortcutcore.ScopesCollide
 	}
 	var out []int
 	for i := range n {
@@ -91,13 +89,13 @@ func FindConflictIndices(n int, excludeID, scope string, chord Chord, scopesOver
 // FindNewScopeConflict returns the index of the first item (other than selfID)
 // whose chord matches chord and whose scope overlaps nextScope without already
 // overlapping oldScope, or -1 if no new overlap is introduced.
-func FindNewScopeConflict(n int, selfID, oldScope, nextScope string, chord Chord, scopesOverlap func(a, b string) bool, itemAt func(i int) (id, itemScope string, itemChord Chord)) int {
+func FindNewScopeConflict(n int, selfID, oldScope, nextScope string, chord shortcutcore.Chord, scopesOverlap func(a, b string) bool, itemAt func(i int) (id, itemScope string, itemChord shortcutcore.Chord)) int {
 	target := chord.Normalized()
 	if target.IsZero() {
 		return -1
 	}
 	if scopesOverlap == nil {
-		scopesOverlap = ScopesCollide
+		scopesOverlap = shortcutcore.ScopesCollide
 	}
 	for i := range n {
 		id, itemScope, itemChord := itemAt(i)
@@ -112,7 +110,7 @@ func FindNewScopeConflict(n int, selfID, oldScope, nextScope string, chord Chord
 // AddConfirmation tracks an explicit user "Use anyway" confirmation in an Add
 // binding flow so submission can verify every current conflict was covered.
 type AddConfirmation struct {
-	chord     Chord
+	chord     shortcutcore.Chord
 	scope     string
 	conflicts map[ConflictIdentity]struct{}
 }
@@ -122,14 +120,14 @@ func (c *AddConfirmation) Clear() {
 	if c == nil {
 		return
 	}
-	c.chord = Chord{}
+	c.chord = shortcutcore.Chord{}
 	c.scope = ""
 	clear(c.conflicts)
 	c.conflicts = nil
 }
 
 // Record stores an explicit confirmation for (scope, chord) covering conflicts.
-func (c *AddConfirmation) Record(scope string, chord Chord, conflicts []ConflictIdentity) {
+func (c *AddConfirmation) Record(scope string, chord shortcutcore.Chord, conflicts []ConflictIdentity) {
 	if c == nil {
 		return
 	}
@@ -147,7 +145,7 @@ func (c *AddConfirmation) Record(scope string, chord Chord, conflicts []Conflict
 // Covers reports whether c covers every conflict in current for (scope, chord).
 // When false, uncoveredIdx is the index in current of the first uncovered
 // conflict (or -1 if current is empty).
-func (c *AddConfirmation) Covers(scope string, chord Chord, current []ConflictIdentity) (allCovered bool, uncoveredIdx int) {
+func (c *AddConfirmation) Covers(scope string, chord shortcutcore.Chord, current []ConflictIdentity) (allCovered bool, uncoveredIdx int) {
 	if len(current) == 0 {
 		return true, -1
 	}

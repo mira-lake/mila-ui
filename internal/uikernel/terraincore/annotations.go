@@ -1,9 +1,13 @@
 package terraincore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // Rect is an annotation's stage-local rectangle, in device-independent pixels.
-type Rect struct{ X, Y, W, H float32 }
+type Rect = kernelbase.Rect
 
 // Size is a label's measured extent, supplied by the component's text engine.
 type Size struct{ W, H float32 }

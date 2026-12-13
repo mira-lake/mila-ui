@@ -1,9 +1,10 @@
 package pathcore
 
 import (
-	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // EntryDescriptor carries the minimal path and metadata view read from a
@@ -22,45 +23,44 @@ type entryIndexMeta struct {
 	pathKey   string
 }
 
-// EntrySnapshot is an immutable indexed directory listing that can be shared
-// safely between a picker state and a modal dialog draft without copying.
-type EntrySnapshot[T any] struct {
-	entries []T
-	meta    []entryIndexMeta
-	names   []string
-	style   Style
+// EntryIndex is an immutable indexed directory listing keyed by entry position
+// that can be shared safely between a picker state and a modal dialog draft
+// without copying.
+type EntryIndex struct {
+	meta  []entryIndexMeta
+	names []string
+	style Style
 }
 
-// BuildEntrySnapshot constructs an immutable indexed snapshot for entries under style.
-func BuildEntrySnapshot[T any](entries []T, style Style, read func(T) EntryDescriptor) EntrySnapshot[T] {
-	if len(entries) == 0 || read == nil {
-		return EntrySnapshot[T]{style: style}
+// BuildEntryIndex constructs an immutable index for count entries under style.
+func BuildEntryIndex(count int, style Style, read func(int) EntryDescriptor) EntryIndex {
+	if count <= 0 || read == nil {
+		return EntryIndex{style: style}
 	}
-	snap := EntrySnapshot[T]{entries: entries, style: style}
-	snap.meta = make([]entryIndexMeta, len(entries))
-	snap.names = make([]string, len(entries))
-	for i, e := range entries {
-		desc := read(e)
-		snap.names[i] = desc.Name
-		snap.meta[i] = entryIndexMeta{
+	idx := EntryIndex{
+		meta:  make([]entryIndexMeta, count),
+		names: make([]string, count),
+		style: style,
+	}
+	for i := range count {
+		desc := read(i)
+		idx.names[i] = desc.Name
+		idx.meta[i] = entryIndexMeta{
 			lowerName: strings.ToLower(desc.Name),
 			pathKey:   CanonicalPathKey(desc.Path, style),
 		}
 	}
-	return snap
+	return idx
 }
 
-// Entries returns the underlying entries slice.
-func (s EntrySnapshot[T]) Entries() []T { return s.entries }
-
 // Len returns the number of indexed entries.
-func (s EntrySnapshot[T]) Len() int { return len(s.entries) }
+func (s EntryIndex) Len() int { return len(s.meta) }
 
 // Names returns the pre-extracted entry base names.
-func (s EntrySnapshot[T]) Names() []string { return s.names }
+func (s EntryIndex) Names() []string { return s.names }
 
 // Style returns the path style used to build canonical path keys.
-func (s EntrySnapshot[T]) Style() Style { return s.style }
+func (s EntryIndex) Style() Style { return s.style }
 
 // CanonicalPathKey normalizes path under style and folds Unicode/ASCII case on
 // Windows so map keys agree with EqualPath semantics without collapsing
@@ -163,14 +163,15 @@ func (f *FavoriteSet) Reset() {
 	f.version++
 }
 
-// CachedRow holds one filtered, ranked entry together with its highlight spans
-// and resolved selectability metadata.
-type CachedRow[T any] struct {
-	Entry      T
-	Spans      []MatchSpan
-	Selectable bool
-	ContextRow bool
-	Favorite   bool
+// CachedRow holds one filtered, ranked entry index together with any
+// synthesized path, highlight spans, and resolved selectability metadata.
+type CachedRow struct {
+	Index        int
+	ResolvedPath string
+	Spans        []MatchSpan
+	Selectable   bool
+	ContextRow   bool
+	Favorite     bool
 }
 
 type filterCacheKey struct {
@@ -196,40 +197,41 @@ type nameValidationCache struct {
 	valid   bool
 }
 
-// FilterCache owns the active directory entry snapshot, incremental favorites
+// FilterCache owns the active directory entry index, incremental favorites
 // lookup, cached ranked filter results, path-to-row index, sibling name lookup,
 // and create-name validation cache.
-type FilterCache[T any] struct {
-	snapshot         EntrySnapshot[T]
+type FilterCache struct {
+	index            EntryIndex
 	favorites        FavoriteSet
 	sibling          siblingLookup
 	createValidation nameValidationCache
 
 	hasFilterCache    bool
+	filterVersion     uint64
 	cachedFilterKey   filterCacheKey
 	cachedExtensions  []string
-	cachedItems       []CachedRow[T]
+	cachedItems       []CachedRow
 	cachedHiddenCount int
 	cachedIndexByPath map[string]int
 }
 
-// SetEntries builds and installs a new indexed snapshot for entries under style,
+// SetEntries builds and installs a new EntryIndex for count entries under style,
 // invalidating derived filter, sibling, and name validation caches.
-func (c *FilterCache[T]) SetEntries(entries []T, style Style, read func(T) EntryDescriptor) {
+func (c *FilterCache) SetEntries(count int, style Style, read func(int) EntryDescriptor) {
 	if c == nil {
 		return
 	}
-	c.UseSnapshot(BuildEntrySnapshot(entries, style, read))
+	c.UseIndex(BuildEntryIndex(count, style, read))
 }
 
-// UseSnapshot installs an existing immutable EntrySnapshot and invalidates
-// derived caches.
-func (c *FilterCache[T]) UseSnapshot(snap EntrySnapshot[T]) {
+// UseIndex installs an existing immutable EntryIndex and invalidates derived caches.
+func (c *FilterCache) UseIndex(idx EntryIndex) {
 	if c == nil {
 		return
 	}
-	c.snapshot = snap
+	c.index = idx
 	c.hasFilterCache = false
+	c.filterVersion++
 	c.cachedItems = nil
 	c.cachedHiddenCount = 0
 	c.cachedIndexByPath = nil
@@ -239,57 +241,66 @@ func (c *FilterCache[T]) UseSnapshot(snap EntrySnapshot[T]) {
 	c.createValidation = nameValidationCache{}
 }
 
-// Snapshot returns the current immutable snapshot for sharing with drafts.
-func (c *FilterCache[T]) Snapshot() EntrySnapshot[T] {
+// Index returns the current immutable entry index for sharing with drafts.
+func (c *FilterCache) Index() EntryIndex {
 	if c == nil {
-		return EntrySnapshot[T]{}
+		return EntryIndex{}
 	}
-	return c.snapshot
+	return c.index
 }
 
-// Entries returns the active snapshot's raw entries.
-func (c *FilterCache[T]) Entries() []T {
+// EntryCount returns the number of indexed entries.
+func (c *FilterCache) EntryCount() int {
+	if c == nil {
+		return 0
+	}
+	return len(c.index.meta)
+}
+
+// EntryNames returns the pre-extracted base names of the active index.
+func (c *FilterCache) EntryNames() []string {
 	if c == nil {
 		return nil
 	}
-	return c.snapshot.entries
+	return c.index.names
 }
 
-// EntryNames returns the pre-extracted base names of the active snapshot.
-func (c *FilterCache[T]) EntryNames() []string {
-	if c == nil {
-		return nil
-	}
-	return c.snapshot.names
-}
-
-// EntryStyle returns the style under which the current snapshot was indexed.
-func (c *FilterCache[T]) EntryStyle() Style {
+// EntryStyle returns the style under which the current index was built.
+func (c *FilterCache) EntryStyle() Style {
 	if c == nil {
 		return StyleAuto
 	}
-	return c.snapshot.style
+	return c.index.style
 }
 
-// Reset clears the snapshot, derived caches, and favorites set.
-func (c *FilterCache[T]) Reset() {
+// FilterVersion returns a monotonic counter incremented whenever cached filter
+// rows change or are invalidated.
+func (c *FilterCache) FilterVersion() uint64 {
+	if c == nil {
+		return 0
+	}
+	return c.filterVersion
+}
+
+// Reset clears the index, derived caches, and favorites set.
+func (c *FilterCache) Reset() {
 	if c == nil {
 		return
 	}
-	c.UseSnapshot(EntrySnapshot[T]{})
+	c.UseIndex(EntryIndex{})
 	c.favorites.Reset()
 }
 
 // InvalidateCreateValidation clears the cached new-folder validation result.
-func (c *FilterCache[T]) InvalidateCreateValidation() {
+func (c *FilterCache) InvalidateCreateValidation() {
 	if c != nil {
 		c.createValidation = nameValidationCache{}
 	}
 }
 
-// ValidateCreateName validates name against the active snapshot's sibling names,
+// ValidateCreateName validates name against the active index's sibling names,
 // caching the result for repeated frames with identical inputs.
-func (c *FilterCache[T]) ValidateCreateName(name string, style Style) NameProblem {
+func (c *FilterCache) ValidateCreateName(name string, style Style) NameProblem {
 	if c == nil {
 		return ValidateEntryName(name, nil, style)
 	}
@@ -297,52 +308,54 @@ func (c *FilterCache[T]) ValidateCreateName(name string, style Style) NameProble
 	if !cached.valid || cached.name != name || cached.style != style {
 		*cached = nameValidationCache{
 			name: name, style: style, valid: true,
-			problem: ValidateEntryName(name, c.snapshot.names, style),
+			problem: ValidateEntryName(name, c.index.names, style),
 		}
 	}
 	return cached.problem
 }
 
-// FindSibling searches the unfiltered snapshot for an exact sibling match
+// FindSiblingIndex searches the unfiltered index for an exact sibling match
 // (case-insensitive on Windows, exact on POSIX), caching the last lookup.
-func (c *FilterCache[T]) FindSibling(name string, style Style) (T, bool) {
-	var zero T
-	if c == nil || len(c.snapshot.entries) == 0 {
-		return zero, false
+// It returns -1 when no sibling matches.
+func (c *FilterCache) FindSiblingIndex(name string, style Style) int {
+	if c == nil || len(c.index.meta) == 0 {
+		return -1
 	}
 	target := CreationName(name, style)
 	if target == "" {
-		return zero, false
+		return -1
 	}
 	if c.sibling.name != target || c.sibling.style != style {
-		var index int
+		index := -1
 		if style == StyleWindows {
-			index = slices.IndexFunc(c.snapshot.names, func(candidate string) bool {
-				return strings.EqualFold(candidate, target)
-			})
+			for i, candidate := range c.index.names {
+				if strings.EqualFold(candidate, target) {
+					index = i
+					break
+				}
+			}
 		} else {
-			index = slices.Index(c.snapshot.names, target)
+			index = kernelbase.StringsIndex(c.index.names, target)
 		}
 		c.sibling = siblingLookup{name: target, style: style, index: index}
 	}
-	if i := c.sibling.index; i >= 0 && i < len(c.snapshot.entries) {
-		return c.snapshot.entries[i], true
+	if i := c.sibling.index; i >= 0 && i < len(c.index.meta) {
+		return i
 	}
-	return zero, false
+	return -1
 }
 
 // Filter returns the cached ranked rows and hidden count for opts, recomputing
-// only when the snapshot, filter key, extensions, or favorites set changes.
-func (c *FilterCache[T]) Filter(
+// only when the index, filter key, extensions, or favorites set changes.
+func (c *FilterCache) Filter(
 	loadedDir string,
 	opts FilterOptions,
 	style Style,
 	favCount int,
 	favPathAt func(int) string,
-	read func(T) EntryDescriptor,
-	setPath func(*T, string),
-) ([]CachedRow[T], int) {
-	if c == nil || len(c.snapshot.entries) == 0 || read == nil {
+	read func(int) EntryDescriptor,
+) ([]CachedRow, int) {
+	if c == nil || len(c.index.meta) == 0 || read == nil {
 		return nil, 0
 	}
 	c.favorites.Sync(favCount, favPathAt, style)
@@ -355,18 +368,18 @@ func (c *FilterCache[T]) Filter(
 		showFilesInDirectoryMode: opts.ShowFilesInDirectoryMode,
 		favVersion:               c.favorites.Version(),
 	}
-	sameExtensions := slices.Equal(c.cachedExtensions, opts.AllowedExtensions)
+	sameExtensions := kernelbase.StringsEqual(c.cachedExtensions, opts.AllowedExtensions)
 	if c.hasFilterCache && c.cachedFilterKey == key && sameExtensions {
 		return c.cachedItems, c.cachedHiddenCount
 	}
 
-	entries := c.snapshot.entries
-	meta := c.snapshot.meta
-	cands := make([]EntryCandidate, len(entries))
-	resolvedKeys := make([]string, len(entries))
-	resolvedPaths := make([]string, len(entries))
-	for i, e := range entries {
-		desc := read(e)
+	meta := c.index.meta
+	n := len(meta)
+	cands := make([]EntryCandidate, n)
+	resolvedKeys := make([]string, n)
+	resolvedPaths := make([]string, n)
+	for i := range n {
+		desc := read(i)
 		m := meta[i]
 		pKey := m.pathKey
 		if desc.Path == "" && loadedDir != "" {
@@ -386,20 +399,17 @@ func (c *FilterCache[T]) Filter(
 		}
 	}
 	ranked, hiddenCount := FilterAndSort(cands, opts)
-	items := make([]CachedRow[T], len(ranked))
+	items := make([]CachedRow, len(ranked))
 	indexByPath := make(map[string]int, len(ranked))
 	for i, r := range ranked {
-		entry := entries[r.Index]
 		pKey := resolvedKeys[r.Index]
-		if full := resolvedPaths[r.Index]; full != "" && setPath != nil {
-			setPath(&entry, full)
-		}
-		items[i] = CachedRow[T]{
-			Entry:      entry,
-			Spans:      r.Spans,
-			Selectable: r.Selectable,
-			ContextRow: r.ContextRow,
-			Favorite:   cands[r.Index].Favorite,
+		items[i] = CachedRow{
+			Index:        r.Index,
+			ResolvedPath: resolvedPaths[r.Index],
+			Spans:        r.Spans,
+			Selectable:   r.Selectable,
+			ContextRow:   r.ContextRow,
+			Favorite:     cands[r.Index].Favorite,
 		}
 		if pKey != "" {
 			if _, exists := indexByPath[pKey]; !exists {
@@ -408,34 +418,49 @@ func (c *FilterCache[T]) Filter(
 		}
 	}
 	if !sameExtensions {
-		c.cachedExtensions = slices.Clone(opts.AllowedExtensions)
+		c.cachedExtensions = kernelbase.StringsClone(opts.AllowedExtensions)
 	}
 	c.cachedFilterKey = key
 	c.cachedItems = items
 	c.cachedHiddenCount = hiddenCount
 	c.cachedIndexByPath = indexByPath
 	c.hasFilterCache = true
+	c.filterVersion++
 	return items, hiddenCount
+}
+
+// FindIndexedRow looks up target in the cached canonical path index and returns
+// (rowIndex, true) when the index is populated. When the cache has no path
+// index yet, it returns (-1, false) so callers can fall back to linear scan.
+func (c *FilterCache) FindIndexedRow(target string, style Style, rowCount int) (int, bool) {
+	if target == "" || rowCount <= 0 {
+		return -1, true
+	}
+	if c == nil || len(c.cachedIndexByPath) == 0 {
+		return -1, false
+	}
+	if idx, ok := c.cachedIndexByPath[CanonicalPathKey(target, style)]; ok && idx < rowCount {
+		return idx, true
+	}
+	return -1, true
 }
 
 // FindRowByPath locates target in rows using the cached canonical path index
 // when populated, falling back to linear comparison otherwise. Returns -1 when
 // target is empty, rows is empty, or no match exists.
-func (c *FilterCache[T]) FindRowByPath(rows []CachedRow[T], target string, style Style, pathOf func(T) string) int {
-	if target == "" || len(rows) == 0 {
-		return -1
+func (c *FilterCache) FindRowByPath(rows []CachedRow, target string, style Style, pathAt func(int) string) int {
+	if idx, indexed := c.FindIndexedRow(target, style, len(rows)); indexed {
+		return idx
 	}
-	if c != nil && len(c.cachedIndexByPath) > 0 {
-		if idx, ok := c.cachedIndexByPath[CanonicalPathKey(target, style)]; ok && idx < len(rows) {
-			return idx
-		}
-		return -1
-	}
-	if pathOf == nil {
+	if pathAt == nil {
 		return -1
 	}
 	for i := range rows {
-		if EqualPath(pathOf(rows[i].Entry), target, style) {
+		p := rows[i].ResolvedPath
+		if p == "" {
+			p = pathAt(rows[i].Index)
+		}
+		if EqualPath(p, target, style) {
 			return i
 		}
 	}
@@ -443,7 +468,7 @@ func (c *FilterCache[T]) FindRowByPath(rows []CachedRow[T], target string, style
 }
 
 // FirstSelectableIndex returns the index of the first selectable row, or -1 if none.
-func FirstSelectableIndex[T any](rows []CachedRow[T]) int {
+func FirstSelectableIndex(rows []CachedRow) int {
 	for i := range rows {
 		if rows[i].Selectable {
 			return i

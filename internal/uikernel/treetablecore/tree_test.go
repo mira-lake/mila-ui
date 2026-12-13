@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"unsafe"
@@ -12,6 +11,19 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/treetablecore"
 )
+
+func receiveChildren(tr *treetablecore.Tree, req treetablecore.Request, rows []treetablecore.Row, loadErr error) error {
+	_, err := treetablecore.ReceiveChildrenFunc(tr, req, rows, loadErr, func(r treetablecore.Row) treetablecore.RowInput[treetablecore.Row] {
+		return treetablecore.RowInput[treetablecore.Row]{
+			ID:          r.ID,
+			Label:       r.Label,
+			Children:    r.Children,
+			HasChildren: r.HasChildren,
+			Disabled:    r.Disabled,
+		}
+	})
+	return err
+}
 
 func sampleRows() []treetablecore.Row {
 	return []treetablecore.Row{
@@ -36,10 +48,10 @@ func sampleRows() []treetablecore.Row {
 
 func TestNilTreeSafeQueriesAndErrors(t *testing.T) {
 	var tr *treetablecore.Tree
-	if !tr.Closed() || tr.HasDisabled() || tr.Nodes() != nil || tr.Node("a") != nil || tr.Roots() != nil {
+	if !tr.Closed() || tr.Node("a") != nil {
 		t.Fatal("nil tree returned unexpected state")
 	}
-	if tr.Revision() != 0 || tr.Generation() != 0 || tr.Branch("a") || tr.Label("a") != "" ||
+	if tr.Generation() != 0 || tr.Branch("a") || tr.Label("a") != "" ||
 		tr.HasChildren("a") || tr.LoadState("a") != treetablecore.LoadReady || tr.LoadError("a") != "" ||
 		tr.HasAncestor("a", "b") {
 		t.Fatal("nil tree returned unexpected metadata")
@@ -50,7 +62,7 @@ func TestNilTreeSafeQueriesAndErrors(t *testing.T) {
 	if _, ok := tr.RequestChildren("a"); ok {
 		t.Fatal("nil RequestChildren should return false")
 	}
-	if err := tr.ReceiveChildren(treetablecore.Request{}, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
+	if err := receiveChildren(tr, treetablecore.Request{}, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
 		t.Fatalf("nil ReceiveChildren = %v, want ErrStaleRequest", err)
 	}
 	if tr.CheckState("a") != treetablecore.CheckOff || tr.AllCheckState() != treetablecore.CheckOff ||
@@ -61,9 +73,8 @@ func TestNilTreeSafeQueriesAndErrors(t *testing.T) {
 	}
 	if tr.OrderDirty(treetablecore.SortOrder{}) || tr.PrepareOrder(treetablecore.SortOrder{}, nil, nil) ||
 		tr.RootOrder() != nil || tr.ChildrenOrder(treetablecore.Key{}) != nil ||
-		tr.VisibleIndex(treetablecore.Key{}, nil) != -1 || tr.VisibleKeys(nil) != nil ||
-		tr.FirstNewlyExpanded(nil, nil) != (treetablecore.Key{}) || tr.Filter("a") != nil {
-		t.Fatal("nil tree order/filter queries failed")
+		tr.VisibleIndex(treetablecore.Key{}, nil) != -1 || tr.VisibleKeys(nil) != nil {
+		t.Fatal("nil tree order queries failed")
 	}
 	tr.ForEachLoadedBranch(func(string) { t.Fatal("unexpected callback on nil tree") })
 	tr.PruneOpen(nil, nil, nil, false)
@@ -161,12 +172,12 @@ func TestRequestAndReceiveChildrenLifecycle(t *testing.T) {
 		t.Fatal("duplicate request while in flight succeeded")
 	}
 	// Foreign owner must reject request.
-	if err := other.ReceiveChildren(req, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
+	if err := receiveChildren(other, req, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
 		t.Fatalf("foreign ReceiveChildren = %v, want ErrStaleRequest", err)
 	}
 
 	// Load error transitions to LoadFailed and records message.
-	if err := tr.ReceiveChildren(req, nil, errors.New("network timeout")); err != nil {
+	if err := receiveChildren(tr, req, nil, errors.New("network timeout")); err != nil {
 		t.Fatalf("loadErr reply returned error: %v", err)
 	}
 	if tr.LoadState("legacy") != treetablecore.LoadFailed || tr.LoadError("legacy") != "network timeout" {
@@ -178,11 +189,11 @@ func TestRequestAndReceiveChildrenLifecycle(t *testing.T) {
 	if !ok || tr.LoadError("legacy") != "" {
 		t.Fatal("retry did not start cleanly")
 	}
-	if err := tr.ReceiveChildren(req, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
+	if err := receiveChildren(tr, req, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
 		t.Fatalf("superseded request returned %v", err)
 	}
 	// Duplicate ID colliding with another branch fails visibly and preserves tree.
-	if err := tr.ReceiveChildren(retry, []treetablecore.Row{{ID: "platform"}}, nil); err == nil {
+	if err := receiveChildren(tr, retry, []treetablecore.Row{{ID: "platform"}}, nil); err == nil {
 		t.Fatal("accepted colliding child ID")
 	}
 	if tr.LoadState("legacy") != treetablecore.LoadFailed || tr.LoadError("legacy") == "" || tr.Label("platform") != "Platform" {
@@ -194,7 +205,7 @@ func TestRequestAndReceiveChildrenLifecycle(t *testing.T) {
 	if !ok {
 		t.Fatal("second retry failed")
 	}
-	if err := tr.ReceiveChildren(retry2, []treetablecore.Row{{ID: "l1", Label: "Legacy 1"}, {ID: "l2", Label: "Legacy 2"}}, nil); err != nil {
+	if err := receiveChildren(tr, retry2, []treetablecore.Row{{ID: "l1", Label: "Legacy 1"}, {ID: "l2", Label: "Legacy 2"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if tr.LoadState("legacy") != treetablecore.LoadReady || tr.Label("l1") != "Legacy 1" || tr.Node("l1").Depth != 1 || tr.Node("l1").Parent != "legacy" {
@@ -206,7 +217,7 @@ func TestRequestAndReceiveChildrenLifecycle(t *testing.T) {
 	if !ok {
 		t.Fatal("refresh failed")
 	}
-	if err := tr.ReceiveChildren(refresh, nil, errors.New("offline")); err != nil {
+	if err := receiveChildren(tr, refresh, nil, errors.New("offline")); err != nil {
 		t.Fatal(err)
 	}
 	if tr.Label("l1") != "Legacy 1" || tr.LoadState("legacy") != treetablecore.LoadFailed {
@@ -221,7 +232,7 @@ func TestRequestAndReceiveChildrenLifecycle(t *testing.T) {
 	if err := tr.ReplaceRows(sampleRows()); err != nil {
 		t.Fatal(err)
 	}
-	if err := tr.ReceiveChildren(inflight, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
+	if err := receiveChildren(tr, inflight, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
 		t.Fatalf("ReplaceRows did not supersede request: %v", err)
 	}
 
@@ -238,7 +249,7 @@ func TestRequestAndReceiveChildrenLifecycle(t *testing.T) {
 	if err := tr.ReplaceRows(sampleRows()); !errors.Is(err, treetablecore.ErrClosed) {
 		t.Fatalf("ReplaceRows after Close = %v", err)
 	}
-	if err := tr.ReceiveChildren(finalReq, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
+	if err := receiveChildren(tr, finalReq, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
 		t.Fatalf("ReceiveChildren after Close = %v", err)
 	}
 }
@@ -279,7 +290,7 @@ func TestPointerPreservationAndStorageRelease(t *testing.T) {
 	if !ok {
 		t.Fatal("could not refresh root")
 	}
-	if err := tr.ReceiveChildren(req, []treetablecore.Row{{ID: "r-00"}, {ID: "fresh"}}, nil); err != nil {
+	if err := receiveChildren(tr, req, []treetablecore.Row{{ID: "r-00"}, {ID: "fresh"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if tr.Node("r-00") != keptNode {
@@ -298,13 +309,10 @@ func TestPointerPreservationAndStorageRelease(t *testing.T) {
 	// Large branch reply triggers index rebuild while preserving surviving node pointers.
 	bigNode := tr.Node("big")
 	req2, _ := tr.RequestChildren("big")
-	if err := tr.ReceiveChildren(req2, nil, nil); err != nil {
+	if err := receiveChildren(tr, req2, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if tr.Node("big") != bigNode || tr.Node("r-00") != keptNode {
 		t.Fatal("large rebuild failed to preserve surviving node pointers")
-	}
-	if got := tr.Roots(); !slices.Equal(got, []string{"root", "big"}) {
-		t.Fatalf("roots = %v", got)
 	}
 }

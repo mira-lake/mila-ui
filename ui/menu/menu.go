@@ -490,15 +490,46 @@ type popupLevelEnv struct {
 	onAnchorRetired func()
 }
 
+type menuGroupSlice []MenuGroup
+
+// GroupCount returns the number of menu groups.
+func (s menuGroupSlice) GroupCount() int { return len(s) }
+
+// GroupID returns the identifier of group gi.
+func (s menuGroupSlice) GroupID(gi int) string { return s[gi].ID }
+
+// EntryCount returns the number of items in group gi.
+func (s menuGroupSlice) EntryCount(gi int) int { return len(s[gi].Items) }
+
+// EntryID returns the identifier of entry ii in group gi.
+func (s menuGroupSlice) EntryID(gi, ii int) string { return s[gi].Items[ii].ID }
+
+// EntryDisabled reports whether entry ii in group gi is disabled.
+func (s menuGroupSlice) EntryDisabled(gi, ii int) bool { return s[gi].Items[ii].Disabled }
+
+// EntryChildren returns the submenu groups of entry ii in group gi, or nil.
+func (s menuGroupSlice) EntryChildren(gi, ii int) menucore.GroupList {
+	ch := s[gi].Items[ii].Children
+	if len(ch) == 0 {
+		return nil
+	}
+	return menuGroupSlice(ch)
+}
+
+// SliceKey returns the backing array pointer for cycle detection.
+func (s menuGroupSlice) SliceKey() any {
+	if len(s) == 0 {
+		return nil
+	}
+	return &s[0]
+}
+
 func resolveMenuEntry(groups []MenuGroup, path menucore.EntryPath) (*Entry, bool) {
-	return menucore.ResolveEntryPath(
-		groups, path,
-		func(g *MenuGroup) string { return g.ID },
-		func(g *MenuGroup) []Entry { return g.Items },
-		func(e *Entry) string { return e.ID },
-		func(e *Entry) bool { return e.Disabled },
-		func(e *Entry) []MenuGroup { return e.Children },
-	)
+	gl, gi, ii, ancDis := menucore.ResolveEntryPath(menuGroupSlice(groups), path)
+	if gi < 0 || ii < 0 {
+		return nil, ancDis
+	}
+	return &gl.(menuGroupSlice)[gi].Items[ii], ancDis
 }
 
 func resolveMenuEntryWithIndex(groups []MenuGroup, step menucore.PathStep) (*Entry, int, int, bool) {
@@ -515,14 +546,11 @@ func resolveMenuEntryWithIndex(groups []MenuGroup, step menucore.PathStep) (*Ent
 }
 
 func resolveMenuGroup(groups []MenuGroup, ancestors []menucore.PathStep, targetGroup menucore.IdentityKey) *MenuGroup {
-	return menucore.ResolveGroupPath(
-		groups, ancestors, targetGroup,
-		func(g *MenuGroup) string { return g.ID },
-		func(g *MenuGroup) []Entry { return g.Items },
-		func(e *Entry) string { return e.ID },
-		func(e *Entry) bool { return e.Disabled },
-		func(e *Entry) []MenuGroup { return e.Children },
-	)
+	gl, gi := menucore.ResolveGroupPath(menuGroupSlice(groups), ancestors, targetGroup)
+	if gi < 0 {
+		return nil
+	}
+	return &gl.(menuGroupSlice)[gi]
 }
 
 // resolveLiveLevel walks prefixSteps from the live root groups and root

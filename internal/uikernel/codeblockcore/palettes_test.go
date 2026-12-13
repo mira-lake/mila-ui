@@ -23,18 +23,18 @@ func TestBuiltInStylesAndResolution(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		style  Style
-		preset string
+		scheme SyntaxScheme
 		want   Style
 	}{
-		{"", "mist-slate", "github"},
-		{"", "midnight-slate", "tokyo-night"},
-		{"", "", "mila"},
-		{"", "other", "mila"},
-		{"dracula", "mist-slate", "dracula"},
-		{"unknown", "mist-slate", "mila"},
+		{"", SyntaxCoolLight, "github"},
+		{"", SyntaxCoolDark, "tokyo-night"},
+		{"", SyntaxDefault, "mila"},
+		{"", SyntaxScheme(99), "mila"},
+		{"dracula", SyntaxCoolLight, "dracula"},
+		{"unknown", SyntaxCoolLight, "mila"},
 	} {
-		if got := ResolveStyleForPreset(tc.style, tc.preset); got != tc.want {
-			t.Errorf("ResolveStyleForPreset(%q, %q) = %q, want %q", tc.style, tc.preset, got, tc.want)
+		if got := ResolveStyleForScheme(tc.style, tc.scheme); got != tc.want {
+			t.Errorf("ResolveStyleForScheme(%q, %d) = %q, want %q", tc.style, tc.scheme, got, tc.want)
 		}
 	}
 }

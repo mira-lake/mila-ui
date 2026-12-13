@@ -322,7 +322,6 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 		}
 		var st splitcore.DividerState
 		cur := initW
-		st.Sync(true, true, false)
 
 		// Independent state-machine oracle derived strictly from input events
 		// (never copies st.Dragging() from the system under test).
@@ -331,7 +330,6 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 		var oracleSuppressed bool
 		var oracleStart float32
 		var oracleOvershoot float32
-		var oracleGen uint64
 
 		clamp64To32 := func(v float64) float32 {
 			if math.IsNaN(v) {
@@ -349,13 +347,8 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 		for i := 0; i < len(ops) && i < 64; i++ {
 			op := ops[i]
 			geom := splitcore.ComputeDividerGeometry(cur, true, reset, minPane, room, 6, rtl)
-			switch op % 15 {
-			case 0: // Sync active no-op
-				val, ok := st.Sync(true, true, false)
-				if ok || val != 0 {
-					t.Fatalf("step %d: steady Sync unexpectedly rolled back: (%v,%v)", i, val, ok)
-				}
-			case 1: // Held drag with finite dx
+			switch op % 12 {
+			case 0: // Held drag with finite dx
 				dx := float32(int(op)-128) * 3
 				res := st.StepPointer(splitcore.DividerPointerInput{
 					Held: true, DX: dx, Current: cur, Geometry: geom, MinPane: minPane,
@@ -406,7 +399,7 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 						t.Fatalf("step %d: zero-dx Held wrote %+v", i, res)
 					}
 				}
-			case 2: // Drag release (End)
+			case 1: // Drag release (End)
 				res := st.StepPointer(splitcore.DividerPointerInput{
 					Ended: true, Current: cur, Geometry: geom, MinPane: minPane,
 				})
@@ -427,7 +420,7 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 					oracleDragChanged = false
 					oracleOvershoot = 0
 				}
-			case 3: // Cancel press -> restores exact dragStart bitwise if dragging
+			case 2: // Cancel press -> restores exact dragStart bitwise if dragging
 				res := st.StepPointer(splitcore.DividerPointerInput{
 					Canceled: true, Current: cur, Geometry: geom, MinPane: minPane,
 				})
@@ -450,7 +443,7 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 					oracleDragChanged = false
 					oracleOvershoot = 0
 				}
-			case 4: // Escape cancel
+			case 3: // Escape cancel
 				val, ok := st.CancelByEscape()
 				if ok != oracleDragging {
 					t.Fatalf("step %d: CancelByEscape ok=%v want %v", i, ok, oracleDragging)
@@ -465,7 +458,7 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 					oracleOvershoot = 0
 					oracleSuppressed = true
 				}
-			case 5: // DoubleClickReset
+			case 4: // DoubleClickReset
 				w, shouldWrite, shouldCommit := st.DoubleClickReset(cur, minPane, geom.Reset)
 				before := cur
 				if oracleDragging {
@@ -484,8 +477,8 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 				oracleDragChanged = false
 				oracleOvershoot = 0
 				oracleSuppressed = false
-			case 6, 7, 8, 9, 10: // Keyboard steps
-				action := splitcore.DividerKeyAction((op % 15) - 6)
+			case 5, 6, 7, 8, 9: // Keyboard steps
+				action := splitcore.DividerKeyAction((op % 12) - 5)
 				next, changed := st.StepKey(action, cur, minPane, 10, geom)
 				var wantTarget float32
 				switch action {
@@ -506,42 +499,7 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 				if changed {
 					cur = next
 				}
-			case 11: // Binding swap via Sync -> retires generation & restores dragStart
-				val, ok := st.Sync(true, true, true)
-				oracleGen++
-				if ok != oracleDragging {
-					t.Fatalf("step %d: binding swap rollback ok=%v want %v", i, ok, oracleDragging)
-				}
-				if oracleDragging {
-					if math.Float32bits(val) != math.Float32bits(oracleStart) {
-						t.Fatalf("step %d: binding swap rollback %v != %v", i, val, oracleStart)
-					}
-					cur = val
-				}
-				oracleDragging = false
-				oracleDragChanged = false
-				oracleOvershoot = 0
-				oracleSuppressed = false
-			case 12: // View loss via Sync -> restores dragStart, then reactivate
-				val, ok := st.Sync(false, false, false)
-				oracleGen++
-				if ok != oracleDragging {
-					t.Fatalf("step %d: view loss rollback ok=%v want %v", i, ok, oracleDragging)
-				}
-				if oracleDragging {
-					if math.Float32bits(val) != math.Float32bits(oracleStart) {
-						t.Fatalf("step %d: view loss rollback %v != %v", i, val, oracleStart)
-					}
-					cur = val
-				}
-				oracleDragging = false
-				oracleDragChanged = false
-				oracleOvershoot = 0
-				oracleSuppressed = false
-				if val2, ok2 := st.Sync(true, true, false); ok2 || val2 != 0 {
-					t.Fatalf("step %d: reactivate Sync rolled back (%v,%v)", i, val2, ok2)
-				}
-			case 13: // Unmount CancelDrag
+			case 10: // Unmount CancelDrag
 				val, ok := st.CancelDrag()
 				if ok != oracleDragging {
 					t.Fatalf("step %d: CancelDrag ok=%v want %v", i, ok, oracleDragging)
@@ -555,7 +513,7 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 				oracleDragging = false
 				oracleDragChanged = false
 				oracleOvershoot = 0
-			case 14: // Default (no held/ended/canceled)
+			case 11: // Default (no held/ended/canceled)
 				res := st.StepPointer(splitcore.DividerPointerInput{
 					Current: cur, Geometry: geom, MinPane: minPane,
 				})
@@ -580,10 +538,7 @@ func FuzzDividerDragAndKeySequences(f *testing.F) {
 				}
 			}
 			if st.Dragging() != oracleDragging {
-				t.Fatalf("step %d (op=%d): Dragging()=%v, oracle=%v", i, op%15, st.Dragging(), oracleDragging)
-			}
-			if st.Generation() != oracleGen {
-				t.Fatalf("step %d (op=%d): Generation()=%d, oracle=%d", i, op%15, st.Generation(), oracleGen)
+				t.Fatalf("step %d (op=%d): Dragging()=%v, oracle=%v", i, op%12, st.Dragging(), oracleDragging)
 			}
 		}
 	})

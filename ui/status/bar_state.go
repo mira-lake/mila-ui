@@ -120,7 +120,7 @@ type BarSegment struct {
 // scopes (memos, watches, styles) and may also be called directly in handlers
 // and tests.
 type BarInspection struct {
-	inspection statuscore.Inspection[BarStatusID]
+	inspection statuscore.Inspection
 	rev        *ui.Signal[uint64]
 }
 
@@ -155,14 +155,14 @@ func (insp *BarInspection) ActiveStatus() BarStatusID {
 		return ""
 	}
 	insp.track()
-	return insp.inspection.Active()
+	return BarStatusID(insp.inspection.Active())
 }
 
 func (insp *BarInspection) activePeek() BarStatusID {
 	if insp == nil {
 		return ""
 	}
-	return insp.inspection.Active()
+	return BarStatusID(insp.inspection.Active())
 }
 
 // Pinned returns the pinned status ID, or an empty ID when nothing is pinned or
@@ -172,14 +172,14 @@ func (insp *BarInspection) Pinned() BarStatusID {
 		return ""
 	}
 	insp.track()
-	return insp.inspection.Pinned()
+	return BarStatusID(insp.inspection.Pinned())
 }
 
 func (insp *BarInspection) pinnedPeek() BarStatusID {
 	if insp == nil {
 		return ""
 	}
-	return insp.inspection.Pinned()
+	return BarStatusID(insp.inspection.Pinned())
 }
 
 // SetPinned pins id for legend spotlight filtering (re-enabling focus
@@ -192,7 +192,7 @@ func (insp *BarInspection) SetPinned(id BarStatusID) {
 	prevActive := insp.inspection.Active()
 	prevPinned := insp.inspection.Pinned()
 	prevDism := insp.inspection.Dismissible()
-	insp.inspection.SetPinned(id)
+	insp.inspection.SetPinned(string(id))
 	if insp.inspection.Active() != prevActive || insp.inspection.Pinned() != prevPinned || insp.inspection.Dismissible() != prevDism {
 		insp.bump()
 	}
@@ -211,7 +211,7 @@ func (insp *BarInspection) togglePin(id BarStatusID) {
 	prevActive := insp.inspection.Active()
 	prevPinned := insp.inspection.Pinned()
 	prevDism := insp.inspection.Dismissible()
-	insp.inspection.TogglePin(id)
+	insp.inspection.TogglePin(string(id))
 	if insp.inspection.Active() != prevActive || insp.inspection.Pinned() != prevPinned || insp.inspection.Dismissible() != prevDism {
 		insp.bump()
 	}
@@ -248,7 +248,8 @@ func (insp *BarInspection) highlight() (BarStatusID, bool) {
 		return "", false
 	}
 	insp.track()
-	return insp.inspection.Highlight()
+	id, active := insp.inspection.Highlight()
+	return BarStatusID(id), active
 }
 
 func (insp *BarInspection) reconcile(valid map[BarStatusID]int) {
@@ -256,32 +257,35 @@ func (insp *BarInspection) reconcile(valid map[BarStatusID]int) {
 		return
 	}
 	prev := insp.inspection.Pinned()
-	insp.inspection.Reconcile(valid)
+	insp.inspection.Reconcile(func(id string) bool {
+		_, ok := valid[BarStatusID(id)]
+		return ok
+	})
 	if insp.inspection.Pinned() != prev {
 		insp.bump()
 	}
 }
 
 func (insp *BarInspection) setBarHover(owner uint64, id BarStatusID) {
-	if insp != nil && insp.inspection.SetBarHover(owner, id) {
+	if insp != nil && insp.inspection.SetBarHover(owner, string(id)) {
 		insp.bump()
 	}
 }
 
 func (insp *BarInspection) setBarFocus(owner uint64, id BarStatusID) {
-	if insp != nil && insp.inspection.SetBarFocus(owner, id) {
+	if insp != nil && insp.inspection.SetBarFocus(owner, string(id)) {
 		insp.bump()
 	}
 }
 
 func (insp *BarInspection) setLegendHover(owner uint64, id BarStatusID) {
-	if insp != nil && insp.inspection.SetLegendHover(owner, id) {
+	if insp != nil && insp.inspection.SetLegendHover(owner, string(id)) {
 		insp.bump()
 	}
 }
 
 func (insp *BarInspection) setLegendFocus(owner uint64, id BarStatusID) {
-	if insp != nil && insp.inspection.SetLegendFocus(owner, id) {
+	if insp != nil && insp.inspection.SetLegendFocus(owner, string(id)) {
 		insp.bump()
 	}
 }

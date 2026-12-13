@@ -3,6 +3,8 @@ package threadcore
 import (
 	"path"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // FileKind classifies how FilesPanel presents a document inside its viewer or
@@ -28,7 +30,7 @@ func ResolveFileKind(baseName string, kind FileKind) FileKind {
 		return kind
 	}
 	ext := path.Ext(baseName)
-	if !isASCIIString(ext) {
+	if !kernelbase.IsASCII(ext) {
 		ext = strings.ToLower(ext)
 	}
 	switch len(ext) {
@@ -74,11 +76,6 @@ func ResolveDocumentKind(hasDoc bool, filePath string, kind FileKind, binary boo
 		return FileKindBinary
 	}
 	return ResolveFileKind(filePath, kind)
-}
-
-// IsPreviewableKind reports whether kind supports rendered preview mode.
-func IsPreviewableKind(kind FileKind) bool {
-	return kind == FileKindImage || kind == FileKindHTML
 }
 
 // SupportsDualPreviewSource reports whether a document can toggle between
@@ -150,12 +147,8 @@ func ComputeVisibleFileTabs(widths []float32, activeIdx int, availW, tabGap, ove
 	if n == 0 {
 		return dst[:0], false
 	}
-	if !isFiniteFloat32(tabGap) || tabGap < 0 {
-		tabGap = 0
-	}
-	if !isFiniteFloat32(overflowBtnW) || overflowBtnW < 0 {
-		overflowBtnW = 0
-	}
+	tabGap = kernelbase.ClampNonNeg32(tabGap)
+	overflowBtnW = kernelbase.ClampNonNeg32(overflowBtnW)
 	dst = dst[:0]
 	if !IsFinitePositive(availW) {
 		for i := range n {
@@ -165,11 +158,7 @@ func ComputeVisibleFileTabs(widths []float32, activeIdx int, availW, tabGap, ove
 	}
 
 	widthAt := func(i int) float32 {
-		w := widths[i]
-		if !isFiniteFloat32(w) || w < 0 {
-			return 0
-		}
-		return w
+		return kernelbase.ClampNonNeg32(widths[i])
 	}
 
 	totalW := float32(0)
@@ -239,38 +228,39 @@ func ComputeVisibleFileTabs(widths []float32, activeIdx int, availW, tabGap, ove
 	return dst, len(dst) < n
 }
 
-// PruneStringMap deletes keys from m that are absent from liveKeys (or clears m
-// when liveKeys is empty).
-func PruneStringMap[V any](m map[string]V, liveKeys []string) {
-	if len(m) == 0 {
+// PruneStringKeys calls prune with a membership predicate backed by liveKeys
+// (or nil when liveKeys is empty so callers can clear their map directly).
+// Small live key slices (<=16) stay stack-resident without heap allocation.
+func PruneStringKeys(liveKeys []string, prune func(isLive func(string) bool)) {
+	if prune == nil {
 		return
 	}
 	if len(liveKeys) == 0 {
-		clear(m)
+		prune(nil)
 		return
 	}
-	live := make(map[string]struct{}, len(liveKeys))
-	for _, k := range liveKeys {
-		live[k] = struct{}{}
-	}
-	for k := range m {
-		if _, ok := live[k]; !ok {
-			delete(m, k)
-		}
-	}
+	var live kernelbase.SmallStringSet
+	live.Reset(liveKeys)
+	prune(live.Contains)
+	live.Reset(nil)
+}
+
+// FileTreeRef captures the comparable file-source reference identity for one
+// node in a directory tree.
+type FileTreeRef struct {
+	Server, Session, Root, Source, Window, Path string
 }
 
 // FileTreeSig captures the complete comparable structural and metadata
-// signature of one visited node in a directory tree. Type parameter R holds
-// the complete comparable file-source reference identity and I holds an opaque
+// signature of one visited node in a directory tree. Icon holds an opaque
 // comparable icon token (such as a pointer identity).
-type FileTreeSig[R comparable, I comparable] struct {
+type FileTreeSig struct {
 	ParentIdx       int
 	ID              string
 	Name            string
 	Path            string
-	Ref             R
-	Icon            I
+	Ref             FileTreeRef
+	Icon            any
 	Directory       bool
 	Loaded          bool
 	Loading         bool
@@ -287,93 +277,116 @@ type FileTreeSig[R comparable, I comparable] struct {
 	ChildCount      int
 }
 
-// FileTreeSigAdapter supplies zero-copy read access to caller-owned tree nodes
-// for MatchFileTreeSig and BuildFileTreeSigInto.
-type FileTreeSigAdapter[N comparable, R comparable, I comparable] struct {
-	IsNil    func(N) bool
-	Sig      func(node N, parentIdx int) FileTreeSig[R, I]
-	Children func(N) []N
+// FileTreeView supplies zero-copy read access to caller-owned tree nodes
+// for MatchFileTreeSig and BuildFileTreeSigInto. RootAt and ChildAt must return
+// untyped nil for nil nodes so cycle detection and nil skipping work uniformly.
+type FileTreeView interface {
+	RootCount() int
+	RootAt(i int) any
+	Sig(node any, parentIdx int) FileTreeSig
+	ChildCount(node any) int
+	ChildAt(node any, i int) any
 }
 
-// MatchFileTreeSig checks whether roots match prev in deduplicated preorder
+// MatchFileTreeSig checks whether view matches prev in deduplicated preorder
 // (including effective parent indices for cycle/restructuring detection) and
 // returns the unique changed-file count. In steady state with a reusable
 // visited map it allocates zero heap memory.
-func MatchFileTreeSig[N comparable, R comparable, I comparable](
-	roots []N,
-	prev []FileTreeSig[R, I],
-	visited map[N]struct{},
-	adapter FileTreeSigAdapter[N, R, I],
+func MatchFileTreeSig(
+	view FileTreeView,
+	prev []FileTreeSig,
+	visited map[any]struct{},
 ) (matched bool, changedCount int) {
-	if len(roots) == 0 {
+	if view == nil || view.RootCount() == 0 {
 		return len(prev) == 0, 0
 	}
-	_, idx, changed, ok := walkFileTreeSig(roots, -1, prev, nil, visited, 0, 0, false, adapter)
+	_, idx, changed, ok := walkFileTreeRoots(view, prev, nil, visited, false)
 	return ok && idx == len(prev), changed
 }
 
-// BuildFileTreeSigInto writes the deduplicated preorder signature of roots into
+// BuildFileTreeSigInto writes the deduplicated preorder signature of view into
 // buf, clearing any shrunk tail so discarded strings and icon tokens do not
 // remain pinned, and returns the resulting slice and changed-file count.
-func BuildFileTreeSigInto[N comparable, R comparable, I comparable](
-	roots []N,
-	buf []FileTreeSig[R, I],
-	visited map[N]struct{},
-	adapter FileTreeSigAdapter[N, R, I],
-) ([]FileTreeSig[R, I], int) {
+func BuildFileTreeSigInto(
+	view FileTreeView,
+	buf []FileTreeSig,
+	visited map[any]struct{},
+) ([]FileTreeSig, int) {
 	oldLen := len(buf)
-	if len(roots) == 0 {
+	if view == nil || view.RootCount() == 0 {
 		if oldLen > 0 {
 			clear(buf)
 		}
 		return buf[:0], 0
 	}
-	if cap(buf) < len(roots) {
-		buf = make([]FileTreeSig[R, I], 0, len(roots))
+	rootCount := view.RootCount()
+	if cap(buf) < rootCount {
+		buf = make([]FileTreeSig, 0, rootCount)
 		oldLen = 0
 	}
-	out, _, changed, _ := walkFileTreeSig(roots, -1, nil, buf[:0], visited, 0, 0, true, adapter)
+	out, _, changed, _ := walkFileTreeRoots(view, nil, buf[:0], visited, true)
 	if len(out) < oldLen {
 		clear(buf[len(out):oldLen])
 	}
 	return out, changed
 }
 
-func walkFileTreeSig[N comparable, R comparable, I comparable](
-	list []N,
-	parentIdx int,
-	prev, out []FileTreeSig[R, I],
-	visited map[N]struct{},
-	idx, changedCount int,
+func walkFileTreeRoots(
+	view FileTreeView,
+	prev, out []FileTreeSig,
+	visited map[any]struct{},
 	building bool,
-	adapter FileTreeSigAdapter[N, R, I],
-) ([]FileTreeSig[R, I], int, int, bool) {
-	for _, n := range list {
-		if adapter.IsNil != nil && adapter.IsNil(n) {
+) ([]FileTreeSig, int, int, bool) {
+	idx, changedCount := 0, 0
+	rootCount := view.RootCount()
+	for i := range rootCount {
+		n := view.RootAt(i)
+		if n == nil {
 			continue
 		}
-		if _, seen := visited[n]; seen {
-			continue
-		}
-		visited[n] = struct{}{}
-		curIdx := idx
-		sig := adapter.Sig(n, parentIdx)
-		if building {
-			out = append(out, sig)
-		} else if curIdx >= len(prev) || prev[curIdx] != sig {
+		var ok bool
+		out, idx, changedCount, ok = walkFileTreeNode(view, n, -1, prev, out, visited, idx, changedCount, building)
+		if !ok {
 			return out, idx, changedCount, false
 		}
-		idx++
-		if !sig.Directory && (sig.Modified || sig.ContainsChanges) {
-			changedCount++
+	}
+	return out, idx, changedCount, true
+}
+
+func walkFileTreeNode(
+	view FileTreeView,
+	n any,
+	parentIdx int,
+	prev, out []FileTreeSig,
+	visited map[any]struct{},
+	idx, changedCount int,
+	building bool,
+) ([]FileTreeSig, int, int, bool) {
+	if _, seen := visited[n]; seen {
+		return out, idx, changedCount, true
+	}
+	visited[n] = struct{}{}
+	curIdx := idx
+	sig := view.Sig(n, parentIdx)
+	if building {
+		out = append(out, sig)
+	} else if curIdx >= len(prev) || prev[curIdx] != sig {
+		return out, idx, changedCount, false
+	}
+	idx++
+	if !sig.Directory && (sig.Modified || sig.ContainsChanges) {
+		changedCount++
+	}
+	childCount := view.ChildCount(n)
+	for i := range childCount {
+		ch := view.ChildAt(n, i)
+		if ch == nil {
+			continue
 		}
-		children := adapter.Children(n)
-		if len(children) > 0 {
-			var ok bool
-			out, idx, changedCount, ok = walkFileTreeSig(children, curIdx, prev, out, visited, idx, changedCount, building, adapter)
-			if !ok {
-				return out, idx, changedCount, false
-			}
+		var ok bool
+		out, idx, changedCount, ok = walkFileTreeNode(view, ch, curIdx, prev, out, visited, idx, changedCount, building)
+		if !ok {
+			return out, idx, changedCount, false
 		}
 	}
 	return out, idx, changedCount, true

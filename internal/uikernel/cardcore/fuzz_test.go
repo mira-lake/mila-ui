@@ -946,7 +946,7 @@ func FuzzIconMotionAndActivityGeometry(f *testing.F) {
 }
 
 // FuzzExpandableAndDiffStatsMath checks ExpandableCard geometry/width/detail/
-// chevron math, CeilNonNegWidth, HasDiffStats, and DisclosureActions against
+// chevron math, CeilNonNegWidth, and HasDiffStats against
 // independent mathematical bounds under NaN/±Inf/negative/extreme inputs.
 func FuzzExpandableAndDiffStatsMath(f *testing.F) {
 	f.Add(uint8(0xFF), uint8(20), uint8(35), uint8(11), uint8(25), int32(14), int32(3))
@@ -1044,24 +1044,6 @@ func FuzzExpandableAndDiffStatsMath(f *testing.F) {
 		// Independent HasDiffStats oracle.
 		if HasDiffStats(int(added), int(deleted)) != (int(added) > 0 || int(deleted) > 0) {
 			t.Fatalf("HasDiffStats(%d,%d) mismatch", added, deleted)
-		}
-
-		// DisclosureActions live toggle/escape invariants.
-		val := expanded
-		var acts DisclosureActions
-		var ptr *bool
-		if hasExp {
-			ptr = &val
-		}
-		unavail := flags&128 != 0
-		acts.Refresh(ptr, plan.Disclosable, unavail)
-		eligible := plan.Disclosable && !unavail && ptr != nil
-		toggled := acts.Toggle()
-		if toggled != eligible {
-			t.Fatalf("Toggle = %v, want %v", toggled, eligible)
-		}
-		if toggled && val != !expanded {
-			t.Fatalf("Toggle did not flip value")
 		}
 	})
 }

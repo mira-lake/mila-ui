@@ -76,33 +76,10 @@ func TestStateEmitAndFocusRecovery(t *testing.T) {
 	if msg := s.TakeAnnouncement(); msg != "Project: Atlas" || s.TakeAnnouncement() != "" {
 		t.Fatalf("TakeAnnouncement mismatch: %q", msg)
 	}
-	if s.KeepActionFocus(true) {
-		t.Fatal("KeepActionFocus should be false while FocusAdd is pending")
-	}
 
-	// Simulate synchronous host update advancing SourceEpoch by 1.
-	s.SourceEpoch++
-	fa, fAdd := s.ConsumeFocusRecovery(true, false, false, false, false, false, false, false)
-	if fa || !fAdd || s.FocusAdd {
-		t.Fatalf("epoch+1 recovery mismatch: fa=%v fAdd=%v", fa, fAdd)
-	}
-
-	// CommitEmit with neighbor focusRemove defers to focusAction.
+	// CommitEmit with neighbor focusRemove defers Add focus.
 	if s.CommitEmit(s.SourceEpoch, "Removed", ConditionKey{ID: "b", Occurrence: 1}, true) {
 		t.Fatal("should not focus Add immediately when focusRemove is non-zero")
-	}
-	fa, fAdd = s.ConsumeFocusRecovery(true, false, false, false, true, false, true, false)
-	if !fa || fAdd || s.FocusRemove != (ConditionKey{}) {
-		t.Fatalf("focusAction priority mismatch: fa=%v fAdd=%v", fa, fAdd)
-	}
-
-	// External clear while focus was within root restores focus to Add trigger.
-	if !s.KeepActionFocus(true) {
-		t.Fatal("expected KeepActionFocus=true when FocusAdd is false")
-	}
-	fa, fAdd = s.ConsumeFocusRecovery(true, false, false, false, false, true, true, false)
-	if fa || !fAdd {
-		t.Fatalf("keepActionFocus fallback mismatch: fa=%v fAdd=%v", fa, fAdd)
 	}
 
 	// DiscardMenu clears Open and KeepLayer.

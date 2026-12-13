@@ -2,7 +2,8 @@ package threadcore
 
 import (
 	"maps"
-	"slices"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // FilesTreePosition selects which side hosts a docked directory tree or file
@@ -197,7 +198,7 @@ func (p *CompanionPrefs) Clone() CompanionPrefs {
 	return CompanionPrefs{
 		UserClosed:     p.UserClosed,
 		GlobalDisabled: p.GlobalDisabled,
-		Order:          slices.Clone(p.Order),
+		Order:          kernelbase.StringsClone(p.Order),
 		Hidden:         maps.Clone(p.Hidden),
 	}
 }
@@ -253,11 +254,11 @@ func fnv1aString(s string) uint64 {
 	return h
 }
 
-func itemsAllUniqueNonEmpty[T any](items []T, idOf func(T) string) bool {
-	if len(items) > 32 {
-		seen := make(map[string]struct{}, len(items))
-		for _, item := range items {
-			id := idOf(item)
+func itemsAllUniqueNonEmpty(count int, idAt func(int) string) bool {
+	if count > 32 {
+		seen := make(map[string]struct{}, count)
+		for i := range count {
+			id := idAt(i)
 			if id == "" {
 				return false
 			}
@@ -269,8 +270,8 @@ func itemsAllUniqueNonEmpty[T any](items []T, idOf func(T) string) bool {
 		return true
 	}
 	var seen [8]uint64
-	for i, item := range items {
-		id := idOf(item)
+	for i := range count {
+		id := idAt(i)
 		if id == "" {
 			return false
 		}
@@ -281,7 +282,7 @@ func itemsAllUniqueNonEmpty[T any](items []T, idOf func(T) string) bool {
 		m2 := uint64(1) << (b2 & 63)
 		if seen[b1>>6]&m1 != 0 && seen[b2>>6]&m2 != 0 {
 			for j := range i {
-				if idOf(items[j]) == id {
+				if idAt(j) == id {
 					return false
 				}
 			}
@@ -292,20 +293,20 @@ func itemsAllUniqueNonEmpty[T any](items []T, idOf func(T) string) bool {
 	return true
 }
 
-func itemsMatchExactOrder[T any](order []string, items []T, idOf func(T) string) bool {
-	if len(order) != len(items) {
+func itemsMatchExactOrder(order []string, count int, idAt func(int) string) bool {
+	if len(order) != count {
 		return false
 	}
-	for i, item := range items {
-		if order[i] != idOf(item) {
+	for i := range count {
+		if order[i] != idAt(i) {
 			return false
 		}
 	}
-	return itemsAllUniqueNonEmpty(items, idOf)
+	return itemsAllUniqueNonEmpty(count, idAt)
 }
 
-func isAlreadyNormalizedSmall[T any](order []string, items []T, idOf func(T) string) bool {
-	if len(order) > 16 || len(items) > 16 {
+func isAlreadyNormalizedSmall(order []string, count int, idAt func(int) string) bool {
+	if len(order) > 16 || count > 16 {
 		return false
 	}
 	for i, id := range order {
@@ -318,12 +319,12 @@ func isAlreadyNormalizedSmall[T any](order []string, items []T, idOf func(T) str
 			}
 		}
 	}
-	for _, item := range items {
-		id := idOf(item)
+	for i := range count {
+		id := idAt(i)
 		if id == "" {
 			continue
 		}
-		if !slices.Contains(order, id) {
+		if !kernelbase.StringsContains(order, id) {
 			return false
 		}
 	}
@@ -331,19 +332,19 @@ func isAlreadyNormalizedSmall[T any](order []string, items []T, idOf func(T) str
 }
 
 // NormalizeCompanionPrefs reconciles p.Order and default-hidden flags against
-// items. Duplicate or empty entries in p.Order are compacted, unseen non-empty
-// IDs are appended in declaration order, and newly discovered items with
-// defaultHidden(item) == true are recorded in p.Hidden without overwriting
-// explicit Hidden entries. Steady-state declaration-order inputs allocate zero
-// heap memory.
-func NormalizeCompanionPrefs[T any](p *CompanionPrefs, items []T, idOf func(T) string, defaultHidden func(T) bool) {
-	if p == nil {
+// count items read via idAt/defaultHiddenAt. Duplicate or empty entries in
+// p.Order are compacted, unseen non-empty IDs are appended in declaration order,
+// and newly discovered items with defaultHiddenAt(i) == true are recorded in
+// p.Hidden without overwriting explicit Hidden entries. Steady-state
+// declaration-order inputs allocate zero heap memory.
+func NormalizeCompanionPrefs(p *CompanionPrefs, count int, idAt func(int) string, defaultHiddenAt func(int) bool) {
+	if p == nil || (count > 0 && idAt == nil) {
 		return
 	}
-	if itemsMatchExactOrder(p.Order, items, idOf) || isAlreadyNormalizedSmall(p.Order, items, idOf) {
+	if itemsMatchExactOrder(p.Order, count, idAt) || isAlreadyNormalizedSmall(p.Order, count, idAt) {
 		return
 	}
-	inOrder := make(map[string]bool, len(p.Order)+len(items))
+	inOrder := make(map[string]bool, len(p.Order)+count)
 	needCompact := false
 	for _, id := range p.Order {
 		if id == "" || inOrder[id] {
@@ -364,8 +365,8 @@ func NormalizeCompanionPrefs[T any](p *CompanionPrefs, items []T, idOf func(T) s
 		}
 		p.Order = dedup
 	}
-	for _, item := range items {
-		id := idOf(item)
+	for i := range count {
+		id := idAt(i)
 		if id == "" {
 			continue
 		}
@@ -375,7 +376,7 @@ func NormalizeCompanionPrefs[T any](p *CompanionPrefs, items []T, idOf func(T) s
 			inOrder[id] = true
 			p.Order = append(p.Order, id)
 		}
-		if newlyDiscovered && defaultHidden != nil && defaultHidden(item) {
+		if newlyDiscovered && defaultHiddenAt != nil && defaultHiddenAt(i) {
 			if p.Hidden == nil {
 				p.Hidden = make(map[string]bool)
 			}
@@ -384,75 +385,79 @@ func NormalizeCompanionPrefs[T any](p *CompanionPrefs, items []T, idOf func(T) s
 	}
 }
 
-// OrderCompanionItems returns items arranged according to p.Order, deduplicated
-// by ID with unseen non-empty items appended in declaration order. When items
-// already have unique non-empty IDs matching p.Order (or p.Order is empty),
-// items is returned directly without allocation.
-func OrderCompanionItems[T any](p *CompanionPrefs, items []T, idOf func(T) string) []T {
-	if len(items) == 0 {
-		return nil
+// OrderCompanionItemIndices returns source indices arranged according to
+// p.Order, deduplicated by ID with unseen non-empty items appended in
+// declaration order. When items already have unique non-empty IDs matching
+// p.Order (or p.Order is empty), it returns (nil, true) without allocating so
+// callers can reuse their input slice directly.
+func OrderCompanionItemIndices(p *CompanionPrefs, count int, idAt func(int) string) (indices []int, inOrder bool) {
+	if count <= 0 || idAt == nil {
+		return nil, false
 	}
-	if (p == nil || len(p.Order) == 0) && itemsAllUniqueNonEmpty(items, idOf) {
-		return items
+	if (p == nil || len(p.Order) == 0) && itemsAllUniqueNonEmpty(count, idAt) {
+		return nil, true
 	}
-	if p != nil && itemsMatchExactOrder(p.Order, items, idOf) {
-		return items
+	if p != nil && itemsMatchExactOrder(p.Order, count, idAt) {
+		return nil, true
 	}
-	byID := make(map[string]T, len(items))
-	unique := make([]T, 0, len(items))
-	for _, item := range items {
-		id := idOf(item)
+	byID := make(map[string]int, count)
+	unique := make([]int, 0, count)
+	for i := range count {
+		id := idAt(i)
 		if id == "" {
 			continue
 		}
 		if _, dup := byID[id]; dup {
 			continue
 		}
-		byID[id] = item
-		unique = append(unique, item)
+		byID[id] = i
+		unique = append(unique, i)
 	}
 	if p == nil || len(p.Order) == 0 {
-		return unique
+		return unique, false
 	}
-	out := make([]T, 0, len(unique))
+	out := make([]int, 0, len(unique))
 	added := make(map[string]bool, len(unique))
 	for _, id := range p.Order {
-		if item, ok := byID[id]; ok && !added[id] {
+		if idx, ok := byID[id]; ok && !added[id] {
 			added[id] = true
-			out = append(out, item)
+			out = append(out, idx)
 		}
 	}
-	for _, item := range unique {
-		id := idOf(item)
+	for _, idx := range unique {
+		id := idAt(idx)
 		if !added[id] {
 			added[id] = true
-			out = append(out, item)
+			out = append(out, idx)
 		}
 	}
-	return out
+	return out, false
 }
 
-// AnyCompanionVisible reports whether at least one item with a non-empty ID is
-// visible under p.
-func AnyCompanionVisible[T any](p *CompanionPrefs, items []T, idOf func(T) string) bool {
-	for _, item := range items {
-		if id := idOf(item); id != "" && p.IsVisible(id) {
+// AnyCompanionVisible reports whether at least one item in [0, count) with a
+// non-empty ID is visible under p.
+func AnyCompanionVisible(p *CompanionPrefs, count int, idAt func(int) string) bool {
+	if count <= 0 || idAt == nil {
+		return false
+	}
+	for i := range count {
+		if id := idAt(i); id != "" && p.IsVisible(id) {
 			return true
 		}
 	}
 	return false
 }
 
-// ApplyCompanionSubsetMove reorders the visible subset represented by ordered
-// by moving index from to index to while preserving the relative slots of any
-// cards present in p.Order that are absent from ordered.
-func ApplyCompanionSubsetMove[T any](p *CompanionPrefs, ordered []T, idOf func(T) string, from, to int) {
-	if p == nil || from < 0 || from >= len(ordered) || to < 0 || to >= len(ordered) || from == to {
+// ApplyCompanionSubsetMove reorders the visible subset represented by count
+// items by moving index from to index to while preserving the relative slots of
+// any cards present in p.Order that are absent from the subset.
+func ApplyCompanionSubsetMove(p *CompanionPrefs, count int, idAt func(int) string, from, to int) {
+	if p == nil || idAt == nil || from < 0 || from >= count || to < 0 || to >= count || from == to {
 		return
 	}
-	movedIDs := make([]string, len(ordered))
-	for i, item := range ordered {
-		movedIDs[i] = idOf(item)
+	movedIDs := make([]string, count)
+	for i := range count {
+		movedIDs[i] = idAt(i)
 	}
 	moved := movedIDs[from]
 	if from < to {

@@ -329,28 +329,6 @@ func TestResolveChromeLayoutAndClampHelpers(t *testing.T) {
 		t.Fatalf("NaN panel width footer pad = %v, want 0", nonFinite.FooterPaddingHoriz)
 	}
 
-	// Direct boundary coverage for internal clamping helpers.
-	if got := clampAxis32(5, 10, 4); got != 10 {
-		t.Fatalf("clampAxis32 inverted bounds = %v, want 10", got)
-	}
-	if got := clampAxis32(float32(math.NaN()), 2, 5); got != 2 {
-		t.Fatalf("clampAxis32(NaN) = %v, want 2", got)
-	}
-	if got := clampFloat64(math.NaN(), 2, 5); got != 2 {
-		t.Fatalf("clampFloat64(NaN) = %v, want 2", got)
-	}
-	if got := clampNonNegFinite(math.NaN()); got != 0 {
-		t.Fatalf("clampNonNegFinite(NaN) = %v, want 0", got)
-	}
-	if got := toFloat32(math.NaN()); got != 0 {
-		t.Fatalf("toFloat32(NaN) = %v, want 0", got)
-	}
-	if got := toFloat32(math.Inf(1)); got != math.MaxFloat32 {
-		t.Fatalf("toFloat32(+Inf) = %v, want MaxFloat32", got)
-	}
-	if got := toFloat32(math.Inf(-1)); got != -math.MaxFloat32 {
-		t.Fatalf("toFloat32(-Inf) = %v, want -MaxFloat32", got)
-	}
 	ex, ey := exitMorphOffset(float32(math.NaN()), float32(math.Inf(1)))
 	if ex != 0 || ey != 0 {
 		t.Fatalf("exitMorphOffset(NaN, +Inf) = (%v, %v), want (0, 0)", ex, ey)

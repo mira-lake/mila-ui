@@ -2,9 +2,8 @@ package tabscore
 
 import (
 	"strconv"
-	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -39,8 +38,7 @@ type SearchState struct {
 	focusSelectedID string
 
 	queryCacheRaw string
-	queryRunes    []rune
-	queryLPS      []int
+	queryCompiled kernelbase.LowerQuery
 	queryValid    bool
 
 	openIndices   []int
@@ -107,8 +105,6 @@ func (s *SearchState) Reset() {
 	}
 	s.ClosePopover()
 	s.focusSelectedID = ""
-	s.queryRunes = nil
-	s.queryLPS = nil
 	s.openIndices = nil
 	s.recentIndices = nil
 }
@@ -201,8 +197,8 @@ func (s *SearchState) TakeFocusSelectedID() string {
 // FilterOpenTabs filters items against the current search query into a reusable
 // index slice, preserving original tab order and reporting whether any matched
 // tab has an icon. Oversized scratch slices shrink when inputs drop sharply.
-func FilterOpenTabs[L TabList](s *SearchState, items L) (indices []int, hasIcon bool) {
-	if s == nil {
+func FilterOpenTabs(s *SearchState, items TabList) (indices []int, hasIcon bool) {
+	if s == nil || items == nil {
 		return nil, false
 	}
 	n := items.Len()
@@ -211,7 +207,7 @@ func FilterOpenTabs[L TabList](s *SearchState, items L) (indices []int, hasIcon 
 		return nil, false
 	}
 	s.ensureCompiledQuery()
-	if len(s.queryRunes) == 0 {
+	if s.queryCompiled.Empty() {
 		s.openIndices = prepareIntScratch(s.openIndices, n)
 	} else {
 		s.openIndices = s.openIndices[:0]
@@ -233,8 +229,8 @@ func FilterOpenTabs[L TabList](s *SearchState, items L) (indices []int, hasIcon 
 // search query into a reusable index slice, preserving entry order and
 // reporting whether any matched entry has an icon. Oversized scratch slices and
 // deduplication maps shrink when inputs drop sharply.
-func FilterRecentEntries[L SearchEntryList](s *SearchState, entries L) (indices []int, hasIcon bool) {
-	if s == nil {
+func FilterRecentEntries(s *SearchState, entries SearchEntryList) (indices []int, hasIcon bool) {
+	if s == nil || entries == nil {
 		return nil, false
 	}
 	n := entries.Len()
@@ -244,7 +240,7 @@ func FilterRecentEntries[L SearchEntryList](s *SearchState, entries L) (indices 
 		return nil, false
 	}
 	s.ensureCompiledQuery()
-	if len(s.queryRunes) == 0 {
+	if s.queryCompiled.Empty() {
 		s.recentIndices = prepareIntScratch(s.recentIndices, n)
 	} else {
 		s.recentIndices = s.recentIndices[:0]
@@ -294,8 +290,8 @@ func (s *SearchState) PrepareRecentKeys(matchCount int) {
 // their key stays stable across query filtering, while duplicate occurrences
 // use the disjoint "dup:<pos>:" prefix so raw IDs can never collide with
 // generated duplicate keys.
-func RecentRowKey[L SearchEntryList](s *SearchState, entries L, matchedIndices []int, pos int) string {
-	if pos < 0 || pos >= len(matchedIndices) {
+func RecentRowKey(s *SearchState, entries SearchEntryList, matchedIndices []int, pos int) string {
+	if entries == nil || pos < 0 || pos >= len(matchedIndices) {
 		return ""
 	}
 	id := entries.EntryAt(matchedIndices[pos]).ID
@@ -332,8 +328,8 @@ func (s *SearchState) FinishRecentKeys() {
 // CanSelectSearchOpen re-validates a deferred open-tab search click against
 // live items, verifying popover open state, enabled status, identity, and
 // active query match.
-func CanSelectSearchOpen[L TabList](s *SearchState, items L, id string, stripDisabled bool) bool {
-	if s == nil || !s.Open || stripDisabled || id == "" {
+func CanSelectSearchOpen(s *SearchState, items TabList, id string, stripDisabled bool) bool {
+	if s == nil || items == nil || !s.Open || stripDisabled || id == "" {
 		return false
 	}
 	idx := IndexByID(items, id)
@@ -351,8 +347,8 @@ func CanSelectSearchOpen[L TabList](s *SearchState, items L, id string, stripDis
 // CanCloseSearchOpen re-validates a deferred close click inside the search
 // popover against live items, requiring popover open state, enabled/closable
 // status, identity, and active query match.
-func CanCloseSearchOpen[L TabList](s *SearchState, items L, id string, stripDisabled, hasOnClose bool) bool {
-	if s == nil || !s.Open || stripDisabled || !hasOnClose || id == "" {
+func CanCloseSearchOpen(s *SearchState, items TabList, id string, stripDisabled, hasOnClose bool) bool {
+	if s == nil || items == nil || !s.Open || stripDisabled || !hasOnClose || id == "" {
 		return false
 	}
 	idx := IndexByID(items, id)
@@ -371,8 +367,8 @@ func CanCloseSearchOpen[L TabList](s *SearchState, items L, id string, stripDisa
 // against live entries, expansion state, callback availability, and the active
 // search query. Empty IDs are accepted because recently closed entries do not
 // require non-empty IDs.
-func CanRestoreSearchRecent[L SearchEntryList](s *SearchState, entries L, id string, stripDisabled, hasOnRestore bool) bool {
-	if s == nil || !s.Open || !s.recentExpanded || stripDisabled || !hasOnRestore {
+func CanRestoreSearchRecent(s *SearchState, entries SearchEntryList, id string, stripDisabled, hasOnRestore bool) bool {
+	if s == nil || entries == nil || !s.Open || !s.recentExpanded || stripDisabled || !hasOnRestore {
 		return false
 	}
 	s.ensureCompiledQuery()
@@ -391,24 +387,26 @@ func CanRestoreSearchRecent[L SearchEntryList](s *SearchState, entries L, id str
 // matching open tab wins, falling back to the first matching recently closed
 // entry (including entries with empty IDs) when that section is expanded and
 // restorable.
-func ResolveSearchSubmit[L TabList, R SearchEntryList](
+func ResolveSearchSubmit(
 	s *SearchState,
-	items L,
-	recent R,
+	items TabList,
+	recent SearchEntryList,
 	stripDisabled, hasOnRestore bool,
 ) (SearchSubmitKind, string) {
 	if s == nil || !s.Open || stripDisabled {
 		return SearchSubmitNone, ""
 	}
 	s.ensureCompiledQuery()
-	n := items.Len()
-	for i := range n {
-		meta := items.TabAt(i)
-		if !meta.Disabled && meta.ID != "" && s.matchesCompiled(meta.Label, meta.Subtitle) {
-			return SearchSubmitOpen, meta.ID
+	if items != nil {
+		n := items.Len()
+		for i := range n {
+			meta := items.TabAt(i)
+			if !meta.Disabled && meta.ID != "" && s.matchesCompiled(meta.Label, meta.Subtitle) {
+				return SearchSubmitOpen, meta.ID
+			}
 		}
 	}
-	if s.recentExpanded && hasOnRestore {
+	if s.recentExpanded && hasOnRestore && recent != nil {
 		rn := recent.Len()
 		for i := range rn {
 			meta := recent.EntryAt(i)
@@ -423,7 +421,7 @@ func ResolveSearchSubmit[L TabList, R SearchEntryList](
 // ReconcileSearchCloseFocus checks whether a tab closed from inside the search
 // popover was removed by the host and requests returning focus to the search
 // input when the closed row or button held focus.
-func ReconcileSearchCloseFocus[L TabList](s *SearchState, items L) (refocusInput bool) {
+func ReconcileSearchCloseFocus(s *SearchState, items TabList) (refocusInput bool) {
 	if s == nil || s.closedID == "" {
 		return false
 	}
@@ -444,8 +442,7 @@ func (s *SearchState) releaseRecentSeen() {
 
 func (s *SearchState) clearQueryCache() {
 	s.queryCacheRaw = ""
-	s.queryRunes = shrinkRuneScratch(s.queryRunes, 0)
-	s.queryLPS = shrinkIntScratch(s.queryLPS, 0)
+	s.queryCompiled = kernelbase.LowerQuery{}
 	s.queryValid = false
 }
 
@@ -466,93 +463,16 @@ func (s *SearchState) ensureCompiledQuery() {
 	if s.queryValid && s.queryCacheRaw == s.Query {
 		return
 	}
-	trimmed := strings.TrimSpace(s.Query)
-	if trimmed == "" {
-		s.queryCacheRaw = s.Query
-		s.queryRunes = shrinkRuneScratch(s.queryRunes, 0)
-		s.queryLPS = shrinkIntScratch(s.queryLPS, 0)
-		s.queryValid = true
-		return
-	}
-	m := utf8.RuneCountInString(trimmed)
-	s.queryRunes = prepareRuneScratch(s.queryRunes, m)
-	for _, r := range trimmed {
-		s.queryRunes = append(s.queryRunes, lowerRune(r))
-	}
-	if m > 1 {
-		s.queryLPS = prepareIntScratch(s.queryLPS, m)[:m]
-		s.queryLPS[0] = 0
-		for i, length := 1, 0; i < m; {
-			if s.queryRunes[i] == s.queryRunes[length] {
-				length++
-				s.queryLPS[i] = length
-				i++
-			} else if length > 0 {
-				length = s.queryLPS[length-1]
-			} else {
-				s.queryLPS[i] = 0
-				i++
-			}
-		}
-	} else {
-		s.queryLPS = shrinkIntScratch(s.queryLPS, 0)
-	}
+	s.queryCompiled = kernelbase.CompileLowerQuery(s.Query)
 	s.queryCacheRaw = s.Query
 	s.queryValid = true
 }
 
 func (s *SearchState) matchesCompiled(label, subtitle string) bool {
-	if len(s.queryRunes) == 0 {
+	if s.queryCompiled.Empty() {
 		return true
 	}
-	return matchRunesKMP(s.queryRunes, s.queryLPS, label) ||
-		matchRunesKMP(s.queryRunes, s.queryLPS, subtitle)
-}
-
-func matchRunesKMP(pattern []rune, lps []int, text string) bool {
-	m := len(pattern)
-	if m == 0 {
-		return true
-	}
-	if text == "" {
-		return false
-	}
-	if m == 1 {
-		target := pattern[0]
-		for _, r := range text {
-			if lowerRune(r) == target {
-				return true
-			}
-		}
-		return false
-	}
-	j := 0
-	for _, r := range text {
-		lr := lowerRune(r)
-		for j > 0 && lr != pattern[j] {
-			j = lps[j-1]
-		}
-		if lr == pattern[j] {
-			j++
-			if j == m {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// lowerRune matches Go's strings.ToLower rune mapping (ASCII fast-path plus
-// unicode.ToLower) so KMP matching agrees with strings.ToLower + strings.Contains
-// on every valid UTF-8 string without allocating per-item lowercased copies.
-func lowerRune(r rune) rune {
-	if r < utf8.RuneSelf {
-		if r >= 'A' && r <= 'Z' {
-			return r + ('a' - 'A')
-		}
-		return r
-	}
-	return unicode.ToLower(r)
+	return s.queryCompiled.Match(label) || s.queryCompiled.Match(subtitle)
 }
 
 func prepareIntScratch(buf []int, need int) []int {
@@ -585,24 +505,4 @@ func trimIntScratch(buf []int) []int {
 		return compact
 	}
 	return buf
-}
-
-func prepareRuneScratch(buf []rune, need int) []rune {
-	if need <= 0 {
-		return shrinkRuneScratch(buf, 0)
-	}
-	if cap(buf) < need || (cap(buf) > maxReusableSearchScratch && need <= cap(buf)/4) {
-		return make([]rune, 0, need)
-	}
-	return buf[:0]
-}
-
-func shrinkRuneScratch(buf []rune, need int) []rune {
-	if cap(buf) > maxReusableSearchScratch && need <= cap(buf)/4 {
-		if need <= 0 {
-			return nil
-		}
-		return make([]rune, 0, need)
-	}
-	return buf[:0]
 }

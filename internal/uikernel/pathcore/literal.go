@@ -22,7 +22,7 @@ func splitLiteral(raw string) (dir, base string) {
 	}
 	root := 0
 	switch {
-	case hasWindowsDrive(raw):
+	case HasWindowsDrive(raw):
 		root = min(len(raw), 3)
 	case hasUNCPrefix(raw):
 		root = len(raw)

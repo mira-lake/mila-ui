@@ -2,8 +2,9 @@ package reordercore
 
 import (
 	"math"
-	"slices"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // DragState retains the pure pointer drag, pending commit, FLIP settle poses,
@@ -138,10 +139,10 @@ func (d *DragState) ClearSettles() {
 // SetSettle records a finite settle pose for id. Non-empty IDs with non-finite
 // residuals are ignored; non-finite velocities normalize to 0.
 func (d *DragState) SetSettle(id string, sp SettlePose) {
-	if d == nil || id == "" || !isFinite32(sp.Residual) {
+	if d == nil || id == "" || !kernelbase.IsFinite32(sp.Residual) {
 		return
 	}
-	if !isFinite32(sp.Velocity) {
+	if !kernelbase.IsFinite32(sp.Velocity) {
 		sp.Velocity = 0
 	}
 	if d.Settles == nil {
@@ -219,7 +220,7 @@ func (d *DragState) PreviewVisualOrderMatching(count int, snapshot []string) (ac
 	if p := d.Commit; p != nil {
 		snap = p.Snapshot
 	}
-	if !slices.Equal(snap, snapshot) {
+	if !kernelbase.StringsEqual(snap, snapshot) {
 		return false, -1, -1
 	}
 	return true, from, to
@@ -307,8 +308,8 @@ type DragStepResult struct {
 // handles unavailability teardown, grip/surface polling, threshold lift, Escape
 // cancel, mid-drag host mutation invalidation, surface tap vs drag
 // discrimination, drop commit creation, and return-home settling.
-func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
-	if d == nil {
+func StepDrag(d *DragState, items ItemList, env DragEnv) DragStepResult {
+	if d == nil || items == nil {
 		return DragStepResult{SkipRowPoses: true, ActiveIdx: -1, TargetIdx: -1}
 	}
 	n := items.Len()
@@ -399,7 +400,7 @@ func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
 	if d.PressID != "" {
 		if d.Canceled || env.ScrollChanged || (d.FromSurface && !env.AllowSurface) ||
 			cur < 0 || items.ItemMeta(cur).Disabled || !movableAt(cur) ||
-			!slices.Equal(d.StartSnapshot, env.GestureIDs) {
+			!kernelbase.StringsEqual(d.StartSnapshot, env.GestureIDs) {
 			// Item vanished, became disabled, or host mutated visible/hidden group
 			// order or membership mid-gesture: stay canceled until the original
 			// press actually ends so a mid-press re-enable cannot resurrect it.
@@ -416,7 +417,7 @@ func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
 					d.SettleDeclined = false
 					if d.Lifted && len(d.Slots) == n {
 						residual := d.DragVisualY - d.Slots[cur].Y
-						if !env.Reduced && isFinite32(residual) && abs32(residual) > .5 {
+						if !env.Reduced && kernelbase.IsFinite32(residual) && kernelbase.Abs32(residual) > .5 {
 							d.SetSettle(d.PressID, SettlePose{
 								Residual: residual,
 								Primary:  true,
@@ -427,16 +428,16 @@ func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
 					d.CancelActive()
 					res.ClearTrackedScroll = true
 				} else if sm.Dragging {
-					dx := finiteOrZero(sm.DX)
-					dy := finiteOrZero(sm.DY)
-					d.RawDX = finiteOrZero(d.RawDX + dx)
-					d.RawDY = finiteOrZero(d.RawDY + dy)
-					if travel := float32(math.Hypot(float64(d.RawDX), float64(d.RawDY))); isFinite32(travel) && travel > d.MaxTravel {
+					dx := kernelbase.FiniteOrZero32(sm.DX)
+					dy := kernelbase.FiniteOrZero32(sm.DY)
+					d.RawDX = kernelbase.FiniteOrZero32(d.RawDX + dx)
+					d.RawDY = kernelbase.FiniteOrZero32(d.RawDY + dy)
+					if travel := float32(math.Hypot(float64(d.RawDX), float64(d.RawDY))); kernelbase.IsFinite32(travel) && travel > d.MaxTravel {
 						d.MaxTravel = travel
 					}
 					// Refresh clean slot heights if copy reflowed while IDs stayed identical.
 					d.Slots = CaptureRowSlots(d.Slots, true, env.ListBounds, n, itemID, env.RowBounds, env.TopPad, env.Gap)
-					if !d.Lifted && abs32(d.RawDY) >= DragThreshold && len(d.Slots) == n {
+					if !d.Lifted && kernelbase.Abs32(d.RawDY) >= DragThreshold && len(d.Slots) == n {
 						ptrY := float32(0)
 						if env.PointerY != nil {
 							ptrY = env.PointerY()
@@ -491,7 +492,7 @@ func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
 					if to != from && to >= 0 && to < n && (env.AllowMove == nil || env.AllowMove(from, to)) {
 						d.Commit = &MoveCommit{
 							Move:     Move{ID: releasedID, From: from, To: to},
-							Snapshot: slices.Clone(env.GestureIDs),
+							Snapshot: kernelbase.StringsClone(env.GestureIDs),
 							VisualY:  visY,
 							Velocity: relVY,
 							Slots:    slots,
@@ -502,7 +503,7 @@ func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
 					} else {
 						d.SettleDeclined = false
 						residual := visY - slots[from].Y
-						if !env.Reduced && isFinite32(residual) && abs32(residual) > .5 {
+						if !env.Reduced && kernelbase.IsFinite32(residual) && kernelbase.Abs32(residual) > .5 {
 							d.SetSettle(releasedID, SettlePose{
 								Residual: residual,
 								Velocity: relVY,
@@ -514,7 +515,7 @@ func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
 					// Cancellation, outside release, or a lost source node returns home.
 					d.SettleDeclined = false
 					residual := visY - slots[from].Y
-					if !env.Reduced && isFinite32(residual) && abs32(residual) > .5 {
+					if !env.Reduced && kernelbase.IsFinite32(residual) && kernelbase.Abs32(residual) > .5 {
 						d.SetSettle(releasedID, SettlePose{
 							Residual: residual,
 							Primary:  true,
@@ -525,15 +526,15 @@ func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
 		}
 	} else if pressedIndex >= 0 {
 		i := pressedIndex
-		dx := finiteOrZero(sm.DX)
-		dy := finiteOrZero(sm.DY)
+		dx := kernelbase.FiniteOrZero32(sm.DX)
+		dy := kernelbase.FiniteOrZero32(sm.DY)
 		d.PressID = itemID(i)
-		d.StartSnapshot = slices.Clone(env.GestureIDs)
+		d.StartSnapshot = kernelbase.StringsClone(env.GestureIDs)
 		d.FromIndex = i
 		d.ToIndex = i
 		d.RawDX = dx
 		d.RawDY = dy
-		d.MaxTravel = finiteOrZero(float32(math.Hypot(float64(dx), float64(dy))))
+		d.MaxTravel = kernelbase.FiniteOrZero32(float32(math.Hypot(float64(dx), float64(dy))))
 		d.Lifted = false
 		d.Canceled = false
 		d.FromSurface = fromSurface
@@ -552,7 +553,7 @@ func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
 			}
 			visTop := RowVisualTop(env.ListBounds, rb, d.Slots[i].Y)
 			d.GrabOffsetY = ComputeGrabOffsetY(ptrY, dy, visTop, d.Slots[i].H)
-			if sm.Dragging && abs32(d.RawDY) >= DragThreshold {
+			if sm.Dragging && kernelbase.Abs32(d.RawDY) >= DragThreshold {
 				d.Lift()
 				d.UpdateLanding(i, ptrY, env.NormalizeTarget, env.AllowMove)
 			}
@@ -581,10 +582,10 @@ func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
 // DetectHostPermutationFLIP checks whether the host permuted the same set of
 // unique item IDs while idle and seeds FLIP settle poses in d from each row's
 // live painted Y coordinate so host-driven reorders animate smoothly.
-func DetectHostPermutationFLIP[L ItemList](
+func DetectHostPermutationFLIP(
 	d *DragState,
 	identity *IdentityState,
-	items L,
+	items ItemList,
 	listBounds Rect,
 	rowBounds func(int) Rect,
 	idsValid, reduced, listDisabled bool,
@@ -592,7 +593,7 @@ func DetectHostPermutationFLIP[L ItemList](
 	compact bool,
 	isHeader func(int) bool,
 ) bool {
-	if d == nil || identity == nil || rowBounds == nil {
+	if d == nil || identity == nil || items == nil || rowBounds == nil {
 		return false
 	}
 	n := items.Len()
@@ -601,25 +602,25 @@ func DetectHostPermutationFLIP[L ItemList](
 		EqualIDs(identity.LastIDs, items) || !SameIDSet(identity.LastIDs, items) {
 		return false
 	}
-	if !isFiniteRect(listBounds) || listBounds.W <= 0 {
+	if !kernelbase.IsFiniteRect(listBounds) || listBounds.W <= 0 {
 		return false
 	}
-	cursor := finiteOrZero(topPad)
-	gap = finiteOrZero(gap)
+	cursor := kernelbase.FiniteOrZero32(topPad)
+	gap = kernelbase.FiniteOrZero32(gap)
 	d.SettleDeclined = false
 	clear(d.Settles)
 	seeded := false
 	for i := range n {
 		b := rowBounds(i)
 		h := b.H
-		if !isFinite32(h) || h <= 0 {
+		if !kernelbase.PosFinite32(h) {
 			header := isHeader != nil && isHeader(i)
 			h = FallbackRowHeight(compact, header)
 		}
-		if isFiniteRect(b) && b.H > 0 {
+		if kernelbase.IsFiniteRect(b) && b.H > 0 {
 			oldY := b.Y - listBounds.Y
 			res := oldY - cursor
-			if isFinite32(res) && abs32(res) > .5 {
+			if kernelbase.IsFinite32(res) && kernelbase.Abs32(res) > .5 {
 				d.SetSettle(items.ItemMeta(i).ID, SettlePose{
 					Residual:  res,
 					NeedBreak: true,
@@ -628,7 +629,7 @@ func DetectHostPermutationFLIP[L ItemList](
 			}
 		}
 		cursor += h + gap
-		if !isFinite32(cursor) {
+		if !kernelbase.IsFinite32(cursor) {
 			break
 		}
 	}

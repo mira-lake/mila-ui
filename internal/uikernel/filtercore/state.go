@@ -1,9 +1,6 @@
 package filtercore
 
-import (
-	"fmt"
-	"slices"
-)
+import "strconv"
 
 // State owns the UI-independent transient state of one filter editor instance:
 // host source synchronization, click/cascading menu stage, pointer/keyboard
@@ -200,28 +197,6 @@ func (s *State) CommitEmit(sourceEpoch uint64, announcement string, focusRemove 
 	return false
 }
 
-// KeepActionFocus reports whether keyboard focus on a chip remove or clear
-// action should be preserved across a same-host condition update.
-func (s *State) KeepActionFocus(conditionsEdited bool) bool {
-	return conditionsEdited && !s.FocusAdd
-}
-
-// ConsumeFocusRecovery decides whether post-render focus should land on a
-// resolved chip/clear action or fall back to the Add trigger, then clears the
-// one-shot focus recovery requests.
-func (s *State) ConsumeFocusRecovery(conditionsEdited, sourceChanged, addDisabled, hidden, hasFocusAction, keepActionFocus, rootFocusWithin, addFocused bool) (focusAction, focusAdd bool) {
-	validFocusAdd := s.FocusAdd && !sourceChanged && !addDisabled && !hidden &&
-		(s.FocusAddEpoch == s.SourceEpoch || (conditionsEdited && s.FocusAddEpoch+1 == s.SourceEpoch))
-	if hasFocusAction {
-		focusAction = true
-	} else if (validFocusAdd || (keepActionFocus && rootFocusWithin && !addFocused)) && !addDisabled && !hidden {
-		focusAdd = true
-	}
-	s.FocusAdd = false
-	s.FocusRemove = ConditionKey{}
-	return focusAction, focusAdd
-}
-
 // TakeAnnouncement returns and clears any pending accessibility announcement.
 func (s *State) TakeAnnouncement() string {
 	msg := s.Announcement
@@ -232,8 +207,15 @@ func (s *State) TakeAnnouncement() string {
 func (s *State) nextID(values []Condition) string {
 	for {
 		s.serial++
-		id := fmt.Sprintf("condition-%d", s.serial)
-		if !slices.ContainsFunc(values, func(v Condition) bool { return v.ID == id }) {
+		id := "condition-" + strconv.FormatUint(s.serial, 10)
+		used := false
+		for i := range values {
+			if values[i].ID == id {
+				used = true
+				break
+			}
+		}
+		if !used {
 			return id
 		}
 	}
@@ -288,7 +270,10 @@ func RemoveCondition(conditions ConditionCatalog, key ConditionKey) (next []Cond
 	if index < 0 {
 		return nil, ConditionKey{}, false
 	}
-	out := slices.Delete(copyConditions(conditions), index, index+1)
+	out := copyConditions(conditions)
+	copy(out[index:], out[index+1:])
+	out[len(out)-1] = Condition{}
+	out = out[:len(out)-1]
 	if len(out) > 0 {
 		neighbor = keyAt(out, min(index, len(out)-1))
 	}

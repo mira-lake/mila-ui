@@ -3,6 +3,8 @@ package slidercore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Elastic slider segment density and wake physics constants.
@@ -140,7 +142,7 @@ func (s *ElasticWake) Prepare(
 	rtl, userEdited, pressed, canceled, still bool,
 	at float32,
 ) {
-	at = clampUnit32(at)
+	at = kernelbase.Clamp01(at)
 	if still || !s.initialized || rebound || s.lastConfig != configured || s.lastRTL != rtl {
 		s.resetIntent(now, configured, rtl, at)
 		return
@@ -418,11 +420,4 @@ func (s *ElasticWake) Advance(
 
 	s.animating = live
 	return live
-}
-
-func clampUnit32(v float32) float32 {
-	if !IsFinite32(v) {
-		return 0
-	}
-	return max(float32(0), min(float32(1), v))
 }

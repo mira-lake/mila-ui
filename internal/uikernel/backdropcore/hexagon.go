@@ -5,6 +5,8 @@ package backdropcore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -37,8 +39,8 @@ const (
 	maxIndexBound   = 1 << 20
 )
 
-var (
-	sqrt3     = math.Sqrt(3)
+const (
+	sqrt3     = 1.7320508075688772
 	halfSqrt3 = sqrt3 / 2
 	invSqrt3  = 1 / sqrt3
 )
@@ -90,16 +92,10 @@ func NormalizeSpec(s HexSpec) HexSpec {
 }
 
 func normalizeRange(v, def, lo, hi float32) float32 {
-	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v <= 0 {
+	if !kernelbase.PosFinite32(v) {
 		return def
 	}
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
+	return kernelbase.Clamp32(v, lo, hi)
 }
 
 // ComputeMetrics returns derived honeycomb spacing, single-seam thickness, and
@@ -126,12 +122,6 @@ func ComputeMetrics(s HexSpec) HexMetrics {
 		Radius:         float32(tileRadius),
 		RimWidth:       float32(rimWidth),
 	}
-}
-
-// VisibleRange returns the inclusive row and column bounds whose cells can
-// overlap a container of dimensions width by height.
-func VisibleRange(width, height float32, m HexMetrics) (rowMin, rowMax, colMin, colMax int) {
-	return VisibleRangeIn(width, height, 0, 0, width, height, m)
 }
 
 // VisibleRangeIn returns the inclusive row and column bounds whose cells can
@@ -172,7 +162,7 @@ func VisibleRangeIn(width, height, clipX, clipY, clipW, clipH float32, m HexMetr
 }
 
 func clampGridIndex(v float64) (int, bool) {
-	if math.IsNaN(v) || math.IsInf(v, 0) || v < -maxIndexBound || v > maxIndexBound {
+	if !kernelbase.IsFinite64(v) || v < -maxIndexBound || v > maxIndexBound {
 		return 0, false
 	}
 	return int(v), true
@@ -188,12 +178,6 @@ func CellCenter(id CellID, m HexMetrics) (cx, cy float32) {
 	cx = float32((float64(id.Col) + offset) * float64(m.PitchX))
 	cy = float32(float64(id.Row) * float64(m.PitchY))
 	return cx, cy
-}
-
-// HexVertices returns the six clockwise vertices of a pointy-top hexagon
-// centered at (cx, cy) with the inner tile apothem m.HalfWidth.
-func HexVertices(cx, cy float32, m HexMetrics) [6][2]float32 {
-	return HexVerticesForApothem(cx, cy, m.HalfWidth)
 }
 
 // HexVerticesForApothem returns the six clockwise vertices of a pointy-top
@@ -296,13 +280,7 @@ func EdgeWeight(px, py, width, height float32, m HexMetrics, noEdgeFade bool) fl
 }
 
 func smoothstep(t float32) float32 {
-	if t <= 0 {
-		return 0
-	}
-	if t >= 1 {
-		return 1
-	}
-	return t * t * (3 - 2*t)
+	return kernelbase.Smoothstep32(0, 1, t)
 }
 
 // DecayIntensity returns the [0, 1] outer-rim highlight intensity for a cell
@@ -437,9 +415,9 @@ func (t *Trail) upsert(id CellID, now time.Time) {
 }
 
 func finite32(v float32) bool {
-	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
+	return kernelbase.IsFinite32(v)
 }
 
 func finitePositive32(v float32) bool {
-	return finite32(v) && v > 0
+	return kernelbase.PosFinite32(v)
 }

@@ -1,6 +1,10 @@
 package keybindingscore
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
+)
 
 // Group defines a section header for organizing related keybinding items.
 type Group struct {
@@ -53,28 +57,6 @@ func EffectiveDefault(raw, fallback string) string {
 		return raw
 	}
 	return fallback
-}
-
-// EffectiveGroup resolves raw against groups, defaulting to the first group's ID.
-func EffectiveGroup(raw string, groups []Group) string {
-	if raw != "" {
-		return raw
-	}
-	if len(groups) > 0 {
-		return groups[0].ID
-	}
-	return ""
-}
-
-// EffectiveScope resolves raw against scopes, defaulting to the first scope's ID.
-func EffectiveScope(raw string, scopes []ScopeOption) string {
-	if raw != "" {
-		return raw
-	}
-	if len(scopes) > 0 {
-		return scopes[0].ID
-	}
-	return ""
 }
 
 var compactQueryReplacer = strings.NewReplacer(" ", "", "+", "")
@@ -140,7 +122,7 @@ func MatchesQuery(item Item, groupTitle string, groupSearchTerms, extraChordLabe
 		return true
 	}
 	var chordLabels []string
-	if canon := item.Chord.String(); canon != "" {
+	if canon := item.Chord.String(shortcutcore.HostEnv{}); canon != "" {
 		if len(extraChordLabels) == 0 {
 			chordLabels = []string{canon}
 		} else {
@@ -176,48 +158,31 @@ func (g *GroupIndex) Clear() {
 	g.grouped = nil
 }
 
-// GroupFiltered groups items matching query under their groups, preserving
-// declared group order and appending any undeclared item groups in encounter order.
-func (g *GroupIndex) GroupFiltered(groups []Group, items []Item, query string) ([]string, map[string]Group, int) {
-	q, compactQ := NormalizeQuery(query)
-	return GroupFilteredFunc(
-		g,
-		groups,
-		func(gr Group) (string, string, []string) { return gr.ID, gr.Title, gr.SearchTerms },
-		len(items),
-		func(i int) string { return items[i].Group },
-		func(i int, groupTitle string, groupTerms []string) bool {
-			it := items[i]
-			var labels [1]string
-			chordLabels := labels[:0]
-			if s := it.Chord.String(); s != "" {
-				chordLabels = append(chordLabels, s)
-			}
-			return MatchesQueryNormalized(it.ID, it.Scope, it.Title, groupTitle, it.SearchTerms, groupTerms, chordLabels, q, compactQ)
-		},
-	)
-}
-
-// GroupFilteredFunc groups caller-typed groups and items while reusing g's
-// internal per-group index slices.
-func GroupFilteredFunc[G any](
-	g *GroupIndex,
-	groups []G,
-	groupInfo func(G) (id, title string, terms []string),
+// GroupFiltered groups matching items under their groups while reusing g's
+// internal per-group index slices. Declared groups appear first in order
+// (deduplicated by ID), followed by any undeclared item groups in encounter
+// order. It returns the ordered group IDs, a map from declared group ID to its
+// index in [0, groupCount), and the total count of matched items.
+func (g *GroupIndex) GroupFiltered(
+	groupCount int,
+	groupAt func(i int) (id, title string, terms []string),
 	itemCount int,
-	itemGroup func(int) string,
-	match func(idx int, groupTitle string, groupTerms []string) bool,
-) ([]string, map[string]G, int) {
-	groupMap := make(map[string]G, len(groups))
-	order := make([]string, 0, len(groups))
-	seen := make(map[string]struct{}, len(groups))
-	for _, gr := range groups {
-		id, _, _ := groupInfo(gr)
+	itemGroup func(i int) string,
+	match func(itemIdx int, groupTitle string, groupTerms []string) bool,
+) (order []string, groupIndex map[string]int, matchedTotal int) {
+	if g == nil {
+		return nil, nil, 0
+	}
+	groupIndex = make(map[string]int, groupCount)
+	order = make([]string, 0, groupCount)
+	seen := make(map[string]struct{}, groupCount)
+	for i := range groupCount {
+		id, _, _ := groupAt(i)
 		if _, dup := seen[id]; dup {
 			continue
 		}
 		seen[id] = struct{}{}
-		groupMap[id] = gr
+		groupIndex[id] = i
 		order = append(order, id)
 	}
 	if g.grouped == nil {
@@ -227,14 +192,12 @@ func GroupFilteredFunc[G any](
 			g.grouped[k] = v[:0]
 		}
 	}
-	matchedTotal := 0
 	for i := range itemCount {
 		gid := itemGroup(i)
-		gr, declared := groupMap[gid]
 		groupTitle := gid
 		var groupTerms []string
-		if declared {
-			_, title, terms := groupInfo(gr)
+		if idx, declared := groupIndex[gid]; declared {
+			_, title, terms := groupAt(idx)
 			if title != "" {
 				groupTitle = title
 			}
@@ -254,5 +217,5 @@ func GroupFilteredFunc[G any](
 			delete(g.grouped, k)
 		}
 	}
-	return order, groupMap, matchedTotal
+	return order, groupIndex, matchedTotal
 }

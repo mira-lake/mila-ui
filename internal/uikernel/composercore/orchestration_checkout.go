@@ -1,7 +1,6 @@
 package composercore
 
 import (
-	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -79,7 +78,7 @@ func (q *OrchestrationQueue) CommitCheckout(edited DraftSnapshot) (restoredDraft
 		if edited.HasContent() {
 			q.replaceMessages(idx, edited)
 		} else {
-			q.Blocks = slices.Delete(q.Blocks, idx, idx+1)
+			q.Blocks = deleteTurnBlock(q.Blocks, idx)
 		}
 	}
 	q.Checkout = nil

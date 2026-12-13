@@ -1,9 +1,9 @@
 package filtercore
 
 import (
-	"math"
-	"slices"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Kind describes stored condition values. Choice supports toolbar editing;
@@ -180,7 +180,7 @@ func FieldCondition(conditions ConditionCatalog, fieldID string) (Condition, int
 }
 
 func cloneCondition(v Condition) Condition {
-	v.Values = slices.Clone(v.Values)
+	v.Values = kernelbase.StringsClone(v.Values)
 	return v
 }
 
@@ -210,7 +210,7 @@ func sameConditions(a []Condition, aNil bool, b ConditionCatalog) bool {
 	for i := range a {
 		x, y := a[i], b.ConditionAt(i)
 		if x.ID != y.ID || x.Field != y.Field || x.Operator != y.Operator || x.Text != y.Text ||
-			(x.Values == nil) != (y.Values == nil) || !slices.Equal(x.Values, y.Values) {
+			(x.Values == nil) != (y.Values == nil) || !kernelbase.StringsEqual(x.Values, y.Values) {
 			return false
 		}
 	}
@@ -314,8 +314,5 @@ func MenuListHeight(rowCount int, rowHeight, viewportHeight float32) float32 {
 }
 
 func finiteOrZero(v float32) float32 {
-	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
-		return 0
-	}
-	return v
+	return kernelbase.FiniteOrZero32(v)
 }

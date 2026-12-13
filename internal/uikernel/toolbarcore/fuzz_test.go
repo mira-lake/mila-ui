@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func decodeFuzzFloat32(b byte) float32 {
@@ -198,7 +200,7 @@ func FuzzPartitionAndPriorityCollapse(f *testing.F) {
 			if got.Kept != oracleKept[i] || got.Compact != oracleCompact[i] || got.Width != oracleW[i] {
 				t.Fatalf("item %d: got %+v, want kept=%v compact=%v w=%g", i, got, oracleKept[i], oracleCompact[i], oracleW[i])
 			}
-			if !isFinite32(got.Width) || got.Width < 0 {
+			if !kernelbase.IsFinite32(got.Width) || got.Width < 0 {
 				t.Fatalf("item %d non-finite/negative width %g", i, got.Width)
 			}
 		}
@@ -339,40 +341,6 @@ func FuzzSeparatorPruningAndBadgeSummary(f *testing.F) {
 				t.Fatalf("gi=%d GroupUsesLeadingSlot=%v want %v", gi, gotLead, wantLead)
 			}
 		}
-
-		// Independent overflow summary badge oracle.
-		wantGI, wantII, wantIcon, wantOK := 0, 0, false, false
-		best := 0
-		if summaryEnabled && !toolbarDisabled {
-			for gi, grp := range groups {
-				span := layout.Group(gi)
-				for ii, it := range grp {
-					if layout.Item(span.Start+ii).Kept || !it.avail {
-						continue
-					}
-					ir := BadgeSeverityRank(it.iconVis, it.iconPres, it.iconTone)
-					if ir > best {
-						best, wantGI, wantII, wantIcon, wantOK = ir, gi, ii, true, true
-					}
-					br := BadgeSeverityRank(it.badgeVis, it.badgePres, it.badgeTone)
-					if br > best {
-						best, wantGI, wantII, wantIcon, wantOK = br, gi, ii, false, true
-					}
-				}
-			}
-		}
-		gotGI, gotII, gotIcon, gotOK := SelectOverflowSummaryBadge(&layout, summaryEnabled, toolbarDisabled, func(gi, ii int) (int, int, bool) {
-			it := groups[gi][ii]
-			if !it.avail {
-				return 0, 0, false
-			}
-			return BadgeSeverityRank(it.iconVis, it.iconPres, it.iconTone),
-				BadgeSeverityRank(it.badgeVis, it.badgePres, it.badgeTone),
-				true
-		})
-		if gotOK != wantOK || gotGI != wantGI || gotII != wantII || gotIcon != wantIcon {
-			t.Fatalf("summary = (%d,%d,%v,%v), want (%d,%d,%v,%v)", gotGI, gotII, gotIcon, gotOK, wantGI, wantII, wantIcon, wantOK)
-		}
 	})
 }
 
@@ -512,13 +480,13 @@ func FuzzItemClassificationFilterAndSizing(f *testing.F) {
 			"ClampPopupWidth": ClampPopupWidth(fa, fb), "PopupMaxHeight": PopupMaxHeight(fa, fb),
 			"FilterBadgeWidth": FilterBadgeWidth(fa),
 		} {
-			if !isFinite32(val) || val < 0 {
+			if !kernelbase.IsFinite32(val) || val < 0 {
 				t.Fatalf("%s produced invalid float32: %g", name, val)
 			}
 		}
 		// Filter underline geometry finiteness.
 		if ux, uy, uw, uh, ur, ok := FilterUnderlineGeometry(fa, fb, fc, fa); ok {
-			if !isFinite32(ux) || !isFinite32(uy) || !isFinite32(uw) || !isFinite32(uh) || !isFinite32(ur) || uw <= 0 {
+			if !kernelbase.IsFinite32(ux) || !kernelbase.IsFinite32(uy) || !kernelbase.IsFinite32(uw) || !kernelbase.IsFinite32(uh) || !kernelbase.IsFinite32(ur) || uw <= 0 {
 				t.Fatalf("invalid underline geometry: (%g,%g,%g,%g,%g)", ux, uy, uw, uh, ur)
 			}
 		}
@@ -650,12 +618,14 @@ func FuzzIdentitySlotIndexAndSubmenuProjection(f *testing.F) {
 			}
 		}
 		var proj SubmenuActionProjection
+		rootLvl := &testMenuLevel{groups: root}
 		for _, forceClone := range []bool{false, true} {
 			proj.Reset()
-			projected, _, wasCloned := ProjectSubmenuLevel(&proj, root, root, MenuPath{}, forceClone, true, nil, &testAdapter)
+			projectedLvl, _, wasCloned := ProjectSubmenuLevel(&proj, rootLvl, rootLvl, MenuPath{}, forceClone, true, nil)
+			projected := projectedLvl.(*testMenuLevel).groups
 			for i := range m {
 				dispID := projected[0].items[i].id
-				liveID, tog, ptr, inv := ResolveProjectedAction(&proj, root, dispID, true, &testAdapter)
+				liveID, tog, ptr, inv := ResolveProjectedAction(&proj, rootLvl, dispID, true)
 				wantDisabled := root[0].items[i].disabled
 				wantChecked := root[0].items[i].checked != nil
 				if !wasCloned {
@@ -680,7 +650,7 @@ func FuzzIdentitySlotIndexAndSubmenuProjection(f *testing.F) {
 			if wasCloned && len(projected[0].items) > 0 {
 				orig := root[0].items[0].disabled
 				root[0].items[0].disabled = true
-				if _, tog, _, inv := ResolveProjectedAction(&proj, root, projected[0].items[0].id, true, &testAdapter); tog || inv {
+				if _, tog, _, inv := ResolveProjectedAction(&proj, rootLvl, projected[0].items[0].id, true); tog || inv {
 					t.Fatalf("live disable on item 0 bypassed projection validation")
 				}
 				root[0].items[0].disabled = orig
@@ -710,7 +680,7 @@ func FuzzStateFocusRecoveryAndPopupArbitration(f *testing.F) {
 			a, b, c, d, e := data[pos+1], data[pos+2], data[pos+3], data[pos+4], data[pos+5]
 			pos += 6
 
-			switch op % 4 {
+			switch op % 3 {
 			case 0: // SyncHost
 				hostChanged := a&1 != 0
 				hasHost := a&2 != 0
@@ -740,7 +710,7 @@ func FuzzStateFocusRecoveryAndPopupArbitration(f *testing.F) {
 			case 1: // UpdateLayoutHidden + ResolveBudget
 				bh := decodeFuzzFloat32(a)
 				hidden := st.UpdateLayoutHidden(bh)
-				sanBH := nonNegFinite32(bh)
+				sanBH := kernelbase.ClampNonNeg32(bh)
 				wantHidden := refLaidOut && sanBH == 0
 				refLaidOut = refLaidOut || sanBH > 0
 				if hidden != wantHidden {
@@ -753,44 +723,12 @@ func FuzzStateFocusRecoveryAndPopupArbitration(f *testing.F) {
 					ControlHeight: decodeFuzzFloat32(e),
 					Chrome:        a&4 != 0,
 				})
-				if !isFinite32(res.AvailW) || !isFinite32(res.Budget) || !isFinite32(res.MoreW) ||
+				if !kernelbase.IsFinite32(res.AvailW) || !kernelbase.IsFinite32(res.Budget) || !kernelbase.IsFinite32(res.MoreW) ||
 					res.AvailW < 0 || res.Budget < 0 || res.MoreW < 0 || res.MoreW > res.Budget {
 					t.Fatalf("invalid BudgetResult: %+v", res)
 				}
 
-			case 2: // ArbitratePopups
-				prevInline := ItemKey{}
-				if a&1 != 0 {
-					prevInline = ItemKey{HostGen: refHostGen, ID: "inA"}
-				}
-				activeKey := ItemKey{}
-				if a&2 != 0 {
-					activeKey = ItemKey{HostGen: refHostGen, ID: "inA"}
-				} else {
-					activeKey = ItemKey{HostGen: refHostGen, ID: "inB"}
-				}
-				prevMoreOpen := a&4 != 0
-				hasActive := a&8 != 0
-				hasMore := a&16 != 0
-				moreLocal := a&32 != 0
-				dec := ArbitratePopups(prevInline, prevMoreOpen, hasActive, activeKey, hasMore, moreLocal)
-				// Invariant: Inline and More popups are mutually exclusive.
-				if dec.Mode == PopupInline && dec.MoreOpen {
-					t.Fatalf("both inline and More open: %+v", dec)
-				}
-				if !hasMore && dec.Mode == PopupMore {
-					t.Fatalf("PopupMore without hasMore: %+v", dec)
-				}
-				if dec.Mode == PopupInline && !hasActive {
-					t.Fatalf("PopupInline without active inline: %+v", dec)
-				}
-				if dec.Mode == PopupInline {
-					st.InlineKey = activeKey
-				} else {
-					st.InlineKey = ItemKey{}
-				}
-
-			case 3: // FocusPass + ResolveRecovery
+			case 2: // FocusPass + ResolveRecovery
 				prevInline := st.InlineKey
 				prevMoreFocused := st.MoreFocused
 				fp := st.BeginFocusPass(prevInline)

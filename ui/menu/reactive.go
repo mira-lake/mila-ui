@@ -5,22 +5,22 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var uiColorOps = menucore.ColorOps[s.Color]{
-	Alpha:         func(c s.Color) uint8 { return c.A },
-	Mix:           s.Color.Mix,
-	Composite:     theme.Composite,
-	Luminance:     theme.RelativeLuminance,
-	ContrastRatio: theme.ContrastRatio,
-	ContrastPole:  theme.ContrastPole,
-	FitInk:        paintutil.FitInk,
-	Transparent:   s.Transparent,
+func toRGBA8(c s.Color) colorcore.RGBA8 {
+	return colorcore.RGBA8{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
+func fromRGBA8(c colorcore.RGBA8) s.Color {
+	if c == (colorcore.RGBA8{}) {
+		return s.Transparent
+	}
+	return theme.SRGBA8(c.R, c.G, c.B, c.A)
 }
 
 func toggleBoolReader(r ui.Reader[bool]) {

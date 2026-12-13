@@ -2,7 +2,6 @@ package dropzonecore
 
 import (
 	"bytes"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -10,8 +9,7 @@ import (
 // AutoIDPrefix is the prefix used for generated dropzone item IDs.
 const AutoIDPrefix = "dz-"
 
-// ParseAutoID extracts the numeric suffix of a generated AutoIDPrefix ID.
-func ParseAutoID(id string) (uint64, bool) {
+func parseAutoID(id string) (uint64, bool) {
 	rest, ok := strings.CutPrefix(id, AutoIDPrefix)
 	if !ok || rest == "" {
 		return 0, false
@@ -23,8 +21,8 @@ func ParseAutoID(id string) (uint64, bool) {
 	return n, true
 }
 
-// Entry represents one selected file occurrence with an opaque UI preview attachment P.
-type Entry[P any] struct {
+// Entry represents one selected file occurrence with an opaque UI preview attachment.
+type Entry struct {
 	ID         string
 	Name       string
 	Size       int64
@@ -36,7 +34,7 @@ type Entry[P any] struct {
 	Progress   float32
 	Error      string
 	Retryable  bool
-	Preview    P
+	Preview    any
 	Category   FileCategory
 	AttemptSeq uint64
 	ModNano    int64
@@ -45,14 +43,14 @@ type Entry[P any] struct {
 }
 
 // Clone returns a copy of e with an independent clone of its Data buffer.
-func (e Entry[P]) Clone() Entry[P] {
+func (e Entry) Clone() Entry {
 	e.Data = bytes.Clone(e.Data)
 	return e
 }
 
 // NormalizeRestored canonicalizes MIME type, category, progress bounds, data
 // ownership, and arrival state for a host-restored entry.
-func (e *Entry[P]) NormalizeRestored() {
+func (e *Entry) NormalizeRestored() {
 	if e.MIMEType == "" {
 		e.MIMEType = InferMIMEType(e.Name)
 	}
@@ -80,16 +78,15 @@ type ReplaceIDPlan struct {
 // Store owns the UI-independent selection items, identity allocator, upload
 // epoch and cancellation registry, stashed selections, and feedback/focus state
 // for one file dropzone. The zero value is ready for use.
-type Store[P any, Aux any] struct {
-	items        []Entry[P]
+type Store struct {
+	items        []Entry
 	itemsGen     uint64
-	aux          Aux
 	cancels      map[string]func()
 	retiring     []map[string]func()
 	nextID       uint64
 	epoch        uint64
 	nextEpoch    uint64
-	stashed      map[uint64]*stashedSelection[P, Aux]
+	stashed      map[uint64]*stashedSelection
 	nextStashID  uint64
 	errText      string
 	announcement string
@@ -102,7 +99,7 @@ type Store[P any, Aux any] struct {
 }
 
 // Len returns the number of items in the live selection.
-func (s *Store[P, Aux]) Len() int {
+func (s *Store) Len() int {
 	if s == nil {
 		return 0
 	}
@@ -110,7 +107,7 @@ func (s *Store[P, Aux]) Len() int {
 }
 
 // Gen returns the structural generation counter for live items.
-func (s *Store[P, Aux]) Gen() uint64 {
+func (s *Store) Gen() uint64 {
 	if s == nil {
 		return 0
 	}
@@ -118,7 +115,7 @@ func (s *Store[P, Aux]) Gen() uint64 {
 }
 
 // Epoch returns the current selection epoch counter.
-func (s *Store[P, Aux]) Epoch() uint64 {
+func (s *Store) Epoch() uint64 {
 	if s == nil {
 		return 0
 	}
@@ -126,40 +123,20 @@ func (s *Store[P, Aux]) Epoch() uint64 {
 }
 
 // Closed reports whether the store has been permanently closed.
-func (s *Store[P, Aux]) Closed() bool {
+func (s *Store) Closed() bool {
 	return s != nil && s.closed
-}
-
-// Aux returns a pointer to the store's live auxiliary state.
-func (s *Store[P, Aux]) Aux() *Aux {
-	if s == nil {
-		return nil
-	}
-	return &s.aux
-}
-
-// TakeAux detaches and returns the live auxiliary state, replacing it with its zero value.
-func (s *Store[P, Aux]) TakeAux() Aux {
-	var zero Aux
-	if s == nil {
-		return zero
-	}
-	old := s.aux
-	s.aux = zero
-	return old
 }
 
 // LiveItems returns the live selection slice for zero-allocation iteration.
 // Callers must not structurally resize the returned slice directly.
-func (s *Store[P, Aux]) LiveItems() []Entry[P] {
+func (s *Store) LiveItems() []Entry {
 	if s == nil {
 		return nil
 	}
 	return s.items
 }
 
-// IndexOf returns the index of the live item with id, or -1 if absent or id is empty.
-func (s *Store[P, Aux]) IndexOf(id string) int {
+func (s *Store) indexOf(id string) int {
 	if s == nil || id == "" {
 		return -1
 	}
@@ -172,16 +149,16 @@ func (s *Store[P, Aux]) IndexOf(id string) int {
 }
 
 // HasItem reports whether the live selection contains an item with id.
-func (s *Store[P, Aux]) HasItem(id string) bool {
-	return s.IndexOf(id) >= 0
+func (s *Store) HasItem(id string) bool {
+	return s.indexOf(id) >= 0
 }
 
 // ItemData returns a cloned copy of the in-memory bytes for the live item with id.
-func (s *Store[P, Aux]) ItemData(id string) ([]byte, bool) {
+func (s *Store) ItemData(id string) ([]byte, bool) {
 	if s == nil || id == "" {
 		return nil, false
 	}
-	idx := s.IndexOf(id)
+	idx := s.indexOf(id)
 	if idx < 0 || len(s.items[idx].Data) == 0 {
 		return nil, false
 	}
@@ -189,7 +166,7 @@ func (s *Store[P, Aux]) ItemData(id string) ([]byte, bool) {
 }
 
 // Error returns the current dropzone-level refusal message.
-func (s *Store[P, Aux]) Error() string {
+func (s *Store) Error() string {
 	if s == nil {
 		return ""
 	}
@@ -197,7 +174,7 @@ func (s *Store[P, Aux]) Error() string {
 }
 
 // ErrorSeq returns the monotonic counter incremented on each non-empty refusal message.
-func (s *Store[P, Aux]) ErrorSeq() uint64 {
+func (s *Store) ErrorSeq() uint64 {
 	if s == nil {
 		return 0
 	}
@@ -205,7 +182,7 @@ func (s *Store[P, Aux]) ErrorSeq() uint64 {
 }
 
 // SetError records a trimmed refusal message and increments ErrorSeq when non-empty.
-func (s *Store[P, Aux]) SetError(message string) {
+func (s *Store) SetError(message string) {
 	if s == nil || s.closed {
 		return
 	}
@@ -217,18 +194,18 @@ func (s *Store[P, Aux]) SetError(message string) {
 }
 
 // ClearError clears any dropzone-level refusal message.
-func (s *Store[P, Aux]) ClearError() {
+func (s *Store) ClearError() {
 	if s != nil {
 		s.errText = ""
 	}
 }
 
 // SetItemError updates the failure reason of an existing StatusFailed live item.
-func (s *Store[P, Aux]) SetItemError(id, reason, defaultReason string) bool {
+func (s *Store) SetItemError(id, reason, defaultReason string) bool {
 	if s == nil || s.closed || id == "" {
 		return false
 	}
-	idx := s.IndexOf(id)
+	idx := s.indexOf(id)
 	if idx < 0 || s.items[idx].Status != StatusFailed {
 		return false
 	}
@@ -241,7 +218,7 @@ func (s *Store[P, Aux]) SetItemError(id, reason, defaultReason string) bool {
 }
 
 // Announcement returns the latest assistive status announcement.
-func (s *Store[P, Aux]) Announcement() string {
+func (s *Store) Announcement() string {
 	if s == nil {
 		return ""
 	}
@@ -249,7 +226,7 @@ func (s *Store[P, Aux]) Announcement() string {
 }
 
 // AnnounceSeq returns the monotonic counter incremented on each non-empty announcement.
-func (s *Store[P, Aux]) AnnounceSeq() uint64 {
+func (s *Store) AnnounceSeq() uint64 {
 	if s == nil {
 		return 0
 	}
@@ -257,7 +234,7 @@ func (s *Store[P, Aux]) AnnounceSeq() uint64 {
 }
 
 // SetAnnouncement records an assistive announcement and increments AnnounceSeq when non-empty.
-func (s *Store[P, Aux]) SetAnnouncement(msg string) {
+func (s *Store) SetAnnouncement(msg string) {
 	if s == nil {
 		return
 	}
@@ -268,7 +245,7 @@ func (s *Store[P, Aux]) SetAnnouncement(msg string) {
 }
 
 // SetPendingFocus records the next focus restoration intent.
-func (s *Store[P, Aux]) SetPendingFocus(itemID string, prompt bool) {
+func (s *Store) SetPendingFocus(itemID string, prompt bool) {
 	if s == nil {
 		return
 	}
@@ -276,8 +253,7 @@ func (s *Store[P, Aux]) SetPendingFocus(itemID string, prompt bool) {
 	s.pendingFocusPrompt = prompt
 }
 
-// ClearPendingFocus clears any pending focus restoration intent.
-func (s *Store[P, Aux]) ClearPendingFocus() {
+func (s *Store) clearPendingFocus() {
 	if s == nil {
 		return
 	}
@@ -286,7 +262,7 @@ func (s *Store[P, Aux]) ClearPendingFocus() {
 }
 
 // TakePendingFocus consumes and returns the pending focus intent.
-func (s *Store[P, Aux]) TakePendingFocus() (itemID string, prompt bool, hasIntent bool) {
+func (s *Store) TakePendingFocus() (itemID string, prompt bool, hasIntent bool) {
 	if s == nil || (s.pendingFocusID == "" && !s.pendingFocusPrompt) {
 		return "", false, false
 	}
@@ -296,9 +272,7 @@ func (s *Store[P, Aux]) TakePendingFocus() (itemID string, prompt bool, hasInten
 	return itemID, prompt, true
 }
 
-// AdvanceEpoch issues the next monotonic selection epoch even after a stash
-// restoration has rewound the active epoch.
-func (s *Store[P, Aux]) AdvanceEpoch() uint64 {
+func (s *Store) advanceEpoch() uint64 {
 	if s == nil {
 		return 0
 	}
@@ -311,39 +285,50 @@ func (s *Store[P, Aux]) AdvanceEpoch() uint64 {
 }
 
 // AllocateID generates the next unique AutoIDPrefix ID that is neither reserved
-// by an active or retiring upload nor occupied according to occupied.
-func (s *Store[P, Aux]) AllocateID(occupied func(string) bool) string {
+// by an active or retiring upload nor occupied by a live item.
+func (s *Store) AllocateID() string {
 	var buf [len(AutoIDPrefix) + 20]byte // A uint64 has at most 20 decimal digits.
 	copy(buf[:], AutoIDPrefix)
 	for {
 		s.nextID++
 		id := string(strconv.AppendUint(buf[:len(AutoIDPrefix)], s.nextID, 10))
-		if !s.UploadIDReserved(id) && (occupied == nil || !occupied(id)) {
+		if !s.uploadIDReserved(id) && !s.HasItem(id) {
+			return id
+		}
+	}
+}
+
+func (s *Store) allocateID(occupied func(string) bool) string {
+	var buf [len(AutoIDPrefix) + 20]byte // A uint64 has at most 20 decimal digits.
+	copy(buf[:], AutoIDPrefix)
+	for {
+		s.nextID++
+		id := string(strconv.AppendUint(buf[:len(AutoIDPrefix)], s.nextID, 10))
+		if !s.uploadIDReserved(id) && (occupied == nil || !occupied(id)) {
 			return id
 		}
 	}
 }
 
 // ResetLiveForReplace zeroes and clears live items while preserving slice
-// capacity, detaches live Aux, and bumps the structural generation counter.
-func (s *Store[P, Aux]) ResetLiveForReplace() (oldAux Aux, gen uint64) {
-	oldAux = s.TakeAux()
+// capacity and bumps the structural generation counter.
+func (s *Store) ResetLiveForReplace() uint64 {
 	clear(s.items)
 	s.items = s.items[:0]
 	s.itemsGen++
-	return oldAux, s.itemsGen
+	return s.itemsGen
 }
 
 // ReserveReplaceIDs builds a ReplaceIDPlan that reserves non-empty incoming IDs
 // and advances the auto-ID watermark past any incoming AutoIDPrefix numbers.
-func (s *Store[P, Aux]) ReserveReplaceIDs(count int, gen uint64, idAt func(int) string) *ReplaceIDPlan {
+func (s *Store) ReserveReplaceIDs(count int, gen uint64, idAt func(int) string) *ReplaceIDPlan {
 	claimed := make(map[string]bool, count)
 	if idAt != nil {
 		for i := range count {
 			id := strings.TrimSpace(idAt(i))
 			if id != "" {
 				claimed[id] = false
-				if n, ok := ParseAutoID(id); ok {
+				if n, ok := parseAutoID(id); ok {
 					s.nextID = max(s.nextID, n)
 				}
 			}
@@ -353,16 +338,16 @@ func (s *Store[P, Aux]) ReserveReplaceIDs(count int, gen uint64, idAt func(int) 
 }
 
 // ClaimReplaceID assigns a unique trimmed ID for one item during replacement.
-func (s *Store[P, Aux]) ClaimReplaceID(p *ReplaceIDPlan, rawID string) string {
+func (s *Store) ClaimReplaceID(p *ReplaceIDPlan, rawID string) string {
 	id := strings.TrimSpace(rawID)
 	if p == nil {
 		if id == "" || s.HasItem(id) {
-			return s.AllocateID(s.HasItem)
+			return s.AllocateID()
 		}
 		return id
 	}
 	if id == "" || p.claimed[id] || (s.itemsGen != p.gen && s.HasItem(id)) {
-		id = s.AllocateID(func(candidate string) bool {
+		id = s.allocateID(func(candidate string) bool {
 			if _, reserved := p.claimed[candidate]; reserved {
 				return true
 			}
@@ -374,7 +359,7 @@ func (s *Store[P, Aux]) ClaimReplaceID(p *ReplaceIDPlan, rawID string) string {
 }
 
 // AppendLive appends one normalized entry to the live selection.
-func (s *Store[P, Aux]) AppendLive(entry Entry[P]) {
+func (s *Store) AppendLive(entry Entry) {
 	if s == nil || s.closed {
 		return
 	}
@@ -384,12 +369,12 @@ func (s *Store[P, Aux]) AppendLive(entry Entry[P]) {
 // CommitAdded commits an admitted batch into the live selection. In singleFile
 // mode, it advances the epoch, invokes onReplacing for each displaced live entry,
 // zeroes vacated slots for GC, replaces items, and detaches superseded uploads.
-func (s *Store[P, Aux]) CommitAdded(added []Entry[P], singleFile bool, onReplacing func(Entry[P])) (oldCancels map[string]func(), epoch uint64) {
+func (s *Store) CommitAdded(added []Entry, singleFile bool, onReplacing func(Entry)) (oldCancels map[string]func(), epoch uint64) {
 	if s == nil || s.closed || len(added) == 0 {
 		return nil, s.Epoch()
 	}
 	if singleFile {
-		s.AdvanceEpoch()
+		s.advanceEpoch()
 		if onReplacing != nil {
 			for _, old := range s.items {
 				onReplacing(old)
@@ -411,15 +396,17 @@ func (s *Store[P, Aux]) CommitAdded(added []Entry[P], singleFile bool, onReplaci
 // BeginReplace advances the epoch, clears transient error and focus state,
 // detaches live uploads, and registers any non-empty detached map on the
 // retiring stack until the returned finish callback is invoked.
-func (s *Store[P, Aux]) BeginReplace() (oldCancels map[string]func(), finish func()) {
-	s.AdvanceEpoch()
+func (s *Store) BeginReplace() (oldCancels map[string]func(), finish func()) {
+	s.advanceEpoch()
 	s.errText = ""
-	s.ClearPendingFocus()
+	s.clearPendingFocus()
 	oldCancels = s.DetachUploads()
 	if len(oldCancels) > 0 {
 		s.retiring = append(s.retiring, oldCancels)
 		return oldCancels, func() {
-			s.retiring = slices.Delete(s.retiring, len(s.retiring)-1, len(s.retiring))
+			last := len(s.retiring) - 1
+			s.retiring[last] = nil
+			s.retiring = s.retiring[:last]
 		}
 	}
 	return oldCancels, func() {}
@@ -427,11 +414,11 @@ func (s *Store[P, Aux]) BeginReplace() (oldCancels map[string]func(), finish fun
 
 // Remove deletes the live item with id, removes its upload cancel handle,
 // records neighbor focus intent, and clears the dropzone error banner.
-func (s *Store[P, Aux]) Remove(id string) (removed Entry[P], cancel func(), ok bool) {
+func (s *Store) Remove(id string) (removed Entry, cancel func(), ok bool) {
 	if s == nil || s.closed || id == "" {
 		return removed, nil, false
 	}
-	idx := s.IndexOf(id)
+	idx := s.indexOf(id)
 	if idx < 0 {
 		return removed, nil, false
 	}
@@ -446,7 +433,10 @@ func (s *Store[P, Aux]) Remove(id string) (removed Entry[P], cancel func(), ok b
 		neighborID = s.items[idx-1].ID
 	}
 
-	s.items = slices.Delete(s.items, idx, idx+1)
+	copy(s.items[idx:], s.items[idx+1:])
+	var zero Entry
+	s.items[len(s.items)-1] = zero
+	s.items = s.items[:len(s.items)-1]
 	s.itemsGen++
 	s.errText = ""
 	if neighborID != "" {
@@ -458,7 +448,7 @@ func (s *Store[P, Aux]) Remove(id string) (removed Entry[P], cancel func(), ok b
 }
 
 // ClearItems drops the live item slice and bumps the structural generation counter.
-func (s *Store[P, Aux]) ClearItems() {
+func (s *Store) ClearItems() {
 	if s == nil {
 		return
 	}
@@ -468,30 +458,26 @@ func (s *Store[P, Aux]) ClearItems() {
 
 // MarkClosed marks the store closed and advances its epoch. It returns false
 // when the store is nil or already closed.
-func (s *Store[P, Aux]) MarkClosed() bool {
+func (s *Store) MarkClosed() bool {
 	if s == nil || s.closed {
 		return false
 	}
 	s.closed = true
-	s.AdvanceEpoch()
+	s.advanceEpoch()
 	return true
 }
 
-// Close closes the store, retires live and stashed auxiliary state, clears live
-// items, and cancels all live and stashed uploads.
-func (s *Store[P, Aux]) Close(retireAux func(Aux)) {
+// Close closes the store, clears live items, cancels all live and stashed
+// uploads, and passes each stashed auxiliary payload to retireStashedAux.
+func (s *Store) Close(retireStashedAux func(any)) {
 	if !s.MarkClosed() {
 		return
 	}
-	liveAux := s.TakeAux()
-	if retireAux != nil {
-		retireAux(liveAux)
-	}
 	s.ClearItems()
 	CancelUploads(s.DetachUploads())
-	s.DiscardAllStashed(func(aux Aux, cancels map[string]func()) {
-		if retireAux != nil {
-			retireAux(aux)
+	s.DiscardAllStashed(func(aux any, cancels map[string]func()) {
+		if retireStashedAux != nil {
+			retireStashedAux(aux)
 		}
 		CancelUploads(cancels)
 	})

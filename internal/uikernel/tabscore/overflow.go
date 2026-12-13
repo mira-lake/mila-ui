@@ -1,5 +1,7 @@
 package tabscore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 const (
 	compressMinTabWidth       float32 = 32
 	compressDefaultMaxWidth   float32 = 220
@@ -33,22 +35,22 @@ func (s *OverflowState) UpdateMeasurements(m OverflowState) (changed, viewportCh
 	if s == nil {
 		return false, false
 	}
-	w := nonNegFinite(m.Width)
-	vpW := nonNegFinite(m.ViewportWidth)
-	listW := nonNegFinite(m.ListWidth)
-	leadW := nonNegFinite(m.LeadingWidth)
-	addW := nonNegFinite(m.AddWidth)
-	trailW := nonNegFinite(m.TrailingWidth)
+	w := kernelbase.NonNegFinite32(m.Width)
+	vpW := kernelbase.NonNegFinite32(m.ViewportWidth)
+	listW := kernelbase.NonNegFinite32(m.ListWidth)
+	leadW := kernelbase.NonNegFinite32(m.LeadingWidth)
+	addW := kernelbase.NonNegFinite32(m.AddWidth)
+	trailW := kernelbase.NonNegFinite32(m.TrailingWidth)
 
-	if abs32(s.Width-w) <= 0.5 &&
-		abs32(s.ViewportWidth-vpW) <= 0.5 &&
-		abs32(s.ListWidth-listW) <= 0.5 &&
-		abs32(s.LeadingWidth-leadW) <= 0.5 &&
-		abs32(s.AddWidth-addW) <= 0.5 &&
-		abs32(s.TrailingWidth-trailW) <= 0.5 {
+	if kernelbase.Abs32(s.Width-w) <= 0.5 &&
+		kernelbase.Abs32(s.ViewportWidth-vpW) <= 0.5 &&
+		kernelbase.Abs32(s.ListWidth-listW) <= 0.5 &&
+		kernelbase.Abs32(s.LeadingWidth-leadW) <= 0.5 &&
+		kernelbase.Abs32(s.AddWidth-addW) <= 0.5 &&
+		kernelbase.Abs32(s.TrailingWidth-trailW) <= 0.5 {
 		return false, false
 	}
-	if s.ViewportWidth > 0 && vpW > 0 && abs32(s.ViewportWidth-vpW) > 0.5 {
+	if s.ViewportWidth > 0 && vpW > 0 && kernelbase.Abs32(s.ViewportWidth-vpW) > 0.5 {
 		viewportChanged = true
 	}
 	s.Width, s.ViewportWidth, s.ListWidth = w, vpW, listW
@@ -63,19 +65,19 @@ func (s *OverflowState) NeedsNavigation(o StripOptions, m StripMetrics, hasAdd b
 		return false
 	}
 	m = normalizeMetrics(m)
-	w := nonNegFinite(s.Width)
-	listW := nonNegFinite(s.ListWidth)
-	width := w - stripInsetH(o, m) - reserveWithGap(nonNegFinite(s.LeadingWidth), m.SpaceMicro) - reserveWithGap(nonNegFinite(s.TrailingWidth), m.SpaceMicro)
+	w := kernelbase.NonNegFinite32(s.Width)
+	listW := kernelbase.NonNegFinite32(s.ListWidth)
+	width := w - stripInsetH(o, m) - reserveWithGap(kernelbase.NonNegFinite32(s.LeadingWidth), m.SpaceMicro) - reserveWithGap(kernelbase.NonNegFinite32(s.TrailingWidth), m.SpaceMicro)
 	if hasAdd {
 		width -= addReserve(o.Compact)
 	}
-	return isFinite32(width) && width > 0 && listW > width+0.5
+	return kernelbase.IsFinite32(width) && width > 0 && listW > width+0.5
 }
 
 // CompressBudget computes the available viewport width and inner tab width for
 // OverflowCompress mode solely from strip width and fixed accessory widths.
 func (s *OverflowState) CompressBudget(o StripOptions, m StripMetrics, hasLeading, hasAdd, hasTrailing bool) (availViewportW, availTabW float32, measured bool) {
-	if s == nil || !isFinite32(s.Width) || s.Width <= 0 {
+	if s == nil || !kernelbase.IsFinite32(s.Width) || s.Width <= 0 {
 		return 0, 0, false
 	}
 	m = normalizeMetrics(m)
@@ -83,19 +85,19 @@ func (s *OverflowState) CompressBudget(o StripOptions, m StripMetrics, hasLeadin
 	used := stripInsetH(o, m)
 	if hasLeading {
 		childCount++
-		used += nonNegFinite(s.LeadingWidth)
+		used += kernelbase.NonNegFinite32(s.LeadingWidth)
 	}
 	if hasAdd {
 		childCount++
-		used += nonNegFinite(s.AddWidth)
+		used += kernelbase.NonNegFinite32(s.AddWidth)
 	}
 	if hasTrailing {
 		childCount++
-		used += nonNegFinite(s.TrailingWidth)
+		used += kernelbase.NonNegFinite32(s.TrailingWidth)
 	}
 	used += float32(childCount-1) * m.SpaceMicro
 	availViewportW = max(float32(0), s.Width-used)
-	if !isFinite32(availViewportW) {
+	if !kernelbase.IsFinite32(availViewportW) {
 		availViewportW = 0
 	}
 	availTabW = max(float32(0), availViewportW-listInsetH(o))
@@ -106,14 +108,14 @@ func (s *OverflowState) CompressBudget(o StripOptions, m StripMetrics, hasLeadin
 // capping very long labels against the stable rail width independent of scroll
 // arrow visibility to prevent fit/overflow oscillation.
 func (s *OverflowState) CappedScrollMaxTabWidth(o StripOptions, m StripMetrics, count int, hasAdd bool) float32 {
-	maxW := finiteOrZero(o.MaxTabWidth)
-	if o.Overflow == OverflowCompress || o.Variant == VariantDeck || s == nil || !isFinite32(s.Width) || s.Width <= 0 {
+	maxW := kernelbase.FiniteOrZero32(o.MaxTabWidth)
+	if o.Overflow == OverflowCompress || o.Variant == VariantDeck || s == nil || !kernelbase.IsFinite32(s.Width) || s.Width <= 0 {
 		return maxW
 	}
 	m = normalizeMetrics(m)
 	// Use a stable cap independent of arrow visibility to avoid
 	// fit/overflow oscillation with a few very long labels.
-	limit := s.Width - stripInsetH(o, m) - reserveWithGap(nonNegFinite(s.LeadingWidth), m.SpaceMicro) - reserveWithGap(nonNegFinite(s.TrailingWidth), m.SpaceMicro)
+	limit := s.Width - stripInsetH(o, m) - reserveWithGap(kernelbase.NonNegFinite32(s.LeadingWidth), m.SpaceMicro) - reserveWithGap(kernelbase.NonNegFinite32(s.TrailingWidth), m.SpaceMicro)
 	if count > 1 {
 		limit -= 64
 	}
@@ -136,16 +138,16 @@ func CompressTabWidth(availTabW float32, count int, o StripOptions, m StripMetri
 		return maxW
 	}
 	m = normalizeMetrics(m)
-	avail := nonNegFinite(availTabW)
+	avail := kernelbase.NonNegFinite32(availTabW)
 	slotW := min(maxW, (avail-float32(count-1)*m.SpaceMicro)/float32(count))
-	if !isFinite32(slotW) {
+	if !kernelbase.IsFinite32(slotW) {
 		return compressMinTabWidth
 	}
 	return max(compressMinTabWidth, slotW)
 }
 
 func compressMaxTabWidth(o StripOptions) float32 {
-	if isFinite32(o.MaxTabWidth) && o.MaxTabWidth > 0 {
+	if kernelbase.PosFinite32(o.MaxTabWidth) {
 		return o.MaxTabWidth
 	}
 	if o.Compact {
@@ -175,7 +177,7 @@ func stripInsetH(o StripOptions, m StripMetrics) float32 {
 	if o.Variant == VariantDeck {
 		return 2 * m.BorderWidthBase
 	}
-	if isFinite32(o.StripInset) && o.StripInset > 0 {
+	if kernelbase.PosFinite32(o.StripInset) {
 		return 2 * o.StripInset
 	}
 	return 0
@@ -242,7 +244,7 @@ func StripMinHeight(o StripOptions) float32 {
 // edge gradients, squaring off corners adjacent to leading or trailing chrome
 // while mirroring for RTL.
 func DeckOverflowRadii(baseRadius float32, compact, hasLeading, hasAdd, hasTrailing, rtl bool) (leftRadius, rightRadius float32) {
-	radius := nonNegFinite(baseRadius)
+	radius := kernelbase.NonNegFinite32(baseRadius)
 	if compact {
 		radius = 0
 	}
@@ -267,8 +269,8 @@ func DeckOverflowRadii(baseRadius float32, compact, hasLeading, hasAdd, hasTrail
 // ScrollButtonAtEdge reports whether the backward or forward paging arrow has
 // reached its horizontal scroll boundary.
 func ScrollButtonAtEdge(scrollX, maxX float32, forward bool) bool {
-	sx := nonNegFinite(scrollX)
-	mx := nonNegFinite(maxX)
+	sx := kernelbase.NonNegFinite32(scrollX)
+	mx := kernelbase.NonNegFinite32(maxX)
 	if forward {
 		return sx >= mx-0.5
 	}
@@ -278,14 +280,14 @@ func ScrollButtonAtEdge(scrollX, maxX float32, forward bool) bool {
 // StepScrollX computes the next clamped horizontal scroll position for a paging
 // button click, stepping by 70% of viewport width (minimum 40 DIP).
 func StepScrollX(scrollX, maxX, viewportW float32, forward bool) float32 {
-	sx := nonNegFinite(scrollX)
-	mx := nonNegFinite(maxX)
-	step := max(float32(40), nonNegFinite(viewportW)*0.7)
+	sx := kernelbase.NonNegFinite32(scrollX)
+	mx := kernelbase.NonNegFinite32(maxX)
+	step := max(float32(40), kernelbase.NonNegFinite32(viewportW)*0.7)
 	if !forward {
 		step = -step
 	}
 	next := sx + step
-	if !isFinite32(next) {
+	if !kernelbase.IsFinite32(next) {
 		if forward {
 			return mx
 		}
@@ -297,7 +299,7 @@ func StepScrollX(scrollX, maxX, viewportW float32, forward bool) float32 {
 // OverflowFadeGeometry computes edge fade visibility, width, and vertical inset
 // for scrolled tab strips (typically Deck).
 func OverflowFadeGeometry(viewport, listBounds Rect, deck bool) (showLeft, showRight bool, fadeW, inset float32) {
-	if !isFiniteRect(viewport) || !isFiniteRect(listBounds) || viewport.W <= 0 {
+	if !kernelbase.IsFiniteRect(viewport) || !kernelbase.IsFiniteRect(listBounds) || viewport.W <= 0 {
 		return false, false, 0, 0
 	}
 	capW, tolerance := float32(24), float32(0.5)
@@ -321,11 +323,11 @@ func OverflowFadeGeometry(viewport, listBounds Rect, deck bool) (showLeft, showR
 // tab band above any downward swing room (such as Plucked).
 func OverflowSeamGeometry(viewport, listBounds Rect, maxH float32) (showLeft, showRight bool, y, h float32) {
 	const tolerance = float32(0.5)
-	if !isFiniteRect(viewport) || !isFiniteRect(listBounds) {
+	if !kernelbase.IsFiniteRect(viewport) || !kernelbase.IsFiniteRect(listBounds) {
 		return false, false, 0, 0
 	}
 	effH := viewport.H
-	if isFinite32(maxH) && maxH > 0 && maxH < effH {
+	if kernelbase.PosFinite32(maxH) && maxH < effH {
 		effH = maxH
 	}
 	if viewport.W <= 0 || effH <= 8 || listBounds.W <= viewport.W+tolerance {
@@ -356,7 +358,7 @@ type TabItemLayout struct {
 func ResolveTabLayout(o StripOptions, m StripMetrics, closable, on bool, tabW float32) TabItemLayout {
 	m = normalizeMetrics(m)
 	compress := o.Overflow == OverflowCompress
-	tw := nonNegFinite(tabW)
+	tw := kernelbase.NonNegFinite32(tabW)
 
 	showClose := closable
 	showLabel := true
@@ -395,7 +397,7 @@ func ResolveTabLayout(o StripOptions, m StripMetrics, closable, on bool, tabW fl
 		}
 	}
 
-	maxW := finiteOrZero(o.MaxTabWidth)
+	maxW := kernelbase.FiniteOrZero32(o.MaxTabWidth)
 	if maxW <= 0 {
 		maxW = scrollDefaultMaxTabWidth
 	}
@@ -433,7 +435,7 @@ func resolveCloseButtonSize(compact, compress bool, tabW float32) ControlSize {
 // AttentionDotRect returns the 4x4 DIP badge rectangle painted in the corner
 // of an icon-only compressed tab when Attention is non-empty.
 func AttentionDotRect(r Rect, rtl bool) (Rect, bool) {
-	if !isFiniteRect(r) || r.W < 12 || r.H < 12 {
+	if !kernelbase.IsFiniteRect(r) || r.W < 12 || r.H < 12 {
 		return Rect{}, false
 	}
 	const dot = float32(4)
@@ -447,10 +449,10 @@ func AttentionDotRect(r Rect, rtl bool) (Rect, bool) {
 // DeckAddDividerRect returns the 1 DIP separator line rectangle flanking the
 // Deck add button.
 func DeckAddDividerRect(r Rect, spaceMicro, divH float32, rtl bool) (Rect, bool) {
-	if !isFiniteRect(r) || r.W <= 0 || r.H <= 0 || !isFinite32(divH) || divH <= 0 {
+	if !kernelbase.IsFiniteRect(r) || r.W <= 0 || r.H <= 0 || !kernelbase.PosFinite32(divH) {
 		return Rect{}, false
 	}
-	if !isFinite32(spaceMicro) || spaceMicro < 0 {
+	if !kernelbase.IsFinite32(spaceMicro) || spaceMicro < 0 {
 		spaceMicro = 4
 	}
 	x := r.X - spaceMicro/2 - 0.5
@@ -463,10 +465,10 @@ func DeckAddDividerRect(r Rect, spaceMicro, divH float32, rtl bool) (Rect, bool)
 // DeckTabDividerRect returns the 1 DIP inactive tab separator line rectangle
 // drawn beside the left visual neighbor in Deck mode.
 func DeckTabDividerRect(r Rect, spaceMicro float32, rtl bool) (Rect, bool) {
-	if !isFiniteRect(r) || r.W <= 0 || r.H <= 0 {
+	if !kernelbase.IsFiniteRect(r) || r.W <= 0 || r.H <= 0 {
 		return Rect{}, false
 	}
-	if !isFinite32(spaceMicro) || spaceMicro < 0 {
+	if !kernelbase.IsFinite32(spaceMicro) || spaceMicro < 0 {
 		spaceMicro = 4
 	}
 	x := r.X + r.W + spaceMicro/2 - 0.5

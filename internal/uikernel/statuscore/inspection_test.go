@@ -3,7 +3,7 @@ package statuscore
 import "testing"
 
 func TestInspectionOwnersAndFocusPriority(t *testing.T) {
-	var s Inspection[string]
+	var s Inspection
 	check := func(want string, filter bool) {
 		t.Helper()
 		id, active := s.Highlight()
@@ -54,13 +54,13 @@ func TestInspectionOwnersAndFocusPriority(t *testing.T) {
 }
 
 func TestInspectionPinAndDictionary(t *testing.T) {
-	var s Inspection[string]
+	var s Inspection
 	s.TogglePin("")
 	if s.Dismissible() {
 		t.Fatal("empty id created pin")
 	}
 	s.TogglePin("new")
-	s.Reconcile(map[string]int{"new": 0})
+	s.Reconcile(func(id string) bool { return id == "new" })
 	if s.Pinned() != "new" {
 		t.Fatal("lost known pin")
 	}

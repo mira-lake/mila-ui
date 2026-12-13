@@ -467,7 +467,9 @@ func evaluateCompletionMatches(
 			return cand
 		}
 	}
-	results := composercore.RankCandidates(items, candidate, query, composercore.MatchOptions{
+	results := composercore.RankCandidates(len(items), func(i int) composercore.Candidate {
+		return candidate(items[i])
+	}, query, composercore.MatchOptions{
 		Trigger:        trig.Kind,
 		CategoryFilter: effectiveCategory,
 		VariantHint:    trig.VariantHint,

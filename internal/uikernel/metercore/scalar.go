@@ -1,10 +1,11 @@
 package metercore
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -92,50 +93,38 @@ type UsageClassification struct {
 }
 
 // IsFinite reports whether v is neither NaN nor an infinity.
-func IsFinite[T ~float32 | ~float64](v T) bool {
-	f := float64(v)
-	return !math.IsNaN(f) && !math.IsInf(f, 0)
+func IsFinite(v float64) bool {
+	return kernelbase.IsFinite64(v)
+}
+
+// IsFinite32 reports whether v is neither NaN nor an infinity.
+func IsFinite32(v float32) bool {
+	return kernelbase.IsFinite32(v)
 }
 
 // FinitePositive reports whether v is finite and strictly greater than zero.
-func FinitePositive[T ~float32 | ~float64](v T) bool {
-	return v > 0 && IsFinite(v)
+func FinitePositive(v float64) bool {
+	return v > 0 && kernelbase.IsFinite64(v)
+}
+
+// FinitePositive32 reports whether v is finite and strictly greater than zero.
+func FinitePositive32(v float32) bool {
+	return kernelbase.PosFinite32(v)
 }
 
 // ClampFloat32 limits v to [lo, hi], returning lo when hi < lo or v is NaN.
 func ClampFloat32(v, lo, hi float32) float32 {
-	if hi < lo || math.IsNaN(float64(v)) {
-		return lo
-	}
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
+	return kernelbase.Clamp32(v, lo, hi)
 }
 
 // Clamp01 limits finite v to [0, 1] and maps non-finite or non-positive values to zero.
 func Clamp01(v float64) float64 {
-	if !IsFinite(v) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
+	return kernelbase.Clamp01_64(v)
 }
 
 // Clamp01Float32 limits finite v to [0, 1] and maps non-finite or non-positive values to zero.
 func Clamp01Float32(v float32) float32 {
-	if !IsFinite(v) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
+	return kernelbase.Clamp01(v)
 }
 
 // ClampPercent limits finite v to [0, 100] and maps non-finite or non-positive values to zero.
@@ -151,24 +140,18 @@ func ClampPercent(v float64) float64 {
 
 // PositiveOr returns v when finite and strictly positive, otherwise fallback.
 func PositiveOr(v, fallback float32) float32 {
-	if !FinitePositive(v) {
-		return fallback
-	}
-	return v
+	return kernelbase.PosFiniteOrDefault32(v, fallback)
 }
 
 // PositiveOrZero returns v when finite and strictly positive, otherwise zero.
 func PositiveOrZero(v float32) float32 {
-	if !FinitePositive(v) {
-		return 0
-	}
-	return v
+	return kernelbase.ClampNonNeg32(v)
 }
 
 // ClampPoolSize validates a quota pool diameter, substituting fallback for
 // non-finite or non-positive inputs and clamping valid values to [24, 96].
 func ClampPoolSize(size, fallback float32) float32 {
-	if !FinitePositive(size) {
+	if !FinitePositive32(size) {
 		return fallback
 	}
 	return ClampFloat32(size, MinPoolSize, MaxPoolSize)
@@ -325,9 +308,11 @@ func FormatUsageNumber(value float64) string {
 		return "—"
 	}
 	if value >= 1000 {
-		return fmt.Sprintf("%.1fk", value/1000)
+		var buf [32]byte
+		b := strconv.AppendFloat(buf[:0], value/1000, 'f', 1, 64)
+		return string(append(b, 'k'))
 	}
-	return fmt.Sprintf("%.1f", value)
+	return strconv.FormatFloat(value, 'f', 1, 64)
 }
 
 // FormatUsageQuantity formats a usage number with an optional trailing unit.
@@ -348,9 +333,11 @@ func FormatContextUsageAmount(v Amount) string {
 	value := v.Text
 	if value == "" {
 		if v.Amount >= 1000 {
-			value = fmt.Sprintf("%.1fk", v.Amount/1000)
+			var buf [32]byte
+			b := strconv.AppendFloat(buf[:0], v.Amount/1000, 'f', 1, 64)
+			value = string(append(b, 'k'))
 		} else {
-			value = fmt.Sprintf("%.0f", v.Amount)
+			value = strconv.FormatFloat(v.Amount, 'f', 0, 64)
 		}
 	}
 	if v.Quality != "" {
@@ -396,7 +383,9 @@ func FormatOccupancyPercent(ratio float64, known bool, hostPercent, unknownFallb
 	if hostPercent != "" {
 		return hostPercent
 	}
-	return fmt.Sprintf("%.1f%%", ratio*100)
+	var buf [24]byte
+	b := strconv.AppendFloat(buf[:0], ratio*100, 'f', 1, 64)
+	return string(append(b, '%'))
 }
 
 // FormatThresholdPercent formats a fraction in (0, 1] as a compact percentage
@@ -405,16 +394,19 @@ func FormatThresholdPercent(threshold float64) string {
 	if !IsFinite(threshold) {
 		return "0"
 	}
-	return strings.TrimSuffix(fmt.Sprintf("%.1f", threshold*100), ".0")
+	return strings.TrimSuffix(strconv.FormatFloat(threshold*100, 'f', 1, 64), ".0")
 }
 
 // FormatWindowPercent formats a clamped [0, 100] quota percentage, omitting a
 // trailing ".0".
 func FormatWindowPercent(v float64) string {
 	v = ClampPercent(v)
-	s := fmt.Sprintf("%.1f", v)
-	s = strings.TrimSuffix(s, ".0")
-	return s + "%"
+	var buf [24]byte
+	b := strconv.AppendFloat(buf[:0], v, 'f', 1, 64)
+	if len(b) >= 2 && b[len(b)-2] == '.' && b[len(b)-1] == '0' {
+		b = b[:len(b)-2]
+	}
+	return string(append(b, '%'))
 }
 
 // FormatCenterPercent formats the compact centered percentage label inside a
@@ -427,7 +419,9 @@ func FormatCenterPercent(val float64, tier HealthTier, size float32) string {
 	if pct >= 100 && size <= 44 {
 		return "100"
 	}
-	return fmt.Sprintf("%d%%", pct)
+	var buf [24]byte
+	b := strconv.AppendInt(buf[:0], int64(pct), 10)
+	return string(append(b, '%'))
 }
 
 // ShortBadgeText trims whitespace and limits a short badge string to two runes.
@@ -445,31 +439,22 @@ func ShortBadgeText(badge string) string {
 
 // FormatCapacityBarLabel assembles the accessible label for a capacity bar.
 func FormatCapacityBarLabel(label string, ratio float64, known bool, text string) string {
-	var b strings.Builder
-	if label != "" {
-		b.WriteString(label)
-		b.WriteString(" · ")
-	}
+	pct := "—"
 	if known && IsFinite(ratio*100) {
-		fmt.Fprintf(&b, "%.1f%%", ratio*100)
-	} else {
-		b.WriteString("—")
+		var buf [24]byte
+		pct = string(append(strconv.AppendFloat(buf[:0], ratio*100, 'f', 1, 64), '%'))
 	}
-	if text != "" {
-		b.WriteString(" · ")
-		b.WriteString(text)
-	}
-	return b.String()
+	return kernelbase.JoinMiddleDot(label, pct, text)
 }
 
 // ResolveReadingWidths normalizes label and value column widths for a reading row.
 func ResolveReadingWidths(labelWidth, valueWidth float32, compact bool) (lw, vw float32) {
 	lw = labelWidth
-	if !FinitePositive(lw) {
+	if !FinitePositive32(lw) {
 		lw = DefaultReadingLabelWidth
 	}
 	vw = valueWidth
-	if !FinitePositive(vw) {
+	if !FinitePositive32(vw) {
 		vw = DefaultReadingValueWidth
 		if compact {
 			vw = CompactReadingValueWidth

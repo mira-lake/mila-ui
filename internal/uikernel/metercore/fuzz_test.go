@@ -90,20 +90,20 @@ func FuzzTrackLayoutAndSegmentGutter(f *testing.F) {
 			t.Fatalf("ProjectTrackLayout len=%d want %d", len(layouts), len(items))
 		}
 		for i, l := range layouts {
-			if !metercore.IsFinite(l.WidthPercent) || l.WidthPercent < 0 {
+			if !metercore.IsFinite32(l.WidthPercent) || l.WidthPercent < 0 {
 				t.Fatalf("layout[%d] invalid WidthPercent: %+v", i, l)
 			}
-			if !metercore.IsFinite(l.UnclaimedBeforePercent) || l.UnclaimedBeforePercent < 0 {
+			if !metercore.IsFinite32(l.UnclaimedBeforePercent) || l.UnclaimedBeforePercent < 0 {
 				t.Fatalf("layout[%d] invalid UnclaimedBeforePercent: %+v", i, l)
 			}
 		}
 
-		if !metercore.FinitePositive(railW) || !metercore.FinitePositive(railH) || railW > 1e6 || railH > 1e6 {
+		if !metercore.FinitePositive32(railW) || !metercore.FinitePositive32(railH) || railW > 1e6 || railH > 1e6 {
 			return
 		}
 		rail := metercore.Rect{X: 12, Y: 4, W: railW, H: railH}
 		effScale := scale
-		if !metercore.FinitePositive(effScale) {
+		if !metercore.FinitePositive32(effScale) {
 			effScale = 1
 		}
 		if effScale > 100 {
@@ -121,7 +121,7 @@ func FuzzTrackLayoutAndSegmentGutter(f *testing.F) {
 				cursor += rail.W * (l.UnclaimedBeforePercent / 100)
 			}
 			w := rail.W * (l.WidthPercent / 100)
-			if !metercore.FinitePositive(w) || cursor >= railEnd {
+			if !metercore.FinitePositive32(w) || cursor >= railEnd {
 				continue
 			}
 			if cursor+w > railEnd {
@@ -134,7 +134,7 @@ func FuzzTrackLayoutAndSegmentGutter(f *testing.F) {
 			if !vis {
 				continue
 			}
-			if !metercore.FinitePositive(box.W) || !metercore.IsFinite(box.X) {
+			if !metercore.FinitePositive32(box.W) || !metercore.IsFinite32(box.X) {
 				t.Fatalf("resolved segment %d non-finite/non-positive: %+v", i, box)
 			}
 			if box.X < rail.X-tol || box.X+box.W > railEnd+tol {
@@ -248,7 +248,7 @@ func FuzzQuotaPoolWindowAndGeometry(f *testing.F) {
 				t.Fatalf("elapsed marker inversion broken: usedRef=%v remRef=%v", uProj.ReferenceMarker, rProj.ReferenceMarker)
 			}
 			if left, ok := metercore.ElapsedTickLeft(barW, uProj.ReferenceMarker, tickW); ok {
-				if !metercore.IsFinite(left) || left < 0 {
+				if !metercore.IsFinite32(left) || left < 0 {
 					t.Fatalf("ElapsedTickLeft invalid: left=%v", left)
 				}
 			}
@@ -354,11 +354,11 @@ func FuzzRailIdentityAndPopover(f *testing.F) {
 			metercore.Rect{X: ax, Y: ay, W: aw, H: 36},
 			desiredW, desiredMaxH, len(raw)%2 == 1,
 		)
-		if !metercore.FinitePositive(layout.EffWidth) || !metercore.FinitePositive(layout.EffMaxHeight) {
+		if !metercore.FinitePositive32(layout.EffWidth) || !metercore.FinitePositive32(layout.EffMaxHeight) {
 			t.Fatalf("invalid popover dimensions: %+v", layout)
 		}
 		if !layout.UseAnchored {
-			if !metercore.IsFinite(layout.AbsLeft) || !metercore.IsFinite(layout.AbsTop) {
+			if !metercore.IsFinite32(layout.AbsLeft) || !metercore.IsFinite32(layout.AbsTop) {
 				t.Fatalf("non-finite fallback popover coords: %+v", layout)
 			}
 			if layout.AbsLeft < layout.EdgeMargin || layout.AbsTop < layout.EdgeMargin {
@@ -372,7 +372,7 @@ func FuzzRailIdentityAndPopover(f *testing.F) {
 			side := math.Float32frombits(bits)
 			g := metercore.ComputePoolGeometry(metercore.Rect{X: 0, Y: 0, W: side, H: side}, raw[4]%2 == 0)
 			if g.Valid {
-				if !metercore.FinitePositive(g.InnerR) || !metercore.FinitePositive(g.RingR) {
+				if !metercore.FinitePositive32(g.InnerR) || !metercore.FinitePositive32(g.RingR) {
 					t.Fatalf("invalid valid PoolGeometry: %+v", g)
 				}
 			}

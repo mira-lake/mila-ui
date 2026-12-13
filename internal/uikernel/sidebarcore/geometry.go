@@ -1,32 +1,14 @@
 package sidebarcore
 
 import (
-	"cmp"
 	"math"
-	"slices"
 	"sort"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
-func abs32(x float32) float32 {
-	if x < 0 {
-		return -x
-	}
-	return x
-}
-
-func isFinite32(v float32) bool {
-	f := float64(v)
-	return !math.IsNaN(f) && !math.IsInf(f, 0)
-}
-
-func isFiniteRect(r Rect) bool {
-	return isFinite32(r.X) && isFinite32(r.Y) && isFinite32(r.W) && isFinite32(r.H)
-}
-
 // Rect is a plain scalar rectangle in logical DIP coordinates.
-type Rect struct {
-	X, Y, W, H float32
-}
+type Rect = kernelbase.Rect
 
 // DragSlot holds analytical or layout-calibrated coordinates and row ranges
 // for one draggable sibling unit.
@@ -201,17 +183,17 @@ func (m *SlotModel) NearestLanding(from, currentTo int, dragTop float32) int {
 		return toSlot.Y
 	}
 	nearest := from
-	nearestDist := abs32(dragTop - fromSlot.Y)
+	nearestDist := kernelbase.Abs32(dragTop - fromSlot.Y)
 	consider := func(cand int) {
 		if cand < 0 || cand >= m.Count {
 			return
 		}
-		dist := abs32(dragTop - landingY(cand))
+		dist := kernelbase.Abs32(dragTop - landingY(cand))
 		if dist < nearestDist || (dist == nearestDist && cand != from && nearest != from && cand < nearest) {
 			nearest, nearestDist = cand, dist
 		}
 	}
-	if m.Pitch > 0 && isFinite32(dragTop) && isFinite32(m.BaseY) {
+	if m.Pitch > 0 && kernelbase.IsFinite32(dragTop) && kernelbase.IsFinite32(m.BaseY) {
 		k := int(math.Floor(float64((dragTop-m.BaseY)/m.Pitch + 0.5)))
 		lo := max(0, min(m.Count-1, k-1))
 		hi := min(m.Count-1, max(0, k+1))
@@ -236,7 +218,7 @@ func (m *SlotModel) NearestLanding(from, currentTo int, dragTop float32) int {
 		}
 	}
 	if currentTo >= 0 && currentTo < m.Count && currentTo != nearest {
-		curDist := abs32(dragTop - landingY(currentTo))
+		curDist := kernelbase.Abs32(dragTop - landingY(currentTo))
 		hysteresis := min(float32(5), m.SlotAt(currentTo).H*.12)
 		if nearestDist+hysteresis >= curDist {
 			return currentTo
@@ -255,7 +237,8 @@ func (m *SlotModel) CloneForCommit() SlotModel {
 	if m.Uniform {
 		out.Slots = nil
 		if len(m.Overrides) > 0 {
-			out.Overrides = slices.Clone(m.Overrides)
+			out.Overrides = make([]SlotOverride, len(m.Overrides))
+			copy(out.Overrides, m.Overrides)
 		} else {
 			out.Overrides = nil
 		}
@@ -263,7 +246,8 @@ func (m *SlotModel) CloneForCommit() SlotModel {
 	}
 	out.Overrides = nil
 	if len(m.Slots) > 0 {
-		out.Slots = slices.Clone(m.Slots)
+		out.Slots = make([]DragSlot, len(m.Slots))
+		copy(out.Slots, m.Slots)
 	} else {
 		out.Slots = nil
 	}
@@ -273,103 +257,46 @@ func (m *SlotModel) CloneForCommit() SlotModel {
 // SlotLandingY computes the leading Y coordinate for moving slot from to to in
 // a variable-height slice.
 func SlotLandingY(slots []DragSlot, from, to int) float32 {
-	if from < 0 || from >= len(slots) || to < 0 || to >= len(slots) {
-		return 0
-	}
-	if to > from {
-		return slots[to].Y + slots[to].H - slots[from].H
-	}
-	return slots[to].Y
+	return kernelbase.SlotLanding(len(slots), func(i int) kernelbase.SlotSpan {
+		return kernelbase.SlotSpan{Start: slots[i].Y, Extent: slots[i].H}
+	}, from, to, false)
 }
 
 // NearestLandingSlotY picks the closest landing index in slots for dragTop
 // with hysteresis around currentTo.
 func NearestLandingSlotY(slots []DragSlot, from, currentTo int, dragTop float32) int {
-	if len(slots) == 0 || from < 0 || from >= len(slots) {
-		return from
-	}
-	nearest := from
-	nearestDist := abs32(dragTop - SlotLandingY(slots, from, from))
-	for cand := range slots {
-		if d := abs32(dragTop - SlotLandingY(slots, from, cand)); d < nearestDist {
-			nearest, nearestDist = cand, d
-		}
-	}
-	if currentTo >= 0 && currentTo < len(slots) && currentTo != nearest {
-		curDist := abs32(dragTop - SlotLandingY(slots, from, currentTo))
-		hysteresis := min(float32(5), slots[currentTo].H*.12)
-		if nearestDist+hysteresis >= curDist {
-			return currentTo
-		}
-	}
-	return nearest
+	return kernelbase.NearestSlot(len(slots), func(i int) kernelbase.SlotSpan {
+		return kernelbase.SlotSpan{Start: slots[i].Y, Extent: slots[i].H}
+	}, from, currentTo, dragTop, 5, 0.12, false)
 }
 
 // SlotsSpan returns the minimum Y and maximum bottom across slots.
 func SlotsSpan(slots []DragSlot) (minY, maxBottom float32) {
-	if len(slots) == 0 {
-		return 0, 0
-	}
-	minY = slots[0].Y
-	maxBottom = slots[0].Y + slots[0].H
-	for _, s := range slots[1:] {
-		minY = min(minY, s.Y)
-		maxBottom = max(maxBottom, s.Y+s.H)
-	}
-	return minY, maxBottom
+	return kernelbase.SlotsSpan(len(slots), func(i int) kernelbase.SlotSpan {
+		return kernelbase.SlotSpan{Start: slots[i].Y, Extent: slots[i].H}
+	})
 }
 
 // NeighborShift returns the displacement for sibling i when an item moves from
 // from to to with stride step.
 func NeighborShift(i, from, to int, step float32) float32 {
-	if to > from && i > from && i <= to {
-		return -step
-	}
-	if to < from && i >= to && i < from {
-		return step
-	}
-	return 0
-}
-
-// RectVisualTop returns unitBounds.Y relative to treeBounds.Y, or fallback when
-// either rectangle is unmeasured.
-func RectVisualTop(treeBounds, unitBounds Rect, fallback float32) float32 {
-	if !isFiniteRect(treeBounds) || !isFiniteRect(unitBounds) || treeBounds.W <= 0 || unitBounds.H <= 0 {
-		return fallback
-	}
-	top := unitBounds.Y - treeBounds.Y
-	if !isFinite32(top) {
-		return fallback
-	}
-	return top
-}
-
-// SlotMeasureEntry carries measured layout bounds for one mounted row supplied
-// via index callback during slot model calibration.
-type SlotMeasureEntry struct {
-	Kind        NodeKind
-	ProjectID   string
-	WorktreeID  string
-	HasWorktree bool
-	ItemID      string
-	ProjectIdx  int
-	WorktreeIdx int
-	SessionIdx  int
-	RowBounds   Rect
-	UnitBounds  Rect
+	return kernelbase.NeighborShift(i, from, to, step, false)
 }
 
 // ComputeAnalyticalSlots computes pure analytical sibling slot geometry for
 // scope without touching any UI elements. When scope.Kind is not NodeSession,
 // slotScratch is reused to avoid allocations.
-func ComputeAnalyticalSlots[T Tree](
+func ComputeAnalyticalSlots(
 	slotScratch *[]DragSlot,
-	tree T,
+	tree Tree,
 	showWorktrees bool,
 	scope DragScope,
 	metrics LayoutMetrics,
 	treeWidth float32,
 ) SlotModel {
+	if tree == nil {
+		return SlotModel{Scope: scope}
+	}
 	model := SlotModel{Scope: scope}
 	var slots []DragSlot
 	oldScratchLen := 0
@@ -522,171 +449,6 @@ func ComputeAnalyticalSlots[T Tree](
 	return model
 }
 
-// CalibrateSlotModel refines an analytical SlotModel using measured bounds
-// supplied via index callback (zero slice cloning).
-func CalibrateSlotModel(
-	model SlotModel,
-	overrideScratch *[]SlotOverride,
-	treeBounds Rect,
-	virtual bool,
-	entryCount int,
-	entryAt func(int) SlotMeasureEntry,
-) SlotModel {
-	if model.Count == 0 || !isFiniteRect(treeBounds) || treeBounds.H <= 0 || entryCount <= 0 || entryAt == nil {
-		return model
-	}
-
-	if model.Uniform {
-		calibrated := false
-		var overrides []SlotOverride
-		if overrideScratch != nil {
-			overrides = (*overrideScratch)[:0]
-		}
-		strictlyIncreasing := true
-		for i := range entryCount {
-			e := entryAt(i)
-			if !model.Scope.MatchesSibling(e.Kind, e.ProjectID, e.WorktreeID, e.HasWorktree) {
-				continue
-			}
-			idx := e.SessionIdx
-			if idx < 0 || idx >= model.Count {
-				continue
-			}
-			b := e.RowBounds
-			if !virtual && isFiniteRect(e.UnitBounds) && e.UnitBounds.W > 0 && e.UnitBounds.H > 0 {
-				b = e.UnitBounds
-			}
-			if !isFiniteRect(b) || b.W <= 0 || b.H <= 0 {
-				continue
-			}
-			relX := b.X - treeBounds.X
-			relY := b.Y - treeBounds.Y
-			if !isFinite32(relX) || !isFinite32(relY) {
-				continue
-			}
-			if !calibrated {
-				baseY := relY - float32(idx)*model.Pitch
-				if !isFinite32(baseY) {
-					continue
-				}
-				model.BaseX = relX
-				model.Width = b.W
-				model.BaseY = baseY
-				calibrated = true
-			}
-			expectedY := model.BaseY + float32(idx)*model.Pitch
-			if abs32(relY-expectedY) > 0.5 || abs32(b.H-model.ItemH) > 0.5 || abs32(relX-model.BaseX) > 0.5 || abs32(b.W-model.Width) > 0.5 {
-				if len(overrides) > 0 && idx <= overrides[len(overrides)-1].Index {
-					strictlyIncreasing = false
-				}
-				overrides = append(overrides, SlotOverride{
-					Index: idx,
-					X:     relX,
-					Y:     relY,
-					W:     b.W,
-					H:     b.H,
-				})
-			}
-		}
-		if len(overrides) > 1 && !strictlyIncreasing {
-			sort.SliceStable(overrides, func(_i, _j int) bool {
-				return func(a, b SlotOverride) int {
-					return cmp.Compare(a.Index, b.Index)
-				}(overrides[_i], overrides[_j]) < 0
-			},
-			)
-			// Keep the first override per index to preserve scan order semantics.
-			n := 1
-			for i := 1; i < len(overrides); i++ {
-				if overrides[i].Index != overrides[n-1].Index {
-					overrides[n] = overrides[i]
-					n++
-				}
-			}
-			overrides = overrides[:n]
-		}
-		if overrideScratch != nil {
-			*overrideScratch = overrides
-		}
-		model.Overrides = overrides
-		model.overridesSorted = true
-		return model
-	}
-
-	for i := range entryCount {
-		e := entryAt(i)
-		if !model.Scope.MatchesSibling(e.Kind, e.ProjectID, e.WorktreeID, e.HasWorktree) {
-			continue
-		}
-		idx := model.Scope.SlotIndex(e.Kind, e.ProjectID, e.WorktreeID, e.HasWorktree, e.ProjectIdx, e.WorktreeIdx, e.SessionIdx)
-		if idx < 0 || idx >= len(model.Slots) || model.Slots[idx].ID != e.ItemID {
-			continue
-		}
-		s := &model.Slots[idx]
-		if !virtual {
-			if ub := e.UnitBounds; isFiniteRect(ub) && ub.W > 0 && ub.H > 0 {
-				relX := ub.X - treeBounds.X
-				relY := ub.Y - treeBounds.Y
-				if isFinite32(relX) && isFinite32(relY) {
-					s.X = relX
-					s.Y = relY
-					s.W = ub.W
-					s.H = ub.H
-				}
-			}
-			if isFiniteRect(e.RowBounds) && e.RowBounds.H > 0 {
-				s.HeadH = e.RowBounds.H
-			}
-			continue
-		}
-		if rb := e.RowBounds; isFiniteRect(rb) && rb.W > 0 && rb.H > 0 {
-			relX := rb.X - treeBounds.X
-			relY := rb.Y - treeBounds.Y
-			if isFinite32(relX) && isFinite32(relY) {
-				analyticalSpan := s.H
-				s.X = relX
-				s.Y = relY
-				s.W = rb.W
-				s.HeadH = rb.H
-				s.H = max(rb.H, analyticalSpan)
-			}
-		}
-	}
-	return model
-}
-
-// FindSlotIndex finds the slot index matching non-empty itemID inside model,
-// returning -1 when absent or empty.
-func FindSlotIndex[T Tree](tree T, model *SlotModel, itemID string) int {
-	if model == nil || itemID == "" {
-		return -1
-	}
-	if model.Uniform {
-		pCount := tree.ProjectCount()
-		if model.PI < 0 || model.PI >= pCount {
-			return -1
-		}
-		if model.WI >= 0 {
-			if model.WI >= tree.WorktreeCount(model.PI) {
-				return -1
-			}
-		}
-		sCount := tree.SessionCount(model.PI, model.WI)
-		for i := range sCount {
-			if tree.SessionMeta(model.PI, model.WI, i).ID == itemID {
-				return i
-			}
-		}
-		return -1
-	}
-	for i := range model.Slots {
-		if model.Slots[i].ID == itemID {
-			return i
-		}
-	}
-	return -1
-}
-
 // RowRange represents a half-open interval [Start, End) of flat visible rows.
 type RowRange struct {
 	Start int
@@ -789,15 +551,15 @@ func RunVisibleIndices(firstY float32, n int, itemH, pitch, qTop, qBottom float3
 
 // SlotVisibleRowRange inverse-maps static-space [qTop, qBottom] into the
 // half-open row-index interval [startRow, endRow) belonging to slot.
-func SlotVisibleRowRange[T Tree](
-	tree T,
+func SlotVisibleRowRange(
+	tree Tree,
 	showWorktrees bool,
 	kind NodeKind,
 	slot DragSlot,
 	metrics LayoutMetrics,
 	qTop, qBottom float32,
 ) (startRow, endRow int, ok bool) {
-	if slot.RowStart >= slot.RowEnd || slot.Y+slot.H < qTop || slot.Y > qBottom {
+	if tree == nil || slot.RowStart >= slot.RowEnd || slot.Y+slot.H < qTop || slot.Y > qBottom {
 		return 0, 0, false
 	}
 	if kind == NodeSession || slot.RowEnd == slot.RowStart+1 {
@@ -907,9 +669,9 @@ func SlotVisibleRowRange[T Tree](
 
 // AppendActiveVirtualRanges adds the visible slices of the lifted unit and any
 // displaced sibling units during a virtualized drag into ranges.
-func AppendActiveVirtualRanges[T Tree](
+func AppendActiveVirtualRanges(
 	ranges []RowRange,
-	tree T,
+	tree Tree,
 	showWorktrees bool,
 	totalRows int,
 	model *SlotModel,
@@ -917,7 +679,7 @@ func AppendActiveVirtualRanges[T Tree](
 	activeIdx, targetIdx int,
 	visY, viewTop, viewBottom float32,
 ) []RowRange {
-	if model == nil || activeIdx < 0 || activeIdx >= model.Len() {
+	if tree == nil || model == nil || activeIdx < 0 || activeIdx >= model.Len() {
 		return ranges
 	}
 	overscanPx := 2 * metrics.SessionPitch()
@@ -1022,7 +784,7 @@ func RevealTargetY(viewport, row Rect, scrollY, maxY, edgeGuardLimit, comfortMar
 		}
 	}
 	next := max(0, min(maxY, scrollY+delta))
-	if math.Abs(float64(next-scrollY)) < 0.5 {
+	if kernelbase.Abs32(next-scrollY) < 0.5 {
 		return scrollY, false
 	}
 	return next, true

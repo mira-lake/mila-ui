@@ -4,6 +4,8 @@ import (
 	"math"
 	"time"
 	"unicode"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // ReelDragThreshold is the pointer travel in DIPs required to enter drag mode.
@@ -93,13 +95,13 @@ func (c *ReelColumnState) Halt() {
 // UpdateDrag advances a pointer drag by dy DIPs and reports the rounded raw
 // slot to preview once drag travel crosses ReelDragThreshold.
 func (c *ReelColumnState) UpdateDrag(dy, rowH float32) (rawSlot int, apply bool) {
-	if dy == 0 || !isFinite32(dy) || !isFinite32(rowH) || rowH <= 0 {
+	if dy == 0 || !kernelbase.IsFinite32(dy) || !kernelbase.PosFinite32(rowH) {
 		return 0, false
 	}
-	c.DragAccum += float32(math.Abs(float64(dy)))
+	c.DragAccum += kernelbase.Abs32(dy)
 	c.DragMoved = c.DragMoved || c.DragAccum > ReelDragThreshold
 	c.DragRaw -= dy / rowH
-	if !isFinite32(c.DragRaw) {
+	if !kernelbase.IsFinite32(c.DragRaw) {
 		c.DragRaw = c.Target
 		return 0, false
 	}
@@ -114,21 +116,21 @@ func (c *ReelColumnState) UpdateDrag(dy, rowH float32) (rawSlot int, apply bool)
 // projected resting position; nil falls back to no inertial throw.
 func (c *ReelColumnState) ComputeFlingTarget(vy, rowH float32, ended, reduced bool, project func(pos, vel float32) float32) int {
 	target := c.DragRaw
-	if !isFinite32(target) {
+	if !kernelbase.IsFinite32(target) {
 		target = c.Target
 	}
-	if ended && !reduced && isFinite32(vy) && isFinite32(rowH) && rowH > 0 {
+	if ended && !reduced && kernelbase.IsFinite32(vy) && kernelbase.PosFinite32(rowH) {
 		v := max(-reelMaxFlingVelocity, min(reelMaxFlingVelocity, -vy/rowH))
 		if math.Abs(float64(v)) > reelFlingProjectMinV && project != nil {
 			projected := project(target, v)
-			if isFinite32(projected) {
+			if kernelbase.IsFinite32(projected) {
 				target = max(target-reelFlingMaxTravel, min(target+reelFlingMaxTravel, projected))
 			}
 		}
 		c.FlingVel = v
 		c.UseFlingVel = math.Abs(float64(v)) > reelFlingVelThreshold
 	}
-	if !isFinite32(target) {
+	if !kernelbase.IsFinite32(target) {
 		return 0
 	}
 	return int(math.Round(float64(target)))
@@ -137,7 +139,7 @@ func (c *ReelColumnState) ComputeFlingTarget(vy, rowH float32, ended, reduced bo
 // ShouldTapRelease reports whether a pointer release qualifies as a tap rather
 // than a drag.
 func (c *ReelColumnState) ShouldTapRelease(y float32) bool {
-	if !isFinite32(y) || !isFinite32(c.PressY) {
+	if !kernelbase.IsFinite32(y) || !kernelbase.IsFinite32(c.PressY) {
 		return false
 	}
 	return !c.DragMoved && math.Abs(float64(y-c.PressY)) <= float64(ReelDragThreshold)
@@ -147,7 +149,7 @@ func (c *ReelColumnState) ShouldTapRelease(y float32) bool {
 // returning the number of discrete drum steps to apply and whether the event
 // was consumed.
 func (c *ReelColumnState) AccumulateWheel(dy float32, precise, readOnly bool, at time.Time, window time.Duration, rowH float32) (steps int, consumed bool) {
-	if dy == 0 || !isFinite32(dy) {
+	if dy == 0 || !kernelbase.IsFinite32(dy) {
 		return 0, false
 	}
 	if readOnly {
@@ -165,11 +167,11 @@ func (c *ReelColumnState) AccumulateWheel(dy float32, precise, readOnly bool, at
 	}
 	c.WheelAt = at
 	c.WheelAcc += dy
-	if !isFinite32(c.WheelAcc) {
+	if !kernelbase.IsFinite32(c.WheelAcc) {
 		c.WheelAcc = 0
 		return 0, true
 	}
-	if !isFinite32(rowH) || rowH <= 0 {
+	if !kernelbase.PosFinite32(rowH) {
 		return 0, true
 	}
 	threshold := rowH * reelWheelStepRatio
@@ -182,7 +184,7 @@ func (c *ReelColumnState) AccumulateWheel(dy float32, precise, readOnly bool, at
 	steps = int(q)
 	if steps != 0 {
 		c.WheelAcc -= float32(steps) * threshold
-		if !isFinite32(c.WheelAcc) {
+		if !kernelbase.IsFinite32(c.WheelAcc) {
 			c.WheelAcc = 0
 		}
 	}
@@ -192,7 +194,7 @@ func (c *ReelColumnState) AccumulateWheel(dy float32, precise, readOnly bool, at
 // CanonicalCyclicTarget returns the canonicalized cyclic slot target in
 // [0, count-1] once a cyclic drum settles within reelSettleEpsilon.
 func CanonicalCyclicTarget(shown, target float32, count int, cyclic, settled bool) (canon float32, snapped bool) {
-	if !cyclic || !settled || count <= 0 || !isFinite32(shown) || !isFinite32(target) {
+	if !cyclic || !settled || count <= 0 || !kernelbase.IsFinite32(shown) || !kernelbase.IsFinite32(target) {
 		return target, false
 	}
 	if math.Abs(float64(shown-target)) >= reelSettleEpsilon {
@@ -483,10 +485,7 @@ func (s *ReelState) StepColumn(colIdx int, specs []ReelColSpec, delta int, p Ree
 	}
 	sp := specs[colIdx]
 	s.Cols[colIdx].ClearTypeahead()
-	anchor := s.InputAnchor(colIdx, p, sp)
-	if !isFinite32(anchor) {
-		anchor = 0
-	}
+	anchor := kernelbase.FiniteOrZero32(s.InputAnchor(colIdx, p, sp))
 	current := int(math.Round(float64(anchor)))
 	slot, ok := p.StepSlot(s.Draft, sp, current, delta)
 	if !ok {

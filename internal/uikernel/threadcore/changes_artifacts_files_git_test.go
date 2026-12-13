@@ -2,12 +2,61 @@ package threadcore_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 )
+
+type testFileTreeNode struct {
+	id       string
+	path     string
+	ref      threadcore.FileTreeRef
+	dir      bool
+	modified bool
+	children []*testFileTreeNode
+}
+
+type testFileTreeView struct {
+	roots []*testFileTreeNode
+}
+
+func (v *testFileTreeView) RootCount() int { return len(v.roots) }
+
+func (v *testFileTreeView) RootAt(i int) any {
+	n := v.roots[i]
+	if n == nil {
+		return nil
+	}
+	return n
+}
+
+func (v *testFileTreeView) Sig(node any, parentIdx int) threadcore.FileTreeSig {
+	n := node.(*testFileTreeNode)
+	return threadcore.FileTreeSig{
+		ParentIdx:  parentIdx,
+		ID:         n.id,
+		Path:       n.path,
+		Ref:        n.ref,
+		Directory:  n.dir,
+		Modified:   n.modified,
+		ChildCount: len(n.children),
+	}
+}
+
+func (v *testFileTreeView) ChildCount(node any) int {
+	return len(node.(*testFileTreeNode).children)
+}
+
+func (v *testFileTreeView) ChildAt(node any, i int) any {
+	c := node.(*testFileTreeNode).children[i]
+	if c == nil {
+		return nil
+	}
+	return c
+}
 
 func TestChangesReviewTrackerRevisionsViewedAndPoolEviction(t *testing.T) {
 	if got := threadcore.RevisionToken(""); got != threadcore.ChangesEmptyRevisionSentinel {
@@ -56,7 +105,7 @@ func TestChangesReviewTrackerRevisionsViewedAndPoolEviction(t *testing.T) {
 		{Path: "go.sum", Revision: "rsum1", Staged: false, OldText: "x\n", NewText: "y\n"},
 		{Path: "big.go", Revision: "rbig1", Staged: false, LineCountHint: 800},
 	}
-	dups := threadcore.DuplicateStagedPaths(files, true, func(f threadcore.ChangeFileMeta) (string, bool) { return f.Path, f.Staged })
+	dups := threadcore.DuplicateStagedPaths(len(files), true, func(i int) (string, bool) { return files[i].Path, files[i].Staged })
 	if !dups["pkg/shared.go"] || len(dups) != 1 {
 		t.Fatalf("DuplicateStagedPaths = %+v", dups)
 	}
@@ -208,50 +257,57 @@ func TestChangesReviewTrackerRevisionsViewedAndPoolEviction(t *testing.T) {
 	}
 
 	// EvictCollapsedPool evicts oldest entries first until cap (small & large batches).
-	pool := []threadcore.DiffPoolEntryMeta[string]{
-		{Key: "a", LastUsed: 5},
-		{Key: "b", LastUsed: 1},
-		{Key: "c", LastUsed: 3},
-		{Key: "d", LastUsed: 2},
+	pool := []threadcore.DiffPoolEntryMeta{
+		{Key: threadcore.ChangeEntryKey{Path: "a"}, LastUsed: 5},
+		{Key: threadcore.ChangeEntryKey{Path: "b"}, LastUsed: 1},
+		{Key: threadcore.ChangeEntryKey{Path: "c"}, LastUsed: 3},
+		{Key: threadcore.ChangeEntryKey{Path: "d"}, LastUsed: 2},
 	}
 	var evicted []string
-	threadcore.EvictCollapsedPool(pool, 2, func(k string) { evicted = append(evicted, k) })
+	threadcore.EvictCollapsedPool(pool, 2, func(k threadcore.ChangeEntryKey) { evicted = append(evicted, k.Path) })
 	slices.Sort(evicted)
 	if !slices.Equal(evicted, []string{"b", "d"}) {
 		t.Fatalf("evicted = %v, want [b d]", evicted)
 	}
 	// Large batch (2000 -> 8) keeps exact 8 newest entries in linear time.
-	bigPool := make([]threadcore.DiffPoolEntryMeta[int], 2000)
+	bigPool := make([]threadcore.DiffPoolEntryMeta, 2000)
 	for i := range bigPool {
-		bigPool[i] = threadcore.DiffPoolEntryMeta[int]{Key: i, LastUsed: uint64((i*7919)%2000) + 1}
+		bigPool[i] = threadcore.DiffPoolEntryMeta{
+			Key:      threadcore.ChangeEntryKey{Path: strconv.Itoa(i)},
+			LastUsed: uint64((i*7919)%2000) + 1,
+		}
 	}
-	evictedMap := make(map[int]bool, 1992)
-	threadcore.EvictCollapsedPool(bigPool, 8, func(k int) { evictedMap[k] = true })
+	evictedMap := make(map[string]bool, 1992)
+	threadcore.EvictCollapsedPool(bigPool, 8, func(k threadcore.ChangeEntryKey) { evictedMap[k.Path] = true })
 	if len(evictedMap) != 1992 {
 		t.Fatalf("big pool evicted %d entries, want 1992", len(evictedMap))
 	}
 	for i := range 2000 {
 		lu := uint64((i*7919)%2000) + 1
-		if lu > 1992 && evictedMap[i] {
+		key := strconv.Itoa(i)
+		if lu > 1992 && evictedMap[key] {
 			t.Fatalf("top-8 entry key=%d lastUsed=%d was wrongly evicted", i, lu)
 		}
-		if lu <= 1992 && !evictedMap[i] {
+		if lu <= 1992 && !evictedMap[key] {
 			t.Fatalf("old entry key=%d lastUsed=%d was not evicted", i, lu)
 		}
 	}
 	// Large cap (>32) path.
-	medPool := make([]threadcore.DiffPoolEntryMeta[int], 80)
+	medPool := make([]threadcore.DiffPoolEntryMeta, 80)
 	for i := range medPool {
-		medPool[i] = threadcore.DiffPoolEntryMeta[int]{Key: i, LastUsed: uint64(80 - i)}
+		medPool[i] = threadcore.DiffPoolEntryMeta{
+			Key:      threadcore.ChangeEntryKey{Path: strconv.Itoa(i)},
+			LastUsed: uint64(80 - i),
+		}
 	}
 	var medEvicted int
-	threadcore.EvictCollapsedPool(medPool, 40, func(int) { medEvicted++ })
+	threadcore.EvictCollapsedPool(medPool, 40, func(threadcore.ChangeEntryKey) { medEvicted++ })
 	if medEvicted != 40 {
 		t.Fatalf("med pool evicted %d, want 40", medEvicted)
 	}
 	// Negative maxCap clamps to 0.
 	evicted = nil
-	threadcore.EvictCollapsedPool([]threadcore.DiffPoolEntryMeta[string]{{Key: "x", LastUsed: 1}}, -1, func(k string) { evicted = append(evicted, k) })
+	threadcore.EvictCollapsedPool([]threadcore.DiffPoolEntryMeta{{Key: threadcore.ChangeEntryKey{Path: "x"}, LastUsed: 1}}, -1, func(k threadcore.ChangeEntryKey) { evicted = append(evicted, k.Path) })
 	if !slices.Equal(evicted, []string{"x"}) {
 		t.Fatalf("negative cap eviction = %v", evicted)
 	}
@@ -294,20 +350,27 @@ func TestChangesScopesFilteringNoiseAndNotes(t *testing.T) {
 		{Path: "assets/app.min.css", Staged: false},
 		{Path: "bin/icon.png", Kind: threadcore.ChangeFileBinary},
 	}
-	keyOf := func(f threadcore.ChangeFileMeta) (string, bool) { return f.Path, f.Staged }
-	deduped := threadcore.DedupeChangeFiles(raw, true, keyOf)
-	if len(deduped) != 6 {
-		t.Fatalf("deduped len = %d, want 6", len(deduped))
+	rawKeyAt := func(i int) (string, bool) { return raw[i].Path, raw[i].Staged }
+	dedupIdx, clean := threadcore.DedupeChangeFileIndices(len(raw), true, rawKeyAt)
+	if clean || len(dedupIdx) != 6 {
+		t.Fatalf("deduped len = %d (clean=%v), want 6", len(dedupIdx), clean)
 	}
-	// Already-clean slice returns unmodified without copying.
-	clean := threadcore.DedupeChangeFiles(deduped, true, keyOf)
-	if &clean[0] != &deduped[0] {
-		t.Fatal("clean slice should not be cloned")
+	deduped := make([]threadcore.ChangeFileMeta, len(dedupIdx))
+	for i, idx := range dedupIdx {
+		deduped[i] = raw[idx]
+	}
+	dedupKeyAt := func(i int) (string, bool) { return deduped[i].Path, deduped[i].Staged }
+	// Already-clean slice signals clean=true without allocating an index list.
+	cleanIdx, isClean := threadcore.DedupeChangeFileIndices(len(deduped), true, dedupKeyAt)
+	if !isClean || cleanIdx != nil {
+		t.Fatalf("clean slice should return (nil, true), got (%v, %v)", cleanIdx, isClean)
 	}
 
-	filtered := threadcore.FilterChangeFiles(deduped, true, "pkg/", func(f threadcore.ChangeFileMeta) (string, bool) { return f.Path, f.IsTest })
-	if len(filtered) != 2 {
-		t.Fatalf("FilterChangeFiles len = %d, want 2", len(filtered))
+	filteredIdx, allMatched := threadcore.FilterChangeFileIndices(len(deduped), true, "pkg/", func(i int) (string, bool) {
+		return deduped[i].Path, deduped[i].IsTest
+	})
+	if allMatched || len(filteredIdx) != 2 {
+		t.Fatalf("FilterChangeFileIndices len = %d (all=%v), want 2", len(filteredIdx), allMatched)
 	}
 	baseOf := func(p string) string {
 		if idx := strings.LastIndexByte(p, '/'); idx >= 0 {
@@ -315,45 +378,51 @@ func TestChangesScopesFilteringNoiseAndNotes(t *testing.T) {
 		}
 		return p
 	}
-	normal, noise := threadcore.SplitNoiseChangeFiles(deduped, true, func(f threadcore.ChangeFileMeta) (string, string, bool) { return f.Path, baseOf(f.Path), f.IsGenerated })
-	if len(noise) != 2 || len(normal) != 4 {
-		t.Fatalf("SplitNoiseChangeFiles normal=%d noise=%d", len(normal), len(noise))
+	normal, noise, unsplit := threadcore.SplitNoiseChangeFileIndices(len(deduped), true, func(i int) (string, string, bool) {
+		return deduped[i].Path, baseOf(deduped[i].Path), deduped[i].IsGenerated
+	})
+	if unsplit || len(noise) != 2 || len(normal) != 4 {
+		t.Fatalf("SplitNoiseChangeFileIndices normal=%d noise=%d unsplit=%v", len(normal), len(noise), unsplit)
 	}
-	staged, unstaged := threadcore.PartitionChangeFiles(deduped, keyOf)
+	staged, unstaged := threadcore.PartitionChangeFileIndices(len(deduped), dedupKeyAt)
 	if len(staged) != 1 || len(unstaged) != 5 {
-		t.Fatalf("PartitionChangeFiles staged=%d unstaged=%d", len(staged), len(unstaged))
+		t.Fatalf("PartitionChangeFileIndices staged=%d unstaged=%d", len(staged), len(unstaged))
 	}
-	if idx := threadcore.FindChangeFileIndex(deduped, "pkg/a.go", true, true, keyOf); idx != 1 {
+	if idx := threadcore.FindChangeFileIndex(len(deduped), "pkg/a.go", true, true, dedupKeyAt); idx != 1 {
 		t.Fatalf("FindChangeFileIndex staged = %d, want 1", idx)
 	}
-	if idx := threadcore.FindChangeFileIndex(deduped, "missing.go", false, false, keyOf); idx != -1 {
+	if idx := threadcore.FindChangeFileIndex(len(deduped), "missing.go", false, false, dedupKeyAt); idx != -1 {
 		t.Fatalf("FindChangeFileIndex missing = %d, want -1", idx)
 	}
-	if idx := threadcore.FindChangeFileIndex(deduped, "pkg/a_test.go", true, true, keyOf); idx != 2 {
+	if idx := threadcore.FindChangeFileIndex(len(deduped), "pkg/a_test.go", true, true, dedupKeyAt); idx != 2 {
 		t.Fatalf("FindChangeFileIndex fallback unstaged = %d, want 2", idx)
 	}
-	if noSep, noNoise := threadcore.SplitNoiseChangeFiles(deduped, false, func(f threadcore.ChangeFileMeta) (string, string, bool) { return f.Path, baseOf(f.Path), f.IsGenerated }); len(noSep) != len(deduped) || noNoise != nil {
-		t.Fatal("SplitNoiseChangeFiles(false) should return input directly")
+	if noSep, noNoise, isUnsplit := threadcore.SplitNoiseChangeFileIndices(len(deduped), false, func(i int) (string, string, bool) {
+		return deduped[i].Path, baseOf(deduped[i].Path), deduped[i].IsGenerated
+	}); !isUnsplit || noSep != nil || noNoise != nil {
+		t.Fatal("SplitNoiseChangeFileIndices(false) should signal unsplit without allocating")
 	}
 	if got := threadcore.StepNoteIndex(0, 0, 1); got != 0 {
 		t.Fatalf("StepNoteIndex empty = %d", got)
 	}
-	if got := threadcore.FormatReviewNotes([]threadcore.ChangeFileMeta(nil), func(threadcore.ChangeFileMeta) (string, int, int, string) { return "", 0, 0, "" }); got != "" {
+	if got := threadcore.FormatReviewNotes(0, func(int) (string, int, int, string) { return "", 0, 0, "" }); got != "" {
 		t.Fatalf("empty FormatReviewNotes = %q", got)
 	}
 
 	// ChangesFilesMatchSnapshot + ComputeDiffStatsExtremes.
-	sigOf := func(f threadcore.ChangeFileMeta) threadcore.ChangesTreeSig {
+	sigAt := func(i int) threadcore.ChangesTreeSig {
+		f := deduped[i]
 		return threadcore.ChangesTreeSig{Path: f.Path, Kind: f.Kind, Added: f.Added, Deleted: f.Deleted}
 	}
 	snap := make([]threadcore.ChangesTreeSig, len(deduped))
-	for i, f := range deduped {
-		snap[i] = sigOf(f)
+	for i := range deduped {
+		snap[i] = sigAt(i)
 	}
-	if !threadcore.ChangesFilesMatchSnapshot(snap, deduped, sigOf) {
+	if !threadcore.ChangesFilesMatchSnapshot(snap, len(deduped), sigAt) {
 		t.Fatal("expected snapshot match")
 	}
-	ext := threadcore.ComputeDiffStatsExtremes(deduped, func(f threadcore.ChangeFileMeta) (string, threadcore.ChangeFileKind, uint64, uint64) {
+	ext := threadcore.ComputeDiffStatsExtremes(len(deduped), func(i int) (string, threadcore.ChangeFileKind, uint64, uint64) {
+		f := deduped[i]
 		return f.Path, f.Kind, f.Added, f.Deleted
 	})
 	if !ext.HasBinary || !ext.HasBoth || ext.BestBothA != 10 || ext.BestBothD != 2 || !ext.HasOnlyA || ext.MaxOnlyA != 1 {
@@ -387,20 +456,21 @@ func TestChangesScopesFilteringNoiseAndNotes(t *testing.T) {
 		{path: "pkg/a.go", line: 3, body: "Rename var"},
 		{path: "", body: "General comment"},
 	}
-	formatted := threadcore.FormatReviewNotes(notes, func(n testNote) (string, int, int, string) {
+	formatted := threadcore.FormatReviewNotes(len(notes), func(i int) (string, int, int, string) {
+		n := notes[i]
 		return n.path, n.line, n.endLine, n.body
 	})
 	wantFormatted := "pkg/a.go:10-14: Check bounds\npkg/a.go:3: Rename var\nGeneral comment"
 	if formatted != wantFormatted {
 		t.Fatalf("FormatReviewNotes = %q, want %q", formatted, wantFormatted)
 	}
-	dups := threadcore.DuplicateStagedPaths(deduped, true, keyOf)
-	indexed := threadcore.IndexReviewNotesByKey(deduped, notes, true, dups, keyOf, func(n testNote) (string, *bool) {
-		return n.path, n.staged
+	dups := threadcore.DuplicateStagedPaths(len(deduped), true, dedupKeyAt)
+	indexed := threadcore.IndexReviewNoteIndicesByKey(len(deduped), len(notes), true, dups, dedupKeyAt, func(i int) (string, *bool) {
+		return notes[i].path, notes[i].staged
 	})
 	if len(indexed[threadcore.ChangeEntryKey{Path: "pkg/a.go", Staged: true}]) != 2 ||
 		len(indexed[threadcore.ChangeEntryKey{Path: "pkg/a.go", Staged: false}]) != 1 {
-		t.Fatalf("IndexReviewNotesByKey mismatch: %+v", indexed)
+		t.Fatalf("IndexReviewNoteIndicesByKey mismatch: %+v", indexed)
 	}
 }
 
@@ -461,36 +531,46 @@ func TestArtifactsResolutionDedupSortingFilteringAndTruncation(t *testing.T) {
 		{id: "b", title: "Data B", kind: threadcore.ArtifactKindData, agent: "Runner", updated: now.Add(-1 * time.Minute)},
 		{id: "", title: "Anon", kind: threadcore.ArtifactKindOther},
 	}
-	idOf := func(a testArt) string { return a.id }
-	updOf := func(a testArt) time.Time { return a.updated }
-	sibsOf := func(a testArt) []string { return a.sibs }
+	artIDAt := func(i int) string { return items[i].id }
+	updAt := func(i int) time.Time { return items[i].updated }
+	sibsAt := func(i int) []string { return items[i].sibs }
 
-	ordered, byID := threadcore.PrepareArtifacts(items, idOf, updOf)
-	if len(ordered) != 3 || ordered[0].id != "b" || ordered[1].title != "New A" || ordered[2].id != "" {
-		t.Fatalf("PrepareArtifacts order = %+v", ordered)
+	orderedIdx, byID := threadcore.PrepareArtifacts(len(items), artIDAt, updAt)
+	if len(orderedIdx) != 3 || items[orderedIdx[0]].id != "b" || items[orderedIdx[1]].title != "New A" || items[orderedIdx[2]].id != "" {
+		t.Fatalf("PrepareArtifacts order = %+v", orderedIdx)
 	}
 	if _, hasEmpty := byID[""]; hasEmpty {
 		t.Fatal("empty ID must not enter byID")
 	}
 
-	sel, sibMap, ok := threadcore.ResolveArtifactWithSiblings(items, "a", idOf, sibsOf, updOf)
-	if !ok || sel.title != "New A" || len(sibMap) != 2 {
-		t.Fatalf("ResolveArtifactWithSiblings = (%+v, %+v, %v)", sel, sibMap, ok)
+	selIdx, sibMap, ok := threadcore.ResolveArtifactWithSiblings(len(items), "a", artIDAt, sibsAt, updAt)
+	if !ok || items[selIdx].title != "New A" || len(sibMap) != 2 {
+		t.Fatalf("ResolveArtifactWithSiblings = (%d, %+v, %v)", selIdx, sibMap, ok)
 	}
-	sibs := threadcore.ResolveSiblings(sel.id, sel.sibs, sibMap)
-	if len(sibs) != 1 || sibs[0].id != "b" {
-		t.Fatalf("ResolveSiblings = %+v", sibs)
+	sibIDs := threadcore.ResolveSiblingIDs(items[selIdx].id, items[selIdx].sibs, func(id string) bool {
+		_, exists := sibMap[id]
+		return exists
+	})
+	if len(sibIDs) != 1 || sibIDs[0] != "b" {
+		t.Fatalf("ResolveSiblingIDs = %+v", sibIDs)
 	}
 
-	filtered := threadcore.FilterArtifacts(ordered, threadcore.ArtifactKindData, "runner", func(a testArt) threadcore.ArtifactKind { return a.kind }, func(a testArt, needle string) bool {
-		return threadcore.ArtifactMatchesQuery(a.title, a.agent, "", "Current", needle, 0, nil)
-	})
-	if len(filtered) != 1 || filtered[0].id != "b" {
-		t.Fatalf("FilterArtifacts = %+v", filtered)
+	filteredIdx, allArtMatched := threadcore.FilterArtifactIndices(
+		len(orderedIdx),
+		threadcore.ArtifactKindData,
+		"runner",
+		func(i int) threadcore.ArtifactKind { return items[orderedIdx[i]].kind },
+		func(i int, needle string) bool {
+			a := items[orderedIdx[i]]
+			return threadcore.ArtifactMatchesQuery(a.title, a.agent, "", "Current", needle, 0, nil)
+		},
+	)
+	if allArtMatched || len(filteredIdx) != 1 || items[orderedIdx[filteredIdx[0]]].id != "b" {
+		t.Fatalf("FilterArtifactIndices = (%+v, %v)", filteredIdx, allArtMatched)
 	}
-	// No-op FilterArtifacts returns slice directly.
-	if same := threadcore.FilterArtifacts(ordered, "", "  ", func(a testArt) threadcore.ArtifactKind { return a.kind }, nil); len(same) != len(ordered) {
-		t.Fatal("empty FilterArtifacts should return input")
+	// No-op FilterArtifactIndices signals allMatched=true without allocating.
+	if same, all := threadcore.FilterArtifactIndices(len(orderedIdx), "", "  ", func(i int) threadcore.ArtifactKind { return items[orderedIdx[i]].kind }, nil); !all || same != nil {
+		t.Fatalf("empty FilterArtifactIndices = (%v, %v), want (nil, true)", same, all)
 	}
 	// ArtifactMatchesQuery across CurrentSession fallback, TurnExcerpt, and revision Path/Summary/Language.
 	if !threadcore.ArtifactMatchesQuery("Title", "", "", "Current Session", "current", 0, nil) {
@@ -549,9 +629,6 @@ func TestFilesKindTabsAndTreeSignatureZeroAlloc(t *testing.T) {
 	if got := threadcore.ResolveDocumentKind(true, "a.md", threadcore.FileKindAuto, false); got != threadcore.FileKindMarkdown {
 		t.Fatalf("non-binary md should return markdown, got %v", got)
 	}
-	if !threadcore.IsPreviewableKind(threadcore.FileKindImage) || threadcore.IsPreviewableKind(threadcore.FileKindCode) {
-		t.Fatal("IsPreviewableKind mismatch")
-	}
 	if !threadcore.SupportsDualPreviewSource(true, threadcore.FileKindHTML, "<p>hi</p>", false, false, false, false) {
 		t.Fatal("HTML with content should support dual preview")
 	}
@@ -586,12 +663,28 @@ func TestFilesKindTabsAndTreeSignatureZeroAlloc(t *testing.T) {
 		t.Fatalf("out-of-bounds active = (%v, %v)", oobVis, ov)
 	}
 
-	// PruneStringMap empty live keys and empty map.
-	threadcore.PruneStringMap(map[string]bool(nil), []string{"a"})
+	// PruneStringKeys empty live keys and nil map.
+	pruneMap := func(m map[string]bool, liveKeys []string) {
+		if len(m) == 0 {
+			return
+		}
+		threadcore.PruneStringKeys(liveKeys, func(isLive func(string) bool) {
+			if isLive == nil {
+				clear(m)
+				return
+			}
+			for k := range m {
+				if !isLive(k) {
+					delete(m, k)
+				}
+			}
+		})
+	}
+	pruneMap(nil, []string{"a"})
 	menus2 := map[string]bool{"x": true}
-	threadcore.PruneStringMap(menus2, nil)
+	pruneMap(menus2, nil)
 	if len(menus2) != 0 {
-		t.Fatal("PruneStringMap(nil) did not clear map")
+		t.Fatal("PruneStringKeys(nil) did not clear map")
 	}
 	if open := threadcore.ResolveOpenFiles([]string{"", "a.go", "a.go", "b.go"}, "c.go"); !slices.Equal(open, []string{"a.go", "b.go", "c.go"}) {
 		t.Fatalf("ResolveOpenFiles = %v", open)
@@ -613,61 +706,33 @@ func TestFilesKindTabsAndTreeSignatureZeroAlloc(t *testing.T) {
 		t.Fatalf("ComputeVisibleFileTabs allocs = %v, want 0", allocs)
 	}
 
-	// PruneStringMap.
+	// PruneStringKeys.
 	menus := map[string]bool{"a": true, "b": true, "stale": true}
-	threadcore.PruneStringMap(menus, []string{"a", "b"})
+	pruneMap(menus, []string{"a", "b"})
 	if len(menus) != 2 || menus["stale"] {
-		t.Fatalf("PruneStringMap did not delete stale key: %+v", menus)
+		t.Fatalf("PruneStringKeys did not delete stale key: %+v", menus)
 	}
 
 	// FileTreeSig build, warm match (zero alloc), Ref change, and effective-parent restructuring detection.
-	type testRef struct {
-		server  string
-		session string
-		path    string
-	}
-	type testNode struct {
-		id       string
-		path     string
-		ref      testRef
-		dir      bool
-		modified bool
-		children []*testNode
-	}
-	leaf := &testNode{id: "leaf", path: "dir/a.go", ref: testRef{server: "s1", session: "t1", path: "dir/a.go"}, modified: true}
-	dirA := &testNode{id: "dirA", path: "dirA", ref: testRef{server: "s1", session: "t1", path: "dirA"}, dir: true, children: []*testNode{leaf}}
-	dirB := &testNode{id: "dirB", path: "dirB", ref: testRef{server: "s1", session: "t1", path: "dirB"}, dir: true}
-	roots := []*testNode{dirA, dirB}
+	leaf := &testFileTreeNode{id: "leaf", path: "dir/a.go", ref: threadcore.FileTreeRef{Server: "s1", Session: "t1", Path: "dir/a.go"}, modified: true}
+	dirA := &testFileTreeNode{id: "dirA", path: "dirA", ref: threadcore.FileTreeRef{Server: "s1", Session: "t1", Path: "dirA"}, dir: true, children: []*testFileTreeNode{leaf}}
+	dirB := &testFileTreeNode{id: "dirB", path: "dirB", ref: threadcore.FileTreeRef{Server: "s1", Session: "t1", Path: "dirB"}, dir: true}
+	view := &testFileTreeView{roots: []*testFileTreeNode{dirA, dirB}}
 
-	adapter := threadcore.FileTreeSigAdapter[*testNode, testRef, int]{
-		IsNil: func(n *testNode) bool { return n == nil },
-		Sig: func(n *testNode, parentIdx int) threadcore.FileTreeSig[testRef, int] {
-			return threadcore.FileTreeSig[testRef, int]{
-				ParentIdx:  parentIdx,
-				ID:         n.id,
-				Path:       n.path,
-				Ref:        n.ref,
-				Directory:  n.dir,
-				Modified:   n.modified,
-				ChildCount: len(n.children),
-			}
-		},
-		Children: func(n *testNode) []*testNode { return n.children },
-	}
-	visited := make(map[*testNode]struct{}, 8)
-	sig, changed := threadcore.BuildFileTreeSigInto(roots, nil, visited, adapter)
+	visited := make(map[any]struct{}, 8)
+	sig, changed := threadcore.BuildFileTreeSigInto(view, nil, visited)
 	if len(sig) != 3 || changed != 1 {
 		t.Fatalf("BuildFileTreeSigInto = (len=%d, changed=%d), want (3, 1)", len(sig), changed)
 	}
 	clear(visited)
-	if matched, cnt := threadcore.MatchFileTreeSig(roots, sig, visited, adapter); !matched || cnt != 1 {
+	if matched, cnt := threadcore.MatchFileTreeSig(view, sig, visited); !matched || cnt != 1 {
 		t.Fatalf("MatchFileTreeSig warm = (%v, %d), want (true, 1)", matched, cnt)
 	}
 
 	// Steady-state warm signature check allocates 0 bytes.
 	if allocs := testing.AllocsPerRun(50, func() {
 		clear(visited)
-		matched, cnt := threadcore.MatchFileTreeSig(roots, sig, visited, adapter)
+		matched, cnt := threadcore.MatchFileTreeSig(view, sig, visited)
 		if !matched || cnt != 1 {
 			t.Fatal("warm hit failed")
 		}
@@ -675,47 +740,47 @@ func TestFilesKindTabsAndTreeSignatureZeroAlloc(t *testing.T) {
 		t.Fatalf("MatchFileTreeSig warm hit allocs = %v, want 0", allocs)
 	}
 
-	// Mutating only Ref.server or Ref.session must invalidate the signature.
-	leaf.ref.server = "s2"
+	// Mutating only Ref.Server or Ref.Session must invalidate the signature.
+	leaf.ref.Server = "s2"
 	clear(visited)
-	if matched, _ := threadcore.MatchFileTreeSig(roots, sig, visited, adapter); matched {
-		t.Fatal("MatchFileTreeSig missed Ref.server change")
+	if matched, _ := threadcore.MatchFileTreeSig(view, sig, visited); matched {
+		t.Fatal("MatchFileTreeSig missed Ref.Server change")
 	}
-	leaf.ref.server = "s1"
-	leaf.ref.session = "t2"
+	leaf.ref.Server = "s1"
+	leaf.ref.Session = "t2"
 	clear(visited)
-	if matched, _ := threadcore.MatchFileTreeSig(roots, sig, visited, adapter); matched {
-		t.Fatal("MatchFileTreeSig missed Ref.session change")
+	if matched, _ := threadcore.MatchFileTreeSig(view, sig, visited); matched {
+		t.Fatal("MatchFileTreeSig missed Ref.Session change")
 	}
-	leaf.ref.session = "t1"
+	leaf.ref.Session = "t1"
 
 	// Move leaf from dirA to dirB -> same nodes, different effective parentIdx -> must invalidate!
 	dirA.children = nil
-	dirB.children = []*testNode{leaf}
+	dirB.children = []*testFileTreeNode{leaf}
 	clear(visited)
-	if matched, _ := threadcore.MatchFileTreeSig(roots, sig, visited, adapter); matched {
+	if matched, _ := threadcore.MatchFileTreeSig(view, sig, visited); matched {
 		t.Fatal("MatchFileTreeSig failed to detect parent restructuring")
 	}
 
 	// Cycle protection: dirA -> dirB -> dirA must terminate cleanly, and shrinking clears tail.
-	dirA.children = []*testNode{dirB, nil}
-	dirB.children = []*testNode{dirA, leaf}
+	dirA.children = []*testFileTreeNode{dirB, nil}
+	dirB.children = []*testFileTreeNode{dirA, leaf}
 	clear(visited)
-	sigCycle, changedCycle := threadcore.BuildFileTreeSigInto(roots, sig, visited, adapter)
+	sigCycle, changedCycle := threadcore.BuildFileTreeSigInto(view, sig, visited)
 	if len(sigCycle) != 3 || changedCycle != 1 {
 		t.Fatalf("cyclic BuildFileTreeSigInto = (len=%d, changed=%d)", len(sigCycle), changedCycle)
 	}
 	clear(visited)
-	sigShrunk, _ := threadcore.BuildFileTreeSigInto([]*testNode{leaf}, sigCycle, visited, adapter)
+	sigShrunk, _ := threadcore.BuildFileTreeSigInto(&testFileTreeView{roots: []*testFileTreeNode{leaf}}, sigCycle, visited)
 	if len(sigShrunk) != 1 {
 		t.Fatalf("shrunk sig len = %d", len(sigShrunk))
 	}
 	clear(visited)
-	sigEmpty, _ := threadcore.BuildFileTreeSigInto(nil, sigShrunk, visited, adapter)
+	sigEmpty, _ := threadcore.BuildFileTreeSigInto(nil, sigShrunk, visited)
 	if len(sigEmpty) != 0 {
 		t.Fatalf("empty sig len = %d", len(sigEmpty))
 	}
-	if matched, _ := threadcore.MatchFileTreeSig(nil, nil, visited, adapter); !matched {
+	if matched, _ := threadcore.MatchFileTreeSig(nil, nil, visited); !matched {
 		t.Fatal("empty roots and empty prev should match")
 	}
 }
@@ -786,13 +851,14 @@ func TestGitSummarySHAsAndTotals(t *testing.T) {
 		t.Fatalf("ResolveGitCommitLimit fit = %d", got)
 	}
 	commits := []string{"sha1", "sha2"}
-	if idx := threadcore.FindGitCommitIndex(commits, "sha2", func(s string) string { return s }); idx != 1 {
+	commitAt := func(i int) string { return commits[i] }
+	if idx := threadcore.FindGitCommitIndex(len(commits), "sha2", commitAt); idx != 1 {
 		t.Fatalf("FindGitCommitIndex found = %d", idx)
 	}
-	if idx := threadcore.FindGitCommitIndex(commits, "missing", func(s string) string { return s }); idx != -1 {
+	if idx := threadcore.FindGitCommitIndex(len(commits), "missing", commitAt); idx != -1 {
 		t.Fatalf("FindGitCommitIndex missing = %d", idx)
 	}
-	if idx := threadcore.FindGitCommitIndex(commits, "", func(s string) string { return s }); idx != -1 {
+	if idx := threadcore.FindGitCommitIndex(len(commits), "", commitAt); idx != -1 {
 		t.Fatalf("FindGitCommitIndex empty = %d", idx)
 	}
 
@@ -805,16 +871,20 @@ func TestGitSummarySHAsAndTotals(t *testing.T) {
 	}
 
 	type menuAct struct{ label, id string }
-	filtered := threadcore.FilterGitMenuActions([]menuAct{
+	acts := []menuAct{
 		{label: "", id: "blank"},
 		{label: "Commit", id: "commit"},
 		{label: "Push", id: "push"},
-	}, "commit", func(a menuAct) (string, string) { return a.label, a.id })
-	if len(filtered) != 1 || filtered[0].id != "push" {
-		t.Fatalf("FilterGitMenuActions = %+v", filtered)
+	}
+	filtered := threadcore.FilterGitMenuActionIndices(len(acts), "commit", func(i int) (string, string) {
+		return acts[i].label, acts[i].id
+	})
+	if len(filtered) != 1 || acts[filtered[0]].id != "push" {
+		t.Fatalf("FilterGitMenuActionIndices = %+v", filtered)
 	}
 
-	added, deleted := threadcore.OverviewFileTotals([][2]uint64{{10, 2}, {5, 8}}, func(p [2]uint64) (uint64, uint64) { return p[0], p[1] })
+	pairs := [][2]uint64{{10, 2}, {5, 8}}
+	added, deleted := threadcore.OverviewFileTotals(len(pairs), func(i int) (uint64, uint64) { return pairs[i][0], pairs[i][1] })
 	if added != 15 || deleted != 10 {
 		t.Fatalf("OverviewFileTotals = (%d, %d)", added, deleted)
 	}

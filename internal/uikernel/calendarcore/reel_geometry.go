@@ -1,6 +1,10 @@
 package calendarcore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const (
 	// ReelPitchRad is the angular spacing (20 degrees) between adjacent slots
@@ -30,7 +34,7 @@ type ReelProjectedSlot struct {
 // around shown onto the virtual cylinder of radius, storing results in out
 // without heap allocation.
 func ProjectReelSlots(shown, radius float32, sp ReelColSpec, out *[MaxProjectedReelSlots]ReelProjectedSlot) int {
-	if out == nil || sp.Count <= 0 || !isFinite32(shown) || !isFinite32(radius) || radius <= 0 {
+	if out == nil || sp.Count <= 0 || !kernelbase.IsFinite32(shown) || !kernelbase.PosFinite32(radius) {
 		return 0
 	}
 	centerSlot := int(math.Floor(float64(shown) + 0.5))
@@ -70,7 +74,7 @@ func ProjectReelSlots(shown, radius float32, sp ReelColSpec, out *[MaxProjectedR
 // TapReelSlot resolves a vertical tap offset dy (from drum center) to the
 // closest non-center visible drum slot on the cylinder.
 func TapReelSlot(shown, radius, rowH, dy float32, sp ReelColSpec) (slot int, ok bool) {
-	if sp.Count <= 0 || !isFinite32(shown) || !isFinite32(radius) || !isFinite32(rowH) || !isFinite32(dy) || radius <= 0 || rowH <= 0 {
+	if sp.Count <= 0 || !kernelbase.IsFinite32(shown) || !kernelbase.PosFinite32(radius) || !kernelbase.PosFinite32(rowH) || !kernelbase.IsFinite32(dy) {
 		return 0, false
 	}
 	if float32(math.Abs(float64(dy))) < rowH*0.45 {
@@ -124,18 +128,10 @@ func StageMetrics(compact, shortViewport bool) (rowH, fontSize, height, radius f
 // CardLayoutMetrics computes DateReel card width cap, estimated width, padding,
 // and responsive flags from viewport and measured bounds.
 func CardLayoutMetrics(layout ReelLayout, vw, vh, measuredWidth, fixedWidth float32) (cardMaxW, estW, pad float32, compact, shortViewport bool) {
-	if !isFinite32(vw) || vw < 0 {
-		vw = 0
-	}
-	if !isFinite32(vh) || vh < 0 {
-		vh = 0
-	}
-	if !isFinite32(measuredWidth) || measuredWidth < 0 {
-		measuredWidth = 0
-	}
-	if !isFinite32(fixedWidth) || fixedWidth < 0 {
-		fixedWidth = 0
-	}
+	vw = kernelbase.NonNegFinite32(vw)
+	vh = kernelbase.NonNegFinite32(vh)
+	measuredWidth = kernelbase.NonNegFinite32(measuredWidth)
+	fixedWidth = kernelbase.NonNegFinite32(fixedWidth)
 	cardMaxW = 520
 	if layout == ReelTime {
 		cardMaxW = 320
@@ -162,12 +158,8 @@ func CardLayoutMetrics(layout ReelLayout, vw, vh, measuredWidth, fixedWidth floa
 // PickerPopoverMetrics computes DateReelPicker popover width, edge margin, and
 // maximum vertical scroll room.
 func PickerPopoverMetrics(layout ReelLayout, vw, vh float32, anchor Rect) (panelW, edge, room float32) {
-	if !isFinite32(vw) || vw < 0 {
-		vw = 0
-	}
-	if !isFinite32(vh) || vh < 0 {
-		vh = 0
-	}
+	vw = kernelbase.NonNegFinite32(vw)
+	vh = kernelbase.NonNegFinite32(vh)
 	targetW := float32(480)
 	if layout == ReelTime {
 		targetW = 320
@@ -178,7 +170,7 @@ func PickerPopoverMetrics(layout ReelLayout, vw, vh float32, anchor Rect) (panel
 	panelW = max(260, min(targetW, vw-24))
 	edge = min(float32(12), max(0, min(vw, vh)/4))
 	room = max(anchor.Y, vh-anchor.Y-anchor.H) - 24
-	if !isFinite32(room) || room < 180 {
+	if !kernelbase.IsFinite32(room) || room < 180 {
 		room = max(160, vh-24)
 	}
 	return panelW, edge, room
@@ -201,12 +193,8 @@ func FitColumnWidths(specs []ReelColSpec, hasDateCols bool, availableWidth, star
 	if len(specs) == 0 || measure == nil {
 		return startFontSize, 0, 0
 	}
-	if !isFinite32(startFontSize) || startFontSize <= 0 {
-		startFontSize = 14
-	}
-	if !isFinite32(availableWidth) {
-		availableWidth = 0
-	}
+	startFontSize = kernelbase.PosFiniteOrDefault32(startFontSize, 14)
+	availableWidth = kernelbase.FiniteOrZero32(availableWidth)
 	fontSize = startFontSize
 	for range 64 {
 		w := measure(fontSize)
@@ -236,7 +224,7 @@ func FitColumnWidths(specs []ReelColSpec, hasDateCols bool, availableWidth, star
 			}
 			total += sp.Width
 		}
-		if total <= availableWidth || availableWidth <= 0 || !isFinite32(total) || total <= 0 {
+		if total <= availableWidth || availableWidth <= 0 || !kernelbase.PosFinite32(total) {
 			break
 		}
 		if fontSize > 14.5 {

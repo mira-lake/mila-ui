@@ -42,7 +42,7 @@ type PoolGeometry struct {
 // ComputePoolGeometry calculates the concentric ring, interior basin, and
 // optional corner-badge clearance geometry within r.
 func ComputePoolGeometry(r Rect, cornerBadge bool) PoolGeometry {
-	if !IsFinite(r.X) || !IsFinite(r.Y) || !FinitePositive(r.W) || !FinitePositive(r.H) {
+	if !IsFinite32(r.X) || !IsFinite32(r.Y) || !FinitePositive32(r.W) || !FinitePositive32(r.H) {
 		return PoolGeometry{}
 	}
 	side := min(r.W, r.H)
@@ -180,7 +180,7 @@ func ResolveSecondaryArc(arcStart, arcSpan float64, frac float32, tier HealthTie
 // endAngle into dst, reusing dst capacity to avoid per-frame allocations.
 func SampleArc(dst [][2]float32, cx, cy, radius float32, startAngle, endAngle float64, dashed bool) [][2]float32 {
 	dst = dst[:0]
-	if !IsFinite(cx) || !IsFinite(cy) || !FinitePositive(radius) || !IsFinite(startAngle) || !IsFinite(endAngle) {
+	if !IsFinite32(cx) || !IsFinite32(cy) || !FinitePositive32(radius) || !IsFinite(startAngle) || !IsFinite(endAngle) {
 		return dst
 	}
 	span := endAngle - startAngle
@@ -217,7 +217,7 @@ func VisualLiquidFraction(frac float32) (visualFrac float32, partial bool) {
 // WaveAmplitude computes the damped liquid wave amplitude from inner basin
 // radius, visual fill fraction, and transient ripple energy.
 func WaveAmplitude(innerR, visualFrac, waveEnergy float32) float32 {
-	if !FinitePositive(innerR) {
+	if !FinitePositive32(innerR) {
 		return 0
 	}
 	vf := Clamp01Float32(visualFrac)

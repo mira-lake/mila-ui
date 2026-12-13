@@ -1,6 +1,10 @@
 package designcore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // ContrastNormalText is the WCAG AA minimum ratio for normal text.
 const ContrastNormalText = 4.5
@@ -10,7 +14,7 @@ type RGBA struct{ R, G, B, A uint8 }
 
 // Mix interpolates all four channels in encoded sRGB, rounding to the nearest byte.
 func (c RGBA) Mix(other RGBA, amount float32) RGBA {
-	t := max(0, min(amount, 1))
+	t := kernelbase.Clamp32(amount, 0, 1)
 	channel := func(a, b uint8) uint8 {
 		return uint8(float32(a)*(1-t) + float32(b)*t + .5)
 	}
@@ -19,8 +23,8 @@ func (c RGBA) Mix(other RGBA, amount float32) RGBA {
 
 // ScaleAlpha multiplies the current opacity by factor and clamps it to a byte.
 func (c RGBA) ScaleAlpha(factor float32) RGBA {
-	alpha := float32(c.A) / 255 * factor
-	c.A = uint8(max(0, min(alpha, 1))*255 + .5)
+	alpha := kernelbase.Clamp32(float32(c.A)/255*factor, 0, 1)
+	c.A = uint8(alpha*255 + .5)
 	return c
 }
 

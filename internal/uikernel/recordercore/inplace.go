@@ -3,6 +3,8 @@ package recordercore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -48,7 +50,7 @@ func RecentInPlaceSamples(samples []float32) InPlaceSignal {
 	var sum float32
 	for i := range out.Bins {
 		idx := max(0, len(samples)-InPlaceEqBarCount+i)
-		v := clamp01Finite(samples[idx])
+		v := kernelbase.Clamp01(samples[idx])
 		out.Bins[i] = v
 		sum += v
 	}
@@ -147,14 +149,13 @@ type InPlaceState struct {
 	recordingAt   time.Time
 	processingAt  time.Time
 	rendered      InPlaceAction
-	pressed       InPlaceAction
 	rejectRelease bool
 	tooltip       tooltipSuppressor
 	elapsed       elapsedCache
 }
 
 // ObserveKeyDown handles Enter/Space key-down events so auto-repeat is consumed
-// and never crosses phases, while a fresh press clears stale pointer rejections.
+// and never crosses phases, while a fresh press clears stale rejections.
 func (s *InPlaceState) ObserveKeyDown(modsZero, isActivateKey, repeat bool) (consume bool) {
 	if modsZero && isActivateKey {
 		if repeat {
@@ -166,28 +167,10 @@ func (s *InPlaceState) ObserveKeyDown(modsZero, isActivateKey, repeat bool) (con
 	return false
 }
 
-// ObservePointer tracks the action rendered at primary pointer-down so a host
-// phase change before pointer-up rejects the obsolete release.
-func (s *InPlaceState) ObservePointer(isPrimary, isDown, isUp, canceled bool) {
-	if !isPrimary {
-		return
-	}
-	if isDown {
-		s.pressed = s.rendered
-		s.rejectRelease = false
-	} else if isUp {
-		s.rejectRelease = !canceled && (s.pressed == InPlaceNoAction || s.pressed != s.rendered)
-		s.pressed = InPlaceNoAction
-	}
-}
-
 // AllowClick validates whether an activation for action belongs to the same
 // phase action that was rendered when the interaction began, and updates the
 // rendered action for the current build.
 func (s *InPlaceState) AllowClick(action InPlaceAction, buttonHeld bool) bool {
-	if s.pressed != action {
-		s.pressed = InPlaceNoAction
-	}
 	allow := action != InPlaceNoAction && action == s.rendered
 	if s.rejectRelease && !buttonHeld {
 		allow = false
@@ -268,16 +251,16 @@ type InPlacePulseFrame struct {
 // at time now. Nonfinite bounds, degenerate rings, or nonpositive periods are
 // handled without NaN or infinite loops.
 func SampleInPlacePulse(bounds Rect, now, started time.Time, period time.Duration, signal InPlaceSignal, animPaused, strokeElevation bool) InPlacePulseFrame {
-	if !bounds.allFinite() {
+	if !kernelbase.IsFiniteRect(bounds) {
 		return InPlacePulseFrame{}
 	}
 	ring := Rect{
-		X: finiteAdd32(bounds.X, 1),
-		Y: finiteAdd32(bounds.Y, 1),
-		W: finiteSub32(bounds.W, 2),
-		H: finiteSub32(bounds.H, 2),
+		X: kernelbase.FiniteAdd32(bounds.X, 1),
+		Y: kernelbase.FiniteAdd32(bounds.Y, 1),
+		W: kernelbase.FiniteSub32(bounds.W, 2),
+		H: kernelbase.FiniteSub32(bounds.H, 2),
 	}
-	if !ring.allFinite() || ring.W <= 0 || ring.H <= 0 {
+	if !kernelbase.IsFiniteRect(ring) || ring.W <= 0 || ring.H <= 0 {
 		return InPlacePulseFrame{}
 	}
 	pulse := float32(0.5)
@@ -285,12 +268,12 @@ func SampleInPlacePulse(bounds Rect, now, started time.Time, period time.Duratio
 	if !animPaused && period > 0 {
 		elapsed := max(time.Duration(0), now.Sub(started))
 		rad := float64(elapsed%period) / float64(period) * 2 * math.Pi
-		pulse = clamp01Finite(float32(0.5 - 0.5*math.Cos(rad)))
+		pulse = kernelbase.Clamp01(float32(0.5 - 0.5*math.Cos(rad)))
 		needsFrame = true
 	}
 	if signal.Supplied {
-		energy := clamp01Finite(signal.Energy)
-		pulse = clamp01Finite(0.55*pulse + 0.45*energy)
+		energy := kernelbase.Clamp01(signal.Energy)
+		pulse = kernelbase.Clamp01(0.55*pulse + 0.45*energy)
 	}
 	minA, maxA := float32(0.04), float32(0.22)
 	if strokeElevation {
@@ -337,9 +320,8 @@ func SampleInPlaceTransition(phase, fromPhase Phase, transitioning bool, transit
 			ToAlpha: 1,
 		}
 	}
-	t := clamp01Finite(float32(dt) / float32(duration))
-	inv := 1 - t
-	eased := clamp01Finite(1 - inv*inv*inv)
+	t := kernelbase.Clamp01(float32(dt) / float32(duration))
+	eased := kernelbase.EaseOutCubic(t)
 	fromAlpha := 1 - eased
 	return InPlaceTransitionFrame{
 		HasFrom:    fromAlpha > inPlaceAlphaThreshold,
@@ -388,29 +370,29 @@ func SampleInPlaceEqualizer(
 	now, started time.Time,
 	m Metrics,
 ) InPlaceEqFrame {
-	if !bounds.allFinite() || bounds.W <= 0 || bounds.H <= 0 {
+	if !kernelbase.IsFiniteRect(bounds) || bounds.W <= 0 || bounds.H <= 0 {
 		return InPlaceEqFrame{}
 	}
-	barW := clampNonNegFinite(m.EqBarWidth)
-	gap := clampNonNegFinite(m.EqGap)
-	minH := clampNonNegFinite(m.EqMinHeight)
-	maxH := max(minH, clampNonNegFinite(m.EqMaxHeight))
-	rev := clamp01Finite(reveal)
+	barW := kernelbase.ClampNonNeg32(m.EqBarWidth)
+	gap := kernelbase.ClampNonNeg32(m.EqGap)
+	minH := kernelbase.ClampNonNeg32(m.EqMinHeight)
+	maxH := max(minH, kernelbase.ClampNonNeg32(m.EqMaxHeight))
+	rev := kernelbase.Clamp01(reveal)
 
 	totalW := float32(InPlaceEqBarCount)*barW + float32(InPlaceEqBarCount-1)*gap
 	startX := bounds.X + (bounds.W-totalW)/2
 	midY := bounds.Y + bounds.H/2
-	if !isFinite(startX) {
-		startX = saturateFloat32(float64(bounds.X) + (float64(bounds.W)-float64(totalW))/2)
+	if !kernelbase.IsFinite32(startX) {
+		startX = kernelbase.Saturate32(float64(bounds.X) + (float64(bounds.W)-float64(totalW))/2)
 	}
-	if !isFinite(midY) {
-		midY = saturateFloat32(float64(bounds.Y) + float64(bounds.H)/2)
+	if !kernelbase.IsFinite32(midY) {
+		midY = kernelbase.Saturate32(float64(bounds.Y) + float64(bounds.H)/2)
 	}
 
 	hasAudibleSample := false
 	if signal.Supplied {
 		for _, v := range signal.Bins {
-			if clamp01Finite(v) > inPlaceAudibleThreshold {
+			if kernelbase.Clamp01(v) > inPlaceAudibleThreshold {
 				hasAudibleSample = true
 				break
 			}
@@ -437,16 +419,16 @@ func SampleInPlaceEqualizer(
 		Valid:      true,
 	}
 	for i, spec := range specs {
-		peak := clamp01Finite(spec.Peak)
-		staticH := clamp01Finite(spec.StaticH)
+		peak := kernelbase.Clamp01(spec.Peak)
+		staticH := kernelbase.Clamp01(spec.StaticH)
 		phase := spec.Phase
-		if !isFinite64(phase) {
+		if !kernelbase.IsFinite64(phase) {
 			phase = 0
 		}
 
 		var ratio float32
 		if signal.Supplied {
-			sample := clamp01Finite(signal.Bins[i])
+			sample := kernelbase.Clamp01(signal.Bins[i])
 			if sample > inPlaceAudibleThreshold {
 				base := peak * (0.14 + 0.86*sample)
 				if animated && spec.Period > 0 {
@@ -454,9 +436,9 @@ func SampleInPlaceEqualizer(
 					w1 := 0.5 - 0.5*math.Cos(2*math.Pi*(sec+phase))
 					w2 := 0.5 - 0.5*math.Cos(2*math.Pi*(sec*1.87+phase*1.73))
 					shimmer := float32(0.88 + 0.12*(0.74*w1+0.26*w2))
-					ratio = clamp01Finite(base * shimmer)
+					ratio = kernelbase.Clamp01(base * shimmer)
 				} else {
-					ratio = clamp01Finite(base)
+					ratio = kernelbase.Clamp01(base)
 				}
 			}
 		} else if animated && spec.Period > 0 {
@@ -464,16 +446,16 @@ func SampleInPlaceEqualizer(
 			w1 := 0.5 - 0.5*math.Cos(2*math.Pi*(sec+phase))
 			w2 := 0.5 - 0.5*math.Cos(2*math.Pi*(sec*1.87+phase*1.73))
 			organic := float32(0.24 + 0.76*(0.74*w1+0.26*w2))
-			ratio = clamp01Finite(peak * organic)
+			ratio = kernelbase.Clamp01(peak * organic)
 		} else {
 			ratio = staticH
 		}
 
 		// Scale height smoothly out of the vertical centerline during morph-in/out.
-		targetH := finiteLerp32(minH, maxH, ratio)
-		h := finiteLerp32(minH, targetH, rev)
-		x := finiteAdd32(startX, float32(i)*(barW+gap))
-		barY := finiteSub32(midY, h/2)
+		targetH := kernelbase.FiniteLerp32(minH, maxH, ratio)
+		h := kernelbase.FiniteLerp32(minH, targetH, rev)
+		x := kernelbase.FiniteAdd32(startX, float32(i)*(barW+gap))
+		barY := kernelbase.FiniteSub32(midY, h/2)
 
 		mixWeight := float32(0.18) + 0.52*ratio
 		if spec.Inner {
@@ -481,7 +463,7 @@ func SampleInPlaceEqualizer(
 		}
 		out.Bars[i] = InPlaceEqBar{
 			Rect:      Rect{X: x, Y: barY, W: barW, H: h},
-			MixWeight: clamp01Finite(mixWeight),
+			MixWeight: kernelbase.Clamp01(mixWeight),
 		}
 	}
 	return out
@@ -490,8 +472,8 @@ func SampleInPlaceEqualizer(
 // InPlaceMicRect returns the centered microphone icon rectangle inside bounds,
 // applying a subtle scale-in curve during crossfades when motion is enabled.
 func InPlaceMicRect(bounds Rect, iconSize, alpha float32, reduced bool) Rect {
-	size := clampNonNegFinite(iconSize)
-	a := clamp01Finite(alpha)
+	size := kernelbase.ClampNonNeg32(iconSize)
+	a := kernelbase.Clamp01(alpha)
 	if !reduced && a < inPlaceOpaqueThreshold {
 		size *= inPlaceMicScaleBase + inPlaceMicScaleRange*a
 	}

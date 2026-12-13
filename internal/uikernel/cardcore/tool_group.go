@@ -1,6 +1,6 @@
 package cardcore
 
-import "slices"
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 // FilterPriority ranks a category filter by urgency when horizontal space is
 // tight. Higher-priority categories appear earlier and stay pinned outside the
@@ -100,7 +100,9 @@ func OrderFilters(dst []OrderedFilter, filters []GroupFilter, selected string) [
 		clear(dst[len(dst):oldLen])
 	}
 	if cap(dst) > 64 && len(dst) < cap(dst)/4 {
-		dst = slices.Clone(dst)
+		shrunk := make([]OrderedFilter, len(dst))
+		copy(shrunk, dst)
+		dst = shrunk
 	}
 	return dst
 }
@@ -138,7 +140,7 @@ type GroupState struct {
 	filter          string
 	previousReveals []string
 	temporary       map[string]bool
-	seenPrev        map[string]struct{}
+	seenPrev        kernelbase.SmallStringSet
 	liveFilters     []string
 }
 
@@ -172,29 +174,10 @@ func (s *GroupState) Sync(in GroupSyncInput) GroupSyncResult {
 		}
 	}
 	arrival := false
-	if !slices.Equal(s.previousReveals, in.RevealIDs) {
-		useMap := len(s.previousReveals) > 8 && len(in.RevealIDs) > 8
-		if useMap {
-			if s.seenPrev == nil {
-				s.seenPrev = make(map[string]struct{}, len(s.previousReveals))
-			}
-			for _, id := range s.previousReveals {
-				if id != "" {
-					s.seenPrev[id] = struct{}{}
-				}
-			}
-		}
+	if !kernelbase.StringsEqual(s.previousReveals, in.RevealIDs) {
+		s.seenPrev.Reset(s.previousReveals)
 		for _, id := range in.RevealIDs {
-			if id == "" {
-				continue
-			}
-			var alreadyRevealed bool
-			if useMap {
-				_, alreadyRevealed = s.seenPrev[id]
-			} else {
-				alreadyRevealed = slices.Contains(s.previousReveals, id)
-			}
-			if alreadyRevealed {
+			if id == "" || s.seenPrev.Contains(id) {
 				continue
 			}
 			arrival = true
@@ -205,16 +188,15 @@ func (s *GroupState) Sync(in GroupSyncInput) GroupSyncResult {
 				s.temporary[id] = true
 			}
 		}
-		if useMap {
-			// Clear immediately so retired reveal IDs are never retained.
-			clear(s.seenPrev)
+		// Release immediately so retired reveal IDs are never retained.
+		s.seenPrev.Reset(nil)
+		oldPrev := len(s.previousReveals)
+		s.previousReveals = append(s.previousReveals[:0], in.RevealIDs...)
+		if len(s.previousReveals) < oldPrev {
+			clear(s.previousReveals[len(s.previousReveals):oldPrev])
 		}
-		s.previousReveals = slices.Replace(s.previousReveals, 0, len(s.previousReveals), in.RevealIDs...)
 		if cap(s.previousReveals) > 64 && len(s.previousReveals) < cap(s.previousReveals)/4 {
-			s.previousReveals = slices.Clone(s.previousReveals)
-		}
-		if len(s.previousReveals) == 0 {
-			s.seenPrev = nil
+			s.previousReveals = kernelbase.StringsClone(s.previousReveals)
 		}
 	}
 	attention := in.Reveal || len(in.RevealIDs) > 0
@@ -247,7 +229,7 @@ func (s *GroupState) Sync(in GroupSyncInput) GroupSyncResult {
 		clear(s.liveFilters[len(s.liveFilters):oldLive])
 	}
 	if cap(s.liveFilters) > 64 && len(s.liveFilters) < cap(s.liveFilters)/4 {
-		s.liveFilters = slices.Clone(s.liveFilters)
+		s.liveFilters = kernelbase.StringsClone(s.liveFilters)
 	}
 
 	if s.filter != "" && !activeFilterPopulated {
@@ -271,7 +253,7 @@ func (s *GroupState) SettleFold(progress float32) {
 // ApplyFilterAction handles a deferred category filter toggle after
 // re-validating live availability and populated category membership.
 func (s *GroupState) ApplyFilterAction(id string) bool {
-	if s == nil || s.unavailable || id == "" || !slices.Contains(s.liveFilters, id) {
+	if s == nil || s.unavailable || id == "" || !kernelbase.StringsContains(s.liveFilters, id) {
 		return false
 	}
 	clear(s.temporary)
@@ -296,7 +278,7 @@ func FilterStripHitTest(x, y, rx, ry, rw, rh float32) bool {
 // FilterStripWidth caps the category toolbar width at 320 DIP so categories
 // stay grouped on wide transcripts while preserving disclosure click area.
 func FilterStripWidth(slotW float32) float32 {
-	return min(float32(320), sanitizeNonNegFinite(slotW))
+	return min(float32(320), kernelbase.ClampNonNeg32(slotW))
 }
 
 // FilterStripMarginStart returns the start margin before the filter strip.
@@ -363,59 +345,49 @@ func GroupRowsPadding(contained, compact bool) (top, end, bottom, start, gap flo
 // GroupRailRect computes the vertical guide rail rectangle aligned beneath the
 // group header's leading icon center in LTR or RTL layouts.
 func GroupRailRect(x, y, w, h float32, contained, compact, rtl bool) (rx, ry, rw, rh float32, visible bool) {
-	fx, okX := sanitizeFinite(x)
-	fy, okY := sanitizeFinite(y)
-	fw, okW := sanitizeFinite(w)
-	fh, okH := sanitizeFinite(h)
-	if !okX || !okY || !okW || !okH || fh <= 14 {
+	if !kernelbase.IsFinite32(x) || !kernelbase.IsFinite32(y) || !kernelbase.IsFinite32(w) || !kernelbase.IsFinite32(h) || h <= 14 {
 		return 0, 0, 0, 0, false
 	}
 	switch {
 	case compact && contained:
-		rx = fx + 7
+		rx = x + 7
 		if rtl {
-			rx = fx + fw - 8
+			rx = x + w - 8
 		}
 	case compact:
-		rx = fx + 6
+		rx = x + 6
 		if rtl {
-			rx = fx + fw - 7
+			rx = x + w - 7
 		}
 	case contained:
-		rx = fx + 17
+		rx = x + 17
 		if rtl {
-			rx = fx + fw - 18
+			rx = x + w - 18
 		}
 	default:
-		rx = fx + 18
+		rx = x + 18
 		if rtl {
-			rx = fx + fw - 19
+			rx = x + w - 19
 		}
 	}
 	topPad, bottomPad := float32(1), float32(9)
 	if contained {
 		topPad, bottomPad = 6, 12
 	}
-	if fh <= topPad+bottomPad {
+	if h <= topPad+bottomPad {
 		return 0, 0, 0, 0, false
 	}
-	rh = fh - topPad - bottomPad
-	if _, ok := sanitizeFinite(rx); !ok {
+	rh = h - topPad - bottomPad
+	if !kernelbase.IsFinite32(rx) || !kernelbase.IsFinite32(y+topPad) || !IsValidWidth(rh) {
 		return 0, 0, 0, 0, false
 	}
-	if _, ok := sanitizeFinite(fy + topPad); !ok {
-		return 0, 0, 0, 0, false
-	}
-	if !IsValidWidth(rh) {
-		return 0, 0, 0, 0, false
-	}
-	return rx, fy + topPad, 1, rh, true
+	return rx, y + topPad, 1, rh, true
 }
 
 // GroupPanelHeightTarget resolves the animated height target for a ToolGroup
 // panel and whether the native height channel should jump to natural first.
 func GroupPanelHeightTarget(open bool, progress, natural float32) (target float32, jumpNaturalFirst bool) {
-	nat := sanitizeNonNegFinite(natural)
+	nat := kernelbase.ClampNonNeg32(natural)
 	if open {
 		return nat, false
 	}
@@ -428,7 +400,7 @@ func GroupPanelHeightTarget(open bool, progress, natural float32) (target float3
 // GroupPanelOpacity computes the subtle row fade opacity during the lower half
 // of a ToolGroup disclosure transition.
 func GroupPanelOpacity(progress float32) (opacity float32, apply bool) {
-	p := clamp01(progress)
+	p := kernelbase.Clamp01(progress)
 	if p < .55 {
 		return .68 + .32*p/.55, true
 	}

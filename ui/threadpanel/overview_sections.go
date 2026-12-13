@@ -489,10 +489,10 @@ func renderOverviewCommits(state *OverviewState, data OverviewData, o OverviewOp
 	}, reduced).Style(s.BorderWidth(0))
 }
 
-func gitCommitFileCounts(f GitCommitFile) (uint64, uint64) { return f.Added, f.Deleted }
-
 func overviewFileTotals(files []GitCommitFile) (added, deleted uint64) {
-	return threadcore.OverviewFileTotals(files, gitCommitFileCounts)
+	return threadcore.OverviewFileTotals(len(files), func(i int) (uint64, uint64) {
+		return files[i].Added, files[i].Deleted
+	})
 }
 
 func overviewFileStats(added, deleted uint64, label string, interactive bool) {

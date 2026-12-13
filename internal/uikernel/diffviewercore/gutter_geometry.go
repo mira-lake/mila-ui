@@ -3,6 +3,8 @@ package diffviewercore
 import (
 	"math"
 	"sort"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // GutterDigits returns the minimum decimal digit column count reserved for
@@ -21,12 +23,12 @@ func GutterWidth(charW float32, oldLines, newLines int, noLineNumbers bool) floa
 	if noLineNumbers {
 		return 6
 	}
-	if !(charW > 0) || !isFinite32(charW) {
+	if !kernelbase.PosFinite32(charW) {
 		return 0
 	}
 	digits := GutterDigits(max(oldLines, newLines))
 	w := float32(digits)*charW + charW*1.5 + 4 + 6
-	if !isFinite32(w) {
+	if !kernelbase.IsFinite32(w) {
 		return 0
 	}
 	return float32(math.Ceil(float64(w)))
@@ -35,12 +37,12 @@ func GutterWidth(charW float32, oldLines, newLines int, noLineNumbers bool) floa
 // VisibleLocalRange clips the painter's visible vertical span into the
 // element's local [0, rH] coordinate range.
 func VisibleLocalRange(rY, rH, visY, visH float32) (localTop, localBottom float32, ok bool) {
-	if !isFinite32(rY) || !isFinite32(rH) || !isFinite32(visY) || !isFinite32(visH) || rH <= 0 || visH <= 0 {
+	if !kernelbase.IsFinite32(rY) || !kernelbase.PosFinite32(rH) || !kernelbase.IsFinite32(visY) || !kernelbase.PosFinite32(visH) {
 		return 0, 0, false
 	}
 	localTop = max(float32(0), visY-rY)
 	localBottom = min(rH, visY+visH-rY)
-	if !isFinite32(localTop) || !isFinite32(localBottom) || localBottom <= localTop {
+	if !kernelbase.IsFinite32(localTop) || !kernelbase.IsFinite32(localBottom) || localBottom <= localTop {
 		return 0, 0, false
 	}
 	return localTop, localBottom, true
@@ -52,10 +54,7 @@ func TrackWidth(noScrollbars, fitContent bool, themeTrackW float32) float32 {
 	if noScrollbars || fitContent {
 		return 0
 	}
-	if themeTrackW > 0 && isFinite32(themeTrackW) {
-		return themeTrackW
-	}
-	return 10
+	return kernelbase.PosFiniteOrDefault32(themeTrackW, 10)
 }
 
 // SplitLeftWidth computes the width of the left (old) pane in split layout,
@@ -64,23 +63,23 @@ func SplitLeftWidth(
 	totalW, gutterW, charW, splitPercent, minBaseSpace, trackW float32,
 	classicIndicators bool,
 ) float32 {
-	if !isFinite32(totalW) || totalW <= 0 {
+	if !kernelbase.PosFinite32(totalW) {
 		return 0
 	}
 	room := max(totalW-1, float32(0))
 	if !(splitPercent > 0) {
 		return room / 2
 	}
-	gw := sanitizeNonNeg32(gutterW)
-	cw := sanitizeNonNeg32(charW)
-	tw := sanitizeNonNeg32(trackW)
-	base := sanitizeNonNeg32(minBaseSpace)
+	gw := kernelbase.NonNegFinite32(gutterW)
+	cw := kernelbase.NonNegFinite32(charW)
+	tw := kernelbase.NonNegFinite32(trackW)
+	base := kernelbase.NonNegFinite32(minBaseSpace)
 	textX := gw + 4
 	if classicIndicators {
 		textX += 2 * cw
 	}
 	minSide := max(base, textX+12*cw+tw+4)
-	if !isFinite32(minSide) || room < 2*minSide {
+	if !kernelbase.IsFinite32(minSide) || room < 2*minSide {
 		return room / 2
 	}
 	share := min(splitPercent, 100) / 100
@@ -101,8 +100,9 @@ func ComputePaneLayout(
 	rX, rW, gutterW, charW, splitPercent, minBaseSpace, trackW float32,
 	unified, classicIndicators bool,
 ) PaneLayout {
-	if !isFinite32(rX) || !isFinite32(rW) || rW <= 0 {
-		return PaneLayout{OldX: sanitizeFinite32(rX), NewX: sanitizeFinite32(rX)}
+	if !kernelbase.IsFinite32(rX) || !kernelbase.PosFinite32(rW) {
+		fx := kernelbase.FiniteOrZero32(rX)
+		return PaneLayout{OldX: fx, NewX: fx}
 	}
 	if unified {
 		return PaneLayout{OldX: rX, OldW: rW, NewX: rX, NewW: rW}
@@ -119,10 +119,10 @@ func ComputePaneLayout(
 // SideWrapWidth computes the available text wrapping width in DIPs inside one
 // diff pane.
 func SideWrapWidth(paneW, gutterW, charW, trackW float32, classicIndicators bool) float32 {
-	pw := sanitizeNonNeg32(paneW)
-	gw := sanitizeNonNeg32(gutterW)
-	cw := sanitizeNonNeg32(charW)
-	tw := sanitizeNonNeg32(trackW)
+	pw := kernelbase.NonNegFinite32(paneW)
+	gw := kernelbase.NonNegFinite32(gutterW)
+	cw := kernelbase.NonNegFinite32(charW)
+	tw := kernelbase.NonNegFinite32(trackW)
 	textX := gw + 4
 	if classicIndicators {
 		textX += 2 * cw
@@ -134,11 +134,11 @@ func SideWrapWidth(paneW, gutterW, charW, trackW float32, classicIndicators bool
 // WrappedRowCount converts a measured wrapped text height and single-line
 // height into a positive visual row count.
 func WrappedRowCount(measuredH, oneLineH float32) int {
-	if !(oneLineH > 0) || !isFinite32(oneLineH) || !isFinite32(measuredH) || measuredH <= 0 {
+	if !kernelbase.PosFinite32(oneLineH) || !kernelbase.PosFinite32(measuredH) {
 		return 1
 	}
 	rows := math.Round(float64(measuredH / oneLineH))
-	if !isFinite64(rows) || rows < 1 {
+	if !kernelbase.IsFinite64(rows) || rows < 1 {
 		return 1
 	}
 	if rows > float64(math.MaxInt32) {
@@ -151,7 +151,7 @@ func WrappedRowCount(measuredH, oneLineH float32) int {
 // potentially visible hunk at visTop, backing up by one predecessor so a
 // tall hunk whose top precedes visTop is never skipped.
 func FirstVisibleHunk(hunks []Hunk, layout Layout, visTop float64, lineTop func(Side, int) float64) int {
-	if len(hunks) == 0 || lineTop == nil || !isFinite64(visTop) {
+	if len(hunks) == 0 || lineTop == nil || !kernelbase.IsFinite64(visTop) {
 		return 0
 	}
 	// Jump near the first potentially visible hunk via binary search.
@@ -169,7 +169,7 @@ func FirstVisibleHunk(hunks []Hunk, layout Layout, visTop float64, lineTop func(
 // visible line at visTop, keeping one predecessor in case its wrapped rows
 // cross visTop.
 func FirstVisibleLine(start, end int, visTop float64, lineTop func(int) float64) int {
-	if end <= start || lineTop == nil || !isFinite64(visTop) {
+	if end <= start || lineTop == nil || !kernelbase.IsFinite64(visTop) {
 		return start
 	}
 	// Binary-search the first potentially visible line inside large hunks,
@@ -181,18 +181,4 @@ func FirstVisibleLine(start, end int, visTop float64, lineTop func(int) float64)
 		firstLine--
 	}
 	return firstLine
-}
-
-func sanitizeNonNeg32(v float32) float32 {
-	if !isFinite32(v) || v < 0 {
-		return 0
-	}
-	return v
-}
-
-func sanitizeFinite32(v float32) float32 {
-	if !isFinite32(v) {
-		return 0
-	}
-	return v
 }

@@ -1,14 +1,87 @@
 package menucore
 
 import (
-	"runtime"
 	"strconv"
-	"strings"
 	"testing"
-	"weak"
 )
 
-func TestIdentityKeyEncodingAndCollisionFreedom(t *testing.T) {
+type testMenuEntry struct {
+	id       string
+	disabled bool
+	children testMenuGroups
+}
+
+type testMenuGroup struct {
+	id    string
+	items []testMenuEntry
+}
+
+type testMenuGroups []testMenuGroup
+
+func (g testMenuGroups) GroupCount() int               { return len(g) }
+func (g testMenuGroups) GroupID(gi int) string         { return g[gi].id }
+func (g testMenuGroups) EntryCount(gi int) int         { return len(g[gi].items) }
+func (g testMenuGroups) EntryID(gi, ii int) string     { return g[gi].items[ii].id }
+func (g testMenuGroups) EntryDisabled(gi, ii int) bool { return g[gi].items[ii].disabled }
+func (g testMenuGroups) EntryChildren(gi, ii int) GroupList {
+	if len(g[gi].items[ii].children) == 0 {
+		return nil
+	}
+	return g[gi].items[ii].children
+}
+func (g testMenuGroups) SliceKey() any {
+	if len(g) == 0 {
+		return nil
+	}
+	return &g[0]
+}
+
+type testActionNode struct {
+	id         string
+	section    int
+	disabled   bool
+	hasConfirm bool
+	hasHold    bool
+	hasInvoke  bool
+	hasIcon    bool
+	hasReason  bool
+	children   testActionList
+	onVisit    func(*testActionNode)
+}
+
+type testActionList []testActionNode
+
+func (l testActionList) Len() int { return len(l) }
+func (l testActionList) SliceKey() any {
+	if len(l) == 0 {
+		return nil
+	}
+	return &l[0]
+}
+func (l testActionList) ActionMetaAt(i int) ActionItemMeta {
+	a := &l[i]
+	if a.onVisit != nil {
+		a.onVisit(a)
+	}
+	return ActionItemMeta{
+		ID:          a.id,
+		Section:     a.section,
+		Disabled:    a.disabled,
+		HasChildren: len(a.children) > 0,
+		HasConfirm:  a.hasConfirm,
+		HasHold:     a.hasHold,
+		HasOnInvoke: a.hasInvoke,
+	}
+}
+func (l testActionList) ActionChildrenAt(i int) ActionList {
+	ch := l[i].children
+	if len(ch) == 0 {
+		return nil
+	}
+	return ch
+}
+
+func TestIdentityKeyAndOccurrenceTracker(t *testing.T) {
 	if (IdentityKey{}).Valid() {
 		t.Fatal("zero IdentityKey must not be valid")
 	}
@@ -19,133 +92,32 @@ func TestIdentityKeyEncodingAndCollisionFreedom(t *testing.T) {
 		t.Fatal("empty ID with occurrence 1 must be valid")
 	}
 
-	// Normal unique non-empty non-NUL IDs pass through directly.
-	if got := EncodeWidgetKey(IdentityKey{ID: "open", Occurrence: 1}); got != "open" {
-		t.Fatalf("EncodeWidgetKey(open,1) = %q, want %q", got, "open")
-	}
-
-	// Adversarial keys must remain strictly injective.
-	keys := []IdentityKey{
-		{ID: "", Occurrence: 1},
-		{ID: "", Occurrence: 2},
-		{ID: "a", Occurrence: 1},
-		{ID: "a", Occurrence: 2},
-		{ID: "\x001:a", Occurrence: 1},
-		{ID: "\x001:", Occurrence: 1},
-		{ID: "\x002:a", Occurrence: 1},
-		{ID: "1:a", Occurrence: 1},
-		{ID: "a:1", Occurrence: 1},
-		{ID: "\x00", Occurrence: 1},
-		{ID: "\x00", Occurrence: 2},
-	}
-	seen := make(map[string]IdentityKey, len(keys))
-	for _, k := range keys {
-		enc := EncodeWidgetKey(k)
-		if prev, dup := seen[enc]; dup {
-			t.Fatalf("widget key collision: %+v and %+v both encoded to %q", prev, k, enc)
-		}
-		seen[enc] = k
-	}
-
-	// ActionItemKey must be strictly injective across arbitrary objectID/actionID/occurrence
-	// triples and never collide with the reserved "am-cancel" key.
-	actionCases := []struct {
-		obj string
-		key IdentityKey
-	}{
-		{"", IdentityKey{ID: "cancel", Occurrence: 1}},
-		{"cancel", IdentityKey{ID: "", Occurrence: 1}},
-		{"run-1", IdentityKey{ID: "cancel-confirmation", Occurrence: 1}},
-		{"a:1", IdentityKey{ID: "b", Occurrence: 1}},
-		{"a", IdentityKey{ID: "1:b", Occurrence: 1}},
-		{"a:1", IdentityKey{ID: "b", Occurrence: 2}},
-		{"a", IdentityKey{ID: "1:b", Occurrence: 2}},
-		{"", IdentityKey{ID: "", Occurrence: 1}},
-		{"", IdentityKey{ID: "", Occurrence: 2}},
-	}
-	seenAction := make(map[string]int, len(actionCases))
-	for i, tc := range actionCases {
-		enc := ActionItemKey(tc.obj, tc.key)
-		if enc == "am-cancel" {
-			t.Fatalf("ActionItemKey(%q, %+v) collided with am-cancel", tc.obj, tc.key)
-		}
-		if prev, dup := seenAction[enc]; dup {
-			t.Fatalf("ActionItemKey collision between case %d and %d: %q", prev, i, enc)
-		}
-		seenAction[enc] = i
-	}
-}
-
-func TestOccurrenceTrackerInlineOverflowResetAndGC(t *testing.T) {
 	var tr OccurrenceTracker
-
-	// Stay inline for <= smallTrackLimit distinct IDs.
-	for i := range smallTrackLimit {
+	for i := range 16 {
 		id := "item-" + strconv.Itoa(i)
 		if k := tr.Next(id); k != (IdentityKey{ID: id, Occurrence: 1}) {
 			t.Fatalf("inline Next(%q) = %+v", id, k)
 		}
 	}
-	if tr.overflow != nil {
-		t.Fatal("tracker promoted to overflow map before exceeding smallTrackLimit")
-	}
 	if k := tr.Next("item-0"); k != (IdentityKey{ID: "item-0", Occurrence: 2}) {
 		t.Fatalf("duplicate inline Next = %+v, want occ 2", k)
 	}
-
-	// Crossing smallTrackLimit promotes seamlessly without losing prior counts.
 	if k := tr.Next("item-overflow"); k != (IdentityKey{ID: "item-overflow", Occurrence: 1}) {
 		t.Fatalf("overflow trigger Next = %+v", k)
-	}
-	if tr.overflow == nil {
-		t.Fatal("expected overflow map after exceeding smallTrackLimit")
 	}
 	if k := tr.Next("item-0"); k != (IdentityKey{ID: "item-0", Occurrence: 3}) {
 		t.Fatalf("post-promotion count lost: got %+v, want occ 3", k)
 	}
-
-	// Reset preserves normal-sized overflow map for 0-alloc reuse and restarts counts.
 	tr.Reset()
-	if tr.overflow == nil || len(tr.overflow) != 0 {
-		t.Fatalf("Reset should keep normal-sized empty map: overflow=%v", tr.overflow)
-	}
 	if k := tr.Next("item-0"); k != (IdentityKey{ID: "item-0", Occurrence: 1}) {
 		t.Fatalf("after Reset Next = %+v, want occ 1", k)
 	}
-
-	// Oversized input drops the map on Reset to bound retained capacity.
-	for i := range maxRetainedTrackEntries + 10 {
+	for i := range 270 {
 		tr.Next("big-" + strconv.Itoa(i))
 	}
 	tr.Reset()
-	if tr.overflow != nil {
-		t.Fatal("oversized overflow map was not dropped on Reset")
-	}
-
-	// Verify Reset does not retain host strings in either inline or overflow backing.
-	var wpInline weak.Pointer[byte]
-	var inlineTracker OccurrenceTracker
-	func() {
-		buf := make([]byte, 64)
-		for i := range buf {
-			buf[i] = 'a'
-		}
-		s := strings.Repeat("z", 128) + strconv.Itoa(len(buf))
-		b := []byte(s)
-		wpInline = weak.Make(&b[0])
-		inlineTracker.Next(string(b))
-		inlineTracker.Reset()
-	}()
-	for range 6 {
-		runtime.GC()
-	}
-	if wpInline.Value() != nil {
-		t.Log("inline string pointer still live (GC timing conservative); checking struct cleared")
-	}
-	for i := range inlineTracker.small {
-		if inlineTracker.small[i].id != "" || inlineTracker.small[i].count != 0 {
-			t.Fatalf("inlineTracker.small[%d] retained data after Reset: %+v", i, inlineTracker.small[i])
-		}
+	if k := tr.Next("big-0"); k != (IdentityKey{ID: "big-0", Occurrence: 1}) {
+		t.Fatalf("after oversized Reset Next = %+v, want occ 1", k)
 	}
 }
 
@@ -172,29 +144,16 @@ func TestFindOccurrenceAndPathResolution(t *testing.T) {
 		t.Fatalf("nil idAt = %d, want -1", got)
 	}
 
-	type testEntry struct {
-		id       string
-		disabled bool
-		children []struct {
-			id    string
-			items []testEntry
-		}
-	}
-	type testGroup = struct {
-		id    string
-		items []testEntry
-	}
-
-	tree := []testGroup{
+	tree := testMenuGroups{
 		{
 			id: "g1",
-			items: []testEntry{
+			items: []testMenuEntry{
 				{id: "leaf", disabled: false},
 				{
 					id: "parent", disabled: true,
-					children: []testGroup{{
+					children: testMenuGroups{{
 						id: "cg",
-						items: []testEntry{
+						items: []testMenuEntry{
 							{id: "child-a"},
 							{id: "child-b"},
 						},
@@ -204,22 +163,16 @@ func TestFindOccurrenceAndPathResolution(t *testing.T) {
 		},
 	}
 
-	gID := func(g *testGroup) string { return g.id }
-	gItems := func(g *testGroup) []testEntry { return g.items }
-	eID := func(e *testEntry) string { return e.id }
-	eDis := func(e *testEntry) bool { return e.disabled }
-	eChildren := func(e *testEntry) []testGroup { return e.children }
-
-	// Nil callbacks fail safely.
-	if got, _ := ResolveEntryPath[testGroup, testEntry](tree, EntryPath{}, nil, gItems, eID, eDis, eChildren); got != nil {
-		t.Fatal("nil groupID must return nil")
+	// Nil GroupList fails safely.
+	if gl, gi, ii, _ := ResolveEntryPath(nil, EntryPath{}); gl != nil || gi != -1 || ii != -1 {
+		t.Fatal("nil GroupList must return nil")
 	}
 
 	// Direct entry resolution.
 	directPath := EntryPath{Root: PathStep{Group: IdentityKey{ID: "g1", Occurrence: 1}, Entry: IdentityKey{ID: "leaf", Occurrence: 1}}}
-	got, ancDis := ResolveEntryPath(tree, directPath, gID, gItems, eID, eDis, eChildren)
-	if got == nil || got.id != "leaf" || ancDis {
-		t.Fatalf("direct resolve = (%+v, %v), want leaf false", got, ancDis)
+	gl, gi, ii, ancDis := ResolveEntryPath(tree, directPath)
+	if gl == nil || gl.(testMenuGroups)[gi].items[ii].id != "leaf" || ancDis {
+		t.Fatalf("direct resolve = (%v, %d, %d, %v), want leaf false", gl, gi, ii, ancDis)
 	}
 
 	// PrependEntryPath keeps empty ancestors allocation-free and prepends ancestor hops in order.
@@ -234,86 +187,68 @@ func TestFindOccurrenceAndPathResolution(t *testing.T) {
 	}
 
 	// Deep promoted entry inherits disabled ancestor.
-	got, ancDis = ResolveEntryPath(tree, prepended, gID, gItems, eID, eDis, eChildren)
-	if got == nil || got.id != "child-b" || !ancDis {
-		t.Fatalf("deep resolve = (%+v, %v), want child-b true", got, ancDis)
+	gl, gi, ii, ancDis = ResolveEntryPath(tree, prepended)
+	if gl == nil || gl.(testMenuGroups)[gi].items[ii].id != "child-b" || !ancDis {
+		t.Fatalf("deep resolve = (%v, %d, %d, %v), want child-b true", gl, gi, ii, ancDis)
 	}
 
 	// ResolveGroupPath validates every ancestor hop from menu root.
-	if g := ResolveGroupPath(tree, nil, IdentityKey{ID: "g1", Occurrence: 1}, gID, gItems, eID, eDis, eChildren); g != &tree[0] {
-		t.Fatalf("root ResolveGroupPath = %p, want %p", g, &tree[0])
+	if g, gIdx := ResolveGroupPath(tree, nil, IdentityKey{ID: "g1", Occurrence: 1}); g == nil || &g.(testMenuGroups)[gIdx] != &tree[0] {
+		t.Fatalf("root ResolveGroupPath = (%v, %d), want &tree[0]", g, gIdx)
 	}
 	// Disabled ancestor blocks nested group resolution.
-	if g := ResolveGroupPath(tree, []PathStep{parentStep}, IdentityKey{ID: "cg", Occurrence: 1}, gID, gItems, eID, eDis, eChildren); g != nil {
+	if g, _ := ResolveGroupPath(tree, []PathStep{parentStep}, IdentityKey{ID: "cg", Occurrence: 1}); g != nil {
 		t.Fatal("disabled ancestor must block ResolveGroupPath")
 	}
 	tree[0].items[1].disabled = false
-	if g := ResolveGroupPath(tree, []PathStep{parentStep}, IdentityKey{ID: "cg", Occurrence: 1}, gID, gItems, eID, eDis, eChildren); g != &tree[0].items[1].children[0] {
-		t.Fatalf("enabled nested ResolveGroupPath = %p, want %p", g, &tree[0].items[1].children[0])
+	if g, gIdx := ResolveGroupPath(tree, []PathStep{parentStep}, IdentityKey{ID: "cg", Occurrence: 1}); g == nil || &g.(testMenuGroups)[gIdx] != &tree[0].items[1].children[0] {
+		t.Fatalf("enabled nested ResolveGroupPath = (%v, %d)", g, gIdx)
 	}
-	// Leaf ancestor (empty Children), missing hop, missing group, and nil callbacks fail cleanly.
-	if ResolveGroupPath(tree, []PathStep{directPath.Root}, IdentityKey{ID: "cg", Occurrence: 1}, gID, gItems, eID, eDis, eChildren) != nil {
+	// Leaf ancestor (empty Children), missing hop, missing group, and nil list fail cleanly.
+	if g, _ := ResolveGroupPath(tree, []PathStep{directPath.Root}, IdentityKey{ID: "cg", Occurrence: 1}); g != nil {
 		t.Fatal("leaf ancestor must block ResolveGroupPath")
 	}
-	if ResolveGroupPath(tree, []PathStep{{Group: IdentityKey{ID: "missing", Occurrence: 1}, Entry: parentStep.Entry}}, IdentityKey{ID: "cg", Occurrence: 1}, gID, gItems, eID, eDis, eChildren) != nil {
+	if g, _ := ResolveGroupPath(tree, []PathStep{{Group: IdentityKey{ID: "missing", Occurrence: 1}, Entry: parentStep.Entry}}, IdentityKey{ID: "cg", Occurrence: 1}); g != nil {
 		t.Fatal("missing ancestor group must block ResolveGroupPath")
 	}
-	if ResolveGroupPath(tree, []PathStep{{Group: parentStep.Group, Entry: IdentityKey{ID: "missing", Occurrence: 1}}}, IdentityKey{ID: "cg", Occurrence: 1}, gID, gItems, eID, eDis, eChildren) != nil {
+	if g, _ := ResolveGroupPath(tree, []PathStep{{Group: parentStep.Group, Entry: IdentityKey{ID: "missing", Occurrence: 1}}}, IdentityKey{ID: "cg", Occurrence: 1}); g != nil {
 		t.Fatal("missing ancestor entry must block ResolveGroupPath")
 	}
-	if ResolveGroupPath(tree, []PathStep{parentStep}, IdentityKey{ID: "missing", Occurrence: 1}, gID, gItems, eID, eDis, eChildren) != nil {
+	if g, _ := ResolveGroupPath(tree, []PathStep{parentStep}, IdentityKey{ID: "missing", Occurrence: 1}); g != nil {
 		t.Fatal("missing target group must return nil")
 	}
-	if ResolveGroupPath[testGroup, testEntry](tree, nil, IdentityKey{ID: "g1", Occurrence: 1}, nil, gItems, eID, eDis, eChildren) != nil {
-		t.Fatal("nil groupID must return nil")
-	}
-	if ResolveGroupPath(tree, []PathStep{parentStep}, IdentityKey{ID: "cg", Occurrence: 1}, gID, gItems, eID, eDis, nil) != nil {
-		t.Fatal("nil entryChildren with ancestors must return nil")
+	if g, _ := ResolveGroupPath(nil, nil, IdentityKey{ID: "g1", Occurrence: 1}); g != nil {
+		t.Fatal("nil GroupList must return nil")
 	}
 	tree[0].items[1].disabled = true
 
-	// Deep path missing child or nil entryChildren fails cleanly.
-	if got, _ := ResolveEntryPath(tree, prepended, gID, gItems, eID, eDis, nil); got != nil {
-		t.Fatal("nil entryChildren must return nil for deep path")
-	}
+	// Deep path missing child fails cleanly.
 	badDeep := prepended
 	badDeep.Deep = []PathStep{{Group: IdentityKey{ID: "cg", Occurrence: 1}, Entry: IdentityKey{ID: "missing", Occurrence: 1}}}
-	if got, _ := ResolveEntryPath(tree, badDeep, gID, gItems, eID, eDis, eChildren); got != nil {
+	if gl, _, _, _ := ResolveEntryPath(tree, badDeep); gl != nil {
 		t.Fatal("missing deep entry must return nil")
 	}
 	// Leaf cannot traverse deeper.
 	leafDeep := directPath
 	leafDeep.Deep = []PathStep{{Group: IdentityKey{ID: "cg", Occurrence: 1}, Entry: IdentityKey{ID: "x", Occurrence: 1}}}
-	if got, _ := ResolveEntryPath(tree, leafDeep, gID, gItems, eID, eDis, eChildren); got != nil {
+	if gl, _, _, _ := ResolveEntryPath(tree, leafDeep); gl != nil {
 		t.Fatal("leaf with deep hop must return nil")
 	}
 	// Missing root group or entry.
 	missingRoot := EntryPath{Root: PathStep{Group: IdentityKey{ID: "nope", Occurrence: 1}, Entry: IdentityKey{ID: "leaf", Occurrence: 1}}}
-	if got, _ := ResolveEntryPath(tree, missingRoot, gID, gItems, eID, eDis, eChildren); got != nil {
+	if gl, _, _, _ := ResolveEntryPath(tree, missingRoot); gl != nil {
 		t.Fatal("missing root group must return nil")
 	}
 }
 
 func TestActionPathSummarizeAndDispatchEligibility(t *testing.T) {
-	type testAction struct {
-		id         string
-		section    int
-		disabled   bool
-		hasConfirm bool
-		hasHold    bool
-		hasInvoke  bool
-		hasIcon    bool
-		hasReason  bool
-		children   []testAction
-	}
-
-	actions := []testAction{
+	actions := testActionList{
 		{id: "ignored-neg", section: -1, hasIcon: true, hasReason: true, hasConfirm: true, hasInvoke: true},
 		{id: "dup", section: 0, hasInvoke: true, hasIcon: true},
 		{id: "dup", section: 0, hasInvoke: true, hasConfirm: true, hasReason: true},
 		{
 			id: "tools", section: 1,
-			children: []testAction{
+			children: testActionList{
 				{id: "sub-confirm", section: 0, hasConfirm: true, hasInvoke: true},
 				{id: "sub-hold", section: 2, hasHold: true, hasInvoke: true},
 			},
@@ -321,29 +256,15 @@ func TestActionPathSummarizeAndDispatchEligibility(t *testing.T) {
 		{id: "ignored-high", section: ActionSectionCount, hasConfirm: true, hasInvoke: true},
 	}
 
-	info := func(a *testAction) (int, string, bool, []testAction) {
-		return a.section, a.id, a.disabled, a.children
-	}
-	metaFn := func(a *testAction) (ActionItemMeta, []testAction) {
-		return ActionItemMeta{
-			ID:          a.id,
-			Section:     a.section,
-			Disabled:    a.disabled,
-			HasChildren: len(a.children) > 0,
-			HasConfirm:  a.hasConfirm,
-			HasHold:     a.hasHold,
-			HasOnInvoke: a.hasInvoke,
-		}, a.children
-	}
-
 	// SummarizeActions ignores out-of-range sections.
-	sum := SummarizeActions(actions, func(a *testAction) (int, bool, bool, bool) {
+	sum := SummarizeActions(len(actions), func(i int) (int, bool, bool, bool) {
+		a := &actions[i]
 		return a.section, len(a.children) > 0, a.hasIcon, a.hasReason
 	})
 	if !sum.HasNested || !sum.LeadingSlot || sum.SectionMask != 0b0011 || sum.ItemCount != 3 || sum.ReasonCount != 1 {
 		t.Fatalf("SummarizeActions = %+v", sum)
 	}
-	if emptySum := SummarizeActions[testAction](actions, nil); emptySum != (ActionSummary{}) {
+	if emptySum := SummarizeActions(len(actions), nil); emptySum != (ActionSummary{}) {
 		t.Fatalf("nil inspect SummarizeActions = %+v", emptySum)
 	}
 
@@ -352,47 +273,47 @@ func TestActionPathSummarizeAndDispatchEligibility(t *testing.T) {
 	if len(rootPath.Deep) != 0 {
 		t.Fatalf("root AppendActionPath should not allocate Deep: %+v", rootPath)
 	}
-	got := ResolveActionPath(actions, rootPath, info)
-	if got == nil || !got.hasConfirm {
-		t.Fatalf("ResolveActionPath(dup occ 2) = %+v", got)
+	list, idx := ResolveActionPath(actions, rootPath)
+	if idx < 0 || !list.(testActionList)[idx].hasConfirm {
+		t.Fatalf("ResolveActionPath(dup occ 2) = (%v, %d)", list, idx)
 	}
 	subPath := AppendActionPath(
 		[]ActionStep{{Section: 1, Key: IdentityKey{ID: "tools", Occurrence: 1}}},
 		ActionStep{Section: 2, Key: IdentityKey{ID: "sub-hold", Occurrence: 1}},
 	)
-	got = ResolveActionPath(actions, subPath, info)
-	if got == nil || got.id != "sub-hold" {
-		t.Fatalf("ResolveActionPath(sub-hold) = %+v", got)
+	list, idx = ResolveActionPath(actions, subPath)
+	if idx < 0 || list.(testActionList)[idx].id != "sub-hold" {
+		t.Fatalf("ResolveActionPath(sub-hold) = (%v, %d)", list, idx)
 	}
 	// Disabled ancestor blocks resolution.
 	actions[3].disabled = true
-	if ResolveActionPath(actions, subPath, info) != nil {
+	if _, idx := ResolveActionPath(actions, subPath); idx >= 0 {
 		t.Fatal("disabled ancestor should block ResolveActionPath")
 	}
 	actions[3].disabled = false
-	// Nil callback / invalid section / missing entry.
-	if ResolveActionPath(actions, rootPath, nil) != nil {
-		t.Fatal("nil info must return nil")
+	// Nil list / invalid section / missing entry.
+	if _, idx := ResolveActionPath(nil, rootPath); idx >= 0 {
+		t.Fatal("nil ActionList must return -1")
 	}
-	if ResolveActionPath(actions, ActionPath{Root: ActionStep{Section: 9, Key: IdentityKey{ID: "dup", Occurrence: 1}}}, info) != nil {
-		t.Fatal("out-of-range section must return nil")
+	if _, idx := ResolveActionPath(actions, ActionPath{Root: ActionStep{Section: 9, Key: IdentityKey{ID: "dup", Occurrence: 1}}}); idx >= 0 {
+		t.Fatal("out-of-range section must return -1")
 	}
-	if ResolveActionPath(actions, ActionPath{Root: ActionStep{Section: 1, Key: IdentityKey{ID: "tools", Occurrence: 1}}, Deep: []ActionStep{{Section: 0, Key: IdentityKey{ID: "missing", Occurrence: 1}}}}, info) != nil {
-		t.Fatal("missing nested action must return nil")
+	if _, idx := ResolveActionPath(actions, ActionPath{Root: ActionStep{Section: 1, Key: IdentityKey{ID: "tools", Occurrence: 1}}, Deep: []ActionStep{{Section: 0, Key: IdentityKey{ID: "missing", Occurrence: 1}}}}); idx >= 0 {
+		t.Fatal("missing nested action must return -1")
 	}
 
 	// HasConfirmableAction finds nested confirmable items, skips out-of-range and hold items.
-	if !HasConfirmableAction(actions, "sub-confirm", metaFn) {
+	if !HasConfirmableAction(actions, "sub-confirm") {
 		t.Fatal("expected sub-confirm to be confirmable")
 	}
-	if HasConfirmableAction(actions, "sub-hold", metaFn) {
+	if HasConfirmableAction(actions, "sub-hold") {
 		t.Fatal("hold action must not be treated as click-confirmable")
 	}
-	if HasConfirmableAction(actions, "ignored-neg", metaFn) || HasConfirmableAction(actions, "ignored-high", metaFn) {
+	if HasConfirmableAction(actions, "ignored-neg") || HasConfirmableAction(actions, "ignored-high") {
 		t.Fatal("out-of-range sections must not be confirmable")
 	}
-	if HasConfirmableAction(actions, "", metaFn) || HasConfirmableAction(actions, "dup", nil) {
-		t.Fatal("empty id or nil inspect must return false")
+	if HasConfirmableAction(actions, "") || HasConfirmableAction(nil, "dup") {
+		t.Fatal("empty id or nil list must return false")
 	}
 
 	// Entry classification, eligibility, icon-badge placement, and action flags.
@@ -456,54 +377,32 @@ func TestActionPathSummarizeAndDispatchEligibility(t *testing.T) {
 }
 
 func TestHasConfirmableActionDeepTreesDAGAndCycles(t *testing.T) {
-	type deepAction struct {
-		id         string
-		section    int
-		disabled   bool
-		hasConfirm bool
-		hasInvoke  bool
-		children   []deepAction
-	}
-	inspect := func(a *deepAction) (ActionItemMeta, []deepAction) {
-		return ActionItemMeta{
-			ID:          a.id,
-			Section:     a.section,
-			Disabled:    a.disabled,
-			HasChildren: len(a.children) > 0,
-			HasConfirm:  a.hasConfirm,
-			HasOnInvoke: a.hasInvoke,
-		}, a.children
-	}
-	info := func(a *deepAction) (int, string, bool, []deepAction) {
-		return a.section, a.id, a.disabled, a.children
-	}
-
 	// Finite acyclic chains at depths 31, 32, and 33 must all resolve and remain confirmable.
 	for _, depth := range []int{31, 32, 33} {
 		t.Run("depth-"+strconv.Itoa(depth), func(t *testing.T) {
-			leaf := []deepAction{{id: "target", section: 2, hasConfirm: true, hasInvoke: true}}
+			leaf := testActionList{{id: "target", section: 2, hasConfirm: true, hasInvoke: true}}
 			cur := leaf
 			for lvl := depth - 1; lvl >= 0; lvl-- {
-				cur = []deepAction{{id: "node-" + strconv.Itoa(lvl), section: 1, children: cur}}
+				cur = testActionList{{id: "node-" + strconv.Itoa(lvl), section: 1, children: cur}}
 			}
 			steps := make([]ActionStep, 0, depth)
 			for lvl := range depth {
 				steps = append(steps, ActionStep{Section: 1, Key: IdentityKey{ID: "node-" + strconv.Itoa(lvl), Occurrence: 1}})
 			}
 			path := AppendActionPath(steps, ActionStep{Section: 2, Key: IdentityKey{ID: "target", Occurrence: 1}})
-			if !HasConfirmableAction(cur, "target", inspect) {
+			if !HasConfirmableAction(cur, "target") {
 				t.Fatalf("depth %d: HasConfirmableAction returned false for valid acyclic tree", depth)
 			}
-			resolved := ResolveActionPath(cur, path, info)
-			if resolved != &leaf[0] {
-				t.Fatalf("depth %d: ResolveActionPath = %p, want %p", depth, resolved, &leaf[0])
+			list, idx := ResolveActionPath(cur, path)
+			if idx < 0 || &list.(testActionList)[idx] != &leaf[0] {
+				t.Fatalf("depth %d: ResolveActionPath = (%v, %d), want &leaf[0]", depth, list, idx)
 			}
 			// Disabling a mid-chain ancestor must block both path resolution and confirmation lookup.
 			cur[0].children[0].disabled = true
-			if HasConfirmableAction(cur, "target", inspect) {
+			if HasConfirmableAction(cur, "target") {
 				t.Fatalf("depth %d: disabled ancestor did not block HasConfirmableAction", depth)
 			}
-			if ResolveActionPath(cur, path, info) != nil {
+			if _, idx := ResolveActionPath(cur, path); idx >= 0 {
 				t.Fatalf("depth %d: disabled ancestor did not block ResolveActionPath", depth)
 			}
 		})
@@ -511,20 +410,17 @@ func TestHasConfirmableActionDeepTreesDAGAndCycles(t *testing.T) {
 
 	// Shared DAG subtrees must NOT trigger false-positive cycle rejection.
 	t.Run("shared-dag-subtree", func(t *testing.T) {
-		shared := []deepAction{{id: "leaf", section: 0, hasConfirm: true, hasInvoke: true}}
-		root := []deepAction{
+		sharedVisits := 0
+		shared := testActionList{{
+			id: "leaf", section: 0, hasConfirm: true, hasInvoke: true,
+			onVisit: func(*testActionNode) { sharedVisits++ },
+		}}
+		root := testActionList{
 			{id: "branch-a", section: 0, children: shared},
 			{id: "branch-b", section: 0, children: shared},
 		}
-		sharedVisits := 0
-		countingInspect := func(a *deepAction) (ActionItemMeta, []deepAction) {
-			if a == &shared[0] {
-				sharedVisits++
-			}
-			return inspect(a)
-		}
 		// Searching for a missing ID traverses both sibling references to the shared slice.
-		if HasConfirmableAction(root, "absent", countingInspect) {
+		if HasConfirmableAction(root, "absent") {
 			t.Fatal("absent ID unexpectedly returned true")
 		}
 		if sharedVisits != 2 {
@@ -532,7 +428,7 @@ func TestHasConfirmableActionDeepTreesDAGAndCycles(t *testing.T) {
 		}
 		// Disabling the first branch still allows the second branch to reach the shared leaf.
 		root[0].disabled = true
-		if !HasConfirmableAction(root, "leaf", inspect) {
+		if !HasConfirmableAction(root, "leaf") {
 			t.Fatal("shared DAG subtree unreachable through second enabled branch")
 		}
 	})
@@ -540,52 +436,43 @@ func TestHasConfirmableActionDeepTreesDAGAndCycles(t *testing.T) {
 	// True cycles (1-node, 2-node, and deep >16-level cycle exercising activeSet map)
 	// must terminate cleanly without hiding non-cyclic sibling actions.
 	t.Run("true-cycles", func(t *testing.T) {
-		self := []deepAction{{id: "self", section: 0}}
+		self := testActionList{{id: "self", section: 0}}
 		self[0].children = self
-		if HasConfirmableAction(self, "target", inspect) {
+		if HasConfirmableAction(self, "target") {
 			t.Fatal("self-cycle returned true for missing target")
 		}
 
-		a := []deepAction{{id: "a", section: 0}}
-		b := []deepAction{{id: "b", section: 0}}
+		a := testActionList{{id: "a", section: 0}}
+		b := testActionList{{id: "b", section: 0}}
 		a[0].children = b
 		b[0].children = a
-		if HasConfirmableAction(a, "target", inspect) {
+		if HasConfirmableAction(a, "target") {
 			t.Fatal("2-node cycle returned true for missing target")
 		}
 
 		// Build a 22-level chain whose tail loops back to level 4, plus a sibling confirmable leaf.
-		chain := make([][]deepAction, 22)
+		chain := make([]testActionList, 22)
 		for i := range chain {
-			chain[i] = []deepAction{{id: "c-" + strconv.Itoa(i), section: 0}}
+			chain[i] = testActionList{{id: "c-" + strconv.Itoa(i), section: 0}}
 		}
 		for i := range len(chain) - 1 {
 			chain[i][0].children = chain[i+1]
 		}
 		chain[len(chain)-1][0].children = chain[4]
-		withSibling := []deepAction{
+		withSibling := testActionList{
 			chain[0][0],
 			{id: "reachable", section: 2, hasConfirm: true, hasInvoke: true},
 		}
-		if !HasConfirmableAction(withSibling, "reachable", inspect) {
+		if !HasConfirmableAction(withSibling, "reachable") {
 			t.Fatal("deep cycle prevented reaching sibling confirmable leaf")
 		}
-		if HasConfirmableAction(withSibling, "missing", inspect) {
+		if HasConfirmableAction(withSibling, "missing") {
 			t.Fatal("deep cycle returned true for missing target")
 		}
 	})
 }
 
 func TestHotIdentityAndDispatchZeroAllocs(t *testing.T) {
-	key := IdentityKey{ID: "export", Occurrence: 1}
-	if allocs := testing.AllocsPerRun(200, func() {
-		if EncodeWidgetKey(key) != "export" {
-			t.Fatal("unexpected key")
-		}
-	}); allocs != 0 {
-		t.Fatalf("EncodeWidgetKey unique allocs = %v, want 0", allocs)
-	}
-
 	var inlineTracker OccurrenceTracker
 	if allocs := testing.AllocsPerRun(200, func() {
 		inlineTracker.Reset()

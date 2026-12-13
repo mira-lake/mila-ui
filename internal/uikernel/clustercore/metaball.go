@@ -1,6 +1,10 @@
 package clustercore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // Circle describes a 2D disc in DIPs.
 type Circle struct {
@@ -81,9 +85,7 @@ func ComputeBridge(a, b Circle, maxDist, spread, handleRate float64) Bridge {
 	// so the bridge thins into a thread before snapping instead of popping out.
 	tension := 1.0
 	if d > sumR {
-		span := maxDist - sumR
-		u := clamp((d-sumR)/span, 0, 1)
-		tension = 1.0 - u*u*(3.0-2.0*u)
+		tension = 1.0 - kernelbase.Smoothstep64(sumR, maxDist, d)
 		if tension <= 1e-3 {
 			return Bridge{}
 		}
@@ -130,16 +132,11 @@ func ComputeBridge(a, b Circle, maxDist, spread, handleRate float64) Bridge {
 	}
 }
 
-// BridgePairs collects all active liquid bridges for the current frame.
+// BridgePairsInto appends all active liquid bridges into dst[:0], reusing the
+// backing array to avoid per-frame allocations during animated paints.
 // Fan and corner layouts bridge each item to the trigger and also allow brief
 // neighbor merging while circles emerge together; line layouts chain bridges
 // sequentially along the drop column (trigger -> item[0] -> item[1] -> ...).
-func BridgePairs(trigger Circle, items []Circle, isLine bool, maxDist float64) []Bridge {
-	return BridgePairsInto(nil, trigger, items, isLine, maxDist)
-}
-
-// BridgePairsInto appends all active liquid bridges into dst[:0], reusing the
-// backing array to avoid per-frame allocations during animated paints.
 func BridgePairsInto(dst []Bridge, trigger Circle, items []Circle, isLine bool, maxDist float64) []Bridge {
 	bridges := dst[:0]
 	if len(items) == 0 {

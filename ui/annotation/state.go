@@ -177,7 +177,7 @@ func (s *State) commentVerSignal() *ui.Signal[uint64] {
 
 func (s *State) diffViewSignal() *ui.Signal[string] {
 	if s.diffViewSig == nil {
-		mode := *s.core.DiffViewModePtr()
+		mode := s.core.DiffViewMode()
 		s.diffViewVal = mode
 		s.diffViewSig = ui.NewSignal(mode)
 	}
@@ -191,7 +191,7 @@ func (s *State) setDiffView(mode string) {
 	if mode == "" {
 		mode = annotationcore.DiffViewDocument
 	}
-	*s.core.DiffViewModePtr() = mode
+	s.core.SetDiffViewMode(mode)
 	s.diffViewVal = mode
 	if s.diffViewSig != nil && s.diffViewSig.Peek() != mode {
 		s.diffViewSig.Set(mode)

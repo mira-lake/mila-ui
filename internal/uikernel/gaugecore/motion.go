@@ -56,6 +56,7 @@ func (m *Motion) Sample(now time.Time) (float64, bool) {
 	value, _, active := m.position(now)
 	return value, active
 }
+
 func (m *Motion) position(now time.Time) (float64, float64, bool) {
 	elapsed := max(0, now.Sub(m.at).Seconds())
 	if m.from == m.to || elapsed >= .7 {

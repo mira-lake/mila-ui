@@ -2,12 +2,13 @@ package annotationcore
 
 import (
 	"crypto/sha256"
-	"fmt"
+	"errors"
 	"io"
-	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -66,7 +67,7 @@ type Document struct {
 // changes alone do not invalidate textual annotation ranges.
 func NewDocument(id, revision string, paragraphs []ParagraphSpec) (*Document, error) {
 	if id == "" || revision == "" || len(paragraphs) == 0 || len(paragraphs) > maxParagraphs {
-		return nil, fmt.Errorf("annotation: document requires identity, revision and 1–512 paragraphs")
+		return nil, errors.New("annotation: document requires identity, revision and 1–512 paragraphs")
 	}
 	d := &Document{
 		id:         id,
@@ -78,18 +79,18 @@ func NewDocument(id, revision string, paragraphs []ParagraphSpec) (*Document, er
 	var numBuf [32]byte
 	for i, p := range paragraphs {
 		if _, exists := d.index[p.ID]; p.ID == "" || exists || p.Heading < 0 || p.Heading > maxHeading {
-			return nil, fmt.Errorf("annotation: paragraph identities must be unique and headings within 0–6")
+			return nil, errors.New("annotation: paragraph identities must be unique and headings within 0–6")
 		}
 		var text strings.Builder
 		ends := make([]int, 0, len(p.Spans))
 		runes := 0
 		for _, span := range p.Spans {
 			if !utf8.ValidString(span.Text) || span.HasObject {
-				return nil, fmt.Errorf("annotation: paragraph spans must contain valid UTF-8 text without inline objects")
+				return nil, errors.New("annotation: paragraph spans must contain valid UTF-8 text without inline objects")
 			}
 			total += len(span.Text)
 			if total > maxDocumentBytes {
-				return nil, fmt.Errorf("annotation: document text must be at most 256 KiB")
+				return nil, errors.New("annotation: document text must be at most 256 KiB")
 			}
 			text.WriteString(span.Text)
 			runes += utf8.RuneCountInString(span.Text)
@@ -217,7 +218,7 @@ func (d *Document) bounds(r Range) (rangeWindow, bool) {
 func (d *Document) validateNonBlank(r Range) error {
 	window, ok := d.bounds(r)
 	if !ok {
-		return fmt.Errorf("annotation: invalid paragraph/rune range")
+		return errors.New("annotation: invalid paragraph/rune range")
 	}
 	for i := window.first; i <= window.last; i++ {
 		p := &d.paragraphs[i]
@@ -226,7 +227,7 @@ func (d *Document) validateNonBlank(r Range) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("annotation: select nonblank text")
+	return errors.New("annotation: select nonblank text")
 }
 
 // Quote returns the exact selected paragraph text, joined by two newlines across
@@ -234,13 +235,13 @@ func (d *Document) validateNonBlank(r Range) error {
 func (d *Document) Quote(r Range) (string, error) {
 	window, ok := d.bounds(r)
 	if !ok {
-		return "", fmt.Errorf("annotation: invalid paragraph/rune range")
+		return "", errors.New("annotation: invalid paragraph/rune range")
 	}
 	if window.first == window.last {
 		p := &d.paragraphs[window.first]
 		quote := p.sliceText(window.start, window.end)
 		if strings.TrimSpace(quote) == "" {
-			return "", fmt.Errorf("annotation: select nonblank text")
+			return "", errors.New("annotation: select nonblank text")
 		}
 		return quote, nil
 	}
@@ -259,7 +260,7 @@ func (d *Document) Quote(r Range) (string, error) {
 		out.WriteString(seg)
 	}
 	if !hasNonBlank {
-		return "", fmt.Errorf("annotation: select nonblank text")
+		return "", errors.New("annotation: select nonblank text")
 	}
 	return out.String(), nil
 }
@@ -300,13 +301,8 @@ func (d *Document) ResolveSelection(parts []SelectedSpan) (Range, bool) {
 // NormalizeTypography resolves positive finite font size and line-height
 // overrides, falling back to safe defaults for zero, negative, NaN, or Inf.
 func NormalizeTypography(fontSize, lineHeight float32) (float32, float32) {
-	if !(fontSize > 0 && fontSize <= math.MaxFloat32) {
-		fontSize = defaultFontSize
-	}
-	if !(lineHeight > 0 && lineHeight <= math.MaxFloat32) {
-		lineHeight = defaultLineHeight
-	}
-	return fontSize, lineHeight
+	return kernelbase.PosFiniteOrDefault32(fontSize, defaultFontSize),
+		kernelbase.PosFiniteOrDefault32(lineHeight, defaultLineHeight)
 }
 
 // HeadingFontSize computes the scaled font size for heading level 1–6 relative

@@ -3,6 +3,8 @@ package recordercore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -34,7 +36,7 @@ func NormalizeSamples(samples []float32) ([WaveformBars]float32, int) {
 	n := min(len(samples), WaveformBars)
 	base := len(samples) - n
 	for i := range n {
-		next[WaveformBars-n+i] = clamp01Finite(samples[base+i])
+		next[WaveformBars-n+i] = kernelbase.Clamp01(samples[base+i])
 	}
 	return next, n
 }
@@ -75,7 +77,7 @@ func (m *WaveformMotion) Changed(next [WaveformBars]float32, count int) bool {
 	}
 	start := WaveformBars - count
 	for i := start; i < WaveformBars; i++ {
-		if clamp01Finite(next[i]) != m.target[i] {
+		if kernelbase.Clamp01(next[i]) != m.target[i] {
 			return true
 		}
 	}
@@ -93,11 +95,11 @@ func (m *WaveformMotion) progress(now time.Time) float32 {
 	if dt >= m.duration {
 		return 1
 	}
-	return clamp01Finite(float32(dt) / float32(m.duration))
+	return kernelbase.Clamp01(float32(dt) / float32(m.duration))
 }
 
 func (m *WaveformMotion) offset(now time.Time) float32 {
-	if !isFinite(m.scrollStart) || m.scrollStart <= 0 {
+	if !kernelbase.PosFinite32(m.scrollStart) {
 		return 0
 	}
 	return m.scrollStart * (1 - m.progress(now))
@@ -166,7 +168,7 @@ func (m *WaveformMotion) Update(next [WaveformBars]float32, count int, now time.
 		copy(m.past[keep:keep+dropped], m.target[WaveformBars-curCount:WaveformBars-curCount+dropped])
 		clear(m.past[keep+dropped:])
 		m.pastCount = keep + dropped
-		m.scrollStart = finiteAdd32(offset, float32(shift))
+		m.scrollStart = kernelbase.FiniteAdd32(offset, float32(shift))
 		m.morph = false
 		period := m.period
 		if period <= 0 {
@@ -179,7 +181,7 @@ func (m *WaveformMotion) Update(next [WaveformBars]float32, count int, now time.
 		m.from = m.values(now)
 		clear(m.past[:])
 		m.pastCount = 0
-		m.scrollStart = clampNonNegFinite(offset)
+		m.scrollStart = kernelbase.ClampNonNeg32(offset)
 		m.morph = true
 		m.period = 0
 		if timing.MorphDuration > 0 {
@@ -225,28 +227,28 @@ func BuildWaveformFrame(dst *WaveformFrame, m *WaveformMotion, bounds Rect, wave
 	dst.RailCount = 0
 	dst.BarCount = 0
 	dst.NeedsFrame = false
-	if m == nil || !bounds.allFinite() || bounds.W <= 0 || bounds.H <= 0 {
+	if m == nil || !kernelbase.IsFiniteRect(bounds) || bounds.W <= 0 || bounds.H <= 0 {
 		return
 	}
-	amp := clampNonNegFinite(waveformAmp)
-	rx := finiteAdd32(bounds.X, bounds.W)
-	left := max(bounds.X, finiteSub32(rx, float32(WaveformBars)*waveformStep))
+	amp := kernelbase.ClampNonNeg32(waveformAmp)
+	rx := kernelbase.FiniteAdd32(bounds.X, bounds.W)
+	left := max(bounds.X, kernelbase.FiniteSub32(rx, float32(WaveformBars)*waveformStep))
 
 	fade := func(x float32) float32 {
-		return clamp01Finite(finiteSub32(finiteAdd32(x, waveformBarWidth), left) / waveformFadeSpan)
+		return kernelbase.Clamp01(kernelbase.FiniteSub32(kernelbase.FiniteAdd32(x, waveformBarWidth), left) / waveformFadeSpan)
 	}
 
 	// Silence is a stationary rail, not another row of travelling particles.
 	railCount := WaveformBars
-	if wPlusBar := finiteAdd32(bounds.W, waveformBarWidth); wPlusBar < float32(WaveformBars)*waveformStep {
+	if wPlusBar := kernelbase.FiniteAdd32(bounds.W, waveformBarWidth); wPlusBar < float32(WaveformBars)*waveformStep {
 		railCount = max(0, int(wPlusBar/waveformStep))
 	}
 	dotY := bounds.Y + bounds.H/2 - 1
-	if !isFinite(dotY) {
-		dotY = saturateFloat32(float64(bounds.Y) + float64(bounds.H)/2 - 1)
+	if !kernelbase.IsFinite32(dotY) {
+		dotY = kernelbase.Saturate32(float64(bounds.Y) + float64(bounds.H)/2 - 1)
 	}
 	for i := range railCount {
-		x := finiteSub32(finiteSub32(rx, waveformBarWidth), float32(i)*waveformStep)
+		x := kernelbase.FiniteSub32(kernelbase.FiniteSub32(rx, waveformBarWidth), float32(i)*waveformStep)
 		dst.Rail[i] = WaveformRailDot{
 			Rect:  Rect{X: x, Y: dotY, W: waveformBarWidth, H: waveformBarWidth},
 			Alpha: fade(x),
@@ -257,40 +259,40 @@ func BuildWaveformFrame(dst *WaveformFrame, m *WaveformMotion, bounds Rect, wave
 	values, offset := m.target, float32(0)
 	if !paused {
 		values = m.values(now)
-		offset = saturateFloat32(float64(m.offset(now)) * float64(waveformStep))
+		offset = kernelbase.Saturate32(float64(m.offset(now)) * float64(waveformStep))
 	}
 	columns := min(max(m.count, 0), WaveformBars)
 	if m.morph {
 		columns = WaveformBars
 	}
-	dataLeft := max(left, finiteSub32(rx, float32(columns)*waveformStep))
-	clipW := max(float32(0), finiteSub32(rx, dataLeft))
+	dataLeft := max(left, kernelbase.FiniteSub32(rx, float32(columns)*waveformStep))
+	clipW := max(float32(0), kernelbase.FiniteSub32(rx, dataLeft))
 	dst.Clip = Rect{X: dataLeft, Y: bounds.Y, W: clipW, H: bounds.H}
 
 	pastCount := min(max(m.pastCount, 0), WaveformBars)
 	total := columns + pastCount
 	for i := range total {
-		x := finiteAdd32(finiteSub32(finiteSub32(rx, waveformBarWidth), float32(i)*waveformStep), offset)
-		if finiteAdd32(x, waveformBarWidth) <= dataLeft || x >= rx {
+		x := kernelbase.FiniteAdd32(kernelbase.FiniteSub32(kernelbase.FiniteSub32(rx, waveformBarWidth), float32(i)*waveformStep), offset)
+		if kernelbase.FiniteAdd32(x, waveformBarWidth) <= dataLeft || x >= rx {
 			continue
 		}
 		var value float32
 		if i < columns {
-			value = clamp01Finite(values[WaveformBars-1-i])
+			value = kernelbase.Clamp01(values[WaveformBars-1-i])
 		} else {
-			value = clamp01Finite(m.past[pastCount-1-(i-columns)])
+			value = kernelbase.Clamp01(m.past[pastCount-1-(i-columns)])
 		}
 		height := value * amp
-		if !isFinite(height) || height <= waveformMinVisibleH {
+		if !kernelbase.IsFinite32(height) || height <= waveformMinVisibleH {
 			continue
 		}
 		barY := bounds.Y + (bounds.H-height)/2
-		if !isFinite(barY) {
-			barY = saturateFloat32(float64(bounds.Y) + (float64(bounds.H)-float64(height))/2)
+		if !kernelbase.IsFinite32(barY) {
+			barY = kernelbase.Saturate32(float64(bounds.Y) + (float64(bounds.H)-float64(height))/2)
 		}
 		dst.Bars[dst.BarCount] = WaveformBar{
 			Rect:   Rect{X: x, Y: barY, W: waveformBarWidth, H: height},
-			InkMix: clamp01Finite(value / waveformInkThreshold),
+			InkMix: kernelbase.Clamp01(value / waveformInkThreshold),
 			Alpha:  fade(x),
 		}
 		dst.BarCount++
@@ -308,7 +310,7 @@ func sanitizeWaveformArray(samples [WaveformBars]float32, count int) ([WaveformB
 	var clean [WaveformBars]float32
 	start := WaveformBars - count
 	for i := start; i < WaveformBars; i++ {
-		clean[i] = clamp01Finite(samples[i])
+		clean[i] = kernelbase.Clamp01(samples[i])
 	}
 	return clean, count
 }
@@ -329,7 +331,7 @@ func blendPeriod(period, interval time.Duration, shift int64) time.Duration {
 		return (7*period + interval) / time.Duration(denom)
 	}
 	blended := (7*float64(period) + float64(interval)) / float64(denom)
-	if !isFinite64(blended) || blended <= 0 {
+	if !kernelbase.IsFinite64(blended) || blended <= 0 {
 		return 0
 	}
 	if blended >= float64(math.MaxInt64) {
@@ -339,11 +341,11 @@ func blendPeriod(period, interval time.Duration, shift int64) time.Duration {
 }
 
 func scaleDurationSaturating(period time.Duration, factor float64) time.Duration {
-	if period <= 0 || !isFinite64(factor) || factor <= 0 {
+	if period <= 0 || !kernelbase.IsFinite64(factor) || factor <= 0 {
 		return 0
 	}
 	scaled := float64(period) * factor
-	if !isFinite64(scaled) || scaled <= 0 {
+	if !kernelbase.IsFinite64(scaled) || scaled <= 0 {
 		return 0
 	}
 	if scaled >= float64(math.MaxInt64) {

@@ -178,11 +178,6 @@ func TestDividerStateLifecycleKeyboardAndPointer(t *testing.T) {
 		t.Fatal("expected Disabled() == false")
 	}
 
-	// Initial Sync activates target without bumping generation.
-	if val, ok := st.Sync(true, true, false); ok || val != 0 || st.Generation() != 0 {
-		t.Fatalf("initial sync: val=%v ok=%v gen=%d", val, ok, st.Generation())
-	}
-
 	// Start pointer drag, move into overshoot, move back inside overshoot, then commit.
 	cur := float32(200)
 	r1 := st.StepPointer(splitcore.DividerPointerInput{
@@ -297,14 +292,6 @@ func TestDividerStateLifecycleKeyboardAndPointer(t *testing.T) {
 	w, shouldWrite, shouldCommit = st.DoubleClickReset(240, 40, float32(math.NaN()))
 	if w != 40 || !shouldWrite || !shouldCommit {
 		t.Fatalf("double-click non-finite reset: (%v,%v,%v), want (40,true,true)", w, shouldWrite, shouldCommit)
-	}
-
-	// Sync retirement on binding swap rolls back and bumps generation.
-	_ = st.StepPointer(splitcore.DividerPointerInput{
-		Held: true, DX: -30, Current: 200, Geometry: geom, MinPane: 40,
-	})
-	if val, ok := st.Sync(true, true, true); !ok || val != 200 || st.Generation() != 1 {
-		t.Fatalf("binding swap sync = (%v,%v) gen=%d, want (200,true) gen=1", val, ok, st.Generation())
 	}
 
 	// CancelDrag (unmount) while dragging restores dragStart.

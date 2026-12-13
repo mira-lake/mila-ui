@@ -52,7 +52,15 @@ func menuEntryContent(
 		return !disabledReader.Get() && item.Focused()
 	})
 
-	visReader := ui.NewMemoFunc(func() *menucore.EntryVisuals[s.Color] {
+	type entryVisualSnap struct {
+		vis       menucore.EntryVisuals
+		fill      s.Color
+		fg        s.Color
+		secondary s.Color
+		iconColor s.Color
+		checkInk  s.Color
+	}
+	visReader := ui.NewMemoFunc(func() *entryVisualSnap {
 		tok := tokens.Get()
 		pal := entryVisualPalette(tok)
 		sn := snap.Get()
@@ -60,9 +68,9 @@ func menuEntryContent(
 		sel := !dis && readers.IsNil(sn.entry.Checked) && readers.Flag(sn.entry.Selected)
 		hi := !dis && item.Focused()
 		pr := !dis && readers.Flag(pressed)
-		st := menucore.ResolveItemStyle(&uiColorOps, &pal.ItemStylePalette, sel, hi, pr, dis)
+		st := menucore.ResolveItemStyle(&pal.ItemStylePalette, sel, hi, pr, dis)
 		isVisHidden := sn.entry.Control == MenuControlVisibility && !readers.IsNil(sn.entry.Checked) && !readers.Flag(sn.entry.Checked)
-		visIn := menucore.EntryVisualInput[s.Color]{
+		visIn := menucore.EntryVisualInput{
 			Selected:    sel,
 			Highlighted: hi,
 			Pressed:     pr,
@@ -71,28 +79,52 @@ func menuEntryContent(
 			Active:      sn.entry.Active,
 			IsVisHidden: isVisHidden,
 		}
-		var pureBlackFn func() s.Color
+		var rawHBg, rawHText s.Color
 		if sn.entry.Highlight != nil {
 			visIn.HasHighlight = true
-			visIn.HighlightBg = resolveColor(tok, sn.entry.Highlight.Background)
-			visIn.HighlightText = resolveColor(tok, sn.entry.Highlight.Text)
-			pureBlackFn = func() s.Color { return menuPureBlack(tok) }
+			rawHBg = resolveColor(tok, sn.entry.Highlight.Background)
+			rawHText = resolveColor(tok, sn.entry.Highlight.Text)
+			visIn.HighlightBg = toRGBA8(rawHBg)
+			visIn.HighlightText = toRGBA8(rawHText)
 		}
-		snapshot := menucore.ResolveEntryVisuals(&uiColorOps, &pal, st, visIn, pureBlackFn)
-		return &snapshot
+		snapshot := menucore.ResolveEntryVisuals(&pal, st, visIn)
+		out := entryVisualSnap{
+			vis:       snapshot,
+			fill:      fromRGBA8(snapshot.Fill),
+			fg:        fromRGBA8(snapshot.Foreground),
+			secondary: fromRGBA8(snapshot.Secondary),
+			iconColor: fromRGBA8(snapshot.IconColor),
+			checkInk:  fromRGBA8(snapshot.CheckInk),
+		}
+		if snapshot.UseRawHighlightBg {
+			out.fill = rawHBg
+		}
+		if snapshot.UseRawHighlightText {
+			out.fg = rawHText
+			if snapshot.Secondary == visIn.HighlightText {
+				out.secondary = rawHText
+			}
+			if snapshot.IconColor == visIn.HighlightText {
+				out.iconColor = rawHText
+			}
+			if snapshot.CheckInk == visIn.HighlightText {
+				out.checkInk = rawHText
+			}
+		}
+		return &out
 	}, nil)
 
-	styleMenuItemReactive(item, tokens, disabledReader, pressed, selectedReader, func(tok *theme.Tokens, _ menucore.ItemStyleResult[s.Color]) s.Attr {
+	styleMenuItemReactive(item, tokens, disabledReader, pressed, selectedReader, func(tok *theme.Tokens, _ menucore.ItemStyleResult) s.Attr {
 		vis := visReader.Get()
 		attrs := []s.Attr{
 			s.Gap(menucore.ItemGap),
 			s.MinHeight(36),
 			s.FontSize(tok.Typography.Body),
 			s.Align(s.Center),
-			s.TextColor(vis.Foreground),
+			s.TextColor(vis.fg),
 		}
-		if vis.SetBackground {
-			attrs = append(attrs, s.Background(vis.Fill))
+		if vis.vis.SetBackground {
+			attrs = append(attrs, s.Background(vis.fill))
 		}
 		return s.Of(attrs...)
 	})
@@ -151,12 +183,12 @@ func menuEntryContent(
 		item.Description(func() string { return descInfo.Get().itemDesc })
 	}
 
-	cutoutReader := readers.Func[s.Color](func() s.Color { return visReader.Get().Cutout })
-	backdropReader := readers.Func[s.Color](func() s.Color { return visReader.Get().Backdrop })
-	fitSupportingReader := readers.Func[bool](func() bool { return visReader.Get().FitSupporting })
-	iconColorReader := readers.Func[s.Color](func() s.Color { return visReader.Get().IconColor })
-	checkInkReader := readers.Func[s.Color](func() s.Color { return visReader.Get().CheckInk })
-	secondaryReader := readers.Func[s.Color](func() s.Color { return visReader.Get().Secondary })
+	cutoutReader := readers.Func[s.Color](func() s.Color { return fromRGBA8(visReader.Get().vis.Cutout) })
+	backdropReader := readers.Func[s.Color](func() s.Color { return fromRGBA8(visReader.Get().vis.Backdrop) })
+	fitSupportingReader := readers.Func[bool](func() bool { return visReader.Get().vis.FitSupporting })
+	iconColorReader := readers.Func[s.Color](func() s.Color { return visReader.Get().iconColor })
+	checkInkReader := readers.Func[s.Color](func() s.Color { return visReader.Get().checkInk })
+	secondaryReader := readers.Func[s.Color](func() s.Color { return visReader.Get().secondary })
 
 	iconBadgePlaceReader := readers.Memo(func() menucore.IconBadgePlacement {
 		sn := snap.Get()
@@ -455,19 +487,18 @@ func menuEntryContent(
 					pal := entryVisualPalette(tok)
 					sn := snap.Get()
 					vis := visReader.Get()
-					return menucore.ResolveTrailingIconInk(
-						&uiColorOps,
+					return fromRGBA8(menucore.ResolveTrailingIconInk(
 						toCoreTrailingMode(sn.trailingMode),
 						pal.SurfaceOverlay,
 						pal.DisabledIcon,
 						pal.TextMuted,
-						vis.Foreground,
-						vis.Backdrop,
+						vis.vis.Foreground,
+						vis.vis.Backdrop,
 						pal.SelectionText,
-						vis.FitSupporting,
+						vis.vis.FitSupporting,
 						highlightedReader.Get(),
 						sn.disabled,
-					)
+					))
 				})
 				trailHiReader := readers.Func[bool](func() bool {
 					if snap.Get().trailingMode == TrailingIconHoverOnly {

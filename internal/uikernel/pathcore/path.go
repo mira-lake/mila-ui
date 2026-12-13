@@ -1,7 +1,7 @@
 package pathcore
 
 import (
-	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -45,7 +45,7 @@ func DetectStyle(hints ...string) Style {
 		if s == "" {
 			continue
 		}
-		if hasWindowsDrive(s) || hasUNCPrefix(s) || strings.ContainsRune(s, '\\') {
+		if HasWindowsDrive(s) || hasUNCPrefix(s) || strings.ContainsRune(s, '\\') {
 			return StyleWindows
 		}
 	}
@@ -208,7 +208,7 @@ func normalizeWindows(s string) string {
 		return root + `\` + strings.Join(segs, `\`)
 	}
 
-	if hasWindowsDrive(clean) {
+	if HasWindowsDrive(clean) {
 		drive := strings.ToUpper(clean[:1]) + ":"
 		rest := strings.TrimLeft(clean[2:], `\`)
 		segs := collapseSegments(strings.Split(rest, `\`), true)
@@ -233,7 +233,7 @@ func normalizeWindows(s string) string {
 	if len(segs) == 0 {
 		return "."
 	}
-	if hasWindowsDrive(segs[0]) {
+	if HasWindowsDrive(segs[0]) {
 		return strings.ToUpper(segs[0]) + `\` + strings.Join(segs[1:], `\`)
 	}
 	return strings.Join(segs, `\`)
@@ -258,7 +258,9 @@ func collapseSegments(raw []string, rooted bool) []string {
 	return out
 }
 
-func hasWindowsDrive(s string) bool {
+// HasWindowsDrive reports whether s begins with a Windows drive prefix
+// (such as "C:", "C:\", or "D:/").
+func HasWindowsDrive(s string) bool {
 	if len(s) < 2 || s[1] != ':' {
 		return false
 	}
@@ -281,7 +283,7 @@ func IsAbsolute(raw string, style Style) bool {
 	resolved := ResolveStyle(style, raw)
 	if resolved == StyleWindows {
 		s := strings.TrimSpace(raw)
-		return hasWindowsDrive(s) || hasUNCPrefix(s) || strings.HasPrefix(s, `\`) || strings.HasPrefix(s, "/") || s == "~" || strings.HasPrefix(s, `~\`) || strings.HasPrefix(s, "~/")
+		return HasWindowsDrive(s) || hasUNCPrefix(s) || strings.HasPrefix(s, `\`) || strings.HasPrefix(s, "/") || s == "~" || strings.HasPrefix(s, `~\`) || strings.HasPrefix(s, "~/")
 	}
 	return strings.HasPrefix(raw, "/") || raw == "~" || strings.HasPrefix(raw, "~/")
 }
@@ -297,7 +299,7 @@ func IsRoot(raw string, style Style) bool {
 		if norm == `\` || norm == `\\` || norm == "~" {
 			return true
 		}
-		if len(norm) == 3 && hasWindowsDrive(norm) && norm[2] == '\\' {
+		if len(norm) == 3 && HasWindowsDrive(norm) && norm[2] == '\\' {
 			return true
 		}
 		if hasUNCPrefix(norm) {
@@ -361,7 +363,7 @@ func Parent(raw string, style Style) (string, bool) {
 		return norm, false
 	}
 	if resolved == StyleWindows {
-		if hasWindowsDrive(norm) && idx <= 2 {
+		if HasWindowsDrive(norm) && idx <= 2 {
 			return norm[:3], true
 		}
 		if hasUNCPrefix(norm) {
@@ -455,7 +457,7 @@ func SplitInput(raw, baseDir string, style Style) InputParts {
 	isRel := !IsAbsolute(s, resolved)
 	hasSep := strings.ContainsRune(s, '/')
 	if resolved == StyleWindows {
-		hasSep = hasSep || strings.ContainsRune(s, '\\') || hasWindowsDrive(s)
+		hasSep = hasSep || strings.ContainsRune(s, '\\') || HasWindowsDrive(s)
 	}
 
 	// Plain filter text with no separator and no root/tilde/drive prefix filters baseDir.
@@ -545,18 +547,6 @@ func SplitInput(raw, baseDir string, style Style) InputParts {
 	}
 }
 
-// MissingSuffix returns the relative tail of target below existingParent when
-// target lies strictly underneath existingParent.
-func MissingSuffix(target, existingParent string, style Style) (string, bool) {
-	resolved := ResolveStyle(style, target, existingParent)
-	nt := Normalize(target, resolved)
-	np := Normalize(existingParent, resolved)
-	if nt == "" || np == "" || EqualPath(nt, np, resolved) {
-		return "", false
-	}
-	return trimPathPrefix(nt, np, resolved)
-}
-
 func trimPathPrefix(path, parent string, resolved Style) (string, bool) {
 	sep := Separator(resolved)
 	prefix := parent
@@ -593,23 +583,25 @@ func FormatCompactSize(bytes int64) string {
 		mb = 1024 * kb
 		gb = 1024 * mb
 	)
+	var buf [32]byte
 	switch {
 	case bytes < kb:
-		return fmt.Sprintf("%d B", bytes)
+		b := strconv.AppendInt(buf[:0], bytes, 10)
+		return string(append(b, " B"...))
 	case bytes < mb:
-		v := float64(bytes) / kb
-		if v >= 100 {
-			return fmt.Sprintf("%.0f KB", v)
-		}
-		return fmt.Sprintf("%.1f KB", v)
+		return formatCompactUnit(buf[:0], float64(bytes)/kb, " KB", true)
 	case bytes < gb:
-		v := float64(bytes) / mb
-		if v >= 100 {
-			return fmt.Sprintf("%.0f MB", v)
-		}
-		return fmt.Sprintf("%.1f MB", v)
+		return formatCompactUnit(buf[:0], float64(bytes)/mb, " MB", true)
 	default:
-		v := float64(bytes) / gb
-		return fmt.Sprintf("%.1f GB", v)
+		return formatCompactUnit(buf[:0], float64(bytes)/gb, " GB", false)
 	}
+}
+
+func formatCompactUnit(buf []byte, v float64, unit string, dropDecimalAt100 bool) string {
+	prec := 1
+	if dropDecimalAt100 && v >= 100 {
+		prec = 0
+	}
+	buf = strconv.AppendFloat(buf, v, 'f', prec, 64)
+	return string(append(buf, unit...))
 }

@@ -10,38 +10,107 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func makeUntrackSubmenuAdapter() toolbarcore.SubmenuAdapter[menu.MenuGroup, menu.Entry] {
-	return toolbarcore.SubmenuAdapter[menu.MenuGroup, menu.Entry]{
-		GroupID:          func(g *menu.MenuGroup) string { return g.ID },
-		GroupItems:       func(g *menu.MenuGroup) []menu.Entry { return g.Items },
-		SetGroupItems:    func(g *menu.MenuGroup, items []menu.Entry) { g.Items = items },
-		GroupActionLabel: func(g *menu.MenuGroup) string { return g.ActionLabel },
-		GroupOnAction:    func(g *menu.MenuGroup) func() { return g.OnAction },
-		SetGroupOnAction: func(g *menu.MenuGroup, fn func()) { g.OnAction = fn },
-		EntryID:          func(e *menu.Entry) string { return e.ID },
-		SetEntryID:       func(e *menu.Entry, id string) { e.ID = id },
-		EntryDisabled:    func(e *menu.Entry) bool { return e.Disabled },
-		SetDisabled:      func(e *menu.Entry, d bool) { e.Disabled = d },
-		EntryChecked: func(e *menu.Entry) *bool {
-			sig, ok := e.Checked.(*ui.Signal[bool])
-			if !ok || sig == nil {
-				return nil
-			}
-			v := sig.Peek()
-			return &v
-		},
-		SetChecked: func(e *menu.Entry, b *bool) {
-			if b == nil {
-				e.Checked = nil
-				return
-			}
-			e.Checked = ui.NewSignal(*b)
-		},
-		EntryChildren: func(e *menu.Entry) []menu.MenuGroup { return e.Children },
+func groupSliceKey(groups []menu.MenuGroup) any {
+	if len(groups) == 0 {
+		return nil
 	}
+	return &groups[0]
 }
 
-var untrackSubmenuAdapter = makeUntrackSubmenuAdapter()
+type menuGroupLevel struct {
+	groups       []menu.MenuGroup
+	readChecked  func(e *menu.Entry) *bool
+	writeChecked func(e *menu.Entry, b *bool)
+}
+
+// GroupCount returns the number of submenu groups.
+func (l *menuGroupLevel) GroupCount() int { return len(l.groups) }
+
+// GroupID returns the identifier of group gi.
+func (l *menuGroupLevel) GroupID(gi int) string { return l.groups[gi].ID }
+
+// GroupActionLabel returns the header action label of group gi.
+func (l *menuGroupLevel) GroupActionLabel(gi int) string { return l.groups[gi].ActionLabel }
+
+// GroupOnAction returns the header action callback of group gi.
+func (l *menuGroupLevel) GroupOnAction(gi int) func() { return l.groups[gi].OnAction }
+
+// SetGroupOnAction replaces the header action callback of group gi.
+func (l *menuGroupLevel) SetGroupOnAction(gi int, f func()) { l.groups[gi].OnAction = f }
+
+// EntryCount returns the number of entries in group gi.
+func (l *menuGroupLevel) EntryCount(gi int) int { return len(l.groups[gi].Items) }
+
+// EntryID returns the identifier of entry ei in group gi.
+func (l *menuGroupLevel) EntryID(gi, ei int) string { return l.groups[gi].Items[ei].ID }
+
+// SetEntryID replaces the identifier of entry ei in group gi.
+func (l *menuGroupLevel) SetEntryID(gi, ei int, id string) { l.groups[gi].Items[ei].ID = id }
+
+// EntryDisabled reports whether entry ei in group gi is disabled.
+func (l *menuGroupLevel) EntryDisabled(gi, ei int) bool { return l.groups[gi].Items[ei].Disabled }
+
+// SetEntryDisabled updates the disabled state of entry ei in group gi.
+func (l *menuGroupLevel) SetEntryDisabled(gi, ei int, d bool) {
+	l.groups[gi].Items[ei].Disabled = d
+}
+
+// EntryChecked reads the checked state of entry ei in group gi.
+func (l *menuGroupLevel) EntryChecked(gi, ei int) *bool {
+	e := &l.groups[gi].Items[ei]
+	if l.readChecked != nil {
+		return l.readChecked(e)
+	}
+	sig, ok := e.Checked.(*ui.Signal[bool])
+	if !ok || sig == nil {
+		return nil
+	}
+	v := sig.Peek()
+	return &v
+}
+
+// SetEntryChecked writes the checked state of entry ei in group gi.
+func (l *menuGroupLevel) SetEntryChecked(gi, ei int, b *bool) {
+	e := &l.groups[gi].Items[ei]
+	if l.writeChecked != nil {
+		l.writeChecked(e, b)
+		return
+	}
+	if b == nil {
+		e.Checked = nil
+		return
+	}
+	e.Checked = ui.NewSignal(*b)
+}
+
+// EntryHasChildren reports whether entry ei in group gi has submenu groups.
+func (l *menuGroupLevel) EntryHasChildren(gi, ei int) bool {
+	return len(l.groups[gi].Items[ei].Children) > 0
+}
+
+// EntryChildren returns the submenu level for entry ei in group gi, or nil.
+func (l *menuGroupLevel) EntryChildren(gi, ei int) toolbarcore.SubmenuLevel {
+	ch := l.groups[gi].Items[ei].Children
+	if len(ch) == 0 {
+		return nil
+	}
+	return &menuGroupLevel{groups: ch, readChecked: l.readChecked, writeChecked: l.writeChecked}
+}
+
+// CloneGroups shallow-copies the groups slice into a new submenu level.
+func (l *menuGroupLevel) CloneGroups() toolbarcore.SubmenuLevel {
+	cp := make([]menu.MenuGroup, len(l.groups))
+	copy(cp, l.groups)
+	return &menuGroupLevel{groups: cp, readChecked: l.readChecked, writeChecked: l.writeChecked}
+}
+
+// CloneGroupItems shallow-copies the items slice of group gi.
+func (l *menuGroupLevel) CloneGroupItems(gi int) {
+	src := l.groups[gi].Items
+	cp := make([]menu.Entry, len(src))
+	copy(cp, src)
+	l.groups[gi].Items = cp
+}
 
 // readOnlyBoolReader exposes an external *ui.Signal[bool] as a read-only
 // ui.Reader[bool] so ui/menu live-syncs AX Checked and checkmarks whenever the
@@ -142,11 +211,10 @@ func buildInlinePopup(
 		rootChildren := item.Children
 		hasDispatch := readOnAction() != nil
 
-		var level func(groups []menu.MenuGroup, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain[menu.MenuGroup], ancestorCloned bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup])
-		level = func(groups []menu.MenuGroup, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain[menu.MenuGroup], ancestorCloned bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
+		var level func(groups []menu.MenuGroup, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain, ancestorCloned bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup])
+		level = func(groups []menu.MenuGroup, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain, ancestorCloned bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
 			var pendingOrig *ui.Signal[bool]
-			adapter := untrackSubmenuAdapter
-			adapter.EntryChecked = func(e *menu.Entry) *bool {
+			readChecked := func(e *menu.Entry) *bool {
 				sig, ok := e.Checked.(*ui.Signal[bool])
 				if !ok || sig == nil {
 					pendingOrig = nil
@@ -156,7 +224,7 @@ func buildInlinePopup(
 				v := sig.Peek()
 				return &v
 			}
-			adapter.SetChecked = func(e *menu.Entry, b *bool) {
+			writeChecked := func(e *menu.Entry, b *bool) {
 				if b == nil {
 					e.Checked = nil
 					pendingOrig = nil
@@ -170,13 +238,16 @@ func buildInlinePopup(
 				e.Checked = ui.NewSignal(*b).OwnedWrite()
 			}
 
-			projected, branches, levelCloned := toolbarcore.ProjectSubmenuLevel(
-				&proj, rootChildren, groups, prefix, ancestorCloned, hasDispatch, available, &adapter,
+			rootLvl := &menuGroupLevel{groups: rootChildren, readChecked: readChecked, writeChecked: writeChecked}
+			curLvl := &menuGroupLevel{groups: groups, readChecked: readChecked, writeChecked: writeChecked}
+			projectedLvl, branches, levelCloned := toolbarcore.ProjectSubmenuLevel(
+				&proj, rootLvl, curLvl, prefix, ancestorCloned, hasDispatch, available,
 			)
+			projected := projectedLvl.(*menuGroupLevel).groups
 			if branches.Empty() {
 				return projected, nil
 			}
-			curAnc := toolbarcore.PushAncestor(ancestors, groups)
+			curAnc := toolbarcore.PushAncestor(ancestors, groupSliceKey(groups))
 			childCloned := ancestorCloned || levelCloned
 			type branchCoord struct{ g, r int }
 			cache := map[branchCoord]*cachedSubmenuLevel{}
@@ -185,7 +256,7 @@ func buildInlinePopup(
 					return nil, nil
 				}
 				childGroups := groups[group].Items[row].Children
-				if len(childGroups) == 0 || toolbarcore.HasAncestor(curAnc, childGroups) {
+				if len(childGroups) == 0 || toolbarcore.HasAncestor(curAnc, groupSliceKey(childGroups)) {
 					return nil, nil
 				}
 				step, ok := branches.Lookup(group, row)
@@ -235,18 +306,20 @@ func buildInlinePopup(
 				liveRoot := readers.UntrackValue(readItem).Children
 				dispatch := readers.UntrackValue(readOnAction)
 				var liveSig *ui.Signal[bool]
-				resolveAdapter := untrackSubmenuAdapter
-				resolveAdapter.EntryChecked = func(e *menu.Entry) *bool {
-					sig, ok := e.Checked.(*ui.Signal[bool])
-					if !ok || sig == nil {
-						liveSig = nil
-						return nil
-					}
-					liveSig = sig
-					v := sig.Peek()
-					return &v
+				resolveLvl := &menuGroupLevel{
+					groups: liveRoot,
+					readChecked: func(e *menu.Entry) *bool {
+						sig, ok := e.Checked.(*ui.Signal[bool])
+						if !ok || sig == nil {
+							liveSig = nil
+							return nil
+						}
+						liveSig = sig
+						v := sig.Peek()
+						return &v
+					},
 				}
-				liveID, toggle, _, invoke := toolbarcore.ResolveProjectedAction(&proj, liveRoot, dispatchedID, dispatch != nil, &resolveAdapter)
+				liveID, toggle, _, invoke := toolbarcore.ResolveProjectedAction(&proj, resolveLvl, dispatchedID, dispatch != nil)
 				if toggle && liveSig != nil {
 					liveSig.Set(!liveSig.Peek())
 				}

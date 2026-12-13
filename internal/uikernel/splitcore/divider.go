@@ -79,24 +79,15 @@ type DividerPointerResult struct {
 	Focus       bool
 }
 
-// DividerState owns the UI-independent drag, overshoot deadband, rollback, and
-// identity-retirement state machine for a native splitter divider.
+// DividerState owns the UI-independent drag, overshoot deadband, and rollback
+// state machine for a native splitter divider.
 type DividerState struct {
-	hadTarget    bool
-	inView       bool
 	disabled     bool
-	generation   uint64
 	dragging     bool
 	dragChanged  bool
 	dragCanceled bool
 	dragStart    float32
 	overshoot    float32
-}
-
-// Generation returns the monotonic identity generation bumped whenever an
-// active target retires, ensuring native drag capture and focus clear cleanly.
-func (st *DividerState) Generation() uint64 {
-	return st.generation
 }
 
 // Disabled reports whether the divider's host was observed disabled on paint.
@@ -122,24 +113,6 @@ func (st *DividerState) resetDrag() (rollbackVal float32, shouldRollback bool) {
 	st.dragging = false
 	st.dragChanged = false
 	st.overshoot = 0
-	return rollbackVal, shouldRollback
-}
-
-// Sync reconciles target liveness, visibility, and binding identity for the
-// current build pass. When a previously active target becomes inactive, loses
-// view membership, or swaps bindings, Sync retires its identity generation and
-// reports any uncommitted drag-start width that must be restored on the old target.
-func (st *DividerState) Sync(inView, active, bindingChanged bool) (rollbackVal float32, shouldRollback bool) {
-	lostView := st.inView && !inView
-	if st.hadTarget && (!active || bindingChanged || lostView) {
-		// Restore any uncommitted drag on the retiring target before omitting
-		// the old identity to end native capture and clear keyboard focus.
-		rollbackVal, shouldRollback = st.resetDrag()
-		st.generation++
-		st.dragCanceled = false
-	}
-	st.inView = inView
-	st.hadTarget = active
 	return rollbackVal, shouldRollback
 }
 

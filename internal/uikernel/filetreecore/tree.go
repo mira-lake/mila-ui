@@ -88,17 +88,17 @@ func (t *Tree[K, N]) Reindex(roots []*N, visit func(*N), chosen Set[K], cursor K
 	walk = func(nodes []*N, parent int) {
 		for _, n := range nodes {
 			if n == nil {
-				panic("mila: FileTree contains a nil node")
+				panic("filetreecore: contains a nil node")
 			}
 			if visit != nil {
 				visit(n)
 			}
 			key := t.key(n)
 			if key == zero {
-				panic("mila: FileTree needs a stable nonempty node ID")
+				panic("filetreecore: needs a stable nonempty node ID")
 			}
 			if _, exists := t.Nodes[key]; exists {
-				panic("mila: FileTree contains a duplicate source, ID and path")
+				panic("filetreecore: contains a duplicate source, ID and path")
 			}
 			info := t.describe(n)
 			i := len(t.order)

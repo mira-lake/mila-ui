@@ -138,7 +138,8 @@ func (e *editor) confirm() {
 	}
 	store := &e.state.store
 	store.PasteText = e.pasteText.Peek()
-	res := envcore.PrepareImportFunc(store, e.values.Peek(), toCoreVariable)
+	n, at := coreVariablesAt(e.values.Peek())
+	res := store.PrepareImport(n, at)
 	switch res.Status {
 	case envcore.ImportParseError:
 		if p := res.Problem; p != nil {

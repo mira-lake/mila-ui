@@ -3,6 +3,8 @@ package backdropcore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -147,7 +149,7 @@ func NewExitFrame(style ExitStyle, progress, width, height, originX, originY flo
 	if !finitePositive32(width) || !finitePositive32(height) {
 		return ExitFrame{}
 	}
-	if math.IsNaN(float64(progress)) || math.IsInf(float64(progress), 0) {
+	if !kernelbase.IsFinite32(progress) {
 		return ExitFrame{}
 	}
 	p := clamp01(progress)
@@ -207,7 +209,7 @@ func (f ExitFrame) Sample(px, py float32) ExitSample {
 		return ExitSample{SeamAlpha: f.zoomAlpha, RimGlow: 0}
 	case ExitSweep:
 		ny := py * f.invHeight
-		if math.IsNaN(float64(ny)) || math.IsInf(float64(ny), 0) {
+		if !kernelbase.IsFinite32(ny) {
 			ny = 0
 		}
 		if ny < 0 {
@@ -230,7 +232,7 @@ func (f ExitFrame) Sample(px, py float32) ExitSample {
 		dx := px - f.ox
 		dy := py - f.oy
 		d := float32(math.Hypot(float64(dx), float64(dy))) * f.invMaxDist
-		if math.IsNaN(float64(d)) || math.IsInf(float64(d), 0) {
+		if !kernelbase.IsFinite32(d) {
 			d = 0
 		}
 		u := (f.rippleLead - d) / exitRippleBand
@@ -244,29 +246,10 @@ func (f ExitFrame) Sample(px, py float32) ExitSample {
 	}
 }
 
-// EvaluateExit computes the SeamAlpha and RimGlow multipliers for local point
-// (px, py) inside a width-by-height container at normalized progress in [0, 1].
-// originX and originY are normalized in (0, 1] and apply to ExitRipple.
-//
-// Invariants for all styles and valid container dimensions:
-//   - progress <= 0 returns SeamAlpha=1, RimGlow=0
-//   - progress >= 1 returns SeamAlpha=0, RimGlow=0
-//   - SeamAlpha is monotonically non-increasing in progress for any fixed point
-func EvaluateExit(style ExitStyle, progress, px, py, width, height, originX, originY float32) ExitSample {
-	return NewExitFrame(style, progress, width, height, originX, originY).Sample(px, py)
-}
-
 func clamp01(v float32) float32 {
-	if v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
+	return kernelbase.Clamp01(v)
 }
 
 func easeOutCubic(t float32) float32 {
-	u := 1 - clamp01(t)
-	return 1 - u*u*u
+	return kernelbase.EaseOutCubic(t)
 }

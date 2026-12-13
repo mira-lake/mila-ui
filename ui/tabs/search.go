@@ -136,6 +136,8 @@ func (l recentEntryList) EntryAt(i int) tabscore.SearchEntryMeta {
 
 type tabSearchHost struct {
 	core         tabscore.SearchState
+	openView     tabItemList
+	recentView   recentEntryList
 	openSig      *ui.Signal[bool]
 	querySig     *ui.Signal[string]
 	recentExpSig *ui.Signal[bool]
@@ -467,8 +469,10 @@ func mountTabSearchPopover(st *tabsState) {
 			}
 			st.search.core.Open = true
 			st.search.core.Query = q
-			openIdx, openHasIcon := tabscore.FilterOpenTabs(&st.search.core, tabItemList(snap.list))
-			recentIdx, recentHasIcon := tabscore.FilterRecentEntries(&st.search.core, recentEntryList(recent))
+			st.search.openView = snap.list
+			st.search.recentView = recent
+			openIdx, openHasIcon := tabscore.FilterOpenTabs(&st.search.core, &st.search.openView)
+			recentIdx, recentHasIcon := tabscore.FilterRecentEntries(&st.search.core, &st.search.recentView)
 
 			var openRows []Item
 			if len(openIdx) > 0 {
@@ -482,15 +486,16 @@ func mountTabSearchPopover(st *tabsState) {
 			if len(recentIdx) > 0 {
 				st.search.core.PrepareRecentKeys(len(recentIdx))
 				recentRows = make([]searchRecentRow, len(recentIdx))
-				rlist := recentEntryList(recent)
 				for pos, idx := range recentIdx {
 					recentRows[pos] = searchRecentRow{
-						key:   tabscore.RecentRowKey(&st.search.core, rlist, recentIdx, pos),
+						key:   tabscore.RecentRowKey(&st.search.core, &st.search.recentView, recentIdx, pos),
 						entry: recent[idx],
 					}
 				}
 				st.search.core.FinishRecentKeys()
 			}
+			st.search.openView = nil
+			st.search.recentView = nil
 			return &searchFilteredSnap{
 				openRows:       openRows,
 				openHasIcon:    openHasIcon,

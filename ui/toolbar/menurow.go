@@ -50,7 +50,7 @@ func (m *overflowMenu) row(
 	readPrefixWidth func() float32,
 	readSubmenuRoot func() []menu.MenuGroup,
 	submenuPath toolbarcore.MenuPath,
-	ancestors *toolbarcore.AncestorChain[menu.MenuGroup],
+	ancestors *toolbarcore.AncestorChain,
 ) {
 	specMemo := ui.NewMemoFunc(func() *toolbarcore.OverflowRowSpec {
 		entry := readEntry()
@@ -137,29 +137,37 @@ func (m *overflowMenu) row(
 			}
 		})
 
-		faceMemo := ui.NewMemoFunc(func() *toolbarcore.OverflowFaceResult[s.Color] {
+		type overflowFaceSnap struct {
+			res       toolbarcore.OverflowFaceResult
+			bg        s.Color
+			fg        s.Color
+			secondary s.Color
+			mark      s.Color
+		}
+		faceMemo := ui.NewMemoFunc(func() *overflowFaceSnap {
 			tok := panelTokens.Get()
 			e := readEntry()
-			var hBg, hText s.Color
+			var rawHBg, rawHText s.Color
 			if e.Highlight != nil {
-				hBg, hText = e.Highlight.Background, e.Highlight.Text
+				rawHBg = paintutil.TokenColor(tok, e.Highlight.Background)
+				rawHText = paintutil.TokenColor(tok, e.Highlight.Text)
 			}
-			snapshot := toolbarcore.ResolveOverflowFace(uiColorOps(tok), toolbarcore.OverflowFacePalette[s.Color]{
-				TextPrimary:    tok.Text.Primary,
-				TextMuted:      tok.Text.Muted,
-				SurfaceOverlay: tok.Surface.Overlay,
-				SurfaceCanvas:  tok.Surface.Canvas,
-				SurfaceHover:   tok.Surface.Hover,
-				SurfacePressed: tok.Surface.Pressed,
-				SurfaceInset:   tok.Surface.Inset,
-				DangerText:     tok.Action.DangerText,
-				DangerFill:     tok.Action.DangerFill,
-				OnDangerFill:   tok.Action.OnDangerFill,
-				DangerOnFill:   tok.Status.Danger.OnFill,
-				SelectionMark:  tok.Selection.Mark,
-				DisabledText:   tok.Disabled.Text,
-				DisabledIcon:   tok.Disabled.Icon,
-			}, toolbarcore.OverflowFaceInput[s.Color]{
+			snapshot := toolbarcore.ResolveOverflowFace(toolbarcore.OverflowFacePalette{
+				TextPrimary:    toRGBA8(tok, tok.Text.Primary),
+				TextMuted:      toRGBA8(tok, tok.Text.Muted),
+				SurfaceOverlay: toRGBA8(tok, tok.Surface.Overlay),
+				SurfaceCanvas:  toRGBA8(tok, tok.Surface.Canvas),
+				SurfaceHover:   toRGBA8(tok, tok.Surface.Hover),
+				SurfacePressed: toRGBA8(tok, tok.Surface.Pressed),
+				SurfaceInset:   toRGBA8(tok, tok.Surface.Inset),
+				DangerText:     toRGBA8(tok, tok.Action.DangerText),
+				DangerFill:     toRGBA8(tok, tok.Action.DangerFill),
+				OnDangerFill:   toRGBA8(tok, tok.Action.OnDangerFill),
+				DangerOnFill:   toRGBA8(tok, tok.Status.Danger.OnFill),
+				SelectionMark:  toRGBA8(tok, tok.Selection.Mark),
+				DisabledText:   toRGBA8(tok, tok.Disabled.Text),
+				DisabledIcon:   toRGBA8(tok, tok.Disabled.Icon),
+			}, toolbarcore.OverflowFaceInput{
 				Danger:             e.Danger,
 				IsSwitch:           e.isSwitch,
 				Disabled:           isDis.Get(),
@@ -167,11 +175,26 @@ func (m *overflowMenu) row(
 				Pressed:            pressedSig.Get(),
 				FlatResting:        tok.Traits.FlatRestingSurfaces,
 				HasHighlight:       e.Highlight != nil,
-				HighlightBg:        hBg,
-				HighlightText:      hText,
+				HighlightBg:        toRGBA8(tok, rawHBg),
+				HighlightText:      toRGBA8(tok, rawHText),
 				ContrastNormalText: theme.ContrastNormalText,
 			})
-			return &snapshot
+			out := overflowFaceSnap{
+				res:       snapshot,
+				bg:        fromRGBA8(snapshot.Background),
+				fg:        fromRGBA8(snapshot.Foreground),
+				secondary: fromRGBA8(snapshot.Secondary),
+				mark:      fromRGBA8(snapshot.Mark),
+			}
+			if snapshot.UseRawHighlightBg {
+				out.bg = rawHBg
+			}
+			if snapshot.UseRawHighlightText {
+				out.fg = rawHText
+				out.secondary = rawHText
+				out.mark = rawHText
+			}
+			return &out
 		}, nil)
 
 		row.Style(
@@ -179,12 +202,14 @@ func (m *overflowMenu) row(
 			s.MinHeight(34),
 			s.Align(s.Center),
 			s.Dynamic(func() s.Attr {
-				res := faceMemo.Get()
-				attrs := []s.Attr{s.TextColor(res.Foreground)}
-				ov := []s.Attr{s.TextColor(res.Foreground)}
-				if res.ApplyBackground {
-					attrs = append(attrs, s.Background(res.Background))
-					ov = append(ov, s.Background(res.Background))
+				snap := faceMemo.Get()
+				fg := snap.fg
+				attrs := []s.Attr{s.TextColor(fg)}
+				ov := []s.Attr{s.TextColor(fg)}
+				if snap.res.ApplyBackground {
+					bg := snap.bg
+					attrs = append(attrs, s.Background(bg))
+					ov = append(ov, s.Background(bg))
 				}
 				ovAttr := s.Of(ov...)
 				attrs = append(attrs, s.Hover(ovAttr), s.Pressed(ovAttr), s.Disabled(ovAttr))
@@ -192,9 +217,9 @@ func (m *overflowMenu) row(
 			}),
 		)
 
-		secondaryMemo := readers.Func[s.Color](func() s.Color { return faceMemo.Get().Secondary })
-		markMemo := readers.Func[s.Color](func() s.Color { return faceMemo.Get().Mark })
-		cutoutMemo := readers.Func[s.Color](func() s.Color { return faceMemo.Get().Cutout })
+		secondaryMemo := readers.Func[s.Color](func() s.Color { return faceMemo.Get().secondary })
+		markMemo := readers.Func[s.Color](func() s.Color { return faceMemo.Get().mark })
+		cutoutMemo := readers.Func[s.Color](func() s.Color { return fromRGBA8(faceMemo.Get().res.Cutout) })
 
 		hasFilterVal := ui.NewMemo(func() bool { return readEntry().filterValue != "" })
 		trailingKind := func() toolbarcore.OverflowTrailingKind { return specMemo.Get().Trailing }
@@ -329,7 +354,7 @@ func (m *overflowMenu) row(
 
 				readChildGroups := func() []menu.MenuGroup {
 					entry := readEntry()
-					if (readSubmenuRoot == nil && entry.Disabled) || toolbarcore.HasAncestor(ancestors, entry.Children) {
+					if (readSubmenuRoot == nil && entry.Disabled) || toolbarcore.HasAncestor(ancestors, groupSliceKey(entry.Children)) {
 						return nil
 					}
 					return entry.Children
@@ -380,7 +405,7 @@ func (m *overflowMenu) row(
 					return s.Of(attrs...)
 				}))
 
-				curAnc := toolbarcore.PushAncestor(ancestors, readers.UntrackValue(readChildGroups))
+				curAnc := toolbarcore.PushAncestor(ancestors, groupSliceKey(readers.UntrackValue(readChildGroups)))
 				m.groups(
 					subParts,
 					subTokens,
@@ -404,10 +429,11 @@ func (m *overflowMenu) row(
 					return
 				}
 				liveRoot := readers.UntrackValue(readSubmenuRoot)
-				live, ancestorDisabled := toolbarcore.ResolveMenuPath(liveRoot, livePath, &untrackSubmenuAdapter)
-				if live == nil {
+				liveLvl, gi, ei, ancestorDisabled := toolbarcore.ResolveMenuPath(&menuGroupLevel{groups: liveRoot}, livePath)
+				if liveLvl == nil {
 					return
 				}
+				live := &liveLvl.(*menuGroupLevel).groups[gi].Items[ei]
 				onAction := readers.UntrackValue(m.readOnAction)
 				sig, writable := live.Checked.(*ui.Signal[bool])
 				writable = writable && sig != nil

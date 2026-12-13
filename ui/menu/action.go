@@ -203,10 +203,39 @@ type ActionMenuOptions struct {
 	OnDismiss func()
 }
 
+type actionSlice []ActionItem
+
+// Len returns the number of actions in the slice.
+func (s actionSlice) Len() int { return len(s) }
+
+// SliceKey returns the backing array pointer for cycle detection.
+func (s actionSlice) SliceKey() any {
+	if len(s) == 0 {
+		return nil
+	}
+	return &s[0]
+}
+
+// ActionMetaAt returns metadata for entry i without boxing child slices.
+func (s actionSlice) ActionMetaAt(i int) menucore.ActionItemMeta {
+	return actionItemMeta(&s[i])
+}
+
+// ActionChildrenAt returns child actions for entry i, or nil when absent.
+func (s actionSlice) ActionChildrenAt(i int) menucore.ActionList {
+	ch := s[i].Children
+	if len(ch) == 0 {
+		return nil
+	}
+	return actionSlice(ch)
+}
+
 func resolveLiveAction(actions []ActionItem, path menucore.ActionPath) *ActionItem {
-	return menucore.ResolveActionPath(actions, path, func(a *ActionItem) (int, string, bool, []ActionItem) {
-		return a.Section, a.ID, a.Disabled, a.Children
-	})
+	list, idx := menucore.ResolveActionPath(actionSlice(actions), path)
+	if idx < 0 {
+		return nil
+	}
+	return &list.(actionSlice)[idx]
 }
 
 // ActionMenu builds the same row-owned native menu for button and context input.
@@ -429,7 +458,5 @@ func hasArmedAction(core *menucore.ActionState, actions []ActionItem) bool {
 	if live := resolveLiveAction(actions, core.ArmedPath()); live != nil && live.ID == id && menucore.ActionItemIsConfirmable(actionItemMeta(live)) {
 		return true
 	}
-	return menucore.HasConfirmableAction(actions, id, func(a *ActionItem) (menucore.ActionItemMeta, []ActionItem) {
-		return actionItemMeta(a), a.Children
-	})
+	return menucore.HasConfirmableAction(actionSlice(actions), id)
 }

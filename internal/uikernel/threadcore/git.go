@@ -3,6 +3,8 @@ package threadcore
 import (
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // GitSyncState describes the host-reported synchronization state between the
@@ -104,7 +106,7 @@ func ShortCommitSHA(sha, shortSHA string) string {
 	if len(sha) <= GitShortSHALength {
 		return sha
 	}
-	if isASCIIString(sha) {
+	if kernelbase.IsASCII(sha) {
 		return sha[:GitShortSHALength]
 	}
 	count := 0
@@ -141,31 +143,31 @@ func IncludeGitMenuAction(label, actionID, primaryID string) bool {
 	return true
 }
 
-// FilterGitMenuActions filters menu actions dropping empty labels and entries
-// whose ID matches non-empty primaryID.
-func FilterGitMenuActions[T any](actions []T, primaryID string, infoOf func(T) (label, id string)) []T {
-	if len(actions) == 0 {
+// FilterGitMenuActionIndices returns the indices of menu actions that have a
+// non-empty label and whose ID does not match non-empty primaryID.
+func FilterGitMenuActionIndices(count int, primaryID string, infoAt func(int) (label, id string)) []int {
+	if count <= 0 || infoAt == nil {
 		return nil
 	}
-	out := make([]T, 0, len(actions))
-	for i := range actions {
-		label, id := infoOf(actions[i])
+	out := make([]int, 0, count)
+	for i := range count {
+		label, id := infoAt(i)
 		if !IncludeGitMenuAction(label, id, primaryID) {
 			continue
 		}
-		out = append(out, actions[i])
+		out = append(out, i)
 	}
 	return out
 }
 
 // FindGitCommitIndex returns the index of the first commit matching sha, or -1
 // when sha is empty or not found.
-func FindGitCommitIndex[T any](commits []T, sha string, shaOf func(T) string) int {
-	if sha == "" {
+func FindGitCommitIndex(count int, sha string, shaAt func(int) string) int {
+	if sha == "" || count <= 0 || shaAt == nil {
 		return -1
 	}
-	for i := range commits {
-		if shaOf(commits[i]) == sha {
+	for i := range count {
+		if shaAt(i) == sha {
 			return i
 		}
 	}
@@ -208,11 +210,14 @@ func ResolveGitCommitLimit(total, autoLimit int, fitViewport bool) int {
 	return 0
 }
 
-// OverviewFileTotals sums added and deleted line counts across files using
+// OverviewFileTotals sums added and deleted line counts across count files using
 // saturating uint64 arithmetic with zero allocations.
-func OverviewFileTotals[T any](files []T, countsOf func(T) (added, deleted uint64)) (added, deleted uint64) {
-	for i := range files {
-		a, d := countsOf(files[i])
+func OverviewFileTotals(count int, countsAt func(int) (added, deleted uint64)) (added, deleted uint64) {
+	if count <= 0 || countsAt == nil {
+		return 0, 0
+	}
+	for i := range count {
+		a, d := countsAt(i)
 		added = SaturatingAddUint64(added, a)
 		deleted = SaturatingAddUint64(deleted, d)
 	}

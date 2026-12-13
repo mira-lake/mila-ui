@@ -1,6 +1,10 @@
 package diffviewercore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const maxFillerStripes = 65536
 
@@ -28,9 +32,9 @@ func PlanEmptyOldSideFiller(
 	scrollY float64,
 	lineTop func(Side, int) float64,
 ) EmptyOldFillerPlan {
-	if lineTop == nil || len(hunks) == 0 || !isFinite64(scrollY) ||
-		!isFinite32(r.X) || !isFinite32(r.Y) || !isFinite32(localTop) || !isFinite32(localBottom) ||
-		!isFinite32(gutterW) || !isFinite32(oldW) || !isFinite32(lh) || !(lh > 0) ||
+	if lineTop == nil || len(hunks) == 0 || !kernelbase.IsFinite64(scrollY) ||
+		!kernelbase.IsFinite32(r.X) || !kernelbase.IsFinite32(r.Y) || !kernelbase.IsFinite32(localTop) || !kernelbase.IsFinite32(localBottom) ||
+		!kernelbase.IsFinite32(gutterW) || !kernelbase.IsFinite32(oldW) || !kernelbase.PosFinite32(lh) ||
 		localBottom <= localTop {
 		return EmptyOldFillerPlan{}
 	}
@@ -39,24 +43,24 @@ func PlanEmptyOldSideFiller(
 		if h.NewStart >= 0 && h.NewEnd > h.NewStart {
 			t0 := lineTop(SideNew, h.NewStart)
 			t1 := lineTop(SideNew, h.NewEnd)
-			if isFinite64(t0) && isFinite64(t1) {
+			if kernelbase.IsFinite64(t0) && kernelbase.IsFinite64(t1) {
 				bandTop = min(bandTop, t0)
 				bandBottom = max(bandBottom, t1)
 			}
 		}
 	}
-	if !isFinite64(bandTop) || !isFinite64(bandBottom) || !(bandBottom > bandTop) {
+	if !kernelbase.IsFinite64(bandTop) || !kernelbase.IsFinite64(bandBottom) || !(bandBottom > bandTop) {
 		return EmptyOldFillerPlan{}
 	}
 	oldTop0 := lineTop(SideOld, 0)
 	oldBottom := lineTop(SideOld, 1)
-	if !isFinite64(oldTop0) || !isFinite64(oldBottom) || oldTop0 != 0 || !(oldBottom > bandBottom+0.5) {
+	if !kernelbase.IsFinite64(oldTop0) || !kernelbase.IsFinite64(oldBottom) || oldTop0 != 0 || !(oldBottom > bandBottom+0.5) {
 		return EmptyOldFillerPlan{}
 	}
-	gw := sanitizeNonNeg32(gutterW)
+	gw := kernelbase.NonNegFinite32(gutterW)
 	textX := r.X + gw
 	textW := max(float32(0), oldW-gw)
-	if !(textW > 0) || !isFinite32(textX) || !isFinite32(textW) {
+	if !kernelbase.PosFinite32(textW) || !kernelbase.IsFinite32(textX) {
 		return EmptyOldFillerPlan{}
 	}
 	// Limit clearing strictly to the shifted native filler extent (line 0 +
@@ -67,13 +71,13 @@ func PlanEmptyOldSideFiller(
 	clearY0 := max(localTop, float32(bandTop-scrollY))
 	clearY1 := min(localBottom, float32(clearEnd-scrollY))
 	var plan EmptyOldFillerPlan
-	if isFinite32(clearY0) && isFinite32(clearY1) && clearY1 > clearY0 {
+	if kernelbase.IsFinite32(clearY0) && kernelbase.IsFinite32(clearY1) && clearY1 > clearY0 {
 		plan.HasClear = true
 		plan.ClearRect = Rect{X: textX, Y: r.Y + clearY0, W: textW, H: clearY1 - clearY0}
 	}
 	fillY0 := max(localTop, float32(bandTop-scrollY))
 	fillY1 := min(localBottom, float32(bandBottom-scrollY))
-	if isFinite32(fillY0) && isFinite32(fillY1) && fillY1 > fillY0 {
+	if kernelbase.IsFinite32(fillY0) && kernelbase.IsFinite32(fillY1) && fillY1 > fillY0 {
 		plan.HasFill = true
 		plan.FillRect = Rect{X: textX, Y: r.Y + fillY0, W: textW, H: fillY1 - fillY0}
 		plan.Corner = [2]float64{float64(textX), float64(r.Y) + bandBottom - scrollY}
@@ -85,25 +89,25 @@ func PlanEmptyOldSideFiller(
 // spanning clip aligned to corner into dst[:0], reusing dst's backing array.
 func FillerStripes(dst [][2][2]float32, clip Rect, corner [2]float64) [][2][2]float32 {
 	dst = dst[:0]
-	if !isFinite32(clip.X) || !isFinite32(clip.Y) || !isFinite32(clip.W) || !isFinite32(clip.H) ||
-		clip.W <= 0 || clip.H <= 0 || !isFinite64(corner[0]) || !isFinite64(corner[1]) {
+	if !kernelbase.IsFiniteRect(clip) ||
+		clip.W <= 0 || clip.H <= 0 || !kernelbase.IsFinite64(corner[0]) || !kernelbase.IsFinite64(corner[1]) {
 		return dst
 	}
 	x0, y0 := float64(clip.X), float64(clip.Y)
 	x1, y1 := x0+float64(clip.W), y0+float64(clip.H)
 	phase := corner[0] + corner[1]
 	lo, hi := x0+y0, x1+y1
-	if !isFinite64(phase) || !isFinite64(lo) || !isFinite64(hi) {
+	if !kernelbase.IsFinite64(phase) || !kernelbase.IsFinite64(lo) || !kernelbase.IsFinite64(hi) {
 		return dst
 	}
 	start := phase + 8*(math.Floor((lo-phase)/8)+1)
-	if !isFinite64(start) || start >= hi {
+	if !kernelbase.IsFinite64(start) || start >= hi {
 		return dst
 	}
 	for s, count := start, 0; s < hi && count < maxFillerStripes; count++ {
 		ax, ay := float32(s-y1), float32(y1)
 		bx, by := float32(s-y0), float32(y0)
-		if isFinite32(ax) && isFinite32(ay) && isFinite32(bx) && isFinite32(by) {
+		if kernelbase.IsFinite32(ax) && kernelbase.IsFinite32(ay) && kernelbase.IsFinite32(bx) && kernelbase.IsFinite32(by) {
 			dst = append(dst, [2][2]float32{{ax, ay}, {bx, by}})
 		}
 		next := s + 8

@@ -39,15 +39,6 @@ func largeVirtualTree(sessionsPerWT int) testTree {
 func TestVirtualTreeInspectWindowAndCollect(t *testing.T) {
 	tree := largeVirtualTree(60)
 	// ShowWorktrees=true: p1(1) + w1(1) + 60 + w2(1) + 12 + p2(1) + 20 = 96 rows.
-	total := sidebarcore.CountVisibleRows(tree, true)
-	if total != 96 {
-		t.Fatalf("CountVisibleRows(showWT=true) = %d, want 96", total)
-	}
-	// ShowWorktrees=false: p1(1) + 60 + 12 + p2(1) + 20 = 94 rows.
-	if flatTotal := sidebarcore.CountVisibleRows(tree, false); flatTotal != 94 {
-		t.Fatalf("CountVisibleRows(showWT=false) = %d, want 94", flatTotal)
-	}
-
 	openGroups := make(map[sidebarcore.NodeID]bool)
 	focusKey := sidebarcore.SessionNodeID("p2", "", false, "c-005")
 	dragKey := sidebarcore.SessionNodeID("p1", "w2", true, "b-003")
@@ -135,22 +126,10 @@ func TestVirtualTreeInspectWindowAndCollect(t *testing.T) {
 
 func TestNavigationRevealAndFocusFallback(t *testing.T) {
 	tree := sampleTree()
-	// Summary & selection checks (both Tree and index-callback variants).
+	// Summary & selection checks.
 	run, workers := sidebarcore.WorktreeSummary(tree, 0, 0)
 	if run != 1 || workers != 2 {
 		t.Fatalf("WorktreeSummary(0,0) = (%d, %d), want (1, 2)", run, workers)
-	}
-	run2, workers2 := sidebarcore.SummarizeSessions(tree.SessionCount(0, 0), func(i int) sidebarcore.SessionMeta { return tree.SessionMeta(0, 0, i) })
-	if run2 != 1 || workers2 != 2 {
-		t.Fatalf("SummarizeSessions = (%d, %d), want (1, 2)", run2, workers2)
-	}
-	if r0, w0 := sidebarcore.SummarizeSessions(0, nil); r0 != 0 || w0 != 0 {
-		t.Fatal("SummarizeSessions(0, nil) should return (0,0)")
-	}
-	if !sidebarcore.SessionsContainSelected(tree.SessionCount(0, 0), func(i int) sidebarcore.SessionMeta { return tree.SessionMeta(0, 0, i) }, "wt-main", "s-run") ||
-		sidebarcore.SessionsContainSelected(tree.SessionCount(0, 0), func(i int) sidebarcore.SessionMeta { return tree.SessionMeta(0, 0, i) }, "wt-main", "wt-main") ||
-		sidebarcore.SessionsContainSelected(0, nil, "wt-main", "s-run") {
-		t.Fatal("SessionsContainSelected mismatch")
 	}
 	if !sidebarcore.WorktreeContainsSelected(tree, 0, 0, "s-run") ||
 		sidebarcore.WorktreeContainsSelected(tree, 0, 0, "wt-main") ||
@@ -375,17 +354,9 @@ func TestArchivedProjectionSortingAndIntegrity(t *testing.T) {
 		t.Fatalf("empty archived projection = %+v", empty)
 	}
 
-	// ArchivedRecordEqual & ArchivedRecordsEqual.
+	// ArchivedRecordEqual.
 	if !sidebarcore.ArchivedRecordEqual(records[1], records[1]) || sidebarcore.ArchivedRecordEqual(records[1], records[2]) {
 		t.Fatal("ArchivedRecordEqual mismatch")
-	}
-	if !sidebarcore.ArchivedRecordsEqual(len(records), recAt, records) {
-		t.Fatal("ArchivedRecordsEqual = false for identical slice")
-	}
-	if sidebarcore.ArchivedRecordsEqual(1, nil, records[:1]) || !sidebarcore.ArchivedRecordsEqual(0, nil, nil) ||
-		sidebarcore.ArchivedRecordsEqual(2, recAt, records[:1]) ||
-		sidebarcore.ArchivedRecordsEqual(len(records), func(i int) sidebarcore.ArchivedRecord { return records[0] }, records) {
-		t.Fatal("ArchivedRecordsEqual edge mismatch")
 	}
 
 	// CompareArchivedRows by archivedAt (both directions) and label tie-break.
@@ -429,9 +400,10 @@ func TestArchivedProjectionSortingAndIntegrity(t *testing.T) {
 }
 
 func TestSteadyStateZeroAllocs(t *testing.T) {
-	tree := largeVirtualTree(60)
+	treeVal := largeVirtualTree(60)
+	tree := &treeVal
 	prefs := sidebarcore.Prefs{HiddenProjects: map[string]bool{"other": true}}
-	idAt := func(i int) string { return tree[i].id }
+	idAt := func(i int) string { return treeVal[i].id }
 
 	var lastSig sidebarcore.FilterSignature
 	var overrides map[string]*bool
@@ -442,13 +414,8 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 	scope := sidebarcore.DragScope{Kind: sidebarcore.NodeSession, ProjectID: "p1", WorktreeID: "w1", HasWorktree: true}
 	snap, _, _ := sidebarcore.CaptureSiblingSnapshot(make([]string, 0, 64), tree, false, true, scope, "a-005")
 	slotScratch := make([]sidebarcore.DragSlot, 0, 16)
-	ovScratch := make([]sidebarcore.SlotOverride, 0, 16)
 	var rangeBuf [16]sidebarcore.RowRange
 	var rowBuf [96]sidebarcore.VirtualRowRef
-	entries := []sidebarcore.SlotMeasureEntry{
-		{Kind: sidebarcore.NodeSession, ProjectID: "p1", WorktreeID: "w1", HasWorktree: true, ItemID: "a-000", SessionIdx: 0, RowBounds: sidebarcore.Rect{X: 0, Y: 62, W: 280, H: 34}},
-	}
-	tb := sidebarcore.Rect{X: 0, Y: 0, W: 280, H: 600}
 	archRecs := []sidebarcore.ArchivedRecord{
 		{ID: "s1", Title: "Build Alpha", ProjectID: "p1", ProjectLabel: "core", Worktree: "main", Node: "west1", ArchivedAtOrder: 10},
 		{ID: "s2", Title: "Fix Beta", ProjectID: "p1", ProjectLabel: "core", Worktree: "main", Node: "west1", ArchivedAtOrder: 20},
@@ -463,9 +430,9 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 	}
 
 	checkZero("Prefs.HiddenProjectCount+ActiveViewFilterCount+HasActiveFilters", func() {
-		_ = prefs.HiddenProjectCount(len(tree), idAt)
-		_ = prefs.ActiveViewFilterCount(len(tree), idAt)
-		_ = prefs.HasActiveFilters(len(tree), idAt)
+		_ = prefs.HiddenProjectCount(len(treeVal), idAt)
+		_ = prefs.ActiveViewFilterCount(len(treeVal), idAt)
+		_ = prefs.HasActiveFilters(len(treeVal), idAt)
 	})
 	checkZero("FilterTree pass-through", func() {
 		_, _ = sidebarcore.FilterTree(tree, "", sidebarcore.Prefs{}, &overrides, &lastSig)
@@ -475,19 +442,17 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 		_ = sidebarcore.HasUnreadSessions(tree)
 		_ = sidebarcore.SessionMatches(sidebarcore.Prefs{}, tree.SessionMeta(0, 0, 0), "alpha", "main", "session")
 	})
-	checkZero("CountVisibleRows+InspectVirtualTree+VirtualWindowRange+CollectVirtualRows", func() {
+	checkZero("InspectVirtualTree+VirtualWindowRange+CollectVirtualRows", func() {
 		clear(openGroups)
-		n := sidebarcore.CountVisibleRows(tree, true)
 		p := sidebarcore.InspectVirtualTree(tree, false, true, testMetrics, openGroups, "a-030", sidebarcore.SessionNodeID("p1", "w1", true, "a-020"), sidebarcore.NodeID{})
-		s, e := sidebarcore.VirtualWindowRange(tree, true, n, testMetrics, 400, 900)
-		rs := sidebarcore.AddRowRange(rangeBuf[:0], s, e, n)
+		s, e := sidebarcore.VirtualWindowRange(tree, true, p.TotalRows, testMetrics, 400, 900)
+		rs := sidebarcore.AddRowRange(rangeBuf[:0], s, e, p.TotalRows)
 		_ = sidebarcore.CollectVirtualRows(rowBuf[:0], tree, false, true, false, false, testMetrics, &p, rs)
 	})
-	checkZero("VerifySiblings+MatchPostCommit+ComputeAnalyticalSlots+CalibrateSlotModel+NearestLanding", func() {
+	checkZero("VerifySiblings+MatchPostCommit+ComputeAnalyticalSlots+NearestLanding", func() {
 		_, _ = sidebarcore.VerifySiblings(tree, false, true, scope, "a-005", snap)
 		_ = sidebarcore.MatchPostCommitSiblings(tree, false, true, scope, snap, 5, 10)
 		m := sidebarcore.ComputeAnalyticalSlots(&slotScratch, tree, true, scope, testMetrics, 280)
-		m = sidebarcore.CalibrateSlotModel(m, &ovScratch, tb, true, len(entries), func(i int) sidebarcore.SlotMeasureEntry { return entries[i] })
 		_ = m.NearestLanding(5, 5, m.LandingY(5, 10))
 		_ = sidebarcore.AppendActiveVirtualRanges(rangeBuf[:0], tree, true, plan.TotalRows, &m, testMetrics, 5, 10, m.LandingY(5, 10), 100, 600)
 	})
@@ -497,8 +462,7 @@ func TestSteadyStateZeroAllocs(t *testing.T) {
 		_, _ = sidebarcore.ResolveFocusKey(tree, false, true, sidebarcore.SessionNodeID("p1", "w1", true, "a-010"), 12)
 		_, _ = sidebarcore.RevealTarget(tree, true, "a-010")
 	})
-	checkZero("ArchivedRecordsEqual+ArchivedMatchesQuery+CompareArchivedRows", func() {
-		_ = sidebarcore.ArchivedRecordsEqual(len(archRecs), func(i int) sidebarcore.ArchivedRecord { return archRecs[i] }, archRecs)
+	checkZero("ArchivedMatchesQuery+CompareArchivedRows", func() {
 		_ = sidebarcore.ArchivedMatchesQuery(archRecs[0], "alpha")
 		_ = sidebarcore.CompareArchivedRows(archProj.Rows, "archivedAt", "sess:s1", "sess:s2")
 	})

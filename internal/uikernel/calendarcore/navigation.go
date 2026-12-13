@@ -1,6 +1,10 @@
 package calendarcore
 
-import "time"
+import (
+	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // MaxNavSearchDays bounds directional disabled-day skipping during keyboard
 // navigation and focus recovery.
@@ -214,9 +218,7 @@ func (n *CalendarNav) TrackPointer(wx, wy float32, over bool, rootBounds Rect) {
 		n.PointerAnchorOK = true
 		return
 	}
-	dx := wx - n.PointerAnchorX
-	dy := wy - n.PointerAnchorY
-	moved := dx > 0.25 || dx < -0.25 || dy > 0.25 || dy < -0.25
+	moved := kernelbase.PointerMoved(wx, wy, n.PointerAnchorX, n.PointerAnchorY, 0.25)
 	enteredAtOrigin := !n.PointerAnchorIn && over && wx == 0 && wy == 0 && rootBounds == n.PointerRootBounds
 	if moved || enteredAtOrigin {
 		n.ClearTransient()

@@ -1,6 +1,6 @@
 package floatingpanelcore
 
-import "math"
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 const (
 	defaultViewportWidth  = 640
@@ -30,27 +30,10 @@ const (
 )
 
 // Rect describes an axis-aligned rectangle in DIP coordinates.
-type Rect struct {
-	X float32
-	Y float32
-	W float32
-	H float32
-}
+type Rect = kernelbase.Rect
 
-func isFinite(v float32) bool {
-	return v >= -math.MaxFloat32 && v <= math.MaxFloat32
-}
-
-func isFinitePos(v float32) bool {
-	return v > 0 && v <= math.MaxFloat32
-}
-
-func (r Rect) validPositive() bool {
-	return isFinite(r.X) && isFinite(r.Y) && isFinitePos(r.W) && isFinitePos(r.H)
-}
-
-func (r Rect) allFinite() bool {
-	return isFinite(r.X) && isFinite(r.Y) && isFinite(r.W) && isFinite(r.H)
+func rectValidPositive(r Rect) bool {
+	return kernelbase.IsFinite32(r.X) && kernelbase.IsFinite32(r.Y) && kernelbase.PosFinite32(r.W) && kernelbase.PosFinite32(r.H)
 }
 
 // Placement selects the preferred position of a floating panel relative to its
@@ -117,7 +100,7 @@ func EvaluateAnchor(valid, disabled, inView, allowUnbound bool, now, last Anchor
 	if disabled {
 		return AnchorCheckResult{Status: AnchorUnavailable}
 	}
-	if !isFinite(now.WindowW) || !isFinite(now.WindowH) || !now.Bounds.allFinite() {
+	if !kernelbase.IsFinite32(now.WindowW) || !kernelbase.IsFinite32(now.WindowH) || !kernelbase.IsFiniteRect(now.Bounds) {
 		return AnchorCheckResult{Status: AnchorUnavailable}
 	}
 	if inView {
@@ -126,15 +109,15 @@ func EvaluateAnchor(valid, disabled, inView, allowUnbound bool, now, last Anchor
 	// A smaller viewport can crop a position or reflow it past the right
 	// or bottom edge. Its top-left origin stays fixed, including on scroll.
 	shrank := now.WindowW < last.WindowW || now.WindowH < last.WindowH
-	if last == (AnchorSnapshot{}) || !now.Bounds.validPositive() || (!shrank && now.Bounds != last.Bounds) {
+	if last == (AnchorSnapshot{}) || !rectValidPositive(now.Bounds) || (!shrank && now.Bounds != last.Bounds) {
 		return AnchorCheckResult{Status: AnchorUnavailable, Snapshot: now}
 	}
 	outside := now.Bounds.X >= now.WindowW || now.Bounds.Y >= now.WindowH
 	if !outside {
 		return AnchorCheckResult{Status: AnchorUnavailable, Snapshot: now}
 	}
-	rightMargin := clampNonNegFinite(float64(now.Bounds.X) + float64(now.Bounds.W) - float64(now.WindowW))
-	bottomMargin := clampNonNegFinite(float64(now.Bounds.Y) + float64(now.Bounds.H) - float64(now.WindowH))
+	rightMargin := kernelbase.ClampNonNeg32(kernelbase.Saturate32(float64(now.Bounds.X) + float64(now.Bounds.W) - float64(now.WindowW)))
+	bottomMargin := kernelbase.ClampNonNeg32(kernelbase.Saturate32(float64(now.Bounds.Y) + float64(now.Bounds.H) - float64(now.WindowH)))
 	return AnchorCheckResult{
 		Status:       AnchorNeedsMarginCheck,
 		Snapshot:     now,
@@ -176,35 +159,20 @@ type PanelLayout struct {
 // entrance morph offset. Normal finite inputs preserve float32 boundary
 // precision, falling back to wide precision only on float32 overflow.
 func ResolveLayout(in LayoutInput) PanelLayout {
-	winW := in.WindowW
-	if !isFinitePos(winW) {
-		winW = defaultViewportWidth
-	}
-	winH := in.WindowH
-	if !isFinitePos(winH) {
-		winH = defaultViewportHeight
-	}
+	winW := kernelbase.PosFiniteOrDefault32(in.WindowW, defaultViewportWidth)
+	winH := kernelbase.PosFiniteOrDefault32(in.WindowH, defaultViewportHeight)
 
 	edgeMarginX := min(float32(panelEdgeMargin), max(float32(0), (winW-1)*0.5))
 	edgeMarginY := min(float32(panelEdgeMargin), max(float32(0), (winH-1)*0.5))
 	maxAvailW := max(float32(0), winW-2*edgeMarginX)
 	maxAvailH := max(float32(0), winH-2*edgeMarginY)
 
-	panelW := in.RequestedWidth
-	if !isFinitePos(panelW) {
-		panelW = defaultPanelWidth
-	}
-	panelW = min(max(panelW, minPanelWidth), maxAvailW)
+	panelW := min(max(kernelbase.PosFiniteOrDefault32(in.RequestedWidth, defaultPanelWidth), minPanelWidth), maxAvailW)
+	estH := min(kernelbase.PosFiniteOrDefault32(in.MeasuredHeight, defaultEstPanelHeight), maxAvailH)
 
-	estH := in.MeasuredHeight
-	if !isFinitePos(estH) {
-		estH = defaultEstPanelHeight
-	}
-	estH = min(estH, maxAvailH)
-
-	if !in.Anchor.validPositive() {
-		x := clampAxis32((winW-panelW)*0.5, edgeMarginX, winW-edgeMarginX-panelW)
-		estY := clampAxis32(edgeMarginY+(maxAvailH-estH)*centeredTopRatio, edgeMarginY, winH-edgeMarginY-estH)
+	if !rectValidPositive(in.Anchor) {
+		x := kernelbase.Clamp32((winW-panelW)*0.5, edgeMarginX, winW-edgeMarginX-panelW)
+		estY := kernelbase.Clamp32(edgeMarginY+(maxAvailH-estH)*centeredTopRatio, edgeMarginY, winH-edgeMarginY-estH)
 		dx, dy := morphStartOffset(x, estY, panelW, estH, Rect{}, false)
 		return PanelLayout{
 			PanelW:      panelW,
@@ -219,7 +187,7 @@ func ResolveLayout(in LayoutInput) PanelLayout {
 
 	x := in.Anchor.X
 	if in.RTL {
-		x = addFiniteOrWide(x, subFiniteOrWide(in.Anchor.W, panelW))
+		x = kernelbase.FiniteAdd32(x, kernelbase.FiniteSub32(in.Anchor.W, panelW))
 	}
 	var placeAbove bool
 	var desiredTop float32
@@ -228,7 +196,7 @@ func ResolveLayout(in LayoutInput) PanelLayout {
 	case PlacementEnd:
 		if sideX, ok := resolveEndPlacement(winW, edgeMarginX, panelW, in.Anchor, in.RTL); ok {
 			x = sideX
-			desiredTop = subFiniteOrWide(in.Anchor.Y, endPlacementTopOffset)
+			desiredTop = kernelbase.FiniteSub32(in.Anchor.Y, endPlacementTopOffset)
 		} else {
 			placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, in.Anchor, false)
 		}
@@ -238,10 +206,10 @@ func ResolveLayout(in LayoutInput) PanelLayout {
 		placeAbove, desiredTop = verticalAnchorPlacement(winH, edgeMarginY, estH, in.Anchor, false)
 	}
 
-	x = clampAxis32(x, edgeMarginX, winW-edgeMarginX-panelW)
+	x = kernelbase.Clamp32(x, edgeMarginX, winW-edgeMarginX-panelW)
 	if placeAbove {
-		bottomGap := clampGap32(subFiniteOrWide(winH-edgeMarginY, subFiniteOrWide(in.Anchor.Y, panelAnchorGap)), maxAvailH)
-		estY := clampAxis32(subFiniteOrWide(subFiniteOrWide(in.Anchor.Y, panelAnchorGap), estH), edgeMarginY, winH-edgeMarginY-estH)
+		bottomGap := kernelbase.Clamp32(kernelbase.FiniteSub32(winH-edgeMarginY, kernelbase.FiniteSub32(in.Anchor.Y, panelAnchorGap)), 0, maxAvailH)
+		estY := kernelbase.Clamp32(kernelbase.FiniteSub32(kernelbase.FiniteSub32(in.Anchor.Y, panelAnchorGap), estH), edgeMarginY, winH-edgeMarginY-estH)
 		dx, dy := morphStartOffset(x, estY, panelW, estH, in.Anchor, true)
 		return PanelLayout{
 			PanelW:      panelW,
@@ -255,8 +223,8 @@ func ResolveLayout(in LayoutInput) PanelLayout {
 			MorphDY:     dy,
 		}
 	}
-	topGap := clampGap32(subFiniteOrWide(desiredTop, edgeMarginY), maxAvailH)
-	estY := clampAxis32(addFiniteOrWide(edgeMarginY, topGap), edgeMarginY, winH-edgeMarginY-estH)
+	topGap := kernelbase.Clamp32(kernelbase.FiniteSub32(desiredTop, edgeMarginY), 0, maxAvailH)
+	estY := kernelbase.Clamp32(kernelbase.FiniteAdd32(edgeMarginY, topGap), edgeMarginY, winH-edgeMarginY-estH)
 	dx, dy := morphStartOffset(x, estY, panelW, estH, in.Anchor, true)
 	return PanelLayout{
 		PanelW:      panelW,
@@ -275,7 +243,7 @@ func resolveEndPlacement(winW, edgeMarginX, panelW float32, anchor Rect, rtl boo
 	rightEdge32 := rightX32 + panelW
 	leftX32 := anchor.X - panelAnchorGap - panelW
 	maxRight32 := winW - edgeMarginX
-	if isFinite(rightX32) && isFinite(rightEdge32) && isFinite(leftX32) && isFinite(maxRight32) {
+	if kernelbase.IsFinite32(rightX32) && kernelbase.IsFinite32(rightEdge32) && kernelbase.IsFinite32(leftX32) && kernelbase.IsFinite32(maxRight32) {
 		fitsRight, fitsLeft := rightEdge32 <= maxRight32, leftX32 >= edgeMarginX
 		if fitsRight && (!rtl || !fitsLeft) {
 			return rightX32, true
@@ -292,10 +260,10 @@ func resolveEndPlacement(winW, edgeMarginX, panelW float32, anchor Rect, rtl boo
 	maxRight64 := float64(winW) - float64(edgeMarginX)
 	fitsRight, fitsLeft := rightX64+float64(panelW) <= maxRight64, leftX64 >= float64(edgeMarginX)
 	if fitsRight && (!rtl || !fitsLeft) {
-		return toFloat32(rightX64), true
+		return kernelbase.Saturate32(rightX64), true
 	}
 	if fitsLeft {
-		return toFloat32(leftX64), true
+		return kernelbase.Saturate32(leftX64), true
 	}
 	return 0, false
 }
@@ -304,7 +272,7 @@ func verticalAnchorPlacement(winH, edgeMarginY, estH float32, anchor Rect, prefe
 	belowY32 := anchor.Y + anchor.H + panelAnchorGap
 	belowRoom32 := winH - edgeMarginY - belowY32
 	aboveRoom32 := anchor.Y - panelAnchorGap - edgeMarginY
-	if isFinite(belowY32) && isFinite(belowRoom32) && isFinite(aboveRoom32) {
+	if kernelbase.IsFinite32(belowY32) && kernelbase.IsFinite32(belowRoom32) && kernelbase.IsFinite32(aboveRoom32) {
 		if preferAbove {
 			if aboveRoom32 >= estH || aboveRoom32 >= belowRoom32 {
 				return true, 0
@@ -325,36 +293,32 @@ func verticalAnchorPlacement(winH, edgeMarginY, estH float32, anchor Rect, prefe
 		if aboveRoom64 >= float64(estH) || aboveRoom64 >= belowRoom64 {
 			return true, 0
 		}
-		return false, toFloat32(belowY64)
+		return false, kernelbase.Saturate32(belowY64)
 	}
 	if belowRoom64 >= float64(estH) || belowRoom64 >= aboveRoom64 {
-		return false, toFloat32(belowY64)
+		return false, kernelbase.Saturate32(belowY64)
 	}
 	return true, 0
 }
 
 func morphStartOffset(panelX, panelY, panelW, panelH float32, anchor Rect, hasAnchor bool) (tx, ty float32) {
-	if !hasAnchor || !anchor.validPositive() {
+	if !hasAnchor || !rectValidPositive(anchor) {
 		return 0, centeredMorphStartY
 	}
 	acx := float64(anchor.X) + float64(anchor.W)*0.5
 	acy := float64(anchor.Y) + float64(anchor.H)*0.5
 	pcx := float64(panelX) + float64(panelW)*0.5
 	pcy := float64(panelY) + float64(panelH)*0.5
-	dx := clampFloat64((acx-pcx)*morphOffsetFactor, -maxMorphShiftX, maxMorphShiftX)
-	dy := clampFloat64((acy-pcy)*morphOffsetFactor, -maxMorphShiftY, maxMorphShiftY)
+	dx := kernelbase.Clamp64((acx-pcx)*morphOffsetFactor, -maxMorphShiftX, maxMorphShiftX)
+	dy := kernelbase.Clamp64((acy-pcy)*morphOffsetFactor, -maxMorphShiftY, maxMorphShiftY)
 	return float32(dx), float32(dy)
 }
 
 func exitMorphOffset(dx, dy float32) (float32, float32) {
-	if !isFinite(dx) {
-		dx = 0
-	}
-	if !isFinite(dy) {
-		dy = 0
-	}
-	return float32(clampFloat64(float64(dx)*exitMorphScale, -maxMorphShiftX, maxMorphShiftX)),
-		float32(clampFloat64(float64(dy)*exitMorphScale, -maxMorphShiftY, maxMorphShiftY))
+	dx = kernelbase.FiniteOrZero32(dx)
+	dy = kernelbase.FiniteOrZero32(dy)
+	return float32(kernelbase.Clamp64(float64(dx)*exitMorphScale, -maxMorphShiftX, maxMorphShiftX)),
+		float32(kernelbase.Clamp64(float64(dy)*exitMorphScale, -maxMorphShiftY, maxMorphShiftY))
 }
 
 // ChromeInput describes the header, footer, and width inputs that govern
@@ -406,75 +370,8 @@ func ResolveChromeLayout(in ChromeInput) ChromeLayout {
 	if in.HasFooter {
 		out.BodyPaddingBottom = bodyPaddingAboveFoot
 	}
-	if isFinitePos(in.PanelWidth) {
+	if kernelbase.PosFinite32(in.PanelWidth) {
 		out.FooterPaddingHoriz = min(float32(footerMaxHorizPadding), in.PanelWidth/footerWidthPadDivisor)
 	}
 	return out
-}
-
-func addFiniteOrWide(a, b float32) float32 {
-	if sum := a + b; isFinite(sum) {
-		return sum
-	}
-	return toFloat32(float64(a) + float64(b))
-}
-
-func subFiniteOrWide(a, b float32) float32 {
-	if diff := a - b; isFinite(diff) {
-		return diff
-	}
-	return toFloat32(float64(a) - float64(b))
-}
-
-func clampGap32(v, maxAvail float32) float32 {
-	return clampAxis32(v, 0, maxAvail)
-}
-
-func clampAxis32(v, lo, hi float32) float32 {
-	if hi < lo {
-		return lo
-	}
-	if math.IsNaN(float64(v)) || v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
-}
-
-func clampFloat64(v, lo, hi float64) float64 {
-	if math.IsNaN(v) {
-		return lo
-	}
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
-}
-
-func clampNonNegFinite(v float64) float32 {
-	if math.IsNaN(v) || v <= 0 {
-		return 0
-	}
-	if v > math.MaxFloat32 {
-		return math.MaxFloat32
-	}
-	return float32(v)
-}
-
-func toFloat32(v float64) float32 {
-	if math.IsNaN(v) {
-		return 0
-	}
-	if v > math.MaxFloat32 {
-		return math.MaxFloat32
-	}
-	if v < -math.MaxFloat32 {
-		return -math.MaxFloat32
-	}
-	return float32(v)
 }

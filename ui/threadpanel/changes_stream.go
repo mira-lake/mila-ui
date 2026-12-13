@@ -77,7 +77,7 @@ func renderNoiseGroupSection(
 	o ChangesOptions,
 	noiseFiles []ChangeFile,
 	dupPaths map[string]bool,
-	notesByKey map[threadcore.ChangeEntryKey][]threadcore.IndexedNote[ChangeReviewNote],
+	notesByKey map[threadcore.ChangeEntryKey][]indexedReviewNote,
 	activeExpanded map[threadcore.ChangeEntryKey]bool,
 	isFirst bool,
 	headerBg s.Color,
@@ -131,7 +131,7 @@ func renderChangeFileSection(
 	o ChangesOptions,
 	file ChangeFile,
 	fileKey threadcore.ChangeEntryKey,
-	fileNotes []threadcore.IndexedNote[ChangeReviewNote],
+	fileNotes []indexedReviewNote,
 	activeExpanded map[threadcore.ChangeEntryKey]bool,
 	isFirst bool,
 	headerBg s.Color,
@@ -607,10 +607,6 @@ func changeFileStatsOptions(file ChangeFile) diffviewer.DiffStatsOptions {
 	}
 }
 
-func changeFileStatsInfo(f ChangeFile) (string, threadcore.ChangeFileKind, uint64, uint64) {
-	return f.Path, threadcore.ChangeFileKind(f.Kind), f.Added, f.Deleted
-}
-
 // measureChangesStatsColumnWidth returns a uniform right-aligned slot width for
 // DiffStats across all visible rows so hover-revealed row actions stay aligned
 // on one vertical rail whether a row shows "+14 −4", "+16", or a binary tag.
@@ -618,7 +614,10 @@ func measureChangesStatsColumnWidth(tok theme.Tokens, files []ChangeFile) float3
 	if len(files) == 0 {
 		return 0
 	}
-	ext := threadcore.ComputeDiffStatsExtremes(files, changeFileStatsInfo)
+	ext := threadcore.ComputeDiffStatsExtremes(len(files), func(i int) (string, threadcore.ChangeFileKind, uint64, uint64) {
+		f := files[i]
+		return f.Path, threadcore.ChangeFileKind(f.Kind), f.Added, f.Deleted
+	})
 
 	measureStat := func(text string) float32 {
 		w := ui.Untrack(func() float32 {

@@ -87,8 +87,8 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 		state.requestDirectory(parts.Dir, style, needHidden, false, o.OnLoadDirectory)
 	}
 
-	if entries := state.cache.Entries(); len(entries) > 0 && state.cache.EntryStyle() != style {
-		state.setEntries(entries, style)
+	if len(state.entries) > 0 && state.cache.EntryStyle() != style {
+		state.setEntries(state.entries, style)
 	}
 
 	var items []rankedItem

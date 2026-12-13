@@ -1,94 +1,29 @@
 package sidebarcore
 
 import (
-	"cmp"
-
 	"sort"
 	"strconv"
-	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
-
-func asciiLower(b byte) byte {
-	if b >= 'A' && b <= 'Z' {
-		return b + ('a' - 'A')
-	}
-	return b
-}
-
-func isASCII(s string) bool {
-	for i := range len(s) {
-		if s[i] >= 0x80 {
-			return false
-		}
-	}
-	return true
-}
 
 // NormalizeQuery trims whitespace and lowercases raw. Already-trimmed lowercase
 // ASCII queries return without heap allocation.
 func NormalizeQuery(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-	for i := range len(trimmed) {
-		b := trimmed[i]
-		if b >= 0x80 || (b >= 'A' && b <= 'Z') {
-			return strings.ToLower(trimmed)
-		}
-	}
-	return trimmed
+	return kernelbase.NormalizeQuery(raw)
 }
 
 // ContainsFold reports whether s contains lowerNeedle case-insensitively,
 // assuming lowerNeedle is already lowercased (for example via NormalizeQuery).
 // Pure-ASCII inputs match in place with zero heap allocations.
 func ContainsFold(s, lowerNeedle string) bool {
-	if lowerNeedle == "" {
-		return true
-	}
-	if !isASCII(s) || !isASCII(lowerNeedle) {
-		return strings.Contains(strings.ToLower(s), lowerNeedle)
-	}
-	nLen := len(lowerNeedle)
-	if nLen > len(s) {
-		return false
-	}
-	first := lowerNeedle[0]
-	limit := len(s) - nLen
-	for i := 0; i <= limit; i++ {
-		if asciiLower(s[i]) != first {
-			continue
-		}
-		match := true
-		for j := 1; j < nLen; j++ {
-			if asciiLower(s[i+j]) != lowerNeedle[j] {
-				match = false
-				break
-			}
-		}
-		if match {
-			return true
-		}
-	}
-	return false
+	return kernelbase.ContainsLower(s, lowerNeedle)
 }
 
-// CompareFold orders a and b using case-folded lexicographical comparison.
-// Pure-ASCII inputs compare in place with zero heap allocations.
+// CompareFold orders a and b using unicode.ToLower lexicographical comparison.
+// Pure-ASCII and Unicode inputs compare in place with zero heap allocations.
 func CompareFold(a, b string) int {
-	if !isASCII(a) || !isASCII(b) {
-		return cmp.Compare(strings.ToLower(a), strings.ToLower(b))
-	}
-	n := min(len(a), len(b))
-	for i := range n {
-		ca := asciiLower(a[i])
-		cb := asciiLower(b[i])
-		if ca != cb {
-			return cmp.Compare(ca, cb)
-		}
-	}
-	return cmp.Compare(len(a), len(b))
+	return kernelbase.CompareLower(a, b)
 }
 
 // FilterSignature identifies the active reveal-triggering query and filter
@@ -141,7 +76,7 @@ type FilterDecision struct {
 
 // EvaluateFilter inspects rawQuery, prefs, and tree project visibility without
 // allocating. PassThrough is true when no filter or non-slice sort is active.
-func EvaluateFilter[T Tree](tree T, rawQuery string, prefs Prefs) FilterDecision {
+func EvaluateFilter(tree Tree, rawQuery string, prefs Prefs) FilterDecision {
 	query := NormalizeQuery(rawQuery)
 	facetCount := prefs.ActiveFacetCount()
 	revealMatches := query != "" || prefs.AttentionOnly || facetCount > 0
@@ -149,7 +84,7 @@ func EvaluateFilter[T Tree](tree T, rawQuery string, prefs Prefs) FilterDecision
 	hideEmpty := prefs.HideEmptyWorktrees && prefs.ShowWorktrees()
 
 	projectHidden := false
-	if len(prefs.HiddenProjects) > 0 {
+	if tree != nil && len(prefs.HiddenProjects) > 0 {
 		pCount := tree.ProjectCount()
 		for pi := range pCount {
 			if !prefs.IsProjectVisible(tree.ProjectMeta(pi).ID) {
@@ -233,7 +168,10 @@ func ExpandAllOverrides(overrides map[string]*bool) {
 
 // AttentionCount counts non-exiting sessions across tree that currently need
 // user attention.
-func AttentionCount[T Tree](tree T) int {
+func AttentionCount(tree Tree) int {
+	if tree == nil {
+		return 0
+	}
 	n := 0
 	pCount := tree.ProjectCount()
 	for pi := range pCount {
@@ -260,7 +198,10 @@ func AttentionCount[T Tree](tree T) int {
 
 // HasUnreadSessions reports whether any non-exiting session in tree has unread
 // activity.
-func HasUnreadSessions[T Tree](tree T) bool {
+func HasUnreadSessions(tree Tree) bool {
+	if tree == nil {
+		return false
+	}
 	pCount := tree.ProjectCount()
 	for pi := range pCount {
 		directCount := tree.SessionCount(pi, -1)
@@ -369,8 +310,11 @@ func CompareSessions(a, b SessionMeta, mode string) int {
 	case SortStatus:
 		ra := a.Tone.Rank(a.Unread)
 		rb := b.Tone.Rank(b.Unread)
-		if ra != rb {
-			return cmp.Compare(ra, rb)
+		if ra < rb {
+			return -1
+		}
+		if ra > rb {
+			return 1
 		}
 		return CompareFold(a.Title, b.Title)
 	default:
@@ -414,7 +358,7 @@ func freshOpenOverride() *bool {
 	return &v
 }
 
-func countProjectIDs[T Tree](tree T, pCount int) map[string]int {
+func countProjectIDs(tree Tree, pCount int) map[string]int {
 	counts := make(map[string]int, pCount)
 	for pi := range pCount {
 		if id := tree.ProjectMeta(pi).ID; id != "" {
@@ -424,7 +368,7 @@ func countProjectIDs[T Tree](tree T, pCount int) map[string]int {
 	return counts
 }
 
-func countWorktreeIDs[T Tree](tree T, pi, wCount int) map[string]int {
+func countWorktreeIDs(tree Tree, pi, wCount int) map[string]int {
 	counts := make(map[string]int, wCount)
 	for wi := range wCount {
 		if id := tree.WorktreeMeta(pi, wi).ID; id != "" {
@@ -437,7 +381,7 @@ func countWorktreeIDs[T Tree](tree T, pi, wCount int) map[string]int {
 // pruneStaleOverrides removes disclosure overrides whose project or worktree
 // identity is no longer uniquely present in the source tree while retaining
 // manual folds for groups that still exist in tree.
-func pruneStaleOverrides[T Tree](tree T, pCount int, projCounts map[string]int, overrides map[string]*bool) {
+func pruneStaleOverrides(tree Tree, pCount int, projCounts map[string]int, overrides map[string]*bool) {
 	if len(overrides) == 0 {
 		return
 	}
@@ -465,24 +409,21 @@ func pruneStaleOverrides[T Tree](tree T, pCount int, projCounts map[string]int, 
 	}
 }
 
-func sortSessionIndices[T Tree](tree T, pi, wi int, indices []int, mode string) {
+func sortSessionIndices(tree Tree, pi, wi int, indices []int, mode string) {
 	if mode == "" || mode == SortRecent || mode == SortManual || len(indices) <= 1 {
 		return
 	}
-	sort.SliceStable(indices, func(_i, _j int) bool {
-		return func(a, b int) int {
-			return CompareSessions(tree.SessionMeta(pi, wi, a), tree.SessionMeta(pi, wi, b), mode)
-		}(indices[_i], indices[_j]) < 0
-	},
-	)
+	sort.SliceStable(indices, func(i, j int) bool {
+		return CompareSessions(tree.SessionMeta(pi, wi, indices[i]), tree.SessionMeta(pi, wi, indices[j]), mode) < 0
+	})
 }
 
 // FilterTree projects tree through active search, attention mode, facet
 // filters, visibility rules, and sort order from prefs. When decision.PassThrough
 // is true, it returns (nil, decision) with zero allocations so callers can reuse
 // their original slice directly.
-func FilterTree[T Tree](
-	tree T,
+func FilterTree(
+	tree Tree,
 	rawQuery string,
 	prefs Prefs,
 	overrides *map[string]*bool,
@@ -494,7 +435,7 @@ func FilterTree[T Tree](
 	} else {
 		SyncFilterOverrides(nil, lastSig, dec)
 	}
-	if dec.PassThrough {
+	if dec.PassThrough || tree == nil {
 		return nil, dec
 	}
 

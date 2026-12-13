@@ -1,11 +1,10 @@
 package sidebarcore
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"hash/fnv"
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // SessionTone identifies the primary observation reported by a workspace session.
@@ -228,18 +227,10 @@ func CleanKeyPart(raw string) bool {
 	return true
 }
 
-// HashKeyParts computes a length-framed FNV-128a hex key with prefix so
+// HashKeyParts computes a length-framed FNV-64a hex key with prefix so
 // distinct part sequences never share concatenated input.
 func HashKeyParts(prefix string, parts ...string) string {
-	h := fnv.New128a()
-	var lenBuf [8]byte
-	for _, part := range parts {
-		binary.LittleEndian.PutUint64(lenBuf[:], uint64(len(part)))
-		_, _ = h.Write(lenBuf[:])
-		_, _ = h.Write([]byte(part))
-	}
-	var sum [16]byte
-	return prefix + hex.EncodeToString(h.Sum(sum[:0]))
+	return prefix + kernelbase.HashKeyParts(parts...)
 }
 
 // SafeKey inlines a nonempty clean raw key of at most 48 bytes or falls back
@@ -248,10 +239,7 @@ func SafeKey(prefix, raw string) string {
 	if len(raw) > 0 && CleanKeyPart(raw) {
 		return prefix + "k-" + raw
 	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(raw))
-	var sum [8]byte
-	return prefix + "h-" + hex.EncodeToString(h.Sum(sum[:0]))
+	return prefix + "h-" + kernelbase.HashKeyParts(raw)
 }
 
 // ProjectRowKey returns the deterministic row key for a project ID.
@@ -260,7 +248,7 @@ func ProjectRowKey(id string) string {
 }
 
 // WorktreeRowKey returns the deterministic row key for a (projectID, worktreeID)
-// pair, using length-prefixed framing for clean keys and FNV-128a otherwise.
+// pair, using length-prefixed framing for clean keys and FNV-64a otherwise.
 func WorktreeRowKey(projectID, worktreeID string) string {
 	if CleanKeyPart(projectID) && CleanKeyPart(worktreeID) {
 		return "w:k-" + strconv.Itoa(len(projectID)) + ":" + projectID + "/" + worktreeID

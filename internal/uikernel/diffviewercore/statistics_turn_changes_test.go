@@ -340,15 +340,9 @@ func TestTurnChangesIdentitiesDisclosureAndRows(t *testing.T) {
 		t.Fatalf("CountWidthCache got (%v,%v) calls=%d", w1, w2, measureCalls)
 	}
 
-	// Path, tooltip, row measurements, preview height/opacity
+	// Path, tooltip, row measurements, preview height
 	if diffviewercore.ResolvePreviewHeight(-1) != diffviewercore.DefaultPreviewHeight || diffviewercore.ResolvePreviewHeight(300) != 300 {
 		t.Fatal("unexpected ResolvePreviewHeight")
-	}
-	if diffviewercore.PreviewDisclosureOpacity(0.1) != 0 || diffviewercore.PreviewDisclosureOpacity(1) != 1 || diffviewercore.PreviewDisclosureOpacity(float32(math.NaN())) != 0 {
-		t.Fatal("unexpected PreviewDisclosureOpacity")
-	}
-	if diffviewercore.ListWidthChanged(400, 400.3) || !diffviewercore.ListWidthChanged(400, 401) || diffviewercore.ListWidthChanged(400, 0) || !diffviewercore.ListWidthChanged(float32(math.NaN()), 400) {
-		t.Fatal("unexpected ListWidthChanged")
 	}
 	name, dir := diffviewercore.SplitChangePath(`ui\diffviewer\viewer.go`)
 	if name != "viewer.go" || dir != "ui/diffviewer" {

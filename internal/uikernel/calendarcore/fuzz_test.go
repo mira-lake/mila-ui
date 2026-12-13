@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 var (
@@ -262,7 +264,7 @@ func FuzzReelScrollSnapAndSlots(f *testing.F) {
 					if ModFloor(ns, sp.Count) != want {
 						t.Fatalf("NearestReelSlot(%v, %d, count=%d) = %d has wrong residue", st.Cols[i].Target, want, sp.Count, ns)
 					}
-					if isFinite32(st.Cols[i].Target) {
+					if kernelbase.IsFinite32(st.Cols[i].Target) {
 						diff := ns - int(math.Round(float64(st.Cols[i].Target)))
 						if diff > sp.Count/2 || diff < -sp.Count/2 {
 							t.Fatalf("NearestReelSlot jump %d exceeds half-turn %d", diff, sp.Count/2)
@@ -272,7 +274,7 @@ func FuzzReelScrollSnapAndSlots(f *testing.F) {
 			}
 
 			steps, _ := st.Cols[i].AccumulateWheel(wheelDY, precise, false, now, 260*time.Millisecond, rowH)
-			if !isFinite32(st.Cols[i].WheelAcc) {
+			if !kernelbase.IsFinite32(st.Cols[i].WheelAcc) {
 				t.Fatalf("non-finite WheelAcc after AccumulateWheel(%v)", wheelDY)
 			}
 			if steps != 0 {
@@ -308,7 +310,7 @@ func FuzzReelScrollSnapAndSlots(f *testing.F) {
 				if ps.EntryIdx < 0 || ps.EntryIdx >= sp.Count {
 					t.Fatalf("projected EntryIdx %d out of [0, %d)", ps.EntryIdx, sp.Count)
 				}
-				if !isFinite32(ps.YOff) || !isFinite32(ps.ScaleX) || !isFinite32(ps.ScaleY) || !isFinite32(ps.Alpha) {
+				if !kernelbase.IsFinite32(ps.YOff) || !kernelbase.IsFinite32(ps.ScaleX) || !kernelbase.IsFinite32(ps.ScaleY) || !kernelbase.IsFinite32(ps.Alpha) {
 					t.Fatalf("non-finite projection %+v", ps)
 				}
 			}

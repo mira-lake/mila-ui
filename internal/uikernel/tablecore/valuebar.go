@@ -1,6 +1,10 @@
 package tablecore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const (
 	valueBarDefaultMinHeight float32 = 26
@@ -9,12 +13,7 @@ const (
 )
 
 // Rect describes an axis-aligned rectangle in DIP coordinates.
-type Rect struct {
-	X float32
-	Y float32
-	W float32
-	H float32
-}
+type Rect = kernelbase.Rect
 
 // ValueBarInput holds the UI-independent inputs for one numeric value bar cell.
 type ValueBarInput struct {

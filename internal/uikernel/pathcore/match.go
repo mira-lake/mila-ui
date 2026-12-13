@@ -1,11 +1,11 @@
 package pathcore
 
 import (
-	"cmp"
-	"slices"
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // MatchSpan marks an inclusive-exclusive rune range [Start, End) in a matched name.
@@ -25,7 +25,7 @@ func prepareQuery(query string) preparedQuery {
 	if strings.TrimSpace(query) == "" {
 		return preparedQuery{empty: true}
 	}
-	if isASCIIString(query) {
+	if kernelbase.IsASCII(query) {
 		return preparedQuery{
 			ascii:    true,
 			lowASCII: strings.ToLower(query),
@@ -36,20 +36,16 @@ func prepareQuery(query string) preparedQuery {
 	}
 }
 
-func isASCIIString(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] >= 0x80 {
+func runesEqual(a, b []rune) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
 			return false
 		}
 	}
 	return true
-}
-
-func toLowerASCII(b byte) byte {
-	if b >= 'A' && b <= 'Z' {
-		return b + ('a' - 'A')
-	}
-	return b
 }
 
 func isBoundarySepByte(b byte) bool {
@@ -87,7 +83,7 @@ func fuzzyMatchPrepared(name, lowerName string, pq preparedQuery) (int, []MatchS
 	if name == "" {
 		return 0, nil, false
 	}
-	if pq.ascii && isASCIIString(name) {
+	if pq.ascii && kernelbase.IsASCII(name) {
 		return fuzzyMatchASCII(name, lowerName, pq.lowASCII)
 	}
 	return fuzzyMatchUnicode(name, lowerName, pq)
@@ -111,7 +107,7 @@ func fuzzyMatchASCII(name, lowerName, lowQuery string) (int, []MatchSpan, bool) 
 		}
 	} else {
 		for i := 0; i < n && qi < m; i++ {
-			if toLowerASCII(name[i]) == lowQuery[qi] {
+			if kernelbase.ToLowerASCII(name[i]) == lowQuery[qi] {
 				qi++
 			}
 		}
@@ -124,7 +120,7 @@ func fuzzyMatchASCII(name, lowerName, lowQuery string) (int, []MatchSpan, bool) 
 		if hasLower {
 			return lowerName[i]
 		}
-		return toLowerASCII(name[i])
+		return kernelbase.ToLowerASCII(name[i])
 	}
 
 	// 1. Exact match.
@@ -289,12 +285,12 @@ func fuzzyMatchUnicode(name, lowerName string, pq preparedQuery) (int, []MatchSp
 	}
 
 	// 1. Exact match
-	if slices.Equal(lowNameRunes, lowQueryRunes) {
+	if runesEqual(lowNameRunes, lowQueryRunes) {
 		return 1000, []MatchSpan{{Start: 0, End: len(rawRunes)}}, true
 	}
 
 	// 2. Prefix match
-	if slices.Equal(lowNameRunes[:len(lowQueryRunes)], lowQueryRunes) {
+	if runesEqual(lowNameRunes[:len(lowQueryRunes)], lowQueryRunes) {
 		score := 840 - min(len(lowNameRunes)-len(lowQueryRunes), 120)
 		return score, []MatchSpan{{Start: 0, End: len(lowQueryRunes)}}, true
 	}
@@ -325,7 +321,7 @@ func findBoundarySubstring(raw, low, needle []rune) int {
 		if !isWordBoundary(raw, i) {
 			continue
 		}
-		if slices.Equal(low[i:i+len(needle)], needle) {
+		if runesEqual(low[i:i+len(needle)], needle) {
 			return i
 		}
 	}
@@ -335,7 +331,7 @@ func findBoundarySubstring(raw, low, needle []rune) int {
 func findSubstringRunes(haystack, needle []rune) int {
 	limit := len(haystack) - len(needle)
 	for i := 0; i <= limit; i++ {
-		if slices.Equal(haystack[i:i+len(needle)], needle) {
+		if runesEqual(haystack[i:i+len(needle)], needle) {
 			return i
 		}
 	}
@@ -580,38 +576,27 @@ func FilterAndSort(entries []EntryCandidate, opts FilterOptions) (results []Rank
 			lowerName: lower,
 		})
 	}
-	sort.SliceStable(rows, func(_i, _j int) bool {
-		return func(a, b sortRow) int {
-			// Context-only files in directory mode always sit below selectable folders.
-			if a.ranked.ContextRow != b.ranked.ContextRow {
-				if a.ranked.ContextRow {
-					return 1
-				}
-				return -1
-			}
-			// Directories precede files at equal tier.
-			if a.isDir != b.isDir {
-				if a.isDir {
-					return -1
-				}
-				return 1
-			}
-			if hasQuery && a.ranked.Score != b.ranked.Score {
-				return cmp.Compare(b.ranked.Score, a.ranked.Score)
-			}
-			if !hasQuery && a.favorite != b.favorite {
-				if a.favorite {
-					return -1
-				}
-				return 1
-			}
-			if c := cmp.Compare(a.lowerName, b.lowerName); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.name, b.name)
-		}(rows[_i], rows[_j]) < 0
-	},
-	)
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		// Context-only files in directory mode always sit below selectable folders.
+		if a.ranked.ContextRow != b.ranked.ContextRow {
+			return !a.ranked.ContextRow
+		}
+		// Directories precede files at equal tier.
+		if a.isDir != b.isDir {
+			return a.isDir
+		}
+		if hasQuery && a.ranked.Score != b.ranked.Score {
+			return a.ranked.Score > b.ranked.Score
+		}
+		if !hasQuery && a.favorite != b.favorite {
+			return a.favorite
+		}
+		if a.lowerName != b.lowerName {
+			return a.lowerName < b.lowerName
+		}
+		return a.name < b.name
+	})
 
 	results = make([]RankedEntry, len(rows))
 	for i := range rows {

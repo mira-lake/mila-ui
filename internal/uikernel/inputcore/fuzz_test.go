@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // oracleParseDecimal is an independent big.Rat oracle that validates decimal
@@ -611,20 +613,20 @@ func FuzzFloatGeometryAndNotchPath(f *testing.F) {
 		// 1. Trailing layout, offset Y, placeholder alpha, label transforms, notch open.
 		tr := ComputeFloatTrailingLayout(h, radius, width, rtl, !rtl)
 		for _, v := range []float32{tr.EditorPadEnd, tr.RowPadStart, tr.RowPadEnd, tr.Gap, tr.RevealSide, tr.TotalEndInset} {
-			if !isFinite32(v) || v < 0 {
+			if !kernelbase.IsFinite32(v) || v < 0 {
 				t.Fatalf("invalid trailing layout value %v in %+v", v, tr)
 			}
 		}
 		ny := FloatNotchOffsetY(h, width, rtl, !rtl)
-		if !isFinite32(ny) {
+		if !kernelbase.IsFinite32(ny) {
 			t.Fatalf("non-finite FloatNotchOffsetY: %v", ny)
 		}
 		_, alpha := FloatPlaceholderAlpha(progress, true)
 		open := FloatNotchOpen(progress)
-		if !isFinite32(alpha) || alpha < 0 || alpha > 1 || !isFinite32(open) || open < 0 || open > 1 {
+		if !kernelbase.IsFinite32(alpha) || alpha < 0 || alpha > 1 || !kernelbase.IsFinite32(open) || open < 0 || open > 1 {
 			t.Fatalf("alpha=%v open=%v out of [0,1]", alpha, open)
 		}
-		if isFinite32(progress) && progress >= 0 && progress <= 0.9 {
+		if kernelbase.IsFinite32(progress) && progress >= 0 && progress <= 0.9 {
 			if nextOpen := FloatNotchOpen(progress + 0.1); nextOpen < open {
 				t.Fatalf("FloatNotchOpen non-monotonic: open(%v)=%v > open(%v)=%v", progress, open, progress+0.1, nextOpen)
 			}
@@ -636,7 +638,7 @@ func FuzzFloatGeometryAndNotchPath(f *testing.F) {
 		inTr := ComputeFloatInsideLabelTransform(progress, ny, rtl)
 		ntTr := ComputeFloatNotchLabelTransform(progress, ny, raisedStart, raisedEnd, raisedStart+20, raisedEnd+20, rtl)
 		for _, v := range []float32{inTr.Scale, inTr.OffsetY, inTr.OriginX, ntTr.Scale, ntTr.OffsetY, ntTr.OriginX, ntTr.TranslateX, ntTr.CurrentEnd} {
-			if !isFinite32(v) {
+			if !kernelbase.IsFinite32(v) {
 				t.Fatalf("non-finite label transform value: in=%+v notch=%+v", inTr, ntTr)
 			}
 		}
@@ -646,13 +648,13 @@ func FuzzFloatGeometryAndNotchPath(f *testing.F) {
 		spec := FloatNotchSpec{RaisedStart: raisedStart, RaisedEnd: raisedEnd, Radius: radius, Open: open, RTL: rtl}
 		gs, ge, ok := spec.GapBounds(r, labelW)
 		if ok {
-			if !isFinite32(gs) || !isFinite32(ge) || ge <= gs {
+			if !kernelbase.IsFinite32(gs) || !kernelbase.IsFinite32(ge) || ge <= gs {
 				t.Fatalf("invalid GapBounds (%v, %v)", gs, ge)
 			}
 			rad := max(float32(0), radius)
 			minX32 := r.X + rad + 1
 			maxX32 := r.X + r.W - rad - 1
-			if isFinite32(minX32) && isFinite32(maxX32) {
+			if kernelbase.IsFinite32(minX32) && kernelbase.IsFinite32(maxX32) {
 				scale := max(float32(math.Abs(float64(gs))), float32(math.Abs(float64(ge))))
 				tol := 4 * ulp32(scale)
 				if float64(gs) < float64(minX32)-tol || float64(ge) > float64(maxX32)+tol {
@@ -662,7 +664,7 @@ func FuzzFloatGeometryAndNotchPath(f *testing.F) {
 			}
 		}
 		// Mirror symmetry on bounded integer coordinates.
-		if isFinite32(w) && isFinite32(labelW) && isFinite32(radius) && isFinite32(raisedStart) && isFinite32(raisedEnd) && open > 0 {
+		if kernelbase.IsFinite32(w) && kernelbase.IsFinite32(labelW) && kernelbase.IsFinite32(radius) && kernelbase.IsFinite32(raisedStart) && kernelbase.IsFinite32(raisedEnd) && open > 0 {
 			iw := float32(math.Round(math.Max(20, math.Min(1000, float64(w)))))
 			irad := float32(math.Round(math.Max(0, math.Min(40, float64(radius)))))
 			irs := float32(math.Round(math.Max(0, math.Min(40, float64(raisedStart)))))
@@ -690,7 +692,7 @@ func FuzzFloatGeometryAndNotchPath(f *testing.F) {
 			fg.HaloRect.X, fg.HaloRect.Y, fg.HaloRect.W, fg.HaloRect.H,
 			fg.RingRadius, fg.HaloRadius, fg.HaloWidth, fg.HaloCapInset, fg.RingCapInset,
 		} {
-			if !isFinite32(v) {
+			if !kernelbase.IsFinite32(v) {
 				t.Fatalf("non-finite focus ring geom %+v", fg)
 			}
 		}
@@ -714,7 +716,7 @@ func FuzzFloatGeometryAndNotchPath(f *testing.F) {
 			cubes := 0
 			for i := range built.Count {
 				op := built.Ops[i]
-				if !isFinite32(op.X) || !isFinite32(op.Y) {
+				if !kernelbase.IsFinite32(op.X) || !kernelbase.IsFinite32(op.Y) {
 					t.Fatalf("non-finite endpoint in op %d: %+v", i, op)
 				}
 				if op.X < x0 || op.X > x1 || op.Y < y0 || op.Y > y1 {
@@ -722,7 +724,7 @@ func FuzzFloatGeometryAndNotchPath(f *testing.F) {
 				}
 				if op.Kind == PathCubeTo {
 					cubes++
-					if !isFinite32(op.X1) || !isFinite32(op.Y1) || !isFinite32(op.X2) || !isFinite32(op.Y2) {
+					if !kernelbase.IsFinite32(op.X1) || !kernelbase.IsFinite32(op.Y1) || !kernelbase.IsFinite32(op.X2) || !kernelbase.IsFinite32(op.Y2) {
 						t.Fatalf("non-finite cubic controls in op %d: %+v", i, op)
 					}
 					if float64(op.X1) < float64(x0)-tolX || float64(op.X1) > float64(x1)+tolX ||

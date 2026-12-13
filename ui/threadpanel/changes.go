@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -582,12 +583,28 @@ func buildChangesOptionMenuGroups(
 	}
 }
 
+func toCoreScopes(scopes []ChangeScope) []threadcore.ChangeScope {
+	if len(scopes) == 0 {
+		return nil
+	}
+	out := make([]threadcore.ChangeScope, len(scopes))
+	for i, sc := range scopes {
+		out[i] = threadcore.ChangeScope(sc)
+	}
+	return out
+}
+
 func changesActiveScope(data ChangesData) ChangeScope {
-	return threadcore.ActiveChangeScope(data.Scope, data.ScopeOptions)
+	return ChangeScope(threadcore.ActiveChangeScope(threadcore.ChangeScope(data.Scope), toCoreScopes(data.ScopeOptions)))
 }
 
 func changesScopeList(data ChangesData) ([]ChangeScope, ChangeScope) {
-	return threadcore.ResolveChangeScopes(data.Scope, data.ScopeOptions)
+	coreList, active := threadcore.ResolveChangeScopes(threadcore.ChangeScope(data.Scope), toCoreScopes(data.ScopeOptions))
+	out := make([]ChangeScope, len(coreList))
+	for i, sc := range coreList {
+		out[i] = ChangeScope(sc)
+	}
+	return out, ChangeScope(active)
 }
 
 func changesScopeTriggerText(data ChangesData, active ChangeScope) string {
@@ -617,19 +634,63 @@ func changesScopeLabel(scope ChangeScope) string {
 }
 
 func filterChangeFiles(files []ChangeFile, hideTests bool, query string) []ChangeFile {
-	return threadcore.FilterChangeFiles(files, hideTests, query, changeFilePathIsTest)
+	indices, all := threadcore.FilterChangeFileIndices(len(files), hideTests, query, func(i int) (string, bool) {
+		return files[i].Path, files[i].IsTest
+	})
+	if all {
+		return files
+	}
+	out := make([]ChangeFile, len(indices))
+	for i, idx := range indices {
+		out[i] = files[idx]
+	}
+	return out
 }
 
 func splitNoiseChangeFiles(files []ChangeFile, separate bool) (normal, noise []ChangeFile) {
-	return threadcore.SplitNoiseChangeFiles(files, separate, changeFilePathIsGen)
+	normalIdx, noiseIdx, unsplit := threadcore.SplitNoiseChangeFileIndices(len(files), separate, func(i int) (string, string, bool) {
+		baseName, _ := pathcore.SplitDisplayPath(files[i].Path)
+		return files[i].Path, baseName, files[i].IsGenerated
+	})
+	if unsplit {
+		return files, nil
+	}
+	normal = make([]ChangeFile, len(normalIdx))
+	for i, idx := range normalIdx {
+		normal[i] = files[idx]
+	}
+	if len(noiseIdx) > 0 {
+		noise = make([]ChangeFile, len(noiseIdx))
+		for i, idx := range noiseIdx {
+			noise[i] = files[idx]
+		}
+	}
+	return normal, noise
 }
 
 func partitionChangeFiles(files []ChangeFile) (staged, unstaged []ChangeFile) {
-	return threadcore.PartitionChangeFiles(files, changeFilePathStaged)
+	stagedIdx, unstagedIdx := threadcore.PartitionChangeFileIndices(len(files), func(i int) (string, bool) {
+		return files[i].Path, files[i].Staged
+	})
+	if len(stagedIdx) > 0 {
+		staged = make([]ChangeFile, len(stagedIdx))
+		for i, idx := range stagedIdx {
+			staged[i] = files[idx]
+		}
+	}
+	if len(unstagedIdx) > 0 {
+		unstaged = make([]ChangeFile, len(unstagedIdx))
+		for i, idx := range unstagedIdx {
+			unstaged[i] = files[idx]
+		}
+	}
+	return staged, unstaged
 }
 
 func findChangeFile(files []ChangeFile, targetPath string, preferStaged, hasPrefer bool) (ChangeFile, bool) {
-	idx := threadcore.FindChangeFileIndex(files, targetPath, preferStaged, hasPrefer, changeFilePathStaged)
+	idx := threadcore.FindChangeFileIndex(len(files), targetPath, preferStaged, hasPrefer, func(i int) (string, bool) {
+		return files[i].Path, files[i].Staged
+	})
 	if idx < 0 {
 		return ChangeFile{}, false
 	}

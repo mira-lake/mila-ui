@@ -1,9 +1,10 @@
 package toolbarcore
 
 import (
-	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -68,15 +69,13 @@ func ScopedKey(prefix, id string, seq int) string {
 // IdentityKey uniquely identifies a group or entry by caller ID and 1-based
 // duplicate occurrence so live lookups stay stable across reorders and
 // distinguish duplicate or empty IDs.
-type IdentityKey struct {
-	ID         string
-	Occurrence int
-}
+type IdentityKey = kernelbase.IdentityKey
 
-// valid reports whether k represents a concrete 1-based occurrence.
-func (k IdentityKey) valid() bool {
-	return k.Occurrence > 0
-}
+// OccurrenceTracker assigns 1-based IdentityKeys in O(1) amortized time.
+// Small collections stay allocation-free in an inline array; larger ones
+// promote to a map cleared on Reset (releasing all host strings) and dropped
+// if peak cardinality exceeds 256 entries.
+type OccurrenceTracker = kernelbase.OccurrenceTracker
 
 // EncodeScopedKey maps any (prefix, IdentityKey) pair injectively to a widget
 // key. Non-empty unique IDs that do not start with prefix+":" return k.ID
@@ -92,62 +91,6 @@ func EncodeScopedKey(prefix string, k IdentityKey) string {
 type slotEntry struct {
 	id  string
 	val int
-}
-
-// OccurrenceTracker assigns 1-based IdentityKeys in O(1) amortized time.
-// Small collections stay allocation-free in an inline array; larger ones
-// promote to a map cleared on Reset (releasing all host strings) and dropped
-// if peak cardinality exceeds maxRetainedTrackEntries.
-type OccurrenceTracker struct {
-	small     [smallTrackLimit]slotEntry
-	smallLen  int
-	overflow  map[string]int
-	peakCount int
-}
-
-// Next records one occurrence of id and returns its 1-based IdentityKey.
-func (t *OccurrenceTracker) Next(id string) IdentityKey {
-	if t.overflow == nil {
-		for i := range t.smallLen {
-			if t.small[i].id == id {
-				t.small[i].val++
-				return IdentityKey{ID: id, Occurrence: t.small[i].val}
-			}
-		}
-		if t.smallLen < smallTrackLimit {
-			t.small[t.smallLen] = slotEntry{id: id, val: 1}
-			t.smallLen++
-			return IdentityKey{ID: id, Occurrence: 1}
-		}
-		t.overflow = make(map[string]int, smallTrackLimit*2)
-		for i := range t.smallLen {
-			t.overflow[t.small[i].id] = t.small[i].val
-		}
-		clear(t.small[:t.smallLen])
-		t.smallLen = 0
-	}
-	occ := t.overflow[id] + 1
-	t.overflow[id] = occ
-	if len(t.overflow) > t.peakCount {
-		t.peakCount = len(t.overflow)
-	}
-	return IdentityKey{ID: id, Occurrence: occ}
-}
-
-// Reset clears all tracked IDs so no host strings stay pinned and drops
-// oversized maps to bound retained memory.
-func (t *OccurrenceTracker) Reset() {
-	if t.smallLen > 0 {
-		clear(t.small[:t.smallLen])
-		t.smallLen = 0
-	}
-	if t.overflow != nil {
-		clear(t.overflow)
-		if t.peakCount > maxRetainedTrackEntries {
-			t.overflow = nil
-		}
-	}
-	t.peakCount = 0
 }
 
 // SlotIndex records each visible or focused ID's first 1-based source slot,
@@ -260,7 +203,7 @@ type MenuPath struct {
 // AppendMenuPath returns a new immutable MenuPath extending parent with step
 // in O(1) time without aliasing sibling branches.
 func AppendMenuPath(parent MenuPath, step MenuPathStep) MenuPath {
-	if !parent.root.Group.valid() && !parent.root.Entry.valid() {
+	if !parent.root.Group.Valid() && !parent.root.Entry.Valid() {
 		return MenuPath{root: step}
 	}
 	depth := 1
@@ -273,34 +216,33 @@ func AppendMenuPath(parent MenuPath, step MenuPathStep) MenuPath {
 	}
 }
 
-// AncestorChain records active original source group slice heads along the
+// AncestorChain records active original source group slice identities along the
 // current submenu traversal branch. Immutable parent links let DFS unwind
 // restore ancestor state automatically so acyclic shared DAGs preserve all
 // legal entries while true cycle back-edges terminate immediately even when
 // projected slices are cloned.
-type AncestorChain[G any] struct {
-	head *G
-	prev *AncestorChain[G]
+type AncestorChain struct {
+	head any
+	prev *AncestorChain
 }
 
-// PushAncestor returns a child AncestorChain recording the original head of
-// groups, or chain unchanged when groups is empty.
-func PushAncestor[G any](chain *AncestorChain[G], groups []G) *AncestorChain[G] {
-	if len(groups) == 0 {
+// PushAncestor returns a child AncestorChain recording key, or chain unchanged
+// when key is nil.
+func PushAncestor(chain *AncestorChain, key any) *AncestorChain {
+	if key == nil {
 		return chain
 	}
-	return &AncestorChain[G]{head: &groups[0], prev: chain}
+	return &AncestorChain{head: key, prev: chain}
 }
 
-// HasAncestor reports whether the original head of groups is already active on
-// chain, indicating a cyclic back-edge.
-func HasAncestor[G any](chain *AncestorChain[G], groups []G) bool {
-	if len(groups) == 0 {
+// HasAncestor reports whether key is already active on chain, indicating a
+// cyclic back-edge.
+func HasAncestor(chain *AncestorChain, key any) bool {
+	if key == nil {
 		return false
 	}
-	target := &groups[0]
 	for cur := chain; cur != nil; cur = cur.prev {
-		if cur.head == target {
+		if cur.head == key {
 			return true
 		}
 	}
@@ -357,79 +299,83 @@ func (t *BranchStepTable) Lookup(groupIdx, rowIdx int) (MenuPathStep, bool) {
 	return MenuPathStep{}, false
 }
 
-// SubmenuAdapter bridges caller group and entry types to menu-path resolution
-// and submenu projection without importing UI packages.
-type SubmenuAdapter[G, E any] struct {
-	GroupID          func(*G) string
-	GroupItems       func(*G) []E
-	SetGroupItems    func(*G, []E)
-	GroupActionLabel func(*G) string
-	GroupOnAction    func(*G) func()
-	SetGroupOnAction func(*G, func())
-	EntryID          func(*E) string
-	SetEntryID       func(*E, string)
-	EntryDisabled    func(*E) bool
-	SetDisabled      func(*E, bool)
-	EntryChecked     func(*E) *bool
-	SetChecked       func(*E, *bool)
-	EntryChildren    func(*E) []G
+// SubmenuLevel bridges one level of caller menu groups and entries to
+// menu-path resolution and submenu projection without binding toolbarcore to UI
+// types.
+type SubmenuLevel interface {
+	GroupCount() int
+	GroupID(gi int) string
+	GroupActionLabel(gi int) string
+	GroupOnAction(gi int) func()
+	SetGroupOnAction(gi int, fn func())
+	EntryCount(gi int) int
+	EntryID(gi, ei int) string
+	SetEntryID(gi, ei int, id string)
+	EntryDisabled(gi, ei int) bool
+	SetEntryDisabled(gi, ei int, disabled bool)
+	EntryChecked(gi, ei int) *bool
+	SetEntryChecked(gi, ei int, checked *bool)
+	EntryHasChildren(gi, ei int) bool
+	EntryChildren(gi, ei int) SubmenuLevel
+	CloneGroups() SubmenuLevel
+	CloneGroupItems(gi int)
 }
 
-func resolveGroupInLevel[G, E any](level []G, target IdentityKey, a *SubmenuAdapter[G, E]) *G {
-	if !target.valid() {
-		return nil
+func resolveGroupInLevel(level SubmenuLevel, target IdentityKey) int {
+	if level == nil || !target.Valid() {
+		return -1
 	}
+	gCount := level.GroupCount()
 	gOcc := 0
-	for gi := range level {
-		g := &level[gi]
-		if a.GroupID(g) != target.ID {
+	for gi := range gCount {
+		if level.GroupID(gi) != target.ID {
 			continue
 		}
 		gOcc++
 		if gOcc == target.Occurrence {
-			return g
+			return gi
 		}
 	}
-	return nil
+	return -1
 }
 
-func resolveStepInLevel[G, E any](level []G, step MenuPathStep, a *SubmenuAdapter[G, E]) *E {
-	if !step.Entry.valid() {
-		return nil
+func resolveStepInLevel(level SubmenuLevel, step MenuPathStep) (gi, ei int) {
+	if level == nil || !step.Entry.Valid() {
+		return -1, -1
 	}
-	g := resolveGroupInLevel(level, step.Group, a)
-	if g == nil {
-		return nil
+	gi = resolveGroupInLevel(level, step.Group)
+	if gi < 0 {
+		return -1, -1
 	}
-	items := a.GroupItems(g)
+	eCount := level.EntryCount(gi)
 	eOcc := 0
-	for ei := range items {
-		e := &items[ei]
-		if a.EntryID(e) != step.Entry.ID {
+	for i := range eCount {
+		if level.EntryID(gi, i) != step.Entry.ID {
 			continue
 		}
 		eOcc++
 		if eOcc == step.Entry.Occurrence {
-			return e
+			return gi, i
 		}
 	}
-	return nil
+	return -1, -1
 }
 
 // ResolveMenuPath walks a live submenu tree along path, matching each hop by
 // immutable (Group, Entry) occurrence and accumulating whether any intermediate
-// ancestor is disabled. Returns (nil, false) if any ancestor or leaf is missing
-// or an intermediate ancestor no longer has children.
-func ResolveMenuPath[G, E any](groups []G, path MenuPath, a *SubmenuAdapter[G, E]) (leaf *E, ancestorDisabled bool) {
-	if a == nil || !path.root.Group.valid() || !path.root.Entry.valid() {
-		return nil, false
+// ancestor is disabled. Returns (nil, -1, -1, false) if any ancestor or leaf is
+// missing or an intermediate ancestor no longer has children.
+func ResolveMenuPath(groups SubmenuLevel, path MenuPath) (level SubmenuLevel, groupIdx, entryIdx int, ancestorDisabled bool) {
+	if groups == nil || !path.root.Group.Valid() || !path.root.Entry.Valid() {
+		return nil, -1, -1, false
 	}
-	cur := resolveStepInLevel(groups, path.root, a)
-	if cur == nil {
-		return nil, false
+	cur := groups
+	gi, ei := resolveStepInLevel(cur, path.root)
+	if gi < 0 {
+		return nil, -1, -1, false
 	}
 	if path.tail == nil {
-		return cur, false
+		return cur, gi, ei, false
 	}
 
 	var stackBuf [16]MenuPathStep
@@ -443,40 +389,49 @@ func ResolveMenuPath[G, E any](groups []G, path MenuPath, a *SubmenuAdapter[G, E
 		deep[n.depth-1] = n.step
 	}
 	for _, step := range deep {
-		if a.EntryDisabled(cur) {
+		if cur.EntryDisabled(gi, ei) {
 			ancestorDisabled = true
 		}
-		children := a.EntryChildren(cur)
-		if len(children) == 0 {
-			return nil, false
+		children := cur.EntryChildren(gi, ei)
+		if children == nil || children.GroupCount() == 0 {
+			return nil, -1, -1, false
 		}
-		cur = resolveStepInLevel(children, step, a)
-		if cur == nil {
-			return nil, false
+		cur = children
+		gi, ei = resolveStepInLevel(cur, step)
+		if gi < 0 {
+			return nil, -1, -1, false
 		}
 	}
-	return cur, ancestorDisabled
+	return cur, gi, ei, ancestorDisabled
 }
 
-func resolveGroupPath[G, E any](rootGroups []G, ancestors MenuPath, targetGroup IdentityKey, a *SubmenuAdapter[G, E]) (group *G, ancestorDisabled bool) {
-	if a == nil || !targetGroup.valid() {
-		return nil, false
+func resolveGroupPath(rootGroups SubmenuLevel, ancestors MenuPath, targetGroup IdentityKey) (level SubmenuLevel, groupIdx int, ancestorDisabled bool) {
+	if rootGroups == nil || !targetGroup.Valid() {
+		return nil, -1, false
 	}
-	if !ancestors.root.Group.valid() && !ancestors.root.Entry.valid() {
-		return resolveGroupInLevel(rootGroups, targetGroup, a), false
+	if !ancestors.root.Group.Valid() && !ancestors.root.Entry.Valid() {
+		gi := resolveGroupInLevel(rootGroups, targetGroup)
+		if gi < 0 {
+			return nil, -1, false
+		}
+		return rootGroups, gi, false
 	}
-	parent, ancDisabled := ResolveMenuPath(rootGroups, ancestors, a)
-	if parent == nil {
-		return nil, false
+	parentLvl, pgi, pei, ancDisabled := ResolveMenuPath(rootGroups, ancestors)
+	if parentLvl == nil {
+		return nil, -1, false
 	}
-	if a.EntryDisabled(parent) {
+	if parentLvl.EntryDisabled(pgi, pei) {
 		ancDisabled = true
 	}
-	children := a.EntryChildren(parent)
-	if len(children) == 0 {
-		return nil, false
+	children := parentLvl.EntryChildren(pgi, pei)
+	if children == nil || children.GroupCount() == 0 {
+		return nil, -1, false
 	}
-	return resolveGroupInLevel(children, targetGroup, a), ancDisabled
+	gi := resolveGroupInLevel(children, targetGroup)
+	if gi < 0 {
+		return nil, -1, false
+	}
+	return children, gi, ancDisabled
 }
 
 func canDispatchGroupAction(ancestorDisabled, hasActionLabel, hasOnAction bool) bool {
@@ -489,36 +444,32 @@ func canDispatchGroupAction(ancestorDisabled, hasActionLabel, hasOnAction bool) 
 // immutable MenuPaths so clearing or mutating sibling groups is rejected on
 // dispatch. Unmodified levels share the original slices with zero clones and
 // zero entry value copies.
-func ProjectSubmenuLevel[G, E any](
+func ProjectSubmenuLevel(
 	proj *SubmenuActionProjection,
-	rootGroups, groups []G,
+	rootGroups, groups SubmenuLevel,
 	prefix MenuPath,
 	ancestorCloned, hasDispatch bool,
 	available func() bool,
-	a *SubmenuAdapter[G, E],
-) (projected []G, branches BranchStepTable, levelCloned bool) {
-	if proj == nil || a == nil {
+) (projected SubmenuLevel, branches BranchStepTable, levelCloned bool) {
+	if proj == nil || groups == nil {
 		return groups, branches, false
 	}
 
-	// Pass 1: read-only inspection via element pointers to avoid copying entry
-	// structs when a level can stay uncloned.
+	gCount := groups.GroupCount()
+	// Pass 1: read-only inspection to avoid cloning when a level can stay uncloned.
 	levelNeedsClone := ancestorCloned
 	hasAnyBranch := false
-	for gi := range groups {
-		g := &groups[gi]
-		if !levelNeedsClone && a.GroupActionLabel != nil && a.GroupOnAction != nil && a.SetGroupOnAction != nil &&
-			a.GroupActionLabel(g) != "" && a.GroupOnAction(g) != nil {
+	for gi := range gCount {
+		if !levelNeedsClone && groups.GroupActionLabel(gi) != "" && groups.GroupOnAction(gi) != nil {
 			levelNeedsClone = true
 		}
-		srcItems := a.GroupItems(g)
-		for i := range srcItems {
-			e := &srcItems[i]
-			if len(a.EntryChildren(e)) != 0 {
+		eCount := groups.EntryCount(gi)
+		for i := range eCount {
+			if groups.EntryHasChildren(gi, i) {
 				hasAnyBranch = true
 				continue
 			}
-			if !levelNeedsClone && (a.EntryChecked(e) != nil || strings.HasPrefix(a.EntryID(e), "\x00") || (!a.EntryDisabled(e) && !hasDispatch)) {
+			if !levelNeedsClone && (groups.EntryChecked(gi, i) != nil || strings.HasPrefix(groups.EntryID(gi, i), "\x00") || (!groups.EntryDisabled(gi, i) && !hasDispatch)) {
 				levelNeedsClone = true
 			}
 		}
@@ -531,15 +482,13 @@ func ProjectSubmenuLevel[G, E any](
 		var grpTracker, itemTracker OccurrenceTracker
 		defer grpTracker.Reset()
 		defer itemTracker.Reset()
-		for gi := range groups {
-			g := &groups[gi]
-			gKey := grpTracker.Next(a.GroupID(g))
-			srcItems := a.GroupItems(g)
+		for gi := range gCount {
+			gKey := grpTracker.Next(groups.GroupID(gi))
+			eCount := groups.EntryCount(gi)
 			itemTracker.Reset()
-			for i := range srcItems {
-				e := &srcItems[i]
-				eKey := itemTracker.Next(a.EntryID(e))
-				if len(a.EntryChildren(e)) != 0 {
+			for i := range eCount {
+				eKey := itemTracker.Next(groups.EntryID(gi, i))
+				if groups.EntryHasChildren(gi, i) {
 					branches.entries = append(branches.entries, branchStepEntry{
 						groupIdx: gi,
 						rowIdx:   i,
@@ -554,40 +503,37 @@ func ProjectSubmenuLevel[G, E any](
 	// Cloned level: clone the groups slice once and project all group header
 	// actions and all dispatchable leaves across every sibling group so mutating
 	// or clearing any group's Items or OnAction before dispatch is caught live.
-	projected = slices.Clone(groups)
+	projected = groups.CloneGroups()
 	var grpTracker, itemTracker OccurrenceTracker
 	defer grpTracker.Reset()
 	defer itemTracker.Reset()
 
-	for gi := range groups {
-		g := &groups[gi]
-		gKey := grpTracker.Next(a.GroupID(g))
-		if a.GroupActionLabel != nil && a.GroupOnAction != nil && a.SetGroupOnAction != nil &&
-			a.GroupActionLabel(g) != "" && a.GroupOnAction(g) != nil {
+	for gi := range gCount {
+		gKey := grpTracker.Next(groups.GroupID(gi))
+		if groups.GroupActionLabel(gi) != "" && groups.GroupOnAction(gi) != nil {
 			targetGroup := gKey
 			groupAncestors := prefix
-			a.SetGroupOnAction(&projected[gi], func() {
+			projected.SetGroupOnAction(gi, func() {
 				if available != nil && !available() {
 					return
 				}
-				liveGroup, ancDisabled := resolveGroupPath(rootGroups, groupAncestors, targetGroup, a)
-				if liveGroup == nil {
+				liveLvl, liveGI, ancDisabled := resolveGroupPath(rootGroups, groupAncestors, targetGroup)
+				if liveLvl == nil {
 					return
 				}
-				liveFn := a.GroupOnAction(liveGroup)
-				if canDispatchGroupAction(ancDisabled, a.GroupActionLabel(liveGroup) != "", liveFn != nil) {
+				liveFn := liveLvl.GroupOnAction(liveGI)
+				if canDispatchGroupAction(ancDisabled, liveLvl.GroupActionLabel(liveGI) != "", liveFn != nil) {
 					liveFn()
 				}
 			})
 		}
 
-		srcItems := a.GroupItems(g)
-		var items []E
+		eCount := groups.EntryCount(gi)
+		itemsCloned := false
 		itemTracker.Reset()
-		for i := range srcItems {
-			srcEntry := &srcItems[i]
-			eKey := itemTracker.Next(a.EntryID(srcEntry))
-			if len(a.EntryChildren(srcEntry)) != 0 {
+		for i := range eCount {
+			eKey := itemTracker.Next(groups.EntryID(gi, i))
+			if groups.EntryHasChildren(gi, i) {
 				branches.entries = append(branches.entries, branchStepEntry{
 					groupIdx: gi,
 					rowIdx:   i,
@@ -595,22 +541,19 @@ func ProjectSubmenuLevel[G, E any](
 				})
 				continue
 			}
-			if items == nil {
-				items = slices.Clone(srcItems)
+			if !itemsCloned {
+				projected.CloneGroupItems(gi)
+				itemsCloned = true
 			}
-			e := &items[i]
 			path := AppendMenuPath(prefix, MenuPathStep{Group: gKey, Entry: eKey})
-			if checked := a.EntryChecked(e); checked != nil {
-				a.SetEntryID(e, proj.encodeCheck(a.EntryID(e), path))
+			if checked := projected.EntryChecked(gi, i); checked != nil {
+				projected.SetEntryID(gi, i, proj.encode(projected.EntryID(gi, i), path, true))
 				displayCopy := *checked
-				a.SetChecked(e, &displayCopy)
+				projected.SetEntryChecked(gi, i, &displayCopy)
 			} else {
-				a.SetDisabled(e, MenuEntryDisabled(a.EntryDisabled(e), false, false, hasDispatch))
-				a.SetEntryID(e, proj.encodePlain(a.EntryID(e), path))
+				projected.SetEntryDisabled(gi, i, MenuEntryDisabled(projected.EntryDisabled(gi, i), false, false, hasDispatch))
+				projected.SetEntryID(gi, i, proj.encode(projected.EntryID(gi, i), path, false))
 			}
-		}
-		if items != nil {
-			a.SetGroupItems(&projected[gi], items)
 		}
 	}
 	return projected, branches, true
@@ -619,27 +562,26 @@ func ProjectSubmenuLevel[G, E any](
 // ResolveProjectedAction decodes dispatchedID, re-validates live ancestors and
 // leaf eligibility on rootChildren when projected, and returns the live check
 // binding and dispatch ID to invoke.
-func ResolveProjectedAction[G, E any](
+func ResolveProjectedAction(
 	proj *SubmenuActionProjection,
-	rootChildren []G,
+	rootChildren SubmenuLevel,
 	dispatchedID string,
 	hasDispatch bool,
-	a *SubmenuAdapter[G, E],
 ) (liveID string, toggleChecked bool, checkedPtr *bool, invokeAction bool) {
 	action, hasBinding, literalID := proj.decode(dispatchedID)
 	if !hasBinding {
 		return literalID, false, nil, hasDispatch
 	}
-	live, ancestorDisabled := ResolveMenuPath(rootChildren, action.path, a)
-	if live == nil {
+	liveLvl, gi, ei, ancestorDisabled := ResolveMenuPath(rootChildren, action.path)
+	if liveLvl == nil {
 		return "", false, nil, false
 	}
-	checked := a.EntryChecked(live)
+	checked := liveLvl.EntryChecked(gi, ei)
 	if action.isCheck && checked == nil {
 		return "", false, nil, false
 	}
-	toggle, invoke := CanDispatchMenuEntry(ancestorDisabled, a.EntryDisabled(live), len(a.EntryChildren(live)) > 0, checked != nil, hasDispatch)
-	return a.EntryID(live), toggle, checked, invoke
+	toggle, invoke := CanDispatchMenuEntry(ancestorDisabled, liveLvl.EntryDisabled(gi, ei), liveLvl.EntryHasChildren(gi, ei), checked != nil, hasDispatch)
+	return liveLvl.EntryID(gi, ei), toggle, checked, invoke
 }
 
 // projectedAction links an encoded inline submenu action ID back to its
@@ -663,44 +605,33 @@ type SubmenuActionProjection struct {
 	peakPlains int
 }
 
-// encodeCheck assigns a unique private ID for a checkable leaf and records its
-// immutable MenuPath.
-func (p *SubmenuActionProjection) encodeCheck(id string, path MenuPath) string {
+// encode assigns a unique private ID for a checkable or plain leaf and records
+// its immutable MenuPath.
+func (p *SubmenuActionProjection) encode(id string, path MenuPath, isCheck bool) string {
 	if p.bindings == nil {
 		p.bindings = make(map[string]projectedAction)
 	}
-	if p.checkOcc == nil {
-		p.checkOcc = make(map[string]int)
+	var occMap *map[string]int
+	var peak *int
+	prefix := "\x00p"
+	if isCheck {
+		occMap = &p.checkOcc
+		peak = &p.peakChecks
+		prefix = "\x00c"
+	} else {
+		occMap = &p.plainOcc
+		peak = &p.peakPlains
 	}
-	occ := p.checkOcc[id]
-	p.checkOcc[id] = occ + 1
-	if len(p.checkOcc) > p.peakChecks {
-		p.peakChecks = len(p.checkOcc)
+	if *occMap == nil {
+		*occMap = make(map[string]int)
 	}
-	encoded := "\x00c" + strconv.Itoa(occ) + ":" + id
-	p.bindings[encoded] = projectedAction{path: path, isCheck: true}
-	if len(p.bindings) > p.peakBind {
-		p.peakBind = len(p.bindings)
+	occ := (*occMap)[id]
+	(*occMap)[id] = occ + 1
+	if len(*occMap) > *peak {
+		*peak = len(*occMap)
 	}
-	return encoded
-}
-
-// encodePlain assigns a unique private ID for a non-checkable leaf inside a
-// cloned level and records its immutable MenuPath.
-func (p *SubmenuActionProjection) encodePlain(id string, path MenuPath) string {
-	if p.bindings == nil {
-		p.bindings = make(map[string]projectedAction)
-	}
-	if p.plainOcc == nil {
-		p.plainOcc = make(map[string]int)
-	}
-	occ := p.plainOcc[id]
-	p.plainOcc[id] = occ + 1
-	if len(p.plainOcc) > p.peakPlains {
-		p.peakPlains = len(p.plainOcc)
-	}
-	encoded := "\x00p" + strconv.Itoa(occ) + ":" + id
-	p.bindings[encoded] = projectedAction{path: path, isCheck: false}
+	encoded := prefix + strconv.Itoa(occ) + ":" + id
+	p.bindings[encoded] = projectedAction{path: path, isCheck: isCheck}
 	if len(p.bindings) > p.peakBind {
 		p.peakBind = len(p.bindings)
 	}

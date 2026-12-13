@@ -8,6 +8,11 @@ import (
 	"unicode/utf8"
 )
 
+type OptionSlice []Option
+
+func (s OptionSlice) OptionCount() int      { return len(s) }
+func (s OptionSlice) OptionAt(i int) Option { return s[i] }
+
 func TestOptionIndexingUniqueGroupStreaming(t *testing.T) {
 	if FirstOptionIndex(nil, "a") != -1 {
 		t.Fatal("nil catalog should return -1")
@@ -338,7 +343,7 @@ func TestQueryMatchingCacheAndHighlightSpans(t *testing.T) {
 	}
 	q1 := cache.Compile("  Regions  ")
 	q2 := cache.Compile("  Regions  ")
-	if q1.Empty() || !slices.Equal(q1.runes, q2.runes) || !cache.valid {
+	if q1.Empty() || !q1.Equal(q2) || !cache.valid {
 		t.Fatal("QueryCache did not cache non-empty query")
 	}
 	if !cache.Compile("").Empty() || cache.valid {
@@ -377,14 +382,14 @@ func TestQueryMatchingCacheAndHighlightSpans(t *testing.T) {
 	if got := qBeta.HighlightSpans("", spans); got != nil {
 		t.Fatalf("empty text spans = %+v", got)
 	}
-	if got := emptyQ.HighlightSpans("Hello", spans); len(got) != 1 || got[0] != (HighlightSpan{0, 5, false}) {
+	if got := emptyQ.HighlightSpans("Hello", spans); len(got) != 1 || got[0] != (HighlightSpan{Start: 0, End: 5, Matched: false}) {
 		t.Fatalf("empty query spans = %+v", got)
 	}
 	if got := CompileQuery("a").HighlightSpans("AbBa", spans); len(got) != 3 || !got[0].Matched || got[1].Matched || !got[2].Matched {
 		t.Fatalf("single rune spans = %+v", got)
 	}
 	// Overlapping "aa" in "aaaa" coalesces into one matched span [0, 4).
-	if got := CompileQuery("aa").HighlightSpans("aaaa", spans); len(got) != 1 || got[0] != (HighlightSpan{0, 4, true}) {
+	if got := CompileQuery("aa").HighlightSpans("aaaa", spans); len(got) != 1 || got[0] != (HighlightSpan{Start: 0, End: 4, Matched: true}) {
 		t.Fatalf("overlapping coalesced spans = %+v", got)
 	}
 	// Longer query than text.

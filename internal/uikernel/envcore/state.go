@@ -2,8 +2,7 @@ package envcore
 
 import (
 	"errors"
-	"fmt"
-	"slices"
+	"strconv"
 )
 
 // Variable is one host-owned editable row with stable identity independent of Key.
@@ -37,20 +36,15 @@ func (c *ExportCache) Reset() {
 	*c = ExportCache{}
 }
 
-// Prepare computes and caches canonical export text or diagnostics for source.
-func (c *ExportCache) Prepare(source *Revision, values []Variable) {
-	PrepareExportFunc(c, source, values, identityVariable)
-}
-
-// PrepareExportFunc computes and caches canonical export text or diagnostics for
-// caller-typed rows without an intermediate slice copy.
-func PrepareExportFunc[V any](c *ExportCache, source *Revision, values []V, read func(V) Variable) {
+// Prepare computes and caches canonical export text or diagnostics for source
+// from indexed rows without an intermediate slice copy.
+func (c *ExportCache) Prepare(source *Revision, count int, at func(int) Variable) {
 	if c.Source == source {
 		return
 	}
-	pairs := make([]Pair, len(values))
-	for i, raw := range values {
-		v := read(raw)
+	pairs := make([]Pair, count)
+	for i := range count {
+		v := at(i)
 		pairs[i] = Pair{Key: v.Key, Value: v.Value}
 	}
 	c.Text, c.Issues = FormatPairs(pairs)
@@ -110,21 +104,14 @@ type Store struct {
 	PendingImport []Variable
 }
 
-func identityVariable(v Variable) Variable { return v }
-
-// RowPositions indexes values by ID and reports whether all IDs are non-empty and unique.
-func RowPositions(values []Variable) (map[string]int, bool) {
-	return RowPositionsFunc(values, identityVariable)
-}
-
-// RowPositionsFunc indexes caller-typed rows by ID without copying the slice.
-func RowPositionsFunc[V any](values []V, read func(V) Variable) (map[string]int, bool) {
-	positions := make(map[string]int, len(values))
-	for i, raw := range values {
-		positions[read(raw).ID] = i
+// RowPositions indexes count rows by ID and reports whether all IDs are non-empty and unique.
+func RowPositions(count int, at func(int) Variable) (map[string]int, bool) {
+	positions := make(map[string]int, count)
+	for i := range count {
+		positions[at(i).ID] = i
 	}
 	_, empty := positions[""]
-	return positions, len(positions) == len(values) && !empty
+	return positions, len(positions) == count && !empty
 }
 
 // Row returns the retained draft for id, or nil if absent.
@@ -166,26 +153,21 @@ func (s *Store) Retire() {
 	*s = Store{next: s.next}
 }
 
-// Sync synchronizes draft row buffers with values.
-func (s *Store) Sync(values []Variable) *Revision {
-	return SyncFunc(s, values, identityVariable, nil, nil, nil)
-}
-
-// SyncFunc synchronizes draft row buffers against caller-typed rows. When the
-// host list is unchanged and no resync was requested, it returns the current
+// Sync synchronizes draft row buffers against indexed host rows. When the host
+// list is unchanged and no resync was requested, it returns the current
 // Revision without allocating. Lifecycle callbacks run in strict order:
 // onRemove for removed rows, beforeAdd once before insertions, and onAdd for
 // each newly inserted row.
-func SyncFunc[V any](s *Store, values []V, read func(V) Variable, onRemove func(id string), beforeAdd func(), onAdd func(id string, draft *RowDraft)) *Revision {
+func (s *Store) Sync(count int, at func(int) Variable, onRemove func(id string), beforeAdd func(), onAdd func(id string, draft *RowDraft)) *Revision {
 	if s.rows == nil {
 		s.rows = map[string]*RowDraft{}
 	}
-	changed := s.revision == nil || !equalVariables(s.source, values, read)
+	changed := s.revision == nil || !equalVariables(s.source, count, at)
 	if !s.resync && !changed {
 		return s.revision
 	}
 	s.resync = false
-	positions, valid := RowPositionsFunc(values, read)
+	positions, valid := RowPositions(count, at)
 	for id := range s.rows {
 		if _, keep := positions[id]; !keep {
 			if onRemove != nil {
@@ -197,8 +179,8 @@ func SyncFunc[V any](s *Store, values []V, read func(V) Variable, onRemove func(
 	if beforeAdd != nil {
 		beforeAdd()
 	}
-	for _, raw := range values {
-		v := read(raw)
+	for i := range count {
+		v := at(i)
 		r := s.rows[v.ID]
 		if r == nil {
 			r = &RowDraft{
@@ -215,31 +197,31 @@ func SyncFunc[V any](s *Store, values []V, read func(V) Variable, onRemove func(
 	}
 	s.addedBlankID = ""
 	if changed {
-		s.source = cloneVariables(values, read)
+		s.source = cloneVariables(count, at)
 		s.revision = &Revision{ValidIDs: valid}
 	}
 	return s.revision
 }
 
-func equalVariables[V any](source []Variable, values []V, read func(V) Variable) bool {
-	if len(source) != len(values) {
+func equalVariables(source []Variable, count int, at func(int) Variable) bool {
+	if len(source) != count {
 		return false
 	}
-	for i := range values {
-		if source[i] != read(values[i]) {
+	for i := range count {
+		if source[i] != at(i) {
 			return false
 		}
 	}
 	return true
 }
 
-func cloneVariables[V any](values []V, read func(V) Variable) []Variable {
-	if values == nil {
+func cloneVariables(count int, at func(int) Variable) []Variable {
+	if count == 0 {
 		return nil
 	}
-	out := make([]Variable, len(values))
-	for i := range values {
-		out[i] = read(values[i])
+	out := make([]Variable, count)
+	for i := range count {
+		out[i] = at(i)
 	}
 	return out
 }
@@ -250,11 +232,15 @@ func (s *Store) AppendPairs(rows []Variable, pairs []Pair) []Variable {
 	for _, row := range rows {
 		used[row.ID] = struct{}{}
 	}
-	rows = slices.Grow(rows, len(pairs))
+	if need := len(rows) + len(pairs); cap(rows) < need {
+		grown := make([]Variable, len(rows), need)
+		copy(grown, rows)
+		rows = grown
+	}
 	for _, pair := range pairs {
 		for {
 			s.next++
-			id := fmt.Sprintf("variable-%d", s.next)
+			id := "variable-" + strconv.FormatUint(s.next, 10)
 			if _, exists := used[id]; exists {
 				continue
 			}
@@ -266,84 +252,58 @@ func (s *Store) AppendPairs(rows []Variable, pairs []Pair) []Variable {
 	return rows
 }
 
-// Proposal overlays edited row buffers onto current host rows. An empty target
+// ApplyProposal validates indexed host rows and invokes patch for each row
+// whose buffered draft differs from the synced source, letting callers apply
+// edits directly into their own single result slice without an intermediate copy.
+func (s *Store) ApplyProposal(count int, at func(int) Variable, target string, patch func(i int, setKey bool, key string, setValue bool, value string)) (int, bool) {
+	positions, valid := RowPositions(count, at)
+	idx, found := positions[target]
+	if !valid || target != "" && !found {
+		return -1, false
+	}
+	for _, base := range s.source {
+		i, present := positions[base.ID]
+		if !present {
+			continue
+		}
+		r := s.rows[base.ID]
+		if r == nil {
+			continue
+		}
+		setKey := r.Key != base.Key
+		setValue := r.Value != base.Value
+		if (setKey || setValue) && patch != nil {
+			patch(i, setKey, r.Key, setValue, r.Value)
+		}
+	}
+	return idx, true
+}
+
+// Proposal overlays edited row buffers onto indexed host rows. An empty target
 // denotes a list-level action; a non-empty target requires that ID to survive.
-func (s *Store) Proposal(values []Variable, target string) ([]Variable, int, bool) {
-	return ProposalFunc(s, values, target, identityVariable)
-}
-
-// ProposalFunc overlays edited row buffers onto caller-typed host rows.
-func ProposalFunc[V any](s *Store, values []V, target string, read func(V) Variable) ([]Variable, int, bool) {
-	positions, valid := RowPositionsFunc(values, read)
-	at, found := positions[target]
-	if !valid || target != "" && !found {
+func (s *Store) Proposal(count int, at func(int) Variable, target string) ([]Variable, int, bool) {
+	next := make([]Variable, count)
+	for i := range count {
+		next[i] = at(i)
+	}
+	idx, ok := s.ApplyProposal(count, at, target, func(i int, setKey bool, key string, setValue bool, value string) {
+		if setKey {
+			next[i].Key = key
+		}
+		if setValue {
+			next[i].Value = value
+		}
+	})
+	if !ok {
 		return nil, -1, false
 	}
-	next := cloneVariables(values, read)
-	for _, base := range s.source {
-		i, present := positions[base.ID]
-		if !present {
-			continue
-		}
-		r := s.rows[base.ID]
-		if r == nil {
-			continue
-		}
-		if r.Key != base.Key {
-			next[i].Key = r.Key
-		}
-		if r.Value != base.Value {
-			next[i].Value = r.Value
-		}
-	}
-	return next, at, true
-}
-
-// ProposalMapped overlays edited row buffers directly into a single caller-typed
-// slice without allocating an intermediate []Variable copy.
-func ProposalMapped[V any](s *Store, values []V, target string, read func(V) Variable, write func(Variable) V) ([]V, int, bool) {
-	positions, valid := RowPositionsFunc(values, read)
-	at, found := positions[target]
-	if !valid || target != "" && !found {
-		return nil, -1, false
-	}
-	next := make([]V, len(values))
-	copy(next, values)
-	for _, base := range s.source {
-		i, present := positions[base.ID]
-		if !present {
-			continue
-		}
-		r := s.rows[base.ID]
-		if r == nil {
-			continue
-		}
-		row := read(next[i])
-		changed := false
-		if r.Key != base.Key {
-			row.Key = r.Key
-			changed = true
-		}
-		if r.Value != base.Value {
-			row.Value = r.Value
-			changed = true
-		}
-		if changed {
-			next[i] = write(row)
-		}
-	}
-	return next, at, true
+	return next, idx, true
 }
 
 // ProposeAdd builds a replacement list with one newly appended blank row and
 // records focus and deferred-validation state for that row.
-func (s *Store) ProposeAdd(values []Variable) ([]Variable, string, bool) {
-	return ProposeAddFunc(s, values, identityVariable)
-}
-
-// ProposeAddFunc is the caller-typed variant of ProposeAdd.
-func ProposeAddFunc[V any](s *Store, values []V, read func(V) Variable) ([]Variable, string, bool) {
-	next, _, ok := ProposalFunc(s, values, "", read)
+func (s *Store) ProposeAdd(count int, at func(int) Variable) ([]Variable, string, bool) {
+	next, _, ok := s.Proposal(count, at, "")
 	if !ok {
 		return nil, "", false
 	}
@@ -356,23 +316,20 @@ func ProposeAddFunc[V any](s *Store, values []V, read func(V) Variable) ([]Varia
 
 // ProposeRemove builds a replacement list with row id deleted and records the
 // post-removal focus target (preceding row, next row, or add button).
-func (s *Store) ProposeRemove(values []Variable, id string) ([]Variable, bool) {
-	return ProposeRemoveFunc(s, values, id, identityVariable)
-}
-
-// ProposeRemoveFunc is the caller-typed variant of ProposeRemove.
-func ProposeRemoveFunc[V any](s *Store, values []V, id string, read func(V) Variable) ([]Variable, bool) {
+func (s *Store) ProposeRemove(count int, at func(int) Variable, id string) ([]Variable, bool) {
 	if id == "" {
 		return nil, false
 	}
-	next, at, ok := ProposalFunc(s, values, id, read)
+	next, idx, ok := s.Proposal(count, at, id)
 	if !ok {
 		return nil, false
 	}
-	next = slices.Delete(next, at, at+1)
+	copy(next[idx:], next[idx+1:])
+	next[len(next)-1] = Variable{}
+	next = next[:len(next)-1]
 	s.focus = FocusPlan{RemovedID: id}
 	if len(next) > 0 {
-		s.focus.TargetID = next[max(0, at-1)].ID
+		s.focus.TargetID = next[max(0, idx-1)].ID
 	}
 	return next, true
 }
@@ -413,17 +370,11 @@ func (s *Store) CloseImport() {
 // ReconcilePendingImport checks whether the host adopted the pending import
 // proposal verbatim. Adopted imports close and clear the draft; rejected imports
 // retain the draft so the host or caller can surface an error.
-func (s *Store) ReconcilePendingImport(values []Variable) ImportOutcome {
-	return ReconcilePendingImportFunc(s, values, identityVariable)
-}
-
-// ReconcilePendingImportFunc is the zero-allocation caller-typed variant of
-// ReconcilePendingImport.
-func ReconcilePendingImportFunc[V any](s *Store, values []V, read func(V) Variable) ImportOutcome {
+func (s *Store) ReconcilePendingImport(count int, at func(int) Variable) ImportOutcome {
 	if s == nil || s.PendingImport == nil {
 		return ImportNone
 	}
-	adopted := equalVariables(s.PendingImport, values, read)
+	adopted := equalVariables(s.PendingImport, count, at)
 	s.PendingImport = nil
 	if adopted {
 		s.Importing, s.PasteText, s.ImportError = false, "", ""
@@ -435,12 +386,7 @@ func ReconcilePendingImportFunc[V any](s *Store, values []V, read func(V) Variab
 // PrepareImport parses PasteText, checks emptiness and key conflicts against
 // current host rows (with pending edits overlaid), appends new variables, and
 // arms PendingImport for adoption verification.
-func (s *Store) PrepareImport(values []Variable) ImportResult {
-	return PrepareImportFunc(s, values, identityVariable)
-}
-
-// PrepareImportFunc is the caller-typed variant of PrepareImport.
-func PrepareImportFunc[V any](s *Store, values []V, read func(V) Variable) ImportResult {
+func (s *Store) PrepareImport(count int, at func(int) Variable) ImportResult {
 	parsed, err := Parse(s.PasteText)
 	if err != nil {
 		var p *Problem
@@ -450,7 +396,7 @@ func PrepareImportFunc[V any](s *Store, values []V, read func(V) Variable) Impor
 	if len(parsed) == 0 {
 		return ImportResult{Status: ImportEmpty}
 	}
-	next, _, ok := ProposalFunc(s, values, "", read)
+	next, _, ok := s.Proposal(count, at, "")
 	if !ok {
 		return ImportResult{Status: ImportInvalidIDs}
 	}
@@ -462,7 +408,7 @@ func PrepareImportFunc[V any](s *Store, values []V, read func(V) Variable) Impor
 		}
 	}
 	next = s.AppendPairs(next, parsed)
-	s.PendingImport = slices.Clone(next)
+	s.PendingImport = append([]Variable(nil), next...)
 	return ImportResult{Status: ImportOK, Proposed: next}
 }
 

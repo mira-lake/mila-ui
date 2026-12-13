@@ -2,7 +2,8 @@ package chartcore
 
 import (
 	"math"
-	"slices"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // FontKey identifies the typography parameters that affect measured tick widths.
@@ -54,7 +55,7 @@ func (f *AxisFitState) NeedsCategoriesMeasure(key AxisMeasureKey, tickCount int)
 
 // NeedsNumericBottomMeasure reports whether FitNumericBottom would call measure for key and ticks.
 func (f *AxisFitState) NeedsNumericBottomMeasure(key AxisMeasureKey, ticks []Tick) bool {
-	return len(ticks) > 1 && (f.MeasureKey != key || !slices.Equal(f.NumericTicks, ticks) || len(f.Widths) != len(ticks))
+	return len(ticks) > 1 && (f.MeasureKey != key || !ticksEqualExact(f.NumericTicks, ticks) || len(f.Widths) != len(ticks))
 }
 
 // NeedsTrendXMeasure reports whether FitTrendX would call measure for key and pointCount.
@@ -84,43 +85,15 @@ func (f *AxisFitState) EstimatedWidth(winW, rootW float32, horizontal bool) floa
 // FitCategories measures category ticks on key changes and returns the thinned
 // tick slice fitting plotW along with the immutable width snapshot.
 func (f *AxisFitState) FitCategories(key AxisMeasureKey, ticks []Tick, plotW float32, measure func(string) float32) ([]Tick, []float32) {
-	if len(ticks) <= 1 {
-		if f.MeasureKey != key || !SameTickSlice(f.Fitted, ticks) || f.FittedW != plotW {
-			f.FittedGen++
-		}
-		f.MeasureKey, f.NumericTicks, f.Widths, f.MaxW, f.FittedW, f.Fitted = key, nil, nil, 0, plotW, ticks
-		return ticks, nil
-	}
-	if f.NeedsCategoriesMeasure(key, len(ticks)) {
-		// Allocate a fresh slice so any Draw callback from an earlier pass keeps
-		// its own immutable measurement snapshot.
-		widths := make([]float32, len(ticks))
-		maxW := float32(0)
-		for i, tick := range ticks {
-			var w float32
-			if measure != nil {
-				w = measure(tick.Label)
-			}
-			widths[i] = w
-			maxW = max(maxW, w)
-		}
-		f.MeasureKey = key
-		f.NumericTicks = nil
-		f.Widths = widths
-		f.MaxW = maxW
-		f.FittedW = -1
-	}
-	if f.FittedW == plotW && f.Fitted != nil {
-		return f.Fitted, f.Widths
-	}
-	f.Fitted = SelectCategoryTicks(ticks, f.Widths, plotW)
-	f.FittedW = plotW
-	f.FittedGen++
-	return f.Fitted, f.Widths
+	return f.fitTickAxis(key, ticks, plotW, measure, false)
 }
 
 // FitNumericBottom measures horizontal numeric value ticks and thins them to fit plotW.
 func (f *AxisFitState) FitNumericBottom(key AxisMeasureKey, ticks []Tick, plotW float32, measure func(string) float32) ([]Tick, []float32) {
+	return f.fitTickAxis(key, ticks, plotW, measure, true)
+}
+
+func (f *AxisFitState) fitTickAxis(key AxisMeasureKey, ticks []Tick, plotW float32, measure func(string) float32, numeric bool) ([]Tick, []float32) {
 	if len(ticks) <= 1 {
 		if f.MeasureKey != key || !SameTickSlice(f.Fitted, ticks) || f.FittedW != plotW {
 			f.FittedGen++
@@ -128,7 +101,11 @@ func (f *AxisFitState) FitNumericBottom(key AxisMeasureKey, ticks []Tick, plotW 
 		f.MeasureKey, f.NumericTicks, f.Widths, f.MaxW, f.FittedW, f.Fitted = key, nil, nil, 0, plotW, ticks
 		return ticks, nil
 	}
-	if f.NeedsNumericBottomMeasure(key, ticks) {
+	needsMeasure := f.NeedsCategoriesMeasure(key, len(ticks))
+	if numeric {
+		needsMeasure = f.NeedsNumericBottomMeasure(key, ticks)
+	}
+	if needsMeasure {
 		// Allocate a fresh slice so any Draw callback from an earlier pass keeps
 		// its own immutable measurement snapshot.
 		widths := make([]float32, len(ticks))
@@ -142,7 +119,11 @@ func (f *AxisFitState) FitNumericBottom(key AxisMeasureKey, ticks []Tick, plotW 
 			maxW = max(maxW, w)
 		}
 		f.MeasureKey = key
-		f.NumericTicks = slices.Clone(ticks)
+		if numeric {
+			f.NumericTicks = cloneTicks(ticks)
+		} else {
+			f.NumericTicks = nil
+		}
 		f.Widths = widths
 		f.MaxW = maxW
 		f.FittedW = -1
@@ -299,7 +280,7 @@ func SelectTrendXTicks(points []TrendPoint, xs []float32, widths []float32, maxW
 		}
 		return []Tick{{At: xs[0], Label: points[0].Label}}
 	}
-	if plotW <= 0 || math.IsNaN(float64(plotW)) || math.IsInf(float64(plotW), 0) {
+	if !kernelbase.PosFinite32(plotW) {
 		plotW = 600
 	}
 	const minGap = float32(6)
@@ -371,6 +352,27 @@ func SameTickSlice(a, b []Tick) bool {
 		}
 	}
 	return true
+}
+
+func ticksEqualExact(a, b []Tick) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func cloneTicks(ticks []Tick) []Tick {
+	if ticks == nil {
+		return nil
+	}
+	out := make([]Tick, len(ticks))
+	copy(out, ticks)
+	return out
 }
 
 // PaletteIndex maps an arbitrary signed slot index onto [0, paletteLen).

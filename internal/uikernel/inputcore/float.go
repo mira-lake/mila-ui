@@ -1,6 +1,10 @@
 package inputcore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 const (
 	// FloatHorizontalPad is the default horizontal inset for floating-label inputs.
@@ -31,9 +35,7 @@ const (
 )
 
 // Rect is a pure 2D rectangle in logical DIP coordinates.
-type Rect struct {
-	X, Y, W, H float32
-}
+type Rect = kernelbase.Rect
 
 // FloatMetrics describes vertical dimensions and label offset for FloatInside.
 type FloatMetrics struct {
@@ -88,22 +90,19 @@ type FloatFocusRingGeometry struct {
 }
 
 // PathOpKind identifies one vector path command emitted for a notched border.
-type PathOpKind uint8
+type PathOpKind = kernelbase.PathOpKind
 
 const (
 	// PathMoveTo starts a subpath at (X, Y).
-	PathMoveTo PathOpKind = iota
+	PathMoveTo = kernelbase.PathMoveTo
 	// PathLineTo adds a straight segment to (X, Y).
-	PathLineTo
+	PathLineTo = kernelbase.PathLineTo
 	// PathCubeTo adds a cubic Bezier segment with controls (X1, Y1), (X2, Y2) to (X, Y).
-	PathCubeTo
+	PathCubeTo = kernelbase.PathCubeTo
 )
 
 // PathOp is one stack-allocated drawing command in a NotchedRectPath.
-type PathOp struct {
-	Kind                 PathOpKind
-	X1, Y1, X2, Y2, X, Y float32
-}
+type PathOp = kernelbase.PathOp
 
 // NotchedRectPath holds up to 10 path commands tracing an inset-aligned rounded
 // rectangle outline with an opening along its top edge. When UseFallback is
@@ -115,40 +114,18 @@ type NotchedRectPath struct {
 	UseFallback bool
 }
 
-func isFinite32(v float32) bool {
-	f := float64(v)
-	return !math.IsNaN(f) && !math.IsInf(f, 0)
-}
-
-func sanitizeNonNeg32(v float32) float32 {
-	if !isFinite32(v) || v < 0 {
-		return 0
-	}
-	return v
-}
-
-func clampUnit32(v float32) float32 {
-	if !isFinite32(v) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
-}
-
 // ComputeFloatTrailingLayout calculates trailing insets and reveal button
 // sizing from controlHeight, iconSize, and spaceInline using float32 arithmetic
 // with overflow clamping for extreme inputs.
 func ComputeFloatTrailingLayout(controlHeight, iconSize, spaceInline float32, hasEndIcon, hasReveal bool) FloatTrailingLayout {
-	h := sanitizeNonNeg32(controlHeight)
-	icon := sanitizeNonNeg32(iconSize)
-	space := sanitizeNonNeg32(spaceInline)
+	h := kernelbase.NonNegFinite32(controlHeight)
+	icon := kernelbase.NonNegFinite32(iconSize)
+	space := kernelbase.NonNegFinite32(spaceInline)
 	revealSide := max(float32(0), h-8)
 	switch {
 	case hasEndIcon && hasReveal:
 		total := FloatIconGap + icon + space + revealSide + floatRevealOuterPad
-		if !isFinite32(total) {
+		if !kernelbase.IsFinite32(total) {
 			total = math.MaxFloat32
 		}
 		return FloatTrailingLayout{
@@ -162,7 +139,7 @@ func ComputeFloatTrailingLayout(controlHeight, iconSize, spaceInline float32, ha
 		}
 	case hasEndIcon:
 		total := FloatIconGap + icon + FloatHorizontalPad
-		if !isFinite32(total) {
+		if !kernelbase.IsFinite32(total) {
 			total = math.MaxFloat32
 		}
 		return FloatTrailingLayout{
@@ -175,7 +152,7 @@ func ComputeFloatTrailingLayout(controlHeight, iconSize, spaceInline float32, ha
 		}
 	case hasReveal:
 		total := floatTrailingText + floatTrailingText + revealSide + floatRevealOuterPad
-		if !isFinite32(total) {
+		if !kernelbase.IsFinite32(total) {
 			total = math.MaxFloat32
 		}
 		return FloatTrailingLayout{
@@ -226,8 +203,8 @@ func FloatInsideMetrics(size FloatSizeClass) FloatMetrics {
 // FloatNotchOffsetY computes the vertical translation required to center a
 // raised FloatNotch label on the top border line.
 func FloatNotchOffsetY(controlHeight, borderWidth float32, isSmall, underlined bool) float32 {
-	ph := sanitizeNonNeg32(controlHeight)
-	bw := sanitizeNonNeg32(borderWidth)
+	ph := kernelbase.NonNegFinite32(controlHeight)
+	bw := kernelbase.NonNegFinite32(borderWidth)
 	if underlined {
 		ph -= bw
 	}
@@ -235,11 +212,7 @@ func FloatNotchOffsetY(controlHeight, borderWidth float32, isSmall, underlined b
 	if isSmall {
 		targetY = floatNotchSmallCenterY
 	}
-	out := targetY - ph*0.5
-	if !isFinite32(out) {
-		return 0
-	}
-	return out
+	return kernelbase.FiniteOrZero32(targetY - ph*0.5)
 }
 
 // FloatPlaceholderAlpha reports whether placeholder text should be rendered and
@@ -248,7 +221,7 @@ func FloatPlaceholderAlpha(floatProgress float32, hasLabel bool) (show bool, alp
 	if !hasLabel {
 		return true, 1
 	}
-	p := clampUnit32(floatProgress)
+	p := kernelbase.Clamp01(floatProgress)
 	if p <= 0.5 {
 		return false, 0
 	}
@@ -261,9 +234,9 @@ func FloatPlaceholderAlpha(floatProgress float32, hasLabel bool) (show bool, alp
 // ComputeFloatInsideLabelTransform computes the floating label transform for
 // FloatInside.
 func ComputeFloatInsideLabelTransform(floatProgress, insideOffsetY float32, rtl bool) FloatLabelTransform {
-	p := clampUnit32(floatProgress)
+	p := kernelbase.Clamp01(floatProgress)
 	offY := float32(0)
-	if isFinite32(insideOffsetY) {
+	if kernelbase.IsFinite32(insideOffsetY) {
 		offY = insideOffsetY * p
 	}
 	originX := float32(0)
@@ -280,15 +253,15 @@ func ComputeFloatInsideLabelTransform(floatProgress, insideOffsetY float32, rtl 
 // ComputeFloatNotchLabelTransform computes the floating label transform and
 // animated end inset for FloatNotch using float32 evaluation order.
 func ComputeFloatNotchLabelTransform(floatProgress, notchOffsetY, raisedStart, raisedEnd, restStart, restEnd float32, rtl bool) FloatLabelTransform {
-	p := clampUnit32(floatProgress)
+	p := kernelbase.Clamp01(floatProgress)
 	offY := float32(0)
-	if isFinite32(notchOffsetY) {
+	if kernelbase.IsFinite32(notchOffsetY) {
 		offY = notchOffsetY * p
 	}
-	rs := sanitizeNonNeg32(raisedStart)
-	re := sanitizeNonNeg32(raisedEnd)
-	st := sanitizeNonNeg32(restStart)
-	en := sanitizeNonNeg32(restEnd)
+	rs := kernelbase.NonNegFinite32(raisedStart)
+	re := kernelbase.NonNegFinite32(raisedEnd)
+	st := kernelbase.NonNegFinite32(restStart)
+	en := kernelbase.NonNegFinite32(restEnd)
 	shiftX := st - rs
 	dir := float32(1)
 	originX := float32(0)
@@ -296,12 +269,9 @@ func ComputeFloatNotchLabelTransform(floatProgress, notchOffsetY, raisedStart, r
 		dir = -1
 		originX = 1
 	}
-	tx := dir * shiftX * (1 - p)
-	if !isFinite32(tx) {
-		tx = 0
-	}
+	tx := kernelbase.FiniteOrZero32(dir * shiftX * (1 - p))
 	curEnd := re + (en-re+shiftX)*(1-p)
-	if !isFinite32(curEnd) || curEnd < 0 {
+	if !kernelbase.IsFinite32(curEnd) || curEnd < 0 {
 		curEnd = re
 	}
 	return FloatLabelTransform{
@@ -316,7 +286,7 @@ func ComputeFloatNotchLabelTransform(floatProgress, notchOffsetY, raisedStart, r
 // FloatNotchOpen maps floatProgress into the [0, 1] top-border opening ramp,
 // remaining closed until floatProgress passes 0.35.
 func FloatNotchOpen(floatProgress float32) float32 {
-	if !isFinite32(floatProgress) || floatProgress <= floatNotchOpenStart {
+	if !kernelbase.IsFinite32(floatProgress) || floatProgress <= floatNotchOpenStart {
 		return 0
 	}
 	if floatProgress >= 1 {
@@ -332,9 +302,9 @@ func FloatNotchOpen(floatProgress float32) float32 {
 // so the cutout follows inherited Font(), LetterSpacing(), locale shaping, and
 // single-line ellipsis truncation without re-shaping text during paint.
 func (s FloatNotchSpec) GapBounds(r Rect, laidLabelW float32) (start, end float32, ok bool) {
-	open := clampUnit32(s.Open)
-	if open <= 0 || !isFinite32(r.X) || !isFinite32(r.Y) || !isFinite32(r.W) || !isFinite32(r.H) ||
-		!isFinite32(laidLabelW) || !isFinite32(s.RaisedStart) || !isFinite32(s.RaisedEnd) || !isFinite32(s.Radius) {
+	open := kernelbase.Clamp01(s.Open)
+	if open <= 0 || !kernelbase.IsFiniteRect(r) ||
+		!kernelbase.IsFinite32(laidLabelW) || !kernelbase.IsFinite32(s.RaisedStart) || !kernelbase.IsFinite32(s.RaisedEnd) || !kernelbase.IsFinite32(s.Radius) {
 		return 0, 0, false
 	}
 	if r.W <= 0 || laidLabelW <= 0 {
@@ -345,11 +315,11 @@ func (s FloatNotchSpec) GapBounds(r Rect, laidLabelW float32) (start, end float3
 	radius := max(float32(0), s.Radius)
 
 	boxW := max(float32(0), r.W-raisedStart-raisedEnd)
-	if !isFinite32(boxW) || boxW <= 0 {
+	if !kernelbase.PosFinite32(boxW) {
 		return 0, 0, false
 	}
 	renderedW := min(laidLabelW, boxW) * floatLabelScale
-	if !isFinite32(renderedW) || renderedW <= 0 {
+	if !kernelbase.PosFinite32(renderedW) {
 		return 0, 0, false
 	}
 
@@ -364,7 +334,7 @@ func (s FloatNotchSpec) GapBounds(r Rect, laidLabelW float32) (start, end float3
 
 	minX := r.X + radius + 1
 	maxX := r.X + r.W - radius - 1
-	if !isFinite32(fullStart) || !isFinite32(fullEnd) || !isFinite32(minX) || !isFinite32(maxX) {
+	if !kernelbase.IsFinite32(fullStart) || !kernelbase.IsFinite32(fullEnd) || !kernelbase.IsFinite32(minX) || !kernelbase.IsFinite32(maxX) {
 		return 0, 0, false
 	}
 	fullStart = max(fullStart, minX)
@@ -377,7 +347,7 @@ func (s FloatNotchSpec) GapBounds(r Rect, laidLabelW float32) (start, end float3
 	half := (fullEnd - fullStart) * 0.5 * open
 	start = mid - half
 	end = mid + half
-	if !isFinite32(mid) || !isFinite32(half) || !isFinite32(start) || !isFinite32(end) || end <= start {
+	if !kernelbase.IsFinite32(mid) || !kernelbase.IsFinite32(half) || !kernelbase.IsFinite32(start) || !kernelbase.IsFinite32(end) || end <= start {
 		return 0, 0, false
 	}
 	return start, end, true
@@ -387,15 +357,12 @@ func (s FloatNotchSpec) GapBounds(r Rect, laidLabelW float32) (start, end float3
 // rectangles, corner radii, and round-cap gap insets around r using float32
 // arithmetic with explicit overflow fallback.
 func ComputeFloatFocusRingGeometry(r Rect, radius, offset, width float32) FloatFocusRingGeometry {
-	if !isFinite32(r.X) || !isFinite32(r.Y) || !isFinite32(r.W) || !isFinite32(r.H) {
+	if !kernelbase.IsFiniteRect(r) {
 		return FloatFocusRingGeometry{}
 	}
-	rad := sanitizeNonNeg32(radius)
-	off := float32(0)
-	if isFinite32(offset) {
-		off = offset
-	}
-	w := sanitizeNonNeg32(width)
+	rad := kernelbase.NonNegFinite32(radius)
+	off := kernelbase.FiniteOrZero32(offset)
+	w := kernelbase.NonNegFinite32(width)
 	expand := off + w
 	outer := Rect{
 		X: r.X - expand,
@@ -412,10 +379,10 @@ func ComputeFloatFocusRingGeometry(r Rect, radius, offset, width float32) FloatF
 		H: outer.H + 2*haloW,
 	}
 	haloRadius := max(float32(0), ringRadius+haloW)
-	if !isFinite32(expand) ||
-		!isFinite32(outer.X) || !isFinite32(outer.Y) || !isFinite32(outer.W) || !isFinite32(outer.H) ||
-		!isFinite32(halo.X) || !isFinite32(halo.Y) || !isFinite32(halo.W) || !isFinite32(halo.H) ||
-		!isFinite32(ringRadius) || !isFinite32(haloRadius) {
+	if !kernelbase.IsFinite32(expand) ||
+		!kernelbase.IsFiniteRect(outer) ||
+		!kernelbase.IsFiniteRect(halo) ||
+		!kernelbase.IsFinite32(ringRadius) || !kernelbase.IsFinite32(haloRadius) {
 		return FloatFocusRingGeometry{}
 	}
 	return FloatFocusRingGeometry{
@@ -436,8 +403,8 @@ func ComputeFloatFocusRingGeometry(r Rect, radius, offset, width float32) FloatF
 // (NotchedRectPath{UseFallback: true}, true) when the clamped gap collapses so
 // the caller should stroke an unbroken rounded rectangle.
 func BuildNotchedRectPath(r Rect, radius, width, gapStart, gapEnd float32) (NotchedRectPath, bool) {
-	if !isFinite32(r.X) || !isFinite32(r.Y) || !isFinite32(r.W) || !isFinite32(r.H) ||
-		!isFinite32(radius) || !isFinite32(width) || !isFinite32(gapStart) || !isFinite32(gapEnd) {
+	if !kernelbase.IsFiniteRect(r) ||
+		!kernelbase.IsFinite32(radius) || !kernelbase.IsFinite32(width) || !kernelbase.IsFinite32(gapStart) || !kernelbase.IsFinite32(gapEnd) {
 		return NotchedRectPath{}, false
 	}
 	if r.W <= 0 || r.H <= 0 || width <= 0 {
@@ -446,14 +413,14 @@ func BuildNotchedRectPath(r Rect, radius, width, gapStart, gapEnd float32) (Notc
 	half := width * 0.5
 	x0, y0 := r.X+half, r.Y+half
 	x1, y1 := r.X+r.W-half, r.Y+r.H-half
-	if !isFinite32(x0) || !isFinite32(y0) || !isFinite32(x1) || !isFinite32(y1) || x1 <= x0 || y1 <= y0 {
+	if !kernelbase.IsFinite32(x0) || !kernelbase.IsFinite32(y0) || !kernelbase.IsFinite32(x1) || !kernelbase.IsFinite32(y1) || x1 <= x0 || y1 <= y0 {
 		return NotchedRectPath{}, false
 	}
 
 	cr := max(float32(0), radius-half)
 	spanW := (x1 - x0) * 0.5
 	spanH := (y1 - y0) * 0.5
-	if !isFinite32(spanW) || !isFinite32(spanH) {
+	if !kernelbase.IsFinite32(spanW) || !kernelbase.IsFinite32(spanH) {
 		return NotchedRectPath{}, false
 	}
 	cr = min(cr, min(spanW, spanH))
@@ -462,7 +429,7 @@ func BuildNotchedRectPath(r Rect, radius, width, gapStart, gapEnd float32) (Notc
 	maxGap := x1 - cr
 	gs := max(gapStart, minGap)
 	ge := min(gapEnd, maxGap)
-	if !isFinite32(gs) || !isFinite32(ge) || ge <= gs {
+	if !kernelbase.IsFinite32(gs) || !kernelbase.IsFinite32(ge) || ge <= gs {
 		return NotchedRectPath{UseFallback: true}, true
 	}
 

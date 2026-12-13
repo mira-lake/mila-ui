@@ -68,10 +68,6 @@ type CompanionPrefs struct {
 	Hidden         map[string]bool `json:"hidden,omitempty"`
 }
 
-func companionCardID(c CompanionCard) string { return c.ID }
-
-func companionCardDefaultHidden(c CompanionCard) bool { return c.DefaultHidden }
-
 // Clone returns a deep copy of p so callers can store or serialize a snapshot
 // without aliasing Order or Hidden.
 func (p *CompanionPrefs) Clone() CompanionPrefs {
@@ -101,7 +97,12 @@ func (p *CompanionPrefs) EnsureDefaults(cards []CompanionCard) {
 // cards (those absent from both Order and Hidden) without overwriting explicit
 // Hidden entries.
 func (p *CompanionPrefs) Normalize(cards []CompanionCard) {
-	threadcore.NormalizeCompanionPrefs((*threadcore.CompanionPrefs)(p), cards, companionCardID, companionCardDefaultHidden)
+	threadcore.NormalizeCompanionPrefs(
+		(*threadcore.CompanionPrefs)(p),
+		len(cards),
+		func(i int) string { return cards[i].ID },
+		func(i int) bool { return cards[i].DefaultHidden },
+	)
 }
 
 // IsVisible reports whether the card with id is enabled for display.
@@ -119,16 +120,41 @@ func (p *CompanionPrefs) SetVisible(id string, visible bool) {
 // Callers must treat the returned slice as read-only because it aliases cards
 // directly when cards already match declaration order.
 func (p *CompanionPrefs) OrderedCards(cards []CompanionCard) []CompanionCard {
-	return threadcore.OrderCompanionItems((*threadcore.CompanionPrefs)(p), cards, companionCardID)
+	indices, inOrder := threadcore.OrderCompanionItemIndices(
+		(*threadcore.CompanionPrefs)(p),
+		len(cards),
+		func(i int) string { return cards[i].ID },
+	)
+	if inOrder {
+		return cards
+	}
+	if len(indices) == 0 {
+		return nil
+	}
+	out := make([]CompanionCard, len(indices))
+	for i, idx := range indices {
+		out[i] = cards[idx]
+	}
+	return out
 }
 
 // AnyVisible reports whether at least one card in cards is currently visible.
 func (p *CompanionPrefs) AnyVisible(cards []CompanionCard) bool {
-	return threadcore.AnyCompanionVisible((*threadcore.CompanionPrefs)(p), cards, companionCardID)
+	return threadcore.AnyCompanionVisible(
+		(*threadcore.CompanionPrefs)(p),
+		len(cards),
+		func(i int) string { return cards[i].ID },
+	)
 }
 
 func (p *CompanionPrefs) applySubsetMove(ordered []CompanionCard, from, to int) {
-	threadcore.ApplyCompanionSubsetMove((*threadcore.CompanionPrefs)(p), ordered, companionCardID, from, to)
+	threadcore.ApplyCompanionSubsetMove(
+		(*threadcore.CompanionPrefs)(p),
+		len(ordered),
+		func(i int) string { return ordered[i].ID },
+		from,
+		to,
+	)
 }
 
 // CompanionState retains per-session transient overlay, configuration popover,

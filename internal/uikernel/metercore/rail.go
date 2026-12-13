@@ -8,11 +8,7 @@ import (
 
 // PoolItemKey uniquely identifies a pool element in a rail by explicit ID
 // occurrence or anonymous position.
-type PoolItemKey struct {
-	Explicit bool
-	ID       string
-	Occ      int
-}
+type PoolItemKey = OccurrenceKey
 
 // RailSource identifies a resolved pool source with an explicit presence bit
 // because the zero PoolItemKey collides with the first anonymous pool.
@@ -361,10 +357,10 @@ func ComputePopoverLayout(viewportW, viewportH float32, rootBounds, anchorBounds
 	)
 	vw := max(float32(0), viewportW)
 	vh := max(float32(0), viewportH)
-	if !IsFinite(vw) {
+	if !IsFinite32(vw) {
 		vw = 0
 	}
-	if !IsFinite(vh) {
+	if !IsFinite32(vh) {
 		vh = 0
 	}
 	availW := max(float32(1), vw-2*edgeMargin)
@@ -373,7 +369,7 @@ func ComputePopoverLayout(viewportW, viewportH float32, rootBounds, anchorBounds
 	w := PositiveOr(desiredW, availW)
 	effWidth := min(w, availW)
 	useAnchored := true
-	if FinitePositive(anchorBounds.W) && IsFinite(anchorBounds.X) {
+	if FinitePositive32(anchorBounds.W) && IsFinite32(anchorBounds.X) {
 		roomEnd := vw - (anchorBounds.X + anchorBounds.W) - marginStart - edgeMargin
 		roomStart := anchorBounds.X - marginStart - edgeMargin
 		bestSide := max(roomEnd, roomStart)
@@ -387,12 +383,12 @@ func ComputePopoverLayout(viewportW, viewportH float32, rootBounds, anchorBounds
 	}
 
 	effMaxH := availH
-	if FinitePositive(desiredMaxH) {
+	if FinitePositive32(desiredMaxH) {
 		effMaxH = min(desiredMaxH, availH)
 	}
 
 	anchor := PopoverAnchorTop
-	if FinitePositive(rootBounds.H) && FinitePositive(anchorBounds.H) && IsFinite(rootBounds.Y) && IsFinite(anchorBounds.Y) {
+	if FinitePositive32(rootBounds.H) && FinitePositive32(anchorBounds.H) && IsFinite32(rootBounds.Y) && IsFinite32(anchorBounds.Y) {
 		relY := (anchorBounds.Y + anchorBounds.H/2 - rootBounds.Y) / rootBounds.H
 		switch {
 		case relY >= 0.65:
@@ -409,12 +405,12 @@ func ComputePopoverLayout(viewportW, viewportH float32, rootBounds, anchorBounds
 	var absLeft, absTop float32
 	if !useAnchored {
 		ax := anchorBounds.X
-		if !IsFinite(ax) {
+		if !IsFinite32(ax) {
 			ax = 0
 		}
 		absLeft = max(edgeMargin, min(vw-edgeMargin-effWidth, ax))
 		absTop = edgeMargin
-		if FinitePositive(anchorBounds.H) && IsFinite(anchorBounds.Y) {
+		if FinitePositive32(anchorBounds.H) && IsFinite32(anchorBounds.Y) {
 			absTop = max(edgeMargin, min(vh-edgeMargin-effMaxH, anchorBounds.Y))
 		}
 	}
@@ -454,7 +450,7 @@ type BottomAlignAction struct {
 // schedule an immediate measurement frame, or snap scroll position to bottom.
 func (s *BottomAlignState) Step(viewportH float32, poolCount int, scrollY, scrollMaxY float32) BottomAlignAction {
 	var act BottomAlignAction
-	if FinitePositive(viewportH) {
+	if FinitePositive32(viewportH) {
 		if math.Abs(float64(viewportH-s.LastViewportH)) > 0.5 {
 			s.LastViewportH = viewportH
 			act.Invalidate = true
@@ -468,7 +464,7 @@ func (s *BottomAlignState) Step(viewportH float32, poolCount int, scrollY, scrol
 		s.MeasuredOnce = true
 		act.ScheduleImmediate = true
 	}
-	if FinitePositive(scrollMaxY) && scrollMaxY > 0.5 {
+	if FinitePositive32(scrollMaxY) && scrollMaxY > 0.5 {
 		if !s.DidInitialBottomScroll {
 			s.DidInitialBottomScroll = true
 			s.WasAtBottom = true
@@ -495,19 +491,10 @@ func (s *BottomAlignState) Step(viewportH float32, poolCount int, scrollY, scrol
 
 // RailScrollIndicators reports whether scroll content overflows above and below.
 func RailScrollIndicators(scrollY, scrollMaxY float32) (hasAbove, hasBelow bool) {
-	if !IsFinite(scrollY) || !IsFinite(scrollMaxY) {
+	if !IsFinite32(scrollY) || !IsFinite32(scrollMaxY) {
 		return false, false
 	}
 	return scrollY > 2, scrollMaxY > 2 && scrollY < scrollMaxY-2
-}
-
-// RailAnchorClipped reports whether anchorBounds lies completely outside the
-// vertical span of rootBounds.
-func RailAnchorClipped(rootBounds, anchorBounds Rect) bool {
-	if !FinitePositive(rootBounds.H) || !FinitePositive(anchorBounds.H) {
-		return false
-	}
-	return anchorBounds.Y+anchorBounds.H <= rootBounds.Y+0.5 || anchorBounds.Y >= rootBounds.Y+rootBounds.H-0.5
 }
 
 // RailItemTargetX returns the horizontal nudge offset in DIPs for a rail pool item.

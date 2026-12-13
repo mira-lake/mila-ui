@@ -1,107 +1,28 @@
 package menucore
 
-import "strconv"
-
-const (
-	// smallTrackLimit uses an inline stack-resident array before promoting to a
-	// map so small menus avoid heap allocations while large menus stay O(N).
-	smallTrackLimit = 16
-	// maxRetainedTrackEntries caps map capacity retained across resets so a
-	// single oversized menu never pins a large backing table indefinitely.
-	maxRetainedTrackEntries = 256
-)
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 // IdentityKey uniquely identifies a menu group, entry, footer action, or row
 // action by caller ID and 1-based duplicate occurrence so live lookups remain
 // stable across in-place reorders and distinguish duplicate or empty IDs.
-type IdentityKey struct {
-	ID         string
-	Occurrence int
-}
-
-// Valid reports whether k represents a concrete 1-based identity occurrence.
-func (k IdentityKey) Valid() bool {
-	return k.Occurrence > 0
-}
-
-// EncodeWidgetKey maps any (ID, Occurrence) pair injectively to a stable widget
-// key. Non-empty unique IDs that do not start with a NUL sentinel return k.ID
-// directly with zero allocations; duplicate, empty, or sentinel-prefixed IDs
-// receive a NUL-prefixed occurrence encoding that cannot collide with Set A.
-func EncodeWidgetKey(k IdentityKey) string {
-	if k.Occurrence == 1 && k.ID != "" && k.ID[0] != '\x00' {
-		return k.ID
-	}
-	return "\x00" + strconv.Itoa(k.Occurrence) + ":" + k.ID
-}
-
-// ActionItemKey encodes an action item's object ID, occurrence, and action ID
-// into a collision-free widget key. Prefixing len(objectID) prevents collisions
-// with the reserved "am-cancel" key (whose fourth byte is not a digit) and
-// between arbitrary object/action IDs containing colons.
-func ActionItemKey(objectID string, k IdentityKey) string {
-	return "am-" + strconv.Itoa(len(objectID)) + ":" + objectID + ":" + strconv.Itoa(k.Occurrence) + ":" + k.ID
-}
-
-type occurrenceEntry struct {
-	id    string
-	count int
-}
+type IdentityKey = kernelbase.IdentityKey
 
 // OccurrenceTracker assigns 1-based IdentityKeys in O(1) amortized time.
 // Small menus stay allocation-free in an inline table; larger menus promote to
 // a map that is cleared on Reset (releasing all host strings) and dropped if
-// peak cardinality exceeds maxRetainedTrackEntries.
-type OccurrenceTracker struct {
-	small     [smallTrackLimit]occurrenceEntry
-	smallLen  int
-	overflow  map[string]int
-	peakCount int
-}
+// peak cardinality exceeds 256 entries.
+type OccurrenceTracker = kernelbase.OccurrenceTracker
 
-// Next records one occurrence of id and returns its 1-based IdentityKey.
-func (t *OccurrenceTracker) Next(id string) IdentityKey {
-	if t.overflow == nil {
-		for i := range t.smallLen {
-			if t.small[i].id == id {
-				t.small[i].count++
-				return IdentityKey{ID: id, Occurrence: t.small[i].count}
-			}
-		}
-		if t.smallLen < smallTrackLimit {
-			t.small[t.smallLen] = occurrenceEntry{id: id, count: 1}
-			t.smallLen++
-			return IdentityKey{ID: id, Occurrence: 1}
-		}
-		t.overflow = make(map[string]int, smallTrackLimit*2)
-		for i := range t.smallLen {
-			t.overflow[t.small[i].id] = t.small[i].count
-		}
-		clear(t.small[:t.smallLen])
-		t.smallLen = 0
-	}
-	occ := t.overflow[id] + 1
-	t.overflow[id] = occ
-	if len(t.overflow) > t.peakCount {
-		t.peakCount = len(t.overflow)
-	}
-	return IdentityKey{ID: id, Occurrence: occ}
-}
-
-// Reset clears all tracked IDs so no host strings stay pinned in the inline
-// buffer or map buckets, and drops oversized maps to bound retained memory.
-func (t *OccurrenceTracker) Reset() {
-	if t.smallLen > 0 {
-		clear(t.small[:t.smallLen])
-		t.smallLen = 0
-	}
-	if t.overflow != nil {
-		clear(t.overflow)
-		if t.peakCount > maxRetainedTrackEntries {
-			t.overflow = nil
-		}
-	}
-	t.peakCount = 0
+// GroupList provides read-only indexed access to one menu level's groups and
+// nested submenu groups without copying host slices.
+type GroupList interface {
+	GroupCount() int
+	GroupID(gi int) string
+	EntryCount(gi int) int
+	EntryID(gi, ii int) string
+	EntryDisabled(gi, ii int) bool
+	EntryChildren(gi, ii int) GroupList
+	SliceKey() any
 }
 
 // PathStep addresses one entry inside one group at a single menu level by
@@ -152,17 +73,18 @@ func FindOccurrenceIndex(count int, key IdentityKey, idAt func(int) string) int 
 	return -1
 }
 
-func findSectionActionIndex(count, section int, key IdentityKey, infoAt func(int) (int, string)) int {
-	if count <= 0 || !ValidActionSection(section) || !key.Valid() || infoAt == nil {
+func findSectionActionIndex(list ActionList, section int, key IdentityKey) int {
+	if list == nil || !ValidActionSection(section) || !key.Valid() {
 		return -1
 	}
+	n := list.Len()
 	occ := 0
-	for i := range count {
-		sec, id := infoAt(i)
-		if sec != section {
+	for i := range n {
+		meta := list.ActionMetaAt(i)
+		if meta.Section != section {
 			continue
 		}
-		if id == key.ID {
+		if meta.ID == key.ID {
 			occ++
 			if occ == key.Occurrence {
 				return i
@@ -188,51 +110,34 @@ func PrependEntryPath(ancestorSteps []PathStep, path EntryPath) EntryPath {
 // ResolveGroupPath walks ancestorSteps from root groups through live Children
 // slices by immutable IdentityKeys, verifying every ancestor exists, is not
 // disabled, and still has children, then resolves targetGroup in the final
-// group slice.
-func ResolveGroupPath[G, E any](
-	groups []G,
-	ancestorSteps []PathStep,
-	targetGroup IdentityKey,
-	groupID func(*G) string,
-	groupItems func(*G) []E,
-	entryID func(*E) string,
-	entryDisabled func(*E) bool,
-	entryChildren func(*E) []G,
-) *G {
-	if groupID == nil {
-		return nil
+// group level. It returns (nil, -1) when any hop or targetGroup is absent.
+func ResolveGroupPath(groups GroupList, ancestorSteps []PathStep, targetGroup IdentityKey) (GroupList, int) {
+	if groups == nil {
+		return nil, -1
 	}
 	curGroups := groups
-	if len(ancestorSteps) > 0 {
-		if groupItems == nil || entryID == nil || entryChildren == nil {
-			return nil
+	for _, step := range ancestorSteps {
+		gi := FindOccurrenceIndex(curGroups.GroupCount(), step.Group, curGroups.GroupID)
+		if gi < 0 {
+			return nil, -1
 		}
-		for _, step := range ancestorSteps {
-			gi := FindOccurrenceIndex(len(curGroups), step.Group, func(i int) string { return groupID(&curGroups[i]) })
-			if gi < 0 {
-				return nil
-			}
-			items := groupItems(&curGroups[gi])
-			ii := FindOccurrenceIndex(len(items), step.Entry, func(i int) string { return entryID(&items[i]) })
-			if ii < 0 {
-				return nil
-			}
-			ent := &items[ii]
-			if entryDisabled != nil && entryDisabled(ent) {
-				return nil
-			}
-			children := entryChildren(ent)
-			if len(children) == 0 {
-				return nil
-			}
-			curGroups = children
+		ii := FindOccurrenceIndex(curGroups.EntryCount(gi), step.Entry, func(i int) string {
+			return curGroups.EntryID(gi, i)
+		})
+		if ii < 0 || curGroups.EntryDisabled(gi, ii) {
+			return nil, -1
 		}
+		children := curGroups.EntryChildren(gi, ii)
+		if children == nil || children.GroupCount() == 0 {
+			return nil, -1
+		}
+		curGroups = children
 	}
-	gi := FindOccurrenceIndex(len(curGroups), targetGroup, func(i int) string { return groupID(&curGroups[i]) })
+	gi := FindOccurrenceIndex(curGroups.GroupCount(), targetGroup, curGroups.GroupID)
 	if gi < 0 {
-		return nil
+		return nil, -1
 	}
-	return &curGroups[gi]
+	return curGroups, gi
 }
 
 // AppendActionPath constructs an immutable ActionPath for step under parent.
@@ -248,89 +153,74 @@ func AppendActionPath(parent []ActionStep, step ActionStep) ActionPath {
 }
 
 // ResolveEntryPath walks path through live groups and nested Children slices by
-// immutable IdentityKeys. It returns a pointer to the live target entry (or nil
-// when any hop vanished) and whether any ancestor along the path is disabled.
-func ResolveEntryPath[G, E any](
-	groups []G,
-	path EntryPath,
-	groupID func(*G) string,
-	groupItems func(*G) []E,
-	entryID func(*E) string,
-	entryDisabled func(*E) bool,
-	entryChildren func(*E) []G,
-) (entry *E, ancestorDisabled bool) {
-	if groupID == nil || groupItems == nil || entryID == nil {
-		return nil, false
+// immutable IdentityKeys. It returns the containing GroupList and (groupIdx,
+// entryIdx) of the live target entry (or (nil, -1, -1) when any hop vanished)
+// along with whether any ancestor along the path is disabled.
+func ResolveEntryPath(groups GroupList, path EntryPath) (level GroupList, groupIdx, entryIdx int, ancestorDisabled bool) {
+	if groups == nil {
+		return nil, -1, -1, false
 	}
-	resolveStep := func(gs []G, step PathStep) *E {
-		gi := FindOccurrenceIndex(len(gs), step.Group, func(i int) string { return groupID(&gs[i]) })
+	resolveStep := func(gs GroupList, step PathStep) (int, int) {
+		gi := FindOccurrenceIndex(gs.GroupCount(), step.Group, gs.GroupID)
 		if gi < 0 {
-			return nil
+			return -1, -1
 		}
-		items := groupItems(&gs[gi])
-		ii := FindOccurrenceIndex(len(items), step.Entry, func(i int) string { return entryID(&items[i]) })
+		ii := FindOccurrenceIndex(gs.EntryCount(gi), step.Entry, func(i int) string {
+			return gs.EntryID(gi, i)
+		})
 		if ii < 0 {
-			return nil
+			return -1, -1
 		}
-		return &items[ii]
+		return gi, ii
 	}
-	cur := resolveStep(groups, path.Root)
-	if cur == nil {
-		return nil, false
+	cur := groups
+	gi, ii := resolveStep(cur, path.Root)
+	if gi < 0 {
+		return nil, -1, -1, false
 	}
 	for _, step := range path.Deep {
-		if entryDisabled != nil && entryDisabled(cur) {
+		if cur.EntryDisabled(gi, ii) {
 			ancestorDisabled = true
 		}
-		if entryChildren == nil {
-			return nil, ancestorDisabled
+		children := cur.EntryChildren(gi, ii)
+		if children == nil || children.GroupCount() == 0 {
+			return nil, -1, -1, ancestorDisabled
 		}
-		children := entryChildren(cur)
-		if len(children) == 0 {
-			return nil, ancestorDisabled
-		}
-		cur = resolveStep(children, step)
-		if cur == nil {
-			return nil, ancestorDisabled
+		cur = children
+		gi, ii = resolveStep(cur, step)
+		if gi < 0 {
+			return nil, -1, -1, ancestorDisabled
 		}
 	}
-	return cur, ancestorDisabled
+	return cur, gi, ii, ancestorDisabled
 }
 
 // ResolveActionPath walks path through live ActionItems by section and
 // immutable IdentityKey. Any missing, disabled, non-submenu, or out-of-section
-// ancestor aborts resolution and returns nil.
-func ResolveActionPath[A any](
-	actions []A,
-	path ActionPath,
-	info func(*A) (section int, id string, disabled bool, children []A),
-) *A {
-	if info == nil {
-		return nil
+// ancestor aborts resolution and returns (nil, -1).
+func ResolveActionPath(actions ActionList, path ActionPath) (ActionList, int) {
+	if actions == nil {
+		return nil, -1
 	}
-	resolveStep := func(list []A, step ActionStep) *A {
-		idx := findSectionActionIndex(len(list), step.Section, step.Key, func(i int) (int, string) {
-			sec, id, _, _ := info(&list[i])
-			return sec, id
-		})
-		if idx < 0 {
-			return nil
-		}
-		return &list[idx]
-	}
-	cur := resolveStep(actions, path.Root)
-	if cur == nil {
-		return nil
+	cur := actions
+	idx := findSectionActionIndex(cur, path.Root.Section, path.Root.Key)
+	if idx < 0 {
+		return nil, -1
 	}
 	for _, step := range path.Deep {
-		sec, _, disabled, children := info(cur)
-		if disabled || len(children) == 0 || !ValidActionSection(sec) {
-			return nil
+		meta := cur.ActionMetaAt(idx)
+		if meta.Disabled || !ValidActionSection(meta.Section) || !meta.HasChildren {
+			return nil, -1
 		}
-		cur = resolveStep(children, step)
-		if cur == nil {
-			return nil
+		children := cur.ActionChildrenAt(idx)
+		if children == nil || children.Len() == 0 {
+			return nil, -1
+		}
+		cur = children
+		idx = findSectionActionIndex(cur, step.Section, step.Key)
+		if idx < 0 {
+			return nil, -1
 		}
 	}
-	return cur
+	return cur, idx
 }

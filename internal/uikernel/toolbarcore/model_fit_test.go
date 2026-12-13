@@ -3,6 +3,8 @@ package toolbarcore
 import (
 	"math"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 func TestItemMetaClassification(t *testing.T) {
@@ -183,41 +185,6 @@ func TestBadgeSeverityAndOverflowSummarySelection(t *testing.T) {
 	layout.AddItem(ItemFitInput{Width: 100}) // folded, danger badge
 	layout.Partition(80, 36, nil)
 
-	gi, ii, useIcon, ok := SelectOverflowSummaryBadge(&layout, true, false, func(g, i int) (int, int, bool) {
-		switch {
-		case g == 0 && i == 1:
-			return 60, 60, false // unavailable
-		case g == 1 && i == 0:
-			return 50, 50, true
-		case g == 1 && i == 1:
-			return 0, 60, true
-		default:
-			return 60, 60, true
-		}
-	})
-	if !ok || gi != 1 || ii != 1 || useIcon {
-		t.Fatalf("summary = (%d, %d, icon=%v, ok=%v), want (1, 1, false, true)", gi, ii, useIcon, ok)
-	}
-	// Tie-breaking picks icon badge before trailing badge on the first equal rank.
-	gi, ii, useIcon, ok = SelectOverflowSummaryBadge(&layout, true, false, func(g, i int) (int, int, bool) {
-		if g == 1 && i == 0 {
-			return 50, 50, true
-		}
-		return 50, 50, true
-	})
-	if !ok || gi != 0 || ii != 1 || !useIcon {
-		t.Fatalf("tie-break = (%d, %d, icon=%v, ok=%v), want (0, 1, true, true)", gi, ii, useIcon, ok)
-	}
-	// Guard cases.
-	if _, _, _, ok := SelectOverflowSummaryBadge(nil, true, false, nil); ok {
-		t.Fatal("nil layout should return ok=false")
-	}
-	if _, _, _, ok := SelectOverflowSummaryBadge(&layout, false, false, func(int, int) (int, int, bool) { return 60, 0, true }); ok {
-		t.Fatal("summary disabled should return ok=false")
-	}
-	if _, _, _, ok := SelectOverflowSummaryBadge(&layout, true, true, func(int, int) (int, int, bool) { return 60, 0, true }); ok {
-		t.Fatal("toolbar disabled should return ok=false")
-	}
 	// Leading slot check ignores kept items and guards out-of-range indices.
 	if GroupUsesLeadingSlot(nil, 0, nil) || GroupUsesLeadingSlot(&layout, -1, func(int) bool { return true }) || GroupUsesLeadingSlot(&layout, 5, func(int) bool { return true }) {
 		t.Fatal("GroupUsesLeadingSlot failed boundary guard")
@@ -315,7 +282,7 @@ func TestSizingAndNumericRobustness(t *testing.T) {
 	if w := SmallBadgeWidth(SmallBadgeMetrics{Visible: true, HasIcon: true, Text: "PRO", MeasuredTextW: 20.1, Subtle: true, BorderWidth: 1}); w != 42 {
 		t.Fatalf("icon+text+subtle badge = %g, want 42", w)
 	}
-	if w := SmallBadgeWidth(SmallBadgeMetrics{Visible: true, Text: "BIG", MeasuredTextW: math.MaxFloat32, Subtle: true, BorderWidth: math.MaxFloat32}); !isFinite32(w) || w != math.MaxFloat32 {
+	if w := SmallBadgeWidth(SmallBadgeMetrics{Visible: true, Text: "BIG", MeasuredTextW: math.MaxFloat32, Subtle: true, BorderWidth: math.MaxFloat32}); !kernelbase.IsFinite32(w) || w != math.MaxFloat32 {
 		t.Fatalf("overflow badge did not saturate cleanly: %g", w)
 	}
 
@@ -326,12 +293,12 @@ func TestSizingAndNumericRobustness(t *testing.T) {
 	if w := InlineItemWidth(InlineItemMetrics{
 		Height: 32, PadX: 12, Gap: 6, IconSize: 16, HasIcon: true, ShowLabel: true, HasLabel: true,
 		MeasuredLabelW: 40.2, FallbackBadgeW: 15, TrailingBadgeW: 20, HasSubmenu: true, SubmenuChevronW: 12,
-	}); w <= 100 || !isFinite32(w) {
+	}); w <= 100 || !kernelbase.IsFinite32(w) {
 		t.Fatalf("composite inline width = %g", w)
 	}
 	if w := InlineItemWidth(InlineItemMetrics{
 		Height: nan, PadX: posInf, Gap: negInf, HasLabel: true, MeasuredLabelW: math.MaxFloat32, IsSwitch: true, SwitchTrackW: math.MaxFloat32,
-	}); !isFinite32(w) || w < 0 {
+	}); !kernelbase.IsFinite32(w) || w < 0 {
 		t.Fatalf("non-finite inline width = %g", w)
 	}
 
@@ -575,14 +542,6 @@ func TestHotFittingAndOverflowPathsZeroAllocs(t *testing.T) {
 	runPartition() // warm up
 	if allocs := testing.AllocsPerRun(200, runPartition); allocs != 0 {
 		t.Fatalf("Layout.Partition steady state allocated %.2f allocs/op, want 0", allocs)
-	}
-
-	if allocs := testing.AllocsPerRun(200, func() {
-		_, _, _, _ = SelectOverflowSummaryBadge(&layout, true, false, func(g, i int) (int, int, bool) {
-			return 20, 50, true
-		})
-	}); allocs != 0 {
-		t.Fatalf("SelectOverflowSummaryBadge allocated %.2f allocs/op, want 0", allocs)
 	}
 
 	if allocs := testing.AllocsPerRun(200, func() {

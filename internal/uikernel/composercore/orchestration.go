@@ -1,11 +1,12 @@
 package composercore
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // TurnBlockKind identifies the kind of turn in the queue.
@@ -71,7 +72,7 @@ type BatchProgress struct {
 
 // Clone returns an independent copy of p.
 func (p BatchProgress) Clone() BatchProgress {
-	p.Items = slices.Clone(p.Items)
+	p.Items = kernelbase.StringsClone(p.Items)
 	return p
 }
 
@@ -124,12 +125,32 @@ func (d DraftSnapshot) Clone() DraftSnapshot {
 	// Preserve an explicitly empty slice when cloning a snapshot.
 	if len(d.References) > 0 {
 		d.References = CloneTrackedRefs(d.References)
-	} else {
-		d.References = slices.Clone(d.References)
+	} else if d.References != nil {
+		d.References = []TrackedRef{}
 	}
-	d.Attachments = slices.Clone(d.Attachments)
-	d.ExcludedAttachmentIDs = slices.Clone(d.ExcludedAttachmentIDs)
+	d.Attachments = cloneQueuedAttachments(d.Attachments)
+	d.ExcludedAttachmentIDs = kernelbase.StringsClone(d.ExcludedAttachmentIDs)
 	return d
+}
+
+func cloneQueuedAttachments(src []QueuedAttachment) []QueuedAttachment {
+	if src == nil {
+		return nil
+	}
+	out := make([]QueuedAttachment, len(src))
+	copy(out, src)
+	return out
+}
+
+func cloneQueuedMessages(src []QueuedMessage) []QueuedMessage {
+	if src == nil {
+		return nil
+	}
+	out := make([]QueuedMessage, len(src))
+	for i, msg := range src {
+		out[i] = msg.clone()
+	}
+	return out
 }
 
 func (m QueuedMessage) clone() QueuedMessage {
@@ -158,10 +179,7 @@ type OrchestrationQueue struct {
 
 // CloneTurnBlock returns an independent copy of a block and its messages.
 func CloneTurnBlock(b TurnBlock) TurnBlock {
-	b.Messages = slices.Clone(b.Messages)
-	for i, msg := range b.Messages {
-		b.Messages[i] = msg.clone()
-	}
+	b.Messages = cloneQueuedMessages(b.Messages)
 	if b.Batch != nil {
 		cp := b.Batch.Clone()
 		b.Batch = &cp
@@ -170,7 +188,10 @@ func CloneTurnBlock(b TurnBlock) TurnBlock {
 }
 
 func cloneTurnBlocks(blocks []TurnBlock) []TurnBlock {
-	cloned := slices.Clone(blocks)
+	if blocks == nil {
+		return nil
+	}
+	cloned := make([]TurnBlock, len(blocks))
 	for i, block := range blocks {
 		cloned[i] = CloneTurnBlock(block)
 	}
@@ -233,7 +254,12 @@ func (q *OrchestrationQueue) BatchCount() int {
 
 // IndexOf returns a block's position, or -1 if it is missing.
 func (q *OrchestrationQueue) IndexOf(blockID string) int {
-	return slices.IndexFunc(q.Blocks, func(b TurnBlock) bool { return b.ID == blockID })
+	for i := range q.Blocks {
+		if q.Blocks[i].ID == blockID {
+			return i
+		}
+	}
+	return -1
 }
 
 // Block returns an independent copy of the identified block.

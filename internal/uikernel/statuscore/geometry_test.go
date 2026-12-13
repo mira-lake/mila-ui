@@ -10,7 +10,7 @@ func TestBarGeometryPaintingAndHitTesting(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		layout := BarLayout{Count: 4, Scale: 2, VisualHeight: 8, MicroRadius: 3, GapWidth: 1, RTL: rtl}
 		g := layout.Geometry(r)
-		if !g.Matches(r, layout) || g.Count() != 4 || g.Radius != 1.5 {
+		if g.Count() != 4 || g.Radius != 1.5 {
 			t.Fatalf("geometry = %+v", g)
 		}
 		for i := 0; i < g.Count(); i++ {
@@ -44,16 +44,8 @@ func TestBarGeometryPaintingAndHitTesting(t *testing.T) {
 		}
 		r2 := r
 		r2.Y += 10
-		if !g.Matches(r2, layout) || layout.Geometry(r2).Rect(0).Y != 20 {
-			t.Fatal("local hit cache incorrectly depends on vertical origin")
-		}
-		r2.X++
-		if g.Matches(r2, layout) {
-			t.Fatal("changed horizontal origin reused")
-		}
-		layout.GapWidth++
-		if g.Matches(r, layout) {
-			t.Fatal("changed gap reused")
+		if layout.Geometry(r2).Rect(0).Y != 20 {
+			t.Fatal("vertical origin did not shift paint rect")
 		}
 	}
 }
@@ -119,7 +111,7 @@ func TestBarHeightAndCapacity(t *testing.T) {
 		{0, nil, false}, {math.NaN(), nil, false}, {math.Inf(1), nil, false}, {8, []float64{-1}, false},
 		{8, []float64{math.NaN()}, false}, {8, []float64{math.Inf(1)}, false}, {math.MaxFloat64, []float64{math.MaxFloat64, math.MaxFloat64}, false},
 	} {
-		if got := ValidComposition(tc.total, tc.parts, func(v float64) float64 { return v }); got != tc.want {
+		if got := ValidComposition(tc.total, len(tc.parts), func(i int) float64 { return tc.parts[i] }); got != tc.want {
 			t.Errorf("capacity %v, parts %v: %v", tc.total, tc.parts, got)
 		}
 	}

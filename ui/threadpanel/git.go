@@ -743,16 +743,24 @@ func gitSyncSummary(data GitData) string {
 	}
 }
 
-func gitMenuActionInfo(a GitMenuAction) (string, string) { return a.Label, a.ID }
-
-func gitCommitSHA(cm GitCommit) string { return cm.SHA }
-
 func filterGitMenuActions(actions []GitMenuAction, primaryID string) []GitMenuAction {
-	return threadcore.FilterGitMenuActions(actions, primaryID, gitMenuActionInfo)
+	indices := threadcore.FilterGitMenuActionIndices(len(actions), primaryID, func(i int) (string, string) {
+		return actions[i].Label, actions[i].ID
+	})
+	if len(indices) == 0 {
+		return nil
+	}
+	out := make([]GitMenuAction, len(indices))
+	for i, idx := range indices {
+		out[i] = actions[idx]
+	}
+	return out
 }
 
 func findGitCommit(commits []GitCommit, sha string) (GitCommit, bool) {
-	idx := threadcore.FindGitCommitIndex(commits, sha, gitCommitSHA)
+	idx := threadcore.FindGitCommitIndex(len(commits), sha, func(i int) string {
+		return commits[i].SHA
+	})
 	if idx < 0 {
 		return GitCommit{}, false
 	}

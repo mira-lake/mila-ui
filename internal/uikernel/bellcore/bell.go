@@ -3,6 +3,8 @@ package bellcore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -145,13 +147,7 @@ func bellTailEnvelope(u float64) (val, derivPerU float64) {
 }
 
 func bellSmoothstep(u float64) float64 {
-	if u <= 0 {
-		return 0
-	}
-	if u >= 1 {
-		return 1
-	}
-	return u * u * (3 - 2*u)
+	return kernelbase.Smoothstep64(0, 1, u)
 }
 
 func (st *BellMotion) evalRawRing(sec float64) (pos, vel float64) {
@@ -281,11 +277,5 @@ func (st *BellMotion) TriggerRing(now time.Time, open bool, cfg BellConfig) {
 }
 
 func clamp64(v, lo, hi float64) float64 {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
+	return kernelbase.Clamp64(v, lo, hi)
 }

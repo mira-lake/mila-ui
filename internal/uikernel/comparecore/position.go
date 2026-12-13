@@ -2,8 +2,9 @@ package comparecore
 
 import (
 	"math"
-	"strconv"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Interaction selects which region of a comparison viewport responds to
@@ -78,13 +79,19 @@ const (
 	labelFadeBandDIP  float32 = 28
 )
 
-var percentLabels = func() [101]string {
-	var out [101]string
-	for i := range out {
-		out[i] = strconv.Itoa(i) + "%"
-	}
-	return out
-}()
+var percentLabels = [101]string{
+	"0%", "1%", "2%", "3%", "4%", "5%", "6%", "7%", "8%", "9%",
+	"10%", "11%", "12%", "13%", "14%", "15%", "16%", "17%", "18%", "19%",
+	"20%", "21%", "22%", "23%", "24%", "25%", "26%", "27%", "28%", "29%",
+	"30%", "31%", "32%", "33%", "34%", "35%", "36%", "37%", "38%", "39%",
+	"40%", "41%", "42%", "43%", "44%", "45%", "46%", "47%", "48%", "49%",
+	"50%", "51%", "52%", "53%", "54%", "55%", "56%", "57%", "58%", "59%",
+	"60%", "61%", "62%", "63%", "64%", "65%", "66%", "67%", "68%", "69%",
+	"70%", "71%", "72%", "73%", "74%", "75%", "76%", "77%", "78%", "79%",
+	"80%", "81%", "82%", "83%", "84%", "85%", "86%", "87%", "88%", "89%",
+	"90%", "91%", "92%", "93%", "94%", "95%", "96%", "97%", "98%", "99%",
+	"100%",
+}
 
 // FormatPercent formats a percentage in [0, 100] as a zero-allocation cached
 // string ("0%" through "100%"). Non-finite NaN and negative values clamp to
@@ -107,36 +114,23 @@ func FormatPercent(pct float64) string {
 
 // SanitizeRadius returns r when it is finite and positive, and 0 otherwise.
 func SanitizeRadius(r float32) float32 {
-	if !isFinite32(r) || r <= 0 {
-		return 0
-	}
-	return r
+	return kernelbase.ClampNonNeg32(r)
 }
 
 func isFinite32(v float32) bool {
-	f := float64(v)
-	return !math.IsNaN(f) && !math.IsInf(f, 0)
+	return kernelbase.IsFinite32(v)
 }
 
 func isFinite64(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
+	return kernelbase.IsFinite64(v)
 }
 
 func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
+	return kernelbase.Abs32(v)
 }
 
 func clamp01(v float32) float32 {
-	if !isFinite32(v) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
+	return kernelbase.Clamp01(v)
 }
 
 func clampPosition(v float64) float64 {
@@ -166,31 +160,11 @@ func sameFloat(a, b float64) bool {
 }
 
 func smoothstep64(edge0, edge1, x float64) float32 {
-	if math.IsNaN(edge0) || math.IsNaN(edge1) || math.IsNaN(x) {
-		return 0
-	}
-	if edge1 <= edge0 {
-		if x >= edge1 {
-			return 1
-		}
-		return 0
-	}
-	if x <= edge0 {
-		return 0
-	}
-	if x >= edge1 {
-		return 1
-	}
-	d := edge1 - edge0
-	if !isFinite64(d) || d <= 0 {
-		return 0
-	}
-	t := clamp01(float32((x - edge0) / d))
-	return t * t * (3 - 2*t)
+	return float32(kernelbase.Smoothstep64(edge0, edge1, x))
 }
 
 func smoothstep(edge0, edge1, x float32) float32 {
-	return smoothstep64(float64(edge0), float64(edge1), float64(x))
+	return kernelbase.Smoothstep32(edge0, edge1, x)
 }
 
 func dividerX(shown, width float32, rtl bool) float32 {

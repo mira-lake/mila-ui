@@ -14,13 +14,13 @@ type ChangeScope string
 
 const (
 	// ChangeScopeUncommitted selects uncommitted working-tree and index changes.
-	ChangeScopeUncommitted ChangeScope = "uncommitted"
+	ChangeScopeUncommitted ChangeScope = ChangeScope(threadcore.ChangeScopeUncommitted)
 	// ChangeScopeBranch selects changes on the current branch relative to the base reference.
-	ChangeScopeBranch ChangeScope = "branch"
+	ChangeScopeBranch ChangeScope = ChangeScope(threadcore.ChangeScopeBranch)
 	// ChangeScopeTurn selects changes produced during the current conversation turn.
-	ChangeScopeTurn ChangeScope = "turn"
+	ChangeScopeTurn ChangeScope = ChangeScope(threadcore.ChangeScopeTurn)
 	// ChangeScopeCommit selects changes introduced by the currently selected commit.
-	ChangeScopeCommit ChangeScope = "commit"
+	ChangeScopeCommit ChangeScope = ChangeScope(threadcore.ChangeScopeCommit)
 )
 
 // ChangeFileKind classifies the type of modification represented by a ChangeFile.
@@ -562,7 +562,7 @@ func (s *ChangesState) pruneSnapshotState(files []ChangeFile, allowStaging bool,
 		s.pendingScrollOld = false
 	}
 
-	var collapsed []threadcore.DiffPoolEntryMeta[threadcore.ChangeEntryKey]
+	var collapsed []threadcore.DiffPoolEntryMeta
 	for k, entry := range s.diffEntries {
 		if !liveKeys[k] {
 			delete(s.diffEntries, k)
@@ -573,7 +573,7 @@ func (s *ChangesState) pruneSnapshotState(files []ChangeFile, allowStaging bool,
 			continue
 		}
 		entry.expanded = false
-		collapsed = append(collapsed, threadcore.DiffPoolEntryMeta[threadcore.ChangeEntryKey]{
+		collapsed = append(collapsed, threadcore.DiffPoolEntryMeta{
 			Key:      entry.key,
 			LastUsed: entry.lastUsed,
 		})
@@ -583,21 +583,24 @@ func (s *ChangesState) pruneSnapshotState(files []ChangeFile, allowStaging bool,
 	})
 }
 
-func changeFilePathStaged(f ChangeFile) (string, bool) { return f.Path, f.Staged }
-
-func changeFilePathIsTest(f ChangeFile) (string, bool) { return f.Path, f.IsTest }
-
-func changeFilePathIsGen(f ChangeFile) (string, string, bool) {
-	baseName, _ := pathcore.SplitDisplayPath(f.Path)
-	return f.Path, baseName, f.IsGenerated
-}
-
 func dedupeChangeFiles(files []ChangeFile, allowStaging bool) []ChangeFile {
-	return threadcore.DedupeChangeFiles(files, allowStaging, changeFilePathStaged)
+	indices, clean := threadcore.DedupeChangeFileIndices(len(files), allowStaging, func(i int) (string, bool) {
+		return files[i].Path, files[i].Staged
+	})
+	if clean {
+		return files
+	}
+	out := make([]ChangeFile, len(indices))
+	for i, idx := range indices {
+		out[i] = files[idx]
+	}
+	return out
 }
 
 func duplicateStagedPaths(files []ChangeFile, allowStaging bool) map[string]bool {
-	return threadcore.DuplicateStagedPaths(files, allowStaging, changeFilePathStaged)
+	return threadcore.DuplicateStagedPaths(len(files), allowStaging, func(i int) (string, bool) {
+		return files[i].Path, files[i].Staged
+	})
 }
 
 func changeFileKey(file ChangeFile, allowStaging bool, dupPaths map[string]bool) threadcore.ChangeEntryKey {

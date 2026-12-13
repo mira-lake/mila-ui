@@ -3,9 +3,10 @@ package chartcore
 import (
 	"fmt"
 	"math"
-	"slices"
 	"sort"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // BarMode chooses grouped side-by-side bars, signed stacks, or 0..1 normalized stacks.
@@ -64,7 +65,7 @@ func BuildBarCategories(points []TrendPoint) BarCategoryLayout {
 	}
 	band := NewBand(labels...).Padding(0.3, 0.18)
 	ticks := band.Ticks()
-	left := slices.Clone(ticks)
+	left := cloneTicks(ticks)
 	centers := make([]float32, len(ticks))
 	for i, tick := range ticks {
 		centers[i] = tick.At
@@ -93,18 +94,31 @@ type BarState struct {
 func (s *BarState) Replace(categories []BarCategory, series []TrendSeries, targets []BarTarget, forceChange bool) (bool, error) {
 	points := s.Trend.Points()
 	revision := s.Trend.Revision()
-	sameCategories := revision != 0 && slices.EqualFunc(categories, points, func(c BarCategory, p TrendPoint) bool {
-		return c.ID == p.ID && c.Label == p.Label
-	})
+	sameCategories := revision != 0 && len(categories) == len(points)
+	if sameCategories {
+		for i, c := range categories {
+			if c.ID != points[i].ID || c.Label != points[i].Label {
+				sameCategories = false
+				break
+			}
+		}
+	}
 	if !sameCategories {
 		points = make([]TrendPoint, len(categories))
 		for i, p := range categories {
 			points[i] = TrendPoint{ID: p.ID, Label: p.Label, X: float64(i)}
 		}
 	}
-	sameTargets := slices.EqualFunc(targets, s.Targets, func(a, b BarTarget) bool {
-		return a.CategoryID == b.CategoryID && a.Label == b.Label && SameValue(a.Value, b.Value)
-	})
+	sameTargets := len(targets) == len(s.Targets)
+	if sameTargets {
+		for i, a := range targets {
+			b := s.Targets[i]
+			if a.CategoryID != b.CategoryID || a.Label != b.Label || !SameValue(a.Value, b.Value) {
+				sameTargets = false
+				break
+			}
+		}
+	}
 	index := s.TargetIndex
 	if !sameCategories || !sameTargets {
 		var err error
@@ -122,7 +136,12 @@ func (s *BarState) Replace(categories []BarCategory, series []TrendSeries, targe
 	s.Revision++
 	s.TargetIndex = index
 	if !sameTargets {
-		s.Targets = slices.Clone(targets)
+		if targets == nil {
+			s.Targets = nil
+		} else {
+			s.Targets = make([]BarTarget, len(targets))
+			copy(s.Targets, targets)
+		}
 	}
 	if !sameCategories || s.CategoriesRev == 0 {
 		s.Categories = BuildBarCategories(points)
@@ -501,29 +520,14 @@ func (cache *BarReadoutOrderCache) SeriesIndices(
 			}
 			out = append(out, k)
 		}
-		sort.SliceStable(out, func(_i, _j int) bool {
-			return func(a, b int) int {
-				va, vb := seriesList[a].Values[index], seriesList[b].Values[index]
-				aNaN, bNaN := math.IsNaN(va), math.IsNaN(vb)
-				if aNaN != bNaN {
-					if aNaN {
-						return 1
-					}
-					return -1
-				}
-				if aNaN {
-					return 0
-				}
-				if va > vb {
-					return -1
-				}
-				if va < vb {
-					return 1
-				}
-				return 0
-			}(out[_i], out[_j]) < 0
-		},
-		)
+		sort.SliceStable(out, func(i, j int) bool {
+			va, vb := seriesList[out[i]].Values[index], seriesList[out[j]].Values[index]
+			aNaN, bNaN := math.IsNaN(va), math.IsNaN(vb)
+			if aNaN != bNaN {
+				return !aNaN
+			}
+			return !aNaN && va > vb
+		})
 	} else {
 		out = s.AppendOrderedSeriesIndices(out, index, reverseStack)
 	}
@@ -546,7 +550,7 @@ func (l *BarReadoutLayoutState) Observe(r Rect) bool {
 	if !l.Active || r.W <= 0 || r.H <= 0 {
 		return false
 	}
-	return math.Abs(float64(r.W-l.UsedW)) > 0.5 || math.Abs(float64(r.H-l.UsedH)) > 0.5
+	return kernelbase.Abs32(r.W-l.UsedW) > 0.5 || kernelbase.Abs32(r.H-l.UsedH) > 0.5
 }
 
 // BarReadoutSharesEligible reports whether stacked bar percentage shares can be

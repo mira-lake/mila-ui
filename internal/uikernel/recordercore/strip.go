@@ -1,6 +1,10 @@
 package recordercore
 
-import "time"
+import (
+	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // ActionKind identifies a user-triggered recorder intent.
 type ActionKind uint8
@@ -59,7 +63,6 @@ type ActionSlots struct {
 	onCancel  func()
 	startFn   func()
 	confirmFn func()
-	cancelFn  func()
 }
 
 // Refresh updates the slot availability and live handlers from the current
@@ -108,28 +111,20 @@ func (a *ActionSlots) TriggerCancel() {
 	}
 }
 
-// StartAction returns the cached bound start callback closure.
+// StartAction returns the cached start callback closure.
 func (a *ActionSlots) StartAction() func() {
 	if a.startFn == nil {
-		a.startFn = a.triggerStart
+		a.startFn = func() { a.triggerStart() }
 	}
 	return a.startFn
 }
 
-// ConfirmAction returns the cached bound confirm callback closure.
+// ConfirmAction returns the cached confirm callback closure.
 func (a *ActionSlots) ConfirmAction() func() {
 	if a.confirmFn == nil {
-		a.confirmFn = a.triggerConfirm
+		a.confirmFn = func() { a.triggerConfirm() }
 	}
 	return a.confirmFn
-}
-
-// CancelAction returns the cached bound cancel callback closure.
-func (a *ActionSlots) CancelAction() func() {
-	if a.cancelFn == nil {
-		a.cancelFn = a.TriggerCancel
-	}
-	return a.cancelFn
 }
 
 // HasAnchorAction reports whether the strip anchor button has a wired handler
@@ -216,32 +211,15 @@ type StripFrame struct {
 // StripState holds persistent UI-independent state for an expanding or sliding
 // recording strip across frames.
 type StripState struct {
-	committedDisabled bool
-	phase             Phase
-	exitPhase         Phase
-	exitElapsed       time.Duration
-	exitSamples       [WaveformBars]float32
-	exitCount         int
-	processingAt      time.Time
-	tooltip           tooltipSuppressor
-	placement         slidePlacementState
-	elapsed           elapsedCache
-}
-
-// CommittedDisabled reports the last committed ancestor disabled state observed
-// during draw.
-func (s *StripState) CommittedDisabled() bool {
-	return s.committedDisabled
-}
-
-// SetCommittedDisabled updates the committed disabled flag and reports whether
-// it changed.
-func (s *StripState) SetCommittedDisabled(disabled bool) bool {
-	if s.committedDisabled == disabled {
-		return false
-	}
-	s.committedDisabled = disabled
-	return true
+	phase        Phase
+	exitPhase    Phase
+	exitElapsed  time.Duration
+	exitSamples  [WaveformBars]float32
+	exitCount    int
+	processingAt time.Time
+	tooltip      tooltipSuppressor
+	placement    slidePlacementState
+	elapsed      elapsedCache
 }
 
 // BeginFrame computes phase-transition state for one strip build pass without
@@ -286,7 +264,7 @@ func (s *StripState) ResolveContent(phase Phase, elapsed time.Duration, samples 
 			s.exitCount = n
 		}
 	}
-	showStrip = active || clamp01Finite(amount) > stripVisibleEps
+	showStrip = active || kernelbase.Clamp01(amount) > stripVisibleEps
 	if !active && showStrip {
 		return s.exitPhase, s.exitElapsed, s.exitSamples[:s.exitCount], true
 	}

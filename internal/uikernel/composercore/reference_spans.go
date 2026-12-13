@@ -1,10 +1,6 @@
 package composercore
 
-import (
-	"cmp"
-	"slices"
-	"sort"
-)
+import "sort"
 
 type refSpan struct {
 	start, end int
@@ -31,14 +27,12 @@ func recordedRefSpans(text string, refs []TrackedRef) []refSpan {
 			runeOffsets = append(runeOffsets, &span.start, &span.end)
 		}
 	}
-	sort.
-
-		// Resolve the requested positions in ascending order, writing the byte
-		// offsets back into their original spans. The scan stops at the last
-		// requested rune or the end of the text, whichever comes first.
-		Slice(runeOffsets, func(_i, _j int) bool {
-			return func(a, b *int) int { return cmp.Compare(*a, *b) }(runeOffsets[_i], runeOffsets[_j]) < 0
-		})
+	// Resolve the requested positions in ascending order, writing the byte
+	// offsets back into their original spans. The scan stops at the last
+	// requested rune or the end of the text, whichever comes first.
+	sort.Slice(runeOffsets, func(i, j int) bool {
+		return *runeOffsets[i] < *runeOffsets[j]
+	})
 	bytePos, runePos := 0, 0
 	for _, offset := range runeOffsets {
 		bytes, runes := runeToByteOffset(text[bytePos:], *offset-runePos)
@@ -46,7 +40,11 @@ func recordedRefSpans(text string, refs []TrackedRef) []refSpan {
 		runePos += runes
 		*offset = bytePos
 	}
-	return slices.DeleteFunc(spans, func(span refSpan) bool {
-		return span.start < 0 || span.start >= span.end || span.end > len(text)
-	})
+	valid := spans[:0]
+	for _, span := range spans {
+		if span.start >= 0 && span.start < span.end && span.end <= len(text) {
+			valid = append(valid, span)
+		}
+	}
+	return valid
 }

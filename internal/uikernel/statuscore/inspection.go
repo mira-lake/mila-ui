@@ -1,34 +1,34 @@
 package statuscore
 
 // Inspection tracks the pin and transient owners of a shared status spotlight.
-type Inspection[ID ~string] struct {
-	pinned                                       ID
-	legendHover, legendFocus, barHover, barFocus ownedStatus[ID]
+type Inspection struct {
+	pinned                                       string
+	legendHover, legendFocus, barHover, barFocus ownedStatus
 	suppressFocus                                bool
 }
 
-type ownedStatus[ID ~string] struct {
+type ownedStatus struct {
 	owner uint64
-	id    ID
+	id    string
 }
 
-func (s *ownedStatus[ID]) set(owner uint64, id ID) bool {
+func (s *ownedStatus) set(owner uint64, id string) bool {
 	if id == "" {
 		if s.owner != owner {
 			return false
 		}
 		changed := s.id != ""
-		*s = ownedStatus[ID]{}
+		*s = ownedStatus{}
 		return changed
 	}
-	next := ownedStatus[ID]{owner: owner, id: id}
+	next := ownedStatus{owner: owner, id: id}
 	changed := next != *s
 	*s = next
 	return changed
 }
 
 // Active gives legend hover precedence over focus, then the pin.
-func (s *Inspection[ID]) Active() ID {
+func (s *Inspection) Active() string {
 	if s.legendHover.id != "" {
 		return s.legendHover.id
 	}
@@ -39,10 +39,10 @@ func (s *Inspection[ID]) Active() ID {
 }
 
 // Pinned returns the persistent spotlight.
-func (s *Inspection[ID]) Pinned() ID { return s.pinned }
+func (s *Inspection) Pinned() string { return s.pinned }
 
 // SetPinned sets or clears the persistent spotlight.
-func (s *Inspection[ID]) SetPinned(id ID) {
+func (s *Inspection) SetPinned(id string) {
 	s.pinned = id
 	if id != "" {
 		s.suppressFocus = false
@@ -50,7 +50,7 @@ func (s *Inspection[ID]) SetPinned(id ID) {
 }
 
 // TogglePin toggles an identified legend item and restores focus highlighting.
-func (s *Inspection[ID]) TogglePin(id ID) {
+func (s *Inspection) TogglePin(id string) {
 	if id == "" {
 		return
 	}
@@ -63,12 +63,12 @@ func (s *Inspection[ID]) TogglePin(id ID) {
 }
 
 // Dismissible reports whether Escape can dismiss a pin or focused spotlight.
-func (s *Inspection[ID]) Dismissible() bool {
+func (s *Inspection) Dismissible() bool {
 	return s.pinned != "" || (s.legendFocus.id != "" && !s.suppressFocus)
 }
 
 // Dismiss clears the pin and suppresses highlighting of the current focus.
-func (s *Inspection[ID]) Dismiss() bool {
+func (s *Inspection) Dismiss() bool {
 	changed := s.Dismissible()
 	s.pinned = ""
 	if s.legendFocus.id != "" {
@@ -78,14 +78,14 @@ func (s *Inspection[ID]) Dismiss() bool {
 }
 
 // Reconcile clears a pin removed from the owning legend's dictionary.
-func (s *Inspection[ID]) Reconcile(valid map[ID]int) {
-	if _, ok := valid[s.pinned]; !ok {
+func (s *Inspection) Reconcile(has func(string) bool) {
+	if s.pinned != "" && (has == nil || !has(s.pinned)) {
 		s.pinned = ""
 	}
 }
 
 // Highlight returns the legend spotlight, or the active segment and false.
-func (s *Inspection[ID]) Highlight() (ID, bool) {
+func (s *Inspection) Highlight() (string, bool) {
 	if id := s.Active(); id != "" {
 		return id, true
 	}
@@ -96,18 +96,18 @@ func (s *Inspection[ID]) Highlight() (ID, bool) {
 }
 
 // SetBarHover records segment hover and reports whether a redraw is needed.
-func (s *Inspection[ID]) SetBarHover(owner uint64, id ID) bool { return s.barHover.set(owner, id) }
+func (s *Inspection) SetBarHover(owner uint64, id string) bool { return s.barHover.set(owner, id) }
 
 // SetBarFocus records segment focus and reports whether a redraw is needed.
-func (s *Inspection[ID]) SetBarFocus(owner uint64, id ID) bool { return s.barFocus.set(owner, id) }
+func (s *Inspection) SetBarFocus(owner uint64, id string) bool { return s.barFocus.set(owner, id) }
 
 // SetLegendHover records legend hover and reports whether a redraw is needed.
-func (s *Inspection[ID]) SetLegendHover(owner uint64, id ID) bool {
+func (s *Inspection) SetLegendHover(owner uint64, id string) bool {
 	return s.legendHover.set(owner, id)
 }
 
 // SetLegendFocus resumes the spotlight when focus leaves or changes category.
-func (s *Inspection[ID]) SetLegendFocus(owner uint64, id ID) bool {
+func (s *Inspection) SetLegendFocus(owner uint64, id string) bool {
 	if id != "" && s.legendFocus.id != id || id == "" && s.legendFocus.owner == owner {
 		s.suppressFocus = false
 	}
@@ -115,7 +115,7 @@ func (s *Inspection[ID]) SetLegendFocus(owner uint64, id ID) bool {
 }
 
 // ReleaseOwner discards all transient signals from one unmounted control.
-func (s *Inspection[ID]) ReleaseOwner(owner uint64) bool {
+func (s *Inspection) ReleaseOwner(owner uint64) bool {
 	if owner == 0 {
 		return false
 	}

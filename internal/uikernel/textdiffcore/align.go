@@ -1,8 +1,9 @@
 package textdiffcore
 
 import (
-	"slices"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -30,7 +31,7 @@ func AlignIgnoreWhitespace(oldText, newText string) (alignedOld, alignedNew stri
 		newKeys[j] = canonicalDiffLine(line)
 	}
 
-	out := slices.Clone(oldLines)
+	out := kernelbase.StringsClone(oldLines)
 	allowLookahead := len(oldLines) <= alignMaxLookaheadLines && len(newLines) <= alignMaxLookaheadLines
 	assignMatched := func(i, j int) {
 		replacement := newLines[j]

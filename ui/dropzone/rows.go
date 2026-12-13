@@ -206,7 +206,7 @@ func (v *dropzoneView) initListSnap() {
 				progress:   it.Progress,
 				errMsg:     it.Error,
 				retryable:  it.Retryable,
-				preview:    it.Preview,
+				preview:    entryPreview(it.Preview),
 				attemptSeq: it.AttemptSeq,
 				shakeSeq:   it.ShakeSeq,
 				fresh:      it.Fresh,

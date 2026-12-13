@@ -1,6 +1,6 @@
 package treetablecore
 
-import "slices"
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 // CheckState returns the row's checkbox state. A branch with known children
 // reflects its eligible children's checks; a branch with unknown children keeps
@@ -30,7 +30,7 @@ func (t *Tree) CheckedLeafIDs() []string {
 	if t == nil {
 		return nil
 	}
-	return slices.Clone(t.leafIDs)
+	return kernelbase.StringsClone(t.leafIDs)
 }
 
 // CheckedLeafCount counts checked, enabled leaves, including collapsed ones.
@@ -55,7 +55,7 @@ func (t *Tree) PendingBranchIDs() []string {
 	if t == nil {
 		return nil
 	}
-	return slices.Clone(t.pendingIDs)
+	return kernelbase.StringsClone(t.pendingIDs)
 }
 
 // CanSelect reports whether the subtree rooted at id contains at least one
@@ -130,7 +130,6 @@ func (t *Tree) setSubtree(id string, value CheckState) bool {
 // Eligibility depends only on the adopted hierarchy and its disabled rows.
 func (t *Tree) resetChecks() {
 	t.eligibleTotal = 0
-	t.hasDisabled = false
 	for _, id := range t.roots {
 		t.eligibleTotal += t.countEligible(id)
 	}
@@ -142,7 +141,6 @@ func (t *Tree) countEligible(id string) int {
 	n := t.nodes[id]
 	switch {
 	case n.Disabled:
-		t.hasDisabled = true
 		n.Eligible = 0
 	case len(n.Children) == 0:
 		n.Eligible = 1
@@ -202,9 +200,9 @@ func (t *Tree) collectChecks(id string) int {
 // replacement or close.
 func (t *Tree) trimCheckIDs() {
 	if cap(t.leafIDs) > 2*len(t.leafIDs) {
-		t.leafIDs = slices.Clone(t.leafIDs)
+		t.leafIDs = kernelbase.StringsClone(t.leafIDs)
 	}
 	if cap(t.pendingIDs) > 2*len(t.pendingIDs) {
-		t.pendingIDs = slices.Clone(t.pendingIDs)
+		t.pendingIDs = kernelbase.StringsClone(t.pendingIDs)
 	}
 }

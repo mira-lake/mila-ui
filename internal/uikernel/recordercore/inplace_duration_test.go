@@ -104,22 +104,15 @@ func TestInPlaceStateInputLifecycleAndTooltip(t *testing.T) {
 		t.Fatal("non-repeat or modified key should not be consumed")
 	}
 
-	// Normal pointer press and release in same phase allows click.
-	s.ObservePointer(false, true, false, false) // non-primary ignored
-	s.ObservePointer(true, true, false, false)
-	s.ObservePointer(true, false, true, false)
+	// Same-phase click is allowed; cross-phase click is rejected until rendered catches up.
 	if !s.AllowClick(InPlaceStart, false) {
 		t.Fatal("same-phase click was rejected")
 	}
-
-	// Host phase change between press and release (intermediate frame) rejects release.
-	s.ObservePointer(true, true, false, false)
 	if s.AllowClick(InPlaceConfirm, true) {
 		t.Fatal("intermediate frame cross-phase click allowed")
 	}
-	s.ObservePointer(true, false, true, false)
-	if s.AllowClick(InPlaceConfirm, false) {
-		t.Fatal("released cross-phase press was allowed")
+	if !s.AllowClick(InPlaceConfirm, false) {
+		t.Fatal("subsequent same-phase click was rejected")
 	}
 
 	// Phase transitions start crossfade when animated, skip when reduced/paused.

@@ -7,8 +7,8 @@ import (
 	"time"
 	"weak"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -18,20 +18,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func menuPureBlack(tok *theme.Tokens) s.Color {
-	return tok.ToneFromSeed(tok.Status.Danger.OnFill).OnFill
-}
-
-func holdPalette(tok *theme.Tokens) menucore.HoldPalette[s.Color] {
-	return menucore.HoldPalette[s.Color]{
+func holdPalette(tok *theme.Tokens) menucore.HoldPalette {
+	return menucore.HoldPalette{
 		EntryVisualPalette:         entryVisualPalette(tok),
-		StatusDangerSurfacePressed: tok.Status.Danger.SurfacePressed,
-		FocusRing:                  tok.Focus.Ring,
-		ActionInlineHover:          tok.Action.InlineHover,
-		BorderHairline:             tok.Border.Hairline,
-		SelectionSurfacePressed:    tok.Selection.SurfacePressed,
-		StatusInfoFill:             tok.Status.Info.Fill,
-		StatusDangerFill:           tok.Status.Danger.Fill,
+		StatusDangerSurfacePressed: toRGBA8(tok.Status.Danger.SurfacePressed),
+		FocusRing:                  toRGBA8(tok.Focus.Ring),
+		ActionInlineHover:          toRGBA8(tok.Action.InlineHover),
+		BorderHairline:             toRGBA8(tok.Border.Hairline),
+		SelectionSurfacePressed:    toRGBA8(tok.Selection.SurfacePressed),
+		StatusInfoFill:             toRGBA8(tok.Status.Info.Fill),
+		StatusDangerFill:           toRGBA8(tok.Status.Danger.Fill),
 	}
 }
 
@@ -574,9 +570,9 @@ func bindHoldMenuItem(
 			fraction, fillFade, edgeFade := hold.RetractSample(rf, t)
 			hold.PaintFill(
 				p, bounds, tok.Radius.Control, fraction,
-				theme.ScaleAlpha(colors.Fill, fillFade),
-				theme.ScaleAlpha(colors.Edge, edgeFade),
-				theme.ScaleAlpha(colors.EdgeBack, edgeFade),
+				theme.ScaleAlpha(fromRGBA8(colors.Fill), fillFade),
+				theme.ScaleAlpha(fromRGBA8(colors.Edge), edgeFade),
+				theme.ScaleAlpha(fromRGBA8(colors.EdgeBack), edgeFade),
 				true,
 				true,
 			)
@@ -589,29 +585,29 @@ func bindHoldMenuItem(
 		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 		colors := resolveHoldPaintColors(p.Theme(), tok, sp, capturedPressed)
 		fraction := min(max(float32(p.Now().Sub(start))/float32(dur), 0), 1)
-		hold.PaintFill(p, bounds, tok.Radius.Control, fraction, colors.Fill, colors.Edge, colors.EdgeBack, fraction < 1, !isReduced)
+		hold.PaintFill(p, bounds, tok.Radius.Control, fraction, fromRGBA8(colors.Fill), fromRGBA8(colors.Edge), fromRGBA8(colors.EdgeBack), fraction < 1, !isReduced)
 		if fraction < 1 {
 			motion.RequestFrame(p, pace.Peek())
 		}
 	})
 }
 
-func resolveHoldPaintColors(pt *ui.Theme, tok *theme.Tokens, sp *holdItemSpec, pressed bool) menucore.HoldColors[s.Color] {
-	hSpec := menucore.HoldColorSpec[s.Color]{
+func resolveHoldPaintColors(pt *ui.Theme, tok *theme.Tokens, sp *holdItemSpec, pressed bool) menucore.HoldColors {
+	hSpec := menucore.HoldColorSpec{
 		Danger:  sp.danger,
 		Pressed: pressed,
 	}
 	if sp.highlight != nil {
 		hSpec.HasHighlight = true
-		hSpec.HighlightBg = resolveColorWithTheme(pt, tok, sp.highlight.Background)
-		hSpec.HighlightText = resolveColorWithTheme(pt, tok, sp.highlight.Text)
+		hSpec.HighlightBg = toRGBA8(resolveColorWithTheme(pt, tok, sp.highlight.Background))
+		hSpec.HighlightText = toRGBA8(resolveColorWithTheme(pt, tok, sp.highlight.Text))
 	}
 	pal := holdPalette(tok)
 	return menucore.ResolveHoldColors(
-		&uiColorOps,
 		&pal,
 		hSpec,
-		func() s.Color { return menuPureBlack(tok) },
-		func(seed s.Color) s.Color { return tok.ToneFromSeed(seed).FillPressed },
+		func(seed colorcore.RGBA8) colorcore.RGBA8 {
+			return toRGBA8(tok.ToneFromSeed(fromRGBA8(seed)).FillPressed)
+		},
 	)
 }

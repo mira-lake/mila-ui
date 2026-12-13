@@ -80,6 +80,10 @@ func TestExitProgressBounds(t *testing.T) {
 	}
 }
 
+func evalExit(style ExitStyle, progress, px, py, width, height, originX, originY float32) ExitSample {
+	return NewExitFrame(style, progress, width, height, originX, originY).Sample(px, py)
+}
+
 func TestEvaluateExitBoundaryAndMonotonicityAllStyles(t *testing.T) {
 	const w, h float32 = 800, 600
 	points := [][2]float32{
@@ -96,18 +100,18 @@ func TestEvaluateExitBoundaryAndMonotonicityAllStyles(t *testing.T) {
 			t.Fatalf("%s scale(0) = %v, want 1", style, s)
 		}
 		for _, pt := range points {
-			rest := EvaluateExit(style, 0, pt[0], pt[1], w, h, 0.5, 0.48)
+			rest := evalExit(style, 0, pt[0], pt[1], w, h, 0.5, 0.48)
 			if rest.SeamAlpha != 1 || rest.RimGlow != 0 {
 				t.Fatalf("%s at p=0 pt=%v got %+v, want {1, 0}", style, pt, rest)
 			}
-			done := EvaluateExit(style, 1, pt[0], pt[1], w, h, 0.5, 0.48)
+			done := evalExit(style, 1, pt[0], pt[1], w, h, 0.5, 0.48)
 			if done.SeamAlpha != 0 || done.RimGlow != 0 {
 				t.Fatalf("%s at p=1 pt=%v got %+v, want {0, 0}", style, pt, done)
 			}
 			prev := rest.SeamAlpha
 			for step := 1; step <= 40; step++ {
 				p := float32(step) / 40
-				cur := EvaluateExit(style, p, pt[0], pt[1], w, h, 0.5, 0.48)
+				cur := evalExit(style, p, pt[0], pt[1], w, h, 0.5, 0.48)
 				if cur.SeamAlpha < 0 || cur.SeamAlpha > 1 || cur.RimGlow < 0 || cur.RimGlow > 1 {
 					t.Fatalf("%s at p=%v pt=%v out of [0,1]: %+v", style, p, pt, cur)
 				}
@@ -125,17 +129,17 @@ func TestEvaluateExitMidpointChoreographySemantics(t *testing.T) {
 
 	// Ripple with easeOutCubic wavefront and widened 0.40 band:
 	// at p=0.28, origin is cleared, mid-radius ring is softly dissolving with RimGlow, and far corner is intact.
-	origin := EvaluateExit(ExitRipple, 0.28, 400, 288, w, h, 0.5, 0.48)
+	origin := evalExit(ExitRipple, 0.28, 400, 288, w, h, 0.5, 0.48)
 	if origin.SeamAlpha != 0 {
 		t.Fatalf("ripple origin at p=0.28 SeamAlpha=%v, want 0", origin.SeamAlpha)
 	}
-	corner := EvaluateExit(ExitRipple, 0.28, 0, 0, w, h, 0.5, 0.48)
+	corner := evalExit(ExitRipple, 0.28, 0, 0, w, h, 0.5, 0.48)
 	if corner.SeamAlpha <= 0.5 {
 		t.Fatalf("ripple far corner at p=0.28 SeamAlpha=%v, want > 0.5", corner.SeamAlpha)
 	}
 	foundRing := false
 	for r := float32(40); r < 460; r += 20 {
-		s := EvaluateExit(ExitRipple, 0.28, 400+r, 288, w, h, 0.5, 0.48)
+		s := evalExit(ExitRipple, 0.28, 400+r, 288, w, h, 0.5, 0.48)
 		if s.SeamAlpha > 0 && s.SeamAlpha < 1 && s.RimGlow > 0.1 {
 			foundRing = true
 			break
@@ -145,7 +149,7 @@ func TestEvaluateExitMidpointChoreographySemantics(t *testing.T) {
 		t.Fatal("ripple at p=0.28 did not produce a partial dissolving ring with RimGlow")
 	}
 	// By p=0.5, the ease-out wavefront has gently reached the outer corner tail.
-	if lateCorner := EvaluateExit(ExitRipple, 0.5, 0, 0, w, h, 0.5, 0.48); !(lateCorner.SeamAlpha > 0 && lateCorner.SeamAlpha < 0.5) {
+	if lateCorner := evalExit(ExitRipple, 0.5, 0, 0, w, h, 0.5, 0.48); !(lateCorner.SeamAlpha > 0 && lateCorner.SeamAlpha < 0.5) {
 		t.Fatalf("ripple far corner at p=0.5 SeamAlpha=%v, want in (0, 0.5)", lateCorner.SeamAlpha)
 	}
 
@@ -153,8 +157,8 @@ func TestEvaluateExitMidpointChoreographySemantics(t *testing.T) {
 	if math.Abs(float64(ZoomFadeMaxScale)-1.022) > 1e-5 {
 		t.Fatalf("ZoomFadeMaxScale = %v, want 1.022", ZoomFadeMaxScale)
 	}
-	zfA := EvaluateExit(ExitZoomFade, 0.5, 100, 100, w, h, 0.5, 0.48)
-	zfB := EvaluateExit(ExitZoomFade, 0.5, 700, 500, w, h, 0.5, 0.48)
+	zfA := evalExit(ExitZoomFade, 0.5, 100, 100, w, h, 0.5, 0.48)
+	zfB := evalExit(ExitZoomFade, 0.5, 700, 500, w, h, 0.5, 0.48)
 	if zfA != zfB || !(zfA.SeamAlpha > 0.2 && zfA.SeamAlpha < 0.5) || zfA.RimGlow != 0 {
 		t.Fatalf("zoom-fade midpoint samples unexpected: A=%+v B=%+v", zfA, zfB)
 	}
@@ -165,8 +169,8 @@ func TestEvaluateExitMidpointChoreographySemantics(t *testing.T) {
 	}
 
 	// Sweep at p=0.5: top cleared, middle band dissolving with restrained glint (<=0.38), bottom still visible.
-	top := EvaluateExit(ExitSweep, 0.5, 400, 60, w, h, 0.5, 0.48)
-	bot := EvaluateExit(ExitSweep, 0.5, 400, 540, w, h, 0.5, 0.48)
+	top := evalExit(ExitSweep, 0.5, 400, 60, w, h, 0.5, 0.48)
+	bot := evalExit(ExitSweep, 0.5, 400, 540, w, h, 0.5, 0.48)
 	if top.SeamAlpha != 0 {
 		t.Fatalf("sweep top at p=0.5 SeamAlpha=%v, want 0", top.SeamAlpha)
 	}
@@ -175,7 +179,7 @@ func TestEvaluateExitMidpointChoreographySemantics(t *testing.T) {
 	}
 	foundBand := false
 	for y := float32(120); y < 500; y += 20 {
-		s := EvaluateExit(ExitSweep, 0.5, 400, y, w, h, 0.5, 0.48)
+		s := evalExit(ExitSweep, 0.5, 400, y, w, h, 0.5, 0.48)
 		if s.RimGlow > 0.381 {
 			t.Fatalf("sweep rim glint at y=%v = %v, want <= 0.38", y, s.RimGlow)
 		}
@@ -188,10 +192,10 @@ func TestEvaluateExitMidpointChoreographySemantics(t *testing.T) {
 	}
 
 	// Non-finite inputs return zero safely without panicking.
-	if s := EvaluateExit(ExitRipple, float32(math.NaN()), 100, 100, w, h, 0.5, 0.48); s != (ExitSample{}) {
+	if s := evalExit(ExitRipple, float32(math.NaN()), 100, 100, w, h, 0.5, 0.48); s != (ExitSample{}) {
 		t.Fatalf("NaN progress = %+v, want zero", s)
 	}
-	if s := EvaluateExit(ExitRipple, 0.5, 100, 100, 0, h, 0.5, 0.48); s != (ExitSample{}) {
+	if s := evalExit(ExitRipple, 0.5, 100, 100, 0, h, 0.5, 0.48); s != (ExitSample{}) {
 		t.Fatalf("zero width = %+v, want zero", s)
 	}
 }

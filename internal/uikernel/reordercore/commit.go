@@ -1,8 +1,9 @@
 package reordercore
 
 import (
-	"slices"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // MovePhase tracks the multi-frame verification lifecycle of a committed drag
@@ -32,8 +33,8 @@ type MoveCommit struct {
 
 // CommitValidFor reports whether p still refers to the same enabled, movable
 // item and matching host snapshot in items.
-func CommitValidFor[L ItemList](p *MoveCommit, items L, movableAt func(int) bool, matchSnapshot func([]string) bool) bool {
-	if p == nil {
+func CommitValidFor(p *MoveCommit, items ItemList, movableAt func(int) bool, matchSnapshot func([]string) bool) bool {
+	if p == nil || items == nil {
 		return false
 	}
 	n := items.Len()
@@ -53,9 +54,9 @@ func CommitValidFor[L ItemList](p *MoveCommit, items L, movableAt func(int) bool
 // BeginKeyboardMove resolves a keyboard move command from keyFrom in direction
 // dir and creates a pending MoveCommit in d when no pointer drag or commit is
 // active. It returns true when a commit was created.
-func BeginKeyboardMove[L ItemList](
+func BeginKeyboardMove(
 	d *DragState,
-	items L,
+	items ItemList,
 	keyFrom int,
 	dir KeyMoveDir,
 	allowMove func(from, to int) bool,
@@ -67,7 +68,7 @@ func BeginKeyboardMove[L ItemList](
 	isHeader func(int) bool,
 	ordinalAt func(int) int,
 ) bool {
-	if d == nil || d.PressID != "" || d.Commit != nil {
+	if d == nil || items == nil || d.PressID != "" || d.Commit != nil {
 		return false
 	}
 	n := items.Len()
@@ -85,7 +86,7 @@ func BeginKeyboardMove[L ItemList](
 	}
 	commit := &MoveCommit{
 		Move:     Move{ID: itemID(keyFrom), From: keyFrom, To: to},
-		Snapshot: slices.Clone(gestureIDs),
+		Snapshot: kernelbase.StringsClone(gestureIDs),
 		Keyboard: true,
 		Slots:    slots,
 	}
@@ -123,10 +124,10 @@ type ReconcileResult struct {
 // ReconcileCommit advances an in-flight MoveCommit in d across layout
 // verification, delivery scheduling, and post-delivery host adoption or
 // decline settling.
-func ReconcileCommit[L ItemList](
+func ReconcileCommit(
 	d *DragState,
 	identity *IdentityState,
-	items L,
+	items ItemList,
 	canReorder, reduced bool,
 	movableAt func(int) bool,
 	matchSnapshot func([]string) bool,
@@ -164,6 +165,9 @@ func ReconcileCommit[L ItemList](
 	if identity != nil {
 		identity.ClearIdleGeometry()
 	}
+	if items == nil {
+		return ReconcileResult{Outcome: ReconcileDone, MovedTo: -1}
+	}
 	id := p.Move.ID
 	movedTo := ItemIndexByID(items, id)
 	if movedTo < 0 || len(p.Slots) != items.Len() {
@@ -180,7 +184,7 @@ func ReconcileCommit[L ItemList](
 		if !p.Keyboard && !reduced {
 			clear(d.Settles)
 			d.SettleDeclined = true
-			if offset := p.VisualY - p.Slots[movedTo].Y; isFinite32(offset) && abs32(offset) > .5 {
+			if offset := p.VisualY - p.Slots[movedTo].Y; kernelbase.IsFinite32(offset) && kernelbase.Abs32(offset) > .5 {
 				d.SetSettle(id, SettlePose{Residual: offset, Primary: true, Declined: true})
 			}
 		}
@@ -228,10 +232,10 @@ func (d *DragState) TryDeliverCommit(
 
 // DeliverGroupMove resolves a live GroupMove from layout for commit move m,
 // guarding against cancellation inside canMove before invoking onMove.
-func DeliverGroupMove[G GroupList](
+func DeliverGroupMove(
 	d *DragState,
 	layout *GroupLayout,
-	live G,
+	live GroupList,
 	m Move,
 	canMove func(GroupMove) bool,
 	onMove func(GroupMove),
@@ -291,29 +295,29 @@ func (d *DragState) ObserveCommitPaint(p *MoveCommit, verifying, available, vali
 
 // SettleCommitRows seeds per-row FLIP residuals in d after an accepted pointer
 // or keyboard move, guarding non-finite positions and fallback row heights.
-func SettleCommitRows[L ItemList](
+func SettleCommitRows(
 	p *MoveCommit,
 	d *DragState,
-	items L,
+	items ItemList,
 	topPad, gap float32,
 	compact bool,
 	isHeader func(int) bool,
 ) {
-	if p == nil || d == nil {
+	if p == nil || d == nil || items == nil {
 		return
 	}
 	previous := make(map[string]RowSlot, len(p.Slots))
 	for _, slot := range p.Slots {
 		previous[slot.ID] = slot
 	}
-	y := finiteOrZero(topPad)
-	gap = finiteOrZero(gap)
+	y := kernelbase.FiniteOrZero32(topPad)
+	gap = kernelbase.FiniteOrZero32(gap)
 	n := items.Len()
 	for i := range n {
 		id := items.ItemMeta(i).ID
 		slot := previous[id]
 		oldY, measured := p.VisualYs[id]
-		if measured && !isFinite32(oldY) {
+		if measured && !kernelbase.IsFinite32(oldY) {
 			measured = false
 		}
 		pose := SettlePose{Primary: id == p.Move.ID, NeedBreak: true}
@@ -321,25 +325,25 @@ func SettleCommitRows[L ItemList](
 			pose.FromOrd = slot.Ordinal
 		}
 		if pose.Primary && !p.Keyboard {
-			oldY, measured = p.VisualY, isFinite32(p.VisualY)
+			oldY, measured = p.VisualY, kernelbase.IsFinite32(p.VisualY)
 			pose.Velocity, pose.NeedBreak = p.Velocity, false
 		} else if p.Keyboard && !measured {
-			oldY, measured = slot.Y, isFinite32(slot.Y) && isFinite32(slot.H) && slot.H > 0
+			oldY, measured = slot.Y, kernelbase.IsFinite32(slot.Y) && kernelbase.PosFinite32(slot.H)
 		}
 		if measured {
 			res := oldY - y
-			if isFinite32(res) && abs32(res) > .5 {
+			if kernelbase.IsFinite32(res) && kernelbase.Abs32(res) > .5 {
 				pose.Residual = res
 				d.SetSettle(id, pose)
 			}
 		}
 		h := slot.H
-		if !isFinite32(h) || h <= 0 {
+		if !kernelbase.PosFinite32(h) {
 			header := isHeader != nil && isHeader(i)
 			h = FallbackRowHeight(compact, header)
 		}
 		y += h + gap
-		if !isFinite32(y) {
+		if !kernelbase.IsFinite32(y) {
 			break
 		}
 	}

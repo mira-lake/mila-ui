@@ -3,6 +3,8 @@ package slidercore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Basic reasoning slider micro-pixel field grid and timing constants.
@@ -41,25 +43,27 @@ type BasicPixelTiming struct {
 	RestDuration  func(cycle uint32) time.Duration
 }
 
+var defaultBasicPixelTiming = BasicPixelTiming{
+	FadeIn:        defaultBasicPixelFadeIn,
+	FadeOut:       defaultBasicPixelFadeOut,
+	DecayActive:   defaultBasicPixelDecayActive,
+	DecayExit:     defaultBasicPixelDecayExit,
+	SurgeDur:      defaultBasicPixelSurgeDur,
+	ImpactDur:     defaultBasicPixelImpactDur,
+	SweepDur:      defaultBasicPixelSweepDur,
+	EchoDur:       defaultBasicPixelEchoDur,
+	ShimmerPeriod: BasicPixelShimmerPeriod,
+	RestDuration:  BasicPixelRestDuration,
+}
+
 // DefaultBasicPixelTiming returns the default timing configuration for
 // BasicPixelField.
 func DefaultBasicPixelTiming() BasicPixelTiming {
-	return BasicPixelTiming{
-		FadeIn:        defaultBasicPixelFadeIn,
-		FadeOut:       defaultBasicPixelFadeOut,
-		DecayActive:   defaultBasicPixelDecayActive,
-		DecayExit:     defaultBasicPixelDecayExit,
-		SurgeDur:      defaultBasicPixelSurgeDur,
-		ImpactDur:     defaultBasicPixelImpactDur,
-		SweepDur:      defaultBasicPixelSweepDur,
-		EchoDur:       defaultBasicPixelEchoDur,
-		ShimmerPeriod: BasicPixelShimmerPeriod,
-		RestDuration:  BasicPixelRestDuration,
-	}
+	return defaultBasicPixelTiming
 }
 
 func (t BasicPixelTiming) resolved() BasicPixelTiming {
-	def := DefaultBasicPixelTiming()
+	def := defaultBasicPixelTiming
 	if t.FadeIn <= 0 {
 		t.FadeIn = def.FadeIn
 	}
@@ -309,7 +313,7 @@ func (f *BasicPixelField) Prepare(
 			f.cycleRest = timing.RestDuration(f.cycleIndex)
 		}
 		f.hovering = hovering && IsFinite32(px) && IsFinite32(py)
-		f.px, f.py = sanitizeFinite32(px), sanitizeFinite32(py)
+		f.px, f.py = kernelbase.FiniteOrZero32(px), kernelbase.FiniteOrZero32(py)
 		return
 	}
 
@@ -429,7 +433,7 @@ func (f *BasicPixelField) Step(
 	}
 
 	if f.atMax {
-		f.animate(now, trackRect.Y-sanitizeFinite32(controlTopY), timing)
+		f.animate(now, trackRect.Y-kernelbase.FiniteOrZero32(controlTopY), timing)
 	}
 
 	return f.paintResult(f.ShouldPaint())

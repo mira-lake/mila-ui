@@ -3,6 +3,8 @@ package codeblockcore
 import (
 	"math"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -11,14 +13,6 @@ const (
 	viewportPadding   float32 = 12
 	findMinHeight     float32 = 104
 )
-
-func isFinite32(v float32) bool {
-	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
-}
-
-func isFinite64(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
 
 // NeedsWrappedHeight reports whether auto-height sizing requires querying the
 // wrapped bottom pixel coordinate from the editor layout.
@@ -41,20 +35,16 @@ func ViewportHeight(height, maxHeight, fontSize, lineHeight float32, lines int, 
 	if lines < 0 {
 		lines = 0
 	}
-	if !isFinite32(fontSize) || fontSize < 0 {
-		fontSize = 0
-	}
-	if !isFinite32(lineHeight) || lineHeight < 0 {
-		lineHeight = 0
-	}
+	fontSize = kernelbase.NonNegFinite32(fontSize)
+	lineHeight = kernelbase.NonNegFinite32(lineHeight)
 	body := float32(lines) * fontSize * lineHeight
-	if !isFinite32(body) || body < 0 {
+	if !kernelbase.IsFinite32(body) || body < 0 {
 		body = math.MaxFloat32
 	}
 	if compactOrEmbedded {
-		if isFinite64(wrappedBottom) && wrappedBottom > 0 {
+		if kernelbase.IsFinite64(wrappedBottom) && wrappedBottom > 0 {
 			wb := float32(wrappedBottom)
-			if !isFinite32(wb) {
+			if !kernelbase.IsFinite32(wb) {
 				wb = math.MaxFloat32
 			}
 			body = max(body, wb)
@@ -67,12 +57,8 @@ func ViewportHeight(height, maxHeight, fontSize, lineHeight float32, lines int, 
 // ExpandHeightForFind ensures an auto-sized compact or embedded block leaves
 // space for the two find rows and a visible matching line.
 func ExpandHeightForFind(height, limit float32) float32 {
-	if !isFinite32(limit) || limit <= 0 {
-		limit = defaultMaxHeight
-	}
-	if !isFinite32(height) || height < 0 {
-		height = 0
-	}
+	limit = kernelbase.PosFiniteOrDefault32(limit, defaultMaxHeight)
+	height = kernelbase.NonNegFinite32(height)
 	return min(max(height, findMinHeight), limit)
 }
 
@@ -88,7 +74,7 @@ func ClampLineIndex(oneBasedLine, lineCount int) int {
 // UpperThirdScrollY computes the scroll offset that places lineTop near the
 // upper third of viewportHeight, clamped to document bounds [0, maxScroll].
 func UpperThirdScrollY(lineTop, totalHeight, viewportHeight float64) float64 {
-	if !isFinite64(lineTop) || !isFinite64(totalHeight) || !isFinite64(viewportHeight) || viewportHeight <= 0 {
+	if !kernelbase.IsFinite64(lineTop) || !kernelbase.IsFinite64(totalHeight) || !kernelbase.IsFinite64(viewportHeight) || viewportHeight <= 0 {
 		return 0
 	}
 	maxScroll := max(0.0, totalHeight-viewportHeight)
@@ -98,7 +84,7 @@ func UpperThirdScrollY(lineTop, totalHeight, viewportHeight float64) float64 {
 // EndScrollY computes the scroll offset showing the end of a document of height
 // totalHeight inside viewportHeight, clamped to non-negative values.
 func EndScrollY(totalHeight, viewportHeight float64) float64 {
-	if !isFinite64(totalHeight) || !isFinite64(viewportHeight) {
+	if !kernelbase.IsFinite64(totalHeight) || !kernelbase.IsFinite64(viewportHeight) {
 		return 0
 	}
 	if viewportHeight < 0 {
@@ -110,7 +96,7 @@ func EndScrollY(totalHeight, viewportHeight float64) float64 {
 // AtEnd reports whether a code reader is positioned within one DIP of the
 // document end (or has not yet measured a positive viewport).
 func AtEnd(ready bool, totalHeight, viewportHeight, scrollY float64) bool {
-	if !ready || !isFinite64(viewportHeight) || viewportHeight <= 0 || !isFinite64(totalHeight) || !isFinite64(scrollY) {
+	if !ready || !kernelbase.IsFinite64(viewportHeight) || viewportHeight <= 0 || !kernelbase.IsFinite64(totalHeight) || !kernelbase.IsFinite64(scrollY) {
 		return true
 	}
 	return totalHeight-viewportHeight-scrollY <= 1

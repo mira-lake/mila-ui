@@ -212,29 +212,13 @@ func (t *DirectoryTracker) MarkCreatedDir(createdPath string, showHidden bool) {
 	t.ErrorMessage = ""
 }
 
-// NormalizeDirectoryEntries clones entries and fills or normalizes each entry's
-// path relative to dir under style.
-func NormalizeDirectoryEntries[T any](
-	entries []T,
-	dir string,
-	style Style,
-	readNamePath func(T) (name, path string),
-	setPath func(*T, string),
-) []T {
-	if len(entries) == 0 {
-		return nil
+// NormalizeEntryPath resolves rawPath relative to dir and name under style.
+func NormalizeEntryPath(dir, name, rawPath string, style Style) string {
+	if rawPath == "" && dir != "" && name != "" {
+		return Join(dir, name, style)
 	}
-	cloned := make([]T, len(entries))
-	for i, e := range entries {
-		if readNamePath != nil && setPath != nil {
-			name, p := readNamePath(e)
-			if p == "" && dir != "" && name != "" {
-				setPath(&e, Join(dir, name, style))
-			} else if p != "" {
-				setPath(&e, Normalize(p, style))
-			}
-		}
-		cloned[i] = e
+	if rawPath != "" {
+		return Normalize(rawPath, style)
 	}
-	return cloned
+	return ""
 }

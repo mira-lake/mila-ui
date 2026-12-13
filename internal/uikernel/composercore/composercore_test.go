@@ -738,7 +738,7 @@ func BenchmarkRankCandidates(b *testing.B) {
 		items[i] = Candidate{ID: fmt.Sprint(i), Label: fmt.Sprintf("ServiceWorker-%03d", i), Description: "Background task processor"}
 	}
 	for b.Loop() {
-		RankCandidates(items, func(c Candidate) Candidate { return c }, "sw", MatchOptions{})
+		RankCandidates(len(items), func(i int) Candidate { return items[i] }, "sw", MatchOptions{})
 	}
 }
 

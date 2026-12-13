@@ -1,6 +1,10 @@
 package reordercore
 
-import "time"
+import (
+	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // PoseKind selects how a row's vertical offset should be applied for a frame.
 type PoseKind uint8
@@ -66,10 +70,10 @@ type PoseFrame struct {
 // frames). Settled rows clear themselves automatically so idle frames never
 // spin, and reduced-motion idle frames short-circuit before allocating or
 // zeroing N row poses.
-func PlanRowPoses[L ItemList](
+func PlanRowPoses(
 	d *DragState,
 	dst []RowPose,
-	items L,
+	items ItemList,
 	visualActive bool,
 	activeIdx, targetIdx int,
 	slots []RowSlot,
@@ -77,14 +81,17 @@ func PlanRowPoses[L ItemList](
 	reduced bool,
 	now time.Time,
 ) PoseFrame {
-	n := items.Len()
 	frame := PoseFrame{
 		Poses:      dst[:0],
 		ActiveIdx:  -1,
 		TargetIdx:  -1,
 		PressedIdx: -1,
 	}
-	if d == nil || n == 0 {
+	if d == nil || items == nil {
+		return frame
+	}
+	n := items.Len()
+	if n == 0 {
 		return frame
 	}
 
@@ -112,13 +119,13 @@ func PlanRowPoses[L ItemList](
 	}
 	frame.Poses = dst
 
-	gap = finiteOrZero(gap)
+	gap = kernelbase.FiniteOrZero32(gap)
 	if activeVisual {
 		visY := d.DragVisualY
 		if p := d.Commit; p != nil {
 			visY = p.VisualY
 		}
-		dragOffsetY := finiteOrZero(visY - slots[activeIdx].Y)
+		dragOffsetY := kernelbase.FiniteOrZero32(visY - slots[activeIdx].Y)
 		dst[activeIdx] = RowPose{
 			Kind:       PoseTranslate,
 			OffsetY:    dragOffsetY,
@@ -127,11 +134,8 @@ func PlanRowPoses[L ItemList](
 			Disallowed: d.DisallowedTarget,
 		}
 
-		activeH := slots[activeIdx].H
-		if !isFinite32(activeH) || activeH < 0 {
-			activeH = 0
-		}
-		step := finiteOrZero(activeH + gap)
+		activeH := kernelbase.NonNegFinite32(slots[activeIdx].H)
+		step := kernelbase.FiniteOrZero32(activeH + gap)
 		for i := range n {
 			if i == activeIdx {
 				continue
@@ -156,9 +160,9 @@ func PlanRowPoses[L ItemList](
 		frame.LandingWell = LandingWell{
 			Visible: true,
 			Rect: Rect{
-				X: finiteOrZero(slots[activeIdx].X),
+				X: kernelbase.FiniteOrZero32(slots[activeIdx].X),
 				Y: SlotLandingY(slots, activeIdx, targetIdx),
-				W: max(float32(0), finiteOrZero(slots[activeIdx].W)),
+				W: kernelbase.NonNegFinite32(slots[activeIdx].W),
 				H: activeH,
 			},
 			Disallowed: d.DisallowedTarget,
@@ -195,7 +199,7 @@ func PlanRowPoses[L ItemList](
 			p := RowPose{Pressed: true, ZIndex: 10}
 			if sp, ok := d.Settles[id]; ok {
 				p.Kind = PoseTranslate
-				p.OffsetY = finiteOrZero(sp.Residual)
+				p.OffsetY = kernelbase.FiniteOrZero32(sp.Residual)
 			}
 			dst[i] = p
 			continue
@@ -206,7 +210,7 @@ func PlanRowPoses[L ItemList](
 			vel := float32(0)
 			if sp.Primary {
 				spring = SpringSettle
-				vel = finiteOrZero(sp.Velocity)
+				vel = kernelbase.FiniteOrZero32(sp.Velocity)
 			}
 			if sp.Declined {
 				spring = SpringDecline
@@ -219,7 +223,7 @@ func PlanRowPoses[L ItemList](
 			if sp.NeedBreak {
 				dst[i] = RowPose{
 					Kind:     PoseTranslate,
-					OffsetY:  finiteOrZero(sp.Residual),
+					OffsetY:  kernelbase.FiniteOrZero32(sp.Residual),
 					ZIndex:   z,
 					DropGlow: dropGlow,
 				}
@@ -232,7 +236,7 @@ func PlanRowPoses[L ItemList](
 				dst[i] = RowPose{
 					Kind:     PoseAnimate,
 					Spring:   spring,
-					OffsetY:  finiteOrZero(sp.Residual),
+					OffsetY:  kernelbase.FiniteOrZero32(sp.Residual),
 					Velocity: vel,
 					ZIndex:   z,
 					DropGlow: dropGlow,

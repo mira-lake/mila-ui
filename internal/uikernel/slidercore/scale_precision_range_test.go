@@ -363,16 +363,6 @@ func TestRangeSliderLogicAndOverlapResolution(t *testing.T) {
 		}
 	}
 
-	// Single-frame track click.
-	clickLow := slidercore.ClickTrack(30, 220, 10, false, 30, 80, 0, 100, 5)
-	if !clickLow.Changed || clickLow.ActiveKnob != 0 || clickLow.Low != 10 {
-		t.Fatalf("ClickTrack low = %+v", clickLow)
-	}
-	clickHigh := slidercore.ClickTrack(190, 220, 10, false, 30, 80, 0, 100, 5)
-	if !clickHigh.Changed || clickHigh.ActiveKnob != 1 || clickHigh.High != 90 {
-		t.Fatalf("ClickTrack high = %+v", clickHigh)
-	}
-
 	if slidercore.RangeKnobLabel("", 0) != "minimum" || slidercore.RangeKnobLabel("Price", 1) != "Price maximum" {
 		t.Fatal("RangeKnobLabel mismatch")
 	}

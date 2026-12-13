@@ -160,14 +160,7 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		}
 	})
 
-	t.Run("ExpandableHeaderFrameAndActionSlots", func(t *testing.T) {
-		open := true
-		var disc DisclosureActions
-		var slots HeaderActionSlots
-		noop := func() {}
-		disc.Refresh(&open, true, false)
-		slots.Refresh(HeaderActionAvailability{InteractiveSummary: true, HasTrailing: true}, noop, noop)
-
+	t.Run("ExpandableHeaderFrame", func(t *testing.T) {
 		allocs := testing.AllocsPerRun(100, func() {
 			ep := PlanExpandable(ExpandableInput{
 				HasExpanded:    true,
@@ -202,8 +195,6 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 				HasIconColor:  true,
 				ShowingDetail: true,
 			})
-			disc.Refresh(&open, true, false)
-			slots.Refresh(HeaderActionAvailability{InteractiveSummary: true, HasTrailing: true}, noop, noop)
 			allocSinkExp = ep
 			allocSinkDetail = df
 			allocSinkFrame = cf

@@ -1,6 +1,10 @@
 package tablecore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // Layout metrics for compact 1-based page navigation.
 const (
@@ -478,26 +482,17 @@ func clampFloatToIntRange(v float64, lo, hi int) int {
 }
 
 func isFinite32(v float32) bool {
-	return v >= -math.MaxFloat32 && v <= math.MaxFloat32
+	return kernelbase.IsFinite32(v)
 }
 
 func isFinite64(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
+	return kernelbase.IsFinite64(v)
 }
 
 func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
+	return kernelbase.Abs32(v)
 }
 
 func clamp01Finite32(v float32) float32 {
-	if !isFinite32(v) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
+	return kernelbase.Clamp01(v)
 }

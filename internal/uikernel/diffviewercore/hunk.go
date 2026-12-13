@@ -3,6 +3,8 @@ package diffviewercore
 import (
 	"math"
 	"strconv"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // HunkNav holds resolved hunk navigation targets, disabled states, and counter
@@ -78,7 +80,7 @@ func HunkVerticalBand(layout Layout, h Hunk, lineTop func(Side, int) float64) (t
 		} else {
 			bottom = lineTop(SideNew, max(0, h.NewStart))
 		}
-		if !isFinite64(top) || !isFinite64(bottom) {
+		if !kernelbase.IsFinite64(top) || !kernelbase.IsFinite64(bottom) {
 			return 0, 0, false
 		}
 		if bottom < top {
@@ -90,7 +92,7 @@ func HunkVerticalBand(layout Layout, h Hunk, lineTop func(Side, int) float64) (t
 	if hasOld {
 		t0 := lineTop(SideOld, h.OldStart)
 		t1 := lineTop(SideOld, h.OldEnd)
-		if isFinite64(t0) && isFinite64(t1) {
+		if kernelbase.IsFinite64(t0) && kernelbase.IsFinite64(t1) {
 			top = min(top, t0)
 			bottom = max(bottom, t1)
 		}
@@ -98,12 +100,12 @@ func HunkVerticalBand(layout Layout, h Hunk, lineTop func(Side, int) float64) (t
 	if hasNew {
 		t0 := lineTop(SideNew, h.NewStart)
 		t1 := lineTop(SideNew, h.NewEnd)
-		if isFinite64(t0) && isFinite64(t1) {
+		if kernelbase.IsFinite64(t0) && kernelbase.IsFinite64(t1) {
 			top = min(top, t0)
 			bottom = max(bottom, t1)
 		}
 	}
-	if !isFinite64(top) || !isFinite64(bottom) {
+	if !kernelbase.IsFinite64(top) || !kernelbase.IsFinite64(bottom) {
 		return 0, 0, false
 	}
 	if bottom < top {
@@ -206,23 +208,21 @@ func ComputeHunkBarGeometry(
 	viewportH, fallbackH float32,
 	fitContent, noScrollbars bool,
 ) HunkBarGeometry {
-	if !isFinite64(top) || !isFinite64(bottom) || !isFinite64(scrollY) {
+	if !kernelbase.IsFinite64(top) || !kernelbase.IsFinite64(bottom) || !kernelbase.IsFinite64(scrollY) {
 		return HunkBarGeometry{}
 	}
 	y := float32(top - scrollY)
 	if bottom-top >= 24 {
 		y += 2
 	}
-	if !isFinite32(y) {
+	if !kernelbase.IsFinite32(y) {
 		return HunkBarGeometry{}
 	}
 	viewH := viewportH
-	if (!isFinite32(viewH) || viewH <= 0) && !fitContent {
+	if !kernelbase.PosFinite32(viewH) && !fitContent {
 		viewH = fallbackH
 	}
-	if !isFinite32(viewH) {
-		viewH = 0
-	}
+	viewH = kernelbase.FiniteOrZero32(viewH)
 	if y+20 <= 0 || (viewH > 0 && y >= viewH) {
 		return HunkBarGeometry{}
 	}
@@ -250,14 +250,14 @@ type ActiveHunkHighlight struct {
 // ComputeActiveHunkHighlight projects a hunk's content band onto stage
 // coordinates, returning false when the band lies outside the visible stage.
 func ComputeActiveHunkHighlight(top, bottom, scrollY float64, stage Rect, rtl bool) (ActiveHunkHighlight, bool) {
-	if !isFinite64(top) || !isFinite64(bottom) || !isFinite64(scrollY) ||
-		!isFinite32(stage.X) || !isFinite32(stage.Y) || !isFinite32(stage.W) || !isFinite32(stage.H) ||
+	if !kernelbase.IsFinite64(top) || !kernelbase.IsFinite64(bottom) || !kernelbase.IsFinite64(scrollY) ||
+		!kernelbase.IsFiniteRect(stage) ||
 		stage.W <= 0 || stage.H <= 0 {
 		return ActiveHunkHighlight{}, false
 	}
 	y0 := float32(top - scrollY)
 	y1 := float32(bottom - scrollY)
-	if !isFinite32(y0) || !isFinite32(y1) {
+	if !kernelbase.IsFinite32(y0) || !kernelbase.IsFinite32(y1) {
 		return ActiveHunkHighlight{}, false
 	}
 	if y1 <= y0 {

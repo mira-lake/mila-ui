@@ -128,7 +128,7 @@ func ProjectWindow(w WindowInput, parentWarnAt, parentDangerAt float64, mode Dis
 // reference marker tooltip hitbox along a measured bar of width barWidth.
 // When barWidth <= 0, usePixel is false and callers should use percentage positioning.
 func ElapsedTickLeft(barWidth float32, markerPercent float64, tickWidth float32) (left float32, usePixel bool) {
-	if !FinitePositive(barWidth) || !IsFinite(markerPercent) || !IsFinite(tickWidth) || tickWidth < 0 {
+	if !FinitePositive32(barWidth) || !IsFinite(markerPercent) || !IsFinite32(tickWidth) || tickWidth < 0 {
 		return 0, false
 	}
 	clamped := ClampPercent(markerPercent)

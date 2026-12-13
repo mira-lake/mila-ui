@@ -97,11 +97,6 @@ func FuzzRangeDragAndKeys(f *testing.F) {
 		if !slidercore.IsFinite64(res2.Low) || !slidercore.IsFinite64(res2.High) || res2.Low > res2.High {
 			t.Fatalf("RangeDrag.Update #2 broken: %+v", res2)
 		}
-
-		click := slidercore.ClickTrack(localX, width, inset, rtl, low, high, minVal, maxVal, step)
-		if !slidercore.IsFinite64(click.Low) || !slidercore.IsFinite64(click.High) || click.Low > click.High {
-			t.Fatalf("ClickTrack invariant broken: %+v", click)
-		}
 	})
 }
 

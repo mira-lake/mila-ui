@@ -4,6 +4,8 @@ import (
 	"image/color"
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // PulseTiming supplies the standard and reduced-motion phase durations for
@@ -192,10 +194,10 @@ func ClampVisibleLines(firstVis, lastVis, lineCount int) (first, last int, ok bo
 // overlapping floating panel rectangle in view-local coordinates, returning up
 // to two disjoint [top, bottom] strips without allocation.
 func GutterClipStrips(viewX, viewY, viewH, clipW, panelX, panelY, panelW, panelH float32) (strips [2][2]float32, count int) {
-	if !isFinite32(viewX) || !isFinite32(viewY) || !isFinite32(viewH) || !isFinite32(clipW) || viewH <= 0 || clipW <= 0 {
+	if !kernelbase.IsFinite32(viewX) || !kernelbase.IsFinite32(viewY) || !kernelbase.IsFinite32(viewH) || !kernelbase.IsFinite32(clipW) || viewH <= 0 || clipW <= 0 {
 		return strips, 0
 	}
-	panelOverlap := isFinite32(panelX) && isFinite32(panelY) && isFinite32(panelW) && isFinite32(panelH) &&
+	panelOverlap := kernelbase.IsFinite32(panelX) && kernelbase.IsFinite32(panelY) && kernelbase.IsFinite32(panelW) && kernelbase.IsFinite32(panelH) &&
 		panelH > 0 && panelX < viewX+clipW && panelX+panelW > viewX
 	if !panelOverlap {
 		strips[0] = [2]float32{0, viewH}

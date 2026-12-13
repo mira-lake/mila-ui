@@ -1,8 +1,9 @@
 package messagenavcore
 
 import (
-	"math"
 	"strconv"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Kind distinguishes ordinary turns from independently anchored chapters.
@@ -72,7 +73,7 @@ func findIndexByID(entries EntryCatalog, id string) int {
 
 // DefaultHeight resolves a positive height or falls back to the 320 DIP default.
 func DefaultHeight(height float32) float32 {
-	h := finiteOrZero(height)
+	h := kernelbase.FiniteOrZero32(height)
 	if h <= 0 {
 		return 320
 	}
@@ -110,11 +111,4 @@ func TurnNumberDigits(maxRound int) int {
 		return 0
 	}
 	return len(strconv.Itoa(maxRound))
-}
-
-func finiteOrZero(v float32) float32 {
-	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
-		return 0
-	}
-	return v
 }

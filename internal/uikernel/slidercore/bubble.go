@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Floating value bubble geometry, lift, and velocity-tilt constants.
@@ -102,19 +104,19 @@ type BubblePlacement struct {
 }
 
 // PathOpKind identifies a vector path primitive in a bubble outline.
-type PathOpKind uint8
+type PathOpKind = kernelbase.PathOpKind
 
 const (
 	// PathMoveTo starts a subpath at (X1, Y1).
-	PathMoveTo PathOpKind = iota
+	PathMoveTo = kernelbase.PathMoveTo
 	// PathLineTo adds a straight segment to (X1, Y1).
-	PathLineTo
+	PathLineTo = kernelbase.PathLineTo
 	// PathQuadTo adds a quadratic Bezier curve with control (X1, Y1) to (X2, Y2).
-	PathQuadTo
+	PathQuadTo = kernelbase.PathQuadTo
 	// PathCubeTo adds a cubic Bezier curve with controls (X1, Y1), (X2, Y2) to (X3, Y3).
-	PathCubeTo
+	PathCubeTo = kernelbase.PathCubeTo
 	// PathClose closes the current subpath.
-	PathClose
+	PathClose = kernelbase.PathClose
 )
 
 // PathOp is a single UI-independent vector path command.
@@ -324,14 +326,14 @@ func (b *BubbleTracker) SampleTiltTarget(now time.Time, dragging, still bool, th
 // Placement arithmetic runs in float64 and saturates only beyond float32 range
 // so normal spring overshoot is preserved verbatim while extreme inputs stay finite.
 func ComputeBubblePlacement(in BubblePlacementInput) BubblePlacement {
-	textW := float64(sanitizeNonNeg32(in.TextWidth))
-	anchorX := float64(sanitizeFinite32(in.AnchorX))
-	anchorTop := float64(sanitizeFinite32(in.AnchorTop))
-	anchorBot := float64(sanitizeFinite32(in.AnchorBot))
-	winW := float64(sanitizeNonNeg32(in.ViewportW))
-	winH := float64(sanitizeNonNeg32(in.ViewportH))
-	open := float64(sanitizeFinite32(in.Open))
-	tilt := float64(sanitizeFinite32(in.Tilt))
+	textW := float64(kernelbase.NonNegFinite32(in.TextWidth))
+	anchorX := float64(kernelbase.FiniteOrZero32(in.AnchorX))
+	anchorTop := float64(kernelbase.FiniteOrZero32(in.AnchorTop))
+	anchorBot := float64(kernelbase.FiniteOrZero32(in.AnchorBot))
+	winW := float64(kernelbase.NonNegFinite32(in.ViewportW))
+	winH := float64(kernelbase.NonNegFinite32(in.ViewportH))
+	open := float64(kernelbase.FiniteOrZero32(in.Open))
+	tilt := float64(kernelbase.FiniteOrZero32(in.Tilt))
 
 	minW := float64(BubbleMinWidth)
 	edge := float64(BubbleEdgeMargin)
@@ -341,7 +343,7 @@ func ComputeBubblePlacement(in BubblePlacementInput) BubblePlacement {
 	if winW > 2*edge {
 		bubbleW = min(bubbleW, max(minW, winW-2*edge))
 	}
-	bubbleW = float64(clampFinite32(bubbleW))
+	bubbleW = float64(kernelbase.Saturate32(bubbleW))
 	totalH := float64(BubbleCapsuleHeight) + float64(BubbleTipHeight)
 
 	anchorH := max(0.0, anchorBot-anchorTop)
@@ -382,17 +384,17 @@ func ComputeBubblePlacement(in BubblePlacementInput) BubblePlacement {
 	opacity := max(0.0, min(1.0, open))
 
 	return BubblePlacement{
-		Width:    clampFinite32(bubbleW),
-		Height:   clampFinite32(totalH),
-		Left:     clampFinite32(left),
-		Top:      clampFinite32(top),
-		TipX:     clampFinite32(tipX),
+		Width:    kernelbase.Saturate32(bubbleW),
+		Height:   kernelbase.Saturate32(totalH),
+		Left:     kernelbase.Saturate32(left),
+		Top:      kernelbase.Saturate32(top),
+		TipX:     kernelbase.Saturate32(tipX),
 		Flipped:  flipped,
-		PivotX:   clampFinite32(pivotX),
+		PivotX:   kernelbase.Saturate32(pivotX),
 		PivotY:   pivotY,
-		DrawTilt: clampFinite32(drawTilt),
-		Scale:    clampFinite32(scale),
-		Opacity:  clampFinite32(opacity),
+		DrawTilt: kernelbase.Saturate32(drawTilt),
+		Scale:    kernelbase.Saturate32(scale),
+		Opacity:  kernelbase.Saturate32(opacity),
 	}
 }
 
@@ -400,13 +402,13 @@ func ComputeBubblePlacement(in BubblePlacementInput) BubblePlacement {
 // bubble capsule joined seamlessly to its pointer tip into dst, reusing caller
 // capacity for zero heap allocations.
 func AppendBubbleOutline(dst []PathOp, ox, oy, w, ch, r, tipX, tipW, tipH float32, flipped bool) []PathOp {
-	ox64 := float64(sanitizeFinite32(ox))
-	oy64 := float64(sanitizeFinite32(oy))
-	w64 := float64(sanitizeNonNeg32(w))
-	ch64 := float64(sanitizeNonNeg32(ch))
-	r64 := float64(sanitizeNonNeg32(r))
-	tipW64 := float64(sanitizeNonNeg32(tipW))
-	tipH64 := float64(sanitizeNonNeg32(tipH))
+	ox64 := float64(kernelbase.FiniteOrZero32(ox))
+	oy64 := float64(kernelbase.FiniteOrZero32(oy))
+	w64 := float64(kernelbase.NonNegFinite32(w))
+	ch64 := float64(kernelbase.NonNegFinite32(ch))
+	r64 := float64(kernelbase.NonNegFinite32(r))
+	tipW64 := float64(kernelbase.NonNegFinite32(tipW))
+	tipH64 := float64(kernelbase.NonNegFinite32(tipH))
 	if r64 > ch64/2 {
 		r64 = ch64 / 2
 	}
@@ -428,7 +430,7 @@ func AppendBubbleOutline(dst []PathOp, ox, oy, w, ch, r, tipX, tipW, tipH float3
 	tipRightOuter := min(w64-r64, tipX64+halfTip+shoulder)
 	tipLeftCtrl := max(r64, tipX64-halfTip*0.72)
 	tipRightCtrl := min(w64-r64, tipX64+halfTip*0.72)
-	f := clampFinite32
+	f := kernelbase.Saturate32
 
 	if !flipped {
 		return append(dst,
@@ -561,31 +563,4 @@ func isFormattedZero(s string) bool {
 		}
 	}
 	return true
-}
-
-func sanitizeFinite32(v float32) float32 {
-	if !IsFinite32(v) {
-		return 0
-	}
-	return v
-}
-
-func sanitizeNonNeg32(v float32) float32 {
-	if !IsFinite32(v) || v < 0 {
-		return 0
-	}
-	return v
-}
-
-func clampFinite32(v float64) float32 {
-	if math.IsNaN(v) {
-		return 0
-	}
-	if v > math.MaxFloat32 {
-		return math.MaxFloat32
-	}
-	if v < -math.MaxFloat32 {
-		return -math.MaxFloat32
-	}
-	return float32(v)
 }

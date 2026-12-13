@@ -1,10 +1,6 @@
 package annotationcore
 
-import (
-	"cmp"
-	"slices"
-	"sort"
-)
+import "sort"
 
 // RunEmphasis classifies the highest-priority highlight layer for a text run.
 type RunEmphasis uint8
@@ -37,8 +33,12 @@ type TextRun struct {
 // exposing Draft for dotted-underline composition.
 func (r TextRun) Emphasis(selectedID uint64) RunEmphasis {
 	if len(r.Notes) > 0 {
-		if selectedID != 0 && slices.Contains(r.Notes, selectedID) {
-			return RunSelected
+		if selectedID != 0 {
+			for _, id := range r.Notes {
+				if id == selectedID {
+					return RunSelected
+				}
+			}
 		}
 		if len(r.Notes) > 1 {
 			return RunOverlap
@@ -79,22 +79,80 @@ type noteCoverage struct {
 }
 
 func compareCoveragePriority(a, b noteCoverage) int {
-	if c := cmp.Compare(a.runeLen, b.runeLen); c != 0 {
-		return c
+	if a.runeLen < b.runeLen {
+		return -1
 	}
-	return cmp.Compare(a.docOrder, b.docOrder)
+	if a.runeLen > b.runeLen {
+		return 1
+	}
+	if a.docOrder < b.docOrder {
+		return -1
+	}
+	if a.docOrder > b.docOrder {
+		return 1
+	}
+	return 0
 }
 
 func compareCoverageStart(a, b noteCoverage) int {
-	if c := cmp.Compare(a.start, b.start); c != 0 {
-		return c
+	if a.start < b.start {
+		return -1
+	}
+	if a.start > b.start {
+		return 1
 	}
 	return compareCoveragePriority(a, b)
 }
 
+// sortNoteCoverageByStart sorts noteCoverage in place without reflect.Swapper
+// allocations using insertion sort for small slices and heapsort otherwise.
+func sortNoteCoverageByStart(a []noteCoverage) {
+	n := len(a)
+	if n <= 16 {
+		for i := 1; i < n; i++ {
+			v := a[i]
+			j := i
+			for j > 0 && compareCoverageStart(v, a[j-1]) < 0 {
+				a[j] = a[j-1]
+				j--
+			}
+			a[j] = v
+		}
+		return
+	}
+	siftDown := func(lo, hi int) {
+		root := lo
+		for {
+			child := 2*root + 1
+			if child >= hi {
+				return
+			}
+			if child+1 < hi && compareCoverageStart(a[child], a[child+1]) < 0 {
+				child++
+			}
+			if compareCoverageStart(a[root], a[child]) >= 0 {
+				return
+			}
+			a[root], a[child] = a[child], a[root]
+			root = child
+		}
+	}
+	for i := n/2 - 1; i >= 0; i-- {
+		siftDown(i, n)
+	}
+	for hi := n - 1; hi > 0; hi-- {
+		a[0], a[hi] = a[hi], a[0]
+		siftDown(0, hi)
+	}
+}
+
 // mergeCoverage merges two priority-ordered slices into dst, reusing dst capacity.
 func mergeCoverage(dst, left, right []noteCoverage) []noteCoverage {
-	out := slices.Grow(dst[:0], len(left)+len(right))
+	need := len(left) + len(right)
+	out := dst[:0]
+	if cap(out) < need {
+		out = make([]noteCoverage, 0, need)
+	}
 	i, j := 0, 0
 	for i < len(left) && j < len(right) {
 		if compareCoveragePriority(left[i], right[j]) <= 0 {
@@ -108,6 +166,20 @@ func mergeCoverage(dst, left, right []noteCoverage) []noteCoverage {
 	out = append(out, left[i:]...)
 	out = append(out, right[j:]...)
 	return out
+}
+
+func compactSortedInts(s []int) []int {
+	if len(s) < 2 {
+		return s
+	}
+	k := 1
+	for i := 1; i < len(s); i++ {
+		if s[i] != s[k-1] {
+			s[k] = s[i]
+			k++
+		}
+	}
+	return s[:k]
 }
 
 // ParagraphRuns returns the active display runs for paragraph index, reflecting
@@ -205,15 +277,16 @@ func (s *State) rebuild() {
 			}
 		}
 		if len(starts) > 1 {
-			sort.Slice(starts, func(_i, _j int) bool {
-				return compareCoverageStart(starts[_i], starts[_j]) < 0
-			})
-			slices.Sort(endPoints)
+			sortNoteCoverageByStart(starts)
+			sort.Ints(endPoints)
 		}
-		slices.Sort(points)
-		points = slices.Compact(points)
+		sort.Ints(points)
+		points = compactSortedInts(points)
 
-		runs := slices.Grow(s.runs[i].base[:0], max(0, len(points)-1))
+		runs := s.runs[i].base[:0]
+		if need := max(0, len(points)-1); cap(runs) < need {
+			runs = make([]TextRun, 0, need)
+		}
 		covering = covering[:0]
 		spanIndex, startIdx, endIdx := 0, 0, 0
 		for n := 0; n+1 < len(points); n++ {
@@ -248,8 +321,12 @@ func (s *State) rebuild() {
 					covering = append(covering, added...)
 				case len(added) == 1:
 					item := added[0]
-					pos, _ := slices.BinarySearchFunc(covering, item, compareCoveragePriority)
-					covering = slices.Insert(covering, pos, item)
+					pos := sort.Search(len(covering), func(k int) bool {
+						return compareCoveragePriority(covering[k], item) >= 0
+					})
+					covering = append(covering, noteCoverage{})
+					copy(covering[pos+1:], covering[pos:])
+					covering[pos] = item
 				default:
 					merged = mergeCoverage(merged, covering, added)
 					covering, merged = merged, covering[:0]
@@ -319,7 +396,10 @@ func (s *State) refreshSelection(hadPrev bool, previous Range) {
 // selectRunes splits base runs only at the two draft boundaries. Each piece
 // keeps its source style and the complete ordered slice of covering notes.
 func (p *paragraphRuns) selectRunes(para *Paragraph, start, end int) {
-	draft := slices.Grow(p.draft[:0], len(p.base)+2)
+	draft := p.draft[:0]
+	if need := len(p.base) + 2; cap(draft) < need {
+		draft = make([]TextRun, 0, need)
+	}
 	from := 0
 	for _, run := range p.base {
 		runStart := from

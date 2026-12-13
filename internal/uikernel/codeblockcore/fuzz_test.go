@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Independent WCAG 2.1 sRGB luminance & contrast oracle (does not share tables
@@ -410,7 +412,7 @@ func FuzzLineRangesAndGutterGeometry(f *testing.F) {
 		}
 		for i := range count {
 			s := strips[i]
-			if !isFinite32(s[0]) || !isFinite32(s[1]) || s[0] < 0 || s[1] > vh || s[0] >= s[1] {
+			if !kernelbase.IsFinite32(s[0]) || !kernelbase.IsFinite32(s[1]) || s[0] < 0 || s[1] > vh || s[0] >= s[1] {
 				t.Fatalf("strip[%d] = %v invalid for vh=%v", i, s, vh)
 			}
 			if i > 0 && strips[i-1][1] > s[0] {
@@ -421,14 +423,14 @@ func FuzzLineRangesAndGutterGeometry(f *testing.F) {
 		// 4. ViewportHeight & ExpandHeightForFind finite non-negative oracle.
 		for _, compact := range []bool{false, true} {
 			h, lim, auto := ViewportHeight(optH, optMax, 13, 1.5, lineCount, compact, float64(vh))
-			if !isFinite32(lim) || lim <= 0 {
+			if !kernelbase.IsFinite32(lim) || lim <= 0 {
 				t.Fatalf("ViewportHeight limit=%v invalid", lim)
 			}
-			if !isFinite32(h) || h < 0 {
+			if !kernelbase.IsFinite32(h) || h < 0 {
 				t.Fatalf("ViewportHeight h=%v invalid (auto=%t)", h, auto)
 			}
 			eh := ExpandHeightForFind(h, lim)
-			if !isFinite32(eh) || eh < 0 || eh > lim {
+			if !kernelbase.IsFinite32(eh) || eh < 0 || eh > lim {
 				t.Fatalf("ExpandHeightForFind(%v,%v) = %v", h, lim, eh)
 			}
 		}
@@ -436,7 +438,7 @@ func FuzzLineRangesAndGutterGeometry(f *testing.F) {
 		// 5. Scroll helpers never emit NaN/Inf/negative.
 		uy := UpperThirdScrollY(float64(py), float64(vh), float64(ph))
 		ey := EndScrollY(float64(vh), float64(ph))
-		if !isFinite64(uy) || uy < 0 || !isFinite64(ey) || ey < 0 {
+		if !kernelbase.IsFinite64(uy) || uy < 0 || !kernelbase.IsFinite64(ey) || ey < 0 {
 			t.Fatalf("scroll math invalid: uy=%v ey=%v", uy, ey)
 		}
 	})

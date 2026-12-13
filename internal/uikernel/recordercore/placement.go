@@ -1,6 +1,10 @@
 package recordercore
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+)
 
 // SlidePlacementInput provides the viewport, optional slide bounds, committed
 // anchor bounds, expansion mode, phase, desired width, expansion amount, and
@@ -42,23 +46,23 @@ type slidePlacementState struct {
 // current side. Even fixed SlideLeft/SlideRight directions reverse when only
 // the opposite side fits both actions.
 func (s *StripState) ResolveSlidePlacement(in SlidePlacementInput) SlidePlacementResult {
-	window := clampNonNegFinite(in.WindowWidth)
-	slot := clampNonNegFinite(in.Metrics.Slot)
-	minTwo := clampNonNegFinite(in.Metrics.MinTwoActions)
+	window := kernelbase.ClampNonNeg32(in.WindowWidth)
+	slot := kernelbase.ClampNonNeg32(in.Metrics.Slot)
+	minTwo := kernelbase.ClampNonNeg32(in.Metrics.MinTwoActions)
 	width := NormalizeWidth(in.Width, in.Metrics)
 	phase := NormalizePhase(in.Phase)
-	amount := clamp01Finite(in.Amount)
+	amount := kernelbase.Clamp01(in.Amount)
 
 	left, end := float32(0), window
-	if b := in.SlideBounds; b.W > 0 && isFinite(b.X) && isFinite(b.W) {
+	if b := in.SlideBounds; b.W > 0 && kernelbase.IsFinite32(b.X) && kernelbase.IsFinite32(b.W) {
 		left = max(float32(0), b.X)
 		bEnd := b.X + b.W
-		if isFinite(bEnd) {
+		if kernelbase.IsFinite32(bEnd) {
 			end = min(window, bEnd)
 		} else {
 			end64 := float64(b.X) + float64(b.W)
 			if end64 < float64(window) {
-				end = saturateFloat32(end64)
+				end = kernelbase.Saturate32(end64)
 			}
 		}
 	}
@@ -73,7 +77,7 @@ func (s *StripState) ResolveSlidePlacement(in SlidePlacementInput) SlidePlacemen
 	}
 
 	anchor := in.AnchorBounds
-	if !isFinite(anchor.X) || !isFinite(anchor.W) || anchor.W <= 0 {
+	if !kernelbase.IsFinite32(anchor.X) || !kernelbase.IsFinite32(anchor.W) || anchor.W <= 0 {
 		return SlidePlacementResult{
 			Right:          in.Expansion == ExpansionSlideRight,
 			Extent:         width,
@@ -117,24 +121,24 @@ func (s *StripState) ResolveSlidePlacement(in SlidePlacementInput) SlidePlacemen
 
 func slideSpaceLeft(anchorX, slot, left float32) float32 {
 	r := anchorX + slot - left
-	if isFinite(r) {
+	if kernelbase.IsFinite32(r) {
 		return r
 	}
 	v := float64(anchorX) + float64(slot) - float64(left)
 	if math.IsNaN(v) {
 		return 0
 	}
-	return saturateFloat32(v)
+	return kernelbase.Saturate32(v)
 }
 
 func slideSpaceRight(end, anchorX float32) float32 {
 	r := end - anchorX
-	if isFinite(r) {
+	if kernelbase.IsFinite32(r) {
 		return r
 	}
 	v := float64(end) - float64(anchorX)
 	if math.IsNaN(v) {
 		return 0
 	}
-	return saturateFloat32(v)
+	return kernelbase.Saturate32(v)
 }

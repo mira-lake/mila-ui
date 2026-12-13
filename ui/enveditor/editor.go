@@ -153,7 +153,8 @@ func (e *editor) mount() {
 	ui.Row().Style(divider(), s.Wrap(true), s.Gap(8), s.Padding(10, 16)).Children(func() {
 		e.add = button.Button(e.message("Add"), button.Options{Icon: icons.Plus(), Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: e.blocked, ReduceMotion: true}})
 		e.action(e.add, func() {
-			if next, _, ok := envcore.ProposeAddFunc(&e.state.store, e.values.Peek(), toCoreVariable); ok {
+			n, at := coreVariablesAt(e.values.Peek())
+			if next, _, ok := e.state.store.ProposeAdd(n, at); ok {
 				e.emit(fromCoreVariables(next))
 			}
 		})
@@ -189,12 +190,13 @@ func (e *editor) action(b ui.Element, fn func()) {
 
 func (e *editor) sync(values []Variable) {
 	store := &e.state.store
-	source := envcore.SyncFunc(store, values, toCoreVariable, func(id string) { delete(e.rows, id) }, nil, func(id string, d *envcore.RowDraft) {
+	n, at := coreVariablesAt(values)
+	source := store.Sync(n, at, func(id string) { delete(e.rows, id) }, nil, func(id string, d *envcore.RowDraft) {
 		e.rows[id] = &rowState{id: id, draft: d, key: ui.NewSignal(""), value: ui.NewSignal(""), issue: ui.NewSignal(""), index: ui.NewSignal(0)}
 	})
 	e.valid.Set(source.ValidIDs)
 	if e.environment() && source.ValidIDs {
-		envcore.PrepareExportFunc(&e.export, source, values, toCoreVariable)
+		e.export.Prepare(source, n, at)
 	} else {
 		e.export.Reset()
 	}
@@ -245,7 +247,8 @@ func (e *editor) emit(next []Variable) {
 	}
 	values := e.values.Peek()
 	e.sync(values)
-	outcome := envcore.ReconcilePendingImportFunc(store, values, toCoreVariable)
+	n, at := coreVariablesAt(values)
+	outcome := store.ReconcilePendingImport(n, at)
 	if outcome == envcore.ImportAdopted {
 		e.closeImport()
 	} else if outcome == envcore.ImportRejected {
@@ -278,11 +281,22 @@ func (e *editor) row(r *rowState) {
 		}
 		d := r.draft
 		d.Key, d.Value, d.Deferred = r.key.Peek(), r.value.Peek(), false
-		if next, _, ok := envcore.ProposalMapped(&e.state.store, e.values.Peek(), r.id, toCoreVariable, fromCoreVariable); ok {
+		cur := e.values.Peek()
+		n, at := coreVariablesAt(cur)
+		next := make([]Variable, len(cur))
+		copy(next, cur)
+		if _, ok := e.state.store.ApplyProposal(n, at, r.id, func(i int, setKey bool, key string, setValue bool, value string) {
+			if setKey {
+				next[i].Key = key
+			}
+			if setValue {
+				next[i].Value = value
+			}
+		}); ok {
 			e.emit(next)
 		} else {
 			e.state.store.MarkResync()
-			e.sync(e.values.Peek())
+			e.sync(cur)
 		}
 	}
 	label := func() string { return fmt.Sprintf("%s %d", e.text("Key"), r.index.Get()) }
@@ -321,7 +335,8 @@ func (e *editor) row(r *rowState) {
 			})
 			remove := button.IconButton(func() string { return e.text("Remove") + ": " + label() }, icons.Trash2(), button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: e.blocked, ReduceMotion: true})
 			e.action(remove, func() {
-				if next, ok := envcore.ProposeRemoveFunc(&e.state.store, e.values.Peek(), r.id, toCoreVariable); ok {
+				n, at := coreVariablesAt(e.values.Peek())
+				if next, ok := e.state.store.ProposeRemove(n, at, r.id); ok {
 					e.emit(fromCoreVariables(next))
 				}
 			})

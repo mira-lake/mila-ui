@@ -3,6 +3,8 @@ package workingcore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const workingFadeDuration = 300 * time.Millisecond
@@ -86,11 +88,13 @@ func (m *WorkingOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active boo
 	}
 	target := OrbProfile(phase)
 	moving := active && target.Speed > 0
+	var dt float64
 	if m.last.IsZero() {
 		m.Angle = -28
 		m.Profile = target
+	} else {
+		dt = now.Sub(m.last).Seconds()
 	}
-	dt := now.Sub(m.last).Seconds()
 	if dt > .25 {
 		m.Afterglow = WorkingAfterglow{}
 	}
@@ -181,14 +185,16 @@ func (m *ParticleOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bo
 		}
 	}
 	moving := active && speed > 0
+	var dt float64
 	if m.last.IsZero() {
 		m.Angle, m.Light, m.Speed = .35, light, speed
 		m.Rate = rate
 		if figure == ParticleSphere && moving {
 			m.BreathWeight = 1
 		}
+	} else {
+		dt = now.Sub(m.last).Seconds()
 	}
-	dt := now.Sub(m.last).Seconds()
 	if dt > .25 {
 		m.Afterglow = WorkingAfterglow{}
 	}
@@ -240,5 +246,5 @@ func (m *ParticleOrbMotion) stepSphereLight(phase WorkingOrbPhase, moving bool, 
 // WorkingDotBreath maps a normalized cycle to a smooth, periodic light strength.
 func WorkingDotBreath(phase float64) float32 {
 	t := float32(.5 - .5*math.Cos(phase*2*math.Pi))
-	return t * t * (3 - 2*t)
+	return kernelbase.Smoothstep32(0, 1, t)
 }

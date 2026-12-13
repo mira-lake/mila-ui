@@ -12,8 +12,8 @@ func TestCascadingThreeStateChecksAndDisabledExclusion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !tr.HasSelectableRows() || !tr.HasDisabled() {
-		t.Fatal("expected selectable rows and disabled rows")
+	if !tr.HasSelectableRows() {
+		t.Fatal("expected selectable rows")
 	}
 	if tr.CanSelect("locked") || !tr.CanSelect("platform") || !tr.CanSelect("legacy") {
 		t.Fatal("CanSelect mismatch")
@@ -67,7 +67,7 @@ func TestCascadingThreeStateChecksAndDisabledExclusion(t *testing.T) {
 	if !ok {
 		t.Fatal("could not request legacy")
 	}
-	err = tr.ReceiveChildren(req, []treetablecore.Row{
+	err = receiveChildren(tr, req, []treetablecore.Row{
 		{ID: "child-ok"},
 		{ID: "child-disabled", Disabled: true},
 		{ID: "child-pending", HasChildren: true},
@@ -101,7 +101,7 @@ func TestCascadingThreeStateChecksAndDisabledExclusion(t *testing.T) {
 	// Empty reply on checked pending branch converts it into a checked leaf.
 	tr.SetChecked("child-pending", true)
 	req2, _ := tr.RequestChildren("child-pending")
-	if err := tr.ReceiveChildren(req2, nil, nil); err != nil {
+	if err := receiveChildren(tr, req2, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if tr.PendingBranchCount() != 0 || !slices.Contains(tr.CheckedLeafIDs(), "child-pending") {

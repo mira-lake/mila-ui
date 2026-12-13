@@ -127,8 +127,20 @@ type ItemSummary struct {
 	HasData bool
 }
 
-func entryFromItem(it Item) dropzonecore.Entry[*ui.Bitmap] {
-	return dropzonecore.Entry[*ui.Bitmap]{
+func previewValue(bmp *ui.Bitmap) any {
+	if bmp == nil {
+		return nil
+	}
+	return bmp
+}
+
+func entryPreview(p any) *ui.Bitmap {
+	bmp, _ := p.(*ui.Bitmap)
+	return bmp
+}
+
+func entryFromItem(it Item) dropzonecore.Entry {
+	return dropzonecore.Entry{
 		ID:         it.ID,
 		Name:       it.Name,
 		Size:       it.Size,
@@ -140,7 +152,7 @@ func entryFromItem(it Item) dropzonecore.Entry[*ui.Bitmap] {
 		Progress:   it.Progress,
 		Error:      it.Error,
 		Retryable:  it.Retryable,
-		Preview:    it.Thumbnail,
+		Preview:    previewValue(it.Thumbnail),
 		Category:   dropzonecore.FileCategory(it.category),
 		AttemptSeq: it.attemptSeq,
 		ModNano:    it.modNano,
@@ -149,7 +161,7 @@ func entryFromItem(it Item) dropzonecore.Entry[*ui.Bitmap] {
 	}
 }
 
-func itemFromEntry(e dropzonecore.Entry[*ui.Bitmap]) Item {
+func itemFromEntry(e dropzonecore.Entry) Item {
 	return Item{
 		ID:         e.ID,
 		Name:       e.Name,
@@ -162,7 +174,7 @@ func itemFromEntry(e dropzonecore.Entry[*ui.Bitmap]) Item {
 		Progress:   e.Progress,
 		Error:      e.Error,
 		Retryable:  e.Retryable,
-		Thumbnail:  e.Preview,
+		Thumbnail:  entryPreview(e.Preview),
 		category:   FileCategory(e.Category),
 		attemptSeq: e.AttemptSeq,
 		modNano:    e.ModNano,
@@ -171,7 +183,7 @@ func itemFromEntry(e dropzonecore.Entry[*ui.Bitmap]) Item {
 	}
 }
 
-func entrySummary(it *dropzonecore.Entry[*ui.Bitmap]) ItemSummary {
+func entrySummary(it *dropzonecore.Entry) ItemSummary {
 	return ItemSummary{
 		ID:        it.ID,
 		Name:      it.Name,
@@ -184,7 +196,7 @@ func entrySummary(it *dropzonecore.Entry[*ui.Bitmap]) ItemSummary {
 		Progress:  it.Progress,
 		Error:     it.Error,
 		Retryable: it.Retryable,
-		Thumbnail: it.Preview,
+		Thumbnail: entryPreview(it.Preview),
 		HasData:   len(it.Data) > 0,
 	}
 }

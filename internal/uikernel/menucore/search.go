@@ -1,6 +1,6 @@
 package menucore
 
-import "strings"
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 
 const (
 	// maxSearchScratchCap bounds backing slice capacity retained on Reset so a
@@ -12,16 +12,12 @@ const (
 	// activeSetPromoteThreshold switches active-path cycle tracking from linear
 	// scan to a map once path depth exceeds 16.
 	activeSetPromoteThreshold = 16
-	// shortASCIIQueryLimit caps the zero-alloc inline ASCII scan so worst-case
-	// matching stays strictly O(len(haystack) + len(needle)) even on long
-	// queries with repetitive common prefixes.
-	shortASCIIQueryLimit = 16
 )
 
 // NormalizeQuery trims surrounding whitespace and folds case for submenu live
 // search. An empty result means filtering is inactive.
 func NormalizeQuery(query string) string {
-	return strings.ToLower(strings.TrimSpace(query))
+	return kernelbase.NormalizeQuery(query)
 }
 
 // SearchEntryMeta provides the UI-independent searchable fields of one entry.
@@ -403,63 +399,7 @@ func collectMatchingLeaves(
 }
 
 func entryMatchesFold(e SearchEntryMeta, lowerNeedle string) bool {
-	return containsFold(e.Label, lowerNeedle) ||
-		containsFold(e.Value, lowerNeedle) ||
-		containsFold(e.Description, lowerNeedle)
-}
-
-// containsFold reports whether strings.ToLower(haystack) contains lowerNeedle
-// (which must already be lowercased). Short pure-ASCII queries take a
-// zero-allocation O(len(haystack)) fast path; longer queries and non-ASCII
-// UTF-8 delegate to stdlib strings.ToLower + strings.Contains so worst-case
-// cost remains linear even on long repetitive common prefixes.
-func containsFold(haystack, lowerNeedle string) bool {
-	if lowerNeedle == "" {
-		return true
-	}
-	if haystack == "" {
-		return false
-	}
-	nLen := len(lowerNeedle)
-	hLen := len(haystack)
-	if nLen > hLen && isASCII(haystack) && isASCII(lowerNeedle) {
-		return false
-	}
-	if nLen > shortASCIIQueryLimit || !isASCII(haystack) || !isASCII(lowerNeedle) {
-		return strings.Contains(strings.ToLower(haystack), lowerNeedle)
-	}
-	first := lowerNeedle[0]
-	limit := hLen - nLen
-	for i := 0; i <= limit; i++ {
-		if toLowerASCII(haystack[i]) != first {
-			continue
-		}
-		match := true
-		for j := 1; j < nLen; j++ {
-			if toLowerASCII(haystack[i+j]) != lowerNeedle[j] {
-				match = false
-				break
-			}
-		}
-		if match {
-			return true
-		}
-	}
-	return false
-}
-
-func isASCII(s string) bool {
-	for i := range len(s) {
-		if s[i] >= 0x80 {
-			return false
-		}
-	}
-	return true
-}
-
-func toLowerASCII(b byte) byte {
-	if b >= 'A' && b <= 'Z' {
-		return b + ('a' - 'A')
-	}
-	return b
+	return kernelbase.ContainsLower(e.Label, lowerNeedle) ||
+		kernelbase.ContainsLower(e.Value, lowerNeedle) ||
+		kernelbase.ContainsLower(e.Description, lowerNeedle)
 }

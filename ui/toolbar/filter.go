@@ -131,7 +131,7 @@ func configureFilterFocusRing(tok *theme.Tokens, elem ui.Element, disabled bool)
 
 func attachFilterPainters(
 	elem ui.Element,
-	faceMemo ui.Reader[*toolbarcore.InlineFaceResult[s.Color]],
+	faceMemo ui.Reader[*toolbarcore.InlineFaceResult],
 	readToggled func() bool,
 	readOpen func() bool,
 	readHovered func() bool,

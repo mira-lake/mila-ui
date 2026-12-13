@@ -1,5 +1,7 @@
 package comparecore
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+
 const (
 	dividerCoreWidthDIP float32 = 1.5
 	dividerCaseWidthDIP float32 = 3.5
@@ -25,9 +27,7 @@ const (
 )
 
 // Rect describes an axis-aligned rectangle in device-independent pixels.
-type Rect struct {
-	X, Y, W, H float32
-}
+type Rect = kernelbase.Rect
 
 // Point describes a 2D coordinate in device-independent pixels.
 type Point struct {
@@ -455,7 +455,7 @@ func validBounds(r Rect) bool {
 }
 
 func isFiniteRect(r Rect) bool {
-	return isFinite32(r.X) && isFinite32(r.Y) && isFinite32(r.W) && isFinite32(r.H)
+	return kernelbase.IsFiniteRect(r)
 }
 
 func clampPaintX(x, lo, hi float32) float32 {

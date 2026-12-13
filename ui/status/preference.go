@@ -38,8 +38,28 @@ type PreferenceField[T comparable] struct {
 	Version         uint64
 	State           SaveState
 	Detail, Applied string
-	saves           statuscore.Saves[PreferenceRef, T]
+	saves           statuscore.Saves
 	earlierReceipt  *preferenceReceipt
+}
+
+func toCoreRequest(r PreferenceRequest) statuscore.Request {
+	return statuscore.Request{
+		Ref:       statuscore.PreferenceRef(r.Ref),
+		Field:     r.Field,
+		Operation: r.Operation,
+		Version:   r.Version,
+		Request:   r.Request,
+	}
+}
+
+func fromCoreRequest(r statuscore.Request) PreferenceRequest {
+	return PreferenceRequest{
+		Ref:       PreferenceRef(r.Ref),
+		Field:     r.Field,
+		Operation: r.Operation,
+		Version:   r.Version,
+		Request:   r.Request,
+	}
 }
 
 type preferenceReceipt struct {
@@ -58,18 +78,18 @@ func (f *PreferenceField[T]) Edit(v T) {
 // Begin captures this exact draft version; unknown results must be reconciled by
 // the host with this original token rather than automatically dispatched again.
 func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
-	r, ok := f.saves.Begin(f.Ref, f.ID, op, f.Version, f.Value, statuscore.SaveState(f.State))
+	r, ok := f.saves.Begin(statuscore.PreferenceRef(f.Ref), f.ID, op, f.Version, f.Value, statuscore.SaveState(f.State))
 	if !ok {
 		return PreferenceChange{}
 	}
 	f.State = Saving
-	return PreferenceChange{PreferenceRequest(r), f.Value}
+	return PreferenceChange{fromCoreRequest(r), f.Value}
 }
 
 // Receive runs on the original Window.Update. A newer edit or different owner
 // cannot be marked saved. Applied is independent evidence supplied by the host.
 func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detail, applied string) bool {
-	receipt, ok := f.saves.Receive(statuscore.Request[PreferenceRef](r), f.Ref, f.ID, f.Version, statuscore.SaveState(state))
+	receipt, ok := f.saves.Receive(toCoreRequest(r), statuscore.PreferenceRef(f.Ref), f.ID, f.Version, statuscore.SaveState(state))
 	if !ok {
 		return false
 	}
@@ -77,12 +97,15 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 	f.earlierReceipt = nil
 	if state == Confirmed {
 		f.StoredKnown, f.StoredVersion = true, r.Version
-		if _, secret := any(receipt.Value).(input.SecretEdit); secret {
+		if _, secret := receipt.Value.(input.SecretEdit); secret {
 			if receipt.Current {
 				f.Value = any(input.SecretEdit{}).(T)
 			}
+		} else if v, ok := receipt.Value.(T); ok {
+			f.Stored = v
 		} else {
-			f.Stored = receipt.Value
+			var zero T
+			f.Stored = zero
 		}
 	}
 	if f.State == Unsaved {
@@ -131,5 +154,5 @@ func (f *PreferenceField[T]) Closed() bool { return f.saves.Closed() }
 
 // PendingRequest returns the active in-flight or unconfirmed request metadata.
 func (f *PreferenceField[T]) PendingRequest() PreferenceRequest {
-	return PreferenceRequest(f.saves.Pending())
+	return fromCoreRequest(f.saves.Pending())
 }

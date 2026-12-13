@@ -290,10 +290,234 @@ func NormalizeQuery(q string) string {
 	return trimmed
 }
 
-// ContainsFold reports whether haystack contains normalizedNeedle
-// case-insensitively. Short pure-ASCII queries use a zero-allocation linear
-// scan; longer queries and non-ASCII inputs fall back to linear stdlib matching
-// so repetitive prefixes cannot trigger quadratic runtime.
+// LowerRune matches Go's strings.ToLower rune mapping (ASCII fast-path plus
+// unicode.ToLower) without allocating a lowercased string copy.
+func LowerRune(r rune) rune {
+	if r < utf8.RuneSelf {
+		if r >= 'A' && r <= 'Z' {
+			return r + ('a' - 'A')
+		}
+		return r
+	}
+	return unicode.ToLower(r)
+}
+
+// LowerQuery holds a compiled whitespace-trimmed unicode.ToLower KMP matcher
+// that agrees with strings.Contains(strings.ToLower(text), strings.ToLower(q))
+// on every valid UTF-8 string without allocating per-item copies.
+type LowerQuery struct {
+	runes []rune
+	lps   []int
+	ascii string
+}
+
+// CompileLowerQuery trims surrounding whitespace from raw and compiles a
+// linear-time unicode.ToLower KMP matcher.
+func CompileLowerQuery(raw string) LowerQuery {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return LowerQuery{}
+	}
+	n := utf8.RuneCountInString(trimmed)
+	runes := make([]rune, 0, n)
+	asciiOnly := true
+	for _, r := range trimmed {
+		lr := LowerRune(r)
+		if lr >= utf8.RuneSelf {
+			asciiOnly = false
+		}
+		runes = append(runes, lr)
+	}
+	var lps []int
+	if n > 1 {
+		lps = make([]int, n)
+		for i, length := 1, 0; i < n; {
+			if runes[i] == runes[length] {
+				length++
+				lps[i] = length
+				i++
+			} else if length > 0 {
+				length = lps[length-1]
+			} else {
+				lps[i] = 0
+				i++
+			}
+		}
+	}
+	var ascii string
+	if asciiOnly {
+		if IsASCII(trimmed) {
+			ascii = NormalizeQuery(trimmed)
+		} else {
+			var b strings.Builder
+			b.Grow(len(runes))
+			for _, r := range runes {
+				b.WriteByte(byte(r))
+			}
+			ascii = b.String()
+		}
+	}
+	return LowerQuery{runes: runes, lps: lps, ascii: ascii}
+}
+
+// Empty reports whether q is empty and therefore matches every string.
+func (q LowerQuery) Empty() bool {
+	return len(q.runes) == 0
+}
+
+// Match reports whether text contains q under unicode.ToLower matching.
+func (q LowerQuery) Match(text string) bool {
+	m := len(q.runes)
+	if m == 0 {
+		return true
+	}
+	if text == "" {
+		return false
+	}
+	if q.ascii != "" && IsASCII(text) {
+		return containsASCIILowerWithLPS(text, q.ascii, q.lps)
+	}
+	if m == 1 {
+		target := q.runes[0]
+		for _, r := range text {
+			if LowerRune(r) == target {
+				return true
+			}
+		}
+		return false
+	}
+	j := 0
+	for _, r := range text {
+		lr := LowerRune(r)
+		for j > 0 && lr != q.runes[j] {
+			j = q.lps[j-1]
+		}
+		if lr == q.runes[j] {
+			j++
+			if j == m {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func containsASCIILower(haystack, lowerNeedle string) bool {
+	nLen := len(lowerNeedle)
+	hLen := len(haystack)
+	if nLen == 0 {
+		return true
+	}
+	if nLen > hLen {
+		return false
+	}
+	if nLen <= shortASCIIQueryLimit {
+		first := ToLowerASCII(lowerNeedle[0])
+		limit := hLen - nLen
+		for i := 0; i <= limit; i++ {
+			if ToLowerASCII(haystack[i]) != first {
+				continue
+			}
+			match := true
+			for j := 1; j < nLen; j++ {
+				if ToLowerASCII(haystack[i+j]) != ToLowerASCII(lowerNeedle[j]) {
+					match = false
+					break
+				}
+			}
+			if match {
+				return true
+			}
+		}
+		return false
+	}
+	// Stack-resident KMP LPS handles ASCII queries up to 256 bytes in O(H+N)
+	// time with zero heap allocations.
+	if nLen <= 256 {
+		var lps [256]uint16
+		for i, length := 1, 0; i < nLen; {
+			if ToLowerASCII(lowerNeedle[i]) == ToLowerASCII(lowerNeedle[length]) {
+				length++
+				lps[i] = uint16(length)
+				i++
+			} else if length > 0 {
+				length = int(lps[length-1])
+			} else {
+				i++
+			}
+		}
+		j := 0
+		for i := 0; i < hLen; i++ {
+			b := ToLowerASCII(haystack[i])
+			for j > 0 && b != ToLowerASCII(lowerNeedle[j]) {
+				j = int(lps[j-1])
+			}
+			if b == ToLowerASCII(lowerNeedle[j]) {
+				j++
+				if j == nLen {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return strings.Contains(strings.ToLower(haystack), strings.ToLower(lowerNeedle))
+}
+
+func containsASCIILowerWithLPS(haystack, lowerNeedle string, lps []int) bool {
+	nLen := len(lowerNeedle)
+	hLen := len(haystack)
+	if nLen == 0 {
+		return true
+	}
+	if nLen > hLen {
+		return false
+	}
+	if nLen == 1 {
+		first := lowerNeedle[0]
+		for i := 0; i < hLen; i++ {
+			if ToLowerASCII(haystack[i]) == first {
+				return true
+			}
+		}
+		return false
+	}
+	j := 0
+	for i := 0; i < hLen; i++ {
+		b := ToLowerASCII(haystack[i])
+		for j > 0 && b != lowerNeedle[j] {
+			j = lps[j-1]
+		}
+		if b == lowerNeedle[j] {
+			j++
+			if j == nLen {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ContainsLower reports whether haystack contains lowerNeedle under Go's
+// strings.ToLower case-insensitive semantics (without SimpleFold expansions
+// such as long-s 'ſ' -> 's' or final sigma 'ς' -> 'σ'). Pure-ASCII inputs up
+// to 256 bytes run in linear time with zero heap allocations.
+func ContainsLower(haystack, lowerNeedle string) bool {
+	if lowerNeedle == "" {
+		return true
+	}
+	if haystack == "" {
+		return false
+	}
+	if IsASCII(haystack) && IsASCII(lowerNeedle) {
+		return containsASCIILower(haystack, lowerNeedle)
+	}
+	return strings.Contains(strings.ToLower(haystack), strings.ToLower(lowerNeedle))
+}
+
+// ContainsFold reports whether haystack contains normalizedNeedle under
+// CanonicalFoldRune / SimpleFold semantics. Pure-ASCII inputs up to 256 bytes
+// run in linear time with zero heap allocations.
 func ContainsFold(haystack, normalizedNeedle string) bool {
 	if normalizedNeedle == "" {
 		return true
@@ -301,53 +525,28 @@ func ContainsFold(haystack, normalizedNeedle string) bool {
 	if haystack == "" {
 		return false
 	}
-	nLen := len(normalizedNeedle)
-	hLen := len(haystack)
 	if IsASCII(haystack) && IsASCII(normalizedNeedle) {
-		if nLen > hLen {
-			return false
-		}
-		if nLen <= shortASCIIQueryLimit {
-			first := ToLowerASCII(normalizedNeedle[0])
-			limit := hLen - nLen
-			for i := 0; i <= limit; i++ {
-				if ToLowerASCII(haystack[i]) != first {
-					continue
-				}
-				match := true
-				for j := 1; j < nLen; j++ {
-					if ToLowerASCII(haystack[i+j]) != ToLowerASCII(normalizedNeedle[j]) {
-						match = false
-						break
-					}
-				}
-				if match {
-					return true
-				}
-			}
-			return false
-		}
+		return containsASCIILower(haystack, normalizedNeedle)
 	}
 	return compileFoldRunes(normalizedNeedle).Match(haystack)
 }
 
-// CompareFold orders a and b using case-folded lexicographical comparison
-// consistent with CanonicalFoldRune / FoldQuery.
-// Pure-ASCII inputs compare in place without heap allocations.
-func CompareFold(a, b string) int {
-	if !IsASCII(a) || !IsASCII(b) {
-		for len(a) > 0 && len(b) > 0 {
-			ra, sa := utf8.DecodeRuneInString(a)
-			rb, sb := utf8.DecodeRuneInString(b)
-			fa, fb := CanonicalFoldRune(ra), CanonicalFoldRune(rb)
-			if fa < fb {
+// CompareLower orders a and b using unicode.ToLower lexicographical comparison
+// consistently across both pure-ASCII and non-ASCII inputs so strict weak
+// ordering (including transitivity across mixed ASCII/Unicode keys) always
+// holds with zero heap allocations.
+func CompareLower(a, b string) int {
+	if IsASCII(a) && IsASCII(b) {
+		n := min(len(a), len(b))
+		for i := range n {
+			ca := ToLowerASCII(a[i])
+			cb := ToLowerASCII(b[i])
+			if ca < cb {
 				return -1
 			}
-			if fa > fb {
+			if ca > cb {
 				return 1
 			}
-			a = a[sa:]
-			b = b[sb:]
 		}
 		if len(a) < len(b) {
 			return -1
@@ -357,16 +556,70 @@ func CompareFold(a, b string) int {
 		}
 		return 0
 	}
-	n := min(len(a), len(b))
-	for i := range n {
-		ca := ToLowerASCII(a[i])
-		cb := ToLowerASCII(b[i])
-		if ca < cb {
+	for len(a) > 0 && len(b) > 0 {
+		ra, sa := utf8.DecodeRuneInString(a)
+		rb, sb := utf8.DecodeRuneInString(b)
+		fa, fb := LowerRune(ra), LowerRune(rb)
+		if fa < fb {
 			return -1
 		}
-		if ca > cb {
+		if fa > fb {
 			return 1
 		}
+		a = a[sa:]
+		b = b[sb:]
+	}
+	if len(a) < len(b) {
+		return -1
+	}
+	if len(a) > len(b) {
+		return 1
+	}
+	return 0
+}
+
+// CompareFold orders a and b using CanonicalFoldRune (SimpleFold) consistently
+// across both pure-ASCII and non-ASCII inputs so strict weak ordering always
+// holds with zero heap allocations.
+func CompareFold(a, b string) int {
+	if IsASCII(a) && IsASCII(b) {
+		n := min(len(a), len(b))
+		for i := range n {
+			ca := a[i]
+			if ca >= 'a' && ca <= 'z' {
+				ca -= 'a' - 'A'
+			}
+			cb := b[i]
+			if cb >= 'a' && cb <= 'z' {
+				cb -= 'a' - 'A'
+			}
+			if ca < cb {
+				return -1
+			}
+			if ca > cb {
+				return 1
+			}
+		}
+		if len(a) < len(b) {
+			return -1
+		}
+		if len(a) > len(b) {
+			return 1
+		}
+		return 0
+	}
+	for len(a) > 0 && len(b) > 0 {
+		ra, sa := utf8.DecodeRuneInString(a)
+		rb, sb := utf8.DecodeRuneInString(b)
+		fa, fb := CanonicalFoldRune(ra), CanonicalFoldRune(rb)
+		if fa < fb {
+			return -1
+		}
+		if fa > fb {
+			return 1
+		}
+		a = a[sa:]
+		b = b[sb:]
 	}
 	if len(a) < len(b) {
 		return -1

@@ -1,6 +1,9 @@
 package diffviewercore
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 func TestScopeHintCacheLineScratchReleasesReferences(t *testing.T) {
 	lines := make([]string, 40)
@@ -44,5 +47,63 @@ func TestScopeHintCacheLineScratchReleasesReferences(t *testing.T) {
 	cache.Rebuild(3, 3, 3, nil, 0, nil)
 	if cache.lineScratch != nil || cap(cache.lineScratch) != 0 {
 		t.Fatalf("after empty Rebuild lineScratch = (len=%d cap=%d), want nil", len(cache.lineScratch), cap(cache.lineScratch))
+	}
+}
+
+func TestIdentityCacheBoundedRetention(t *testing.T) {
+	var cache IdentityCache
+
+	const burstN = 400
+	burst := make([]IdentityInput, burstN)
+	for i := range burst {
+		burst[i] = IdentityInput{
+			ID:   "id-" + strconv.Itoa(i),
+			Path: "dir/file-" + strconv.Itoa(i) + ".go",
+			Kind: FileModified,
+		}
+	}
+
+	keys := cache.Sync(burstN, func(i int) IdentityInput { return burst[i] })
+	if len(keys) != burstN {
+		t.Fatalf("burst Sync len = %d, want %d", len(keys), burstN)
+	}
+	if len(cache.explicitIDCount) != 0 || len(cache.pathOnlyCount) != 0 || len(cache.keyTotal) != 0 || len(cache.seen) != 0 || len(cache.used) != 0 {
+		t.Fatal("scratch maps must be cleared after Sync so host strings are not retained")
+	}
+	if cache.peakEntries < burstN {
+		t.Fatalf("peakEntries = %d, want >= %d", cache.peakEntries, burstN)
+	}
+
+	// Shrinking to <= peak/4 after a large burst must drop oversized maps and slices.
+	const smallN = 8
+	smallKeys := cache.Sync(smallN, func(i int) IdentityInput { return burst[i] })
+	if len(smallKeys) != smallN {
+		t.Fatalf("small Sync len = %d, want %d", len(smallKeys), smallN)
+	}
+	if cap(cache.sigs) > maxRetainedIdentityEntries || cap(cache.keys) > maxRetainedIdentityEntries {
+		t.Fatalf("oversized slices not shrunk: cap(sigs)=%d cap(keys)=%d", cap(cache.sigs), cap(cache.keys))
+	}
+	if cache.peakEntries > maxRetainedIdentityEntries {
+		t.Fatalf("peakEntries not reset after shrink: %d", cache.peakEntries)
+	}
+	for i := range smallN {
+		if smallKeys[i] != burst[i].ID {
+			t.Fatalf("smallKeys[%d] = %q, want %q", i, smallKeys[i], burst[i].ID)
+		}
+	}
+
+	// Burst again, then Sync(0, nil): all oversized maps and slices must be released.
+	_ = cache.Sync(burstN, func(i int) IdentityInput { return burst[i] })
+	if got := cache.Sync(0, nil); got != nil {
+		t.Fatalf("empty Sync = %v, want nil", got)
+	}
+	if cache.sigs != nil || cache.keys != nil {
+		t.Fatalf("oversized slices not released on empty Sync: sigs=%v keys=%v", cache.sigs != nil, cache.keys != nil)
+	}
+	if cache.explicitIDCount != nil || cache.pathOnlyCount != nil || cache.keyTotal != nil || cache.seen != nil || cache.used != nil {
+		t.Fatal("oversized scratch maps not nilled on empty Sync")
+	}
+	if cache.peakEntries != 0 {
+		t.Fatalf("peakEntries after empty Sync = %d, want 0", cache.peakEntries)
 	}
 }

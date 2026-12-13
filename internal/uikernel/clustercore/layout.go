@@ -5,6 +5,8 @@ import (
 	"container/heap"
 	"math"
 	"sort"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // Layout describes how secondary action circles arrange around the trigger.
@@ -109,9 +111,7 @@ type Point struct {
 }
 
 // Rect is an axis-aligned rectangle in DIPs.
-type Rect struct {
-	X, Y, W, H float64
-}
+type Rect = kernelbase.Rect64
 
 // LayoutSpec describes the geometry inputs for resolving an action cluster.
 type LayoutSpec struct {
@@ -357,12 +357,10 @@ func reflowGridInViewport(kind Layout, n int, r0, r1, gap float64, anchor Point,
 			}
 		}
 	}
-	sort.
-
-		// The tolerance used for reading order makes its input order significant.
-		Slice(selected, func(_i, _j int) bool {
-			return compareGridSlots(selected[_i], selected[_j]) < 0
-		})
+	// The tolerance used for reading order makes its input order significant.
+	sort.Slice(selected, func(i, j int) bool {
+		return compareGridSlots(selected[i], selected[j]) < 0
+	})
 	for _, s := range selected {
 		out = append(out, s.pt)
 	}
@@ -781,7 +779,7 @@ func degToRad(deg float64) float64 {
 }
 
 func isFinite(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
+	return kernelbase.IsFinite64(v)
 }
 
 func sanitizePositive(v, fallback float64) float64 {
@@ -799,21 +797,12 @@ func sanitizeNonNeg(v, fallback float64) float64 {
 }
 
 func sanitizePoint(p Point) Point {
-	if !isFinite(p.X) {
-		p.X = 0
+	return Point{
+		X: kernelbase.FiniteOrZero64(p.X),
+		Y: kernelbase.FiniteOrZero64(p.Y),
 	}
-	if !isFinite(p.Y) {
-		p.Y = 0
-	}
-	return p
 }
 
 func clamp(v, lo, hi float64) float64 {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
+	return kernelbase.Clamp64(v, lo, hi)
 }

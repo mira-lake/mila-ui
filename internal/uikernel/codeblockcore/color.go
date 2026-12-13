@@ -3,11 +3,13 @@ package codeblockcore
 import (
 	"image/color"
 	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 )
 
 // WCAG 2.1 contrast ratio floors enforced across code block surfaces and inks.
 const (
-	contrastNormalText = 4.5
+	contrastNormalText = designcore.ContrastNormalText
 	contrastNonText    = 3.0
 	// Keep a little headroom for highlighting and 8-bit compositing.
 	syntaxContrast = contrastNormalText + 0.45
@@ -27,21 +29,16 @@ var (
 	transparentEditorInkColor = color.RGBA{R: 1}
 )
 
-var srgbLuminance = func() [256]float64 {
-	var table [256]float64
-	for v := range table {
-		s := float64(v) / 255
-		if s <= .04045 {
-			table[v] = s / 12.92
-		} else {
-			table[v] = math.Pow((s+.055)/1.055, 2.4)
-		}
-	}
-	return table
-}()
-
 func rgb(r, g, b uint8) color.RGBA {
 	return color.RGBA{R: r, G: g, B: b, A: 0xff}
+}
+
+func toDesignRGBA(c color.RGBA) designcore.RGBA {
+	return designcore.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
+func fromDesignRGBA(c designcore.RGBA) color.RGBA {
+	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
 // TransparentSentinel returns a non-zero fully transparent color.
@@ -54,37 +51,12 @@ func TransparentSentinel() color.RGBA {
 // and rounds channels before luminance is measured. The background's alpha is
 // ignored.
 func Composite(foreground, background color.RGBA) color.RGBA {
-	if foreground.A == 255 {
-		return foreground
-	}
-	if foreground.A == 0 {
-		background.A = 255
-		return background
-	}
-	alpha := float64(foreground.A) / 255
-	inv := 1 - alpha
-	return color.RGBA{
-		R: uint8(math.Round(float64(foreground.R)*alpha + float64(background.R)*inv)),
-		G: uint8(math.Round(float64(foreground.G)*alpha + float64(background.G)*inv)),
-		B: uint8(math.Round(float64(foreground.B)*alpha + float64(background.B)*inv)),
-		A: 255,
-	}
+	return fromDesignRGBA(designcore.Composite(toDesignRGBA(foreground), toDesignRGBA(background)))
 }
 
 // mixRGBA interpolates all four channels in encoded sRGB, matching ui.Color.Mix.
 func mixRGBA(c, o color.RGBA, t float32) color.RGBA {
-	if math.IsNaN(float64(t)) || t <= 0 {
-		t = 0
-	} else if t >= 1 {
-		t = 1
-	}
-	inv := 1 - t
-	return color.RGBA{
-		R: uint8(float32(c.R)*inv + float32(o.R)*t + 0.5),
-		G: uint8(float32(c.G)*inv + float32(o.G)*t + 0.5),
-		B: uint8(float32(c.B)*inv + float32(o.B)*t + 0.5),
-		A: uint8(float32(c.A)*inv + float32(o.A)*t + 0.5),
-	}
+	return fromDesignRGBA(toDesignRGBA(c).Mix(toDesignRGBA(o), t))
 }
 
 // overRGBA composites c over base using sRGB interpolation, matching ui.Color.Over.
@@ -97,36 +69,19 @@ func overRGBA(c, base color.RGBA) color.RGBA {
 
 // scaleAlphaRGBA multiplies c's opacity by a with clamping, matching ui.Color.Alpha.
 func scaleAlphaRGBA(c color.RGBA, a float32) color.RGBA {
-	scaled := float32(c.A) / 255 * a
-	switch {
-	case math.IsNaN(float64(scaled)) || scaled <= 0:
-		c.A = 0
-	case scaled >= 1:
-		c.A = 255
-	default:
-		c.A = uint8(scaled*255 + 0.5)
-	}
-	return c
+	return fromDesignRGBA(toDesignRGBA(c).ScaleAlpha(a))
 }
 
 func relativeLuminance(c color.RGBA) float64 {
-	return .2126*srgbLuminance[c.R] + .7152*srgbLuminance[c.G] + .0722*srgbLuminance[c.B]
+	return designcore.Luminance(toDesignRGBA(c))
 }
 
 func contrastRatio(foreground, background color.RGBA) float64 {
-	l1 := relativeLuminance(Composite(foreground, background))
-	l2 := relativeLuminance(background)
-	if l1 < l2 {
-		l1, l2 = l2, l1
-	}
-	return (l1 + .05) / (l2 + .05)
+	return designcore.ContrastRatio(toDesignRGBA(foreground), toDesignRGBA(background))
 }
 
 func contrastInk(background color.RGBA) color.RGBA {
-	if contrastRatio(whiteInk, background) >= contrastRatio(blackInk, background) {
-		return whiteInk
-	}
-	return blackInk
+	return fromDesignRGBA(designcore.ContrastInk(toDesignRGBA(background), toDesignRGBA(whiteInk), toDesignRGBA(blackInk)))
 }
 
 // readableInk pulls c toward ink in 8% steps until it meets WCAG normal-text

@@ -92,6 +92,7 @@ type WorkspaceFilterState struct {
 	revision      *ui.Signal[struct{}]
 	fallbackPrefs WorkspacePrefs
 	lastFilterSig sidebarcore.FilterSignature
+	treeAdapter   workspaceTreeAdapter
 }
 
 // Invalidate publishes direct edits to the search, menu or preference fields.
@@ -162,13 +163,48 @@ func SessionNeedsAttention(sess WorkspaceSession) bool {
 // AttentionCount counts non-exiting sessions across projects that currently
 // satisfy [SessionNeedsAttention].
 func AttentionCount(projects []WorkspaceProject) int {
-	return sidebarcore.AttentionCount(workspaceTreeAdapter(projects))
+	n := 0
+	for i := range projects {
+		p := &projects[i]
+		for j := range p.Sessions {
+			if SessionNeedsAttention(p.Sessions[j]) {
+				n++
+			}
+		}
+		for j := range p.Worktrees {
+			w := &p.Worktrees[j]
+			for k := range w.Sessions {
+				if SessionNeedsAttention(w.Sessions[k]) {
+					n++
+				}
+			}
+		}
+	}
+	return n
 }
 
 // HasUnreadSessions reports whether any non-exiting session in projects has
 // unread activity.
 func HasUnreadSessions(projects []WorkspaceProject) bool {
-	return sidebarcore.HasUnreadSessions(workspaceTreeAdapter(projects))
+	for i := range projects {
+		p := &projects[i]
+		for j := range p.Sessions {
+			s := &p.Sessions[j]
+			if !s.Exiting && sidebarcore.SessionTone(s.Status.Tone).HasUnread(s.Status.Unread) {
+				return true
+			}
+		}
+		for j := range p.Worktrees {
+			w := &p.Worktrees[j]
+			for k := range w.Sessions {
+				s := &w.Sessions[k]
+				if !s.Exiting && sidebarcore.SessionTone(s.Status.Tone).HasUnread(s.Status.Unread) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // FilterProjects projects projects through active search, attention mode,
@@ -181,13 +217,15 @@ func (s *WorkspaceFilterState) FilterProjects(projects []WorkspaceProject, prefs
 	if s == nil {
 		return projects, false
 	}
+	s.treeAdapter = workspaceTreeAdapter(projects)
 	filtered, dec := sidebarcore.FilterTree(
-		workspaceTreeAdapter(projects),
+		&s.treeAdapter,
 		s.SearchQuery,
 		sidebarcore.Prefs(prefs),
 		&s.FilterOpenOverrides,
 		&s.lastFilterSig,
 	)
+	s.treeAdapter = nil
 	if dec.PassThrough {
 		return projects, false
 	}

@@ -3,6 +3,8 @@ package reordercore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // AutoScrollConfig configures edge auto-scroll behavior during an active
@@ -70,15 +72,15 @@ func StepAutoScroll(lastTick *time.Time, in AutoScrollInput, cfg AutoScrollConfi
 		if lastTick != nil {
 			*lastTick = time.Time{}
 		}
-		return AutoScrollResult{NextScrollY: finiteOrZero(in.ScrollY)}
+		return AutoScrollResult{NextScrollY: kernelbase.FiniteOrZero32(in.ScrollY)}
 	}
-	if !isFiniteRect(in.Viewport) || !isFiniteRect(in.ListBounds) ||
-		!isFinite32(in.ScrollY) || !isFinite32(in.MaxScrollY) ||
-		!isFinite32(in.PointerLocalX) || !isFinite32(in.PointerLocalY) {
+	if !kernelbase.IsFiniteRect(in.Viewport) || !kernelbase.IsFiniteRect(in.ListBounds) ||
+		!kernelbase.IsFinite32(in.ScrollY) || !kernelbase.IsFinite32(in.MaxScrollY) ||
+		!kernelbase.IsFinite32(in.PointerLocalX) || !kernelbase.IsFinite32(in.PointerLocalY) {
 		return reset()
 	}
-	if !isFinite32(cfg.EdgeZone) || !isFinite32(cfg.Overshoot) || !isFinite32(cfg.HorizMargin) ||
-		!isFinite32(cfg.MinSpeed) || !isFinite32(cfg.MaxSpeed) || cfg.InitDT <= 0 {
+	if !kernelbase.IsFinite32(cfg.EdgeZone) || !kernelbase.IsFinite32(cfg.Overshoot) || !kernelbase.IsFinite32(cfg.HorizMargin) ||
+		!kernelbase.IsFinite32(cfg.MinSpeed) || !kernelbase.IsFinite32(cfg.MaxSpeed) || cfg.InitDT <= 0 {
 		return reset()
 	}
 
@@ -88,13 +90,13 @@ func StepAutoScroll(lastTick *time.Time, in AutoScrollInput, cfg AutoScrollConfi
 	if maxScroll <= 0 && lb.H > vp.H {
 		maxScroll = lb.H - vp.H
 	}
-	if vp.H <= 0 || maxScroll <= 0 || !isFinite32(maxScroll) {
+	if vp.H <= 0 || maxScroll <= 0 || !kernelbase.IsFinite32(maxScroll) {
 		return reset()
 	}
 
 	winPtrX := lb.X + in.PointerLocalX
 	winPtrY := lb.Y + in.PointerLocalY
-	if !isFinite32(winPtrX) || !isFinite32(winPtrY) {
+	if !kernelbase.IsFinite32(winPtrX) || !kernelbase.IsFinite32(winPtrY) {
 		return reset()
 	}
 	if winPtrX < vp.X-cfg.HorizMargin || winPtrX > vp.X+vp.W+cfg.HorizMargin ||
@@ -103,19 +105,19 @@ func StepAutoScroll(lastTick *time.Time, in AutoScrollInput, cfg AutoScrollConfi
 	}
 
 	zone := min(cfg.EdgeZone, vp.H*.26)
-	if !isFinite32(zone) || zone <= 0 {
+	if !kernelbase.PosFinite32(zone) {
 		return reset()
 	}
 
 	speed := float32(0)
 	if winPtrY < vp.Y+zone {
-		ratio := min(float32(1), max(float32(0), (vp.Y+zone-winPtrY)/zone))
+		ratio := kernelbase.Clamp01((vp.Y + zone - winPtrY) / zone)
 		speed = -(cfg.MinSpeed + (cfg.MaxSpeed-cfg.MinSpeed)*ratio)
 	} else if winPtrY > vp.Y+vp.H-zone {
-		ratio := min(float32(1), max(float32(0), (winPtrY-(vp.Y+vp.H-zone))/zone))
+		ratio := kernelbase.Clamp01((winPtrY - (vp.Y + vp.H - zone)) / zone)
 		speed = cfg.MinSpeed + (cfg.MaxSpeed-cfg.MinSpeed)*ratio
 	}
-	if !isFinite32(speed) || speed == 0 {
+	if !kernelbase.IsFinite32(speed) || speed == 0 {
 		return reset()
 	}
 	if (speed < 0 && in.ScrollY <= .05) || (speed > 0 && in.ScrollY >= maxScroll-.05) {
@@ -140,11 +142,11 @@ func StepAutoScroll(lastTick *time.Time, in AutoScrollInput, cfg AutoScrollConfi
 	}
 
 	delta := speed * float32(dt.Seconds())
-	if !isFinite32(delta) {
+	if !kernelbase.IsFinite32(delta) {
 		return reset()
 	}
 	nextY := max(float32(0), min(maxScroll, in.ScrollY+delta))
-	if !isFinite32(nextY) || abs32(nextY-in.ScrollY) < .05 {
+	if !kernelbase.IsFinite32(nextY) || kernelbase.Abs32(nextY-in.ScrollY) < .05 {
 		return reset()
 	}
 	if lastTick != nil {
@@ -161,12 +163,12 @@ func StepAutoScroll(lastTick *time.Time, in AutoScrollInput, cfg AutoScrollConfi
 // RowVisualTop returns rowBounds.Y relative to listBounds.Y, or fallback when
 // either rectangle is non-finite or unmeasured.
 func RowVisualTop(listBounds, rowBounds Rect, fallback float32) float32 {
-	if !isFiniteRect(listBounds) || !isFiniteRect(rowBounds) || listBounds.W <= 0 || rowBounds.H <= 0 {
-		return finiteOrZero(fallback)
+	if !kernelbase.IsFiniteRect(listBounds) || !kernelbase.IsFiniteRect(rowBounds) || listBounds.W <= 0 || rowBounds.H <= 0 {
+		return kernelbase.FiniteOrZero32(fallback)
 	}
 	top := rowBounds.Y - listBounds.Y
-	if !isFinite32(top) {
-		return finiteOrZero(fallback)
+	if !kernelbase.IsFinite32(top) {
+		return kernelbase.FiniteOrZero32(fallback)
 	}
 	return top
 }
@@ -175,17 +177,17 @@ func RowVisualTop(listBounds, rowBounds Rect, fallback float32) float32 {
 // listBounds.Y into a fresh or cleared map, ignoring non-finite or zero-height
 // bounds.
 func CaptureRowVisualYs(listBounds Rect, count int, itemID func(int) string, rowBounds func(int) Rect) map[string]float32 {
-	if !isFiniteRect(listBounds) || listBounds.W <= 0 || count <= 0 || itemID == nil || rowBounds == nil {
+	if !kernelbase.IsFiniteRect(listBounds) || listBounds.W <= 0 || count <= 0 || itemID == nil || rowBounds == nil {
 		return nil
 	}
 	out := make(map[string]float32, count)
 	for i := range count {
 		b := rowBounds(i)
-		if !isFiniteRect(b) || b.H <= 0 {
+		if !kernelbase.IsFiniteRect(b) || b.H <= 0 {
 			continue
 		}
 		y := b.Y - listBounds.Y
-		if !isFinite32(y) {
+		if !kernelbase.IsFinite32(y) {
 			continue
 		}
 		out[itemID(i)] = y
@@ -211,15 +213,15 @@ func CaptureRowSlots(
 		clear(dst)
 		return dst[:0]
 	}
-	if !isFiniteRect(listBounds) || listBounds.W <= 0 {
+	if !kernelbase.IsFiniteRect(listBounds) || listBounds.W <= 0 {
 		if preserveExisting {
 			return dst
 		}
 		clear(dst)
 		return dst[:0]
 	}
-	topPad = finiteOrZero(topPad)
-	gap = finiteOrZero(gap)
+	topPad = kernelbase.FiniteOrZero32(topPad)
+	gap = kernelbase.FiniteOrZero32(gap)
 
 	if !preserveExisting || len(dst) != count {
 		if cap(dst) < count {
@@ -233,20 +235,20 @@ func CaptureRowSlots(
 	cursor := topPad
 	for i := range count {
 		b := rowBounds(i)
-		if isFiniteRect(b) && b.W > 0 && b.H > 0 {
+		if kernelbase.IsFiniteRect(b) && b.W > 0 && b.H > 0 {
 			relX := b.X - listBounds.X
-			if !isFinite32(relX) {
+			if !kernelbase.IsFinite32(relX) {
 				clear(dst)
 				return dst[:0]
 			}
 			dst[i] = RowSlot{ID: itemID(i), X: relX, W: b.W, H: b.H}
-		} else if !isFinite32(dst[i].H) || dst[i].H <= 0 {
+		} else if !kernelbase.PosFinite32(dst[i].H) {
 			clear(dst)
 			return dst[:0]
 		}
 		dst[i].Y = cursor
 		cursor += dst[i].H + gap
-		if !isFinite32(cursor) {
+		if !kernelbase.IsFinite32(cursor) {
 			clear(dst)
 			return dst[:0]
 		}
@@ -272,105 +274,26 @@ func RecordSlotOrdinals(slots []RowSlot, isHeader func(int) bool, ordinalAt func
 // RowSlotsSpan returns the minimum top Y and maximum bottom Y across slots,
 // skipping non-finite entries and clamping negative heights to zero.
 func RowSlotsSpan(slots []RowSlot) (minY, maxBottom float32) {
-	found := false
-	for _, s := range slots {
-		if !isFinite32(s.Y) {
-			continue
-		}
-		h := s.H
-		if !isFinite32(h) || h < 0 {
-			h = 0
-		}
-		bot := s.Y + h
-		if !isFinite32(bot) {
-			continue
-		}
-		if !found {
-			minY, maxBottom, found = s.Y, bot, true
-			continue
-		}
-		minY = min(minY, s.Y)
-		maxBottom = max(maxBottom, bot)
-	}
-	return minY, maxBottom
+	return kernelbase.SlotsSpan(len(slots), func(i int) kernelbase.SlotSpan {
+		return kernelbase.SlotSpan{Start: slots[i].Y, Extent: slots[i].H}
+	})
 }
 
 // SlotLandingY returns the leading Y coordinate of the moving item from index
 // from when placed in slot to. Out-of-range or non-finite inputs return 0.
 func SlotLandingY(slots []RowSlot, from, to int) float32 {
-	if from < 0 || from >= len(slots) || to < 0 || to >= len(slots) {
-		return 0
-	}
-	start := slots[to].Y
-	if !isFinite32(start) {
-		return 0
-	}
-	if to > from {
-		extent := slots[to].H
-		if !isFinite32(extent) || extent < 0 {
-			extent = 0
-		}
-		movingExtent := slots[from].H
-		if !isFinite32(movingExtent) || movingExtent < 0 {
-			movingExtent = 0
-		}
-		res := start + extent - movingExtent
-		if !isFinite32(res) {
-			return start
-		}
-		return res
-	}
-	return start
+	return kernelbase.SlotLanding(len(slots), func(i int) kernelbase.SlotSpan {
+		return kernelbase.SlotSpan{Start: slots[i].Y, Extent: slots[i].H}
+	}, from, to, false)
 }
 
 // NearestLandingSlotY picks the closest landing slot index in slots for
 // dragTop, applying slight hysteresis (min(5, h*0.12) DIP) around currentTo
 // to prevent boundary chatter. Non-finite dragTop values resolve safely.
 func NearestLandingSlotY(slots []RowSlot, from, currentTo int, dragTop float32) int {
-	if len(slots) == 0 || from < 0 || from >= len(slots) {
-		return from
-	}
-	if math.IsNaN(float64(dragTop)) {
-		return from
-	}
-	if math.IsInf(float64(dragTop), -1) {
-		best, bestY := from, SlotLandingY(slots, from, from)
-		for cand := range slots {
-			if y := SlotLandingY(slots, from, cand); y < bestY {
-				best, bestY = cand, y
-			}
-		}
-		return best
-	}
-	if math.IsInf(float64(dragTop), 1) {
-		best, bestY := from, SlotLandingY(slots, from, from)
-		for cand := range slots {
-			if y := SlotLandingY(slots, from, cand); y > bestY {
-				best, bestY = cand, y
-			}
-		}
-		return best
-	}
-
-	nearest := from
-	nearestDist := abs32(dragTop - SlotLandingY(slots, from, from))
-	for cand := range slots {
-		if d := abs32(dragTop - SlotLandingY(slots, from, cand)); d < nearestDist {
-			nearest, nearestDist = cand, d
-		}
-	}
-	if currentTo >= 0 && currentTo < len(slots) && currentTo != nearest {
-		curDist := abs32(dragTop - SlotLandingY(slots, from, currentTo))
-		h := slots[currentTo].H
-		if !isFinite32(h) || h < 0 {
-			h = 0
-		}
-		hysteresis := min(float32(5), h*.12)
-		if nearestDist+hysteresis >= curDist {
-			return currentTo
-		}
-	}
-	return nearest
+	return kernelbase.NearestSlot(len(slots), func(i int) kernelbase.SlotSpan {
+		return kernelbase.SlotSpan{Start: slots[i].Y, Extent: slots[i].H}
+	}, from, currentTo, dragTop, 5, 0.12, false)
 }
 
 // AllowedLandingSlot resolves the raw landing slot for y, optionally normalizes
@@ -399,16 +322,7 @@ func AllowedLandingSlot(
 // NeighborShift returns the vertical displacement in DIP for row i when an item
 // moves from from to to with stride step. Non-finite step returns 0.
 func NeighborShift(i, from, to int, step float32) float32 {
-	if !isFinite32(step) {
-		return 0
-	}
-	if to > from && i > from && i <= to {
-		return -step
-	}
-	if to < from && i >= to && i < from {
-		return step
-	}
-	return 0
+	return kernelbase.NeighborShift(i, from, to, step, false)
 }
 
 // ClampDragVisualY clamps a dragged row's visual top Y to the list span with
@@ -418,17 +332,14 @@ func ClampDragVisualY(slots []RowSlot, from int, pointerY, grabOffsetY float32) 
 		return 0
 	}
 	minY, maxBottom := RowSlotsSpan(slots)
-	h := slots[from].H
-	if !isFinite32(h) || h < 0 {
-		h = 0
-	}
+	h := kernelbase.NonNegFinite32(slots[from].H)
 	lo := minY - 4
 	hi := maxBottom - h + 4
 	if hi < lo {
 		hi = lo
 	}
 	fallback := slots[from].Y
-	if !isFinite32(fallback) {
+	if !kernelbase.IsFinite32(fallback) {
 		fallback = lo
 	} else {
 		fallback = max(lo, min(fallback, hi))
@@ -442,11 +353,11 @@ func ClampDragVisualY(slots []RowSlot, from int, pointerY, grabOffsetY float32) 
 	if math.IsInf(float64(pointerY), 1) {
 		return hi
 	}
-	if !isFinite32(grabOffsetY) {
+	if !kernelbase.IsFinite32(grabOffsetY) {
 		return fallback
 	}
 	raw := pointerY - grabOffsetY
-	if !isFinite32(raw) {
+	if !kernelbase.IsFinite32(raw) {
 		if math.IsInf(float64(raw), -1) {
 			return lo
 		}
@@ -461,16 +372,13 @@ func ClampDragVisualY(slots []RowSlot, from int, pointerY, grabOffsetY float32) 
 // ComputeGrabOffsetY computes the vertical grab offset within a row clamped to
 // [4, max(4, slotHeight-4)], guarding non-finite inputs and tiny heights.
 func ComputeGrabOffsetY(pointerY, rawDY, visualTop, slotHeight float32) float32 {
-	h := slotHeight
-	if !isFinite32(h) || h < 0 {
-		h = 0
-	}
+	h := kernelbase.NonNegFinite32(slotHeight)
 	hi := max(float32(4), h-4)
-	if !isFinite32(pointerY) || !isFinite32(rawDY) || !isFinite32(visualTop) {
+	if !kernelbase.IsFinite32(pointerY) || !kernelbase.IsFinite32(rawDY) || !kernelbase.IsFinite32(visualTop) {
 		return max(float32(4), min(h*.5, hi))
 	}
 	grab := (pointerY - rawDY) - visualTop
-	if !isFinite32(grab) {
+	if !kernelbase.IsFinite32(grab) {
 		return max(float32(4), min(h*.5, hi))
 	}
 	return max(float32(4), min(grab, hi))
@@ -479,7 +387,7 @@ func ComputeGrabOffsetY(pointerY, rawDY, visualTop, slotHeight float32) float32 
 // ScrollEdgeFade computes the top and bottom scroll overflow fade alphas and
 // fade band height in DIP for a bounded list viewport.
 func ScrollEdgeFade(viewport, listBounds Rect) (topAlpha, bottomAlpha, fadeH float32, show bool) {
-	if !isFiniteRect(viewport) || !isFiniteRect(listBounds) ||
+	if !kernelbase.IsFiniteRect(viewport) || !kernelbase.IsFiniteRect(listBounds) ||
 		viewport.W <= 0 || viewport.H <= 0 || listBounds.H <= viewport.H+1 {
 		return 0, 0, 0, false
 	}

@@ -520,11 +520,11 @@ func TestReelGesturesWheelTypeaheadAndGeometry(t *testing.T) {
 	if maxW2 != 480 || estW2 != 480 || pad2 != 20 || compact2 || shortVP2 {
 		t.Fatalf("CardLayoutMetrics(Calendar fixed 480) = (%v, %v, %v, %v, %v), want (480, 480, 20, false, false)", maxW2, estW2, pad2, compact2, shortVP2)
 	}
-	pW, edge, room := PickerPopoverMetrics(ReelCalendar, 800, 600, Rect{0, 100, 200, 32})
+	pW, edge, room := PickerPopoverMetrics(ReelCalendar, 800, 600, Rect{X: 0, Y: 100, W: 200, H: 32})
 	if pW != 520 || edge != 12 || room != 444 {
 		t.Fatalf("PickerPopoverMetrics(Calendar 800x600) = (%v, %v, %v), want (520, 12, 444)", pW, edge, room)
 	}
-	pW2, edge2, room2 := PickerPopoverMetrics(ReelTime, 300, 220, Rect{0, 90, 200, 32})
+	pW2, edge2, room2 := PickerPopoverMetrics(ReelTime, 300, 220, Rect{X: 0, Y: 90, W: 200, H: 32})
 	if pW2 != 276 || edge2 != 12 || room2 != 196 {
 		t.Fatalf("PickerPopoverMetrics(Time 300x220) = (%v, %v, %v), want (276, 12, 196)", pW2, edge2, room2)
 	}

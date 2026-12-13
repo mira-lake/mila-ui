@@ -335,3 +335,66 @@ func TestFormatAndScratchHelpers(t *testing.T) {
 		t.Fatal("StringsClone aliased input slice")
 	}
 }
+
+func TestCompareFoldTransitivityAndContainsLowerZeroAlloc(t *testing.T) {
+	// Strict weak ordering must hold across mixed ASCII / non-ASCII keys.
+	triples := [][3]string{
+		{"_", "a", "b中"},
+		{"_", "A", "B中"},
+		{"_z", "alpha", "beta中"},
+	}
+	for _, tri := range triples {
+		if CompareLower(tri[0], tri[1]) >= 0 {
+			t.Fatalf("CompareLower(%q, %q) >= 0", tri[0], tri[1])
+		}
+		if CompareLower(tri[1], tri[2]) >= 0 {
+			t.Fatalf("CompareLower(%q, %q) >= 0", tri[1], tri[2])
+		}
+		if CompareLower(tri[0], tri[2]) >= 0 {
+			t.Fatalf("CompareLower transitivity broken: %q vs %q >= 0", tri[0], tri[2])
+		}
+		if CompareLower(tri[2], tri[0]) <= 0 {
+			t.Fatalf("CompareLower antisymmetry broken: %q vs %q <= 0", tri[2], tri[0])
+		}
+	}
+	// CompareFold must also satisfy strict weak ordering across mixed ASCII/Unicode keys ("a" < "b中" < "_").
+	if CompareFold("a", "b中") >= 0 || CompareFold("b中", "_") >= 0 || CompareFold("a", "_") >= 0 {
+		t.Fatal("CompareFold transitivity broken across mixed ASCII/Unicode keys")
+	}
+
+	// ContainsLower matches strings.ToLower without SimpleFold expansions.
+	if ContainsLower("ſpec", "spec") {
+		t.Fatal("ContainsLower must not fold long-s 'ſ' onto 's'")
+	}
+	if !ContainsLower("Spec", "spec") {
+		t.Fatal("ContainsLower failed on ASCII case difference")
+	}
+	if ContainsLower("ςύνοψη", "σύν") {
+		t.Fatal("ContainsLower must not fold final sigma 'ς' onto 'σ'")
+	}
+	if !ContainsLower("Σύνοψη", "σύν") || !ContainsLower("İstanbul", "istanbul") || !ContainsLower("Kelvin", "kelvin") {
+		t.Fatal("ContainsLower failed ToLower Unicode parity")
+	}
+
+	// Long pure-ASCII queries (>16 bytes) must stay zero-alloc in ContainsLower and LowerQuery.
+	longNeedle := "workspace-session-controller-feature-branch"
+	longHaystack := "prefix/repo/Workspace-Session-Controller-Feature-Branch/main.go"
+	if !ContainsLower(longHaystack, longNeedle) {
+		t.Fatal("ContainsLower failed on long ASCII match")
+	}
+	if allocs := testing.AllocsPerRun(50, func() {
+		if !ContainsLower(longHaystack, longNeedle) {
+			t.Fatal("unexpected mismatch")
+		}
+	}); allocs != 0 {
+		t.Fatalf("ContainsLower long ASCII allocs = %v, want 0", allocs)
+	}
+	lq := CompileLowerQuery(longNeedle)
+	if allocs := testing.AllocsPerRun(50, func() {
+		if !lq.Match(longHaystack) {
+			t.Fatal("unexpected LowerQuery mismatch")
+		}
+	}); allocs != 0 {
+		t.Fatalf("LowerQuery.Match long ASCII allocs = %v, want 0", allocs)
+	}
+}

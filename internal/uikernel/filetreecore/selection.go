@@ -1,6 +1,6 @@
 package filetreecore
 
-import "slices"
+import "sort"
 
 // Selection returns a detached selection in source order. Sparse choices
 // avoid scanning every node of a large tree.
@@ -23,7 +23,7 @@ func (t *Tree[K, N]) Selection(chosen Set[K]) []K {
 				indices = append(indices, pos.index)
 			}
 		}
-		slices.Sort(indices)
+		sort.Ints(indices)
 		for _, i := range indices {
 			items = append(items, t.order[i])
 		}

@@ -204,15 +204,14 @@ func renderMenuInlineSwitch(
 				}
 			}
 			trackColor, thumbColor := menucore.ResolveSwitchColors(
-				&uiColorOps,
-				tok.Surface.Inset,
-				tok.Surface.Canvas,
-				tok.Action.Primary,
-				tok.Text.Primary,
-				tok.Text.Secondary,
-				tok.Text.Muted,
-				tok.Action.OnPrimary,
-				host.Get(),
+				toRGBA8(tok.Surface.Inset),
+				toRGBA8(tok.Surface.Canvas),
+				toRGBA8(tok.Action.Primary),
+				toRGBA8(tok.Text.Primary),
+				toRGBA8(tok.Text.Secondary),
+				toRGBA8(tok.Text.Muted),
+				toRGBA8(tok.Action.OnPrimary),
+				toRGBA8(host.Get()),
 				tok.Traits.FlatRestingSurfaces,
 				pos,
 			)
@@ -228,8 +227,8 @@ func renderMenuInlineSwitch(
 				glow = tok.Border.Strong.Mix(tok.Action.Primary, pos)
 			}
 			return choiceface.SwitchColors{
-				Track:       trackColor,
-				Thumb:       thumbColor,
+				Track:       fromRGBA8(trackColor),
+				Thumb:       fromRGBA8(thumbColor),
 				Edge:        edge,
 				ThumbRim:    thumbRim,
 				ThumbShadow: thumbShadow,
@@ -265,21 +264,20 @@ func renderMenuVisibilityIcon(
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					ink := menucore.ResolveVisibilityInk(
-						&uiColorOps,
-						tok.Text.Primary,
-						tok.Text.Secondary,
-						tok.Text.Muted,
-						tok.Status.Info.Text,
-						tok.Disabled.Icon,
-						backdrop.Get(),
-						tok.Selection.Text,
+						toRGBA8(tok.Text.Primary),
+						toRGBA8(tok.Text.Secondary),
+						toRGBA8(tok.Text.Muted),
+						toRGBA8(tok.Status.Info.Text),
+						toRGBA8(tok.Disabled.Icon),
+						toRGBA8(backdrop.Get()),
+						toRGBA8(tok.Selection.Text),
 						readers.Flag(visible),
 						readers.Flag(active),
 						readers.Flag(highlighted),
 						readers.Flag(disabled),
 						readers.Flag(fitSupporting),
 					)
-					return s.TextColor(ink)
+					return s.TextColor(fromRGBA8(ink))
 				}),
 			)
 		})
@@ -531,13 +529,14 @@ func isControlSubmenu(groups []MenuGroup, searchPlaceholder string) bool {
 
 func menuControlSubmenuWidth(c *ui.Context, tok *theme.Tokens, groups []MenuGroup, prefixWidth float32, searchPlaceholder string, maxWidth float32, trailingMode TrailingIconMode) float32 {
 	return menucore.ControlSubmenuWidth(
-		groups,
+		menuGroupSlice(groups),
 		searchPlaceholder != "",
 		menuHasLeadingSlot(groups),
 		maxWidth,
-		func(g *MenuGroup) (float32, []Entry) {
+		func(gl menucore.GroupList, gi int) float32 {
+			g := &gl.(menuGroupSlice)[gi]
 			if g.Label == "" && g.ActionLabel == "" {
-				return 0, g.Items
+				return 0
 			}
 			var labelW, actionW float32
 			if g.Label != "" {
@@ -546,13 +545,14 @@ func menuControlSubmenuWidth(c *ui.Context, tok *theme.Tokens, groups []MenuGrou
 			if g.ActionLabel != "" {
 				actionW = measureTextIn(c, g.ActionLabel, tok.Typography.UIFont, tok.Typography.Caption, s.Medium, "")
 			}
-			return menucore.GroupHeaderWidth(g.Label != "", labelW, g.ActionLabel != "", actionW), g.Items
+			return menucore.GroupHeaderWidth(g.Label != "", labelW, g.ActionLabel != "", actionW)
 		},
-		func(e *Entry) (string, bool, []MenuGroup) {
-			return e.Label, menuEntryHasLeadingSlot(*e), e.Children
+		func(gl menucore.GroupList, gi, ii int) (string, bool) {
+			e := &gl.(menuGroupSlice)[gi].Items[ii]
+			return e.Label, menuEntryHasLeadingSlot(*e)
 		},
-		func(e *Entry, leading bool) float32 {
-			return menuCommandRowWidth(c, tok, *e, prefixWidth, leading, trailingMode)
+		func(gl menucore.GroupList, gi, ii int, leading bool) float32 {
+			return menuCommandRowWidth(c, tok, gl.(menuGroupSlice)[gi].Items[ii], prefixWidth, leading, trailingMode)
 		},
 		func(category string) float32 {
 			return menuCategoryBadgeWidth(c, tok, category)

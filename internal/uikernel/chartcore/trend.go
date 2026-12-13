@@ -1,10 +1,8 @@
 package chartcore
 
 import (
-	"cmp"
 	"fmt"
 	"math"
-	"slices"
 	"sort"
 	"strings"
 )
@@ -53,11 +51,21 @@ func (a TrendSnapshot) Equal(b TrendSnapshot) bool {
 	for i, series := range a.Series {
 		other := b.Series[i]
 		if series.ID != other.ID || series.Label != other.Label ||
-			(series.Values == nil) != (other.Values == nil) || !slices.EqualFunc(series.Values, other.Values, SameValue) {
+			(series.Values == nil) != (other.Values == nil) || len(series.Values) != len(other.Values) {
+			return false
+		}
+		for j, v := range series.Values {
+			if !SameValue(v, other.Values[j]) {
+				return false
+			}
+		}
+	}
+	for i, pt := range a.Points {
+		if !SameTrendPoint(pt, b.Points[i]) {
 			return false
 		}
 	}
-	return slices.EqualFunc(a.Points, b.Points, SameTrendPoint)
+	return true
 }
 
 // TrendState retains a detached trend snapshot, stable palette slot assignments,
@@ -124,11 +132,21 @@ func (s *TrendState) Replace(data TrendSnapshot, forceChange bool) (bool, error)
 		return false, fmt.Errorf("line chart: x range exceeds numerical limits")
 	}
 	selected := s.SelectedID()
-	next := TrendSnapshot{Points: slices.Clone(data.Points), Series: slices.Clone(data.Series)}
+	var nextPoints []TrendPoint
+	if data.Points != nil {
+		nextPoints = make([]TrendPoint, len(data.Points))
+		copy(nextPoints, data.Points)
+	}
+	var nextSeries []TrendSeries
+	if data.Series != nil {
+		nextSeries = make([]TrendSeries, len(data.Series))
+		copy(nextSeries, data.Series)
+	}
+	next := TrendSnapshot{Points: nextPoints, Series: nextSeries}
 	colors, hidden := make(map[string]int, len(data.Series)), make(map[string]bool, len(data.Series))
 	for i := range next.Series {
 		v := &next.Series[i]
-		v.Values = slices.Clone(v.Values)
+		v.Values = cloneFloat64s(v.Values)
 		color, ok := s.colors[v.ID]
 		if !ok {
 			color = s.nextColor
@@ -379,16 +397,34 @@ func (g *AreaGeometry) Clone() *AreaGeometry {
 		Valid:      g.Valid,
 		Lo:         g.Lo,
 		Hi:         g.Hi,
-		Complete:   slices.Clone(g.Complete),
-		Total:      slices.Clone(g.Total),
+		Complete:   cloneBools(g.Complete),
+		Total:      cloneFloat64s(g.Total),
 		Low:        make([][]float64, len(g.Low)),
 		High:       make([][]float64, len(g.High)),
 	}
 	for k := range g.Low {
-		cp.Low[k] = slices.Clone(g.Low[k])
-		cp.High[k] = slices.Clone(g.High[k])
+		cp.Low[k] = cloneFloat64s(g.Low[k])
+		cp.High[k] = cloneFloat64s(g.High[k])
 	}
 	return cp
+}
+
+func cloneFloat64s(src []float64) []float64 {
+	if src == nil {
+		return nil
+	}
+	out := make([]float64, len(src))
+	copy(out, src)
+	return out
+}
+
+func cloneBools(src []bool) []bool {
+	if src == nil {
+		return nil
+	}
+	out := make([]bool, len(src))
+	copy(out, src)
+	return out
 }
 
 // HasCachedGeometry reports whether cached area geometry is currently retained.
@@ -675,12 +711,9 @@ func FilterThresholds(dst []VisibleThreshold, values []float64, labels []string,
 			Label: labels[i] + " · " + format(v),
 		})
 	}
-	sort.SliceStable(dst, func(_i, _j int) bool {
-		return func(a, b VisibleThreshold) int {
-			return cmp.Compare(b.Value, a.Value)
-		}(dst[_i], dst[_j]) < 0
-	},
-	)
+	sort.SliceStable(dst, func(i, j int) bool {
+		return dst[i].Value > dst[j].Value
+	})
 	return dst
 }
 

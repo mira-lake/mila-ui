@@ -1,7 +1,6 @@
 package mdroundtrip_test
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
@@ -86,94 +85,6 @@ func TestSplitAndJoinFrontmatter(t *testing.T) {
 	}
 	if got := mdroundtrip.JoinFrontmatter("---\na: 1\n---\n", ""); got != "---\na: 1\n---\n" {
 		t.Fatalf("JoinFrontmatter empty body = %q", got)
-	}
-}
-
-func TestFenceLanguageExtractAndInject(t *testing.T) {
-	body := "" +
-		"Intro\n\n" +
-		"```go\n" +
-		"package main\n" +
-		"```\n\n" +
-		"   ~~~json\n" +
-		"{\"ok\": true}\n" +
-		"~~~\n\n" +
-		"````markdown\n" +
-		"```python\n" +
-		"print(1)\n" +
-		"```\n" +
-		"````\n\n" +
-		"> ```bash\n" +
-		"> echo hi\n" +
-		"> ```\n\n" +
-		"```\n" +
-		"plain\n" +
-		"```\n\n" +
-		"```inline``` not a fence\n"
-
-	wantLangs := []string{"go", "json", "markdown", "bash", ""}
-	gotLangs := mdroundtrip.ExtractFenceLanguages(body)
-	if !slices.Equal(gotLangs, wantLangs) {
-		t.Fatalf("ExtractFenceLanguages() = %q, want %q", gotLangs, wantLangs)
-	}
-
-	exported := "" +
-		"Intro\n\n" +
-		"```\n" +
-		"package main\n" +
-		"```\n\n" +
-		"```\n" +
-		"{\"ok\": true}\n" +
-		"```\n\n" +
-		"````\n" +
-		"```python\n" +
-		"print(1)\n" +
-		"```\n" +
-		"````\n\n" +
-		"> ```\n" +
-		"> echo hi\n" +
-		"> ```\n\n" +
-		"```\n" +
-		"plain\n" +
-		"```"
-
-	wantInjected := "" +
-		"Intro\n\n" +
-		"```go\n" +
-		"package main\n" +
-		"```\n\n" +
-		"```json\n" +
-		"{\"ok\": true}\n" +
-		"```\n\n" +
-		"````markdown\n" +
-		"```python\n" +
-		"print(1)\n" +
-		"```\n" +
-		"````\n\n" +
-		"> ```bash\n" +
-		"> echo hi\n" +
-		"> ```\n\n" +
-		"```\n" +
-		"plain\n" +
-		"```"
-
-	gotInjected := mdroundtrip.InjectFenceLanguages(exported, wantLangs)
-	if gotInjected != wantInjected {
-		t.Fatalf("InjectFenceLanguages() mismatch:\ngot:\n%s\nwant:\n%s", gotInjected, wantInjected)
-	}
-
-	// Exiting a blockquote closes an unclosed quoted fence cleanly.
-	quoted := "> ```yaml\n> k: v\n\n```toml\na = 1\n```\n"
-	if got := mdroundtrip.ExtractFenceLanguages(quoted); !slices.Equal(got, []string{"yaml", "toml"}) {
-		t.Fatalf("quoted unclosed fence = %q, want [yaml toml]", got)
-	}
-
-	// Preserve existing info string and ignore backticks in backtick fence lang.
-	if got := mdroundtrip.InjectFenceLanguages("```rust\nfn main() {}\n```", []string{"go"}); got != "```rust\nfn main() {}\n```" {
-		t.Fatalf("InjectFenceLanguages overwrote existing lang: %q", got)
-	}
-	if got := mdroundtrip.InjectFenceLanguages("```\nx\n```", []string{"bad`lang"}); got != "```\nx\n```" {
-		t.Fatalf("InjectFenceLanguages injected invalid backtick info: %q", got)
 	}
 }
 
@@ -301,9 +212,6 @@ func TestInspect(t *testing.T) {
 		if rep.CodeFenceCount != 1 {
 			t.Fatalf("CodeFenceCount = %d, want 1", rep.CodeFenceCount)
 		}
-		if got := mdroundtrip.ExtractFenceLanguages(raw); !slices.Equal(got, []string{"json"}) {
-			t.Fatalf("ExtractFenceLanguages() = %q, want [json]", got)
-		}
 	})
 
 	t.Run("indented pipe tables do not trigger HasTables", func(t *testing.T) {
@@ -340,39 +248,14 @@ func TestInspect(t *testing.T) {
 			}
 		}
 	})
-}
 
-func TestExtractCodeBlocksIndentedAndFenced(t *testing.T) {
-	body := "" +
-		"    indented before\n\n" +
-		"```go\n" +
-		"package main\n" +
-		"func main() {}\n" +
-		"```\n\n" +
-		"\ttab indented after\n\n" +
-		"\tsecond line after blank\n\n" +
-		"    \n" +
-		"Paragraph line\n" +
-		"    indented continuation is not code\n\n" +
-		"# Heading\n" +
-		"    indented right after heading\n\n" +
-		"```rust\n" +
-		"```\n"
-
-	want := []mdroundtrip.CodeBlockDesc{
-		{Fenced: false, Language: "", LineCount: 1},
-		{Fenced: true, Language: "go", LineCount: 2},
-		{Fenced: false, Language: "", LineCount: 3},
-		{Fenced: false, Language: "", LineCount: 1},
-		{Fenced: true, Language: "rust", LineCount: 1},
-	}
-	got := mdroundtrip.ExtractCodeBlocks(body)
-	if !slices.Equal(got, want) {
-		t.Fatalf("ExtractCodeBlocks() = %+v, want %+v", got, want)
-	}
-	if langs := mdroundtrip.ExtractFenceLanguages(body); !slices.Equal(langs, []string{"go", "rust"}) {
-		t.Fatalf("ExtractFenceLanguages() = %q, want [go rust]", langs)
-	}
+	t.Run("quoted unclosed fence closes on quote exit", func(t *testing.T) {
+		quoted := "> ```yaml\n> k: v\n\n```mermaid\ngraph TD\n```\n"
+		rep := mdroundtrip.Inspect(quoted)
+		if rep.CodeFenceCount != 2 || !rep.HasMermaid {
+			t.Fatalf("quoted unclosed fence report = %+v, want CodeFenceCount=2 HasMermaid=true", rep)
+		}
+	})
 }
 
 func TestCountWordsAndRunes(t *testing.T) {

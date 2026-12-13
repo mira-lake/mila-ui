@@ -1,75 +1,9 @@
 package diffviewercore
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
-
-// SeparatorState tracks diff separator fold/expand transition frames so
-// clicked or bulk-expanded separators hide immediately while the native layout
-// catches up on the next frame.
-type SeparatorState struct {
-	Initialized       bool
-	Layout            Layout
-	ExpandAll         bool
-	ContextLines      int
-	Transition        bool
-	ExpandedThisBuild bool
-	SyncRequested     bool
-}
-
-// Reset clears separator transition state when the diff owner or buffers change.
-func (s *SeparatorState) Reset() {
-	s.Initialized = false
-	s.Transition = false
-	s.ExpandedThisBuild = false
-	s.SyncRequested = false
-}
-
-// BeginFrame updates transition detection for layout, expand-all, or
-// context-line changes and reports whether a follow-up layout frame should be
-// requested.
-func (s *SeparatorState) BeginFrame(layout Layout, expandUnchanged bool, contextLines int) (requestLayoutFrame bool) {
-	s.ExpandedThisBuild = false
-	s.Transition = s.Initialized && (s.Layout != layout || s.ExpandAll != expandUnchanged || s.ContextLines != contextLines)
-	if s.Transition {
-		s.SyncRequested = false
-		requestLayoutFrame = true
-	} else if !expandUnchanged {
-		s.SyncRequested = false
-	}
-	s.Initialized = true
-	s.Layout = layout
-	s.ExpandAll = expandUnchanged
-	s.ContextLines = contextLines
-	return requestLayoutFrame
-}
-
-// MarkTransition marks the separator state as mid-transition after a toolbar
-// layout or expand-all toggle.
-func (s *SeparatorState) MarkTransition() {
-	s.Transition = true
-}
-
-// MarkExpandedThisBuild records that a separator expand action fired during
-// the current build frame.
-func (s *SeparatorState) MarkExpandedThisBuild() {
-	s.ExpandedThisBuild = true
-}
-
-// ShouldHide reports whether a separator with lines hidden rows must be hidden
-// on the current transition frame and whether a follow-up layout frame should
-// be requested.
-func (s *SeparatorState) ShouldHide(expandUnchanged bool, lines int) (hide, requestLayoutFrame bool) {
-	if !(s.Transition || s.ExpandedThisBuild || (expandUnchanged && lines > 0)) {
-		return false, false
-	}
-	if s.Transition || s.ExpandedThisBuild {
-		return true, true
-	}
-	if !s.SyncRequested {
-		s.SyncRequested = true
-		return true, true
-	}
-	return true, false
-}
+import (
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
+	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
+)
 
 // SeparatorActionKind identifies an unmodified-lines separator expand action.
 type SeparatorActionKind uint8
@@ -121,22 +55,6 @@ func ResolveSeparatorAction(base SeparatorActionKind, shiftHeld bool) SeparatorA
 	return base
 }
 
-// ScopeHintReserve calculates the leading width reserved for separator
-// chevrons and label text plus the trailing inset for the scope-context hint.
-func ScopeHintReserve(
-	pad, spaceHalf, spaceOne, spaceOneHalf, labelW float32,
-	first, last bool,
-	lines, step int,
-) (leftReserve, rightInset float32) {
-	chevrons := float32(20)
-	if !first && !last && lines > step {
-		chevrons = 40 + spaceHalf
-	}
-	leftReserve = pad + spaceOneHalf + chevrons + spaceHalf + labelW + 2*spaceOne + 12
-	rightInset = pad + spaceOneHalf
-	return leftReserve, rightInset
-}
-
 // ScopeGapSpan records the inclusive hidden line indices in the new buffer for
 // an interior gap between two consecutive hunks.
 type ScopeGapSpan struct {
@@ -150,30 +68,6 @@ type ScopeGapHint struct {
 	Hint        string
 	FirstHidden int
 	LastHidden  int
-}
-
-// ScopeGapTracker tracks the initial line count observed for one separator
-// element so partial expansion can be detected without mutating host state.
-type ScopeGapTracker struct {
-	OldVer       uint64
-	NewVer       uint64
-	Ctx          int
-	InitialLines int
-	Initialized  bool
-}
-
-// Observe updates the tracked baseline for (oldVer, newVer, ctx) and reports
-// whether the separator's hidden line count has changed from its initial value.
-func (t *ScopeGapTracker) Observe(oldVer, newVer uint64, ctx, lines int) (expanded bool) {
-	if !t.Initialized || t.OldVer != oldVer || t.NewVer != newVer || t.Ctx != ctx {
-		t.OldVer = oldVer
-		t.NewVer = newVer
-		t.Ctx = ctx
-		t.InitialLines = lines
-		t.Initialized = true
-		return false
-	}
-	return lines != t.InitialLines
 }
 
 type scopeGapMatch struct {
@@ -394,7 +288,7 @@ func gapSpanUnexpanded(firstHidden, lastHidden, newLineCount int, lineTop func(i
 	}
 	t0 := lineTop(firstHidden)
 	t1 := lineTop(lastHidden)
-	if !isFinite64(t0) || !isFinite64(t1) || t0 < 0 || t1 < 0 {
+	if !kernelbase.IsFinite64(t0) || !kernelbase.IsFinite64(t1) || t0 < 0 || t1 < 0 {
 		return false
 	}
 	return t0 == t1

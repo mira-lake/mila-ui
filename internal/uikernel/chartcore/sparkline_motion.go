@@ -2,8 +2,10 @@ package chartcore
 
 import (
 	"math"
-	"slices"
+	"sort"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // SparklineSamples stores reusable normalized coordinate slices and optional wide ordinates.
@@ -89,8 +91,7 @@ func EaseOutCubic(started, now time.Time, d time.Duration) float32 {
 	if started.IsZero() || d <= 0 {
 		return 1
 	}
-	p := min(1, max(0, float32(now.Sub(started))/float32(d)))
-	return 1 - (1-p)*(1-p)*(1-p)
+	return kernelbase.EaseOutCubic(float32(now.Sub(started)) / float32(d))
 }
 
 // SparklineMonotoneSlopes computes Steffen monotone slopes into dst[:n].
@@ -277,7 +278,10 @@ func (m *SparklineMotionState) snapshotLiveLine(dq float32) Curve {
 func (m *SparklineMotionState) buildResampleGrid(prevCurve, nextCurve Curve, nextBase float32) {
 	const denseSamples = 49
 	capHint := denseSamples + 2*len(m.previous.Xs) + 2*len(m.Target.Xs)
-	grid := slices.Grow(m.GridXs[:0], capHint)
+	grid := m.GridXs[:0]
+	if cap(grid) < capHint {
+		grid = make([]float32, 0, capHint)
+	}
 	for i := range denseSamples {
 		grid = append(grid, float32(i)/float32(denseSamples-1))
 	}
@@ -295,7 +299,7 @@ func (m *SparklineMotionState) buildResampleGrid(prevCurve, nextCurve Curve, nex
 		}
 		grid = append(grid, cx)
 	}
-	slices.Sort(grid)
+	sort.Slice(grid, func(i, j int) bool { return grid[i] < grid[j] })
 	out := grid[:0]
 	for _, x := range grid {
 		if len(out) == 0 || x-out[len(out)-1] > 5e-5 {

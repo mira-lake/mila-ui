@@ -43,7 +43,7 @@ func TestStateLifecycleCRUDAndFeedback(t *testing.T) {
 	if err := s.Select(d1, Range{Start: Position{"p1", 0}, End: Position{"p1", 5}}); err != nil {
 		t.Fatal(err)
 	}
-	if !s.SameDocument(d1) || !s.HasOpenSelection() || !*s.OpenPtr() {
+	if !s.SameDocument(d1) || !s.HasOpenSelection() {
 		t.Fatal("Select did not bind or open selection")
 	}
 	if !s.ConsumeFocusInput() || s.ConsumeFocusInput() {
@@ -166,11 +166,12 @@ func TestStateLifecycleCRUDAndFeedback(t *testing.T) {
 	if s.IsDiffView() {
 		t.Fatal("initial IsDiffView should be false")
 	}
-	modePtr := s.DiffViewModePtr()
-	if *modePtr != DiffViewDocument {
-		t.Fatalf("default diff view = %q", *modePtr)
+	if got := s.DiffViewMode(); got != DiffViewDocument {
+		t.Fatalf("default diff view = %q", got)
 	}
-	*modePtr = DiffViewDiff
+	if !s.SetDiffViewMode(DiffViewDiff) || s.SetDiffViewMode(DiffViewDiff) {
+		t.Fatal("SetDiffViewMode change reporting wrong")
+	}
 	if !s.IsDiffView() {
 		t.Fatal("IsDiffView false after switching to diff")
 	}
@@ -459,103 +460,59 @@ func TestAlignRevisionClearsStaleScratchOnShorterReuseAndNil(t *testing.T) {
 	}
 }
 
-func TestCommentInputCompositionGating(t *testing.T) {
-	t.Run("direct_native_mark_resolution", func(t *testing.T) {
-		var in CommentInput
-		f1 := in.BeginFrame(true, false)
-		f1.RecordKeyDown(ChordCtrlEnter)
-		// Direct text client becomes composing without surface event.
-		f2 := in.BeginFrame(true, true)
-		if f2.TakeShortcut(ChordCtrlEnter) {
-			t.Fatal("direct native composition did not suppress shortcut")
+func TestSortNoteCoverageZeroAllocAndStableAddOrder(t *testing.T) {
+	// Zero-allocation typed sort for both small (<=16) and large (>16) coverage slices.
+	for _, n := range []int{8, 32} {
+		orig := make([]noteCoverage, n)
+		for i := range n {
+			orig[i] = noteCoverage{
+				start:    (n - i) % 7,
+				end:      (n - i) + 10,
+				runeLen:  (i * 3) % 11,
+				docOrder: n - i,
+				id:       uint64(i + 1),
+			}
 		}
+		buf := make([]noteCoverage, n)
+		allocs := testing.AllocsPerRun(50, func() {
+			copy(buf, orig)
+			sortNoteCoverageByStart(buf)
+		})
+		if allocs != 0 {
+			t.Fatalf("sortNoteCoverageByStart(n=%d) allocs = %v, want 0", n, allocs)
+		}
+		for i := 1; i < len(buf); i++ {
+			if compareCoverageStart(buf[i-1], buf[i]) > 0 {
+				t.Fatalf("sortNoteCoverageByStart(n=%d) out of order at %d: %+v > %+v", n, i, buf[i-1], buf[i])
+			}
+		}
+	}
+
+	// Binary-search insertion in State.add must preserve insertion stability on equal ranges.
+	doc, err := NewDocument("doc", "v1", []ParagraphSpec{
+		{ID: "p0", Spans: []SpanSpec{{Text: "hello world"}}},
 	})
-
-	t.Run("keydown_before_compose_preserved", func(t *testing.T) {
-		var in CommentInput
-		f1 := in.BeginFrame(true, false)
-		f1.RecordKeyDown(ChordEscape)
-		f1.RecordCompose("中文")
-		if !f1.Composing() {
-			t.Fatal("Composing() false after RecordCompose")
-		}
-		f2 := in.BeginFrame(true, true)
-		if !f2.TakeShortcut(ChordEscape) {
-			t.Fatal("later compose invalidated earlier Escape press")
-		}
-	})
-
-	t.Run("candidate_key_then_commit_then_shortcut_in_one_batch", func(t *testing.T) {
-		var in CommentInput
-		f1 := in.BeginFrame(true, true)
-		f1.RecordKeyDown(ChordCtrlEnter)
-		f1.RecordText()
-		if f1.Composing() {
-			t.Fatal("Composing() still true after RecordText")
-		}
-		f1.RecordKeyDown(ChordSuperEnter)
-
-		f2 := in.BeginFrame(true, false)
-		if f2.TakeShortcut(ChordCtrlEnter) {
-			t.Fatal("candidate key during composition confirmed")
-		}
-		if !f2.TakeShortcut(ChordSuperEnter) {
-			t.Fatal("post-commit shortcut in same batch was dropped")
-		}
-		// Missing chord returns false.
-		if f2.TakeShortcut(ChordEscape) {
-			t.Fatal("unrecorded Escape matched")
-		}
-	})
-
-	t.Run("unfocused_clears_deferred_and_drag_cancel_escape", func(t *testing.T) {
-		var in CommentInput
-		f1 := in.BeginFrame(true, false)
-		f1.RecordKeyDown(ChordEscape) // Consumed by SDK drag cancel, never routed to TakeShortcut.
-		f2 := in.BeginFrame(true, false)
-		f2.RecordKeyDown(ChordCtrlEnter)
-		f2.RecordCompose("中")
-		f3 := in.BeginFrame(true, true)
-		if !f3.TakeShortcut(ChordCtrlEnter) {
-			t.Fatal("drag-cancel Escape interfered with subsequent shortcut")
-		}
-
-		// Defer one key, then lose focus before it routes.
-		f4 := in.BeginFrame(true, false)
-		f4.RecordKeyDown(ChordCtrlEnter)
-		f4.RecordKeyDown(ChordEscape)
-		f5 := in.BeginFrame(true, false)
-		if !f5.TakeShortcut(ChordCtrlEnter) {
-			t.Fatal("first shortcut failed")
-		}
-		f6 := in.BeginFrame(false, false)
-		if f6.TakeShortcut(ChordEscape) {
-			t.Fatal("unfocused frame retained deferred shortcut")
-		}
-	})
-
-	t.Run("pointer_press_mark_and_keyboard_click", func(t *testing.T) {
-		var in CommentInput
-		// Commit while pointer is pressed keeps press-time composing mark.
-		f1 := in.BeginFrame(true, true)
-		f1.PointerDown()
-		f1.RecordText()
-		f1.PointerUp(false)
-		f2 := in.BeginFrame(true, false)
-		if f2.AllowClick(false) {
-			t.Fatal("click started during composition was allowed after commit")
-		}
-
-		// Canceled pointer up falls back to keyboard/a11y currentComposing.
-		f3 := in.BeginFrame(true, true)
-		f3.PointerDown()
-		f3.PointerUp(true)
-		f4 := in.BeginFrame(true, false)
-		if !f4.AllowClick(false) {
-			t.Fatal("keyboard activation blocked after canceled pointer press")
-		}
-		if f4.AllowClick(true) {
-			t.Fatal("keyboard activation allowed while composing")
-		}
-	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st State
+	r := Range{Start: Position{Paragraph: "p0", Offset: 0}, End: Position{Paragraph: "p0", Offset: 5}}
+	if err := st.Select(doc, r); err != nil {
+		t.Fatal(err)
+	}
+	n1, err := st.Collect("first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Select(doc, r); err != nil {
+		t.Fatal(err)
+	}
+	n2, err := st.Collect("second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := st.Notes()
+	if len(notes) != 2 || notes[0].ID != n1.ID || notes[1].ID != n2.ID {
+		t.Fatalf("equal-range insertion order = %+v, want [%d, %d]", notes, n1.ID, n2.ID)
+	}
 }

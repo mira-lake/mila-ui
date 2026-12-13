@@ -3,7 +3,8 @@ package chartcore
 import (
 	"math"
 	"math/big"
-	"slices"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // PathSink receives vector path primitives emitted by chart path builders.
@@ -385,8 +386,12 @@ func ClipAreaPaths(fillSink, strokeSink PathSink, r Rect, xs, ys, lows []float32
 			}
 		}
 		// Walking backwards reverses which end owns a step.
-		slices.Reverse(runX)
-		slices.Reverse(low)
+		for i, j := 0, len(runX)-1; i < j; i, j = i+1, j-1 {
+			runX[i], runX[j] = runX[j], runX[i]
+		}
+		for i, j := 0, len(low)-1; i < j; i, j = i+1, j-1 {
+			low[i], low[j] = low[j], low[i]
+		}
 		if fillSink != nil {
 			fillSink.LineTo(runX[0], w.y(low[0]))
 			back := curve
@@ -507,13 +512,7 @@ func monotoneSlope3(x0, y0, x1, y1, x2, y2 float32) float32 {
 	if math.Signbit(float64(s0)) != math.Signbit(float64(s1)) || s0 == 0 || s1 == 0 {
 		return 0
 	}
-	abs32 := func(v float32) float32 {
-		if v < 0 {
-			return -v
-		}
-		return v
-	}
-	m := min(abs32(s0), abs32(s1), 0.5*abs32(p))
+	m := min(kernelbase.Abs32(s0), kernelbase.Abs32(s1), 0.5*kernelbase.Abs32(p))
 	if s0 < 0 {
 		return -2 * m
 	}

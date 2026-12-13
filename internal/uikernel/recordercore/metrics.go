@@ -3,6 +3,8 @@ package recordercore
 import (
 	"math"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 const (
@@ -83,16 +85,7 @@ func IsSliding(e Expansion) bool {
 }
 
 // Rect describes an axis-aligned rectangle in DIP coordinates.
-type Rect struct {
-	X float32
-	Y float32
-	W float32
-	H float32
-}
-
-func (r Rect) allFinite() bool {
-	return isFinite(r.X) && isFinite(r.Y) && isFinite(r.W) && isFinite(r.H)
-}
+type Rect = kernelbase.Rect
 
 // Metrics holds UI-independent recorder layout, waveform, processing-ring,
 // and in-place equalizer geometry for a normalized Size.
@@ -210,10 +203,10 @@ func MetricsFor(size Size) Metrics {
 // default width for nonpositive or nonfinite inputs and enforcing m.MinWidth.
 func NormalizeWidth(requested float32, m Metrics) float32 {
 	w := requested
-	if w <= 0 || !isFinite(w) {
+	if !kernelbase.PosFinite32(w) {
 		w = defaultStripWidth
 	}
-	minW := clampNonNegFinite(m.MinWidth)
+	minW := kernelbase.ClampNonNeg32(m.MinWidth)
 	if w < minW {
 		return minW
 	}
@@ -224,10 +217,10 @@ func NormalizeWidth(requested float32, m Metrics) float32 {
 // amount in [0, 1], preserving float32-primary parity on finite normal inputs
 // and saturating via float64 on overflow.
 func StripSpan(slot, width, amount float32) float32 {
-	s := clampNonNegFinite(slot)
-	w := clampNonNegFinite(width)
-	a := clamp01Finite(amount)
-	return finiteLerp32(s, w, a)
+	s := kernelbase.ClampNonNeg32(slot)
+	w := kernelbase.ClampNonNeg32(width)
+	a := kernelbase.Clamp01(amount)
+	return kernelbase.FiniteLerp32(s, w, a)
 }
 
 // StripLayout describes the visibility and reveal opacities of an expanding
@@ -244,11 +237,11 @@ type StripLayout struct {
 // reveal opacities from active state, visible phase, available signal width,
 // and spring expansion amount.
 func ResolveStripLayout(active bool, visiblePhase Phase, signalWidth, amount float32, m Metrics) StripLayout {
-	a := clamp01Finite(amount)
+	a := kernelbase.Clamp01(amount)
 	showStrip := active || a > stripVisibleEps
-	sw := clampNonNegFinite(signalWidth)
-	hideSignal := clampNonNegFinite(m.HideSignalWidth)
-	hideTime := clampNonNegFinite(m.HideTimeWidth)
+	sw := kernelbase.ClampNonNeg32(signalWidth)
+	hideSignal := kernelbase.ClampNonNeg32(m.HideSignalWidth)
+	hideTime := kernelbase.ClampNonNeg32(m.HideTimeWidth)
 	vp := NormalizePhase(visiblePhase)
 	showTime := sw >= hideTime
 	showSignal := sw >= hideSignal && (vp != PhaseProcessing || showTime)
@@ -256,8 +249,8 @@ func ResolveStripLayout(active bool, visiblePhase Phase, signalWidth, amount flo
 		ShowStrip:    showStrip,
 		ShowSignal:   showSignal,
 		ShowTime:     showTime,
-		StripOpacity: clamp01Finite(a / stripOpacitySpan),
-		QuietReveal:  clamp01Finite(a / quietRevealSpan),
+		StripOpacity: kernelbase.Clamp01(a / stripOpacitySpan),
+		QuietReveal:  kernelbase.Clamp01(a / quietRevealSpan),
 	}
 }
 
@@ -265,11 +258,11 @@ func ResolveStripLayout(active bool, visiblePhase Phase, signalWidth, amount flo
 // either the hide-time or hide-signal threshold relative to signalWidth.
 // Nonfinite widths never trigger spurious invalidation loops.
 func CrossedStripThresholds(signalWidth, actualWidth float32, m Metrics) bool {
-	if !isFinite(signalWidth) || !isFinite(actualWidth) {
+	if !kernelbase.IsFinite32(signalWidth) || !kernelbase.IsFinite32(actualWidth) {
 		return false
 	}
-	hideTime := clampNonNegFinite(m.HideTimeWidth)
-	hideSignal := clampNonNegFinite(m.HideSignalWidth)
+	hideTime := kernelbase.ClampNonNeg32(m.HideTimeWidth)
+	hideSignal := kernelbase.ClampNonNeg32(m.HideSignalWidth)
 	return (signalWidth >= hideTime) != (actualWidth >= hideTime) ||
 		(signalWidth >= hideSignal) != (actualWidth >= hideSignal)
 }
@@ -289,13 +282,13 @@ type AnchorFrame struct {
 // ResolveAnchorFrame computes anchor disc diameter, glyph crossfade alphas,
 // scales, and inverse-ink switch from expansion amount and size metrics.
 func ResolveAnchorFrame(amount float32, m Metrics) AnchorFrame {
-	a := clamp01Finite(amount)
-	activation := clamp01Finite(a / quietRevealSpan)
-	inner := clampNonNegFinite(m.Inner)
-	activeDiam := clampNonNegFinite(m.ActiveDiameter)
-	diameter := finiteLerp32(inner, activeDiam, activation)
-	micAlpha := clamp01Finite(1 - a/micAlphaSpan)
-	finishAlpha := clamp01Finite((a - finishAlphaStart) / finishAlphaSpan)
+	a := kernelbase.Clamp01(amount)
+	activation := kernelbase.Clamp01(a / quietRevealSpan)
+	inner := kernelbase.ClampNonNeg32(m.Inner)
+	activeDiam := kernelbase.ClampNonNeg32(m.ActiveDiameter)
+	diameter := kernelbase.FiniteLerp32(inner, activeDiam, activation)
+	micAlpha := kernelbase.Clamp01(1 - a/micAlphaSpan)
+	finishAlpha := kernelbase.Clamp01((a - finishAlphaStart) / finishAlphaSpan)
 	return AnchorFrame{
 		Activation:       activation,
 		Diameter:         diameter,
@@ -310,16 +303,16 @@ func ResolveAnchorFrame(amount float32, m Metrics) AnchorFrame {
 // CenteredSquare returns a side-by-side square centered inside bounds.
 // Nonfinite inputs or nonpositive side return the zero Rect.
 func CenteredSquare(bounds Rect, side float32) Rect {
-	if !bounds.allFinite() || !isFinite(side) || side <= 0 {
+	if !kernelbase.IsFiniteRect(bounds) || !kernelbase.PosFinite32(side) {
 		return Rect{}
 	}
 	x := bounds.X + (bounds.W-side)/2
 	y := bounds.Y + (bounds.H-side)/2
-	if !isFinite(x) {
-		x = saturateFloat32(float64(bounds.X) + (float64(bounds.W)-float64(side))/2)
+	if !kernelbase.IsFinite32(x) {
+		x = kernelbase.Saturate32(float64(bounds.X) + (float64(bounds.W)-float64(side))/2)
 	}
-	if !isFinite(y) {
-		y = saturateFloat32(float64(bounds.Y) + (float64(bounds.H)-float64(side))/2)
+	if !kernelbase.IsFinite32(y) {
+		y = kernelbase.Saturate32(float64(bounds.Y) + (float64(bounds.H)-float64(side))/2)
 	}
 	return Rect{X: x, Y: y, W: side, H: side}
 }
@@ -358,70 +351,8 @@ func ProcessingRingAngle(now, started time.Time, period time.Duration, reduced, 
 	}
 	rem := elapsed % period
 	angle := float32(rem) / float32(period) * 360
-	if !isFinite(angle) || angle < 0 || angle >= 360 {
+	if !kernelbase.IsFinite32(angle) || angle < 0 || angle >= 360 {
 		return 0
 	}
 	return angle
-}
-
-func isFinite(v float32) bool {
-	return v >= -math.MaxFloat32 && v <= math.MaxFloat32
-}
-
-func isFinite64(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
-
-func clamp01Finite(v float32) float32 {
-	if !isFinite(v) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
-}
-
-func clampNonNegFinite(v float32) float32 {
-	if !isFinite(v) || v <= 0 {
-		return 0
-	}
-	return v
-}
-
-func saturateFloat32(v float64) float32 {
-	if math.IsNaN(v) {
-		return 0
-	}
-	if v >= math.MaxFloat32 {
-		return math.MaxFloat32
-	}
-	if v <= -math.MaxFloat32 {
-		return -math.MaxFloat32
-	}
-	return float32(v)
-}
-
-func finiteAdd32(a, b float32) float32 {
-	r := a + b
-	if isFinite(r) {
-		return r
-	}
-	return saturateFloat32(float64(a) + float64(b))
-}
-
-func finiteSub32(a, b float32) float32 {
-	r := a - b
-	if isFinite(r) {
-		return r
-	}
-	return saturateFloat32(float64(a) - float64(b))
-}
-
-func finiteLerp32(a, b, t float32) float32 {
-	r := a + (b-a)*t
-	if isFinite(r) {
-		return r
-	}
-	return saturateFloat32(float64(a) + (float64(b)-float64(a))*float64(t))
 }

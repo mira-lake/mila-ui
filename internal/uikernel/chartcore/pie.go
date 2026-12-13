@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"slices"
 	"time"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/kernelbase"
 )
 
 // PieStatusKind classifies whether a pie composition can render sectors or must
@@ -70,9 +71,17 @@ func PieSumExceedsLimit(items []PieItem) bool {
 // visibility by ID. When forceChange is true, identical item values still refresh
 // revision and geometry caches (for example when explicit display colors changed).
 func (s *PieState) Replace(items []PieItem, forceChange bool) (bool, error) {
-	sameItems := s.Legend.Revision() != 0 && !forceChange && slices.EqualFunc(items, s.Legend.Series(), func(item PieItem, series TrendSeries) bool {
-		return item.ID == series.ID && item.Label == series.Label && len(series.Values) > 0 && SameValue(item.Value, series.Values[0])
-	})
+	existing := s.Legend.Series()
+	sameItems := s.Legend.Revision() != 0 && !forceChange && len(items) == len(existing)
+	if sameItems {
+		for i, item := range items {
+			series := existing[i]
+			if item.ID != series.ID || item.Label != series.Label || len(series.Values) == 0 || !SameValue(item.Value, series.Values[0]) {
+				sameItems = false
+				break
+			}
+		}
+	}
 	changed := false
 	if !sameItems {
 		if err := s.replaceLegend(items, forceChange); err != nil {
@@ -448,10 +457,10 @@ func (m *PieMotionState) Prepare(now time.Time, duration time.Duration, g *PieGe
 		switch {
 		case old == nil:
 			m.Enter, m.Started = true, now
-		case old.Visibility != g.Visibility || !slices.Equal(old.Visible, g.Visible) || !slices.Equal(old.IDs, g.IDs):
+		case old.Visibility != g.Visibility || !kernelbase.StringsEqual(old.Visible, g.Visible) || !kernelbase.StringsEqual(old.IDs, g.IDs):
 			m.Enter, m.Started = false, time.Time{}
 			m.From, m.Current = nil, nil
-		case !slices.Equal(old.Slices, g.Slices):
+		case !pieSlicesEqual(old.Slices, g.Slices):
 			m.From = append(m.From[:0], m.Angles(m.Progress(now, duration))...)
 			m.Current = append(m.Current[:0], g.Slices...)
 			m.Enter, m.Started = false, now
@@ -461,4 +470,16 @@ func (m *PieMotionState) Prepare(now time.Time, duration time.Duration, g *PieGe
 	if reduced {
 		m.Started = time.Time{}
 	}
+}
+
+func pieSlicesEqual(a, b []Slice) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

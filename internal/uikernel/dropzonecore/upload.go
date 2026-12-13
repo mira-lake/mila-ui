@@ -19,12 +19,12 @@ func CancelUploads(detached map[string]func()) {
 
 // HasActiveUploads reports whether the live selection has any registered upload
 // cancellation handles.
-func (s *Store[P, Aux]) HasActiveUploads() bool {
+func (s *Store) HasActiveUploads() bool {
 	return s != nil && len(s.cancels) > 0
 }
 
 // DetachUploads removes and returns the live upload cancellation map.
-func (s *Store[P, Aux]) DetachUploads() map[string]func() {
+func (s *Store) DetachUploads() map[string]func() {
 	if s == nil {
 		return nil
 	}
@@ -33,8 +33,7 @@ func (s *Store[P, Aux]) DetachUploads() map[string]func() {
 	return old
 }
 
-// UploadIDReserved reports whether id belongs to a live or retiring upload.
-func (s *Store[P, Aux]) UploadIDReserved(id string) bool {
+func (s *Store) uploadIDReserved(id string) bool {
 	if s == nil || id == "" {
 		return false
 	}
@@ -50,11 +49,11 @@ func (s *Store[P, Aux]) UploadIDReserved(id string) bool {
 }
 
 // CanRetry reports whether the live item with id is in StatusFailed and retryable.
-func (s *Store[P, Aux]) CanRetry(id string) (name string, ok bool) {
+func (s *Store) CanRetry(id string) (name string, ok bool) {
 	if s == nil || s.closed || id == "" {
 		return "", false
 	}
-	idx := s.IndexOf(id)
+	idx := s.indexOf(id)
 	if idx < 0 {
 		return "", false
 	}
@@ -68,7 +67,7 @@ func (s *Store[P, Aux]) CanRetry(id string) (name string, ok bool) {
 // StartUpload transitions the live or stashed item matching (epoch, id) into
 // StatusUploading with an incremented attempt sequence, returning a cloned item
 // snapshot and its AttemptToken.
-func (s *Store[P, Aux]) StartUpload(epoch uint64, id string) (snapshot Entry[P], token AttemptToken, ok bool) {
+func (s *Store) StartUpload(epoch uint64, id string) (snapshot Entry, token AttemptToken, ok bool) {
 	if s == nil || s.closed || id == "" {
 		return snapshot, AttemptToken{}, false
 	}
@@ -86,7 +85,7 @@ func (s *Store[P, Aux]) StartUpload(epoch uint64, id string) (snapshot Entry[P],
 
 // SetAttemptCancel binds or clears the cancel callback for an active attempt.
 // It returns false without mutating state if token is no longer active.
-func (s *Store[P, Aux]) SetAttemptCancel(token AttemptToken, cancel func()) bool {
+func (s *Store) SetAttemptCancel(token AttemptToken, cancel func()) bool {
 	it, cancels, _ := s.activeTarget(token)
 	if it == nil {
 		return false
@@ -104,13 +103,13 @@ func (s *Store[P, Aux]) SetAttemptCancel(token AttemptToken, cancel func()) bool
 
 // AttemptActive reports whether token still matches an active StatusUploading
 // item in either the live or a stashed selection.
-func (s *Store[P, Aux]) AttemptActive(token AttemptToken) bool {
+func (s *Store) AttemptActive(token AttemptToken) bool {
 	it, _, _ := s.activeTarget(token)
 	return it != nil
 }
 
 // SetAttemptProgress monotonically updates progress in [0, 100] when token is active.
-func (s *Store[P, Aux]) SetAttemptProgress(token AttemptToken, percent float32) bool {
+func (s *Store) SetAttemptProgress(token AttemptToken, percent float32) bool {
 	it, _, _ := s.activeTarget(token)
 	if it == nil {
 		return false
@@ -121,7 +120,7 @@ func (s *Store[P, Aux]) SetAttemptProgress(token AttemptToken, percent float32) 
 
 // CompleteAttempt marks an active attempt as StatusUploaded at 100% and removes
 // its cancel callback, reporting the item name and whether it belongs to the live selection.
-func (s *Store[P, Aux]) CompleteAttempt(token AttemptToken) (name string, live bool, ok bool) {
+func (s *Store) CompleteAttempt(token AttemptToken) (name string, live bool, ok bool) {
 	it, cancels, isLive := s.activeTarget(token)
 	if it == nil {
 		return "", false, false
@@ -135,7 +134,7 @@ func (s *Store[P, Aux]) CompleteAttempt(token AttemptToken) (name string, live b
 
 // FailAttempt marks an active attempt as StatusFailed with reason (or defaultReason
 // when reason is blank) and removes its cancel callback.
-func (s *Store[P, Aux]) FailAttempt(token AttemptToken, reason, defaultReason string, retryable bool) (name, resolvedReason string, live, ok bool) {
+func (s *Store) FailAttempt(token AttemptToken, reason, defaultReason string, retryable bool) (name, resolvedReason string, live, ok bool) {
 	it, cancels, isLive := s.activeTarget(token)
 	if it == nil {
 		return "", "", false, false
@@ -152,7 +151,7 @@ func (s *Store[P, Aux]) FailAttempt(token AttemptToken, reason, defaultReason st
 	return it.Name, msg, isLive, true
 }
 
-func (s *Store[P, Aux]) activeTarget(token AttemptToken) (*Entry[P], *map[string]func(), bool) {
+func (s *Store) activeTarget(token AttemptToken) (*Entry, *map[string]func(), bool) {
 	if s == nil || s.closed || token.ItemID == "" {
 		return nil, nil, false
 	}
@@ -163,12 +162,12 @@ func (s *Store[P, Aux]) activeTarget(token AttemptToken) (*Entry[P], *map[string
 	return it, cancels, live
 }
 
-func (s *Store[P, Aux]) target(epoch uint64, itemID string) (*Entry[P], *map[string]func(), bool) {
+func (s *Store) target(epoch uint64, itemID string) (*Entry, *map[string]func(), bool) {
 	if s == nil || s.closed || itemID == "" {
 		return nil, nil, false
 	}
 	if s.epoch == epoch {
-		if idx := s.IndexOf(itemID); idx >= 0 {
+		if idx := s.indexOf(itemID); idx >= 0 {
 			return &s.items[idx], &s.cancels, true
 		}
 		return nil, nil, false

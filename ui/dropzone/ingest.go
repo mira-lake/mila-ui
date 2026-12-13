@@ -94,7 +94,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 	single := s.rules.SingleFile
 	upload := s.rules.OnUpload
 	admitter := s.batchAdmitter()
-	added := make([]dropzonecore.Entry[*ui.Bitmap], 0, min(len(incoming), admitter.Room()))
+	added := make([]dropzonecore.Entry, 0, min(len(incoming), admitter.Room()))
 	offered := make(map[*ui.Bitmap]*candidatePreparation)
 	for _, cand := range incoming {
 		png := cand.handoff(offered)
@@ -140,8 +140,8 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 			status = dropzonecore.StatusUploading
 		}
 
-		it := dropzonecore.Entry[*ui.Bitmap]{
-			ID:        s.core.AllocateID(s.core.HasItem),
+		it := dropzonecore.Entry{
+			ID:        s.core.AllocateID(),
 			Name:      admitted.Name,
 			Size:      admitted.Size,
 			MIMEType:  admitted.MIMEType,
@@ -152,7 +152,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 			Progress:  0,
 			Error:     errReason,
 			Retryable: retryable,
-			Preview:   thumb,
+			Preview:   previewValue(thumb),
 			Category:  admitted.Category,
 			ModNano:   cand.modNano,
 			Fresh:     true,
@@ -167,7 +167,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 	// being delivered before disposing of any offered previews, including refusals.
 	if !s.core.Closed() {
 		for _, it := range added {
-			s.core.Aux().retain(it.Preview)
+			s.thumbs.retain(entryPreview(it.Preview))
 		}
 	}
 	for bmp, owner := range offered {
@@ -205,8 +205,8 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) (
 		// replacement supersedes all preparation already queued by the view.
 		s.cancelPreparation()
 	}
-	oldCancels, epoch := s.core.CommitAdded(added, single, func(old dropzonecore.Entry[*ui.Bitmap]) {
-		s.removeThumbnail(old.Preview)
+	oldCancels, epoch := s.core.CommitAdded(added, single, func(old dropzonecore.Entry) {
+		s.removeThumbnail(entryPreview(old.Preview))
 	})
 	if single {
 		dropzonecore.CancelUploads(oldCancels)

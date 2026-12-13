@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 )
 
 func sampleItems() []keybindingscore.Item {
@@ -13,21 +14,21 @@ func sampleItems() []keybindingscore.Item {
 		{
 			ID: "nav.palette", Group: "nav", Title: "Command Palette",
 			DefaultScope: "Always", Scope: "Always",
-			Default:     keybindingscore.NewChord(keybindingscore.ModCtrl, "K"),
-			Chord:       keybindingscore.NewChord(keybindingscore.ModCtrl, "K"),
+			Default:     shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyK),
+			Chord:       shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyK),
 			SearchTerms: []string{"命令面板"},
 		},
 		{
 			ID: "editor.find", Group: "editor", Title: "Editor: Find",
 			DefaultScope: "editorFocus", Scope: "editorFocus",
-			Default: keybindingscore.NewChord(keybindingscore.ModCtrl, "F"),
-			Chord:   keybindingscore.NewChord(keybindingscore.ModCtrl, "F"),
+			Default: shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyF),
+			Chord:   shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyF),
 		},
 		{
 			ID: "terminal.find", Group: "terminal", Title: "Terminal: Find",
 			DefaultScope: "terminalFocus", Scope: "terminalFocus",
-			Default: keybindingscore.NewChord(keybindingscore.ModCtrl, "F"),
-			Chord:   keybindingscore.NewChord(keybindingscore.ModCtrl, "F"),
+			Default: shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyF),
+			Chord:   shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyF),
 		},
 	}
 }
@@ -49,8 +50,8 @@ func TestScopesCollideConflictsAndAddConfirmation(t *testing.T) {
 	}
 
 	items := sampleItems()
-	ctrlF := keybindingscore.NewChord(keybindingscore.ModCtrl, "F")
-	if got := keybindingscore.FindConflicts(items, "", "Always", keybindingscore.Chord{}, nil); got != nil {
+	ctrlF := shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyF)
+	if got := keybindingscore.FindConflicts(items, "", "Always", shortcutcore.Chord{}, nil); got != nil {
 		t.Fatalf("zero chord should return nil conflicts: %+v", got)
 	}
 	hits := keybindingscore.FindConflicts(items, "", "Always", ctrlF, nil)
@@ -63,7 +64,7 @@ func TestScopesCollideConflictsAndAddConfirmation(t *testing.T) {
 	}
 
 	// FindNewScopeConflict detects newly introduced overlap only.
-	itemAt := func(i int) (string, string, keybindingscore.Chord) {
+	itemAt := func(i int) (string, string, shortcutcore.Chord) {
 		return items[i].ID, items[i].Scope, items[i].Chord
 	}
 	if idx := keybindingscore.FindNewScopeConflict(len(items), "editor.find", "editorFocus", "terminalFocus", ctrlF, nil, itemAt); idx != 2 {
@@ -72,7 +73,7 @@ func TestScopesCollideConflictsAndAddConfirmation(t *testing.T) {
 	if idx := keybindingscore.FindNewScopeConflict(len(items), "editor.find", "editorFocus", "diffFocus", ctrlF, nil, itemAt); idx != -1 {
 		t.Fatalf("FindNewScopeConflict to diffFocus = %d, want -1", idx)
 	}
-	if idx := keybindingscore.FindNewScopeConflict(len(items), "editor.find", "editorFocus", "terminalFocus", keybindingscore.Chord{}, nil, itemAt); idx != -1 {
+	if idx := keybindingscore.FindNewScopeConflict(len(items), "editor.find", "editorFocus", "terminalFocus", shortcutcore.Chord{}, nil, itemAt); idx != -1 {
 		t.Fatalf("FindNewScopeConflict zero chord = %d, want -1", idx)
 	}
 
@@ -114,18 +115,8 @@ func TestFilterGroupingSlotsAndDefaults(t *testing.T) {
 		{ID: "nav", Title: "Duplicate Ignored"},
 		{ID: "editor", Title: "Editor", SearchTerms: []string{"编辑器"}},
 	}
-	scopes := []keybindingscore.ScopeOption{
-		{ID: "Always", Label: "Always"},
-		{ID: "editorFocus", Label: "Editor"},
-	}
 	if keybindingscore.EffectiveDefault("", "fb") != "fb" || keybindingscore.EffectiveDefault("x", "fb") != "x" {
 		t.Fatal("EffectiveDefault mismatch")
-	}
-	if keybindingscore.EffectiveGroup("", groups) != "nav" || keybindingscore.EffectiveGroup("editor", groups) != "editor" || keybindingscore.EffectiveGroup("", nil) != "" {
-		t.Fatal("EffectiveGroup mismatch")
-	}
-	if keybindingscore.EffectiveScope("", scopes) != "Always" || keybindingscore.EffectiveScope("editorFocus", scopes) != "editorFocus" || keybindingscore.EffectiveScope("", nil) != "" {
-		t.Fatal("EffectiveScope mismatch")
 	}
 
 	// Row slot resolution isolates empty and duplicate IDs without colliding with real IDs.
@@ -155,21 +146,43 @@ func TestFilterGroupingSlotsAndDefaults(t *testing.T) {
 		t.Fatal("extra chord label should match")
 	}
 	unassigned := items[0]
-	unassigned.Chord = keybindingscore.Chord{}
+	unassigned.Chord = shortcutcore.Chord{}
 	if keybindingscore.MatchesQuery(unassigned, "Navigation", nil, nil, "zzzz") {
 		t.Fatal("unrelated query matched")
 	}
 
+	groupAt := func(i int) (string, string, []string) {
+		return groups[i].ID, groups[i].Title, groups[i].SearchTerms
+	}
+	runFilter := func(idx *keybindingscore.GroupIndex, query string) ([]string, map[string]int, int) {
+		q, compactQ := keybindingscore.NormalizeQuery(query)
+		return idx.GroupFiltered(
+			len(groups),
+			groupAt,
+			len(items),
+			func(i int) string { return items[i].Group },
+			func(i int, groupTitle string, groupTerms []string) bool {
+				it := items[i]
+				var labels [1]string
+				chordLabels := labels[:0]
+				if s := it.Chord.String(shortcutcore.HostEnv{}); s != "" {
+					chordLabels = append(chordLabels, s)
+				}
+				return keybindingscore.MatchesQueryNormalized(it.ID, it.Scope, it.Title, groupTitle, it.SearchTerms, groupTerms, chordLabels, q, compactQ)
+			},
+		)
+	}
+
 	var idx keybindingscore.GroupIndex
-	order, groupMap, total := idx.GroupFiltered(groups, items, "")
-	if total != 3 || !slices.Equal(order, []string{"nav", "editor", "terminal"}) || groupMap["nav"].Title != "Navigation" {
-		t.Fatalf("GroupFiltered all: order=%v total=%d map=%+v", order, total, groupMap)
+	order, groupIndex, total := runFilter(&idx, "")
+	if total != 3 || !slices.Equal(order, []string{"nav", "editor", "terminal"}) || groups[groupIndex["nav"]].Title != "Navigation" {
+		t.Fatalf("GroupFiltered all: order=%v total=%d index=%+v", order, total, groupIndex)
 	}
 	if !slices.Equal(idx.Indices("terminal"), []int{2}) {
 		t.Fatalf("undeclared group terminal indices = %v", idx.Indices("terminal"))
 	}
 	// Second pass prunes stale undeclared groups and reuses buckets.
-	order, _, total = idx.GroupFiltered(groups, items, "编辑器")
+	order, _, total = runFilter(&idx, "编辑器")
 	if total != 1 || !slices.Equal(idx.Indices("editor"), []int{1}) || len(idx.Indices("terminal")) != 0 {
 		t.Fatalf("GroupFiltered query: order=%v total=%d editor=%v terminal=%v", order, total, idx.Indices("editor"), idx.Indices("terminal"))
 	}
@@ -184,29 +197,33 @@ func TestFilterGroupingSlotsAndDefaults(t *testing.T) {
 	}
 }
 
-func TestOverridesExportAndResetLogic(t *testing.T) {
+func TestOverridesExportJSON(t *testing.T) {
+	if got := keybindingscore.FormatOverridesJSON(nil); got != "[]" {
+		t.Fatalf("FormatOverridesJSON(nil) = %q, want []", got)
+	}
+
 	items := []keybindingscore.Item{
 		{
 			ID: "unchanged", DefaultScope: "Always", Scope: "Always",
-			Default: keybindingscore.NewChord(keybindingscore.ModCtrl, "A"),
-			Chord:   keybindingscore.NewChord(keybindingscore.ModCtrl, "A"),
+			Default: shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyA),
+			Chord:   shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyA),
 		},
 		{
 			ID: "editor.find", DefaultScope: "editorFocus", Scope: "terminalFocus",
-			Default: keybindingscore.NewChord(keybindingscore.ModCtrl, "F"),
-			Chord:   keybindingscore.Chord{},
+			Default: shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyF),
+			Chord:   shortcutcore.Chord{},
 		},
 		{
 			ID: "custom.unassigned", Custom: true, DefaultScope: "Always", Scope: "Always",
 		},
 		{
-			ID: "custom.bound", Custom: true, DefaultScope: "editorFocus", Scope: "editorFocus",
-			Chord: keybindingscore.NewChord(keybindingscore.ModCtrl, "M"),
+			ID: "custom.\"bound\"\\\n\t<&>", Custom: true, DefaultScope: "editor\u2028Focus", Scope: "editor\u2028Focus",
+			Chord: shortcutcore.NewChord(shortcutcore.ModCtrl|shortcutcore.ModShift, shortcutcore.KeyM),
 		},
 		{
 			ID: "nav.palette", DefaultScope: "Always", Scope: "Always",
-			Default: keybindingscore.NewChord(keybindingscore.ModCtrl, "K"),
-			Chord:   keybindingscore.NewChord(keybindingscore.ModCtrl, "U"),
+			Default: shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyK),
+			Chord:   shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyU),
 		},
 	}
 
@@ -217,60 +234,42 @@ func TestOverridesExportAndResetLogic(t *testing.T) {
 	raw := keybindingscore.FormatOverridesJSON(items)
 	var entries []keybindingscore.JSONEntry
 	if err := json.Unmarshal([]byte(raw), &entries); err != nil {
-		t.Fatalf("unmarshal JSON failed: %v", err)
+		t.Fatalf("unmarshal JSON failed: %v\nraw:\n%s", err, raw)
 	}
 	want := []keybindingscore.JSONEntry{
 		{Command: "editor.find", Key: "-ctrl+f", When: "editorFocus"},
-		{Command: "custom.bound", Key: "ctrl+m", When: "editorFocus"},
+		{Command: "custom.\"bound\"\\\n\t<&>", Key: "ctrl+shift+m", When: "editor\u2028Focus"},
 		{Command: "nav.palette", Key: "-ctrl+k", When: ""},
 		{Command: "nav.palette", Key: "ctrl+u", When: ""},
 	}
 	if !slices.Equal(entries, want) {
 		t.Fatalf("OverrideEntries = %+v\nwant            = %+v", entries, want)
 	}
-
-	// ResetItem rejects invalid index or custom items.
-	if _, _, ok := keybindingscore.ResetItem(items, -1, true, nil); ok {
-		t.Fatal("negative index reset succeeded")
+	stdlibJSON, err := json.MarshalIndent(want, "", "  ")
+	if err != nil {
+		t.Fatalf("json.MarshalIndent: %v", err)
 	}
-	if _, _, ok := keybindingscore.ResetItem(items, 3, true, nil); ok {
-		t.Fatal("custom item reset succeeded")
-	}
-
-	// ResetItem respects replaceOnConflict when another item holds the default chord.
-	conflictItems := []keybindingscore.Item{
-		{
-			ID: "a", DefaultScope: "Always", Scope: "Always",
-			Default: keybindingscore.NewChord(keybindingscore.ModCtrl, "K"),
-			Chord:   keybindingscore.Chord{},
-		},
-		{
-			ID: "b", DefaultScope: "editorFocus", Scope: "editorFocus",
-			Default: keybindingscore.NewChord(keybindingscore.ModCtrl, "F"),
-			Chord:   keybindingscore.NewChord(keybindingscore.ModCtrl, "K"),
-		},
-	}
-	if updated, cf, ok := keybindingscore.ResetItem(conflictItems, 0, false, nil); ok || updated != nil || cf == nil || cf.ID != "b" {
-		t.Fatalf("non-replacing reset = (%+v, %+v, %v), want conflict with b", updated, cf, ok)
-	}
-	updated, cf, ok := keybindingscore.ResetItem(conflictItems, 0, true, nil)
-	if !ok || cf != nil || !updated[0].Chord.Equal(conflictItems[0].Default) || !updated[1].Chord.IsZero() {
-		t.Fatalf("replacing reset = (%+v, %+v, %v)", updated, cf, ok)
-	}
-	// Original slice was not mutated.
-	if conflictItems[1].Chord.IsZero() {
-		t.Fatal("ResetItem mutated caller slice")
+	if raw != string(stdlibJSON) {
+		t.Fatalf("FormatOverridesJSON output differs from encoding/json:\ngot:\n%s\nwant:\n%s", raw, string(stdlibJSON))
 	}
 
-	// ResetAll removes custom items and restores built-in chord & scope.
-	if keybindingscore.ResetAll(nil) != nil {
-		t.Fatal("ResetAll(nil) should return nil")
+	// Verify control characters (\b, \f, \t, \n, \r), HTML chars, and U+2028/U+2029 match encoding/json byte-for-byte.
+	tricky := []keybindingscore.Item{{
+		ID:      "cmd.\b\f\t\n\r\"\\<>&\u2028\u2029",
+		Custom:  true,
+		Chord:   shortcutcore.NewChord(shortcutcore.ModCtrl, shortcutcore.KeyK),
+		Scope:   "scope\b\f",
+		Default: shortcutcore.Chord{},
+	}}
+	gotTricky := keybindingscore.FormatOverridesJSON(tricky)
+	wantTricky, err := json.MarshalIndent(keybindingscore.OverrideEntriesFunc(len(tricky), func(i int) (string, bool, shortcutcore.Chord, shortcutcore.Chord, string, string) {
+		it := tricky[i]
+		return it.ID, it.Custom, it.Default, it.Chord, it.DefaultScope, it.Scope
+	}), "", "  ")
+	if err != nil {
+		t.Fatalf("json.MarshalIndent tricky: %v", err)
 	}
-	reset := keybindingscore.ResetAll(items)
-	if len(reset) != 3 || keybindingscore.ModifiedCount(reset) != 0 {
-		t.Fatalf("ResetAll = %+v (modified=%d)", reset, keybindingscore.ModifiedCount(reset))
-	}
-	if reset[1].Scope != "editorFocus" || !reset[1].Chord.Equal(reset[1].Default) {
-		t.Fatalf("ResetAll did not restore editor.find: %+v", reset[1])
+	if gotTricky != string(wantTricky) {
+		t.Fatalf("FormatOverridesJSON tricky differs from encoding/json:\ngot:\n%s\nwant:\n%s", gotTricky, string(wantTricky))
 	}
 }

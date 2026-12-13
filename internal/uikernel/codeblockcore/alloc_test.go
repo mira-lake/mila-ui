@@ -33,7 +33,7 @@ func TestSteadyStateZeroAllocations(t *testing.T) {
 		}
 		allocs := testing.AllocsPerRun(100, func() {
 			styles := BuiltInStyles()
-			s := ResolveStyleForPreset("", "midnight-slate")
+			s := ResolveStyleForScheme("", SyntaxCoolDark)
 			dark := ResolveDark(false, "", color.RGBA{0, 0, 0, 0xcc}, whiteInk)
 			var face Face
 			face.Danger, face.Warning, face.Success = rgb(0xc0, 0x30, 0x30), rgb(0xb0, 0x80, 0x20), rgb(0x20, 0x90, 0x40)

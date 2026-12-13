@@ -243,8 +243,6 @@ func FuzzScopeHintsAndSeparatorTransitions(f *testing.F) {
 		if ctx < 0 {
 			t.Fatalf("ContextLines(%d) = %d < 0", configuredCtx, ctx)
 		}
-		var sep diffviewercore.SeparatorState
-		var tracker diffviewercore.ScopeGapTracker
 		var scope diffviewercore.ScopeHintCache
 		var bar diffviewercore.HunkBarState
 		bar.Clear()
@@ -271,27 +269,18 @@ func FuzzScopeHintsAndSeparatorTransitions(f *testing.F) {
 		var ver uint64 = 1
 		for _, op := range raw {
 			layout := diffviewercore.Layout(op & 1)
-			expandAll := op&2 != 0
 			editable := op&4 != 0
-			switch op % 6 {
+			switch op % 4 {
 			case 0:
-				sep.BeginFrame(layout, expandAll, configuredCtx)
-				_, _ = sep.ShouldHide(expandAll, int(op%30))
-			case 1:
-				sep.MarkExpandedThisBuild()
-				_, _ = sep.ShouldHide(expandAll, int(op%30))
-			case 2:
 				ver++
 				scope.BeginFrame()
 				if scope.NeedsRebuild(ver, ver, ctx) {
 					scope.Rebuild(ver, ver, ctx, hunks, len(lines), func(i int) string { return lines[i] })
 				}
-				_ = tracker.Observe(ver, ver, ctx, int(op%40))
 				_ = scope.HintForGap(int(op%40), len(lines), func(int) float64 { return 100 })
-			case 3:
+			case 1:
 				scope.Reset()
-				sep.Reset()
-			case 4:
+			case 2:
 				var h diffviewercore.Hunk
 				if len(hunks) > 0 {
 					h = hunks[int(op)%len(hunks)]
@@ -300,7 +289,7 @@ func FuzzScopeHintsAndSeparatorTransitions(f *testing.F) {
 				if op&64 != 0 {
 					bar.MarkPointerDown()
 				}
-			case 5:
+			case 3:
 				nav := diffviewercore.ComputeHunkNav(op&1 != 0, op&2 != 0, len(hunks), int(int8(op)), op&4 != 0)
 				if nav.DisplayCurrent < 0 || nav.DisplayCurrent > nav.Count {
 					t.Fatalf("invalid DisplayCurrent in nav: %+v", nav)
