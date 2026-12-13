@@ -257,14 +257,21 @@ func TextFunc(fn func() (text string, q Query, o Options)) ui.Element {
 	if fn == nil {
 		return ui.Text("")
 	}
-	input := ui.NewMemoFunc(func() dynamicTextInput {
+	input := ui.NewMemoFunc(func() *dynamicTextInput {
 		text, q, o := fn()
-		return dynamicTextInput{text: text, q: q, o: o}
+		return &dynamicTextInput{text: text, q: q, o: o}
 	}, nil)
 	return ui.Spans(func() []ui.Span {
 		in := input.Get()
+		if in == nil {
+			return nil
+		}
 		return BuildSpansWithQuery(tokens.Get(), in.text, in.q, in.o)
 	}).Style(s.Dynamic(func() s.Attr {
-		return layoutAttr(input.Get().o)
+		in := input.Get()
+		if in == nil {
+			return s.Attr{}
+		}
+		return layoutAttr(in.o)
 	}))
 }

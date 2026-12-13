@@ -275,14 +275,14 @@ func stateSDKMember(f productionFile, expr ast.Expr) string {
 		expr = indexed.X
 	}
 	switch gateMember(f, expr, modulePath+"/internal/uishared/mount") {
-	case "Keyed":
+	case "Keyed", "KeyedAny":
 		return "DynamicOn"
 	case "Session":
 		// A live source and a deferred row builder, as in a reactive For.
 		return "For"
 	}
 	switch gateMember(f, expr, modulePath+"/internal/uishared/readers") {
-	case "WatchSnapshot":
+	case "WatchSnapshot", "WatchAny", "WatchChange":
 		return "Watch"
 	case "WatchFunc":
 		return "WatchFunc"

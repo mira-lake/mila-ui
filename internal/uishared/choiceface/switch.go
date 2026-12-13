@@ -3,6 +3,7 @@ package choiceface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -128,7 +129,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 	swellAnim := ui.NewAnimated(0, SwitchLandSpring)
 
 	initialized := false
-	ui.Watch(func() switchEnv {
+	readers.WatchAny(func() any {
 		hid := hidden.Get()
 		act := active.Get()
 		red := reduced.Get()
@@ -149,7 +150,9 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 			active:   act,
 			inView:   iv,
 		}
-	}, func(next, prev switchEnv) {
+	}, func(nextRaw, prevRaw any) {
+		next := nextRaw.(switchEnv)
+		prev, _ := prevRaw.(switchEnv)
 		target := float32(0)
 		if next.on {
 			target = 1
@@ -184,7 +187,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		}
 	})
 
-	ui.Watch(func() switchLevitateGoal {
+	readers.WatchAny(func() any {
 		hid := hidden.Get()
 		act := active.Get()
 		red := reduced.Get()
@@ -216,7 +219,8 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 			}
 		}
 		return switchLevitateGoal{target: 0}
-	}, func(goal, _ switchLevitateGoal) {
+	}, func(goalRaw, _ any) {
+		goal := goalRaw.(switchLevitateGoal)
 		if goal.snap {
 			snapAnimated(swellAnim, 0)
 			return
@@ -228,13 +232,16 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		}
 	})
 
-	colorsMemo := ui.NewMemo(func() SwitchColors {
+	colorsMemo := ui.NewMemoFunc(func() *SwitchColors {
 		pos := clamp01(posAnim.Get())
 		dis := effectiveDisabled.Get()
-		if o.Colors == nil {
-			return SwitchColors{}
+		var cols SwitchColors
+		if o.Colors != nil {
+			cols = o.Colors(pos, dis)
 		}
-		return o.Colors(pos, dis)
+		return &cols
+	}, func(a, b *SwitchColors) bool {
+		return a != nil && b != nil && *a == *b
 	})
 
 	inset := (o.Height - o.ThumbSize) / 2
@@ -267,7 +274,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		})
 
 		if o.TrackContent != nil {
-			contentInk := ui.NewMemo(func() s.Color { return colorsMemo.Get().ContentInk })
+			contentInk := readers.Memo(func() s.Color { return colorsMemo.Get().ContentInk })
 			o.TrackContent(contentInk)
 		}
 
@@ -282,7 +289,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		})
 
 		if o.ThumbContent != nil {
-			thumbInk := ui.NewMemo(func() s.Color { return colorsMemo.Get().ThumbContentInk })
+			thumbInk := readers.Memo(func() s.Color { return colorsMemo.Get().ThumbContentInk })
 			ui.Box().
 				Style(
 					s.Position(s.Absolute),
@@ -313,7 +320,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 	// Track effective subtree direction so explicit Direction overrides stay
 	// honored across live window direction switches.
 	dirInit := false
-	ui.Watch(func() ui.Direction {
+	readers.WatchAny(func() any {
 		dir := c.Direction()
 		if track.Valid() {
 			track.Children(func() {
@@ -321,7 +328,8 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 			})
 		}
 		return dir
-	}, func(next, _ ui.Direction) {
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(ui.Direction)
 		rtlSig.Set(next == ui.RightToLeft)
 		if dirInit {
 			thumbFace.Repaint()
@@ -330,17 +338,21 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 	})
 
 	paintInit := false
-	ui.Watch(func() switchPaintSnap {
+	readers.WatchAny(func() any {
+		var cols SwitchColors
+		if p := colorsMemo.Get(); p != nil {
+			cols = *p
+		}
 		return switchPaintSnap{
 			pos:      posAnim.Get(),
 			swell:    swellAnim.Get(),
-			colors:   colorsMemo.Get(),
+			colors:   cols,
 			disabled: effectiveDisabled.Get(),
 			busy:     readBool(o.Busy, o.BusyReader),
 			rtl:      rtlSig.Get(),
 		}
-	}, func(next, _ switchPaintSnap) {
-		snapState = next
+	}, func(nextRaw, _ any) {
+		snapState = nextRaw.(switchPaintSnap)
 		if paintInit {
 			trackFace.Repaint()
 			thumbFace.Repaint()

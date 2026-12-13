@@ -2,6 +2,7 @@
 package clipboard
 
 import (
+	"reflect"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -57,11 +58,68 @@ type Options[T comparable] struct {
 	OnCopied func(string)
 }
 
+type rawOptions struct {
+	duration time.Duration
+	disabled ui.Reader[bool]
+	busy     func() bool
+	allow    func() bool
+	onCopied func(string)
+}
+
+func isNilReader(r any) bool {
+	if r == nil {
+		return true
+	}
+	v := reflect.ValueOf(r)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
+func watchClipboardSource(sample func() bool, retire func()) {
+	var same bool
+	ui.WatchFunc(func() struct{} {
+		same = sample()
+		return struct{}{}
+	}, func(_, _ struct{}) {
+		retire()
+	}, func(_, _ struct{}) bool {
+		return same
+	})
+}
+
 // Bind wires click and Enter activation on b to platform clipboard writes and
 // returns a reactive Status reader. It evaluates text only on activation, marks
 // b busy and blocks activation while a write is pending, retires stale receipts on
 // Source change or unmount, and cancels feedback timers cleanly on cleanup.
 func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Reader[Status] {
+	var watchSource func(func())
+	if !isNilReader(opts.Source) {
+		src := opts.Source
+		watchSource = func(retire func()) {
+			var next, prev T
+			watchClipboardSource(func() bool {
+				next = src.Get()
+				return prev == next
+			}, func() {
+				retire()
+				prev = next
+			})
+		}
+	}
+	return bind(b, text, watchSource, rawOptions{
+		duration: opts.Duration,
+		disabled: opts.Disabled,
+		busy:     opts.Busy,
+		allow:    opts.Allow,
+		onCopied: opts.OnCopied,
+	})
+}
+
+func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOptions) ui.Reader[Status] {
 	c := ui.Current()
 	status := ui.NewSignal(Idle)
 
@@ -76,8 +134,8 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 		}
 	}
 
-	if opts.Source != nil {
-		ui.Watch(opts.Source.Get, func(_, _ T) {
+	if watchSource != nil {
+		watchSource(func() {
 			// An async source can publish its first value after a write
 			// has started or its receipt has already arrived.
 			if status.Peek() == Idle {
@@ -96,17 +154,17 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 	})
 
 	busy := func() bool {
-		return status.Get() == Pending || (opts.Busy != nil && opts.Busy())
+		return status.Get() == Pending || (opts.busy != nil && opts.busy())
 	}
 	blocked := func() bool {
-		return busy() || (opts.Disabled != nil && opts.Disabled.Get())
+		return busy() || (opts.disabled != nil && opts.disabled.Get())
 	}
 	start := func(requireFocus bool) {
 		ui.Flush()
 		if unmounted || !b.Valid() || ui.Untrack(blocked) || (requireFocus && !b.Focused()) {
 			return
 		}
-		if opts.Allow != nil && !opts.Allow() {
+		if opts.allow != nil && !opts.allow() {
 			return
 		}
 		cancelPendingTimer()
@@ -122,12 +180,12 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 				return
 			}
 			if err != nil {
-				if opts.Duration <= 0 {
+				if opts.duration <= 0 {
 					status.Set(Idle)
 					return
 				}
 				status.Set(Failed)
-				cancelTimer = c.After(opts.Duration, func() {
+				cancelTimer = c.After(opts.duration, func() {
 					if !unmounted && myAttempt == attempt {
 						cancelTimer = nil
 						status.Set(Idle)
@@ -135,19 +193,19 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 				})
 				return
 			}
-			if opts.Duration <= 0 {
+			if opts.duration <= 0 {
 				status.Set(Idle)
 			} else {
 				status.Set(Succeeded)
-				cancelTimer = c.After(opts.Duration, func() {
+				cancelTimer = c.After(opts.duration, func() {
 					if !unmounted && myAttempt == attempt {
 						cancelTimer = nil
 						status.Set(Idle)
 					}
 				})
 			}
-			if opts.OnCopied != nil {
-				opts.OnCopied(val)
+			if opts.onCopied != nil {
+				opts.onCopied(val)
 			}
 		})
 	}
@@ -171,7 +229,7 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 		if !b.Focused() {
 			return false
 		}
-		return (opts.Disabled != nil && opts.Disabled.Get()) || (opts.Busy != nil && opts.Busy())
+		return (opts.disabled != nil && opts.disabled.Get()) || (opts.busy != nil && opts.busy())
 	}, func(blur, _ bool) {
 		if blur && b.Valid() && b.Focused() {
 			b.IgnoreInput(true)
@@ -184,5 +242,5 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 // BindSimple wires click and Enter activation on b for a static source without
 // extra guards or callbacks.
 func BindSimple(b ui.Element, text func() string, duration time.Duration) ui.Reader[Status] {
-	return Bind(b, text, Options[struct{}]{Duration: duration})
+	return bind(b, text, nil, rawOptions{duration: duration})
 }

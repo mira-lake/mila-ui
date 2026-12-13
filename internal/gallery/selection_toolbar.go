@@ -263,9 +263,26 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 					DisabledFunc: func() bool { return len(*d.Rows.Get()) == 0 },
 				}).Style(style.Height(28)).OnClick(func() { d.selectAll(all.Peek() != ui.CheckOn) })
 			}
-			table.Table(func() []selectionToolbarRow { return *d.Rows.Get() }, func(row selectionToolbarRow) string { return row.ID }, columns, func(row selectionToolbarRow, col int) {
+			type selSnap struct {
+				ids  []string
+				byID map[string]selectionToolbarRow
+			}
+			snap := ui.NewMemoFunc(func() *selSnap {
+				list := *d.Rows.Get()
+				out := &selSnap{
+					ids:  make([]string, len(list)),
+					byID: make(map[string]selectionToolbarRow, len(list)),
+				}
+				for i, r := range list {
+					out.ids[i] = r.ID
+					out.byID[r.ID] = r
+				}
+				return out
+			}, nil)
+			table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
+				row := snap.Peek().byID[id]
 				if col == 0 {
-					d.rowCheck(row.ID, selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}), true)
+					d.rowCheck(id, selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}), true)
 					return
 				}
 				ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
@@ -283,7 +300,7 @@ func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
 				Label:            selectionToolbarCopy(locale, "Caption"),
 				ReduceMotionFunc: d.Reduced.Get,
 				SubtleSelection:  true,
-			}).SelectMany(d.Selected).RowLabel(func(row selectionToolbarRow) string { return row.Name }).KeepOffset(true).Style(style.Height(height)).Rows.Element.Ref(&d.Focus)
+			}).SelectMany(d.Selected).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true).Style(style.Height(height)).Rows.Element.Ref(&d.Focus)
 		})
 	}
 	ui.OnCleanup(func() { d.Focus = ui.Element{} })

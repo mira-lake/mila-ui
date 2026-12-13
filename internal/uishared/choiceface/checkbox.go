@@ -154,7 +154,7 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 	minusAnim := ui.NewAnimated(initMinus, MarkStrokeEnterSpring)
 
 	initialized := false
-	ui.Watch(func() checkboxEnv {
+	readers.WatchAny(func() any {
 		hid := hidden.Get()
 		act := active.Get()
 		red := reduced.Get()
@@ -170,7 +170,8 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 			active:   act,
 			inView:   iv,
 		}
-	}, func(next, _ checkboxEnv) {
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(checkboxEnv)
 		fillTarget, checkTarget, minusTarget := checkTargets(next.state)
 		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
 		if !initialized {
@@ -247,7 +248,7 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 	})
 
 	paintInit := false
-	ui.Watch(func() checkboxPaintSnap {
+	readers.WatchAny(func() any {
 		sw := swell.Get()
 		fp := fillAnim.Get()
 		cp := checkAnim.Get()
@@ -277,8 +278,8 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 			invalid:  inv,
 			colors:   cols,
 		}
-	}, func(next, _ checkboxPaintSnap) {
-		snapState = next
+	}, func(nextRaw, _ any) {
+		snapState = nextRaw.(checkboxPaintSnap)
 		if paintInit {
 			face.Repaint()
 		}

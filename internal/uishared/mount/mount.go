@@ -13,7 +13,7 @@ import (
 )
 
 type windowOwners struct {
-	byType         map[reflect.Type]any
+	byType         map[reflect.Type]map[any]*rawBinding
 	inputObservers map[ui.Element]*inputObserverChain
 	cleanup        runtime.Cleanup
 }
@@ -46,7 +46,7 @@ func (ch *inputObserverChain) dispatch(ev ui.InputEvent) {
 func getOrCreateWindowOwnersLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *windowOwners {
 	wo := windows[wp]
 	if wo == nil {
-		wo = &windowOwners{byType: make(map[reflect.Type]any)}
+		wo = &windowOwners{byType: make(map[reflect.Type]map[any]*rawBinding)}
 		wo.cleanup = runtime.AddCleanup(c, deleteWindowOwners, windowCleanupTarget{wp: wp, wo: wo})
 		windows[wp] = wo
 	}
@@ -120,29 +120,24 @@ func deleteWindowOwners(target windowCleanupTarget) {
 	windowsMu.Unlock()
 }
 
-func activeOwnersByWeak[T comparable](wp weak.Pointer[ui.Context]) map[T]*Binding[T] {
+func activeOwnersByWeakRaw(wp weak.Pointer[ui.Context], typ reflect.Type) map[any]*rawBinding {
 	if wp == (weak.Pointer[ui.Context]{}) {
 		return nil
 	}
-	typ := reflect.TypeFor[T]()
 	windowsMu.Lock()
 	defer windowsMu.Unlock()
 	wo := windows[wp]
 	if wo == nil {
 		return nil
 	}
-	if raw, ok := wo.byType[typ]; ok {
-		return raw.(map[T]*Binding[T])
-	}
-	return nil
+	return wo.byType[typ]
 }
 
-func activeOwners[T comparable](c *ui.Context, create bool) map[T]*Binding[T] {
+func activeOwnersRaw(c *ui.Context, typ reflect.Type, create bool) map[any]*rawBinding {
 	if c == nil {
 		return nil
 	}
 	wp := weak.Make(c)
-	typ := reflect.TypeFor[T]()
 	windowsMu.Lock()
 	defer windowsMu.Unlock()
 	wo := windows[wp]
@@ -152,26 +147,29 @@ func activeOwners[T comparable](c *ui.Context, create bool) map[T]*Binding[T] {
 		}
 		wo = getOrCreateWindowOwnersLocked(c, wp)
 	}
-	if raw, ok := wo.byType[typ]; ok {
-		return raw.(map[T]*Binding[T])
+	if active := wo.byType[typ]; active != nil {
+		return active
 	}
 	if !create {
 		return nil
 	}
-	active := make(map[T]*Binding[T])
+	active := make(map[any]*rawBinding)
 	wo.byType[typ] = active
 	return active
 }
 
-func pruneEmptyOwners[T comparable](wp weak.Pointer[ui.Context], active map[T]*Binding[T]) {
+func activeOwners[T comparable](c *ui.Context, create bool) map[any]*rawBinding {
+	return activeOwnersRaw(c, reflect.TypeFor[T](), create)
+}
+
+func pruneEmptyOwnersRaw(wp weak.Pointer[ui.Context], typ reflect.Type, active map[any]*rawBinding) {
 	if wp == (weak.Pointer[ui.Context]{}) || len(active) != 0 {
 		return
 	}
-	typ := reflect.TypeFor[T]()
 	var cleanup runtime.Cleanup
 	windowsMu.Lock()
 	if wo := windows[wp]; wo != nil {
-		if cur, ok := wo.byType[typ].(map[T]*Binding[T]); ok && len(cur) == 0 {
+		if cur := wo.byType[typ]; cur != nil && len(cur) == 0 {
 			delete(wo.byType, typ)
 		}
 		if len(wo.byType) == 0 && len(wo.inputObservers) == 0 {
@@ -190,25 +188,89 @@ func windowRegistryCount() int {
 	return n
 }
 
-// Binding tracks one mounted owner registration within its window and retires
-// the active owner on replacement or unmount unless superseded by a newer
-// mount for the same owner.
-type Binding[T comparable] struct {
+type rawBinding struct {
 	wp       weak.Pointer[ui.Context]
-	owner    T
-	retire   func(T)
+	typ      reflect.Type
+	owner    any
+	retire   func(any)
 	attached bool
 	disposed bool
 	gen      uint64
 }
 
-func newBinding[T comparable](c *ui.Context) *Binding[T] {
-	var wp weak.Pointer[ui.Context]
+func initRawBinding(r *rawBinding, c *ui.Context, typ reflect.Type) {
 	if c != nil {
-		wp = weak.Make(c)
+		r.wp = weak.Make(c)
 	}
-	b := &Binding[T]{wp: wp}
-	ui.OnCleanup(b.Close)
+	r.typ = typ
+	ui.OnCleanup(r.close)
+}
+
+func (r *rawBinding) set(owner any, hasOwner bool, retire func(any)) {
+	if r == nil || r.disposed {
+		return
+	}
+	if r.attached && hasOwner && r.owner == owner {
+		r.retire = retire
+		return
+	}
+	r.gen++
+	myGen := r.gen
+	if r.attached {
+		r.detach()
+		if r.disposed || r.gen != myGen {
+			return
+		}
+	}
+	if !hasOwner {
+		return
+	}
+	c := r.wp.Value()
+	active := activeOwnersRaw(c, r.typ, true)
+	if active == nil {
+		return
+	}
+	r.owner = owner
+	r.retire = retire
+	r.attached = true
+	active[owner] = r
+}
+
+func (r *rawBinding) detach() {
+	owner, retire := r.owner, r.retire
+	r.owner, r.retire, r.attached = nil, nil, false
+	active := activeOwnersByWeakRaw(r.wp, r.typ)
+	if active != nil && active[owner] == r {
+		delete(active, owner)
+		pruneEmptyOwnersRaw(r.wp, r.typ, active)
+		if retire != nil {
+			retire(owner)
+		}
+	}
+}
+
+func (r *rawBinding) close() {
+	if r == nil || r.disposed {
+		return
+	}
+	r.disposed = true
+	r.gen++
+	if r.attached {
+		r.detach()
+	}
+	r.wp = weak.Pointer[ui.Context]{}
+}
+
+// Binding tracks one mounted owner registration within its window and retires
+// the active owner on replacement or unmount unless superseded by a newer
+// mount for the same owner.
+type Binding[T comparable] struct {
+	raw rawBinding
+}
+
+func newBinding[T comparable](c *ui.Context) *Binding[T] {
+	b := &Binding[T]{}
+	initRawBinding(&b.raw, c, reflect.TypeFor[T]())
 	return b
 }
 
@@ -259,72 +321,31 @@ func BindFunc[T comparable](owner func() T, retire func(T)) *Binding[T] {
 // reclaiming ownership if a newer binding has superseded b. If the retirement
 // callback re-entrantly calls Set or Close on b, that newer state is preserved.
 func (b *Binding[T]) Set(owner T, retire func(T)) {
-	if b == nil || b.disposed {
+	if b == nil {
 		return
 	}
 	var zero T
-	if b.attached && b.owner == owner {
-		b.retire = retire
-		return
+	var rawRetire func(any)
+	if retire != nil {
+		rawRetire = func(v any) { retire(v.(T)) }
 	}
-	b.gen++
-	myGen := b.gen
-	if b.attached {
-		b.detach()
-		// Retirement can install a newer binding or close b re-entrantly.
-		if b.disposed || b.gen != myGen {
-			return
-		}
-	}
-	if owner == zero {
-		return
-	}
-	c := b.wp.Value()
-	active := activeOwners[T](c, true)
-	if active == nil {
-		return
-	}
-	b.owner = owner
-	b.retire = retire
-	b.attached = true
-	active[owner] = b
+	b.raw.set(owner, owner != zero, rawRetire)
 }
 
 // Owner returns the currently attached owner, or the zero value of T when
 // detached or closed.
 func (b *Binding[T]) Owner() T {
 	var zero T
-	if b == nil || !b.attached {
+	if b == nil || !b.raw.attached {
 		return zero
 	}
-	return b.owner
-}
-
-func (b *Binding[T]) detach() {
-	owner, retire := b.owner, b.retire
-	var zero T
-	b.owner, b.retire, b.attached = zero, nil, false
-	// An exiting mount's cleanup can run after its owner has been remounted.
-	active := activeOwnersByWeak[T](b.wp)
-	if active != nil && active[owner] == b {
-		delete(active, owner)
-		pruneEmptyOwners(b.wp, active)
-		if retire != nil {
-			retire(owner)
-		}
-	}
+	return b.raw.owner.(T)
 }
 
 // Close detaches and retires the currently bound owner (unless superseded) and
 // permanently disposes b. Calling Close more than once is a no-op.
 func (b *Binding[T]) Close() {
-	if b == nil || b.disposed {
-		return
+	if b != nil {
+		b.raw.close()
 	}
-	b.disposed = true
-	b.gen++
-	if b.attached {
-		b.detach()
-	}
-	b.wp = weak.Pointer[ui.Context]{}
 }

@@ -1,6 +1,32 @@
 package mount
 
-import "github.com/egoist/mygo/ui"
+import (
+	"strconv"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func keyedCore(step func() any, build func()) {
+	ui.DynamicOn(step, func(any) { build() })
+}
+
+// KeyedAny shares DynamicOn across comparable keys boxed as any without
+// stamping a per-type generic wrapper.
+func KeyedAny(key func() any, build func(any)) {
+	var current any
+	var revision bool
+	keyedCore(func() any {
+		next := key()
+		if next != current {
+			current = next
+			revision = !revision
+			if next != next {
+				return next
+			}
+		}
+		return revision
+	}, func() { build(current) })
+}
 
 // Keyed shares DynamicOn across concrete, comparable view keys. A change
 // flips a bit so the memo doesn't need to box a large key on every read.
@@ -8,7 +34,7 @@ import "github.com/egoist/mygo/ui"
 func Keyed[K comparable](key func() K, build func(K)) {
 	var current K
 	var revision bool
-	ui.DynamicOn(func() any {
+	keyedCore(func() any {
 		next := key()
 		if next != current {
 			current = next
@@ -19,29 +45,50 @@ func Keyed[K comparable](key func() K, build func(K)) {
 			}
 		}
 		return revision
-	}, func(any) { build(current) })
+	}, func() { build(current) })
 }
 
 // Session mounts at most one keyed child. Unlike a positional replacement,
 // a different session starts without the retiring child's focus or editor.
 // A missing key removes the child. The key must be non-nil and comparable.
 func Session[K comparable](read func() (K, bool), build func(K)) {
-	// Keep the original key for exit reversal and automation. Only one
-	// value crosses this boundary, regardless of the number of children.
-	var current any
-	active := ui.NewMemo(func() any {
+	var current, lastKey K
+	var active, hasLast bool
+	var rev uint64
+	var lastID string
+	var keys []string
+	token := ui.NewMemo(func() uint64 {
 		key, ok := read()
 		if !ok {
-			current = nil
-		} else if current == nil || current.(K) != key {
+			if active {
+				active = false
+				keys = nil
+				rev++
+			}
+			return rev
+		}
+		if !active || current != key {
 			current = key
+			active = true
+			if s, isStr := any(key).(string); isStr && s != "" {
+				rev++
+				lastID = s
+				lastKey = key
+				hasLast = true
+			} else if !hasLast || lastKey != key {
+				rev++
+				lastID = strconv.FormatUint(rev, 36)
+				lastKey = key
+				hasLast = true
+			} else {
+				rev++
+			}
+			keys = []string{lastID}
 		}
-		return current
+		return rev
 	})
-	ui.For(func() []any {
-		if k := active.Get(); k != nil {
-			return []any{k}
-		}
-		return nil
-	}, func(k any) any { return k }, func(k any) { build(k.(K)) })
+	ui.For[string, string](func() []string {
+		token.Get()
+		return keys
+	}, func(k string) string { return k }, func(string) { build(current) })
 }

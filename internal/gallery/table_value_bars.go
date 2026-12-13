@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -209,26 +208,31 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 	if compact {
 		height = 176
 	}
-	rows := readers.MemoFunc(func() []valueBarRow {
+	type valueBarSnap struct {
+		ids  []string
+		byID map[string]valueBarRow
+		pos  map[string]int
+	}
+	snap := ui.NewMemoFunc(func() *valueBarSnap {
 		d.prepare()
-		if d.Empty.Get() {
-			return nil
+		var list []valueBarRow
+		if !d.Empty.Get() {
+			list = d.Rows
+			if compact {
+				list = list[:min(4, len(list))]
+			}
 		}
-		if compact {
-			return d.Rows[:min(4, len(d.Rows))]
+		out := &valueBarSnap{
+			ids:  make([]string, len(list)),
+			byID: make(map[string]valueBarRow, len(list)),
+			pos:  make(map[string]int, len(list)),
 		}
-		return d.Rows
-	}, nil)
-
-	// Share one position map across the three metrics and all replays of
-	// the same ordered snapshot.
-	positions := readers.MemoFunc(func() map[string]int {
-		ordered := rows.Get()
-		index := make(map[string]int, len(ordered))
-		for i, row := range ordered {
-			index[row.ID] = i
+		for i, r := range list {
+			out.ids[i] = r.ID
+			out.byID[r.ID] = r
+			out.pos[r.ID] = i
 		}
-		return index
+		return out
 	}, nil)
 	hoursScale := table.ValueBarScale(len(d.source), func(i int) (float64, bool) {
 		return d.source[i].Hours, validNonnegativeMetric(d.source[i].Hours, d.source[i].HoursKnown)
@@ -253,9 +257,10 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 			})
 		}
 
-		table.Table(rows.Get, func(row valueBarRow) string { return row.ID }, columns, func(row valueBarRow, col int) {
+		table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
+			row := snap.Peek().byID[id]
 			timing := func() table.ValueBarEntranceOptions {
-				index := positions.Get()[row.ID]
+				index := snap.Get().pos[id]
 				return table.ValueBarEntranceOptions{RowIndex: index, EntranceKey: entranceKey.Get(), Duration: d.entranceDuration(), Stagger: d.entranceStagger(), ReduceMotion: d.Reduced.Get()}
 			}
 			switch columns[col].ID {
@@ -286,7 +291,7 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 			Label:            tableCopy(locale, "ValueBarCaption"),
 			ReduceMotionFunc: d.Reduced.Get, Sort: d.Sort, Layout: d.Layout,
 			HideSortColumnSurface: true,
-		}).RowLabel(func(row valueBarRow) string { return row.Name }).KeepOffset(true).Style(style.Height(height))
+		}).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true).Style(style.Height(height))
 	})
 }
 

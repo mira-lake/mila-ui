@@ -20,18 +20,27 @@ type Owner[T comparable] struct {
 	revision uint64
 }
 
-// TrackOwner invalidates an in-flight press on every publication.
-func TrackOwner[T comparable](read func() T) *ui.Memo[Owner[T]] {
+// TrackOwner invalidates an in-flight press on every publication without
+// stenciling reactive.Memo[Owner[T]] per owner type.
+func TrackOwner[T comparable](read func() T) ui.Reader[Owner[T]] {
 	var revision uint64
-	return ui.NewMemoFunc(func() Owner[T] {
+	return readers.MemoFunc(func() Owner[T] {
 		revision++
 		return Owner[T]{Value: read(), revision: revision}
 	}, nil)
 }
 
-// StaticOwner keeps a fixed target for the lifetime of the control.
+type staticOwner[T comparable] struct {
+	v Owner[T]
+}
+
+func (s staticOwner[T]) Get() Owner[T]  { return s.v }
+func (s staticOwner[T]) Peek() Owner[T] { return s.v }
+
+// StaticOwner keeps a fixed target for the lifetime of the control without
+// allocating a reactive.Signal[Owner[T]].
 func StaticOwner[T comparable](v T) ui.Reader[Owner[T]] {
-	return ui.NewSignal(Owner[T]{Value: v, revision: 1})
+	return staticOwner[T]{v: Owner[T]{Value: v, revision: 1}}
 }
 
 // ClickOptions separates live availability from optional visual feedback
@@ -49,14 +58,14 @@ func BindOwnerClick[T comparable](el ui.Element, alive *bool, owner ui.Reader[Ow
 	// The binding keeps one source for its entire lifetime. Revisions start
 	// at one, leaving zero for clicks that did not start with a pointer.
 	sample := func() uint64 {
-		current := ui.Untrack(owner.Get)
+		current := readers.UntrackValue(owner.Get)
 		if !valid(current.Value) {
 			return 0
 		}
 		return current.revision
 	}
 	bindClick(el, alive, opts, sample, func(expected uint64) {
-		current := ui.Untrack(owner.Get)
+		current := readers.UntrackValue(owner.Get)
 		if expected != 0 && current.revision != expected {
 			return
 		}

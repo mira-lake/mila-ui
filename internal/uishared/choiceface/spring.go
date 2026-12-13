@@ -141,7 +141,7 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 	initialized := false
 	var lastToken uint8
 
-	ui.Watch(func() swellEnv {
+	readers.WatchAny(func() any {
 		// Read all reactive sources unconditionally so Watch never becomes static
 		// even when ReduceMotion or Disabled is a constant true.
 		hid := hidden.Get()
@@ -167,7 +167,8 @@ func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *
 			active:   act,
 			inView:   iv,
 		}
-	}, func(next, _ swellEnv) {
+	}, func(nextRaw, _ any) {
+		next := nextRaw.(swellEnv)
 		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
 		if !initialized {
 			initialized = true

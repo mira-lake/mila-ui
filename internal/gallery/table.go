@@ -147,15 +147,28 @@ func renderTable(d *tableDemo, compact bool) {
 	if compact {
 		height = 180
 	}
-	rows := readers.MemoFunc(func() []tableProject {
+	type tableRowSnap struct {
+		ids  []string
+		byID map[string]tableProject
+	}
+	snap := ui.NewMemoFunc(func() *tableRowSnap {
 		d.prepare()
-		if d.Empty.Get() {
-			return nil
+		var list []tableProject
+		if !d.Empty.Get() {
+			list = d.Rows
+			if compact {
+				list = list[:min(3, len(list))]
+			}
 		}
-		if compact {
-			return d.Rows[:min(3, len(d.Rows))]
+		out := &tableRowSnap{
+			ids:  make([]string, len(list)),
+			byID: make(map[string]tableProject, len(list)),
 		}
-		return d.Rows
+		for i, r := range list {
+			out.ids[i] = r.ID
+			out.byID[r.ID] = r
+		}
+		return out
 	}, nil)
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -197,19 +210,20 @@ func renderTable(d *tableDemo, compact bool) {
 				if columns[col].ID != "selection" {
 					return
 				}
-				all := readers.Memo(func() ui.CheckState { return d.allState(len(rows.Get())) })
-				checkbox.CheckboxState(all, checkbox.Options{Label: tableCopy(locale, "SelectAll"), HideLabel: true, DisabledFunc: func() bool { return len(rows.Get()) == 0 }}).Style(style.Height(28)).
-					OnClick(func() { d.selectAll(len(rows.Peek()), all.Peek() != ui.CheckOn) })
+				all := readers.Memo(func() ui.CheckState { return d.allState(len(snap.Get().ids)) })
+				checkbox.CheckboxState(all, checkbox.Options{Label: tableCopy(locale, "SelectAll"), HideLabel: true, DisabledFunc: func() bool { return len(snap.Get().ids) == 0 }}).Style(style.Height(28)).
+					OnClick(func() { d.selectAll(len(snap.Peek().ids), all.Peek() != ui.CheckOn) })
 			}
-			tbl := table.Table(rows.Get, func(row tableProject) string { return row.ID }, columns, func(row tableProject, col int) {
+			tbl := table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
+				row := snap.Peek().byID[id]
 				if columns[col].ID == "selection" {
 					value := readers.Memo(func() ui.CheckState {
-						if d.Selected.Has(row.ID) {
+						if d.Selected.Has(id) {
 							return ui.CheckOn
 						}
 						return ui.CheckOff
 					})
-					checkbox.CheckboxState(value, checkbox.Options{Label: tableCopy(locale, "SelectRow", map[string]any{"name": row.Name}), HideLabel: true}).OnClick(func() { d.Selected.Toggle(row.ID) })
+					checkbox.CheckboxState(value, checkbox.Options{Label: tableCopy(locale, "SelectRow", map[string]any{"name": row.Name}), HideLabel: true}).OnClick(func() { d.Selected.Toggle(id) })
 					return
 				}
 				ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
@@ -226,7 +240,7 @@ func renderTable(d *tableDemo, compact bool) {
 						ui.Text(fmt.Sprint(row.Score)).Style(style.FontFeatures("tnum"), style.FontWeight(600), style.SingleLine(true))
 					}
 				})
-			}, table.Options{HeaderCell: headerCell, Label: tableCopy(locale, "Caption"), ReduceMotionFunc: d.Reduced.Get, Sort: d.Sort, Layout: d.Layout, SubtleSelection: true}).RowLabel(func(row tableProject) string { return row.Name }).KeepOffset(true).SelectMany(d.Selected).Style(style.Height(height))
+			}, table.Options{HeaderCell: headerCell, Label: tableCopy(locale, "Caption"), ReduceMotionFunc: d.Reduced.Get, Sort: d.Sort, Layout: d.Layout, SubtleSelection: true}).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true).SelectMany(d.Selected).Style(style.Height(height))
 			tbl.Rows.TrackScroll(d.Scroll)
 		}
 		if d.Managed {
@@ -234,17 +248,19 @@ func renderTable(d *tableDemo, compact bool) {
 				d.ColumnLayout.Project(&layout, catalog, nil)
 				d.Layout.Set(layout)
 			}, ui.TableLayout.Equal)
-			ui.DynamicOn(func() [len(columns)]bool {
-				var mask [len(columns)]bool
+			ui.DynamicOn(func() uint64 {
+				var mask uint64
 				for i, col := range catalog {
-					mask[i] = d.Hidden.Has(col.ID)
+					if d.Hidden.Has(col.ID) {
+						mask |= 1 << uint(i)
+					}
 				}
 				return mask
-			}, func(mask [len(columns)]bool) {
+			}, func(mask uint64) {
 				hidden := make(map[string]bool)
-				for i, omit := range mask {
-					if omit {
-						hidden[catalog[i].ID] = true
+				for i, col := range catalog {
+					if mask&(1<<uint(i)) != 0 {
+						hidden[col.ID] = true
 					}
 				}
 				layout := d.Layout.Peek()

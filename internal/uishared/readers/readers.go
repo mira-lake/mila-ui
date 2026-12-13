@@ -49,10 +49,19 @@ func UntrackValue[T any](fn func() T) T {
 	return out
 }
 
+func versionMemo(update func() bool) *ui.Memo[uint64] {
+	var ver uint64
+	return ui.NewMemo(func() uint64 {
+		if update() {
+			ver++
+		}
+		return ver
+	})
+}
+
 type memoCell[T any] struct {
 	m   *ui.Memo[uint64]
 	cur T
-	ver uint64
 	has bool
 }
 
@@ -70,14 +79,14 @@ func (c *memoCell[T]) Peek() T {
 // so distinct struct or slice types do not stencil reactive.Memo[T].
 func Memo[T comparable](fn func() T) ui.Reader[T] {
 	c := &memoCell[T]{}
-	c.m = ui.NewMemo(func() uint64 {
+	c.m = versionMemo(func() bool {
 		next := fn()
 		if !c.has || next != c.cur {
 			c.cur = next
 			c.has = true
-			c.ver++
+			return true
 		}
-		return c.ver
+		return false
 	})
 	return c
 }
@@ -86,14 +95,14 @@ func Memo[T comparable](fn func() T) ui.Reader[T] {
 // single shared ui.Memo[uint64]. A nil equal notifies on every recomputation.
 func MemoFunc[T any](fn func() T, equal func(a, b T) bool) ui.Reader[T] {
 	c := &memoCell[T]{}
-	c.m = ui.NewMemo(func() uint64 {
+	c.m = versionMemo(func() bool {
 		next := fn()
 		if !c.has || equal == nil || !equal(c.cur, next) {
 			c.cur = next
 			c.has = true
-			c.ver++
+			return true
 		}
-		return c.ver
+		return false
 	})
 	return c
 }

@@ -2,6 +2,7 @@ package choiceface
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -105,64 +106,122 @@ func (g *CardGroup) attach(group ui.Element) {
 // MountCards keeps the native input through content changes and reorders.
 // A different writable checkbox owns a different native gesture and focus.
 func MountCards[T any](group ui.Element, g *CardGroup, list readers.List[T], option func(T) CardOption, build func(*Card)) {
+	var readLive func() []CardOption
+	var staticOpts []CardOption
+	if list.Live != nil {
+		readLive = func() []CardOption {
+			items := list.Live()
+			out := make([]CardOption, len(items))
+			for i, item := range items {
+				out[i] = option(item)
+			}
+			return out
+		}
+	} else {
+		staticOpts = make([]CardOption, len(list.Static))
+		for i, item := range list.Static {
+			staticOpts[i] = option(item)
+		}
+	}
+	g.mountCards(group, staticOpts, readLive, build)
+}
+
+func (g *CardGroup) mountCards(group ui.Element, staticOpts []CardOption, readLive func() []CardOption, build func(*Card)) {
 	g.attach(group)
 	if g.Choose != nil {
 		g.radios = make(map[string]ui.Element)
 	}
+	ownerIDs := make(map[*ui.Signal[bool]]int)
+	nextOwner := 0
+	keyOf := func(id string, owner *ui.Signal[bool]) string {
+		base := keyutil.HashKey("choice-card-", id)
+		if owner == nil {
+			return base
+		}
+		n, ok := ownerIDs[owner]
+		if !ok {
+			nextOwner++
+			n = nextOwner
+			ownerIDs[owner] = n
+		}
+		return base + "#" + strconv.Itoa(n)
+	}
+	indexOpts := func(opts []CardOption) *cardIndex {
+		idx := &cardIndex{
+			keys:  make([]string, 0, len(opts)),
+			ids:   make([]string, 0, len(opts)),
+			byID:  make(map[string]CardOption, len(opts)),
+			byKey: make(map[string]string, len(opts)),
+		}
+		for _, o := range opts {
+			if _, exists := idx.byID[o.ID]; exists {
+				continue
+			}
+			owner, _ := o.Checked.(*ui.Signal[bool])
+			k := keyOf(o.ID, owner)
+			idx.keys = append(idx.keys, k)
+			idx.ids = append(idx.ids, o.ID)
+			idx.byID[o.ID] = o
+			idx.byKey[k] = o.ID
+		}
+		return idx
+	}
 	group.Children(func() {
-		if list.Live == nil {
-			idx := indexCards(list.Static, option)
-			g.bindKeys(group, readers.Fixed(idx))
-			for _, key := range idx.keys {
-				g.mount(key.id, readers.Fixed(idx.byID[key.id]), false, build)
+		if readLive == nil {
+			idx := indexOpts(staticOpts)
+			g.bindKeys(group, func() *cardIndex { return idx })
+			for _, id := range idx.ids {
+				opt := idx.byID[id]
+				g.mount(id, func() CardOption { return opt }, false, build)
 			}
 			return
 		}
-		index := ui.NewMemoFunc(func() cardIndex { return indexCards(list.Live(), option) }, nil)
+		index := ui.NewMemoFunc(func() *cardIndex { return indexOpts(readLive()) }, nil)
 		g.bindKeys(group, index.Peek)
 		g.mountLive(index, build)
 	})
 }
 
-func indexCards[T any](items []T, option func(T) CardOption) cardIndex {
-	idx := cardIndex{make([]cardKey, 0, len(items)), make(map[string]CardOption, len(items))}
-	for _, item := range items {
-		o := option(item)
-		if _, exists := idx.byID[o.ID]; exists {
-			continue
-		}
-		owner, _ := o.Checked.(*ui.Signal[bool])
-		idx.keys = append(idx.keys, cardKey{o.ID, owner})
-		idx.byID[o.ID] = o
-	}
-	return idx
-}
-
-type cardKey struct {
-	id    string
-	owner *ui.Signal[bool]
-}
-
-func (k cardKey) String() string { return keyutil.HashKey("choice-card-", k.id) }
-
 type cardIndex struct {
-	keys []cardKey
-	byID map[string]CardOption
+	keys  []string
+	ids   []string
+	byID  map[string]CardOption
+	byKey map[string]string
 }
 
-func (g *CardGroup) mountLive(index *ui.Memo[cardIndex], build func(*Card)) {
-	keys := ui.NewMemoFunc(func() []cardKey { return index.Get().keys }, slices.Equal)
-	ui.For(keys, func(k cardKey) cardKey { return k }, func(k cardKey) {
-		id := k.id
+func (g *CardGroup) mountLive(index *ui.Memo[*cardIndex], build func(*Card)) {
+	var curKeys []string
+	var keyVer uint64
+	keys := ui.NewMemo(func() uint64 {
+		next := index.Get().keys
+		if !slices.Equal(curKeys, next) {
+			curKeys = next
+			keyVer++
+		}
+		return keyVer
+	})
+	ui.For[string, string](func() []string {
+		keys.Get()
+		return curKeys
+	}, func(k string) string { return k }, func(k string) {
+		id := index.Peek().byKey[k]
 		// Reordering must not invalidate every content and input binding.
-		current := ui.NewMemoFunc(func() CardOption { return index.Get().byID[id] }, sameCard)
-		g.mount(id, current.Get, true, build)
+		current := ui.NewMemoFunc(func() *CardOption {
+			opt := index.Get().byID[id]
+			return &opt
+		}, sameCardPtr)
+		g.mount(id, func() CardOption {
+			if p := current.Get(); p != nil {
+				return *p
+			}
+			return CardOption{}
+		}, true, build)
 	})
 }
 
 // The native radio group records its members only at construction. Walk
 // the same snapshot as the live rows without sampling the list a second time.
-func (g *CardGroup) bindKeys(group ui.Element, read func() cardIndex) {
+func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 	if g.Choose == nil {
 		return
 	}
@@ -188,9 +247,12 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() cardIndex) {
 			step = -step
 		}
 		idx := read()
-		n := len(idx.keys)
-		at := slices.IndexFunc(idx.keys, func(key cardKey) bool {
-			return ui.Untrack(g.radios[key.id].Focused)
+		if idx == nil {
+			return false
+		}
+		n := len(idx.ids)
+		at := slices.IndexFunc(idx.ids, func(id string) bool {
+			return ui.Untrack(g.radios[id].Focused)
 		})
 		if at < 0 {
 			return false
@@ -203,7 +265,7 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() cardIndex) {
 		}
 		for range n {
 			at = (at + step + n) % n
-			id := idx.keys[at].id
+			id := idx.ids[at]
 			o := idx.byID[id]
 			el := g.radios[id]
 			if o.Disabled || o.DisabledReason != "" || !el.Valid() {
@@ -217,6 +279,13 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() cardIndex) {
 		}
 		return false
 	})
+}
+
+func sameCardPtr(a, b *CardOption) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return sameCard(*a, *b)
 }
 
 func sameCard(a, b CardOption) bool {
