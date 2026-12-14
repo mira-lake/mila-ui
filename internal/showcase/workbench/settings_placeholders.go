@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -20,32 +21,31 @@ func (s *State) renderSettingsGeneralPage(locale string, reduced bool) {
 		ui.Column().Key("settings-general-center").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(24, 32, 36, 32)).Children(func() {
 			settings.Page(settings.PageOptions{MaxWidth: 780}, func() {
 				settings.PageHeader(settings.PageHeaderOptions{
-					Title:        wbText(locale, "常规", "General"),
-					Context:      wbText(locale, "桌面形态 · 主节点同步", "Desktop · Primary node sync"),
-					Description:  wbText(locale, "基础语言、同步形态与工作台启动偏好。所有桌面设备通过主节点共享同一份默认配置。", "Language, sync profile, and desktop startup defaults shared via the primary node."),
-					ReduceMotion: reduced,
+					Title:       wbProp(locale, "常规", "General"),
+					Context:     wbProp(locale, "桌面形态 · 主节点同步", "Desktop · Primary node sync"),
+					Description: wbProp(locale, "基础语言、同步形态与工作台启动偏好。所有桌面设备通过主节点共享同一份默认配置。", "Language, sync profile, and desktop startup defaults shared via the primary node."),
 				}).Key("general-head")
 
 				settings.Section(settings.SectionOptions{
-					Title: wbText(locale, "当前运行状态", "Current Profile"),
+					Title: wbProp(locale, "当前运行状态", "Current Profile"),
 				}, func(sc *settings.Scope) {
 					sc.Row(settings.RowOptions{
-						Title:       wbText(locale, "界面语言", "Interface language"),
-						Description: wbText(locale, "当前工作台跟随宿主语言环境渲染。", "Follows the active host locale."),
+						Title:       wbProp(locale, "界面语言", "Interface language"),
+						Description: wbProp(locale, "当前工作台跟随宿主语言环境渲染。", "Follows the active host locale."),
 					}, func() {
 						tag.Tag(langLabel, tag.Options{Size: tag.TagMedium}).Key("gen-lang-tag")
 					}).Key("row-gen-lang")
 					sc.Row(settings.RowOptions{
-						Title:       wbText(locale, "设备形态分组", "Device form factor"),
-						Description: wbText(locale, "跨 PC / macOS 桌面端统一同步布局与外观；移动端形态独立维护。", "Desktop layouts sync across Windows, macOS, and Linux; mobile profiles stay separate."),
+						Title:       wbProp(locale, "设备形态分组", "Device form factor"),
+						Description: wbProp(locale, "跨 PC / macOS 桌面端统一同步布局与外观；移动端形态独立维护。", "Desktop layouts sync across Windows, macOS, and Linux; mobile profiles stay separate."),
 					}, func() {
 						tag.Tag(wbText(locale, "桌面工作台", "Desktop Workbench"), tag.Options{Size: tag.TagMedium, Tone: func() tag.Tone { return tag.TagBrand }}).Key("gen-ff-tag")
 					}).Key("row-gen-formfactor")
 				}).Key("general-profile-sec")
 
 				settings.Section(settings.SectionOptions{
-					Title:       wbText(locale, "待逐页细化项", "Planned General Controls"),
-					Description: wbText(locale, "骨架结构确认后再逐项接入真实行为与后端存储。", "To be wired once the overall settings layout is finalized."),
+					Title:       wbProp(locale, "待逐页细化项", "Planned General Controls"),
+					Description: wbProp(locale, "骨架结构确认后再逐项接入真实行为与后端存储。", "To be wired once the overall settings layout is finalized."),
 				}, func(sc *settings.Scope) {
 					sc.Block(settings.BlockOptions{}, func() {
 						ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
@@ -143,13 +143,12 @@ func (s *State) renderSettingsPlaceholderPage(locale string, page settingsPageID
 		ui.Column().Key("settings-placeholder-center").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(24, 32, 36, 32)).Children(func() {
 			settings.Page(settings.PageOptions{MaxWidth: 780}, func() {
 				settings.PageHeader(settings.PageHeaderOptions{
-					Title:        spec.title,
-					Description:  spec.description,
-					ReduceMotion: reduced,
+					Title:       prop.Str(spec.title),
+					Description: prop.Str(spec.description),
 				}).Key("placeholder-head")
 
 				settings.Section(settings.SectionOptions{
-					Title: wbText(locale, "规划二级分区", "Planned Level-2 Sub-pages"),
+					Title: wbProp(locale, "规划二级分区", "Planned Level-2 Sub-pages"),
 				}, func(sc *settings.Scope) {
 					sc.Block(settings.BlockOptions{}, func() {
 						ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {

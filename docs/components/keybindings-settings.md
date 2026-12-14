@@ -31,11 +31,11 @@ Keep a `keybindings.State` at a stable address per panel and window. The zero
 value is ready to use. `keybindings.NewState()` initializes the signals up
 front. Call `state.Close()` on the UI thread when retiring the panel to
 release `AddRecorder` and all row recorders. Use `ui.OnCleanup(state.Close)`
-when the view owns the state. Passing nil uses panel-local state. A non-nil
-`Options.StateFunc` selects the active state and overrides the argument.
+when the view owns the state. Passing nil uses panel-local state. Wrap in
+`ui.DynamicOn` when swapping panel state owners while mounted.
 
 - **Data updates** use snapshots. `Panel` leaves the caller's slices untouched.
-  Pass a signal, memo, async value or `func() keybindings.Data`
+  Pass a signal, memo, or `func() keybindings.Data`
   for live data. Publish accepted changes from `OnChordChange`, `OnScopeChange`,
   `OnAdd` and `OnResetAll`. Omitting the first two makes the corresponding
   edits read-only. Omitting `OnAdd` hides the Add action.

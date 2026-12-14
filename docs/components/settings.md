@@ -27,6 +27,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -67,52 +68,52 @@ func RenderWorkspaceSettings(m *WorkspaceSettings) {
 
 	settings.Page(settings.PageOptions{}, func() {
 		settings.PageHeader(settings.PageHeaderOptions{
-			Title:       "Workspace preferences",
-			Context:     "Workspace · Default",
-			Description: "Changes apply immediately. Modified rows reveal a quiet inline reset action.",
+			Title:       prop.Str("Workspace preferences"),
+			Context:     prop.Str("Workspace · Default"),
+			Description: prop.Str("Changes apply immediately. Modified rows reveal a quiet inline reset action."),
 		})
 
 		settings.PinnedStage(m.Pinned, settings.PinnedStageOptions{
-			Title:          "Live preview",
-			StatusFunc:     strengthLabel,
+			Title:          prop.Str("Live preview"),
+			Status:         strengthLabel,
 			Scroll:         m.Scroll,
 			ViewportHeight: 480,
 		}, func() {
 			ui.Text("Preview updates live while scrolling settings below.").Style(s.FontSize(13))
 		}, func() {
 			settings.Section(settings.SectionOptions{
-				Title:             "General",
-				ModifiedCountFunc: modifiedCount,
+				Title:         prop.Str("General"),
+				ModifiedCount: modifiedCount,
 				OnReset: func() {
 					m.AutoSave.Set(true)
 					m.Strength.Set(60)
 				},
 			}, func(sc *settings.Scope) {
 				sc.Row(settings.RowOptions{
-					Title:        "Auto save",
-					Description:  "Apply edits without a separate save button.",
-					ModifiedFunc: autoSaveModified,
-					OnReset:      func() { m.AutoSave.Set(true) },
+					Title:       prop.Str("Auto save"),
+					Description: prop.Str("Apply edits without a separate save button."),
+					Modified:    autoSaveModified,
+					OnReset:     func() { m.AutoSave.Set(true) },
 				}, func() {
-					toggle.Switch(m.AutoSave, toggle.SwitchOptions{Label: "Auto save"})
+					toggle.Switch(m.AutoSave, toggle.SwitchOptions{Label: prop.Str("Auto save")})
 				})
 
 				sc.StackedRow(settings.StackedRowOptions{
-					Title:        "Tint strength",
-					ValueFunc:    strengthLabel,
-					ModifiedFunc: strengthModified,
-					OnReset:      func() { m.Strength.Set(60) },
+					Title:    prop.Str("Tint strength"),
+					Value:    strengthLabel,
+					Modified: strengthModified,
+					OnReset:  func() { m.Strength.Set(60) },
 				}, func() {
 					slider.ElasticSlider(m.Strength, 20, 100, slider.ElasticSliderOptions{
-						Label: "Tint strength",
+						Label: prop.Str("Tint strength"),
 						Step:  5,
 						Slim:  true,
 					})
 				})
 
 				sc.DisclosureRow(m.Open, settings.DisclosureRowOptions{
-					Title:   "Advanced overrides",
-					Summary: "Default",
+					Title:   prop.Str("Advanced overrides"),
+					Summary: prop.Str("Default"),
 				}, func() {
 					ui.Text("Optional per-workspace override controls.").Style(s.FontSize(12))
 				})
@@ -161,13 +162,13 @@ page built directly on `ui/settings`.
   To commit on release, keep a `settings.SliderEdit` beside each persisted
   `*ui.Signal[float64]` and call `edit.ElasticSlider(value, lo, hi, opts)`.
   Use `edit.Preview(value.Get())` in readout and preview bindings. Derive
-  `ModifiedFunc` and `ModifiedCountFunc` from the committed signal, reset it
-  with `Set` and read it in `OnCommit` for persistence.
+  `Modified` and `ModifiedCount` from the committed signal, reset it
+  with `Set` (and `edit.ResetDraft()` if discarding an active drag outside a cancel callback), and read it in `OnCommit` for persistence.
   For semantic icon and badge color concentration, pass a `*ui.Signal[theme.Tint]`
   to `sc.TintRow(&edit, tint, opts)`. Set `Global: true` for workspace defaults
   tracking `theme.DefaultTintPercent`. With `Global: false`, component rows
   inherit `tok.DefaultTint` until overridden. Bind previews with
-  `edit.PreviewTint(tint.Get())`. Set `TintRowOptions.ReduceMotion` to snap
+  `edit.PreviewTint(tint.Get())`. Wrap in `theme.WithReducedMotion` to snap
   slider and row motion alongside system reduced motion.
 - **Unified modified & reset placement**: Untouched rows emit zero extra icons
   or chrome. Across every row type (`Row`, `StackedRow`, and `DisclosureRow`),
@@ -178,8 +179,8 @@ page built directly on `ui/settings`.
   / `恢复默认 (N)` sits on the trailing edge of the section title line; sections
   with `OnReset != nil` reserve header height even without a title so toggling
   modified state incurs zero vertical shift.
-- **Disabled propagation**: Setting `Disabled: true` on a `Section`, `Row`,
-  `StackedRow`, `DisclosureRow`, or `Block` natively disables both row chrome
+- **Disabled propagation**: Chaining native `.Disabled(...)` on a `Section`, `Row`,
+  `StackedRow`, `DisclosureRow`, or `Block` (or an ancestor) natively disables both row chrome
   and embedded control/content subtrees (including already-expanded disclosures).
 - **Disclosure safety & Tab order** — `DisclosureRow` uses a `RoleDisclosure` button
   as the primary flow child (first in keyboard Tab order) with a non-nested
@@ -197,7 +198,7 @@ page built directly on `ui/settings`.
   `SubNavVertical` (full-height hairline rail with leading active accent
   capsule), and container-width `SubNavAuto` (default `720` DIP) inside a single
   container with a matched spring active pill underlay (respecting
-  `SubNavOptions.ReduceMotion`, system reduced motion, and OLED Black pure-black stroke hierarchy) so crossing the breakpoint
+  `theme.WithReducedMotion`, system reduced motion, and OLED Black pure-black stroke hierarchy) so crossing the breakpoint
   preserves tab focus and panel state. Give each `SubNavItem` a stable, unique,
   nonempty ID. Pass a `*ui.Signal[string]` for `activeID` or nil for local selection.
   When the focused tab disappears or becomes disabled, focus follows the

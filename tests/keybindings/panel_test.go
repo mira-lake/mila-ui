@@ -110,11 +110,10 @@ func (h *testHost) data() keybindings.Data {
 
 func (h *testHost) options() keybindings.Options {
 	return keybindings.Options{
-		PlatformFunc:          h.platformSig.Get,
-		NarrowWidthFunc:       h.narrowSig.Get,
-		ReplaceOnConflictFunc: h.replaceSig.Get,
-		ReduceMotion:          true,
-		ScopesOverlap:         testScopesOverlap,
+		Platform:          h.platformSig.Peek(),
+		NarrowWidth:       h.narrowSig.Peek(),
+		ReplaceOnConflict: h.replaceSig.Peek(),
+		ScopesOverlap:     testScopesOverlap,
 		OnChordChange: func(id string, detail shortcut.ChangeDetail) {
 			idx := h.indexOf(id)
 			if idx < 0 {
@@ -227,7 +226,7 @@ func TestPanelThemesRenderCleanly(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			host := newTestHost()
 			defer host.state.Close()
-			tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(tc.mode))
+			tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(tc.mode), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.SettleFrames(2)
 
@@ -252,7 +251,7 @@ func TestPanelThemesRenderCleanly(t *testing.T) {
 func TestSearchFilterUnmountCancelAndEmptyFocus(t *testing.T) {
 	host := newTestHost()
 	defer host.state.Close()
-	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark))
+	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
 
@@ -298,10 +297,13 @@ func TestConflictPolicyAndScopeRejection(t *testing.T) {
 	h2.narrowSig.Set(360) // expose touch Reset button without hover
 	h2.state.SetQuery("Command Palette")
 	tt2 := testkit.New(t, func() {
-		opts := h2.options()
-		opts.OnResetAll = nil
-		keybindings.Panel(&h2.state, h2.dataSig, opts)
-	}, testkit.WithSize(400, 800))
+		ui.DynamicOn(h2.replaceSig.Get, func(replace bool) {
+			opts := h2.options()
+			opts.ReplaceOnConflict = replace
+			opts.OnResetAll = nil
+			keybindings.Panel(&h2.state, h2.dataSig, opts)
+		})
+	}, testkit.WithSize(400, 800), testkit.WithReduceMotion(true))
 	tt2.SetLocale("en")
 	tt2.SettleFrames(2)
 
@@ -325,7 +327,7 @@ func TestConflictPolicyAndScopeRejection(t *testing.T) {
 	h3 := newTestHost()
 	defer h3.state.Close()
 	h3.state.SetQuery("Editor: Find")
-	tt3 := testkit.New(t, h3.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark))
+	tt3 := testkit.New(t, h3.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt3.SetLocale("en")
 	tt3.SettleFrames(2)
 
@@ -353,7 +355,7 @@ func TestConflictPolicyAndScopeRejection(t *testing.T) {
 func TestAddDialogValidationEscapeIsolationAndErrorHandling(t *testing.T) {
 	host := newTestHost()
 	defer host.state.Close()
-	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark))
+	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
 
@@ -451,7 +453,7 @@ func TestJSONDialogResetAndFormatEdgeCases(t *testing.T) {
 	defer host.state.Close()
 	host.items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
 	host.sync()
-	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceLight))
+	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
 
@@ -517,7 +519,7 @@ func TestPanelRecorderAcrossBreakpoint(t *testing.T) {
 			host.state.SetQuery(item.Title)
 			tt := testkit.New(t, func() {
 				keybindings.Panel(&host.state, host.dataSig, host.options())
-			}, testkit.WithSize(800, 600))
+			}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 
@@ -565,7 +567,7 @@ func TestNarrowLayoutTouchActionsCloseAndIdleSettle(t *testing.T) {
 	defer host.state.Close()
 	tt := testkit.New(t, func() {
 		keybindings.Panel(&host.state, host.dataSig, host.options())
-	}, testkit.WithSize(390, 844))
+	}, testkit.WithSize(390, 844), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
 
@@ -653,8 +655,7 @@ func TestInvalidRowIDsNoCollisionAndReadOnly(t *testing.T) {
 	dataSig := ui.NewSignalFunc(data, nil)
 
 	opts := keybindings.Options{
-		NarrowWidth:  360,
-		ReduceMotion: true,
+		NarrowWidth: 360,
 		OnChordChange: func(id string, detail shortcut.ChangeDetail) {
 			chordChanges = append(chordChanges, id)
 			for i := range data.Items {
@@ -672,7 +673,7 @@ func TestInvalidRowIDsNoCollisionAndReadOnly(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		keybindings.Panel(&state, dataSig, opts)
-	}, testkit.WithSize(400, 900))
+	}, testkit.WithSize(400, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
 
@@ -735,7 +736,7 @@ func TestAddDialogSentinelBindingIDNotExcluded(t *testing.T) {
 		Chord:        sentinelChord,
 	})
 	host.sync()
-	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark))
+	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
 
@@ -766,13 +767,12 @@ func TestNilCallbacksReadOnlyMatrix(t *testing.T) {
 
 	var nilOpts keybindings.Options
 	nilOpts.NarrowWidth = 360
-	nilOpts.ReduceMotion = true
 
 	// 1. Narrow layout with all callbacks nil: recorder disabled, When disabled,
 	//    no touch Reset/Clear, no header Reset, no Add button.
 	tt := testkit.New(t, func() {
 		keybindings.Panel(&host.state, host.dataSig, nilOpts)
-	}, testkit.WithSize(400, 800))
+	}, testkit.WithSize(400, 800), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
 
@@ -797,7 +797,7 @@ func TestNilCallbacksReadOnlyMatrix(t *testing.T) {
 	nilOpts.NarrowWidth = 1000
 	ttDesktop := testkit.New(t, func() {
 		keybindings.Panel(&host.state, host.dataSig, nilOpts)
-	}, testkit.WithSize(1000, 800))
+	}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
 	ttDesktop.SetLocale("en")
 	ttDesktop.SettleFrames(2)
 	if rec, ok := ttDesktop.AccessByRole(ui.RoleButton, recLabel); !ok || !rec.Disabled {
@@ -832,7 +832,7 @@ func TestNilCallbacksReadOnlyMatrix(t *testing.T) {
 func TestAddConflictConfirmationRevalidatesHostDataSwap(t *testing.T) {
 	host := newTestHost()
 	defer host.state.Close()
-	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark))
+	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
 
@@ -876,7 +876,7 @@ func TestAddConflictConfirmationRevalidatesHostDataSwap(t *testing.T) {
 func TestOpenAddDialogEmptyDefaultsConsistent(t *testing.T) {
 	host := newTestHost()
 	defer host.state.Close()
-	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceLight))
+	tt := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SettleFrames(2)
 

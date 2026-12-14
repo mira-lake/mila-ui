@@ -1,6 +1,8 @@
 package pathpicker
 
 import (
+	"strconv"
+
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
@@ -26,6 +28,8 @@ func describeEntry(e Entry) pathcore.EntryDescriptor {
 func (s *State) setEntries(entries []Entry, style pathcore.Style) {
 	s.entries = entries
 	s.ranked = nil
+	s.rowKeys = nil
+	s.rowIndex = nil
 	s.rankedVer = 0
 	s.cache.SetEntries(len(entries), style, func(i int) pathcore.EntryDescriptor {
 		return describeEntry(entries[i])
@@ -35,6 +39,8 @@ func (s *State) setEntries(entries []Entry, style pathcore.Style) {
 func (s *State) useEntries(entries []Entry, idx pathcore.EntryIndex) {
 	s.entries = entries
 	s.ranked = nil
+	s.rowKeys = nil
+	s.rowIndex = nil
 	s.rankedVer = 0
 	s.cache.UseIndex(idx)
 }
@@ -55,8 +61,7 @@ func (s *State) findExistingSibling(name string, dir string, style pathcore.Styl
 	return Entry{}, false
 }
 
-func (s *State) filterEntries(query string, o Options, style pathcore.Style) ([]rankedItem, int) {
-	favs := o.Favorites
+func (s *State) filterEntries(query string, o Options, favs []Place, style pathcore.Style) ([]rankedItem, []string, map[string]int, int) {
 	rows, hidden := s.cache.Filter(
 		s.dir.LoadedDir,
 		pathcore.FilterOptions{
@@ -73,11 +78,15 @@ func (s *State) filterEntries(query string, o Options, style pathcore.Style) ([]
 	)
 	if len(rows) == 0 {
 		s.ranked = nil
+		s.rowKeys = nil
+		s.rowIndex = nil
 		s.rankedVer = s.cache.FilterVersion()
-		return nil, hidden
+		return nil, nil, nil, hidden
 	}
 	if ver := s.cache.FilterVersion(); ver != s.rankedVer || len(s.ranked) != len(rows) {
 		items := make([]rankedItem, len(rows))
+		keys := make([]string, len(rows))
+		index := make(map[string]int, len(rows))
 		for i, r := range rows {
 			entry := s.entries[r.Index]
 			if r.ResolvedPath != "" {
@@ -90,11 +99,22 @@ func (s *State) filterEntries(query string, o Options, style pathcore.Style) ([]
 				ContextRow: r.ContextRow,
 				Favorite:   r.Favorite,
 			}
+			k := entry.Path
+			if k == "" {
+				k = entry.Name
+			}
+			if _, exists := index[k]; exists {
+				k = k + "\x00" + strconv.Itoa(i)
+			}
+			keys[i] = k
+			index[k] = i
 		}
 		s.ranked = items
+		s.rowKeys = keys
+		s.rowIndex = index
 		s.rankedVer = ver
 	}
-	return s.ranked, hidden
+	return s.ranked, s.rowKeys, s.rowIndex, hidden
 }
 
 func (s *State) findCachedItemByPath(items []rankedItem, target string, style pathcore.Style) int {

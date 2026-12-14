@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,8 +23,8 @@ func renderIconTintSection(key string, edit *settings.SliderEdit, tint *ui.Signa
 	c := ui.Current()
 	locale := c.Locale()
 	settings.Section(settings.SectionOptions{
-		Title: galleryText(locale, "fileTreeIconTintSectionTitle"),
-		ModifiedCountFunc: func() int {
+		Title: prop.Str(galleryText(locale, "fileTreeIconTintSectionTitle")),
+		ModifiedCount: func() int {
 			if tint.Get().IsSet() {
 				return 1
 			}
@@ -32,7 +33,7 @@ func renderIconTintSection(key string, edit *settings.SliderEdit, tint *ui.Signa
 		OnReset: func() { tint.Set(theme.Tint{}) },
 	}, func(sc *settings.Scope) {
 		sc.TintRow(edit, tint, settings.TintRowOptions{
-			Description: galleryText(locale, "fileTreeIconTintDesc"),
+			Description: prop.Str(galleryText(locale, "fileTreeIconTintDesc")),
 		})
 	}).Key(key)
 }

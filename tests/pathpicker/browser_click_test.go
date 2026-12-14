@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 )
@@ -168,35 +169,36 @@ func TestBrowserDoubleClickRequiresTwoReleases(t *testing.T) {
 }
 
 func TestBrowserSecondReleaseRevalidatesListing(t *testing.T) {
-	for _, change := range []string{"listing", "owner", "disable"} {
+	for _, change := range []string{"listing", "unmount", "disable"} {
 		t.Run(change, func(t *testing.T) {
 			st := pathpicker.NewState("~/workspaces")
 			defer st.Close()
 			fs := newFakeFS()
-			source := ui.NewSignal(st)
+			mounted := ui.NewSignal(true)
 			var interrupt bool
 			h := newEnTester(t, func() {
-				root := pathpicker.Browser(st, pathpicker.Options{StateFunc: source.Get, OnLoadDirectory: fs.load(st)})
-				root.ObserveInput(func(e ui.InputEvent) {
-					if !interrupt || e.Kind != ui.InputPointerUp {
-						return
-					}
-					interrupt = false
-					switch change {
-					case "listing":
-						if !st.ApplyDirectoryResult(pathpicker.DirectoryResult{
-							Path:    "~/workspaces",
-							Status:  pathpicker.LoadReady,
-							Entries: []pathpicker.Entry{{Name: "replacement", IsDir: true}},
-						}) {
-							t.Fatal("replacement listing was rejected")
+				ui.Show(mounted, func() {
+					root := pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: fs.load(st)})
+					root.ObserveInput(func(e ui.InputEvent) {
+						if !interrupt || e.Kind != ui.InputPointerUp {
+							return
 						}
-					case "owner":
-						source.Set(nil)
-						source.Set(st)
-					case "disable":
-						root.Disabled(true)
-					}
+						interrupt = false
+						switch change {
+						case "listing":
+							if !st.ApplyDirectoryResult(pathpicker.DirectoryResult{
+								Path:    "~/workspaces",
+								Status:  pathpicker.LoadReady,
+								Entries: []pathpicker.Entry{{Name: "replacement", IsDir: true}},
+							}) {
+								t.Fatal("replacement listing was rejected")
+							}
+						case "unmount":
+							mounted.Set(false)
+						case "disable":
+							root.Disabled(true)
+						}
+					})
 				})
 			}, 800, 600)
 			p := centerOf(t, h, ui.RoleListItem, "mila-ui")
@@ -240,4 +242,115 @@ func TestBrowserDoubleClickRejectsStolenCapture(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBrowserDisabledReenabledReleaseDoesNotSelectOrConfirm(t *testing.T) {
+	t.Run("ancestor-disable-unselected-row", func(t *testing.T) {
+		st := pathpicker.NewState("~/workspaces")
+		defer st.Close()
+		fs := newFakeFS()
+		ancDis := ui.NewSignal(false)
+		h := newEnTester(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Disabled(ancDis).Children(func() {
+				pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: fs.load(st)})
+			})
+		}, 800, 600)
+
+		p := centerOf(t, h, ui.RoleListItem, "backend-api")
+		h.PressButton(p, 0, 1)
+		ancDis.Set(true)
+		h.Frame()
+		ancDis.Set(false)
+		h.Frame()
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if got := st.SelectedPath(); got != "~/workspaces" {
+			t.Fatalf("stale release selected row: %q", got)
+		}
+
+		browserPress(h, p, 1)
+		h.Frame()
+		if got := st.SelectedPath(); got != "~/workspaces/backend-api" {
+			t.Fatalf("fresh click selected %q, want ~/workspaces/backend-api", got)
+		}
+	})
+
+	t.Run("ancestor-disable-second-press-file-confirm", func(t *testing.T) {
+		st := pathpicker.NewState("~/workspaces")
+		defer st.Close()
+		fs := newFakeFS()
+		ancDis := ui.NewSignal(false)
+		var confirms []pathpicker.ConfirmEvent
+		h := newEnTester(t, func() {
+			ui.Column().Style(s.Size(s.Fill)).Disabled(ancDis).Children(func() {
+				pathpicker.Browser(st, pathpicker.Options{
+					Mode:            pathpicker.ModeFile,
+					OnLoadDirectory: fs.load(st),
+					OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirms = append(confirms, ev) },
+				})
+			})
+		}, 800, 600)
+
+		p := centerOf(t, h, ui.RoleListItem, "README.md")
+		browserPress(h, p, 1)
+		if got := st.SelectedPath(); got != "~/workspaces/README.md" {
+			t.Fatalf("first click selected %q", got)
+		}
+		h.PressButton(p, 0, 2)
+		ancDis.Set(true)
+		h.Frame()
+		ancDis.Set(false)
+		h.Frame()
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if len(confirms) != 0 {
+			t.Fatalf("stale release confirmed file: %+v", confirms)
+		}
+
+		browserPress(h, p, 1)
+		browserPress(h, p, 2)
+		h.Frame()
+		if len(confirms) != 1 || confirms[0].Path != "~/workspaces/README.md" {
+			t.Fatalf("fresh double-click confirms = %+v, want ~/workspaces/README.md", confirms)
+		}
+	})
+
+	t.Run("row-level-disable-during-create-pending", func(t *testing.T) {
+		st := pathpicker.NewState("~/workspaces")
+		defer st.Close()
+		fs := newFakeFS()
+		var req pathpicker.CreateRequest
+		h := newEnTester(t, func() {
+			pathpicker.Browser(st, pathpicker.Options{
+				OnLoadDirectory:   fs.load(st),
+				OnCreateDirectory: func(r pathpicker.CreateRequest) { req = r },
+			})
+		}, 800, 600)
+
+		p := centerOf(t, h, ui.RoleListItem, "backend-api")
+		h.PressButton(p, 0, 1)
+		st.BeginCreateFolder("fresh")
+		h.Frame()
+		h.Key(0, ui.KeyEnter)
+		if req.RequestID == 0 {
+			t.Fatal("missing create request")
+		}
+		h.Frame()
+		if !st.ApplyCreateResult(pathpicker.CreateResult{RequestID: req.RequestID, ErrorMessage: "denied"}) {
+			t.Fatal("failed to settle create request")
+		}
+		st.CancelCreateFolder()
+		h.Frame()
+		h.ReleaseButton(p, 0)
+		h.Frame()
+		if got := st.SelectedPath(); got != "~/workspaces" {
+			t.Fatalf("stale release after row-level disable selected %q", got)
+		}
+
+		browserPress(h, centerOf(t, h, ui.RoleListItem, "backend-api"), 1)
+		h.Frame()
+		if got := st.SelectedPath(); got != "~/workspaces/backend-api" {
+			t.Fatalf("fresh click selected %q, want ~/workspaces/backend-api", got)
+		}
+	})
 }

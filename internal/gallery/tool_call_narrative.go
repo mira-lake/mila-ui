@@ -340,7 +340,13 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 	})
 	ui.Show(func() bool { return progress.Get().visible > 0 }, func() {
 		state := d.group(g.id)
-		snapshot := readers.MemoFunc(func() card.ToolGroupOptions {
+		type groupSnapshot struct {
+			header    card.ToolCallOptions
+			failure   string
+			revealIDs []string
+			filters   []card.ToolGroupFilter
+		}
+		snapshot := readers.MemoFunc(func() groupSnapshot {
 			at := progress.Get()
 			running, failed, invocations, requests := 0, 0, 0, 0
 			counts := make(map[string]int)
@@ -404,32 +410,31 @@ func (d *toolCallStoryDemo) renderGroup(script *narrativeScript, g *narrativeGro
 			}
 
 			header := card.ToolCallOptions{
-				Name:               galleryText(locale, "callGroupName"),
-				Icon:               icons.Layers(),
-				IconColorFunc:      prefs.iconColor("system"),
-				BusyIconAccentFunc: prefs.readBusyAccent,
-				Summary:            summary,
-				ExpandedSummary:    summary,
-				Status:             galleryText(locale, status),
-				Busy:               running > 0,
-				Succeeded:          following && running == 0,
-				HideStatusText:     true,
+				Name:            prop.Str(galleryText(locale, "callGroupName")),
+				Icon:            icons.Layers(),
+				BusyIconAccent:  prefs.readBusyAccent,
+				Summary:         prop.Str(summary),
+				ExpandedSummary: prop.Str(summary),
+				Status:          prop.Str(galleryText(locale, status)),
+				Busy:            prop.Flag(running > 0),
+				Succeeded:       prop.Flag(following && running == 0),
+				HideStatusText:  prop.True,
 			}
 			if len(revealIDs) > 0 {
-				header.Status, header.Attention, header.Succeeded = galleryText(locale, "callWaiting"), true, false
+				header.Status, header.Attention, header.Succeeded = prop.Str(galleryText(locale, "callWaiting")), prop.True, prop.False
 			}
-			return card.ToolGroupOptions{Header: header, FailureText: failureText, RevealIDs: revealIDs, Filters: narrativeFilters(locale, counts, priorities)}
+			return groupSnapshot{header: header, failure: failureText, revealIDs: revealIDs, filters: narrativeFilters(locale, counts, priorities)}
 		}, nil)
-		header := toolReceipt(func() card.ToolCallOptions { return snapshot.Get().Header })
-		card.ToolGroup(state, card.ToolGroupOptions{
-			StyleFunc: prefs.readGroupStyle, Header: header,
-			FailureTextFunc:   func() string { return snapshot.Get().FailureText },
-			FollowingTextFunc: func() bool { return progress.Get().following },
-			RevealIDsFunc:     func() []string { return snapshot.Get().RevealIDs },
-			FiltersFunc:       func() []card.ToolGroupFilter { return snapshot.Get().Filters },
-			FilterLabel:       galleryText(locale, "callGroupCategories"),
-			MoreLabel:         galleryText(locale, "callGroupMore"),
-			ReadingFunc: func() bool {
+		header := toolReceipt(func() card.ToolCallOptions { return snapshot.Get().header })
+		prefs.mountToolGroup("system", state, card.ToolGroupOptions{
+			Header:        header,
+			FailureText:   func() string { return snapshot.Get().failure },
+			FollowingText: func() bool { return progress.Get().following },
+			RevealIDs:     func() []string { return snapshot.Get().revealIDs },
+			Filters:       func() []card.ToolGroupFilter { return snapshot.Get().filters },
+			FilterLabel:   prop.Str(galleryText(locale, "callGroupCategories")),
+			MoreLabel:     prop.Str(galleryText(locale, "callGroupMore")),
+			Reading: func() bool {
 				_ = progress.Get()
 				for _, i := range g.events {
 					if !d.arrived(script, i) {
@@ -538,14 +543,12 @@ func (d *toolCallStoryDemo) renderWebRow(script *narrativeScript, idx int, busy 
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	row := d.row(narrativeRowID(script, idx))
 	o := card.ToolCallOptions{
-		StyleFunc:          prefs.readCardStyle,
-		NameWidth:          nameWidth,
-		Name:               text("callHeadFetchName"),
-		Icon:               icons.Link(),
-		IconColorFunc:      prefs.iconColor("web"),
-		BusyIconAccentFunc: prefs.readBusyAccent,
-		Summary:            galleryText(c.Locale(), "callStoryWebFetch", map[string]any{"count": len(e.Web.Open)}),
-		StatusFunc:         func() string { return ternaryStr(busy(), text("callBusy"), text("callDone")) }, BusyFunc: busy, HideStatusTextFunc: busy, SucceededFunc: func() bool { return !busy() },
+		NameWidth:      nameWidth,
+		Name:           prop.Str(text("callHeadFetchName")),
+		Icon:           icons.Link(),
+		BusyIconAccent: prefs.readBusyAccent,
+		Summary:        prop.Str(galleryText(c.Locale(), "callStoryWebFetch", map[string]any{"count": len(e.Web.Open)})),
+		Status:         func() string { return ternaryStr(busy(), text("callBusy"), text("callDone")) }, Busy: busy, HideStatusText: busy, Succeeded: func() bool { return !busy() },
 	}
 	o.Detail = func() {
 		targets := "open:\n"
@@ -557,7 +560,7 @@ func (d *toolCallStoryDemo) renderWebRow(script *narrativeScript, idx int, busy 
 			toolCallNotice(text("callFeedbackBlock"), text("callGroupAwaitOutput"))
 		}, func() { row.block("output", text("callFeedbackBlock"), "", e.Web.Output, false) })
 	}
-	node := card.ToolCall(toolOpen(&row.open), o)
+	node := prefs.mountToolCall("web", toolOpen(&row.open), o)
 	storyRowEnterTransition(node, d.elapsed-e.At < 180 && d.playing)
 }
 
@@ -577,22 +580,15 @@ func (d *toolCallStoryDemo) renderPlanRow(script *narrativeScript, idx int, busy
 	row := d.row(narrativeRowID(script, idx))
 	mark := toolCallPlanMark(steps.completed(), len(steps))
 	o := card.ToolCallOptions{
-		StyleFunc:          prefs.readCardStyle,
-		NameWidth:          nameWidth,
-		Name:               text("callPlanName"),
-		Icon:               icons.ListTodo(),
-		IconColorFunc:      prefs.iconColor("plan"),
-		BusyIconAccentFunc: prefs.readBusyAccent,
-		Summary:            steps.summary(locale, previous),
-		StatusFunc:         func() string { return ternaryStr(busy(), text("callBusy"), text("callPlanRecorded")) },
-		HideStatusTextFunc: busy, BusyFunc: busy, SucceededFunc: func() bool { return !busy() },
-		ResultMarkFunc: func() func() {
-			if busy() {
-				return nil
-			}
-			return mark
-		},
-		Detail: func() { steps.render() },
+		NameWidth:      nameWidth,
+		Name:           prop.Str(text("callPlanName")),
+		Icon:           icons.ListTodo(),
+		BusyIconAccent: prefs.readBusyAccent,
+		Summary:        prop.Str(steps.summary(locale, previous)),
+		Status:         func() string { return ternaryStr(busy(), text("callBusy"), text("callPlanRecorded")) },
+		HideStatusText: busy, Busy: busy, Succeeded: func() bool { return !busy() },
+		ResultMark: mark,
+		Detail:     func() { steps.render() },
 	}
 	if note := script.planNote(idx, locale); note != "" {
 		o.Detail = func() {
@@ -605,7 +601,7 @@ func (d *toolCallStoryDemo) renderPlanRow(script *narrativeScript, idx int, busy
 			})
 		}
 	}
-	node := card.ToolCall(toolOpen(&row.open), o)
+	node := prefs.mountToolCall("plan", toolOpen(&row.open), o)
 	storyRowEnterTransition(node, d.elapsed-e.At < 180 && d.playing)
 }
 
@@ -627,7 +623,7 @@ func (d *toolCallStoryDemo) renderCompaction(script *narrativeScript, idx int, n
 	})
 	busy := ui.NewMemo(func() bool { _ = *pos.Get(); return d.busy(script, idx) || live.Get() })
 	duration := time.Duration(e.Real) * time.Millisecond
-	d.compactionReading.render(busy.Get, func(running bool) card.ToolCallOptions {
+	d.compactionReading.render(prefs, busy.Get, func(running bool) card.ToolCallOptions {
 		return compactionOptions(nameWidth, e.Before, e.After, duration, running, prefs, func() { d.compactionRestart = true; tick() })
 	}, func() time.Duration { return duration })
 }

@@ -3,7 +3,7 @@ package pathpicker
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -199,27 +199,25 @@ type ConfirmEvent struct {
 // Options configures directory browsing, filtering, creation policy, places,
 // and host callbacks shared by [Browser], [PathPickerDialog], and [PathInput].
 // Zero values resolve to ModeDirectory, CreateExplicit, and PathStyleAuto.
-// Each non-nil Func field supplies the current value in place of its static
-// counterpart. Use signal reads in these functions to follow live changes.
+// Chain native Element.Disabled on the returned element or an ancestor to
+// disable the picker, and configure reduced motion via theme.WithReducedMotion
+// or motion.Adopt.
 type Options struct {
-	host *binding
-	// StateFunc selects the live state, including nil, ahead of the constructor argument.
-	StateFunc                func() *State
 	Mode                     Mode
 	ShowFilesInDirectoryMode bool
 	AllowedExtensions        []string
 	CreatePolicy             CreatePolicy
 	PathStyle                PathStyle
 
-	Title           string
-	ContextSubtitle string
-	Placeholder     string
-	ConfirmLabel    string
+	Title           prop.Text
+	ContextSubtitle prop.Text
+	Placeholder     prop.Text
+	ConfirmLabel    prop.Text
 
-	HomePath  string
-	Shortcuts []Place
-	Favorites []Place
-	Recent    []Place
+	HomePath  prop.Text
+	Shortcuts func() []Place
+	Favorites func() []Place
+	Recent    func() []Place
 
 	OnLoadDirectory   func(LoadRequest)
 	OnCreateDirectory func(CreateRequest)
@@ -227,37 +225,14 @@ type Options struct {
 	OnConfirm         func(ConfirmEvent)
 	OnCancel          func()
 
-	Width        float32
-	Height       float32
-	HideFooter   bool
-	Disabled     bool
-	ReduceMotion bool
+	Width      float32
+	Height     float32
+	HideFooter bool
 	// IconTint scales the semantic color concentration of directory and file
 	// entry icons from 0% neutral monochrome to 100% vivid semantic tint.
 	// The zero value uses theme.DefaultTintPercent (40%). Disabled and
 	// non-selectable context rows remain monochrome.
 	IconTint theme.Tint
-
-	// Reactive overrides take precedence over their static counterparts.
-	ModeFunc                     func() Mode
-	ShowFilesInDirectoryModeFunc func() bool
-	AllowedExtensionsFunc        func() []string
-	CreatePolicyFunc             func() CreatePolicy
-	PathStyleFunc                func() PathStyle
-	TitleFunc                    func() string
-	ContextSubtitleFunc          func() string
-	PlaceholderFunc              func() string
-	ConfirmLabelFunc             func() string
-	HomePathFunc                 func() string
-	ShortcutsFunc                func() []Place
-	FavoritesFunc                func() []Place
-	RecentFunc                   func() []Place
-	WidthFunc                    func() float32
-	HeightFunc                   func() float32
-	HideFooterFunc               func() bool
-	DisabledFunc                 func() bool
-	ReduceMotionFunc             func() bool
-	IconTintFunc                 func() theme.Tint
 }
 
 // DialogOptions configures [PathPickerDialog]. Width defaults to 720 DIP and
@@ -265,67 +240,25 @@ type Options struct {
 type DialogOptions struct {
 	Options
 	MaxHeight float32
-
-	// Reactive overrides take precedence over their static counterparts.
-	OpenFunc      func() *ui.Signal[bool]
-	MaxHeightFunc func() float32
 }
 
 // InputOptions configures the inline [PathInput] form field and its anchored
 // completion popover and browse dialog.
 type InputOptions struct {
 	Options
-	Label            string
-	DialogTitle      string
+	Label            prop.Text
+	DialogTitle      prop.Text
 	Compact          bool
-	ReadOnly         bool
-	Invalid          bool
+	ReadOnly         prop.Bool
+	Invalid          prop.Bool
 	HideBrowseButton bool
 	MaxSuggestions   int
 	OnChange         func(path string)
-
-	// Reactive overrides take precedence over their static counterparts.
-	ValueFunc            func() *ui.Signal[string]
-	LabelFunc            func() string
-	DialogTitleFunc      func() string
-	CompactFunc          func() bool
-	ReadOnlyFunc         func() bool
-	InvalidFunc          func() bool
-	HideBrowseButtonFunc func() bool
-	MaxSuggestionsFunc   func() int
 }
 
-func (o Options) resolve() Options {
-	o.Mode = readers.Resolve(o.Mode, o.ModeFunc)
-	o.ShowFilesInDirectoryMode = readers.Resolve(o.ShowFilesInDirectoryMode, o.ShowFilesInDirectoryModeFunc)
-	o.AllowedExtensions = readers.Resolve(o.AllowedExtensions, o.AllowedExtensionsFunc)
-	o.CreatePolicy = readers.Resolve(o.CreatePolicy, o.CreatePolicyFunc)
-	o.PathStyle = readers.Resolve(o.PathStyle, o.PathStyleFunc)
-	o.Title = readers.Resolve(o.Title, o.TitleFunc)
-	o.ContextSubtitle = readers.Resolve(o.ContextSubtitle, o.ContextSubtitleFunc)
-	o.Placeholder = readers.Resolve(o.Placeholder, o.PlaceholderFunc)
-	o.ConfirmLabel = readers.Resolve(o.ConfirmLabel, o.ConfirmLabelFunc)
-	o.HomePath = readers.Resolve(o.HomePath, o.HomePathFunc)
-	o.Shortcuts = readers.Resolve(o.Shortcuts, o.ShortcutsFunc)
-	o.Favorites = readers.Resolve(o.Favorites, o.FavoritesFunc)
-	o.Recent = readers.Resolve(o.Recent, o.RecentFunc)
-	o.Width = readers.Resolve(o.Width, o.WidthFunc)
-	o.Height = readers.Resolve(o.Height, o.HeightFunc)
-	o.HideFooter = readers.Resolve(o.HideFooter, o.HideFooterFunc)
-	o.Disabled = readers.Resolve(o.Disabled, o.DisabledFunc)
-	o.ReduceMotion = readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc)
-	o.IconTint = readers.Resolve(o.IconTint, o.IconTintFunc)
-	return o
-}
-
-func (o InputOptions) resolve() InputOptions {
-	o.Options = o.Options.resolve()
-	o.Label = readers.Resolve(o.Label, o.LabelFunc)
-	o.DialogTitle = readers.Resolve(o.DialogTitle, o.DialogTitleFunc)
-	o.Compact = readers.Resolve(o.Compact, o.CompactFunc)
-	o.ReadOnly = readers.Resolve(o.ReadOnly, o.ReadOnlyFunc)
-	o.Invalid = readers.Resolve(o.Invalid, o.InvalidFunc)
-	o.HideBrowseButton = readers.Resolve(o.HideBrowseButton, o.HideBrowseButtonFunc)
-	o.MaxSuggestions = readers.Resolve(o.MaxSuggestions, o.MaxSuggestionsFunc)
-	return o
+func readPlaces(fn func() []Place) []Place {
+	if fn == nil {
+		return nil
+	}
+	return fn()
 }

@@ -133,8 +133,8 @@ func renderFileIconsCard(_ *State) {
 
 func (s *State) settingsSectionCard() {
 	label := browserLabel("settingsDemoAutoSave")
-	settings.Section(settings.SectionOptions{TitleFunc: browserLabel("settingsDemoSecGeneral")}, func(sc *settings.Scope) {
-		sc.Row(settings.RowOptions{TitleFunc: label}, func() {
+	settings.Section(settings.SectionOptions{Title: browserLabel("settingsDemoSecGeneral")}, func(sc *settings.Scope) {
+		sc.Row(settings.RowOptions{Title: label}, func() {
 			if s.cardExamples.autoSave == nil {
 				s.cardExamples.autoSave = ui.NewSignal(false)
 			}
@@ -156,7 +156,7 @@ func (s *State) settingsSubnavCard() {
 		s.cardExamples.settingsTab = ui.NewSignal("")
 	}
 	settings.SubNavLayout(s.cardExamples.settingsTab, items, settings.SubNavOptions{
-		LabelFunc: browserLabel("settingsDemoProviderTitle"), Orientation: settings.SubNavHorizontal, ViewportHeight: 128,
+		Label: browserLabel("settingsDemoProviderTitle"), Orientation: settings.SubNavHorizontal, ViewportHeight: 128,
 	}, func(id string) {
 		title, description := "settingsDemoModelsSec", "settingsDemoModelsSecDesc"
 		if id == "account" {
@@ -171,9 +171,9 @@ func (s *State) settingsSubnavCard() {
 
 func (s *State) settingsAppearanceCard() {
 	tok := theme.TokensOf()
-	settings.Section(settings.SectionOptions{TitleFunc: browserLabel("appearancePageTitle")}, func(sc *settings.Scope) {
+	settings.Section(settings.SectionOptions{Title: browserLabel("appearancePageTitle")}, func(sc *settings.Scope) {
 		sc.Row(settings.RowOptions{
-			TitleFunc: browserLabel("appearanceModeTitle"),
+			Title: browserLabel("appearanceModeTitle"),
 		}, func() {
 			ui.Text(func() string { return appearance.ContextSummary(s.liveSettings()) }).
 				Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), paintutil.MicroSize(tok), paintutil.SecondaryText(tok), style.MaxWidth(148), style.SingleLine(true), style.Ellipsis("…"))

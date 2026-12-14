@@ -88,16 +88,16 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
 				card.ToolCall(open, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Command",
+					Name:               prop.Str("Command"),
 					NameWidth:          84,
 					Icon:               icons.Terminal(),
-					SummaryFunc:        summary.Get,
-					ElapsedFunc:        elapsed.Get,
-					Status:             "Running",
-					HideStatusText:     true,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      succeeded.Get,
-					ActivityMarkerOnly: true,
+					Summary:            summary.Get,
+					Elapsed:            elapsed.Get,
+					Status:             prop.Str("Running"),
+					HideStatusText:     prop.True,
+					Busy:               busy.Get,
+					Succeeded:          succeeded.Get,
+					ActivityMarkerOnly: prop.True,
 					Detail: func() {
 						ui.Text(output).Style(s.Height(48))
 					},
@@ -201,14 +201,14 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Command",
+					Name:               prop.Str("Command"),
 					NameWidth:          84,
 					Icon:               icons.Terminal(),
-					Summary:            "go test ./tests/card",
-					HideStatusText:     true,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      succeeded.Get,
-					ActivityMarkerOnly: true,
+					Summary:            prop.Str("go test ./tests/card"),
+					HideStatusText:     prop.True,
+					Busy:               busy.Get,
+					Succeeded:          succeeded.Get,
+					ActivityMarkerOnly: prop.True,
 				})
 			})
 		}, testkit.WithSize(420, 80), testkit.WithMode(theme.AppearanceDark))
@@ -250,28 +250,28 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 						card.ToolCall(nil, card.ToolCallOptions{
 							Style:              card.ToolCallOutlined,
-							Name:               "Command",
+							Name:               prop.Str("Command"),
 							NameWidth:          72,
 							Icon:               icons.Terminal(),
-							Elapsed:            "1.2 s",
-							BusyFunc:           busy.Get,
-							ActivityMarkerOnly: true,
-							SummaryFunc: func() string {
+							Elapsed:            prop.Str("1.2 s"),
+							Busy:               busy.Get,
+							ActivityMarkerOnly: prop.True,
+							Summary: func() string {
 								if busy.Get() {
 									return "Running narrow workspace operation..."
 								}
 								return tc.endSummary
 							},
-							StatusFunc: func() string {
+							Status: func() string {
 								if busy.Get() {
 									return "Running"
 								}
 								return tc.endStatus
 							},
-							FailedFunc: func() bool {
+							Failed: func() bool {
 								return !busy.Get() && tc.failed
 							},
-							StatusIconFunc: func() *ui.SVG {
+							StatusIcon: func() *ui.SVG {
 								if busy.Get() {
 									return nil
 								}
@@ -319,13 +319,13 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 		h := testkit.New(t, func() {
 			card.ToolCall(nil, card.ToolCallOptions{
 				Style:              card.ToolCallOutlined,
-				Name:               "Command",
+				Name:               prop.Str("Command"),
 				Icon:               icons.Terminal(),
-				SummaryFunc:        summary.Get,
-				HideStatusText:     true,
-				BusyFunc:           busy.Get,
-				SucceededFunc:      succeeded.Get,
-				ActivityMarkerOnly: true,
+				Summary:            summary.Get,
+				HideStatusText:     prop.True,
+				Busy:               busy.Get,
+				Succeeded:          succeeded.Get,
+				ActivityMarkerOnly: prop.True,
 			})
 		}, testkit.WithSize(420, 72), testkit.WithReduceMotion(true))
 		tt := h.Tester
@@ -356,14 +356,14 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Command",
+					Name:               prop.Str("Command"),
 					NameWidth:          76,
 					Icon:               staticIcon,
-					SummaryFunc:        summary.Get,
-					StatusFunc:         status.Get,
-					BusyFunc:           busy.Get,
-					FailedFunc:         failed.Get,
-					ActivityMarkerOnly: true,
+					Summary:            summary.Get,
+					Status:             status.Get,
+					Busy:               busy.Get,
+					Failed:             failed.Get,
+					ActivityMarkerOnly: prop.True,
 				})
 			})
 		}, testkit.WithSize(420, 72), testkit.WithMode(theme.AppearanceDark))
@@ -408,13 +408,13 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Command",
+					Name:               prop.Str("Command"),
 					Icon:               staticIcon,
-					Summary:            "rm -rf dist",
-					StatusFunc:         status.Get,
-					BusyFunc:           busy.Get,
-					AttentionFunc:      attention.Get,
-					ActivityMarkerOnly: true,
+					Summary:            prop.Str("rm -rf dist"),
+					Status:             status.Get,
+					Busy:               busy.Get,
+					Attention:          attention.Get,
+					ActivityMarkerOnly: prop.True,
 				})
 			})
 		}, testkit.WithSize(420, 72), testkit.WithMode(theme.AppearanceDark))
@@ -452,21 +452,21 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 						card.ToolCall(nil, card.ToolCallOptions{
 							Style:              card.ToolCallOutlined,
-							Name:               "Command",
+							Name:               prop.Str("Command"),
 							NameWidth:          76,
 							Icon:               staticIcon,
-							SummaryFunc:        summary.Get,
-							HideStatusText:     true,
-							BusyFunc:           busy.Get,
-							SucceededFunc:      succeeded.Get,
-							ActivityMarkerOnly: true,
-							StatusIconFunc: func() *ui.SVG {
+							Summary:            summary.Get,
+							HideStatusText:     prop.True,
+							Busy:               busy.Get,
+							Succeeded:          succeeded.Get,
+							ActivityMarkerOnly: prop.True,
+							StatusIcon: func() *ui.SVG {
 								if useDecor.Get() {
 									return tc.icon
 								}
 								return nil
 							},
-							StatusColorFunc: func() s.Color {
+							StatusColor: func() s.Color {
 								if useDecor.Get() && tc.color {
 									return tok.Get().Text.Secondary
 								}
@@ -515,15 +515,15 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolGroup(gs, card.ToolGroupOptions{
-					FollowingText: true,
+					FollowingText: prop.True,
 					Header: card.ToolCallOptions{
-						Name:               "Process",
+						Name:               prop.Str("Process"),
 						Icon:               icons.Layers(),
-						Summary:            "1 running",
-						Status:             "Working",
-						Busy:               true,
-						HideStatusText:     true,
-						ActivityMarkerOnly: true,
+						Summary:            prop.Str("1 running"),
+						Status:             prop.Str("Working"),
+						Busy:               prop.True,
+						HideStatusText:     prop.True,
+						ActivityMarkerOnly: prop.True,
 					},
 					Rows: func() {
 						ui.Text("Child task")
@@ -557,16 +557,16 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Command",
+					Name:               prop.Str("Command"),
 					NameWidth:          76,
 					Icon:               icons.Terminal(),
-					SummaryFunc:        summary.Get,
-					StatusFunc:         status.Get,
-					HideStatusTextFunc: succeeded.Get,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      succeeded.Get,
-					FailedFunc:         failed.Get,
-					ActivityMarkerOnly: true,
+					Summary:            summary.Get,
+					Status:             status.Get,
+					HideStatusText:     succeeded.Get,
+					Busy:               busy.Get,
+					Succeeded:          succeeded.Get,
+					Failed:             failed.Get,
+					ActivityMarkerOnly: prop.True,
 				})
 			})
 		}, testkit.WithSize(420, 72), testkit.WithMode(theme.AppearanceDark))
@@ -608,15 +608,15 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Question",
+					Name:               prop.Str("Question"),
 					NameWidth:          76,
 					Icon:               icons.MessageCircle(),
-					Summary:            "Send the report after review",
-					StatusFunc:         status.Get,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      succeeded.Get,
-					ActivityMarkerOnly: true,
-					StatusColorFunc: func() s.Color {
+					Summary:            prop.Str("Send the report after review"),
+					Status:             status.Get,
+					Busy:               busy.Get,
+					Succeeded:          succeeded.Get,
+					ActivityMarkerOnly: prop.True,
+					StatusColor: func() s.Color {
 						if busy.Get() {
 							return s.Palette.Focus
 						}
@@ -671,19 +671,19 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Edit",
+					Name:               prop.Str("Edit"),
 					NameWidth:          72,
 					Icon:               icons.FilePenLine(),
-					SummaryFunc:        summary.Get,
-					HideStatusText:     true,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      succeeded.Get,
-					ActivityMarkerOnly: true,
+					Summary:            summary.Get,
+					HideStatusText:     prop.True,
+					Busy:               busy.Get,
+					Succeeded:          succeeded.Get,
+					ActivityMarkerOnly: prop.True,
 					ResultMark: func() {
 						resultMarkMounts++
 						ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.Background(s.Palette.Accent))
 					},
-					TrailingActionFunc: func() *card.ToolCallAction {
+					TrailingAction: func() *card.ToolCallAction {
 						if !withTrailing.Get() {
 							return nil
 						}
@@ -729,21 +729,23 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(open, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
-					Name:               "Edit",
-					NameWidth:          64,
-					Icon:               icons.FilePenLine(),
-					SummaryFunc:        summary.Get,
-					ExpandedSummary:    expandedSummary,
-					OnOpenSummary:      func() { opened++ },
-					OpenSummaryLabel:   "Open file",
-					DiffStats:          &card.ToolCallDiffStats{Added: 12},
-					TrailingAction:     &card.ToolCallAction{Icon: icons.FileDiff(), Label: "Open diff", OnClick: func() {}},
-					Elapsed:            "0.4 s",
-					HideStatusText:     true,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      succeeded.Get,
-					ActivityMarkerOnly: true,
+					Style:            card.ToolCallOutlined,
+					Name:             prop.Str("Edit"),
+					NameWidth:        64,
+					Icon:             icons.FilePenLine(),
+					Summary:          summary.Get,
+					ExpandedSummary:  prop.Str(expandedSummary),
+					OnOpenSummary:    func() { opened++ },
+					OpenSummaryLabel: prop.Str("Open file"),
+					DiffStats:        func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 12} },
+					TrailingAction: func() *card.ToolCallAction {
+						return &card.ToolCallAction{Icon: icons.FileDiff(), Label: "Open diff", OnClick: func() {}}
+					},
+					Elapsed:            prop.Str("0.4 s"),
+					HideStatusText:     prop.True,
+					Busy:               busy.Get,
+					Succeeded:          succeeded.Get,
+					ActivityMarkerOnly: prop.True,
 					Detail:             func() { ui.Text("diff body") },
 				})
 			})
@@ -817,13 +819,13 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 						o := card.ToolCallOptions{
 							Style:              card.ToolCallOutlined,
-							Name:               "Command",
+							Name:               prop.Str("Command"),
 							Icon:               icons.Terminal(),
-							SummaryFunc:        summary.Get,
-							StatusFunc:         status.Get,
-							BusyFunc:           busy.Get,
-							FailedFunc:         failed.Get,
-							ActivityMarkerOnly: true,
+							Summary:            summary.Get,
+							Status:             status.Get,
+							Busy:               busy.Get,
+							Failed:             failed.Get,
+							ActivityMarkerOnly: prop.True,
 						}
 						var exp *ui.Signal[bool]
 						if mode == "disclosure" || mode == "link" {
@@ -832,7 +834,7 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 						}
 						if mode == "link" {
 							o.OnOpenSummary = func() {}
-							o.OpenSummaryLabel = "Open result"
+							o.OpenSummaryLabel = prop.Str("Open result")
 						}
 						card.ToolCall(exp, o)
 					})
@@ -895,14 +897,14 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 			).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallQuiet,
-					Name:               "Command",
+					Name:               prop.Str("Command"),
 					Icon:               icons.Terminal(),
-					Summary:            "Check arc",
-					Status:             "Running",
-					HideStatusText:     true,
-					BusyFunc:           busy.Get,
-					StatusIconFunc:     statusIcon.Get,
-					ActivityMarkerOnly: true,
+					Summary:            prop.Str("Check arc"),
+					Status:             prop.Str("Running"),
+					HideStatusText:     prop.True,
+					Busy:               busy.Get,
+					StatusIcon:         statusIcon.Get,
+					ActivityMarkerOnly: prop.True,
 				})
 				spinner.Spinner(spinner.Options{
 					Size:  spinner.Small,
@@ -949,7 +951,7 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		}
 	})
 
-	t.Run("late TrailingAction 80ms mid-handoff keeps ResultMark mounted once and standalone ToolCallHeader preserves handoff", func(t *testing.T) {
+	t.Run("late TrailingAction 80ms mid-handoff keeps ResultMark mounted once", func(t *testing.T) {
 		busy := ui.NewSignal(true)
 		succeeded := ui.NewSignal(false)
 		withTrailing := ui.NewSignal(false)
@@ -959,19 +961,19 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Edit",
+					Name:               prop.Str("Edit"),
 					NameWidth:          72,
 					Icon:               icons.FilePenLine(),
-					SummaryFunc:        summary.Get,
-					HideStatusText:     true,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      succeeded.Get,
-					ActivityMarkerOnly: true,
+					Summary:            summary.Get,
+					HideStatusText:     prop.True,
+					Busy:               busy.Get,
+					Succeeded:          succeeded.Get,
+					ActivityMarkerOnly: prop.True,
 					ResultMark: func() {
 						resultMarkMounts++
 						ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.Background(s.Palette.Accent))
 					},
-					TrailingActionFunc: func() *card.ToolCallAction {
+					TrailingAction: func() *card.ToolCallAction {
 						if !withTrailing.Get() {
 							return nil
 						}
@@ -1003,62 +1005,6 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		if tt.FrameRequested() || tt.Timers() != 0 || resultMarkMounts != 1 {
 			t.Fatalf("late TrailingAction did not settle cleanly (req=%v timers=%d mounts=%d)", tt.FrameRequested(), tt.Timers(), resultMarkMounts)
 		}
-
-		hdrBusy := ui.NewSignal(true)
-		hdrSucceeded := ui.NewSignal(false)
-		hdrTrailing := ui.NewSignal(false)
-		hdrSummary := ui.NewSignal("Running standalone...")
-		hdrOpen := ui.NewSignal(false)
-		hdrResultMarkMounts := 0
-		hdrH := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
-				card.ToolCallHeader(hdrOpen, card.ToolCallOptions{
-					Name:               "Command",
-					NameWidth:          72,
-					Icon:               icons.Terminal(),
-					SummaryFunc:        hdrSummary.Get,
-					HideStatusText:     true,
-					BusyFunc:           hdrBusy.Get,
-					SucceededFunc:      hdrSucceeded.Get,
-					ActivityMarkerOnly: true,
-					ResultMark: func() {
-						hdrResultMarkMounts++
-						ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.Background(s.Palette.Accent))
-					},
-					TrailingActionFunc: func() *card.ToolCallAction {
-						if !hdrTrailing.Get() {
-							return nil
-						}
-						return &card.ToolCallAction{
-							Icon:    icons.FileDiff(),
-							Label:   "Open diff",
-							OnClick: func() {},
-						}
-					},
-				})
-			})
-		}, testkit.WithSize(420, 72), testkit.WithMode(theme.AppearanceDark))
-		hdrTT := hdrH.Tester
-		hdrBusy.Set(false)
-		hdrSucceeded.Set(true)
-		hdrSummary.Set("Standalone done")
-		hdrTT.Frame()
-		if !hdrTT.FrameRequested() && hdrTT.Timers() == 0 && !hdrTT.Animating() {
-			t.Fatal("standalone ToolCallHeader dropped status handoff on completion")
-		}
-		hdrTT.Advance(80 * time.Millisecond)
-		if hdrResultMarkMounts != 1 {
-			t.Fatalf("standalone ResultMark mounted %d times before late TrailingAction, want 1", hdrResultMarkMounts)
-		}
-		hdrTrailing.Set(true)
-		hdrTT.Frame()
-		if hdrResultMarkMounts != 1 {
-			t.Fatalf("standalone ToolCallHeader remounted ResultMark when TrailingAction was added 80ms mid-handoff (%d mounts, want 1)", hdrResultMarkMounts)
-		}
-		hdrTT.Advance(700 * time.Millisecond)
-		if hdrTT.FrameRequested() || hdrTT.Timers() != 0 || hdrResultMarkMounts != 1 {
-			t.Fatalf("standalone ToolCallHeader did not settle cleanly (req=%v timers=%d mounts=%d)", hdrTT.FrameRequested(), hdrTT.Timers(), hdrResultMarkMounts)
-		}
 	})
 
 	t.Run("late ExpandedSummary on an already-open card cancels an in-flight summary roll", func(t *testing.T) {
@@ -1070,16 +1016,16 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(open, card.ToolCallOptions{
-					Style:               card.ToolCallOutlined,
-					Name:                "Command",
-					Icon:                icons.Terminal(),
-					SummaryFunc:         summary.Get,
-					ExpandedSummaryFunc: expandedSummary.Get,
-					HideStatusText:      true,
-					BusyFunc:            busy.Get,
-					SucceededFunc:       succeeded.Get,
-					ActivityMarkerOnly:  true,
-					Detail:              func() { ui.Text("detail") },
+					Style:              card.ToolCallOutlined,
+					Name:               prop.Str("Command"),
+					Icon:               icons.Terminal(),
+					Summary:            summary.Get,
+					ExpandedSummary:    expandedSummary.Get,
+					HideStatusText:     prop.True,
+					Busy:               busy.Get,
+					Succeeded:          succeeded.Get,
+					ActivityMarkerOnly: prop.True,
+					Detail:             func() { ui.Text("detail") },
 				})
 			})
 		}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceDark))
@@ -1105,13 +1051,13 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Command",
+					Name:               prop.Str("Command"),
 					Icon:               icons.Terminal(),
-					Summary:            "Short summary",
-					ExpandedSummary:    "Visible expanded summary",
-					Status:             "Done",
-					Succeeded:          true,
-					ActivityMarkerOnly: true,
+					Summary:            prop.Str("Short summary"),
+					ExpandedSummary:    prop.Str("Visible expanded summary"),
+					Status:             prop.Str("Done"),
+					Succeeded:          prop.True,
+					ActivityMarkerOnly: prop.True,
 					Detail:             func() { ui.Text("body") },
 				})
 			})
@@ -1135,13 +1081,13 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() {
 					card.ToolCall(open, card.ToolCallOptions{
 						Style:              card.ToolCallOutlined,
-						Name:               "Command",
+						Name:               prop.Str("Command"),
 						Icon:               icons.Terminal(),
-						SummaryFunc:        summary.Get,
-						HideStatusText:     true,
-						BusyFunc:           busy.Get,
-						SucceededFunc:      succeeded.Get,
-						ActivityMarkerOnly: true,
+						Summary:            summary.Get,
+						HideStatusText:     prop.True,
+						Busy:               busy.Get,
+						Succeeded:          succeeded.Get,
+						ActivityMarkerOnly: prop.True,
 						Detail: func() {
 							ui.Box().Style(s.Width(s.Fill), s.Height(480))
 						},

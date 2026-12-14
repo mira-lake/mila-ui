@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // The native /recap result arrives as a single summary with an optional Next.
@@ -90,69 +91,96 @@ func (r *recapReplay) renderReceipt(nameWidth float32, source func() inventoryMa
 			tick()
 		}
 	})
-	ui.DynamicOn(state.Get, func(reader *card.RecapState) {
+	type recapKey struct {
+		reader    *card.RecapState
+		hasDetail bool
+		chrome    toolCallChromeKey
+	}
+	ui.DynamicOn(func() recapKey {
+		data := material.Get()
+		status := data.Status
+		if live.Get() {
+			status = "running"
+		}
+		return recapKey{
+			reader:    state.Get(),
+			hasDetail: status == "completed" && data.hasSummary,
+			chrome:    prefs.readChrome("system"),
+		}
+	}, func(k recapKey) {
 		receipt := readers.MemoFunc(func() card.ToolCallOptions {
 			data := material.Get()
 			m := data.inventoryMaterial
 			if live.Get() {
 				m.Status = "running"
 			}
-			o := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, Name: galleryText(c.Locale(), "callHeadRecapName"), NameWidth: nameWidth, Icon: icons.BookOpenText(), IconColorFunc: prefs.iconColor("system"), BusyIconAccentFunc: prefs.readBusyAccent, Summary: m.Provider,
-				Status: galleryText(c.Locale(), inventoryStatus(m))}
+			o := card.ToolCallOptions{
+				Name:           prop.Str(galleryText(c.Locale(), "callHeadRecapName")),
+				NameWidth:      nameWidth,
+				Icon:           icons.BookOpenText(),
+				BusyIconAccent: prefs.readBusyAccent,
+				Summary:        prop.Str(m.Provider),
+				Status:         prop.Str(galleryText(c.Locale(), inventoryStatus(m))),
+			}
 			applyToolCallOutcome(&o, m.Status)
-			if o.Busy || m.Status == "starting" || m.Status == "submitted" {
-				o.Busy, o.HideStatusText = true, true
-				o.Summary = galleryText(c.Locale(), "callRecapGenerating")
-				o.Status = galleryText(c.Locale(), "callBusy")
+			if prop.ReadBool(o.Busy) || m.Status == "starting" || m.Status == "submitted" {
+				o.Busy, o.HideStatusText = prop.True, prop.True
+				o.Summary = prop.Str(galleryText(c.Locale(), "callRecapGenerating"))
+				o.Status = prop.Str(galleryText(c.Locale(), "callBusy"))
 			} else if m.Status == "completed" && data.hasSummary {
-				var onReplay func()
 				if data.duration > 0 {
-					o.Elapsed = toolCallElapsed(data.duration)
-					onReplay = func() { r.restart = true; tick() }
+					o.Elapsed = prop.Str(toolCallElapsed(data.duration))
 				}
-				setRecapDetail(&o, m, onReplay)
+				o.Summary = prop.Str(m.recap.Summary)
+				o.ExpandedSummary = prop.Str(m.Provider)
 			} else if m.Status == "completed" {
-				o.Summary = galleryText(c.Locale(), "callRecapMissing")
+				o.Summary = prop.Str(galleryText(c.Locale(), "callRecapMissing"))
 			} else if m.Status == "interrupted" {
-				o.Status = galleryText(c.Locale(), "tcInterrupted")
+				o.Status = prop.Str(galleryText(c.Locale(), "tcInterrupted"))
 			} else if m.Status == "unknown" || m.Status == "" {
-				o.Status = galleryText(c.Locale(), "tcUnknown")
-				o.StatusIcon = icons.CircleDashed()
+				o.Status = prop.Str(galleryText(c.Locale(), "tcUnknown"))
+				o.StatusIcon = icons.CircleDashed
 			}
 			return o
 		}, nil)
 		o := toolReceipt(receipt.Get)
-		o.Detail = nil
-		o.DetailFunc = func() func() { return receipt.Get().Detail }
-		card.Recap(reader, o)
+		o.Style, o.IconTone, o.IconTint = k.chrome.style, k.chrome.tone, k.chrome.tint
+		if k.hasDetail {
+			o.Detail = func() {
+				data := material.Peek()
+				var onReplay func()
+				if data.duration > 0 {
+					onReplay = func() { r.restart = true; tick() }
+				}
+				renderRecapDetail(data.inventoryMaterial, onReplay)
+			}
+		}
+		card.Recap(k.reader, o)
 	})
 }
 
-func setRecapDetail(o *card.ToolCallOptions, m inventoryMaterial, onReplay func()) {
-	o.Summary, o.ExpandedSummary = m.recap.Summary, m.Provider
+func renderRecapDetail(m inventoryMaterial, onReplay func()) {
+	c := ui.Current()
 	hasNext := strings.TrimSpace(m.recap.Next) != ""
-	o.Detail = func() {
-		c := ui.Current()
-		ui.Text(m.recap.Summary).Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(14), s.LineHeight(1.5)).Selectable().PreserveSpaces()
-		if !hasNext && onReplay == nil {
-			return
-		}
-
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.BorderColor(s.Palette.Border.Alpha(.34)), s.BorderWidth(1, 0, 0, 0)).Style(s.Padding(6, 0, 0, 0)).
-			Children(func() {
-				if hasNext {
-					ui.Row().Style(s.Padding(1.5, 6), s.Radius(4), s.Background(s.Palette.Focus.Alpha(.13)), s.BorderWidth(1), s.BorderColor(s.Palette.Focus.Alpha(.24)), s.NoShrink(true)).Children(func() {
-						ui.Text(galleryText(c.Locale(), "callRecapNext")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(func() s.Color { t := c.Theme(); return t.Focus.Mix(t.Text, .32) }))
-					})
-					ui.Text(m.recap.Next).Style(s.MinWidth(0), s.Grow(1), s.FontSize(13)).Selectable().PreserveSpaces()
-				} else {
-					ui.Box().Style(s.Grow(1))
-				}
-				if onReplay != nil {
-					label := galleryText(c.Locale(), "callRecapReplay")
-					button.IconButton(label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
-						Style(s.NoShrink(true), s.Width(26), s.Height(26)).Tooltip(label).OnClick(onReplay)
-				}
-			})
+	ui.Text(m.recap.Summary).Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(14), s.LineHeight(1.5)).Selectable().PreserveSpaces()
+	if !hasNext && onReplay == nil {
+		return
 	}
+
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.BorderColor(s.Palette.Border.Alpha(.34)), s.BorderWidth(1, 0, 0, 0)).Style(s.Padding(6, 0, 0, 0)).
+		Children(func() {
+			if hasNext {
+				ui.Row().Style(s.Padding(1.5, 6), s.Radius(4), s.Background(s.Palette.Focus.Alpha(.13)), s.BorderWidth(1), s.BorderColor(s.Palette.Focus.Alpha(.24)), s.NoShrink(true)).Children(func() {
+					ui.Text(galleryText(c.Locale(), "callRecapNext")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(func() s.Color { t := c.Theme(); return t.Focus.Mix(t.Text, .32) }))
+				})
+				ui.Text(m.recap.Next).Style(s.MinWidth(0), s.Grow(1), s.FontSize(13)).Selectable().PreserveSpaces()
+			} else {
+				ui.Box().Style(s.Grow(1))
+			}
+			if onReplay != nil {
+				label := galleryText(c.Locale(), "callRecapReplay")
+				button.IconButton(label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).
+					Style(s.NoShrink(true), s.Width(26), s.Height(26)).Tooltip(label).OnClick(onReplay)
+			}
+		})
 }

@@ -10,46 +10,63 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Options configures an editing surface around a retained native editor.State.
-// A non-nil Func overrides its static counterpart in bindings. ReadOnlyFunc
-// drives State.ReadOnly. ModifiedFunc or Modified supplies an authoritative
-// baseline without querying Buffer.Modified. OnSave is an intent only.
-// Frameless omits the border and radius for embedding in another panel.
+// ReadOnly drives State.ReadOnly when non-nil; nil preserves State.ReadOnly.
+// Modified supplies an authoritative dirty baseline without querying
+// Buffer.Modified when non-nil; nil derives modified status from
+// Buffer.Modified. OnSave is an intent only. Frameless omits the border and
+// radius for embedding in another panel.
+//
+// Disable the editor by chaining native Element.Disabled on the returned
+// editor element or an ancestor container.
 type Options struct {
-	Title, Label         string
-	TitleFunc, LabelFunc func() string
-	Height               float32
-	HeightFunc           func() float32
+	// Title sets the header title text. Nil uses the localized default.
+	Title prop.Text
+	// Label sets the accessible name for the editor input.
+	Label prop.Text
+	// Height sets the input viewport height in DIPs when positive (320 by default).
+	Height float32
 
-	Style         codeblock.CodeStyle
-	StyleFunc     func() codeblock.CodeStyle
-	ColorMode     codeblock.CodeColorMode
-	ColorModeFunc func() codeblock.CodeColorMode
-	Theme         *editor.Theme
-	ThemeFunc     func() *editor.Theme
+	// Style selects the syntax color scheme for the editor surface.
+	Style codeblock.CodeStyle
+	// ColorMode pins light or dark mode for the editor surface.
+	ColorMode codeblock.CodeColorMode
+	// Theme optionally overrides the native syntax palette.
+	Theme *editor.Theme
 
-	Controls, Copy                                bool
-	ControlsFunc, CopyFunc                        func() bool
-	HideHeader, HideStatus, Frameless             bool
-	HideHeaderFunc, HideStatusFunc, FramelessFunc func() bool
-	Disabled                                      bool
-	DisabledFunc, ReadOnlyFunc                    func() bool
+	// Controls shows the editing toolbar with undo/redo, find, replace,
+	// go-to-line, wrap, line numbers, and folding tools.
+	Controls bool
+	// Copy adds a toolbar button that exports the normalized buffer text.
+	Copy bool
+	// HideHeader hides the header bar.
+	HideHeader bool
+	// HideStatus hides the bottom status bar.
+	HideStatus bool
+	// Frameless omits the outer frame border and corner radius.
+	Frameless bool
 
-	Modified         *bool
-	ModifiedFunc     func() bool
-	OnSave           func()
-	SaveDisabled     bool
-	SaveDisabledFunc func() bool
-	Actions          func()
+	// ReadOnly optionally drives State.ReadOnly reactively; nil preserves State.ReadOnly.
+	ReadOnly prop.Bool
+	// Modified optionally supplies an authoritative modified baseline without
+	// querying Buffer.Modified; nil derives status from Buffer.Modified.
+	Modified prop.Bool
+	// OnSave runs when the user invokes Save while editable, modified, and not SaveDisabled.
+	OnSave func()
+	// SaveDisabled disables save triggers while true.
+	SaveDisabled prop.Bool
+	// Actions builds optional host controls in the header.
+	Actions func()
 
-	// RevisionFunc publishes host changes that do not edit text, such as
+	// Revision publishes host changes that do not edit text, such as
 	// replacing State.Buffer, setting fields or language, and calling MarkSaved.
 	// Advance it after the changes. Each new revision invalidates outstanding
 	// tool presses. Ordinary typing and selection track natively.
-	RevisionFunc func() uint64
+	Revision func() uint64
 }
 
 type view struct {
@@ -57,7 +74,8 @@ type view struct {
 	o               Options
 	c               *ui.Context
 	input           ui.Element
-	probe           *paintutil.HostProbe
+	disSentinel     ui.Element
+	inputDisabled   *ui.Signal[bool]
 	version         *ui.Memo[*source]
 	modified        *ui.Memo[bool]
 	changed         *ui.Signal[uint64]
@@ -82,28 +100,34 @@ type source struct {
 	version uint64
 }
 
-func (v *view) revision() uint64 { return readers.Resolve(0, v.o.RevisionFunc) }
+func (v *view) revision() uint64 {
+	if v.o.Revision != nil {
+		return v.o.Revision()
+	}
+	return 0
+}
+
+func (v *view) revisionPeek() uint64 {
+	if v.o.Revision != nil {
+		return ui.Untrack(v.o.Revision)
+	}
+	return 0
+}
 
 func (v *view) readOnly() bool {
 	v.revision()
-	return readers.Resolve(v.st.ReadOnly, v.o.ReadOnlyFunc)
+	return prop.BoolOr(v.o.ReadOnly, v.st.ReadOnly)
 }
 
-func (v *view) disabled() bool {
-	return v.hidden.Get() || readers.Resolve(v.o.Disabled, v.o.DisabledFunc)
-}
-func (v *view) saveDisabled() bool     { return readers.Resolve(v.o.SaveDisabled, v.o.SaveDisabledFunc) }
+func (v *view) saveDisabled() bool     { return prop.ReadBool(v.o.SaveDisabled) }
 func (v *view) text(key string) string { return i18n.TextFor(i18n.ResolveLocaleIn(v.c), key, nil) }
 
 func (v *view) title() string {
-	if title := readers.Resolve(v.o.Title, v.o.TitleFunc); title != "" {
-		return title
-	}
-	return v.text("codeEditorContent")
+	return prop.TextOr(v.o.Title, v.text("codeEditorContent"))
 }
 
 func (v *view) label() string {
-	if label := readers.Resolve(v.o.Label, v.o.LabelFunc); label != "" {
+	if label := prop.ReadText(v.o.Label); label != "" {
 		return label
 	}
 	v.revision()
@@ -117,29 +141,27 @@ func (v *view) dirty() bool {
 	if v.readOnly() || v.st.Buffer == nil {
 		return false
 	}
-	if v.o.ModifiedFunc != nil {
-		return v.o.ModifiedFunc()
-	}
 	if v.o.Modified != nil {
-		return *v.o.Modified
+		return v.o.Modified()
 	}
 	return v.st.Buffer.Modified()
 }
 
 func (v *view) save() {
-	if v.available() && !v.saveDisabled() && v.dirty() {
+	ui.Flush()
+	if v.available() && !readers.PeekBool(v.o.SaveDisabled) && ui.Untrack(func() bool { return v.dirty() }) {
 		v.o.OnSave()
 	}
 }
 
 // CodeEditor mounts a native editor and returns its actual input element for
-// Focus, Ref and command routing. Keep one non-nil State per mounted view.
-// Different states can share a Buffer. Use ui.DynamicOn for a change of State.
-// A nil Buffer is initialized once. The editor never writes a file or marks it
-// saved. Height sizes only the input. Host renderers take precedence over the
-// default find and line panels. Set renderers before mounting. The panel
-// bindings and default font family live until unmount. Explicit host changes
-// survive cleanup. Call State.Refresh after programmatic caret moves.
+// Focus, Ref, Disabled, and command routing. Keep one non-nil State per mounted
+// view. Different states can share a Buffer. Use ui.DynamicOn for a change of
+// State. A nil Buffer is initialized once. The editor never writes a file or
+// marks it saved. Height sizes only the input. Host renderers take precedence
+// over the default find and line panels. Set renderers before mounting. The
+// panel bindings and default font family live until unmount. Explicit host
+// changes survive cleanup. Call State.Refresh after programmatic caret moves.
 func CodeEditor(st *editor.State, o Options) ui.Element {
 	if st == nil {
 		panic("codeeditor: CodeEditor requires a non-nil *editor.State")
@@ -150,10 +172,10 @@ func CodeEditor(st *editor.State, o Options) ui.Element {
 	c := ui.Current()
 	v := &view{
 		st: st, o: o, c: c, hidden: c.WindowHidden(),
-		changed: ui.NewSignal(uint64(0)),
-		probe:   paintutil.NewHostProbe(false, nil, nil),
-		find:    ui.NewSignal[*editor.FindBar](nil).OwnedWrite(),
-		line:    ui.NewSignal[*editor.GoToLineBar](nil).OwnedWrite(),
+		inputDisabled: ui.NewSignal(false).OwnedWrite(),
+		changed:       ui.NewSignal(uint64(0)),
+		find:          ui.NewSignal[*editor.FindBar](nil).OwnedWrite(),
+		line:          ui.NewSignal[*editor.GoToLineBar](nil).OwnedWrite(),
 	}
 	v.version = ui.NewMemoFunc(func() *source {
 		revision := v.revision()
@@ -164,26 +186,33 @@ func CodeEditor(st *editor.State, o Options) ui.Element {
 		v.version.Get()
 		return v.dirty()
 	})
-	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(v.disabled)
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	app := v.appearance(root)
 	root.Children(func() {
 		theme.WithAppearance(func() *theme.Appearance { return &app.Get().face }, func() {
 			tok := theme.TokensOf()
-			frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.Background(s.Palette.Background),
-				s.Dynamic(func() s.Attr {
-					if readers.Resolve(o.Frameless, o.FramelessFunc) {
-						return s.Attr{}
-					}
-					return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(s.Palette.Border), s.Radius(tok.Get().Radius.Card))
-				}))
+			frame := ui.Column().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Overflow(s.Clip),
+				s.Background(s.Palette.Background),
+				paintutil.CodeFrame(tok, o.Frameless, false),
+			).Disabled(v.hidden.Get)
 			if o.OnSave != nil {
-				frame.OnShortcut(ui.Ctrl, ui.KeyS, v.save).OnShortcut(ui.Cmd, ui.KeyS, v.save)
+				saveAction := func() { v.save() }
+				frame.OnShortcut(ui.Ctrl, ui.KeyS, saveAction).OnShortcut(ui.Cmd, ui.KeyS, saveAction)
 			}
 			frame.Children(func() {
-				ui.Show(func() bool { return !readers.Resolve(o.HideHeader, o.HideHeaderFunc) }, v.header)
-				ui.Show(func() bool { return readers.Resolve(o.Controls, o.ControlsFunc) }, v.toolbar)
+				if !o.HideHeader {
+					renderHeader(v)
+				}
+				if o.Controls {
+					renderToolbar(v)
+				}
 				v.mount(frame, app)
-				ui.Show(func() bool { return !readers.Resolve(o.HideStatus, o.HideStatusFunc) }, v.status)
+				if !o.HideStatus {
+					renderStatus(v)
+				}
 			})
 		}).Style(s.Width(s.Fill), s.MinWidth(0))
 	})
@@ -196,36 +225,61 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 	v.installRenderers(frame)
 	a := app.Peek()
 	st.Theme = a.syntax
-	st.ReadOnly = ui.Untrack(v.readOnly)
+	st.ReadOnly = ui.Untrack(func() bool { return v.readOnly() })
 	font := st.Font.Family
 	if font == "" {
 		st.Font.Family = a.font
 		v.installedFont = a.font
 	}
-	v.input = editor.View(st).Direction(ui.LeftToRight).Label(v.label).Style(
-		s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
-			height := readers.Resolve(v.o.Height, v.o.HeightFunc)
-			if !(height > 0 && height <= math.MaxFloat32) {
-				height = 320
-			}
-			return s.Height(height)
-		}))
-	v.bindAvailability()
-	type config struct {
-		app      *appearance
-		revision uint64
-		readOnly bool
+	height := v.o.Height
+	if !(height > 0 && height <= math.MaxFloat32) {
+		height = 320
 	}
-	readers.WatchSnapshot(func() config { return config{app.Get(), v.revision(), v.readOnly()} }, func(next, prev config) {
-		if prev.app == nil {
+	v.input = editor.View(st).
+		Direction(ui.LeftToRight).
+		Label(func() string { return v.label() }).
+		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height))
+	v.bindAvailability(frame)
+
+	var (
+		cfgInit bool
+		cfgGen  uint64
+		prevApp *appearance
+		prevRev uint64
+		prevRO  bool
+		nextApp *appearance
+		nextRev uint64
+		nextRO  bool
+	)
+	ui.OnCleanup(func() {
+		prevApp = nil
+		nextApp = nil
+	})
+	readers.WatchUint64(func() uint64 {
+		curApp := app.Get()
+		rev := v.revision()
+		ro := v.readOnly()
+		if !cfgInit {
+			cfgInit = true
+			prevApp, prevRev, prevRO = curApp, rev, ro
+			return 0
+		}
+		if curApp != prevApp || rev != prevRev || ro != prevRO {
+			nextApp, nextRev, nextRO = curApp, rev, ro
+			cfgGen++
+		}
+		return cfgGen
+	}, func(gen, _ uint64) {
+		if gen == 0 || nextApp == nil {
 			return
 		}
-		if font == "" && st.Font.Family == prev.app.font {
-			st.Font.Family = next.app.font
-			v.installedFont = next.app.font
+		if font == "" && prevApp != nil && st.Font.Family == prevApp.font {
+			st.Font.Family = nextApp.font
+			v.installedFont = nextApp.font
 		}
-		st.Theme = next.app.syntax
-		st.ReadOnly = next.readOnly
+		st.Theme = nextApp.syntax
+		st.ReadOnly = nextRO
 		st.Refresh()
+		prevApp, prevRev, prevRO = nextApp, nextRev, nextRO
 	})
 }

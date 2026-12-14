@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,45 +16,68 @@ import (
 // Keep the status sources independent. A text change does not replace the
 // mounted mark, and a hidden busy indicator does not complete a running call.
 type toolHeaderStatus struct {
-	text, failure            func() string
-	busy, failed, succeeded  func() bool
-	attention, softAttention func() bool
-	icon                     func() *ui.SVG
-	color                    func() s.Color
-	resultMark               func() readers.Slot
-	dynamicMark              bool
+	text          prop.Text
+	failure       prop.Text
+	busy          prop.Bool
+	failed        prop.Bool
+	succeeded     prop.Bool
+	attention     prop.Bool
+	softAttention prop.Bool
+	icon          func() *ui.SVG
+	color         func() s.Color
+	resultMark    func()
 }
 
-func newToolHeaderStatus(o *ToolCallOptions, failure func() string) *toolHeaderStatus {
-	if failure == nil {
-		failure = func() string { return "" }
+func newToolHeaderStatus(o *ToolCallOptions, failure prop.Text) *toolHeaderStatus {
+	return &toolHeaderStatus{
+		text:          o.Status,
+		failure:       failure,
+		busy:          o.Busy,
+		failed:        o.Failed,
+		succeeded:     o.Succeeded,
+		attention:     o.Attention,
+		softAttention: o.SoftAttention,
+		icon:          o.StatusIcon,
+		color:         o.StatusColor,
+		resultMark:    o.ResultMark,
 	}
-	st := &toolHeaderStatus{failure: failure}
-	st.text, _ = readers.Option(o.Status, o.StatusFunc)
-	st.busy, _ = readers.Option(o.Busy, o.BusyFunc)
-	st.attention, _ = readers.Option(o.Attention, o.AttentionFunc)
-	st.softAttention, _ = readers.Option(o.SoftAttention, o.SoftAttentionFunc)
-	st.failed, _ = readers.Option(o.Failed, o.FailedFunc)
-	st.succeeded, _ = readers.Option(o.Succeeded, o.SucceededFunc)
-	st.icon, _ = readers.Option(o.StatusIcon, o.StatusIconFunc)
-	st.color = readers.Live(o.StatusColor, o.StatusColorFunc)
-	st.resultMark, st.dynamicMark = readers.SlotSource(o.ResultMark, o.ResultMarkFunc)
-	return st
+}
+
+func (st *toolHeaderStatus) readText() string        { return prop.ReadText(st.text) }
+func (st *toolHeaderStatus) readFailure() string     { return prop.ReadText(st.failure) }
+func (st *toolHeaderStatus) readBusy() bool          { return prop.ReadBool(st.busy) }
+func (st *toolHeaderStatus) readFailed() bool        { return prop.ReadBool(st.failed) }
+func (st *toolHeaderStatus) readSucceeded() bool     { return prop.ReadBool(st.succeeded) }
+func (st *toolHeaderStatus) readAttention() bool     { return prop.ReadBool(st.attention) }
+func (st *toolHeaderStatus) readSoftAttention() bool { return prop.ReadBool(st.softAttention) }
+
+func (st *toolHeaderStatus) readIcon() *ui.SVG {
+	if st.icon == nil {
+		return nil
+	}
+	return st.icon()
+}
+
+func (st *toolHeaderStatus) readColor() s.Color {
+	if st.color == nil {
+		return s.Color{}
+	}
+	return st.color()
 }
 
 func (st *toolHeaderStatus) bindLabel(
 	head ui.Element, c *ui.Context, hsMemo ui.Reader[*cardcore.HeaderState],
-	readName, readElapsed func() string,
+	name, elapsed prop.Text,
 ) ui.Reader[string] {
 	statusLabelMemo := ui.NewMemo(func() string {
 		if hsMemo.Get().NeedsUnknownStatus {
 			return status.SessionStatusTextIn(c, status.SessionUnknown)
 		}
-		return st.text()
+		return st.readText()
 	})
 	head.Label(func() string {
 		hs := hsMemo.Get()
-		return cardcore.FormatHeaderLabel(readName(), hs.FullSummary, statusLabelMemo.Get(), readElapsed())
+		return cardcore.FormatHeaderLabel(prop.ReadText(name), hs.FullSummary, statusLabelMemo.Get(), prop.ReadText(elapsed))
 	})
 	return statusLabelMemo
 }
@@ -129,42 +153,42 @@ func (st *toolHeaderStatus) mountSettledMark(
 	colorsMemo ui.Reader[*toolHeaderColors],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	type markKey struct {
-		kind      cardcore.SettledMarkKind
-		resultVer uint64
-	}
-	mount.Keyed(func() markKey {
+	mount.KeyedInt(func() int {
 		hs := hsMemo.Get()
-		rm := st.resultMark()
-		sc := paintutil.TokenColor(tokens.Get(), st.color())
-		kind := cardcore.ResolveSettledMark(
+		sc := paintutil.TokenColor(tokens.Get(), st.readColor())
+		return int(cardcore.ResolveSettledMark(
 			hs.Success,
-			rm.Build != nil,
-			st.icon() != nil,
-			st.failed(),
-			st.attention(),
-			st.softAttention(),
-			st.failure() != "",
+			st.resultMark != nil,
+			st.readIcon() != nil,
+			st.readFailed(),
+			st.readAttention(),
+			st.readSoftAttention(),
+			st.readFailure() != "",
 			sc.A != 0,
-			st.text() != "",
-		)
-		var ver uint64
-		if kind == cardcore.SettledMarkResult && st.dynamicMark {
-			ver = rm.Version
-		}
-		return markKey{kind: kind, resultVer: ver}
-	}, func(k markKey) {
-		switch k.kind {
+			st.readText() != "",
+		))
+	}, func(rawKind int) {
+		switch cardcore.SettledMarkKind(rawKind) {
 		case cardcore.SettledMarkResult:
-			buildSlot(st.resultMark)
+			if st.resultMark != nil {
+				st.resultMark()
+			}
 		case cardcore.SettledMarkStatusIcon:
 			iconCanvas := ui.Box().Style(
 				s.Width(13),
 				s.Height(13),
 			).AccessHidden(true)
+			alive := true
+			ui.OnCleanup(func() {
+				alive = false
+				iconCanvas = ui.Element{}
+			})
 			iconCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				if r.W <= 0 || r.H <= 0 {
+					return
+				}
 				var svg *ui.SVG
-				readers.Untrack(func() { svg = st.icon() })
+				readers.Untrack(func() { svg = st.readIcon() })
 				if svg == nil {
 					return
 				}
@@ -172,15 +196,22 @@ func (st *toolHeaderStatus) mountSettledMark(
 				ink := st.paintMark(p, tok)
 				p.Icon(svg, r, ink)
 			})
-			type statusIconWatchKey struct {
-				svg  *ui.SVG
-				mark s.Color
-			}
-			initIconWatch := false
-			readers.WatchSnapshot(func() statusIconWatchKey {
-				return statusIconWatchKey{svg: st.icon(), mark: colorsMemo.Get().tone.Mark}
-			}, func(_, _ statusIconWatchKey) {
-				if initIconWatch && iconCanvas.Valid() {
+			var (
+				initIconWatch bool
+				lastSVG       *ui.SVG
+				lastMark      uint64
+				rev           uint64
+			)
+			readers.WatchUint64(func() uint64 {
+				svg := st.readIcon()
+				mark := packColor(colorsMemo.Get().tone.Mark)
+				if !initIconWatch || svg != lastSVG || mark != lastMark {
+					lastSVG, lastMark = svg, mark
+					rev++
+				}
+				return rev
+			}, func(_, _ uint64) {
+				if initIconWatch && alive && iconCanvas.Valid() {
 					iconCanvas.Repaint()
 				}
 				initIconWatch = true
@@ -202,16 +233,24 @@ func (st *toolHeaderStatus) mountSettledMark(
 				s.Width(7),
 				s.Height(7),
 			)
+			alive := true
+			ui.OnCleanup(func() {
+				alive = false
+				dotCanvas = ui.Element{}
+			})
 			dotCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				if r.W <= 0 || r.H <= 0 {
+					return
+				}
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 				ink := st.paintMark(p, tok)
 				p.Fill(r, ink, min(r.W, r.H)/2)
 			})
 			initDotWatch := false
-			readers.WatchSnapshot(func() s.Color {
-				return colorsMemo.Get().tone.Mark
-			}, func(_, _ s.Color) {
-				if initDotWatch && dotCanvas.Valid() {
+			readers.WatchUint64(func() uint64 {
+				return packColor(colorsMemo.Get().tone.Mark)
+			}, func(_, _ uint64) {
+				if initDotWatch && alive && dotCanvas.Valid() {
 					dotCanvas.Repaint()
 				}
 				initDotWatch = true
@@ -247,6 +286,8 @@ func resolvePaintStatusToneMark(p *ui.Painter, tok *theme.Tokens, failed, attent
 }
 
 func (st *toolHeaderStatus) paintMark(p *ui.Painter, tok *theme.Tokens) (ink s.Color) {
-	readers.Untrack(func() { ink = resolvePaintStatusToneMark(p, tok, st.failed(), st.attention(), st.color()) })
+	readers.Untrack(func() {
+		ink = resolvePaintStatusToneMark(p, tok, st.readFailed(), st.readAttention(), st.readColor())
+	})
 	return ink
 }

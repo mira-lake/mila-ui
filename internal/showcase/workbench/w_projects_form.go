@@ -277,7 +277,7 @@ func renderProjectRelinkDialog(
 								}
 							}
 							opts := fs.pickerOptions(id, st, locale, reduced, "", func(pathpicker.ConfirmEvent) { change() })
-							opts.PlaceholderFunc = func() string {
+							opts.Placeholder = func() string {
 								state.observeRecords()
 								slug := "project"
 								if p, ok := findProjectRecord(projectList(projects), state.relinkProjectID); ok {
@@ -285,13 +285,15 @@ func renderProjectRelinkDialog(
 								}
 								return joinNodeStylePath(fs.defaultStartPath(id), slug, fs.styleForNode(id))
 							}
-							pathpicker.PathInput(path, st, pathpicker.InputOptions{
-								Label:       wbText(locale, "节点目录路径", "Node directory path"),
-								DialogTitle: wbText(locale, "选择节点目录 · ", "Select node directory · ") + id,
-								InvalidFunc: func() bool { return message.Get() != "" },
-								OnChange:    func(string) { change() },
-								Options:     opts,
-							})
+							wbWithReduced(reduced, func() {
+								pathpicker.PathInput(path, st, pathpicker.InputOptions{
+									Label:       wbProp(locale, "节点目录路径", "Node directory path"),
+									DialogTitle: prop.Str(wbText(locale, "选择节点目录 · ", "Select node directory · ") + id),
+									Invalid:     func() bool { return message.Get() != "" },
+									OnChange:    func(string) { change() },
+									Options:     opts,
+								})
+							}, s.Width(s.Fill), s.MinWidth(0))
 						})
 					})
 				})

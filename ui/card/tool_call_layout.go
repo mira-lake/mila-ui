@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,20 +23,20 @@ func makeRowPlanMemo(
 	c *ui.Context,
 	tokens ui.Reader[*theme.Tokens],
 	availW func() float32,
-	readName func() string,
-	readNameWidth func() float32,
-	readIcon func() *ui.SVG,
+	name prop.Text,
+	nameWidth float32,
+	hasIcon bool,
 	readSummary func() string,
-	readStatus func() string,
-	readCompactStatus func() string,
-	readElapsed func() string,
+	status prop.Text,
+	compactStatus prop.Text,
+	elapsed prop.Text,
 	readShowStatusPill func() bool,
-	readHasHeaderMetadata func() bool,
+	hasHeaderMetadata bool,
 	readMetadataWidth func() float32,
-	readDiffStats func() (ToolCallDiffStats, bool),
+	diffStats func() *ToolCallDiffStats,
 	readHasDiffStats func() bool,
 	readShowFailure func() bool,
-	readFailureText func() string,
+	failureText prop.Text,
 ) ui.Reader[*cardcore.RowPlan] {
 	var (
 		cache cardcore.RowPlanCache
@@ -51,27 +52,27 @@ func makeRowPlanMemo(
 			CaptionSize:       tok.Typography.Caption,
 			MicroSize:         tok.Typography.Micro,
 			Locale:            c.Locale(),
-			Name:              readName(),
-			NameWidth:         readNameWidth(),
-			HasIcon:           readIcon() != nil,
+			Name:              prop.ReadText(name),
+			NameWidth:         nameWidth,
+			HasIcon:           hasIcon,
 			HasSummary:        readSummary() != "",
-			Status:            readStatus(),
-			CompactStatus:     readCompactStatus(),
-			Elapsed:           readElapsed(),
+			Status:            prop.ReadText(status),
+			CompactStatus:     prop.ReadText(compactStatus),
+			Elapsed:           prop.ReadText(elapsed),
 			ShowStatusPill:    readShowStatusPill(),
-			HasHeaderMetadata: readHasHeaderMetadata(),
+			HasHeaderMetadata: hasHeaderMetadata,
 			MetadataWidth:     readMetadataWidth(),
 			HasDiffStats:      readHasDiffStats(),
 			ShowFailure:       readShowFailure(),
 		}
-		if key.HasDiffStats {
-			if ds, ok := readDiffStats(); ok {
+		if key.HasDiffStats && diffStats != nil {
+			if ds := diffStats(); ds != nil {
 				key.DiffAdded = ds.Added
 				key.DiffDeleted = ds.Deleted
 			}
 		}
 		if key.ShowFailure {
-			key.FailureText = readFailureText()
+			key.FailureText = prop.ReadText(failureText)
 		}
 		if plan, ok := cache.Lookup(key); ok {
 			return &plan

@@ -9,13 +9,15 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestPlacesRailDividerFollowsDirection(t *testing.T) {
 	st := pathpicker.NewState("~/workspaces")
 	defer st.Close()
 	h := newEnTester(t, func() {
-		pathpicker.Browser(st, pathpicker.Options{HomePath: "~", OnLoadDirectory: newFakeFS().load(st)})
+		pathpicker.Browser(st, pathpicker.Options{HomePath: prop.Str("~"), OnLoadDirectory: newFakeFS().load(st)})
 	}, 800, 600)
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft, ui.LeftToRight} {
 		h.SetDirection(dir)
@@ -56,7 +58,9 @@ func TestRowPressVisualAfterSecondaryCapture(t *testing.T) {
 			st := pathpicker.NewState("~/workspaces")
 			defer st.Close()
 			h := newEnTester(t, func() {
-				pathpicker.Browser(st, pathpicker.Options{ReduceMotion: true, OnLoadDirectory: newFakeFS().load(st)})
+				theme.WithReducedMotion(ui.NewSignal(true), func() {
+					pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: newFakeFS().load(st)})
+				})
 			}, 800, 600)
 			a := centerOf(t, h, ui.RoleListItem, "mila-ui")
 			b := centerOf(t, h, ui.RoleListItem, "backend-api")

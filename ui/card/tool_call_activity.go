@@ -3,6 +3,7 @@ package card
 import (
 	"math"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -12,14 +13,15 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type toolCallActivityEnv struct {
-	c               *ui.Context
+	c               weak.Pointer[ui.Context]
 	tokens          ui.Reader[*theme.Tokens]
 	reduced         ui.Reader[bool]
-	ownDisabled     ui.Reader[bool]
+	disabled        ui.Reader[bool]
 	syncDisabled    func() bool
 	inView          ui.Reader[bool]
 	winHidden       ui.Reader[bool]
@@ -28,19 +30,35 @@ type toolCallActivityEnv struct {
 	interactivePace ui.Reader[motion.FramePace]
 }
 
-func newToolActivity(c *ui.Context, root ui.Element, probe *paintutil.HostProbe, disabled func() bool, reduced ui.Reader[bool]) toolCallActivityEnv {
+func newToolActivity(
+	c *ui.Context,
+	root ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	disabled ui.Reader[bool],
+	syncDisabled func() bool,
+	reduced ui.Reader[bool],
+) toolCallActivityEnv {
 	return toolCallActivityEnv{
-		c: c, tokens: probe.Tokens(), reduced: reduced,
-		ownDisabled:  readers.Func[bool](disabled),
-		syncDisabled: func() bool { return ui.Untrack(disabled) || probe.IsDisabledSync() },
-		inView:       root.InView(ui.InViewOptions{}), winHidden: c.WindowHidden(), winActive: c.WindowActive(),
-		ambientPace: motion.PaceOf(motion.CadenceAmbient), interactivePace: motion.PaceOf(motion.CadenceInteractive),
+		c:               weak.Make(c),
+		tokens:          tokens,
+		reduced:         reduced,
+		disabled:        disabled,
+		syncDisabled:    syncDisabled,
+		inView:          root.InView(ui.InViewOptions{}),
+		winHidden:       c.WindowHidden(),
+		winActive:       c.WindowActive(),
+		ambientPace:     motion.PaceOf(motion.CadenceAmbient),
+		interactivePace: motion.PaceOf(motion.CadenceInteractive),
 	}
+}
+
+func (e toolCallActivityEnv) ctx() *ui.Context {
+	return e.c.Value()
 }
 
 func (e toolCallActivityEnv) paused() bool {
 	r := e.reduced.Get()
-	d := e.ownDisabled.Get()
+	d := e.disabled.Get()
 	h := e.winHidden.Get()
 	a := e.winActive.Get()
 	iv := e.inView.Get()
@@ -48,7 +66,7 @@ func (e toolCallActivityEnv) paused() bool {
 }
 
 func (e toolCallActivityEnv) pausedPeek() bool {
-	if e.reduced.Peek() || e.ownDisabled.Peek() || e.winHidden.Peek() || !e.winActive.Peek() || !e.inView.Peek() {
+	if e.reduced.Peek() || e.disabled.Peek() || e.winHidden.Peek() || !e.winActive.Peek() || !e.inView.Peek() {
 		return true
 	}
 	return e.syncDisabled != nil && e.syncDisabled()
@@ -62,30 +80,52 @@ func (env toolCallActivityEnv) paintActivity(owner ui.Element, active ui.Reader[
 		return
 	}
 	canvas.Hidden(func() bool { return !active.Get() })
-	fp := mount.NewFramePacer(env.c, canvas)
+	fp := mount.NewFramePacer(env.ctx(), canvas)
 	alive := true
-	ui.OnCleanup(func() { alive = false })
-	type watchKey struct {
-		active, paused bool
-		tok            *theme.Tokens
-	}
-	initialized := false
-	readers.WatchSnapshot(func() watchKey {
-		return watchKey{active.Get(), env.paused(), env.tokens.Get()}
-	}, func(k, prev watchKey) {
+	ui.OnCleanup(func() {
+		alive = false
+		canvas = ui.Element{}
+	})
+
+	var (
+		initialized bool
+		lastActive  bool
+		lastPaused  bool
+		lastDis     bool
+		lastStamp   uint64
+		needRepaint bool
+		rev         uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		act := active.Get()
+		dis := env.disabled.Get()
+		paused := env.paused()
+		stamp := paintutil.TokenStamp(env.tokens.Get())
+		otherChanged := act != lastActive || stamp != lastStamp || (paused != lastPaused && dis == lastDis)
+		if !initialized || otherChanged || dis != lastDis {
+			// Entering disabled already paints p.Disabled() in the current frame;
+			// skip queueing a redundant post-layout repaint after cancel.
+			needRepaint = (act || lastActive) && (otherChanged || !dis)
+			lastActive, lastPaused, lastDis, lastStamp = act, paused, dis, stamp
+			rev++
+		}
+		return rev
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
-		if !k.active || k.paused {
+		if !lastActive || lastPaused {
 			fp.Cancel()
 		}
-		if initialized && (k.active || prev.active) && env.inView.Peek() && !env.winHidden.Peek() && canvas.Valid() {
+		if initialized && needRepaint && env.inView.Peek() && !env.winHidden.Peek() && canvas.Valid() {
 			canvas.Repaint()
 		}
 		initialized = true
 	})
+
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !active.Peek() || r.W <= 2 || r.H <= 2 || p.Disabled() || env.pausedPeek() || !paintutil.PaintActive(env.c, r, p.Visible()) ||
+		ctx := env.ctx()
+		if ctx == nil || !active.Peek() || r.W <= 2 || r.H <= 2 || p.Disabled() || env.pausedPeek() || !paintutil.PaintActive(ctx, r, p.Visible()) ||
 			!paint(p, r, paintutil.PainterTokens(p.Theme(), env.tokens.Peek())) {
 			fp.Cancel()
 			return
@@ -177,7 +217,7 @@ func mountToolCallRecapBeam(head ui.Element, active ui.Reader[bool], env toolCal
 
 // mountBusyStatusArc paints the 16-DIP busy spinner arc inside the status slot
 // with a cancelable frame pacer so stopping or hiding cancels timers at once.
-func mountBusyStatusArc(active ui.Reader[bool], readRetryField func() bool, env toolCallActivityEnv) {
+func mountBusyStatusArc(active ui.Reader[bool], retryField prop.Bool, env toolCallActivityEnv) {
 	canvas := ui.Box().Style(
 		s.Position(s.Absolute),
 		s.Top(0),
@@ -187,53 +227,66 @@ func mountBusyStatusArc(active ui.Reader[bool], readRetryField func() bool, env 
 		s.NoShrink(true),
 	).IgnoreInput(true).AccessHidden(true).Hidden(func() bool { return !active.Get() })
 
-	fp := mount.NewFramePacer(env.c, canvas)
+	fp := mount.NewFramePacer(env.ctx(), canvas)
 	alive := true
-	ui.OnCleanup(func() { alive = false })
+	ui.OnCleanup(func() {
+		alive = false
+		canvas = ui.Element{}
+	})
 
-	type watchKey struct {
-		act       bool
-		dis       bool
-		inView    bool
-		winHidden bool
-		winActive bool
-		reduced   bool
-		retry     bool
-		tok       *theme.Tokens
-	}
-	initialized := false
-	readers.WatchSnapshot(func() watchKey {
-		return watchKey{
-			act:       active.Get(),
-			dis:       env.ownDisabled.Get(),
-			inView:    env.inView.Get(),
-			winHidden: env.winHidden.Get(),
-			winActive: env.winActive.Get(),
-			reduced:   env.reduced.Get(),
-			retry:     readRetryField(),
-			tok:       env.tokens.Get(),
+	var (
+		initialized bool
+		lastActive  bool
+		lastDis     bool
+		lastInView  bool
+		lastHidden  bool
+		lastWinAct  bool
+		lastReduced bool
+		lastRetry   bool
+		lastStamp   uint64
+		needRepaint bool
+		rev         uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		act := active.Get()
+		dis := env.disabled.Get()
+		iv := env.inView.Get()
+		wh := env.winHidden.Get()
+		wa := env.winActive.Get()
+		red := env.reduced.Get()
+		retry := prop.ReadBool(retryField)
+		stamp := paintutil.TokenStamp(env.tokens.Get())
+		otherChanged := act != lastActive || iv != lastInView || wh != lastHidden || wa != lastWinAct ||
+			red != lastReduced || retry != lastRetry || stamp != lastStamp
+		if !initialized || otherChanged || dis != lastDis {
+			needRepaint = (act || lastActive) && (otherChanged || !dis)
+			lastActive, lastDis, lastInView, lastHidden = act, dis, iv, wh
+			lastWinAct, lastReduced, lastRetry, lastStamp = wa, red, retry, stamp
+			rev++
 		}
-	}, func(k, prev watchKey) {
+		return rev
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
-		if !k.act || k.dis || !k.inView || k.winHidden || !k.winActive || k.reduced {
+		if !lastActive || lastDis || !lastInView || lastHidden || !lastWinAct || lastReduced {
 			fp.Cancel()
 		}
-		if initialized && k.inView && !k.winHidden && (k.act || prev.act) && canvas.Valid() {
+		if initialized && needRepaint && lastInView && !lastHidden && canvas.Valid() {
 			canvas.Repaint()
 		}
 		initialized = true
 	})
 
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !active.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
+		ctx := env.ctx()
+		if ctx == nil || !active.Peek() || r.W <= 0 || r.H <= 0 || !paintutil.VisibleOverlap(r, p.Visible()) {
 			fp.Cancel()
 			return
 		}
 		tok := paintutil.PainterTokens(p.Theme(), env.tokens.Peek())
 		rawInk := tok.Status.Info.Mark
-		if ui.Untrack(readRetryField) {
+		if readers.PeekBool(retryField) {
 			rawInk = tok.Text.Muted
 		}
 		ink := paintutil.PainterColor(p, tok, rawInk)
@@ -241,10 +294,10 @@ func mountBusyStatusArc(active ui.Reader[bool], readRetryField func() bool, env 
 			ink = paintutil.PainterColor(p, tok, tok.Text.Muted)
 		}
 		track := paintutil.PainterColor(p, tok, tok.Border.Hairline)
-		disabled := p.Disabled() || env.ownDisabled.Peek() || (env.syncDisabled != nil && env.syncDisabled())
+		disabled := p.Disabled() || env.disabled.Peek() || (env.syncDisabled != nil && env.syncDisabled())
 		head := -math.Pi / 2
 		isReduced := env.reduced.Peek() || p.ReduceMotion()
-		if !disabled && !isReduced && env.inView.Peek() && paintutil.PaintActive(env.c, r, p.Visible()) {
+		if !disabled && !isReduced && env.inView.Peek() && paintutil.PaintActive(ctx, r, p.Visible()) {
 			now := p.Now()
 			fp.Request(p, env.ambientPace.Peek())
 			head = spinnerpaint.ArcHead(now, false)

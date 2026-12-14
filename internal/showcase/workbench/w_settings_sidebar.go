@@ -65,7 +65,7 @@ func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool, leftB
 		ui.Watch(el.FocusWithin, func(focused, _ bool) { selectTopic(focused) })
 	}
 	renderControls := func() {
-		settings.Section(settings.SectionOptions{Title: wbText(locale, "Worktree 与层级", "Worktree & Hierarchy"), Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
+		settings.Section(settings.SectionOptions{Title: wbProp(locale, "Worktree 与层级", "Worktree & Hierarchy"), Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
 			row(sc, ifaceTopicWorktrees, settingsSwitch{
 				key: "worktrees", title: wbText(locale, "显示 Worktree 层级", "Show Worktree hierarchy"),
 				description: wbText(locale, "在项目与会话之间展开 3 层 Worktree 结构；关闭后折叠为扁平 2 层列表。", "Render 3-level Git Worktree rows under projects; turn off for a flat 2-level list."),
@@ -90,7 +90,7 @@ func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool, leftB
 				change:      func(on bool) { s.nav.prefs.HideWorktreeGuides = !on },
 			})
 		}).Key("sec-sidebar-hierarchy")
-		settings.Section(settings.SectionOptions{Title: wbText(locale, "行内信息密度", "Row Information Density"), Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
+		settings.Section(settings.SectionOptions{Title: wbProp(locale, "行内信息密度", "Row Information Density"), Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
 			row(sc, ifaceTopicWorkers, settingsSwitch{
 				key: "workers", title: wbText(locale, "后台任务徽标", "Background worker badges"),
 				description: wbText(locale, "在会话与 Worktree 行尾显示活跃后台任务数量徽标。", "Show active background worker counts on session and Worktree rows."),
@@ -120,7 +120,7 @@ func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool, leftB
 				change:      func(on bool) { s.nav.prefs.DisableReveal = !on },
 			})
 		}).Key("sec-sidebar-density")
-		settings.Section(settings.SectionOptions{Title: wbText(locale, "快捷透视与手势", "Spotlight & Gestures"), Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
+		settings.Section(settings.SectionOptions{Title: wbProp(locale, "快捷透视与手势", "Spotlight & Gestures"), Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
 			row(sc, ifaceTopicJump, settingsSwitch{
 				key: "jump", title: wbText(locale, "按住 Alt 快速跳转 (1–9)", "Hold Alt for 1–9 quick jump"),
 				description: wbText(locale, "按住 Alt 淡化竞争徽标并在行尾浮现 1–9 键帽，直达前 9 个会话。", "Hold Alt to dim badges and reveal 1–9 keycaps for instant session switching."),
@@ -158,10 +158,9 @@ func (s *State) renderInterfaceSidebarTab(locale string, useSidePane bool, leftB
 
 	ui.Column().Key("iface-sidebar-narrow-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Shrink(1)).Children(func() {
 		settings.PinnedStage(st.sidebarPinned, settings.PinnedStageOptions{
-			Title:        wbText(locale, "实时演示 · 侧栏与 Worktree", "Live Preview · Sidebar & Worktree"),
-			FillHeight:   true,
-			ReduceMotion: reduced,
-			Scroll:       st.cardScroll,
+			Title:      wbProp(locale, "实时演示 · 侧栏与 Worktree", "Live Preview · Sidebar & Worktree"),
+			FillHeight: true,
+			Scroll:     st.cardScroll,
 			HeaderExtra: func() {
 				button.Button(wbText(locale, "重播", "Replay"), button.Options{
 					Icon: icons.Play,

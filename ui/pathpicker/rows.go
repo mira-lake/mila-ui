@@ -8,8 +8,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -24,17 +27,29 @@ type rowActions struct {
 	available  func() bool
 }
 
-func renderEntryRow(v *view, iconPalette icons.FileTypePalette, index int, kind listingKind, rowH float32, act rowActions) {
-	o, tok := v.Options, *v.tok
-	c, state := o.host.c, o.host.state
-	item := v.sess.items[index]
-	entry := item.Entry
-	active := ui.NewMemo(func() bool { return o.host.view.Get().sess.activeIdx == index })
-	disabled := o.Disabled || !item.Selectable
+func renderEntryRow(h *binding, rowKey string, kind listingKind, rowH float32, act rowActions) {
+	c, state := h.c, h.state
+	tokens := h.gate.tokens
 	browser := kind == browserList
-	if browser && state.create.Pending {
-		disabled = true
+	curItem := func() rankedItem {
+		it, _, _ := h.view.Get().sess.itemByKey(rowKey)
+		return it
 	}
+	peekItem := func() (rankedItem, bool) {
+		it, _, ok := h.view.Peek().sess.itemByKey(rowKey)
+		return it, ok
+	}
+	active := ui.NewMemo(func() bool {
+		v := h.view.Get()
+		idx, ok := v.sess.rowIndex[rowKey]
+		return ok && v.sess.activeIdx == idx
+	})
+	rowDisabled := ui.NewMemo(func() bool {
+		v := h.view.Get()
+		it, _, ok := v.sess.itemByKey(rowKey)
+		return !ok || v.disabled || !it.Selectable || (browser && state.create.Pending)
+	})
+
 	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(rowH), s.Shrink(0), s.Padding(3, 8, 3, 10), s.Align(s.Center), s.Gap(6)).KeepFocus()
 	if browser {
 		row.Style(s.Padding(1, 4, 1, 10), s.Gap(2))
@@ -46,74 +61,68 @@ func renderEntryRow(v *view, iconPalette icons.FileTypePalette, index int, kind 
 		if !in {
 			pressed.Set(false)
 		}
-		if kind == completionList && in && !disabled && !active.Peek() && state.lastHoverPath != entry.Path && o.host.allowed() {
-			state.lastHoverPath = entry.Path
-			state.activeRowPath = entry.Path
-			state.activeRowManual = true
-			state.changed()
-		}
-	})
-	styleSelectableRow(o.host, row, active.Get, pressed.Get, disabled)
-	ui.Watch(active.Get, func(on, _ bool) {
-		if on && state.scrollToActive {
-			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			state.scrollToActive = false
-		}
-	})
-	row.Children(func() {
-		// One hit target selects the entry across its name and metadata.
-		mainBtn := button.Button(entry.Name, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}, Content: func() {
-			if browser {
-				renderBrowserEntry(o, tok, iconPalette, item, active, disabled)
-				return
+		if kind == completionList && in && !rowDisabled.Peek() && !active.Peek() && h.allowed() {
+			if it, ok := peekItem(); ok && state.lastHoverPath != it.Entry.Path {
+				state.lastHoverPath = it.Entry.Path
+				state.activeRowPath = it.Entry.Path
+				state.activeRowManual = true
+				state.changed()
 			}
-			ui.DynamicOn(active.Get, func(isActive bool) {
-				tok := *o.host.view.Peek().tok
-				// Context rows are non-selectable, so disabled covers both disabled
-				// and context rows and keeps their icons at 0% neutral monochrome.
-				iconTint := o.IconTint
-				if disabled {
-					iconTint = theme.TintPercent(0)
-				}
-				if entry.IsDir {
-					iconPalette.DrawFolder(isActive && !disabled, 15, iconTint)
-				} else {
-					iconPalette.DrawFile(entry.Name, 15, iconTint)
-				}
-
-				renderHighlightedName(tok, entry.Name, item.Spans, isActive, disabled)
-
-				if entry.IsDir && (entry.GitRepo || entry.GitBranch != "") {
-					renderGitBadge(c, tok, entry.GitBranch, isActive)
-				}
-
-				if item.ContextRow {
-					ui.Text(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerContextFileHint", nil)).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary), s.SingleLine(true), s.Shrink(0)).AccessHidden(true)
-				}
-			})
-		}}).Disabled(disabled).Style(s.Padding(0), s.BorderWidth(0), s.Background(s.Transparent), s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(8)).
-			Role(ui.RoleOption).AccessSelected(active.Get).DimDisabled(false).KeepFocus().TabStop(false)
-		if entry.GitBranch != "" {
-			mainBtn.Description(entry.GitBranch)
 		}
+	})
+	styleSelectableRow(h, row, active, pressed, rowDisabled)
+
+	row.Children(func() {
+		iconSize := float32(15)
+		if browser {
+			iconSize = 17
+		}
+		// One hit target selects the entry across its name and metadata.
+		mainBtn := button.Button(func() string { return curItem().Entry.Name }, button.Options{
+			Style: button.Style{Size: button.Small, Variant: button.Quiet, NoTabStop: true},
+			Content: func() {
+				renderRowIcon(h, curItem, active, rowDisabled, iconSize)
+				renderHighlightedName(h, curItem, active, rowDisabled, browser)
+				ui.Show(func() bool {
+					e := curItem().Entry
+					return e.IsDir && (e.GitRepo || e.GitBranch != "")
+				}, func() {
+					renderGitBranchBadge(h, func() string { return curItem().Entry.GitBranch }, active, rowDisabled, browser)
+				})
+				ui.Show(func() bool { return curItem().ContextRow }, func() {
+					ui.Text(i18n.Live(c, "pathPickerContextFileHint")).Style(
+						paintutil.MicroSize(tokens), paintutil.TertiaryText(tokens), s.SingleLine(true), s.Shrink(0),
+					).AccessHidden(true)
+				})
+			},
+		}).Disabled(rowDisabled).
+			Description(func() string { return curItem().Entry.GitBranch }).
+			Style(s.Padding(0), s.BorderWidth(0), s.Background(s.Transparent), s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(8)).
+			Role(ui.RoleOption).AccessSelected(active).DimDisabled(false).KeepFocus()
+
 		// The whole row supplies hover and press feedback. The embedded
 		// button only carries the native hit target and click count.
 		mainBtn.Style(s.Hover(s.Background(s.Transparent)), s.Pressed(s.Background(s.Transparent), s.Scale(1)))
 		if browser {
 			mainBtn.Style(s.Gap(9), s.PaddingEnd(6))
-			bindBrowserRow(o.host, mainBtn, pressed, item, act, disabled)
+			bindBrowserRow(h, mainBtn, pressed, peekItem, act, rowDisabled)
 		} else {
-			o.host.activation(mainBtn, pressed, func(clicks int) {
-				if disabled {
+			h.activation(mainBtn, pressed, rowDisabled, func(clicks int) {
+				ui.Flush()
+				if rowDisabled.Peek() {
+					return
+				}
+				item, ok := peekItem()
+				if !ok || !item.Selectable {
 					return
 				}
 				if act.available != nil && !act.available() {
 					return
 				}
 				if clicks == 2 {
-					if entry.IsDir {
+					if item.Entry.IsDir {
 						act.onDrill(item)
-					} else if o.Mode == ModeFile {
+					} else if h.opts.Mode == ModeFile {
 						act.onConfirm(item)
 					}
 					return
@@ -125,52 +134,99 @@ func renderEntryRow(v *view, iconPalette icons.FileTypePalette, index int, kind 
 		}
 
 		// Compact tabular file size in file-selection mode.
-		if !entry.IsDir && o.Mode == ModeFile && (entry.Size > 0 || entry.SizeKnown) {
-			if sz := pathcore.FormatCompactSize(entry.Size); sz != "" {
-				ui.Text(sz).Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Shrink(0)).AccessHidden(true)
-			}
-		}
-
-		if browser {
-			if entry.IsDir && !disabled {
-				renderBrowserActions(v, item, active, hover, act)
-			}
-			return
-		}
-
-		if entry.IsDir && o.OnToggleFavorite != nil && !o.Disabled {
-			ui.Show(func() bool { return hover.Get() || item.Favorite || active.Get() }, func() {
-				renderFavoriteButton(o, c, entry.Name, item.Favorite, o.ReduceMotion, func() {
-					if act.available != nil && !act.available() {
-						return
-					}
-					if act.onFavorite != nil {
-						act.onFavorite(item)
-					}
-				})
+		if h.opts.Mode == ModeFile {
+			sizeText := ui.NewMemo(func() string {
+				e := curItem().Entry
+				if e.IsDir || (e.Size <= 0 && !e.SizeKnown) {
+					return ""
+				}
+				return pathcore.FormatCompactSize(e.Size)
+			})
+			ui.Show(func() bool { return sizeText.Get() != "" }, func() {
+				ui.Text(sizeText).Style(
+					paintutil.MicroSize(tokens), s.FontFeatures("tnum"), paintutil.MutedText(tokens), s.SingleLine(true), s.Shrink(0),
+				).AccessHidden(true)
 			})
 		}
 
-		if entry.IsDir && !disabled && act.onDrill != nil {
-			ui.DynamicOn(active.Get, func(isActive bool) {
-				renderDrillButton(o, c, isActive, o.ReduceMotion, func() {
-					if act.available != nil && !act.available() {
-						return
-					}
-					act.onDrill(item)
-				})
+		if browser {
+			ui.Show(func() bool { return curItem().Entry.IsDir && !rowDisabled.Get() }, func() {
+				renderBrowserActions(h, curItem, peekItem, active, hover, act)
+			})
+			return
+		}
+
+		if h.opts.OnToggleFavorite != nil {
+			ui.Show(func() bool {
+				v := h.view.Get()
+				it, _, ok := v.sess.itemByKey(rowKey)
+				return ok && it.Entry.IsDir && !v.disabled && (hover.Get() || it.Favorite || active.Get())
+			}, func() {
+				renderFavoriteButton(h, curItem, peekItem, act)
+			})
+		}
+
+		if act.onDrill != nil {
+			ui.Show(func() bool { return curItem().Entry.IsDir && !rowDisabled.Get() }, func() {
+				renderDrillButton(h, peekItem, active, act)
 			})
 		}
 	})
 }
 
+func renderRowIcon(h *binding, curItem func() rankedItem, active, rowDisabled ui.Reader[bool], size float32) {
+	// Key on (isDir, disabled) so selection changes update the folder contour in place.
+	mode := func() uint8 {
+		var bits uint8
+		if curItem().Entry.IsDir {
+			bits |= 1
+		}
+		if rowDisabled.Get() {
+			bits |= 2
+		}
+		return bits
+	}
+	ui.DynamicOn(mode, func(bits uint8) {
+		isDir := bits&1 != 0
+		disabled := bits&2 != 0
+		tint := h.opts.IconTint
+		if disabled {
+			tint = theme.TintPercent(0)
+		}
+		if isDir {
+			icons.DrawFolder(func() bool { return active.Get() && !rowDisabled.Get() }, size, tint)
+		} else {
+			icons.DrawFileType(func() string { return curItem().Entry.Name }, size, tint)
+		}
+	})
+}
+
 func renderHighlightedName(
-	tok theme.Tokens,
-	name string,
-	spans []pathcore.MatchSpan,
-	active bool,
-	muted bool,
-) ui.Element {
+	h *binding,
+	curItem func() rankedItem,
+	active, rowDisabled ui.Reader[bool],
+	browser bool,
+) {
+	tokens := h.gate.tokens
+	attrs := []s.Attr{s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")}
+	if browser {
+		attrs = append(attrs, paintutil.BodySize(tokens), s.Grow(1))
+	} else {
+		attrs = append(attrs, paintutil.LabelSize(tokens))
+	}
+	ui.Spans(func() []ui.Span {
+		tok := tokens.Get()
+		it := curItem()
+		muted := rowDisabled.Get()
+		emphasized := !browser && active.Get()
+		return buildNameSpans(*tok, it.Entry.Name, it.Spans, emphasized, muted)
+	}).Style(attrs...).AccessHidden(true)
+}
+
+func buildNameSpans(tok theme.Tokens, name string, spans []pathcore.MatchSpan, active, muted bool) []ui.Span {
+	if name == "" {
+		return nil
+	}
 	baseColor := tok.Text.Primary
 	baseWeight := s.Weight(500)
 	if muted {
@@ -179,14 +235,13 @@ func renderHighlightedName(
 	} else if active {
 		baseWeight = 600
 	}
-
 	if len(spans) == 0 {
-		return ui.Text(name).Style(s.FontSize(tok.Typography.Label), s.FontWeight(baseWeight), s.TextColor(baseColor), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).AccessHidden(true)
+		return []ui.Span{{Text: name, Style: s.Of(s.TextColor(baseColor), s.FontWeight(baseWeight))}}
 	}
-
 	if !utf8.ValidString(name) {
 		name = string([]rune(name))
 	}
+	ranges := make([]searchmatch.SpanRange, 0, len(spans))
 	runeIndex, byteIndex := 0, 0
 	byteOffset := func(target int) int {
 		for runeIndex < target && byteIndex < len(name) {
@@ -196,102 +251,174 @@ func renderHighlightedName(
 		}
 		return byteIndex
 	}
-	rich := make([]ui.Span, 0, len(spans)*2+1)
-	matchInk := tok.Selection.Mark
-	if muted {
-		matchInk = tok.Text.Secondary
-	}
-	pos := 0
 	for _, sp := range spans {
 		start := byteOffset(sp.Start)
 		end := byteOffset(sp.End)
-		if start > pos {
-			rich = append(rich, ui.Span{
-				Text:  name[pos:start],
-				Style: s.Of(s.TextColor(baseColor), s.FontWeight(s.Weight(baseWeight))),
-			})
-		}
 		if end > start {
-			spn := ui.Span{
-				Text:  name[start:end],
-				Style: s.Of(s.TextColor(matchInk), s.FontWeight(s.Weight(700))),
-			}
-			if !tok.Traits.FlatRestingSurfaces && !muted {
-				spn.Style = s.Of(spn.Style, s.Background(tok.Selection.TextSurface))
-			}
-			rich = append(rich, spn)
+			ranges = append(ranges, searchmatch.SpanRange{Start: start, End: end})
 		}
-		pos = end
 	}
-	if pos < len(name) {
-		rich = append(rich, ui.Span{
-			Text:  name[pos:],
-			Style: s.Of(s.TextColor(baseColor), s.FontWeight(s.Weight(baseWeight))),
-		})
+	if muted {
+		return searchmatch.SpansForRanges(name, ranges, tok, baseColor, tok.Surface.Canvas)
 	}
-	return ui.Spans(rich).Style(s.FontSize(tok.Typography.Label), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).AccessHidden(true)
+	rowFill := tok.Surface.Canvas
+	if active {
+		rowFill = tok.Selection.Surface
+	}
+	return searchmatch.SpansForRanges(name, ranges, tok, baseColor, rowFill)
 }
 
-func renderGitBadge(c *ui.Context, tok theme.Tokens, branch string, emphasized bool) {
-	label := strings.TrimSpace(branch)
-	if label == "" {
-		label = "git"
-	}
-	tone := tok.Accent.Teal
-	bg := neutralFace(tok, tok.Surface.Hover)
-	edge := tok.Border.Subtle
-	ink := tok.Text.Muted
-	iconInk := tone.Mark
-	if emphasized {
-		bg = neutralFace(tok, tone.Surface)
-		edge = tone.Border
-		ink = tone.Text
-	}
+var branchTransition = motion.ColorTransition(theme.DurationFast)
 
-	ui.Row().Style(s.Shrink(0), s.MaxWidth(120), s.Height(20), s.Padding(0, 6), s.Gap(3), s.Align(s.Center), s.Radius(tok.Radius.Small), s.Background(bg), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge)).AccessHidden(true).Children(func() {
-		ui.Icon(icons.GitBranch()).Style(s.Width(10.5), s.Height(10.5), s.TextColor(iconInk), s.Shrink(0))
-		ui.Text(label).Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontWeight(500), s.TextColor(ink), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
+func renderGitBranchBadge(h *binding, readBranch func() string, active, disabled ui.Reader[bool], pill bool) {
+	tokens := h.gate.tokens
+	label := func() string {
+		if trimmed := strings.TrimSpace(readBranch()); trimmed != "" {
+			return trimmed
+		}
+		return "git"
+	}
+	var transition s.Attr
+	iconSize := float32(10.5)
+	textSize := paintutil.MicroSize(tokens)
+	chip := ui.Row().Style(
+		s.Align(s.Center),
+		s.BorderWidth(theme.BorderWidthBase),
+		s.Background(func() s.Color {
+			tok := tokens.Get()
+			if !active.Get() {
+				return tok.RestingSurface(tok.Surface.Hover)
+			}
+			if pill {
+				return tok.Accent.Teal.SurfaceHover
+			}
+			return tok.RestingSurface(tok.Accent.Teal.Surface)
+		}),
+		s.BorderColor(func() s.Color {
+			tok := tokens.Get()
+			if active.Get() {
+				return tok.Accent.Teal.Border
+			}
+			return tok.Border.Subtle
+		}),
+	).AccessHidden(true)
+	if pill {
+		iconSize = 12
+		textSize = paintutil.CaptionSize(tokens)
+		instant := func() bool {
+			v := h.view.Get()
+			return v.reduced || v.disabled || h.gate.layoutDisabled.Get().Width > 0 || h.c.WindowHidden().Get() || !h.c.WindowActive().Get()
+		}
+		transition = motion.Animate(branchTransition, instant)
+		chip.Style(
+			s.Height(21), s.MaxWidth(s.Percent(38)), s.MinWidth(0), s.Padding(0, 7), s.Gap(4),
+			s.Radius(func() float32 { return tokens.Get().Radius.Pill }),
+			transition,
+		)
+	} else {
+		chip.Style(
+			s.Shrink(0), s.MaxWidth(120), s.Height(20), s.Padding(0, 6), s.Gap(3),
+			s.Radius(func() float32 { return tokens.Get().Radius.Small }),
+		)
+	}
+	chip.Children(func() {
+		ui.Icon(icons.GitBranch()).Style(
+			s.Width(iconSize), s.Height(iconSize), s.Shrink(0),
+			s.TextColor(func() s.Color {
+				tok := tokens.Get()
+				if pill && disabled.Get() {
+					return tok.Disabled.Icon
+				}
+				return tok.Accent.Teal.Mark
+			}),
+		)
+		ui.Text(label).Style(
+			s.Font(func() string { return tokens.Get().Typography.MonoFont }),
+			textSize,
+			s.FontWeight(500),
+			s.TextColor(func() s.Color {
+				tok := tokens.Get()
+				if active.Get() {
+					return tok.Accent.Teal.Text
+				}
+				return tok.Text.Muted
+			}),
+			transition,
+			s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
+		)
 	})
 }
 
-func renderFavoriteButton(o Options, c *ui.Context, name string, favorited, reduced bool, onClick func()) ui.Element {
-	labelKey := "pathPickerAddFavorite"
-	if favorited {
-		labelKey = "pathPickerRemoveFavorite"
+func renderFavoriteButton(h *binding, curItem func() rankedItem, peekItem func() (rankedItem, bool), act rowActions) ui.Element {
+	c := h.c
+	fav := ui.NewMemo(func() bool { return curItem().Favorite })
+	tip := func() string {
+		if fav.Get() {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRemoveFavorite", nil)
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerAddFavorite", nil)
 	}
-	label := i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
-	btn := button.IconButton(label+" "+name, icons.Star(), button.Style{
-		Variant: button.Quiet, Size: button.Compact, Selected: prop.Flag(favorited),
-	}).AccessSelected(favorited).Tooltip(label).KeepFocus().TabStop(false)
-	o.host.click(btn, onClick)
+	label := func() string {
+		return tip() + " " + curItem().Entry.Name
+	}
+	btn := button.IconButton(label, icons.Star(), button.Style{
+		Variant: button.Quiet, Size: button.Compact, Selected: fav.Get, NoTabStop: true,
+	}).AccessSelected(fav).Tooltip(tip).KeepFocus()
+	h.click(btn, func() {
+		if act.available != nil && !act.available() {
+			return
+		}
+		if item, ok := peekItem(); ok && act.onFavorite != nil {
+			act.onFavorite(item)
+		}
+	})
 	return btn
 }
 
-func renderDrillButton(o Options, c *ui.Context, isActive, reduced bool, onClick func()) {
-	label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerOpenFolder", nil)
-	style := button.Style{Variant: button.Quiet, Size: button.Compact}
-	var drill ui.Element
-	if isActive {
-		drill = button.Button("Tab", button.Options{EndIcon: func() *ui.SVG { return forwardChevron(peekDirection(c)) }, Style: style}).Label(label)
-	} else {
-		drill = button.IconButton(label, forwardChevron(peekDirection(c)), style)
-	}
-	drill.Tooltip(label).KeepFocus().TabStop(false)
-	o.host.click(drill, onClick)
+func renderDrillButton(h *binding, peekItem func() (rankedItem, bool), active ui.Reader[bool], act rowActions) {
+	c := h.c
+	ui.DynamicOn(active.Get, func(isActive bool) {
+		label := i18n.Live(c, "pathPickerOpenFolder")
+		style := button.Style{Variant: button.Quiet, Size: button.Compact, NoTabStop: true}
+		var drill ui.Element
+		if isActive {
+			drill = button.Button("Tab", button.Options{
+				EndIcon: func() *ui.SVG { return forwardChevron(c.Direction()) },
+				Style:   style,
+			}).Label(label)
+		} else {
+			style.IconOnly = true
+			drill = button.Button(label, button.Options{
+				Icon:  func() *ui.SVG { return forwardChevron(c.Direction()) },
+				Style: style,
+			})
+		}
+		drill.Tooltip(label).KeepFocus()
+		h.click(drill, func() {
+			if act.available != nil && !act.available() {
+				return
+			}
+			if item, ok := peekItem(); ok && act.onDrill != nil {
+				act.onDrill(item)
+			}
+		})
+	})
 }
 
-func renderLoadingSkeleton(h *binding, tok theme.Tokens, compact bool) {
+func renderLoadingSkeleton(h *binding, compact bool) {
 	c := h.c
+	tokens := h.gate.tokens
 	rows := 5
 	if compact {
 		rows = 3
 	}
+	radius := tokens.Peek().Radius.Small
 
 	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 8), s.Gap(6)).Role(ui.RoleStatus).
-		Label(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerLoading", nil)).Children(func() {
+		Label(i18n.Live(c, "pathPickerLoading")).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(2, 4, 6, 4)).Children(func() {
 			h.loadingIndicator()
-			ui.Text(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerLoading", nil)).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+			ui.Text(i18n.Live(c, "pathPickerLoading")).Style(paintutil.CaptionSize(tokens), paintutil.MutedText(tokens), s.SingleLine(true))
 		})
 		widths := []float32{168, 220, 144, 196, 158}
 		skelStyle := skeleton.Style{Animation: skeleton.Static}
@@ -301,13 +428,13 @@ func renderLoadingSkeleton(h *binding, tok theme.Tokens, compact bool) {
 					Style:  skelStyle,
 					Width:  16,
 					Height: 16,
-					Radius: tok.Radius.Small,
+					Radius: radius,
 				}).Style(s.Shrink(0))
 				skeleton.Block(skeleton.BlockOptions{
 					Style:  skelStyle,
 					Width:  widths[i%len(widths)],
 					Height: 12,
-					Radius: tok.Radius.Small,
+					Radius: radius,
 				})
 			})
 		}
@@ -329,11 +456,15 @@ type statusCardSpec struct {
 	secondAction    func()
 }
 
-func renderStatusCard(o Options, c *ui.Context, tok theme.Tokens, spec statusCardSpec, reduced, compact bool, available func() bool) {
+func renderStatusCard(h *binding, spec statusCardSpec, compact bool, available func() bool) {
+	tokens := h.gate.tokens
 	padV := float32(28)
 	if compact {
 		padV = 14
 	}
+	mark := spec.tone.Mark
+	toneSurface := spec.tone.Surface
+	toneBorder := spec.tone.Border
 
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(padV, 16), s.Gap(10), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleStatus).Children(func() {
 		if spec.icon != nil {
@@ -343,28 +474,37 @@ func renderStatusCard(o Options, c *ui.Context, tok theme.Tokens, spec statusCar
 				wellSize = 30
 				iconSize = 15
 			}
-			well := ui.Box().Style(s.Width(wellSize), s.Height(wellSize), s.Align(s.Center), s.Justify(s.Center), s.Radius(tok.Radius.Card)).AccessHidden(true)
-			well.Style(tok.IconWellStyle(spec.tone.Mark))
+			well := ui.Box().Style(
+				s.Width(wellSize), s.Height(wellSize), s.Align(s.Center), s.Justify(s.Center),
+				paintutil.CardRadius(tokens),
+				paintutil.IconWell(tokens, mark),
+			).AccessHidden(true)
 			well.Children(func() {
-				ui.Icon(spec.icon).Style(s.Width(iconSize), s.Height(iconSize), s.TextColor(tok.IconWellGlyph(spec.tone.Mark)))
+				ui.Icon(spec.icon).Style(
+					s.Width(iconSize), s.Height(iconSize),
+					s.TextColor(func() s.Color { return tokens.Get().IconWellGlyph(mark) }),
+				)
 			})
 		}
 
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
-			ui.Text(spec.title).Style(s.FontSize(tok.Typography.Label), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.TextAlign(s.Center))
+			ui.Text(spec.title).Style(paintutil.LabelSize(tokens), s.FontWeight(600), paintutil.PrimaryText(tokens), s.TextAlign(s.Center))
 			if spec.detail != "" {
-				ui.Text(spec.detail).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.LineHeight(theme.LineHeightCaption), s.TextAlign(s.Center))
+				ui.Text(spec.detail).Style(paintutil.CaptionSize(tokens), paintutil.MutedText(tokens), s.LineHeight(theme.LineHeightCaption), s.TextAlign(s.Center))
 			}
 			if spec.pathPreview != "" {
-				mark := spec.tone.Mark
 				tag.Tag(spec.pathPreview, tag.Options{
 					Size:      tag.TagMicro,
 					Monospace: true,
 					Color:     func() s.Color { return mark },
-				}).Style(s.MaxWidth(s.Percent(96)), s.Padding(3, 8), s.Background(neutralFace(tok, spec.tone.Surface)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(spec.tone.Border))
+				}).Style(
+					s.MaxWidth(s.Percent(96)), s.Padding(3, 8),
+					s.Background(func() s.Color { return tokens.Get().RestingSurface(toneSurface) }),
+					s.BorderWidth(theme.BorderWidthBase), s.BorderColor(toneBorder),
+				)
 			}
 			if spec.errorText != "" {
-				ui.Text(spec.errorText).Role(ui.RoleAlert).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text), s.LineHeight(theme.LineHeightCaption), s.TextAlign(s.Center))
+				ui.Text(spec.errorText).Role(ui.RoleAlert).Style(paintutil.CaptionSize(tokens), paintutil.DangerText(tokens), s.LineHeight(theme.LineHeightCaption), s.TextAlign(s.Center))
 			}
 		})
 
@@ -374,11 +514,10 @@ func renderStatusCard(o Options, c *ui.Context, tok theme.Tokens, spec statusCar
 					if run == nil {
 						return
 					}
-
 					btn := button.Button(label, button.Options{Style: button.Style{
 						Variant: variant, Size: button.Small, Busy: prop.Flag(busy),
 					}}).Disabled(disabled)
-					o.host.click(btn, func() {
+					h.click(btn, func() {
 						if available == nil || available() {
 							run()
 						}

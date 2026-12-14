@@ -51,11 +51,12 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		return v
 	}
 	base := peek()
-	source := ui.NewSignal(ui.NewSignal(base.tint))
+	source := ui.NewSignal(base.tint)
 	readers.WatchSnapshot(read, func(next, _ snapshot) {
 		if next != base {
 			base = next
-			source.Set(ui.NewSignal(next.tint))
+			source.Set(next.tint)
+			edit.ResetDraft()
 		}
 		p.tint.Set(next.tint)
 	})
@@ -70,31 +71,36 @@ func (p *panel) tintRow(sc *settings.Scope) {
 		if !valid() || !p.enabled() {
 			return
 		}
-		next := source.Peek().Peek()
+		next := source.Peek()
 		if cb := p.opts.OnTintCommit; cb != nil {
 			cb(next)
 		}
 		if p.current() {
 			accepted := peek()
-			source.Peek().Set(accepted.tint)
+			source.Set(accepted.tint)
+			if accepted.tint != next {
+				edit.ResetDraft()
+			}
 			p.tint.Set(accepted.tint)
 		}
 	}
-	sc.TintRow(&edit, nil, settings.TintRowOptions{
-		TintFunc: source.Get, TitleFunc: p.label("appearanceTintTitle"), DescriptionFunc: p.label("appearanceTintDesc"),
-		Global: true, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
-		OnChange: func() {
-			if valid() && p.enabled() {
-				preview(edit.PreviewTint(base.tint))
-			}
-		},
-		OnCommit: commit, OnReset: commit,
-		OnCancel: func() {
-			if valid() {
-				preview(base.tint)
-			}
-		},
-	})
+	theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
+		sc.TintRow(&edit, source, settings.TintRowOptions{
+			Title: p.label("appearanceTintTitle"), Description: p.label("appearanceTintDesc"),
+			Global: true,
+			OnChange: func() {
+				if valid() && p.enabled() {
+					preview(edit.PreviewTint(base.tint))
+				}
+			},
+			OnCommit: commit, OnReset: commit,
+			OnCancel: func() {
+				if valid() {
+					preview(base.tint)
+				}
+			},
+		}).Disabled(p.disabled)
+	}).Style(s.Width(s.Fill), s.MinWidth(0))
 }
 
 func readingSize(opts theme.AppearanceOptions) float64 {
@@ -155,9 +161,9 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 	}
 	title := p.label("appearanceReadingSizeTitle")
 	sc.StackedRow(settings.StackedRowOptions{
-		TitleFunc: title, DescriptionFunc: p.label("appearanceReadingSizeDesc"),
-		ModifiedFunc: explicit, OnReset: reset, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
-		ValueFunc: func() string {
+		Title: title, Description: p.label("appearanceReadingSizeDesc"),
+		Modified: explicit, OnReset: reset,
+		Value: func() string {
 			size := int(math.Round(source.Get().Get()))
 			if !explicit() && size == follow() {
 				return followLabel("appearanceReadingSizeFollowLabel")
@@ -246,5 +252,5 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 			ui.Text(func() string { return fmt.Sprintf("%d DIP", follow()) }).Style(scale)
 			ui.Text("24 DIP").Style(scale)
 		})
-	})
+	}).Disabled(p.disabled)
 }

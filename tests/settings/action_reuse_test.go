@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,7 +18,7 @@ func TestCardSubNavRestoresEnclosingStageInsets(t *testing.T) {
 	h := testkit.New(t, func() {
 		mountStage := func(dst *stage) {
 			dst.root = settings.PinnedStage(ui.NewSignal(true), settings.PinnedStageOptions{
-				ViewportHeight: 230, ReduceMotion: true,
+				ViewportHeight: 230,
 			}, func() { ui.Text("Preview") }, func() {
 				dst.body = ui.Text("Body")
 			})
@@ -26,8 +27,9 @@ func TestCardSubNavRestoresEnclosingStageInsets(t *testing.T) {
 			settings.SubNavLayout(ui.NewSignal("panel"), []settings.SubNavItem{
 				{ID: "panel", Label: "Panel"},
 			}, settings.SubNavOptions{
-				Style: settings.SubNavStyleCard, ViewportHeight: height,
-				PanelOwnsScroll: true, ReduceMotion: true,
+				Style:           settings.SubNavStyleCard,
+				ViewportHeight:  height,
+				PanelOwnsScroll: true,
 			}, content)
 		}
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
@@ -37,7 +39,7 @@ func TestCardSubNavRestoresEnclosingStageInsets(t *testing.T) {
 			})
 			mountStage(&sibling)
 		})
-	}, testkit.WithSize(680, 980))
+	}, testkit.WithSize(680, 980), testkit.WithReduceMotion(true))
 	h.SettleFrames(3)
 	inset := func(st stage) float32 { return st.body.Bounds().X - st.root.Bounds().X }
 	if inset(inner) != 2 || inset(outer) != 20 || inset(sibling) != 2 {
@@ -50,7 +52,7 @@ func TestSettingsActionFocusAcrossThemeChanges(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(subtree).Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
 			settings.DisclosureRow(ui.NewSignal(false), settings.DisclosureRowOptions{
-				Title: "Details", Description: "More options",
+				Title: prop.Str("Details"), Description: prop.Str("More options"),
 			}, nil)
 			settings.SubNavLayout(ui.NewSignal("first"), []settings.SubNavItem{
 				{ID: "first", Label: "First"}, {ID: "second", Label: "Second"},

@@ -211,7 +211,7 @@ func (f *projectAddForm) destination(clone bool) {
 						f.refreshSource()
 					}
 					opts := fs.pickerOptionsWithPolicy(id, st, locale, f.reduced, "", policy, func(pathpicker.ConfirmEvent) { change(true) })
-					opts.PlaceholderFunc = func() string {
+					opts.Placeholder = func() string {
 						slug := "studio-app"
 						if clone {
 							slug = "repo"
@@ -223,14 +223,16 @@ func (f *projectAddForm) destination(clone bool) {
 						}
 						return joinNodeStylePath(fs.defaultStartPath(id), slug, fs.styleForNode(id))
 					}
-					pathpicker.PathInput(f.path, st, pathpicker.InputOptions{
-						Label: pathLabel, DialogTitle: dialogTitle + id,
-						InvalidFunc: func() bool {
-							k := f.inspection.Get().Kind
-							return f.field.Get() == "path" || !clone && (k == dirInspectUnsafe || k == dirInspectBareRepo)
-						},
-						OnChange: func(string) { change(false) }, Options: opts,
-					})
+					wbWithReduced(f.reduced, func() {
+						pathpicker.PathInput(f.path, st, pathpicker.InputOptions{
+							Label: prop.Str(pathLabel), DialogTitle: prop.Str(dialogTitle + id),
+							Invalid: func() bool {
+								k := f.inspection.Get().Kind
+								return f.field.Get() == "path" || !clone && (k == dirInspectUnsafe || k == dirInspectBareRepo)
+							},
+							OnChange: func(string) { change(false) }, Options: opts,
+						})
+					}, s.Width(s.Fill), s.MinWidth(0))
 				})
 			})
 		})

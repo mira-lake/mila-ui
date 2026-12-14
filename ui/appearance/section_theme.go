@@ -88,7 +88,7 @@ func (p *panel) themeSection() {
 			p.updateTheme(func(t *theme.AppearanceOptions) { t.Radius = theme.RadiusCompact })
 		})
 		sc.Row(radius, func() {
-			p.segments(radius, func() string { return radiusID(p.value.Get().Theme.Radius) }, func() []segmented.SegmentOption {
+			p.segments(radius, nil, func() string { return radiusID(p.value.Get().Theme.Radius) }, func() []segmented.SegmentOption {
 				m := p.locale()
 				return []segmented.SegmentOption{
 					{ID: "sharp", Label: m.text("appearanceRadiusSharp")},
@@ -119,15 +119,15 @@ func (p *panel) materialRow(sc *settings.Scope) {
 			p.updateTheme(func(t *theme.AppearanceOptions) { t.PanelMaterial = theme.PanelSolid })
 		}
 	})
-	mat.DisabledFunc = func() bool { return p.disabled() || lock.Get() != "" }
-	mat.NoticeFunc = func() string {
+	matDisabled := func() bool { return p.disabled() || lock.Get() != "" }
+	mat.Notice = func() string {
 		if key := lock.Get(); key != "" {
 			return p.locale().text(key)
 		}
 		return ""
 	}
 	sc.Row(mat, func() {
-		p.segments(mat, func() string {
+		p.segments(mat, matDisabled, func() string {
 			if lock.Get() == "" && p.value.Get().Theme.PanelMaterial == theme.PanelTranslucent {
 				return "translucent"
 			}
@@ -146,7 +146,7 @@ func (p *panel) materialRow(sc *settings.Scope) {
 				}
 			})
 		})
-	})
+	}).Disabled(matDisabled)
 }
 
 func (p *panel) resetCodeStyle() {
@@ -185,7 +185,7 @@ func (p *panel) contrastRow(sc *settings.Scope) {
 		p.switchRow(sub, p.row("appearanceHCDiff", diff, func() { setDiff(false) }), diff, setDiff)
 		row := p.row("appearanceCodeStyle", code, p.resetCodeStyle)
 		sub.Row(row, func() {
-			p.selectField(row.TitleFunc, func() string { return codeStyleOptionID(p.value.Get().CodeStyle) },
+			p.selectField(row.Title, func() string { return codeStyleOptionID(p.value.Get().CodeStyle) },
 				func() []picker.SelectOption { return p.locale().codeStyleOptions() },
 				func(id string) {
 					if p.opts.OnCodeStyleChange != nil {

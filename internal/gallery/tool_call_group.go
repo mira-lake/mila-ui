@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 )
 
@@ -183,9 +184,9 @@ func (g groupCounts) header(settled bool, prefs *toolCallIconSettings) (card.Too
 	} else if settled {
 		status = "callDone"
 	}
-	return card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), IconColorFunc: prefs.iconColor("system"), BusyIconAccentFunc: prefs.readBusyAccent,
-		Summary: countText, ExpandedSummary: countText, Status: galleryText(c.Locale(), status),
-		Failed: g.failures > 0, Succeeded: settled && g.running == 0 && g.failures == 0, HideStatusText: true, Busy: g.running > 0}, failureText
+	return card.ToolCallOptions{Name: prop.Str(galleryText(c.Locale(), "callGroupName")), Icon: icons.Layers(), BusyIconAccent: prefs.readBusyAccent,
+		Summary: prop.Str(countText), ExpandedSummary: prop.Str(countText), Status: prop.Str(galleryText(c.Locale(), status)),
+		Failed: prop.Flag(g.failures > 0), Succeeded: prop.Flag(settled && g.running == 0 && g.failures == 0), HideStatusText: prop.True, Busy: prop.Flag(g.running > 0)}, failureText
 }
 
 const groupArrivalStep = 1600 * time.Millisecond
@@ -308,7 +309,7 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 		data := *stage.Get()
 		head, failure := groupHeader(data.items, data.next == 0, prefs)
 		if len(data.reveals) > 0 {
-			head.Status, head.Attention, head.Succeeded = galleryText(c.Locale(), "callWaiting"), true, false
+			head.Status, head.Attention, head.Succeeded = prop.Str(galleryText(c.Locale(), "callWaiting")), prop.True, prop.False
 		}
 		return heading{head, failure}
 	}, nil)
@@ -341,13 +342,13 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 			groupRecording[0].Item.renderMessage()
 		}
 		following := func() bool { return stage.Get().following }
-		card.ToolGroup(state, card.ToolGroupOptions{
-			StyleFunc: prefs.readGroupStyle, Header: header,
-			FailureTextFunc: func() string { return summary.Get().failure },
-			RevealIDsFunc:   func() []string { return stage.Get().reveals },
-			FiltersFunc:     func() []card.ToolGroupFilter { return groupFilters(c.Locale(), stage.Get().items) },
-			FilterLabel:     galleryText(c.Locale(), "callGroupCategories"), MoreLabel: galleryText(c.Locale(), "callGroupMore"),
-			FollowingTextFunc: following, ReadingFunc: reading,
+		prefs.mountToolGroup("system", state, card.ToolGroupOptions{
+			Header:      header,
+			FailureText: func() string { return summary.Get().failure },
+			RevealIDs:   func() []string { return stage.Get().reveals },
+			Filters:     func() []card.ToolGroupFilter { return groupFilters(c.Locale(), stage.Get().items) },
+			FilterLabel: prop.Str(galleryText(c.Locale(), "callGroupCategories")), MoreLabel: prop.Str(galleryText(c.Locale(), "callGroupMore")),
+			FollowingText: following, Reading: reading,
 			Rows: func() {
 				width := sessionToolNameWidth()
 				// Defer a folded transcript until it is first opened. Keep its rows

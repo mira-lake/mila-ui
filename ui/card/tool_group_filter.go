@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -58,13 +59,10 @@ func (st *ToolGroupState) Includes(id, category string) bool {
 		return true
 	}
 	_ = st.ensureRevSig().Get()
-	st.mu.Lock()
-	ok := st.core.Includes(id, category)
-	st.mu.Unlock()
-	return ok
+	return st.core.Includes(id, category)
 }
 
-func (st *ToolGroupState) copyCoreFiltersLocked(filters []ToolGroupFilter) []cardcore.GroupFilter {
+func (st *ToolGroupState) copyCoreFilters(filters []ToolGroupFilter) []cardcore.GroupFilter {
 	oldLen := len(st.filterBuf)
 	st.filterBuf = st.filterBuf[:0]
 	for _, f := range filters {
@@ -88,16 +86,11 @@ func (st *ToolGroupState) syncCheckedSigs(filters []ToolGroupFilter) {
 	if st == nil {
 		return
 	}
-	st.mu.Lock()
 	selected := st.core.Filter()
 	if st.checkedSigs == nil && len(filters) > 0 {
 		st.checkedSigs = make(map[string]*ui.Signal[bool], len(filters))
 	}
 	live := make(map[string]struct{}, len(filters))
-	updates := make([]struct {
-		sig *ui.Signal[bool]
-		val bool
-	}, 0, len(filters))
 	for _, f := range filters {
 		if f.ID == "" || f.Count <= 0 {
 			continue
@@ -108,10 +101,7 @@ func (st *ToolGroupState) syncCheckedSigs(filters []ToolGroupFilter) {
 		if sig == nil {
 			st.checkedSigs[f.ID] = ui.NewSignal(want)
 		} else if sig.Peek() != want {
-			updates = append(updates, struct {
-				sig *ui.Signal[bool]
-				val bool
-			}{sig: sig, val: want})
+			sig.Set(want)
 		}
 	}
 	for id := range st.checkedSigs {
@@ -119,49 +109,29 @@ func (st *ToolGroupState) syncCheckedSigs(filters []ToolGroupFilter) {
 			delete(st.checkedSigs, id)
 		}
 	}
-	st.mu.Unlock()
-	for _, u := range updates {
-		u.sig.Set(u.val)
-	}
 }
 
 func (st *ToolGroupState) reconcileCheckedSigs() {
 	if st == nil {
 		return
 	}
-	st.mu.Lock()
 	selected := st.core.Filter()
-	updates := make([]struct {
-		sig *ui.Signal[bool]
-		val bool
-	}, 0, len(st.checkedSigs))
 	for id, sig := range st.checkedSigs {
 		want := id == selected
 		if sig.Peek() != want {
-			updates = append(updates, struct {
-				sig *ui.Signal[bool]
-				val bool
-			}{sig: sig, val: want})
+			sig.Set(want)
 		}
-	}
-	st.mu.Unlock()
-	for _, u := range updates {
-		u.sig.Set(u.val)
 	}
 }
 
 func mountToolGroupFilters(
-	stateReader ui.Reader[*ToolGroupState],
-	readFilters func() []ToolGroupFilter,
-	readFilterLabel func() string,
-	readMoreLabel func() string,
+	state *ToolGroupState,
+	filters func() []ToolGroupFilter,
+	filterLabel prop.Text,
+	moreLabel prop.Text,
 	compactGroup ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 	syncUnavailable func() bool,
-	reduced ui.Reader[bool],
-	readOwnDisabled func() bool,
-	disOptDyn bool,
-	staticDisabled bool,
 ) {
 	slot := ui.Column().Style(
 		s.Align(s.End),
@@ -174,27 +144,22 @@ func mountToolGroupFilters(
 			return cardcore.FilterStripMarginStart(compactGroup.Get())
 		}),
 	).HitTest(filterStripHitTest).Hidden(func() bool {
-		return stateReader.Get() == nil || len(readFilters()) == 0
+		return len(filters()) == 0
 	})
 
 	// Checked signals are reconciled by ToolGroup and OnAction.
 	groups := func() []toolbar.Group {
-		st := stateReader.Get()
-		if st == nil {
+		_ = state.ensureFilterSig().Get()
+		_ = state.ensureRevSig().Get()
+		list := filters()
+		if len(list) == 0 {
 			return nil
 		}
-		_ = st.ensureFilterSig().Get()
-		_ = st.ensureRevSig().Get()
-		filters := readFilters()
-		if len(filters) == 0 {
-			return nil
-		}
-		st.mu.Lock()
-		coreFilters := st.copyCoreFiltersLocked(filters)
-		ordered := cardcore.OrderFilters(nil, coreFilters, st.core.Filter())
+		coreFilters := state.copyCoreFilters(list)
+		ordered := cardcore.OrderFilters(nil, coreFilters, state.core.Filter())
 		items := make([]toolbar.Item, len(ordered))
 		for i, f := range ordered {
-			sig := st.checkedSigs[f.ID]
+			sig := state.checkedSigs[f.ID]
 			b := badge.Item{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral}
 			items[i] = toolbar.Item{
 				ID:      f.ID,
@@ -205,45 +170,30 @@ func mountToolGroupFilters(
 				Badge:   &b,
 			}
 		}
-		st.mu.Unlock()
 		if len(items) == 0 {
 			return nil
 		}
 		return []toolbar.Group{{ID: "categories", Items: items}}
 	}
 
-	barStateFunc := func() *toolbar.State {
-		st := stateReader.Get()
-		if st == nil {
-			return nil
-		}
-		return &st.bar
-	}
-
 	opts := toolbar.Options{
-		Label:           readFilterLabel,
-		MoreLabel:       readMoreLabel,
+		Label:           filterLabel,
+		MoreLabel:       moreLabel,
 		MoreIcon:        icons.Ellipsis(),
 		Size:            button.Small,
 		Align:           toolbar.AlignEnd,
 		OverflowSummary: toolbar.OverflowSummaryNone,
 		OnAction: func(id string) {
-			st := stateReader.Peek()
-			if st == nil {
-				return
-			}
 			if syncUnavailable() {
-				st.reconcileCheckedSigs()
+				state.reconcileCheckedSigs()
 				return
 			}
-			st.mu.Lock()
-			changed := st.core.ApplyFilterAction(id)
-			nextOpen := st.core.Open
-			nextFilter := st.core.Filter()
-			openSig := st.ensureOpenSigLocked()
-			filterSig := st.ensureFilterSigLocked()
-			revSig := st.ensureRevSigLocked()
-			st.mu.Unlock()
+			changed := state.core.ApplyFilterAction(id)
+			nextOpen := state.core.Open
+			nextFilter := state.core.Filter()
+			openSig := state.ensureOpenSig()
+			filterSig := state.ensureFilterSig()
+			revSig := state.ensureRevSig()
 
 			if changed {
 				if openSig.Peek() != nextOpen {
@@ -254,29 +204,22 @@ func mountToolGroupFilters(
 				}
 				revSig.Set(revSig.Peek() + 1)
 			}
-			st.reconcileCheckedSigs()
+			state.reconcileCheckedSigs()
 		},
 	}
 
 	slot.Children(func() {
-		theme.WithReducedMotion(reduced, func() {
-			ui.DynamicOn(barStateFunc, func(barState *toolbar.State) {
-				ui.DynamicOn(func() float32 { return tokens.Get().Typography.Caption }, func(fontSize float32) {
-					tbOpts := opts
-					tbOpts.FontSize = fontSize
-					tb := toolbar.Toolbar(barState, groups, tbOpts).HitTest(filterStripHitTest)
-					if disOptDyn {
-						tb.Disabled(readOwnDisabled)
-					} else {
-						tb.Disabled(staticDisabled)
-					}
-				})
-			})
-		}).Style(
+		ui.Box().Style(
 			s.Width(s.Fill),
 			s.MaxWidth(cardcore.FilterStripWidth(1e6)),
 			s.MinWidth(0),
-		).HitTest(filterStripHitTest)
+		).HitTest(filterStripHitTest).Children(func() {
+			ui.DynamicOn(func() float32 { return tokens.Get().Typography.Caption }, func(fontSize float32) {
+				tbOpts := opts
+				tbOpts.FontSize = fontSize
+				toolbar.Toolbar(&state.bar, groups, tbOpts).HitTest(filterStripHitTest)
+			})
+		})
 	})
 }
 

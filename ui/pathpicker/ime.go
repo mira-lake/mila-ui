@@ -5,14 +5,15 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (v *view) size() theme.ControlSize {
-	if v.Compact {
+func inputControlSize(compact bool) theme.ControlSize {
+	if compact {
 		return button.Small
 	}
 	return button.Medium
@@ -20,77 +21,80 @@ func (v *view) size() theme.ControlSize {
 
 func (h *binding) mountEditor(auto bool) {
 	inline := h.value != nil
+	tokens := h.gate.tokens
 	placeholder := func() string {
 		v := h.view.Get()
-		if v.Placeholder != "" {
-			return v.Placeholder
+		if v.placeholder != "" {
+			return v.placeholder
 		}
 		key := "pathPickerInputPlaceholder"
 		if inline {
 			key = "pathPickerPathInputPlaceholder"
 		}
-		if v.Mode == ModeFile {
+		if h.opts.Mode == ModeFile {
 			key += "File"
 		} else {
 			key += "Dir"
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(h.c), key, nil)
 	}
-	ui.DynamicOn(func() theme.ControlSize { return h.view.Get().size() }, func(sz theme.ControlSize) {
-		ed := input.Input(h.text, input.Options{
-			Size: sz, Appearance: input.Borderless,
-			Label: func() string {
-				if l := h.view.Get().Label; l != "" {
-					return l
-				}
-				return placeholder()
-			},
-			Placeholder: placeholder, ReadOnly: func() bool { return h.view.Get().ReadOnly },
-			Invalid: func() bool { v := h.view.Get(); return v.Invalid || v.sess.target.NotFound },
-		})
-		h.editor = ed
-		ui.OnCleanup(func() {
-			if h.editor == ed {
-				h.editor = nil
+	ed := input.Input(h.text, input.Options{
+		Size:       inputControlSize(h.opts.Compact),
+		Appearance: input.Borderless,
+		Label: func() string {
+			if l := h.view.Get().label; l != "" {
+				return l
 			}
-		})
-		// Undo and redo restore the editor signal without an OnChange notice.
-		ui.Watch(h.text.Get, func(text, _ string) {
-			if text != h.state.inputText && h.allowed() {
-				h.state.inputText = text
-				h.state.resolveLiteralEdit(inline)
-				h.commit()
-			}
-		})
-		ed.AutoComplete(ui.AutoCompleteList).Element.Role(ui.RoleComboBox).Style(s.Dynamic(func() s.Attr {
-			tok := h.view.Get().tok
-			return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Label), s.SelectionColor(tok.Selection.TextSurface))
-		}))
-		if inline {
-			ed.Expanded(h.popup)
+			return placeholder()
+		},
+		Placeholder: placeholder,
+		ReadOnly:    func() bool { return h.view.Get().readOnly },
+		Invalid:     func() bool { v := h.view.Get(); return v.invalid || v.sess.target.NotFound },
+	})
+	ed.Disabled(func() bool { return h.view.Get().disabled })
+	h.editor = ed
+	ui.OnCleanup(func() {
+		if h.editor == ed {
+			h.editor = nil
 		}
-		if auto {
-			ed.AutoFocus()
+	})
+	// Undo and redo restore the editor signal without an OnChange notice.
+	ui.Watch(h.text.Get, func(text, _ string) {
+		if text != h.state.inputText && h.allowed() {
+			h.state.inputText = text
+			h.state.resolveLiteralEdit(inline)
+			h.commit()
 		}
-		readers.WatchSnapshot(h.view.Get, func(*view, *view) { h.state.applyPendingSelection(ed) })
-		h.keys(ed, func(k ui.TextKey) bool {
-			v := h.view.Peek()
-			a, b := ed.TextSelection()
-			handled := v.sess.handleTextKey(k, h.state, v.Options, a, b, inline)
-			if handled {
-				h.commit()
-			}
-			return handled
-		}, func() {
-			v := h.view.Peek()
-			v.sess.submit(h.state, v.Options, inline)
+	})
+	ed.AutoComplete(ui.AutoCompleteList).Element.Role(ui.RoleComboBox).Style(
+		s.Font(func() string { return tokens.Get().Typography.MonoFont }),
+		paintutil.LabelSize(tokens),
+		s.SelectionColor(func() s.Color { return tokens.Get().Selection.TextSurface }),
+	)
+	if inline {
+		ed.Expanded(h.popup)
+	}
+	if auto {
+		ed.AutoFocus()
+	}
+	ui.Watch(h.view.Get, func(*view, *view) { h.state.applyPendingSelection(ed) })
+	h.keys(ed, func(k ui.TextKey) bool {
+		v := h.view.Peek()
+		a, b := ed.TextSelection()
+		handled := v.sess.handleTextKey(h, k, a, b, inline)
+		if handled {
 			h.commit()
-		}, func(direct bool) {
-			v := h.view.Peek()
-			h.state.inputText = h.text.Peek()
-			v.sess.resolveEditorEdit(ed, h.state, v.Options, inline, direct && (!inline || h.popup.Peek()))
-			h.commit()
-		})
+		}
+		return handled
+	}, func() {
+		v := h.view.Peek()
+		v.sess.submit(h, inline)
+		h.commit()
+	}, func(direct bool) {
+		v := h.view.Peek()
+		h.state.inputText = h.text.Peek()
+		v.sess.resolveEditorEdit(ed, h.state, h.opts.Options, inline, direct && (!inline || h.popup.Peek()))
+		h.commit()
 	})
 }
 
@@ -98,17 +102,17 @@ func (h *binding) mountEditor(auto bool) {
 // key delivery, even in a single dispatch.
 func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submit func(), edit func(bool)) {
 	hub := overlay.NewInputHub()
-	ed.ObserveInput(hub.Dispatch)
+	ed.ObserveInput(func(ev ui.InputEvent) { hub.Dispatch(ev) })
 	src := overlay.TrackEditSourceOn(ed, hub, nil)
 	visible := ed.InView(ui.InViewOptions{})
 	available := func() bool {
-		return h.allowed() && visible.Peek() && !readers.Resolve(h.opts.ReadOnly, h.opts.ReadOnlyFunc)
+		return h.allowed() && visible.Peek() && !readers.PeekBool(h.opts.ReadOnly)
 	}
 	ed.OnKey(func(k ui.KeyEvent) bool {
 		if !h.allowed() || !visible.Peek() {
 			return true
 		}
-		if readers.Resolve(h.opts.ReadOnly, h.opts.ReadOnlyFunc) {
+		if readers.PeekBool(h.opts.ReadOnly) {
 			return false
 		}
 		if ed.Composing() || src.Preedit().Marked() {
@@ -130,7 +134,7 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 	})
 	ed.OnTextKey(func(k ui.TextKey) bool {
 		if !available() {
-			return !readers.Resolve(h.opts.ReadOnly, h.opts.ReadOnlyFunc)
+			return !readers.PeekBool(h.opts.ReadOnly)
 		}
 		if src.Preedit().Composing(k) {
 			return true

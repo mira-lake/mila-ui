@@ -784,3 +784,174 @@ func TestTaskCardCaptureStealResetsPressedVisualState(t *testing.T) {
 		})
 	}
 }
+
+func TestSentTitleOrInstructionUpdateKeepsTrailingSessionClickable(t *testing.T) {
+	st := taskcard.NewState()
+	attSig := ui.NewSignal(taskcard.Attempt{
+		TaskID:      "t1",
+		ID:          "att-1",
+		TargetID:    "sess-1",
+		Target:      "Worker",
+		Title:       "Initial title",
+		Instruction: "Initial instruction",
+	})
+	var intents []taskcard.Intent
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(480), s.Padding(12)).Children(func() {
+			taskcard.Card(st, taskcard.Options{
+				ToolName:    "Dispatch",
+				AttemptFunc: attSig.Get,
+				Actions: taskcard.Actions{
+					Session:  "OpenSession",
+					OnIntent: func(i taskcard.Intent) { intents = append(intents, i) },
+				},
+				ReduceMotion: true,
+			})
+		})
+	}, testkit.WithSize(520, 180))
+	tt := h.Tester
+
+	// Update Title and Instruction on the same ID without changing identity.
+	attSig.Set(taskcard.Attempt{
+		TaskID:      "t1",
+		ID:          "att-1",
+		TargetID:    "sess-1",
+		Target:      "Worker",
+		Title:       "Updated title",
+		Instruction: "Updated instruction",
+	})
+	tt.Frame()
+	if !tt.HasText("Updated title") {
+		t.Fatalf("updated title did not render: %v", tt.Texts())
+	}
+
+	sessNode := h.MustAccessByRole(ui.RoleButton, "OpenSession")
+	tt.ClickAt(sessNode.Bounds.Center())
+	tt.Frame()
+	if len(intents) != 1 || intents[0].TaskID != "t1" || intents[0].AttemptID != "att-1" || intents[0].Kind != taskcard.OpenSession {
+		t.Fatalf("fresh click after title/instruction update failed: intents=%+v", intents)
+	}
+
+	// Genuine owner swap during held press still rejects the stale release.
+	pt := h.MustAccessByRole(ui.RoleButton, "OpenSession").Bounds.Center()
+	tt.Press(pt, 0)
+	attSig.Set(taskcard.Attempt{
+		TaskID:      "t2",
+		ID:          "att-2",
+		TargetID:    "sess-2",
+		Target:      "Worker 2",
+		Title:       "Other task",
+		Instruction: "Other instruction",
+	})
+	tt.Release(pt)
+	tt.Frame()
+	if len(intents) != 1 {
+		t.Fatalf("stale release across owner swap fired: intents=%+v", intents)
+	}
+
+	// Fresh click on the new owner opens the new session cleanly.
+	tt.ClickAt(h.MustAccessByRole(ui.RoleButton, "OpenSession").Bounds.Center())
+	tt.Frame()
+	if len(intents) != 2 || intents[1].TaskID != "t2" || intents[1].AttemptID != "att-2" || intents[1].Kind != taskcard.OpenSession {
+		t.Fatalf("fresh click on new owner failed: intents=%+v", intents)
+	}
+}
+
+func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
+	t.Run("static", func(t *testing.T) {
+		mountCard := func(reduce bool) (*testkit.Harness, *taskcard.State, ui.Element) {
+			st := taskcard.NewState()
+			var el ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
+					el = taskcard.Card(st, taskcard.Options{
+						ToolName:     "Dispatch",
+						Style:        card.ToolCallOutlined,
+						ReduceMotion: reduce,
+						Attempt: taskcard.Attempt{
+							TaskID:      "t1",
+							ID:          "a1",
+							Title:       "Expand task",
+							Instruction: "Full dispatch body",
+							Target:      "Worker",
+						},
+						Observation: taskcard.Observation{Phase: taskcard.Returned},
+					})
+				})
+			}, testkit.WithSize(460, 260))
+			h.Frame()
+			return h, st, el
+		}
+
+		normalH, normalSt, normalEl := mountCard(false)
+		reducedH, reducedSt, reducedEl := mountCard(true)
+		if reducedEl.Bounds() != normalEl.Bounds() {
+			t.Fatalf("ReduceMotion wrapper changed sent card root sizing: reduced=%+v normal=%+v", reducedEl.Bounds(), normalEl.Bounds())
+		}
+
+		normalSt.SetExpanded(true)
+		normalH.Frame()
+		if !normalH.Animating() {
+			t.Fatal("expected normal sent card detail expand to animate")
+		}
+
+		reducedSt.SetExpanded(true)
+		reducedH.Frame()
+		if reducedH.Animating() || reducedH.Timers() != 0 || reducedH.FrameRequested() {
+			t.Fatalf("static ReduceMotion sent card animated detail expand: anim=%v timers=%d req=%v",
+				reducedH.Animating(), reducedH.Timers(), reducedH.FrameRequested())
+		}
+		if !reducedH.HasText("Full dispatch body") {
+			t.Fatal("static ReduceMotion sent card did not reveal detail body")
+		}
+	})
+
+	t.Run("dynamic", func(t *testing.T) {
+		st := taskcard.NewState()
+		redSig := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
+				taskcard.Card(st, taskcard.Options{
+					ToolName:         "Dispatch",
+					Style:            card.ToolCallOutlined,
+					ReduceMotionFunc: redSig.Get,
+					Attempt: taskcard.Attempt{
+						TaskID:      "t1",
+						ID:          "a1",
+						Title:       "Dynamic expand",
+						Instruction: "Dynamic dispatch body",
+						Target:      "Worker",
+					},
+					Observation: taskcard.Observation{Phase: taskcard.Returned},
+				})
+			})
+		}, testkit.WithSize(460, 260))
+		h.Frame()
+
+		st.SetExpanded(true)
+		h.Frame()
+		if !h.Animating() {
+			t.Fatal("expected dynamic sent card expand to animate while ReduceMotionFunc is false")
+		}
+
+		redSig.Set(true)
+		h.Frame()
+		if h.Animating() || h.Timers() != 0 || h.FrameRequested() {
+			t.Fatalf("toggling ReduceMotionFunc true mid-expand left motion active: anim=%v timers=%d req=%v",
+				h.Animating(), h.Timers(), h.FrameRequested())
+		}
+
+		st.SetExpanded(false)
+		h.Frame()
+		st.SetExpanded(true)
+		h.Frame()
+		if h.Animating() || h.Timers() != 0 || h.FrameRequested() {
+			t.Fatalf("re-expanding while ReduceMotionFunc is true animated: anim=%v timers=%d req=%v",
+				h.Animating(), h.Timers(), h.FrameRequested())
+		}
+		if !h.HasText("Dynamic dispatch body") {
+			t.Fatal("dynamic ReduceMotion sent card did not reveal detail body")
+		}
+	})
+}

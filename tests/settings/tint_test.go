@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,11 +18,10 @@ func TestTintRowLocalFollowsGlobalPreviewsCancelsCommitsAndResets(t *testing.T) 
 	var lastPreview theme.Tint
 
 	h := testkit.New(t, func() {
-		settings.Section(settings.SectionOptions{Title: "Appearance"}, func(sc *settings.Scope) {
+		settings.Section(settings.SectionOptions{Title: prop.Str("Appearance")}, func(sc *settings.Scope) {
 			sc.TintRow(&edit, localTint, settings.TintRowOptions{
-				Title:        "Icon concentration",
-				ResetLabel:   "Reset tint",
-				ReduceMotion: true,
+				Title:      prop.Str("Icon concentration"),
+				ResetLabel: prop.Str("Reset tint"),
 				OnChange: func() {
 					changes++
 					lastPreview = edit.PreviewTint(localTint.Peek())
@@ -30,7 +30,7 @@ func TestTintRowLocalFollowsGlobalPreviewsCancelsCommitsAndResets(t *testing.T) 
 				OnReset:  func() { resets++ },
 			})
 		})
-	}, testkit.WithSize(640, 320), testkit.WithAppearanceOptions(theme.AppearanceOptions{Tint: theme.TintPercent(75)}))
+	}, testkit.WithSize(640, 320), testkit.WithAppearanceOptions(theme.AppearanceOptions{Tint: theme.TintPercent(75)}), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(2)
 
@@ -171,13 +171,12 @@ func TestTintRowNilEditSharesPreviewAndReset(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		settings.TintRow(nil, localTint, settings.TintRowOptions{
-			Title:        "Accent strength",
-			ResetLabel:   "Reset strength",
-			ReduceMotion: true,
-			OnCommit:     func() { commits++ },
-			OnReset:      func() { resets++ },
+			Title:      prop.Str("Accent strength"),
+			ResetLabel: prop.Str("Reset strength"),
+			OnCommit:   func() { commits++ },
+			OnReset:    func() { resets++ },
 		})
-	}, testkit.WithSize(640, 320), testkit.WithAppearanceOptions(theme.AppearanceOptions{Tint: theme.TintPercent(40)}))
+	}, testkit.WithSize(640, 320), testkit.WithAppearanceOptions(theme.AppearanceOptions{Tint: theme.TintPercent(40)}), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(2)
 
@@ -224,7 +223,7 @@ func TestTintRowNilEditSharesPreviewAndReset(t *testing.T) {
 	}
 }
 
-func TestTintRowExternalMutationDropsStaleCommit(t *testing.T) {
+func TestTintRowExternalMutationAndRemountDropStaleCommit(t *testing.T) {
 	first := ui.NewSignal(theme.TintPercent(50))
 	second := ui.NewSignal(theme.TintPercent(20))
 	active := ui.NewSignal(first)
@@ -232,13 +231,13 @@ func TestTintRowExternalMutationDropsStaleCommit(t *testing.T) {
 	commits := 0
 
 	h := testkit.New(t, func() {
-		settings.TintRow(&edit, nil, settings.TintRowOptions{
-			TintFunc:     active.Get,
-			Title:        "Badge tint",
-			ReduceMotion: true,
-			OnCommit:     func() { commits++ },
+		ui.DynamicOn(active.Get, func(sig *ui.Signal[theme.Tint]) {
+			settings.TintRow(&edit, sig, settings.TintRowOptions{
+				Title:    prop.Str("Badge tint"),
+				OnCommit: func() { commits++ },
+			})
 		})
-	}, testkit.WithSize(640, 320))
+	}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(2)
 
@@ -260,7 +259,7 @@ func TestTintRowExternalMutationDropsStaleCommit(t *testing.T) {
 		t.Fatalf("external write during drag should drop stale commit: first=%+v commits=%d", first.Peek(), commits)
 	}
 
-	// Start dragging first, then swap pointer to second before release.
+	// Start dragging first, then remount onto second before release.
 	h.Frame()
 	h.Press(ui.Point{X: x(30), Y: y}, 0)
 	h.MoveTo(ui.Point{X: x(75), Y: y})
@@ -269,7 +268,7 @@ func TestTintRowExternalMutationDropsStaleCommit(t *testing.T) {
 	h.Release(ui.Point{X: x(75), Y: y})
 	h.Frame()
 	if first.Peek() != theme.TintPercent(30) || second.Peek() != theme.TintPercent(20) || commits != 0 {
-		t.Fatalf("pointer swap during drag should drop stale commit: first=%+v second=%+v commits=%d", first.Peek(), second.Peek(), commits)
+		t.Fatalf("remount during drag should drop stale commit: first=%+v second=%+v commits=%d", first.Peek(), second.Peek(), commits)
 	}
 }
 
@@ -280,12 +279,11 @@ func TestTintRowGlobalDefaultReadoutBilingualAndReset(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		settings.TintRow(&edit, globalTint, settings.TintRowOptions{
-			Global:       true,
-			ResetLabel:   "Reset default",
-			ReduceMotion: true,
-			OnReset:      func() { resets++ },
+			Global:     true,
+			ResetLabel: prop.Str("Reset default"),
+			OnReset:    func() { resets++ },
 		})
-	}, testkit.WithSize(640, 320))
+	}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(2)
 
@@ -347,27 +345,24 @@ func TestTintRowDisabledExplicitAndLateAncestor(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-			settings.Section(settings.SectionOptions{Title: "Disabled"}, func(sc *settings.Scope) {
+			settings.Section(settings.SectionOptions{Title: prop.Str("Disabled")}, func(sc *settings.Scope) {
 				sc.TintRow(&explicitEdit, explicitTint, settings.TintRowOptions{
-					Title:        "Disabled tint",
-					Disabled:     true,
-					ReduceMotion: true,
-					ResetLabel:   "Reset disabled",
-					OnChange:     func() { changes++ },
-					OnReset:      func() { resets++ },
-				})
+					Title:      prop.Str("Disabled tint"),
+					ResetLabel: prop.Str("Reset disabled"),
+					OnChange:   func() { changes++ },
+					OnReset:    func() { resets++ },
+				}).Disabled(true)
 			})
 			ui.Column().Style(s.Width(s.Fill)).Children(func() {
 				settings.TintRow(&ancestorEdit, ancestorTint, settings.TintRowOptions{
-					Title:        "Ancestor disabled tint",
-					ReduceMotion: true,
-					ResetLabel:   "Reset ancestor",
-					OnChange:     func() { changes++ },
-					OnReset:      func() { resets++ },
+					Title:      prop.Str("Ancestor disabled tint"),
+					ResetLabel: prop.Str("Reset ancestor"),
+					OnChange:   func() { changes++ },
+					OnReset:    func() { resets++ },
 				})
 			}).Disabled(true)
 		})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
 	for _, tc := range []struct {
@@ -414,15 +409,13 @@ func TestTintRowOnCancelAndStaleGuard(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Show(mounted, func() {
 					settings.TintRow(&edit, committed, settings.TintRowOptions{
-						Title:        "Global tint",
-						Global:       true,
-						DisabledFunc: disabled.Get,
-						ReduceMotion: true,
-						OnCommit:     func() { commits++ },
-						OnCancel:     func() { cancels++ },
-					})
+						Title:    prop.Str("Global tint"),
+						Global:   true,
+						OnCommit: func() { commits++ },
+						OnCancel: func() { cancels++ },
+					}).Disabled(disabled)
 				})
-			}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.SettleFrames(2)
 			a, ok := h.AccessByRole(ui.RoleSlider, "Global tint")
@@ -454,13 +447,12 @@ func TestTintRowOnCancelAndStaleGuard(t *testing.T) {
 		commits, cancels := 0, 0
 		h := testkit.New(t, func() {
 			settings.TintRow(&edit, committed, settings.TintRowOptions{
-				Title:        "Global tint",
-				Global:       true,
-				ReduceMotion: true,
-				OnCommit:     func() { commits++ },
-				OnCancel:     func() { cancels++ },
+				Title:    prop.Str("Global tint"),
+				Global:   true,
+				OnCommit: func() { commits++ },
+				OnCancel: func() { cancels++ },
 			})
-		}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceDark))
+		}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.SettleFrames(2)
 		a, _ := h.AccessByRole(ui.RoleSlider, "Global tint")
@@ -476,4 +468,111 @@ func TestTintRowOnCancelAndStaleGuard(t *testing.T) {
 			t.Fatalf("external replace: committed=%+v commits=%d cancels=%d, want 65%%/0/0", committed.Peek(), commits, cancels)
 		}
 	})
+
+	t.Run("reset-draft-restores-preview-without-mutating-host", func(t *testing.T) {
+		committed := ui.NewSignal(theme.Tint{})
+		var edit settings.SliderEdit
+		commits, cancels := 0, 0
+		h := testkit.New(t, func() {
+			settings.TintRow(&edit, committed, settings.TintRowOptions{
+				Title:    prop.Str("Global tint"),
+				Global:   true,
+				OnCommit: func() { commits++ },
+				OnCancel: func() { cancels++ },
+			})
+		}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.SettleFrames(2)
+		a := h.MustAccessByRole(ui.RoleSlider, "Global tint")
+		y := a.Bounds.Y + a.Bounds.H/2
+		h.Press(ui.Point{X: a.Bounds.X + a.Bounds.W*0.40, Y: y}, 0)
+		h.MoveTo(ui.Point{X: a.Bounds.X + a.Bounds.W*0.80, Y: y})
+		h.Frame()
+		if !edit.PreviewTint(committed.Peek()).IsSet() {
+			t.Fatal("expected active preview during drag")
+		}
+		edit.ResetDraft()
+		h.Frame()
+		h.Release(ui.Point{X: a.Bounds.X + a.Bounds.W*0.80, Y: y})
+		h.Frame()
+		if committed.Peek().IsSet() || edit.PreviewTint(committed.Peek()).IsSet() || commits != 0 || cancels != 0 {
+			t.Fatalf("ResetDraft: committed=%+v preview=%+v commits=%d cancels=%d",
+				committed.Peek(), edit.PreviewTint(committed.Peek()), commits, cancels)
+		}
+	})
+}
+
+func TestTintRowOuterDynamicRemountAndDragBackToStart(t *testing.T) {
+	tint := ui.NewSignal(theme.TintPercent(40))
+	remountKey := ui.NewSignal(0)
+	var edit settings.SliderEdit
+	commits := 0
+
+	h := testkit.New(t, func() {
+		ui.DynamicOn(remountKey.Get, func(int) {
+			settings.TintRow(&edit, tint, settings.TintRowOptions{
+				Title:    prop.Str("Accent tint"),
+				Global:   true,
+				Step:     5,
+				OnCommit: func() { commits++ },
+			})
+		})
+	}, testkit.WithSize(600, 220), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+
+	focusSlider := func() {
+		t.Helper()
+		for range 8 {
+			if h.MustAccessByRole(ui.RoleSlider, "Accent tint").Focused {
+				return
+			}
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+		}
+		if !h.MustAccessByRole(ui.RoleSlider, "Accent tint").Focused {
+			t.Fatal("failed to focus Accent tint slider")
+		}
+	}
+
+	// Outer DynamicOn remount reusing *SliderEdit -> external Set -> arrow key steps from NEW value.
+	remountKey.Set(1)
+	h.SettleFrames(2)
+	tint.Set(theme.TintPercent(70))
+	h.Frame()
+	focusSlider()
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if tint.Peek() != theme.TintPercent(75) || commits != 1 {
+		t.Fatalf("arrow step after outer remount: tint=%+v commits=%d, want 75%%/1", tint.Peek(), commits)
+	}
+
+	// Drag out and back to 75% -> release -> external Set must NOT remount slider.
+	r := h.MustAccessByRole(ui.RoleSlider, "Accent tint").Bounds
+	x := func(pct float32) float32 { return r.X + r.W*pct/100 }
+	y := r.Y + r.H/2
+	h.Press(ui.Point{X: x(75), Y: y}, 0)
+	h.MoveTo(ui.Point{X: x(25), Y: y})
+	h.Frame()
+	h.MoveTo(ui.Point{X: x(75), Y: y})
+	h.Frame()
+	h.Release(ui.Point{X: x(75), Y: y})
+	h.Frame()
+	focusSlider()
+
+	before := h.Stats()
+	tint.Set(theme.TintPercent(30))
+	h.Frame()
+	after := h.Stats()
+	if after.Made != before.Made {
+		t.Fatalf("external write after drag-back-to-start remounted TintRow slider: Made delta=%d", after.Made-before.Made)
+	}
+	if !h.MustAccessByRole(ui.RoleSlider, "Accent tint").Focused {
+		t.Fatal("external write after drag-back-to-start lost TintRow slider focus")
+	}
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if tint.Peek() != theme.TintPercent(35) || commits != 2 {
+		t.Fatalf("arrow step after in-place external tint write: tint=%+v commits=%d, want 35%%/2", tint.Peek(), commits)
+	}
 }

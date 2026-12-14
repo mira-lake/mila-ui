@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"weak"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -9,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,42 +20,32 @@ const defaultPageMaxWidth float32 = 780
 
 // PageOptions configures the top-level settings reading column.
 // MaxWidth defaults to 780 DIPs when zero; pass a negative value to fill the
-// parent width without a reading-width cap. Optional *Func fields override
-// their static counterparts reactively when non-nil.
+// parent width without a reading-width cap.
 type PageOptions struct {
-	MaxWidth     float32
-	MaxWidthFunc func() float32
-	Gap          float32
-	GapFunc      func() float32
+	MaxWidth float32
+	Gap      float32
 }
 
 // Page constrains settings content to a comfortable reading column while
 // remaining fluid in narrow containers.
 func Page(o PageOptions, body func()) ui.Element {
-	readMaxW := readers.Live(o.MaxWidth, o.MaxWidthFunc)
-	readGap := readers.Live(o.Gap, o.GapFunc)
+	gap := o.Gap
+	if gap <= 0 {
+		gap = 24
+	}
+	maxW := s.Px(defaultPageMaxWidth)
+	if o.MaxWidth > 0 {
+		maxW = s.Px(o.MaxWidth)
+	} else if o.MaxWidth < 0 {
+		maxW = s.Auto
+	}
 
-	col := ui.Column().Style(
+	return ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
-		s.Gap(func() float32 {
-			if g := readGap(); g > 0 {
-				return g
-			}
-			return 24
-		}),
-		s.MaxWidth(func() s.Length {
-			mw := readMaxW()
-			if mw == 0 {
-				return s.Px(defaultPageMaxWidth)
-			}
-			if mw > 0 {
-				return s.Px(mw)
-			}
-			return s.Auto
-		}),
-	)
-	return col.Children(func() {
+		s.Gap(gap),
+		s.MaxWidth(maxW),
+	).Children(func() {
 		if body != nil {
 			body()
 		}
@@ -62,193 +55,177 @@ func Page(o PageOptions, body func()) ui.Element {
 // PageHeaderOptions configures a settings page title bar.
 // BackLabel and OnBack add a leading breadcrumb back button and "/" separator
 // before Title for drill-down sub-pages.
-// Context displays concise static active-entity metadata beside the title (for
+// Context displays concise active-entity metadata beside the title (for
 // example the active account or profile). ContextSlot mounts an interactive
 // control (such as an account or environment switcher) beside the title.
-// Actions places page-level controls on the trailing edge. Optional *Func
-// fields override their static counterparts reactively when non-nil.
+// Actions places page-level controls on the trailing edge. Disable the header
+// by chaining .Disabled(...) on the returned element or an enclosing container.
 type PageHeaderOptions struct {
-	BackLabel        string
-	BackLabelFunc    func() string
-	OnBack           func()
-	Title            string
-	TitleFunc        func() string
-	Context          string
-	ContextFunc      func() string
-	ContextSlot      func()
-	Description      string
-	DescriptionFunc  func() string
-	Actions          func()
-	Divider          bool
-	DividerFunc      func() bool
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	BackLabel   prop.Text
+	OnBack      func()
+	Title       prop.Text
+	Context     prop.Text
+	ContextSlot func()
+	Description prop.Text
+	Actions     func()
+	Divider     bool
 }
 
 // PageHeader renders the page title, optional drill-down back button, inline
 // context summary, description, and trailing actions.
 func PageHeader(o PageHeaderOptions) ui.Element {
 	c := ui.Current()
-	readBackLabel := readers.Value(o.BackLabel, o.BackLabelFunc)
-	readTitle := readers.Value(o.Title, o.TitleFunc)
-	readContext := readers.Value(o.Context, o.ContextFunc)
-	readDesc := readers.Value(o.Description, o.DescriptionFunc)
-	readDivider := readers.Live(o.Divider, o.DividerFunc)
-	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	cWeak := weak.Make(c)
 
-	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
-	probe, hostDisabled := settingsHost(root, ownDisabled)
-	tokens := probe.Tokens()
+	root := ui.Column().DimDisabled(false).Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Gap(6),
+	)
+	tokens := paintutil.ObserveTheme(root)
+	hostDisabled := observeHostDisabled(root)
 
-	showBack := func() bool {
-		return readBackLabel() != "" || o.OnBack != nil
+	if o.Divider {
+		root.Style(
+			s.Padding(0, 0, 16, 0),
+			s.BorderWidth(0, 0, 1, 0),
+			paintutil.BorderHairline(tokens),
+		)
 	}
-	hasTitle := hasText(readTitle)
-	hasContext := hasText(readContext)
-	hasDesc := hasText(readDesc)
 
-	root.Children(func() {
-		col := ui.Column().
-			Disabled(ownDisabled).
-			Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Gap(6),
-				s.Dynamic(func() s.Attr {
-					if !readDivider() {
-						return s.Of(s.Padding(0), s.BorderWidth(0))
-					}
-					tok := tokens.Get()
-					return s.Of(
-						s.Padding(0, 0, 16, 0),
-						s.BorderWidth(0, 0, 1, 0),
-						s.BorderColor(tok.Border.Hairline),
-					)
-				}),
-			)
-		col.Children(func() {
-			// MinHeight(28) keeps the header height identical whether a compact
-			// trailing action (such as Reset all) is mounted or hidden.
+	var dirReader ui.Reader[ui.Direction]
+	if o.BackLabel != nil || o.OnBack != nil {
+		dirReader = mount.WatchDirection(c, root)
+	}
+
+	var hasTitle *ui.Memo[bool]
+	if o.Title != nil {
+		hasTitle = ui.NewMemo(func() bool { return o.Title() != "" })
+	}
+
+	mountBack := func() {
+		backTextFn := func() string {
+			if l := prop.ReadText(o.BackLabel); l != "" {
+				return l
+			}
+			return i18nui.TextFor(i18nui.ResolveLocaleIn(cWeak.Value()), "floatingPanelBack", nil)
+		}
+		backIconFn := func() *ui.SVG {
+			if dirReader != nil && dirReader.Get() == ui.RightToLeft {
+				return icons.ChevronRight()
+			}
+			return icons.ChevronLeft()
+		}
+		backBtn := button.Button(backTextFn, button.Options{
+			Icon: backIconFn,
+			Style: button.Style{
+				Variant: button.Quiet,
+				Size:    button.Small,
+			},
+		})
+		if o.OnBack != nil {
+			blocked := mount.GuardSelfRelease(backBtn, nil)
+			backBtn.OnClick(func() {
+				if blocked() {
+					return
+				}
+				o.OnBack()
+			})
+		}
+		if hasTitle != nil {
+			ui.Show(hasTitle, func() {
+				ui.Text("/").AccessHidden(true).Style(
+					s.NoShrink(true),
+					paintutil.LabelSize(tokens),
+					paintutil.MutedText(tokens),
+				)
+			})
+		}
+	}
+
+	return root.Children(func() {
+		// MinHeight(28) keeps the header height identical whether a compact
+		// trailing action (such as Reset all) is mounted or hidden.
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.MinHeight(28),
+			s.Wrap(true),
+			s.Gap(10),
+			s.Align(s.Center),
+			s.Justify(s.SpaceBetween),
+		).Children(func() {
 			ui.Row().Style(
-				s.Width(s.Fill),
+				s.Grow(1),
 				s.MinWidth(0),
-				s.MinHeight(28),
 				s.Wrap(true),
 				s.Gap(10),
 				s.Align(s.Center),
-				s.Justify(s.SpaceBetween),
 			).Children(func() {
-				ui.Row().Style(
-					s.Grow(1),
-					s.MinWidth(0),
-					s.Wrap(true),
-					s.Gap(10),
-					s.Align(s.Center),
-				).Children(func() {
-					ui.Show(showBack, func() {
-						backTextFn := func() string {
-							if l := readBackLabel(); l != "" {
-								return l
-							}
-							return i18nui.TextFor(i18nui.ResolveLocaleIn(c), "floatingPanelBack", nil)
-						}
-						backIconFn := func() *ui.SVG {
-							if mount.Direction(c, root) == ui.RightToLeft {
-								return icons.ChevronRight()
-							}
-							return icons.ChevronLeft()
-						}
-						mountBack := func() {
-							backBtn := button.Button(backTextFn, button.Options{
-								Icon: backIconFn,
-								Style: button.Style{
-									Variant: button.Quiet,
-									Size:    button.Small,
-								},
-							}).Disabled(ownDisabled)
-							guard := mount.GuardPress(backBtn, probe, nil, hostDisabled.Peek)
-							if o.OnBack != nil {
-								backBtn.OnClick(func() {
-									if !guard.AllowClick() {
-										return
-									}
-									o.OnBack()
-								})
-							}
-						}
-						if o.ReduceMotion || o.ReduceMotionFunc != nil {
-							theme.WithReducedMotion(reduced, mountBack)
-						} else {
-							mountBack()
-						}
-						ui.Show(hasTitle, func() {
-							ui.Text("/").AccessHidden(true).Style(
-								s.NoShrink(true),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Muted))
-								}),
-							)
-						})
-					})
+				if o.OnBack != nil {
+					mountBack()
+				} else if o.BackLabel != nil {
+					hasBack := ui.NewMemo(func() bool { return o.BackLabel() != "" })
+					ui.Show(hasBack, mountBack)
+				}
 
+				if hasTitle != nil {
 					ui.Show(hasTitle, func() {
-						ui.Text(readTitle).Style(
+						ui.Text(o.Title).Style(
 							s.SingleLine(true),
 							s.Ellipsis("…"),
 							s.MinWidth(0),
 							s.Dynamic(func() s.Attr {
 								tok := tokens.Get()
+								ink := tok.Text.Primary
+								if hostDisabled.Get() {
+									ink = tok.Disabled.Text
+								}
 								return s.Of(
 									tok.Typography.Attr(theme.TextHeading),
-									s.TextColor(tok.Text.Primary),
-									s.Disabled(s.TextColor(tok.Disabled.Text)),
+									s.TextColor(ink),
 								)
 							}),
 						)
 					})
+				}
 
+				if o.Context != nil {
+					hasContext := ui.NewMemo(func() bool { return o.Context() != "" })
 					ui.Show(hasContext, func() {
-						tag.Tag(readContext, tag.Options{
+						tag.Tag(o.Context, tag.Options{
 							Size: tag.TagMicro,
 							Pill: true,
-						}).Disabled(ownDisabled).Tooltip(readContext).Style(
+						}).Tooltip(o.Context).Style(
 							s.Shrink(1),
 							s.MinWidth(0),
 							s.MaxWidth(s.Percent(100)),
 						)
 					})
+				}
 
-					if o.ContextSlot != nil {
-						ui.Row().Style(s.NoShrink(true), s.Gap(6), s.Align(s.Center)).Children(o.ContextSlot)
-					}
-				})
-
-				if o.Actions != nil {
-					ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(o.Actions)
+				if o.ContextSlot != nil {
+					ui.Row().Style(s.NoShrink(true), s.Gap(6), s.Align(s.Center)).Children(o.ContextSlot)
 				}
 			})
 
-			ui.Show(hasDesc, func() {
-				ui.Text(readDesc).Style(
-					s.LineHeight(1.5),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(
-							s.FontSize(tok.Typography.Label),
-							s.TextColor(tok.Text.Tertiary),
-							s.Disabled(s.TextColor(tok.Disabled.Text)),
-						)
-					}),
-				)
-			})
+			if o.Actions != nil {
+				ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center)).Children(o.Actions)
+			}
 		})
-	})
 
-	return root
+		mount.OptionalText(o.Description,
+			s.LineHeight(1.5),
+			paintutil.LabelSize(tokens),
+			s.TextColor(func() s.Color {
+				tok := tokens.Get()
+				if hostDisabled.Get() {
+					return tok.Disabled.Text
+				}
+				return tok.Text.Tertiary
+			}),
+		)
+	})
 }
 
 // PinnedStageOptions configures a live-preview stage paired with a scrollable
@@ -261,39 +238,24 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 //
 // Pass a dedicated caller-owned ScrollState per page identity when the host
 // needs to restore scroll position across page transitions; leaving Scroll nil
-// allocates a per-mount ScrollState automatically. Optional *Func fields
-// override their static counterparts reactively when non-nil.
+// allocates a per-mount ScrollState automatically. Disable the stage by
+// chaining .Disabled(...) on the returned element or an enclosing container.
 type PinnedStageOptions struct {
-	PinnedFunc         func() *ui.Signal[bool]
-	Title              string
-	TitleFunc          func() string
-	Status             string
-	StatusFunc         func() string
-	HeaderExtra        func()
-	Scroll             *ui.ScrollState
-	ViewportHeight     float32
-	ViewportHeightFunc func() float32
-	FillHeight         bool
-	FillHeightFunc     func() bool
-	Gap                float32
-	GapFunc            func() float32
-	PinLabel           string
-	PinLabelFunc       func() string
-	UnpinLabel         string
-	UnpinLabelFunc     func() string
-	Disabled           bool
-	DisabledFunc       func() bool
-	ReduceMotion       bool
-	ReduceMotionFunc   func() bool
-	OnPinChange        func(pinned bool)
+	Title          prop.Text
+	Status         prop.Text
+	HeaderExtra    func()
+	Scroll         *ui.ScrollState
+	ViewportHeight float32
+	FillHeight     bool
+	Gap            float32
+	PinLabel       prop.Text
+	UnpinLabel     prop.Text
+	OnPinChange    func(pinned bool)
 }
 
-type stageLayoutMode uint8
-
 const (
-	stageUnbounded stageLayoutMode = iota
-	stagePinned
-	stageFlow
+	stagePinned = 1
+	stageFlow   = 2
 )
 
 // PinnedStage pairs a compact live preview with a settings body and a built-in
@@ -305,94 +267,62 @@ const (
 // available.
 func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body func()) ui.Element {
 	c := ui.Current()
-	readTitle := readers.Value(o.Title, o.TitleFunc)
-	readStatus := readers.Value(o.Status, o.StatusFunc)
-	readVH := readers.Value(o.ViewportHeight, o.ViewportHeightFunc)
-	readFillH := readers.Value(o.FillHeight, o.FillHeightFunc)
-	readGap := readers.Live(o.Gap, o.GapFunc)
-	readPinLabel := readers.Value(o.PinLabel, o.PinLabelFunc)
-	readUnpinLabel := readers.Value(o.UnpinLabel, o.UnpinLabelFunc)
-	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
-
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	activePinnedSig := ui.NewMemo(func() *ui.Signal[bool] {
-		if o.PinnedFunc != nil {
-			return o.PinnedFunc()
-		}
-		return pinned
-	})
+	cWeak := weak.Make(c)
 
 	cardHost, hasCardHost := activeCardPanelHost(c)
-	inBoundedCardMemo := ui.NewMemo(func() bool {
-		return hasCardHost && cardHost.bounded != nil && cardHost.bounded.Get()
-	})
+	inBoundedCard := hasCardHost && cardHost.bounded
+
+	bounded := preview != nil && (o.ViewportHeight > 0 || o.FillHeight)
+	canToggle := bounded && pinned != nil
+	gap := o.Gap
+	if gap <= 0 {
+		gap = 22
+	}
+
+	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
+	tokens := paintutil.ObserveTheme(root)
+	hostDisabled := observeHostDisabled(root)
+
+	if !bounded {
+		root.Style(s.Gap(gap), s.Height(s.Auto), s.MaxHeight(s.Auto), s.Shrink(0), s.MinHeight(s.Auto))
+		return root.Children(func() {
+			renderStageCard(stageCardConfig{
+				cWeak:        cWeak,
+				tokens:       tokens,
+				hostDisabled: hostDisabled,
+				o:            o,
+				preview:      preview,
+			})
+			if body != nil {
+				body()
+			}
+		})
+	}
+
 	scrollState := o.Scroll
 	if scrollState == nil {
 		scrollState = ui.NewScrollState()
 	}
 
-	boundedMemo := ui.NewMemo(func() bool {
-		return preview != nil && (readVH() > 0 || readFillH())
-	})
-	canToggle := func() bool {
-		return boundedMemo.Get() && activePinnedSig.Get() != nil
-	}
+	root.Style(s.Gap(0), stageRootBoundStyle(o, inBoundedCard, cardHost))
+
+	rootSize := root.Size()
+	cardHeightSig := ui.NewSignal[float32](0).OwnedWrite()
+
 	wantsPinMemo := ui.NewMemo(func() bool {
-		if sig := activePinnedSig.Get(); sig != nil {
-			return sig.Get()
+		if pinned != nil {
+			return pinned.Get()
 		}
 		return true
 	})
-	gapMemo := ui.NewMemo(func() float32 {
-		if g := readGap(); g > 0 {
-			return g
-		}
-		return 22
-	})
-
-	root := ui.Column().DimDisabled(false).Style(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Gap(0),
-		s.Dynamic(func() s.Attr {
-			if !boundedMemo.Get() {
-				return s.Of(s.Height(s.Auto), s.MaxHeight(s.Auto), s.Shrink(0), s.MinHeight(s.Auto))
-			}
-			if readFillH() {
-				if inBoundedCardMemo.Get() {
-					// Inside a bounded SubNavStyleCard, fit content tightly up to the card's
-					// remaining height instead of stretching short panels to the floor.
-					maxH := s.Percent(100)
-					if cardHost.maxPanelH != nil {
-						if h := cardHost.maxPanelH.Get(); h > 0 {
-							maxH = s.Px(max(0, h-14))
-						}
-					}
-					return s.Of(s.Height(s.Auto), s.Shrink(1), s.MinHeight(0), s.MaxHeight(maxH))
-				}
-				return s.Of(s.Height(s.Fill), s.MinHeight(0), s.MaxHeight(s.Auto), s.Shrink(1))
-			}
-			if vh := readVH(); vh > 0 {
-				return s.Of(s.Height(vh), s.MinHeight(0), s.MaxHeight(s.Auto), s.Shrink(0))
-			}
-			return s.Of(s.Height(s.Auto), s.MaxHeight(s.Auto))
-		}),
-	)
-
-	probe, hostDisabled := settingsHost(root, ownDisabled)
-	tokens := probe.Tokens()
-
-	rootSize := root.Size()
-	cardHeightSig := ui.NewSignal[float32](0)
 
 	effectivePinnedMemo := ui.NewMemo(func() bool {
-		if !boundedMemo.Get() || !wantsPinMemo.Get() {
+		if !wantsPinMemo.Get() {
 			return false
 		}
 		availH := rootSize.Get().Height
 		if availH <= 0 {
-			availH = readVH()
+			availH = o.ViewportHeight
 		}
 		cardH := cardHeightSig.Get()
 		// Guard narrow/short bounded viewports: if the measured preview card leaves
@@ -401,16 +331,13 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 		// fit-height card, only evaluate this fallback when the panel actually
 		// overflows (scrollState.MaxY() > 0.5) so short unclamped content never feeds
 		// its own branch height back into the pin threshold.
-		if (!inBoundedCardMemo.Get() || scrollState.MaxY() > 0.5) && availH > 0 && cardH > 0 && (availH-cardH-14 < 180 || cardH > availH*0.58) {
+		if (!inBoundedCard || scrollState.MaxY() > 0.5) && availH > 0 && cardH > 0 && (availH-cardH-14 < 180 || cardH > availH*0.58) {
 			return false
 		}
 		return true
 	})
 
-	modeMemo := ui.NewMemo(func() stageLayoutMode {
-		if !boundedMemo.Get() {
-			return stageUnbounded
-		}
+	modeMemo := ui.NewMemo(func() int {
 		if effectivePinnedMemo.Get() {
 			return stagePinned
 		}
@@ -421,47 +348,265 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 		return effectivePinnedMemo.Get() && scrollState.Y() > 2
 	})
 
+	alive := true
 	var curPinBtn ui.Element
 	refocusPin := false
+	ui.OnCleanup(func() {
+		alive = false
+		curPinBtn = ui.Element{}
+	})
 
-	renderStageCard := func(allowElevated bool) {
-		card := ui.Column().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.NoShrink(true),
-			s.Padding(12, 16, 14, 16),
-			s.Gap(10),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				attrs := []s.Attr{tok.PanelStyle()}
-				if allowElevated && elevatedMemo.Get() {
-					if !tok.Traits.StrokeElevation {
-						attrs = append(attrs, s.Background(tok.Surface.Raised), s.BorderColor(tok.Border.Base))
-					}
-					if !tok.Traits.SuppressShadows {
-						attrs = append(attrs, tok.Shadow.Floating.Attr())
+	// Preserve keyboard focus across automatic pinned <-> flow resize transitions.
+	prevMode := modeMemo.Peek()
+	readers.WatchInt(modeMemo.Get, func(next, _ int) {
+		if next != prevMode {
+			if curPinBtn.Valid() && ui.Untrack(curPinBtn.Focused) {
+				refocusPin = true
+			}
+			prevMode = next
+		}
+	})
+
+	insetH, bottomPad := float32(2), float32(16)
+	if inBoundedCard {
+		insetH, bottomPad = cardHost.insetH, cardHost.insetH
+	}
+	scrollFlex := s.Of(s.Grow(1), s.Shrink(1))
+	if inBoundedCard && o.FillHeight {
+		scrollFlex = s.Of(s.Grow(0), s.Shrink(1))
+	}
+
+	mountCard := func(allowElevated bool) {
+		renderStageCard(stageCardConfig{
+			cWeak:        cWeak,
+			tokens:       tokens,
+			hostDisabled: hostDisabled,
+			o:            o,
+			preview:      preview,
+			allowElev:    allowElevated,
+			elevated:     elevatedMemo,
+			measureH:     cardHeightSig,
+			canToggle:    canToggle,
+			wantsPin:     wantsPinMemo,
+			effPinned:    effectivePinnedMemo,
+			onToggle: func() {
+				if pinned == nil {
+					return
+				}
+				next := !pinned.Peek()
+				refocusPin = true
+				if !next {
+					scrollState.ScrollTo(0, 0)
+				}
+				pinned.Set(next)
+				if o.OnPinChange != nil {
+					o.OnPinChange(next)
+				}
+			},
+			onMountPin: func(btn ui.Element) {
+				curPinBtn = btn
+				if refocusPin {
+					refocusPin = false
+					targetBtn := btn
+					if c := cWeak.Value(); c != nil {
+						c.Post(func() {
+							if alive && targetBtn.Valid() && !hostDisabled.Peek() {
+								targetBtn.Focus()
+								targetBtn.ScrollIntoView(ui.ScrollIntoViewOptions{})
+							}
+						})
 					}
 				}
-				return s.Of(attrs...)
-			}),
-		)
+			},
+		})
+	}
 
+	return root.Children(func() {
+		mount.KeyedInt(modeMemo.Get, func(mode int) {
+			if mode == stagePinned {
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.NoShrink(true),
+					s.ZIndex(1),
+					s.Padding(0, insetH, 8, insetH),
+				).Children(func() {
+					mountCard(true)
+				})
+
+				bodyScroll := ui.ScrollView().
+					TrackScroll(scrollState).
+					Style(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.MinHeight(0),
+						scrollFlex,
+					)
+				ui.Watch(elevatedMemo.Get, func(_, _ bool) {
+					if bodyScroll.Valid() {
+						bodyScroll.Repaint()
+					}
+				})
+				ui.OnCleanup(func() {
+					bodyScroll = ui.Element{}
+				})
+				bodyScroll.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+					if r.W <= 0 || r.H <= 0 || !elevatedMemo.Peek() {
+						return
+					}
+					fadeH := min(float32(22), r.H*0.28)
+					if fadeH <= 0 {
+						return
+					}
+					var fadeBg s.Color
+					if hasCardHost && cardHost.sheetBg != nil {
+						fadeBg = paintutil.Color(pt.Theme(), cardHost.sheetBg.Peek())
+					} else {
+						fadeBg = paintutil.Color(pt.Theme(), paintutil.PainterTokens(pt.Theme(), tokens.Peek()).Surface.Canvas)
+					}
+					pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}, ui.LinearGradient{
+						From:  fadeBg,
+						To:    paintutil.TransparentOf(fadeBg),
+						Angle: 180,
+						Start: 0.22,
+					}, 0)
+				})
+				bodyScroll.Children(func() {
+					ui.Column().Style(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.Gap(gap),
+						s.Padding(8, insetH, bottomPad, insetH),
+					).Children(func() {
+						if body != nil {
+							body()
+						}
+					})
+				})
+				return
+			}
+
+			flowTopPad := float32(2)
+			if inBoundedCard && o.FillHeight {
+				// Ensure flow overhead (flowTopPad + gap) is never smaller than pinned
+				// overhead (8 + 8 = 16) so an overflowing pinned stage cannot become
+				// non-overflowing in flow mode and oscillate back.
+				flowTopPad = max(flowTopPad, 16-gap)
+			}
+			ui.ScrollView().
+				TrackScroll(scrollState).
+				Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.MinHeight(0),
+					scrollFlex,
+				).Children(func() {
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.Gap(gap),
+					s.Padding(flowTopPad, insetH, bottomPad, insetH),
+				).Children(func() {
+					mountCard(false)
+					if body != nil {
+						body()
+					}
+				})
+			})
+		})
+	})
+}
+
+func stageRootBoundStyle(o PinnedStageOptions, inBoundedCard bool, cardHost cardPanelHost) s.Attr {
+	if o.FillHeight {
+		if inBoundedCard {
+			// Inside a bounded SubNavStyleCard, fit content tightly up to the card's
+			// remaining height instead of stretching short panels to the floor.
+			return s.Of(
+				s.Height(s.Auto),
+				s.Shrink(1),
+				s.MinHeight(0),
+				s.MaxHeight(func() s.Length {
+					if cardHost.maxPanelH != nil {
+						if h := cardHost.maxPanelH.Get(); h > 0 {
+							return s.Px(max(0, h-14))
+						}
+					}
+					return s.Percent(100)
+				}),
+			)
+		}
+		return s.Of(s.Height(s.Fill), s.MinHeight(0), s.MaxHeight(s.Auto), s.Shrink(1))
+	}
+	return s.Of(s.Height(o.ViewportHeight), s.MinHeight(0), s.MaxHeight(s.Auto), s.Shrink(0))
+}
+
+type stageCardConfig struct {
+	cWeak        weak.Pointer[ui.Context]
+	tokens       ui.Reader[*theme.Tokens]
+	hostDisabled *settingsDisabled
+	o            PinnedStageOptions
+	preview      func()
+	allowElev    bool
+	elevated     *ui.Memo[bool]
+	measureH     *ui.Signal[float32]
+	canToggle    bool
+	wantsPin     *ui.Memo[bool]
+	effPinned    *ui.Memo[bool]
+	onToggle     func()
+	onMountPin   func(ui.Element)
+}
+
+func renderStageCard(cfg stageCardConfig) {
+	var panelStyle s.Attr
+	if cfg.allowElev && cfg.elevated != nil {
+		panelStyle = s.Dynamic(func() s.Attr {
+			tok := cfg.tokens.Get()
+			attrs := []s.Attr{tok.PanelStyle()}
+			if cfg.elevated.Get() {
+				if !tok.Traits.StrokeElevation {
+					attrs = append(attrs, s.Background(tok.Surface.Raised), s.BorderColor(tok.Border.Base))
+				}
+				if !tok.Traits.SuppressShadows {
+					attrs = append(attrs, tok.Shadow.Floating.Attr())
+				}
+			}
+			return s.Of(attrs...)
+		})
+	} else {
+		panelStyle = paintutil.Panel(cfg.tokens)
+	}
+
+	card := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.NoShrink(true),
+		s.Padding(12, 16, 14, 16),
+		s.Gap(10),
+		panelStyle,
+	)
+
+	if cfg.measureH != nil {
 		cardSize := card.Size()
-		readers.WatchSnapshot(cardSize.Get, func(sz, _ ui.Size) {
-			if sz.Height > 0 {
-				cardHeightSig.Set(sz.Height)
+		readers.WatchFloat32(func() float32 {
+			return cardSize.Get().Height
+		}, func(h, _ float32) {
+			if h > 0 {
+				cfg.measureH.Set(h)
 			}
 		})
+	}
 
-		hasTitle := hasText(readTitle)
-		hasStatus := hasText(readStatus)
-		hasBothMeta := func() bool { return hasTitle() && hasStatus() }
-		hasMetaText := func() bool { return hasTitle() || hasStatus() }
-		hasHead := func() bool {
-			return hasMetaText() || o.HeaderExtra != nil || canToggle()
-		}
+	hasTitle := ui.NewMemo(func() bool { return prop.ReadText(cfg.o.Title) != "" })
+	hasStatus := ui.NewMemo(func() bool { return prop.ReadText(cfg.o.Status) != "" })
+	hasBothMeta := ui.NewMemo(func() bool { return hasTitle.Get() && hasStatus.Get() })
+	hasMetaText := ui.NewMemo(func() bool { return hasTitle.Get() || hasStatus.Get() })
+	hasHead := ui.NewMemo(func() bool {
+		return hasMetaText.Get() || cfg.o.HeaderExtra != nil || cfg.canToggle
+	})
 
-		card.Children(func() {
+	card.Children(func() {
+		if cfg.o.Title != nil || cfg.o.Status != nil || cfg.o.HeaderExtra != nil || cfg.canToggle {
 			ui.Show(hasHead, func() {
 				ui.Row().Style(
 					s.Width(s.Fill),
@@ -477,283 +622,103 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 						s.MaxWidth(s.Percent(100)),
 						s.Gap(6),
 						s.Align(s.Center),
-						s.Dynamic(func() s.Attr {
-							if hasMetaText() {
-								return s.Basis(96)
+						s.Basis(func() s.Length {
+							if hasMetaText.Get() {
+								return s.Px(96)
 							}
-							return s.Basis(s.Auto)
+							return s.Auto
 						}),
 					).Children(func() {
-						ui.Show(hasTitle, func() {
-							ui.Text(readTitle).Tooltip(readTitle).Style(
-								s.Shrink(1),
-								s.MinWidth(0),
-								s.MaxWidth(s.Percent(100)),
-								s.SingleLine(true),
-								s.Ellipsis("…"),
-								s.FontWeight(600),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									return s.Of(
-										s.FontSize(tok.Typography.Caption),
-										s.TextColor(tok.Text.Secondary),
-										s.Disabled(s.TextColor(tok.Disabled.Text)),
-									)
-								}),
-							)
-						})
-						ui.Show(hasBothMeta, func() {
-							ui.Text("·").AccessHidden(true).Style(
-								s.NoShrink(true),
-								s.SingleLine(true),
-								paintutil.Caption(tokens),
-							)
-						})
-						ui.Show(hasStatus, func() {
-							ui.Text(readStatus).Tooltip(readStatus).Style(
-								s.MinWidth(0),
-								s.SingleLine(true),
-								s.Ellipsis("…"),
-								s.FontWeight(500),
-								s.FontFeatures("tnum"),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									return s.Of(
-										s.FontSize(tok.Typography.Caption-0.5),
-										s.TextColor(tok.Text.Tertiary),
-										s.Disabled(s.TextColor(tok.Disabled.Text)),
-									)
-								}),
-							)
-						})
+						if cfg.o.Title != nil {
+							ui.Show(hasTitle, func() {
+								ui.Text(cfg.o.Title).Tooltip(cfg.o.Title).Style(
+									s.Shrink(1),
+									s.MinWidth(0),
+									s.MaxWidth(s.Percent(100)),
+									s.SingleLine(true),
+									s.Ellipsis("…"),
+									s.FontWeight(600),
+									paintutil.CaptionSize(cfg.tokens),
+									s.TextColor(func() s.Color {
+										tok := cfg.tokens.Get()
+										if cfg.hostDisabled.Get() {
+											return tok.Disabled.Text
+										}
+										return tok.Text.Secondary
+									}),
+								)
+							})
+						}
+						if cfg.o.Title != nil && cfg.o.Status != nil {
+							ui.Show(hasBothMeta, func() {
+								ui.Text("·").AccessHidden(true).Style(
+									s.NoShrink(true),
+									s.SingleLine(true),
+									paintutil.Caption(cfg.tokens),
+								)
+							})
+						}
+						if cfg.o.Status != nil {
+							ui.Show(hasStatus, func() {
+								ui.Text(cfg.o.Status).Tooltip(cfg.o.Status).Style(
+									s.MinWidth(0),
+									s.SingleLine(true),
+									s.Ellipsis("…"),
+									s.FontWeight(500),
+									s.FontFeatures("tnum"),
+									s.FontSize(func() float32 { return cfg.tokens.Get().Typography.Caption - 0.5 }),
+									s.TextColor(func() s.Color {
+										tok := cfg.tokens.Get()
+										if cfg.hostDisabled.Get() {
+											return tok.Disabled.Text
+										}
+										return tok.Text.Tertiary
+									}),
+								)
+							})
+						}
 					})
 
-					ui.Row().Style(
-						s.NoShrink(true),
-						s.MinWidth(0),
-						s.MaxWidth(s.Percent(100)),
-						s.Wrap(true),
-						s.Gap(6),
-						s.Align(s.Center),
-					).Children(func() {
-						if o.HeaderExtra != nil {
-							o.HeaderExtra()
-						}
-						ui.Show(canToggle, func() {
-							btn := renderPinToggle(c, probe, tokens, wantsPinMemo, effectivePinnedMemo, readPinLabel, readUnpinLabel, ownDisabled, hostDisabled, reduced, mount.OwnerGeneration(activePinnedSig.Get), func() {
-								sig := activePinnedSig.Peek()
-								if sig == nil {
-									return
+					if cfg.o.HeaderExtra != nil || cfg.canToggle {
+						ui.Row().Style(
+							s.NoShrink(true),
+							s.MinWidth(0),
+							s.MaxWidth(s.Percent(100)),
+							s.Wrap(true),
+							s.Gap(6),
+							s.Align(s.Center),
+						).Children(func() {
+							if cfg.o.HeaderExtra != nil {
+								cfg.o.HeaderExtra()
+							}
+							if cfg.canToggle {
+								btn := renderPinToggle(cfg.cWeak, cfg.tokens, cfg.wantsPin, cfg.effPinned, cfg.o.PinLabel, cfg.o.UnpinLabel, cfg.onToggle)
+								if cfg.onMountPin != nil {
+									cfg.onMountPin(btn)
 								}
-								next := !sig.Peek()
-								refocusPin = true
-								if !next {
-									scrollState.ScrollTo(0, 0)
-								}
-								sig.Set(next)
-								if o.OnPinChange != nil {
-									o.OnPinChange(next)
-								}
-							})
-							curPinBtn = btn
-							if refocusPin {
-								refocusPin = false
-								targetBtn := btn
-								c.Post(func() {
-									if targetBtn.Valid() && !probe.IsDisabledSync() && !hostDisabled.Peek() {
-										targetBtn.Focus()
-										targetBtn.ScrollIntoView(ui.ScrollIntoViewOptions{})
-									}
-								})
 							}
 						})
-					})
+					}
 				})
 			})
-			if preview != nil {
-				preview()
-			}
-		})
-	}
-
-	// Preserve keyboard focus across automatic pinned <-> flow resize transitions.
-	prevMode := modeMemo.Peek()
-	readers.WatchSnapshot(modeMemo.Get, func(next, _ stageLayoutMode) {
-		if next != prevMode {
-			if curPinBtn.Valid() && ui.Untrack(curPinBtn.Focused) {
-				refocusPin = true
-			}
-			prevMode = next
+		}
+		if cfg.preview != nil {
+			cfg.preview()
 		}
 	})
-
-	insetMetrics := func() (float32, float32) {
-		if inBoundedCardMemo.Get() {
-			return cardHost.insetH, cardHost.insetH
-		}
-		return 2, 16
-	}
-
-	root.Children(func() {
-		ui.Column().
-			Disabled(ownDisabled).
-			DimDisabled(false).
-			Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Gap(0),
-				s.Dynamic(func() s.Attr {
-					if !boundedMemo.Get() {
-						return s.Of(s.Grow(0), s.Shrink(0), s.MinHeight(s.Auto))
-					}
-					if inBoundedCardMemo.Get() && readFillH() {
-						return s.Of(s.Grow(0), s.Shrink(1), s.MinHeight(0))
-					}
-					return s.Of(s.Grow(1), s.Shrink(1), s.MinHeight(0))
-				}),
-			).Children(func() {
-			mount.Keyed(modeMemo.Get, func(mode stageLayoutMode) {
-				switch mode {
-				case stageUnbounded:
-					ui.Column().Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.Gap(gapMemo),
-					).Children(func() {
-						renderStageCard(false)
-						if body != nil {
-							body()
-						}
-					})
-				case stagePinned:
-					ui.Column().Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.NoShrink(true),
-						s.ZIndex(1),
-						s.Dynamic(func() s.Attr {
-							insetH, _ := insetMetrics()
-							return s.Padding(0, insetH, 8, insetH)
-						}),
-					).Children(func() {
-						renderStageCard(true)
-					})
-
-					bodyScroll := ui.ScrollView().
-						TrackScroll(scrollState).
-						Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.MinHeight(0),
-							s.Dynamic(func() s.Attr {
-								if inBoundedCardMemo.Get() && readFillH() {
-									return s.Of(s.Grow(0), s.Shrink(1))
-								}
-								return s.Of(s.Grow(1), s.Shrink(1))
-							}),
-						)
-					ui.Watch(elevatedMemo.Get, func(_, _ bool) {
-						if bodyScroll.Valid() {
-							bodyScroll.Repaint()
-						}
-					})
-					bodyScroll.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-						if !elevatedMemo.Peek() {
-							return
-						}
-						fadeH := min(float32(22), r.H*0.28)
-						if fadeH <= 0 || r.W <= 0 {
-							return
-						}
-						var fadeBg s.Color
-						if hasCardHost && cardHost.sheetBg != nil {
-							fadeBg = resolveColor(pt, cardHost.sheetBg.Peek())
-						} else {
-							fadeBg = resolveColor(pt, paintTokens(pt, tokens).Surface.Canvas)
-						}
-						pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}, ui.LinearGradient{
-							From:  fadeBg,
-							To:    paintutil.TransparentOf(fadeBg),
-							Angle: 180,
-							Start: 0.22,
-						}, 0)
-					})
-					bodyScroll.Children(func() {
-						ui.Column().Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.Gap(gapMemo),
-							s.Dynamic(func() s.Attr {
-								insetH, bottomPad := insetMetrics()
-								return s.Padding(8, insetH, bottomPad, insetH)
-							}),
-						).Children(func() {
-							if body != nil {
-								body()
-							}
-						})
-					})
-				default: // stageFlow
-					flowScroll := ui.ScrollView().
-						TrackScroll(scrollState).
-						Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.MinHeight(0),
-							s.Dynamic(func() s.Attr {
-								if inBoundedCardMemo.Get() && readFillH() {
-									return s.Of(s.Grow(0), s.Shrink(1))
-								}
-								return s.Of(s.Grow(1), s.Shrink(1))
-							}),
-						)
-					flowScroll.Children(func() {
-						ui.Column().Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.Gap(gapMemo),
-							s.Dynamic(func() s.Attr {
-								insetH, bottomPad := insetMetrics()
-								flowTopPad := float32(2)
-								if inBoundedCardMemo.Get() && readFillH() {
-									// Ensure flow overhead (flowTopPad + gap) is never smaller than pinned
-									// overhead (8 + 8 = 16) so an overflowing pinned stage cannot become
-									// non-overflowing in flow mode and oscillate back.
-									flowTopPad = max(flowTopPad, 16-gapMemo.Get())
-								}
-								return s.Padding(flowTopPad, insetH, bottomPad, insetH)
-							}),
-						).Children(func() {
-							renderStageCard(false)
-							if body != nil {
-								body()
-							}
-						})
-					})
-				}
-			})
-		})
-	})
-
-	return root
 }
 
 func renderPinToggle(
-	c *ui.Context,
-	probe *paintutil.HostProbe,
+	cWeak weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
 	wantsPinMemo *ui.Memo[bool],
 	pinnedMemo *ui.Memo[bool],
-	readPinLabel func() string,
-	readUnpinLabel func() string,
-	ownDisabled func() bool,
-	hostDisabled *ui.Memo[bool],
-	reduced ui.Reader[bool],
-	readOwner func() uint64,
+	pinLabel prop.Text,
+	unpinLabel prop.Text,
 	onToggle func(),
 ) ui.Element {
 	shortLabelFn := func() string {
-		loc := i18nui.ResolveLocaleIn(c)
+		loc := i18nui.ResolveLocaleIn(cWeak.Value())
 		if pinnedMemo.Get() {
 			return i18nui.TextFor(loc, "settingsPinnedShort", nil)
 		}
@@ -763,9 +728,9 @@ func renderPinToggle(
 		return i18nui.TextFor(loc, "settingsPinShort", nil)
 	}
 	tipFn := func() string {
-		loc := i18nui.ResolveLocaleIn(c)
+		loc := i18nui.ResolveLocaleIn(cWeak.Value())
 		if pinnedMemo.Get() {
-			if l := readUnpinLabel(); l != "" {
+			if l := prop.ReadText(unpinLabel); l != "" {
 				return l
 			}
 			return i18nui.TextFor(loc, "settingsUnpin", nil)
@@ -773,7 +738,7 @@ func renderPinToggle(
 		if wantsPinMemo.Get() {
 			return i18nui.TextFor(loc, "settingsCancelAutoPin", nil)
 		}
-		if l := readPinLabel(); l != "" {
+		if l := prop.ReadText(pinLabel); l != "" {
 			return l
 		}
 		return i18nui.TextFor(loc, "settingsPin", nil)
@@ -792,7 +757,7 @@ func renderPinToggle(
 			Variant:  button.Quiet,
 			Selected: pinnedMemo.Get,
 		},
-	}).Disabled(ownDisabled).Label(tipFn).Tooltip(tipFn).Style(
+	}).Label(tipFn).Tooltip(tipFn).Style(
 		s.Height(22),
 		s.Padding(0, 7),
 		s.Gap(4),
@@ -844,9 +809,9 @@ func renderPinToggle(
 		}),
 	)
 
-	guard := mount.GuardPress(btn, probe, readOwner, hostDisabled.Peek)
+	blocked := mount.GuardSelfRelease(btn, nil)
 	btn.OnClick(func() {
-		if !guard.AllowClick() {
+		if blocked() {
 			return
 		}
 		onToggle()

@@ -130,7 +130,7 @@ func (p *panel) layoutSection() {
 				id := zoomLevelID(z)
 				list = append(list, segmented.SegmentOption{ID: id, Label: id + "%"})
 			}
-			p.segments(zoom, func() string { return zoomLevelID(p.value.Get().Zoom) }, func() []segmented.SegmentOption { return list }, func(id string) {
+			p.segments(zoom, nil, func() string { return zoomLevelID(p.value.Get().Zoom) }, func() []segmented.SegmentOption { return list }, func(id string) {
 				if p.opts.OnZoomChange != nil {
 					p.opts.OnZoomChange(zoomFromID(id))
 				}
@@ -138,7 +138,7 @@ func (p *panel) layoutSection() {
 		})
 		width := p.row("appearanceReadingWidth", func(v SettingsValue) bool { return effectiveReadingWidth(v.ReadingWidth) != ReadingWidthRegular }, resetWidth)
 		sc.Row(width, func() {
-			p.segments(width, func() string { return string(effectiveReadingWidth(p.value.Get().ReadingWidth)) }, func() []segmented.SegmentOption {
+			p.segments(width, nil, func() string { return string(effectiveReadingWidth(p.value.Get().ReadingWidth)) }, func() []segmented.SegmentOption {
 				m := p.locale()
 				return []segmented.SegmentOption{
 					{ID: string(ReadingWidthRegular), Label: m.text("appearanceReadingWidthRegular")},
@@ -177,13 +177,13 @@ func (p *panel) fontRows(sc *settings.Scope) {
 	setMono := func(fam string) { p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.MonoFont = fam }) }
 	uiRow := p.row("appearanceUIFont", func(v SettingsValue) bool { return v.Theme.Typography.UIFont != "" }, func() { setUI("") })
 	sc.Row(uiRow, func() {
-		p.selectField(uiRow.TitleFunc, func() string { return matchFontChoiceID(p.value.Get().Theme.Typography.UIFont, *uiFonts.Get()) },
+		p.selectField(uiRow.Title, func() string { return matchFontChoiceID(p.value.Get().Theme.Typography.UIFont, *uiFonts.Get()) },
 			func() []picker.SelectOption { return fontPickerOptions(*uiFonts.Get()) },
 			func(id string) { setUI(uiFontFamilyForChoice(id, *uiFonts.Peek(), ui.Untrack(hostFont))) }, nil)
 	})
 	mono := p.row("appearanceMonoFont", func(v SettingsValue) bool { return v.Theme.Typography.MonoFont != "" }, func() { setMono("") })
 	sc.Row(mono, func() {
-		p.selectField(mono.TitleFunc, func() string { return matchFontChoiceID(p.value.Get().Theme.Typography.MonoFont, *monoFonts.Get()) },
+		p.selectField(mono.Title, func() string { return matchFontChoiceID(p.value.Get().Theme.Typography.MonoFont, *monoFonts.Get()) },
 			func() []picker.SelectOption { return fontPickerOptions(*monoFonts.Get()) },
 			func(id string) { setMono(fontFamilyForID(id, *monoFonts.Peek())) }, nil)
 	})
@@ -245,7 +245,7 @@ func (p *panel) advancedTypography(sc *settings.Scope) {
 		setBase := func(size float32) { p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.BaseSize = size }) }
 		size := p.row("appearanceBaseSize", base, func() { setBase(0) })
 		sub.Row(size, func() {
-			p.segments(size, func() string { return strconv.Itoa(effectiveBaseSizeDIP(p.value.Get().Theme)) }, func() []segmented.SegmentOption {
+			p.segments(size, nil, func() string { return strconv.Itoa(effectiveBaseSizeDIP(p.value.Get().Theme)) }, func() []segmented.SegmentOption {
 				return []segmented.SegmentOption{{ID: "12", Label: "12"}, {ID: "13", Label: "13"}, {ID: "14", Label: "14"}, {ID: "15", Label: "15"}, {ID: "16", Label: "16"}}
 			}, func(id string) {
 				if v, err := strconv.Atoi(id); err == nil {
@@ -256,7 +256,7 @@ func (p *panel) advancedTypography(sc *settings.Scope) {
 		follow := func() { f.id.Set("follow"); f.draft.Set(""); p.setReadingFont("") }
 		row := p.row("appearanceReadingFont", font, follow)
 		sub.Row(row, func() {
-			p.selectField(row.TitleFunc, f.id.Get, func() []picker.SelectOption { return fontPickerOptions(p.locale().readingFontChoices()) },
+			p.selectField(row.Title, f.id.Get, func() []picker.SelectOption { return fontPickerOptions(p.locale().readingFontChoices()) },
 				func(id string) {
 					f.id.Set(id)
 					switch id {

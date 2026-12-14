@@ -261,29 +261,45 @@ func (v *view) sourceBody() {
 			rev.Set(rev.Peek() + 1)
 		}
 	})
-	v.input = codeeditor.CodeEditor(st, codeeditor.Options{
-		LabelFunc: func() string { return v.editorLabel("SourceLabel") },
-		HeightFunc: func() float32 {
-			if h := size.Get().Height; h > 0 {
-				return h
-			}
-			h := v.height()
-			if !v.hideToolbar() {
-				h -= toolbarHeight
-			}
-			if !v.hideStatus() {
-				h -= statusBarHeight
-			}
-			if !v.frameless() {
-				h -= 2 * theme.BorderWidthBase
-			}
-			return max(1, h)
-		},
-		Frameless: true, HideHeader: true, HideStatus: true,
-		Style: v.o.CodeStyle, StyleFunc: v.o.CodeStyleFunc,
-		ColorMode: v.o.ColorMode, ColorModeFunc: v.o.ColorModeFunc,
-		RevisionFunc: rev.Get, ReadOnlyFunc: v.readOnly,
-	})
+	heightFn := func() s.Length {
+		if h := size.Get().Height; h > 0 {
+			return s.Px(h)
+		}
+		h := v.height()
+		if !v.hideToolbar() {
+			h -= toolbarHeight
+		}
+		if !v.hideStatus() {
+			h -= statusBarHeight
+		}
+		if !v.frameless() {
+			h -= 2 * theme.BorderWidthBase
+		}
+		return s.Px(max(1, h))
+	}
+	readStyle := readers.Live(v.o.CodeStyle, v.o.CodeStyleFunc)
+	readColor := readers.Live(v.o.ColorMode, v.o.ColorModeFunc)
+	mountSource := func() {
+		v.input = codeeditor.CodeEditor(st, codeeditor.Options{
+			Label:      func() string { return v.editorLabel("SourceLabel") },
+			Frameless:  true,
+			HideHeader: true,
+			HideStatus: true,
+			Style:      ui.Untrack(readStyle),
+			ColorMode:  ui.Untrack(readColor),
+			Revision:   rev.Get,
+			ReadOnly:   func() bool { return v.readOnly() },
+		}).Style(s.Height(heightFn))
+	}
+	if v.o.CodeStyleFunc != nil || v.o.ColorModeFunc != nil {
+		mount.KeyedString(func() string {
+			return string(readStyle()) + "\x00" + string(readColor())
+		}, func(_ string) {
+			mountSource()
+		})
+	} else {
+		mountSource()
+	}
 	type snapshot struct {
 		buffer  *editor.Buffer
 		version uint64

@@ -1,23 +1,21 @@
 package keybindings
 
 import (
-	"fmt"
 	"slices"
-	"strings"
+	"strconv"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
-	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -54,25 +52,66 @@ type filteredSnapshot struct {
 }
 
 type panelEnv struct {
-	c                 *ui.Context
-	probe             *paintutil.HostProbe
-	tokens            ui.Reader[*theme.Tokens]
-	o                 Options
-	data              *ui.Memo[*Data]
-	meta              *ui.Memo[*dataMeta]
-	activeState       *ui.Memo[*State]
-	readStateOwner    func() uint64
-	readHeading       func() string
-	readPlatform      func() shortcut.Platform
-	readMaxListHeight func() float32
-	readNarrowWidth   func() float32
-	readReplace       func() bool
-	readHideAdd       func() bool
-	readHideJSON      func() bool
-	ownDisabled       *ui.Memo[bool]
-	hostDisabled      *ui.Memo[bool]
-	reduced           *ui.Memo[bool]
-	isNarrow          *ui.Memo[bool]
+	c           *ui.Context
+	root        ui.Element
+	tokens      ui.Reader[*theme.Tokens]
+	effDisabled ui.Reader[bool]
+	disSentinel ui.Element
+	disGen      uint64
+	o           Options
+	data        *ui.Memo[*Data]
+	meta        *ui.Memo[*dataMeta]
+	isNarrow    *ui.Memo[bool]
+}
+
+func (env *panelEnv) disabledNow() bool {
+	if !env.root.Valid() {
+		return true
+	}
+	if env.disSentinel.Valid() {
+		return paintutil.DisabledNow(env.root, env.disSentinel)
+	}
+	return env.effDisabled.Peek()
+}
+
+func bindButtonClick(btn ui.Element, env *panelEnv, blocked func() bool, run func()) {
+	sentinel := paintutil.DisabledProbe(btn)
+	isBlocked := func() bool {
+		if !btn.Valid() || env.disabledNow() || paintutil.DisabledNow(btn, sentinel) {
+			return true
+		}
+		return blocked != nil && blocked()
+	}
+	rejected := mount.GuardTargetRelease(btn, nil, func() func() bool {
+		ui.Flush()
+		atDisGen := env.disGen
+		atBlocked := isBlocked()
+		return func() bool {
+			ui.Flush()
+			return !atBlocked && !isBlocked() && env.disGen == atDisGen
+		}
+	})
+	btn.OnClick(func() {
+		if rejected() {
+			return
+		}
+		ui.Flush()
+		if isBlocked() {
+			return
+		}
+		run()
+	})
+}
+
+func packChord(ch shortcut.Chord) uint64 {
+	return uint64(uint32(ch.Modifiers))<<32 | uint64(uint32(ch.Key))
+}
+
+func unpackChord(v uint64) shortcut.Chord {
+	return shortcut.Chord{
+		Modifiers: ui.Modifiers(v >> 32),
+		Key:       ui.Key(v & 0xffffffff),
+	}
 }
 
 // Panel renders a complete searchable keybindings settings panel with header summary,
@@ -87,43 +126,20 @@ func Panel[V DataSource](state *State, data V, o Options) ui.Element {
 
 func mountPanel(state *State, data any, o Options) ui.Element {
 	c := ui.Current()
+	st := state
+	if st == nil {
+		st = NewState()
+		ui.OnCleanup(func() {
+			st.Close()
+		})
+	}
+	st.ensureSignals()
+
 	read, _ := readers.CloneSource(data, cloneData)
 	dataMemo := ui.NewMemoFunc(func() *Data {
 		d := read()
 		return &d
 	}, nil)
-
-	readHeading := readers.Value(o.Heading, o.HeadingFunc)
-	readPlatform := readers.Live(o.Platform, o.PlatformFunc)
-	readMaxListHeight := readers.Value(o.MaxListHeight, o.MaxListHeightFunc)
-	readNarrowWidth := readers.Value(o.NarrowWidth, o.NarrowWidthFunc)
-	readReplace := readers.Value(o.ReplaceOnConflict, o.ReplaceOnConflictFunc)
-	readHideAdd := readers.Value(o.HideAddButton, o.HideAddButtonFunc)
-	readHideJSON := readers.Value(o.HideJSONButton, o.HideJSONButtonFunc)
-	readOwnDisabled := readers.Value(o.Disabled, o.DisabledFunc)
-	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
-
-	ownDisabledMemo := ui.NewMemo(readOwnDisabled)
-	reducedMemo := ui.NewMemo(motion.Reduced(readReduce).Get)
-
-	localState := NewState()
-	ui.OnCleanup(func() {
-		localState.Close()
-	})
-	activeStateMemo := ui.NewMemo(func() *State {
-		if o.StateFunc != nil {
-			if st := o.StateFunc(); st != nil {
-				return st
-			}
-			return localState
-		}
-		if state != nil {
-			return state
-		}
-		return localState
-	})
-
-	readStateOwner := mount.OwnerGeneration(activeStateMemo.Get)
 
 	metaMemo := ui.NewMemoFunc(func() *dataMeta {
 		d := dataMemo.Get()
@@ -152,17 +168,16 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 	root := ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
+		s.Gap(16),
 	)
-	probe := paintutil.ObserveHost(root)
-	hostDisabledMemo := ui.NewMemo(func() bool {
-		return ownDisabledMemo.Get() || probe.Get()
-	})
-	root.AccessDisabled(hostDisabledMemo)
+	tokens := paintutil.ObserveTheme(root)
+	effDisabled := paintutil.EffectiveDisabled(root)
+	disSentinel := paintutil.DisabledProbe(root)
 
 	rootSize := root.Size()
 	winSize := c.Size()
 	isNarrowMemo := ui.NewMemo(func() bool {
-		w := readNarrowWidth()
+		w := o.NarrowWidth
 		if w <= 0 {
 			if sz := rootSize.Get(); sz.Width > 0 {
 				w = sz.Width
@@ -174,62 +189,52 @@ func mountPanel(state *State, data any, o Options) ui.Element {
 	})
 
 	env := &panelEnv{
-		c:                 c,
-		probe:             probe,
-		tokens:            probe.Tokens(),
-		o:                 o,
-		data:              dataMemo,
-		meta:              metaMemo,
-		activeState:       activeStateMemo,
-		readStateOwner:    readStateOwner,
-		readHeading:       readHeading,
-		readPlatform:      readPlatform,
-		readMaxListHeight: readMaxListHeight,
-		readNarrowWidth:   readNarrowWidth,
-		readReplace:       readReplace,
-		readHideAdd:       readHideAdd,
-		readHideJSON:      readHideJSON,
-		ownDisabled:       ownDisabledMemo,
-		hostDisabled:      hostDisabledMemo,
-		reduced:           reducedMemo,
-		isNarrow:          isNarrowMemo,
+		c:           c,
+		root:        root,
+		tokens:      tokens,
+		effDisabled: effDisabled,
+		disSentinel: disSentinel,
+		o:           o,
+		data:        dataMemo,
+		meta:        metaMemo,
+		isNarrow:    isNarrowMemo,
 	}
 
-	root.Children(func() {
-		body := ui.Column().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Gap(16),
-		).Disabled(ownDisabledMemo)
-		body.Children(func() {
-			ui.DynamicOn(activeStateMemo.Get, func(st *State) {
-				mountStatePanel(env, st)
-			})
-		})
-	})
-	return root
-}
-
-func mountStatePanel(env *panelEnv, st *State) {
-	st.ensureSignals()
-	st.boundCtx = env.c
+	st.mountGen++
+	gen := st.mountGen
+	myCtx := weak.Make(c)
+	st.boundCtx = myCtx
 	ui.OnCleanup(func() {
-		if st.boundCtx == env.c {
-			st.boundCtx = nil
+		env.root = ui.Element{}
+		env.disSentinel = ui.Element{}
+		if st.mountGen == gen {
+			if st.boundCtx == myCtx {
+				st.boundCtx = weak.Pointer[ui.Context]{}
+			}
+			st.searchEl = ui.Element{}
+			st.jsonCloseEl = ui.Element{}
 		}
-		st.searchEl = ui.Element{}
-		st.jsonCloseEl = ui.Element{}
 	})
 
 	// Prune recorders for removed items whenever the item slot list changes.
-	readers.WatchFunc(func() []rowSlotKey {
-		return env.meta.Get().slotKeys
-	}, func(keys, _ []rowSlotKey) {
-		st.pruneRecorders(keys)
-	}, slices.Equal)
+	var (
+		lastSlots []rowSlotKey
+		slotRev   uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		keys := metaMemo.Get().slotKeys
+		if !slices.Equal(lastSlots, keys) {
+			lastSlots = keys
+			slotRev++
+		}
+		return slotRev
+	}, func(_, _ uint64) {
+		st.pruneRecorders(lastSlots)
+	})
 
-	// Cancel active capture when the panel becomes disabled.
-	ui.Watch(env.hostDisabled.Get, func(dis, _ bool) {
+	// Track disabled transitions and cancel active capture when disabled.
+	readers.WatchBool(effDisabled.Get, func(dis, _ bool) {
+		env.disGen++
 		if dis {
 			st.CancelAll()
 		}
@@ -239,7 +244,6 @@ func mountStatePanel(env *panelEnv, st *State) {
 		meta := env.meta.Get()
 		d := meta.data
 		q, compactQ := keybindingscore.NormalizeQuery(st.Query())
-		plat := env.readPlatform()
 
 		var grouped keybindingscore.GroupIndex
 		groupOrder, groupIndex, matchedTotal := grouped.GroupFiltered(
@@ -251,7 +255,7 @@ func mountStatePanel(env *panelEnv, st *State) {
 			len(d.Items),
 			func(i int) string { return d.Items[i].Group },
 			func(i int, groupTitle string, groupTerms []string) bool {
-				return matchesQueryNormalized(d.Items[i], groupTitle, groupTerms, plat, q, compactQ)
+				return matchesQueryNormalized(d.Items[i], groupTitle, groupTerms, o.Platform, q, compactQ)
 			},
 		)
 		groupMap := make(map[string]Group, len(groupIndex))
@@ -294,15 +298,18 @@ func mountStatePanel(env *panelEnv, st *State) {
 		}
 	}, nil)
 
-	renderHeaderAndToolbar(env, st, filteredMemo)
-	renderList(env, st, filteredMemo)
-	renderAddDialog(env, st)
-	renderJSONDialog(env, st)
+	root.Children(func() {
+		renderHeaderAndToolbar(env, st, filteredMemo)
+		renderList(env, st, filteredMemo)
+		renderAddDialog(env, st)
+		renderJSONDialog(env, st)
+	})
+	return root
 }
 
 func rowKeyFor(item Item, idx int, invalid bool) string {
 	if invalid {
-		return fmt.Sprintf("anon:%d", idx)
+		return "anon:" + strconv.Itoa(idx)
 	}
 	return "id:" + item.ID
 }
@@ -344,219 +351,49 @@ func buildGroupOptions(groups []Group) []picker.SelectOption {
 	return out
 }
 
+func kbText(c *ui.Context, key string) prop.Text {
+	return i18n.Live(c, "keybindings"+key)
+}
+
 func kbTextIn(c *ui.Context, key string) string {
 	return i18n.TextFor(i18n.ResolveLocaleIn(c), "keybindings"+key, nil)
 }
 
-func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot]) {
-	c := env.c
-	ownerCheck := env.readStateOwner
+func kbCardSurface(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return s.Of(
+		paintutil.PanelRadius(tokens),
+		paintutil.SurfaceBase(tokens),
+		paintutil.HairlineBorder(tokens),
+	)
+}
 
-	headingMemo := ui.NewMemo(func() string {
-		if h := env.readHeading(); h != "" {
-			return h
-		}
-		return kbTextIn(c, "PageHeading")
+func kbPillSurface(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return s.Of(
+		s.Radius(func() float32 { return tokens.Get().Radius.Small }),
+		paintutil.SurfaceInset(tokens),
+		s.BorderWidth(theme.BorderWidthBase),
+		paintutil.BorderHairline(tokens),
+	)
+}
+
+func kbMutedActionStyle() s.Attr {
+	return theme.Style(func(tok *theme.Tokens) s.Attr {
+		return tok.Recipes.MutedAction
 	})
+}
 
-	summaryMemo := ui.NewMemo(func() string {
-		meta := env.meta.Get()
-		f := filteredMemo.Get()
-		loc := i18n.ResolveLocaleIn(c)
-		var summary string
-		if strings.TrimSpace(st.Query()) != "" {
-			summary = i18n.TextFor(loc, "keybindingsFilteredCount", map[string]any{
-				"matched": f.matchedTotal,
-				"total":   len(meta.data.Items),
-			})
-		} else {
-			summary = i18n.TextFor(loc, "keybindingsTotalCount", map[string]any{
-				"count": len(meta.data.Items),
-			})
-		}
-		if meta.modifiedCount > 0 {
-			summary += " · " + i18n.TextFor(loc, "keybindingsModifiedCount", map[string]any{
-				"count": meta.modifiedCount,
-			})
-		}
-		return summary
-	})
-
-	ui.Row().Style(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Wrap(true),
-		s.Justify(s.SpaceBetween),
-		s.Align(s.Center),
-		s.Gap(8),
-	).Children(func() {
-		ui.Text(headingMemo).Style(
-			s.Dynamic(func() s.Attr {
-				tok := env.tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Section), s.FontWeight(600), s.TextColor(tok.Text.Primary))
-			}),
-		)
-		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Text(summaryMemo).Style(
-				s.SingleLine(true),
-				paintutil.Caption(env.tokens),
-			)
-			ui.Show(func() bool {
-				return env.o.OnResetAll != nil && env.meta.Get().modifiedCount > 0
-			}, func() {
-				ui.DynamicOn(env.isNarrow.Get, func(narrow bool) {
-					resetLabel := func() string { return kbTextIn(c, "ResetModified") }
-					resetBtn := button.Button(resetLabel, button.Options{
-						Icon: icons.RotateCcw,
-						Style: button.Style{
-							Variant:  button.Quiet,
-							Size:     button.Small,
-							IconOnly: narrow,
-						},
-					}).Disabled(env.hostDisabled.Get)
-					if narrow {
-						resetBtn.Style(s.Width(28), s.Height(28)).Tooltip(resetLabel)
-					}
-					guard := mount.GuardPress(resetBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
-					resetBtn.OnClick(func() {
-						if !guard.AllowClick() || env.activeState.Peek() != st || env.o.OnResetAll == nil {
-							return
-						}
-						st.CancelAll()
-						env.o.OnResetAll()
-						if st.searchEl.Valid() {
-							st.searchEl.Focus()
-						}
-					})
-				})
-			})
-		})
-	})
-
-	showAddMemo := ui.NewMemo(func() bool {
-		return env.o.OnAdd != nil && !env.readHideAdd()
-	})
-	showJSONMemo := ui.NewMemo(func() bool {
-		return !env.readHideJSON()
-	})
-
-	ui.Column().Style(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Padding(10, 12),
-		s.Gap(8),
-		s.Dynamic(func() s.Attr {
-			tok := env.tokens.Get()
-			return s.Of(
-				s.Radius(tok.Radius.Panel),
-				s.Background(tok.Surface.Base),
-				s.BorderWidth(theme.BorderWidthBase),
-				s.BorderColor(tok.Border.Base),
-			)
-		}),
-	).Children(func() {
-		// Keep a single flex container that flips axis at narrowBreakpoint so
-		// SearchInput never remounts or loses focus/IME state across resizes.
-		ui.Box().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Gap(8),
-			s.Dynamic(func() s.Attr {
-				if env.isNarrow.Get() {
-					return s.Of(s.Direction(s.Vertical), s.Align(s.Stretch))
-				}
-				return s.Of(s.Direction(s.Horizontal), s.Align(s.Center))
-			}),
-		).Children(func() {
-			ui.Row().Style(
-				s.MinWidth(0),
-				s.Align(s.Center),
-				s.Dynamic(func() s.Attr {
-					if env.isNarrow.Get() {
-						return s.Of(s.Width(s.Fill), s.Grow(0))
-					}
-					return s.Of(s.Width(s.Auto), s.Grow(1))
-				}),
-			).Children(func() {
-				ed := input.SearchInput(st.QuerySignal(), input.SearchOptions{
-					Label:       func() string { return kbTextIn(c, "SearchLabel") },
-					Placeholder: func() string { return kbTextIn(c, "SearchPlaceholder") },
-					ClearLabel:  func() string { return kbTextIn(c, "ClearSearch") },
-				})
-				ed.Disabled(env.hostDisabled.Get)
-				st.searchEl = ed.Element
-			})
-
-			ui.Show(func() bool {
-				return showAddMemo.Get() || showJSONMemo.Get()
-			}, func() {
-				ui.Row().Style(
-					s.NoShrink(true),
-					s.Wrap(true),
-					s.Align(s.Center),
-					s.Gap(8),
-					s.Dynamic(func() s.Attr {
-						if env.isNarrow.Get() {
-							return s.Of(s.Width(s.Fill), s.Justify(s.SpaceBetween))
-						}
-						return s.Of(s.Width(s.Auto), s.Justify(s.Start))
-					}),
-				).Children(func() {
-					ui.Show(showAddMemo, func() {
-						addBtn := button.Button(func() string { return kbTextIn(c, "AddKeybinding") }, button.Options{
-							Icon: icons.Plus,
-							Style: button.Style{
-								Variant: button.Neutral,
-							},
-						}).Disabled(env.hostDisabled.Get)
-						guard := mount.GuardPress(addBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
-						addBtn.OnClick(func() {
-							if !guard.AllowClick() || env.activeState.Peek() != st {
-								return
-							}
-							d := env.data.Peek()
-							st.OpenAddDialog(effectiveAddGroup("", d.Groups), effectiveAddScope("", d.Scopes))
-						})
-					})
-
-					ui.Show(showJSONMemo, func() {
-						jsonLabel := func() string { return kbTextIn(c, "OpenJSON") }
-						jsonBtn := button.Button(jsonLabel, button.Options{
-							Icon: icons.Braces,
-							Style: button.Style{
-								Variant:  button.Neutral,
-								IconOnly: true,
-							},
-						}).Disabled(env.hostDisabled.Get).Tooltip(jsonLabel)
-						jsonBtn.Style(
-							s.Dynamic(func() s.Attr {
-								tok := env.tokens.Get()
-								return s.Of(
-									s.Background(tok.Surface.Base),
-									s.BorderColor(tok.Border.Base),
-									s.Hover(s.Background(tok.Surface.Hover), s.BorderColor(tok.Border.Base)),
-									s.Pressed(s.Background(tok.Surface.Pressed), s.BorderColor(tok.Border.Base)),
-									s.Focused(s.Background(tok.Surface.Hover), s.BorderColor(tok.Border.Base)),
-								)
-							}),
-						)
-						guard := mount.GuardPress(jsonBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
-						jsonBtn.OnClick(func() {
-							if !guard.AllowClick() || env.activeState.Peek() != st {
-								return
-							}
-							st.OpenJSONDialog()
-						})
-					})
-				})
-			})
-		})
-	})
+func maxListHeightAttr(mh float32) s.Attr {
+	if mh == 0 {
+		return s.MaxHeight(defaultListHeight)
+	}
+	if mh > 0 {
+		return s.MaxHeight(mh)
+	}
+	return s.MaxHeight(s.Auto)
 }
 
 func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot]) {
 	c := env.c
-	ownerCheck := env.readStateOwner
 
 	ui.Show(func() bool {
 		return filteredMemo.Get().matchedTotal == 0
@@ -567,44 +404,30 @@ func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapsho
 			s.Align(s.Center),
 			s.Gap(10),
 			s.Padding(36, 20),
-			s.Dynamic(func() s.Attr {
-				tok := env.tokens.Get()
-				return s.Of(
-					s.Radius(tok.Radius.Panel),
-					s.Background(tok.Surface.Base),
-					s.BorderWidth(theme.BorderWidthBase),
-					s.BorderColor(tok.Border.Base),
-				)
-			}),
+			kbCardSurface(env.tokens),
 		).Children(func() {
 			ui.Icon(icons.Keyboard()).AccessHidden(true).Style(
 				s.Width(24),
 				s.Height(24),
 				paintutil.MutedText(env.tokens),
 			)
-			ui.Text(func() string { return kbTextIn(c, "EmptyTitle") }).Style(
-				s.Dynamic(func() s.Attr {
-					tok := env.tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(500), s.TextColor(tok.Text.Primary))
-				}),
+			ui.Text(kbText(c, "EmptyTitle")).Style(
+				s.FontWeight(500),
+				paintutil.PrimaryBody(env.tokens),
 			)
-			ui.Text(func() string { return kbTextIn(c, "EmptyHint") }).Style(
+			ui.Text(kbText(c, "EmptyHint")).Style(
 				paintutil.Caption(env.tokens),
 			)
 			ui.Show(func() bool {
 				return st.Query() != ""
 			}, func() {
-				clearBtn := button.Button(func() string { return kbTextIn(c, "ClearSearch") }, button.Options{
+				clearBtn := button.Button(kbText(c, "ClearSearch"), button.Options{
 					Style: button.Style{
 						Variant: button.Neutral,
 						Size:    button.Small,
 					},
-				}).Disabled(env.hostDisabled.Get)
-				guard := mount.GuardPress(clearBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
-				clearBtn.OnClick(func() {
-					if !guard.AllowClick() || env.activeState.Peek() != st {
-						return
-					}
+				})
+				bindButtonClick(clearBtn, env, nil, func() {
 					st.SetQuery("")
 					if st.searchEl.Valid() {
 						st.searchEl.Focus()
@@ -620,19 +443,10 @@ func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapsho
 				s.MinWidth(0),
 				s.Padding(0, 0, 4, 0),
 				s.Gap(20),
-				s.Dynamic(func() s.Attr {
-					mh := env.readMaxListHeight()
-					if mh == 0 {
-						return s.MaxHeight(defaultListHeight)
-					}
-					if mh > 0 {
-						return s.MaxHeight(mh)
-					}
-					return s.MaxHeight(s.Auto)
-				}),
+				maxListHeightAttr(env.o.MaxListHeight),
 			)
 		scroll.Children(func() {
-			ui.For[string, string](func() []string { return filteredMemo.Get().groupOrder }, func(gid string) string { return gid }, func(groupID string) {
+			mount.ForStrings(func() []string { return filteredMemo.Get().groupOrder }, func(groupID string) {
 				renderGroup(env, st, filteredMemo, groupID)
 			})
 		})
@@ -649,7 +463,7 @@ func renderGroup(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapsh
 	})
 
 	countTextMemo := ui.NewMemo(func() string {
-		return fmt.Sprint(len(filteredMemo.Get().groupRowKeys[groupID]))
+		return strconv.Itoa(len(filteredMemo.Get().groupRowKeys[groupID]))
 	})
 
 	ui.Column().Style(
@@ -674,10 +488,9 @@ func renderGroup(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapsh
 				}),
 			).Children(func() {
 				ui.Text(groupTitleMemo).Style(
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.ReadingSize), s.FontWeight(600), s.TextColor(tok.Text.Primary))
-					}),
+					s.FontSize(func() float32 { return env.tokens.Get().Typography.ReadingSize }),
+					s.FontWeight(600),
+					paintutil.PrimaryText(env.tokens),
 				)
 				ui.Text(countTextMemo).Style(
 					paintutil.Caption(env.tokens),
@@ -689,428 +502,10 @@ func renderGroup(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapsh
 			s.Width(s.Fill),
 			s.MinWidth(0),
 			s.Overflow(s.Clip),
-			s.Dynamic(func() s.Attr {
-				tok := env.tokens.Get()
-				return s.Of(
-					s.Radius(tok.Radius.Panel),
-					s.Background(tok.Surface.Base),
-					s.BorderWidth(theme.BorderWidthBase),
-					s.BorderColor(tok.Border.Base),
-				)
-			}),
+			kbCardSurface(env.tokens),
 		).Children(func() {
-			ui.For[string, string](func() []string { return filteredMemo.Get().groupRowKeys[groupID] }, func(rk string) string { return rk }, func(rowKey string) {
+			mount.ForStrings(func() []string { return filteredMemo.Get().groupRowKeys[groupID] }, func(rowKey string) {
 				renderRow(env, st, filteredMemo, rowKey)
-			})
-		})
-	})
-}
-
-type staleConflictKey struct {
-	active       bool
-	stale        bool
-	cand         shortcut.Chord
-	pendingID    string
-	pendingScope string
-}
-
-func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot], rowKey string) {
-	c := env.c
-
-	entryMemo := ui.NewMemoFunc(func() *rowEntry {
-		value := filteredMemo.Get().byRowKey[rowKey]
-		return &value
-	}, nil)
-
-	initEntry := entryMemo.Peek()
-	rec := st.rowRecorder(initEntry.slotKey)
-	scopeSig := ui.NewSignal(initEntry.item.Scope)
-
-	// Keep per-row chord and scope signals synced when host data changes.
-	readers.WatchSnapshot(func() shortcut.Chord {
-		return entryMemo.Get().item.Chord
-	}, func(next, _ shortcut.Chord) {
-		rec.chordSig.Set(next)
-	})
-	ui.Watch(func() string {
-		return entryMemo.Get().item.Scope
-	}, func(next, _ string) {
-		scopeSig.Set(next)
-	})
-
-	chordReadOnlyMemo := ui.NewMemo(func() bool {
-		return env.hostDisabled.Get() || entryMemo.Get().invalid || env.o.OnChordChange == nil
-	})
-	scopeDisabledMemo := ui.NewMemo(func() bool {
-		return env.hostDisabled.Get() || entryMemo.Get().invalid || env.o.OnScopeChange == nil
-	})
-
-	// Cancel stale pending conflicts if the host removed or changed the conflicting item.
-	readers.WatchSnapshot(func() staleConflictKey {
-		e := entryMemo.Get()
-		bi := env.meta.Get().bindingIndex
-		pending, ok := rec.state.Conflict()
-		cand := rec.state.Candidate()
-		ro := chordReadOnlyMemo.Get()
-		if !ok {
-			return staleConflictKey{}
-		}
-		cur := bi.FirstConflict(cand, e.item.ID, e.item.Scope)
-		stale := ro || cur == nil || cur.ID != pending.ID || cur.Scope != pending.Scope
-		return staleConflictKey{
-			active:       true,
-			stale:        stale,
-			cand:         cand,
-			pendingID:    pending.ID,
-			pendingScope: pending.Scope,
-		}
-	}, func(k, _ staleConflictKey) {
-		if k.active && k.stale {
-			rec.state.Cancel()
-		}
-	})
-
-	handleChordChange := func(detail shortcut.ChangeDetail) {
-		if env.probe.IsDisabledSync() || chordReadOnlyMemo.Peek() || env.activeState.Peek() != st {
-			rec.chordSig.Set(entryMemo.Peek().item.Chord)
-			return
-		}
-		curItem := entryMemo.Peek().item
-		if detail.Reason == shortcut.ChangeReset && !env.readReplace() {
-			if conflicts := FindConflicts(env.data.Peek().Items, curItem.ID, curItem.Scope, detail.Current, env.o.ScopesOverlap); len(conflicts) > 0 {
-				rec.chordSig.Set(curItem.Chord)
-				if env.o.OnConflict != nil {
-					env.o.OnConflict(curItem.ID, conflicts[0])
-				}
-				return
-			}
-		}
-		env.o.OnChordChange(curItem.ID, detail)
-	}
-
-	handleScopeChange := func(nextScope string) {
-		curItem := entryMemo.Peek().item
-		if env.probe.IsDisabledSync() || scopeDisabledMemo.Peek() || env.activeState.Peek() != st {
-			scopeSig.Set(curItem.Scope)
-			return
-		}
-		if nextScope == curItem.Scope {
-			return
-		}
-		items := env.data.Peek().Items
-		if idx := keybindingscore.FindNewScopeConflict(len(items), curItem.ID, curItem.Scope, nextScope, toCoreChord(curItem.Chord), env.o.ScopesOverlap, func(i int) (string, string, shortcutcore.Chord) {
-			other := items[i]
-			return other.ID, other.Scope, toCoreChord(other.Chord)
-		}); idx >= 0 {
-			scopeSig.Set(curItem.Scope)
-			if env.o.OnConflict != nil {
-				env.o.OnConflict(curItem.ID, items[idx])
-			}
-			return
-		}
-		rec.state.Cancel()
-		env.o.OnScopeChange(curItem.ID, nextScope)
-	}
-
-	recDisabled := func() bool {
-		return chordReadOnlyMemo.Get() || env.probe.IsDisabledSync()
-	}
-	recOptsFor := func(platform shortcut.Platform) shortcut.RecorderOptions {
-		return shortcut.RecorderOptions{
-			BindingID: func() string {
-				e := entryMemo.Get()
-				if e.invalid {
-					return ""
-				}
-				return e.item.ID
-			},
-			Scope:              func() string { return entryMemo.Get().item.Scope },
-			Label:              func() string { return entryMemo.Get().item.Title },
-			Platform:           platform,
-			Compact:            true,
-			AutoHideActions:    true,
-			HideConflictBanner: true,
-			HideActionButtons:  true,
-			Clearable:          true,
-			HasReset:           func() bool { return !entryMemo.Get().item.Custom },
-			ResetValue:         func() shortcut.Chord { return entryMemo.Get().item.Default },
-			BindingIndex:       func() *shortcut.BindingIndex { return env.meta.Get().bindingIndex },
-			ScopesOverlap:      env.o.ScopesOverlap,
-			OnChange:           handleChordChange,
-		}
-	}
-
-	whenChoices := func() []picker.SelectOption { return env.meta.Get().whenChoices }
-
-	row := ui.Column().Style(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Dynamic(func() s.Attr {
-			tok := env.tokens.Get()
-			narrow := env.isNarrow.Get()
-			padX, padY, rowGap := float32(18), float32(7), float32(6)
-			if narrow {
-				padX, padY, rowGap = 14, 9, 7
-			}
-			attrs := []s.Attr{
-				s.Padding(padY, padX),
-				s.Gap(rowGap),
-			}
-			if entryMemo.Get().pos > 0 {
-				attrs = append(attrs,
-					s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
-					s.BorderColor(tok.Border.Hairline),
-				)
-			} else {
-				attrs = append(attrs, s.BorderWidth(0, 0, 0, 0))
-			}
-			if !narrow && !rec.state.HasConflict() {
-				attrs = append(attrs, s.Background(s.Color{}), s.Hover(s.Background(tok.Surface.Hover)))
-			} else {
-				attrs = append(attrs, s.Background(s.Color{}))
-			}
-			return s.Of(attrs...)
-		}),
-	)
-
-	renderTitleContent := func() {
-		ui.Text(func() string { return entryMemo.Get().item.Title }).Style(
-			s.MinWidth(0),
-			s.Dynamic(func() s.Attr {
-				tok := env.tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(500), s.TextColor(tok.Text.Primary))
-			}),
-		)
-		ui.Show(func() bool {
-			return entryMemo.Get().item.Custom
-		}, func() {
-			ui.Box().Style(
-				s.NoShrink(true),
-				s.Padding(1, 6),
-				s.Dynamic(func() s.Attr {
-					tok := env.tokens.Get()
-					return s.Of(
-						s.Radius(tok.Radius.Small),
-						s.Background(tok.Surface.Inset),
-						s.BorderWidth(theme.BorderWidthBase),
-						s.BorderColor(tok.Border.Hairline),
-					)
-				}),
-			).Children(func() {
-				ui.Text(func() string { return kbTextIn(c, "CustomBadge") }).Style(
-					s.SingleLine(true),
-					paintutil.MicroCaption(env.tokens),
-				)
-			})
-		})
-	}
-
-	renderWhenSelect := func() {
-		ui.Show(func() bool {
-			return len(whenChoices()) > 0
-		}, func() {
-			theme.WithReducedMotion(env.reduced, func() {
-				sel := picker.Select(scopeSig, whenChoices, picker.SelectOptions{
-					Variant: picker.SelectMinimal,
-					Label:   func() string { return entryMemo.Get().item.Title + " " + kbTextIn(c, "WhenLabel") },
-					OnChange: func() {
-						handleScopeChange(scopeSig.Peek())
-					},
-				}).Disabled(scopeDisabledMemo.Get)
-				sel.Tooltip(func() string {
-					return kbTextIn(c, "WhenLabel") + ": " + entryMemo.Get().item.Scope
-				}).Style(
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(
-							s.Font(tok.Typography.MonoFont),
-							s.FontSize(tok.Typography.Micro),
-							s.Radius(tok.Radius.Small),
-							s.Background(tok.Surface.Inset),
-							s.BorderWidth(theme.BorderWidthBase),
-							s.BorderColor(tok.Border.Hairline),
-							s.TextColor(tok.Text.Muted),
-							s.Hover(
-								s.Background(tok.Surface.Hover),
-								s.BorderWidth(theme.BorderWidthBase),
-								s.BorderColor(tok.Border.Control),
-								s.TextColor(tok.Text.Primary),
-							),
-							s.FocusWithin(
-								s.Background(tok.Surface.Hover),
-								s.BorderWidth(theme.BorderWidthBase),
-								s.BorderColor(tok.Border.Control),
-								s.TextColor(tok.Text.Primary),
-							),
-						)
-					}),
-				)
-			})
-		}, func() {
-			ui.Show(func() bool {
-				return entryMemo.Get().item.Scope != ""
-			}, func() {
-				ui.Box().Tooltip(func() string {
-					return kbTextIn(c, "WhenLabel") + ": " + entryMemo.Get().item.Scope
-				}).Style(
-					s.NoShrink(true),
-					s.Padding(1, 5),
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(
-							s.Radius(tok.Radius.Small),
-							s.Background(tok.Surface.Inset),
-							s.BorderWidth(theme.BorderWidthBase),
-							s.BorderColor(tok.Border.Hairline),
-						)
-					}),
-				).Children(func() {
-					ui.Text(func() string { return entryMemo.Get().item.Scope }).Style(
-						s.SingleLine(true),
-						s.Dynamic(func() s.Attr {
-							tok := env.tokens.Get()
-							return s.Of(
-								s.Font(tok.Typography.MonoFont),
-								s.FontSize(tok.Typography.Micro),
-								s.TextColor(tok.Text.Muted),
-							)
-						}),
-					)
-				})
-			})
-		})
-	}
-
-	rowHovered := ui.NewSignal(false)
-	row.OnHover(func(in bool) { rowHovered.Set(in) })
-
-	showReset := ui.NewMemo(func() bool {
-		it := entryMemo.Get().item
-		return !it.Custom && !it.Chord.Equal(it.Default)
-	})
-	showClear := ui.NewMemo(func() bool {
-		return !entryMemo.Get().item.Chord.IsZero()
-	})
-	editable := ui.NewMemo(func() bool {
-		return !chordReadOnlyMemo.Get() && !rec.state.Recording()
-	})
-
-	hasConflict := ui.NewMemo(rec.state.HasConflict)
-
-	renderAction := func(label func() string, icon *ui.SVG, size float32, reason shortcut.ChangeReason) {
-		btn := button.Button(label, button.Options{
-			Icon: func() *ui.SVG { return icon },
-			Style: button.Style{
-				Variant:  button.Quiet,
-				Size:     button.Small,
-				IconOnly: true,
-			},
-		}).Disabled(chordReadOnlyMemo.Get).Tooltip(label).Style(
-			s.NoShrink(true),
-			s.Width(size),
-			s.Height(size),
-			s.Dynamic(func() s.Attr {
-				tok := env.tokens.Get()
-				return s.Of(
-					s.TextColor(tok.Text.Muted),
-					s.Hover(s.TextColor(tok.Text.Primary)),
-					s.Focused(s.TextColor(tok.Text.Primary)),
-				)
-			}),
-		)
-		guard := mount.GuardPress(btn, env.probe, env.readStateOwner, chordReadOnlyMemo.Peek)
-		btn.OnClick(func() {
-			if !guard.AllowClick() || env.activeState.Peek() != st {
-				return
-			}
-			it := entryMemo.Peek().item
-			rec.state.Cancel()
-			detail := shortcut.ChangeDetail{
-				ID:       it.ID,
-				Scope:    it.Scope,
-				Previous: it.Chord,
-				Reason:   reason,
-			}
-			if reason == shortcut.ChangeReset {
-				detail.Current = it.Default
-			}
-			handleChordChange(detail)
-		})
-	}
-
-	row.Children(func() {
-		// Keep a single recorder mounted while the title, scope and actions
-		// move between lines. The recorder owns focus and any active capture.
-		ui.Row().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Justify(s.SpaceBetween),
-			s.Align(s.Center),
-			s.Dynamic(func() s.Attr {
-				if env.isNarrow.Get() {
-					return s.Gap(8)
-				}
-				return s.Gap(12)
-			}),
-		).Children(func() {
-			ui.Show(env.isNarrow, func() {
-				ui.Row().Style(
-					s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(6),
-				).Children(renderTitleContent)
-			}, func() {
-				ui.Row().Style(
-					s.Grow(1), s.Basis(0), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(8),
-				).Children(func() {
-					ui.Row().Style(s.MinWidth(176), s.Align(s.Center), s.Gap(6)).Children(renderTitleContent)
-					renderWhenSelect()
-				})
-			})
-			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
-				ui.Show(func() bool {
-					return !env.isNarrow.Get() && editable.Get() && showReset.Get()
-				}, func() {
-					label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutReset", nil) }
-					renderAction(label, icons.RotateCcw(), 26, shortcut.ChangeReset)
-				})
-				ui.Show(func() bool {
-					return !env.isNarrow.Get() && editable.Get() && showClear.Get() && (rowHovered.Get() || row.FocusWithin())
-				}, func() {
-					label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutClear", nil) }
-					renderAction(label, icons.X(), 26, shortcut.ChangeCleared)
-				})
-				theme.WithReducedMotion(env.reduced, func() {
-					mount.Keyed(func() uint8 { return uint8(env.readPlatform()) }, func(raw uint8) {
-						shortcut.Recorder(rec.chordSig, &rec.state, recOptsFor(shortcut.Platform(raw))).Disabled(recDisabled)
-					})
-				}).Style(s.NoShrink(true))
-			})
-		})
-		ui.Show(env.isNarrow, func() {
-			ui.Row().Style(
-				s.Width(s.Fill), s.MinWidth(0), s.Justify(s.SpaceBetween), s.Align(s.Center), s.Gap(8),
-			).Children(func() {
-				ui.Row().Style(
-					s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(6),
-				).Children(renderWhenSelect)
-				ui.Show(func() bool {
-					return editable.Get() && (showReset.Get() || showClear.Get())
-				}, func() {
-					ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2)).Children(func() {
-						ui.Show(showReset, func() {
-							renderAction(func() string { return kbTextIn(c, "ResetModified") }, icons.RotateCcw(), 28, shortcut.ChangeReset)
-						})
-						ui.Show(showClear, func() {
-							renderAction(func() string { return kbTextIn(c, "ClearBinding") }, icons.X(), 28, shortcut.ChangeCleared)
-						})
-					})
-				})
-			})
-		})
-		ui.Show(hasConflict, func() {
-			theme.WithReducedMotion(env.reduced, func() {
-				mount.Keyed(func() uint8 { return uint8(env.readPlatform()) }, func(raw uint8) {
-					shortcut.ConflictBanner(rec.chordSig, &rec.state, recOptsFor(shortcut.Platform(raw))).Disabled(recDisabled)
-				})
 			})
 		})
 	})

@@ -34,10 +34,9 @@ func (sw settingsSwitch) mount(sc *settings.Scope, reduced bool) ui.Element {
 	if label == "" {
 		label = sw.title
 	}
-	return sc.Row(settings.RowOptions{
-		Title: sw.title, Description: sw.description, Leading: sw.leading,
-		ModifiedFunc: func() bool { return value.Get() != sw.defaultOn },
-		DisabledFunc: sw.disabled, ReduceMotion: reduced,
+	row := sc.Row(settings.RowOptions{
+		Title: prop.Str(sw.title), Description: prop.Str(sw.description), Leading: sw.leading,
+		Modified: func() bool { return value.Get() != sw.defaultOn },
 	}, func() {
 		wbWithReduced(reduced, func() {
 			el := toggle.Switch(value, toggle.SwitchOptions{
@@ -55,6 +54,10 @@ func (sw settingsSwitch) mount(sc *settings.Scope, reduced bool) ui.Element {
 			}
 		})
 	}).Key("row-" + sw.key)
+	if sw.disabled != nil {
+		row.Disabled(sw.disabled)
+	}
+	return row
 }
 
 const (

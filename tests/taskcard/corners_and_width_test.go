@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -166,10 +167,10 @@ func checkSentColumns(t *testing.T, mode theme.AppearanceMode, dir ui.Direction)
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-				ref := card.ToolCallOptions{Name: "Read", Status: "Done", Succeeded: true, Style: card.ToolCallOutlined, ReduceMotion: true, Detail: func() { ui.Text("File") }}
+				ref := card.ToolCallOptions{Name: prop.Str("Read"), Status: prop.Str("Done"), Succeeded: prop.True, Style: card.ToolCallOutlined, Detail: func() { ui.Text("File") }}
 				if observation.Phase == taskcard.Dispatched {
-					ref.Succeeded = false
-					ref.StatusIcon = icons.Circle()
+					ref.Succeeded = prop.False
+					ref.StatusIcon = icons.Circle
 				}
 				rowEls[0] = card.ToolCall(openSig, ref)
 				rowEls[1] = taskcard.Card(state, taskcard.Options{
@@ -181,7 +182,7 @@ func checkSentColumns(t *testing.T, mode theme.AppearanceMode, dir ui.Direction)
 					Actions:      taskcard.Actions{Session: "Open session", OnIntent: func(intent taskcard.Intent) { got = intent }},
 				})
 			})
-		}, testkit.WithSize(width, 170), testkit.WithMode(mode))
+		}, testkit.WithSize(width, 170), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 		tt := h.Tester
 		tt.SetLocale("en")
 		tt.SetDirection(dir)

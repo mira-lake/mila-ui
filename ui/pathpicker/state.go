@@ -37,6 +37,8 @@ type State struct {
 	entries       []Entry
 	cache         pathcore.FilterCache
 	ranked        []rankedItem
+	rowKeys       []string
+	rowIndex      map[string]int
 	rankedVer     uint64
 
 	activeRowPath     string
@@ -135,6 +137,8 @@ func (s *State) Close() {
 	s.refreshLoader = nil
 	s.entries = nil
 	s.ranked = nil
+	s.rowKeys = nil
+	s.rowIndex = nil
 	s.rankedVer = 0
 	s.cache.Reset()
 }
@@ -227,12 +231,12 @@ func (s *State) Navigate(dir string, load func(LoadRequest)) {
 	s.navigateTo(norm, style, true, false, load)
 }
 
-func (s *State) ensureInitialized(o Options, isInlineInput bool) pathcore.Style {
+func (s *State) ensureInitialized(o Options, homePath string, shortcuts []Place, isInlineInput bool) pathcore.Style {
 	s.inlineMode = isInlineInput
 	requested := o.PathStyle.toCore()
-	style := pathcore.ResolveStyle(requested, s.inputText, s.currentDir, o.HomePath)
+	style := pathcore.ResolveStyle(requested, s.inputText, s.currentDir, homePath)
 	if requested == pathcore.StyleAuto && style == pathcore.StylePOSIX {
-		for _, p := range o.Shortcuts {
+		for _, p := range shortcuts {
 			if pathcore.DetectStyle(p.Path) == pathcore.StyleWindows {
 				style = pathcore.StyleWindows
 				break
@@ -242,9 +246,9 @@ func (s *State) ensureInitialized(o Options, isInlineInput bool) pathcore.Style 
 	s.style = style
 
 	if s.currentDir == "" {
-		initial := o.HomePath
-		if initial == "" && len(o.Shortcuts) > 0 {
-			initial = o.Shortcuts[0].Path
+		initial := homePath
+		if initial == "" && len(shortcuts) > 0 {
+			initial = shortcuts[0].Path
 		}
 		if initial == "" {
 			if style == pathcore.StyleWindows {

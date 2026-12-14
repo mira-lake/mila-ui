@@ -5,7 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -28,99 +27,104 @@ func renderDirectoryViewport(h *binding, compact bool, popupAvailable func() boo
 
 func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 	compact := kind == completionList
-	c, state := h.c, h.state
+	state := h.state
 	rowH, gap, pad, side := entryRowHeight, entryRowGap, float32(6), float32(8)
 	if compact {
 		rowH, pad, side = compactRowHeight, 4, 6
 	} else if kind == browserList {
 		rowH, gap, side = 36, 0, 6
 	}
-	container := ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(pad, side, 6, side), s.Gap(gap)).TrackScroll(h.list).Role(ui.RoleListBox).Label(func() string { return h.view.Get().sess.parts.Dir })
+	wrapper := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
 	if compact {
-		container.Style(s.Width(s.Fill), s.Grow(0), s.Shrink(1))
+		wrapper.Style(s.Width(s.Fill), s.Grow(0), s.Shrink(1))
 	}
-	size := container.Size()
-	container.Children(func() {
+	wrapper.Children(func() {
 		if !compact {
-			ui.Show(func() bool { v := h.view.Get(); return state.create.Open && v.CreatePolicy != CreateForbidden }, func() { renderInlineCreateRow(h) })
+			ui.Show(func() bool {
+				h.view.Get()
+				return state.create.Open && h.opts.CreatePolicy != CreateForbidden
+			}, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Shrink(0), s.Padding(pad, side, 0, side)).Children(func() {
+					renderInlineCreateRow(h)
+				})
+			})
 		}
-		// The filter cache replaces its rows only when their contents change.
-		// Keep the native press target mounted across selection-only changes so
-		// the system click count survives the first click.
-		type window struct {
-			status                    *view
-			first                     *rankedItem
-			tok                       *theme.Tokens
-			disabled, reduce, pending bool
-			tint                      theme.Tint
-			dir                       ui.Direction
-			start, end                int
-		}
-		pitch := rowH + gap
-		mount.Keyed(func() window {
-			v := h.view.Get()
-			sess := &v.sess
-			start, end := 0, len(sess.items)
 
-			if end > virtualRowThreshold {
-				height := size.Get().Height
-				if height <= 0 {
-					height = defaultBrowserHeight
+		hasItems := ui.NewMemo(func() bool {
+			v := h.view.Get()
+			return state.dir.Status == pathcore.LoadReady && len(v.sess.rowKeys) > 0
+		})
+		acts := directoryRowActions(h, kind, popupAvailable)
+
+		ui.Show(hasItems, func() {
+			list := ui.List[string, string](
+				func() []string { return h.view.Get().sess.rowKeys },
+				func(k string) string { return k },
+				func(k string, lr ui.ListRow) {
+					lr.Element().Role(ui.RoleNone)
+					if gap > 0 {
+						lr.Element().Style(s.PaddingBottom(gap))
+					}
+					renderEntryRow(h, k, kind, rowH, acts)
+				},
+			).RowHeight(rowH+gap).Role(ui.RoleListBox).Label(func() string {
+				return h.view.Get().sess.parts.Dir
+			}).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(pad, side, 6, side))
+			if compact {
+				list.Style(s.Shrink(1))
+			} else {
+				list.Style(s.Grow(1))
+			}
+
+			var (
+				lastDir    string
+				lastQuery  string
+				lastCount  int
+				initScroll bool
+			)
+			ui.Watch(h.view.Get, func(v, _ *view) {
+				if v == nil || !list.Valid() {
+					return
 				}
-				extra := float32(0)
-				if state.create.Open && !compact {
-					extra = createInputHeight + 2*createRowPadding + gap + 2
+				n := len(v.sess.rowKeys)
+				if initScroll && (v.sess.parts.Dir != lastDir || v.sess.parts.Query != lastQuery) {
+					list.ScrollTo(0, s.Start)
+				} else if initScroll && n > 0 && n < lastCount {
+					if first, _ := list.Visible(); first >= n {
+						list.ScrollTo(n-1, s.End)
+					}
 				}
-				inner := max(1, height-pad-6)
-				y := min(h.list.Y(), max(0, extra+float32(end)*pitch-gap-inner))
-				if state.scrollToActive && sess.activeIdx >= 0 {
-					top := extra + float32(sess.activeIdx)*pitch
-					y = min(top, max(y, top+rowH-inner))
-					h.list.ScrollTo(0, y)
+				lastDir = v.sess.parts.Dir
+				lastQuery = v.sess.parts.Query
+				lastCount = n
+				initScroll = true
+				if state.scrollToActive && v.sess.activeIdx >= 0 && v.sess.activeIdx < n {
+					list.ScrollTo(v.sess.activeIdx, 0)
+					state.scrollToActive = false
 				}
-				first := max(0, int((y-extra)/pitch))
-				start = max(0, first-virtualOverscan)
-				end = min(end, first+int(height/pitch)+2+virtualOverscan)
+			})
+		}, func() {
+			statusBox := ui.ScrollView().Style(
+				s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(pad, side, 6, side),
+			).Role(ui.RoleListBox).Label(func() string {
+				return h.view.Get().sess.parts.Dir
+			})
+			if compact {
+				statusBox.Style(s.Shrink(1))
+			} else {
+				statusBox.Style(s.Grow(1))
 			}
-			if len(sess.items) == 0 {
-				return window{status: v}
-			}
-			return window{pending: kind == browserList && state.create.Pending, first: &sess.items[0], tok: v.tok, disabled: v.Disabled, reduce: v.reduced, tint: v.IconTint, dir: c.Direction(), start: start, end: end}
-		}, func(w window) {
-			v, start, end := h.view.Peek(), w.start, w.end
-			o, tok, sess := v.Options, *v.tok, &v.sess
-			if renderDirectoryStatus(c, state, o, tok, sess, v.reduced, compact, h.focus, popupAvailable) {
-				return
-			}
-			acts := directoryRowActions(state, o, sess, compact, popupAvailable, h.focus)
-			if kind == browserList {
-				acts.available = func() bool {
-					return !state.create.Pending && state.dir.Status == pathcore.LoadReady && pathcore.EqualPath(state.currentDir, sess.parts.Dir, sess.style)
-				}
-			}
-			if start > 0 {
-				ui.Box().Style(s.Height(float32(start)*pitch-gap), s.Shrink(0)).AccessHidden(true)
-			}
-			palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
-			for i := start; i < end; i++ {
-				renderEntryRow(v, palette, i, kind, rowH, acts)
-			}
-			if rem := len(sess.items) - end; rem > 0 {
-				ui.Box().Style(s.Height(float32(rem)*pitch-gap), s.Shrink(0)).AccessHidden(true)
-			}
+			statusBox.Children(func() {
+				ui.DynamicOn(h.view.Get, func(v *view) {
+					renderDirectoryStatus(h, v, compact, popupAvailable)
+				})
+			})
 		})
 	})
 }
 
-func noMatchStatus(
-	c *ui.Context,
-	state *State,
-	o Options,
-	tok theme.Tokens,
-	sess *pickerSession,
-	compact bool,
-	focusBack func(),
-) statusCardSpec {
+func noMatchStatus(h *binding, v *view, tok *theme.Tokens, compact bool) statusCardSpec {
+	c, state, o, sess := h.c, h.state, h.opts.Options, &v.sess
 	query := creationName(sess.parts.Query, sess.style)
 	if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && sess.target.WillCreate {
 		spec := statusCardSpec{
@@ -133,7 +137,7 @@ func noMatchStatus(
 		if compact {
 			spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateAndSelect", map[string]any{"name": sess.target.Name})
 			spec.primaryAction = func() {
-				confirmItem(state, o, sess.style, sess.target.Path, true, true, true)
+				confirmItem(h, sess.style, sess.target.Path, true, true, true)
 			}
 		}
 		return spec
@@ -147,7 +151,7 @@ func noMatchStatus(
 		pathPreview: sess.parts.FullTarget,
 	}
 	if o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit {
-		if !compact && !o.Disabled && o.OnCreateDirectory != nil && state.validateCreateName(query, sess.style) == pathcore.NameOK {
+		if !compact && !v.disabled && o.OnCreateDirectory != nil && state.validateCreateName(query, sess.style) == pathcore.NameOK {
 			spec.detail = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateExplicitHint", nil)
 			spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateInlineAction", map[string]any{"name": query})
 			spec.primaryAction = func() {
@@ -163,21 +167,14 @@ func noMatchStatus(
 			state.inputText = next
 			state.lastInputText = next
 			state.setCaretToEnd(next)
-			focusBack()
+			h.focus()
 		}
 	}
 	return spec
 }
 
-func emptyDirectoryStatus(
-	c *ui.Context,
-	state *State,
-	o Options,
-	tok theme.Tokens,
-	sess *pickerSession,
-	compact bool,
-	focusBack func(),
-) statusCardSpec {
+func emptyDirectoryStatus(h *binding, v *view, tok *theme.Tokens, compact bool) statusCardSpec {
+	c, state, o, sess := h.c, h.state, h.opts.Options, &v.sess
 	spec := statusCardSpec{
 		icon:  icons.FolderOpen(),
 		tone:  tok.Status.Neutral,
@@ -188,9 +185,9 @@ func emptyDirectoryStatus(
 		spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerShowHidden", nil)
 		spec.primaryAction = func() {
 			state.showHidden = true
-			focusBack()
+			h.focus()
 		}
-	} else if !compact && o.CreatePolicy != CreateForbidden && o.OnCreateDirectory != nil && !o.Disabled {
+	} else if !compact && o.CreatePolicy != CreateForbidden && o.OnCreateDirectory != nil && !v.disabled {
 		spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNewFolder", nil)
 		spec.primaryAction = func() {
 			state.BeginCreateFolder("")
@@ -199,16 +196,18 @@ func emptyDirectoryStatus(
 	return spec
 }
 
-func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tokens, sess *pickerSession, reduced, compact bool, focusBack func(), popupAvailable func() bool) bool {
+func renderDirectoryStatus(h *binding, v *view, compact bool, popupAvailable func() bool) {
+	c, state, o, sess := h.c, h.state, h.opts.Options, &v.sess
+	tok := h.gate.tokens.Peek()
 	showStatus := func(spec statusCardSpec) {
-		renderStatusCard(o, c, tok, spec, reduced, compact, popupAvailable)
+		renderStatusCard(h, spec, compact, popupAvailable)
 	}
 
 	// Handle non-ready async directory states first.
 	switch state.dir.Status {
 	case pathcore.LoadLoading:
-		renderLoadingSkeleton(o.host, tok, compact)
-		return true
+		renderLoadingSkeleton(h, compact)
+		return
 	case pathcore.LoadPermissionDenied:
 		parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
 		detail := state.dir.ErrorMessage
@@ -226,23 +225,23 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 			spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerGoParent", nil)
 			spec.primaryAction = func() {
 				state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
-				focusBack()
+				h.focus()
 			}
 		}
 		if o.OnLoadDirectory != nil {
 			spec.secondLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRetry", nil)
 			spec.secondAction = func() {
 				state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
-				focusBack()
+				h.focus()
 			}
 		}
 		showStatus(spec)
-		return true
+		return
 	case pathcore.LoadNotFound:
 		parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
 		baseName := pathcore.BaseName(sess.parts.Dir, sess.style)
 		canExplicitCreate := o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit &&
-			!o.Disabled && o.OnCreateDirectory != nil && canGoUp &&
+			!v.disabled && o.OnCreateDirectory != nil && canGoUp &&
 			pathcore.ValidateEntryName(baseName, nil, sess.style) == pathcore.NameOK
 		spec := statusCardSpec{
 			icon:        icons.FolderX(),
@@ -263,7 +262,7 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 				spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerGoParent", nil)
 				spec.primaryAction = func() {
 					state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
-					focusBack()
+					h.focus()
 				}
 			}
 		case canExplicitCreate:
@@ -277,12 +276,12 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 					return
 				}
 				state.submitCreate(parentPath, baseName, sess.parts.Dir, sess.style, o.OnCreateDirectory)
-				focusBack()
+				h.focus()
 			}
 			spec.secondLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerGoParent", nil)
 			spec.secondAction = func() {
 				state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
-				focusBack()
+				h.focus()
 			}
 		default:
 			if state.dir.ErrorMessage == "" && canGoUp {
@@ -292,12 +291,12 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 				spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerGoParent", nil)
 				spec.primaryAction = func() {
 					state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
-					focusBack()
+					h.focus()
 				}
 			}
 		}
 		showStatus(spec)
-		return true
+		return
 	case pathcore.LoadError:
 		detail := state.dir.ErrorMessage
 		if detail == "" {
@@ -314,30 +313,38 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 			spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRetry", nil)
 			spec.primaryAction = func() {
 				state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
-				focusBack()
+				h.focus()
 			}
 		}
 		showStatus(spec)
-		return true
+		return
 	}
 
 	// Ready state with zero matching entries.
 	if len(sess.items) == 0 {
 		if sess.parts.Query != "" {
-			showStatus(noMatchStatus(c, state, o, tok, sess, compact, focusBack))
+			showStatus(noMatchStatus(h, v, tok, compact))
 		} else {
-			showStatus(emptyDirectoryStatus(c, state, o, tok, sess, compact, focusBack))
+			showStatus(emptyDirectoryStatus(h, v, tok, compact))
 		}
-		return true
 	}
-
-	return false
 }
 
-func directoryRowActions(state *State, o Options, sess *pickerSession, compact bool, popupAvailable func() bool, focusBack func()) rowActions {
+func directoryRowActions(h *binding, kind listingKind, popupAvailable func() bool) rowActions {
+	state := h.state
+	o := h.opts.Options
+	compact := kind == completionList
+	avail := popupAvailable
+	if kind == browserList {
+		avail = func() bool {
+			v := h.view.Peek()
+			return !state.create.Pending && state.dir.Status == pathcore.LoadReady && pathcore.EqualPath(state.currentDir, v.sess.parts.Dir, v.sess.style)
+		}
+	}
 	return rowActions{
-		available: popupAvailable,
+		available: avail,
 		onSelect: func(item rankedItem) {
+			sess := &h.view.Peek().sess
 			if compact {
 				// In PathInput's completion popover, clicking an item directly
 				// commits directories (in ModeDirectory) or files (in ModeFile),
@@ -345,23 +352,25 @@ func directoryRowActions(state *State, o Options, sess *pickerSession, compact b
 				// chevron drills into folders while keeping completion open.
 				if o.Mode == ModeFile && item.Entry.IsDir {
 					state.navigateTo(item.Entry.Path, sess.style, true, false, o.OnLoadDirectory)
-					focusBack()
+					h.focus()
 					return
 				}
-				confirmItem(state, o, sess.style, item.Entry.Path, item.Entry.IsDir, false, true)
-				focusBack()
+				confirmItem(h, sess.style, item.Entry.Path, item.Entry.IsDir, false, true)
+				h.focus()
 				return
 			}
 			state.activeRowPath = item.Entry.Path
 			state.activeRowManual = true
-			focusBack()
+			h.focus()
 		},
 		onDrill: func(item rankedItem) {
+			sess := &h.view.Peek().sess
 			state.navigateTo(item.Entry.Path, sess.style, true, false, o.OnLoadDirectory)
-			focusBack()
+			h.focus()
 		},
 		onConfirm: func(item rankedItem) {
-			confirmItem(state, o, sess.style, item.Entry.Path, item.Entry.IsDir, false, compact)
+			sess := &h.view.Peek().sess
+			confirmItem(h, sess.style, item.Entry.Path, item.Entry.IsDir, false, compact)
 		},
 		onFavorite: func(item rankedItem) {
 			if o.OnToggleFavorite != nil {

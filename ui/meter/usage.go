@@ -108,10 +108,9 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 	}
 
 	cardOpts := card.ExpandableCardOptions{
-		TitleFunc:        func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageContext", nil) },
-		Icon:             icons.CircleDot(),
-		OverviewStyle:    card.OverviewStrip,
-		ReduceMotionFunc: availability.instant.Get,
+		Title:         func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageContext", nil) },
+		Icon:          icons.CircleDot(),
+		OverviewStyle: card.OverviewStrip,
 		Overview: func() {
 			mountContextUsageSummary(c, &alive, probe, readSnap, snapDyn, tokens, availability.instant.Get, localReduced)
 
@@ -181,10 +180,6 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 			mountContextUsageNotices(func() contextUsageNotices { return planMemo.Get().notices }, tokens)
 		},
 	}
-	if o.ExpandedFunc != nil {
-		cardOpts.ExpandedFunc = o.ExpandedFunc
-	}
-
 	legend := usageLegendView{probe, ic, activeIdxMemo, tokens, availability.unavailable, availability.instant}
 	panel.Children(func() {
 		inner := ui.Column().Style(
@@ -194,8 +189,8 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 		)
 		bindDisabled(inner, readOwnDisabled, disOptDyn, o.Disabled)
 
-		inner.Children(func() {
-			card.ExpandableCard(o.Expanded, cardOpts, func() {
+		mountCard := func(exp *ui.Signal[bool]) {
+			card.ExpandableCard(exp, cardOpts, func() {
 				legend.mount(panelLegend, func() legendRows {
 					res := planMemo.Get()
 					return contextLegendRows(res.plan.Rows, res.rowCols, false)
@@ -226,6 +221,21 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 					})
 				})
 			})
+		}
+
+		inner.Children(func() {
+			renderCard := func() {
+				if o.ExpandedFunc != nil {
+					ui.DynamicOn(o.ExpandedFunc, mountCard)
+				} else {
+					mountCard(o.Expanded)
+				}
+			}
+			if localReduced != nil {
+				theme.WithReducedMotion(localReduced, renderCard).Style(s.Width(s.Fill), s.MinWidth(0))
+			} else {
+				renderCard()
+			}
 
 			metaMemo := ui.NewMemo(func() string {
 				snap := readSnap()

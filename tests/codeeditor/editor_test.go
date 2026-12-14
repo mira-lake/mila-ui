@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -30,7 +31,7 @@ func TestCodeEditorDefaultAccessibleLabelFollowsLocale(t *testing.T) {
 	var s editor.State
 	label := ui.NewSignal("")
 	rev := ui.NewSignal(uint64(0))
-	o := codeeditor.Options{LabelFunc: label.Get, RevisionFunc: rev.Get}
+	o := codeeditor.Options{Label: label.Get, Revision: rev.Get}
 	tt := testkit.New(t, func() { codeeditor.CodeEditor(&s, o) }, testkit.WithSize(550, 480))
 	tt.SetLocale("en")
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "Code editor"); !ok {
@@ -51,10 +52,16 @@ func TestCodeEditorDefaultAccessibleLabelFollowsLocale(t *testing.T) {
 
 func TestCodeEditorEditingUndoPresentationAndUnicodePosition(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("original\n")}
-	style, mode := ui.NewSignal(codeblock.CodeStyleMila), ui.NewSignal(codeblock.CodeColorAuto)
-	controls := ui.NewSignal(true)
+	type presentation struct {
+		style    codeblock.CodeStyle
+		mode     codeblock.CodeColorMode
+		controls bool
+	}
+	pres := ui.NewSignal(presentation{codeblock.CodeStyleMila, codeblock.CodeColorAuto, true})
 	tt := testkit.New(t, func() {
-		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "sample", StyleFunc: style.Get, ColorModeFunc: mode.Get, ControlsFunc: controls.Get, Copy: true})
+		ui.DynamicOn(pres.Get, func(p presentation) {
+			codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("sample"), Style: p.style, ColorMode: p.mode, Controls: p.controls, Copy: true})
+		})
 	}, testkit.WithSize(480, 500))
 	buffer := state.Buffer
 	focusNativeCode(t, tt.Tester, "sample")
@@ -70,13 +77,12 @@ func TestCodeEditorEditingUndoPresentationAndUnicodePosition(t *testing.T) {
 		t.Fatal("cursor status did not use Unicode scalar columns")
 	}
 	selected := state.Selection()
-	style.Set(codeblock.CodeStyleCatppuccin)
-	mode.Set(codeblock.CodeColorDark)
-	controls.Set(false)
+	pres.Set(presentation{codeblock.CodeStyleCatppuccin, codeblock.CodeColorDark, false})
 	tt.Frame()
 	if state.Buffer != buffer || state.Selection() != selected || !state.Buffer.CanUndo() {
 		t.Fatal("presentation recreated native editor state")
 	}
+	focusNativeCode(t, tt.Tester, "sample")
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	if state.Buffer.String() != "original\n" {
 		t.Fatalf("theme switch lost native undo: %q", state.Buffer.String())
@@ -90,7 +96,7 @@ func TestCodeEditorEditingUndoPresentationAndUnicodePosition(t *testing.T) {
 func TestCodeEditorReadonlyAndNativeBufferCopy(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("中文  \r\nnext\r\n"), ReadOnly: true}
 	tt := testkit.New(t, func() {
-		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "readonly", Controls: true, Copy: true})
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("readonly"), Controls: true, Copy: true})
 	}, testkit.WithSize(400, 460))
 	focusNativeCode(t, tt.Tester, "readonly")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -124,7 +130,7 @@ func TestCodeEditorFindReplaceAndGotoNarrow(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			state := editor.State{Buffer: editor.NewBuffer("cat dog cat\ncat\n")}
 			tt := testkit.New(t, func() {
-				codeeditor.CodeEditor(&state, codeeditor.Options{Title: "replace", Controls: true, Copy: true, Height: 260})
+				codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("replace"), Controls: true, Copy: true, Height: 260})
 			}, testkit.WithSize(float32(width), 420))
 			tt.Click("查找与替换")
 			tt.Type("cat")
@@ -165,7 +171,7 @@ func TestCodeEditorToolbarPanelsToggleAndTrackNativeClose(t *testing.T) {
 		t.Run(panel.button, func(t *testing.T) {
 			state := editor.State{Buffer: editor.NewBuffer("alpha alpha\nsecond\n")}
 			tt := testkit.New(t, func() {
-				codeeditor.CodeEditor(&state, codeeditor.Options{Title: "toggle.go", Controls: true})
+				codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("toggle.go"), Controls: true})
 			}, testkit.WithSize(390, 480))
 			click := func() {
 				t.Helper()
@@ -215,7 +221,7 @@ func TestCodeEditorToolbarPanelsToggleAndTrackNativeClose(t *testing.T) {
 func TestCodeEditorToolbarSwitchesPanelsAndPreservesEditing(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("alpha alpha\nsecond\n")}
 	tt := testkit.New(t, func() {
-		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "switch.go", Controls: true})
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("switch.go"), Controls: true})
 	}, testkit.WithSize(390, 480))
 	focusNativeCode(t, tt.Tester, "switch.go")
 	tt.Key(ui.Ctrl, ui.KeyEnd)
@@ -270,8 +276,8 @@ func TestCodeEditorMultipleCaretsAndSharedUndo(t *testing.T) {
 	left, right := editor.State{Buffer: buffer}, editor.State{Buffer: buffer, SoftWrap: true}
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			codeeditor.CodeEditor(&left, codeeditor.Options{Title: "left", Height: 100, Controls: true})
-			codeeditor.CodeEditor(&right, codeeditor.Options{Title: "right", Height: 100, Controls: true})
+			codeeditor.CodeEditor(&left, codeeditor.Options{Title: prop.Str("left"), Height: 100, Controls: true})
+			codeeditor.CodeEditor(&right, codeeditor.Options{Title: prop.Str("right"), Height: 100, Controls: true})
 		})
 	}, testkit.WithSize(600, 520))
 	focusNativeCode(t, tt.Tester, "left")
@@ -299,8 +305,8 @@ func TestCodeEditorSaveIntentIsScopedAndHostGated(t *testing.T) {
 	leftRevision, rightRevision := ui.NewSignal(uint64(0)), ui.NewSignal(uint64(0))
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			codeeditor.CodeEditor(&left, codeeditor.Options{Title: "left", Height: 100, Modified: &hostModified, RevisionFunc: leftRevision.Get, SaveDisabledFunc: blocked.Get, OnSave: func() { calls[0]++ }})
-			codeeditor.CodeEditor(&right, codeeditor.Options{Title: "right", Height: 100, HideStatus: true, RevisionFunc: rightRevision.Get, OnSave: func() { calls[1]++ }})
+			codeeditor.CodeEditor(&left, codeeditor.Options{Title: prop.Str("left"), Height: 100, Modified: func() bool { return hostModified }, Revision: leftRevision.Get, SaveDisabled: blocked.Get, OnSave: func() { calls[0]++ }})
+			codeeditor.CodeEditor(&right, codeeditor.Options{Title: prop.Str("right"), Height: 100, HideStatus: true, Revision: rightRevision.Get, OnSave: func() { calls[1]++ }})
 		})
 	}, testkit.WithSize(600, 500))
 	tt.SetLocale("en")
@@ -356,7 +362,7 @@ func TestCodeEditorPreservesHostRendererAndNativeHandle(t *testing.T) {
 	}
 	var handle ui.Element
 	tt := testkit.New(t, func() {
-		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "host", Controls: true}).Ref(&handle)
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("host"), Controls: true}).Ref(&handle)
 	}, testkit.WithSize(400, 420))
 	handle.Focus()
 	tt.Frame()
@@ -444,7 +450,7 @@ func TestCodeEditorInvalidHeightUsesDefaultViewport(t *testing.T) {
 		t.Run(fmt.Sprint(height), func(t *testing.T) {
 			s := editor.State{Buffer: editor.NewBuffer("source")}
 			tt := testkit.New(t, func() {
-				codeeditor.CodeEditor(&s, codeeditor.Options{Label: "Source", Height: height})
+				codeeditor.CodeEditor(&s, codeeditor.Options{Label: prop.Str("Source"), Height: height})
 			}, testkit.WithSize(440, 480))
 			node, ok := tt.AccessByRole(ui.RoleTextField, "Source")
 			if !ok || node.Bounds.H != 320 {
@@ -462,7 +468,7 @@ func TestCodeEditorRetainsDraftAndSearchAcrossVisibility(t *testing.T) {
 	rev := ui.NewSignal(uint64(0))
 	tt := testkit.New(t, func() {
 		ui.Column().Hidden(hidden).Children(func() {
-			codeeditor.CodeEditor(&state, codeeditor.Options{Label: "Source", Controls: true, RevisionFunc: rev.Get})
+			codeeditor.CodeEditor(&state, codeeditor.Options{Label: prop.Str("Source"), Controls: true, Revision: rev.Get})
 		})
 	}, testkit.WithSize(520, 450))
 	tt.SetLocale("en")
@@ -548,7 +554,7 @@ func TestCodeEditorFramelessOmitsOuterBorder(t *testing.T) {
 
 		ttFramed := testkit.New(t, func() {
 			codeeditor.CodeEditor(&framedState, codeeditor.Options{
-				Label:      "framed-ed",
+				Label:      prop.Str("framed-ed"),
 				Height:     200,
 				HideHeader: true,
 				HideStatus: true,
@@ -556,7 +562,7 @@ func TestCodeEditorFramelessOmitsOuterBorder(t *testing.T) {
 		}, testkit.WithSize(hostW, hostH), testkit.WithMode(mode))
 		ttFrameless := testkit.New(t, func() {
 			codeeditor.CodeEditor(&framelessState, codeeditor.Options{
-				Label:      "frameless-ed",
+				Label:      prop.Str("frameless-ed"),
 				Height:     200,
 				HideHeader: true,
 				HideStatus: true,

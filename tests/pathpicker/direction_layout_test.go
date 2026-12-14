@@ -20,10 +20,10 @@ func TestDialogAnchorAndLiveCorners(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
 			anchor = pathpicker.PathPickerDialog(open, st, pathpicker.DialogOptions{Options: pathpicker.Options{
-				ReduceMotion: true, OnLoadDirectory: newFakeFS().load(st),
+				OnLoadDirectory: newFakeFS().load(st),
 			}})
 		})
-	}, testkit.WithSize(820, 620), testkit.WithAppearanceOptions(opts))
+	}, testkit.WithSize(820, 620), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		h.SetDirection(dir)
 		var sharp color.RGBA

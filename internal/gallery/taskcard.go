@@ -225,7 +225,7 @@ func renderDispatchHost(h *dispatchHost) {
 						ui.Text(text("Reply")).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 					}
 					streamCall := func(index int, name string, icon *ui.SVG, summary, detail string) {
-						card.ToolCall(h.streamOpen[index], card.ToolCallOptions{Style: card.ToolCallOutlined, Name: galleryText(c.Locale(), name), Icon: icon, Summary: summary, Status: galleryText(c.Locale(), "callDone"), Succeeded: true, Detail: func() { ui.Text(detail).Selectable() }}).Style(style.MaxWidth(cardWidth))
+						card.ToolCall(h.streamOpen[index], card.ToolCallOptions{Style: card.ToolCallOutlined, Name: prop.Str(galleryText(c.Locale(), name)), Icon: icon, Summary: prop.Str(summary), Status: prop.Str(galleryText(c.Locale(), "callDone")), Succeeded: prop.True, Detail: func() { ui.Text(detail).Selectable() }}).Style(style.MaxWidth(cardWidth))
 					}
 					if session.ID == planningSession {
 						streamCall(0, "callTraceRead", icons.FileText(), "navigation.go", "func Navigate(target string)")

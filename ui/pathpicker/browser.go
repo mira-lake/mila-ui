@@ -7,70 +7,63 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Browser mounts a path browser. Retain one State per picker.
-// A nil state without StateFunc returns an empty element.
+// A nil state returns an empty element.
 func Browser(state *State, o Options) ui.Element {
-	if state == nil && o.StateFunc == nil {
+	if state == nil {
 		return ui.Element{}
 	}
-	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
+	w := s.Fill
+	if o.Width > 0 {
+		w = s.Length(uimath.FinitePositiveOr(o.Width, defaultDialogWidth))
+	}
+	root := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Height(uimath.FinitePositiveOr(o.Height, defaultBrowserHeight)),
+		s.MaxWidth(w),
+		s.Overflow(s.Clip),
+	).DimDisabled(false)
 	g := mountGate(root)
-	key, current := trackOwner(func() owner { return owner{state: readers.Resolve(state, o.StateFunc)} })
-	root.Children(func() {
-		mount.Keyed(key, func(id owner) {
-			if id.state == nil {
-				return
-			}
-			h := bind(g, id, current, InputOptions{Options: o})
-			renderBrowserSurface(h, nil)
-		})
-	})
+	root.Style(paintutil.Panel(g.tokens))
+	h := bind(g, state, nil, nil, nil, InputOptions{Options: o})
+	mountBrowserSurface(h, root, nil)
 	return root
 }
 
-func browserRoot(h *binding, inDialog bool) ui.Element {
-	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(func() bool { return h.view.Get().Disabled }).DimDisabled(false)
-	if inDialog {
-		root.Style(s.Grow(1), s.MinHeight(0))
-	} else {
-		root.Style(s.Dynamic(func() s.Attr {
-			v := h.view.Get()
-			w := s.Fill
-			if v.Width > 0 {
-				w = s.Length(uimath.FinitePositiveOr(v.Width, defaultDialogWidth))
-			}
-			return s.Of(v.tok.PanelStyle(), s.Height(uimath.FinitePositiveOr(v.Height, defaultBrowserHeight)), s.MaxWidth(w), s.Overflow(s.Clip))
-		}))
-	}
-	return root
+func renderBrowserSurface(h *binding, onDismiss func()) {
+	container := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.MinHeight(0)).
+		Disabled(func() bool { return h.view.Get().disabled }).DimDisabled(false)
+	mountBrowserSurface(h, container, onDismiss)
 }
 
 func renderInputDialog(h *binding, onDismiss func()) {
-	c, state := h.c, h.state
-	root := browserRoot(h, true)
+	c := h.c
+	tokens := h.gate.tokens
+	container := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.MinHeight(0)).
+		Disabled(func() bool { return h.view.Get().disabled }).DimDisabled(false)
 	narrow := ui.NewMemo(func() bool {
 		w := c.Size().Get().Width
-		if width := h.view.Get().Width; width > 0 {
+		if width := h.opts.Width; width > 0 {
 			w = min(width, w)
 		}
 		return w > 0 && w < narrowBreakpoint
 	})
-	root.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Padding(12, 14, 8, 14), s.Gap(8), s.BorderWidth(0, 0, 1, 0), s.Dynamic(func() s.Attr {
-			v := h.view.Get()
-			tok := *v.tok
-			bg := tok.Surface.Overlay
-			return s.Of(s.Background(neutralFace(tok, bg)), s.BorderColor(dividerColor(tok, v.high)))
-		})).Children(func() {
+	container.Children(func() {
+		ui.Column().Style(
+			s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Padding(12, 14, 8, 14), s.Gap(8),
+			s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+			s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Overlay) }),
+			s.BorderColor(func() s.Color { return tokens.Get().SeparatorInk(h.view.Get().high) }),
+		).Children(func() {
 			ui.DynamicOn(h.view.Get, func(v *view) { renderBrowserTitleRow(h, v, onDismiss, draftList, false) })
 			renderOmnibar(h, true, draftList, h.view)
 			ui.DynamicOn(h.view.Get, func(v *view) {
@@ -79,14 +72,14 @@ func renderInputDialog(h *binding, onDismiss func()) {
 		})
 		ui.Dynamic(func() {
 			v := h.view.Get()
-			if narrow.Get() && hasPlaces(v.Options) {
-				renderPlacesStrip(c, state, v.Options, *v.tok, &v.sess, v.high)
+			if narrow.Get() && hasPlaces(v) {
+				renderPlacesStrip(h, v)
 			}
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 			ui.Dynamic(func() {
 				v := h.view.Get()
-				if !narrow.Get() && hasPlaces(v.Options) {
+				if !narrow.Get() && hasPlaces(v) {
 					renderPlacesRail(h, v, draftList)
 				}
 			})
@@ -103,85 +96,88 @@ func renderInputDialog(h *binding, onDismiss func()) {
 // mounted. The summary and footer follow the live target separately.
 func browserNavigation(h *binding) ui.Reader[*view] {
 	type navigation struct {
-		dir, home, title, subtitle, locale                          string
-		style                                                       pathcore.Style
-		mode                                                        Mode
-		policy                                                      CreatePolicy
-		status                                                      pathcore.LoadStatus
-		direction                                                   ui.Direction
-		disabled, reduced, high, creating, hidden, filtered, reveal bool
+		dir, home, title, subtitle, locale               string
+		style                                            pathcore.Style
+		status                                           pathcore.LoadStatus
+		direction                                        ui.Direction
+		tokStamp                                         uint64
+		disabled, high, creating, hidden, filtered, auto bool
 	}
 	var last navigation
 	var previous *view
 	return ui.NewMemo(func() *view {
 		v := h.view.Get()
 		next := navigation{
-			dir: v.sess.parts.Dir, home: v.HomePath, title: v.Title, subtitle: v.ContextSubtitle, locale: h.c.Locale(),
-			style: v.sess.style, mode: v.Mode, policy: v.CreatePolicy, status: h.state.dir.Status,
-			direction: h.c.Direction(), disabled: v.Disabled, reduced: v.reduced, high: v.high,
+			dir: v.sess.parts.Dir, home: v.homePath, title: v.title, subtitle: v.contextSubtitle, locale: h.c.Locale(),
+			style: v.sess.style, status: h.state.dir.Status,
+			direction: h.c.Direction(), tokStamp: paintutil.TokenStamp(h.gate.tokens.Get()),
+			disabled: v.disabled, high: v.high,
 			creating: h.state.create.Open, hidden: h.state.showHidden, filtered: v.sess.parts.Query != "",
-			reveal: pathcore.ShouldRevealHidden(false, v.sess.parts.Query),
+			auto: pathcore.ShouldRevealHidden(false, v.sess.parts.Query),
 		}
 		// Hosts may edit lists in place. Keep an independent copy, but
 		// don't allocate new lists on every change of selection.
-		if previous != nil && previous.tok == v.tok && next == last && slices.Equal(previous.Shortcuts, v.Shortcuts) &&
-			slices.Equal(previous.Favorites, v.Favorites) && slices.Equal(previous.Recent, v.Recent) {
+		if previous != nil && next == last && slices.Equal(previous.shortcuts, v.shortcuts) &&
+			slices.Equal(previous.favorites, v.favorites) && slices.Equal(previous.recent, v.recent) {
 			return previous
 		}
 		snapshot := *v
 		snapshot.sess.items = nil
-		snapshot.Shortcuts = slices.Clone(v.Shortcuts)
-		snapshot.Favorites = slices.Clone(v.Favorites)
-		snapshot.Recent = slices.Clone(v.Recent)
+		snapshot.sess.rowKeys = nil
+		snapshot.sess.rowIndex = nil
+		snapshot.shortcuts = slices.Clone(v.shortcuts)
+		snapshot.favorites = slices.Clone(v.favorites)
+		snapshot.recent = slices.Clone(v.recent)
 		previous, last = &snapshot, next
 		return previous
 	})
 }
 
-func renderBrowserSurface(h *binding, onDismiss func()) {
-	root := browserRoot(h, onDismiss != nil)
-	size := root.Size()
+func mountBrowserSurface(h *binding, container ui.Element, onDismiss func()) {
+	size := container.Size()
 	nav := browserNavigation(h)
 	narrow := ui.NewMemo(func() bool {
 		width := size.Get().Width
 		if width <= 0 {
 			width = h.c.Size().Get().Width
-			if w := h.view.Get().Width; w > 0 {
+			if w := h.opts.Width; w > 0 {
 				width = min(width, w)
 			}
 		}
 		return width < narrowBreakpoint
 	})
-	root.Children(func() {
+	container.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(12, 16), s.Gap(10)).Children(func() {
 			ui.Dynamic(func() { renderBrowserTitleRow(h, nav.Get(), onDismiss, browserList, narrow.Get()) })
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Shrink(0)).Children(func() {
 				renderOmnibar(h, onDismiss != nil, browserList, nav)
 				ui.Dynamic(func() {
 					v := nav.Get()
-					if onDismiss != nil || v.Title == "" && v.ContextSubtitle == "" {
+					if onDismiss != nil || v.title == "" && v.contextSubtitle == "" {
 						renderDirectoryTools(h, v, browserList, narrow.Get())
 						if onDismiss == nil {
-							renderPathPickerHelpTip(h.c, h.state, v.Options, v.reduced, 24)
+							renderPathPickerHelpTip(h, 24)
 						}
 					}
 				})
 			})
 			ui.Dynamic(func() {
 				v := nav.Get()
-				if narrow.Get() && hasPlaces(v.Options) {
-					renderPlacesStrip(h.c, h.state, v.Options, *v.tok, &v.sess, v.high)
+				if narrow.Get() && hasPlaces(v) {
+					renderPlacesStrip(h, v)
 				}
 			})
-			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Overflow(s.Clip), s.BorderWidth(theme.BorderWidthBase), s.Dynamic(func() s.Attr {
-				v := h.view.Get()
-				return s.Of(s.Background(v.tok.Surface.Raised), s.BorderColor(v.tok.Border.Subtle), s.Radius(v.tok.Radius.Control))
-			})).Children(func() {
+			ui.Column().Style(
+				s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Overflow(s.Clip),
+				paintutil.SurfaceRaised(h.gate.tokens),
+				paintutil.SubtleBorder(h.gate.tokens),
+				paintutil.ControlRadius(h.gate.tokens),
+			).Children(func() {
 				ui.DynamicOn(nav.Get, func(v *view) { renderBreadcrumbBar(h, v, browserList) })
 				ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 					ui.Dynamic(func() {
 						v := nav.Get()
-						if !narrow.Get() && hasPlaces(v.Options) {
+						if !narrow.Get() && hasPlaces(v) {
 							renderPlacesRail(h, v, browserList)
 						}
 					})
@@ -190,7 +186,7 @@ func renderBrowserSurface(h *binding, onDismiss func()) {
 			})
 		})
 		ui.DynamicOn(h.view.Get, func(v *view) {
-			if onDismiss != nil || !v.HideFooter {
+			if onDismiss != nil || !h.opts.HideFooter {
 				renderFooterBar(h, v, onDismiss, browserList)
 			}
 		})
@@ -198,50 +194,68 @@ func renderBrowserSurface(h *binding, onDismiss func()) {
 }
 
 func renderBrowserTitleRow(h *binding, v *view, onDismiss func(), kind listingKind, narrow bool) {
-	c, state, o, tok, reduced := h.c, h.state, v.Options, *v.tok, v.reduced
+	c := h.c
+	tokens := h.gate.tokens
 	inDialog := onDismiss != nil
-	title := o.Title
+	title := v.title
 	if title == "" && inDialog {
-		if o.Mode == ModeFile {
+		if h.opts.Mode == ModeFile {
 			title = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTitleFile", nil)
 		} else {
 			title = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTitleDir", nil)
 		}
 	}
-	if title == "" && o.ContextSubtitle == "" && !inDialog {
+	if title == "" && v.contextSubtitle == "" && !inDialog {
 		return
 	}
 
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
 		if kind == browserList {
-			ui.Icon(icons.FolderOpen()).Style(s.Size(20), s.TextColor(tok.Accent.Blue.Text), s.Shrink(0)).AccessHidden(true)
+			ui.Icon(icons.FolderOpen()).Style(
+				s.Size(20),
+				s.TextColor(func() s.Color { return tokens.Get().Accent.Blue.Text }),
+				s.Shrink(0),
+			).AccessHidden(true)
 		}
 		if title != "" {
-			heading := ui.Text(title).Style(s.FontSize(tok.Typography.Subheading), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
+			heading := ui.Text(title).Style(
+				s.FontSize(func() float32 { return tokens.Get().Typography.Subheading }),
+				s.FontWeight(600),
+				paintutil.PrimaryText(tokens),
+				s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
+			)
 			if narrow {
 				heading.Style(s.Shrink(0), s.MaxWidth(s.Percent(48)))
 			}
 		}
-		if kind == browserList && o.ContextSubtitle != "" {
-			ui.Text(o.ContextSubtitle).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
-		} else if o.ContextSubtitle != "" {
-			tag.Tag(o.ContextSubtitle, tag.Options{
+		if kind == browserList && v.contextSubtitle != "" {
+			ui.Text(v.contextSubtitle).Style(
+				paintutil.CaptionSize(tokens),
+				paintutil.MutedText(tokens),
+				s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
+			)
+		} else if v.contextSubtitle != "" {
+			tag.Tag(v.contextSubtitle, tag.Options{
 				Size: tag.TagMicro,
 				Pill: true,
-			}).Style(s.Shrink(1), s.MinHeight(22), s.Padding(0, 8), s.Background(neutralFace(tok, tok.Surface.Base)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Subtle))
+			}).Style(
+				s.Shrink(1), s.MinHeight(22), s.Padding(0, 8),
+				s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Base) }),
+				paintutil.SubtleBorder(tokens),
+			)
 		}
 		ui.Spacer().Style(s.MinWidth(4))
 		if !inDialog {
 			renderDirectoryTools(h, v, kind, narrow)
 		}
 		ui.Row().Style(s.Shrink(0), s.Align(s.Center), s.Gap(4)).Children(func() {
-			renderPathPickerHelpTip(c, state, o, reduced, 26)
+			renderPathPickerHelpTip(h, 26)
 			if inDialog {
-				closeButton := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "dialogClose", nil), icons.X(), button.Style{
-					Variant: button.Quiet,
-					Size:    button.Small,
+				overlaychrome.CloseButton(c, "dialogClose", func() {
+					if h.allowed() {
+						onDismiss()
+					}
 				}).Style(s.Width(26), s.Height(26))
-				o.host.click(closeButton, onDismiss)
 			}
 		})
 	})

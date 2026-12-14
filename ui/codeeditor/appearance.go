@@ -4,7 +4,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,7 +22,7 @@ func (v *view) appearance(root ui.Element) *ui.Memo[*appearance] {
 	return ui.NewMemo(func() *appearance {
 		tok := tokens.Get()
 		o := v.o
-		face, syntax := cache.ResolveFor(tok, readers.Resolve(o.Style, o.StyleFunc), readers.Resolve(o.ColorMode, o.ColorModeFunc), readers.Resolve(o.Theme, o.ThemeFunc))
+		face, syntax := cache.ResolveFor(tok, o.Style, o.ColorMode, o.Theme)
 		return &appearance{face, syntax, tok.Typography.MonoFont}
 	})
 }

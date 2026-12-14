@@ -40,7 +40,7 @@ func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o Setti
 		return s.Of(s.Height(s.Auto), s.MinHeight(s.Auto))
 	})
 	var previous *SettingsState
-	return settings.Page(settings.PageOptions{MaxWidth: o.MaxWidth, MaxWidthFunc: o.MaxWidthFunc, Gap: 24}, func() {
+	el := settings.Page(settings.PageOptions{MaxWidth: o.MaxWidth, Gap: 24}, func() {
 		disabled := readers.Live(o.Disabled, o.DisabledFunc)
 		reduced := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
 		fallback := state
@@ -71,15 +71,28 @@ func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o Setti
 			p.stage()
 		})
 	}).Style(pageSize)
+	if o.MaxWidthFunc != nil {
+		maxW := o.MaxWidthFunc
+		el.Style(s.MaxWidth(func() s.Length {
+			w := maxW()
+			if w > 0 {
+				return s.Px(w)
+			}
+			if w < 0 {
+				return s.Auto
+			}
+			return s.Px(780)
+		}))
+	}
+	return el
 }
 
 func (p *panel) header() {
 	o := p.opts
 	settings.PageHeader(settings.PageHeaderOptions{
-		TitleFunc:       p.title("appearancePageTitle", o.Title, o.TitleFunc),
-		ContextFunc:     func() string { return p.locale().summary(p.value.Get()) },
-		DescriptionFunc: p.title("appearancePageDesc", o.Description, o.DescriptionFunc),
-		DisabledFunc:    p.disabled, ReduceMotionFunc: p.reduced,
+		Title:       p.title("appearancePageTitle", o.Title, o.TitleFunc),
+		Context:     func() string { return p.locale().summary(p.value.Get()) },
+		Description: p.title("appearancePageDesc", o.Description, o.DescriptionFunc),
 		Actions: func() {
 			disabled := func() bool { return p.disabled() || TotalModifiedCount(p.value.Get()) == 0 }
 			btn := button.Button(p.label("appearanceRestoreDefaults"), button.Options{
@@ -91,7 +104,7 @@ func (p *panel) header() {
 				}
 			}))
 		},
-	}).Style(s.NoShrink(true))
+	}).Disabled(p.disabled).Style(s.NoShrink(true))
 }
 
 func (p *panel) stage() {
@@ -112,8 +125,8 @@ func (p *panel) stage() {
 	c := ui.Current()
 	var refocus bool
 	stageOpts := settings.PinnedStageOptions{
-		TitleFunc: p.label("appearanceStageTitle"), StatusFunc: p.status,
-		Scroll: st.PreviewScroll, Gap: 22, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
+		Title: p.label("appearanceStageTitle"), Status: p.status,
+		Scroll: st.PreviewScroll, Gap: 22,
 		HeaderExtra: func() {
 			label := func() string {
 				if st.PreviewExpanded.Get() {
@@ -147,17 +160,18 @@ func (p *panel) stage() {
 	// Unbounded panels rely on the host for scrolling. Bounded panels use
 	// one scroll region, owned by PinnedStage when expanded and by the
 	// panel's ScrollView when collapsed or hidden.
-	type layout struct{ hidden, bounded, expanded bool }
+	type layout struct{ hidden, bounded, expanded, fill bool }
 	viewmount.Keyed(func() layout {
-		bounded := fill() || height() > 0
+		isFill := fill()
+		bounded := isFill || height() > 0
 		hide := hidden()
-		return layout{hide, bounded, bounded && !hide && st.PreviewExpanded.Get()}
+		return layout{hide, bounded, bounded && !hide && st.PreviewExpanded.Get(), isFill}
 	}, func(l layout) {
 		if !l.bounded {
 			if l.hidden {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(22)).Children(body)
 			} else {
-				settings.PinnedStage(nil, stageOpts, preview, body)
+				settings.PinnedStage(nil, stageOpts, preview, body).Disabled(p.disabled)
 			}
 			return
 		}
@@ -169,8 +183,11 @@ func (p *panel) stage() {
 		})
 		if l.expanded {
 			opts := stageOpts
-			opts.ViewportHeightFunc, opts.FillHeightFunc = height, fill
-			settings.PinnedStage(st.PreviewPinned, opts, preview, body).Style(bounds)
+			opts.FillHeight = l.fill
+			if !l.fill {
+				opts.ViewportHeight = ui.Untrack(height)
+			}
+			settings.PinnedStage(st.PreviewPinned, opts, preview, body).Disabled(p.disabled).Style(bounds)
 			return
 		}
 		ui.ScrollView().TrackScroll(st.PreviewScroll).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 2, 16), s.Gap(22), bounds).Children(func() {
@@ -178,7 +195,7 @@ func (p *panel) stage() {
 				body()
 				return
 			}
-			settings.PinnedStage(nil, stageOpts, nil, body)
+			settings.PinnedStage(nil, stageOpts, nil, body).Disabled(p.disabled)
 		})
 	})
 }

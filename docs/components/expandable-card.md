@@ -25,13 +25,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 ```
 
 ```go
 card.ExpandableCard(model.Open, card.ExpandableCardOptions{
-	Title: "Environment", Description: "Local workspace",
+	Title: prop.Str("Environment"), Description: prop.Str("Local workspace"),
 	Icon:    icons.Monitor(),
 	Summary: func() { ui.Text("Ready").Style(s.SingleLine(true)) },
 	Actions: func() {
@@ -74,7 +75,7 @@ separated from their leading mark.
 
 Opening reveals real intrinsic height and fades the content after room appears;
 closing reverses the same native progress. Rapid toggles reverse from the
-current position. Height and optional width changes follow `ExpandableCardOptions.ReduceMotion`
+current position. Height and optional width changes follow `theme.WithReducedMotion`
 and system reduced motion; native hover-color transitions may still fade. Content and data
 updates remain independent of disclosure state.
 
@@ -123,8 +124,8 @@ disclosure behavior. Details retain their quieter surface and divider.
 usage := model.Usage
 usage.Layout = func(overview, breakdown func()) {
 	card.ExpandableCard(model.Open, card.ExpandableCardOptions{
-		Title:         "Storage",
-		Description:   "Project files and attachments",
+		Title:         prop.Str("Storage"),
+		Description:   prop.Str("Project files and attachments"),
 		OverviewStyle: card.OverviewStrip,
 		Overview:      overview,
 	}, breakdown)
@@ -187,7 +188,7 @@ count := func(value string) {
 }
 ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(360), s.Gap(0)).Children(func() {
 	card.ExpandableCard(model.DocumentsOpen, card.ExpandableCardOptions{
-		Flat: true, Title: "Reference documents",
+		Flat: true, Title: prop.Str("Reference documents"),
 		Summary: func() { count("3") },
 		Actions: func() {
 			button.IconButton("Refresh documents", icons.RefreshCw(), button.Style{
@@ -200,7 +201,7 @@ ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(360), s.Gap(0)).Chi
 		ui.Text("Release notes")
 	})
 	card.ExpandableCard(model.SavedOpen, card.ExpandableCardOptions{
-		Flat: true, Title: "Saved views",
+		Flat: true, Title: prop.Str("Saved views"),
 		Summary: func() { count("0") },
 	}, func() { ui.Text("No saved views yet.") })
 })

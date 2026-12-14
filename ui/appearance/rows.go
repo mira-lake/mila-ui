@@ -24,22 +24,20 @@ func (p *panel) updateTheme(change func(*theme.AppearanceOptions)) {
 
 func (p *panel) section(key string, count func(SettingsValue) int, reset func(), body func(*settings.Scope)) {
 	settings.Section(settings.SectionOptions{
-		TitleFunc: p.label(key + "Title"), DescriptionFunc: p.label(key + "Desc"),
-		ModifiedCountFunc: func() int { return count(p.value.Get()) },
-		DisabledFunc:      p.disabled, ReduceMotionFunc: p.reduced,
+		Title: p.label(key + "Title"), Description: p.label(key + "Desc"),
+		ModifiedCount: func() int { return count(p.value.Get()) },
 		OnReset: func() {
 			if p.enabled() {
 				reset()
 			}
 		},
-	}, body)
+	}, body).Disabled(p.disabled)
 }
 
 func (p *panel) row(key string, modified func(SettingsValue) bool, reset func()) settings.RowOptions {
 	return settings.RowOptions{
-		TitleFunc: p.label(key + "Title"), DescriptionFunc: p.label(key + "Desc"),
-		ModifiedFunc: func() bool { return modified(p.value.Get()) },
-		DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
+		Title: p.label(key + "Title"), Description: p.label(key + "Desc"),
+		Modified: func() bool { return modified(p.value.Get()) },
 		OnReset: func() {
 			if p.enabled() {
 				reset()
@@ -49,29 +47,33 @@ func (p *panel) row(key string, modified func(SettingsValue) bool, reset func())
 }
 
 func (p *panel) disclosure(sc *settings.Scope, open *ui.Signal[bool], key string, summary func() string, modified func(SettingsValue) bool, reset func(), body func(*settings.Scope)) {
-	sc.DisclosureRow(open, settings.DisclosureRowOptions{
-		TitleFunc: p.label(key + "Title"), DescriptionFunc: p.label(key + "Desc"),
-		SummaryFunc: summary, ModifiedFunc: func() bool { return modified(p.value.Get()) },
-		DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
-		OnReset: func() {
-			if p.enabled() {
-				reset()
-			}
-		},
-	}, func() { settings.Nested(body) })
+	theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
+		sc.DisclosureRow(open, settings.DisclosureRowOptions{
+			Title: p.label(key + "Title"), Description: p.label(key + "Desc"),
+			Summary: summary, Modified: func() bool { return modified(p.value.Get()) },
+			OnReset: func() {
+				if p.enabled() {
+					reset()
+				}
+			},
+		}, func() { settings.Nested(body) }).Disabled(p.disabled)
+	}).Style(s.Width(s.Fill), s.MinWidth(0))
 }
 
-func (p *panel) segments(row settings.RowOptions, read func() string, list func() []segmented.SegmentOption, apply func(string)) {
+func (p *panel) segments(row settings.RowOptions, disabled func() bool, read func() string, list func() []segmented.SegmentOption, apply func(string)) {
+	if disabled == nil {
+		disabled = p.disabled
+	}
 	v, change := field(read, func(id string) {
-		if p.enabled() && !ui.Untrack(row.DisabledFunc) {
+		if p.enabled() && !ui.Untrack(disabled) {
 			apply(id)
 		}
 	})
 	theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
 		segmented.Segmented(v, list, segmented.Options{
-			Label: row.TitleFunc, Size: button.Small,
+			Label: row.Title, Size: button.Small,
 			OnChange: func(string) { change() },
-		}).Disabled(row.DisabledFunc)
+		}).Disabled(disabled)
 	})
 }
 
@@ -88,7 +90,7 @@ func (p *panel) switchRow(sc *settings.Scope, row settings.RowOptions, read func
 		}
 		theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
 			toggle.Switch(v, toggle.SwitchOptions{
-				Label: row.TitleFunc,
+				Label: row.Title,
 			}).Disabled(p.disabled).OnChange(change)
 		})
 	})

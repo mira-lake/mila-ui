@@ -8,7 +8,7 @@ import (
 
 // DataSource supplies caller-owned keybinding groups, scopes, and items.
 type DataSource interface {
-	Data | func() Data | *ui.Signal[Data] | *ui.Memo[Data] | *ui.Async[Data]
+	Data | func() Data | *ui.Signal[Data] | *ui.Memo[Data]
 }
 
 func cloneData(d Data) Data {

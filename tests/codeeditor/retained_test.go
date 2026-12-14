@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -55,17 +56,17 @@ func TestToolPressOwnership(t *testing.T) {
 func TestNativeDisableLayers(t *testing.T) {
 	st := editor.State{Buffer: editor.NewBuffer("initial")}
 	st.Buffer.Set("draft")
-	parent, inside, chain := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	parent, chain := ui.NewSignal(false), ui.NewSignal(false)
 	var el ui.Element
 	saves := 0
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Disabled(parent).Children(func() {
-			el = codeeditor.CodeEditor(&st, codeeditor.Options{Title: "document", Controls: true, Copy: true, DisabledFunc: inside.Get, OnSave: func() { saves++ }}).Disabled(chain)
+			el = codeeditor.CodeEditor(&st, codeeditor.Options{Title: prop.Str("document"), Controls: true, Copy: true, OnSave: func() { saves++ }}).Disabled(chain)
 		})
 	})
 	tt.SetLocale("en")
 	tt.SetClipboard("untouched")
-	for _, disable := range []*ui.Signal[bool]{parent, chain, inside} {
+	for _, disable := range []*ui.Signal[bool]{parent, chain} {
 		el.Focus()
 		tt.Frame()
 		if !el.Focused() {
@@ -85,15 +86,8 @@ func TestNativeDisableLayers(t *testing.T) {
 		if saves != 0 || st.Buffer.String() != "draft" || tt.Clipboard() != "untouched" || el.Focused() {
 			t.Fatalf("disabled layer leaked input, saves=%d text=%q clipboard=%q", saves, st.Buffer.String(), tt.Clipboard())
 		}
-		inside.Set(true)
-		inside.Set(false)
-		if disable != inside {
-			tt.ClickAt(a)
-			if saves != 0 {
-				t.Fatal("unlocking internal gate cleared caller disable")
-			}
-		}
 		disable.Set(false)
+		tt.Frame()
 		tt.Frame()
 	}
 	el.Focus()
@@ -101,6 +95,42 @@ func TestNativeDisableLayers(t *testing.T) {
 	if saves != 1 {
 		t.Fatal("enabling failed to restore the save route")
 	}
+}
+
+func TestCodeEditorDisabledContract(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("initial")}
+	st.Buffer.Set("draft")
+	rev := ui.NewSignal(uint64(0))
+	saveBlocked := ui.NewSignal(false)
+	saves := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			return codeeditor.CodeEditor(&st, codeeditor.Options{
+				Title:        prop.Str("contract"),
+				Controls:     true,
+				Copy:         true,
+				Height:       90,
+				Revision:     rev.Get,
+				SaveDisabled: saveBlocked.Get,
+				OnSave:       func() { saves++ },
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			rev.Set(rev.Peek() + 1)
+			saveBlocked.Set(true)
+			h.Frame()
+			saveBlocked.Set(false)
+		},
+		Trigger: func(h *testkit.Harness) {
+			for _, label := range []string{"Save edited text", "保存编辑内容"} {
+				if btn, ok := h.AccessByRole(ui.RoleButton, label); ok && btn.Bounds.W > 0 && btn.Bounds.H > 0 {
+					h.ClickAt(btn.Bounds.Center())
+					return
+				}
+			}
+		},
+		Fires: func() int { return saves },
+	})
 }
 
 func TestSourceSwapDuringPendingAction(t *testing.T) {
@@ -112,7 +142,7 @@ func TestSourceSwapDuringPendingAction(t *testing.T) {
 	saves := 0
 	var el ui.Element
 	tt := testkit.New(t, func() {
-		el = codeeditor.CodeEditor(&st, codeeditor.Options{RevisionFunc: rev.Get, Controls: true, OnSave: func() { saves++ }})
+		el = codeeditor.CodeEditor(&st, codeeditor.Options{Revision: rev.Get, Controls: true, OnSave: func() { saves++ }})
 	})
 	tt.SetLocale("en")
 	el.Focus()
@@ -154,8 +184,8 @@ func TestDocumentReceiptsUpdateRetainedEditor(t *testing.T) {
 	var el ui.Element
 	tt := testkit.New(t, func() {
 		el = codeeditor.CodeEditor(&d.Editor, codeeditor.Options{
-			RevisionFunc: d.Revision, ModifiedFunc: d.Dirty, ReadOnlyFunc: func() bool { return !d.Editable() },
-			SaveDisabledFunc: func() bool { d.Revision(); return d.Feedback == status.Saving || d.Feedback == status.SaveUnknown },
+			Revision: d.Revision, Modified: d.Dirty, ReadOnly: func() bool { return !d.Editable() },
+			SaveDisabled: func() bool { d.Revision(); return d.Feedback == status.Saving || d.Feedback == status.SaveUnknown },
 			OnSave: func() {
 				var ok bool
 				req, ok = d.BeginSave()
@@ -217,7 +247,7 @@ func TestNativeCompletionAndInputRouting(t *testing.T) {
 		return false
 	}
 	tt := testkit.New(t, func() {
-		input = codeeditor.CodeEditor(&st, codeeditor.Options{Label: "Source"})
+		input = codeeditor.CodeEditor(&st, codeeditor.Options{Label: prop.Str("Source")})
 	})
 	input.Focus()
 	tt.Compose("ni", 2)
@@ -242,16 +272,14 @@ func TestLiveAppearanceAndStableInput(t *testing.T) {
 	st := editor.State{Buffer: editor.NewBuffer("alpha")}
 	var el ui.Element
 	height := ui.NewSignal(float32(180))
-	controls := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
-		el = codeeditor.CodeEditor(&st, codeeditor.Options{ControlsFunc: controls.Get, HeightFunc: height.Get})
+		el = codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}).Style(s.Height(height.Get))
 	}, testkit.WithReduceMotion(true))
 	el.Focus()
 	tt.Key(ui.Ctrl, ui.KeyA)
 	before := el
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceBlack, theme.AppearanceDark, theme.AppearanceLight} {
 		tt.SetMode(mode)
-		controls.Set(!controls.Peek())
 		height.Set(height.Peek() + 10)
 		tt.Frame()
 		var resolver codeblock.AppearanceState
@@ -269,7 +297,7 @@ func TestPanelActionFollowsOriginalPress(t *testing.T) {
 		parent, chain := ui.NewSignal(false), ui.NewSignal(false)
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill)).Disabled(parent).Children(func() {
-				codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, RevisionFunc: revision.Get}).Disabled(chain)
+				codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, Revision: revision.Get}).Disabled(chain)
 			})
 		})
 		tt.SetLocale("en")
@@ -316,7 +344,7 @@ func TestNativeCompletionRespectsLivePolicy(t *testing.T) {
 			rev := ui.NewSignal(uint64(0))
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill)).Disabled(disabled).Children(func() {
-					el = codeeditor.CodeEditor(&st, codeeditor.Options{ReadOnlyFunc: ro.Get, RevisionFunc: rev.Get})
+					el = codeeditor.CodeEditor(&st, codeeditor.Options{ReadOnly: ro.Get, Revision: rev.Get})
 				})
 			})
 			el.Focus()
@@ -381,7 +409,7 @@ func TestRepeatedBufferDoesNotRevivePress(t *testing.T) {
 	var input ui.Element
 	tt := testkit.New(t, func() {
 		c = ui.Current()
-		input = codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, Copy: true, RevisionFunc: rev.Get})
+		input = codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, Copy: true, Revision: rev.Get})
 	})
 	tt.SetLocale("en")
 	pt := toolPoint(t, tt, "Copy edited text")
@@ -497,5 +525,71 @@ func TestUndoCompositionKeepsHostFocusTransfer(t *testing.T) {
 	tt.Frame()
 	if !target.Focused() || st.Buffer.String() != "abc" {
 		t.Fatalf("undo changed host focus, target=%v input=%v text=%q", target.Focused(), input.Focused(), st.Buffer.String())
+	}
+}
+
+func TestPanelReplaceAllRejectsDisabledReenabledRelease(t *testing.T) {
+	for _, layer := range []string{"ancestor", "native"} {
+		for _, method := range []string{"pointer", "space"} {
+			t.Run(layer+"/"+method, func(t *testing.T) {
+				st := editor.State{Buffer: editor.NewBuffer("cat cat")}
+				ancDis, nativeDis := ui.NewSignal(false), ui.NewSignal(false)
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Size(s.Fill)).Disabled(ancDis).Children(func() {
+						codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true}).Disabled(nativeDis)
+					})
+				})
+				tt.SetLocale("en")
+				if err := tt.Click("Find and replace"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Type("cat")
+				tt.Key(0, ui.KeyTab)
+				tt.Type("dog")
+				tt.Frame()
+
+				pt := toolPoint(t, tt, "Replace all")
+				if method == "space" {
+					if err := tt.Focus("Replace all"); err != nil {
+						t.Fatal(err)
+					}
+					tt.KeyPress(0, ui.KeySpace)
+				} else {
+					tt.Press(pt, 0)
+				}
+
+				targetDis := ancDis
+				if layer == "native" {
+					targetDis = nativeDis
+				}
+				targetDis.Set(true)
+				tt.Frame()
+				targetDis.Set(false)
+				tt.Frame()
+
+				if method == "space" {
+					tt.KeyRelease(0, ui.KeySpace)
+				} else {
+					tt.Release(pt)
+				}
+				tt.Frame()
+				if got := st.Buffer.String(); got != "cat cat" {
+					t.Fatalf("%s/%s: disabled->re-enabled release mutated buffer to %q", layer, method, got)
+				}
+
+				if method == "space" {
+					if err := tt.Focus("Replace all"); err != nil {
+						t.Fatal(err)
+					}
+					tt.Key(0, ui.KeySpace)
+				} else {
+					tt.ClickAt(toolPoint(t, tt, "Replace all"))
+				}
+				tt.Frame()
+				if got := st.Buffer.String(); got != "dog dog" {
+					t.Fatalf("%s/%s: subsequent fresh activation got %q, want %q", layer, method, got, "dog dog")
+				}
+			})
+		}
 	}
 }

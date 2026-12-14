@@ -92,8 +92,8 @@ func (m *coreModel) view() {
 			Label: "Details",
 			Content: func() {
 				card.ExpandableCard(m.expanded, card.ExpandableCardOptions{
-					Title:       "Details",
-					Description: "Additional configuration",
+					Title:       prop.Str("Details"),
+					Description: prop.Str("Additional configuration"),
 				}, func() {
 					ui.Text("Panel details")
 				})

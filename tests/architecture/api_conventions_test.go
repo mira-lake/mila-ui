@@ -229,7 +229,6 @@ var borrowedResourceFields = map[string]string{
 	"helptip.Options.Scope":                             "*" + milaUIPrefix + "hovercard.Scope",
 	"hovercard.Options.Scope":                           "*" + milaUIPrefix + "hovercard.Scope",
 	"markdown.FocusRailScope.state":                     "*" + milaUIPrefix + "markdown.FocusRailState",
-	"pathpicker.Options.host":                           "*" + milaUIPrefix + "pathpicker.binding",
 	"searchresults.Preview.state":                       "*" + milaUIPrefix + "searchresults.State",
 	"markdown.MediaItem.Picture":                        "*" + mygoUIImportPath + ".Bitmap",
 	"sidebar.SessionHoverCardOptions.Scope":             "*" + milaUIPrefix + "hovercard.Scope",

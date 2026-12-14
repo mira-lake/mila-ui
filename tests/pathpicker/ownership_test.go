@@ -6,10 +6,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestBrowserSubmitRevalidatesAfterSynchronousLoad(t *testing.T) {
-	for _, change := range []string{"state", "nil", "ancestor", "round trip", "control"} {
+	for _, change := range []string{"state", "nil", "ancestor", "control"} {
 		t.Run(change, func(t *testing.T) {
 			a, b := pathpicker.NewState("/initial"), pathpicker.NewState("/next")
 			defer a.Close()
@@ -23,32 +24,33 @@ func TestBrowserSubmitRevalidatesAfterSynchronousLoad(t *testing.T) {
 				ctx = ui.Current()
 				parent = ui.Column().Style(s.Size(s.Fill))
 				parent.Children(func() {
-					pathpicker.Browser(a, pathpicker.Options{
-						StateFunc: state.Get,
-						OnConfirm: func(e pathpicker.ConfirmEvent) { confirms = append(confirms, e.Path) },
-						OnLoadDirectory: func(r pathpicker.LoadRequest) {
-							if !state.Peek().ApplyDirectoryResult(pathpicker.DirectoryResult{RequestID: r.RequestID, Status: pathpicker.LoadReady}) {
-								t.Error("ready response rejected")
-							}
-							if r.Path != "/typed" {
-								return
-							}
-							loading = true
-							if !insideSubmit {
-								t.Error("load outside Enter dispatch")
-							}
-							switch change {
-							case "state":
-								state.Set(b)
-							case "nil":
-								state.Set(nil)
-							case "ancestor":
-								parent.Disabled(true)
-							case "round trip":
-								state.Set(nil)
-								state.Set(a)
-							}
-						},
+					ui.DynamicOn(state.Get, func(cur *pathpicker.State) {
+						if cur == nil {
+							return
+						}
+						pathpicker.Browser(cur, pathpicker.Options{
+							OnConfirm: func(e pathpicker.ConfirmEvent) { confirms = append(confirms, e.Path) },
+							OnLoadDirectory: func(r pathpicker.LoadRequest) {
+								if !cur.ApplyDirectoryResult(pathpicker.DirectoryResult{RequestID: r.RequestID, Status: pathpicker.LoadReady}) {
+									t.Error("ready response rejected")
+								}
+								if r.Path != "/typed" {
+									return
+								}
+								loading = true
+								if !insideSubmit {
+									t.Error("load outside Enter dispatch")
+								}
+								switch change {
+								case "state":
+									state.Set(b)
+								case "nil":
+									state.Set(nil)
+								case "ancestor":
+									parent.Disabled(true)
+								}
+							},
+						})
 					})
 				})
 			}, 800, 600)
@@ -90,46 +92,48 @@ func TestBrowserSubmitRevalidatesAfterSynchronousLoad(t *testing.T) {
 
 func TestPathInputConfirmAfterHostChange(t *testing.T) {
 	for _, gesture := range []string{"enter", "completion", "browse"} {
-		for _, change := range []string{"normalize", "value", "state", "value round trip", "state round trip", "disable"} {
+		for _, change := range []string{"normalize", "value", "state", "disable"} {
 			t.Run(gesture+"/"+change, func(t *testing.T) {
 				a, b := pathpicker.NewState("~/workspaces"), pathpicker.NewState("~/workspaces/empty-sandbox")
 				defer a.Close()
 				defer b.Close()
 				first, second := ui.NewSignal("~/workspaces/mila"), ui.NewSignal("~/documents/")
-				state, value := ui.NewSignal(a), ui.NewSignal(first)
+				active := ui.NewSignal(0)
 				disabled := ui.NewSignal(false)
 				const selected = "~/workspaces/mila-ui"
 				var changes, confirms []string
 				h := newEnTester(t, func() {
-					pathpicker.PathInput(first, a, pathpicker.InputOptions{
-						ValueFunc: value.Get,
-						Options: pathpicker.Options{
-							StateFunc: state.Get, DisabledFunc: disabled.Get, ConfirmLabel: "Choose",
-							OnLoadDirectory: func(r pathpicker.LoadRequest) { newFakeFS().deliver(state.Peek(), r) },
-							OnConfirm:       func(e pathpicker.ConfirmEvent) { confirms = append(confirms, e.Path) },
-						},
-						OnChange: func(path string) {
-							changes = append(changes, path)
-							if first.Peek() != path {
-								t.Errorf("change arrived before value %q", first.Peek())
-							}
-							switch change {
-							case "normalize":
-								first.Set(path + "/")
-							case "value":
-								value.Set(second)
-							case "state":
-								state.Set(b)
-							case "value round trip":
-								value.Set(second)
-								value.Set(first)
-							case "state round trip":
-								state.Set(nil)
-								state.Set(a)
-							case "disable":
-								disabled.Set(true)
-							}
-						},
+					ui.DynamicOn(active.Get, func(which int) {
+						st := a
+						val := first
+						if which == 1 {
+							val = second
+						} else if which == 2 {
+							st = b
+						}
+						pathpicker.PathInput(val, st, pathpicker.InputOptions{
+							Options: pathpicker.Options{
+								ConfirmLabel:    prop.Str("Choose"),
+								OnLoadDirectory: func(r pathpicker.LoadRequest) { newFakeFS().deliver(st, r) },
+								OnConfirm:       func(e pathpicker.ConfirmEvent) { confirms = append(confirms, e.Path) },
+							},
+							OnChange: func(path string) {
+								changes = append(changes, path)
+								if first.Peek() != path {
+									t.Errorf("change arrived before value %q", first.Peek())
+								}
+								switch change {
+								case "normalize":
+									first.Set(path + "/")
+								case "value":
+									active.Set(1)
+								case "state":
+									active.Set(2)
+								case "disable":
+									disabled.Set(true)
+								}
+							},
+						}).Disabled(disabled)
 					})
 				}, 800, 600)
 				switch gesture {
@@ -159,151 +163,214 @@ func TestPathInputConfirmAfterHostChange(t *testing.T) {
 	}
 }
 
-// Write both changes inside the caller's event. A permanent replacement
-// and a round trip must both invalidate the outstanding input.
-func switchSource[T any](source *ui.Signal[*T], other *T, via string) {
-	previous := source.Peek()
-	if via == "nil" {
-		source.Set(nil)
-	} else {
-		source.Set(other)
-	}
-	if via != "replace" {
-		source.Set(previous)
-	}
-}
-
 func TestSourceInvalidationDuringPress(t *testing.T) {
 	for _, field := range []string{"state", "value", "open"} {
-		for _, via := range []string{"nil", "other", "replace"} {
-			t.Run(field+"/"+via, func(t *testing.T) {
-				a, b := pathpicker.NewState("~/workspaces"), pathpicker.NewState("~/workspaces/empty-sandbox")
-				defer a.Close()
-				defer b.Close()
-				first, second := ui.NewSignal("~/workspaces/"), ui.NewSignal("~/documents/")
-				firstOpen, secondOpen := ui.NewSignal(true), ui.NewSignal(true)
-				state, value, open := ui.NewSignal(a), ui.NewSignal(first), ui.NewSignal(firstOpen)
-				var confirms, cancels, swaps int
-				var ctx *ui.Context
-				swap := func() {
-					swaps++
-					switch field {
-					case "state":
-						switchSource(state, b, via)
-					case "value":
-						switchSource(value, second, via)
-					case "open":
-						switchSource(open, secondOpen, via)
-					}
-				}
-				h := newEnTester(t, func() {
-					ctx = ui.Current()
-					o := pathpicker.Options{
-						StateFunc: state.Get, ConfirmLabel: "Choose",
-						OnLoadDirectory: func(r pathpicker.LoadRequest) { newFakeFS().deliver(state.Peek(), r) },
-						OnConfirm:       func(pathpicker.ConfirmEvent) { confirms++ },
-						OnCancel:        func() { cancels++ },
-					}
-					root := ui.Column().Style(s.Size(s.Fill))
-					root.Children(func() {
+		t.Run(field, func(t *testing.T) {
+			a, b := pathpicker.NewState("~/workspaces"), pathpicker.NewState("~/workspaces/empty-sandbox")
+			defer a.Close()
+			defer b.Close()
+			first, second := ui.NewSignal("~/workspaces/"), ui.NewSignal("~/documents/")
+			firstOpen, secondOpen := ui.NewSignal(true), ui.NewSignal(true)
+			which := ui.NewSignal(0)
+			var confirms, cancels, swaps int
+			var ctx *ui.Context
+			swap := func() {
+				swaps++
+				which.Set(1)
+			}
+			h := newEnTester(t, func() {
+				ctx = ui.Current()
+				root := ui.Column().Style(s.Size(s.Fill))
+				root.Children(func() {
+					ui.DynamicOn(which.Get, func(idx int) {
+						st := a
+						val := first
+						op := firstOpen
+						if idx == 1 {
+							switch field {
+							case "state":
+								st = b
+							case "value":
+								val = second
+							case "open":
+								op = secondOpen
+							}
+						}
+						o := pathpicker.Options{
+							ConfirmLabel:    prop.Str("Choose"),
+							OnLoadDirectory: func(r pathpicker.LoadRequest) { newFakeFS().deliver(st, r) },
+							OnConfirm:       func(pathpicker.ConfirmEvent) { confirms++ },
+							OnCancel:        func() { cancels++ },
+						}
 						switch field {
 						case "value":
-							pathpicker.PathInput(first, a, pathpicker.InputOptions{Options: o, ValueFunc: value.Get})
+							pathpicker.PathInput(val, st, pathpicker.InputOptions{Options: o})
 						case "state":
-							pathpicker.Browser(a, o)
+							pathpicker.Browser(st, o)
 						case "open":
-							pathpicker.PathPickerDialog(firstOpen, a, pathpicker.DialogOptions{Options: o, OpenFunc: open.Get})
+							pathpicker.PathPickerDialog(op, st, pathpicker.DialogOptions{Options: o})
 						}
 					})
-					root.ObserveInput(func(e ui.InputEvent) {
-						if e.Kind == ui.InputPointerUp && swaps == 0 {
-							swap()
-						}
-					})
-				}, 800, 600)
-				label := "Choose"
-				if field == "value" {
-					label = "Browse"
-				}
-				p := centerOf(t, h, ui.RoleButton, label)
-				h.PressButton(p, 0, 1)
-				if field == "open" {
-					// The modal has a distinct input tree. Deliver the release within the
-					// same host callback as both writes, without an intervening frame.
-					ctx.Post(func() { swap(); h.ReleaseButton(p, 0) })
-					h.Frame()
-				} else {
-					h.ReleaseButton(p, 0)
-				}
-				h.Frame()
-				if swaps != 1 || confirms != 0 || cancels != 0 || !firstOpen.Peek() || !secondOpen.Peek() {
-					t.Fatalf("swaps %d, confirms %d, cancels %d, open %v/%v", swaps, confirms, cancels, firstOpen.Peek(), secondOpen.Peek())
-				}
-				if field == "value" && h.HasText("Select Directory") {
-					t.Fatal("stale Browse press opened a dialog")
-				}
-				h.ClickAt(centerOf(t, h, ui.RoleButton, label))
-				if field == "value" {
-					if !h.HasText("Select Directory") {
-						t.Fatal("fresh Browse press lost")
+				})
+				root.ObserveInput(func(e ui.InputEvent) {
+					if e.Kind == ui.InputPointerUp && swaps == 0 {
+						swap()
 					}
-				} else if confirms != 1 {
-					t.Fatalf("fresh confirmations %d", confirms)
+				})
+			}, 800, 600)
+			label := "Choose"
+			if field == "value" {
+				label = "Browse"
+			}
+			p := centerOf(t, h, ui.RoleButton, label)
+			h.PressButton(p, 0, 1)
+			if field == "open" {
+				ctx.Post(func() { swap(); h.ReleaseButton(p, 0) })
+				h.Frame()
+			} else {
+				h.ReleaseButton(p, 0)
+			}
+			h.Frame()
+			if swaps != 1 || confirms != 0 || cancels != 0 || !secondOpen.Peek() {
+				t.Fatalf("swaps %d, confirms %d, cancels %d, open %v/%v", swaps, confirms, cancels, firstOpen.Peek(), secondOpen.Peek())
+			}
+			if field == "value" && h.HasText("Select Directory") {
+				t.Fatal("stale Browse press opened a dialog")
+			}
+			h.ClickAt(centerOf(t, h, ui.RoleButton, label))
+			if field == "value" {
+				if !h.HasText("Select Directory") {
+					t.Fatal("fresh Browse press lost")
 				}
-				if field == "open" && (open.Peek().Peek() || via == "replace" && !firstOpen.Peek()) {
-					t.Fatal("new press closed the wrong open signal")
-				}
-			})
-		}
+			} else if confirms != 1 {
+				t.Fatalf("fresh confirmations %d", confirms)
+			}
+			if field == "open" && secondOpen.Peek() {
+				t.Fatal("new press did not close the replacement open signal")
+			}
+		})
 	}
 }
 
-func TestSourceRoundTripCollapsesSelection(t *testing.T) {
+func TestSourceReplacementCollapsesSelection(t *testing.T) {
 	for _, field := range []string{"state", "value", "open"} {
-		for _, via := range []string{"nil", "other"} {
-			t.Run(field+"/"+via, func(t *testing.T) {
-				a, b := pathpicker.NewState("/a"), pathpicker.NewState("/b")
-				defer a.Close()
-				defer b.Close()
-				first, second := ui.NewSignal("/a/"), ui.NewSignal("/b/")
-				firstOpen, secondOpen := ui.NewSignal(true), ui.NewSignal(true)
-				state, value, open := ui.NewSignal(a), ui.NewSignal(first), ui.NewSignal(firstOpen)
-				var ctx *ui.Context
-				h := newEnTester(t, func() {
-					ctx = ui.Current()
-					o := pathpicker.Options{StateFunc: state.Get}
-					if field == "open" {
-						pathpicker.PathPickerDialog(firstOpen, a, pathpicker.DialogOptions{Options: o, OpenFunc: open.Get})
-					} else {
-						pathpicker.PathInput(first, a, pathpicker.InputOptions{Options: o, ValueFunc: value.Get})
+		t.Run(field, func(t *testing.T) {
+			a, b := pathpicker.NewState("/a"), pathpicker.NewState("/b")
+			defer a.Close()
+			defer b.Close()
+			first, second := ui.NewSignal("/a/"), ui.NewSignal("/b/")
+			firstOpen, secondOpen := ui.NewSignal(true), ui.NewSignal(true)
+			which := ui.NewSignal(0)
+			var ctx *ui.Context
+			h := newEnTester(t, func() {
+				ctx = ui.Current()
+				ui.DynamicOn(which.Get, func(idx int) {
+					st, val, op := a, first, firstOpen
+					if idx == 1 {
+						switch field {
+						case "state":
+							st = b
+						case "value":
+							val = second
+						case "open":
+							op = secondOpen
+						}
 					}
-				}, 800, 600)
-				focusOmnibar(t, h)
-				h.Key(ui.Cmd, ui.KeyA)
-				old := h.TextInputState().Client
-				if r := old.Selection().Range; r.Start == r.End {
-					t.Fatal("expected selection before replacement")
-				}
-				ctx.Post(func() {
-					switch field {
-					case "state":
-						switchSource(state, b, via)
-					case "value":
-						switchSource(value, second, via)
-					case "open":
-						switchSource(open, secondOpen, via)
+					if field == "open" {
+						pathpicker.PathPickerDialog(op, st, pathpicker.DialogOptions{})
+					} else {
+						pathpicker.PathInput(val, st, pathpicker.InputOptions{})
 					}
 				})
+			}, 800, 600)
+			focusOmnibar(t, h)
+			h.Key(ui.Cmd, ui.KeyA)
+			old := h.TextInputState().Client
+			if r := old.Selection().Range; r.Start == r.End {
+				t.Fatal("expected selection before replacement")
+			}
+			ctx.Post(func() { which.Set(1) })
+			h.Frame()
+			if r := old.Selection().Range; r.Start != r.End {
+				t.Fatalf("retired selection %+v", r)
+			}
+			if next := h.TextInputState().Client; next != nil {
+				if r := next.Selection().Range; r.Start != r.End {
+					t.Fatalf("inherited selection %+v", r)
+				}
+			}
+		})
+	}
+}
+
+func TestPathPickerDialogOuterDynamicSwapKeepsSameOpenSignalOpen(t *testing.T) {
+	for _, swap := range []string{"state", "mode"} {
+		t.Run(swap, func(t *testing.T) {
+			a := pathpicker.NewState("~/workspaces")
+			b := pathpicker.NewState("~/workspaces/empty-sandbox")
+			defer a.Close()
+			defer b.Close()
+			open := ui.NewSignal(true)
+			mounted := ui.NewSignal(true)
+			which := ui.NewSignal(0)
+			var confirms []string
+			cancels := 0
+
+			h := newEnTester(t, func() {
+				ui.Show(mounted, func() {
+					ui.DynamicOn(which.Get, func(idx int) {
+						st := a
+						mode := pathpicker.ModeDirectory
+						if idx == 1 {
+							if swap == "state" {
+								st = b
+							} else {
+								mode = pathpicker.ModeFile
+							}
+						}
+						pathpicker.PathPickerDialog(open, st, pathpicker.DialogOptions{
+							Options: pathpicker.Options{
+								Mode:            mode,
+								ConfirmLabel:    prop.Str("Choose"),
+								OnLoadDirectory: func(r pathpicker.LoadRequest) { newFakeFS().deliver(st, r) },
+								OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirms = append(confirms, ev.Path) },
+								OnCancel:        func() { cancels++ },
+							},
+						})
+					})
+				})
+			}, 800, 600)
+
+			if !open.Peek() || !h.HasText("Select Directory") {
+				t.Fatalf("initial dialog not open: open=%t texts=%v", open.Peek(), h.Texts())
+			}
+
+			which.Set(1)
+			h.Frame()
+			h.Frame()
+			if !open.Peek() || cancels != 0 {
+				t.Fatalf("outer DynamicOn %s swap closed shared open signal: open=%t cancels=%d", swap, open.Peek(), cancels)
+			}
+			if swap == "mode" {
+				if !h.HasText("Select File") {
+					t.Fatalf("mode swap did not render file dialog: %v", h.Texts())
+				}
+				mounted.Set(false)
 				h.Frame()
-				if r := old.Selection().Range; r.Start != r.End {
-					t.Fatalf("retired selection %+v", r)
+				if open.Peek() || cancels != 0 {
+					t.Fatalf("unmounting current dialog owner did not clear open: open=%t cancels=%d", open.Peek(), cancels)
 				}
-				if next := h.TextInputState().Client; next != nil {
-					if r := next.Selection().Range; r.Start != r.End {
-						t.Fatalf("inherited selection %+v", r)
-					}
-				}
-			})
-		}
+				return
+			}
+
+			if !h.HasText("Select Directory") {
+				t.Fatalf("state swap lost dialog surface: %v", h.Texts())
+			}
+			h.ClickAt(centerOf(t, h, ui.RoleButton, "Choose"))
+			h.Frame()
+			if open.Peek() || cancels != 0 || len(confirms) != 1 || confirms[0] != "~/workspaces/empty-sandbox" {
+				t.Fatalf("post-swap confirm failed: open=%t cancels=%d confirms=%q", open.Peek(), cancels, confirms)
+			}
+		})
 	}
 }

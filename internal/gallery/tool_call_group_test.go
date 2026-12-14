@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestParallelCommandRowsKeepTheirRunningAppearance(t *testing.T) {
@@ -34,18 +35,19 @@ func TestParallelCommandRowsKeepTheirRunningAppearance(t *testing.T) {
 	for _, entry := range parallelCommands {
 		entry = entry.runningCommand()
 		o := entry.header("en")
-		row, ok := tt.Find(strings.Join([]string{o.Name, o.Summary, o.Status}, " "))
+		summary := prop.ReadText(o.Summary)
+		row, ok := tt.Find(strings.Join([]string{prop.ReadText(o.Name), summary, prop.ReadText(o.Status)}, " "))
 		if !ok {
-			t.Fatalf("missing running command %q", o.Summary)
+			t.Fatalf("missing running command %q", summary)
 		}
 		// Sample the upper edge away from text, the spinner and the corners.
 		right, top := int(row.X+row.W), int(row.Y)
 		if !changed(int(row.X)+12, top-1, right-12, top+2) {
-			t.Fatalf("running command %q lost its animated outline", o.Summary)
+			t.Fatalf("running command %q lost its animated outline", summary)
 		}
 		middle := int(row.Y + row.H/2)
 		if !changed(right-48, middle-7, right-22, middle+7) {
-			t.Fatalf("running command %q lost its spinner", o.Summary)
+			t.Fatalf("running command %q lost its spinner", summary)
 		}
 	}
 }
@@ -72,9 +74,10 @@ func TestExecutionGroupTracksEachParallelReceipt(t *testing.T) {
 				entry = entry.runningCommand()
 			}
 			o := entry.header("en")
-			label := strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))
+			status := prop.ReadText(o.Status)
+			label := strings.TrimSpace(strings.Join([]string{prop.ReadText(o.Name), prop.ReadText(o.Summary), status, prop.ReadText(o.Elapsed)}, " "))
 			if _, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok {
-				t.Fatalf("at %dms missing command %d with status %s", sample.ms, i, o.Status)
+				t.Fatalf("at %dms missing command %d with status %s", sample.ms, i, status)
 			}
 		}
 	}
@@ -105,7 +108,7 @@ func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.
 			if keep && i == 1 {
 				live := groupRecording[2].runningCommand()
 				o := live.header("en")
-				mustClick(t, tt, o.Name+" "+o.Summary+" "+o.Status)
+				mustClick(t, tt, prop.ReadText(o.Name)+" "+prop.ReadText(o.Summary)+" "+prop.ReadText(o.Status))
 				if tt.HasText("exit 1") || !tt.HasText("Waiting for output") {
 					t.Fatal("running test leaked its final receipt")
 				}
@@ -259,7 +262,7 @@ func TestExecutionGroupRequestsInsideThinking(t *testing.T) {
 		}
 		m := inventoryMaterials["callHeadPermission"]
 		o := m.Execution.header("en")
-		label := strings.TrimSpace(strings.Join([]string{o.Name, m.headerSummary("en"), o.Status, o.Elapsed}, " "))
+		label := strings.TrimSpace(strings.Join([]string{prop.ReadText(o.Name), m.headerSummary("en"), prop.ReadText(o.Status), prop.ReadText(o.Elapsed)}, " "))
 		_, visible := tt.AccessByRole(ui.RoleDisclosure, label)
 		if visible != (want == "approved") {
 			t.Fatalf("separate execution after %s: %v", decision, tt.Texts())
@@ -279,7 +282,7 @@ func TestApprovalSettlesBesideThinkingWithoutRevealingItsCommand(t *testing.T) {
 	m := inventoryMaterials["callHeadPermission"]
 	request := galleryText("en", "callHeadPermissionName") + " " + m.headerSummary("en") + " " + galleryText("en", "callApprovalAllowedOnce")
 	o := m.Execution.header("en")
-	command := strings.TrimSpace(strings.Join([]string{o.Name, m.headerSummary("en"), o.Status, o.Elapsed}, " "))
+	command := strings.TrimSpace(strings.Join([]string{prop.ReadText(o.Name), m.headerSummary("en"), prop.ReadText(o.Status), prop.ReadText(o.Elapsed)}, " "))
 	if _, ok := tt.AccessByRole(ui.RoleDisclosure, request); !ok || d.group.Filter() != "thought" {
 		t.Fatal("the settled request displaced Thinking or vanished")
 	}
@@ -366,13 +369,13 @@ func TestStoppedCommandReceiptsRetainStatusAndExit(t *testing.T) {
 			key, _ := stoppedToolOutcome(e.Item.Status)
 			want := galleryText(locale, key)
 			o := e.header(locale)
-			if o.Status != want || o.Failed || o.Busy || o.Succeeded || o.StatusIcon == nil || o.Elapsed == "" {
+			if prop.ReadText(o.Status) != want || prop.ReadBool(o.Failed) || prop.ReadBool(o.Busy) || prop.ReadBool(o.Succeeded) || o.StatusIcon == nil || prop.ReadText(o.Elapsed) == "" {
 				t.Fatalf("bad captured receipt %s %+v", e.Item.Status, o)
 			}
 			code := 130
 			e.Item.Exit = &code
 			o = e.header(locale)
-			if o.Failed || !strings.Contains(o.Status, want) || !strings.Contains(o.Status, "130") {
+			if prop.ReadBool(o.Failed) || !strings.Contains(prop.ReadText(o.Status), want) || !strings.Contains(prop.ReadText(o.Status), "130") {
 				t.Fatal("exit code overwrote the recorded terminal status")
 			}
 			e.Item.Exit = nil

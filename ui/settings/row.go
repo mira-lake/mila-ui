@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"weak"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -9,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -16,127 +19,84 @@ import (
 // description on the leading side, interactive control on the trailing side).
 // Badge and BadgeTone attach concise provenance or status metadata beside Title.
 // Notice and NoticeTone display a quiet inline status, restart reminder, or
-// validation message beneath Description. When Modified is true, a quiet
+// validation message beneath Description. When Modified returns true, a quiet
 // borderless inline reset action appears beside Title (or a subtle accent dot
-// when OnReset is nil) and brightens on hover. Disabled natively disables both
-// row chrome and the control subtree. Optional *Func fields override their
-// static counterparts reactively when non-nil.
+// when OnReset is nil) and brightens on hover. Disable a row by chaining
+// .Disabled(...) on the returned element or an enclosing container.
 type RowOptions struct {
-	Title             string
-	TitleFunc         func() string
-	Description       string
-	DescriptionFunc   func() string
-	Leading           func()
-	Badge             string
-	BadgeFunc         func() string
-	BadgeTone         Tone
-	BadgeToneFunc     func() Tone
-	Notice            string
-	NoticeFunc        func() string
-	NoticeTone        Tone
-	NoticeToneFunc    func() Tone
-	Modified          bool
-	ModifiedFunc      func() bool
-	ResetLabel        string
-	ResetLabelFunc    func() string
-	OnReset           func()
-	Disabled          bool
-	DisabledFunc      func() bool
-	ReduceMotion      bool
-	ReduceMotionFunc  func() bool
-	MinLabelWidth     float32
-	MinLabelWidthFunc func() float32
+	Title         prop.Text
+	Description   prop.Text
+	Leading       func()
+	Badge         prop.Text
+	BadgeTone     func() Tone
+	Notice        prop.Text
+	NoticeTone    func() Tone
+	Modified      prop.Bool
+	ResetLabel    prop.Text
+	OnReset       func()
+	MinLabelWidth float32
 }
 
 // StackedRowOptions configures a vertically stacked setting row with title,
 // optional badge, optional inline reset, and optional tabular value readout
 // above a full-width control slot (for sliders, card selectors, swatch rows,
 // or text areas). Notice and NoticeTone render inline validation or status
-// feedback directly beneath the control slot. Disabled natively disables row
-// chrome, HeaderTrailing, and the control subtree. Optional *Func fields
-// override their static counterparts reactively when non-nil.
+// feedback directly beneath the control slot. Disable a row by chaining
+// .Disabled(...) on the returned element or an enclosing container.
 type StackedRowOptions struct {
-	Title            string
-	TitleFunc        func() string
-	Description      string
-	DescriptionFunc  func() string
-	Leading          func()
-	Badge            string
-	BadgeFunc        func() string
-	BadgeTone        Tone
-	BadgeToneFunc    func() Tone
-	Value            string
-	ValueFunc        func() string
-	HeaderTrailing   func()
-	Notice           string
-	NoticeFunc       func() string
-	NoticeTone       Tone
-	NoticeToneFunc   func() Tone
-	Modified         bool
-	ModifiedFunc     func() bool
-	ResetLabel       string
-	ResetLabelFunc   func() string
-	OnReset          func()
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Title          prop.Text
+	Description    prop.Text
+	Leading        func()
+	Badge          prop.Text
+	BadgeTone      func() Tone
+	Value          prop.Text
+	HeaderTrailing func()
+	Notice         prop.Text
+	NoticeTone     func() Tone
+	Modified       prop.Bool
+	ResetLabel     prop.Text
+	OnReset        func()
 }
 
 // DisclosureRowOptions configures a collapsible progressive-disclosure setting
 // row. Folded content stays inert and inaccessible until expanded. When
-// expanded is nil (and ExpandedFunc is nil), DisclosureRow retains its toggle
-// state in component-local state. Disabled natively disables the trigger,
-// inline reset, and expanded content. Optional *Func fields override their
-// static counterparts reactively when non-nil.
+// expanded is nil, DisclosureRow retains its toggle state in component-local
+// state. Disable a row by chaining .Disabled(...) on the returned element or
+// an enclosing container.
 type DisclosureRowOptions struct {
-	ExpandedFunc     func() *ui.Signal[bool]
-	Title            string
-	TitleFunc        func() string
-	Description      string
-	DescriptionFunc  func() string
-	Leading          func()
-	Summary          string
-	SummaryFunc      func() string
-	Modified         bool
-	ModifiedFunc     func() bool
-	ResetLabel       string
-	ResetLabelFunc   func() string
-	OnReset          func()
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Title       prop.Text
+	Description prop.Text
+	Leading     func()
+	Summary     prop.Text
+	Modified    prop.Bool
+	ResetLabel  prop.Text
+	OnReset     func()
 }
 
 // BlockOptions configures a custom full-width content slot inside a Section.
 // Set Flush to omit default row padding for edge-to-edge nested lists or tables.
-// Optional *Func fields override their static counterparts reactively when non-nil.
 type BlockOptions struct {
-	Flush        bool
-	FlushFunc    func() bool
-	Disabled     bool
-	DisabledFunc func() bool
+	Flush bool
 }
 
 // Row renders a standalone horizontal setting row using grouped padding.
 func Row(o RowOptions, control func()) ui.Element {
-	return renderRow(groupedSurface, false, o, control)
+	return renderRow(SurfaceGrouped, false, o, control)
 }
 
 // StackedRow renders a standalone header-over-control setting row.
 func StackedRow(o StackedRowOptions, control func()) ui.Element {
-	return renderStackedRow(groupedSurface, false, o, control)
+	return renderStackedRow(SurfaceGrouped, false, o, control)
 }
 
 // DisclosureRow renders a standalone collapsible setting row.
 func DisclosureRow(expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element {
-	return renderDisclosureRow(groupedSurface, false, expanded, o, content)
+	return renderDisclosureRow(SurfaceGrouped, false, expanded, o, content)
 }
 
 // Block renders a standalone full-width custom settings block.
 func Block(o BlockOptions, content func()) ui.Element {
-	return renderBlock(groupedSurface, false, o, content)
+	return renderBlock(SurfaceGrouped, false, o, content)
 }
 
 func rowPadding(surface SectionSurface, nested bool) (v, start, end float32) {
@@ -153,58 +113,63 @@ func rowPadding(surface SectionSurface, nested bool) (v, start, end float32) {
 	return 14, 18, 18
 }
 
-func rowStyle(tokens ui.Reader[*theme.Tokens], readSurface func() SectionSurface, nested bool) s.Attr {
-	return s.Dynamic(func() s.Attr {
-		surface := readSurface()
-		v, start, end := rowPadding(surface, nested)
-		tok := tokens.Get()
-		var hover s.Attr
-		if surface == SurfaceGrouped && !nested && !tok.Traits.FlatRestingSurfaces {
-			hover = s.Of(s.Hover(s.Background(tok.Surface.Hover)), s.Disabled(s.Background(s.Color{})))
-		}
-		return s.Of(s.PaddingY(v), s.PaddingStart(start), s.PaddingEnd(end), s.Background(s.Color{}), hover)
-	})
+func groupedRowHover(tok *theme.Tokens, disabled bool) s.Attr {
+	if disabled || tok.Traits.FlatRestingSurfaces {
+		return s.Attr{}
+	}
+	return s.Of(s.Hover(s.Background(tok.Surface.Hover)), s.Disabled(s.Background(s.Color{})))
 }
 
-type gutterState struct {
-	modified bool
-	surface  SectionSurface
-	dir      ui.Direction
+func rowSurfaceStyle(surface SectionSurface, nested bool, tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled) s.Attr {
+	v, start, end := rowPadding(surface, nested)
+	base := s.Of(s.PaddingY(v), s.PaddingStart(start), s.PaddingEnd(end), s.Background(s.Color{}))
+	if surface != SurfaceGrouped || nested {
+		return base
+	}
+	return s.Of(base, s.Dynamic(func() s.Attr {
+		return groupedRowHover(tokens.Get(), hostDisabled.Get())
+	}))
 }
 
 func attachModifiedGutter(
 	el ui.Element,
 	tokens ui.Reader[*theme.Tokens],
 	dirMemo ui.Reader[ui.Direction],
-	readSurface func() SectionSurface,
-	readModified func() bool,
-	ownDisabled func() bool,
+	surface SectionSurface,
+	modified prop.Bool,
 ) {
-	var gutter gutterState
-	readers.WatchSnapshot(func() gutterState {
-		return gutterState{
-			modified: readModified(),
-			surface:  readSurface(),
-			dir:      dirMemo.Get(),
+	if modified == nil {
+		return
+	}
+	var gutterMod, gutterRTL bool
+	readers.WatchInt(func() int {
+		v := 0
+		if modified() {
+			v |= 1
 		}
-	}, func(next, _ gutterState) {
-		gutter = next
+		if dirMemo.Get() == ui.RightToLeft {
+			v |= 2
+		}
+		return v
+	}, func(next, _ int) {
+		gutterMod = next&1 != 0
+		gutterRTL = next&2 != 0
 		if el.Valid() {
 			el.Repaint()
 		}
 	})
+	ui.OnCleanup(func() {
+		el = ui.Element{}
+	})
 
+	pv, _, _ := rowPadding(surface, false)
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if !gutter.modified {
+		if !gutterMod || r.W <= 0 || r.H <= 0 {
 			return
 		}
-		tok := paintTokens(p, tokens)
-		surface := gutter.surface
-		pv, _, _ := rowPadding(surface, false)
-		rtl := gutter.dir == ui.RightToLeft
-		dis := p.Disabled() || ui.Untrack(ownDisabled)
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 		ink := tok.Selection.Mark
-		if dis {
+		if p.Disabled() {
 			ink = tok.Disabled.Icon
 		}
 		var y, h float32
@@ -223,7 +188,7 @@ func attachModifiedGutter(
 		}
 		const barW float32 = 2.5
 		var x float32
-		if rtl {
+		if gutterRTL {
 			x = r.X + r.W - 1.5 - barW
 			if surface == SurfaceFlat {
 				x = r.X + r.W - barW
@@ -234,201 +199,195 @@ func attachModifiedGutter(
 				x = r.X
 			}
 		}
-		p.Fill(ui.Rect{X: x, Y: y, W: barW, H: h}, resolveColor(p, ink), 1.25)
+		p.Fill(ui.Rect{X: x, Y: y, W: barW, H: h}, paintutil.Color(p.Theme(), ink), 1.25)
 	})
 }
 
-func renderRow(readSurface func() SectionSurface, nested bool, o RowOptions, control func()) ui.Element {
+func renderRow(surface SectionSurface, nested bool, o RowOptions, control func()) ui.Element {
 	c := ui.Current()
-	readTitle := readers.Value(o.Title, o.TitleFunc)
-	readDesc := readers.Value(o.Description, o.DescriptionFunc)
-	readBadge := readers.Value(o.Badge, o.BadgeFunc)
-	readBadgeTone := readers.Value(o.BadgeTone, o.BadgeToneFunc)
-	readNotice := readers.Value(o.Notice, o.NoticeFunc)
-	readNoticeTone := readers.Value(o.NoticeTone, o.NoticeToneFunc)
-	readModified := readers.Value(o.Modified, o.ModifiedFunc)
-	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
-	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
-	readMinLabel := readers.Live(o.MinLabelWidth, o.MinLabelWidthFunc)
+	cWeak := weak.Make(c)
 
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
-	probe, hostDisabled := settingsHost(root, ownDisabled)
-	tokens := probe.Tokens()
-
-	labelWidth := func() float32 {
-		w := readMinLabel()
-		if w <= 0 {
-			if nested {
-				return 160
-			}
-			return 190
+	labelW := o.MinLabelWidth
+	if labelW <= 0 {
+		if nested {
+			labelW = 160
+		} else {
+			labelW = 190
 		}
-		return w
 	}
 
-	root.Children(func() {
-		inner := ui.Row().
-			Disabled(ownDisabled).
-			DimDisabled(false).
-			Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Wrap(true),
-				s.Gap(16),
-				s.Align(s.Center),
-				s.Justify(s.SpaceBetween),
-				rowStyle(tokens, readSurface, nested),
-			)
+	root := ui.Row().
+		DimDisabled(false).
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Wrap(true),
+			s.Gap(16),
+			s.Align(s.Center),
+			s.Justify(s.SpaceBetween),
+		)
+	tokens := paintutil.ObserveTheme(root)
+	hostDisabled := observeHostDisabled(root)
+	root.Style(rowSurfaceStyle(surface, nested, tokens, hostDisabled))
 
-		if !nested {
-			attachModifiedGutter(inner, tokens, mount.WatchDirection(c, root), readSurface, readModified, ownDisabled)
-		}
+	if !nested {
+		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
+	}
 
-		rowActive := rowActivity(inner, hostDisabled)
+	rowActive := rowActivity(root, hostDisabled)
 
-		inner.Children(func() {
-			// Use the preferred label width to decide where the row wraps, then let
-			// the label fill whatever actually fits, including widths below that basis.
-			ui.Row().Style(
-				s.Basis(func() s.Length { return s.Px(labelWidth()) }),
-				s.Grow(1),
-				s.MinWidth(0),
-				s.MaxWidth(s.Percent(100)),
-				s.Gap(12),
-				s.Align(s.Center),
-			).Children(func() {
-				if o.Leading != nil {
-					ui.Row().
-						AccessHidden(true).
-						Disabled(ownDisabled).
-						Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
-						Children(o.Leading)
-				}
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-					renderTitleLine(c, probe, tokens, readTitle, readBadge, readBadgeTone, readModified, readResetLabel, o.OnReset, nil, ownDisabled, hostDisabled, reduced, rowActive, false, nested)
-					renderRowDescription(tokens, readDesc, nested)
-					renderRowNotice(tokens, readNotice, readNoticeTone)
-				})
-			})
-			if control != nil {
+	return root.Children(func() {
+		// Use the preferred label width to decide where the row wraps, then let
+		// the label fill whatever actually fits, including widths below that basis.
+		ui.Row().Style(
+			s.Basis(s.Px(labelW)),
+			s.Grow(1),
+			s.MinWidth(0),
+			s.MaxWidth(s.Percent(100)),
+			s.Gap(12),
+			s.Align(s.Center),
+		).Children(func() {
+			if o.Leading != nil {
 				ui.Row().
-					Disabled(ownDisabled).
-					Style(
-						s.NoShrink(true),
+					AccessHidden(true).
+					Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
+					Children(o.Leading)
+			}
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+				renderTitleLine(titleLineConfig{
+					cWeak:        cWeak,
+					tokens:       tokens,
+					hostDisabled: hostDisabled,
+					title:        o.Title,
+					badge:        o.Badge,
+					badgeTone:    o.BadgeTone,
+					modified:     o.Modified,
+					resetLabel:   o.ResetLabel,
+					onReset:      o.OnReset,
+					rowActive:    rowActive,
+					nested:       nested,
+				})
+				renderRowDescription(tokens, hostDisabled, o.Description, nested)
+				renderRowNotice(tokens, hostDisabled, o.Notice, o.NoticeTone)
+			})
+		})
+		if control != nil {
+			ui.Row().
+				Style(
+					s.NoShrink(true),
+					s.MinWidth(0),
+					s.MaxWidth(s.Percent(100)),
+					s.Wrap(true),
+					s.Align(s.Center),
+					s.Gap(8),
+				).Children(control)
+		}
+	})
+}
+
+func renderRowDescription(tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled, desc prop.Text, nested bool) {
+	mount.OptionalText(desc,
+		s.LineHeight(1.45),
+		s.FontSize(func() float32 {
+			tok := tokens.Get()
+			if nested {
+				return max(tok.Typography.Micro, tok.Typography.Caption-0.5)
+			}
+			return tok.Typography.Caption
+		}),
+		s.TextColor(func() s.Color {
+			tok := tokens.Get()
+			if hostDisabled.Get() {
+				return tok.Disabled.Text
+			}
+			return tok.Text.Tertiary
+		}),
+	)
+}
+
+func renderStackedRow(surface SectionSurface, nested bool, o StackedRowOptions, control func()) ui.Element {
+	return renderStackedRowWithControl(surface, nested, o, func(ui.Reader[*theme.Tokens], *settingsDisabled) {
+		if control != nil {
+			control()
+		}
+	})
+}
+
+func renderStackedRowWithControl(
+	surface SectionSurface,
+	nested bool,
+	o StackedRowOptions,
+	control func(tokens ui.Reader[*theme.Tokens], disabled *settingsDisabled),
+) ui.Element {
+	c := ui.Current()
+	cWeak := weak.Make(c)
+
+	root := ui.Column().
+		DimDisabled(false).
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(10),
+		)
+	tokens := paintutil.ObserveTheme(root)
+	hostDisabled := observeHostDisabled(root)
+	root.Style(rowSurfaceStyle(surface, nested, tokens, hostDisabled))
+
+	if !nested {
+		attachModifiedGutter(root, tokens, mount.WatchDirection(c, root), surface, o.Modified)
+	}
+
+	rowActive := rowActivity(root, hostDisabled)
+
+	hasValue := ui.NewMemo(func() bool { return prop.ReadText(o.Value) != "" })
+	hasTrailing := ui.NewMemo(func() bool { return hasValue.Get() || o.HeaderTrailing != nil })
+
+	return root.Children(func() {
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(12),
+			s.Align(s.Center),
+		).Children(func() {
+			if o.Leading != nil {
+				ui.Row().
+					AccessHidden(true).
+					Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
+					Children(o.Leading)
+			}
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+				ui.Row().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.Wrap(true),
+					s.Gap(12),
+					s.Align(s.Center),
+					s.Justify(s.SpaceBetween),
+				).Children(func() {
+					ui.Box().Style(
+						s.Basis(160),
+						s.Grow(1),
 						s.MinWidth(0),
 						s.MaxWidth(s.Percent(100)),
-						s.Wrap(true),
-						s.Align(s.Center),
-						s.Gap(8),
-					).Children(control)
-			}
-		})
-	})
-
-	return root
-}
-
-func renderRowDescription(tokens ui.Reader[*theme.Tokens], readDesc func() string, nested bool) {
-	hasDesc := hasText(readDesc)
-	ui.Show(hasDesc, func() {
-		ui.Text(readDesc).Style(
-			s.LineHeight(1.45),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				size := tok.Typography.Caption
-				if nested {
-					size = max(tok.Typography.Micro, tok.Typography.Caption-0.5)
-				}
-				return s.Of(
-					s.FontSize(size),
-					s.TextColor(tok.Text.Tertiary),
-					s.Disabled(s.TextColor(tok.Disabled.Text)),
-				)
-			}),
-		)
-	})
-}
-
-func renderStackedRow(readSurface func() SectionSurface, nested bool, o StackedRowOptions, control func()) ui.Element {
-	return renderStackedRowWithResetOwner(readSurface, nested, o, nil, control)
-}
-
-func renderStackedRowWithResetOwner(readSurface func() SectionSurface, nested bool, o StackedRowOptions, resetOwner func() uint64, control func()) ui.Element {
-	c := ui.Current()
-	readTitle := readers.Value(o.Title, o.TitleFunc)
-	readDesc := readers.Value(o.Description, o.DescriptionFunc)
-	readBadge := readers.Value(o.Badge, o.BadgeFunc)
-	readBadgeTone := readers.Value(o.BadgeTone, o.BadgeToneFunc)
-	readValue := readers.Value(o.Value, o.ValueFunc)
-	readNotice := readers.Value(o.Notice, o.NoticeFunc)
-	readNoticeTone := readers.Value(o.NoticeTone, o.NoticeToneFunc)
-	readModified := readers.Value(o.Modified, o.ModifiedFunc)
-	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
-	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
-
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
-	probe, hostDisabled := settingsHost(root, ownDisabled)
-	tokens := probe.Tokens()
-
-	hasValue := hasText(readValue)
-	hasTrailing := func() bool { return hasValue() || o.HeaderTrailing != nil }
-
-	root.Children(func() {
-		inner := ui.Column().
-			Disabled(ownDisabled).
-			DimDisabled(false).
-			Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Gap(10),
-				rowStyle(tokens, readSurface, nested),
-			)
-
-		if !nested {
-			attachModifiedGutter(inner, tokens, mount.WatchDirection(c, root), readSurface, readModified, ownDisabled)
-		}
-
-		rowActive := rowActivity(inner, hostDisabled)
-
-		inner.Children(func() {
-			ui.Row().Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Gap(12),
-				s.Align(s.Center),
-			).Children(func() {
-				if o.Leading != nil {
-					ui.Row().
-						AccessHidden(true).
-						Disabled(ownDisabled).
-						Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
-						Children(o.Leading)
-				}
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-					ui.Row().Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.Wrap(true),
-						s.Gap(12),
-						s.Align(s.Center),
-						s.Justify(s.SpaceBetween),
 					).Children(func() {
-						ui.Box().Style(
-							s.Basis(160),
-							s.Grow(1),
-							s.MinWidth(0),
-							s.MaxWidth(s.Percent(100)),
-						).Children(func() {
-							renderTitleLine(c, probe, tokens, readTitle, readBadge, readBadgeTone, readModified, readResetLabel, o.OnReset, resetOwner, ownDisabled, hostDisabled, reduced, rowActive, false, nested)
+						renderTitleLine(titleLineConfig{
+							cWeak:        cWeak,
+							tokens:       tokens,
+							hostDisabled: hostDisabled,
+							title:        o.Title,
+							badge:        o.Badge,
+							badgeTone:    o.BadgeTone,
+							modified:     o.Modified,
+							resetLabel:   o.ResetLabel,
+							onReset:      o.OnReset,
+							rowActive:    rowActive,
+							nested:       nested,
 						})
+					})
 
+					if o.Value != nil || o.HeaderTrailing != nil {
 						ui.Show(hasTrailing, func() {
 							ui.Row().
-								Disabled(ownDisabled).
 								Style(
 									s.NoShrink(true),
 									s.MinWidth(0),
@@ -437,105 +396,105 @@ func renderStackedRowWithResetOwner(readSurface func() SectionSurface, nested bo
 									s.Gap(8),
 									s.Align(s.Center),
 								).Children(func() {
-								ui.Show(hasValue, func() {
-									ui.Row().Style(
-										s.NoShrink(true),
-										s.MinWidth(0),
-										s.MaxWidth(s.Percent(100)),
-										s.Align(s.Center),
-										s.Dynamic(func() s.Attr {
-											tok := tokens.Get()
-											mod := readModified()
-											valBg := tok.Surface.Inset
-											padH := float32(7)
-											if mod {
-												valBg = tok.Selection.Surface
-											}
-											disBg := tok.Disabled.Surface
-											if tok.Traits.FlatRestingSurfaces {
-												valBg = s.Transparent
-												disBg = s.Transparent
-												padH = 0
-											}
-											return s.Of(
-												s.Padding(2, padH),
-												s.Radius(tok.Radius.Small),
-												s.Background(valBg),
-												s.Disabled(s.Background(disBg)),
-											)
-										}),
-									).Children(func() {
-										ui.Text(readValue).Style(
-											s.MinWidth(0),
-											s.SingleLine(true),
-											s.Ellipsis("…"),
-											s.FontWeight(600),
-											s.FontFeatures("tnum"),
-											s.Dynamic(func() s.Attr {
-												tok := tokens.Get()
-												ink := tok.Text.Secondary
-												if readModified() {
-													ink = tok.Selection.Text
-												}
-												return s.Of(
-													s.FontSize(tok.Typography.Caption),
-													s.TextColor(ink),
-													s.Disabled(s.TextColor(tok.Disabled.Text)),
-												)
-											}),
-										)
+								if o.Value != nil {
+									ui.Show(hasValue, func() {
+										renderStackedValuePill(tokens, hostDisabled, o.Value, o.Modified)
 									})
-								})
+								}
 								if o.HeaderTrailing != nil {
 									o.HeaderTrailing()
 								}
 							})
 						})
-					})
-					renderRowDescription(tokens, readDesc, nested)
+					}
 				})
+				renderRowDescription(tokens, hostDisabled, o.Description, nested)
 			})
-			if control != nil {
-				ui.Column().
-					Disabled(ownDisabled).
-					Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).
-					Children(control)
-			}
-			renderRowNotice(tokens, readNotice, readNoticeTone)
 		})
+		if control != nil {
+			ui.Column().
+				Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).
+				Children(func() {
+					control(tokens, hostDisabled)
+				})
+		}
+		renderRowNotice(tokens, hostDisabled, o.Notice, o.NoticeTone)
 	})
-
-	return root
 }
 
-func renderBlock(readSurface func() SectionSurface, nested bool, o BlockOptions, content func()) ui.Element {
-	readFlush := readers.Live(o.Flush, o.FlushFunc)
-	ownDisabled := readers.Value(o.Disabled, o.DisabledFunc)
-
-	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
-	settingsHost(root, ownDisabled)
-
-	root.Children(func() {
-		ui.Column().
-			Disabled(ownDisabled).
-			Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Gap(8),
-				s.Dynamic(func() s.Attr {
-					if readFlush() {
-						return s.Padding(0)
-					}
-					pv, phStart, phEnd := rowPadding(readSurface(), nested)
-					return s.Of(s.PaddingY(pv), s.PaddingStart(phStart), s.PaddingEnd(phEnd))
-				}),
-			).Children(func() {
-			if content != nil {
-				content()
+func renderStackedValuePill(
+	tokens ui.Reader[*theme.Tokens],
+	hostDisabled *settingsDisabled,
+	value prop.Text,
+	modified prop.Bool,
+) {
+	ui.Row().Style(
+		s.NoShrink(true),
+		s.MinWidth(0),
+		s.MaxWidth(s.Percent(100)),
+		s.Align(s.Center),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			dis := hostDisabled.Get()
+			mod := prop.ReadBool(modified)
+			valBg := tok.Surface.Inset
+			padH := float32(7)
+			if mod {
+				valBg = tok.Selection.Surface
 			}
-		})
+			if dis {
+				valBg = tok.Disabled.Surface
+			}
+			if tok.Traits.FlatRestingSurfaces {
+				valBg = s.Transparent
+				padH = 0
+			}
+			return s.Of(
+				s.Padding(2, padH),
+				s.Radius(tok.Radius.Small),
+				s.Background(valBg),
+			)
+		}),
+	).Children(func() {
+		mount.Text(value,
+			s.MinWidth(0),
+			s.SingleLine(true),
+			s.Ellipsis("…"),
+			s.FontWeight(600),
+			s.FontFeatures("tnum"),
+			paintutil.CaptionSize(tokens),
+			s.TextColor(func() s.Color {
+				tok := tokens.Get()
+				if hostDisabled.Get() {
+					return tok.Disabled.Text
+				}
+				if prop.ReadBool(modified) {
+					return tok.Selection.Text
+				}
+				return tok.Text.Secondary
+			}),
+		)
 	})
-	return root
+}
+
+func renderBlock(surface SectionSurface, nested bool, o BlockOptions, content func()) ui.Element {
+	pad := s.Padding(0)
+	if !o.Flush {
+		pv, phStart, phEnd := rowPadding(surface, nested)
+		pad = s.Of(s.PaddingY(pv), s.PaddingStart(phStart), s.PaddingEnd(phEnd))
+	}
+	return ui.Column().
+		DimDisabled(false).
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(8),
+			pad,
+		).Children(func() {
+		if content != nil {
+			content()
+		}
+	})
 }
 
 func rowTitleSize(tok *theme.Tokens, nested bool) float32 {
@@ -545,27 +504,22 @@ func rowTitleSize(tok *theme.Tokens, nested bool) float32 {
 	return tok.Typography.Label + 0.5
 }
 
-func renderTitleLine(
-	c *ui.Context,
-	probe *paintutil.HostProbe,
-	tokens ui.Reader[*theme.Tokens],
-	readTitle func() string,
-	readBadge func() string,
-	readBadgeTone func() Tone,
-	readModified func() bool,
-	readResetLabel func() string,
-	onReset func(),
-	resetOwner func() uint64,
-	ownDisabled func() bool,
-	hostDisabled *ui.Memo[bool],
-	reduced ui.Reader[bool],
-	rowActive func() bool,
-	reserveResetOnly bool,
-	nested bool,
-) {
-	hasTitle := hasText(readTitle)
-	hasBadge := hasText(readBadge)
+type titleLineConfig struct {
+	cWeak            weak.Pointer[ui.Context]
+	tokens           ui.Reader[*theme.Tokens]
+	hostDisabled     *settingsDisabled
+	title            prop.Text
+	badge            prop.Text
+	badgeTone        func() Tone
+	modified         prop.Bool
+	resetLabel       prop.Text
+	onReset          func()
+	rowActive        func() bool
+	reserveResetOnly bool
+	nested           bool
+}
 
+func renderTitleLine(cfg titleLineConfig) {
 	// Single-line title row with locked MinHeight(20) ensures toggling Modified
 	// or narrow container widths never wrap Reset onto a new line or shift row height.
 	ui.Row().Style(
@@ -575,74 +529,84 @@ func renderTitleLine(
 		s.Gap(6),
 		s.Align(s.Center),
 	).Children(func() {
-		ui.Show(hasTitle, func() {
-			el := ui.Text(readTitle).Style(
-				s.MinWidth(0),
-				s.SingleLine(true),
-				s.Ellipsis("…"),
-				s.FontWeight(500),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(rowTitleSize(tok, nested)),
-						s.TextColor(tok.Text.Primary),
-						s.Disabled(s.TextColor(tok.Disabled.Text)),
-					)
-				}),
-			)
-			if !reserveResetOnly {
-				el.Tooltip(readTitle)
-			}
-		})
-		ui.Show(hasBadge, func() {
-			renderBadge(tokens, readBadge, readBadgeTone)
-		})
-		ui.Show(readModified, func() {
-			if reserveResetOnly {
-				renderInlineResetSpacer(c, tokens, onReset)
-			} else {
-				renderInlineReset(c, probe, tokens, readTitle, readResetLabel, onReset, resetOwner, ownDisabled, hostDisabled, reduced, rowActive)
-			}
-		})
+		if cfg.title != nil {
+			hasTitle := ui.NewMemo(func() bool { return cfg.title() != "" })
+			ui.Show(hasTitle, func() {
+				el := ui.Text(cfg.title).Style(
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+					s.FontWeight(500),
+					s.FontSize(func() float32 { return rowTitleSize(cfg.tokens.Get(), cfg.nested) }),
+					s.TextColor(func() s.Color {
+						tok := cfg.tokens.Get()
+						if cfg.hostDisabled.Get() {
+							return tok.Disabled.Text
+						}
+						return tok.Text.Primary
+					}),
+				)
+				if !cfg.reserveResetOnly {
+					mount.BindTooltip(el, cfg.title)
+				}
+			})
+		}
+		if cfg.badge != nil {
+			hasBadge := ui.NewMemo(func() bool { return cfg.badge() != "" })
+			ui.Show(hasBadge, func() {
+				renderBadge(cfg.tokens, cfg.hostDisabled, cfg.badge, cfg.badgeTone)
+			})
+		}
+		if cfg.modified != nil {
+			ui.Show(cfg.modified, func() {
+				if cfg.reserveResetOnly {
+					renderInlineResetSpacer(cfg.cWeak, cfg.tokens, cfg.onReset)
+				} else {
+					renderInlineReset(cfg.cWeak, cfg.tokens, cfg.hostDisabled, cfg.title, cfg.resetLabel, cfg.onReset, cfg.rowActive)
+				}
+			})
+		}
 	})
 }
 
-func renderBadge(tokens ui.Reader[*theme.Tokens], readBadge func() string, readTone func() Tone) {
+func renderBadge(tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled, badge prop.Text, badgeTone func() Tone) {
 	ui.Row().Style(
 		s.NoShrink(true),
 		s.MaxWidth(104),
 		s.Padding(1, 6),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			colors := statusTone(tok, readTone())
-			return s.Of(
-				tok.ToneSurfaceStyle(colors, false),
-				s.Disabled(tok.DisabledStyle(), s.Radius(tok.Radius.Small)),
-			)
+			if hostDisabled.Get() {
+				return s.Of(tok.DisabledStyle(), s.Radius(tok.Radius.Small))
+			}
+			colors := statusTone(tok, readTone(badgeTone))
+			return tok.ToneSurfaceStyle(colors, false)
 		}),
 	).Children(func() {
-		ui.Text(readBadge).Style(
+		mount.Text(badge,
 			s.MinWidth(0),
 			s.SingleLine(true),
 			s.Ellipsis("…"),
 			s.FontWeight(500),
-			s.Dynamic(func() s.Attr {
+			paintutil.MicroSize(tokens),
+			s.TextColor(func() s.Color {
 				tok := tokens.Get()
-				colors := statusTone(tok, readTone())
-				return s.Of(
-					s.FontSize(tok.Typography.Micro),
-					s.TextColor(colors.Text),
-					s.Disabled(s.TextColor(tok.Disabled.Text)),
-				)
+				if hostDisabled.Get() {
+					return tok.Disabled.Text
+				}
+				return statusTone(tok, readTone(badgeTone)).Text
 			}),
 		)
 	})
 }
 
-func renderRowNotice(tokens ui.Reader[*theme.Tokens], readNotice func() string, readTone func() Tone) {
-	hasNotice := hasText(readNotice)
+func renderRowNotice(tokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled, notice prop.Text, noticeTone func() Tone) {
+	if notice == nil {
+		return
+	}
+	hasNotice := ui.NewMemo(func() bool { return notice() != "" })
 	icon := func() *ui.SVG {
-		switch readTone() {
+		switch readTone(noticeTone) {
 		case ToneDanger:
 			return icons.CircleAlert()
 		case ToneWarning:
@@ -664,28 +628,26 @@ func renderRowNotice(tokens ui.Reader[*theme.Tokens], readNotice func() string, 
 				s.Height(12),
 				s.Margin(2.5, 0, 0, 0),
 				s.NoShrink(true),
-				s.Dynamic(func() s.Attr {
+				s.TextColor(func() s.Color {
 					tok := tokens.Get()
-					colors := statusTone(tok, readTone())
-					return s.Of(
-						s.TextColor(colors.Mark),
-						s.Disabled(s.TextColor(tok.Disabled.Icon)),
-					)
+					if hostDisabled.Get() {
+						return tok.Disabled.Icon
+					}
+					return statusTone(tok, readTone(noticeTone)).Mark
 				}),
 			)
-			ui.Text(readNotice).Style(
+			ui.Text(notice).Style(
 				s.Grow(1),
 				s.MinWidth(0),
 				s.FontWeight(500),
 				s.LineHeight(1.45),
-				s.Dynamic(func() s.Attr {
+				s.FontSize(func() float32 { return tokens.Get().Typography.Caption - 0.5 }),
+				s.TextColor(func() s.Color {
 					tok := tokens.Get()
-					colors := statusTone(tok, readTone())
-					return s.Of(
-						s.FontSize(tok.Typography.Caption-0.5),
-						s.TextColor(colors.Text),
-						s.Disabled(s.TextColor(tok.Disabled.Text)),
-					)
+					if hostDisabled.Get() {
+						return tok.Disabled.Text
+					}
+					return statusTone(tok, readTone(noticeTone)).Text
 				}),
 			)
 		})
@@ -693,19 +655,15 @@ func renderRowNotice(tokens ui.Reader[*theme.Tokens], readNotice func() string, 
 }
 
 func renderOverlayResetLine(
-	c *ui.Context,
-	probe *paintutil.HostProbe,
+	cWeak weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
-	readTitle func() string,
-	readResetLabel func() string,
+	hostDisabled *settingsDisabled,
+	title prop.Text,
+	resetLabel prop.Text,
 	onReset func(),
-	ownDisabled func() bool,
-	hostDisabled *ui.Memo[bool],
-	reduced ui.Reader[bool],
 	rowActive func() bool,
 	nested bool,
 ) {
-	hasTitle := hasText(readTitle)
 	ui.Row().PassThrough(true).Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -713,36 +671,33 @@ func renderOverlayResetLine(
 		s.Gap(6),
 		s.Align(s.Center),
 	).Children(func() {
-		ui.Show(hasTitle, func() {
-			ui.Text(readTitle).
-				AccessHidden(true).
-				PassThrough(true).
-				IgnoreInput(true).
-				Style(
-					s.MinWidth(0),
-					s.SingleLine(true),
-					s.Ellipsis("…"),
-					s.FontWeight(500),
-					s.Opacity(0),
-					s.Dynamic(func() s.Attr {
-						return s.FontSize(rowTitleSize(tokens.Get(), nested))
-					}),
-				)
-		})
-		renderInlineReset(c, probe, tokens, readTitle, readResetLabel, onReset, nil, ownDisabled, hostDisabled, reduced, rowActive)
+		if title != nil {
+			hasTitle := ui.NewMemo(func() bool { return title() != "" })
+			ui.Show(hasTitle, func() {
+				ui.Text(title).
+					AccessHidden(true).
+					PassThrough(true).
+					IgnoreInput(true).
+					Style(
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						s.FontWeight(500),
+						s.Opacity(0),
+						s.FontSize(func() float32 { return rowTitleSize(tokens.Get(), nested) }),
+					)
+			})
+		}
+		renderInlineReset(cWeak, tokens, hostDisabled, title, resetLabel, onReset, rowActive)
 	})
 }
 
-func settingsText(c *ui.Context, key string) func() string {
-	return func() string { return i18nui.TextFor(i18nui.ResolveLocaleIn(c), key, nil) }
-}
-
-func renderInlineResetSpacer(c *ui.Context, tokens ui.Reader[*theme.Tokens], onReset func()) {
+func renderInlineResetSpacer(cWeak weak.Pointer[ui.Context], tokens ui.Reader[*theme.Tokens], onReset func()) {
 	if onReset == nil {
 		ui.Box().AccessHidden(true).Style(s.Width(6), s.Height(6), s.NoShrink(true), s.Opacity(0))
 		return
 	}
-	shortText := settingsText(c, "settingsResetShort")
+	shortText := settingsText(cWeak, "settingsResetShort")
 	iconSize := button.Mini.IconSize()
 	ui.Row().AccessHidden(true).Style(
 		s.MinHeight(20),
@@ -756,64 +711,75 @@ func renderInlineResetSpacer(c *ui.Context, tokens ui.Reader[*theme.Tokens], onR
 		ui.Text(shortText).Style(
 			s.SingleLine(true),
 			s.FontWeight(500),
-			s.Dynamic(func() s.Attr {
-				return s.FontSize(tokens.Get().Typography.Caption - 0.5)
-			}),
+			s.FontSize(func() float32 { return tokens.Get().Typography.Caption - 0.5 }),
 		)
 	})
 }
 
 func renderInlineReset(
-	c *ui.Context,
-	probe *paintutil.HostProbe,
+	cWeak weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
-	readTitle func() string,
-	readResetLabel func() string,
+	hostDisabled *settingsDisabled,
+	title prop.Text,
+	resetLabel prop.Text,
 	onReset func(),
-	resetOwner func() uint64,
-	ownDisabled func() bool,
-	hostDisabled *ui.Memo[bool],
-	reduced ui.Reader[bool],
 	rowActive func() bool,
 ) {
 	if onReset == nil {
-		// Read-only modified marker when no reset callback is supplied.
-		tipFn := settingsText(c, "settingsModified")
-		ariaFn := func() string {
-			modText := tipFn()
-			if title := readTitle(); title != "" {
-				return title + " · " + modText
-			}
-			return ""
-		}
-		dot := ui.Box().Tooltip(tipFn).Label(ariaFn).Style(
-			s.Width(6),
-			s.Height(6),
-			s.Radius(theme.RadiusPill),
-			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(
-					s.Background(tok.Selection.Mark),
-					s.Disabled(s.Background(tok.Disabled.Icon)),
-				)
-			}),
-		)
-		_ = dot
+		renderModifiedDot(cWeak, tokens, hostDisabled, title)
 		return
 	}
+	renderInlineResetButton(cWeak, tokens, title, resetLabel, onReset, rowActive)
+}
 
+func renderModifiedDot(
+	cWeak weak.Pointer[ui.Context],
+	tokens ui.Reader[*theme.Tokens],
+	hostDisabled *settingsDisabled,
+	title prop.Text,
+) {
+	tipFn := settingsText(cWeak, "settingsModified")
+	ariaFn := func() string {
+		modText := tipFn()
+		if t := prop.ReadText(title); t != "" {
+			return t + " · " + modText
+		}
+		return ""
+	}
+	ui.Box().Tooltip(tipFn).Label(ariaFn).Style(
+		s.Width(6),
+		s.Height(6),
+		s.Radius(theme.RadiusPill),
+		s.NoShrink(true),
+		s.Background(func() s.Color {
+			tok := tokens.Get()
+			if hostDisabled.Get() {
+				return tok.Disabled.Icon
+			}
+			return tok.Selection.Mark
+		}),
+	)
+}
+
+func renderInlineResetButton(
+	cWeak weak.Pointer[ui.Context],
+	tokens ui.Reader[*theme.Tokens],
+	title prop.Text,
+	resetLabel prop.Text,
+	onReset func(),
+	rowActive func() bool,
+) {
 	tipFn := func() string {
-		if l := readResetLabel(); l != "" {
+		if l := prop.ReadText(resetLabel); l != "" {
 			return l
 		}
-		return i18nui.TextFor(i18nui.ResolveLocaleIn(c), "settingsReset", nil)
+		return i18nui.TextFor(i18nui.ResolveLocaleIn(cWeak.Value()), "settingsReset", nil)
 	}
-	shortTextFn := settingsText(c, "settingsResetShort")
+	shortTextFn := settingsText(cWeak, "settingsResetShort")
 	ariaLabelFn := func() string {
 		tip := tipFn()
-		if title := readTitle(); title != "" {
-			return title + " · " + tip
+		if t := prop.ReadText(title); t != "" {
+			return t + " · " + tip
 		}
 		return tip
 	}
@@ -824,60 +790,18 @@ func renderInlineReset(
 			Variant: button.Quiet,
 		},
 		Icon: icons.RotateCcw,
-	}).Disabled(ownDisabled).Label(ariaLabelFn).Tooltip(tipFn).Style(
+	}).Label(ariaLabelFn).Tooltip(tipFn).Style(
 		s.Padding(0, 6),
 		s.Gap(3.5),
+		s.FontSize(func() float32 { return tokens.Get().Typography.Caption - 0.5 }),
 		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			active := rowActive()
-			if tok.Traits.StrokeElevation {
-				edge, ink := s.Transparent, tok.Text.Tertiary
-				if active {
-					edge, ink = tok.Border.Subtle, tok.Action.OnGhost
-				}
-				return s.Of(
-					s.Radius(tok.Radius.Control),
-					s.FontSize(tok.Typography.Caption-0.5),
-					s.Cursor(s.CursorPointer),
-					s.Background(s.Transparent),
-					s.BorderColor(edge),
-					s.TextColor(ink),
-					s.Hover(s.BorderColor(tok.Action.GhostBorderHover), s.TextColor(tok.Action.OnGhost)),
-					s.Pressed(s.BorderColor(tok.Action.GhostBorderPressed), s.TextColor(tok.Action.OnGhost)),
-					s.Disabled(
-						s.Background(s.Transparent),
-						s.BorderColor(s.Transparent),
-						s.TextColor(tok.Disabled.Text),
-						s.Cursor(s.CursorDefault),
-					),
-				)
-			}
-			bg, ink := tok.Status.Info.Surface, tok.Status.Info.Text
-			if active {
-				bg, ink = tok.Selection.Surface, tok.Selection.Text
-			}
-			return s.Of(
-				s.Radius(tok.Radius.Control),
-				s.FontSize(tok.Typography.Caption-0.5),
-				s.Cursor(s.CursorPointer),
-				s.Background(bg),
-				s.BorderColor(s.Transparent),
-				s.TextColor(ink),
-				s.Hover(s.Background(tok.Selection.SurfaceHover), s.TextColor(tok.Selection.Text)),
-				s.Pressed(s.Background(tok.Selection.SurfacePressed), s.TextColor(tok.Selection.Text)),
-				s.Disabled(
-					s.Background(s.Transparent),
-					s.BorderColor(s.Transparent),
-					s.TextColor(tok.Disabled.Text),
-					s.Cursor(s.CursorDefault),
-				),
-			)
+			return resetActionStyle(tokens.Get(), rowActive(), false)
 		}),
 	)
 
-	guard := mount.GuardPress(btn, probe, resetOwner, hostDisabled.Peek)
+	blocked := mount.GuardSelfRelease(btn, nil)
 	btn.OnClick(func() {
-		if !guard.AllowClick() {
+		if blocked() {
 			return
 		}
 		onReset()

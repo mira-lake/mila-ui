@@ -104,6 +104,7 @@ import (
  "github.com/mira-lake/mila-ui/ui/button"
  "github.com/mira-lake/mila-ui/ui/card"
  "github.com/mira-lake/mila-ui/ui/icons"
+ "github.com/mira-lake/mila-ui/ui/prop"
  "github.com/mira-lake/mila-ui/ui/theme"
 )
 func TestFlatCopiedUsage%d(t *testing.T) {

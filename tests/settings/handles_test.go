@@ -28,7 +28,7 @@ func TestSubNavRemountPreservesLifecycleAndCallerScroll(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Show(mounted, func() {
 					settings.SubNavLayout(nil, []settings.SubNavItem{{ID: "general", Label: "General"}},
-						settings.SubNavOptions{ViewportHeight: tc.height, Scroll: callerScroll, ReduceMotion: true}, func(string) {
+						settings.SubNavOptions{ViewportHeight: tc.height, Scroll: callerScroll}, func(string) {
 							ui.Box().Style(s.Width(s.Fill), s.Height(400))
 						})
 				}, func() {
@@ -38,7 +38,7 @@ func TestSubNavRemountPreservesLifecycleAndCallerScroll(t *testing.T) {
 						})
 					}
 				})
-			}, testkit.WithSize(420, 240))
+			}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 			h.SettleFrames(2)
 
 			if callerScroll != nil {

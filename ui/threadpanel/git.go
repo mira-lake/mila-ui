@@ -406,7 +406,7 @@ func renderGitPickFiles(state *GitState, data GitData, o GitOptions) {
 
 	ui.Column().Key("pick-files-wrap").Style(s.MinWidth(0), s.Margin(0, -theme.SpaceTight)).Children(func() {
 		card.ExpandableCard(fieldSignal(openPtr), card.ExpandableCardOptions{
-			Title:             title,
+			Title:             prop.Str(title),
 			Flat:              true,
 			LeadingDisclosure: true,
 		}, func() {

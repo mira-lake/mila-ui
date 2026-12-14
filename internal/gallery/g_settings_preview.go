@@ -96,13 +96,13 @@ func (d *settingsPrimitivesDemo) renderAccountPanel() {
 		}),
 	).Children(func() {
 		settings.Section(settings.SectionOptions{
-			TitleFunc:       settingsLabel("settingsDemoAccountSec"),
-			DescriptionFunc: settingsLabel("settingsDemoAccountSecDesc"),
-			Surface:         settings.SurfaceFlat,
+			Title:       settingsLabel("settingsDemoAccountSec"),
+			Description: settingsLabel("settingsDemoAccountSecDesc"),
+			Surface:     settings.SurfaceFlat,
 		}, func(sc *settings.Scope) {
 			sc.Row(settings.RowOptions{
-				TitleFunc:       settingsLabel("settingsDemoPlan"),
-				DescriptionFunc: settingsLabel("settingsDemoPlanDesc"),
+				Title:       settingsLabel("settingsDemoPlan"),
+				Description: settingsLabel("settingsDemoPlanDesc"),
 			}, func() {
 				ui.Row().Style(s.NoShrink(true), s.Padding(2, 8), s.BorderWidth(theme.BorderWidthBase), s.Align(s.Center),
 					theme.Style(func(t *theme.Tokens) s.Attr {
@@ -115,8 +115,8 @@ func (d *settingsPrimitivesDemo) renderAccountPanel() {
 				})
 			}).Key("plan")
 			sc.Row(settings.RowOptions{
-				TitleFunc:       settingsLabel("settingsDemoRegion"),
-				DescriptionFunc: settingsLabel("settingsDemoRegionDesc"),
+				Title:       settingsLabel("settingsDemoRegion"),
+				Description: settingsLabel("settingsDemoRegionDesc"),
 			}, func() {
 				ui.Text("US-West").Style(s.FontFeatures("tnum"),
 					theme.Style(func(t *theme.Tokens) s.Attr {

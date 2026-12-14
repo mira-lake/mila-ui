@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -34,22 +35,22 @@ func TestToolCallRowPlanCacheInvarianceAndRepeatFrames(t *testing.T) {
 		ui.Themed(themeSig).Children(func() {
 			ui.Column().Style(s.Width(cardW.Get), s.Gap(8)).Children(func() {
 				card.ToolCall(open, card.ToolCallOptions{
-					NameFunc:      name.Get,
-					Summary:       "ui/card/tool_call_layout.go",
-					StatusFunc:    status.Get,
-					CompactStatus: compactStatus,
-					Elapsed:       elapsed,
+					Name:          name.Get,
+					Summary:       prop.Str("ui/card/tool_call_layout.go"),
+					Status:        status.Get,
+					CompactStatus: prop.Str(compactStatus),
+					Elapsed:       prop.Str(elapsed),
 					Icon:          icons.File(),
-					Busy:          true,
-					DiffStats:     &card.ToolCallDiffStats{Added: 12, Deleted: 4},
+					Busy:          prop.True,
+					DiffStats:     func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 12, Deleted: 4} },
 					Detail:        func() { ui.Text("body") },
 				})
 				card.ToolGroup(groupState, card.ToolGroupOptions{
 					Header: card.ToolCallOptions{
-						NameFunc: groupName.Get,
-						Summary:  "2 calls",
-						Status:   "Done",
-						Icon:     icons.Layers(),
+						Name:    groupName.Get,
+						Summary: prop.Str("2 calls"),
+						Status:  prop.Str("Done"),
+						Icon:    icons.Layers(),
 					},
 					Rows: func() { ui.Text("row") },
 				})

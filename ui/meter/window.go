@@ -397,10 +397,9 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 	}, nil)
 
 	cardOpts := card.ExpandableCardOptions{
-		TitleFunc:        func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageContext", nil) },
-		Icon:             icons.CircleDot(),
-		Summary:          summarySlot,
-		ReduceMotionFunc: availability.instant.Get,
+		Title:   func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageContext", nil) },
+		Icon:    icons.CircleDot(),
+		Summary: summarySlot,
 		Overview: func() {
 			mountContextWindowSummary(c, readSnap, displayMetricsMemo, openMemo, tokens)
 			estMemo := ui.NewMemo(func() bool { return readSnap().CategoriesEstimated })
@@ -467,10 +466,6 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 			})
 		},
 	}
-	if o.Usage.ExpandedFunc != nil {
-		cardOpts.ExpandedFunc = o.Usage.ExpandedFunc
-	}
-
 	root.Children(func() {
 		inner := ui.Column().Style(
 			s.Width(s.Fill),
@@ -479,8 +474,8 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 		)
 		bindDisabled(inner, readOwnDisabled, disOptDyn, staticDisabled)
 
-		inner.Children(func() {
-			card.ExpandableCard(o.Usage.Expanded, cardOpts, func() {
+		mountCard := func(exp *ui.Signal[bool]) {
+			card.ExpandableCard(exp, cardOpts, func() {
 				mountContextWindowGrid(
 					c, &alive, probe, readSnap, readComp, readThreshold,
 					planMemo, targetIdxMemo, tr, ic, activeKeyMemo, compCtrl,
@@ -590,6 +585,21 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 					})
 				})
 			})
+		}
+
+		inner.Children(func() {
+			renderCard := func() {
+				if o.Usage.ExpandedFunc != nil {
+					ui.DynamicOn(o.Usage.ExpandedFunc, mountCard)
+				} else {
+					mountCard(o.Usage.Expanded)
+				}
+			}
+			if o.ReduceMotion || o.ReduceMotionFunc != nil || o.Usage.ReduceMotion || o.Usage.ReduceMotionFunc != nil {
+				theme.WithReducedMotion(reduced, renderCard).Style(s.Width(s.Fill), s.MinWidth(0))
+			} else {
+				renderCard()
+			}
 
 			ui.Show(func() bool {
 				comp := readComp()

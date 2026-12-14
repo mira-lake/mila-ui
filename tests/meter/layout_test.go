@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	meterui "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,7 +21,7 @@ func TestUsageMeterSplitLayoutLinksInspectionAcrossDisclosure(t *testing.T) {
 		ui.Column().Style(s.Width(380), s.Padding(16)).Children(func() {
 			o.Layout = func(overview, breakdown func()) {
 				card.ExpandableCard(open, card.ExpandableCardOptions{
-					Title: "Resources", OverviewStyle: card.OverviewStrip, Overview: overview,
+					Title: prop.Str("Resources"), OverviewStyle: card.OverviewStrip, Overview: overview,
 				}, breakdown)
 			}
 			meterui.UsageMeter(o)

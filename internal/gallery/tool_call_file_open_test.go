@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -257,9 +258,10 @@ func TestToolCallSessionFileLinksAndMultiFileActions(t *testing.T) {
 		}
 	}
 	o := multi.header(locale)
-	combinedBtn, ok := tt.AccessByRole(ui.RoleButton, text("callOpenDiff")+" · "+o.Summary)
+	summary := prop.ReadText(o.Summary)
+	combinedBtn, ok := tt.AccessByRole(ui.RoleButton, text("callOpenDiff")+" · "+summary)
 	if !ok {
-		t.Fatalf("missing trailing combined diff button for multi-file change %q", o.Summary)
+		t.Fatalf("missing trailing combined diff button for multi-file change %q", summary)
 	}
 	tt.ClickAt(ui.Point{X: combinedBtn.Bounds.X + combinedBtn.Bounds.W/2, Y: combinedBtn.Bounds.Y + combinedBtn.Bounds.H/2})
 	tt.Advance(time.Second)
@@ -282,7 +284,7 @@ func TestToolCallSessionFileLinksAndMultiFileActions(t *testing.T) {
 	tt.Advance(time.Second)
 
 	// Expand multi-file FileChange and verify per-file CodeBlock Open diff action.
-	rowLabel := strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))
+	rowLabel := strings.TrimSpace(strings.Join([]string{prop.ReadText(o.Name), summary, prop.ReadText(o.Status), prop.ReadText(o.Elapsed)}, " "))
 	rowBounds, ok := tt.Find(rowLabel)
 	if !ok {
 		t.Fatalf("missing multi-file disclosure %q", rowLabel)

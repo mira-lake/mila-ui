@@ -107,8 +107,8 @@ func renderProjectConfigView(
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.MaxWidth(projectsCollectionMaxWidth), s.MinWidth(0), s.MinHeight(0),
 			s.Padding(theme.SpaceSection, theme.SpaceSection, theme.SpaceControl, theme.SpaceSection), s.Gap(theme.SpaceSection)).Children(func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				BackLabel: wbText(locale, "项目管理", "Projects"), OnBack: f.cancel,
-				TitleFunc: f.title, Divider: true, ReduceMotion: reduced,
+				BackLabel: wbProp(locale, "项目管理", "Projects"), OnBack: f.cancel,
+				Title: f.title, Divider: true,
 				ContextSlot: func() {
 					wbWithReduced(reduced, func() {
 						tag.Tag(f.scopeLabel, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle})
@@ -139,9 +139,9 @@ func renderProjectConfigDialog(
 func (f *projectConfig) sections(fillHeight bool, onRemoved func(string)) {
 	locale := f.locale
 	subOpts := settings.SubNavOptions{
-		Label:       wbText(locale, "项目配置分区", "Project configuration sections"),
+		Label:       wbProp(locale, "项目配置分区", "Project configuration sections"),
 		Orientation: settings.SubNavAuto, VerticalBreakpoint: projectsConfigNavBreakpoint, RailWidth: projectsConfigNavRailWidth,
-		FillHeight: fillHeight, ReduceMotion: f.reduced,
+		FillHeight: fillHeight,
 		OnChange: func(id string) {
 			if !f.current() {
 				return
@@ -160,19 +160,26 @@ func (f *projectConfig) sections(fillHeight bool, onRemoved func(string)) {
 		ui.Show(func() bool { return f.message.Get() != "" }, func() {
 			surface.Banner(surface.BannerOptions{Tone: wbBannerTone(surface.BannerDanger), Icon: icons.TriangleAlert, Message: f.message.Get})
 		})
-		nav := settings.SubNavLayout(f.tab, f.navItems, subOpts, func(activeID string) {
-			settings.Page(settings.PageOptions{MaxWidth: projectsConfigPageMaxWidth, Gap: 20}, func() {
-				switch activeID {
-				case projectConfigTabCarryOver, projectConfigTabHooks:
-					f.automationSection(activeID)
-				default:
-					f.general(onRemoved)
-				}
-			})
-		})
+		var navWrapAttrs []s.Attr
+		navWrapAttrs = append(navWrapAttrs, s.Width(s.Fill), s.MinWidth(0))
 		if fillHeight {
-			nav.Style(s.Grow(1), s.MinHeight(0))
+			navWrapAttrs = append(navWrapAttrs, s.Grow(1), s.MinHeight(0))
 		}
+		wbWithReduced(f.reduced, func() {
+			nav := settings.SubNavLayout(f.tab, f.navItems, subOpts, func(activeID string) {
+				settings.Page(settings.PageOptions{MaxWidth: projectsConfigPageMaxWidth, Gap: 20}, func() {
+					switch activeID {
+					case projectConfigTabCarryOver, projectConfigTabHooks:
+						f.automationSection(activeID)
+					default:
+						f.general(onRemoved)
+					}
+				})
+			})
+			if fillHeight {
+				nav.Style(s.Grow(1), s.MinHeight(0))
+			}
+		}, navWrapAttrs...)
 	})
 }
 
@@ -265,14 +272,14 @@ func (f *projectConfig) general(onRemoved func(string)) {
 		return ok
 	})
 	settings.Section(settings.SectionOptions{
-		Title: wbText(locale, "基本信息", "General"), Surface: settings.SurfaceGrouped,
+		Title: wbProp(locale, "基本信息", "General"), Surface: settings.SurfaceGrouped,
 	}, func(sec *settings.Scope) {
 		sec.Row(settings.RowOptions{
-			Title: wbText(locale, "名称与前缀", "Name & prefix"), Description: wbText(locale, "前缀用于新建 Worktree 短码命名", "Prefix is used for new Worktree naming"),
+			Title: wbProp(locale, "名称与前缀", "Name & prefix"), Description: wbProp(locale, "前缀用于新建 Worktree 短码命名", "Prefix is used for new Worktree naming"),
 		}, func() { f.nameFields(true) })
 		sec.Row(settings.RowOptions{
-			Title: wbText(locale, "项目类型", "Project type"),
-			DescriptionFunc: func() string {
+			Title: wbProp(locale, "项目类型", "Project type"),
+			Description: func() string {
 				if projectKind(f.kind.Get()) == projectKindFolder {
 					return wbText(locale, "普通文件夹无 Worktree，可随时原地初始化", "Plain folder without Worktrees; initialize anytime")
 				}
@@ -305,14 +312,14 @@ func (f *projectConfig) general(onRemoved func(string)) {
 			})
 		})
 		sec.Row(settings.RowOptions{
-			Title: wbText(locale, "节点范围", "Node scope"),
-			NoticeFunc: func() string {
+			Title: wbProp(locale, "节点范围", "Node scope"),
+			Notice: func() string {
 				if projectKind(f.kind.Get()) == projectKindGit && !valid.Get() && projectScope(f.scope.Get()) == projectScopeSingleNode {
 					return wbText(locale, "填写合法 Git 远端地址后即可升级为全局节点项目", "Enter a valid Git remote URL to upgrade to a Global project")
 				}
 				return ""
 			},
-			NoticeTone: settings.ToneNeutral,
+			NoticeTone: func() settings.Tone { return settings.ToneNeutral },
 		}, func() {
 			f.scopePicker(func() bool {
 				return projectKind(f.kind.Get()) == projectKindFolder || !valid.Get() && projectScope(f.scope.Get()) != projectScopeGlobal
@@ -325,8 +332,8 @@ func (f *projectConfig) general(onRemoved func(string)) {
 		})
 		ui.Show(func() bool { return projectKind(f.kind.Get()) == projectKindGit }, func() {
 			sec.StackedRow(settings.StackedRowOptions{
-				Title:       wbText(locale, "Git 远端", "Git remote"),
-				Description: wbText(locale, "复用目标节点本机 SSH 或 Git 凭据", "Uses each host's existing SSH or Git credentials"),
+				Title:       wbProp(locale, "Git 远端", "Git remote"),
+				Description: wbProp(locale, "复用目标节点本机 SSH 或 Git 凭据", "Uses each host's existing SSH or Git credentials"),
 			}, func() {
 				input.Input(remote, input.Options{
 					Label:       wbProp(locale, "Git 远端", "Git remote"),
@@ -334,7 +341,7 @@ func (f *projectConfig) general(onRemoved func(string)) {
 					Icon:        icons.Link2, Size: button.Small, Invalid: f.invalid("remote"),
 				}).Style(ink.mono)
 			})
-			sec.Row(settings.RowOptions{Title: wbText(locale, "默认基准分支", "Default branch")}, func() {
+			sec.Row(settings.RowOptions{Title: wbProp(locale, "默认基准分支", "Default branch")}, func() {
 				branch := ui.NewSignal(f.Draft.DefaultBaseBranch)
 				f.followText(branch, &f.Draft.DefaultBaseBranch, nil)
 				input.Input(branch, input.Options{
@@ -358,8 +365,8 @@ func (f *projectConfig) keepNode(sec *settings.Scope) {
 		return opts
 	}
 	sec.Row(settings.RowOptions{
-		Title:       wbText(locale, "保留节点", "Keep node"),
-		Description: wbText(locale, "仅保留所选节点，其余节点将移出此项目（不删磁盘文件）", "Only the selected node is kept; other nodes are detached without deleting disk files"),
+		Title:       wbProp(locale, "保留节点", "Keep node"),
+		Description: wbProp(locale, "仅保留所选节点，其余节点将移出此项目（不删磁盘文件）", "Only the selected node is kept; other nodes are detached without deleting disk files"),
 	}, func() {
 		wbWithReduced(f.reduced, func() {
 			picker.Select(f.keep, choices, picker.SelectOptions{
@@ -408,8 +415,8 @@ func (f *projectConfig) directories() {
 			bound = bound[i : i+1]
 		}
 		settings.Section(settings.SectionOptions{
-			Title:       wbText(locale, "节点目录", "Node directories"),
-			Description: wbText(locale, "管理本项目在各节点上的目录落位；未绑定的在线节点首次启动时会自动拉取到默认根目录。", "Manage directory bindings per host; unbound online nodes auto-clone to their default root on first launch."),
+			Title:       wbProp(locale, "节点目录", "Node directories"),
+			Description: wbProp(locale, "管理本项目在各节点上的目录落位；未绑定的在线节点首次启动时会自动拉取到默认根目录。", "Manage directory bindings per host; unbound online nodes auto-clone to their default root on first launch."),
 			Surface:     settings.SurfaceGrouped, Actions: bindAction,
 		}, func(sec *settings.Scope) {
 			for _, b := range bound {
@@ -421,7 +428,7 @@ func (f *projectConfig) directories() {
 					Leading: func() {
 						ui.Icon(nodeHostIcon(b.NodeID)).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), ink.secondary).AccessHidden(true)
 					},
-					Title: b.NodeID, Description: b.Path, Badge: badge, BadgeTone: settings.ToneNeutral,
+					Title: prop.Str(b.NodeID), Description: prop.Str(b.Path), Badge: prop.Str(badge), BadgeTone: func() settings.Tone { return settings.ToneNeutral },
 				}, func() {
 					label := wbText(locale, "修改目录", "Change path")
 					change := button.Button(label, button.Options{
@@ -438,11 +445,11 @@ func (f *projectConfig) management(onRemoved func(string)) {
 	locale := f.locale
 	projID := f.Draft.EditingID
 	settings.Section(settings.SectionOptions{
-		Title: wbText(locale, "管理", "Manage"), Surface: settings.SurfaceGrouped, Tone: settings.ToneNeutral,
+		Title: wbProp(locale, "管理", "Manage"), Surface: settings.SurfaceGrouped, Tone: func() settings.Tone { return settings.ToneNeutral },
 	}, func(sec *settings.Scope) {
 		sec.Row(settings.RowOptions{
-			Title:       wbText(locale, "从工作台移除项目", "Remove from workbench"),
-			Description: wbText(locale, "仅移出列表并停止跟踪，绝不删除磁盘上的源代码与目录", "Removes from the workbench list only; never deletes source files on disk"),
+			Title:       wbProp(locale, "从工作台移除项目", "Remove from workbench"),
+			Description: wbProp(locale, "仅移出列表并停止跟踪，绝不删除磁盘上的源代码与目录", "Removes from the workbench list only; never deletes source files on disk"),
 		}, func() {
 			button.HoldButton(ui.NewSignal(f.Draft.DangerRemoveConfirmed), wbText(locale, "移出工作台列表", "Remove from workbench"), button.HoldButtonOptions{
 				Style: button.Style{Variant: button.Danger, Size: button.Small},

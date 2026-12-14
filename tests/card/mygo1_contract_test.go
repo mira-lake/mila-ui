@@ -12,12 +12,13 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCardWindowFreeHelpersAndFirstReadReactiveStates(t *testing.T) {
 	// Window-free calls must never panic.
-	if got := card.ToolIconTint(card.ToolIconExecute, theme.TintPercent(50)); got.A == 0 {
+	if got := card.ToolIconTint(theme.TokensFor(nil), card.ToolIconExecute, theme.TintPercent(50)); got.A == 0 {
 		t.Fatal("window-free ToolIconTint returned transparent color")
 	}
 	var nilRecap *card.RecapState
@@ -57,69 +58,34 @@ func TestCardWindowFreeHelpersAndFirstReadReactiveStates(t *testing.T) {
 	}
 }
 
-func TestCardIndependentDisabledAndZeroFrameKeepFocusGuards(t *testing.T) {
-	openExp := ui.NewSignal(false)
-	openCall := ui.NewSignal(false)
-	ownDis := ui.NewSignal(true)
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-			card.ExpandableCard(openExp, card.ExpandableCardOptions{
-				Title:        "IndExp",
-				DisabledFunc: ownDis.Get,
-				ReduceMotion: true,
-			}, func() { ui.Text("Body") }).Disabled(true)
-			card.ToolCall(openCall, card.ToolCallOptions{
-				Name:         "IndCall",
-				Summary:      "main.go",
-				Status:       "Done",
-				DisabledFunc: ownDis.Get,
-				ReduceMotion: true,
-				Detail:       func() { ui.Text("Detail") },
-			}).Disabled(true)
-		})
-	}, testkit.WithSize(420, 200))
-	tt := h.Tester
-
-	// Flipping internal DisabledFunc true->false must NEVER clear caller .Disabled(true).
-	ownDis.Set(false)
-	tt.Frame()
-	rExp := h.MustAccessByRole(ui.RoleDisclosure, "IndExp").Bounds
-	tt.ClickAt(ui.Point{X: rExp.X + rExp.W/2, Y: rExp.Y + rExp.H/2})
-	rCall := h.MustAccessByRole(ui.RoleDisclosure, "IndCall main.go Done").Bounds
-	tt.ClickAt(ui.Point{X: rCall.X + rCall.W/2, Y: rCall.Y + rCall.H/2})
-	if openExp.Peek() || openCall.Peek() {
-		t.Fatalf("internal DisabledFunc true->false cleared caller root.Disabled(true): exp=%v call=%v", openExp.Peek(), openCall.Peek())
-	}
-
+func TestCardZeroFrameKeepFocusDisabledGuards(t *testing.T) {
 	// Zero-frame ancestor disable under KeepFocus blocks click release without stealing focus.
 	ancDis := ui.NewSignal(false)
 	openKF := ui.NewSignal(false)
-	h2 := testkit.New(t, func() {
+	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 			ui.Button("FocusHost")
 			ui.Column().Disabled(ancDis).Children(func() {
 				card.ExpandableCard(openKF, card.ExpandableCardOptions{
-					Title:        "KeepCard",
-					ReduceMotion: true,
+					Title: prop.Str("KeepCard"),
 				}, func() { ui.Text("Details") }).KeepFocus()
 			})
 		})
-	}, testkit.WithSize(420, 200))
-	tt2 := h2.Tester
-	tt2.Key(0, ui.KeyTab)
-	if !tt2.Focused("FocusHost") {
+	}, testkit.WithSize(420, 200), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("FocusHost") {
 		t.Fatal("FocusHost did not take focus")
 	}
-	rk := h2.MustAccessByRole(ui.RoleDisclosure, "KeepCard").Bounds
+	rk := h.MustAccessByRole(ui.RoleDisclosure, "KeepCard").Bounds
 	pk := ui.Point{X: rk.X + rk.W/2, Y: rk.Y + rk.H/2}
-	tt2.Press(pk, 0)
+	tt.Press(pk, 0)
 	ancDis.Set(true)
-	tt2.Release(pk)
+	tt.Release(pk)
 	if openKF.Peek() {
 		t.Fatal("zero-frame KeepFocus ancestor disable allowed disclosure commit")
 	}
-	if !tt2.Focused("FocusHost") {
+	if !tt.Focused("FocusHost") {
 		t.Fatal("KeepFocus card disturbed FocusHost")
 	}
 }
@@ -135,32 +101,36 @@ func TestCardSecondaryAndMiddleButtonCaptureGuards(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-					card.ExpandableCard(openExpA, card.ExpandableCardOptions{Title: "ExpA", ReduceMotion: true}, func() { ui.Text("A") })
-					card.ExpandableCard(openExpB, card.ExpandableCardOptions{Title: "ExpB", ReduceMotion: true}, func() { ui.Text("B") })
+					card.ExpandableCard(openExpA, card.ExpandableCardOptions{Title: prop.Str("ExpA")}, func() { ui.Text("A") })
+					card.ExpandableCard(openExpB, card.ExpandableCardOptions{Title: prop.Str("ExpB")}, func() { ui.Text("B") })
 					card.ToolCall(openCallA, card.ToolCallOptions{
-						Name: "CallA", Summary: "a.go", Status: "Done", ReduceMotion: true,
-						OpenSummaryLabel: "OpenA", OnOpenSummary: func() { summaryClicks++ },
-						TrailingAction: &card.ToolCallAction{Icon: icons.FileDiff(), Label: "DiffA", OnClick: func() { trailingClicks++ }},
-						Detail:         func() { ui.Text("DA") },
+						Name: prop.Str("CallA"), Summary: prop.Str("a.go"), Status: prop.Str("Done"),
+						OpenSummaryLabel: prop.Str("OpenA"), OnOpenSummary: func() { summaryClicks++ },
+						TrailingAction: func() *card.ToolCallAction {
+							return &card.ToolCallAction{Icon: icons.FileDiff(), Label: "DiffA", OnClick: func() { trailingClicks++ }}
+						},
+						Detail: func() { ui.Text("DA") },
 					})
 					card.ToolCall(openCallB, card.ToolCallOptions{
-						Name: "CallB", Summary: "b.go", Status: "Done", ReduceMotion: true,
-						OpenSummaryLabel: "OpenB", OnOpenSummary: func() { summaryClicks++ },
-						TrailingAction: &card.ToolCallAction{Icon: icons.FileDiff(), Label: "DiffB", OnClick: func() { trailingClicks++ }},
-						Detail:         func() { ui.Text("DB") },
+						Name: prop.Str("CallB"), Summary: prop.Str("b.go"), Status: prop.Str("Done"),
+						OpenSummaryLabel: prop.Str("OpenB"), OnOpenSummary: func() { summaryClicks++ },
+						TrailingAction: func() *card.ToolCallAction {
+							return &card.ToolCallAction{Icon: icons.FileDiff(), Label: "DiffB", OnClick: func() { trailingClicks++ }}
+						},
+						Detail: func() { ui.Text("DB") },
 					})
 					card.ToolGroup(groupA, card.ToolGroupOptions{
-						Header:  card.ToolCallOptions{Name: "GrpA", Status: "Done", ReduceMotion: true},
-						Filters: []card.ToolGroupFilter{{ID: "fa", Label: "FiltA", Count: 1}},
+						Header:  card.ToolCallOptions{Name: prop.Str("GrpA"), Status: prop.Str("Done")},
+						Filters: func() []card.ToolGroupFilter { return []card.ToolGroupFilter{{ID: "fa", Label: "FiltA", Count: 1}} },
 						Rows:    func() { ui.Text("GA") },
 					})
 					card.ToolGroup(groupB, card.ToolGroupOptions{
-						Header:  card.ToolCallOptions{Name: "GrpB", Status: "Done", ReduceMotion: true},
-						Filters: []card.ToolGroupFilter{{ID: "fb", Label: "FiltB", Count: 1}},
+						Header:  card.ToolCallOptions{Name: prop.Str("GrpB"), Status: prop.Str("Done")},
+						Filters: func() []card.ToolGroupFilter { return []card.ToolGroupFilter{{ID: "fb", Label: "FiltB", Count: 1}} },
 						Rows:    func() { ui.Text("GB") },
 					})
 				})
-			}, testkit.WithSize(560, 520))
+			}, testkit.WithSize(560, 520), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			steal := func(role ui.AccessRole, nameA, nameB string) {
@@ -216,50 +186,29 @@ func TestCardSecondaryAndMiddleButtonCaptureGuards(t *testing.T) {
 	}
 }
 
-func TestCardDynamicNilIsolationAndExternalSliceMutationSafety(t *testing.T) {
-	staticOpen := ui.NewSignal(false)
-	dynOpen := ui.NewSignal[*ui.Signal[bool]](nil)
+func TestCardConstantClosuresAndExternalSliceMutationSafety(t *testing.T) {
 	group := card.NewToolGroupState()
-
 	filters := []card.ToolGroupFilter{{ID: "read", Label: "Read", Count: 2}}
 	reveals := []string{"r1"}
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-			// Dynamic ExpandedFunc returning nil must NEVER fall back to staticOpen.
-			card.ExpandableCard(staticOpen, card.ExpandableCardOptions{
-				ExpandedFunc: dynOpen.Get,
-				Title:        "DynNilCard",
-				ReduceMotion: true,
-			}, func() { ui.Text("AlwaysOpenBody") })
-
 			// Constant closures must trigger zero StaticEffects (checked by testkit).
 			card.ToolCall(nil, card.ToolCallOptions{
-				NameFunc:     func() string { return "ConstTool" },
-				SummaryFunc:  func() string { return "const.go" },
-				StatusFunc:   func() string { return "Done" },
-				ReduceMotion: true,
+				Name:    func() string { return "ConstTool" },
+				Summary: func() string { return "const.go" },
+				Status:  func() string { return "Done" },
 			})
 
 			card.ToolGroup(group, card.ToolGroupOptions{
-				Header:    card.ToolCallOptions{Name: "MutSafe", Status: "Done", ReduceMotion: true},
-				Filters:   filters,
-				RevealIDs: reveals,
+				Header:    card.ToolCallOptions{Name: prop.Str("MutSafe"), Status: prop.Str("Done")},
+				Filters:   func() []card.ToolGroupFilter { return filters },
+				RevealIDs: func() []string { return reveals },
 				Rows:      func() { ui.Text("Row") },
 			})
 		})
-	}, testkit.WithSize(460, 260))
+	}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
 	tt := h.Tester
-
-	if !tt.HasText("AlwaysOpenBody") {
-		t.Fatal("dynamic nil ExpandedFunc did not render always-open body")
-	}
-	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "DynNilCard"); ok {
-		t.Fatal("dynamic nil ExpandedFunc fell back to staticOpen and exposed disclosure role")
-	}
-	if staticOpen.Peek() {
-		t.Fatal("staticOpen was mutated")
-	}
 
 	// Mutating caller-owned slices after mount must not corrupt cloned snapshot state.
 	filters[0].Label = "MUTATED"
@@ -288,18 +237,17 @@ func TestCardDynamicThemedAndSymbolicColorImmediateUpdate(t *testing.T) {
 		ui.Themed(scoped).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
-					Style:        card.ToolCallOutlined,
-					Name:         "ThemedCall",
-					Summary:      "sym.go",
-					Icon:         icons.Terminal(),
-					IconColor:    s.Palette.Accent,
-					StatusColor:  s.Palette.Accent,
-					Status:       "Approved",
-					ReduceMotion: true,
+					Style:       card.ToolCallOutlined,
+					Name:        prop.Str("ThemedCall"),
+					Summary:     prop.Str("sym.go"),
+					Icon:        icons.Terminal(),
+					IconColor:   s.Palette.Accent,
+					StatusColor: func() s.Color { return s.Palette.Accent },
+					Status:      prop.Str("Approved"),
 				})
 			})
 		})
-	}, testkit.WithSize(420, 120))
+	}, testkit.WithSize(420, 120), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	nameRect, ok := tt.Find("ThemedCall")
@@ -389,29 +337,29 @@ func TestCardPurePaintAnimationBudgetAndImmediateZeroTimersOnStop(t *testing.T) 
 			off := ui.NewSignal(false)
 			recap := card.NewRecapState()
 			h := testkit.New(t, func() {
-				ui.Column().Style(
-					s.Width(s.Fill),
-					s.Height(s.Fill),
-					s.Gap(8),
-					s.Dynamic(func() s.Attr {
-						if off.Get() {
-							return s.Padding(600, 0, 0, 0)
-						}
-						return s.Padding(12)
-					}),
-				).Disabled(dis).Children(func() {
-					card.ToolCall(nil, card.ToolCallOptions{
-						Name:             "Run",
-						Summary:          "go test",
-						Icon:             icons.Terminal(),
-						Busy:             true,
-						ReduceMotionFunc: red.Get,
-					})
-					card.Recap(recap, card.ToolCallOptions{
-						Name:             "/recap",
-						Summary:          "Summary",
-						Busy:             true,
-						ReduceMotionFunc: red.Get,
+				theme.WithReducedMotion(red, func() {
+					ui.Column().Style(
+						s.Width(s.Fill),
+						s.Height(s.Fill),
+						s.Gap(8),
+						s.Dynamic(func() s.Attr {
+							if off.Get() {
+								return s.Padding(600, 0, 0, 0)
+							}
+							return s.Padding(12)
+						}),
+					).Disabled(dis).Children(func() {
+						card.ToolCall(nil, card.ToolCallOptions{
+							Name:    prop.Str("Run"),
+							Summary: prop.Str("go test"),
+							Icon:    icons.Terminal(),
+							Busy:    prop.True,
+						})
+						card.Recap(recap, card.ToolCallOptions{
+							Name:    prop.Str("/recap"),
+							Summary: prop.Str("Summary"),
+							Busy:    prop.True,
+						})
 					})
 				})
 			}, testkit.WithSize(420, 160))
@@ -443,216 +391,23 @@ func rectCenter(r ui.Rect) ui.Point {
 	return ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 }
 
-func TestCardToolCallActionIdentityLockedAcrossExpandedSwap(t *testing.T) {
-	expA := ui.NewSignal(false)
-	expB := ui.NewSignal(false)
-	activeExp := ui.NewSignal(expA)
-	summaryCallsA, summaryCallsB := 0, 0
-	trailingCallsA, trailingCallsB := 0, 0
-
-	var summaryFn *ui.Signal[func()]
-	var trailingAct *ui.Signal[*card.ToolCallAction]
-	summaryFn = ui.NewSignalFunc(func() { summaryCallsA++ }, nil)
-	trailingAct = ui.NewSignalFunc(&card.ToolCallAction{
-		Icon:    icons.ExternalLink(),
-		Label:   "Open Diff",
-		OnClick: func() { trailingCallsA++ },
-	}, nil)
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
-			card.ToolCall(expA, card.ToolCallOptions{
-				ExpandedFunc:       activeExp.Get,
-				Name:               "Edit",
-				Summary:            "main.go",
-				Status:             "Done",
-				Succeeded:          true,
-				ReduceMotion:       true,
-				OnOpenSummaryFunc:  summaryFn.Get,
-				TrailingActionFunc: trailingAct.Get,
-				Detail:             func() { ui.Text("diff body") },
-			})
-		})
-	}, testkit.WithSize(460, 140))
-	tt := h.Tester
-
-	// 1. Hold summary button, swap ExpandedFunc A -> B and callback A -> B: zero calls to either.
-	sumNode, ok := tt.AccessByRole(ui.RoleButton, "main.go")
-	if !ok {
-		t.Fatal("missing summary link button")
-	}
-	sumPt := rectCenter(sumNode.Bounds)
-	tt.Press(sumPt, 0)
-	activeExp.Set(expB)
-	summaryFn.Set(func() { summaryCallsB++ })
-	tt.Release(sumPt)
-	if summaryCallsA != 0 || summaryCallsB != 0 {
-		t.Fatalf("summary action fired across ExpandedFunc A->B swap: A=%d B=%d", summaryCallsA, summaryCallsB)
-	}
-
-	// 2. Same host (activeExp stays expB), swap ONLY callback while held: invokes latest callback.
-	latestSummaryCalls := 0
-	tt.Press(sumPt, 0)
-	summaryFn.Set(func() { latestSummaryCalls++ })
-	tt.Release(sumPt)
-	if latestSummaryCalls != 1 {
-		t.Fatalf("same-host summary callback swap failed: latest=%d, want 1", latestSummaryCalls)
-	}
-
-	// 3. Hold trailing action, swap ExpandedFunc B -> A and action callback: zero calls.
-	actNode, ok := tt.AccessByRole(ui.RoleButton, "Open Diff")
-	if !ok {
-		t.Fatal("missing trailing action button")
-	}
-	actPt := rectCenter(actNode.Bounds)
-	tt.Press(actPt, 0)
-	activeExp.Set(expA)
-	trailingAct.Set(&card.ToolCallAction{
-		Icon:    icons.ExternalLink(),
-		Label:   "Open Diff",
-		OnClick: func() { trailingCallsB++ },
-	})
-	tt.Release(actPt)
-	if trailingCallsA != 0 || trailingCallsB != 0 {
-		t.Fatalf("trailing action fired across ExpandedFunc swap: A=%d B=%d", trailingCallsA, trailingCallsB)
-	}
-
-	// 4. Same host, swap ONLY trailing callback while held: invokes latest callback.
-	latestTrailingCalls := 0
-	tt.Press(actPt, 0)
-	trailingAct.Set(&card.ToolCallAction{
-		Icon:    icons.ExternalLink(),
-		Label:   "Open Diff",
-		OnClick: func() { latestTrailingCalls++ },
-	})
-	tt.Release(actPt)
-	if latestTrailingCalls != 1 {
-		t.Fatalf("same-host trailing callback swap failed: latest=%d, want 1", latestTrailingCalls)
-	}
-
-	// 5. Dynamic nil ExpandedFunc must not fall back to static expA.
-	tt.Press(sumPt, 0)
-	activeExp.Set(nil)
-	tt.Release(sumPt)
-	if latestSummaryCalls != 1 {
-		t.Fatalf("summary action fired after ExpandedFunc became nil: %d", latestSummaryCalls)
-	}
-}
-
-func TestCardSameEventRoundTripOwnerInvalidation(t *testing.T) {
-	// Test both post-handler zero-Frame flush and zero-Flush inside release ObserveInput before OnClick.
-	for _, mode := range []string{"same_event_zero_frame", "zero_flush_in_release", "swap_to_B", "stable_source"} {
-		t.Run(mode, func(t *testing.T) {
-			expA := ui.NewSignal(false)
-			expB := ui.NewSignal(false)
-			activeExp := ui.NewSignal(expA)
-			groupA := card.NewToolGroupState()
-			groupA.SetOpen(false)
-			groupB := card.NewToolGroupState()
-			groupB.SetOpen(false)
-			activeGroup := ui.NewSignal(groupA)
-
-			armedZeroFlush := false
-			h := testkit.New(t, func() {
-				root := ui.Column().Style(s.Width(420), s.Padding(12), s.Gap(8))
-				root.ObserveInput(func(in ui.InputEvent) {
-					if mode == "zero_flush_in_release" && armedZeroFlush && in.Kind == ui.InputPointerUp && in.Button == 0 {
-						armedZeroFlush = false
-						activeExp.Set(nil)
-						activeExp.Set(expA)
-						activeGroup.Set(nil)
-						activeGroup.Set(groupA)
-					}
-					if in.Kind == ui.InputKeyDown && in.Key == ui.KeyF2 {
-						switch mode {
-						case "same_event_zero_frame":
-							activeExp.Set(nil)
-							activeExp.Set(expA)
-							activeGroup.Set(nil)
-							activeGroup.Set(groupA)
-						case "swap_to_B":
-							activeExp.Set(expB)
-							activeGroup.Set(groupB)
-						}
-					}
-				})
-				root.Children(func() {
-					card.ExpandableCard(expA, card.ExpandableCardOptions{
-						ExpandedFunc: activeExp.Get,
-						Title:        "BatchCard",
-						ReduceMotion: true,
-					}, func() { ui.Text("Body") })
-					card.ToolGroup(groupA, card.ToolGroupOptions{
-						StateFunc:     activeGroup.Get,
-						FollowingText: true,
-						Header:        card.ToolCallOptions{Name: "BatchGroup", Summary: "2 calls", Status: "Done", ReduceMotion: true},
-						Rows:          func() { ui.Text("Row") },
-					})
-				})
-			}, testkit.WithSize(460, 240))
-			tt := h.Tester
-
-			cardNode, ok := tt.AccessByRole(ui.RoleDisclosure, "BatchCard")
-			if !ok {
-				t.Fatal("missing BatchCard")
-			}
-			cardPt := rectCenter(cardNode.Bounds)
-			tt.Press(cardPt, 0)
-			if mode == "zero_flush_in_release" {
-				armedZeroFlush = true
-			} else if mode != "stable_source" {
-				// Fires real SDK InputKeyDown inside one reactive.Handle batch; zero tt.Frame()!
-				tt.KeyPress(0, ui.KeyF2)
-			}
-			tt.Release(cardPt)
-
-			wantCard := mode == "stable_source"
-			if expA.Peek() != wantCard || expB.Peek() {
-				t.Fatalf("%s: ExpandableCard expA=%v expB=%v, want expA=%v expB=false", mode, expA.Peek(), expB.Peek(), wantCard)
-			}
-
-			// Reset for ToolGroup test.
-			activeGroup.Set(groupA)
-			tt.Frame()
-			groupNode, ok := tt.AccessByRole(ui.RoleDisclosure, "BatchGroup 2 calls Done")
-			if !ok {
-				t.Fatal("missing BatchGroup")
-			}
-			groupPt := rectCenter(groupNode.Bounds)
-			tt.Press(groupPt, 0)
-			if mode == "zero_flush_in_release" {
-				armedZeroFlush = true
-			} else if mode != "stable_source" {
-				tt.KeyPress(0, ui.KeyF2)
-			}
-			tt.Release(groupPt)
-
-			wantGroup := mode == "stable_source"
-			if groupA.IsOpen() != wantGroup || groupB.IsOpen() {
-				t.Fatalf("%s: ToolGroup groupA=%v groupB=%v, want groupA=%v groupB=false", mode, groupA.IsOpen(), groupB.IsOpen(), wantGroup)
-			}
-		})
-	}
-}
-
-func TestCardStandaloneHeaderSelfDisabledStopsDelegatedPixelFields(t *testing.T) {
+func TestCardDisabledStopsDelegatedPixelFields(t *testing.T) {
 	for _, field := range []string{"RetryField", "CompactionField"} {
 		t.Run(field+"_static_disabled", func(t *testing.T) {
 			opts := card.ToolCallOptions{
-				Name:     "Run",
-				Summary:  "waiting",
-				Status:   "Busy",
-				Busy:     true,
-				Disabled: true,
+				Name:    prop.Str("Run"),
+				Summary: prop.Str("waiting"),
+				Status:  prop.Str("Busy"),
+				Busy:    prop.True,
 			}
 			if field == "RetryField" {
-				opts.RetryField = true
+				opts.RetryField = prop.True
 			} else {
-				opts.CompactionField = true
+				opts.CompactionField = prop.True
 			}
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(360), s.Padding(8)).Children(func() {
-					card.ToolCallHeader(nil, opts)
+					card.ToolCall(nil, opts).Disabled(true)
 				})
 			}, testkit.WithSize(400, 90))
 			tt := h.Tester
@@ -676,20 +431,19 @@ func TestCardStandaloneHeaderSelfDisabledStopsDelegatedPixelFields(t *testing.T)
 		t.Run(field+"_dynamic_toggle_and_resume", func(t *testing.T) {
 			dis := ui.NewSignal(false)
 			opts := card.ToolCallOptions{
-				Name:         "Run",
-				Summary:      "waiting",
-				Status:       "Busy",
-				Busy:         true,
-				DisabledFunc: dis.Get,
+				Name:    prop.Str("Run"),
+				Summary: prop.Str("waiting"),
+				Status:  prop.Str("Busy"),
+				Busy:    prop.True,
 			}
 			if field == "RetryField" {
-				opts.RetryField = true
+				opts.RetryField = prop.True
 			} else {
-				opts.CompactionField = true
+				opts.CompactionField = prop.True
 			}
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(360), s.Padding(8)).Children(func() {
-					card.ToolCallHeader(nil, opts)
+					card.ToolCall(nil, opts).Disabled(dis)
 				})
 			}, testkit.WithSize(400, 90))
 			tt := h.Tester
@@ -701,22 +455,22 @@ func TestCardStandaloneHeaderSelfDisabledStopsDelegatedPixelFields(t *testing.T)
 				t.Fatalf("%s was not animating before disable", field)
 			}
 
-			// Self-disable: must stop renewing (drain any single pending SDK cadence tick if needed, then zero over 2s).
+			// Disable: must stop renewing (drain any single pending SDK cadence tick if needed, then zero over 2s).
 			dis.Set(true)
 			tt.Frame()
 			tt.Advance(60 * time.Millisecond)
 			if tt.Timers() != 0 || tt.Animating() || tt.FrameRequested() {
-				t.Fatalf("%s self-disabled did not stop: timers=%d anim=%v req=%v",
+				t.Fatalf("%s disabled did not stop: timers=%d anim=%v req=%v",
 					field, tt.Timers(), tt.Animating(), tt.FrameRequested())
 			}
 			frozen := bytes.Clone(tt.Image().Pix)
 			tt.Advance(2 * time.Second)
 			if tt.Timers() != 0 || tt.Animating() || tt.FrameRequested() {
-				t.Fatalf("%s self-disabled renewed over 2s: timers=%d anim=%v req=%v",
+				t.Fatalf("%s disabled renewed over 2s: timers=%d anim=%v req=%v",
 					field, tt.Timers(), tt.Animating(), tt.FrameRequested())
 			}
 			if !bytes.Equal(frozen, tt.Image().Pix) {
-				t.Fatalf("%s pixels changed while self-disabled", field)
+				t.Fatalf("%s pixels changed while disabled", field)
 			}
 
 			// Re-enable: motion resumes cleanly.
@@ -731,86 +485,6 @@ func TestCardStandaloneHeaderSelfDisabledStopsDelegatedPixelFields(t *testing.T)
 	}
 }
 
-func TestCardStandaloneHeaderDynamicNilClearsDisclosureAndFocus(t *testing.T) {
-	staticExp := ui.NewSignal(false)
-	expA := ui.NewSignal(false)
-	dynExp := ui.NewSignal[*ui.Signal[bool]](nil)
-	var headerEl ui.Element
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(380), s.Padding(12), s.Gap(8)).Children(func() {
-			ui.ButtonBase().Label("Before").Style(s.Width(80), s.Height(24))
-			headerEl = card.ToolCallHeader(staticExp, card.ToolCallOptions{
-				ExpandedFunc: dynExp.Get,
-				Name:         "DynHead",
-				Summary:      "info.go",
-				Status:       "Done",
-				Succeeded:    true,
-				ReduceMotion: true,
-			})
-			ui.ButtonBase().Label("After").Style(s.Width(80), s.Height(24))
-		})
-	}, testkit.WithSize(420, 140))
-	tt := h.Tester
-
-	// Initially nil: no RoleDisclosure, child text remains readable, Tab skips header, direct Focus fails, Space does not mutate staticExp.
-	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "DynHead info.go Done"); ok {
-		t.Fatal("standalone header with nil ExpandedFunc exposed RoleDisclosure")
-	}
-	if !tt.HasText("DynHead") || !tt.HasText("info.go") {
-		t.Fatal("standalone header with nil ExpandedFunc hid readable child text")
-	}
-	headerEl.Focus()
-	tt.Frame()
-	if headerEl.Focused() {
-		t.Fatal("direct Focus succeeded on standalone header when ExpandedFunc returned nil")
-	}
-	tt.Key(0, ui.KeyTab) // Before
-	tt.Key(0, ui.KeyTab) // Must skip DynHead and land on After
-	if headerEl.Focused() {
-		t.Fatal("Tab focused standalone header when ExpandedFunc returned nil")
-	}
-	tt.Key(0, ui.KeySpace)
-	if staticExp.Peek() {
-		t.Fatal("static fallback expanded signal was mutated when ExpandedFunc returned nil")
-	}
-
-	// nil -> A: exposes RoleDisclosure, accepts Focus and Space.
-	dynExp.Set(expA)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "DynHead info.go Done"); !ok {
-		t.Fatal("standalone header did not restore RoleDisclosure when ExpandedFunc became non-nil")
-	}
-	headerEl.Focus()
-	tt.Frame()
-	if !headerEl.Focused() {
-		t.Fatal("direct Focus failed after ExpandedFunc became non-nil")
-	}
-	tt.Key(0, ui.KeySpace)
-	if !expA.Peek() || staticExp.Peek() {
-		t.Fatalf("Space toggle failed on expA: expA=%v staticExp=%v", expA.Peek(), staticExp.Peek())
-	}
-
-	// A -> nil: clears RoleDisclosure, blurs focus, ignores direct Focus and Space.
-	dynExp.Set(nil)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "DynHead info.go Done"); ok {
-		t.Fatal("standalone header retained RoleDisclosure after A -> nil")
-	}
-	if headerEl.Focused() {
-		t.Fatal("standalone header retained focus after A -> nil")
-	}
-	headerEl.Focus()
-	tt.Frame()
-	if headerEl.Focused() {
-		t.Fatal("direct Focus succeeded after A -> nil")
-	}
-	tt.Key(0, ui.KeySpace)
-	if !expA.Peek() || staticExp.Peek() {
-		t.Fatalf("Space mutated signal after A -> nil: expA=%v staticExp=%v", expA.Peek(), staticExp.Peek())
-	}
-}
-
 func TestCardCaptureStealResetsPressedVisualState(t *testing.T) {
 	for _, button := range []int{1, 2} {
 		t.Run(fmt.Sprintf("button_%d", button), func(t *testing.T) {
@@ -818,24 +492,25 @@ func TestCardCaptureStealResetsPressedVisualState(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(420), s.Padding(12), s.Gap(12)).Children(func() {
 					card.ToolCall(nil, card.ToolCallOptions{
-						Style:        card.ToolCallOutlined,
-						Name:         "Edit",
-						Summary:      "target.go",
-						Status:       "Done",
-						Succeeded:    true,
-						ReduceMotion: true,
+						Style:     card.ToolCallOutlined,
+						Name:      prop.Str("Edit"),
+						Summary:   prop.Str("target.go"),
+						Status:    prop.Str("Done"),
+						Succeeded: prop.True,
 						OnOpenSummary: func() {
 							sumClicks++
 						},
-						TrailingAction: &card.ToolCallAction{
-							Icon:    icons.ExternalLink(),
-							Label:   "Jump",
-							OnClick: func() { trailClicks++ },
+						TrailingAction: func() *card.ToolCallAction {
+							return &card.ToolCallAction{
+								Icon:    icons.ExternalLink(),
+								Label:   "Jump",
+								OnClick: func() { trailClicks++ },
+							}
 						},
 					})
 					ui.ButtonBase().Label("StealB").Style(s.Width(80), s.Height(24))
 				})
-			}, testkit.WithSize(460, 160))
+			}, testkit.WithSize(460, 160), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			sumNode, ok := tt.AccessByRole(ui.RoleButton, "target.go")

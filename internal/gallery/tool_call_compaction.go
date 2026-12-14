@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // These are the last reported context usage before the compact request and the
@@ -67,7 +68,7 @@ func (r *compactionReplay) render(width float32, m inventoryMaterial, prefs *too
 		return delay
 	})
 	running := ui.NewMemo(func() bool { return elapsedTime.Get() < duration })
-	r.reading.render(running.Get, func(busy bool) card.ToolCallOptions {
+	r.reading.render(prefs, running.Get, func(busy bool) card.ToolCallOptions {
 		return compactionOptions(width, record.Before, record.After, duration, busy, prefs, func() { r.restart = true; tick() })
 	}, elapsedTime.Get)
 }
@@ -77,7 +78,7 @@ type compactionDisclosure struct {
 	running bool
 }
 
-func (d *compactionDisclosure) render(busy func() bool, options func(bool) card.ToolCallOptions, elapsed func() time.Duration) {
+func (d *compactionDisclosure) render(prefs *toolCallIconSettings, busy func() bool, options func(bool) card.ToolCallOptions, elapsed func() time.Duration) {
 	open := toolOpen(&d.open)
 	ui.Watch(busy, func(on, _ bool) {
 		if d.running && !on {
@@ -86,22 +87,28 @@ func (d *compactionDisclosure) render(busy func() bool, options func(bool) card.
 		d.running = on
 	})
 	o := toolReceipt(func() card.ToolCallOptions { return options(busy()) })
-	o.DetailFunc = func() func() { return options(busy()).Detail }
-	o.ElapsedFunc = func() string { return toolCallElapsed(elapsed()) }
-	card.ToolCall(open, o)
+	o.Detail = func() {
+		ui.DynamicOn(busy, func(running bool) {
+			if body := options(running).Detail; body != nil {
+				body()
+			}
+		})
+	}
+	o.Elapsed = func() string { return toolCallElapsed(elapsed()) }
+	prefs.mountToolCall("system", open, o)
 }
 
 func compactionOptions(width float32, before, after int, elapsed time.Duration, running bool, prefs *toolCallIconSettings, onReplay func()) card.ToolCallOptions {
 	c := ui.Current()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	o := card.ToolCallOptions{
-		StyleFunc: prefs.readCardStyle, NameWidth: width, Name: text("callHeadCompactName"),
-		Icon: icons.Layers(), IconColorFunc: prefs.iconColor("system"), BusyIconAccentFunc: prefs.readBusyAccent, CompactionField: true,
-		Summary: compactionShort(before) + " → " + compactionShort(after), Status: text("callDone"), Succeeded: !running,
-		Elapsed: toolCallElapsed(elapsed), Busy: running, HideStatusText: true,
+		NameWidth: width, Name: prop.Str(text("callHeadCompactName")),
+		Icon: icons.Layers(), BusyIconAccent: prefs.readBusyAccent, CompactionField: prop.True,
+		Summary: prop.Str(compactionShort(before) + " → " + compactionShort(after)), Status: prop.Str(text("callDone")), Succeeded: prop.Flag(!running),
+		Elapsed: prop.Str(toolCallElapsed(elapsed)), Busy: prop.Flag(running), HideStatusText: prop.True,
 	}
 	if running {
-		o.Summary, o.Status = text("callCompactActive"), text("callBusy")
+		o.Summary, o.Status = prop.Str(text("callCompactActive")), prop.Str(text("callBusy"))
 	}
 	o.Detail = func() { renderCompactionReading(before, after, running, onReplay) }
 	return o

@@ -6,7 +6,6 @@
     },
     "no_async_in_public_constraints": {
       "packages": {
-        "ui/keybindings": 1,
         "ui/meter": 1,
         "ui/quotapool": 1
       }
@@ -14,14 +13,10 @@
     "no_component_reduce_motion_field": {
       "packages": {
         "ui/appearance": 4,
-        "ui/card": 4,
         "ui/composer": 5,
-        "ui/keybindings": 2,
         "ui/markdowneditor": 2,
         "ui/meter": 10,
-        "ui/pathpicker": 2,
         "ui/quotapool": 6,
-        "ui/settings": 16,
         "ui/taskcard": 2,
         "ui/threadpanel": 20
       }
@@ -31,15 +26,10 @@
         "internal/uishared/mount": 9,
         "internal/uishared/paintutil": 30,
         "ui/appearance": 3,
-        "ui/card": 3,
-        "ui/codeeditor": 3,
         "ui/composer": 5,
-        "ui/keybindings": 14,
         "ui/markdowneditor": 4,
         "ui/meter": 3,
-        "ui/pathpicker": 2,
         "ui/quotapool": 10,
-        "ui/settings": 17,
         "ui/taskcard": 7,
         "ui/threadpanel": 5
       }
@@ -64,15 +54,10 @@
     "no_named_struct_reactive_helper": {
       "packages": {
         "ui/appearance": 7,
-        "ui/card": 19,
-        "ui/codeeditor": 3,
         "ui/composer": 8,
-        "ui/keybindings": 3,
         "ui/markdowneditor": 8,
         "ui/meter": 49,
-        "ui/pathpicker": 4,
         "ui/quotapool": 6,
-        "ui/settings": 10,
         "ui/taskcard": 3,
         "ui/threadpanel": 12
       }
@@ -86,15 +71,10 @@
         "internal/uishared/navrow": 2,
         "internal/uishared/paintutil": 4,
         "ui/appearance": 6,
-        "ui/card": 12,
-        "ui/codeeditor": 14,
         "ui/composer": 20,
-        "ui/keybindings": 2,
-        "ui/markdowneditor": 25,
+        "ui/markdowneditor": 24,
         "ui/meter": 16,
-        "ui/pathpicker": 5,
         "ui/quotapool": 18,
-        "ui/settings": 3,
         "ui/taskcard": 1,
         "ui/threadpanel": 32
       }
@@ -105,15 +85,10 @@
     "no_public_func_option_field": {
       "packages": {
         "ui/appearance": 27,
-        "ui/card": 67,
-        "ui/codeeditor": 16,
         "ui/composer": 8,
-        "ui/keybindings": 10,
         "ui/markdowneditor": 16,
         "ui/meter": 59,
-        "ui/pathpicker": 30,
         "ui/quotapool": 37,
-        "ui/settings": 78,
         "ui/taskcard": 15,
         "ui/threadpanel": 7
       }
@@ -125,13 +100,10 @@
     },
     "no_token_only_style_dynamic": {
       "packages": {
-        "ui/card": 3,
         "ui/composer": 13,
-        "ui/keybindings": 20,
         "ui/markdowneditor": 5,
         "ui/meter": 2,
         "ui/quotapool": 3,
-        "ui/settings": 13,
         "ui/taskcard": 6,
         "ui/theme": 1,
         "ui/threadpanel": 1

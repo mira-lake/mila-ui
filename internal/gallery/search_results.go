@@ -296,7 +296,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 							var selected ui.Element
 							body := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 							body.Children(func() {
-								selected = codeeditor.CodeEditor(reader, codeeditor.Options{Title: p.Document.Title(), Label: text("Preview"), HeightFunc: func() float32 { return p.Height() - 28 }, Style: codeStyle, HideHeader: true})
+								selected = codeeditor.CodeEditor(reader, codeeditor.Options{Title: prop.Str(p.Document.Title()), Label: prop.Str(text("Preview")), Style: codeStyle, HideHeader: true}).Style(style.Height(func() style.Length { return style.Px(p.Height() - 28) }))
 							})
 							searchresults.FadePreview(body, p.Reveal)
 							return selected
@@ -321,7 +321,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 					}))
 					ui.Text(doc.Path()).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).Tooltip(doc.Path())
 				})
-				source := codeeditor.CodeEditor(r.Source, codeeditor.Options{Title: doc.Title(), Label: text("Source"), Height: 380, Style: codeStyle, Controls: true, Copy: true})
+				source := codeeditor.CodeEditor(r.Source, codeeditor.Options{Title: prop.Str(doc.Title()), Label: prop.Str(text("Source")), Height: 380, Style: codeStyle, Controls: true, Copy: true})
 				if d.FocusSource {
 					source.AutoFocus()
 					d.FocusSource = false
@@ -385,10 +385,12 @@ func searchResultsCatalogEntry() CatalogEntry {
 
 const searchResultsUsage = `import (
  "fmt"
+ "github.com/egoist/mygo/style"
  "github.com/egoist/mygo/ui"
  "github.com/egoist/mygo/ui/editor"
- "github.com/mira-lake/mila-ui/ui/searchresults"
  "github.com/mira-lake/mila-ui/ui/codeeditor"
+ "github.com/mira-lake/mila-ui/ui/prop"
+ "github.com/mira-lake/mila-ui/ui/searchresults"
 )
 type SearchWorkspace struct {
  Results searchresults.State
@@ -417,7 +419,7 @@ func (m *SearchWorkspace) View(parentWidth float32) {
     m.Reader.Select(at.Start,at.End)
     m.Reader.Refresh()
    })
-   return codeeditor.CodeEditor(&m.Reader,codeeditor.Options{HeightFunc:func() float32 {return p.Height()-62},Title:m.Document.Title()})
+   return codeeditor.CodeEditor(&m.Reader,codeeditor.Options{Title:prop.Str(m.Document.Title())}).Style(style.Height(func() style.Length {return style.Px(p.Height()-62)}))
   },
  })
 }`

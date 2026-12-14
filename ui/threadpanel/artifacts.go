@@ -664,7 +664,7 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 	frame := ui.Column().Key("provenance-card").Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro, theme.SpaceTight))
 	frame.Style(tok.PanelStyle()).Children(func() {
 		card.ExpandableCard(fieldSignal(state.ProvenanceOpen), card.ExpandableCardOptions{
-			Title:             sourceHeading,
+			Title:             prop.Str(sourceHeading),
 			Flat:              true,
 			LeadingDisclosure: true,
 			Summary: func() {

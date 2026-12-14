@@ -1,91 +1,50 @@
 package card
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// expansion shares one publication between the disclosure and its actions.
-// A repeated owner still invalidates a press that began before the update.
-type expansion struct {
-	owner ui.Reader[mount.Owner[*ui.Signal[bool]]]
-}
-
-func trackExpansion(value *ui.Signal[bool], read func() *ui.Signal[bool]) expansion {
-	if read != nil {
-		return expansion{mount.TrackOwner(read)}
+// observeHostDisabled mounts a passive layout-and-transform probe on root
+// without touching root's own Disabled binding. The returned reader updates
+// during layout before paint so active transitions settle on the same frame,
+// while the synchronous check reads inherited disabled state immediately inside
+// input handlers before layout runs.
+func observeHostDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
+	probe, ok := paintutil.PassiveLeaf(root, paintutil.WatchDisabledStyle)
+	if !ok {
+		return readers.FlagOf(prop.False), func() bool { return !root.Valid() }
 	}
-	return expansion{mount.StaticOwner(value)}
-}
-
-// Get tracks the current expansion signal, including owner changes.
-func (e expansion) Get() *ui.Signal[bool] { return e.owner.Get().Value }
-
-// Peek samples the expansion signal without subscribing the caller.
-func (e expansion) Peek() *ui.Signal[bool] { return e.owner.Peek().Value }
-
-// syncDisableWatcher lazily starts a FrameLoop ONLY while a transition is
-// active, keeping mount and idle frames completely free of frame-loop wakes.
-// When active, it runs before layout and paint; if syncDisabled() becomes true,
-// it synchronously invokes onDisabled so active transitions settle on that
-// exact frame with zero trailing frame requests or timers, then stops itself.
-type syncDisableWatcher struct {
-	alive        *bool
-	isActive     func() bool
-	syncDisabled func() bool
-	onDisabled   func()
-	loop         *ui.FrameLoop
-}
-
-func newSyncDisableWatcher(alive *bool, isActive func() bool, syncDisabled func() bool, onDisabled func()) *syncDisableWatcher {
-	w := &syncDisableWatcher{
-		alive:        alive,
-		isActive:     isActive,
-		syncDisabled: syncDisabled,
-		onDisabled:   onDisabled,
-	}
-	ui.OnCleanup(w.dispose)
-	return w
-}
-
-func (w *syncDisableWatcher) dispose() {
-	if w.loop != nil {
-		w.loop.Stop()
-		w.loop = nil
-	}
-}
-
-// Start starts checking for changes in inherited availability.
-func (w *syncDisableWatcher) Start() {
-	if w == nil || !*w.alive {
-		return
-	}
-	if w.loop != nil {
-		w.loop.Start()
-		if w.loop.Running() {
-			return
-		}
-	}
-	w.loop = ui.OnFrame(func(_ ui.Frame) bool {
-		if !*w.alive || !w.isActive() {
-			return false
-		}
-		if w.syncDisabled() {
-			w.onDisabled()
-			return false
-		}
-		return true
+	sz := probe.Size()
+	reactive := ui.NewMemo(func() bool {
+		return sz.Get().Width > 0
 	})
+	syncCheck := func() bool {
+		if !root.Valid() || !probe.Valid() {
+			return true
+		}
+		if _, _, ok := root.WindowToLocal(0, 0); ok {
+			return paintutil.DisabledNow(root, probe)
+		}
+		return reactive.Peek()
+	}
+	ui.OnCleanup(func() {
+		root = ui.Element{}
+		probe = ui.Element{}
+	})
+	return reactive, syncCheck
 }
 
-func applyTopHairline(owner ui.Element, tokens ui.Reader[*theme.Tokens], enabled func() bool) {
+func applyTopHairline(owner ui.Element, tokens ui.Reader[*theme.Tokens]) {
 	if !owner.Valid() {
 		return
 	}
 	owner.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if enabled != nil && !ui.Untrack(enabled) {
+		if r.W <= 0 || r.H <= 0 {
 			return
 		}
 		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
@@ -94,23 +53,19 @@ func applyTopHairline(owner ui.Element, tokens ui.Reader[*theme.Tokens], enabled
 	})
 }
 
-// Keep the caller's Disabled binding on the root independent of the
-// component's own state. Static cards need no reactive input binding.
-func cardHost(root ui.Element, disabled func() bool, dynamic bool) *paintutil.HostProbe {
-	if dynamic {
-		root.AccessDisabled(disabled)
-	} else if disabled() {
-		root.AccessDisabled(true)
-	}
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.AttachLeaf(root)
-	return probe
+func bindTokenRepaint(el ui.Element, alive *bool, tokens ui.Reader[*theme.Tokens]) {
+	initialized := false
+	readers.WatchUint64(func() uint64 {
+		return paintutil.TokenStamp(tokens.Get())
+	}, func(_, _ uint64) {
+		if initialized && *alive && el.Valid() {
+			el.Repaint()
+		}
+		initialized = true
+	})
+	ui.OnCleanup(func() { el = ui.Element{} })
 }
 
-func disableLayer(layer ui.Element, disabled func() bool, dynamic bool) {
-	if dynamic {
-		layer.Disabled(disabled)
-	} else if disabled() {
-		layer.Disabled(true)
-	}
+func packColor(col s.Color) uint64 {
+	return uint64(col.R) | uint64(col.G)<<8 | uint64(col.B)<<16 | uint64(col.A)<<24
 }

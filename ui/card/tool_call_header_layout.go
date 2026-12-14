@@ -4,11 +4,12 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,7 +22,7 @@ func styleToolHeader(
 		tok := tokens.Get()
 		hs := hsMemo.Get()
 		attrs := []s.Attr{radius(hs.ShowingDetail)}
-		if hs.Disclose && !env.ownDisabled.Get() {
+		if hs.Disclose {
 			attrs = append(attrs, s.Cursor(s.CursorPointer))
 			if !env.reduced.Get() && !env.winHidden.Get() {
 				attrs = append(attrs, ui.Animate(&ui.Transition{Animation: toolCallHoverMotion, Colors: true}))
@@ -34,6 +35,7 @@ func styleToolHeader(
 		} else {
 			attrs = append(attrs, s.Background(s.Transparent))
 		}
+		attrs = append(attrs, s.Disabled(s.Cursor(s.CursorDefault), s.Background(s.Transparent)))
 		return s.Of(attrs...)
 	}))
 
@@ -54,12 +56,13 @@ func styleToolHeader(
 			}),
 		).PassThrough(true).IgnoreInput(true).AccessHidden(true).Hidden(func() bool {
 			tok := tokens.Get()
-			if !tok.Traits.StrokeElevation || !hsMemo.Get().Disclose || env.ownDisabled.Get() {
+			if !tok.Traits.StrokeElevation || !hsMemo.Get().Disclose || env.disabled.Get() {
 				return true
 			}
 			return !hoveredMemo.Get() && !(head.Valid() && head.FocusVisible())
 		})
 	})
+	ui.OnCleanup(func() { head = ui.Element{} })
 }
 
 // Group headers measure their count and filters separately. Only single calls
@@ -79,14 +82,14 @@ func (l *toolHeaderLayout) metrics(hs *cardcore.HeaderState) cardcore.GroupSumma
 	return cardcore.ResolveGroupSummaryMetrics(l.hasFilters, hs.ShowFailure, l.compactGroup.Get())
 }
 
-func (l *toolHeaderLayout) displayStatus(readStatus func() string) ui.Reader[string] {
+func (l *toolHeaderLayout) displayStatus(status prop.Text) ui.Reader[string] {
 	return ui.NewMemo(func() string {
 		if !l.group(l.state.Get()) {
 			if ds := l.row.Get().DisplayStatus; ds != "" {
 				return ds
 			}
 		}
-		return readStatus()
+		return prop.ReadText(status)
 	})
 }
 
@@ -126,11 +129,11 @@ func (l *toolHeaderLayout) hideName() bool {
 	return !l.group(l.state.Get()) && l.row.Get().HideName
 }
 
-func (l *toolHeaderLayout) compactTooltip(head, target ui.Element, active func() bool, text func() string) {
+func (l *toolHeaderLayout) compactTooltip(head, target ui.Element, active func() bool, text prop.Text) {
 	if !l.split {
 		target.Tooltip(func() string {
 			if active() {
-				return text()
+				return prop.ReadText(text)
 			}
 			return ""
 		})
@@ -140,17 +143,26 @@ func (l *toolHeaderLayout) compactTooltip(head, target ui.Element, active func()
 	// its hover chain, with no press handler or focus stop of its own.
 	head.Children(func() {
 		ui.Show(active, func() {
-			ui.Box().Style(paintutil.CanvasStyle).
+			box := ui.Box().Style(paintutil.CanvasStyle).
 				AccessHidden(true).
 				HitTest(func(x, y float32, _ ui.Rect) bool {
-					return target.LayoutBounds().Contains(ui.Point{X: x, Y: y})
-				}).Tooltip(text)
+					if !target.Valid() {
+						return false
+					}
+					b := target.LayoutBounds()
+					return !b.Empty() && b.Contains(ui.Point{X: x, Y: y})
+				})
+			mount.BindTooltip(box, text)
 		})
+	})
+	ui.OnCleanup(func() {
+		head = ui.Element{}
+		target = ui.Element{}
 	})
 }
 
 func (l *toolHeaderLayout) mountIcon(
-	readIcon func() *ui.SVG, colorsMemo ui.Reader[*toolHeaderColors],
+	icon *ui.SVG, colorsMemo ui.Reader[*toolHeaderColors],
 	resolvePaintIconInk func(*ui.Painter, *theme.Tokens) s.Color,
 	visualBusyMemo, iconHoveredMemo ui.Reader[bool], env toolCallActivityEnv,
 ) ui.Element {
@@ -163,7 +175,7 @@ func (l *toolHeaderLayout) mountIcon(
 	).IgnoreInput(l.split)
 	iconWrap.Children(func() {
 		mountToolCallIcon(
-			readIcon,
+			icon,
 			func() s.Color { return colorsMemo.Get().iconInk },
 			resolvePaintIconInk,
 			visualBusyMemo.Get,
@@ -176,11 +188,11 @@ func (l *toolHeaderLayout) mountIcon(
 }
 
 func (l *toolHeaderLayout) mountName(
-	readName func() string, readNameWidth func() float32, colorsMemo ui.Reader[*toolHeaderColors], env toolCallActivityEnv,
+	name prop.Text, nameWidth float32, colorsMemo ui.Reader[*toolHeaderColors], env toolCallActivityEnv,
 ) {
-	c, tokens := env.c, env.tokens
+	tokens := env.tokens
 	var nameMeasure textmeasure.Single
-	ui.Text(readName).Style(
+	mount.Text(name,
 		s.MinWidth(0),
 		s.SingleLine(true),
 		s.Ellipsis("…"),
@@ -192,19 +204,23 @@ func (l *toolHeaderLayout) mountName(
 			base := s.Of(s.FontSize(tok.Typography.Label), s.TextColor(col.nameInk))
 			if l.group(hs) {
 				metrics := l.metrics(hs)
-				measured := cardcore.CeilNonNegWidth(nameMeasure.MeasureIn(c, textmeasure.Key{
-					Text:   readName(),
-					Font:   tok.Typography.UIFont,
-					Size:   tok.Typography.Label,
-					Weight: s.Semibold,
-				})) + 2
-				if nw := readNameWidth(); cardcore.IsValidWidth(nw) {
-					measured = min(nw, measured)
+				ctx := env.ctx()
+				var measured float32
+				if ctx != nil {
+					measured = cardcore.CeilNonNegWidth(nameMeasure.MeasureIn(ctx, textmeasure.Key{
+						Text:   prop.ReadText(name),
+						Font:   tok.Typography.UIFont,
+						Size:   tok.Typography.Label,
+						Weight: s.Semibold,
+					})) + 2
+				}
+				if cardcore.IsValidWidth(nameWidth) {
+					measured = min(nameWidth, measured)
 				}
 				return s.Of(base, s.Width(measured), s.MaxWidth(s.Percent(metrics.MaxNamePct)))
 			}
 			rp := l.row.Get()
-			nw := readNameWidth()
+			nw := nameWidth
 			if !cardcore.IsValidWidth(nw) {
 				nw = cardcore.DefaultNameWidth
 			}
@@ -217,7 +233,7 @@ func (l *toolHeaderLayout) mountName(
 				return s.Of(base, s.Width(nw), s.MaxWidth(s.Percent(30)))
 			}
 		}),
-	).IgnoreInput(l.split).TooltipTruncated().Hidden(l.hideName)
+	).IgnoreInput(l.split).TooltipTruncated().Hidden(func() bool { return l.hideName() })
 }
 
 func (l *toolHeaderLayout) mountPill(
@@ -276,8 +292,11 @@ func (l *toolHeaderLayout) mountPill(
 	return pill
 }
 
-func (l *toolHeaderLayout) mountElapsed(readElapsed func() string, tokens ui.Reader[*theme.Tokens]) {
-	ui.Text(readElapsed).Style(
+func (l *toolHeaderLayout) mountElapsed(elapsed prop.Text, tokens ui.Reader[*theme.Tokens]) {
+	if elapsed == nil {
+		return
+	}
+	ui.Text(elapsed).Style(
 		s.FontFeatures("tnum"),
 		s.TextAlign(s.End),
 		s.SingleLine(true),
@@ -302,24 +321,20 @@ func (l *toolHeaderLayout) mountElapsed(readElapsed func() string, tokens ui.Rea
 			}
 			return s.Of(attrs...)
 		}),
-	).IgnoreInput(l.split).TooltipTruncated().Hidden(func() bool { return readElapsed() == "" })
+	).IgnoreInput(l.split).TooltipTruncated().Hidden(func() bool { return elapsed() == "" })
 }
 
 type toolHeaderMetadata struct {
-	read    func() readers.Slot
-	dynamic bool
-	width   *ui.Signal[float32]
+	build func()
+	width *ui.Signal[float32]
 }
 
-func newToolHeaderMetadata(o *ToolCallOptions) *toolHeaderMetadata {
-	if o.HeaderMetadata == nil && o.HeaderMetadataFunc == nil {
+func newToolHeaderMetadata(build func()) *toolHeaderMetadata {
+	if build == nil {
 		return nil
 	}
-	read, dynamic := readers.SlotSource(o.HeaderMetadata, o.HeaderMetadataFunc)
-	return &toolHeaderMetadata{read: read, dynamic: dynamic, width: ui.NewSignal[float32](0).OwnedWrite()}
+	return &toolHeaderMetadata{build: build, width: ui.NewSignal[float32](0).OwnedWrite()}
 }
-
-func (m *toolHeaderMetadata) present() bool { return m != nil && m.read().Build != nil }
 
 func (m *toolHeaderMetadata) measuredWidth() float32 {
 	if m == nil {
@@ -336,15 +351,10 @@ func (m *toolHeaderMetadata) mount(alive *bool) {
 		s.NoShrink(true),
 		s.Gap(4),
 		s.Align(s.Center),
-	).IgnoreInput(true).Hidden(func() bool { return !m.present() })
-	metadata.Children(func() {
-		mountVersionedSlot(m.read, m.dynamic)
-	})
+	).IgnoreInput(true)
+	metadata.Children(m.build)
 	metaSize := metadata.Size()
 	ui.Watch(func() float32 {
-		if !m.present() {
-			return 0
-		}
 		return cardcore.CeilNonNegWidth(metaSize.Get().Width)
 	}, func(w, _ float32) {
 		if *alive {
@@ -354,10 +364,10 @@ func (m *toolHeaderMetadata) mount(alive *bool) {
 }
 
 func mountToolHeaderChevron(
-	canEverDisclose bool, discloseMemo ui.Reader[bool], opennessReader ui.Reader[float32],
+	canDisclose bool, opennessReader ui.Reader[float32],
 	colorsMemo ui.Reader[*toolHeaderColors], splitLayer bool,
 ) {
-	if canEverDisclose {
+	if canDisclose {
 		ui.Icon(func() *ui.SVG {
 			useDown, _ := cardcore.DisclosureChevron(opennessReader.Get())
 			if useDown {
@@ -375,17 +385,15 @@ func mountToolHeaderChevron(
 				_, angle := cardcore.DisclosureChevron(opennessReader.Get())
 				return angle
 			}),
-		).IgnoreInput(splitLayer).AccessHidden(true).Hidden(func() bool { return !discloseMemo.Get() })
-
-		ui.Box().Style(s.Width(13), s.Height(13), s.NoShrink(true)).AccessHidden(true).Hidden(discloseMemo.Get)
-	} else {
-		ui.Box().Style(s.Width(13), s.Height(13), s.NoShrink(true)).AccessHidden(true)
+		).IgnoreInput(splitLayer).AccessHidden(true)
+		return
 	}
+	ui.Box().Style(s.Width(13), s.Height(13), s.NoShrink(true)).AccessHidden(true)
 }
 
 func (l *toolHeaderLayout) mountCallSummary(
 	colorsMemo ui.Reader[*toolHeaderColors], summarySwap *motion.TextSwapController,
-	actions *toolHeaderActions, readFailureText func() string, env toolCallActivityEnv,
+	actions *toolHeaderActions, failureText prop.Text, env toolCallActivityEnv,
 ) {
 	tokens := env.tokens
 	summaryRow := ui.Row().Style(
@@ -434,42 +442,40 @@ func (l *toolHeaderLayout) mountCallSummary(
 				s.FontFeatures("tnum"),
 				s.NoShrink(true),
 				s.SingleLine(true),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Diff.AddedText))
-				}),
+				paintutil.CaptionSize(tokens),
+				s.TextColor(func() s.Color { return tokens.Get().Diff.AddedText }),
 			).Hidden(func() bool { return l.row.Get().DiffAddedText == "" })
 			ui.Text(func() string { return l.row.Get().DiffDeletedText }).Style(
 				s.FontWeight(s.Medium),
 				s.FontFeatures("tnum"),
 				s.NoShrink(true),
 				s.SingleLine(true),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Diff.DeletedText))
-				}),
+				paintutil.CaptionSize(tokens),
+				s.TextColor(func() s.Color { return tokens.Get().Diff.DeletedText }),
 			).Hidden(func() bool { return l.row.Get().DiffDeletedText == "" })
 		})
 
 		// Failure summary suffix.
-		ui.Text("·").Style(
-			s.NoShrink(true),
-			paintutil.Caption(tokens),
-		).IgnoreInput(l.split).Hidden(func() bool {
-			hs := l.state.Get()
-			return !hs.ShowFailure || (hs.Summary == "" && !hs.HasDiffStats)
-		})
-		ui.Text(readFailureText).Style(
-			s.FontWeight(s.Medium),
-			s.NoShrink(true),
-			s.SingleLine(true),
-			paintutil.DangerCaption(tokens),
-		).IgnoreInput(l.split).Hidden(func() bool { return !l.state.Get().ShowFailure })
+		if failureText != nil {
+			ui.Text("·").Style(
+				s.NoShrink(true),
+				paintutil.Caption(tokens),
+			).IgnoreInput(l.split).Hidden(func() bool {
+				hs := l.state.Get()
+				return !hs.ShowFailure || (hs.Summary == "" && !hs.HasDiffStats)
+			})
+			ui.Text(failureText).Style(
+				s.FontWeight(s.Medium),
+				s.NoShrink(true),
+				s.SingleLine(true),
+				paintutil.DangerCaption(tokens),
+			).IgnoreInput(l.split).Hidden(func() bool { return !l.state.Get().ShowFailure })
+		}
 	})
 }
 
 func (l *toolHeaderLayout) mountGroupSummary(
-	readFailureText func() string, tokens ui.Reader[*theme.Tokens], filters func(),
+	failureText prop.Text, tokens ui.Reader[*theme.Tokens], filters func(),
 ) {
 	countRow := ui.Row().Style(
 		s.Padding(1.5, 6),
@@ -513,24 +519,24 @@ func (l *toolHeaderLayout) mountGroupSummary(
 			paintutil.MicroCaption(tokens),
 		).Hidden(func() bool { return l.state.Get().Summary == "" })
 
-		ui.Text("·").Style(
-			s.NoShrink(true),
-			paintutil.MicroCaption(tokens),
-		).Hidden(func() bool {
-			hs := l.state.Get()
-			return !hs.ShowFailure || hs.Summary == ""
-		})
+		if failureText != nil {
+			ui.Text("·").Style(
+				s.NoShrink(true),
+				paintutil.MicroCaption(tokens),
+			).Hidden(func() bool {
+				hs := l.state.Get()
+				return !hs.ShowFailure || hs.Summary == ""
+			})
 
-		ui.Text(readFailureText).Style(
-			s.FontWeight(s.Semibold),
-			s.FontFeatures("tnum"),
-			s.NoShrink(true),
-			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Status.Danger.Text))
-			}),
-		).Hidden(func() bool { return !l.state.Get().ShowFailure })
+			ui.Text(failureText).Style(
+				s.FontWeight(s.Semibold),
+				s.FontFeatures("tnum"),
+				s.NoShrink(true),
+				s.SingleLine(true),
+				paintutil.MicroSize(tokens),
+				paintutil.DangerText(tokens),
+			).Hidden(func() bool { return !l.state.Get().ShowFailure })
+		}
 	})
 
 	if filters != nil {

@@ -56,61 +56,58 @@ func TestSectionRowsInlineResetAndGroupReset(t *testing.T) {
 		})
 		settings.Page(settings.PageOptions{}, func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				Title:        "Preferences",
-				Context:      "Workspace · Default",
-				Description:  "Adjust workspace behavior.",
-				Divider:      true,
-				ReduceMotion: true,
+				Title:       prop.Str("Preferences"),
+				Context:     prop.Str("Workspace · Default"),
+				Description: prop.Str("Adjust workspace behavior."),
+				Divider:     true,
 			})
-			settings.Section(settings.SectionOptions{
-				Title:             "General",
-				Description:       "Core interaction options.",
-				SurfaceFunc:       surface.Get,
-				ModifiedCountFunc: modCount.Get,
-				ReduceMotion:      true,
-				OnReset: func() {
-					resetGroupCount++
-					enabled.Set(true)
-					intensity.Set(60)
-				},
-			}, func(sc *settings.Scope) {
-				sc.Row(settings.RowOptions{
-					Title:        "Auto save",
-					Description:  "Save modified settings automatically.",
-					ModifiedFunc: func() bool { return !enabled.Get() },
-					ReduceMotion: true,
+			ui.DynamicOn(surface.Get, func(surf settings.SectionSurface) {
+				settings.Section(settings.SectionOptions{
+					Title:         prop.Str("General"),
+					Description:   prop.Str("Core interaction options."),
+					Surface:       surf,
+					ModifiedCount: modCount.Get,
 					OnReset: func() {
-						resetRowCount++
+						resetGroupCount++
 						enabled.Set(true)
+						intensity.Set(60)
 					},
-				}, func() {
-					toggle.Switch(enabled, toggle.SwitchOptions{Label: prop.Str("Auto save")})
-				})
-				sc.StackedRow(settings.StackedRowOptions{
-					Title:        "Tint strength",
-					Value:        "60%",
-					ModifiedFunc: func() bool { return intensity.Get() != 60 },
-					ReduceMotion: true,
-					OnReset:      func() { intensity.Set(60) },
-				}, func() {
-					slider.ElasticSlider(intensity, 20, 100, slider.ElasticSliderOptions{
-						Label: prop.Str("Tint strength"),
-						Step:  5,
-						Slim:  true,
+				}, func(sc *settings.Scope) {
+					sc.Row(settings.RowOptions{
+						Title:       prop.Str("Auto save"),
+						Description: prop.Str("Save modified settings automatically."),
+						Modified:    func() bool { return !enabled.Get() },
+						OnReset: func() {
+							resetRowCount++
+							enabled.Set(true)
+						},
+					}, func() {
+						toggle.Switch(enabled, toggle.SwitchOptions{Label: prop.Str("Auto save")})
 					})
-				})
-				sc.DisclosureRow(advancedOpen, settings.DisclosureRowOptions{
-					Title:        "Advanced overrides",
-					Description:  "Per-rule toggles.",
-					Summary:      "2 active",
-					ModifiedFunc: func() bool { return !enabled.Get() },
-					OnReset:      func() { enabled.Set(true) },
-					ReduceMotion: true,
-				}, func() {
-					ui.Text("Hidden override details").Style(s.FontSize(12))
-				})
-				sc.Block(settings.BlockOptions{}, func() {
-					ui.Text("Custom block content").Style(s.FontSize(12))
+					sc.StackedRow(settings.StackedRowOptions{
+						Title:    prop.Str("Tint strength"),
+						Value:    prop.Str("60%"),
+						Modified: func() bool { return intensity.Get() != 60 },
+						OnReset:  func() { intensity.Set(60) },
+					}, func() {
+						slider.ElasticSlider(intensity, 20, 100, slider.ElasticSliderOptions{
+							Label: prop.Str("Tint strength"),
+							Step:  5,
+							Slim:  true,
+						})
+					})
+					sc.DisclosureRow(advancedOpen, settings.DisclosureRowOptions{
+						Title:       prop.Str("Advanced overrides"),
+						Description: prop.Str("Per-rule toggles."),
+						Summary:     prop.Str("2 active"),
+						Modified:    func() bool { return !enabled.Get() },
+						OnReset:     func() { enabled.Set(true) },
+					}, func() {
+						ui.Text("Hidden override details").Style(s.FontSize(12))
+					})
+					sc.Block(settings.BlockOptions{}, func() {
+						ui.Text("Custom block content").Style(s.FontSize(12))
+					})
 				})
 			})
 		})
@@ -211,17 +208,18 @@ func TestSubNavOrientationsAndKeyboardNavigation(t *testing.T) {
 	}
 
 	render := func() {
-		settings.SubNavLayout(active, items, settings.SubNavOptions{
-			Label:           "Provider sections",
-			OrientationFunc: orientation.Get,
-			ReduceMotion:    true,
-			OnChange:        func(id string) { changed = id },
-		}, func(id string) {
-			ui.Text("Panel:" + id).Style(s.FontSize(14))
+		ui.DynamicOn(orientation.Get, func(orient settings.SubNavOrientation) {
+			settings.SubNavLayout(active, items, settings.SubNavOptions{
+				Label:       prop.Str("Provider sections"),
+				Orientation: orient,
+				OnChange:    func(id string) { changed = id },
+			}, func(id string) {
+				ui.Text("Panel:" + id).Style(s.FontSize(14))
+			})
 		})
 	}
 
-	h := testkit.New(t, render, testkit.WithSize(860, 400), testkit.WithMode(theme.AppearanceDark))
+	h := testkit.New(t, render, testkit.WithSize(860, 400), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 	if !h.HasText("Panel:model") {
 		t.Fatalf("expected initial panel model, texts=%v", h.Texts())
@@ -256,7 +254,7 @@ func TestSubNavOrientationsAndKeyboardNavigation(t *testing.T) {
 
 	// Auto mode switches to horizontal in narrow width (< 720 DIP).
 	orientation.Set(settings.SubNavAuto)
-	narrow := testkit.New(t, render, testkit.WithSize(520, 400), testkit.WithMode(theme.AppearanceDark))
+	narrow := testkit.New(t, render, testkit.WithSize(520, 400), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	narrow.SettleFrames(2)
 	nRail, ok := narrow.AccessByRole(ui.RoleTabList, "Provider sections")
 	if !ok {
@@ -278,11 +276,10 @@ func TestPinnedStageToggleBetweenPinnedAndFlow(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		settings.PinnedStage(pinned, settings.PinnedStageOptions{
-			Title:          "Live preview",
-			Status:         "Active",
+			Title:          prop.Str("Live preview"),
+			Status:         prop.Str("Active"),
 			Scroll:         scroll,
 			ViewportHeight: 360,
-			ReduceMotion:   true,
 			OnPinChange:    func(p bool) { toggles = append(toggles, p) },
 		}, func() {
 			ui.Text("Pinned preview content").Style(s.FontSize(13))
@@ -293,7 +290,7 @@ func TestPinnedStageToggleBetweenPinnedAndFlow(t *testing.T) {
 				})
 			}
 		})
-	}, testkit.WithSize(640, 400), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 400), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(2)
 
@@ -326,17 +323,18 @@ func TestPinnedStageReportsAutomaticScrolling(t *testing.T) {
 	scroll := ui.NewScrollState()
 	height := ui.NewSignal[float32](360)
 	h := testkit.New(t, func() {
-		settings.PinnedStage(pinned, settings.PinnedStageOptions{
-			Title:              "Preview",
-			Scroll:             scroll,
-			ViewportHeightFunc: height.Get,
-			ReduceMotion:       true,
-		}, func() {
-			ui.Box().Style(s.Width(s.Fill), s.Height(250))
-		}, func() {
-			ui.Box().Style(s.Width(s.Fill), s.Height(720))
+		ui.Column().Style(s.Width(s.Fill), s.Height(func() s.Length { return s.Px(height.Get()) })).Children(func() {
+			settings.PinnedStage(pinned, settings.PinnedStageOptions{
+				Title:      prop.Str("Preview"),
+				Scroll:     scroll,
+				FillHeight: true,
+			}, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(250))
+			}, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(720))
+			})
 		})
-	}, testkit.WithSize(360, 720))
+	}, testkit.WithSize(360, 720), testkit.WithReduceMotion(true))
 	h.SetLocale("zh-Hans")
 	h.SettleFrames(3)
 
@@ -390,40 +388,35 @@ func TestZeroLayoutShiftOnModifyAndReset(t *testing.T) {
 		}, nil)
 		settings.Page(settings.PageOptions{MaxWidth: 780, Gap: 16}, func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				Title:        "Preferences",
-				Context:      "Auto-saved",
-				Description:  "Changes take effect immediately.",
-				ReduceMotion: true,
+				Title:       prop.Str("Preferences"),
+				Context:     prop.Str("Auto-saved"),
+				Description: prop.Str("Changes take effect immediately."),
 			})
 			settings.SubNavLayout(activeTab, items, settings.SubNavOptions{
-				Label:        "Subnav",
-				Orientation:  settings.SubNavHorizontal,
-				ReduceMotion: true,
+				Label:       prop.Str("Subnav"),
+				Orientation: settings.SubNavHorizontal,
 			}, func(string) {
 				settings.Section(settings.SectionOptions{
-					Title:             "General",
-					ModifiedCountFunc: modCount.Get,
-					ReduceMotion:      true,
+					Title:         prop.Str("General"),
+					ModifiedCount: modCount.Get,
 					OnReset: func() {
 						enabled.Set(true)
 						intensity.Set(60)
 					},
 				}, func(sc *settings.Scope) {
 					sc.Row(settings.RowOptions{
-						Title:        "Auto save",
-						Description:  "Save modified settings automatically.",
-						ModifiedFunc: func() bool { return !enabled.Get() },
-						ReduceMotion: true,
-						OnReset:      func() { enabled.Set(true) },
+						Title:       prop.Str("Auto save"),
+						Description: prop.Str("Save modified settings automatically."),
+						Modified:    func() bool { return !enabled.Get() },
+						OnReset:     func() { enabled.Set(true) },
 					}, func() {
 						toggle.Switch(enabled, toggle.SwitchOptions{Label: prop.Str("Auto save")})
 					})
 					sc.StackedRow(settings.StackedRowOptions{
-						Title:        "Tint strength",
-						Value:        "60%",
-						ModifiedFunc: func() bool { return intensity.Get() != 60 },
-						ReduceMotion: true,
-						OnReset:      func() { intensity.Set(60) },
+						Title:    prop.Str("Tint strength"),
+						Value:    prop.Str("60%"),
+						Modified: func() bool { return intensity.Get() != 60 },
+						OnReset:  func() { intensity.Set(60) },
 					}, func() {
 						slider.ElasticSlider(intensity, 20, 100, slider.ElasticSliderOptions{
 							Label: prop.Str("Tint strength"),
@@ -493,36 +486,31 @@ func TestDisabledSectionBlocksEditsAcrossAllRows(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		settings.Section(settings.SectionOptions{
-			Title:         "Locked policy",
-			Disabled:      true,
-			ModifiedCount: 1,
-			ReduceMotion:  true,
+			Title:         prop.Str("Locked policy"),
+			ModifiedCount: func() int { return 1 },
 			OnReset:       func() { actionHits++ },
 			Actions: func() {
 				ui.Button("Extra").OnClick(func() { actionHits++ })
 			},
 		}, func(sc *settings.Scope) {
 			sc.Row(settings.RowOptions{
-				Title:        "Row item",
-				Modified:     true,
-				ReduceMotion: true,
-				OnReset:      func() { rowHits++ },
+				Title:    prop.Str("Row item"),
+				Modified: prop.True,
+				OnReset:  func() { rowHits++ },
 			}, func() {
 				ui.Button("Row action").OnClick(func() { rowHits++ })
 			})
 			sc.StackedRow(settings.StackedRowOptions{
-				Title:        "Stacked item",
-				ReduceMotion: true,
+				Title: prop.Str("Stacked item"),
 			}, func() {
 				ui.Button("Stacked action").OnClick(func() { stackedHits++ })
 			})
 			sc.DisclosureRow(discOpen, settings.DisclosureRowOptions{
-				Title:        "Expanded item",
-				ReduceMotion: true,
+				Title: prop.Str("Expanded item"),
 			}, func() {
 				ui.Button("Inner action").OnClick(func() { discHits++ })
 			})
-		})
+		}).Disabled(true)
 	}, testkit.WithSize(720, 620), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(2)
@@ -557,16 +545,17 @@ func TestSubNavKeyboardNavigationRovingFocusAndNarrowCap(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12)).Children(func() {
-			settings.SubNavLayout(active, items, settings.SubNavOptions{
-				Label:           "Topics",
-				OrientationFunc: orientation.Get,
-				ReduceMotion:    true,
-				OnChange:        func(id string) { changes = append(changes, id) },
-			}, func(id string) {
-				ui.Button("Inside " + id)
+			ui.DynamicOn(orientation.Get, func(orient settings.SubNavOrientation) {
+				settings.SubNavLayout(active, items, settings.SubNavOptions{
+					Label:       prop.Str("Topics"),
+					Orientation: orient,
+					OnChange:    func(id string) { changes = append(changes, id) },
+				}, func(id string) {
+					ui.Button("Inside " + id)
+				})
 			})
 		})
-	}, testkit.WithSize(360, 400), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(360, 400), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
 	firstTab, ok := h.AccessByRole(ui.RoleTab, items[0].Label)
@@ -640,23 +629,20 @@ func TestNarrowDisclosureZeroShiftTabOrderAndNilState(t *testing.T) {
 		})
 		settings.Page(settings.PageOptions{MaxWidth: 360}, func() {
 			settings.Section(settings.SectionOptions{
-				ModifiedCountFunc: modCount.Get,
-				ReduceMotion:      true,
-				OnReset:           func() { modified.Set(false) },
+				ModifiedCount: modCount.Get,
+				OnReset:       func() { modified.Set(false) },
 			}, func(sc *settings.Scope) {
 				sc.DisclosureRow(open, settings.DisclosureRowOptions{
-					Title:        "Advanced workspace overrides",
-					Description:  "Optional per-workspace toggles for diagnostics and save formatting.",
-					SummaryFunc:  summary.Get,
-					ModifiedFunc: modified.Get,
-					OnReset:      func() { modified.Set(false) },
-					ReduceMotion: true,
+					Title:       prop.Str("Advanced workspace overrides"),
+					Description: prop.Str("Optional per-workspace toggles for diagnostics and save formatting."),
+					Summary:     summary.Get,
+					Modified:    modified.Get,
+					OnReset:     func() { modified.Set(false) },
 				}, func() {
 					ui.Text("Expanded content").Style(s.FontSize(12))
 				})
 				sc.DisclosureRow(nil, settings.DisclosureRowOptions{
-					Title:        "Local disclosure",
-					ReduceMotion: true,
+					Title: prop.Str("Local disclosure"),
 				}, func() {
 					ui.Text("Local disclosure body").Style(s.FontSize(12))
 				})
@@ -709,14 +695,13 @@ func TestPinnedStageUnboundedHidesToggleAndFocusPreserved(t *testing.T) {
 	pinned := ui.NewSignal(true)
 	unbounded := testkit.New(t, func() {
 		settings.PinnedStage(pinned, settings.PinnedStageOptions{
-			Title:        "Preview",
-			ReduceMotion: true,
+			Title: prop.Str("Preview"),
 		}, func() {
 			ui.Text("Stage preview").Style(s.FontSize(12))
 		}, func() {
 			ui.Text("Stage body").Style(s.FontSize(12))
 		})
-	}, testkit.WithSize(600, 400), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(600, 400), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	unbounded.SetLocale("en")
 	unbounded.SettleFrames(2)
 	if _, ok := unbounded.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
@@ -726,10 +711,9 @@ func TestPinnedStageUnboundedHidesToggleAndFocusPreserved(t *testing.T) {
 	scroll := ui.NewScrollState()
 	bounded := testkit.New(t, func() {
 		settings.PinnedStage(pinned, settings.PinnedStageOptions{
-			Title:          "Preview",
+			Title:          prop.Str("Preview"),
 			Scroll:         scroll,
 			ViewportHeight: 380,
-			ReduceMotion:   true,
 		}, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(64)).Children(func() {
 				ui.Text("Compact preview").Style(s.FontSize(12))
@@ -741,7 +725,7 @@ func TestPinnedStageUnboundedHidesToggleAndFocusPreserved(t *testing.T) {
 				})
 			}
 		})
-	}, testkit.WithSize(600, 420), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(600, 420), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	bounded.SetLocale("en")
 	bounded.SettleFrames(2)
 	scroll.ScrollTo(0, 240)
@@ -769,23 +753,20 @@ func TestDisclosureDescriptionStartAlignedAndPinnedStageHorizontalAlignment(t *t
 	h := testkit.New(t, func() {
 		settings.Page(settings.PageOptions{MaxWidth: 780}, func() {
 			settings.PinnedStage(pinned, settings.PinnedStageOptions{
-				Title:          "Live preview",
-				Status:         "Ready",
+				Title:          prop.Str("Live preview"),
+				Status:         prop.Str("Ready"),
 				Scroll:         scroll,
 				ViewportHeight: 420,
-				ReduceMotion:   true,
 			}, func() {
 				ui.Text("Preview line").Style(s.FontSize(13))
 			}, func() {
 				settings.Section(settings.SectionOptions{
-					Title:        "Overrides",
-					ReduceMotion: true,
+					Title: prop.Str("Overrides"),
 				}, func(sc *settings.Scope) {
 					sc.DisclosureRow(open, settings.DisclosureRowOptions{
-						Title:        "Workspace override rules",
-						Description:  "Short aligned description.",
-						Summary:      "Default",
-						ReduceMotion: true,
+						Title:       prop.Str("Workspace override rules"),
+						Description: prop.Str("Short aligned description."),
+						Summary:     prop.Str("Default"),
 					}, func() {
 						ui.Text("Inner option").Style(s.FontSize(13))
 					})
@@ -862,36 +843,31 @@ func TestOLEDBlackSurfaceDisciplineAndNarrowSubNavWrap(t *testing.T) {
 		).Children(func() {
 			settings.Page(settings.PageOptions{MaxWidth: 360, Gap: 16}, func() {
 				settings.PageHeader(settings.PageHeaderOptions{
-					Title:        "Runtime",
-					Context:      "Default · Connected",
-					ReduceMotion: true,
+					Title:   prop.Str("Runtime"),
+					Context: prop.Str("Default · Connected"),
 				})
 				settings.SubNavLayout(active, items, settings.SubNavOptions{
-					Label:        "Runtime topics",
-					Orientation:  settings.SubNavHorizontal,
-					ReduceMotion: true,
+					Label:       prop.Str("Runtime topics"),
+					Orientation: settings.SubNavHorizontal,
 				}, func(id string) {
 					settings.PinnedStage(pinned, settings.PinnedStageOptions{
-						Title:          "Live preview",
-						Status:         id,
+						Title:          prop.Str("Live preview"),
+						Status:         prop.Str(id),
 						Scroll:         scroll,
 						ViewportHeight: 360,
-						ReduceMotion:   true,
 					}, func() {
 						ui.Text("Stage " + id).Style(s.FontSize(13))
 					}, func() {
 						settings.Section(settings.SectionOptions{
-							Title:         "Sampling",
-							ModifiedCount: 1,
-							ReduceMotion:  true,
+							Title:         prop.Str("Sampling"),
+							ModifiedCount: func() int { return 1 },
 							OnReset:       func() { modified.Set(false) },
 						}, func(sc *settings.Scope) {
 							sc.StackedRow(settings.StackedRowOptions{
-								Title:        "Temperature",
-								Value:        "0.30",
-								ModifiedFunc: modified.Get,
-								ReduceMotion: true,
-								OnReset:      func() { modified.Set(false) },
+								Title:    prop.Str("Temperature"),
+								Value:    prop.Str("0.30"),
+								Modified: modified.Get,
+								OnReset:  func() { modified.Set(false) },
 							}, func() {
 								ui.Box().Style(s.Width(s.Fill), s.Height(20))
 							})
@@ -961,8 +937,7 @@ func TestBoundedSubNavContextSlotNestedAndSemanticTones(t *testing.T) {
 		).Children(func() {
 			settings.Page(settings.PageOptions{MaxWidth: 820, Gap: 16}, func() {
 				settings.PageHeader(settings.PageHeaderOptions{
-					Title:        "Runtime",
-					ReduceMotion: true,
+					Title: prop.Str("Runtime"),
 					ContextSlot: func() {
 						ui.Button(func() string { return "Profile: " + profile.Get() }).OnClick(func() {
 							profile.Set("Isolated")
@@ -970,26 +945,23 @@ func TestBoundedSubNavContextSlotNestedAndSemanticTones(t *testing.T) {
 					},
 				})
 				settings.SubNavLayout(active, items, settings.SubNavOptions{
-					Label:          "Bounded sections",
+					Label:          prop.Str("Bounded sections"),
 					Orientation:    settings.SubNavVertical,
 					ViewportHeight: 320,
 					Scroll:         scroll,
-					ReduceMotion:   true,
 				}, func(id string) {
 					if id == "danger" {
 						settings.Section(settings.SectionOptions{
-							Title:        "Danger zone",
-							Description:  "Irreversible operations.",
-							Tone:         settings.ToneDanger,
-							ReduceMotion: true,
+							Title:       prop.Str("Danger zone"),
+							Description: prop.Str("Irreversible operations."),
+							Tone:        func() settings.Tone { return settings.ToneDanger },
 						}, func(sc *settings.Scope) {
 							sc.Row(settings.RowOptions{
-								Title:        "Clear index",
-								Badge:        "Irreversible",
-								BadgeTone:    settings.ToneDanger,
-								Notice:       "Search pauses while rebuilding.",
-								NoticeTone:   settings.ToneWarning,
-								ReduceMotion: true,
+								Title:      prop.Str("Clear index"),
+								Badge:      prop.Str("Irreversible"),
+								BadgeTone:  func() settings.Tone { return settings.ToneDanger },
+								Notice:     prop.Str("Search pauses while rebuilding."),
+								NoticeTone: func() settings.Tone { return settings.ToneWarning },
 							}, func() {
 								ui.Button("Purge")
 							})
@@ -997,25 +969,22 @@ func TestBoundedSubNavContextSlotNestedAndSemanticTones(t *testing.T) {
 						return
 					}
 					settings.Section(settings.SectionOptions{
-						Title:        "Models",
-						ReduceMotion: true,
+						Title: prop.Str("Models"),
 					}, func(sc *settings.Scope) {
 						sc.DisclosureRow(open, settings.DisclosureRowOptions{
-							Title:        "Gateway rules",
-							Summary:      "Custom",
-							ModifiedFunc: subFlag.Get,
-							ReduceMotion: true,
+							Title:    prop.Str("Gateway rules"),
+							Summary:  prop.Str("Custom"),
+							Modified: subFlag.Get,
 						}, func() {
 							settings.Nested(func(sub *settings.Scope) {
 								sub.Row(settings.RowOptions{
-									Title:        "Enable custom gateway",
-									Badge:        "Workspace",
-									BadgeTone:    settings.ToneAccent,
-									Notice:       "Endpoint must start with https://",
-									NoticeTone:   settings.ToneDanger,
-									ModifiedFunc: subFlag.Get,
-									ReduceMotion: true,
-									OnReset:      func() { subFlag.Set(false) },
+									Title:      prop.Str("Enable custom gateway"),
+									Badge:      prop.Str("Workspace"),
+									BadgeTone:  func() settings.Tone { return settings.ToneAccent },
+									Notice:     prop.Str("Endpoint must start with https://"),
+									NoticeTone: func() settings.Tone { return settings.ToneDanger },
+									Modified:   subFlag.Get,
+									OnReset:    func() { subFlag.Set(false) },
 								}, func() {
 									toggle.Switch(subFlag, toggle.SwitchOptions{Label: prop.Str("Enable custom gateway")})
 								})
@@ -1023,9 +992,8 @@ func TestBoundedSubNavContextSlotNestedAndSemanticTones(t *testing.T) {
 						})
 						for range 6 {
 							sc.Row(settings.RowOptions{
-								Title:        "Model option",
-								Description:  "Scrollable body content to verify sticky rail.",
-								ReduceMotion: true,
+								Title:       prop.Str("Model option"),
+								Description: prop.Str("Scrollable body content to verify sticky rail."),
 							}, func() {
 								ui.Box().Style(s.Width(24), s.Height(16))
 							})
@@ -1084,13 +1052,13 @@ func TestDisclosureLeadingIdentity(t *testing.T) {
 	resets := 0
 	h := testkit.New(t, func() {
 		settings.DisclosureRow(open, settings.DisclosureRowOptions{
-			Title: "Options", Modified: true, ResetLabel: "Reset", ReduceMotion: true,
+			Title: prop.Str("Options"), Modified: prop.True, ResetLabel: prop.Str("Reset"),
 			OnReset: func() { resets++ },
 			Leading: func() {
 				ui.Box().Style(s.Width(func() s.Length { return s.Px(width.Get()) }), s.Height(18))
 			},
 		}, nil)
-	}, testkit.WithSize(320, 240))
+	}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 	before, ok := h.AccessByRole(ui.RoleButton, "Options · Reset")
 	if !ok {
@@ -1113,13 +1081,12 @@ func TestNestedDisclosureRetainsEditorUndo(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				ContextFunc:  profile.Get,
-				ReduceMotion: true,
+				Context: profile.Get,
 				ContextSlot: func() {
 					ui.Button("Switch profile").OnClick(func() { profile.Set("Private") })
 				},
 			})
-			settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: "Options"}, func() {
+			settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: prop.Str("Options")}, func() {
 				settings.Nested(func(sc *settings.Scope) {
 					sc.Block(settings.BlockOptions{}, func() {
 						ui.TextArea(draft).Label("Notes").Style(s.Height(64))
@@ -1165,9 +1132,8 @@ func TestPinnedStageShortensWithoutAnotherInput(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320), s.Height(func() s.Length { return s.Px(height.Get()) })).Children(func() {
 			settings.PinnedStage(pinned, settings.PinnedStageOptions{
-				FillHeight:   true,
-				ReduceMotion: true,
-				OnPinChange:  func(next bool) { changes = append(changes, next) },
+				FillHeight:  true,
+				OnPinChange: func(next bool) { changes = append(changes, next) },
 			}, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(126))
 			}, func() {
@@ -1199,14 +1165,14 @@ func TestDisabledSettingsIncludeRawSectionContentAndLeadingSlots(t *testing.T) {
 			return func() { ui.Button(name).OnClick(func() { hits++ }) }
 		}
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			settings.Row(settings.RowOptions{Title: "Row", Disabled: true, ReduceMotion: true, Leading: leading("Row icon")}, nil)
-			settings.StackedRow(settings.StackedRowOptions{Title: "Stacked", Disabled: true, ReduceMotion: true, Leading: leading("Stacked icon")}, nil)
-			settings.Section(settings.SectionOptions{Title: "Section", Disabled: true, ReduceMotion: true}, func(*settings.Scope) {
+			settings.Row(settings.RowOptions{Title: prop.Str("Row"), Leading: leading("Row icon")}, nil).Disabled(true)
+			settings.StackedRow(settings.StackedRowOptions{Title: prop.Str("Stacked"), Leading: leading("Stacked icon")}, nil).Disabled(true)
+			settings.Section(settings.SectionOptions{Title: prop.Str("Section")}, func(*settings.Scope) {
 				ui.Button("Direct section action").OnClick(func() { hits++ })
-			})
+			}).Disabled(true)
 			ui.Button("After settings")
 		})
-	}, testkit.WithSize(460, 340))
+	}, testkit.WithSize(460, 340), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 	for _, name := range []string{"Row icon", "Stacked icon", "Direct section action"} {
 		bounds, ok := h.Find(name)
@@ -1230,17 +1196,16 @@ func TestNarrowSettingRowsConstrainMetadataAndControls(t *testing.T) {
 	const title = "A long workspace configuration title"
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(func() s.Length { return s.Px(width.Get()) })).Children(func() {
-			settings.Row(settings.RowOptions{Title: title, ReduceMotion: true}, func() {
+			settings.Row(settings.RowOptions{Title: prop.Str(title)}, func() {
 				ui.Button("First").Style(s.Width(74), s.Height(26))
 				ui.Button("Second").Style(s.Width(74), s.Height(26))
 			})
 			settings.StackedRow(settings.StackedRowOptions{
-				Title:          "Stacked workspace configuration",
-				ReduceMotion:   true,
+				Title:          prop.Str("Stacked workspace configuration"),
 				HeaderTrailing: func() { ui.Button("Details").Style(s.Width(74), s.Height(26)) },
 			}, nil)
 		})
-	}, testkit.WithSize(460, 440))
+	}, testkit.WithSize(460, 440), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
 	name, _ := h.Find(title)
@@ -1271,12 +1236,12 @@ func TestNarrowHeadersConstrainContextAndStageTitle(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(width), s.Gap(12)).Children(func() {
 					settings.PageHeader(settings.PageHeaderOptions{
-						Title: "Settings", Context: tc.text + " · Account", ReduceMotion: true,
+						Title: prop.Str("Settings"), Context: prop.Str(tc.text + " · Account"),
 						Actions: func() { ui.Button("Reset").OnClick(func() { actions++ }) },
 					})
 					settings.PinnedStage(pinned, settings.PinnedStageOptions{
-						Title: tc.text + " · Preview", Status: "Ready", ViewportHeight: 360,
-						PinLabel: "Pin preview", UnpinLabel: "Unpin preview", ReduceMotion: true,
+						Title: prop.Str(tc.text + " · Preview"), Status: prop.Str("Ready"), ViewportHeight: 360,
+						PinLabel: prop.Str("Pin preview"), UnpinLabel: prop.Str("Unpin preview"),
 						HeaderExtra: func() { ui.Button("Details").OnClick(func() { actions++ }) },
 					}, func() { ui.Box().Style(s.Height(24)) }, nil)
 				})
@@ -1303,11 +1268,11 @@ func TestNestedDisclosureUsesNestedRowInsets(t *testing.T) {
 	h := testkit.New(t, func() {
 		settings.Nested(func(sc *settings.Scope) {
 			sc.Row(settings.RowOptions{
-				Title: "Nested row", ReduceMotion: true,
+				Title:   prop.Str("Nested row"),
 				Leading: func() { ui.Box().Label("Row marker").Style(s.Width(12), s.Height(12)) },
 			}, nil)
 			sc.DisclosureRow(nil, settings.DisclosureRowOptions{
-				Title: "Nested disclosure", Modified: true, ReduceMotion: true,
+				Title: prop.Str("Nested disclosure"), Modified: prop.True,
 				Leading: func() { ui.Box().Label("Disclosure marker").Style(s.Width(12), s.Height(12)) },
 			}, nil)
 		})
@@ -1326,10 +1291,9 @@ func TestPinnedStageNilPreviewIgnoresViewportHeight(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
 			settings.PinnedStage(pinned, settings.PinnedStageOptions{
-				Title:          "Live preview",
+				Title:          prop.Str("Live preview"),
 				Scroll:         scroll,
 				ViewportHeight: 300,
-				ReduceMotion:   true,
 			}, nil, func() {
 				ui.Box().Label("Tall body").Style(s.Width(s.Fill), s.Height(520))
 			})

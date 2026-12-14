@@ -110,7 +110,7 @@ func EnvironmentCard(expanded *bool, o EnvironmentCardOptions) ui.Element {
 	}
 
 	return card.ExpandableCard(fieldSignal(expanded), card.ExpandableCardOptions{
-		Title:   labels.Title,
+		Title:   prop.Str(labels.Title),
 		Icon:    icon,
 		Summary: summaryFn,
 	}, func() {
@@ -301,7 +301,7 @@ func CompanionCollabCard(expanded *bool, o CompanionCollabCardOptions) ui.Elemen
 	}
 
 	return card.ExpandableCard(fieldSignal(expanded), card.ExpandableCardOptions{
-		Title: labels.Title,
+		Title: prop.Str(labels.Title),
 		Icon:  icon,
 		Summary: func() {
 			if activeCount > 0 {
@@ -557,7 +557,7 @@ func CompanionPlanCard(expanded *bool, items []checklist.TodoItem, o CompanionPl
 	}
 	total := len(items)
 	return card.ExpandableCard(fieldSignal(expanded), card.ExpandableCardOptions{
-		Title: labels.Title,
+		Title: prop.Str(labels.Title),
 		Leading: func() {
 			withPanelReduced(o.ReduceMotion, func() {
 				progressring.Ring(total, done, progressring.Options{

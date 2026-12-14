@@ -9,57 +9,29 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-// Pointer and keyboard commits must see ancestor changes even before a frame.
-func (env toolCallActivityEnv) unavailable() bool {
-	return env.syncDisabled() || env.winHidden.Peek()
-}
-
-func (p *toolCallHeaderParams) bindDisclosure(head ui.Element, alive *bool, env toolCallActivityEnv, disclose ui.Reader[bool], split bool) {
-	expanded, ownDisabled := p.expandedReader, p.ownDisabled
-	head.Expanded(func() bool {
-		exp := expanded.Get()
-		return exp != nil && exp.Get()
-	})
-	if split {
-		head.IgnoreInput(func() bool { return !disclose.Get() })
-		head.AccessHidden(func() bool { return !disclose.Get() })
-	} else {
-		// Standalone header merges self-disabled and dynamic non-disclosable
-		// into one IgnoreInput binding and clears disclosure role/tab stop
-		// while keeping child text readable when ExpandedFunc returns nil.
-		head.IgnoreInput(func() bool {
-			dis := ownDisabled()
-			disc := disclose.Get()
-			return dis || !disc
-		})
-		ui.Effect(func() {
-			disc := disclose.Get()
-			if disc {
-				head.Role(ui.RoleDisclosure)
-				head.TabStop(true)
-			} else {
-				head.Role(ui.RoleNone)
-				head.TabStop(false)
-			}
-			// Refresh accessibility after changing the role while keeping child text visible.
-			head.AccessHidden(false)
-		})
-	}
+func (p *toolCallHeaderParams) bindDisclosure(head ui.Element, env toolCallActivityEnv) {
+	expanded := p.expanded
+	head.Expanded(expanded.Get)
 	ui.Effect(func() {
 		tok := env.tokens.Get()
-		if !disclose.Get() || tok.Traits.StrokeElevation {
+		if !head.Valid() {
+			return
+		}
+		if tok.Traits.StrokeElevation {
 			head.FocusRing(false)
 			return
 		}
 		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
 	})
-	mount.BindOwnerClick(head, alive, p.expandedReader.owner,
-		func(sig *ui.Signal[bool]) bool { return sig != nil && disclose.Peek() },
-		func(sig *ui.Signal[bool]) { sig.Set(!sig.Peek()) },
-		mount.ClickOptions{Unavailable: env.unavailable},
-	)
+	mount.BindGuardedClick(head, func() bool {
+		return !env.syncDisabled() && !env.winHidden.Peek()
+	}, func() {
+		expanded.Set(!expanded.Peek())
+	})
+	ui.OnCleanup(func() { head = ui.Element{} })
 }
 
 func bindToolHeaderHover(
@@ -94,22 +66,23 @@ func bindToolHeaderHover(
 }
 
 type toolHeaderActions struct {
-	owner           ui.Reader[mount.Owner[*ui.Signal[bool]]]
-	openSummary     func() func()
-	summaryLabel    func() string
+	openSummary     func()
+	summaryLabel    prop.Text
 	canHaveTrailing bool
 	trailing        func() *ToolCallAction
 }
 
-func newToolHeaderActions(o *ToolCallOptions, owner ui.Reader[mount.Owner[*ui.Signal[bool]]]) *toolHeaderActions {
-	open, _ := readers.Replace(o.OnOpenSummary, o.OnOpenSummaryFunc)
-	label, _ := readers.Option(o.OpenSummaryLabel, o.OpenSummaryLabelFunc)
-	read, _ := readers.Pointer(o.TrailingAction, o.TrailingActionFunc)
+func newToolHeaderActions(o *ToolCallOptions) *toolHeaderActions {
+	rawTrailing := o.TrailingAction
 	return &toolHeaderActions{
-		owner: owner, openSummary: open, summaryLabel: label,
-		canHaveTrailing: o.TrailingAction != nil || o.TrailingActionFunc != nil,
+		openSummary:     o.OnOpenSummary,
+		summaryLabel:    o.OpenSummaryLabel,
+		canHaveTrailing: rawTrailing != nil,
 		trailing: func() *ToolCallAction {
-			a := read()
+			if rawTrailing == nil {
+				return nil
+			}
+			a := rawTrailing()
 			if a == nil || a.Icon == nil || a.OnClick == nil {
 				return nil
 			}
@@ -118,68 +91,42 @@ func newToolHeaderActions(o *ToolCallOptions, owner ui.Reader[mount.Owner[*ui.Si
 	}
 }
 
-// Each Show branch owns its press. Only the owner revision spans the press
-// and release. The callback is read from the current invocation at commit.
 func (a *toolHeaderActions) bindButton(
 	el ui.Element, env toolCallActivityEnv, focused *ui.Signal[bool], readAction func() func(),
-) (hovered, pressed *ui.Signal[bool]) {
+) *ui.Signal[bool] {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
-	hovered = ui.NewSignal(false).OwnedWrite()
-	pressed = ui.NewSignal(false).OwnedWrite()
+	hovered := ui.NewSignal(false).OwnedWrite()
 	el.OnHover(func(in bool) {
-		if !alive {
-			return
-		}
-		hovered.Set(in)
-		if !in {
-			pressed.Set(false)
+		if alive {
+			hovered.Set(in)
 		}
 	})
-	el.OnFocus(func(in bool) {
-		if !alive {
-			return
-		}
-		if focused != nil {
-			focused.Set(in)
-		}
-		if !in {
-			pressed.Set(false)
-		}
-	})
-	ui.Watch(func() bool {
-		disabled, hidden := env.ownDisabled.Get(), env.winHidden.Get()
-		return disabled || hidden
-	}, func(unavailable, _ bool) {
-		if alive && unavailable {
-			pressed.Set(false)
-		}
-	})
+	if focused != nil {
+		el.OnFocus(func(in bool) {
+			if alive {
+				focused.Set(in)
+			}
+		})
+	}
 	actionNow := func() (action func()) {
 		readers.Untrack(func() { action = readAction() })
 		return action
 	}
-	mount.BindOwnerClick(el, &alive, a.owner,
-		func(*ui.Signal[bool]) bool { return actionNow() != nil },
-		func(*ui.Signal[bool]) {
-			if fn := actionNow(); fn != nil {
-				fn()
-			}
-		},
-		mount.ClickOptions{Unavailable: env.unavailable,
-			Pressed: func(on bool) {
-				if alive {
-					pressed.Set(on)
-				}
-			}},
-	)
-	return hovered, pressed
+	mount.BindGuardedClick(el, func() bool {
+		return alive && !env.syncDisabled() && !env.winHidden.Peek() && actionNow() != nil
+	}, func() {
+		if fn := actionNow(); fn != nil {
+			fn()
+		}
+	})
+	return hovered
 }
 
 func (a *toolHeaderActions) mountSummaryLink(state ui.Reader[*cardcore.HeaderState], summarySwap *motion.TextSwapController, env toolCallActivityEnv) {
 	tokens := env.tokens
 	labelMemo := ui.NewMemo(func() string {
-		if lbl := a.summaryLabel(); lbl != "" {
+		if lbl := prop.ReadText(a.summaryLabel); lbl != "" {
 			return lbl
 		}
 		return state.Get().Summary
@@ -193,21 +140,24 @@ func (a *toolHeaderActions) mountSummaryLink(state ui.Reader[*cardcore.HeaderSta
 		s.Cursor(s.CursorPointer),
 		s.Radius(func() float32 { return tokens.Get().Radius.Small }),
 	).Label(labelMemo).Tooltip(labelMemo)
+	ui.OnCleanup(func() { btn = ui.Element{} })
 	ui.Effect(func() {
-		tokens.Get().ConfigureFocusRing(btn, false).FocusRingOffset(1)
+		if btn.Valid() {
+			tokens.Get().ConfigureFocusRing(btn, false).FocusRingOffset(1)
+		}
 	})
-	btnHovered, btnPressed := a.bindButton(btn, env, nil, func() func() {
+	btnHovered := a.bindButton(btn, env, nil, func() func() {
 		if !state.Get().InteractiveSummary {
 			return nil
 		}
-		return a.openSummary()
+		return a.openSummary
 	})
 	linkActive := ui.NewMemo(func() bool {
 		return btnHovered.Get() || (btn.Valid() && btn.FocusVisible())
 	})
 	linkColor := func() s.Color {
 		tok := tokens.Get()
-		if btnPressed.Get() || linkActive.Get() {
+		if linkActive.Get() {
 			return tok.Action.InlineHover
 		}
 		return tok.Action.InlineText
@@ -271,14 +221,17 @@ func (a *toolHeaderActions) mountTrailing(
 		Progress: true,
 	})
 	actFocused := ui.NewSignal(false).OwnedWrite()
-	actHovered, actPressed := a.bindButton(act, env, actFocused, func() func() {
+	actHovered := a.bindButton(act, env, actFocused, func() func() {
 		if !state.Get().HasTrailing {
 			return nil
 		}
-		return a.trailing().OnClick
+		if action := a.trailing(); action != nil {
+			return action.OnClick
+		}
+		return nil
 	})
 	ui.Watch(func() bool {
-		return !env.ownDisabled.Get() && (actHovered.Get() || actFocused.Get() || actPressed.Get())
+		return !env.disabled.Get() && (actHovered.Get() || actFocused.Get())
 	}, func(v, _ bool) {
 		if *alive {
 			trailingActive.Set(v)
@@ -288,6 +241,7 @@ func (a *toolHeaderActions) mountTrailing(
 		if *alive {
 			trailingActive.Set(false)
 		}
+		act = ui.Element{}
 	})
 	act.Style(
 		s.Position(s.Absolute),
@@ -299,7 +253,7 @@ func (a *toolHeaderActions) mountTrailing(
 		s.Cursor(s.CursorPointer),
 		ui.LiveOpacity(revealAnim),
 		s.Dynamic(func() s.Attr {
-			if env.ownDisabled.Get() {
+			if env.disabled.Get() {
 				return s.Attr{}
 			}
 			tok := tokens.Get()
@@ -307,7 +261,7 @@ func (a *toolHeaderActions) mountTrailing(
 			if (act.Valid() && act.FocusVisible()) || focused {
 				return s.TextColor(tok.Text.Primary)
 			}
-			if !actHovered.Get() && !actPressed.Get() {
+			if !actHovered.Get() {
 				return s.TextColor(tok.Text.Secondary)
 			}
 			return s.Attr{}

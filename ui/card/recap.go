@@ -1,38 +1,33 @@
 package card
 
 import (
-	"sync"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // RecapState keeps one recap's disclosure choice across updates. Use a fresh
 // state for each new invocation, including an explicit replay. A zero
 // RecapState is safe to use outside a window and initializes its signal lazily.
 type RecapState struct {
-	Expanded *ui.Signal[bool]
-
-	mu       sync.Mutex
+	expanded *ui.Signal[bool]
 	revealed bool
 }
 
 // NewRecapState constructs a ready-to-use RecapState with an initialized
-// Expanded signal. Safe to call outside an active window.
+// disclosure signal. Safe to call outside an active window.
 func NewRecapState() *RecapState {
 	return &RecapState{
-		Expanded: ui.NewSignal(false),
+		expanded: ui.NewSignal(false),
 	}
 }
 
 func (s *RecapState) ensureExpanded() *ui.Signal[bool] {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.Expanded == nil {
-		s.Expanded = ui.NewSignal(false)
+	if s.expanded == nil {
+		s.expanded = ui.NewSignal(false)
 	}
-	return s.Expanded
+	return s.expanded
 }
 
 // IsExpanded reports whether the recap details are currently open and registers
@@ -53,10 +48,10 @@ func (s *RecapState) SetExpanded(open bool) {
 }
 
 // Recap renders a conversation recap with the standard tool header. Busy
-// paints its lower-edge beam. Supply Detail (or DetailFunc) when the full
-// result is available. The first successful result opens automatically,
-// including a saved result. Later updates preserve the reader's choice.
-// Passing a nil state returns an empty element.
+// paints its lower-edge beam. Supply Detail when the full result is available.
+// The first successful result opens automatically, including a saved result.
+// Later updates preserve the reader's choice. Passing a nil state returns the
+// zero ui.Element.
 func Recap(state *RecapState, o ToolCallOptions) ui.Element {
 	if state == nil {
 		return ui.Element{}
@@ -65,44 +60,40 @@ func Recap(state *RecapState, o ToolCallOptions) ui.Element {
 	ui.OnCleanup(func() { alive = false })
 
 	expSig := state.ensureExpanded()
-	readSucceeded, _ := readers.Option(o.Succeeded, o.SucceededFunc)
-	readBusy, _ := readers.Option(o.Busy, o.BusyFunc)
-	readFailed, _ := readers.Option(o.Failed, o.FailedFunc)
-	readDetail, _ := readers.SlotSource(o.Detail, o.DetailFunc)
+	hasDetail := o.Detail != nil
 
-	type autoOpenInput struct {
-		succeeded bool
-		busy      bool
-		failed    bool
-		hasDetail bool
-	}
-	readers.WatchSnapshot(func() autoOpenInput {
+	readers.WatchUint64(func() uint64 {
 		// Reading expSig ensures at least one real signal dependency even when
 		// all options are static, preventing StaticEffects diagnostics.
-		_ = expSig.Get()
-		return autoOpenInput{
-			succeeded: readSucceeded(),
-			busy:      readBusy(),
-			failed:    readFailed(),
-			hasDetail: readDetail().Build != nil,
+		var bits uint64
+		if expSig.Get() {
+			bits |= 1 << 0
 		}
-	}, func(in, _ autoOpenInput) {
+		if prop.ReadBool(o.Succeeded) {
+			bits |= 1 << 1
+		}
+		if prop.ReadBool(o.Busy) {
+			bits |= 1 << 2
+		}
+		if prop.ReadBool(o.Failed) {
+			bits |= 1 << 3
+		}
+		return bits
+	}, func(bits, _ uint64) {
 		if !alive {
 			return
 		}
-		state.mu.Lock()
-		shouldOpen := cardcore.RecapShouldAutoOpen(state.revealed, in.succeeded, in.busy, in.failed, in.hasDetail)
-		if shouldOpen {
+		succeeded := bits&(1<<1) != 0
+		busy := bits&(1<<2) != 0
+		failed := bits&(1<<3) != 0
+		if cardcore.RecapShouldAutoOpen(state.revealed, succeeded, busy, failed, hasDetail) {
 			state.revealed = true
-		}
-		state.mu.Unlock()
-		if shouldOpen && !expSig.Peek() {
-			expSig.Set(true)
+			if !expSig.Peek() {
+				expSig.Set(true)
+			}
 		}
 	})
 
-	o.ExpandedFunc = nil
-	o.RecapBeam = true
-	o.RecapBeamFunc = nil
+	o.RecapBeam = prop.True
 	return ToolCall(expSig, o)
 }

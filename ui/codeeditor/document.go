@@ -19,12 +19,19 @@ import (
 type FileContent int
 
 const (
+	// FileWaiting reports that no host read result has been adopted yet.
 	FileWaiting FileContent = iota
+	// FileComplete reports complete file content ready for viewing or editing.
 	FileComplete
+	// FilePartial reports truncated or incomplete content that stays read-only.
 	FilePartial
+	// FileMissing reports that the target file was not found.
 	FileMissing
+	// FileDenied reports that access to the target file was refused.
 	FileDenied
+	// FileUnsupported reports a format that cannot be edited as text.
 	FileUnsupported
+	// FileReadFailed reports a transient or I/O read failure.
 	FileReadFailed
 )
 
@@ -193,7 +200,7 @@ func (d *FileDocument) Revision() uint64 {
 }
 
 // Refresh publishes host changes to document fields. Pass Revision as
-// Options.RevisionFunc to update an editor bound to this document.
+// Options.Revision to update an editor bound to this document.
 func (d *FileDocument) Refresh() {
 	if d.revision != nil {
 		d.revision.Set(d.revision.Peek() + 1)

@@ -29,7 +29,7 @@ func TestSettingsShortcutScopeAndRecorderLifetime(t *testing.T) {
 					Scopes: []keybindings.ScopeOption{{ID: "global", Label: "Global"}},
 					Items:  items.Get(),
 				}
-			}, keybindings.Options{ReduceMotion: true, OnChordChange: func(id string, detail shortcut.ChangeDetail) {
+			}, keybindings.Options{OnChordChange: func(id string, detail shortcut.ChangeDetail) {
 				next := slices.Clone(items.Peek())
 				next[0].Chord = detail.Current
 				items.Set(next)

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -50,7 +51,7 @@ func (m *model) view() {
 		Style(s.Size(s.Fill, s.Fill), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceControl)).
 		Children(func() {
 			input := codeeditor.CodeEditor(&m.editor, codeeditor.Options{
-				Title:    "main.go",
+				Title:    prop.Str("main.go"),
 				Height:   240,
 				Controls: true,
 			})

@@ -86,7 +86,7 @@ func TestToolActivationFollowsPress(t *testing.T) {
 				rev := ui.NewSignal(uint64(0))
 				saves := 0
 				tt := testkit.New(t, func() {
-					codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, Copy: true, RevisionFunc: rev.Get, OnSave: func() { saves++ }})
+					codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, Copy: true, Revision: rev.Get, OnSave: func() { saves++ }})
 				})
 				tt.SetLocale("en")
 				tt.SetClipboard("untouched")
@@ -168,14 +168,14 @@ func hiddenRelease(t *testing.T, label string, focus, frame, disable bool) {
 	var input, outside ui.Element
 	saves := 0
 	opts := codeeditor.Options{Controls: true, Copy: true, OnSave: func() { saves++ }}
-	if disable {
-		opts.DisabledFunc = hidden.Get
-	}
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
 			outside = ui.Button("Outside")
 			ui.Column().Style(s.Width(s.Fill)).Hidden(hidden).Children(func() {
 				input = codeeditor.CodeEditor(&st, opts)
+				if disable {
+					input.Disabled(hidden)
+				}
 			})
 		})
 	}, testkit.WithSize(720, 580))
@@ -244,7 +244,7 @@ func TestPanelPressFollowsHostRevision(t *testing.T) {
 			var c *ui.Context
 			tt := testkit.New(t, func() {
 				c = ui.Current()
-				codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, RevisionFunc: revision.Get})
+				codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, Revision: revision.Get})
 			})
 			tt.SetLocale("en")
 			tt.ClickAt(toolPoint(t, tt, "Find and replace"))
@@ -302,7 +302,7 @@ func TestLineButtonReleaseDuringHostUpdate(t *testing.T) {
 			var c *ui.Context
 			tt := testkit.New(t, func() {
 				c = ui.Current()
-				codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, RevisionFunc: rev.Get})
+				codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, Revision: rev.Get})
 			})
 			tt.SetLocale("en")
 			tt.ClickAt(toolPoint(t, tt, "Go to line"))
@@ -354,7 +354,7 @@ func TestPanelFieldSurvivesOutsideRelease(t *testing.T) {
 					tt := testkit.New(t, func() {
 						ui.Column().Style(s.Size(s.Fill)).Children(func() {
 							ui.Button("Outside")
-							codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, RevisionFunc: rev.Get})
+							codeeditor.CodeEditor(&st, codeeditor.Options{Controls: true, Revision: rev.Get})
 						})
 					}, testkit.WithSize(720, 580))
 					tt.SetLocale("en")

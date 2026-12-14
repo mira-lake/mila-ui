@@ -347,7 +347,15 @@ func renderDiffViewerWithStyle(i int, d *diffViewerDemo, globalStyle codeblock.C
 			diffviewer.DiffViewer(v, o)
 		})
 		if i == 10 {
-			codeeditor.CodeEditor(d.Editor, codeeditor.Options{Title: "config.go", Height: 200, Controls: true, Copy: true, StyleFunc: styleFn, ColorModeFunc: colorModeFn})
+			type editorStyleKey struct {
+				style codeblock.CodeStyle
+				mode  codeblock.CodeColorMode
+			}
+			ui.DynamicOn(func() editorStyleKey {
+				return editorStyleKey{style: styleFn(), mode: colorModeFn()}
+			}, func(k editorStyleKey) {
+				codeeditor.CodeEditor(d.Editor, codeeditor.Options{Title: prop.Str("config.go"), Height: 200, Controls: true, Copy: true, Style: k.style, ColorMode: k.mode})
+			})
 		}
 	})
 }
@@ -480,7 +488,7 @@ comparison.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
 			extra = `// Outside View: same document text/undo, independently retained native views.
 editing := editor.State{Buffer: comparison.New}
 // With a separate stable key in View:
-codeeditor.CodeEditor(&editing, codeeditor.Options{Title: "config.go", Controls: true})
+codeeditor.CodeEditor(&editing, codeeditor.Options{Title: prop.Str("config.go"), Controls: true})
 // For versioned saves use FileDocument.Editor.Buffer.
 `
 		case 12:

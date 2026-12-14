@@ -98,7 +98,7 @@ func cardCaption() style.Attr {
 
 func cardOptions(index int, d *expandableCardDemo) card.ExpandableCardOptions {
 	c := ui.Current()
-	o := card.ExpandableCardOptions{Title: cardCopy(c.Locale(), fmt.Sprintf("Heading%d", index)), Icon: expandableCardIcon(index)}
+	o := card.ExpandableCardOptions{Title: prop.Str(cardCopy(c.Locale(), fmt.Sprintf("Heading%d", index))), Icon: expandableCardIcon(index)}
 	if index == 0 {
 		o.Summary = func() {
 			ui.Text(cardCopy(c.Locale(), "StatsSummary")).Style(cardCaption(), style.SingleLine(true), style.FontFeatures("tnum"))
@@ -119,7 +119,7 @@ func cardOptions(index int, d *expandableCardDemo) card.ExpandableCardOptions {
 		o.Leading = func() {
 			progressring.Ring(5, done.Get, progressring.Options{InProgress: active, Size: progressring.Large, Center: func() string { return fmt.Sprint(done.Get()) }})
 		}
-		o.Description = cardCopy(c.Locale(), "PlanDescription")
+		o.Description = prop.Str(cardCopy(c.Locale(), "PlanDescription"))
 		o.Summary = func() {
 			ui.Textf("%d", done).Style(cardCaption(), style.FontFeatures("tnum")).ContentTransition(ui.ContentTransition{Numeric: true})
 			ui.Text("/ 5").Style(cardCaption(), style.FontFeatures("tnum"))
@@ -132,7 +132,7 @@ func cardOptions(index int, d *expandableCardDemo) card.ExpandableCardOptions {
 			button.IconButton(cardCopy(c.Locale(), "Refresh"), icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Version.Set(d.Version.Peek() + 1) })
 		}
 	} else {
-		o.Description = cardCopy(c.Locale(), "EnvironmentDescription")
+		o.Description = prop.Str(cardCopy(c.Locale(), "EnvironmentDescription"))
 		o.Summary = func() {
 			ui.Text(cardCopy(c.Locale(), "Local")).Style(cardCaption(), style.SingleLine(true))
 		}
@@ -225,16 +225,16 @@ active := func() int {
 			}
 			fmt.Fprintf(&b, "    }\n}\nplanOpts := checklist.TodoOptions{Title: prop.Str(%q)}\n", cardCopy(locale, "Heading2"))
 		}
-		fmt.Fprintf(&b, "card.ExpandableCard(model.Open, card.ExpandableCardOptions{\n    Title: %q,\n", cardCopy(locale, fmt.Sprintf("Heading%d", index)))
+		fmt.Fprintf(&b, "card.ExpandableCard(model.Open, card.ExpandableCardOptions{\n    Title: prop.Str(%q),\n", cardCopy(locale, fmt.Sprintf("Heading%d", index)))
 		if index == 2 {
 			b.WriteString("    Leading: func() {\n        progressring.Ring(5, done.Get, progressring.Options{InProgress: active, Size: progressring.Large, Center: func() string { return fmt.Sprint(done.Get()) }})\n    },\n")
 		} else {
 			fmt.Fprintf(&b, "    Icon: %s,\n", iconSource(expandableCardIcon(index)))
 		}
 		if index == 1 || index == 4 {
-			fmt.Fprintf(&b, "    Description: %q,\n", cardCopy(locale, "EnvironmentDescription"))
+			fmt.Fprintf(&b, "    Description: prop.Str(%q),\n", cardCopy(locale, "EnvironmentDescription"))
 		} else if index == 2 {
-			fmt.Fprintf(&b, "    Description: %q,\n", cardCopy(locale, "PlanDescription"))
+			fmt.Fprintf(&b, "    Description: prop.Str(%q),\n", cardCopy(locale, "PlanDescription"))
 		}
 		if index == 4 {
 			b.WriteString("    Width: 280, ExpandedWidth: 520,\n")

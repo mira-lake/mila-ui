@@ -22,16 +22,15 @@ func TestBrowserRendersRowsOnFirstFrameAfterFilterShrink(t *testing.T) {
 		entries[i] = pathpicker.Entry{Name: fmt.Sprintf("file-%03d%s", i, ext)}
 	}
 	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: dir, Entries: entries})
-	extensions := ui.NewSignalFunc([]string(nil), nil)
 	tt := newEnTester(t, func() {
-		pathpicker.Browser(state, pathpicker.Options{Mode: pathpicker.ModeFile, AllowedExtensionsFunc: extensions.Get})
+		pathpicker.Browser(state, pathpicker.Options{Mode: pathpicker.ModeFile})
 	}, 780, 540)
 	focusOmnibar(t, tt)
 	tt.Key(0, ui.KeyUp)
 	if !tt.HasText("file-599.txt") {
 		t.Fatal("expected to reach the bottom of the long list")
 	}
-	extensions.Set([]string{".md"})
+	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: dir, Status: pathpicker.LoadReady, Entries: entries[:50]})
 	tt.Frame()
 	if !tt.HasText("file-049.md") || tt.HasText("file-599.txt") {
 		t.Fatalf("filtered rows were not visible immediately: %v", tt.Texts())
@@ -66,19 +65,24 @@ func TestBrowserRefreshesCachedFiltersAndSiblingNames(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
 	fs := newFakeFS()
-	extensions := ui.NewSignalFunc([]string{".md", ".go"}, nil)
-	opts := pathpicker.Options{
-		Mode:                  pathpicker.ModeFile,
-		AllowedExtensionsFunc: extensions.Get,
-		OnLoadDirectory:       fs.load(state),
-		OnCreateDirectory:     func(pathpicker.CreateRequest) {},
-	}
-	tt := newEnTester(t, func() { pathpicker.Browser(state, opts) }, 780, 540)
+	exts := []string{".md", ".go"}
+	rev := ui.NewSignal(0)
+	load := fs.load(state)
+	tt := newEnTester(t, func() {
+		ui.DynamicOn(rev.Get, func(int) {
+			pathpicker.Browser(state, pathpicker.Options{
+				Mode:              pathpicker.ModeFile,
+				AllowedExtensions: exts,
+				OnLoadDirectory:   load,
+				OnCreateDirectory: func(pathpicker.CreateRequest) {},
+			})
+		})
+	}, 780, 540)
 	if !tt.HasText("README.md") || tt.HasText("config.json") {
 		t.Fatal("initial extension filter did not select the Markdown file")
 	}
-	extensions.Peek()[0] = ".json"
-	extensions.Notify()
+	exts[0] = ".json"
+	rev.Set(1)
 	tt.Frame()
 	if tt.HasText("README.md") || !tt.HasText("config.json") {
 		t.Fatal("changing an extension in place left stale file matches")
@@ -94,11 +98,11 @@ func TestBrowserRefreshesCachedFiltersAndSiblingNames(t *testing.T) {
 	}
 	checkCreate(true)
 	fs.dirs["~/workspaces"] = []pathpicker.Entry{{Name: "archive", IsDir: true}}
-	state.Refresh(opts.OnLoadDirectory)
+	state.Refresh(load)
 	tt.Frame()
 	checkCreate(false)
 	fs.dirs["~/workspaces"] = nil
-	state.Refresh(opts.OnLoadDirectory)
+	state.Refresh(load)
 	tt.Frame()
 	checkCreate(true)
 }
@@ -125,12 +129,15 @@ func TestPathStyleChangeReindexesLoadedSnapshot(t *testing.T) {
 	defer state.Close()
 	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "~", Entries: []pathpicker.Entry{{Name: "Demo", IsDir: true}}})
 	style := ui.NewSignal(pathpicker.PathStylePOSIX)
-	opts := pathpicker.Options{
-		PathStyleFunc:    style.Get,
-		Favorites:        []pathpicker.Place{{Path: "~/demo"}},
-		OnToggleFavorite: func(string, bool) {},
-	}
-	tt := newEnTester(t, func() { pathpicker.Browser(state, opts) }, 780, 540)
+	tt := newEnTester(t, func() {
+		ui.DynamicOn(style.Get, func(ps pathpicker.PathStyle) {
+			pathpicker.Browser(state, pathpicker.Options{
+				PathStyle:        ps,
+				Favorites:        placesOf(pathpicker.Place{Path: "~/demo"}),
+				OnToggleFavorite: func(string, bool) {},
+			})
+		})
+	}, 780, 540)
 	favorite := func() bool {
 		_, ok := tt.AccessByRole(ui.RoleButton, "Remove from favorites Demo")
 		return ok
@@ -182,7 +189,7 @@ func TestWindowsReturnSelectionAndFavoritesUseFoldedPaths(t *testing.T) {
 					fs.dirs[path] = nil
 					fs.dirs[parent] = []pathpicker.Entry{{Name: "aaa", IsDir: true}, {Name: entry, IsDir: true}}
 					tt := newEnTester(t, func() {
-						pathpicker.Browser(s, pathpicker.Options{PathStyle: pathpicker.PathStyleWindows, OnLoadDirectory: fs.load(s), Favorites: []pathpicker.Place{{Path: path}}, OnToggleFavorite: func(string, bool) {}})
+						pathpicker.Browser(s, pathpicker.Options{PathStyle: pathpicker.PathStyleWindows, OnLoadDirectory: fs.load(s), Favorites: placesOf(pathpicker.Place{Path: path}), OnToggleFavorite: func(string, bool) {}})
 					}, 780, 540)
 					focusOmnibar(t, tt)
 					tt.Key(0, ui.KeyEnd)

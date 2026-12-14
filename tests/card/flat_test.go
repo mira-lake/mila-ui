@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,7 +34,7 @@ func TestFlatSectionFocusRingAndInlineSummary(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Direction(direction).Children(func() {
 						card.ExpandableCard(open, card.ExpandableCardOptions{
-							Flat: true, Title: "Plan", Summary: func() { ui.Text("3") },
+							Flat: true, Title: prop.Str("Plan"), Summary: func() { ui.Text("3") },
 							Actions: func() {
 								button.IconButton("Refresh", icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small})
 							},
@@ -101,7 +102,7 @@ func TestFlatSectionsRetainIndependentScrollAndOriginalIdentity(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Gap(0)).Children(func() {
 			ui.For(sectionsSig.Get, func(sec *section) string { return sec.id }, func(sec *section) {
-				card.ExpandableCard(sec.open, card.ExpandableCardOptions{Flat: true, Title: sec.id}, func() {
+				card.ExpandableCard(sec.open, card.ExpandableCardOptions{Flat: true, Title: prop.Str(sec.id)}, func() {
 					ui.ScrollView().Style(s.Width(s.Fill), s.Height(64)).TrackScroll(sec.scroll).Children(func() {
 						for i := range 20 {
 							ui.Text(fmt.Sprintf("%s entry %d", sec.id, i))
@@ -141,8 +142,8 @@ func TestFlatSectionStaticAndNilContent(t *testing.T) {
 	actions := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
-			card.ExpandableCard(nil, card.ExpandableCardOptions{Flat: true, Title: "Static"}, func() { ui.Text("Visible content") })
-			card.ExpandableCard(closed, card.ExpandableCardOptions{Flat: true, Title: "No body", Actions: func() {
+			card.ExpandableCard(nil, card.ExpandableCardOptions{Flat: true, Title: prop.Str("Static")}, func() { ui.Text("Visible content") })
+			card.ExpandableCard(closed, card.ExpandableCardOptions{Flat: true, Title: prop.Str("No body"), Actions: func() {
 				button.Button("Refresh empty", button.Options{}).OnClick(func() { actions++ })
 			}}, nil)
 		})
@@ -172,7 +173,7 @@ func TestFlatSectionKeyboardReversalAndFixedWidth(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
 			cardEl = card.ExpandableCard(open, card.ExpandableCardOptions{
-				Flat: true, Title: "Reference", Width: 280, ExpandedWidth: 420,
+				Flat: true, Title: prop.Str("Reference"), Width: 280, ExpandedWidth: 420,
 				Actions: func() { button.Button("Refresh", button.Options{}).OnClick(func() { actions++ }) },
 			}, func() { ui.TextInput(draft).Label("Editor") })
 		})

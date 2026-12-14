@@ -12,6 +12,7 @@ import (
     "github.com/egoist/mygo/ui/editor"
     "github.com/mira-lake/mila-ui/ui/codeblock"
     "github.com/mira-lake/mila-ui/ui/codeeditor"
+    "github.com/mira-lake/mila-ui/ui/prop"
     "github.com/mira-lake/mila-ui/ui/status"
 )
 ```
@@ -24,7 +25,7 @@ view := editor.State{Buffer: buffer, KeepScrollbars: true, NoScrollPastEnd: true
 
 // Mount inside the view.
 codeeditor.CodeEditor(&view, codeeditor.Options{
-    Title: "main.go", Label: "Main source",
+    Title: prop.Str("main.go"), Label: prop.Str("Main source"),
     Height: 320, Controls: true, Copy: true,
     Style: codeblock.CodeStyleClassic, ColorMode: codeblock.CodeColorDark,
 })
@@ -55,7 +56,7 @@ go-to-line faces are installed only if the host has not supplied its own native
 renderer. The native engine owns matching, replacement undo, multi-cursor edits,
 keyboard bindings and context menus.
 
-For host-controlled fields, supply `RevisionFunc` with a signal's `Get` method
+For host-controlled fields, supply `Revision` with a signal's `Get` method
 and advance the revision after replacing `State.Buffer`, changing the language
 or calling `Buffer.MarkSaved()`. A replacement can have the same text version
 as its predecessor. Ordinary typing needs no extra notification. Call
@@ -97,8 +98,8 @@ labels when their purpose needs to be distinguished.
 
 `OnSave` emits an intent from the header or scoped Ctrl+S/Cmd+S. It runs only when
 the editor is editable, modified and not `SaveDisabled`. No file is written and
-no saved baseline is changed by this component. `ModifiedFunc` takes precedence
-over `Modified` and the native `Buffer.Modified()` check.
+no saved baseline is changed by this component. A non-nil `Modified` getter takes precedence
+over the native `Buffer.Modified()` check.
 
 For versioned files, initialize a `codeeditor.FileDocument` once with
 `NewFileDocument(ref)` for the original file/window. Its zero value has no native
@@ -134,11 +135,11 @@ controls even when the text stays unchanged.
 
 ```go
 codeeditor.CodeEditor(&doc.Editor, codeeditor.Options{
-    Title: "main.go", Controls: true,
-    RevisionFunc: doc.Revision,
-    ModifiedFunc: doc.Dirty,
-    ReadOnlyFunc: func() bool { return !doc.Editable() },
-    SaveDisabledFunc: func() bool {
+    Title: prop.Str("main.go"), Controls: true,
+    Revision: doc.Revision,
+    Modified: doc.Dirty,
+    ReadOnly: func() bool { return !doc.Editable() },
+    SaveDisabled: func() bool {
         doc.Revision()
         return doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil
     },
@@ -206,6 +207,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -219,7 +221,7 @@ func main() {
 			Content: ui.View(func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(theme.SpaceGroup)).Children(func() {
 					codeeditor.CodeEditor(state, codeeditor.Options{
-						Title: "main.go", Label: "Scratch source", Height: 400,
+						Title: prop.Str("main.go"), Label: prop.Str("Scratch source"), Height: 400,
 						Controls: true, Copy: true,
 					})
 				})

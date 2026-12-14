@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -217,16 +218,16 @@ func renderFilesCodeViewer(
 		}
 	}
 
+	readH := viewerHeight(state.viewerHandle, viewerH)
 	codeeditor.CodeEditor(&state.Code, codeeditor.Options{
-		Label:      doc.Path,
+		Label:      prop.Str(doc.Path),
 		Frameless:  true,
 		HideHeader: true,
 		HideStatus: true,
-		HeightFunc: viewerHeight(state.viewerHandle, viewerH),
 		Style:      o.CodeStyle,
 		ColorMode:  o.ColorMode,
 		OnSave:     saveFn,
-	}).Key("file-code").Ref(&state.codeHandle)
+	}).Style(s.Height(func() s.Length { return s.Px(readH()) })).Key("file-code").Ref(&state.codeHandle)
 
 	if state.focusCode {
 		focusWhenMounted(state.codeHandle)

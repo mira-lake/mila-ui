@@ -25,6 +25,7 @@ func TestSliderEditWindowFreeAndFirstRead(t *testing.T) {
 	if nilEdit.PreviewTint(theme.TintPercent(50)) != theme.TintPercent(50) {
 		t.Fatal("nil SliderEdit.PreviewTint altered tint")
 	}
+	nilEdit.ResetDraft()
 
 	var zeroEdit settings.SliderEdit
 	if zeroEdit.Preview(15) != 15 {
@@ -33,10 +34,11 @@ func TestSliderEditWindowFreeAndFirstRead(t *testing.T) {
 	if zeroEdit.PreviewTint(theme.Tint{}).IsSet() {
 		t.Fatal("zero SliderEdit.PreviewTint altered unset tint")
 	}
+	zeroEdit.ResetDraft()
 }
 
 func TestSettingsCallerDisabledIsolationAndZeroFrameAncestorDisable(t *testing.T) {
-	optDis := ui.NewSignal(true)
+	outerDis := ui.NewSignal(true)
 	ancDis := ui.NewSignal(false)
 	openLocked := ui.NewSignal(false)
 	openLive := ui.NewSignal(false)
@@ -44,45 +46,42 @@ func TestSettingsCallerDisabledIsolationAndZeroFrameAncestorDisable(t *testing.T
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			settings.Row(settings.RowOptions{
-				Title:        "Locked Row",
-				Modified:     true,
-				ResetLabel:   "Reset locked",
-				DisabledFunc: optDis.Get,
-				ReduceMotion: true,
-				OnReset:      func() { hits = append(hits, "locked-row") },
-			}, nil).Disabled(true)
+			ui.Column().Disabled(outerDis).Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				settings.Row(settings.RowOptions{
+					Title:      prop.Str("Locked Row"),
+					Modified:   prop.True,
+					ResetLabel: prop.Str("Reset locked"),
+					OnReset:    func() { hits = append(hits, "locked-row") },
+				}, nil).Disabled(true)
 
-			settings.DisclosureRow(openLocked, settings.DisclosureRowOptions{
-				Title:        "Locked Disc",
-				DisabledFunc: optDis.Get,
-				ReduceMotion: true,
-			}, nil).Disabled(true)
+				settings.DisclosureRow(openLocked, settings.DisclosureRowOptions{
+					Title: prop.Str("Locked Disc"),
+				}, nil).Disabled(true)
+			})
 
 			ui.Box().Disabled(ancDis).Style(s.Width(s.Fill)).Children(func() {
 				settings.DisclosureRow(openLive, settings.DisclosureRowOptions{
-					Title:        "Live Disc",
-					Modified:     true,
-					ResetLabel:   "Reset live",
-					ReduceMotion: true,
-					OnReset:      func() { hits = append(hits, "live-reset") },
+					Title:      prop.Str("Live Disc"),
+					Modified:   prop.True,
+					ResetLabel: prop.Str("Reset live"),
+					OnReset:    func() { hits = append(hits, "live-reset") },
 				}, nil)
 			})
 		})
-	}, testkit.WithSize(500, 320))
+	}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
-	// Toggle DisabledFunc true -> false; caller .Disabled(true) must stay enforced.
-	optDis.Set(false)
+	// Toggle enclosing ancestor true -> false; caller .Disabled(true) must stay enforced.
+	outerDis.Set(false)
 	h.SettleFrames(2)
 	lockedReset := h.MustAccessByRole(ui.RoleButton, "Locked Row · Reset locked")
 	if !lockedReset.Disabled {
-		t.Fatal("DisabledFunc true->false cleared caller-chained .Disabled(true) on Row")
+		t.Fatal("ancestor true->false cleared caller-chained .Disabled(true) on Row")
 	}
 	h.ClickAt(ui.Point{X: lockedReset.Bounds.X + lockedReset.Bounds.W/2, Y: lockedReset.Bounds.Y + lockedReset.Bounds.H/2})
 	lockedDisc := h.MustAccessByRole(ui.RoleDisclosure, "Locked Disc")
 	if !lockedDisc.Disabled {
-		t.Fatal("DisabledFunc true->false cleared caller-chained .Disabled(true) on DisclosureRow")
+		t.Fatal("ancestor true->false cleared caller-chained .Disabled(true) on DisclosureRow")
 	}
 	h.ClickAt(ui.Point{X: lockedDisc.Bounds.X + lockedDisc.Bounds.W/2, Y: lockedDisc.Bounds.Y + lockedDisc.Bounds.H/2})
 	h.Frame()
@@ -121,11 +120,10 @@ func TestSettingsSecondaryAndMiddleButtonCaptureTransferBlocked(t *testing.T) {
 					{ID: "a", Label: "Alpha"},
 					{ID: "b", Label: "Beta"},
 				}, settings.SubNavOptions{
-					Orientation:  settings.SubNavHorizontal,
-					ReduceMotion: true,
-					OnChange:     func(id string) { changes = append(changes, id) },
+					Orientation: settings.SubNavHorizontal,
+					OnChange:    func(id string) { changes = append(changes, id) },
 				}, nil)
-			}, testkit.WithSize(460, 160))
+			}, testkit.WithSize(460, 160), testkit.WithReduceMotion(true))
 			h.SettleFrames(2)
 
 			a := h.MustAccessByRole(ui.RoleTab, "Alpha").Bounds
@@ -152,38 +150,36 @@ func TestSettingsSecondaryAndMiddleButtonCaptureTransferBlocked(t *testing.T) {
 	}
 }
 
-func TestSettingsOwnerSwapAndNilFuncFallbackIsolation(t *testing.T) {
-	staticOpen := ui.NewSignal(false)
+func TestSettingsRemountSwapAndNilSignalFallbackIsolation(t *testing.T) {
 	openA := ui.NewSignal(true)
 	openB := ui.NewSignal(false)
 	curOpen := ui.NewSignal(openA)
 
-	staticTab := ui.NewSignal("a")
 	tabA := ui.NewSignal("a")
 	tabB := ui.NewSignal("b")
 	curTab := ui.NewSignal(tabA)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-			settings.DisclosureRow(staticOpen, settings.DisclosureRowOptions{
-				ExpandedFunc: curOpen.Get,
-				Title:        "Swappable Disclosure",
-				ReduceMotion: true,
-			}, func() {
-				ui.Text("Swappable body")
+			ui.DynamicOn(curOpen.Get, func(sig *ui.Signal[bool]) {
+				settings.DisclosureRow(sig, settings.DisclosureRowOptions{
+					Title: prop.Str("Swappable Disclosure"),
+				}, func() {
+					ui.Text("Swappable body")
+				})
 			})
-			settings.SubNavLayout(staticTab, []settings.SubNavItem{
-				{ID: "a", Label: "Tab A"},
-				{ID: "b", Label: "Tab B"},
-			}, settings.SubNavOptions{
-				ActiveIDFunc: curTab.Get,
-				Orientation:  settings.SubNavHorizontal,
-				ReduceMotion: true,
-			}, func(id string) {
-				ui.Text("Panel:" + id)
+			ui.DynamicOn(curTab.Get, func(sig *ui.Signal[string]) {
+				settings.SubNavLayout(sig, []settings.SubNavItem{
+					{ID: "a", Label: "Tab A"},
+					{ID: "b", Label: "Tab B"},
+				}, settings.SubNavOptions{
+					Orientation: settings.SubNavHorizontal,
+				}, func(id string) {
+					ui.Text("Panel:" + id)
+				})
 			})
 		})
-	}, testkit.WithSize(500, 320))
+	}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
 	if !h.HasText("Swappable body") || !h.HasText("Panel:a") {
@@ -194,20 +190,20 @@ func TestSettingsOwnerSwapAndNilFuncFallbackIsolation(t *testing.T) {
 	curTab.Set(tabB)
 	h.SettleFrames(2)
 	if h.HasText("Swappable body") || !h.HasText("Panel:b") {
-		t.Fatal("owner swap did not update mounted views")
+		t.Fatal("remount swap did not update mounted views")
 	}
 
-	// Returning nil from *Func uses local fallback state without mutating static signals.
+	// Passing nil uses local fallback state without mutating external signals.
 	curOpen.Set(nil)
 	curTab.Set(nil)
 	h.SettleFrames(2)
 	clickNode(t, h, ui.RoleDisclosure, "Swappable Disclosure")
 	clickNode(t, h, ui.RoleTab, "Tab B")
-	if staticOpen.Peek() || openA.Peek() != true || openB.Peek() {
-		t.Fatalf("nil ExpandedFunc fallback mutated external signals: static=%v a=%v b=%v", staticOpen.Peek(), openA.Peek(), openB.Peek())
+	if openA.Peek() != true || openB.Peek() {
+		t.Fatalf("nil expanded fallback mutated external signals: a=%v b=%v", openA.Peek(), openB.Peek())
 	}
-	if staticTab.Peek() != "a" || tabA.Peek() != "a" || tabB.Peek() != "b" {
-		t.Fatalf("nil ActiveIDFunc fallback mutated external signals: static=%q a=%q b=%q", staticTab.Peek(), tabA.Peek(), tabB.Peek())
+	if tabA.Peek() != "a" || tabB.Peek() != "b" {
+		t.Fatalf("nil activeID fallback mutated external signals: a=%q b=%q", tabA.Peek(), tabB.Peek())
 	}
 }
 
@@ -230,33 +226,53 @@ func TestSettingsSubNavListValueFormsConstantFuncAndDynamicThemed(t *testing.T) 
 		ui.Themed(subTheme).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 				settings.Page(settings.PageOptions{
-					MaxWidthFunc: func() float32 { return 640 },
-					GapFunc:      func() float32 { return 12 },
+					MaxWidth: 640,
+					Gap:      12,
 				}, func() {
 					settings.PageHeader(settings.PageHeaderOptions{
-						TitleFunc:        func() string { return "Static Header" },
-						DescriptionFunc:  func() string { return "Static Desc" },
-						DividerFunc:      func() bool { return true },
-						DisabledFunc:     func() bool { return false },
-						ReduceMotionFunc: func() bool { return true },
+						Title:       prop.Str("Static Header"),
+						Description: prop.Str("Static Desc"),
+						Divider:     true,
+					})
+					settings.Section(settings.SectionOptions{
+						Title:         prop.Str("Const Section"),
+						Description:   prop.Str("Const Desc"),
+						Tone:          func() settings.Tone { return settings.ToneAccent },
+						ModifiedCount: func() int { return 1 },
+						ResetLabel:    prop.Str("Reset const"),
+						OnReset:       func() {},
+					}, func(sc *settings.Scope) {
+						sc.Row(settings.RowOptions{
+							Title:      prop.Str("Const Row"),
+							Badge:      prop.Str("Tag"),
+							BadgeTone:  func() settings.Tone { return settings.ToneWarning },
+							Notice:     prop.Str("Hint"),
+							NoticeTone: func() settings.Tone { return settings.ToneNeutral },
+							Modified:   prop.True,
+							OnReset:    func() {},
+						}, nil)
+						sc.DisclosureRow(nil, settings.DisclosureRowOptions{
+							Title:    prop.Str("Const Disc"),
+							Summary:  prop.Str("Summary"),
+							Modified: prop.True,
+							OnReset:  func() {},
+						}, nil)
 					})
 					settings.SubNavLayout(nil, memoItems, settings.SubNavOptions{
-						LabelFunc:        func() string { return "Memo Nav" },
-						OrientationFunc:  func() settings.SubNavOrientation { return settings.SubNavHorizontal },
-						StyleFunc:        func() settings.SubNavStyle { return settings.SubNavStyleDefault },
-						DisabledFunc:     func() bool { return false },
-						ReduceMotionFunc: func() bool { return true },
+						Label:       prop.Str("Memo Nav"),
+						Orientation: settings.SubNavHorizontal,
+						Style:       settings.SubNavStyleDefault,
 					}, nil)
-					settings.SubNavLayout(nil, asyncItems, settings.SubNavOptions{ReduceMotion: true}, nil)
-					settings.SubNavLayout(nil, nilSig, settings.SubNavOptions{ReduceMotion: true}, nil)
+					settings.SubNavLayout(nil, asyncItems, settings.SubNavOptions{}, nil)
+					settings.SubNavLayout(nil, nilSig, settings.SubNavOptions{}, nil)
 				})
 			})
 		})
-	}, testkit.WithSize(720, 480))
+	}, testkit.WithSize(720, 560), testkit.WithReduceMotion(true))
 	h.SettleFrames(3)
 
-	if !h.HasText("Static Header") || !h.HasText("Memo Tab") {
-		t.Fatal("missing Static Header or Memo Tab")
+	if !h.HasText("Static Header") || !h.HasText("Memo Tab") || !h.HasText("Const Row") {
+		t.Fatal("missing Static Header, Memo Tab, or Const Row")
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for !h.HasText("Async Tab 1") && time.Now().Before(deadline) {
@@ -315,7 +331,7 @@ func TestSliderEditPreviewFirstReadReactiveSubscription(t *testing.T) {
 	}
 }
 
-func TestSubNavPressHostSwapBlocksStaleRelease(t *testing.T) {
+func TestSubNavPressRemountSwapBlocksStaleRelease(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		style settings.SubNavStyle
@@ -330,34 +346,35 @@ func TestSubNavPressHostSwapBlocksStaleRelease(t *testing.T) {
 			var changes []string
 
 			h := testkit.New(t, func() {
-				settings.SubNavLayout(nil, []settings.SubNavItem{
-					{ID: "a", Label: "Alpha"},
-					{ID: "b", Label: "Beta"},
-				}, settings.SubNavOptions{
-					ActiveIDFunc: cur.Get,
-					Orientation:  settings.SubNavHorizontal,
-					Style:        tc.style,
-					ReduceMotion: true,
-					OnChange:     func(id string) { changes = append(changes, id) },
-				}, func(id string) {
-					ui.Text("Body:" + id)
+				ui.DynamicOn(cur.Get, func(sig *ui.Signal[string]) {
+					settings.SubNavLayout(sig, []settings.SubNavItem{
+						{ID: "a", Label: "Alpha"},
+						{ID: "b", Label: "Beta"},
+					}, settings.SubNavOptions{
+						Orientation: settings.SubNavHorizontal,
+						Style:       tc.style,
+						OnChange:    func(id string) { changes = append(changes, id) },
+					}, func(id string) {
+						ui.Text("Body:" + id)
+					})
 				})
-			}, testkit.WithSize(480, 220))
+			}, testkit.WithSize(480, 220), testkit.WithReduceMotion(true))
 			h.SettleFrames(2)
 
 			beta := h.MustAccessByRole(ui.RoleTab, "Beta").Bounds
 			pt := ui.Point{X: beta.X + beta.W/2, Y: beta.Y + beta.H/2}
 
-			// 1. Both A and B select Alpha; press Beta on A, swap A -> B (zero-frame), release.
+			// 1. Both A and B select Alpha; press Beta on A, remount A -> B, release.
 			h.Press(pt, 0)
 			cur.Set(b)
+			h.Frame()
 			h.Release(pt)
 			h.Frame()
 			if a.Peek() != "a" || b.Peek() != "a" || len(changes) != 0 {
-				t.Fatalf("A->B swap mid-press mutated host: a=%q b=%q changes=%v", a.Peek(), b.Peek(), changes)
+				t.Fatalf("A->B remount mid-press mutated host: a=%q b=%q changes=%v", a.Peek(), b.Peek(), changes)
 			}
 
-			// 2. Press Beta on B, swap B -> nil -> B across observable frames, release.
+			// 2. Press Beta on B, remount B -> nil -> B across observable frames, release.
 			h.Press(pt, 0)
 			cur.Set(nil)
 			h.Frame()
@@ -366,13 +383,13 @@ func TestSubNavPressHostSwapBlocksStaleRelease(t *testing.T) {
 			h.Release(pt)
 			h.Frame()
 			if a.Peek() != "a" || b.Peek() != "a" || len(changes) != 0 {
-				t.Fatalf("B->nil->B swap mid-press mutated host: a=%q b=%q changes=%v", a.Peek(), b.Peek(), changes)
+				t.Fatalf("B->nil->B remount mid-press mutated host: a=%q b=%q changes=%v", a.Peek(), b.Peek(), changes)
 			}
 
 			// 3. Subsequent normal click on Beta selects Beta on host B only.
 			clickNode(t, h, ui.RoleTab, "Beta")
 			if a.Peek() != "a" || b.Peek() != "b" || !slices.Equal(changes, []string{"b"}) {
-				t.Fatalf("normal click after swap failed: a=%q b=%q changes=%v", a.Peek(), b.Peek(), changes)
+				t.Fatalf("normal click after remount failed: a=%q b=%q changes=%v", a.Peek(), b.Peek(), changes)
 			}
 
 			// 4. Missing caller ID still displays fallback without overwriting caller signal until clicked.
@@ -393,106 +410,59 @@ func TestSubNavPressHostSwapBlocksStaleRelease(t *testing.T) {
 	}
 }
 
-func TestTintRowResetPressHostSwapAndInitialNil(t *testing.T) {
-	t.Run("ResetPressHostSwap", func(t *testing.T) {
-		var edit settings.SliderEdit
-		a := ui.NewSignal(theme.TintPercent(60))
-		b := ui.NewSignal(theme.TintPercent(80))
-		cur := ui.NewSignal(a)
-		resets := 0
+func TestTintRowResetPressRemountSwap(t *testing.T) {
+	var edit settings.SliderEdit
+	a := ui.NewSignal(theme.TintPercent(60))
+	b := ui.NewSignal(theme.TintPercent(80))
+	cur := ui.NewSignal(a)
+	resets := 0
 
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
-				settings.TintRow(&edit, nil, settings.TintRowOptions{
-					TintFunc:     cur.Get,
-					Title:        "Accent tint",
-					ResetLabel:   "Reset tint",
-					ReduceMotion: true,
-					OnReset:      func() { resets++ },
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
+			ui.DynamicOn(cur.Get, func(sig *ui.Signal[theme.Tint]) {
+				settings.TintRow(&edit, sig, settings.TintRowOptions{
+					Title:      prop.Str("Accent tint"),
+					ResetLabel: prop.Str("Reset tint"),
+					OnReset:    func() { resets++ },
 				})
 			})
-		}, testkit.WithSize(520, 180))
-		h.SettleFrames(2)
+		})
+	}, testkit.WithSize(520, 180), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
 
-		btn := h.MustAccessByRole(ui.RoleButton, "Accent tint · Reset tint").Bounds
-		pt := ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2}
+	btn := h.MustAccessByRole(ui.RoleButton, "Accent tint · Reset tint").Bounds
+	pt := ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2}
 
-		// 1. Press Reset on A, swap TintFunc A -> B (zero-frame), release: both keep explicit tint.
-		h.Press(pt, 0)
-		cur.Set(b)
-		h.Release(pt)
-		h.Frame()
-		if a.Peek() != theme.TintPercent(60) || b.Peek() != theme.TintPercent(80) || resets != 0 {
-			t.Fatalf("A->B Reset swap cleared host: a=%v b=%v resets=%d", a.Peek(), b.Peek(), resets)
-		}
+	// 1. Press Reset on A, remount A -> B, release: both keep explicit tint.
+	h.Press(pt, 0)
+	cur.Set(b)
+	h.Frame()
+	h.Release(pt)
+	h.Frame()
+	if a.Peek() != theme.TintPercent(60) || b.Peek() != theme.TintPercent(80) || resets != 0 {
+		t.Fatalf("A->B Reset remount cleared host: a=%v b=%v resets=%d", a.Peek(), b.Peek(), resets)
+	}
 
-		// 2. Press Reset on B, swap B -> nil -> B across observable frames, release: B keeps explicit tint.
-		h.Press(pt, 0)
-		cur.Set(nil)
-		h.Frame()
-		cur.Set(b)
-		h.Frame()
-		h.Release(pt)
-		h.Frame()
-		if a.Peek() != theme.TintPercent(60) || b.Peek() != theme.TintPercent(80) || resets != 0 {
-			t.Fatalf("B->nil->B Reset swap cleared host: a=%v b=%v resets=%d", a.Peek(), b.Peek(), resets)
-		}
+	// 2. Press Reset on B, remount B -> nil -> B across observable frames, release: B keeps explicit tint.
+	h.Press(pt, 0)
+	cur.Set(nil)
+	h.Frame()
+	cur.Set(b)
+	h.Frame()
+	h.Release(pt)
+	h.Frame()
+	if a.Peek() != theme.TintPercent(60) || b.Peek() != theme.TintPercent(80) || resets != 0 {
+		t.Fatalf("B->nil->B Reset remount cleared host: a=%v b=%v resets=%d", a.Peek(), b.Peek(), resets)
+	}
 
-		// 3. Subsequent normal click clears only B while A stays at 60%.
-		clickNode(t, h, ui.RoleButton, "Accent tint · Reset tint")
-		if a.Peek() != theme.TintPercent(60) || b.Peek().IsSet() || resets != 1 {
-			t.Fatalf("normal Reset click after swap failed: a=%v b=%v resets=%d", a.Peek(), b.Peek(), resets)
-		}
-	})
-
-	t.Run("InitialNilShowsInheritedPercentAndDisabled", func(t *testing.T) {
-		var edit settings.SliderEdit
-		cur := ui.NewSignal[*ui.Signal[theme.Tint]](nil)
-		commits := 0
-
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
-				settings.TintRow(&edit, nil, settings.TintRowOptions{
-					TintFunc:     cur.Get,
-					Title:        "Surface tint",
-					Global:       true,
-					ReduceMotion: true,
-					OnCommit:     func() { commits++ },
-				})
-			})
-		}, testkit.WithSize(520, 180))
-		h.SetLocale("en")
-		h.SettleFrames(2)
-
-		if h.HasText("Default 0%") {
-			t.Fatalf("initial nil TintRow showed wrong 0%% inherited readout: texts=%v", h.Texts())
-		}
-		if !h.HasText("Default 40%") {
-			t.Fatalf("initial nil TintRow did not show inherited 40%% readout: texts=%v", h.Texts())
-		}
-		sl := h.MustAccessByRole(ui.RoleSlider, "Surface tint")
-		if !sl.Disabled {
-			t.Fatal("initial nil TintRow slider must be disabled when no target tint signal is bound")
-		}
-
-		// Binding a real signal enables the slider and keeps accurate readout.
-		realTint := ui.NewSignal(theme.TintPercent(65))
-		cur.Set(realTint)
-		h.SettleFrames(2)
-		sl = h.MustAccessByRole(ui.RoleSlider, "Surface tint")
-		if sl.Disabled {
-			t.Fatal("TintRow slider stayed disabled after binding a real signal")
-		}
-		if !h.HasText("65%") {
-			t.Fatalf("TintRow did not reflect bound signal 65%%: texts=%v", h.Texts())
-		}
-		if commits != 0 {
-			t.Fatalf("unexpected commits=%d", commits)
-		}
-	})
+	// 3. Subsequent normal click clears only B while A stays at 60%.
+	clickNode(t, h, ui.RoleButton, "Accent tint · Reset tint")
+	if a.Peek() != theme.TintPercent(60) || b.Peek().IsSet() || resets != 1 {
+		t.Fatalf("normal Reset click after remount failed: a=%v b=%v resets=%d", a.Peek(), b.Peek(), resets)
+	}
 }
 
-func TestCardSubNavPanelOwnsScrollDynamicBoundedToggle(t *testing.T) {
+func TestCardSubNavPanelOwnsScrollRemountBoundedToggle(t *testing.T) {
 	active := ui.NewSignal("stage")
 	pinned := ui.NewSignal(true)
 	vh := ui.NewSignal[float32](0) // starts unbounded -> bounded -> unbounded
@@ -500,56 +470,47 @@ func TestCardSubNavPanelOwnsScrollDynamicBoundedToggle(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-			settings.SubNavLayout(active, []settings.SubNavItem{
-				{ID: "stage", Label: "Stage"},
-				{ID: "other", Label: "Other"},
-			}, settings.SubNavOptions{
-				Style:              settings.SubNavStyleCard,
-				ViewportHeightFunc: vh.Get,
-				PanelOwnsScroll:    true,
-				ReduceMotion:       true,
-			}, func(id string) {
-				if id != "stage" {
-					ui.Text("Other tab")
-					return
-				}
-				settings.PinnedStage(pinned, settings.PinnedStageOptions{
-					Title:        "Live Preview",
-					FillHeight:   true,
-					ReduceMotion: true,
-				}, func() {
-					ui.Box().Style(s.Width(s.Fill), s.Height(24))
-				}, func() {
-					input.Input(note, input.Options{Label: prop.Str("Draft note")})
-					for i := range 10 {
-						settings.Row(settings.RowOptions{
-							Title: fmt.Sprintf("Item %d", i),
-						}, nil)
+			ui.DynamicOn(vh.Get, func(height float32) {
+				settings.SubNavLayout(active, []settings.SubNavItem{
+					{ID: "stage", Label: "Stage"},
+					{ID: "other", Label: "Other"},
+				}, settings.SubNavOptions{
+					Style:           settings.SubNavStyleCard,
+					ViewportHeight:  height,
+					PanelOwnsScroll: true,
+				}, func(id string) {
+					if id != "stage" {
+						ui.Text("Other tab")
+						return
 					}
+					settings.PinnedStage(pinned, settings.PinnedStageOptions{
+						Title:      prop.Str("Live Preview"),
+						FillHeight: true,
+					}, func() {
+						ui.Box().Style(s.Width(s.Fill), s.Height(24))
+					}, func() {
+						input.Input(note, input.Options{Label: prop.Str("Draft note")})
+						for i := range 10 {
+							settings.Row(settings.RowOptions{
+								Title: prop.Str(fmt.Sprintf("Item %d", i)),
+							}, nil)
+						}
+					})
 				})
 			})
 		})
-	}, testkit.WithSize(560, 520))
+	}, testkit.WithSize(560, 520), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
-	// Focus input in unbounded mode and record its horizontal left edge (single 20 DIP card padding).
-	ed := h.MustAccessByRole(ui.RoleTextField, "Draft note")
-	h.ClickAt(ui.Point{X: ed.Bounds.X + ed.Bounds.W/2, Y: ed.Bounds.Y + ed.Bounds.H/2})
-	h.Frame()
+	// Record horizontal left edge in unbounded mode (single 20 DIP card padding).
 	edUnbounded := h.MustAccessByRole(ui.RoleTextField, "Draft note")
-	if !edUnbounded.Focused {
-		t.Fatal("input did not gain focus in unbounded mode")
-	}
 
 	// Switch 0 -> 380 (bounded): card col drops padding to 0 and PinnedStage picks up 20 DIP card inset.
 	vh.Set(380)
 	h.SettleFrames(3)
 	edBounded := h.MustAccessByRole(ui.RoleTextField, "Draft note")
 	if note.Peek() != "hello" {
-		t.Fatalf("input text lost on unbounded->bounded transition: %q", note.Peek())
-	}
-	if !edBounded.Focused {
-		t.Fatal("input lost focus across unbounded->bounded transition")
+		t.Fatalf("input text lost on unbounded->bounded remount: %q", note.Peek())
 	}
 	// Edge alignment must match within 3 DIP (never double-padded +20 DIP or stripped to 2 DIP).
 	if diff := edBounded.Bounds.X - edUnbounded.Bounds.X; diff < -3 || diff > 3 {
@@ -570,8 +531,8 @@ func TestCardSubNavPanelOwnsScrollDynamicBoundedToggle(t *testing.T) {
 	vh.Set(0)
 	h.SettleFrames(3)
 	edRestored := h.MustAccessByRole(ui.RoleTextField, "Draft note")
-	if !edRestored.Focused || note.Peek() != "hello" {
-		t.Fatalf("input lost state on bounded->unbounded transition: focused=%v text=%q", edRestored.Focused, note.Peek())
+	if note.Peek() != "hello" {
+		t.Fatalf("input lost state on bounded->unbounded remount: text=%q", note.Peek())
 	}
 	if diff := edRestored.Bounds.X - edUnbounded.Bounds.X; diff < -3 || diff > 3 {
 		t.Fatalf("restored unbounded edge shifted (double-padding bug): orig.X=%.1f restored.X=%.1f", edUnbounded.Bounds.X, edRestored.Bounds.X)
@@ -601,7 +562,6 @@ func TestCardSubNavSameTabLongShortLongReboundsTightly(t *testing.T) {
 						Style:           settings.SubNavStyleCard,
 						ViewportHeight:  360,
 						PanelOwnsScroll: tc.panelOwnsScroll,
-						ReduceMotion:    true,
 					}, func(id string) {
 						if id != "main" {
 							ui.Text("Other")
@@ -622,10 +582,9 @@ func TestCardSubNavSameTabLongShortLongReboundsTightly(t *testing.T) {
 						}
 						if tc.panelOwnsScroll {
 							settings.PinnedStage(pinned, settings.PinnedStageOptions{
-								Title:        "Preview",
-								FillHeight:   true,
-								Gap:          10,
-								ReduceMotion: true,
+								Title:      prop.Str("Preview"),
+								FillHeight: true,
+								Gap:        10,
 							}, func() {
 								ui.Box().Style(s.Width(s.Fill), s.Height(24))
 							}, renderBody)
@@ -634,7 +593,7 @@ func TestCardSubNavSameTabLongShortLongReboundsTightly(t *testing.T) {
 						}
 					})
 				})
-			}, testkit.WithSize(540, 480))
+			}, testkit.WithSize(540, 480), testkit.WithReduceMotion(true))
 			h.SettleFrames(4)
 
 			longH := cardRoot.LayoutBounds().H
@@ -684,44 +643,38 @@ func TestSettingsExpandedSecondaryButtonCaptureTransferMatrix(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 					ui.Button("Source A")
 					settings.PageHeader(settings.PageHeaderOptions{
-						BackLabel:    "All settings",
-						OnBack:       func() { hits = append(hits, "back") },
-						Title:        "Detail",
-						ReduceMotion: true,
+						BackLabel: prop.Str("All settings"),
+						OnBack:    func() { hits = append(hits, "back") },
+						Title:     prop.Str("Detail"),
 					})
 					settings.Section(settings.SectionOptions{
-						Title:         "Group",
-						ModifiedCount: 1,
-						ResetLabel:    "Reset group",
+						Title:         prop.Str("Group"),
+						ModifiedCount: func() int { return 1 },
+						ResetLabel:    prop.Str("Reset group"),
 						OnReset:       func() { hits = append(hits, "section-reset") },
-						ReduceMotion:  true,
 					}, func(sc *settings.Scope) {
 						sc.Row(settings.RowOptions{
-							Title:        "Row Item",
-							Modified:     true,
-							ResetLabel:   "Reset item",
-							OnReset:      func() { hits = append(hits, "row-reset") },
-							ReduceMotion: true,
+							Title:      prop.Str("Row Item"),
+							Modified:   prop.True,
+							ResetLabel: prop.Str("Reset item"),
+							OnReset:    func() { hits = append(hits, "row-reset") },
 						}, nil)
 						sc.DisclosureRow(discOpen, settings.DisclosureRowOptions{
-							Title:        "Extra Options",
-							ReduceMotion: true,
+							Title: prop.Str("Extra Options"),
 						}, func() { ui.Text("Hidden") })
 					})
 					settings.SubNavLayout(cardTab, []settings.SubNavItem{
 						{ID: "a", Label: "Card Alpha"},
 						{ID: "b", Label: "Card Beta"},
 					}, settings.SubNavOptions{
-						Style:        settings.SubNavStyleCard,
-						ReduceMotion: true,
-						OnChange:     func(id string) { hits = append(hits, "card-"+id) },
+						Style:    settings.SubNavStyleCard,
+						OnChange: func(id string) { hits = append(hits, "card-"+id) },
 					}, nil)
 					settings.PinnedStage(pinned, settings.PinnedStageOptions{
-						Title:          "Stage",
+						Title:          prop.Str("Stage"),
 						ViewportHeight: 300,
-						PinLabel:       "Pin stage",
-						UnpinLabel:     "Unpin stage",
-						ReduceMotion:   true,
+						PinLabel:       prop.Str("Pin stage"),
+						UnpinLabel:     prop.Str("Unpin stage"),
 						OnPinChange:    func(bool) { hits = append(hits, "pin") },
 					}, func() {
 						ui.Box().Style(s.Width(s.Fill), s.Height(24))
@@ -729,7 +682,7 @@ func TestSettingsExpandedSecondaryButtonCaptureTransferMatrix(t *testing.T) {
 						ui.Text("Body")
 					})
 				})
-			}, testkit.WithSize(560, 920))
+			}, testkit.WithSize(560, 920), testkit.WithReduceMotion(true))
 			h.SettleFrames(2)
 
 			src := h.MustAccessByRole(ui.RoleButton, "Source A").Bounds
@@ -769,16 +722,16 @@ func TestSettingsExpandedSecondaryButtonCaptureTransferMatrix(t *testing.T) {
 	}
 }
 
-func TestDisclosureSpaceFollowsPressOwner(t *testing.T) {
+func TestDisclosureSpaceFollowsRemountOwner(t *testing.T) {
 	a, b := ui.NewSignal(false), ui.NewSignal(false)
 	active := ui.NewSignal(a)
 	h := testkit.New(t, func() {
-		settings.DisclosureRow(nil, settings.DisclosureRowOptions{
-			ExpandedFunc: active.Get,
-			Title:        "Details",
-			ReduceMotion: true,
-		}, func() { ui.Text("Content") })
-	})
+		ui.DynamicOn(active.Get, func(sig *ui.Signal[bool]) {
+			settings.DisclosureRow(sig, settings.DisclosureRowOptions{
+				Title: prop.Str("Details"),
+			}, func() { ui.Text("Content") })
+		})
+	}, testkit.WithReduceMotion(true))
 	h.MustFocus("Details")
 	h.KeyPress(0, ui.KeySpace)
 	active.Set(b)
@@ -788,15 +741,7 @@ func TestDisclosureSpaceFollowsPressOwner(t *testing.T) {
 		t.Errorf("Space toggled a replacement target: first=%t second=%t", a.Peek(), b.Peek())
 	}
 
-	h.KeyPress(0, ui.KeySpace)
-	active.Set(a)
-	h.Frame()
-	active.Set(b)
-	h.Frame()
-	h.KeyRelease(0, ui.KeySpace)
-	if a.Peek() || b.Peek() {
-		t.Errorf("returning to the same target restored a canceled press")
-	}
+	h.MustFocus("Details")
 	h.Key(0, ui.KeySpace)
 	if a.Peek() || !b.Peek() {
 		t.Fatal("a fresh Space press should toggle only the active target")

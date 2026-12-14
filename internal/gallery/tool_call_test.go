@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -461,7 +462,7 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 			open := func(e sessionEntry) *sessionRowState {
 				t.Helper()
 				o := e.header(locale)
-				label := strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))
+				label := strings.TrimSpace(strings.Join([]string{prop.ReadText(o.Name), prop.ReadText(o.Summary), prop.ReadText(o.Status), prop.ReadText(o.Elapsed)}, " "))
 				r, ok := tt.Find(label)
 				if !ok {
 					t.Fatalf("missing disclosure %q", label)
@@ -491,7 +492,7 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 			}
 			shot(t, tt, "session-multifile-"+locale)
 			open(multi)
-			if got := open(fail); !got.open.Peek() || got.blocks["out"].Source() != *fail.Item.Output || got.blocks["out"].Editor().Buffer.Language() != nil || !fail.header(locale).Failed {
+			if got := open(fail); !got.open.Peek() || got.blocks["out"].Source() != *fail.Item.Output || got.blocks["out"].Editor().Buffer.Language() != nil || !prop.ReadBool(fail.header(locale).Failed) {
 				t.Fatal("failed execution lost its exit or original output")
 			}
 			mustClick(t, tt, galleryText(locale, "callSessionHistory"))
@@ -530,7 +531,7 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 			open := func(e sessionEntry) *sessionRowState {
 				t.Helper()
 				o := e.header(locale)
-				mustClick(t, tt, strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " ")))
+				mustClick(t, tt, strings.TrimSpace(strings.Join([]string{prop.ReadText(o.Name), prop.ReadText(o.Summary), prop.ReadText(o.Status), prop.ReadText(o.Elapsed)}, " ")))
 				return d.replay[e.Item.ID]
 			}
 			shot(t, tt, "menu-session-"+locale)
@@ -543,7 +544,7 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 			mustClick(t, tt, groupLabel)
 			tt.Advance(300 * time.Millisecond)
 			closed, found := tt.AccessByRole(ui.RoleDisclosure, groupLabel)
-			if !found || closed.Expanded || tt.HasText(read.header(locale).Summary) {
+			if !found || closed.Expanded || tt.HasText(prop.ReadText(read.header(locale).Summary)) {
 				t.Fatal("folding the stage should hide its recorded calls")
 			}
 			mustClick(t, tt, groupLabel)
@@ -569,7 +570,7 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 			open(patch)
 			quiet := menuSession[12]
 			head := quiet.header(locale)
-			if quiet.Line != 1081 || !strings.HasPrefix(head.Summary, "go tool mygo vet") || quiet.Item.Output == nil || *quiet.Item.Output != "" {
+			if quiet.Line != 1081 || !strings.HasPrefix(prop.ReadText(head.Summary), "go tool mygo vet") || quiet.Item.Output == nil || *quiet.Item.Output != "" {
 				t.Fatal("expected a quiet vet invocation")
 			}
 			row = open(quiet)
@@ -863,7 +864,7 @@ func TestToolCallCommandApprovalReplay(t *testing.T) {
 				return strings.Join([]string{text("callHeadPermissionName"), m.headerSummary(tc.locale), text(status)}, " ")
 			}
 			execution := entry.header(tc.locale)
-			executionLabel := strings.Join([]string{text("callCommand"), m.headerSummary(tc.locale), execution.Status, execution.Elapsed}, " ")
+			executionLabel := strings.Join([]string{text("callCommand"), m.headerSummary(tc.locale), prop.ReadText(execution.Status), prop.ReadText(execution.Elapsed)}, " ")
 			mustClick(t, tt, text("callFamilySemantic"))
 			mustClick(t, tt, header("callApprovalAllowedOnce"))
 			mustClick(t, tt, text("callApprovalReplay"))
@@ -909,7 +910,7 @@ func TestToolCallRecordedSummaryPlayback(t *testing.T) {
 		mustClick(t, tt, galleryText("zh-Hans", "callFamilySemantic"))
 		entry := sessionEntry{Item: sessionItem{Type: "Reasoning", Status: "completed", Summary: summaryStream.Summary}}
 		o := entry.header("zh-Hans")
-		header := strings.Join([]string{o.Name, o.Summary, o.Status, toolCallElapsed(time.Duration(summaryStream.DurationMS) * time.Millisecond)}, " ")
+		header := strings.Join([]string{prop.ReadText(o.Name), prop.ReadText(o.Summary), prop.ReadText(o.Status), toolCallElapsed(time.Duration(summaryStream.DurationMS) * time.Millisecond)}, " ")
 		mustClick(t, tt, header)
 		replay := galleryText("zh-Hans", "callReplaySummary")
 		bodyLine := func(n int) string { return strings.Trim(summaryStream.Summary[n], "*") }
@@ -927,7 +928,7 @@ func TestToolCallRecordedSummaryPlayback(t *testing.T) {
 		}
 		shot(t, tt, fmt.Sprintf("summary-stream-%d", width))
 		// Use the actual disclosure while the original completion is still pending.
-		runHeader := strings.Join([]string{o.Name, o.Summary, galleryText("zh-Hans", "callBusy"), toolCallElapsed(now().Sub(d.summary.started))}, " ")
+		runHeader := strings.Join([]string{prop.ReadText(o.Name), prop.ReadText(o.Summary), galleryText("zh-Hans", "callBusy"), toolCallElapsed(now().Sub(d.summary.started))}, " ")
 		mustClick(t, tt, runHeader)
 		tt.Advance(3 * time.Second)
 		if d.summary.row.open.Peek() || !d.summary.started.IsZero() {
@@ -1061,8 +1062,8 @@ func TestToolCallUnconfirmedCommandKeepsUnknownState(t *testing.T) {
 	for _, raw := range []string{"", "unrecognized"} {
 		e := sessionEntry{Item: sessionItem{Type: "CommandExecution", Status: raw}}
 		head := e.header("en")
-		if head.Status != "" || head.Succeeded || head.Failed || head.Busy {
-			t.Fatal("unconfirmed command was assigned an outcome", raw, head.Status)
+		if prop.ReadText(head.Status) != "" || prop.ReadBool(head.Succeeded) || prop.ReadBool(head.Failed) || prop.ReadBool(head.Busy) {
+			t.Fatal("unconfirmed command was assigned an outcome", raw, prop.ReadText(head.Status))
 		}
 	}
 }

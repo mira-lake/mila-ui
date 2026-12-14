@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -54,7 +55,7 @@ func TestCardSubNavAppearancesRadiiAndSelection(t *testing.T) {
 						s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 					).Children(func() {
 						settings.SubNavLayout(active, items, settings.SubNavOptions{
-							Label:       "Interface sections",
+							Label:       prop.Str("Interface sections"),
 							Orientation: settings.SubNavHorizontal,
 							Style:       settings.SubNavStyleCard,
 							FillHeight:  true,
@@ -168,12 +169,11 @@ func TestCardSubNavFitContentAndClampScroll(t *testing.T) {
 		).Children(func() {
 			ui.Box().Label("Header").Style(s.Width(s.Fill), s.Height(48), s.NoShrink(true))
 			cardEl = settings.SubNavLayout(active, items, settings.SubNavOptions{
-				Label:        "Sections",
-				Orientation:  settings.SubNavHorizontal,
-				Style:        settings.SubNavStyleCard,
-				FillHeight:   true,
-				Scroll:       scroll,
-				ReduceMotion: true,
+				Label:       prop.Str("Sections"),
+				Orientation: settings.SubNavHorizontal,
+				Style:       settings.SubNavStyleCard,
+				FillHeight:  true,
+				Scroll:      scroll,
 			}, func(id string) {
 				if id == "short" {
 					ui.Box().Label("Short body").Style(s.Width(s.Fill), s.Height(80))
@@ -250,18 +250,16 @@ func TestCardSubNavPinnedStageFitAndClamp(t *testing.T) {
 		).Children(func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(48), s.NoShrink(true))
 			cardEl = settings.SubNavLayout(active, items, settings.SubNavOptions{
-				Label:           "Sections",
+				Label:           prop.Str("Sections"),
 				Orientation:     settings.SubNavHorizontal,
 				Style:           settings.SubNavStyleCard,
 				FillHeight:      true,
 				PanelOwnsScroll: true,
-				ReduceMotion:    true,
 			}, func(string) {
 				settings.PinnedStage(pinned, settings.PinnedStageOptions{
-					Title:        "Preview",
-					FillHeight:   true,
-					Scroll:       stageScroll,
-					ReduceMotion: true,
+					Title:      prop.Str("Preview"),
+					FillHeight: true,
+					Scroll:     stageScroll,
 				}, func() {
 					ui.Box().Label("Stage preview").Style(s.Width(s.Fill), s.Height(80))
 				}, func() {
@@ -348,19 +346,17 @@ func TestCardSubNavPinnedStageZeroOscillationAndStandaloneFillHeight(t *testing.
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 					settings.SubNavLayout(active, items, settings.SubNavOptions{
-						Label:           "Sections",
+						Label:           prop.Str("Sections"),
 						Orientation:     settings.SubNavHorizontal,
 						Style:           settings.SubNavStyleCard,
 						FillHeight:      true,
 						PanelOwnsScroll: true,
-						ReduceMotion:    true,
 					}, func(string) {
 						settings.PinnedStage(pinned, settings.PinnedStageOptions{
-							Title:        "Preview",
-							FillHeight:   true,
-							Gap:          tc.gap,
-							Scroll:       scroll,
-							ReduceMotion: true,
+							Title:      prop.Str("Preview"),
+							FillHeight: true,
+							Gap:        tc.gap,
+							Scroll:     scroll,
 						}, func() {
 							ui.Box().Label("Preview body").Style(s.Width(s.Fill), s.Height(80))
 						}, func() {
@@ -390,9 +386,8 @@ func TestCardSubNavPinnedStageZeroOscillationAndStandaloneFillHeight(t *testing.
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(16), s.Padding(16)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
 					standaloneEl = settings.PinnedStage(pinnedA, settings.PinnedStageOptions{
-						Title:        "Standalone",
-						FillHeight:   true,
-						ReduceMotion: true,
+						Title:      prop.Str("Standalone"),
+						FillHeight: true,
 					}, func() {
 						ui.Box().Style(s.Width(s.Fill), s.Height(64))
 					}, func() {
@@ -401,17 +396,15 @@ func TestCardSubNavPinnedStageZeroOscillationAndStandaloneFillHeight(t *testing.
 				})
 				ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
 					cardEl = settings.SubNavLayout(active, items, settings.SubNavOptions{
-						Label:           "Sections",
+						Label:           prop.Str("Sections"),
 						Orientation:     settings.SubNavHorizontal,
 						Style:           settings.SubNavStyleCard,
 						FillHeight:      true,
 						PanelOwnsScroll: true,
-						ReduceMotion:    true,
 					}, func(string) {
 						settings.PinnedStage(pinnedB, settings.PinnedStageOptions{
-							Title:        "In card",
-							FillHeight:   true,
-							ReduceMotion: true,
+							Title:      prop.Str("In card"),
+							FillHeight: true,
 						}, func() {
 							ui.Box().Style(s.Width(s.Fill), s.Height(64))
 						}, func() {
@@ -451,10 +444,9 @@ func TestCardSubNavAutoPreservesFocusAndLocalStateAcrossResize(t *testing.T) {
 			s.Padding(16),
 		).Children(func() {
 			settings.SubNavLayout(active, items, settings.SubNavOptions{
-				Label:        "Sections",
-				Style:        settings.SubNavStyleCard,
-				FillHeight:   true,
-				ReduceMotion: true,
+				Label:      prop.Str("Sections"),
+				Style:      settings.SubNavStyleCard,
+				FillHeight: true,
 			}, func(id string) {
 				mounts++
 				ui.Box().Style(s.Width(s.Fill), s.Height(60)).Children(func() {

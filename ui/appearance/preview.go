@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -127,16 +128,17 @@ func (u controls) sidebar(stacked ui.Reader[bool]) {
 }
 
 func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]) {
-	card.ToolCall(st.toolExpanded, card.ToolCallOptions{
-		Succeeded: true, Icon: icons.FileSearch(), IconTone: card.ToolIconInspect,
-		NameFunc: u.label("appearanceSandboxToolTitle"), SummaryFunc: u.label("appearanceSandboxToolSummary"), Elapsed: "18ms",
-		ReduceMotionFunc: u.reduced,
-		Detail: func() {
-			ui.Text(u.label("appearanceSandboxToolDetail")).Style(theme.Style(func(t *theme.Tokens) s.Attr {
-				return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Secondary))
-			}))
-		},
-	})
+	theme.WithReducedMotion(readers.Func[bool](u.reduced), func() {
+		card.ToolCall(st.toolExpanded, card.ToolCallOptions{
+			Succeeded: prop.True, Icon: icons.FileSearch(), IconTone: card.ToolIconInspect,
+			Name: u.label("appearanceSandboxToolTitle"), Summary: u.label("appearanceSandboxToolSummary"), Elapsed: prop.Str("18ms"),
+			Detail: func() {
+				ui.Text(u.label("appearanceSandboxToolDetail")).Style(theme.Style(func(t *theme.Tokens) s.Attr {
+					return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Secondary))
+				}))
+			},
+		})
+	}).Style(s.Width(s.Fill), s.MinWidth(0))
 	row := s.Of(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Align(s.Center))
 	ui.Row().Style(row).Children(func() {
 		status.SessionWorkerBadge(2, status.SessionWorkerBadgeOptions{})

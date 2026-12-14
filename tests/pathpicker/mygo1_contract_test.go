@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -65,7 +66,7 @@ func TestPrimaryCapture(t *testing.T) {
 				defer st.Close()
 				commits := 0
 				h := newEnTester(t, func() {
-					o := pathpicker.Options{ConfirmLabel: "Choose", OnCreateDirectory: func(pathpicker.CreateRequest) {}, OnLoadDirectory: newFakeFS().load(st), OnConfirm: func(pathpicker.ConfirmEvent) { commits++ }}
+					o := pathpicker.Options{ConfirmLabel: prop.Str("Choose"), OnCreateDirectory: func(pathpicker.CreateRequest) {}, OnLoadDirectory: newFakeFS().load(st), OnConfirm: func(pathpicker.ConfirmEvent) { commits++ }}
 					ui.Column().Style(s.Size(s.Fill)).Children(func() {
 						ui.Button("Other").OnClick(func() {})
 						if target == "browse" {
@@ -108,7 +109,7 @@ func TestDisableBetweenPressAndRelease(t *testing.T) {
 			actions := 0
 			var outer ui.Element
 			h := newEnTester(t, func() {
-				o := pathpicker.Options{OnLoadDirectory: newFakeFS().load(st), ConfirmLabel: "Choose", OnConfirm: func(pathpicker.ConfirmEvent) { actions++ }, OnCreateDirectory: func(pathpicker.CreateRequest) { actions++ }}
+				o := pathpicker.Options{OnLoadDirectory: newFakeFS().load(st), ConfirmLabel: prop.Str("Choose"), OnConfirm: func(pathpicker.ConfirmEvent) { actions++ }, OnCreateDirectory: func(pathpicker.CreateRequest) { actions++ }}
 				outer = ui.Column().Style(s.Size(s.Fill)).Disabled(disabled)
 				outer.Children(func() {
 					switch kind {
@@ -148,15 +149,28 @@ func TestSourceSwitchDuringInput(t *testing.T) {
 	defer a.Close()
 	defer b.Close()
 	first, second := ui.NewSignal("/first/"), ui.NewSignal("/second/")
-	state := ui.NewSignal(a)
-	value := ui.NewSignal(first)
+	active := ui.NewSignal(0)
 	events := 0
 	swap := false
 	h := newEnTester(t, func() {
-		pathpicker.PathInput(first, a, pathpicker.InputOptions{Options: pathpicker.Options{StateFunc: state.Get, OnConfirm: func(pathpicker.ConfirmEvent) { events++ }}, ValueFunc: value.Get, OnChange: func(string) { events++ }}).ObserveInput(func(e ui.InputEvent) {
-			if swap && e.Kind == ui.InputText {
-				state.Set(b)
-				value.Set(second)
+		ui.DynamicOn(active.Get, func(which int) {
+			var el ui.Element
+			switch which {
+			case 0:
+				el = pathpicker.PathInput(first, a, pathpicker.InputOptions{Options: pathpicker.Options{OnConfirm: func(pathpicker.ConfirmEvent) { events++ }}, OnChange: func(string) { events++ }})
+			case 1:
+				el = pathpicker.PathInput(second, b, pathpicker.InputOptions{Options: pathpicker.Options{OnConfirm: func(pathpicker.ConfirmEvent) { events++ }}, OnChange: func(string) { events++ }})
+			case 2:
+				el = pathpicker.PathInput(first, nil, pathpicker.InputOptions{})
+			case 3:
+				el = pathpicker.PathInput(nil, a, pathpicker.InputOptions{})
+			}
+			if el.Valid() {
+				el.ObserveInput(func(e ui.InputEvent) {
+					if swap && e.Kind == ui.InputText {
+						active.Set(1)
+					}
+				})
 			}
 		})
 	}, 800, 600)
@@ -175,16 +189,15 @@ func TestSourceSwitchDuringInput(t *testing.T) {
 	if second.Peek() != "/second/ok" {
 		t.Fatalf("new editor value %q", second.Peek())
 	}
-	state.Set(nil)
+	active.Set(2)
 	h.Frame()
 	if _, ok := h.AccessByRole(ui.RoleComboBox, ""); ok {
-		t.Fatal("nil state fell back to static state")
+		t.Fatal("nil state rendered a combobox")
 	}
-	state.Set(a)
-	value.Set(nil)
+	active.Set(3)
 	h.Frame()
 	if _, ok := h.AccessByRole(ui.RoleComboBox, ""); ok {
-		t.Fatal("nil value fell back to static value")
+		t.Fatal("nil value rendered a combobox")
 	}
 }
 
@@ -239,7 +252,9 @@ func TestPickerMotionAndThemes(t *testing.T) {
 			reduced := ui.NewSignal(false)
 			var req pathpicker.LoadRequest
 			h := testkit.New(t, func() {
-				pathpicker.Browser(st, pathpicker.Options{ReduceMotionFunc: reduced.Get, Disabled: true, DisabledFunc: func() bool { return false }, OnLoadDirectory: func(r pathpicker.LoadRequest) { req = r }})
+				theme.WithReducedMotion(reduced, func() {
+					pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: func(r pathpicker.LoadRequest) { req = r }})
+				})
 			}, testkit.WithSize(800, 600), testkit.WithMode(mode), testkit.WithHighContrast(mode == theme.AppearanceDark))
 			h.SettleFrames(4)
 			h.AssertBudget("loading", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() { h.Frame() })
@@ -269,7 +284,7 @@ func TestScopedThemeAndDirection(t *testing.T) {
 	native := ui.NewSignal(theme.Theme(false))
 	h := newEnTester(t, func() {
 		ui.Themed(native).Style(s.Size(s.Fill)).Children(func() {
-			pathpicker.Browser(st, pathpicker.Options{HomePath: "~", OnLoadDirectory: newFakeFS().load(st)})
+			pathpicker.Browser(st, pathpicker.Options{HomePath: prop.Str("~"), OnLoadDirectory: newFakeFS().load(st)})
 		})
 	}, 800, 600)
 	// Sample inside the directory pane, away from text and window chrome.
@@ -304,9 +319,10 @@ func TestValueReplacementKeepsNewRequest(t *testing.T) {
 	value := ui.NewSignal(ui.NewSignal("/a/"))
 	var reqs []pathpicker.LoadRequest
 	h := newEnTester(t, func() {
-		pathpicker.PathInput(nil, st, pathpicker.InputOptions{
-			Options:   pathpicker.Options{OnLoadDirectory: func(r pathpicker.LoadRequest) { reqs = append(reqs, r) }},
-			ValueFunc: value.Get,
+		ui.DynamicOn(value.Get, func(cur *ui.Signal[string]) {
+			pathpicker.PathInput(cur, st, pathpicker.InputOptions{
+				Options: pathpicker.Options{OnLoadDirectory: func(r pathpicker.LoadRequest) { reqs = append(reqs, r) }},
+			})
 		})
 	}, 800, 600)
 	focusOmnibar(t, h)
@@ -339,12 +355,14 @@ func TestLoadingStopsImmediately(t *testing.T) {
 			stop := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				ui.Show(func() bool { return cause != "unmount" || !stop.Get() }, func() {
-					root := pathpicker.Browser(st, pathpicker.Options{
-						DisabledFunc:    func() bool { return cause == "disabled" && stop.Get() },
-						OnLoadDirectory: func(pathpicker.LoadRequest) {},
+					parent := ui.Column().Style(s.Size(s.Fill)).Disabled(func() bool { return cause == "ancestor" && stop.Get() })
+					parent.Children(func() {
+						root := pathpicker.Browser(st, pathpicker.Options{
+							OnLoadDirectory: func(pathpicker.LoadRequest) {},
+						})
+						root.Disabled(func() bool { return cause == "disabled" && stop.Get() })
+						root.Style(s.When(func() bool { return cause == "offscreen" && stop.Get() }, s.Translate(0, 700)))
 					})
-					root.Disabled(func() bool { return cause == "ancestor" && stop.Get() })
-					root.Style(s.When(func() bool { return cause == "offscreen" && stop.Get() }, s.Translate(0, 700)))
 				})
 			}, testkit.WithSize(800, 600))
 			h.SettleFrames(4)
@@ -377,17 +395,17 @@ func TestLoadingStopsImmediately(t *testing.T) {
 func TestOuterDisableSurvivesOptionChanges(t *testing.T) {
 	st := pathpicker.NewState("/root")
 	defer st.Close()
-	disabled := ui.NewSignal(true)
+	label := ui.NewSignal("Choose")
 	calls := 0
 	h := newEnTester(t, func() {
-		pathpicker.Browser(st, pathpicker.Options{DisabledFunc: disabled.Get, OnConfirm: func(pathpicker.ConfirmEvent) { calls++ }, ConfirmLabel: "Choose"}).Disabled(true)
+		pathpicker.Browser(st, pathpicker.Options{OnConfirm: func(pathpicker.ConfirmEvent) { calls++ }, ConfirmLabel: label.Get}).Disabled(true)
 	}, 800, 600)
-	disabled.Set(false)
+	label.Set("Apply")
 	h.Frame()
 	h.Frame()
-	h.ClickAt(centerOf(t, h, ui.RoleButton, "Choose"))
+	h.ClickAt(centerOf(t, h, ui.RoleButton, "Apply"))
 	if calls != 0 {
-		t.Fatal("internal disabled change re-enabled the caller's root")
+		t.Fatal("internal option change re-enabled the caller's root")
 	}
 }
 

@@ -496,17 +496,17 @@ func (r questionStoryRow) options(locale string, nameWidth float32, prefs *toolC
 	busy := ui.NewMemo(func() bool { return pos.Get().elapsed < r.endMs })
 	final := toolCallElapsed(time.Duration(r.endMs-r.startMs) * time.Millisecond)
 	return card.ToolCallOptions{
-		StyleFunc: prefs.readCardStyle, NameWidth: nameWidth, Name: text(r.nameKey), Icon: r.icon,
-		IconColorFunc: prefs.iconColor(r.catID), BusyIconAccentFunc: prefs.readBusyAccent,
-		Summary: r.summary,
-		ElapsedFunc: func() string {
+		NameWidth: nameWidth, Name: prop.Str(text(r.nameKey)), Icon: r.icon,
+		BusyIconAccent: prefs.readBusyAccent,
+		Summary:        prop.Str(r.summary),
+		Elapsed: func() string {
 			if !busy.Get() {
 				return final
 			}
 			return toolCallElapsed(time.Duration(pos.Get().elapsed-r.startMs) * time.Millisecond)
 		},
-		BusyFunc: busy.Get, SucceededFunc: inverted(busy), HideStatusText: true,
-		StatusFunc: func() string { return ternaryStr(busy.Get(), text("callBusy"), text("callDone")) },
+		Busy: busy.Get, Succeeded: inverted(busy), HideStatusText: prop.True,
+		Status: func() string { return ternaryStr(busy.Get(), text("callBusy"), text("callDone")) },
 		Detail: func() {
 			ui.Text(r.detail).Style(s.Font(theme.TokensOf().Peek().Typography.MonoFont), s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted))
 		},
@@ -580,30 +580,35 @@ func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *card.To
 				statusKey = "callBusy"
 			}
 			return card.ToolCallOptions{
-				Name: text("callGroupName"), Icon: icons.Layers(), IconColorFunc: prefs.iconColor("system"), BusyIconAccentFunc: prefs.readBusyAccent,
-				Summary: summary, ExpandedSummary: summary, Status: text(statusKey), Busy: runningCount > 0, Succeeded: at.following && runningCount == 0, HideStatusText: true,
+				Name: prop.Str(text("callGroupName")), Icon: icons.Layers(), BusyIconAccent: prefs.readBusyAccent,
+				Summary: prop.Str(summary), ExpandedSummary: prop.Str(summary), Status: prop.Str(text(statusKey)), Busy: prop.Flag(runningCount > 0), Succeeded: prop.Flag(at.following && runningCount == 0), HideStatusText: prop.True,
 			}
 		})
-		card.ToolGroup(state, card.ToolGroupOptions{
-			StyleFunc: prefs.readGroupStyle, Header: header,
-			FollowingTextFunc: func() bool { return progress.Get().following },
-			ReadingFunc: func() bool {
-				for _, r := range rows[:progress.Get().visible] {
-					if toolOpen(&d.rowOpen[r.rowIdx]).Get() {
-						return true
+		ui.DynamicOn(func() toolGroupChromeKey { return prefs.readGroupChrome("system") }, func(k toolGroupChromeKey) {
+			hdr := header
+			hdr.IconTone, hdr.IconTint = k.tone, k.tint
+			card.ToolGroup(state, card.ToolGroupOptions{
+				Style:         k.style,
+				Header:        hdr,
+				FollowingText: func() bool { return progress.Get().following },
+				Reading: func() bool {
+					for _, r := range rows[:progress.Get().visible] {
+						if toolOpen(&d.rowOpen[r.rowIdx]).Get() {
+							return true
+						}
 					}
-				}
-				return false
-			},
-			Rows: func() {
-				for _, r := range rows {
-					ui.Show(func() bool { return pos.Get().elapsed >= r.startMs }, func() {
-						ro := r.options(locale, nameWidth, prefs, pos)
-						node := card.ToolCall(toolOpen(&d.rowOpen[r.rowIdx]), ro)
-						storyRowEnterTransition(node, d.elapsed-r.startMs < 180 && d.playing)
-					})
-				}
-			},
+					return false
+				},
+				Rows: func() {
+					for _, r := range rows {
+						ui.Show(func() bool { return pos.Get().elapsed >= r.startMs }, func() {
+							ro := r.options(locale, nameWidth, prefs, pos)
+							node := prefs.mountToolCall(r.catID, toolOpen(&d.rowOpen[r.rowIdx]), ro)
+							storyRowEnterTransition(node, d.elapsed-r.startMs < 180 && d.playing)
+						})
+					}
+				},
+			})
 		})
 	})
 }

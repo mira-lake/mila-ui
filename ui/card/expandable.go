@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -34,60 +35,43 @@ const (
 // column. No slot performs library-owned I/O. Flat selects a compact,
 // transparent section with only a bottom divider, for continuous stacks. Its
 // summary follows the title; its arrow defaults to the end. Flat sections use
-// Width and ignore ExpandedWidth. Reactive *Func overrides take precedence over
-// their static counterparts and never fall back to static values when returning
-// nil.
+// Width and ignore ExpandedWidth. Disable the card using native Element.Disabled
+// on the returned element or an ancestor container, and configure reduced motion
+// via theme.WithReducedMotion or motion.Adopt.
 type ExpandableCardOptions struct {
-	// ExpandedFunc optionally supplies the disclosure signal reactively when
-	// non-nil, overriding the expanded argument passed to ExpandableCard.
-	// Returning nil keeps the panel open without a disclosure.
-	ExpandedFunc func() *ui.Signal[bool]
+	// Title sets the primary single-line heading text.
+	Title prop.Text
+	// Description sets optional secondary supporting text beneath Title.
+	Description prop.Text
+	// Icon optionally renders a leading glyph when Leading is nil.
+	Icon *ui.SVG
 
-	Title           string
-	TitleFunc       func() string
-	Description     string
-	DescriptionFunc func() string
-	Icon            *ui.SVG
-	IconFunc        func() *ui.SVG
+	// Leading optionally replaces Icon with a noninteractive leading slot.
+	Leading func()
+	// Summary optionally renders short, noninteractive header metadata.
+	Summary func()
+	// Actions optionally renders independent interactive header controls.
+	Actions func()
+	// Overview optionally renders always-visible summary content below the header.
+	Overview func()
+	// Footer optionally renders always-visible status content below details.
+	Footer func()
 
-	Leading      func()
-	LeadingFunc  func() func()
-	Summary      func()
-	SummaryFunc  func() func()
-	Actions      func()
-	ActionsFunc  func() func()
-	Overview     func()
-	OverviewFunc func() func()
-	Footer       func()
-	FooterFunc   func() func()
-	// ContentFunc optionally supplies the details slot builder reactively when
-	// non-nil, overriding the content argument passed to ExpandableCard.
-	ContentFunc func() func()
+	// Width sets an optional width cap in DIP; non-positive fills the host.
+	Width float32
+	// ExpandedWidth sets an optional expanded width cap in DIP for framed cards.
+	ExpandedWidth float32
 
-	Width             float32
-	WidthFunc         func() float32
-	ExpandedWidth     float32
-	ExpandedWidthFunc func() float32
-
-	Flat     bool
-	FlatFunc func() bool
+	// Flat selects a compact, frameless section with a bottom divider.
+	Flat bool
 	// OverviewStyle applies to a non-nil Overview in a framed card. Flat sections
 	// retain their existing presentation. The zero value is OverviewInline.
-	OverviewStyle     OverviewStyle
-	OverviewStyleFunc func() OverviewStyle
+	OverviewStyle OverviewStyle
 	// LeadingDisclosure places the disclosure before the title in flat sections.
-	LeadingDisclosure     bool
-	LeadingDisclosureFunc func() bool
+	LeadingDisclosure bool
 	// RevealActions keeps the header actions' layout slots but reveals them only
 	// on header hover or focus within. Leave false while an action is active.
-	RevealActions     bool
-	RevealActionsFunc func() bool
-	// Disabled makes the card and its interactive slots unavailable.
-	Disabled     bool
-	DisabledFunc func() bool
-	// ReduceMotion disables disclosure and width expansion transitions in addition to system settings.
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	RevealActions bool
 }
 
 var (
@@ -103,117 +87,98 @@ var (
 func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content func()) ui.Element {
 	c := ui.Current()
 	alive := true
-	ui.OnCleanup(func() { alive = false })
 
-	expandedReader := trackExpansion(expanded, o.ExpandedFunc)
-	readTitle, _ := readers.Option(o.Title, o.TitleFunc)
-	readDesc, _ := readers.Option(o.Description, o.DescriptionFunc)
-	readIcon, _ := readers.Option(o.Icon, o.IconFunc)
-	readLeading, leadingDyn := readers.SlotSource(o.Leading, o.LeadingFunc)
-	readSummary, summaryDyn := readers.SlotSource(o.Summary, o.SummaryFunc)
-	readActions, actionsDyn := readers.SlotSource(o.Actions, o.ActionsFunc)
-	readOverview, overviewDyn := readers.SlotSource(o.Overview, o.OverviewFunc)
-	readFooter, footerDyn := readers.SlotSource(o.Footer, o.FooterFunc)
-	readContent, contentDyn := readers.SlotSource(content, o.ContentFunc)
-	readWidth := readers.Live(o.Width, o.WidthFunc)
-	readExpandedWidth := readers.Live(o.ExpandedWidth, o.ExpandedWidthFunc)
-	readFlat, flatDyn := readers.Option(o.Flat, o.FlatFunc)
-	readOverviewStyle, _ := readers.Option(o.OverviewStyle, o.OverviewStyleFunc)
-	readLeadingDisc, leadingDiscDyn := readers.Option(o.LeadingDisclosure, o.LeadingDisclosureFunc)
-	readRevealActions, _ := readers.Option(o.RevealActions, o.RevealActionsFunc)
-	readOwnDisabled, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-
+	hasContent := content != nil
+	disclosable := expanded != nil && hasContent
+	leadingArrow := o.Flat && o.LeadingDisclosure
+	reduced := motion.Reduced(false)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
 	planMemo := ui.NewMemoFunc(func() *cardcore.ExpandablePlan {
-		exp := expandedReader.Get()
-		isExp := exp != nil && exp.Get()
+		isExp := expanded != nil && expanded.Get()
 		value := cardcore.PlanExpandable(cardcore.ExpandableInput{
-			Flat:              readFlat(),
-			HasExpanded:       exp != nil,
+			Flat:              o.Flat,
+			HasExpanded:       expanded != nil,
 			Expanded:          isExp,
-			HasContent:        readContent().Build != nil,
-			HasDescription:    readDesc() != "",
-			LeadingDisclosure: readLeadingDisc(),
-			Width:             readWidth(),
-			ExpandedWidth:     readExpandedWidth(),
+			HasContent:        hasContent,
+			HasDescription:    prop.ReadText(o.Description) != "",
+			LeadingDisclosure: o.LeadingDisclosure,
+			Width:             o.Width,
+			ExpandedWidth:     o.ExpandedWidth,
 		})
 		return &value
 	}, func(a, b *cardcore.ExpandablePlan) bool { return *a == *b })
 
-	hasContentMemo := ui.NewMemo(func() bool { return readContent().Build != nil })
-	closedMemo := ui.NewMemo(func() bool { return planMemo.Get().Closed })
-	disclosableMemo := ui.NewMemo(func() bool { return planMemo.Get().Disclosable })
+	var closedMemo ui.Reader[bool]
+	if disclosable {
+		closedMemo = ui.NewMemo(func() bool { return !expanded.Get() })
+	} else {
+		closedMemo = readers.FlagOf(prop.False)
+	}
 
-	// Returned root never binds internal Disabled so caller-chained .Disabled(true)
-	// stays strictly independent from internal DisabledFunc updates.
 	root := ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Gap(0),
 		s.Overflow(s.Clip),
 	).Role(ui.RoleGroup)
-	probe := cardHost(root, readOwnDisabled, disOptDyn)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(root)
+	hostDisabled, syncDisabled := observeHostDisabled(root)
 	dirReader := mount.WatchDirection(c, root)
 	inView := root.InView(ui.InViewOptions{})
-
-	ownDisReader := readers.Func[bool](readOwnDisabled)
-	syncDisabled := func() bool {
-		return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync()
-	}
 	syncUnavailable := func() bool {
 		return syncDisabled() || winHidden.Peek()
 	}
 
-	root.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		plan := planMemo.Get()
-		flat := readFlat()
-		hasOv := readOverview().Build != nil
-		ovStyle := readOverviewStyle()
-		red := reduced.Get()
+	// Apply width and morph transitions; keep static widths out of s.Dynamic.
+	morphWidth := !o.Flat && expanded != nil && cardcore.IsValidWidth(o.ExpandedWidth)
+	if morphWidth {
+		root.Style(s.Dynamic(func() s.Attr {
+			plan := planMemo.Get()
+			red := reduced.Get()
+			var widthAttr s.Attr
+			if plan.ApplyWidth {
+				widthAttr = s.Of(s.Width(s.Px(plan.TargetWidth)), s.MaxWidth(s.Percent(100)))
+			} else {
+				widthAttr = s.Of(s.Width(s.Fill), s.MaxWidth(s.Auto))
+			}
+			if plan.AnimateWidth && !red {
+				return s.Of(widthAttr, ui.Animate(expandableWidthTrans))
+			}
+			return widthAttr
+		}))
+	} else if initPlan := planMemo.Peek(); initPlan.ApplyWidth {
+		root.Style(s.Width(s.Px(initPlan.TargetWidth)), s.MaxWidth(s.Percent(100)))
+	}
 
-		var widthAttr s.Attr
-		if plan.ApplyWidth {
-			widthAttr = s.Of(s.Width(s.Px(plan.TargetWidth)), s.MaxWidth(s.Percent(100)))
-		} else {
-			widthAttr = s.Of(s.Width(s.Fill), s.MaxWidth(s.Auto))
-		}
-		var transAttr s.Attr
-		if plan.AnimateWidth && !red {
-			transAttr = ui.Animate(expandableWidthTrans)
-		}
-		if flat {
-			return s.Of(
-				widthAttr,
-				transAttr,
-				s.Padding(6, 0),
-				s.Background(s.Transparent),
-				s.BorderWidth(0, 0, 1, 0),
-				s.BorderColor(tok.Border.Subtle),
-				s.Radius(0),
-				s.Shadow(s.BoxShadow{}),
-			)
-		}
-		bgAttr := s.Attr{}
-		// In Moon Light, elevate the framed card header to Surface.Raised
-		// so the header, recessed OverviewStrip (Surface.Inset), and
-		// collapsible details (Surface.Subtle) preserve three-tier hierarchy.
-		if tok.Mode == theme.AppearanceLight && hasOv && ovStyle == OverviewStrip {
-			bgAttr = s.Background(tok.Surface.Raised)
-		}
-		return s.Of(
-			widthAttr,
-			transAttr,
-			s.Padding(0),
-			tok.PanelStyle(),
-			bgAttr,
-			tok.Shadow.Subtle.Attr(),
+	if o.Flat {
+		root.Style(
+			s.Padding(6, 0),
+			s.Background(s.Transparent),
+			s.BorderWidth(0, 0, 1, 0),
+			paintutil.BorderSubtle(tokens),
+			s.Radius(0),
+			s.Shadow(s.BoxShadow{}),
 		)
-	}))
+	} else {
+		root.Style(s.Padding(0), paintutil.Panel(tokens))
+		if o.Overview != nil && o.OverviewStyle == OverviewStrip {
+			// In Light appearance, elevate the framed card header to Surface.Raised
+			// so the header, recessed OverviewStrip (Surface.Inset), and
+			// collapsible details (Surface.Subtle) preserve three-tier hierarchy.
+			root.Style(s.Background(func() s.Color {
+				tok := tokens.Get()
+				if tok.Mode == theme.AppearanceLight {
+					return tok.Surface.Raised
+				}
+				return tok.Surface.Base
+			}))
+		}
+		root.Style(s.Shadow(func() []s.BoxShadow {
+			return []s.BoxShadow{tokens.Get().Shadow.Subtle.BoxShadow()}
+		}))
+	}
 
 	initProgress := float32(1)
 	if closedMemo.Peek() {
@@ -222,332 +187,258 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	progressAnim := ui.NewAnimated(initProgress, motion.DisclosureReveal())
 	ui.OnCleanup(progressAnim.Stop)
 
-	expDisWatch := newSyncDisableWatcher(
-		&alive,
-		func() bool { return !ui.Untrack(progressAnim.Settled) },
-		syncDisabled,
-		func() { paintutil.Snap(progressAnim, progressAnim.Target()) },
-	)
-
-	type progressInput struct {
-		target  float32
-		instant bool
+	if disclosable {
+		progInit := false
+		readers.WatchUint64(func() uint64 {
+			var bits uint64
+			if closedMemo.Get() {
+				bits |= 1 << 0
+			}
+			if reduced.Get() || hostDisabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get() {
+				bits |= 1 << 1
+			}
+			return bits
+		}, func(bits, _ uint64) {
+			if !alive {
+				return
+			}
+			target := float32(1)
+			if bits&(1<<0) != 0 {
+				target = 0
+			}
+			instant := bits&(1<<1) != 0
+			if !progInit || instant || syncDisabled() {
+				progInit = true
+				paintutil.Snap(progressAnim, target)
+				return
+			}
+			if progressAnim.Target() != target || (ui.Untrack(progressAnim.Settled) && progressAnim.Peek() != target) {
+				progressAnim.Set(target)
+			}
+		})
 	}
-	progInit := false
-	readers.WatchSnapshot(func() progressInput {
-		target := float32(1)
-		if closedMemo.Get() {
-			target = 0
-		}
-		instant := reduced.Get() || ownDisReader.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
-		return progressInput{target: target, instant: instant}
-	}, func(in, _ progressInput) {
-		if !alive {
-			return
-		}
-		if !progInit || in.instant || syncDisabled() {
-			progInit = true
-			paintutil.Snap(progressAnim, in.target)
-			return
-		}
-		if progressAnim.Target() != in.target || (ui.Untrack(progressAnim.Settled) && progressAnim.Peek() != in.target) {
-			progressAnim.Set(in.target)
-			expDisWatch.Start()
-		}
-	})
 
 	var trigger ui.Element
-	canEverDisclose := (expanded != nil || o.ExpandedFunc != nil) && (content != nil || o.ContentFunc != nil)
-
-	root.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
-			return false
-		}
-		if syncUnavailable() {
-			return false
-		}
-		exp := expandedReader.Peek()
-		if exp == nil || !disclosableMemo.Peek() || !exp.Peek() {
-			return false
-		}
-		exp.Set(false)
-		if trigger.Valid() {
-			trigger.Focus()
-		}
-		return true
+	ui.OnCleanup(func() {
+		alive = false
+		root = ui.Element{}
+		trigger = ui.Element{}
 	})
 
+	if disclosable {
+		root.OnKey(func(ev ui.KeyEvent) bool {
+			if ev.Mods != 0 || ev.Key != ui.KeyEscape {
+				return false
+			}
+			if syncUnavailable() || !expanded.Peek() {
+				return false
+			}
+			expanded.Set(false)
+			if trigger.Valid() {
+				trigger.Focus()
+			}
+			return true
+		})
+	}
+
 	root.Children(func() {
-		frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0))
-		disableLayer(frame, readOwnDisabled, disOptDyn)
-		frame.Children(func() {
-			headerHover := overlay.NewHoverHub()
-			header := ui.Box().Style(
-				s.Columns(s.Repeat(1, s.Fr(1))),
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
-					if readFlat() {
-						// The native focus ring extends four DIPs beyond the trigger.
-						return s.Padding(0, 4)
+		headerHover := overlay.NewHoverHub()
+		headerPad := s.Padding(0)
+		if o.Flat {
+			// The native focus ring extends four DIPs beyond the trigger.
+			headerPad = s.Padding(0, 4)
+		}
+		header := ui.Box().Style(
+			s.Columns(s.Repeat(1, s.Fr(1))),
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			headerPad,
+		).OnHover(func(in bool) { headerHover.Dispatch(in) })
+
+		triggerHovered := ui.NewSignal(false).OwnedWrite()
+
+		header.Children(func() {
+			if disclosable {
+				trigger = ui.Row().Focusable().Style(
+					s.ColumnStart(1),
+					s.RowStart(1),
+					s.Width(s.Fill),
+					s.NoShrink(true),
+				).Role(ui.RoleDisclosure).Expanded(expanded.Get)
+				mount.BindLabel(trigger, o.Title)
+
+				trigger.OnHover(func(in bool) {
+					if alive && triggerHovered.Peek() != in {
+						triggerHovered.Set(in)
 					}
-					return s.Padding(0)
-				}),
-			).OnHover(headerHover.Dispatch)
+				})
 
-			triggerHovered := ui.NewSignal(false).OwnedWrite()
-			triggerPressed := ui.NewSignal(false).OwnedWrite()
+				ui.Effect(func() {
+					tok := tokens.Get()
+					if !trigger.Valid() {
+						return
+					}
+					tok.ConfigureFocusRing(trigger, false)
+					if !o.Flat {
+						// Keep the native ring inside the clipped card frame.
+						trigger.FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
+					}
+				})
 
-			header.Children(func() {
-				if canEverDisclose {
-					trigger = ui.Row().Focusable().Style(
-						s.ColumnStart(1),
-						s.RowStart(1),
-						s.Width(s.Fill),
-						s.NoShrink(true),
-					).Role(ui.RoleDisclosure).
-						Expanded(func() bool {
-							exp := expandedReader.Get()
-							return exp != nil && exp.Get()
-						}).
-						Label(readTitle).
-						IgnoreInput(func() bool { return !disclosableMemo.Get() }).
-						AccessHidden(func() bool { return !disclosableMemo.Get() })
-
-					trigger.OnHover(func(in bool) {
-						if !alive {
-							return
-						}
-						if triggerHovered.Peek() != in {
-							triggerHovered.Set(in)
-						}
-						if !in && triggerPressed.Peek() {
-							triggerPressed.Set(false)
-						}
-					})
-					trigger.OnFocus(func(in bool) {
-						if !in && alive && triggerPressed.Peek() {
-							triggerPressed.Set(false)
-						}
-					})
-					ui.Watch(func() bool {
-						dis := ownDisReader.Get()
-						hid := winHidden.Get()
-						return dis || hid
-					}, func(unavail, _ bool) {
-						if alive && unavail && triggerPressed.Peek() {
-							triggerPressed.Set(false)
-						}
-					})
-
-					ui.Effect(func() {
-						tok := tokens.Get()
-						flat := readFlat()
-						tok.ConfigureFocusRing(trigger, false)
-						if !flat {
-							// Keep the native ring inside the clipped card frame.
-							trigger.FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
-						}
-					})
-
-					mount.BindOwnerClick(trigger, &alive, expandedReader.owner,
-						func(sig *ui.Signal[bool]) bool { return sig != nil && disclosableMemo.Peek() },
-						func(sig *ui.Signal[bool]) {
-							sig.Set(!sig.Peek())
-						},
-						mount.ClickOptions{Unavailable: syncUnavailable,
-							Pressed: func(on bool) {
-								if alive && triggerPressed.Peek() != on {
-									triggerPressed.Set(on)
-								}
-							}},
-					)
-				} else {
-					trigger = ui.Row().Style(
-						s.ColumnStart(1),
-						s.RowStart(1),
-						s.Width(s.Fill),
-					)
-				}
+				mount.BindGuardedClick(trigger, func() bool {
+					return !syncUnavailable()
+				}, func() {
+					expanded.Set(!expanded.Peek())
+				})
 
 				trigger.Style(s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					plan := planMemo.Get()
-					flat := readFlat()
-					dis := ownDisReader.Get()
 					red := reduced.Get()
-					pressed := triggerPressed.Get()
 
-					attrs := []s.Attr{s.MinHeight(plan.HeaderMinHeight)}
-					if flat {
+					attrs := []s.Attr{
+						s.MinHeight(plan.HeaderMinHeight),
+						s.Cursor(s.CursorPointer),
+						s.Background(s.Transparent),
+						s.Hover(s.Background(tok.Surface.Hover)),
+						s.Pressed(s.Background(tok.Surface.Pressed)),
+						s.Disabled(s.Cursor(s.CursorDefault), s.Background(s.Transparent)),
+					}
+					if o.Flat {
 						attrs = append(attrs, s.Radius(tok.Radius.Control))
 					} else {
 						attrs = append(attrs, s.Radius(0))
-					}
-					if plan.Disclosable && !dis {
-						bg := s.Transparent
-						if pressed {
-							bg = tok.Surface.Pressed
-						}
-						attrs = append(attrs,
-							s.Cursor(s.CursorPointer),
-							s.Background(bg),
-							s.Hover(s.Background(tok.Surface.Hover)),
-						)
-					} else {
-						attrs = append(attrs,
-							s.Cursor(s.CursorDefault),
-							s.Background(s.Transparent),
-						)
 					}
 					if !red {
 						attrs = append(attrs, ui.Animate(expandableColorTrans))
 					}
 					return s.Of(attrs...)
 				}))
-
-				face := ui.Row().Style(
+			} else {
+				trigger = ui.Row().Style(
 					s.ColumnStart(1),
 					s.RowStart(1),
 					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Gap(theme.SpaceInline),
-					s.Align(s.Center),
-					s.Dynamic(func() s.Attr {
-						if readFlat() {
-							return s.Padding(4, 8)
-						}
-						return s.Padding(8, theme.SpaceControl)
-					}),
-				).HitTest(filterStripHitTest)
+					s.MinHeight(func() float32 { return planMemo.Get().HeaderMinHeight }),
+					s.Cursor(s.CursorDefault),
+					s.Background(s.Transparent),
+				)
+				if o.Flat {
+					trigger.Style(paintutil.ControlRadius(tokens))
+				}
+			}
 
-				face.Children(func() {
-					arrow := func(leading bool) {
-						build := func() {
-							expandableCardArrow(disclosableMemo, progressAnim, trigger, triggerHovered, readFlat, leading, dirReader, tokens)
-						}
-						if flatDyn || leadingDiscDyn {
-							ui.Show(func() bool { return planMemo.Get().LeadingArrow == leading }, build)
-						} else if (o.Flat && o.LeadingDisclosure) == leading {
-							build()
-						}
-					}
-					summary := func(flat bool) {
-						if o.Summary == nil && o.SummaryFunc == nil {
-							return
-						}
-						build := func() { expandableCardSummary(readSummary, summaryDyn, readFlat, tokens) }
-						if flatDyn {
-							ui.Show(func() bool { return readFlat() == flat }, build)
-						} else if o.Flat == flat {
-							build()
-						}
-					}
-					arrow(true)
+			facePad := s.Padding(8, theme.SpaceControl)
+			if o.Flat {
+				facePad = s.Padding(4, 8)
+			}
+			face := ui.Row().Style(
+				s.ColumnStart(1),
+				s.RowStart(1),
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Gap(theme.SpaceInline),
+				s.Align(s.Center),
+				facePad,
+			).HitTest(filterStripHitTest)
 
-					if o.Leading != nil || o.LeadingFunc != nil {
-						leadingWrap := ui.Row().Style(
-							s.NoShrink(true),
-							s.Align(s.Center),
-							s.Justify(s.Center),
-							s.Dynamic(func() s.Attr {
-								if !readFlat() {
-									return s.MarginEnd(theme.SpaceInline)
-								}
-								return s.MarginEnd(0)
-							}),
-						).IgnoreInput(true).AccessHidden(true).Hidden(func() bool { return readLeading().Build == nil })
-						leadingWrap.Children(func() {
-							mountVersionedSlot(readLeading, leadingDyn)
-						})
-					}
+			face.Children(func() {
+				if disclosable && leadingArrow {
+					expandableCardArrow(progressAnim, trigger, triggerHovered, o.Flat, true, dirReader, tokens)
+				}
 
-					ui.Icon(readIcon).Style(
+				if o.Leading != nil {
+					leadingMargin := s.MarginEnd(theme.SpaceInline)
+					if o.Flat {
+						leadingMargin = s.MarginEnd(0)
+					}
+					ui.Row().Style(
 						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							if readFlat() {
-								return s.Of(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.TextColor(tok.Text.Muted), s.MarginEnd(0))
-							}
-							return s.Of(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.TextColor(tok.Text.Tertiary), s.MarginEnd(theme.SpaceInline))
-						}),
-					).IgnoreInput(true).AccessHidden(true).Hidden(func() bool {
-						return readLeading().Build != nil || readIcon() == nil
-					})
+						s.Align(s.Center),
+						s.Justify(s.Center),
+						leadingMargin,
+					).IgnoreInput(true).AccessHidden(true).Children(o.Leading)
+				} else if o.Icon != nil {
+					iconStyle := s.Of(
+						s.Width(theme.IconDefault),
+						s.Height(theme.IconDefault),
+						paintutil.TertiaryText(tokens),
+						s.MarginEnd(theme.SpaceInline),
+					)
+					if o.Flat {
+						iconStyle = s.Of(
+							s.Width(theme.IconSmall),
+							s.Height(theme.IconSmall),
+							paintutil.MutedText(tokens),
+						)
+					}
+					ui.Icon(o.Icon).Style(s.NoShrink(true), iconStyle).IgnoreInput(true).AccessHidden(true)
+				}
 
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro)).IgnoreInput(true).Children(func() {
-						ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
-							ui.Text(readTitle).Style(
-								s.MinWidth(0),
-								s.SingleLine(true),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									if readFlat() {
-										return s.Of(s.FontSize(tok.Typography.Label), s.FontWeight(s.Semibold))
-									}
-									return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(s.Medium))
-								}),
-							)
-							summary(true)
-						})
-						ui.Text(readDesc).Style(
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro)).IgnoreInput(true).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
+						titleStyle := s.Of(paintutil.BodySize(tokens), s.FontWeight(s.Medium))
+						if o.Flat {
+							titleStyle = s.Of(paintutil.LabelSize(tokens), s.FontWeight(s.Semibold))
+						}
+						mount.Text(o.Title, s.MinWidth(0), s.SingleLine(true), titleStyle)
+						if o.Flat && o.Summary != nil {
+							expandableCardSummary(o.Summary, true, tokens)
+						}
+					})
+					if o.Description != nil {
+						desc := o.Description
+						ui.Text(desc).Style(
 							s.MinWidth(0),
 							s.SingleLine(true),
 							paintutil.Caption(tokens),
-						).Hidden(func() bool { return readDesc() == "" })
-					})
+						).Hidden(func() bool { return desc() == "" })
+					}
+				})
 
-					summary(false)
+				if !o.Flat && o.Summary != nil {
+					expandableCardSummary(o.Summary, false, tokens)
+				}
 
+				if o.Actions != nil {
 					actionsRow := ui.Row().Style(
 						s.NoShrink(true),
 						s.Gap(theme.SpaceMicro),
-					).HitTest(filterStripHitTest).Hidden(func() bool { return readActions().Build == nil })
-					actionsRow.Children(func() {
-						mountVersionedSlot(readActions, actionsDyn)
-					})
-					if o.RevealActionsFunc == nil {
-						if o.RevealActions {
-							overlay.ApplyActionReveal(header, actionsRow, overlay.ActionRevealOptions{
-								HoverHub:           headerHover,
-								DisabledReader:     ownDisReader,
-								ReduceMotionReader: reduced,
-							})
-						}
-					} else {
-						applyDynamicActionReveal(c, &alive, header, actionsRow, headerHover, readRevealActions, ownDisReader, syncDisabled, reduced)
+					).HitTest(filterStripHitTest)
+					actionsRow.Children(o.Actions)
+					if o.RevealActions {
+						overlay.ApplyActionReveal(header, actionsRow, overlay.ActionRevealOptions{
+							HoverHub:           headerHover,
+							ReduceMotionReader: reduced,
+						})
 					}
+				}
 
-					arrow(false)
-				})
-			})
-
-			overview := ui.Column().Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					if readFlat() {
-						return s.Of(s.Padding(2, theme.SpaceControl, 6), s.Gap(8), s.Background(s.Transparent))
-					}
-					if readOverviewStyle() == OverviewStrip {
-						return s.Of(s.Padding(8, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Background(tok.Surface.Inset))
-					}
-					return s.Of(s.Padding(0, theme.SpaceControl, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Background(s.Transparent))
-				}),
-			).Hidden(func() bool { return readOverview().Build == nil })
-			applyTopHairline(overview, tokens, func() bool {
-				return !readFlat() && readOverviewStyle() == OverviewStrip
-			})
-			readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
-				if alive && overview.Valid() {
-					overview.Repaint()
+				if disclosable && !leadingArrow {
+					expandableCardArrow(progressAnim, trigger, triggerHovered, o.Flat, false, dirReader, tokens)
 				}
 			})
-			overview.Children(func() {
-				mountVersionedSlot(readOverview, overviewDyn)
-			})
+		})
 
+		if o.Overview != nil {
+			var ovStyle s.Attr
+			switch {
+			case o.Flat:
+				ovStyle = s.Of(s.Padding(2, theme.SpaceControl, 6), s.Gap(8), s.Background(s.Transparent))
+			case o.OverviewStyle == OverviewStrip:
+				ovStyle = s.Of(s.Padding(8, theme.SpaceControl), s.Gap(theme.SpaceInline), paintutil.SurfaceInset(tokens))
+			default:
+				ovStyle = s.Of(s.Padding(0, theme.SpaceControl, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Background(s.Transparent))
+			}
+			overview := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), ovStyle)
+			if !o.Flat && o.OverviewStyle == OverviewStrip {
+				applyTopHairline(overview, tokens)
+				bindTokenRepaint(overview, &alive, tokens)
+			}
+			overview.Children(o.Overview)
+		}
+
+		if hasContent {
 			// Details stay mounted while folded so child native state is preserved,
 			// while Disabled + AccessHidden prevent focus and input.
 			clip := ui.Column().Style(
@@ -556,242 +447,108 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 				s.NoShrink(true),
 				s.Gap(0),
 				s.Overflow(s.ClipY),
-			).DimDisabled(false).AccessHidden(closedMemo.Get).Hidden(func() bool {
-				return !hasContentMemo.Get() || (closedMemo.Get() && progressAnim.Get() == 0)
-			})
+			).DimDisabled(false)
 
-			// Recover keyboard focus to the disclosure trigger if the caller folds
-			// the card while focus is still inside its details.
-			var hadFocusInClip bool
-			readers.WatchSnapshot(func() [2]bool {
-				return [2]bool{closedMemo.Get(), clip.FocusWithin()}
-			}, func(next, prev [2]bool) {
-				closed, inClip := next[0], next[1]
-				wasClosed := prev[0]
-				if !closed {
-					hadFocusInClip = inClip
-					return
-				}
-				if !wasClosed && (inClip || hadFocusInClip) {
-					hadFocusInClip = false
-					if alive && trigger.Valid() && !syncUnavailable() && disclosableMemo.Peek() {
-						trigger.Focus()
-					}
-				}
-			})
-			clip.Disabled(closedMemo.Get)
+			if disclosable {
+				clip.AccessHidden(closedMemo.Get).Hidden(func() bool {
+					return closedMemo.Get() && progressAnim.Get() == 0
+				})
+				mount.RestoreDisclosureFocus(expanded, clip, trigger, readers.Func[bool](syncUnavailable))
+				clip.Disabled(closedMemo.Get)
+			}
 
 			var inner ui.Element
 			clip.Children(func() {
+				innerStyle := s.Of(s.Padding(theme.SpaceControl), s.Gap(theme.SpaceInline), paintutil.SurfaceSubtle(tokens))
+				if o.Flat {
+					innerStyle = s.Of(s.Padding(2, theme.SpaceControl, 8), s.Gap(8), s.Background(s.Transparent))
+				}
 				inner = ui.Column().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
 					s.NoShrink(true),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						if readFlat() {
-							return s.Of(s.Padding(2, theme.SpaceControl, 8), s.Gap(8), s.Background(s.Transparent))
-						}
-						return s.Of(s.Padding(theme.SpaceControl), s.Gap(theme.SpaceInline), s.Background(tok.Surface.Subtle))
-					}),
-					ui.LiveOpacity(func() float32 {
-						return cardcore.ResolveExpandableDetail(hasContentMemo.Get(), closedMemo.Get(), progressAnim.Get(), 0).InnerOpacity
-					}),
+					innerStyle,
 				)
-				applyTopHairline(inner, tokens, func() bool { return !readFlat() })
-				readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
-					if alive && inner.Valid() {
-						inner.Repaint()
-					}
-				})
-				inner.Children(func() {
-					mountVersionedSlot(readContent, contentDyn)
-				})
+				if disclosable {
+					inner.Style(ui.LiveOpacity(func() float32 {
+						return cardcore.ResolveExpandableDetail(true, closedMemo.Get(), progressAnim.Get(), 0).InnerOpacity
+					}))
+				}
+				if !o.Flat {
+					applyTopHairline(inner, tokens)
+					bindTokenRepaint(inner, &alive, tokens)
+				}
+				inner.Children(content)
 			})
-			innerSize := inner.Size()
-			clip.Style(s.Height(func() s.Length {
-				p := progressAnim.Get()
-				if p >= 1 {
-					return s.Auto
-				}
-				h := innerSize.Get().Height
-				frame := cardcore.ResolveExpandableDetail(hasContentMemo.Get(), closedMemo.Get(), p, h)
-				if !frame.ApplyClipHeight {
-					return s.Auto
-				}
-				return s.Px(frame.ClipHeight)
-			}))
+			if disclosable {
+				innerSize := inner.Size()
+				clip.Style(s.Height(func() s.Length {
+					p := progressAnim.Get()
+					if p >= 1 {
+						return s.Auto
+					}
+					h := innerSize.Get().Height
+					frame := cardcore.ResolveExpandableDetail(true, closedMemo.Get(), p, h)
+					if !frame.ApplyClipHeight {
+						return s.Auto
+					}
+					return s.Px(frame.ClipHeight)
+				}))
+			}
+		}
 
-			footer := ui.Column().Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
-					if readFlat() {
-						return s.Of(s.Padding(4, theme.SpaceControl, 6), s.Gap(8))
-					}
-					return s.Of(s.Padding(0, theme.SpaceControl, theme.SpaceControl), s.Gap(theme.SpaceInline))
-				}),
-			).Hidden(func() bool { return readFooter().Build == nil })
-			footer.Children(func() {
-				mountVersionedSlot(readFooter, footerDyn)
-			})
-		})
+		if o.Footer != nil {
+			footerStyle := s.Of(s.Padding(0, theme.SpaceControl, theme.SpaceControl), s.Gap(theme.SpaceInline))
+			if o.Flat {
+				footerStyle = s.Of(s.Padding(4, theme.SpaceControl, 6), s.Gap(8))
+			}
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), footerStyle).Children(o.Footer)
+		}
 	})
 	return root
 }
 
-func buildSlot(read func() readers.Slot) {
-	var slot readers.Slot
-	readers.Untrack(func() { slot = read() })
-	if slot.Build != nil {
-		slot.Build()
-	}
-}
-
-func mountVersionedSlot(read func() readers.Slot, dynamic bool) {
-	if !dynamic {
-		buildSlot(read)
-		return
-	}
-	ui.DynamicOn(func() uint64 { return read().Version }, func(_ uint64) { buildSlot(read) })
-}
-
-func applyDynamicActionReveal(
-	c *ui.Context,
-	alive *bool,
-	host, actions ui.Element,
-	hoverHub *overlay.HoverHub,
-	readReveal func() bool,
-	ownDisabled ui.Reader[bool],
-	syncDisabled func() bool,
-	reduced ui.Reader[bool],
-) {
-	winHidden := c.WindowHidden()
-	actionsInView := actions.InView(ui.InViewOptions{})
-	visible := ui.NewMemo(func() bool {
-		if !readReveal() {
-			return true
-		}
-		if ownDisabled.Get() {
-			return false
-		}
-		hov := hoverHub != nil && hoverHub.Hovered().Get()
-		foc := actions.FocusWithin() || (host.Valid() && host.FocusWithin())
-		return hov || foc
-	})
-
-	initTarget := float32(0)
-	if visible.Peek() {
-		initTarget = 1
-	}
-	opacityAnim := ui.NewAnimated(initTarget, ui.Animation{
-		Duration: overlay.ActionRevealDuration,
-		Ease:     ui.EaseOut,
-	})
-	ui.OnCleanup(opacityAnim.Stop)
-	actions.Style(ui.LiveOpacity(opacityAnim))
-
-	revealDisWatch := newSyncDisableWatcher(
-		alive,
-		func() bool { return !ui.Untrack(opacityAnim.Settled) },
-		syncDisabled,
-		func() { paintutil.Snap(opacityAnim, opacityAnim.Target()) },
-	)
-
-	shieldHidden := ui.NewSignal(visible.Peek()).OwnedWrite()
-
-	type revealEnv struct {
-		visible bool
-		snap    bool
-	}
-	initialized := false
-	readers.WatchSnapshot(func() revealEnv {
-		vis := visible.Get()
-		snap := reduced.Get() || ownDisabled.Get() || winHidden.Get() || !actionsInView.Get()
-		return revealEnv{visible: vis, snap: snap}
-	}, func(next, _ revealEnv) {
-		if !*alive {
-			return
-		}
-		target := float32(0)
-		if next.visible {
-			target = 1
-		}
-		if !initialized {
-			initialized = true
-			paintutil.Snap(opacityAnim, target)
-			return
-		}
-		if next.visible {
-			c.Post(func() {
-				if *alive && visible.Peek() {
-					shieldHidden.Set(true)
-				}
-			})
-		} else {
-			shieldHidden.Set(false)
-		}
-		if next.snap || syncDisabled() {
-			paintutil.Snap(opacityAnim, target)
-			return
-		}
-		if opacityAnim.Target() != target || (ui.Untrack(opacityAnim.Settled) && opacityAnim.Peek() != target) {
-			opacityAnim.Animate(target, ui.Animation{
-				Duration: overlay.ActionRevealDuration,
-				Ease:     ui.EaseOut,
-			})
-			revealDisWatch.Start()
-		}
-	})
-
-	actions.Children(func() {
-		ui.Box().
-			Style(paintutil.OverlayStyle).
-			OnPointer(func(ui.PointerEvent) {}).
-			AccessHidden(true).
-			Hidden(shieldHidden)
-	})
-}
-
 func expandableCardArrow(
-	visible ui.Reader[bool],
 	progress *ui.Animated,
 	trigger ui.Element,
 	triggerHovered ui.Reader[bool],
-	readFlat func() bool,
-	leading bool,
+	flat, leading bool,
 	dirReader ui.Reader[ui.Direction],
 	tokens ui.Reader[*theme.Tokens],
 ) {
+	ui.OnCleanup(func() { trigger = ui.Element{} })
 	draw := func() {
 		iconFn := func() *ui.SVG {
-			useLeft, _ := cardcore.ExpandableChevron(readFlat(), dirReader.Get() == ui.RightToLeft, 0)
+			useLeft, _ := cardcore.ExpandableChevron(flat, dirReader.Get() == ui.RightToLeft, 0)
 			if useLeft {
 				return icons.ChevronLeft()
 			}
 			return icons.ChevronRight()
 		}
+		var lookAttr s.Attr
+		if flat {
+			lookAttr = s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				ink := tok.Text.Muted
+				if triggerHovered.Get() || (trigger.Valid() && trigger.FocusVisible()) {
+					ink = tok.Text.Secondary
+				}
+				return s.Of(s.Width(12), s.Height(12), s.TextColor(ink))
+			})
+		} else {
+			lookAttr = s.Of(s.Width(theme.IconSmall), s.Height(theme.IconSmall), paintutil.TertiaryText(tokens))
+		}
 		ui.Icon(iconFn).Style(
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				if readFlat() {
-					ink := tok.Text.Muted
-					if triggerHovered.Get() || (trigger.Valid() && trigger.FocusVisible()) {
-						ink = tok.Text.Secondary
-					}
-					return s.Of(s.Width(12), s.Height(12), s.TextColor(ink))
-				}
-				return s.Of(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.TextColor(tok.Text.Tertiary))
-			}),
+			lookAttr,
 			ui.LivePose(func() s.Transform {
-				_, rot := cardcore.ExpandableChevron(readFlat(), dirReader.Get() == ui.RightToLeft, progress.Get())
+				_, rot := cardcore.ExpandableChevron(flat, dirReader.Get() == ui.RightToLeft, progress.Get())
 				return s.Transform{Rotate: rot}
 			}),
-		).IgnoreInput(true).Hidden(func() bool { return !visible.Get() }).AccessHidden(true)
+		).IgnoreInput(true).AccessHidden(true)
 	}
 
-	wrap := func() {
+	if leading {
 		// Match the compact list's 14-DIP marker slot, not the glyph's bounds.
 		ui.Box().Style(
 			s.Width(14),
@@ -799,39 +556,23 @@ func expandableCardArrow(
 			s.NoShrink(true),
 			s.Align(s.Center),
 			s.Justify(s.Center),
-		).IgnoreInput(true).Hidden(func() bool { return !visible.Get() }).AccessHidden(true).Children(draw)
+		).IgnoreInput(true).AccessHidden(true).Children(draw)
+		return
 	}
-
-	if leading {
-		wrap()
-	} else {
-		draw()
-	}
+	draw()
 }
 
-func expandableCardSummary(readSummary func() readers.Slot, summaryDyn bool, readFlat func() bool, tokens ui.Reader[*theme.Tokens]) {
-	row := ui.Row().Style(
+func expandableCardSummary(summary func(), flat bool, tokens ui.Reader[*theme.Tokens]) {
+	var sizeAttr s.Attr
+	if flat {
+		sizeAttr = s.Of(s.MaxWidth(s.Percent(35)), s.NoShrink(true))
+	} else {
+		sizeAttr = s.Of(s.MaxWidth(s.Percent(45)), s.Shrink(1))
+	}
+	ui.Row().Style(
 		s.MinWidth(0),
 		s.Gap(theme.SpaceMicro),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			if readFlat() {
-				return s.Of(
-					s.FontSize(tok.Typography.Caption),
-					s.TextColor(tok.Text.Muted),
-					s.MaxWidth(s.Percent(35)),
-					s.NoShrink(true),
-				)
-			}
-			return s.Of(
-				s.FontSize(tok.Typography.Caption),
-				s.TextColor(tok.Text.Muted),
-				s.MaxWidth(s.Percent(45)),
-				s.Shrink(1),
-			)
-		}),
-	).IgnoreInput(true).Hidden(func() bool { return readSummary().Build == nil })
-	row.Children(func() {
-		mountVersionedSlot(readSummary, summaryDyn)
-	})
+		paintutil.MutedCaption(tokens),
+		sizeAttr,
+	).IgnoreInput(true).Children(summary)
 }

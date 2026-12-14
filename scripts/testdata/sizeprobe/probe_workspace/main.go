@@ -88,12 +88,12 @@ func (m *workspaceModel) view() {
 		}, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Gap(theme.SpaceControl)).Children(func() {
 				markdown.MarkdownReader(m.mdState, m.mdSource, markdown.MarkdownReaderOptions{Label: prop.Str("Notes")})
-				codeeditor.CodeEditor(&m.editorState, codeeditor.Options{Title: "main.go", Height: 180})
+				codeeditor.CodeEditor(&m.editorState, codeeditor.Options{Title: prop.Str("main.go"), Height: 180})
 				diffviewer.DiffViewer(&m.diffState, diffviewer.Options{Title: prop.Str("Changes"), Height: 160})
 				composer.Composer(m.compState, composer.Options{Placeholder: "Write a prompt"})
 				settings.Page(settings.PageOptions{}, func() {
-					settings.Section(settings.SectionOptions{Title: "Workspace"}, func(sc *settings.Scope) {
-						sc.Row(settings.RowOptions{Title: "Profile"}, func() {
+					settings.Section(settings.SectionOptions{Title: prop.Str("Workspace")}, func(sc *settings.Scope) {
+						sc.Row(settings.RowOptions{Title: prop.Str("Profile")}, func() {
 							ui.Text("Default")
 						})
 					})

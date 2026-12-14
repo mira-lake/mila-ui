@@ -14,10 +14,19 @@ type pickerSession struct {
 	style       pathcore.Style
 	parts       pathcore.InputParts
 	items       []rankedItem
+	rowKeys     []string
+	rowIndex    map[string]int
 	hiddenCount int
 	activeIdx   int
 	target      resolvedTarget
 	buildText   string
+}
+
+func (sess *pickerSession) itemByKey(k string) (rankedItem, int, bool) {
+	if idx, ok := sess.rowIndex[k]; ok && idx >= 0 && idx < len(sess.items) {
+		return sess.items[idx], idx, true
+	}
+	return rankedItem{}, -1, false
 }
 
 func (sess *pickerSession) resolveEditorEdit(ed *ui.TextInputElement, state *State, o Options, inline, allowDrill bool) {
@@ -48,8 +57,8 @@ func (state *State) resolveLiteralEdit(inline bool) {
 	}
 }
 
-func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
-	style := state.ensureInitialized(o, isInlineInput)
+func prepareSession(state *State, o Options, homePath string, shortcuts, favs []Place, isInlineInput bool) pickerSession {
+	style := state.ensureInitialized(o, homePath, shortcuts, isInlineInput)
 
 	state.resolveLiteralEdit(isInlineInput)
 
@@ -92,9 +101,11 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 	}
 
 	var items []rankedItem
+	var rowKeys []string
+	var rowIndex map[string]int
 	hiddenCount := 0
 	if state.dir.Status == pathcore.LoadReady && pathcore.EqualPath(state.dir.LoadedDir, parts.Dir, style) {
-		items, hiddenCount = state.filterEntries(parts.Query, o, style)
+		items, rowKeys, rowIndex, hiddenCount = state.filterEntries(parts.Query, o, favs, style)
 		if state.pendingReturnPath != "" && pathcore.EqualPath(state.pendingReturnDir, parts.Dir, style) {
 			if parts.Query == "" {
 				if idx := state.findCachedItemByPath(items, state.pendingReturnPath, style); idx >= 0 && items[idx].Selectable {
@@ -132,6 +143,8 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 		style:       style,
 		parts:       parts,
 		items:       items,
+		rowKeys:     rowKeys,
+		rowIndex:    rowIndex,
 		hiddenCount: hiddenCount,
 		activeIdx:   activeIdx,
 		target:      target,
@@ -176,17 +189,17 @@ func resolveTarget(
 	return pathcore.ResolveTarget(in)
 }
 
-func confirmItem(state *State, o Options, style pathcore.Style, targetPath string, isDir bool, willCreate bool, isInlineInput bool) {
+func confirmItem(h *binding, style pathcore.Style, targetPath string, isDir bool, willCreate bool, isInlineInput bool) {
 	norm := pathcore.Normalize(targetPath, style)
-	if norm == "" || !o.host.allowed() {
+	if norm == "" || !h.allowed() {
 		return
 	}
+	state := h.state
 	state.relativeBaseDir = ""
 	if isInlineInput {
 		state.inputText = norm
 		state.lastInputText = norm
 		state.popupOpen = false
-
 		state.popupDismissed = true
 		state.dismissedText = norm
 	} else if state.currentDir != "" {
@@ -195,8 +208,8 @@ func confirmItem(state *State, o Options, style pathcore.Style, targetPath strin
 		state.lastInputText = next
 		state.setCaretToEnd(next)
 	}
-	if o.OnConfirm != nil {
-		o.OnConfirm(ConfirmEvent{
+	if h.onConfirm != nil {
+		h.onConfirm(ConfirmEvent{
 			Path:       norm,
 			Name:       pathcore.BaseName(norm, style),
 			IsDir:      isDir,

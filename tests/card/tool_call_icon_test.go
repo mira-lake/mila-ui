@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,16 +29,16 @@ func TestToolCallAnimatedIconIdleRunningAndSmoothSettle(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
 			card.ToolCall(open, card.ToolCallOptions{
 				Style:              card.ToolCallOutlined,
-				Name:               "Compact",
+				Name:               prop.Str("Compact"),
 				NameWidth:          84,
 				Icon:               icons.Layers(),
-				Summary:            "48k -> 14k tokens",
-				ElapsedFunc:        elapsed.Get,
-				Status:             "Done",
-				HideStatusText:     true,
-				BusyFunc:           busy.Get,
-				SucceededFunc:      succeeded.Get,
-				ActivityMarkerOnly: true,
+				Summary:            prop.Str("48k -> 14k tokens"),
+				Elapsed:            elapsed.Get,
+				Status:             prop.Str("Done"),
+				HideStatusText:     prop.True,
+				Busy:               busy.Get,
+				Succeeded:          succeeded.Get,
+				ActivityMarkerOnly: prop.True,
 				Detail: func() {
 					ui.Text("Compacted context")
 				},
@@ -103,13 +104,13 @@ func TestToolCallAnimatedIconHoverOneShotStopsCleanly(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
 			card.ToolCall(nil, card.ToolCallOptions{
 				Style:          card.ToolCallOutlined,
-				Name:           "Command",
+				Name:           prop.Str("Command"),
 				NameWidth:      84,
 				Icon:           icons.Terminal(),
-				Summary:        "go test ./ui/card",
-				Status:         "Done",
-				HideStatusText: true,
-				Succeeded:      true,
+				Summary:        prop.Str("go test ./ui/card"),
+				Status:         prop.Str("Done"),
+				HideStatusText: prop.True,
+				Succeeded:      prop.True,
 			})
 		})
 	}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceDark))
@@ -163,17 +164,18 @@ func TestToolCallAnimatedIconReduceMotionAndFallbackStayStatic(t *testing.T) {
 		busy := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
-					Name:               "Search",
-					Icon:               icons.Search(),
-					Summary:            "ToolCall",
-					Status:             "Done",
-					HideStatusText:     true,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      func() bool { return !busy.Get() },
-					ActivityMarkerOnly: true,
-					ReduceMotion:       true,
+				theme.WithReducedMotion(ui.NewSignal(true), func() {
+					card.ToolCall(nil, card.ToolCallOptions{
+						Style:              card.ToolCallOutlined,
+						Name:               prop.Str("Search"),
+						Icon:               icons.Search(),
+						Summary:            prop.Str("ToolCall"),
+						Status:             prop.Str("Done"),
+						HideStatusText:     prop.True,
+						Busy:               busy.Get,
+						Succeeded:          func() bool { return !busy.Get() },
+						ActivityMarkerOnly: prop.True,
+					})
 				})
 			})
 		}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceDark))
@@ -205,14 +207,14 @@ func TestToolCallAnimatedIconReduceMotionAndFallbackStayStatic(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Custom",
+					Name:               prop.Str("Custom"),
 					Icon:               icons.Box(),
-					Summary:            "fallback.tool",
-					Status:             "Done",
-					HideStatusText:     true,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      func() bool { return !busy.Get() },
-					ActivityMarkerOnly: true,
+					Summary:            prop.Str("fallback.tool"),
+					Status:             prop.Str("Done"),
+					HideStatusText:     prop.True,
+					Busy:               busy.Get,
+					Succeeded:          func() bool { return !busy.Get() },
+					ActivityMarkerOnly: prop.True,
 				})
 			})
 		}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceDark))
@@ -245,13 +247,13 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Hidden(hidden).Children(func() {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
-					Name:               "Approve",
+					Name:               prop.Str("Approve"),
 					Icon:               icons.Shield(),
-					Summary:            "go.mod",
-					Status:             "Running",
-					HideStatusText:     true,
-					Busy:               true,
-					ActivityMarkerOnly: true,
+					Summary:            prop.Str("go.mod"),
+					Status:             prop.Str("Running"),
+					HideStatusText:     prop.True,
+					Busy:               prop.True,
+					ActivityMarkerOnly: prop.True,
 				})
 			})
 		}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceDark))
@@ -295,13 +297,13 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 					ui.Box().Style(s.Height(600))
 					card.ToolCall(nil, card.ToolCallOptions{
 						Style:              card.ToolCallOutlined,
-						Name:               "Web",
+						Name:               prop.Str("Web"),
 						Icon:               icons.Globe(),
-						Summary:            "search docs",
-						Status:             "Running",
-						HideStatusText:     true,
-						Busy:               true,
-						ActivityMarkerOnly: true,
+						Summary:            prop.Str("search docs"),
+						Status:             prop.Str("Running"),
+						HideStatusText:     prop.True,
+						Busy:               prop.True,
+						ActivityMarkerOnly: prop.True,
 					})
 				})
 			})
@@ -324,22 +326,22 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
 				card.ToolGroup(group, card.ToolGroupOptions{
-					FollowingText: true,
+					FollowingText: prop.True,
 					Header: card.ToolCallOptions{
-						Name:           "Tools",
+						Name:           prop.Str("Tools"),
 						Icon:           icons.Layers(),
-						Succeeded:      true,
-						HideStatusText: true,
+						Succeeded:      prop.True,
+						HideStatusText: prop.True,
 					},
 					Rows: func() {
 						card.ToolCall(nil, card.ToolCallOptions{
-							Name:               "Command",
+							Name:               prop.Str("Command"),
 							Icon:               icons.Terminal(),
-							Summary:            "go test ./...",
-							Status:             "Running",
-							HideStatusText:     true,
-							Busy:               true,
-							ActivityMarkerOnly: true,
+							Summary:            prop.Str("go test ./..."),
+							Status:             prop.Str("Running"),
+							HideStatusText:     prop.True,
+							Busy:               prop.True,
+							ActivityMarkerOnly: prop.True,
 						})
 					},
 				})
@@ -355,140 +357,6 @@ func TestToolCallAnimatedIconStopsWhenHiddenInactiveOrOffscreen(t *testing.T) {
 		after := tt.Stats()
 		if tt.FrameRequested() || tt.Timers() != 0 || after.Made != before.Made || after.Measured != before.Measured {
 			t.Fatalf("folded ToolGroup renewed work: req=%v timers=%d Made=%d Measured=%d", tt.FrameRequested(), tt.Timers(), after.Made-before.Made, after.Measured-before.Measured)
-		}
-	})
-}
-
-func TestToolCallAnimatedIconRetiresStateAcrossStaticOrNilFallback(t *testing.T) {
-	t.Run("animated running -> static fallback idle -> animated idle has no stale settle", func(t *testing.T) {
-		icon := ui.NewSignal(icons.Terminal())
-		busy := ui.NewSignal(true)
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
-					Name:               "Command",
-					IconFunc:           icon.Get,
-					Summary:            "go test",
-					Status:             "Running",
-					HideStatusText:     true,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      func() bool { return !busy.Get() },
-					ActivityMarkerOnly: true,
-				})
-			})
-		}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceDark))
-		tt := h.Tester
-
-		if !tt.FrameRequested() && tt.Timers() == 0 {
-			t.Fatal("initial running Terminal card did not schedule frames")
-		}
-		tt.Advance(420 * time.Millisecond)
-
-		icon.Set(icons.Box())
-		busy.Set(false)
-		tt.Frame()
-		tt.Advance(800 * time.Millisecond)
-		if tt.FrameRequested() || tt.Timers() != 0 {
-			t.Fatalf("settled static Box fallback still had pending work: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
-		}
-
-		icon.Set(icons.Terminal())
-		tt.Frame()
-		if tt.FrameRequested() || tt.Timers() != 0 {
-			t.Fatalf("returning from static fallback to idle Terminal scheduled a stale settle animation: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
-		}
-	})
-
-	t.Run("animated running -> nil fallback -> animated running starts fresh phase", func(t *testing.T) {
-		icon := ui.NewSignal(icons.Terminal())
-		busy := ui.NewSignal(true)
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:              card.ToolCallOutlined,
-					Name:               "Command",
-					IconFunc:           icon.Get,
-					Summary:            "go test",
-					Status:             "Running",
-					HideStatusText:     true,
-					BusyFunc:           busy.Get,
-					SucceededFunc:      func() bool { return !busy.Get() },
-					ActivityMarkerOnly: true,
-				})
-			})
-		}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceDark))
-		tt := h.Tester
-
-		tt.Advance(450 * time.Millisecond)
-		icon.Set(nil)
-		busy.Set(false)
-		tt.Frame()
-		tt.Advance(800 * time.Millisecond)
-		if tt.FrameRequested() || tt.Timers() != 0 {
-			t.Fatal("settled nil fallback still had pending frames")
-		}
-
-		icon.Set(icons.Terminal())
-		tt.Frame()
-		if tt.FrameRequested() || tt.Timers() != 0 {
-			t.Fatal("returning from nil fallback to idle Terminal scheduled stale frames")
-		}
-
-		busy.Set(true)
-		tt.Frame()
-		if !tt.FrameRequested() && tt.Timers() == 0 {
-			t.Fatal("re-entering running after nil fallback did not schedule frames")
-		}
-	})
-
-	t.Run("hovering -> static fallback while hovered -> back to animated does not double-fire", func(t *testing.T) {
-		icon := ui.NewSignal(icons.Terminal())
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					Style:          card.ToolCallOutlined,
-					Name:           "Command",
-					IconFunc:       icon.Get,
-					Summary:        "go test",
-					Status:         "Done",
-					HideStatusText: true,
-					Succeeded:      true,
-				})
-			})
-		}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceDark))
-		tt := h.Tester
-
-		head, ok := tt.Find("Command go test Done")
-		if !ok {
-			t.Fatal("missing card header")
-		}
-		tt.MoveTo(ui.Point{X: head.X + head.W/2, Y: head.Y + head.H/2})
-		if !tt.FrameRequested() && tt.Timers() == 0 {
-			t.Fatal("initial hover did not trigger pulse")
-		}
-
-		icon.Set(icons.Box())
-		tt.Frame()
-		if tt.FrameRequested() || tt.Timers() != 0 {
-			t.Fatal("static Box fallback scheduled frames while hovered")
-		}
-
-		icon.Set(icons.Terminal())
-		tt.Frame()
-		if tt.FrameRequested() || tt.Timers() != 0 {
-			t.Fatal("swapping back to Terminal while already hovered erroneously re-fired hover pulse")
-		}
-
-		tt.MoveTo(ui.Point{X: 2, Y: 2})
-		tt.Frame()
-		tt.MoveTo(ui.Point{X: head.X + head.W/2, Y: head.Y + head.H/2})
-		if !tt.FrameRequested() && tt.Timers() == 0 {
-			t.Fatal("re-entering hover after fallback swap did not trigger fresh pulse")
-		}
-		tt.Advance(500 * time.Millisecond)
-		if tt.FrameRequested() || tt.Timers() != 0 {
-			t.Fatal("hover pulse did not stop cleanly")
 		}
 	})
 }

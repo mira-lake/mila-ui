@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type panelInputTest struct {
@@ -32,7 +33,7 @@ func newPanelInputTest(t *testing.T, source string) *panelInputTest {
 					p.Compose(p.mark, len(p.mark))
 				}
 			}).Children(func() {
-			codeeditor.CodeEditor(&p.state, codeeditor.Options{Title: "Source", Controls: true})
+			codeeditor.CodeEditor(&p.state, codeeditor.Options{Title: prop.Str("Source"), Controls: true})
 		})
 	}, testkit.WithSize(700, 480)).Tester
 	p.SetLocale("en")

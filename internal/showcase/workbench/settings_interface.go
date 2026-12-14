@@ -288,8 +288,8 @@ func (s *State) renderSettingsInterfacePage(
 	ui.Column().Key("settings-page-interface").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Align(style.Center)).Children(func() {
 		ui.Column().Key("settings-interface-inner").Style(style.Width(style.Fill), style.MaxWidth(840), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Padding(24, 32, 20, 32), style.Gap(16)).Children(func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				Title:       wbText(locale, "界面与交互", "Interface & Interaction"),
-				Description: wbText(locale, "按工作台模块调校信息密度与交互手感；有侧边舞台时可拖拽右侧 C 区宽度。", "Tune workspace density and interactions; drag the right preview pane whenever a live stage is active."),
+				Title:       wbProp(locale, "界面与交互", "Interface & Interaction"),
+				Description: wbProp(locale, "按工作台模块调校信息密度与交互手感；有侧边舞台时可拖拽右侧 C 区宽度。", "Tune workspace density and interactions; drag the right preview pane whenever a live stage is active."),
 				ContextSlot: func() {
 					wbWithReduced(reduced, func() {
 						segmented.Segmented(selectedPreset, []segmented.SegmentOption{
@@ -327,67 +327,91 @@ func (s *State) renderSettingsInterfacePage(
 						}).Key("iface-reset-all").OnClick(s.applyInterfaceFullPreset)
 					})
 				},
-				ReduceMotion: reduced,
 			}).Key("iface-head").Style(style.NoShrink(true))
 
 			previous := st.activeSubTab.Peek()
-			settings.SubNavLayout(st.activeSubTab, subItems, settings.SubNavOptions{
-				Label:       wbText(locale, "界面与交互模块", "Interface sections"),
-				Orientation: settings.SubNavHorizontal,
-				Style:       settings.SubNavStyleCard,
-				FillHeight:  true,
-				PanelOwnsScrollFunc: func() bool {
-					sub := st.activeSubTab.Get()
-					return sub == ifaceSubConversation || sub == ifaceSubSidebar && !side.Get()
-				},
-				Scroll:       st.cardScroll,
-				ReduceMotion: reduced,
-				OnChange: func(next string) {
-					// SubNavLayout owns one scroll state. Preserve each tab's
-					// position while the conversation stage owns its own scroll.
-					if previous != ifaceSubConversation {
-						st.cardOffsets[previous] = st.cardScroll.Y()
+			scrollTab := func(build func()) {
+				ui.ScrollView().TrackScroll(st.cardScroll).Style(
+					style.Width(style.Fill),
+					style.MinWidth(0),
+					style.MinHeight(0),
+					style.Shrink(1),
+					style.Height(style.Auto),
+				).Children(func() {
+					ui.Column().Style(
+						style.Width(style.Fill),
+						style.MinWidth(0),
+						style.Padding(0, 20, 20, 20),
+						style.Gap(22),
+					).Children(build)
+				})
+			}
+			wbWithReduced(reduced, func() {
+				settings.SubNavLayout(st.activeSubTab, subItems, settings.SubNavOptions{
+					Label:           wbProp(locale, "界面与交互模块", "Interface sections"),
+					Orientation:     settings.SubNavHorizontal,
+					Style:           settings.SubNavStyleCard,
+					FillHeight:      true,
+					PanelOwnsScroll: true,
+					Scroll:          st.cardScroll,
+					OnChange: func(next string) {
+						// SubNavLayout owns one scroll state. Preserve each tab's
+						// position while the conversation stage owns its own scroll.
+						if previous != ifaceSubConversation {
+							st.cardOffsets[previous] = st.cardScroll.Y()
+						}
+						if next != ifaceSubConversation {
+							st.cardScroll.ScrollTo(0, st.cardOffsets[next])
+						}
+						previous = next
+						s.settings.dismissTransient()
+						s.workspaceChanged()
+					},
+				}, func(activeID string) {
+					switch activeID {
+					case ifaceSubSidebar:
+						ui.DynamicOn(side.Get, func(useSide bool) {
+							if !useSide {
+								s.renderInterfaceSidebarTab(locale, false, leftBg, reduced)
+								return
+							}
+							scrollTab(func() { s.renderInterfaceSidebarTab(locale, true, leftBg, reduced) })
+						})
+					case ifaceSubConversation:
+						s.renderInterfaceConversationTab(locale, reduced)
+					case ifaceSubCompanion:
+						scrollTab(func() {
+							ui.DynamicOn(side.Get, func(side bool) { s.renderInterfaceCompanionTab(locale, side, reduced) })
+						})
+					case ifaceSubTools:
+						scrollTab(func() {
+							s.renderInterfaceStubTab(
+								locale,
+								wbText(locale, "工具卡与状态", "Tools & Status"),
+								wbText(locale, "后续将在此集中配置工具调用卡片默认展开策略、Diff 行内折叠阈值与状态指示样式，并搭配同宽工具卡舞台实时验证。", "Planned controls for tool-call card expansion defaults, inline diff thresholds, and live status indicator previews."),
+								[]string{
+									wbText(locale, "工具卡默认折叠/展开策略", "Default tool-card disclosure"),
+									wbText(locale, "命令输出行数上限", "Command output preview limit"),
+									wbText(locale, "状态圆点语义与饱和度", "Status dot semantics & saturation"),
+								},
+							)
+						})
+					case ifaceSubFiles:
+						scrollTab(func() {
+							s.renderInterfaceStubTab(
+								locale,
+								wbText(locale, "文件与变更", "Files & Changes"),
+								wbText(locale, "后续将在此集中配置右侧检查器的文件树、变更审阅视图的自动换行、行号显示与审阅完成勾选行为。", "Planned controls for inspector file viewer line wrapping, line numbers, and change review checkmarks."),
+								[]string{
+									wbText(locale, "文件查看器自动换行与行号", "Viewer wrap and line numbers"),
+									wbText(locale, "变更审阅默认对比范围", "Default change diff scope"),
+									wbText(locale, "审阅勾选自动折叠已读文件", "Auto-fold reviewed files"),
+								},
+							)
+						})
 					}
-					if next != ifaceSubConversation {
-						st.cardScroll.ScrollTo(0, st.cardOffsets[next])
-					}
-					previous = next
-					s.settings.dismissTransient()
-					s.workspaceChanged()
-				},
-			}, func(activeID string) {
-				switch activeID {
-				case ifaceSubSidebar:
-					// PanelOwnsScrollFunc swaps the wrapper at the breakpoint.
-					s.renderInterfaceSidebarTab(locale, side.Peek(), leftBg, reduced)
-				case ifaceSubConversation:
-					s.renderInterfaceConversationTab(locale, reduced)
-				case ifaceSubCompanion:
-					ui.DynamicOn(side.Get, func(side bool) { s.renderInterfaceCompanionTab(locale, side, reduced) })
-				case ifaceSubTools:
-					s.renderInterfaceStubTab(
-						locale,
-						wbText(locale, "工具卡与状态", "Tools & Status"),
-						wbText(locale, "后续将在此集中配置工具调用卡片默认展开策略、Diff 行内折叠阈值与状态指示样式，并搭配同宽工具卡舞台实时验证。", "Planned controls for tool-call card expansion defaults, inline diff thresholds, and live status indicator previews."),
-						[]string{
-							wbText(locale, "工具卡默认折叠/展开策略", "Default tool-card disclosure"),
-							wbText(locale, "命令输出行数上限", "Command output preview limit"),
-							wbText(locale, "状态圆点语义与饱和度", "Status dot semantics & saturation"),
-						},
-					)
-				case ifaceSubFiles:
-					s.renderInterfaceStubTab(
-						locale,
-						wbText(locale, "文件与变更", "Files & Changes"),
-						wbText(locale, "后续将在此集中配置右侧检查器的文件树、变更审阅视图的自动换行、行号显示与审阅完成勾选行为。", "Planned controls for inspector file viewer line wrapping, line numbers, and change review checkmarks."),
-						[]string{
-							wbText(locale, "文件查看器自动换行与行号", "Viewer wrap and line numbers"),
-							wbText(locale, "变更审阅默认对比范围", "Default change diff scope"),
-							wbText(locale, "审阅勾选自动折叠已读文件", "Auto-fold reviewed files"),
-						},
-					)
-				}
-			}).Key("iface-subnav")
+				}).Key("iface-subnav")
+			}, style.Width(style.Fill), style.MinWidth(0), style.Grow(1), style.MinHeight(0))
 		})
 	})
 }

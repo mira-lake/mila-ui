@@ -1,16 +1,15 @@
 package keybindings_test
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/keybindings"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -45,8 +44,8 @@ func TestKeybindingsStateWindowFreeAndFirstReadSubscription(t *testing.T) {
 		ui.Watch(mountedSt.Query, func(v, _ string) {
 			observed = append(observed, v)
 		})
-		keybindings.Panel(&mountedSt, keybindings.Data{}, keybindings.Options{ReduceMotion: true})
-	}, testkit.WithSize(600, 300))
+		keybindings.Panel(&mountedSt, keybindings.Data{}, keybindings.Options{})
+	}, testkit.WithSize(600, 300), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 	mountedSt.SetQuery("find")
 	h.Frame()
@@ -62,28 +61,25 @@ func TestKeybindingsCallerDisabledIsolationAndZeroFrameAncestorDisable(t *testin
 	defer hostA.state.Close()
 	defer hostB.state.Close()
 
-	optDis := ui.NewSignal(true)
 	ancDis := ui.NewSignal(false)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 			keybindings.Panel(&hostA.state, hostA.dataSig, keybindings.Options{
-				Heading:      "Locked Panel",
-				DisabledFunc: optDis.Get,
-				ReduceMotion: true,
-				OnAdd:        hostA.options().OnAdd,
+				Heading: prop.Str("Locked Panel"),
+				OnAdd:   hostA.options().OnAdd,
 			}).Disabled(true)
 
 			ui.Box().Disabled(ancDis).Style(s.Width(s.Fill)).Children(func() {
 				keybindings.Panel(&hostB.state, hostB.dataSig, hostB.options())
 			})
 		})
-	}, testkit.WithSize(900, 900))
+	}, testkit.WithSize(900, 900), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(2)
 
-	// Toggle DisabledFunc true -> false; caller .Disabled(true) on Locked Panel must remain enforced.
-	optDis.Set(false)
+	// Churn data on Locked Panel; caller .Disabled(true) must remain enforced.
+	hostA.sync()
 	h.SettleFrames(2)
 	all := h.AccessAll()
 	var lockedAdd, liveAdd ui.AccessInfo
@@ -102,7 +98,7 @@ func TestKeybindingsCallerDisabledIsolationAndZeroFrameAncestorDisable(t *testin
 		t.Fatalf("expected 2 Add keybinding buttons, found %d", addFound)
 	}
 	if !lockedAdd.Disabled {
-		t.Fatal("DisabledFunc true->false cleared caller-chained .Disabled(true)")
+		t.Fatal("caller-chained .Disabled(true) did not disable Locked Panel")
 	}
 	h.ClickAt(ui.Point{X: lockedAdd.Bounds.X + lockedAdd.Bounds.W/2, Y: lockedAdd.Bounds.Y + lockedAdd.Bounds.H/2})
 	h.Frame()
@@ -130,12 +126,46 @@ func TestKeybindingsCallerDisabledIsolationAndZeroFrameAncestorDisable(t *testin
 	}
 }
 
+func TestKeybindingsDisabledContract(t *testing.T) {
+	var cur *testHost
+	opens := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			host := newTestHost()
+			cur = host
+			ui.OnCleanup(func() { host.state.Close() })
+			ui.Watch(host.state.AddOpen, func(open, prev bool) {
+				if open && !prev {
+					opens++
+				}
+			})
+			return keybindings.Panel(&host.state, host.dataSig, host.options())
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			cur.state.SetQuery("Editor")
+			h.Frame()
+			cur.state.SetQuery("")
+			cur.sync()
+		},
+		Trigger: func(h *testkit.Harness) {
+			for _, label := range []string{"Add keybinding", "新增快捷键"} {
+				if btn, ok := h.AccessByRole(ui.RoleButton, label); ok && btn.Bounds.W > 0 && btn.Bounds.H > 0 {
+					h.ClickAt(testkit.AccessCenter(btn))
+					h.Frame()
+					return
+				}
+			}
+		},
+		Fires: func() int { return opens },
+	})
+}
+
 func TestKeybindingsSecondaryAndMiddleButtonCaptureTransferBlocked(t *testing.T) {
 	for _, btn := range []int{1, 2} {
 		t.Run(fmt.Sprintf("button=%d", btn), func(t *testing.T) {
 			host := newTestHost()
 			defer host.state.Close()
-			h := testkit.New(t, host.view(), testkit.WithSize(1000, 800))
+			h := testkit.New(t, host.view(), testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.SettleFrames(2)
 
@@ -163,12 +193,10 @@ func TestKeybindingsSecondaryAndMiddleButtonCaptureTransferBlocked(t *testing.T)
 	}
 }
 
-func TestKeybindingsStateFuncSwapAndNilFallbackIsolation(t *testing.T) {
+func TestKeybindingsStateSwapAndNilFallbackIsolation(t *testing.T) {
 	host := newTestHost()
-	stStatic := keybindings.NewState()
 	stA := keybindings.NewState()
 	stB := keybindings.NewState()
-	defer stStatic.Close()
 	defer stA.Close()
 	defer stB.Close()
 
@@ -177,33 +205,32 @@ func TestKeybindingsStateFuncSwapAndNilFallbackIsolation(t *testing.T) {
 	active := ui.NewSignal(stA)
 
 	h := testkit.New(t, func() {
-		opts := host.options()
-		opts.StateFunc = active.Get
-		keybindings.Panel(stStatic, host.dataSig, opts)
-	}, testkit.WithSize(900, 700))
+		ui.DynamicOn(active.Get, func(st *keybindings.State) {
+			keybindings.Panel(st, host.dataSig, host.options())
+		})
+	}, testkit.WithSize(900, 700), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(2)
 
 	if !h.HasText("Editor: Find") || h.HasText("Terminal: Find") {
-		t.Fatal("StateFunc initial stA query did not filter panel")
+		t.Fatal("initial stA query did not filter panel")
 	}
 
 	// Swap to stB.
 	active.Set(stB)
 	h.SettleFrames(2)
 	if !h.HasText("Terminal: Find") || h.HasText("Editor: Find") {
-		t.Fatal("StateFunc swap to stB did not update filtered panel")
+		t.Fatal("swap to stB did not update filtered panel")
 	}
 
-	// Return nil from StateFunc -> must use local fallback state, NOT fall back to stStatic.
-	stStatic.SetQuery("Command Palette")
+	// Passing nil state must use component-local fallback state isolated from stA and stB.
 	active.Set(nil)
 	h.SettleFrames(2)
 	if !h.HasText("4 bindings") {
-		t.Fatal("StateFunc returning nil must fall back to local state, not static state argument")
+		t.Fatal("nil state must fall back to isolated local state")
 	}
 	clickControl(t, h, ui.RoleButton, "Open keybindings JSON")
-	if stStatic.JSONOpen() || stA.JSONOpen() || stB.JSONOpen() {
+	if stA.JSONOpen() || stB.JSONOpen() {
 		t.Fatal("local fallback dialog action mutated external states")
 	}
 }
@@ -216,7 +243,7 @@ func TestKeybindingsDataSourceFormsConstantFuncDynamicThemedAndIME(t *testing.T)
 	subTheme := ui.NewMemo(func() *ui.Theme {
 		return theme.Resolve(map[bool]theme.AppearanceMode{false: theme.AppearanceLight, true: theme.AppearanceDark}[dark.Get()], false).Native
 	})
-	fetchKey := ui.NewSignal(1)
+	funcGen := ui.NewSignal(1)
 
 	h := testkit.New(t, func() {
 		memoData := ui.NewMemoFunc(func() keybindings.Data {
@@ -225,48 +252,48 @@ func TestKeybindingsDataSourceFormsConstantFuncDynamicThemedAndIME(t *testing.T)
 				Items:  []keybindings.Item{{ID: "m.1", Group: "m", Title: "Memo Command", Chord: shortcut.NewChord(ui.Cmd, ui.Key1)}},
 			}
 		}, nil)
-		asyncData := ui.NewAsync(fetchKey.Get, func(_ context.Context, k int) (keybindings.Data, error) {
+		staticData := keybindings.Data{
+			Groups: []keybindings.Group{{ID: "s", Title: "Static Group"}},
+			Items:  []keybindings.Item{{ID: "s.1", Group: "s", Title: "Static Command"}},
+		}
+		funcData := func() keybindings.Data {
 			return keybindings.Data{
-				Groups: []keybindings.Group{{ID: "a", Title: "Async Group"}},
-				Items:  []keybindings.Item{{ID: "a.1", Group: "a", Title: fmt.Sprintf("Async Command %d", k)}},
-			}, nil
-		})
+				Groups: []keybindings.Group{{ID: "f", Title: "Func Group"}},
+				Items:  []keybindings.Item{{ID: "f.1", Group: "f", Title: fmt.Sprintf("Func Command %d", funcGen.Get())}},
+			}
+		}
 		var nilSig *ui.Signal[keybindings.Data]
 
 		ui.Themed(subTheme).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 				opts := host.options()
-				opts.HeadingFunc = func() string { return "Static Heading" }
-				opts.PlatformFunc = func() shortcut.Platform { return shortcut.PlatformStandard }
-				opts.MaxListHeightFunc = func() float32 { return 300 }
-				opts.NarrowWidthFunc = func() float32 { return 0 }
-				opts.ReplaceOnConflictFunc = func() bool { return true }
-				opts.HideAddButtonFunc = func() bool { return false }
-				opts.HideJSONButtonFunc = func() bool { return false }
-				opts.DisabledFunc = func() bool { return false }
-				opts.ReduceMotionFunc = func() bool { return true }
+				opts.Heading = prop.Str("Static Heading")
+				opts.Platform = shortcut.PlatformStandard
+				opts.MaxListHeight = 300
+				opts.NarrowWidth = 0
+				opts.ReplaceOnConflict = true
+				opts.HideAddButton = false
+				opts.HideJSONButton = false
 				keybindings.Panel(&host.state, host.dataSig, opts)
 
-				keybindings.Panel(nil, memoData, keybindings.Options{ReduceMotion: true})
-				keybindings.Panel(nil, asyncData, keybindings.Options{ReduceMotion: true})
-				keybindings.Panel(nil, nilSig, keybindings.Options{ReduceMotion: true})
+				keybindings.Panel(nil, staticData, keybindings.Options{})
+				keybindings.Panel(nil, funcData, keybindings.Options{})
+				keybindings.Panel(nil, memoData, keybindings.Options{})
+				keybindings.Panel(nil, nilSig, keybindings.Options{})
 			})
 		})
-	}, testkit.WithSize(900, 1200))
+	}, testkit.WithSize(900, 1400), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(3)
 
-	if !h.HasText("Static Heading") || !h.HasText("Memo Command") {
-		t.Fatal("missing expected heading or memo data")
+	if !h.HasText("Static Heading") || !h.HasText("Static Command") || !h.HasText("Func Command 1") || !h.HasText("Memo Command") {
+		t.Fatal("missing expected heading or DataSource form content")
 	}
 
-	deadline := time.Now().Add(2 * time.Second)
-	for !h.HasText("Async Command 1") && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-		h.Frame()
-	}
-	if !h.HasText("Async Command 1") {
-		t.Fatal("async DataSource did not render resolved data")
+	funcGen.Set(2)
+	h.SettleFrames(2)
+	if !h.HasText("Func Command 2") {
+		t.Fatal("func() Data DataSource did not update reactively")
 	}
 
 	// Dynamic ui.Themed toggle + RTL + locale switch.
@@ -333,7 +360,7 @@ func TestKeybindingsDesktopRowActionsBlockSecondaryAndMiddleSteal(t *testing.T) 
 						baseChange(id, detail)
 					}
 					keybindings.Panel(&host.state, host.dataSig, opts)
-				}, testkit.WithSize(1000, 700))
+				}, testkit.WithSize(1000, 700), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				h.SettleFrames(2)
 
@@ -385,7 +412,7 @@ func TestKeybindingsAddDialogRecorderZeroFrameAncestorDisable(t *testing.T) {
 		ui.Box().Disabled(ancDis).Style(s.Width(s.Fill)).Children(func() {
 			keybindings.Panel(&host.state, host.dataSig, host.options())
 		})
-	}, testkit.WithSize(1000, 800))
+	}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.SettleFrames(2)
 
@@ -498,7 +525,7 @@ func TestKeybindingsDialogHeaderCloseAndEscapeProtection(t *testing.T) {
 				ui.Box().Disabled(ancDis).Style(s.Width(s.Fill)).Children(func() {
 					keybindings.Panel(&host.state, host.dataSig, host.options())
 				})
-			}, testkit.WithSize(1000, 800))
+			}, testkit.WithSize(1000, 800), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.SettleFrames(2)
 

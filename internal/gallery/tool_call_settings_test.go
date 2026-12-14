@@ -75,8 +75,8 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if !s.tint.Peek().IsSet() || s.tint.Peek().Percent(theme.DefaultTintAmount) != 100 {
 		t.Fatalf("clicking right end of intensity slider set %v, want 100%%", s.tint.Peek())
 	}
-	if got, want := categoryColor(t, &s, dark, "read"), card.ToolIconColor(dark, card.ToolIconInspect); got != want {
-		t.Fatalf("100%% intensity should equal full ToolIconColor, got %v want %v", got, want)
+	if got, want := categoryColor(t, &s, dark, "read"), testIconTint(t, dark, card.ToolIconInspect, 1); got != want {
+		t.Fatalf("100%% intensity should equal full ToolIconTint, got %v want %v", got, want)
 	}
 	if !tt.HasText("100%") {
 		t.Fatalf("100%% intensity should update readout: %v", tt.Texts())
@@ -373,7 +373,7 @@ func testIconTint(t *testing.T, native *ui.Theme, tone card.ToolIconTone, amount
 	newGalleryTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(native)
-		ink = ui.Untrack(func() style.Color { return card.ToolIconTint(tone, theme.TintAmount(amount)) })
+		ink = ui.Untrack(func() style.Color { return card.ToolIconTint(*theme.TokensOf().Get(), tone, theme.TintAmount(amount)) })
 	}, 40, 40)
 	return ink
 }

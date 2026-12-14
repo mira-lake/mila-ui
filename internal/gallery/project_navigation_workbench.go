@@ -573,7 +573,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 				d.showSwitch(&d.Prefs.HideWorkerBadges, toggle.SwitchOptions{Label: prop.Str(label)}, nil)
 			})
 			settings.TintRow(&d.BadgeTintEdit, d.BadgeTint, settings.TintRowOptions{
-				Title: navWorkbenchCopy(locale, "BadgeTintLabel"),
+				Title: prop.Str(navWorkbenchCopy(locale, "BadgeTintLabel")),
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "ShowRuntimeTagToggle")

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Only public outcomes belong in the conversation. The original recorded
@@ -77,7 +78,7 @@ func signInventory(d *signingDraft) (*inventorySignature, string) {
 func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *toolCallIconSettings, group *card.ToolGroupState) {
 	c := ui.Current()
 	text := func(k string) string { return galleryText(c.Locale(), k) }
-	o := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColorFunc: prefs.iconColor("interaction"), BusyIconAccentFunc: prefs.readBusyAccent, Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(m))}
+	o := card.ToolCallOptions{Name: prop.Str(text("callHeadSecretName")), NameWidth: width, Icon: icons.KeyRound(), BusyIconAccent: prefs.readBusyAccent, Summary: prop.Str(m.headerSummary(c.Locale())), Status: prop.Str(text(inventoryStatus(m)))}
 	applyToolCallOutcome(&o, m.Status)
 	attempts := ui.NewSignal(len(r.attempts))
 	pending := ui.NewSignal(len(r.attempts) > 0 && r.attempts[len(r.attempts)-1].phase == "pending")
@@ -96,7 +97,7 @@ func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *
 				})
 		})
 	}
-	card.ToolCall(toolOpen(&r.open), o)
+	prefs.mountToolCall("interaction", toolOpen(&r.open), o)
 	ui.For(func() []int { return rowIndices(attempts.Get()) }, intKey, func(i int) { r.attempts[i].render(width, prefs, pending, group) })
 }
 
@@ -112,7 +113,7 @@ func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pend
 		} else if r.phase == "denied" {
 			status = "callDenied"
 		}
-		o := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColorFunc: prefs.iconColor("interaction"), BusyIconAccentFunc: prefs.readBusyAccent, Summary: "inventory.json · Ed25519", Status: text(status)}
+		o := card.ToolCallOptions{Name: prop.Str(text("callHeadSecretName")), NameWidth: width, Icon: icons.KeyRound(), BusyIconAccent: prefs.readBusyAccent, Summary: prop.Str("inventory.json · Ed25519"), Status: prop.Str(text(status))}
 		applyToolCallOutcome(&o, r.phase)
 		return o
 	})
@@ -144,11 +145,10 @@ func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pend
 			}
 		})
 	}
-	card.ToolCall(toolOpen(&r.open), o)
+	prefs.mountToolCall("interaction", toolOpen(&r.open), o)
 	ui.Show(textEquals(phase, "approved"), func() {
-		card.ToolCall(toolOpen(&r.execution.open), card.ToolCallOptions{
-			StyleFunc: prefs.readCardStyle,
-			Name:      text("callSecretSign"), NameWidth: width, Summary: r.signature.File, Icon: icons.FileCheck(), IconColorFunc: prefs.iconColor("command"), Succeeded: true, Status: text("callDone"),
+		prefs.mountToolCall("command", toolOpen(&r.execution.open), card.ToolCallOptions{
+			Name: prop.Str(text("callSecretSign")), NameWidth: width, Summary: prop.Str(r.signature.File), Icon: icons.FileCheck(), Succeeded: prop.True, Status: prop.Str(text("callDone")),
 			Detail: func() {
 				r.execution.feedback("signature", "json", r.signature.formatted)
 			},

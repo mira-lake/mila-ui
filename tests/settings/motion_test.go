@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,8 +16,10 @@ import (
 func TestDisclosureRowLocalReduceMotion(t *testing.T) {
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: "Advanced", ReduceMotion: true}, func() {
-			ui.Text("Details")
+		theme.WithReducedMotion(ui.NewSignal(true), func() {
+			settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: prop.Str("Advanced")}, func() {
+				ui.Text("Details")
+			})
 		})
 	}, testkit.WithSize(320, 200))
 	h.SettleFrames(2)
@@ -40,7 +43,7 @@ func TestDisclosureRowScaledOpeningHeight(t *testing.T) {
 			for i, scale := range []float32{1, 1.5} {
 				idx := i
 				ui.Column().Style(s.Width(200), s.Scale(scale)).Children(func() {
-					rows[idx] = settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: "Options"}, func() {
+					rows[idx] = settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: prop.Str("Options")}, func() {
 						ui.Box().Style(s.Width(s.Fill), s.Height(120))
 					})
 				})
@@ -118,7 +121,7 @@ func TestDisclosureRowStopsInFlight(t *testing.T) {
 			var rowEl ui.Element
 			h := testkit.New(t, func() {
 				host.build(func() {
-					rowEl = settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: "Options"}, func() {
+					rowEl = settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: prop.Str("Options")}, func() {
 						ui.Box().Style(s.Width(s.Fill), s.Height(100))
 					})
 				})
@@ -202,7 +205,7 @@ func TestSubNavPillStopsInFlight(t *testing.T) {
 }
 
 func TestNewMotionWhenSettingsBecomeEnabled(t *testing.T) {
-	for _, kind := range []string{"disclosure option", "disclosure ancestor", "subnav ancestor"} {
+	for _, kind := range []string{"disclosure root", "disclosure ancestor", "subnav ancestor"} {
 		t.Run(kind, func(t *testing.T) {
 			host := newMotionHost()
 			host.lateDisabled.Set(true)
@@ -215,15 +218,15 @@ func TestNewMotionWhenSettingsBecomeEnabled(t *testing.T) {
 						settings.SubNavLayout(active, []settings.SubNavItem{{ID: "one", Label: "One"}, {ID: "two", Label: "Two"}},
 							settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
 					} else {
-						settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: "Options", DisabledFunc: localDisabled.Get},
-							func() { ui.Box().Style(s.Width(s.Fill), s.Height(100)) })
+						settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: prop.Str("Options")},
+							func() { ui.Box().Style(s.Width(s.Fill), s.Height(100)) }).Disabled(localDisabled)
 					}
 				})
 			}, testkit.WithSize(360, 240))
 			h.SettleFrames(2)
 
 			host.lateDisabled.Set(false)
-			if kind == "disclosure option" {
+			if kind == "disclosure root" {
 				localDisabled.Set(true)
 			} else {
 				host.disabled.Set(true)

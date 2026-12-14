@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func modifiedOverrideBuffer(edited bool) *editor.Buffer {
@@ -22,18 +23,22 @@ func modifiedOverrideBuffer(edited bool) *editor.Buffer {
 
 func TestCodeEditorModifiedOverrideControlsStatus(t *testing.T) {
 	state := editor.State{Buffer: modifiedOverrideBuffer(true)}
-	override := ui.NewSignal[*bool](nil)
+	overrideActive := ui.NewSignal(false)
+	authoritative := false
 	rev := ui.NewSignal(uint64(0))
 	tt := testkit.New(t, func() {
-		ui.DynamicOn(override.Get, func(flag *bool) {
-			codeeditor.CodeEditor(&state, codeeditor.Options{Modified: flag, RevisionFunc: rev.Get})
+		ui.DynamicOn(overrideActive.Get, func(on bool) {
+			var mod prop.Bool
+			if on {
+				mod = func() bool { return authoritative }
+			}
+			codeeditor.CodeEditor(&state, codeeditor.Options{Modified: mod, Revision: rev.Get})
 		})
 	}, testkit.WithSize(480, 420))
 	if !tt.HasText("已修改") || tt.HasText("未修改") {
 		t.Fatal("native modified state was not preserved without an override")
 	}
-	authoritative := false
-	override.Set(&authoritative)
+	overrideActive.Set(true)
 	tt.Frame()
 	if !tt.HasText("未修改") || tt.HasText("已修改") {
 		t.Fatal("false authoritative override did not clear the modified status")
@@ -44,7 +49,7 @@ func TestCodeEditorModifiedOverrideControlsStatus(t *testing.T) {
 	if !tt.HasText("已修改") || tt.HasText("未修改") {
 		t.Fatal("true authoritative override did not set the modified status")
 	}
-	override.Set(nil)
+	overrideActive.Set(false)
 	tt.Frame()
 	if !tt.HasText("已修改") || tt.HasText("未修改") {
 		t.Fatal("removing the override did not restore native modified state")
@@ -52,13 +57,12 @@ func TestCodeEditorModifiedOverrideControlsStatus(t *testing.T) {
 }
 
 func TestCodeEditorModifiedOverrideSkipsEditedBufferComparison(t *testing.T) {
-	authoritative := false
 	for _, tc := range []struct {
 		name       string
-		modified   *bool
+		modified   prop.Bool
 		hideStatus bool
 	}{
-		{name: "override", modified: &authoritative},
+		{name: "override", modified: prop.False},
 		{name: "hidden status", hideStatus: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -93,9 +97,8 @@ func BenchmarkCodeEditorModifiedOverride(b *testing.B) {
 		}
 		b.Run(name, func(b *testing.B) {
 			state := editor.State{Buffer: modifiedOverrideBuffer(edited)}
-			authoritative := false
 			tt := testkit.New(b, func() {
-				codeeditor.CodeEditor(&state, codeeditor.Options{Controls: true, Copy: true, Height: 260, Modified: &authoritative})
+				codeeditor.CodeEditor(&state, codeeditor.Options{Controls: true, Copy: true, Height: 260, Modified: prop.False})
 			}, testkit.WithSize(620, 400))
 			tt.Frame()
 			b.ReportAllocs()

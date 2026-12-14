@@ -63,8 +63,10 @@ func TestPathPickerHighlightedFolderGlyph(t *testing.T) {
 	})
 	view := newEnTester(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		pathpicker.Browser(state, pathpicker.Options{
-			Mode: pathpicker.ModeFile, IconTint: theme.TintPercent(100), ReduceMotion: true,
+		theme.WithReducedMotion(ui.NewSignal(true), func() {
+			pathpicker.Browser(state, pathpicker.Options{
+				Mode: pathpicker.ModeFile, IconTint: theme.TintPercent(100),
+			})
 		})
 	}, 660, 480)
 	focusOmnibar(t, view)

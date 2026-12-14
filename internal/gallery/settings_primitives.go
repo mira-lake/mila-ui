@@ -300,174 +300,176 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 			})
 		})
 
-		settings.PageHeader(settings.PageHeaderOptions{
-			TitleFunc:       settingsLabel("settingsDemoPageTitle"),
-			ContextFunc:     settingsLabel("settingsDemoPageContext"),
-			DescriptionFunc: settingsLabel("settingsDemoPageDesc"),
-			DividerFunc:     func() bool { return surface() == settings.SurfaceFlat },
-			Actions: func() {
-				btn := button.Button(settingsLabel("settingsDemoResetAll"), button.Options{
-					Icon: icons.RotateCcw,
-					Style: button.Style{
-						Variant: button.Quiet,
-						Size:    button.Small,
+		ui.DynamicOn(surface, func(surf settings.SectionSurface) {
+			settings.PageHeader(settings.PageHeaderOptions{
+				Title:       settingsLabel("settingsDemoPageTitle"),
+				Context:     settingsLabel("settingsDemoPageContext"),
+				Description: settingsLabel("settingsDemoPageDesc"),
+				Divider:     surf == settings.SurfaceFlat,
+				Actions: func() {
+					btn := button.Button(settingsLabel("settingsDemoResetAll"), button.Options{
+						Icon: icons.RotateCcw,
+						Style: button.Style{
+							Variant: button.Quiet,
+							Size:    button.Small,
+						},
+					}).Disabled(func() bool { return d.generalModifiedCount()+d.advancedModifiedCount() == 0 }).Key("reset-all")
+					settingsAction(btn, func() {
+						d.resetGeneral()
+						d.resetAdvanced()
+					})
+				},
+			}).Key("page-head")
+
+			// Section 1: Standard Row + Segmented Row + StackedRow slider.
+			settings.Section(settings.SectionOptions{
+				Title:         settingsLabel("settingsDemoSecGeneral"),
+				Description:   settingsLabel("settingsDemoSecGeneralDesc"),
+				Surface:       surf,
+				ModifiedCount: d.generalModifiedCount,
+				OnReset:       d.resetGeneral,
+			}, func(sc *settings.Scope) {
+				sc.Row(settings.RowOptions{
+					Title:       settingsLabel("settingsDemoAutoSave"),
+					Description: settingsLabel("settingsDemoAutoSaveDesc"),
+					Badge: func() string {
+						if !d.autoSave.Get() {
+							return text("settingsDemoBadgeWorkspace")
+						}
+						return ""
 					},
-				}).Disabled(func() bool { return d.generalModifiedCount()+d.advancedModifiedCount() == 0 }).Key("reset-all")
-				settingsAction(btn, func() {
-					d.resetGeneral()
-					d.resetAdvanced()
-				})
-			},
-		}).Key("page-head")
+					BadgeTone: func() settings.Tone { return settings.ToneAccent },
+					Modified:  inverted(d.autoSave),
+					OnReset:   setFlag(d.autoSave, true),
+				}, func() {
+					toggle.Switch(d.autoSave, toggle.SwitchOptions{
+						Label: settingsLabel("settingsDemoAutoSave"),
+					}).Key("sw")
+				}).Key("auto-save")
 
-		// Section 1: Standard Row + Segmented Row + StackedRow slider.
-		settings.Section(settings.SectionOptions{
-			TitleFunc:         settingsLabel("settingsDemoSecGeneral"),
-			DescriptionFunc:   settingsLabel("settingsDemoSecGeneralDesc"),
-			SurfaceFunc:       surface,
-			ModifiedCountFunc: d.generalModifiedCount,
-			OnReset:           d.resetGeneral,
-		}, func(sc *settings.Scope) {
-			sc.Row(settings.RowOptions{
-				TitleFunc:       settingsLabel("settingsDemoAutoSave"),
-				DescriptionFunc: settingsLabel("settingsDemoAutoSaveDesc"),
-				BadgeFunc: func() string {
-					if !d.autoSave.Get() {
-						return text("settingsDemoBadgeWorkspace")
-					}
-					return ""
-				},
-				BadgeTone:    settings.ToneAccent,
-				ModifiedFunc: inverted(d.autoSave),
-				OnReset:      setFlag(d.autoSave, true),
-			}, func() {
-				toggle.Switch(d.autoSave, toggle.SwitchOptions{
-					Label: settingsLabel("settingsDemoAutoSave"),
-				}).Key("sw")
-			}).Key("auto-save")
+				sc.Row(settings.RowOptions{
+					Title:       settingsLabel("settingsDemoNotify"),
+					Description: settingsLabel("settingsDemoNotifyDesc"),
+					Modified:    textDiffers(d.notifyMode, "balanced"),
+					OnReset:     setText(d.notifyMode, "balanced"),
+				}, func() {
+					segmented.Segmented(d.notifyMode, func() []segmented.SegmentOption {
+						return []segmented.SegmentOption{
+							{ID: "quiet", Label: text("settingsDemoNotifyQuiet")},
+							{ID: "balanced", Label: text("settingsDemoNotifyBalanced")},
+							{ID: "all", Label: text("settingsDemoNotifyAll")},
+						}
+					}, segmented.Options{
+						Label: settingsLabel("settingsDemoNotify"),
+						Size:  button.Small,
+					}).Key("seg")
+				}).Key("notify")
 
-			sc.Row(settings.RowOptions{
-				TitleFunc:       settingsLabel("settingsDemoNotify"),
-				DescriptionFunc: settingsLabel("settingsDemoNotifyDesc"),
-				ModifiedFunc:    textDiffers(d.notifyMode, "balanced"),
-				OnReset:         setText(d.notifyMode, "balanced"),
-			}, func() {
-				segmented.Segmented(d.notifyMode, func() []segmented.SegmentOption {
-					return []segmented.SegmentOption{
-						{ID: "quiet", Label: text("settingsDemoNotifyQuiet")},
-						{ID: "balanced", Label: text("settingsDemoNotifyBalanced")},
-						{ID: "all", Label: text("settingsDemoNotifyAll")},
-					}
-				}, segmented.Options{
-					Label: settingsLabel("settingsDemoNotify"),
-					Size:  button.Small,
-				}).Key("seg")
-			}).Key("notify")
-
-			sc.StackedRow(settings.StackedRowOptions{
-				TitleFunc:       settingsLabel("settingsDemoBudget"),
-				DescriptionFunc: settingsLabel("settingsDemoBudgetDesc"),
-				ValueFunc: func() string {
-					return fmt.Sprintf("%d%%", int(math.Round(d.contextBudgetEdit.Preview(d.contextBudget.Get()))))
-				},
-				ModifiedFunc: func() bool { return math.Round(d.contextBudget.Get()) != 60 },
-				OnReset:      func() { d.contextBudget.Set(60) },
-			}, func() {
-				d.contextBudgetEdit.ElasticSlider(d.contextBudget, 20, 100, slider.ElasticSliderOptions{
-					Label: settingsLabel("settingsDemoBudget"),
-					Step:  5,
-					Slim:  true,
-				}).Key("sl")
-			}).Key("budget")
-		}).Key("general")
-
-		// Section 2: Progressive DisclosureRow + custom Block slot.
-		settings.Section(settings.SectionOptions{
-			TitleFunc:         settingsLabel("settingsDemoSecAdvanced"),
-			SurfaceFunc:       surface,
-			ModifiedCountFunc: d.advancedModifiedCount,
-			OnReset:           d.resetAdvanced,
-		}, func(sc *settings.Scope) {
-			sc.DisclosureRow(d.disclosureOpen, settings.DisclosureRowOptions{
-				TitleFunc:       settingsLabel("settingsDemoOverrides"),
-				DescriptionFunc: settingsLabel("settingsDemoOverridesDesc"),
-				SummaryFunc: func() string {
-					if d.advancedModifiedCount() > 0 {
-						return text("settingsDemoOverrideCustom")
-					}
-					return text("settingsDemoOverrideDefault")
-				},
-				ModifiedFunc: func() bool { return d.advancedModifiedCount() > 0 },
-				OnReset:      d.resetAdvanced,
-			}, func() {
-				settings.Nested(func(sub *settings.Scope) {
-					sub.Row(settings.RowOptions{
-						TitleFunc:    settingsLabel("settingsDemoOverrideTelemetry"),
-						ModifiedFunc: d.overrideTelemetry.Get,
-						OnReset:      setFlag(d.overrideTelemetry, false),
-					}, func() {
-						toggle.Switch(d.overrideTelemetry, toggle.SwitchOptions{
-							Label: settingsLabel("settingsDemoOverrideTelemetry"),
-						}).Key("sw-tele")
-					}).Key("ov-tele")
-					sub.Row(settings.RowOptions{
-						TitleFunc:    settingsLabel("settingsDemoOverrideFormat"),
-						ModifiedFunc: inverted(d.overrideFormat),
-						OnReset:      setFlag(d.overrideFormat, true),
-					}, func() {
-						toggle.Switch(d.overrideFormat, toggle.SwitchOptions{
-							Label: settingsLabel("settingsDemoOverrideFormat"),
-						}).Key("sw-fmt")
-					}).Key("ov-fmt")
-				}).Key("override-items")
-			}).Key("overrides")
-
-			sc.Block(settings.BlockOptions{}, func() {
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center),
-					paintutil.TertiaryText(theme.TokensOf())).Children(func() {
-					ui.Icon(icons.Info()).Style(s.Width(14), s.Height(14), s.NoShrink(true)).AccessHidden(true)
-					ui.Text(settingsLabel("settingsDemoBlockNote")).Style(s.LineHeight(1.45),
-						paintutil.CaptionSize(theme.TokensOf()))
-				})
-			}).Key("note")
-		}).Key("advanced")
-
-		settings.Section(settings.SectionOptions{
-			TitleFunc:       settingsLabel("settingsDemoSecDanger"),
-			DescriptionFunc: settingsLabel("settingsDemoSecDangerDesc"),
-			SurfaceFunc:     surface,
-			Tone:            settings.ToneDanger,
-		}, func(sc *settings.Scope) {
-			sc.Row(settings.RowOptions{
-				TitleFunc:       settingsLabel("settingsDemoClearCache"),
-				DescriptionFunc: settingsLabel("settingsDemoClearCacheDesc"),
-				BadgeFunc:       settingsLabel("settingsDemoBadgeDanger"),
-				BadgeTone:       settings.ToneDanger,
-				NoticeFunc: func() string {
-					if d.cacheCleared.Get() {
-						return text("settingsDemoClearCacheDone")
-					}
-					return text("settingsDemoClearCacheNotice")
-				},
-				NoticeToneFunc: func() settings.Tone {
-					if d.cacheCleared.Get() {
-						return settings.ToneAccent
-					}
-					return settings.ToneWarning
-				},
-			}, func() {
-				btn := button.Button(settingsLabel("settingsDemoClearCacheAction"), button.Options{
-					Icon: icons.Trash2,
-					Style: button.Style{
-						Variant: button.Danger,
-						Size:    button.Small,
+				sc.StackedRow(settings.StackedRowOptions{
+					Title:       settingsLabel("settingsDemoBudget"),
+					Description: settingsLabel("settingsDemoBudgetDesc"),
+					Value: func() string {
+						return fmt.Sprintf("%d%%", int(math.Round(d.contextBudgetEdit.Preview(d.contextBudget.Get()))))
 					},
-				}).Key("btn-clear-cache")
-				settingsAction(btn, func() {
-					d.cacheCleared.Set(true)
-				})
-			}).Key("clear-cache")
-		}).Key("danger")
+					Modified: func() bool { return math.Round(d.contextBudget.Get()) != 60 },
+					OnReset:  func() { d.contextBudget.Set(60) },
+				}, func() {
+					d.contextBudgetEdit.ElasticSlider(d.contextBudget, 20, 100, slider.ElasticSliderOptions{
+						Label: settingsLabel("settingsDemoBudget"),
+						Step:  5,
+						Slim:  true,
+					}).Key("sl")
+				}).Key("budget")
+			}).Key("general")
+
+			// Section 2: Progressive DisclosureRow + custom Block slot.
+			settings.Section(settings.SectionOptions{
+				Title:         settingsLabel("settingsDemoSecAdvanced"),
+				Surface:       surf,
+				ModifiedCount: d.advancedModifiedCount,
+				OnReset:       d.resetAdvanced,
+			}, func(sc *settings.Scope) {
+				sc.DisclosureRow(d.disclosureOpen, settings.DisclosureRowOptions{
+					Title:       settingsLabel("settingsDemoOverrides"),
+					Description: settingsLabel("settingsDemoOverridesDesc"),
+					Summary: func() string {
+						if d.advancedModifiedCount() > 0 {
+							return text("settingsDemoOverrideCustom")
+						}
+						return text("settingsDemoOverrideDefault")
+					},
+					Modified: func() bool { return d.advancedModifiedCount() > 0 },
+					OnReset:  d.resetAdvanced,
+				}, func() {
+					settings.Nested(func(sub *settings.Scope) {
+						sub.Row(settings.RowOptions{
+							Title:    settingsLabel("settingsDemoOverrideTelemetry"),
+							Modified: d.overrideTelemetry.Get,
+							OnReset:  setFlag(d.overrideTelemetry, false),
+						}, func() {
+							toggle.Switch(d.overrideTelemetry, toggle.SwitchOptions{
+								Label: settingsLabel("settingsDemoOverrideTelemetry"),
+							}).Key("sw-tele")
+						}).Key("ov-tele")
+						sub.Row(settings.RowOptions{
+							Title:    settingsLabel("settingsDemoOverrideFormat"),
+							Modified: inverted(d.overrideFormat),
+							OnReset:  setFlag(d.overrideFormat, true),
+						}, func() {
+							toggle.Switch(d.overrideFormat, toggle.SwitchOptions{
+								Label: settingsLabel("settingsDemoOverrideFormat"),
+							}).Key("sw-fmt")
+						}).Key("ov-fmt")
+					}).Key("override-items")
+				}).Key("overrides")
+
+				sc.Block(settings.BlockOptions{}, func() {
+					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center),
+						paintutil.TertiaryText(theme.TokensOf())).Children(func() {
+						ui.Icon(icons.Info()).Style(s.Width(14), s.Height(14), s.NoShrink(true)).AccessHidden(true)
+						ui.Text(settingsLabel("settingsDemoBlockNote")).Style(s.LineHeight(1.45),
+							paintutil.CaptionSize(theme.TokensOf()))
+					})
+				}).Key("note")
+			}).Key("advanced")
+
+			settings.Section(settings.SectionOptions{
+				Title:       settingsLabel("settingsDemoSecDanger"),
+				Description: settingsLabel("settingsDemoSecDangerDesc"),
+				Surface:     surf,
+				Tone:        func() settings.Tone { return settings.ToneDanger },
+			}, func(sc *settings.Scope) {
+				sc.Row(settings.RowOptions{
+					Title:       settingsLabel("settingsDemoClearCache"),
+					Description: settingsLabel("settingsDemoClearCacheDesc"),
+					Badge:       settingsLabel("settingsDemoBadgeDanger"),
+					BadgeTone:   func() settings.Tone { return settings.ToneDanger },
+					Notice: func() string {
+						if d.cacheCleared.Get() {
+							return text("settingsDemoClearCacheDone")
+						}
+						return text("settingsDemoClearCacheNotice")
+					},
+					NoticeTone: func() settings.Tone {
+						if d.cacheCleared.Get() {
+							return settings.ToneAccent
+						}
+						return settings.ToneWarning
+					},
+				}, func() {
+					btn := button.Button(settingsLabel("settingsDemoClearCacheAction"), button.Options{
+						Icon: icons.Trash2,
+						Style: button.Style{
+							Variant: button.Danger,
+							Size:    button.Small,
+						},
+					}).Key("btn-clear-cache")
+					settingsAction(btn, func() {
+						d.cacheCleared.Set(true)
+					})
+				}).Key("clear-cache")
+			}).Key("danger")
+		})
 	})
 }
 
@@ -535,8 +537,8 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase() {
 		})
 
 		settings.PageHeader(settings.PageHeaderOptions{
-			TitleFunc:       settingsLabel("settingsDemoProviderTitle"),
-			DescriptionFunc: settingsLabel("settingsDemoProviderDesc"),
+			Title:       settingsLabel("settingsDemoProviderTitle"),
+			Description: settingsLabel("settingsDemoProviderDesc"),
 			ContextSlot: func() {
 				btn := button.Button(profileLabel, button.Options{
 					Icon:    icons.CircleDot,
@@ -553,28 +555,44 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase() {
 			},
 		}).Key("subnav-head")
 
-		settings.SubNavLayout(d.activeTab, items, settings.SubNavOptions{
-			LabelFunc:       settingsLabel("settingsDemoSubNavLabel"),
-			OrientationFunc: orient,
-			ViewportHeightFunc: func() float32 {
-				if d.pinSubNav.Get() {
-					return 440
-				}
-				return 0
-			},
-			PanelOwnsScrollFunc: func() bool { return d.pinSubNav.Get() && d.activeTab.Get() == "appearance" },
-		}, func(activeID string) {
-			switch activeID {
-			case "appearance":
-				d.renderAppearancePinnedPanel()
-			case "account":
-				d.renderAccountPanel()
-			case "cli":
-				d.renderCLIPanel()
-			default:
-				d.renderModelsPanel()
+		type subNavLayoutKey struct {
+			orient settings.SubNavOrientation
+			pinned bool
+		}
+		ui.DynamicOn(func() subNavLayoutKey {
+			return subNavLayoutKey{orient: orient(), pinned: d.pinSubNav.Get()}
+		}, func(k subNavLayoutKey) {
+			var vh float32
+			if k.pinned {
+				vh = 440
 			}
-		}).Key("subnav")
+			wrapScroll := func(body func()) {
+				if !k.pinned {
+					body()
+					return
+				}
+				ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.MinHeight(0)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(22), s.Padding(0, 2, 16)).Children(body)
+				})
+			}
+			settings.SubNavLayout(d.activeTab, items, settings.SubNavOptions{
+				Label:           settingsLabel("settingsDemoSubNavLabel"),
+				Orientation:     k.orient,
+				ViewportHeight:  vh,
+				PanelOwnsScroll: k.pinned,
+			}, func(activeID string) {
+				switch activeID {
+				case "appearance":
+					d.renderAppearancePinnedPanel(k.pinned)
+				case "account":
+					wrapScroll(d.renderAccountPanel)
+				case "cli":
+					wrapScroll(d.renderCLIPanel)
+				default:
+					wrapScroll(d.renderModelsPanel)
+				}
+			}).Key("subnav")
+		})
 	})
 }
 
@@ -582,16 +600,16 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 	c := ui.Current()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	settings.Section(settings.SectionOptions{
-		TitleFunc:         settingsLabel("settingsDemoModelsSec"),
-		DescriptionFunc:   settingsLabel("settingsDemoModelsSecDesc"),
-		ModifiedCountFunc: d.modelsModifiedCount,
-		OnReset:           d.resetModels,
+		Title:         settingsLabel("settingsDemoModelsSec"),
+		Description:   settingsLabel("settingsDemoModelsSecDesc"),
+		ModifiedCount: d.modelsModifiedCount,
+		OnReset:       d.resetModels,
 	}, func(sc *settings.Scope) {
 		sc.Row(settings.RowOptions{
-			TitleFunc:       settingsLabel("settingsDemoEffort"),
-			DescriptionFunc: settingsLabel("settingsDemoEffortDesc"),
-			ModifiedFunc:    textDiffers(d.reasoningEffort, "standard"),
-			OnReset:         setText(d.reasoningEffort, "standard"),
+			Title:       settingsLabel("settingsDemoEffort"),
+			Description: settingsLabel("settingsDemoEffortDesc"),
+			Modified:    textDiffers(d.reasoningEffort, "standard"),
+			OnReset:     setText(d.reasoningEffort, "standard"),
 		}, func() {
 			segmented.Segmented(d.reasoningEffort, func() []segmented.SegmentOption {
 				return []segmented.SegmentOption{
@@ -606,10 +624,10 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 		}).Key("effort")
 
 		sc.StackedRow(settings.StackedRowOptions{
-			TitleFunc:    settingsLabel("settingsDemoTemp"),
-			ValueFunc:    func() string { return fmt.Sprintf("%.2f", d.temperatureEdit.Preview(d.temperature.Get())/100.0) },
-			ModifiedFunc: func() bool { return math.Round(d.temperature.Get()) != 30 },
-			OnReset:      func() { d.temperature.Set(30) },
+			Title:    settingsLabel("settingsDemoTemp"),
+			Value:    func() string { return fmt.Sprintf("%.2f", d.temperatureEdit.Preview(d.temperature.Get())/100.0) },
+			Modified: func() bool { return math.Round(d.temperature.Get()) != 30 },
+			OnReset:  func() { d.temperature.Set(30) },
 		}, func() {
 			d.temperatureEdit.ElasticSlider(d.temperature, 0, 100, slider.ElasticSliderOptions{
 				Label: settingsLabel("settingsDemoTemp"),
@@ -619,29 +637,29 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 		}).Key("temp")
 
 		sc.DisclosureRow(d.endpointOpen, settings.DisclosureRowOptions{
-			TitleFunc:       settingsLabel("settingsDemoEndpoint"),
-			DescriptionFunc: settingsLabel("settingsDemoEndpointDesc"),
-			SummaryFunc: func() string {
+			Title:       settingsLabel("settingsDemoEndpoint"),
+			Description: settingsLabel("settingsDemoEndpointDesc"),
+			Summary: func() string {
 				if d.customEndpoint.Get() {
 					return text("settingsDemoEndpointCustom")
 				}
 				return text("settingsDemoEndpointDefault")
 			},
-			ModifiedFunc: d.customEndpoint.Get,
-			OnReset:      setFlag(d.customEndpoint, false),
+			Modified: d.customEndpoint.Get,
+			OnReset:  setFlag(d.customEndpoint, false),
 		}, func() {
 			settings.Nested(func(sub *settings.Scope) {
 				sub.Row(settings.RowOptions{
-					TitleFunc: settingsLabel("settingsDemoEndpointToggle"),
-					NoticeFunc: func() string {
+					Title: settingsLabel("settingsDemoEndpointToggle"),
+					Notice: func() string {
 						if d.customEndpoint.Get() {
 							return text("settingsDemoRetryNotice")
 						}
 						return ""
 					},
-					NoticeTone:   settings.ToneDanger,
-					ModifiedFunc: d.customEndpoint.Get,
-					OnReset:      setFlag(d.customEndpoint, false),
+					NoticeTone: func() settings.Tone { return settings.ToneDanger },
+					Modified:   d.customEndpoint.Get,
+					OnReset:    setFlag(d.customEndpoint, false),
 				}, func() {
 					toggle.Switch(d.customEndpoint, toggle.SwitchOptions{
 						Label: settingsLabel("settingsDemoEndpointToggle"),
@@ -652,17 +670,17 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 	}).Key("models-sec")
 
 	settings.Section(settings.SectionOptions{
-		TitleFunc:         settingsLabel("settingsDemoSecConn"),
-		DescriptionFunc:   settingsLabel("settingsDemoSecConnDesc"),
-		ModifiedCountFunc: d.connModifiedCount,
-		OnReset:           d.resetConn,
+		Title:         settingsLabel("settingsDemoSecConn"),
+		Description:   settingsLabel("settingsDemoSecConnDesc"),
+		ModifiedCount: d.connModifiedCount,
+		OnReset:       d.resetConn,
 	}, func(sc *settings.Scope) {
 		sc.StackedRow(settings.StackedRowOptions{
-			TitleFunc:       settingsLabel("settingsDemoRetryLimit"),
-			DescriptionFunc: settingsLabel("settingsDemoRetryLimitDesc"),
-			ValueFunc:       func() string { return fmt.Sprintf("%d", int(math.Round(d.retryLimit.Get()))) },
-			ModifiedFunc:    func() bool { return math.Round(d.retryLimit.Get()) != 2 },
-			OnReset:         func() { d.retryLimit.Set(2) },
+			Title:       settingsLabel("settingsDemoRetryLimit"),
+			Description: settingsLabel("settingsDemoRetryLimitDesc"),
+			Value:       func() string { return fmt.Sprintf("%d", int(math.Round(d.retryLimit.Get()))) },
+			Modified:    func() bool { return math.Round(d.retryLimit.Get()) != 2 },
+			OnReset:     func() { d.retryLimit.Set(2) },
 		}, func() {
 			slider.Slider(d.retryLimit, 0, 5, slider.Options{
 				Label: settingsLabel("settingsDemoRetryLimit"),
@@ -678,10 +696,10 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 			}).Key("sl")
 		}).Key("retry")
 		sc.Row(settings.RowOptions{
-			TitleFunc:       settingsLabel("settingsDemoStreamKeepalive"),
-			DescriptionFunc: settingsLabel("settingsDemoStreamKeepaliveDesc"),
-			ModifiedFunc:    inverted(d.streamKeepalive),
-			OnReset:         setFlag(d.streamKeepalive, true),
+			Title:       settingsLabel("settingsDemoStreamKeepalive"),
+			Description: settingsLabel("settingsDemoStreamKeepaliveDesc"),
+			Modified:    inverted(d.streamKeepalive),
+			OnReset:     setFlag(d.streamKeepalive, true),
 		}, func() {
 			toggle.Switch(d.streamKeepalive, toggle.SwitchOptions{
 				Label: settingsLabel("settingsDemoStreamKeepalive"),
@@ -690,34 +708,34 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 	}).Key("conn-sec")
 }
 
-func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
+func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel(pinned bool) {
 	c := ui.Current()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	scale := ui.NewMemo(func() float64 { return d.fontScaleEdit.Preview(d.fontScale.Get()) })
 	scaleLabel := func() string { return fmt.Sprintf("%d%%", int(math.Round(scale.Get()))) }
 	settings.PinnedStage(d.pinnedPreview, settings.PinnedStageOptions{
-		TitleFunc: settingsLabel("settingsDemoLivePreview"),
-		StatusFunc: func() string {
+		Title: settingsLabel("settingsDemoLivePreview"),
+		Status: func() string {
 			label := "settingsDemoDensityComfortable"
 			if d.densityMode.Get() == "compact" {
 				label = "settingsDemoDensityCompact"
 			}
 			return text(label) + " · " + scaleLabel()
 		},
-		Gap: 18, FillHeightFunc: d.pinSubNav.Get,
+		Gap: 18, FillHeight: pinned,
 	}, func() {
 		d.renderSettingsPreview(scale, scaleLabel)
 	}, func() {
 		settings.Section(settings.SectionOptions{
-			TitleFunc:         settingsLabel("settingsDemoTabAppearance"),
-			ModifiedCountFunc: d.appearanceModifiedCount,
-			OnReset:           d.resetAppearance,
+			Title:         settingsLabel("settingsDemoTabAppearance"),
+			ModifiedCount: d.appearanceModifiedCount,
+			OnReset:       d.resetAppearance,
 		}, func(sc *settings.Scope) {
 			sc.Row(settings.RowOptions{
-				TitleFunc:       settingsLabel("settingsDemoDensity"),
-				DescriptionFunc: settingsLabel("settingsDemoDensityDesc"),
-				ModifiedFunc:    textDiffers(d.densityMode, "comfortable"),
-				OnReset:         setText(d.densityMode, "comfortable"),
+				Title:       settingsLabel("settingsDemoDensity"),
+				Description: settingsLabel("settingsDemoDensityDesc"),
+				Modified:    textDiffers(d.densityMode, "comfortable"),
+				OnReset:     setText(d.densityMode, "comfortable"),
 			}, func() {
 				segmented.Segmented(d.densityMode, func() []segmented.SegmentOption {
 					return []segmented.SegmentOption{
@@ -731,10 +749,10 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 			}).Key("density")
 
 			sc.StackedRow(settings.StackedRowOptions{
-				TitleFunc:    settingsLabel("settingsDemoFontScale"),
-				ValueFunc:    scaleLabel,
-				ModifiedFunc: func() bool { return math.Round(d.fontScale.Get()) != 100 },
-				OnReset:      func() { d.fontScale.Set(100) },
+				Title:    settingsLabel("settingsDemoFontScale"),
+				Value:    scaleLabel,
+				Modified: func() bool { return math.Round(d.fontScale.Get()) != 100 },
+				OnReset:  func() { d.fontScale.Set(100) },
 			}, func() {
 				d.fontScaleEdit.ElasticSlider(d.fontScale, 85, 125, slider.ElasticSliderOptions{
 					Label: settingsLabel("settingsDemoFontScale"),
@@ -744,10 +762,10 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 			}).Key("scale")
 
 			sc.Row(settings.RowOptions{
-				TitleFunc:       settingsLabel("settingsDemoHighContrast"),
-				DescriptionFunc: settingsLabel("settingsDemoHighContrastDesc"),
-				ModifiedFunc:    d.highContrast.Get,
-				OnReset:         setFlag(d.highContrast, false),
+				Title:       settingsLabel("settingsDemoHighContrast"),
+				Description: settingsLabel("settingsDemoHighContrastDesc"),
+				Modified:    d.highContrast.Get,
+				OnReset:     setFlag(d.highContrast, false),
 			}, func() {
 				toggle.Switch(d.highContrast, toggle.SwitchOptions{
 					Label: settingsLabel("settingsDemoHighContrast"),
@@ -755,10 +773,10 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 			}).Key("contrast")
 
 			sc.Row(settings.RowOptions{
-				TitleFunc:       settingsLabel("settingsDemoLineNumbers"),
-				DescriptionFunc: settingsLabel("settingsDemoLineNumbersDesc"),
-				ModifiedFunc:    inverted(d.showLineNumbers),
-				OnReset:         setFlag(d.showLineNumbers, true),
+				Title:       settingsLabel("settingsDemoLineNumbers"),
+				Description: settingsLabel("settingsDemoLineNumbersDesc"),
+				Modified:    inverted(d.showLineNumbers),
+				OnReset:     setFlag(d.showLineNumbers, true),
 			}, func() {
 				toggle.Switch(d.showLineNumbers, toggle.SwitchOptions{
 					Label: settingsLabel("settingsDemoLineNumbers"),
@@ -770,26 +788,26 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 
 func (d *settingsPrimitivesDemo) renderCLIPanel() {
 	settings.Section(settings.SectionOptions{
-		TitleFunc:         settingsLabel("settingsDemoCLISec"),
-		DescriptionFunc:   settingsLabel("settingsDemoCLISecDesc"),
-		ModifiedCountFunc: d.cliModifiedCount,
-		OnReset:           d.resetCLI,
+		Title:         settingsLabel("settingsDemoCLISec"),
+		Description:   settingsLabel("settingsDemoCLISecDesc"),
+		ModifiedCount: d.cliModifiedCount,
+		OnReset:       d.resetCLI,
 	}, func(sc *settings.Scope) {
 		sc.Row(settings.RowOptions{
-			TitleFunc:       settingsLabel("settingsDemoCLIAutoApprove"),
-			DescriptionFunc: settingsLabel("settingsDemoCLIAutoApproveDesc"),
-			ModifiedFunc:    d.cliAutoApprove.Get,
-			OnReset:         setFlag(d.cliAutoApprove, false),
+			Title:       settingsLabel("settingsDemoCLIAutoApprove"),
+			Description: settingsLabel("settingsDemoCLIAutoApproveDesc"),
+			Modified:    d.cliAutoApprove.Get,
+			OnReset:     setFlag(d.cliAutoApprove, false),
 		}, func() {
 			toggle.Switch(d.cliAutoApprove, toggle.SwitchOptions{
 				Label: settingsLabel("settingsDemoCLIAutoApprove"),
 			}).Key("sw")
 		}).Key("auto-approve")
 		sc.Row(settings.RowOptions{
-			TitleFunc:       settingsLabel("settingsDemoCLIShellHook"),
-			DescriptionFunc: settingsLabel("settingsDemoCLIShellHookDesc"),
-			ModifiedFunc:    inverted(d.cliShellHook),
-			OnReset:         setFlag(d.cliShellHook, true),
+			Title:       settingsLabel("settingsDemoCLIShellHook"),
+			Description: settingsLabel("settingsDemoCLIShellHookDesc"),
+			Modified:    inverted(d.cliShellHook),
+			OnReset:     setFlag(d.cliShellHook, true),
 		}, func() {
 			toggle.Switch(d.cliShellHook, toggle.SwitchOptions{
 				Label: settingsLabel("settingsDemoCLIShellHook"),

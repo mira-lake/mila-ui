@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,37 +19,25 @@ const (
 	entryRowHeight       float32 = 34
 	compactRowHeight     float32 = 32
 	entryRowGap          float32 = 2
-	virtualRowThreshold          = 40
-	virtualOverscan              = 6
 	defaultMaxSuggest            = 7
 	popoverMinWidth      float32 = 340
 	popoverMaxHeight     float32 = 360
 )
 
-func neutralFace(tok theme.Tokens, face s.Color) s.Color {
-	return tok.RestingSurface(face)
-}
-
-func dividerColor(tok theme.Tokens, highContrast bool) s.Color {
-	if tok.Traits.StrongBorders || highContrast {
-		return tok.Border.Base
-	}
-	return tok.Border.Hairline
-}
-
 func (h *binding) control(frame ui.Element) {
+	tokens := h.gate.tokens
 	frame.Style(s.Dynamic(func() s.Attr {
 		v := h.view.Get()
-		tok := v.tok
+		tok := tokens.Get()
 		edge, bg := tok.Border.Control, tok.Surface.Base
-		if v.ReadOnly {
+		if v.readOnly {
 			bg = s.Transparent
 		}
 		switch {
-		case v.Disabled:
+		case v.disabled:
 			edge = tok.Disabled.Border
 			bg = tok.Disabled.Surface
-		case v.Invalid:
+		case v.invalid:
 			edge = tok.Status.Danger.Mark
 		case v.sess.target.NotFound:
 			edge = tok.Status.Warning.Border
@@ -56,41 +46,83 @@ func (h *binding) control(frame ui.Element) {
 		case v.high:
 			edge = tok.Border.Strong
 		}
-		return s.Of(tok.ControlStyle(), s.BorderColor(edge), s.Background(neutralFace(*tok, bg)))
+		return s.Of(tok.ControlStyle(), s.BorderColor(edge), s.Background(tok.RestingSurface(bg)))
 	}))
 	overlay.ApplySearchRowFocus(frame, 0)
 }
 
-func styleSelectableRow(h *binding, row ui.Element, active, pressed func() bool, disabled bool) {
-	tok := h.view.Peek().tok
-	row.Style(s.Radius(tok.Radius.Control))
-	if disabled {
-		return
-	}
-	if tok.Traits.StrokeElevation {
-		row.Style(s.Background(tok.Surface.Canvas), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(s.Transparent), s.Hover(s.BorderColor(tok.Border.Strong)), s.When(pressed, s.BorderColor(tok.Text.Primary)))
-		row.Children(func() {
-			ui.Show(active, func() {
-				tok := h.view.Peek().tok
-				marker := ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Selection.Border), s.Radius(tok.Radius.Control)).PassThrough(true).AccessHidden(true)
-				rtl := peekDirection(h.c) == ui.RightToLeft
-				marker.Draw(func(p *ui.Painter, r ui.Rect) {
-					nt := p.Theme()
-					x := r.X + 3
-					if rtl {
-						x = r.X + r.W - 6
-					}
-					p.Fill(ui.Rect{X: x, Y: r.Y + 5, W: 3, H: max(0, r.H-10)}, nt.Resolve(theme.TokensPtrFor(nt).Selection.Mark), 1.5)
-				})
-			})
+func styleSelectableRow(h *binding, row ui.Element, active, pressed, disabled ui.Reader[bool]) {
+	tokens := h.gate.tokens
+	row.Style(
+		paintutil.ControlRadius(tokens),
+		s.BorderWidth(theme.BorderWidthBase),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			if disabled.Get() {
+				return s.Of(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+			}
+			on, down := active.Get(), pressed.Get()
+			if tok.Traits.StrokeElevation {
+				edge, hoverEdge := s.Transparent, tok.Border.Strong
+				if on {
+					edge, hoverEdge = tok.Selection.Border, tok.Selection.Border
+				}
+				if down {
+					edge, hoverEdge = tok.Text.Primary, tok.Text.Primary
+				}
+				return s.Of(
+					s.Background(tok.Surface.Canvas),
+					s.BorderColor(edge),
+					s.Hover(s.BorderColor(hoverEdge)),
+				)
+			}
+			return s.Of(
+				tok.InteractiveStyle(on, false, down),
+				s.Hover(tok.InteractiveStyle(on, true, down)),
+			)
+		}),
+	)
+
+	rtl := ui.NewMemo(func() bool { return h.c.Direction() == ui.RightToLeft })
+	var (
+		lastOn, lastDis, lastRTL bool
+		lastStamp                uint64
+		rev                      uint64
+		ready                    bool
+	)
+	readers.WatchUint64(func() uint64 {
+		on, dis, r := active.Get(), disabled.Get(), rtl.Get()
+		ts := paintutil.TokenStamp(tokens.Get())
+		if !ready || on != lastOn || dis != lastDis || r != lastRTL || ts != lastStamp {
+			lastOn, lastDis, lastRTL, lastStamp = on, dis, r, ts
+			rev++
+		}
+		return rev
+	}, func(_, _ uint64) {
+		if !ready {
+			ready = true
+			return
+		}
+		if row.Valid() {
+			row.Repaint()
+		}
+	})
+	row.Draw(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 || disabled.Peek() || !active.Peek() {
+			return
+		}
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		if !tok.Traits.StrokeElevation {
+			return
+		}
+		paintutil.PaintSelectionMark(p, r, tok, rtl.Peek(), paintutil.SelectionMark{
+			InsetX: 3,
+			InsetY: 5,
+			Width:  3,
+			Radius: 1.5,
+			Color:  tok.Selection.Mark,
 		})
-		return
-	}
-	row.Style(s.Dynamic(func() s.Attr {
-		tok := h.view.Get().tok
-		on, down := active(), pressed()
-		return s.Of(tok.InteractiveStyle(on, false, down), s.Hover(tok.InteractiveStyle(on, true, down)))
-	}))
+	})
 }
 
 func forwardChevron(dir ui.Direction) *ui.SVG {

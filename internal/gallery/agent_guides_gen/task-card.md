@@ -22,7 +22,7 @@ Conversation dispatch card (`taskcard.Card`) rendering an immutable `Attempt` en
 
 ## State, Identity & Host Ownership
 
-- In dynamic conversation lists, key `ui.For` by occurrence `Attempt.ID` (or chain `.Key(...)` on `taskcard.Card` among siblings; retries get a new `ID` and link via `PreviousID`) and keep the reading `*taskcard.State` and observation signal with that occurrence.
+- In dynamic conversation lists, always provide stable occurrence `Attempt.ID` keys via `ui.For` or `ui.List` (`Element.Key` on `taskcard.Card` is only for automation/targeting, not a substitute for `ui.For` keys; retries get a new `ID` and link via `PreviousID`) and keep the reading `*taskcard.State` and observation signal with that occurrence.
 - Retain one `*taskcard.State` (`Expanded` `*ui.Signal[bool]`, `Scroll` `*ui.ScrollState`) per attempt occurrence and window; passing `nil` (or `StateFunc` returning `nil`) keeps instructions open with a static heading and no disclosure toggle. All `State` methods are nil-safe and safe outside a window context (`IsExpanded()` tracks changes inside reactive bindings).
 - Use `Options` `*Func` overrides (`StateFunc`, `AttemptFunc`, `ObservationFunc`, `SideFunc`, `ActionsFunc`, `LabelsFunc`, `BodyHeightFunc`, `MaxWidthFunc`, `DisabledFunc`, `ReduceMotionFunc`, `ContentFunc`, `ToolNameFunc`, `NameWidthFunc`, `IconColorFunc`, `StyleFunc`) for live updates without remounting; reactive getters take precedence over static fields and never fall back to static values when returning `nil`.
 - No public `Close()` method exists on `taskcard.State`; paint-driven running markers stop automatically when hidden, offscreen, or unmounted.
@@ -30,7 +30,7 @@ Conversation dispatch card (`taskcard.Card`) rendering an immutable `Attempt` en
 
 ## Key Contracts & Pitfalls
 
-- `taskcard.Sent` cards compose `card.ToolCallHeader` directly (sharing `NameWidth`, `IconColor`, and `Options.Style` with adjacent `card.ToolCall` rows), with `Options.ToolName` switching into compact tool-row presentation.
+- `taskcard.Sent` cards compose `card.ToolCall` directly (sharing `NameWidth`, `IconColor`, and `Options.Style` with adjacent `card.ToolCall` rows), with `Options.ToolName` switching into compact tool-row presentation.
 - Leaving an action label (`Actions.Session`, `Actions.Origin`, `Actions.Details`) empty omits that button so only host-supported destinations are shown.
 - `Options.Content` / `ContentFunc` renders synchronous rich instructions inside the `BodyHeight`-bounded viewport (default 224 DIPs), while copy actions always copy the full original `Attempt.Instruction`.
 - `Options.MaxWidth` defaults to 560 DIPs; `taskcard.Received` cards align to the trailing edge and cap at 90% of the conversation column width.

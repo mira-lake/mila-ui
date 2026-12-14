@@ -3,6 +3,7 @@ package settings
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -13,23 +14,31 @@ import (
 // Use the committed value for modified markers, reset counts and persistence,
 // and Preview or PreviewTint for numeric readouts or live effects.
 type SliderEdit struct {
-	draftSig        *ui.Signal[*ui.Signal[float64]]
-	ver             *ui.Signal[uint64]
-	source          *ui.Signal[float64]
-	base            float64
-	tintSrc         *ui.Signal[theme.Tint]
-	tintBase        theme.Tint
-	tintRef         float64
-	tintInit        bool
-	activeDragDraft *ui.Signal[float64]
+	draft    *ui.Signal[float64]
+	ver      *ui.Signal[uint64]
+	remount  *ui.Signal[uint64]
+	gen      uint64
+	dragging bool
+
+	source   *ui.Signal[float64]
+	base     float64
+	tintSrc  *ui.Signal[theme.Tint]
+	tintBase theme.Tint
+	tintRef  float64
+	tintInit bool
+
+	activeDraft *ui.Signal[float64]
 }
 
 func (s *SliderEdit) ensureSignals() {
-	if s.draftSig == nil {
-		s.draftSig = ui.NewSignal(ui.NewSignal(0.0))
+	if s.draft == nil {
+		s.draft = ui.NewSignal(0.0).OwnedWrite()
 	}
 	if s.ver == nil {
-		s.ver = ui.NewSignal[uint64](0)
+		s.ver = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+	if s.remount == nil {
+		s.remount = ui.NewSignal[uint64](0).OwnedWrite()
 	}
 }
 
@@ -44,11 +53,7 @@ func (s *SliderEdit) currentDraft() float64 {
 	}
 	s.ensureSignals()
 	_ = s.ver.Get()
-	d := s.draftSig.Get()
-	if d == nil {
-		return 0
-	}
-	return d.Get()
+	return s.draft.Get()
 }
 
 // Preview returns the current reactive preview for value, falling back to
@@ -59,9 +64,8 @@ func (s *SliderEdit) Preview(value float64) float64 {
 	}
 	s.ensureSignals()
 	_ = s.ver.Get()
-	d := s.draftSig.Get()
-	if d != nil && s.source != nil && s.base == value {
-		return d.Get()
+	if s.source != nil && s.base == value {
+		return s.draft.Get()
 	}
 	return value
 }
@@ -75,18 +79,111 @@ func (s *SliderEdit) PreviewTint(tint theme.Tint) theme.Tint {
 	}
 	s.ensureSignals()
 	_ = s.ver.Get()
-	d := s.draftSig.Get()
-	if d != nil && s.tintSrc != nil && s.tintBase == tint {
-		if dv := d.Get(); dv != s.base {
+	if s.tintSrc != nil && s.tintBase == tint {
+		if dv := s.draft.Get(); dv != s.base {
 			return theme.TintPercent(float32(dv))
 		}
 	}
 	return tint
 }
 
+// ResetDraft cancels any active drag preview and restores the draft to the last
+// committed value without mutating the caller's signal.
+func (s *SliderEdit) ResetDraft() {
+	if s == nil {
+		return
+	}
+	s.ensureSignals()
+	s.gen++
+	s.dragging = false
+	s.draft.Set(s.base)
+	s.remount.Set(s.gen)
+	s.bump()
+}
+
+func (e *SliderEdit) applyExternalDraft(val float64) {
+	e.base = val
+	e.draft.Set(val)
+	if e.dragging {
+		e.gen++
+		e.dragging = false
+		e.remount.Set(e.gen)
+	} else if e.activeDraft != nil {
+		e.activeDraft.Set(val)
+	}
+	e.bump()
+}
+
+func (e *SliderEdit) mountSlider(
+	lo, hi float64,
+	o slider.ElasticSliderOptions,
+	onCommit func(dv float64),
+	canSettle func() bool,
+) {
+	userChange := o.OnChange
+	userCommit := o.OnCommit
+	userCancel := o.OnCancel
+
+	mount.KeyedUint64(e.remount.Get, func(mountGen uint64) {
+		if e.activeDraft != nil && (e.dragging || e.draft.Peek() != e.base) {
+			e.dragging = false
+			e.draft.Set(e.base)
+			e.bump()
+		}
+		sliderDraft := ui.NewSignal(e.draft.Peek())
+		e.activeDraft = sliderDraft
+		ui.OnCleanup(func() {
+			if e.activeDraft == sliderDraft && mountGen == e.gen {
+				e.activeDraft = nil
+			}
+		})
+
+		isActive := func() bool {
+			return e.activeDraft == sliderDraft && mountGen == e.gen
+		}
+
+		instOpts := o
+		instOpts.OnChange = func() {
+			if !isActive() {
+				return
+			}
+			dv := sliderDraft.Peek()
+			e.dragging = dv != e.base
+			e.draft.Set(dv)
+			if userChange != nil {
+				userChange()
+			}
+		}
+		instOpts.OnCommit = func() {
+			if !isActive() || !canSettle() {
+				return
+			}
+			dv := sliderDraft.Peek()
+			e.dragging = false
+			onCommit(dv)
+			if userCommit != nil {
+				userCommit()
+			}
+		}
+		instOpts.OnCancel = func() {
+			if !isActive() || !canSettle() {
+				return
+			}
+			e.dragging = false
+			e.draft.Set(e.base)
+			e.bump()
+			if userCancel != nil {
+				userCancel()
+			}
+		}
+		slider.ElasticSlider(sliderDraft, lo, hi, instOpts)
+	})
+}
+
 // ElasticSlider builds a slider that writes to value only when the edit
 // commits. OnChange observes live edits through Preview, and OnCommit runs
-// after value has been updated. Apply resets directly to value.
+// after value has been updated. Apply resets directly to value, or call
+// ResetDraft to discard an uncommitted preview without modifying value.
 func (e *SliderEdit) ElasticSlider(value *ui.Signal[float64], lo, hi float64, o slider.ElasticSliderOptions) ui.Element {
 	if e == nil || value == nil {
 		return ui.Element{}
@@ -97,9 +194,7 @@ func (e *SliderEdit) ElasticSlider(value *ui.Signal[float64], lo, hi float64, o 
 		if e.source != value || e.base != val {
 			e.tintSrc = nil
 			e.source = value
-			e.base = val
-			e.draftSig.Set(ui.NewSignal(val))
-			e.bump()
+			e.applyExternalDraft(val)
 		}
 	}
 
@@ -107,50 +202,15 @@ func (e *SliderEdit) ElasticSlider(value *ui.Signal[float64], lo, hi float64, o 
 		syncDraft(next)
 	})
 
-	userChange := o.OnChange
-	userCommit := o.OnCommit
-	userCancel := o.OnCancel
-
-	o.OnChange = func() {
-		e.activeDragDraft = e.draftSig.Peek()
-		if userChange != nil {
-			userChange()
-		}
-	}
-	o.OnCommit = func() {
-		d := e.draftSig.Peek()
-		e.activeDragDraft = nil
-		if d == nil || e.source != value || value.Peek() != e.base {
-			return
-		}
-		dv := d.Peek()
-		e.base = dv
-		value.Set(dv)
-		e.bump()
-		if userCommit != nil {
-			userCommit()
-		}
-	}
-
-	if userCancel != nil {
-		o.OnCancel = func() {
-			dragDraft := e.activeDragDraft
-			e.activeDragDraft = nil
-			curDraft := e.draftSig.Peek()
-			if curDraft == nil || e.source != value || value.Peek() != e.base {
-				return
-			}
-			if dragDraft != nil && dragDraft != curDraft {
-				return
-			}
-			userCancel()
-		}
-	}
-
 	host := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
 	host.Children(func() {
-		ui.DynamicOn(e.draftSig.Get, func(draft *ui.Signal[float64]) {
-			slider.ElasticSlider(draft, lo, hi, o)
+		e.mountSlider(lo, hi, o, func(dv float64) {
+			e.base = dv
+			e.draft.Set(dv)
+			value.Set(dv)
+			e.bump()
+		}, func() bool {
+			return e.source == value && value.Peek() == e.base
 		})
 	})
 	return host

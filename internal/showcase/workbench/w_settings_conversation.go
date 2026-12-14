@@ -39,11 +39,10 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 	// span the full reading column instead of being cramped into a narrow right pane.
 	ui.Column().Key("iface-conv-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Shrink(1)).Children(func() {
 		settings.PinnedStage(st.convPinned, settings.PinnedStageOptions{
-			Title:        wbText(locale, "实时演示 · 顶部宽舞台（WorkingBar + 输入框 + 环境条）", "Live Preview · Wide Top Stage (WorkingBar + Composer + Env Bar)"),
-			StatusFunc:   stageStatus,
-			ReduceMotion: reduced,
-			FillHeight:   true,
-			Scroll:       st.convScroll,
+			Title:      wbProp(locale, "实时演示 · 顶部宽舞台（WorkingBar + 输入框 + 环境条）", "Live Preview · Wide Top Stage (WorkingBar + Composer + Env Bar)"),
+			Status:     stageStatus,
+			FillHeight: true,
+			Scroll:     st.convScroll,
 			HeaderExtra: func() {
 				threadpanel.CachePolicyControl(&st.convDemoCacheUI, threadpanel.CachePolicyOptions{
 					ModeFunc:     func() threadpanel.CachePolicyMode { return threadpanel.CachePolicyMode(policy.Get()) },
@@ -64,7 +63,7 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 		}, func() {
 			s.renderSettingsConversationPreview(locale, reduced)
 		}, func() {
-			settings.Section(settings.SectionOptions{Title: wbText(locale, "顶部状态条 (WorkingBar)", "Top Status Bar (WorkingBar)"), Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
+			settings.Section(settings.SectionOptions{Title: wbProp(locale, "顶部状态条 (WorkingBar)", "Top Status Bar (WorkingBar)"), Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
 				s.preferenceSwitch(sc, reduced, settingsSwitch{
 					key: "wb-minimal", title: wbText(locale, "极简纯文本模式", "Minimal status bar"),
 					description: wbText(locale, "去除顶肩卡片外框、耗时/速度读数与右侧小控件，仅保留单行状态文本。", "Replace the docked shoulder tray and inline metrics with a single frameless status line."),
@@ -78,7 +77,7 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 					change:      func(on bool) { s.uiPrefs.workingHideActivity = on },
 				})
 			}).Key("sec-conv-workingbar")
-			settings.Section(settings.SectionOptions{Title: wbText(locale, "输入框与底部环境条", "Composer & Environment Bar"), Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
+			settings.Section(settings.SectionOptions{Title: wbProp(locale, "输入框与底部环境条", "Composer & Environment Bar"), Surface: settings.SurfaceFlat}, func(sc *settings.Scope) {
 				s.preferenceSwitch(sc, reduced, settingsSwitch{
 					key: "env-footer", title: wbText(locale, "显示底部环境状态栏", "Show bottom environment bar"),
 					description: wbText(locale, "在输入框下方显示当前节点、项目与 Git 分支信息，避免跨节点操作误判。", "Display active host node, project, and Git branch directly beneath the composer."),
@@ -106,7 +105,7 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 			}).Key("sec-conv-composer")
 			// Section 3: Default Session Automation
 			settings.Section(settings.SectionOptions{
-				Title:   wbText(locale, "会话默认自动化", "Default Session Automation"),
+				Title:   wbProp(locale, "会话默认自动化", "Default Session Automation"),
 				Surface: settings.SurfaceFlat,
 			}, func(sc *settings.Scope) {
 				policyVal := settingsControl(func() string {
@@ -116,9 +115,9 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 					return policy.Get()
 				})
 				sc.Row(settings.RowOptions{
-					Title:        wbText(locale, "新会话默认缓存策略", "Default session cache policy"),
-					Description:  wbText(locale, "控制右上角缓存策略控件的初始状态；单个会话仍可随时单独切换。", "Sets the initial cache policy for new sessions; individual sessions can override it anytime."),
-					ModifiedFunc: func() bool { return policy.Get() != string(threadpanel.CachePolicyOff) },
+					Title:       wbProp(locale, "新会话默认缓存策略", "Default session cache policy"),
+					Description: wbProp(locale, "控制右上角缓存策略控件的初始状态；单个会话仍可随时单独切换。", "Sets the initial cache policy for new sessions; individual sessions can override it anytime."),
+					Modified:    func() bool { return policy.Get() != string(threadpanel.CachePolicyOff) },
 				}, func() {
 					wbWithReduced(reduced, func() {
 						segmented.Segmented(policyVal, []segmented.SegmentOption{

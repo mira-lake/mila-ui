@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCodeEditorFindReplaceAnchorsTopRight(t *testing.T) {
@@ -16,7 +17,7 @@ func TestCodeEditorFindReplaceAnchorsTopRight(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer(source)}
 	tt := testkit.New(t, func() {
 		codeeditor.CodeEditor(&state, codeeditor.Options{
-			Title:    "editor.ts",
+			Title:    prop.Str("editor.ts"),
 			Controls: true,
 			Height:   360,
 		})
@@ -54,7 +55,7 @@ func TestCodeEditorFindReplaceRTLAndNarrowHostStayInsideWithEndGutter(t *testing
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(0, 16)).Children(func() {
 					codeeditor.CodeEditor(&state, codeeditor.Options{
-						Title:    "editor.ts",
+						Title:    prop.Str("editor.ts"),
 						Controls: true,
 						Height:   360,
 					})
@@ -96,7 +97,7 @@ func TestCodeEditorChainedRTLFlipsFindBarToLogicalEnd(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(0, 16)).Children(func() {
 			codeeditor.CodeEditor(&state, codeeditor.Options{
-				Title:    "editor.ts",
+				Title:    prop.Str("editor.ts"),
 				Controls: true,
 				Height:   360,
 			}).Direction(ui.RightToLeft)

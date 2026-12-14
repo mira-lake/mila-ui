@@ -394,20 +394,22 @@ func renderOverviewSection(state *OverviewState, id, title string, count int, re
 		state.Open[id] = &v
 		open = &v
 	}
-	section := card.ExpandableCard(fieldSignal(open, state.Refresh), card.ExpandableCardOptions{
-		Title:             title,
-		Flat:              true,
-		LeadingDisclosure: true,
-		RevealActions:     revealActions,
-		ReduceMotion:      reduced,
-		Summary: func() {
-			ui.Text(fmt.Sprint(count)).Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted))
-		},
-		Actions: actions,
-	}, body).Key(id)
-	if id == "artifacts" {
-		section.Style(s.BorderWidth(0))
-	}
+	var section ui.Element
+	withPanelReduced(reduced, func() {
+		section = card.ExpandableCard(fieldSignal(open, state.Refresh), card.ExpandableCardOptions{
+			Title:             prop.Str(title),
+			Flat:              true,
+			LeadingDisclosure: true,
+			RevealActions:     revealActions,
+			Summary: func() {
+				ui.Text(fmt.Sprint(count)).Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted))
+			},
+			Actions: actions,
+		}, body).Key(id)
+		if id == "artifacts" {
+			section.Style(s.BorderWidth(0))
+		}
+	}, s.Width(s.Fill), s.MinWidth(0))
 	return section
 }
 

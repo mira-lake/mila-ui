@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,10 +32,10 @@ func TestExpandableCardSemanticSurfaces(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16), s.Gap(16)).Children(func() {
 						frameEl = card.ExpandableCard(open, card.ExpandableCardOptions{
-							Title: "Resources", OverviewStyle: card.OverviewStrip,
+							Title: prop.Str("Resources"), OverviewStyle: card.OverviewStrip,
 							Overview: func() { stripEl = ui.Box().Style(s.Width(s.Fill), s.Height(20)) },
 						}, func() { bodyEl = ui.Box().Style(s.Width(s.Fill), s.Height(24)) })
-						card.ExpandableCard(flatOpen, card.ExpandableCardOptions{Title: "Flat", Flat: true}, func() {
+						card.ExpandableCard(flatOpen, card.ExpandableCardOptions{Title: prop.Str("Flat"), Flat: true}, func() {
 							ui.Text("Flat details")
 						})
 					})
@@ -131,14 +132,14 @@ func TestExpandableCardLightSurfaceScopedToNonNilStrip(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12), s.Gap(12)).Children(func() {
 					elEmpty = card.ExpandableCard(openEmpty, card.ExpandableCardOptions{
-						Title: "EmptyStrip", OverviewStyle: card.OverviewStrip,
+						Title: prop.Str("EmptyStrip"), OverviewStyle: card.OverviewStrip,
 					}, func() { ui.Text("Details") })
 					elInline = card.ExpandableCard(openInline, card.ExpandableCardOptions{
-						Title: "Inline", OverviewStyle: card.OverviewInline,
+						Title: prop.Str("Inline"), OverviewStyle: card.OverviewInline,
 						Overview: func() { ui.Box().Style(s.Width(s.Fill), s.Height(14)) },
 					}, func() { ui.Text("Details") })
 					elStrip = card.ExpandableCard(openStrip, card.ExpandableCardOptions{
-						Title: "WithStrip", OverviewStyle: card.OverviewStrip,
+						Title: prop.Str("WithStrip"), OverviewStyle: card.OverviewStrip,
 						Overview: func() { ui.Box().Style(s.Width(s.Fill), s.Height(14)) },
 					}, func() { ui.Text("Details") })
 				})

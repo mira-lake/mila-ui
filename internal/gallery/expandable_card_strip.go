@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,7 +34,7 @@ func renderStripCard(d *expandableCardDemo) {
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(460)).Children(func() {
 		o.Layout = func(overview, breakdown func()) {
 			card.ExpandableCard(d.Open, card.ExpandableCardOptions{
-				Title: cardCopy(c.Locale(), "Heading7"), Description: cardCopy(c.Locale(), "StripDescription"),
+				Title: prop.Str(cardCopy(c.Locale(), "Heading7")), Description: prop.Str(cardCopy(c.Locale(), "StripDescription")),
 				Icon: icons.HardDrive(), OverviewStyle: card.OverviewStrip,
 				Overview: func() {
 					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(overview)
@@ -64,7 +65,7 @@ options.SegmentsFunc = func() []meter.UsageSegment {
 }
 ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(460), style.AlignSelf(style.Start)).Children(func() {
 `)
-	fmt.Fprintf(&b, "    options.Layout = func(overview, breakdown func()) {\n        card.ExpandableCard(model.Open, card.ExpandableCardOptions{\n            Title: %q, Description: %q,\n            Icon: icons.HardDrive(), OverviewStyle: card.OverviewStrip,\n", cardCopy(locale, "Heading7"), cardCopy(locale, "StripDescription"))
+	fmt.Fprintf(&b, "    options.Layout = func(overview, breakdown func()) {\n        card.ExpandableCard(model.Open, card.ExpandableCardOptions{\n            Title: prop.Str(%q), Description: prop.Str(%q),\n            Icon: icons.HardDrive(), OverviewStyle: card.OverviewStrip,\n", cardCopy(locale, "Heading7"), cardCopy(locale, "StripDescription"))
 	b.WriteString("            Overview: func() { ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(overview) },\n        }, breakdown)\n    }\n    meter.UsageMeter(options)\n})")
 	return b.String()
 }

@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -144,14 +145,13 @@ func TestSubNavDynamicTabs(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Children(func() {
 			settings.SubNavLayout(active, itemsSig, settings.SubNavOptions{
-				ReduceMotion: true,
-				OnChange:     func(id string) { changes = append(changes, id) },
+				OnChange: func(id string) { changes = append(changes, id) },
 			}, func(id string) {
 				ui.Button("Inside " + id)
 			})
 			ui.Button("Done")
 		})
-	}, testkit.WithSize(480, 320))
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
 	check := func(name string) {
@@ -214,8 +214,7 @@ func TestSubNavSelectionKeepsTabIdentityWhenCallbackReordersItems(t *testing.T) 
 
 	h := testkit.New(t, func() {
 		settings.SubNavLayout(active, itemsSig, settings.SubNavOptions{
-			Orientation:  settings.SubNavHorizontal,
-			ReduceMotion: true,
+			Orientation: settings.SubNavHorizontal,
 			OnChange: func(string) {
 				changes++
 				items[0], items[1] = items[1], items[0]
@@ -260,7 +259,7 @@ func TestBoundedSubNavResizeAndIndependentScroll(t *testing.T) {
 			s.Height(280),
 		).Children(func() {
 			settings.SubNavLayout(nil, itemsSig, settings.SubNavOptions{
-				Label: "Categories", FillHeight: true, Scroll: scroll, ReduceMotion: true,
+				Label: prop.Str("Categories"), FillHeight: true, Scroll: scroll,
 			}, func(id string) {
 				ui.Box().Label("Options").Style(s.Height(760), s.NoShrink(true))
 			})
@@ -334,7 +333,7 @@ func TestSubNavRevealsHostSelectionInBoundedRail(t *testing.T) {
 		ui.Column().Children(func() {
 			ui.Button("Change page").OnClick(func() { active.Set(items[len(items)-1].ID) })
 			settings.SubNavLayout(active, items, settings.SubNavOptions{
-				Orientation: settings.SubNavVertical, ViewportHeight: 180, ReduceMotion: true,
+				Orientation: settings.SubNavVertical, ViewportHeight: 180,
 			}, func(id string) { ui.Text("Options for " + id) })
 		})
 	}, testkit.WithSize(620, 300), testkit.WithReduceMotion(true))
@@ -358,10 +357,9 @@ func TestSubNavCanSelectDisplayedFallback(t *testing.T) {
 	var changes []string
 	h := testkit.New(t, func() {
 		settings.SubNavLayout(active, itemsSig, settings.SubNavOptions{
-			ReduceMotion: true,
-			OnChange:     func(id string) { changes = append(changes, id) },
+			OnChange: func(id string) { changes = append(changes, id) },
 		}, func(id string) { ui.Text("Options for " + id) })
-	}, testkit.WithSize(480, 300))
+	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
 	if active.Peek() != "removed" || !h.HasText("Options for available") {
@@ -383,10 +381,10 @@ func TestForcedSubNavRailLeavesRoomForNarrowPanel(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(112)).Children(func() {
 			settings.SubNavLayout(nil, []settings.SubNavItem{{ID: "a", Label: "Appearance"}},
-				settings.SubNavOptions{Orientation: settings.SubNavVertical, ViewportHeight: 180, ReduceMotion: true},
+				settings.SubNavOptions{Orientation: settings.SubNavVertical, ViewportHeight: 180},
 				func(string) { ui.Box().Label("Panel content").Style(s.Width(s.Fill), s.Height(20)) })
 		})
-	}, testkit.WithSize(300, 250))
+	}, testkit.WithSize(300, 250), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 	panel, ok := h.AccessByRole(ui.RoleRegion, "Appearance")
 	if !ok || panel.Bounds.W < 30 || panel.Bounds.X+panel.Bounds.W > 112.5 {
@@ -459,19 +457,17 @@ func TestSubNavPanelOwnsScrollWithPinnedStage(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Disabled(disabled).Children(func() {
 					settings.SubNavLayout(active, items, settings.SubNavOptions{
-						Label:               "Sections",
-						Orientation:         orient.mode,
-						ViewportHeight:      440,
-						PanelOwnsScrollFunc: func() bool { return active.Get() == "appearance" },
-						Scroll:              outerScroll,
-						ReduceMotion:        true,
+						Label:           prop.Str("Sections"),
+						Orientation:     orient.mode,
+						ViewportHeight:  440,
+						PanelOwnsScroll: true,
+						Scroll:          outerScroll,
 					}, func(id string) {
 						if id == "appearance" {
 							settings.PinnedStage(pinned, settings.PinnedStageOptions{
-								Title:        "Live preview",
-								Scroll:       stageScroll,
-								FillHeight:   true,
-								ReduceMotion: true,
+								Title:      prop.Str("Live preview"),
+								Scroll:     stageScroll,
+								FillHeight: true,
 							}, func() {
 								ui.Box().Style(s.Width(s.Fill), s.Height(64)).Children(func() {
 									ui.Text("Pinned card body").Style(s.FontSize(13))

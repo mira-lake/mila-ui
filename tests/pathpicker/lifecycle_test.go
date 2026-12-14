@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestFolderDraftAcceptsInputOnFirstVisibleFrame(t *testing.T) {
@@ -43,8 +44,7 @@ func TestBrowserRetiresFolderDraft(t *testing.T) {
 						Disabled(func() bool { return unavailable.Get() && cause == "ancestor" })
 					route.Style(s.When(func() bool { return unavailable.Get() && cause == "offscreen" }, s.Translate(0, 600)))
 					route.Children(func() {
-						opts.DisabledFunc = func() bool { return unavailable.Get() && cause == "disabled" }
-						pathpicker.Browser(state, opts)
+						pathpicker.Browser(state, opts).Disabled(func() bool { return unavailable.Get() && cause == "disabled" })
 					})
 				})
 			}, 780, 540)
@@ -90,8 +90,7 @@ func TestDialogDisablingDiscardsTransientState(t *testing.T) {
 			tt := newEnTester(t, func() {
 				route := ui.Column().Style(s.Size(s.Fill)).Disabled(func() bool { return disabled.Get() && cause == "ancestor" })
 				route.Children(func() {
-					opts.DisabledFunc = func() bool { return disabled.Get() && cause == "disabled" }
-					pathpicker.PathPickerDialog(open, state, opts)
+					pathpicker.PathPickerDialog(open, state, opts).Disabled(func() bool { return disabled.Get() && cause == "disabled" })
 				})
 				if cause == "late ancestor" {
 					route.Disabled(disabled)
@@ -248,7 +247,7 @@ func TestOffscreenBrowserBlocksFocusedNavigationButton(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
 	offscreen := ui.NewSignal(false)
-	opts := pathpicker.Options{HomePath: "~", OnLoadDirectory: newFakeFS().load(state)}
+	opts := pathpicker.Options{HomePath: prop.Str("~"), OnLoadDirectory: newFakeFS().load(state)}
 	tt := newEnTester(t, func() {
 		root := pathpicker.Browser(state, opts)
 		root.Style(s.When(offscreen, s.Translate(0, 600)))

@@ -2,11 +2,13 @@ package keybindings
 
 import (
 	"strings"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
@@ -190,44 +192,29 @@ type JSONEntry struct {
 
 // Options configures Panel presentation, conflict policy, and host callbacks.
 // Its zero value renders a standard desktop-adaptive panel using built-in
-// localized strings and default conflict checks. Optional *Func fields override
-// their corresponding static fields reactively when non-nil.
+// localized strings and default conflict checks.
+//
+// Chain .Disabled(...) on the returned ui.Element (or an ancestor) to disable
+// the panel; reduced motion follows theme.WithReducedMotion or system settings.
 type Options struct {
-	// StateFunc optionally supplies a reactive *State override. When non-nil,
-	// it overrides the state argument passed to Panel; returning nil falls back
-	// to component-local state rather than the static state argument.
-	StateFunc func() *State
 	// Heading overrides the localized page heading ("Keybindings").
-	Heading     string
-	HeadingFunc func() string
+	Heading prop.Text
 	// Platform controls keycap formatting and spoken announcements.
-	Platform     shortcut.Platform
-	PlatformFunc func() shortcut.Platform
+	Platform shortcut.Platform
 	// MaxListHeight caps the scrollable group list height in DIP.
 	// Zero defaults to 520; negative values disable the height cap.
-	MaxListHeight     float32
-	MaxListHeightFunc func() float32
+	MaxListHeight float32
 	// NarrowWidth overrides the effective width used for the narrow (< 560 DIP)
 	// two-row layout threshold when positive. When zero, Panel uses its own
 	// measured width or the window width.
-	NarrowWidth     float32
-	NarrowWidthFunc func() float32
+	NarrowWidth float32
 	// ReplaceOnConflict allows reset actions to proceed when a conflicting binding
 	// exists, leaving the host callback to clear overlapping entries.
-	ReplaceOnConflict     bool
-	ReplaceOnConflictFunc func() bool
+	ReplaceOnConflict bool
 	// HideAddButton hides the "+ Add keybinding" toolbar button even when OnAdd is set.
-	HideAddButton     bool
-	HideAddButtonFunc func() bool
+	HideAddButton bool
 	// HideJSONButton hides the "{}" JSON overrides toolbar button.
-	HideJSONButton     bool
-	HideJSONButtonFunc func() bool
-	// Disabled prevents interactive edits, dialog actions, and shortcut capture.
-	Disabled     bool
-	DisabledFunc func() bool
-	// ReduceMotion disables animated transitions on nested controls.
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	HideJSONButton bool
 	// FormatJSON customizes the JSON text shown in the overrides modal.
 	// Defaults to FormatOverridesJSON when nil.
 	FormatJSON func([]Item) string
@@ -282,7 +269,8 @@ type State struct {
 	recorders       map[rowSlotKey]*rowRecorder
 	searchEl        ui.Element
 	jsonCloseEl     ui.Element
-	boundCtx        *ui.Context
+	boundCtx        weak.Pointer[ui.Context]
+	mountGen        uint64
 	addConfirmation keybindingscore.AddConfirmation
 	grouped         keybindingscore.GroupIndex
 }
@@ -668,7 +656,8 @@ func (s *State) Close() {
 		s.addConflictBlocked.Set(false)
 	}
 	s.grouped.Clear()
-	s.boundCtx = nil
+	s.mountGen++
+	s.boundCtx = weak.Pointer[ui.Context]{}
 	s.searchEl = ui.Element{}
 	s.jsonCloseEl = ui.Element{}
 }
@@ -709,7 +698,7 @@ func (s *State) SubmitAdd(data Data, o Options) bool {
 	if s == nil {
 		return false
 	}
-	return s.submitAddIn(s.boundCtx, data, o)
+	return s.submitAddIn(s.boundCtx.Value(), data, o)
 }
 
 func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {

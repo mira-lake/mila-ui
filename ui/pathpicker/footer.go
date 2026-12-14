@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -14,11 +15,17 @@ import (
 )
 
 func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
-	c, state, o, tok, sess := h.c, h.state, v.Options, *v.tok, &v.sess
+	c, o, sess := h.c, h.opts.Options, &v.sess
+	tokens := h.gate.tokens
 	inDialog, highContrast := onDismiss != nil, v.high
 	browser := kind == browserList
-	footerBg := neutralFace(tok, tok.Surface.Subtle)
-	foot := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Background(footerBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(dividerColor(tok, highContrast)), s.Padding(10, 14), s.Gap(8))
+	foot := ui.Column().Style(
+		s.Width(s.Fill), s.MinWidth(0), s.Shrink(0),
+		s.Background(func() s.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Subtle) }),
+		s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
+		s.BorderColor(func() s.Color { return tokens.Get().SeparatorInk(highContrast) }),
+		s.Padding(10, 14), s.Gap(8),
+	)
 	if browser {
 		foot.Style(s.Padding(12, 16))
 	}
@@ -29,23 +36,40 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 			if targetPath == "" {
 				targetPath = sess.parts.FullTarget
 			}
+			willCreate := sess.target.WillCreate
+			notFound := sess.target.NotFound
+			canConfirm := sess.target.CanConfirm
 			readout := func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 					label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTargetLabel", nil)
-					ink := tok.Text.Muted
-					if sess.target.WillCreate {
-						ink = tok.Status.Info.Text
-						ui.Icon(icons.FolderPlus()).Style(s.Width(12), s.Height(12), s.TextColor(tok.Status.Info.Mark), s.Shrink(0)).AccessHidden(true)
-					} else if sess.target.NotFound {
-						ink = tok.Status.Warning.Text
-						ui.Icon(icons.TriangleAlert()).Style(s.Width(12), s.Height(12), s.TextColor(tok.Status.Warning.Mark), s.Shrink(0)).AccessHidden(true)
+					if willCreate {
+						ui.Icon(icons.FolderPlus()).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tokens.Get().Status.Info.Mark }), s.Shrink(0)).AccessHidden(true)
+					} else if notFound {
+						ui.Icon(icons.TriangleAlert()).Style(s.Width(12), s.Height(12), s.TextColor(func() s.Color { return tokens.Get().Status.Warning.Mark }), s.Shrink(0)).AccessHidden(true)
 					}
-					ui.Text(label).Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.TextColor(ink), s.SingleLine(true))
+					ui.Text(label).Style(paintutil.MicroSize(tokens), s.FontWeight(600), s.TextColor(func() s.Color {
+						tok := tokens.Get()
+						if willCreate {
+							return tok.Status.Info.Text
+						}
+						if notFound {
+							return tok.Status.Warning.Text
+						}
+						return tok.Text.Muted
+					}), s.SingleLine(true))
 
-					if sess.target.WillCreate {
-						ui.Text("· "+i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil)).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Status.Info.Text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
-					} else if sess.target.NotFound {
-						ui.Text("· "+i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil)).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Status.Warning.Text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
+					if willCreate {
+						ui.Text("· "+i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil)).Style(
+							paintutil.MicroSize(tokens),
+							s.TextColor(func() s.Color { return tokens.Get().Status.Info.Text }),
+							s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
+						)
+					} else if notFound {
+						ui.Text("· "+i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil)).Style(
+							paintutil.MicroSize(tokens),
+							s.TextColor(func() s.Color { return tokens.Get().Status.Warning.Text }),
+							s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"),
+						)
 					}
 				})
 
@@ -53,11 +77,19 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 					descriptions.PathValue(targetPath, descriptions.PathValueOptions{Compact: true})
 					return
 				}
-				pathInk := tok.Text.Primary
-				if !sess.target.CanConfirm {
-					pathInk = tok.Text.Muted
-				}
-				ui.Text(targetPath).Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(pathInk), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
+				ui.Text(targetPath).Style(
+					s.Font(func() string { return tokens.Get().Typography.MonoFont }),
+					paintutil.CaptionSize(tokens),
+					s.FontWeight(500),
+					s.TextColor(func() s.Color {
+						tok := tokens.Get()
+						if !canConfirm {
+							return tok.Text.Muted
+						}
+						return tok.Text.Primary
+					}),
+					s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"),
+				)
 			}
 			if browser {
 				ui.Row().Style(s.Grow(1), s.MinWidth(140), s.Gap(10), s.Align(s.Center)).Children(func() {
@@ -79,8 +111,8 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 							Variant: button.Quiet,
 							Size:    button.Small,
 						},
-					}).Disabled(o.Disabled)
-					o.host.click(cancelButton, func() {
+					}).Disabled(v.disabled)
+					h.click(cancelButton, func() {
 						if onDismiss != nil {
 							onDismiss()
 						} else if o.OnCancel != nil {
@@ -89,12 +121,12 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 					})
 				}
 
-				confirmLabel := resolveConfirmButtonLabel(c, o, sess.target)
+				confirmLabel := resolveConfirmButtonLabel(c, v.confirmLabel, sess.target)
 
 				confirm := button.Options{Icon: icons.Check, Style: button.Style{
 					Variant: button.Primary, Size: button.Small,
 				}}
-				if sess.target.WillCreate {
+				if willCreate {
 					confirm.Icon = icons.FolderPlus
 				} else if browser {
 					confirm.Icon, confirm.EndIcon = nil, icons.CornerDownLeft
@@ -102,22 +134,30 @@ func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
 						confirm.EndIcon = icons.CornerDownRight
 					}
 				}
-				confirmBtn := button.Button(confirmLabel, confirm).Disabled(o.Disabled || !sess.target.CanConfirm).Style(s.Padding(0, 12))
-				if sess.target.WillCreate || tok.Traits.FlatRestingSurfaces {
-					face := func(hover, press bool) s.Attr {
-						fill, ink, edge := confirmCTAFace(tok, sess.target.WillCreate, o.Disabled || !sess.target.CanConfirm, hover, press)
-						return s.Of(s.Background(fill), s.TextColor(ink), s.BorderColor(edge))
-					}
-					confirmBtn.Style(face(false, false), s.Hover(face(true, false)), s.Pressed(face(true, true)))
+				ctaDisabled := v.disabled || !canConfirm
+				confirmBtn := button.Button(confirmLabel, confirm).Disabled(ctaDisabled).Style(s.Padding(0, 12))
+				if tok := tokens.Peek(); willCreate || tok.Traits.FlatRestingSurfaces {
+					confirmBtn.Style(confirmCTAStyle(*tok, willCreate, ctaDisabled))
 				}
-				o.host.click(confirmBtn, func() {
-					if sess.target.CanConfirm {
-						confirmItem(state, o, sess.style, sess.target.Path, sess.target.IsDir, sess.target.WillCreate, false)
+				h.click(confirmBtn, func() {
+					if canConfirm {
+						confirmItem(h, sess.style, sess.target.Path, sess.target.IsDir, willCreate, false)
 					}
 				})
 			})
 		})
 	})
+}
+
+func confirmCTAStyle(tok theme.Tokens, willCreate, disabled bool) s.Attr {
+	restFill, restInk, restEdge := confirmCTAFace(tok, willCreate, disabled, false, false)
+	hoverFill, hoverInk, hoverEdge := confirmCTAFace(tok, willCreate, disabled, true, false)
+	pressFill, pressInk, pressEdge := confirmCTAFace(tok, willCreate, disabled, true, true)
+	return s.Of(
+		s.Background(restFill), s.TextColor(restInk), s.BorderColor(restEdge),
+		s.Hover(s.Background(hoverFill), s.TextColor(hoverInk), s.BorderColor(hoverEdge)),
+		s.Pressed(s.Background(pressFill), s.TextColor(pressInk), s.BorderColor(pressEdge)),
+	)
 }
 
 func confirmCTAFace(tok theme.Tokens, willCreate, disabled, hovered, pressed bool) (fill, ink, edge s.Color) {
@@ -163,7 +203,7 @@ func confirmCTAFace(tok theme.Tokens, willCreate, disabled, hovered, pressed boo
 	return fill, ink, fill
 }
 
-func resolveConfirmButtonLabel(c *ui.Context, o Options, target resolvedTarget) string {
+func resolveConfirmButtonLabel(c *ui.Context, confirmLabel string, target resolvedTarget) string {
 	name := truncateLabel(target.Name, 22)
 	if target.WillCreate {
 		if name != "" {
@@ -171,8 +211,8 @@ func resolveConfirmButtonLabel(c *ui.Context, o Options, target resolvedTarget) 
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateAndSelectGeneric", nil)
 	}
-	if o.ConfirmLabel != "" {
-		return o.ConfirmLabel
+	if confirmLabel != "" {
+		return confirmLabel
 	}
 	if name != "" {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerConfirmNamed", map[string]any{"name": name})

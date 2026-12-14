@@ -6,135 +6,45 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// renderProtectedDialog wraps surface.Dialog with a dialog-local open proxy,
-// synchronous anchor disable checking, and capture-phase input authorization so
-// neither zero-frame ancestor disable nor non-primary capture transfer on the
-// header close button can falsely dismiss the host open signal.
-func renderProtectedDialog(
-	env *panelEnv,
-	st *State,
-	openSig *ui.Signal[bool],
-	o surface.DialogOptions,
-	onAuthorizedDismiss func(),
-	body, actions func(),
-	scroll *ui.ScrollState,
-) {
-	c := env.c
-	openProxy := ui.NewSignal(openSig.Peek())
-	ui.Watch(openSig.Get, func(on, _ bool) {
-		if openProxy.Peek() != on {
-			openProxy.Set(on)
-		}
-	})
-
-	var (
-		lastPressButton = -1
-		pressedOwner    uint64
-		pressedEdges    uint64
-		blockDismiss    bool
-		blockGen        uint64
-	)
-
-	o.Configure = func(panel ui.Element) {
-		panel.ObserveInput(func(ev ui.InputEvent) {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				lastPressButton = ev.Button
-				if ev.Button == 0 {
-					blockDismiss = false
-					pressedOwner = env.readStateOwner()
-					pressedEdges = env.probe.DisabledEdges()
-				}
-			case ui.InputPointerUp:
-				if ev.Button != 0 {
-					return
-				}
-				if !ev.Canceled {
-					edgesOK := pressedEdges == env.probe.DisabledEdges()
-					ownerOK := pressedOwner == env.readStateOwner()
-					disNow := env.probe.IsDisabledSync() || env.hostDisabled.Peek()
-					if lastPressButton != 0 || !edgesOK || !ownerOK || disNow {
-						blockDismiss = true
-						blockGen++
-						g := blockGen
-						c.Post(func() {
-							if blockGen == g {
-								blockDismiss = false
-							}
-						})
-					}
-				}
-				lastPressButton = -1
-				pressedOwner = 0
-			case ui.InputKeyDown:
-				lastPressButton = -1
-				pressedOwner = 0
-				if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
-					blockDismiss = true
-					blockGen++
-					g := blockGen
-					c.Post(func() {
-						if blockGen == g {
-							blockDismiss = false
-						}
-					})
-				} else {
-					blockDismiss = false
-				}
-			}
-		})
-	}
-	o.OnDismiss = func() {
-		if blockDismiss || env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
-			blockDismiss = false
-			if openSig.Peek() {
-				openProxy.Set(true)
-			}
-			return
-		}
-		if onAuthorizedDismiss != nil {
-			onAuthorizedDismiss()
-		}
-		openSig.Set(false)
-	}
-
-	paintutil.InertOwner().Disabled(env.ownDisabled.Get).Children(func() {
-		surface.Dialog(openProxy, o, body, actions, scroll)
+func renderDialogField(tokens ui.Reader[*theme.Tokens], label prop.Text, body func()) {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
+		ui.Text(label).Style(
+			s.FontWeight(500),
+			paintutil.CaptionSize(tokens),
+			paintutil.PrimaryText(tokens),
+		)
+		body()
 	})
 }
 
 func renderAddDialog(env *panelEnv, st *State) {
 	c := env.c
-	ownerCheck := env.readStateOwner
-	syncHostDisabled := func() bool {
-		return env.hostDisabled.Get() || env.activeState.Get() != st || env.probe.IsDisabledSync()
-	}
-	syncHostDisabledPeek := func() bool {
-		return env.hostDisabled.Peek() || env.activeState.Peek() != st || env.probe.IsDisabledSync()
+	dialogDisabled := func() bool {
+		return env.effDisabled.Get() || env.disabledNow()
 	}
 
-	renderProtectedDialog(env, st, st.AddOpenSignal(), surface.DialogOptions{
-		Title:       func() string { return kbTextIn(c, "AddDialogTitle") },
-		Description: func() string { return kbTextIn(c, "AddDialogDesc") },
+	surface.Dialog(st.AddOpenSignal(), surface.DialogOptions{
+		Title:       kbText(c, "AddDialogTitle"),
+		Description: kbText(c, "AddDialogDesc"),
 		Icon:        icons.Keyboard(),
 		Width:       460,
-	}, func() {
-		st.AddRecorder.Cancel()
+		OnDismiss: func() {
+			st.AddRecorder.Cancel()
+		},
 	}, func() {
 		groupChoices := func() []picker.SelectOption { return env.meta.Get().groupChoices }
-
 		whenChoices := func() []picker.SelectOption { return env.meta.Get().whenChoices }
 
 		effectiveGroupMemo := ui.NewMemo(func() string {
@@ -153,7 +63,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 			scopePickerSig.Set(next)
 		})
 
-		ui.Watch(st.AddRecorder.HasConflict, func(has, _ bool) {
+		readers.WatchBool(func() bool { return st.AddRecorder.HasConflict() }, func(has, _ bool) {
 			if !has {
 				st.addConflictBlockedSignal().Set(false)
 			}
@@ -170,19 +80,13 @@ func renderAddDialog(env *panelEnv, st *State) {
 		})
 
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(14)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-				ui.Text(func() string { return kbTextIn(c, "FieldCommand") }).Style(
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Primary))
-					}),
-				)
+			renderDialogField(env.tokens, kbText(c, "FieldCommand"), func() {
 				ed := input.Input(st.AddTitleSignal(), input.Options{
-					Label:       func() string { return kbTextIn(c, "FieldCommand") },
-					Placeholder: func() string { return kbTextIn(c, "FieldCommandPlaceholder") },
+					Label:       kbText(c, "FieldCommand"),
+					Placeholder: kbText(c, "FieldCommandPlaceholder"),
 					Invalid:     titleInvalidMemo.Get,
 				})
-				ed.Disabled(env.hostDisabled.Get)
+				ed.Disabled(env.effDisabled.Get)
 				ed.AutoFocus()
 				ed.OnKey(func(ev ui.KeyEvent) bool {
 					return ev.Key == ui.KeyEnter && ui.Untrack(ed.Composing)
@@ -193,7 +97,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 					}
 				})
 				ed.OnSubmit(func() {
-					if ui.Untrack(ed.Composing) || env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
+					if ui.Untrack(ed.Composing) || env.disabledNow() {
 						return
 					}
 					st.submitAddIn(c, *env.data.Peek(), env.o)
@@ -203,108 +107,84 @@ func renderAddDialog(env *panelEnv, st *State) {
 			ui.Show(func() bool {
 				return len(groupChoices()) > 0
 			}, func() {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-					ui.Text(func() string { return kbTextIn(c, "FieldGroup") }).Style(
-						s.Dynamic(func() s.Attr {
-							tok := env.tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Primary))
-						}),
-					)
-					theme.WithReducedMotion(env.reduced, func() {
-						picker.Select(groupPickerSig, groupChoices, picker.SelectOptions{
-							Label: func() string { return kbTextIn(c, "FieldGroup") },
-							OnChange: func() {
-								if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
-									groupPickerSig.Set(effectiveAddGroup(st.AddGroupSignal().Peek(), env.data.Peek().Groups))
-									return
-								}
-								st.SetAddGroup(groupPickerSig.Peek())
-							},
-						}).Disabled(env.hostDisabled.Get).Style(s.Width(s.Fill), s.MinWidth(0))
-					}).Style(s.Width(s.Fill), s.MinWidth(0))
+				renderDialogField(env.tokens, kbText(c, "FieldGroup"), func() {
+					picker.Select(groupPickerSig, groupChoices, picker.SelectOptions{
+						Label: kbText(c, "FieldGroup"),
+						OnChange: func() {
+							if env.disabledNow() {
+								groupPickerSig.Set(effectiveAddGroup(st.AddGroupSignal().Peek(), env.data.Peek().Groups))
+								return
+							}
+							st.SetAddGroup(groupPickerSig.Peek())
+						},
+					}).Disabled(env.effDisabled.Get).Style(s.Width(s.Fill), s.MinWidth(0))
 				})
 			})
 
 			ui.Show(func() bool {
 				return len(whenChoices()) > 0
 			}, func() {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-					ui.Text(func() string { return kbTextIn(c, "WhenLabel") }).Style(
-						s.Dynamic(func() s.Attr {
-							tok := env.tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Primary))
-						}),
-					)
-					theme.WithReducedMotion(env.reduced, func() {
-						picker.Select(scopePickerSig, whenChoices, picker.SelectOptions{
-							Label: func() string { return kbTextIn(c, "WhenLabel") },
-							OnChange: func() {
-								if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
-									scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
-									return
-								}
-								if !st.changeAddScopeIn(c, *env.data.Peek(), env.o, scopePickerSig.Peek()) {
-									scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
-								}
-							},
-						}).Disabled(env.hostDisabled.Get).Style(s.Width(s.Fill), s.MinWidth(0))
-					}).Style(s.Width(s.Fill), s.MinWidth(0))
+				renderDialogField(env.tokens, kbText(c, "WhenLabel"), func() {
+					picker.Select(scopePickerSig, whenChoices, picker.SelectOptions{
+						Label: kbText(c, "WhenLabel"),
+						OnChange: func() {
+							if env.disabledNow() {
+								scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
+								return
+							}
+							if !st.changeAddScopeIn(c, *env.data.Peek(), env.o, scopePickerSig.Peek()) {
+								scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
+							}
+						},
+					}).Disabled(env.effDisabled.Get).Style(s.Width(s.Fill), s.MinWidth(0))
 				})
 			})
 
-			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-				ui.Text(func() string { return kbTextIn(c, "FieldShortcut") }).Style(
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Primary))
-					}),
-				)
+			renderDialogField(env.tokens, kbText(c, "FieldShortcut"), func() {
 				// Stage recorded chords in a dialog-local signal so zero-frame anchor
-				// disable or state swaps can never mutate the public AddChordSignal
-				// before authorization succeeds.
+				// disable can never mutate the public AddChordSignal before authorization succeeds.
 				addChordDraft := ui.NewSignal(st.AddChordSignal().Peek())
-				readers.WatchSnapshot(st.AddChordSignal().Get, func(next, _ shortcut.Chord) {
+				readers.WatchUint64(func() uint64 {
+					return packChord(st.AddChordSignal().Get())
+				}, func(raw, _ uint64) {
+					next := unpackChord(raw)
 					if addChordDraft.Peek() != next {
 						addChordDraft.Set(next)
 					}
 				})
 
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(4)).Children(func() {
-					theme.WithReducedMotion(env.reduced, func() {
-						mount.Keyed(func() uint8 { return uint8(env.readPlatform()) }, func(raw uint8) {
-							shortcut.Recorder(addChordDraft, &st.AddRecorder, shortcut.RecorderOptions{
-								Scope:             effectiveScopeMemo.Get,
-								Label:             func() string { return kbTextIn(c, "FieldShortcut") },
-								Platform:          shortcut.Platform(raw),
-								Clearable:         true,
-								HideActionButtons: true,
-								BindingIndex:      func() *shortcut.BindingIndex { return env.meta.Get().bindingIndex },
-								ScopesOverlap:     env.o.ScopesOverlap,
-								OnChange: func(detail shortcut.ChangeDetail) {
-									if syncHostDisabledPeek() {
-										addChordDraft.Set(st.AddChordSignal().Peek())
-										st.AddRecorder.Cancel()
-										st.AddRecorder.DismissNotice()
-										return
-									}
-									st.SetAddChord(detail.Current)
-									st.clearAddConfirmation()
-									if detail.Reason == shortcut.ChangeUseAnyway {
-										d := env.data.Peek()
-										curScope := effectiveAddScope(st.AddScopeSignal().Peek(), d.Scopes)
-										conflicts := FindConflicts(d.Items, "", curScope, detail.Current, env.o.ScopesOverlap)
-										st.addConfirmation.Record(curScope, toCoreChord(detail.Current), conflictIdentities(conflicts))
-									}
-									st.SetAddError("")
-								},
-							}).Disabled(syncHostDisabled).Style(s.Width(s.Fill), s.MinWidth(0))
-						})
-					}).Style(s.Grow(1), s.MinWidth(0))
+					shortcut.Recorder(addChordDraft, &st.AddRecorder, shortcut.RecorderOptions{
+						Scope:             effectiveScopeMemo.Get,
+						Label:             kbText(c, "FieldShortcut"),
+						Platform:          env.o.Platform,
+						Clearable:         true,
+						HideActionButtons: true,
+						BindingIndex:      func() *shortcut.BindingIndex { return env.meta.Get().bindingIndex },
+						ScopesOverlap:     env.o.ScopesOverlap,
+						OnChange: func(detail shortcut.ChangeDetail) {
+							if env.disabledNow() {
+								addChordDraft.Set(st.AddChordSignal().Peek())
+								st.AddRecorder.Cancel()
+								st.AddRecorder.DismissNotice()
+								return
+							}
+							st.SetAddChord(detail.Current)
+							st.clearAddConfirmation()
+							if detail.Reason == shortcut.ChangeUseAnyway {
+								d := env.data.Peek()
+								curScope := effectiveAddScope(st.AddScopeSignal().Peek(), d.Scopes)
+								conflicts := FindConflicts(d.Items, "", curScope, detail.Current, env.o.ScopesOverlap)
+								st.addConfirmation.Record(curScope, toCoreChord(detail.Current), conflictIdentities(conflicts))
+							}
+							st.SetAddError("")
+						},
+					}).Disabled(dialogDisabled).Style(s.Grow(1), s.MinWidth(0))
 
 					ui.Show(func() bool {
-						return !env.hostDisabled.Get() && !st.AddRecorder.Recording() && !st.AddChord().IsZero()
+						return !env.effDisabled.Get() && !st.AddRecorder.Recording() && !st.AddChord().IsZero()
 					}, func() {
-						clearLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutClear", nil) }
+						clearLabel := i18n.Live(c, "shortcutClear")
 						clearBtn := button.Button(clearLabel, button.Options{
 							Icon: icons.X,
 							Style: button.Style{
@@ -312,24 +192,13 @@ func renderAddDialog(env *panelEnv, st *State) {
 								Size:     button.Small,
 								IconOnly: true,
 							},
-						}).Disabled(env.hostDisabled.Get).Tooltip(clearLabel).Style(
+						}).Disabled(env.effDisabled.Get).Tooltip(clearLabel).Style(
 							s.NoShrink(true),
 							s.Width(26),
 							s.Height(26),
-							s.Dynamic(func() s.Attr {
-								tok := env.tokens.Get()
-								return s.Of(
-									s.TextColor(tok.Text.Muted),
-									s.Hover(s.TextColor(tok.Text.Primary)),
-									s.Focused(s.TextColor(tok.Text.Primary)),
-								)
-							}),
+							kbMutedActionStyle(),
 						)
-						clearGuard := mount.GuardPress(clearBtn, env.probe, ownerCheck, syncHostDisabledPeek)
-						clearBtn.OnClick(func() {
-							if !clearGuard.AllowClick() || syncHostDisabledPeek() {
-								return
-							}
+						bindButtonClick(clearBtn, env, nil, func() {
 							st.AddRecorder.Cancel()
 							st.AddRecorder.DismissNotice()
 							st.SetAddChord(shortcut.Chord{})
@@ -339,7 +208,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 						})
 					})
 				})
-				ui.Text(func() string { return kbTextIn(c, "ShortcutHint") }).Style(
+				ui.Text(kbText(c, "ShortcutHint")).Style(
 					paintutil.Caption(env.tokens),
 				)
 			})
@@ -353,33 +222,25 @@ func renderAddDialog(env *panelEnv, st *State) {
 			})
 		})
 	}, func() {
-		cancelBtn := button.Button(func() string { return kbTextIn(c, "DialogCancel") }, button.Options{
+		cancelBtn := button.Button(kbText(c, "DialogCancel"), button.Options{
 			Style: button.Style{
 				Variant: button.Quiet,
 			},
-		}).Disabled(env.hostDisabled.Get)
-		cancelGuard := mount.GuardPress(cancelBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
-		cancelBtn.OnClick(func() {
-			if !cancelGuard.AllowClick() || env.activeState.Peek() != st {
-				return
-			}
+		}).Disabled(env.effDisabled.Get)
+		bindButtonClick(cancelBtn, env, nil, func() {
 			st.AddRecorder.Cancel()
 			st.SetAddOpen(false)
 		})
 
 		saveDisabledMemo := ui.NewMemo(func() bool {
-			return env.o.OnAdd == nil || env.hostDisabled.Get()
+			return env.o.OnAdd == nil || env.effDisabled.Get()
 		})
-		saveBtn := button.Button(func() string { return kbTextIn(c, "DialogSave") }, button.Options{
+		saveBtn := button.Button(kbText(c, "DialogSave"), button.Options{
 			Style: button.Style{
 				Variant: button.Primary,
 			},
 		}).Disabled(saveDisabledMemo.Get).KeepFocus()
-		saveGuard := mount.GuardPress(saveBtn, env.probe, ownerCheck, saveDisabledMemo.Peek)
-		saveBtn.OnClick(func() {
-			if !saveGuard.AllowClick() || env.activeState.Peek() != st {
-				return
-			}
+		bindButtonClick(saveBtn, env, saveDisabledMemo.Peek, func() {
 			st.submitAddIn(c, *env.data.Peek(), env.o)
 		})
 	}, st.AddScroll())
@@ -387,7 +248,6 @@ func renderAddDialog(env *panelEnv, st *State) {
 
 func renderJSONDialog(env *panelEnv, st *State) {
 	c := env.c
-	ownerCheck := env.readStateOwner
 
 	jsonTextMemo := ui.NewMemo(func() string {
 		if !st.JSONOpen() {
@@ -400,17 +260,17 @@ func renderJSONDialog(env *panelEnv, st *State) {
 		return formatJSON(env.data.Get().Items)
 	})
 
-	renderProtectedDialog(env, st, st.JSONOpenSignal(), surface.DialogOptions{
-		Title:       func() string { return kbTextIn(c, "JSONDialogTitle") },
-		Description: func() string { return kbTextIn(c, "JSONDialogDesc") },
+	surface.Dialog(st.JSONOpenSignal(), surface.DialogOptions{
+		Title:       kbText(c, "JSONDialogTitle"),
+		Description: kbText(c, "JSONDialogDesc"),
 		Icon:        icons.Braces(),
 		Width:       520,
-	}, nil, func() {
+	}, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10)).Children(func() {
 			ui.Show(func() bool {
 				return env.meta.Get().modifiedCount == 0
 			}, func() {
-				ui.Text(func() string { return kbTextIn(c, "JSONEmptyHint") }).Style(
+				ui.Text(kbText(c, "JSONEmptyHint")).Style(
 					paintutil.Caption(env.tokens),
 				)
 			})
@@ -418,26 +278,15 @@ func renderJSONDialog(env *panelEnv, st *State) {
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.Padding(12, 14),
-				s.Dynamic(func() s.Attr {
-					tok := env.tokens.Get()
-					return s.Of(
-						s.Radius(tok.Radius.Control),
-						s.Background(tok.Surface.Inset),
-						s.BorderWidth(theme.BorderWidthBase),
-						s.BorderColor(tok.Border.Base),
-					)
-				}),
+				paintutil.ControlRadius(env.tokens),
+				paintutil.SurfaceInset(env.tokens),
+				paintutil.HairlineBorder(env.tokens),
 			).Children(func() {
 				ui.Text(jsonTextMemo).Style(
 					s.LineHeight(1.55),
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(
-							s.Font(tok.Typography.MonoFont),
-							s.FontSize(tok.Typography.Caption),
-							s.TextColor(tok.Text.Primary),
-						)
-					}),
+					s.Font(func() string { return env.tokens.Get().Typography.MonoFont }),
+					paintutil.CaptionSize(env.tokens),
+					paintutil.PrimaryText(env.tokens),
 				)
 			})
 		})
@@ -445,15 +294,14 @@ func renderJSONDialog(env *panelEnv, st *State) {
 		ui.Show(func() bool {
 			return env.o.OnResetAll != nil && env.meta.Get().modifiedCount > 0
 		}, func() {
-			resetBtn := button.Button(func() string { return kbTextIn(c, "ResetModified") }, button.Options{
+			resetBtn := button.Button(kbText(c, "ResetModified"), button.Options{
 				Icon: icons.RotateCcw,
 				Style: button.Style{
 					Variant: button.Quiet,
 				},
-			}).Disabled(env.hostDisabled.Get)
-			resetGuard := mount.GuardPress(resetBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
-			resetBtn.OnClick(func() {
-				if !resetGuard.AllowClick() || env.activeState.Peek() != st || env.o.OnResetAll == nil {
+			}).Disabled(env.effDisabled.Get)
+			bindButtonClick(resetBtn, env, nil, func() {
+				if env.o.OnResetAll == nil {
 					return
 				}
 				st.CancelAll()
@@ -465,27 +313,28 @@ func renderJSONDialog(env *panelEnv, st *State) {
 		})
 
 		button.CopyButton(
-			func() string { return kbTextIn(c, "CopyJSON") },
+			kbText(c, "CopyJSON"),
 			jsonTextMemo,
 			button.CopyButtonOptions{
 				Style: button.Style{
 					Variant: button.Neutral,
 				},
 			},
-		).Disabled(env.hostDisabled.Get)
+		).Disabled(env.effDisabled.Get)
 
-		closeBtn := button.Button(func() string { return kbTextIn(c, "DialogClose") }, button.Options{
+		closeBtn := button.Button(kbText(c, "DialogClose"), button.Options{
 			Style: button.Style{
 				Variant: button.Neutral,
 			},
-		}).Disabled(env.hostDisabled.Get)
+		}).Disabled(env.effDisabled.Get)
 		st.jsonCloseEl = closeBtn
-		closeBtn.AutoFocus()
-		closeGuard := mount.GuardPress(closeBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
-		closeBtn.OnClick(func() {
-			if !closeGuard.AllowClick() || env.activeState.Peek() != st {
-				return
+		ui.OnCleanup(func() {
+			if st.jsonCloseEl == closeBtn {
+				st.jsonCloseEl = ui.Element{}
 			}
+		})
+		closeBtn.AutoFocus()
+		bindButtonClick(closeBtn, env, nil, func() {
 			st.SetJSONOpen(false)
 		})
 	}, st.JSONScroll())

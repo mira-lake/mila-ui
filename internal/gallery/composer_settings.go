@@ -117,21 +117,21 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 	d.seed()
 	locale := c.Locale()
 	settings.Section(settings.SectionOptions{
-		Title:             composerSettingsCopy(locale, "SectionInputTitle"),
-		Description:       composerSettingsCopy(locale, "SectionInputDesc"),
-		ModifiedCountFunc: func() int { return d.inputModifiedCount(showOrchestration) },
-		ResetLabel:        composerSettingsCopy(locale, "Reset"),
-		OnReset:           d.resetInputDefaults,
+		Title:         prop.Str(composerSettingsCopy(locale, "SectionInputTitle")),
+		Description:   prop.Str(composerSettingsCopy(locale, "SectionInputDesc")),
+		ModifiedCount: func() int { return d.inputModifiedCount(showOrchestration) },
+		ResetLabel:    prop.Str(composerSettingsCopy(locale, "Reset")),
+		OnReset:       d.resetInputDefaults,
 		Actions: func() {
 			renderShortcutGuidePopover(d, showOrchestration)
 		},
 	}, func(s *settings.Scope) {
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "SendTitle"),
-			Description:  composerSettingsCopy(locale, "SendDesc"),
-			Leading:      renderSettingsRowIcon(icons.CornerDownLeft()),
-			ModifiedFunc: func() bool { return d.ShortcutKey.Get() != d.defaultShortcutKey() },
-			OnReset:      func() { d.ShortcutKey.Set(d.defaultShortcutKey()) },
+			Title:       prop.Str(composerSettingsCopy(locale, "SendTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "SendDesc")),
+			Leading:     renderSettingsRowIcon(icons.CornerDownLeft()),
+			Modified:    func() bool { return d.ShortcutKey.Get() != d.defaultShortcutKey() },
+			OnReset:     func() { d.ShortcutKey.Set(d.defaultShortcutKey()) },
 		}, func() {
 			ui.Box().Style(style.Width(216), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.ShortcutKey, []segmented.SegmentOption{
@@ -146,11 +146,11 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 		}).Key("submit-shortcut")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "CollapseTitle"),
-			Description:  composerSettingsCopy(locale, "CollapseDesc"),
-			Leading:      renderSettingsRowIcon(icons.Minimize2()),
-			ModifiedFunc: inverted(d.CollapseOnSubmit),
-			OnReset:      setFlag(d.CollapseOnSubmit, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "CollapseTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "CollapseDesc")),
+			Leading:     renderSettingsRowIcon(icons.Minimize2()),
+			Modified:    inverted(d.CollapseOnSubmit),
+			OnReset:     setFlag(d.CollapseOnSubmit, true),
 		}, func() {
 			toggle.Switch(d.CollapseOnSubmit, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "CollapseTitle")),
@@ -159,11 +159,11 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 
 		if showOrchestration {
 			s.Row(settings.RowOptions{
-				Title:        composerSettingsCopy(locale, "EscapeStopTitle"),
-				Description:  composerSettingsCopy(locale, "EscapeStopDesc"),
-				Leading:      renderSettingsRowIcon(icons.CircleStop()),
-				ModifiedFunc: textDiffers(d.EscapeStop, "double"),
-				OnReset:      setText(d.EscapeStop, "double"),
+				Title:       prop.Str(composerSettingsCopy(locale, "EscapeStopTitle")),
+				Description: prop.Str(composerSettingsCopy(locale, "EscapeStopDesc")),
+				Leading:     renderSettingsRowIcon(icons.CircleStop()),
+				Modified:    textDiffers(d.EscapeStop, "double"),
+				OnReset:     setText(d.EscapeStop, "double"),
 			}, func() {
 				ui.Box().Style(style.Width(256), style.MaxWidth(style.Percent(100))).Children(func() {
 					segmented.Segmented(d.EscapeStop, []segmented.SegmentOption{
@@ -180,11 +180,11 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 		}
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "UsageBorderTitle"),
-			Description:  composerSettingsCopy(locale, "UsageBorderDesc"),
-			Leading:      renderSettingsRowIcon(icons.Gauge()),
-			ModifiedFunc: func() bool { return d.UsageBorderMode.Get() != "" && d.UsageBorderMode.Get() != "monochrome" },
-			OnReset:      setText(d.UsageBorderMode, "monochrome"),
+			Title:       prop.Str(composerSettingsCopy(locale, "UsageBorderTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "UsageBorderDesc")),
+			Leading:     renderSettingsRowIcon(icons.Gauge()),
+			Modified:    func() bool { return d.UsageBorderMode.Get() != "" && d.UsageBorderMode.Get() != "monochrome" },
+			OnReset:     setText(d.UsageBorderMode, "monochrome"),
 		}, func() {
 			ui.Box().Style(style.Width(280), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.UsageBorderMode, []segmented.SegmentOption{
@@ -200,11 +200,11 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 		}).Key("usage-border-mode")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "PlanTintTitle"),
-			Description:  composerSettingsCopy(locale, "PlanTintDesc"),
-			Leading:      renderSettingsRowIcon(icons.Compass()),
-			ModifiedFunc: d.PlanCardTint.Get,
-			OnReset:      setFlag(d.PlanCardTint, false),
+			Title:       prop.Str(composerSettingsCopy(locale, "PlanTintTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "PlanTintDesc")),
+			Leading:     renderSettingsRowIcon(icons.Compass()),
+			Modified:    d.PlanCardTint.Get,
+			OnReset:     setFlag(d.PlanCardTint, false),
 		}, func() {
 			toggle.Switch(d.PlanCardTint, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "PlanTintTitle")),
@@ -221,18 +221,18 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 	locale := c.Locale()
 
 	settings.Section(settings.SectionOptions{
-		Title:             composerSettingsCopy(locale, "SectionDraftBoxTitle"),
-		Description:       composerSettingsCopy(locale, "SectionDraftBoxDesc"),
-		ModifiedCountFunc: func() int { return d.draftBoxModifiedCount() },
-		ResetLabel:        composerSettingsCopy(locale, "Reset"),
-		OnReset:           d.resetDraftBoxDefaults,
+		Title:         prop.Str(composerSettingsCopy(locale, "SectionDraftBoxTitle")),
+		Description:   prop.Str(composerSettingsCopy(locale, "SectionDraftBoxDesc")),
+		ModifiedCount: func() int { return d.draftBoxModifiedCount() },
+		ResetLabel:    prop.Str(composerSettingsCopy(locale, "Reset")),
+		OnReset:       d.resetDraftBoxDefaults,
 	}, func(s *settings.Scope) {
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "DraftBoxTitle"),
-			Description:  composerSettingsCopy(locale, "DraftBoxDesc"),
-			Leading:      renderSettingsRowIcon(icons.Layers()),
-			ModifiedFunc: inverted(d.DraftBoxEnabled),
-			OnReset:      setFlag(d.DraftBoxEnabled, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "DraftBoxTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "DraftBoxDesc")),
+			Leading:     renderSettingsRowIcon(icons.Layers()),
+			Modified:    inverted(d.DraftBoxEnabled),
+			OnReset:     setFlag(d.DraftBoxEnabled, true),
 		}, func() {
 			toggle.Switch(d.DraftBoxEnabled, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "DraftBoxTitle")),
@@ -240,11 +240,11 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 		}).Key("draft-box-enabled")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "DraftSlotsTitle"),
-			Description:  composerSettingsCopy(locale, "DraftSlotsDesc"),
-			Leading:      renderSettingsRowIcon(icons.SquareStack()),
-			ModifiedFunc: textDiffers(d.DraftBoxSlotsKey, "2"),
-			OnReset:      setText(d.DraftBoxSlotsKey, "2"),
+			Title:       prop.Str(composerSettingsCopy(locale, "DraftSlotsTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "DraftSlotsDesc")),
+			Leading:     renderSettingsRowIcon(icons.SquareStack()),
+			Modified:    textDiffers(d.DraftBoxSlotsKey, "2"),
+			OnReset:     setText(d.DraftBoxSlotsKey, "2"),
 		}, func() {
 			ui.Box().Style(style.Width(216), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.DraftBoxSlotsKey, []segmented.SegmentOption{
@@ -261,11 +261,11 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 		}).Key("draft-box-slots")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "DraftPreviewTitle"),
-			Description:  composerSettingsCopy(locale, "DraftPreviewDesc"),
-			Leading:      renderSettingsRowIcon(icons.Eye()),
-			ModifiedFunc: inverted(d.DraftBoxPreview),
-			OnReset:      setFlag(d.DraftBoxPreview, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "DraftPreviewTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "DraftPreviewDesc")),
+			Leading:     renderSettingsRowIcon(icons.Eye()),
+			Modified:    inverted(d.DraftBoxPreview),
+			OnReset:     setFlag(d.DraftBoxPreview, true),
 		}, func() {
 			toggle.Switch(d.DraftBoxPreview, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "DraftPreviewTitle")),
@@ -280,11 +280,11 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 		}
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "DraftPrevTitle"),
-			Description:  composerSettingsCopy(locale, "DraftPrevDesc"),
-			Leading:      renderSettingsRowIcon(icons.Keyboard()),
-			ModifiedFunc: func() bool { return !d.DraftPrevChord.Get().Equal(composer.DefaultDraftPrevShortcut()) },
-			OnReset:      func() { d.DraftPrevChord.Set(composer.DefaultDraftPrevShortcut()); d.DraftPrevRec.Cancel() },
+			Title:       prop.Str(composerSettingsCopy(locale, "DraftPrevTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "DraftPrevDesc")),
+			Leading:     renderSettingsRowIcon(icons.Keyboard()),
+			Modified:    func() bool { return !d.DraftPrevChord.Get().Equal(composer.DefaultDraftPrevShortcut()) },
+			OnReset:     func() { d.DraftPrevChord.Set(composer.DefaultDraftPrevShortcut()); d.DraftPrevRec.Cancel() },
 		}, func() {
 			shortcut.Recorder(d.DraftPrevChord, &d.DraftPrevRec, shortcut.RecorderOptions{
 				BindingID:       prop.Str("draft-prev"),
@@ -308,11 +308,11 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 		}).Key("draft-prev-shortcut")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "DraftNextTitle"),
-			Description:  composerSettingsCopy(locale, "DraftNextDesc"),
-			Leading:      renderSettingsRowIcon(icons.Keyboard()),
-			ModifiedFunc: func() bool { return !d.DraftNextChord.Get().Equal(composer.DefaultDraftNextShortcut()) },
-			OnReset:      func() { d.DraftNextChord.Set(composer.DefaultDraftNextShortcut()); d.DraftNextRec.Cancel() },
+			Title:       prop.Str(composerSettingsCopy(locale, "DraftNextTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "DraftNextDesc")),
+			Leading:     renderSettingsRowIcon(icons.Keyboard()),
+			Modified:    func() bool { return !d.DraftNextChord.Get().Equal(composer.DefaultDraftNextShortcut()) },
+			OnReset:     func() { d.DraftNextChord.Set(composer.DefaultDraftNextShortcut()); d.DraftNextRec.Cancel() },
 		}, func() {
 			shortcut.Recorder(d.DraftNextChord, &d.DraftNextRec, shortcut.RecorderOptions{
 				BindingID:       prop.Str("draft-next"),
@@ -345,18 +345,18 @@ func renderComposerAttachmentsSettingsSection(d *composerInputPreferences) {
 	locale := c.Locale()
 
 	settings.Section(settings.SectionOptions{
-		Title:             composerSettingsCopy(locale, "SectionAttachmentsTitle"),
-		Description:       composerSettingsCopy(locale, "SectionAttachmentsDesc"),
-		ModifiedCountFunc: func() int { return d.attachmentsModifiedCount() },
-		ResetLabel:        composerSettingsCopy(locale, "Reset"),
-		OnReset:           d.resetAttachmentsDefaults,
+		Title:         prop.Str(composerSettingsCopy(locale, "SectionAttachmentsTitle")),
+		Description:   prop.Str(composerSettingsCopy(locale, "SectionAttachmentsDesc")),
+		ModifiedCount: func() int { return d.attachmentsModifiedCount() },
+		ResetLabel:    prop.Str(composerSettingsCopy(locale, "Reset")),
+		OnReset:       d.resetAttachmentsDefaults,
 	}, func(s *settings.Scope) {
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "LongPasteTitle"),
-			Description:  composerSettingsCopy(locale, "LongPasteDesc"),
-			Leading:      renderSettingsRowIcon(icons.FileText()),
-			ModifiedFunc: textDiffers(d.LongPasteMode, "collapse"),
-			OnReset:      setText(d.LongPasteMode, "collapse"),
+			Title:       prop.Str(composerSettingsCopy(locale, "LongPasteTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "LongPasteDesc")),
+			Leading:     renderSettingsRowIcon(icons.FileText()),
+			Modified:    textDiffers(d.LongPasteMode, "collapse"),
+			OnReset:     setText(d.LongPasteMode, "collapse"),
 		}, func() {
 			ui.Box().Style(style.Width(216), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.LongPasteMode, []segmented.SegmentOption{
@@ -371,11 +371,11 @@ func renderComposerAttachmentsSettingsSection(d *composerInputPreferences) {
 		}).Key("long-paste-mode")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "AnchorsTitle"),
-			Description:  composerSettingsCopy(locale, "AnchorsDesc"),
-			Leading:      renderSettingsRowIcon(icons.Anchor()),
-			ModifiedFunc: inverted(d.InlineAnchors),
-			OnReset:      setFlag(d.InlineAnchors, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "AnchorsTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "AnchorsDesc")),
+			Leading:     renderSettingsRowIcon(icons.Anchor()),
+			Modified:    inverted(d.InlineAnchors),
+			OnReset:     setFlag(d.InlineAnchors, true),
 		}, func() {
 			toggle.Switch(d.InlineAnchors, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "AnchorsTitle")),
@@ -392,18 +392,18 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 	locale := c.Locale()
 
 	settings.Section(settings.SectionOptions{
-		Title:             composerSettingsCopy(locale, "SectionCompletionTitle"),
-		Description:       composerSettingsCopy(locale, "SectionCompletionDesc"),
-		ModifiedCountFunc: func() int { return d.completionModifiedCount() },
-		ResetLabel:        composerSettingsCopy(locale, "Reset"),
-		OnReset:           d.resetCompletionDefaults,
+		Title:         prop.Str(composerSettingsCopy(locale, "SectionCompletionTitle")),
+		Description:   prop.Str(composerSettingsCopy(locale, "SectionCompletionDesc")),
+		ModifiedCount: func() int { return d.completionModifiedCount() },
+		ResetLabel:    prop.Str(composerSettingsCopy(locale, "Reset")),
+		OnReset:       d.resetCompletionDefaults,
 	}, func(s *settings.Scope) {
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "ShortRefsTitle"),
-			Description:  composerSettingsCopy(locale, "ShortRefsDesc"),
-			Leading:      renderSettingsRowIcon(icons.Tag()),
-			ModifiedFunc: inverted(d.ShortRefs),
-			OnReset:      setFlag(d.ShortRefs, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "ShortRefsTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "ShortRefsDesc")),
+			Leading:     renderSettingsRowIcon(icons.Tag()),
+			Modified:    inverted(d.ShortRefs),
+			OnReset:     setFlag(d.ShortRefs, true),
 		}, func() {
 			toggle.Switch(d.ShortRefs, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "ShortRefsTitle")),
@@ -411,11 +411,11 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 		}).Key("short-refs-toggle")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "DockRefsTitle"),
-			Description:  composerSettingsCopy(locale, "DockRefsDesc"),
-			Leading:      renderSettingsRowIcon(icons.PanelBottom()),
-			ModifiedFunc: d.ShowDockRefs.Get,
-			OnReset:      setFlag(d.ShowDockRefs, false),
+			Title:       prop.Str(composerSettingsCopy(locale, "DockRefsTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "DockRefsDesc")),
+			Leading:     renderSettingsRowIcon(icons.PanelBottom()),
+			Modified:    d.ShowDockRefs.Get,
+			OnReset:     setFlag(d.ShowDockRefs, false),
 		}, func() {
 			toggle.Switch(d.ShowDockRefs, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "DockRefsTitle")),
@@ -423,11 +423,11 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 		}).Key("dock-refs-toggle")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "DockCollapsedTitle"),
-			Description:  composerSettingsCopy(locale, "DockCollapsedDesc"),
-			Leading:      renderSettingsRowIcon(icons.Paperclip()),
-			ModifiedFunc: d.DockCollapsed.Get,
-			OnReset:      setFlag(d.DockCollapsed, false),
+			Title:       prop.Str(composerSettingsCopy(locale, "DockCollapsedTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "DockCollapsedDesc")),
+			Leading:     renderSettingsRowIcon(icons.Paperclip()),
+			Modified:    d.DockCollapsed.Get,
+			OnReset:     setFlag(d.DockCollapsed, false),
 		}, func() {
 			toggle.Switch(d.DockCollapsed, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "DockCollapsedTitle")),
@@ -435,17 +435,17 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 		}).Key("dock-collapsed-toggle")
 
 		s.TintRow(&d.TagTintEdit, d.TagTint, settings.TintRowOptions{
-			Title:       composerSettingsCopy(locale, "TagTintTitle"),
-			Description: composerSettingsCopy(locale, "TagTintDesc"),
+			Title:       prop.Str(composerSettingsCopy(locale, "TagTintTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "TagTintDesc")),
 			Leading:     renderSettingsRowIcon(icons.Palette()),
 		}).Key("tag-tint-slider")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "MentionOrderTitle"),
-			Description:  composerSettingsCopy(locale, "MentionOrderDesc"),
-			Leading:      renderSettingsRowIcon(icons.FolderClosed()),
-			ModifiedFunc: textDiffers(d.MentionOrder, "file"),
-			OnReset:      setText(d.MentionOrder, "file"),
+			Title:       prop.Str(composerSettingsCopy(locale, "MentionOrderTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "MentionOrderDesc")),
+			Leading:     renderSettingsRowIcon(icons.FolderClosed()),
+			Modified:    textDiffers(d.MentionOrder, "file"),
+			OnReset:     setText(d.MentionOrder, "file"),
 		}, func() {
 			ui.Box().Style(style.Width(216), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.MentionOrder, []segmented.SegmentOption{
@@ -460,11 +460,11 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 		}).Key("mention-order")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "EntityOrderTitle"),
-			Description:  composerSettingsCopy(locale, "EntityOrderDesc"),
-			Leading:      renderSettingsRowIcon(icons.Sparkles()),
-			ModifiedFunc: textDiffers(d.EntityOrder, "model"),
-			OnReset:      setText(d.EntityOrder, "model"),
+			Title:       prop.Str(composerSettingsCopy(locale, "EntityOrderTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "EntityOrderDesc")),
+			Leading:     renderSettingsRowIcon(icons.Sparkles()),
+			Modified:    textDiffers(d.EntityOrder, "model"),
+			OnReset:     setText(d.EntityOrder, "model"),
 		}, func() {
 			ui.Box().Style(style.Width(216), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.EntityOrder, []segmented.SegmentOption{
@@ -479,11 +479,11 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 		}).Key("entity-order")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "MRUTitle"),
-			Description:  composerSettingsCopy(locale, "MRUDesc"),
-			Leading:      renderSettingsRowIcon(icons.History()),
-			ModifiedFunc: inverted(d.PrioritizeRecent),
-			OnReset:      setFlag(d.PrioritizeRecent, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "MRUTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "MRUDesc")),
+			Leading:     renderSettingsRowIcon(icons.History()),
+			Modified:    inverted(d.PrioritizeRecent),
+			OnReset:     setFlag(d.PrioritizeRecent, true),
 		}, func() {
 			toggle.Switch(d.PrioritizeRecent, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "MRUTitle")),
@@ -491,11 +491,11 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 		}).Key("mru-toggle")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "DrillDownTitle"),
-			Description:  composerSettingsCopy(locale, "DrillDownDesc"),
-			Leading:      renderSettingsRowIcon(icons.FolderOpen()),
-			ModifiedFunc: inverted(d.FolderDrillDown),
-			OnReset:      setFlag(d.FolderDrillDown, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "DrillDownTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "DrillDownDesc")),
+			Leading:     renderSettingsRowIcon(icons.FolderOpen()),
+			Modified:    inverted(d.FolderDrillDown),
+			OnReset:     setFlag(d.FolderDrillDown, true),
 		}, func() {
 			toggle.Switch(d.FolderDrillDown, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "DrillDownTitle")),
@@ -503,11 +503,11 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 		}).Key("drill-down-toggle")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "HiddenFilesTitle"),
-			Description:  composerSettingsCopy(locale, "HiddenFilesDesc"),
-			Leading:      renderSettingsRowIcon(icons.Eye()),
-			ModifiedFunc: d.IncludeHidden.Get,
-			OnReset:      setFlag(d.IncludeHidden, false),
+			Title:       prop.Str(composerSettingsCopy(locale, "HiddenFilesTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "HiddenFilesDesc")),
+			Leading:     renderSettingsRowIcon(icons.Eye()),
+			Modified:    d.IncludeHidden.Get,
+			OnReset:     setFlag(d.IncludeHidden, false),
 		}, func() {
 			toggle.Switch(d.IncludeHidden, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "HiddenFilesTitle")),
@@ -515,11 +515,11 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 		}).Key("hidden-files-toggle")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "SiblingTitle"),
-			Description:  composerSettingsCopy(locale, "SiblingDesc"),
-			Leading:      renderSettingsRowIcon(icons.GitBranch()),
-			ModifiedFunc: inverted(d.IncludeSiblingWorkspace),
-			OnReset:      setFlag(d.IncludeSiblingWorkspace, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "SiblingTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "SiblingDesc")),
+			Leading:     renderSettingsRowIcon(icons.GitBranch()),
+			Modified:    inverted(d.IncludeSiblingWorkspace),
+			OnReset:     setFlag(d.IncludeSiblingWorkspace, true),
 		}, func() {
 			toggle.Switch(d.IncludeSiblingWorkspace, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "SiblingTitle")),
@@ -534,15 +534,15 @@ func renderComposerWorkingSettingsSection(tray *composerTopTray) {
 	c := ui.Current()
 	locale := c.Locale()
 	settings.Section(settings.SectionOptions{
-		Title:       composerSettingsCopy(locale, "SectionWorkingTitle"),
-		Description: composerSettingsCopy(locale, "SectionWorkingDesc"),
-		ModifiedCountFunc: func() int {
+		Title:       prop.Str(composerSettingsCopy(locale, "SectionWorkingTitle")),
+		Description: prop.Str(composerSettingsCopy(locale, "SectionWorkingDesc")),
+		ModifiedCount: func() int {
 			if tray.isWorkingDefault() {
 				return 0
 			}
 			return 1
 		},
-		ResetLabel: composerSettingsCopy(locale, "Reset"),
+		ResetLabel: prop.Str(composerSettingsCopy(locale, "Reset")),
 		OnReset:    tray.resetWorkingDefaults,
 	}, func(s *settings.Scope) {
 		s.Block(settings.BlockOptions{}, func() {
@@ -570,18 +570,18 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 		return galleryText(locale, key, map[string]any{"override": overrideKeys})
 	}
 	settings.Section(settings.SectionOptions{
-		Title:             composerSettingsCopy(locale, "SectionQueueTitle"),
-		Description:       composerSettingsCopy(locale, "SectionQueueDesc"),
-		ModifiedCountFunc: func() int { return q.queueModifiedCount() },
-		ResetLabel:        composerSettingsCopy(locale, "Reset"),
-		OnReset:           q.resetQueueDefaults,
+		Title:         prop.Str(composerSettingsCopy(locale, "SectionQueueTitle")),
+		Description:   prop.Str(composerSettingsCopy(locale, "SectionQueueDesc")),
+		ModifiedCount: func() int { return q.queueModifiedCount() },
+		ResetLabel:    prop.Str(composerSettingsCopy(locale, "Reset")),
+		OnReset:       q.resetQueueDefaults,
 	}, func(s *settings.Scope) {
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "QueueEnabledTitle"),
-			Description:  composerSettingsCopy(locale, "QueueEnabledDesc"),
-			Leading:      renderSettingsRowIcon(icons.ListOrdered()),
-			ModifiedFunc: inverted(q.QueueEnabled),
-			OnReset:      setFlag(q.QueueEnabled, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "QueueEnabledTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "QueueEnabledDesc")),
+			Leading:     renderSettingsRowIcon(icons.ListOrdered()),
+			Modified:    inverted(q.QueueEnabled),
+			OnReset:     setFlag(q.QueueEnabled, true),
 		}, func() {
 			toggle.Switch(q.QueueEnabled, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "QueueEnabledTitle")),
@@ -589,11 +589,11 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 		}).Key("queue-enabled")
 
 		s.Row(settings.RowOptions{
-			Title:           composerSettingsCopy(locale, "FollowUpTitle"),
-			DescriptionFunc: followUpDesc,
-			Leading:         renderSettingsRowIcon(icons.Zap()),
-			ModifiedFunc:    textDiffers(q.FollowUpMode, "queue"),
-			OnReset:         setText(q.FollowUpMode, "queue"),
+			Title:       prop.Str(composerSettingsCopy(locale, "FollowUpTitle")),
+			Description: followUpDesc,
+			Leading:     renderSettingsRowIcon(icons.Zap()),
+			Modified:    textDiffers(q.FollowUpMode, "queue"),
+			OnReset:     setText(q.FollowUpMode, "queue"),
 		}, func() {
 			ui.Box().Style(style.Width(216), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(q.FollowUpMode, []segmented.SegmentOption{
@@ -608,11 +608,11 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 		}).Key("follow-up-mode")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "QueuePriorityTitle"),
-			Description:  composerSettingsCopy(locale, "QueuePriorityDesc"),
-			Leading:      renderSettingsRowIcon(icons.ListFilter()),
-			ModifiedFunc: textDiffers(q.QueuePriorityKey, "agent-first"),
-			OnReset:      setText(q.QueuePriorityKey, "agent-first"),
+			Title:       prop.Str(composerSettingsCopy(locale, "QueuePriorityTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "QueuePriorityDesc")),
+			Leading:     renderSettingsRowIcon(icons.ListFilter()),
+			Modified:    textDiffers(q.QueuePriorityKey, "agent-first"),
+			OnReset:     setText(q.QueuePriorityKey, "agent-first"),
 		}, func() {
 			ui.Box().Style(style.Width(280), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(q.QueuePriorityKey, []segmented.SegmentOption{
@@ -628,11 +628,11 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 		}).Key("queue-priority")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "QueueAutoMergeTitle"),
-			Description:  composerSettingsCopy(locale, "QueueAutoMergeDesc"),
-			Leading:      renderSettingsRowIcon(icons.GitMerge()),
-			ModifiedFunc: inverted(q.AutoMergeCallbacks),
-			OnReset:      setFlag(q.AutoMergeCallbacks, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "QueueAutoMergeTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "QueueAutoMergeDesc")),
+			Leading:     renderSettingsRowIcon(icons.GitMerge()),
+			Modified:    inverted(q.AutoMergeCallbacks),
+			OnReset:     setFlag(q.AutoMergeCallbacks, true),
 		}, func() {
 			toggle.Switch(q.AutoMergeCallbacks, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "QueueAutoMergeTitle")),
@@ -640,11 +640,11 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 		}).Key("queue-auto-merge")
 
 		s.Row(settings.RowOptions{
-			Title:        composerSettingsCopy(locale, "QueueBatchCardsTitle"),
-			Description:  composerSettingsCopy(locale, "QueueBatchCardsDesc"),
-			Leading:      renderSettingsRowIcon(icons.Boxes()),
-			ModifiedFunc: inverted(q.ShowBatchCards),
-			OnReset:      setFlag(q.ShowBatchCards, true),
+			Title:       prop.Str(composerSettingsCopy(locale, "QueueBatchCardsTitle")),
+			Description: prop.Str(composerSettingsCopy(locale, "QueueBatchCardsDesc")),
+			Leading:     renderSettingsRowIcon(icons.Boxes()),
+			Modified:    inverted(q.ShowBatchCards),
+			OnReset:     setFlag(q.ShowBatchCards, true),
 		}, func() {
 			toggle.Switch(q.ShowBatchCards, toggle.SwitchOptions{
 				Label: prop.Str(composerSettingsCopy(locale, "QueueBatchCardsTitle")),
@@ -712,9 +712,9 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 	ui.Column().Key("composer-settings-page").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(24)).Children(func() {
 		ui.Column().Key("settings-page-header-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(780)).Children(func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				Title:       composerSettingsCopy(locale, "Title"),
-				ContextFunc: func() string { return d.overviewSummaryLine(locale) },
-				Description: composerSettingsCopy(locale, "Description"),
+				Title:       prop.Str(composerSettingsCopy(locale, "Title")),
+				Context:     func() string { return d.overviewSummaryLine(locale) },
+				Description: prop.Str(composerSettingsCopy(locale, "Description")),
 				Divider:     true,
 				Actions: func() {
 					composerAction(button.Button(composerSettingsCopy(locale, "ResetAll"), button.Options{

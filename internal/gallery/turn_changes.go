@@ -546,8 +546,8 @@ func (d *turnChangesDemo) settings() {
 			choice("BadgeHide", d.HideKindBadges.Get, setFlag(d.HideKindBadges, true))
 		})
 		settings.Section(settings.SectionOptions{
-			Title: turnChangesCopy(locale, "BadgeSettings"),
-			ModifiedCountFunc: func() int {
+			Title: prop.Str(turnChangesCopy(locale, "BadgeSettings")),
+			ModifiedCount: func() int {
 				if d.BadgeTint.Get().IsSet() {
 					return 1
 				}
@@ -556,10 +556,9 @@ func (d *turnChangesDemo) settings() {
 			OnReset: func() { d.BadgeTint.Set(theme.Tint{}) },
 		}, func(sc *settings.Scope) {
 			sc.TintRow(&d.TintEdit, d.BadgeTint, settings.TintRowOptions{
-				Title:        turnChangesCopy(locale, "BadgeTintLabel"),
-				Description:  turnChangesCopy(locale, "BadgeTintDesc"),
-				DisabledFunc: d.HideKindBadges.Get,
-			})
+				Title:       prop.Str(turnChangesCopy(locale, "BadgeTintLabel")),
+				Description: prop.Str(turnChangesCopy(locale, "BadgeTintDesc")),
+			}).Disabled(d.HideKindBadges.Get)
 		})
 		group("LimitSettings", func() {
 			choice("Limit5", d.FoldLimit.Get, func() {

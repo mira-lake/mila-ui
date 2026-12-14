@@ -36,7 +36,7 @@ func (f *projectConfig) automationSection(tab string) {
 			title = wbText(locale, "随树带入", "Worktree Carry-Over")
 			text = wbText(locale, "Worktree 随树带入仅适用于 Git 仓库项目。", "Worktree carry-over applies to Git repository projects only.")
 		}
-		settings.Section(settings.SectionOptions{Title: title, Surface: settings.SurfaceGrouped}, func(sec *settings.Scope) {
+		settings.Section(settings.SectionOptions{Title: prop.Str(title), Surface: settings.SurfaceGrouped}, func(sec *settings.Scope) {
 			sec.Block(settings.BlockOptions{}, func() {
 				surface.Banner(surface.BannerOptions{Tone: wbBannerTone(surface.BannerNeutral), Message: prop.Str(text), Borderless: true})
 			})
@@ -85,8 +85,8 @@ func (f *projectConfig) scopeCard() {
 	}
 	settings.Section(settings.SectionOptions{Surface: settings.SurfaceGrouped}, func(sec *settings.Scope) {
 		sec.Row(settings.RowOptions{
-			Title: wbText(locale, "配置作用域", "Configuration scope"),
-			DescriptionFunc: func() string {
+			Title: wbProp(locale, "配置作用域", "Configuration scope"),
+			Description: func() string {
 				if f.nodeScope.Get() == projectConfigScopeShared {
 					return wbText(locale, "默认所有节点共享这套规则；需要给特定节点单独调整路径或脚本时，可切换对应节点覆写。",
 						"All nodes share these rules by default; select a specific node to override paths or scripts for that host.")
@@ -97,7 +97,7 @@ func (f *projectConfig) scopeCard() {
 				return wbText(locale, "当前正继承「全部节点通用」配置；修改任意项将转为该节点专属覆写。",
 					"Inheriting shared defaults; editing any field creates a node-specific override.")
 			},
-			BadgeFunc: func() string {
+			Badge: func() string {
 				if f.nodeScope.Get() == projectConfigScopeShared {
 					return ""
 				}
@@ -106,13 +106,13 @@ func (f *projectConfig) scopeCard() {
 				}
 				return wbText(locale, "继承通用", "Inherited")
 			},
-			BadgeToneFunc: func() settings.Tone {
+			BadgeTone: func() settings.Tone {
 				if overridden.Get() {
 					return settings.ToneAccent
 				}
 				return settings.ToneNeutral
 			},
-			ModifiedFunc: overridden.Get,
+			Modified: overridden.Get,
 		}, func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.NoShrink(true)).Children(func() {
 				ui.Show(overridden, func() {
@@ -155,8 +155,8 @@ func (e projectAutomationEditor) edited() {
 func (e projectAutomationEditor) hooks() {
 	locale := e.locale
 	settings.Section(settings.SectionOptions{
-		Title:       wbText(locale, "生命周期脚本", "Lifecycle hooks"),
-		Description: wbText(locale, "在新建与移除 Worktree 时自动执行的准备与清理命令。", "Commands run automatically when creating or removing a Worktree."),
+		Title:       wbProp(locale, "生命周期脚本", "Lifecycle hooks"),
+		Description: wbProp(locale, "在新建与移除 Worktree 时自动执行的准备与清理命令。", "Commands run automatically when creating or removing a Worktree."),
 		Surface:     settings.SurfaceGrouped,
 	}, func(sec *settings.Scope) {
 		e.hookRow(sec, true)
@@ -206,8 +206,8 @@ func (e projectAutomationEditor) hookRow(sec *settings.Scope, setup bool) {
 		}
 	}
 	sec.StackedRow(settings.StackedRowOptions{
-		Title: title, HeaderTrailing: trailing,
-		DescriptionFunc: func() string {
+		Title: prop.Str(title), HeaderTrailing: trailing,
+		Description: func() string {
 			if setup && e.node != "" && projectHookPolicy(policy.Get()) == hookPolicyAppend && preview != "" {
 				return wbText(locale, "将在通用命令后追加：", "Runs after shared: ") + preview
 			}
@@ -369,8 +369,8 @@ func (e projectAutomationEditor) automationRows(ids func() []string, row func(in
 func (e projectAutomationEditor) symlinks() {
 	locale, ink, d := e.locale, e.ink, &e.Draft
 	settings.Section(settings.SectionOptions{
-		Title:       wbText(locale, "软链共享", "Symlinks / Junctions"),
-		Description: wbText(locale, "新建 Worktree 时将宿主机目录软链入新树，避免重复同步大目录或文档。", "Link host directories into new Worktrees without duplicating large folders."),
+		Title:       wbProp(locale, "软链共享", "Symlinks / Junctions"),
+		Description: wbProp(locale, "新建 Worktree 时将宿主机目录软链入新树，避免重复同步大目录或文档。", "Link host directories into new Worktrees without duplicating large folders."),
 		Surface:     settings.SurfaceGrouped,
 	}, func(sec *settings.Scope) {
 		row := func(rule projectSymlinkRule, shared bool) {
@@ -393,7 +393,7 @@ func (e projectAutomationEditor) symlinks() {
 				Leading: func() {
 					ui.Icon(icons.Link2()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), ink.muted).AccessHidden(true)
 				},
-				Title: rule.TargetPath, Description: "→ " + rule.SourcePath, Badge: badge, BadgeTone: settings.ToneNeutral,
+				Title: prop.Str(rule.TargetPath), Description: prop.Str("→ " + rule.SourcePath), Badge: prop.Str(badge), BadgeTone: func() settings.Tone { return settings.ToneNeutral },
 			}, control)
 		}
 		if e.node != "" {
@@ -453,8 +453,8 @@ func (e projectAutomationEditor) symlinks() {
 func (e projectAutomationEditor) copies() {
 	locale, ink, d := e.locale, e.ink, &e.Draft
 	settings.Section(settings.SectionOptions{
-		Title:       wbText(locale, "独立复制", "Private copies"),
-		Description: wbText(locale, "按 .worktreeinclude 规则将未提交的本地文件独立复制到每个新 Worktree。", "Copy gitignored local files independently into each new Worktree (.worktreeinclude)."),
+		Title:       wbProp(locale, "独立复制", "Private copies"),
+		Description: wbProp(locale, "按 .worktreeinclude 规则将未提交的本地文件独立复制到每个新 Worktree。", "Copy gitignored local files independently into each new Worktree (.worktreeinclude)."),
 		Surface:     settings.SurfaceGrouped,
 	}, func(sec *settings.Scope) {
 		sec.Block(settings.BlockOptions{}, func() {
@@ -509,8 +509,8 @@ func (e projectAutomationEditor) copies() {
 func (e projectAutomationEditor) quickActions() {
 	locale, ink, d := e.locale, e.ink, &e.Draft
 	settings.Section(settings.SectionOptions{
-		Title:       wbText(locale, "快捷命令", "Quick actions"),
-		Description: wbText(locale, "常用开发或测试入口；自动注入 $MILA_ROOT_PATH、$MILA_WORKTREE_PATH、$MILA_BRANCH 与 $MILA_PORT。", "One-click dev or test commands; injects $MILA_ROOT_PATH, $MILA_WORKTREE_PATH, $MILA_BRANCH, and $MILA_PORT."),
+		Title:       wbProp(locale, "快捷命令", "Quick actions"),
+		Description: wbProp(locale, "常用开发或测试入口；自动注入 $MILA_ROOT_PATH、$MILA_WORKTREE_PATH、$MILA_BRANCH 与 $MILA_PORT。", "One-click dev or test commands; injects $MILA_ROOT_PATH, $MILA_WORKTREE_PATH, $MILA_BRANCH, and $MILA_PORT."),
 		Surface:     settings.SurfaceGrouped,
 	}, func(sec *settings.Scope) {
 		row := func(item projectQuickAction, shared bool) {
@@ -524,7 +524,7 @@ func (e projectAutomationEditor) quickActions() {
 				Leading: func() {
 					ui.Icon(icons.Terminal()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), ink.muted).AccessHidden(true)
 				},
-				Title: item.Name, Description: item.Command, Badge: formatQuickActionBadge(item, shared, locale), BadgeTone: settings.ToneNeutral,
+				Title: prop.Str(item.Name), Description: prop.Str(item.Command), Badge: prop.Str(formatQuickActionBadge(item, shared, locale)), BadgeTone: func() settings.Tone { return settings.ToneNeutral },
 			}, control)
 		}
 		if e.node != "" {

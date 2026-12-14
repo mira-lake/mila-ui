@@ -715,7 +715,7 @@ func renderFileViewCodeEditor(
 	docPath := doc.Path
 	key := filesDocSyncKey{path: docPath, revision: doc.Revision, kind: kind}
 	codeeditor.CodeEditor(&state.Code, codeeditor.Options{
-		Label:      docPath,
+		Label:      prop.Str(docPath),
 		Frameless:  true,
 		HideHeader: true,
 		HideStatus: true,

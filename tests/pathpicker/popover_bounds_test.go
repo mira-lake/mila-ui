@@ -18,14 +18,15 @@ func TestPathPickerPopoverClampsAndFlipsNearBottomEdge(t *testing.T) {
 	const winW, winH = 560, 320
 	tt := newEnTester(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
-			pathpicker.PathInput(value, state, pathpicker.InputOptions{
-				Options: pathpicker.Options{
-					OnLoadDirectory: load,
-					ReduceMotion:    true,
-				},
+		theme.WithReducedMotion(ui.NewSignal(true), func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
+				pathpicker.PathInput(value, state, pathpicker.InputOptions{
+					Options: pathpicker.Options{
+						OnLoadDirectory: load,
+					},
+				})
 			})
-		})
+		}).Style(s.Size(s.Fill))
 	}, winW, winH)
 
 	focusOmnibar(t, tt)

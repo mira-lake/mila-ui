@@ -33,7 +33,7 @@ func (p *panel) motionSection() {
 			p.updateMotion(func(m *motion.Policy) { m.MaxFPS = motion.FPSAuto })
 		})
 		sc.Row(fps, func() {
-			p.segments(fps, func() string { return motionFPSID(p.value.Get().Motion.MaxFPS) }, func() []segmented.SegmentOption {
+			p.segments(fps, nil, func() string { return motionFPSID(p.value.Get().Motion.MaxFPS) }, func() []segmented.SegmentOption {
 				return []segmented.SegmentOption{
 					{ID: "auto", Label: p.locale().text("appearanceFPSAuto")},
 					{ID: "120", Label: "120 FPS"}, {ID: "60", Label: "60 FPS"}, {ID: "30", Label: "30 FPS"},
@@ -46,7 +46,7 @@ func (p *panel) motionSection() {
 		setReduced := func(on bool) { p.updateMotion(func(m *motion.Policy) { m.ReduceMotion = on }) }
 		isReduced := func(v SettingsValue) bool { return v.Motion.ReduceMotion }
 		reduce := p.row("appearanceReduceMotion", isReduced, func() { setReduced(false) })
-		reduce.NoticeFunc = func() string {
+		reduce.Notice = func() string {
 			if !policy.Get().ReduceMotion && reduced.Get() {
 				return p.locale().text("appearanceReduceMotionOSActive")
 			}
@@ -67,7 +67,7 @@ func (p *panel) motionSection() {
 			p.switchRow(sub, throttle, func(v SettingsValue) bool { return !throttleOff(v) }, setThrottle)
 			delay := p.row("appearanceTooltipDelay", delayModified, resetDelay)
 			sub.Row(delay, func() {
-				p.segments(delay, func() string { return tooltipDelayID(p.value.Get().TooltipDelay) }, func() []segmented.SegmentOption {
+				p.segments(delay, nil, func() string { return tooltipDelayID(p.value.Get().TooltipDelay) }, func() []segmented.SegmentOption {
 					m := p.locale()
 					return []segmented.SegmentOption{
 						{ID: "brisk", Label: m.text("appearanceTooltipBrisk")},

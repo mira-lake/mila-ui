@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,7 +18,7 @@ func toolCallTesterAt(t *testing.T, at time.Time, recap bool) *testkit.Harness {
 	state := card.NewRecapState()
 	return testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8)).Children(func() {
-			o := card.ToolCallOptions{Name: "Read", Busy: true}
+			o := card.ToolCallOptions{Name: prop.Str("Read"), Busy: prop.True}
 			if recap {
 				card.Recap(state, o).Label("Card")
 			} else {

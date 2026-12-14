@@ -42,24 +42,25 @@ func ThemePicker(state *ThemePickerState, value ui.Reader[theme.AppearanceOption
 			u.themeCards(v, o)
 			hide := readers.Live(o.HidePreview, o.HidePreviewFunc)
 			ui.Show(func() bool { return !hide() }, func() {
-				card.ExpandableCard(st.PreviewExpanded, card.ExpandableCardOptions{
-					TitleFunc: u.label("appearanceStageTitle"), Icon: icons.Eye(),
-					DisabledFunc: u.disabled, ReduceMotionFunc: u.reduced,
-					Summary: func() {
-						tag.Tag(func() string { return u.locale().modeAndPresetSummary(v.Get()) }, tag.Options{Size: tag.TagMicro, Pill: true})
-					},
-				}, func() {
-					style := readers.Live(o.CodeStyle, o.CodeStyleFunc)
-					width := readers.Live(o.ReadingWidth, o.ReadingWidthFunc)
-					motion := readers.Live(o.Motion, o.MotionFunc)
-					values := ui.NewMemoFunc(func() *SettingsValue {
-						return &SettingsValue{
-							Theme: v.Get(), CodeStyle: style(),
-							ReadingWidth: width(), Motion: motion(),
-						}
-					}, func(a, b *SettingsValue) bool { return *a == *b })
-					u.workbench(st, values, readers.Live(o.AvailableWidth, o.AvailableWidthFunc))
-				})
+				theme.WithReducedMotion(readers.Func[bool](u.reduced), func() {
+					card.ExpandableCard(st.PreviewExpanded, card.ExpandableCardOptions{
+						Title: u.label("appearanceStageTitle"), Icon: icons.Eye(),
+						Summary: func() {
+							tag.Tag(func() string { return u.locale().modeAndPresetSummary(v.Get()) }, tag.Options{Size: tag.TagMicro, Pill: true})
+						},
+					}, func() {
+						style := readers.Live(o.CodeStyle, o.CodeStyleFunc)
+						width := readers.Live(o.ReadingWidth, o.ReadingWidthFunc)
+						motion := readers.Live(o.Motion, o.MotionFunc)
+						values := ui.NewMemoFunc(func() *SettingsValue {
+							return &SettingsValue{
+								Theme: v.Get(), CodeStyle: style(),
+								ReadingWidth: width(), Motion: motion(),
+							}
+						}, func(a, b *SettingsValue) bool { return *a == *b })
+						u.workbench(st, values, readers.Live(o.AvailableWidth, o.AvailableWidthFunc))
+					}).Disabled(u.disabled)
+				}).Style(s.Width(s.Fill), s.MinWidth(0))
 			})
 		})
 	})

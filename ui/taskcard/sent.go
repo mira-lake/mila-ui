@@ -28,6 +28,9 @@ type sentIdentityKey struct {
 	taskID    string
 	attemptID string
 	targetID  string
+	nameWidth float32
+	iconColor s.Color
+	style     card.ToolCallStyle
 }
 
 func sentCall(state *State, o Options) ui.Element {
@@ -36,16 +39,26 @@ func sentCall(state *State, o Options) ui.Element {
 	rawReadAttempt := readers.Live(o.Attempt, o.AttemptFunc)
 	stateDyn := o.StateFunc != nil
 	attemptDyn := o.AttemptFunc != nil
+	readNameWidth, nameWDyn := readers.Option(o.NameWidth, o.NameWidthFunc)
+	readIconColor, iconColDyn := readers.Option(o.IconColor, o.IconColorFunc)
+	readStyle, styleDyn := readers.Option(o.Style, o.StyleFunc)
 	sentOwnerVer := ui.NewMemoFunc(func() *sentIdentityKey {
 		st := rawReadState()
 		att := rawReadAttempt()
+		nw := readNameWidth()
+		if math.IsNaN(float64(nw)) {
+			nw = 0
+		}
 		return &sentIdentityKey{
 			state:     st,
 			taskID:    att.TaskID,
 			attemptID: att.ID,
 			targetID:  att.TargetID,
+			nameWidth: nw,
+			iconColor: readIconColor(),
+			style:     readStyle(),
 		}
-	}, nil)
+	}, func(a, b *sentIdentityKey) bool { return *a == *b })
 	readState := func() *State { return sentOwnerVer.Get().state }
 	readAttempt := readCardAttempt(o)
 	readObs := cardObservation(o)
@@ -56,9 +69,6 @@ func sentCall(state *State, o Options) ui.Element {
 	readOwnDisabled := readers.Value(o.Disabled, o.DisabledFunc)
 	readContent, contentDyn := readers.SlotSource(o.Content, o.ContentFunc)
 	readToolName, _ := readers.Option(o.ToolName, o.ToolNameFunc)
-	readNameWidth, _ := readers.Option(o.NameWidth, o.NameWidthFunc)
-	readIconColor, _ := readers.Option(o.IconColor, o.IconColorFunc)
-	readStyle, _ := readers.Option(o.Style, o.StyleFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	labelsMemo := cardLabels(c, o)
@@ -93,39 +103,27 @@ func sentCall(state *State, o Options) ui.Element {
 	mountSentTool := func(id sentIdentityKey) {
 		mountedSnap := sentOwnerVer.Peek()
 		var expSig *ui.Signal[bool]
-		var expFn func() *ui.Signal[bool]
-		if stateDyn || attemptDyn {
-			expFn = func() *ui.Signal[bool] {
-				snap := sentOwnerVer.Get()
-				if snap.state == nil {
-					return nil
-				}
-				return snap.state.expandedSignal()
-			}
-		} else if id.state != nil {
+		if id.state != nil {
 			expSig = id.state.expandedSignal()
 		}
 
 		heading := card.ToolCallOptions{
-			ExpandedFunc: expFn,
-			NameFunc:     readToolName,
-			NameWidthFunc: func() float32 {
-				return readNameWidth()
-			},
-			SummaryFunc: func() string { return readAttempt().Title },
-			ExpandedSummaryFunc: func() string {
+			Name:      readToolName,
+			NameWidth: id.nameWidth,
+			Summary:   func() string { return readAttempt().Title },
+			ExpandedSummary: func() string {
 				target := readAttempt().Target
 				if target == "" {
 					return ""
 				}
 				return labelsMemo.Get().To + " " + target
 			},
-			Icon:          icons.Send(),
-			IconColorFunc: readIconColor,
-			StatusFunc: func() string {
+			Icon:      icons.Send(),
+			IconColor: id.iconColor,
+			Status: func() string {
 				return phaseLabel(readObs(), *labelsMemo.Get())
 			},
-			StatusIconFunc: func() *ui.SVG {
+			StatusIcon: func() *ui.SVG {
 				switch readObs().Phase {
 				case Dispatched:
 					return icons.Circle()
@@ -146,29 +144,26 @@ func sentCall(state *State, o Options) ui.Element {
 					return icons.CircleDashed()
 				}
 			},
-			StatusColorFunc: func() s.Color {
+			StatusColor: func() s.Color {
 				if readObs().Phase == Running && reduced.Get() {
 					return tokens.Get().Status.Info.Mark
 				}
 				return s.Color{}
 			},
-			BusyFunc: func() bool {
+			Busy: func() bool {
 				return readObs().Phase == Running && !reduced.Get()
 			},
-			SucceededFunc: func() bool {
+			Succeeded: func() bool {
 				return readObs().Phase == Returned
 			},
-			FailedFunc: func() bool {
+			Failed: func() bool {
 				return readObs().Phase == Failed
 			},
-			HideStatusTextFunc: func() bool {
+			HideStatusText: func() bool {
 				return readObs().Phase == Running
 			},
-			StyleFunc:          readStyle,
-			AttentionFrameFunc: func() bool { return readObs().Attention },
-			Disabled:           o.Disabled,
-			DisabledFunc:       o.DisabledFunc,
-			ReduceMotionFunc:   reduced.Get,
+			Style:          id.style,
+			AttentionFrame: func() bool { return readObs().Attention },
 		}
 
 		mountHeaderMeta := func() {
@@ -187,18 +182,7 @@ func sentCall(state *State, o Options) ui.Element {
 					})
 			})
 		}
-		if o.ObservationFunc != nil {
-			hasMeta := ui.NewMemo(func() bool {
-				obs := readObs()
-				return obs.Attention || obs.Unread
-			})
-			heading.HeaderMetadataFunc = func() func() {
-				if !hasMeta.Get() {
-					return nil
-				}
-				return mountHeaderMeta
-			}
-		} else if o.Observation.Attention || o.Observation.Unread {
+		if o.ObservationFunc != nil || o.Observation.Attention || o.Observation.Unread {
 			heading.HeaderMetadata = mountHeaderMeta
 		}
 
@@ -216,6 +200,7 @@ func sentCall(state *State, o Options) ui.Element {
 					if !alive || syncUnavailable() {
 						return
 					}
+					ui.Flush()
 					if sentOwnerVer.Peek() != mountedSnap {
 						return
 					}
@@ -232,11 +217,7 @@ func sentCall(state *State, o Options) ui.Element {
 				},
 			}
 		}
-		if attemptDyn || o.ActionsFunc != nil {
-			heading.TrailingActionFunc = buildTrailingAction
-		} else {
-			readers.Untrack(func() { heading.TrailingAction = buildTrailingAction() })
-		}
+		heading.TrailingAction = buildTrailingAction
 
 		heading.Detail = func() {
 			hasTitle := ui.NewMemo(func() bool { return readAttempt().Title != "" })
@@ -264,11 +245,21 @@ func sentCall(state *State, o Options) ui.Element {
 			})
 		}
 
-		card.ToolCall(expSig, heading)
+		build := func() {
+			el := card.ToolCall(expSig, heading)
+			if o.Disabled || o.DisabledFunc != nil {
+				el.Disabled(readOwnDisabled)
+			}
+		}
+		if o.ReduceMotion || o.ReduceMotionFunc != nil {
+			theme.WithReducedMotion(reduced, build).Style(s.Width(s.Fill), s.MinWidth(0))
+		} else {
+			build()
+		}
 	}
 
 	root.Children(func() {
-		if stateDyn || attemptDyn {
+		if stateDyn || attemptDyn || nameWDyn || iconColDyn || styleDyn {
 			mount.Keyed(func() sentIdentityKey { return *sentOwnerVer.Get() }, mountSentTool)
 		} else {
 			mountSentTool(*sentOwnerVer.Peek())

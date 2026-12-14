@@ -186,47 +186,41 @@ func (s *State) renderSettingsKeybindingsPage(locale string, availW float32, red
 		TrackScroll(s.settings.keybindingsScroll).Children(func() {
 		ui.Column().Key("wb-kb-center").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(24, 32, 36, 32)).Children(func() {
 			col := ui.Column().Key("wb-kb-col").Style(style.Width(style.Fill), style.MaxWidth(920), style.MinWidth(0))
-			size := col.Size()
 			col.Children(func() {
-				keybindings.Panel(&s.settings.kbState, func() keybindings.Data {
-					localized := data
-					localized.Items = slices.Clone(*s.settings.kbItems.Get())
-					for i, item := range localized.Items {
-						if title, ok := titles[item.ID]; ok {
-							localized.Items[i].Title = title
-						}
-					}
-					return localized
-				}, keybindings.Options{
-					Heading:       wbText(locale, "快捷键", "Keybindings"),
-					MaxListHeight: -1,
-					NarrowWidthFunc: func() float32 {
-						if w := size.Get().Width; w > 0 {
-							return w
-						}
-						return max(0, availW-64)
-					},
-					ReduceMotion: reduced,
-					OnChordChange: func(id string, detail shortcut.ChangeDetail) {
-						s.editKeybindings(func(item *keybindings.Item) {
-							if item.ID == id {
-								item.Chord = detail.Current
+				wbWithReduced(reduced, func() {
+					keybindings.Panel(&s.settings.kbState, func() keybindings.Data {
+						localized := data
+						localized.Items = slices.Clone(*s.settings.kbItems.Get())
+						for i, item := range localized.Items {
+							if title, ok := titles[item.ID]; ok {
+								localized.Items[i].Title = title
 							}
-						})
-					},
-					OnScopeChange: func(id, scope string) {
-						s.editKeybindings(func(item *keybindings.Item) {
-							if item.ID == id {
-								item.Scope = scope
-							}
-						})
-					},
-					OnResetAll: func() {
-						s.editKeybindings(func(item *keybindings.Item) {
-							item.Chord, item.Scope = item.Default, item.DefaultScope
-						})
-					},
-				}).Key("wb-keybindings-panel")
+						}
+						return localized
+					}, keybindings.Options{
+						Heading:       wbProp(locale, "快捷键", "Keybindings"),
+						MaxListHeight: -1,
+						OnChordChange: func(id string, detail shortcut.ChangeDetail) {
+							s.editKeybindings(func(item *keybindings.Item) {
+								if item.ID == id {
+									item.Chord = detail.Current
+								}
+							})
+						},
+						OnScopeChange: func(id, scope string) {
+							s.editKeybindings(func(item *keybindings.Item) {
+								if item.ID == id {
+									item.Scope = scope
+								}
+							})
+						},
+						OnResetAll: func() {
+							s.editKeybindings(func(item *keybindings.Item) {
+								item.Chord, item.Scope = item.Default, item.DefaultScope
+							})
+						},
+					}).Key("wb-keybindings-panel")
+				}, style.Width(style.Fill), style.MinWidth(0))
 			})
 		})
 	})

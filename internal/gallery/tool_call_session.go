@@ -278,9 +278,15 @@ var sessionEnvPrefix = regexp.MustCompile(`^([A-Za-z_][A-Za-z_0-9]*=[^[:space:]"
 func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 	i := &entry.Item
 	text := func(k string) string { return galleryText(locale, k) }
-	o := card.ToolCallOptions{Name: text("callCommand"), Icon: icons.Terminal()}
+	name := text("callCommand")
+	icon := icons.Terminal()
+	var summary, status, elapsedText string
+	var succeeded, busy, failed, hideStatusText bool
+	var statusIcon func() *ui.SVG
+	var diffStats *card.ToolCallDiffStats
+
 	if i.Status == "completed" {
-		o.Succeeded, o.Status = true, text("callDone")
+		succeeded, status = true, text("callDone")
 	}
 	var elapsed time.Duration
 	if i.Duration != nil {
@@ -289,88 +295,103 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 		elapsed = time.Duration(*entry.Completed-*entry.Started) * time.Millisecond
 	}
 	if elapsed >= 100*time.Millisecond {
-		o.Elapsed = toolCallElapsed(elapsed)
+		elapsedText = toolCallElapsed(elapsed)
 	} else if elapsed > 0 {
-		o.Elapsed = "<0.1 s"
+		elapsedText = "<0.1 s"
 	}
 	switch i.Type {
 	case "CommandExecution":
-		o.Summary = strings.TrimSpace(i.shellCommand())
+		summary = strings.TrimSpace(i.shellCommand())
 		// The last line of the captured shell script usually carries the operation,
 		// after any environment setup. The reader always has the full command.
-		if n := strings.LastIndexByte(o.Summary, '\n'); n >= 0 {
-			o.Summary = o.Summary[n+1:]
+		if n := strings.LastIndexByte(summary, '\n'); n >= 0 {
+			summary = summary[n+1:]
 		}
-		o.Summary = sessionEnvPrefix.ReplaceAllString(o.Summary, "")
-		o.Summary = strings.TrimPrefix(o.Summary, "python3 scripts/build_job.py -- ")
+		summary = sessionEnvPrefix.ReplaceAllString(summary, "")
+		summary = strings.TrimPrefix(summary, "python3 scripts/build_job.py -- ")
 		if len(i.Parsed) > 1 && i.Parsed[0].Type == "search" && i.commandCategory() == "search" {
-			o.Name, o.Icon = text("callTraceSearch"), icons.Search()
+			name, icon = text("callTraceSearch"), icons.Search()
 			if query := i.Parsed[0].Query; query != "" {
-				o.Summary = query
+				summary = query
 			}
 		}
 		if len(i.Parsed) > 1 && i.commandCategory() == "read" {
-			o.Name, o.Icon = text("callTraceRead"), icons.FileText()
+			name, icon = text("callTraceRead"), icons.FileText()
 			paths := make(map[string]bool)
 			for _, p := range i.Parsed {
 				paths[p.Path] = true
 			}
-			o.Summary = galleryText(locale, "callSessionFiles", map[string]any{"file": i.Parsed[0].Path, "count": len(paths)})
+			summary = galleryText(locale, "callSessionFiles", map[string]any{"file": i.Parsed[0].Path, "count": len(paths)})
 		}
 		if len(i.Parsed) == 1 {
 			p := i.Parsed[0]
 			switch p.Type {
 			case "read":
-				o.Name, o.Icon, o.Summary = text("callTraceRead"), icons.FileText(), p.Path
+				name, icon, summary = text("callTraceRead"), icons.FileText(), p.Path
 			case "search":
-				o.Name, o.Icon = text("callTraceSearch"), icons.Search()
+				name, icon = text("callTraceSearch"), icons.Search()
 				if p.Query != "" {
-					o.Summary = p.Query
+					summary = p.Query
 				}
 			case "list_files":
-				o.Name, o.Icon = text("callHeadListName"), icons.Folder()
+				name, icon = text("callHeadListName"), icons.Folder()
 				if p.Path != "" {
-					o.Summary = p.Path
+					summary = p.Path
 				}
 			}
 		}
 	case "McpToolCall":
-		o.Name, o.Icon, o.Summary = text("callHeadMcpName"), icons.Plug(), i.Server+"."+i.Tool
+		name, icon, summary = text("callHeadMcpName"), icons.Plug(), i.Server+"."+i.Tool
 	case "ImageView":
-		o.Name, o.Icon, o.Summary = text("callHeadImageViewName"), icons.Image(), i.Path
-		o.Succeeded, o.Status = true, text("callInventoryRecorded")
+		name, icon, summary = text("callHeadImageViewName"), icons.Image(), i.Path
+		succeeded, status = true, text("callInventoryRecorded")
 	case "FileChange":
 		paths := slices.Sorted(maps.Keys(i.Changes))
-		o.Name, o.Icon = text("callHeadEditName"), icons.FilePenLine()
-		o.DiffStats = itemDiffStats(i)
+		name, icon = text("callHeadEditName"), icons.FilePenLine()
+		diffStats = itemDiffStats(i)
 		if len(paths) == 1 {
-			o.Summary = paths[0]
+			summary = paths[0]
 		}
 		if len(paths) > 1 {
-			o.Summary = galleryText(locale, "callSessionFiles", map[string]any{"file": paths[0], "count": len(paths)})
+			summary = galleryText(locale, "callSessionFiles", map[string]any{"file": paths[0], "count": len(paths)})
 		}
 	case "Reasoning":
-		o.HideStatusText = true
-		o.Name, o.Icon, o.Status = text("callHeadApproachName"), icons.Sparkles(), text("callHeadApproachStatus")
+		hideStatusText = true
+		name, icon, status = text("callHeadApproachName"), icons.Sparkles(), text("callHeadApproachStatus")
 		if len(i.Summary) > 0 {
-			o.Summary = localizedSessionReasoningPlain(locale, i.Summary[0])
+			summary = localizedSessionReasoningPlain(locale, i.Summary[0])
 		}
 	}
 	stopped, mark := stoppedToolOutcome(i.Status)
 	switch {
 	case sessionRunning(i.Status):
-		o.Busy, o.Status, o.HideStatusText = true, text("callBusy"), true
+		busy, status, hideStatusText = true, text("callBusy"), true
 	case stopped != "":
-		o.StatusIcon = mark()
-		o.Status, o.Succeeded, o.HideStatusText = text(stopped), false, false
+		statusIcon = mark
+		status, succeeded, hideStatusText = text(stopped), false, false
 		if i.Exit != nil && *i.Exit != 0 {
-			o.Status += " · " + galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})
+			status += " · " + galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})
 		}
 	case i.Status == "failed" || (i.Exit != nil && *i.Exit != 0):
-		o.Succeeded, o.Failed, o.Status, o.HideStatusText = false, true, text("callSessionFailure"), false
+		succeeded, failed, status, hideStatusText = false, true, text("callSessionFailure"), false
 		if i.Exit != nil && *i.Exit != 0 {
-			o.Status = galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})
+			status = galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})
 		}
+	}
+	o := card.ToolCallOptions{
+		Name:           prop.Str(name),
+		Summary:        prop.Str(summary),
+		Status:         prop.Str(status),
+		Elapsed:        prop.Str(elapsedText),
+		Icon:           icon,
+		StatusIcon:     statusIcon,
+		Succeeded:      prop.Flag(succeeded),
+		Busy:           prop.Flag(busy),
+		Failed:         prop.Flag(failed),
+		HideStatusText: prop.Flag(hideStatusText),
+	}
+	if diffStats != nil {
+		o.DiffStats = func() *card.ToolCallDiffStats { return diffStats }
 	}
 	return o
 }
@@ -471,7 +492,7 @@ func (d *toolCallDemo) renderSession(entries []sessionEntry) {
 			}
 			stage := entries[start:end]
 			head, failure := groupHeader(stage, true, &d.iconSettings)
-			d.renderOverviewGroup("session/"+first.ID, head, failure, func() {
+			d.renderOverviewGroupWithCat("session/"+first.ID, "system", head, failure, func() {
 				for i := range stage {
 					entry := &stage[i]
 					id := entry.Item.ID
@@ -603,32 +624,36 @@ func (entry *sessionEntry) renderRowWithFileOpener(row *sessionRowState, width f
 func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32, prefs *toolCallIconSettings, openFile func(toolCallFileTarget)) ui.Element {
 	locale := ui.Current().Locale()
 	snapshot := readers.UntrackValue(read)
+	catID := snapshot.categoryID()
 	o := toolReceipt(func() card.ToolCallOptions {
 		e := read()
 		return e.header(locale)
 	})
-	o.StyleFunc = prefs.readCardStyle
-	o.IconColorFunc = prefs.iconColor(snapshot.categoryID())
-	o.BusyIconAccentFunc = prefs.readBusyAccent
+	o.BusyIconAccent = prefs.readBusyAccent
 	o.NameWidth = width
+
+	var dynamicOpenSummary func()
+	var hasReadSource *ui.Memo[bool]
 	if openFile != nil {
 		switch snapshot.Item.Type {
 		case "CommandExecution":
 			if len(snapshot.Item.Parsed) == 1 && snapshot.Item.Parsed[0].Type == "read" && snapshot.Item.Parsed[0].Path != "" {
 				path := snapshot.Item.Parsed[0].Path
-				o.OpenSummaryLabel = galleryText(locale, "callOpenFile") + " · " + path
-				o.OnOpenSummaryFunc = func() func() {
+				o.OpenSummaryLabel = prop.Str(galleryText(locale, "callOpenFile") + " · " + path)
+				hasReadSource = ui.NewMemo(func() bool {
 					src := read().Item.Output
-					if src == nil || *src == "" {
-						return nil
-					}
-					return func() {
+					return src != nil && *src != ""
+				})
+				dynamicOpenSummary = func() {
+					src := ui.Untrack(func() *string { return read().Item.Output })
+					if src != nil && *src != "" {
 						openFile(toolCallFileTarget{Path: path, Language: fileLanguageForPath(path), Source: *src, Mode: toolCallFileViewSource})
 					}
 				}
 			}
 		case "FileChange":
 			i := &snapshot.Item
+			stats := itemDiffStats(i)
 			paths := slices.Sorted(maps.Keys(i.Changes))
 			if len(paths) == 1 {
 				path := paths[0]
@@ -646,10 +671,10 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 					Language: fileLanguageForPath(path),
 					Source:   src,
 					Diff:     diffBody,
-					Stats:    o.DiffStats,
+					Stats:    stats,
 				}
 				if src != "" {
-					o.OpenSummaryLabel = galleryText(locale, "callOpenFile") + " · " + path
+					o.OpenSummaryLabel = prop.Str(galleryText(locale, "callOpenFile") + " · " + path)
 					o.OnOpenSummary = func() {
 						t := target
 						t.Mode = toolCallFileViewSource
@@ -657,18 +682,18 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 					}
 				}
 				if diffBody != "" {
-					o.TrailingAction = makeFileDiffAction(locale, path, func() {
+					diffAction := makeFileDiffAction(locale, path, func() {
 						t := target
 						t.Mode = toolCallFileViewDiff
 						openFile(t)
 					})
+					o.TrailingAction = func() *card.ToolCallAction { return diffAction }
 				}
 			} else if len(paths) > 1 {
 				diffBody := combinedItemDiff(i)
 				if diffBody != "" {
-					title := o.Summary
-					stats := o.DiffStats
-					o.TrailingAction = makeFileDiffAction(locale, title, func() {
+					title := ui.Untrack(func() string { return prop.ReadText(o.Summary) })
+					diffAction := makeFileDiffAction(locale, title, func() {
 						openFile(toolCallFileTarget{
 							Path:  title,
 							Diff:  diffBody,
@@ -676,23 +701,51 @@ func (row *sessionRowState) renderEntry(read func() sessionEntry, width float32,
 							Mode:  toolCallFileViewDiff,
 						})
 					})
+					o.TrailingAction = func() *card.ToolCallAction { return diffAction }
 				}
 			}
 		}
 	}
 	detail := func() { row.liveDetail(func() sessionItem { return read().Item }, openFile) }
+	var hasReasoningDetail *ui.Memo[bool]
 	if snapshot.Item.Type == "Reasoning" {
-		hasContent := ui.NewMemo(func() bool {
+		hasReasoningDetail = ui.NewMemo(func() bool {
 			return slices.ContainsFunc(read().Item.Summary, func(part string) bool { return strings.TrimSpace(part) != "" })
 		})
-		o.DetailFunc = func() func() {
-			if hasContent.Get() {
-				return detail
-			}
-			return nil
-		}
 	} else {
 		o.Detail = detail
 	}
-	return card.ToolCall(toolOpen(&row.open), o)
+	open := toolOpen(&row.open)
+	if hasReadSource == nil && hasReasoningDetail == nil {
+		return prefs.mountToolCall(catID, open, o)
+	}
+	type entryKey struct {
+		chrome    toolCallChromeKey
+		hasSource bool
+		hasDetail bool
+	}
+	box := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+	box.Children(func() {
+		ui.DynamicOn(func() entryKey {
+			k := entryKey{chrome: prefs.readChrome(catID), hasDetail: true}
+			if hasReadSource != nil {
+				k.hasSource = hasReadSource.Get()
+			}
+			if hasReasoningDetail != nil {
+				k.hasDetail = hasReasoningDetail.Get()
+			}
+			return k
+		}, func(k entryKey) {
+			cur := o
+			cur.Style, cur.IconTone, cur.IconTint = k.chrome.style, k.chrome.tone, k.chrome.tint
+			if hasReadSource != nil && k.hasSource {
+				cur.OnOpenSummary = dynamicOpenSummary
+			}
+			if hasReasoningDetail != nil && k.hasDetail {
+				cur.Detail = detail
+			}
+			card.ToolCall(open, cur)
+		})
+	})
+	return box
 }

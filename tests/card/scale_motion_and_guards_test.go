@@ -10,24 +10,26 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestToolGroupHonorsHeaderReduceMotion(t *testing.T) {
+func TestToolGroupHonorsScopedReduceMotion(t *testing.T) {
 	state := card.NewToolGroupState()
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-			card.ToolGroup(state, card.ToolGroupOptions{
-				Header: card.ToolCallOptions{
-					Name:         "Explore",
-					Summary:      "2 calls",
-					Status:       "Done",
-					ReduceMotion: true,
-				},
-				Rows: func() {
-					ui.Text("Child row 1")
-					ui.Text("Child row 2")
-				},
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				card.ToolGroup(state, card.ToolGroupOptions{
+					Header: card.ToolCallOptions{
+						Name:    prop.Str("Explore"),
+						Summary: prop.Str("2 calls"),
+						Status:  prop.Str("Done"),
+					},
+					Rows: func() {
+						ui.Text("Child row 1")
+						ui.Text("Child row 2")
+					},
+				})
 			})
 		})
 	}, testkit.WithSize(420, 240))
@@ -58,7 +60,7 @@ func TestExpandableCardVisualScaleClosingClipUsesLayoutBounds(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(40)).Children(func() {
 					ui.Column().Style(s.Width(240), s.Scale(scale)).Children(func() {
 						cardEl = card.ExpandableCard(open, card.ExpandableCardOptions{
-							Title: "Scaled section",
+							Title: prop.Str("Scaled section"),
 						}, func() {
 							ui.Box().Style(s.Width(s.Fill), s.Height(120))
 						})
@@ -112,24 +114,22 @@ func TestToolCallNonFiniteNameWidthAndIconTint(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 				callEl = card.ToolCall(nil, card.ToolCallOptions{
-					Name:         "Read",
-					NameWidth:    bad,
-					Summary:      "main.go",
-					Status:       "Done",
-					ReduceMotion: true,
+					Name:      prop.Str("Read"),
+					NameWidth: bad,
+					Summary:   prop.Str("main.go"),
+					Status:    prop.Str("Done"),
 				})
 				groupEl = card.ToolGroup(groupState, card.ToolGroupOptions{
 					Header: card.ToolCallOptions{
-						Name:         "Explore",
-						NameWidth:    bad,
-						Summary:      "3 calls",
-						Status:       "Done",
-						ReduceMotion: true,
+						Name:      prop.Str("Explore"),
+						NameWidth: bad,
+						Summary:   prop.Str("3 calls"),
+						Status:    prop.Str("Done"),
 					},
 					Rows: func() { ui.Text("Row") },
 				})
 			})
-		}, testkit.WithSize(460, 260))
+		}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
 		h.Frame()
 		_ = h.Image()
 		for name, r := range map[string]ui.Rect{"call": callEl.Bounds(), "group": groupEl.Bounds()} {
@@ -146,20 +146,14 @@ func TestToolCallNonFiniteNameWidthAndIconTint(t *testing.T) {
 		}
 	}
 
-	light := theme.Theme(false)
-	testkit.New(t, func() {
-		_ = ui.Untrack(func() struct{} {
-			tok := theme.TokensOf().Get()
-			if got := card.ToolIconTint(card.ToolIconThink, theme.TintAmount(float32(math.NaN()))); got != tok.Text.Tertiary {
-				t.Fatalf("ToolIconTint(NaN) = %v, want zero color %v", got, tok.Text.Tertiary)
-			}
-			if got := card.ToolIconTint(card.ToolIconThink, theme.TintAmount(float32(math.Inf(-1)))); got != tok.Text.Tertiary {
-				t.Fatalf("ToolIconTint(-Inf) = %v, want zero color %v", got, tok.Text.Tertiary)
-			}
-			if got, want := card.ToolIconTint(card.ToolIconThink, theme.TintAmount(float32(math.Inf(1)))), card.ToolIconColor(light, card.ToolIconThink); got != want {
-				t.Fatalf("ToolIconTint(+Inf) = %v, want %v", got, want)
-			}
-			return struct{}{}
-		})
-	}, testkit.WithSize(40, 40), testkit.WithMode(theme.AppearanceLight))
+	tok := theme.TokensFor(theme.Theme(false))
+	if got := card.ToolIconTint(tok, card.ToolIconThink, theme.TintAmount(float32(math.NaN()))); got != tok.Text.Tertiary {
+		t.Fatalf("ToolIconTint(NaN) = %v, want tertiary ink %v", got, tok.Text.Tertiary)
+	}
+	if got := card.ToolIconTint(tok, card.ToolIconThink, theme.TintAmount(float32(math.Inf(-1)))); got != tok.Text.Tertiary {
+		t.Fatalf("ToolIconTint(-Inf) = %v, want tertiary ink %v", got, tok.Text.Tertiary)
+	}
+	if got, want := card.ToolIconTint(tok, card.ToolIconThink, theme.TintAmount(float32(math.Inf(1)))), card.ToolIconTint(tok, card.ToolIconThink, theme.TintAmount(1)); got != want {
+		t.Fatalf("ToolIconTint(+Inf) = %v, want %v", got, want)
+	}
 }

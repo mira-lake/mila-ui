@@ -7,6 +7,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type nodeDirInspectKind uint8
@@ -852,11 +853,10 @@ func (f *workbenchNodeFS) pickerOptionsWithPolicy(
 		Mode:            pathpicker.ModeDirectory,
 		CreatePolicy:    policy,
 		PathStyle:       f.styleForNode(nodeID),
-		ContextSubtitle: nodeID + " · " + start,
-		Placeholder:     placeholder,
-		HomePath:        f.homePathForNode(nodeID),
-		Shortcuts:       f.placesForNode(nodeID),
-		ReduceMotion:    reduced,
+		ContextSubtitle: prop.Str(nodeID + " · " + start),
+		Placeholder:     prop.Str(placeholder),
+		HomePath:        prop.Str(f.homePathForNode(nodeID)),
+		Shortcuts:       func() []pathpicker.Place { return f.placesForNode(nodeID) },
 		OnLoadDirectory: func(req pathpicker.LoadRequest) {
 			state.ApplyDirectoryResult(f.loadDirectory(nodeID, req))
 		},

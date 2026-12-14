@@ -18,7 +18,7 @@ import (
 // recipe, under ReduceMotion, or when the window is hidden/inactive/disabled,
 // it paints the static glyph with zero timer scheduling overhead.
 func mountToolCallIcon(
-	readIcon func() *ui.SVG,
+	icon *ui.SVG,
 	readInkKey func() s.Color,
 	resolvePaintInk func(*ui.Painter, *theme.Tokens) s.Color,
 	readRunning func() bool,
@@ -32,74 +32,106 @@ func mountToolCallIcon(
 		s.NoShrink(true),
 	).IgnoreInput(splitLayer).AccessHidden(true)
 
-	fp := mount.NewFramePacer(env.c, canvas)
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	var (
-		core    cardcore.IconMotion
-		curIcon *ui.SVG
-		curAnim *icons.Animated
-	)
-
-	type iconStepKey struct {
-		icon    *ui.SVG
-		ink     s.Color
-		running bool
-		hovered bool
-		instant bool
-		tok     *theme.Tokens
+	if icon == nil {
+		return canvas
 	}
 
-	initialized := false
-	prevPhase := cardcore.IconIdle
-	readers.WatchSnapshot(func() iconStepKey {
-		return iconStepKey{
-			icon:    readIcon(),
-			ink:     readInkKey(),
-			running: readRunning(),
-			hovered: readHovered(),
-			instant: env.paused(),
-			tok:     env.tokens.Get(),
+	alive := true
+	ui.OnCleanup(func() {
+		alive = false
+		canvas = ui.Element{}
+	})
+
+	anim, hasMotion := icons.AnimatedFor(icon)
+	if !hasMotion {
+		var (
+			initialized bool
+			lastInk     uint64
+			lastStamp   uint64
+			rev         uint64
+		)
+		readers.WatchUint64(func() uint64 {
+			ink := packColor(readInkKey())
+			stamp := paintutil.TokenStamp(env.tokens.Get())
+			if !initialized || ink != lastInk || stamp != lastStamp {
+				lastInk, lastStamp = ink, stamp
+				rev++
+			}
+			return rev
+		}, func(_, _ uint64) {
+			if initialized && alive && env.inView.Peek() && !env.winHidden.Peek() && canvas.Valid() {
+				canvas.Repaint()
+			}
+			initialized = true
+		})
+		canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+			if r.W <= 0 || r.H <= 0 || !paintutil.VisibleOverlap(r, p.Visible()) {
+				return
+			}
+			tok := paintutil.PainterTokens(p.Theme(), env.tokens.Peek())
+			p.Icon(icon, r, resolvePaintInk(p, tok))
+		})
+		return canvas
+	}
+
+	fp := mount.NewFramePacer(env.ctx(), canvas)
+	var core cardcore.IconMotion
+
+	var (
+		initialized   bool
+		prevPhase     = cardcore.IconIdle
+		lastInk       uint64
+		lastRunning   bool
+		lastHovered   bool
+		lastInstant   bool
+		lastDis       bool
+		lastStamp     uint64
+		visualChanged bool
+		onlyEnterDis  bool
+		rev           uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		ink := packColor(readInkKey())
+		running := readRunning()
+		hovered := readHovered()
+		dis := env.disabled.Get()
+		instant := env.paused()
+		stamp := paintutil.TokenStamp(env.tokens.Get())
+		vis := ink != lastInk || stamp != lastStamp
+		otherChanged := vis || running != lastRunning || hovered != lastHovered || (instant != lastInstant && dis == lastDis)
+		if !initialized || otherChanged || dis != lastDis {
+			visualChanged = vis
+			onlyEnterDis = !otherChanged && dis && !lastDis
+			lastInk, lastRunning, lastHovered, lastInstant, lastDis, lastStamp = ink, running, hovered, instant, dis, stamp
+			rev++
 		}
-	}, func(k, prev iconStepKey) {
+		return rev
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
-		iconChanged := curIcon != k.icon
-		curIcon = k.icon
-		visualChanged := iconChanged || k.ink != prev.ink || k.tok != prev.tok
-		if k.icon == nil {
-			curAnim = nil
-			core.Step(false, false, k.instant, iconChanged, k.running, k.hovered, time.Time{}, 0, 0, 0)
+		if lastInstant || (env.syncDisabled != nil && env.syncDisabled()) {
+			core.Step(true, true, true, false, lastRunning, lastHovered, time.Time{}, 0, 0, 0)
 			fp.Cancel()
-			if initialized && env.inView.Peek() && !env.winHidden.Peek() && (visualChanged || prevPhase != cardcore.IconIdle) && canvas.Valid() {
+			if initialized && !onlyEnterDis && env.inView.Peek() && !env.winHidden.Peek() && (visualChanged || prevPhase != cardcore.IconIdle) && canvas.Valid() {
 				canvas.Repaint()
 			}
 			prevPhase = cardcore.IconIdle
 			initialized = true
 			return
 		}
-		anim, hasMotion := icons.AnimatedFor(k.icon)
-		curAnim = anim
-		if !hasMotion || k.instant || (env.syncDisabled != nil && env.syncDisabled()) {
-			core.Step(true, hasMotion, true, iconChanged, k.running, k.hovered, time.Time{}, 0, 0, 0)
-			fp.Cancel()
-			if initialized && env.inView.Peek() && !env.winHidden.Peek() && (visualChanged || prevPhase != cardcore.IconIdle) && canvas.Valid() {
-				canvas.Repaint()
-			}
-			prevPhase = cardcore.IconIdle
-			initialized = true
+		ctx := env.ctx()
+		if ctx == nil {
 			return
 		}
-		now := env.c.Now()
+		now := ctx.Now()
 		loopPeriod := anim.LoopPeriod()
 		hoverDur := anim.HoverDuration()
 		var settleDur time.Duration
-		if phase, needSettle := core.PrepareSettle(true, true, false, iconChanged, k.running, now, loopPeriod); needSettle {
+		if phase, needSettle := core.PrepareSettle(true, true, false, false, lastRunning, now, loopPeriod); needSettle {
 			settleDur = anim.SettleDuration(phase)
 		}
-		phase := core.Step(true, true, false, iconChanged, k.running, k.hovered, now, loopPeriod, hoverDur, settleDur)
+		phase := core.Step(true, true, false, false, lastRunning, lastHovered, now, loopPeriod, hoverDur, settleDur)
 		if phase == cardcore.IconIdle {
 			fp.Cancel()
 		}
@@ -111,8 +143,8 @@ func mountToolCallIcon(
 	})
 
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		icon := curIcon
-		if icon == nil {
+		ctx := env.ctx()
+		if ctx == nil || r.W <= 0 || r.H <= 0 {
 			fp.Cancel()
 			return
 		}
@@ -124,20 +156,20 @@ func mountToolCallIcon(
 			core.Pause()
 			return
 		}
-		if curAnim == nil || p.Disabled() || env.pausedPeek() || !paintutil.PaintActive(env.c, r, clip) {
+		if p.Disabled() || env.pausedPeek() || !paintutil.PaintActive(ctx, r, clip) {
 			fp.Cancel()
 			core.Pause()
 			p.Icon(icon, r, ink)
 			return
 		}
-		sample := core.Sample(p.Now(), curAnim.LoopPeriod(), curAnim.HoverDuration())
+		sample := core.Sample(p.Now(), anim.LoopPeriod(), anim.HoverDuration())
 		switch sample.Phase {
 		case cardcore.IconRunning:
-			curAnim.Paint(p, r, ink, sample.PhaseVal, false)
+			anim.Paint(p, r, ink, sample.PhaseVal, false)
 		case cardcore.IconSettling:
-			curAnim.PaintSettle(p, r, ink, sample.SettleFrom, sample.Progress)
+			anim.PaintSettle(p, r, ink, sample.SettleFrom, sample.Progress)
 		case cardcore.IconHovering:
-			curAnim.Paint(p, r, ink, sample.PhaseVal, true)
+			anim.Paint(p, r, ink, sample.PhaseVal, true)
 		default:
 			fp.Cancel()
 			p.Icon(icon, r, ink)

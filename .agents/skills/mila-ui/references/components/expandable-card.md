@@ -21,14 +21,14 @@ Collapsible disclosure cards and flat accordion sections (`ExpandableCard`) that
 
 ## State, Identity & Host Ownership
 
-- Chain `.Key(...)` on `card.ExpandableCard` among siblings and retain `expanded` (`*ui.Signal[bool]`) on the host model (`nil` keeps details open without a disclosure toggle).
+- Chain `.Key(...)` on `card.ExpandableCard` among siblings and retain `expanded` (`*ui.Signal[bool]`) on the host model (`nil` keeps details open without a disclosure toggle). Wrap in `ui.DynamicOn` when switching `expanded` or structural options (`Flat`, `OverviewStyle`, `Width`, `ExpandedWidth`, `LeadingDisclosure`, `RevealActions`) while mounted.
 - No public `Close()` method exists for `card.ExpandableCard`; unmount cleanup runs automatically and folded children retain native state via `Hidden` without receiving layout space, input, or accessibility focus.
-- The host owns `expanded` and all slot callbacks (`Leading`, `Summary`, `Actions`, `Overview`, `Footer`, and `content`), which build synchronously at mount. For reactive updates, use the `*Func` fields on `ExpandableCardOptions` (`ExpandedFunc`, `TitleFunc`, `DescriptionFunc`, `IconFunc`, `LeadingFunc`, `SummaryFunc`, `ActionsFunc`, `OverviewFunc`, `FooterFunc`, `ContentFunc`, `WidthFunc`, `ExpandedWidthFunc`, `FlatFunc`, `OverviewStyleFunc`, `LeadingDisclosureFunc`, `RevealActionsFunc`, `DisabledFunc`, `ReduceMotionFunc`); reactive `*Func` overrides take precedence over static counterparts and never fall back to static values when returning `nil`.
+- The host owns `expanded` and all slot callbacks (`Leading`, `Summary`, `Actions`, `Overview`, `Footer`, and `content`), which build synchronously at mount. `Title` and `Description` accept `prop.Text` (`func() string`, via `prop.Str` or a signal getter). Disable the card via native `Element.Disabled` on the returned `ui.Element` or an ancestor, and control reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 
 ## Key Contracts & Pitfalls
 
 - Pressing `Escape` from inside an expanded card collapses it and returns focus to the card header.
-- Set `ExpandableCardOptions.ExpandedWidth` only when an expanded framed card should morph wider than `Width`; omit `ExpandedWidth` to keep column width stable (`Flat: true` ignores `ExpandedWidth`). Set `ExpandableCardOptions.ReduceMotion` / `ReduceMotionFunc` to snap disclosure height and width changes immediately alongside system reduced motion.
+- Set `ExpandableCardOptions.ExpandedWidth` only when an expanded framed card should morph wider than `Width`; omit `ExpandedWidth` to keep column width stable (`Flat: true` ignores `ExpandedWidth`). Reduced motion (`theme.WithReducedMotion` or system reduced motion) snaps disclosure height and width changes immediately.
 - `ExpandableCardOptions.RevealActions: true` hides header `Actions` until header hover or focus-within while preserving layout width—leave it `false` while an action popup or active control is open.
 - `card.OverviewStrip` applies to framed cards (`Flat: false`), giving `Overview` its own inset surface and top divider independent of header disclosure.
 

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestFlatHeaderRevealedActionKeepsLayoutAndIndependentKeyboardIntent(t *testing.T) {
@@ -17,7 +18,7 @@ func TestFlatHeaderRevealedActionKeepsLayoutAndIndependentKeyboardIntent(t *test
 	calls := 0
 	h := testkit.New(t, func() {
 		card.ExpandableCard(open, card.ExpandableCardOptions{
-			Title: "Changes", Flat: true, LeadingDisclosure: true, RevealActions: true,
+			Title: prop.Str("Changes"), Flat: true, LeadingDisclosure: true, RevealActions: true,
 			Actions: func() { button.Button("Search", button.Options{}).OnClick(func() { calls++ }) },
 		}, func() { ui.Text("Files") }).Style(s.Width(300))
 	}, testkit.WithSize(360, 160))
@@ -52,7 +53,7 @@ func TestRevealActionsKeyboardReachableWithoutDisclosureAndDisabledSafe(t *testi
 			ui.Button("Before")
 			ui.Column().Style(s.Width(s.Fill)).Disabled(disabled).Children(func() {
 				card.ExpandableCard(nil, card.ExpandableCardOptions{
-					Title: "Artifacts", Flat: true, RevealActions: true,
+					Title: prop.Str("Artifacts"), Flat: true, RevealActions: true,
 					Actions: func() {
 						button.Button("Filter", button.Options{}).OnClick(func() { calls++ })
 					},

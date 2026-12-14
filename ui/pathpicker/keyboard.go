@@ -8,37 +8,40 @@ import (
 )
 
 func applyKeyboardDirJump(
+	h *binding,
 	k ui.TextKey,
-	state *State,
-	o Options,
 	style pathcore.Style,
 	targetDir string,
 	isInlineInput bool,
 ) {
+	state := h.state
 	nextText := pathcore.WithTrailingSep(targetDir, style)
-	state.navigateTo(targetDir, style, false, false, o.OnLoadDirectory)
-	if !o.host.allowed() {
+	state.navigateTo(targetDir, style, false, false, h.opts.OnLoadDirectory)
+	if !h.allowed() {
 		return
 	}
 	state.inputText = nextText
 	state.lastInputText = nextText
-	o.host.editor.ReplaceText(0, utf8.RuneCountInString(k.Text()), nextText)
+	if h.editor != nil {
+		h.editor.ReplaceText(0, utf8.RuneCountInString(k.Text()), nextText)
+	}
 	state.setCaretToEnd(nextText)
 	if isInlineInput {
 		state.popupOpen = true
-
 		state.popupDismissed = false
 		state.dismissedText = ""
 	}
 }
 
 func (sess *pickerSession) handleTextKey(
+	h *binding,
 	k ui.TextKey,
-	state *State,
-	o Options,
 	selStart, selEnd int,
 	isInlineInput bool,
 ) bool {
+	state := h.state
+	o := h.opts.Options
+
 	// Never intercept Left/Right arrows — native text caret editing always stays intact.
 	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight {
 		return false
@@ -51,7 +54,6 @@ func (sess *pickerSession) handleTextKey(
 		if isInlineInput {
 			if state.popupOpen {
 				state.popupOpen = false
-
 				state.popupDismissed = true
 				state.dismissedText = k.Text()
 				return true
@@ -97,7 +99,7 @@ func (sess *pickerSession) handleTextKey(
 			return false
 		}
 		if folder := sess.activeFolder(); folder != "" && k.Text() == sess.buildText {
-			applyKeyboardDirJump(k, state, o, sess.style, folder, isInlineInput)
+			applyKeyboardDirJump(h, k, sess.style, folder, isInlineInput)
 			return true
 		}
 		return false
@@ -111,7 +113,7 @@ func (sess *pickerSession) handleTextKey(
 			leaf := pathcore.BaseName(liveText, sess.style)
 			if leaf != "." && leaf != ".." {
 				if parent, exited, ok := pathcore.StepUpSegment(pathcore.WithTrailingSep(sess.parts.Dir, sess.style), sess.style, false); ok {
-					applyKeyboardDirJump(k, state, o, sess.style, parent, isInlineInput)
+					applyKeyboardDirJump(h, k, sess.style, parent, isInlineInput)
 					state.pendingReturnPath = exited
 					state.pendingReturnDir = state.currentDir
 					return true
@@ -132,10 +134,14 @@ func (sess *pickerSession) activeFolder() string {
 
 // A native submit can follow an edit in the same input batch. By the time
 // the notice runs, the binding includes that edit and the rows may be stale.
-func (sess *pickerSession) submit(state *State, o Options, isInlineInput bool) {
+func (sess *pickerSession) submit(h *binding, isInlineInput bool) {
+	state := h.state
+	o := h.opts.Options
 	if state.inputText != sess.buildText {
-		next := prepareSession(state, o, isInlineInput)
-		if !o.host.allowed() {
+		v := h.view.Peek()
+		next := prepareSession(state, o, v.homePath, v.shortcuts, v.favorites, isInlineInput)
+		ui.Flush()
+		if !h.allowed() {
 			return
 		}
 		*sess = next
@@ -143,7 +149,8 @@ func (sess *pickerSession) submit(state *State, o Options, isInlineInput bool) {
 	if sess.target.EnterDrills && sess.target.DrillPath != "" {
 		nextText := pathcore.WithTrailingSep(sess.target.DrillPath, sess.style)
 		state.navigateTo(sess.target.DrillPath, sess.style, false, false, o.OnLoadDirectory)
-		if !o.host.allowed() {
+		ui.Flush()
+		if !h.allowed() {
 			return
 		}
 		state.inputText = nextText
@@ -158,6 +165,6 @@ func (sess *pickerSession) submit(state *State, o Options, isInlineInput bool) {
 		if isInlineInput && state.inputText != sess.target.Path {
 			state.setCaretToEnd(sess.target.Path)
 		}
-		confirmItem(state, o, sess.style, sess.target.Path, sess.target.IsDir, sess.target.WillCreate, isInlineInput)
+		confirmItem(h, sess.style, sess.target.Path, sess.target.IsDir, sess.target.WillCreate, isInlineInput)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -225,9 +226,9 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 							})
 							return
 						}
-						card.ToolCall(nil, card.ToolCallOptions{StyleFunc: prefs.readCardStyle, Name: name, Icon: effect.icon, IconColorFunc: prefs.iconColor(effect.category), BusyIconAccentFunc: accent.Get, Summary: galleryText(c.Locale(), effect.caption),
-							StatusFunc: func() string { return galleryText(c.Locale(), ternaryStr(busy(), "callBusy", "callEffectIdle")) }, BusyFunc: busy, HideStatusText: true, CompactionField: effect.name == "callHeadCompactName",
-							RetryField: effect.name == "callHeadRetryName", RecapBeam: effect.name == "callHeadRecapName"})
+						prefs.mountToolCall(effect.category, nil, card.ToolCallOptions{Name: prop.Str(name), Icon: effect.icon, BusyIconAccent: accent.Get, Summary: prop.Str(galleryText(c.Locale(), effect.caption)),
+							Status: func() string { return galleryText(c.Locale(), ternaryStr(busy(), "callBusy", "callEffectIdle")) }, Busy: busy, HideStatusText: prop.True, CompactionField: prop.Flag(effect.name == "callHeadCompactName"),
+							RetryField: prop.Flag(effect.name == "callHeadRetryName"), RecapBeam: prop.Flag(effect.name == "callHeadRecapName")})
 					})
 					label := galleryText(c.Locale(), "callEffectPlay", map[string]any{"name": name})
 					button.IconButton(label, icons.Play(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(label).OnClick(func() {
@@ -240,10 +241,9 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 				})
 			}
 		}
-		card.ToolGroup(group, card.ToolGroupOptions{
-			StyleFunc: prefs.readGroupStyle,
-			Header:    card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), Succeeded: true, HideStatusText: true},
-			Rows:      func() { renderRows(false) },
+		prefs.mountToolGroup("", group, card.ToolGroupOptions{
+			Header: card.ToolCallOptions{Name: prop.Str(galleryText(c.Locale(), "callGroupName")), Icon: icons.Layers(), Succeeded: prop.True, HideStatusText: prop.True},
+			Rows:   func() { renderRows(false) },
 		})
 		renderRows(true)
 
@@ -263,14 +263,13 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 					Label: func() string { return galleryText(c.Locale(), "callEffectMarkerOnly") },
 				})
 			})
-			card.ToolGroup(transitionGroup, card.ToolGroupOptions{
-				StyleFunc: prefs.readGroupStyle,
+			prefs.mountToolGroup("", transitionGroup, card.ToolGroupOptions{
 				Header: card.ToolCallOptions{
-					Name:           galleryText(c.Locale(), "callEffectTransitionGroup"),
+					Name:           prop.Str(galleryText(c.Locale(), "callEffectTransitionGroup")),
 					Icon:           icons.CheckCheck(),
-					BusyFunc:       func() bool { return handoffs.Get() > 0 },
-					SucceededFunc:  func() bool { return handoffs.Get() == 0 },
-					HideStatusText: true,
+					Busy:           func() bool { return handoffs.Get() > 0 },
+					Succeeded:      func() bool { return handoffs.Get() == 0 },
+					HideStatusText: prop.True,
 				},
 				Rows: func() {
 					for i, sc := range handoffScenarios {
@@ -283,30 +282,29 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 							}
 							return min(scenario.duration, now.Sub(d.handoffStarts[idx]))
 						})
+						scenarioName := galleryText(c.Locale(), scenario.toolKey)
 						o := toolReceipt(func() card.ToolCallOptions {
 							elapsed := elapsedTime.Get()
 							running := elapsed < scenario.duration
 							o := card.ToolCallOptions{
-								StyleFunc:              prefs.readCardStyle,
-								Name:                   galleryText(c.Locale(), scenario.toolKey),
-								Icon:                   scenario.icon(),
-								IconColorFunc:          prefs.iconColor(scenario.category),
-								BusyIconAccentFunc:     accent.Get,
-								Elapsed:                toolCallElapsed(elapsed),
-								ActivityMarkerOnlyFunc: marker.Get,
+								Name:               prop.Str(scenarioName),
+								Icon:               scenario.icon(),
+								BusyIconAccent:     accent.Get,
+								Elapsed:            prop.Str(toolCallElapsed(elapsed)),
+								ActivityMarkerOnly: marker.Get,
 							}
 							if running {
-								o.Busy = true
-								o.Summary = galleryText(c.Locale(), scenario.runSummary)
-								o.Status = galleryText(c.Locale(), "callBusy")
+								o.Busy = prop.True
+								o.Summary = prop.Str(galleryText(c.Locale(), scenario.runSummary))
+								o.Status = prop.Str(galleryText(c.Locale(), "callBusy"))
 								// Rows with visible terminal status pills also show the live
 								// status word so readers can inspect status-pill text rolling.
-								o.HideStatusText = scenario.outcome == "completed"
+								o.HideStatusText = prop.Flag(scenario.outcome == "completed")
 							} else {
-								o.Summary = galleryText(c.Locale(), scenario.endSummary)
-								o.Status = galleryText(c.Locale(), scenario.endStatus)
+								o.Summary = prop.Str(galleryText(c.Locale(), scenario.endSummary))
+								o.Status = prop.Str(galleryText(c.Locale(), scenario.endStatus))
 								applyToolCallOutcome(&o, scenario.outcome)
-								o.HideStatusText = scenario.outcome == "completed"
+								o.HideStatusText = prop.Flag(scenario.outcome == "completed")
 							}
 							return o
 						})
@@ -326,9 +324,9 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 						}
 						ui.Row().Key(scenario.id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-								card.ToolCall(expanded, o)
+								prefs.mountToolCall(scenario.category, expanded, o)
 							})
-							replayLabel := galleryText(c.Locale(), "callEffectReplayRow", map[string]any{"name": o.Name + " " + scenario.id})
+							replayLabel := galleryText(c.Locale(), "callEffectReplayRow", map[string]any{"name": scenarioName + " " + scenario.id})
 							button.IconButton(replayLabel, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(replayLabel).OnClick(func() {
 								d.handoffPending[idx] = true
 								tick()
@@ -373,16 +371,14 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 				tokens := theme.TokensOf()
 				ui.Text(galleryText(c.Locale(), "callEffectIconsHint")).Style(s.FontSize(12), paintutil.MutedText(tokens))
 			})
-			card.ToolGroup(iconGroup, card.ToolGroupOptions{
-				StyleFunc: prefs.readGroupStyle,
+			prefs.mountToolGroup("system", iconGroup, card.ToolGroupOptions{
 				Header: card.ToolCallOptions{
-					Name:               galleryText(c.Locale(), "callEffectIconGroup"),
-					Icon:               icons.Layers(),
-					IconColorFunc:      prefs.iconColor("system"),
-					BusyIconAccentFunc: accent.Get,
-					BusyFunc:           running.Get,
-					SucceededFunc:      inverted(running),
-					HideStatusText:     true,
+					Name:           prop.Str(galleryText(c.Locale(), "callEffectIconGroup")),
+					Icon:           icons.Layers(),
+					BusyIconAccent: accent.Get,
+					Busy:           running.Get,
+					Succeeded:      inverted(running),
+					HideStatusText: prop.True,
 				},
 				Rows: func() {
 					for i, item := range semanticIconRows {
@@ -392,18 +388,16 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 						name := galleryText(c.Locale(), row.toolKey)
 						ui.Row().Key(row.id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-								card.ToolCall(nil, card.ToolCallOptions{
-									StyleFunc:              prefs.readCardStyle,
-									Name:                   name,
-									Icon:                   row.icon(),
-									IconColorFunc:          prefs.iconColor(row.category),
-									BusyIconAccentFunc:     accent.Get,
-									Summary:                galleryText(c.Locale(), row.summaryKey),
-									StatusFunc:             func() string { return galleryText(c.Locale(), ternaryStr(busy.Get(), "callBusy", "callDone")) },
-									BusyFunc:               busy.Get,
-									SucceededFunc:          inverted(busy),
-									HideStatusText:         true,
-									ActivityMarkerOnlyFunc: marker.Get,
+								prefs.mountToolCall(row.category, nil, card.ToolCallOptions{
+									Name:               prop.Str(name),
+									Icon:               row.icon(),
+									BusyIconAccent:     accent.Get,
+									Summary:            prop.Str(galleryText(c.Locale(), row.summaryKey)),
+									Status:             func() string { return galleryText(c.Locale(), ternaryStr(busy.Get(), "callBusy", "callDone")) },
+									Busy:               busy.Get,
+									Succeeded:          inverted(busy),
+									HideStatusText:     prop.True,
+									ActivityMarkerOnly: marker.Get,
 								})
 							})
 							label := func() string {

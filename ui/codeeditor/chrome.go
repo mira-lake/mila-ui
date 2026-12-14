@@ -18,107 +18,136 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (v *view) header() {
-	tok := theme.TokensOf()
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(36), s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
-		ui.Icon(icons.FileCode()).Style(s.Size(14), s.TextColor(s.Palette.TextMuted), s.Shrink(0)).AccessHidden(true)
-		truncate := s.Of(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Overflow(s.Clip))
-		ui.Text(v.title).Style(truncate, paintutil.BodySize(tok), s.FontWeight(s.Medium), s.Grow(1)).Tooltip(v.title)
-		language := func() string {
-			v.revision()
-			if b := v.st.Buffer; b != nil {
-				if l := b.Language(); l != nil {
-					return l.Name
-				}
+func renderHeader(v *view) {
+	language := func() string {
+		v.revision()
+		if b := v.st.Buffer; b != nil {
+			if l := b.Language(); l != nil {
+				return l.Name
 			}
-			return v.text("codeBlockPlain")
 		}
-		ui.Text(language).Style(truncate, paintutil.CaptionSize(tok), s.TextColor(s.Palette.TextMuted), s.MaxWidth(90)).Tooltip(language)
-		if v.o.Actions != nil {
-			ui.Row().Style(s.Gap(2), s.Shrink(0)).Children(v.o.Actions)
+		return v.text("codeBlockPlain")
+	}
+	var saveSlot func()
+	if v.o.OnSave != nil {
+		saveSlot = func() {
+			v.tool("codeEditorSave", icons.Save(), func() bool { return v.saveDisabled() || !v.modified.Get() }, func() { v.save() })
 		}
-		if v.o.OnSave != nil {
-			v.tool("codeEditorSave", icons.Save(), func() bool { return v.saveDisabled() || !v.modified.Get() }, v.save)
+	}
+	codechrome.Header(codechrome.HeaderOptions{
+		Title:     func() string { return v.title() },
+		Subtitle:  language,
+		NoDivider: true,
+		Leading: func() {
+			ui.Icon(icons.FileCode()).Style(s.Size(14), s.TextColor(s.Palette.TextMuted), s.Shrink(0)).AccessHidden(true)
+		},
+		Tools:   v.o.Actions,
+		Actions: saveSlot,
+	}).Disabled(v.inputDisabled.Get)
+}
+
+func (v *view) allowTool(b ui.Element) func() bool {
+	sentinel := paintutil.DisabledProbe(b)
+	rejected := mount.GuardTargetRelease(b, nil, func() func() bool {
+		ui.Flush()
+		atGen := v.generation
+		atOwner := owner{v.st.Buffer, v.revisionPeek()}
+		atAvail := v.available()
+		return func() bool {
+			ui.Flush()
+			return atAvail &&
+				v.available() &&
+				v.generation == atGen &&
+				v.owner == atOwner &&
+				!paintutil.DisabledNow(b, sentinel)
 		}
 	})
+	return func() bool {
+		if rejected() {
+			return false
+		}
+		ui.Flush()
+		return b.Valid() && v.available() && !paintutil.DisabledNow(b, sentinel)
+	}
 }
 
-func (v *view) guard(b ui.Element) func() bool {
-	return mount.GuardPress(b, v.probe, func() uint64 { return v.generation }, func() bool {
-		return !v.available()
-	}).AllowClick
-}
-
-func (v *view) tool(label string, glyph *ui.SVG, disabled func() bool, run func()) ui.Element {
-	b := codechrome.QuietTool(func() string { return v.text(label) }, glyph)
+func (v *view) tool(labelKey string, glyph *ui.SVG, disabled func() bool, run func()) ui.Element {
+	b := codechrome.QuietTool(i18n.Live(v.c, labelKey), glyph)
 	if disabled != nil {
 		b.Disabled(disabled)
 	}
-	allow := v.guard(b)
+	allow := v.allowTool(b)
 	return b.OnClick(func() {
-		if allow() && (disabled == nil || !disabled()) {
+		if allow() && (disabled == nil || !ui.Untrack(disabled)) {
 			run()
 		}
 	})
 }
 
-func (v *view) panelButton(label string, cmd editor.Command, on func() bool, toggle func(editor.Command)) {
+func (v *view) panelButton(labelKey string, cmd editor.Command, on func() bool, toggle func(editor.Command)) {
 	var disabled func() bool
 	glyph := icons.Search()
 	switch cmd {
 	case editor.FindReplace:
 		glyph = icons.Replace()
-		disabled = v.readOnly
+		disabled = func() bool { return v.readOnly() }
 	case editor.GoToLine:
 		glyph = icons.ListStart()
 	}
-	b := v.tool(label, glyph, disabled, func() { toggle(cmd) }).Checked(on).Expanded(on)
+	b := v.tool(labelKey, glyph, disabled, func() { toggle(cmd) }).Checked(on).Expanded(on)
 	codechrome.StyleActiveToolWhen(b, on, .1)
 }
 
-func (v *view) toolbar() {
+func renderToolbar(v *view) {
 	st := v.st
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(32), s.Padding(3, 8), s.Gap(2), s.Wrap(true), s.Align(s.Center)).Children(func() {
-		v.tool("codeEditorUndo", icons.Undo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanUndo() }, func() { st.Run(editor.Undo) })
-		v.tool("codeEditorRedo", icons.Redo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanRedo() }, func() { st.Run(editor.Redo) })
-		v.panelTools()
-		toggle := func(key string, glyph *ui.SVG, active func() bool, change func()) {
-			on := func() bool { v.revision(); v.changed.Get(); return active() }
-			b := v.tool(key, glyph, nil, func() {
-				change()
-				st.Refresh()
-				v.changed.Set(v.changed.Peek() + 1)
-			}).Checked(on)
-			codechrome.StyleActiveToolWhen(b, on, .1)
-		}
-		toggle("codeBlockWrap", icons.WrapText(), func() bool { return st.SoftWrap }, func() { st.SoftWrap = !st.SoftWrap })
-		toggle("codeBlockNumbers", icons.ListOrdered(), func() bool { return st.LineNumbers != editor.LineNumbersOff }, func() {
-			if st.LineNumbers == editor.LineNumbersOff {
-				st.LineNumbers = v.numbers
-			} else {
-				v.numbers = st.LineNumbers
-				st.LineNumbers = editor.LineNumbersOff
+	ui.Row().
+		Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(32), s.Padding(3, 8), s.Gap(2), s.Wrap(true), s.Align(s.Center)).
+		Disabled(v.inputDisabled.Get).
+		Children(func() {
+			v.tool("codeEditorUndo", icons.Undo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanUndo() }, func() { st.Run(editor.Undo) })
+			v.tool("codeEditorRedo", icons.Redo2(), func() bool { return v.readOnly() || !v.version.Get().buffer.CanRedo() }, func() { st.Run(editor.Redo) })
+			v.panelTools()
+			toggle := func(key string, glyph *ui.SVG, active func() bool, change func()) {
+				on := func() bool { v.revision(); v.changed.Get(); return active() }
+				b := v.tool(key, glyph, nil, func() {
+					change()
+					st.Refresh()
+					v.changed.Set(v.changed.Peek() + 1)
+				}).Checked(on)
+				codechrome.StyleActiveToolWhen(b, on, .1)
+			}
+			toggle("codeBlockWrap", icons.WrapText(), func() bool { return st.SoftWrap }, func() { st.SoftWrap = !st.SoftWrap })
+			toggle("codeBlockNumbers", icons.ListOrdered(), func() bool { return st.LineNumbers != editor.LineNumbersOff }, func() {
+				if st.LineNumbers == editor.LineNumbersOff {
+					st.LineNumbers = v.numbers
+				} else {
+					v.numbers = st.LineNumbers
+					st.LineNumbers = editor.LineNumbersOff
+				}
+			})
+			noFolding := func() bool { v.revision(); return st.NoFolding }
+			v.tool("codeEditorFoldAll", icons.FoldVertical(), noFolding, func() { st.Run(editor.FoldAll) })
+			v.tool("codeEditorUnfoldAll", icons.UnfoldVertical(), noFolding, func() { st.Run(editor.UnfoldAll) })
+			if v.o.Copy {
+				renderCopyTool(v)
 			}
 		})
-		noFolding := func() bool { v.revision(); return st.NoFolding }
-		v.tool("codeEditorFoldAll", icons.FoldVertical(), noFolding, func() { st.Run(editor.FoldAll) })
-		v.tool("codeEditorUnfoldAll", icons.UnfoldVertical(), noFolding, func() { st.Run(editor.UnfoldAll) })
-		ui.Show(func() bool { return readers.Resolve(v.o.Copy, v.o.CopyFunc) }, v.copyTool)
-	})
 }
 
-func (v *view) copyTool() {
+func renderCopyTool(v *view) {
 	style := button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true}
-	// The button reads its label and glyph before Bind can attach the receipt.
 	status := ui.NewSignal(clipboard.Idle).OwnedWrite()
+	idle := i18n.Live(v.c, "codeEditorCopy")
+	copied := i18n.Live(v.c, "codeEditorCopied")
+	failed := i18n.Live(v.c, "copyFailed")
 	label := func() string {
 		switch status.Get() {
 		case clipboard.Succeeded:
-			return v.text("codeEditorCopied")
+			return copied()
 		case clipboard.Failed:
-			return v.text("copyFailed")
+			return failed()
 		}
-		return v.text("codeEditorCopy")
+		return idle()
 	}
 	glyph := func() *ui.SVG {
 		switch status.Get() {
@@ -131,32 +160,39 @@ func (v *view) copyTool() {
 	}
 	b := button.Button(label, button.Options{Style: style, Icon: glyph}).KeepFocus()
 	receipt := clipboard.Bind(b, func() string { return v.st.Buffer.String() }, clipboard.Options[*source]{
-		Source: v.version, Duration: 2 * time.Second, Allow: v.guard(b),
+		Source:   v.version,
+		Duration: 2 * time.Second,
+		Allow:    v.allowTool(b),
 	})
-	readers.WatchSnapshot(receipt.Get, func(next, _ clipboard.Status) { status.Set(next) })
+	readers.WatchInt(func() int { return int(receipt.Get()) }, func(next, _ int) {
+		status.Set(clipboard.Status(next))
+	})
 	codechrome.StyleActiveToolWhen(b, func() bool { return status.Get() == clipboard.Succeeded }, .1)
 }
 
-func (v *view) status() {
+func renderStatus(v *view) {
 	tok := theme.TokensOf()
 	caption := s.Of(paintutil.CaptionSize(tok), s.TextColor(s.Palette.TextMuted))
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(26), s.Padding(3, 8), s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Text(func() string {
-			if v.readOnly() {
-				return v.text("codeEditorReadOnly")
-			}
-			if v.modified.Get() {
-				return v.text("codeEditorModified")
-			}
-			return v.text("codeEditorUnmodified")
-		}).Role(ui.RoleStatus).Style(caption)
-		ui.Spacer()
-		ui.Text(func() string {
-			v.revision()
-			pos := v.st.CursorPos()
-			line := v.st.Buffer.Line(pos.Line)
-			column := utf8.RuneCountInString(line[:min(max(0, pos.Col), len(line))])
-			return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "codeEditorPosition", map[string]any{"line": pos.Line + 1, "column": column + 1})
-		}).Style(caption, s.SingleLine(true))
-	})
+	ui.Row().
+		Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(26), s.Padding(3, 8), s.Gap(8), s.Align(s.Center)).
+		Disabled(v.inputDisabled.Get).
+		Children(func() {
+			ui.Text(func() string {
+				if v.readOnly() {
+					return v.text("codeEditorReadOnly")
+				}
+				if v.modified.Get() {
+					return v.text("codeEditorModified")
+				}
+				return v.text("codeEditorUnmodified")
+			}).Role(ui.RoleStatus).Style(caption)
+			ui.Spacer()
+			ui.Text(func() string {
+				v.revision()
+				pos := v.st.CursorPos()
+				line := v.st.Buffer.Line(pos.Line)
+				column := utf8.RuneCountInString(line[:min(max(0, pos.Col), len(line))])
+				return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "codeEditorPosition", map[string]any{"line": pos.Line + 1, "column": column + 1})
+			}).Style(caption, s.SingleLine(true))
+		})
 }

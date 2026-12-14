@@ -48,6 +48,8 @@ func (s *State) ensureDialogDraft(currentValue string, style pathcore.Style) *St
 		d.dir.Reset()
 		d.entries = nil
 		d.ranked = nil
+		d.rowKeys = nil
+		d.rowIndex = nil
 		d.rankedVer = 0
 		d.cache.Reset()
 		d.closed = false

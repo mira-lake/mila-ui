@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -65,30 +66,27 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 		view.Status = outcome
 		statusKey := inventoryStatus(view)
 		o := card.ToolCallOptions{
-			StyleFunc: prefs.readCardStyle,
-			NameWidth: width, Name: text("callHeadPermissionName"), Icon: icons.Shield(), IconColorFunc: prefs.iconColor("interaction"), BusyIconAccentFunc: prefs.readBusyAccent,
-			Summary: m.headerSummary(c.Locale()), Status: text(statusKey), CompactStatus: toolCallCompactStatus(c.Locale(), statusKey),
-			Detail: func() {
-				description := m.approval.Reason
-				if description == "" {
-					description = text("callApprovalDescription")
-				}
-				proposal := permissionProposal{
-					description: description, targetLabel: text("callApprovalDirectory"), target: m.Execution.Item.Cwd,
-					title: text("callApprovalCommandBlock"), language: "sh", body: m.approval.Prompt, wrap: true,
-				}
-				proposal.render(row)
-			},
+			NameWidth: width, Name: prop.Str(text("callHeadPermissionName")), Icon: icons.Shield(), BusyIconAccent: prefs.readBusyAccent,
+			Summary: prop.Str(m.headerSummary(c.Locale())), Status: prop.Str(text(statusKey)), CompactStatus: prop.Str(toolCallCompactStatus(c.Locale(), statusKey)),
 		}
 		applyToolCallOutcome(&o, outcome)
 		return o
 	})
-	o.ActionsFunc = func() func() {
-		outcome := status.Get()
-		if !open.Get() || outcome != "pending" && !allowReplay {
-			return nil
+	o.Detail = func() {
+		description := m.approval.Reason
+		if description == "" {
+			description = text("callApprovalDescription")
 		}
-		return func() {
+		proposal := permissionProposal{
+			description: description, targetLabel: text("callApprovalDirectory"), target: m.Execution.Item.Cwd,
+			title: text("callApprovalCommandBlock"), language: "sh", body: m.approval.Prompt, wrap: true,
+		}
+		proposal.render(row)
+		ui.DynamicOn(status.Get, func(outcome string) {
+			if outcome != "pending" && !allowReplay {
+				return
+			}
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(.44))).AccessHidden(true)
 			if outcome == "pending" {
 				permissionDecisions(func(allow bool) {
 					if status != r.decision || open != r.request.open || r.outcome != "pending" {
@@ -107,21 +105,19 @@ func (r *commandApprovalReplay) renderRequest(width float32, m inventoryMaterial
 					}
 				})
 			})
-		}
+		})
 	}
-	card.ToolCall(toolOpen(&row.open), o)
+	prefs.mountToolCall("interaction", open, o)
 }
 
 func (r *commandApprovalReplay) renderExecution(width float32, m inventoryMaterial, prefs *toolCallIconSettings) {
 	c := ui.Current()
 	entry := m.Execution
 	exec := entry.header(c.Locale())
-	exec.StyleFunc = prefs.readCardStyle
-	exec.IconColorFunc = prefs.iconColor(entry.categoryID())
-	exec.BusyIconAccentFunc = prefs.readBusyAccent
-	exec.NameWidth, exec.Summary = width, m.headerSummary(c.Locale())
+	exec.BusyIconAccent = prefs.readBusyAccent
+	exec.NameWidth, exec.Summary = width, prop.Str(m.headerSummary(c.Locale()))
 	exec.Detail = func() { entry.Item.detail(&r.execution) }
-	card.ToolCall(toolOpen(&r.execution.open), exec)
+	prefs.mountToolCall(entry.categoryID(), toolOpen(&r.execution.open), exec)
 }
 
 type permissionProposal struct {

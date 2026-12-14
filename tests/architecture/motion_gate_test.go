@@ -156,7 +156,6 @@ var motionOwners = map[string]int{
 	"ui/quotapool/rail_popover.go (*railItem).popover OnFrame":                    1,
 
 	// Pre-layout updates while disabled-state probes, scroll or motion run.
-	"ui/card/reactive.go (*syncDisableWatcher).Start OnFrame":             1,
 	"ui/codeblock/codeblock.go mountBlockBody OnFrame":                    1,
 	"ui/composer/orchestration.go renderOrchestrationRail OnFrame":        1,
 	"ui/markdown/focus_rail.go (*focusRailState).bindLoop OnFrame":        1,
@@ -175,7 +174,6 @@ var motionOwners = map[string]int{
 
 	// A restart has its own caller and must retain a matching Stop.
 	"internal/uishared/overlay/watch.go WatchAnchorWith FrameLoop.Start":                      1,
-	"ui/card/reactive.go (*syncDisableWatcher).Start FrameLoop.Start":                         1,
 	"ui/inlineedit/view.go (*documentView).mount FrameLoop.Start":                             1,
 	"ui/markdown/focus_rail.go (*focusRailState).syncGeometry FrameLoop.Start":                1,
 	"ui/meter/reactive.go (*syncDisableWatcher).Start FrameLoop.Start":                        1,

@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,10 +25,10 @@ func TestGroupedDividerReachesBothEdgesOnHover(t *testing.T) {
 					s.Padding(24),
 					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 				).Children(func() {
-					settings.Section(settings.SectionOptions{Title: "General"}, func(sc *settings.Scope) {
-						sc.Row(settings.RowOptions{Title: "Auto save"}, nil)
-						rowEl = sc.Row(settings.RowOptions{Title: "Notifications"}, nil)
-						sc.Row(settings.RowOptions{Title: "Updates"}, nil)
+					settings.Section(settings.SectionOptions{Title: prop.Str("General")}, func(sc *settings.Scope) {
+						sc.Row(settings.RowOptions{Title: prop.Str("Auto save")}, nil)
+						rowEl = sc.Row(settings.RowOptions{Title: prop.Str("Notifications")}, nil)
+						sc.Row(settings.RowOptions{Title: prop.Str("Updates")}, nil)
 					})
 				})
 			}, testkit.WithSize(460, 300), testkit.WithMode(mode))
@@ -72,7 +73,7 @@ func TestOLEDModifiedInactiveTabPaintsDotAndPerimeter(t *testing.T) {
 			settings.SubNavLayout(active, []settings.SubNavItem{
 				{ID: "general", Label: "General"},
 				{ID: "account", Label: "Account", Modified: true},
-			}, settings.SubNavOptions{Orientation: settings.SubNavHorizontal, ReduceMotion: true}, nil)
+			}, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
 		})
 	}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
@@ -129,23 +130,26 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 						s.Background(host),
 					).Children(func() {
 						settings.PageHeader(settings.PageHeaderOptions{
-							Title: "Settings", Context: "Workspace", Divider: true, ReduceMotion: true,
+							Title: prop.Str("Settings"), Context: prop.Str("Workspace"), Divider: true,
 						})
 						settings.SubNavLayout(active, []settings.SubNavItem{
 							{ID: "profile", Label: "Profile"},
 							{ID: "account", Label: "Account"},
-						}, settings.SubNavOptions{Orientation: settings.SubNavHorizontal, ReduceMotion: true}, func(string) {
+						}, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, func(string) {
 							settings.PinnedStage(pinned, settings.PinnedStageOptions{
-								Title: "Preview", UnpinLabel: "Unpin preview", Scroll: scroll, ViewportHeight: 320, ReduceMotion: true,
+								Title: prop.Str("Preview"), UnpinLabel: prop.Str("Unpin preview"), Scroll: scroll, ViewportHeight: 320,
 							}, func() {
 								stageEl = ui.Box().Style(s.Width(s.Fill), s.Height(20))
 							}, func() {
 								settings.Section(settings.SectionOptions{
-									Title: "Runtime", Tone: settings.ToneDanger, ReduceMotion: true,
+									Title: prop.Str("Runtime"), Tone: func() settings.Tone { return settings.ToneDanger },
 								}, func(sc *settings.Scope) {
 									sc.Row(settings.RowOptions{
-										Title: "Clear", Badge: "Destructive", BadgeTone: settings.ToneDanger,
-										Notice: "Restart required", NoticeTone: settings.ToneWarning, Modified: true, ReduceMotion: true,
+										Title: prop.Str("Clear"), Badge: prop.Str("Destructive"),
+										BadgeTone:  func() settings.Tone { return settings.ToneDanger },
+										Notice:     prop.Str("Restart required"),
+										NoticeTone: func() settings.Tone { return settings.ToneWarning },
+										Modified:   prop.True,
 									}, nil)
 									sc.Block(settings.BlockOptions{Flush: true}, func() {
 										ui.Box().Style(s.Width(s.Fill), s.Height(300))

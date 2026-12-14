@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -115,29 +116,23 @@ func (r *commandOutputReplay) render(width float32, prefs *toolCallIconSettings,
 		e := sessionEntry{Item: item}
 		return e.header(c.Locale())
 	})
-	o.StyleFunc = prefs.readCardStyle
-	o.IconColorFunc = prefs.iconColor("command")
-	o.BusyIconAccentFunc = prefs.readBusyAccent
+	o.BusyIconAccent = prefs.readBusyAccent
 	o.NameWidth = width
-	o.ElapsedFunc = func() string { return toolCallElapsed(elapsedTime.Get()) }
-	o.SummaryFunc = func() string { return text("callStreamCommand") }
+	o.Elapsed = func() string { return toolCallElapsed(elapsedTime.Get()) }
+	o.Summary = func() string { return text("callStreamCommand") }
 	o.Detail = func() {
 		r.row.renderBlock("cmd", commandStream.Command, true, codeblock.Options{Title: prop.Str(text("callInputBlock")), Language: prop.Str("sh"), Compact: true})
 		r.row.sourceBlock("out", output.Get, false, codeblock.Options{
 			Title: prop.Str(text("callFeedbackBlock")), Compact: true, FollowOutput: replayed.Get,
 			Language: func() string { return "" }, // recorded plain text
 		})
-		ui.Show(inverted(running), func() { toolCallExit(commandStream.ExitCode) })
-	}
-	o.ActionsFunc = func() func() {
-		if !r.row.open.Get() || running.Get() {
-			return nil
-		}
-		return func() {
+		ui.Show(inverted(running), func() {
+			toolCallExit(commandStream.ExitCode)
+			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.44))).AccessHidden(true)
 			toolCallFooter(func() {
 				button.Button(galleryText(c.Locale(), "callReplayCommand"), button.Options{Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
 			})
-		}
+		})
 	}
-	card.ToolCall(toolOpen(&r.row.open), o)
+	prefs.mountToolCall("command", toolOpen(&r.row.open), o)
 }

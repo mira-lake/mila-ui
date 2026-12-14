@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -87,7 +88,7 @@ func TestPreviewRetainsVisitedNativeReadersAndEvictsOldSnapshots(t *testing.T) {
 					r.Select(m.Start, m.End)
 					r.Refresh()
 				})
-				el := codeeditor.CodeEditor(r, codeeditor.Options{Label: d.ID(), HeightFunc: func() float32 { return p.Height() - 62 }})
+				el := codeeditor.CodeEditor(r, codeeditor.Options{Label: prop.Str(d.ID())}).Style(s.Height(func() s.Length { return s.Px(p.Height() - 62) }))
 				mounted[d] = el
 				return el
 			},
@@ -284,7 +285,7 @@ func TestRevealSurvivesNativeLanguageRemount(t *testing.T) {
 				reader.Select(m.Start, m.End)
 				reader.Refresh()
 			})
-			return codeeditor.CodeEditor(&reader, codeeditor.Options{Label: "reader", Height: 240})
+			return codeeditor.CodeEditor(&reader, codeeditor.Options{Label: prop.Str("reader"), Height: 240})
 		}})
 	})
 	tt.Frame()

@@ -262,8 +262,8 @@ func (d *speechBubbleInlineDemo) settings() {
 			checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: prop.Str(galleryText(locale, "bubbleInlineSettingReadOnly"))})
 		})
 		settings.Section(settings.SectionOptions{
-			Title: galleryText(locale, "bubbleInlineTintSectionTitle"),
-			ModifiedCountFunc: func() int {
+			Title: prop.Str(galleryText(locale, "bubbleInlineTintSectionTitle")),
+			ModifiedCount: func() int {
 				if d.InlineTagTint.Get().IsSet() {
 					return 1
 				}
@@ -272,8 +272,8 @@ func (d *speechBubbleInlineDemo) settings() {
 			OnReset: func() { d.InlineTagTint.Set(theme.Tint{}) },
 		}, func(sc *settings.Scope) {
 			sc.TintRow(&d.TintEdit, d.InlineTagTint, settings.TintRowOptions{
-				Title:       galleryText(locale, "bubbleInlineTintLabel"),
-				Description: galleryText(locale, "bubbleInlineTintDesc"),
+				Title:       prop.Str(galleryText(locale, "bubbleInlineTintLabel")),
+				Description: prop.Str(galleryText(locale, "bubbleInlineTintDesc")),
 			})
 		})
 	})

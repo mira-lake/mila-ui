@@ -240,35 +240,31 @@ func (d *codeEditorDemo) scheduleSave() {
 		}
 	})
 }
-func (d *codeEditorDemo) options(index int) codeeditor.Options {
+func (d *codeEditorDemo) options(index int, styleVal codeblock.CodeStyle, colorMode codeblock.CodeColorMode) codeeditor.Options {
 	name := codeBlockFilename(d.Language.Peek())
-	o := codeeditor.Options{Title: name, Label: name, Height: 320, Controls: true, Copy: true,
-		StyleFunc: func() codeblock.CodeStyle { return codeblock.CodeStyle(d.Style.Get()) },
-		ColorModeFunc: func() codeblock.CodeColorMode {
-			if d.ColorMode.Get() == "auto" {
-				return codeblock.CodeColorAuto
-			}
-			return codeblock.CodeColorMode(d.ColorMode.Get())
-		},
-		RevisionFunc: d.revision.Get}
+	o := codeeditor.Options{
+		Title: prop.Str(name), Label: prop.Str(name), Height: 320, Controls: true, Copy: true,
+		Style: styleVal, ColorMode: colorMode,
+		Revision: d.revision.Get,
+	}
 	if index == 7 {
-		o.Title, o.Label = "playground.go", "playground.go"
+		o.Title, o.Label = prop.Str("playground.go"), prop.Str("playground.go")
 	}
 	if index == 10 {
 		doc := d.Document
-		o.Title, o.Label = "main.go", "main.go"
-		o.RevisionFunc = doc.Revision
-		o.ReadOnlyFunc = func() bool { return !doc.Editable() }
-		o.ModifiedFunc = doc.Dirty
-		o.SaveDisabledFunc = func() bool {
+		o.Title, o.Label = prop.Str("main.go"), prop.Str("main.go")
+		o.Revision = doc.Revision
+		o.ReadOnly = func() bool { return !doc.Editable() }
+		o.Modified = doc.Dirty
+		o.SaveDisabled = func() bool {
 			doc.Revision()
 			return doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil
 		}
 		o.OnSave = func() { d.beginSave(ui.Current().Now()); d.scheduleSave() }
 	} else if index != 8 && index != 9 {
-		o.ReadOnlyFunc = d.readOnly.Get
+		o.ReadOnly = d.readOnly.Get
 		if index == 11 {
-			o.ModifiedFunc = d.modified
+			o.Modified = d.modified
 		}
 	}
 	return o
@@ -301,12 +297,25 @@ func renderCodeEditorWithStyle(index int, d *codeEditorDemo, globalStyle codeblo
 			}
 		})
 	}
-	o := d.options(index)
-	if index != 7 && globalStyle != codeblock.CodeStyleAuto {
-		o.Style, o.StyleFunc = globalStyle, nil
+	type editorThemeKey struct {
+		style codeblock.CodeStyle
+		mode  codeblock.CodeColorMode
+	}
+	readTheme := func() editorThemeKey {
+		st := codeblock.CodeStyle(d.Style.Get())
+		if index != 7 && globalStyle != codeblock.CodeStyleAuto {
+			st = globalStyle
+		}
+		cm := codeblock.CodeColorAuto
+		if raw := d.ColorMode.Get(); raw != "auto" {
+			cm = codeblock.CodeColorMode(raw)
+		}
+		return editorThemeKey{style: st, mode: cm}
 	}
 	if index == 10 {
-		codeeditor.CodeEditor(d.Views[0], o).Ref(&d.Handles[0])
+		ui.DynamicOn(readTheme, func(k editorThemeKey) {
+			codeeditor.CodeEditor(d.Views[0], d.options(index, k.style, k.mode)).Ref(&d.Handles[0])
+		})
 		return
 	}
 	frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
@@ -319,46 +328,50 @@ func renderCodeEditorWithStyle(index int, d *codeEditorDemo, globalStyle codeblo
 		}
 	})
 	frame.Children(func() {
-		switch index {
-		case 8:
-			items := make([]tabs.Item, 2)
-			for i, id := range []string{"main", "config"} {
-				title := []string{"main.go", "config.json"}[i]
-				local := o
-				local.Title, local.Label = title, title
-				local.ModifiedFunc = func() bool { return d.viewModified(i) }
-				items[i] = tabs.Item{ID: id, Label: title, Content: func() { codeeditor.CodeEditor(d.Views[i], local).Ref(&d.Handles[i]) }}
-			}
-			tabs.Tabs(d.Selected, func() []tabs.Item {
-				current := slices.Clone(items)
-				for i := range current {
-					if d.viewModified(i) {
-						current[i].Attention = i18n.Text("codeEditorModified", nil)
+		ui.DynamicOn(readTheme, func(k editorThemeKey) {
+			o := d.options(index, k.style, k.mode)
+			switch index {
+			case 8:
+				items := make([]tabs.Item, 2)
+				for i, id := range []string{"main", "config"} {
+					title := []string{"main.go", "config.json"}[i]
+					local := o
+					local.Title, local.Label = prop.Str(title), prop.Str(title)
+					local.Modified = func() bool { return d.viewModified(i) }
+					items[i] = tabs.Item{ID: id, Label: title, Content: func() { codeeditor.CodeEditor(d.Views[i], local).Ref(&d.Handles[i]) }}
+				}
+				tabs.Tabs(d.Selected, func() []tabs.Item {
+					current := slices.Clone(items)
+					for i := range current {
+						if d.viewModified(i) {
+							current[i].Attention = i18n.Text("codeEditorModified", nil)
+						}
 					}
+					return current
+				}, tabs.Options{Label: prop.Str(editorCopy(c.Locale(), "Documents"))})
+				ui.Watch(d.Selected.Get, func(id, prev string) {
+					if prev == "" || c.WindowHidden().Peek() {
+						return
+					}
+					active := 0
+					if id == "config" {
+						active = 1
+					}
+					d.Handles[active].AutoFocus(ui.FocusOptions{PreventScroll: true})
+				})
+			case 9:
+				frame.Style(style.Gap(16))
+				for i, state := range d.Views {
+					local := o
+					name := fmt.Sprintf("shared-%d.go", i+1)
+					local.Title, local.Label = prop.Str(name), prop.Str(name)
+					local.Height = 200
+					codeeditor.CodeEditor(state, local).Ref(&d.Handles[i])
 				}
-				return current
-			}, tabs.Options{Label: prop.Str(editorCopy(c.Locale(), "Documents"))})
-			ui.Watch(d.Selected.Get, func(id, prev string) {
-				if prev == "" || c.WindowHidden().Peek() {
-					return
-				}
-				active := 0
-				if id == "config" {
-					active = 1
-				}
-				d.Handles[active].AutoFocus(ui.FocusOptions{PreventScroll: true})
-			})
-		case 9:
-			frame.Style(style.Gap(16))
-			for i, state := range d.Views {
-				local := o
-				local.Title, local.Label = fmt.Sprintf("shared-%d.go", i+1), fmt.Sprintf("shared-%d.go", i+1)
-				local.Height = 200
-				codeeditor.CodeEditor(state, local).Ref(&d.Handles[i])
+			default:
+				codeeditor.CodeEditor(d.Views[0], o).Ref(&d.Handles[0])
 			}
-		default:
-			codeeditor.CodeEditor(d.Views[0], o).Ref(&d.Handles[0])
-		}
+		})
 	})
 }
 
@@ -428,10 +441,10 @@ selectedID := ui.NewSignal("main")
 // In View:
 items := []tabs.Item{
     {ID: "main", Label: "main.go", Content: func() {
-        codeeditor.CodeEditor(&mainView, codeeditor.Options{Title: "main.go", Controls: true, Copy: true})
+        codeeditor.CodeEditor(&mainView, codeeditor.Options{Title: prop.Str("main.go"), Controls: true, Copy: true})
     }},
     {ID: "config", Label: "config.json", Content: func() {
-        codeeditor.CodeEditor(&configView, codeeditor.Options{Title: "config.json", Controls: true, Copy: true})
+        codeeditor.CodeEditor(&configView, codeeditor.Options{Title: prop.Str("config.json"), Controls: true, Copy: true})
     }},
 }
 tabs.Tabs(selectedID, items, tabs.Options{Label: prop.Str("Documents")})`, key.Preferences[0].Wrap, key.Preferences[0].Numbers, key.Preferences[1].Wrap, key.Preferences[1].Numbers)
@@ -450,18 +463,18 @@ buffer := editor.NewBuffer(source)
 buffer.SetLanguage(editor.LanguageNamed("go"))
 left, right := %s, %s
 // In View, with independent stable keys:
-codeeditor.CodeEditor(&left, codeeditor.Options{Title: "shared-1.go", Controls: true, Copy: true, Height: 200})
-codeeditor.CodeEditor(&right, codeeditor.Options{Title: "shared-2.go", Controls: true, Copy: true, Height: 200})`, native(0), native(1))
+codeeditor.CodeEditor(&left, codeeditor.Options{Title: prop.Str("shared-1.go"), Controls: true, Copy: true, Height: 200})
+codeeditor.CodeEditor(&right, codeeditor.Options{Title: prop.Str("shared-2.go"), Controls: true, Copy: true, Height: 200})`, native(0), native(1))
 	}
 
 	if index == 10 {
 		return `// doc is a retained codeeditor.FileDocument with an authoritative host-read snapshot.
 window := ui.Current()
 codeeditor.CodeEditor(&doc.Editor, codeeditor.Options{
-    Title: "main.go", Controls: true,
-    RevisionFunc: doc.Revision, ModifiedFunc: doc.Dirty,
-    ReadOnlyFunc: func() bool { return !doc.Editable() },
-    SaveDisabledFunc: func() bool {
+    Title: prop.Str("main.go"), Controls: true,
+    Revision: doc.Revision, Modified: doc.Dirty,
+    ReadOnly: func() bool { return !doc.Editable() },
+    SaveDisabled: func() bool {
         doc.Revision()
         return doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil
     },
@@ -497,7 +510,7 @@ view := editor.State{
 %s}
 // In View; do not call Buffer.Set/Reset from the render path.
 codeeditor.CodeEditor(&view, codeeditor.Options{
-    Title: %s, Style: %s, ColorMode: %s,
+    Title: prop.Str(%s), Style: %s, ColorMode: %s,
     Controls: true, Copy: true, Height: 320,
 })`, strconv.Quote(key.Language), view.ReadOnly, view.Wrap, numbers, extra, strconv.Quote(func() string {
 		if index == 7 {

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -1361,13 +1362,12 @@ func TestMeterUsageEscapeBubblesToOuterExpandableCardBothLayouts(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(420), s.Padding(8)).Children(func() {
 					card.ExpandableCard(cardOpen, card.ExpandableCardOptions{
-						Title:        "OuterStorageCard",
-						ReduceMotion: true,
+						Title: prop.Str("OuterStorageCard"),
 					}, func() {
 						meter.UsageMeter(o)
 					})
 				})
-			}, testkit.WithSize(460, 420), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(460, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			// Pin Documents legend item.

@@ -694,8 +694,8 @@ func TestToolCallQuestionStoryFinishedElapsedStopsReadingClock(t *testing.T) {
 	tt := newGalleryTester(t, func() {
 		row := questionStoryRow{nameKey: "callTraceRead", catID: "read", icon: icons.FileText(), summary: "example.go", startMs: 100, endMs: 1600}
 		o := row.options(ui.Current().Locale(), 84, nil, pos)
-		read := o.ElapsedFunc
-		o.ElapsedFunc = func() string {
+		read := o.Elapsed
+		o.Elapsed = func() string {
 			reads++
 			return read()
 		}

@@ -234,24 +234,25 @@ func renderIndexGroup(
 ) {
 	tok := *theme.TokensOf().Peek()
 	countText := strconv.Itoa(len(files))
-	section := card.ExpandableCard(fieldSignal(open), card.ExpandableCardOptions{
-		Title:             title,
-		Flat:              true,
-		LeadingDisclosure: true,
-		ReduceMotion:      reduced,
-		Summary: func() {
-			if groupID != "noise" {
-				ui.Text(countText).Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted))
-			}
-		},
-	}, func() {
-		ui.Column().Style(s.MinWidth(0), s.Margin(0, -theme.SpaceTight)).Children(func() {
-			renderIndexCollection(state, prefs, data, o, groupID, title, files, tree, listState, dupPaths, palette, true, reduced)
-		})
-	}).Key("idx-group-" + groupID)
-	if isLast {
-		section.Style(s.BorderWidth(0))
-	}
+	withPanelReduced(reduced, func() {
+		section := card.ExpandableCard(fieldSignal(open), card.ExpandableCardOptions{
+			Title:             prop.Str(title),
+			Flat:              true,
+			LeadingDisclosure: true,
+			Summary: func() {
+				if groupID != "noise" {
+					ui.Text(countText).Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted))
+				}
+			},
+		}, func() {
+			ui.Column().Style(s.MinWidth(0), s.Margin(0, -theme.SpaceTight)).Children(func() {
+				renderIndexCollection(state, prefs, data, o, groupID, title, files, tree, listState, dupPaths, palette, true, reduced)
+			})
+		}).Key("idx-group-" + groupID)
+		if isLast {
+			section.Style(s.BorderWidth(0))
+		}
+	}, s.Width(s.Fill), s.MinWidth(0))
 }
 
 func renderIndexCollection(

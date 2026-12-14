@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -394,20 +395,21 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 		now := frame.now()
 		text := func(key string) string { return galleryText(c.Locale(), key) }
 		answer, status := "", ""
-		o := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle(), IconColorFunc: prefs.iconColor("interaction"), BusyIconAccentFunc: prefs.readBusyAccent}
+		name, summary := text("callHeadAskName"), m.Summary
+		o := card.ToolCallOptions{NameWidth: width, Icon: icons.MessageCircle(), BusyIconAccent: prefs.readBusyAccent}
 		switch r.phase {
 		case questionHistory:
 			answer, status = q.Answer, q.receipt()
 			if q.Status == "resolved" && q.Answer != "" {
-				o.Succeeded = true
+				o.Succeeded = prop.True
 			} else if q.Status == "declined" {
-				o.StatusIcon = icons.CircleSlash()
+				o.StatusIcon = icons.CircleSlash
 			}
 		case questionPending:
 			deferrable := r.isDeferrable(q, now)
-			o.Attention = !r.failed && !deferrable
-			o.SoftAttention = !r.failed && deferrable
-			o.Failed = r.failed
+			o.Attention = prop.Flag(!r.failed && !deferrable)
+			o.SoftAttention = prop.Flag(!r.failed && deferrable)
+			o.Failed = prop.Flag(r.failed)
 			switch {
 			case r.failed:
 				status = "callAskSendFailed"
@@ -419,35 +421,35 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 				status = "callAskWait"
 			}
 		case questionParked:
-			status, o.StatusIcon = "callAskParked", icons.CirclePause()
+			status, o.StatusIcon = "callAskParked", icons.CirclePause
 		case questionSkipped:
-			status, o.StatusIcon = "callAskSkipped", icons.CircleSlash()
+			status, o.StatusIcon = "callAskSkipped", icons.CircleSlash
 		case questionQueued:
 			// A queued cross-turn reply collapses to a single-line summary and keeps
 			// the default arc spinner turning until the next turn delivers it.
-			o.Busy = true
-			o.ActivityMarkerOnly = true
-			o.StatusColor = style.Palette.Focus
+			o.Busy = prop.True
+			o.ActivityMarkerOnly = prop.True
+			o.StatusColor = func() style.Color { return style.Palette.Focus }
 			status = "callAskQueued"
 		case questionDelivered:
 			status = r.receipt
-			o.Succeeded = true
+			o.Succeeded = prop.True
 		}
 		if len(prompts) > 1 {
-			o.Name = m.Summary
+			name = m.Summary
 			count := len(r.submitted)
 			if r.phase != questionQueued && r.phase != questionDelivered {
 				count = r.answeredCount(prompts)
 			}
 			progress := galleryText(c.Locale(), "callAskProgress", map[string]any{"answered": count, "total": len(prompts)})
-			o.Summary = progress
+			summary = progress
 			if r.phase == questionPending {
 				step := galleryText(c.Locale(), "callAskStep", map[string]any{"step": r.step + 1, "total": len(prompts)})
-				o.Summary = step + " · " + progress
-				o.HideStatusText = !r.failed
+				summary = step + " · " + progress
+				o.HideStatusText = prop.Flag(!r.failed)
 			}
 			if r.phase == questionDelivered {
-				status, o.Succeeded = "", true
+				status, o.Succeeded = "", prop.True
 			}
 		} else if r.phase == questionQueued || r.phase == questionDelivered {
 			answer = r.submitted[prompts[0].id].summary(prompts[0])
@@ -455,18 +457,19 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 		if answer != "" {
 			answer = strings.Join(strings.Fields(answer), " ")
 			if r.phase == questionHistory {
-				o.Summary += " · " + answer
+				summary += " · " + answer
 			} else {
-				o.Summary = answer + " · " + o.Summary
+				summary = answer + " · " + summary
 			}
 		}
+		o.Name = prop.Str(name)
+		o.Summary = prop.Str(summary)
 		if status != "" {
-			o.Status = text(status)
-			o.CompactStatus = toolCallCompactStatus(c.Locale(), status)
+			o.Status = prop.Str(text(status))
+			o.CompactStatus = prop.Str(toolCallCompactStatus(c.Locale(), status))
 		}
 		return o
 	})
-	o.StyleFunc = prefs.readCardStyle
 	o.Detail = func() {
 		type promptKey struct {
 			phase questionPhase
@@ -493,7 +496,7 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 			})
 		})
 	}
-	return card.ToolCall(open, o)
+	return prefs.mountToolCall("interaction", open, o)
 }
 
 // questionTurnReceipt renders the compact single-line receipt card dropped at
@@ -528,14 +531,12 @@ func (r *questionTurnReceipt) render(width float32, prefs *toolCallIconSettings)
 		"answered": r.answerTurn,
 	})
 	o := card.ToolCallOptions{
-		StyleFunc:     prefs.readCardStyle,
-		NameWidth:     width,
-		Name:          text("callAskReceiptName"),
-		Summary:       summary,
-		Icon:          icons.CornerDownRight(),
-		IconColorFunc: prefs.iconColor("interaction"),
-		Status:        turnReceipt,
-		Succeeded:     true,
+		NameWidth: width,
+		Name:      prop.Str(text("callAskReceiptName")),
+		Summary:   prop.Str(summary),
+		Icon:      icons.CornerDownRight(),
+		Status:    prop.Str(turnReceipt),
+		Succeeded: prop.True,
 		Detail: func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
 				if r.question != "" {
@@ -552,5 +553,5 @@ func (r *questionTurnReceipt) render(width float32, prefs *toolCallIconSettings)
 			})
 		},
 	}
-	return card.ToolCall(toolOpen(&r.open), o)
+	return prefs.mountToolCall("interaction", toolOpen(&r.open), o)
 }

@@ -74,7 +74,7 @@ reject obsolete updates before supplying the snapshot.
 ## Sent tool row
 
 Set `Options.ToolName` on a sent occurrence to compose its heading with
-`card.ToolCallHeader`, and pass `Options.Style` (`card.ToolCallStyle`) to match
+`card.ToolCall`, and pass `Options.Style` (`card.ToolCallStyle`) to match
 the framing of adjacent `ToolCall` rows (including pure-black OLED mode). Pass
 the same `NameWidth` as adjacent tool calls. The compact heading shows the task
 title, receipt mark (hollow circle for dispatched, clock for queued, compact

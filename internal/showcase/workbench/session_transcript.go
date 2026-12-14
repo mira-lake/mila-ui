@@ -265,75 +265,73 @@ func renderSessionTranscript(
 
 			// Collapsed ToolGroup (FollowingText: true folds cleanly until clicked open).
 			const toolNameW float32 = 68
-			t1Tools := card.ToolGroup(&t.t1Group, card.ToolGroupOptions{
-				Style:         card.ToolGroupContained,
-				FollowingText: true,
-				ReadingFunc:   func() bool { return t.t1Rows[0].Get() || t.t1Rows[1].Get() || t.t1Rows[2].Get() },
-				Header: card.ToolCallOptions{
-					Name:         wbText(locale, "执行", "Tools"),
-					Summary:      wbText(locale, "3 次工具调用 · 读取、编辑与回归测试", "3 tool calls · read, edit, and tests"),
-					Status:       wbText(locale, "已完成", "Done"),
-					Elapsed:      "2.4s",
-					NameWidth:    toolNameW,
-					Icon:         icons.Layers(),
-					IconTone:     card.ToolIconInspect,
-					Succeeded:    true,
-					ReduceMotion: reduced,
-				},
-				Rows: func() {
-					card.ToolCall(t.t1Rows[0], card.ToolCallOptions{
-						Name:         wbText(locale, "读取", "Read"),
-						Summary:      "internal/showcase/workbench/rail.go",
-						Status:       wbText(locale, "已完成", "Done"),
-						Elapsed:      "0.2s",
-						NameWidth:    toolNameW,
-						Icon:         icons.FileText(),
-						IconTone:     card.ToolIconInspect,
-						Succeeded:    true,
-						ReduceMotion: reduced,
-						Detail: func() {
-							ui.Text("shellRailWidth = 44 · shellHeaderHeight = 36 · shellFooterHeight = 36").
-								Style(mono, caption, muted).Selectable()
-						},
-					}).Key("t1-call-read")
+			wbWithReduced(reduced, func() {
+				t1Tools := card.ToolGroup(&t.t1Group, card.ToolGroupOptions{
+					Style:         card.ToolGroupContained,
+					FollowingText: prop.True,
+					Reading:       func() bool { return t.t1Rows[0].Get() || t.t1Rows[1].Get() || t.t1Rows[2].Get() },
+					Header: card.ToolCallOptions{
+						Name:      wbProp(locale, "执行", "Tools"),
+						Summary:   wbProp(locale, "3 次工具调用 · 读取、编辑与回归测试", "3 tool calls · read, edit, and tests"),
+						Status:    wbProp(locale, "已完成", "Done"),
+						Elapsed:   prop.Str("2.4s"),
+						NameWidth: toolNameW,
+						Icon:      icons.Layers(),
+						IconTone:  card.ToolIconInspect,
+						Succeeded: prop.True,
+					},
+					Rows: func() {
+						card.ToolCall(t.t1Rows[0], card.ToolCallOptions{
+							Name:      wbProp(locale, "读取", "Read"),
+							Summary:   prop.Str("internal/showcase/workbench/rail.go"),
+							Status:    wbProp(locale, "已完成", "Done"),
+							Elapsed:   prop.Str("0.2s"),
+							NameWidth: toolNameW,
+							Icon:      icons.FileText(),
+							IconTone:  card.ToolIconInspect,
+							Succeeded: prop.True,
+							Detail: func() {
+								ui.Text("shellRailWidth = 44 · shellHeaderHeight = 36 · shellFooterHeight = 36").
+									Style(mono, caption, muted).Selectable()
+							},
+						}).Key("t1-call-read")
 
-					card.ToolCall(t.t1Rows[1], card.ToolCallOptions{
-						Name:         wbText(locale, "编辑", "Edit"),
-						Summary:      "internal/showcase/workbench/session_view.go",
-						Status:       wbText(locale, "已完成", "Done"),
-						Elapsed:      "0.6s",
-						NameWidth:    toolNameW,
-						Icon:         icons.FilePen(),
-						IconTone:     card.ToolIconMutate,
-						DiffStats:    &card.ToolCallDiffStats{Added: 86, Deleted: 14},
-						Succeeded:    true,
-						ReduceMotion: reduced,
-						Detail: func() {
-							ui.Text(wbText(locale,
-								"接通主对话区与无边框右侧伴随列；画布窄于 880 DIP 时自动切换为右对齐悬浮浮层。",
-								"Wired the main conversation column with a borderless companion lane; switches to a right-aligned overlay below 880 DIP.")).
-								Style(caption, muted).Selectable()
-						},
-					}).Key("t1-call-edit")
+						card.ToolCall(t.t1Rows[1], card.ToolCallOptions{
+							Name:      wbProp(locale, "编辑", "Edit"),
+							Summary:   prop.Str("internal/showcase/workbench/session_view.go"),
+							Status:    wbProp(locale, "已完成", "Done"),
+							Elapsed:   prop.Str("0.6s"),
+							NameWidth: toolNameW,
+							Icon:      icons.FilePen(),
+							IconTone:  card.ToolIconMutate,
+							DiffStats: func() *card.ToolCallDiffStats { return &card.ToolCallDiffStats{Added: 86, Deleted: 14} },
+							Succeeded: prop.True,
+							Detail: func() {
+								ui.Text(wbText(locale,
+									"接通主对话区与无边框右侧伴随列；画布窄于 880 DIP 时自动切换为右对齐悬浮浮层。",
+									"Wired the main conversation column with a borderless companion lane; switches to a right-aligned overlay below 880 DIP.")).
+									Style(caption, muted).Selectable()
+							},
+						}).Key("t1-call-edit")
 
-					card.ToolCall(t.t1Rows[2], card.ToolCallOptions{
-						Name:         wbText(locale, "终端", "Shell"),
-						Summary:      "go test ./internal/showcase/workbench/...",
-						Status:       wbText(locale, "通过", "Passed"),
-						Elapsed:      "1.6s",
-						NameWidth:    toolNameW,
-						Icon:         icons.Terminal(),
-						IconTone:     card.ToolIconExecute,
-						Succeeded:    true,
-						ReduceMotion: reduced,
-						Detail: func() {
-							ui.Text("ok  github.com/mira-lake/mila-ui/internal/showcase/workbench  1.58s").
-								Style(mono, caption, muted).Selectable()
-						},
-					}).Key("t1-call-shell")
-				},
-			}).Key("turn-1-tools")
-			t.bindAnchor(t1Tools, "turn-1-tools")
+						card.ToolCall(t.t1Rows[2], card.ToolCallOptions{
+							Name:      wbProp(locale, "终端", "Shell"),
+							Summary:   prop.Str("go test ./internal/showcase/workbench/..."),
+							Status:    wbProp(locale, "通过", "Passed"),
+							Elapsed:   prop.Str("1.6s"),
+							NameWidth: toolNameW,
+							Icon:      icons.Terminal(),
+							IconTone:  card.ToolIconExecute,
+							Succeeded: prop.True,
+							Detail: func() {
+								ui.Text("ok  github.com/mira-lake/mila-ui/internal/showcase/workbench  1.58s").
+									Style(mono, caption, muted).Selectable()
+							},
+						}).Key("t1-call-shell")
+					},
+				}).Key("turn-1-tools")
+				t.bindAnchor(t1Tools, "turn-1-tools")
+			}, s.Width(s.Fill), s.MinWidth(0))
 
 			// Assistant prose via genuine MarkdownReader (unframed directly on canvas).
 			prose1 := wbText(locale,
@@ -416,90 +414,92 @@ func renderSessionTranscript(
 				}
 				return wbText(locale, "待确认", "Needs answer")
 			}
-			qaCard := card.ToolCall(t.qaOpen, card.ToolCallOptions{
-				Name:              wbText(locale, "提问", "Question"),
-				SummaryFunc:       qaSummary,
-				StatusFunc:        qaStatus,
-				NameWidth:         68,
-				Icon:              icons.MessageCircleQuestionMark(),
-				IconTone:          card.ToolIconSand,
-				SoftAttentionFunc: func() bool { return !t.qaConfirmed.Get() },
-				SucceededFunc:     t.qaConfirmed.Get,
-				ReduceMotion:      reduced,
-				Detail: func() {
-					ui.Column().Key("qa-body").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
-						ui.Text(wbText(locale,
-							"WorkingBar 右侧已经自带 Todo 快捷按钮，右侧辅助面板默认展示哪一组卡片更合适？",
-							"WorkingBar already includes a quick Todo trigger. Which default card set should the companion panel show?")).
-							Style(wbLabelSize(tok), s.FontWeight(500), wbPrimaryText(tok))
+			wbWithReduced(reduced, func() {
+				qaCard := card.ToolCall(t.qaOpen, card.ToolCallOptions{
+					Name:          wbProp(locale, "提问", "Question"),
+					Summary:       qaSummary,
+					Status:        qaStatus,
+					NameWidth:     68,
+					Icon:          icons.MessageCircleQuestionMark(),
+					IconTone:      card.ToolIconSand,
+					SoftAttention: func() bool { return !t.qaConfirmed.Get() },
+					Succeeded:     t.qaConfirmed.Get,
+					Detail: func() {
+						ui.Column().Key("qa-body").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
+							ui.Text(wbText(locale,
+								"WorkingBar 右侧已经自带 Todo 快捷按钮，右侧辅助面板默认展示哪一组卡片更合适？",
+								"WorkingBar already includes a quick Todo trigger. Which default card set should the companion panel show?")).
+								Style(wbLabelSize(tok), s.FontWeight(500), wbPrimaryText(tok))
 
-						wbWithReduced(reduced, func() {
-							radiocard.RadioCards(t.qaChoice, []radiocard.Option{
-								{
-									ID:          "three-cards",
-									Label:       wbText(locale, "默认 3 张卡（执行环境 / 上下文 / 协作）", "Default 3 cards (Environment / Context / Collaboration)"),
-									Description: wbText(locale, "执行计划留在面板设置里按需开启，减少与 WorkingBar 重复。", "Keep Execution plan optional in panel settings to avoid duplicating WorkingBar."),
-									Meta:        wbText(locale, "推荐", "Recommended"),
-								},
-								{
-									ID:          "four-cards",
-									Label:       wbText(locale, "保留全部 4 张卡，执行计划默认折起", "Keep all 4 cards with Execution plan folded"),
-									Description: wbText(locale, "在右侧始终露出单行进度摘要，点击即可展开完整清单。", "Always show a single-line plan summary in the companion pane that expands on click."),
-								},
-							}, radiocard.Options{
-								Label:   wbProp(locale, "辅助面板默认卡片配置", "Companion default cards"),
-								Layout:  radiocard.List,
-								Compact: true,
-								OnChange: func(_ string) {
-									t.qaConfirmed.Set(false)
-								},
-							}).Key("qa-options")
-						}, s.Width(s.Fill), s.MinWidth(0))
+							wbWithReduced(reduced, func() {
+								radiocard.RadioCards(t.qaChoice, []radiocard.Option{
+									{
+										ID:          "three-cards",
+										Label:       wbText(locale, "默认 3 张卡（执行环境 / 上下文 / 协作）", "Default 3 cards (Environment / Context / Collaboration)"),
+										Description: wbText(locale, "执行计划留在面板设置里按需开启，减少与 WorkingBar 重复。", "Keep Execution plan optional in panel settings to avoid duplicating WorkingBar."),
+										Meta:        wbText(locale, "推荐", "Recommended"),
+									},
+									{
+										ID:          "four-cards",
+										Label:       wbText(locale, "保留全部 4 张卡，执行计划默认折起", "Keep all 4 cards with Execution plan folded"),
+										Description: wbText(locale, "在右侧始终露出单行进度摘要，点击即可展开完整清单。", "Always show a single-line plan summary in the companion pane that expands on click."),
+									},
+								}, radiocard.Options{
+									Label:   wbProp(locale, "辅助面板默认卡片配置", "Companion default cards"),
+									Layout:  radiocard.List,
+									Compact: true,
+									OnChange: func(_ string) {
+										t.qaConfirmed.Set(false)
+									},
+								}).Key("qa-options")
+							}, s.Width(s.Fill), s.MinWidth(0))
 
-						ui.Row().Key("qa-actions").Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Gap(theme.SpaceTight)).Children(func() {
-							confirmLabel := func() string {
-								if t.qaConfirmed.Get() {
-									return wbText(locale, "已应用", "Applied")
+							ui.Row().Key("qa-actions").Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Gap(theme.SpaceTight)).Children(func() {
+								confirmLabel := func() string {
+									if t.qaConfirmed.Get() {
+										return wbText(locale, "已应用", "Applied")
+									}
+									return wbText(locale, "应用并确认", "Apply & confirm")
 								}
-								return wbText(locale, "应用并确认", "Apply & confirm")
-							}
-							confirm := button.Button(confirmLabel, button.Options{
-								Style: button.Style{
-									Variant: button.Primary,
-									Size:    button.Small,
-								},
-							}).Disabled(t.qaConfirmed.Get).Key("qa-confirm-btn")
-							onLaunchClick(confirm, func() {
-								if t.qaConfirmed.Peek() {
-									return
-								}
-								t.qaConfirmed.Set(true)
-								if act.OnApplyB2Mode != nil {
-									act.OnApplyB2Mode(t.qaChoice.Peek() == "four-cards")
-								}
+								confirm := button.Button(confirmLabel, button.Options{
+									Style: button.Style{
+										Variant: button.Primary,
+										Size:    button.Small,
+									},
+								}).Disabled(t.qaConfirmed.Get).Key("qa-confirm-btn")
+								onLaunchClick(confirm, func() {
+									if t.qaConfirmed.Peek() {
+										return
+									}
+									t.qaConfirmed.Set(true)
+									if act.OnApplyB2Mode != nil {
+										act.OnApplyB2Mode(t.qaChoice.Peek() == "four-cards")
+									}
+								})
 							})
 						})
-					})
-				},
-			}).Key("turn-2-qa")
-			t.bindAnchor(qaCard, "turn-2-qa")
+					},
+				}).Key("turn-2-qa")
+				t.bindAnchor(qaCard, "turn-2-qa")
+			}, s.Width(s.Fill), s.MinWidth(0))
 
 			// Standalone settled ToolCall showing config sync.
-			card.ToolCall(t.t2SyncOpen, card.ToolCallOptions{
-				Name:         wbText(locale, "配置", "Config"),
-				Summary:      wbText(locale, "WorkingBar 顶部挂件 · 辅助面板默认 3 卡与拖拽排序", "WorkingBar TopTray · Companion 3-card defaults & drag reorder"),
-				Status:       wbText(locale, "已完成", "Done"),
-				Elapsed:      "0.3s",
-				NameWidth:    68,
-				Icon:         icons.SlidersHorizontal(),
-				IconTone:     card.ToolIconIndigo,
-				Succeeded:    true,
-				ReduceMotion: reduced,
-				Detail: func() {
-					ui.Text("TopTray: WorkingBar(Docked) + TodoPopover + GoalPopover + TaskMonitor\nCompanion order: [env, context, collab, plan] · default visible: 3").
-						Style(mono, caption, muted).Selectable()
-				},
-			}).Key("turn-2-sync")
+			wbWithReduced(reduced, func() {
+				card.ToolCall(t.t2SyncOpen, card.ToolCallOptions{
+					Name:      wbProp(locale, "配置", "Config"),
+					Summary:   wbProp(locale, "WorkingBar 顶部挂件 · 辅助面板默认 3 卡与拖拽排序", "WorkingBar TopTray · Companion 3-card defaults & drag reorder"),
+					Status:    wbProp(locale, "已完成", "Done"),
+					Elapsed:   prop.Str("0.3s"),
+					NameWidth: 68,
+					Icon:      icons.SlidersHorizontal(),
+					IconTone:  card.ToolIconIndigo,
+					Succeeded: prop.True,
+					Detail: func() {
+						ui.Text("TopTray: WorkingBar(Docked) + TodoPopover + GoalPopover + TaskMonitor\nCompanion order: [env, context, collab, plan] · default visible: 3").
+							Style(mono, caption, muted).Selectable()
+					},
+				}).Key("turn-2-sync")
+			}, s.Width(s.Fill), s.MinWidth(0))
 
 			// Concise final Markdown answer.
 			prose2 := wbText(locale,

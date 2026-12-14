@@ -26,10 +26,10 @@ func TestExpandableCardIndependentActionsKeysAndRetainedEditor(t *testing.T) {
 			draft := ui.NewSignal("first")
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(360), s.Gap(12)).Children(func() {
-					card.ExpandableCard(open, card.ExpandableCardOptions{Flat: flat, Title: "First", Actions: func() {
+					card.ExpandableCard(open, card.ExpandableCardOptions{Flat: flat, Title: prop.Str("First"), Actions: func() {
 						button.Button("Refresh", button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { actions++ })
 					}}, func() { ui.TextInput(draft).Label("Draft") })
-					card.ExpandableCard(other, card.ExpandableCardOptions{Flat: flat, Title: "Second"}, func() { ui.Text("Other details") })
+					card.ExpandableCard(other, card.ExpandableCardOptions{Flat: flat, Title: prop.Str("Second")}, func() { ui.Text("Other details") })
 				})
 			}, testkit.WithSize(500, 500))
 			tt := h.Tester
@@ -92,7 +92,7 @@ func TestExpandableCardFixedWidthOverviewAndReducedMotion(t *testing.T) {
 				ui.Column().Style(s.Width(360)).Children(func() {
 					cardEl = card.ExpandableCard(open, card.ExpandableCardOptions{
 						Flat:     flat,
-						Title:    "Plan",
+						Title:    prop.Str("Plan"),
 						Summary:  func() { ui.Text("Summary") },
 						Overview: func() { ui.Text("Always visible") },
 					}, func() {
@@ -134,7 +134,7 @@ func TestExpandableCardMorphClampsAndReverses(t *testing.T) {
 	var cardEl ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
-			cardEl = card.ExpandableCard(open, card.ExpandableCardOptions{Title: "Morph", Width: 260, ExpandedWidth: 420}, func() { ui.Text("Details") })
+			cardEl = card.ExpandableCard(open, card.ExpandableCardOptions{Title: prop.Str("Morph"), Width: 260, ExpandedWidth: 420}, func() { ui.Text("Details") })
 		})
 	}, testkit.WithSize(500, 400))
 	tt := h.Tester
@@ -175,7 +175,7 @@ func TestExpandableCardLeadingSlot(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
 			card.ExpandableCard(open, card.ExpandableCardOptions{
-				Title: "Execution Plan",
+				Title: prop.Str("Execution Plan"),
 				Leading: func() {
 					progressring.Ring(5, 3, progressring.Options{
 						InProgress: func() int { return 1 },
@@ -211,7 +211,7 @@ func BenchmarkExpandableCardRebuild(b *testing.B) {
 			open := ui.NewSignal(initOpen)
 			h := testkit.New(b, func() {
 				ui.Column().Style(s.Width(360)).Children(func() {
-					card.ExpandableCard(open, card.ExpandableCardOptions{Title: "Environment", Description: "Local node"}, func() {
+					card.ExpandableCard(open, card.ExpandableCardOptions{Title: prop.Str("Environment"), Description: prop.Str("Local node")}, func() {
 						ui.Text("Model")
 						ui.Text("CLI")
 						ui.Text("Workspace")
@@ -234,7 +234,7 @@ func TestExpandableCardFoldStopsHiddenBodySpinner(t *testing.T) {
 		{ID: "run", Title: "Running step", Status: checklist.TodoInProgress},
 	}
 	h := testkit.New(t, func() {
-		card.ExpandableCard(open, card.ExpandableCardOptions{Title: "Plan"}, func() {
+		card.ExpandableCard(open, card.ExpandableCardOptions{Title: prop.Str("Plan")}, func() {
 			checklist.TodoList(items, checklist.TodoOptions{Title: prop.Str("Steps")})
 		})
 	}, testkit.WithSize(360, 220), testkit.WithMode(theme.AppearanceDark))
@@ -258,7 +258,7 @@ func TestExpandableCardClicksThroughHeaderGlyphs(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360), s.Gap(12)).Children(func() {
 			for i, title := range []string{"With action", "Without action"} {
-				o := card.ExpandableCardOptions{Flat: true, Icon: icons.FileText(), Title: title}
+				o := card.ExpandableCardOptions{Flat: true, Icon: icons.FileText(), Title: prop.Str(title)}
 				if i == 0 {
 					o.Actions = func() { button.Button("Refresh", button.Options{}) }
 				}
@@ -313,19 +313,20 @@ func TestExpandableCardExplicitReduceMotionInstantWithoutSystemPref(t *testing.T
 			var cardEl ui.Element
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(420), s.Padding(8)).Children(func() {
-					o := card.ExpandableCardOptions{
-						Flat:              flat,
-						LeadingDisclosure: flat,
-						Title:             "Section",
-						ReduceMotion:      true,
-					}
-					if !flat {
-						o.Width = 260
-						o.ExpandedWidth = 380
-					}
-					cardEl = card.ExpandableCard(open, o, func() {
-						ui.Text("Detail line 1").Style(s.Height(24))
-						ui.Text("Detail line 2").Style(s.Height(24))
+					theme.WithReducedMotion(ui.NewSignal(true), func() {
+						o := card.ExpandableCardOptions{
+							Flat:              flat,
+							LeadingDisclosure: flat,
+							Title:             prop.Str("Section"),
+						}
+						if !flat {
+							o.Width = 260
+							o.ExpandedWidth = 380
+						}
+						cardEl = card.ExpandableCard(open, o, func() {
+							ui.Text("Detail line 1").Style(s.Height(24))
+							ui.Text("Detail line 2").Style(s.Height(24))
+						})
 					})
 				})
 			}, testkit.WithSize(460, 320), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(false))

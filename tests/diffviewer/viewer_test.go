@@ -17,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -179,7 +180,7 @@ func TestDiffViewerPatchOriginalCoordinatesAndSharedNew(t *testing.T) {
 	tt = tester(t, func() {
 		ui.Column().Style(st.Size(st.Fill)).Children(func() {
 			diffviewer.DiffViewer(&d2, diffviewer.Options{Height: 140})
-			codeeditor.CodeEditor(&editing, codeeditor.Options{Title: "shared", Height: 140})
+			codeeditor.CodeEditor(&editing, codeeditor.Options{Title: prop.Str("shared"), Height: 140})
 		})
 	}, 620, 460)
 	focusNativeCode(t, tt, "shared")

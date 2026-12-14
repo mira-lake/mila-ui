@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -88,7 +89,7 @@ type capacityRetryReplay struct {
 	until     time.Time
 }
 
-func (p *capacityRetryReplay) render(row *sessionRowState, o card.ToolCallOptions, m inventoryMaterial, frame toolReplayFrame) {
+func (p *capacityRetryReplay) render(row *sessionRowState, catID string, o card.ToolCallOptions, m inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	c := ui.Current()
 	waiting := ui.NewSignal(false)
 	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
@@ -108,29 +109,33 @@ func (p *capacityRetryReplay) render(row *sessionRowState, o card.ToolCallOption
 			r.waiting, r.sent = true, false
 		}
 		o := o
-		o.Summary = r.summary(c.Locale())
-		o.ExpandedSummary = m.Provider
-		o.Attention = false
-		o.Busy = r.waiting
-		o.Succeeded = r.sent
-		o.RetryField = true
+		o.Summary = prop.Str(r.summary(c.Locale()))
+		o.ExpandedSummary = prop.Str(m.Provider)
+		o.Attention = prop.False
+		o.Busy = prop.Flag(r.waiting)
+		o.Succeeded = prop.Flag(r.sent)
+		o.RetryField = prop.True
 		if r.waiting {
-			o.Status = galleryText(c.Locale(), "callRetryActive")
-			o.HideStatusText = true
+			o.Status = prop.Str(galleryText(c.Locale(), "callRetryActive"))
+			o.HideStatusText = prop.True
 		}
-		o.Detail = func() {
+		return o
+	}, nil)
+	header := toolReceipt(receipt.Get)
+	header.Detail = func() {
+		ui.DynamicOn(waiting.Get, func(isWaiting bool) {
+			r := *m.retry
+			if isWaiting {
+				r.waiting, r.sent = true, false
+			}
 			var replay func()
 			if r.sent {
 				replay = func() { p.requested = true; tick() }
 			}
 			r.render(m.Session, inventoryMaterials["callHeadServerError"], replay)
-		}
-		return o
-	}, nil)
-	header := toolReceipt(receipt.Get)
-	header.Detail = nil
-	header.DetailFunc = func() func() { return receipt.Get().Detail }
-	card.ToolCall(toolOpen(&row.open), header)
+		})
+	}
+	prefs.mountToolCall(catID, toolOpen(&row.open), header)
 }
 
 func secretRequestTimes(m inventoryMaterial) {

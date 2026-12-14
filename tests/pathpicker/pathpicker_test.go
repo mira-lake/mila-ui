@@ -10,8 +10,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func placesOf(items ...pathpicker.Place) func() []pathpicker.Place {
+	return func() []pathpicker.Place { return items }
+}
 
 type fakeFS struct {
 	dirs   map[string][]pathpicker.Entry
@@ -119,7 +124,7 @@ func TestStalenessGuardDiscardsOlderDirectoryResponses(t *testing.T) {
 
 	tt := newEnTester(t, func() {
 		pathpicker.Browser(state, pathpicker.Options{
-			HomePath:        "~",
+			HomePath:        prop.Str("~"),
 			OnLoadDirectory: fs.load(state),
 		})
 	}, 780, 540)
@@ -167,7 +172,7 @@ func TestKeyboardFlowMatchesComposerMuscleMemory(t *testing.T) {
 
 	tt := newEnTester(t, func() {
 		pathpicker.Browser(state, pathpicker.Options{
-			HomePath:        "~",
+			HomePath:        prop.Str("~"),
 			OnLoadDirectory: fs.load(state),
 			OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirmed = append(confirmed, ev) },
 		})
@@ -237,7 +242,7 @@ func TestHiddenDotfilesToggleAndLeadingDotReveal(t *testing.T) {
 
 	tt := newEnTester(t, func() {
 		pathpicker.Browser(state, pathpicker.Options{
-			HomePath:        "~",
+			HomePath:        prop.Str("~"),
 			OnLoadDirectory: fs.load(state),
 		})
 	}, 780, 540)
@@ -291,7 +296,7 @@ func TestDirectoryContextFilesAndSingleFileExtensionFilter(t *testing.T) {
 		pathpicker.Browser(stateDir, pathpicker.Options{
 			Mode:                     pathpicker.ModeDirectory,
 			ShowFilesInDirectoryMode: true,
-			HomePath:                 "~",
+			HomePath:                 prop.Str("~"),
 			OnLoadDirectory:          fs.load(stateDir),
 		})
 	}, 780, 540)
@@ -316,7 +321,7 @@ func TestDirectoryContextFilesAndSingleFileExtensionFilter(t *testing.T) {
 		pathpicker.Browser(stateFile, pathpicker.Options{
 			Mode:              pathpicker.ModeFile,
 			AllowedExtensions: []string{".mod"},
-			HomePath:          "~",
+			HomePath:          prop.Str("~"),
 			OnLoadDirectory:   fs.load(stateFile),
 			OnConfirm:         func(ev pathpicker.ConfirmEvent) { picked = ev },
 		})
@@ -346,7 +351,7 @@ func TestThreeCreatePoliciesAndInlineCreationValidation(t *testing.T) {
 		tt := newEnTester(t, func() {
 			pathpicker.Browser(state, pathpicker.Options{
 				CreatePolicy:    pathpicker.CreateForbidden,
-				HomePath:        "~",
+				HomePath:        prop.Str("~"),
 				OnLoadDirectory: fs.load(state),
 				OnConfirm:       func(pathpicker.ConfirmEvent) { confirmed = true },
 			})
@@ -376,7 +381,7 @@ func TestThreeCreatePoliciesAndInlineCreationValidation(t *testing.T) {
 		tt := newEnTester(t, func() {
 			pathpicker.Browser(state, pathpicker.Options{
 				CreatePolicy:    pathpicker.CreateExplicit,
-				HomePath:        "~",
+				HomePath:        prop.Str("~"),
 				OnLoadDirectory: fs.load(state),
 				OnCreateDirectory: func(req pathpicker.CreateRequest) {
 					created = append(created, req)
@@ -434,7 +439,7 @@ func TestThreeCreatePoliciesAndInlineCreationValidation(t *testing.T) {
 		tt := newEnTester(t, func() {
 			pathpicker.Browser(state, pathpicker.Options{
 				CreatePolicy:    pathpicker.CreateAuto,
-				HomePath:        "~",
+				HomePath:        prop.Str("~"),
 				OnLoadDirectory: fs.load(state),
 				OnConfirm:       func(ev pathpicker.ConfirmEvent) { got = ev },
 			})
@@ -460,7 +465,7 @@ func TestPermissionDeniedEmptyAndWindowsPaths(t *testing.T) {
 
 	tt := newEnTester(t, func() {
 		pathpicker.Browser(state, pathpicker.Options{
-			HomePath:        "~",
+			HomePath:        prop.Str("~"),
 			OnLoadDirectory: fs.load(state),
 		})
 	}, 780, 540)
@@ -531,10 +536,10 @@ func TestPathPickerDialogAndPathInputCompletionAndBrowse(t *testing.T) {
 	tt := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			pathpicker.PathInput(value, state, pathpicker.InputOptions{
-				Label: "Workspace directory",
+				Label: prop.Str("Workspace directory"),
 				Options: pathpicker.Options{
-					HomePath:        "~",
-					Favorites:       []pathpicker.Place{{Label: "mila-ui", Path: "~/workspaces/mila-ui"}},
+					HomePath:        prop.Str("~"),
+					Favorites:       placesOf(pathpicker.Place{Label: "mila-ui", Path: "~/workspaces/mila-ui"}),
 					OnLoadDirectory: fs.load(state),
 					OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirmed = append(confirmed, ev) },
 				},
@@ -598,16 +603,16 @@ func TestAllThreeAppearancesAndReduceMotion(t *testing.T) {
 		open := ui.NewSignal(true)
 		tt := newEnTester(t, func() {
 			theme.AdoptOptions(ui.NewSignal(app.Options))
-
-			pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{
-				Options: pathpicker.Options{
-					ContextSubtitle: "Remote · ~/workspaces",
-					HomePath:        "~",
-					Favorites:       []pathpicker.Place{{Label: "mila-ui", Path: "~/workspaces/mila-ui"}},
-					Recent:          []pathpicker.Place{{Label: "backend-api", Path: "~/workspaces/backend-api"}},
-					OnLoadDirectory: fs.load(state),
-					ReduceMotion:    true,
-				},
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{
+					Options: pathpicker.Options{
+						ContextSubtitle: prop.Str("Remote · ~/workspaces"),
+						HomePath:        prop.Str("~"),
+						Favorites:       placesOf(pathpicker.Place{Label: "mila-ui", Path: "~/workspaces/mila-ui"}),
+						Recent:          placesOf(pathpicker.Place{Label: "backend-api", Path: "~/workspaces/backend-api"}),
+						OnLoadDirectory: fs.load(state),
+					},
+				})
 			})
 		}, 900, 640)
 		tt.Frame()
@@ -626,10 +631,10 @@ func TestMouseBreadcrumbPlacesAndFavoriteInteractions(t *testing.T) {
 
 	tt := newEnTester(t, func() {
 		pathpicker.Browser(state, pathpicker.Options{
-			HomePath:        "~",
-			Shortcuts:       []pathpicker.Place{{Label: "Home", Path: "~"}},
-			Favorites:       []pathpicker.Place{{Label: "mila-ui", Path: "~/workspaces/mila-ui"}},
-			Recent:          []pathpicker.Place{{Label: "backend-api", Path: "~/workspaces/backend-api"}},
+			HomePath:        prop.Str("~"),
+			Shortcuts:       placesOf(pathpicker.Place{Label: "Home", Path: "~"}),
+			Favorites:       placesOf(pathpicker.Place{Label: "mila-ui", Path: "~/workspaces/mila-ui"}),
+			Recent:          placesOf(pathpicker.Place{Label: "backend-api", Path: "~/workspaces/backend-api"}),
 			OnLoadDirectory: fs.load(state),
 			OnToggleFavorite: func(path string, fav bool) {
 				flag := "off"
@@ -701,7 +706,7 @@ func TestHiddenRouteAndDisabledAncestorSuspendDialog(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Disabled(disabled).Children(func() {
 			pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{
 				Options: pathpicker.Options{
-					HomePath:        "~",
+					HomePath:        prop.Str("~"),
 					OnLoadDirectory: fs.load(state),
 				},
 			})
@@ -809,10 +814,10 @@ func TestPathInputEmptyMountAndDialogCancelIsolation(t *testing.T) {
 	tt := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			pathpicker.PathInput(value, &state, pathpicker.InputOptions{
-				Label: "Workspace directory",
+				Label: prop.Str("Workspace directory"),
 				Options: pathpicker.Options{
-					HomePath:        "~",
-					Shortcuts:       []pathpicker.Place{{Label: "workspaces", Path: "~/workspaces"}},
+					HomePath:        prop.Str("~"),
+					Shortcuts:       placesOf(pathpicker.Place{Label: "workspaces", Path: "~/workspaces"}),
 					OnLoadDirectory: fs.load(&state),
 					OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirms = append(confirms, ev) },
 					OnCancel:        func() { cancels++ },
@@ -891,7 +896,7 @@ func TestCloseAndTerminalLoadTokenConsumption(t *testing.T) {
 	s1 := pathpicker.NewState("~/workspaces")
 	tt1 := newEnTester(t, func() {
 		pathpicker.Browser(s1, pathpicker.Options{
-			HomePath:        "~",
+			HomePath:        prop.Str("~"),
 			OnLoadDirectory: fs.load(s1),
 		})
 	}, 780, 540)
@@ -913,7 +918,7 @@ func TestCloseAndTerminalLoadTokenConsumption(t *testing.T) {
 	defer s2.Close()
 	tt2 := newEnTester(t, func() {
 		pathpicker.Browser(s2, pathpicker.Options{
-			HomePath:        "~",
+			HomePath:        prop.Str("~"),
 			OnLoadDirectory: fs2.load(s2),
 		})
 	}, 780, 540)
@@ -974,7 +979,7 @@ func TestCreateTokenInvalidatedOnCloseDirChangeAndReopen(t *testing.T) {
 	tt := newEnTester(t, func() {
 		pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{
 			Options: pathpicker.Options{
-				HomePath:        "~",
+				HomePath:        prop.Str("~"),
 				CreatePolicy:    pathpicker.CreateExplicit,
 				OnLoadDirectory: fs.load(state),
 				OnCreateDirectory: func(req pathpicker.CreateRequest) {
@@ -1096,7 +1101,7 @@ func TestRemoteIncludeHiddenReloadOnToggleAndLeadingDot(t *testing.T) {
 	var dotReqs []pathpicker.LoadRequest
 	ttDot := newEnTester(t, func() {
 		pathpicker.Browser(sDot, pathpicker.Options{
-			HomePath:        "~",
+			HomePath:        prop.Str("~"),
 			OnLoadDirectory: makeRemoteLoader(sDot, &dotReqs),
 		})
 	}, 780, 540)
@@ -1122,7 +1127,7 @@ func TestRemoteIncludeHiddenReloadOnToggleAndLeadingDot(t *testing.T) {
 	var toggleReqs []pathpicker.LoadRequest
 	ttToggle := newEnTester(t, func() {
 		pathpicker.Browser(sToggle, pathpicker.Options{
-			HomePath:        "~",
+			HomePath:        prop.Str("~"),
 			OnLoadDirectory: makeRemoteLoader(sToggle, &toggleReqs),
 		})
 	}, 780, 540)
@@ -1172,7 +1177,7 @@ func TestCreateAutoNeverMarksExistingFileOrDisabledDirAsWillCreate(t *testing.T)
 				Mode:                     pathpicker.ModeDirectory,
 				ShowFilesInDirectoryMode: showFiles,
 				CreatePolicy:             pathpicker.CreateAuto,
-				HomePath:                 "~",
+				HomePath:                 prop.Str("~"),
 				OnLoadDirectory: func(req pathpicker.LoadRequest) {
 					state.ApplyDirectoryResult(pathpicker.DirectoryResult{
 						RequestID: req.RequestID,
@@ -1285,7 +1290,7 @@ func TestLargeDirectoryVirtualizationAndPerformance(t *testing.T) {
 	defer state.Close()
 	tt := newEnTester(t, func() {
 		pathpicker.Browser(state, pathpicker.Options{
-			HomePath: "~",
+			HomePath: prop.Str("~"),
 			OnLoadDirectory: func(req pathpicker.LoadRequest) {
 				state.ApplyDirectoryResult(pathpicker.DirectoryResult{
 					RequestID: req.RequestID,
@@ -1329,9 +1334,9 @@ func TestLargeDirectoryVirtualizationAndPerformance(t *testing.T) {
 	ttIn := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			pathpicker.PathInput(val, inState, pathpicker.InputOptions{
-				Label: "Big directory",
+				Label: prop.Str("Big directory"),
 				Options: pathpicker.Options{
-					HomePath: "~",
+					HomePath: prop.Str("~"),
 					OnLoadDirectory: func(req pathpicker.LoadRequest) {
 						inState.ApplyDirectoryResult(pathpicker.DirectoryResult{
 							RequestID: req.RequestID,
@@ -1370,15 +1375,15 @@ func TestIdleZeroFrameChurnDistinguishingCaretBlink(t *testing.T) {
 	ttIdle := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Gap(12), s.Padding(12)).Children(func() {
 			pathpicker.Browser(bState, pathpicker.Options{
-				HomePath:        "~",
+				HomePath:        prop.Str("~"),
 				OnLoadDirectory: fs.load(bState),
 				Height:          360,
 			})
 
 			pathpicker.PathInput(val, inState, pathpicker.InputOptions{
-				Label: "Idle path",
+				Label: prop.Str("Idle path"),
 				Options: pathpicker.Options{
-					HomePath:        "~",
+					HomePath:        prop.Str("~"),
 					OnLoadDirectory: fs.load(inState),
 				},
 			})
@@ -1400,7 +1405,7 @@ func TestIdleZeroFrameChurnDistinguishingCaretBlink(t *testing.T) {
 	ttDlg := newEnTester(t, func() {
 		pathpicker.PathPickerDialog(open, dlgState, pathpicker.DialogOptions{
 			Options: pathpicker.Options{
-				HomePath:        "~",
+				HomePath:        prop.Str("~"),
 				OnLoadDirectory: fs.load(dlgState),
 			},
 		})
@@ -1438,7 +1443,7 @@ func BenchmarkLargeDirectoryBrowserRebuild(b *testing.B) {
 	state := pathpicker.NewState("~/big")
 	defer state.Close()
 	opts := pathpicker.Options{
-		HomePath: "~",
+		HomePath: prop.Str("~"),
 		OnLoadDirectory: func(req pathpicker.LoadRequest) {
 			state.ApplyDirectoryResult(pathpicker.DirectoryResult{
 				RequestID: req.RequestID,
@@ -1471,7 +1476,7 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	tt := newEnTester(t, func() {
 		pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{
 			Options: pathpicker.Options{
-				HomePath:        "~",
+				HomePath:        prop.Str("~"),
 				OnLoadDirectory: fs.load(state),
 				OnCancel:        func() { cancels++ },
 			},
@@ -1529,7 +1534,7 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	defer stInline.Close()
 	ttInline := newEnTester(t, func() {
 		pathpicker.Browser(stInline, pathpicker.Options{
-			HomePath:        "~",
+			HomePath:        prop.Str("~"),
 			OnLoadDirectory: fs.load(stInline),
 		})
 	}, 780, 540)
@@ -1555,9 +1560,9 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	ttInput := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
 			pathpicker.PathInput(val, stInput, pathpicker.InputOptions{
-				Label: "Workspace Path",
+				Label: prop.Str("Workspace Path"),
 				Options: pathpicker.Options{
-					HomePath:        "~",
+					HomePath:        prop.Str("~"),
 					OnLoadDirectory: fs.load(stInput),
 				},
 			})
@@ -1625,7 +1630,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 		tt := newEnTester(t, func() {
 			pathpicker.Browser(state, pathpicker.Options{
 				CreatePolicy:    pathpicker.CreateExplicit,
-				HomePath:        "~",
+				HomePath:        prop.Str("~"),
 				OnLoadDirectory: fs.load(state),
 				OnCreateDirectory: func(req pathpicker.CreateRequest) {
 					created = append(created, req)
@@ -1695,7 +1700,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 				tt := newEnTester(t, func() {
 					pathpicker.Browser(state, pathpicker.Options{
 						CreatePolicy:    tc.policy,
-						HomePath:        "~",
+						HomePath:        prop.Str("~"),
 						OnLoadDirectory: fs.load(state),
 					})
 				}, 780, 540)
@@ -1720,7 +1725,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 
 		tt := newEnTester(t, func() {
 			pathpicker.Browser(state, pathpicker.Options{
-				HomePath:        "~",
+				HomePath:        prop.Str("~"),
 				OnLoadDirectory: fs.load(state),
 			})
 		}, 780, 540)
@@ -1755,7 +1760,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 			pathpicker.Browser(state, pathpicker.Options{
 				CreatePolicy:    pathpicker.CreateExplicit,
 				PathStyle:       pathpicker.PathStylePOSIX,
-				HomePath:        "~",
+				HomePath:        prop.Str("~"),
 				OnLoadDirectory: fs.load(state),
 				OnCreateDirectory: func(req pathpicker.CreateRequest) {
 					created = append(created, req)
@@ -1806,7 +1811,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 				tt := newEnTester(t, func() {
 					pathpicker.Browser(state, pathpicker.Options{
 						CreatePolicy: pathpicker.CreateExplicit,
-						HomePath:     "~",
+						HomePath:     prop.Str("~"),
 						OnLoadDirectory: func(req pathpicker.LoadRequest) {
 							if holdLoads {
 								pendingLoads = append(pendingLoads, req)
@@ -1913,7 +1918,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 					ui.Box().Disabled(disabled).Hidden(hidden).Children(func() {
 						pathpicker.Browser(state, pathpicker.Options{
 							CreatePolicy:    pathpicker.CreateExplicit,
-							HomePath:        "~",
+							HomePath:        prop.Str("~"),
 							OnLoadDirectory: fs.load(state),
 							OnCreateDirectory: func(req pathpicker.CreateRequest) {
 								pendingCreates = append(pendingCreates, req)

@@ -9,56 +9,48 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestToolCallDeferredSummaryAndTrailingCallbacksValidateLiveState(t *testing.T) {
 	t.Run("summary-link-press-mutate-release", func(t *testing.T) {
 		for _, tc := range []struct {
-			name     string
-			mutate   func(summary *ui.Signal[string], onOpen *ui.Signal[func()], lateDisabled *ui.Signal[bool], swapped *int)
-			wantOld  int
-			wantSwap int
+			name      string
+			mutate    func(summary *ui.Signal[string], lateDisabled *ui.Signal[bool])
+			wantCalls int
 		}{
 			{
-				name:   "clears-callback",
-				mutate: func(_ *ui.Signal[string], onOpen *ui.Signal[func()], _ *ui.Signal[bool], _ *int) { onOpen.Set(nil) },
-			},
-			{
 				name:   "clears-summary",
-				mutate: func(summary *ui.Signal[string], _ *ui.Signal[func()], _ *ui.Signal[bool], _ *int) { summary.Set("") },
+				mutate: func(summary *ui.Signal[string], _ *ui.Signal[bool]) { summary.Set("") },
 			},
 			{
 				name: "late-parent-disabled",
-				mutate: func(_ *ui.Signal[string], _ *ui.Signal[func()], lateDisabled *ui.Signal[bool], _ *int) {
+				mutate: func(_ *ui.Signal[string], lateDisabled *ui.Signal[bool]) {
 					lateDisabled.Set(true)
 				},
 			},
 			{
-				name: "swaps-callback",
-				mutate: func(_ *ui.Signal[string], onOpen *ui.Signal[func()], _ *ui.Signal[bool], swapped *int) {
-					onOpen.Set(func() { *swapped++ })
-				},
-				wantSwap: 1,
+				name:      "normal-click",
+				mutate:    func(_ *ui.Signal[string], _ *ui.Signal[bool]) {},
+				wantCalls: 1,
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				open := ui.NewSignal(false)
-				oldCalls, swappedCalls := 0, 0
+				calls := 0
 				summary := ui.NewSignal("main.go")
-				onOpen := ui.NewSignalFunc[func()](func() { oldCalls++ }, nil)
 				lateDisabled := ui.NewSignal(false)
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Disabled(lateDisabled).Children(func() {
 						card.ToolCall(open, card.ToolCallOptions{
-							Style:             card.ToolCallOutlined,
-							Name:              "Edit",
-							SummaryFunc:       summary.Get,
-							OpenSummaryLabel:  "Open main.go",
-							OnOpenSummaryFunc: onOpen.Get,
-							Icon:              icons.FilePenLine(),
-							Succeeded:         true,
-							ReduceMotion:      true,
+							Style:            card.ToolCallOutlined,
+							Name:             prop.Str("Edit"),
+							Summary:          summary.Get,
+							OpenSummaryLabel: prop.Str("Open main.go"),
+							OnOpenSummary:    func() { calls++ },
+							Icon:             icons.FilePenLine(),
+							Succeeded:        prop.True,
 						})
 					})
 				}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -71,11 +63,11 @@ func TestToolCallDeferredSummaryAndTrailingCallbacksValidateLiveState(t *testing
 				}
 				pt := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
 				tt.Press(pt, 0)
-				tc.mutate(summary, onOpen, lateDisabled, &swappedCalls)
+				tc.mutate(summary, lateDisabled)
 				tt.Release(pt)
 
-				if oldCalls != tc.wantOld || swappedCalls != tc.wantSwap {
-					t.Fatalf("%s: old=%d (want %d), swapped=%d (want %d)", tc.name, oldCalls, tc.wantOld, swappedCalls, tc.wantSwap)
+				if calls != tc.wantCalls {
+					t.Fatalf("%s: calls=%d (want %d)", tc.name, calls, tc.wantCalls)
 				}
 			})
 		}
@@ -135,14 +127,14 @@ func TestToolCallDeferredSummaryAndTrailingCallbacksValidateLiveState(t *testing
 				})
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Disabled(lateDisabled).Children(func() {
-						card.ToolCallHeader(open, card.ToolCallOptions{
-							Style:              card.ToolCallOutlined,
-							Name:               "Edit",
-							Summary:            "main.go",
-							Icon:               icons.FilePenLine(),
-							Succeeded:          true,
-							ReduceMotion:       true,
-							TrailingActionFunc: actSig.Get,
+						card.ToolCall(open, card.ToolCallOptions{
+							Style:          card.ToolCallOutlined,
+							Name:           prop.Str("Edit"),
+							Summary:        prop.Str("main.go"),
+							Icon:           icons.FilePenLine(),
+							Succeeded:      prop.True,
+							TrailingAction: actSig.Get,
+							Detail:         func() { ui.Text("body") },
 						})
 					})
 				}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -174,65 +166,34 @@ func TestExpandableCardAndToolCallDisclosureCallbacksValidateLiveState(t *testin
 		}
 		t.Run("expandable/"+mode, func(t *testing.T) {
 			for _, tc := range []struct {
-				name      string
-				mutate    func(openA, openB *ui.Signal[bool], ptr *ui.Signal[*ui.Signal[bool]], hasContent, lateDisabled *ui.Signal[bool])
-				wantOpenA bool
-				wantOpenB bool
+				name     string
+				mutate   func(lateDisabled *ui.Signal[bool])
+				wantOpen bool
 			}{
 				{
 					name: "late-parent-disabled",
-					mutate: func(_, _ *ui.Signal[bool], _ *ui.Signal[*ui.Signal[bool]], _, lateDisabled *ui.Signal[bool]) {
+					mutate: func(lateDisabled *ui.Signal[bool]) {
 						lateDisabled.Set(true)
 					},
-					wantOpenA: false,
+					wantOpen: false,
 				},
 				{
-					name: "removes-content",
-					mutate: func(_, _ *ui.Signal[bool], _ *ui.Signal[*ui.Signal[bool]], hasContent, _ *ui.Signal[bool]) {
-						hasContent.Set(false)
-					},
-					wantOpenA: false,
-				},
-				{
-					name:      "nils-expanded-pointer",
-					mutate:    func(_, _ *ui.Signal[bool], ptr *ui.Signal[*ui.Signal[bool]], _, _ *ui.Signal[bool]) { ptr.Set(nil) },
-					wantOpenA: false,
-				},
-				{
-					// Same-dispatch owner swap blocks stale release on both old and new owners.
-					name: "swaps-expanded-pointer",
-					mutate: func(_, openB *ui.Signal[bool], ptr *ui.Signal[*ui.Signal[bool]], _, _ *ui.Signal[bool]) {
-						ptr.Set(openB)
-					},
-					wantOpenA: false,
-					wantOpenB: false,
-				},
-				{
-					name:      "normal-click-toggles-once",
-					mutate:    func(_, _ *ui.Signal[bool], _ *ui.Signal[*ui.Signal[bool]], _, _ *ui.Signal[bool]) {},
-					wantOpenA: true,
+					name:     "normal-click-toggles-once",
+					mutate:   func(_ *ui.Signal[bool]) {},
+					wantOpen: true,
 				},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					openA := ui.NewSignal(false)
-					openB := ui.NewSignal(false)
-					ptr := ui.NewSignal(openA)
-					hasContent := ui.NewSignal(true)
+					open := ui.NewSignal(false)
 					lateDisabled := ui.NewSignal(false)
 					var cardEl ui.Element
 					h := testkit.New(t, func() {
 						ui.Column().Style(s.Width(360), s.Padding(8)).Disabled(lateDisabled).Children(func() {
-							cardEl = card.ExpandableCard(nil, card.ExpandableCardOptions{
-								ExpandedFunc: ptr.Get,
-								Title:        "Panel",
-								ReduceMotion: reduced,
-								ContentFunc: func() func() {
-									if !hasContent.Get() {
-										return nil
-									}
-									return func() { ui.Box().Style(s.Width(s.Fill), s.Height(80)) }
-								},
-							}, nil)
+							theme.WithReducedMotion(ui.NewSignal(reduced), func() {
+								cardEl = card.ExpandableCard(open, card.ExpandableCardOptions{
+									Title: prop.Str("Panel"),
+								}, func() { ui.Box().Style(s.Width(s.Fill), s.Height(80)) })
+							})
 						})
 					}, testkit.WithSize(420, 220), testkit.WithMode(theme.AppearanceLight))
 					tt := h.Tester
@@ -245,11 +206,11 @@ func TestExpandableCardAndToolCallDisclosureCallbacksValidateLiveState(t *testin
 					}
 					pt := ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2}
 					tt.Press(pt, 0)
-					tc.mutate(openA, openB, ptr, hasContent, lateDisabled)
+					tc.mutate(lateDisabled)
 					tt.Release(pt)
 
-					if openA.Peek() != tc.wantOpenA || openB.Peek() != tc.wantOpenB {
-						t.Fatalf("%s: openA=%v (want %v), openB=%v (want %v)", tc.name, openA.Peek(), tc.wantOpenA, openB.Peek(), tc.wantOpenB)
+					if open.Peek() != tc.wantOpen {
+						t.Fatalf("%s: open=%v (want %v)", tc.name, open.Peek(), tc.wantOpen)
 					}
 					if tc.name == "normal-click-toggles-once" && !reduced {
 						tt.Advance(60 * time.Millisecond)
@@ -269,66 +230,37 @@ func TestExpandableCardAndToolCallDisclosureCallbacksValidateLiveState(t *testin
 
 		t.Run("toolcall/"+mode, func(t *testing.T) {
 			for _, tc := range []struct {
-				name      string
-				mutate    func(openA, openB *ui.Signal[bool], ptr *ui.Signal[*ui.Signal[bool]], hasDetail, lateDisabled *ui.Signal[bool])
-				wantOpenA bool
-				wantOpenB bool
+				name     string
+				mutate   func(lateDisabled *ui.Signal[bool])
+				wantOpen bool
 			}{
 				{
 					name: "late-parent-disabled",
-					mutate: func(_, _ *ui.Signal[bool], _ *ui.Signal[*ui.Signal[bool]], _, lateDisabled *ui.Signal[bool]) {
+					mutate: func(lateDisabled *ui.Signal[bool]) {
 						lateDisabled.Set(true)
 					},
-					wantOpenA: false,
+					wantOpen: false,
 				},
 				{
-					name: "removes-detail",
-					mutate: func(_, _ *ui.Signal[bool], _ *ui.Signal[*ui.Signal[bool]], hasDetail, _ *ui.Signal[bool]) {
-						hasDetail.Set(false)
-					},
-					wantOpenA: false,
-				},
-				{
-					name:      "nils-expanded-pointer",
-					mutate:    func(_, _ *ui.Signal[bool], ptr *ui.Signal[*ui.Signal[bool]], _, _ *ui.Signal[bool]) { ptr.Set(nil) },
-					wantOpenA: false,
-				},
-				{
-					name: "swaps-expanded-pointer",
-					mutate: func(_, openB *ui.Signal[bool], ptr *ui.Signal[*ui.Signal[bool]], _, _ *ui.Signal[bool]) {
-						ptr.Set(openB)
-					},
-					wantOpenA: false,
-					wantOpenB: false,
-				},
-				{
-					name:      "normal-click-toggles-once",
-					mutate:    func(_, _ *ui.Signal[bool], _ *ui.Signal[*ui.Signal[bool]], _, _ *ui.Signal[bool]) {},
-					wantOpenA: true,
+					name:     "normal-click-toggles-once",
+					mutate:   func(_ *ui.Signal[bool]) {},
+					wantOpen: true,
 				},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					openA := ui.NewSignal(false)
-					openB := ui.NewSignal(false)
-					ptr := ui.NewSignal(openA)
-					hasDetail := ui.NewSignal(true)
+					open := ui.NewSignal(false)
 					lateDisabled := ui.NewSignal(false)
 					h := testkit.New(t, func() {
 						ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Disabled(lateDisabled).Children(func() {
-							card.ToolCall(nil, card.ToolCallOptions{
-								ExpandedFunc: ptr.Get,
-								Style:        card.ToolCallOutlined,
-								Name:         "Command",
-								Summary:      "go test",
-								Status:       "Done",
-								Succeeded:    true,
-								ReduceMotion: reduced,
-								DetailFunc: func() func() {
-									if !hasDetail.Get() {
-										return nil
-									}
-									return func() { ui.Text("Detail body") }
-								},
+							theme.WithReducedMotion(ui.NewSignal(reduced), func() {
+								card.ToolCall(open, card.ToolCallOptions{
+									Style:     card.ToolCallOutlined,
+									Name:      prop.Str("Command"),
+									Summary:   prop.Str("go test"),
+									Status:    prop.Str("Done"),
+									Succeeded: prop.True,
+									Detail:    func() { ui.Text("Detail body") },
+								})
 							})
 						})
 					}, testkit.WithSize(420, 160), testkit.WithMode(theme.AppearanceLight))
@@ -341,11 +273,11 @@ func TestExpandableCardAndToolCallDisclosureCallbacksValidateLiveState(t *testin
 					}
 					pt := ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2}
 					tt.Press(pt, 0)
-					tc.mutate(openA, openB, ptr, hasDetail, lateDisabled)
+					tc.mutate(lateDisabled)
 					tt.Release(pt)
 
-					if openA.Peek() != tc.wantOpenA || openB.Peek() != tc.wantOpenB {
-						t.Fatalf("%s: openA=%v (want %v), openB=%v (want %v)", tc.name, openA.Peek(), tc.wantOpenA, openB.Peek(), tc.wantOpenB)
+					if open.Peek() != tc.wantOpen {
+						t.Fatalf("%s: open=%v (want %v)", tc.name, open.Peek(), tc.wantOpen)
 					}
 					if tc.name == "normal-click-toggles-once" {
 						if !reduced {
@@ -363,137 +295,13 @@ func TestExpandableCardAndToolCallDisclosureCallbacksValidateLiveState(t *testin
 		})
 	}
 
-	for _, split := range []bool{false, true} {
-		kind := "plain"
-		if split {
-			kind = "split-layer"
-		}
-		t.Run("toolcall-header/"+kind, func(t *testing.T) {
-			for _, tc := range []struct {
-				name      string
-				mutate    func(openA, openB *ui.Signal[bool], ptr *ui.Signal[*ui.Signal[bool]], lateDisabled *ui.Signal[bool])
-				wantOpenA bool
-				wantOpenB bool
-			}{
-				{
-					name: "late-parent-disabled",
-					mutate: func(_, _ *ui.Signal[bool], _ *ui.Signal[*ui.Signal[bool]], lateDisabled *ui.Signal[bool]) {
-						lateDisabled.Set(true)
-					},
-					wantOpenA: false,
-				},
-				{
-					name:      "nils-expanded-pointer",
-					mutate:    func(_, _ *ui.Signal[bool], ptr *ui.Signal[*ui.Signal[bool]], _ *ui.Signal[bool]) { ptr.Set(nil) },
-					wantOpenA: false,
-				},
-				{
-					name:      "swaps-expanded-pointer",
-					mutate:    func(_, openB *ui.Signal[bool], ptr *ui.Signal[*ui.Signal[bool]], _ *ui.Signal[bool]) { ptr.Set(openB) },
-					wantOpenA: false,
-					wantOpenB: false,
-				},
-				{
-					name:      "normal-click-toggles-once",
-					mutate:    func(_, _ *ui.Signal[bool], _ *ui.Signal[*ui.Signal[bool]], _ *ui.Signal[bool]) {},
-					wantOpenA: true,
-				},
-			} {
-				t.Run(tc.name, func(t *testing.T) {
-					openA := ui.NewSignal(false)
-					openB := ui.NewSignal(false)
-					ptr := ui.NewSignal(openA)
-					lateDisabled := ui.NewSignal(false)
-					h := testkit.New(t, func() {
-						o := card.ToolCallOptions{
-							ExpandedFunc: ptr.Get,
-							Name:         "Edit",
-							NameWidth:    80,
-							Summary:      "main.go",
-							Status:       "Done",
-							Succeeded:    true,
-						}
-						if split {
-							o.OnOpenSummary = func() {}
-							o.OpenSummaryLabel = "Open main.go"
-							o.TrailingAction = &card.ToolCallAction{
-								Icon:    icons.FileDiff(),
-								Label:   "Open diff",
-								OnClick: func() {},
-							}
-						}
-						ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Disabled(lateDisabled).Children(func() {
-							card.ToolCallHeader(nil, o)
-						})
-					}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight))
-					tt := h.Tester
-					tt.Frame()
-
-					trig, ok := tt.AccessByRole(ui.RoleDisclosure, "Edit main.go Done")
-					if !ok {
-						t.Fatal("missing ToolCallHeader disclosure trigger")
-					}
-					pt := ui.Point{X: trig.Bounds.X + 36, Y: trig.Bounds.Y + trig.Bounds.H/2}
-					tt.Press(pt, 0)
-					tc.mutate(openA, openB, ptr, lateDisabled)
-					tt.Release(pt)
-
-					if openA.Peek() != tc.wantOpenA || openB.Peek() != tc.wantOpenB {
-						t.Fatalf("%s: openA=%v (want %v), openB=%v (want %v)", tc.name, openA.Peek(), tc.wantOpenA, openB.Peek(), tc.wantOpenB)
-					}
-					if tc.name == "normal-click-toggles-once" {
-						if !tt.FrameRequested() && tt.Timers() == 0 && !tt.Animating() {
-							t.Fatal("non-reduced ToolCallHeader click did not schedule chevron animation")
-						}
-						tt.Advance(time.Second)
-						if tt.FrameRequested() || tt.Timers() != 0 {
-							t.Fatal("ToolCallHeader chevron animation did not settle")
-						}
-					}
-				})
-			}
-		})
-	}
-
-	t.Run("toolcall-header/plain-caller-element-focus-and-space", func(t *testing.T) {
-		open := ui.NewSignal(false)
-		lateDisabled := ui.NewSignal(false)
-		var hdrEl ui.Element
-		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Disabled(lateDisabled).Children(func() {
-				hdrEl = card.ToolCallHeader(open, card.ToolCallOptions{
-					Name:         "Edit",
-					Summary:      "main.go",
-					Status:       "Done",
-					Succeeded:    true,
-					ReduceMotion: true,
-				})
-			})
-		}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
-		tt := h.Tester
-		tt.Key(0, ui.KeyTab)
-		if !ui.Untrack(hdrEl.Focused) {
-			t.Fatal("caller Element did not observe focus on plain ToolCallHeader")
-		}
-		tt.Key(0, ui.KeySpace)
-		if !open.Peek() {
-			t.Fatal("Space did not toggle plain ToolCallHeader")
-		}
-		lateDisabled.Set(true)
-		tt.Frame()
-		tt.Key(0, ui.KeySpace)
-		if !open.Peek() {
-			t.Fatal("Space toggled plain ToolCallHeader after late parent disabled")
-		}
-	})
-
 	t.Run("toolgroup-header-late-parent-disabled", func(t *testing.T) {
 		state := card.NewToolGroupState()
 		lateDisabled := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Disabled(lateDisabled).Children(func() {
 				card.ToolGroup(state, card.ToolGroupOptions{
-					Header: card.ToolCallOptions{Name: "Process", Summary: "2 calls", Status: "Done", Succeeded: true, ReduceMotion: true},
+					Header: card.ToolCallOptions{Name: prop.Str("Process"), Summary: prop.Str("2 calls"), Status: prop.Str("Done"), Succeeded: prop.True},
 					Rows:   func() { ui.Text("Child") },
 				})
 			})
@@ -522,12 +330,11 @@ func TestExpandableCardAndToolCallDisclosureCallbacksValidateLiveState(t *testin
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Disabled(lateDisabled).Children(func() {
 				card.ToolCall(open, card.ToolCallOptions{
-					Style:        card.ToolCallOutlined,
-					Name:         "Command",
-					Summary:      "go test",
-					Status:       "Done",
-					Succeeded:    true,
-					ReduceMotion: true,
+					Style:     card.ToolCallOutlined,
+					Name:      prop.Str("Command"),
+					Summary:   prop.Str("go test"),
+					Status:    prop.Str("Done"),
+					Succeeded: prop.True,
 					Detail: func() {
 						ui.Button("Inspect")
 					},
@@ -593,9 +400,9 @@ func TestToolGroupFilterActionValidatesLiveFiltersAndDisabledState(t *testing.T)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Disabled(lateDisabled).Children(func() {
 					card.ToolGroup(state, card.ToolGroupOptions{
-						Header:      card.ToolCallOptions{Name: "Process", Summary: "5 calls", Status: "Done", Succeeded: true, ReduceMotion: true},
-						FiltersFunc: filters.Get,
-						Rows:        func() { ui.Text("Child") },
+						Header:  card.ToolCallOptions{Name: prop.Str("Process"), Summary: prop.Str("5 calls"), Status: prop.Str("Done"), Succeeded: prop.True},
+						Filters: filters.Get,
+						Rows:    func() { ui.Text("Child") },
 					})
 				})
 			}, testkit.WithSize(600, 180), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -620,22 +427,23 @@ func TestToolGroupFilterActionValidatesLiveFiltersAndDisabledState(t *testing.T)
 
 func BenchmarkToolCallRebuild(b *testing.B) {
 	open := ui.NewSignal(false)
+	stats := &card.ToolCallDiffStats{Added: 24, Deleted: 3}
+	action := &card.ToolCallAction{Icon: icons.FileDiff(), Label: "Open diff", OnClick: func() {}}
 	h := testkit.New(b, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 			card.ToolCall(open, card.ToolCallOptions{
 				Style:            card.ToolCallOutlined,
-				Name:             "Edit",
+				Name:             prop.Str("Edit"),
 				NameWidth:        84,
-				Summary:          "ui/card/tool_call_header.go",
-				OpenSummaryLabel: "Open tool_call_header.go",
+				Summary:          prop.Str("ui/card/tool_call_header.go"),
+				OpenSummaryLabel: prop.Str("Open tool_call_header.go"),
 				OnOpenSummary:    func() {},
-				DiffStats:        &card.ToolCallDiffStats{Added: 24, Deleted: 3},
-				TrailingAction:   &card.ToolCallAction{Icon: icons.FileDiff(), Label: "Open diff", OnClick: func() {}},
+				DiffStats:        func() *card.ToolCallDiffStats { return stats },
+				TrailingAction:   func() *card.ToolCallAction { return action },
 				Icon:             icons.FilePenLine(),
-				Status:           "Done",
-				Elapsed:          "0.2 s",
-				Succeeded:        true,
-				ReduceMotion:     true,
+				Status:           prop.Str("Done"),
+				Elapsed:          prop.Str("0.2 s"),
+				Succeeded:        prop.True,
 				Detail:           func() { ui.Text("detail body") },
 			})
 		})
@@ -658,11 +466,11 @@ func BenchmarkToolGroupRebuild(b *testing.B) {
 	h := testkit.New(b, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 			card.ToolGroup(state, card.ToolGroupOptions{
-				Header:  card.ToolCallOptions{Name: "Execution", Summary: "6 calls", Status: "Done", Succeeded: true, ReduceMotion: true},
-				Filters: filters,
+				Header:  card.ToolCallOptions{Name: prop.Str("Execution"), Summary: prop.Str("6 calls"), Status: prop.Str("Done"), Succeeded: prop.True},
+				Filters: func() []card.ToolGroupFilter { return filters },
 				Rows: func() {
-					card.ToolCall(nil, card.ToolCallOptions{Name: "Read", Summary: "a.go", Succeeded: true, ReduceMotion: true})
-					card.ToolCall(nil, card.ToolCallOptions{Name: "Edit", Summary: "b.go", Succeeded: true, ReduceMotion: true})
+					card.ToolCall(nil, card.ToolCallOptions{Name: prop.Str("Read"), Summary: prop.Str("a.go"), Succeeded: prop.True})
+					card.ToolCall(nil, card.ToolCallOptions{Name: prop.Str("Edit"), Summary: prop.Str("b.go"), Succeeded: prop.True})
 				},
 			})
 		})

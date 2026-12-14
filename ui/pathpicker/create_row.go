@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -21,6 +22,7 @@ const (
 
 func renderInlineCreateRow(h *binding) {
 	c, state := h.c, h.state
+	tokens := h.gate.tokens
 	draft := ui.NewSignal(state.create.Draft)
 	errText := ui.NewMemo(func() string {
 		v := h.view.Get()
@@ -35,35 +37,37 @@ func renderInlineCreateRow(h *binding) {
 	pending := func() bool { h.view.Get(); return state.create.Pending }
 	submit := func() {
 		v := h.view.Peek()
-		if state.create.Pending || !state.create.Open || v.OnCreateDirectory == nil {
+		if state.create.Pending || !state.create.Open || h.opts.OnCreateDirectory == nil {
 			return
 		}
 		if p := state.validateCreateName(draft.Peek(), v.sess.style); p != pathcore.NameOK {
 			state.create.Error = nameProblemMessage(c, p)
 		} else {
-			state.submitCreate(state.currentDir, draft.Peek(), "", v.sess.style, v.OnCreateDirectory)
+			state.submitCreate(state.currentDir, draft.Peek(), "", v.sess.style, h.opts.OnCreateDirectory)
 		}
 		state.changed()
 	}
 	cancel := func() { state.CancelCreateFolder(); h.focus() }
 	ui.Column().Style(s.Width(s.Fill), s.Shrink(0), s.MinWidth(0), s.Padding(createRowPadding, 8), s.Gap(4), s.Dynamic(func() s.Attr {
-		tok := h.view.Get().tok
+		tok := tokens.Get()
 		edge := tok.Selection.Border
 		if errText.Get() != "" {
 			edge = tok.Status.Danger.Border
 		}
-		return s.Of(s.Radius(tok.Radius.Control), s.Background(neutralFace(*tok, tok.Surface.Base)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge))
+		return s.Of(s.Radius(tok.Radius.Control), s.Background(tok.RestingSurface(tok.Surface.Base)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge))
 	})).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Show(pending, func() {
 				h.loadingIndicator()
 			}, func() {
-				ui.Icon(icons.FolderPlus()).Style(s.Size(15), s.TextColor(func() s.Color { return h.view.Get().tok.Selection.Mark }), s.Shrink(0)).AccessHidden(true)
+				ui.Icon(icons.FolderPlus()).Style(s.Size(15), s.TextColor(func() s.Color { return tokens.Get().Selection.Mark }), s.Shrink(0)).AccessHidden(true)
 			})
-			label := func(key string) func() string {
-				return func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil) }
-			}
-			ed := input.Input(draft, input.Options{Size: button.Small, Label: label("pathPickerNewFolder"), Placeholder: label("pathPickerNewFolderPlaceholder"), Invalid: func() bool { return errText.Get() != "" }})
+			ed := input.Input(draft, input.Options{
+				Size:        button.Small,
+				Label:       i18n.Live(c, "pathPickerNewFolder"),
+				Placeholder: i18n.Live(c, "pathPickerNewFolderPlaceholder"),
+				Invalid:     func() bool { return errText.Get() != "" },
+			})
 			ed.Disabled(pending)
 			ed.AutoFocus()
 			h.keys(ed, func(k ui.TextKey) bool {
@@ -74,8 +78,7 @@ func renderInlineCreateRow(h *binding) {
 				return false
 			}, submit, func(bool) { state.create.Draft = draft.Peek(); state.create.Error = ""; state.changed() })
 			ui.DynamicOn(h.view.Get, func(v *view) {
-				o := v.Options
-				canSubmit := !state.create.Pending && state.validateCreateName(state.create.Draft, v.sess.style) == pathcore.NameOK && o.OnCreateDirectory != nil
+				canSubmit := !state.create.Pending && state.validateCreateName(state.create.Draft, v.sess.style) == pathcore.NameOK && h.opts.OnCreateDirectory != nil
 				createButton := button.Button(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateConfirm", nil), button.Options{
 					Style: button.Style{
 						Variant: button.Primary,
@@ -83,17 +86,17 @@ func renderInlineCreateRow(h *binding) {
 						Busy:    prop.Flag(state.create.Pending),
 					},
 				}).Disabled(!canSubmit)
-				o.host.click(createButton, submit)
+				h.click(createButton, submit)
 
 				cancelButton := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCancel", nil), icons.X(), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Small,
 				}).Disabled(state.create.Pending)
-				o.host.click(cancelButton, cancel)
+				h.click(cancelButton, cancel)
 			})
 		})
 		ui.Show(func() bool { return errText.Get() != "" }, func() {
-			ui.Text(errText).Role(ui.RoleAlert).Style(s.TextColor(func() s.Color { return h.view.Get().tok.Status.Danger.Text }), s.PaddingStart(23))
+			ui.Text(errText).Role(ui.RoleAlert).Style(paintutil.DangerText(tokens), s.PaddingStart(23))
 		})
 	})
 }

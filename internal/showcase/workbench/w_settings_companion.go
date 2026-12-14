@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -96,7 +97,7 @@ func (s *State) renderInterfaceCompanionTab(locale string, useSidePane, reduced 
 	cards := companionCardEntries(locale)
 	renderControls := func() {
 		settings.Section(settings.SectionOptions{
-			Title:   wbText(locale, "停靠与展示模式", "Docking Behavior"),
+			Title:   wbProp(locale, "停靠与展示模式", "Docking Behavior"),
 			Surface: settings.SurfaceFlat,
 		}, func(sc *settings.Scope) {
 			s.preferenceSwitch(sc, reduced, settingsSwitch{
@@ -108,8 +109,8 @@ func (s *State) renderInterfaceCompanionTab(locale string, useSidePane, reduced 
 			})
 		}).Key("sec-b2-mode")
 		settings.Section(settings.SectionOptions{
-			Title:       wbText(locale, "默认显示卡片", "Visible Companion Cards"),
-			Description: wbText(locale, "与会话右上角齿轮菜单双向实时同步。", "Synced live with the companion gear popover inside every session."),
+			Title:       wbProp(locale, "默认显示卡片", "Visible Companion Cards"),
+			Description: wbProp(locale, "与会话右上角齿轮菜单双向实时同步。", "Synced live with the companion gear popover inside every session."),
 			Surface:     settings.SurfaceFlat,
 		}, func(sc *settings.Scope) {
 			for _, item := range cards {
@@ -144,8 +145,8 @@ func (s *State) renderInterfaceCompanionTab(locale string, useSidePane, reduced 
 
 func (s *State) renderInterfaceStubTab(locale, title, summary string, planned []string) {
 	settings.Section(settings.SectionOptions{
-		Title:       title,
-		Description: summary,
+		Title:       prop.Str(title),
+		Description: prop.Str(summary),
 		Surface:     settings.SurfaceFlat,
 	}, func(sc *settings.Scope) {
 		sc.Block(settings.BlockOptions{}, func() {

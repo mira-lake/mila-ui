@@ -239,7 +239,7 @@ func TestFoldedContextWindowClipsCompactionPrefix(t *testing.T) {
 	}
 	scroll := ui.NewScrollState()
 	h := testkit.New(t, func() {
-		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Scrollbars(false).Children(func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.ScrollBoth)).TrackScroll(scroll).Scrollbars(false).Children(func() {
 			ui.Column().Style(s.Width(420), s.NoShrink(true)).Children(func() { meter.ContextWindow(v, o) })
 		})
 	}, testkit.WithSize(150, 120), testkit.WithMode(theme.AppearanceLight))

@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -181,7 +182,7 @@ func TestNativeSelectionRevealScrollAndIntents(t *testing.T) {
 				reader.Select(m.Start, m.End)
 				reader.Refresh()
 			})
-			return codeeditor.CodeEditor(&reader, codeeditor.Options{Title: doc.Title(), Label: "preview", Height: 240})
+			return codeeditor.CodeEditor(&reader, codeeditor.Options{Title: prop.Str(doc.Title()), Label: prop.Str("preview"), Height: 240})
 		}}).Style(style.Width(width.Get))
 	}, testkit.WithSize(900, 520), testkit.WithoutTheme())
 	tt.SetLocale("en")
@@ -631,7 +632,7 @@ func TestNativeWidePointerAndNarrowFocusRecovery(t *testing.T) {
 	tt := testkit.New(t, func() {
 		searchresults.Panel(&s, searchresults.Options{
 			Preview: func(p searchresults.Preview) ui.Element {
-				return codeeditor.CodeEditor(&reader, codeeditor.Options{Label: "preview", Height: 220})
+				return codeeditor.CodeEditor(&reader, codeeditor.Options{Label: prop.Str("preview"), Height: 220})
 			},
 		}).Style(style.Width(width.Get))
 	}, testkit.WithSize(900, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))

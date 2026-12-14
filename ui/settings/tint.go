@@ -3,12 +3,14 @@ package settings
 import (
 	"fmt"
 	"math"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,43 +22,32 @@ import (
 // SliderEdit.PreviewTint while the tint signal is written only on commit, and
 // Reset clears tint back to the zero value. When Global is true, an unset tint
 // tracks DefaultTintPercent (40%) and displays a localized "Default 40%"
-// readout. Optional *Func fields override their static counterparts reactively
-// when non-nil.
+// readout. Disable the row using native Element.Disabled on the returned
+// element or an ancestor container, and configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type TintRowOptions struct {
-	TintFunc         func() *ui.Signal[theme.Tint]
-	Title            string
-	TitleFunc        func() string
-	Description      string
-	DescriptionFunc  func() string
-	Leading          func()
-	Global           bool
-	GlobalFunc       func() bool
-	Step             float64
-	StepFunc         func() float64
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	ResetLabel       string
-	ResetLabelFunc   func() string
-	OnChange         func()
-	OnCommit         func()
-	OnCancel         func()
-	OnReset          func()
+	Title       prop.Text
+	Description prop.Text
+	Leading     func()
+	Global      bool
+	Step        float64
+	ResetLabel  prop.Text
+	OnChange    func()
+	OnCommit    func()
+	OnCancel    func()
+	OnReset     func()
 }
 
 // TintRow renders a standalone semantic color concentration setting row bound
 // to tint. Retain one zero-initialized SliderEdit per row and window.
 func TintRow(edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRowOptions) ui.Element {
-	return renderTintRow(groupedSurface, false, edit, tint, o)
+	return renderTintRow(SurfaceGrouped, false, edit, tint, o)
 }
 
 // TintRow adds a standardized semantic color concentration setting row inside
 // the section. Retain one zero-initialized SliderEdit per row and window.
 func (sc *Scope) TintRow(edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRowOptions) ui.Element {
-	surface, nested, disabled := sc.resolve(o.Disabled, o.DisabledFunc)
-	o.Disabled = false
-	o.DisabledFunc = disabled
+	surface, nested := sc.resolve()
 	return sc.wrapItem(func() {
 		renderTintRow(surface, nested, edit, tint, o)
 	})
@@ -66,55 +57,27 @@ func tintPercentFloat64(t theme.Tint) float64 {
 	return math.Round(float64(t.Percent(theme.DefaultTintAmount))*100) / 100
 }
 
-type tintSourceSnap struct {
-	sig          *ui.Signal[theme.Tint]
-	val          theme.Tint
-	inheritedPct float64
-}
-
-func (s *SliderEdit) syncTintSnap(snap tintSourceSnap) {
+func (s *SliderEdit) syncTint(sig *ui.Signal[theme.Tint], val theme.Tint, inheritedPct float64) {
 	s.ensureSignals()
-	if snap.sig == nil {
-		if !s.tintInit || s.tintSrc != nil || s.tintRef != snap.inheritedPct {
-			s.tintInit = true
-			s.tintSrc = nil
-			s.source = nil
-			s.tintBase = theme.Tint{}
-			s.base = snap.inheritedPct
-			s.tintRef = snap.inheritedPct
-			s.draftSig.Set(ui.NewSignal(snap.inheritedPct))
-			s.bump()
-		}
-		return
+	committedPct := inheritedPct
+	if val.IsSet() {
+		committedPct = tintPercentFloat64(val)
 	}
-	committedPct := snap.inheritedPct
-	if snap.val.IsSet() {
-		committedPct = tintPercentFloat64(snap.val)
-	}
-	if !s.tintInit || s.tintSrc != snap.sig || s.tintBase != snap.val || (!snap.val.IsSet() && s.tintRef != snap.inheritedPct) {
+	if !s.tintInit || s.tintSrc != sig || s.tintBase != val || (!val.IsSet() && s.tintRef != inheritedPct) {
 		s.tintInit = true
 		s.source = nil
-		s.tintSrc = snap.sig
-		s.tintBase = snap.val
-		s.tintRef = snap.inheritedPct
-		s.base = committedPct
-		s.draftSig.Set(ui.NewSignal(committedPct))
-		s.bump()
+		s.tintSrc = sig
+		s.tintBase = val
+		s.tintRef = inheritedPct
+		s.applyExternalDraft(committedPct)
 	}
 }
 
-func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRowOptions) ui.Element {
-	if tint == nil && o.TintFunc == nil {
+func renderTintRow(surface SectionSurface, nested bool, edit *SliderEdit, tint *ui.Signal[theme.Tint], o TintRowOptions) ui.Element {
+	if tint == nil {
 		return ui.Element{}
 	}
-	c := ui.Current()
-	readTitle := readers.Live(o.Title, o.TitleFunc)
-	readDesc := readers.Value(o.Description, o.DescriptionFunc)
-	readGlobal := readers.Value(o.Global, o.GlobalFunc)
-	readStep := readers.Live(o.Step, o.StepFunc)
-	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
-	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
-	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
+	cWeak := weak.Make(ui.Current())
 
 	activeEdit := edit
 	if activeEdit == nil {
@@ -122,67 +85,56 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 	}
 	activeEdit.ensureSignals()
 
-	activeTintSig := ui.NewMemo(func() *ui.Signal[theme.Tint] {
-		if o.TintFunc != nil {
-			return o.TintFunc()
-		}
-		return tint
-	})
-
-	readResetOwner := mount.OwnerGeneration(activeTintSig.Get)
-
-	effectiveDisMemo := ui.NewMemo(func() bool {
-		return readOwnDis() || activeTintSig.Get() == nil
-	})
+	step := o.Step
+	if math.IsNaN(step) || math.IsInf(step, 0) || step <= 0 {
+		step = 5
+	}
 
 	tokens := theme.TokensOf()
 
 	titleMemo := ui.NewMemo(func() string {
-		if t := readTitle(); t != "" {
+		if t := prop.ReadText(o.Title); t != "" {
 			return t
 		}
-		return i18nui.TextFor(i18nui.ResolveLocaleIn(c), "settingsTintTitle", nil)
+		return i18nui.TextFor(i18nui.ResolveLocaleIn(cWeak.Value()), "settingsTintTitle", nil)
 	})
 
-	step := func() float64 {
-		step := readStep()
-		if math.IsNaN(step) || math.IsInf(step, 0) || step <= 0 {
-			return 5
-		}
-		return step
-	}
-
 	inheritedPctMemo := ui.NewMemo(func() float64 {
-		if readGlobal() {
+		if o.Global {
 			return float64(theme.DefaultTintPercent)
 		}
 		return tintPercentFloat64(tokens.Get().DefaultTint)
 	})
 
-	readers.WatchSnapshot(func() tintSourceSnap {
-		sig := activeTintSig.Get()
+	var (
+		hasSnap  bool
+		lastTint theme.Tint
+		lastInh  float64
+		snapRev  uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		val := tint.Get()
 		inh := inheritedPctMemo.Get()
-		if sig == nil {
-			return tintSourceSnap{inheritedPct: inh}
+		if !hasSnap || val != lastTint || inh != lastInh {
+			hasSnap = true
+			lastTint = val
+			lastInh = inh
+			snapRev++
 		}
-		return tintSourceSnap{sig: sig, val: sig.Get(), inheritedPct: inh}
-	}, func(next, _ tintSourceSnap) {
-		activeEdit.syncTintSnap(next)
+		return snapRev
+	}, func(_, _ uint64) {
+		activeEdit.syncTint(tint, lastTint, lastInh)
 	})
 
 	valueText := func() string {
-		sig := activeTintSig.Get()
-		var curBase theme.Tint
-		if sig != nil {
-			curBase = sig.Get()
-		}
+		curBase := tint.Get()
 		previewTint := activeEdit.PreviewTint(curBase)
 		shown := int(math.Round(activeEdit.currentDraft()))
-		loc := i18nui.ResolveLocaleIn(c)
+		loc := i18nui.ResolveLocaleIn(cWeak.Value())
 		switch {
 		case previewTint.IsSet():
 			return fmt.Sprintf("%d%%", shown)
-		case readGlobal():
+		case o.Global:
 			return i18nui.TextFor(loc, "settingsTintDefault", map[string]any{"pct": shown})
 		default:
 			return i18nui.TextFor(loc, "settingsTintFollowGlobal", map[string]any{"pct": shown})
@@ -190,24 +142,19 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 	}
 
 	modified := func() bool {
-		if sig := activeTintSig.Get(); sig != nil {
-			return sig.Get().IsSet()
-		}
-		return false
+		return tint.Get().IsSet()
 	}
 
 	onReset := func() {
-		sig := activeTintSig.Peek()
-		if sig == nil {
-			return
-		}
 		inh := inheritedPctMemo.Peek()
-		activeEdit.activeDragDraft = nil
+		activeEdit.gen++
+		activeEdit.dragging = false
 		activeEdit.tintBase = theme.Tint{}
 		activeEdit.tintRef = inh
 		activeEdit.base = inh
-		activeEdit.draftSig.Set(ui.NewSignal(inh))
-		sig.Set(theme.Tint{})
+		activeEdit.draft.Set(inh)
+		activeEdit.remount.Set(activeEdit.gen)
+		tint.Set(theme.Tint{})
 		activeEdit.bump()
 		if o.OnReset != nil {
 			o.OnReset()
@@ -215,79 +162,42 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 	}
 
 	midText := func() string {
-		loc := i18nui.ResolveLocaleIn(c)
+		loc := i18nui.ResolveLocaleIn(cWeak.Value())
 		midPct := int(math.Round(inheritedPctMemo.Get()))
-		if !readGlobal() && midPct != int(math.Round(float64(theme.DefaultTintPercent))) {
+		if !o.Global && midPct != int(math.Round(float64(theme.DefaultTintPercent))) {
 			return i18nui.TextFor(loc, "settingsTintFollowGlobal", map[string]any{"pct": midPct})
 		}
 		return i18nui.TextFor(loc, "settingsTintDefault", map[string]any{"pct": midPct})
 	}
 
-	return renderStackedRowWithResetOwner(readSurface, nested, StackedRowOptions{
-		TitleFunc:        titleMemo.Get,
-		DescriptionFunc:  readDesc,
-		Leading:          o.Leading,
-		ValueFunc:        valueText,
-		ModifiedFunc:     modified,
-		ResetLabelFunc:   readResetLabel,
-		OnReset:          onReset,
-		DisabledFunc:     effectiveDisMemo.Get,
-		ReduceMotionFunc: readReduce,
-	}, readResetOwner, func() {
-		type tintSliderKey struct {
-			draft *ui.Signal[float64]
-			step  float64
-		}
-		theme.WithReducedMotion(readers.Func[bool](readReduce), func() {
-			mount.KeyedAny(func() any {
-				return tintSliderKey{draft: activeEdit.draftSig.Get(), step: step()}
-			}, func(v any) {
-				k := v.(tintSliderKey)
-				slider.ElasticSlider(k.draft, 0, 100, slider.ElasticSliderOptions{
-					Label: titleMemo.Get,
-					Step:  k.step,
-					Slim:  true,
-					OnChange: func() {
-						activeEdit.activeDragDraft = activeEdit.draftSig.Peek()
-						if o.OnChange != nil {
-							o.OnChange()
-						}
-					},
-					OnCommit: func() {
-						sig := activeTintSig.Peek()
-						d := activeEdit.draftSig.Peek()
-						activeEdit.activeDragDraft = nil
-						if sig == nil || d == nil || activeEdit.tintSrc != sig || sig.Peek() != activeEdit.tintBase {
-							return
-						}
-						dv := d.Peek()
-						next := theme.TintPercent(float32(dv))
-						activeEdit.tintBase = next
-						activeEdit.base = dv
-						sig.Set(next)
-						activeEdit.bump()
-						if o.OnCommit != nil {
-							o.OnCommit()
-						}
-					},
-					OnCancel: func() {
-						dragDraft := activeEdit.activeDragDraft
-						activeEdit.activeDragDraft = nil
-						sig := activeTintSig.Peek()
-						curDraft := activeEdit.draftSig.Peek()
-						if sig == nil || curDraft == nil || activeEdit.tintSrc != sig || sig.Peek() != activeEdit.tintBase {
-							return
-						}
-						if dragDraft != nil && dragDraft != curDraft {
-							return
-						}
-						if o.OnCancel != nil {
-							o.OnCancel()
-						}
-					},
-				}).Disabled(effectiveDisMemo.Get)
+	return renderStackedRowWithControl(surface, nested, StackedRowOptions{
+		Title:       titleMemo.Get,
+		Description: o.Description,
+		Leading:     o.Leading,
+		Value:       valueText,
+		Modified:    modified,
+		ResetLabel:  o.ResetLabel,
+		OnReset:     onReset,
+	}, func(rowTokens ui.Reader[*theme.Tokens], hostDisabled *settingsDisabled) {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false).Children(func() {
+			activeEdit.mountSlider(0, 100, slider.ElasticSliderOptions{
+				Label:    titleMemo.Get,
+				Step:     step,
+				Slim:     true,
+				OnChange: o.OnChange,
+				OnCommit: o.OnCommit,
+				OnCancel: o.OnCancel,
+			}, func(dv float64) {
+				next := theme.TintPercent(float32(dv))
+				activeEdit.tintBase = next
+				activeEdit.base = dv
+				activeEdit.draft.Set(dv)
+				tint.Set(next)
+				activeEdit.bump()
+			}, func() bool {
+				return activeEdit.tintSrc == tint && tint.Peek() == activeEdit.tintBase
 			})
-		}).Style(s.Width(s.Fill), s.MinWidth(0))
+		})
 
 		ui.Row().Style(
 			s.Width(s.Fill),
@@ -295,18 +205,20 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 			s.Justify(s.SpaceBetween),
 			s.Align(s.Center),
 		).Children(func() {
-			scaleStyle := s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(
-					s.FontSize(tok.Typography.Micro),
-					s.FontFeatures("tnum"),
-					s.TextColor(tok.Text.Muted),
-					s.Disabled(s.TextColor(tok.Disabled.Text)),
-				)
-			})
-			ui.Text(settingsText(c, "settingsTintScaleMono")).Style(scaleStyle)
+			scaleStyle := s.Of(
+				paintutil.MicroSize(rowTokens),
+				s.FontFeatures("tnum"),
+				s.TextColor(func() s.Color {
+					tok := rowTokens.Get()
+					if hostDisabled.Get() {
+						return tok.Disabled.Text
+					}
+					return tok.Text.Muted
+				}),
+			)
+			ui.Text(settingsText(cWeak, "settingsTintScaleMono")).Style(scaleStyle)
 			ui.Text(midText).Style(scaleStyle)
-			ui.Text(settingsText(c, "settingsTintScaleVivid")).Style(scaleStyle)
+			ui.Text(settingsText(cWeak, "settingsTintScaleVivid")).Style(scaleStyle)
 		})
 	})
 }

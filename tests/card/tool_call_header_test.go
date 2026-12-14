@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestToolCallHeaderMetadataReservesMeasuredWidth(t *testing.T) {
@@ -16,14 +17,15 @@ func TestToolCallHeaderMetadataReservesMeasuredWidth(t *testing.T) {
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420)).Children(func() {
-			card.ToolCallHeader(open, card.ToolCallOptions{
-				Name: "Permission", Summary: "Run command", Icon: icons.Shield(),
-				Status: "Approval needed", CompactStatus: "Approve", Elapsed: "0.7 s",
+			card.ToolCall(open, card.ToolCallOptions{
+				Name: prop.Str("Permission"), Summary: prop.Str("Run command"), Icon: icons.Shield(),
+				Status: prop.Str("Approval needed"), CompactStatus: prop.Str("Approve"), Elapsed: prop.Str("0.7 s"),
 				// Keep the default dot's full status label out of text lookups.
-				StatusIcon: icons.Shield(),
+				StatusIcon: func() *ui.SVG { return icons.Shield() },
 				HeaderMetadata: func() {
 					ui.Box().Style(s.Width(width.Get), s.Height(14))
 				},
+				Detail: func() { ui.Text("Details") },
 			})
 		})
 	}, testkit.WithSize(580, 100), testkit.WithReduceMotion(true))
@@ -68,11 +70,15 @@ func TestToolCallDisclosureCompactTooltips(t *testing.T) {
 					}
 				})
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8)).Children(func() {
+					var compactProp prop.Text
+					if tc.compact != "" {
+						compactProp = prop.Str(tc.compact)
+					}
 					card.ToolCall(open, card.ToolCallOptions{
 						Style: card.ToolCallOutlined,
-						Name:  "Permission", NameWidth: 96, Icon: icons.Shield(),
-						Summary: "Run a 6-line command", Status: "Approval needed",
-						CompactStatus: tc.compact, Elapsed: "0.7 s", Attention: true,
+						Name:  prop.Str("Permission"), NameWidth: 96, Icon: icons.Shield(),
+						Summary: prop.Str("Run a 6-line command"), Status: prop.Str("Approval needed"),
+						CompactStatus: compactProp, Elapsed: prop.Str("0.7 s"), Attention: prop.True,
 						Detail: func() { ui.Text("Details") },
 					})
 				})
@@ -116,16 +122,15 @@ func TestToolCallDisclosureCompactTooltips(t *testing.T) {
 	}
 }
 
-func TestToolCallHeaderCopyOnReusedRow(t *testing.T) {
+func TestToolCallTrailingActionRemovalAndLiveSwap(t *testing.T) {
 	open := ui.NewSignal(false)
-	owner := ui.NewSignal(open)
 	source := ui.NewSignal("first")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			card.ToolCallHeader(nil, card.ToolCallOptions{
-				ExpandedFunc: owner.Get,
-				Name:         "Read", Summary: "main.go", Status: "Done",
-				TrailingActionFunc: func() *card.ToolCallAction {
+			card.ToolCall(open, card.ToolCallOptions{
+				Name: prop.Str("Read"), Summary: prop.Str("main.go"), Status: prop.Str("Done"),
+				Detail: func() { ui.Text("body") },
+				TrailingAction: func() *card.ToolCallAction {
 					text := source.Get()
 					if text == "" {
 						return nil
@@ -145,14 +150,8 @@ func TestToolCallHeaderCopyOnReusedRow(t *testing.T) {
 	}
 	pt := rectCenter(copyButton.Bounds)
 	tt.SetClipboard("unchanged")
-	tt.Press(pt, 0)
-	owner.Notify() // The host reissued the same disclosure signal for a new invocation.
-	source.Set("second")
-	tt.Release(pt)
-	if got := tt.Clipboard(); got != "unchanged" || open.Peek() {
-		t.Fatalf("press crossed invocations: clipboard=%q open=%t", got, open.Peek())
-	}
 
+	// Removing and restoring the action mid-press remounts the slot and cancels the press.
 	tt.Press(pt, 0)
 	source.Set("")
 	tt.Frame()
@@ -163,6 +162,7 @@ func TestToolCallHeaderCopyOnReusedRow(t *testing.T) {
 		t.Fatalf("press survived action removal: clipboard=%q open=%t", got, open.Peek())
 	}
 
+	// Updating payload in place without removing the action invokes the latest callback.
 	tt.Press(pt, 0)
 	source.Set("latest")
 	tt.Release(pt)

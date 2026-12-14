@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -40,7 +41,7 @@ func renderFlatSections(index int, d *expandableCardDemo) {
 
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(380), s.Gap(0), s.BorderColor(func() s.Color { t := c.Theme(); return t.Border.Mix(t.Surface, .45) }), s.Background(s.Palette.Background), s.BorderWidth(1, 1, 0, 1)).Children(func() {
 		card.ExpandableCard(d.Open, card.ExpandableCardOptions{
-			Flat: true, TitleFunc: func() string { return flatCardTitle(locale, d.Long.Get()) },
+			Flat: true, Title: func() string { return flatCardTitle(locale, d.Long.Get()) },
 			Summary: func() { flatCardCount("3") },
 			Actions: func() {
 				button.IconButton(flatCardCopy(locale, "Refresh"), icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).
@@ -62,7 +63,7 @@ func renderFlatSections(index int, d *expandableCardDemo) {
 		}
 
 		card.ExpandableCard(d.More, card.ExpandableCardOptions{
-			Flat: true, Title: flatCardCopy(locale, "Activity"),
+			Flat: true, Title: prop.Str(flatCardCopy(locale, "Activity")),
 			Summary: func() { flatCardCount("2") },
 		}, func() {
 			for _, text := range []string{flatCardCopy(locale, "Reviewed"), flatCardCopy(locale, "Published")} {
@@ -75,7 +76,7 @@ func renderFlatSections(index int, d *expandableCardDemo) {
 		})
 
 		card.ExpandableCard(d.EmptyOpen, card.ExpandableCardOptions{
-			Flat: true, Title: flatCardCopy(locale, "Saved"),
+			Flat: true, Title: prop.Str(flatCardCopy(locale, "Saved")),
 			Summary: func() { flatCardCount("0") },
 		}, func() {
 			ui.Text(flatCardCopy(locale, "Empty")).Style(cardCaption(), s.TextColor(s.Palette.TextMuted))
@@ -99,7 +100,7 @@ ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380
     style.BorderColor(func() style.Color { t := c.Theme(); return t.Border.Mix(t.Surface, .45) })).Children(func() {
 `)
 	fmt.Fprintf(&b, `    card.ExpandableCard(model.Open, card.ExpandableCardOptions{
-        Flat: true, Title: %q,
+        Flat: true, Title: prop.Str(%q),
         Summary: func() { count("3") },
         Actions: func() {
             button.IconButton(%q, icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).
@@ -122,7 +123,7 @@ ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380
 `)
 	if index == 6 {
 		fmt.Fprintf(&b, `    card.ExpandableCard(model.More, card.ExpandableCardOptions{
-        Flat: true, Title: %q, Summary: func() { count("2") },
+        Flat: true, Title: prop.Str(%q), Summary: func() { count("2") },
     }, func() {
         for _, text := range []string{%q, %q} {
             ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
@@ -132,7 +133,7 @@ ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380
         }
     })
     card.ExpandableCard(model.EmptyOpen, card.ExpandableCardOptions{
-        Flat: true, Title: %q, Summary: func() { count("0") },
+        Flat: true, Title: prop.Str(%q), Summary: func() { count("0") },
     }, func() {
         ui.Text(%q).Style(caption, muted)
     })

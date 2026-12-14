@@ -392,13 +392,13 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if tt.HasText(text("callRecapReplay")) || tt.HasText(recapNext) {
 				t.Fatal("manual disclosure did not fold the whole recap")
 			}
-			// Let the closing reveal animations run out; nothing may schedule
-			// afterwards.
-			for i := 0; i < 8 && tt.FrameRequested(); i++ {
+			// Let the closing reveal and hover animations run out; nothing may
+			// schedule afterwards.
+			for i := 0; i < 8 && (tt.FrameRequested() || tt.Timers() > 0); i++ {
 				tt.Advance(200 * time.Millisecond)
 			}
 			if story.playing || tt.FrameRequested() || tt.Timers() != 0 {
-				t.Fatal("completed playback must stop scheduling frames")
+				t.Fatalf("completed playback must stop scheduling frames: playing=%v req=%v timers=%d", story.playing, tt.FrameRequested(), tt.Timers())
 			}
 		})
 	}

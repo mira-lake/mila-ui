@@ -8,13 +8,14 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestFindPanelWhitespace(t *testing.T) {
 	source := strings.Repeat("match this line\n", 16)
 	state := editor.State{Buffer: editor.NewBuffer(source)}
 	tt := testkit.New(t, func() {
-		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "Source", Controls: true, Height: 420})
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("Source"), Controls: true, Height: 420})
 	}, testkit.WithSize(700, 640))
 	tt.SetLocale("en")
 	if err := tt.Click("Find and replace"); err != nil {
@@ -74,7 +75,7 @@ func TestGoToLinePanelWhitespace(t *testing.T) {
 	const source = "first line\nsecond line\n"
 	state := editor.State{Buffer: editor.NewBuffer(source)}
 	tt := testkit.New(t, func() {
-		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "Source"})
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("Source")})
 	}, testkit.WithSize(700, 480))
 	tt.SetLocale("en")
 	focusNativeCode(t, tt.Tester, "Source")
@@ -107,7 +108,7 @@ func TestFindBarReplaceToggleFocusAndTabOrder(t *testing.T) {
 	const source = "alpha beta\nalpha gamma\n"
 	state := editor.State{Buffer: editor.NewBuffer(source)}
 	tt := testkit.New(t, func() {
-		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "Source", Controls: true, Height: 360})
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: prop.Str("Source"), Controls: true, Height: 360})
 	}, testkit.WithSize(700, 520))
 	tt.SetLocale("en")
 	if err := tt.Click("Find in code"); err != nil {

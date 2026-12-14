@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,12 +18,11 @@ func TestPageHeaderBackNavigation(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				BackLabel:    "Projects",
-				OnBack:       func() { backed++ },
-				Title:        "studio-app",
-				Context:      "Global · 3 nodes",
-				Divider:      true,
-				ReduceMotion: true,
+				BackLabel: prop.Str("Projects"),
+				OnBack:    func() { backed++ },
+				Title:     prop.Str("studio-app"),
+				Context:   prop.Str("Global · 3 nodes"),
+				Divider:   true,
 				Actions: func() {
 					button.Button("Save", button.Options{
 						Style: button.Style{Variant: button.Primary, Size: button.Small},
@@ -51,13 +51,12 @@ func TestPageHeaderBackNavigationRTL(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Direction(ui.RightToLeft).Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			settings.PageHeader(settings.PageHeaderOptions{
-				BackLabel:    "Projects",
-				OnBack:       func() { backed++ },
-				Title:        "studio-app",
-				ReduceMotion: true,
+				BackLabel: prop.Str("Projects"),
+				OnBack:    func() { backed++ },
+				Title:     prop.Str("studio-app"),
 			})
 		})
-	}, testkit.WithSize(640, 140), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(640, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
 	backBtn, ok := h.AccessByRole(ui.RoleButton, "Projects")

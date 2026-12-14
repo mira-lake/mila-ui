@@ -393,6 +393,10 @@ func adoptTokens(tokens ui.Reader[*Tokens], matchPalette bool) {
 // Dynamic subtree theme overrides must use WithTokens, WithAppearance, or
 // WithOptions; raw ui.Themed provides static mount-time inheritance only.
 func WithTokens(tokens ui.Reader[*Tokens], build func()) ui.Element {
+	return withTokens(tokens, build, nil)
+}
+
+func withTokens(tokens ui.Reader[*Tokens], build func(), onClone func(*ui.Theme)) ui.Element {
 	norm := normalizeTokensReader(tokens)
 	if norm == nil {
 		el := ui.Column()
@@ -426,6 +430,9 @@ func WithTokens(tokens ui.Reader[*Tokens], build func()) ui.Element {
 		sc.byNative[next] = norm
 		lastClone = next
 		scopesMu.Unlock()
+		if onClone != nil {
+			onClone(next)
+		}
 		return next
 	})
 	ui.OnCleanup(func() {
@@ -438,6 +445,9 @@ func WithTokens(tokens ui.Reader[*Tokens], build func()) ui.Element {
 			delete(scopes, c)
 		}
 		scopesMu.Unlock()
+		if onClone != nil {
+			onClone(nil)
+		}
 	})
 	if build != nil {
 		el.Children(build)
@@ -536,15 +546,18 @@ func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 		return WithTokens(derived, build).Style(s.Background(s.Transparent))
 	}
 	// Inside a raw ui.Themed subtree: observe live native theme updates on an
-	// outer wrapper (above the inner ui.Themed boundary) and forward fresh
-	// snapshots via c.Post so MyGo observes pointer/value diffs cleanly for
-	// paint, font, and spacing updates without mutating any active *ui.Theme
-	// in place.
+	// outer wrapper (above the inner ui.Themed boundary). Sync palette fields
+	// onto the private inner clone for zero-lag Frame-1 symbolic colors while
+	// preserving layout metrics (Font, FontSize, Spacing, Radius) so the posted
+	// rawNative update still allocates a fresh clone and triggers restyle/relayout.
 	initSnap := *pinned
 	rawNative := ui.NewSignal(&initSnap).OwnedWrite()
 	alive := true
-	var pending *ui.Theme
-	queued := false
+	var (
+		pending     *ui.Theme
+		activeClone *ui.Theme
+		queued      bool
+	)
 	derived := ui.NewMemo(func() *Tokens {
 		native := rawNative.Get()
 		prefs := c.Preferences()
@@ -568,7 +581,13 @@ func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 				if !alive {
 					return
 				}
-				pt := p.Theme()
+				var pt *ui.Theme
+				if wrap.Valid() {
+					wrap.Children(func() { readers.Untrack(func() { pt = c.Theme() }) })
+				}
+				if pt == nil {
+					pt = p.Theme()
+				}
 				if pt == nil {
 					return
 				}
@@ -578,6 +597,14 @@ func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 				}
 				if cur != nil && *pt == *cur {
 					return
+				}
+				if activeClone != nil {
+					nextPaint := *pt
+					nextPaint.Font = activeClone.Font
+					nextPaint.FontSize = activeClone.FontSize
+					nextPaint.Spacing = activeClone.Spacing
+					nextPaint.Radius = activeClone.Radius
+					*activeClone = nextPaint
 				}
 				cp := *pt
 				pending = &cp
@@ -594,7 +621,7 @@ func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 					})
 				}
 			})
-		WithTokens(derived, build).Style(s.Background(s.Transparent), s.MinWidth(0))
+		withTokens(derived, build, func(next *ui.Theme) { activeClone = next }).Style(s.Background(s.Transparent), s.MinWidth(0))
 	})
 	return wrap
 }

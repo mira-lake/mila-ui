@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -55,15 +56,17 @@ func (p pickerOverlay) open(t *testing.T, host *pickerHost) *ui.Tester {
 			return host.appearance
 		}, func() {
 
-			ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Background(s.RGB(47, 104, 156))).Children(func() {
-				opts := pathpicker.Options{OnLoadDirectory: load, HomePath: "~", ReduceMotion: true}
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Background(s.RGB(47, 104, 156))).Children(func() {
+					opts := pathpicker.Options{OnLoadDirectory: load, HomePath: prop.Str("~")}
 
-				if p.role == ui.RoleDialog {
-					pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{Options: opts})
-				} else {
-					pathpicker.PathInput(value, state, pathpicker.InputOptions{Options: opts})
-				}
-			})
+					if p.role == ui.RoleDialog {
+						pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{Options: opts})
+					} else {
+						pathpicker.PathInput(value, state, pathpicker.InputOptions{Options: opts})
+					}
+				})
+			}).Style(s.Size(s.Fill))
 		}).Style(s.Size(s.Fill))
 	}, 820, 620)
 	if p.role != ui.RoleDialog {
@@ -114,9 +117,11 @@ func TestCreateConfirmLabelAndIconUseInfoInk(t *testing.T) {
 			load := newFakeFS().load(state)
 			tt := newEnTester(t, func() {
 				theme.AdoptOptions(ui.NewSignal(a.Options))
-				pathpicker.Browser(state, pathpicker.Options{
-					CreatePolicy: pathpicker.CreateAuto, HomePath: "~", OnLoadDirectory: load,
-					OnConfirm: func(pathpicker.ConfirmEvent) {}, ReduceMotion: true,
+				theme.WithReducedMotion(ui.NewSignal(true), func() {
+					pathpicker.Browser(state, pathpicker.Options{
+						CreatePolicy: pathpicker.CreateAuto, HomePath: prop.Str("~"), OnLoadDirectory: load,
+						OnConfirm: func(pathpicker.ConfirmEvent) {},
+					})
 				})
 			}, 780, 540)
 			focusOmnibar(t, tt)
@@ -302,14 +307,15 @@ func TestPathPickerIconTintAndContextMonochrome(t *testing.T) {
 		})
 		tt := newEnTester(t, func() {
 			ui.Current().SetTheme(theme.Theme(true))
-			pathpicker.Browser(state, pathpicker.Options{
-				Mode:                     mode,
-				ShowFilesInDirectoryMode: showFiles,
-				IconTint:                 tint,
-				Width:                    520,
-				Height:                   280,
-				HideFooter:               true,
-				ReduceMotion:             true,
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				pathpicker.Browser(state, pathpicker.Options{
+					Mode:                     mode,
+					ShowFilesInDirectoryMode: showFiles,
+					IconTint:                 tint,
+					Width:                    520,
+					Height:                   280,
+					HideFooter:               true,
+				})
 			})
 		}, 540, 300)
 		return bytes.Clone(tt.Image().Pix)

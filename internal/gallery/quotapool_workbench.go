@@ -141,17 +141,17 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 			ui.Box().Style(style.Width(style.Fill), style.Padding(20, 24)).Children(func() {
 				settings.Page(settings.PageOptions{}, func() {
 					settings.PageHeader(settings.PageHeaderOptions{
-						Title:       quotaPoolCopy(locale, "WorkbenchSettingsTitle"),
-						ContextFunc: func() string { return fmt.Sprintf("A1 Rail · %d", len(pools.Get())) },
-						Description: quotaPoolCopy(locale, "WorkbenchSettingsDesc"),
+						Title:       prop.Str(quotaPoolCopy(locale, "WorkbenchSettingsTitle")),
+						Context:     func() string { return fmt.Sprintf("A1 Rail · %d", len(pools.Get())) },
+						Description: prop.Str(quotaPoolCopy(locale, "WorkbenchSettingsDesc")),
 					})
 
 					renderQuotaPoolRailHint(&d.quotaPoolRailDemo)
 
 					// Section 1: Display & interaction.
 					settings.Section(settings.SectionOptions{
-						Title:             quotaPoolCopy(locale, "SecDisplay"),
-						ModifiedCountFunc: displayModified,
+						Title:         prop.Str(quotaPoolCopy(locale, "SecDisplay")),
+						ModifiedCount: displayModified,
 						OnReset: func() {
 							d.variantKey.Set("submerged")
 							d.modeKey.Set("used")
@@ -161,10 +161,10 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						},
 					}, func(sc *settings.Scope) {
 						sc.Row(settings.RowOptions{
-							Title:        quotaPoolCopy(locale, "FieldStyle"),
-							Description:  quotaPoolCopy(locale, "FieldStyleDesc"),
-							ModifiedFunc: func() bool { return d.variant() != quotapool.VariantSubmergedLogo },
-							OnReset:      setText(d.variantKey, "submerged"),
+							Title:       prop.Str(quotaPoolCopy(locale, "FieldStyle")),
+							Description: prop.Str(quotaPoolCopy(locale, "FieldStyleDesc")),
+							Modified:    func() bool { return d.variant() != quotapool.VariantSubmergedLogo },
+							OnReset:     setText(d.variantKey, "submerged"),
 						}, func() {
 							segmented.Segmented(d.variantKey, []segmented.SegmentOption{
 								{ID: "submerged", Label: quotaPoolCopy(locale, "VariantSubmergedShort")},
@@ -176,10 +176,10 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						})
 
 						sc.Row(settings.RowOptions{
-							Title:        quotaPoolCopy(locale, "FieldDisplayMode"),
-							Description:  quotaPoolCopy(locale, "FieldDisplayModeDesc"),
-							ModifiedFunc: func() bool { return d.displayMode() != quotapool.DisplayUsed },
-							OnReset:      setText(d.modeKey, "used"),
+							Title:       prop.Str(quotaPoolCopy(locale, "FieldDisplayMode")),
+							Description: prop.Str(quotaPoolCopy(locale, "FieldDisplayModeDesc")),
+							Modified:    func() bool { return d.displayMode() != quotapool.DisplayUsed },
+							OnReset:     setText(d.modeKey, "used"),
 						}, func() {
 							segmented.Segmented(d.modeKey, []segmented.SegmentOption{
 								{ID: "used", Label: quotaPoolCopy(locale, "DisplayModeUsed")},
@@ -191,10 +191,10 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						})
 
 						sc.Row(settings.RowOptions{
-							Title:        quotaPoolCopy(locale, "FieldCornerPercent"),
-							Description:  quotaPoolCopy(locale, "FieldCornerPercentDesc"),
-							ModifiedFunc: d.ShowPercent.Get,
-							OnReset:      setFlag(d.ShowPercent, false),
+							Title:       prop.Str(quotaPoolCopy(locale, "FieldCornerPercent")),
+							Description: prop.Str(quotaPoolCopy(locale, "FieldCornerPercentDesc")),
+							Modified:    d.ShowPercent.Get,
+							OnReset:     setFlag(d.ShowPercent, false),
 						}, func() {
 							toggle.Switch(d.ShowPercent, toggle.SwitchOptions{
 								Label: prop.Str(quotaPoolCopy(locale, "FieldCornerPercent")),
@@ -202,19 +202,19 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						})
 
 						sc.Row(settings.RowOptions{
-							Title:        quotaPoolCopy(locale, "FieldHoverOpen"),
-							Description:  quotaPoolCopy(locale, "FieldHoverOpenDesc"),
-							ModifiedFunc: d.OpenOnHover.Get,
-							OnReset:      setFlag(d.OpenOnHover, false),
+							Title:       prop.Str(quotaPoolCopy(locale, "FieldHoverOpen")),
+							Description: prop.Str(quotaPoolCopy(locale, "FieldHoverOpenDesc")),
+							Modified:    d.OpenOnHover.Get,
+							OnReset:     setFlag(d.OpenOnHover, false),
 						}, func() {
 							toggle.Switch(d.OpenOnHover, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldHoverOpen"))})
 						})
 
 						sc.Row(settings.RowOptions{
-							Title:        quotaPoolCopy(locale, "FieldColorMode"),
-							Description:  quotaPoolCopy(locale, "FieldColorModeDesc"),
-							ModifiedFunc: textEquals(d.colorKey, "custom"),
-							OnReset:      setText(d.colorKey, "semantic"),
+							Title:       prop.Str(quotaPoolCopy(locale, "FieldColorMode")),
+							Description: prop.Str(quotaPoolCopy(locale, "FieldColorModeDesc")),
+							Modified:    textEquals(d.colorKey, "custom"),
+							OnReset:     setText(d.colorKey, "semantic"),
 						}, func() {
 							segmented.Segmented(d.colorKey, []segmented.SegmentOption{
 								{ID: "semantic", Label: quotaPoolCopy(locale, "ColorSemantic")},
@@ -228,8 +228,8 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 
 					// Section 2: Subscriptions & bucket splitting.
 					settings.Section(settings.SectionOptions{
-						Title:             quotaPoolCopy(locale, "SecPools"),
-						ModifiedCountFunc: bucketsModified,
+						Title:         prop.Str(quotaPoolCopy(locale, "SecPools")),
+						ModifiedCount: bucketsModified,
 						OnReset: func() {
 							d.SplitAGYSecondary.Set(false)
 							d.ShowAGY.Set(true)
@@ -242,19 +242,19 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 						},
 					}, func(sc *settings.Scope) {
 						sc.Row(settings.RowOptions{
-							Title:        quotaPoolCopy(locale, "FieldSplitAGY"),
-							Description:  quotaPoolCopy(locale, "FieldSplitAGYDesc"),
-							ModifiedFunc: d.SplitAGYSecondary.Get,
-							OnReset:      setFlag(d.SplitAGYSecondary, false),
+							Title:       prop.Str(quotaPoolCopy(locale, "FieldSplitAGY")),
+							Description: prop.Str(quotaPoolCopy(locale, "FieldSplitAGYDesc")),
+							Modified:    d.SplitAGYSecondary.Get,
+							OnReset:     setFlag(d.SplitAGYSecondary, false),
 						}, func() {
 							toggle.Switch(d.SplitAGYSecondary, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldSplitAGY"))})
 						})
 
 						sc.Row(settings.RowOptions{
-							Title:        quotaPoolCopy(locale, "FieldDenseList"),
-							Description:  quotaPoolCopy(locale, "FieldDenseListDesc"),
-							ModifiedFunc: d.ExpandTwelve.Get,
-							OnReset:      setFlag(d.ExpandTwelve, false),
+							Title:       prop.Str(quotaPoolCopy(locale, "FieldDenseList")),
+							Description: prop.Str(quotaPoolCopy(locale, "FieldDenseListDesc")),
+							Modified:    d.ExpandTwelve.Get,
+							OnReset:     setFlag(d.ExpandTwelve, false),
 						}, func() {
 							toggle.Switch(d.ExpandTwelve, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldDenseList"))})
 						})
@@ -282,7 +282,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 
 					// Section 3: Reserve level calibration (collapsible disclosure).
 					settings.Section(settings.SectionOptions{
-						Title: quotaPoolCopy(locale, "SecLevels"),
+						Title: prop.Str(quotaPoolCopy(locale, "SecLevels")),
 					}, func(sc *settings.Scope) {
 						summary := func() string {
 							return fmt.Sprintf("AGY %d%% · Codex %d%%/%d%%",
@@ -292,16 +292,16 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 							)
 						}
 						sc.DisclosureRow(d.LevelsExpanded, settings.DisclosureRowOptions{
-							Title:       quotaPoolCopy(locale, "FieldCalibrateLevels"),
-							SummaryFunc: summary,
+							Title:   prop.Str(quotaPoolCopy(locale, "FieldCalibrateLevels")),
+							Summary: summary,
 						}, func() {
 							ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
 								level := func(title, label string, value *ui.Signal[float64], initial float64) {
 									sc.StackedRow(settings.StackedRowOptions{
-										Title:        title,
-										ValueFunc:    func() string { return fmt.Sprintf("%d%%", int(math.Round(value.Get()))) },
-										ModifiedFunc: func() bool { return math.Round(value.Get()) != initial },
-										OnReset:      func() { value.Set(initial) },
+										Title:    prop.Str(title),
+										Value:    func() string { return fmt.Sprintf("%d%%", int(math.Round(value.Get()))) },
+										Modified: func() bool { return math.Round(value.Get()) != initial },
+										OnReset:  func() { value.Set(initial) },
 									}, func() {
 										slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{Label: prop.Str(label), Step: 1, Slim: true})
 									})

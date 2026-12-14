@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -69,10 +70,9 @@ func renderToolCallTileGroup(prefs *toolCallIconSettings, rows func()) {
 	state := &card.ToolGroupState{}
 	ui.OnCleanup(state.Close)
 	owner.Children(func() {
-		card.ToolGroup(state, card.ToolGroupOptions{
-			StyleFunc: prefs.readGroupStyle,
-			Header:    card.ToolCallOptions{NameFunc: browserLabel("callGroupName"), Icon: icons.Layers(), Succeeded: true, HideStatusText: true},
-			Rows:      rows,
+		prefs.mountToolGroup("", state, card.ToolGroupOptions{
+			Header: card.ToolCallOptions{Name: browserLabel("callGroupName"), Icon: icons.Layers(), Succeeded: prop.True, HideStatusText: prop.True},
+			Rows:   rows,
 		}).Key("group")
 	})
 }
@@ -574,10 +574,7 @@ func (s *State) renderNamedPreview(id string) {
 		for _, entry := range menuSession {
 			if entry.Item.Type == "CommandExecution" {
 				head := toolReceipt(func() card.ToolCallOptions { return entry.header(c.Locale()) })
-				head.NameFunc = func() string { return entry.header(c.Locale()).Name }
-				head.StyleFunc = prefs.readCardStyle
-				head.IconColorFunc = prefs.iconColor(entry.categoryID())
-				renderToolCallTileGroup(prefs, func() { card.ToolCall(nil, head).Key("read") })
+				renderToolCallTileGroup(prefs, func() { prefs.mountToolCall(entry.categoryID(), nil, head).Key("read") })
 				break
 			}
 		}
@@ -587,34 +584,35 @@ func (s *State) renderNamedPreview(id string) {
 		c := ui.Current()
 		nameWidth := ui.NewMemo(toolCallStatesNameWidth)
 		renderToolCallTileGroup(prefs, func() {
-			for _, row := range toolCallStateGroups[1].rows {
-				o := card.ToolCallOptions{
-					StyleFunc: prefs.readCardStyle, NameWidthFunc: nameWidth.Get,
-					NameFunc: browserLabel(row.tool), Icon: row.icon(), IconColorFunc: prefs.iconColor(row.category),
-					BusyIconAccentFunc: prefs.readBusyAccent, Summary: row.summary, StatusFunc: browserLabel(row.status),
-					CompactStatusFunc: func() string { return toolCallCompactStatus(c.Locale(), row.status) },
+			ui.DynamicOn(nameWidth.Get, func(nw float32) {
+				for _, row := range toolCallStateGroups[1].rows {
+					o := card.ToolCallOptions{
+						NameWidth: nw,
+						Name:      browserLabel(row.tool), Icon: row.icon(),
+						BusyIconAccent: prefs.readBusyAccent, Summary: prop.Str(row.summary), Status: browserLabel(row.status),
+						CompactStatus: func() string { return toolCallCompactStatus(c.Locale(), row.status) },
+					}
+					applyToolCallOutcome(&o, row.outcome)
+					prefs.mountToolCall(row.category, nil, o)
 				}
-				applyToolCallOutcome(&o, row.outcome)
-				card.ToolCall(nil, o)
-			}
+			})
 		})
 	case "tool-call-groups":
 		prefs := &s.toolCall.iconSettings
 		o := toolReceipt(func() card.ToolCallOptions {
 			head, failure := groupHeader(groupRecording[1:len(groupRecording)-1], true, prefs)
 			if failure != "" {
-				head.Summary += " · " + failure
+				head.Summary = prop.Str(prop.ReadText(head.Summary) + " · " + failure)
 			}
 			return head
 		})
-		o.NameFunc = browserLabel("callGroupName")
-		o.StyleFunc = prefs.readCardStyle
-		card.ToolCall(nil, o)
+		o.Name = browserLabel("callGroupName")
+		prefs.mountToolCall("system", nil, o)
 	case "tool-call-effects":
 		prefs := &s.toolCall.iconSettings
 		renderToolCallTileGroup(prefs, func() {
-			card.ToolCall(nil, card.ToolCallOptions{StyleFunc: prefs.readCardStyle, NameFunc: browserLabel("callCommand"), Icon: icons.Terminal(), IconColorFunc: prefs.iconColor("command"), BusyIconAccentFunc: prefs.readBusyAccent,
-				SummaryFunc: browserLabel("callEffectOutline"), StatusFunc: browserLabel("callEffectIdle"), HideStatusText: true}).Key("outline")
+			prefs.mountToolCall("command", nil, card.ToolCallOptions{Name: browserLabel("callCommand"), Icon: icons.Terminal(), BusyIconAccent: prefs.readBusyAccent,
+				Summary: browserLabel("callEffectOutline"), Status: browserLabel("callEffectIdle"), HideStatusText: prop.True}).Key("outline")
 		})
 	case "tool-call-icon-colors":
 		prefs := &s.toolCall.iconSettings
@@ -622,10 +620,11 @@ func (s *State) renderNamedPreview(id string) {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				prefs.ensureInit()
+				tokens := theme.TokensOf()
 				for _, tone := range card.ToolIconTones() {
 					ui.Box().Style(style.Width(10), style.Height(10), style.Radius(theme.RadiusPill), style.Background(func() style.Color {
 						if prefs.globalEnabled.Get() {
-							if col := card.ToolIconTint(tone, prefs.effectiveTint()); col.A != 0 {
+							if col := card.ToolIconTint(*tokens.Get(), tone, prefs.effectiveTint()); col.A != 0 {
 								return col
 							}
 						}
@@ -634,8 +633,8 @@ func (s *State) renderNamedPreview(id string) {
 				}
 			})
 			renderToolCallTileGroup(prefs, func() {
-				card.ToolCall(nil, card.ToolCallOptions{StyleFunc: prefs.readCardStyle, NameFunc: browserLabel("callHeadEditName"), Icon: icons.FilePenLine(),
-					IconColorFunc: prefs.iconColor("edit"), Summary: "ui/card/tool_call.go", StatusFunc: browserLabel("callDone"), Succeeded: true}).Key("edit")
+				prefs.mountToolCall("edit", nil, card.ToolCallOptions{Name: browserLabel("callHeadEditName"), Icon: icons.FilePenLine(),
+					Summary: prop.Str("ui/card/tool_call.go"), Status: browserLabel("callDone"), Succeeded: prop.True}).Key("edit")
 			})
 		})
 	case "tool-call-story":
@@ -656,27 +655,25 @@ func (s *State) renderNamedPreview(id string) {
 				})
 			})
 			renderToolCallTileGroup(prefs, func() {
-				card.ToolCall(nil, card.ToolCallOptions{
-					StyleFunc:      prefs.readCardStyle,
-					NameWidthFunc:  nameWidth.Get,
-					NameFunc:       browserLabel("callHeadApproachName"),
-					Icon:           icons.Sparkles(),
-					IconColorFunc:  prefs.iconColor("think"),
-					Summary:        "Refining chart variant taxonomy",
-					StatusFunc:     browserLabel("callHeadApproachStatus"),
-					HideStatusText: true,
-				}).Key("story-prev-think")
-				card.ToolCall(nil, card.ToolCallOptions{
-					StyleFunc:     prefs.readCardStyle,
-					NameWidthFunc: nameWidth.Get,
-					NameFunc:      browserLabel("callHeadEditName"),
-					Icon:          icons.FilePenLine(),
-					IconColorFunc: prefs.iconColor("edit"),
-					Summary:       "pie_chart.go  +6 \u22128",
-					StatusFunc:    browserLabel("callDone"),
-					Elapsed:       "0.1 s",
-					Succeeded:     true,
-				}).Key("story-prev-edit")
+				ui.DynamicOn(nameWidth.Get, func(nw float32) {
+					prefs.mountToolCall("think", nil, card.ToolCallOptions{
+						NameWidth:      nw,
+						Name:           browserLabel("callHeadApproachName"),
+						Icon:           icons.Sparkles(),
+						Summary:        prop.Str("Refining chart variant taxonomy"),
+						Status:         browserLabel("callHeadApproachStatus"),
+						HideStatusText: prop.True,
+					}).Key("story-prev-think")
+					prefs.mountToolCall("edit", nil, card.ToolCallOptions{
+						NameWidth: nw,
+						Name:      browserLabel("callHeadEditName"),
+						Icon:      icons.FilePenLine(),
+						Summary:   prop.Str("pie_chart.go  +6 \u22128"),
+						Status:    browserLabel("callDone"),
+						Elapsed:   prop.Str("0.1 s"),
+						Succeeded: prop.True,
+					}).Key("story-prev-edit")
+				})
 			})
 		})
 	case "tool-call-question-story":
@@ -684,28 +681,26 @@ func (s *State) renderNamedPreview(id string) {
 
 		nameWidth := ui.NewMemo(s.toolCall.questionStory.measureNameWidth)
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
-			card.ToolCall(nil, card.ToolCallOptions{
-				StyleFunc:      prefs.readCardStyle,
-				NameWidthFunc:  nameWidth.Get,
-				NameFunc:       browserLabel("callHeadAskName"),
-				Icon:           icons.MessageCircle(),
-				IconColorFunc:  prefs.iconColor("interaction"),
-				SummaryFunc:    browserLabel("callQuestionStoryBlockingTopic"),
-				StatusFunc:     browserLabel("callAskOriginal"),
-				Succeeded:      true,
-				HideStatusText: true,
-			}).Key("qstory-prev-ask")
-			card.ToolCall(nil, card.ToolCallOptions{
-				StyleFunc:      prefs.readCardStyle,
-				NameWidthFunc:  nameWidth.Get,
-				NameFunc:       browserLabel("callAskReceiptName"),
-				Icon:           icons.CornerDownRight(),
-				IconColorFunc:  prefs.iconColor("interaction"),
-				SummaryFunc:    browserLabel("callQuestionStoryQueueOpt1"),
-				StatusFunc:     browserLabel("callAskTurnReceipt", map[string]any{"asked": 1, "answered": 2}),
-				Succeeded:      true,
-				HideStatusText: true,
-			}).Key("qstory-prev-receipt")
+			ui.DynamicOn(nameWidth.Get, func(nw float32) {
+				prefs.mountToolCall("interaction", nil, card.ToolCallOptions{
+					NameWidth:      nw,
+					Name:           browserLabel("callHeadAskName"),
+					Icon:           icons.MessageCircle(),
+					Summary:        browserLabel("callQuestionStoryBlockingTopic"),
+					Status:         browserLabel("callAskOriginal"),
+					Succeeded:      prop.True,
+					HideStatusText: prop.True,
+				}).Key("qstory-prev-ask")
+				prefs.mountToolCall("interaction", nil, card.ToolCallOptions{
+					NameWidth:      nw,
+					Name:           browserLabel("callAskReceiptName"),
+					Icon:           icons.CornerDownRight(),
+					Summary:        browserLabel("callQuestionStoryQueueOpt1"),
+					Status:         browserLabel("callAskTurnReceipt", map[string]any{"asked": 1, "answered": 2}),
+					Succeeded:      prop.True,
+					HideStatusText: prop.True,
+				}).Key("qstory-prev-receipt")
+			})
 		})
 	case "spinner-arc":
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(24)).Children(func() {

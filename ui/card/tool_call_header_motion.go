@@ -8,7 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Only animations owned by this header are snapped on disable. A group
@@ -18,30 +18,10 @@ type toolHeaderMotion struct {
 	chevron, reveal *ui.Animated
 	handoff         *toolCallStatusHandoff
 	summary, status *motion.TextSwapController
-	watcher         *syncDisableWatcher
 }
 
-func newToolHeaderMotion(alive *bool, disabled func() bool) *toolHeaderMotion {
-	m := &toolHeaderMotion{alive: alive}
-	m.watcher = newSyncDisableWatcher(alive, m.active, disabled, m.settle)
-	return m
-}
-
-func (m *toolHeaderMotion) active() bool {
-	return m.handoff.isActive() || m.status.Active().Peek() ||
-		(m.summary != nil && m.summary.Active().Peek()) ||
-		(m.chevron != nil && !ui.Untrack(m.chevron.Settled)) ||
-		(m.reveal != nil && !ui.Untrack(m.reveal.Settled))
-}
-
-func (m *toolHeaderMotion) settle() {
-	m.handoff.cancelOnDisabled()
-	if m.chevron != nil {
-		paintutil.Snap(m.chevron, m.chevron.Target())
-	}
-	if m.reveal != nil {
-		paintutil.Snap(m.reveal, m.reveal.Target())
-	}
+func newToolHeaderMotion(alive *bool) *toolHeaderMotion {
+	return &toolHeaderMotion{alive: alive}
 }
 
 func (m *toolHeaderMotion) move(x *ui.Animated, target float32, jump bool, spec ui.Animation) {
@@ -49,38 +29,42 @@ func (m *toolHeaderMotion) move(x *ui.Animated, target float32, jump bool, spec 
 		paintutil.Snap(x, target)
 	} else if x.Target() != target || (ui.Untrack(x.Settled) && x.Peek() != target) {
 		x.Animate(target, spec)
-		m.watcher.Start()
 	}
 }
 
 func (m *toolHeaderMotion) bindChevron(
-	env toolCallActivityEnv, expanded ui.Reader[*ui.Signal[bool]], openness ui.Reader[float32],
+	env toolCallActivityEnv, expanded *ui.Signal[bool], openness ui.Reader[float32],
 ) ui.Reader[float32] {
 	if openness != nil {
 		return openness
 	}
+	if expanded == nil {
+		return ui.NewSignal(float32(0))
+	}
 	var chevronState cardcore.ChevronMotionState
 	initOpen := float32(0)
-	if exp := expanded.Peek(); exp != nil && exp.Peek() {
+	if expanded.Peek() {
 		initOpen = 1
 	}
 	m.chevron = ui.NewAnimated(initOpen, toolCallChevronMotion)
 	ui.OnCleanup(m.chevron.Stop)
-	type chevIn struct {
-		expanded bool
-		instant  bool
-	}
-	readers.WatchSnapshot(func() chevIn {
-		exp := expanded.Get()
-		return chevIn{
-			expanded: exp != nil && exp.Get(),
-			instant:  env.paused(),
+
+	readers.WatchUint64(func() uint64 {
+		var bits uint64
+		if expanded.Get() {
+			bits |= 1 << 0
 		}
-	}, func(in, _ chevIn) {
+		if env.paused() {
+			bits |= 1 << 1
+		}
+		return bits
+	}, func(bits, _ uint64) {
 		if !*m.alive {
 			return
 		}
-		target, jump := chevronState.Step(in.expanded, in.instant || env.syncDisabled())
+		exp := bits&(1<<0) != 0
+		instant := bits&(1<<1) != 0
+		target, jump := chevronState.Step(exp, instant || env.syncDisabled())
 		m.move(m.chevron, target, jump, toolCallChevronMotion)
 	})
 	return m.chevron
@@ -91,34 +75,43 @@ func (m *toolHeaderMotion) bindReveal(
 	head ui.Element, rowHovered, trailingActive ui.Reader[bool],
 ) {
 	m.reveal = ui.NewAnimated(0, toolCallHoverMotion)
-	ui.OnCleanup(m.reveal.Stop)
+	ui.OnCleanup(func() {
+		m.reveal.Stop()
+		head = ui.Element{}
+	})
 	var revealState cardcore.TrailingRevealState
-	type revealIn struct {
-		hasTrailing bool
-		wantReveal  bool
-		instant     bool
-		reduced     bool
-	}
-	readers.WatchSnapshot(func() revealIn {
+	readers.WatchUint64(func() uint64 {
 		hs := hsMemo.Get()
-		dis := env.ownDisabled.Get()
+		dis := env.disabled.Get()
 		headFocusVis := head.Valid() && head.FocusVisible()
 		want := hs.HasTrailing && !dis && (rowHovered.Get() || headFocusVis || trailingActive.Get())
-		return revealIn{
-			hasTrailing: hs.HasTrailing,
-			wantReveal:  want,
-			instant:     env.paused(),
-			reduced:     env.reduced.Get(),
+		var bits uint64
+		if hs.HasTrailing {
+			bits |= 1 << 0
 		}
-	}, func(in, _ revealIn) {
+		if want {
+			bits |= 1 << 1
+		}
+		if env.paused() {
+			bits |= 1 << 2
+		}
+		if env.reduced.Get() {
+			bits |= 1 << 3
+		}
+		return bits
+	}, func(bits, _ uint64) {
 		if !*m.alive {
 			return
 		}
-		if !in.hasTrailing {
+		hasTrailing := bits&(1<<0) != 0
+		if !hasTrailing {
 			paintutil.Snap(m.reveal, 0)
 			return
 		}
-		target, jump := revealState.Step(in.wantReveal, in.instant || env.syncDisabled(), in.reduced)
+		want := bits&(1<<1) != 0
+		instant := bits&(1<<2) != 0
+		reduced := bits&(1<<3) != 0
+		target, jump := revealState.Step(want, instant || env.syncDisabled(), reduced)
 		m.move(m.reveal, target, jump, toolCallHoverMotion)
 	})
 }
@@ -127,50 +120,64 @@ func (m *toolHeaderMotion) bindReveal(
 // flags reach both readers in the same flush.
 func (m *toolHeaderMotion) bindHandoff(
 	env toolCallActivityEnv, hsMemo ui.Reader[*cardcore.HeaderState], st *toolHeaderStatus,
-	colorsMemo ui.Reader[*toolHeaderColors], readExpandedSummary func() string,
+	colorsMemo ui.Reader[*toolHeaderColors], expandedSummary prop.Text,
 ) {
-	m.handoff = newToolCallStatusHandoff(env.c)
-	type handoffWatchIn struct {
-		actuallyBusy    bool
-		visualBusy      bool
-		outcome         cardcore.Outcome
-		hasResultMark   bool
-		instant         bool
-		busyInk         s.Color
-		expandedView    bool
-		expandedSummary string
-	}
-	readers.WatchSnapshot(func() handoffWatchIn {
+	m.handoff = newToolCallStatusHandoff(env.ctx())
+	var (
+		initialized     bool
+		lastActuallyBus bool
+		lastVisualBusy  bool
+		lastOutcome     cardcore.Outcome
+		lastHasResult   bool
+		lastInstant     bool
+		lastBusyInk     s.Color
+		lastExpView     bool
+		lastExpSummary  string
+		rev             uint64
+	)
+	hasResultMark := st.resultMark != nil
+	readers.WatchUint64(func() uint64 {
 		hs := hsMemo.Get()
-		busy := st.busy()
-		return handoffWatchIn{
-			actuallyBusy:    busy,
-			visualBusy:      hs.VisualBusy,
-			outcome:         classifyToolCallOutcome(busy, st.attention(), st.softAttention(), st.failed(), st.succeeded(), st.icon(), st.failure()),
-			hasResultMark:   st.resultMark().Build != nil,
-			instant:         env.paused(),
-			busyInk:         colorsMemo.Get().busyInk,
-			expandedView:    hs.ExpandedView,
-			expandedSummary: readExpandedSummary(),
+		busy := st.readBusy()
+		outcome := classifyToolCallOutcome(busy, st.readAttention(), st.readSoftAttention(), st.readFailed(), st.readSucceeded(), st.readIcon(), st.readFailure())
+		instant := env.paused()
+		busyInk := colorsMemo.Get().busyInk
+		expView := hs.ExpandedView
+		expSum := prop.ReadText(expandedSummary)
+		if !initialized || busy != lastActuallyBus || hs.VisualBusy != lastVisualBusy ||
+			outcome != lastOutcome || hasResultMark != lastHasResult || instant != lastInstant ||
+			busyInk != lastBusyInk || expView != lastExpView || expSum != lastExpSummary {
+			initialized = true
+			lastActuallyBus = busy
+			lastVisualBusy = hs.VisualBusy
+			lastOutcome = outcome
+			lastHasResult = hasResultMark
+			lastInstant = instant
+			lastBusyInk = busyInk
+			lastExpView = expView
+			lastExpSummary = expSum
+			rev++
 		}
-	}, func(in, _ handoffWatchIn) {
+		return rev
+	}, func(_, _ uint64) {
 		if !*m.alive {
 			return
 		}
-		m.handoff.step(
-			env.c.Now(),
-			in.actuallyBusy,
-			in.visualBusy,
-			in.outcome,
-			in.hasResultMark,
-			in.instant || env.syncDisabled(),
-			in.busyInk,
-			in.expandedView,
-			in.expandedSummary,
-		)
-		if m.handoff.isActive() {
-			m.watcher.Start()
+		ctx := env.ctx()
+		if ctx == nil {
+			return
 		}
+		m.handoff.step(
+			ctx.Now(),
+			lastActuallyBus,
+			lastVisualBusy,
+			lastOutcome,
+			lastHasResult,
+			lastInstant || env.syncDisabled(),
+			lastBusyInk,
+			lastExpView,
+			lastExpSummary,
+		)
 	})
 }
 
@@ -189,7 +196,7 @@ func (m *toolHeaderMotion) bindText(
 			},
 			Visible:  func() bool { return hsMemo.Get().Summary != "" },
 			Suppress: func() bool { return !handoff.summaryAllowSig.Get() },
-			Cancel:   func() bool { return handoff.summaryCancel.Get() || env.reduced.Get() },
+			Cancel:   func() bool { return handoff.summaryCancel.Get() || env.reduced.Get() || env.disabled.Get() },
 		})
 		m.summary.WatchDisabled(box)
 	}
@@ -199,44 +206,28 @@ func (m *toolHeaderMotion) bindText(
 		Visible:              func() bool { return hsMemo.Get().ShowStatusPill },
 		Suppress:             func() bool { return !handoff.statusAllowSig.Get() },
 		AllowEnterFromHidden: handoff.statusAllowSig.Get,
-		Cancel:               func() bool { return handoff.statusCancel.Get() || env.reduced.Get() },
+		Cancel:               func() bool { return handoff.statusCancel.Get() || env.reduced.Get() || env.disabled.Get() },
 	})
 	m.status.WatchDisabled(box)
-	ui.Watch(func() bool {
-		return m.status.Active().Get() || (m.summary != nil && m.summary.Active().Get())
-	}, func(rolling, _ bool) {
-		if *m.alive && rolling {
-			m.watcher.Start()
-		}
-	})
 }
 
 func mountToolHeaderActivity(
 	head ui.Element, o *ToolCallOptions, activityOnParent bool, hsMemo ui.Reader[*cardcore.HeaderState],
-	visualBusyMemo ui.Reader[bool], readRetryField func() bool, env toolCallActivityEnv,
+	visualBusyMemo ui.Reader[bool], env toolCallActivityEnv,
 ) {
-	readActivityMarkerOnly := readers.Live(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
-	readCompactionField, compactionDyn := readers.Option(o.CompactionField, o.CompactionFieldFunc)
-	readRecapBeam, _ := readers.Option(o.RecapBeam, o.RecapBeamFunc)
-	retryDyn := o.RetryFieldFunc != nil
-	fieldReduced := ui.NewMemo(func() bool {
-		return env.reduced.Get() || env.ownDisabled.Get()
-	})
-	if o.RecapBeam || o.RecapBeamFunc != nil {
+	if o.RecapBeam != nil {
 		recapActive := ui.NewMemo(func() bool {
-			return readRecapBeam() && visualBusyMemo.Get()
+			return prop.ReadBool(o.RecapBeam) && visualBusyMemo.Get()
 		})
 		mountToolCallRecapBeam(head, recapActive, env)
 	}
 	mountFieldLayer := func(attach func(ui.Element)) {
-		theme.WithReducedMotion(fieldReduced, func() {
-			layer := ui.Box().Style(paintutil.UnderlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
-			attach(layer)
-		}).Style(paintutil.UnderlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
+		layer := ui.Box().Style(paintutil.UnderlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
+		attach(layer)
 	}
-	if o.RetryField || retryDyn {
+	if o.RetryField != nil {
 		retryActive := func() bool {
-			return !readRecapBeam() && readRetryField() && visualBusyMemo.Get()
+			return !prop.ReadBool(o.RecapBeam) && prop.ReadBool(o.RetryField) && visualBusyMemo.Get()
 		}
 		head.Children(func() {
 			ui.Show(retryActive, func() {
@@ -244,31 +235,23 @@ func mountToolHeaderActivity(
 			})
 		})
 	}
-	if o.CompactionField || compactionDyn {
-		if !compactionDyn && !retryDyn && o.CompactionField && !o.RetryField && !o.RecapBeam && o.RecapBeamFunc == nil {
-			head.Children(func() {
+	if o.CompactionField != nil {
+		compActive := func() bool {
+			return !prop.ReadBool(o.RecapBeam) && prop.ReadBool(o.CompactionField) && !prop.ReadBool(o.RetryField)
+		}
+		head.Children(func() {
+			ui.Show(compActive, func() {
 				mountFieldLayer(func(layer ui.Element) {
 					button.SummaryField(layer, visualBusyMemo.Get)
 				})
 			})
-		} else {
-			compActive := func() bool {
-				return !readRecapBeam() && readCompactionField() && !readRetryField()
-			}
-			head.Children(func() {
-				ui.Show(compActive, func() {
-					mountFieldLayer(func(layer ui.Element) {
-						button.SummaryField(layer, visualBusyMemo.Get)
-					})
-				})
-			})
-		}
+		})
 	}
 	if !activityOnParent {
 		expandedOutlineActive := ui.NewMemo(func() bool {
 			hs := hsMemo.Get()
-			return !readRecapBeam() && !readRetryField() && !readCompactionField() &&
-				hs.VisualBusy && hs.ShowingDetail && !readActivityMarkerOnly()
+			return !prop.ReadBool(o.RecapBeam) && !prop.ReadBool(o.RetryField) && !prop.ReadBool(o.CompactionField) &&
+				hs.VisualBusy && hs.ShowingDetail && !prop.ReadBool(o.ActivityMarkerOnly)
 		})
 		mountToolCallActivityOutline(head, expandedOutlineActive, true, env)
 	}

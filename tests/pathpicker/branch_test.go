@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -51,8 +52,8 @@ func TestBranchSelectionColors(t *testing.T) {
 			st := pathpicker.NewState("~/workspaces")
 			defer st.Close()
 			h := testkit.New(t, func() {
-				pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: newFakeFS().load(st), ReduceMotion: true})
-			}, testkit.WithSize(800, 600), testkit.WithMode(mode))
+				pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: newFakeFS().load(st)})
+			}, testkit.WithSize(800, 600), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			h.SettleFrames(3)
 			p := centerOf(t, h.Tester, ui.RoleListItem, "mila-ui")
 			h.MoveTo(p)
@@ -78,7 +79,9 @@ func TestBranchTransitionPaintOnly(t *testing.T) {
 	defer st.Close()
 	reduced := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: newFakeFS().load(st), ReduceMotionFunc: reduced.Get})
+		theme.WithReducedMotion(reduced, func() {
+			pathpicker.Browser(st, pathpicker.Options{OnLoadDirectory: newFakeFS().load(st)})
+		})
 	}, testkit.WithMode(theme.AppearanceDark), testkit.WithSize(800, 600))
 	h.Advance(time.Second)
 	p := centerOf(t, h.Tester, ui.RoleListItem, "mila-ui")
@@ -122,7 +125,7 @@ func TestBranchPlacementInPathInput(t *testing.T) {
 			value := ui.NewSignal("~/workspaces/")
 			var confirmed []string
 			h := newEnTester(t, func() {
-				pathpicker.PathInput(value, st, pathpicker.InputOptions{Label: "Workspace", Options: pathpicker.Options{
+				pathpicker.PathInput(value, st, pathpicker.InputOptions{Label: prop.Str("Workspace"), Options: pathpicker.Options{
 					OnLoadDirectory: newFakeFS().load(st),
 					OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirmed = append(confirmed, ev.Path) },
 				}})

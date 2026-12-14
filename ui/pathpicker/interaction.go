@@ -3,176 +3,273 @@ package pathpicker
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type owner struct {
-	state    *State
-	value    *ui.Signal[string]
-	open     *ui.Signal[bool]
-	revision uint64
-}
-
-// An invalidated source can return the original pointer after several writes
-// in one event. Give each recomputation its own key, so even a round trip
-// retires the old editor, modal and press handlers.
-func trackOwner(read func() owner) (func() owner, func() owner) {
-	var revision uint64
-	key := ui.NewMemoFunc(func() *owner {
-		id := read()
-		revision++
-		id.revision = revision
-		return &id
-	}, nil)
-	return func() owner { return *key.Get() }, func() owner {
-		// Peek refreshes the revision before the event's effects run. Also
-		// compare the live pointers when a source reads non-reactive state.
-		id := read()
-		id.revision = key.Peek().revision
-		return id
-	}
-}
-
 // Keep the editor and scroll positions alive across updates to the listing.
 type binding struct {
-	c *ui.Context
-	owner
-	current              func() owner
-	opts                 InputOptions
-	gate                 *gate
-	view                 *ui.Signal[*view]
-	text                 *ui.Signal[string]
-	help, popup, browse  *ui.Signal[bool]
-	editor               *ui.TextInputElement
-	list, crumbs, places *ui.ScrollState
-	alive                bool
-	press                *pressTicket
+	c                   *ui.Context
+	state               *State
+	value               *ui.Signal[string]
+	open                *ui.Signal[bool]
+	guard               func() bool
+	opts                InputOptions
+	onConfirm           func(ConfirmEvent)
+	gate                *gate
+	reduced             ui.Reader[bool]
+	view                *ui.Signal[*view]
+	text                *ui.Signal[string]
+	help, popup, browse *ui.Signal[bool]
+	editor              *ui.TextInputElement
+	crumbs, places      *ui.ScrollState
+	alive               bool
+	activePress         *ui.Signal[bool]
+	pressOwner          uint64
+	pressSeq            uint64
 }
 
 type gate struct {
-	c              *ui.Context
-	probe          *paintutil.HostProbe
-	layoutDisabled ui.Reader[ui.Size]
-	visible        ui.Reader[bool]
-	host           ui.Element
+	c                  *ui.Context
+	host               ui.Element
+	tokens             ui.Reader[*theme.Tokens]
+	effDis             ui.Reader[bool]
+	disProbe           ui.Element
+	layoutDisabled     ui.Reader[ui.Size]
+	visible            ui.Reader[bool]
+	offscreenConfirmed *ui.Signal[bool]
+	seenVisible        bool
+	offscreenQueued    bool
+	alive              bool
 }
 
 func mountGate(host ui.Element) *gate {
-	// Stop loading clocks at layout, before paint notifications are posted.
-	indicator, _ := paintutil.PassiveCanvas(host, paintutil.WatchDisabledStyle)
-	return &gate{c: ui.Current(), host: host, probe: paintutil.ObserveHost(host), visible: host.InView(ui.InViewOptions{}), layoutDisabled: indicator.Size()}
+	c := ui.Current()
+	// Register InView before Size so MyGo delivers initial visibility ahead of
+	// layout size on Frame 1, and guard Frame 1 with a post recheck in case an
+	// outer Size reader already ran earlier in the window.
+	visible := host.InView(ui.InViewOptions{})
+	disProbe, _ := paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
+	g := &gate{
+		c:                  c,
+		host:               host,
+		tokens:             paintutil.ObserveTheme(host),
+		effDis:             paintutil.EffectiveDisabled(host),
+		disProbe:           disProbe,
+		layoutDisabled:     disProbe.Size(),
+		visible:            visible,
+		offscreenConfirmed: ui.NewSignal(false),
+		alive:              true,
+	}
+	ui.OnCleanup(func() {
+		g.alive = false
+		g.host = ui.Element{}
+		g.disProbe = ui.Element{}
+	})
+	return g
+}
+
+func (g *gate) disabledSync() bool {
+	if !g.alive || !g.host.Valid() {
+		return true
+	}
+	if g.disProbe.Valid() {
+		if !paintutil.DisabledNow(g.host, g.disProbe) {
+			return false
+		}
+		_, _, ok := g.host.WindowToLocal(0, 0)
+		return ok || g.effDis.Peek()
+	}
+	return g.effDis.Peek()
 }
 
 func (g *gate) blocked() bool {
-	return !g.host.Valid() || g.c.WindowHidden().Peek() || g.probe.IsDisabledSync() || !g.visible.Peek() && g.host.LayoutBounds().H > 0
+	return !g.alive || !g.host.Valid() || g.c.WindowHidden().Peek() || g.disabledSync() || (!g.visible.Peek() && g.host.LayoutBounds().H > 0)
 }
 
 func (g *gate) unavailable() bool {
-	return g.c.WindowHidden().Get() || g.probe.Get() && g.blocked() || !g.visible.Get() && g.host.Size().Get().Height > 0
+	if !g.alive {
+		return true
+	}
+	dis := g.effDis.Get() || g.layoutDisabled.Get().Width > 0
+	if g.c.WindowHidden().Get() || (dis && g.disabledSync()) {
+		return true
+	}
+	vis := g.visible.Get()
+	if vis {
+		g.seenVisible = true
+		if g.offscreenConfirmed.Peek() {
+			g.offscreenConfirmed.Set(false)
+		}
+		return false
+	}
+	hasHeight := g.host.Size().Get().Height > 0
+	if !hasHeight {
+		return false
+	}
+	if g.seenVisible || g.offscreenConfirmed.Get() {
+		return true
+	}
+	if !g.offscreenQueued {
+		g.offscreenQueued = true
+		g.c.Post(func() {
+			g.offscreenQueued = false
+			if !g.alive || !g.host.Valid() {
+				return
+			}
+			if !g.visible.Peek() && g.host.Size().Peek().Height > 0 {
+				g.offscreenConfirmed.Set(true)
+			}
+		})
+	}
+	return false
 }
 
 type view struct {
-	InputOptions
-	tok           *theme.Tokens
-	reduced, high bool
-	sess          pickerSession
+	title           string
+	contextSubtitle string
+	placeholder     string
+	confirmLabel    string
+	homePath        string
+	shortcuts       []Place
+	favorites       []Place
+	recent          []Place
+	label           string
+	dialogTitle     string
+	readOnly        bool
+	invalid         bool
+	disabled        bool
+	reduced         bool
+	high            bool
+	sess            pickerSession
 }
 
-func bind(g *gate, id owner, current func() owner, o InputOptions) *binding {
+func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool], guard func() bool, o InputOptions) *binding {
 	c := ui.Current()
-	st := id.state
-	if st.mounted {
-		st.retire()
+	if state.mounted {
+		state.retire()
 	}
-	st.generation++
-	generation := st.generation
-	st.mounted = true
-	st.closed = false
-	if id.value != nil {
-		st.hasSyncedValue = false
+	state.generation++
+	generation := state.generation
+	state.mounted = true
+	state.closed = false
+	if value != nil {
+		state.hasSyncedValue = false
 	}
-	h := &binding{c: c, owner: id, current: current, opts: o, gate: g, alive: true,
-		text: ui.NewSignal(st.inputText), view: ui.NewSignal[*view](nil), help: ui.NewSignal(false), popup: ui.NewSignal(false), browse: ui.NewSignal(false),
-		list: ui.NewScrollState(), crumbs: ui.NewScrollState(), places: ui.NewScrollState()}
+	reduced := motion.Reduced(false)
+	h := &binding{
+		c:       c,
+		state:   state,
+		value:   value,
+		open:    open,
+		guard:   guard,
+		opts:    o,
+		gate:    g,
+		reduced: reduced,
+		alive:   true,
+		text:    ui.NewSignal(state.inputText),
+		view:    ui.NewSignal[*view](nil),
+		help:    ui.NewSignal(false),
+		popup:   ui.NewSignal(false),
+		browse:  ui.NewSignal(false),
+		crumbs:  ui.NewScrollState(),
+		places:  ui.NewScrollState(),
+	}
+	if value != nil {
+		h.onConfirm = func(ev ConfirmEvent) { h.confirm(ev) }
+	} else {
+		h.onConfirm = o.OnConfirm
+	}
 	ui.OnCleanup(func() {
 		h.alive = false
+		h.activePress = nil
+		h.pressOwner = 0
 		if h.editor != nil && h.editor.Valid() {
 			h.editor.SetTextSelection(0, 0)
 		}
-		if st.generation == generation {
-			st.mounted = false
-			st.retire()
+		h.editor = nil
+		if state.generation == generation {
+			state.mounted = false
+			state.retire()
 		}
 	})
-	base := g.probe.Tokens()
-	reduced := motion.Reduced(false)
 	readers.WatchFunc(func() *view {
-		st.version().Get()
+		state.version().Get()
 		i18n.ResolveLocaleIn(c)
 		c.Direction()
 
-		opts := o.resolve()
-		opts.host = h
-		tok := base.Get()
+		tok := g.tokens.Get()
 		unavailable := g.unavailable()
-		opts.Disabled = opts.Disabled || unavailable || st.closed
-		if id.value != nil {
-			id.value.Get()
+		if value != nil {
+			value.Get()
 		}
-		return &view{InputOptions: opts, tok: tok, reduced: reduced.Get() || opts.ReduceMotion, high: tok.HighContrast || c.Preferences().HighContrast}
+		return &view{
+			title:           prop.ReadText(o.Title),
+			contextSubtitle: prop.ReadText(o.ContextSubtitle),
+			placeholder:     prop.ReadText(o.Placeholder),
+			confirmLabel:    prop.ReadText(o.ConfirmLabel),
+			homePath:        prop.ReadText(o.HomePath),
+			shortcuts:       readPlaces(o.Shortcuts),
+			favorites:       readPlaces(o.Favorites),
+			recent:          readPlaces(o.Recent),
+			label:           prop.ReadText(o.Label),
+			dialogTitle:     prop.ReadText(o.DialogTitle),
+			readOnly:        prop.ReadBool(o.ReadOnly),
+			invalid:         prop.ReadBool(o.Invalid),
+			disabled:        unavailable || state.closed,
+			reduced:         reduced.Get(),
+			high:            tok.HighContrast || c.Preferences().HighContrast,
+		}
 	}, func(v, prev *view) {
-		if !h.alive || st.generation != generation || h.current() != id {
+		if !h.alive || state.generation != generation || (h.guard != nil && !h.guard()) {
 			return
 		}
-		if v.Disabled {
-			st.retire()
+		if v.disabled {
+			h.endPress()
+			state.retire()
 			h.help.Set(false)
 		}
-		before, selected := st.currentDir, st.activeRowPath
-		if id.value != nil {
-			if st.dialogOpen && st.hasSyncedValue && id.value.Peek() != st.externalValue {
-				st.CloseDialog()
+		before, selected := state.currentDir, state.activeRowPath
+		if value != nil {
+			if state.dialogOpen && state.hasSyncedValue && value.Peek() != state.externalValue {
+				state.CloseDialog()
 			}
-			st.readInput(id.value.Peek())
-			v.OnConfirm = h.confirm
+			state.readInput(value.Peek())
 		}
 
-		if !v.Disabled {
-			v.sess = prepareSession(st, v.Options, id.value != nil)
-			if prev != nil && prev.sess.parts.Dir != v.sess.parts.Dir {
-				h.list.ScrollTo(0, 0)
-			}
-		} else {
-			opts := v.Options
+		opts := o.Options
+		if v.disabled {
 			opts.OnLoadDirectory = nil
-			v.sess = prepareSession(st, opts, id.value != nil)
 		}
-		if h.current() != id {
+		v.sess = prepareSession(state, opts, v.homePath, v.shortcuts, v.favorites, value != nil)
+
+		if !h.alive || state.generation != generation || (h.guard != nil && !h.guard()) {
 			if prev == nil {
-				v.Disabled = true
+				v.disabled = true
 				h.view.Set(v)
 			}
 			return
 		}
 
-		if before != st.currentDir || selected != st.activeRowPath {
-			st.changed()
+		if before != state.currentDir || selected != state.activeRowPath {
+			state.changed()
 		}
-		h.text.Set(st.inputText)
-
+		h.text.Set(state.inputText)
 		h.view.Set(v)
-		h.browse.Set(st.dialogOpen)
+		h.browse.Set(state.dialogOpen)
 	}, nil)
 	return h
 }
 
 // Check the binding independently of the text a host may have reformatted.
 func (h *binding) ownsAction() bool {
-	return h.alive && h.current() == h.owner && !h.state.closed &&
-		!h.gate.blocked() && !readers.Resolve(h.opts.Disabled, h.opts.DisabledFunc) &&
+	return h.alive && !h.state.closed &&
+		!h.gate.blocked() &&
+		(h.guard == nil || h.guard()) &&
 		(h.open == nil || h.open.Peek())
 }
 
@@ -205,6 +302,7 @@ func (h *binding) confirm(ev ConfirmEvent) {
 	h.state.lastInputText = ev.Path
 	h.state.relativeBaseDir = ""
 	h.state.publishInput(h.value, h.opts.OnChange)
+	ui.Flush()
 	// OnChange may normalize the same signal. The event still describes
 	// the explicit selection, provided the binding still owns it.
 	if h.ownsAction() && h.opts.OnConfirm != nil {
@@ -213,54 +311,68 @@ func (h *binding) confirm(ev ConfirmEvent) {
 }
 
 func (h *binding) click(btn ui.Element, run func()) {
-	h.activation(btn, nil, func(int) { run() })
-}
-
-// One primary press may own the row feedback and the next release.
-// A sibling press replaces that capture even when the SDK omits cancel.
-type pressTicket struct {
-	row *ui.Signal[bool]
+	visible := btn.InView(ui.InViewOptions{})
+	mount.BindGuardedClick(btn, func() bool {
+		return visible.Peek() && h.allowed()
+	}, func() {
+		run()
+		h.commit()
+	})
 }
 
 func (h *binding) endPress() {
-	if h.press != nil && h.press.row != nil {
-		h.press.row.Set(false)
+	if h.activePress != nil {
+		h.activePress.Set(false)
+		h.activePress = nil
 	}
-	h.press = nil
+	h.pressOwner = 0
 }
 
-func (h *binding) activation(btn ui.Element, pressed *ui.Signal[bool], run func(int)) {
+func (h *binding) activation(btn ui.Element, pressed *ui.Signal[bool], rowDisabled ui.Reader[bool], run func(int)) {
 	visible := btn.InView(ui.InViewOptions{})
-	// A secondary press can replace the SDK capture before the primary
-	// release. Only a primary press on this exact button arms its click.
-	ticket := &pressTicket{row: pressed}
+	var myPress uint64
 	ui.OnCleanup(func() {
-		if h.press == ticket {
-			h.press = nil
+		if myPress != 0 && h.pressOwner == myPress {
+			h.activePress = nil
+			h.pressOwner = 0
 		}
 	})
+	if rowDisabled != nil {
+		readers.WatchBool(rowDisabled.Get, func(dis, _ bool) {
+			if dis && myPress != 0 && h.pressOwner == myPress {
+				h.endPress()
+			}
+		})
+	}
 	var refuse bool
 	var clicks int
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			h.endPress()
-			if ev.Button == 0 && h.allowed() {
-				h.press = ticket
+			if ev.Button == 0 && h.allowed() && (rowDisabled == nil || !rowDisabled.Peek()) {
+				h.pressSeq++
+				myPress = h.pressSeq
+				h.pressOwner = myPress
+				h.activePress = pressed
 				if pressed != nil {
 					pressed.Set(true)
 				}
+			} else {
+				myPress = 0
 			}
 			clicks = ev.Clicks
 			refuse = true
 		case ui.PointerCancel, ui.PointerRelease:
-			refuse = ev.Kind == ui.PointerCancel || h.press != ticket || ev.Button != 0
+			refuse = ev.Kind == ui.PointerCancel || myPress == 0 || h.pressOwner != myPress || ev.Button != 0
+			myPress = 0
 			h.endPress()
 		}
 	})
 	btn.OnKey(func(ui.KeyEvent) bool { refuse = false; clicks = 0; return false })
 	btn.OnClick(func() {
-		if refuse || !visible.Peek() || !h.allowed() {
+		ui.Flush()
+		if refuse || !visible.Peek() || !h.allowed() || (rowDisabled != nil && rowDisabled.Peek()) {
 			return
 		}
 		run(clicks)

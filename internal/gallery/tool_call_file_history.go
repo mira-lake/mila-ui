@@ -125,11 +125,11 @@ func (d *fileHistoryReader) render(prefs *toolCallIconSettings) {
 			}
 			filters := []card.ToolGroupFilter{{ID: "read", Label: text("callGroupFilter_read"), Count: len(indices) - edits}, {ID: "edit", Label: text("callGroupFilter_edit"), Count: edits}}
 			head, failures := totals.header(true, prefs)
-			head.Name, head.Icon, head.IconColorFunc = text("callFileTimeline"), icons.History(), prefs.iconColor("read")
-			card.ToolGroup(&d.group, card.ToolGroupOptions{
-				StyleFunc: prefs.readGroupStyle,
-				Header:    head, FailureText: failures,
-				Filters: filters, FilterLabel: text("callGroupCategories"), MoreLabel: text("callGroupMore"), Rows: func() {
+			head.Name, head.Icon = prop.Str(text("callFileTimeline")), icons.History()
+			prefs.mountToolGroup("read", &d.group, card.ToolGroupOptions{
+				Header:      head,
+				FailureText: prop.Str(failures),
+				Filters:     func() []card.ToolGroupFilter { return filters }, FilterLabel: prop.Str(text("callGroupCategories")), MoreLabel: prop.Str(text("callGroupMore")), Rows: func() {
 					width := sessionToolNameWidth()
 					for _, n := range indices {
 						event := &menuFiles.events[n]
@@ -147,13 +147,15 @@ func (d *fileHistoryReader) render(prefs *toolCallIconSettings) {
 							}
 							entry := sessionEntry{Item: sessionItem{Type: "CommandExecution", Status: event.Status, Exit: event.Exit}}
 							o := entry.header(c.Locale())
-							o.StyleFunc = prefs.readCardStyle
-							o.Name, o.Icon, o.IconColorFunc, o.NameWidth = text("callTraceRead"), icons.FileText(), prefs.iconColor("read"), width
-							o.Summary = text("callFilePosition", map[string]any{"turn": event.TurnNumber, "line": strconv.Itoa(event.Line)})
+							catID := "read"
+							name, icon := text("callTraceRead"), icons.FileText()
+							summary := text("callFilePosition", map[string]any{"turn": event.TurnNumber, "line": strconv.Itoa(event.Line)})
+							o.NameWidth = width
 							if edited {
-								o.Name, o.Icon, o.IconColorFunc = text("callHeadEditName"), icons.FilePenLine(), prefs.iconColor("edit")
+								catID = "edit"
+								name, icon = text("callHeadEditName"), icons.FilePenLine()
 								if preview := change.preview(); preview != "" {
-									o.Summary += " · " + preview
+									summary += " · " + preview
 								}
 								o.Detail = func() {
 									language := "diff"
@@ -169,7 +171,8 @@ func (d *fileHistoryReader) render(prefs *toolCallIconSettings) {
 									}
 								}
 							}
-							card.ToolCall(toolOpen(&row.open), o)
+							o.Name, o.Icon, o.Summary = prop.Str(name), icon, prop.Str(summary)
+							prefs.mountToolCall(catID, toolOpen(&row.open), o)
 						})
 					}
 				},

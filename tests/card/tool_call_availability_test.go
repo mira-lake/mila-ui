@@ -10,12 +10,13 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 	for _, kind := range []string{
-		"call", "expanded call", "recap", "retry", "compaction",
-		"header", "trailing header", "folded group", "open group", "separated group",
+		"call", "expanded call", "trailing call", "recap", "retry", "compaction",
+		"folded group", "open group", "separated group",
 	} {
 		t.Run(kind, func(t *testing.T) {
 			group := card.NewToolGroupState()
@@ -41,33 +42,34 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 							}),
 						)
 					parent.Children(func() {
-						o := card.ToolCallOptions{Name: "Read", Status: "Running", Icon: icons.Terminal(), Busy: true}
+						o := card.ToolCallOptions{Name: prop.Str("Read"), Status: prop.Str("Running"), Icon: icons.Terminal(), Busy: prop.True}
 						var el ui.Element
 						switch kind {
 						case "call", "retry", "compaction":
-							o.RetryField = kind == "retry"
-							o.CompactionField = kind == "compaction"
+							o.RetryField = prop.Flag(kind == "retry")
+							o.CompactionField = prop.Flag(kind == "compaction")
 							el = card.ToolCall(nil, o)
 						case "expanded call":
 							o.Detail = func() { ui.Text("Details") }
 							el = card.ToolCall(expanded, o)
+						case "trailing call":
+							o.Detail = func() { ui.Text("Details") }
+							o.TrailingAction = func() *card.ToolCallAction {
+								return &card.ToolCallAction{Label: "Copy", Icon: icons.Copy(), OnClick: func() {}}
+							}
+							el = card.ToolCall(expanded, o)
 						case "recap":
 							el = card.Recap(recap, o)
-						case "header":
-							el = card.ToolCallHeader(nil, o)
-						case "trailing header":
-							o.TrailingAction = &card.ToolCallAction{Label: "Copy", Icon: icons.Copy(), OnClick: func() {}}
-							el = card.ToolCallHeader(expanded, o)
 						default:
 							style := card.ToolGroupContained
 							if kind == "separated group" {
 								style = card.ToolGroupSeparated
 							}
 							el = card.ToolGroup(group, card.ToolGroupOptions{
-								Header: o, Style: style, FollowingText: kind == "folded group",
+								Header: o, Style: style, FollowingText: prop.Flag(kind == "folded group"),
 								Rows: func() {
 									child := o
-									child.Name = "Child"
+									child.Name = prop.Str("Child")
 									card.ToolCall(nil, child)
 								},
 							})
@@ -146,7 +148,7 @@ func TestToolCallIconFinishesOnWindowActivation(t *testing.T) {
 	busy := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		card.ToolCall(nil, card.ToolCallOptions{
-			Name: "Read", Status: "Ready", Icon: icons.Layers(), BusyFunc: busy.Get, ActivityMarkerOnly: true,
+			Name: prop.Str("Read"), Status: prop.Str("Ready"), Icon: icons.Layers(), Busy: busy.Get, ActivityMarkerOnly: prop.True,
 		})
 	}, testkit.WithSize(310, 60))
 	tt := h.Tester
@@ -164,7 +166,7 @@ func TestToolCallDisclosureResumesWithEnabledAncestor(t *testing.T) {
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(disabled).Children(func() {
-			card.ToolCall(open, card.ToolCallOptions{Name: "Read", Detail: func() { ui.Text("Details") }})
+			card.ToolCall(open, card.ToolCallOptions{Name: prop.Str("Read"), Detail: func() { ui.Text("Details") }})
 		})
 	}, testkit.WithSize(310, 80))
 	tt := h.Tester
@@ -186,7 +188,7 @@ func TestToolCallOutlineResumesWithClippedHeader(t *testing.T) {
 	disabled := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(300), s.Height(55), s.Overflow(s.Clip)).Children(func() {
-			card.ToolCall(nil, card.ToolCallOptions{Name: "Read", Busy: true}).
+			card.ToolCall(nil, card.ToolCallOptions{Name: prop.Str("Read"), Busy: prop.True}).
 				Style(s.Position(s.Absolute), s.Top(-100), s.Width(290), s.Height(140)).
 				Disabled(disabled)
 		})
@@ -213,7 +215,7 @@ func TestToolCallOutlineResumesWithClippedHeader(t *testing.T) {
 }
 
 func TestToolCardTransitionsSettleWhenDisabled(t *testing.T) {
-	for _, kind := range []string{"call", "header", "group"} {
+	for _, kind := range []string{"call", "group"} {
 		t.Run(kind, func(t *testing.T) {
 			open := ui.NewSignal(false)
 			disabled := ui.NewSignal(false)
@@ -222,17 +224,17 @@ func TestToolCardTransitionsSettleWhenDisabled(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8)).Children(func() {
 					o := card.ToolCallOptions{
-						Name:          "Read",
-						Icon:          icons.Terminal(),
-						BusyFunc:      busy.Get,
-						SucceededFunc: func() bool { return !busy.Get() },
-						SummaryFunc: func() string {
+						Name:      prop.Str("Read"),
+						Icon:      icons.Terminal(),
+						Busy:      busy.Get,
+						Succeeded: func() bool { return !busy.Get() },
+						Summary: func() string {
 							if busy.Get() {
 								return "Waiting"
 							}
 							return "Saved"
 						},
-						StatusFunc: func() string {
+						Status: func() string {
 							if busy.Get() {
 								return "Running"
 							}
@@ -244,13 +246,11 @@ func TestToolCardTransitionsSettleWhenDisabled(t *testing.T) {
 					switch kind {
 					case "call":
 						e = card.ToolCall(open, o)
-					case "header":
-						e = card.ToolCallHeader(open, o)
 					case "group":
 						e = card.ToolGroup(group, card.ToolGroupOptions{
-							Header:            o,
-							FollowingTextFunc: func() bool { return !busy.Get() },
-							Rows:              o.Detail,
+							Header:        o,
+							FollowingText: func() bool { return !busy.Get() },
+							Rows:          o.Detail,
 						})
 					}
 					e.Disabled(disabled).DimDisabled(false)
@@ -266,6 +266,8 @@ func TestToolCardTransitionsSettleWhenDisabled(t *testing.T) {
 				t.Fatal("completion did not start a transition")
 			}
 			disabled.Set(true)
+			tt.Frame()
+			// Layout/paint probes settle active transitions after Frame 1 and present on Frame 2.
 			tt.Frame()
 			if tt.FrameRequested() || tt.Timers() != 0 || !tt.HasText("Saved") || (kind == "group" && tt.HasText("Details")) {
 				t.Fatalf("disabled transition did not settle: req=%t timers=%d labels=%v", tt.FrameRequested(), tt.Timers(), tt.Texts())

@@ -42,6 +42,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type Model struct {
@@ -73,8 +74,8 @@ func (m *Model) View() {
 
 	pathpicker.PathPickerDialog(m.Open, &m.Picker, pathpicker.DialogOptions{
 		Options: pathpicker.Options{
-			ContextSubtitle: "Remote · ~/workspaces",
-			HomePath:        "~",
+			ContextSubtitle: prop.Str("Remote · ~/workspaces"),
+			HomePath:        prop.Str("~"),
 			CreatePolicy:    pathpicker.CreateExplicit,
 			OnLoadDirectory: func(r pathpicker.LoadRequest) {
 				go func() {
@@ -143,9 +144,8 @@ the binding, so canceling preserves the form value. Deliver replies for both
 the input and its attached draft to the same `State` with the original request ID.
 
 Use `m.Workspace.Set(path)` to change the form value from the host. To switch
-owners while mounted, use `Options.StateFunc` with `InputOptions.ValueFunc`
-or `DialogOptions.OpenFunc`. These functions return the current state or signal
-pointer. Keep each pointer stable for its owner's lifetime.
+owners while mounted, wrap `PathInput` or `PathPickerDialog` in `ui.DynamicOn`
+keyed by the owner's state pointer. Keep each pointer stable for its owner's lifetime.
 
 ```go
 package pathpickerinputexample
@@ -153,6 +153,7 @@ package pathpickerinputexample
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type FormModel struct {
@@ -170,10 +171,10 @@ func (m *FormModel) Close() {
 
 func (m *FormModel) View() {
 	pathpicker.PathInput(m.Workspace, &m.State, pathpicker.InputOptions{
-		Label: "Workspace directory",
+		Label: prop.Str("Workspace directory"),
 		Options: pathpicker.Options{
 			CreatePolicy: pathpicker.CreateAuto,
-			HomePath:     "~",
+			HomePath:     prop.Str("~"),
 			OnLoadDirectory: func(req pathpicker.LoadRequest) {
 				m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
 					RequestID: req.RequestID,
@@ -235,5 +236,5 @@ from `ui/theme` semantic tokens. OLED Pure Black keeps pure `#000000` surfaces
 with crisp uniform 1-DIP hairline outlines and zero shadows. `Options.IconTint` scales
 directory and file entry icon saturation through `theme.Tint` (`0%` neutral
 monochrome to `100%` vivid semantic tint, defaulting to `40%`), while disabled
-and muted context rows remain `0%` monochrome. `Options.ReduceMotion`
-converges with the window's system `ReduceMotion` preference.
+and muted context rows remain `0%` monochrome. Reduced motion follows
+`theme.WithReducedMotion` and the window's system `ReduceMotion` preference.

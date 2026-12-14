@@ -134,6 +134,11 @@ var ambientMotionDefaults = map[string]int{
 	"ui/taskmonitor/reactive.go newMonitor":                    1,
 	"ui/toggle/toggle.go buildSwitchCore":                      1,
 	"ui/toolbar/toolbar.go mountToolbar":                       1,
+	"ui/card/expandable.go ExpandableCard":                     1,
+	"ui/card/tool_call.go ToolCall":                            1,
+	"ui/card/tool_group.go ToolGroup":                          1,
+	"ui/settings/disclosure.go renderDisclosureRow":            1,
+	"ui/settings/subnav.go renderDefaultSubNav":                1,
 }
 
 func reducedFunction(f productionFile, expr ast.Expr) bool {

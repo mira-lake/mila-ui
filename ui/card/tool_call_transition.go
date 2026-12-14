@@ -2,6 +2,7 @@ package card
 
 import (
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -39,7 +40,7 @@ func classifyToolCallOutcome(actuallyBusy, attention, softAttention, failed, suc
 }
 
 type toolCallStatusHandoff struct {
-	c               *ui.Context
+	c               weak.Pointer[ui.Context]
 	alive           bool
 	core            cardcore.StatusHandoff
 	progress        *ui.Animated
@@ -58,7 +59,7 @@ type toolCallStatusHandoff struct {
 
 func newToolCallStatusHandoff(c *ui.Context) *toolCallStatusHandoff {
 	h := &toolCallStatusHandoff{
-		c:               c,
+		c:               weak.Make(c),
 		alive:           true,
 		progress:        ui.NewAnimated(1, ui.Animation{Duration: toolCallDirectHandoffDuration, Ease: ui.Linear}),
 		activeSig:       ui.NewSignal(false).OwnedWrite(),
@@ -163,42 +164,21 @@ func (st *toolCallStatusHandoff) step(
 	if summaryAllow || statusAllow {
 		st.allowGen++
 		gen := st.allowGen
-		st.c.Post(func() {
-			if !st.alive || gen != st.allowGen {
-				return
-			}
-			if st.summaryAllowSig.Peek() {
-				st.summaryAllowSig.Set(false)
-			}
-			if st.statusAllowSig.Peek() {
-				st.statusAllowSig.Set(false)
-			}
-		})
+		if ctx := st.c.Value(); ctx != nil {
+			ctx.Post(func() {
+				if !st.alive || gen != st.allowGen {
+					return
+				}
+				if st.summaryAllowSig.Peek() {
+					st.summaryAllowSig.Set(false)
+				}
+				if st.statusAllowSig.Peek() {
+					st.statusAllowSig.Set(false)
+				}
+			})
+		}
 	} else {
 		st.allowGen++
-	}
-}
-
-func (st *toolCallStatusHandoff) isActive() bool {
-	return st.activeSig.Peek() || !ui.Untrack(st.progress.Settled)
-}
-
-func (st *toolCallStatusHandoff) cancelOnDisabled() {
-	st.allowGen++
-	st.core.Finish(1, true)
-	paintutil.Snap(st.progress, 1)
-	st.syncSignals(false)
-	if st.summaryAllowSig.Peek() {
-		st.summaryAllowSig.Set(false)
-	}
-	if st.statusAllowSig.Peek() {
-		st.statusAllowSig.Set(false)
-	}
-	if !st.summaryCancel.Peek() {
-		st.summaryCancel.Set(true)
-	}
-	if !st.statusCancel.Peek() {
-		st.statusCancel.Set(true)
 	}
 }
 
@@ -273,7 +253,7 @@ func mountToolCallStatusSlot(
 		return visualBusy.Get() || !st.activeSig.Get() || !st.fromArcSig.Get()
 	})
 	arcCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !st.activeSig.Peek() || !st.fromArcSig.Peek() {
+		if r.W <= 0 || r.H <= 0 || !st.activeSig.Peek() || !st.fromArcSig.Peek() {
 			return
 		}
 		if !cardcore.SampleHandoffSlot(true, st.withCheckSig.Peek(), true, st.progress.Peek()).ShowFrozenArc {

@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	meterui "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -579,7 +580,7 @@ func TestExpandableCardPersistentFooter(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320)).Children(func() {
 			card.ExpandableCard(open, card.ExpandableCardOptions{
-				Title:  "Card",
+				Title:  prop.Str("Card"),
 				Footer: func() { ui.Text("Operation status") },
 			}, func() { ui.Text("Details") })
 		})

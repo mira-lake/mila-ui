@@ -106,16 +106,14 @@ func (d *pathPickerDemo) tint() theme.Tint {
 	return d.TintEdit.PreviewTint(d.IconTint.Get())
 }
 
-func (d *pathPickerDemo) options(target func() *pathpicker.State) pathpicker.Options {
+func (d *pathPickerDemo) options(target func() *pathpicker.State, src *pathPickerSource, tint theme.Tint) pathpicker.Options {
 	return pathpicker.Options{
-		StateFunc:        target,
-		PathStyleFunc:    func() pathpicker.PathStyle { return d.sourceTree.Get().style },
-		HomePathFunc:     func() string { return d.sourceTree.Get().homePath },
-		ShortcutsFunc:    func() []pathpicker.Place { return d.sourceTree.Get().shortcuts },
-		FavoritesFunc:    func() []pathpicker.Place { d.places.Get(); return d.sourceTree.Get().favorites },
-		RecentFunc:       func() []pathpicker.Place { d.places.Get(); return d.sourceTree.Get().recent },
-		ReduceMotionFunc: d.ReduceMotion.Get,
-		IconTintFunc:     d.tint,
+		PathStyle: src.style,
+		HomePath:  func() string { return d.sourceTree.Get().homePath },
+		Shortcuts: func() []pathpicker.Place { return d.sourceTree.Get().shortcuts },
+		Favorites: func() []pathpicker.Place { d.places.Get(); return d.sourceTree.Get().favorites },
+		Recent:    func() []pathpicker.Place { d.places.Get(); return d.sourceTree.Get().recent },
+		IconTint:  tint,
 		OnLoadDirectory: func(req pathpicker.LoadRequest) {
 			target().ApplyDirectoryResult(d.sourceTree.Peek().resultFor(req))
 		},
@@ -257,17 +255,19 @@ func (d *pathPickerBrowserDemo) allowedExtensions() []string {
 	return nil
 }
 
-func (d *pathPickerBrowserDemo) buildOptions(dialog bool, locale string) pathpicker.Options {
+func (d *pathPickerBrowserDemo) buildOptions(dialog bool, locale string, src *pathPickerSource, mode pathpicker.Mode, showFiles bool, policy pathpicker.CreatePolicy, tint theme.Tint) pathpicker.Options {
 	target := d.main
 	if dialog {
 		target = d.secondary
 	}
-	o := d.options(target)
-	o.ModeFunc = d.mode
-	o.ShowFilesInDirectoryModeFunc = d.ShowFiles.Get
-	o.CreatePolicyFunc = d.policy
-	o.AllowedExtensionsFunc = d.allowedExtensions
-	o.ContextSubtitleFunc = d.subtitle
+	o := d.options(target, src, tint)
+	o.Mode = mode
+	o.ShowFilesInDirectoryMode = showFiles
+	o.CreatePolicy = policy
+	if mode == pathpicker.ModeFile {
+		o.AllowedExtensions = []string{".go", ".md", ".json", ".yaml", ".toml"}
+	}
+	o.ContextSubtitle = d.subtitle
 	// The embedded browser and dialog can have independent requests in flight.
 	c := ui.Current()
 	type load struct {
@@ -370,11 +370,31 @@ func pathReceipt(text *ui.Signal[string]) {
 func renderPathPickerBrowserShowcase(d *pathPickerBrowserDemo, compact bool) {
 	d.seed()
 	locale := ui.Current().Locale()
-	opts := d.buildOptions(false, locale)
-	opts.Title = pathPickerCopy(locale, "BrowserTitle")
+	type browserConfigKey struct {
+		src       *pathPickerSource
+		mode      pathpicker.Mode
+		showFiles bool
+		policy    pathpicker.CreatePolicy
+		tint      theme.Tint
+	}
+	readKey := func() browserConfigKey {
+		return browserConfigKey{
+			src:       d.sourceTree.Get(),
+			mode:      d.mode(),
+			showFiles: d.ShowFiles.Get(),
+			policy:    d.policy(),
+			tint:      d.tint(),
+		}
+	}
 	if compact {
-		opts.Width, opts.Height, opts.HideFooter = 340, 220, true
-		pathpicker.Browser(nil, opts).Key("path-browser-preview")
+		theme.WithReducedMotion(d.ReduceMotion, func() {
+			ui.DynamicOn(readKey, func(k browserConfigKey) {
+				opts := d.buildOptions(false, locale, k.src, k.mode, k.showFiles, k.policy, k.tint)
+				opts.Title = prop.Str(pathPickerCopy(locale, "BrowserTitle"))
+				opts.Width, opts.Height, opts.HideFooter = 340, 220, true
+				pathpicker.Browser(k.src.main, opts).Key("path-browser-preview")
+			})
+		}).Style(style.Width(style.Fill), style.MinWidth(0))
 		return
 	}
 	ui.OnCleanup(setFlag(d.DialogOpen, false))
@@ -398,12 +418,22 @@ func renderPathPickerBrowserShowcase(d *pathPickerBrowserDemo, compact bool) {
 			})
 			ui.Show(textDiffers(d.Receipt, ""), func() { pathReceipt(d.Receipt) })
 		})
-		opts.WidthFunc, opts.Height = width, 496
-		pathpicker.Browser(nil, opts).Key("embedded-browser")
+		theme.WithReducedMotion(d.ReduceMotion, func() {
+			ui.DynamicOn(readKey, func(k browserConfigKey) {
+				opts := d.buildOptions(false, locale, k.src, k.mode, k.showFiles, k.policy, k.tint)
+				opts.Title = prop.Str(pathPickerCopy(locale, "BrowserTitle"))
+				opts.Height = 496
+				pathpicker.Browser(k.src.main, opts).Style(style.Width(func() style.Length { return style.Px(width()) })).Key("embedded-browser")
+			})
+		}).Style(style.Width(style.Fill), style.MinWidth(0))
 	})
-	pathpicker.PathPickerDialog(d.DialogOpen, nil, pathpicker.DialogOptions{
-		Options: d.buildOptions(true, locale), MaxHeight: 540,
-	}).Key("modal-browser-dialog")
+	theme.WithReducedMotion(d.ReduceMotion, func() {
+		ui.DynamicOn(readKey, func(k browserConfigKey) {
+			pathpicker.PathPickerDialog(d.DialogOpen, k.src.secondary, pathpicker.DialogOptions{
+				Options: d.buildOptions(true, locale, k.src, k.mode, k.showFiles, k.policy, k.tint), MaxHeight: 540,
+			}).Key("modal-browser-dialog")
+		})
+	})
 }
 
 type pathPickerInputDemo struct {
@@ -439,45 +469,71 @@ func (d *pathPickerInputDemo) resetTree(windows bool) {
 func renderPathPickerInputShowcase(d *pathPickerInputDemo, compact bool) {
 	d.seed()
 	locale := ui.Current().Locale()
-	dir := d.options(d.main)
-	dir.CreatePolicyFunc = d.policy
-	dir.OnConfirm = func(ev pathpicker.ConfirmEvent) { d.confirm(ev, locale, false) }
+	type inputConfigKey struct {
+		src        *pathPickerSource
+		policy     pathpicker.CreatePolicy
+		tint       theme.Tint
+		compact    bool
+		hideBrowse bool
+	}
+	readKey := func() inputConfigKey {
+		return inputConfigKey{
+			src:        d.sourceTree.Get(),
+			policy:     d.policy(),
+			tint:       d.tint(),
+			compact:    d.Compact.Get(),
+			hideBrowse: d.HideBrowse.Get(),
+		}
+	}
 	if compact {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(320), style.Gap(8)).Children(func() {
 			label := pathPickerCopy(locale, "WorkspaceField")
 			ui.Text(label).Style(style.FontWeight(style.Medium), theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
 			}))
-			pathpicker.PathInput(d.DirValue, nil, pathpicker.InputOptions{Label: label, Compact: true, Options: dir}).Key("path-input-preview")
+			theme.WithReducedMotion(d.ReduceMotion, func() {
+				ui.DynamicOn(readKey, func(k inputConfigKey) {
+					dir := d.options(d.main, k.src, k.tint)
+					dir.CreatePolicy = k.policy
+					dir.OnConfirm = func(ev pathpicker.ConfirmEvent) { d.confirm(ev, locale, false) }
+					pathpicker.PathInput(d.DirValue, k.src.main, pathpicker.InputOptions{Label: prop.Str(label), Compact: true, Options: dir}).Key("path-input-preview")
+				})
+			}).Style(style.Width(style.Fill), style.MinWidth(0))
 		})
 		return
 	}
-	dir.ShowFilesInDirectoryMode = true
-	dir.ContextSubtitleFunc = d.contextSubtitle
-	dir.OnCreateDirectory = func(req pathpicker.CreateRequest) {
-		d.sourceTree.Peek().main.ApplyCreateResult(d.sourceTree.Peek().createDir(req, locale))
-	}
-	dir.OnToggleFavorite = d.toggleFavorite
-	file := d.options(d.secondary)
-	file.Mode = pathpicker.ModeFile
-	file.OnConfirm = dir.OnConfirm
-	file.AllowedExtensions = []string{".json", ".yaml", ".toml"}
-	field := func(key, name string, value *ui.Signal[string], o pathpicker.Options) {
+	field := func(key, name string, value *ui.Signal[string], st *pathpicker.State, o pathpicker.Options, isCompact, hideBrowse bool) {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 			label := pathPickerCopy(locale, name+"Field")
 			ui.Text(label).Style(style.FontWeight(style.Semibold), theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.FontSize(t.Typography.Label), style.TextColor(t.Text.Primary))
 			}))
 			ui.Text(pathPickerCopy(locale, name+"Hint")).Style(pathPickerCaption())
-			o.DisabledFunc = d.Disabled.Get
-			pathpicker.PathInput(value, nil, pathpicker.InputOptions{
-				Label: label, CompactFunc: d.Compact.Get, ReadOnlyFunc: d.ReadOnly.Get, HideBrowseButtonFunc: d.HideBrowse.Get, Options: o,
-			}).Key(key)
+			pathpicker.PathInput(value, st, pathpicker.InputOptions{
+				Label: prop.Str(label), Compact: isCompact, ReadOnly: d.ReadOnly.Get, HideBrowseButton: hideBrowse, Options: o,
+			}).Disabled(d.Disabled.Get).Key(key)
 		})
 	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(580), style.Padding(16), style.Gap(16), theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() })).Children(func() {
-		field("dir-path-input", "Workspace", d.DirValue, dir)
-		field("file-path-input", "Config", d.FileValue, file)
+		theme.WithReducedMotion(d.ReduceMotion, func() {
+			ui.DynamicOn(readKey, func(k inputConfigKey) {
+				dir := d.options(d.main, k.src, k.tint)
+				dir.CreatePolicy = k.policy
+				dir.OnConfirm = func(ev pathpicker.ConfirmEvent) { d.confirm(ev, locale, false) }
+				dir.ShowFilesInDirectoryMode = true
+				dir.ContextSubtitle = d.contextSubtitle
+				dir.OnCreateDirectory = func(req pathpicker.CreateRequest) {
+					d.sourceTree.Peek().main.ApplyCreateResult(d.sourceTree.Peek().createDir(req, locale))
+				}
+				dir.OnToggleFavorite = d.toggleFavorite
+				file := d.options(d.secondary, k.src, k.tint)
+				file.Mode = pathpicker.ModeFile
+				file.OnConfirm = dir.OnConfirm
+				file.AllowedExtensions = []string{".json", ".yaml", ".toml"}
+				field("dir-path-input", "Workspace", d.DirValue, k.src.main, dir, k.compact, k.hideBrowse)
+				field("file-path-input", "Config", d.FileValue, k.src.secondary, file, k.compact, k.hideBrowse)
+			})
+		}).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16))
 		ui.Show(textDiffers(d.Receipt, ""), func() {
 			ui.Row().Style(style.Width(style.Fill), style.Padding(8, 10), style.Align(style.Center), style.Gap(6), theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.Radius(t.Radius.Control), style.Background(t.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Subtle))
@@ -497,8 +553,8 @@ func pathPickerCaption() style.Attr {
 
 func (d *pathPickerDemo) tintSettings(key, locale string) {
 	settings.Section(settings.SectionOptions{
-		Title: galleryText(locale, "fileTreeIconTintSectionTitle"),
-		ModifiedCountFunc: func() int {
+		Title: prop.Str(galleryText(locale, "fileTreeIconTintSectionTitle")),
+		ModifiedCount: func() int {
 			if d.IconTint.Get().IsSet() {
 				return 1
 			}
@@ -506,7 +562,7 @@ func (d *pathPickerDemo) tintSettings(key, locale string) {
 		},
 		OnReset: func() { d.IconTint.Set(theme.Tint{}) },
 	}, func(sc *settings.Scope) {
-		sc.TintRow(&d.TintEdit, d.IconTint, settings.TintRowOptions{Description: galleryText(locale, "fileTreeIconTintDesc")}).Key("tint-intensity")
+		sc.TintRow(&d.TintEdit, d.IconTint, settings.TintRowOptions{Description: prop.Str(galleryText(locale, "fileTreeIconTintDesc"))}).Key("tint-intensity")
 	}).Key(key)
 }
 
@@ -519,7 +575,32 @@ func (t *pathPickerSource) styleName() string {
 
 func (d *pathPickerBrowserDemo) source() string {
 	t := d.sourceTree.Get()
-	return fmt.Sprintf(`// Use MyGo ui and Mila button, pathpicker and theme.
+	dialogCall := fmt.Sprintf(`    pathpicker.PathPickerDialog(m.Open, m.Picker, pathpicker.DialogOptions{
+        Options: pathpicker.Options{
+            Mode:                     pathpicker.%s,
+            ShowFilesInDirectoryMode: %t,
+            CreatePolicy:             pathpicker.%s,
+            IconTint:                 %s,
+            ContextSubtitle:          prop.Str(%q),
+            PathStyle:                pathpicker.%s,
+            HomePath:                 prop.Str(%q),
+            AllowedExtensions:        %#v,
+            OnLoadDirectory: func(req pathpicker.LoadRequest) {
+                // Carry req.RequestID into the result even when loading asynchronously.
+                m.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
+                    RequestID: req.RequestID,
+                    Path:      req.Path,
+                    Status:    pathpicker.LoadReady,
+                    Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
+                })
+            },
+            OnConfirm: func(ev pathpicker.ConfirmEvent) { m.Chosen = ev.Path },
+        },
+    })`, modeGoName(d.mode()), d.ShowFiles.Get(), policyGoName(d.policy()), formatTintCodeExpr(d.tint()), d.subtitle(), t.styleName(), t.homePath, d.allowedExtensions())
+	if d.ReduceMotion.Get() {
+		dialogCall = "    theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(dialogCall, "\n", "\n    ") + "\n    })"
+	}
+	return fmt.Sprintf(`// Use MyGo ui and Mila button, pathpicker, prop and theme.
 type WorkspacePicker struct {
     Open   *ui.Signal[bool]
     Picker *pathpicker.State
@@ -532,32 +613,10 @@ func (m *WorkspacePicker) View() {
         m.Picker = pathpicker.NewState(%q)
     }
     button.Button("Browse", button.Options{}).OnClick(func() { m.Open.Set(true) })
-    pathpicker.PathPickerDialog(m.Open, m.Picker, pathpicker.DialogOptions{
-        Options: pathpicker.Options{
-            Mode:                     pathpicker.%s,
-            ShowFilesInDirectoryMode: %t,
-            CreatePolicy:             pathpicker.%s,
-            IconTint:                 %s,
-            ContextSubtitle:          %q,
-            PathStyle:                pathpicker.%s,
-            HomePath:                 %q,
-            AllowedExtensions:        %#v,
-            ReduceMotion:             %t,
-            OnLoadDirectory: func(req pathpicker.LoadRequest) {
-                // Carry req.RequestID into the result even when loading asynchronously.
-                m.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
-                    RequestID: req.RequestID,
-                    Path:      req.Path,
-                    Status:    pathpicker.LoadReady,
-                    Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
-                })
-            },
-            OnConfirm: func(ev pathpicker.ConfirmEvent) { m.Chosen = ev.Path },
-        },
-    })
+%s
 }
 
-func (m *WorkspacePicker) Close() { m.Picker.Close() }`, t.homePath, modeGoName(d.mode()), d.ShowFiles.Get(), policyGoName(d.policy()), formatTintCodeExpr(d.tint()), d.subtitle(), t.styleName(), t.homePath, d.allowedExtensions(), d.ReduceMotion.Get())
+func (m *WorkspacePicker) Close() { m.Picker.Close() }`, t.homePath, dialogCall)
 }
 
 func (s *State) pathPickerBrowserSections() documentDetail {
@@ -654,7 +713,38 @@ func (d *pathPickerInputDemo) source() string {
 	if t.style == pathpicker.PathStyleWindows {
 		start = `C:\Workspaces\`
 	}
-	return fmt.Sprintf(`// Use MyGo ui and Mila pathpicker and theme.
+	disabledChain := ""
+	if d.Disabled.Get() {
+		disabledChain = ".Disabled(true)"
+	}
+	readOnlyExpr := "prop.False"
+	if d.ReadOnly.Get() {
+		readOnlyExpr = "prop.True"
+	}
+	inputCall := fmt.Sprintf(`    pathpicker.PathInput(m.Dir, m.State, pathpicker.InputOptions{
+        Label:            prop.Str("Workspace directory"),
+        Compact:          %t,
+        ReadOnly:         %s,
+        HideBrowseButton: %t,
+        Options: pathpicker.Options{
+            CreatePolicy: pathpicker.%s,
+            IconTint:     %s,
+            HomePath:     prop.Str(%q),
+            PathStyle:    pathpicker.%s,
+            OnLoadDirectory: func(req pathpicker.LoadRequest) {
+                m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
+                    RequestID: req.RequestID,
+                    Path:      req.Path,
+                    Status:    pathpicker.LoadReady,
+                    Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
+                })
+            },
+        },
+    })%s`, d.Compact.Get(), readOnlyExpr, d.HideBrowse.Get(), policyGoName(d.policy()), formatTintCodeExpr(d.tint()), t.homePath, t.styleName(), disabledChain)
+	if d.ReduceMotion.Get() {
+		inputCall = "    theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(inputCall, "\n", "\n    ") + "\n    })"
+	}
+	return fmt.Sprintf(`// Use MyGo ui and Mila pathpicker, prop and theme.
 type SettingsForm struct {
     Dir   *ui.Signal[string]
     State *pathpicker.State
@@ -665,31 +755,10 @@ func (m *SettingsForm) View() {
         m.Dir = ui.NewSignal(%q)
         m.State = pathpicker.NewState(%q)
     }
-    pathpicker.PathInput(m.Dir, m.State, pathpicker.InputOptions{
-        Label:            "Workspace directory",
-        Compact:          %t,
-        ReadOnly:         %t,
-        HideBrowseButton: %t,
-        Options: pathpicker.Options{
-            CreatePolicy: pathpicker.%s,
-            IconTint:     %s,
-            HomePath:     %q,
-            PathStyle:    pathpicker.%s,
-            Disabled:     %t,
-            ReduceMotion: %t,
-            OnLoadDirectory: func(req pathpicker.LoadRequest) {
-                m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
-                    RequestID: req.RequestID,
-                    Path:      req.Path,
-                    Status:    pathpicker.LoadReady,
-                    Entries:   []pathpicker.Entry{{Name: "mila-ui", IsDir: true, GitBranch: "main"}},
-                })
-            },
-        },
-    })
+%s
 }
 
-func (m *SettingsForm) Close() { m.State.Close() }`, start, t.homePath, d.Compact.Get(), d.ReadOnly.Get(), d.HideBrowse.Get(), policyGoName(d.policy()), formatTintCodeExpr(d.tint()), t.homePath, t.styleName(), d.Disabled.Get(), d.ReduceMotion.Get())
+func (m *SettingsForm) Close() { m.State.Close() }`, start, t.homePath, inputCall)
 }
 
 func (s *State) pathPickerInputSections() documentDetail {

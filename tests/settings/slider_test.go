@@ -28,19 +28,17 @@ func TestSliderEditKeepsSettingsChromeOnCommittedValue(t *testing.T) {
 		})
 		ui.Button("Reset all").Disabled(func() bool { return !modified.Get() })
 		settings.Section(settings.SectionOptions{
-			Title:             "General",
-			ModifiedCountFunc: count.Get,
-			ResetLabel:        "Reset group",
-			ReduceMotion:      true,
-			OnReset:           func() { value.Set(60) },
+			Title:         prop.Str("General"),
+			ModifiedCount: count.Get,
+			ResetLabel:    prop.Str("Reset group"),
+			OnReset:       func() { value.Set(60) },
 		}, func(sc *settings.Scope) {
 			sc.StackedRow(settings.StackedRowOptions{
-				Title:        "Budget",
-				ValueFunc:    func() string { return fmt.Sprintf("%.0f%%", edit.Preview(value.Get())) },
-				ModifiedFunc: modified.Get,
-				ResetLabel:   "Reset budget",
-				ReduceMotion: true,
-				OnReset:      func() { value.Set(60) },
+				Title:      prop.Str("Budget"),
+				Value:      func() string { return fmt.Sprintf("%.0f%%", edit.Preview(value.Get())) },
+				Modified:   modified.Get,
+				ResetLabel: prop.Str("Reset budget"),
+				OnReset:    func() { value.Set(60) },
 			}, func() {
 				edit.ElasticSlider(value, 20, 100, slider.ElasticSliderOptions{
 					Label:    prop.Str("Budget"),
@@ -100,4 +98,222 @@ func TestSliderEditKeepsSettingsChromeOnCommittedValue(t *testing.T) {
 	h.Frame()
 	h.Release(ui.Point{X: x(95), Y: y})
 	check(60, 60, 85, 60, 35, 40)
+}
+
+func TestSliderEditResetDraftAndSameValueExternalWrite(t *testing.T) {
+	value := ui.NewSignal(60.0)
+	var edit settings.SliderEdit
+	commits, cancels := 0, 0
+
+	h := testkit.New(t, func() {
+		settings.StackedRow(settings.StackedRowOptions{
+			Title: prop.Str("Budget"),
+			Value: func() string { return fmt.Sprintf("%.0f%%", edit.Preview(value.Get())) },
+		}, func() {
+			edit.ElasticSlider(value, 20, 100, slider.ElasticSliderOptions{
+				Label:    prop.Str("Budget"),
+				Step:     5,
+				OnCommit: func() { commits++ },
+				OnCancel: func() { cancels++ },
+			})
+		})
+	}, testkit.WithSize(560, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+
+	r := h.MustAccessByRole(ui.RoleSlider, "Budget").Bounds
+	x := func(v float32) float32 { return r.X + r.W*(v-20)/80 }
+	y := r.Y + r.H/2
+
+	// 1. ResetDraft during an active drag restores preview to committed value without
+	// mutating host value or allowing the retired drag release to commit.
+	h.Press(ui.Point{X: x(60), Y: y}, 0)
+	h.MoveTo(ui.Point{X: x(80), Y: y})
+	h.Frame()
+	if got := edit.Preview(value.Peek()); got != 80 {
+		t.Fatalf("mid-drag preview = %v, want 80", got)
+	}
+	edit.ResetDraft()
+	h.Frame()
+	if got := edit.Preview(value.Peek()); got != 60 || value.Peek() != 60 {
+		t.Fatalf("after ResetDraft: preview=%v value=%v, want 60/60", got, value.Peek())
+	}
+	h.Release(ui.Point{X: x(90), Y: y})
+	h.Frame()
+	if value.Peek() != 60 || edit.Preview(value.Peek()) != 60 || commits != 0 || cancels != 0 {
+		t.Fatalf("retired release after ResetDraft mutated state: value=%v preview=%v commits=%d cancels=%d",
+			value.Peek(), edit.Preview(value.Peek()), commits, cancels)
+	}
+
+	// 2. External write matching the dragged preview value (80) must adopt 80 and
+	// retire the drag without an old OnCleanup abort rolling draft back to 60.
+	h.Press(ui.Point{X: x(60), Y: y}, 0)
+	h.MoveTo(ui.Point{X: x(80), Y: y})
+	h.Frame()
+	value.Set(80)
+	h.Frame()
+	h.Release(ui.Point{X: x(85), Y: y})
+	h.Frame()
+	if value.Peek() != 80 || edit.Preview(value.Peek()) != 80 || commits != 0 || cancels != 0 {
+		t.Fatalf("same-value external write regressed: value=%v preview=%v commits=%d cancels=%d",
+			value.Peek(), edit.Preview(value.Peek()), commits, cancels)
+	}
+
+	// 3. Subsequent fresh drag still previews and commits cleanly.
+	h.Press(ui.Point{X: x(80), Y: y}, 0)
+	h.MoveTo(ui.Point{X: x(50), Y: y})
+	h.Frame()
+	if edit.Preview(value.Peek()) != 50 || value.Peek() != 80 {
+		t.Fatalf("fresh drag preview=%v value=%v, want 50/80", edit.Preview(value.Peek()), value.Peek())
+	}
+	h.Release(ui.Point{X: x(50), Y: y})
+	h.Frame()
+	if value.Peek() != 50 || commits != 1 || cancels != 0 {
+		t.Fatalf("fresh drag commit: value=%v commits=%d cancels=%d, want 50/1/0", value.Peek(), commits, cancels)
+	}
+
+	// Nil and zero SliderEdit.ResetDraft must be safe no-ops.
+	(*settings.SliderEdit)(nil).ResetDraft()
+	var zero settings.SliderEdit
+	zero.ResetDraft()
+}
+
+func TestSliderEditOuterDynamicRemountKeepsExternalSyncForKeyboardStep(t *testing.T) {
+	value := ui.NewSignal(60.0)
+	remountKey := ui.NewSignal(0)
+	var edit settings.SliderEdit
+	commits := 0
+
+	h := testkit.New(t, func() {
+		ui.DynamicOn(remountKey.Get, func(int) {
+			settings.StackedRow(settings.StackedRowOptions{
+				Title: prop.Str("Budget"),
+				Value: func() string { return fmt.Sprintf("%.0f%%", edit.Preview(value.Get())) },
+			}, func() {
+				edit.ElasticSlider(value, 20, 100, slider.ElasticSliderOptions{
+					Label:    prop.Str("Budget"),
+					Step:     5,
+					OnCommit: func() { commits++ },
+				})
+			})
+		})
+	}, testkit.WithSize(560, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+
+	focusSlider := func() {
+		t.Helper()
+		for range 8 {
+			if h.MustAccessByRole(ui.RoleSlider, "Budget").Focused {
+				return
+			}
+			h.Key(0, ui.KeyTab)
+			h.Frame()
+		}
+		if !h.MustAccessByRole(ui.RoleSlider, "Budget").Focused {
+			t.Fatal("failed to focus Budget slider")
+		}
+	}
+
+	// Remount while idle reusing the same *SliderEdit, then update value externally.
+	remountKey.Set(1)
+	h.SettleFrames(2)
+	value.Set(80)
+	h.Frame()
+	if got := edit.Preview(value.Peek()); got != 80 {
+		t.Fatalf("preview after remount external write = %v, want 80", got)
+	}
+	focusSlider()
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if value.Peek() != 85 || edit.Preview(value.Peek()) != 85 || commits != 1 {
+		t.Fatalf("arrow step after outer DynamicOn remount: value=%v preview=%v commits=%d, want 85/85/1",
+			value.Peek(), edit.Preview(value.Peek()), commits)
+	}
+
+	// Remount while actively dragging must retire the old preview and keep the new mount synced.
+	r := h.MustAccessByRole(ui.RoleSlider, "Budget").Bounds
+	x := func(v float32) float32 { return r.X + r.W*(v-20)/80 }
+	y := r.Y + r.H/2
+	h.Press(ui.Point{X: x(85), Y: y}, 0)
+	h.MoveTo(ui.Point{X: x(40), Y: y})
+	h.Frame()
+	if got := edit.Preview(value.Peek()); got != 40 {
+		t.Fatalf("mid-drag preview = %v, want 40", got)
+	}
+	remountKey.Set(2)
+	h.SettleFrames(2)
+	if got := edit.Preview(value.Peek()); got != 85 || value.Peek() != 85 {
+		t.Fatalf("remount during drag did not retire preview: preview=%v value=%v", got, value.Peek())
+	}
+	h.Release(ui.Point{X: x(40), Y: y})
+	h.Frame()
+	if value.Peek() != 85 || commits != 1 {
+		t.Fatalf("stale release after remount committed: value=%v commits=%d", value.Peek(), commits)
+	}
+	value.Set(50)
+	h.Frame()
+	focusSlider()
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if value.Peek() != 55 || commits != 2 {
+		t.Fatalf("arrow step after drag-remount: value=%v commits=%d, want 55/2", value.Peek(), commits)
+	}
+}
+
+func TestSliderEditDragBackToStartDoesNotRemountOnExternalWrite(t *testing.T) {
+	value := ui.NewSignal(60.0)
+	var edit settings.SliderEdit
+	commits, cancels := 0, 0
+
+	h := testkit.New(t, func() {
+		settings.StackedRow(settings.StackedRowOptions{
+			Title: prop.Str("Budget"),
+			Value: func() string { return fmt.Sprintf("%.0f%%", edit.Preview(value.Get())) },
+		}, func() {
+			edit.ElasticSlider(value, 20, 100, slider.ElasticSliderOptions{
+				Label:    prop.Str("Budget"),
+				Step:     5,
+				OnCommit: func() { commits++ },
+				OnCancel: func() { cancels++ },
+			})
+		})
+	}, testkit.WithSize(560, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+
+	r := h.MustAccessByRole(ui.RoleSlider, "Budget").Bounds
+	x := func(v float32) float32 { return r.X + r.W*(v-20)/80 }
+	y := r.Y + r.H/2
+
+	h.Press(ui.Point{X: x(60), Y: y}, 0)
+	h.MoveTo(ui.Point{X: x(85), Y: y})
+	h.Frame()
+	h.MoveTo(ui.Point{X: x(60), Y: y})
+	h.Frame()
+	h.Release(ui.Point{X: x(60), Y: y})
+	h.Frame()
+	if commits != 0 || cancels != 0 || value.Peek() != 60 {
+		t.Fatalf("drag-back-to-start altered commit state: value=%v commits=%d cancels=%d", value.Peek(), commits, cancels)
+	}
+	if !h.MustAccessByRole(ui.RoleSlider, "Budget").Focused {
+		h.Key(0, ui.KeyTab)
+		h.Frame()
+	}
+	if !h.MustAccessByRole(ui.RoleSlider, "Budget").Focused {
+		t.Fatal("failed to focus Budget slider before external write")
+	}
+
+	before := h.Stats()
+	value.Set(75)
+	h.Frame()
+	after := h.Stats()
+	if after.Made != before.Made {
+		t.Fatalf("external write after drag-back-to-start remounted slider: Made delta=%d", after.Made-before.Made)
+	}
+	if !h.MustAccessByRole(ui.RoleSlider, "Budget").Focused {
+		t.Fatal("external write after drag-back-to-start lost slider focus")
+	}
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if value.Peek() != 80 || commits != 1 {
+		t.Fatalf("arrow step after in-place external write: value=%v commits=%d, want 80/1", value.Peek(), commits)
+	}
 }

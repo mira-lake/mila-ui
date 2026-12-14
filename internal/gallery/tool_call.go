@@ -237,6 +237,10 @@ func (d *toolCallDemo) renderCases(active bool) {
 }
 
 func (d *toolCallDemo) renderOverviewGroup(key string, head card.ToolCallOptions, failure string, rows func()) {
+	d.renderOverviewGroupWithCat(key, "", head, failure, rows)
+}
+
+func (d *toolCallDemo) renderOverviewGroupWithCat(key, headerCatID string, head card.ToolCallOptions, failure string, rows func()) {
 	if d.groups == nil {
 		d.groups = make(map[string]*card.ToolGroupState)
 	}
@@ -245,8 +249,8 @@ func (d *toolCallDemo) renderOverviewGroup(key string, head card.ToolCallOptions
 		group = &card.ToolGroupState{}
 		d.groups[key] = group
 	}
-	card.ToolGroup(group, card.ToolGroupOptions{
-		Header: head, StyleFunc: d.iconSettings.readGroupStyle, FailureText: failure, Rows: rows,
+	d.iconSettings.mountToolGroup(headerCatID, group, card.ToolGroupOptions{
+		Header: head, FailureText: prop.Str(failure), Rows: rows,
 	})
 }
 
@@ -254,8 +258,8 @@ func (d *toolCallDemo) renderCatalogGroup(key, title string, count int, rows fun
 	c := ui.Current()
 	summary := galleryText(c.Locale(), "callIndexCount", map[string]any{"count": count})
 	d.renderOverviewGroup(key, card.ToolCallOptions{
-		Name: galleryText(c.Locale(), title), Icon: icons.Layers(), Summary: summary, ExpandedSummary: summary,
-		Succeeded: true, HideStatusText: true,
+		Name: prop.Str(galleryText(c.Locale(), title)), Icon: icons.Layers(), Summary: prop.Str(summary), ExpandedSummary: prop.Str(summary),
+		Succeeded: prop.True, HideStatusText: prop.True,
 	}, "", rows)
 }
 
@@ -280,13 +284,12 @@ func (d *toolCallDemo) renderExercise(active bool) {
 		exerciseGroup := func(key string, count int, rows func()) {
 			summary := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": count})
 			d.renderOverviewGroup("practice/"+key, card.ToolCallOptions{
-				Name: text("callGroupName"), Icon: icons.Layers(), Summary: summary, ExpandedSummary: summary, Succeeded: true, HideStatusText: true,
+				Name: prop.Str(text("callGroupName")), Icon: icons.Layers(), Summary: prop.Str(summary), ExpandedSummary: prop.Str(summary), Succeeded: prop.True, HideStatusText: prop.True,
 			}, "", rows)
 		}
 		history := func(index int, name, summary string, icon *ui.SVG, catID string, elapsed time.Duration, detail string) {
-			card.ToolCall(toolOpen(&d.history[index].open), card.ToolCallOptions{
-				StyleFunc: prefs.readCardStyle,
-				NameWidth: nameWidth, Name: text(name), Summary: summary, Icon: icon, IconColorFunc: prefs.iconColor(catID), Succeeded: true, Status: text("callDone"), Elapsed: toolCallElapsed(elapsed),
+			prefs.mountToolCall(catID, toolOpen(&d.history[index].open), card.ToolCallOptions{
+				NameWidth: nameWidth, Name: prop.Str(text(name)), Summary: prop.Str(summary), Icon: icon, Succeeded: prop.True, Status: prop.Str(text("callDone")), Elapsed: prop.Str(toolCallElapsed(elapsed)),
 				Detail: func() {
 					var language string
 					if name == "callCommand" {
@@ -305,10 +308,9 @@ func (d *toolCallDemo) renderExercise(active bool) {
 			if index > 0 {
 				previous = exercisePlan(c.Locale(), done-1)
 			}
-			card.ToolCall(toolOpen(&d.planOpen[index]), card.ToolCallOptions{
-				StyleFunc: prefs.readCardStyle,
-				NameWidth: nameWidth, Name: text("callPlanName"), Icon: icons.ListTodo(), IconColorFunc: prefs.iconColor("plan"), Summary: steps.summary(c.Locale(), previous),
-				Status: text("callPlanRecorded"), Succeeded: true, ResultMark: toolCallPlanMark(steps.completed(), len(steps)),
+			prefs.mountToolCall("plan", toolOpen(&d.planOpen[index]), card.ToolCallOptions{
+				NameWidth: nameWidth, Name: prop.Str(text("callPlanName")), Icon: icons.ListTodo(), Summary: prop.Str(steps.summary(c.Locale(), previous)),
+				Status: prop.Str(text("callPlanRecorded")), Succeeded: prop.True, ResultMark: toolCallPlanMark(steps.completed(), len(steps)),
 				Detail: func() { steps.render() },
 			})
 		}
@@ -343,43 +345,50 @@ func (d *toolCallDemo) renderExercise(active bool) {
 			view := ui.NewMemo(func() *execution {
 				elapsed := elapsedTime.Get()
 				running := elapsed < duration
-				o := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), IconColorFunc: prefs.iconColor("command"), BusyIconAccentFunc: prefs.readBusyAccent, Status: text("callDone"), Elapsed: toolCallElapsed(duration)}
+				o := card.ToolCallOptions{NameWidth: nameWidth, Name: prop.Str(text("callCommand")), Summary: prop.Str("go test ./tests/export"), Icon: icons.Terminal(), BusyIconAccent: prefs.readBusyAccent, Status: prop.Str(text("callDone")), Elapsed: prop.Str(toolCallElapsed(duration))}
 				preface, result := "callCheckIntro", "callCheckOutput"
+				failed := false
 				switch record.kind {
 				case callFail:
 					preface, result = "callFailIntro", "callFailOutput"
-					o.Status, o.Failed = text("callError"), true
+					o.Status, failed = prop.Str(text("callError")), true
 				case callWrite:
 					result = "callWriteOutput"
-					o.Name, o.Icon, o.IconColorFunc, o.Summary = text("callWriteName"), icons.FilePenLine(), prefs.iconColor("edit"), "notes/review.md"
+					o.Name, o.Icon, o.Summary = prop.Str(text("callWriteName")), icons.FilePenLine(), prop.Str("notes/review.md")
 				}
 				if running {
-					o.Busy, o.Failed, o.Status, o.Elapsed = true, false, text("callBusy"), toolCallElapsed(elapsed)
-					o.HideStatusText = true
+					failed = false
+					o.Busy, o.Status, o.Elapsed = prop.True, prop.Str(text("callBusy")), prop.Str(toolCallElapsed(elapsed))
+					o.HideStatusText = prop.True
 					if elapsed < 700*time.Millisecond {
 						result = "callStarting"
 						if record.kind == callCheck || record.kind == callFail {
-							o.Summary = "go test"
+							o.Summary = prop.Str("go test")
 						}
 					} else {
 						result = []string{"callCheckProgress", "callCheckProgress", "callWriteProgress"}[record.kind]
 					}
 				}
-				o.Succeeded = !running && !o.Failed
+				o.Failed = prop.Flag(failed)
+				o.Succeeded = prop.Flag(!running && !failed)
 				return &execution{o, preface, result}
 			})
+			catID := "command"
+			if record.kind == callWrite {
+				catID = "edit"
+			}
 			o := toolReceipt(func() card.ToolCallOptions { return view.Get().head })
 			o.Detail = func() {
 				language := "sh"
 				if record.kind == callWrite {
 					language = ""
 				}
-				record.reader.sourceBlock("cmd", o.SummaryFunc, true, codeblock.Options{Language: prop.Str(language), Title: prop.Str(text("callInputBlock"))})
+				record.reader.sourceBlock("cmd", o.Summary, true, codeblock.Options{Language: prop.Str(language), Title: prop.Str(text("callInputBlock"))})
 				ui.Show(func() bool { return view.Get().result == "callStarting" }, func() {
 					toolCallNotice(text("callFeedbackBlock"), text("callAwaitingOutput"))
 				}, func() {
 					record.reader.sourceBlock("out", func() string {
-						if o.BusyFunc() {
+						if o.Busy() {
 							return text(view.Get().result)
 						}
 						switch record.kind {
@@ -393,7 +402,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 					}, false, codeblock.Options{Title: prop.Str(text("callFeedbackBlock"))})
 				})
 				if record.kind != callWrite {
-					ui.Show(func() bool { return !o.BusyFunc() }, func() {
+					ui.Show(func() bool { return !o.Busy() }, func() {
 						code := 0
 						if record.kind == callFail {
 							code = 1
@@ -404,7 +413,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 			}
 			open := toolOpen(&record.expanded)
 			if record.kind == callWrite {
-				card.ToolCall(open, o)
+				prefs.mountToolCall(catID, open, o)
 				return
 			}
 			ui.Text(text(view.Peek().preface)).Style(style.FontSize(15), style.LineHeight(1.5))
@@ -416,15 +425,15 @@ func (d *toolCallDemo) renderExercise(active bool) {
 			if d.groups[groupKey] == nil {
 				d.groups[groupKey] = &card.ToolGroupState{}
 			}
-			card.ToolGroup(d.groups[groupKey], card.ToolGroupOptions{StyleFunc: prefs.readGroupStyle, Header: card.ToolCallOptions{
-				Name: text("callGroupName"), Icon: icons.Layers(), Summary: summary, ExpandedSummary: summary, BusyFunc: o.BusyFunc, StatusFunc: o.StatusFunc, HideStatusText: true,
-			}, FailureTextFunc: func() string {
-				if o.FailedFunc() {
+			prefs.mountToolGroup("", d.groups[groupKey], card.ToolGroupOptions{Header: card.ToolCallOptions{
+				Name: prop.Str(text("callGroupName")), Icon: icons.Layers(), Summary: prop.Str(summary), ExpandedSummary: prop.Str(summary), Busy: o.Busy, Status: o.Status, HideStatusText: prop.True,
+			}, FailureText: func() string {
+				if o.Failed() {
 					return galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": 1})
 				}
 				return ""
-			}, Rows: func() { card.ToolCall(open, o) }})
-			ui.Show(func() bool { return !o.BusyFunc() }, func() { ui.Text(text(view.Peek().result)).Style(style.FontSize(14), style.LineHeight(1.5)) })
+			}, Rows: func() { prefs.mountToolCall(catID, open, o) }})
+			ui.Show(func() bool { return !o.Busy() }, func() { ui.Text(text(view.Peek().result)).Style(style.FontSize(14), style.LineHeight(1.5)) })
 		}
 		renderExecution(&d.initial, "initial")
 		count := ui.NewSignal(len(d.events))
@@ -447,38 +456,34 @@ func (d *toolCallDemo) renderExercise(active bool) {
 						} else if record.decision == "callDenied" {
 							outcome = "denied"
 						}
-						options := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, NameWidth: nameWidth, Name: text("callPermissionName"), Summary: "notes/review.md",
-							Icon: icons.Shield(), IconColorFunc: prefs.iconColor("interaction"), BusyIconAccentFunc: prefs.readBusyAccent, Status: text(label), CompactStatus: toolCallCompactStatus(c.Locale(), label),
+						options := card.ToolCallOptions{NameWidth: nameWidth, Name: prop.Str(text("callPermissionName")), Summary: prop.Str("notes/review.md"),
+							Icon: icons.Shield(), BusyIconAccent: prefs.readBusyAccent, Status: prop.Str(text(label)), CompactStatus: prop.Str(toolCallCompactStatus(c.Locale(), label)),
 							Detail: func() {
 								proposal := permissionProposal{
 									description: text("callWriteContent"), targetLabel: text("callApprovalFile"), target: "notes/review.md",
 									title: text("callApprovalNoteBlock"), language: "markdown", body: text("callCheckOutput"), wrap: true,
 								}
 								proposal.render(&record.reader)
+								ui.Show(func() bool { return decision.Get() == "" }, func() {
+									ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.44))).AccessHidden(true)
+									permissionDecisions(func(allow bool) {
+										if record.decision != "" {
+											return
+										}
+										record.expanded.Set(false)
+										record.decision = "callDenied"
+										if allow {
+											record.decision = "callApprovalAllowedOnce"
+											record.result = &toolCallRecord{kind: callWrite, started: frame.now()}
+										}
+										decision.Set(record.decision)
+									})
+								})
 							},
 						}
 						applyToolCallOutcome(&options, outcome)
 						return options
 					})
-					options.ActionsFunc = func() func() {
-						if !record.expanded.Get() || decision.Get() != "" {
-							return nil
-						}
-						return func() {
-							permissionDecisions(func(allow bool) {
-								if record.decision != "" {
-									return
-								}
-								record.expanded.Set(false)
-								record.decision = "callDenied"
-								if allow {
-									record.decision = "callApprovalAllowedOnce"
-									record.result = &toolCallRecord{kind: callWrite, started: frame.now()}
-								}
-								decision.Set(record.decision)
-							})
-						}
-					}
 					running := ui.NewSignal(false)
 					tick := frame.drive(func(now time.Time, _ bool) time.Duration {
 						if record.result == nil {
@@ -507,12 +512,12 @@ func (d *toolCallDemo) renderExercise(active bool) {
 							}
 						}
 						return card.ToolCallOptions{
-							Name: text("callPermissionName"), Icon: icons.Layers(), Summary: summary, ExpandedSummary: summary,
-							Status: text(label), Attention: pending, Busy: writeRunning, Succeeded: !pending && !writeRunning, HideStatusText: true,
+							Name: prop.Str(text("callPermissionName")), Icon: icons.Layers(), Summary: prop.Str(summary), ExpandedSummary: prop.Str(summary),
+							Status: prop.Str(text(label)), Attention: prop.Flag(pending), Busy: prop.Flag(writeRunning), Succeeded: prop.Flag(!pending && !writeRunning), HideStatusText: prop.True,
 						}
 					})
 					d.renderOverviewGroup("practice/"+key, header, "", func() {
-						card.ToolCall(record.expanded, options)
+						prefs.mountToolCall("interaction", record.expanded, options)
 						ui.Show(textEquals(decision, "callApprovalAllowedOnce"), func() { renderExecution(record.result, key) })
 					})
 					ui.Show(func() bool { return decision.Get() == "callApprovalAllowedOnce" && !running.Get() }, func() {

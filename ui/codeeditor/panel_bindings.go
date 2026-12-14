@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -26,6 +27,7 @@ func (v *view) installRenderers(frame ui.Element) {
 	panels := codechrome.PanelRenderer{Generation: func() uint64 {
 		// A release can arrive inside a host update before the owner
 		// watcher has advanced the generation.
+		ui.Flush()
 		if !v.available() {
 			return 0
 		}
@@ -45,13 +47,24 @@ func (v *view) installRenderers(frame ui.Element) {
 		}
 		// Keep the native fields and their editing history for the same
 		// document. Read-only changes alter the available panel fields.
-		type panelSource struct {
-			buffer   *editor.Buffer
-			readOnly bool
-		}
-		mount.Keyed(func() panelSource {
-			return panelSource{v.version.Get().buffer, v.readOnly()}
-		}, func(panelSource) {
+		var (
+			lastBuf *editor.Buffer
+			lastRO  bool
+			hasKey  bool
+			keyGen  uint64
+		)
+		ui.OnCleanup(func() { lastBuf = nil })
+		mount.KeyedUint64(func() uint64 {
+			buf := v.version.Get().buffer
+			ro := v.readOnly()
+			if !hasKey || buf != lastBuf || ro != lastRO {
+				hasKey = true
+				lastBuf = buf
+				lastRO = ro
+				keyGen++
+			}
+			return keyGen
+		}, func(uint64) {
 			panels.OverlayFindBar(bar, f, width)
 		})
 	}
@@ -72,7 +85,8 @@ func (v *view) installRenderers(frame ui.Element) {
 		// The popup is outside the editor's disabled and input ancestry.
 		buffer := st.Buffer
 		panel.ObserveInput(func(ev ui.InputEvent) {
-			if !v.available() || buffer != st.Buffer || v.readOnly() || ev.Kind == ui.InputPointerDown && ev.Button != 0 {
+			ui.Flush()
+			if !v.available() || buffer != st.Buffer || ui.Untrack(func() bool { return v.readOnly() }) || ev.Kind == ui.InputPointerDown && ev.Button != 0 {
 				m.Close()
 			}
 		})
@@ -89,6 +103,8 @@ func (v *view) installRenderers(frame ui.Element) {
 		}
 		delete(mounted, st)
 		v.restorePanelKeys()
+		v.input = ui.Element{}
+		v.disSentinel = ui.Element{}
 		// A host can install its own callback or font during this mount.
 		if reflect.ValueOf(st.RenderFindBar) == installedFind {
 			st.RenderFindBar = find
@@ -110,6 +126,7 @@ func (v *view) installRenderers(frame ui.Element) {
 // invalidates a hold even when the host returns to the original buffer.
 func (v *view) bindInput(root ui.Element) {
 	var composing *editor.Buffer
+	ui.OnCleanup(func() { composing = nil })
 	readers.WatchSnapshot(v.version.Get, func(next, prev *source) {
 		if prev == nil || next.owner != prev.owner {
 			composing = nil
@@ -136,7 +153,7 @@ func (v *view) bindInput(root ui.Element) {
 	root.OnFocusLeave(func() { composing = nil }).ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose {
 			composing = nil
-			if ev.Kind == ui.InputCompose && ev.Text != "" && v.st.Focused() && !v.readOnly() {
+			if ev.Kind == ui.InputCompose && ev.Text != "" && v.st.Focused() && !ui.Untrack(func() bool { return v.readOnly() }) {
 				composing = v.st.Buffer
 			}
 		}
@@ -242,16 +259,54 @@ func (v *view) bindPanelKeys() {
 }
 
 // The caller can disable the returned native input independently from its
-// ancestors. Its disabled pose gives sibling tools the same live check even
-// when a press started before that change.
-func (v *view) bindAvailability() {
+// ancestors. Unidirectionally mirror its effective disabled state onto sibling
+// header, toolbar, and status rows, and sample the synchronous probe for
+// zero-frame event guards without writing Disabled back onto v.input or root.
+func (v *view) bindAvailability(frame ui.Element) {
 	v.bindPanelKeys()
-	v.probe.Attach(v.input)
+	v.disSentinel = paintutil.DisabledProbe(v.input)
+	var (
+		lastDis      bool
+		publishedDis bool
+		pending      bool
+	)
+	flush := func() {
+		pending = false
+		if mounted[v.st] != v || !v.input.Valid() {
+			return
+		}
+		next := lastDis
+		if next != publishedDis {
+			publishedDis = next
+			v.inputDisabled.Set(next)
+		}
+	}
+	frame.DrawOver(func(p *ui.Painter, _ ui.Rect) {
+		if mounted[v.st] != v || !v.input.Valid() {
+			return
+		}
+		dis := p.Disabled() || v.inputDisabledNow()
+		if dis && !lastDis {
+			v.generation++
+		}
+		lastDis = dis
+		if !pending && dis != publishedDis {
+			pending = true
+			v.c.Post(flush)
+		}
+	})
+}
+
+func (v *view) inputDisabledNow() bool {
+	if !v.input.Valid() {
+		return true
+	}
+	return paintutil.DisabledNow(v.input, v.disSentinel)
 }
 
 func (v *view) available() bool {
-	if mounted[v.st] != v || !v.input.Valid() || v.owner != (owner{v.st.Buffer, v.revision()}) || v.disabled() {
+	if mounted[v.st] != v || !v.input.Valid() || v.hidden.Peek() || v.owner != (owner{v.st.Buffer, v.revisionPeek()}) {
 		return false
 	}
-	return !v.probe.IsDisabledSync()
+	return !v.inputDisabledNow()
 }

@@ -212,10 +212,10 @@ func (d *keybindingsDemo) panelData(locale string) keybindings.Data {
 
 func (d *keybindingsDemo) panelOptions(locale func() string, widthOverride float32) keybindings.Options {
 	return keybindings.Options{
-		PlatformFunc:          d.platform,
-		NarrowWidth:           widthOverride,
-		ReplaceOnConflictFunc: d.ReplaceOnConflict.Get,
-		ScopesOverlap:         keybindingsScopesOverlap,
+		Platform:          ui.Untrack(d.platform),
+		NarrowWidth:       widthOverride,
+		ReplaceOnConflict: d.ReplaceOnConflict.Peek(),
+		ScopesOverlap:     keybindingsScopesOverlap,
 		OnChordChange: func(id string, detail shortcut.ChangeDetail) {
 			d.applyChordChange(locale(), id, detail)
 		},
@@ -270,13 +270,24 @@ func renderKeybindingsPreview(d *keybindingsDemo) {
 
 func renderKeybindingsSettings(d *keybindingsDemo) {
 	c := ui.Current()
+	type kbModeKey struct {
+		platform shortcut.Platform
+		replace  bool
+	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Dynamic(func() style.Attr {
 		if d.Narrow.Get() {
 			return style.MaxWidth(360)
 		}
 		return style.MaxWidth(style.Percent(100))
 	})).Children(func() {
-		keybindings.Panel(&d.Panel, func() keybindings.Data { return d.panelData(c.Locale()) }, d.panelOptions(c.Locale, 0))
+		ui.DynamicOn(func() kbModeKey {
+			return kbModeKey{platform: d.platform(), replace: d.ReplaceOnConflict.Get()}
+		}, func(k kbModeKey) {
+			opts := d.panelOptions(c.Locale, 0)
+			opts.Platform = k.platform
+			opts.ReplaceOnConflict = k.replace
+			keybindings.Panel(&d.Panel, func() keybindings.Data { return d.panelData(c.Locale()) }, opts)
+		})
 	})
 }
 
